@@ -54,6 +54,8 @@ export interface CaseManagerProps {
   lots: { id: number; name: string; size: number }[] | null;
   /** While the show is on: the search also says who else here has it. */
   room: { showVendorId: number; vendorName: string; skip: number[] } | null;
+  /** The evening before: dealers buy from each other already. */
+  dealing?: boolean;
 }
 
 interface Change {
@@ -169,7 +171,7 @@ const FEW = 3;
 const byName = new Intl.Collator("en", { sensitivity: "base" });
 const OFFLINE: ActionResult = { ok: false, message: "Could not reach ShowSwap, so that change was not saved. Check your connection and try again." };
 
-export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lots, room }: CaseManagerProps) {
+export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lots, room, dealing }: CaseManagerProps) {
   const entries = useMemo(() => unpackRows(packed), [packed]);
   // Taps show at once; the server's answer (fresh `entries`) replaces them, or they roll back if it fails.
   const [items, applyOptimistic] = useOptimistic(entries, applyChange);
@@ -381,8 +383,8 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
                     ) : (
                       <div className="flex flex-wrap items-center gap-2 px-3 pb-3 md:justify-end md:px-4">
                         <Button size="sm" variant="secondary" className="min-h-11! flex-1 md:flex-none" aria-expanded={false} aria-label={`Change ${card.name}`} onClick={() => setOpen(card.show_card_id)}>Change</Button>
-                        {/* Before the show nothing sells yet: that stays under Change. */}
-                        {(room || !plan) && !isGone(card) && !card.lot && <Button size="sm" variant="secondary" className="min-h-11! flex-1 md:flex-none" aria-label={`Sold: ${card.name}`} onClick={() => pickStatus([card.show_card_id], "sold", false, card.name)}>Sold</Button>}
+                        {/* Before the show nothing sells yet: that stays under Change. Until dealers walk round while everybody sets up. */}
+                        {(room || dealing || !plan) && !isGone(card) && !card.lot && <Button size="sm" variant="secondary" className="min-h-11! flex-1 md:flex-none" aria-label={`Sold: ${card.name}`} onClick={() => pickStatus([card.show_card_id], "sold", false, card.name)}>Sold</Button>}
                         {isGone(card) && !pending && <Button size="sm" variant="secondary" className="min-h-11! flex-1 md:flex-none" aria-label={`Hand it over: ${card.name}`} href={`/my-shows/${showSlug}/handover/${card.show_card_id}`}>Hand it over</Button>}
                       </div>
                     )}

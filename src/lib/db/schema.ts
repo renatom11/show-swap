@@ -645,7 +645,7 @@ CREATE TABLE IF NOT EXISTS show_hours (
   day_no  INTEGER NOT NULL,
   opens   INTEGER,
   closes  INTEGER,
-  demo    INTEGER NOT NULL DEFAULT 0,        -- 1: the demo show, whose doors are always about an hour from closing
+  demo    INTEGER NOT NULL DEFAULT 0,        -- 1: the demo show, whose doors are always about an hour from closing. 2: see before-state.ts
   PRIMARY KEY (show_id, day_no)
 );
 -- Last call (src/lib/data/called.ts, last-call.ts): cards a vendor would rather talk about than carry home. It counts on that
@@ -1287,6 +1287,15 @@ CREATE TABLE IF NOT EXISTS trade_ups (
   PRIMARY KEY (user_id, show_id)
 );
 CREATE INDEX IF NOT EXISTS trade_ups_show ON trade_ups(show_id);
+-- "Before the doors" (src/lib/data/before.ts): whether a table wants other dealers to come by while they all set up, and which tables
+-- its own people have been to. Dealers at this show see the first two, nobody else does.
+CREATE TABLE IF NOT EXISTS dealer_doors (
+  show_vendor_id INTEGER PRIMARY KEY REFERENCES show_vendors(id) ON DELETE CASCADE,
+  welcome        INTEGER NOT NULL DEFAULT 0 CHECK (welcome IN (-1,0,1)),  -- -1: not before the doors. 0: has not said
+  line           TEXT NOT NULL DEFAULT '',     -- "Deal on lots until 9". Never a price
+  been           TEXT NOT NULL DEFAULT '[]',   -- JSON: show_vendors ids ...
+  been_on        TEXT NOT NULL DEFAULT ''      -- ... on this day of the show
+);
 `;
 
 /** The tables whose writes are marked. An answer made from another one is only kept in memory. */

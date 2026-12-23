@@ -12,6 +12,7 @@ import { getDb } from "@/lib/db";
 import { showPhase, showToday, type Clock, type ShowPhase } from "@/lib/format";
 import { slotLabel } from "@/lib/sets/checklist";
 import type { Card, CardLocation, CaseEntry, Show, Want } from "@/lib/types";
+import { notBeforeDoors } from "./before-state";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { msAt, openTable, openTables, type TableRow } from "./handshake-shown";
 import { assertLoose, lotTag } from "./lot-guard";
@@ -106,9 +107,10 @@ function dayBefore(day: string): string {
   return new Date(Date.parse(`${day}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
 }
 /** Why no list can be shown right now. Vendors can from the day before: that is when they set up and trade with each other. */
-function closedText(show: Show, visitorIsVendor: boolean, at: Clock): string | null {
+function closedText(show: Show, showVendorId: number, visitorIsVendor: boolean, at: Clock): string | null {
   const phase = showPhase(show, at);
   if (phase === "past") return "This show has ended";
+  if (visitorIsVendor && notBeforeDoors(showVendorId, show, at)) return "They would rather not deal before the doors open";
   if (phase === "live" || (visitorIsVendor && showToday(show.timezone, at) >= dayBefore(show.starts_on))) return null;
   return visitorIsVendor ? "You can show it from the day before the show" : "You can show it at the table, once the show is open";
 }
@@ -233,7 +235,7 @@ export function getOverlap(userId: number, showVendorId: number, at: Clock = new
   const has = (sql: string) => db.prepare(`${sql} LIMIT 1`).get(userId) !== undefined;
   return {
     show, phase: showPhase(show, at), vendor: { id: vendor.id, user_id: vendor.user_id, name: vendor.name, booth: vendor.booth }, ...found,
-    closed: closedText(show, getRegistration(userId, show.id) !== null, at),
+    closed: closedText(show, vendor.id, getRegistration(userId, show.id) !== null, at),
     sharing: mine ? { id: mine.id, expires_at: mine.expires_at, cards: (db.prepare("SELECT COUNT(*) AS n FROM handshake_cards WHERE handshake_id = ?").get(mine.id) as { n: number }).n } : null,
     known: found.here.length + found.bag.length > 0 || has("SELECT 1 FROM wants WHERE user_id = ?") || has("SELECT 1 FROM set_chases WHERE status = 'on' AND user_id = ?") || has("SELECT 1 FROM cards WHERE owner_id = ?"),
   };
@@ -252,7 +254,7 @@ export function showTable(userId: number, showVendorId: number, picked: { booth:
   if (!vendor || !show) throw new NotFoundError("That vendor is no longer at this show");
   if (vendor.user_id === userId) throw new NotAllowedError("This is your own booth");
   assertReach(userId, vendor.user_id);
-  const closed = closedText(show, getRegistration(userId, show.id) !== null, at);
+  const closed = closedText(show, vendor.id, getRegistration(userId, show.id) !== null, at);
   if (closed) throw new ValidationError(closed);
   const all = findAll(userId, show, vendor, at);
   const booth = new Set(cleanIds(picked.booth)), bag = new Set(cleanIds(picked.bag));

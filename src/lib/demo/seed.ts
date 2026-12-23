@@ -49,6 +49,7 @@ import { compared } from "./best";
 import { comeToSell } from "./selling";
 import { huntTogether, rollHunt } from "./together";
 import { tradeUp } from "./trade-up";
+import { beforeTheDoors } from "./before";
 import { FLOOR, floorPeople } from "./floor";
 import { tradeNight } from "./trade-night";
 import { LOOK_PHOTO } from "./photos";
@@ -516,7 +517,7 @@ function wantLists(d: Demo): void {
   d.db.prepare(`UPDATE notifications SET read_at = created_at WHERE ${d.newAlerts} AND dedupe_key LIKE ?`).run(`%:show:${d.live.id}:%`);
 }
 
-/** Only the live show has a floor map: the other one shows what a show looks like without it. */
+/** The coming show gets its map in ./before. */
 function hallMap(d: Demo): void {
   if (!d.has("SELECT 1 FROM show_maps WHERE show_id = ?", d.live.id)) saveShowMap(d.user("organizer"), d.live.id, demoHall());
 }
@@ -1097,6 +1098,7 @@ const PIECES: Piece[] = [
   { key: "selling", add: comeToSell },
   { key: "together", add: huntTogether, roll: rollHunt },
   { key: "trade-up", add: tradeUp },
+  { key: "before-doors", add: beforeTheDoors(demoHall) },
 ];
 
 const remember = (key: string) => getDb().prepare("INSERT OR IGNORE INTO demo_pieces (key, at) VALUES (?, ?)").run(key, new Date().toISOString());

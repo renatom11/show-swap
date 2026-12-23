@@ -1,6 +1,6 @@
 // What a piece of demo content (see the top of seed.ts) builds with: finding the demo's own accounts, shows and cards, and adding
 // to them without ever repeating, changing or undoing anything. No demo content in here.
-import { DEMO_EMAIL_DOMAIN } from "./site";
+import { DEMO_EMAIL_DOMAIN, UPCOMING_SLUG } from "./site";
 import { alertWants } from "@/lib/data/want-match";
 import {
   addCardsToCase, createWant, getRegistration, hashPassword, NotAllowedError, NotFoundError, saveImport, setWantPaused, todayIso, ValidationError, type WantInput,
@@ -16,7 +16,7 @@ export { DEMO_EMAIL_DOMAIN };
 export const SHOW_TIMEZONE = "America/Detroit";
 /** First and last day (days from today) of each demo show. */
 export const LIVE_SHOW = { name: "Motor City Card Show", slug: "motor-city-card-show", start: 0, end: 1 };
-export const UPCOMING_SHOW = { name: "Great Lakes Collectors Expo", slug: "great-lakes-collectors-expo", start: 24, end: 25 };
+export const UPCOMING_SHOW = { name: "Great Lakes Collectors Expo", slug: UPCOMING_SLUG, start: 24, end: 25 };
 
 export function day(offset: number): string {
   const [y, m, d] = todayIso(new Date(), SHOW_TIMEZONE).split("-").map(Number);

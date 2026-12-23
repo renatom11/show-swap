@@ -6,6 +6,9 @@ export function isDemoSite(): boolean {
 /** Every account of the demo. */
 export const DEMO_EMAIL_DOMAIN = "@showswap.test";
 
+/** The coming show. Its hour before the doors can be looked at ahead of time (./before). */
+export const UPCOMING_SLUG = "great-lakes-collectors-expo";
+
 export const MIN_DEMO_PASSWORD = 8;
 /** May this DEMO_PASSWORD be used? The one printed in the repository is refused. Without one nobody can sign in to the demo accounts. */
 export function usableDemoPassword(secret: string | undefined): secret is string {

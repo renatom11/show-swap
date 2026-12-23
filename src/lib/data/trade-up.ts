@@ -88,8 +88,16 @@ const things = new WeakMap<Printed, Thing>();
 const NOTHING = { total: 0, slabs: 0, kinds: new Map(), eras: new Map(), sets: new Map() };
 const faceOf = (c: Pick<Card, "name" | "set_name" | "card_number" | "variant" | "grader" | "grade">) => [c.name, c.set_name, c.card_number, c.variant, c.grader, c.grade].join("|").toLowerCase();
 
-/** Everything at the show that a path is made of. Only from kept lists. */
-class Hall {
+/** What somebody says they buy that this card is. 2: they named it. 1: it is of a kind they buy. */
+export function saysWhy(says: Buying | null, thing: Thing): { grade: Grade; words: string } {
+  if (!says || !fitOf({ ...NOTHING, id: 0, name: "", booth: "", says, full: false }, thing)) return { grade: 0, words: "" };
+  const name = says.names.find((n) => isNamed(thing, n));
+  if (name) return { grade: 2, words: name };
+  const kind = thing.kinds.find((k) => kindFits(says.kinds, { ...thing, kinds: [k] }));
+  return { grade: 1, words: kind ? kindLabel(kind) : thing.sealed ? "sealed" : "bulk" };
+}
+/** Everything at the show that a path is made of. Only from kept lists. Also what ./before goes by. */
+export class Hall {
   readonly tables = new Map<number, Table>();
   readonly map; readonly from: string | null;
   private readonly values; private readonly lots: Set<number>; readonly held: Set<number>;
@@ -148,7 +156,8 @@ class Hall {
     return out;
   }
   setMine(cards: readonly Card[]): void { this.mine = { cards, on: wantedAt(this.show, cards) }; }
-  private isWanted(table: number, item: Tick | Won): boolean {
+  inLot(showCardId: number): boolean { return this.lots.has(showCardId); }
+  isWanted(table: number, item: Tick | Won): boolean {
     if ("card" in item) return this.mine?.on.get(table)?.has(`c${item.card.id}`) ?? false;
     let set = this.wanted.get(table);
     if (!set) {
@@ -162,12 +171,8 @@ class Hall {
     const t = this.tables.get(tableId);
     if (!t || t.full) return { grade: 0, words: "" };
     if (this.isWanted(tableId, item)) return { grade: 2, words: "on their want list" };
-    const thing = t.says && item.thing, dealer: Dealer = { ...NOTHING, id: t.id, name: t.name, booth: t.booth, says: t.says, full: false };
-    if (!t.says || !thing || !fitOf(dealer, thing)) return { grade: 0, words: "" };
-    const name = t.says.names.find((n) => isNamed(thing, n));
-    if (name) return { grade: 2, words: `they say they buy ${name}` };
-    const kind = thing.kinds.find((k) => kindFits(t.says!.kinds, { ...thing, kinds: [k] }));
-    return { grade: 1, words: `they say they buy ${kind ? kindLabel(kind) : thing.sealed ? "sealed" : "bulk"}` };
+    const said = t.says ? saysWhy(t.says, item.thing) : { grade: 0 as const, words: "" };
+    return said.grade ? { grade: said.grade, words: `they say they buy ${said.words}` } : said;
   }
   private readonly dist = new Map<string, (to: readonly string[]) => number | null>();
   /** Steps from where they are past these tables, in this order. */

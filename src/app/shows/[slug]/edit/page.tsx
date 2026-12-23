@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Button, EmptyState, PageHeader, Panel } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { getShowBySlug, getShowHours, stampTotals } from "@/lib/data";
+import { dealersTakingPart, getShowBySlug, getShowHours, stampTotals } from "@/lib/data";
 import { hoursField } from "@/lib/hours";
 import { plural } from "@/components/format";
 import { InviteVendors } from "../_components/InviteVendors";
@@ -31,7 +31,7 @@ export default async function EditShowPage({ params }: Props) {
       </div>
     );
   }
-  const trail = stampTotals(user.id, show.id);
+  const trail = stampTotals(user.id, show.id), dealing = dealersTakingPart(user.id, show.id);
   return (
     <div className="page-narrow">
       <PageHeader title="Edit show" subtitle={<>The link to <b className="text-ink">{show.name}</b> stays the same if you rename it.</>} />
@@ -50,6 +50,7 @@ export default async function EditShowPage({ params }: Props) {
       <Panel title="Invite vendors" className="mt-6">
         <p className="mb-4 text-muted">A short message with the link that signs a vendor up for this show. Paste it into a text, an email or your vendor group.</p>
         <InviteVendors show={show} />
+        {dealing !== null && <p className="mt-4 text-muted">{dealing} vendors deal with each other before the doors open.</p>}
       </Panel>
       <Panel title="What people ask for" className="mt-6">
         <p className="mb-4 text-muted">Every card search at your show: what the room is after, what nobody brought, and which vendors could fill the gap next time. And where the crowd goes: the rows it misses and the aisles that jam.</p>

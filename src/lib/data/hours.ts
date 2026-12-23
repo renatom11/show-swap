@@ -16,7 +16,8 @@ const dayNumber = (show: Pick<Show, "starts_on">, day: string) => Math.round((Da
 /** How many days the show runs. */
 export const showLength = (show: Pick<Show, "starts_on" | "ends_on">) => dayNumber(show, show.ends_on) + 1;
 
-function rowOn(show: Dated, day: string): HoursRow | undefined {
+/** What is entered for a day. `demo`: 1 the show that is always on, 2 the one whose hour before the doors can be looked at early (./before-state). */
+export function rowOn(show: Dated, day: string): HoursRow | undefined {
   return getDb().prepare("SELECT day_no, opens, closes, demo FROM show_hours WHERE show_id = ? AND day_no = ?").get(show.id, dayNumber(show, day)) as HoursRow | undefined;
 }
 

@@ -63,7 +63,7 @@ To put a shareable demo on Cloudflare, see [DEPLOY.md](DEPLOY.md).
 ## Words on the screen
 
 - A `reservation` in the code is a **hold** everywhere a person reads it. `off_site` is "Not at the show" for visitors and "Home" on a vendor's buttons
-- One word for one thing: **My table** (`/my-shows`, everything about having a table), **My case** (`/my-shows/<slug>`), **My walk**, **Sell my cards**, **Trade up**, **Cards you may like** (`warm-up`), **Cards just to see** (stamps, `trail`), **Share a lot**, **Three-way trades** (`loops`), **Hunt together** (`together`; the people in it are "friends", never a "team" or a "party"), **missing cards** (never "holes"), **What visitors see**, **What people ask for**, **What I buy**. People at a show are visitors and vendors; nobody is "vending" or an "attendee"
+- One word for one thing: **My table** (`/my-shows`, everything about having a table), **My case** (`/my-shows/<slug>`), **My walk**, **Sell my cards**, **Trade up**, **Before the doors** (`before`, a vendor's round of other tables), **Cards you may like** (`warm-up`), **Cards just to see** (stamps, `trail`), **Share a lot**, **Three-way trades** (`loops`), **Hunt together** (`together`; the people in it are "friends", never a "team" or a "party"), **missing cards** (never "holes"), **What visitors see**, **What people ask for**, **What I buy**. People at a show are visitors and vendors; nobody is "vending" or an "attendee"
 - Everything that is not the next step is in one folded list per page (`src/components/WayList.tsx`), grouped by what people want to do: "Find cards", "Sell or trade mine", "At my table". Never by feature
 - A red mark is for something waiting: hold requests on "My table", unread messages on "Inbox", a plain dot on the bell. Numbers elsewhere are said in words or in grey
 - Links use `src/components/Link.tsx`, not `next/link`: it does not fetch ahead, which on pages drawn per person costs a request per row and saves nothing
@@ -145,6 +145,24 @@ person, one table at a time. Search: `src/lib/trade-up/find.ts` (pure). Data: `s
 - **One trade at a time.** "We traded" sends the ordinary trade offer, which the table accepts and finishes on its phone. How far somebody has
   come is read from their finished trades, so reading the page writes nothing. When a card sells or is held the plan changes and says why.
 - **Private.** `trade_ups` is read by its owner only and goes two days after the show. Vendors learn of an offer and nothing else.
+
+## Before the doors
+
+`/my-shows/<slug>/before`: a vendor's round of at most eight other tables while everybody is still setting up, each with one reason and the
+cards. On from 5 PM the evening before, and from 5 AM on every other day, until the doors open in the show's time zone (`before-state.ts`).
+Without hours from the organizer it takes 9 AM and says that this is a guess. There is no vendor setup time in ShowSwap.
+
+- **Reasons**, best first: both have what the other looks for, somebody asked this vendor for one, their customers want it, the table buys
+  what they have, they look for it themselves, and, only when the round is nearly empty, a card of their own kind at a table that deals in
+  something else. A card is not a reason when it is held, asked for, on its way to somebody, in a lot, at home or in a collection. A match
+  by name or kind needs a card worth at least $10. Data: `src/lib/data/before.ts`.
+- **Customers are a crowd or nothing**: three or more (then 5, 10, 20), of at least six who have to do with this vendor and never nearly all
+  of them, counted as it was when the round opened, so that no single change shows. A name appears only for what that person asked this
+  vendor directly.
+- **"Not before the doors, please"** takes a table off every round and closes the list that one dealer shows another there until the doors
+  open. Visitors see none of this; organizers see how many tables take part, from three up.
+- 10, 20 or 40 minutes there and back, planned by `src/lib/route/loop.ts`. The last round is on the phone (`components/before/kept.ts`).
+- The demo's coming show is drawn as on its first morning (`show_hours.demo = 2`), and the page says so.
 
 ## Traffic for the aisles
 

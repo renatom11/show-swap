@@ -8,7 +8,7 @@ import { PocketKeeper } from "@/components/pocket/PocketKeeper";
 import { TableWatch } from "@/components/table/TableWatch";
 import { Button, EmptyState, Notice, Panel, SubmitButton, Textarea } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { caseDemand, caseLots, countMyCards, getCase, isPocketable, listBlocked, listVendors, lotTags, caseValues, getRegistration, getShowBySlug, getShowMap, myAway, myBoxes, readMissing, sawMissing } from "@/lib/data";
+import { beforeDoors, caseDemand, caseLots, countMyCards, getCase, isPocketable, listBlocked, listVendors, lotTags, caseValues, getRegistration, getShowBySlug, getShowMap, myAway, myBoxes, readMissing, sawMissing } from "@/lib/data";
 import { boothIndex, isNoBooth, matchBooths } from "@/lib/floormap";
 import { formatDateRange, showPhase } from "@/lib/format";
 import { offlineEnabled } from "@/lib/pocket/worker";
@@ -53,6 +53,7 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
   if (!show) notFound();
   const sp = await searchParams;
   const phase = showPhase(show);
+  const readAt = new Date(), early = beforeDoors(show, readAt), dealing = early?.state === "on" && !early.example;
   const place = [show.venue, [show.city, show.region].filter(Boolean).join(", ")].filter(Boolean).join(" · ");
   const reg = getRegistration(user.id, show.id);
 
@@ -64,7 +65,7 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <h1 className="type-display min-w-0 text-2xl wrap-break-word md:text-4xl">{reg ? "My case" : "Join this show with a table"}</h1>
-            <PhasePill phase={phase} />
+            {!dealing && <PhasePill phase={phase} />}
           </div>
           <p className="mt-1.5 font-semibold">
             <Link href={`/shows/${show.slug}`} className="underline decoration-line-strong decoration-2 underline-offset-4 hover:decoration-ink">{show.name}</Link>
@@ -110,7 +111,6 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
   const demand = caseDemand(user.id, show.id);
   // To put something new on this page, add a line to ./caseTop.ts.
   const top = caseTop(user.id, show, reg, { offMap });
-  const readAt = new Date();
   const away = phase === "live" ? myAway(user.id, show.id, readAt) : null;
   if (phase === "live") sweepBreaksLater(show.id);
   // The vendor is back from filling the case.
@@ -127,6 +127,7 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
       {heading}
       {reg.removed_at && <Notice tone="error" className="mb-5">Your case is not on this show’s pages: the people who run ShowSwap took it down. Everything in it is still here, and holds you gave still stand.</Notice>}
       {first(sp.joined) && <Notice tone="success" className="mb-4">You are in. Now put some cards in your case.</Notice>}
+      {first(sp.doors) && early?.state === "open" && <Notice className="mb-4">The doors are open, so the round before them is over. This is your table as usual.</Notice>}
       {added !== undefined && (
         <Notice tone={added > 0 ? "success" : "info"} className="mb-4">
           {added > 0 ? `${plural(added, "card")} added to your case.` : "No new cards were added."}
@@ -175,7 +176,7 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
             : "Your collection is empty too. Bring it over from Collectr, Alt, Card Ladder, Rare Candy or a spreadsheet, then put cards in this case."}
         </EmptyState>
       ) : (
-        <CaseManager entries={packRows(entries)} showId={show.id} showSlug={show.slug} boxes={phase === "past" ? null : { ...myBoxes(user.id), who: user.id }} lots={phase === "past" ? null : lots.map((l) => ({ id: l.id, name: l.name, size: l.size }))} room={phase === "live" ? { showVendorId: reg.id, vendorName: user.name, skip: blockedHere(user.id, show.id) } : null} />
+        <CaseManager dealing={dealing} entries={packRows(entries)} showId={show.id} showSlug={show.slug} boxes={phase === "past" ? null : { ...myBoxes(user.id), who: user.id }} lots={phase === "past" ? null : lots.map((l) => ({ id: l.id, name: l.name, size: l.size }))} room={phase === "live" ? { showVendorId: reg.id, vendorName: user.name, skip: blockedHere(user.id, show.id) } : null} />
       )}
 
       {/* The search says who else has a card, also when the signal goes. */}

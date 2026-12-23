@@ -7,6 +7,8 @@ import { onSaved, readMine, readShow, savedShows, syncShow, type Copy } from "@/
 import { agoText } from "@/lib/pocket/find";
 import type { PocketMine } from "@/lib/pocket/format";
 import { POCKET_PATH } from "@/lib/pocket/names";
+import { BeforeRound } from "@/components/before/BeforeRound";
+import { readBefore } from "@/components/before/kept";
 import { KeptTable } from "@/components/trade-night/KeptTable";
 import { keptTable } from "@/components/trade-night/kept";
 import { CopiesView } from "./CopiesView";
@@ -111,6 +113,17 @@ export function PocketApp() {
   if (!copy || !(path || today)) {
     const table = keptTable(url.pathname);
     if (table) return <div className="page"><Logo className="text-xl" /><KeptTable t={table} /></div>;
+    const early = /^\/my-shows\/([^/]+)\/before$/.exec(url.pathname)?.[1];
+    if (early && readBefore(early, null)) {
+      return (
+        <div className="page max-w-5xl!">
+          <Logo className="text-xl" />
+          <p className="mt-3 rounded-lg bg-sunken px-4 py-2.5 font-semibold" role="status">No signal. This is the round on your phone, and cards may have sold since.</p>
+          <h1 className="type-display mt-5 mb-4 text-3xl md:text-4xl">Before the doors</h1>
+          <BeforeRound slug={early} view={null} />
+        </div>
+      );
+    }
     return (
       <div className="page">
         <Logo className="text-xl" />

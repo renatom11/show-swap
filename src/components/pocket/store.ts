@@ -3,6 +3,7 @@
 // copies of shows, and one with the signed-in person's own walks and holds, which is thrown away with their session.
 import { dropTableOfOthers } from "@/components/trade-night/kept";
 import { dropCopiesOfOthers } from "@/components/best/kept";
+import { dropBeforeOfOthers } from "@/components/before/kept";
 import { dropSellOfOthers } from "@/components/sell/kept";
 import { showPhase } from "@/lib/format";
 import { MINE_VERSION, applyUpdate, unpack, type Parts, type PocketMine, type PocketShow, type PocketUpdate } from "@/lib/pocket/format";
@@ -132,6 +133,7 @@ export async function forgetMine(): Promise<void> {
   session++;
   dropTableOfOthers(null);
   dropSellOfOthers(null);
+  dropBeforeOfOthers(null);
   await dropCopiesOfOthers(null);
   if (available()) await caches.delete(MINE_CACHE).catch(() => false);
 }
@@ -140,6 +142,7 @@ export async function forgetMine(): Promise<void> {
 export async function tidy(who: number | null): Promise<void> {
   dropTableOfOthers(who);
   dropSellOfOthers(who);
+  dropBeforeOfOthers(who);
   await dropCopiesOfOthers(who);
   if (!available()) return;
   try {

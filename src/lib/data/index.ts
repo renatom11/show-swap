@@ -74,3 +74,7 @@ export {
 export {
   MAX_TICKED, getTradeUp, keepTradeUp, refusedTradeUp, startTradeUp, stopTradeUp, sweepTradeUps, tradeUpDream, tradeUpDreams, tradedUp, type TradeUpGive, type TradeUpStep, type TradeUpView,
 } from "./trade-up";
+export {
+  beenBefore, beforeNote, beforePage, caseForArrival, dealersTakingPart, myDealerDoors, setDealerDoors, type BeforePage, type MyDoors,
+} from "./before";
+export { beforeDoors, type Before, type Welcome } from "./before-state";
