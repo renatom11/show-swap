@@ -482,6 +482,23 @@ vendor, so sold, held, moved and new cards shift the answer without a write, and
   personal collection, or for cards worth $100 or more or without a known value.
 - A new set is one name in `ERAS` in `sets.ts`, at its place in the order of release. A set that is not there goes by its year.
 
+## The best copy
+
+Three tables can have the same raw card, and one of them is the cleanest. Where a show has two or more copies, the card's page, a search and
+a want lead to `/shows/<slug>/cards/<id>/copies`: a short round past just those tables in walking order, a check to do with the
+card in the other hand, and then the copies side by side.
+
+- **Which cards are copies** is in `src/lib/best/printing.ts`: the same printing as typed by hand, so 1st Edition is not Unlimited, reverse
+  holo is not normal and Japanese is not English. What one vendor says and another does not makes it "another printing here".
+- **The answer** (`words.ts`) adds up what was tapped: a clear mark counts as three small ones, the front twice. It is not a grade
+  and the page says so. A side nobody turned over is never compared with one that was seen. For slabs it is the number, then the look.
+- **Centering** (`center.ts`) is measured by the person: four lines each way over their own photo.
+- **Photos** are in IndexedDB on the phone (`src/components/best/kept.ts`) and no code sends one. They go at sign-out or after two weeks.
+- **Remarks** are kept on the phone first and sent to `/api/copies/<slug>`; `copy_looks` has one row for a person and a show. Only `myLooks`
+  reads it, for that person. No vendor learns of a remark, and a figure somebody writes in a note is just text.
+- A remark ticks the card off on the walk when it was only there to be looked at. Holds and agreed trades stay.
+- Without signal `/pocket` draws the same page (`src/app/pocket/CopiesView.tsx`). Asking for a hold needs signal.
+
 ## Importing
 
 None of the platforms offers an API for reading a user's collection, so

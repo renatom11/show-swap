@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getDb } from "@/lib/db";
 import type { Show, User } from "@/lib/types";
 import { freshDb, imported, makeUser } from "./testkit";
@@ -45,7 +45,10 @@ function held(): number {
 }
 const cardOf = (i: number) => page(vendor).lot.cards[i].id;
 
+// Late in the day groups meet tomorrow, which is no stop on today's walk.
+afterEach(() => { vi.useRealTimers(); });
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(`${new Date().toISOString().slice(0, 10)}T11:00:00Z`) });
   freshDb();
   org = makeUser("Org");
   vendor = makeUser("Vintage Vault");

@@ -22,7 +22,7 @@ may("nobody else ever sees it",
   "lists:createList", "lists:renameList", "lists:deleteList", "lists:addCardsToList", "lists:removeCardsFromList", "notifications:markNotificationsRead",
   "sets:startSet", "sets:waveAwaySet", "sets:stopSet", "sets:updateSet", "sets:tickSlot", "shopping:walkToBuy",
   "taste:saveRound", "taste:carryTaste", "taste:forgetAnswer", "taste:forgetTaste", "trail:declineStory", "trail:walkTrail",
-  "walk:addToWalk", "walk:addManyToWalk", "walk:removeFromWalk", "walk:goNext", "walk:finishStop", "walk:reopenStop", "walk:skipStop", "walk:seenOnWalk", "walk:setWalkHere",
+  "walk:addToWalk", "walk:addManyToWalk", "walk:removeFromWalk", "walk:goNext", "walk:finishStop", "walk:reopenStop", "walk:skipStop", "walk:seenOnWalk", "walk:setWalkHere", "walk:lookedOnWalk", "best:saveLooks",
   "walk:restartWalk", "walk:rememberWalk", "walk:dismissGone", "wants:createWant", "wants:updateWant", "wants:setWantPaused", "wants:deleteWant",
   "worth:planShow", "what-now:passWhatNow", "what-now:unpassWhatNow", "stamps:stampWithCode", "stamps:claimWithCode", "stamps:redeemClaims");
 may("takes something back, or says no, in words of ours",

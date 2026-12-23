@@ -7,6 +7,7 @@ import { one } from "@/app/_lib/form";
 import { parseId } from "@/app/reservations/_lib/forms";
 import { LocationDot, StatusBadge } from "@/components/badges";
 import { CardFace } from "@/components/CardFace";
+import { CopiesLine } from "@/components/best/CopiesLine";
 import { PhotoLink } from "@/components/PhotoLink";
 import { CardTile } from "@/components/CardTile";
 import { cx } from "@/components/cx";
@@ -26,10 +27,10 @@ import { SecondEyes } from "@/components/eyes/SecondEyes";
 import { FindBooth } from "@/components/floormap/FindBooth";
 import { getCurrentUser } from "@/lib/auth";
 import { refreshPricesLater } from "@/app/_lib/prices";
-import { breakAt, buyerPlace, calledIds, cardMarket, getCase, getCaseEntry, getMyOpenReservation, getPassport, getStories, myOpenReports, getShowBySlug, getShowMap, getVendor, lotTag, marketValues, onTrail, walkOverview } from "@/lib/data";
+import { breakAt, buyerPlace, calledIds, cardMarket, copyCount, getCase, getCaseEntry, getMyOpenReservation, getPassport, getStories, myOpenReports, getShowBySlug, getShowMap, getVendor, lotTag, marketValues, onTrail, walkOverview } from "@/lib/data";
 import { linkPreview } from "@/app/_lib/preview";
 import { pictureAlt } from "@/lib/data";
-import { cardTitle, nowIso } from "@/lib/format";
+import { cardTitle, nowIso, showPhase } from "@/lib/format";
 import { waysFrom } from "@/lib/route/say";
 import { INTENT_LABEL, type CaseEntry, type Intent } from "@/lib/types";
 import { ProposeTradePanel } from "@/app/trades/_components/ProposeTradePanel";
@@ -162,6 +163,8 @@ export default async function CardPage({ params, searchParams }: PageProps<"/sho
               {entry.location !== "off_site" && user?.id !== entry.vendor_id && <ToWalk entry={entry} slug={show.slug} userId={user?.id} />}
             </div>
           )}
+
+          {showPhase(show) === "live" && entry.intent !== "pc" && user?.id !== entry.vendor_id && <CopiesLine count={copyCount(entry, user?.id ?? null)} slug={show.slug} />}
 
           {/* Only for a card that is not for sale: its owner's story, and the way to see it. */}
           <OnTrail entry={entry} show={show} userId={user?.id} />

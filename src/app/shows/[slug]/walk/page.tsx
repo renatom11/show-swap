@@ -20,7 +20,8 @@ import { WarmUpInvite } from "@/components/taste/WarmUpInvite";
 import { tasteFor } from "@/app/_lib/taste";
 import { Button, EmptyState, Notice, Panel, SubmitButton } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
-import { canWarmUp, crowdOn, eyesForWalk, getShowBySlug, getWalk, type Walk, type WalkEyes, type WalkItem, type WalkStop } from "@/lib/data";
+import { canWarmUp, copyCount, crowdOn, eyesForWalk, getCaseEntry, getShow, getShowBySlug, getWalk, type Walk, type WalkEyes, type WalkItem, type WalkStop } from "@/lib/data";
+import { showPhase } from "@/lib/format";
 import type { Show } from "@/lib/types";
 import { dismissGoneAction, restartWalkAction, walkStopAction } from "./actions";
 import { RememberWalk, ScrollToStop } from "./RememberWalk";
@@ -240,10 +241,19 @@ function Item({ item, timed }: { item: WalkItem; timed: boolean }) {
       <div className="min-w-0">
         <p className="type-title text-base wrap-anywhere"><Link href={item.href} className="underline-offset-4 hover:underline">{item.title}</Link></p>
         <p className="mt-0.5 leading-snug">{item.ask}</p>
+        {item.key.startsWith("card:") && <CheckCopy id={Number(item.key.slice(5))} href={item.href} />}
         {item.eta && !timed && <p className="mt-0.5 text-sm text-muted">When you said you would come: “{item.eta}”</p>}
       </div>
     </li>
   );
+}
+
+/** For a card that others have here as well: hold it, note how it is, and compare. */
+async function CheckCopy({ id, href }: { id: number; href: string }) {
+  const user = await getCurrentUser(), entry = getCaseEntry(id), show = entry && getShow(entry.show_id);
+  const count = show && showPhase(show) === "live" && copyCount(entry, user?.id ?? null);
+  if (!count || count.id !== id) return null;
+  return <Link href={`${href}/copies#check-${id}`} prefetch={false} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">One of {count.total} copies here: check this one</Link>;
 }
 
 function Later({ stops, more, base }: { stops: WalkStop[]; more: number; base: string }) {

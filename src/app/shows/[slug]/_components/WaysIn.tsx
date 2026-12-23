@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { cx } from "@/components/cx";
 import { plural } from "@/components/format";
 import {
-  AskIcon, BinderIcon, BoothIcon, BoxIcon, ClockIcon, LoopIcon, LotIcon, MapIcon, PictureIcon, PostIcon, RouteIcon, SignIcon, StampIcon, TableIcon, WarmUpIcon, type IconProps,
+  AskIcon, BinderIcon, BoothIcon, BoxIcon, CardsIcon, ClockIcon, LoopIcon, LotIcon, MapIcon, PictureIcon, PostIcon, RouteIcon, SignIcon, StampIcon, TableIcon, WarmUpIcon, type IconProps,
 } from "@/components/icons";
 import type { WhatNow } from "@/lib/data";
 import { spanText } from "@/lib/hours";
@@ -34,11 +34,13 @@ export interface WaysInput {
   registered: boolean;
   /** A trade night that is on or to come. */
   night: { note: string; mine: boolean } | null;
+  /** The copies of a card they have compared, and the one they held last. */
+  copies?: { id: number; count: number } | null;
 }
 
 const answers = (n: number) => `${n} ${n === 1 ? "needs" : "need"} your answer`;
 
-export function waysIn({ base, slug, phase, has, hasTaste, called, left, lots, registered, night }: WaysInput): Way[] {
+export function waysIn({ base, slug, phase, has, hasTaste, called, left, lots, registered, night, copies }: WaysInput): Way[] {
   const ways: Way[] = [];
   const open = phase !== "past";
   if (registered) ways.push({ title: "Your case", note: open ? "Your cards at this show, and what people ask" : "How it went", href: `/my-shows/${slug}`, icon: BoothIcon, mine: true });
@@ -54,6 +56,7 @@ export function waysIn({ base, slug, phase, has, hasTaste, called, left, lots, r
   if (has.exhibits) {
     ways.push({ title: "Cards just to see", note: has.stamps ? `You have seen ${has.stamps} of ${has.exhibits}` : `${has.exhibits} not for sale${phase === "past" ? "" : ", and their owners will show you"}`, href: `${base}/trail`, icon: StampIcon, mine: has.stamps > 0 });
   }
+  if (copies) ways.push({ title: "The best copy", note: `You have looked at ${plural(copies.count, "copy", "copies")}`, href: `${base}/cards/${copies.id}/copies`, icon: CardsIcon, mine: true });
   if (has.day) ways.push({ title: "Your day, as a picture", note: "Where you went and what came of it, to keep or to share", href: `${base}/day${has.day}`, icon: PictureIcon, mine: true });
   if (hasTaste && open) ways.push({ title: "Cards you may like", note: "The booths that have them", href: `${base}/warm-up`, icon: WarmUpIcon, mine: true });
   else if (has.canWarmUp) ways.push({ title: "Find cards you like", note: "Say yes or no to a few, and get your booths", href: `${base}/warm-up`, icon: WarmUpIcon, mine: false });

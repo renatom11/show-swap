@@ -5,6 +5,7 @@ import { AskBeacon } from "@/components/asks/AskBeacon";
 import { TellMe } from "@/components/asks/TellMe";
 import { LOCATION_SHORT } from "@/components/badges";
 import { cx } from "@/components/cx";
+import { CopiesLine } from "@/components/best/CopiesLine";
 import { CardTile } from "@/components/CardTile";
 import { plural } from "@/components/format";
 import { Report } from "@/components/Report";
@@ -16,7 +17,7 @@ import { WalkButton } from "@/components/walk/WalkButton";
 import { Button, EmptyState, Panel } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
 import {
-  INTENTS, LOCATIONS, VALUE_SORTS, boothsLiked, breaksAt, calledCards, doorsNow, getRegistration, opensOn, getShowBySlug, myOpenReports, nightLine, listShowCategories, listVendors, countLots, lotTags, meantAtShow, searchShowByTaste, searchShowPage, walkOverview, whatNow, type ValueSort,
+  INTENTS, LOCATIONS, VALUE_SORTS, boothsLiked, breaksAt, calledCards, copiesFound, doorsNow, getRegistration, opensOn, getShowBySlug, lastLook, myOpenReports, nightLine, listShowCategories, listVendors, countLots, lotTags, meantAtShow, searchShowByTaste, searchShowPage, walkOverview, whatNow, type ValueSort,
 } from "@/lib/data";
 import { linkPreview } from "@/app/_lib/preview";
 import { pictureAlt } from "@/lib/data";
@@ -135,7 +136,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
 
   // The best next thing for this person, and what the other ways into the show hold for them.
   const next = searching ? null : whatNow(show, user?.id ?? null, { hasTaste: likes, called, doors });
-  const ways = next ? waysIn({ base, slug: show.slug, phase, has: next.has, hasTaste: likes, called: called.length, left: doors?.left ?? null, lots: lotsHere, registered: Boolean(registration), night: nightLine(show, user?.id ?? null) }) : [];
+  const ways = next ? waysIn({ base, slug: show.slug, phase, has: next.has, hasTaste: likes, called: called.length, left: doors?.left ?? null, lots: lotsHere, registered: Boolean(registration), night: nightLine(show, user?.id ?? null), copies: user && lastLook(user.id, show.id) }) : [];
 
   // The vendors with something for this person come first in the list, which is long at a big show.
   const walkTo = next?.has.stops ?? [];
@@ -322,6 +323,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
                       <TellMe q={filters.q} user={user} showId={show.id} here={href({})} />
                     </Panel>
                   )}
+                  {q && phase === "live" && page === 1 && <CopiesLine count={copiesFound(entries, user?.id ?? null)} slug={show.slug} className="mb-4 max-w-xl" />}
                   <SearchMap showId={show.id} slug={show.slug} filters={filters} away={away} />
                   {range && <p className="mb-3 text-sm text-muted tabular-nums">Showing {range}{total.toLocaleString("en-US")}</p>}
                   {grid}

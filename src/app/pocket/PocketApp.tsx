@@ -9,6 +9,7 @@ import type { PocketMine } from "@/lib/pocket/format";
 import { POCKET_PATH } from "@/lib/pocket/names";
 import { KeptTable } from "@/components/trade-night/KeptTable";
 import { keptTable } from "@/components/trade-night/kept";
+import { CopiesView } from "./CopiesView";
 import { SavedShows } from "./SavedShows";
 import { CardView, MapView, ScanView, ShowView, VendorView, WalkView, type ViewProps } from "./views";
 
@@ -122,7 +123,7 @@ export function PocketApp() {
   }
 
   const props: ViewProps = { copy: copy.show, mine: loaded.mine, base: here!, query: wanted, from: from ?? (loaded.mine?.start?.kind === "booth" ? loaded.mine.start.label : null), setFrom, go };
-  const [kind, id] = (path?.[2] ?? "").split("/");
+  const [kind, id, part] = (path?.[2] ?? "").split("/");
   return (
     <>
       <div className="sticky top-0 z-40 border-b border-line bg-surface" data-pocket-bar>
@@ -140,6 +141,7 @@ export function PocketApp() {
         : kind === "scan" ? <ScanView {...props} />
         : kind === "walk" ? <WalkView {...props} />
         : kind === "vendors" ? <VendorView {...props} id={Number(id)} />
+        : kind === "cards" && part === "copies" ? <CopiesView key={id} {...props} id={Number(id)} now={now} />
         : kind === "cards" ? <CardView {...props} id={Number(id)} />
         : <ShowView {...props} />}
     </>

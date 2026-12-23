@@ -1182,4 +1182,13 @@ CREATE TABLE IF NOT EXISTS box_plans (
   boxes      TEXT NOT NULL,                    -- JSON: Box[] in src/lib/boxes/types.ts
   updated_at TEXT NOT NULL
 );
+-- What somebody saw when they held the copies of a card at a show (src/lib/data/best.ts). One row for a person and a show. Theirs alone.
+CREATE TABLE IF NOT EXISTS copy_looks (
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  show_id    INTEGER NOT NULL REFERENCES shows(id) ON DELETE CASCADE,
+  looks      TEXT NOT NULL,                    -- JSON: show card id -> Look in src/lib/best/look.ts
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, show_id)
+);
+CREATE INDEX IF NOT EXISTS copy_looks_show ON copy_looks(show_id);
 `;

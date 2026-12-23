@@ -8,6 +8,7 @@ import { CardFace } from "@/components/CardFace";
 import { cx } from "@/components/cx";
 import { FloorMapView } from "@/components/floormap/FloorMapView";
 import { mapVendors } from "@/components/floormap/vendors";
+import { CopiesLink } from "./CopiesView";
 import { cardGradeLine, cardSetLine, dateParts, formatDateRange, plural } from "@/components/format";
 import { ScanLink } from "@/components/scan/ScanLink";
 import { ShowScan, slabsOf } from "@/components/scan/ShowScan";
@@ -315,6 +316,7 @@ export function CardView(props: ViewProps & { id: number }) {
             <BoothTag booth={card.booth} /><span className="min-w-0 wrap-anywhere underline decoration-2 underline-offset-4">{card.vendor_name}</span>
           </a>
           {isHere(card) && <Way {...props} booth={card.booth} />}
+          <CopiesLink copy={copy} mine={mine} base={base} id={id} />
           {hold && !hold.confirmed && <p>You asked them to hold this one. They had not answered when this copy was saved.</p>}
           {!gone && <NeedsSignal>{card.lot ? "Splitting the lot with others needs" : "Asking for a hold and messaging the vendor need"} signal.{isHere(card) && " Without it, walk over and ask."}</NeedsSignal>}
         </div>

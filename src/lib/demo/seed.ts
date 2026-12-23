@@ -45,6 +45,7 @@ import { tx } from "@/lib/data/util";
 import { Learner, traitsOf } from "@/lib/taste";
 import { aisles } from "./aisles";
 import { boxed } from "./boxes";
+import { compared } from "./best";
 import { FLOOR, floorPeople } from "./floor";
 import { tradeNight } from "./trade-night";
 import { LOOK_PHOTO } from "./photos";
@@ -1089,6 +1090,7 @@ const PIECES: Piece[] = [
   ...FLOOR,
   { key: "floor-people", add: floorPeople },
   { key: "boxes", add: boxed },
+  { key: "best-copy", add: compared },
 ];
 
 const remember = (key: string) => getDb().prepare("INSERT OR IGNORE INTO demo_pieces (key, at) VALUES (?, ?)").run(key, new Date().toISOString());

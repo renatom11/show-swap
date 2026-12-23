@@ -965,6 +965,37 @@ export function seenOnWalk(userId: number, showCardId: number, at: Clock = new D
   });
 }
 
+/** Where they are, as far as the walk knows: a booth on the map, or null for the entrance. For ./best. */
+export function standsAt(userId: number, show: Show, map: FloorMap | null, at: Clock = new Date()): string | null {
+  const row = getDb().prepare("SELECT here, next_vendor, day FROM walks WHERE user_id = ? AND show_id = ?").get(userId, show.id) as WalkRow | undefined;
+  return startsAt(userId, show.id, row?.day === showToday(show.timezone, at) ? row : null, map).from;
+}
+/** Somebody has held these copies (./best): the ones they only wanted to look at are seen to, and a walk under way goes on from there.
+ *  A hold or an agreed trade stays on the walk: that is still to be picked up. */
+export function lookedOnWalk(userId: number, show: Show, looks: readonly { show_card_id: number; at: number }[], at: Date): void {
+  if (showPhase(show, at) !== "live") return;
+  const day = showToday(show.timezone, at);
+  const read = new Read();
+  const { reasons, marks } = collect(userId, show, day, at, undefined, read);
+  const seen = new Map(looks.map((l) => [l.show_card_id, l.at]));
+  const done = reasons.filter((r) => seen.has(r.entry.show_card_id) && (r.reason === "want" || r.reason === "saved" || r.reason === "call") && !isDone(r, marks));
+  const mark = () => {
+    const add = getDb().prepare("INSERT INTO walk_cards (user_id, show_card_id, done_at) VALUES (?, ?, ?) ON CONFLICT (user_id, show_card_id) DO UPDATE SET done_at = excluded.done_at");
+    for (const r of done) add.run(userId, r.entry.show_card_id, nowIso());
+  };
+  const row = getDb().prepare("SELECT here, next_vendor, day FROM walks WHERE user_id = ? AND show_id = ?").get(userId, show.id) as WalkRow | undefined;
+  // Not on a walk today: nothing to plan again.
+  if (row?.day !== day) return mark();
+  // Sent when there was signal again: by then they may be anywhere.
+  const last = looks.filter((l) => at.getTime() - l.at < STANDS_THERE_MS).sort((a, b) => b.at - a.at)[0];
+  const entry = last && getCaseEntry(last.show_card_id), map = entry ? getShowMap(show.id) : null;
+  // Nobody was at that table, says the vendor: then this says nothing about who came.
+  const here = entry && map && !breaksAt(show, at).has(entry.show_vendor_id) ? matchBooths(entry.booth, indexOf(map))[0] : undefined;
+  if (done.length) step(userId, show.id, at, () => { mark(); return here; });
+  else if (here && here !== row.here) getDb().prepare("UPDATE walks SET here = ?, updated_at = ? WHERE user_id = ? AND show_id = ?").run(here, nowIso(), userId, show.id);
+}
+const STANDS_THERE_MS = 15 * 60_000;
+
 /** "I'm here": plan the rest from this booth. "" is the entrance. Any way of writing the booth will do. */
 export function setWalkHere(userId: number, showId: number, booth: string, at: Clock = new Date()): Walk {
   const map = getShowMap(showId);

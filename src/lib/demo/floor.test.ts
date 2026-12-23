@@ -91,3 +91,13 @@ describe("the demo's boxes", () => {
     expect(boxes()).toEqual(inPortions);
   });
 });
+
+describe("the demo's best copy", () => {
+  it("has Casey one copy away from the answer, in one row", () => {
+    prepareDemo(PASSWORD, true);
+    while (continueDemo(PASSWORD));
+    const rows = getDb().prepare("SELECT l.looks, u.email FROM copy_looks l JOIN users u ON u.id = l.user_id").all() as { looks: string; email: string }[];
+    expect(rows.map((r) => r.email)).toEqual(["fan@showswap.test"]);
+    expect(Object.keys(JSON.parse(rows[0].looks))).toHaveLength(2);
+  });
+});

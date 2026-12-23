@@ -3,10 +3,11 @@ import Link from "next/link";
 import { CardRow } from "@/components/CardTile";
 import { plural } from "@/components/format";
 import { ROUTES } from "@/components/routes";
+import { CopiesLine } from "@/components/best/CopiesLine";
 import { PhasePill } from "@/components/ShowCard";
 import { Badge, Button, EmptyState, Input, Notice, PageHeader, Panel, Select, SubmitButton } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { MAX_WANT_LENGTH, listShows, listWants, marketValues, meantAnywhere, sightingsOf, warmUpShow, type GlobalCaseEntry, type MarketValues, type Sighting, type WantView } from "@/lib/data";
+import { MAX_WANT_LENGTH, copiesFound, listShows, listWants, marketValues, meantAnywhere, sightingsOf, warmUpShow, type GlobalCaseEntry, type MarketValues, type Sighting, type WantView } from "@/lib/data";
 import { formatDateRange, nowIso, showPhase } from "@/lib/format";
 import { properLabel } from "@/lib/search/label";
 import type { Show } from "@/lib/types";
@@ -162,6 +163,7 @@ function WantBody({ want, values, now, seen, slip }: { want: WantView; values: M
               <PhasePill phase={showPhase(s, now)} />
               <span className="text-muted">{formatDateRange(s.starts_on, s.ends_on)}</span>
             </div>
+            {showPhase(s, now) === "live" && !over && <CopiesLine count={copiesFound(entries, want.user_id)} slug={s.show_slug} className="m-3" />}
             <Matches entries={entries.slice(0, FIRST)} values={values} />
             {entries.length > FIRST && (
               <details className="border-t border-line">
