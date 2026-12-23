@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/Link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { ActionForm } from "@/app/cards/_components/ActionForm";
@@ -31,7 +31,7 @@ type Props = { params: Promise<{ slug: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const show = getShowBySlug((await params).slug);
-  return { title: show ? `Your walk at ${show.name}` : "Show not found" };
+  return { title: show ? `My walk at ${show.name}` : "Show not found" };
 }
 
 /** Cards listed at one booth before "more". */
@@ -57,13 +57,13 @@ export default async function WalkPage({ params }: Props) {
     return (
       <div className="page max-w-2xl!">
         {top}
-        <h1 className="type-display text-3xl md:text-4xl">Walk my list</h1>
+        <h1 className="type-display text-3xl md:text-4xl">My walk</h1>
         <p className="mt-3 text-lg">
           One route past every booth that matters to you: the cards on your want list, what is on hold for you, the trades you agreed and anything you add on the way.
         </p>
-        <p className="mt-3 text-muted">It tells you which way to walk, what to ask for at each table and which of your own cards to bring. When something sells, the route changes with it.</p>
+        <p className="mt-3 text-muted">It tells you which way to walk, what to ask for at each table and which of your own cards to bring. When something sells, your walk changes with it.</p>
         <div className="mt-6 flex flex-wrap gap-3">
-          <Button href={`${ROUTES.signIn}?next=${encodeURIComponent(`${base}/walk`)}`} size="lg">Sign in to see your route</Button>
+          <Button href={`${ROUTES.signIn}?next=${encodeURIComponent(`${base}/walk`)}`} size="lg">Sign in to see your walk</Button>
           <Button href={ROUTES.signUp} variant="secondary" size="lg">Create an account</Button>
         </div>
         {invite}
@@ -78,7 +78,7 @@ export default async function WalkPage({ params }: Props) {
     return (
       <div className="page max-w-2xl!">
         {top}
-        <h1 className="sr-only">Your walk</h1>
+        <h1 className="sr-only">My walk</h1>
         <EmptyState title="This show is over" action={<Button href={ROUTES.shows}>Find the next one</Button>}>There is nothing left to walk to.</EmptyState>
       </div>
     );
@@ -105,7 +105,7 @@ export default async function WalkPage({ params }: Props) {
     <div className="page">
       {top}
       <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h1 className="type-display text-3xl md:text-4xl">Your walk</h1>
+        <h1 className="type-display text-3xl md:text-4xl">My walk</h1>
         {current && (
           <p className="type-number text-xl" aria-live="polite">
             {live ? `Stop ${current.number} of ${walk.total}` : `${plural(walk.total, "booth")}, ${formatDateRange(walk.day, walk.day)}`}
@@ -122,7 +122,7 @@ export default async function WalkPage({ params }: Props) {
         </Notice>
       )}
       {!live && current && (
-        <Notice className="mb-4">This is your route as it stands. It keeps up as vendors fill their cases, and it starts when the doors open.</Notice>
+        <Notice className="mb-4">This is your walk as it stands. It keeps up as vendors fill their cases, and it starts when the doors open.</Notice>
       )}
 
       {!current ? (
@@ -189,12 +189,12 @@ function CurrentStop({ stop, show, live, canSkip, eyes, away }: { stop: WalkStop
   return (
     <section id="current-stop" aria-labelledby="stop-title" className="rounded-xl border-2 border-line-strong bg-surface shadow-case">
       <div className="felt rounded-t-[0.6rem] p-4 md:p-5">
-        <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center gap-4">
           <span className="flex min-w-20 shrink-0 flex-col items-center rounded-lg bg-[#ffe23d] px-3 py-2.5 text-[#171500]">
             <span className="text-sm leading-none font-bold">Booth</span>
             <span className={cx("type-number mt-1 leading-none wrap-anywhere", stop.booth.length > 5 ? "text-2xl" : "text-5xl")}>{stop.booth || "TBA"}</span>
           </span>
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1 basis-32">
             <p className="text-sm font-bold text-on-felt-muted">{!live ? "First stop" : stop.skipped ? "You put this one off" : "Go to"}</p>
             <h2 id="stop-title" className="type-title text-2xl wrap-anywhere">
               <Link href={`/shows/${show.slug}/vendors/${stop.show_vendor_id}`} className="underline-offset-4 hover:underline">{stop.vendor_name}</Link>
@@ -224,8 +224,8 @@ function CurrentStop({ stop, show, live, canSkip, eyes, away }: { stop: WalkStop
       {eyes && !eyesFirst && <EyesOnStop eyes={eyes} className="border-t border-line bg-sunken px-4 py-3 md:px-5" />}
       {live && (
         <ActionForm action={act} className="sticky bottom-[calc(var(--tabs-h)+env(safe-area-inset-bottom))] z-10 rounded-b-[0.6rem] border-t border-line bg-surface p-3 md:bottom-0 md:p-4">
-          <div className="flex items-center gap-2">
-            <SubmitButton name="op" value="done" size="lg" className="min-w-0 flex-1 px-3!" pendingLabel="Finding the next one…">{canSkip ? "Done here, next stop" : "Done here"}</SubmitButton>
+          <div className="flex flex-wrap items-center gap-2">
+            <SubmitButton name="op" value="done" size="lg" className="min-w-0 flex-1 basis-40 px-3!" pendingLabel="Finding the next one…">{canSkip ? "Done here, next stop" : "Done here"}</SubmitButton>
             {canSkip && <SubmitButton name="op" value="skip" variant="ghost" size="lg" className="shrink-0 px-3! text-base!">Skip for now</SubmitButton>}
           </div>
         </ActionForm>
@@ -345,7 +345,7 @@ function Rest({ walk, show, live }: { walk: Walk; show: Show; live: boolean }) {
       )}
       {aside.length > 0 && (
         <section aria-labelledby="aside-title">
-          <h2 id="aside-title" className="type-title mb-2 text-xl">Not on this route</h2>
+          <h2 id="aside-title" className="type-title mb-2 text-xl">Not on this walk</h2>
           <ul className="divide-y divide-line rounded-xl border border-line bg-surface">
             {aside.map((a) => (
               <li key={a.key} className="px-4 py-3">

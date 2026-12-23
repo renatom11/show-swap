@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/Link";
 import { notFound } from "next/navigation";
 import { BoothTag } from "@/components/BoothTag";
 import { plural } from "@/components/format";
@@ -19,7 +19,7 @@ import { sweepWorthLater } from "../../_lib/worth";
 import { ActionForm } from "../../cards/_components/ActionForm";
 import { toId, type RouteProps } from "../../cards/_lib/options";
 import { BoothField } from "../_components/BoothField";
-import { NowList, ToolRow } from "../_components/CaseTop";
+import { MoreTools, NowList, ToolRow } from "../_components/CaseTop";
 import { JoinForm } from "../_components/JoinForm";
 import { NO_HOLDS } from "../_lib/holdWords";
 import { holdsFor } from "../_lib/holds";
@@ -58,12 +58,12 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
 
   const heading = (
     <header className="mb-4">
-      <p className="text-sm"><Link href="/my-shows" className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">My shows</Link></p>
+      <p className="text-sm"><Link href="/my-shows" className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">My table</Link></p>
       <div className="flex items-start gap-4">
         {reg && <BoothTag booth={reg.booth} size="lg" />}
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <h1 className="type-display min-w-0 text-2xl wrap-break-word md:text-4xl">{reg ? "My case" : "Join this show"}</h1>
+            <h1 className="type-display min-w-0 text-2xl wrap-break-word md:text-4xl">{reg ? "My case" : "Join this show with a table"}</h1>
             <PhasePill phase={phase} />
           </div>
           <p className="mt-1.5 font-semibold">
@@ -82,9 +82,9 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
         {phase === "past" ? (
           <EmptyState title="This show is over" action={<Button href="/my-shows">See open shows</Button>}>You were not signed up as a vendor for it.</EmptyState>
         ) : (
-          <Panel title="Sign up as a vendor">
+          <Panel title="Your table">
             <p className="mb-4 text-muted">
-              Once you join, you get a display case for this show. Fill it from your collection, say which cards are on the floor, behind the case or at home, and update it from your phone during the show.
+              You get a case on the show’s page. Next you bring your collection in and pick what comes along.
             </p>
             <JoinForm showId={show.id} showName={show.name} />
           </Panel>
@@ -126,7 +126,6 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
     <div className="page">
       {heading}
       {reg.removed_at && <Notice tone="error" className="mb-5">Your case is not on this show’s pages: the people who run ShowSwap took it down. Everything in it is still here, and holds you gave still stand.</Notice>}
-      {away && <AwayControl showVendorId={reg.id} slug={show.slug} view={away} now={readAt.getTime()} />}
       {first(sp.joined) && <Notice tone="success" className="mb-4">You are in. Now put some cards in your case.</Notice>}
       {added !== undefined && (
         <Notice tone={added > 0 ? "success" : "info"} className="mb-4">
@@ -139,9 +138,13 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
       {noticed.map((n) => <MissingNote key={n.id} notice={n} named forCase={show.slug} className="mb-4" />)}
 
       {top.tables !== null && <TableWatch href={`/my-shows/${show.slug}/table/live`} version={top.tables} />}
-      {phase === "live" && entries.length > 0 && <AskFor />}
-      {(entries.length > 0 || top.now.length > 0) && <NowList items={top.now} />}
-      {entries.length > 0 && <ToolRow tools={top.tools} />}
+      {/* Somebody is standing there with a question: that comes first. An empty table only says so above it while it is empty. */}
+      <div className="mb-6 flex flex-col">
+        {phase === "live" && entries.length > 0 && <AskFor />}
+        {(entries.length > 0 || top.now.length > 0) && <NowList items={top.now} />}
+        {away && <div className={away.state === "here" ? undefined : "order-first"}><AwayControl showVendorId={reg.id} slug={show.slug} view={away} now={readAt.getTime()} /></div>}
+        {entries.length > 0 && <><ToolRow tools={top.tools} /><MoreTools tools={top.tools.filter((t) => !t.daily)} /></>}
+      </div>
 
       {entries.length > 0 && (
         <div className="mb-3 flex items-center justify-between gap-x-4 gap-y-2">
@@ -178,7 +181,7 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
       {/* The search says who else has a card, also when the signal goes. */}
       {offlineEnabled() && isPocketable(show) && <PocketKeeper slug={show.slug} who={user.id} />}
 
-      {entries.length === 0 && <div className="mt-8"><ToolRow tools={top.tools} /></div>}
+      {entries.length === 0 && <div className="mt-8"><MoreTools tools={top.tools} /></div>}
 
       <div className="mt-10 grid gap-4 md:grid-cols-2">
         <Panel title={<span id="booth">Booth details</span>}>
@@ -190,7 +193,7 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
         </Panel>
         <Panel title="Leave this show">
           <details>
-            <summary className="font-bold text-danger-text">I am not vending at this show any more</summary>
+            <summary className="font-bold text-danger-text">I have no table at this show any more</summary>
             <ActionForm action={leaveShowAction.bind(null, show.id)} className="mt-3 space-y-3">
               <p>
                 Leaving takes down your case for {show.name}{entries.length > 0 ? ` (${plural(entries.length, "card")})` : ""} and drops any holds people have on those cards. Your collection and lists are not touched.

@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/Link";
 import { useId, useRef, useState } from "react";
 import { forgetMine } from "@/components/pocket/store";
 import { ROUTES } from "@/components/routes";
@@ -25,11 +25,10 @@ export function AccountMenu({ name, requests = 0, signOutAction }: AccountMenuPr
       <button
         type="button"
         popoverTarget={id}
-        aria-label={`Account menu for ${name}${requests > 0 ? `, ${requests} hold ${requests === 1 ? "request" : "requests"} to answer` : ""}`}
-        className="type-number relative grid size-[min(2.75rem,56px)] shrink-0 place-items-center rounded-lg bg-ink text-lg text-bg"
+        aria-label={`Account menu for ${name}`}
+        className="type-number grid size-[min(2.75rem,56px)] shrink-0 place-items-center rounded-lg bg-ink text-lg text-bg"
       >
         {name.trim().charAt(0).toUpperCase() || "?"}
-        {requests > 0 && <span aria-hidden="true" className="absolute -top-1 -right-1 size-3.5 rounded-full border-2 border-surface bg-danger" />}
       </button>
       <div
         id={id}
@@ -51,7 +50,7 @@ export function AccountMenu({ name, requests = 0, signOutAction }: AccountMenuPr
         <Link href={ROUTES.sets} onClick={close} className={ITEM}>My sets</Link>
         <Link href={ROUTES.seen} onClick={close} className={ITEM}>Seen in person</Link>
         <Link href={ROUTES.account} onClick={close} className={ITEM}>Account</Link>
-        <Link href={ROUTES.newShow} onClick={close} className={ITEM}>List a show</Link>
+        <Link href={ROUTES.newShow} onClick={close} className={ITEM}>List a show you run</Link>
         {signOutAction && (
           <form
             action={signOutAction}

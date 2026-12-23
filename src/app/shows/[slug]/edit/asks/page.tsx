@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/Link";
 import { notFound } from "next/navigation";
 import { plural } from "@/components/format";
 import { Button, EmptyState, PageHeader, Panel, Stat } from "@/components/ui";
@@ -37,7 +37,7 @@ export default async function ShowAsksPage({ params }: Props) {
       <div className="page-narrow">
         <h1 className="sr-only">What people ask for at {show.name}</h1>
         <EmptyState title="Only the organizer can see this" action={<Button href={base}>Back to the show</Button>}>
-          If you’re vending here, open your case: it shows what people ask for next to what you own.
+          If you have a table here, open your case: it shows what people ask for next to what you own.
         </EmptyState>
       </div>
     );

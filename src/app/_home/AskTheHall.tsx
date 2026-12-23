@@ -1,7 +1,7 @@
 "use client";
 // The scene at the top of the home page. The server sends it with a card already found, and every button is a link to the same page
 // with another card, so it is whole before the script arrives. After that, looking a card up happens on the phone.
-import Link from "next/link";
+import Link from "@/components/Link";
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { CardFace } from "@/components/CardFace";
 import { cx } from "@/components/cx";

@@ -63,6 +63,10 @@ To put a shareable demo on Cloudflare, see [DEPLOY.md](DEPLOY.md).
 ## Words on the screen
 
 - A `reservation` in the code is a **hold** everywhere a person reads it. `off_site` is "Not at the show" for visitors and "Home" on a vendor's buttons
+- One word for one thing: **My table** (`/my-shows`, everything about having a table), **My case** (`/my-shows/<slug>`), **My walk**, **Sell my cards**, **Cards you may like** (`warm-up`), **Cards just to see** (stamps, `trail`), **Share a lot**, **Three-way trades** (`loops`), **missing cards** (never "holes"), **What visitors see**, **What people ask for**, **What I buy**. People at a show are visitors and vendors; nobody is "vending" or an "attendee"
+- Everything that is not the next step is in one folded list per page (`src/components/WayList.tsx`), grouped by what people want to do: "Find cards", "Sell or trade mine", "At my table". Never by feature
+- A red mark is for something waiting: hold requests on "My table", unread messages on "Inbox", a plain dot on the bell. Numbers elsewhere are said in words or in grey
+- Links use `src/components/Link.tsx`, not `next/link`: it does not fetch ahead, which on pages drawn per person costs a request per row and saves nothing
 - Filtering a show by "For sale" or "For trade" includes cards that are both (`intentsFor` in `src/lib/types.ts`, also offline)
 
 ## Trade proposals
@@ -92,15 +96,15 @@ there is signal. `?way=home` is the same list for packing up.
 `/sets` works out from card numbers which sets a person is building and which numbers they still need, and `/sets/<id>` shows
 one as binder pages whose empty pockets glow when that card is at the chosen show. `src/lib/sets/identify.ts` reads a set and
 a pocket from the set name and number; the answer is stored with every card in `card_slots` (raise `SLOT_VERSION` when a rule
-changes and every card is read again on the next start). `src/lib/data/set-room.ts` matches holes to booths. Names of missing
+changes and every card is read again on the next start). `src/lib/data/set-room.ts` matches missing cards to booths. Names of missing
 cards come from cards in cases and from TCGdex, which is asked after the response and cached in `set_lists`; nothing waits for
 it. Vendors see which of their cards at least 3 different builders coming to the show are missing, never who or how many.
 
 ## What now?
 
-The top of a show page answers one question: what should this person do next? One sentence with the reason in it, one button, at most
-two quieter ones and "Not now". Everything else at the show is in one list behind "Everything else at this show"
-(`src/app/shows/[slug]/_components/WaysIn.tsx`), what has something for them first. A new page of a show gets a line in that list and,
+The top of a show page answers one question: what should this person do next? One sentence with the reason in it, one button and
+"Not now"; what comes after that is folded. Everything else at the show is in one list behind "Everything at this show"
+(`src/app/shows/[slug]/_components/WaysIn.tsx`). The page itself shows six vendors and six cards; `?all=1` is the whole list with its filters. A new page of a show gets a line in that list and,
 if it can be the best next thing, a fact here. It never gets a tile.
 
 - `src/lib/data/what-now.ts` gathers facts with the summary functions that exist: the walk, holds, trades, three-way trades, lots, last call, sets, looks at cards, taste, stamps, packing; for a vendor and an organizer their own.
@@ -108,7 +112,7 @@ if it can be the best next thing, a fact here. It never gets a tile.
 - "Not now" is kept in `what_now_passed` for an hour. It comes back earlier only when it has become more pressing.
 - The page asks `/api/what-now/<slug>` again every two minutes while it is looked at, and when somebody comes back to it. Without signal it names the next booth of the saved walk.
 
-## Walk my list
+## My walk
 
 `/shows/<slug>/walk` gives a signed-in person one route past every booth that matters to them: want list matches, open
 reservations, agreed trades and cards added with "Add to my walk". Stops are worked out on every request
@@ -146,7 +150,7 @@ has opened: what went, what people asked about, what sat there, what the vendor 
 ## Worth the drive?
 
 Signed in with wants, sets or a taste, every show on `/shows` that is on or coming up answers in one sentence: how many cards they want are in
-cases there, how many are at no other show, and which holes in their sets it fills, with how many vendors have posted. Under three
+cases there, how many are at no other show, and which cards missing from their sets are there, with how many vendors have posted. Under three
 cases, or under a quarter of the vendors, it says that it is too early to say. "I'm going" counts towards who is coming (`comingTo`
 in `set-room.ts`); "Too far" leaves the show out of everything. The best show is set against the one that adds the most to it. When a
 show becomes clearly worth it (`WORTH_IT` in `src/lib/worth/words.ts`), one alert says why, looked at when somebody opens a page of the
@@ -167,7 +171,7 @@ the booth, the way, and a code that opens the card without an account. Nothing a
 - The order is in `src/lib/not-me` and said next to the list: what can be had now, then taking turns (where this vendor sent people today,
   where other vendors did, counted per vendor and not per tap), then who sent this vendor somebody who came, then the nearest.
 - "They're on their way" tells the other vendor who sent them and for what (`src/lib/data/sent.ts`, table `sent_over`). Only that vendor
-  can say that the person came; the sender then reads a thank-you. No totals and no rankings: each side sees its own on "At my table".
+  can say that the person came; the sender then reads a thank-you. No totals and no rankings: each side sees its own on "Customers".
 - What was asked goes into the ask log when the vendor owns no such card or sends somebody. All tables together count as one person for a
   question, so it still takes two others before anybody is shown it.
 - Without signal the saved copy of the show answers, with its age. It knows no turns and no breaks. Taps wait on the phone and are sent later.
@@ -460,7 +464,7 @@ something that was done on ShowSwap, in those words: not a claim that anybody sa
 
 ## The night-before post
 
-`/my-shows/<slug>/post` ("Post it" on the case page, in sight for the last three days before the show) makes a picture for a feed (4:5) or a story (9:16), and `/shows/<slug>/post` the same for the organizer: the floor plan filling up.
+`/my-shows/<slug>/post` ("Picture to post" on the case page, in sight for the last three days before the show) makes a picture for a feed (4:5) or a story (9:16), and `/shows/<slug>/post` the same for the organizer: the floor plan filling up.
 
 - **Which cards** (`src/lib/post/choose.ts`, pure): not the dearest, but a mix of what the case is about, what at least three people look for at this show, and what no other case there has. Held cards, lots, missing slabs and cards staying home are never in it. At most one personal-collection card is, marked "just to see". The vendor reads why each one was picked, and a tap swaps it for the next best.
 - **The text** (`src/lib/post/words.ts`) says only what can be counted in the case.
@@ -510,7 +514,7 @@ card in the other hand, and then the copies side by side.
 holos") and get one short round: which tables, why, and which cards to have on top. Matching is pure and in `src/lib/sell` (`kinds.ts`
 reads a card or a line, `match.ts` chooses the tables, at most six, `plan.ts` is what the page and the phone share).
 
-- Vendors say what they buy once, on "To buy" (`src/lib/data/buying.ts`). It is public and stays from show to show; "Not today, I am
+- Vendors say what they buy once, on "What I buy" (`src/lib/data/buying.ts`). It is public and stays from show to show; "Not today, I am
   full" lasts one day. Prices, percentages and budgets are refused (`saysMoney`): a price is agreed at the table.
 - A vendor who said what they buy is taken at their word. Others are judged by their case, and the page says that they have not said.
 - **What somebody carries is private.** Nobody else can read a list. A vendor sees cards only on the seller's own screen, or when the

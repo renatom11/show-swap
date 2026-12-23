@@ -44,7 +44,7 @@ export function HoursFields({ first, last, initial, error }: { first: string; la
       </div>
       {length > 1 && <div className="mt-2"><Checkbox label="Different times on some days" checked={each} onChange={(ev) => setEach(ev.target.checked)} /></div>}
       {error && <p id="hours-error" className="mt-1 text-sm font-bold text-danger-text">{error}</p>}
-      <p id="hours-hint" className="mt-1 text-sm text-muted">Attendees see them on the show page, and walks and the last call are planned around them.</p>
+      <p id="hours-hint" className="mt-1 text-sm text-muted">Visitors see them on the show page, and walks and the last call are planned around them.</p>
     </fieldset>
   );
 }

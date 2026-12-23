@@ -6,11 +6,11 @@ const facts = (over: Partial<ShowFacts> = {}): ShowFacts => ({ phase: "upcoming"
 describe("the answer for one show", () => {
   it("gives the reason in one sentence", () => {
     const v = verdict(facts({ cards: 14, only: 3, wants: 4, sets: [{ name: "Base Set", holes: 6 }] }));
-    expect(v).toEqual({ tone: "worth", text: "14 cards you want are already in cases there, 3 of them at no other show. 6 holes in your Base Set.", how: "8 of 10 vendors have posted." });
-    expect(verdict(facts({ sets: [{ name: "Jungle", holes: 1 }] })).text).toBe("1 hole in your Jungle can already be filled there.");
+    expect(v).toEqual({ tone: "worth", text: "14 cards you want are already in cases there, 3 of them at no other show. 6 cards missing from your Base Set are there too.", how: "8 of 10 vendors have posted." });
+    expect(verdict(facts({ sets: [{ name: "Jungle", holes: 1 }] })).text).toBe("1 card missing from your Jungle is already in cases there.");
     expect(verdict(facts({ cards: 1, only: 1, wants: 1 })).text).toBe("1 card you want is already in cases there, and it is at no other show.");
     expect(verdict(facts({ cards: 2, only: 2, wants: 1 }), true).text).toBe("2 cards you want are already in cases there, both of them at no other show near enough for you.");
-    expect(verdict(facts({ sets: [{ name: "A", holes: 2 }, { name: "B", holes: 2 }, { name: "C", holes: 1 }] })).text).toContain("5 holes in 3 of your sets");
+    expect(verdict(facts({ sets: [{ name: "A", holes: 2 }, { name: "B", holes: 2 }, { name: "C", holes: 1 }] })).text).toContain("5 cards missing from 3 of your sets");
     expect(verdict(facts({ liked: { cards: 31, things: "vintage holos" } })).text).toBe("31 vintage holos there, the kind you said yes to.");
   });
   it("tells nothing-for-you from too-early-to-say", () => {

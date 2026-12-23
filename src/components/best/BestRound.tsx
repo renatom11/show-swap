@@ -159,7 +159,7 @@ export function BestRound({ round, who, saved, stamp, acts, signIn, when }: Best
           {acts && round.walk && (
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
               {ids.some((id) => !round.walk!.on.includes(id)) && <ActionForm action={acts.rest.bind(null, round.showId, ids)}><SubmitButton variant="secondary" size="sm" className="min-h-11!" pendingLabel="Adding…">{stops.length > 1 ? "Put these on my walk too" : "Put it on my walk too"}</SubmitButton></ActionForm>}
-              {round.walk.booths > 0 && <a href={`/shows/${round.slug}/walk`} className={`inline-flex min-h-11 items-center ${LINK}`}>Your walk: {round.walk.booths} {round.walk.booths === 1 ? "booth" : "booths"}</a>}
+              {round.walk.booths > 0 && <a href={`/shows/${round.slug}/walk`} className={`inline-flex min-h-11 items-center ${LINK}`}>My walk: {round.walk.booths} {round.walk.booths === 1 ? "booth" : "booths"}</a>}
             </div>
           )}
         </section>

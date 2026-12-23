@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/Link";
 import { INTENT_SHORT } from "@/app/cards/_lib/options";
 import { ActionForm } from "@/app/cards/_components/ActionForm";
 import { bringAction } from "@/app/shows/[slug]/cards/[showCardId]/bring-actions";
@@ -56,10 +56,10 @@ export function RoomSummary({ room, show, missing, onWalk, className }: RoomSumm
       {room.holes > 0 ? (
         <>
           <h2 className="type-display mt-2 text-2xl md:text-3xl">
-            {room.holes} of your {plural(missing, "hole")} {live ? (room.holes === 1 ? "is in this room" : "are in this room") : "will be there"}
+            {room.holes} of your {plural(missing, "missing card")} {live ? (room.holes === 1 ? "is in this room" : "are in this room") : "will be there"}
           </h2>
           <p className="mt-2 text-lg">
-            {room.enough === 1 ? `One booth fills ${room.holes === 1 ? "it" : "all of them"}.` : `${room.enough} booths fill all of them.`}
+            {room.enough === 1 ? `One booth has ${room.holes === 1 ? "it" : "all of them"}.` : `${room.enough} booths have all of them between them.`}
             {known.length > 0 && <span className="text-on-felt-muted"> Market value for one of each: {formatPrice(known.reduce((n, v) => n + v.cents, 0))}{none > 0 && `, and ${none} without a value yet`}.</span>}
           </p>
           <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2">
@@ -70,12 +70,12 @@ export function RoomSummary({ room, show, missing, onWalk, className }: RoomSumm
                 </SubmitButton>
               </ActionForm>
             )}
-            {left.length < room.picks.length && <Link href={`/shows/${show.slug}/walk`} className={link}>{left.length ? "See your walk" : "All on your walk: see the route"}</Link>}
+            {left.length < room.picks.length && <Link href={`/shows/${show.slug}/walk`} className={link}>{left.length ? "See my walk" : "All on my walk: see it"}</Link>}
           </div>
         </>
       ) : (
         <>
-          <h2 className="type-display mt-2 text-2xl md:text-3xl">{missing === 0 ? "No holes left" : live ? "None of your holes is in this room" : "Nothing for your holes yet"}</h2>
+          <h2 className="type-display mt-2 text-2xl md:text-3xl">{missing === 0 ? "No cards missing" : live ? "None of your missing cards is in this room" : "None of your missing cards yet"}</h2>
           {missing > 0 && (
             <p className="mt-2 text-lg">
               {room.away.length ? `But vendors at the show have ${room.away.length} of them at home.` : live ? "Not every vendor lists every card, so take your missing list to the tables." : "Vendors are still filling their cases. Look again closer to the day."}
@@ -106,14 +106,14 @@ export function RoomBooths({ room, show, onWalk, asked, named, all, allHref }: R
             <div className="flex flex-wrap items-center gap-x-4 gap-y-3 p-4">
               <BoothTag booth={b.booth} size="lg" />
               <div className="min-w-0 flex-1 basis-48">
-                <h3 className="type-title text-lg wrap-anywhere">{b.vendor_name} fills {plural(b.offers.length, "hole")}</h3>
+                <h3 className="type-title text-lg wrap-anywhere">{b.vendor_name} has {b.offers.length.toLocaleString("en-US")} you are missing</h3>
                 {i > 0 && <p className="text-sm text-muted">{b.fresh === 0 ? "The booths above have all of these too." : b.fresh === b.offers.length ? "None of them at the booths above." : `${b.fresh} of them not at the booths above.`}</p>}
               </div>
               {left.length > 0 ? (
                 <ActionForm action={walkHolesAction.bind(null, show.id, left)}>
                   <SubmitButton variant="secondary" size="sm" pendingLabel="Adding…">Add {left.length === 1 ? "it" : left.length === ids.length ? `all ${ids.length}` : `the other ${left.length}`} to my walk<span className="sr-only">, from {b.vendor_name}</span></SubmitButton>
                 </ActionForm>
-              ) : <Link href={`/shows/${show.slug}/walk`} className={cx(link, "text-sm")}>On your walk</Link>}
+              ) : <Link href={`/shows/${show.slug}/walk`} className={cx(link, "text-sm")}>On my walk</Link>}
             </div>
             <ul className="divide-y divide-line border-t border-line">{b.offers.slice(0, LISTED).map((o) => line(o, b))}</ul>
             {b.offers.length > LISTED && (

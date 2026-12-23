@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/Link";
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { AwayTag, type Away } from "@/components/away/AwayTag";
 import { cx } from "@/components/cx";

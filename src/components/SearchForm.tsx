@@ -27,7 +27,7 @@ export function SearchForm({
 }: SearchFormProps) {
   const id = useId();
   return (
-    <Form action={action} role="search" className={className}>
+    <Form action={action} prefetch={false} role="search" className={className}>
       <label htmlFor={id} className={hideLabel ? "sr-only" : "mb-1.5 block font-bold"}>{label}</label>
       {Object.entries(hidden ?? {}).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
       <div className="flex gap-2">

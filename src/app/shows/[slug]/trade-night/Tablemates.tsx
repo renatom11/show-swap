@@ -12,7 +12,7 @@ const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 function Cards({ title, cards, showId, own }: { title: string; cards: NightTableCard[]; showId: number; own?: boolean }) {
   if (!cards.length) return null;
   const line = (c: NightTableCard) => (own
-    ? { want: "On their want list", set: "Fills a hole in a set of theirs", near: "Close to something on their want list" }[c.why]
+    ? { want: "On their want list", set: "Missing from a set of theirs", near: "Close to something on their want list" }[c.why]
     : { want: `You want “${c.mine}”`, set: `Missing from your ${c.mine}`, near: `Close to your want “${c.mine}”` }[c.why]);
   return (
     <div className="min-w-0">

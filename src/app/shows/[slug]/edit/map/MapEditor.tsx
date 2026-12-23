@@ -481,7 +481,7 @@ export function MapEditor({ showId, initial, vendors, publicHref, editHref, vers
         )}
         <div className="flex flex-wrap items-center gap-3">
           <Button onClick={() => save()} disabled={saving || !dirty}>{saving ? "Saving…" : "Save map"}</Button>
-          {dirty ? <span className="text-sm font-semibold">Not saved yet</span> : boothCount > 0 && <Button href={publicHref} variant="ghost" size="sm">See it as attendees do</Button>}
+          {dirty ? <span className="text-sm font-semibold">Not saved yet</span> : boothCount > 0 && <Button href={publicHref} variant="ghost" size="sm">What visitors see</Button>}
         </div>
       </div>
     </div>

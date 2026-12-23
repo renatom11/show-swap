@@ -1,23 +1,17 @@
-import Link from "next/link";
+import Link from "@/components/Link";
 import { cx } from "@/components/cx";
+import { WayList } from "@/components/WayList";
 import type { NowItem, Tool } from "../[slug]/caseTop";
 
 /** Lines shown before the rest folds away, so the cards stay within reach. */
-const SHOWN = 5;
+const SHOWN = 3;
 
 function Line({ item }: { item: NowItem }) {
   return (
     <li>
       <Link href={item.href} prefetch={item.person ? false : undefined} className={cx("flex min-h-12 items-center gap-3 px-3 py-1.5 leading-tight md:px-4", item.person ? "bg-primary text-on-primary hover:bg-primary-hover" : "hover:bg-sunken")}>
-        <span
-          className={cx(
-            "type-number min-w-7 shrink-0 rounded-full px-1.5 text-center text-base leading-7",
-            item.person ? "bg-on-primary text-primary" : item.count === undefined ? "bg-sunken text-ink" : "bg-danger text-on-danger",
-          )}
-          aria-hidden={item.count === undefined || undefined}
-        >
-          {item.count ?? "·"}
-        </span>
+        {/* No red: the order says what is urgent, and only somebody at the table stands out. */}
+        {!item.person && item.count && item.count > 1 ? <span className="type-number min-w-7 shrink-0 rounded-full bg-sunken px-1.5 text-center text-base leading-7 text-ink">{item.count}</span> : null}
         <span className="min-w-0 flex-1 font-bold wrap-anywhere">{item.text}</span>
         <span aria-hidden="true" className="shrink-0 text-xl font-bold">→</span>
       </Link>
@@ -52,24 +46,17 @@ export function NowList({ items }: { items: NowItem[] }) {
   );
 }
 
-/** Every tool a vendor has at this show. A phone shows a row of four and folds the rest: what follows is the cards. */
+/** The four tools of the moment. */
 export function ToolRow({ tools }: { tools: Tool[] }) {
-  const rest = tools.filter((t) => !t.daily);
   return (
-    <nav aria-label="Tools for this show" className="mb-6">
-      <ul className="grid grid-cols-[repeat(auto-fit,minmax(min(4.75rem,100%),1fr))] gap-1.5 md:grid-cols-4 md:gap-2">
-        {tools.map((t) => <ToolLink key={t.title} tool={t} className={t.daily ? "flex" : "hidden md:flex"} />)}
-      </ul>
-      {rest.length > 0 && (
-        <details className="mt-1.5 md:hidden">
-          <summary className="flex min-h-11 w-fit items-center text-sm font-bold underline decoration-line-strong decoration-2 underline-offset-4">More: {rest.map((t) => t.title).slice(0, rest.length === 3 ? 3 : 2).join(", ")}{rest.length > 3 && ` and ${rest.length - 2} others`}</summary>
-          <ul className="mt-1 grid grid-cols-[repeat(auto-fit,minmax(min(4.75rem,100%),1fr))] gap-1.5">
-            {rest.map((t) => <ToolLink key={t.title} tool={t} className="flex" />)}
-          </ul>
-        </details>
-      )}
-    </nav>
+    <ul aria-label="Tools for now" className="mb-1.5 grid grid-cols-[repeat(auto-fit,minmax(min(4.75rem,100%),1fr))] gap-1.5 md:mb-2 md:grid-cols-4 md:gap-2">
+      {tools.filter((t) => t.daily).map((t) => <ToolLink key={t.title} tool={t} className="flex" />)}
+    </ul>
   );
+}
+/** And every other one, folded and grouped like the ways into a show. */
+export function MoreTools({ tools }: { tools: Tool[] }) {
+  return <WayList title="Everything for this show" ways={tools} order={["table", "trade", "find"]} />;
 }
 function ToolLink({ tool: t, className }: { tool: Tool; className: string }) {
   return (

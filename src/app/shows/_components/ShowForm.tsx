@@ -71,7 +71,7 @@ export function ShowForm({ action, initial, submitLabel, pendingLabel, cancelHre
         maxLength={1000}
         defaultValue={v.description}
         error={e.description}
-        hint="Table count, what kind of cards. Attendees see this at the top of the show page."
+        hint="Table count, what kind of cards. Visitors see this at the top of the show page."
       />
       <div className="flex flex-wrap gap-3">
         <SubmitButton pendingLabel={pendingLabel}>{submitLabel}</SubmitButton>

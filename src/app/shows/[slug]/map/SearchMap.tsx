@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/Link";
 import { AwayTag } from "@/components/away/AwayTag";
 import { FloorMapView } from "@/components/floormap/FloorMapView";
 import { MapFold } from "./MapFold";

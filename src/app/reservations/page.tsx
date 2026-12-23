@@ -74,7 +74,7 @@ export default async function ReservationsPage({ searchParams }: PageProps<"/res
         )}
         {list.length === 0 && lots.size === 0 &&
           (tab === "requests" ? (
-            <EmptyState title="Nobody has asked yet" action={<Button href="/my-shows">Go to my shows</Button>}>
+            <EmptyState title="Nobody has asked yet" action={<Button href="/my-shows">Go to My table</Button>}>
               When someone asks you to hold a card from one of your cases, you answer here.
             </EmptyState>
           ) : (

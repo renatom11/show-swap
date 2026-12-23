@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/Link";
 import { MissingNote } from "@/components/missing/MissingNote";
 import { PageHeader } from "@/components/ui";
 import { noticesByNumber, sawMissing } from "@/lib/data";

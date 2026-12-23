@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/Link";
 import type { ReactNode } from "react";
 import { ActionForm } from "@/app/cards/_components/ActionForm";
 import { BoothTag } from "@/components/BoothTag";
@@ -62,7 +62,7 @@ export function Result({ show, userId, taste, back }: { show: Show; userId: numb
                 <h2 id="walk-title" className="type-display text-2xl md:text-3xl">{live ? "Go and see them" : "Where they will be"}</h2>
                 <p className="mt-1 text-muted">{walkText(r)}</p>
               </div>
-              {userId !== null && (allOn ? <Button href={`${base}/walk`}>On your walk: see the route</Button> : (
+              {userId !== null && (allOn ? <Button href={`${base}/walk`}>On my walk: see it</Button> : (
                 <ActionForm action={walkTheseAction.bind(null, show.id, ids)}>
                   <SubmitButton pendingLabel="Planning…">Put {ids.length === 1 ? "it" : `these ${ids.length} cards`} on my walk</SubmitButton>
                 </ActionForm>

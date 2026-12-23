@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
-import Link from "next/link";
+import Link from "@/components/Link";
 import { notFound } from "next/navigation";
 import { ActionForm } from "@/app/cards/_components/ActionForm";
 import { one } from "@/app/_lib/form";

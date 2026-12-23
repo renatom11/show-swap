@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Form from "next/form";
-import Link from "next/link";
+import Link from "@/components/Link";
 import { KeepCards } from "@/app/handover/KeepCards";
 import { waitingHolds } from "@/app/handover/holds";
 import { Button, EmptyState, Notice, PageHeader, Select, Tabs, type TabItem } from "@/components/ui";
@@ -17,7 +17,7 @@ import { INTENT_OPTIONS, SOURCE_LABEL, oneOf, toId, type RouteProps } from "./_l
 
 export const metadata: Metadata = { title: "My cards" };
 
-const PAGE_SIZE = 100;
+const PAGE_SIZE = 50;
 const SAVED: Record<string, string> = {
   added: "Card added to your collection.",
   updated: "Card saved.",
@@ -81,16 +81,17 @@ export default async function MyCardsPage({ searchParams }: RouteProps) {
     <div className="page">
       <PageHeader
         title="My cards"
-        subtitle="Your whole collection, kept here between shows. Import it once, then pick what goes in the case for each show."
-        actions={total > 0 &&
-          <>
-            <Button href="/cards/import">Import cards</Button>
-            <Button href="/cards/new" variant="secondary">Add one by hand</Button>
-            <Button href="/sets" variant="secondary">Sets</Button>
-            <Button href="/cards/lists" variant="secondary">Lists{lists.length ? ` (${lists.length})` : ""}</Button>
-          </>
-        }
+        subtitle={total ? undefined : "Your whole collection, kept here between shows."}
+        actions={total > 0 && <Button href="/cards/import">Import cards</Button>}
+        className="mb-3! md:mb-4!"
       />
+      {total > 0 && (
+        <p className="mb-5 flex flex-wrap gap-x-5">
+          {[["/cards/new", "Add one by hand"], ["/sets", "My sets"], ["/cards/lists", `My lists${lists.length ? ` (${lists.length})` : ""}`], ...(sellAt ? [[`/shows/${sellAt.slug}/sell`, `Sell at ${sellAt.name}`]] : [])].map(([to, label]) => (
+            <Link key={to} href={to} className="inline-flex min-h-11 items-center font-bold underline decoration-line-strong decoration-2 underline-offset-4 hover:decoration-ink">{label}</Link>
+          ))}
+        </p>
+      )}
       {(await waitingHolds()).length > 0 && <KeepCards />}
       {saved && <Notice tone="success" className="mb-4">{saved}</Notice>}
 
@@ -104,50 +105,47 @@ export default async function MyCardsPage({ searchParams }: RouteProps) {
             </>
           }
         >
-          Bring your collection over from Collectr, Alt, Card Ladder, Rare Candy or any spreadsheet. You do it once and it stays here for every show.
+          Bring them over from Collectr, Alt, Card Ladder, Rare Candy or any spreadsheet. You do it once, and pick from them for every show.
         </EmptyState>
       ) : (
         <>
-          {(tabs.length > 2 || source) && <Tabs items={tabs} current={source ?? "all"} label="Where the cards came from" />}
-          <Form action="/cards" className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-[minmax(0,1fr)_13rem_13rem_auto] md:items-end">
+          <Form action="/cards" prefetch={false}>
             {source && <input type="hidden" name="source" value={source} />}
-            <div className="col-span-2 min-w-0 md:col-span-1">
-              <label htmlFor="cards-q" className="mb-1.5 block text-sm font-bold">Search your cards</label>
-              <div className="relative">
+            <label htmlFor="cards-q" className="sr-only">Search your cards</label>
+            <div className="flex gap-2">
+              <div className="relative min-w-0 flex-1">
                 <SearchIcon className="pointer-events-none absolute top-1/2 left-3.5 size-5 -translate-y-1/2 text-muted" />
                 <input
                   id="cards-q" type="search" name="q" defaultValue={q} placeholder="Name, set, number or grade" enterKeyHint="search" autoComplete="off"
                   className="h-12 w-full rounded-lg border-2 border-line-strong bg-surface pr-3 pl-11 text-base text-ink placeholder:text-muted hover:border-ink"
                 />
               </div>
+              <Button type="submit" variant="secondary" className="shrink-0 px-4!">Search</Button>
             </div>
-            <Select
-              label="Marked as" name="intent" defaultValue={intent ?? ""} key={`i-${intent ?? ""}`}
-              options={[{ value: "", label: "Anything" }, ...INTENT_OPTIONS.map((o) => ({ value: o.value, label: o.label }))]}
-            />
-            <Select
-              label="In list" name="list" defaultValue={listId ? String(listId) : ""} key={`l-${listId ?? ""}`}
-              options={[{ value: "", label: "Any list" }, ...lists.map((l) => ({ value: String(l.id), label: `${l.name} (${l.card_count})` }))]}
-            />
-            <div className="col-span-2 flex gap-2 md:col-span-1">
-              <Button type="submit" variant="secondary" className="flex-1 md:flex-none">Filter</Button>
-              {filtered && <Button href="/cards" variant="ghost">Clear</Button>}
-            </div>
+            <details className="mt-1" open={Boolean(intent || listId || source) || undefined}>
+              <summary className="flex min-h-11 w-fit cursor-pointer items-center font-bold underline decoration-line-strong decoration-2 underline-offset-4">Show only some</summary>
+              <div className="grid gap-3 pt-1 pb-2 md:grid-cols-[13rem_13rem_auto] md:items-end">
+                <Select
+                  label="Marked as" name="intent" defaultValue={intent ?? ""} key={`i-${intent ?? ""}`}
+                  options={[{ value: "", label: "Anything" }, ...INTENT_OPTIONS.map((o) => ({ value: o.value, label: o.label }))]}
+                />
+                <Select
+                  label="In list" name="list" defaultValue={listId ? String(listId) : ""} key={`l-${listId ?? ""}`}
+                  options={[{ value: "", label: "Any list" }, ...lists.map((l) => ({ value: String(l.id), label: `${l.name} (${l.card_count})` }))]}
+                />
+                <Button type="submit" variant="secondary">Show these</Button>
+              </div>
+              {(tabs.length > 2 || source) && <Tabs items={tabs} current={source ?? "all"} label="Where the cards came from" />}
+            </details>
           </Form>
 
-          <div className="mt-5 mb-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <div className="mt-2 mb-2 flex min-h-11 flex-wrap items-center gap-x-4">
             <p className="text-sm text-muted" aria-live="polite">
               {filtered ? `${plural(matching, "card")} of ${total.toLocaleString("en-US")} match` : plural(total, "card")}
               {pages > 1 && `, page ${current} of ${pages}`}
             </p>
-            <RefreshValuesButton />
+            {filtered && <Link href="/cards" className="inline-flex min-h-11 items-center text-sm font-bold underline decoration-2 underline-offset-4">Clear</Link>}
           </div>
-          <p className="mb-3 text-sm text-muted">
-            The dollar figure by each card is its market value, with the source it comes from. Attendees see the same figure. You set your price in person.
-          </p>
-
-          {sellAt && <p className="mb-3"><Link href={`/shows/${sellAt.slug}/sell`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">Selling at {sellAt.name}? See which tables buy your cards</Link></p>}
-
           {meant?.found && <Instead q={q} meant={meant.q} back={href({ exact: "1" })} />}
           {cards.length === 0 ? (
             <EmptyState title="No cards match" action={<Button href="/cards" variant="secondary">Show all cards</Button>}>
@@ -158,7 +156,7 @@ export default async function MyCardsPage({ searchParams }: RouteProps) {
           )}
 
           {pages > 1 && (
-            <nav aria-label="Pages" className="mt-5 flex items-center justify-between gap-3">
+            <nav aria-label="Pages" className="mt-5 flex flex-wrap items-center justify-between gap-3">
               <Button href={href({ page: String(current - 1) })} variant="secondary" aria-disabled={current <= 1} className={cx(current <= 1 && "pointer-events-none opacity-40")} tabIndex={current <= 1 ? -1 : undefined}>
                 Previous
               </Button>
@@ -168,6 +166,10 @@ export default async function MyCardsPage({ searchParams }: RouteProps) {
               </Button>
             </nav>
           )}
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <p className="min-w-0 flex-1 basis-64 text-sm text-muted">The dollar figure by each card is its market value, with the source it comes from. Visitors see the same figure. You set your price in person.</p>
+            <RefreshValuesButton />
+          </div>
         </>
       )}
     </div>

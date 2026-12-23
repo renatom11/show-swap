@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/Link";
 import type { ComponentType } from "react";
 import { AccountMenu } from "@/components/AccountMenu";
 import { BellIcon, BoothIcon, CardsIcon, InboxIcon, SearchIcon, ShowsIcon, UserIcon, type IconProps } from "@/components/icons";
@@ -12,9 +12,9 @@ export interface SiteHeaderProps {
   user?: { name: string } | null;
   /** Unread messages. */
   unread?: number;
-  /** Hold requests on the user's cards that are waiting for an answer. Shown in the account menu. */
+  /** Hold requests on the user's cards that are waiting for an answer: the number on "My table". */
   requests?: number;
-  /** Unread alerts, for the bell. */
+  /** Unread alerts. The bell says that there are some; the page says what they are. */
   alerts?: number;
   signOutAction?: () => void | Promise<void>;
 }
@@ -23,6 +23,8 @@ interface Item {
   label: string;
   icon: ComponentType<IconProps>;
   unread?: number;
+  /** What the number counts. */
+  of?: string;
 }
 
 /** Top bar everywhere, plus a tab bar at thumb height below 768px. The root layout pads the body for it. */
@@ -34,8 +36,8 @@ export function SiteHeader({ user, unread = 0, requests = 0, alerts = 0, signOut
   if (user) {
     items.push(
       { href: ROUTES.myCards, label: "My cards", icon: CardsIcon },
-      { href: ROUTES.myShows, label: "My shows", icon: BoothIcon },
-      { href: ROUTES.inbox, label: "Inbox", icon: InboxIcon, unread },
+      { href: ROUTES.myShows, label: "My table", icon: BoothIcon, unread: requests, of: "hold requests to answer" },
+      { href: ROUTES.inbox, label: "Inbox", icon: InboxIcon, unread, of: "unread" },
     );
   }
   const tabs: Item[] = user === null ? [...items, { href: ROUTES.signIn, label: "Sign in", icon: UserIcon }] : items;
@@ -48,17 +50,17 @@ export function SiteHeader({ user, unread = 0, requests = 0, alerts = 0, signOut
         <div className="page-x flex h-(--header-h) items-center gap-[min(1.5rem,6vw)]">
           <Link href={ROUTES.home} aria-label="ShowSwap home" className="flex min-h-11 items-center text-[min(1.25rem,5.4vw)] md:text-xl"><Logo /></Link>
           <nav aria-label="Main" className="hidden h-full flex-1 md:block">
-            <ul className="flex h-full gap-1">
+            <ul className="flex h-full gap-[min(0.25rem,4px)]">
               {items.map((i) => (
                 <li key={i.href}>
                   <NavLink
                     href={i.href}
-                    className="flex h-full items-center gap-2 border-y-4 border-t-transparent px-3 font-bold -outline-offset-3"
+                    className="flex h-full items-center gap-[min(0.5rem,8px)] border-y-4 border-t-transparent px-[min(0.75rem,12px)] text-[min(1rem,1.8vw)] font-bold whitespace-nowrap -outline-offset-3"
                     activeClassName="border-b-primary"
                     inactiveClassName="border-b-transparent text-muted hover:text-ink"
                   >
                     {i.label}
-                    {!!i.unread && <UnreadCount n={i.unread} />}
+                    {!!i.unread && <UnreadCount n={i.unread} of={i.of} />}
                   </NavLink>
                 </li>
               ))}
@@ -73,8 +75,8 @@ export function SiteHeader({ user, unread = 0, requests = 0, alerts = 0, signOut
                 inactiveClassName="text-muted hover:text-ink"
               >
                 <BellIcon />
-                <span className="sr-only">Alerts</span>
-                {alerts > 0 && <span className="absolute -top-0.5 left-6"><UnreadCount n={alerts} /></span>}
+                <span className="sr-only">Alerts{alerts > 0 && `, ${alerts} unread`}</span>
+                {alerts > 0 && <span aria-hidden="true" className="absolute top-[6px] right-[6px] size-[12px] rounded-full border-2 border-surface bg-danger" />}
               </NavLink>
             )}
             {user && <AccountMenu name={user.name} requests={requests} signOutAction={signOutAction} />}
@@ -82,7 +84,7 @@ export function SiteHeader({ user, unread = 0, requests = 0, alerts = 0, signOut
               <>
                 {/* On a phone this lives in the tab bar. */}
                 <span className="hidden md:block"><Button href={ROUTES.signIn} variant="ghost" size="sm" className="no-underline!">Sign in</Button></span>
-                <Button href={ROUTES.signUp} size="sm" className="text-[min(0.875rem,4.6vw)]! whitespace-nowrap">Get started</Button>
+                <Button href={ROUTES.signUp} size="sm" className="text-[min(0.875rem,4.6vw)]! whitespace-nowrap">Sign up</Button>
               </>
             )}
           </div>
@@ -90,7 +92,7 @@ export function SiteHeader({ user, unread = 0, requests = 0, alerts = 0, signOut
       </header>
       <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-40 border-t border-line-strong bg-surface pb-[env(safe-area-inset-bottom)] md:hidden">
         <ul className="flex h-(--tabs-h)">
-          {tabs.map(({ href, label, icon: Icon, unread: n }) => (
+          {tabs.map(({ href, label, icon: Icon, unread: n, of }) => (
             <li key={href} className="min-w-0 flex-1">
               <NavLink
                 href={href}
@@ -100,7 +102,7 @@ export function SiteHeader({ user, unread = 0, requests = 0, alerts = 0, signOut
               >
                 <span className="relative">
                   <Icon className="size-[min(1.5rem,32px)]" />
-                  {!!n && <span className="absolute -top-2 left-3.5"><UnreadCount n={n} /></span>}
+                  {!!n && <span className="absolute -top-2 left-3.5"><UnreadCount n={n} of={of} /></span>}
                 </span>
                 {label}
               </NavLink>
@@ -112,11 +114,11 @@ export function SiteHeader({ user, unread = 0, requests = 0, alerts = 0, signOut
   );
 }
 
-function UnreadCount({ n }: { n: number }) {
+function UnreadCount({ n, of }: { n: number; of?: string }) {
   return (
     <span className="type-number block min-w-[min(1.25rem,24px)] rounded-full bg-danger px-[min(0.375rem,7px)] text-center text-[min(0.75rem,15px)] leading-[min(1.25rem,24px)] text-on-danger">
       {n > 99 ? "99+" : n}
-      <span className="sr-only"> unread</span>
+      <span className="sr-only"> {of}</span>
     </span>
   );
 }

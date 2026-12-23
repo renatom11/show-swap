@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/Link";
 import { useEffect, useState } from "react";
 import { ActionForm } from "@/app/cards/_components/ActionForm";
 import { newHandoverCodeAction, undoHandoverAction } from "@/app/handover/actions";

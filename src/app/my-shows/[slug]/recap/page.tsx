@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/Link";
 import { notFound, redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { cardGradeLine, cardSetLine, formatDateRange, plural } from "@/components/format";

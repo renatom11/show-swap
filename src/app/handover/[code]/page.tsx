@@ -28,7 +28,7 @@ export default async function TakeCardPage({ params }: Props) {
       <div className="page-narrow">
         <h1 className="type-display text-3xl">{r.why === "taken" ? "Already picked up" : r.why === "own" ? "Your own code" : r.why === "off" ? "Not handed over" : "That code does not work"}</h1>
         <Notice className="mt-4 mb-6">{r.message}</Notice>
-        {r.why === "own" ? <Button href={ROUTES.myShows}>My shows</Button> : r.why !== "wait" && <HandoverCodeForm />}
+        {r.why === "own" ? <Button href={ROUTES.myShows}>My table</Button> : r.why !== "wait" && <HandoverCodeForm />}
       </div>
     );
   }

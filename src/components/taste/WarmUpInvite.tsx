@@ -29,7 +29,7 @@ export function WarmUpInvite({ slug, played, showName, children, className }: Wa
         </span>
       </div>
       <Button href={`/shows/${slug}/warm-up`} size="lg" className="mt-4 w-full sm:w-auto">
-        {played ? "See your booths" : showName ? `Show me cards from ${showName}` : "Show me some cards"}
+        {played ? "See my booths" : showName ? `Show me cards from ${showName}` : "Show me some cards"}
       </Button>
     </section>
   );

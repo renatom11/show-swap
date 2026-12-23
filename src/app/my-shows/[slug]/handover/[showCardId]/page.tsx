@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
-import Link from "next/link";
+import Link from "@/components/Link";
 import { notFound, redirect } from "next/navigation";
 import { toId } from "@/app/cards/_lib/options";
 import { cardGradeLine, cardSetName } from "@/components/format";

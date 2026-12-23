@@ -1,5 +1,5 @@
 // Only on the demo site: look around as one of its people. The password is never on the page. Whoever shares the demo gives it out.
-import Link from "next/link";
+import Link from "@/components/Link";
 import { Button } from "@/components/ui";
 import { ROUTES } from "@/components/routes";
 import { usableDemoPassword } from "@/lib/demo/site";

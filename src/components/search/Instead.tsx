@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/Link";
 import { cx } from "@/components/cx";
 import { properLabel } from "@/lib/search/label";
 

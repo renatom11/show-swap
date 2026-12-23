@@ -1,5 +1,5 @@
-// The home page of somebody who is signed in: the show that matters to them and the next thing to do there.
-import Link from "next/link";
+// The home page of somebody who is signed in: the show that matters to them, its search, and the next thing to do there.
+import Link from "@/components/Link";
 import { tasteFor } from "@/app/_lib/taste";
 import { whatNowView } from "@/app/_lib/whatNow";
 import { WhatNow } from "@/app/shows/[slug]/_components/WhatNow";
@@ -24,14 +24,14 @@ export async function HomeShow({ user, show, others }: { user: { id: number }; s
             <p className="font-bold">{formatDateRange(show.starts_on, show.ends_on)}</p>
           </div>
           <h1 className="type-display mt-3 text-3xl wrap-break-word md:text-5xl">
-            <Link href={base} className="underline decoration-white/40 decoration-2 underline-offset-6 hover:decoration-white">{show.name}</Link>
+            {show.name}
           </h1>
           {place && <p className="mt-2 text-lg text-on-felt">{place}</p>}
-          <WhatNow showId={show.id} slug={show.slug} who={user.id} view={whatNowView(now)} />
           <SearchForm
             action={base} label={phase === "live" ? "Is this card at the show?" : "Will this card be at the show?"} placeholder="Card, player, set, grade…"
-            scanHref={phase === "live" ? `${base}/scan` : undefined} className="mt-6 max-w-2xl [&_label]:type-title"
+            scanHref={phase === "live" ? `${base}/scan` : undefined} className="mt-5 max-w-2xl text-xl [&_label]:type-title"
           />
+          <WhatNow showId={show.id} slug={show.slug} who={user.id} view={whatNowView(now)} />
           <p className="mt-3">
             <Link href={base} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">Everything at this show</Link>
           </p>

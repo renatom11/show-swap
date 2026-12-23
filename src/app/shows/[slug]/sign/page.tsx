@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
-import Link from "next/link";
+import Link from "@/components/Link";
 import { notFound } from "next/navigation";
 import { SignPage, signOptions } from "@/components/signs/Sign";
 import { Button, EmptyState, PageHeader } from "@/components/ui";
@@ -31,7 +31,7 @@ export default async function EntranceSignPage({ params, searchParams }: Props) 
       <div className="page-narrow">
         <h1 className="sr-only">Entrance sign for {show.name}</h1>
         <EmptyState title="Only the organizer can print this sign" action={<Button href={base}>Back to the show</Button>}>
-          Vending at this show? Your own booth sign is under My shows.
+          Have a table at this show? Your own booth sign is under My table.
         </EmptyState>
       </div>
     );

@@ -1,7 +1,7 @@
 "use client";
 // The one answer at the top of a show, and "Not now". It asks again every other minute while the page is looked at, and when somebody
 // comes back to it. Without signal it falls back to the route saved on the phone.
-import Link from "next/link";
+import Link from "@/components/Link";
 import { useEffect, useRef, useState, useTransition, type FormEvent } from "react";
 import type { WhatNowView } from "@/app/_lib/whatNow";
 import { poll } from "@/lib/poll";
@@ -106,9 +106,10 @@ export function WhatNow({ showId, slug, who, view }: Props) {
         ))}
       </div>
       {forgetful && <p role="status" className="mt-2 text-sm text-muted">We could not save that, so it may come back when you open the page again.</p>}
+      {/* One next step in sight. What comes after it is one tap away. */}
       {who !== null && others.length > 0 && (
-        <>
-          <h3 className="mt-4 border-t border-line pt-3 text-sm font-bold text-muted">After that</h3>
+        <details className="mt-2 border-t border-line">
+          <summary className="flex min-h-11 cursor-pointer items-center font-bold underline decoration-line-strong decoration-2 underline-offset-4">What comes after that</summary>
           <ul>
             {others.slice(0, RUNNERS_UP).map((i) => (
               <li key={i.key}>
@@ -116,7 +117,7 @@ export function WhatNow({ showId, slug, who, view }: Props) {
               </li>
             ))}
           </ul>
-        </>
+        </details>
       )}
     </section>
   );
@@ -134,9 +135,9 @@ function SavedNext({ slug }: { slug: string }) {
     <section aria-labelledby="what-now" className={BOX} data-what-now="saved" role="status">
       <h2 id="what-now" className="text-sm font-bold text-muted">What now?</h2>
       <p className="mt-1 text-xl leading-snug font-bold wrap-anywhere">
-        {next ? `No signal. The next booth on your saved route is ${next.booth ? `${next.booth}, ${next.vendor_name}` : next.vendor_name}.` : "No signal, so we cannot say what is next. This comes back by itself."}
+        {next ? `No signal. The next booth on your saved walk is ${next.booth ? `${next.booth}, ${next.vendor_name}` : next.vendor_name}.` : "No signal, so we cannot say what is next. This comes back by itself."}
       </p>
-      {next && <p className="mt-4"><a href={`/shows/${slug}/walk?saved=1`} className={buttonClass({ size: "lg" })}>Open your saved route</a></p>}
+      {next && <p className="mt-4"><a href={`/shows/${slug}/walk?saved=1`} className={buttonClass({ size: "lg" })}>Open your saved walk</a></p>}
     </section>
   );
 }

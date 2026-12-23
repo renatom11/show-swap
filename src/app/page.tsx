@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import type { ReactNode } from "react";
+import { cx } from "@/components/cx";
 import { ROUTES } from "@/components/routes";
 import { FullFace } from "@/components/signs/Sign";
 import { Button } from "@/components/ui";
@@ -39,16 +40,16 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-function Person({ title, yes, children, action, show }: { title: string; /** The one thing that makes them say yes. */ yes: string; children: ReactNode; action: ReactNode; show: ReactNode }) {
+function Person({ title, yes, children, action, show, try: trial }: { title: string; /** The one thing that makes them say yes. */ yes: string; children: ReactNode; action: ReactNode; show: ReactNode; /** The picture beside the words. On a phone only where it is something to try. */ try?: boolean }) {
   return (
-    <section className="grid items-start gap-x-14 gap-y-6 border-t-2 border-ink pt-6 pb-14 md:grid-cols-[1fr_1.15fr] md:pt-8 md:pb-20">
+    <section className="grid items-start gap-x-14 gap-y-6 border-t-2 border-ink pt-6 pb-10 md:grid-cols-[1fr_1.15fr] md:pt-8 md:pb-20">
       <div>
         <p className="type-title text-xl">{title}</p>
         <h2 className="type-display mt-1.5 text-[min(1.875rem,12vw)] md:text-4xl">{yes}</h2>
         <div className="mt-4 max-w-prose space-y-3 text-lg leading-relaxed">{children}</div>
         <div className="mt-6 flex flex-wrap gap-3">{action}</div>
       </div>
-      <div className="min-w-0">{show}</div>
+      <div className={cx("min-w-0", !trial && "max-md:hidden")}>{show}</div>
     </section>
   );
 }
@@ -81,11 +82,14 @@ export default async function Home({ searchParams }: Props) {
       </section>
       {isDemoSite() && !user && <DemoDoors slug={scene.show?.slug ?? null} />}
 
-      <div className="page pt-10! md:pt-16!">
+      {shows.length > 0 && <div className="page pb-4! md:pb-6!"><ShowList title="Shows on ShowSwap" shows={shows} /></div>}
+
+      <div className="page pt-6! md:pt-10!">
         <Person
           title="You have a table"
           yes="People walk up already knowing what you have."
           action={<Button href={to("/my-shows")} prefetch={false}>Set up your case</Button>}
+          try
           show={<TryFile signUp={to("/cards/import")} />}
         >
           <p>Bring your collection in once, as a file from the app you keep it in, such as Collectr. For each show, pick what comes along and give your booth number.</p>
@@ -127,7 +131,6 @@ export default async function Home({ searchParams }: Props) {
         </div>
       </section>
 
-      {shows.length > 0 && <div className="page"><ShowList title="Shows on ShowSwap" shows={shows} /></div>}
     </>
   );
 }

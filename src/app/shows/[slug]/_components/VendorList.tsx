@@ -2,13 +2,13 @@ import type { Away } from "@/components/away/AwayTag";
 import { VendorCard } from "@/components/VendorCard";
 import { StaysOpen } from "./StaysOpen";
 
-const FIRST = 12;
+const FIRST = 6;
 /** One tap to see three more is no help. */
 const FEWEST_HIDDEN = 4;
 
 export interface ListedVendor { id: number; name: string; booth: string; blurb?: string; card_count: number; floor_count: number; away?: Away }
 
-/** Everybody at the show: a first dozen, and the rest behind one tap. All of them are in the page, so that tap needs no signal and no script. */
+/** Everybody at the show: the first few, and the rest behind one tap. All of them are in the page, so that tap needs no signal and no script. */
 export function VendorList({ slug, vendors, first, why }: {
   slug: string;
   /** By booth. */

@@ -266,9 +266,9 @@ export function put(f: Fact, m: Moment): Said {
       };
     case "plan":
       return {
-        ...quiet, key: "plan", href: `${m.base}/walk`, loss: 0.25, care: 0.8, action: "See your route",
-        text: `${cap(count(f.booths, "booth"))} already ${f.booths === 1 ? "has" : "have"} something for you. Your route is ready for when the doors open.`,
-        short: `Your route: ${count(f.booths, "booth")} so far`,
+        ...quiet, key: "plan", href: `${m.base}/walk`, loss: 0.25, care: 0.8, action: "See my walk",
+        text: `${cap(count(f.booths, "booth"))} already ${f.booths === 1 ? "has" : "have"} something for you. Your walk is ready for when the doors open.`,
+        short: `Your walk: ${count(f.booths, "booth")} so far`,
       };
     case "sets":
       return {
@@ -284,7 +284,7 @@ export function put(f: Fact, m: Moment): Said {
       };
     case "taste":
       return {
-        ...quiet, key: "taste", href: `${m.base}/warm-up`, loss: 0.3, care: 0.6, action: "See your booths",
+        ...quiet, key: "taste", href: `${m.base}/warm-up`, loss: 0.3, care: 0.6, action: "See my booths",
         text: "Going by the cards you said yes to, some booths here are worth starting with.", short: "Booths with cards you would say yes to",
       };
     case "warmup":
@@ -299,7 +299,7 @@ export function put(f: Fact, m: Moment): Said {
       return { ...quiet, key: "nothing", href: "/wants", loss: 0.12, care: 0.5, action: "See your list", text: "Nothing on your list has turned up here yet. We will tell you the minute it does.", short: "Look over your want list" };
     case "closed":
       return {
-        ...quiet, key: "closed", href: `${m.base}/walk`, loss: 0.2, care: 0.8, action: "See your route",
+        ...quiet, key: "closed", href: `${m.base}/walk`, loss: 0.2, care: 0.8, action: "See my walk",
         text: `The doors are closed for today. ${f.again}`, short: "The doors are closed for today",
       };
     case "requests":

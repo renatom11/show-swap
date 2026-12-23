@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/Link";
 import { AutoRefresh } from "@/app/inbox/_components/AutoRefresh";
 import { Button, EmptyState, Notice, PageHeader } from "@/components/ui";
 import { requireUser } from "@/lib/auth";

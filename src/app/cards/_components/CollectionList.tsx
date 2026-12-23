@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/Link";
 import { useState, useTransition } from "react";
 import { CardRow } from "@/components/CardTile";
 import { cx } from "@/components/cx";
@@ -89,6 +89,7 @@ export function CollectionList({ cards, values, lists, shows, sellAt }: Collecti
               <CardRow
                 card={card}
                 value={values[card.id]}
+                href={`/cards/${card.id}`}
                 leading={
                   <label className="-m-2 flex size-11 cursor-pointer items-center justify-center">
                     <input
@@ -97,29 +98,17 @@ export function CollectionList({ cards, values, lists, shows, sellAt }: Collecti
                     />
                   </label>
                 }
-                actions={
-                  <>
-                    <Button
-                      size="sm" variant="secondary" aria-expanded={editing === card.id}
-                      onClick={() => setEditing(editing === card.id ? null : card.id)}
-                    >
-                      {editing === card.id ? "Close" : "Sale, trade or PC"}
-                    </Button>
-                    <Button size="sm" variant="ghost" href={`/cards/${card.id}`} aria-label={`Edit all details of ${card.name}`}>Edit</Button>
-                  </>
-                }
               />
+              {/* The name leads to the card and all its details. */}
               {editing !== card.id && (
-                <p className="-mt-1 pr-3 pb-3 pl-[min(7rem,29vw)] text-sm wrap-break-word text-muted md:pr-4 md:pl-[7.25rem]">
-                  {[
-                    card.quantity !== 1 && `Qty ${card.quantity}`,
-                    card.sourceLabel,
-                  ].filter(Boolean).join(" · ")}
-                  {card.notes && <span className="mt-0.5 line-clamp-2 block text-ink">Note: {card.notes}</span>}
-                </p>
+                <div className="-mt-3 flex flex-wrap items-center gap-x-4 pr-3 pb-1 pl-3 text-sm text-muted md:-mt-2 md:pr-4 md:pl-[7.25rem]">
+                  <button type="button" className="flex min-h-11 items-center font-bold text-ink underline decoration-line-strong decoration-2 underline-offset-4 hover:decoration-ink" aria-label={`Change ${card.name}`} onClick={() => setEditing(card.id)}>Change</button>
+                  <span className="min-w-0 wrap-anywhere">{[card.quantity !== 1 && `Qty ${card.quantity}`, card.sourceLabel].filter(Boolean).join(" · ")}</span>
+                  {card.notes && <span className="line-clamp-2 min-w-0 basis-full pb-1 text-ink">Note: {card.notes}</span>}
+                </div>
               )}
               {editing === card.id && (
-                <QuickEdit card={card} onDone={(r) => { setResult(r); if (r.ok) setEditing(null); }} />
+                <QuickEdit card={card} onCancel={() => setEditing(null)} onDone={(r) => { setResult(r); if (r.ok) setEditing(null); }} />
               )}
             </li>
           ))}
@@ -227,7 +216,7 @@ export function CollectionList({ cards, values, lists, shows, sellAt }: Collecti
   );
 }
 
-function QuickEdit({ card, onDone }: { card: CollectionCard; onDone: (r: ActionResult) => void }) {
+function QuickEdit({ card, onCancel, onDone }: { card: CollectionCard; onCancel: () => void; onDone: (r: ActionResult) => void }) {
   const [intent, setIntent] = useState<string>(card.intent);
   const [notes, setNotes] = useState(card.notes);
   const [pending, start] = useTransition();
@@ -254,7 +243,11 @@ function QuickEdit({ card, onDone }: { card: CollectionCard; onDone: (r: ActionR
         options={INTENT_OPTIONS.map((o) => ({ value: o.value, label: o.value === "pc" ? "Personal collection (PC)" : INTENT_SHORT[o.value] }))}
       />
       <Input label="Note buyers see" optional value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={2000} error={error || undefined} />
-      <Button type="submit" disabled={pending} className="md:mt-[1.625rem]">{pending ? "Saving…" : "Save"}</Button>
+      <div className="flex flex-wrap items-center gap-2 md:mt-[1.625rem]">
+        <Button type="submit" disabled={pending}>{pending ? "Saving…" : "Save"}</Button>
+        <Button variant="secondary" onClick={onCancel}>Close</Button>
+        <Button variant="ghost" href={`/cards/${card.id}`}>All details</Button>
+      </div>
     </form>
   );
 }

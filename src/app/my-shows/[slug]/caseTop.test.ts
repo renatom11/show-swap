@@ -42,15 +42,15 @@ describe("what needs a vendor now", () => {
 
   it("keeps the four tools of the moment in sight on a phone", () => {
     const daily = (at: Show) => top(at).tools.filter((t) => t.daily).map((t) => t.title);
-    expect(daily(show)).toEqual(["At my table", "Holds", "Last call", "Packing"]);
-    expect(daily(openShow(5, 6).show)).toEqual(["Packing", "Asked for", "Booth sign", "Buyer view"]);
+    expect(daily(show)).toEqual(["Customers", "Holds", "Last call", "Packing"]);
+    expect(daily(openShow(5, 6).show)).toEqual(["Packing", "What people ask for", "Booth sign", "What visitors see"]);
     expect(top(show).tools.slice(0, 4).every((t) => t.daily)).toBe(true);
   });
 
   it("offers the picture in the last days, in place of the buyer view", () => {
     const daily = top(openShow(2, 3).show).tools.filter((t) => t.daily).map((t) => t.title);
-    expect(daily).toEqual(["Packing", "Asked for", "Booth sign", "Post it"]);
-    expect(top(show).tools.find((t) => t.title === "Post it")).toMatchObject({ href: `/my-shows/${show.slug}/post`, daily: false });
+    expect(daily).toEqual(["Packing", "What people ask for", "Booth sign", "Picture to post"]);
+    expect(top(show).tools.find((t) => t.title === "Picture to post")).toMatchObject({ href: `/my-shows/${show.slug}/post`, daily: false });
   });
 
   it("puts the person at the table first, then holds, trades and stories, each one tap from its answer", () => {

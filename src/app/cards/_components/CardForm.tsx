@@ -41,7 +41,7 @@ export function CardForm({ card, slab, fromCase }: CardFormProps) {
             There is no price to set. ShowSwap shows what the card is going for on the market, and you name your price in person.
           </p>
         </fieldset>
-        <Textarea label="Note buyers see" name="notes" defaultValue={v.notes} optional maxLength={2000} rows={3} hint="Shown on the card’s public page. Do not put what you paid here." />
+        <Textarea label="Note buyers see" name="notes" defaultValue={v.notes} optional maxLength={2000} rows={3} hint="Shown on the card’s page. Do not put what you paid here." />
     </>
   );
   const buttons = (

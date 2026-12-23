@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/Link";
 import { notFound } from "next/navigation";
 import { AwayTag, type Away } from "@/components/away/AwayTag";
 import { FloorMapView } from "@/components/floormap/FloorMapView";
@@ -49,7 +49,7 @@ export default async function ShowMapPage({ params, searchParams }: Props) {
           title="No floor map for this show"
           action={isOrganizer ? <Button href={`${base}/edit/map`}>Draw the floor map</Button> : <Button href={base}>See the vendors</Button>}
         >
-          {isOrganizer ? "Lay out the booths and attendees can find a vendor or a card on the map." : "The organizer hasn’t posted one. Booth numbers are on every card and vendor."}
+          {isOrganizer ? "Lay out the booths and visitors can find a vendor or a card on the map." : "The organizer hasn’t posted one. Booth numbers are on every card and vendor."}
         </EmptyState>
       </div>
     );

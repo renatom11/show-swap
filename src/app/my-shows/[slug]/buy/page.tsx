@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/Link";
 import { notFound, redirect } from "next/navigation";
 import { ChipRow } from "@/app/shows/_components/Chips";
 import { BoothTag } from "@/components/BoothTag";
@@ -119,7 +119,7 @@ function Summary({ list, on }: { list: ShoppingList; on: ReadonlySet<number> }) 
                 </SubmitButton>
               </HallForm>
             )}
-            {left.length < picks.length && <Link href={`/shows/${room.slug}/walk`} className={link}>{left.length ? "See your walk" : "All on your walk: see the route"}</Link>}
+            {left.length < picks.length && <Link href={`/shows/${room.slug}/walk`} className={link}>{left.length ? "See my walk" : "All on my walk: see it"}</Link>}
           </div>
         </>
       ) : (
@@ -148,7 +148,7 @@ function Line({ find, list, on }: { find: Find<CaseEntry>; list: ShoppingList; o
   const { room, next } = list;
   const { pick, others } = find;
   const add = (c: CaseEntry, small = false) =>
-    on.has(c.show_card_id) ? <Link href={`/shows/${room.slug}/walk`} className="inline-flex min-h-10 items-center text-sm font-bold underline decoration-2 underline-offset-4">On your walk</Link> : (
+    on.has(c.show_card_id) ? <Link href={`/shows/${room.slug}/walk`} className="inline-flex min-h-10 items-center text-sm font-bold underline decoration-2 underline-offset-4">On my walk</Link> : (
       <HallForm action={walkToBuyAction.bind(null, room.id, next!.id, [c.show_card_id])}>
         <SubmitButton variant="secondary" size="sm" pendingLabel="Adding…">{small ? "Add" : "Add to my walk"}<span className="sr-only">: {c.name}, {c.vendor_name}</span></SubmitButton>
       </HallForm>

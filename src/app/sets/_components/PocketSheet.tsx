@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/Link";
 import { useRef, useState, useTransition, type MouseEvent, type ReactNode } from "react";
 import { Button, Notice } from "@/components/ui";
 import { slotLabel } from "@/lib/sets/checklist";
@@ -77,7 +77,7 @@ export function PocketSheet({ setId, setName, pockets, show, onWalk, children }:
                     <div className="flex flex-wrap items-center gap-x-4">
                       <Link href={`/shows/${show.slug}/cards/${o.id}`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">{o.away ? "Ask them to bring it" : "See the card"}</Link>
                       {!o.away && (onWalk.includes(o.id) ? (
-                        <Link href={`/shows/${show.slug}/walk`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">On your walk</Link>
+                        <Link href={`/shows/${show.slug}/walk`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">On my walk</Link>
                       ) : (
                         <Button size="sm" disabled={busy} onClick={() => act(() => walkHolesAction(show.id, [o.id]), false)}>Add to my walk</Button>
                       ))}

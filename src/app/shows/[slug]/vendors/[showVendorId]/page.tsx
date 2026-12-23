@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/Link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { EmptyTable } from "@/components/away/EmptyTable";
@@ -40,7 +40,7 @@ type Props = {
 };
 
 /** Cards on one page. A dealer's whole stock can be thousands. */
-const PAGE_SIZE = 96;
+const PAGE_SIZE = 24;
 
 // The title and the page both need it: once for the two.
 const load = cache((slug: string, showVendorId: string) => {
@@ -164,10 +164,6 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
           signInHref={`${ROUTES.signIn}?next=${encodeURIComponent(here)}`}
         />
       )}
-      {!mine && phase !== "past" && (listless
-        ? <TasteTalk base={base} here={here} cards={tasteAtBooth(taste, show.id, vendor.id, user?.id ?? null)} played={taste.some((a) => a.liked)} signedIn={Boolean(user)} vendorName={vendor.name} />
-        : <TalkPanel overlap={overlap} here={here} vendorName={vendor.name} />)}
-
       <header className="mb-6 flex flex-col gap-5 md:mb-8 md:flex-row md:items-start md:justify-between">
         <div className="flex min-w-0 items-start gap-4">
           <BoothTag booth={vendor.booth} size="lg" />
@@ -175,7 +171,7 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
             <h1 className="type-display text-3xl wrap-break-word md:text-4xl">{vendor.name}</h1>
             {mine && <AwayTag away={away} className="mt-2 text-sm!" />}
             {(vendor.blurb || vendor.bio) && <p className="mt-2 max-w-2xl text-muted md:text-lg">{vendor.blurb || vendor.bio}</p>}
-            {vendor.blurb && vendor.bio && <p className="mt-1 max-w-2xl text-sm text-muted">{vendor.bio}</p>}
+            {vendor.blurb && vendor.bio && vendor.bio !== vendor.blurb && <p className="mt-1 max-w-2xl text-sm text-muted">{vendor.bio}</p>}
             <p className="mt-3 text-sm font-bold tabular-nums">
               {plural(open.length, "card")}
               {pcCount > 0 && <span className="font-semibold text-pc-fg"> · {pcCount.toLocaleString("en-US")} personal collection (not for sale, ask to see)</span>}
@@ -187,10 +183,13 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
           {mine ? (
             <Button href={`/my-shows/${show.slug}`} size="lg">Manage your case</Button>
           ) : (
-            <Button href={messageHref} size="lg" className="w-full md:w-auto">Message vendor</Button>
+            <Button href={messageHref} variant="secondary" className="w-full md:w-auto">Message vendor</Button>
           )}
         </div>
       </header>
+      {!mine && phase !== "past" && (listless
+        ? <TasteTalk base={base} here={here} cards={tasteAtBooth(taste, show.id, vendor.id, user?.id ?? null)} played={taste.some((a) => a.liked)} signedIn={Boolean(user)} vendorName={vendor.name} />
+        : <TalkPanel overlap={overlap} here={here} vendorName={vendor.name} />)}
       {invited.length > 0 && (
         <p className="mb-4 leading-relaxed wrap-anywhere"><CallTag className="mr-1.5 text-sm!" /> {invited.map((e, i) => <span key={e.show_card_id}>{i > 0 && ", "}<Link href={`${base}/cards/${e.show_card_id}`} className="font-bold underline decoration-2 underline-offset-4">{e.name}</Link></span>)}</p>
       )}
@@ -209,7 +208,7 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
           action={mine ? <Button href={`/my-shows/${show.slug}`}>Add cards</Button> : <Button href={messageHref} variant="secondary">Message vendor</Button>}
         >
           {mine
-            ? "Add cards from your collection and attendees will see them here."
+            ? "Add cards from your collection and visitors will see them here."
             : `${vendor.name} has signed up but hasn’t posted any cards yet. You can still ask what they’re bringing.`}
         </EmptyState>
       ) : (

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/Link";
 import { CardFace } from "@/components/CardFace";
 import { cardGradeLine, cardSetLine } from "@/components/format";
 import { MarketValue } from "@/components/MarketValue";

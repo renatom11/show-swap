@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/Link";
 import { usePathname } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
 import { cx } from "@/components/cx";

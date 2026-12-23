@@ -35,11 +35,11 @@ export const isWorthIt = (f: ShowFacts) => !isThin(f) && scoreOf(f) >= WORTH_IT;
 
 /** "Base Set" and "Jungle Set" both read well after "your". */
 function holes(sets: readonly SetHoles[]): string {
-  if (sets.length > 2) return `${count(sets.reduce((sum, s) => sum + s.holes, 0), "hole")} in ${sets.length} of your sets`;
-  return sets.map((s, i) => `${i ? n(s.holes) : count(s.holes, "hole")} in your ${s.name}`).join(" and ");
+  if (sets.length > 2) return `${count(sets.reduce((sum, s) => sum + s.holes, 0), "card")} missing from ${sets.length} of your sets`;
+  return sets.map((s, i) => `${i ? n(s.holes) : `${count(s.holes, "card")} missing`} from your ${s.name}`).join(" and ");
 }
 
-/** "5 cards you want and 6 holes in your Base Set": the short form, for comparing. */
+/** "5 cards you want and 6 cards missing from your Base Set": the short form, for comparing. */
 export function haul(f: Pick<ShowFacts, "cards" | "sets">): string {
   return [f.cards ? `${count(f.cards, "card")} you want` : "", f.sets.length ? holes(f.sets) : ""].filter(Boolean).join(" and ");
 }
@@ -61,7 +61,10 @@ export function verdict(f: ShowFacts, limited = false): Verdict {
     const only = !f.only ? "" : `, ${f.only === f.cards ? (f.cards === 1 ? "and it is" : f.cards === 2 ? "both of them" : "all of them") : `${n(f.only)} of them`} at no other show${limited ? " near enough for you" : ""}`;
     found.push(`${count(f.cards, "card")} you want ${f.cards === 1 ? "is" : "are"} ${live ? "in cases there now" : "already in cases there"}${only}.`);
   }
-  if (f.sets.length) found.push(`${holes(f.sets)}${f.cards ? "" : live ? " can be filled there now" : " can already be filled there"}.`);
+  if (f.sets.length) {
+    const are = f.sets.reduce((sum, s) => sum + s.holes, 0) === 1 ? "is" : "are";
+    found.push(`${holes(f.sets)} ${are} ${f.cards ? "there too" : live ? "in cases there now" : "already in cases there"}.`);
+  }
   if (!found.length && f.liked?.cards) found.push(`${n(f.liked.cards)} ${f.liked.things} there, the kind you said yes to.`);
   const how = postedText(f);
   if (found.length) {

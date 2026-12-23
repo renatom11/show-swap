@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/Link";
 import { AskBeacon } from "@/components/asks/AskBeacon";
 import { TellMe } from "@/components/asks/TellMe";
 import { CardTile } from "@/components/CardTile";

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/Link";
 import { notFound } from "next/navigation";
 import { one } from "@/app/_lib/form";
 import { dropMissingPhotoAction, foundMissingAction, missingPoliceAction, renewMissingAction, startMissingAction } from "@/app/missing/actions";

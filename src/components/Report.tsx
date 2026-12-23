@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/Link";
 import { blockAction, reportAction, unblockAction } from "@/app/account/people-actions";
 import { ActionForm } from "@/app/cards/_components/ActionForm";
 import { cx } from "@/components/cx";

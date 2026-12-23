@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/Link";
 import { notFound } from "next/navigation";
 import { cache, type ReactNode } from "react";
 import { AutoRefresh } from "@/app/inbox/_components/AutoRefresh";
@@ -267,7 +267,7 @@ function ToWalk({ entry, slug, userId }: { entry: CaseEntry; slug: string; userI
       <WalkButton showCardId={entry.show_card_id} name={entry.name} slug={slug} on={on} />
       {on !== "listed" && walk.booths > 0 && (
         <Link href={`/shows/${slug}/walk`} className="inline-flex min-h-10 items-center text-sm font-bold underline decoration-2 underline-offset-4">
-          Your walk: {walk.booths} {walk.booths === 1 ? "booth" : "booths"}
+          My walk: {walk.booths} {walk.booths === 1 ? "booth" : "booths"}
         </Link>
       )}
     </div>

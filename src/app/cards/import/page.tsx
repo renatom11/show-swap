@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/Link";
 import { PageHeader } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { countCardsBySource, getRegistration, getShowBySlug, listLists } from "@/lib/data";
@@ -42,8 +42,8 @@ export default async function ImportPage({ searchParams }: RouteProps) {
     <div className="page max-w-4xl!">
       <p className="mb-1 text-sm"><Link href="/cards" className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">My cards</Link></p>
       <PageHeader
-        title="Bring your collection"
-        subtitle="Export a file from the app where you already track your cards and upload it here. You do this once. After that your cards stay in ShowSwap for every show."
+        title="Import your collection"
+        subtitle="You do this once. After that your cards are here for every show."
       />
       <ImportFlow choices={choices} lists={listLists(user.id).map((l) => ({ id: l.id, name: l.name }))} forShow={forShow} />
     </div>

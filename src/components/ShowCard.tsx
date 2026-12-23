@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/Link";
 import type { ReactNode } from "react";
 import { cx } from "@/components/cx";
 import { dateParts, formatDateRange, plural, type ShowPhase } from "@/components/format";
@@ -55,9 +55,9 @@ export function ShowCard({ show, phase, vendor_count, card_count, href, children
         <span className="text-sm leading-none font-bold">{start.month}</span>
         <span className="type-number mt-1 text-[min(3rem,15vw)] leading-none">{start.day}</span>
       </div>
-      <div className="min-w-0 flex-1 p-4">
+      <div className="min-w-0 flex-1 p-[min(1rem,5vw)]">
         <div className="flex flex-wrap-reverse items-start justify-between gap-x-3 gap-y-2">
-          <h3 className="type-title min-w-0 text-lg wrap-break-word">
+          <h3 className="type-title min-w-0 text-[min(1.125rem,6.6vw)] wrap-break-word md:text-lg">
             {href ? <Link href={href} className="outline-none after:absolute after:inset-0">{show.name}</Link> : show.name}
           </h3>
           <PhasePill phase={phase} />

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/Link";
 import { notFound } from "next/navigation";
 import { ActionForm } from "@/app/cards/_components/ActionForm";
 import { AutoRefresh } from "@/app/inbox/_components/AutoRefresh";
@@ -39,7 +39,7 @@ export default async function SellPage({ params, searchParams }: Props) {
   return (
     <div className="page max-w-5xl!">
       <p className="mb-1"><Link href={adding && listed ? here : base} className={link}><span aria-hidden="true" className="mr-1.5">←</span>{adding && listed ? "Your round" : show.name}</Link></p>
-      <h1 className="type-display text-3xl md:text-4xl">{adding && listed ? "Add to what you sell" : "Who here would buy this?"}</h1>
+      <h1 className="type-display text-3xl md:text-4xl">{adding && listed ? "Add to what you sell" : "Sell my cards"}</h1>
       {phase === "past" ? <EmptyState className="mt-6" title="This show is over" action={<Button href={ROUTES.shows}>Find the next one</Button>}>What you had with you is no longer kept.</EmptyState>
         : !user ? (
           <div className="max-w-2xl">
@@ -68,9 +68,10 @@ export default async function SellPage({ params, searchParams }: Props) {
 
 function Private() {
   return (
-    <p className="max-w-2xl rounded-lg bg-sunken px-4 py-3 leading-snug" data-private>
-      <b>Only you see this list.</b> No vendor, organizer or visitor can see what you carry, or that you brought cards to sell. A vendor sees cards only when you show them your screen, or ask that table first. The most anybody is told is a number, such as “4 people came to sell hockey”, never fewer than three and never who.
-    </p>
+    <details className="max-w-2xl rounded-lg bg-sunken px-4 leading-snug" data-private>
+      <summary className="flex min-h-11 cursor-pointer items-center py-2 font-bold">Only you see this list. What that means</summary>
+      <p className="pb-3">No vendor, organizer or visitor can see what you carry, or that you brought cards to sell. A vendor sees cards only when you show them your screen, or ask that table first. The most anybody is told is a number, such as “4 people came to sell hockey”, never fewer than three and never who.</p>
+    </details>
   );
 }
 function Intro({ show }: { show: Show }) {
@@ -152,7 +153,7 @@ function YourList({ show, plan, here }: { show: Show; plan: SellPlan; here: stri
     <section aria-labelledby="sell-list" className="space-y-3 border-t border-line pt-5">
       <div className="flex flex-wrap items-center gap-x-6 gap-y-1">
         <Button href={`${here}?add=1`} variant="secondary">Add more</Button>
-        <Link href={`/shows/${show.slug}/walk`} className={link}>Your walk, for the cards you want</Link>
+        <Link href={`/shows/${show.slug}/walk`} className={link}>My walk, for the cards I want</Link>
       </div>
       <details>
         <summary id="sell-list" className={`${link} w-fit cursor-pointer`}>What you brought: {plural(cards.length, "entry", "entries")}</summary>

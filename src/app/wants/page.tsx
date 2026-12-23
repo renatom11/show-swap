@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/Link";
 import { CardRow } from "@/components/CardTile";
 import { plural } from "@/components/format";
 import { ROUTES } from "@/components/routes";

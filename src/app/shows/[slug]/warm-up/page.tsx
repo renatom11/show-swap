@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/Link";
 import { notFound } from "next/navigation";
 import type { CSSProperties } from "react";
 import { tasteFor } from "@/app/_lib/taste";
@@ -19,7 +19,7 @@ type Props = { params: Promise<{ slug: string }>; searchParams: Promise<Record<s
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const show = getShowBySlug((await params).slug);
   return {
-    title: show ? `Find cards you like at ${show.name}` : "Show not found",
+    title: show ? `Cards you may like at ${show.name}` : "Show not found",
     description: show ? `Say yes or no to a dozen cards from the cases at ${show.name}, and get a walk of the booths that have cards you like.` : undefined,
   };
 }
@@ -37,7 +37,7 @@ export default async function WarmUpPage({ params, searchParams }: Props) {
     return (
       <div className="page max-w-2xl!">
         {back}
-        <h1 className="sr-only">Find cards you like</h1>
+        <h1 className="sr-only">Cards you may like</h1>
         <EmptyState className="mt-2" title="This show is over" action={<Button href={ROUTES.shows}>Find the next one</Button>}>This only works with cards you can go and see.</EmptyState>
       </div>
     );
@@ -52,7 +52,7 @@ export default async function WarmUpPage({ params, searchParams }: Props) {
     return (
       <div className="page max-w-2xl!">
         {back}
-        <h1 className="sr-only">Find cards you like</h1>
+        <h1 className="sr-only">Cards you may like</h1>
         <EmptyState className="mt-2" title="Not enough cards here yet" action={<><Button href={base}>See the show</Button><Button href={ROUTES.wants} variant="secondary">Write a want list</Button></>}>
           {different ? `Vendors have put ${plural(different, "card")} in their cases so far.` : "No vendor has filled a case yet."} Come back closer to the show and this will have something to ask you about.
         </EmptyState>

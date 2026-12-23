@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/Link";
 import { notFound } from "next/navigation";
 import { ActionForm } from "@/app/cards/_components/ActionForm";
 import { BoothTag } from "@/components/BoothTag";
@@ -60,7 +60,7 @@ export default async function TrailPage({ params }: Props) {
                   <SubmitButton size="lg" pendingLabel="Finding the way…">{stamps.length ? `Walk the other ${left.length}` : "Walk to all of them"}</SubmitButton>
                 </ActionForm>
               ) : (
-                <Button href={`${ROUTES.signIn}?next=${encodeURIComponent(`${base}/trail`)}`} size="lg">Sign in for a route</Button>
+                <Button href={`${ROUTES.signIn}?next=${encodeURIComponent(`${base}/trail`)}`} size="lg">Sign in to plan your walk</Button>
               ))}
               {user && total > 0 && (
                 <Button href={`${base}/trail/stamps`} variant="secondary" size="lg" className="on-surface">

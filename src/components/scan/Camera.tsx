@@ -165,10 +165,10 @@ export function Camera({ onCodes, flash, why, children }: CameraProps) {
             )}
           </>
         ) : (
-          <div className="absolute inset-0 grid place-content-center gap-3 px-5 text-center">
-            <p className="max-w-sm leading-snug" role={problem ? "alert" : undefined}>{problem || (state === "idle" ? "The camera is resting to save your battery." : why)}</p>
-            <button type="button" disabled={state === "asking"} onClick={() => void start()} className="mx-auto inline-flex min-h-14 items-center gap-2.5 rounded-lg bg-[#ffe23d] px-6 text-lg font-bold text-[#171500] hover:bg-[#fff3a0] disabled:opacity-60">
-              <ScanIcon className="size-6" />{state === "asking" ? "Waiting for the camera…" : problem ? "Try again" : state === "idle" ? "Go on" : "Turn on the camera"}
+          <div className="absolute inset-0 grid place-content-center gap-[min(0.75rem,12px)] px-[min(1.25rem,5vw)] text-center">
+            <p className="max-w-sm text-[min(1rem,5.6vw)] leading-snug md:text-base" role={problem ? "alert" : undefined}>{problem || (state === "idle" ? "The camera is resting to save your battery." : why)}</p>
+            <button type="button" disabled={state === "asking"} onClick={() => void start()} className="mx-auto inline-flex min-h-14 max-w-full items-center gap-2.5 rounded-lg bg-[#ffe23d] px-[min(1.5rem,6vw)] py-1 text-[min(1.125rem,6vw)] leading-tight font-bold text-[#171500] hover:bg-[#fff3a0] disabled:opacity-60">
+              <ScanIcon className="size-6 shrink-0" />{state === "asking" ? "Waiting for the camera…" : problem ? "Try again" : state === "idle" ? "Go on" : "Turn on the camera"}
             </button>
           </div>
         )}

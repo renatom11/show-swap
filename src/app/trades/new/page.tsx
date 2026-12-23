@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/Link";
 import { notFound } from "next/navigation";
 import { refreshPricesLater } from "@/app/_lib/prices";
 import { errorMessage, parseId } from "@/app/reservations/_lib/forms";

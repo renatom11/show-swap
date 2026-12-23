@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/Link";
 import { notFound } from "next/navigation";
 import { ActionForm } from "@/app/cards/_components/ActionForm";
 import { cardGradeLine, formatPrice, plural } from "@/components/format";
@@ -49,7 +49,7 @@ export default async function SetPage({ params, searchParams }: RouteProps<"id">
 
       {!set.slots ? (
         <Panel title="Which numbers are in this set?" className="max-w-2xl">
-          <p className="mb-4 text-muted">Its cards do not say how many there are. Type it once and the holes show up. You have {shortList([...set.have.keys()])}.</p>
+          <p className="mb-4 text-muted">Its cards do not say how many there are. Type it once and the missing ones show up. You have {shortList([...set.have.keys()])}.</p>
           <ChecklistForm binder={binder} />
         </Panel>
       ) : (
@@ -135,7 +135,7 @@ function ChecklistForm({ binder: { set, printings } }: { binder: Binder }) {
           <Checkbox name="secrets" value="1" defaultChecked={set.secrets} label={`Count the ${plural(set.secretCount, "card")} numbered past ${set.total} too`} hint="Secret rares and alternate arts." />
         </>
       )}
-      <SubmitButton pendingLabel="Saving…">{set.slots ? "Save" : "Show my holes"}</SubmitButton>
+      <SubmitButton pendingLabel="Saving…">{set.slots ? "Save" : "Show what is missing"}</SubmitButton>
     </ActionForm>
   );
 }

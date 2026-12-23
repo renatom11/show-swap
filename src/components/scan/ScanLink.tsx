@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/Link";
 import { ScanIcon } from "@/components/icons";
 
 const LOOK = "absolute inset-y-1.5 right-1.5 inline-flex items-center gap-1.5 rounded-md bg-sunken px-3 text-sm font-bold text-ink hover:bg-line";

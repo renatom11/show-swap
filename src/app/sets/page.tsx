@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/Link";
 import { ActionForm } from "@/app/cards/_components/ActionForm";
 import { plural } from "@/components/format";
 import { Button, EmptyState, PageHeader, Panel, SubmitButton } from "@/components/ui";

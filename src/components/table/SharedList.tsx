@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/Link";
 import { useState } from "react";
 import { ActionForm } from "@/app/cards/_components/ActionForm";
 import { endTableAction, tableCardAction } from "@/app/shows/[slug]/vendors/[showVendorId]/table/actions";

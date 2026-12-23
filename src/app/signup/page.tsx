@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/Link";
 import { redirect } from "next/navigation";
 import { ROUTES } from "@/components/routes";
 import { PageHeader, Panel } from "@/components/ui";
@@ -16,7 +16,7 @@ export default async function SignUpPage({ searchParams }: { searchParams: Promi
   const signInHref = rawNext && next === rawNext ? `${ROUTES.signIn}?next=${encodeURIComponent(next)}` : ROUTES.signIn;
   return (
     <div className="page-narrow">
-      <PageHeader title="Create an account" subtitle="One account for browsing, vending and running a show." />
+      <PageHeader title="Create an account" subtitle="One account to look for cards, to have a table and to run a show." />
       <Panel>
         <SignUpForm next={next} minPassword={MIN_PASSWORD_LENGTH} />
       </Panel>

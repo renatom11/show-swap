@@ -62,8 +62,8 @@ export function AwayControl({ showVendorId, slug, view: given, now }: { showVend
         </>
       ) : view.forecast ? (
         <>
-          <div className="flex items-center justify-between gap-3">
-            <p className="min-w-0 text-sm leading-snug wrap-anywhere md:text-base">{view.forecast.line}</p>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="min-w-0 flex-1 basis-36 text-sm leading-snug wrap-anywhere md:text-base">{view.forecast.line}</p>
             <Button size="sm" variant="secondary" aria-expanded={open} onClick={() => setOpen(!open)} disabled={Boolean(waiting)} className="min-h-11! shrink-0">{waiting ? "Sending…" : "Stepping away"}</Button>
           </div>
           {open && (

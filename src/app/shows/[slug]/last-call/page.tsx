@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/Link";
 import { notFound } from "next/navigation";
 import { sweepLastCallLater } from "@/app/_lib/lastCall";
 import { tasteFor } from "@/app/_lib/taste";
@@ -102,7 +102,7 @@ export default async function LastCallPage({ params }: Props) {
       {call.booths.length === 0 ? (
         <EmptyState
           className="mt-5" title={call.done.length ? "That was the whole lap" : "No vendor has called a card yet"}
-          action={<><Button href={base}>Search the show</Button>{user && <Button href={`${base}/walk`} variant="secondary">Walk my list</Button>}</>}
+          action={<><Button href={base}>Search the show</Button>{user && <Button href={`${base}/walk`} variant="secondary">My walk</Button>}</>}
         >
           {call.done.length ? "You have been to every booth that wanted to talk before closing. New ones show up here." : "Toward the end of the day vendors name the cards they would like to talk about. They show up here, yours first."}
         </EmptyState>

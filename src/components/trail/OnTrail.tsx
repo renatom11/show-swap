@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/Link";
 import { Button } from "@/components/ui";
 import { getStories, onTrail, seenCounts, seenLine, stampsClosed } from "@/lib/data";
 import { showPhase } from "@/lib/format";

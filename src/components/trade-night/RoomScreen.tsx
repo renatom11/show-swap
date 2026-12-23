@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/Link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { cx } from "@/components/cx";
 import { clockText, useNight, type NightTime } from "./useNight";

@@ -1,5 +1,5 @@
 // For somebody who came by the link in a vendor's post: what of the picture is not there any more, and what is nearest to it.
-import Link from "next/link";
+import Link from "@/components/Link";
 import { BoothTag } from "@/components/BoothTag";
 import { cardGradeLine, cardSetLine } from "@/components/format";
 import { Button } from "@/components/ui";

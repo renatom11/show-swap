@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/Link";
 import { BoothTag } from "@/components/BoothTag";
 import { plural } from "@/components/format";
 import { PhasePill, ShowCard as ShowSummary } from "@/components/ShowCard";
@@ -9,9 +9,8 @@ import { listMyShows, listShows, peopleLooking, pendingCountForVendor, nowIso, t
 import { formatDateRange, showPhase } from "@/lib/format";
 import { lookingLine } from "@/lib/worth/words";
 import type { RouteProps } from "../cards/_lib/options";
-import { JoinForm } from "./_components/JoinForm";
 
-export const metadata: Metadata = { title: "My shows" };
+export const metadata: Metadata = { title: "My table" };
 
 function MyShowRow({ show, today, looking }: { show: MyShow; today: string; looking?: number }) {
   const phase = showPhase(show, today);
@@ -52,70 +51,45 @@ export default async function MyShowsPage({ searchParams }: RouteProps) {
 
   return (
     <div className="page">
-      <PageHeader
-        title="My shows"
-        subtitle="The shows you are vending at. Open one to fill your display case and keep it up to date from the booth."
-        actions={
-          <>
-            <Button href={waiting > 0 ? "/reservations?tab=requests" : "/reservations"} variant="secondary">
-              Holds
-              {waiting > 0 && <span className="type-number rounded-full bg-danger px-1.5 text-xs leading-5 text-on-danger">{waiting}<span className="sr-only"> to answer</span></span>}
-            </Button>
-            <Button href="/cards" variant="secondary">My cards</Button>
-          </>
-        }
-      />
+      <PageHeader title="My table" subtitle={current.length ? undefined : "Bring your collection in once, and people at the show find your cards and your booth."} />
       {left && <Notice tone="success" className="mb-4">You left the show. Your cards are still in your collection.</Notice>}
       {waiting > 0 && (
-        <Notice className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <span>{waiting === 1 ? "1 person is" : `${waiting} people are`} waiting to hear if you will hold a card.</span>
-          <Link href="/reservations?tab=requests" className="underline underline-offset-4">Answer hold requests</Link>
-        </Notice>
+        <p className="mb-6"><Button href="/reservations?tab=requests" size="lg" className="w-full md:w-auto">{waiting === 1 ? "Answer 1 hold request" : `Answer ${waiting} hold requests`}</Button></p>
       )}
 
+      {current.length > 0 && (
+        <section aria-labelledby="mine">
+          <h2 id="mine" className="type-title mb-3 text-xl">Open your case</h2>
+          <div className="panel-grid">{current.map((s) => <MyShowRow key={s.id} show={s} today={today} looking={looking.get(s.id)} />)}</div>
+        </section>
+      )}
+
+      {/* A tap leads to the form: a booth number, and that can wait. */}
+      {open.length > 0 && (
+        <section aria-labelledby="joinable" className={current.length > 0 ? "mt-10" : undefined}>
+          <h2 id="joinable" className="type-title mb-3 text-xl">{current.length > 0 ? "Other shows you can join" : "Which show is your table at?"}</h2>
+          <ul className="panel-grid">
+            {open.map((s) => (
+              <li key={s.id} className="flex min-w-0">
+                <ShowSummary show={s} phase={showPhase(s, today)} href={`/my-shows/${s.slug}`} className="flex-1">
+                  {looking.has(s.id) && <p className="mt-1 text-sm">{lookingLine(looking.get(s.id)!, false)}</p>}
+                  <p className="mt-2 font-bold">Join with a table →</p>
+                </ShowSummary>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {!open.length && !current.length && <EmptyState title="No show is open for sign-up right now">Shows that list themselves on ShowSwap appear here.</EmptyState>}
+
       {running.length > 0 && (
-        <section aria-labelledby="running" className="mb-10">
-          <h2 id="running" className="type-title mb-3 text-xl">You run</h2>
+        <section aria-labelledby="running" className="mt-10">
+          <h2 id="running" className="type-title mb-3 text-xl">Shows you run</h2>
           <ul className="panel-grid">
             {running.map((s) => <li key={s.id} className="flex"><ShowSummary show={s} phase={showPhase(s, today)} vendor_count={s.vendor_count} card_count={s.card_count} href={`/shows/${s.slug}`} className="flex-1" /></li>)}
           </ul>
         </section>
       )}
-
-      <section aria-labelledby="vending">
-        <h2 id="vending" className="type-title mb-3 text-xl">You are vending at</h2>
-        {current.length === 0 ? (
-          <EmptyState title="You have no table at a show yet">
-            {open.length > 0 ? "Join one of the shows below. You only need a booth number, and you can add that later." : "No show is open for sign-up right now."}
-          </EmptyState>
-        ) : (
-          <div className="panel-grid">{current.map((s) => <MyShowRow key={s.id} show={s} today={today} looking={looking.get(s.id)} />)}</div>
-        )}
-      </section>
-
-      <section aria-labelledby="joinable" className="mt-10">
-        <h2 id="joinable" className="type-title mb-3 text-xl">Shows you can join</h2>
-        {open.length === 0 ? (
-          <p className="text-muted">
-            {current.length > 0 ? "You are in every show that is open right now." : "Nothing is listed yet."} Running a show yourself?{" "}
-            <Link href="/shows/new" className="font-bold text-ink underline underline-offset-4">List it on ShowSwap</Link>.
-          </p>
-        ) : (
-          <ul className="panel-grid">
-            {open.map((s) => (
-              <li key={s.id} className="min-w-0 space-y-2">
-                <ShowSummary show={s} phase={showPhase(s, today)} vendor_count={s.vendor_count} card_count={s.card_count} href={`/shows/${s.slug}`}>
-                  {looking.has(s.id) && <p className="mt-1 text-sm">{lookingLine(looking.get(s.id)!, false)}</p>}
-                </ShowSummary>
-                <details className="rounded-xl border border-line bg-surface px-4 py-3">
-                  <summary className="font-bold">Join as a vendor</summary>
-                  <div className="mt-4"><JoinForm showId={s.id} showName={s.name} /></div>
-                </details>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
 
       {past.length > 0 && (
         <section aria-labelledby="past" className="mt-10">
@@ -123,6 +97,7 @@ export default async function MyShowsPage({ searchParams }: RouteProps) {
           <div className="panel-grid">{past.map((s) => <MyShowRow key={s.id} show={s} today={today} />)}</div>
         </section>
       )}
+      <p className="mt-8 text-muted">Running a show yourself? <Link href="/shows/new" className="inline-flex min-h-11 items-center font-bold text-ink underline underline-offset-4">List it on ShowSwap</Link></p>
     </div>
   );
 }

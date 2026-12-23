@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "@/components/Link";
 import { useEffect, useRef, useState } from "react";
 import { IntentBadge } from "@/components/badges";
 import { cx } from "@/components/cx";
@@ -138,8 +139,33 @@ export function ImportFlow({ choices, lists: initialLists, forShow }: ImportFlow
           className="space-y-6"
           onSubmit={(e) => { e.preventDefault(); void runPreview(); }}
         >
+          <div className="space-y-4">
+            <h2 ref={heading} tabIndex={-1} className="type-title text-xl outline-none">Choose the file from your app</h2>
+            <Input
+              ref={fileInput} label="Your file" type="file" accept=".csv,text/csv,text/plain"
+              onChange={(e) => void onFile(e.target.files?.[0])}
+              hint={fileName ? `Ready: ${fileName}` : "A .csv file. We read it as soon as you choose it, and nothing is saved until you say so. If your app gave you an Excel file, save it as CSV first."}
+            />
+            <details className="rounded-lg border border-line bg-surface px-4 py-3" open={pasted !== "" || undefined}>
+              <summary className="font-bold">Or paste the CSV text</summary>
+              <Textarea
+                className="mt-3" aria-label="CSV text" rows={6} value={pasted} onChange={(e) => { setPasted(e.target.value); setError(""); }}
+                placeholder={"Name,Set,Card Number,Grade,Market Value\nCharizard,Base Set,4/102,PSA 9,1200"} spellCheck={false}
+                hint="Pasted text is used instead of the file."
+              />
+            </details>
+          </div>
+
+          {error && <Notice tone="error">{error}</Notice>}
+          <div className="flex flex-wrap items-center gap-3">
+            <Button type="submit" size="lg" disabled={busy} aria-busy={busy}>{busy ? "Reading the file…" : "Preview the import"}</Button>
+            <p className="text-sm text-muted">Nothing is saved until you confirm on the next screen.</p>
+          </div>
+
+          {/* Most files are recognized by their headings: this is for getting one, and for the few that are not. */}
+          <div className="space-y-4 border-t border-line pt-6">
           <fieldset>
-            <legend ref={heading} tabIndex={-1} className="type-title mb-3 text-xl outline-none">Where do you keep your cards?</legend>
+            <legend className="type-title mb-3 text-xl">Where do you keep your cards?</legend>
             <div className="grid grid-cols-[repeat(auto-fit,minmax(min(9.5rem,100%),1fr))] gap-2 md:grid-cols-3">
               {choices.map((c) => (
                 <label
@@ -159,7 +185,7 @@ export function ImportFlow({ choices, lists: initialLists, forShow }: ImportFlow
             </div>
           </fieldset>
 
-          <Panel title={active.key === "auto" ? "How it works" : `Get your file out of ${active.label}`}>
+          <Panel title={active.key === "auto" ? "How to get your file" : `Get your file out of ${active.label}`}>
             <ol className="list-decimal space-y-1.5 pl-5">
               {active.help.map((s) => <li key={s}>{s}</li>)}
             </ol>
@@ -173,27 +199,6 @@ export function ImportFlow({ choices, lists: initialLists, forShow }: ImportFlow
               None of these apps lets another site read your collection directly, so a file is the way in. What you paid for a card is never imported, and neither is an asking price: ShowSwap shows the market value, and you name your price in person.
             </p>
           </Panel>
-
-          <div className="space-y-4">
-            <Input
-              ref={fileInput} label="Your CSV file" type="file" accept=".csv,text/csv,text/plain"
-              onChange={(e) => void onFile(e.target.files?.[0])}
-              hint={fileName ? `Ready: ${fileName}` : "A .csv file. We read it as soon as you choose it, and nothing is saved until you say so. If your app gave you an Excel file, save it as CSV first."}
-            />
-            <details className="rounded-lg border border-line bg-surface px-4 py-3" open={pasted !== "" || undefined}>
-              <summary className="font-bold">Or paste the CSV text</summary>
-              <Textarea
-                className="mt-3" aria-label="CSV text" rows={6} value={pasted} onChange={(e) => { setPasted(e.target.value); setError(""); }}
-                placeholder={"Name,Set,Card Number,Grade,Market Value\nCharizard,Base Set,4/102,PSA 9,1200"} spellCheck={false}
-                hint="Pasted text is used instead of the file."
-              />
-            </details>
-          </div>
-
-          {error && <Notice tone="error">{error}</Notice>}
-          <div className="flex flex-wrap items-center gap-3">
-            <Button type="submit" size="lg" disabled={busy} aria-busy={busy}>{busy ? "Reading the file…" : "Preview the import"}</Button>
-            <p className="text-sm text-muted">Nothing is saved until you confirm on the next screen.</p>
           </div>
         </form>
       )}
@@ -364,22 +369,13 @@ export function ImportFlow({ choices, lists: initialLists, forShow }: ImportFlow
           {saved.leftOut.length > 0 && <LeftOutCards cards={saved.leftOut} source={saved.sourceLabel} />}
           {saved.missing.map((n) => <MissingNote key={n.id} notice={n} named />)}
           {saved.listError && <Notice tone="error">Your cards were saved, but not added to a list: {saved.listError}</Notice>}
-          <Panel title="What to do next">
-            <ol className="space-y-4">
-              <li className="flex flex-wrap items-center justify-between gap-3">
-                <span className="min-w-0 flex-1 basis-56"><strong className="block">Put them in {forShow ? `your case at ${forShow.name}` : "a case at a show"}</strong><span className="text-sm text-muted">{forShow ? "Choose" : "Pick the show, give your booth number, and choose"} which cards you are bringing.</span></span>
-                <Button href={forShow ? `/my-shows/${forShow.slug}/add` : "/my-shows"}>{forShow ? "Choose cards" : "Pick a show"}</Button>
-              </li>
-              <li className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
-                <span className="min-w-0 flex-1 basis-56"><strong className="block">Building sets?</strong><span className="text-sm text-muted">See which numbers you still need, worked out from these cards.</span></span>
-                <Button href="/sets" variant="secondary">My sets</Button>
-              </li>
-              <li className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
-                <span className="min-w-0 flex-1 basis-56"><strong className="block">{saved.list ? "Check your list" : "Look them over"}</strong><span className="text-sm text-muted">Mark what is for sale, for trade or your personal collection.</span></span>
-                <Button href={saved.list ? `/cards/lists/${saved.list.id}` : "/cards"} variant="secondary">{saved.list ? "Open the list" : "My cards"}</Button>
-              </li>
-            </ol>
+          <Panel title={`Next: put them in ${forShow ? `your case at ${forShow.name}` : "a case at a show"}`}>
+            <p className="mb-4 text-muted">{forShow ? "Choose" : "Pick the show, give your booth number, and choose"} which cards you are bringing.</p>
+            <Button size="lg" href={forShow ? `/my-shows/${forShow.slug}/add` : "/my-shows"}>{forShow ? "Choose cards" : "Pick a show"}</Button>
           </Panel>
+          <p className="flex flex-wrap gap-x-5">
+            {[[saved.list ? `/cards/lists/${saved.list.id}` : "/cards", saved.list ? "Open the list" : "Look them over"], ["/sets", "See which cards my sets miss"]].map(([to, label]) => <Link key={to} href={to} className="inline-flex min-h-11 items-center font-bold underline decoration-line-strong decoration-2 underline-offset-4 hover:decoration-ink">{label}</Link>)}
+          </p>
           <Button variant="ghost" onClick={reset}>Import another file</Button>
         </div>
       )}

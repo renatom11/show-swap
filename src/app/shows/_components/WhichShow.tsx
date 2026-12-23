@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/Link";
 import { Panel } from "@/components/ui";
 import type { Choice, Worth, WorthFind } from "@/lib/data";
 import type { Show } from "@/lib/types";

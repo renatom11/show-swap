@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/Link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { CardFace } from "@/components/CardFace";
@@ -162,7 +162,7 @@ export function ScanDesk({ desk: packed, slug, phase, first, open, offline, last
           {modes.map((m, i) => (
             <button
               key={m.mode} type="button" aria-pressed={mode === m.mode} onClick={() => { setMode(m.mode); setSubject(null); setCount(0); steady.current.reset(); }}
-              className={cx("min-h-12 flex-1 touch-manipulation px-1 text-sm leading-tight font-bold -outline-offset-3 md:text-base", i > 0 && "border-l-2 border-line-strong", mode === m.mode ? "bg-ink text-bg" : "hover:bg-sunken")}
+              className={cx("min-h-12 min-w-0 flex-1 touch-manipulation px-1 text-[min(0.875rem,5vw)] leading-tight font-bold -outline-offset-3 md:text-base", i > 0 && "border-l-2 border-line-strong", mode === m.mode ? "bg-ink text-bg" : "hover:bg-sunken")}
             >
               {m.label}
             </button>

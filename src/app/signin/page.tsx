@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/Link";
 import { redirect } from "next/navigation";
 import { ROUTES } from "@/components/routes";
 import { PageHeader, Panel } from "@/components/ui";
@@ -24,7 +24,7 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
         <SignInForm next={next} email={demo?.email} />
       </Panel>
       <p className="mt-5 text-center">
-        New here?{" "}
+        {demo ? "No password?" : "New here?"}{" "}
         <Link href={signUpHref} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">
           Create an account
         </Link>

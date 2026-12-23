@@ -86,7 +86,7 @@ export function caseValuesAndDays(showVendorId: number, cards: readonly Pick<Lis
   return keptWork(`values ${showVendorId}`, [`print ${showVendorId}`, `prices ${showVendorId}`], () => valuesUntil(cards.map((l) => l.card_id)), { still: (v) => !v.until || Date.now() <= v.until, worth: 30 });
 }
 /** Of every card in a show's cases. */
-function valuesAt(showId: number): MarketValues {
+export function valuesAt(showId: number): MarketValues {
   const out: MarketValues = {};
   for (const c of openCases(showId)) Object.assign(out, caseValues(c.id, c.cards));
   return out;

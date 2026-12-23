@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/Link";
 import { useMemo, useState, useTransition } from "react";
 import { CardFace } from "@/components/CardFace";
 import { cx } from "@/components/cx";

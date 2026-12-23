@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/Link";
 import { ActionForm } from "@/app/cards/_components/ActionForm";
 import { claimDealAction } from "@/app/handover/actions";
 import { SubmitButton } from "@/components/ui";

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
-import Link from "next/link";
+import Link from "@/components/Link";
 import { notFound } from "next/navigation";
 import { Button, EmptyState, PageHeader } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
@@ -29,7 +29,7 @@ export default async function HallPostPage({ params }: Props) {
       <div className="page-narrow">
         <h1 className="sr-only">Post the hall of {show.name}</h1>
         <EmptyState title={over ? "This show is over" : "Only the organizer makes this picture"} action={<Button href={base}>Back to the show</Button>}>
-          {over ? "The picture is for the weeks before, while the hall fills up." : "Vending at this show? A picture of your own case is under My shows."}
+          {over ? "The picture is for the weeks before, while the hall fills up." : "Have a table at this show? A picture of your own case is under My table."}
         </EmptyState>
       </div>
     );

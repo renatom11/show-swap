@@ -1,6 +1,6 @@
 "use client";
 // What the search of a vendor's own case says about the rest of the room: "not me, but B07 does".
-import Link from "next/link";
+import Link from "@/components/Link";
 import { useEffect, useRef, useState } from "react";
 import { BoothTag } from "@/components/BoothTag";
 import { cx } from "@/components/cx";

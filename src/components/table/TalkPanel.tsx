@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/Link";
 import { ActionForm } from "@/app/cards/_components/ActionForm";
 import { endTableAction } from "@/app/shows/[slug]/vendors/[showVendorId]/table/actions";
 import { CardFace } from "@/components/CardFace";

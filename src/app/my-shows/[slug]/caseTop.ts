@@ -2,10 +2,11 @@
 //
 // ADDING A FEATURE TO THE CASE PAGE? Add it here, not to page.tsx:
 //   - it needs an answer or a hand from the vendor right now  -> one now.push(...) in caseTop(), at its place in the order
-//   - it is a place to go                                     -> one tools.push(...)
+//   - it is a place to go                                     -> one tools.push(...), in the group of what people want to do
 // Nothing else goes above the cards: a vendor opens this page fifty times a day to get to a card.
-import { AskIcon, BinderIcon, BoxIcon, ClockIcon, CartIcon, EyeIcon, HoldIcon, LoopIcon, PostIcon, SignIcon, StampIcon, TableIcon, type IconProps } from "@/components/icons";
+import { AskIcon, BinderIcon, BoothIcon, BoxIcon, ClockIcon, CartIcon, EyeIcon, HoldIcon, LoopIcon, PostIcon, SignIcon, StampIcon, TableIcon } from "@/components/icons";
 import { plural } from "@/components/format";
+import type { Way } from "@/components/WayList";
 import {
   asksAheadWaiting, doorsNow, eyesWaiting, groupsWaiting, listForVendor, listMyShows, loopsWaitingCount, myTrailPieces, packList, packProgress, sentToMe, slabsOut, stillExpected, storyPrompt, tableNews, tablesAt, thanksLine, tradesWaitingAt, trailThanks,
   vendorAsks,
@@ -18,26 +19,21 @@ import type { Show } from "@/lib/types";
 /** One line, one tap. Listed only while there is something to do. */
 export interface NowItem {
   key: string;
-  /** Shown in the badge. Leave out when a number says nothing. */
+  /** How many wait. Shown from two on: the words say what they are. */
   count?: number;
   /** What it is, short enough for one or two lines on a phone. */
   text: string;
   href: string;
   /** Somebody is standing at the table: drawn stronger. Nothing else is. */
   person?: boolean;
-  /** Good to know, not to do: no badge. */
+  /** Good to know, not to do. */
   quiet?: boolean;
 }
-export interface Tool {
-  /** One or two short words: a quarter of a phone's width. */
-  title: string;
-  /** A few words more, where there is room for them. */
-  note: string;
+/** `title`: short enough for a quarter of a phone's width. `note`: a few words more, where there is room for them. */
+export interface Tool extends Way {
   /** Instead of the note on a phone, e.g. "4/31". */
   short?: string;
-  href: string;
-  icon: (p: IconProps) => React.ReactNode;
-  /** One of the few that stay in sight on a phone. */
+  /** One of the four that stay in sight. */
   daily?: boolean;
 }
 
@@ -67,7 +63,7 @@ export function caseTop(userId: number, show: Show, reg: { id: number; booth: st
     const cards = at.reduce((n, t) => n + t.case_cards.length + t.bag_cards.length, 0);
     now.push({
       key: "table", count: cards, person: true, href: `${base}/table`,
-      text: `${and(at.map((t) => t.other_name))} ${at.length === 1 ? "is" : "are"} at your table with ${cards === 1 ? "a card" : "cards"} to talk about`,
+      text: `${and(at.map((t) => t.other_name))} ${at.length === 1 ? "is" : "are"} at your table with ${cards === 1 ? "a card" : `${cards} cards`} to talk about`,
     });
   }
   const coming = stillExpected(sent);
@@ -123,31 +119,33 @@ export function caseTop(userId: number, show: Show, reg: { id: number; booth: st
     if (thanks) now.push({ key: "thanks", href: `${base}/stamp`, text: thanks, quiet: true });
   }
 
-  // ---- Tools: places to go, most used first. A phone shows the four of the moment, the rest is one tap away ----
+  // ---- Tools: places to go, most used first. The four of the moment are in sight, the rest is one tap away ----
   const tools: Tool[] = [];
-  if (phase !== "past") tools.push({ title: "At my table", note: at.length ? `${plural(at.length, "person", "people")} now` : "Nobody right now", href: `${base}/table`, icon: TableIcon });
-  tools.push({ title: "Holds", note: holds.length ? `${holds.length} to answer` : "Requests and holds", href: "/reservations?tab=requests", icon: HoldIcon });
+  if (phase !== "past") tools.push({ group: "table", title: "Customers", note: at.length ? `${plural(at.length, "person", "people")} now` : "Who shows you their list right now", href: `${base}/table`, icon: TableIcon });
+  tools.push({ group: "trade", title: "Holds", note: holds.length ? `${holds.length} to answer` : "Requests and holds", href: "/reservations?tab=requests", icon: HoldIcon });
   tools.push(phase === "past"
-    ? { title: "Pack up", note: "Everything back in the box?", href: `${base}/pack`, icon: BoxIcon }
-    : { title: "Packing", note: `${progress.packed} of ${progress.total} packed`, short: phase === "upcoming" || progress.packed ? `${progress.packed}/${progress.total}` : undefined, href: `${base}/pack`, icon: BoxIcon });
-  if (phase !== "past") tools.push({ title: "Find in box", note: "Which row, between which cards", href: `${base}/boxes`, icon: BinderIcon });
+    ? { group: "table", title: "Pack up", note: "Everything back in the box?", href: `${base}/pack`, icon: BoxIcon }
+    : { group: "table", title: "Packing", note: `${progress.packed} of ${progress.total} packed`, short: phase === "upcoming" || progress.packed ? `${progress.packed}/${progress.total}` : undefined, href: `${base}/pack`, icon: BoxIcon });
+  if (phase !== "past") tools.push({ group: "table", title: "Find in box", note: "Which row, between which cards", href: `${base}/boxes`, icon: BinderIcon });
   const doors = doorsNow(show);
-  if (doors && doors.state !== "closed") tools.push({ title: "Last call", note: doors.left === null ? "Cards you’d rather not carry" : `${spanText(doors.left)} left`, href: `${base}/last-call`, icon: ClockIcon });
-  tools.push({ title: "Asked for", note: "What people look for here", href: `${base}/asks`, icon: AskIcon });
-  tools.push({ title: "3-way trades", note: loops ? `${loops} to answer` : "Your card, theirs, and back", href: `/shows/${show.slug}/loops`, icon: LoopIcon });
+  if (doors && doors.state !== "closed") tools.push({ group: "table", title: "Last call", note: doors.left === null ? "Cards you’d rather not carry" : `${spanText(doors.left)} left`, href: `${base}/last-call`, icon: ClockIcon });
+  tools.push({ group: "find", title: "What people ask for", note: "Next to what you own", href: `${base}/asks`, icon: AskIcon });
+  tools.push({ group: "trade", title: "Three-way trades", note: loops ? `${loops} to answer` : "Your card, theirs, and back", href: `/shows/${show.slug}/loops`, icon: LoopIcon });
   const later = phase === "past" ? null : listMyShows(userId).find((s) => s.starts_on > show.starts_on && showPhase(s) === "upcoming");
-  if (phase === "past") tools.push({ title: "How it went", note: "And what to bring next", href: `${base}/recap`, icon: CartIcon });
-  else tools.push({ title: "To buy", note: later ? `What you buy, and for ${later.name}` : "Say what you buy", href: `${base}/buy`, icon: CartIcon });
-  if (pieces.length || phase === "past") tools.push({ title: "Stamps", note: seen.people ? `${plural(seen.people, "person", "people")} came` : `${plural(pieces.length, "card")} people can come and see`, href: `${base}/stamp`, icon: StampIcon });
-  tools.push({ title: "Booth sign", note: "Print it, with a QR code", href: `${base}/sign`, icon: SignIcon });
-  tools.push({ title: "Buyer view", note: "Your case as they see it", href: `/shows/${show.slug}/vendors/${reg.id}`, icon: EyeIcon });
+  if (phase === "past") tools.push({ group: "table", title: "How it went", note: "And what to bring next", href: `${base}/recap`, icon: CartIcon });
+  else tools.push({ group: "find", title: "What I buy", note: later ? `And what to get here for ${later.name}` : "Say it, and people bring it over", href: `${base}/buy`, icon: CartIcon });
+  if (pieces.length || phase === "past") tools.push({ group: "table", title: "Cards just to see", note: seen.people ? `${plural(seen.people, "person", "people")} came` : `${plural(pieces.length, "card")} people can come and see`, href: `${base}/stamp`, icon: StampIcon });
+  tools.push({ group: "table", title: "Booth sign", note: "Print it, with a QR code", href: `${base}/sign`, icon: SignIcon });
+  tools.push({ group: "table", title: "What visitors see", note: "Your case on the show page", href: `/shows/${show.slug}/vendors/${reg.id}`, icon: EyeIcon });
 
-  if (phase !== "past") tools.push({ title: "Post it", note: "A picture of your case, and a link", href: `${base}/post`, icon: PostIcon });
+  if (phase !== "past") tools.push({ group: "table", title: "Picture to post", note: "Your case, with a link", href: `${base}/post`, icon: PostIcon });
+
+  tools.push({ group: "table", title: "Booth details", note: "Your number, what you bring, or leave the show", href: "#booth", icon: BoothIcon });
 
   // Before the show it is about filling the box and the sign for the table; during it, about the people in front of the table.
-  const daily = { upcoming: ["Packing", "Asked for", "Booth sign", "Buyer view"], live: ["At my table", "Holds", "Last call", "Packing"], past: ["How it went", "Pack up", "Holds", "Stamps"] }[phase];
+  const daily = { upcoming: ["Packing", "What people ask for", "Booth sign", "What visitors see"], live: ["Customers", "Holds", "Last call", "Packing"], past: ["How it went", "Pack up", "Holds", "Cards just to see"] }[phase];
   // The last days are when people post, and a picture of the case says more than a look at it as a buyer.
-  if (phase === "upcoming" && Date.parse(show.starts_on) - Date.parse(showToday(show.timezone)) <= POST_DAYS * 86_400_000) daily[daily.indexOf("Buyer view")] = "Post it";
+  if (phase === "upcoming" && Date.parse(show.starts_on) - Date.parse(showToday(show.timezone)) <= POST_DAYS * 86_400_000) daily[daily.indexOf("What visitors see")] = "Picture to post";
   tools.sort((a, b) => rank(daily, a.title) - rank(daily, b.title));
   for (const t of tools) t.daily = daily.includes(t.title);
 

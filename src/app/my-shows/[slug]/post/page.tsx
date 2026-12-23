@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
-import Link from "next/link";
+import Link from "@/components/Link";
 import { notFound, redirect } from "next/navigation";
 import { Button, EmptyState, Notice, PageHeader } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
@@ -24,7 +24,7 @@ export default async function PostPage({ params }: RouteProps<"slug">) {
   const base = `/my-shows/${show.slug}`, phase = showPhase(show);
   const desk = postDesk(user.id, show.id);
   const nothing = phase === "past"
-    ? { title: "This show is over", says: "Make the next picture when you have a case at your next show.", action: <Button href="/my-shows">My shows</Button> }
+    ? { title: "This show is over", says: "Make the next picture when you have a case at your next show.", action: <Button href="/my-shows">My table</Button> }
     : desk.closed
       ? { title: "Your case is closed", says: "It is not on the show’s pages, so a link to it would open nothing.", action: <Button href={base}>Back to my case</Button> }
       : desk.cards.length === 0

@@ -9,9 +9,9 @@ export type Mode = "pack" | "table" | "up";
 export type Dest = "plan" | "floor" | "behind";
 
 export function modesFor(phase: ShowPhase): { mode: Mode; label: string }[] {
-  if (phase === "past") return [{ mode: "up", label: "Packing up" }];
+  if (phase === "past") return [{ mode: "up", label: "Pack up" }];
   if (phase === "upcoming") return [{ mode: "pack", label: "Packing" }, { mode: "table", label: "One card" }];
-  return [{ mode: "table", label: "At the table" }, { mode: "pack", label: "Packing" }, { mode: "up", label: "Packing up" }];
+  return [{ mode: "table", label: "At the table" }, { mode: "pack", label: "Packing" }, { mode: "up", label: "Pack up" }];
 }
 
 export const isGone = (c: Pick<ScanCard, "status">) => c.status === "sold" || c.status === "traded";

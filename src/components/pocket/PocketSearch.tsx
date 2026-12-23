@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/Link";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { agoText, askPocket, quickAnswer } from "@/lib/pocket/find";
 import { SHELL_PATH } from "@/lib/pocket/names";

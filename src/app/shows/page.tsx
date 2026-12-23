@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/Link";
 import { ROUTES } from "@/components/routes";
 import { SearchForm } from "@/components/SearchForm";
 import { ShowCard } from "@/components/ShowCard";
@@ -72,7 +72,7 @@ export default async function ShowsPage({ searchParams }: Props) {
     <div className="page">
       <PageHeader
         title="Card shows"
-        subtitle="Pick a show to see who’s vending and search every case."
+        subtitle="Pick a show to see who has a table and search every case."
         actions={<Button href={ROUTES.newShow} variant="secondary">List your show</Button>}
       />
       <SearchForm action={ROUTES.shows} label="Find a show" hideLabel placeholder="Show, city or venue" defaultValue={q} className="max-w-xl" />

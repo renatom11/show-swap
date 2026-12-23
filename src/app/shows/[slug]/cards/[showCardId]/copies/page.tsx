@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/Link";
 import { notFound } from "next/navigation";
 import { AutoRefresh } from "@/app/inbox/_components/AutoRefresh";
 import type { RouteProps } from "@/app/cards/_lib/options";

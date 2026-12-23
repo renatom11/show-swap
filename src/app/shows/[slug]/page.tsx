@@ -1,10 +1,9 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/Link";
 import { notFound } from "next/navigation";
 import { AskBeacon } from "@/components/asks/AskBeacon";
 import { TellMe } from "@/components/asks/TellMe";
 import { LOCATION_SHORT } from "@/components/badges";
-import { cx } from "@/components/cx";
 import { CopiesLine } from "@/components/best/CopiesLine";
 import { CardTile } from "@/components/CardTile";
 import { plural } from "@/components/format";
@@ -17,7 +16,7 @@ import { WalkButton } from "@/components/walk/WalkButton";
 import { Button, EmptyState, Panel } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
 import {
-  INTENTS, LOCATIONS, VALUE_SORTS, boothsLiked, breaksAt, calledCards, copiesFound, doorsNow, getRegistration, opensOn, getShowBySlug, lastLook, myOpenReports, nightLine, listShowCategories, listVendors, countLots, lotTags, meantAtShow, searchShowByTaste, searchShowPage, sellNote, walkOverview, whatNow, type ValueSort,
+  INTENTS, LOCATIONS, VALUE_SORTS, boothsLiked, breaksAt, calledCards, copiesFound, doorsNow, getRegistration, opensOn, getShowBySlug, lastLook, myOpenReports, nightLine, listShowCategories, listVendors, countLots, lotTags, meantAtShow, searchShowByTaste, searchShowPage, sellNote, shopWindow, walkOverview, whatNow, type ValueSort,
 } from "@/lib/data";
 import { linkPreview } from "@/app/_lib/preview";
 import { pictureAlt } from "@/lib/data";
@@ -47,6 +46,17 @@ type Props = {
 };
 
 const PAGE_SIZE = 48;
+/** Cards a show page shows before "See all". The whole list has a page of its own: ?all=1, or any search, filter, order or page number. */
+const FIRST_CARDS = 6;
+/** A few different cards from the first page: the same name six times shows nobody what a show has. */
+function firstLook<T extends { name: string }>(entries: T[]): T[] {
+  const names = new Set<string>(), other: T[] = [], rest: T[] = [];
+  for (const e of entries) {
+    (names.has(e.name) ? rest : other).push(e);
+    names.add(e.name);
+  }
+  return [...other, ...rest].slice(0, FIRST_CARDS);
+}
 /** Cards that are both come up under either, so they need no chip of their own. */
 const INTENT_CHIPS: { key: Intent; label: string }[] = [
   { key: "for_sale", label: "For sale" }, { key: "for_trade", label: "For trade" }, { key: "pc", label: "Not for sale (ask to see)" },
@@ -93,12 +103,17 @@ export default async function ShowPage({ params, searchParams }: Props) {
   let filters = typed;
   const load = (offset: number) => (byTaste ? searchShowByTaste(taste, show.id, { ...filters, limit: PAGE_SIZE, offset }) : searchShowPage(show.id, { ...filters, limit: PAGE_SIZE, offset }, sort));
   const filtered = Boolean(category || intent || location);
-  // Sorting alone is not a search: the vendors stay on the page.
-  const searching = Boolean(q) || filtered;
+  // The list of cards on its own: searched, filtered, sorted, or all of them.
+  const searching = Boolean(q) || filtered || Boolean(sort) || byTaste || one(sp.all) === "1" || (Number.parseInt(one(sp.page), 10) || 1) > 1;
 
   // One page of cards and their market values, in a fixed number of queries whatever the order.
   const wanted = Math.max(1, Number.parseInt(one(sp.page), 10) || 1);
   let found = load((wanted - 1) * PAGE_SIZE);
+  if (!searching && phase !== "past") {
+    const few = shopWindow(show.id, new Date().toISOString().slice(0, 10), FIRST_CARDS);
+    // Until tables have set up there is not enough out to choose from.
+    if (few.entries.length === FIRST_CARDS) found = { ...found, ...few };
+  }
   // Exact answers always win. Only a search that finds nothing is read again for a slip of the thumb.
   const meant = q && !literal && found.total === 0 ? meantAtShow(show.id, q) : null;
   if (meant?.found) {
@@ -137,19 +152,19 @@ export default async function ShowPage({ params, searchParams }: Props) {
   // The best next thing for this person, and what the other ways into the show hold for them.
   const next = searching ? null : whatNow(show, user?.id ?? null, { hasTaste: likes, called, doors });
   const ways = next ? waysIn({ base, slug: show.slug, phase, has: next.has, hasTaste: likes, called: called.length, left: doors?.left ?? null, lots: lotsHere, registered: Boolean(registration), night: nightLine(show, user?.id ?? null), copies: user && lastLook(user.id, show.id), selling: user && sellNote(user.id, show.id) }) : [];
+  if (next && isOrganizer) ways.push(...organizerWays(base));
 
   // The vendors with something for this person come first in the list, which is long at a big show.
   const walkTo = next?.has.stops ?? [];
   const first = walkTo.length ? walkTo : likes && !searching ? boothsLiked(taste, show.id) : [];
 
-  // Somebody standing in the hall knows what the show is: on a phone those words make room for the answer and move into the list.
-  const settled = phase === "live" && user !== null;
-
   const href = (patch: Partial<Record<"q" | "category" | "intent" | "location" | "sort" | "page" | "exact", string>>) => {
     const next = { q, category, intent: intent ?? "", location: location ?? "", sort: byTaste ? "taste" : sort ?? "", page: "", exact: literal ? "1" : "", ...patch };
     const qs = new URLSearchParams(Object.entries(next).filter(([, v]) => v));
-    return qs.size ? `${base}?${qs}` : base;
+    // The first page of everything, in the ordinary order, is still the list.
+    return qs.size ? `${base}?${qs}` : `${base}?all=1`;
   };
+  const here = href({});
   const categoryChips: Chip[] = [
     { key: "", label: "All", href: href({ category: "" }) },
     ...categories.map((c) => ({ key: c.category, label: c.category, count: c.count, href: href({ category: c.category }) })),
@@ -207,7 +222,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
   );
   const grid = (
     <ul className="card-grid">
-      {entries.map((e) => (
+      {(searching ? entries : firstLook(entries)).map((e) => (
         <li key={e.show_card_id} className="flex min-w-0">
           <CardTile
             card={e}
@@ -259,8 +274,9 @@ export default async function ShowPage({ params, searchParams }: Props) {
           <p className="type-number mt-1 text-lg text-on-felt-muted">
             {plural(show.vendor_count, "vendor")} · {plural(show.card_count, "card")}
           </p>
+          {/* On a phone these words make room for the search, and stand in "Everything at this show". */}
           {!searching && (
-            <p className={cx("mt-3 max-w-2xl text-on-felt", settled && "max-md:hidden")}>{show.description || copy.lede}</p>
+            <p className="mt-3 max-w-2xl text-on-felt max-md:hidden">{show.description || copy.lede}</p>
           )}
           {/* Remount on navigation so the box always shows the query that was run. */}
           <PocketSearch slug={show.slug} live={phase === "live"} key={q}>
@@ -277,7 +293,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
           {next && (
             <>
               <WhatNow showId={show.id} slug={show.slug} who={user?.id ?? null} view={whatNowView(next)} />
-              <WaysIn ways={ways} organizer={isOrganizer ? organizerWays(base) : undefined} about={settled ? show.description || copy.lede : undefined} />
+              <WaysIn ways={ways} about={show.description || copy.lede} />
             </>
           )}
         </div>
@@ -285,13 +301,13 @@ export default async function ShowPage({ params, searchParams }: Props) {
 
       <div className="page">
         {searching ? (
-          <section aria-labelledby="results-title">
+          <section aria-labelledby="results-title" id="cards-title">
             <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
               <h2 id="results-title" className="type-title text-xl md:text-2xl">
                 {total === 0 ? "No cards match" : q ? <>{plural(total, "card")} for “{about}”</> : plural(total, "card")}
               </h2>
               <Link href={base} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">
-                Clear {q && filtered ? "search and filters" : q ? "search" : "filters"}
+                {q || filtered ? `Clear ${q && filtered ? "search and filters" : q ? "search" : "filters"}` : `Back to ${phase === "live" ? "the show" : show.name}`}
               </Link>
             </div>
             {meant?.found && <Instead q={q} meant={meant.q} back={href({ exact: "1" })} className="-mt-2 mb-3" />}
@@ -303,7 +319,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
                   action={
                     <>
                       {filtered && q && <Button href={href({ category: "", intent: "", location: "" })}>Search without filters</Button>}
-                      {q && !filtered && phase !== "past" && <TellMe q={meant?.q ?? q} user={user} showId={show.id} here={href({})} />}
+                      {q && !filtered && phase !== "past" && <TellMe q={meant?.q ?? q} user={user} showId={show.id} here={here} />}
                       {q && <Button href={`/search?q=${encodeURIComponent(meant?.q ?? q)}`} variant="secondary">Search other shows</Button>}
                       <Button href={base} variant="secondary">See every vendor</Button>
                     </>
@@ -320,11 +336,11 @@ export default async function ShowPage({ params, searchParams }: Props) {
                   {q && !filtered && !sort && !byTaste && phase !== "past" && page === 1 && (entries[0].status === "sold" || entries[0].status === "traded") && (
                     <Panel className="mb-5 flex flex-wrap items-center justify-between gap-3">
                       <p className="font-bold">{total === 1 ? "This one is gone." : "These are all gone."}</p>
-                      <TellMe q={filters.q} user={user} showId={show.id} here={href({})} />
+                      <TellMe q={filters.q} user={user} showId={show.id} here={here} />
                     </Panel>
                   )}
                   {q && phase === "live" && page === 1 && <CopiesLine count={copiesFound(entries, user?.id ?? null)} slug={show.slug} className="mb-4 max-w-xl" />}
-                  <SearchMap showId={show.id} slug={show.slug} filters={filters} away={away} />
+                  {(q || filtered) && <SearchMap showId={show.id} slug={show.slug} filters={filters} away={away} />}
                   {range && <p className="mb-3 text-sm text-muted tabular-nums">Showing {range}{total.toLocaleString("en-US")}</p>}
                   {grid}
                   {pager}
@@ -337,7 +353,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
             title={phase === "past" ? "No vendors posted a case for this show" : isOrganizer ? "Invite your vendors" : "No vendors have signed up yet"}
             action={phase !== "past" && (isOrganizer ? <InviteVendors show={show} /> : <Button href={`/my-shows/${show.slug}`}>Set up your case</Button>)}
           >
-            {phase === "past" ? "There’s nothing to browse here." : isOrganizer ? "Nobody has signed up yet. Send them the link: it asks for their booth number, and then they post their cards here." : "Vending at this show? Be the first to post your case. Attendees will see it here."}
+            {phase === "past" ? "There’s nothing to browse here." : isOrganizer ? "Nobody has signed up yet. Send them the link: it asks for their booth number, and then they post their cards here." : "Have a table here? Be the first to post your case. Visitors will see it on this page."}
           </EmptyState>
         ) : (
           <>
@@ -353,43 +369,25 @@ export default async function ShowPage({ params, searchParams }: Props) {
 
             <section aria-labelledby="cards-title" className="mt-10 md:mt-14">
               <h2 id="cards-title" className="type-title text-xl md:text-2xl">{copy.cards}</h2>
-              <p className="mt-1 mb-4 text-muted">
-                {plural(total, "card")} across {plural(vendors.length, "case")}. Each one shows the booth to walk to and what the card is going for on the market. The price is the vendor’s to name, in person.
-              </p>
               {total === 0 ? (
-                <EmptyState title="No cards posted yet">Vendors have signed up but haven’t filled their cases. Check back closer to the show.</EmptyState>
+                <EmptyState className="mt-4" title="No cards posted yet">Vendors have signed up but haven’t filled their cases. Check back closer to the show.</EmptyState>
               ) : (
                 <>
-                  {filterBar}
-                  <div className="mt-5">
-                    {grid}
-                    {pager}
-                  </div>
+                  <p className="mt-1 mb-4 text-muted">The dollar figure is what a card goes for elsewhere, not the vendor’s price. You ask for that at the table.</p>
+                  {categories.length > 1 && <ChipRow label="Look by kind" chips={categoryChips.slice(1)} current="" />}
+                  <div className="mt-4">{grid}</div>
+                  {total > FIRST_CARDS && <Button href={`${base}?all=1`} variant="secondary" size="lg" block className="mt-4">See all {total.toLocaleString("en-US")} cards</Button>}
                 </>
               )}
             </section>
           </>
         )}
 
-        {phase !== "past" && (searching || vendors.length > 0) && (
-          <Panel className="mt-10 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 md:mt-14">
-            {registration ? (
-              <>
-                <p className="font-bold">You’re vending at this show{registration.booth ? `, booth ${registration.booth}` : ""}.</p>
-                <div className="flex flex-wrap gap-3">
-                  <Button href={`/my-shows/${show.slug}`}>Manage your case</Button>
-                  <Button href={`${base}/vendors/${registration.id}`} variant="secondary">See it as attendees do</Button>
-                </div>
-              </>
-            ) : (
-              <>
-                <p className="font-bold">Vending at this show?</p>
-                <Button href={`/my-shows/${show.slug}`} variant="secondary">Set up your case</Button>
-              </>
-            )}
-          </Panel>
+        {/* Somebody with a case here has it in "Everything at this show". */}
+        {phase !== "past" && !registration && !searching && vendors.length > 0 && (
+          <p className="mt-10 flex flex-wrap items-center gap-x-2">Have a table at this show? <Link href={`/my-shows/${show.slug}`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">Set up your case</Link></p>
         )}
-        {!isOrganizer && <Report kind="show" id={show.id} label="Report this show" signInFrom={user ? undefined : base} reported={user ? myOpenReports(user.id, "show").has(show.id) : false} className="mt-8" />}
+        {!isOrganizer && <Report kind="show" id={show.id} label="Report this show" signInFrom={user ? undefined : base} reported={user ? myOpenReports(user.id, "show").has(show.id) : false} className="mt-4" />}
       </div>
     </>
   );

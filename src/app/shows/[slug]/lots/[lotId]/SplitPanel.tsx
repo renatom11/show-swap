@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/Link";
 import type { ReactNode } from "react";
 import { ActionForm } from "@/app/cards/_components/ActionForm";
 import { CardFace } from "@/components/CardFace";

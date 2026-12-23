@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/Link";
 import { tasteFor } from "@/app/_lib/taste";
 import { ActionForm } from "@/app/cards/_components/ActionForm";
 import { forgetTasteAction } from "@/app/shows/[slug]/warm-up/actions";

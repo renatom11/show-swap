@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/Link";
 import { notFound, redirect } from "next/navigation";
 import type { RouteProps } from "@/app/cards/_lib/options";
 import { CardFace } from "@/components/CardFace";

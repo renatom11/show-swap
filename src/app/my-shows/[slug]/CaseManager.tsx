@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/Link";
 import { useEffect, useMemo, useOptimistic, useState, useTransition } from "react";
 import { LocationDot } from "@/components/badges";
 import { CardRow, type CardTileData } from "@/components/CardTile";
@@ -162,7 +162,9 @@ const NO_BOXES: Plan = { boxes: [], at: "", who: 0 };
 const WHAT = INTENT_OPTIONS.map((o) => ({ value: o.value, label: INTENT_SHORT[o.value] }));
 const WHERE = LOCATION_OPTIONS.map((o) => ({ value: o.value, label: o.short }));
 /** Rows a section starts with. A case of 700 would be a page 200 phone screens long. */
-const FIRST = 40;
+const FIRST = 20;
+/** A search that finds this many or fewer shows every button of what it found. */
+const FEW = 3;
 /** Made once: comparing two names from scratch each time takes longer than everything else on this page. */
 const byName = new Intl.Collator("en", { sensitivity: "base" });
 const OFFLINE: ActionResult = { ok: false, message: "Could not reach ShowSwap, so that change was not saved. Check your connection and try again." };
@@ -181,6 +183,8 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
   const [lotting, setLotting] = useState(false);
   const [sorting, setSorting] = useState(false);
   const [shown, setShown] = useState(FIRST);
+  /** The one row whose buttons are out. */
+  const [open, setOpen] = useState<number | null>(null);
   // Back from editing a card further down than that: bring it onto the page before going to it.
   useEffect(() => {
     const id = location.hash.startsWith("#card-") && location.hash.slice(1);
@@ -242,6 +246,8 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
   const { found: matches, meant, only, exactly } = useLook(items, (i) => cardSearchText({ cert_number: "", ...i }), asked);
   const visible = hideGone ? matches.filter((i) => !isGone(i)) : matches;
   const asking = asked.length >= MIN_LENGTH;
+  // Asked for by name at the table: those rows are ready to change.
+  const few = asking && matches.length <= FEW;
   const { boxes, say } = useBoxes(plan ?? NO_BOXES, showSlug);
   // Only once somebody asks: most visits to this page are not about a box.
   const layout = useMemo(() => (asking && boxes.length ? layOut(boxes, items.map((i) => ({ ...i, cents: i.value?.cents ?? null, lot: i.lot !== undefined }))) : null), [asking, boxes, items]);
@@ -308,7 +314,7 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
           <section key={group.value} aria-labelledby={`loc-${group.value}`} className="mt-6">
             <div className="flex items-end justify-between gap-3 border-b-2 border-ink pb-1.5">
               <div className="min-w-0">
-                <h2 id={`loc-${group.value}`} className="type-title flex items-center gap-2 text-xl">
+                <h2 id={`loc-${group.value}`} className="type-title flex flex-wrap items-center gap-x-2 text-xl">
                   <LocationDot location={group.value} className="size-4" />
                   {group.label}
                   <span className="type-number rounded bg-sunken px-1.5 text-base">{cards.length}</span>
@@ -328,6 +334,7 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
               <ul className="mt-3 space-y-3">
                 {cards.slice(0, shown).map((card) => {
                   const labels = holdLabels(card.holds);
+                  const wide = few || open === card.show_card_id;
                   const cardAsk = ask && !ask.bulk && ask.ids[0] === card.show_card_id ? ask : null;
                   return (
                   <li
@@ -360,6 +367,7 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
                         In the lot <Link href={`/shows/${showSlug}/lots/${card.lot.lot_id}`} className="underline decoration-2 underline-offset-4">{card.lot.name}</Link>. <span className="font-normal text-muted">It is held and sold as a whole.</span>
                       </p>
                     )}
+                    {wide ? (
                     <div className="grid gap-2 px-3 pb-3 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] md:gap-3 md:px-4">
                       <Segmented
                         label={`Where ${card.name} is`} options={WHERE} value={card.location}
@@ -370,10 +378,18 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
                         onPick={(status) => pickStatus([card.show_card_id], status, false, card.name)}
                       />
                     </div>
+                    ) : (
+                      <div className="flex flex-wrap items-center gap-2 px-3 pb-3 md:justify-end md:px-4">
+                        <Button size="sm" variant="secondary" className="min-h-11! flex-1 md:flex-none" aria-expanded={false} aria-label={`Change ${card.name}`} onClick={() => setOpen(card.show_card_id)}>Change</Button>
+                        {/* Before the show nothing sells yet: that stays under Change. */}
+                        {(room || !plan) && !isGone(card) && !card.lot && <Button size="sm" variant="secondary" className="min-h-11! flex-1 md:flex-none" aria-label={`Sold: ${card.name}`} onClick={() => pickStatus([card.show_card_id], "sold", false, card.name)}>Sold</Button>}
+                        {isGone(card) && !pending && <Button size="sm" variant="secondary" className="min-h-11! flex-1 md:flex-none" aria-label={`Hand it over: ${card.name}`} href={`/my-shows/${showSlug}/handover/${card.show_card_id}`}>Hand it over</Button>}
+                      </div>
+                    )}
                     {cardAsk && (
                       <div className="px-3 pb-3 md:px-4"><AskPanel ask={cardAsk} onYes={answerYes} onNo={() => setAsk(null)} /></div>
                     )}
-                    <div className="flex flex-wrap items-center gap-x-5 border-t border-line px-3 text-sm md:px-4">
+                    {wide && <div className="flex flex-wrap items-center gap-x-5 border-t border-line px-3 text-sm md:px-4">
                       {(card.status === "sold" || card.status === "traded") && !pending && (
                         // Not fetched ahead: opening it starts a code.
                         <Link prefetch={false} href={`/my-shows/${showSlug}/handover/${card.show_card_id}`} aria-label={`Hand it over: ${card.name}`} className="flex min-h-11 items-center font-bold text-primary underline decoration-2 underline-offset-4">
@@ -386,7 +402,7 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
                         </Link>
                       )}
                       <Link href={`/shows/${showSlug}/cards/${card.show_card_id}`} className="flex min-h-11 items-center font-bold underline decoration-line-strong decoration-2 underline-offset-4 hover:decoration-ink">
-                        Public page
+                        What visitors see
                       </Link>
                       {/* A row that is gone needs the space for handing it over. */}
                       {card.status !== "sold" && card.status !== "traded" && (
@@ -401,7 +417,7 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
                       >
                         Take out
                       </button>
-                    </div>
+                    </div>}
                   </li>
                   );
                 })}

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/Link";
 import { WaitingStamps } from "@/app/shows/[slug]/trail/WaitingStamps";
 import { cardGradeLine, formatDateRange, plural } from "@/components/format";
 import { ROUTES } from "@/components/routes";

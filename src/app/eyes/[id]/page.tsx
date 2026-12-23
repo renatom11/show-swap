@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/Link";
 import { notFound } from "next/navigation";
 import { ActionForm } from "@/app/cards/_components/ActionForm";
 import { toId, type RouteProps } from "@/app/cards/_lib/options";
@@ -28,7 +28,7 @@ export default async function EyesPage({ params }: RouteProps<"id">) {
   if (!view) notFound();
   tidyEyesLater();
   const { role, card, show } = view;
-  const back = role === "vendor" ? { href: `/my-shows/${show.slug}/eyes`, text: "Second looks at your case" } : role === "looker" ? { href: `/shows/${show.slug}/walk`, text: "Your walk" } : { href: "/eyes", text: "Your second looks" };
+  const back = role === "vendor" ? { href: `/my-shows/${show.slug}/eyes`, text: "Second looks at your case" } : role === "looker" ? { href: `/shows/${show.slug}/walk`, text: "My walk" } : { href: "/eyes", text: "Your second looks" };
   const title = role === "asker" ? `A second look at ${view.name}` : view.can_answer && role === "looker" ? `Take a look at ${view.name}` : view.name;
   return (
     <div className="page max-w-2xl!">
@@ -140,7 +140,7 @@ function Looker({ view: v, times }: { view: EyesView; times: number }) {
       {v.can_answer && !vendor && (
         <ActionForm action={giveBackAction.bind(null, v.id, v.show.slug)}><SubmitButton variant="ghost" size="sm" className="-ml-3">I can’t after all</SubmitButton></ActionForm>
       )}
-      {!vendor && mine && <Button href={`/shows/${v.show.slug}/walk`} size="lg" block>Back to your walk</Button>}
+      {!vendor && mine && <Button href={`/shows/${v.show.slug}/walk`} size="lg" block>Back to my walk</Button>}
       {v.question && <Report kind="eyes_question" id={v.id} label="Report the question" hides />}
     </div>
   );

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/Link";
 import { EyeIcon } from "@/components/icons";
 import { Button } from "@/components/ui";
 import { eyesOnCard } from "@/lib/data";

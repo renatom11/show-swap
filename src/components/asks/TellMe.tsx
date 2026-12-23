@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/Link";
 import { ActionForm } from "@/app/cards/_components/ActionForm";
 import { tellMeAction } from "@/app/wants/tell";
 import { ROUTES } from "@/components/routes";
