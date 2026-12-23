@@ -4,6 +4,7 @@
 import { DEFAULT_TIMEZONE } from "@/lib/format";
 import { SCHEMA } from "./schema";
 import { cardSearchText, type SearchableCard } from "./text";
+import { identify, SLOT_VERSION } from "@/lib/sets/identify";
 
 /** The part of better-sqlite3 the application uses. src/lib/db/durable.ts implements it for Cloudflare. */
 export interface DbStatement {
@@ -45,8 +46,25 @@ function indexMissingCards(db: Db): void {
   db.transaction(() => { for (const c of missing) add.run(c.id, cardSearchText(c)); })();
 }
 
+/** The same for card_slots, and again for every card when the rules that read a card number change. */
+function slotMissingCards(db: Db): void {
+  const missing = db
+    .prepare("SELECT c.* FROM cards c WHERE NOT EXISTS (SELECT 1 FROM card_slots k WHERE k.card_id = c.id AND k.v = ?)")
+    .all(SLOT_VERSION) as (SearchableCard & { id: number })[];
+  if (!missing.length) return;
+  db.transaction(() => { for (const c of missing) storeSlot(db, c.id, c); })();
+}
+
+/** Store which set and pocket a card belongs to. Called with every write to a card (indexCard in src/lib/data/util.ts). */
+export function storeSlot(db: Db, cardId: number, card: SearchableCard): void {
+  const s = identify(card);
+  db.prepare("INSERT OR REPLACE INTO card_slots (card_id, set_key, slot, total, v) VALUES (?, ?, ?, ?, ?)")
+    .run(cardId, s?.set_key ?? "", s?.slot ?? "", s?.total ?? null, SLOT_VERSION);
+}
+
 export function setUpDb(db: Db): void {
   db.exec(SCHEMA);
   migrate(db);
   indexMissingCards(db);
+  slotMissingCards(db);
 }

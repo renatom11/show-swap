@@ -9,11 +9,12 @@ import { plural } from "@/components/format";
 import { SearchForm } from "@/components/SearchForm";
 import { PhasePill } from "@/components/ShowCard";
 import { VendorCard } from "@/components/VendorCard";
+import { BinderIcon, LoopIcon, MapIcon, RouteIcon, StampIcon } from "@/components/icons";
 import { WalkButton } from "@/components/walk/WalkButton";
 import { Button, EmptyState, Panel } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
 import {
-  INTENTS, LOCATIONS, VALUE_SORTS, getRegistration, getShowBySlug, getShowMap, listShowCategories, listVendors, searchShowPage, walkOverview, type ValueSort,
+  INTENTS, LOCATIONS, VALUE_SORTS, getRegistration, getShowBySlug, getShowMap, holesHere, countTrail, listShowCategories, listVendors, loopsWaitingCount, searchShowPage, walkOverview, type ValueSort,
 } from "@/lib/data";
 import { formatDateRange, showPhase } from "@/lib/format";
 import type { CardLocation, Intent } from "@/lib/types";
@@ -79,9 +80,26 @@ export default async function ShowPage({ params, searchParams }: Props) {
   if (page !== wanted) found = searchShowPage(show.id, { ...filters, limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE }, sort);
   const { entries, values } = found;
   const vendors = searching ? [] : listVendors(show.id);
+  const loops = user && phase !== "past" ? loopsWaitingCount(user.id, show.id) : 0;
   const walk = user && phase !== "past" ? walkOverview(user.id, show.id) : null;
+  const setHoles = user && phase !== "past" && !searching ? holesHere(user.id, show.id) : 0;
+  const exhibits = searching ? 0 : countTrail(show.id);
   // Check the sources for these cards after the page has gone out. Values that are still fresh are skipped.
   refreshPricesLater(entries.map((e) => e.id));
+
+  // The ways into the show other than searching. Each says what it holds for this person right now.
+  const shortcuts: { title: string; note: string; href: string; icon: typeof MapIcon }[] = [];
+  if (!searching) {
+    if (phase !== "past") {
+      shortcuts.push({ title: "Walk my list", note: walk?.booths ? `${plural(walk.booths, "booth")} on your route` : "One route, every booth", href: `${base}/walk`, icon: RouteIcon });
+    }
+    if (getShowMap(show.id)) shortcuts.push({ title: "Floor map", note: "Find a booth", href: `${base}/map`, icon: MapIcon });
+    if (phase !== "past") {
+      shortcuts.push({ title: "Trade loops", note: loops ? `${loops} ${loops === 1 ? "needs" : "need"} your answer` : "Swaps that go three ways", href: `${base}/loops`, icon: LoopIcon });
+    }
+    if (setHoles > 0) shortcuts.push({ title: "Finish my sets", note: `${plural(setHoles, "missing card")} ${phase === "live" ? "here" : "coming"}`, href: `/sets?show=${show.slug}`, icon: BinderIcon });
+    if (exhibits > 0) shortcuts.push({ title: "The PC trail", note: `${plural(exhibits, "card")} ${phase === "past" ? "shown" : "to see"}`, href: `${base}/trail`, icon: StampIcon });
+  }
 
   const href = (patch: Partial<Record<"q" | "category" | "intent" | "location" | "sort" | "page", string>>) => {
     const next = { q, category, intent: intent ?? "", location: location ?? "", sort: sort ?? "", page: "", ...patch };
@@ -190,26 +208,32 @@ export default async function ShowPage({ params, searchParams }: Props) {
             // Remount on navigation so the box always shows the query that was run.
             key={q}
           />
-          {!searching && getShowMap(show.id) && (
-            <p className="mt-3">
-              <Link href={`${base}/map`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">See the floor map</Link>
-            </p>
-          )}
-          {phase !== "past" && (
-            <p className="mt-3">
-              <Link href={`${base}/walk`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">
-                {walk?.booths ? `Your walk: ${plural(walk.booths, "booth")}` : "Walk my list"}
-              </Link>
-            </p>
+          {shortcuts.length > 0 && (
+            <nav aria-label="Around this show" className="mt-5">
+              <ul className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+                {shortcuts.map((s) => (
+                  <li key={s.href} className="flex">
+                    <Link href={s.href} className="flex min-h-14 w-full items-center gap-2.5 rounded-lg border border-white/30 bg-black/15 px-3 py-2 hover:border-white/70 hover:bg-black/25">
+                      <s.icon className="shrink-0 text-on-felt-muted" />
+                      <span className="min-w-0 leading-tight">
+                        <span className="block font-bold">{s.title}</span>
+                        <span className="block text-sm text-on-felt">{s.note}</span>
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </nav>
           )}
           {isOrganizer && (
-            <p className="mt-3 flex flex-wrap items-center gap-x-5">
-              <span>You run this show:</span>
-              <Link href={`${base}/edit`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">edit the details</Link>
-              <Link href={`${base}/edit/map`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">lay out the floor map</Link>
-              <Link href={`${base}/edit/asks`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">see what people ask for</Link>
-              <Link href={`${base}/sign`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">print an entrance sign</Link>
-            </p>
+            <details className="mt-3">
+              <summary className="inline-flex min-h-11 cursor-pointer items-center font-bold underline decoration-2 underline-offset-4">You run this show: organizer tools</summary>
+              <ul className="flex flex-wrap gap-x-5">
+                {[["edit", "Edit the details"], ["edit/map", "Lay out the floor map"], ["edit/asks", "See what people ask for"], ["sign", "Print an entrance sign"]].map(([path, label]) => (
+                  <li key={path}><Link href={`${base}/${path}`} className="inline-flex min-h-11 items-center underline underline-offset-4">{label}</Link></li>
+                ))}
+              </ul>
+            </details>
           )}
         </div>
       </section>

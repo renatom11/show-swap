@@ -2,6 +2,7 @@ import { getDb } from "@/lib/db";
 import type { ImportedCard } from "@/lib/importers/types";
 import type { Card, CardSource, Intent } from "@/lib/types";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
+import { settleLoopsOf } from "./loop-settle";
 import { INTENTS, SOURCES, assertOneOf, chunks, clampLimit, clampOffset, cleanIds, indexCard, nowIso, placeholders, tokenClauses, tx } from "./util";
 
 export interface CardFilters {
@@ -155,6 +156,7 @@ export function updateCard(userId: number, cardId: number, patch: Partial<CardIn
   if (sets.length) {
     getDb().prepare(`UPDATE cards SET ${sets.join(", ")}, updated_at = ? WHERE id = ?`).run(...params, nowIso(), cardId);
     indexCard(cardId);
+    settleLoopsOf(userId);
   }
   return getCard(cardId)!;
 }
@@ -163,6 +165,7 @@ export function updateCard(userId: number, cardId: number, patch: Partial<CardIn
 export function deleteCard(userId: number, cardId: number): void {
   getMyCard(userId, cardId);
   getDb().prepare("DELETE FROM cards WHERE id = ?").run(cardId);
+  settleLoopsOf(userId);
 }
 
 /** Owner only (all ids must be yours). Returns how many were deleted. */
@@ -170,12 +173,14 @@ export function bulkDeleteCards(userId: number, cardIds: readonly number[]): num
   const ids = assertOwnsCards(userId, cardIds);
   if (!ids.length) return 0;
   const db = getDb();
-  return tx(() =>
+  const n = tx(() =>
     chunks(ids).reduce(
       (n, part) => n + db.prepare(`DELETE FROM cards WHERE owner_id = ? AND id IN (${placeholders(part.length)})`).run(userId, ...part).changes,
       0,
     ),
   );
+  settleLoopsOf(userId);
+  return n;
 }
 
 /** Owner only (all ids must be yours). Returns how many were updated. */
@@ -185,7 +190,7 @@ export function bulkSetIntent(userId: number, cardIds: readonly number[], intent
   if (!ids.length) return 0;
   const db = getDb();
   const now = nowIso();
-  return tx(() =>
+  const n = tx(() =>
     chunks(ids).reduce(
       (n, part) =>
         n +
@@ -195,6 +200,8 @@ export function bulkSetIntent(userId: number, cardIds: readonly number[], intent
       0,
     ),
   );
+  settleLoopsOf(userId);
+  return n;
 }
 
 /** Card counts per source, for the import screen. */

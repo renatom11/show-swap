@@ -1,0 +1,325 @@
+// "Finish my set": the sets a person is building and what is still missing, worked out from the collection they already
+// have here. A card says which pocket it fills by itself ("4/102" = pocket 4 of 102), so the only things stored are which
+// sets they chase, numbers they typed for sets whose cards do not say a count, and pockets ticked by hand.
+import { getDb } from "@/lib/db";
+import type { Card } from "@/lib/types";
+import { MAX_CHECKLIST, compareSlots, parseChecklist, plainNumber, range, shortList } from "@/lib/sets/checklist";
+import { baseName } from "@/lib/pricing/cardtext";
+import { PRINTINGS, fitsPrinting, printingOf, setLabel, splitKey, type Printing } from "@/lib/sets/identify";
+import { canLookUp, fetchSetList, type SetList } from "@/lib/sets/tcgdex";
+import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
+import { assertOneOf, nowIso, tx } from "./util";
+
+export const MAX_CHASES = 50;
+
+export interface SetChase {
+  id: number; user_id: number; set_key: string; name: string; total: number | null; checklist: string;
+  printing: Printing; secrets: number; status: "on" | "off"; created_at: string;
+}
+export interface SlotCard extends Card { set_key: string; slot: string; total: number | null }
+
+/** One set with everything known about it worked out. */
+export interface BuiltSet {
+  id: number; user_id: number; key: string; name: string; category: string;
+  /** The count printed on its cards. Null when they do not say. */
+  total: number | null;
+  /** Every pocket, in binder order. Null: they still have to say which numbers are in it. */
+  slots: string[] | null;
+  /** Filled pockets. Null = ticked by hand, with no card in the collection. */
+  have: Map<string, SlotCard | null>;
+  missing: string[];
+  /** Cards of theirs from this set that are in no pocket: secret rares, or numbers they left out. */
+  extras: SlotCard[];
+  /** Pockets that are empty only because their copy is another printing: slot -> its variant. */
+  otherPrinting: Map<string, string>;
+  printing: Printing;
+  checklist: string;
+  secrets: boolean;
+  /** How many cards above the count are known. 0 hides that choice. */
+  secretCount: number;
+}
+
+/** A card of somebody's that is still theirs. */
+const STILL_OWNED = "c.quantity > 0 AND NOT (c.quantity <= 1 AND EXISTS (SELECT 1 FROM show_cards g WHERE g.card_id = c.id AND g.status IN ('sold','traded')))";
+
+function ownedCards(userId: number): SlotCard[] {
+  return getDb()
+    .prepare(
+      `SELECT c.*, k.set_key AS set_key, k.slot AS slot, k.total AS total FROM cards c JOIN card_slots k ON k.card_id = c.id
+       WHERE c.owner_id = ? AND k.set_key <> '' AND ${STILL_OWNED} ORDER BY c.id`,
+    )
+    .all(userId) as SlotCard[];
+}
+/** The same for many people, only from these sets. */
+export function ownedInSets(userIds: readonly number[], keys: readonly string[]): SlotCard[] {
+  return getDb()
+    .prepare(
+      `SELECT c.*, k.set_key AS set_key, k.slot AS slot, k.total AS total FROM card_slots k JOIN cards c ON c.id = k.card_id
+       WHERE k.set_key IN (SELECT value FROM json_each(?)) AND c.owner_id IN (SELECT value FROM json_each(?)) AND ${STILL_OWNED} ORDER BY c.id`,
+    )
+    .all(JSON.stringify(keys), JSON.stringify(userIds)) as SlotCard[];
+}
+
+function groupBy<T, K>(items: readonly T[], key: (t: T) => K): Map<K, T[]> {
+  const out = new Map<K, T[]>();
+  for (const i of items) {
+    const at = out.get(key(i));
+    if (at) at.push(i);
+    else out.set(key(i), [i]);
+  }
+  return out;
+}
+function mostCommon<T>(items: readonly T[]): T | null {
+  let best: T | null = null, n = 0;
+  for (const [k, v] of groupBy(items, (i) => i)) if (v.length > n) [best, n] = [k, v.length];
+  return best;
+}
+/** A mislabelled card or two does not change the size of a set: the count most of its cards carry wins. */
+const totalOf = (cards: readonly SlotCard[]) => mostCommon(cards.flatMap((c) => (c.total === null ? [] : [c.total])));
+
+type Lists = Map<string, SetList>;
+function storedLists(keys: readonly string[]): Lists {
+  const rows = getDb()
+    .prepare("SELECT set_key, name, official, cards FROM set_lists WHERE cards <> '{}' AND set_key IN (SELECT value FROM json_each(?))")
+    .all(JSON.stringify(keys)) as { set_key: string; name: string; official: number | null; cards: string }[];
+  const out: Lists = new Map();
+  for (const r of rows) {
+    try {
+      out.set(r.set_key, { name: r.name, official: r.official, cards: JSON.parse(r.cards) });
+    } catch { /* an unreadable list is no list */ }
+  }
+  return out;
+}
+/** A list that counts the set differently from the cards themselves is about another set. */
+const agreeing = (list: SetList | undefined, total: number | null) => (list && (total === null || list.official === null || list.official === total) ? list : undefined);
+
+function build(chase: SetChase, owned: readonly SlotCard[], anyList: SetList | undefined, ticks: readonly string[]): BuiltSet {
+  const known = chase.total ?? totalOf(owned);
+  const list = agreeing(anyList, known);
+  const [, gallery] = splitKey(chase.set_key);
+  const listed = Object.keys(list?.cards ?? {});
+  // Promos are numbered with letters all through, so their count says nothing about plain numbers.
+  const total = known ?? (gallery || listed.some((s) => plainNumber(s) !== null) ? list?.official ?? null : null);
+  const typed = chase.checklist ? parseChecklist(chase.checklist).slots : undefined;
+  const main = typed ?? (total !== null ? range(gallery, 1, Math.min(total, MAX_CHECKLIST)) : listed.length ? [...listed].sort(compareSlots) : null);
+  const above = total === null || typed || gallery ? [] : listed.filter((s) => (plainNumber(s) ?? 0) > total);
+  const slots = main && chase.secrets ? [...main, ...above.sort(compareSlots)] : main;
+
+  const cards = owned.filter((c) => c.total === null || total === null || c.total === total);
+  const have = new Map<string, SlotCard | null>();
+  const otherPrinting = new Map<string, string>();
+  const extras: SlotCard[] = [];
+  const pockets = new Set(slots ?? cards.map((c) => c.slot));
+  for (const c of cards) {
+    if (!pockets.has(c.slot)) extras.push(c);
+    else if (!fitsPrinting(c.variant, chase.printing)) otherPrinting.set(c.slot, c.variant || "another printing");
+    else if (!have.has(c.slot)) have.set(c.slot, c);
+  }
+  for (const s of ticks) if (pockets.has(s) && !have.has(s)) have.set(s, null);
+  for (const s of have.keys()) otherPrinting.delete(s);
+  return {
+    id: chase.id, user_id: chase.user_id, key: chase.set_key, name: chase.name, category: cards[0]?.category ?? (chase.set_key.startsWith("pokemon") ? "Pokemon" : ""),
+    total, slots, have, missing: (slots ?? []).filter((s) => !have.has(s)),
+    extras: extras.sort((a, b) => compareSlots(a.slot, b.slot)), otherPrinting,
+    printing: chase.printing, checklist: chase.checklist, secrets: chase.secrets === 1, secretCount: above.length,
+  };
+}
+
+function buildAll(chases: readonly SetChase[], owned: readonly SlotCard[]): BuiltSet[] {
+  if (!chases.length) return [];
+  const lists = storedLists(chases.map((c) => c.set_key));
+  const ticks = groupBy(
+    getDb().prepare("SELECT chase_id, slot FROM set_ticks WHERE chase_id IN (SELECT value FROM json_each(?))").all(JSON.stringify(chases.map((c) => c.id))) as { chase_id: number; slot: string }[],
+    (t) => t.chase_id,
+  );
+  const cards = groupBy(owned, (c) => `${c.owner_id}|${c.set_key}`);
+  return chases.map((c) => build(c, cards.get(`${c.user_id}|${c.set_key}`) ?? [], lists.get(c.set_key), (ticks.get(c.id) ?? []).map((t) => t.slot)));
+}
+
+/** The sets these people are building, for the data layer only: nothing here may be shown to anybody but their owner. */
+export function builtSetsOf(chases: readonly SetChase[]): BuiltSet[] {
+  if (!chases.length) return [];
+  return buildAll(chases, ownedInSets([...new Set(chases.map((c) => c.user_id))], [...new Set(chases.map((c) => c.set_key))]));
+}
+export function myBuiltSets(userId: number): BuiltSet[] {
+  return builtSetsOf(getDb().prepare("SELECT * FROM set_chases WHERE user_id = ? AND status = 'on' ORDER BY id").all(userId) as SetChase[]);
+}
+
+export interface FoundSet { key: string; name: string; total: number | null; have: number; category: string }
+export interface MySets {
+  chasing: BuiltSet[];
+  /** They look like they are working on these. */
+  suggested: FoundSet[];
+  /** Every other set they own a card from, sets they waved away included. */
+  others: FoundSet[];
+}
+
+/** Enough of a set to be more than a stray card or two. */
+const working = (s: FoundSet) => s.have >= 3 && (s.total ? s.have / s.total >= 0.08 : s.have >= 5);
+
+export function listMySets(userId: number): MySets {
+  const owned = ownedCards(userId);
+  const chases = getDb().prepare("SELECT * FROM set_chases WHERE user_id = ? ORDER BY id").all(userId) as SetChase[];
+  const status = new Map(chases.map((c) => [c.set_key, c.status]));
+  const groups = groupBy(owned.filter((c) => status.get(c.set_key) !== "on"), (c) => c.set_key);
+  const lists = storedLists([...groups.keys()]);
+  const found = [...groups].map(([key, cards]): FoundSet => {
+    const total = totalOf(cards) ?? lists.get(key)?.official ?? null;
+    const slots = new Set(cards.filter((c) => total === null || c.total === null || c.total === total).map((c) => c.slot));
+    const have = total === null || splitKey(key)[1] ? slots.size : [...slots].filter((s) => (plainNumber(s) ?? total + 1) <= total).length;
+    return { key, total, have, name: nameFrom(key, cards), category: cards[0].category };
+  });
+  found.sort((a, b) => (b.total ? b.have / b.total : 0) - (a.total ? a.have / a.total : 0) || b.have - a.have || a.name.localeCompare(b.name));
+  const suggested = found.filter((s) => working(s) && status.get(s.key) !== "off").slice(0, 6);
+  return { chasing: buildAll(chases.filter((c) => c.status === "on"), owned), suggested, others: found.filter((s) => !suggested.includes(s)) };
+}
+const nameFrom = (key: string, cards: readonly Pick<Card, "set_name" | "year">[]) =>
+  (mostCommon(cards.map((c) => setLabel(key, c.set_name, c.year))) ?? key).slice(0, 80);
+
+function myChase(userId: number, chaseId: number): SetChase {
+  const c = getDb().prepare("SELECT * FROM set_chases WHERE id = ?").get(chaseId) as SetChase | undefined;
+  if (!c) throw new NotFoundError("That set is not on your list");
+  if (c.user_id !== userId) throw new NotAllowedError("That set belongs to someone else");
+  return c;
+}
+
+/** Cards of this set anybody can see: the ones in a show case. */
+const publicCards = (key: string) =>
+  getDb()
+    .prepare(
+      `SELECT c.set_name AS set_name, c.year AS year, c.category AS category, k.total AS total, k.slot AS slot, c.name AS name, c.variant AS variant
+       FROM card_slots k JOIN cards c ON c.id = k.card_id WHERE k.set_key = ? AND EXISTS (SELECT 1 FROM show_cards sc WHERE sc.card_id = c.id) ORDER BY c.id`,
+    )
+    .all(key) as Pick<SlotCard, "set_name" | "year" | "category" | "total" | "slot" | "name" | "variant">[];
+
+/** "I'm building this." Any set they own a card from, or one that is in a case somewhere. */
+export function startSet(userId: number, key: string): SetChase {
+  const db = getDb();
+  const mine = db.prepare("SELECT * FROM set_chases WHERE user_id = ? AND set_key = ?").get(userId, key) as SetChase | undefined;
+  if (mine?.status === "on") return mine;
+  const { n } = db.prepare("SELECT COUNT(*) AS n FROM set_chases WHERE user_id = ? AND status = 'on'").get(userId) as { n: number };
+  if (n >= MAX_CHASES) throw new ValidationError(`You can build ${MAX_CHASES} sets at a time. Stop one to make room`);
+  if (mine) db.prepare("UPDATE set_chases SET status = 'on' WHERE id = ?").run(mine.id);
+  else {
+    const own = ownedInSets([userId], [key]);
+    const cards = own.length ? own : (publicCards(key) as SlotCard[]);
+    if (!key || !cards.length) throw new NotFoundError("Nobody has a card from that set here yet");
+    db.prepare("INSERT INTO set_chases (user_id, set_key, name, total, created_at) VALUES (?, ?, ?, ?, ?)").run(userId, key, nameFrom(key, cards), totalOf(cards), nowIso());
+  }
+  return db.prepare("SELECT * FROM set_chases WHERE user_id = ? AND set_key = ?").get(userId, key) as SetChase;
+}
+
+/** "Not this one", for a suggestion. */
+export function waveAwaySet(userId: number, key: string): void {
+  const own = ownedInSets([userId], [key]);
+  if (!own.length) throw new NotFoundError("You have no card from that set");
+  getDb()
+    .prepare("INSERT INTO set_chases (user_id, set_key, name, total, status, created_at) VALUES (?, ?, ?, ?, 'off', ?) ON CONFLICT (user_id, set_key) DO UPDATE SET status = 'off'")
+    .run(userId, key, nameFrom(key, own), totalOf(own), nowIso());
+}
+/** Stop building it. What was ticked is kept, in case they pick it up again. */
+export function stopSet(userId: number, chaseId: number): void {
+  getDb().prepare("UPDATE set_chases SET status = 'off' WHERE id = ?").run(myChase(userId, chaseId).id);
+}
+
+export interface SetOptions { checklist?: string; printing?: Printing; secrets?: boolean }
+export function updateSet(userId: number, chaseId: number, o: SetOptions): void {
+  const c = myChase(userId, chaseId);
+  let checklist = c.checklist;
+  if (o.checklist !== undefined) {
+    checklist = "";
+    if (o.checklist.trim()) {
+      const read = parseChecklist(o.checklist);
+      if (!read.slots) throw new ValidationError(read.error);
+      checklist = shortList(read.slots);
+    }
+  }
+  getDb().prepare("UPDATE set_chases SET checklist = ?, printing = ?, secrets = ? WHERE id = ?").run(
+    checklist, o.printing === undefined ? c.printing : assertOneOf(o.printing, PRINTINGS, "printing"), o.secrets === undefined ? c.secrets : Number(o.secrets), c.id,
+  );
+}
+
+/** "I have it": fill a pocket by hand, or empty it again. */
+export function tickSlot(userId: number, chaseId: number, slot: string, on: boolean): void {
+  const chase = myChase(userId, chaseId);
+  if (!on) {
+    getDb().prepare("DELETE FROM set_ticks WHERE chase_id = ? AND slot = ?").run(chase.id, slot);
+    return;
+  }
+  if (!builtSetsOf([chase])[0].slots?.includes(slot)) throw new ValidationError("That number is not in this set");
+  getDb().prepare("INSERT OR IGNORE INTO set_ticks (chase_id, slot, at) VALUES (?, ?, ?)").run(chase.id, slot, nowIso());
+}
+
+export interface Binder { set: BuiltSet; names: Record<string, string>; /** Printings worth choosing between: some card here is one. */ printings: Printing[] }
+/** One set, ready for its page. */
+export function getBinder(userId: number, chaseId: number): Binder {
+  const chase = myChase(userId, chaseId);
+  if (chase.status !== "on") throw new NotFoundError("That set is not on your list");
+  const [set] = builtSetsOf([chase]);
+  const seen = [...publicCards(set.key), ...[...set.have.values()].flatMap((c) => c ?? []), ...set.extras, ...[...set.otherPrinting.values()].map((variant) => ({ variant }))];
+  const kinds = seen.map((c) => printingOf(c.variant));
+  const first = kinds.some((k) => k.first), reverse = kinds.some((k) => k.reverse);
+  return {
+    set, names: setNames([set])[set.id],
+    printings: PRINTINGS.filter((p) => p === "any" || p === set.printing || (p === "reverse" ? reverse : first)),
+  };
+}
+
+/** Chase id -> slot -> card name: from the set's list, else the name most vendors use in their cases, else their own card. */
+export function setNames(sets: readonly BuiltSet[]): Record<number, Record<string, string>> {
+  const lists = storedLists(sets.map((s) => s.key));
+  return Object.fromEntries(sets.map((s) => {
+    const names: Record<string, string> = {};
+    for (const [slot, c] of s.have) if (c) names[slot] = baseName(c.name);
+    const shown = publicCards(s.key).filter((c) => s.total === null || c.total === null || c.total === s.total);
+    for (const [slot, cards] of groupBy(shown, (c) => c.slot)) names[slot] = mostCommon(cards.map((c) => baseName(c.name)))!;
+    return [s.id, { ...names, ...agreeing(lists.get(s.key), s.total)?.cards }];
+  }));
+}
+
+// ---- Set lists from TCGdex ----
+
+const HOUR_MS = 3600_000;
+const KEEP_HOURS = { hit: 30 * 24, miss: 7 * 24, error: 0.25 };
+const inFlight = new Set<string>();
+
+export function storeSetList(key: string, list: SetList | null, outcome: "hit" | "miss" | "error" = list ? "hit" : "miss"): void {
+  // A failure keeps the list there was.
+  getDb()
+    .prepare(
+      `INSERT INTO set_lists (set_key, outcome, name, official, cards, checked_at) VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT (set_key) DO UPDATE SET outcome = excluded.outcome, checked_at = excluded.checked_at,
+         name = CASE excluded.outcome WHEN 'hit' THEN excluded.name ELSE name END, official = CASE excluded.outcome WHEN 'hit' THEN excluded.official ELSE official END,
+         cards = CASE excluded.outcome WHEN 'hit' THEN excluded.cards ELSE cards END`,
+    )
+    .run(key, outcome, list?.name ?? "", list?.official ?? null, JSON.stringify(list?.cards ?? {}), nowIso());
+}
+
+/** Fetch the lists of these sets that are missing or old. For after a response: it never throws, and a page never waits for it. */
+export async function refreshSetLists(wanted: readonly { key: string; total: number | null }[], max = 6): Promise<number> {
+  let got = 0;
+  try {
+    const last = getDb().prepare("SELECT outcome, checked_at FROM set_lists WHERE set_key = ?");
+    const due = wanted.filter(({ key }) => {
+      if (!canLookUp(key) || inFlight.has(key)) return false;
+      const row = last.get(key) as { outcome: keyof typeof KEEP_HOURS; checked_at: string } | undefined;
+      return !row || Date.now() - Date.parse(row.checked_at) > KEEP_HOURS[row.outcome] * HOUR_MS;
+    });
+    for (const { key, total } of due.slice(0, max)) {
+      inFlight.add(key);
+      try {
+        const list = await fetchSetList(key, total);
+        tx(() => storeSetList(key, list));
+        if (list) got++;
+      } catch (err) {
+        console.warn(`set list ${key}: ${err instanceof Error ? err.message : err}`);
+        storeSetList(key, null, "error");
+      } finally {
+        inFlight.delete(key);
+      }
+    }
+  } catch (err) {
+    console.error("set lists failed", err);
+  }
+  return got;
+}

@@ -344,4 +344,160 @@ CREATE TABLE IF NOT EXISTS walk_seen (
   booth          TEXT NOT NULL,
   PRIMARY KEY (user_id, show_id, show_card_id)
 );
+
+-- The PC trail (src/lib/data/trail.ts, stamps.ts): personal collection cards as exhibits, and stamps for seeing them.
+-- The owner's few words for a card's placard. Public. '' = they were asked and said no, so do not ask again.
+CREATE TABLE IF NOT EXISTS card_stories (
+  card_id    INTEGER PRIMARY KEY REFERENCES cards(id) ON DELETE CASCADE,
+  story      TEXT NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL
+);
+-- Somebody stood in front of the card. Details are copied, so the log outlives the case, the card and the vendor.
+-- One per person, card and show. Private to the person: everybody else only ever gets a count.
+CREATE TABLE IF NOT EXISTS stamps (
+  id          INTEGER PRIMARY KEY,
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  show_id     INTEGER REFERENCES shows(id) ON DELETE SET NULL,
+  card_id     INTEGER REFERENCES cards(id) ON DELETE SET NULL,
+  vendor_id   INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  seen_at     TEXT NOT NULL,
+  show_name   TEXT NOT NULL,
+  vendor_name TEXT NOT NULL,
+  booth       TEXT NOT NULL DEFAULT '',
+  name        TEXT NOT NULL,
+  category    TEXT NOT NULL DEFAULT '',
+  set_name    TEXT NOT NULL DEFAULT '',
+  card_number TEXT NOT NULL DEFAULT '',
+  year        INTEGER,
+  variant     TEXT NOT NULL DEFAULT '',
+  condition   TEXT NOT NULL DEFAULT '',
+  grader      TEXT NOT NULL DEFAULT '',
+  grade       TEXT NOT NULL DEFAULT ''
+);
+CREATE UNIQUE INDEX IF NOT EXISTS stamps_once ON stamps(user_id, show_id, card_id);
+CREATE INDEX IF NOT EXISTS stamps_card ON stamps(card_id);
+CREATE INDEX IF NOT EXISTS stamps_show ON stamps(show_id);
+CREATE INDEX IF NOT EXISTS stamps_vendor ON stamps(vendor_id);
+-- Wrong stamp codes, counted per person (or per card or show for somebody signed out) over a few minutes.
+CREATE TABLE IF NOT EXISTS stamp_tries (
+  bucket TEXT PRIMARY KEY,
+  since  INTEGER NOT NULL,                   -- ms since 1970
+  wrong  INTEGER NOT NULL
+);
+-- Random keys made on first use. Never sent anywhere.
+CREATE TABLE IF NOT EXISTS app_secrets (
+  name  TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+
+-- Trade loops (src/lib/data/loops.ts): A gives to B, B gives to C, C gives to A. Loops are worked out from want lists and
+-- cards on every request; a row exists only from the moment somebody says yes to one.
+-- Cards an attendee would trade at one show. This is their opt-in: no rows, no part in any loop.
+CREATE TABLE IF NOT EXISTS loop_offers (
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  show_id    INTEGER NOT NULL REFERENCES shows(id) ON DELETE CASCADE,
+  card_id    INTEGER NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, show_id, card_id)
+);
+CREATE INDEX IF NOT EXISTS loop_offers_show ON loop_offers(show_id);
+CREATE INDEX IF NOT EXISTS loop_offers_card ON loop_offers(card_id);
+-- Vendors take part with their public case. A row here is one who does not want to at this show.
+CREATE TABLE IF NOT EXISTS loop_optouts (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  show_id INTEGER NOT NULL REFERENCES shows(id) ON DELETE CASCADE,
+  PRIMARY KEY (user_id, show_id)
+);
+-- "Not for me": this person is not asked again at this show to give this card for that one, whoever else is in it.
+CREATE TABLE IF NOT EXISTS loop_passes (
+  user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  show_id      INTEGER NOT NULL REFERENCES shows(id) ON DELETE CASCADE,
+  give_card_id INTEGER NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
+  get_card_id  INTEGER NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
+  PRIMARY KEY (user_id, show_id, give_card_id, get_card_id)
+);
+CREATE INDEX IF NOT EXISTS loop_passes_show ON loop_passes(show_id);
+CREATE INDEX IF NOT EXISTS loop_passes_give ON loop_passes(give_card_id);
+CREATE INDEX IF NOT EXISTS loop_passes_get ON loop_passes(get_card_id);
+-- status: open = somebody has not answered; agreed = everyone said yes and the cards are held; done = swapped; off = see ended.
+CREATE TABLE IF NOT EXISTS loops (
+  id             INTEGER PRIMARY KEY,
+  show_id        INTEGER NOT NULL REFERENCES shows(id) ON DELETE CASCADE,
+  key            TEXT NOT NULL,               -- the card ids in giving order, smallest first: names the loop
+  size           INTEGER NOT NULL,
+  status         TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','agreed','done','off')),
+  ended          TEXT NOT NULL DEFAULT '',    -- declined, expired, card, cancelled
+  ended_text     TEXT NOT NULL DEFAULT '',    -- what everyone in it is told; never who said no
+  host_vendor_id INTEGER REFERENCES show_vendors(id) ON DELETE SET NULL,  -- the booth to meet at
+  meet_day       TEXT NOT NULL DEFAULT '',    -- YYYY-MM-DD on the show's calendar, once agreed
+  meet_minute    INTEGER,                     -- minutes after midnight there
+  expires_at     TEXT NOT NULL,
+  created_at     TEXT NOT NULL,
+  updated_at     TEXT NOT NULL
+);
+-- Two people who say yes to the same loop at the same moment end up in one loop.
+CREATE UNIQUE INDEX IF NOT EXISTS loops_live_key ON loops(show_id, key) WHERE status IN ('open','agreed');
+CREATE INDEX IF NOT EXISTS loops_show ON loops(show_id, status);
+-- One row per person: the card they give, to whom, and their answer.
+CREATE TABLE IF NOT EXISTS loop_legs (
+  loop_id        INTEGER NOT NULL REFERENCES loops(id) ON DELETE CASCADE,
+  pos            INTEGER NOT NULL,
+  giver_id       INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  receiver_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  card_id        INTEGER REFERENCES cards(id) ON DELETE SET NULL,
+  from_case      INTEGER NOT NULL,            -- 1: from a vendor's case. 0: an attendee's own card
+  show_card_id   INTEGER REFERENCES show_cards(id) ON DELETE SET NULL,
+  reservation_id INTEGER REFERENCES reservations(id) ON DELETE SET NULL,
+  made_hold      INTEGER NOT NULL DEFAULT 0,  -- 1: the loop made that hold, so ending the loop ends it
+  title          TEXT NOT NULL,               -- kept, so an ended loop still says what it was
+  answer         TEXT NOT NULL DEFAULT '' CHECK (answer IN ('','yes','no')),
+  PRIMARY KEY (loop_id, pos)
+);
+CREATE INDEX IF NOT EXISTS loop_legs_giver ON loop_legs(giver_id);
+CREATE INDEX IF NOT EXISTS loop_legs_receiver ON loop_legs(receiver_id);
+CREATE INDEX IF NOT EXISTS loop_legs_card ON loop_legs(card_id);
+CREATE INDEX IF NOT EXISTS loop_legs_show_card ON loop_legs(show_card_id);
+CREATE INDEX IF NOT EXISTS loop_legs_reservation ON loop_legs(reservation_id);
+
+-- "Finish my set" (src/lib/data/sets.ts). Which set a card is from and which pocket it fills there, read from its set name
+-- and number (src/lib/sets/identify.ts) and written with every card, like card_search. '' = it does not say.
+CREATE TABLE IF NOT EXISTS card_slots (
+  card_id INTEGER PRIMARY KEY REFERENCES cards(id) ON DELETE CASCADE,
+  set_key TEXT NOT NULL DEFAULT '',          -- e.g. 'pokemon:base set'
+  slot    TEXT NOT NULL DEFAULT '',          -- e.g. '4' for 4/102, 'tg12' for TG12/TG30
+  total   INTEGER,                           -- 102 in 4/102
+  v       INTEGER NOT NULL                   -- which version of the rules worked it out
+);
+CREATE INDEX IF NOT EXISTS card_slots_set ON card_slots(set_key, slot);
+-- The sets a person is building. status 'off': they said not this one, or stopped; it is not suggested again.
+CREATE TABLE IF NOT EXISTS set_chases (
+  id         INTEGER PRIMARY KEY,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  set_key    TEXT NOT NULL,
+  name       TEXT NOT NULL,
+  total      INTEGER,                        -- the count on the cards; NULL = the cards do not say
+  checklist  TEXT NOT NULL DEFAULT '',       -- numbers they typed, short form ('1-44, 46-132'); wins over total
+  printing   TEXT NOT NULL DEFAULT 'any' CHECK (printing IN ('any','first','unlimited','reverse')),
+  secrets    INTEGER NOT NULL DEFAULT 0,     -- 1: cards numbered above the count are part of it too
+  status     TEXT NOT NULL DEFAULT 'on' CHECK (status IN ('on','off')),
+  created_at TEXT NOT NULL,
+  UNIQUE (user_id, set_key)
+);
+CREATE INDEX IF NOT EXISTS set_chases_key ON set_chases(set_key);
+-- Pockets ticked off by hand ("I have it"), for a card that is not in their collection here.
+CREATE TABLE IF NOT EXISTS set_ticks (
+  chase_id INTEGER NOT NULL REFERENCES set_chases(id) ON DELETE CASCADE,
+  slot     TEXT NOT NULL,
+  at       TEXT NOT NULL,
+  PRIMARY KEY (chase_id, slot)
+);
+-- Card names of a set from TCGdex, kept so the network is asked rarely and never waited for.
+CREATE TABLE IF NOT EXISTS set_lists (
+  set_key    TEXT PRIMARY KEY,
+  outcome    TEXT NOT NULL CHECK (outcome IN ('hit','miss','error')),
+  name       TEXT NOT NULL DEFAULT '',
+  official   INTEGER,                        -- the count printed on its cards
+  cards      TEXT NOT NULL DEFAULT '{}',     -- JSON: slot -> name
+  checked_at TEXT NOT NULL
+);
 `;

@@ -1,0 +1,74 @@
+"use client";
+
+import { useActionState, useMemo, useState } from "react";
+import type { FormState } from "@/app/cards/_lib/options";
+import { TradeCardRow } from "@/app/trades/_components/TradeSide";
+import { cx } from "@/components/cx";
+import { plural } from "@/components/format";
+import { Badge, Button, Input, Notice, SubmitButton } from "@/components/ui";
+import type { LoopOption } from "@/lib/data";
+import { cardSearchText, normalizeText } from "@/lib/db/text";
+
+const PAGE = 30;
+
+export interface OfferPickerProps {
+  options: LoopOption[];
+  max: number;
+  action: (prev: FormState, form: FormData) => Promise<FormState>;
+}
+/** Your own cards, the ones that would do something here first. The first time those are ticked already, and not sent. */
+export function OfferPicker({ options, max, action }: OfferPickerProps) {
+  const [state, submit] = useActionState(action, {});
+  const first = !options.some((o) => o.marked);
+  const useful = (o: LoopOption) => !o.unavailable && (o.gets !== null || o.wanted > 0);
+  const [on, setOn] = useState(() => new Set(options.filter((o) => (first ? useful(o) : o.marked)).slice(0, max).map((o) => o.id)));
+  const [q, setQ] = useState("");
+  const [shown, setShown] = useState(PAGE);
+  const texts = useMemo(() => options.map((o) => cardSearchText({ ...o, cert_number: "" })), [options]);
+  const tokens = normalizeText(q).split(" ").filter(Boolean);
+  const found = tokens.length ? options.filter((_, i) => tokens.every((t) => texts[i].includes(` ${t}`))) : options;
+  const toggle = (id: number) => setOn((was) => {
+    const next = new Set(was);
+    if (!next.delete(id)) next.add(id);
+    return next;
+  });
+
+  return (
+    <form action={submit} className="mt-5">
+      {[...on].map((id) => <input key={id} type="hidden" name="card" value={id} />)}
+      {first && on.size > 0 && <p className="mb-3 font-bold">Somebody here is looking for the ticked ones. Nothing is shared until you save.</p>}
+      {options.length > 12 && (
+        <Input aria-label="Search your cards" type="search" autoComplete="off" placeholder="Search your cards" value={q} onChange={(e) => { setQ(e.target.value); setShown(PAGE); }} onKeyDown={(e) => { if (e.key === "Enter") e.preventDefault(); }} className="mb-3" />
+      )}
+      <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
+        {found.slice(0, shown).map((o) => {
+          const ticked = on.has(o.id);
+          return (
+            <li key={o.id}>
+              <label className={cx("flex cursor-pointer items-center gap-3 px-4 py-3 has-focus-visible:outline-3 has-focus-visible:-outline-offset-3 has-focus-visible:outline-focus", ticked ? "bg-sunken" : "hover:bg-sunken", o.unavailable && "cursor-not-allowed opacity-70")}>
+                <input type="checkbox" checked={ticked} disabled={(Boolean(o.unavailable) || on.size >= max) && !ticked} onChange={() => toggle(o.id)} className="size-6 shrink-0 accent-primary outline-none" />
+                <span className="min-w-0 flex-1">
+                  <TradeCardRow card={o} value={o.value} faded={Boolean(o.unavailable)}>
+                    {(o.unavailable || useful(o)) && (
+                      <span className="mt-1 flex flex-wrap gap-1.5">
+                        {o.unavailable ? <Badge tone="sold">{`This card ${o.unavailable}`}</Badge>
+                          : o.gets !== null ? <Badge tone="sale">{`Could get you ${o.gets || "a card you want"}`}</Badge>
+                          : <Badge tone="trade">{`${plural(o.wanted, "person", "people")} here ${o.wanted === 1 ? "wants" : "want"} it`}</Badge>}
+                      </span>
+                    )}
+                  </TradeCardRow>
+                </span>
+              </label>
+            </li>
+          );
+        })}
+        {found.length === 0 && <li className="px-4 py-8 text-center text-muted">No card matches that.</li>}
+      </ul>
+      {found.length > shown && <Button variant="secondary" block className="mt-3" onClick={() => setShown(shown + PAGE)}>Show more ({plural(found.length - shown, "card")} left)</Button>}
+      <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-10 -mx-4 mt-4 border-t border-line bg-bg px-4 py-3 md:bottom-0">
+        {state.error && <Notice tone="error" className="mb-3">{state.error}</Notice>}
+        <SubmitButton size="lg" block pendingLabel="Saving…">{on.size ? `I’d trade ${on.size === 1 ? "this card" : `these ${on.size}`} here` : "Trade nothing at this show"}</SubmitButton>
+      </div>
+    </form>
+  );
+}

@@ -1,6 +1,7 @@
 import { getDb } from "@/lib/db";
 import type { Card, CardLocation, Reservation, ReservationStatus, ShowCardStatus } from "@/lib/types";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
+import { settleLoops } from "./loop-settle";
 import { applyShowCardStatus, chunks, cleanIds, nowIso, placeholders, tx } from "./util";
 
 /**
@@ -112,6 +113,7 @@ export function confirmReservation(userId: number, reservationId: number): Reser
     }
     setReservationStatus(reservationId, "confirmed");
     getDb().prepare("UPDATE show_cards SET status = 'reserved', updated_at = ? WHERE id = ?").run(nowIso(), r.show_card_id);
+    settleLoops([r.card_id]);
     return load(reservationId);
   });
 }
@@ -124,6 +126,7 @@ export function declineReservation(userId: number, reservationId: number): Reser
     if (r.status !== "pending" && r.status !== "confirmed") throw new ValidationError(`A ${r.status} reservation cannot be declined`);
     setReservationStatus(reservationId, "declined");
     if (r.status === "confirmed") release(r.show_card_id);
+    settleLoops([r.card_id]);
     return load(reservationId);
   });
 }
@@ -148,6 +151,7 @@ export function completeReservation(
       // This reservation is the buyer; any other hold on the card is declined.
       applyShowCardStatus(r.show_card_id, outcome, { exceptReservationId: reservationId, confirmedTo: "declined" });
     }
+    settleLoops([r.card_id]);
     return load(reservationId);
   });
 }
@@ -160,6 +164,7 @@ export function cancelReservation(userId: number, reservationId: number): Reserv
     if (r.status !== "pending" && r.status !== "confirmed") throw new ValidationError(`A ${r.status} reservation cannot be cancelled`);
     setReservationStatus(reservationId, "cancelled");
     if (r.status === "confirmed") release(r.show_card_id);
+    settleLoops([r.card_id]);
     return load(reservationId);
   });
 }

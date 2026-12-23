@@ -6,7 +6,7 @@ import { CardRow } from "@/components/CardTile";
 import { plural } from "@/components/format";
 import { Badge, Button, EmptyState, Notice, PageHeader, Panel, SubmitButton } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { MIN_ASKERS, getMyCard, getRegistration, getShowBySlug, marketValues, vendorAsks, type AskCount, type HomeCard, type VendorAsks } from "@/lib/data";
+import { MIN_ASKERS, cardsBuildersMiss, getMyCard, getRegistration, getShowBySlug, marketValues, vendorAsks, type AskCount, type HomeCard, type VendorAsks } from "@/lib/data";
 import { AutoRefresh } from "../../../inbox/_components/AutoRefresh";
 import { one } from "../../../_lib/form";
 import { ActionForm } from "../../../cards/_components/ActionForm";
@@ -33,6 +33,8 @@ export default async function AsksPage({ params, searchParams }: RouteProps<"slu
   const past = asks.phase === "past";
   const empty = !asks.canAnswer.length && !asks.missing.length && !asks.have.length;
 
+  const setCards = past ? 0 : cardsBuildersMiss(user.id, show.id).length;
+
   const sp = await searchParams;
   const changed = toId(one(sp.answered)) ?? toId(one(sp.floor));
   const card = changed ? ownCard(user.id, changed) : null;
@@ -55,6 +57,13 @@ export default async function AsksPage({ params, searchParams }: RouteProps<"slu
             : told ? `${card.name} is in your case. ${plural(told, "person", "people")} who wanted one ${told === 1 ? "has" : "have"} an alert about it.`
             : `${card.name} is in your case. The next person who searches for it finds you.`}
         </Notice>
+      )}
+      {setCards > 0 && (
+        <p className="mb-6">
+          <Link href={`/my-shows/${show.slug}/asks/sets`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">
+            Set builders coming to this show are missing {plural(setCards, "card")} you own
+          </Link>
+        </p>
       )}
       {empty ? (
         <EmptyState title={past ? "Not enough people searched" : "Nothing to show yet"} action={<Button href={`/my-shows/${show.slug}`}>Back to my case</Button>}>

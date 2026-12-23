@@ -4,6 +4,8 @@ import { assertOwnsCards } from "./cards";
 import { NotAllowedError, NotFoundError } from "./errors";
 import { alertWants } from "./want-match";
 import { endBring, settleBring } from "./bring";
+import { settleLoops } from "./loop-settle";
+import { alertNewLoops } from "./loops";
 import type { Clock } from "@/lib/format";
 import {
   INTENTS, LOCATIONS, SHOW_CARD_STATUSES, applyShowCardStatus, assertOneOf, chunks, clampLimit, clampOffset, cleanIds,
@@ -91,6 +93,7 @@ export function addCardsToCase(
     return result;
   });
   alertWants(reg.id, fresh);
+  alertNewLoops(userId, showId, fresh);
   return done;
 }
 
@@ -117,6 +120,7 @@ export function setLocation(userId: number, showCardId: number, location: CardLo
   getDb().prepare("UPDATE show_cards SET location = ?, updated_at = ? WHERE id = ?").run(location, nowIso(), showCardId);
   if (before.location === "off_site" && location !== "off_site") alertWants(before.show_vendor_id, [before.card_id], undefined, true);
   settleBring([showCardId]); // whoever asked for it to be brought hears the answer
+  settleLoops([before.card_id]);
   return ownShowCard(userId, showCardId);
 }
 
@@ -147,9 +151,11 @@ export function bulkUpdateCase(
   if (!ids.length || (location === undefined && status === undefined)) return 0;
   const db = getDb();
   const arrived = new Map<number, number[]>();
+  const moved: number[] = [];
   const n = tx(() => {
     for (const id of ids) {
       const sc = ownShowCard(userId, id);
+      moved.push(sc.card_id);
       if (location && location !== "off_site" && sc.location === "off_site") arrived.set(sc.show_vendor_id, [...(arrived.get(sc.show_vendor_id) ?? []), sc.card_id]);
     }
     if (location !== undefined) {
@@ -158,6 +164,7 @@ export function bulkUpdateCase(
         db.prepare(`UPDATE show_cards SET location = ?, updated_at = ? WHERE id IN (${placeholders(part.length)})`).run(location, now, ...part);
       }
       settleBring(ids);
+      settleLoops(moved);
     }
     if (status !== undefined) for (const id of ids) applyShowCardStatus(id, status);
     return ids.length;
@@ -168,9 +175,10 @@ export function bulkUpdateCase(
 
 /** Vendor only. The card stays in the inventory; reservations on this entry are deleted with it. */
 export function removeFromCase(userId: number, showCardId: number): void {
-  ownShowCard(userId, showCardId);
+  const { card_id } = ownShowCard(userId, showCardId);
   endBring([showCardId]);
   getDb().prepare("DELETE FROM show_cards WHERE id = ?").run(showCardId);
+  settleLoops([card_id]);
 }
 
 /** Everything in one vendor's case for one show (public). */

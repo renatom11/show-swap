@@ -1,0 +1,185 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { ActionForm } from "@/app/cards/_components/ActionForm";
+import { AutoRefresh } from "@/app/inbox/_components/AutoRefresh";
+import { plural } from "@/components/format";
+import { LoopRing, LoopSentence, type RingPerson } from "@/components/loops/LoopRing";
+import { ROUTES } from "@/components/routes";
+import { Button, EmptyState, Notice, Panel, SubmitButton } from "@/components/ui";
+import { getCurrentUser } from "@/lib/auth";
+import { getShowBySlug, loopBoard, type LoopBoard, type LoopView } from "@/lib/data";
+import type { Show } from "@/lib/types";
+import { pauseLoopsAction } from "./actions";
+import { LoopPanel } from "./LoopPanel";
+
+type Props = { params: Promise<{ slug: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const show = getShowBySlug((await params).slug);
+  return { title: show ? `Trade loops at ${show.name}` : "Show not found" };
+}
+
+export default async function LoopsPage({ params, searchParams }: Props) {
+  const show = getShowBySlug((await params).slug);
+  if (!show) notFound();
+  const base = `/shows/${show.slug}`;
+  const user = await getCurrentUser();
+  const top = (
+    <>
+      <p className="mb-1">
+        <Link href={base} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4"><span aria-hidden="true" className="mr-1.5">←</span>{show.name}</Link>
+      </p>
+      <h1 className="type-display text-3xl md:text-4xl">Trade loops</h1>
+      <p className="mt-2 max-w-2xl text-lg">Your card goes to one person, theirs to a second, and the one you want comes back to you.</p>
+    </>
+  );
+  if (!user) {
+    return (
+      <div className="page max-w-3xl!">
+        {top}
+        <Example />
+        <div className="mt-6 flex flex-wrap gap-3">
+          <Button href={`${ROUTES.signIn}?next=${encodeURIComponent(`${base}/loops`)}`} size="lg">Sign in to find yours</Button>
+          <Button href={ROUTES.signUp} variant="secondary" size="lg">Create an account</Button>
+        </div>
+      </div>
+    );
+  }
+
+  const board = loopBoard(user.id, show.id);
+  const busy = board.asked.length + board.agreed.length + board.waiting.length > 0;
+  const part = <Part board={board} show={show} />;
+  const over = board.ended.length > 0 && <Ended loops={board.ended} />;
+  if (board.phase === "past") {
+    return (
+      <div className="page max-w-3xl!">
+        {top}
+        <Notice className="mt-5">This show is over.</Notice>
+        <Group title="Agreed" loops={board.agreed} show={show} />
+        {over}
+      </div>
+    );
+  }
+  return (
+    <div className="page">
+      {top}
+      {(await searchParams).gone && <Notice className="mt-5">That loop fell through just before your yes: a card in it went, or somebody changed their mind. Nothing is held.</Notice>}
+      <Group title="Needs your answer" loops={board.asked} show={show} />
+      <Group title="Agreed" loops={board.agreed} show={show} />
+      <Group title="Waiting for the others" loops={board.waiting} show={show} />
+      {board.found.length > 0 ? (
+        <Group title={busy ? "More loops for you" : "Loops for you"} loops={board.found} show={show} note="Nobody has been asked yet. Your yes asks the others. The cards are held only when everyone is in." />
+      ) : (
+        !busy && <Nothing board={board} base={base} />
+      )}
+      {part}
+      {over}
+      <AutoRefresh everyMs={30_000} />
+    </div>
+  );
+}
+
+function Group({ title, note, loops, show }: { title: string; note?: string; loops: LoopView[]; show: Show }) {
+  if (!loops.length) return null;
+  return (
+    <section className="mt-7">
+      <h2 className="type-title text-xl">{title}</h2>
+      {note && <p className="mt-1 max-w-2xl text-sm text-muted">{note}</p>}
+      <ul className="mt-3 grid gap-5 lg:grid-cols-2 lg:items-start">
+        {loops.map((l) => <li key={l.id ?? l.key} className="min-w-0"><LoopPanel loop={l} showId={show.id} slug={show.slug} /></li>)}
+      </ul>
+    </section>
+  );
+}
+
+/** What to do when there is nothing to show: always the one thing that would change that. */
+function Nothing({ board, base }: { board: LoopBoard; base: string }) {
+  if (board.paused) return null;
+  const pick = <Button href={`${base}/loops/cards`}>Pick cards you’d trade</Button>;
+  if (!board.wants) {
+    return (
+      <EmptyState className="mt-6" title="What are you looking for?" action={<Button href={ROUTES.wants}>Write a want list</Button>}>
+        A loop ends with a card on your want list, and yours is empty.
+      </EmptyState>
+    );
+  }
+  if (board.hint) {
+    const { give, get, size } = board.hint;
+    return (
+      <Panel className="mt-6 border-2! border-line-strong!">
+        <p className="type-title text-xl">Your {give} could get you {get ?? "a card on your want list"}</p>
+        <p className="mt-1">There is a {size === 2 ? "straight swap" : "three-way trade"} waiting to happen here. It needs you to say that you would trade the {give} at this show.</p>
+        <div className="mt-4">{pick}</div>
+      </Panel>
+    );
+  }
+  if (!board.cards && !board.vendor) {
+    return (
+      <EmptyState className="mt-6" title="What would you trade here?" action={pick}>
+        Mark a few cards from your collection. ShowSwap then looks for a way round that ends with a card on your want list.
+      </EmptyState>
+    );
+  }
+  return (
+    <EmptyState className="mt-6" title="No way round yet" action={<Button href={ROUTES.wants} variant="secondary">Add to my want list</Button>}>
+      Nobody’s cards and want lists line up with yours right now. It is worked out again as cases change, and you get an alert when a good one turns up.
+    </EmptyState>
+  );
+}
+
+/** How this person takes part, and who sees what because of it. */
+function Part({ board, show }: { board: LoopBoard; show: Show }) {
+  if (!board.vendor) {
+    return (
+      <Panel className="mt-8" title={board.cards ? `${plural(board.cards, "card")} you would trade here` : "You decide which cards take part"} actions={(board.cards > 0 || board.found.length > 0) && <Button href={`/shows/${show.slug}/loops/cards`} variant="secondary" size="sm">Change cards</Button>}>
+        <p className="text-muted">Nobody can look through them. A card is shown only to people it would make a loop with, as belonging to “another collector”. Your name is shown when everyone in the loop has said yes.</p>
+      </Panel>
+    );
+  }
+  return (
+    <Panel className="mt-8" title={board.paused ? "You are not in any loops at this show" : `${plural(board.cards, "card")} from your case can go round`}>
+      <p className="text-muted">
+        {board.paused
+          ? "Nobody is offered a loop with your cards."
+          : "These are the cards marked for trade that are at the show and not held. People in a loop with you see your shop name, your booth, the card you would give and the one you would get."}
+      </p>
+      <ActionForm action={pauseLoopsAction.bind(null, show.id, !board.paused)} className="mt-2">
+        <SubmitButton variant={board.paused ? "secondary" : "ghost"} size="sm" className={board.paused ? undefined : "-ml-3"}>{board.paused ? "Take part again" : "Leave me out at this show"}</SubmitButton>
+      </ActionForm>
+    </Panel>
+  );
+}
+
+function Ended({ loops }: { loops: LoopView[] }) {
+  return (
+    <section className="mt-8">
+      <h2 className="type-title mb-2 text-xl">Earlier</h2>
+      <ul className="divide-y divide-line rounded-xl border border-line bg-surface">
+        {loops.map((l) => (
+          <li key={l.id} id={`loop-${l.id}`} className="scroll-mt-20 px-4 py-3">
+            <p className="font-bold wrap-anywhere">Your {l.people[0].gives.name} for {l.people[l.people.length - 1].gives.name}</p>
+            <p className="text-sm text-muted wrap-anywhere">{l.status === "done" ? "Done. The cards went round at the table." : l.ended_text}</p>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+const example = (name: string, booth: string | null, card: string, set_name: string, grade: string, dollars: number): RingPerson => ({
+  me: name === "You", name, booth,
+  gives: { name: card, set_name, grade, grader: "PSA", condition: "", card_number: "", year: null, variant: "Holo", category: "Pokemon", image_url: "", value: { cents: dollars * 100 } },
+});
+/** For somebody who has not signed in: made-up people, and it says so. */
+function Example() {
+  const people = [example("You", null, "Typhlosion", "Neo Genesis", "8", 170), example("Vendor one", "A1", "Gengar", "Fossil", "7", 180), example("Vendor two", "C4", "Umbreon", "Neo Discovery", "7", 185)];
+  return (
+    <Panel className="mt-6">
+      <p className="mb-4 font-bold">For example</p>
+      <LoopRing people={people}>Three-way trade</LoopRing>
+      <LoopSentence people={people} titles={people.map((p) => p.gives.name)} className="mt-4" />
+      <p className="mt-2 text-muted">None of these three could have made this trade with just one of the others. ShowSwap knows what is in every case and who is looking for what, so it finds the way round. You all meet at one booth and swap there.</p>
+    </Panel>
+  );
+}

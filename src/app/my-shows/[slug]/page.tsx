@@ -4,9 +4,10 @@ import { notFound } from "next/navigation";
 import { BoothTag } from "@/components/BoothTag";
 import { plural } from "@/components/format";
 import { PhasePill } from "@/components/ShowCard";
+import { TrailStrip } from "@/components/trail/TrailStrip";
 import { Button, EmptyState, Notice, Panel, SubmitButton, Textarea } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { caseDemand, getCase, getRegistration, getShowBySlug, getShowMap, listForVendor, marketValues, packList, packProgress, vendorAsks } from "@/lib/data";
+import { caseDemand, getCase, getRegistration, getShowBySlug, getShowMap, listForVendor, loopsWaitingCount, marketValues, packList, packProgress, vendorAsks } from "@/lib/data";
 import { boothIndex, isNoBooth, matchBooths } from "@/lib/floormap";
 import { formatDateRange, showPhase } from "@/lib/format";
 import { ActionForm } from "../../cards/_components/ActionForm";
@@ -86,6 +87,7 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
   }));
   const values = marketValues(inCase.map((e) => e.id));
   const waiting = listForVendor(user.id, { showId: show.id, status: "pending" }).length;
+  const loops = loopsWaitingCount(user.id, show.id);
   const demand = caseDemand(user.id, show.id);
   const asks = vendorAsks(user.id, show.id);
   const packing = packProgress(packList(user.id, show.id));
@@ -114,11 +116,17 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
         </Notice>
       )}
 
+      <TrailStrip show={show} userId={user.id} />
+
       <div className="mb-6 grid grid-cols-2 gap-2 md:flex md:flex-wrap md:gap-3">
         <Button href={`/my-shows/${show.slug}/add`} className="col-span-2">Add cards to the case</Button>
         <Button href={`/shows/${show.slug}/vendors/${reg.id}`} variant="secondary">See it as a buyer</Button>
         <Button href="/reservations?tab=requests" variant="secondary">Hold requests</Button>
-        <Button href={`/my-shows/${show.slug}/sign`} variant="secondary" className="col-span-2">Print a booth sign</Button>
+        <Button href={`/my-shows/${show.slug}/sign`} variant="secondary">Print a booth sign</Button>
+        <Button href={`/shows/${show.slug}/loops`} variant="secondary">
+          Trade loops
+          {loops > 0 && <span className="type-number min-w-6 rounded-full bg-danger px-1.5 text-center text-sm leading-6 text-on-danger">{loops}<span className="sr-only"> waiting for your answer</span></span>}
+        </Button>
       </div>
 
       <Panel className="mb-6 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">

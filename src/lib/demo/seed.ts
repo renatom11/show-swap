@@ -14,6 +14,9 @@ import {
   addToWalk,
   recordAsk, tellMe,
   applyPackTicks, requestBring,
+  acceptLoop, joinLoop, loopBoard, saveLoopOffers,
+  startSet, storeSetList, updateSet,
+  setStory, stampCode, stampWithCode,
 } from "@/lib/data";
 
 /** Both demo shows are in Michigan; their dates are days in this zone, whatever zone the machine running the seed is in. */
@@ -118,6 +121,7 @@ const MODERN: Row[] = [
   ["Pikachu", "Van Gogh Museum Promo", "085", 2023, "Pikachu with Grey Felt Hat", "PSA 10", 1500, "pc", O],
   ["Gengar VMAX", "Fusion Strike", "271/264", 2021, "Alternate Art Secret", "PSA 9", 460, "for_sale", F],
   ["Espeon VMAX", "Fusion Strike", "270/264", 2021, "Alternate Art Secret", "NM", 280, "for_trade", "-"],
+  ["Ho-Oh V", "Silver Tempest", "187/195", 2022, "Alternate Art", "PSA 10", 225, "for_trade", B],
 ];
 
 const HOOPS: Row[] = [
@@ -188,6 +192,12 @@ const GRIDIRON: Row[] = [
   ["Tarik Skubal", "Topps Chrome", "165", 2021, "Rookie Refractor", "NM", 0, "for_sale", "-"],
 ];
 
+/** Another attendee's collection: the middle of a trade loop. */
+const SAM: Row[] = [
+  ["Calvin Johnson", "Topps Chrome", "TC200", 2007, "Rookie", "PSA 9", 250, "for_trade"],
+  ["Matthew Stafford", "Topps Chrome", "TC210", 2009, "Rookie Refractor", "PSA 9", 190, "for_trade"],
+];
+
 /** A vendor who has only signed up for the later show, with what the live show's crowd asks for in vain. */
 const NORTH: Row[] = [
   ["Connor McDavid", "Upper Deck Young Guns", "201", 2015, "Rookie", "PSA 10", 1500, "for_sale"],
@@ -196,6 +206,36 @@ const NORTH: Row[] = [
   ["Steve Yzerman", "O-Pee-Chee", "67", 1984, "Rookie", "PSA 8", 320, "for_sale"],
   ["Wayne Gretzky", "O-Pee-Chee", "18", 1979, "Rookie", "PSA 5", 2900, "pc"],
   ["Moritz Seider", "Upper Deck Young Guns", "207", 2021, "Rookie", "NM", 35, "for_trade"],
+];
+
+// "Finish my set": every card of Base Set, by number, and who has which.
+const BASE_SET = (
+  "Alakazam|Blastoise|Chansey|Charizard|Clefairy|Gyarados|Hitmonchan|Machamp|Magneton|Mewtwo|Nidoking|Ninetales|Poliwrath|Raichu|Venusaur|Zapdos|Beedrill|" +
+  "Dragonair|Dugtrio|Electabuzz|Electrode|Pidgeotto|Arcanine|Charmeleon|Dewgong|Dratini|Farfetch'd|Growlithe|Haunter|Ivysaur|Jynx|Kadabra|Kakuna|Machoke|" +
+  "Magikarp|Magmar|Nidorino|Poliwhirl|Porygon|Raticate|Seel|Wartortle|Abra|Bulbasaur|Caterpie|Charmander|Diglett|Doduo|Drowzee|Gastly|Koffing|Machop|Magnemite|" +
+  "Metapod|Nidoran♂|Onix|Pidgey|Pikachu|Poliwag|Ponyta|Rattata|Sandshrew|Squirtle|Starmie|Staryu|Tangela|Voltorb|Vulpix|Weedle|Clefairy Doll|Computer Search|" +
+  "Devolution Spray|Impostor Professor Oak|Item Finder|Lass|Pokémon Breeder|Pokémon Trader|Scoop Up|Super Energy Removal|Defender|Energy Retrieval|Full Heal|" +
+  "Maintenance|PlusPower|Pokémon Center|Pokémon Flute|Pokédex|Professor Oak|Revive|Super Potion|Bill|Energy Removal|Gust of Wind|Potion|Switch|" +
+  "Double Colorless Energy|Fighting Energy|Fire Energy|Grass Energy|Lightning Energy|Psychic Energy|Water Energy"
+).split("|");
+/** What the attendee still needs. They own the other 61. */
+const FAN_HOLES = new Set([
+  1, 2, 4, 6, 8, 9, 10, 12, 14, 15, 16, 18, 20, 21, 23, 24, 25, 26, 30, 32, 36, 38, 39, 42, 44, 46, 58, 63, 66, 71, 73, 74, 77, 78, 79, 85, 88, 89, 90, 92, 96,
+]);
+/** Loose Base Set cards in vendors' binders: number, condition, market $, where it is. */
+type Loose = [number: number, condition: string, market: number, location: CardLocation];
+const VINTAGE_BINDER: Loose[] = [
+  [14, "LP", 48, B], [16, "NM", 52, B], [18, "NM", 9, B], [20, "LP", 7, B], [23, "NM", 6, B], [58, "NM", 8, B], [96, "NM", 5, B], [71, "LP", 14, B], [9, "LP", 28, O], [12, "NM", 45, O],
+];
+const MODERN_BINDER: Loose[] = [[44, "NM", 7, F], [46, "NM", 8, F], [63, "NM", 7, F], [58, "LP", 5, F], [20, "NM", 9, F]];
+const GRIDIRON_BINDER: Loose[] = [[24, "LP", 5, F], [30, "NM", 6, F], [42, "NM", 6, F], [46, "MP", 4, F]];
+const baseRow = ([n, condition, market]: readonly [number, string, number, ...unknown[]], intent: Intent): Row =>
+  [BASE_SET[n - 1], "Base Set", `${n}/102`, 1999, n <= 16 ? "Holo Unlimited" : "Unlimited", condition, market, intent];
+/** The attendee's sports set: its cards do not say how many there are. */
+const FAN_SCORE: Row[] = [
+  ["Joe Montana", "Score", "1", 1989, "", "NM", 3, "pc"], ["Michael Irvin", "Score", "18", 1989, "Rookie", "NM", 6, "pc"], ["Cris Carter", "Score", "72", 1989, "Rookie", "NM", 5, "pc"],
+  ["Tim Brown", "Score", "86", 1989, "Rookie", "NM", 4, "pc"], ["Thurman Thomas", "Score", "211", 1989, "Rookie", "NM", 4, "pc"], ["Deion Sanders", "Score", "246", 1989, "Rookie", "NM", 9, "pc"],
+  ["Derrick Thomas", "Score", "258", 1989, "Rookie", "NM", 4, "pc"], ["Troy Aikman", "Score", "270", 1989, "Rookie", "NM", 9, "pc"],
 ];
 
 /**
@@ -234,6 +274,42 @@ function seedAsks(showId: number): void {
       recordAsk({ showId, visit: `demo-${person}`, q: wordings[i % wordings.length] }, new Date(Date.now() - minutes * 60_000));
     }
   }
+}
+
+// The PC trail: what the owners wrote on their cards' placards, "<vendor index>:<name>:<variant>". Tom Brady has none yet.
+const STORIES: [key: string, story: string][] = [
+  ["0:Charizard:Holo 1st Edition Shadowless", "Pulled this in 1999, first pack my dad bought me. He still asks where it is."],
+  ["0:Lugia:Holo 1st Edition", "Traded my whole binder for it in eighth grade. Everybody said I was crazy. Come and tell me I was right."],
+  ["0:Shining Charizard:Shining 1st Edition", "The last card I needed for Neo Destiny. It took eleven years."],
+  ["1:Umbreon ex:Special Illustration Rare", "My daughter picked the pack. She lets me keep it in the case as long as I never sell it."],
+  ["2:Cade Cunningham:Concourse Tie-Dye /25", "Bought it the night he was drafted. Number 2 of 25, and he wears number 2."],
+  ["2:Michael Jordan:Rookie", "It was in a shoebox at an estate sale, under some baseball commons. My hands were shaking when I paid."],
+];
+
+function seedTrail(showId: number, id: (key: string) => number, fan: number, v: { vintage: number; modern: number; hoops: number; gridiron: number; organizer: number }): void {
+  const db = getDb();
+  const card = (key: string) => (db.prepare("SELECT card_id FROM show_cards WHERE id = ?").get(id(key)) as { card_id: number }).card_id;
+  const owner = [v.vintage, v.modern, v.hoops, v.gridiron];
+  for (const [key, story] of STORIES) setStory(owner[Number(key[0])], card(key), story);
+  // Collected the way it is done at the table: the code of the moment, from the owner's own screen.
+  const at = new Date();
+  const see = (key: string, ...people: number[]) => {
+    const { code } = stampCode(owner[Number(key[0])], id(key), at);
+    for (const person of people) stampWithCode(person, { showCardId: id(key) }, code, at);
+  };
+  see("0:Lugia:Holo 1st Edition", v.modern, v.hoops, v.gridiron, v.organizer);
+  see("0:Charizard:Holo 1st Edition Shadowless", v.modern);
+  see("1:Umbreon ex:Special Illustration Rare", fan, v.hoops);
+  see("3:Tom Brady:Rookie", fan);
+  // The attendee's log goes back further than the shows listed here.
+  const before = db.prepare(
+    `INSERT INTO stamps (user_id, show_id, seen_at, show_name, vendor_name, booth, name, category, set_name, card_number, year, variant, grader, grade)
+     VALUES (?, NULL, ?, 'Ann Arbor Card Fair', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  );
+  const then = (minutes: number) => new Date(at.getTime() - 63 * 86_400_000 + minutes * 60_000).toISOString();
+  before.run(fan, then(0), "Blue Line Cards", "7", "Wayne Gretzky", "Hockey", "O-Pee-Chee", "18", 1979, "Rookie", "PSA", "5");
+  before.run(fan, then(25), "Vintage Vault", "12", "Umbreon", "Pokemon", "POP Series 5", "17/17", 2007, "Gold Star", "PSA", "9");
+  before.run(fan, then(70), "Hardwood Slabs", "31", "Stephen Curry", "Basketball", "Topps Chrome", "101", 2009, "Rookie /999", "BGS", "9.5");
 }
 
 const GRADERS = new Set(["PSA", "BGS", "CGC", "SGC"]);
@@ -414,6 +490,14 @@ export function seedDemo(password: () => string): void {
     registerForShow(north.id, upcoming.id, "D02", north.bio);
     addCardsToCase(north.id, upcoming.id, northCards, F);
 
+    const loose = (vendor: number, cards: Loose[], shows: number[]) => {
+      const ids = saveImport(vendor, "generic", cards.map((c, i) => ({ ...toImported("generic", baseRow(c, "for_sale"), 500 + i), category: "Pokemon" }))).cardIds;
+      for (const show of shows) for (const at of [F, B, O]) addCardsToCase(vendor, show, ids.filter((_, i) => cards[i][3] === at), at);
+    };
+    loose(vendors[0].user.id, VINTAGE_BINDER, [live.id, upcoming.id]);
+    loose(vendors[1].user.id, MODERN_BINDER, [live.id]);
+    loose(vendors[3].user.id, GRIDIRON_BINDER, [live.id, upcoming.id]);
+
     // Once the cases are full, so each search finds what it would really find. Two people asked to be told.
     seedAsks(live.id);
     tellMe(fan.id, "lugia aquapolis", live.id);
@@ -472,6 +556,17 @@ export function seedDemo(password: () => string): void {
     const { cardIds: own } = saveImport(fan.id, "collectr", FAN.map((r, i) => toImported("collectr", r, i)));
     const [typhlosion, feraligatr, moonbreon, slowking] = own;
 
+    // Two sets on the go: one whose cards say how big it is, one where the attendee typed it. Hitmonchan is already in the collection.
+    saveImport(fan.id, "generic", [
+      ...BASE_SET.flatMap((_, i) => (FAN_HOLES.has(i + 1) || i + 1 === 7 ? [] : [{ ...toImported("generic", baseRow([i + 1, i % 3 ? "NM" : "LP", 0], "pc"), 600 + i), category: "Pokemon", notes: "" }])),
+      ...FAN_SCORE.map((r, i) => ({ ...toImported("generic", r, 800 + i), category: "Football", notes: "" })),
+    ]);
+    storeSetList("pokemon:base set", { name: "Base Set", official: 102, cards: Object.fromEntries(BASE_SET.map((name, i) => [String(i + 1), name])) });
+    startSet(fan.id, "pokemon:base set");
+    updateSet(fan.id, startSet(fan.id, "football:1989:score").id, { checklist: "1-330" });
+    // Enough other people build Base Set for the vendors to hear that somebody is missing their cards.
+    for (const v of vendors.slice(1)) startSet(v.user.id, "pokemon:base set");
+
     // One trade in each open state: a counter-offer for the attendee to answer, an agreed one, and one for a vendor to answer.
     const offer = proposeTrade(fan.id, {
       threadId: t1.id, attendeeCards: [typhlosion, slowking], vendorCards: [id("0:Umbreon:Holo Unlimited")],
@@ -487,6 +582,31 @@ export function seedDemo(password: () => string): void {
     addToWalk(fan.id, lugia);
     addToWalk(fan.id, id("3:Barry Sanders:Rookie"));
     proposeTrade(fan.id, { attendeeCards: [feraligatr], vendorCards: [id("2:Victor Wembanyama:Refractor")], note: "Moving out of Neo and into rookies." });
+
+    // Trade loops. Cards are marked first and wants written after, so nobody starts with an alert about their own demo.
+    const sam = mk("sam@showswap.test", "Sam Sorter", "Lions first, then everything else.");
+    const samCards = saveImport(sam.id, "cardladder", SAM.map((r, i) => toImported("cardladder", r, i))).cardIds;
+    saveLoopOffers(sam.id, live.id, samCards);
+    saveLoopOffers(fan.id, live.id, own.filter((_, i) => ["Jolteon", "Feraligatr", "Ampharos"].includes(FAN[i][0])));
+    for (const [who, query] of [
+      [vintage, "jolteon jungle"], [modern, "vaporeon jungle"], [fan, "ho-oh alternate art"],
+      [sam, "feraligatr neo genesis"], [gridiron, "calvin johnson topps chrome"], [fan, "barry sanders score"],
+      [vintage, "ampharos neo genesis"], [fan, "mewtwo base set"],
+    ] as const) createWant(who.id, { query, show_id: live.id });
+    const loopFor = (userId: number, get: string) => {
+      const l = loopBoard(userId, live.id).found.find((f) => f.people[f.people.length - 1].gives.name === get);
+      if (!l) throw new Error(`seed: no trade loop that gets ${get}`);
+      return l.key;
+    };
+    // Casey's yes is the only one missing here, and here Diamond & Gridiron's.
+    const ready = loopFor(fan.id, "Ho-Oh V");
+    joinLoop(vintage.id, live.id, ready);
+    joinLoop(modern.id, live.id, ready);
+    const waiting = joinLoop(fan.id, live.id, loopFor(fan.id, "Barry Sanders"));
+    acceptLoop(sam.id, waiting.id!);
+    // Real ones run out in a few hours. A demo that did would greet most people with an empty page.
+    db.prepare("UPDATE loops SET expires_at = ?").run(new Date(Date.now() + 2 * 86_400_000).toISOString());
+    db.prepare("UPDATE notifications SET text = substr(text, 1, instr(text, ' Answer by') - 1) WHERE kind = 'loop' AND instr(text, ' Answer by') > 0").run();
 
     // The later show's packing lists: people ask for cards that stay at home, one vendor has started packing.
     const bringing = (vendorId: number, name: string, variant: string) => {
@@ -511,6 +631,8 @@ export function seedDemo(password: () => string): void {
     const curry = bringing(hoops.id, "Stephen Curry", "Rookie /999");
     requestBring(fan.id, curry.id, { day: firstDay });
     pack(hoops.id, "behind", [curry.card]);
+
+    seedTrail(live.id, id, fan.id, { vintage: vintage.id, modern: modern.id, hoops: hoops.id, gridiron: gridiron.id, organizer: organizer.id });
   })();
 
   seedSourceQuotes();
@@ -536,6 +658,11 @@ export function rollDemoShows(): void {
   const moved = "strftime('%Y-%m-%dT%H:%M:%fZ', asked_at, ?)";
   db.prepare(`UPDATE show_asks SET asked_at = ${moved} WHERE show_id = ?`).run(`+${days} days`, live.id);
   db.prepare(`UPDATE show_asks SET asked_at = ${moved} WHERE show_id = ? AND asked_at > ?`).run("-1 days", live.id, new Date().toISOString());
+  // So do the stamps on the PC trail, never past now.
+  db.prepare("UPDATE stamps SET seen_at = min(strftime('%Y-%m-%dT%H:%M:%fZ', seen_at, ?), ?) WHERE show_id = ?").run(`+${days} days`, new Date().toISOString(), live.id);
+  // So do answers people are waiting for, and the times agreed loops meet.
+  db.prepare("UPDATE loops SET expires_at = ? WHERE show_id = ? AND status = 'open'").run(new Date(Date.now() + 2 * 86_400_000).toISOString(), live.id);
+  db.prepare("UPDATE loops SET meet_day = date(meet_day, ?) WHERE show_id = ? AND meet_day <> ''").run(`+${days} days`, live.id);
   // So do the days people said they would come.
   const later = show(UPCOMING_SHOW.name);
   db.prepare(

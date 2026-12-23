@@ -2,6 +2,7 @@ import { getDb } from "@/lib/db";
 import type { CardLocation, CardSource, Intent, ShowCardStatus } from "@/lib/types";
 import { settleBring } from "./bring";
 import { ValidationError } from "./errors";
+import { settleLoops } from "./loop-settle";
 
 export const INTENTS: readonly Intent[] = ["for_sale", "for_trade", "sale_or_trade", "pc"];
 export const SOURCES: readonly CardSource[] = ["manual", "collectr", "alt", "cardladder", "rarecandy", "generic"];
@@ -11,6 +12,7 @@ export const SHOW_CARD_STATUSES: readonly ShowCardStatus[] = ["available", "rese
 export { nowIso, todayIso } from "@/lib/format";
 import { nowIso, showToday, type Clock } from "@/lib/format";
 import { cardSearchText, normalizeText, type SearchableCard } from "@/lib/db/text";
+import { storeSlot } from "@/lib/db/setup";
 
 export { normalizeText };
 
@@ -67,6 +69,7 @@ export function indexCard(cardId: number, card?: SearchableCard): void {
   const db = getDb();
   const c = card ?? (db.prepare("SELECT * FROM cards WHERE id = ?").get(cardId) as SearchableCard);
   db.prepare("INSERT OR REPLACE INTO card_search (card_id, text) VALUES (?, ?)").run(cardId, cardSearchText(c));
+  storeSlot(db, cardId, c);
 }
 
 /**
@@ -148,6 +151,7 @@ export function applyShowCardStatus(
       settleBring(others);
     }
     settleBring([showCardId]);
+    settleLoops([cur.card_id]);
     return;
   }
   if (status === "available") {
@@ -161,4 +165,5 @@ export function applyShowCardStatus(
     const back = db.prepare("SELECT id FROM show_cards WHERE card_id = ?").all(cur.card_id) as { id: number }[];
     settleBring(cur.quantity <= 1 ? back.map((r) => r.id) : [showCardId]);
   }
+  settleLoops([cur.card_id]);
 }

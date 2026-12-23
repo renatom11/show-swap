@@ -75,6 +75,7 @@ export default async function MyCardsPage({ searchParams }: RouteProps) {
           <>
             <Button href="/cards/import">Import cards</Button>
             <Button href="/cards/new" variant="secondary">Add one by hand</Button>
+            <Button href="/sets" variant="secondary">Sets</Button>
             <Button href="/cards/lists" variant="secondary">Lists{lists.length ? ` (${lists.length})` : ""}</Button>
           </>
         }

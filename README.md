@@ -72,12 +72,41 @@ by agreed trades and holds, people on their way, hold requests and want lists; a
 whoever asked. Any other change of location or status answers them too (`settleBring`). Ticks wait in the browser until
 there is signal. `?way=home` is the same list for packing up.
 
+## Finish my set
+
+`/sets` works out from card numbers which sets a person is building and which numbers they still need, and `/sets/<id>` shows
+one as binder pages whose empty pockets glow when that card is at the chosen show. `src/lib/sets/identify.ts` reads a set and
+a pocket from the set name and number; the answer is stored with every card in `card_slots` (raise `SLOT_VERSION` when a rule
+changes and every card is read again on the next start). `src/lib/data/set-room.ts` matches holes to booths. Names of missing
+cards come from cards in cases and from TCGdex, which is asked after the response and cached in `set_lists`; nothing waits for
+it. Vendors see which of their cards at least 3 different builders coming to the show are missing, never who or how many.
+
 ## Walk my list
 
 `/shows/<slug>/walk` gives a signed-in person one route past every booth that matters to them: want list matches, open
 reservations, agreed trades and cards added with "Add to my walk". Stops are worked out on every request
 (`src/lib/data/walk.ts`); only what the person did is stored. `src/lib/route` holds the pathfinding, the turn-by-turn
 wording and the reading of free-text arrival times ("Saturday around 2"). A time that is not plain is shown, not used.
+
+## Trade loops
+
+`/shows/<slug>/loops` finds straight swaps and three-way trades between people at one live or upcoming show: your card goes to
+one person, theirs to a second, and the one you want comes back. It uses want lists and cards marked for trade in cases.
+Attendees take part only with the cards they tick at `/shows/<slug>/loops/cards`, and stay "another collector" until everyone
+has said yes; vendors can opt out per show. `src/lib/data/loop-find.ts` is the search (only through the viewer, at most three
+people, a cap on steps) and ranks by how even the market values are. Suggestions are never stored: a row in `loops` starts with
+the first yes. The last yes holds every case card through the normal reservations. Anything that changes a card's status, place
+or hold calls `settleLoops` (`loop-settle.ts`), which ends loops that can no longer happen and tells the people in them.
+
+## The PC trail
+
+`/shows/<slug>/trail` shows the personal collection cards that are in the room as exhibits, each with a short public story by
+its owner (`src/lib/data/trail.ts`). A stamp means "I was there": the owner opens `/my-shows/<slug>/stamp/<card>` and the
+visitor scans the QR code or types the six characters on it (`stamps.ts`). The code is an HMAC of the card and a two-minute
+window, with a key made on first use and kept in `app_secrets`; the window before still counts and wrong guesses are limited.
+Whoever scans signed out gets a signed claim in a cookie, good for a day, which becomes a stamp once they sign in. Stamps are
+private (`/seen`); a card's page says how many people came once it is `MIN_SEEN` (3). Stamp art comes from the card's own
+details (`src/lib/stamp-art`), so the same card always has the same stamp.
 
 ## Importing
 

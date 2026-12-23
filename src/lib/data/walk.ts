@@ -9,8 +9,10 @@ import { clockText, parseEta, planRoute, type Cell, type Eta, type TimeWindow } 
 import type { Card, CardLocation, CaseEntry, Intent, Reservation, Show, ShowCardStatus, Want } from "@/lib/types";
 import { getCaseEntry } from "./case";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
+import { loopOutcome, loopStops, type LoopStop } from "./loops";
 import { getShowMap } from "./maps";
 import { getCaseEntries } from "./market";
+import { holeNotes } from "./set-room";
 import { getShow } from "./shows";
 import { getTrade, type TradeView } from "./trades";
 import { chunks, cleanIds, nowIso, placeholders, tx } from "./util";
@@ -29,15 +31,15 @@ const EARLY = 4 * 60;
 const ENTRANCE = "@";
 
 /** Why a card is on the walk, strongest first. A card has one reason, the strongest that applies. */
-export type WalkReason = "trade" | "held" | "asked" | "offer" | "saved" | "want";
-const RANK: Record<WalkReason, number> = { trade: 0, held: 1, asked: 2, offer: 3, saved: 4, want: 5 };
+export type WalkReason = "loop" | "trade" | "held" | "asked" | "offer" | "saved" | "want";
+const RANK: Record<WalkReason, number> = { loop: -1, trade: 0, held: 1, asked: 2, offer: 3, saved: 4, want: 5 };
 
 export type WalkCard = Pick<
   Card, "name" | "category" | "set_name" | "card_number" | "year" | "variant" | "condition" | "grader" | "grade" | "image_url"
 > & { show_card_id: number; location: CardLocation; intent: Intent; status: ShowCardStatus };
 
 export interface WalkItem {
-  /** "trade:12" or "card:34". */
+  /** "loop:5", "trade:12" or "card:34". */
   key: string;
   reason: WalkReason;
   /** The vendor's cards to look at or pick up. One, except for a trade. */
@@ -114,6 +116,8 @@ interface Reason {
   when: Eta;
   query: string;
   trade: TradeView | null;
+  /** The trade loop that meets at this booth. */
+  loop?: LoopStop;
 }
 
 const isGone = (s: ShowCardStatus) => s === "sold" || s === "traded";
@@ -124,7 +128,7 @@ const list = (names: readonly string[]) =>
 
 const zoneClocks = new Map<string, Intl.DateTimeFormat>();
 /** Minutes after midnight where the show is. A plain date counts as the start of that day. */
-function minuteAt(show: Show, at: Clock): number {
+export function minuteAt(show: Pick<Show, "timezone">, at: Clock): number {
   const d = at instanceof Date ? at : new Date(at);
   if (Number.isNaN(d.getTime()) || (typeof at === "string" && at.length === 10)) return 0;
   let f = zoneClocks.get(show.timezone);
@@ -186,6 +190,10 @@ function collect(userId: number, show: Show, day: string): Collected {
     .prepare("SELECT id FROM trades WHERE attendee_id = ? AND show_id = ? AND status IN ('accepted','pending') ORDER BY status = 'pending', id")
     .all(userId, show.id) as { id: number }[]).map((t) => getTrade(userId, t.id));
 
+  // A trade loop meets at one booth. The holds behind it are at others, and nobody has to walk to those.
+  const loops = loopStops(userId, show.id);
+  const loopHolds = new Set(loops.map((l) => l.gets_card));
+
   const found = new Map<number, Omit<Reason, "entry">>();
   const nothing = { eta: "", when: { day: null, window: null } as Eta, query: "", trade: null, since: "" };
   const add = (id: number, r: Pick<Reason, "reason" | "pulls"> & Partial<Reason>) => {
@@ -193,7 +201,10 @@ function collect(userId: number, show: Show, day: string): Collected {
     if (!have || RANK[r.reason] < RANK[have.reason]) found.set(id, { ...nothing, ...r });
   };
   for (const [id, query] of wants) add(id, { reason: "want", pulls: true, query });
-  for (const m of marks.values()) if (m.saved_at) add(m.show_card_id, { reason: "saved", pulls: true, since: m.saved_at });
+  const saved = [...marks.values()].filter((m) => m.saved_at);
+  // A card added from "Finish my set" says which hole it is for.
+  const fills = saved.length ? holeNotes(userId, show.id) : new Map<number, string>();
+  for (const m of saved) add(m.show_card_id, { reason: "saved", pulls: true, since: m.saved_at!, query: fills.get(m.show_card_id) ?? "" });
   for (const t of trades) {
     for (const c of t.get) {
       if (c.show_card_id === null) continue;
@@ -201,12 +212,18 @@ function collect(userId: number, show: Show, day: string): Collected {
     }
   }
   for (const r of mine) {
+    if (loopHolds.has(r.show_card_id)) continue;
     const written = { writtenOn: showToday(show.timezone, r.updated_at), writtenAt: minuteAt(show, r.updated_at) };
     const when = r.eta ? parseEta(r.eta, { ...written, starts_on: show.starts_on, ends_on: show.ends_on }) : nothing.when;
     add(r.show_card_id, { reason: r.status === "confirmed" ? "held" : "asked", pulls: true, since: r.updated_at, eta: r.eta, when });
     // The reservation behind an agreed trade still says when they are coming.
     const have = found.get(r.show_card_id)!;
     if (have.reason === "trade" && r.eta) Object.assign(have, { eta: r.eta, when });
+  }
+  for (const id of loopHolds) if (id !== null) found.delete(id);
+  for (const l of loops) {
+    if (found.get(l.host_card)?.loop) continue; // two loops around the same card cannot both be agreed
+    found.set(l.host_card, { ...nothing, reason: "loop", pulls: true, since: l.since, loop: l, when: { day: l.day, window: { from: l.minute, to: null } } });
   }
 
   const aside: WalkAside[] = [];
@@ -215,7 +232,7 @@ function collect(userId: number, show: Show, day: string): Collected {
     const r: Reason = { ...found.get(entry.show_card_id)!, entry };
     if (entry.vendor_id === userId || isGone(entry.status) && r.reason !== "trade") continue;
     const href = `/shows/${show.slug}/cards/${entry.show_card_id}`;
-    if (entry.location === "off_site") {
+    if (entry.location === "off_site" && !r.loop) {
       if (r.reason !== "offer") {
         aside.push({ key: `off:${entry.show_card_id}`, title: cardTitle(entry), text: `${entry.vendor_name} does not have it at the show. Message them to arrange a look.`, href });
       }
@@ -225,6 +242,13 @@ function collect(userId: number, show: Show, day: string): Collected {
     if (r.reason === "trade" && r.trade!.get.every((c) => c.gone)) continue;
     // Kept for somebody else: worth a question when you are there, not a walk. A card they picked themselves stays.
     if (r.reason === "want" && entry.status === "reserved") r.pulls = false;
+    if (r.loop && r.loop.day > day) {
+      r.pulls = false;
+      aside.push({
+        key: `later:${entry.show_card_id}`, title: `Trade loop: bring your ${r.loop.give}`,
+        text: `Meet at ${entry.booth ? `booth ${entry.booth}, ` : ""}${entry.vendor_name}, tomorrow at ${clockText(r.loop.minute)}.`, href: `/shows/${show.slug}/loops#loop-${r.loop.id}`,
+      });
+    }
     if (r.when.day && r.when.day > day && (r.reason === "held" || r.reason === "asked")) {
       r.pulls = false;
       aside.push({
@@ -271,7 +295,7 @@ function toItem(r: Reason, show: Show): WalkItem {
     default: {
       if (e.status === "reserved") return { ...base, ask: "Held for someone else right now. Ask what happens if they do not come." };
       const pc = e.intent === "pc";
-      const why = r.reason === "want" ? `You want “${r.query}”.` : "";
+      const why = r.reason === "want" ? `You want “${r.query}”.` : r.query;
       return { ...base, ask: [pc ? (e.location === "behind_case" ? "Behind the case." : "") : where, TERMS[e.intent], why].filter(Boolean).join(" ") };
     }
   }
@@ -299,6 +323,14 @@ function tradeItem(t: TradeView, reasons: Reason[], reason: "trade" | "offer"): 
   };
 }
 
+function loopItem(l: LoopStop, r: Reason, show: Show): WalkItem {
+  return {
+    key: `loop:${l.id}`, reason: "loop", cards: [r.entry as WalkCard], bring: [l.give], eta: "", href: `/shows/${show.slug}/loops#loop-${l.id}`,
+    title: `Trade loop: bring your ${l.give}`,
+    ask: `Meet ${list([l.host_name, ...l.others])} here at ${clockText(l.minute)}. You leave with ${l.get}.`,
+  };
+}
+
 /** One line per card, and one per trade however many cards it has. */
 function toItems(reasons: Reason[], show: Show): WalkItem[] {
   // What is for another day, or held for somebody else, goes under what they came for.
@@ -307,6 +339,7 @@ function toItems(reasons: Reason[], show: Show): WalkItem[] {
   const out: WalkItem[] = [];
   const seen = new Set<number>();
   for (const r of sorted) {
+    if (r.loop) { out.push(loopItem(r.loop, r, show)); continue; }
     if (!r.trade) { out.push(toItem(r, show)); continue; }
     if (seen.has(r.trade.id)) continue;
     seen.add(r.trade.id);
@@ -332,7 +365,7 @@ function timeAt(reasons: readonly Reason[], day: string, now: number | null): { 
   if (!timed.length) return null;
   const { eta, when } = timed[0];
   const w = when.window!;
-  const said = `You said “${eta}”.`;
+  const said = timed[0].loop ? `You all meet at ${clockText(w.from!)}.` : `You said “${eta}”.`;
   if (now === null) return { window: w, text: said, due: false };
   if (w.from !== null && now < w.from) return { window: w, text: w.from - now > EARLY ? said : `${said} You are ${span(w.from - now)} early.`, due: false };
   if (w.to !== null && now > w.to) return { window: w, text: `${said} It is ${clockText(now)} now.`, due: true };
@@ -345,6 +378,9 @@ function whatHappened(userId: number, seen: { show_card_id: number; vendor: stri
   const db = getDb();
   const e = getCaseEntry(seen.show_card_id);
   if (!e) return `is no longer in ${seen.vendor}’s case`;
+  const loop = loopOutcome(userId, seen.show_card_id);
+  if (loop === "done") return null;
+  if (loop === "off") return "is off your list: the trade loop fell through";
   const last = db.prepare("SELECT status FROM reservations WHERE show_card_id = ? AND requester_id = ? ORDER BY id DESC LIMIT 1").get(e.show_card_id, userId) as { status: string } | undefined;
   const trade = db
     .prepare("SELECT t.status FROM trades t JOIN trade_cards c ON c.trade_id = t.id WHERE c.show_card_id = ? AND t.attendee_id = ? ORDER BY t.id DESC LIMIT 1")
@@ -464,7 +500,7 @@ export function getWalk(userId: number, showId: number, at: Clock = new Date()):
     return [{ show_card_id: s.show_card_id, text: `${s.title} ${what}. ${byId.has(s.show_vendor_id) ? `${place} is still on your route for the rest.` : `${place} is off your route.`}` }];
   });
 
-  const bring = stops.flatMap((s) => s.items.flatMap((i) => i.bring.map((name) => ({ name, vendor_name: s.vendor_name, booth: s.booth, sure: i.reason === "trade" }))));
+  const bring = stops.flatMap((s) => s.items.flatMap((i) => i.bring.map((name) => ({ name, vendor_name: s.vendor_name, booth: s.booth, sure: i.reason === "trade" || i.reason === "loop" }))));
   bring.sort((a, b) => Number(b.sure) - Number(a.sure));
   return {
     phase, day, map, start: plan?.start ?? null, here, stops, done, total: done.length + stops.length, more, gone, aside,
@@ -508,6 +544,27 @@ export function addToWalk(userId: number, showCardId: number, at: Clock = new Da
   getDb()
     .prepare("INSERT INTO walk_cards (user_id, show_card_id, saved_at) VALUES (?, ?, ?) ON CONFLICT (user_id, show_card_id) DO UPDATE SET saved_at = excluded.saved_at, done_at = NULL")
     .run(userId, showCardId, nowIso());
+}
+
+/** Several cards at one show in one tap ("Finish my set"). Cards that are gone, at home or your own are passed over; it stops when the walk is full. */
+export function addManyToWalk(userId: number, showId: number, showCardIds: readonly number[], at: Clock = new Date()): { added: number; full: boolean } {
+  openShow(showId, at);
+  const now = nowIso();
+  const marks = marksFor(userId, showId);
+  let room = MAX_WALK_CARDS - [...marks.values()].filter((m) => m.saved_at).length;
+  const out = { added: 0, full: false };
+  const add = getDb().prepare("INSERT INTO walk_cards (user_id, show_card_id, saved_at) VALUES (?, ?, ?) ON CONFLICT (user_id, show_card_id) DO UPDATE SET saved_at = excluded.saved_at, done_at = NULL");
+  tx(() => {
+    for (const e of getCaseEntries(cleanIds(showCardIds).slice(0, 500))) {
+      if (e.show_id !== showId || e.vendor_id === userId || isGone(e.status) || e.location === "off_site") continue;
+      if (marks.get(e.show_card_id)?.saved_at) continue;
+      if (room <= 0) { out.full = true; break; }
+      add.run(userId, e.show_card_id, now);
+      out.added++;
+      room--;
+    }
+  });
+  return out;
 }
 
 /** Take off a card you added. It stays when your want list or a reservation asks for it too. */
@@ -599,6 +656,20 @@ export function skipStop(userId: number, showId: number, showVendorId: number, a
     const when = last.at && last.at >= now ? new Date(Date.parse(last.at) + 1).toISOString() : now;
     db.prepare("INSERT OR REPLACE INTO walk_skips (user_id, show_vendor_id, skipped_at) VALUES (?, ?, ?)").run(userId, showVendorId, when);
     return undefined;
+  });
+}
+
+/** A stamp from the PC trail (./stamps): the card is seen to, and the person is at its booth. Nothing happens when it is not on their walk. */
+export function seenOnWalk(userId: number, showCardId: number, at: Clock = new Date()): void {
+  const e = getCaseEntry(showCardId);
+  const show = e && getShow(e.show_id);
+  if (!e || !show || showPhase(show, at) !== "live" || !walkOverview(userId, show.id, at).cards[showCardId]) return;
+  step(userId, show.id, at, () => {
+    const here = getWalk(userId, show.id, at).stops.find((s) => s.show_vendor_id === e.show_vendor_id);
+    getDb()
+      .prepare("INSERT INTO walk_cards (user_id, show_card_id, done_at) VALUES (?, ?, ?) ON CONFLICT (user_id, show_card_id) DO UPDATE SET done_at = excluded.done_at")
+      .run(userId, showCardId, nowIso());
+    return here?.on_map ? here.booth : undefined;
   });
 }
 

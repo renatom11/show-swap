@@ -143,7 +143,7 @@ export default async function WalkPage({ params }: Props) {
 
 function CurrentStop({ stop, show, live, canSkip }: { stop: WalkStop; show: Show; live: boolean; canSkip: boolean }) {
   const act = walkStopAction.bind(null, show.id, stop.show_vendor_id);
-  const bring = [...new Set(stop.items.filter((i) => i.reason === "trade").flatMap((i) => i.bring))];
+  const bring = [...new Set(stop.items.filter((i) => i.reason === "trade" || i.reason === "loop").flatMap((i) => i.bring))];
   return (
     <section id="current-stop" aria-labelledby="stop-title" className="scroll-mt-18 rounded-xl border-2 border-line-strong bg-surface shadow-case">
       <div className="felt rounded-t-[0.6rem] p-4 md:p-5">

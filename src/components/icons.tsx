@@ -42,3 +42,18 @@ export const UserIcon = (p: IconProps) => (
 export const BellIcon = (p: IconProps) => (
   <Icon {...p}><path d="M6 17V11a6 6 0 0 1 12 0v6l2 1H4zM10 21h4M12 5V3" /></Icon>
 );
+export const MapIcon = (p: IconProps) => (
+  <Icon {...p}><path d="m3 6 6-2 6 2 6-2v14l-6 2-6-2-6 2ZM9 4v14M15 6v14" /></Icon>
+);
+export const RouteIcon = (p: IconProps) => (
+  <Icon {...p}><circle cx="6" cy="19" r="2" /><circle cx="18" cy="5" r="2" /><path d="M8 19h7a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h7" /></Icon>
+);
+export const LoopIcon = (p: IconProps) => (
+  <Icon {...p}><path d="M4 11a8 8 0 0 1 14-4l2 2M20 4v5h-5M20 13a8 8 0 0 1-14 4l-2-2M4 20v-5h5" /></Icon>
+);
+export const BinderIcon = (p: IconProps) => (
+  <Icon {...p}><path d="M4 4h16v16H4ZM4 9.3h16M4 14.6h16M9.3 4v16M14.6 4v16" /></Icon>
+);
+export const StampIcon = (p: IconProps) => (
+  <Icon {...p}><path d="M5 20h14M5 16h14v-2a2 2 0 0 0-2-2h-3c0-3 1.5-3.5 1.5-6a3.5 3.5 0 0 0-7 0c0 2.5 1.5 3 1.5 6H7a2 2 0 0 0-2 2Z" /></Icon>
+);

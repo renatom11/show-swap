@@ -2,10 +2,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CardFace } from "@/components/CardFace";
-import { Notice, PageHeader } from "@/components/ui";
+import { StoryForm } from "@/components/trail/StoryForm";
+import { Notice, PageHeader, Panel } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { MarketQuotes } from "@/components/MarketQuotes";
-import { cardMarket, getCard } from "@/lib/data";
+import { cardMarket, getCard, getStories } from "@/lib/data";
 import { cardTitle, nowIso } from "@/lib/format";
 import { CardForm, DeleteCardForm } from "../_components/CardForm";
 import { SOURCE_LABEL, toId, type RouteProps } from "../_lib/options";
@@ -38,6 +39,9 @@ export default async function EditCardPage({ params }: RouteProps<"id">) {
       </div>
       <MarketQuotes quotes={market.quotes} links={market.links} now={nowIso()} compact audience="vendor" className="mb-6" />
       <CardForm key={card.updated_at} card={card} />
+      {card.intent === "pc" && (
+        <Panel title="Its placard" className="mt-8"><StoryForm cardId={card.id} name={card.name} story={getStories([card.id]).get(card.id) ?? ""} /></Panel>
+      )}
       <div className="mt-8"><DeleteCardForm card={{ id: card.id, name: card.name }} /></div>
     </div>
   );

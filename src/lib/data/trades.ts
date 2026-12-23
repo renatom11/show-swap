@@ -9,6 +9,7 @@ import type { Card, CardLocation, Show, ShowCardStatus, Thread, TradeStatus } fr
 import { assertOwnsCards } from "./cards";
 import { getCase, getCaseEntry } from "./case";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
+import { settleLoops } from "./loop-settle";
 import { getOrCreateThread, sendMessage } from "./messages";
 import {
   cancelReservation, completeReservation, confirmReservation, declineReservation, getMyOpenReservation, requestReservation,
@@ -115,7 +116,7 @@ function cardRows(trade: Pick<TradeRow, "id" | "attendee_id">): CardRow[] {
  * one of the owner's own cases, or promised in another agreed trade. A finished trade counts until the owner touches the
  * card again, so correcting the entry in "My cards" is enough to offer a card that came back.
  */
-function unavailableCollectionCards(cardIds: readonly number[], exceptTradeId = 0): Map<number, string> {
+export function unavailableCollectionCards(cardIds: readonly number[], exceptTradeId = 0, exceptLoopId = 0): Map<number, string> {
   const db = getDb();
   const out = new Map<number, string>();
   for (const ids of chunks(cardIds)) {
@@ -137,6 +138,17 @@ function unavailableCollectionCards(cardIds: readonly number[], exceptTradeId = 
       )
       .all(exceptTradeId, ...ids) as { id: number; open: number }[];
     for (const r of promised) out.set(r.id, r.open ? "is promised in another trade" : "has already been traded");
+    // The same for trade loops (./loops). Only an attendee's own card: one from a case is held there.
+    const looped = db
+      .prepare(
+        `SELECT g.card_id AS id, MAX(l.status = 'agreed') AS open FROM loop_legs g
+         JOIN loops l ON l.id = g.loop_id JOIN cards c ON c.id = g.card_id
+         WHERE g.from_case = 0 AND l.id != ? AND g.card_id IN (${marks})
+           AND (l.status = 'agreed' OR (l.status = 'done' AND c.updated_at < l.updated_at))
+         GROUP BY g.card_id HAVING COUNT(*) >= MAX(c.quantity, 1)`,
+      )
+      .all(exceptLoopId, ...ids) as { id: number; open: number }[];
+    for (const r of looped) out.set(r.id, r.open ? "is promised in a trade loop" : "has already been traded");
   }
   return out;
 }
@@ -647,6 +659,7 @@ export function acceptTrade(userId: number, tradeId: number): TradeView {
       link.run(open.id, wasConfirmed ? 0 : 1, r.id);
     }
     setStatus(t.id, "accepted");
+    settleLoops(rows.flatMap((r) => (r.side === "attendee" && r.card_id !== null ? [r.card_id] : [])));
     const booth = getRegistration(t.vendor_id, show!.id)?.booth;
     say(userId, t, "accepted", `Agreed to the trade. ${booth ? `Meet at booth ${booth}.` : "Meet at the vendor’s table."}`);
     return toView(load(userId, tradeId), userId);

@@ -1,0 +1,68 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { getCurrentUser } from "@/lib/auth";
+import { addManyToWalk, removeFromWalk, startSet, stopSet, tickSlot, updateSet, waveAwaySet } from "@/lib/data";
+import { PRINTINGS } from "@/lib/sets/identify";
+import { oneOf, toId, toIds, type FormState } from "../cards/_lib/options";
+import { SIGNED_OUT, failure, str, typedValues } from "../cards/_lib/server";
+
+async function run(act: (userId: number) => FormState | void, form?: FormData): Promise<FormState> {
+  const user = await getCurrentUser();
+  if (!user) return { error: SIGNED_OUT.message };
+  let out: FormState | void;
+  try {
+    out = act(user.id);
+  } catch (e) {
+    return { error: failure(e).message, values: form && typedValues(form) };
+  }
+  revalidatePath("/", "layout");
+  return out ?? {};
+}
+
+/** "I'm building this" and "Not this one", for a set found in the collection. */
+export async function pickSetAction(key: string, _prev: FormState, form: FormData): Promise<FormState> {
+  let id = 0;
+  const done = await run((userId) => {
+    if (typeof key !== "string") return { error: "Choose a set" };
+    if (form.get("op") === "away") waveAwaySet(userId, key);
+    else id = startSet(userId, key).id;
+  });
+  if (id) redirect(`/sets/${id}`);
+  return done;
+}
+
+export async function saveSetAction(chaseId: number, _prev: FormState, form: FormData): Promise<FormState> {
+  return run((userId) => {
+    updateSet(userId, toId(chaseId) ?? 0, {
+      checklist: form.has("checklist") ? str(form.get("checklist"), 20_000) : undefined,
+      printing: oneOf(form.get("printing"), PRINTINGS),
+      secrets: form.has("has_secrets") ? form.get("secrets") === "1" : undefined,
+    });
+    return { message: "Saved." };
+  }, form);
+}
+
+export async function stopSetAction(chaseId: number): Promise<FormState> {
+  const done = await run((userId) => stopSet(userId, toId(chaseId) ?? 0));
+  if (!done.error) redirect("/sets");
+  return done;
+}
+
+/** "I have it", or empty the pocket again. `showCardId`: the copy they just got, which can come off the walk. */
+export async function tickAction(chaseId: number, slot: string, on: boolean, showCardId: number | null): Promise<FormState> {
+  return run((userId) => {
+    tickSlot(userId, toId(chaseId) ?? 0, String(slot).slice(0, 20), on === true);
+    const card = toId(showCardId);
+    if (on === true && card) removeFromWalk(userId, card);
+  });
+}
+
+/** Put the cards that fill holes on the walk, from one booth or from all of them. */
+export async function walkHolesAction(showId: number, showCardIds: number[]): Promise<FormState> {
+  return run((userId) => {
+    const { added, full } = addManyToWalk(userId, toId(showId) ?? 0, toIds(Array.isArray(showCardIds) ? showCardIds : []));
+    if (full) return { error: `Your walk is full. ${added} of these are on it; take some cards off to add the rest.` };
+  });
+}

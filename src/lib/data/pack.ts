@@ -83,20 +83,22 @@ function isBack(m: Mark | undefined, show: Show, today: string): boolean {
   return Boolean(m?.back_day) && (m!.back_day === today || m!.back_day >= show.ends_on);
 }
 
-interface Hold { show_card_id: number; person: number; name: string; eta: string; status: "pending" | "confirmed"; updated_at: string; trade: number }
+interface Hold { show_card_id: number; person: number; name: string; eta: string; status: "pending" | "confirmed"; updated_at: string; trade: number; loop: number }
 /** Open reservations in this case, each with whether an agreed trade stands behind it. */
 function openHolds(showVendorId: number): Map<number, Hold[]> {
   const rows = getDb()
     .prepare(
       `SELECT r.show_card_id, r.requester_id AS person, u.name AS name, r.eta AS eta, r.status AS status, r.updated_at AS updated_at,
               EXISTS (SELECT 1 FROM trade_cards tc JOIN trades t ON t.id = tc.trade_id
-                      WHERE tc.show_card_id = r.show_card_id AND tc.side = 'vendor' AND t.status = 'accepted' AND t.attendee_id = r.requester_id) AS trade
+                      WHERE tc.show_card_id = r.show_card_id AND tc.side = 'vendor' AND t.status = 'accepted' AND t.attendee_id = r.requester_id) AS trade,
+              EXISTS (SELECT 1 FROM loop_legs g JOIN loops l ON l.id = g.loop_id WHERE g.reservation_id = r.id AND l.status = 'agreed') AS loop
        FROM reservations r JOIN show_cards sc ON sc.id = r.show_card_id JOIN users u ON u.id = r.requester_id
        WHERE sc.show_vendor_id = ? AND r.status IN ('pending','confirmed') ORDER BY r.id`,
     )
     .all(showVendorId) as Hold[];
   const out = new Map<number, Hold[]>();
-  for (const r of rows) out.set(r.show_card_id, [...(out.get(r.show_card_id) ?? []), r]);
+  // An agreed loop is as firm as an agreed trade.
+  for (const r of rows) out.set(r.show_card_id, [...(out.get(r.show_card_id) ?? []), { ...r, trade: r.trade || r.loop }]);
   return out;
 }
 
@@ -132,7 +134,7 @@ function demandFor(e: CaseEntry, holds: readonly Hold[], visitors: readonly Brin
   for (const h of holds.filter((x) => x.status === "confirmed").sort((a, b) => b.trade - a.trade)) {
     seen.add(h.person);
     promised.push(h.name);
-    reasons.push(h.trade ? `Agreed trade with ${h.name}` : `Held for ${h.name}${said(h.eta)}`);
+    reasons.push(h.loop ? `Trade loop: it goes to ${h.name}` : h.trade ? `Agreed trade with ${h.name}` : `Held for ${h.name}${said(h.eta)}`);
   }
   const reservedByHand = e.status === "reserved" && !promised.length;
   if (reservedByHand) reasons.push("You marked it reserved");

@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { AutoRefresh } from "@/app/inbox/_components/AutoRefresh";
-import { Button, EmptyState, PageHeader } from "@/components/ui";
+import { Button, EmptyState, Notice, PageHeader } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { listTrades, marketValues, type MarketValues, type TradeView } from "@/lib/data";
+import { listTrades, loopShows, marketValues, type MarketValues, type TradeView } from "@/lib/data";
 import { TradeCard } from "./_components/TradeCard";
 import { ReferenceNote } from "./_components/TradeSide";
 
@@ -25,6 +26,12 @@ export default async function TradesPage() {
         subtitle="Cards you have offered to swap, and swaps offered to you."
         actions={<><Button href="/inbox" variant="secondary" size="sm">Inbox</Button><Button href="/reservations" variant="secondary" size="sm">Reservations</Button></>}
       />
+      {loopShows(user.id).map((s) => (
+        <Notice key={s.slug} className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+          <span>Trade loops at {s.name}: {[s.waiting && `${s.waiting} to answer`, s.agreed && `${s.agreed} agreed`].filter(Boolean).join(", ")}.</span>
+          <Link href={`/shows/${s.slug}/loops`} className="inline-flex min-h-11 items-center underline underline-offset-4">See them</Link>
+        </Notice>
+      ))}
       {trades.length === 0 ? (
         <EmptyState title="No trades yet" action={<Button href="/shows">Browse shows</Button>}>
           Open a card marked “For trade” or “Sale or trade” at a show and propose a trade with cards from your collection.

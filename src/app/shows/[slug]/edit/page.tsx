@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Button, EmptyState, PageHeader, Panel } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { getShowBySlug } from "@/lib/data";
+import { getShowBySlug, stampTotals } from "@/lib/data";
+import { plural } from "@/components/format";
 import { ShowForm } from "../../_components/ShowForm";
 import { updateShowAction } from "../../actions";
 
@@ -28,6 +29,7 @@ export default async function EditShowPage({ params }: Props) {
       </div>
     );
   }
+  const trail = stampTotals(user.id, show.id);
   return (
     <div className="page-narrow">
       <PageHeader title="Edit show" subtitle={<>The link to <b className="text-ink">{show.name}</b> stays the same if you rename it.</>} />
@@ -46,6 +48,14 @@ export default async function EditShowPage({ params }: Props) {
       <Panel title="What people ask for" className="mt-6">
         <p className="mb-4 text-muted">Every card search at your show: what the room is after, what nobody brought, and which vendors could fill the gap next time.</p>
         <Button href={`/shows/${show.slug}/edit/asks`} variant="secondary">See what people ask for</Button>
+      </Panel>
+      <Panel title="PC trail" className="mt-6">
+        <p className="mb-4 text-muted">
+          {trail.stamps > 0
+            ? <><b className="text-ink">{plural(trail.stamps, "stamp")} collected</b>, by {plural(trail.people, "person", "people")} who went to see {plural(trail.cards, "card")} that {trail.cards === 1 ? "was" : "were"} not for sale.</>
+            : "The personal collection cards in the room, as a trail to walk. Nobody has collected a stamp yet."}
+        </p>
+        <Button href={`/shows/${show.slug}/trail/poster`} variant="secondary">Print the trail poster</Button>
       </Panel>
       <Panel title="Floor map and entrance sign" className="mt-6">
         <p className="mb-4 text-muted">Lay out the hall so attendees can find a booth, and print a poster for the door that opens the show’s card search.</p>

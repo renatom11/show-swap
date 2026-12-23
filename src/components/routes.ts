@@ -12,6 +12,8 @@ export const ROUTES = {
   trades: "/trades",
   account: "/account",
   wants: "/wants",
+  sets: "/sets",
+  seen: "/seen",
   alerts: "/alerts",
   signIn: "/signin",
   signUp: "/signup",

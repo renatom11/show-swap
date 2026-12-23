@@ -387,3 +387,41 @@
     animation-duration: 0.01ms !important;
   }
 }
+
+/* ---- The PC trail ---- */
+
+/* A placard beside an exhibit: card stock, the same in both themes. */
+@utility placard {
+  background: #fcf8ec;
+  color: #1b1f1c;
+  border: 1px solid #d8cfb4;
+  box-shadow: 0 1px 0 #fff inset, 0 8px 18px -10px rgb(0 0 0 / 0.55);
+}
+/* Light from above on the exhibit. */
+@utility spotlight {
+  background-image: radial-gradient(60% 75% at 50% 38%, rgb(255 246 214 / 0.34), transparent 70%);
+}
+@keyframes stamp-land {
+  0% { opacity: 0; transform: scale(1.9) rotate(9deg); }
+  55% { opacity: 1; transform: scale(0.95) rotate(-1.5deg); }
+  100% { transform: none; }
+}
+.stamp-land {
+  animation: stamp-land 0.55s cubic-bezier(0.3, 0.9, 0.4, 1) both;
+}
+/* The vendor's screen: "Stamped" comes and goes, and the bar runs down with the code. */
+@keyframes desk-landed {
+  0% { opacity: 0; transform: scale(1.5); }
+  12%, 75% { opacity: 1; transform: none; }
+  100% { opacity: 0; }
+}
+.desk-landed {
+  animation: desk-landed 2.8s ease-out both;
+}
+@keyframes desk-left {
+  from { width: 100%; }
+  to { width: 0%; }
+}
+.desk-left {
+  animation: desk-left linear both;
+}

@@ -3,6 +3,7 @@ import type { CaseEntry, Show, ShowVendor } from "@/lib/types";
 import { getCase } from "./case";
 import { cardsAskedFor, endBring } from "./bring";
 import { NotAllowedError, NotFoundError } from "./errors";
+import { settleLoopsOf } from "./loop-settle";
 
 /** A registration joined with the vendor's profile and case counts. */
 export type VendorSummary = ShowVendor & {
@@ -51,6 +52,7 @@ export function updateRegistration(userId: number, showVendorId: number, patch: 
 export function leaveShow(userId: number, showId: number): void {
   endBring(cardsAskedFor(userId, showId));
   getDb().prepare("DELETE FROM show_vendors WHERE show_id = ? AND user_id = ?").run(showId, userId);
+  settleLoopsOf(userId);
 }
 
 /** My registration for a show, or null. */

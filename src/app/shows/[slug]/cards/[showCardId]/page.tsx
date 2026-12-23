@@ -14,6 +14,7 @@ import { MarketValue } from "@/components/MarketValue";
 import { Badge, Button, type BadgeTone } from "@/components/ui";
 import { VendorCard } from "@/components/VendorCard";
 import { WalkButton } from "@/components/walk/WalkButton";
+import { OnTrail } from "@/components/trail/OnTrail";
 import { FindBooth } from "@/components/floormap/FindBooth";
 import { getCurrentUser } from "@/lib/auth";
 import { refreshPricesLater } from "@/app/_lib/prices";
@@ -122,6 +123,7 @@ export default async function CardPage({ params }: PageProps<"/shows/[slug]/card
             </ul>
           )}
 
+          <OnTrail entry={entry} show={show} userId={user?.id} />
           {facts.length > 0 && (
             <dl className="flex flex-wrap gap-x-8 gap-y-3">
               {facts.map(([label, value]) => (

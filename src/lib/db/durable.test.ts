@@ -12,6 +12,7 @@ import { getDb, resetDb } from "@/lib/db";
 import { prepareDemo } from "@/lib/demo/live";
 import { rollDemoShows } from "@/lib/demo/seed";
 import { installDurableDb, type DurableStorage } from "./durable";
+import { checkDurableLimits } from "./limits";
 import { SCHEMA } from "./schema";
 
 const g = globalThis as unknown as { __showswapDb?: unknown };
@@ -21,9 +22,7 @@ function storage(db: Database.Database): DurableStorage {
   return {
     sql: {
       exec(query, ...bindings) {
-        if (bindings.length > 100) throw new Error("too many SQL variables");
-        if (/\bBEGIN\b|journal_mode/i.test(query)) throw new Error("not authorized");
-        if (/\bLIKE\b/i.test(query) && bindings.some((b) => typeof b === "string" && b.length > 50)) throw new Error("LIKE or GLOB pattern too complex");
+        if (query !== SCHEMA) checkDurableLimits(query, bindings);
         if (query === SCHEMA) { db.exec(query); return { toArray: () => [] }; }
         const s = db.prepare(query);
         if (s.reader) { const rows = s.all(...bindings); return { toArray: () => rows as never }; }
