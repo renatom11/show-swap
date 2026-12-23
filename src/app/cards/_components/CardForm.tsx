@@ -4,7 +4,7 @@ import { useActionState } from "react";
 import { Button, Input, Notice, Radio, Select, SubmitButton, Textarea } from "@/components/ui";
 import type { Card } from "@/lib/types";
 import { removeCard, saveCard, type CardFormState } from "../actions";
-import { INTENT_OPTIONS, moneyInput } from "../_lib/options";
+import { INTENT_OPTIONS } from "../_lib/options";
 
 const GRADERS = ["", "PSA", "BGS", "CGC", "SGC", "TAG"];
 
@@ -19,7 +19,7 @@ export function CardForm({ card }: CardFormProps) {
     name: card?.name ?? "", category: card?.category ?? "", set_name: card?.set_name ?? "", card_number: card?.card_number ?? "",
     year: card?.year ? String(card.year) : "", variant: card?.variant ?? "", condition: card?.condition ?? "", grader: card?.grader ?? "",
     grade: card?.grade ?? "", cert_number: card?.cert_number ?? "", quantity: String(card?.quantity ?? 1),
-    price: moneyInput(card?.price_cents), market: moneyInput(card?.market_cents), image_url: card?.image_url ?? "",
+    image_url: card?.image_url ?? "",
     notes: card?.notes ?? "", intent: card?.intent ?? "for_sale",
   };
   // After an error the action sends back what was typed, so nothing has to be entered twice.
@@ -54,13 +54,12 @@ export function CardForm({ card }: CardFormProps) {
           {INTENT_OPTIONS.map((o) => (
             <Radio key={o.value} name="intent" value={o.value} label={o.label} hint={o.hint} defaultChecked={v.intent === o.value} />
           ))}
+          <p className="mt-3 border-t border-line pt-3 text-sm text-muted">
+            There is no price to set. ShowSwap shows what the card is going for on the market, and you name your price in person.
+          </p>
         </fieldset>
 
-        <div className="grid grid-cols-2 gap-4">
-          <Input label="Asking price" name="price" defaultValue={v.price} optional inputMode="decimal" placeholder="Ask" hint="In dollars. Empty shows “Ask”." />
-          <Input label="Market value" name="market" defaultValue={v.market} optional inputMode="decimal" hint="For your own reference." />
-          <Input label="Quantity" name="quantity" defaultValue={v.quantity} inputMode="numeric" maxLength={6} />
-        </div>
+        <Input label="Quantity" name="quantity" defaultValue={v.quantity} inputMode="numeric" maxLength={6} className="max-w-40" />
         <Input label="Photo link" name="image_url" type="url" defaultValue={v.image_url} optional maxLength={1000} placeholder="https://" hint="A web address of a photo. Without one we draw the card from its details." />
         <Textarea label="Note buyers see" name="notes" defaultValue={v.notes} optional maxLength={2000} rows={3} hint="Shown on the card’s public page. Do not put what you paid here." />
 

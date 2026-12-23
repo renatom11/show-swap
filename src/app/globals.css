@@ -2,8 +2,10 @@
 
 /*
  * ShowSwap tokens. The page is the hall, the felt is the inside of a display
- * case, the yellow is a price sticker. Yellow is reserved for prices and the
- * one thing on a felt surface that should be tapped.
+ * case. Yellow is reserved for the one thing on a felt surface that should be
+ * tapped. There are no price stickers: a card shows a market value, drawn flat
+ * and neutral with its source (see MarketValue), because it is a reference and
+ * the price itself is named at the booth.
  */
 :root {
   color-scheme: light dark;
@@ -124,8 +126,6 @@
   --color-felt-deep: #0b3728;
   --color-on-felt: #f3f8f4;
   --color-on-felt-muted: #b9d3c5;
-  --color-sticker: #ffe23d;
-  --color-on-sticker: #171500;
 
   --font-sans: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
   --shadow-case: var(--case-shadow);
@@ -172,7 +172,7 @@
   letter-spacing: -0.01em;
   line-height: 1.2;
 }
-/* Prices, booth numbers, counts, grades: narrow, heavy, aligned digits. */
+/* Market values, booth numbers, counts, grades: narrow, heavy, aligned digits. */
 @utility type-number {
   font-weight: 800;
   font-stretch: 80%;

@@ -5,21 +5,23 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import {
   INTENTS, LOCATIONS, ValidationError, addCardsToCase, addCardsToList, bulkDeleteCards, bulkSetIntent, createCard,
-  createList, deleteCard, getShow, updateCard, type CardInput,
+  cardIdsInCase, createList, deleteCard, getShow, listMyCards, updateCard, type CardInput,
 } from "@/lib/data";
+import { refreshPrices } from "@/lib/pricing";
+import { refreshPricesLater } from "../_lib/prices";
 import { plural } from "@/components/format";
 import { oneOf, toId, toIds, type ActionResult } from "./_lib/options";
-import { SIGNED_OUT, failure, parseMoney, str } from "./_lib/server";
+import { SIGNED_OUT, failure, str } from "./_lib/server";
 
 function refresh() {
   revalidatePath("/cards", "layout");
   revalidatePath("/my-shows", "layout");
 }
 
-/** Intent, asking price and notes: the fields ShowSwap owns and an import never overwrites. */
+/** Intent and notes: the fields ShowSwap owns and an import never overwrites. There is no price to set. */
 export async function quickEditCard(
   cardId: number,
-  patch: { intent: string; price: string; notes: string },
+  patch: { intent: string; notes: string },
 ): Promise<ActionResult> {
   const user = await getCurrentUser();
   if (!user) return SIGNED_OUT;
@@ -29,7 +31,6 @@ export async function quickEditCard(
     if (!id || !intent) throw new ValidationError("Pick what this card is for");
     updateCard(user.id, id, {
       intent,
-      price_cents: parseMoney(patch.price, "Asking price"),
       notes: String(patch.notes ?? "").slice(0, 2000),
     });
   } catch (e) {
@@ -89,6 +90,7 @@ export async function bulkAddToShow(cardIds: number[], showId: number, location:
     if (!id || !where) throw new ValidationError("Pick a show and where the cards will be");
     const show = getShow(id);
     const r = addCardsToCase(user.id, id, ids, where);
+    refreshPricesLater(ids);
     message = `Added ${plural(r.added, "card")} to your case${show ? ` for ${show.name}` : ""}`;
     if (r.alreadyInCase) message += `. ${plural(r.alreadyInCase, "card")} already in it.`;
   } catch (e) {
@@ -111,6 +113,30 @@ export async function bulkDelete(cardIds: number[]): Promise<ActionResult> {
   return { ok: true, message: `Deleted ${plural(n, "card")}` };
 }
 
+/**
+ * The "Refresh market values" button: check the sources now for the vendor's cards (those in their case for
+ * `showId`, or the whole collection) and say what happened. Unlike the background refresh this one is awaited.
+ */
+export async function refreshMarketValues(showId?: number): Promise<ActionResult> {
+  const user = await getCurrentUser();
+  if (!user) return SIGNED_OUT;
+  let message: string;
+  try {
+    const show = toId(showId);
+    const ids = show ? cardIdsInCase(user.id, show) : listMyCards(user.id, { limit: 2000 }).map((c) => c.id);
+    if (!ids.length) return { ok: true, message: "No cards to check yet." };
+    // Anything checked within the hour is left alone, so tapping twice does not ask the sources twice.
+    const r = await refreshPrices(ids, { maxAgeHours: 1 });
+    message = `${plural(r.checked, "card")} checked, ${r.updated.toLocaleString("en-US")} updated`;
+    if (r.failed) message += `, ${r.failed.toLocaleString("en-US")} could not be reached`;
+  } catch (e) {
+    console.error("market value refresh failed", e);
+    return { ok: false, message: "Could not reach the price sources just now. The values you see are the last ones we saved." };
+  }
+  refresh();
+  return { ok: true, message: `${message}.` };
+}
+
 export interface CardFormState {
   error?: string;
   /** What was typed, sent back with an error so the form can refill itself (React clears a form after its action runs). */
@@ -119,7 +145,7 @@ export interface CardFormState {
 
 const CARD_FIELDS = [
   "name", "category", "set_name", "card_number", "year", "variant", "condition", "grader", "grade", "cert_number",
-  "quantity", "price", "market", "image_url", "notes", "intent",
+  "quantity", "image_url", "notes", "intent",
 ] as const;
 function typed(form: FormData): Record<string, string> {
   return Object.fromEntries(CARD_FIELDS.map((k) => [k, str(form.get(k), 2000)]));
@@ -146,8 +172,6 @@ function readCard(form: FormData): CardInput {
     grade: str(form.get("grade"), 20),
     cert_number: str(form.get("cert_number"), 40),
     quantity: qtyRaw ? Number(qtyRaw) : 1,
-    price_cents: parseMoney(form.get("price"), "Asking price"),
-    market_cents: parseMoney(form.get("market"), "Market value"),
     image_url: image,
     notes: str(form.get("notes"), 2000),
     intent,
@@ -160,8 +184,9 @@ export async function saveCard(cardId: number | null, _prev: CardFormState, form
   if (!user) return { error: SIGNED_OUT.message, values: typed(form) };
   try {
     const input = readCard(form);
-    if (cardId === null) createCard(user.id, input);
-    else updateCard(user.id, toId(cardId) ?? 0, input);
+    const card = cardId === null ? createCard(user.id, input) : updateCard(user.id, toId(cardId) ?? 0, input);
+    // New details can change what the sources say the card goes for.
+    refreshPricesLater([card.id]);
   } catch (e) {
     return { error: failure(e).message, values: typed(form) };
   }

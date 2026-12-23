@@ -6,7 +6,7 @@ import { plural } from "@/components/format";
 import { PhasePill } from "@/components/ShowCard";
 import { Button, EmptyState, Input, Notice, Panel, SubmitButton, Textarea } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { getCase, getRegistration, getShowBySlug, listForVendor } from "@/lib/data";
+import { getCase, getRegistration, getShowBySlug, listForVendor, marketValues } from "@/lib/data";
 import { formatDateRange, showPhase } from "@/lib/format";
 import { ActionForm } from "../../cards/_components/ActionForm";
 import { toId, type RouteProps } from "../../cards/_lib/options";
@@ -77,9 +77,10 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
   const holds = holdsFor(user.id, inCase.map((e) => ({ show_card_id: e.show_card_id, card_id: e.id, quantity: e.quantity })));
   const entries: CaseItem[] = inCase.map((e) => ({
     show_card_id: e.show_card_id, card_id: e.id, name: e.name, category: e.category, set_name: e.set_name, card_number: e.card_number,
-    year: e.year, variant: e.variant, condition: e.condition, grader: e.grader, grade: e.grade, price_cents: e.price_cents,
+    year: e.year, variant: e.variant, condition: e.condition, grader: e.grader, grade: e.grade,
     image_url: e.image_url, intent: e.intent, location: e.location, status: e.status, holds: holds.get(e.show_card_id) ?? NO_HOLDS,
   }));
+  const values = marketValues(inCase.map((e) => e.id));
   const waiting = listForVendor(user.id, { showId: show.id, status: "pending" }).length;
   const added = toId(first(sp.added)) ?? (first(sp.added) === "0" ? 0 : undefined);
   const skipped = toId(first(sp.skipped)) ?? 0;
@@ -122,7 +123,7 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
           Pick cards from your collection, or drop in a whole list. You say where each one is: on the floor, behind the case or not at the show.
         </EmptyState>
       ) : (
-        <CaseManager entries={entries} showSlug={show.slug} />
+        <CaseManager entries={entries} values={values} showId={show.id} showSlug={show.slug} />
       )}
 
       <div className="mt-10 grid gap-4 md:grid-cols-2">

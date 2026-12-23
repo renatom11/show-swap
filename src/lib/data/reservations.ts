@@ -11,7 +11,7 @@ export type ReservationView = Reservation &
   Pick<
     Card,
     "name" | "category" | "set_name" | "card_number" | "year" | "variant" | "condition" | "grader" | "grade" |
-    "price_cents" | "image_url" | "intent"
+    "image_url" | "intent"
   > & {
     card_id: number;
     location: CardLocation;
@@ -29,7 +29,7 @@ export type ReservationView = Reservation &
 const VIEW_SELECT = `
   SELECT r.*, c.id AS card_id, c.name AS name, c.category AS category, c.set_name AS set_name, c.card_number AS card_number,
          c.year AS year, c.variant AS variant, c.condition AS condition, c.grader AS grader, c.grade AS grade,
-         c.price_cents AS price_cents, c.image_url AS image_url, c.intent AS intent,
+         c.image_url AS image_url, c.intent AS intent,
          sc.location AS location, sc.status AS show_card_status,
          s.id AS show_id, s.slug AS show_slug, s.name AS show_name,
          sv.id AS show_vendor_id, sv.booth AS booth, v.id AS vendor_id, v.name AS vendor_name, q.name AS requester_name

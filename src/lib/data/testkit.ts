@@ -19,7 +19,7 @@ export function makeUser(name = "User"): User {
 export function imported(over: Partial<ImportedCard> & { name: string }): ImportedCard {
   return {
     category: "Pokemon", set_name: "", card_number: "", year: null, variant: "", condition: "", grader: "", grade: "",
-    cert_number: "", quantity: 1, price_cents: null, market_cents: null, image_url: "", notes: "", external_id: "",
+    cert_number: "", quantity: 1, market_cents: null, image_url: "", notes: "", external_id: "",
     dedupe_key: over.name.toLowerCase(),
     ...over,
   };

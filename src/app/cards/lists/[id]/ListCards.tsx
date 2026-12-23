@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { CardRow, type CardTileData } from "@/components/CardTile";
+import type { MarketValueData } from "@/components/MarketValue";
 import { cx } from "@/components/cx";
 import { plural } from "@/components/format";
 import { Button, Notice, Panel } from "@/components/ui";
@@ -10,7 +11,7 @@ import { removeFromListAction } from "../actions";
 
 export interface ListCardsProps {
   listId: number;
-  cards: (CardTileData & { id: number })[];
+  cards: (CardTileData & { id: number; value: MarketValueData | null })[];
 }
 
 export function ListCards({ listId, cards }: ListCardsProps) {
@@ -59,6 +60,7 @@ export function ListCards({ listId, cards }: ListCardsProps) {
             <li key={card.id} className={cx(picked.has(card.id) && "bg-sunken")}>
               <CardRow
                 card={card}
+                value={card.value}
                 leading={
                   <label className="-m-2 flex size-11 cursor-pointer items-center justify-center">
                     <input

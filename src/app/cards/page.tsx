@@ -5,9 +5,10 @@ import { cx } from "@/components/cx";
 import { plural } from "@/components/format";
 import { SearchIcon } from "@/components/icons";
 import { requireUser } from "@/lib/auth";
-import { INTENTS, SOURCES, countCardsBySource, countMyCards, listLists, listMyCards, listMyShows, nowIso } from "@/lib/data";
+import { INTENTS, SOURCES, countCardsBySource, countMyCards, listLists, listMyCards, listMyShows, marketValues, nowIso } from "@/lib/data";
 import { showPhase } from "@/lib/format";
 import { CollectionList, type CollectionCard } from "./_components/CollectionList";
+import { RefreshValuesButton } from "./_components/RefreshValuesButton";
 import { INTENT_OPTIONS, SOURCE_LABEL, oneOf, toId, type RouteProps } from "./_lib/options";
 
 export const metadata: Metadata = { title: "My cards" };
@@ -43,9 +44,10 @@ export default async function MyCardsPage({ searchParams }: RouteProps) {
   const cards: CollectionCard[] = listMyCards(user.id, { ...filters, limit: PAGE_SIZE, offset: (current - 1) * PAGE_SIZE }).map((c) => ({
     id: c.id, name: c.name, category: c.category, set_name: c.set_name, card_number: c.card_number, year: c.year,
     variant: c.variant, condition: c.condition, grader: c.grader, grade: c.grade, quantity: c.quantity,
-    price_cents: c.price_cents, market_cents: c.market_cents, image_url: c.image_url, notes: c.notes, intent: c.intent,
+    image_url: c.image_url, notes: c.notes, intent: c.intent,
     sourceLabel: SOURCE_LABEL[c.source],
   }));
+  const values = marketValues(cards.map((c) => c.id));
   const today = nowIso();
   const shows = listMyShows(user.id)
     .filter((s) => showPhase(s, today) !== "past")
@@ -120,9 +122,15 @@ export default async function MyCardsPage({ searchParams }: RouteProps) {
             </div>
           </Form>
 
-          <p className="mt-5 mb-2 text-sm text-muted" aria-live="polite">
-            {filtered ? `${plural(matching, "card")} of ${total.toLocaleString("en-US")} match` : plural(total, "card")}
-            {pages > 1 && `, page ${current} of ${pages}`}
+          <div className="mt-5 mb-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <p className="text-sm text-muted" aria-live="polite">
+              {filtered ? `${plural(matching, "card")} of ${total.toLocaleString("en-US")} match` : plural(total, "card")}
+              {pages > 1 && `, page ${current} of ${pages}`}
+            </p>
+            <RefreshValuesButton />
+          </div>
+          <p className="mb-3 text-sm text-muted">
+            The dollar figure by each card is its market value, with the source it comes from. Attendees see the same figure. You set your price in person.
           </p>
 
           {cards.length === 0 ? (
@@ -130,7 +138,7 @@ export default async function MyCardsPage({ searchParams }: RouteProps) {
               Try fewer words, or clear the filters.
             </EmptyState>
           ) : (
-            <CollectionList cards={cards} lists={lists.map((l) => ({ id: l.id, name: l.name }))} shows={shows} />
+            <CollectionList cards={cards} values={values} lists={lists.map((l) => ({ id: l.id, name: l.name }))} shows={shows} />
           )}
 
           {pages > 1 && (

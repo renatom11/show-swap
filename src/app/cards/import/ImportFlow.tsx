@@ -163,7 +163,7 @@ export function ImportFlow({ choices, lists: initialLists }: ImportFlowProps) {
               </p>
             ) : null}
             <p className="mt-4 text-sm text-muted">
-              None of these apps lets another site read your collection directly, so a file is the way in. What you paid for a card is never imported.
+              None of these apps lets another site read your collection directly, so a file is the way in. What you paid for a card is never imported, and neither is an asking price: ShowSwap shows the market value, and you name your price in person.
             </p>
           </Panel>
 
@@ -177,7 +177,7 @@ export function ImportFlow({ choices, lists: initialLists }: ImportFlowProps) {
               <summary className="font-bold">Or paste the CSV text</summary>
               <Textarea
                 className="mt-3" aria-label="CSV text" rows={6} value={pasted} onChange={(e) => { setPasted(e.target.value); setError(""); }}
-                placeholder={"Name,Set,Card Number,Grade,Price\nCharizard,Base Set,4/102,PSA 9,1200"} spellCheck={false}
+                placeholder={"Name,Set,Card Number,Grade,Market Value\nCharizard,Base Set,4/102,PSA 9,1200"} spellCheck={false}
                 hint="Pasted text is used instead of the file."
               />
             </details>
@@ -235,16 +235,17 @@ export function ImportFlow({ choices, lists: initialLists }: ImportFlowProps) {
           {preview.count > 0 && (
             <>
               <ul className="space-y-2 text-sm">
-                {preview.withPrice === 0 ? (
-                  <li className="rounded-lg bg-trade-bg px-4 py-3 text-trade-fg">
-                    <strong>Asking prices start empty.</strong> {preview.withMarket > 0 ? `The prices in this ${preview.sourceLabel} file are market values, so we keep them as “Market” for your reference. ` : ""}
-                    Cards show “Ask” until you set your own price in ShowSwap.
-                  </li>
-                ) : (
-                  <li className="rounded-lg bg-trade-bg px-4 py-3 text-trade-fg">
-                    <strong>{plural(preview.withPrice, "card")} come with an asking price.</strong> The rest show “Ask” until you set one.
-                  </li>
-                )}
+                <li className="rounded-lg bg-trade-bg px-4 py-3 text-trade-fg">
+                  <strong>
+                    {preview.withMarket === 0
+                      ? "This file has no market values."
+                      : preview.withMarket === preview.count
+                        ? "Every card comes with a market value."
+                        : `${plural(preview.withMarket, "card")} of ${preview.count.toLocaleString("en-US")} ${preview.withMarket === 1 ? "comes" : "come"} with a market value.`}
+                  </strong>{" "}
+                  {preview.withMarket > 0 && `It is shown next to the card as what it is going for, credited to your collection app. `}
+                  Where TCGplayer, eBay or Alt have a figure for a card, that is shown too. There is no asking price to fill in: you name your price in person at the booth.
+                </li>
                 {preview.withNotes > 0 && (
                   <li className="rounded-lg bg-reserved-bg px-4 py-3 text-reserved-fg">
                     <strong>{plural(preview.withNotes, "card")} {preview.withNotes === 1 ? "has a note" : "have notes"}.</strong> Notes are imported as written and anyone looking at the card can read them. Check them below. You can edit a note after the import.
@@ -252,17 +253,17 @@ export function ImportFlow({ choices, lists: initialLists }: ImportFlowProps) {
                 )}
                 {preview.updateCount > 0 && (
                   <li className="rounded-lg bg-sale-bg px-4 py-3 text-sale-fg">
-                    <strong>{plural(preview.updateCount, "card")} already in ShowSwap will be updated.</strong> Your prices, notes and for-sale or PC choices stay as they are.
+                    <strong>{plural(preview.updateCount, "card")} already in ShowSwap will be updated.</strong> Their details and market values are refreshed. Your notes and for-sale or PC choices stay as they are.
                   </li>
                 )}
               </ul>
 
               <Panel padded={false} title={preview.count > preview.rows.length ? `First ${preview.rows.length} cards, as they will be saved` : "The cards, as they will be saved"}>
                 <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Preview of imported cards">
-                  <table className="w-full min-w-[46rem] text-left text-sm">
+                  <table className="w-full min-w-[42rem] text-left text-sm">
                     <thead className="bg-sunken text-xs">
                       <tr>
-                        {["Card", "Grade", "Qty", "Asking", "Market", "Marked as", "Note (public)"].map((h) => <th key={h} scope="col" className="px-3 py-2 font-bold">{h}</th>)}
+                        {["Card", "Grade", "Qty", "Market value", "Marked as", "Note (public)"].map((h) => <th key={h} scope="col" className="px-3 py-2 font-bold">{h}</th>)}
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-line">
@@ -275,8 +276,7 @@ export function ImportFlow({ choices, lists: initialLists }: ImportFlowProps) {
                           </th>
                           <td className="px-3 py-2 whitespace-nowrap">{cardGradeLine(r) || "–"}</td>
                           <td className="px-3 py-2 tabular-nums">{r.quantity}</td>
-                          <td className="px-3 py-2 tabular-nums">{formatPrice(r.price_cents)}</td>
-                          <td className="px-3 py-2 tabular-nums">{r.market_cents === null ? "–" : formatPrice(r.market_cents)}</td>
+                          <td className="px-3 py-2 tabular-nums">{r.market_cents === null ? <span className="text-muted">None in the file</span> : formatPrice(r.market_cents)}</td>
                           <td className="px-3 py-2">
                             <IntentBadge intent={r.intent ?? defaultIntent} />
                             {r.intent && <span className="mt-0.5 block text-xs text-muted">from the file</span>}
@@ -339,7 +339,7 @@ export function ImportFlow({ choices, lists: initialLists }: ImportFlowProps) {
               {plural(saved.created, "card")} added, {saved.updated.toLocaleString("en-US")} updated
             </h2>
             <p className="mt-2 max-w-2xl text-muted">
-              Re-import any time. When you export a fresh file from {saved.sourceLabel === "Any spreadsheet" ? "your spreadsheet" : saved.sourceLabel}, we update what changed and keep your prices, notes and for-sale or PC choices.
+              Re-import any time. When you export a fresh file from {saved.sourceLabel === "Any spreadsheet" ? "your spreadsheet" : saved.sourceLabel}, we update what changed, market values included, and keep your notes and for-sale or PC choices.
             </p>
           </div>
           {saved.list && (
@@ -351,7 +351,7 @@ export function ImportFlow({ choices, lists: initialLists }: ImportFlowProps) {
           <Panel title="What to do next">
             <ol className="space-y-4">
               <li className="flex flex-wrap items-center justify-between gap-3">
-                <span className="min-w-0 flex-1 basis-56"><strong className="block">Set your prices</strong><span className="text-sm text-muted">Mark what is for sale, for trade or personal collection.</span></span>
+                <span className="min-w-0 flex-1 basis-56"><strong className="block">Say what each card is for</strong><span className="text-sm text-muted">Mark what is for sale, for trade or personal collection. Market values fill in on their own.</span></span>
                 <Button href="/cards">Go to my cards</Button>
               </li>
               <li className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">

@@ -2,7 +2,9 @@
 // It refuses to run in production, or on a database that holds real accounts, unless you pass --force.
 import { getDb } from "@/lib/db";
 import type { ImportedCard } from "@/lib/importers/types";
-import type { CardLocation, CardSource, Intent, ShowCardStatus } from "@/lib/types";
+import { getQuotes } from "@/lib/pricing";
+import { norm } from "@/lib/pricing/cardtext";
+import type { Card, CardLocation, CardSource, Intent, ShowCardStatus } from "@/lib/types";
 import {
   addCardsToCase, applyListToCase, bulkUpdateCase, cancelReservation, completeReservation, confirmReservation, createList,
   createShow, createUser, declineReservation, getCase, getOrCreateThread, registerForShow, requestReservation, saveImport,
@@ -29,147 +31,149 @@ function refusal(): string | null {
 }
 
 /**
- * name, set, number, year, variant, grade ("PSA 9") or raw condition ("NM"), asking $ (null = ask), market $,
- * intent, location at the live show ("-" = left out of the case), status at the live show
+ * name, set, number, year, variant, grade ("PSA 9") or raw condition ("NM"), market $ as the vendor's collection
+ * app reports it (0 = the export has no value for this card), intent, location at the live show ("-" = left out
+ * of the case), status at the live show.
+ * There is no asking price anywhere: ShowSwap shows a market value and the vendor names the price at the booth.
  */
 type Row = [
-  string, string, string, number, string, string, number | null, number, Intent,
+  string, string, string, number, string, string, number, Intent,
   (CardLocation | "-")?, ShowCardStatus?,
 ];
 
 const F: CardLocation = "on_floor", B: CardLocation = "behind_case", O: CardLocation = "off_site";
 
 const VINTAGE: Row[] = [
-  ["Charizard", "Base Set", "4/102", 1999, "Holo Unlimited", "PSA 9", 2400, 2250, "sale_or_trade", F],
-  ["Charizard", "Base Set", "4/102", 1999, "Holo 1st Edition Shadowless", "PSA 7", null, 21000, "pc", B],
-  ["Charizard", "Base Set", "4/102", 1999, "Holo Shadowless", "CGC 8", 3900, 3700, "for_sale", B],
-  ["Blastoise", "Base Set", "2/102", 1999, "Holo Unlimited", "PSA 8", 420, 400, "for_sale", F],
-  ["Venusaur", "Base Set", "15/102", 1999, "Holo Unlimited", "PSA 9", 650, 610, "for_sale", F],
-  ["Alakazam", "Base Set", "1/102", 1999, "Holo Unlimited", "LP", 45, 40, "for_sale", F],
-  ["Mewtwo", "Base Set", "10/102", 1999, "Holo Unlimited", "NM", 90, 85, "sale_or_trade", F],
-  ["Pikachu", "Base Set", "58/102", 1999, "Red Cheeks 1st Edition", "PSA 8", 780, 700, "for_sale", F, "sold"],
-  ["Gyarados", "Base Set", "6/102", 1999, "Holo Unlimited", "MP", 28, 30, "for_sale", F],
-  ["Scyther", "Jungle", "10/64", 1999, "Holo 1st Edition", "PSA 9", 310, 290, "for_sale", F],
-  ["Snorlax", "Jungle", "11/64", 1999, "Holo Unlimited", "NM", 70, 65, "for_trade", F, "traded"],
-  ["Vaporeon", "Jungle", "12/64", 1999, "Holo 1st Edition", "PSA 8", 240, 230, "sale_or_trade", F],
-  ["Gengar", "Fossil", "5/62", 1999, "Holo 1st Edition", "PSA 9", 560, 540, "for_sale", F],
-  ["Dragonite", "Fossil", "4/62", 1999, "Holo Unlimited", "LP", 48, 45, "for_sale", F],
-  ["Dark Charizard", "Team Rocket", "4/82", 2000, "Holo 1st Edition", "PSA 8", 720, 690, "sale_or_trade", B],
-  ["Dark Blastoise", "Team Rocket", "3/82", 2000, "Holo Unlimited", "NM", 85, 80, "for_sale", F],
-  ["Blaine's Charizard", "Gym Challenge", "2/132", 2000, "Holo 1st Edition", "PSA 8", 1150, 1100, "for_sale", B],
-  ["Sabrina's Gengar", "Gym Heroes", "14/132", 2000, "Holo Unlimited", "NM", 110, 105, "for_trade", F],
-  ["Lugia", "Neo Genesis", "9/111", 2000, "Holo 1st Edition", "BGS 8.5", null, 4200, "pc", B],
-  ["Typhlosion", "Neo Genesis", "17/111", 2000, "Holo Unlimited", "PSA 9", 380, 360, "for_sale", F],
-  ["Umbreon", "Neo Discovery", "13/75", 2001, "Holo Unlimited", "PSA 8", 520, 500, "sale_or_trade", F],
-  ["Espeon", "Neo Discovery", "1/75", 2001, "Holo 1st Edition", "PSA 9", 900, 870, "for_sale", B],
-  ["Shining Gyarados", "Neo Revelation", "65/64", 2001, "Shining", "PSA 8", 1300, 1250, "for_trade", B],
-  ["Shining Charizard", "Neo Destiny", "107/105", 2002, "Shining 1st Edition", "PSA 9", null, 9800, "pc", O],
-  ["Crystal Charizard", "Skyridge", "146/144", 2003, "Crystal Holo", "CGC 8.5", null, 7400, "pc", O],
-  ["Rayquaza", "EX Deoxys", "107/107", 2005, "Gold Star", "PSA 8", 6800, 6500, "sale_or_trade", O],
-  ["Umbreon", "POP Series 5", "17/17", 2007, "Gold Star", "PSA 9", null, 14500, "pc", O],
-  ["Ancient Mew", "Movie Promo", "", 2000, "Holo", "NM", 55, 50, "for_sale", F],
-  ["Booster Pack", "Fossil", "", 1999, "1st Edition Sealed (Lapras art)", "NM", 950, 900, "for_sale", B],
-  ["Trainer Deck B", "Base Set", "", 1999, "Sealed", "NM", 1800, 1700, "for_trade", "-"],
+  ["Charizard", "Base Set", "4/102", 1999, "Holo Unlimited", "PSA 9", 2250, "sale_or_trade", F],
+  ["Charizard", "Base Set", "4/102", 1999, "Holo 1st Edition Shadowless", "PSA 7", 21000, "pc", B],
+  ["Charizard", "Base Set", "4/102", 1999, "Holo Shadowless", "CGC 8", 3700, "for_sale", B],
+  ["Blastoise", "Base Set", "2/102", 1999, "Holo Unlimited", "PSA 8", 400, "for_sale", F],
+  ["Venusaur", "Base Set", "15/102", 1999, "Holo Unlimited", "PSA 9", 610, "for_sale", F],
+  ["Alakazam", "Base Set", "1/102", 1999, "Holo Unlimited", "LP", 40, "for_sale", F],
+  ["Mewtwo", "Base Set", "10/102", 1999, "Holo Unlimited", "NM", 85, "sale_or_trade", F],
+  ["Pikachu", "Base Set", "58/102", 1999, "Red Cheeks 1st Edition", "PSA 8", 700, "for_sale", F, "sold"],
+  ["Gyarados", "Base Set", "6/102", 1999, "Holo Unlimited", "MP", 0, "for_sale", F],
+  ["Scyther", "Jungle", "10/64", 1999, "Holo 1st Edition", "PSA 9", 290, "for_sale", F],
+  ["Snorlax", "Jungle", "11/64", 1999, "Holo Unlimited", "NM", 65, "for_trade", F, "traded"],
+  ["Vaporeon", "Jungle", "12/64", 1999, "Holo 1st Edition", "PSA 8", 230, "sale_or_trade", F],
+  ["Gengar", "Fossil", "5/62", 1999, "Holo 1st Edition", "PSA 9", 540, "for_sale", F],
+  ["Dragonite", "Fossil", "4/62", 1999, "Holo Unlimited", "LP", 45, "for_sale", F],
+  ["Dark Charizard", "Team Rocket", "4/82", 2000, "Holo 1st Edition", "PSA 8", 690, "sale_or_trade", B],
+  ["Dark Blastoise", "Team Rocket", "3/82", 2000, "Holo Unlimited", "NM", 80, "for_sale", F],
+  ["Blaine's Charizard", "Gym Challenge", "2/132", 2000, "Holo 1st Edition", "PSA 8", 1100, "for_sale", B],
+  ["Sabrina's Gengar", "Gym Heroes", "14/132", 2000, "Holo Unlimited", "NM", 105, "for_trade", F],
+  ["Lugia", "Neo Genesis", "9/111", 2000, "Holo 1st Edition", "BGS 8.5", 4200, "pc", B],
+  ["Typhlosion", "Neo Genesis", "17/111", 2000, "Holo Unlimited", "PSA 9", 360, "for_sale", F],
+  ["Umbreon", "Neo Discovery", "13/75", 2001, "Holo Unlimited", "PSA 8", 500, "sale_or_trade", F],
+  ["Espeon", "Neo Discovery", "1/75", 2001, "Holo 1st Edition", "PSA 9", 870, "for_sale", B],
+  ["Shining Gyarados", "Neo Revelation", "65/64", 2001, "Shining", "PSA 8", 1250, "for_trade", B],
+  ["Shining Charizard", "Neo Destiny", "107/105", 2002, "Shining 1st Edition", "PSA 9", 9800, "pc", O],
+  ["Crystal Charizard", "Skyridge", "146/144", 2003, "Crystal Holo", "CGC 8.5", 7400, "pc", O],
+  ["Rayquaza", "EX Deoxys", "107/107", 2005, "Gold Star", "PSA 8", 6500, "sale_or_trade", O],
+  ["Umbreon", "POP Series 5", "17/17", 2007, "Gold Star", "PSA 9", 14500, "pc", O],
+  ["Ancient Mew", "Movie Promo", "", 2000, "Holo", "NM", 50, "for_sale", F],
+  ["Booster Pack", "Fossil", "", 1999, "1st Edition Sealed (Lapras art)", "NM", 900, "for_sale", B],
+  ["Trainer Deck B", "Base Set", "", 1999, "Sealed", "NM", 1700, "for_trade", "-"],
 ];
 
 const MODERN: Row[] = [
-  ["Umbreon VMAX", "Evolving Skies", "215/203", 2021, "Alternate Art Secret", "PSA 10", 2100, 1950, "sale_or_trade", B],
-  ["Umbreon VMAX", "Evolving Skies", "215/203", 2021, "Alternate Art Secret", "NM", 980, 950, "for_sale", F],
-  ["Rayquaza VMAX", "Evolving Skies", "218/203", 2021, "Alternate Art Secret", "PSA 9", 520, 500, "for_sale", F],
-  ["Sylveon VMAX", "Evolving Skies", "212/203", 2021, "Alternate Art Secret", "NM", 230, 220, "for_sale", F],
-  ["Glaceon VMAX", "Evolving Skies", "209/203", 2021, "Alternate Art Secret", "NM", 150, 145, "for_trade", F],
-  ["Giratina V", "Lost Origin", "186/196", 2022, "Alternate Art", "PSA 10", 1250, 1180, "sale_or_trade", B],
-  ["Giratina V", "Lost Origin", "186/196", 2022, "Alternate Art", "NM", 520, 500, "for_sale", F, "sold"],
-  ["Aerodactyl V", "Lost Origin", "180/196", 2022, "Alternate Art", "NM", 135, 130, "for_sale", F],
-  ["Lugia V", "Silver Tempest", "186/195", 2022, "Alternate Art", "PSA 10", 640, 610, "for_sale", F],
-  ["Charizard V", "Brilliant Stars", "154/172", 2022, "Alternate Art", "NM", 175, 170, "for_sale", F],
-  ["Charizard VSTAR", "Brilliant Stars", "174/172", 2022, "Rainbow Secret", "PSA 10", 260, 240, "for_sale", F],
-  ["Charizard ex", "Obsidian Flames", "223/197", 2023, "Special Illustration Rare", "NM", 95, 90, "for_sale", F],
-  ["Charizard ex", "151", "199/165", 2023, "Special Illustration Rare", "PSA 10", 430, 410, "sale_or_trade", F],
-  ["Charizard ex", "Paldean Fates", "234/091", 2024, "Shiny Special Illustration Rare", "NM", 210, 200, "for_sale", F],
-  ["Mew ex", "151", "205/165", 2023, "Hyper Rare Gold", "NM", 38, 35, "for_trade", F],
-  ["Erika's Invitation", "151", "203/165", 2023, "Special Illustration Rare", "NM", 62, 60, "for_sale", F],
-  ["Blastoise ex", "151", "200/165", 2023, "Special Illustration Rare", "NM", 78, 75, "for_sale", F],
-  ["Iono", "Paldea Evolved", "269/193", 2023, "Special Illustration Rare", "PSA 10", 240, 225, "for_sale", F],
-  ["Magikarp", "Paldea Evolved", "203/193", 2023, "Illustration Rare", "PSA 10", 310, 290, "sale_or_trade", F],
-  ["Gardevoir ex", "Scarlet & Violet", "245/198", 2023, "Special Illustration Rare", "NM", 58, 55, "for_sale", F],
-  ["Miriam", "Scarlet & Violet", "251/198", 2023, "Special Illustration Rare", "NM", 70, 68, "for_trade", F],
-  ["Pikachu ex", "Surging Sparks", "238/191", 2024, "Special Illustration Rare", "NM", 420, 400, "sale_or_trade", F],
-  ["Latias ex", "Surging Sparks", "239/191", 2024, "Special Illustration Rare", "NM", 185, 180, "for_sale", F],
-  ["Umbreon ex", "Prismatic Evolutions", "161/131", 2025, "Special Illustration Rare", "PSA 10", null, 2900, "pc", B],
-  ["Sylveon ex", "Prismatic Evolutions", "156/131", 2025, "Special Illustration Rare", "NM", 260, 250, "for_sale", F],
-  ["Moonbreon Display Lot", "Evolving Skies", "", 2021, "Sealed Booster Box", "NM", 1650, 1600, "for_sale", O],
-  ["Pikachu", "Van Gogh Museum Promo", "085", 2023, "Pikachu with Grey Felt Hat", "PSA 10", null, 1500, "pc", O],
-  ["Gengar VMAX", "Fusion Strike", "271/264", 2021, "Alternate Art Secret", "PSA 9", 480, 460, "for_sale", F],
-  ["Espeon VMAX", "Fusion Strike", "270/264", 2021, "Alternate Art Secret", "NM", 290, 280, "for_trade", "-"],
+  ["Umbreon VMAX", "Evolving Skies", "215/203", 2021, "Alternate Art Secret", "PSA 10", 1950, "sale_or_trade", B],
+  ["Umbreon VMAX", "Evolving Skies", "215/203", 2021, "Alternate Art Secret", "NM", 950, "for_sale", F],
+  ["Rayquaza VMAX", "Evolving Skies", "218/203", 2021, "Alternate Art Secret", "PSA 9", 500, "for_sale", F],
+  ["Sylveon VMAX", "Evolving Skies", "212/203", 2021, "Alternate Art Secret", "NM", 220, "for_sale", F],
+  ["Glaceon VMAX", "Evolving Skies", "209/203", 2021, "Alternate Art Secret", "NM", 145, "for_trade", F],
+  ["Giratina V", "Lost Origin", "186/196", 2022, "Alternate Art", "PSA 10", 1180, "sale_or_trade", B],
+  ["Giratina V", "Lost Origin", "186/196", 2022, "Alternate Art", "NM", 500, "for_sale", F, "sold"],
+  ["Aerodactyl V", "Lost Origin", "180/196", 2022, "Alternate Art", "NM", 130, "for_sale", F],
+  ["Lugia V", "Silver Tempest", "186/195", 2022, "Alternate Art", "PSA 10", 610, "for_sale", F],
+  ["Charizard V", "Brilliant Stars", "154/172", 2022, "Alternate Art", "NM", 170, "for_sale", F],
+  ["Charizard VSTAR", "Brilliant Stars", "174/172", 2022, "Rainbow Secret", "PSA 10", 240, "for_sale", F],
+  ["Charizard ex", "Obsidian Flames", "223/197", 2023, "Special Illustration Rare", "NM", 90, "for_sale", F],
+  ["Charizard ex", "151", "199/165", 2023, "Special Illustration Rare", "PSA 10", 410, "sale_or_trade", F],
+  ["Charizard ex", "Paldean Fates", "234/091", 2024, "Shiny Special Illustration Rare", "NM", 200, "for_sale", F],
+  ["Mew ex", "151", "205/165", 2023, "Hyper Rare Gold", "NM", 35, "for_trade", F],
+  ["Erika's Invitation", "151", "203/165", 2023, "Special Illustration Rare", "NM", 60, "for_sale", F],
+  ["Blastoise ex", "151", "200/165", 2023, "Special Illustration Rare", "NM", 75, "for_sale", F],
+  ["Iono", "Paldea Evolved", "269/193", 2023, "Special Illustration Rare", "PSA 10", 225, "for_sale", F],
+  ["Magikarp", "Paldea Evolved", "203/193", 2023, "Illustration Rare", "PSA 10", 290, "sale_or_trade", F],
+  ["Gardevoir ex", "Scarlet & Violet", "245/198", 2023, "Special Illustration Rare", "NM", 55, "for_sale", F],
+  ["Miriam", "Scarlet & Violet", "251/198", 2023, "Special Illustration Rare", "NM", 68, "for_trade", F],
+  ["Pikachu ex", "Surging Sparks", "238/191", 2024, "Special Illustration Rare", "NM", 400, "sale_or_trade", F],
+  ["Latias ex", "Surging Sparks", "239/191", 2024, "Special Illustration Rare", "NM", 180, "for_sale", F],
+  ["Umbreon ex", "Prismatic Evolutions", "161/131", 2025, "Special Illustration Rare", "PSA 10", 2900, "pc", B],
+  ["Sylveon ex", "Prismatic Evolutions", "156/131", 2025, "Special Illustration Rare", "NM", 250, "for_sale", F],
+  ["Moonbreon Display Lot", "Evolving Skies", "", 2021, "Sealed Booster Box", "NM", 1600, "for_sale", O],
+  ["Pikachu", "Van Gogh Museum Promo", "085", 2023, "Pikachu with Grey Felt Hat", "PSA 10", 1500, "pc", O],
+  ["Gengar VMAX", "Fusion Strike", "271/264", 2021, "Alternate Art Secret", "PSA 9", 460, "for_sale", F],
+  ["Espeon VMAX", "Fusion Strike", "270/264", 2021, "Alternate Art Secret", "NM", 280, "for_trade", "-"],
 ];
 
 const HOOPS: Row[] = [
-  ["Luka Doncic", "Prizm", "280", 2018, "Silver", "PSA 10", 1450, 1380, "sale_or_trade", F],
-  ["Luka Doncic", "Prizm", "280", 2018, "Base", "PSA 10", 260, 245, "for_sale", F],
-  ["Luka Doncic", "Donruss Optic", "177", 2018, "Holo Rated Rookie", "BGS 9.5", 520, 490, "for_sale", F],
-  ["Trae Young", "Prizm", "78", 2018, "Silver", "PSA 10", 240, 230, "for_sale", F],
-  ["Shai Gilgeous-Alexander", "Prizm", "184", 2018, "Silver", "PSA 10", 1900, 1800, "sale_or_trade", B],
-  ["Shai Gilgeous-Alexander", "Donruss Optic", "162", 2018, "Rated Rookie", "PSA 9", 160, 150, "for_sale", F],
-  ["Ja Morant", "Prizm", "249", 2019, "Silver", "PSA 10", 310, 295, "for_sale", F],
-  ["Zion Williamson", "Prizm", "248", 2019, "Silver", "PSA 10", 280, 270, "for_trade", F, "traded"],
-  ["Anthony Edwards", "Prizm", "258", 2020, "Silver", "PSA 10", 620, 590, "sale_or_trade", F],
-  ["Anthony Edwards", "Donruss Optic", "151", 2020, "Holo Rated Rookie", "PSA 10", 330, 310, "for_sale", F, "sold"],
-  ["LaMelo Ball", "Prizm", "278", 2020, "Silver", "PSA 10", 190, 180, "for_sale", F],
-  ["Tyrese Haliburton", "Prizm", "262", 2020, "Silver", "PSA 10", 210, 200, "for_sale", F],
-  ["Cade Cunningham", "Prizm", "282", 2021, "Silver", "PSA 10", 340, 320, "sale_or_trade", F],
-  ["Cade Cunningham", "Select", "30", 2021, "Concourse Tie-Dye /25", "BGS 9.5", null, 2600, "pc", B],
-  ["Cade Cunningham", "National Treasures", "101", 2021, "Rookie Patch Auto /99", "BGS 9", null, 6200, "pc", O],
-  ["Jalen Duren", "Prizm", "265", 2022, "Silver", "NM", 18, 15, "for_sale", F],
-  ["Ausar Thompson", "Prizm", "140", 2023, "Silver", "NM", 22, 20, "for_sale", F],
-  ["Paolo Banchero", "Prizm", "249", 2022, "Silver", "PSA 10", 150, 140, "for_sale", F],
-  ["Victor Wembanyama", "Prizm", "136", 2023, "Silver", "PSA 10", 780, 740, "sale_or_trade", F],
-  ["Victor Wembanyama", "Prizm", "136", 2023, "Base", "NM", 45, 42, "for_sale", F],
-  ["Victor Wembanyama", "Topps Chrome", "1", 2023, "Refractor", "PSA 10", 420, 400, "for_trade", B],
-  ["LeBron James", "Topps Chrome", "111", 2003, "Base Rookie", "PSA 9", 4200, 4000, "sale_or_trade", B],
-  ["LeBron James", "Upper Deck", "301", 2003, "Star Rookie", "PSA 10", 900, 860, "for_sale", F],
-  ["Kobe Bryant", "Topps Chrome", "138", 1996, "Base Rookie", "PSA 9", 3100, 2950, "for_sale", B],
-  ["Kobe Bryant", "Skybox Premium", "203", 1996, "Rookie", "PSA 8", 140, 130, "for_sale", F],
-  ["Michael Jordan", "Fleer", "57", 1986, "Rookie", "PSA 6", null, 6800, "pc", B],
-  ["Michael Jordan", "Fleer", "8", 1987, "Sticker", "PSA 8", 780, 750, "for_sale", F],
-  ["Stephen Curry", "Topps Chrome", "101", 2009, "Rookie /999", "BGS 9.5", null, 9500, "pc", O],
-  ["Giannis Antetokounmpo", "Prizm", "290", 2013, "Base Rookie", "PSA 10", 1350, 1300, "sale_or_trade", B],
-  ["Nikola Jokic", "Prizm", "335", 2015, "Base Rookie", "PSA 10", 880, 850, "for_sale", F],
-  ["Isiah Thomas", "Star", "261", 1984, "XRC", "PSA 8", 190, 180, "for_trade", "-"],
+  ["Luka Doncic", "Prizm", "280", 2018, "Silver", "PSA 10", 1380, "sale_or_trade", F],
+  ["Luka Doncic", "Prizm", "280", 2018, "Base", "PSA 10", 245, "for_sale", F],
+  ["Luka Doncic", "Donruss Optic", "177", 2018, "Holo Rated Rookie", "BGS 9.5", 490, "for_sale", F],
+  ["Trae Young", "Prizm", "78", 2018, "Silver", "PSA 10", 230, "for_sale", F],
+  ["Shai Gilgeous-Alexander", "Prizm", "184", 2018, "Silver", "PSA 10", 1800, "sale_or_trade", B],
+  ["Shai Gilgeous-Alexander", "Donruss Optic", "162", 2018, "Rated Rookie", "PSA 9", 150, "for_sale", F],
+  ["Ja Morant", "Prizm", "249", 2019, "Silver", "PSA 10", 295, "for_sale", F],
+  ["Zion Williamson", "Prizm", "248", 2019, "Silver", "PSA 10", 270, "for_trade", F, "traded"],
+  ["Anthony Edwards", "Prizm", "258", 2020, "Silver", "PSA 10", 590, "sale_or_trade", F],
+  ["Anthony Edwards", "Donruss Optic", "151", 2020, "Holo Rated Rookie", "PSA 10", 310, "for_sale", F, "sold"],
+  ["LaMelo Ball", "Prizm", "278", 2020, "Silver", "PSA 10", 180, "for_sale", F],
+  ["Tyrese Haliburton", "Prizm", "262", 2020, "Silver", "PSA 10", 200, "for_sale", F],
+  ["Cade Cunningham", "Prizm", "282", 2021, "Silver", "PSA 10", 320, "sale_or_trade", F],
+  ["Cade Cunningham", "Select", "30", 2021, "Concourse Tie-Dye /25", "BGS 9.5", 2600, "pc", B],
+  ["Cade Cunningham", "National Treasures", "101", 2021, "Rookie Patch Auto /99", "BGS 9", 6200, "pc", O],
+  ["Jalen Duren", "Prizm", "265", 2022, "Silver", "NM", 15, "for_sale", F],
+  ["Ausar Thompson", "Prizm", "140", 2023, "Silver", "NM", 20, "for_sale", F],
+  ["Paolo Banchero", "Prizm", "249", 2022, "Silver", "PSA 10", 140, "for_sale", F],
+  ["Victor Wembanyama", "Prizm", "136", 2023, "Silver", "PSA 10", 740, "sale_or_trade", F],
+  ["Victor Wembanyama", "Prizm", "136", 2023, "Base", "NM", 42, "for_sale", F],
+  ["Victor Wembanyama", "Topps Chrome", "1", 2023, "Refractor", "PSA 10", 400, "for_trade", B],
+  ["LeBron James", "Topps Chrome", "111", 2003, "Base Rookie", "PSA 9", 4000, "sale_or_trade", B],
+  ["LeBron James", "Upper Deck", "301", 2003, "Star Rookie", "PSA 10", 860, "for_sale", F],
+  ["Kobe Bryant", "Topps Chrome", "138", 1996, "Base Rookie", "PSA 9", 2950, "for_sale", B],
+  ["Kobe Bryant", "Skybox Premium", "203", 1996, "Rookie", "PSA 8", 130, "for_sale", F],
+  ["Michael Jordan", "Fleer", "57", 1986, "Rookie", "PSA 6", 6800, "pc", B],
+  ["Michael Jordan", "Fleer", "8", 1987, "Sticker", "PSA 8", 750, "for_sale", F],
+  ["Stephen Curry", "Topps Chrome", "101", 2009, "Rookie /999", "BGS 9.5", 9500, "pc", O],
+  ["Giannis Antetokounmpo", "Prizm", "290", 2013, "Base Rookie", "PSA 10", 1300, "sale_or_trade", B],
+  ["Nikola Jokic", "Prizm", "335", 2015, "Base Rookie", "PSA 10", 850, "for_sale", F],
+  ["Isiah Thomas", "Star", "261", 1984, "XRC", "PSA 8", 180, "for_trade", "-"],
 ];
 
 const GRIDIRON: Row[] = [
-  ["Patrick Mahomes II", "Prizm", "269", 2017, "Base Rookie", "PSA 10", 1500, 1420, "sale_or_trade", B],
-  ["Patrick Mahomes II", "Donruss Optic", "177", 2017, "Rated Rookie", "PSA 10", 1100, 1050, "for_sale", F],
-  ["Josh Allen", "Prizm", "205", 2018, "Base Rookie", "PSA 10", 620, 590, "for_sale", F],
-  ["Lamar Jackson", "Prizm", "212", 2018, "Silver", "PSA 10", 1150, 1100, "sale_or_trade", F],
-  ["Joe Burrow", "Prizm", "307", 2020, "Silver", "PSA 10", 540, 520, "for_sale", F],
-  ["Justin Herbert", "Prizm", "325", 2020, "Base Rookie", "PSA 10", 140, 130, "for_sale", F],
-  ["Jalen Hurts", "Prizm", "343", 2020, "Silver", "PSA 9", 160, 150, "for_trade", F],
-  ["C.J. Stroud", "Prizm", "339", 2023, "Silver", "PSA 10", 290, 275, "for_sale", F],
-  ["Jayden Daniels", "Prizm", "347", 2024, "Silver", "NM", 110, 100, "for_sale", F],
-  ["Caleb Williams", "Prizm", "301", 2024, "Silver", "PSA 10", 260, 245, "sale_or_trade", F],
-  ["Jahmyr Gibbs", "Prizm", "341", 2023, "Silver", "PSA 10", 180, 170, "for_sale", F, "sold"],
-  ["Amon-Ra St. Brown", "Prizm", "390", 2021, "Silver", "PSA 10", 230, 220, "for_sale", F],
-  ["Aidan Hutchinson", "Prizm", "310", 2022, "Silver", "NM", 35, 32, "for_sale", F],
-  ["Barry Sanders", "Score", "257", 1989, "Rookie", "PSA 9", 310, 295, "sale_or_trade", F],
-  ["Barry Sanders", "Topps Traded", "83T", 1989, "Rookie", "PSA 10", 150, 140, "for_sale", F],
-  ["Tom Brady", "Bowman Chrome", "236", 2000, "Rookie", "PSA 9", null, 7800, "pc", B],
-  ["Tom Brady", "Upper Deck", "254", 2000, "Star Rookie", "PSA 8", 420, 400, "for_sale", F],
-  ["Peyton Manning", "Topps Chrome", "165", 1998, "Rookie", "PSA 9", 240, 230, "for_sale", F],
-  ["Walter Payton", "Topps", "148", 1976, "Rookie", "PSA 7", 520, 500, "for_trade", B],
-  ["Shohei Ohtani", "Topps Chrome", "150", 2018, "Rookie Refractor", "PSA 10", 480, 460, "sale_or_trade", F],
-  ["Shohei Ohtani", "Topps Update", "US1", 2018, "Rookie Debut", "PSA 10", 120, 110, "for_sale", F],
-  ["Shohei Ohtani", "Bowman Chrome", "BCP-1", 2018, "Prospect Auto", "BGS 9.5", null, 5200, "pc", O],
-  ["Mike Trout", "Topps Update", "US175", 2011, "Rookie", "PSA 9", 1050, 1000, "sale_or_trade", B],
-  ["Aaron Judge", "Topps Chrome", "169", 2017, "Rookie", "PSA 10", 210, 200, "for_sale", F],
-  ["Julio Rodriguez", "Topps Chrome", "40", 2022, "Rookie Refractor", "PSA 10", 95, 90, "for_sale", F],
-  ["Paul Skenes", "Topps Chrome Update", "USC150", 2024, "Rookie Debut Patch Refractor", "PSA 10", 380, 360, "for_sale", F],
-  ["Derek Jeter", "SP", "279", 1993, "Foil Rookie", "PSA 8", 2100, 2000, "sale_or_trade", B],
-  ["Ken Griffey Jr.", "Upper Deck", "1", 1989, "Star Rookie", "PSA 9", 190, 180, "for_sale", F],
-  ["Ken Griffey Jr.", "Topps Traded Tiffany", "41T", 1989, "Rookie", "PSA 10", null, 2400, "pc", O],
-  ["Riley Greene", "Bowman Chrome", "CPA-RG", 2019, "1st Bowman Auto", "PSA 10", 340, 320, "for_trade", F],
-  ["Tarik Skubal", "Topps Chrome", "165", 2021, "Rookie Refractor", "NM", 60, 55, "for_sale", "-"],
+  ["Patrick Mahomes II", "Prizm", "269", 2017, "Base Rookie", "PSA 10", 1420, "sale_or_trade", B],
+  ["Patrick Mahomes II", "Donruss Optic", "177", 2017, "Rated Rookie", "PSA 10", 1050, "for_sale", F],
+  ["Josh Allen", "Prizm", "205", 2018, "Base Rookie", "PSA 10", 590, "for_sale", F],
+  ["Lamar Jackson", "Prizm", "212", 2018, "Silver", "PSA 10", 1100, "sale_or_trade", F],
+  ["Joe Burrow", "Prizm", "307", 2020, "Silver", "PSA 10", 520, "for_sale", F],
+  ["Justin Herbert", "Prizm", "325", 2020, "Base Rookie", "PSA 10", 130, "for_sale", F],
+  ["Jalen Hurts", "Prizm", "343", 2020, "Silver", "PSA 9", 150, "for_trade", F],
+  ["C.J. Stroud", "Prizm", "339", 2023, "Silver", "PSA 10", 275, "for_sale", F],
+  ["Jayden Daniels", "Prizm", "347", 2024, "Silver", "NM", 100, "for_sale", F],
+  ["Caleb Williams", "Prizm", "301", 2024, "Silver", "PSA 10", 245, "sale_or_trade", F],
+  ["Jahmyr Gibbs", "Prizm", "341", 2023, "Silver", "PSA 10", 170, "for_sale", F, "sold"],
+  ["Amon-Ra St. Brown", "Prizm", "390", 2021, "Silver", "PSA 10", 220, "for_sale", F],
+  ["Aidan Hutchinson", "Prizm", "310", 2022, "Silver", "NM", 32, "for_sale", F],
+  ["Barry Sanders", "Score", "257", 1989, "Rookie", "PSA 9", 295, "sale_or_trade", F],
+  ["Barry Sanders", "Topps Traded", "83T", 1989, "Rookie", "PSA 10", 140, "for_sale", F],
+  ["Tom Brady", "Bowman Chrome", "236", 2000, "Rookie", "PSA 9", 7800, "pc", B],
+  ["Tom Brady", "Upper Deck", "254", 2000, "Star Rookie", "PSA 8", 400, "for_sale", F],
+  ["Peyton Manning", "Topps Chrome", "165", 1998, "Rookie", "PSA 9", 230, "for_sale", F],
+  ["Walter Payton", "Topps", "148", 1976, "Rookie", "PSA 7", 500, "for_trade", B],
+  ["Shohei Ohtani", "Topps Chrome", "150", 2018, "Rookie Refractor", "PSA 10", 460, "sale_or_trade", F],
+  ["Shohei Ohtani", "Topps Update", "US1", 2018, "Rookie Debut", "PSA 10", 110, "for_sale", F],
+  ["Shohei Ohtani", "Bowman Chrome", "BCP-1", 2018, "Prospect Auto", "BGS 9.5", 5200, "pc", O],
+  ["Mike Trout", "Topps Update", "US175", 2011, "Rookie", "PSA 9", 1000, "sale_or_trade", B],
+  ["Aaron Judge", "Topps Chrome", "169", 2017, "Rookie", "PSA 10", 200, "for_sale", F],
+  ["Julio Rodriguez", "Topps Chrome", "40", 2022, "Rookie Refractor", "PSA 10", 90, "for_sale", F],
+  ["Paul Skenes", "Topps Chrome Update", "USC150", 2024, "Rookie Debut Patch Refractor", "PSA 10", 360, "for_sale", F],
+  ["Derek Jeter", "SP", "279", 1993, "Foil Rookie", "PSA 8", 2000, "sale_or_trade", B],
+  ["Ken Griffey Jr.", "Upper Deck", "1", 1989, "Star Rookie", "PSA 9", 180, "for_sale", F],
+  ["Ken Griffey Jr.", "Topps Traded Tiffany", "41T", 1989, "Rookie", "PSA 10", 2400, "pc", O],
+  ["Riley Greene", "Bowman Chrome", "CPA-RG", 2019, "1st Bowman Auto", "PSA 10", 320, "for_trade", F],
+  ["Tarik Skubal", "Topps Chrome", "165", 2021, "Rookie Refractor", "NM", 0, "for_sale", "-"],
 ];
 
 const GRADERS = new Set(["PSA", "BGS", "CGC", "SGC"]);
@@ -182,7 +186,7 @@ function categoryFor(source: CardSource, row: Row): string {
 }
 
 function toImported(source: CardSource, row: Row, i: number): ImportedCard {
-  const [name, set_name, card_number, year, variant, gradeOrCond, ask, market, intent] = row;
+  const [name, set_name, card_number, year, variant, gradeOrCond, market, intent] = row;
   const [first, second] = gradeOrCond.split(" ");
   const graded = GRADERS.has(first);
   return {
@@ -193,14 +197,59 @@ function toImported(source: CardSource, row: Row, i: number): ImportedCard {
     grade: graded ? second : "",
     cert_number: graded ? String(48_000_000 + ((i + 1) * 7919 + name.length * 104_729) % 40_000_000) : "",
     quantity: 1,
-    price_cents: ask === null ? null : ask * 100,
-    market_cents: market * 100,
+    market_cents: market > 0 ? market * 100 : null,
     image_url: "",
     notes: intent === "pc" ? "Personal collection. Not for sale, but happy to show it. Just ask." : "",
     intent,
     external_id: `${source}-${1000 + i}`,
     dedupe_key: `${source}:${1000 + i}`,
   };
+}
+
+/**
+ * A few cards also get a TCGplayer, eBay or Alt figure, so the demo shows several sources on one card without
+ * waiting for a refresh (every other card shows the value from its collection export, the "import" source).
+ * These rows are demo figures, not fetched ones: a real refresh replaces them, and eBay's are only shown for a day.
+ *
+ * COUPLING: src/lib/pricing has no public way to store a quote, so this writes its two tables directly and
+ * rebuilds its private lookup key (lookupKey in src/lib/pricing/index.ts). If that key changes, getQuotes stops
+ * showing these rows; the check at the end says so instead of failing the seed.
+ */
+function seedSourceQuotes(): void {
+  const db = getDb();
+  const hasTables = db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name IN ('card_prices', 'card_price_checks')").get() as { n: number };
+  if (hasTables.n < 2) return void console.log("Source quotes not seeded: the card_prices tables are not in this database.");
+  type Demo = [name: string, variant: string, source: "tcgplayer" | "ebay" | "alt", dollars: number, basis: string, url: string];
+  const DEMO: Demo[] = [
+    ["Alakazam", "Holo Unlimited", "tcgplayer", 42, "Market price, lightly played", "https://www.tcgplayer.com/search/pokemon/product?q=Alakazam%20Base%20Set"],
+    ["Alakazam", "Holo Unlimited", "ebay", 38, "Median of 14 listings", "https://www.ebay.com/sch/i.html?_nkw=Alakazam+Base+Set+1%2F102"],
+    ["Mewtwo", "Holo Unlimited", "tcgplayer", 88, "Market price, near mint", "https://www.tcgplayer.com/search/pokemon/product?q=Mewtwo%20Base%20Set"],
+    ["Mewtwo", "Holo Unlimited", "ebay", 81, "Median of 9 listings", "https://www.ebay.com/sch/i.html?_nkw=Mewtwo+Base+Set+10%2F102"],
+    ["Charizard", "Holo Unlimited", "ebay", 2310, "Median of 6 listings", "https://www.ebay.com/sch/i.html?_nkw=Charizard+Base+Set+4%2F102+PSA+9"],
+    ["Charizard", "Holo Unlimited", "alt", 2195, "Last sale, Nov 2026", "https://app.alt.xyz/browse?query=Charizard%20Base%20Set%20PSA%209"],
+    ["Cade Cunningham", "Silver", "ebay", 92, "Median of 11 listings", "https://www.ebay.com/sch/i.html?_nkw=Cade+Cunningham+Prizm+Silver"],
+  ];
+  const find = db.prepare("SELECT * FROM cards WHERE name = ? AND variant = ?");
+  const check = db.prepare("INSERT OR REPLACE INTO card_price_checks (card_id, source, outcome, lookup_key, checked_at) VALUES (?, ?, 'hit', ?, ?)");
+  const price = db.prepare("INSERT OR REPLACE INTO card_prices (card_id, source, cents, basis, url, fetched_at) VALUES (?, ?, ?, ?, ?, ?)");
+  const at = new Date().toISOString();
+  const ids = new Set<number>();
+  db.transaction(() => {
+    for (const [name, variant, source, dollars, basis, url] of DEMO) {
+      for (const c of find.all(name, variant) as Card[]) {
+        const key = JSON.stringify([
+          norm(c.name), norm(c.category), norm(c.set_name), c.card_number.trim().toLowerCase(), c.year,
+          c.variant.trim().toLowerCase(), norm(c.condition), norm(c.grader), norm(c.grade),
+        ]);
+        check.run(c.id, source, key, at);
+        price.run(c.id, source, dollars * 100, basis, url, at);
+        ids.add(c.id);
+      }
+    }
+  })();
+  const shown = Object.values(getQuotes([...ids])).flat().filter((q) => q.source !== "import").length;
+  console.log(`Seeded ${DEMO.length} demo source quotes on ${ids.size} cards; ${shown} are shown by getQuotes.`);
+  if (shown === 0) console.warn("None of them is shown: the lookup key in src/lib/pricing has probably changed (see seedSourceQuotes).");
 }
 
 function main(): void {
@@ -247,21 +296,21 @@ function main(): void {
       const { cardIds } = saveImport(v.user.id, v.source, v.rows.map((r, i) => toImported(v.source, r, i)));
 
       // Reusable lists
-      const bring = cardIds.filter((_, i) => v.rows[i][9] !== "-" && v.rows[i][9] !== O);
+      const bring = cardIds.filter((_, i) => v.rows[i][8] !== "-" && v.rows[i][8] !== O);
       const showBox = createList(v.user.id, "Everything I bring to shows", bring);
-      createList(v.user.id, "Personal collection", cardIds.filter((_, i) => v.rows[i][8] === "pc"));
-      if (vi === 0) createList(v.user.id, "Trade bait", cardIds.filter((_, i) => v.rows[i][8] === "for_trade" || v.rows[i][8] === "sale_or_trade"));
+      createList(v.user.id, "Personal collection", cardIds.filter((_, i) => v.rows[i][7] === "pc"));
+      if (vi === 0) createList(v.user.id, "Trade bait", cardIds.filter((_, i) => v.rows[i][7] === "for_trade" || v.rows[i][7] === "sale_or_trade"));
 
       // Live show: every card with a location
       const reg = registerForShow(v.user.id, live.id, v.booth, v.blurb);
       for (const loc of [F, B, O]) {
-        addCardsToCase(v.user.id, live.id, cardIds.filter((_, i) => v.rows[i][9] === loc), loc);
+        addCardsToCase(v.user.id, live.id, cardIds.filter((_, i) => v.rows[i][8] === loc), loc);
       }
       const entries = getCase(reg.id);
       for (const e of entries) liveIds.set(`${vi}:${e.name}:${e.variant}`, e.show_card_id);
       for (const status of ["sold", "traded"] as const) {
         const ids = entries
-          .filter((e) => v.rows[cardIds.indexOf(e.id)][10] === status)
+          .filter((e) => v.rows[cardIds.indexOf(e.id)][9] === status)
           .map((e) => e.show_card_id);
         bulkUpdateCase(v.user.id, ids, { status });
       }
@@ -270,7 +319,7 @@ function main(): void {
       if (vi !== 1) {
         registerForShow(v.user.id, upcoming.id, ["A04", "", "B11", "C16"][vi], v.blurb);
         applyListToCase(v.user.id, upcoming.id, showBox.id, F);
-        addCardsToCase(v.user.id, upcoming.id, cardIds.filter((_, i) => v.rows[i][9] === O), O);
+        addCardsToCase(v.user.id, upcoming.id, cardIds.filter((_, i) => v.rows[i][8] === O), O);
       }
     });
 
@@ -311,8 +360,8 @@ function main(): void {
 
     // Two message threads
     const t1 = getOrCreateThread(fan.id, vintage.id, { showCardId: zard });
-    sendMessage(fan.id, t1.id, "Hi! Is the PSA 9 Charizard still available? Any wiggle room on $2,400?");
-    sendMessage(vintage.id, t1.id, "Still here. I could do $2,300 cash, or I'm open to trades for Neo holos.");
+    sendMessage(fan.id, t1.id, "Hi! Is the PSA 9 Charizard still available? I see it going for around $2,250.");
+    sendMessage(vintage.id, t1.id, "Still here. Come by the booth and we can talk numbers. I'm also open to trades for Neo holos.");
     sendMessage(fan.id, t1.id, "I have a PSA 8 Neo Genesis Typhlosion I could bring. Reserved it, see you around 2.");
     sendMessage(vintage.id, t1.id, "Perfect, it's held for you at booth A12. Bring the Typhlosion.");
 
@@ -320,6 +369,8 @@ function main(): void {
     sendMessage(fan.id, t2.id, "I know the Cade RPA is PC and not at the show, but would you ever move it? Could I at least see it sometime?");
     sendMessage(fan.id, t2.id, "Also interested in the Silver Prizm you have on the floor.");
   })();
+
+  seedSourceQuotes();
 
   const count = (t: string) => (db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get() as { n: number }).n;
   console.log(

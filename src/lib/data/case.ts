@@ -215,6 +215,21 @@ export function searchShow(showId: number, filters: ShowSearch = {}): CaseEntry[
     .all(...params, clampLimit(filters.limit, 60), clampOffset(filters.offset)) as CaseEntry[];
 }
 
+/**
+ * Ids of every match for the same filters, in searchShow's order (ignores limit/offset). Light enough to load a
+ * whole show: sorting by market value reads these, orders them, then loads only the page it needs.
+ */
+export function searchShowIds(showId: number, filters: ShowSearch = {}): { show_card_id: number; card_id: number }[] {
+  const { where, params } = showWhere(showId, filters);
+  return getDb()
+    .prepare(
+      `SELECT sc.id AS show_card_id, sc.card_id AS card_id FROM show_cards sc
+       JOIN show_vendors sv ON sv.id = sc.show_vendor_id JOIN cards c ON c.id = sc.card_id
+       WHERE ${where} ${CASE_ORDER}`,
+    )
+    .all(...params) as { show_card_id: number; card_id: number }[];
+}
+
 /** Total matches for the same filters (ignores limit/offset), for pagination. */
 export function countShowSearch(showId: number, filters: ShowSearch = {}): number {
   const { where, params } = showWhere(showId, filters);

@@ -34,8 +34,7 @@ export const collectr: Importer = {
         name: ["product name", ...ALIASES.name],
         variant: ["variance", ...ALIASES.variant],
         // Collectr tracks values, not asking prices. An override is the user's own figure for that value.
-        market: ["price override", "market price", ...ALIASES.market, "price"],
-        price: ["asking price", "list price"],
+        market: ["price override", "market price", ...ALIASES.market],
       },
       refine(card, row) {
         // Someone who keeps a portfolio called "PC" or "For trade" has already told us the intent.

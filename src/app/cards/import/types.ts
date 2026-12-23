@@ -2,7 +2,7 @@ import type { CardSource, Intent } from "@/lib/types";
 
 export interface PreviewRow {
   name: string; category: string; set_name: string; card_number: string; year: number | null; variant: string;
-  condition: string; grader: string; grade: string; quantity: number; price_cents: number | null;
+  condition: string; grader: string; grade: string; quantity: number;
   market_cents: number | null; notes: string;
   /** null when the file does not say, so the default applies. */
   intent: Intent | null;
@@ -19,7 +19,6 @@ export interface ImportPreview {
   newCount: number;
   updateCount: number;
   withNotes: number;
-  withPrice: number;
   withMarket: number;
   withIntent: number;
   warnings: string[];

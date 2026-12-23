@@ -4,9 +4,8 @@ import type { Card } from "@/lib/types";
 const whole = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
 const exact = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 
-/** 125000 -> "$1,250"; 1250 -> "$12.50"; null -> "Ask" */
-export function formatPrice(cents: number | null): string {
-  if (cents === null) return "Ask";
+/** 125000 -> "$1,250"; 1250 -> "$12.50". A missing value is the caller's to word: there is no "Ask". */
+export function formatPrice(cents: number): string {
   return cents % 100 === 0 ? whole.format(cents / 100) : exact.format(cents / 100);
 }
 

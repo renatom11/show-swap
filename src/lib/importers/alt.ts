@@ -23,8 +23,7 @@ export const alt: Importer = {
   parse: (rows) => parseRows(rows, {
     readTitle: true,
     aliases: {
-      market: ["alt value", ...ALIASES.market, "price"],
-      price: ["asking price", "list price", "listing price", "listed price"],
+      market: ["alt value", ...ALIASES.market],
       externalId: ["alt id", "alt asset id", ...ALIASES.externalId],
     },
   }),

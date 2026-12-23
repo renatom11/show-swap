@@ -1,0 +1,78 @@
+import { timeAgo } from "@/app/inbox/_lib/time";
+import { cx } from "@/components/cx";
+import { formatPrice } from "@/components/format";
+import { PRICE_SOURCE_LABEL, type MarketLink, type PriceQuote } from "@/lib/pricing/types";
+
+export interface MarketQuotesProps {
+  /** Every stored quote for the card, best first (getQuotes). */
+  quotes: readonly PriceQuote[];
+  /** Look-up links on each relevant source (marketLinks). Shown even when there are no quotes. */
+  links: readonly MarketLink[];
+  /** The time of this request (nowIso()), for "checked 2 hr ago". Passed in because a component must not read the clock. */
+  now: string;
+  /** Tighter, for the vendor's own edit page. */
+  compact?: boolean;
+  /** Who is reading: changes the one sentence about the price. */
+  audience?: "attendee" | "vendor";
+  headingId?: string;
+  className?: string;
+}
+
+const OUT = "font-bold underline decoration-line-strong decoration-2 underline-offset-4 hover:decoration-ink";
+
+/** "What it's going for": each source's value with how it was worked out, then links to check it yourself. */
+export function MarketQuotes({ quotes, links, now, compact, audience = "attendee", headingId = "market-title", className }: MarketQuotesProps) {
+  const at = Date.parse(now);
+  return (
+    <section aria-labelledby={headingId} className={cx("rounded-xl border border-line bg-surface", compact ? "p-4" : "p-4 md:p-5", className)}>
+      <h2 id={headingId} className={cx("type-title", compact ? "text-lg" : "text-xl")}>What it’s going for</h2>
+      {quotes.length === 0 ? (
+        <p className="mt-2 text-muted">
+          No market value yet. {links.length > 0 ? "None of the sources has a figure for this card so far. You can look it up below." : "None of the sources has a figure for this card so far."}
+        </p>
+      ) : (
+        <ul className="mt-3 divide-y divide-line border-y border-line">
+          {quotes.map((q) => {
+            const checked = timeAgo(q.fetched_at, at);
+            return (
+              <li key={q.source} className="flex items-baseline justify-between gap-x-4 gap-y-0.5 py-2.5">
+                <div className="min-w-0">
+                  <p className="font-bold">
+                    {q.url ? (
+                      <a href={q.url} target="_blank" rel="noopener noreferrer" className={OUT}>
+                        {PRICE_SOURCE_LABEL[q.source]}<span className="sr-only"> (opens in a new tab)</span>
+                      </a>
+                    ) : PRICE_SOURCE_LABEL[q.source]}
+                  </p>
+                  <p className="text-sm text-muted wrap-anywhere">
+                    {[q.basis, checked && `checked ${checked}`].filter(Boolean).join(" · ")}
+                  </p>
+                </div>
+                <p className={cx("type-number shrink-0", compact ? "text-xl" : "text-2xl")}>{formatPrice(q.cents)}</p>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {links.length > 0 && (
+        <div className="mt-3">
+          <h3 className="text-sm font-bold">Check it yourself</h3>
+          <ul className="mt-1 flex flex-wrap gap-x-5 gap-y-1">
+            {links.map((l) => (
+              <li key={`${l.source}:${l.url}`}>
+                <a href={l.url} target="_blank" rel="noopener noreferrer" className={cx(OUT, "inline-flex min-h-11 items-center")}>
+                  {l.label}<span className="sr-only"> (opens in a new tab)</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <p className={cx("text-sm text-muted", links.length > 0 ? "mt-1" : "mt-3")}>
+        {audience === "vendor"
+          ? "These are market references from those sources, shown next to your card. They are not your price: you set that in person at the booth."
+          : "These are market references from those sources, not the vendor’s price. The vendor sets the price in person at the booth."}
+      </p>
+    </section>
+  );
+}

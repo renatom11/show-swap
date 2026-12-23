@@ -47,7 +47,7 @@ export function parseRows(rows: Row[], options: ParseOptions = {}): Omit<ImportR
   }
 
   const copies = new Map<string, number>(); // dedupe key -> how many cards in this file share it
-  const seen = new Map<string, ImportedCard>(); // the same plus price, intent and condition
+  const seen = new Map<string, ImportedCard>(); // the same plus intent and condition
 
   rows.forEach((row, i) => {
     const label = `Row ${rowNumbers.get(row) ?? i + 2}`;
@@ -109,7 +109,6 @@ export function parseRows(rows: Row[], options: ParseOptions = {}): Omit<ImportR
       ...grading,
       cert_number: cert,
       quantity,
-      price_cents: money("price"),
       market_cents: money("market"),
       image_url: /^https?:\/\//i.test(image) ? image : "",
       notes: get("notes"),
@@ -120,18 +119,18 @@ export function parseRows(rows: Row[], options: ParseOptions = {}): Omit<ImportR
     const skip = options.refine?.(card, row);
     if (skip) return void warnings.push(`${label} skipped: ${name} ${skip}`);
 
-    if (card.price_cents === null) {
-      const unread = all("price").find((v) => /[1-9]/.test(v));
-      if (unread) warnings.push(`${label}: could not read the price "${unread.slice(0, 40)}" for ${name}, so it has no price`);
+    if (card.market_cents === null) {
+      const unread = all("market").find((v) => /[1-9]/.test(v));
+      if (unread) warnings.push(`${label}: could not read the value "${unread.slice(0, 40)}" for ${name}, so it has no market value`);
     }
 
-    // Two rows can share a key (same card in two portfolios, or at two prices). Never lose one.
+    // Two rows can share a key (same card in two portfolios). Never lose one.
     const base = dedupeKey(card);
     const n = (copies.get(base) ?? 0) + 1;
     if (n > 1 && card.cert_number) {
       return void warnings.push(`${label} skipped: cert ${card.cert_number} (${name}) is already in this file`);
     }
-    const identity = [base, card.price_cents, card.intent, card.condition].join("|");
+    const identity = [base, card.intent, card.condition].join("|");
     const other = seen.get(identity);
     if (other) {
       other.quantity += card.quantity;

@@ -5,17 +5,19 @@ import { BoothTag } from "@/components/BoothTag";
 import { CardFace } from "@/components/CardFace";
 import { cx } from "@/components/cx";
 import { cardGradeLine, cardSetLine } from "@/components/format";
-import { PriceSticker } from "@/components/PriceSticker";
+import { MarketValue, type MarketValueData } from "@/components/MarketValue";
 import type { Card, CardLocation, ShowCardStatus } from "@/lib/types";
 
 /** Card and CaseEntry rows both fit this. */
 export type CardTileData = Pick<
   Card,
   | "name" | "set_name" | "card_number" | "year" | "variant" | "grader" | "grade" | "condition"
-  | "price_cents" | "image_url" | "category" | "intent"
+  | "image_url" | "category" | "intent"
 >;
 export interface CardTileProps {
   card: CardTileData;
+  /** Headline market value for the card (see marketValues in @/lib/data). Null or left out: "No market value yet". */
+  value?: MarketValueData | null;
   location?: CardLocation;
   /** "available" shows nothing; the others dim the card and show a badge. */
   status?: ShowCardStatus;
@@ -34,7 +36,7 @@ function Name({ name, href }: { name: string; href?: string }) {
 }
 const LINKED = "has-[a:focus-visible]:outline-3 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-focus has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-surface";
 
-export function CardTile({ card, location, status = "available", vendor_name, booth, href, actions, className }: CardTileProps) {
+export function CardTile({ card, value, location, status = "available", vendor_name, booth, href, actions, className }: CardTileProps) {
   const gone = status !== "available";
   // Intent and location no longer mean anything once the card has changed hands.
   const closed = status === "sold" || status === "traded";
@@ -42,7 +44,7 @@ export function CardTile({ card, location, status = "available", vendor_name, bo
   const setLine = cardSetLine(card);
   return (
     <article className={cx("on-surface group relative flex min-w-0 flex-col overflow-hidden rounded-xl border border-line bg-surface", href && LINKED, className)}>
-      <div className="felt relative px-3 pt-3 pb-5">
+      <div className="felt relative px-3 py-3">
         <div className={cx("transition-transform duration-200", gone && "opacity-40 grayscale", href && "group-hover:-translate-y-1")}>
           <CardFace card={card} />
         </div>
@@ -51,12 +53,8 @@ export function CardTile({ card, location, status = "available", vendor_name, bo
             <StatusBadge status={status} className="px-3! py-1! text-base! leading-6!" />
           </span>
         )}
-        <PriceSticker
-          cents={card.price_cents}
-          intent={card.intent}
-          className={cx("absolute right-2 bottom-1.5 -rotate-2 shadow-md", closed && "line-through")}
-        />
       </div>
+      <MarketValue value={value} className={cx(gone && "opacity-70")} />
       <div className="flex flex-1 flex-col gap-2 p-3">
         <div>
           <h3 className="type-title line-clamp-2 text-base wrap-break-word"><Name name={card.name} href={href} /></h3>
@@ -84,7 +82,7 @@ export interface CardRowProps extends CardTileProps {
   leading?: ReactNode;
 }
 /** One line of a dense list. Use inside <Panel padded={false}><ul className="divide-y divide-line"><li>. */
-export function CardRow({ card, location, status = "available", vendor_name, booth, href, actions, leading, className }: CardRowProps) {
+export function CardRow({ card, value, location, status = "available", vendor_name, booth, href, actions, leading, className }: CardRowProps) {
   const gone = status !== "available";
   // Intent and location no longer mean anything once the card has changed hands.
   const closed = status === "sold" || status === "traded";
@@ -96,7 +94,7 @@ export function CardRow({ card, location, status = "available", vendor_name, boo
       <div className="min-w-0 flex-1">
         <div className="flex items-start justify-between gap-3">
           <h3 className="type-title line-clamp-2 min-w-0 text-base wrap-break-word"><Name name={card.name} href={href} /></h3>
-          <PriceSticker cents={card.price_cents} intent={card.intent} size="sm" className={cx("shrink-0", closed && "line-through")} />
+          <MarketValue value={value} layout="stack" className={cx("shrink-0", gone && "opacity-70")} />
         </div>
         {details && <p className="line-clamp-2 text-sm leading-snug text-muted">{details}</p>}
         <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5">

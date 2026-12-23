@@ -2,7 +2,7 @@
 
 export type Field =
   | "name" | "category" | "set" | "number" | "year" | "variant" | "condition"
-  | "grade" | "grader" | "cert" | "quantity" | "price" | "market" | "image" | "notes"
+  | "grade" | "grader" | "cert" | "quantity" | "asking" | "market" | "image" | "notes"
   | "externalId" | "intent" | "forSale" | "forTrade" | "pc" | "sold" | "status" | "watchlist";
 
 export type Aliases = Partial<Record<Field, string[]>>;
@@ -22,10 +22,13 @@ export const ALIASES: Record<Field, string[]> = {
   cert: ["cert number", "cert", "cert no", "certification number", "certification", "certificate number",
     "slab serial", "slab serial number", "slab number", "psa cert"], // not "serial number": usually a print run (10/99),
   quantity: ["quantity", "qty", "count", "copies", "number of copies", "number of cards", "amount owned", "owned"],
-  price: ["asking price", "ask price", "ask", "asking", "list price", "listing price", "listed price", "my price",
-    "sticker price", "sale price", "price"],
+  // ShowSwap has no asking price: the price is set in person at the booth. These headings are claimed here only
+  // so that a vendor's own asking or list price can never be read as a market value. The engine never reads them.
+  asking: ["asking price", "ask price", "ask", "asking", "list price", "listing price", "listed price", "my price",
+    "sticker price", "sale price", "selling price", "sell price", "buy it now", "buy it now price", "bin price"],
+  // A bare "price" in a collection export is what the card is worth, so it is last in line here.
   market: ["market price", "market value", "current value", "estimated value", "est value", "tcg market price",
-    "current price", "value", "fair market value", "fmv", "comp", "comps"],
+    "current price", "value", "fair market value", "fmv", "comp", "comps", "price"],
   image: ["image url", "image", "image link", "photo", "photo url", "picture", "front image", "front image url"],
   notes: ["notes", "note", "comments", "comment"],
   externalId: ["external id", "item id", "card id", "product id", "asset id", "sku", "tcgplayer id"], // not bare "id": often a row number
@@ -63,6 +66,16 @@ export function isCostHeader(header: string): boolean {
     || /\b(basis|pay|payed|roi|gain|gains|loss)\b|\bbuy(ing)?\b(?!\s?(it\s?)?now\b)/.test(text.replace(/[^\p{L}\p{N}]+/gu, " "));
 }
 
+/**
+ * True when a heading says, anywhere, that the column is the vendor's own asking or list price: "Price (asking)",
+ * "Price (Buy It Now)", "List Price USD". Reads the whole heading because normalizeHeader drops parentheses.
+ * Such a column is never a market value.
+ */
+export function isAskingHeader(header: string): boolean {
+  const text = header.normalize("NFKD").replace(/[\p{M}\p{Cf}]/gu, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ");
+  return /\b(ask|asking|list|listed|listing|sticker|sale|sell|selling|bin|buy (it )?now)\b/.test(text);
+}
+
 /** "Market Price (As of 2026-12-01)" -> "market price"; "Card #" -> "card number". */
 export function normalizeHeader(header: string): string {
   return stripParentheses(header).replace(/#/g, " number ").toLowerCase()
@@ -73,14 +86,15 @@ export function normalizeHeader(header: string): string {
 const NEVER_PARTIAL =
   /\b(cost|paid|purchase|purchased|bought|buy|acquired|invested|investment|sold|date|profit|loss|gain|roi|change|tax|fee|fees|shipping|total|pop|population|id|currency|email|team|file|store|portfolio|user|owner|seller|buyer|binder|folder|list|location|high|low|average|avg|last|code)\b/;
 const PARTIAL_FIELDS: Field[] = ["name", "category", "set", "number", "year", "variant", "condition", "grade",
-  "grader", "cert", "quantity", "price", "market", "image", "notes"];
+  "grader", "cert", "quantity", "asking", "market", "image", "notes"];
 
 export type ColumnMap = Partial<Record<Field, string[]>>;
 
 /**
  * For each field, the matching columns in priority order. Exact (normalized) synonyms win; leftover
  * columns are then matched when they contain a synonym as a whole phrase, longest synonym first.
- * Columns about what the vendor paid are never mapped, whatever the importer asks for.
+ * Columns about what the vendor paid are never mapped, whatever the importer asks for, and a column that is the
+ * vendor's asking price is never the market value.
  */
 export function mapColumns(headers: string[], overrides: Aliases = {}): ColumnMap {
   const aliases = { ...ALIASES, ...overrides };
@@ -105,6 +119,11 @@ export function mapColumns(headers: string[], overrides: Aliases = {}): ColumnMa
       }
     }
     if (best) (map[best.field] ??= []).push(header);
+  }
+
+  if (map.market) {
+    map.market = map.market.filter((h) => !isAskingHeader(h));
+    if (!map.market.length) delete map.market;
   }
 
   // Next to a real name column ("Player / Character"), a "Product" column means the set, not the card.

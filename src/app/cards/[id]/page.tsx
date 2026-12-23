@@ -4,8 +4,9 @@ import { notFound } from "next/navigation";
 import { CardFace } from "@/components/CardFace";
 import { Notice, PageHeader } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { getCard } from "@/lib/data";
-import { cardTitle } from "@/lib/format";
+import { MarketQuotes } from "@/components/MarketQuotes";
+import { cardMarket, getCard } from "@/lib/data";
+import { cardTitle, nowIso } from "@/lib/format";
 import { CardForm, DeleteCardForm } from "../_components/CardForm";
 import { SOURCE_LABEL, toId, type RouteProps } from "../_lib/options";
 
@@ -22,6 +23,7 @@ export default async function EditCardPage({ params }: RouteProps<"id">) {
   const card = getCard(toId(id) ?? 0);
   // Someone else's card looks the same as a missing one.
   if (!card || card.owner_id !== user.id) notFound();
+  const market = cardMarket(card);
   return (
     <div className="page-narrow">
       <p className="mb-3 text-sm"><Link href="/cards" className="font-bold underline underline-offset-4">My cards</Link></p>
@@ -30,10 +32,11 @@ export default async function EditCardPage({ params }: RouteProps<"id">) {
         <div className="felt w-24 shrink-0 rounded-lg p-2"><CardFace card={card} compact /></div>
         {card.source !== "manual" && (
           <Notice className="min-w-0 flex-1 text-sm">
-            Imported from {SOURCE_LABEL[card.source]}. When you import again, the card’s details and market value are refreshed. Your price, note and for-sale choice stay as you set them here.
+            Imported from {SOURCE_LABEL[card.source]}. When you import again, the card’s details and market value are refreshed. Your note and for-sale choice stay as you set them here.
           </Notice>
         )}
       </div>
+      <MarketQuotes quotes={market.quotes} links={market.links} now={nowIso()} compact audience="vendor" className="mb-6" />
       <CardForm key={card.updated_at} card={card} />
       <div className="mt-8"><DeleteCardForm card={{ id: card.id, name: card.name }} /></div>
     </div>

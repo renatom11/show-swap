@@ -64,36 +64,50 @@ describe("saveImport", () => {
     expect(countMyCards(vendor.id)).toBe(2);
   });
 
-  it("refreshes platform fields but keeps the vendor's intent, price and notes", () => {
+  it("refreshes platform fields but keeps the vendor's intent and notes", () => {
     const { cardIds } = saveImport(vendor.id, "collectr", [
-      imported({ name: "Charizard", dedupe_key: "k1", market_cents: 50_000, quantity: 1, price_cents: null, notes: "" }),
-      imported({ name: "Pikachu", dedupe_key: "k2", market_cents: 1_000, price_cents: 1_200, notes: "from export" }),
+      imported({ name: "Charizard", dedupe_key: "k1", market_cents: 50_000, quantity: 1, notes: "" }),
+      imported({ name: "Pikachu", dedupe_key: "k2", market_cents: 1_000, notes: "from export" }),
     ]);
     const [zard, pika] = cardIds;
-    updateCard(vendor.id, zard, { intent: "pc", price_cents: 65_000, notes: "Childhood copy" });
+    updateCard(vendor.id, zard, { intent: "pc", notes: "Childhood copy" });
 
     saveImport(vendor.id, "collectr", [
       imported({
         name: "Charizard", dedupe_key: "k1", market_cents: 72_000, quantity: 2, grader: "PSA", grade: "9",
-        image_url: "https://img.example/zard.jpg", price_cents: 40_000, notes: "platform note", intent: "for_sale",
+        image_url: "https://img.example/zard.jpg", notes: "platform note", intent: "for_sale",
       }),
-      imported({ name: "Pikachu", dedupe_key: "k2", market_cents: null, price_cents: 900, notes: "changed" }),
+      imported({ name: "Pikachu", dedupe_key: "k2", market_cents: null, notes: "changed" }),
     ]);
 
     expect(getCard(zard)).toMatchObject({
       market_cents: 72_000, quantity: 2, grader: "PSA", grade: "9", image_url: "https://img.example/zard.jpg",
-      intent: "pc", price_cents: 65_000, notes: "Childhood copy",
+      intent: "pc", notes: "Childhood copy",
     });
-    // Existing price/notes win; a missing market value does not wipe the old one.
-    expect(getCard(pika)).toMatchObject({ market_cents: 1_000, price_cents: 1_200, notes: "from export" });
+    // Existing notes win; a missing market value does not wipe the old one.
+    expect(getCard(pika)).toMatchObject({ market_cents: 1_000, notes: "from export" });
   });
 
-  it("takes price and intent from the file on first import only", () => {
+  it("takes intent from the file on first import only", () => {
     const { cardIds } = saveImport(vendor.id, "alt", [imported({ name: "Luka", dedupe_key: "a", intent: "for_trade" })]);
-    expect(getCard(cardIds[0])).toMatchObject({ intent: "for_trade", price_cents: null, source: "alt" });
-    // "Ask" is a choice the vendor made (or left): a later import must not put a price on the card.
-    saveImport(vendor.id, "alt", [imported({ name: "Luka", dedupe_key: "a", price_cents: 9_900, intent: "pc" })]);
-    expect(getCard(cardIds[0])).toMatchObject({ intent: "for_trade", price_cents: null });
+    expect(getCard(cardIds[0])).toMatchObject({ intent: "for_trade", source: "alt" });
+    saveImport(vendor.id, "alt", [imported({ name: "Luka", dedupe_key: "a", intent: "pc" })]);
+    expect(getCard(cardIds[0])).toMatchObject({ intent: "for_trade" });
+  });
+
+  it("never stores an asking price, even when a caller sneaks one in", () => {
+    const priceOf = (id: number) => (getCard(id) as unknown as { price_cents: number | null }).price_cents;
+    const sneaky = { ...imported({ name: "Mew", dedupe_key: "m", market_cents: 4_000 }), price_cents: 9_900 };
+    const [id] = saveImport(vendor.id, "generic", [sneaky]).cardIds;
+    expect(priceOf(id)).toBeNull();
+    saveImport(vendor.id, "generic", [sneaky]);
+    expect(priceOf(id)).toBeNull();
+
+    const made = createCard(vendor.id, { name: "Mewtwo", price_cents: 100 } as Parameters<typeof createCard>[1]);
+    expect(priceOf(made.id)).toBeNull();
+    updateCard(vendor.id, made.id, { name: "Mewtwo", price_cents: 100 } as Parameters<typeof updateCard>[2]);
+    expect(priceOf(made.id)).toBeNull();
+    expect(getCard(made.id)).toMatchObject({ name: "Mewtwo", market_cents: null });
   });
 
   it("scopes the key to owner and source, and falls back to a field key when dedupe_key is empty", () => {
@@ -111,7 +125,7 @@ describe("saveImport", () => {
 
 describe("ownership", () => {
   it("cards", () => {
-    const card = createCard(vendor.id, { name: "Charizard", price_cents: 100 });
+    const card = createCard(vendor.id, { name: "Charizard" });
     expect(() => updateCard(vendor2.id, card.id, { name: "Mine now" })).toThrow(NotAllowedError);
     expect(() => deleteCard(vendor2.id, card.id)).toThrow(NotAllowedError);
     expect(() => bulkSetIntent(vendor2.id, [card.id], "pc")).toThrow(NotAllowedError);
@@ -267,7 +281,7 @@ describe("reservations", () => {
   let showCardId: number;
   beforeEach(() => {
     registerForShow(vendor.id, show.id, "A1", "");
-    const card = createCard(vendor.id, { name: "Charizard", set_name: "Base Set", year: 1999, grader: "PSA", grade: "9", price_cents: 250_000 });
+    const card = createCard(vendor.id, { name: "Charizard", set_name: "Base Set", year: 1999, grader: "PSA", grade: "9" });
     addCardsToCase(vendor.id, show.id, [card.id]);
     showCardId = getCase(listVendors(show.id)[0].id)[0].show_card_id;
   });

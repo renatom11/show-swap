@@ -10,11 +10,12 @@ import { VendorCard } from "@/components/VendorCard";
 import { Button, EmptyState, Panel } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
 import {
-  INTENTS, LOCATIONS, countShowSearch, getRegistration, getShowBySlug, listShowCategories, listVendors, searchShow,
+  INTENTS, LOCATIONS, VALUE_SORTS, getRegistration, getShowBySlug, listShowCategories, listVendors, searchShowPage, type ValueSort,
 } from "@/lib/data";
 import { formatDateRange, showPhase } from "@/lib/format";
 import type { CardLocation, Intent } from "@/lib/types";
 import { one } from "../../_lib/form";
+import { refreshPricesLater } from "../../_lib/prices";
 import { ChipRow, type Chip } from "../_components/Chips";
 
 type Props = {
@@ -58,18 +59,27 @@ export default async function ShowPage({ params, searchParams }: Props) {
   const category = categories.find((c) => c.category.toLowerCase() === one(sp.category).trim().toLowerCase())?.category ?? "";
   const intent = (INTENTS as readonly string[]).includes(one(sp.intent)) ? (one(sp.intent) as Intent) : undefined;
   const location = (LOCATIONS as readonly string[]).includes(one(sp.location)) ? (one(sp.location) as CardLocation) : undefined;
+  const sort = (VALUE_SORTS as readonly string[]).includes(one(sp.sort)) ? (one(sp.sort) as ValueSort) : undefined;
   const filters = { q, category, intent, location };
   const filtered = Boolean(category || intent || location);
+  // Sorting alone is not a search: the vendors stay on the page.
   const searching = Boolean(q) || filtered;
 
-  const total = countShowSearch(show.id, filters);
+  // One page of cards and their market values, in a fixed number of queries whatever the order.
+  const wanted = Math.max(1, Number.parseInt(one(sp.page), 10) || 1);
+  let found = searchShowPage(show.id, { ...filters, limit: PAGE_SIZE, offset: (wanted - 1) * PAGE_SIZE }, sort);
+  const total = found.total;
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const page = Math.min(pages, Math.max(1, Number.parseInt(one(sp.page), 10) || 1));
-  const entries = searchShow(show.id, { ...filters, limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE });
+  const page = Math.min(pages, wanted);
+  // Asked for a page past the end: show the last one.
+  if (page !== wanted) found = searchShowPage(show.id, { ...filters, limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE }, sort);
+  const { entries, values } = found;
   const vendors = searching ? [] : listVendors(show.id);
+  // Check the sources for these cards after the page has gone out. Values that are still fresh are skipped.
+  refreshPricesLater(entries.map((e) => e.id));
 
-  const href = (patch: Partial<Record<"q" | "category" | "intent" | "location" | "page", string>>) => {
-    const next = { q, category, intent: intent ?? "", location: location ?? "", page: "", ...patch };
+  const href = (patch: Partial<Record<"q" | "category" | "intent" | "location" | "sort" | "page", string>>) => {
+    const next = { q, category, intent: intent ?? "", location: location ?? "", sort: sort ?? "", page: "", ...patch };
     const qs = new URLSearchParams(Object.entries(next).filter(([, v]) => v));
     return qs.size ? `${base}?${qs}` : base;
   };
@@ -86,6 +96,12 @@ export default async function ShowPage({ params, searchParams }: Props) {
     ...LOCATIONS.map((l) => ({ key: l, label: LOCATION_SHORT[l], href: href({ location: l }) })),
   ];
 
+  const sortChips: Chip[] = [
+    { key: "", label: "Available first, A to Z", href: href({ sort: "" }) },
+    { key: "high", label: "Market value: high to low", href: href({ sort: "high" }) },
+    { key: "low", label: "Market value: low to high", href: href({ sort: "low" }) },
+  ];
+
   const place = [show.venue, [show.city, show.region].filter(Boolean).join(", ")].filter(Boolean).join(" · ");
   const copy = {
     live: { ask: "Is this card at the show?", vendors: "Vendors on the floor", cards: "What’s here right now", lede: "Search every case on the floor, including what’s behind the table." },
@@ -96,12 +112,14 @@ export default async function ShowPage({ params, searchParams }: Props) {
   if (category) hiddenParams.category = category;
   if (intent) hiddenParams.intent = intent;
   if (location) hiddenParams.location = location;
+  if (sort) hiddenParams.sort = sort;
 
   const filterBar = (
     <div className="space-y-2 md:space-y-3">
       {categories.length > 1 && <ChipRow label="Category" chips={categoryChips} current={category} />}
       <ChipRow label="Intent" chips={intentChips} current={intent ?? ""} />
       <ChipRow label="Where" chips={locationChips} current={location ?? ""} />
+      <ChipRow label="Sort" chips={sortChips} current={sort ?? ""} />
     </div>
   );
   const grid = (
@@ -110,6 +128,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
         <li key={e.show_card_id} className="flex min-w-0">
           <CardTile
             card={e}
+            value={values[e.id]}
             location={e.location}
             status={e.status}
             vendor_name={e.vendor_name}
@@ -240,7 +259,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
             <section aria-labelledby="cards-title" className="mt-10 md:mt-14">
               <h2 id="cards-title" className="type-title text-xl md:text-2xl">{copy.cards}</h2>
               <p className="mt-1 mb-4 text-muted">
-                {plural(total, "card")} across {plural(vendors.length, "case")}. Each one shows the booth to walk to.
+                {plural(total, "card")} across {plural(vendors.length, "case")}. Each one shows the booth to walk to and what the card is going for on the market. The price is the vendor’s to name, in person.
               </p>
               {total === 0 ? (
                 <EmptyState title="No cards posted yet">Vendors have signed up but haven’t filled their cases. Check back closer to the show.</EmptyState>

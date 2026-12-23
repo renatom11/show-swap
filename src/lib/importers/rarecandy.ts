@@ -21,8 +21,7 @@ export const rarecandy: Importer = {
   detect: (headers) => (headers.some((h) => /\brare ?candy\b/.test(normalizeHeader(h))) ? 0.9 : 0),
   parse: (rows) => parseRows(rows, {
     aliases: {
-      market: ["rare candy price", "rare candy value", ...ALIASES.market, "price"],
-      price: ["asking price", "list price", "listing price"],
+      market: ["rare candy price", "rare candy value", ...ALIASES.market],
       externalId: ["rare candy id", ...ALIASES.externalId],
     },
   }),

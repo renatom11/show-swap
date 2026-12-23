@@ -4,9 +4,10 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import {
-  LOCATIONS, ValidationError, applyListToCase, createList, deleteList, getShow, removeCardsFromList, renameList,
+  LOCATIONS, ValidationError, applyListToCase, createList, deleteList, getList, getShow, removeCardsFromList, renameList,
 } from "@/lib/data";
 import { plural } from "@/components/format";
+import { refreshPricesLater } from "../../_lib/prices";
 import { oneOf, toId, toIds, type ActionResult, type FormState } from "../_lib/options";
 import { SIGNED_OUT, failure, str, typedValues } from "../_lib/server";
 
@@ -73,6 +74,7 @@ export async function applyListAtShowAction(listId: number, _prev: FormState, fo
     const show = getShow(showId);
     if (!show) throw new ValidationError("That show is no longer listed");
     const r = applyListToCase(user.id, showId, toId(listId) ?? 0, location);
+    refreshPricesLater(getList(user.id, toId(listId) ?? 0).cards.map((c) => c.id));
     target = `/my-shows/${show.slug}?added=${r.added}&skipped=${r.alreadyInCase}&sold=${r.skippedSold}`;
   } catch (e) {
     return { error: failure(e).message, values: typedValues(form) };

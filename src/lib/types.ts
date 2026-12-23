@@ -28,7 +28,7 @@ export interface Show {
 export interface Card {
   id: number; owner_id: number; name: string; category: string; set_name: string; card_number: string;
   year: number | null; variant: string; condition: string; grader: string; grade: string; cert_number: string;
-  quantity: number; price_cents: number | null; market_cents: number | null; image_url: string; notes: string;
+  quantity: number; market_cents: number | null; image_url: string; notes: string;
   intent: Intent; source: CardSource; external_id: string; dedupe_key: string; created_at: string; updated_at: string;
 }
 export interface CardList { id: number; owner_id: number; name: string; created_at: string }

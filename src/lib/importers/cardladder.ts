@@ -32,8 +32,7 @@ export const cardladder: Importer = {
       name: ["player", "subject", ...ALIASES.name],
       variant: ["variation", ...ALIASES.variant],
       externalId: ["ladder id", ...ALIASES.externalId],
-      market: ["current value", "estimated value", ...ALIASES.market, "price"],
-      price: ["asking price", "list price"],
+      market: ["current value", "estimated value", ...ALIASES.market],
     },
   }),
 };

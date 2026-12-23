@@ -9,12 +9,14 @@ import { CardFace } from "@/components/CardFace";
 import { CardTile } from "@/components/CardTile";
 import { cx } from "@/components/cx";
 import { cardGradeLine, cardSetLine } from "@/components/format";
-import { PriceSticker } from "@/components/PriceSticker";
+import { MarketQuotes } from "@/components/MarketQuotes";
+import { MarketValue } from "@/components/MarketValue";
 import { Badge, Button, type BadgeTone } from "@/components/ui";
 import { VendorCard } from "@/components/VendorCard";
 import { getCurrentUser } from "@/lib/auth";
-import { getCase, getCaseEntry, getShowBySlug, getVendor } from "@/lib/data";
-import { cardTitle, formatMoney } from "@/lib/format";
+import { refreshPricesLater } from "@/app/_lib/prices";
+import { cardMarket, getCase, getCaseEntry, getShowBySlug, getVendor, marketValues } from "@/lib/data";
+import { cardTitle, nowIso } from "@/lib/format";
 import { INTENT_LABEL, type CaseEntry, type Intent } from "@/lib/types";
 import { CardActions } from "./_components/CardActions";
 
@@ -43,12 +45,13 @@ function locationText({ location, booth }: CaseEntry): string {
   return "Not at the show: available by arrangement";
 }
 
-function intentText({ intent, price_cents }: CaseEntry): string {
-  const price = price_cents === null ? null : formatMoney(price_cents);
+/** What to do about it. Never a price: that is named at the booth. */
+function intentText({ intent, booth }: CaseEntry): string {
+  const at = booth ? `at booth ${booth}` : "at the booth";
   switch (intent) {
-    case "for_sale": return price ? `Asking ${price}` : "Ask the vendor for a price";
-    case "for_trade": return price ? `Valued at ${price} in a trade` : "Offer the vendor a trade";
-    case "sale_or_trade": return price ? `Asking ${price}, or offer a trade` : "Ask for a price or offer a trade";
+    case "for_sale": return `Ask the vendor for their price ${at}`;
+    case "for_trade": return "The vendor wants a trade, not cash: bring something to offer";
+    case "sale_or_trade": return `Ask for their price ${at}, or offer a trade`;
     case "pc": return "Not for sale, but the vendor is happy to show it";
   }
 }
@@ -64,9 +67,14 @@ export default async function CardPage({ params }: PageProps<"/shows/[slug]/card
   const gone = entry.status === "sold" || entry.status === "traded";
   const grade = cardGradeLine(entry);
   const caseHref = `/shows/${show.slug}/vendors/${entry.show_vendor_id}`;
-  const others = getCase(entry.show_vendor_id).filter(
-    (e) => e.show_card_id !== entry.show_card_id && e.status !== "sold" && e.status !== "traded",
-  );
+  const others = getCase(entry.show_vendor_id)
+    .filter((e) => e.show_card_id !== entry.show_card_id && e.status !== "sold" && e.status !== "traded")
+    .slice(0, 5);
+  // Every quote for this card, and one bulk read for the tiles under it.
+  const market = cardMarket(entry);
+  const values = marketValues([entry.id, ...others.map((e) => e.id)]);
+  // Check the sources after the page has gone out. Values that are still fresh are skipped.
+  refreshPricesLater([entry.id, ...others.map((e) => e.id)]);
   const facts = [
     ["Condition", entry.grader ? entry.condition : ""],
     ["Cert number", entry.cert_number],
@@ -90,7 +98,7 @@ export default async function CardPage({ params }: PageProps<"/shows/[slug]/card
             <h1 className="type-display text-3xl wrap-anywhere md:text-5xl">{entry.name}</h1>
             <p className="mt-2 text-lg text-muted wrap-anywhere">{cardSetLine(entry)}</p>
             {grade && <p className="text-lg font-bold">{grade}</p>}
-            <PriceSticker cents={entry.price_cents} intent={entry.intent} size="lg" className={cx("mt-4", gone && "line-through")} />
+            <MarketValue value={values[entry.id]} layout="block" className="mt-4" />
           </div>
 
           {gone ? (
@@ -123,6 +131,8 @@ export default async function CardPage({ params }: PageProps<"/shows/[slug]/card
             </div>
           )}
 
+          <MarketQuotes quotes={market.quotes} links={market.links} now={nowIso()} />
+
           <VendorCard name={entry.vendor_name} booth={entry.booth} blurb={vendor?.blurb} href={caseHref} />
           <CardActions entry={entry} show={show} user={user} />
         </div>
@@ -135,10 +145,11 @@ export default async function CardPage({ params }: PageProps<"/shows/[slug]/card
             <Button href={caseHref} variant="secondary" size="sm">See the whole case</Button>
           </div>
           <div className="card-grid">
-            {others.slice(0, 5).map((e, i) => (
+            {others.map((e, i) => (
               <CardTile
                 key={e.show_card_id}
                 card={e}
+                value={values[e.id]}
                 location={e.location}
                 status={e.status}
                 href={`/shows/${show.slug}/cards/${e.show_card_id}`}

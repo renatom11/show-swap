@@ -66,7 +66,7 @@ describe("collectr", () => {
   it("maps fields", () => {
     expect(find(r, "Charizard")[0]).toMatchObject({
       category: "Pokemon", set_name: "Base Set", card_number: "4/102", variant: "Unlimited Holofoil", condition: "",
-      grader: "PSA", grade: "8", quantity: 1, price_cents: null, market_cents: 123450,
+      grader: "PSA", grade: "8", quantity: 1, market_cents: 123450,
     });
     expect(find(r, "Umbreon")[0]).toMatchObject({ condition: "NM", grader: "", quantity: 2, notes: 'Clean corners, "pack fresh"' });
     expect(find(r, "Ragavan")[0]).toMatchObject({ category: "Magic", variant: "", condition: "MP", quantity: 3 });
@@ -91,7 +91,7 @@ describe("cardladder", () => {
   it("maps fields and splits the grade out of Condition", () => {
     expect(r.cards[0]).toMatchObject({
       name: "Cade Cunningham", year: 2021, variant: "Silver", card_number: "282", category: "Basketball", condition: "",
-      grader: "PSA", grade: "10", cert_number: "64210987", external_id: "CL-88121", market_cents: 115000, price_cents: null,
+      grader: "PSA", grade: "10", cert_number: "64210987", external_id: "CL-88121", market_cents: 115000,
     });
     expect(find(r, "Luka")[0]).toMatchObject({ year: 2018, variant: "", grader: "BGS", grade: "9.5" });
     expect(find(r, "Pikachu")[0]).toMatchObject({ grader: "", grade: "", condition: "", quantity: 2 });
@@ -112,7 +112,7 @@ describe("alt", () => {
   it("maps fields, keeping leading zeros in certs", () => {
     expect(r.cards[0]).toMatchObject({
       name: "LeBron James", grader: "BGS", grade: "9.5", cert_number: "0009876543", market_cents: 1450000,
-      price_cents: null, intent: "for_sale", image_url: "https://example.com/lebron.jpg",
+      intent: "for_sale", image_url: "https://example.com/lebron.jpg",
     });
     expect(find(r, "Charizard")[0]).toMatchObject({ cert_number: "00456789", intent: "pc", market_cents: null, image_url: "" });
     expect(find(r, "Mahomes")[0]).toMatchObject({ grade: "10", intent: "sale_or_trade" });
@@ -129,7 +129,7 @@ describe("rarecandy", () => {
   it("maps fields; the bare price is a market value", () => {
     expect(r.source).toBe("rarecandy");
     expect(r.cards).toHaveLength(7);
-    expect(r.cards[0]).toMatchObject({ card_number: "238/191", condition: "NM", market_cents: 31240, price_cents: null });
+    expect(r.cards[0]).toMatchObject({ card_number: "238/191", condition: "NM", market_cents: 31240 });
     expect(find(r, "リザードン")[0]).toMatchObject({ grader: "PSA", grade: "10", condition: "" });
     expect(find(r, "Mewtwo")[0]).toMatchObject({ grader: "CGC", grade: "5.5", market_cents: null });
   });
@@ -144,9 +144,25 @@ describe("generic", () => {
   it("skips title lines and maps loose headers", () => {
     expect(r.cards[0]).toMatchObject({
       name: "Victor Wembanyama", card_number: "136", category: "Basketball", year: 2023, grader: "PSA", grade: "10",
-      price_cents: 37500, market_cents: null, intent: "for_trade",
+      market_cents: null, intent: "for_trade",
     });
-    expect(find(r, "Blastoise")[0].price_cents).toBe(120050);
+  });
+  it("never imports the vendor's own asking price", () => {
+    // The fixture has a "My Price" column: $375 and "1.200,50".
+    expect(r.cards.every((c) => c.market_cents === null && !("price_cents" in c))).toBe(true);
+    expect(JSON.stringify(r.cards)).not.toMatch(/375|1200|120050/);
+    for (const h of ["Asking Price", "Ask", "List Price", "Listing Price (USD)", "My Price", "Sticker Price", "Sale Price",
+      "Price (asking)", "Price (Buy It Now)", "BIN Price", "Selling Price"]) {
+      const { cards } = importCsv(`Name,Set,"${h}"\nMew,Fossil,300`);
+      expect(cards[0], h).toMatchObject({ name: "Mew", market_cents: null });
+      expect(JSON.stringify(cards), h).not.toContain("300");
+    }
+  });
+  it("reads a plain Price column as market value, next to an asking price or not", () => {
+    expect(importCsv("Name,Price\nMew,45").cards[0].market_cents).toBe(4500);
+    expect(importCsv("Name,Price (USD)\nMew,45.50").cards[0].market_cents).toBe(4550);
+    expect(importCsv("Name,Asking Price,Price\nMew,60,45").cards[0].market_cents).toBe(4500);
+    expect(importCsv("Name,Asking Price,Market Value\nMew,60,45").cards[0].market_cents).toBe(4500);
   });
   it("merges repeated rows and skips nameless or zero-quantity ones", () => {
     expect(find(r, "Skenes").map((c) => c.quantity)).toEqual([3]);
@@ -170,7 +186,7 @@ describe("generic", () => {
 describe("every importer", () => {
   it.each(IMPORTERS.map((i) => i.source))("%s never exposes what the vendor paid", (source) => {
     const csv = "Name,Purchase Price,Average Cost Paid,Investment,Total Cost,Cost Basis,Paid\nMew,111,111,111,111,111,111";
-    expect(importCsv(csv, source).cards[0]).toMatchObject({ price_cents: null, market_cents: null });
+    expect(importCsv(csv, source).cards[0]).toMatchObject({ market_cents: null });
     expect(JSON.stringify(importCsv(csv, source).cards)).not.toContain("111");
   });
 
@@ -194,11 +210,11 @@ describe("what the vendor paid", () => {
     "(Cost) Price", "Price (USD) (paid)", "Market Value (Purchase)", "Asking Price (my cost)", "Price (Paid", "Price (Pa\u200bid)"];
   it.each(IMPORTERS.flatMap((i) => COST.map((h) => [i.source, h] as const)))("%s skips %j", (source, heading) => {
     const { cards } = importCsv(`Name,Set,"${heading}"\nMew,Fossil,300`, source);
-    expect(cards[0]).toMatchObject({ name: "Mew", price_cents: null, market_cents: null });
+    expect(cards[0]).toMatchObject({ name: "Mew", market_cents: null });
     expect(JSON.stringify(cards)).not.toContain("300");
   });
-  it("still reads the real price beside it", () => {
-    expect(importCsv("Name,Price (Paid),Price (USD)\nMew,300,450").cards[0].price_cents).toBe(45000);
+  it("still reads the market value beside it", () => {
+    expect(importCsv("Name,Price (Paid),Price (USD)\nMew,300,450").cards[0].market_cents).toBe(45000);
   });
   it("does not mistake other headings for a cost", () => {
     for (const h of ["Price (USD)", "Market Price (As of 2026-12-01)", "Price (Buy It Now)", "Card #", "Set (Expansion)"]) {
@@ -221,11 +237,11 @@ describe("keys for raw cards", () => {
   });
 });
 
-describe("unreadable prices", () => {
+describe("unreadable values", () => {
   it("are reported, not guessed", () => {
     const r = importCsv("Name,Price\nMew,$45-50");
-    expect(r.cards[0].price_cents).toBeNull();
-    expect(r.warnings).toEqual(['Row 2: could not read the price "$45-50" for Mew, so it has no price']);
+    expect(r.cards[0].market_cents).toBeNull();
+    expect(r.warnings).toEqual(['Row 2: could not read the value "$45-50" for Mew, so it has no market value']);
   });
 });
 
@@ -253,11 +269,11 @@ describe("hostile files", () => {
   it("keeps headings unique when one already ends in a number", () => {
     expect(parseCsv("a 2,a,a,a\n1").headers).toEqual(["a 2", "a", "a 3", "a 4"]);
   });
-  it("numbers 10,000 copies at different prices", () => {
+  it("adds up 10,000 rows of one card, whatever value each row gives", () => {
     const text = `Name,Price\n${Array.from({ length: 10_000 }, (_, i) => `Mew,${i + 1}`).join("\n")}`;
     const { cards } = timed(() => importCsv(text));
-    expect(new Set(cards.map((c) => c.dedupe_key)).size).toBe(10_000);
-    expect(cards[9_999].dedupe_key).toBe(`${cards[0].dedupe_key}#10000`);
+    expect(cards).toHaveLength(1);
+    expect(cards[0]).toMatchObject({ quantity: 10_000, market_cents: 100 });
   });
   it("ignores a column with an endless heading", () => {
     const parens = "(".repeat(100_000);
@@ -268,7 +284,7 @@ describe("hostile files", () => {
     expect(timed(() => isCostHeader(parens))).toBe(false);
   });
   it("does not publish a cost column whose heading hides it past the limit", () => {
-    expect(importCsv(`Name,Set,Price (${" ".repeat(200)}paid)\nMew,Fossil,300`).cards[0].price_cents).toBeNull();
+    expect(importCsv(`Name,Set,Price (${" ".repeat(200)}paid)\nMew,Fossil,300`).cards[0].market_cents).toBeNull();
   });
   it("refuses more than 50,000 rows", () => {
     const refused = [expect.stringContaining("more than 50,000 rows")];

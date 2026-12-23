@@ -8,12 +8,12 @@ import { LocationBadge, StatusBadge } from "@/components/badges";
 import { BoothTag } from "@/components/BoothTag";
 import { CardFace } from "@/components/CardFace";
 import { cx } from "@/components/cx";
-import { PriceSticker } from "@/components/PriceSticker";
+import { MarketValue } from "@/components/MarketValue";
 import { Badge } from "@/components/ui";
 import { getCurrentUser, requireUser } from "@/lib/auth";
 import {
   getCaseEntry, getRegistration, getThread, listForRequester, listForVendor, MAX_MESSAGE_LENGTH, NotAllowedError, NotFoundError,
-  unreadCount, type ThreadSummary,
+  unreadCount, type ThreadSummary, marketValues,
 } from "@/lib/data";
 import type { Message } from "@/lib/types";
 import { AutoRefresh } from "../_components/AutoRefresh";
@@ -65,7 +65,7 @@ export default async function ThreadPage({ params }: PageProps<"/inbox/[threadId
       <div role="log" aria-label={`Messages with ${thread.other_name}`} className="px-4 pt-5 pb-2">
         {messages.length === 0 && (
           <p className="py-10 text-center text-muted">
-            No messages yet. Ask about the price, a trade, or a good time to come by.
+            No messages yet. Ask about the card, a trade, or a good time to come by.
           </p>
         )}
         <ol>
@@ -117,7 +117,7 @@ function Context({ thread, me }: { thread: ThreadSummary; me: number }) {
               {gone ? <StatusBadge status={entry.status} /> : <LocationBadge location={entry.location} />}
             </span>
           </span>
-          <PriceSticker cents={entry.price_cents} intent={entry.intent} size="sm" className="shrink-0 self-start" />
+          <MarketValue value={marketValues([entry.id])[entry.id]} layout="stack" className="shrink-0 self-start" />
         </Link>
         {r && state && (
           <Link

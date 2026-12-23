@@ -1,8 +1,7 @@
 import type { Card, Show } from "@/lib/types";
 
-/** "$1,250", "$12.50", or "Ask" when there is no price. */
-export function formatMoney(cents: number | null | undefined): string {
-  if (cents === null || cents === undefined) return "Ask";
+/** "$1,250" or "$12.50". */
+export function formatMoney(cents: number): string {
   const whole = cents % 100 === 0;
   return (cents / 100).toLocaleString("en-US", {
     style: "currency",

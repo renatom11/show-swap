@@ -28,7 +28,6 @@ export interface CardInput {
   grade?: string;
   cert_number?: string;
   quantity?: number;
-  price_cents?: number | null;
   market_cents?: number | null;
   image_url?: string;
   notes?: string;
@@ -121,14 +120,14 @@ export function createCard(userId: number, input: CardInput): Card {
   const info = getDb()
     .prepare(
       `INSERT INTO cards (owner_id, name, category, set_name, card_number, year, variant, condition, grader, grade, cert_number,
-                          quantity, price_cents, market_cents, image_url, notes, intent, source)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'manual')`,
+                          quantity, market_cents, image_url, notes, intent, source)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'manual')`,
     )
     .run(
       userId, name, (input.category ?? "").trim(), (input.set_name ?? "").trim(), (input.card_number ?? "").trim(),
       yearOrNull(input.year), (input.variant ?? "").trim(), (input.condition ?? "").trim(), (input.grader ?? "").trim(),
       (input.grade ?? "").trim(), (input.cert_number ?? "").trim(), quantity(input.quantity),
-      centsOrNull(input.price_cents, "Price"), centsOrNull(input.market_cents, "Market value"),
+      centsOrNull(input.market_cents, "Market value"),
       (input.image_url ?? "").trim(), (input.notes ?? "").trim(), intent,
     );
   return getCard(Number(info.lastInsertRowid))!;
@@ -149,7 +148,6 @@ export function updateCard(userId: number, cardId: number, patch: Partial<CardIn
   }
   if (patch.year !== undefined) { sets.push("year = ?"); params.push(yearOrNull(patch.year)); }
   if (patch.quantity !== undefined) { sets.push("quantity = ?"); params.push(quantity(patch.quantity)); }
-  if (patch.price_cents !== undefined) { sets.push("price_cents = ?"); params.push(centsOrNull(patch.price_cents, "Price")); }
   if (patch.market_cents !== undefined) { sets.push("market_cents = ?"); params.push(centsOrNull(patch.market_cents, "Market value")); }
   if (patch.intent !== undefined) { sets.push("intent = ?"); params.push(assertOneOf(patch.intent, INTENTS, "intent")); }
   if (sets.length) {
@@ -222,8 +220,8 @@ export interface SaveImportResult {
  * On update only the platform-owned fields are refreshed (name, category, set, number, year, variant, condition,
  * grade, cert, quantity, market value, image, external id), and an empty incoming value never blanks one that is
  * already there, so details filled in by hand survive. The ShowSwap-owned fields are never written on update:
- * intent, asking price and notes come from the file only when the card is first created, so a price cleared
- * to "Ask" or a deleted note stays that way.
+ * intent and notes come from the file only when the card is first created, so a deleted note stays deleted.
+ * There is no asking price: ShowSwap never stores one, whatever the file holds (the price is set at the booth).
  */
 export function saveImport(userId: number, source: CardSource, importedCards: readonly ImportedCard[]): SaveImportResult {
   assertOneOf(source, SOURCES, "source");
@@ -231,9 +229,9 @@ export function saveImport(userId: number, source: CardSource, importedCards: re
   const find = db.prepare("SELECT id FROM cards WHERE owner_id = ? AND source = ? AND dedupe_key = ? ORDER BY id LIMIT 1");
   const insert = db.prepare(
     `INSERT INTO cards (owner_id, name, category, set_name, card_number, year, variant, condition, grader, grade, cert_number,
-                        quantity, price_cents, market_cents, image_url, notes, intent, source, external_id, dedupe_key)
+                        quantity, market_cents, image_url, notes, intent, source, external_id, dedupe_key)
      VALUES (@owner_id, @name, @category, @set_name, @card_number, @year, @variant, @condition, @grader, @grade, @cert_number,
-             @quantity, @price_cents, @market_cents, @image_url, @notes, @intent, @source, @external_id, @dedupe_key)`,
+             @quantity, @market_cents, @image_url, @notes, @intent, @source, @external_id, @dedupe_key)`,
   );
   const update = db.prepare(
     `UPDATE cards SET
@@ -275,7 +273,6 @@ export function saveImport(userId: number, source: CardSource, importedCards: re
         grade: (c.grade ?? "").trim(),
         cert_number: (c.cert_number ?? "").trim(),
         quantity: Number.isInteger(c.quantity) && c.quantity >= 0 ? c.quantity : 1,
-        price_cents: c.price_cents ?? null,
         market_cents: c.market_cents ?? null,
         image_url: (c.image_url ?? "").trim(),
         notes: (c.notes ?? "").trim(),
@@ -288,7 +285,7 @@ export function saveImport(userId: number, source: CardSource, importedCards: re
       let id: number;
       if (existing) {
         id = existing.id;
-        update.run({ ...row, id, now: nowIso() }); // the statement has no price_cents, notes or intent: those stay as set
+        update.run({ ...row, id, now: nowIso() }); // the statement has no notes or intent: those stay as set
         // A key repeated inside one file is not an "update" of a card that this same import created.
         if (!seen.has(id)) updated++;
       } else {

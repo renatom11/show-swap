@@ -6,7 +6,7 @@ import { ROUTES } from "@/components/routes";
 import { SearchForm } from "@/components/SearchForm";
 import { PhasePill, ShowCard } from "@/components/ShowCard";
 import { Button, EmptyState, PageHeader } from "@/components/ui";
-import { listShows, searchAllShows, type GlobalCaseEntry } from "@/lib/data";
+import { listShows, marketValues, searchAllShows, type GlobalCaseEntry } from "@/lib/data";
 import { formatDateRange, showPhase, nowIso } from "@/lib/format";
 import { one } from "../_lib/form";
 
@@ -28,6 +28,7 @@ export default async function SearchPage({ searchParams }: Props) {
   const found = q ? searchAllShows(q, { limit: LIMIT + 1, today }) : [];
   const results = found.slice(0, LIMIT);
   const more = found.length > LIMIT;
+  const values = marketValues(results.map((r) => r.id));
 
   // Results arrive soonest show first, so the groups keep that order.
   const groups = new Map<number, GlobalCaseEntry[]>();
@@ -86,6 +87,7 @@ export default async function SearchPage({ searchParams }: Props) {
                       <li key={e.show_card_id} className="flex min-w-0">
                         <CardTile
                           card={e}
+                          value={values[e.id]}
                           location={e.location}
                           status={e.status}
                           vendor_name={e.vendor_name}

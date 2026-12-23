@@ -15,17 +15,6 @@ export function failure(e: unknown): ActionResult {
 
 export const SIGNED_OUT: ActionResult = { ok: false, message: "You are signed out. Sign in again to continue." };
 
-/** "$1,250.50" -> 125050. "" -> null. Throws ValidationError on anything else. */
-export function parseMoney(raw: unknown, label: string): number | null {
-  const s = String(raw ?? "").trim();
-  if (!s) return null;
-  const cleaned = s.replace(/[$,\s]/g, "");
-  if (!/^\d{1,9}(\.\d{1,2})?$/.test(cleaned)) {
-    throw new ValidationError(`${label}: enter dollars, like 45 or 45.50. Leave it empty for "Ask".`);
-  }
-  return Math.round(Number(cleaned) * 100);
-}
-
 export function str(v: FormDataEntryValue | null, max = 2000): string {
   return typeof v === "string" ? v.trim().slice(0, max) : "";
 }

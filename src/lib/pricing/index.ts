@@ -1,0 +1,224 @@
+// Market values for cards: stored quotes, look-up links and the refresh that fills them. Server only
+// (client components import ./types). Signatures of the four main functions are fixed; see README.md.
+import { getDb } from "@/lib/db";
+import { baseName, norm } from "./cardtext";
+import { alt } from "./providers/alt";
+import { ebay } from "./providers/ebay";
+import { tcgplayer } from "./providers/tcgplayer";
+import type { MarketLink, PriceableCard, PriceProvider, PriceQuote } from "./types";
+
+export * from "./types";
+export { OUTBOUND_HOSTS, setPricingFetch } from "./http";
+
+type LiveSource = PriceProvider["source"];
+type Outcome = "hit" | "miss" | "error";
+type CardRow = PriceableCard & { updated_at: string };
+
+const PROVIDERS: Record<LiveSource, PriceProvider> = { tcgplayer, ebay, alt };
+const HOUR_MS = 3600_000;
+
+/** Best source first. Ungraded: TCGplayer's market price. Slabs: only eBay and Alt trade in grades. */
+const ORDER: readonly LiveSource[] = ["tcgplayer", "ebay", "alt"];
+
+/**
+ * How long a stored quote may still be shown when it cannot be refreshed. eBay's API licence allows 24 hours
+ * for content other than listings, which is also why eBay is asked again a little before that.
+ */
+const SHOW_FOR_HOURS: Record<LiveSource, number> = { tcgplayer: 14 * 24, ebay: 24, alt: 14 * 24 };
+const EBAY_REFRESH_HOURS = 20;
+/** A source that failed is left alone this long before it is asked about the same card again. */
+const RETRY_ERROR_HOURS = 0.25;
+const CONCURRENCY = 4;
+
+/** Platforms whose exports carry their own valuation. A typed-in or spreadsheet number is not a market source. */
+const IMPORT_NAMES: Record<string, string> = {
+  collectr: "Collectr", alt: "Alt", cardladder: "Card Ladder", rarecandy: "Rare Candy",
+};
+
+/** What a lookup depends on. Two copies of the same card share one key; editing the card changes it. */
+function lookupKey(c: PriceableCard): string {
+  return JSON.stringify([
+    norm(c.name), norm(c.category), norm(c.set_name), c.card_number.trim().toLowerCase(), c.year,
+    c.variant.trim().toLowerCase(), norm(c.condition), norm(c.grader), norm(c.grade),
+  ]);
+}
+
+const relevantProviders = (card: PriceableCard) => ORDER.map((s) => PROVIDERS[s]).filter((p) => p.relevant(card));
+
+function* chunked<T>(items: readonly T[], size = 500): Generator<T[]> {
+  for (let i = 0; i < items.length; i += size) yield items.slice(i, i + size);
+}
+const marks = (n: number) => Array(n).fill("?").join(",");
+
+function readCards(ids: readonly number[]): CardRow[] {
+  const db = getDb();
+  return [...chunked(ids)].flatMap((part) => db.prepare(
+    `SELECT id, name, category, set_name, card_number, year, variant, condition, grader, grade, source, market_cents, updated_at
+     FROM cards WHERE id IN (${marks(part.length)})`,
+  ).all(...part) as CardRow[]);
+}
+
+/** Stored quotes per card id (every id is a key), best first. Synchronous DB read; never fetches. */
+export function getQuotes(cardIds: readonly number[]): Record<number, PriceQuote[]> {
+  const ids = [...new Set(cardIds)];
+  const out: Record<number, PriceQuote[]> = Object.fromEntries(ids.map((id) => [id, []]));
+  const db = getDb();
+  const stored = new Map<string, PriceQuote & { lookup_key: string }>();
+  for (const part of chunked(ids)) {
+    const rows = db.prepare(
+      `SELECT p.card_id, p.source, p.cents, p.basis, p.url, p.fetched_at, k.lookup_key
+       FROM card_prices p JOIN card_price_checks k ON k.card_id = p.card_id AND k.source = p.source
+       WHERE p.card_id IN (${marks(part.length)})`,
+    ).all(...part) as (PriceQuote & { lookup_key: string })[];
+    for (const r of rows) stored.set(`${r.card_id}|${r.source}`, r);
+  }
+  const now = Date.now();
+  for (const card of readCards(ids)) {
+    const quotes = out[card.id];
+    const key = lookupKey(card);
+    for (const { source } of relevantProviders(card)) {
+      const row = stored.get(`${card.id}|${source}`);
+      if (!row || row.lookup_key !== key) continue; // the card was edited since: that quote is for another card
+      if (now - Date.parse(row.fetched_at) > SHOW_FOR_HOURS[source] * HOUR_MS) continue;
+      quotes.push({ card_id: card.id, source, cents: row.cents, basis: row.basis, url: row.url, fetched_at: row.fetched_at });
+    }
+    const platform = IMPORT_NAMES[card.source];
+    if (platform && card.market_cents !== null && card.market_cents > 0) {
+      quotes.push({
+        card_id: card.id, source: "import", cents: card.market_cents, basis: `Value from the vendor's ${platform} export`,
+        url: "", fetched_at: card.updated_at,
+      });
+    }
+  }
+  return out;
+}
+
+/** The one value to print next to a card, or null. Picks the most relevant fresh source. */
+export function headlineQuote(quotes: readonly PriceQuote[]): PriceQuote | null {
+  return quotes[0] ?? null; // getQuotes has already dropped stale quotes and put the best source first
+}
+
+/** Look-up links for a card on each relevant source. Pure, no network. */
+export function marketLinks(card: PriceableCard): MarketLink[] {
+  if (!baseName(card.name)) return [];
+  return relevantProviders(card).flatMap((p) => p.link(card) ?? []);
+}
+
+// ---- Refresh ----
+
+interface Answer { outcome: Outcome; quote: Awaited<ReturnType<PriceProvider["quote"]>> }
+interface Job { provider: PriceProvider; card: PriceableCard; key: string; cardIds: number[] }
+
+/** Lookups running now, so two page views do not ask the same question twice. */
+const inFlight = new Set<string>();
+
+function validQuote(q: Answer["quote"]): Answer["quote"] {
+  if (!q || !Number.isSafeInteger(q.cents) || q.cents <= 0) return null;
+  return { cents: q.cents, basis: q.basis.slice(0, 200), url: /^https:\/\//.test(q.url) ? q.url : "" };
+}
+
+/** One short transaction per answer. An error keeps the last good quote; a miss removes it. */
+function store(source: LiveSource, key: string, cardIds: readonly number[], a: Answer, at: string): void {
+  const db = getDb();
+  const check = db.prepare(
+    `INSERT INTO card_price_checks (card_id, source, outcome, lookup_key, checked_at)
+     SELECT id, ?, ?, ?, ? FROM cards WHERE id = ?
+     ON CONFLICT (card_id, source) DO UPDATE SET outcome = excluded.outcome, lookup_key = excluded.lookup_key, checked_at = excluded.checked_at`,
+  );
+  const price = db.prepare(
+    `INSERT INTO card_prices (card_id, source, cents, basis, url, fetched_at)
+     SELECT id, ?, ?, ?, ?, ? FROM cards WHERE id = ?
+     ON CONFLICT (card_id, source) DO UPDATE SET cents = excluded.cents, basis = excluded.basis, url = excluded.url, fetched_at = excluded.fetched_at`,
+  );
+  const drop = db.prepare("DELETE FROM card_prices WHERE card_id = ? AND source = ?");
+  const previousKey = db.prepare("SELECT lookup_key FROM card_price_checks WHERE card_id = ? AND source = ?").pluck();
+  db.transaction(() => {
+    for (const id of cardIds) {
+      if (a.outcome === "miss" || (a.outcome === "error" && previousKey.get(id, source) !== key)) drop.run(id, source);
+      check.run(source, a.outcome, key, at, id);
+      if (a.outcome === "hit" && a.quote) price.run(source, a.quote.cents, a.quote.basis, a.quote.url, at, id);
+    }
+  })();
+}
+
+/** Fetch and store values for cards whose quotes are missing or older than maxAgeHours. Safe to call often. */
+export async function refreshPrices(
+  cardIds: readonly number[],
+  opts: { force?: boolean; maxAgeHours?: number } = {},
+): Promise<{ checked: number; updated: number; failed: number }> {
+  const checked = new Set<number>();
+  const updated = new Set<number>();
+  let failed = 0;
+  let firstError: unknown;
+  const fail = (err: unknown, n = 1) => { failed += n; firstError ??= err; };
+
+  /** Still good? Errors are retried sooner than misses, and eBay is asked again before its quote expires. */
+  const fresh = (source: LiveSource, outcome: Outcome, at: string) => {
+    const wanted = opts.maxAgeHours ?? 24;
+    const hours = outcome === "error" ? Math.min(RETRY_ERROR_HOURS, wanted) : source === "ebay" ? Math.min(EBAY_REFRESH_HOURS, wanted) : wanted;
+    return !opts.force && Date.now() - Date.parse(at) < hours * HOUR_MS;
+  };
+
+  const jobs = new Map<string, Job>();
+  try {
+    const db = getDb();
+    const lastCheck = db.prepare("SELECT outcome, lookup_key, checked_at FROM card_price_checks WHERE card_id = ? AND source = ?");
+    // Another vendor's copy of the same card may already have an answer.
+    const twin = db.prepare(
+      `SELECT k.outcome, k.checked_at, p.cents, p.basis, p.url FROM card_price_checks k
+       LEFT JOIN card_prices p ON p.card_id = k.card_id AND p.source = k.source
+       WHERE k.lookup_key = ? AND k.source = ? AND k.outcome <> 'error' ORDER BY k.checked_at DESC LIMIT 1`,
+    );
+    for (const card of readCards([...new Set(cardIds)])) {
+      const key = lookupKey(card);
+      for (const provider of relevantProviders(card)) {
+        if (!provider.enabled()) continue;
+        const { source } = provider;
+        const last = lastCheck.get(card.id, source) as { outcome: Outcome; lookup_key: string; checked_at: string } | undefined;
+        if (last && last.lookup_key === key && fresh(source, last.outcome, last.checked_at)) continue;
+        checked.add(card.id);
+        const t = twin.get(key, source) as { outcome: Outcome; checked_at: string; cents: number | null; basis: string; url: string } | undefined;
+        if (t && fresh(source, t.outcome, t.checked_at) && (t.outcome === "miss" || t.cents !== null)) {
+          const quote = t.cents === null ? null : { cents: t.cents, basis: t.basis, url: t.url };
+          store(source, key, [card.id], { outcome: quote ? "hit" : "miss", quote }, t.checked_at);
+          if (quote) updated.add(card.id);
+          continue;
+        }
+        const id = `${source}|${key}`;
+        const job = jobs.get(id);
+        if (job) job.cardIds.push(card.id);
+        else if (!inFlight.has(id)) jobs.set(id, { provider, card, key, cardIds: [card.id] });
+      }
+    }
+  } catch (err) {
+    fail(err);
+  }
+
+  for (const id of jobs.keys()) inFlight.add(id);
+  const queue = [...jobs.entries()];
+  const worker = async () => {
+    for (let next = queue.shift(); next; next = queue.shift()) {
+      const [id, { provider, card, key, cardIds: ids }] = next;
+      let answer: Answer;
+      try {
+        const quote = validQuote(await provider.quote(card));
+        answer = { outcome: quote ? "hit" : "miss", quote };
+      } catch (err) {
+        fail(err);
+        answer = { outcome: "error", quote: null };
+      }
+      try {
+        store(provider.source, key, ids, answer, new Date().toISOString());
+        if (answer.outcome === "hit") for (const cardId of ids) updated.add(cardId);
+      } catch (err) {
+        fail(err);
+      } finally {
+        inFlight.delete(id);
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, queue.length) }, worker));
+
+  if (failed) console.warn(`market values: ${failed} lookup(s) failed, first: ${firstError instanceof Error ? firstError.message : String(firstError)}`);
+  return { checked: checked.size, updated: updated.size, failed };
+}

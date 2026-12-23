@@ -13,8 +13,7 @@ export interface ImportedCard {
   grade: string;
   cert_number: string;
   quantity: number;
-  price_cents: number | null;   // asking price if the export has one
-  market_cents: number | null;  // market value if the export has one
+  market_cents: number | null;  // market value if the export has one. Asking prices are never imported.
   image_url: string;
   notes: string;
   intent?: Intent;              // only if the export says so

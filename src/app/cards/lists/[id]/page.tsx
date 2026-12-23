@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { plural } from "@/components/format";
 import { Button, EmptyState, Input, PageHeader, Panel, Select, SubmitButton } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { NotAllowedError, NotFoundError, getList, listMyShows, nowIso } from "@/lib/data";
+import { NotAllowedError, NotFoundError, getList, listMyShows, marketValues, nowIso } from "@/lib/data";
 import { formatDateRange, showPhase } from "@/lib/format";
 import { ActionForm } from "../../_components/ActionForm";
 import { LOCATION_OPTIONS, toId, type RouteProps } from "../../_lib/options";
@@ -33,13 +33,14 @@ export default async function ListPage({ params }: RouteProps<"id">) {
   const found = load(user.id, id);
   if (!found) notFound();
   const { list, cards } = found;
+  const values = marketValues(cards.map((c) => c.id));
   const today = nowIso();
   const shows = listMyShows(user.id).filter((s) => showPhase(s, today) !== "past");
 
   return (
     <div className="page max-w-4xl!">
       <p className="mb-3 text-sm"><Link href="/cards/lists" className="font-bold underline underline-offset-4">Lists</Link></p>
-      <PageHeader title={list.name} subtitle={plural(cards.length, "card")} actions={<Button href={`/cards?list=${list.id}`} variant="secondary">Edit prices in My cards</Button>} />
+      <PageHeader title={list.name} subtitle={plural(cards.length, "card")} actions={<Button href={`/cards?list=${list.id}`} variant="secondary">Edit these in My cards</Button>} />
 
       <Panel title="Use this list at a show" className="mb-6">
         {cards.length === 0 ? (
@@ -70,8 +71,8 @@ export default async function ListPage({ params }: RouteProps<"id">) {
           listId={list.id}
           cards={cards.map((c) => ({
             id: c.id, name: c.name, category: c.category, set_name: c.set_name, card_number: c.card_number, year: c.year,
-            variant: c.variant, condition: c.condition, grader: c.grader, grade: c.grade, price_cents: c.price_cents,
-            image_url: c.image_url, intent: c.intent,
+            variant: c.variant, condition: c.condition, grader: c.grader, grade: c.grade,
+            image_url: c.image_url, intent: c.intent, value: values[c.id],
           }))}
         />
       )}

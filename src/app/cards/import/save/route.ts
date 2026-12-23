@@ -1,5 +1,6 @@
 import { revalidatePath } from "next/cache";
 import { INTENTS, SOURCES, addCardsToList, createList, listLists, saveImport } from "@/lib/data";
+import { refreshPricesLater } from "@/app/_lib/prices";
 import { oneOf, toId } from "../../_lib/options";
 import { failure } from "../../_lib/server";
 import { importerLabel, json, parse, readImportRequest } from "../importing";
@@ -24,6 +25,9 @@ export async function POST(request: Request): Promise<Response> {
   } catch (e) {
     return json({ error: failure(e).message }, 400);
   }
+
+  // Look the cards up on the price sources once the vendor has their answer.
+  refreshPricesLater(saved.cardIds);
 
   const out: ImportSaved = { created: saved.created, updated: saved.updated, sourceLabel: importerLabel(result.source), list: null };
   const listId = toId(req.body.listId);

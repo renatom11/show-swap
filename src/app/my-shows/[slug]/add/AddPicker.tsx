@@ -2,6 +2,7 @@
 
 import { useActionState, useLayoutEffect, useRef, useState } from "react";
 import { CardRow, type CardTileData } from "@/components/CardTile";
+import type { MarketValueData } from "@/components/MarketValue";
 import { cx } from "@/components/cx";
 import { plural } from "@/components/format";
 import { Badge, Notice, Panel, Select, SubmitButton } from "@/components/ui";
@@ -10,7 +11,7 @@ import { addCardsAction } from "../../actions";
 
 export interface AddPickerProps {
   showId: number;
-  cards: (CardTileData & { id: number; inCase: boolean })[];
+  cards: (CardTileData & { id: number; inCase: boolean; value: MarketValueData | null })[];
   locations: { value: string; label: string }[];
 }
 
@@ -56,6 +57,7 @@ export function AddPicker({ showId, cards, locations }: AddPickerProps) {
               <label className={cx("block", !card.inCase && "cursor-pointer")}>
                 <CardRow
                   card={card}
+                  value={card.value}
                   className={cx(card.inCase && "opacity-60")}
                   leading={
                     <span className="-m-2 flex size-11 items-center justify-center">

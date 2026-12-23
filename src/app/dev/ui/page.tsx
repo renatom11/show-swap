@@ -5,7 +5,8 @@ import { IntentBadge, LocationBadge, StatusBadge } from "@/components/badges";
 import { BoothTag } from "@/components/BoothTag";
 import { CardRow, CardTile, type CardTileProps } from "@/components/CardTile";
 import { DisplayCase } from "@/components/DisplayCase";
-import { PriceSticker } from "@/components/PriceSticker";
+import { MarketQuotes } from "@/components/MarketQuotes";
+import { MarketValue } from "@/components/MarketValue";
 import { SearchForm } from "@/components/SearchForm";
 import { ShowCard } from "@/components/ShowCard";
 import { SiteHeader } from "@/components/SiteHeader";
@@ -16,21 +17,24 @@ import {
 
 export const metadata: Metadata = { title: "Components", robots: { index: false } };
 
-const base = { condition: "", image_url: "", variant: "", card_number: "", grader: "", grade: "", price_cents: null, year: null, intent: "for_sale" as const };
+const base = { condition: "", image_url: "", variant: "", card_number: "", grader: "", grade: "", year: null, intent: "for_sale" as const };
 const PHOTO =
   "data:image/svg+xml," +
   encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="500"><rect width="300" height="500" fill="#ddd"/><rect x="30" y="110" width="240" height="340" fill="#47a"/></svg>');
 
 const TILES: CardTileProps[] = [
-  { card: { ...base, name: "Charizard", category: "Pokemon", set_name: "Base Set", year: 1999, card_number: "4/102", variant: "Holo", grader: "PSA", grade: "10", price_cents: 1250000 }, location: "on_floor", vendor_name: "Motor City Slabs", booth: "B14", href: "/shows" },
-  { card: { ...base, name: "Pikachu Illustrator Promo with an unreasonably long card name", category: "Pokemon", set_name: "CoroCoro Comic Illustration Contest Promo", year: 1998, intent: "pc", price_cents: 100 }, location: "behind_case", vendor_name: "The Longest Vendor Name At This Show LLC", booth: "A3", href: "/shows" },
-  { card: { ...base, name: "Cade Cunningham", category: "Basketball", set_name: "2021 Prizm", year: 2021, card_number: "282", variant: "Silver", intent: "sale_or_trade", price_cents: 8550 }, location: "on_floor", status: "reserved", vendor_name: "Corner Pull", booth: "", href: "/shows" },
-  { card: { ...base, name: "Ken Griffey Jr.", category: "Baseball", set_name: "Upper Deck", year: 1989, card_number: "1", grader: "SGC", grade: "9", price_cents: 14000 }, location: "on_floor", status: "sold", vendor_name: "Corner Pull", booth: "C2" },
+  { card: { ...base, name: "Charizard", category: "Pokemon", set_name: "Base Set", year: 1999, card_number: "4/102", variant: "Holo", grader: "PSA", grade: "10" }, value: { cents: 1250000, source: "alt" }, location: "on_floor", vendor_name: "Motor City Slabs", booth: "B14", href: "/shows" },
+  { card: { ...base, name: "Pikachu Illustrator Promo with an unreasonably long card name", category: "Pokemon", set_name: "CoroCoro Comic Illustration Contest Promo", year: 1998, intent: "pc" }, value: { cents: 100, source: "import" }, location: "behind_case", vendor_name: "The Longest Vendor Name At This Show LLC", booth: "A3", href: "/shows" },
+  { card: { ...base, name: "Cade Cunningham", category: "Basketball", set_name: "2021 Prizm", year: 2021, card_number: "282", variant: "Silver", intent: "sale_or_trade" }, value: { cents: 8550, source: "ebay" }, location: "on_floor", status: "reserved", vendor_name: "Corner Pull", booth: "", href: "/shows" },
+  { card: { ...base, name: "Ken Griffey Jr.", category: "Baseball", set_name: "Upper Deck", year: 1989, card_number: "1", grader: "SGC", grade: "9" }, value: { cents: 14000, source: "ebay" }, location: "on_floor", status: "sold", vendor_name: "Corner Pull", booth: "C2" },
   { card: { ...base, name: "Black Lotus", category: "Magic: The Gathering", set_name: "Unlimited", year: 1993, condition: "Moderately played", intent: "for_trade" }, location: "off_site", vendor_name: "Corner Pull", booth: "C2" },
-  { card: { ...base, name: "With a photo", category: "Football", set_name: "Select", year: 2020, image_url: PHOTO, condition: "Near mint", price_cents: 2500 }, location: "on_floor" },
-  { card: { ...base, name: "Photo that fails", category: "Hockey", set_name: "O-Pee-Chee", year: 1979, card_number: "18", image_url: "/missing.png", grader: "BGS", grade: "9.5", price_cents: 45000 }, status: "traded" },
+  { card: { ...base, name: "With a photo", category: "Football", set_name: "Select", year: 2020, image_url: PHOTO, condition: "Near mint" }, value: { cents: 2500, source: "tcgplayer" }, location: "on_floor" },
+  { card: { ...base, name: "Photo that fails", category: "Hockey", set_name: "O-Pee-Chee", year: 1979, card_number: "18", image_url: "/missing.png", grader: "BGS", grade: "9.5" }, value: { cents: 45000, source: "alt" }, status: "traded" },
   { card: { ...base, name: "Blue-Eyes White Dragon", category: "Yu-Gi-Oh!", set_name: "Legend of Blue Eyes", year: 2002, card_number: "LOB-001", variant: "1st Edition", grader: "CGC", grade: "8" }, actions: <Button size="sm" block>Reserve</Button>, href: "/shows" },
 ];
+// Read once when the module loads: a component must not read the clock while it renders.
+const NOW = new Date();
+const hoursAgo = (h: number) => new Date(NOW.getTime() - h * 3_600_000).toISOString();
 const TABS = [
   { key: "all", label: "All cards", href: "/dev/ui", count: 212 },
   { key: "floor", label: "On the floor", href: "/dev/ui?t=floor", count: 140 },
@@ -76,11 +80,11 @@ export default function Kitchen() {
       <Block title="Fields">
         <div className="grid gap-4 md:grid-cols-2">
           <Input label="Card name" name="name" placeholder="Charizard" hint="As it appears on the label." />
-          <Input label="Price" name="price" defaultValue="abc" error="Enter a price in dollars, like 45 or 45.50." />
+          <Input label="Year" name="year" defaultValue="abc" error="Year: use four digits, like 1999." />
           <Select label="Location" name="location" options={[{ value: "on_floor", label: "On the floor" }, { value: "behind_case", label: "Behind the case" }]} />
           <Input label="Collection file" type="file" name="file" optional />
           <Textarea label="Note to the vendor" name="note" optional className="md:col-span-2" />
-          <Checkbox label="Personal collection" hint="People can ask to see it. It won’t show a price." name="pc" defaultChecked />
+          <Checkbox label="Personal collection" hint="People can ask to see it. It is not for sale." name="pc" defaultChecked />
           <div><Radio label="Sale" name="kind" value="a" defaultChecked /><Radio label="Trade" name="kind" value="b" /></div>
         </div>
         <Notice>Your case is a draft.</Notice>
@@ -88,7 +92,7 @@ export default function Kitchen() {
         <Notice tone="error">That file has no card names in it.</Notice>
       </Block>
       <Block title="SearchForm"><SearchForm action="/search" label="Find a card" placeholder="Name, set or number" /></Block>
-      <Block title="Badges, booth, price">
+      <Block title="Badges and booth">
         <div className="flex flex-wrap items-center gap-3">
           <IntentBadge intent="for_sale" /><IntentBadge intent="for_trade" /><IntentBadge intent="sale_or_trade" /><IntentBadge intent="pc" />
           <LocationBadge location="on_floor" /><LocationBadge location="behind_case" /><LocationBadge location="off_site" />
@@ -96,14 +100,53 @@ export default function Kitchen() {
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <BoothTag booth="B14" /><BoothTag booth="B14" size="lg" /><BoothTag booth="" size="lg" />
-          <PriceSticker cents={4500} size="sm" /><PriceSticker cents={4550} /><PriceSticker cents={125000} size="lg" /><PriceSticker cents={null} /><PriceSticker cents={1} intent="pc" />
+        </div>
+      </Block>
+      <Block title="Market value (a reference with its source, never a price tag)">
+        <div className="grid items-start gap-6 md:grid-cols-2">
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-start gap-4">
+              <MarketValue layout="block" value={{ cents: 64000, source: "tcgplayer" }} />
+              <MarketValue layout="block" value={null} />
+            </div>
+            <div className="w-44 overflow-hidden rounded-xl border border-line">
+              <MarketValue value={{ cents: 12500000, source: "import" }} />
+              <MarketValue value={{ cents: 4550, source: "ebay" }} />
+              <MarketValue value={null} />
+            </div>
+            <div className="flex flex-wrap items-start gap-6">
+              <MarketValue layout="stack" value={{ cents: 4500, source: "alt" }} />
+              <MarketValue layout="stack" value={{ cents: 125000, source: "import" }} />
+              <MarketValue layout="stack" value={null} />
+            </div>
+            <div className="felt flex flex-wrap items-center gap-3 rounded-lg p-3">
+              <MarketValue layout="chip" value={{ cents: 64000, source: "alt" }} />
+              <MarketValue layout="chip" value={null} />
+            </div>
+          </div>
+          <div className="space-y-4">
+            <MarketQuotes
+              headingId="kitchen-quotes"
+              now={NOW.toISOString()}
+              quotes={[
+                { card_id: 1, source: "tcgplayer", cents: 64000, basis: "Market price", url: "https://www.tcgplayer.com/", fetched_at: hoursAgo(2) },
+                { card_id: 1, source: "ebay", cents: 61250, basis: "Median of 14 listings", url: "https://www.ebay.com/", fetched_at: hoursAgo(26) },
+                { card_id: 1, source: "import", cents: 60000, basis: "Value in the vendor’s Collectr export", url: "", fetched_at: hoursAgo(9 * 24) },
+              ]}
+              links={[
+                { source: "tcgplayer", label: "Search TCGplayer", url: "https://www.tcgplayer.com/" },
+                { source: "ebay", label: "Sold listings on eBay", url: "https://www.ebay.com/" },
+              ]}
+            />
+            <MarketQuotes headingId="kitchen-quotes-none" now={NOW.toISOString()} compact audience="vendor" quotes={[]} links={[{ source: "ebay", label: "Sold listings on eBay", url: "https://www.ebay.com/" }]} />
+          </div>
         </div>
       </Block>
       <Block title="Tabs and stats">
         <Tabs items={TABS} current="floor" label="Card location" />
         <dl className="grid grid-cols-2 gap-3 md:grid-cols-4">
           <Stat label="Cards in your case" value="212" /><Stat label="On the floor" value="140" hint="41 behind the case" />
-          <Stat label="Asking total" value="$18,240" /><Stat label="Reserved" value={6} />
+          <Stat label="Market value" value="$18,240" /><Stat label="Reserved" value={6} />
         </dl>
       </Block>
       <Block title="CardTile"><div className="card-grid">{TILES.map((t) => <CardTile key={t.card.name} {...t} />)}</div></Block>

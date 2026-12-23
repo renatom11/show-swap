@@ -8,11 +8,17 @@ import { plural } from "@/components/format";
 import { PhasePill } from "@/components/ShowCard";
 import { Button, EmptyState } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
-import { getVendorCase } from "@/lib/data";
+import { VALUE_SORTS, getVendorCase, marketValues, sortByValue, type MarketValues, type ValueSort } from "@/lib/data";
 import { formatDateRange, showPhase } from "@/lib/format";
 import type { CardLocation, CaseEntry } from "@/lib/types";
+import { one } from "../../../../_lib/form";
+import { refreshPricesLater } from "../../../../_lib/prices";
+import { ChipRow } from "../../../_components/Chips";
 
-type Props = { params: Promise<{ slug: string; showVendorId: string }> };
+type Props = {
+  params: Promise<{ slug: string; showVendorId: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+};
 
 function load(slug: string, showVendorId: string) {
   if (!/^\d{1,15}$/.test(showVendorId)) return null;
@@ -31,24 +37,32 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
-function Tiles({ entries, base }: { entries: CaseEntry[]; base: string }) {
+function Tiles({ entries, base, values }: { entries: CaseEntry[]; base: string; values: MarketValues }) {
   return (
     <ul className="card-grid">
       {entries.map((e) => (
         <li key={e.show_card_id} className="flex min-w-0">
-          <CardTile card={e} status={e.status} href={`${base}/cards/${e.show_card_id}`} className="flex-1" />
+          <CardTile card={e} value={values[e.id]} status={e.status} href={`${base}/cards/${e.show_card_id}`} className="flex-1" />
         </li>
       ))}
     </ul>
   );
 }
 
-export default async function VendorCasePage({ params }: Props) {
+export default async function VendorCasePage({ params, searchParams }: Props) {
   const { slug, showVendorId } = await params;
   const found = load(slug, showVendorId);
   if (!found) notFound();
-  const { vendor, show, entries } = found;
+  const { vendor, show } = found;
   const base = `/shows/${show.slug}`;
+  const sortParam = one((await searchParams).sort);
+  const sort = (VALUE_SORTS as readonly string[]).includes(sortParam) ? (sortParam as ValueSort) : undefined;
+  // One read for the whole case; sorting happens here, so the order costs no extra queries.
+  const values = marketValues(found.entries.map((e) => e.id));
+  const entries = sort ? sortByValue(found.entries, (e) => e.id, values, sort) : found.entries;
+  // Check the sources for these cards after the page has gone out. Values that are still fresh are skipped.
+  refreshPricesLater(entries.map((e) => e.id));
+  const here = `${base}/vendors/${vendor.id}`;
   const phase = showPhase(show);
   const user = await getCurrentUser();
   const mine = user?.id === vendor.user_id;
@@ -127,10 +141,24 @@ export default async function VendorCasePage({ params }: Props) {
         </EmptyState>
       ) : (
         <div className="space-y-6 md:space-y-8">
+          <div>
+            <ChipRow
+              label="Sort"
+              current={sort ?? ""}
+              chips={[
+                { key: "", label: "A to Z", href: here },
+                { key: "high", label: "Market value: high to low", href: `${here}?sort=high` },
+                { key: "low", label: "Market value: low to high", href: `${here}?sort=low` },
+              ]}
+            />
+            <p className="mt-2 text-sm text-muted">
+              The dollar figure on each card is its market value, with the source it comes from. It is not {vendor.name}’s price: ask at {boothText}.
+            </p>
+          </div>
           {groups.filter((g) => g.entries.length > 0).map((g) => (
             <DisplayCase key={g.location} title={g.title} booth={g.booth} aside={<span className="font-bold tabular-nums">{plural(g.entries.length, "card")}</span>}>
               <p className="mb-3 font-semibold text-on-felt">{g.says}</p>
-              <Tiles entries={g.entries} base={base} />
+              <Tiles entries={g.entries} base={base} values={values} />
             </DisplayCase>
           ))}
           {open.length === 0 && (
@@ -140,7 +168,7 @@ export default async function VendorCasePage({ params }: Props) {
             <section aria-labelledby="gone-title">
               <h2 id="gone-title" className="type-title text-lg">Sold or traded</h2>
               <p className="mt-1 mb-3 text-sm text-muted">These left the case during the show.</p>
-              <Tiles entries={gone} base={base} />
+              <Tiles entries={gone} base={base} values={values} />
             </section>
           )}
         </div>

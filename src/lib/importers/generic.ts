@@ -9,7 +9,7 @@ export const generic: Importer = {
   exportHelp: [
     "Export your list as CSV from the app you use, or choose File > Download > CSV in Google Sheets or Excel.",
     "Make sure the first row has column headings. Only a card name is required.",
-    "Helpful headings: Name, Set, Card Number, Year, Variant, Condition, Grader, Grade, Cert Number, Quantity, Price.",
+    "Helpful headings: Name, Set, Card Number, Year, Variant, Condition, Grader, Grade, Cert Number, Quantity, Market Value.",
     "Upload the CSV here.",
   ],
   // Always loses to a platform match, which needs 0.5 (see detectSource).

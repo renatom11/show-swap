@@ -6,8 +6,10 @@ import { LocationDot } from "@/components/badges";
 import { CardRow, type CardTileData } from "@/components/CardTile";
 import { cx } from "@/components/cx";
 import { plural } from "@/components/format";
+import type { MarketValueData } from "@/components/MarketValue";
 import { Button, Checkbox, Notice } from "@/components/ui";
 import type { CardLocation, ShowCardStatus } from "@/lib/types";
+import { RefreshValuesButton } from "../../cards/_components/RefreshValuesButton";
 import { LOCATION_OPTIONS, STATUS_OPTIONS, type ActionResult } from "../../cards/_lib/options";
 import { NO_HOLDS, holdEffect, holdLabels, type CardHolds } from "../_lib/holdWords";
 import { bulkCaseAction, removeFromCaseAction, setCardAction } from "../actions";
@@ -23,6 +25,9 @@ export type CaseItem = CardTileData & {
 
 export interface CaseManagerProps {
   entries: CaseItem[];
+  /** Headline market value per card id, loaded once by the page. */
+  values: Record<number, MarketValueData | null>;
+  showId: number;
   showSlug: string;
 }
 
@@ -118,7 +123,7 @@ function Segmented<T extends string>({ label, options, value, onPick, onClass, d
 const WHERE = LOCATION_OPTIONS.map((o) => ({ value: o.value, label: o.short }));
 const OFFLINE: ActionResult = { ok: false, message: "Could not reach ShowSwap, so that change was not saved. Check your connection and try again." };
 
-export function CaseManager({ entries, showSlug }: CaseManagerProps) {
+export function CaseManager({ entries, values, showId, showSlug }: CaseManagerProps) {
   // Taps show at once; the server's answer (fresh `entries`) replaces them, or they roll back if it fails.
   const [items, applyOptimistic] = useOptimistic(entries, applyChange);
   const [pending, startTransition] = useTransition();
@@ -224,6 +229,12 @@ export function CaseManager({ entries, showSlug }: CaseManagerProps) {
         <Checkbox label="Hide sold and traded" checked={hideGone} onChange={(e) => setHideGone(e.target.checked)} />
       </div>
       <p className="sr-only" aria-live="polite">{pending ? "Saving" : ""}</p>
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <p className="min-w-0 flex-1 basis-64 text-sm text-muted">
+          The dollar figure by each card is its market value and where it comes from. There is no price to set: you name yours at the booth.
+        </p>
+        <RefreshValuesButton showId={showId} />
+      </div>
 
       {visible.length === 0 && (
         <p className="mt-6 rounded-xl border-2 border-dashed border-line-strong px-4 py-8 text-center text-muted">No card in your case matches.</p>
@@ -268,6 +279,7 @@ export function CaseManager({ entries, showSlug }: CaseManagerProps) {
                   >
                     <CardRow
                       card={card}
+                      value={values[card.card_id]}
                       status={card.status}
                       leading={
                         <label className="-m-2 flex size-11 cursor-pointer items-center justify-center">
@@ -304,7 +316,7 @@ export function CaseManager({ entries, showSlug }: CaseManagerProps) {
                         Public page
                       </Link>
                       <Link href={`/cards/${card.card_id}`} className="flex min-h-11 items-center font-bold underline decoration-line-strong decoration-2 underline-offset-4 hover:decoration-ink">
-                        Edit price
+                        Edit card
                       </Link>
                       <button
                         type="button" className="ml-auto flex min-h-11 items-center font-bold text-danger-text underline decoration-2 underline-offset-4"

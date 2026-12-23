@@ -4,7 +4,6 @@ import { showPhase as componentShowPhase } from "@/components/format";
 
 describe("format", () => {
   it("formatMoney", () => {
-    expect(formatMoney(null)).toBe("Ask");
     expect(formatMoney(125_000)).toBe("$1,250");
     expect(formatMoney(1_250)).toBe("$12.50");
     expect(formatMoney(0)).toBe("$0");

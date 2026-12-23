@@ -102,7 +102,7 @@ describe("search normal form", () => {
 
 describe("saveImport keeps what the vendor set", () => {
   const file = [imported({
-    name: "Charizard", dedupe_key: "k1", notes: "bought from a friend, paid $900", price_cents: 120_000,
+    name: "Charizard", dedupe_key: "k1", notes: "bought from a friend, paid $900",
     category: "", year: null, cert_number: "",
   })];
 
@@ -112,13 +112,6 @@ describe("saveImport keeps what the vendor set", () => {
     updateCard(vendor.id, id, { notes: "" });
     saveImport(vendor.id, "collectr", file);
     expect(getCard(id)?.notes).toBe("");
-  });
-
-  it("does not restore a price the vendor cleared to Ask", () => {
-    const [id] = saveImport(vendor.id, "collectr", file).cardIds;
-    updateCard(vendor.id, id, { price_cents: null });
-    saveImport(vendor.id, "collectr", file);
-    expect(getCard(id)?.price_cents).toBeNull();
   });
 
   it("does not blank details filled in by hand when the file has no value", () => {

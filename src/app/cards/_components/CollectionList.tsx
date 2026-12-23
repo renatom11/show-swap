@@ -4,20 +4,23 @@ import Link from "next/link";
 import { useState, useTransition } from "react";
 import { CardRow } from "@/components/CardTile";
 import { cx } from "@/components/cx";
-import { formatPrice, plural } from "@/components/format";
+import { plural } from "@/components/format";
+import type { MarketValueData } from "@/components/MarketValue";
 import { Button, Input, Notice, Panel, Select } from "@/components/ui";
 import type { Card } from "@/lib/types";
 import { bulkAddToList, bulkAddToShow, bulkDelete, bulkIntent, quickEditCard } from "../actions";
-import { INTENT_OPTIONS, INTENT_SHORT, LOCATION_OPTIONS, moneyInput, type ActionResult } from "../_lib/options";
+import { INTENT_OPTIONS, INTENT_SHORT, LOCATION_OPTIONS, type ActionResult } from "../_lib/options";
 
 export type CollectionCard = Pick<
   Card,
   | "id" | "name" | "category" | "set_name" | "card_number" | "year" | "variant" | "condition" | "grader" | "grade"
-  | "quantity" | "price_cents" | "market_cents" | "image_url" | "notes" | "intent"
+  | "quantity" | "image_url" | "notes" | "intent"
 > & { sourceLabel: string };
 
 export interface CollectionListProps {
   cards: CollectionCard[];
+  /** Headline market value per card id, loaded once by the page. */
+  values: Record<number, MarketValueData | null>;
   lists: { id: number; name: string }[];
   /** Shows the vendor is registered for that have not ended. */
   shows: { id: number; name: string }[];
@@ -25,7 +28,7 @@ export interface CollectionListProps {
 
 type Mode = "intent" | "list" | "show" | "delete" | null;
 
-export function CollectionList({ cards, lists, shows }: CollectionListProps) {
+export function CollectionList({ cards, values, lists, shows }: CollectionListProps) {
   const [picked, setPicked] = useState<Set<number>>(new Set());
   const [editing, setEditing] = useState<number | null>(null);
   const [mode, setMode] = useState<Mode>(null);
@@ -82,6 +85,7 @@ export function CollectionList({ cards, lists, shows }: CollectionListProps) {
             <li key={card.id} className={cx(picked.has(card.id) && "bg-sunken")}>
               <CardRow
                 card={card}
+                value={values[card.id]}
                 leading={
                   <label className="-m-2 flex size-11 cursor-pointer items-center justify-center">
                     <input
@@ -96,7 +100,7 @@ export function CollectionList({ cards, lists, shows }: CollectionListProps) {
                       size="sm" variant="secondary" aria-expanded={editing === card.id}
                       onClick={() => setEditing(editing === card.id ? null : card.id)}
                     >
-                      {editing === card.id ? "Close" : "Price and status"}
+                      {editing === card.id ? "Close" : "Status and note"}
                     </Button>
                     <Button size="sm" variant="ghost" href={`/cards/${card.id}`} aria-label={`Edit all details of ${card.name}`}>Edit</Button>
                   </>
@@ -106,7 +110,6 @@ export function CollectionList({ cards, lists, shows }: CollectionListProps) {
                 <p className="-mt-1 pr-3 pb-3 pl-28 text-sm text-muted md:pr-4 md:pl-[7.25rem]">
                   {[
                     card.quantity !== 1 && `Qty ${card.quantity}`,
-                    card.market_cents !== null && `Market ${formatPrice(card.market_cents)}`,
                     card.sourceLabel,
                   ].filter(Boolean).join(" · ")}
                   {card.notes && <span className="mt-0.5 line-clamp-2 block text-ink">Note: {card.notes}</span>}
@@ -217,19 +220,18 @@ export function CollectionList({ cards, lists, shows }: CollectionListProps) {
 
 function QuickEdit({ card, onDone }: { card: CollectionCard; onDone: (r: ActionResult) => void }) {
   const [intent, setIntent] = useState<string>(card.intent);
-  const [price, setPrice] = useState(moneyInput(card.price_cents));
   const [notes, setNotes] = useState(card.notes);
   const [pending, start] = useTransition();
   const [error, setError] = useState("");
   return (
     <form
-      className="grid gap-3 border-t border-line bg-sunken px-3 py-3 md:grid-cols-[13rem_10rem_minmax(0,1fr)_auto] md:items-start md:px-4"
+      className="grid gap-3 border-t border-line bg-sunken px-3 py-3 md:grid-cols-[13rem_minmax(0,1fr)_auto] md:items-start md:px-4"
       onSubmit={(e) => {
         e.preventDefault();
         start(async () => {
           let r: ActionResult;
           try {
-            r = await quickEditCard(card.id, { intent, price, notes });
+            r = await quickEditCard(card.id, { intent, notes });
           } catch {
             r = { ok: false, message: "Could not reach ShowSwap. Check your connection and try again." };
           }
@@ -241,11 +243,6 @@ function QuickEdit({ card, onDone }: { card: CollectionCard; onDone: (r: ActionR
       <Select
         label="This card is" value={intent} onChange={(e) => setIntent(e.target.value)}
         options={INTENT_OPTIONS.map((o) => ({ value: o.value, label: o.value === "pc" ? "Personal collection (PC)" : INTENT_SHORT[o.value] }))}
-      />
-      <Input
-        label="Asking price" inputMode="decimal" placeholder="Ask" value={price} onChange={(e) => setPrice(e.target.value)}
-        disabled={intent === "pc"}
-        hint={intent === "pc" ? "PC cards show no price." : card.market_cents !== null ? `Market ${formatPrice(card.market_cents)}` : "Empty shows “Ask”."}
       />
       <Input label="Note buyers see" optional value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={2000} error={error || undefined} />
       <Button type="submit" disabled={pending} className="md:mt-[1.625rem]">{pending ? "Saving…" : "Save"}</Button>

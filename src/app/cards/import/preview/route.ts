@@ -35,7 +35,6 @@ export async function POST(request: Request): Promise<Response> {
     newCount: fresh,
     updateCount: seen.size - fresh,
     withNotes: result.cards.filter((c) => c.notes).length,
-    withPrice: result.cards.filter((c) => c.price_cents !== null).length,
     withMarket: result.cards.filter((c) => c.market_cents !== null).length,
     withIntent: result.cards.filter((c) => c.intent).length,
     warnings: result.warnings.slice(0, MAX_WARNINGS),
@@ -46,7 +45,7 @@ export async function POST(request: Request): Promise<Response> {
       ...result.cards.filter((c) => !c.notes),
     ].slice(0, PREVIEW_ROWS).map((c) => ({
       name: c.name, category: c.category, set_name: c.set_name, card_number: c.card_number, year: c.year, variant: c.variant,
-      condition: c.condition, grader: c.grader, grade: c.grade, quantity: c.quantity, price_cents: c.price_cents,
+      condition: c.condition, grader: c.grader, grade: c.grade, quantity: c.quantity,
       market_cents: c.market_cents, notes: c.notes, intent: c.intent ?? null, isNew: !have.has(c.dedupe_key),
     })),
   };

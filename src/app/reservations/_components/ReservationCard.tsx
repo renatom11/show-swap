@@ -4,7 +4,7 @@ import { BoothTag } from "@/components/BoothTag";
 import { CardFace } from "@/components/CardFace";
 import { cx } from "@/components/cx";
 import { cardGradeLine, cardSetLine } from "@/components/format";
-import { PriceSticker } from "@/components/PriceSticker";
+import { MarketValue, type MarketValueData } from "@/components/MarketValue";
 import type { BadgeTone } from "@/components/ui";
 import type { ReservationView } from "@/lib/data";
 import { isGone, isOpen, reservationState, type Side } from "../_lib/state";
@@ -41,6 +41,8 @@ function opsFor(r: ReservationView, side: Side): { ops: ReservationOp[]; legend?
 
 export interface ReservationCardProps {
   reservation: ReservationView;
+  /** Headline market value of the card. Not needed with hideCard. */
+  value?: MarketValueData | null;
   /** Which party is looking. */
   side: Side;
   /** Someone else's confirmed hold on the same card, so the vendor does not promise it twice unknowingly. */
@@ -49,7 +51,7 @@ export interface ReservationCardProps {
   hideCard?: boolean;
 }
 /** One reservation: a colored band with its state, what it is about, and what you can do next. */
-export function ReservationCard({ reservation: r, side, heldFor, hideCard }: ReservationCardProps) {
+export function ReservationCard({ reservation: r, value, side, heldFor, hideCard }: ReservationCardProps) {
   const state = reservationState(r, side);
   const open = isOpen(r);
   const other = side === "vendor" ? r.requester_name : r.vendor_name;
@@ -71,7 +73,7 @@ export function ReservationCard({ reservation: r, side, heldFor, hideCard }: Res
                     {r.name}
                   </Link>
                 </h3>
-                <PriceSticker cents={r.price_cents} intent={r.intent} size="sm" className="shrink-0" />
+                <MarketValue value={value} layout="stack" className="shrink-0" />
               </div>
               {details && <p className="line-clamp-2 text-sm leading-snug text-muted">{details}</p>}
               <p className="mt-1 text-sm">{r.show_name}</p>

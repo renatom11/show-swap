@@ -8,7 +8,7 @@ export interface ActionResult {
 }
 
 export const INTENT_OPTIONS: { value: Intent; label: string; hint: string }[] = [
-  { value: "for_sale", label: "For sale", hint: "Shows your asking price." },
+  { value: "for_sale", label: "For sale", hint: "You name the price in person, at the booth." },
   { value: "for_trade", label: "For trade", hint: "You want a trade, not cash." },
   { value: "sale_or_trade", label: "Sale or trade", hint: "Either works." },
   { value: "pc", label: "Personal collection", hint: "Not for sale. People can still ask to see it." },
@@ -59,13 +59,6 @@ export function toIds(values: readonly unknown[], max = 2000): number[] {
   }
   return [...out];
 }
-
-/** 125050 -> "1250.50", for the value of a price input. */
-export function moneyInput(cents: number | null | undefined): string {
-  if (cents === null || cents === undefined) return "";
-  return cents % 100 === 0 ? String(cents / 100) : (cents / 100).toFixed(2);
-}
-
 
 /** What a form server action returns through useActionState. */
 export interface FormState {

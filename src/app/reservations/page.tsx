@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { AutoRefresh } from "@/app/inbox/_components/AutoRefresh";
 import { Button, EmptyState, PageHeader, Tabs } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { listForRequester, listForVendor, type ReservationView } from "@/lib/data";
+import { listForRequester, listForVendor, marketValues, type MarketValues, type ReservationView } from "@/lib/data";
 import { otherHolder, ReservationCard } from "./_components/ReservationCard";
 import { isGone, isOpen, type Side } from "./_lib/state";
 
@@ -22,6 +22,7 @@ export default async function ReservationsPage({ searchParams }: PageProps<"/res
   const list = tab === "requests" ? requests : mine;
   const open = list.filter(isOpen);
   const closed = list.filter((r) => !isOpen(r));
+  const values = marketValues(list.map((r) => r.card_id));
 
   return (
     <div className="page">
@@ -50,23 +51,23 @@ export default async function ReservationsPage({ searchParams }: PageProps<"/res
               Find a card at a show and tell the vendor when you are coming to see it.
             </EmptyState>
           ))}
-        {open.length > 0 && <Group title="Open" list={open} all={list} side={side} />}
+        {open.length > 0 && <Group title="Open" list={open} all={list} side={side} values={values} />}
         {list.length > 0 && open.length === 0 && <p className="text-muted">Nothing open right now.</p>}
-        {closed.length > 0 && <Group title="Earlier" list={closed} all={list} side={side} />}
+        {closed.length > 0 && <Group title="Earlier" list={closed} all={list} side={side} values={values} />}
       </div>
       <AutoRefresh />
     </div>
   );
 }
 
-function Group({ title, list, all, side }: { title: string; list: ReservationView[]; all: ReservationView[]; side: Side }) {
+function Group({ title, list, all, side, values }: { title: string; list: ReservationView[]; all: ReservationView[]; side: Side; values: MarketValues }) {
   return (
     <section>
       <h2 className="type-title mb-3 text-xl">{title}</h2>
       <ul className="panel-grid">
         {list.map((r) => (
           <li key={r.id} className="grid min-w-0">
-            <ReservationCard reservation={r} side={side} heldFor={side === "vendor" ? otherHolder(all, r) : undefined} />
+            <ReservationCard reservation={r} value={values[r.card_id]} side={side} heldFor={side === "vendor" ? otherHolder(all, r) : undefined} />
           </li>
         ))}
       </ul>
