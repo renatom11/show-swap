@@ -106,7 +106,7 @@ export function SharedList({ table: t }: { table: TableView }) {
         </p>
       </div>
       {picking && (
-        <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 mt-4 rounded-xl border-2 border-ink bg-surface p-3 shadow-case md:bottom-4">
+        <div className="sticky bottom-[calc(var(--tabs-h)+0.5rem+env(safe-area-inset-bottom))] z-30 mt-4 rounded-xl border-2 border-ink bg-surface p-3 shadow-case md:bottom-4">
           <div className="flex items-center justify-between gap-3">
             <p className="min-w-0 leading-snug font-bold" aria-live="polite">
               {mine.length ? `Your ${plural(mine.length, "card")}` : "Nothing of yours yet"} for {theirs.length ? `${theirs.length} of theirs` : "nothing of theirs yet"}

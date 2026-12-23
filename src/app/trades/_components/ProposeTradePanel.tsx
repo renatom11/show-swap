@@ -32,8 +32,8 @@ export function ProposeTradePanel({ entry, show, user }: { entry: CaseEntry; sho
   return (
     <Panel as="section" title="Have something to trade?">
       <p className="mb-4 text-muted">Pick cards from your collection and send them to {entry.vendor_name} as a proposal. They can accept it, change it or decline.</p>
-      <Button href={user ? href : `/signin?next=${encodeURIComponent(href)}`} variant={entry.intent === "for_trade" ? "primary" : "secondary"} block>
-        {user ? "Propose a trade" : "Sign in to propose a trade"}
+      <Button href={user ? href : `/signup?next=${encodeURIComponent(href)}`} variant={entry.intent === "for_trade" ? "primary" : "secondary"} block>
+        Propose a trade
       </Button>
     </Panel>
   );

@@ -54,11 +54,11 @@ export function MarketValue({ value, layout = "strip", className }: MarketValueP
   }
   if (layout === "block") {
     return (
-      <p className={cx("inline-flex flex-col rounded-lg border border-line bg-sunken px-4 py-3", className)}>
+      <p className={cx("inline-flex max-w-full flex-col rounded-lg border border-line bg-sunken px-[min(1rem,3vw)] py-3", className)}>
         <span className="text-sm font-bold text-muted">Market value</span>
         {value ? (
           <>
-            <span className="type-number text-4xl leading-11">{formatPrice(value.cents)}</span>
+            <span className="type-number text-[min(2.25rem,11vw)] leading-[1.22]">{formatPrice(value.cents)}</span>
             <span className="text-sm text-muted">from <b className="font-bold text-ink">{source}</b></span>
           </>
         ) : (

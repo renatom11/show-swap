@@ -3,7 +3,7 @@ import { cardSearchText } from "@/lib/db/text";
 import { boothIndex, isNoBooth, matchBooths, type FloorMap } from "@/lib/floormap";
 import { planRoute } from "@/lib/route";
 import { matchesNeedles, searchNeedles, sortLikeCase } from "@/lib/search/match";
-import type { CardLocation, Intent } from "@/lib/types";
+import { intentsFor, type CardLocation, type Intent } from "@/lib/types";
 import type { PocketCard, PocketShow } from "./format";
 
 export interface PocketFilters { q?: string; category?: string; intent?: Intent; location?: CardLocation; vendorId?: number }
@@ -24,7 +24,7 @@ export function searchPocket(show: PocketShow, f: PocketFilters = {}): PocketCar
     .filter(({ card, text }) =>
       matchesNeedles(text, needles) &&
       (!category || card.category.toLowerCase() === category) &&
-      (!f.intent || card.intent === f.intent) &&
+      (!f.intent || intentsFor(f.intent).includes(card.intent)) &&
       (!f.location || card.location === f.location) &&
       (f.vendorId === undefined || card.show_vendor_id === f.vendorId))
     .map((x) => x.card);

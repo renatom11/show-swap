@@ -22,6 +22,8 @@ export interface SourceChoice {
 export interface ImportFlowProps {
   choices: SourceChoice[];
   lists: { id: number; name: string }[];
+  /** The show whose empty case sent them here. */
+  forShow?: { slug: string; name: string };
 }
 
 const MAX_FILE_BYTES = 2_000_000;
@@ -38,7 +40,7 @@ async function post<T>(url: string, body: unknown): Promise<{ data?: T; error?: 
   }
 }
 
-export function ImportFlow({ choices, lists: initialLists }: ImportFlowProps) {
+export function ImportFlow({ choices, lists: initialLists, forShow }: ImportFlowProps) {
   const [lists, setLists] = useState(initialLists);
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [choice, setChoice] = useState("auto");
@@ -75,14 +77,17 @@ export function ImportFlow({ choices, lists: initialLists }: ImportFlowProps) {
       return setError("That file is too big (over 2 MB). Split it into smaller files and import them one at a time.");
     }
     setFileName(file.name);
-    setCsv(await file.text());
+    const read = await file.text();
+    setCsv(read);
+    // Nothing is saved yet, so there is nothing to wait for.
+    if (!pasted.trim()) await runPreview(read);
   }
 
-  async function runPreview() {
-    if (!text.trim()) return setError("Choose the CSV file your app exported, or paste its text below.");
+  async function runPreview(input = text) {
+    if (!input.trim()) return setError("Choose the CSV file your app exported, or paste its text below.");
     setBusy(true);
     setError("");
-    const r = await post<ImportPreview>("/cards/import/preview", { csv: text, source: choice === "auto" ? undefined : choice });
+    const r = await post<ImportPreview>("/cards/import/preview", { csv: input, source: choice === "auto" ? undefined : choice });
     setBusy(false);
     if (r.error || !r.data) return setError(r.error ?? OFFLINE);
     setPreview(r.data);
@@ -115,11 +120,11 @@ export function ImportFlow({ choices, lists: initialLists }: ImportFlowProps) {
 
   return (
     <div>
-      <ol className="mb-6 flex gap-2 text-sm font-bold" aria-label="Steps">
+      <ol className="mb-6 flex flex-wrap gap-2 text-sm font-bold" aria-label="Steps">
         {["File", "Check", "Done"].map((label, i) => (
           <li
             key={label} aria-current={step === i + 1 ? "step" : undefined}
-            className={cx("flex min-w-0 flex-1 items-center gap-2 rounded-lg border-2 px-2.5 py-2", step === i + 1 ? "border-ink bg-surface" : "border-line text-muted")}
+            className={cx("flex min-w-fit flex-1 items-center gap-2 rounded-lg border-2 px-2.5 py-2", step === i + 1 ? "border-ink bg-surface" : "border-line text-muted")}
           >
             <span className={cx("type-number flex size-6 shrink-0 items-center justify-center rounded-full", step === i + 1 ? "bg-primary text-on-primary" : "bg-sunken")}>{i + 1}</span>
             <span className="truncate">{label}</span>
@@ -134,7 +139,7 @@ export function ImportFlow({ choices, lists: initialLists }: ImportFlowProps) {
         >
           <fieldset>
             <legend ref={heading} tabIndex={-1} className="type-title mb-3 text-xl outline-none">Where do you keep your cards?</legend>
-            <div className="grid grid-cols-2 gap-2 md:grid-cols-3">
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(9.5rem,100%),1fr))] gap-2 md:grid-cols-3">
               {choices.map((c) => (
                 <label
                   key={c.key}
@@ -172,7 +177,7 @@ export function ImportFlow({ choices, lists: initialLists }: ImportFlowProps) {
             <Input
               ref={fileInput} label="Your CSV file" type="file" accept=".csv,text/csv,text/plain"
               onChange={(e) => void onFile(e.target.files?.[0])}
-              hint={fileName ? `Ready: ${fileName}` : "A .csv file. If your app gave you an Excel file, save it as CSV first."}
+              hint={fileName ? `Ready: ${fileName}` : "A .csv file. We read it as soon as you choose it, and nothing is saved until you say so. If your app gave you an Excel file, save it as CSV first."}
             />
             <details className="rounded-lg border border-line bg-surface px-4 py-3" open={pasted !== "" || undefined}>
               <summary className="font-bold">Or paste the CSV text</summary>
@@ -215,8 +220,8 @@ export function ImportFlow({ choices, lists: initialLists }: ImportFlowProps) {
           )}
 
           {preview.count > 0 && (
-            <dl className="grid grid-cols-2 gap-3 md:grid-cols-4">
-              <Stat label="Cards in the file" value={preview.count.toLocaleString("en-US")} />
+            <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(9.5rem,100%),1fr))] gap-3 md:grid-cols-4">
+              <Stat label="Different cards" value={preview.count.toLocaleString("en-US")} hint={preview.copies > preview.count ? `${preview.copies.toLocaleString("en-US")} copies in all. The same card on two rows is one card with two copies.` : undefined} />
               <Stat label="New to ShowSwap" value={preview.newCount.toLocaleString("en-US")} />
               <Stat label="Already here" value={preview.updateCount.toLocaleString("en-US")} hint={preview.updateCount ? "Will be updated" : undefined} />
               <Stat label="Rows to check" value={preview.warningCount.toLocaleString("en-US")} hint={preview.warningCount ? "See below" : "No problems found"} />
@@ -325,7 +330,7 @@ export function ImportFlow({ choices, lists: initialLists }: ImportFlowProps) {
           )}
 
           {error && <Notice tone="error">{error}</Notice>}
-          <div className="flex flex-wrap gap-3">
+          <div className="sticky bottom-[calc(var(--tabs-h)+0.5rem+env(safe-area-inset-bottom))] z-30 flex flex-wrap gap-3 rounded-xl border-2 border-ink bg-surface p-3 shadow-case md:bottom-4">
             {preview.count > 0 && (
               <Button size="lg" onClick={() => void runSave()} disabled={busy} aria-busy={busy}>
                 {busy ? "Saving…" : preview.count > preview.handedOverCount ? `Save ${plural(preview.count - preview.handedOverCount, "card")}` : "Continue"}
@@ -358,16 +363,16 @@ export function ImportFlow({ choices, lists: initialLists }: ImportFlowProps) {
           <Panel title="What to do next">
             <ol className="space-y-4">
               <li className="flex flex-wrap items-center justify-between gap-3">
-                <span className="min-w-0 flex-1 basis-56"><strong className="block">Say what each card is for</strong><span className="text-sm text-muted">Mark what is for sale, for trade or personal collection. Market values fill in on their own.</span></span>
-                <Button href="/cards">Go to my cards</Button>
+                <span className="min-w-0 flex-1 basis-56"><strong className="block">Put them in {forShow ? `your case at ${forShow.name}` : "a case at a show"}</strong><span className="text-sm text-muted">{forShow ? "Choose" : "Pick the show, give your booth number, and choose"} which cards you are bringing.</span></span>
+                <Button href={forShow ? `/my-shows/${forShow.slug}/add` : "/my-shows"}>{forShow ? "Choose cards" : "Pick a show"}</Button>
               </li>
               <li className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
-                <span className="min-w-0 flex-1 basis-56"><strong className="block">{saved.list ? "Check your list" : "Build a list"}</strong><span className="text-sm text-muted">Group the cards you bring to shows so you can reuse them.</span></span>
-                <Button href={saved.list ? `/cards/lists/${saved.list.id}` : "/cards/lists"} variant="secondary">{saved.list ? "Open the list" : "Lists"}</Button>
+                <span className="min-w-0 flex-1 basis-56"><strong className="block">Building sets?</strong><span className="text-sm text-muted">See which numbers you still need, worked out from these cards.</span></span>
+                <Button href="/sets" variant="secondary">My sets</Button>
               </li>
               <li className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
-                <span className="min-w-0 flex-1 basis-56"><strong className="block">Add them to a show</strong><span className="text-sm text-muted">Join a show and fill your display case.</span></span>
-                <Button href="/my-shows" variant="secondary">My shows</Button>
+                <span className="min-w-0 flex-1 basis-56"><strong className="block">{saved.list ? "Check your list" : "Look them over"}</strong><span className="text-sm text-muted">Mark what is for sale, for trade or your personal collection.</span></span>
+                <Button href={saved.list ? `/cards/lists/${saved.list.id}` : "/cards"} variant="secondary">{saved.list ? "Open the list" : "My cards"}</Button>
               </li>
             </ol>
           </Panel>

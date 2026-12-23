@@ -16,7 +16,7 @@ export default async function ListsPage({ searchParams }: RouteProps) {
   const lists = listLists(user.id);
   return (
     <div className="page max-w-3xl!">
-      <p className="mb-3 text-sm"><Link href="/cards" className="font-bold underline underline-offset-4">My cards</Link></p>
+      <p className="mb-1 text-sm"><Link href="/cards" className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">My cards</Link></p>
       <PageHeader
         title="Lists"
         subtitle="A list is a set of cards you bring to shows, like “Show stock” or “Vintage binder”. Make it once, then drop the whole list into your case at each show."

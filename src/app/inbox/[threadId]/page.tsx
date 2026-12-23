@@ -68,7 +68,7 @@ export default async function ThreadPage({ params, searchParams }: PageProps<"/i
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col">
-      <header className="sticky top-15 z-20 border-b border-line bg-surface px-4 pt-1 pb-3 md:rounded-b-xl md:border-x">
+      <header className="sticky top-(--header-h) z-20 border-b border-line bg-surface px-4 pt-1 pb-3 md:rounded-b-xl md:border-x">
         <div className="flex items-center gap-3">
           <Link href="/inbox" className="flex min-h-11 items-center font-bold underline decoration-line-strong decoration-2 underline-offset-4 hover:decoration-ink">Inbox</Link>
           <h1 className="type-title min-w-0 flex-1 truncate text-xl">{thread.other_name}</h1>
@@ -111,7 +111,7 @@ export default async function ThreadPage({ params, searchParams }: PageProps<"/i
         <ScrollToLatest lastId={last?.id ?? 0} lastIsMine={last?.sender_id === user.id} />
       </div>
 
-      <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-20 border-t border-line bg-bg px-4 py-3 md:bottom-0">
+      <div className="sticky bottom-[calc(var(--tabs-h)+env(safe-area-inset-bottom))] z-20 border-t border-line bg-bg px-4 py-3 md:bottom-0">
         {closed ? <p className="py-2 text-muted">{closed}.</p> : <Composer threadId={thread.id} otherName={thread.other_name} maxLength={MAX_MESSAGE_LENGTH} />}
       </div>
       <AutoRefresh everyMs={4000} now={justRead} />
@@ -161,7 +161,7 @@ function Context({ thread, me }: { thread: ThreadSummary; me: number }) {
             className="-mx-2 mt-1 flex min-h-11 flex-wrap items-center gap-x-2 gap-y-1 rounded-lg px-2 py-1 text-sm hover:bg-sunken"
           >
             <Badge tone={state.tone}>{state.label}</Badge>
-            <span className="underline decoration-line-strong underline-offset-4 wrap-anywhere">Reservation{r.eta && `: ${r.eta}`}</span>
+            <span className="underline decoration-line-strong underline-offset-4 wrap-anywhere">Hold{r.eta && `: ${r.eta}`}</span>
           </Link>
         )}
       </>

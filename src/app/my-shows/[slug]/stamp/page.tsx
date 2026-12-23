@@ -30,7 +30,7 @@ export default async function MyTrailPage({ params, searchParams }: RouteProps<"
   const thanks = phase === "past" ? thanksLine(trailThanks(user.id, show.id)) : null;
   return (
     <div className="page max-w-3xl!">
-      <p className="mb-3 text-sm"><Link href={`/my-shows/${show.slug}`} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">My case at {show.name}</Link></p>
+      <p className="mb-1 text-sm"><Link href={`/my-shows/${show.slug}`} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">My case at {show.name}</Link></p>
       <PageHeader
         title="Your cards just to see"
         subtitle={phase === "past" ? "The cards you brought to show, not to sell."
@@ -64,7 +64,7 @@ export default async function MyTrailPage({ params, searchParams }: RouteProps<"
                 </div>
                 <div className="mt-4 space-y-3">
                   {!closed && <Button href={`/my-shows/${show.slug}/stamp/${p.show_card_id}`} block>Show its code</Button>}
-                  <details id={`story-${p.id}`} open={open === String(p.id) || undefined} className="scroll-mt-40">
+                  <details id={`story-${p.id}`} open={open === String(p.id) || undefined} className="scroll-mt-24">
                     <summary className="flex min-h-11 w-fit items-center font-bold underline decoration-line-strong decoration-2 underline-offset-4">{p.story ? "Change its story" : "Add its story"}</summary>
                     <div className="pt-2"><StoryForm cardId={p.id} name={p.name} story={p.story} canDecline={p.id === asked} /></div>
                   </details>

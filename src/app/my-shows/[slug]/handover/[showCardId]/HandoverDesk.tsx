@@ -121,7 +121,7 @@ export function HandoverDesk({ first, showCardId, codeHref, card, back }: { firs
       </p>
       {trouble && <p role="alert" className="mt-3 rounded-lg bg-[#f8d6d6] px-4 py-2 text-center font-bold text-[#861822]">{trouble} <button type="button" className="underline" onClick={() => location.reload()}>Reload</button></p>}
       <p className="mt-4 max-w-sm text-center text-sm text-[#4a5b52]">
-        {state.known ? `${state.known} had this on hold and can also add it from their reservations. ` : ""}Your notes and what was paid stay with you. Not needed? Just close this: the sale is recorded already.
+        {state.known ? `${state.known} had this on hold and can also add it from their holds. ` : ""}Your notes and what was paid stay with you. Not needed? Just close this: the sale is recorded already.
       </p>
     </div>
   );

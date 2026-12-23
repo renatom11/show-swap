@@ -76,7 +76,7 @@ export function TradeCard({ trade: t, values, threadLink, deals = [] }: TradeCar
       )}
       {t.status === "pending" && !t.i_proposed && !t.blocker && (
         <p className="text-sm text-muted">
-          {t.i_am_vendor ? `Accepting reserves your ${t.give.length === 1 ? "card" : "cards"} for ${t.other_name}.` : `Accepting reserves ${t.vendor_name}’s ${t.get.length === 1 ? "card" : "cards"} for you.`}
+          {t.i_am_vendor ? `Accepting holds your ${t.give.length === 1 ? "card" : "cards"} for ${t.other_name}.` : `Accepting holds ${t.vendor_name}’s ${t.get.length === 1 ? "card" : "cards"} for you.`}
         </p>
       )}
       {t.status === "accepted" && t.i_am_vendor && (
@@ -101,7 +101,7 @@ export function TradeCard({ trade: t, values, threadLink, deals = [] }: TradeCar
       )}
     </div>
   );
-  const frame = "min-w-0 scroll-mt-48 overflow-hidden rounded-xl border border-line bg-surface";
+  const frame = "min-w-0 scroll-mt-32 overflow-hidden rounded-xl border border-line bg-surface";
 
   if (t.status === "countered") {
     return (
@@ -156,7 +156,7 @@ function Tags({ card: c, trade: t }: { card: TradeCardData; trade: TradeView }) 
     holdEnded && <Badge key="hold" tone="sold">No longer held for this trade</Badge>,
     t.status === "accepted" && c.hold === "done" && <Badge key="done" tone="trade">Handed over</Badge>,
     t.status === "pending" && c.hold === "other" && !c.gone && (
-      <Badge key="other" tone="reserved">{t.i_am_vendor ? "You are holding it for someone else" : "Reserved right now"}</Badge>
+      <Badge key="other" tone="reserved">{t.i_am_vendor ? "You are holding it for someone else" : "On hold right now"}</Badge>
     ),
     open && c.location === "off_site" && !c.gone && <Badge key="off">Not at the show</Badge>,
   ].filter(Boolean);

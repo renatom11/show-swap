@@ -47,9 +47,16 @@ To put a shareable demo on Cloudflare, see [DEPLOY.md](DEPLOY.md).
 - `src/lib/pricing` market values: sources, stored quotes, refresh (`getQuotes`, `refreshPrices`)
 - `src/lib/floormap` show floor maps: validation, laying out rows, matching the booth text vendors type
 - `src/lib/qr` QR code encoder for the printable signs
+- `src/app/_home`, `src/lib/home` the home page. Its hall is an open show with a map, or `example.ts`; the lookup runs on the phone.
+  What every visitor sees is read once and kept (`src/lib/data/home.ts`). `public/og.png` is a picture of the example hall, made by hand
 - `src/components` design system
 - `src/app` pages and server actions
 - `video/` sources and output of the explainer video
+
+## Words on the screen
+
+- A `reservation` in the code is a **hold** everywhere a person reads it. `off_site` is "Not at the show" for visitors and "Home" on a vendor's buttons
+- Filtering a show by "For sale" or "For trade" includes cards that are both (`intentsFor` in `src/lib/types.ts`, also offline)
 
 ## Trade proposals
 
@@ -128,6 +135,20 @@ route (`walk_cards.for_show`). Below are the vendor's own cards that crowd wants
 person counts once per card; searches carry no account, so they are never added to the people, the larger crowd counts; and
 under 3 different people nothing is shown, not even that somebody is looking. `/my-shows/<slug>/recap` is the look back once a show
 has opened: what went, what people asked about, what sat there, what the vendor had none of (`recap.ts`). No amounts: nobody tells us.
+
+## Worth the drive?
+
+Signed in with wants, sets or a taste, every show on `/shows` that is on or coming up answers in one sentence: how many cards they want are in
+cases there, how many are at no other show, and which holes in their sets it fills, with how many vendors have posted. Under three
+cases, or under a quarter of the vendors, it says that it is too early to say. "I'm going" counts towards who is coming (`comingTo`
+in `set-room.ts`); "Too far" leaves the show out of everything. The best show is set against the one that adds the most to it. When a
+show becomes clearly worth it (`WORTH_IT` in `src/lib/worth/words.ts`), one alert says why, looked at when somebody opens a page of the
+show (`sweepWorth`). The sums are in `src/lib/data/worth.ts`, all the sentences in `src/lib/worth/words.ts`.
+
+When nobody has a card on the want list, or a search finds nothing, a sighting says where one turned up in the last 400 days and with whom
+(`src/lib/data/sightings.ts`). It is worked out from open cases each time and never stored, so what is taken down is gone from it. One
+tap asks that vendor to bring one to their next show: they read that someone is looking for a card they showed in that town, never who.
+On `/my-shows` vendors read how many people are looking for cards they own, by the same rule of three as the shopping list.
 
 ## Three-way trades
 

@@ -20,7 +20,7 @@ export function LoopPanel({ loop: l, showId, slug }: { loop: LoopView; showId: n
     : l.status === "open" ? { tone: BAND.asked, title: l.yes === others ? "Only your yes is missing" : `${l.yes} of ${size} have said yes`, text: `Answer by ${l.answer_by}.` }
     : null;
   return (
-    <article id={l.id === null ? undefined : `loop-${l.id}`} className="min-w-0 scroll-mt-20 overflow-hidden rounded-xl border-2 border-line-strong bg-surface">
+    <article id={l.id === null ? undefined : `loop-${l.id}`} className="min-w-0 overflow-hidden rounded-xl border-2 border-line-strong bg-surface">
       {band && (
         <div className={cx("px-4 py-2.5", band.tone)}>
           <h3 className="type-title text-lg">{band.title}</h3>

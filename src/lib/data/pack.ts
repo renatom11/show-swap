@@ -13,6 +13,7 @@ import { lotTags } from "./lot-guard";
 import { marketValues, type MarketValue } from "./market";
 import { rowKey } from "./notifications";
 import { getShow } from "./shows";
+import { sightingAsksFor } from "./sightings";
 import { chunks, placeholders, tx } from "./util";
 import { getRegistration } from "./vendors";
 import { activeWantsFor, wantMatcher, type MatchableCard } from "./want-match";
@@ -144,7 +145,7 @@ function demandFor(e: CaseEntry, holds: readonly Hold[], visitors: readonly Brin
     reasons.push(h.loop ? `Three-way trade: it goes to ${h.name}` : h.trade ? `Agreed trade with ${h.name}` : `Held for ${h.name}${said(h.eta)}`);
   }
   const reservedByHand = e.status === "reserved" && !promised.length;
-  if (reservedByHand) reasons.push("You marked it reserved");
+  if (reservedByHand) reasons.push("You marked it on hold");
   const coming = visitors.filter((v) => !seen.has(v.user_id));
   for (const v of coming) seen.add(v.user_id);
   coming.slice(0, 2).forEach((v) => {
@@ -219,12 +220,14 @@ export function packList(userId: number, showId: number, at?: Clock): PackList {
       GROUP_ORDER[a.d.group] - GROUP_ORDER[b.d.group] || Number(b.d.trade) - Number(a.d.trade) || b.d.score - a.d.score ||
       a.d.soonest.localeCompare(b.d.soonest) || worth(b.item.value) - worth(a.item.value) || a.item.name.localeCompare(b.item.name) || a.item.show_card_id - b.item.show_card_id,
   );
+  // Somebody who saw it at an earlier show asked for it: that is one of those hunting it, and says more.
+  const saw = phase === "upcoming" ? sightingAsksFor(userId, show.id) : new Map<number, number>();
   const suggestions = offered
     .map((c): PackSuggestion => {
       const people = wanted.get(c.id)!.size;
-      return { ...fields(c), value: values[c.id] ?? null, people, reasons: [`${people} ${people === 1 ? "person is" : "people are"} hunting it`] };
+      return { ...fields(c), value: values[c.id] ?? null, people, reasons: [...(saw.has(c.id) ? [`${saw.get(c.id) === 1 ? "Someone" : `${saw.get(c.id)} people`} saw it at an earlier show and asked you to bring it`] : []), `${people} ${people === 1 ? "person is" : "people are"} hunting it`] };
     })
-    .sort((a, b) => b.people - a.people || worth(b.value) - worth(a.value) || a.card_id - b.card_id)
+    .sort((a, b) => (saw.get(b.card_id) ?? 0) - (saw.get(a.card_id) ?? 0) || b.people - a.people || worth(b.value) - worth(a.value) || a.card_id - b.card_id)
     .slice(0, SUGGESTIONS);
 
   return {
@@ -392,7 +395,7 @@ function tellHolders(show: Show, showCardId: number, coming: boolean): void {
       r.person, `hold-home:${rowKey({ id: r.hold, created_at: r.asked_at })}`,
       coming
         ? `${r.vendor} is bringing ${cardTitle(r)} to ${show.name} after all. It is still held for you.`
-        : `${r.vendor} is leaving ${cardTitle(r)} at home, not bringing it to ${show.name}. You had it reserved, so message them before you make the trip.`,
+        : `${r.vendor} is leaving ${cardTitle(r)} at home, not bringing it to ${show.name}. You had it on hold, so message them before you make the trip.`,
       `/shows/${show.slug}/cards/${showCardId}`,
       { onlyIfTold: coming },
     );

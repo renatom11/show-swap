@@ -65,7 +65,7 @@ export function OfferPicker({ options, max, action }: OfferPickerProps) {
         {found.length === 0 && <li className="px-4 py-8 text-center text-muted">No card matches that.</li>}
       </ul>
       {found.length > shown && <Button variant="secondary" block className="mt-3" onClick={() => setShown(shown + PAGE)}>Show more ({plural(found.length - shown, "card")} left)</Button>}
-      <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-10 -mx-4 mt-4 border-t border-line bg-bg px-4 py-3 md:bottom-0">
+      <div className="sticky bottom-[calc(var(--tabs-h)+env(safe-area-inset-bottom))] z-10 -mx-4 mt-4 border-t border-line bg-bg px-4 py-3 md:bottom-0">
         {state.error && <Notice tone="error" className="mb-3">{state.error}</Notice>}
         <SubmitButton size="lg" block pendingLabel="Saving…">{on.size ? `I’d trade ${on.size === 1 ? "this card" : `these ${on.size}`} here` : "Trade nothing at this show"}</SubmitButton>
       </div>

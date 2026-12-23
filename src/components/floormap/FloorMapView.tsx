@@ -140,7 +140,7 @@ export function FloorMapView({ map, vendors, matches, crowd, initial, base, maxH
       {open && (
         <div role="status" 
           // Stays in sight above the phone's tab bar while the map is taller than the screen.
-          className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-10 border-t-2 border-line-strong bg-surface p-3 shadow-case md:bottom-0 md:p-4"
+          className="sticky bottom-[calc(var(--tabs-h)+env(safe-area-inset-bottom))] z-10 border-t-2 border-line-strong bg-surface p-3 shadow-case md:bottom-0 md:p-4"
         >
           <div className="flex items-start justify-between gap-3">
             <p className="type-title text-lg">

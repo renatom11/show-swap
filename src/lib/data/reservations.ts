@@ -55,7 +55,7 @@ export function getReservation(reservationId: number): ReservationView | null {
 
 function load(reservationId: number): ReservationView {
   const r = getReservation(reservationId);
-  if (!r) throw new NotFoundError("Reservation not found");
+  if (!r) throw new NotFoundError("That hold is not there any more");
   return r;
 }
 
@@ -78,7 +78,7 @@ function release(showCardId: number): void {
 
 /**
  * "Hold this, I'm coming to see it." Starts as pending until the vendor confirms.
- * You cannot reserve your own card or one that is sold/traded. If you already have an open (pending or confirmed)
+ * You cannot hold your own card for yourself or one that is sold/traded. If you already have an open (pending or confirmed)
  * reservation on the card, that one is returned with its note and eta updated instead of creating a second.
  */
 export function requestReservation(userId: number, showCardId: number, note = "", eta = ""): ReservationView {
@@ -91,7 +91,7 @@ export function requestReservation(userId: number, showCardId: number, note = ""
     )
     .get(showCardId) as { status: ShowCardStatus; vendor_id: number } | undefined;
   if (!sc) throw new NotFoundError("That card is not in a case");
-  if (sc.vendor_id === userId) throw new NotAllowedError("You cannot reserve your own card");
+  if (sc.vendor_id === userId) throw new NotAllowedError("You cannot hold your own card for yourself");
   assertReach(userId, sc.vendor_id);
   if (sc.status === "sold" || sc.status === "traded") throw new ValidationError("That card is no longer available");
   assertLoose([showCardId]);

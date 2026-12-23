@@ -43,7 +43,7 @@ export default async function AsksPage({ params, searchParams }: RouteProps<"slu
   return (
     <div className="page max-w-4xl!">
       <AutoRefresh everyMs={60_000} />
-      <p className="mb-3 text-sm"><Link href={`/my-shows/${show.slug}`} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">My case at {show.name}</Link></p>
+      <p className="mb-1 text-sm"><Link href={`/my-shows/${show.slug}`} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">My case at {show.name}</Link></p>
       <PageHeader
         title="What people ask for"
         subtitle={

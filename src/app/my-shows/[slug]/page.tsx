@@ -7,10 +7,11 @@ import { PhasePill } from "@/components/ShowCard";
 import { TableWatch } from "@/components/table/TableWatch";
 import { Button, EmptyState, Notice, Panel, SubmitButton, Textarea } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { caseDemand, caseLots, getCase, lotTags, getRegistration, getShowBySlug, getShowMap, marketValues, myAway } from "@/lib/data";
+import { caseDemand, caseLots, countMyCards, getCase, lotTags, getRegistration, getShowBySlug, getShowMap, marketValues, myAway } from "@/lib/data";
 import { boothIndex, isNoBooth, matchBooths } from "@/lib/floormap";
 import { formatDateRange, showPhase } from "@/lib/format";
 import { sweepBreaksLater } from "../../_lib/away";
+import { sweepWorthLater } from "../../_lib/worth";
 import { ActionForm } from "../../cards/_components/ActionForm";
 import { toId, type RouteProps } from "../../cards/_lib/options";
 import { BoothField } from "../_components/BoothField";
@@ -45,7 +46,7 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
 
   const heading = (
     <header className="mb-4">
-      <p className="mb-2 text-sm"><Link href="/my-shows" className="font-bold underline underline-offset-4">My shows</Link></p>
+      <p className="text-sm"><Link href="/my-shows" className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">My shows</Link></p>
       <div className="flex items-start gap-4">
         {reg && <BoothTag booth={reg.booth} size="lg" />}
         <div className="min-w-0 flex-1">
@@ -93,12 +94,15 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
     stamp: phase === "live" && e.intent === "pc", lot: lotOf.get(e.show_card_id),
   }));
   const values = marketValues(inCase.map((e) => e.id));
+  const owned = entries.length ? 0 : countMyCards(user.id);
   const demand = caseDemand(user.id, show.id);
   // To put something new on this page, add a line to ./caseTop.ts.
   const top = caseTop(user.id, show, reg, { offMap });
   const readAt = new Date();
   const away = phase === "live" ? myAway(user.id, show.id, readAt) : null;
   if (phase === "live") sweepBreaksLater(show.id);
+  // The vendor is back from filling the case.
+  if (phase === "upcoming") sweepWorthLater(show.id);
   const added = toId(first(sp.added)) ?? (first(sp.added) === "0" ? 0 : undefined);
   const skipped = toId(first(sp.skipped)) ?? 0;
   const soldElsewhere = toId(first(sp.sold)) ?? 0;
@@ -118,8 +122,8 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
       )}
 
       {top.tables !== null && <TableWatch href={`/my-shows/${show.slug}/table/live`} version={top.tables} />}
-      <NowList items={top.now} />
-      <ToolRow tools={top.tools} />
+      {(entries.length > 0 || top.now.length > 0) && <NowList items={top.now} />}
+      {entries.length > 0 && <ToolRow tools={top.tools} />}
 
       {entries.length > 0 && (
         <div className="mb-3 flex items-center justify-between gap-x-4 gap-y-2">
@@ -140,19 +144,23 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
           title="Your case is empty"
           action={
             <>
-              <Button href={`/my-shows/${show.slug}/add`}>Add cards</Button>
-              <Button href="/cards/import" variant="secondary">Import your collection</Button>
+              <Button href={owned ? `/my-shows/${show.slug}/add` : `/cards/import?show=${show.slug}`}>{owned ? "Add cards" : "Import your collection"}</Button>
+              {!owned && <Button href="/cards/new" variant="secondary">Add a card by hand</Button>}
             </>
           }
         >
-          Pick cards from your collection, or drop in a whole list. You say where each one is: on the floor, behind the case or not at the show.
+          {owned
+            ? `Pick from the ${plural(owned, "card")} in your collection. You say where they will be: on the floor, behind the case or not at the show.`
+            : "Your collection is empty too. Bring it over from Collectr, Alt, Card Ladder, Rare Candy or a spreadsheet, then put cards in this case."}
         </EmptyState>
       ) : (
         <CaseManager entries={entries} values={values} showId={show.id} showSlug={show.slug} lots={phase === "past" ? null : lots.map((l) => ({ id: l.id, name: l.name, size: l.size }))} />
       )}
 
+      {entries.length === 0 && <div className="mt-8"><ToolRow tools={top.tools} /></div>}
+
       <div className="mt-10 grid gap-4 md:grid-cols-2">
-        <Panel title={<span id="booth" className="scroll-mt-24">Booth details</span>}>
+        <Panel title={<span id="booth">Booth details</span>}>
           <ActionForm action={updateBoothAction.bind(null, reg.id)} className="space-y-4">
             <BoothField labels={boothLabels} defaultValue={reg.booth} key={`b-${reg.booth}`} hint="Empty shows as “TBA”." />
             <Textarea label="What you are bringing" name="blurb" defaultValue={reg.blurb} key={`t-${reg.blurb}`} optional maxLength={300} rows={2} hint="One or two lines people see next to your name." />

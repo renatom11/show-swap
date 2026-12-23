@@ -76,18 +76,18 @@ export default async function SetsPage({ searchParams }: RouteProps) {
         </section>
       )}
 
-      {!chasing.length && !suggested.length && (
+      {!chasing.length && !suggested.length && !others.length && (
         <EmptyState
-          title={others.length ? "No set is far enough along to guess" : "No sets here yet"}
+          title="No sets here yet"
           action={<><Button href="/cards/import">Import your collection</Button><Button href="/cards/new" variant="secondary">Add a card by hand</Button></>}
         >
-          {others.length ? "Pick one from the list below, or add more of your cards." : "Bring in your collection and ShowSwap works out your sets from the card numbers: 4/102 says it is one of 102."}
+          Bring in your collection and ShowSwap works out your sets from the card numbers: 4/102 says it is one of 102.
         </EmptyState>
       )}
 
       {others.length > 0 && (
-        <details className="mt-6 rounded-xl border border-line bg-surface" open={!chasing.length && !suggested.length}>
-          <summary className="min-h-12 px-4 py-3 font-bold">Every other set you have a card from ({others.length})</summary>
+        <details className="mt-6 rounded-xl border border-line bg-surface" open={others.length <= 6 || (!chasing.length && !suggested.length)}>
+          <summary className="min-h-12 px-4 py-3 font-bold">{chasing.length || suggested.length ? "Every other set you have a card from" : "Which of these are you building?"} ({others.length})</summary>
           <ul className="divide-y divide-line border-t border-line">
             {others.map((s) => (
               <li key={s.key} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2.5">
@@ -108,7 +108,7 @@ function Found({ set, small }: { set: FoundSet; small?: boolean }) {
   return (
     <div className="min-w-0">
       <p className={small ? "font-bold wrap-anywhere" : "type-title text-lg wrap-anywhere"}>{set.name}</p>
-      <p className="text-sm text-muted">{set.total ? `You have ${set.have} of ${set.total}` : `You have ${plural(set.have, "number")} from it`}</p>
+      <p className="text-sm text-muted">{set.total ? (set.have ? `You have ${set.have} of ${set.total}` : `You have a card from it, but none of its ${set.total} numbers`) : `You have ${plural(set.have, "number")} from it`}</p>
     </div>
   );
 }

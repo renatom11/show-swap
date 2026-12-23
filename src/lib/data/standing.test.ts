@@ -24,9 +24,9 @@ may("nobody else ever sees it",
   "taste:saveRound", "taste:carryTaste", "taste:forgetAnswer", "taste:forgetTaste", "trail:declineStory", "trail:walkTrail",
   "walk:addToWalk", "walk:addManyToWalk", "walk:removeFromWalk", "walk:goNext", "walk:finishStop", "walk:reopenStop", "walk:skipStop", "walk:seenOnWalk", "walk:setWalkHere",
   "walk:restartWalk", "walk:rememberWalk", "walk:dismissGone", "wants:createWant", "wants:updateWant", "wants:setWantPaused", "wants:deleteWant",
-  "what-now:passWhatNow", "what-now:unpassWhatNow", "stamps:stampWithCode", "stamps:claimWithCode", "stamps:redeemClaims");
+  "worth:planShow", "what-now:passWhatNow", "what-now:unpassWhatNow", "stamps:stampWithCode", "stamps:claimWithCode", "stamps:redeemClaims");
 may("takes something back, or says no, in words of ours",
-  "bring:withdrawBring", "case:removeFromCase", "eyes:cancelEyes", "eyes:passEyes", "handshake:endTable", "loops:passOnLoop", "loops:leaveLoop", "lots:takeFromLot", "lots:breakUpLot",
+  "bring:withdrawBring", "sightings:withdrawSightingAsks", "case:removeFromCase", "eyes:cancelEyes", "eyes:passEyes", "handshake:endTable", "loops:passOnLoop", "loops:leaveLoop", "lots:takeFromLot", "lots:breakUpLot",
   "lots:stopSeeking", "lots:leaveSplit", "lots:takeBackSwap", "lots:letGroupGo", "reservations:declineReservation", "reservations:cancelReservation",
   "trades:declineTrade", "trades:withdrawTrade", "trades:cancelTrade", "vendors:leaveShow");
 may("finishes what two people had agreed before", "reservations:completeReservation", "trades:completeTrade", "loops:finishLoop");
@@ -48,7 +48,7 @@ may("called by other functions of the data layer, after their own check",
   "lot-settle:leavingLots", "message-post:postMessage", "notifications:notify", "passport:sendPassport", "passport:returnPassport", "show-size:freezeShowSizes", "reports:takeDown", "reports:putBack",
   "taken-photos:dropPhotos", "tries:countTry", "util:indexCard", "util:cardIndexer", "util:closeOpenReservations", "util:applyShowCardStatus", "util:goneFromOwnCases", "want-match:alertWants");
 may("housekeeping by the site itself",
-  "asks:pruneAsks", "away:sweepBreaks", "last-call:sweepLastCall", "last-call:pruneLooks", "lots:sweepLots", "notifications:pruneNotifications", "sets:storeSetList", "sets:refreshSetLists");
+  "asks:pruneAsks", "away:sweepBreaks", "last-call:sweepLastCall", "last-call:pruneLooks", "lots:sweepLots", "notifications:pruneNotifications", "sets:storeSetList", "sets:refreshSetLists", "worth:sweepWorth");
 
 // secrets: the site's own random keys.
 const writers = exportedWriters(DIR, ["secrets"]);

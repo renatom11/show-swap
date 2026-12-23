@@ -63,7 +63,7 @@ export function CardTile({ card, value, location, status = "available", vendor_n
           </span>
         )}
       </div>
-      <MarketValue value={value} className={cx(gone && "opacity-70")} />
+      <MarketValue value={value} />
       <div className="flex flex-1 flex-col gap-2 p-3">
         <div>
           <h3 className="type-title line-clamp-2 text-base wrap-break-word"><Name name={card.name} href={href} /></h3>
@@ -103,10 +103,11 @@ export function CardRow({ card, value, location, status = "available", vendor_na
     <div className={cx("relative flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-3 md:px-4", href && `${LINKED} hover:bg-sunken has-[a:focus-visible]:-outline-offset-3`, className)}>
       {leading && <div className="relative z-10 shrink-0">{leading}</div>}
       <div className={cx("w-12 shrink-0", gone && "opacity-40 grayscale")}><CardFace card={card} compact /></div>
-      <div className="min-w-0 flex-1">
-        <div className="flex items-start justify-between gap-3">
-          <h3 className="type-title line-clamp-2 min-w-0 text-base wrap-break-word"><Name name={card.name} href={href} /></h3>
-          <MarketValue value={value} layout="stack" className={cx("shrink-0", gone && "opacity-70")} />
+      <div className="min-w-0 flex-1 basis-28">
+        {/* The value goes under the name when large text leaves no room beside it. */}
+        <div className="flex flex-wrap items-start justify-between gap-x-3">
+          <h3 className="type-title line-clamp-2 min-w-0 flex-1 basis-20 text-base wrap-break-word"><Name name={card.name} href={href} /></h3>
+          <MarketValue value={value} layout="stack" className="shrink-0" />
         </div>
         {details && <p className="line-clamp-2 text-sm leading-snug text-muted">{details}</p>}
         <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5">

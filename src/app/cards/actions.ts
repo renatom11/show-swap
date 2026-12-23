@@ -196,6 +196,8 @@ export async function saveCard(cardId: number | null, _prev: CardFormState, form
   // It was read off a slab at a show: back to the scanner, with the new card on it.
   const scan = str(form.get("scan"), 100);
   if (cardId === null && /^[a-z0-9-]+$/.test(scan)) redirect(`/my-shows/${scan}/scan?added=${card.id}`);
+  const from = str(form.get("case"), 200);
+  if (cardId !== null && /^[a-z0-9-]+$/.test(from)) redirect(`/my-shows/${from}#card-${card.id}`);
   redirect(cardId === null ? "/cards?saved=added" : "/cards?saved=updated");
 }
 

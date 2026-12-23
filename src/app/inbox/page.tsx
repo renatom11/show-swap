@@ -17,7 +17,7 @@ export default async function InboxPage() {
   const threads = listThreads(user.id).filter((t) => t.last_at !== null);
   return (
     <div className="page">
-      <PageHeader title="Inbox" actions={<><TradesButton waiting={tradesWaitingCount(user.id)} /><Button href="/reservations" variant="secondary" size="sm">Reservations</Button></>} />
+      <PageHeader title="Inbox" actions={<><TradesButton waiting={tradesWaitingCount(user.id)} /><Button href="/reservations" variant="secondary" size="sm">Holds</Button></>} />
       <PendingRequestsBanner userId={user.id} className="mb-6" />
       {threads.length === 0 ? (
         <EmptyState title="No messages yet" action={<Button href="/shows">Browse shows</Button>}>

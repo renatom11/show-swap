@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import {
   LOCATIONS, SHOW_CARD_STATUSES, ValidationError, addCardsToCase, applyListToCase, bulkUpdateCase, getList, getRegistration, getShow,
-  leaveShow, registerForShow, removeFromCase, setLocation, setStatus, updateRegistration,
+  leaveShow, listMyCardIds, registerForShow, removeFromCase, setLocation, setStatus, updateRegistration,
 } from "@/lib/data";
 import { plural } from "@/components/format";
 import { refreshPricesLater } from "../_lib/prices";
@@ -71,7 +71,11 @@ export async function addCardsAction(showId: number, _prev: FormState, form: For
   try {
     const show = getShow(toId(showId) ?? 0);
     const location = oneOf(form.get("location"), LOCATIONS);
-    const ids = toIds(form.getAll("card"));
+    // "Select all" covers cards that were not on the page: the same search again, without the ones that were unticked.
+    const except = new Set(toIds(form.getAll("except")));
+    const ids = form.get("all") && show
+      ? listMyCardIds(user.id, { q: str(form.get("q"), 200), listId: toId(form.get("list")), notAtShow: show.id }).filter((id) => !except.has(id))
+      : toIds(form.getAll("card"));
     if (!show) throw new ValidationError("That show is no longer listed");
     if (!location) throw new ValidationError("Pick where the cards will be");
     if (!ids.length) throw new ValidationError("Tick at least one card to add");

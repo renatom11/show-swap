@@ -50,7 +50,8 @@ function Foot({ url }: { url: string }) {
   );
 }
 
-function FullFace({ rail, title, booth, invite, url }: SignContent) {
+/** Also on the home page, as what an organizer gets. */
+export function FullFace({ rail, title, booth, invite, url }: SignContent) {
   return (
     <div className="flex h-full flex-col">
       <Rail>{rail}</Rail>

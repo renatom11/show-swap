@@ -63,6 +63,13 @@ export function showsForSets(userId: number, sets: readonly BuiltSet[], at: Cloc
   });
 }
 
+export interface ShowHole { show_id: number; show_card_id: number; /** "<set id>:<slot>" */ hole: string; set_id: number; set_name: string; slot: string }
+/** Every card in the room at these shows that fills one of these holes. For comparing shows. */
+export function holesAtShows(userId: number, showIds: readonly number[], sets: readonly BuiltSet[]): ShowHole[] {
+  return hits(userId, showIds, sets).filter(({ hit }) => hit.location !== "off_site")
+    .map(({ hit, set }) => ({ show_id: hit.show_id, show_card_id: hit.show_card_id, hole: `${set.id}:${hit.slot}`, set_id: set.id, set_name: set.name, slot: hit.slot }));
+}
+
 export interface RoomBooth {
   show_vendor_id: number; vendor_name: string; booth: string;
   /** Best copy per hole at this booth. */
@@ -175,6 +182,8 @@ const COMING = [
   "SELECT b.user_id FROM bring_requests b JOIN show_cards sc ON sc.id = b.show_card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE sv.show_id = ?",
   "SELECT user_id FROM wants WHERE show_id = ?",
   "SELECT user_id FROM show_vendors WHERE show_id = ?",
+  "SELECT user_id FROM show_plans WHERE show_id = ? AND plan = 'going'",
+  "SELECT user_id FROM sighting_asks WHERE show_id = ?",
 ];
 
 export type BuilderCard = SlotCard & { show_card_id: number | null; location: CardLocation | null };

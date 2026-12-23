@@ -8,6 +8,8 @@ import { cardGradeLine, cardSetLine, formatPrice, plural } from "@/components/fo
 import { Button } from "@/components/ui";
 import { ScanButton } from "@/components/scan/ScanLink";
 import type { PackDo, ScanDesk as Desk } from "@/lib/data";
+import { cardSearchText } from "@/lib/db/text";
+import { matchesNeedles, searchNeedles } from "@/lib/search/match";
 import type { ShowPhase } from "@/lib/format";
 import { ScanDesk } from "../scan/ScanDesk";
 import { useOutbox } from "./outbox";
@@ -80,12 +82,9 @@ export function PackList({ way, rows, slug, showVendorId, readAt, gone, desk, ph
   const unsent = useMemo(() => new Set(box.queue.map((t) => t.cardId)), [box.queue]);
 
   const place = (r: PackRow) => placed.get(r.card_id) ?? sectionOf(r, way);
-  const words = find.toLowerCase().split(/\s+/).filter(Boolean);
-  const matches = (r: PackRow) => {
-    const hay = `${r.name} ${r.set_name} ${r.card_number} ${r.year ?? ""} ${r.variant} ${r.grader} ${r.grade} ${r.condition}`.toLowerCase();
-    return words.every((w) => hay.includes(w));
-  };
-  const found = words.length ? now.filter(matches) : now;
+  // The rules of every other search here: "psa 9" is grade 9, not a PSA 10 numbered 9/102.
+  const needles = searchNeedles(find);
+  const found = needles ? now.filter((r) => matchesNeedles(cardSearchText({ cert_number: "", ...r }), needles)) : now;
 
   const act = (r: PackRow, what: PackDo) => {
     if (what === "home" && r.promised.length && r.state !== "home") return setAsk({ cardId: r.card_id, what });
@@ -120,12 +119,12 @@ export function PackList({ way, rows, slug, showVendorId, readAt, gone, desk, ph
           <ScanDesk desk={desk} slug={slug} phase={phase} first={way === "home" ? "up" : "pack"} offline={offline} onClose={() => setScanning(false)} />
         </ScanOver>
       )}
-      {words.length > 0 && found.length === 0 && <p className="mt-6 rounded-xl border-2 border-dashed border-line-strong px-4 py-8 text-center text-muted">No card on this list matches.</p>}
+      {needles && found.length === 0 && <p className="mt-6 rounded-xl border-2 border-dashed border-line-strong px-4 py-8 text-center text-muted">No card on this list matches.</p>}
 
       {SECTIONS[way].map((s) => {
         const mine = found.filter((r) => place(r) === s.key);
         if (!mine.length) return null;
-        const open = words.length > 0 || (folds[s.key] ?? !(DONE.has(s.key) || (s.bulk && mine.length > FOLD_OVER)));
+        const open = needles !== null || (folds[s.key] ?? !(DONE.has(s.key) || (s.bulk && mine.length > FOLD_OVER)));
         const todo = mine.filter((r) => !decided(r, way));
         const undoable = bulk?.section === s.key ? bulk.ids : [];
         return (
@@ -135,13 +134,13 @@ export function PackList({ way, rows, slug, showVendorId, readAt, gone, desk, ph
                 <h2 id={`pack-${s.key}`} className="type-title text-xl">{s.title} <span className="type-number rounded bg-sunken px-1.5 text-base">{mine.length}</span></h2>
                 {s.hint && <p className="text-sm text-muted">{s.hint}</p>}
               </div>
-              {(DONE.has(s.key) || (s.bulk && mine.length > FOLD_OVER)) && !words.length && (
+              {(DONE.has(s.key) || (s.bulk && mine.length > FOLD_OVER)) && !needles && (
                 <button type="button" aria-expanded={open} onClick={() => setFolds({ ...folds, [s.key]: !open })} className="min-h-11 shrink-0 px-2 font-bold underline decoration-2 underline-offset-4">
                   {open ? "Hide" : "Show"}
                 </button>
               )}
             </div>
-            {s.bulk && !words.length && (todo.length > 1 || undoable.length > 0) && (
+            {s.bulk && !needles && (todo.length > 1 || undoable.length > 0) && (
               <div className="mt-3">
                 {undoable.length > 0 ? (
                   <Button
@@ -181,7 +180,7 @@ export function PackList({ way, rows, slug, showVendorId, readAt, gone, desk, ph
         );
       })}
 
-      <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 mt-8 rounded-xl border-2 border-ink bg-surface p-3 shadow-case md:bottom-4">
+      <div className="sticky bottom-[calc(var(--tabs-h)+0.5rem+env(safe-area-inset-bottom))] z-30 mt-8 rounded-xl border-2 border-ink bg-surface p-3 shadow-case md:bottom-4">
         {box.error && (
           <p role="alert" className="mb-2 flex items-center justify-between gap-3 rounded-lg bg-sold-bg px-3 py-1 text-sm font-semibold text-sold-fg">
             <span>{box.error}</span>

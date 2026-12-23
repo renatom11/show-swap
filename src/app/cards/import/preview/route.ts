@@ -36,6 +36,7 @@ export async function POST(request: Request): Promise<Response> {
     autoDetected: req.source === undefined,
     looksLike,
     count: seen.size,
+    copies: cards.reduce((n, c) => n + c.quantity, 0),
     newCount: fresh,
     updateCount: seen.size - fresh - handed.size,
     handedOverCount: handed.size,

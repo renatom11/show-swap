@@ -186,7 +186,7 @@ function CurrentStop({ stop, show, live, canSkip, eyes, away }: { stop: WalkStop
   const eyesFirst = eyes?.offer && (eyes.offer.how === "past" || stop.items.length > 2);
   const bring = [...new Set(stop.items.filter((i) => i.reason === "trade" || i.reason === "loop").flatMap((i) => i.bring))];
   return (
-    <section id="current-stop" aria-labelledby="stop-title" className="scroll-mt-18 rounded-xl border-2 border-line-strong bg-surface shadow-case">
+    <section id="current-stop" aria-labelledby="stop-title" className="rounded-xl border-2 border-line-strong bg-surface shadow-case">
       <div className="felt rounded-t-[0.6rem] p-4 md:p-5">
         <div className="flex items-center gap-4">
           <span className="flex min-w-20 shrink-0 flex-col items-center rounded-lg bg-[#ffe23d] px-3 py-2.5 text-[#171500]">
@@ -222,7 +222,7 @@ function CurrentStop({ stop, show, live, canSkip, eyes, away }: { stop: WalkStop
       </div>
       {eyes && !eyesFirst && <EyesOnStop eyes={eyes} className="border-t border-line bg-sunken px-4 py-3 md:px-5" />}
       {live && (
-        <ActionForm action={act} className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-10 rounded-b-[0.6rem] border-t border-line bg-surface p-3 md:bottom-0 md:p-4">
+        <ActionForm action={act} className="sticky bottom-[calc(var(--tabs-h)+env(safe-area-inset-bottom))] z-10 rounded-b-[0.6rem] border-t border-line bg-surface p-3 md:bottom-0 md:p-4">
           <div className="flex items-center gap-2">
             <SubmitButton name="op" value="done" size="lg" className="min-w-0 flex-1 px-3!" pendingLabel="Finding the next one…">{canSkip ? "Done here, next stop" : "Done here"}</SubmitButton>
             {canSkip && <SubmitButton name="op" value="skip" variant="ghost" size="lg" className="shrink-0 px-3! text-base!">Skip for now</SubmitButton>}

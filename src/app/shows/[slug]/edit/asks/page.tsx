@@ -48,7 +48,7 @@ export default async function ShowAsksPage({ params }: Props) {
   const worst = gap(a.categories);
   return (
     <div className="page max-w-4xl!">
-      <p className="mb-3 text-sm"><Link href={`${base}/edit`} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">Edit {show.name}</Link></p>
+      <p className="mb-1 text-sm"><Link href={`${base}/edit`} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">Edit {show.name}</Link></p>
       <PageHeader title="What people ask for" subtitle={`Every card search at ${show.name}, counted by person. Use it to pick the vendors for your next show.`} />
       {a.people < MIN_ASKERS ? (
         <EmptyState title={past ? "Not enough people searched" : "Nothing to show yet"} action={<Button href={`${base}/sign`}>Print the entrance sign</Button>}>

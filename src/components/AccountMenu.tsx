@@ -26,7 +26,7 @@ export function AccountMenu({ name, requests = 0, signOutAction }: AccountMenuPr
         type="button"
         popoverTarget={id}
         aria-label={`Account menu for ${name}${requests > 0 ? `, ${requests} hold ${requests === 1 ? "request" : "requests"} to answer` : ""}`}
-        className="type-number relative grid size-11 shrink-0 place-items-center rounded-lg bg-ink text-lg text-bg"
+        className="type-number relative grid size-[min(2.75rem,56px)] shrink-0 place-items-center rounded-lg bg-ink text-lg text-bg"
       >
         {name.trim().charAt(0).toUpperCase() || "?"}
         {requests > 0 && <span aria-hidden="true" className="absolute -top-1 -right-1 size-3.5 rounded-full border-2 border-surface bg-danger" />}
@@ -35,11 +35,11 @@ export function AccountMenu({ name, requests = 0, signOutAction }: AccountMenuPr
         id={id}
         ref={ref}
         popover="auto"
-        className="fixed top-16 right-[max(1rem,calc((100vw-72rem)/2+1.5rem))] left-auto w-60 overflow-hidden rounded-xl border border-line-strong bg-surface text-ink shadow-xl"
+        className="fixed top-(--header-h) right-[max(1rem,calc((100vw-72rem)/2+1.5rem))] left-auto w-60 max-w-[calc(100vw-2rem)] max-h-[calc(100dvh-var(--header-h)-var(--tabs-h))] overflow-y-auto rounded-xl border border-line-strong bg-surface text-ink shadow-xl"
       >
         <p className="truncate border-b border-line px-4 py-3 text-sm text-muted">Signed in as <b className="text-ink">{name}</b></p>
         <Link href={requests > 0 ? ROUTES.holdRequests : ROUTES.reservations} onClick={close} className={`${ITEM} justify-between gap-3`}>
-          Reservations
+          Holds
           {requests > 0 && (
             <span className="type-number min-w-5 rounded-full bg-danger px-1.5 text-center text-xs leading-5 text-on-danger">
               {requests > 99 ? "99+" : requests}

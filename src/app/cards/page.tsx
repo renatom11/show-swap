@@ -73,7 +73,7 @@ export default async function MyCardsPage({ searchParams }: RouteProps) {
       <PageHeader
         title="My cards"
         subtitle="Your whole collection, kept here between shows. Import it once, then pick what goes in the case for each show."
-        actions={
+        actions={total > 0 &&
           <>
             <Button href="/cards/import">Import cards</Button>
             <Button href="/cards/new" variant="secondary">Add one by hand</Button>
@@ -99,7 +99,7 @@ export default async function MyCardsPage({ searchParams }: RouteProps) {
         </EmptyState>
       ) : (
         <>
-          <Tabs items={tabs} current={source ?? "all"} label="Where the cards came from" />
+          {(tabs.length > 2 || source) && <Tabs items={tabs} current={source ?? "all"} label="Where the cards came from" />}
           <Form action="/cards" className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-[minmax(0,1fr)_13rem_13rem_auto] md:items-end">
             {source && <input type="hidden" name="source" value={source} />}
             <div className="col-span-2 min-w-0 md:col-span-1">

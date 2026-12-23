@@ -44,7 +44,7 @@ export function LocationDot({ location, className = "size-3" }: LocationBadgePro
 
 const STATUS: Record<ShowCardStatus, { tone: BadgeTone; text: string }> = {
   available: { tone: "neutral", text: "Available" },
-  reserved: { tone: "reserved", text: "Reserved" },
+  reserved: { tone: "reserved", text: "On hold" },
   sold: { tone: "sold", text: "Sold" },
   traded: { tone: "sold", text: "Traded" },
 };

@@ -5,14 +5,15 @@ import { plural } from "@/components/format";
 import { PhasePill, ShowCard as ShowSummary } from "@/components/ShowCard";
 import { Button, EmptyState, Notice, PageHeader } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { listMyShows, listShows, pendingCountForVendor, nowIso, type MyShow } from "@/lib/data";
+import { listMyShows, listShows, peopleLooking, pendingCountForVendor, nowIso, type MyShow } from "@/lib/data";
 import { formatDateRange, showPhase } from "@/lib/format";
+import { lookingLine } from "@/lib/worth/words";
 import type { RouteProps } from "../cards/_lib/options";
 import { JoinForm } from "./_components/JoinForm";
 
 export const metadata: Metadata = { title: "My shows" };
 
-function MyShowRow({ show, today }: { show: MyShow; today: string }) {
+function MyShowRow({ show, today, looking }: { show: MyShow; today: string; looking?: number }) {
   const phase = showPhase(show, today);
   const place = [show.venue, [show.city, show.region].filter(Boolean).join(", ")].filter(Boolean).join(" · ");
   return (
@@ -30,6 +31,7 @@ function MyShowRow({ show, today }: { show: MyShow; today: string }) {
         <p className="mt-3 text-sm font-bold tabular-nums">
           {show.card_count === 0 ? "Your case is empty" : `${plural(show.card_count, "card")} in your case`}
         </p>
+        {looking && <p className="mt-1 text-sm">{lookingLine(looking, true)}</p>}
       </div>
     </article>
   );
@@ -44,7 +46,9 @@ export default async function MyShowsPage({ searchParams }: RouteProps) {
   const past = mine.filter((s) => showPhase(s, today) === "past").reverse();
   const joined = new Set(mine.map((s) => s.id));
   const open = listShows({ upcoming: true, today }).filter((s) => !joined.has(s.id));
+  const running = listShows({ organizerId: user.id, upcoming: true, today });
   const waiting = pendingCountForVendor(user.id);
+  const looking = peopleLooking(user.id, [...current, ...open].map((s) => s.id));
 
   return (
     <div className="page">
@@ -54,7 +58,7 @@ export default async function MyShowsPage({ searchParams }: RouteProps) {
         actions={
           <>
             <Button href={waiting > 0 ? "/reservations?tab=requests" : "/reservations"} variant="secondary">
-              Reservations
+              Holds
               {waiting > 0 && <span className="type-number rounded-full bg-danger px-1.5 text-xs leading-5 text-on-danger">{waiting}<span className="sr-only"> to answer</span></span>}
             </Button>
             <Button href="/cards" variant="secondary">My cards</Button>
@@ -69,14 +73,23 @@ export default async function MyShowsPage({ searchParams }: RouteProps) {
         </Notice>
       )}
 
+      {running.length > 0 && (
+        <section aria-labelledby="running" className="mb-10">
+          <h2 id="running" className="type-title mb-3 text-xl">You run</h2>
+          <ul className="panel-grid">
+            {running.map((s) => <li key={s.id} className="flex"><ShowSummary show={s} phase={showPhase(s, today)} vendor_count={s.vendor_count} card_count={s.card_count} href={`/shows/${s.slug}`} className="flex-1" /></li>)}
+          </ul>
+        </section>
+      )}
+
       <section aria-labelledby="vending">
         <h2 id="vending" className="type-title mb-3 text-xl">You are vending at</h2>
         {current.length === 0 ? (
-          <EmptyState title="You are not signed up for a show yet">
+          <EmptyState title="You have no table at a show yet">
             {open.length > 0 ? "Join one of the shows below. You only need a booth number, and you can add that later." : "No show is open for sign-up right now."}
           </EmptyState>
         ) : (
-          <div className="panel-grid">{current.map((s) => <MyShowRow key={s.id} show={s} today={today} />)}</div>
+          <div className="panel-grid">{current.map((s) => <MyShowRow key={s.id} show={s} today={today} looking={looking.get(s.id)} />)}</div>
         )}
       </section>
 
@@ -91,7 +104,9 @@ export default async function MyShowsPage({ searchParams }: RouteProps) {
           <ul className="panel-grid">
             {open.map((s) => (
               <li key={s.id} className="min-w-0 space-y-2">
-                <ShowSummary show={s} phase={showPhase(s, today)} vendor_count={s.vendor_count} card_count={s.card_count} href={`/shows/${s.slug}`} />
+                <ShowSummary show={s} phase={showPhase(s, today)} vendor_count={s.vendor_count} card_count={s.card_count} href={`/shows/${s.slug}`}>
+                  {looking.has(s.id) && <p className="mt-1 text-sm">{lookingLine(looking.get(s.id)!, false)}</p>}
+                </ShowSummary>
                 <details className="rounded-xl border border-line bg-surface px-4 py-3">
                   <summary className="font-bold">Join as a vendor</summary>
                   <div className="mt-4"><JoinForm showId={s.id} showName={s.name} /></div>

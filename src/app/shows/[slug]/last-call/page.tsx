@@ -172,9 +172,9 @@ function Booth({ booth: b, base, showId, values, signedIn, away }: { away?: Boot
 function CalledRow({ item: { card, why }, base, value }: { item: LastCallCard; base: string; value: MarketValues[number] }) {
   const details = [cardGradeLine(card), cardSetLine(card)].filter(Boolean).join(" · ");
   return (
-    <li className="flex items-start gap-3">
+    <li className="flex flex-wrap items-start gap-3">
       <div className="w-12 shrink-0"><CardFace card={card} compact /></div>
-      <div className="min-w-0 flex-1 leading-snug">
+      <div className="min-w-0 flex-1 basis-32 leading-snug">
         <Link href={`${base}/cards/${card.show_card_id}`} className="font-bold wrap-anywhere underline-offset-4 hover:underline">{card.name}</Link>
         {details && <p className="text-sm text-muted wrap-anywhere">{details}</p>}
         {why && <p className="mt-0.5 text-sm font-bold">{why}</p>}

@@ -5,6 +5,7 @@ import { requireUser } from "@/lib/auth";
 import { getShowBySlug, getShowHours, stampTotals } from "@/lib/data";
 import { hoursField } from "@/lib/hours";
 import { plural } from "@/components/format";
+import { InviteVendors } from "../_components/InviteVendors";
 import { ShowForm } from "../../_components/ShowForm";
 import { updateShowAction } from "../../actions";
 
@@ -45,6 +46,10 @@ export default async function EditShowPage({ params }: Props) {
           pendingLabel="Saving…"
           cancelHref={`/shows/${show.slug}`}
         />
+      </Panel>
+      <Panel title="Invite vendors" className="mt-6">
+        <p className="mb-4 text-muted">A short message with the link that signs a vendor up for this show. Paste it into a text, an email or your vendor group.</p>
+        <InviteVendors show={show} />
       </Panel>
       <Panel title="What people ask for" className="mt-6">
         <p className="mb-4 text-muted">Every card search at your show: what the room is after, what nobody brought, and which vendors could fill the gap next time. And where the crowd goes: the rows it misses and the aisles that jam.</p>

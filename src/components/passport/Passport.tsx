@@ -34,7 +34,7 @@ export function Passport({ passport: p, recent = 9, children, className }: Passp
           {[0, 60, 120].map((a) => <ellipse key={a} rx={18} ry={6.5} strokeWidth={0.6} transform={`rotate(${a})`} />)}
         </svg>
         <div className="min-w-0">
-          <h2 id={`passport-${p.card_id}`} className="type-display scroll-mt-24 text-xl leading-none tracking-[0.08em]! uppercase">Passport</h2>
+          <h2 id={`passport-${p.card_id}`} className="type-display text-xl leading-none tracking-[0.08em]! uppercase">Passport</h2>
           <p className="mt-1 truncate text-sm font-semibold opacity-90">{p.name}</p>
         </div>
       </header>

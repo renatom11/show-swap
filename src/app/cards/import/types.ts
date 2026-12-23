@@ -18,6 +18,8 @@ export interface ImportPreview {
   /** Set when the vendor picked one app but the headings match another. */
   looksLike: string | null;
   count: number;
+  /** The same cards with every copy counted. */
+  copies: number;
   newCount: number;
   updateCount: number;
   handedOverCount: number;

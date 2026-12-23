@@ -5,14 +5,13 @@ import { placeholders, tx } from "@/lib/data/util";
 import { getDb } from "@/lib/db";
 import { demoUsers } from "./kit";
 import { rollDemoShows, seedDemo, topUpDemo } from "./seed";
-
-const MIN_LENGTH = 8;
+import { MIN_DEMO_PASSWORD, usableDemoPassword } from "./site";
 
 /** The DEMO_PASSWORD secret when it may be used. The one printed in the repository is refused. */
 function usablePassword(secret: string | undefined): string | null {
   if (!secret) return null;
-  if (secret.length >= MIN_LENGTH && secret !== "showswap") return secret;
-  console.warn(`DEMO_PASSWORD ignored: use at least ${MIN_LENGTH} characters, and not the password from the README.`);
+  if (usableDemoPassword(secret)) return secret;
+  console.warn(`DEMO_PASSWORD ignored: use at least ${MIN_DEMO_PASSWORD} characters, and not the password from the README.`);
   return null;
 }
 

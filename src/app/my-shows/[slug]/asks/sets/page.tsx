@@ -27,7 +27,7 @@ export default async function BuildersPage({ params }: RouteProps<"slug">) {
   const there = cards.filter((c) => !home.includes(c));
   return (
     <div className="page max-w-4xl!">
-      <p className="mb-3 text-sm"><Link href={`/my-shows/${show.slug}/asks`} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">What people ask for</Link></p>
+      <p className="mb-1 text-sm"><Link href={`/my-shows/${show.slug}/asks`} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">What people ask for</Link></p>
       <PageHeader title="What set builders are missing" subtitle={`Your cards that at least ${MIN_BUILDERS} people coming to ${show.name} still need for a set.`} />
       {!cards.length && <EmptyState title="Nothing right now" action={<Button href={`/my-shows/${show.slug}`}>Back to my case</Button>}>A card shows up here once {MIN_BUILDERS} different people coming to this show are missing it.</EmptyState>}
       {home.length > 0 && (

@@ -16,7 +16,7 @@ export interface ActionState {
 export async function updateReservation(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const user = await requireUser("/reservations");
   const id = parseId(formData.get("reservationId"));
-  if (id === null) return { error: "Reservation not found" };
+  if (id === null) return { error: "That hold is not there any more" };
   try {
     switch (formData.get("op")) {
       case "confirm": confirmReservation(user.id, id); break;
@@ -25,7 +25,7 @@ export async function updateReservation(_prev: ActionState, formData: FormData):
       case "sold": completeReservation(user.id, id, "sold"); break;
       case "traded": completeReservation(user.id, id, "traded"); break;
       case "available": completeReservation(user.id, id, "available"); break;
-      default: return { error: "Choose what to do with this reservation" };
+      default: return { error: "Choose what to do with this hold" };
     }
     // Whoever took it home can have the card in their collection too, with its passport.
     const done = getReservation(id);
@@ -43,7 +43,7 @@ export async function openReservationThread(_prev: ActionState, formData: FormDa
   const user = await requireUser("/reservations");
   const id = parseId(formData.get("reservationId"));
   const r = id === null ? null : getReservation(id);
-  if (!r || (r.requester_id !== user.id && r.vendor_id !== user.id)) return { error: "Reservation not found" };
+  if (!r || (r.requester_id !== user.id && r.vendor_id !== user.id)) return { error: "That hold is not there any more" };
   let threadId: number;
   try {
     threadId = getOrCreateThread(r.requester_id, r.vendor_id, { showCardId: r.show_card_id }).id;

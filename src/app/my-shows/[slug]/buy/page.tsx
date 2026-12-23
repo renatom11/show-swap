@@ -38,7 +38,7 @@ export default async function BuyPage({ params, searchParams }: RouteProps<"slug
 
   return (
     <div className="page max-w-4xl!">
-      <p className="mb-3 text-sm"><Link href={`/my-shows/${show.slug}`} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">My case at {show.name}</Link></p>
+      <p className="mb-1 text-sm"><Link href={`/my-shows/${show.slug}`} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">My case at {show.name}</Link></p>
       {!next ? (
         <EmptyState title="Which show is next for you?" action={<Button href="/my-shows">See shows you can join</Button>}>
           Sign up as a vendor for a later show. Then this page tells you which cards in {phase === "past" ? "your boxes" : "this room"} its crowd is after, and nobody is bringing.

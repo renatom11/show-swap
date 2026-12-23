@@ -945,6 +945,11 @@ function slabs(d: Demo): void {
   });
 }
 
+/** Worth the drive: a card on the want list that nobody has now. It was sold at the live show, by a vendor who will be at the other one. */
+function worth(d: Demo): void {
+  d.want("fan", { query: "pikachu red cheeks" });
+}
+
 /** In the order they run: a piece may count on everything above it. ADD NEW ONES AT THE END. */
 const PIECES: Piece[] = [
   { key: "core", release: 0, add: core },
@@ -1014,6 +1019,7 @@ const PIECES: Piece[] = [
   { key: "desk", add: reported },
   { key: "slabs", add: slabs },
   { key: "aisles", add: aisles },
+  { key: "worth", add: worth },
 ];
 
 const remember = (key: string) => getDb().prepare("INSERT OR IGNORE INTO demo_pieces (key, at) VALUES (?, ?)").run(key, new Date().toISOString());

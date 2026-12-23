@@ -18,7 +18,8 @@ export function CardActions({ entry, show, user }: CardActionsProps) {
   if (user?.id === entry.vendor_id) return <OwnerActions entry={entry} show={show} user={user} />;
 
   const here = `/shows/${show.slug}/cards/${entry.show_card_id}`;
-  const signIn = `/signin?next=${encodeURIComponent(here)}`;
+  // Most people who get here signed out have no account. The sign-up page has a link for those who do.
+  const join = `/signup?next=${encodeURIComponent(`${here}#hold`)}`;
   const gone = entry.status === "sold" || entry.status === "traded";
   const over = showIsOver(show);
   const openId = user && getMyOpenReservation(user.id, entry.show_card_id)?.id;
@@ -28,7 +29,7 @@ export function CardActions({ entry, show, user }: CardActionsProps) {
   const message = (
     <Button
       href={
-        !user ? signIn
+        !user ? join
         : thread ? `/inbox/${thread.id}`
         : `/inbox/new?vendor=${entry.vendor_id}&show=${show.id}&card=${entry.show_card_id}`
       }
@@ -37,7 +38,7 @@ export function CardActions({ entry, show, user }: CardActionsProps) {
       variant="secondary"
       block
     >
-      {!user ? "Sign in to message the vendor"
+      {!user ? "Message vendor about this card"
         : thread?.last_at ? `Open your conversation${thread.unread ? ` (${thread.unread} new)` : ""}`
         : "Message vendor about this card"}
     </Button>
@@ -47,7 +48,7 @@ export function CardActions({ entry, show, user }: CardActionsProps) {
     const state = reservationState(mine, "requester");
     const waiting = mine.status === "pending" && !isGone(mine);
     return (
-      <Panel as="section" title="Your reservation">
+      <Panel as="section" title="Your hold">
         <Notice tone={isGone(mine) ? "error" : mine.status === "confirmed" ? "success" : "info"}>
           {state.label}. {state.detail}
         </Notice>
@@ -67,7 +68,7 @@ export function CardActions({ entry, show, user }: CardActionsProps) {
         )}
         <div className="mt-3 space-y-3">
           {message}
-          <ReservationActions reservationId={mine.id} ops={[{ op: "cancel", label: waiting ? "Cancel request" : "Cancel reservation", variant: "ghost" }]} />
+          <ReservationActions reservationId={mine.id} ops={[{ op: "cancel", label: waiting ? "Cancel request" : "Cancel hold", variant: "ghost" }]} />
         </div>
       </Panel>
     );
@@ -76,7 +77,7 @@ export function CardActions({ entry, show, user }: CardActionsProps) {
   if (gone || over) {
     return (
       <Panel as="section" title={gone ? `This card has been ${entry.status}` : "This show has ended"}>
-        <p className="mb-4 text-muted">It can’t be reserved, but you can still ask {entry.vendor_name} about it.</p>
+        <p className="mb-4 text-muted">It can’t be held for you, but you can still ask {entry.vendor_name} about it.</p>
         {message}
       </Panel>
     );
@@ -92,7 +93,7 @@ export function CardActions({ entry, show, user }: CardActionsProps) {
             <summary className="flex min-h-12 items-center font-bold">Ask for a hold as well</summary>
             <div className="pt-1 pb-4">
               <p className="mb-4 text-muted">Only if you mean to deal for it. {entry.vendor_name} has to say yes, and then it is kept for you.</p>
-              <ReserveForm showCardId={entry.show_card_id} submitLabel="Reserve this card" />
+              <ReserveForm showCardId={entry.show_card_id} submitLabel="Ask them to hold it" />
             </div>
           </details>
         )}
@@ -101,14 +102,14 @@ export function CardActions({ entry, show, user }: CardActionsProps) {
   }
 
   return (
-    <Panel as="section" title="I’m coming to see this">
+    <Panel as="section" title={entry.status === "reserved" ? "Get in line for it" : "Ask them to hold it"}>
       <p className="mb-4 text-muted">
         {entry.status === "reserved"
-          ? `Someone else has it reserved. You can still ask, in case they don’t show up.`
+          ? `They are holding it for someone else. You can still ask, in case they don’t show up.`
           : `Tell ${entry.vendor_name} you are on your way and ask them to hold it for you.`}
       </p>
       <div className="space-y-3">
-        {user ? <ReserveForm showCardId={entry.show_card_id} submitLabel="Reserve this card" /> : <Button href={signIn} block>Sign in to reserve this card</Button>}
+        {user ? <ReserveForm showCardId={entry.show_card_id} submitLabel="Ask them to hold it" /> : <><Button href={join} block>Ask them to hold it</Button><p className="text-sm text-muted">It takes a free account, so the vendor knows who is coming.</p></>}
         {message}
       </div>
     </Panel>
@@ -123,7 +124,7 @@ function OwnerActions({ entry, show, user }: { entry: CaseEntry; show: Show; use
         <p className="mb-4 text-muted">Change where it is, or mark it sold or traded, from your case.</p>
         <Button href={`/my-shows/${show.slug}`} block>Manage it in your case</Button>
       </Panel>
-      <h2 className="type-title text-xl">Reservations on this card</h2>
+      <h2 className="type-title text-xl">Holds on this card</h2>
       {reservations.length === 0 && <p className="text-muted">Nobody has asked to see it yet.</p>}
       <ul className="space-y-3">
         {reservations.map((r) => (

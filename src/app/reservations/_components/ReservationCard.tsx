@@ -23,10 +23,10 @@ const BAND: Record<BadgeTone, string> = {
 
 function opsFor(r: ReservationView, side: Side): { ops: ReservationOp[]; legend?: string } {
   if (!isOpen(r)) return { ops: [] };
-  if (side === "requester") return { ops: [{ op: "cancel", label: "Cancel reservation" }] };
+  if (side === "requester") return { ops: [{ op: "cancel", label: "Cancel hold" }] };
   if (r.status === "pending") {
     const decline: ReservationOp = { op: "decline", label: "Decline" };
-    return { ops: isGone(r) ? [decline] : [{ op: "confirm", label: "Confirm", variant: "primary" }, decline] };
+    return { ops: isGone(r) ? [decline] : [{ op: "confirm", label: "Hold it for them", variant: "primary" }, decline] };
   }
   if (isGone(r)) return { ops: [{ op: "available", label: "Close as completed" }, { op: "decline", label: "Decline" }] };
   return {
@@ -35,7 +35,7 @@ function opsFor(r: ReservationView, side: Side): { ops: ReservationOp[]; legend?
       { op: "sold", label: "Sold", variant: "primary" },
       { op: "traded", label: "Traded", variant: "primary" },
       { op: "available", label: "Still available" },
-      { op: "decline", label: "Decline after all", variant: "ghost" },
+      { op: "decline", label: "Let it go", variant: "ghost" },
     ],
   };
 }

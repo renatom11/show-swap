@@ -20,10 +20,11 @@ import {
 } from "@/lib/data";
 import { formatDateRange, showPhase } from "@/lib/format";
 import { hoursText, shortTime } from "@/lib/hours";
-import type { CardLocation, Intent } from "@/lib/types";
+import { INTENT_LABEL, type CardLocation, type Intent } from "@/lib/types";
 import { one } from "../../_lib/form";
 import { sweepBreaksLater } from "../../_lib/away";
 import { sweepLastCallLater } from "../../_lib/lastCall";
+import { sweepWorthLater } from "../../_lib/worth";
 import { sweepLotsLater } from "../../_lib/lots";
 import { tasteFor } from "../../_lib/taste";
 import { refreshPricesLater } from "../../_lib/prices";
@@ -31,6 +32,7 @@ import { ChipRow, type Chip } from "../_components/Chips";
 import { whatNowView } from "../../_lib/whatNow";
 import { WaysIn, organizerWays, waysIn } from "./_components/WaysIn";
 import { WhatNow } from "./_components/WhatNow";
+import { InviteVendors } from "./_components/InviteVendors";
 import { SearchMap } from "./map/SearchMap";
 
 type Props = {
@@ -39,12 +41,10 @@ type Props = {
 };
 
 const PAGE_SIZE = 48;
-const INTENT_CHIP: Record<Intent, string> = {
-  for_sale: "For sale",
-  for_trade: "For trade",
-  sale_or_trade: "Sale or trade",
-  pc: "Not for sale (ask to see)",
-};
+/** Cards that are both come up under either, so they need no chip of their own. */
+const INTENT_CHIPS: { key: Intent; label: string }[] = [
+  { key: "for_sale", label: "For sale" }, { key: "for_trade", label: "For trade" }, { key: "pc", label: "Not for sale (ask to see)" },
+];
 
 export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
   const show = getShowBySlug((await params).slug);
@@ -112,6 +112,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
   if (lotsHere) sweepLotsLater(show.id);
   const away = breaksAt(show);
   if (phase === "live") sweepBreaksLater(show.id);
+  if (phase === "upcoming") sweepWorthLater(show.id);
 
   // The best next thing for this person, and what the other ways into the show hold for them.
   const next = searching ? null : whatNow(show, user?.id ?? null, { hasTaste: likes, called, doors });
@@ -131,7 +132,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
   ];
   const intentChips: Chip[] = [
     { key: "", label: "Any", href: href({ intent: "" }) },
-    ...INTENTS.map((i) => ({ key: i, label: INTENT_CHIP[i], href: href({ intent: i }) })),
+    ...INTENT_CHIPS.map((i) => ({ ...i, href: href({ intent: i.key }) })),
   ];
   const locationChips: Chip[] = [
     { key: "", label: "Anywhere", href: href({ location: "" }) },
@@ -148,7 +149,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
   const place = [show.venue, [show.city, show.region].filter(Boolean).join(", ")].filter(Boolean).join(" · ");
   const copy = {
     live: { ask: "Is this card at the show?", vendors: "Vendors on the floor", cards: "What’s here right now", lede: "Search every case on the floor, including what’s behind the table." },
-    upcoming: { ask: "Will this card be at the show?", vendors: "Who’s coming", cards: "What they’re bringing", lede: "Vendors are posting their cases before the doors open. See who’s coming and what they’re bringing." },
+    upcoming: { ask: "Will this card be at the show?", vendors: "Who’s coming", cards: "What they’re bringing", lede: "Vendors post their cases here before the doors open. See who’s coming and what they’re bringing." },
     past: { ask: "Was this card at the show?", vendors: "Who was there", cards: "What was there", lede: "This show is over. The cases are kept as they were." },
   }[phase];
   const hiddenParams: Record<string, string> = {};
@@ -157,14 +158,28 @@ export default async function ShowPage({ params, searchParams }: Props) {
   if (location) hiddenParams.location = location;
   if (sort || byTaste) hiddenParams.sort = byTaste ? "taste" : sort!;
 
-  const filterBar = (
-    <div className="space-y-2 md:space-y-3">
+  // What is on, for the closed control on a phone.
+  const on = [category, intent && INTENT_LABEL[intent], location && LOCATION_SHORT[location], byTaste ? "Cards you may like first" : sort && `Market value: ${sort === "high" ? "high to low" : "low to high"}`].filter(Boolean).join(", ");
+  const chipRows = (
+    <>
       {categories.length > 1 && <ChipRow label="Category" chips={categoryChips} current={category} />}
       <ChipRow label="Buy or trade" chips={intentChips} current={intent ?? ""} />
       <ChipRow label="Where" chips={locationChips} current={location ?? ""} />
       <ChipRow label="Sort" chips={sortChips} current={byTaste ? "taste" : sort ?? ""} />
       {byTaste && <p className="text-sm text-muted">Cards like the ones you said yes to come first. Every other card is still here, after them. <Link href="/taste" className="font-bold underline underline-offset-4">What this goes by</Link></p>}
-    </div>
+    </>
+  );
+  const filterBar = (
+    <>
+      <details className="group rounded-xl border border-line-strong bg-surface md:hidden">
+        <summary className="flex min-h-12 list-none items-center justify-between gap-3 px-4 [&::-webkit-details-marker]:hidden">
+          <span className="min-w-0"><b>Filter and sort</b>{on && <span className="text-sm text-muted">: {on}</span>}</span>
+          <span aria-hidden="true" className="text-xl leading-none group-open:rotate-180">⌄</span>
+        </summary>
+        <div className="space-y-2 border-t border-line px-4 pt-3 pb-3">{chipRows}</div>
+      </details>
+      <div className="hidden space-y-3 md:block">{chipRows}</div>
+    </>
   );
   const grid = (
     <ul className="card-grid">
@@ -291,10 +306,10 @@ export default async function ShowPage({ params, searchParams }: Props) {
           </section>
         ) : vendors.length === 0 ? (
           <EmptyState
-            title={phase === "past" ? "No vendors posted a case for this show" : "No vendors have signed up yet"}
-            action={phase !== "past" && <Button href={`/my-shows/${show.slug}`}>Set up your case</Button>}
+            title={phase === "past" ? "No vendors posted a case for this show" : isOrganizer ? "Invite your vendors" : "No vendors have signed up yet"}
+            action={phase !== "past" && (isOrganizer ? <InviteVendors show={show} /> : <Button href={`/my-shows/${show.slug}`}>Set up your case</Button>)}
           >
-            {phase === "past" ? "There’s nothing to browse here." : "Vending at this show? Be the first to post your case. Attendees will see it here."}
+            {phase === "past" ? "There’s nothing to browse here." : isOrganizer ? "Nobody has signed up yet. Send them the link: it asks for their booth number, and then they post their cards here." : "Vending at this show? Be the first to post your case. Attendees will see it here."}
           </EmptyState>
         ) : (
           <>

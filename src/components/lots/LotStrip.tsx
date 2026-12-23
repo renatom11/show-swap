@@ -8,11 +8,11 @@ import type { LotSummary } from "@/lib/data";
 export function LotStrip({ lot, slug, booth, note }: { lot: LotSummary; slug: string; booth?: boolean; note?: string }) {
   const shown = lot.cards.filter((c) => c.entry).slice(0, 3);
   return (
-    <article className="on-surface relative flex min-w-0 items-center gap-4 rounded-xl border border-line bg-surface p-3 hover:border-ink has-[a:focus-visible]:outline-3 has-[a:focus-visible]:outline-focus md:p-4">
+    <article className="on-surface relative flex min-w-0 flex-wrap items-center gap-4 rounded-xl border border-line bg-surface p-3 hover:border-ink has-[a:focus-visible]:outline-3 has-[a:focus-visible]:outline-focus md:p-4">
       <div aria-hidden="true" className="flex shrink-0 -space-x-7">
         {shown.map((c) => <div key={c.id} className="w-12 rounded shadow-case"><CardFace card={c.entry!} compact /></div>)}
       </div>
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 basis-32">
         <h3 className="type-title text-lg wrap-anywhere">
           <Link href={`/shows/${slug}/lots/${lot.id}`} className="outline-none after:absolute after:inset-0">{lot.name}</Link>
         </h3>

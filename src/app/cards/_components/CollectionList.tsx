@@ -100,7 +100,7 @@ export function CollectionList({ cards, values, lists, shows }: CollectionListPr
                       size="sm" variant="secondary" aria-expanded={editing === card.id}
                       onClick={() => setEditing(editing === card.id ? null : card.id)}
                     >
-                      {editing === card.id ? "Close" : "Status and note"}
+                      {editing === card.id ? "Close" : "Sale, trade or PC"}
                     </Button>
                     <Button size="sm" variant="ghost" href={`/cards/${card.id}`} aria-label={`Edit all details of ${card.name}`}>Edit</Button>
                   </>
@@ -124,7 +124,7 @@ export function CollectionList({ cards, values, lists, shows }: CollectionListPr
       </Panel>
 
       {(selected.length > 0 || result) && (
-        <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 mt-4 space-y-2 md:bottom-4">
+        <div className="sticky bottom-[calc(var(--tabs-h)+0.5rem+env(safe-area-inset-bottom))] z-30 mt-4 space-y-2 md:bottom-4">
           {result && (
             <Notice tone={result.ok ? "success" : "error"} className="flex items-center justify-between gap-3 shadow-case">
               <span>{result.message}</span>

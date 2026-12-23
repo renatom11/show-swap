@@ -244,6 +244,8 @@ describe("the walk", () => {
     const late = vendor("Late", "A12", ["Mew"]);
     requestReservation(fan.id, early.id.Lugia, "", "around 11:30");
     requestReservation(fan.id, late.id.Mew, "", "around 8:00");
+    // Written before the doors, whatever time these tests run at: "around 8:00" said at noon would be past.
+    getDb().prepare("UPDATE reservations SET updated_at = ?").run(at("05:00"));
     // At a show that opens at eight, being on time for eight comes first.
     setShowHours(organizer.id, show.id, [{ opens: 480, closes: null }]);
     expect(getWalk(fan.id, show.id, at("06:00")).stops.map((s) => s.vendor_name)).toEqual(["Late", "Early"]);

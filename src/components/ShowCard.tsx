@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { cx } from "@/components/cx";
 import { dateParts, formatDateRange, plural, type ShowPhase } from "@/components/format";
 import type { Show } from "@/lib/types";
@@ -28,9 +29,11 @@ export interface ShowCardProps {
   vendor_count?: number;
   card_count?: number;
   href?: string;
+  /** Under the counts. Buttons in it work although the whole card is a link. */
+  children?: ReactNode;
   className?: string;
 }
-export function ShowCard({ show, phase, vendor_count, card_count, href, className }: ShowCardProps) {
+export function ShowCard({ show, phase, vendor_count, card_count, href, children, className }: ShowCardProps) {
   const start = dateParts(show.starts_on);
   const place = [show.venue, [show.city, show.region].filter(Boolean).join(", ")].filter(Boolean).join(" · ");
   const counts = [
@@ -62,6 +65,7 @@ export function ShowCard({ show, phase, vendor_count, card_count, href, classNam
         <p className="mt-1 text-sm font-semibold">{formatDateRange(show.starts_on, show.ends_on)}</p>
         {place && <p className="text-sm text-muted">{place}</p>}
         {counts && <p className="mt-3 text-sm font-bold tabular-nums">{counts}</p>}
+        {children}
       </div>
     </article>
   );

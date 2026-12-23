@@ -10,6 +10,10 @@
 :root {
   color-scheme: light dark;
 
+  /* The fixed bars grow with large text only so far: at 200% they would leave half a phone for the page. */
+  --header-h: min(3.75rem, 76px);
+  --tabs-h: min(4rem, 84px);
+
   --bg: #eef1ec;
   --surface: #ffffff;
   --sunken: #e2e8e1;
@@ -49,6 +53,10 @@
   --focus: var(--base-focus);
 
   --case-shadow: 0 1px 0 #ffffff inset, 0 10px 24px -14px rgb(12 40 29 / 0.45);
+}
+
+@media (width >= 48rem) {
+  :root { --tabs-h: 0px; }
 }
 
 @media (prefers-color-scheme: dark) {
@@ -134,7 +142,12 @@
 @layer base {
   html {
     -webkit-text-size-adjust: 100%;
+    /* What is jumped to or focused never ends up behind the sticky header or the tab bar. */
+    scroll-padding-block: calc(var(--header-h) + 0.75rem) calc(var(--tabs-h) + 1rem);
   }
+  /* A bar docked above the tabs covers more: keep what has the keyboard above it too. */
+  html:has([class*="sticky bottom-[calc(var(--tabs-h)"]) { scroll-padding-bottom: calc(var(--tabs-h) + 8rem); }
+
   body {
     background: var(--bg);
     color: var(--ink);
@@ -456,3 +469,27 @@
 .scan-flash { animation: scan-flash 1.1s ease-in both; }
 /* It says that the slab counted, so it stays when motion is reduced, without the fade; the page takes it away. */
 @media (prefers-reduced-motion: reduce) { .scan-flash { animation: none; } }
+
+/* ---- The home page: the hall with the lights down (src/app/_home) ---- */
+@keyframes hall-way { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes hall-walk { from { offset-distance: 0%; } to { offset-distance: 100%; } }
+.hall-way {
+  stroke-dasharray: 1;
+  animation: hall-way var(--walk, 1s) ease-in-out both;
+}
+/* Without offset-path the walker would stand in the corner of the hall. */
+.hall-walker { display: none; }
+@supports (offset-path: path("M0 0L1 1")) {
+  .hall-walker {
+    display: inline;
+    offset-rotate: 0deg;
+    offset-distance: 100%;
+    animation: hall-walk var(--walk, 1s) ease-in-out both;
+  }
+}
+/* A card that nobody could see comes up from behind the table. */
+@keyframes card-up { from { transform: translateY(85%); } to { transform: none; } }
+.card-up { animation: card-up 0.5s 0.25s cubic-bezier(0.2, 0.8, 0.3, 1) both; }
+@keyframes card-lit { from { opacity: 0.3; } to { opacity: 1; } }
+.card-lit { animation: card-lit 0.4s ease-out both; }
+@media (prefers-reduced-motion: reduce) { .card-up { animation-delay: 0s; } }

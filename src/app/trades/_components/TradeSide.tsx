@@ -20,9 +20,9 @@ export function TradeCardRow({ card, value, children, action, faded }: TradeCard
   const set = cardSetLine(card);
   const grade = cardGradeLine(card);
   return (
-    <div className="flex items-start gap-3">
+    <div className="flex flex-wrap items-start gap-3">
       <span className={cx("w-11 shrink-0", faded && "opacity-50 grayscale")}><CardFace card={card} compact /></span>
-      <span className="min-w-0 flex-1">
+      <span className="min-w-0 flex-1 basis-24">
         <span className="block leading-snug font-bold wrap-anywhere">{card.name}</span>
         {grade && <span className="block text-sm font-semibold">{grade}</span>}
         {set && <span className="block text-sm leading-snug text-muted wrap-anywhere">{set}</span>}

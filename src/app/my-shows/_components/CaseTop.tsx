@@ -52,26 +52,38 @@ export function NowList({ items }: { items: NowItem[] }) {
   );
 }
 
-/** Every tool a vendor has at this show: four to a row on a phone, with a few words each where there is room. */
+/** Every tool a vendor has at this show. A phone shows a row of four and folds the rest: what follows is the cards. */
 export function ToolRow({ tools }: { tools: Tool[] }) {
+  const rest = tools.filter((t) => !t.daily);
   return (
     <nav aria-label="Tools for this show" className="mb-6">
-      <ul className="grid grid-cols-4 gap-1.5 md:gap-2">
-        {tools.map((t) => (
-          <li key={t.title} className="flex min-w-0">
-            <Link
-              href={t.href} prefetch={false}
-              className="flex min-h-16 w-full min-w-0 flex-col items-center justify-center gap-1 rounded-lg border border-line-strong bg-surface px-1 py-1.5 text-center hover:border-ink md:min-h-14 md:flex-row md:justify-start md:gap-2.5 md:px-3 md:text-left"
-            >
-              <t.icon className="size-5 shrink-0 text-muted md:size-6" />
-              <span className="min-w-0 text-xs leading-tight font-bold md:text-base">
-                {t.title}{t.short && <span className="font-semibold text-muted tabular-nums md:hidden"> {t.short}</span>}
-                <span className="hidden text-sm font-normal text-muted md:block">{t.note}</span>
-              </span>
-            </Link>
-          </li>
-        ))}
+      <ul className="grid grid-cols-[repeat(auto-fit,minmax(min(4.75rem,100%),1fr))] gap-1.5 md:grid-cols-4 md:gap-2">
+        {tools.map((t) => <ToolLink key={t.title} tool={t} className={t.daily ? "flex" : "hidden md:flex"} />)}
       </ul>
+      {rest.length > 0 && (
+        <details className="mt-1.5 md:hidden">
+          <summary className="flex min-h-11 w-fit items-center text-sm font-bold underline decoration-line-strong decoration-2 underline-offset-4">More: {rest.map((t) => t.title).slice(0, rest.length === 3 ? 3 : 2).join(", ")}{rest.length > 3 && ` and ${rest.length - 2} others`}</summary>
+          <ul className="mt-1 grid grid-cols-[repeat(auto-fit,minmax(min(4.75rem,100%),1fr))] gap-1.5">
+            {rest.map((t) => <ToolLink key={t.title} tool={t} className="flex" />)}
+          </ul>
+        </details>
+      )}
     </nav>
+  );
+}
+function ToolLink({ tool: t, className }: { tool: Tool; className: string }) {
+  return (
+    <li className={cx("min-w-0", className)}>
+      <Link
+        href={t.href} prefetch={false}
+        className="flex min-h-16 w-full min-w-0 flex-col items-center justify-center gap-1 rounded-lg border border-line-strong bg-surface px-1 py-1.5 text-center hover:border-ink md:min-h-14 md:flex-row md:justify-start md:gap-2.5 md:px-3 md:text-left"
+      >
+        <t.icon className="size-5 shrink-0 text-muted md:size-6" />
+        <span className="min-w-0 text-xs leading-tight font-bold md:text-base">
+          {t.title}{t.short && <span className="font-semibold text-muted tabular-nums md:hidden"> {t.short}</span>}
+          <span className="hidden text-sm font-normal text-muted md:block">{t.note}</span>
+        </span>
+      </Link>
+    </li>
   );
 }

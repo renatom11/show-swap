@@ -5,12 +5,13 @@ import { boothIndex, matchBooths } from "@/lib/floormap";
 import { showPhase, showToday, type Clock, type ShowPhase } from "@/lib/format";
 import { stepsFrom } from "@/lib/route/steps";
 import type { Card, CaseEntry, Show } from "@/lib/types";
-import { answerAsk } from "./asks";
+import { answerAsk, askersAt } from "./asks";
 import { DEMAND_COLUMNS, DEMAND_JOINS, MIN_PEOPLE, pullOf, sameCardKey, unmetDemand, type DemandCard, type Pull, type Wish } from "./demand";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { HANDED } from "./handed";
 import { getShowMap } from "./maps";
 import { getCaseEntries, marketValues, type MarketValue } from "./market";
+import { comingTo } from "./set-room";
 import { getShow } from "./shows";
 import { chunks, placeholders } from "./util";
 import { getRegistration, listMyShows, type MyShow } from "./vendors";
@@ -202,4 +203,29 @@ export function bringToNext(userId: number, showId: number, cardId: number): { t
   assertActive(userId);
   const { told } = answerAsk(userId, showId, cardId, "on_floor");
   return { told: told >= MIN_PEOPLE ? told : 0 };
+}
+
+/**
+ * Choosing shows: how many people going to each of these are looking for a card this vendor owns, that no case there offers yet.
+ * Only cards that MIN_PEOPLE different people want count, as everywhere: with a minimum on the sum alone, somebody could add a card,
+ * watch the number, and learn what one person is after. Shows without such a card are left out.
+ */
+export function peopleLooking(userId: number, showIds: readonly number[]): Map<number, number> {
+  const out = new Map<number, number>();
+  const db = getDb();
+  const after = new Set((db.prepare("SELECT user_id AS id FROM wants WHERE paused = 0 UNION SELECT user_id FROM set_chases WHERE status = 'on' UNION SELECT user_id FROM bring_requests").all() as { id: number }[]).map((r) => r.id));
+  const inCase = db.prepare("SELECT sc.card_id AS id FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE sv.user_id = ? AND sv.show_id = ? AND sc.location <> 'off_site'");
+  let mine: HomeCard[] | undefined;
+  for (const id of showIds) {
+    // Most shows end here: too few of those coming have said what they are after.
+    if (Math.max(comingTo(id).filter((u) => u !== userId && after.has(u)).length, new Set(askersAt(id).flatMap((q) => [...q.askers])).size) < MIN_PEOPLE) continue;
+    // Read once for all shows; show 0 is nobody's.
+    mine ??= stillMine(userId, 0).filter((c) => c.intent !== "pc" && !c.held);
+    const there = new Set((inCase.all(userId, id) as { id: number }[]).map((r) => r.id));
+    const could = mine.filter((c) => !there.has(c.card_id));
+    const wishes = new Set([...unmetDemand(userId, id, could).values()].filter((w) => pullOf(w)).flat());
+    const all = pullOf([...wishes]);
+    if (all) out.set(id, all.people);
+  }
+  return out;
 }

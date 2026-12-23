@@ -1,5 +1,5 @@
 import { getDb } from "@/lib/db";
-import type { CardLocation, CaseEntry, Intent, Show, ShowCard, ShowCardStatus, ShowVendor } from "@/lib/types";
+import { intentsFor, type CardLocation, type CaseEntry, type Intent, type Show, type ShowCard, type ShowCardStatus, type ShowVendor } from "@/lib/types";
 import { assertOwnsCards } from "./cards";
 import { NotAllowedError, NotFoundError } from "./errors";
 import { alertWants } from "./want-match";
@@ -235,6 +235,7 @@ export interface ShowSearch {
   q?: string;
   /** Exact category, case-insensitive (see listShowCategories). */
   category?: string;
+  /** "for_sale" and "for_trade" take in the cards that are both (intentsFor). */
   intent?: Intent;
   location?: CardLocation;
   status?: ShowCardStatus;
@@ -248,7 +249,7 @@ function showWhere(showId: number, f: ShowSearch): { where: string; params: (str
   const where = ["sv.show_id = ? AND sv.removed_at = ''"];
   const params: (string | number)[] = [showId];
   if (f.category) { where.push("c.category = ? COLLATE NOCASE"); params.push(f.category.trim()); }
-  if (f.intent) { where.push("c.intent = ?"); params.push(assertOneOf(f.intent, INTENTS, "intent")); }
+  if (f.intent) { const any = intentsFor(assertOneOf(f.intent, INTENTS, "intent")); where.push(`c.intent IN (${placeholders(any.length)})`); params.push(...any); }
   if (f.location) { where.push("sc.location = ?"); params.push(assertOneOf(f.location, LOCATIONS, "location")); }
   if (f.status) { where.push("sc.status = ?"); params.push(assertOneOf(f.status, SHOW_CARD_STATUSES, "status")); }
   if (f.vendorId !== undefined) { where.push("sv.user_id = ?"); params.push(f.vendorId); }

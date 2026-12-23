@@ -6,6 +6,13 @@ export type ShowCardStatus = "available" | "reserved" | "sold" | "traded";
 export type ReservationStatus = "pending" | "confirmed" | "declined" | "cancelled" | "completed";
 export type TradeStatus = "pending" | "accepted" | "declined" | "withdrawn" | "countered" | "cancelled" | "completed";
 
+/**
+ * What somebody means who filters by `wanted`: a card for sale or trade is for sale, and it is for trade. Everything else is
+ * itself. The same rule live and offline.
+ */
+export function intentsFor(wanted: Intent): Intent[] {
+  return wanted === "for_sale" || wanted === "for_trade" ? [wanted, "sale_or_trade"] : [wanted];
+}
 export const INTENT_LABEL: Record<Intent, string> = {
   for_sale: "For sale",
   for_trade: "For trade",

@@ -5,18 +5,13 @@ import { requireUser } from "@/lib/auth";
 import { dealCards, lotOfHolds, listForRequester, listForVendor, marketValues, tradesWaitingCount, type DealCard, type MarketValues, type ReservationView } from "@/lib/data";
 import { TradesButton } from "@/app/trades/_components/TradesButton";
 import { otherHolder, ReservationCard } from "./_components/ReservationCard";
-import { isGone, isOpen, type Side } from "./_lib/state";
+import { isGone, isOpen, tabFor, type Side } from "./_lib/state";
 
-type Tab = "mine" | "requests";
-const tabOf = (value: string | string[] | undefined): Tab => (value === "requests" ? "requests" : "mine");
-
-export async function generateMetadata({ searchParams }: PageProps<"/reservations">): Promise<Metadata> {
-  return { title: tabOf((await searchParams).tab) === "requests" ? "Requests for my cards" : "My reservations" };
-}
+export const metadata: Metadata = { title: "Holds" };
 
 export default async function ReservationsPage({ searchParams }: PageProps<"/reservations">) {
-  const tab = tabOf((await searchParams).tab);
-  const user = await requireUser(tab === "requests" ? "/reservations?tab=requests" : "/reservations");
+  const asked = (await searchParams).tab;
+  const user = await requireUser(asked === "requests" ? "/reservations?tab=requests" : "/reservations");
   const allMine = listForRequester(user.id);
   const allRequests = listForVendor(user.id);
   // A lot is held as a whole and has its own page: one line here instead of a reservation for every card in it.
@@ -24,6 +19,9 @@ export default async function ReservationsPage({ searchParams }: PageProps<"/res
   const loose = (r: ReservationView) => !lotOf.has(r.id) || r.status === "completed";
   const mine = allMine.filter(loose);
   const requests = allRequests.filter(loose);
+  const waiting = requests.filter((r) => r.status === "pending" && !isGone(r)).length;
+  const myOpen = mine.filter(isOpen).length + new Set(allMine.flatMap((r) => (lotOf.get(r.id)?.status === "held" ? [lotOf.get(r.id)!.lot_id] : []))).size;
+  const tab = tabFor(asked, { mine: myOpen, requests: waiting });
   const side: Side = tab === "requests" ? "vendor" : "requester";
   const list = tab === "requests" ? requests : mine;
   const open = list.filter(isOpen);
@@ -39,17 +37,17 @@ export default async function ReservationsPage({ searchParams }: PageProps<"/res
 
   return (
     <div className="page">
-      <PageHeader title="Reservations" subtitle="Cards people are coming to see." actions={<><TradesButton waiting={tradesWaitingCount(user.id)} /><Button href="/inbox" variant="secondary" size="sm">Inbox</Button></>} />
+      <PageHeader title="Holds" subtitle="Cards kept behind the table for the person who asked." actions={<><TradesButton waiting={tradesWaitingCount(user.id)} /><Button href="/inbox" variant="secondary" size="sm">Inbox</Button></>} />
       <Tabs
-        label="Reservations"
+        label="Holds"
         current={tab}
         items={[
-          { key: "mine", label: "My reservations", href: "/reservations", count: mine.filter(isOpen).length + myLots.size },
+          { key: "mine", label: "I asked for", href: "/reservations?tab=mine", count: myOpen },
           {
             key: "requests",
             label: "For my cards",
             href: "/reservations?tab=requests",
-            count: requests.filter((r) => r.status === "pending" && !isGone(r)).length,
+            count: waiting,
           },
         ]}
       />
@@ -66,12 +64,12 @@ export default async function ReservationsPage({ searchParams }: PageProps<"/res
         )}
         {list.length === 0 && lots.size === 0 &&
           (tab === "requests" ? (
-            <EmptyState title="No requests yet" action={<Button href="/my-shows">Go to my shows</Button>}>
-              When someone asks to see a card in one of your cases, you can confirm it here.
+            <EmptyState title="Nobody has asked yet" action={<Button href="/my-shows">Go to my shows</Button>}>
+              When someone asks you to hold a card from one of your cases, you answer here.
             </EmptyState>
           ) : (
-            <EmptyState title="No reservations yet" action={<Button href="/shows">Browse shows</Button>}>
-              Find a card at a show and tell the vendor when you are coming to see it.
+            <EmptyState title="Nothing on hold for you" action={<Button href="/shows">Browse shows</Button>}>
+              Find a card at a show and ask the vendor to hold it until you get there.
             </EmptyState>
           ))}
         {open.length > 0 && <Group title="Open" list={open} all={list} side={side} values={values} deals={deals} />}

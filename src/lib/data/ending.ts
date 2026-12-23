@@ -11,6 +11,7 @@ import { dropSeeker, endSplit, lotById, type SplitRow } from "./lot-settle";
 import { leaveSplit, letGroupGo } from "./lots";
 import { withdrawBring } from "./bring";
 import { cancelReservation, declineReservation } from "./reservations";
+import { withdrawSightingAsks } from "./sightings";
 import { cancelTrade, declineTrade, withdrawTrade } from "./trades";
 
 /** One thing that cannot be ended must not keep the rest open, or a block and a pause from counting. */
@@ -91,6 +92,9 @@ export function endOpen(userId: number, { withId, agreed }: EndOptions): void {
     `SELECT b.show_card_id AS card, b.user_id AS asker FROM bring_requests b JOIN show_cards sc ON sc.id = b.show_card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id
      WHERE b.status IN ('waiting','coming') AND ((b.user_id = @me AND (@other = 0 OR sv.user_id = @other)) OR (sv.user_id = @me AND b.user_id = @other))`, { other },
   ), (b) => withdrawBring(b.asker, b.card));
+
+  withdrawSightingAsks(userId, { vendorId: withId });
+  if (withId !== undefined) withdrawSightingAsks(withId, { vendorId: userId });
 
   const looks = all<EyesRow>(
     `SELECT * FROM eyes_requests WHERE status = 'open' AND ((asker_id = @me AND (@other = 0 OR @other IN (vendor_id, looker_id))) OR (@other <> 0 AND asker_id = @other AND @me IN (vendor_id, looker_id))

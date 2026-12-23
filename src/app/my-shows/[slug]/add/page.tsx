@@ -11,7 +11,7 @@ import { LOCATION_OPTIONS, toId, type RouteProps } from "../../../cards/_lib/opt
 import { applyListAction } from "../../actions";
 import { AddPicker } from "./AddPicker";
 
-const LIMIT = 200;
+const LIMIT = 100;
 
 export async function generateMetadata({ params }: RouteProps<"slug">): Promise<Metadata> {
   const { slug } = await params;
@@ -32,22 +32,25 @@ export default async function AddToCasePage({ params, searchParams }: RouteProps
   const lists = listLists(user.id).filter((l) => l.card_count > 0);
   const listId = lists.find((l) => l.id === toId(Array.isArray(sp.list) ? sp.list[0] : sp.list))?.id;
   const owned = countMyCards(user.id);
-  const matching = countMyCards(user.id, { q, listId });
-  const inCase = new Set(cardIdsInCase(user.id, show.id));
-  const mine = listMyCards(user.id, { q, listId, limit: LIMIT });
+  const inCase = cardIdsInCase(user.id, show.id).length;
+  // What is in the case already is not here to be picked again: it would push the rest of a big collection off the page.
+  const filters = { q, listId, notAtShow: show.id };
+  const total = countMyCards(user.id, filters);
+  const there = countMyCards(user.id, { q, listId }) - total;
+  const mine = listMyCards(user.id, { ...filters, limit: LIMIT });
   const values = marketValues(mine.map((c) => c.id));
   const wanted = wantedCounts(user.id, show.id, mine.map((c) => c.id));
   const cards = mine.map((c) => ({
     id: c.id, name: c.name, category: c.category, set_name: c.set_name, card_number: c.card_number, year: c.year,
     variant: c.variant, condition: c.condition, grader: c.grader, grade: c.grade,
-    image_url: c.image_url, intent: c.intent, inCase: inCase.has(c.id), value: values[c.id], wantedBy: wanted[c.id] ?? 0,
+    image_url: c.image_url, intent: c.intent, value: values[c.id], wantedBy: wanted[c.id] ?? 0,
   }));
   const locations = LOCATION_OPTIONS.map((o) => ({ value: o.value, label: o.label }));
 
   return (
     <div className="page max-w-4xl!">
-      <p className="mb-3 text-sm"><Link href={`/my-shows/${show.slug}`} className="font-bold underline underline-offset-4">My case at {show.name}</Link></p>
-      <PageHeader title="Add cards to the case" subtitle={`${plural(inCase.size, "card")} in your case so far.`} />
+      <p className="mb-1 text-sm"><Link href={`/my-shows/${show.slug}`} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">My case at {show.name}</Link></p>
+      <PageHeader title="Add cards to the case" subtitle={`${plural(inCase, "card")} in your case so far.`} />
 
       {owned === 0 ? (
         <EmptyState
@@ -73,7 +76,7 @@ export default async function AddToCasePage({ params, searchParams }: RouteProps
             </Panel>
           )}
 
-          <h2 className="type-title mb-3 text-xl">Or pick cards from your collection</h2>
+          <h2 className="type-title mb-3 text-xl">{lists.length > 0 ? "Or pick cards from your collection" : "Pick cards from your collection"}</h2>
           <SearchForm action={`/my-shows/${show.slug}/add`} label="Search your collection" hideLabel placeholder="Name, set, number or grade" defaultValue={q} hidden={listId ? { list: String(listId) } : undefined} />
           {lists.length > 0 && (
             <p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-2 text-sm">
@@ -93,13 +96,16 @@ export default async function AddToCasePage({ params, searchParams }: RouteProps
             </p>
           )}
           <p className="mt-4 mb-2 text-sm text-muted">
-            {plural(matching, "card")}{q || listId ? " match" : ""}
-            {matching > LIMIT && `. Showing the first ${LIMIT}: search to narrow it down.`}
+            {total > 0 && <>{plural(total, "card")} {q || listId ? "match and are" : total === 1 ? "is" : "are"} not in your case yet{there > 0 && `, ${there.toLocaleString("en-US")} already in it`}.</>}
           </p>
           {cards.length === 0 ? (
-            <EmptyState title="No cards match" action={<Button href={`/my-shows/${show.slug}/add`} variant="secondary">Show all my cards</Button>}>Try fewer words.</EmptyState>
+            there > 0 ? (
+              <EmptyState title={q || listId ? "All of these are in your case" : "Your whole collection is in your case"} action={<Button href={`/my-shows/${show.slug}`}>Go to my case</Button>}>Nothing left to add here.</EmptyState>
+            ) : (
+              <EmptyState title="No cards match" action={<Button href={`/my-shows/${show.slug}/add`} variant="secondary">Show all my cards</Button>}>Try fewer words.</EmptyState>
+            )
           ) : (
-            <AddPicker key={`${q}|${listId ?? ""}`} showId={show.id} cards={cards} locations={locations} />
+            <AddPicker key={`${q}|${listId ?? ""}`} showId={show.id} cards={cards} total={total} q={q} listId={listId} locations={locations} />
           )}
         </>
       )}

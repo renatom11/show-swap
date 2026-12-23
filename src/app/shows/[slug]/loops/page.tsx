@@ -158,7 +158,7 @@ function Ended({ loops, deals }: { loops: LoopView[]; deals: DealCard[] }) {
       <h2 className="type-title mb-2 text-xl">Earlier</h2>
       <ul className="divide-y divide-line rounded-xl border border-line bg-surface">
         {loops.map((l) => (
-          <li key={l.id} id={`loop-${l.id}`} className="scroll-mt-20 px-4 py-3">
+          <li key={l.id} id={`loop-${l.id}`} className="px-4 py-3">
             <p className="font-bold wrap-anywhere">Your {l.people[0].gives.name} for {l.people[l.people.length - 1].gives.name}</p>
             <p className="text-sm text-muted wrap-anywhere">{l.status === "done" ? "Done. The cards went round at the table." : l.ended_text}</p>
             <AddDealCard cards={deals.filter((d) => d.ref === l.id)} className="mt-2" />

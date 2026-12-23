@@ -21,8 +21,10 @@ export async function generateMetadata({ params }: RouteProps<"id">): Promise<Me
   return { title: card && card.owner_id === user.id ? `Edit ${card.name}` : "Card not found" };
 }
 
-export default async function EditCardPage({ params }: RouteProps<"id">) {
+export default async function EditCardPage({ params, searchParams }: RouteProps<"id">) {
   const { id } = await params;
+  const at = (await searchParams).case;
+  const fromCase = typeof at === "string" && /^[a-z0-9-]+$/.test(at) ? at : undefined;
   const user = await requireUser(`/cards/${id}`);
   const card = getCard(toId(id) ?? 0);
   // Someone else's card looks the same as a missing one.
@@ -30,7 +32,7 @@ export default async function EditCardPage({ params }: RouteProps<"id">) {
   if (isHandedOver(card.id)) {
     return (
       <div className="page-narrow">
-        <p className="mb-3 text-sm"><Link href="/cards" className="font-bold underline underline-offset-4">My cards</Link></p>
+        <p className="mb-1 text-sm"><Link href="/cards" className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">My cards</Link></p>
         <PageHeader title="Handed over" subtitle={cardTitle(card)} />
         <HandedOver card={card} userId={user.id} />
         <div className="mt-8"><DeleteCardForm card={{ id: card.id, name: card.name }} /></div>
@@ -42,7 +44,7 @@ export default async function EditCardPage({ params }: RouteProps<"id">) {
   const travelled = passport && passport.shows > 0 && `Its passport: ${plural(passport.shows, "show")}${passport.moves ? `, changed hands ${passport.moves === 1 ? "once" : `${passport.moves} times`}` : ""}`;
   return (
     <div className="page-narrow">
-      <p className="mb-3 text-sm"><Link href="/cards" className="font-bold underline underline-offset-4">My cards</Link></p>
+      <p className="mb-1 text-sm"><Link href={fromCase ? `/my-shows/${fromCase}` : "/cards"} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">{fromCase ? "My case" : "My cards"}</Link></p>
       <PageHeader title="Edit card" subtitle={cardTitle(card)} />
       {travelled && <p className="-mt-3 mb-4"><a href={`#passport-${card.id}`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">{travelled}</a></p>}
       <div className="mb-5 flex items-start gap-4">
@@ -54,8 +56,8 @@ export default async function EditCardPage({ params }: RouteProps<"id">) {
         )}
       </div>
       <PhotoLink url={card.image_url} className="-mt-3 mb-4" />
-      <MarketQuotes quotes={market.quotes} links={market.links} now={nowIso()} compact audience="vendor" className="mb-6" />
-      <CardForm key={card.updated_at} card={card} />
+      <CardForm key={card.updated_at} card={card} fromCase={fromCase} />
+      <MarketQuotes quotes={market.quotes} links={market.links} now={nowIso()} compact audience="vendor" className="mt-8" />
       {card.intent === "pc" && (
         <Panel title="Its placard" className="mt-8"><StoryForm cardId={card.id} name={card.name} story={getStories([card.id]).get(card.id) ?? ""} /></Panel>
       )}

@@ -17,6 +17,8 @@ export interface CardFilters {
   source?: CardSource;
   /** Only cards in this list (the list must belong to the same user). */
   listId?: number;
+  /** Only cards that are not in the user's own case for this show yet. */
+  notAtShow?: number;
   limit?: number;  // default 500, max 2000
   offset?: number;
 }
@@ -69,6 +71,10 @@ function whereFor(userId: number, f: CardFilters): { where: string; params: (str
     where.push("c.id IN (SELECT lc.card_id FROM list_cards lc JOIN lists l ON l.id = lc.list_id WHERE l.id = ? AND l.owner_id = ?)");
     params.push(f.listId, userId);
   }
+  if (f.notAtShow !== undefined) {
+    where.push("c.id NOT IN (SELECT sc.card_id FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE sv.show_id = ? AND sv.user_id = ?)");
+    params.push(f.notAtShow, userId);
+  }
   const t = tokenClauses(f.q, "c");
   where.push(...t.sql);
   params.push(...t.params);
@@ -81,6 +87,12 @@ export function listMyCards(userId: number, filters: CardFilters = {}): Card[] {
   return getDb()
     .prepare(`SELECT c.* FROM cards c WHERE ${where} ORDER BY c.name COLLATE NOCASE, c.set_name COLLATE NOCASE, c.id LIMIT ? OFFSET ?`)
     .all(...params, clampLimit(filters.limit, 500, 2000), clampOffset(filters.offset)) as Card[];
+}
+
+/** The ids of every card that matches, however many: for "select all", which reaches past the page. */
+export function listMyCardIds(userId: number, filters: CardFilters = {}): number[] {
+  const { where, params } = whereFor(userId, filters);
+  return (getDb().prepare(`SELECT c.id FROM cards c WHERE ${where} ORDER BY c.id`).all(...params) as { id: number }[]).map((r) => r.id);
 }
 
 export function countMyCards(userId: number, filters: CardFilters = {}): number {

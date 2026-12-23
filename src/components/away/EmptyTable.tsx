@@ -30,7 +30,7 @@ export interface EmptyTableProps {
 export function EmptyTable({ showId, vendorName, away, now, reminded, instead, mine, arrive, signInHref, id, className }: EmptyTableProps) {
   const act = awayAction.bind(null, showId, away.show_vendor_id);
   return (
-    <section id={id} aria-label={`${vendorName} is away from the table`} className={cx("scroll-mt-20 px-4 py-3.5 md:px-5", strip, className)}>
+    <section id={id} aria-label={`${vendorName} is away from the table`} className={cx(" px-4 py-3.5 md:px-5", strip, className)}>
       <p className="type-title text-xl"><BackIn until={away.until} now={now} /></p>
       <p className="mt-0.5 leading-snug wrap-anywhere">{vendorName} stepped away and said about {away.about}.{away.stand_in && <b> {away.stand_in} is watching the table.</b>}</p>
       {mine && <p className="mt-2 leading-snug font-bold wrap-anywhere">{mine.text}{mine.answer === "wait" && " They know that you wait."}</p>}

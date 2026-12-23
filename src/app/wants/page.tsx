@@ -6,9 +6,10 @@ import { ROUTES } from "@/components/routes";
 import { PhasePill } from "@/components/ShowCard";
 import { Badge, Button, EmptyState, Input, Notice, PageHeader, Panel, Select, SubmitButton } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { MAX_WANT_LENGTH, listShows, listWants, marketValues, warmUpShow, type GlobalCaseEntry, type MarketValues, type WantView } from "@/lib/data";
+import { MAX_WANT_LENGTH, listShows, listWants, marketValues, sightingsOf, warmUpShow, type GlobalCaseEntry, type MarketValues, type Sighting, type WantView } from "@/lib/data";
 import { formatDateRange, nowIso, showPhase } from "@/lib/format";
 import type { Show } from "@/lib/types";
+import { SightingNote } from "@/components/sightings/SightingNote";
 import { WarmUpInvite } from "@/components/taste/WarmUpInvite";
 import { one } from "../_lib/form";
 import { tasteFor } from "../_lib/taste";
@@ -31,6 +32,8 @@ export default async function WantsPage({ searchParams }: RouteProps) {
   const shows = listShows({ upcoming: true, today: now });
   const values = marketValues(wants.flatMap((w) => w.matches.map((m) => m.id)));
   const warmUp = wants.length ? null : warmUpShow();
+  // Nobody has it: then where did it turn up before?
+  const seen = sightingsOf(user.id, wants.filter((w) => !w.match_count), now);
   const editing = toId(one(sp.edit));
   const saved = wants.find((w) => w.id === toId(one(sp.saved)));
 
@@ -59,7 +62,7 @@ export default async function WantsPage({ searchParams }: RouteProps) {
       ) : (
         <ul className="space-y-6">
           {wants.map((w) => (
-            <li key={w.id} id={`want-${w.id}`} className="scroll-mt-20">
+            <li key={w.id} id={`want-${w.id}`}>
               <Panel padded={false} className="overflow-hidden">
                 {w.id === saved?.id && (
                   <Notice tone="success" className="m-4 mb-0">
@@ -72,7 +75,7 @@ export default async function WantsPage({ searchParams }: RouteProps) {
                     <WantForm shows={shows} want={w} query={w.query} />
                   </div>
                 ) : (
-                  <WantBody want={w} values={values} now={now} />
+                  <WantBody want={w} values={values} now={now} seen={seen.get(w)} />
                 )}
               </Panel>
             </li>
@@ -112,7 +115,7 @@ function WantForm({ shows, query, want }: { shows: Show[]; query: string; want?:
   );
 }
 
-function WantBody({ want, values, now }: { want: WantView; values: MarketValues; now: string }) {
+function WantBody({ want, values, now, seen }: { want: WantView; values: MarketValues; now: string; seen?: Sighting }) {
   const kind = want.min_grade ? `Graded ${want.min_grade}${want.min_grade < 10 ? " or better" : ""}` : { any: "", graded: "Graded only", raw: "Raw only" }[want.form];
   const over = want.show !== null && showPhase(want.show, now) === "past";
   const groups = new Map<number, GlobalCaseEntry[]>();
@@ -139,6 +142,7 @@ function WantBody({ want, values, now }: { want: WantView; values: MarketValues;
           <SubmitButton name="op" value="delete" variant="ghost" size="sm">Delete<span className="sr-only"> {want.query}</span></SubmitButton>
         </ActionForm>
       </div>
+      {seen && !over && <SightingNote sighting={seen} wantId={want.id} q={want.query} canAsk={!want.paused} className="border-t border-line p-4" />}
       {[...groups.values()].map((entries) => {
         const s = entries[0];
         return (

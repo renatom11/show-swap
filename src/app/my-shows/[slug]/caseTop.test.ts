@@ -40,6 +40,13 @@ describe("what needs a vendor now", () => {
     ]));
   });
 
+  it("keeps the four tools of the moment in sight on a phone", () => {
+    const daily = (at: Show) => top(at).tools.filter((t) => t.daily).map((t) => t.title);
+    expect(daily(show)).toEqual(["At my table", "Holds", "Last call", "Packing"]);
+    expect(daily(openShow(5, 6).show)).toEqual(["Packing", "Asked for", "Booth sign", "Buyer view"]);
+    expect(top(show).tools.slice(0, 4).every((t) => t.daily)).toBe(true);
+  });
+
   it("puts the person at the table first, then holds, trades and stories, each one tap from its answer", () => {
     const [jolteon] = saveImport(casey.id, "generic", [imported({ name: "Jolteon", set_name: "Jungle", intent: "for_trade" })]).cardIds;
     const trade = proposeTrade(casey.id, { attendeeCards: [jolteon], vendorCards: [id("Vaporeon")] });

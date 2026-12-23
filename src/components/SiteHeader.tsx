@@ -45,8 +45,8 @@ export function SiteHeader({ user, unread = 0, requests = 0, alerts = 0, signOut
         Skip to content
       </a>
       <header className="sticky top-0 z-40 border-b border-line bg-surface">
-        <div className="page-x flex h-15 items-center gap-6">
-          <Link href={ROUTES.home} aria-label="ShowSwap home" className="flex min-h-11 items-center text-xl"><Logo /></Link>
+        <div className="page-x flex h-(--header-h) items-center gap-[min(1.5rem,6vw)]">
+          <Link href={ROUTES.home} aria-label="ShowSwap home" className="flex min-h-11 items-center text-[min(1.25rem,5.4vw)] md:text-xl"><Logo /></Link>
           <nav aria-label="Main" className="hidden h-full flex-1 md:block">
             <ul className="flex h-full gap-1">
               {items.map((i) => (
@@ -68,7 +68,7 @@ export function SiteHeader({ user, unread = 0, requests = 0, alerts = 0, signOut
             {user && (
               <NavLink
                 href={ROUTES.alerts}
-                className="relative grid size-11 shrink-0 place-items-center rounded-lg hover:bg-sunken"
+                className="relative grid size-[min(2.75rem,56px)] shrink-0 place-items-center rounded-lg hover:bg-sunken"
                 activeClassName="bg-sunken text-ink"
                 inactiveClassName="text-muted hover:text-ink"
               >
@@ -82,24 +82,24 @@ export function SiteHeader({ user, unread = 0, requests = 0, alerts = 0, signOut
               <>
                 {/* On a phone this lives in the tab bar. */}
                 <span className="hidden md:block"><Button href={ROUTES.signIn} variant="ghost" size="sm" className="no-underline!">Sign in</Button></span>
-                <Button href={ROUTES.signUp} size="sm" className="whitespace-nowrap">Get started</Button>
+                <Button href={ROUTES.signUp} size="sm" className="text-[min(0.875rem,4.6vw)]! whitespace-nowrap">Get started</Button>
               </>
             )}
           </div>
         </div>
       </header>
       <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-40 border-t border-line-strong bg-surface pb-[env(safe-area-inset-bottom)] md:hidden">
-        <ul className="flex h-16">
+        <ul className="flex h-(--tabs-h)">
           {tabs.map(({ href, label, icon: Icon, unread: n }) => (
             <li key={href} className="min-w-0 flex-1">
               <NavLink
                 href={href}
-                className="flex h-full flex-col items-center justify-center gap-1 border-t-4 text-xs font-bold -outline-offset-3"
+                className="flex h-full flex-col items-center justify-center gap-1 border-t-4 text-[min(0.75rem,4.2vw)] font-bold -outline-offset-3"
                 activeClassName="border-primary text-ink"
                 inactiveClassName="border-transparent text-muted"
               >
                 <span className="relative">
-                  <Icon className="size-6" />
+                  <Icon className="size-[min(1.5rem,32px)]" />
                   {!!n && <span className="absolute -top-2 left-3.5"><UnreadCount n={n} /></span>}
                 </span>
                 {label}
@@ -114,7 +114,7 @@ export function SiteHeader({ user, unread = 0, requests = 0, alerts = 0, signOut
 
 function UnreadCount({ n }: { n: number }) {
   return (
-    <span className="type-number block min-w-5 rounded-full bg-danger px-1.5 text-center text-xs leading-5 text-on-danger">
+    <span className="type-number block min-w-[min(1.25rem,24px)] rounded-full bg-danger px-[min(0.375rem,7px)] text-center text-[min(0.75rem,15px)] leading-[min(1.25rem,24px)] text-on-danger">
       {n > 99 ? "99+" : n}
       <span className="sr-only"> unread</span>
     </span>

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useOptimistic, useState, useTransition } from "react";
+import { useEffect, useOptimistic, useState, useTransition } from "react";
 import { LocationDot } from "@/components/badges";
 import { CardRow, type CardTileData } from "@/components/CardTile";
 import { cx } from "@/components/cx";
@@ -9,9 +9,12 @@ import { plural } from "@/components/format";
 import type { MarketValueData } from "@/components/MarketValue";
 import { ScanLink } from "@/components/scan/ScanLink";
 import { Button, Checkbox, Notice } from "@/components/ui";
-import type { CardLocation, ShowCardStatus } from "@/lib/types";
+import { matchesNeedles, searchNeedles } from "@/lib/search/match";
+import { cardSearchText } from "@/lib/db/text";
+import type { CardLocation, Intent, ShowCardStatus } from "@/lib/types";
 import { RefreshValuesButton } from "../../cards/_components/RefreshValuesButton";
-import { LOCATION_OPTIONS, STATUS_OPTIONS, type ActionResult } from "../../cards/_lib/options";
+import { bulkIntent } from "../../cards/actions";
+import { INTENT_OPTIONS, INTENT_SHORT, LOCATION_OPTIONS, STATUS_OPTIONS, type ActionResult } from "../../cards/_lib/options";
 import { MakeLot } from "../_components/MakeLot";
 import { NO_HOLDS, holdEffect, holdLabels, type CardHolds } from "../_lib/holdWords";
 import { bulkCaseAction, removeFromCaseAction, setCardAction } from "../actions";
@@ -43,6 +46,7 @@ interface Change {
   ids: number[];
   location?: CardLocation;
   status?: ShowCardStatus;
+  intent?: Intent;
   remove?: boolean;
 }
 
@@ -51,7 +55,7 @@ function applyChange(items: CaseItem[], change: Change): CaseItem[] {
   if (change.remove) return items.filter((i) => !ids.has(i.show_card_id));
   return items.map((i) =>
     ids.has(i.show_card_id)
-      ? { ...i, location: change.location ?? i.location, status: change.status ?? i.status, holds: holdsAfter(i.holds, change.status) }
+      ? { ...i, location: change.location ?? i.location, intent: change.intent ?? i.intent, status: change.status ?? i.status, holds: holdsAfter(i.holds, change.status) }
       : i,
   );
 }
@@ -73,7 +77,7 @@ interface Ask extends Change {
   danger: boolean;
 }
 
-const STATUS_WORD: Record<ShowCardStatus, string> = { available: "available", reserved: "reserved", sold: "sold", traded: "traded" };
+const STATUS_WORD: Record<ShowCardStatus, string> = { available: "available", reserved: "on hold", sold: "sold", traded: "traded" };
 
 function AskPanel({ ask, onYes, onNo, disabled }: { ask: Ask; onYes: () => void; onNo: () => void; disabled?: boolean }) {
   return (
@@ -128,7 +132,10 @@ function Segmented<T extends string>({ label, options, value, onPick, onClass, d
   );
 }
 
+const WHAT = INTENT_OPTIONS.map((o) => ({ value: o.value, label: INTENT_SHORT[o.value] }));
 const WHERE = LOCATION_OPTIONS.map((o) => ({ value: o.value, label: o.short }));
+/** Rows a section starts with. A case of 700 would be a page 200 phone screens long. */
+const FIRST = 40;
 const OFFLINE: ActionResult = { ok: false, message: "Could not reach ShowSwap, so that change was not saved. Check your connection and try again." };
 
 export function CaseManager({ entries, values, showId, showSlug, lots }: CaseManagerProps) {
@@ -142,6 +149,18 @@ export function CaseManager({ entries, values, showId, showSlug, lots }: CaseMan
   const [hideGone, setHideGone] = useState(false);
   const [ask, setAsk] = useState<Ask | null>(null);
   const [lotting, setLotting] = useState(false);
+  const [sorting, setSorting] = useState(false);
+  const [shown, setShown] = useState(FIRST);
+  // Back from editing a card further down than that: bring it onto the page before going to it.
+  useEffect(() => {
+    const id = location.hash.startsWith("#card-") && location.hash.slice(1);
+    if (!id || document.getElementById(id)) return;
+    const frame = requestAnimationFrame(() => {
+      setShown(Infinity);
+      requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView());
+    });
+    return () => cancelAnimationFrame(frame);
+  }, []);
 
   const act = (change: Change, call: () => Promise<ActionResult>, bulk = false) =>
     startTransition(async () => {
@@ -154,7 +173,7 @@ export function CaseManager({ entries, values, showId, showSlug, lots }: CaseMan
       }
       setError(r.ok ? "" : r.message);
       setDone(r.ok && bulk ? r.message : "");
-      if (r.ok && bulk) setPicked(new Set());
+      if (r.ok && bulk) { setPicked(new Set()); setSorting(false); }
     });
 
   const holdsOf = (ids: number[]) => items.filter((i) => ids.includes(i.show_card_id)).map((i) => i.holds);
@@ -188,14 +207,14 @@ export function CaseManager({ entries, values, showId, showSlug, lots }: CaseMan
   };
 
   const count = (test: (i: CaseItem) => boolean) => items.filter(test).length;
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  // The rules of every other search here: "psa 9" is grade 9, not a PSA 10 numbered 9/102.
+  const needles = searchNeedles(query);
   const visible = items.filter((i) => {
     if (hideGone && (i.status === "sold" || i.status === "traded")) return false;
-    if (!words.length) return true;
-    const hay = `${i.name} ${i.set_name} ${i.card_number} ${i.year ?? ""} ${i.variant} ${i.grader} ${i.grade} ${i.grader}${i.grade} ${i.category}`.toLowerCase();
-    return words.every((w) => hay.includes(w));
+    return matchesNeedles(cardSearchText({ cert_number: "", ...i }), needles);
   });
   const selected = items.filter((i) => picked.has(i.show_card_id)).map((i) => i.show_card_id);
+  const hidden = selected.filter((id) => !visible.some((i) => i.show_card_id === id)).length;
   // Only cards that are loose and still there can go in a lot.
   const loose = items.filter((i) => picked.has(i.show_card_id) && !i.lot && i.status === "available").map((i) => i.show_card_id);
   const toggle = (ids: number[], on: boolean) =>
@@ -209,15 +228,7 @@ export function CaseManager({ entries, values, showId, showSlug, lots }: CaseMan
 
   return (
     <div>
-      <div className="flex flex-col gap-y-0.5 rounded-xl border border-line bg-surface px-3 py-2 text-sm md:flex-row md:gap-x-8 md:px-4">
-        <dl aria-label="Where your cards are" className="flex flex-wrap gap-x-4">
-          {LOCATION_OPTIONS.map((o) => (
-          <div key={o.value} className="flex items-baseline gap-1.5">
-            <dt className="text-muted"><LocationDot location={o.value} className="mr-1 inline-block size-3 align-[-0.1em] text-ink" />{o.short}</dt>
-            <dd className="type-number text-base">{count((i) => i.location === o.value)}</dd>
-          </div>
-        ))}
-        </dl>
+      <div className="text-sm">
         <dl aria-label="How your cards are doing" className="flex flex-wrap gap-x-4">
           {STATUS_OPTIONS.map((o) => (
           <div key={o.value} className="flex items-baseline gap-1.5">
@@ -240,7 +251,7 @@ export function CaseManager({ entries, values, showId, showSlug, lots }: CaseMan
         </div>
         <Checkbox label="Hide sold and traded" checked={hideGone} onChange={(e) => setHideGone(e.target.checked)} />
       </div>
-      <p className="sr-only" aria-live="polite">{pending ? "Saving" : ""}</p>
+      <p className="sr-only" aria-live="polite">{pending ? "Saving" : query.trim() ? `${plural(visible.length, "card")} found` : ""}</p>
       {visible.length === 0 && (
         <p className="mt-6 rounded-xl border-2 border-dashed border-line-strong px-4 py-8 text-center text-muted">No card in your case matches.</p>
       )}
@@ -274,12 +285,12 @@ export function CaseManager({ entries, values, showId, showSlug, lots }: CaseMan
               <p className="py-4 text-sm text-muted">Nothing here.</p>
             ) : (
               <ul className="mt-3 space-y-3">
-                {cards.map((card) => {
+                {cards.slice(0, shown).map((card) => {
                   const labels = holdLabels(card.holds);
                   const cardAsk = ask && !ask.bulk && ask.ids[0] === card.show_card_id ? ask : null;
                   return (
                   <li
-                    key={card.show_card_id}
+                    key={card.show_card_id} id={`card-${card.card_id}`}
                     className={cx("overflow-hidden rounded-xl border bg-surface", picked.has(card.show_card_id) ? "border-ink ring-2 ring-ink" : "border-line")}
                   >
                     <CardRow
@@ -324,7 +335,7 @@ export function CaseManager({ entries, values, showId, showSlug, lots }: CaseMan
                     <div className="flex flex-wrap items-center gap-x-5 border-t border-line px-3 text-sm md:px-4">
                       {(card.status === "sold" || card.status === "traded") && !pending && (
                         // Not fetched ahead: opening it starts a code.
-                        <Link prefetch={false} href={`/my-shows/${showSlug}/handover/${card.show_card_id}`} aria-label={`Hand ${card.name} over to the buyer`} className="flex min-h-11 items-center font-bold text-primary underline decoration-2 underline-offset-4">
+                        <Link prefetch={false} href={`/my-shows/${showSlug}/handover/${card.show_card_id}`} aria-label={`Hand it over: ${card.name}`} className="flex min-h-11 items-center font-bold text-primary underline decoration-2 underline-offset-4">
                           Hand it over
                         </Link>
                       )}
@@ -338,13 +349,13 @@ export function CaseManager({ entries, values, showId, showSlug, lots }: CaseMan
                       </Link>
                       {/* A row that is gone needs the space for handing it over. */}
                       {card.status !== "sold" && card.status !== "traded" && (
-                        <Link href={`/cards/${card.card_id}`} className="flex min-h-11 items-center font-bold underline decoration-line-strong decoration-2 underline-offset-4 hover:decoration-ink">
+                        <Link href={`/cards/${card.card_id}?case=${showSlug}`} className="flex min-h-11 items-center font-bold underline decoration-line-strong decoration-2 underline-offset-4 hover:decoration-ink">
                           Edit card
                         </Link>
                       )}
                       <button
                         type="button" className="ml-auto flex min-h-11 items-center font-bold text-danger-text underline decoration-2 underline-offset-4"
-                        aria-label={`Take ${card.name} out of the case`}
+                        aria-label={`Take out ${card.name}`}
                         onClick={() => pickRemove([card.show_card_id], false, card.name)}
                       >
                         Take out
@@ -354,6 +365,9 @@ export function CaseManager({ entries, values, showId, showSlug, lots }: CaseMan
                   );
                 })}
               </ul>
+            )}
+            {cards.length > shown && (
+              <Button variant="secondary" block className="mt-3" onClick={() => setShown(shown + FIRST * 3)}>Show more ({(cards.length - shown).toLocaleString("en-US")} left)</Button>
             )}
           </section>
         );
@@ -367,7 +381,7 @@ export function CaseManager({ entries, values, showId, showSlug, lots }: CaseMan
       </div>
 
       {(selected.length > 0 || error || done) && (
-        <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 mt-4 space-y-2 md:bottom-4">
+        <div className="sticky bottom-[calc(var(--tabs-h)+0.5rem+env(safe-area-inset-bottom))] z-30 mt-4 space-y-2 md:bottom-4">
           {(error || done) && (
             <Notice tone={error ? "error" : "success"} className="flex items-center justify-between gap-3 shadow-case">
               <span>{error || done}</span>
@@ -377,8 +391,8 @@ export function CaseManager({ entries, values, showId, showSlug, lots }: CaseMan
           {selected.length > 0 && (
             <section aria-label="Actions for selected cards" className="space-y-2 rounded-xl border-2 border-ink bg-surface p-3 shadow-case">
               <div className="flex items-center justify-between gap-3">
-                <p className="font-bold">{plural(selected.length, "card")} selected</p>
-                <button type="button" className="min-h-8 text-sm underline underline-offset-4" onClick={() => { setPicked(new Set()); setAsk(null); setLotting(false); }}>Clear</button>
+                <p className="font-bold">{plural(selected.length, "card")} selected{hidden > 0 && <span className="font-normal">, {hidden} of them not in this search</span>}</p>
+                <button type="button" className="min-h-8 text-sm underline underline-offset-4" onClick={() => { setPicked(new Set()); setAsk(null); setLotting(false); setSorting(false); }}>Clear</button>
               </div>
               {bulkAsk ? (
                 <AskPanel ask={bulkAsk} onYes={answerYes} onNo={() => setAsk(null)} />
@@ -389,10 +403,19 @@ export function CaseManager({ entries, values, showId, showSlug, lots }: CaseMan
                 />
               ) : (
                 <>
-                <div className="grid gap-2 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)_auto]">
+                <div className="grid gap-2 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
                   <Segmented label="Move selected cards to" options={WHERE} onPick={(location) => act({ ids: selected, location }, () => bulkCaseAction(selected, { location }), true)} />
-                  <Segmented label="Mark selected cards as" options={STATUS_OPTIONS} onPick={(status) => pickStatus(selected, status, true)} />
-                  <Button size="sm" variant="secondary" className="min-h-12!" onClick={() => pickRemove(selected, true)}>Take out</Button>
+                  {!sorting && <Segmented label="Mark selected cards as" options={STATUS_OPTIONS} onPick={(status) => pickStatus(selected, status, true)} />}
+                </div>
+                {sorting && (
+                  <Segmented
+                    label="The selected cards are" options={WHAT}
+                    onPick={(intent) => act({ ids: selected, intent }, () => bulkIntent(items.filter((i) => selected.includes(i.show_card_id)).map((i) => i.card_id), intent), true)}
+                  />
+                )}
+                <div className="grid grid-cols-2 gap-2">
+                  <Button size="sm" variant="secondary" aria-expanded={sorting} onClick={() => setSorting(!sorting)}>Sale, trade or PC</Button>
+                  <Button size="sm" variant="secondary" onClick={() => pickRemove(selected, true)}>Take out</Button>
                 </div>
                 {lots && loose.length > 0 && (loose.length > 1 || lots.length > 0) && <Button size="sm" variant="ghost" block onClick={() => setLotting(true)}>They go together: make a lot</Button>}
                 </>

@@ -81,7 +81,7 @@ export function PickCards({ showId, publicHref, rows, limit, called }: PickCards
           <div className="mt-2">{list(others)}</div>
         </details>
       )}
-      <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 mt-6 rounded-xl border-2 border-ink bg-surface p-3 shadow-case md:bottom-4 md:p-4">
+      <div className="sticky bottom-[calc(var(--tabs-h)+0.5rem+env(safe-area-inset-bottom))] z-30 mt-6 rounded-xl border-2 border-ink bg-surface p-3 shadow-case md:bottom-4 md:p-4">
         <div role="status">{answer && <Notice tone={answer.ok ? "success" : "error"} className="mb-3">{answer.message} {answer.ok && chosen.length > 0 && <Link href={publicHref} className="underline underline-offset-4">See the last call</Link>}</Notice>}</div>
         <p className="mb-2.5 text-sm">Buyers read <CallTag className="align-middle" />, and nothing else about why.</p>
         <div className="flex flex-wrap items-center gap-2">

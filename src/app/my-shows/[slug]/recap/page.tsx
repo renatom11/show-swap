@@ -63,7 +63,7 @@ export default async function RecapPage({ params, searchParams }: RouteProps<"sl
 
   return (
     <div className="page-narrow">
-      <p className="mb-3 text-sm"><Link href={`/my-shows/${show.slug}`} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">My case at {show.name}</Link></p>
+      <p className="mb-1 text-sm"><Link href={`/my-shows/${show.slug}`} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">My case at {show.name}</Link></p>
       <PageHeader title={live ? "How it’s going so far" : "How it went"} subtitle={`${show.name}, ${formatDateRange(show.starts_on, show.ends_on)}`} />
       <BroughtNotice userId={user.id} cardId={toId(one(sp.brought))} told={toId(one(sp.told)) ?? 0} next={list.next} />
       <p className="text-lg leading-relaxed md:text-xl md:leading-relaxed">{story(r).join(" ")}</p>

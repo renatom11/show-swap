@@ -4,9 +4,12 @@ import { ROUTES } from "@/components/routes";
 import { SearchForm } from "@/components/SearchForm";
 import { ShowCard } from "@/components/ShowCard";
 import { Button, EmptyState, PageHeader } from "@/components/ui";
-import { listShows, type ShowWithStats } from "@/lib/data";
+import { getCurrentUser } from "@/lib/auth";
+import { chooseShow, listMyShows, listShows, worthOf, type ShowWithStats, type Worth } from "@/lib/data";
 import { showPhase, nowIso } from "@/lib/format";
 import { one } from "../_lib/form";
+import { WhichShow } from "./_components/WhichShow";
+import { WorthNote } from "./_components/WorthNote";
 
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 
@@ -20,11 +23,18 @@ function matches(show: ShowWithStats, q: string): boolean {
   return q.toLowerCase().split(/\s+/).filter(Boolean).every((word) => hay.includes(word));
 }
 
-function ShowList({ title, shows, today }: { title: string; shows: ShowWithStats[]; today: string }) {
+interface ShowListProps { title: string; shows: ShowWithStats[]; today: string; /** What each has for whoever is signed in. */ mine?: { worth: Worth; vending: ReadonlySet<number> } | null }
+function ShowList({ title, shows, today, mine }: ShowListProps) {
   if (!shows.length) return null;
   return (
     <section className="mt-8 first-of-type:mt-6">
       <h2 className="type-title mb-3 text-xl">{title}</h2>
+      <Shows shows={shows} today={today} mine={mine} />
+    </section>
+  );
+}
+function Shows({ shows, today, mine }: Omit<ShowListProps, "title">) {
+  return (
       <ul className="panel-grid">
         {shows.map((s) => (
           <li key={s.id} className="flex">
@@ -35,11 +45,12 @@ function ShowList({ title, shows, today }: { title: string; shows: ShowWithStats
               card_count={s.card_count}
               href={`/shows/${s.slug}`}
               className="flex-1"
-            />
+            >
+              {mine && <WorthNote show={s} worth={mine.worth.shows.get(s.id)} plan={mine.worth.plans.get(s.id)} vending={mine.vending.has(s.id)} />}
+            </ShowCard>
           </li>
         ))}
       </ul>
-    </section>
   );
 }
 
@@ -48,8 +59,14 @@ export default async function ShowsPage({ searchParams }: Props) {
   const today = nowIso();
   const current = listShows({ upcoming: true, today }).filter((s) => !q || matches(s, q));
   const past = listShows({ upcoming: false, today }).filter((s) => !q || matches(s, q));
-  const live = current.filter((s) => showPhase(s, today) === "live");
-  const upcoming = current.filter((s) => showPhase(s, today) === "upcoming");
+  // For a visitor who is not signed in the page ends here: nothing below asks the database anything.
+  const user = await getCurrentUser();
+  const mine = user && current.length ? { worth: worthOf(user.id, today), vending: new Set(listMyShows(user.id).map((s) => s.id)) } : null;
+  const tooFar = current.filter((s) => mine?.worth.plans.get(s.id) === "far");
+  const near = tooFar.length ? current.filter((s) => !tooFar.includes(s)) : current;
+  const live = near.filter((s) => showPhase(s, today) === "live");
+  const upcoming = near.filter((s) => showPhase(s, today) === "upcoming");
+  const choice = mine && !q ? chooseShow(mine.worth, current.filter((s) => !mine.vending.has(s.id)), today) : null;
   const none = !current.length && !past.length;
   return (
     <div className="page">
@@ -80,8 +97,20 @@ export default async function ShowsPage({ searchParams }: Props) {
         </EmptyState>
       ) : (
         <>
-          <ShowList title="Open now" shows={live} today={today} />
-          <ShowList title="Coming up" shows={upcoming} today={today} />
+          {mine?.worth.blank && !q && (
+            <p className="mt-4 max-w-2xl text-muted">
+              <Link href={ROUTES.wants} className="font-bold text-ink underline underline-offset-4">Write down a few cards you want</Link> and each show here says whether it is worth the drive.
+            </p>
+          )}
+          {choice && mine && <WhichShow choice={choice} worth={mine.worth} />}
+          <ShowList title="Open now" shows={live} today={today} mine={mine} />
+          <ShowList title="Coming up" shows={upcoming} today={today} mine={mine} />
+          {tooFar.length > 0 && (
+            <details className="mt-6">
+              <summary className="min-h-11 cursor-pointer py-2.5 font-bold">Too far for you ({tooFar.length})</summary>
+              <div className="mt-2"><Shows shows={tooFar} today={today} mine={mine} /></div>
+            </details>
+          )}
           {!current.length && !q && (
             <p className="mt-6 text-muted">Nothing is on the calendar right now. Past shows are below.</p>
           )}

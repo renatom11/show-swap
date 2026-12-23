@@ -126,7 +126,7 @@ function Seek({ page, values, signedIn, here }: { page: LotPage; values: MarketV
             </li>
           ))}
         </ul>
-        <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-20 mt-4 flex flex-wrap items-center gap-2 rounded-xl border-2 border-line-strong bg-surface p-3 shadow-case md:bottom-4">
+        <div className="sticky bottom-[calc(var(--tabs-h)+0.5rem+env(safe-area-inset-bottom))] z-20 mt-4 flex flex-wrap items-center gap-2 rounded-xl border-2 border-line-strong bg-surface p-3 shadow-case md:bottom-4">
           {signedIn ? (
             <>
               <SubmitButton className="flex-1" pendingLabel="Looking…">{seeking ? "Save my cards" : "I’d take these, find me someone for the rest"}</SubmitButton>

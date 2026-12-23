@@ -49,7 +49,7 @@ export function PickList({ showVendorId, vendorName, sides, off }: {
           </fieldset>
         ))}
       </div>
-      <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-10 -mx-4 mt-4 border-t border-line bg-bg px-4 py-3 md:bottom-0 md:mx-0 md:px-0">
+      <div className="sticky bottom-[calc(var(--tabs-h)+env(safe-area-inset-bottom))] z-10 -mx-4 mt-4 border-t border-line bg-bg px-4 py-3 md:bottom-0 md:mx-0 md:px-0">
         <SubmitButton block pendingLabel="Showing…">
           {on === 0 ? "Tick a card to show it" : `Show ${vendorName} ${on === all.length && on > 1 ? `these ${on} cards` : plural(on, "card")}`}
         </SubmitButton>

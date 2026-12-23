@@ -15,6 +15,13 @@ export function isGone(r: Pick<ReservationView, "show_card_status">): boolean {
   return r.show_card_status === "sold" || r.show_card_status === "traded";
 }
 
+export type Tab = "mine" | "requests";
+/** The tab the page opens on. Without one asked for, it is the one with something to do on it. */
+export function tabFor(asked: unknown, waiting: { mine: number; requests: number }): Tab {
+  if (asked === "requests" || asked === "mine") return asked;
+  return waiting.requests > 0 && waiting.mine === 0 ? "requests" : "mine";
+}
+
 /** What a reservation means right now, in words, for the person looking at it. */
 export function reservationState(r: ReservationView, side: Side): ReservationState {
   const mine = side === "requester";
@@ -31,10 +38,10 @@ export function reservationState(r: ReservationView, side: Side): ReservationSta
         ? { tone: "reserved", label: "Waiting for an answer", detail: `${r.vendor_name} has your request.` }
         : { tone: "reserved", label: "Needs your answer", detail: `${r.requester_name} wants to see this card.` };
     case "confirmed":
-      if (!mine) return { tone: "sale", label: "Confirmed", detail: `You are holding this for ${r.requester_name}.` };
+      if (!mine) return { tone: "sale", label: "On hold", detail: `You are holding this for ${r.requester_name}.` };
       return {
         tone: "sale",
-        label: "Confirmed",
+        label: "On hold for you",
         detail:
           r.location === "off_site"
             ? "The card is not at the show. Message the vendor to arrange seeing it."

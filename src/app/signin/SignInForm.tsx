@@ -4,7 +4,7 @@ import { useActionState } from "react";
 import { Input, Notice, SubmitButton } from "@/components/ui";
 import { signInAction, type SignInState } from "./actions";
 
-export function SignInForm({ next }: { next: string }) {
+export function SignInForm({ next, email }: { next: string; /** Filled in already, for the demo accounts. */ email?: string }) {
   const [state, action] = useActionState<SignInState, FormData>(signInAction, {});
   return (
     <form action={action} className="space-y-5">
@@ -18,7 +18,7 @@ export function SignInForm({ next }: { next: string }) {
         autoComplete="email"
         autoCapitalize="none"
         required
-        defaultValue={state.values?.email}
+        defaultValue={state.values?.email ?? email}
         error={state.errors?.email}
       />
       <Input

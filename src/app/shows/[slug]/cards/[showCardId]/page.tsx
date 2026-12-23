@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { cache } from "react";
+import { cache, type ReactNode } from "react";
 import { AutoRefresh } from "@/app/inbox/_components/AutoRefresh";
 import { parseId } from "@/app/reservations/_lib/forms";
 import { LocationDot, StatusBadge } from "@/components/badges";
@@ -59,12 +59,12 @@ function locationText({ location, booth }: CaseEntry): string {
 }
 
 /** What to do about it. Never a price: that is named at the booth. */
-function intentText({ intent, booth }: CaseEntry): string {
+function intentText({ intent, booth, show_card_id }: CaseEntry, tradeable: boolean): ReactNode {
   const at = booth ? `at booth ${booth}` : "at the booth";
   switch (intent) {
     case "for_sale": return `Ask the vendor for their price ${at}`;
     case "for_trade": return "The vendor wants a trade, not cash: bring something to offer";
-    case "sale_or_trade": return `Ask for their price ${at}, or offer a trade`;
+    case "sale_or_trade": return <>Ask for their price {at}, or {tradeable ? <Link href={`/trades/new?card=${show_card_id}`} prefetch={false} className="font-bold underline decoration-2 underline-offset-4">offer a trade</Link> : "offer a trade"}</>;
     case "pc": return "Not for sale, but the vendor is happy to show it";
   }
 }
@@ -101,9 +101,9 @@ export default async function CardPage({ params }: PageProps<"/shows/[slug]/card
     : lot ? { label: "See the lot it is in", href: "#lot" }
     : entry.location === "off_site" ? { label: "Ask for it to be brought", href: "#bring" }
     : entry.intent === "for_trade" ? { label: "Offer a trade", href: "#trade" }
-    : held ? { label: "See your reservation", href: "#hold" }
+    : held ? { label: "See your hold", href: "#hold" }
     : onTrail(entry) ? { label: "Go and see it", href: `/shows/${show.slug}/trail/${entry.show_card_id}` }
-    : { label: "Ask them to hold it", href: "#hold" };
+    : { label: "Ask them to hold it", href: user ? "#hold" : `/signup?next=${encodeURIComponent(`/shows/${show.slug}/cards/${entry.show_card_id}#hold`)}` };
   const facts = [
     ["Condition", entry.grader ? entry.condition : ""],
     ["Cert number", entry.cert_number],
@@ -118,7 +118,7 @@ export default async function CardPage({ params }: PageProps<"/shows/[slug]/card
         </Link>
       </p>
       {/* On a phone the picture stands beside the name, so that where the card is and what to do about it are on the first screen. */}
-      <div className="grid grid-cols-[7.5rem_minmax(0,1fr)] gap-x-4 gap-y-5 md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] md:grid-rows-[auto_1fr] md:gap-x-10 md:gap-y-6">
+      <div className="grid grid-cols-[min(7.5rem,32vw)_minmax(0,1fr)] gap-x-4 gap-y-5 md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] md:grid-rows-[auto_1fr] md:gap-x-10 md:gap-y-6">
         <div className="felt self-start rounded-xl border-4 border-line-strong p-2.5 shadow-case md:sticky md:top-20 md:row-span-2 md:px-6 md:py-10">
           <div className={cx("mx-auto max-w-52 md:max-w-80", gone && "opacity-40 grayscale")}><CardFace card={entry} /></div>
           <PhotoLink url={entry.image_url} className="mt-3 text-center text-white" />
@@ -142,7 +142,7 @@ export default async function CardPage({ params }: PageProps<"/shows/[slug]/card
               </li>
               <li className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <Badge tone={INTENT_TONE[entry.intent]} className="text-sm!">{INTENT_LABEL[entry.intent]}</Badge>
-                <span>{intentText(entry)}</span>
+                <span>{intentText(entry, canAct && !lot && user?.id !== entry.vendor_id)}</span>
               </li>
               {called.has(entry.show_card_id) && <li><CallTag className="text-base! leading-6!" /></li>}
               {entry.status === "reserved" && <li>The vendor is holding it for {held?.status === "confirmed" ? "you" : "someone"} right now.</li>}
@@ -173,15 +173,16 @@ export default async function CardPage({ params }: PageProps<"/shows/[slug]/card
             </dl>
           )}
 
+          <h2 className="sr-only">Where to find it</h2>
           <VendorCard name={entry.vendor_name} booth={entry.booth} blurb={vendor?.blurb} href={caseHref} away={gone || entry.location === "off_site" ? undefined : breakAt(show, entry.show_vendor_id) ?? undefined} />
           {!gone && entry.location !== "off_site" && <FindBooth map={getShowMap(show.id)} booth={entry.booth} slug={show.slug} />}
 
           {/* What can be done about it. */}
-          <div id="bring" className="scroll-mt-20 empty:hidden">{!gone && <BringIt entry={entry} show={show} user={user} />}</div>
-          <div id="lot" className="scroll-mt-20 empty:hidden">{lot && <LotPanel lot={lot} mine={user?.id === entry.vendor_id} vendorName={entry.vendor_name} />}</div>
-          {entry.intent === "for_trade" && !lot && <div id="trade" className="scroll-mt-20 empty:hidden"><ProposeTradePanel entry={entry} show={show} user={user} /></div>}
-          <div id="hold" className="scroll-mt-20 space-y-6 empty:hidden">{!lot && <CardActions entry={entry} show={show} user={user} />}</div>
-          {entry.intent !== "for_trade" && !lot && <div id="trade" className="scroll-mt-20 empty:hidden"><ProposeTradePanel entry={entry} show={show} user={user} /></div>}
+          <div id="bring" className="empty:hidden">{!gone && <BringIt entry={entry} show={show} user={user} />}</div>
+          <div id="lot" className="empty:hidden">{lot && <LotPanel lot={lot} mine={user?.id === entry.vendor_id} vendorName={entry.vendor_name} />}</div>
+          {entry.intent === "for_trade" && !lot && <div id="trade" className="empty:hidden"><ProposeTradePanel entry={entry} show={show} user={user} /></div>}
+          <div id="hold" className="space-y-6 empty:hidden">{!lot && <CardActions entry={entry} show={show} user={user} />}</div>
+          {entry.intent !== "for_trade" && !lot && <div id="trade" className="empty:hidden"><ProposeTradePanel entry={entry} show={show} user={user} /></div>}
           {!gone && <SecondEyes entry={entry} slug={show.slug} userId={user?.id} />}
 
           {/* What there is to know about it. */}

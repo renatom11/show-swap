@@ -6,10 +6,11 @@ import { CardTile } from "@/components/CardTile";
 import { plural } from "@/components/format";
 import { ROUTES } from "@/components/routes";
 import { SearchForm } from "@/components/SearchForm";
+import { SightingNote } from "@/components/sightings/SightingNote";
 import { PhasePill, ShowCard } from "@/components/ShowCard";
 import { Button, EmptyState, PageHeader } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
-import { breaksFor, listShows, lotTags, marketValues, searchAllShows, type GlobalCaseEntry } from "@/lib/data";
+import { breaksFor, listShows, lotTags, marketValues, searchAllShows, sightingsOf, watchedAsk, type GlobalCaseEntry } from "@/lib/data";
 import { formatDateRange, showPhase, nowIso } from "@/lib/format";
 import { one } from "../_lib/form";
 
@@ -43,6 +44,8 @@ export default async function SearchPage({ searchParams }: Props) {
   }
   const away = breaksFor(results);
   const user = q && !results.length ? await getCurrentUser() : null;
+  const want = q && !results.length ? { user_id: user?.id ?? 0, query: q, form: "any" as const, min_grade: null, id: user ? watchedAsk(user.id, q, null)?.id : undefined } : null;
+  const seen = want && sightingsOf(user?.id ?? null, [want], today).get(want);
   const shows = q && results.length ? [] : listShows({ upcoming: true, today });
 
   return (
@@ -125,6 +128,7 @@ export default async function SearchPage({ searchParams }: Props) {
           Try fewer words, or just the name.
         </EmptyState>
       )}
+      {seen && <SightingNote sighting={seen} wantId={want?.id ?? null} q={q} canAsk={Boolean(user)} className="mt-4 rounded-xl border border-line bg-surface p-4" />}
 
       {!q && (
         <p className="mt-4 max-w-2xl text-muted">

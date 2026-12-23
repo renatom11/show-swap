@@ -973,4 +973,29 @@ CREATE TABLE IF NOT EXISTS desk_owners (
   proof   TEXT NOT NULL,
   at      TEXT NOT NULL
 );
+-- "I'm going" and "too far" on the list of shows (src/lib/data/worth.ts). Private: 'going' only ever counts towards who is coming.
+CREATE TABLE IF NOT EXISTS show_plans (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  show_id INTEGER NOT NULL REFERENCES shows(id) ON DELETE CASCADE,
+  plan    TEXT NOT NULL CHECK (plan IN ('going','far')),
+  at      TEXT NOT NULL,
+  PRIMARY KEY (user_id, show_id)
+);
+CREATE INDEX IF NOT EXISTS show_plans_show ON show_plans(show_id, plan);
+-- "Bring one like the card you showed in Novi" (src/lib/data/sightings.ts). The vendor is never told who asks.
+CREATE TABLE IF NOT EXISTS sighting_asks (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  want_id    INTEGER NOT NULL REFERENCES wants(id) ON DELETE CASCADE,
+  vendor_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  show_id    INTEGER NOT NULL REFERENCES shows(id) ON DELETE CASCADE,  -- where to bring it
+  card_id    INTEGER NOT NULL REFERENCES cards(id) ON DELETE CASCADE,  -- the vendor's card that was seen
+  seen_in    TEXT NOT NULL,                                            -- where it was seen: a town, or a show's name
+  created_at TEXT NOT NULL,
+  UNIQUE (want_id, vendor_id, show_id)
+);
+CREATE INDEX IF NOT EXISTS sighting_asks_vendor ON sighting_asks(vendor_id, show_id);
+CREATE INDEX IF NOT EXISTS sighting_asks_show ON sighting_asks(show_id);
+CREATE INDEX IF NOT EXISTS sighting_asks_user ON sighting_asks(user_id);
+CREATE INDEX IF NOT EXISTS sighting_asks_card ON sighting_asks(card_id);
 `;

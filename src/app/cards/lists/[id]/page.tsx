@@ -39,7 +39,7 @@ export default async function ListPage({ params }: RouteProps<"id">) {
 
   return (
     <div className="page max-w-4xl!">
-      <p className="mb-3 text-sm"><Link href="/cards/lists" className="font-bold underline underline-offset-4">Lists</Link></p>
+      <p className="mb-1 text-sm"><Link href="/cards/lists" className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">Lists</Link></p>
       <PageHeader title={list.name} subtitle={plural(cards.length, "card")} actions={<Button href={`/cards?list=${list.id}`} variant="secondary">Edit these in My cards</Button>} />
 
       <Panel title="Use this list at a show" className="mb-6">

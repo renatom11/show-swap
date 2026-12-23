@@ -36,8 +36,11 @@ export interface Tool {
   short?: string;
   href: string;
   icon: (p: IconProps) => React.ReactNode;
+  /** One of the few that stay in sight on a phone. */
+  daily?: boolean;
 }
 
+const rank = (order: string[], title: string) => (order.includes(title) ? order.indexOf(title) : order.length);
 const and = (names: string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`);
 
 /** `tables` is the version of the list of people at the table, for the watcher that refreshes the page (null: not watched). */
@@ -101,7 +104,7 @@ export function caseTop(userId: number, show: Show, reg: { id: number; booth: st
     if (thanks) now.push({ key: "thanks", href: `${base}/stamp`, text: thanks, quiet: true });
   }
 
-  // ---- Tools: places to go, most used first. Eight fill two rows of a phone ----
+  // ---- Tools: places to go, most used first. A phone shows the four of the moment, the rest is one tap away ----
   const tools: Tool[] = [];
   if (phase !== "past") tools.push({ title: "At my table", note: at.length ? `${plural(at.length, "person", "people")} now` : "Nobody right now", href: `${base}/table`, icon: TableIcon });
   tools.push({ title: "Holds", note: holds.length ? `${holds.length} to answer` : "Requests and holds", href: "/reservations?tab=requests", icon: HoldIcon });
@@ -118,6 +121,11 @@ export function caseTop(userId: number, show: Show, reg: { id: number; booth: st
   if (pieces.length || phase === "past") tools.push({ title: "Stamps", note: seen.people ? `${plural(seen.people, "person", "people")} came` : `${plural(pieces.length, "card")} people can come and see`, href: `${base}/stamp`, icon: StampIcon });
   tools.push({ title: "Booth sign", note: "Print it, with a QR code", href: `${base}/sign`, icon: SignIcon });
   tools.push({ title: "Buyer view", note: "Your case as they see it", href: `/shows/${show.slug}/vendors/${reg.id}`, icon: EyeIcon });
+
+  // Before the show it is about filling the box and the sign for the table; during it, about the people in front of the table.
+  const daily = { upcoming: ["Packing", "Asked for", "Booth sign", "Buyer view"], live: ["At my table", "Holds", "Last call", "Packing"], past: ["How it went", "Pack up", "Holds", "Stamps"] }[phase];
+  tools.sort((a, b) => rank(daily, a.title) - rank(daily, b.title));
+  for (const t of tools) t.daily = daily.includes(t.title);
 
   return { now, tools, tables: phase === "past" ? null : tableVersion(at) };
 }

@@ -471,7 +471,7 @@ export function MapEditor({ showId, initial, vendors, publicHref, editHref, vers
         </Panel>
       )}
 
-      <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 space-y-2 rounded-xl border border-line-strong bg-surface p-3 shadow-case md:bottom-3 lg:static lg:col-start-2 lg:row-start-1 lg:shadow-none">
+      <div className="sticky bottom-[calc(var(--tabs-h)+0.5rem+env(safe-area-inset-bottom))] z-10 space-y-2 rounded-xl border border-line-strong bg-surface p-3 shadow-case md:bottom-3 lg:static lg:col-start-2 lg:row-start-1 lg:shadow-none">
         {result && <Notice tone={result.ok ? "success" : "error"}>{result.message}</Notice>}
         {result?.changed && (
           <div className="flex flex-wrap gap-2">

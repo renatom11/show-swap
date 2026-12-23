@@ -3,7 +3,7 @@ import Link from "next/link";
 import { AutoRefresh } from "@/app/inbox/_components/AutoRefresh";
 import { Button, EmptyState, Notice, PageHeader } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { dealCards, listTrades, loopShows, marketValues, type DealCard, type MarketValues, type TradeView } from "@/lib/data";
+import { dealCards, listShows, listTrades, loopShows, marketValues, type DealCard, type MarketValues, type TradeView } from "@/lib/data";
 import { TradeCard } from "./_components/TradeCard";
 import { ReferenceNote } from "./_components/TradeSide";
 
@@ -14,6 +14,7 @@ export default async function TradesPage() {
   const trades = listTrades(user.id);
   const values = marketValues(trades.flatMap((t) => [...t.give, ...t.get]).flatMap((c) => c.card_id ?? []));
   const deals = dealCards(user.id).filter((d) => d.kind === "trade");
+  const next = trades.length ? null : listShows({ upcoming: true }).find((s) => s.card_count > 0);
   const groups: [string, TradeView[]][] = [
     ["Waiting for your answer", trades.filter((t) => t.status === "pending" && !t.i_proposed)],
     ["Agreed", trades.filter((t) => t.status === "accepted")],
@@ -25,7 +26,7 @@ export default async function TradesPage() {
       <PageHeader
         title="Trades"
         subtitle="Cards you have offered to swap, and swaps offered to you."
-        actions={<><Button href="/inbox" variant="secondary" size="sm">Inbox</Button><Button href="/reservations" variant="secondary" size="sm">Reservations</Button></>}
+        actions={<><Button href="/inbox" variant="secondary" size="sm">Inbox</Button><Button href="/reservations" variant="secondary" size="sm">Holds</Button></>}
       />
       {loopShows(user.id).map((s) => (
         <Notice key={s.slug} className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
@@ -34,7 +35,7 @@ export default async function TradesPage() {
         </Notice>
       ))}
       {trades.length === 0 ? (
-        <EmptyState title="No trades yet" action={<Button href="/shows">Browse shows</Button>}>
+        <EmptyState title="No trades yet" action={next ? <Button href={`/shows/${next.slug}?intent=for_trade`}>See cards for trade at {next.name}</Button> : <Button href="/shows">Browse shows</Button>}>
           Open a card marked “For trade” or “Sale or trade” at a show and propose a trade with cards from your collection.
         </EmptyState>
       ) : (
