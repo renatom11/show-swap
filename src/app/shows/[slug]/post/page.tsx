@@ -1,0 +1,46 @@
+import type { Metadata } from "next";
+import { headers } from "next/headers";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Button, EmptyState, PageHeader } from "@/components/ui";
+import { requireUser } from "@/lib/auth";
+import { getShowBySlug, hallDesk } from "@/lib/data";
+import { showPhase } from "@/lib/format";
+import { siteOrigin } from "@/lib/origin";
+import { hallText } from "@/lib/post/words";
+import { HallMaker } from "./HallMaker";
+
+type Props = { params: Promise<{ slug: string }> };
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const show = getShowBySlug((await params).slug);
+  return { title: show ? `Post the hall of ${show.name}` : "Show not found" };
+}
+
+export default async function HallPostPage({ params }: Props) {
+  const { slug } = await params;
+  const show = getShowBySlug(slug);
+  if (!show) notFound();
+  const base = `/shows/${show.slug}`, phase = showPhase(show);
+  const user = await requireUser(`${base}/post`);
+  if (show.organizer_id !== user.id || phase === "past") {
+    const over = show.organizer_id === user.id;
+    return (
+      <div className="page-narrow">
+        <h1 className="sr-only">Post the hall of {show.name}</h1>
+        <EmptyState title={over ? "This show is over" : "Only the organizer makes this picture"} action={<Button href={base}>Back to the show</Button>}>
+          {over ? "The picture is for the weeks before, while the hall fills up." : "Vending at this show? A picture of your own case is under My shows."}
+        </EmptyState>
+      </div>
+    );
+  }
+  const facts = hallDesk(user.id, show.id);
+  const text = hallText({ vendors: facts.vendors, cards: facts.cards, show: show.name, place: facts.show.place, from: show.starts_on, to: show.ends_on, live: phase === "live", url: `${siteOrigin(await headers()) ?? ""}${base}` });
+  return (
+    <div className="page">
+      <p className="mb-3 text-sm"><Link href={base} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">{show.name}</Link></p>
+      <PageHeader title="Post the hall" subtitle="Your floor plan as it fills up, colored by what each table brings." />
+      <HallMaker facts={facts} slug={show.slug} text={text} />
+    </div>
+  );
+}

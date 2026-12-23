@@ -47,6 +47,12 @@ describe("what needs a vendor now", () => {
     expect(top(show).tools.slice(0, 4).every((t) => t.daily)).toBe(true);
   });
 
+  it("offers the picture in the last days, in place of the buyer view", () => {
+    const daily = top(openShow(2, 3).show).tools.filter((t) => t.daily).map((t) => t.title);
+    expect(daily).toEqual(["Packing", "Asked for", "Booth sign", "Post it"]);
+    expect(top(show).tools.find((t) => t.title === "Post it")).toMatchObject({ href: `/my-shows/${show.slug}/post`, daily: false });
+  });
+
   it("puts the person at the table first, then holds, trades and stories, each one tap from its answer", () => {
     const [jolteon] = saveImport(casey.id, "generic", [imported({ name: "Jolteon", set_name: "Jungle", intent: "for_trade" })]).cardIds;
     const trade = proposeTrade(casey.id, { attendeeCards: [jolteon], vendorCards: [id("Vaporeon")] });

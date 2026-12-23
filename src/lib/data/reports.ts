@@ -15,11 +15,13 @@ import { notify } from "./notifications";
 import { getShow } from "./shows";
 import { assertActive } from "./standing";
 import { dropPhotos } from "./taken-photos";
+import { nightCompanion } from "./trade-night";
+import { takeOut, type PersonRow } from "./trade-night-seat";
 import { chunks, placeholders, tx } from "./util";
 import { getVendor } from "./vendors";
 
-/** What can be reported. The id is the row's own: an answer, a request, a message, a show_vendor, a card (twice), a show, a missing notice, a day_shares. */
-export const REPORT_KINDS = ["eyes_answer", "eyes_question", "message", "vendor", "photo", "story", "show", "missing", "day"] as const;
+/** What can be reported. The id is the row's own: an answer, a request, a message, a show_vendor, a card (twice), a show, a missing notice, somebody at a trade night, a day_shares. */
+export const REPORT_KINDS = ["eyes_answer", "eyes_question", "message", "vendor", "photo", "story", "show", "missing", "night_person", "day"] as const;
 export type ReportKind = (typeof REPORT_KINDS)[number];
 
 export const MAX_REPORT_WORDS = 300;
@@ -112,6 +114,12 @@ function find(userId: number, kind: ReportKind, id: number): Target {
     if (!t) throw gone();
     return t;
   }
+  if (kind === "night_person") {
+    // Somebody they sat with. The words say what happened; the name of the evening is all there is to show.
+    const p = nightCompanion(userId, id);
+    if (!p) throw gone();
+    return { about: p.user_id, shown: { title: p.name, where: `Somebody at the trade night of ${p.show_name}`, text: "" } };
+  }
   const c = publicCard(id);
   const story = kind === "story" ? row<{ story: string }>("SELECT story FROM card_stories WHERE card_id = ? AND story <> ''", id)?.story : undefined;
   if (!c || (kind === "photo" ? !c.image_url : !story || c.intent !== "pc")) throw gone();
@@ -170,6 +178,7 @@ const WHAT: Record<ReportKind, (s: Shown) => string> = {
   show: (s) => `The show ${s.title}`,
   day: (s) => `Your link to ${s.title.replace(/^A /, "a ")}`,
   missing: (s) => `Your notice about ${s.title}`,
+  night_person: () => "Your place at the trade night, with the name you used there,",
 };
 
 /** Hide it from everybody. Returns false when it was gone already. What was there is kept in taken_down for putBack. */
@@ -221,6 +230,12 @@ export function takeDown(kind: ReportKind, id: number, about: number, shown: Sho
     if (!m || (m.status !== "open" && m.status !== "paused")) return false;
     keep({ ended: m.status });
     endMissing(m, "removed");
+  } else if (kind === "night_person") {
+    const p = row<PersonRow>("SELECT * FROM trade_night_people WHERE id = ?", id);
+    if (!p) return false;
+    keep({});
+    takeOut(p, "removed");
+    db.prepare("UPDATE trade_night_people SET name = 'Guest' WHERE id = ?").run(id);
   } else {
     if (!db.prepare("UPDATE shows SET removed_at = ? WHERE id = ?").run(now, id).changes) return false;
     keep({});
@@ -255,6 +270,8 @@ export function putBack(kind: ReportKind, id: number, about: number, shown: Show
     // The one thing whose author hears of a report (./eyes-settle), so they hear this too.
     back = n > 0;
   }
+  // Not back on a chair: they can sit down again themselves, under a name they choose.
+  if (down && kind === "night_person") back = db.prepare("UPDATE trade_night_people SET status = 'left' WHERE id = ? AND status = 'removed'").run(id).changes > 0;
   if (kind === "missing") back = resumeMissing(id, o.ended === "paused");
   if (down && kind === "message") {
     db.prepare("UPDATE messages SET body = ? WHERE id = ? AND body = ?").run(o.body!, id, REMOVED_MESSAGE);

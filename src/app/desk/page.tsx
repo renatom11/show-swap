@@ -12,7 +12,7 @@ import { decideAction, pauseAction, undoAction, unpauseAction } from "./actions"
 export const metadata: Metadata = { title: "Owner’s desk", robots: { index: false } };
 
 const KIND: Record<ReportKind, string> = {
-  eyes_answer: "Second look: an answer", eyes_question: "Second look: a question", message: "Message", vendor: "Case and profile", photo: "Card photo", story: "Card story", show: "Show", missing: "Missing notice", day: "Shared day",
+  eyes_answer: "Second look: an answer", eyes_question: "Second look: a question", message: "Message", vendor: "Case and profile", photo: "Card photo", story: "Card story", show: "Show", missing: "Missing notice", night_person: "Somebody at a trade night", day: "Shared day",
 };
 /** What "Take it down" does, so that nobody has to guess. */
 const DOWN: Record<ReportKind, string> = {
@@ -22,6 +22,7 @@ const DOWN: Record<ReportKind, string> = {
   show: "The show and every case at it leave the site.",
   day: "The link stops working, and they cannot make another one for that day.",
   missing: "Everybody who was told hears that it is over, and its owner cannot put up another for this slab for 90 days. Leaving it up shows a paused one again.",
+  night_person: "They lose their chair and the name they used, and cannot join that evening again. For more than that, pause the account.",
 };
 const LOGGED: Record<string, string> = { claimed: "opened the desk with the key", left: "left it", removed: "took it down", undone: "took the decision back", paused: "paused the account", unpaused: "ended the pause" };
 

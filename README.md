@@ -330,6 +330,31 @@ a tap and stops when the page is left or hidden; pictures never leave the phone.
 - `decode.test.ts` reads drawn labels that were turned, tilted, dimmed, blurred and made noisy. Out of focus by a bar's width or behind a
   reflection nothing is read. It says nothing about real plastic: try real slabs before a show.
 
+## Trade night
+
+An evening of a show with folding tables, where the app says who sits where. The organizer sets it up at `/shows/<slug>/edit/trade-night`
+(time, place, tables, seats) and runs it at `/shows/<slug>/trade-night`; `/room` below that is the big screen, with a bell. Everybody
+else joins with one tap, with or without a booth.
+
+- **The clock** (`src/lib/trade-night/clock.ts`, pure): rounds of 25 minutes. Nothing runs on a timer. Whoever asks first after a round
+  has ended writes the next one down (`nightNow` in `src/lib/data/trade-night-seat.ts`). Times are kept as day of the show and minutes.
+- **The seating** (`seating.ts`, pure, the same result for the same people): what counts is the best reason each person has to talk to
+  somebody new at the table, more for those who had nothing or no chair before. Friends stay together, blocked people apart, and a kept
+  seat stays. It fills the tables one party at a time and then tries a fixed number of swaps.
+- **The reasons** (`reasons.ts`): a want, a hole in a set, something close to a want, or what both brought. The phone works its
+  sentences out with the same code. Others learn "wants your Gengar", never the words of a want or which set it is for.
+- **What it is worth** (`simulate.ts`, made-up people, three to six rounds, the same friends and blocks; against tables drawn by lot). Share of
+  turns at a table with a trade in at least one direction with somebody new: 60 people 78% against 43%, 200 people 88% against 46%. In
+  small rooms there are simply fewer matches and people meet again: 24 people 53% against 29%, 8 people 26% against 17%. Run it with
+  `SIMULATE=1 npx vitest run src/lib/trade-night --disable-console-intercept`. Real binders will give other numbers.
+- **Privacy**: names are chosen for the evening, on the big screen only for those who say yes. A trade link shows only when the other has
+  a case here and goes by the account's name. Cards are forgotten when the evening ends, people a day later, so that a report or a block is
+  still possible.
+- **No signal**: the page stays, and the phone keeps the table of the round (`src/components/trade-night/kept.ts`) until it is over or
+  they sign out.
+- **The demo's evening** has no fixed hours: it is in its second to fifth round whenever somebody looks, and starts afresh every 100
+  minutes, or ten minutes after a visitor paused or ended it.
+
 ## Your day at the show
 
 `/shows/[slug]/day` turns what somebody did at a show into a poster: their way through the hall, stamps, cards that came home and how.
@@ -378,6 +403,16 @@ A wrong notice hurts somebody who bought in good faith, so the rules lean toward
 Better than a notice is not needing one. Packing up, once the first card is back in the box and at most five slabs are out, the list and the
 scanner name them with the last thing known: "Last known 2:40 PM, when you moved it behind the case" (`src/lib/data/last-known.ts`). It is only ever
 something that was done on ShowSwap, in those words: not a claim that anybody saw the slab.
+
+## The night-before post
+
+`/my-shows/<slug>/post` ("Post it" on the case page, in sight for the last three days before the show) makes a picture for a feed (4:5) or a story (9:16), and `/shows/<slug>/post` the same for the organizer: the floor plan filling up.
+
+- **Which cards** (`src/lib/post/choose.ts`, pure): not the dearest, but a mix of what the case is about, what at least three people look for at this show, and what no other case there has. Held cards, lots, missing slabs and cards staying home are never in it. At most one personal-collection card is, marked "just to see". The vendor reads why each one was picked, and a tap swaps it for the next best.
+- **The text** (`src/lib/post/words.ts`) says only what can be counted in the case.
+- **The drawing** (`src/lib/post-art`) works through a small `Pen`. The phone draws on a canvas; the server draws link pictures with the same code and a pen in plain JavaScript (`raster.ts`, `png.ts`), its letters from `type.ts` (made by `scripts/post-type.py`). No photo from another site is ever in one. A vendor's own photo stays on their phone.
+- **The link** `/p/<code>` remembers which cards were in the picture (`post_pictures`). It opens the case, says which of them are gone, held or staying home, and shows the nearest the vendor still has. After the show it leads to the vendor's next one. In the demo: `/p/vaultpic`.
+- **Link previews** for a show, a case and a card come from `/preview/<kind>/<id>.png`. Nothing is uploaded: the server draws one when it is first asked for, keeps it in `link_pictures` (200 at most) and draws again when something on it changed. At most 40 are drawn in a minute. Past that, and for a case that was closed or taken down, the answer is `public/og.png`. Raise `LOOK` in `src/lib/data/preview.ts` when the drawing changes.
 
 ## Importing
 

@@ -63,6 +63,10 @@ export const BoxIcon = (p: IconProps) => (
 export const SignIcon = (p: IconProps) => (
   <Icon {...p}><path d="M4 3h16v13H4zM12 16v5M8 21h8M8 7h3v3H8zM14 7h2M14 10h2M8 13h8" /></Icon>
 );
+/** A picture that goes out. */
+export const PostIcon = (p: IconProps) => (
+  <Icon {...p}><path d="M13 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7" /><path d="m4 16 4.5-4 4 4 2.5-2 5 4.5" /><path d="m16.5 6.5 3-3 3 3M19.5 3.5V10" /></Icon>
+);
 export const EyeIcon = (p: IconProps) => (
   <Icon {...p}><path d="M2 12c2.5-4.5 6-7 10-7s7.5 2.5 10 7c-2.5 4.5-6 7-10 7S4.5 16.5 2 12Z" /><circle cx="12" cy="12" r="3" /></Icon>
 );

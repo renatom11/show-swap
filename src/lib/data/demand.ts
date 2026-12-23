@@ -54,8 +54,9 @@ function group<T>(items: readonly T[], key: (t: T) => string): Map<string, T[]> 
  * For each of these cards, what people going to the show want it for, leaving out whatever a case there answers already. A card
  * answers when it will be at the show and can be had: not personal collection, not listed as staying home.
  * `vendorId` is who will read the outcome: their own wants are not demand.
+ * `metToo`: also what a case there has already, for choosing among cards that are in one (./post).
  */
-export function unmetDemand<C extends DemandCard>(vendorId: number, showId: number, cards: readonly C[]): Map<C, Wish[]> {
+export function unmetDemand<C extends DemandCard>(vendorId: number, showId: number, cards: readonly C[], metToo = false): Map<C, Wish[]> {
   const out = new Map<C, Wish[]>();
   if (!cards.length) return out;
   const db = getDb();
@@ -68,7 +69,7 @@ export function unmetDemand<C extends DemandCard>(vendorId: number, showId: numb
   };
   const coming = new Set(comingTo(showId));
   coming.delete(vendorId);
-  const there = db
+  const there = metToo ? [] : db
     .prepare(
       `SELECT ${DEMAND_COLUMNS} FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id JOIN cards c ON c.id = sc.card_id ${DEMAND_JOINS}
        WHERE sv.show_id = ? AND sv.removed_at = '' AND sc.status IN ('available','reserved') AND sc.location <> 'off_site' AND c.intent <> 'pc'`,

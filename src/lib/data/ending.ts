@@ -12,6 +12,7 @@ import { leaveSplit, letGroupGo } from "./lots";
 import { withdrawBring } from "./bring";
 import { cancelReservation, declineReservation } from "./reservations";
 import { withdrawSightingAsks } from "./sightings";
+import { partNights } from "./trade-night-seat";
 import { cancelTrade, declineTrade, withdrawTrade } from "./trades";
 
 /** One thing that cannot be ended must not keep the rest open, or a block and a pause from counting. */
@@ -37,6 +38,7 @@ export function endOpen(userId: number, { withId, agreed }: EndOptions): void {
   const all = <T>(sql: string, params: Record<string, number>) => db.prepare(sql).all({ me: userId, ...params }) as T[];
   const other = withId ?? 0;
 
+  each([userId], (id) => partNights(id, withId));
   // Groups first: their holds cannot be released one by one.
   const splits = all<SplitRow & { host: number; mine: number }>(
     `SELECT s.*, sv.user_id AS host, EXISTS (SELECT 1 FROM lot_split_people p WHERE p.split_id = s.id AND p.user_id = @me) AS mine

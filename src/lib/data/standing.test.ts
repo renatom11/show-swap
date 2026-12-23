@@ -50,7 +50,13 @@ may("called by other functions of the data layer, after their own check",
   "lot-settle:leavingLots", "message-post:postMessage", "notifications:notify", "passport:sendPassport", "passport:returnPassport", "show-size:freezeShowSizes", "reports:takeDown", "reports:putBack",
   "taken-photos:dropPhotos", "tries:countTry", "util:indexCard", "util:cardIndexer", "util:closeOpenReservations", "util:applyShowCardStatus", "util:goneFromOwnCases", "want-match:alertWants");
 may("housekeeping by the site itself",
-  "asks:pruneAsks", "away:sweepBreaks", "last-call:sweepLastCall", "last-call:pruneLooks", "lots:sweepLots", "notifications:pruneNotifications", "sets:storeSetList", "sets:refreshSetLists", "worth:sweepWorth", "missing:sweepMissing");
+  "asks:pruneAsks", "away:sweepBreaks", "last-call:sweepLastCall", "last-call:pruneLooks", "lots:sweepLots", "notifications:pruneNotifications", "sets:storeSetList", "sets:refreshSetLists", "worth:sweepWorth", "missing:sweepMissing", "preview:linkPicture");
+may("leaves a trade night quietly, or keeps somebody from there away", "trade-night:leaveNight", "trade-night:blockTablemate");
+may("a page that is read, and seats the round that is due on the way",
+  "trade-night:listNightPeople", "trade-night:getNightRoom", "trade-night:getNightBinder", "trade-night:getNight", "trade-night:nightPulse", "trade-night:getNightSetup");
+may("called by ./trade-night and ./ending after their own check, or seats a round that is due",
+  "trade-night-seat:saveClock", "trade-night-seat:touch", "trade-night-seat:bump", "trade-night-seat:nightNow", "trade-night-seat:sweepNights", "trade-night-seat:putCards", "trade-night-seat:seatRound",
+  "trade-night-seat:placeNow", "trade-night-seat:fillChairs", "trade-night-seat:takeOut", "trade-night-seat:partNights");
 
 // secrets: the site's own random keys.
 const writers = exportedWriters(DIR, ["secrets"]);

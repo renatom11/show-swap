@@ -7,6 +7,8 @@ import { onSaved, readMine, readShow, savedShows, syncShow, type Copy } from "@/
 import { agoText } from "@/lib/pocket/find";
 import type { PocketMine } from "@/lib/pocket/format";
 import { POCKET_PATH } from "@/lib/pocket/names";
+import { KeptTable } from "@/components/trade-night/KeptTable";
+import { keptTable } from "@/components/trade-night/kept";
 import { SavedShows } from "./SavedShows";
 import { CardView, MapView, ScanView, ShowView, VendorView, WalkView, type ViewProps } from "./views";
 
@@ -105,6 +107,8 @@ export function PocketApp() {
   wanted.delete("saved");
   const live = `${url.pathname}${wanted.size ? `?${wanted}` : ""}`;
   if (!copy || !(path || today)) {
+    const table = keptTable(url.pathname);
+    if (table) return <div className="page"><Logo className="text-xl" /><KeptTable t={table} /></div>;
     return (
       <div className="page">
         <Logo className="text-xl" />

@@ -16,8 +16,10 @@ import { WalkButton } from "@/components/walk/WalkButton";
 import { Button, EmptyState, Panel } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
 import {
-  INTENTS, LOCATIONS, VALUE_SORTS, breaksAt, calledCards, doorsNow, getRegistration, opensOn, getShowBySlug, myOpenReports, listShowCategories, listVendors, countLots, lotTags, searchShowByTaste, searchShowPage, walkOverview, whatNow, type ValueSort,
+  INTENTS, LOCATIONS, VALUE_SORTS, breaksAt, calledCards, doorsNow, getRegistration, opensOn, getShowBySlug, myOpenReports, nightLine, listShowCategories, listVendors, countLots, lotTags, searchShowByTaste, searchShowPage, walkOverview, whatNow, type ValueSort,
 } from "@/lib/data";
+import { linkPreview } from "@/app/_lib/preview";
+import { pictureAlt } from "@/lib/data";
 import { formatDateRange, showPhase } from "@/lib/format";
 import { hoursText, shortTime } from "@/lib/hours";
 import { INTENT_LABEL, type CardLocation, type Intent } from "@/lib/types";
@@ -52,9 +54,11 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   if (!show) return { title: "Show not found" };
   const q = one((await searchParams).q).trim();
   const where = [show.venue, [show.city, show.region].filter(Boolean).join(", ")].filter(Boolean).join(", ");
+  const description = `${formatDateRange(show.starts_on, show.ends_on)}${where ? ` at ${where}` : ""}. ${plural(show.vendor_count, "vendor")} and ${plural(show.card_count, "card")} on ShowSwap. Search every case and get the booth number.`;
   return {
     title: q ? `“${q}” at ${show.name}` : show.name,
-    description: `${formatDateRange(show.starts_on, show.ends_on)}${where ? ` at ${where}` : ""}. ${plural(show.vendor_count, "vendor")} and ${plural(show.card_count, "card")} on ShowSwap. Search every case and get the booth number.`,
+    description,
+    ...(await linkPreview("show", show.id, { title: show.name, description, url: `/shows/${show.slug}`, alt: pictureAlt("show", { title: show.name, show: show.name }) })),
   };
 }
 
@@ -118,7 +122,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
 
   // The best next thing for this person, and what the other ways into the show hold for them.
   const next = searching ? null : whatNow(show, user?.id ?? null, { hasTaste: likes, called, doors });
-  const ways = next ? waysIn({ base, slug: show.slug, phase, has: next.has, hasTaste: likes, called: called.length, left: doors?.left ?? null, lots: lotsHere, registered: Boolean(registration) }) : [];
+  const ways = next ? waysIn({ base, slug: show.slug, phase, has: next.has, hasTaste: likes, called: called.length, left: doors?.left ?? null, lots: lotsHere, registered: Boolean(registration), night: nightLine(show, user?.id ?? null) }) : [];
 
   // Somebody standing in the hall knows what the show is: on a phone those words make room for the answer and move into the list.
   const settled = phase === "live" && user !== null;

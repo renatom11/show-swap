@@ -927,6 +927,7 @@ CREATE TABLE IF NOT EXISTS blocks (
   blocker_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   blocked_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   at         TEXT NOT NULL,
+  called     TEXT NOT NULL DEFAULT '',         -- blocked at a trade night: the name used there, because the account's was never told
   PRIMARY KEY (blocker_id, blocked_id)
 );
 CREATE INDEX IF NOT EXISTS blocks_blocked ON blocks(blocked_id);
@@ -1081,4 +1082,92 @@ CREATE TABLE IF NOT EXISTS slabs_let_go (
   at       TEXT NOT NULL,
   PRIMARY KEY (owner_id, cert, grader)
 );
+-- Trade night (src/lib/data/trade-night*.ts): one evening of a show, in rounds. Which round it is comes from the clock and is written
+-- down by whoever asks first; nothing runs on a timer.
+CREATE TABLE IF NOT EXISTS trade_nights (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  show_id    INTEGER NOT NULL UNIQUE REFERENCES shows(id) ON DELETE CASCADE,
+  day_no     INTEGER NOT NULL DEFAULT 0,       -- day of the show, so that it moves along with the show's dates
+  starts     INTEGER NOT NULL,                 -- minutes after midnight where the show is
+  ends       INTEGER NOT NULL,                 -- the same; over 1440 is after midnight
+  place      TEXT NOT NULL DEFAULT '',
+  tables     INTEGER NOT NULL,
+  seats      INTEGER NOT NULL,                 -- chairs at each
+  extra      INTEGER NOT NULL DEFAULT 0,       -- rounds the organizer added
+  round      INTEGER NOT NULL DEFAULT 0,       -- 0 = not begun
+  round_ends TEXT NOT NULL DEFAULT '',
+  paused_at  TEXT NOT NULL DEFAULT '',
+  ended_at   TEXT NOT NULL DEFAULT '',
+  v          INTEGER NOT NULL DEFAULT 1,       -- goes up with every change, for the screens that watch
+  demo       INTEGER NOT NULL DEFAULT 0,       -- 1: the demo's, which is in its second to sixth round whenever somebody looks
+  cycle      INTEGER NOT NULL DEFAULT 0,       -- demo: which of its evenings this is
+  created_at TEXT NOT NULL
+);
+-- Who is in. Everything about one evening goes a day after it.
+CREATE TABLE IF NOT EXISTS trade_night_people (
+  id        INTEGER PRIMARY KEY AUTOINCREMENT,
+  night_id  INTEGER NOT NULL REFERENCES trade_nights(id) ON DELETE CASCADE,
+  user_id   INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name      TEXT NOT NULL,                     -- as they want to be called tonight; the account's name is told to nobody
+  code      TEXT NOT NULL,                     -- lets a friend sit with them
+  party     INTEGER NOT NULL DEFAULT 0,        -- the same number = the same table
+  guests    INTEGER NOT NULL DEFAULT 0,        -- friends with them who are not in the app
+  status    TEXT NOT NULL CHECK (status IN ('coming','here','away','left','removed')),  -- away: somebody at the table said the chair is empty
+  on_screen INTEGER NOT NULL DEFAULT 0,        -- 1: their name may be on the big screen
+  keep      INTEGER NOT NULL DEFAULT 0,        -- 1: "I'll keep this seat"
+  rev       INTEGER NOT NULL DEFAULT 1,        -- goes up when what their table sees of them changes
+  stays     INTEGER NOT NULL DEFAULT 0,        -- 1: an example person of the demo
+  joined_at TEXT NOT NULL,
+  UNIQUE (night_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS trade_night_people_user ON trade_night_people(user_id);
+CREATE TABLE IF NOT EXISTS trade_night_cards (
+  person_id INTEGER NOT NULL REFERENCES trade_night_people(id) ON DELETE CASCADE,
+  card_id   INTEGER NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
+  PRIMARY KEY (person_id, card_id)
+);
+CREATE INDEX IF NOT EXISTS trade_night_cards_card ON trade_night_cards(card_id);
+CREATE TABLE IF NOT EXISTS trade_night_seats (
+  night_id  INTEGER NOT NULL REFERENCES trade_nights(id) ON DELETE CASCADE,
+  round     INTEGER NOT NULL,
+  person_id INTEGER NOT NULL REFERENCES trade_night_people(id) ON DELETE CASCADE,
+  table_no  INTEGER NOT NULL,                  -- 0 = no chair this round
+  sits      INTEGER NOT NULL DEFAULT 1,        -- 0: sat there first, and moved to another table in the same round
+  good      INTEGER NOT NULL DEFAULT 0,        -- the best reason there was at the table, 0 to 3 (Level in src/lib/trade-night/reasons.ts)
+  PRIMARY KEY (night_id, round, person_id, table_no)
+);
+CREATE INDEX IF NOT EXISTS trade_night_seats_person ON trade_night_seats(person_id);
+-- "Nobody is on that chair", said by somebody at the same table.
+CREATE TABLE IF NOT EXISTS trade_night_empty (
+  person_id INTEGER NOT NULL REFERENCES trade_night_people(id) ON DELETE CASCADE,
+  round     INTEGER NOT NULL,
+  by_id     INTEGER NOT NULL REFERENCES trade_night_people(id) ON DELETE CASCADE,
+  PRIMARY KEY (person_id, round, by_id)
+);
+-- The night-before picture (src/lib/data/post.ts): which cards were in one, so that its link can say what has gone since. The picture
+-- itself is drawn and kept on the vendor's phone. The same choice of cards is the same row.
+CREATE TABLE IF NOT EXISTS post_pictures (
+  id             INTEGER PRIMARY KEY,
+  code           TEXT NOT NULL UNIQUE,         -- in the link, /p/<code>
+  show_vendor_id INTEGER NOT NULL REFERENCES show_vendors(id) ON DELETE CASCADE,
+  picked         TEXT NOT NULL,                -- the show card ids, in the picture's order
+  cards          TEXT NOT NULL,                -- JSON: what was printed on them, for when one has left the case
+  shared         INTEGER NOT NULL DEFAULT 0,   -- 1: the link or the picture went out. Only then is it kept for good
+  created_at     TEXT NOT NULL,
+  UNIQUE (show_vendor_id, picked)
+);
+-- What links show in messages, drawn by the server (src/lib/data/preview.ts). Can be deleted at any time: the next request draws it again.
+CREATE TABLE IF NOT EXISTS link_pictures (
+  key            TEXT PRIMARY KEY,             -- show:1, case:1, card:1
+  show_id        INTEGER NOT NULL REFERENCES shows(id) ON DELETE CASCADE,
+  show_vendor_id INTEGER REFERENCES show_vendors(id) ON DELETE CASCADE,
+  show_card_id   INTEGER REFERENCES show_cards(id) ON DELETE CASCADE,
+  facts          TEXT NOT NULL,                -- hash of everything that is on it
+  png            TEXT NOT NULL,                -- base64
+  at             TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS link_pictures_show ON link_pictures(show_id);
+CREATE INDEX IF NOT EXISTS link_pictures_vendor ON link_pictures(show_vendor_id);
+CREATE INDEX IF NOT EXISTS link_pictures_card ON link_pictures(show_card_id);
+CREATE INDEX IF NOT EXISTS link_pictures_at ON link_pictures(at);
 `;

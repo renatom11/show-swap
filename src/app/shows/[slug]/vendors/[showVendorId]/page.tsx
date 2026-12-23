@@ -24,6 +24,10 @@ import { one } from "../../../../_lib/form";
 import { sweepBreaksLater } from "../../../../_lib/away";
 import { BlockPerson, Report } from "@/components/Report";
 import { hasBlocked, myOpenReports } from "@/lib/data";
+import { FromPost } from "@/components/post/FromPost";
+import { linkPreview } from "../../../../_lib/preview";
+import { boothIndex, matchBooths } from "@/lib/floormap";
+import { pictureAlt, postNews } from "@/lib/data";
 import { refreshPricesLater } from "../../../../_lib/prices";
 import { ChipRow } from "../../../_components/Chips";
 
@@ -43,10 +47,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const found = load(slug, showVendorId);
   if (!found) return { title: "Vendor not found" };
   const { vendor, show } = found;
-  return {
-    title: `${vendor.name}${vendor.booth ? `, booth ${vendor.booth}` : ""} at ${show.name}`,
-    description: `${plural(vendor.card_count, "card")} in ${vendor.name}’s case at ${show.name}, ${formatDateRange(show.starts_on, show.ends_on)}. ${vendor.blurb || vendor.bio}`.trim(),
-  };
+  const title = `${vendor.name}${vendor.booth ? `, booth ${vendor.booth}` : ""} at ${show.name}`;
+  const description = `${plural(vendor.card_count, "card")} in ${vendor.name}’s case at ${show.name}, ${formatDateRange(show.starts_on, show.ends_on)}. ${vendor.blurb || vendor.bio}`.trim();
+  return { title, description, ...(await linkPreview("case", vendor.id, { title, description, url: `/shows/${show.slug}/vendors/${vendor.id}`, alt: pictureAlt("case", { title: vendor.name, booth: vendor.booth, show: show.name }) })) };
 }
 
 function Tiles({ entries, base, values, called, lots }: { entries: CaseEntry[]; base: string; values: MarketValues; called: ReadonlySet<number>; lots: ReadonlyMap<number, LotTag> }) {
@@ -67,7 +70,8 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
   if (!found) notFound();
   const { vendor, show } = found;
   const base = `/shows/${show.slug}`;
-  const sortParam = one((await searchParams).sort);
+  const sp = await searchParams;
+  const sortParam = one(sp.sort);
   const sort = (VALUE_SORTS as readonly string[]).includes(sortParam) ? (sortParam as ValueSort) : undefined;
   // One read for the whole case; sorting happens here, so the order costs no extra queries.
   const values = marketValues(found.entries.map((e) => e.id));
@@ -78,6 +82,11 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
   const phase = showPhase(show);
   const user = await getCurrentUser();
   const mine = user?.id === vendor.user_id;
+
+  // They came by the link in the vendor's post.
+  const news = postNews(one(sp.post), vendor.id);
+  const map = getShowMap(show.id);
+  const onMap = map ? matchBooths(vendor.booth, boothIndex(map.booths.map((b) => b.label)))[0] : undefined;
 
   const readAt = new Date();
   const away = awayFor(user?.id ?? null, show.id, vendor.id, readAt);
@@ -133,6 +142,7 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
         <span className="text-sm text-muted">{formatDateRange(show.starts_on, show.ends_on)}</span>
       </p>
 
+      {news && <FromPost news={news} entries={entries} base={base} phase={phase} booth={vendor.booth} vendorName={vendor.name} wayHref={onMap ? `${base}/map?booth=${encodeURIComponent(onMap)}` : null} />}
       {away && !mine && (
         <EmptyTable
           id="away" className="mb-5 rounded-xl" showId={show.id} vendorName={vendor.name} away={away} now={readAt.getTime()} reminded={user ? away.reminded : null} mine={away.mine} arrive
@@ -169,7 +179,7 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
       {invited.length > 0 && (
         <p className="mb-4 leading-relaxed wrap-anywhere"><CallTag className="mr-1.5 text-sm!" /> {invited.map((e, i) => <span key={e.show_card_id}>{i > 0 && ", "}<Link href={`${base}/cards/${e.show_card_id}`} className="font-bold underline decoration-2 underline-offset-4">{e.name}</Link></span>)}</p>
       )}
-      <FindBooth map={getShowMap(show.id)} booth={vendor.booth} slug={show.slug} wide className="mb-6 md:mb-8 md:max-w-3xl" />
+      <FindBooth map={map} booth={vendor.booth} slug={show.slug} wide className="mb-6 md:mb-8 md:max-w-3xl" />
 
       {entries.length === 0 ? (
         <EmptyState

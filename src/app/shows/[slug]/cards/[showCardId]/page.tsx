@@ -27,6 +27,8 @@ import { FindBooth } from "@/components/floormap/FindBooth";
 import { getCurrentUser } from "@/lib/auth";
 import { refreshPricesLater } from "@/app/_lib/prices";
 import { breakAt, calledIds, cardMarket, getCase, getCaseEntry, getMyOpenReservation, getPassport, getStories, myOpenReports, getShowBySlug, getShowMap, getVendor, lotTag, marketValues, onTrail, walkOverview } from "@/lib/data";
+import { linkPreview } from "@/app/_lib/preview";
+import { pictureAlt } from "@/lib/data";
 import { cardTitle, nowIso } from "@/lib/format";
 import { waysFrom } from "@/lib/route/say";
 import { INTENT_LABEL, type CaseEntry, type Intent } from "@/lib/types";
@@ -47,10 +49,10 @@ export async function generateMetadata({ params }: PageProps<"/shows/[slug]/card
   const found = load(slug, showCardId);
   if (!found) return { title: "Card not found" };
   const { entry, show } = found;
-  return {
-    title: `${cardTitle(entry)} at ${show.name}`,
-    description: `${entry.vendor_name}${entry.booth && `, booth ${entry.booth}`}. ${locationText(entry)}.`,
-  };
+  const title = `${cardTitle(entry)} at ${show.name}`;
+  const description = `${entry.vendor_name}${entry.booth && `, booth ${entry.booth}`}. ${locationText(entry)}.`;
+  const alt = pictureAlt("card", { title: cardTitle(entry), booth: entry.booth, show: show.name });
+  return { title, description, ...(await linkPreview("card", entry.show_card_id, { title, description, url: `/shows/${show.slug}/cards/${entry.show_card_id}`, alt })) };
 }
 
 function locationText({ location, booth }: CaseEntry): string {

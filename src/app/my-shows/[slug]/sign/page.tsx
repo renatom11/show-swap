@@ -32,6 +32,7 @@ export default async function BoothSignPage({ params, searchParams }: RouteProps
     <div className="page">
       <p className="no-print mb-3 text-sm"><Link href={`/my-shows/${show.slug}`} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">My case at {show.name}</Link></p>
       <PageHeader className="no-print" title="Booth sign" subtitle="Put it on your table. People scan it and look through your whole case, including what is not on display." />
+      <p className="no-print -mt-3 mb-6"><Link href={`/my-shows/${show.slug}/post`} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">Post a picture of your case</Link></p>
       <SignPage
         options={signOptions(one(sp.paper), one(sp.style))}
         here={`/my-shows/${show.slug}/sign`}

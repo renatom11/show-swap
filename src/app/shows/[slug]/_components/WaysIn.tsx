@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { cx } from "@/components/cx";
 import { plural } from "@/components/format";
 import {
-  AskIcon, BinderIcon, BoothIcon, BoxIcon, ClockIcon, LoopIcon, LotIcon, MapIcon, PictureIcon, RouteIcon, SignIcon, StampIcon, WarmUpIcon, type IconProps,
+  AskIcon, BinderIcon, BoothIcon, BoxIcon, ClockIcon, LoopIcon, LotIcon, MapIcon, PictureIcon, PostIcon, RouteIcon, SignIcon, StampIcon, TableIcon, WarmUpIcon, type IconProps,
 } from "@/components/icons";
 import type { WhatNow } from "@/lib/data";
 import { spanText } from "@/lib/hours";
@@ -32,15 +32,18 @@ export interface WaysInput {
   lots: number;
   /** Their own table at this show. */
   registered: boolean;
+  /** A trade night that is on or to come. */
+  night: { note: string; mine: boolean } | null;
 }
 
 const answers = (n: number) => `${n} ${n === 1 ? "needs" : "need"} your answer`;
 
-export function waysIn({ base, slug, phase, has, hasTaste, called, left, lots, registered }: WaysInput): Way[] {
+export function waysIn({ base, slug, phase, has, hasTaste, called, left, lots, registered, night }: WaysInput): Way[] {
   const ways: Way[] = [];
   const open = phase !== "past";
   if (registered) ways.push({ title: "Your case", note: open ? "Your cards at this show, and what people ask" : "How it went", href: `/my-shows/${slug}`, icon: BoothIcon, mine: true });
   if (open) ways.push({ title: "Walk my list", note: has.booths ? `${plural(has.booths, "booth")} on your route` : "One route past every booth with a card you want", href: `${base}/walk`, icon: RouteIcon, mine: has.booths > 0 });
+  if (night) ways.push({ title: "Trade night", note: night.note, href: `${base}/trade-night`, icon: TableIcon, mine: night.mine });
   if (has.map) ways.push({ title: "Floor map", note: "Find a booth", href: `${base}/map`, icon: MapIcon, mine: false });
   if (called) {
     ways.push({ title: "Last call", note: has.called ? `${plural(has.called, "card")} for you` : `Cards vendors want to talk about before closing${left ? `, ${spanText(left)} left` : ""}`, href: `${base}/last-call`, icon: ClockIcon, mine: has.called > 0 });
@@ -63,6 +66,7 @@ export function organizerWays(base: string): Way[] {
     { title: "Lay out the floor map", note: "Booths, aisles, entrance", href: `${base}/edit/map`, icon: MapIcon, mine: false },
     { title: "See what people ask for", note: "Searches at your show", href: `${base}/edit/asks`, icon: AskIcon, mine: false },
     { title: "Print an entrance sign", note: "With a code to scan", href: `${base}/sign`, icon: SignIcon, mine: false },
+    { title: "Post the hall", note: "A picture of it filling up", href: `${base}/post`, icon: PostIcon, mine: false },
   ];
 }
 

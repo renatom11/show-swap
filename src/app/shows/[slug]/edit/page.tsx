@@ -63,11 +63,16 @@ export default async function EditShowPage({ params }: Props) {
         </p>
         <Button href={`/shows/${show.slug}/trail/poster`} variant="secondary">Print the poster</Button>
       </Panel>
+      <Panel title="Trade night" className="mt-6">
+        <p className="mb-4 text-muted">An evening of trading at folding tables, seated so that everybody meets somebody with a card they want.</p>
+        <Button href={`/shows/${show.slug}/edit/trade-night`} variant="secondary">Set up a trade night</Button>
+      </Panel>
       <Panel title="Floor map and entrance sign" className="mt-6">
         <p className="mb-4 text-muted">Lay out the hall so attendees can find a booth, and print a poster for the door that opens the show’s card search.</p>
         <div className="flex flex-wrap gap-3">
           <Button href={`/shows/${show.slug}/edit/map`} variant="secondary">Floor map</Button>
           <Button href={`/shows/${show.slug}/sign`} variant="secondary">Entrance sign</Button>
+          <Button href={`/shows/${show.slug}/post`} variant="secondary">A picture to post</Button>
         </div>
       </Panel>
     </div>

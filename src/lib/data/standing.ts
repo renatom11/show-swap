@@ -84,7 +84,7 @@ export function apartCheck(): (userIds: readonly number[]) => boolean {
 export interface BlockedPerson { id: number; name: string; at: string }
 /** For the account page: the people I blocked. Never who blocked me. */
 export function listBlocked(userId: number): BlockedPerson[] {
-  return getDb().prepare("SELECT u.id AS id, u.name AS name, b.at AS at FROM blocks b JOIN users u ON u.id = b.blocked_id WHERE b.blocker_id = ? ORDER BY b.at DESC, u.id").all(userId) as BlockedPerson[];
+  return getDb().prepare("SELECT u.id AS id, COALESCE(NULLIF(b.called, ''), u.name) AS name, b.at AS at FROM blocks b JOIN users u ON u.id = b.blocked_id WHERE b.blocker_id = ? ORDER BY b.at DESC, u.id").all(userId) as BlockedPerson[];
 }
 /** Take a block back. What it ended stays ended. */
 export function unblockPerson(userId: number, otherId: number): void {

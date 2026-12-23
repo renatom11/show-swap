@@ -1,6 +1,7 @@
 "use client";
 // The saved copies on this phone. They live in Cache Storage, where the service worker can see them too: one cache with public
 // copies of shows, and one with the signed-in person's own walks and holds, which is thrown away with their session.
+import { dropTableOfOthers } from "@/components/trade-night/kept";
 import { showPhase } from "@/lib/format";
 import { MINE_VERSION, applyUpdate, unpack, type Parts, type PocketMine, type PocketShow, type PocketUpdate } from "@/lib/pocket/format";
 import { AGE_HEADER, CACHE_PREFIX, MINE_CACHE, SHOWS_CACHE, mineUrl, showUrl } from "@/lib/pocket/names";
@@ -127,11 +128,13 @@ export async function syncMine(slug: string, who: number): Promise<void> {
 /** Sign-out. */
 export async function forgetMine(): Promise<void> {
   session++;
+  dropTableOfOthers(null);
   if (available()) await caches.delete(MINE_CACHE).catch(() => false);
 }
 
 /** Leave only what belongs to `who` (null: nobody is signed in), and drop shows that are over. */
 export async function tidy(who: number | null): Promise<void> {
+  dropTableOfOthers(who);
   if (!available()) return;
   try {
     if (who === null) await forgetMine();

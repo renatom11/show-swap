@@ -4,13 +4,13 @@
 //   - it needs an answer or a hand from the vendor right now  -> one now.push(...) in caseTop(), at its place in the order
 //   - it is a place to go                                     -> one tools.push(...)
 // Nothing else goes above the cards: a vendor opens this page fifty times a day to get to a card.
-import { AskIcon, BoxIcon, ClockIcon, CartIcon, EyeIcon, HoldIcon, LoopIcon, SignIcon, StampIcon, TableIcon, type IconProps } from "@/components/icons";
+import { AskIcon, BoxIcon, ClockIcon, CartIcon, EyeIcon, HoldIcon, LoopIcon, PostIcon, SignIcon, StampIcon, TableIcon, type IconProps } from "@/components/icons";
 import { plural } from "@/components/format";
 import {
   doorsNow, eyesWaiting, groupsWaiting, listForVendor, listMyShows, loopsWaitingCount, myTrailPieces, packList, packProgress, sentToMe, slabsOut, stillExpected, storyPrompt, tableNews, tablesAt, thanksLine, tradesWaitingAt, trailThanks,
   vendorAsks,
 } from "@/lib/data";
-import { showPhase } from "@/lib/format";
+import { showPhase, showToday } from "@/lib/format";
 import { FEW_OUT } from "./scan/out";
 import { spanText } from "@/lib/hours";
 import type { Show } from "@/lib/types";
@@ -41,6 +41,8 @@ export interface Tool {
   daily?: boolean;
 }
 
+/** The picture for the night before takes a place in sight this many days before the doors open. */
+const POST_DAYS = 3;
 const rank = (order: string[], title: string) => (order.includes(title) ? order.indexOf(title) : order.length);
 const and = (names: string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`);
 
@@ -137,8 +139,12 @@ export function caseTop(userId: number, show: Show, reg: { id: number; booth: st
   tools.push({ title: "Booth sign", note: "Print it, with a QR code", href: `${base}/sign`, icon: SignIcon });
   tools.push({ title: "Buyer view", note: "Your case as they see it", href: `/shows/${show.slug}/vendors/${reg.id}`, icon: EyeIcon });
 
+  if (phase !== "past") tools.push({ title: "Post it", note: "A picture of your case, and a link", href: `${base}/post`, icon: PostIcon });
+
   // Before the show it is about filling the box and the sign for the table; during it, about the people in front of the table.
   const daily = { upcoming: ["Packing", "Asked for", "Booth sign", "Buyer view"], live: ["At my table", "Holds", "Last call", "Packing"], past: ["How it went", "Pack up", "Holds", "Stamps"] }[phase];
+  // The last days are when people post, and a picture of the case says more than a look at it as a buyer.
+  if (phase === "upcoming" && Date.parse(show.starts_on) - Date.parse(showToday(show.timezone)) <= POST_DAYS * 86_400_000) daily[daily.indexOf("Buyer view")] = "Post it";
   tools.sort((a, b) => rank(daily, a.title) - rank(daily, b.title));
   for (const t of tools) t.daily = daily.includes(t.title);
 

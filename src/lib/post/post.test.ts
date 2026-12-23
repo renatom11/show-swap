@@ -1,0 +1,87 @@
+import { describe, expect, it } from "vitest";
+import { MOST_CARDS, aboutCase, choose, swapFor, themes, whyChosen, type PostCard } from "./choose";
+import { nearest } from "./nearest";
+import { boothOnly, caseLine, daysText, hallText, postText } from "./words";
+
+let id = 0;
+const card = (name: string, over: Partial<PostCard> = {}): PostCard => ({
+  id: ++id, name, set_name: "Base Set", card_number: "", year: 1999, variant: "Holo", grader: "", grade: "", category: "Pokemon",
+  behind: false, toSee: false, standing: 0.5, wanted: 0, alone: false, aloneByName: false, asked: false, ...over,
+});
+const many = (n: number, over: Partial<PostCard> = {}) => Array.from({ length: n }, (_, i) => card(`Name${i}`, { standing: i / n, ...over }));
+
+describe("choosing", () => {
+  it("prefers what people look for to what is dearest", () => {
+    const cards = many(20);
+    cards[2] = card("Lugia", { standing: 0.1, wanted: 5 });
+    expect(choose(cards)[0].name).toBe("Lugia");
+  });
+  it("shows what the case is about: mostly its theme, not only that", () => {
+    const cards = [...many(14, { set_name: "Fossil" }), ...many(4, { set_name: "Neo", standing: 0.6 }), card("Bolt", { set_name: "Alpha", category: "Magic", alone: true })];
+    const picks = choose(cards);
+    expect(picks).toHaveLength(MOST_CARDS);
+    expect(picks.filter((c) => c.set_name === "Fossil").length).toBeGreaterThanOrEqual(3);
+    expect(new Set(picks.map((c) => c.set_name)).size).toBeGreaterThan(1);
+  });
+  it("takes one card that is only to see at the most, and never as the large one", () => {
+    const cards = [...many(10), card("Grail", { toSee: true, standing: 1, wanted: 9 }), card("Grail Two", { toSee: true, standing: 1, wanted: 9 })];
+    const picks = choose(cards);
+    expect(picks.filter((c) => c.toSee).length).toBeLessThanOrEqual(1);
+    expect(picks[0].toSee).toBe(false);
+  });
+  it("does not fill the picture with one name", () => {
+    expect(choose([...Array.from({ length: 6 }, () => card("Charizard", { standing: 1 })), ...many(8)]).filter((c) => c.name === "Charizard").length).toBeLessThanOrEqual(2);
+  });
+  it("copes with two cards, one and none", () => {
+    expect(choose(many(2))).toHaveLength(2);
+    expect(choose([card("A")])).toHaveLength(1);
+    expect(choose([])).toEqual([]);
+  });
+  it("swaps for a card not seen before, and starts over when all were", () => {
+    const cards = many(9), picks = choose(cards), seen = new Set(picks.map((c) => c.id));
+    const first = swapFor(cards, picks, 1, seen)!;
+    expect(picks).not.toContain(first);
+    expect(swapFor(cards, picks, 1, new Set([...seen, first.id]))).not.toBe(first);
+    expect(swapFor(cards, picks, 1, new Set(cards.map((c) => c.id)))).not.toBeNull();
+    expect(swapFor(picks, picks, 0, seen)).toBeNull();
+  });
+  it("says why, with a number only for what people look for", () => {
+    expect(whyChosen(card("Lugia", { wanted: 4 }), [])).toBe("4 people look for it at this show");
+    expect(whyChosen(card("Lugia", { alone: true }), [])).toMatch(/No other case/);
+  });
+});
+
+describe("the text", () => {
+  const line = (cards: PostCard[], picks = cards.slice(0, 5)) => caseLine(aboutCase(cards), cards, picks);
+  it("counts what is in the case", () => {
+    const cards = [...many(11), card("Lugia", { set_name: "Neo", behind: true })];
+    expect(themes(cards)[0].words).toBe("Base Set holos");
+    expect(line(cards, [cards[11], cards[0]])).toBe("Eleven Base Set holos, a Lugia behind the case, and a Name0. Ask.");
+  });
+  it("names every card of a small case, with the right article", () => {
+    expect(line([card("Umbreon"), card("Espeon", { grader: "PSA", grade: "9", behind: true })])).toBe("Two cards so far: an Umbreon and a PSA 9 Espeon behind the case. Ask.");
+    expect(line([card("Blaine's Charizard")])).toBe("One card so far: Blaine's Charizard. Come and look.");
+  });
+  it("has the days, the booth and the link, and no price", () => {
+    const text = postText({ line: "One.", booth: "A12", show: "Expo", from: "2027-01-16", to: "2027-01-17", live: false, url: "https://x.example/p/abc" });
+    expect(text).toBe("One.\nBooth A12 at Expo, Sat, Jan 16 and Sun, Jan 17.\nWhat’s still there: https://x.example/p/abc");
+    expect(postText({ line: "One.", booth: "", show: "Expo", from: "", to: "", live: true, url: "u" })).toContain("\nExpo, on now.");
+    expect(daysText("2027-01-15", "2027-01-17").replace(/\u00a0/g, " ")).toBe("Fri, Jan 15 to Sun, Jan 17");
+    expect(boothOnly("Booth A12")).toBe("A12");
+    expect(hallText({ vendors: 1, cards: 0, show: "Expo", place: "", from: "2027-01-16", to: "2027-01-16", live: false, url: "u" })).toMatch(/^1 vendor so far\./);
+  });
+});
+
+describe("the nearest card", () => {
+  const like = (name: string, set_name = "Base Set", category = "Pokemon") => ({ ...card(name), set_name, category });
+  it("goes from the same card to the same name to the same set", () => {
+    const [a, b, c] = [like("Gengar", "Fossil"), like("Dark Gengar", "Neo"), like("Muk", "Fossil")];
+    expect(nearest(like("Gengar", "Fossil"), [c, b, a])).toEqual({ card: a, how: "another Gengar" });
+    expect(nearest(like("Gengar", "Fossil"), [c, b])).toEqual({ card: b, how: "the closest to it" });
+    expect(nearest(like("Gengar", "Fossil"), [c])).toEqual({ card: c, how: "also from Fossil" });
+  });
+  it("finds nothing rather than something far off, and does not mix up people with one name in common", () => {
+    expect(nearest(like("Gengar", "Fossil"), [like("Muk", "Neo")])).toBeNull();
+    expect(nearest(like("Michael Jordan", "Fleer", "Basketball"), [like("Michael Porter", "Prizm", "Basketball"), like("Michael Jordan", "Fleer", "Baseball")])).toBeNull();
+  });
+});

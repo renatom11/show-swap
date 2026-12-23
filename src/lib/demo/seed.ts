@@ -38,11 +38,13 @@ import {
   getTaste, saveRound, warmUpDeck,
   answerSplit, makeLot,
   report,
+  keepPost,
 } from "@/lib/data";
 import { loopKey } from "@/lib/data/loop-find";
 import { tx } from "@/lib/data/util";
 import { Learner, traitsOf } from "@/lib/taste";
 import { aisles } from "./aisles";
+import { tradeNight } from "./trade-night";
 import { LOOK_PHOTO } from "./photos";
 import { pastDay, rollPastDay } from "./past-day";
 import { day, Demo, DEMO_EMAIL_DOMAIN, demoShow, demoUsers, LIVE_SHOW, Missing, SHOW_TIMEZONE, UPCOMING_SHOW } from "./kit";
@@ -982,6 +984,22 @@ function mislaid(d: Demo): void {
   });
 }
 
+/** The night-before picture: one that is out, and one from the live show with a card in it that has sold since (/p/vaultpic). */
+function posted(d: Demo): void {
+  const vendor = d.user("vintage");
+  d.step(() => {
+    keepPost(vendor, d.upcoming.id, [["Charizard", "Holo Shadowless"], ["Venusaur", "Holo Unlimited"], ["Raichu", "Holo Unlimited"], ["Zapdos", "Holo Unlimited"], ["Shining Gyarados", "Shining"]].map(([n, v]) => d.at(d.upcoming, "vintage", n, v).id), true);
+  });
+  d.step(() => {
+    const cards = [["Pikachu", "Red Cheeks 1st Edition"], ["Charizard", "Holo Unlimited"], ["Blastoise", "Holo Unlimited"], ["Venusaur", "Holo Unlimited"], ["Alakazam", "Holo Unlimited"]].map(([n, v]) => {
+      const at = d.at(d.live, "vintage", n, v);
+      return { ...(d.db.prepare("SELECT name, set_name, card_number, year, variant, grader, grade, category FROM cards WHERE id = ?").get(at.card) as object), id: at.id };
+    });
+    d.db.prepare("INSERT INTO post_pictures (code, show_vendor_id, picked, cards, shared, created_at) SELECT 'vaultpic', show_vendor_id, ?, ?, 1, ? FROM show_cards WHERE id = ? ON CONFLICT DO NOTHING")
+      .run(cards.map((c) => c.id).join("."), JSON.stringify(cards), new Date(Date.now() - 2 * 86_400_000).toISOString(), cards[0].id);
+  });
+}
+
 /** In the order they run: a piece may count on everything above it. ADD NEW ONES AT THE END. */
 const PIECES: Piece[] = [
   { key: "core", release: 0, add: core },
@@ -1062,6 +1080,8 @@ const PIECES: Piece[] = [
         .run(day(-3), new Date(Date.now() + 30 * 86_400_000).toISOString(), `fan${DEMO_EMAIL_DOMAIN}`, live.id);
     },
   },
+  { key: "trade-night", add: tradeNight },
+  { key: "post", add: posted },
 ];
 
 const remember = (key: string) => getDb().prepare("INSERT OR IGNORE INTO demo_pieces (key, at) VALUES (?, ?)").run(key, new Date().toISOString());
