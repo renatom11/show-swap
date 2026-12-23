@@ -8,15 +8,19 @@ export const LOCATIONS: readonly CardLocation[] = ["on_floor", "behind_case", "o
 export const SHOW_CARD_STATUSES: readonly ShowCardStatus[] = ["available", "reserved", "sold", "traded"];
 
 export { nowIso, todayIso } from "@/lib/format";
-import { nowIso, type Clock } from "@/lib/format";
-import { normalizeText } from "@/lib/db/text";
+import { nowIso, showToday, type Clock } from "@/lib/format";
+import { cardSearchText, normalizeText, type SearchableCard } from "@/lib/db/text";
 
 export { normalizeText };
 
-/** A Clock as the string handed to the SQL function show_today(timezone, at). Defaults to now. */
-export function clockParam(at: Clock | undefined): string {
-  if (at === undefined) return nowIso();
-  return at instanceof Date ? at.toISOString() : at;
+/**
+ * SQL for "today" where show `s` is held: the same rule as showPhase(show, at). The dates are worked out here, one per
+ * time zone in use, and handed over as one JSON object.
+ */
+export function showTodaySql(at: Clock = new Date()): { sql: string; params: string[] } {
+  const zones = getDb().prepare("SELECT DISTINCT timezone FROM shows").all() as { timezone: string }[];
+  const today = Object.fromEntries(zones.map((z) => [z.timezone, showToday(z.timezone, at)]));
+  return { sql: "(SELECT value FROM json_each(?) WHERE key = s.timezone)", params: [JSON.stringify(today)] };
 }
 
 export function tx<T>(fn: () => T): T {
@@ -39,8 +43,8 @@ export function placeholders(n: number): string {
   return Array.from({ length: n }, () => "?").join(",");
 }
 
-/** SQLite allows 32,766 bound variables per statement; id lists are bound in slices well under that. */
-export const ID_CHUNK = 5000;
+/** Cloudflare allows 100 bound values per statement; id lists are bound in slices that leave room for a few others. */
+export const ID_CHUNK = 90;
 export function chunks<T>(items: readonly T[], size = ID_CHUNK): T[][] {
   const out: T[][] = [];
   for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
@@ -57,40 +61,27 @@ export function tokenize(q: string | null | undefined): string[] {
   return [...new Set(tokens)].slice(0, 10);
 }
 
-/**
- * SQL text haystack for a cards row aliased `alias`: every searchable field run through the same normal form as
- * the query (SQL function ss_norm = normalizeText), space separated and space padded so tokens can be matched on
- * word boundaries. Includes grader+grade joined ("psa10") so both "psa 10" and "psa10" match.
- */
-export function cardHaystack(alias = "c"): string {
-  const a = alias;
-  const raw =
-    `${a}.name || ' ' || ${a}.set_name || ' ' || ${a}.card_number || ' ' || ${a}.variant || ' ' || ` +
-    `${a}.grader || ' ' || ${a}.grade || ' ' || ${a}.grader || ${a}.grade || ' ' || ${a}.category || ' ' || ` +
-    `coalesce(${a}.year, '') || ' ' || ${a}.condition || ' ' || ${a}.cert_number`;
-  return `(' ' || ss_norm(${raw}) || ' ')`;
-}
-
-function likeEscape(s: string): string {
-  return s.replace(/[\\%_]/g, (m) => `\\${m}`);
+/** Store the text a card is searched by. Call it after every write to a card's own fields. */
+export function indexCard(cardId: number, card?: SearchableCard): void {
+  const db = getDb();
+  const c = card ?? (db.prepare("SELECT * FROM cards WHERE id = ?").get(cardId) as SearchableCard);
+  db.prepare("INSERT OR REPLACE INTO card_search (card_id, text) VALUES (?, ?)").run(cardId, cardSearchText(c));
 }
 
 /**
- * WHERE fragments requiring every token to match the card haystack.
+ * WHERE fragments requiring every token to match the card's search text (see cardSearchText).
  * Words match by prefix ("char" finds Charizard); pure numbers must match a whole word
  * so "9" finds grade 9 but not 1999 or #95. A query made only of punctuation matches nothing.
  */
 export function tokenClauses(q: string | null | undefined, alias = "c"): { sql: string[]; params: string[] } {
-  const hay = cardHaystack(alias);
-  const sql: string[] = [];
-  const params: string[] = [];
   const tokens = tokenize(q);
-  if (!tokens.length && (q ?? "").trim()) return { sql: ["0"], params };
-  for (const t of tokens) {
-    sql.push(`${hay} LIKE ? ESCAPE '\\'`);
-    params.push(/^\d+(\.\d+)?$/.test(t) ? `% ${likeEscape(t)} %` : `% ${likeEscape(t)}%`);
-  }
-  return { sql, params };
+  if (!tokens.length) return { sql: (q ?? "").trim() ? ["0"] : [], params: [] };
+  // instr, not LIKE: Cloudflare refuses LIKE patterns over 50 bytes.
+  const each = tokens.map(() => "instr(t.text, ?) > 0").join(" AND ");
+  return {
+    sql: [`EXISTS (SELECT 1 FROM card_search t WHERE t.card_id = ${alias}.id AND ${each})`],
+    params: tokens.map((t) => (/^\d+(\.\d+)?$/.test(t) ? ` ${t} ` : ` ${t}`)),
+  };
 }
 
 export function clampLimit(limit: number | undefined, dflt: number, max = 500): number {

@@ -45,7 +45,7 @@ function lookupKey(c: PriceableCard): string {
 
 const relevantProviders = (card: PriceableCard) => ORDER.map((s) => PROVIDERS[s]).filter((p) => p.relevant(card));
 
-function* chunked<T>(items: readonly T[], size = 500): Generator<T[]> {
+function* chunked<T>(items: readonly T[], size = 90): Generator<T[]> {
   for (let i = 0; i < items.length; i += size) yield items.slice(i, i + size);
 }
 const marks = (n: number) => Array(n).fill("?").join(",");

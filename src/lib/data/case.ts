@@ -4,8 +4,8 @@ import { assertOwnsCards } from "./cards";
 import { NotAllowedError, NotFoundError } from "./errors";
 import type { Clock } from "@/lib/format";
 import {
-  INTENTS, LOCATIONS, SHOW_CARD_STATUSES, applyShowCardStatus, assertOneOf, chunks, clampLimit, clampOffset, cleanIds, clockParam,
-  nowIso, placeholders, tokenClauses, tx,
+  INTENTS, LOCATIONS, SHOW_CARD_STATUSES, applyShowCardStatus, assertOneOf, chunks, clampLimit, clampOffset, cleanIds,
+  nowIso, placeholders, showTodaySql, tokenClauses, tx,
 } from "./util";
 
 /** SELECT producing CaseEntry rows. Aliases: sc show_cards, sv show_vendors, c cards, u users (vendor). */
@@ -266,6 +266,7 @@ export type GlobalCaseEntry = CaseEntry &
 export function searchAllShows(q: string, opts: { limit?: number; offset?: number; today?: Clock } = {}): GlobalCaseEntry[] {
   const t = tokenClauses(q, "c");
   if (!t.sql.length) return [];
+  const today = showTodaySql(opts.today);
   return getDb()
     .prepare(
       `SELECT c.*, sc.id AS show_card_id, sv.show_id AS show_id, sc.show_vendor_id AS show_vendor_id,
@@ -277,9 +278,9 @@ export function searchAllShows(q: string, opts: { limit?: number; offset?: numbe
        JOIN shows s ON s.id = sv.show_id
        JOIN cards c ON c.id = sc.card_id
        JOIN users u ON u.id = sv.user_id
-       WHERE s.ends_on >= show_today(s.timezone, ?) AND sc.status IN ('available', 'reserved') AND ${t.sql.join(" AND ")}
+       WHERE s.ends_on >= ${today.sql} AND sc.status IN ('available', 'reserved') AND ${t.sql.join(" AND ")}
        ORDER BY s.starts_on, s.id, c.name COLLATE NOCASE, sc.id
        LIMIT ? OFFSET ?`,
     )
-    .all(clockParam(opts.today), ...t.params, clampLimit(opts.limit, 60), clampOffset(opts.offset)) as GlobalCaseEntry[];
+    .all(...today.params, ...t.params, clampLimit(opts.limit, 60), clampOffset(opts.offset)) as GlobalCaseEntry[];
 }

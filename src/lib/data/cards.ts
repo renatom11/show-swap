@@ -2,7 +2,7 @@ import { getDb } from "@/lib/db";
 import type { ImportedCard } from "@/lib/importers/types";
 import type { Card, CardSource, Intent } from "@/lib/types";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
-import { INTENTS, SOURCES, assertOneOf, chunks, clampLimit, clampOffset, cleanIds, nowIso, placeholders, tokenClauses, tx } from "./util";
+import { INTENTS, SOURCES, assertOneOf, chunks, clampLimit, clampOffset, cleanIds, indexCard, nowIso, placeholders, tokenClauses, tx } from "./util";
 
 export interface CardFilters {
   /** Tokenized search, same rules as searchShow. */
@@ -130,7 +130,9 @@ export function createCard(userId: number, input: CardInput): Card {
       centsOrNull(input.market_cents, "Market value"),
       (input.image_url ?? "").trim(), (input.notes ?? "").trim(), intent,
     );
-  return getCard(Number(info.lastInsertRowid))!;
+  const id = Number(info.lastInsertRowid);
+  indexCard(id);
+  return getCard(id)!;
 }
 
 /** Owner only. Only the keys present in `patch` change. */
@@ -152,6 +154,7 @@ export function updateCard(userId: number, cardId: number, patch: Partial<CardIn
   if (patch.intent !== undefined) { sets.push("intent = ?"); params.push(assertOneOf(patch.intent, INTENTS, "intent")); }
   if (sets.length) {
     getDb().prepare(`UPDATE cards SET ${sets.join(", ")}, updated_at = ? WHERE id = ?`).run(...params, nowIso(), cardId);
+    indexCard(cardId);
   }
   return getCard(cardId)!;
 }
@@ -286,10 +289,12 @@ export function saveImport(userId: number, source: CardSource, importedCards: re
       if (existing) {
         id = existing.id;
         update.run({ ...row, id, now: nowIso() }); // the statement has no notes or intent: those stay as set
+        indexCard(id); // re-read: fields the file leaves empty kept their old value
         // A key repeated inside one file is not an "update" of a card that this same import created.
         if (!seen.has(id)) updated++;
       } else {
         id = Number(insert.run(row).lastInsertRowid);
+        indexCard(id, row);
         created++;
       }
       if (!seen.has(id)) { seen.add(id); cardIds.push(id); }

@@ -1,0 +1,151 @@
+# Deploying the demo to Cloudflare
+
+From Git Bash, with the Cloudflare account you already use. Run everything in the project folder.
+
+How it works: the whole Next.js server and its SQLite database run inside one
+Cloudflare Durable Object. Data survives restarts and new deploys.
+
+## Before the first deploy
+
+**Plan.** Use Workers Paid ($5 a month). The Free plan allows 10 ms of CPU per
+request, and one sign-in needs more than that. You can try Free first; if pages
+or sign-in fail with "Error 1102", upgrade in the dashboard and deploy again.
+
+**Windows.** The build tool (OpenNext) runs on Windows, but its authors do not
+guarantee it and it prints a warning saying so. This project has only been
+built on Linux so far. Try Git Bash first. If the build fails there, use one of
+the two routes in [If the build fails on Windows](#if-the-build-fails-on-windows).
+
+**Name.** The site is deployed as a Worker called `show-swap`. If your account
+already has a Worker with that name, change both places it appears in
+`wrangler.jsonc` first, or this deploy replaces it.
+
+## First deploy
+
+Get the code (skip if you have it):
+
+```bash
+git clone https://github.com/renatom11/show-swap.git
+cd show-swap
+git checkout claude/eager-hamilton-4thbk7
+```
+
+Check Node. It must be 22.19 or newer:
+
+```bash
+node --version
+```
+
+Install:
+
+```bash
+npm ci
+```
+
+Check that you are logged in to the right account (`npx wrangler login` if not):
+
+```bash
+npx wrangler whoami
+```
+
+Build and deploy. The last lines print the link to share, such as
+`https://show-swap.<your-subdomain>.workers.dev`:
+
+```bash
+npm run cf:deploy
+```
+
+Set the password for the demo accounts. It asks for the value; use at least 8
+characters, and not `showswap`, which is in the public README and is refused:
+
+```bash
+npx wrangler secret put DEMO_PASSWORD
+```
+
+If Git Bash does not show a prompt, use this instead:
+
+```bash
+read -rsp "Demo password: " P && printf '%s' "$P" | npx wrangler secret put DEMO_PASSWORD; unset P
+```
+
+The password applies by itself within a minute or so. Then sign in as
+`vintage@showswap.test` (vendor) or `fan@showswap.test` (attendee). Until it is
+set, visitors can browse and create their own accounts, but nobody can sign in
+to the demo accounts. Running the command again changes the password and signs
+everyone out of the demo accounts.
+
+## Deploy new commits
+
+```bash
+git pull
+npm ci
+npm run cf:deploy
+```
+
+The database is kept, and new columns are added to it by themselves.
+
+## See the logs
+
+```bash
+npx wrangler tail
+```
+
+Stop it with Ctrl+C. Past logs are in the dashboard under the Worker's
+Observability tab.
+
+## Reset the demo data
+
+In `wrangler.jsonc`, change `"SHOWSWAP_DATABASE": "demo-1"` to `"demo-2"` (any
+name not used before), then:
+
+```bash
+npm run cf:deploy
+```
+
+The site starts again with fresh demo data. **This drops every account, card
+and message visitors added.** Changing the name back brings the old data back.
+Commit the change, or the next clean checkout goes back to the old name.
+
+## Try it on your own computer first
+
+This runs the real Cloudflare runtime locally at http://localhost:8787:
+
+```bash
+npm run cf:dev
+```
+
+To have a demo password there, put `DEMO_PASSWORD=...` in a file called
+`.dev.vars` (ignored by git). For everyday work keep using `npm run dev`. After
+any `cf:` command, run `npm run build` again before `npm start`.
+
+## If the build fails on Windows
+
+First stop any running `npm run dev`. If the error mentions `EPERM` or
+`symlink`, turn on Developer Mode in Windows settings and try again. Otherwise:
+
+**Let Cloudflare build it.** In the dashboard, Workers & Pages, create a Worker
+from the GitHub repository `renatom11/show-swap`:
+
+- Name: `show-swap`
+- Production branch: `claude/eager-hamilton-4thbk7`
+- Build command: `npm run cf:build`
+- Deploy command: `npx opennextjs-cloudflare deploy`
+- Builds for other branches: off
+
+After that every push to the branch deploys. Set `DEMO_PASSWORD` with the
+command above.
+
+**Or use WSL.** Install it from PowerShell with `wsl --install`, open Ubuntu,
+install Node 22.19 or newer there, clone the repository again inside Ubuntu and
+follow the steps above, including `npx wrangler login`.
+
+## Sharing it
+
+The link is public. Anyone who has it can create an account, and anyone you
+give the demo password can act as every demo vendor. To let in only people you
+choose, turn on Cloudflare Access for the Worker (Worker, Access). Search
+engines are asked to stay away while `SHOWSWAP_DEMO` is `"1"` in
+`wrangler.jsonc`.
+
+eBay values need `EBAY_CLIENT_ID` and `EBAY_CLIENT_SECRET`, each set with
+`npx wrangler secret put <NAME>`. Without them eBay is not checked.

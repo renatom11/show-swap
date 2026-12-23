@@ -41,3 +41,8 @@ yarn-error.log*
 next-env.d.ts
 data/*.db*
 /.next-*/
+
+# cloudflare
+/.open-next/
+/.wrangler/
+.dev.vars*

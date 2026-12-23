@@ -32,9 +32,14 @@ npm run typecheck
 npm run build
 ```
 
+To put a shareable demo on Cloudflare, see [DEPLOY.md](DEPLOY.md).
+
 ## Layout
 
 - `src/lib/db` SQLite schema and connection (`SHOWSWAP_DB` overrides the file path)
+  - Local runs use better-sqlite3. On Cloudflare the server runs in a Durable Object and uses its storage (`durable.ts`,
+    `cf-worker.ts`), so SQL must work in both: at most 100 bound values per statement, no custom SQL functions, no long `LIKE` patterns
+- `src/lib/demo` demo data, used by `npm run seed` and by the first start on Cloudflare
 - `src/lib/data` data layer: accounts, shows, cards, lists, cases, search, reservations, messages
 - `src/lib/importers` CSV importers per platform plus a generic fallback
 - `src/lib/pricing` market values: sources, stored quotes, refresh (`getQuotes`, `refreshPrices`)

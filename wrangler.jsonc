@@ -1,0 +1,22 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "show-swap",
+  "main": "./cf-worker.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": true },
+  "vars": {
+    // "1": seed the demo data, show the "Demo data" notice and ask search engines to stay away.
+    "SHOWSWAP_DEMO": "1",
+    // Names the database. A new name starts an empty one, so changing it resets the demo; the old one is kept.
+    "SHOWSWAP_DATABASE": "demo-1"
+  },
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  // Must match "name" above.
+  "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "show-swap" }],
+  "durable_objects": { "bindings": [{ "name": "APP", "class_name": "ShowSwapApp" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ShowSwapApp"] }],
+  "alias": { "better-sqlite3": "./src/lib/db/no-native.ts" }
+}

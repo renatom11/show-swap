@@ -1,5 +1,5 @@
 // The one source of truth for the database schema. Inlined as a string so the app never reads a .sql file at runtime.
-// Columns added after the first release also need an entry in MIGRATIONS (src/lib/db/index.ts) for existing files.
+// Columns added after the first release also need an entry in MIGRATIONS (src/lib/db/setup.ts) for existing files.
 export const SCHEMA = `
 -- ShowSwap schema (SQLite). Money is integer cents. Timestamps are ISO-8601 UTC text.
 PRAGMA foreign_keys = ON;
@@ -63,6 +63,13 @@ CREATE TABLE IF NOT EXISTS cards (
 );
 CREATE INDEX IF NOT EXISTS cards_owner ON cards(owner_id);
 CREATE INDEX IF NOT EXISTS cards_dedupe ON cards(owner_id, source, dedupe_key);
+
+-- What a search is matched against: the card's searchable fields in normal form (cardSearchText in src/lib/db/text.ts).
+-- Written with every card. Kept out of the cards table so it is not sent to pages with each card.
+CREATE TABLE IF NOT EXISTS card_search (
+  card_id INTEGER PRIMARY KEY REFERENCES cards(id) ON DELETE CASCADE,
+  text    TEXT NOT NULL
+);
 
 -- Market references for a card, one per outside source. Never a vendor's price. Written by src/lib/pricing only.
 CREATE TABLE IF NOT EXISTS card_prices (

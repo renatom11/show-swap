@@ -1,4 +1,4 @@
-// Pure text helpers shared by the query side (tokenize) and the stored side (SQL function ss_norm).
+// Pure text helpers shared by the query side (tokenize) and the stored side (the card_search table).
 
 /**
  * One normal form for search, applied to both the query and the card text:
@@ -17,4 +17,22 @@ export function normalizeText(input: unknown): string {
     .replace(/(?<!\d)\.|\.(?!\d)/g, " ")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+export interface SearchableCard {
+  name: string; set_name: string; card_number: string; variant: string; grader: string; grade: string;
+  category: string; year: number | null; condition: string; cert_number: string;
+}
+
+/**
+ * The card_search text of a card: every searchable field in the same normal form as the query, space separated and
+ * space padded so tokens can be matched on word boundaries. Includes grader+grade joined ("psa10") so both
+ * "psa 10" and "psa10" match.
+ */
+export function cardSearchText(c: SearchableCard): string {
+  const raw = [
+    c.name, c.set_name, c.card_number, c.variant, c.grader, c.grade, `${c.grader}${c.grade}`, c.category, c.year ?? "",
+    c.condition, c.cert_number,
+  ];
+  return ` ${normalizeText(raw.join(" "))} `;
 }

@@ -2,7 +2,7 @@ import { getDb } from "@/lib/db";
 import type { Show } from "@/lib/types";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { DEFAULT_TIMEZONE, isValidTimeZone, type Clock } from "@/lib/format";
-import { clockParam } from "./util";
+import { showTodaySql } from "./util";
 
 export interface ShowStats { vendor_count: number; card_count: number }
 export type ShowWithStats = Show & ShowStats;
@@ -119,10 +119,11 @@ export interface ListShowsOptions {
 export function listShows(opts: ListShowsOptions = {}): ShowWithStats[] {
   const where: string[] = [];
   const params: (string | number)[] = [];
-  const at = clockParam(opts.today);
-  // show_today(timezone, at) is registered on the connection: the same rule as showPhase(show, at).
-  if (opts.upcoming === true) { where.push("s.ends_on >= show_today(s.timezone, ?)"); params.push(at); }
-  if (opts.upcoming === false) { where.push("s.ends_on < show_today(s.timezone, ?)"); params.push(at); }
+  if (opts.upcoming !== undefined) {
+    const today = showTodaySql(opts.today);
+    where.push(`s.ends_on ${opts.upcoming ? ">=" : "<"} ${today.sql}`);
+    params.push(...today.params);
+  }
   if (opts.organizerId !== undefined) { where.push("s.organizer_id = ?"); params.push(opts.organizerId); }
   const order = opts.upcoming === false ? "s.starts_on DESC, s.id DESC" : "s.starts_on ASC, s.id ASC";
   return getDb()
