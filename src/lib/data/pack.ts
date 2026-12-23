@@ -9,6 +9,7 @@ import { answerBring, bringVisitors, settleBring, tellLatest, visitText, type Br
 import { addCardsToCase, getCase, setLocation, setStatus } from "./case";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { HANDED } from "./handed";
+import { lotTags } from "./lot-guard";
 import { marketValues, type MarketValue } from "./market";
 import { getShow } from "./shows";
 import { chunks, placeholders, tx } from "./util";
@@ -177,6 +178,7 @@ export function packList(userId: number, showId: number, at?: Clock): PackList {
   const today = showToday(show.timezone, at);
   const all = getCase(reg.id);
   const holds = openHolds(reg.id);
+  const lots = lotTags(all.map((e) => e.show_card_id));
   const visitors = phase === "past" ? new Map<number, BringVisitor[]>() : bringVisitors(reg.id, today);
   const wanted = hunters(userId, show, phase);
   const marks = marksOf(reg.id);
@@ -195,7 +197,8 @@ export function packList(userId: number, showId: number, at?: Clock): PackList {
       if (m?.decision === "packed" && e.location !== "off_site") state = "packed";
       else if (e.location === "off_site" && (back || (m?.decision === "home" && !newPromise) || (m?.decision !== "home" && d.group === "rest"))) state = "home";
       const item: PackItem = {
-        ...fields(e), show_card_id: e.show_card_id, location: e.location, status: e.status, state, group: d.group, reasons: d.reasons,
+        ...fields(e), show_card_id: e.show_card_id, location: e.location, status: e.status, state, group: d.group,
+        reasons: lots.has(e.show_card_id) ? [...d.reasons, `Goes together in the lot “${lots.get(e.show_card_id)!.name}”`] : d.reasons,
         promised: d.promised, askers: visitors.get(e.show_card_id)?.length ?? 0, waiting: d.waiting, back, open_trade: d.trade,
         last_call: called.has(e.show_card_id),
       };

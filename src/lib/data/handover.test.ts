@@ -20,6 +20,14 @@ const later = (ms: number) => new Date(NOW.getTime() + ms);
 function live(name: string, from = TODAY, to = TODAY): Show {
   return createShow(vendor.id, { name, starts_on: from, ends_on: to, timezone: "UTC" });
 }
+/** Two more vendors with a case, so it is not a small show. */
+function fill(at: Show): void {
+  for (const name of ["Paldea Pulls", "Hardwood Slabs"]) {
+    const v = makeUser(name);
+    registerForShow(v.id, at.id, name);
+    put(v, at, createCard(v.id, { name: "Pikachu" }));
+  }
+}
 function put(owner: User, at: Show, c: Card): number {
   addCardsToCase(owner.id, at.id, [c.id]);
   return (getDb().prepare("SELECT sc.id AS id FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE sv.show_id = ? AND sc.card_id = ?").get(at.id, c.id) as { id: number }).id;
@@ -460,8 +468,32 @@ describe("the passport", () => {
     getDb().prepare("INSERT INTO passport_pages (card_id, kind, at, show_name) VALUES (?, 'show', '2022-06-01', 'Fair'), (?, 'show', '2023-06-01', 'Fair')").run(card.id, card.id);
     expect(getPassport(card.id)!.shows).toBe(5); // the same fair, a year apart
     getDb().prepare("DELETE FROM passport_pages").run();
-    expect(passportLine(p)).toBe("This Charizard has been to 3 shows.");
-    expect(p.pages[0]).toEqual({ kind: "show", at: "2024-06-01", show_name: "Toledo", slug: expect.any(String), timezone: "UTC", booth: "C3", vendor: "Vintage Vault", people: null });
+    expect(passportLine(p)).toBe("This Charizard has been to 3 small shows.");
+    expect(p.pages[0]).toEqual({ kind: "show", at: "2024-06-01", show_name: "Toledo", slug: expect.any(String), timezone: "UTC", booth: "C3", vendor: "Vintage Vault", people: null, small: true });
+  });
+
+  it("calls a show small until three vendors had a case there, and says so after the show is gone", () => {
+    past("Toledo", "2024-06-01");
+    fill(show);
+    const line = () => passportLine(getPassport(card.id)!);
+    expect(line()).toBe("This Charizard has been to 2 shows, one of them small.");
+    expect(getPassport(card.id)!.pages).toMatchObject([{ show_name: "Toledo", small: true }, { show_name: "Motor City", small: false }]);
+    // Cards put into the cases of a show that was over long ago do not make it a bigger one.
+    const toledo = getDb().prepare("SELECT * FROM shows WHERE name = 'Toledo'").get() as Show;
+    fill(toledo);
+    getDb().prepare("UPDATE show_cards SET added_at = ? WHERE show_vendor_id IN (SELECT id FROM show_vendors WHERE show_id = ? AND user_id <> ?)").run(new Date().toISOString(), toledo.id, vendor.id);
+    expect(getPassport(card.id)!.small).toBe(1);
+    const id = hand();
+    getDb().prepare("DELETE FROM shows").run();
+    expect(getPassport(id)).toMatchObject({ shows: 2, small: 1 });
+  });
+
+  it("does not count people who came to small shows in the total", () => {
+    updateCard(vendor.id, card.id, { intent: "pc" });
+    for (const n of [1, 2, 3]) stampWithCode(makeUser(`P${n}`).id, { showCardId: sc }, stampCode(vendor.id, sc).code);
+    expect(getPassport(card.id)).toMatchObject({ shows: 1, small: 1, people: null, pages: [{ people: 3 }] });
+    fill(show);
+    expect(getPassport(card.id)).toMatchObject({ shows: 1, small: 0, people: 3 });
   });
 
   it("travels with the card and grows, while the seller's own goes on without it", () => {
@@ -492,6 +524,7 @@ describe("the passport", () => {
   });
 
   it("counts people once across owners, and only in public from three on", () => {
+    fill(show);
     updateCard(vendor.id, card.id, { intent: "pc" });
     const fans = [other, makeUser("P2"), makeUser("P3")];
     const stamp = (u: User, owner: User, entry: number) => expect(stampWithCode(u.id, { showCardId: entry }, stampCode(owner.id, entry).code)).toMatchObject({ ok: true });

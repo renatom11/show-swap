@@ -6,17 +6,19 @@ import { slotLabel } from "@/lib/sets/checklist";
 import { fitsPrinting } from "@/lib/sets/identify";
 import type { Show, Want } from "@/lib/types";
 import { doorsNow } from "./hours";
+import { IN_LOT } from "./lot-guard";
 import { builtSetsOf, type SetChase } from "./sets";
 import { wantMatcher, type MatchableCard } from "./want-match";
 
 /**
  * Somebody is counting on this card, so it is never on last call: asked for or held, in an agreed trade, or in an agreed
- * loop. Asked at reading time, so a hold takes a card off by itself and a hold that falls through brings it back.
+ * loop. Neither is a card that goes together with others in a lot (./lots). Asked at reading time, so a hold takes a card off by itself and a hold that falls through brings it back.
  */
 export const SPOKEN_FOR = `(sc.status <> 'available'
   OR EXISTS (SELECT 1 FROM reservations r WHERE r.show_card_id = sc.id AND r.status IN ('pending','confirmed'))
   OR EXISTS (SELECT 1 FROM trade_cards tc JOIN trades t ON t.id = tc.trade_id WHERE tc.show_card_id = sc.id AND t.status = 'accepted')
-  OR EXISTS (SELECT 1 FROM loop_legs g JOIN loops lo ON lo.id = g.loop_id WHERE g.show_card_id = sc.id AND lo.status = 'agreed'))`;
+  OR EXISTS (SELECT 1 FROM loop_legs g JOIN loops lo ON lo.id = g.loop_id WHERE g.show_card_id = sc.id AND lo.status = 'agreed')
+  OR ${IN_LOT})`;
 
 export interface CalledCard extends MatchableCard {
   show_card_id: number; show_vendor_id: number; card_id: number; called_at: string;

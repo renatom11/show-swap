@@ -1,5 +1,6 @@
 // What a piece of demo content (see the top of seed.ts) builds with: finding the demo's own accounts, shows and cards, and adding
 // to them without ever repeating, changing or undoing anything. No demo content in here.
+import { DEMO_EMAIL_DOMAIN } from "./site";
 import { alertWants } from "@/lib/data/want-match";
 import {
   addCardsToCase, createWant, getRegistration, hashPassword, NotAllowedError, NotFoundError, saveImport, setWantPaused, todayIso, ValidationError, type WantInput,
@@ -9,7 +10,7 @@ import { getDb } from "@/lib/db";
 import type { ImportedCard } from "@/lib/importers/types";
 import type { CardLocation, CardSource, Show } from "@/lib/types";
 
-export const DEMO_EMAIL_DOMAIN = "@showswap.test";
+export { DEMO_EMAIL_DOMAIN };
 /** Both demo shows are in Michigan; their dates are days in this zone, whatever zone the machine running the seed is in. */
 export const SHOW_TIMEZONE = "America/Detroit";
 /** First and last day (days from today) of each demo show. */

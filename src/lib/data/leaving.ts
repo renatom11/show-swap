@@ -4,6 +4,8 @@ import { getDb } from "@/lib/db";
 import { cardTitle, showPhase } from "@/lib/format";
 import type { Card, Show } from "@/lib/types";
 import { endBring } from "./bring";
+import { settleEyes } from "./eyes-settle";
+import { leavingLots } from "./lot-settle";
 import { notify } from "./notifications";
 import { chunks, cleanIds, placeholders } from "./util";
 
@@ -42,8 +44,10 @@ function repoint(to: Record<string, string>): void {
 export function leavingCase(showCardIds: readonly number[], vendorToo = false): void {
   const ids = cleanIds(showCardIds);
   if (!ids.length) return;
+  leavingLots(ids, vendorToo); // first: it tells a group once, not once per card on hold
   tellHolders(ids, "out");
   endBring(ids, vendorToo);
+  settleEyes(ids, true);
   for (const part of chunks(ids)) {
     const rows = getDb()
       .prepare(

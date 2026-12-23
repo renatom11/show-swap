@@ -25,6 +25,7 @@ export const MIGRATIONS: { table: string; column: string; ddl: string }[] = [
   { table: "walk_cards", column: "for_show", ddl: "ALTER TABLE walk_cards ADD COLUMN for_show INTEGER" },
   { table: "reservations", column: "outcome", ddl: "ALTER TABLE reservations ADD COLUMN outcome TEXT NOT NULL DEFAULT ''" },
   { table: "cards", column: "mine_at", ddl: "ALTER TABLE cards ADD COLUMN mine_at TEXT NOT NULL DEFAULT ''" },
+  { table: "passport_pages", column: "vendors", ddl: "ALTER TABLE passport_pages ADD COLUMN vendors INTEGER NOT NULL DEFAULT -1" },
 ];
 
 function migrate(db: Db): void {
@@ -56,14 +57,21 @@ function slotMissingCards(db: Db): void {
     .prepare("SELECT c.* FROM cards c WHERE NOT EXISTS (SELECT 1 FROM card_slots k WHERE k.card_id = c.id AND k.v = ?)")
     .all(SLOT_VERSION) as (SearchableCard & { id: number })[];
   if (!missing.length) return;
-  db.transaction(() => { for (const c of missing) storeSlot(db, c.id, c); })();
+  const store = slotWriter(db);
+  db.transaction(() => { for (const c of missing) store(c.id, c); })();
 }
 
 /** Store which set and pocket a card belongs to. Called with every write to a card (indexCard in src/lib/data/util.ts). */
 export function storeSlot(db: Db, cardId: number, card: SearchableCard): void {
-  const s = identify(card);
-  db.prepare("INSERT OR REPLACE INTO card_slots (card_id, set_key, slot, total, v) VALUES (?, ?, ?, ?, ?)")
-    .run(cardId, s?.set_key ?? "", s?.slot ?? "", s?.total ?? null, SLOT_VERSION);
+  slotWriter(db)(cardId, card);
+}
+/** The same for many cards: the statement is prepared once. */
+export function slotWriter(db: Db): (cardId: number, card: SearchableCard) => void {
+  const put = db.prepare("INSERT OR REPLACE INTO card_slots (card_id, set_key, slot, total, v) VALUES (?, ?, ?, ?, ?)");
+  return (cardId, card) => {
+    const s = identify(card);
+    put.run(cardId, s?.set_key ?? "", s?.slot ?? "", s?.total ?? null, SLOT_VERSION);
+  };
 }
 
 export function setUpDb(db: Db): void {

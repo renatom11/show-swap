@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CardFace } from "@/components/CardFace";
+import { PhotoLink } from "@/components/PhotoLink";
 import { StoryForm } from "@/components/trail/StoryForm";
 import { Notice, PageHeader, Panel } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
@@ -52,6 +53,7 @@ export default async function EditCardPage({ params }: RouteProps<"id">) {
           </Notice>
         )}
       </div>
+      <PhotoLink url={card.image_url} className="-mt-3 mb-4" />
       <MarketQuotes quotes={market.quotes} links={market.links} now={nowIso()} compact audience="vendor" className="mb-6" />
       <CardForm key={card.updated_at} card={card} />
       {card.intent === "pc" && (

@@ -16,6 +16,8 @@ export const ROUTES = {
   seen: "/seen",
   handover: "/handover",
   alerts: "/alerts",
+  eyes: "/eyes",
+  taste: "/taste",
   signIn: "/signin",
   signUp: "/signup",
 } as const;

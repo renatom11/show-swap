@@ -29,7 +29,7 @@ const TILES: CardTileProps[] = [
   { card: { ...base, name: "Ken Griffey Jr.", category: "Baseball", set_name: "Upper Deck", year: 1989, card_number: "1", grader: "SGC", grade: "9" }, value: { cents: 14000, source: "ebay" }, location: "on_floor", status: "sold", vendor_name: "Corner Pull", booth: "C2" },
   { card: { ...base, name: "Black Lotus", category: "Magic: The Gathering", set_name: "Unlimited", year: 1993, condition: "Moderately played", intent: "for_trade" }, location: "off_site", vendor_name: "Corner Pull", booth: "C2" },
   { card: { ...base, name: "With a photo", category: "Football", set_name: "Select", year: 2020, image_url: PHOTO, condition: "Near mint" }, value: { cents: 2500, source: "tcgplayer" }, location: "on_floor" },
-  { card: { ...base, name: "Photo that fails", category: "Hockey", set_name: "O-Pee-Chee", year: 1979, card_number: "18", image_url: "/missing.png", grader: "BGS", grade: "9.5" }, value: { cents: 45000, source: "alt" }, status: "traded" },
+  { card: { ...base, name: "Photo that fails", category: "Hockey", set_name: "O-Pee-Chee", year: 1979, card_number: "18", image_url: "data:image/png;base64,AAAA", grader: "BGS", grade: "9.5" }, value: { cents: 45000, source: "alt" }, status: "traded" },
   { card: { ...base, name: "Blue-Eyes White Dragon", category: "Yu-Gi-Oh!", set_name: "Legend of Blue Eyes", year: 2002, card_number: "LOB-001", variant: "1st Edition", grader: "CGC", grade: "8" }, actions: <Button size="sm" block>Reserve</Button>, href: "/shows" },
 ];
 // Read once when the module loads: a component must not read the clock while it renders.

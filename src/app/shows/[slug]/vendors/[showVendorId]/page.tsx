@@ -7,11 +7,14 @@ import { DisplayCase } from "@/components/DisplayCase";
 import { FindBooth } from "@/components/floormap/FindBooth";
 import { plural } from "@/components/format";
 import { CallTag } from "@/components/last-call/CallTag";
+import { LotStrip } from "@/components/lots/LotStrip";
 import { PhasePill } from "@/components/ShowCard";
 import { TalkPanel } from "@/components/table/TalkPanel";
+import { TasteTalk } from "@/components/taste/TasteTalk";
+import { tasteFor } from "@/app/_lib/taste";
 import { Button, EmptyState } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
-import { VALUE_SORTS, calledIds, getOverlap, getShowMap, getVendorCase, marketValues, sortByValue, type MarketValues, type ValueSort } from "@/lib/data";
+import { VALUE_SORTS, calledIds, caseLots, lotTags, type LotTag, canWarmUp, tasteAtBooth, getOverlap, getShowMap, getVendorCase, marketValues, sortByValue, type MarketValues, type ValueSort } from "@/lib/data";
 import { formatDateRange, showPhase } from "@/lib/format";
 import type { CardLocation, CaseEntry } from "@/lib/types";
 import { one } from "../../../../_lib/form";
@@ -40,12 +43,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
-function Tiles({ entries, base, values, called }: { entries: CaseEntry[]; base: string; values: MarketValues; called: ReadonlySet<number> }) {
+function Tiles({ entries, base, values, called, lots }: { entries: CaseEntry[]; base: string; values: MarketValues; called: ReadonlySet<number>; lots: ReadonlyMap<number, LotTag> }) {
   return (
     <ul className="card-grid">
       {entries.map((e) => (
         <li key={e.show_card_id} className="flex min-w-0">
-          <CardTile card={e} value={values[e.id]} status={e.status} href={`${base}/cards/${e.show_card_id}`} className="flex-1" called={called.has(e.show_card_id)} />
+          <CardTile card={e} value={values[e.id]} status={e.status} href={`${base}/cards/${e.show_card_id}`} className="flex-1" called={called.has(e.show_card_id)} lot={lots.has(e.show_card_id) ? { size: lots.get(e.show_card_id)!.size } : undefined} />
         </li>
       ))}
     </ul>
@@ -69,6 +72,11 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
   const phase = showPhase(show);
   const user = await getCurrentUser();
   const mine = user?.id === vendor.user_id;
+
+  const overlap = user && !mine && phase !== "past" ? getOverlap(user.id, vendor.id) : null;
+  // No list to match with: what they said in the warm-up, or the way there.
+  const listless = !mine && canWarmUp(show) && (!overlap || (!overlap.known && !overlap.sharing && !overlap.exhibits.length));
+  const taste = listless ? await tasteFor(user?.id ?? null) : [];
 
   const gone = entries.filter((e) => e.status === "sold" || e.status === "traded");
   const open = entries.filter((e) => e.status !== "sold" && e.status !== "traded");
@@ -99,6 +107,8 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
   ];
   const pcCount = open.filter((e) => e.intent === "pc").length;
   const called = calledIds(show);
+  const lots = phase === "past" ? [] : caseLots(vendor.id);
+  const lotOf = lotTags(lots.length ? entries.map((e) => e.show_card_id) : []);
   // Named, never counted.
   const invited = open.filter((e) => called.has(e.show_card_id)).slice(0, 3);
   const messageHref = `/inbox/new?vendor=${vendor.user_id}&show=${show.id}`;
@@ -113,7 +123,9 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
         <span className="text-sm text-muted">{formatDateRange(show.starts_on, show.ends_on)}</span>
       </p>
 
-      {!mine && phase !== "past" && <TalkPanel overlap={user && getOverlap(user.id, vendor.id)} here={here} vendorName={vendor.name} />}
+      {!mine && phase !== "past" && (listless
+        ? <TasteTalk base={base} here={here} cards={tasteAtBooth(taste, show.id, vendor.id, user?.id ?? null)} played={taste.some((a) => a.liked)} signedIn={Boolean(user)} vendorName={vendor.name} />
+        : <TalkPanel overlap={overlap} here={here} vendorName={vendor.name} />)}
 
       <header className="mb-6 flex flex-col gap-5 md:mb-8 md:flex-row md:items-start md:justify-between">
         <div className="flex min-w-0 items-start gap-4">
@@ -167,10 +179,16 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
               The dollar figure on each card is its market value, with the source it comes from. It is not {vendor.name}’s price: ask at {boothText}.
             </p>
           </div>
+          {lots.length > 0 && (
+            <DisplayCase title={lots.length === 1 ? "One lot, sold together" : "Lots, each sold together"} booth={vendor.booth}>
+              <p className="mb-3 font-semibold text-on-felt">{mine ? "Tap a lot to sell it, change it or break it up." : "Want only some of the cards? ShowSwap finds people here for the rest."}</p>
+              <ul className="grid gap-3 md:grid-cols-2">{lots.map((l) => <li key={l.id} className="min-w-0"><LotStrip lot={l} slug={show.slug} /></li>)}</ul>
+            </DisplayCase>
+          )}
           {groups.filter((g) => g.entries.length > 0).map((g) => (
             <DisplayCase key={g.location} title={g.title} booth={g.booth} aside={<span className="font-bold tabular-nums">{plural(g.entries.length, "card")}</span>}>
               <p className="mb-3 font-semibold text-on-felt">{g.says}</p>
-              <Tiles called={called} entries={g.entries} base={base} values={values} />
+              <Tiles called={called} lots={lotOf} entries={g.entries} base={base} values={values} />
             </DisplayCase>
           ))}
           {open.length === 0 && (
@@ -180,7 +198,7 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
             <section aria-labelledby="gone-title">
               <h2 id="gone-title" className="type-title text-lg">Sold or traded</h2>
               <p className="mt-1 mb-3 text-sm text-muted">These left the case during the show.</p>
-              <Tiles called={called} entries={gone} base={base} values={values} />
+              <Tiles called={called} lots={lotOf} entries={gone} base={base} values={values} />
             </section>
           )}
         </div>

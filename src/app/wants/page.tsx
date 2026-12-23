@@ -6,10 +6,12 @@ import { ROUTES } from "@/components/routes";
 import { PhasePill } from "@/components/ShowCard";
 import { Badge, Button, EmptyState, Input, Notice, PageHeader, Panel, Select, SubmitButton } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { MAX_WANT_LENGTH, listShows, listWants, marketValues, type GlobalCaseEntry, type MarketValues, type WantView } from "@/lib/data";
+import { MAX_WANT_LENGTH, listShows, listWants, marketValues, warmUpShow, type GlobalCaseEntry, type MarketValues, type WantView } from "@/lib/data";
 import { formatDateRange, nowIso, showPhase } from "@/lib/format";
 import type { Show } from "@/lib/types";
+import { WarmUpInvite } from "@/components/taste/WarmUpInvite";
 import { one } from "../_lib/form";
+import { tasteFor } from "../_lib/taste";
 import { ActionForm } from "../cards/_components/ActionForm";
 import { toId, type RouteProps } from "../cards/_lib/options";
 import { changeWantAction, saveWantAction } from "./actions";
@@ -28,6 +30,7 @@ export default async function WantsPage({ searchParams }: RouteProps) {
   const wants = listWants(user.id, now);
   const shows = listShows({ upcoming: true, today: now });
   const values = marketValues(wants.flatMap((w) => w.matches.map((m) => m.id)));
+  const warmUp = wants.length ? null : warmUpShow();
   const editing = toId(one(sp.edit));
   const saved = wants.find((w) => w.id === toId(one(sp.saved)));
 
@@ -45,9 +48,14 @@ export default async function WantsPage({ searchParams }: RouteProps) {
       )}
 
       {wants.length === 0 ? (
-        <EmptyState title="Nothing on your list yet">
-          Start with the card you always look for first. The name and the set are usually enough.
-        </EmptyState>
+        <>
+          <EmptyState title="Nothing on your list yet">
+            Start with the card you always look for first. The name and the set are usually enough.
+          </EmptyState>
+          {warmUp && (
+            <WarmUpInvite slug={warmUp.slug} showName={warmUp.name} played={(await tasteFor(user.id)).length > 0} className="mt-6">At the end there are wants to add with one tap.</WarmUpInvite>
+          )}
+        </>
       ) : (
         <ul className="space-y-6">
           {wants.map((w) => (

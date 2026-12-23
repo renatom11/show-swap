@@ -47,7 +47,7 @@ export function parseRows(rows: Row[], options: ParseOptions = {}): Omit<ImportR
   }
 
   const copies = new Map<string, number>(); // dedupe key -> how many cards in this file share it
-  const seen = new Map<string, ImportedCard>(); // the same plus intent and condition
+  const seen = new Map<string, ImportedCard>(); // the same plus intent, condition and what the card is called
 
   rows.forEach((row, i) => {
     const label = `Row ${rowNumbers.get(row) ?? i + 2}`;
@@ -130,7 +130,8 @@ export function parseRows(rows: Row[], options: ParseOptions = {}): Omit<ImportR
     if (n > 1 && card.cert_number) {
       return void warnings.push(`${label} skipped: cert ${card.cert_number} (${name}) is already in this file`);
     }
-    const identity = [base, card.intent, card.condition].join("|");
+    // The name is in it because a platform's id can stand for more than one card.
+    const identity = [base, card.intent, card.condition, ...[card.name, card.set_name, card.card_number].map(normalizeKeyPart)].join("|");
     const other = seen.get(identity);
     if (other) {
       other.quantity += card.quantity;

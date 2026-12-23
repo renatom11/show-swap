@@ -1,8 +1,9 @@
+import { createHash } from "node:crypto";
 import { getDb } from "@/lib/db";
 import { boothIndex, matchBooths, parseFloorMap, type FloorMap } from "@/lib/floormap";
 import type { Show } from "@/lib/types";
 import { countBoothMatches, type ShowSearch } from "./case";
-import { NotAllowedError, NotFoundError } from "./errors";
+import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { nowIso } from "./util";
 
 // One row per show in show_maps: the layout as JSON, checked by parseFloorMap on the way in and on the way out.
@@ -35,10 +36,30 @@ export function getMapForEdit(userId: number, showId: number): FloorMap | null {
   return read(showId);
 }
 
-/** Organizer only. `layout` may come straight from the browser. An empty one removes the map. Returns what was stored. */
-export function saveShowMap(userId: number, showId: number, layout: unknown): FloorMap | null {
+/** Names what is stored right now, so an editor can tell whether it changed under them. "": no map. */
+function version(showId: number): string {
+  const row = getDb().prepare("SELECT layout FROM show_maps WHERE show_id = ?").get(showId) as { layout: string } | undefined;
+  return row ? createHash("sha256").update(row.layout).digest("hex").slice(0, 16) : "";
+}
+/** Organizer only. Hand it back to saveShowMap as `opened`. */
+export function mapVersion(userId: number, showId: number): string {
+  assertOrganizer(userId, showId);
+  return version(showId);
+}
+
+/** The map was saved from somewhere else (another tab, a helper's phone) after this editor opened it. Nothing was written. */
+export class MapChangedError extends ValidationError {}
+
+/**
+ * Organizer only. `layout` may come straight from the browser. An empty one removes the map. Returns what was stored.
+ * With `opened` (mapVersion when the editor loaded) it refuses to write over somebody else's save.
+ */
+export function saveShowMap(userId: number, showId: number, layout: unknown, opened?: string): FloorMap | null {
   assertOrganizer(userId, showId);
   const map = parseFloorMap(layout);
+  if (opened !== undefined && opened !== version(showId) && JSON.stringify(read(showId)) !== JSON.stringify(map)) {
+    throw new MapChangedError("Somebody saved this map from another tab or phone after you opened it, so yours was not saved. Look at theirs first, or put yours in its place.");
+  }
   if (!map.booths.length && !map.landmarks.length) {
     getDb().prepare("DELETE FROM show_maps WHERE show_id = ?").run(showId);
     return null;

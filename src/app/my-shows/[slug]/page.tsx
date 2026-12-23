@@ -7,7 +7,7 @@ import { PhasePill } from "@/components/ShowCard";
 import { TableWatch } from "@/components/table/TableWatch";
 import { Button, EmptyState, Notice, Panel, SubmitButton, Textarea } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { caseDemand, getCase, getRegistration, getShowBySlug, getShowMap, marketValues } from "@/lib/data";
+import { caseDemand, caseLots, getCase, lotTags, getRegistration, getShowBySlug, getShowMap, marketValues } from "@/lib/data";
 import { boothIndex, isNoBooth, matchBooths } from "@/lib/floormap";
 import { formatDateRange, showPhase } from "@/lib/format";
 import { ActionForm } from "../../cards/_components/ActionForm";
@@ -82,11 +82,13 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
   const offMap = boothLabels !== undefined && !isNoBooth(reg.booth) && matchBooths(reg.booth, boothIndex(boothLabels)).length === 0;
   const inCase = getCase(reg.id);
   const holds = holdsFor(user.id, inCase.map((e) => ({ show_card_id: e.show_card_id, card_id: e.id, quantity: e.quantity })));
+  const lots = phase === "past" ? [] : caseLots(reg.id);
+  const lotOf = lotTags(lots.length ? inCase.map((e) => e.show_card_id) : []);
   const entries: CaseItem[] = inCase.map((e) => ({
     show_card_id: e.show_card_id, card_id: e.id, name: e.name, category: e.category, set_name: e.set_name, card_number: e.card_number,
     year: e.year, variant: e.variant, condition: e.condition, grader: e.grader, grade: e.grade,
     image_url: e.image_url, intent: e.intent, location: e.location, status: e.status, holds: holds.get(e.show_card_id) ?? NO_HOLDS,
-    stamp: phase === "live" && e.intent === "pc",
+    stamp: phase === "live" && e.intent === "pc", lot: lotOf.get(e.show_card_id),
   }));
   const values = marketValues(inCase.map((e) => e.id));
   const demand = caseDemand(user.id, show.id);
@@ -139,7 +141,7 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
           Pick cards from your collection, or drop in a whole list. You say where each one is: on the floor, behind the case or not at the show.
         </EmptyState>
       ) : (
-        <CaseManager entries={entries} values={values} showId={show.id} showSlug={show.slug} />
+        <CaseManager entries={entries} values={values} showId={show.id} showSlug={show.slug} lots={phase === "past" ? null : lots.map((l) => ({ id: l.id, name: l.name, size: l.size }))} />
       )}
 
       <div className="mt-10 grid gap-4 md:grid-cols-2">

@@ -9,6 +9,7 @@ import { showPhase, showToday, type Clock } from "@/lib/format";
 import { CARD_PARTS, MINE_VERSION, VALUE_PARTS, bucketOf, joinUpdate, makeToken, packCards, packHall, packLive, packValues, partsToSend, type PocketMine, type PocketRow, type PocketValue, type PocketVendor } from "@/lib/pocket/format";
 import { getQuotes, headlineQuote } from "@/lib/pricing";
 import type { Show } from "@/lib/types";
+import { showLots } from "./lots";
 import { getShowMap } from "./maps";
 import { getShowBySlug, listShows } from "./shows";
 import { getWalk } from "./walk";
@@ -76,7 +77,7 @@ function build(show: Show, old: Built | undefined, now: number): Built {
   const vendors = db
     .prepare("SELECT sv.id AS id, u.name AS name, sv.booth AS booth FROM show_vendors sv JOIN users u ON u.id = sv.user_id WHERE sv.show_id = ? ORDER BY sv.id")
     .all(show.id) as PocketVendor[];
-  put(b, "hall", packHall(show, vendors, getShowMap(show.id)));
+  put(b, "hall", packHall(show, vendors, getShowMap(show.id), showLots(show.id).map((l) => l.cards.flatMap((c) => c.show_card_id ?? []))));
 
   if (old?.liveStamp !== liveStamp) {
     const all = old?.cardStamp !== cardStamp;

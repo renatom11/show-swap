@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
-  NotAllowedError, NotFoundError, ValidationError, addCardsToCase, bulkUpdateCase, createShow, getCase, getMapForEdit, getShowMap,
+  MapChangedError, NotAllowedError, NotFoundError, ValidationError, addCardsToCase, bulkUpdateCase, createShow, getCase, getMapForEdit, getShowMap, mapVersion,
   registerForShow, saveImport, saveShowMap, searchShowBooths,
 } from "@/lib/data";
 import { getDb } from "@/lib/db";
@@ -38,6 +38,20 @@ describe("saving a map", () => {
     saveShowMap(organizer.id, show.id, LAYOUT);
     expect(() => saveShowMap(organizer.id, show.id, { ...LAYOUT, cols: 9999 })).toThrow(ValidationError);
     expect(getShowMap(show.id)).toEqual(LAYOUT);
+  });
+  it("does not write over what somebody else saved since it was opened, unless told to", () => {
+    const { organizer, show } = setUp();
+    const mine = { ...LAYOUT, booths: LAYOUT.booths.slice(0, 1) };
+    const [a, b] = [mapVersion(organizer.id, show.id), mapVersion(organizer.id, show.id)];
+    saveShowMap(organizer.id, show.id, LAYOUT, a);
+    expect(() => saveShowMap(organizer.id, show.id, mine, b)).toThrow(MapChangedError);
+    expect(getShowMap(show.id)).toEqual(LAYOUT);
+    // Both drew the same thing: nothing to warn about.
+    expect(saveShowMap(organizer.id, show.id, LAYOUT, b)).toEqual(LAYOUT);
+    expect(saveShowMap(organizer.id, show.id, mine, mapVersion(organizer.id, show.id))).toEqual(mine);
+    expect(() => saveShowMap(organizer.id, show.id, { ...LAYOUT, booths: [] }, a + "x")).toThrow(MapChangedError);
+    expect(saveShowMap(organizer.id, show.id, LAYOUT)).toEqual(LAYOUT);
+    expect(() => mapVersion(makeUser("Other").id, show.id)).toThrow(NotAllowedError);
   });
   it("without booths it is not public yet, and an empty layout removes it", () => {
     const { organizer, show } = setUp();

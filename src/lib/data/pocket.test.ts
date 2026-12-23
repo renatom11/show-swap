@@ -5,7 +5,7 @@ import { boothCounts, searchPocket } from "@/lib/pocket/find";
 import { applyUpdate, readToken, unpack, type Parts, type PocketUpdate } from "@/lib/pocket/format";
 import type { CardLocation, Intent, Show, ShowCardStatus, User } from "@/lib/types";
 import {
-  POCKET_FRESH_MS, addCardsToCase, addToWalk, bulkSetIntent, createShow, forgetPocket, getCase, getShowMap, isPocketable, pocketMine, pocketUpdate, registerForShow, removeFromCase,
+  POCKET_FRESH_MS, addCardsToCase, addToWalk, bulkSetIntent, createShow, forgetPocket, getCase, getShowMap, isPocketable, makeLot, pocketMine, pocketUpdate, registerForShow, removeFromCase,
   requestReservation, saveImport, saveShowMap, searchShow, searchShowBooths, setLocation, setStatus, todayPath, updateRegistration,
 } from "./index";
 import { freshDb, imported, makeUser } from "./testkit";
@@ -167,6 +167,17 @@ describe("updates", () => {
     for (const have of ["", "x", token.replace(/^\d+/, "0"), token.slice(1), `${token}x`]) {
       expect(Object.keys((JSON.parse(pocketUpdate(show.slug, have, T0)!.body!) as PocketUpdate).parts), have).toHaveLength(34);
     }
+  });
+
+  it("says which cards go together, and only the hall's part is sent for it", () => {
+    const mine = cards(vendor, { name: "Mew" }, { name: "Muk" }, { name: "Onix" });
+    addCardsToCase(vendor.id, show.id, mine, "on_floor");
+    const p = phone();
+    p.sync();
+    const entries = getCase(p.show.vendors[0].id).filter((e) => mine.includes(e.id));
+    makeLot(vendor.id, show.id, { name: "Two of them", showCardIds: entries.slice(0, 2).map((e) => e.show_card_id) }, new Date(T0));
+    expect(p.sync()).toEqual(["hall"]);
+    expect(entries.map((e) => p.show.cards.find((c) => c.show_card_id === e.show_card_id)!.lot)).toEqual([2, 2, 0]);
   });
 
   it("holds nothing private", () => {

@@ -131,6 +131,8 @@ A card sold or traded at a show can move into the buyer's collection and keep it
 
 `passport.ts` works out the passport: shows where the card was in a case, how many people collected its stamp (from three on), and when it changed hands. Earlier pages are copied to `passport_pages` when the card arrives, so they outlive the old entry, vendor and show. Vendors are named by their public booth. Everybody else is "a collector" unless they put their name in, which is read live and can be undone. An entry for several copies has no passport.
 
+Anybody can list a show, so a show where fewer than three vendors had a case (`SMALL_SHOW`) is called a small show on the passport, and the people who came to it are not in the total. Cards added after a show was over do not count. Nobody has to check anything, but several made-up accounts together can still invent a show.
+
 ## The handshake
 
 Scan a vendor's booth sign (their case page, `/shows/<slug>/vendors/<id>`) signed in, and the first thing on it is what the two of
@@ -158,6 +160,45 @@ Nothing runs on a timer. Which cards are on last call is worked out from the clo
 heads the "Back home" list. Alerts (one per person and show day, only for a real match) are looked at when a vendor saves and when
 somebody opens a page of the show, in the last two hours. The demo show (`show_hours.demo`) is always 35 to 95 minutes from closing.
 
+## A second pair of eyes
+
+While a show is on, somebody who is not there can ask for a look at one card (`/shows/<slug>/cards/<id>/eyes`): up to three things to
+check and a short question. Nobody gets a message about it. People who tapped "Count me in" at the foot of their walk see one request
+at a time, on the stop they are about to make, and only if the card is at that booth, on the way there or right next to it
+(`eyesForWalk` in `src/lib/data/eyes.ts`, `src/lib/route/near.ts`). The vendor is told once per card and day, may answer as well, and
+can say no for a card or the whole case at `/my-shows/<slug>/eyes`. `/eyes/<id>` is one request, for whoever takes part in it, and
+`/eyes` is the list with "You've been someone's eyes 4 times". A request ends when the doors close or the card leaves (`eyes-settle.ts`).
+
+Photos are redrawn on the phone at 1200px at most (`shrink.ts`). The server takes only JPEG and WebP up to 200 KB, reads the file
+structure and throws away everything that is not picture (`src/lib/eyes/photo.ts`), and keeps it as base64 in `eyes_photos`. Only the
+asker, the looker and the vendor can load one, uncached. They are refused after 14 days and deleted the next time anybody opens a walk
+or a request; `PHOTO_CAPS` limits them per person, per show and altogether.
+
+## Split the lot
+
+A vendor ticks cards in their case and says "They go together: make a lot": a name, one line, no price. While the lot stands
+(`lots`, `lot_cards`) none of its cards can be held, traded, looped, asked for or sold alone; every place that would do so asks
+`src/lib/data/lot-guard.ts` first. The public pages are `/shows/<slug>/lots` and `/shows/<slug>/lots/<id>`.
+
+For each lot ShowSwap looks for two to four people coming to the show who want most of it between them, from want lists, set holes
+and saved cards. The search is pure and bounded (`src/lib/lots/split.ts`): most of the lot covered, then the fewest people, then the
+fairest shares. Each is told counts only. Names and shares appear when everybody has said yes, and only then does the vendor hear of
+it. The vendor's "Hold it for them" makes ordinary reservations for the whole lot, one tap sells it, and each person adds exactly
+their own share through `handover.ts`. Somebody on their own can tick cards and wait: "find me someone for the rest".
+
+Anything that changes the lot or the group ends the group for everybody in one transaction (`src/lib/data/lot-settle.ts`): holds are
+released, people are told why, and those who had said yes are looked for again. Nothing runs on a timer; `sweepLots` runs after the
+show, walk and lot pages have gone out.
+
+## The warm-up
+
+`/shows/[slug]/warm-up`: one card at a time from the cases of a show, "Would you cross the hall for this?", 12 to 15 times. Then who they are in plain words, a walk of the booths that have their kind of card, and up to three wants to accept. No account needed.
+
+- `src/lib/taste` is pure and runs on the phone and the server. A card has traits (kind, era, set, name, town of the player, finish, graded or raw, value band). `Learner` weighs every "into one or two of these" against the answers (Bayes, allowing for slips) and `next()` picks the card whose answer teaches the most. Same answers, same card. `taste.test.ts` plays it with simulated people against random order.
+- The words (`words.ts`) come from the answers alone, never from what is in the room.
+- Answers live in `taste_answers`, or for somebody signed out in an httpOnly cookie that moves into the account at sign-up or sign-in (`src/app/_lib/taste.ts`). `/taste` shows all of it and erases it.
+- Private: nothing made for vendors or organizers may read `taste_answers`. It changes the order somebody sees ("Your kind first"), never what is there.
+
 ## The pocket show
 
 Opening a show that is on, or starts within a week, saves it on the phone: every case, the floor map and, signed in, the
@@ -183,6 +224,10 @@ An import brings in card details and, when the file has one, a market value
 (a plain "Price" column counts as market value). Columns for what the vendor
 paid and for an asking, list or sale price are never read.
 
+Photos load by themselves only from the apps people import from and the sources of market values (`PHOTO_DOMAINS` in
+`src/lib/photo-hosts.ts`), so an imported file cannot make every visitor's phone call on somebody's server. A photo from anywhere
+else is a link on the card's page. A new importer or price source with photos needs its domain added there.
+
 ## Floor maps and signs
 
 The organizer lays out the hall at `/shows/<slug>/edit/map`; it is public at
@@ -192,6 +237,17 @@ is left out everywhere for a show without one. Vendors print a booth sign at
 The QR codes use the address the page was opened at (the `Host` header). Set
 `SHOWSWAP_ORIGIN`, e.g. `https://showswap.example`, behind a proxy that
 rewrites it.
+
+## Limits on signing in, and the content policy
+
+`src/lib/data/sign-in-limit.ts` counts wrong passwords for ten minutes: per email, and on Cloudflare per email and address too.
+The visitor's address is read only there, from `CF-Connecting-IP`; anywhere else that header could be made up, so only the count
+per email applies. A browser that has signed in to an account before keeps its own count, so a stranger typing wrong passwords
+cannot keep the owner out of it. Emails and addresses are stored only as keyed hashes, and old rows are removed.
+
+`next.config.ts` sends a Content-Security-Policy with every page, built in `src/lib/photo-hosts.ts`. Scripts, styles, fonts and
+requests come from the site only. Inline scripts are allowed: Next needs them, and the stricter way (a nonce from `proxy.ts`) runs
+on Node middleware, which the Cloudflare adapter calls experimental.
 
 ## Market values
 

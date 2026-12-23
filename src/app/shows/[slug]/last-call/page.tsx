@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { sweepLastCallLater } from "@/app/_lib/lastCall";
+import { tasteFor } from "@/app/_lib/taste";
 import { AutoRefresh } from "@/app/inbox/_components/AutoRefresh";
 import { BoothTag } from "@/components/BoothTag";
 import { CardFace } from "@/components/CardFace";
@@ -9,10 +10,11 @@ import { cx } from "@/components/cx";
 import { cardGradeLine, cardSetLine, plural } from "@/components/format";
 import { CallTag } from "@/components/last-call/CallTag";
 import { MarketValue } from "@/components/MarketValue";
+import { WarmUpInvite } from "@/components/taste/WarmUpInvite";
 import { ROUTES } from "@/components/routes";
 import { Button, EmptyState, Panel } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
-import { getLastCall, getShowBySlug, marketValues, opensOn, type LastCall, type LastCallBooth, type LastCallCard, type MarketValues } from "@/lib/data";
+import { canWarmUp, getLastCall, getShowBySlug, hasNoWants, marketValues, opensOn, type LastCall, type LastCallBooth, type LastCallCard, type MarketValues } from "@/lib/data";
 import { hoursText, shortTime } from "@/lib/hours";
 import { WalkMap } from "../walk/WalkMap";
 import { BeenThere } from "./BeenThere";
@@ -72,6 +74,7 @@ export default async function LastCallPage({ params }: Props) {
   const loop = call.booths.filter((b) => b.number !== null);
   const rest = call.booths.filter((b) => b.number === null);
   const text = loopText(call);
+  const listless = (!user || hasNoWants(user.id)) && call.matches === 0 && canWarmUp(show);
 
   return (
     <div className="page">
@@ -118,6 +121,9 @@ export default async function LastCallPage({ params }: Props) {
             </section>
           )}
         </div>
+      )}
+      {listless && (
+        <WarmUpInvite slug={show.slug} played={(await tasteFor(user?.id ?? null)).length > 0} className="mt-6">{user ? "Add the wants it suggests, and a card on last call that matches comes first here." : "At the end you see which booths have your kind of card."}</WarmUpInvite>
       )}
       {call.done.length > 0 && call.booths.length > 0 && <p className="mt-6 text-muted">Been there: {call.done.map((d) => d.vendor_name).join(", ")}.</p>}
       {doors.state === "before" && <p className="mt-6 text-muted">The doors are open {hoursText(doors)}.</p>}

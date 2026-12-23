@@ -36,7 +36,7 @@ export default async function NewTradePage({ searchParams }: PageProps<"/trades/
   } catch (err) {
     if (kind === "table" && err instanceof NotFoundError) return <Refused title="This list has ended">The two of you are no longer looking at it, so a trade can’t start from it.</Refused>;
     if (err instanceof NotFoundError) notFound();
-    return <Refused>{errorMessage(err)}.</Refused>;
+    return <Refused title={kind === "counter" ? undefined : "You can’t start a trade here yet"}>{errorMessage(err)}.</Refused>;
   }
   if (showPhase(d.show) === "past") return <Refused>This show has ended.</Refused>;
 
@@ -97,7 +97,7 @@ export default async function NewTradePage({ searchParams }: PageProps<"/trades/
             ? `Showing ${d.give.length.toLocaleString("en-US")} of your ${d.collection_size.toLocaleString("en-US")} cards. Cards you marked for trade come first.`
             : undefined
         }
-        getHint={d.i_am_vendor ? (atTable ? "You see only the cards they are showing you." : "You see only the cards they put in a proposal.") : "Only cards marked for trade."}
+        getHint={d.i_am_vendor ? (kind !== "counter" ? "You see only the cards they are showing you." : "You see only the cards they put in a proposal.") : "Only cards marked for trade."}
         emptyGive={
           d.i_am_vendor ? <p className="text-muted">Your case for this show has no cards left to offer.</p> : (
             <div className="space-y-4">

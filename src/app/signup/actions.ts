@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { AuthError, MIN_PASSWORD_LENGTH, getCurrentUser, safeNext, signUp } from "@/lib/auth";
 import { text, type FormState } from "../_lib/form";
+import { carryKept } from "../_lib/taste";
 
 export type SignUpState = FormState<"name" | "email" | "password">;
 
@@ -24,7 +25,9 @@ export async function signUpAction(_prev: SignUpState, form: FormData): Promise<
   if (password.length < MIN_PASSWORD_LENGTH) errors.password = `Use at least ${MIN_PASSWORD_LENGTH} characters`;
   if (errors.name || errors.email || errors.password) return { values, errors };
   try {
-    await signUp({ name, email, password });
+    const user = await signUp({ name, email, password });
+    // What they said in the warm-up before they had an account.
+    await carryKept(user.id);
   } catch (e) {
     if (e instanceof AuthError) {
       return /email/i.test(e.message) ? { values, errors: { email: e.message } } : { values, message: e.message };

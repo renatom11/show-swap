@@ -9,7 +9,7 @@ import { SearchForm } from "@/components/SearchForm";
 import { PhasePill, ShowCard } from "@/components/ShowCard";
 import { Button, EmptyState, PageHeader } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
-import { listShows, marketValues, searchAllShows, type GlobalCaseEntry } from "@/lib/data";
+import { listShows, lotTags, marketValues, searchAllShows, type GlobalCaseEntry } from "@/lib/data";
 import { formatDateRange, showPhase, nowIso } from "@/lib/format";
 import { one } from "../_lib/form";
 
@@ -32,6 +32,7 @@ export default async function SearchPage({ searchParams }: Props) {
   const results = found.slice(0, LIMIT);
   const more = found.length > LIMIT;
   const values = marketValues(results.map((r) => r.id));
+  const lots = lotTags(results.map((r) => r.show_card_id));
 
   // Results arrive soonest show first, so the groups keep that order.
   const groups = new Map<number, GlobalCaseEntry[]>();
@@ -98,6 +99,7 @@ export default async function SearchPage({ searchParams }: Props) {
                           vendor_name={e.vendor_name}
                           booth={e.booth}
                           href={`${showHref}/cards/${e.show_card_id}`}
+                          lot={lots.get(e.show_card_id)}
                           className="flex-1"
                         />
                       </li>

@@ -10,6 +10,7 @@ import { FloorMapView } from "@/components/floormap/FloorMapView";
 import { mapVendors } from "@/components/floormap/vendors";
 import { cardGradeLine, cardSetLine, dateParts, formatDateRange, plural } from "@/components/format";
 import { SearchIcon } from "@/components/icons";
+import { LotTagLine } from "@/components/lots/LotTagLine";
 import { MarketValue } from "@/components/MarketValue";
 import { Badge, EmptyState, Panel } from "@/components/ui";
 import { buttonClass } from "@/components/ui/Button";
@@ -68,6 +69,7 @@ function CardLine({ card, base, held, vendor }: { card: PocketCard; base: string
             {held ? <Badge tone="sale">Held for you</Badge> : gone && <StatusBadge status={card.status} />}
             {!closed && <IntentBadge intent={card.intent} />}
             {!closed && <LocationBadge location={card.location} />}
+            {!closed && card.lot > 0 && <LotTagLine size={card.lot} />}
             {vendor && <BoothTag booth={card.booth} />}
             {vendor && <span className="min-w-0 truncate text-sm">{card.vendor_name}</span>}
           </span>
@@ -291,13 +293,14 @@ export function CardView(props: ViewProps & { id: number }) {
           {!gone && (
             <p className="flex flex-wrap items-center gap-x-4 gap-y-2 text-lg"><LocationBadge location={card.location} className="text-base!" /><IntentBadge intent={card.intent} /></p>
           )}
+          {!gone && card.lot > 0 && <p><LotTagLine size={card.lot} className="text-base! leading-6!" /> The vendor sells them together.</p>}
           {!gone && card.location === "off_site" && <p>{LOCATION_LABEL.off_site}: available by arrangement.</p>}
           <a href={`${base}/vendors/${card.show_vendor_id}`} className="flex min-h-14 items-center gap-3 rounded-xl border border-line bg-surface p-4 font-bold hover:border-line-strong">
             <BoothTag booth={card.booth} /><span className="min-w-0 wrap-anywhere underline decoration-2 underline-offset-4">{card.vendor_name}</span>
           </a>
           {isHere(card) && <Way {...props} booth={card.booth} />}
           {hold && !hold.confirmed && <p>You asked them to hold this one. They had not answered when this copy was saved.</p>}
-          {!gone && <NeedsSignal>Asking for a hold and messaging the vendor need signal.{isHere(card) && " Without it, walk over and ask."}</NeedsSignal>}
+          {!gone && <NeedsSignal>{card.lot ? "Splitting the lot with others needs" : "Asking for a hold and messaging the vendor need"} signal.{isHere(card) && " Without it, walk over and ask."}</NeedsSignal>}
         </div>
       </div>
     </div>

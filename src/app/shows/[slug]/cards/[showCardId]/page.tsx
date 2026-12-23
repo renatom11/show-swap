@@ -6,6 +6,7 @@ import { AutoRefresh } from "@/app/inbox/_components/AutoRefresh";
 import { parseId } from "@/app/reservations/_lib/forms";
 import { LocationDot, StatusBadge } from "@/components/badges";
 import { CardFace } from "@/components/CardFace";
+import { PhotoLink } from "@/components/PhotoLink";
 import { CardTile } from "@/components/CardTile";
 import { cx } from "@/components/cx";
 import { cardGradeLine, cardSetLine } from "@/components/format";
@@ -16,12 +17,14 @@ import { MarketValue } from "@/components/MarketValue";
 import { Badge, Button, type BadgeTone } from "@/components/ui";
 import { VendorCard } from "@/components/VendorCard";
 import { WalkButton } from "@/components/walk/WalkButton";
+import { LotPanel } from "@/components/lots/LotPanel";
 import { OnTrail } from "@/components/trail/OnTrail";
 import { Passport } from "@/components/passport/Passport";
+import { SecondEyes } from "@/components/eyes/SecondEyes";
 import { FindBooth } from "@/components/floormap/FindBooth";
 import { getCurrentUser } from "@/lib/auth";
 import { refreshPricesLater } from "@/app/_lib/prices";
-import { calledIds, cardMarket, getCase, getCaseEntry, getPassport, getShowBySlug, getShowMap, getVendor, marketValues, walkOverview } from "@/lib/data";
+import { calledIds, cardMarket, getCase, getCaseEntry, getPassport, getShowBySlug, getShowMap, getVendor, lotTag, marketValues, walkOverview } from "@/lib/data";
 import { cardTitle, nowIso } from "@/lib/format";
 import { INTENT_LABEL, type CaseEntry, type Intent } from "@/lib/types";
 import { ProposeTradePanel } from "@/app/trades/_components/ProposeTradePanel";
@@ -88,6 +91,8 @@ export default async function CardPage({ params }: PageProps<"/shows/[slug]/card
   const passport = getPassport(entry.id);
   const travelled = passport && (passport.shows > 1 || passport.moves > 0) ? passport : null;
   const called = calledIds(show);
+  // A card in a lot is neither held nor traded on its own: one panel says so instead.
+  const lot = gone || showIsOver(show) ? null : lotTag(entry.show_card_id);
   const facts = [
     ["Condition", entry.grader ? entry.condition : ""],
     ["Cert number", entry.cert_number],
@@ -104,6 +109,7 @@ export default async function CardPage({ params }: PageProps<"/shows/[slug]/card
       <div className="grid gap-6 md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] md:gap-10">
         <div className="felt self-start rounded-xl border-4 border-line-strong px-6 py-6 shadow-case md:sticky md:top-20 md:py-10">
           <div className={cx("mx-auto max-w-52 md:max-w-80", gone && "opacity-40 grayscale")}><CardFace card={entry} /></div>
+          <PhotoLink url={entry.image_url} className="mt-3 text-center text-white" />
         </div>
         <div className="min-w-0 space-y-6">
           <div>
@@ -154,10 +160,12 @@ export default async function CardPage({ params }: PageProps<"/shows/[slug]/card
           {!gone && entry.location !== "off_site" && !showIsOver(show) && user?.id !== entry.vendor_id && (
             <ToWalk entry={entry} slug={show.slug} userId={user?.id} />
           )}
+          {!gone && <SecondEyes entry={entry} slug={show.slug} userId={user?.id} />}
           {!gone && <BringIt entry={entry} show={show} user={user} />}
-          {entry.intent === "for_trade" && <ProposeTradePanel entry={entry} show={show} user={user} />}
-          <CardActions entry={entry} show={show} user={user} />
-          {entry.intent !== "for_trade" && <ProposeTradePanel entry={entry} show={show} user={user} />}
+          {lot && <LotPanel lot={lot} mine={user?.id === entry.vendor_id} vendorName={entry.vendor_name} />}
+          {entry.intent === "for_trade" && !lot && <ProposeTradePanel entry={entry} show={show} user={user} />}
+          <div id="hold" className="scroll-mt-20 space-y-6 empty:hidden">{!lot && <CardActions entry={entry} show={show} user={user} />}</div>
+          {entry.intent !== "for_trade" && !lot && <ProposeTradePanel entry={entry} show={show} user={user} />}
         </div>
       </div>
 

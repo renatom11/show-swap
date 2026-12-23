@@ -12,6 +12,7 @@ import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { cardsShownTo, openTable } from "./handshake-shown";
 import { HANDED, handedOverIds } from "./handed";
 import { settleLoops } from "./loop-settle";
+import { assertLoose, lotReason, lotTags } from "./lot-guard";
 import { getOrCreateThread, sendMessage } from "./messages";
 import {
   cancelReservation, completeReservation, confirmReservation, declineReservation, getMyOpenReservation, requestReservation,
@@ -183,6 +184,7 @@ const NOT_AVAILABLE = "is no longer available";
 /** Why each row can no longer change hands, in words for this viewer: [row id -> reason]. */
 function goneReasons(trade: TradeRow, rows: readonly CardRow[], viewerId: number): Map<number, string> {
   const out = new Map<number, string>();
+  const lots = lotTags(rows.flatMap((r) => r.show_card_id ?? []));
   const collection = unavailableCollectionCards(rows.flatMap((r) => (r.side === "attendee" && r.card_id !== null ? [r.card_id] : [])), { exceptTradeId: trade.id, receiverId: trade.vendor_id });
   for (const r of rows) {
     if (r.side === "attendee") {
@@ -190,6 +192,7 @@ function goneReasons(trade: TradeRow, rows: readonly CardRow[], viewerId: number
       if (why) out.set(r.id, viewerId === trade.vendor_id ? NOT_AVAILABLE : why);
     } else if (r.show_card_id === null) out.set(r.id, "is no longer in the vendor’s case");
     else if (isGone(r.show_card_status)) out.set(r.id, `has been ${r.show_card_status}`);
+    else if (lots.has(r.show_card_id)) out.set(r.id, lotReason(lots.get(r.show_card_id)!));
   }
   return out;
 }
@@ -411,11 +414,14 @@ export function openToTrade(intent: Card["intent"]): boolean {
 function caseOptions(vendorId: number, showId: number, viewer: TradeSide, attendeeId: number, table: Set<number>): TradeOption[] {
   const reg = getRegistration(vendorId, showId);
   if (!reg) return [];
-  return getCase(reg.id)
+  const all = getCase(reg.id);
+  const lots = lotTags(all.map((e) => e.show_card_id));
+  return all
     .filter((e) => (!isGone(e.status) || table.has(e.show_card_id)) && (viewer === "vendor" || openToTrade(e.intent) || table.has(e.show_card_id)))
     .map((e) => {
       const forOther = e.status === "reserved" && getMyOpenReservation(attendeeId, e.show_card_id)?.status !== "confirmed";
       const unavailable = isGone(e.status) ? `has been ${e.status}`
+        : lots.has(e.show_card_id) ? lotReason(lots.get(e.show_card_id)!)
         : forOther && viewer === "vendor" ? "is held for someone else"
         : null;
       return option(e.show_card_id, e, e.id, e.status === "reserved" ? "Reserved" : viewer === "vendor" && e.intent === "pc" ? "Personal collection" : null, unavailable);
@@ -485,22 +491,37 @@ export function draftTradeForCard(userId: number, showCardId: number): TradeDraf
 }
 
 /**
- * Whether userId can start a proposal in this conversation: they opened it, it belongs to a show that is not over where
- * the vendor has a case, and nothing is waiting for an answer in it. False for anyone else.
+ * Which side userId would be on if they started a trade in this conversation, whoever wrote first. "attendee": they pick from
+ * the other person's case. "vendor": the other person is showing them cards at the table right now. Null: there is nothing of
+ * the other person's that they may see.
  */
+function sideIn(userId: number, t: Pick<Thread, "starter_id" | "vendor_id" | "show_id">): TradeSide | null {
+  if (t.show_id === null || (t.starter_id !== userId && t.vendor_id !== userId)) return null;
+  const otherId = t.starter_id === userId ? t.vendor_id : t.starter_id;
+  if (t.vendor_id === userId && getRegistration(userId, t.show_id) && cardsShownTo(userId, otherId, t.show_id).length) return "vendor";
+  return getRegistration(otherId, t.show_id) ? "attendee" : null;
+}
+
+/** Whether userId can start a proposal in this conversation: see sideIn, the show is not over, and nothing in it waits for an answer. */
 export function canProposeIn(userId: number, thread: Pick<Thread, "id" | "starter_id" | "vendor_id" | "show_id">): boolean {
-  if (thread.starter_id !== userId || thread.show_id === null) return false;
+  if (sideIn(userId, thread) === null) return false;
   const show = showOf(thread);
-  return !!show && showPhase(show) !== "past" && !!getRegistration(thread.vendor_id, show.id) && !pendingInThread(thread.id);
+  return !!show && showPhase(show) !== "past" && !pendingInThread(thread.id);
 }
 
 /** The form for a new proposal that starts from an existing conversation. */
 export function draftTradeForThread(userId: number, threadId: number): TradeDraft {
   const t = getDb().prepare("SELECT * FROM threads WHERE id = ?").get(threadId) as Thread | undefined;
   if (!t || (t.starter_id !== userId && t.vendor_id !== userId)) throw new NotFoundError("Conversation not found");
-  if (t.starter_id !== userId) throw new NotAllowedError("Only the person who wrote to the vendor can start a trade here. You can answer one with changes");
   if (t.show_id === null) throw new ValidationError("This conversation is not about a show");
-  return draft(userId, { threadId, showId: t.show_id, vendorId: t.vendor_id, countering: null, selectedGet: t.show_card_id === null ? [] : [t.show_card_id] });
+  const side = sideIn(userId, t);
+  const card = t.show_card_id === null ? [] : [t.show_card_id];
+  if (side === "vendor") return draft(userId, { threadId, showId: t.show_id, vendorId: userId, attendeeId: t.starter_id, countering: null, selectedGive: [], selectedGet: card });
+  if (side === null && t.vendor_id === userId) {
+    throw new NotAllowedError("They have no case at this show, and their own cards are private until they show you some at your table. Ask in a message what they would trade");
+  }
+  if (t.starter_id === userId) return draft(userId, { threadId, showId: t.show_id, vendorId: t.vendor_id, countering: null, selectedGet: card });
+  return draft(userId, { threadId, showId: t.show_id, vendorId: t.starter_id, countering: null });
 }
 
 /**
@@ -593,6 +614,7 @@ function checkCards(
     const e = getCaseEntry(id);
     if (!e || e.vendor_id !== t.vendor_id || e.show_id !== t.show_id) throw new ValidationError("One of those cards is not in this vendor’s case");
     if (isGone(e.status)) throw new ValidationError(`${e.name} has been ${e.status}`);
+    assertLoose([id], iAmVendor);
     if (iAmVendor) {
       // The attendee can accept a counter-offer on their own, so it must not promise a card held for somebody else.
       if (e.status === "reserved" && getMyOpenReservation(t.attendee_id, id)?.status !== "confirmed") {
@@ -634,11 +656,12 @@ function insertTrade(
 
 /**
  * Attendee: offer cards from your own collection for cards in one vendor's case. Every vendor card must be from the same
- * case and marked for trade. Goes into `threadId` when given (a conversation you opened with that vendor about that
- * show), otherwise into the conversation about the first card asked for. One unanswered proposal per conversation.
- * With `tableId` the vendor may start one too, with cards the attendee is showing them at the table right now.
+ * case and marked for trade. Goes into `threadId` when given (a conversation with that vendor about that show, whoever began
+ * it), otherwise into the conversation about the first card asked for. One unanswered proposal per conversation.
+ * The vendor may start one too, with cards the attendee is showing them at the table right now: from the table (`tableId`),
+ * or from a conversation with `asVendor`.
  */
-export function proposeTrade(userId: number, input: TradeInput & { threadId?: number | null; tableId?: number | null }): TradeView {
+export function proposeTrade(userId: number, input: TradeInput & { threadId?: number | null; tableId?: number | null; asVendor?: boolean }): TradeView {
   if (input.tableId) {
     const table = openTable(userId, input.tableId);
     if (table?.vendor_id === userId) return proposeAsVendor(userId, table.visitor_id, table.show_id, input);
@@ -646,20 +669,26 @@ export function proposeTrade(userId: number, input: TradeInput & { threadId?: nu
       throw new ValidationError("They are no longer showing you their cards. Ask them to tap “Show them” again");
     }
   }
+  const asked = input.threadId ? (getDb().prepare("SELECT * FROM threads WHERE id = ?").get(input.threadId) as Thread | undefined) : undefined;
+  if (input.threadId && (!asked || (asked.starter_id !== userId && asked.vendor_id !== userId))) throw new NotFoundError("Conversation not found");
+  if (asked && input.asVendor) {
+    assertShowOpen(showOf(asked));
+    if (asked.vendor_id !== userId || !cardsShownTo(userId, asked.starter_id, asked.show_id!).length) {
+      throw new ValidationError("They are no longer showing you their cards. Ask them to tap “Show them” again");
+    }
+    return proposeAsVendor(userId, asked.starter_id, asked.show_id!, input, asked);
+  }
   const ids = cleanInput(input, false);
   return tx(() => {
-    let thread: Thread | undefined;
-    if (input.threadId) {
-      thread = getDb().prepare("SELECT * FROM threads WHERE id = ?").get(input.threadId) as Thread | undefined;
-      if (!thread || thread.starter_id !== userId) throw new NotFoundError("Conversation not found");
-    } else {
+    let thread = asked;
+    if (!thread) {
       const entry = getCaseEntry(ids.vendor[0]);
       if (!entry) throw new NotFoundError("That card is no longer in the case");
       if (entry.vendor_id === userId) throw new NotAllowedError("You cannot trade with yourself");
       thread = getOrCreateThread(userId, entry.vendor_id, { showCardId: entry.show_card_id });
     }
     assertShowOpen(showOf(thread));
-    const base = { attendee_id: userId, vendor_id: thread.vendor_id, show_id: thread.show_id! };
+    const base = { attendee_id: userId, vendor_id: thread.starter_id === userId ? thread.vendor_id : thread.starter_id, show_id: thread.show_id! };
     if (pendingInThread(thread.id)) {
       throw new ValidationError("There is already a proposal waiting in this conversation. Answer or withdraw it first");
     }
@@ -668,12 +697,12 @@ export function proposeTrade(userId: number, input: TradeInput & { threadId?: nu
   });
 }
 
-function proposeAsVendor(userId: number, visitorId: number, showId: number, input: TradeInput): TradeView {
+function proposeAsVendor(userId: number, visitorId: number, showId: number, input: TradeInput, inThread?: Thread): TradeView {
   const ids = cleanInput(input, true);
   return tx(() => {
     const base = { attendee_id: visitorId, vendor_id: userId, show_id: showId };
     const cards = checkCards(userId, base, ids, null);
-    const thread = getOrCreateThread(visitorId, userId, { showCardId: ids.vendor[0] });
+    const thread = inThread ?? getOrCreateThread(visitorId, userId, { showCardId: ids.vendor[0] });
     if (pendingInThread(thread.id)) {
       throw new ValidationError("There is already a proposal waiting in this conversation. Answer or withdraw it first");
     }

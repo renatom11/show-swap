@@ -4,6 +4,7 @@ import { useState } from "react";
 import { cx } from "@/components/cx";
 
 export interface CardPhotoProps {
+  /** From photoSrc (src/lib/photo-hosts.ts), which decides what may load. */
   src: string;
 }
 /** Sits over the printed face. If the photo fails, it goes away and the printed face shows. */
@@ -12,7 +13,7 @@ export function CardPhoto({ src }: CardPhotoProps) {
   if (state === "failed") return null;
   const settle = (img: HTMLImageElement) => setState(img.naturalWidth > 0 ? "ok" : "failed");
   return (
-    // Photos come from any host a vendor's export names, so next/image's host allowlist does not fit.
+    // Straight from the app or price source: next/image would fetch and resize every photo on our server.
     // eslint-disable-next-line @next/next/no-img-element
     <img
       // The photo can settle before hydration, when no event handler is attached yet.

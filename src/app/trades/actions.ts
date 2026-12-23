@@ -42,7 +42,7 @@ export async function sendTrade(_prev: TradeActionState, formData: FormData): Pr
   const note = formText(formData, "note");
   let trade: TradeView;
   const tableId = parseId(formData.get("table"));
-  const asVendor = tableId !== null && formData.get("vendor") === "1";
+  const asVendor = formData.get("vendor") === "1";
   try {
     const counter = parseId(formData.get("counter"));
     if (counter !== null) {
@@ -50,7 +50,7 @@ export async function sendTrade(_prev: TradeActionState, formData: FormData): Pr
       trade = counterTrade(user.id, counter, { note, attendeeCards: iAmVendor ? get : give, vendorCards: iAmVendor ? give : get });
     } else {
       trade = proposeTrade(user.id, {
-        note, attendeeCards: asVendor ? get : give, vendorCards: asVendor ? give : get, threadId: parseId(formData.get("thread")), tableId,
+        note, attendeeCards: asVendor ? get : give, vendorCards: asVendor ? give : get, threadId: parseId(formData.get("thread")), tableId, asVendor,
       });
     }
   } catch (err) {

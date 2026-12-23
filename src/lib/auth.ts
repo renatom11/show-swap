@@ -1,18 +1,16 @@
 // Cookie-bound auth for server components, server actions and route handlers.
 // The pure parts live in src/lib/data/accounts.ts and are re-exported here.
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import type { User } from "@/lib/types";
 import {
-  AuthError,
   SESSION_DAYS,
-  authenticate,
   createSession,
-  createUser,
   deleteSession,
   userFromToken,
   type SignUpInput,
 } from "@/lib/data/accounts";
+import { knownBrowser, signInFrom, signUpFrom } from "@/lib/data/sign-in-limit";
 
 export {
   AuthError,
@@ -30,28 +28,37 @@ export type { SignUpInput } from "@/lib/data/accounts";
 
 export const SESSION_COOKIE = "showswap_session";
 
+/** Which accounts this browser has signed in to before (src/lib/data/sign-in-limit.ts). Stays after signing out. */
+export const KNOWN_COOKIE = "showswap_known";
+
 async function startSession(userId: number): Promise<void> {
   const { token } = createSession(userId);
-  (await cookies()).set(SESSION_COOKIE, token, {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    path: "/",
-    maxAge: SESSION_DAYS * 24 * 60 * 60,
-  });
+  const jar = await cookies();
+  const options = { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/" } as const;
+  jar.set(SESSION_COOKIE, token, { ...options, maxAge: SESSION_DAYS * 24 * 60 * 60 });
+  jar.set(KNOWN_COOKIE, knownBrowser(userId, jar.get(KNOWN_COOKIE)?.value), { ...options, maxAge: 400 * 24 * 60 * 60 });
 }
 
-/** Create an account and sign in. Throws AuthError (bad email, short password, email taken). Server action / route handler only. */
+/**
+ * The visitor's network address. Only on Cloudflare, whose edge writes this header itself: anywhere else it is whatever the
+ * visitor sent, and believing it would let a guesser look like somebody new every time.
+ */
+async function visitorAddress(): Promise<string | null> {
+  if (globalThis.navigator?.userAgent !== "Cloudflare-Workers") return null;
+  return (await headers()).get("cf-connecting-ip");
+}
+
+/** Create an account and sign in. Throws AuthError (bad email, short password, email taken, too many from one place). Server action / route handler only. */
 export async function signUp(input: SignUpInput): Promise<User> {
-  const user = createUser(input);
+  const user = signUpFrom(input, { address: await visitorAddress() });
   await startSession(user.id);
   return user;
 }
 
-/** Throws AuthError when the email or password is wrong. Server action / route handler only. */
+/** Throws AuthError when the email or password is wrong, or was too often. Server action / route handler only. */
 export async function signIn(email: string, password: string): Promise<User> {
-  const user = authenticate(email, password);
-  if (!user) throw new AuthError("Wrong email or password");
+  const known = (await cookies()).get(KNOWN_COOKIE)?.value;
+  const user = signInFrom(email, password, { address: await visitorAddress(), known });
   await startSession(user.id);
   return user;
 }

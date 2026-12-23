@@ -4,9 +4,11 @@ import { assertOwnsCards } from "./cards";
 import { NotAllowedError, NotFoundError } from "./errors";
 import { alertWants } from "./want-match";
 import { settleBring } from "./bring";
+import { settleEyes } from "./eyes-settle";
 import { handedOverIds } from "./handed";
 import { leavingCase } from "./leaving";
 import { settleLoops } from "./loop-settle";
+import { assertLoose } from "./lot-guard";
 import { alertNewLoops } from "./loops";
 import type { Clock } from "@/lib/format";
 import {
@@ -124,6 +126,7 @@ export function setLocation(userId: number, showCardId: number, location: CardLo
   getDb().prepare("UPDATE show_cards SET location = ?, updated_at = ? WHERE id = ?").run(location, nowIso(), showCardId);
   if (before.location === "off_site" && location !== "off_site") alertWants(before.show_vendor_id, [before.card_id], undefined, true);
   settleBring([showCardId]); // whoever asked for it to be brought hears the answer
+  settleEyes([showCardId]);
   settleLoops([before.card_id]);
   return ownShowCard(userId, showCardId);
 }
@@ -138,6 +141,7 @@ export function setStatus(userId: number, showCardId: number, status: ShowCardSt
   assertOneOf(status, SHOW_CARD_STATUSES, "status");
   return tx(() => {
     ownShowCard(userId, showCardId);
+    assertLoose([showCardId], true);
     applyShowCardStatus(showCardId, status);
     return ownShowCard(userId, showCardId);
   });
@@ -168,9 +172,11 @@ export function bulkUpdateCase(
         db.prepare(`UPDATE show_cards SET location = ?, updated_at = ? WHERE id IN (${placeholders(part.length)})`).run(location, now, ...part);
       }
       settleBring(ids);
+      settleEyes(ids);
       settleLoops(moved);
     }
     if (status !== undefined) {
+      assertLoose(ids, true);
       // One that is in a buyer's collection by now does not hold up the rest.
       const kept = status === "sold" || status === "traded" ? new Set<number>() : handedOverIds(moved);
       const free = ids.filter((_, i) => !kept.has(moved[i]));

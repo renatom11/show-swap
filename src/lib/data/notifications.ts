@@ -9,11 +9,31 @@ export interface NotifyInput {
   text: string;
   /** Where a tap goes: a path on this site ("/shows/..."). Anything else is dropped and the alert has no link. */
   href: string;
-  /** Names the event, e.g. "want:12:show:3:card:99". A person gets one alert per key, ever. Leave out if repeats are fine. */
+  /** Names the event, e.g. "want:12:show:3:card:99". A person gets one alert per key, for as long as the alert is kept (pruneNotifications). Leave out if repeats are fine. */
   dedupeKey?: string;
 }
 
 const MAX_TEXT = 500;
+
+const DAY_MS = 86_400_000;
+/** How long an alert is kept after it was made. Nobody pages back this far, and what it was about is over. */
+export const KEEP_READ_DAYS = 90;
+export const KEEP_UNREAD_DAYS = 180;
+let prunedAt = 0;
+/**
+ * Delete old alerts. An alert is also the note that this person was told already, so one about a show that is not over stays
+ * however old it is: a show listed a year ahead must not tell everybody twice. Runs by itself, at most once a day.
+ */
+export function pruneNotifications(at: Date = new Date()): number {
+  const before = (days: number) => new Date(at.getTime() - days * DAY_MS).toISOString();
+  return getDb()
+    .prepare(
+      `DELETE FROM notifications WHERE created_at < ? AND (read_at IS NOT NULL OR created_at < ?)
+         AND NOT EXISTS (SELECT 1 FROM shows s WHERE s.ends_on >= ?
+           AND (instr(notifications.href || '/', '/' || s.slug || '/') > 0 OR instr(COALESCE(dedupe_key, '') || ':', ':show:' || s.id || ':') > 0))`,
+    )
+    .run(before(KEEP_READ_DAYS), before(KEEP_UNREAD_DAYS), before(1).slice(0, 10)).changes;
+}
 
 /**
  * Tell one person something. It appears on /alerts and in the count on the bell in the header.
@@ -39,6 +59,10 @@ export function notify(userId: number, { kind, text, href, dedupeKey }: NotifyIn
       )
       .run(userId, kind, body, link, key, nowIso()).changes;
     if (!made) db.prepare("UPDATE notifications SET text = ?, href = ? WHERE user_id = ? AND dedupe_key = ?").run(body, link, userId, key);
+    if (made && Date.now() - prunedAt > DAY_MS) {
+      prunedAt = Date.now();
+      pruneNotifications();
+    }
     return made > 0;
   } catch (err) {
     console.error("notify failed", err);

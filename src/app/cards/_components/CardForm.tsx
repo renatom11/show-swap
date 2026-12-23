@@ -60,7 +60,7 @@ export function CardForm({ card }: CardFormProps) {
         </fieldset>
 
         <Input label="Quantity" name="quantity" defaultValue={v.quantity} inputMode="numeric" maxLength={6} className="max-w-40" />
-        <Input label="Photo link" name="image_url" type="url" defaultValue={v.image_url} optional maxLength={1000} placeholder="https://" hint="A web address of a photo. Without one we draw the card from its details." />
+        <Input label="Photo link" name="image_url" type="url" defaultValue={v.image_url} optional maxLength={1000} placeholder="https://" hint="Photos on TCGplayer, eBay, Collectr, Alt, Card Ladder or Rare Candy show on the card. One on any other site becomes a link to tap. Without one we draw the card." />
         <Textarea label="Note buyers see" name="notes" defaultValue={v.notes} optional maxLength={2000} rows={3} hint="Shown on the card’s public page. Do not put what you paid here." />
 
         <div className="flex flex-wrap gap-3">

@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { AuthError, getCurrentUser, safeNext, signIn } from "@/lib/auth";
 import { text, type FormState } from "../_lib/form";
+import { carryKept } from "../_lib/taste";
 
 export type SignInState = FormState<"email" | "password">;
 
@@ -20,7 +21,9 @@ export async function signInAction(_prev: SignInState, form: FormData): Promise<
   if (!password) errors.password = "Enter your password";
   if (errors.email || errors.password) return { values, errors };
   try {
-    await signIn(email, password);
+    const user = await signIn(email, password);
+    // What they said in the warm-up before signing in.
+    await carryKept(user.id);
   } catch (e) {
     if (e instanceof AuthError) return { values, message: e.message };
     throw e;

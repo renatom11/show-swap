@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
+  answerSplit, getLotPage, holdLot, makeLot, seekSplit,
   acceptTrade, addCardsToCase, confirmReservation, createShow, getCase, getOverlap, getRegistration, proposeTrade, registerForShow, requestReservation,
   saveImport, showTable, stampCode, stampWithCode, todayIso, tradesWaitingAt,
 } from "@/lib/data";
@@ -70,6 +71,20 @@ describe("what needs a vendor now", () => {
     expect(keys()).not.toContain("promises");
     getDb().prepare("UPDATE show_cards SET location = 'off_site' WHERE id = ?").run(id("Mewtwo"));
     expect(keys()).toContain("promises");
+  });
+
+  it("asks to hold a lot once a whole group wants it, not before, and is quiet about it afterwards", () => {
+    const lot = makeLot(vendor.id, show.id, { name: "The pair", showCardIds: [id("Vaporeon"), id("Mewtwo")] });
+    const [a, b] = getLotPage(casey.id, show.id, lot)!.lot.cards.map((c) => c.id);
+    seekSplit(casey.id, lot, [a]);
+    seekSplit(dana.id, lot, [b]);
+    const split = getLotPage(casey.id, show.id, lot)!.split!.id;
+    answerSplit(casey.id, split, true);
+    expect(keys()).toEqual([]);
+    answerSplit(dana.id, split, true);
+    expect(top().now).toEqual([{ key: `lot-${lot}`, count: 1, href: `/shows/${show.slug}/lots/${lot}`, text: "A group wants your whole lot “The pair”. Hold it for them?" }]);
+    holdLot(vendor.id, split);
+    expect(top().now).toMatchObject([{ key: `lot-${lot}`, quiet: true }]);
   });
 
   it("thanks instead of asking once the show is over, and watches no table", () => {

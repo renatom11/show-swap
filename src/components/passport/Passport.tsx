@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { cx } from "@/components/cx";
 import { plural } from "@/components/format";
-import { passportLine, type Passport as PassportData, type PassportPage } from "@/lib/data";
+import { passportLine, SMALL_SHOW, type Passport as PassportData, type PassportPage } from "@/lib/data";
 import { Visa } from "./Visa";
 
 function dated(at: string, timezone: string): { day: string; year: string } {
@@ -40,6 +40,7 @@ export function Passport({ passport: p, recent = 9, children, className }: Passp
       </header>
       <div className="passport-paper px-4 pt-4 pb-3 md:px-5">
         <p className="type-title text-lg text-balance">{line ?? "No stamps yet. The first one lands when it goes in a case at a show."}</p>
+        {p.small > 0 && <p className="mt-1 text-sm">A small show is one where fewer than {SMALL_SHOW} vendors had a case on ShowSwap.</p>}
         {older.length > 0 && (
           <details className="mt-3">
             <summary className="min-h-11 cursor-pointer py-2.5 font-bold">{plural(older.length, "older page")}</summary>
@@ -79,6 +80,7 @@ function Pages({ pages }: { pages: readonly PassportPage[] }) {
               {x.slug ? <Link href={`/shows/${x.slug}`} className="underline decoration-1 underline-offset-3">{x.show_name}</Link> : x.show_name}
             </p>
             <p className="wrap-anywhere"><span className="sr-only">{day}, {year}. </span>{x.booth && `Booth ${x.booth}, `}{x.vendor}</p>
+            {x.small && <p>Small show</p>}
             {x.people !== null && <p className="font-semibold">{x.people.toLocaleString("en-US")} came to see it</p>}
           </li>
         );

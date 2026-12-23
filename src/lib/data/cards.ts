@@ -2,10 +2,11 @@ import { getDb } from "@/lib/db";
 import type { ImportedCard } from "@/lib/importers/types";
 import type { Card, CardSource, Intent } from "@/lib/types";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
-import { HANDED, HANDED_MESSAGE, isHandedOver, stillTheirs, type LeftOut } from "./handed";
+import { HANDED, HANDED_MESSAGE, handedKeys, isHandedOver, stillTheirs, type LeftOut } from "./handed";
+import { matchImport, rowsByKey } from "./import-match";
 import { leavingCollection } from "./leaving";
 import { settleLoopsOf } from "./loop-settle";
-import { INTENTS, SOURCES, assertOneOf, chunks, clampLimit, clampOffset, cleanIds, indexCard, nowIso, placeholders, tokenClauses, tx } from "./util";
+import { INTENTS, SOURCES, assertOneOf, cardIndexer, chunks, clampLimit, clampOffset, cleanIds, indexCard, nowIso, placeholders, tokenClauses, tx } from "./util";
 
 export interface CardFilters {
   /** Tokenized search, same rules as searchShow. */
@@ -220,6 +221,9 @@ export function countCardsBySource(userId: number): Partial<Record<CardSource, n
   return Object.fromEntries(rows.map((r) => [r.source, r.n]));
 }
 
+/** The fields a card is searched and filed by (cardSearchText, identify). */
+const INDEXED = ["name", "category", "set_name", "card_number", "year", "variant", "condition", "grader", "grade", "cert_number"] as const;
+
 function fallbackKey(c: ImportedCard): string {
   return [c.name, c.set_name, c.card_number, c.year ?? "", c.variant, c.grader, c.grade, c.cert_number, c.condition]
     .map((s) => String(s ?? "").trim().toLowerCase())
@@ -247,7 +251,6 @@ export interface SaveImportResult {
 export function saveImport(userId: number, source: CardSource, importedCards: readonly ImportedCard[]): SaveImportResult {
   assertOneOf(source, SOURCES, "source");
   const db = getDb();
-  const find = db.prepare(`SELECT id FROM cards WHERE owner_id = ? AND source = ? AND dedupe_key = ? AND NOT ${HANDED("cards")} ORDER BY id LIMIT 1`);
   const insert = db.prepare(
     `INSERT INTO cards (owner_id, name, category, set_name, card_number, year, variant, condition, grader, grade, cert_number,
                         quantity, market_cents, image_url, notes, intent, source, external_id, dedupe_key)
@@ -275,13 +278,18 @@ export function saveImport(userId: number, source: CardSource, importedCards: re
        updated_at = @now
      WHERE id = @id`,
   );
+  // Everything the loop asks for each card is read or prepared once, up front: this runs while every other visitor waits.
   return tx(() => {
+    const index = cardIndexer();
+    const owned = rowsByKey(userId, source);
+    const gone = handedKeys(userId, source);
     let created = 0;
     let updated = 0;
     const cardIds: number[] = [];
     const seen = new Set<number>();
     const leftOut: LeftOut[] = [];
-    for (const c of importedCards) {
+    const keyed = importedCards.map((c) => ({ ...c, dedupe_key: (c.dedupe_key ?? "").trim() || fallbackKey(c) }));
+    for (const c of matchImport(owned, keyed)) {
       const name = (c.name ?? "").trim();
       if (!name) continue;
       const row = {
@@ -303,25 +311,30 @@ export function saveImport(userId: number, source: CardSource, importedCards: re
         intent: c.intent && INTENTS.includes(c.intent) ? c.intent : "for_sale",
         source,
         external_id: (c.external_id ?? "").trim(),
-        dedupe_key: (c.dedupe_key ?? "").trim() || fallbackKey(c),
+        dedupe_key: c.dedupe_key,
       };
-      const still = stillTheirs(userId, source, row.dedupe_key, row.quantity);
+      const still = gone.has(row.dedupe_key) ? stillTheirs(userId, source, row.dedupe_key, row.quantity) : { copies: row.quantity, left: null };
       if (still.left) {
         leftOut.push(still.left);
         row.quantity = still.copies;
         if (!still.copies) continue;
       }
-      const existing = find.get(userId, source, row.dedupe_key) as { id: number } | undefined;
+      const existing = owned.get(row.dedupe_key);
       let id: number;
-      if (existing) {
+      if (existing && !existing.handed) {
         id = existing.id;
         update.run({ ...row, id, now: nowIso() }); // the statement has no notes or intent: those stay as set
-        indexCard(id); // re-read: fields the file leaves empty kept their old value
+        // Usually only the value changed. Fields the file leaves empty kept their old text, so the row is read again.
+        if (INDEXED.some((f) => row[f] !== "" && row[f] !== null && row[f] !== existing[f])) {
+          index(id);
+          for (const f of INDEXED) if (row[f] !== "" && row[f] !== null) Object.assign(existing, { [f]: row[f] });
+        }
         // A key repeated inside one file is not an "update" of a card that this same import created.
         if (!seen.has(id)) updated++;
       } else {
         id = Number(insert.run(row).lastInsertRowid);
-        indexCard(id, row);
+        index(id, row);
+        owned.set(row.dedupe_key, { ...row, id, handed: 0 });
         created++;
       }
       if (!seen.has(id)) { seen.add(id); cardIds.push(id); }

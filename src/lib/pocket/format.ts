@@ -37,7 +37,7 @@ export type PocketCardText = Pick<
 export type PocketRow = PocketCardText & {
   show_card_id: number; show_vendor_id: number; location: CardLocation; status: ShowCardStatus; intent: Intent;
 };
-export type PocketCard = PocketRow & { value: PocketValue | null; vendor_name: string; booth: string };
+export type PocketCard = PocketRow & { value: PocketValue | null; vendor_name: string; booth: string; /** How many cards it goes together with, itself included. 0: it stands alone. */ lot: number };
 
 export interface PocketShow {
   show: PocketShowInfo;
@@ -150,8 +150,10 @@ type Hall = {
   show: PocketShowInfo;
   vendors: [id: number, name: string, booth: string][];
   map: { cols: number; rows: number; booths: [string, number, number][]; marks: [LandmarkKind, number, number, number, number][] } | null;
+  /** Cards that go together. Missing in copies saved before there were lots. */
+  lots?: number[][];
 };
-export function packHall(show: PocketShowInfo, vendors: readonly PocketVendor[], map: FloorMap | null): Hall {
+export function packHall(show: PocketShowInfo, vendors: readonly PocketVendor[], map: FloorMap | null, lots: readonly (readonly number[])[] = []): Hall {
   const { slug, name, venue, city, region, starts_on, ends_on, timezone } = show;
   return {
     show: { slug, name, venue, city, region, starts_on, ends_on, timezone },
@@ -161,6 +163,7 @@ export function packHall(show: PocketShowInfo, vendors: readonly PocketVendor[],
       booths: map.booths.map((b) => [b.label, b.x, b.y]),
       marks: map.landmarks.map((m) => [m.kind, m.x, m.y, m.w, m.h]),
     },
+    ...(lots.length && { lots: lots.map((l) => [...l]) }),
   };
 }
 
@@ -170,6 +173,7 @@ export function unpack(parts: Parts): PocketShow {
   const live = parts.live as string[];
   const vendors = hall.vendors.map(([id, name, booth]): PocketVendor => ({ id, name, booth }));
   const byId = new Map(vendors.map((v) => [v.id, v]));
+  const lotOf = new Map((hall.lots ?? []).flatMap((ids) => ids.map((id) => [id, ids.length] as const)));
   const cards: PocketCard[] = [];
   for (let b = 0; b < BUCKETS; b++) {
     const c = parts[`c${b}`] as CardColumns;
@@ -183,7 +187,7 @@ export function unpack(parts: Parts): PocketShow {
       for (const end = i + count; i < end; i++) {
         id += c.id[i];
         cards.push({
-          show_card_id: id, show_vendor_id: vendorId, vendor_name: vendor?.name ?? "", booth: vendor?.booth ?? "",
+          show_card_id: id, show_vendor_id: vendorId, vendor_name: vendor?.name ?? "", booth: vendor?.booth ?? "", lot: lotOf.get(id) ?? 0,
           name: c.name[i], card_number: c.num[i], cert_number: c.cert[i], year: c.year[i] || null,
           set_name: text(c.set, i), category: text(c.cat, i), variant: text(c.var, i), condition: text(c.cond, i), grader: text(c.by, i), grade: text(c.gr, i),
           ...readLive(live[b][i]),

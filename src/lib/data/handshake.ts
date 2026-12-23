@@ -14,6 +14,7 @@ import { slotLabel } from "@/lib/sets/checklist";
 import type { Card, CardLocation, CaseEntry, Show, Want } from "@/lib/types";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { msAt, openTable, openTables, type TableRow } from "./handshake-shown";
+import { assertLoose, lotTag } from "./lot-guard";
 import { getCaseEntries, marketValues, type MarketValue } from "./market";
 import { completeReservation, confirmReservation, getMyOpenReservation, requestReservation } from "./reservations";
 import { cardsFilling, getRoom } from "./set-room";
@@ -174,6 +175,7 @@ function findAll(userId: number, show: Show, vendor: VendorSummary, at: Clock): 
   for (const r of reasonsAt(userId, vendor.id, show, at)) {
     // Agreed or not, a card that is not in the building or is gone is nothing to look at together.
     if (r.entry.location === "off_site" || r.entry.status === "sold" || r.entry.status === "traded") continue;
+    if (r.reason === "lot") continue; // one card stands for a whole lot there, and the lot has a page of its own
     const why = r.reason === "want" ? `You want “${r.query}”` : ((r.reason === "saved" || r.reason === "call") && r.query.replace(/\.$/, "")) || words("booth", r.reason)[0];
     atBooth.set(r.entry.show_card_id, { entry: r.entry, reason: r.reason, why });
   }
@@ -367,6 +369,7 @@ function toView(t: TableRow, viewerId: number, at: Clock): TableView {
       else set("gone", iAmVendor ? word : `${word} to someone else`);
     } else if (trades.includes("accepted")) set("agreed", "In your agreed trade");
     else if (last?.status === "confirmed") set("held", iAmVendor ? `Held for ${them}` : "Held for you");
+    else if (lotTag(e.show_card_id)) set("other", "Goes together with others in a lot");
     else if (e.status === "reserved") set("other", iAmVendor ? "You are holding it for someone else" : "Held for someone else right now");
     else if (trades.includes("pending")) set("offer", "In the open proposal");
     else if (last?.status === "pending") set("asked", iAmVendor ? "They asked you to hold it" : "You asked them to hold it");
@@ -451,6 +454,7 @@ function shownCard(userId: number, tableId: number, showCardId: number, at: Cloc
   if (!getDb().prepare("SELECT 1 FROM handshake_cards WHERE handshake_id = ? AND show_card_id = ?").get(tableId, showCardId)) throw new NotFoundError("That card is not on this list");
   const [entry] = getCaseEntries([showCardId]);
   if (entry.intent === "pc") throw new ValidationError("That card is not for sale");
+  assertLoose([showCardId], table.vendor_id === userId);
   return { table, entry };
 }
 const heldByOther = (showCardId: number, visitorId: number) =>

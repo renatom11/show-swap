@@ -11,6 +11,7 @@ import { Button, Checkbox, Notice } from "@/components/ui";
 import type { CardLocation, ShowCardStatus } from "@/lib/types";
 import { RefreshValuesButton } from "../../cards/_components/RefreshValuesButton";
 import { LOCATION_OPTIONS, STATUS_OPTIONS, type ActionResult } from "../../cards/_lib/options";
+import { MakeLot } from "../_components/MakeLot";
 import { NO_HOLDS, holdEffect, holdLabels, type CardHolds } from "../_lib/holdWords";
 import { bulkCaseAction, removeFromCaseAction, setCardAction } from "../actions";
 
@@ -23,6 +24,8 @@ export type CaseItem = CardTileData & {
   holds: CardHolds;
   /** A personal collection card while the show is open: whoever comes to see it gets a stamp for it. */
   stamp: boolean;
+  /** The lot it goes together in. It then has no status of its own to change. */
+  lot?: { lot_id: number; name: string };
 };
 
 export interface CaseManagerProps {
@@ -31,6 +34,8 @@ export interface CaseManagerProps {
   values: Record<number, MarketValueData | null>;
   showId: number;
   showSlug: string;
+  /** The lots that stand in this case. Null: too late to make one. */
+  lots: { id: number; name: string; size: number }[] | null;
 }
 
 interface Change {
@@ -125,7 +130,7 @@ function Segmented<T extends string>({ label, options, value, onPick, onClass, d
 const WHERE = LOCATION_OPTIONS.map((o) => ({ value: o.value, label: o.short }));
 const OFFLINE: ActionResult = { ok: false, message: "Could not reach ShowSwap, so that change was not saved. Check your connection and try again." };
 
-export function CaseManager({ entries, values, showId, showSlug }: CaseManagerProps) {
+export function CaseManager({ entries, values, showId, showSlug, lots }: CaseManagerProps) {
   // Taps show at once; the server's answer (fresh `entries`) replaces them, or they roll back if it fails.
   const [items, applyOptimistic] = useOptimistic(entries, applyChange);
   const [pending, startTransition] = useTransition();
@@ -135,6 +140,7 @@ export function CaseManager({ entries, values, showId, showSlug }: CaseManagerPr
   const [query, setQuery] = useState("");
   const [hideGone, setHideGone] = useState(false);
   const [ask, setAsk] = useState<Ask | null>(null);
+  const [lotting, setLotting] = useState(false);
 
   const act = (change: Change, call: () => Promise<ActionResult>, bulk = false) =>
     startTransition(async () => {
@@ -169,7 +175,7 @@ export function CaseManager({ entries, values, showId, showSlug }: CaseManagerPr
   const pickRemove = (ids: number[], bulk: boolean, name?: string) =>
     setAsk({
       ids, remove: true, bulk, danger: true,
-      effect: [holdEffect(holdsOf(ids), "remove"), bulk ? "The cards stay in your collection." : "The card stays in your collection."].filter(Boolean).join(" "),
+      effect: [holdEffect(holdsOf(ids), "remove"), items.some((i) => i.lot && ids.includes(i.show_card_id)) && "The lot goes on without it, and a group that agreed on it ends.", bulk ? "The cards stay in your collection." : "The card stays in your collection."].filter(Boolean).join(" "),
       question: bulk ? `Take ${plural(ids.length, "card")} out of this show’s case?` : `Take ${name} out of this show’s case?`,
       yes: bulk ? "Take them out" : "Take it out", no: bulk ? "Keep them" : "Keep it",
     });
@@ -189,6 +195,8 @@ export function CaseManager({ entries, values, showId, showSlug }: CaseManagerPr
     return words.every((w) => hay.includes(w));
   });
   const selected = items.filter((i) => picked.has(i.show_card_id)).map((i) => i.show_card_id);
+  // Only cards that are loose and still there can go in a lot.
+  const loose = items.filter((i) => picked.has(i.show_card_id) && !i.lot && i.status === "available").map((i) => i.show_card_id);
   const toggle = (ids: number[], on: boolean) =>
     setPicked((prev) => {
       const next = new Set(prev);
@@ -293,13 +301,18 @@ export function CaseManager({ entries, values, showId, showSlug }: CaseManagerPr
                         )}
                       </p>
                     )}
+                    {card.lot && (
+                      <p className="px-3 pb-2 text-sm font-bold wrap-anywhere md:px-4">
+                        In the lot <Link href={`/shows/${showSlug}/lots/${card.lot.lot_id}`} className="underline decoration-2 underline-offset-4">{card.lot.name}</Link>. <span className="font-normal text-muted">It is held and sold as a whole.</span>
+                      </p>
+                    )}
                     <div className="grid gap-2 px-3 pb-3 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] md:gap-3 md:px-4">
                       <Segmented
                         label={`Where ${card.name} is`} options={WHERE} value={card.location}
                         onPick={(location) => act({ ids: [card.show_card_id], location }, () => setCardAction(card.show_card_id, { location }))}
                       />
                       <Segmented
-                        label={`Status of ${card.name}`} options={STATUS_OPTIONS} value={card.status} onClass={(s) => STATUS_ON[s]}
+                        label={`Status of ${card.name}`} options={STATUS_OPTIONS} value={card.status} onClass={(s) => STATUS_ON[s]} disabled={Boolean(card.lot)}
                         onPick={(status) => pickStatus([card.show_card_id], status, false, card.name)}
                       />
                     </div>
@@ -363,16 +376,24 @@ export function CaseManager({ entries, values, showId, showSlug }: CaseManagerPr
             <section aria-label="Actions for selected cards" className="space-y-2 rounded-xl border-2 border-ink bg-surface p-3 shadow-case">
               <div className="flex items-center justify-between gap-3">
                 <p className="font-bold">{plural(selected.length, "card")} selected</p>
-                <button type="button" className="min-h-8 text-sm underline underline-offset-4" onClick={() => { setPicked(new Set()); setAsk(null); }}>Clear</button>
+                <button type="button" className="min-h-8 text-sm underline underline-offset-4" onClick={() => { setPicked(new Set()); setAsk(null); setLotting(false); }}>Clear</button>
               </div>
               {bulkAsk ? (
                 <AskPanel ask={bulkAsk} onYes={answerYes} onNo={() => setAsk(null)} />
+              ) : lotting && lots ? (
+                <MakeLot
+                  showId={showId} ids={loose} left={selected.length - loose.length} lots={lots} onBack={() => setLotting(false)}
+                  onMade={(message) => { setLotting(false); setPicked(new Set()); setError(""); setDone(message); }}
+                />
               ) : (
+                <>
                 <div className="grid gap-2 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)_auto]">
                   <Segmented label="Move selected cards to" options={WHERE} onPick={(location) => act({ ids: selected, location }, () => bulkCaseAction(selected, { location }), true)} />
                   <Segmented label="Mark selected cards as" options={STATUS_OPTIONS} onPick={(status) => pickStatus(selected, status, true)} />
                   <Button size="sm" variant="secondary" className="min-h-12!" onClick={() => pickRemove(selected, true)}>Take out</Button>
                 </div>
+                {lots && loose.length > 0 && (loose.length > 1 || lots.length > 0) && <Button size="sm" variant="ghost" block onClick={() => setLotting(true)}>They go together: make a lot</Button>}
+                </>
               )}
             </section>
           )}

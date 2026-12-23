@@ -21,6 +21,8 @@ export default async function AccountPage() {
             <Button href={ROUTES.myCards} variant="secondary">My cards</Button>
             <Button href={ROUTES.myShows} variant="secondary">My shows</Button>
             <Button href={ROUTES.newShow} variant="secondary">List a show</Button>
+            <Button href={ROUTES.eyes} variant="secondary">Second looks</Button>
+            <Button href={ROUTES.taste} variant="secondary">What ShowSwap thinks you like</Button>
           </div>
         </Panel>
         <Panel title="Sign out">

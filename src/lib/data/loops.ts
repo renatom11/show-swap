@@ -8,6 +8,7 @@
 // for everybody else whoever it was.
 import { getDb } from "@/lib/db";
 import { cardTitle, showPhase, showToday, type Clock, type ShowPhase } from "@/lib/format";
+import { NO_HOURS } from "@/lib/hours";
 import { clockText } from "@/lib/route";
 import type { Card, Show, Want } from "@/lib/types";
 import { assertOwnsCards } from "./cards";
@@ -24,6 +25,8 @@ import { getShow } from "./shows";
 import { unavailableCollectionCards } from "./trades";
 import { cleanIds, goneFromOwnCases, nowIso, placeholders, tx } from "./util";
 import { getRegistration } from "./vendors";
+import { doorsNow, getShowHours } from "./hours";
+import { IN_LOT } from "./lot-guard";
 import { minuteAt } from "./walk";
 import { wantMatcher } from "./want-match";
 
@@ -93,7 +96,7 @@ function loadPool(show: Show, viewer: number, at?: Clock): Pool {
       `SELECT ${CARD_COLUMNS}, sc.id AS show_card_id
        FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id JOIN cards c ON c.id = sc.card_id JOIN card_search t ON t.card_id = c.id
        WHERE sv.show_id = ? AND sc.status = 'available' AND sc.location <> 'off_site' AND c.intent IN ('for_trade','sale_or_trade')
-         AND NOT (${HELD_ELSEWHERE}) ORDER BY c.id`,
+         AND NOT (${HELD_ELSEWHERE}) AND NOT ${IN_LOT} ORDER BY c.id`,
     )
     .all(show.id, today) as LoopCard[];
   // A vendor's case speaks for them, so cards marked before they signed up as one do not count twice.
@@ -576,15 +579,35 @@ function answerYes(userId: number, loopId: number, at?: Clock): LoopView {
   return toView(reload(loopId), userId, at);
 }
 
-/** The next quarter of an hour that gives people time to finish what they are doing and walk over. */
-function meetingTime(show: Show, at: Clock = new Date()): { day: string; minute: number } {
+/** What is assumed when the organizer has not said when the doors open and close. */
+const USUAL = { opens: 10 * 60, closes: 17 * 60 };
+
+/**
+ * When a loop that was just agreed meets: the next quarter of an hour that gives people time to finish what they are doing and
+ * walk over, while the doors are open. Too close to closing it waits for the next day, if there is one.
+ */
+export function meetingTime(show: Show, at: Clock = new Date()): { day: string; minute: number } {
   const quarter = (m: number) => Math.ceil(m / 15) * 15;
-  if (showPhase(show, at) === "upcoming") return { day: show.starts_on, minute: 11 * 60 };
-  const day = showToday(show.timezone, at);
-  const now = minuteAt(show, at);
-  // Late in the day the tables are being packed, so it waits for the next one if there is one.
-  if (now > 16 * 60 + 30 && day < show.ends_on) return { day: new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10), minute: 11 * 60 };
-  return { day, minute: Math.min(Math.max(quarter(now + (now > 16 * 60 ? 15 : 30)), 10 * 60), 23 * 60 + 45) };
+  const hours = getShowHours(show);
+  // An hour after the doors open, once the queue is in.
+  const morning = (n: number) => {
+    const { opens, closes } = hours[n] ?? NO_HOURS;
+    const from = opens ?? USUAL.opens;
+    return closes === null ? quarter(from + 60) : Math.max(opens ?? 0, Math.min(quarter(from + 60), closes - 30));
+  };
+  const doors = doorsNow(show, at);
+  if (!doors) return { day: show.starts_on, minute: morning(0) };
+  const { day, now } = doors;
+  const closes = doors.closes ?? USUAL.closes;
+  const left = closes - now;
+  const minute = Math.max(quarter(now + (left > 60 ? 30 : 15)), doors.opens === null ? USUAL.opens : quarter(doors.opens + 15));
+  // Late in the day the tables are being packed.
+  if (left < 30 || minute > closes - 15) {
+    if (day < show.ends_on) return { day: new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10), minute: morning(Math.round((Date.parse(day) - Date.parse(show.starts_on)) / 86_400_000) + 1) };
+    // The last minutes of the show: as soon as they can, before the doors close.
+    if (doors.closes !== null && left > 0) return { day, minute: Math.min(now + 5, closes - 1) };
+  }
+  return { day, minute: Math.min(minute, 23 * 60 + 45) };
 }
 
 /** Everybody is in: hold every card that comes from a case for the person who gets it, and name the place. */

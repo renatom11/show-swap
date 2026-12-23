@@ -41,7 +41,7 @@ export function TradeBuilder(p: TradeBuilderProps) {
     give: { cards: p.give, selected: give, onToggle: (id: number) => setGive(toggle(id)) },
     get: { cards: p.get, selected: get, onToggle: (id: number) => setGet(toggle(id)) },
   };
-  const theirs = p.iAmVendor ? `Cards ${p.otherName} has offered` : `${p.otherName}’s case`;
+  const theirs = p.iAmVendor ? `Cards ${p.otherName} has ${p.counterId === null ? "shown you" : "offered"}` : `${p.otherName}’s case`;
   const mine = p.iAmVendor ? "Your case" : "Your collection";
 
   return (
@@ -51,7 +51,7 @@ export function TradeBuilder(p: TradeBuilderProps) {
         {p.counterId !== null && <input type="hidden" name="counter" value={p.counterId} />}
         {p.table && <input type="hidden" name="table" value={p.table.id} />}
         {p.table && <input type="hidden" name="back" value={p.table.back} />}
-        {p.table && p.iAmVendor && <input type="hidden" name="vendor" value="1" />}
+        {p.counterId === null && p.iAmVendor && <input type="hidden" name="vendor" value="1" />}
         {give.map((id) => <input key={id} type="hidden" name="give" value={id} />)}
         {get.map((id) => <input key={id} type="hidden" name="get" value={id} />)}
         <div className="grid gap-4 md:grid-cols-2">

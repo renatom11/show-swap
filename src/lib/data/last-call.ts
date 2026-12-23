@@ -299,7 +299,7 @@ export function getLastCall(userId: number | null, showId: number, at: Clock = n
   out.here = walk?.here ?? "";
   const promised = new Map(
     (walk?.stops ?? []).flatMap((s) => {
-      const items = s.items.filter((i) => i.reason === "held" || i.reason === "trade" || i.reason === "loop");
+      const items = s.items.filter((i) => i.reason === "held" || i.reason === "trade" || i.reason === "loop" || i.reason === "lot");
       return items.length ? [[s.show_vendor_id, { stop: s, items }] as const] : [];
     }),
   );

@@ -13,6 +13,8 @@ import { getCaseEntry } from "./case";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { doorsNow, opensOn } from "./hours";
 import { loopOutcome, loopStops, type LoopStop } from "./loops";
+import { lotTag } from "./lot-guard";
+import { lotOutcome, lotStops, type LotStop } from "./lots";
 import { getShowMap } from "./maps";
 import { getCaseEntries } from "./market";
 import { holeNotes } from "./set-room";
@@ -34,15 +36,15 @@ const EARLY = 4 * 60;
 const ENTRANCE = "@";
 
 /** Why a card is on the walk, strongest first. A card has one reason, the strongest that applies. */
-export type WalkReason = "loop" | "trade" | "held" | "asked" | "offer" | "saved" | "want" | "call";
-const RANK: Record<WalkReason, number> = { loop: -1, trade: 0, held: 1, asked: 2, offer: 3, saved: 4, want: 5, call: 6 };
+export type WalkReason = "loop" | "lot" | "trade" | "held" | "asked" | "offer" | "saved" | "want" | "call";
+const RANK: Record<WalkReason, number> = { loop: -1, lot: -0.5, trade: 0, held: 1, asked: 2, offer: 3, saved: 4, want: 5, call: 6 };
 
 export type WalkCard = Pick<
   Card, "name" | "category" | "set_name" | "card_number" | "year" | "variant" | "condition" | "grader" | "grade" | "image_url"
 > & { show_card_id: number; location: CardLocation; intent: Intent; status: ShowCardStatus };
 
 export interface WalkItem {
-  /** "loop:5", "trade:12" or "card:34". */
+  /** "loop:5", "lot:3", "trade:12" or "card:34". */
   key: string;
   reason: WalkReason;
   /** The vendor's cards to look at or pick up. One, except for a trade. */
@@ -121,6 +123,8 @@ interface Reason {
   trade: TradeView | null;
   /** The trade loop that meets at this booth. */
   loop?: LoopStop;
+  /** The group splitting a lot at this booth. */
+  lot?: LotStop;
   /** On last call right now (./called). */
   called?: boolean;
 }
@@ -199,6 +203,10 @@ function collect(userId: number, show: Show, day: string, at: Clock): Collected 
   const loops = loopStops(userId, show.id);
   const loopHolds = new Set(loops.map((l) => l.gets_card));
 
+  // A lot is one stop too, however many of its cards are held in this person's name.
+  const lots = lotStops(userId, show.id);
+  const lotHolds = new Set(lots.flatMap((l) => l.cards));
+
   const found = new Map<number, Omit<Reason, "entry">>();
   const nothing = { eta: "", when: { day: null, window: null } as Eta, query: "", trade: null, since: "" };
   const add = (id: number, r: Pick<Reason, "reason" | "pulls"> & Partial<Reason>) => {
@@ -217,7 +225,7 @@ function collect(userId: number, show: Show, day: string, at: Clock): Collected 
     }
   }
   for (const r of mine) {
-    if (loopHolds.has(r.show_card_id)) continue;
+    if (loopHolds.has(r.show_card_id) || lotHolds.has(r.show_card_id)) continue;
     const written = { writtenOn: showToday(show.timezone, r.updated_at), writtenAt: minuteAt(show, r.updated_at) };
     const when = r.eta ? parseEta(r.eta, { ...written, starts_on: show.starts_on, ends_on: show.ends_on }) : nothing.when;
     add(r.show_card_id, { reason: r.status === "confirmed" ? "held" : "asked", pulls: true, since: r.updated_at, eta: r.eta, when });
@@ -230,6 +238,8 @@ function collect(userId: number, show: Show, day: string, at: Clock): Collected 
     if (found.get(l.host_card)?.loop) continue; // two loops around the same card cannot both be agreed
     found.set(l.host_card, { ...nothing, reason: "loop", pulls: true, since: l.since, loop: l, when: { day: l.day, window: { from: l.minute, to: null } } });
   }
+  for (const id of lotHolds) if (!found.get(id)?.loop) found.delete(id);
+  for (const l of lots) if (!found.get(l.card)?.loop) found.set(l.card, { ...nothing, reason: "lot", pulls: true, since: l.since, lot: l, when: { day: l.day, window: { from: l.minute, to: null } } });
 
   // On last call: what fills a set is worth the walk, what they only looked at is mentioned when they are there anyway.
   const called = calledCards(show, at);
@@ -244,7 +254,7 @@ function collect(userId: number, show: Show, day: string, at: Clock): Collected 
     const r: Reason = { ...found.get(entry.show_card_id)!, entry };
     if (entry.vendor_id === userId || isGone(entry.status) && r.reason !== "trade") continue;
     const href = `/shows/${show.slug}/cards/${entry.show_card_id}`;
-    if (entry.location === "off_site" && !r.loop) {
+    if (entry.location === "off_site" && !r.loop && !r.lot) {
       if (r.reason !== "offer") {
         aside.push({ key: `off:${entry.show_card_id}`, title: cardTitle(entry), text: `${entry.vendor_name} does not have it at the show. Message them to arrange a look.`, href });
       }
@@ -259,6 +269,13 @@ function collect(userId: number, show: Show, day: string, at: Clock): Collected 
       aside.push({
         key: `later:${entry.show_card_id}`, title: `Trade loop: bring your ${r.loop.give}`,
         text: `Meet at ${entry.booth ? `booth ${entry.booth}, ` : ""}${entry.vendor_name}, tomorrow at ${clockText(r.loop.minute)}.`, href: `/shows/${show.slug}/loops#loop-${r.loop.id}`,
+      });
+    }
+    if (r.lot && r.lot.day > day) {
+      r.pulls = false;
+      aside.push({
+        key: `later:${entry.show_card_id}`, title: `Split the lot “${r.lot.name}”`,
+        text: `Meet at ${entry.booth ? `booth ${entry.booth}, ` : ""}${entry.vendor_name}, tomorrow at ${clockText(r.lot.minute)}.`, href: `/shows/${show.slug}/lots/${r.lot.lot_id}`,
       });
     }
     if (r.when.day && r.when.day > day && (r.reason === "held" || r.reason === "asked")) {
@@ -308,6 +325,8 @@ function toItem(r: Reason, show: Show): WalkItem {
       if (e.status === "reserved") return { ...base, ask: "Held for someone else right now. Ask what happens if they do not come." };
       const pc = e.intent === "pc";
       const why = r.reason === "want" ? `You want “${r.query}”.` : r.query;
+      const lot = lotTag(e.show_card_id);
+      if (lot) return { ...base, href: `/shows/${show.slug}/lots/${lot.lot_id}`, ask: `${why} It goes together with others in a lot of ${lot.size}: ask about the lot, or look for somebody to split it with.`.trim() };
       return { ...base, ask: [pc ? (e.location === "behind_case" ? "Behind the case." : "") : where, TERMS[e.intent], why, r.called ? `They say: ${LAST_CALL_PHRASE}.` : ""].filter(Boolean).join(" ") };
     }
   }
@@ -343,6 +362,14 @@ function loopItem(l: LoopStop, r: Reason, show: Show): WalkItem {
   };
 }
 
+function lotItem(l: LotStop, r: Reason, show: Show): WalkItem {
+  return {
+    key: `lot:${l.id}`, reason: "lot", cards: [r.entry as WalkCard], bring: [], eta: "", href: `/shows/${show.slug}/lots/${l.lot_id}`,
+    title: `Split the lot “${l.name}”: ${l.mine} of ${l.size} cards are yours`,
+    ask: `Meet ${list(l.others)} here at ${clockText(l.minute)}. ${l.held ? "The lot is held for you all." : "The vendor has not said yet whether they hold it."}`,
+  };
+}
+
 /** One line per card, and one per trade however many cards it has. */
 function toItems(reasons: Reason[], show: Show): WalkItem[] {
   // What is for another day, or held for somebody else, goes under what they came for.
@@ -352,6 +379,7 @@ function toItems(reasons: Reason[], show: Show): WalkItem[] {
   const seen = new Set<number>();
   for (const r of sorted) {
     if (r.loop) { out.push(loopItem(r.loop, r, show)); continue; }
+    if (r.lot) { out.push(lotItem(r.lot, r, show)); continue; }
     if (!r.trade) { out.push(toItem(r, show)); continue; }
     if (seen.has(r.trade.id)) continue;
     seen.add(r.trade.id);
@@ -377,7 +405,7 @@ function timeAt(reasons: readonly Reason[], day: string, now: number | null): { 
   if (!timed.length) return null;
   const { eta, when } = timed[0];
   const w = when.window!;
-  const said = timed[0].loop ? `You all meet at ${clockText(w.from!)}.` : `You said “${eta}”.`;
+  const said = timed[0].loop || timed[0].lot ? `You all meet at ${clockText(w.from!)}.` : `You said “${eta}”.`;
   if (now === null) return { window: w, text: said, due: false };
   if (w.from !== null && now < w.from) return { window: w, text: w.from - now > EARLY ? said : `${said} You are ${span(w.from - now)} early.`, due: false };
   if (w.to !== null && now > w.to) return { window: w, text: `${said} It is ${clockText(now)} now.`, due: true };
@@ -393,6 +421,9 @@ function whatHappened(userId: number, seen: { show_card_id: number; vendor: stri
   const loop = loopOutcome(userId, seen.show_card_id);
   if (loop === "done") return null;
   if (loop === "off") return "is off your list: the trade loop fell through";
+  const lot = lotOutcome(userId, seen.show_card_id);
+  if (lot === "done") return null;
+  if (lot === "off") return "is off your list: the group splitting the lot fell through";
   const last = db.prepare("SELECT status FROM reservations WHERE show_card_id = ? AND requester_id = ? ORDER BY id DESC LIMIT 1").get(e.show_card_id, userId) as { status: string } | undefined;
   const trade = db
     .prepare("SELECT t.status FROM trades t JOIN trade_cards c ON c.trade_id = t.id WHERE c.show_card_id = ? AND t.attendee_id = ? ORDER BY t.id DESC LIMIT 1")
@@ -541,6 +572,15 @@ export function walkOverview(userId: number, showId: number, at: Clock = new Dat
     if (r.pulls && !isDone(r, marks)) booths.add(r.entry.show_vendor_id);
   }
   return { booths: booths.size, cards };
+}
+
+/** The booths somebody still has to walk to today, and the one they are at, without working out a route. For ./eyes. */
+export function boothsAhead(userId: number, show: Show, at: Clock = new Date()): { stops: { show_vendor_id: number; booth: string }[]; here: string; day: string } {
+  const today = showToday(show.timezone, at);
+  const { reasons, marks } = collect(userId, show, today, at);
+  const row = getDb().prepare("SELECT here, day FROM walks WHERE user_id = ? AND show_id = ?").get(userId, show.id) as Pick<WalkRow, "here" | "day"> | undefined;
+  const stops = new Map(reasons.filter((r) => r.pulls && !isDone(r, marks)).map((r) => [r.entry.show_vendor_id, r.entry.booth]));
+  return { stops: [...stops].map(([show_vendor_id, booth]) => ({ show_vendor_id, booth })), here: row?.day === today && row.here !== ENTRANCE ? row.here : "", day: row?.day ?? "" };
 }
 
 /** One card at one booth that is on somebody's list for a reason, as the walk sees it. For ./handshake. */

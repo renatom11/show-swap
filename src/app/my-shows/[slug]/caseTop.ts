@@ -7,7 +7,7 @@
 import { AskIcon, BoxIcon, ClockIcon, CartIcon, EyeIcon, HoldIcon, LoopIcon, SignIcon, StampIcon, TableIcon, type IconProps } from "@/components/icons";
 import { plural } from "@/components/format";
 import {
-  doorsNow, listForVendor, listMyShows, loopsWaitingCount, myTrailPieces, packList, packProgress, storyPrompt, tablesAt, tableVersion, thanksLine, tradesWaitingAt, trailThanks,
+  doorsNow, eyesWaiting, groupsWaiting, listForVendor, listMyShows, loopsWaitingCount, myTrailPieces, packList, packProgress, storyPrompt, tablesAt, tableVersion, thanksLine, tradesWaitingAt, trailThanks,
   vendorAsks,
 } from "@/lib/data";
 import { showPhase } from "@/lib/format";
@@ -72,6 +72,10 @@ export function caseTop(userId: number, show: Show, reg: { id: number; booth: st
       text: trades.length === 1 ? `${trades[0].other_name} offers you a trade` : "Trade offers to answer",
     });
   }
+  for (const g of phase === "past" ? [] : groupsWaiting(userId, show.id)) {
+    const lot = { href: `/shows/${show.slug}/lots/${g.lot_id}`, key: `lot-${g.lot_id}` };
+    now.push(g.status === "agreed" ? { ...lot, count: 1, text: `A group wants your whole lot “${g.name}”. Hold it for them?` } : { ...lot, quiet: true, text: `A group comes for your lot “${g.name}”: ${g.when}` });
+  }
   if (loops) now.push({ key: "loops", count: loops, href: `/shows/${show.slug}/loops`, text: loops === 1 ? "A trade loop needs your yes" : "Trade loops need your yes" });
   if (phase !== "past") {
     // Once the doors are open, a card that is on the table was packed, ticked or not.
@@ -81,6 +85,13 @@ export function caseTop(userId: number, show: Show, reg: { id: number; booth: st
     if (asks.canAnswer.length) {
       const [most] = asks.canAnswer;
       now.push({ key: "asks", count: asks.canAnswer.length, href: `${base}/asks`, text: asks.canAnswer.length === 1 ? `${plural(most.people, "person asks", "people ask")} for ${most.label}. You own it, nobody brought it` : "Cards people ask for: you own them, nobody brought them" });
+    }
+    const eyes = phase === "live" ? eyesWaiting(userId, show.id) : [];
+    if (eyes.length) {
+      now.push({
+        key: "eyes", count: eyes.length, href: eyes.length === 1 ? `/eyes/${eyes[0].id}` : `${base}/eyes`,
+        text: eyes.length === 1 ? `Somebody who isn’t here asks for a second look at ${eyes[0].name}` : "People who aren’t here ask for a second look at your cards",
+      });
     }
     const story = phase === "live" ? storyPrompt(userId, show.id) : null;
     if (story) now.push({ key: "story", href: `${base}/stamp?story=${story.card_id}#story-${story.card_id}`, text: `You told ${story.people === 1 ? "someone" : `${story.people} people`} about your ${story.name}. Write it on its placard` });

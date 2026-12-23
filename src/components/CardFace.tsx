@@ -2,6 +2,7 @@ import type { CSSProperties } from "react";
 import { CardPhoto } from "@/components/CardPhoto";
 import { cx } from "@/components/cx";
 import { cardSetName } from "@/components/format";
+import { photoSrc } from "@/lib/photo-hosts";
 import type { Card } from "@/lib/types";
 
 export type CardFaceData = Pick<
@@ -97,6 +98,7 @@ function Printed({ card, compact }: { card: CardFaceData; compact?: boolean }) {
  * Decorative: always put the card's name in text beside it.
  */
 export function CardFace({ card, compact, className }: CardFaceProps) {
+  const photo = photoSrc(card.image_url);
   return (
     <div className={cx("face-box", className)} aria-hidden="true">
       <div className="face-stage">
@@ -114,7 +116,7 @@ export function CardFace({ card, compact, className }: CardFaceProps) {
           </div>
         )}
       </div>
-      {card.image_url && <CardPhoto key={card.image_url} src={card.image_url} />}
+      {photo && <CardPhoto key={photo} src={photo} />}
     </div>
   );
 }

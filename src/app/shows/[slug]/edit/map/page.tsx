@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Button, EmptyState, PageHeader } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { getMapForEdit, getShowBySlug, listVendors } from "@/lib/data";
+import { getMapForEdit, getShowBySlug, listVendors, mapVersion } from "@/lib/data";
 import { EMPTY_MAP } from "@/lib/floormap";
 import { MapEditor } from "./MapEditor";
 
@@ -40,9 +40,11 @@ export default async function EditMapPage({ params }: Props) {
       <PageHeader title="Floor map" subtitle="Lay out the hall. Vendors appear on it by the booth number they typed, so use the labels printed on your tables." />
       <MapEditor
         showId={show.id}
+        version={mapVersion(user.id, show.id)}
         initial={getMapForEdit(user.id, show.id) ?? EMPTY_MAP}
         vendors={listVendors(show.id).map((v) => ({ name: v.name, booth: v.booth }))}
         publicHref={`${base}/map`}
+        editHref={`${base}/edit/map`}
       />
     </div>
   );

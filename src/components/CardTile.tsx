@@ -6,6 +6,7 @@ import { CardFace } from "@/components/CardFace";
 import { cx } from "@/components/cx";
 import { CallTag } from "@/components/last-call/CallTag";
 import { cardGradeLine, cardSetLine } from "@/components/format";
+import { LotTagLine } from "@/components/lots/LotTagLine";
 import { MarketValue, type MarketValueData } from "@/components/MarketValue";
 import type { Card, CardLocation, ShowCardStatus } from "@/lib/types";
 
@@ -31,6 +32,8 @@ export interface CardTileProps {
   className?: string;
   /** On last call: the vendor would like to talk about it before the doors close. Only the tile shows it. */
   called?: boolean;
+  /** Goes together with other cards. Give the booth where the tile stands outside its vendor's case. Only the tile shows it. */
+  lot?: { size: number; booth?: string };
 }
 
 function Name({ name, href }: { name: string; href?: string }) {
@@ -39,7 +42,7 @@ function Name({ name, href }: { name: string; href?: string }) {
 }
 const LINKED = "has-[a:focus-visible]:outline-3 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-focus has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-surface";
 
-export function CardTile({ card, value, location, status = "available", vendor_name, booth, href, actions, className, called }: CardTileProps) {
+export function CardTile({ card, value, location, status = "available", vendor_name, booth, href, actions, className, called, lot }: CardTileProps) {
   const gone = status !== "available";
   // Intent and location no longer mean anything once the card has changed hands.
   const closed = status === "sold" || status === "traded";
@@ -68,6 +71,7 @@ export function CardTile({ card, value, location, status = "available", vendor_n
           {!closed && <IntentBadge intent={card.intent} />}
           {!closed && location && <LocationBadge location={location} />}
           {!gone && called && <CallTag />}
+          {!closed && lot && <LotTagLine size={lot.size} booth={lot.booth} />}
         </div>
         {(vendor_name || booth !== undefined) && (
           <div className="mt-auto flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-line pt-2 text-sm">

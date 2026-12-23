@@ -1,7 +1,7 @@
 // Shared by the two import route handlers. Route handlers, not server actions, because a collection export can be
 // larger than the 1 MB server action body limit, and that limit can only be raised app-wide in next.config.ts.
 import { getCurrentUser } from "@/lib/auth";
-import { SOURCES, ValidationError, listMyCards } from "@/lib/data";
+import { SOURCES, ValidationError } from "@/lib/data";
 import { IMPORTERS, detectSource, importCsv, parseCsv, type ImportResult } from "@/lib/importers";
 import type { CardSource, User } from "@/lib/types";
 import { oneOf } from "../_lib/options";
@@ -113,15 +113,4 @@ export function detectedSource(csv: string): CardSource | null {
   } catch {
     return null;
   }
-}
-
-/** Dedupe keys the user already has for a source: tells the preview which rows are new. */
-export function existingKeys(userId: number, source: CardSource): Set<string> {
-  const keys = new Set<string>();
-  for (let offset = 0; ; offset += 2000) {
-    const rows = listMyCards(userId, { source, limit: 2000, offset });
-    for (const r of rows) keys.add(r.dedupe_key);
-    if (rows.length < 2000) break;
-  }
-  return keys;
 }

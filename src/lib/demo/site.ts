@@ -2,3 +2,6 @@
 export function isDemoSite(): boolean {
   return process.env.SHOWSWAP_DEMO === "1";
 }
+
+/** Every account of the demo. */
+export const DEMO_EMAIL_DOMAIN = "@showswap.test";

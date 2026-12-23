@@ -10,18 +10,20 @@ import { SearchForm } from "@/components/SearchForm";
 import { PhasePill } from "@/components/ShowCard";
 import { PocketSearch } from "@/components/pocket/PocketSearch";
 import { VendorCard } from "@/components/VendorCard";
-import { BinderIcon, ClockIcon, LoopIcon, MapIcon, RouteIcon, StampIcon } from "@/components/icons";
+import { BinderIcon, ClockIcon, LoopIcon, LotIcon, MapIcon, RouteIcon, StampIcon, WarmUpIcon } from "@/components/icons";
 import { WalkButton } from "@/components/walk/WalkButton";
 import { Button, EmptyState, Panel } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
 import {
-  INTENTS, LOCATIONS, VALUE_SORTS, calledCards, doorsNow, getRegistration, isLastStretch, matchCalled, opensOn, getShowBySlug, getShowMap, holesHere, countTrail, listShowCategories, listVendors, loopsWaitingCount, searchShowPage, walkOverview, type ValueSort,
+  INTENTS, LOCATIONS, VALUE_SORTS, calledCards, doorsNow, getRegistration, isLastStretch, matchCalled, opensOn, getShowBySlug, getShowMap, canWarmUp, hasNoWants, holesHere, countTrail, listShowCategories, listVendors, loopsWaitingCount, countLots, lotTags, mySplits, searchShowByTaste, searchShowPage, walkOverview, type ValueSort,
 } from "@/lib/data";
 import { formatDateRange, showPhase } from "@/lib/format";
 import { hoursText, shortTime, spanText } from "@/lib/hours";
 import type { CardLocation, Intent } from "@/lib/types";
 import { one } from "../../_lib/form";
 import { sweepLastCallLater } from "../../_lib/lastCall";
+import { sweepLotsLater } from "../../_lib/lots";
+import { tasteFor } from "../../_lib/taste";
 import { refreshPricesLater } from "../../_lib/prices";
 import { ChipRow, type Chip } from "../_components/Chips";
 import { SearchMap } from "./map/SearchMap";
@@ -69,18 +71,23 @@ export default async function ShowPage({ params, searchParams }: Props) {
   const location = (LOCATIONS as readonly string[]).includes(one(sp.location)) ? (one(sp.location) as CardLocation) : undefined;
   const sort = (VALUE_SORTS as readonly string[]).includes(one(sp.sort)) ? (one(sp.sort) as ValueSort) : undefined;
   const filters = { q, category, intent, location };
+  // What they said in the warm-up, for "your kind of cards first". Only an order: every card stays.
+  const taste = phase === "past" ? [] : await tasteFor(user?.id ?? null);
+  const likes = taste.some((a) => a.liked);
+  const byTaste = likes && one(sp.sort) === "taste";
+  const load = (offset: number) => (byTaste ? searchShowByTaste(taste, show.id, { ...filters, limit: PAGE_SIZE, offset }) : searchShowPage(show.id, { ...filters, limit: PAGE_SIZE, offset }, sort));
   const filtered = Boolean(category || intent || location);
   // Sorting alone is not a search: the vendors stay on the page.
   const searching = Boolean(q) || filtered;
 
   // One page of cards and their market values, in a fixed number of queries whatever the order.
   const wanted = Math.max(1, Number.parseInt(one(sp.page), 10) || 1);
-  let found = searchShowPage(show.id, { ...filters, limit: PAGE_SIZE, offset: (wanted - 1) * PAGE_SIZE }, sort);
+  let found = load((wanted - 1) * PAGE_SIZE);
   const total = found.total;
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const page = Math.min(pages, wanted);
   // Asked for a page past the end: show the last one.
-  if (page !== wanted) found = searchShowPage(show.id, { ...filters, limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE }, sort);
+  if (page !== wanted) found = load((page - 1) * PAGE_SIZE);
   const { entries, values } = found;
   const vendors = searching ? [] : listVendors(show.id);
   const loops = user && phase !== "past" ? loopsWaitingCount(user.id, show.id) : 0;
@@ -97,9 +104,12 @@ export default async function ShowPage({ params, searchParams }: Props) {
   const called = calledCards(show);
   const calledHere = new Set(called.map((c) => c.show_card_id));
   if (called.length) sweepLastCallLater(show.id);
+  const lotsHere = phase === "past" ? 0 : countLots(show.id);
+  const lotOf = lotTags(lotsHere ? entries.map((e) => e.show_card_id) : []);
+  if (lotsHere) sweepLotsLater(show.id);
 
   // The ways into the show other than searching. Each says what it holds for this person right now.
-  const shortcuts: { title: string; note: string; href: string; icon: typeof MapIcon }[] = [];
+  const shortcuts: { title: string; note: string; href: string; icon: typeof MapIcon; first?: boolean }[] = [];
   if (!searching) {
     if (phase !== "past") {
       shortcuts.push({ title: "Walk my list", note: walk?.booths ? `${plural(walk.booths, "booth")} on your route` : "One route, every booth", href: `${base}/walk`, icon: RouteIcon });
@@ -114,12 +124,23 @@ export default async function ShowPage({ params, searchParams }: Props) {
       if (isLastStretch(doors)) shortcuts.unshift(last);
       else shortcuts.push(last);
     }
+    if (lotsHere) {
+      const asked = user ? mySplits(user.id, show.id).filter((s) => s.status === "asking" && !s.answered && !s.seeking).length : 0;
+      shortcuts.push({ title: "Lots", note: asked ? `${asked} ${asked === 1 ? "needs" : "need"} your answer` : "Want a few cards? Split one", href: `${base}/lots`, icon: LotIcon });
+    }
     if (setHoles > 0) shortcuts.push({ title: "Finish my sets", note: `${plural(setHoles, "missing card")} ${phase === "live" ? "here" : "coming"}`, href: `/sets?show=${show.slug}`, icon: BinderIcon });
     if (exhibits > 0) shortcuts.push({ title: "The PC trail", note: `${plural(exhibits, "card")} ${phase === "past" ? "shown" : "to see"}`, href: `${base}/trail`, icon: StampIcon });
+    // Somebody with no list yet has nothing to walk to: a minute of yes and no comes first for them.
+    if (taste.length) shortcuts.push({ title: "Your kind of cards", note: "The booths that have them", href: `${base}/warm-up`, icon: WarmUpIcon });
+    else if (canWarmUp(show)) {
+      const warmUp = { title: "Warm up", note: "Say yes or no, get your booths", href: `${base}/warm-up`, icon: WarmUpIcon };
+      if (!user || hasNoWants(user.id)) shortcuts.unshift({ ...warmUp, note: "No list yet? One minute of yes or no finds your booths", first: true });
+      else shortcuts.push(warmUp);
+    }
   }
 
   const href = (patch: Partial<Record<"q" | "category" | "intent" | "location" | "sort" | "page", string>>) => {
-    const next = { q, category, intent: intent ?? "", location: location ?? "", sort: sort ?? "", page: "", ...patch };
+    const next = { q, category, intent: intent ?? "", location: location ?? "", sort: byTaste ? "taste" : sort ?? "", page: "", ...patch };
     const qs = new URLSearchParams(Object.entries(next).filter(([, v]) => v));
     return qs.size ? `${base}?${qs}` : base;
   };
@@ -137,6 +158,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
   ];
 
   const sortChips: Chip[] = [
+    ...(likes ? [{ key: "taste", label: "Your kind first", href: href({ sort: "taste" }) }] : []),
     { key: "", label: "Available first, A to Z", href: href({ sort: "" }) },
     { key: "high", label: "Market value: high to low", href: href({ sort: "high" }) },
     { key: "low", label: "Market value: low to high", href: href({ sort: "low" }) },
@@ -152,14 +174,15 @@ export default async function ShowPage({ params, searchParams }: Props) {
   if (category) hiddenParams.category = category;
   if (intent) hiddenParams.intent = intent;
   if (location) hiddenParams.location = location;
-  if (sort) hiddenParams.sort = sort;
+  if (sort || byTaste) hiddenParams.sort = byTaste ? "taste" : sort!;
 
   const filterBar = (
     <div className="space-y-2 md:space-y-3">
       {categories.length > 1 && <ChipRow label="Category" chips={categoryChips} current={category} />}
       <ChipRow label="Intent" chips={intentChips} current={intent ?? ""} />
       <ChipRow label="Where" chips={locationChips} current={location ?? ""} />
-      <ChipRow label="Sort" chips={sortChips} current={sort ?? ""} />
+      <ChipRow label="Sort" chips={sortChips} current={byTaste ? "taste" : sort ?? ""} />
+      {byTaste && <p className="text-sm text-muted">Cards like the ones you said yes to come first. Every other card is still here, after them. <Link href="/taste" className="font-bold underline underline-offset-4">What this goes by</Link></p>}
     </div>
   );
   const grid = (
@@ -176,6 +199,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
             href={`${base}/cards/${e.show_card_id}`}
             className="flex-1"
             called={calledHere.has(e.show_card_id)}
+            lot={lotOf.get(e.show_card_id)}
             actions={walk && searching && e.location !== "off_site" && e.status !== "sold" && e.status !== "traded" && e.vendor_id !== user?.id && (
               <WalkButton showCardId={e.show_card_id} name={e.name} slug={show.slug} on={walk.cards[e.show_card_id]} />
             )}
@@ -231,12 +255,12 @@ export default async function ShowPage({ params, searchParams }: Props) {
             <nav aria-label="Around this show" className="mt-5">
               <ul className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
                 {shortcuts.map((s) => (
-                  <li key={s.href} className="flex">
-                    <Link href={s.href} className="flex min-h-14 w-full items-center gap-2.5 rounded-lg border border-white/30 bg-black/15 px-3 py-2 hover:border-white/70 hover:bg-black/25">
-                      <s.icon className="shrink-0 text-on-felt-muted" />
+                  <li key={s.href} className={s.first ? "col-span-2 flex" : "flex"}>
+                    <Link href={s.href} className={`flex min-h-14 w-full items-center gap-2.5 rounded-lg border px-3 py-2 ${s.first ? "border-primary bg-primary text-on-primary hover:bg-primary-hover" : "border-white/30 bg-black/15 hover:border-white/70 hover:bg-black/25"}`}>
+                      <s.icon className={s.first ? "shrink-0" : "shrink-0 text-on-felt-muted"} />
                       <span className="min-w-0 leading-tight">
                         <span className="block font-bold">{s.title}</span>
-                        <span className="block text-sm text-on-felt">{s.note}</span>
+                        <span className={s.first ? "block text-sm" : "block text-sm text-on-felt"}>{s.note}</span>
                       </span>
                     </Link>
                   </li>
@@ -289,7 +313,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
               ) : (
                 <>
                   {/* Available cards come first, so a first card that is gone means they all are. */}
-                  {q && !filtered && !sort && phase !== "past" && page === 1 && (entries[0].status === "sold" || entries[0].status === "traded") && (
+                  {q && !filtered && !sort && !byTaste && phase !== "past" && page === 1 && (entries[0].status === "sold" || entries[0].status === "traded") && (
                     <Panel className="mb-5 flex flex-wrap items-center justify-between gap-3">
                       <p className="font-bold">{total === 1 ? "This one is gone." : "These are all gone."}</p>
                       <TellMe q={q} user={user} showId={show.id} here={href({})} />

@@ -10,10 +10,19 @@ import { nowIso } from "./util";
 
 export const PRIVATE_OWNER = "a collector";
 
+/**
+ * Anybody can list a show, so "been to 6 shows" has to say what kind. With fewer vendors than this it is a small show: it is
+ * in the passport like any other, called small, and the people who came there are not in the total. That takes nobody to
+ * check, and is only the truth about a real small show. Inventing a bigger one takes that many accounts with cards of their own.
+ */
+export const SMALL_SHOW = 3;
+
 export interface PassportShow {
   kind: "show"; at: string; show_name: string; slug: string | null; timezone: string; booth: string; vendor: string;
   /** People who came to see it there. Null while too few to say in public. */
   people: number | null;
+  /** Fewer than SMALL_SHOW vendors had a case there. */
+  small: boolean;
 }
 export interface PassportMove { kind: "move"; at: string; show_name: string; timezone: string; from: string; to: string }
 export type PassportPage = PassportShow | PassportMove;
@@ -22,15 +31,16 @@ export interface Passport {
   name: string;
   /** Oldest first. */
   pages: PassportPage[];
-  /** Different shows and different people. `people` is null while too few to say in public. */
+  /** Different shows, how many of them were small, and different people at the others. `people` is null while too few to say in public. */
   shows: number;
+  small: number;
   people: number | null;
   moves: number;
 }
 
 interface Raw {
   kind: "show" | "move"; at: string; show_id: number | null; show_name: string; timezone: string; booth: string;
-  from_name: string; to_name: string; from_id: number | null; to_id: number | null; people: number;
+  from_name: string; to_name: string; from_id: number | null; to_id: number | null; people: number; vendors: number;
 }
 type PassportCard = Pick<Card, "id" | "name" | "quantity" | "owner_id" | "created_at">;
 
@@ -67,7 +77,7 @@ function shown(card: PassportCard, at: Clock, onlyShowCard?: number): Raw[] {
     })
     .map((r): Raw => ({
       kind: "show", at: arrived > r.starts_on ? arrived : r.starts_on, show_id: r.show_id, show_name: r.show_name, timezone: r.timezone, booth: r.booth,
-      from_name: r.vendor, to_name: "", from_id: null, to_id: null, people: r.people,
+      from_name: r.vendor, to_name: "", from_id: null, to_id: null, people: r.people, vendors: -1,
     }));
 }
 
@@ -79,17 +89,37 @@ function lastMove(cardId: number): Raw[] {
   return getDb()
     .prepare(
       `SELECT 'move' AS kind, h.sold_at AS at, h.show_id AS show_id, h.show_name AS show_name, COALESCE(s.timezone, '') AS timezone, h.booth AS booth,
-              h.from_name AS from_name, h.to_name AS to_name, h.from_id AS from_id, h.to_id AS to_id, 0 AS people
+              h.from_name AS from_name, h.to_name AS to_name, h.from_id AS from_id, h.to_id AS to_id, 0 AS people, -1 AS vendors
        FROM handovers h LEFT JOIN shows s ON s.id = h.show_id WHERE h.card_id = ? AND h.status = 'done' AND h.whole = 1`,
     )
     .all(cardId) as Raw[];
 }
 
-/** Everyone who stood in front of it, whoever owned it then. */
-const visitors = (cardId: number) =>
-  (getDb()
-    .prepare("SELECT COUNT(*) AS n FROM (SELECT user_id FROM stamps WHERE card_id = ? UNION SELECT user_id FROM passport_visitors WHERE card_id = ?)")
-    .get(cardId, cardId) as { n: number }).n;
+/** How many vendors had a case with something in it at each of these shows. Cards added after a show was over do not count. */
+function vendorsAt(showIds: readonly (number | null)[]): Map<number, number> {
+  const rows = getDb()
+    .prepare(
+      `SELECT s.id AS id, COUNT(sv.id) AS n FROM shows s LEFT JOIN show_vendors sv ON sv.show_id = s.id
+         AND EXISTS (SELECT 1 FROM show_cards sc WHERE sc.show_vendor_id = sv.id AND (sc.added_at = '' OR substr(sc.added_at, 1, 10) <= date(s.ends_on, '+1 day')))
+       WHERE s.id IN (SELECT value FROM json_each(?)) GROUP BY s.id`,
+    )
+    .all(JSON.stringify([...new Set(showIds.filter((id) => id !== null))])) as { id: number; n: number }[];
+  return new Map(rows.map((r) => [r.id, r.n]));
+}
+const isSmall = (r: Raw, vendors: ReadonlyMap<number, number>) => {
+  const n = vendors.get(r.show_id ?? 0) ?? r.vendors;
+  return n >= 0 && n < SMALL_SHOW;
+};
+
+/** SQL: everyone who stood in front of a card, whoever owned it then, leaving out small shows. Binds the card, their ids as JSON, the card. */
+const VISITORS = `SELECT user_id FROM stamps WHERE card_id = ? AND COALESCE(show_id, 0) NOT IN (SELECT value FROM json_each(?))
+  UNION SELECT user_id FROM passport_visitors WHERE card_id = ?`;
+/** Its shows that were small, as JSON. */
+function smallShows(cardId: number): string {
+  const ids = (getDb().prepare("SELECT DISTINCT show_id AS id FROM stamps WHERE card_id = ? AND show_id IS NOT NULL").all(cardId) as { id: number }[]).map((r) => r.id);
+  return JSON.stringify([...vendorsAt(ids)].filter(([, n]) => n < SMALL_SHOW).map(([id]) => id));
+}
+const visitors = (cardId: number) => (getDb().prepare(`SELECT COUNT(*) AS n FROM (${VISITORS})`).get(cardId, smallShows(cardId), cardId) as { n: number }).n;
 
 /** Safe to show to anybody. Null for a card that is gone from ShowSwap, or an entry for several copies. */
 export function getPassport(cardId: number, at: Clock = new Date()): Passport | null {
@@ -106,20 +136,24 @@ export function getPassport(cardId: number, at: Clock = new Date()): Passport | 
   const slugs = new Map(
     (db.prepare("SELECT id, slug FROM shows WHERE id IN (SELECT value FROM json_each(?))").all(JSON.stringify(raw.flatMap((r) => r.show_id ?? []))) as { id: number; slug: string }[]).map((s) => [s.id, s.slug]),
   );
+  const vendors = vendorsAt(raw.map((r) => (r.kind === "show" ? r.show_id : null)));
   const who = (name: string, id: number | null) => name || named.get(id ?? 0) || PRIVATE_OWNER;
   const pages = raw.map((r): PassportPage =>
     r.kind === "show"
       ? {
           kind: "show", at: r.at, show_name: r.show_name, slug: slugs.get(r.show_id ?? 0) ?? null, timezone: r.timezone, booth: r.booth,
-          vendor: r.from_name, people: r.people >= MIN_SEEN ? r.people : null,
+          vendor: r.from_name, people: r.people >= MIN_SEEN ? r.people : null, small: isSmall(r, vendors),
         }
       : { kind: "move", at: r.at, show_name: r.show_name, timezone: r.timezone, from: who(r.from_name, r.from_id), to: who(r.to_name, r.to_id) },
   );
   const people = visitors(cardId);
+  // A fair of the same name another year is another show.
+  const different = (rows: Raw[]) => new Set(rows.map((r) => (r.show_id === null ? `${r.show_name} ${r.at.slice(0, 7)}` : String(r.show_id)))).size;
+  const shows = raw.filter((r) => r.kind === "show");
   return {
     card_id: cardId, name: card.name, pages,
-    shows: new Set(raw.filter((r) => r.kind === "show").map((r) => // A fair of the same name another year is another show.
-      (r.show_id === null ? `${r.show_name} ${r.at.slice(0, 7)}` : String(r.show_id)))).size,
+    shows: different(shows),
+    small: different(shows.filter((r) => isSmall(r, vendors))),
     people: people >= MIN_SEEN ? people : null,
     moves: raw.filter((r) => r.kind === "move").length,
   };
@@ -129,7 +163,10 @@ export function getPassport(cardId: number, at: Clock = new Date()): Passport | 
 export function passportLine(p: Passport): string | null {
   const stood = p.people === null ? "" : `${p.people.toLocaleString("en-US")} people have stood in front of it`;
   if (!p.shows) return p.moves ? `This ${p.name} changed hands at ${p.pages.find((x) => x.kind === "move")!.show_name || "a show"}.` : null;
-  const been = `This ${p.name} has been to ${p.shows === 1 ? "one show" : `${p.shows} shows`}`;
+  const kind = p.small === p.shows ? "small show" : "show";
+  const some = p.small && p.small < p.shows ? `, ${p.small === 1 ? "one" : p.small} of them small,` : "";
+  const been = `This ${p.name} has been to ${p.shows === 1 ? `one ${kind}` : `${p.shows} ${kind}s`}${some}`;
+  if (!stood) return `${been.replace(/,$/, "")}.`;
   return stood ? `${been} and ${stood}.` : `${been}.`;
 }
 
@@ -142,11 +179,10 @@ export function sendPassport(fromCardId: number, toCardId: number, move: Move, s
   const db = getDb();
   const card = cardRow(fromCardId)!;
   const pages = single ? inOrder([...inherited(fromCardId), ...shown(card, nowIso())]) : showCardId === null ? [] : shown(card, nowIso(), showCardId).map((p) => ({ ...p, people: 0 }));
-  writePages(toCardId, [...pages, { ...move, kind: "move", people: 0 }]);
+  const vendors = vendorsAt(pages.map((p) => p.show_id));
+  writePages(toCardId, [...pages.map((p) => ({ ...p, vendors: vendors.get(p.show_id ?? 0) ?? p.vendors })), { ...move, kind: "move", people: 0, vendors: -1 }]);
   if (single) {
-    db.prepare(
-      "INSERT OR IGNORE INTO passport_visitors (card_id, user_id) SELECT ?, user_id FROM (SELECT user_id FROM stamps WHERE card_id = ? UNION SELECT user_id FROM passport_visitors WHERE card_id = ?)",
-    ).run(toCardId, fromCardId, fromCardId);
+    db.prepare(`INSERT OR IGNORE INTO passport_visitors (card_id, user_id) SELECT ?, user_id FROM (${VISITORS})`).run(toCardId, fromCardId, smallShows(fromCardId), fromCardId);
   }
 }
 /** The card came back to somebody who had deleted it: everything but its last move, which did not count after all. */
@@ -158,9 +194,9 @@ export function returnPassport(fromCardId: number, toCardId: number): void {
 }
 function writePages(cardId: number, pages: readonly Raw[]): void {
   const add = getDb().prepare(
-    "INSERT INTO passport_pages (card_id, kind, at, show_id, show_name, timezone, booth, from_name, to_name, from_id, to_id, people) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    "INSERT INTO passport_pages (card_id, kind, at, show_id, show_name, timezone, booth, from_name, to_name, from_id, to_id, people, vendors) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
   );
-  for (const p of pages) add.run(cardId, p.kind, p.at, p.show_id, p.show_name, p.timezone, p.booth, p.from_name, p.to_name, p.from_id, p.to_id, p.people);
+  for (const p of pages) add.run(cardId, p.kind, p.at, p.show_id, p.show_name, p.timezone, p.booth, p.from_name, p.to_name, p.from_id, p.to_id, p.people, p.vendors);
 }
 
 /** Whether this person is named in passports instead of "a collector". Read when a passport is shown, so it can be taken back. */

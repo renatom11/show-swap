@@ -10,7 +10,7 @@ import { Button, Checkbox, Input, Notice, Panel, Select } from "@/components/ui"
 import {
   LANDMARKS, LANDMARK_LABEL, MAP_LIMITS, addRows, cleanLabel, isNoBooth, nextLabel, placeVendors, type FloorMap, type LandmarkKind,
 } from "@/lib/floormap";
-import { saveMapAction } from "./actions";
+import { saveMapAction, type MapSaved } from "./actions";
 import { extent, itemAt, labelTaken, moved, nameOf, problem, toDoc, toMap, wholeRow, type Doc, type Item } from "./doc";
 
 type Tool = "select" | "booth" | "erase" | LandmarkKind;
@@ -28,15 +28,20 @@ export interface MapEditorProps {
   initial: FloorMap;
   vendors: { name: string; booth: string }[];
   publicHref: string;
+  /** This page, to look at what somebody else saved. */
+  editHref: string;
+  /** Names what `initial` was read from, so a save can tell that it changed meanwhile. */
+  version: string;
 }
 
-export function MapEditor({ showId, initial, vendors, publicHref }: MapEditorProps) {
+export function MapEditor({ showId, initial, vendors, publicHref, editHref, version }: MapEditorProps) {
   const ids = useId();
   const [doc, setDoc] = useState<Doc>(() => toDoc(initial, 1));
   const [past, setPast] = useState<Doc[]>([]);
   const [future, setFuture] = useState<Doc[]>([]);
   const [saved, setSaved] = useState(() => JSON.stringify(initial));
   const newId = useRef(1_000_000);
+  const opened = useRef(version);
 
   const [tool, setTool] = useState<Tool>("select");
   const [sel, setSel] = useState<ReadonlySet<number>>(NONE);
@@ -48,7 +53,7 @@ export function MapEditor({ showId, initial, vendors, publicHref }: MapEditorPro
   const [drag, setDrag] = useState<Drag | null>(null);
   const [cell, setCell] = useState(34);
   const [note, setNote] = useState<{ text: string; error?: boolean }>({ text: "" });
-  const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
+  const [result, setResult] = useState<MapSaved | null>(null);
   const [saving, startSaving] = useTransition();
 
   const svg = useRef<SVGSVGElement>(null);
@@ -277,13 +282,16 @@ export function MapEditor({ showId, initial, vendors, publicHref }: MapEditorPro
     setSel(NONE);
     say("");
   };
-  const save = () => {
+  const save = (over = false) => {
     const sending = JSON.stringify(map);
     startSaving(async () => {
       try {
-        const r = await saveMapAction(showId, map);
+        const r = await saveMapAction(showId, map, over ? null : opened.current);
         setResult(r);
-        if (r.ok) setSaved(sending);
+        if (r.ok) {
+          setSaved(sending);
+          opened.current = r.version ?? "";
+        }
       } catch {
         setResult({ ok: false, message: "Could not reach the site. Your changes are still here: try again." });
       }
@@ -465,8 +473,14 @@ export function MapEditor({ showId, initial, vendors, publicHref }: MapEditorPro
 
       <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 space-y-2 rounded-xl border border-line-strong bg-surface p-3 shadow-case md:bottom-3 lg:static lg:col-start-2 lg:row-start-1 lg:shadow-none">
         {result && <Notice tone={result.ok ? "success" : "error"}>{result.message}</Notice>}
+        {result?.changed && (
+          <div className="flex flex-wrap gap-2">
+            <Button href={editHref} target="_blank" variant="secondary" size="sm">See the saved map</Button>
+            <Button onClick={() => save(true)} disabled={saving} variant="danger" size="sm">Use mine instead</Button>
+          </div>
+        )}
         <div className="flex flex-wrap items-center gap-3">
-          <Button onClick={save} disabled={saving || !dirty}>{saving ? "Saving…" : "Save map"}</Button>
+          <Button onClick={() => save()} disabled={saving || !dirty}>{saving ? "Saving…" : "Save map"}</Button>
           {dirty ? <span className="text-sm font-semibold">Not saved yet</span> : boothCount > 0 && <Button href={publicHref} variant="ghost" size="sm">See it as attendees do</Button>}
         </div>
       </div>

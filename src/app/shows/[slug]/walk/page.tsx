@@ -2,16 +2,21 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm } from "@/app/cards/_components/ActionForm";
+import { tidyEyesLater } from "@/app/_lib/eyes";
 import { sweepLastCallLater } from "@/app/_lib/lastCall";
+import { sweepLotsLater } from "@/app/_lib/lots";
 import { AutoRefresh } from "@/app/inbox/_components/AutoRefresh";
 import { BoothTag } from "@/components/BoothTag";
 import { CardFace } from "@/components/CardFace";
 import { cx } from "@/components/cx";
+import { EyesOnStop, LookerSwitch } from "@/components/eyes/WalkEyes";
 import { formatDateRange, plural } from "@/components/format";
 import { ROUTES } from "@/components/routes";
+import { WarmUpInvite } from "@/components/taste/WarmUpInvite";
+import { tasteFor } from "@/app/_lib/taste";
 import { Button, EmptyState, Notice, Panel, SubmitButton } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
-import { getShowBySlug, getWalk, type Walk, type WalkItem, type WalkStop } from "@/lib/data";
+import { canWarmUp, eyesForWalk, getShowBySlug, getWalk, type Walk, type WalkEyes, type WalkItem, type WalkStop } from "@/lib/data";
 import type { Show } from "@/lib/types";
 import { dismissGoneAction, restartWalkAction, walkStopAction } from "./actions";
 import { RememberWalk, ScrollToStop } from "./RememberWalk";
@@ -39,6 +44,10 @@ export default async function WalkPage({ params }: Props) {
     </p>
   );
 
+  // For somebody with nothing to walk to yet: a minute of yes and no finds the booths.
+  const invite = canWarmUp(show) && (
+    <WarmUpInvite slug={show.slug} played={(await tasteFor(user?.id ?? null)).length > 0} className="mt-6">The booths that have your kind of card become a walk.</WarmUpInvite>
+  );
   if (!user) {
     return (
       <div className="page max-w-2xl!">
@@ -52,6 +61,7 @@ export default async function WalkPage({ params }: Props) {
           <Button href={`${ROUTES.signIn}?next=${encodeURIComponent(`${base}/walk`)}`} size="lg">Sign in to see your route</Button>
           <Button href={ROUTES.signUp} variant="secondary" size="lg">Create an account</Button>
         </div>
+        {invite}
       </div>
     );
   }
@@ -68,7 +78,9 @@ export default async function WalkPage({ params }: Props) {
     );
   }
   const live = phase === "live";
-  if (live) sweepLastCallLater(show.id);
+  sweepLotsLater(show.id);
+  if (live) { sweepLastCallLater(show.id); tidyEyesLater(); }
+  const eyes = live ? eyesForWalk(user.id, show, walk) : null;
   const [current, ...later] = stops;
   // Before the first step it is a packing list; after that it is only a reminder.
   const packing = !live || (!done.length && !walk.here);
@@ -108,17 +120,21 @@ export default async function WalkPage({ params }: Props) {
               <Button href={base}>Search the show</Button>
               <Button href={ROUTES.wants} variant="secondary">Your want list</Button>
             </div>
+            {eyes && <EyesOnStop eyes={eyes} className="mt-5 border-t border-line pt-4" />}
           </Panel>
         ) : (
-          <EmptyState title="Nothing to walk to yet" action={<><Button href={ROUTES.wants}>Write a want list</Button><Button href={base} variant="secondary">Search the show</Button></>}>
+          <>
+          {invite}
+          <EmptyState className={invite ? "mt-5" : undefined} title="Nothing to walk to yet" action={<><Button href={ROUTES.wants}>Write a want list</Button><Button href={base} variant="secondary">Search the show</Button></>}>
             Put the cards you are hunting on your want list and every booth that has one lands here. You can also reserve a card, or tap “Add to my walk” when you search.
           </EmptyState>
+          </>
         )
       ) : (
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:items-start lg:gap-6">
           <div className="min-w-0 space-y-5 lg:col-start-1">
             {packing && carry}
-            <CurrentStop key={current.show_vendor_id} stop={current} show={show} live={live} canSkip={stops.length > 1} />
+            <CurrentStop key={current.show_vendor_id} stop={current} show={show} live={live} canSkip={stops.length > 1} eyes={eyes} />
           </div>
           {walk.map && onMap.length > 0 && (
             <section aria-label="Map" className="min-w-0 lg:sticky lg:top-20 lg:col-start-2 lg:row-span-2 lg:row-start-1">
@@ -136,6 +152,7 @@ export default async function WalkPage({ params }: Props) {
       )}
 
       <Rest walk={walk} show={show} live={live} />
+      {eyes && <LookerSwitch showId={show.id} on={eyes.on} />}
       <RememberWalk showId={show.id} cards={stops.flatMap((s) => s.items.map((i) => i.key)).sort().join()} />
       {current && live && <ScrollToStop stop={current.show_vendor_id} />}
       <AutoRefresh everyMs={15_000} />
@@ -143,8 +160,10 @@ export default async function WalkPage({ params }: Props) {
   );
 }
 
-function CurrentStop({ stop, show, live, canSkip }: { stop: WalkStop; show: Show; live: boolean; canSkip: boolean }) {
+function CurrentStop({ stop, show, live, canSkip, eyes }: { stop: WalkStop; show: Show; live: boolean; canSkip: boolean; eyes: WalkEyes | null }) {
   const act = walkStopAction.bind(null, show.id, stop.show_vendor_id);
+  // On the way there, or under a list long enough to hide it: then it stands before the cards.
+  const eyesFirst = eyes?.offer && (eyes.offer.how === "past" || stop.items.length > 2);
   const bring = [...new Set(stop.items.filter((i) => i.reason === "trade" || i.reason === "loop").flatMap((i) => i.bring))];
   return (
     <section id="current-stop" aria-labelledby="stop-title" className="scroll-mt-18 rounded-xl border-2 border-line-strong bg-surface shadow-case">
@@ -169,6 +188,7 @@ function CurrentStop({ stop, show, live, canSkip }: { stop: WalkStop; show: Show
       </div>
       {stop.timing && <p className={cx("px-4 py-2.5 font-bold md:px-5", stop.due ? "bg-reserved-bg text-reserved-fg" : "bg-sunken")}>{stop.timing}</p>}
       {bring.length > 0 && <p className="bg-trade-bg px-4 py-2.5 font-bold text-trade-fg md:px-5">Have ready: {bring.join(", ")}</p>}
+      {eyes && eyesFirst && <EyesOnStop eyes={eyes} className="border-b border-line bg-sunken px-4 py-3 md:px-5" />}
       <div className="p-4 md:p-5">
         <h3 className="sr-only">What to ask for</h3>
         <ul className="space-y-4">{stop.items.slice(0, LISTED).map((i) => <Item key={i.key} item={i} timed={Boolean(stop.timing)} />)}</ul>
@@ -179,6 +199,7 @@ function CurrentStop({ stop, show, live, canSkip }: { stop: WalkStop; show: Show
           </details>
         )}
       </div>
+      {eyes && !eyesFirst && <EyesOnStop eyes={eyes} className="border-t border-line bg-sunken px-4 py-3 md:px-5" />}
       {live && (
         <ActionForm action={act} className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-10 rounded-b-[0.6rem] border-t border-line bg-surface p-3 md:bottom-0 md:p-4">
           <div className="flex items-center gap-2">

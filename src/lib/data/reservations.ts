@@ -2,6 +2,7 @@ import { getDb } from "@/lib/db";
 import type { Card, CardLocation, Reservation, ReservationStatus, ShowCardStatus } from "@/lib/types";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { settleLoops } from "./loop-settle";
+import { assertLoose } from "./lot-guard";
 import { applyShowCardStatus, chunks, cleanIds, nowIso, placeholders, tx } from "./util";
 
 /**
@@ -89,6 +90,7 @@ export function requestReservation(userId: number, showCardId: number, note = ""
   if (!sc) throw new NotFoundError("That card is not in a case");
   if (sc.vendor_id === userId) throw new NotAllowedError("You cannot reserve your own card");
   if (sc.status === "sold" || sc.status === "traded") throw new ValidationError("That card is no longer available");
+  assertLoose([showCardId]);
   const open = db
     .prepare("SELECT id FROM reservations WHERE show_card_id = ? AND requester_id = ? AND status IN ('pending', 'confirmed')")
     .get(showCardId, userId) as { id: number } | undefined;
@@ -111,6 +113,7 @@ export function confirmReservation(userId: number, reservationId: number): Reser
     if (r.show_card_status === "sold" || r.show_card_status === "traded") {
       throw new ValidationError("That card is already sold or traded");
     }
+    assertLoose([r.show_card_id], true);
     setReservationStatus(reservationId, "confirmed");
     getDb().prepare("UPDATE show_cards SET status = 'reserved', updated_at = ? WHERE id = ?").run(nowIso(), r.show_card_id);
     settleLoops([r.card_id]);
@@ -124,6 +127,7 @@ export function declineReservation(userId: number, reservationId: number): Reser
     const r = load(reservationId);
     if (r.vendor_id !== userId) throw new NotAllowedError("Only the vendor can decline a reservation");
     if (r.status !== "pending" && r.status !== "confirmed") throw new ValidationError(`A ${r.status} reservation cannot be declined`);
+    if (r.status === "confirmed") assertLoose([r.show_card_id], true);
     setReservationStatus(reservationId, "declined");
     if (r.status === "confirmed") release(r.show_card_id);
     settleLoops([r.card_id]);
@@ -146,6 +150,7 @@ export function completeReservation(
     const r = load(reservationId);
     if (r.vendor_id !== userId) throw new NotAllowedError("Only the vendor can complete a reservation");
     if (r.status !== "confirmed") throw new ValidationError(`A ${r.status} reservation cannot be completed`);
+    assertLoose([r.show_card_id], true);
     setReservationStatus(reservationId, "completed");
     getDb().prepare("UPDATE reservations SET outcome = ? WHERE id = ?").run(outcome, reservationId);
     if (outcome === "available") release(r.show_card_id);
@@ -164,6 +169,7 @@ export function cancelReservation(userId: number, reservationId: number): Reserv
     const r = load(reservationId);
     if (r.requester_id !== userId) throw new NotAllowedError("Only the person who made a reservation can cancel it");
     if (r.status !== "pending" && r.status !== "confirmed") throw new ValidationError(`A ${r.status} reservation cannot be cancelled`);
+    if (r.status === "confirmed") assertLoose([r.show_card_id]);
     setReservationStatus(reservationId, "cancelled");
     if (r.status === "confirmed") release(r.show_card_id);
     settleLoops([r.card_id]);

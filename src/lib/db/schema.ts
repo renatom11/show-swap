@@ -388,6 +388,14 @@ CREATE TABLE IF NOT EXISTS stamp_tries (
   since  INTEGER NOT NULL,                   -- ms since 1970
   wrong  INTEGER NOT NULL
 );
+-- Wrong passwords and new accounts, counted for ten minutes (src/lib/data/sign-in-limit.ts). bucket is a keyed hash: no emails or
+-- network addresses are kept.
+CREATE TABLE IF NOT EXISTS sign_in_tries (
+  bucket TEXT PRIMARY KEY,
+  since  INTEGER NOT NULL,                   -- ms since 1970
+  wrong  INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS sign_in_tries_since ON sign_in_tries(since);
 -- Random keys made on first use. Never sent anywhere.
 CREATE TABLE IF NOT EXISTS app_secrets (
   name  TEXT PRIMARY KEY,
@@ -596,7 +604,8 @@ CREATE TABLE IF NOT EXISTS passport_pages (
   to_name   TEXT NOT NULL DEFAULT '',
   from_id   INTEGER REFERENCES users(id) ON DELETE SET NULL,
   to_id     INTEGER REFERENCES users(id) ON DELETE SET NULL,
-  people    INTEGER NOT NULL DEFAULT 0       -- who came to see it there
+  people    INTEGER NOT NULL DEFAULT 0,      -- who came to see it there
+  vendors   INTEGER NOT NULL DEFAULT -1      -- how many had a case there, for when the show itself is gone; -1 = not written down
 );
 CREATE INDEX IF NOT EXISTS passport_pages_card ON passport_pages(card_id);
 CREATE INDEX IF NOT EXISTS passport_pages_show ON passport_pages(show_id);
@@ -651,4 +660,192 @@ CREATE TABLE IF NOT EXISTS card_looks (
   PRIMARY KEY (user_id, show_card_id)
 );
 CREATE INDEX IF NOT EXISTS card_looks_card ON card_looks(show_card_id);
+
+-- "Be my eyes" (src/lib/data/eyes.ts): somebody who is not at the show asks for a second pair of eyes on a card in a case there.
+-- status: open; answered = a looker has said what they saw; cancelled = by the asker; declined = by the vendor; gone = the card
+-- (see ended: sold, traded, home, out); closed = the doors did; hidden = the question was reported. The card's name is copied, so an
+-- answer still says what it was about. AUTOINCREMENT, so an address in an old alert never means a later request.
+CREATE TABLE IF NOT EXISTS eyes_requests (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  show_id      INTEGER NOT NULL REFERENCES shows(id) ON DELETE CASCADE,
+  show_card_id INTEGER REFERENCES show_cards(id) ON DELETE SET NULL,
+  vendor_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  asker_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name         TEXT NOT NULL,
+  title        TEXT NOT NULL,
+  items        TEXT NOT NULL DEFAULT '',     -- up to three keys of ITEMS in src/lib/eyes/items.ts, comma-separated
+  question     TEXT NOT NULL DEFAULT '',
+  day          TEXT NOT NULL,                -- YYYY-MM-DD where the show is; it ends when the doors close that day
+  status       TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','answered','cancelled','declined','gone','closed','hidden')),
+  ended        TEXT NOT NULL DEFAULT '',
+  looker_id    INTEGER REFERENCES users(id) ON DELETE SET NULL,  -- who said "I'll look", or did
+  taken_at     TEXT,                         -- it goes back to everybody LOOK_MINUTES after this
+  after_it     INTEGER NOT NULL DEFAULT 0,   -- 1: the looker has the card on their own walk; the asker is told
+  passing      INTEGER,                      -- 1: somebody who offered to look has the booth on their way. Worked out now and then
+  passing_at   TEXT,
+  created_at   TEXT NOT NULL,
+  updated_at   TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS eyes_requests_show ON eyes_requests(show_id, status);
+CREATE INDEX IF NOT EXISTS eyes_requests_open ON eyes_requests(status) WHERE status = 'open';
+CREATE INDEX IF NOT EXISTS eyes_requests_card ON eyes_requests(show_card_id);
+CREATE INDEX IF NOT EXISTS eyes_requests_asker ON eyes_requests(asker_id);
+CREATE INDEX IF NOT EXISTS eyes_requests_looker ON eyes_requests(looker_id);
+CREATE INDEX IF NOT EXISTS eyes_requests_vendor ON eyes_requests(vendor_id);
+-- What was seen. At most one from somebody at the show and one from the vendor.
+CREATE TABLE IF NOT EXISTS eyes_answers (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  request_id INTEGER NOT NULL REFERENCES eyes_requests(id) ON DELETE CASCADE,
+  by_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  role       TEXT NOT NULL CHECK (role IN ('looker','vendor')),
+  verdicts   TEXT NOT NULL DEFAULT '',       -- 'corners:good,cert:unsure'
+  note       TEXT NOT NULL DEFAULT '',
+  photos     INTEGER NOT NULL DEFAULT 0,     -- how many came with it; the pictures themselves go after 14 days
+  thanked_at TEXT,
+  hidden_by  INTEGER,                        -- who reported it: nobody sees it from then on
+  created_at TEXT NOT NULL,
+  UNIQUE (request_id, role)
+);
+CREATE INDEX IF NOT EXISTS eyes_answers_by ON eyes_answers(by_id);
+-- Pictures, re-encoded on the phone and cut down to the picture alone here (src/lib/eyes/photo.ts). base64, well under 300 KB a row.
+CREATE TABLE IF NOT EXISTS eyes_photos (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  answer_id  INTEGER NOT NULL REFERENCES eyes_answers(id) ON DELETE CASCADE,
+  by_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  show_id    INTEGER NOT NULL REFERENCES shows(id) ON DELETE CASCADE,
+  type       TEXT NOT NULL CHECK (type IN ('image/jpeg','image/webp')),
+  width      INTEGER NOT NULL,
+  height     INTEGER NOT NULL,
+  data       TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS eyes_photos_answer ON eyes_photos(answer_id);
+CREATE INDEX IF NOT EXISTS eyes_photos_by ON eyes_photos(by_id);
+CREATE INDEX IF NOT EXISTS eyes_photos_show ON eyes_photos(show_id);
+CREATE INDEX IF NOT EXISTS eyes_photos_age ON eyes_photos(created_at);
+-- "I'll look at a card for someone if I'm passing", per show. No row: never asked.
+CREATE TABLE IF NOT EXISTS eyes_lookers (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  show_id INTEGER NOT NULL REFERENCES shows(id) ON DELETE CASCADE,
+  day     TEXT NOT NULL,                     -- the show's date when they said so
+  PRIMARY KEY (user_id, show_id)
+);
+CREATE INDEX IF NOT EXISTS eyes_lookers_show ON eyes_lookers(show_id);
+-- "Not this time", or gave it back.
+CREATE TABLE IF NOT EXISTS eyes_passes (
+  request_id INTEGER NOT NULL REFERENCES eyes_requests(id) ON DELETE CASCADE,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  PRIMARY KEY (request_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS eyes_passes_user ON eyes_passes(user_id);
+-- Vendors who would rather not have cards looked at for people who are not there: one card, or the whole case.
+CREATE TABLE IF NOT EXISTS eyes_off_cards (
+  show_card_id INTEGER PRIMARY KEY REFERENCES show_cards(id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS eyes_off_cases (
+  show_vendor_id INTEGER PRIMARY KEY REFERENCES show_vendors(id) ON DELETE CASCADE
+);
+
+-- The warm-up (src/lib/data/taste.ts): what one person said when shown a card, "Would you cross the hall for this?". Private to
+-- them: nothing made for vendors, organizers or other visitors may read this table. The card is copied, so that an answer still
+-- means something once the card has left its case; show_card_id is only a number then.
+CREATE TABLE IF NOT EXISTS taste_answers (
+  id           INTEGER PRIMARY KEY,
+  user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  show_card_id INTEGER NOT NULL,
+  show_id      INTEGER REFERENCES shows(id) ON DELETE SET NULL,
+  liked        INTEGER NOT NULL,             -- 1 = yes
+  card         TEXT NOT NULL,                -- JSON, see TasteCard in src/lib/taste/traits.ts
+  at           TEXT NOT NULL,
+  UNIQUE (user_id, show_card_id)
+);
+CREATE INDEX IF NOT EXISTS taste_answers_show ON taste_answers(show_id);
+-- Split the lot (src/lib/data/lots.ts). Cards of one case that go together. While it is 'standing' none of them is held or sold alone.
+CREATE TABLE IF NOT EXISTS lots (
+  id             INTEGER PRIMARY KEY AUTOINCREMENT,
+  show_vendor_id INTEGER NOT NULL REFERENCES show_vendors(id) ON DELETE CASCADE,
+  name           TEXT NOT NULL,
+  note           TEXT NOT NULL DEFAULT '',
+  status         TEXT NOT NULL DEFAULT 'standing' CHECK (status IN ('standing','sold','off')),
+  looked_at      TEXT NOT NULL DEFAULT '',   -- when a group was last looked for
+  created_at     TEXT NOT NULL,
+  updated_at     TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS lots_case ON lots(show_vendor_id, status);
+CREATE TABLE IF NOT EXISTS lot_cards (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  lot_id       INTEGER NOT NULL REFERENCES lots(id) ON DELETE CASCADE,
+  show_card_id INTEGER REFERENCES show_cards(id) ON DELETE SET NULL,
+  title        TEXT NOT NULL DEFAULT '',     -- for a sold lot whose card has left the case since
+  UNIQUE (lot_id, show_card_id)
+);
+CREATE INDEX IF NOT EXISTS lot_cards_card ON lot_cards(show_card_id);
+-- A group for a lot. asking: not everybody has answered. agreed: all said yes. held: the vendor holds the lot for them.
+CREATE TABLE IF NOT EXISTS lot_splits (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  lot_id      INTEGER NOT NULL REFERENCES lots(id) ON DELETE CASCADE,
+  size        INTEGER NOT NULL,
+  status      TEXT NOT NULL DEFAULT 'asking' CHECK (status IN ('asking','agreed','held','done','off')),
+  ended       TEXT NOT NULL DEFAULT '',      -- who or what ended it: 'person','vendor','lot','expired'
+  ended_text  TEXT NOT NULL DEFAULT '',
+  meet_day    TEXT NOT NULL DEFAULT '',
+  meet_minute INTEGER,
+  expires_at  TEXT NOT NULL,
+  created_at  TEXT NOT NULL,
+  updated_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS lot_splits_lot ON lot_splits(lot_id);
+CREATE UNIQUE INDEX IF NOT EXISTS lot_splits_one ON lot_splits(lot_id) WHERE status IN ('asking','agreed','held');
+CREATE TABLE IF NOT EXISTS lot_split_people (
+  split_id INTEGER NOT NULL REFERENCES lot_splits(id) ON DELETE CASCADE,
+  user_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  wanted   TEXT NOT NULL DEFAULT '[]',       -- lot_cards ids they were matched for, as JSON
+  answer   TEXT NOT NULL DEFAULT '' CHECK (answer IN ('','yes','no')),
+  PRIMARY KEY (split_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS lot_split_people_user ON lot_split_people(user_id);
+-- Who gets which card. No user: nobody has claimed it.
+CREATE TABLE IF NOT EXISTS lot_split_cards (
+  split_id       INTEGER NOT NULL REFERENCES lot_splits(id) ON DELETE CASCADE,
+  lot_card_id    INTEGER NOT NULL REFERENCES lot_cards(id) ON DELETE CASCADE,
+  user_id        INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  reservation_id INTEGER REFERENCES reservations(id) ON DELETE SET NULL,
+  PRIMARY KEY (split_id, lot_card_id)
+);
+CREATE INDEX IF NOT EXISTS lot_split_cards_card ON lot_split_cards(lot_card_id);
+CREATE INDEX IF NOT EXISTS lot_split_cards_user ON lot_split_cards(user_id);
+CREATE INDEX IF NOT EXISTS lot_split_cards_hold ON lot_split_cards(reservation_id);
+-- Every hold a split ever made, so that lists of holds can show the lot once.
+CREATE TABLE IF NOT EXISTS lot_holds (
+  reservation_id INTEGER PRIMARY KEY REFERENCES reservations(id) ON DELETE CASCADE,
+  split_id       INTEGER NOT NULL REFERENCES lot_splits(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS lot_holds_split ON lot_holds(split_id);
+-- "My X for your Y", inside a group. One offer per person at a time.
+CREATE TABLE IF NOT EXISTS lot_swaps (
+  split_id INTEGER NOT NULL REFERENCES lot_splits(id) ON DELETE CASCADE,
+  from_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  to_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  give     INTEGER NOT NULL REFERENCES lot_cards(id) ON DELETE CASCADE,
+  get      INTEGER NOT NULL REFERENCES lot_cards(id) ON DELETE CASCADE,
+  PRIMARY KEY (split_id, from_id)
+);
+CREATE INDEX IF NOT EXISTS lot_swaps_to ON lot_swaps(to_id);
+CREATE INDEX IF NOT EXISTS lot_swaps_give ON lot_swaps(give);
+CREATE INDEX IF NOT EXISTS lot_swaps_get ON lot_swaps(get);
+CREATE INDEX IF NOT EXISTS lot_swaps_from ON lot_swaps(from_id);
+-- "I'd take these, find me someone for the rest."
+CREATE TABLE IF NOT EXISTS lot_seekers (
+  lot_id     INTEGER NOT NULL REFERENCES lots(id) ON DELETE CASCADE,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (lot_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS lot_seekers_user ON lot_seekers(user_id);
+CREATE TABLE IF NOT EXISTS lot_seeker_cards (
+  lot_card_id INTEGER NOT NULL REFERENCES lot_cards(id) ON DELETE CASCADE,
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  PRIMARY KEY (lot_card_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS lot_seeker_cards_user ON lot_seeker_cards(user_id);
 `;

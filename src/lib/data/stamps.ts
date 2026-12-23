@@ -3,12 +3,13 @@
 //
 // Somebody signed out who scans a good code gets a claim: a signed note, kept in their own browser, saying which card and
 // when. It turns into a stamp once they have signed in. The code itself is never kept waiting.
-import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { getDb } from "@/lib/db";
 import { showPhase, type Clock } from "@/lib/format";
 import type { CaseEntry, Show } from "@/lib/types";
 import { CASE_SELECT, getCaseEntry } from "./case";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
+import { appSecret } from "./secrets";
 import { getShow } from "./shows";
 import { chunks, cleanIds, placeholders } from "./util";
 import { seenOnWalk } from "./walk";
@@ -40,14 +41,7 @@ const msOf = (at: Clock): number => {
   return Number.isNaN(t) ? Date.now() : t;
 };
 
-function secret(): string {
-  const db = getDb();
-  const read = () => (db.prepare("SELECT value FROM app_secrets WHERE name = 'stamps'").get() as { value: string } | undefined)?.value;
-  const have = read();
-  if (have) return have;
-  db.prepare("INSERT OR IGNORE INTO app_secrets (name, value) VALUES ('stamps', ?)").run(randomBytes(32).toString("hex"));
-  return read()!;
-}
+const secret = () => appSecret("stamps");
 const sign = (key: string, text: string): Buffer => createHmac("sha256", key).update(text).digest();
 
 function codeAt(key: string, showCardId: number, window: number): string {

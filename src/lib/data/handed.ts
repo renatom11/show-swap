@@ -50,6 +50,14 @@ export function stillTheirs(userId: number, source: string, key: string, inFile:
   return { copies, left: { handover_id: id, title, show_name, done_at, copies: inFile - copies } };
 }
 
+/** The keys stillTheirs has something to say about. */
+export function handedKeys(userId: number, source: string): Set<string> {
+  const rows = getDb()
+    .prepare("SELECT DISTINCT from_key AS k FROM handovers WHERE from_id = ? AND from_source = ? AND from_key <> '' AND status = 'done' AND filed = 0")
+    .all(userId, source) as { k: string }[];
+  return new Set(rows.map((r) => r.k));
+}
+
 /** For the import's preview: keys whose every copy in the file was handed over. Writes nothing. */
 export function handedOverKeys(userId: number, source: string, cards: readonly { dedupe_key: string; quantity: number }[]): Set<string> {
   const gone = new Map(

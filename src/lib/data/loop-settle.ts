@@ -4,6 +4,8 @@
 import { getDb } from "@/lib/db";
 import { showPhase, type Clock } from "@/lib/format";
 import type { CardLocation, Intent, ReservationStatus, Show, ShowCardStatus } from "@/lib/types";
+import { lotReason, lotTag } from "./lot-guard";
+import { settleLots } from "./lot-settle";
 import { notify } from "./notifications";
 import { declineReservation } from "./reservations";
 import { HOLDS_CARD, openToTrade, unavailableCollectionCards } from "./trades";
@@ -68,6 +70,8 @@ export function legProblem(loop: LoopRow, g: LegRow): string | null {
     if (g.sc_status === "sold" || g.sc_status === "traded") return `has been ${g.sc_status}`;
     if (g.location === "off_site" && !(agreed && packedUp(loop, g))) return "is not at the show";
     if (!agreed && !openToTrade(g.intent!)) return "is no longer up for trade";
+    const lot = agreed ? null : lotTag(g.show_card_id);
+    if (lot) return lotReason(lot);
     const holders = (
       db.prepare("SELECT DISTINCT requester_id AS id FROM reservations WHERE show_card_id = ? AND status = 'confirmed'").all(g.show_card_id) as { id: number }[]
     ).map((r) => r.id);
@@ -149,6 +153,7 @@ function settleAll(loops: readonly LoopRow[]): void {
 
 /** Something happened to these cards. Never throws. */
 export function settleLoops(cardIds: readonly number[]): void {
+  settleLots(cardIds); // lots and the groups splitting them live by the same events
   const found = new Map<number, LoopRow>();
   for (const ids of chunks(cleanIds(cardIds))) {
     const rows = getDb()

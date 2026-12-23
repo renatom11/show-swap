@@ -1,8 +1,10 @@
 // Barrel for the data layer: import { searchShow, NotAllowedError, ... } from "@/lib/data".
 export * from "./errors";
 export * from "./accounts";
+export * from "./sign-in-limit";
 export * from "./shows";
 export * from "./cards";
+export { matchImport, rowsByKey } from "./import-match";
 export * from "./lists";
 export * from "./vendors";
 export * from "./maps";
@@ -33,5 +35,8 @@ export * from "./hours";
 export * from "./called";
 export * from "./last-call";
 export * from "./handover";
+export * from "./lots";
+export * from "./taste";
+export * from "./eyes";
 export { HANDED_MESSAGE, handedOverIds, handedOverKeys, isHandedOver, type LeftOut } from "./handed";
 export { INTENTS, SOURCES, LOCATIONS, SHOW_CARD_STATUSES, tokenize, todayIso, nowIso, normalizeText } from "./util";

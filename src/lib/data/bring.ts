@@ -6,6 +6,7 @@ import { getDb } from "@/lib/db";
 import { cardTitle, showPhase, showToday, type Clock } from "@/lib/format";
 import type { Card, CardLocation, Show, ShowCardStatus } from "@/lib/types";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
+import { assertLoose, lotTag } from "./lot-guard";
 import { notify } from "./notifications";
 import { chunks, cleanIds, nowIso, placeholders } from "./util";
 
@@ -139,6 +140,7 @@ export function requestBring(userId: number, showCardId: number, visit: BringVis
     db.prepare("UPDATE bring_requests SET visit_day = ?, visit_time = ?, updated_at = ? WHERE id = ?").run(day, time, now, mine.id);
   } else {
     if (t.location !== "off_site") throw new ValidationError("Good news: this card is already coming to the show");
+    assertLoose([showCardId]);
     const open = db
       .prepare(
         `SELECT COUNT(*) AS n FROM bring_requests b JOIN show_cards sc ON sc.id = b.show_card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id
@@ -187,7 +189,7 @@ export function bringState(userId: number | null, showCardId: number, at?: Clock
     count: bringCount(showCardId, at),
     mine: userId === null ? null : getMyBring(userId, showCardId),
     days: visitDays(t, at),
-    open: t.location === "off_site" && (t.status === "available" || t.status === "reserved") && showPhase(t, at) !== "past" && !packedUp && userId !== t.vendor_id,
+    open: t.location === "off_site" && (t.status === "available" || t.status === "reserved") && showPhase(t, at) !== "past" && !packedUp && userId !== t.vendor_id && !lotTag(showCardId),
   };
 }
 

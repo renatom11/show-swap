@@ -34,10 +34,15 @@ import {
   setStory, stampCode, stampWithCode,
   getOverlap, getRegistration, showTable,
   recordLook, saveLastCall,
+  answerEyes, askEyes, setLooker,
+  getTaste, saveRound, warmUpDeck,
+  answerSplit, makeLot,
 } from "@/lib/data";
 import { loopKey } from "@/lib/data/loop-find";
 import { tx } from "@/lib/data/util";
-import { day, Demo, DEMO_EMAIL_DOMAIN, demoShow, demoUsers, LIVE_SHOW, SHOW_TIMEZONE, UPCOMING_SHOW } from "./kit";
+import { Learner, traitsOf } from "@/lib/taste";
+import { LOOK_PHOTO } from "./photos";
+import { day, Demo, DEMO_EMAIL_DOMAIN, demoShow, demoUsers, LIVE_SHOW, Missing, SHOW_TIMEZONE, UPCOMING_SHOW } from "./kit";
 
 export { DEMO_EMAIL_DOMAIN };
 
@@ -813,6 +818,33 @@ function lastCall(d: Demo): void {
   }
 }
 
+/** Second pairs of eyes: Casey offered to look and has one waiting at a stop, and has a finished look of their own to read. */
+function secondEyes(d: Demo): void {
+  const show = d.live;
+  const fan = d.user("fan");
+  d.step(() => setLooker(fan, show.id, true));
+  for (const [user, vendor, name, variant, question] of [
+    ["robin", "gridiron", "Tom Brady", "Star Rookie", "Is the blue border chipped anywhere?"], ["jo", "vintage", "Blaine's Charizard", "Holo 1st Edition", "Is the holo as cloudy as people say?"],
+  ]) {
+    d.step(() => {
+      const { id } = d.at(show, vendor, name, variant);
+      if (d.has("SELECT 1 FROM eyes_requests WHERE show_card_id = ?", id)) return;
+      askEyes(d.user(user), id, { items: ["centering", "slab", "surface"], question });
+    });
+  }
+  d.step(() => {
+    const { id } = d.at(show, "modern", "Gengar VMAX", "Alternate Art Secret");
+    if (d.has("SELECT 1 FROM eyes_requests WHERE show_card_id = ?", id)) return;
+    const request = askEyes(fan, id, { items: ["centering", "slab", "buy"], question: "Do the colors look faded?" });
+    // Sam said yes on the way past.
+    d.db.prepare("UPDATE eyes_requests SET looker_id = ?, taken_at = ? WHERE id = ?").run(d.user("sam"), new Date().toISOString(), request);
+    answerEyes(d.user("sam"), request, {
+      verdicts: { centering: "soso", slab: "good", buy: "good" }, note: "A hair high on the front, but the purple is deep and the slab has no marks.",
+      photos: [new Uint8Array(Buffer.from(LOOK_PHOTO, "base64"))],
+    });
+  });
+}
+
 interface Piece {
   /** Never reused and never renamed: it is what databases remember. */
   key: string;
@@ -821,6 +853,54 @@ interface Piece {
   release?: number;
   /** The live show moves forward by `days`: move the dates that belong to it. For everybody's rows at the show, visitors' too. */
   roll?(live: Show, upcoming: Show | undefined, days: number): void;
+}
+
+/** The warm-up: Casey has played at the live show, with a yes for old Pokemon holos and for Detroit players. */
+function warmUp(d: Demo): void {
+  d.step(() => {
+    const show = d.live, fan = d.user("fan");
+    if (getTaste(fan).length) return;
+    const { deck, least, most } = warmUpDeck(show.id, fan);
+    const learner = new Learner(deck);
+    while (learner.answers.length < most) {
+      const card = learner.next(deck, learner.answers.length >= least);
+      if (!card) break;
+      const t = traitsOf(card);
+      learner.answer(card, t.town.some((x) => x.label === "Detroit") || (t.era[0]?.key === "era:pokemon:old" && t.look.some((x) => x.key === "look:pokemon:holo")));
+    }
+    if (learner.answers.length) saveRound(fan, show.id, learner.answers.map((a) => ({ id: a.card.id, liked: a.liked })));
+  });
+}
+
+/** Two lots at Vintage Vault: one that wants Casey's yes to be split three ways, one whose two people wait for the vendor to hold it. */
+function lots(d: Demo): void {
+  const show = d.live;
+  const lot = (name: string, note: string, set_name: string, of: number, year: number, cards: [number: number, name: string][], wants: [user: string, query: string][], yes: string[]) => d.step(() => {
+    const vintage = d.user("vintage");
+    const rows = cards.map(([number, card]): ImportedCard => ({
+      name: card, set_name, card_number: `${number}/${of}`, year, variant: "Holo", category: "Pokemon", condition: "LP", grader: "", grade: "", cert_number: "", quantity: 1,
+      market_cents: null, image_url: "", notes: "", intent: "for_sale", external_id: `${set_name} ${number}`, dedupe_key: `demo-lot:${set_name}:${number}`,
+    }));
+    const ids = d.cards(vintage, "collectr", rows);
+    d.put(vintage, show.id, ids, F);
+    for (const [user, query] of wants) d.want(user, { query });
+    const inCase = new Map(getCase(getRegistration(vintage, show.id)!.id).map((e) => [e.id, e.show_card_id]));
+    const id = makeLot(vintage, show.id, { name, note, showCardIds: ids.flatMap((c) => inCase.get(c) ?? []) });
+    const split = d.db.prepare("SELECT id FROM lot_splits WHERE lot_id = ? AND status = 'asking'").get(id) as { id: number } | undefined;
+    if (!split) return;
+    const people = (d.db.prepare("SELECT user_id AS id FROM lot_split_people WHERE split_id = ?").all(split.id) as { id: number }[]).map((p) => p.id);
+    // A real visitor may be looking for the same cards. Example content does not ask them.
+    if (people.some((p) => !d.isDemo(p))) throw new Missing("a visitor would be asked");
+    d.db.prepare("UPDATE lot_splits SET expires_at = ? WHERE id = ?").run(new Date(Date.now() + 2 * 86_400_000).toISOString(), split.id);
+    for (const user of yes) if (people.includes(d.user(user))) answerSplit(d.user(user), split.id, true);
+  });
+  lot("Gym Heroes holos", "One to fourteen, from one binder. Not breaking it up.", "Gym Heroes", 132, 2000, [
+    [1, "Blaine's Moltres"], [2, "Brock's Rhydon"], [3, "Erika's Clefable"], [4, "Erika's Dragonair"], [5, "Erika's Vileplume"], [6, "Lt. Surge's Electabuzz"], [7, "Lt. Surge's Fearow"],
+    [8, "Lt. Surge's Magneton"], [9, "Misty's Seadra"], [10, "Misty's Tentacruel"], [11, "Rocket's Hitmonchan"], [12, "Rocket's Moltres"], [13, "Rocket's Scyther"], [14, "Sabrina's Gengar"],
+  ], [["fan", "erika gym heroes"], ["fan", "misty gym heroes"], ["modern", "rocket gym heroes"], ["gridiron", "surge gym heroes"]], ["modern", "gridiron"]);
+  lot("Giovanni and Koga holos", "Light play, all six together.", "Gym Challenge", 132, 2000, [
+    [5, "Giovanni's Gyarados"], [6, "Giovanni's Machamp"], [7, "Giovanni's Nidoking"], [8, "Giovanni's Persian"], [9, "Koga's Beedrill"], [10, "Koga's Ditto"],
+  ], [["modern", "giovanni gym challenge"], ["hoops", "koga gym challenge"]], ["modern", "hoops"]);
 }
 
 const shift = "strftime('%Y-%m-%dT%H:%M:%fZ', ";
@@ -878,6 +958,17 @@ const PIECES: Piece[] = [
     },
   },
   { key: "last-call", add: lastCall },
+  { key: "eyes", add: secondEyes },
+  { key: "warm-up", add: warmUp },
+  {
+    key: "lots", add: lots,
+    // Answers people are waiting for, and when groups meet at the table.
+    roll(live, _upcoming, days) {
+      const here = "lot_id IN (SELECT l.id FROM lots l JOIN show_vendors v ON v.id = l.show_vendor_id WHERE v.show_id = ?)";
+      getDb().prepare(`UPDATE lot_splits SET expires_at = ? WHERE status = 'asking' AND ${here}`).run(new Date(Date.now() + 2 * 86_400_000).toISOString(), live.id);
+      getDb().prepare(`UPDATE lot_splits SET meet_day = date(meet_day, ?) WHERE meet_day <> '' AND ${here}`).run(`+${days} days`, live.id);
+    },
+  },
 ];
 
 const remember = (key: string) => getDb().prepare("INSERT OR IGNORE INTO demo_pieces (key, at) VALUES (?, ?)").run(key, new Date().toISOString());

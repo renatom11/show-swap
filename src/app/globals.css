@@ -441,3 +441,12 @@
   background-image: repeating-radial-gradient(circle at 100% 0%, transparent 0 9px, rgb(23 64 122 / 0.055) 9px 10px),
     repeating-radial-gradient(circle at 0% 100%, transparent 0 11px, rgb(123 26 43 / 0.05) 11px 12px);
 }
+
+/* ---- The warm-up: the next card comes up from under the one that left ---- */
+@keyframes warm-in {
+  from { opacity: 0.4; transform: scale(0.94) translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+.warm-in {
+  animation: warm-in 0.22s ease-out both;
+}

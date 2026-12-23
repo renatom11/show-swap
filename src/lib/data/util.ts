@@ -1,6 +1,7 @@
 import { getDb } from "@/lib/db";
 import type { CardLocation, CardSource, Intent, ShowCardStatus } from "@/lib/types";
 import { settleBring } from "./bring";
+import { settleEyes } from "./eyes-settle";
 import { ValidationError } from "./errors";
 import { saleUndone } from "./handed";
 import { tellHolders } from "./leaving";
@@ -14,7 +15,7 @@ export const SHOW_CARD_STATUSES: readonly ShowCardStatus[] = ["available", "rese
 export { nowIso, todayIso } from "@/lib/format";
 import { nowIso, showToday, type Clock } from "@/lib/format";
 import { cardSearchText, normalizeText, type SearchableCard } from "@/lib/db/text";
-import { storeSlot } from "@/lib/db/setup";
+import { slotWriter } from "@/lib/db/setup";
 import { searchNeedles, tokenize } from "@/lib/search/match";
 
 export { normalizeText, tokenize };
@@ -58,11 +59,20 @@ export function chunks<T>(items: readonly T[], size = ID_CHUNK): T[][] {
 }
 
 /** Store the text a card is searched by. Call it after every write to a card's own fields. */
-export function indexCard(cardId: number, card?: SearchableCard): void {
+export function indexCard(cardId: number): void {
+  cardIndexer()(cardId);
+}
+/** The same for many cards: preparing a statement for each of 5,000 took most of an import's time. */
+export function cardIndexer(): (cardId: number, card?: SearchableCard) => void {
   const db = getDb();
-  const c = card ?? (db.prepare("SELECT * FROM cards WHERE id = ?").get(cardId) as SearchableCard);
-  db.prepare("INSERT OR REPLACE INTO card_search (card_id, text) VALUES (?, ?)").run(cardId, cardSearchText(c));
-  storeSlot(db, cardId, c);
+  const read = db.prepare("SELECT * FROM cards WHERE id = ?");
+  const put = db.prepare("INSERT OR REPLACE INTO card_search (card_id, text) VALUES (?, ?)");
+  const slot = slotWriter(db);
+  return (cardId, card) => {
+    const c = card ?? (read.get(cardId) as SearchableCard);
+    put.run(cardId, cardSearchText(c));
+    slot(cardId, c);
+  };
 }
 
 /**
@@ -145,8 +155,10 @@ export function applyShowCardStatus(
         closeOpenReservations(others, { confirmedTo: "declined" });
       }
       settleBring(others);
+      settleEyes(others);
     }
     settleBring([showCardId]);
+    settleEyes([showCardId]);
     settleLoops([cur.card_id]);
     return;
   }
