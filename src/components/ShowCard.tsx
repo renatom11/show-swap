@@ -50,10 +50,10 @@ export function ShowCard({ show, phase, vendor_count, card_count, href, children
     >
       <div
         aria-hidden="true"
-        className={cx("flex w-20 shrink-0 flex-col items-center justify-center py-4 md:w-24", phase === "past" ? "bg-sunken text-muted" : "felt")}
+        className={cx("flex w-[min(5rem,25vw)] shrink-0 flex-col items-center justify-center py-4 md:w-24", phase === "past" ? "bg-sunken text-muted" : "felt")}
       >
         <span className="text-sm leading-none font-bold">{start.month}</span>
-        <span className="type-number mt-1 text-5xl leading-none">{start.day}</span>
+        <span className="type-number mt-1 text-[min(3rem,15vw)] leading-none">{start.day}</span>
       </div>
       <div className="min-w-0 flex-1 p-4">
         <div className="flex flex-wrap-reverse items-start justify-between gap-x-3 gap-y-2">

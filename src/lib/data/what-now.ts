@@ -40,6 +40,8 @@ export interface WhatNow {
   /** What the other ways into the show hold for this person. Zero: nothing in particular. */
   has: {
     booths: number;
+    /** Those booths, as show_vendor ids, the next one first. A long walk has more of them than it lists. */
+    stops: number[];
     /** Trades around three or more people, and shared lots, that need their answer. */
     loops: number; splits: number;
     /** Cards here that their sets are missing. */
@@ -290,7 +292,7 @@ function afterwards(userId: number | null, show: Show, at: Clock, cards: number)
 export function whatNow(show: Show, userId: number | null, input: WhatNowInput = {}, at: Clock = new Date()): WhatNow {
   const phase = showPhase(show, at);
   const now = at instanceof Date ? at.getTime() : Date.parse(at);
-  const has: WhatNow["has"] = { booths: 0, loops: 0, splits: 0, holes: 0, called: 0, exhibits: countTrail(show.id), stamps: 0, canWarmUp: false, map: false, day: "" };
+  const has: WhatNow["has"] = { booths: 0, stops: [], loops: 0, splits: 0, holes: 0, called: 0, exhibits: countTrail(show.id), stamps: 0, canWarmUp: false, map: false, day: "" };
   const doors = input.doors !== undefined ? input.doors : doorsNow(show, at);
   const moment: Moment = { phase, now: phase === "live" ? minuteAt(show, at) : 0, left: doors?.state === "open" ? doors.left : null, here: "", base: `/shows/${show.slug}`, slug: show.slug };
   const passed = userId === null ? [] : (getDb().prepare("SELECT key, level, passed_at FROM what_now_passed WHERE user_id = ? AND show_id = ? AND passed_at > ?")
@@ -312,6 +314,7 @@ export function whatNow(show: Show, userId: number | null, input: WhatNowInput =
   const walk = getWalk(userId, show.id, at, input.called ?? calledCards(show, at));
   moment.here = walk.here;
   has.booths = walk.stops.length + walk.more;
+  has.stops = walk.stops.map((s) => s.show_vendor_id);
   has.called = walk.called;
   has.holes = walk.holes ?? holesHere(userId, show.id);
   const me = aboutMe(userId, show, new Date(now).toISOString());

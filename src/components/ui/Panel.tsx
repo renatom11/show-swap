@@ -36,7 +36,7 @@ export interface EmptyStateProps {
 export function EmptyState({ title, children, action, className }: EmptyStateProps) {
   return (
     <div className={cx("flex flex-col items-center rounded-xl border-2 border-dashed border-line-strong px-5 py-10 text-center", className)}>
-      <p className="type-title text-xl">{title}</p>
+      <p className="type-title max-w-full text-xl wrap-anywhere">{title}</p>
       {children && <div className="mt-2 max-w-md text-muted">{children}</div>}
       {action && <div className="mt-5 flex flex-wrap justify-center gap-3">{action}</div>}
     </div>

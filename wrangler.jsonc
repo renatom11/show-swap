@@ -2,6 +2,8 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "show-swap",
   "main": "./cf-worker.ts",
+  // Wrangler writes the Worker out with all its white space otherwise, and the free plan takes 3 MB. Names stay in the logs (keep_names).
+  "minify": true,
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "workers_dev": true,

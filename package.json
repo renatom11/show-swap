@@ -12,7 +12,8 @@
     "typecheck": "tsc --noEmit",
     "cf:build": "cross-env CF_BUILD=1 opennextjs-cloudflare build",
     "cf:dev": "npm run cf:build && wrangler dev",
-    "cf:deploy": "npm run cf:build && opennextjs-cloudflare deploy"
+    "cf:size": "node scripts/worker-size.mjs",
+    "cf:deploy": "npm run cf:build && npm run cf:size && opennextjs-cloudflare deploy"
   },
   "dependencies": {
     "better-sqlite3": "^13.2.0",

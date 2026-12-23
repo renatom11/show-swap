@@ -12,12 +12,11 @@ import { Instead } from "@/components/search/Instead";
 import { SearchForm } from "@/components/SearchForm";
 import { PhasePill } from "@/components/ShowCard";
 import { PocketSearch } from "@/components/pocket/PocketSearch";
-import { VendorCard } from "@/components/VendorCard";
 import { WalkButton } from "@/components/walk/WalkButton";
 import { Button, EmptyState, Panel } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
 import {
-  INTENTS, LOCATIONS, VALUE_SORTS, breaksAt, calledCards, doorsNow, getRegistration, opensOn, getShowBySlug, myOpenReports, nightLine, listShowCategories, listVendors, countLots, lotTags, meantAtShow, searchShowByTaste, searchShowPage, walkOverview, whatNow, type ValueSort,
+  INTENTS, LOCATIONS, VALUE_SORTS, boothsLiked, breaksAt, calledCards, doorsNow, getRegistration, opensOn, getShowBySlug, myOpenReports, nightLine, listShowCategories, listVendors, countLots, lotTags, meantAtShow, searchShowByTaste, searchShowPage, walkOverview, whatNow, type ValueSort,
 } from "@/lib/data";
 import { linkPreview } from "@/app/_lib/preview";
 import { pictureAlt } from "@/lib/data";
@@ -36,6 +35,7 @@ import { refreshPricesLater } from "../../_lib/prices";
 import { ChipRow, type Chip } from "../_components/Chips";
 import { whatNowView } from "../../_lib/whatNow";
 import { WaysIn, organizerWays, waysIn } from "./_components/WaysIn";
+import { VendorList } from "./_components/VendorList";
 import { WhatNow } from "./_components/WhatNow";
 import { InviteVendors } from "./_components/InviteVendors";
 import { SearchMap } from "./map/SearchMap";
@@ -136,6 +136,10 @@ export default async function ShowPage({ params, searchParams }: Props) {
   // The best next thing for this person, and what the other ways into the show hold for them.
   const next = searching ? null : whatNow(show, user?.id ?? null, { hasTaste: likes, called, doors });
   const ways = next ? waysIn({ base, slug: show.slug, phase, has: next.has, hasTaste: likes, called: called.length, left: doors?.left ?? null, lots: lotsHere, registered: Boolean(registration), night: nightLine(show, user?.id ?? null) }) : [];
+
+  // The vendors with something for this person come first in the list, which is long at a big show.
+  const walkTo = next?.has.stops ?? [];
+  const first = walkTo.length ? walkTo : likes && !searching ? boothsLiked(taste, show.id) : [];
 
   // Somebody standing in the hall knows what the show is: on a phone those words make room for the answer and move into the list.
   const settled = phase === "live" && user !== null;
@@ -337,22 +341,12 @@ export default async function ShowPage({ params, searchParams }: Props) {
           <>
             <section aria-labelledby="vendors-title">
               <h2 id="vendors-title" className="type-title mb-3 text-xl md:text-2xl">{copy.vendors}</h2>
-              <ul className="panel-grid">
-                {vendors.map((v) => (
-                  <li key={v.id} className="flex">
-                    <VendorCard
-                      name={v.name}
-                      booth={v.booth}
-                      blurb={v.blurb || v.bio}
-                      card_count={v.card_count}
-                      floor_count={v.on_floor_count}
-                      away={away.get(v.id)}
-                      href={`${base}/vendors/${v.id}`}
-                      className="flex-1"
-                    />
-                  </li>
-                ))}
-              </ul>
+              <VendorList
+                slug={show.slug}
+                vendors={vendors.map((v) => ({ id: v.id, name: v.name, booth: v.booth, blurb: v.blurb || v.bio, card_count: v.card_count, floor_count: v.on_floor_count, away: away.get(v.id) }))}
+                first={first}
+                why={walkTo.length ? "The booths on your walk come first." : "Vendors whose cards you said yes to come first."}
+              />
             </section>
 
             <section aria-labelledby="cards-title" className="mt-10 md:mt-14">

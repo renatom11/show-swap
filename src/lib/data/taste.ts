@@ -280,6 +280,19 @@ export function searchShowByTaste(answers: readonly Answer[], showId: number, fi
   return { entries, values: marketValues(entries.map((e) => e.id)), total: all.length };
 }
 
+/** Whose cards at this show got a yes, the most first: show_vendor ids. Only what they said, so it costs one small query. */
+export function boothsLiked(answers: readonly KeptAnswer[], showId: number): number[] {
+  const liked = answers.filter((a) => a.liked && a.show_id === showId).map((a) => a.card.id);
+  if (!liked.length) return [];
+  return (getDb()
+    .prepare(
+      `SELECT sc.show_vendor_id AS id FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id
+       WHERE sc.id IN (SELECT value FROM json_each(?)) AND sv.show_id = ? AND sv.removed_at = '' AND sc.status IN ('available','reserved') AND sc.location <> 'off_site'
+       GROUP BY sc.show_vendor_id ORDER BY COUNT(*) DESC, sc.show_vendor_id`,
+    )
+    .all(JSON.stringify(liked), showId) as { id: number }[]).map((r) => r.id);
+}
+
 /** For a visitor at one booth whose lists say nothing about it: up to three cards there of the kind they said yes to. */
 export function tasteAtBooth(answers: readonly Answer[], showId: number, showVendorId: number, viewerId: number | null): CaseEntry[] {
   if (!answers.some((a) => a.liked)) return [];

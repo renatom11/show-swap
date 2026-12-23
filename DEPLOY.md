@@ -110,6 +110,27 @@ npm run cf:deploy
 
 The database is kept, and new columns are added to it by themselves.
 
+## The size of the Worker
+
+Cloudflare's free plan takes a Worker of at most 3 MB after compression (3,072
+KiB); Workers Paid takes 10 MB. `npm run cf:deploy` measures it before it
+uploads: it warns above 2,800 KiB and stops above 3,072. To only measure, after
+`npm run cf:build`:
+
+```bash
+npm run cf:size
+```
+
+What keeps it small:
+
+- `"minify": true` in `wrangler.jsonc`.
+- The data layer, the prices and the big tables are in it once. Next would put
+  a copy into the bundle of the pages and one into that of the route handlers,
+  next to the one `cf-worker.ts` uses. `src/lib/once` and the aliases in
+  `next.config.ts` do this; `src/lib/once/shared.test.ts` guards it.
+- `turbopackChunking` in `next.config.ts` keeps Next from repeating small
+  modules in many files.
+
 ## See the logs
 
 ```bash

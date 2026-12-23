@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { importOf, SHARED } from "./src/lib/once/shared";
 import { contentSecurityPolicy } from "./src/lib/photo-hosts";
 import { PERMISSIONS_POLICY, SCAN_DIR, SCAN_POLICY } from "./src/lib/scan/files";
 
@@ -31,6 +32,9 @@ const nextConfig: NextConfig = {
     ],
   }],
   serverExternalPackages: cloudflare ? [] : ["better-sqlite3"],
+  // Next puts small modules into several chunks, so that a page loads fewer files. In a Worker everything is one file, and the copies only
+  // take room: about 140 KB of the 3 MB.
+  experimental: cloudflare ? { turbopackChunking: { minServerChunkSize: 0, maxMergeServerChunkSize: 1 } } : {},
   turbopack: {
     resolveAlias: cloudflare ? {
       "better-sqlite3": "./src/lib/db/no-native.ts",
@@ -39,6 +43,7 @@ const nextConfig: NextConfig = {
         ["search/data/species", "words"], ["search/data/species-asian", "words"], ["search/data/real-words", "words"],
         ["day-art/type", "day-type"], ["post-art/type", "post-type"],
       ].map(([file, once]) => [`@/lib/${file}`, { browser: `./src/lib/${file}.ts`, default: `./src/lib/once/${once}.ts` }])),
+      ...Object.fromEntries(Object.entries(SHARED).map(([file, once]) => [importOf(file), { browser: `./src/lib/${file}`, default: `./src/lib/${once}` }])),
     } : {},
     rules: {
       "*.css": {

@@ -172,8 +172,8 @@ function Found({ hit, scene, children }: { hit: Hit; scene: Scene; children: Rea
   const table = scene.tables[hit.at];
   const name = scene.show && card.id ? <Link href={`/shows/${scene.show.slug}/cards/${card.id}`} prefetch={false} className="underline decoration-line-strong decoration-2 underline-offset-4 hover:decoration-ink">{card.name}</Link> : card.name;
   return (
-    <div className="on-surface flex h-[11.5rem] overflow-hidden rounded-xl bg-surface">
-      <div className="relative w-29 shrink-0 overflow-hidden bg-sunken" aria-hidden="true">
+    <div className="on-surface flex min-h-[11.5rem] overflow-hidden rounded-xl bg-surface">
+      <div className="relative w-[min(7.25rem,33vw)] shrink-0 overflow-hidden bg-sunken" aria-hidden="true">
         <div className={cx("absolute inset-x-3 top-2.5", card.hidden ? "card-up" : "card-lit")}>
           <CardFace card={{ ...card, image_url: "" }} />
         </div>

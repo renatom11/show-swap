@@ -6,7 +6,7 @@ import { showToday } from "@/lib/format";
 import { Learner, traitsOf, type TasteCard } from "@/lib/taste";
 import type { CardLocation, Show, User } from "@/lib/types";
 import {
-  MAX_ANSWERS, addCardsToCase, canWarmUp, carryTaste, createShow, createWant, forgetAnswer, forgetTaste, getCase, getRegistration, getTaste, hasNoWants, leaveShow, listNotifications,
+  MAX_ANSWERS, addCardsToCase, boothsLiked, canWarmUp, carryTaste, createShow, createWant, forgetAnswer, forgetTaste, getCase, getRegistration, getTaste, hasNoWants, leaveShow, listNotifications,
   readAnswers, registerForShow, removeFromCase, saveImport, saveRound, saveShowMap, searchShow, searchShowByTaste, setLocation, setStatus, tasteAtBooth, tasteOf, updateCard, warmUpDeck, warmUpResult, warmUpShow,
   type AnswerRef,
 } from ".";
@@ -299,5 +299,21 @@ describe("their kind first", () => {
     expect(tasteAtBooth(taste, show.id, reg(vault), fan.id)).toHaveLength(3);
     expect(tasteAtBooth(taste, show.id, reg(hoops), fan.id)).toEqual([]);
     expect(tasteAtBooth(taste.map((a) => ({ ...a, liked: false })), show.id, reg(vault), fan.id)).toEqual([]);
+  });
+});
+
+describe("whose cards they said yes to", () => {
+  it("names the vendors, the most first, by cards still to be had at this show", () => {
+    const next = makeShow("Next Show", 30);
+    const there = fill(vault, next, "Z9", [holo("Zapdos")]);
+    const said = (ids: number[], liked = true) => readAnswers(ids.map((id) => ({ id, liked })));
+    expect(boothsLiked([], show.id)).toEqual([]);
+    expect(boothsLiked(said([at.Charizard], false), show.id)).toEqual([]);
+    const yes = said([at["Luka Doncic"], at.Charizard, at.Gengar, there.Zapdos]);
+    const [v, h] = [vault, hoops].map((u) => getRegistration(u.id, show.id)!.id);
+    expect(boothsLiked(yes, show.id)).toEqual([v, h]);
+    setStatus(hoops.id, at["Luka Doncic"], "sold");
+    setLocation(vault.id, at.Gengar, "off_site");
+    expect(boothsLiked(yes, show.id)).toEqual([v]);
   });
 });

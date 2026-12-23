@@ -152,6 +152,8 @@
     background: var(--bg);
     color: var(--ink);
     font-family: var(--font-sans);
+    /* A word longer than its line, as somebody may type into a search, breaks instead of pushing the page sideways. */
+    overflow-wrap: break-word;
   }
   :focus-visible {
     outline: 3px solid var(--focus);

@@ -7,7 +7,7 @@ import type * as Real from "@/lib/search/data/real-words";
 import type * as Species from "@/lib/search/data/species";
 import type * as Asian from "@/lib/search/data/species-asian";
 
-export interface Once { words: typeof Asian & typeof Real & typeof Species; day: typeof Day; post: typeof Post }
+export interface Once { words: typeof Asian & typeof Real & typeof Species; day: typeof Day; post: typeof Post; lib: Record<string, unknown> }
 
 export function take<K extends keyof Once>(what: K): Once[K] {
   const once = (globalThis as { showswapOnce?: Once }).showswapOnce;
