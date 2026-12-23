@@ -1,12 +1,14 @@
 // The service worker, as text, served by src/app/sw.js/route.ts. What it may do is kept to three things:
 //   1. When a page cannot be loaded, show the saved-copy page (src/app/pocket) instead of the browser's error.
 //   2. Serve that page's own scripts and styles, which have a hash of their content in their name.
+//      The same for the QR reader of the scanning screens, which those screens keep after its first use (src/components/scan/reader.ts).
 //   3. Remove what older builds left behind.
 // It never stores a page somebody visited, an answer to a POST or a server action, an RSC payload, or anything from /api. The only page
 // it stores is fetched without cookies, so there is nobody's name in it. Every page goes to the network first.
 //
 // A deploy changes BUILD, so browsers see a new script, install it at once and drop the old page. removalScript is the kill switch:
 // with SHOWSWAP_OFFLINE=off the same address serves it, and a browser that checks for updates takes the worker and its data off.
+import { SCAN_CACHE, SCAN_DIR } from "@/lib/scan/files";
 import { CACHE_PREFIX, POCKET_PATH, SHELL_CACHE, SHELL_HEADER, SHELL_PATH, SHOWS_CACHE, showUrl } from "./names";
 
 /** With a copy on the phone, a page that has not begun to answer after this long is not waited for. */
@@ -95,6 +97,8 @@ self.addEventListener("fetch", (event) => {
   if (request.mode === "navigate") event.respondWith(page(request, url));
   else if (url.pathname.startsWith("/_next/static/")) {
     event.respondWith(caches.open(SHELL).then((cache) => cache.match(request.url)).catch(() => undefined).then((hit) => hit || fetch(request)));
+  } else if (url.pathname.startsWith(${JSON.stringify(`${SCAN_DIR}/`)})) {
+    event.respondWith(caches.open(${JSON.stringify(SCAN_CACHE)}).then((cache) => cache.match(url.pathname)).catch(() => undefined).then((hit) => hit || fetch(request)));
   }
 });
 `;

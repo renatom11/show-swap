@@ -16,6 +16,7 @@ export * from "./trades";
 export * from "./notifications";
 export * from "./wants";
 export * from "./walk";
+export * from "./crowd";
 export * from "./asks";
 export { askLabel, parseAsk } from "./ask-text";
 export * from "./loops";
@@ -48,3 +49,4 @@ export { HANDED_MESSAGE, handedOverIds, handedOverKeys, isHandedOver, type LeftO
 export { INTENTS, SOURCES, LOCATIONS, SHOW_CARD_STATUSES, tokenize, todayIso, nowIso, normalizeText } from "./util";
 export * from "./away";
 export * from "./what-now";
+export * from "./scan";

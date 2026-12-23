@@ -7,6 +7,7 @@ import {
   INTENTS, LOCATIONS, ValidationError, addCardsToCase, addCardsToList, bulkDeleteCards, bulkSetIntent, createCard,
   cardIdsInCase, createList, deleteCard, getShow, listMyCards, updateCard, type CardInput,
 } from "@/lib/data";
+import type { Card } from "@/lib/types";
 import { refreshPrices } from "@/lib/pricing";
 import { refreshPricesLater } from "../_lib/prices";
 import { plural } from "@/components/format";
@@ -182,15 +183,19 @@ function readCard(form: FormData): CardInput {
 export async function saveCard(cardId: number | null, _prev: CardFormState, form: FormData): Promise<CardFormState> {
   const user = await getCurrentUser();
   if (!user) return { error: SIGNED_OUT.message, values: typed(form) };
+  let card: Card;
   try {
     const input = readCard(form);
-    const card = cardId === null ? createCard(user.id, input) : updateCard(user.id, toId(cardId) ?? 0, input);
+    card = cardId === null ? createCard(user.id, input) : updateCard(user.id, toId(cardId) ?? 0, input);
     // New details can change what the sources say the card goes for.
     refreshPricesLater([card.id]);
   } catch (e) {
     return { error: failure(e).message, values: typed(form) };
   }
   refresh();
+  // It was read off a slab at a show: back to the scanner, with the new card on it.
+  const scan = str(form.get("scan"), 100);
+  if (cardId === null && /^[a-z0-9-]+$/.test(scan)) redirect(`/my-shows/${scan}/scan?added=${card.id}`);
   redirect(cardId === null ? "/cards?saved=added" : "/cards?saved=updated");
 }
 

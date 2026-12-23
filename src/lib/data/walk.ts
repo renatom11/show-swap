@@ -13,6 +13,7 @@ import type { Card, CardLocation, CaseEntry, Intent, Reservation, Show, ShowCard
 import { breaksAt, noteCame, reminded, type BoothBreak } from "./away";
 import { calledCards, matchCalled, type CalledCard } from "./called";
 import { getCaseEntry } from "./case";
+import { crowdFor, noteRoute } from "./crowd";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { doorsNow, opensOn } from "./hours";
 import { loopOutcome, loopStops, type LoopStop } from "./loops";
@@ -128,6 +129,8 @@ export interface Walk {
   holes: number | null;
   /** Why the order is not the shortest: "Vintage Vault is back about 2:15, so you’ll see Paldea Pulls first." */
   note: string | null;
+  /** The same for a full aisle: "Aisle C is packed right now, so you’ll do rows F and G first." (./crowd) */
+  crowd_note: string | null;
   /** The person stands at a table nobody is at. */
   empty: { stop: WalkStop; away: BoothBreak; reminded: boolean; instead: WalkInstead | null } | null;
   /** The booth they are on their way to is empty. It stays the next one until they say otherwise. */
@@ -503,7 +506,7 @@ export function getWalk(userId: number, showId: number, at: Clock = new Date(), 
   const day = phase === "live" ? today : show.starts_on;
   const now = phase === "live" ? minuteAt(show, at) : null;
   const map = getShowMap(showId);
-  const empty: Walk = { phase, day, map, start: null, here: "", stops: [], done: [], total: 0, more: 0, gone: [], aside: [], bring: [], called: 0, holes: null, note: null, empty: null, left: null };
+  const empty: Walk = { phase, day, map, start: null, here: "", stops: [], done: [], total: 0, more: 0, gone: [], aside: [], bring: [], called: 0, holes: null, note: null, crowd_note: null, empty: null, left: null };
   if (phase === "past") return empty;
 
   const { reasons, marks, aside, called, holes } = collect(userId, show, day, at, lastCall);
@@ -540,11 +543,14 @@ export function getWalk(userId: number, showId: number, at: Clock = new Date(), 
   const byId = new Map(drafts.map((d) => [d.id, d]));
   const breaks = phase === "live" ? breaksAt(show, at) : new Map<number, BoothBreak>();
   const isAway = drafts.some((d) => breaks.has(d.id));
-  /** `wait`: with the empty tables as they are. False: as if everybody were there. */
-  const route = (wait: boolean, pin: number | null) => {
+  const traffic = phase === "live" && drafts.length > 1 ? crowdFor(userId, show, map, at) : null;
+  let crowdNote: string | null = null;
+  /** `wait`: with the empty tables as they are. False: as if everybody were there. `round`: may go round full aisles. */
+  const route = (wait: boolean, pin: number | null, round = false) => {
     const plan = map && planRoute({
       map, here: here || (state?.here === ENTRANCE ? null : own) || null, now: start, first: pin, last: skips,
       stops: drafts.map((d) => ({ id: d.id, booths: d.labels, window: d.time?.window, back: wait ? breaks.get(d.id)?.minute : null })),
+      crowd: round && traffic ? traffic.crowd(drafts.map((d) => ({ id: d.id, booths: d.labels })), given, start, (line) => { crowdNote = line; }) : null,
     });
     let rest = plan ? plan.unreachable : drafts.map((d) => d.id);
     if (wait && rest.some((id) => breaks.has(id))) {
@@ -559,7 +565,15 @@ export function getWalk(userId: number, showId: number, at: Clock = new Date(), 
     ];
     return { plan, order };
   };
-  const { plan, order } = route(true, first ?? null);
+  // The order they have been given stays as it is while they walk: what they said last (writeDues), or before that what they were shown.
+  const given = !traffic ? [] : state
+    ? (db
+        .prepare("SELECT d.show_vendor_id AS id FROM walk_dues d JOIN show_vendors sv ON sv.id = d.show_vendor_id WHERE d.user_id = ? AND sv.show_id = ? AND d.left_at <> 'demo' ORDER BY d.due_at")
+        .all(userId, showId) as { id: number }[]).map((r) => r.id)
+    : traffic.order ?? [];
+  // Shown a route and not tapped anything: on the way to its first stop, unless nobody is there or a time has come up since.
+  const sent = !state && traffic?.first != null && byId.has(traffic.first) && !breaks.has(traffic.first) && !drafts.some((d) => d.time && !given.includes(d.id)) ? traffic.first : null;
+  const { plan, order } = route(true, first ?? sent, true);
   const legs = new Map(plan?.legs.map((l) => [l.id, l]));
 
   const doneBy = groupByVendor([...marks.values()].filter((m) => m.done_at), () => 0).get(0) ?? [];
@@ -589,6 +603,12 @@ export function getWalk(userId: number, showId: number, at: Clock = new Date(), 
     };
   });
 
+  if (traffic && !state && plan) {
+    const ahead = plan.legs.filter((l) => !skips.includes(l.id));
+    const minutes = new Map(arrivals(ahead.map((l) => ({ id: l.id, squares: Math.max(0, l.path.length - 1), from: byId.get(l.id)!.time?.window.from ?? null })), start).map((a) => [a.id, a.minute]));
+    traffic.hand(ahead.map((l) => ({ id: l.id, booths: byId.get(l.id)!.labels, minute: minutes.get(l.id)! })), order);
+  }
+
   const current = new Set(drafts.flatMap((d) => d.reasons.filter((r) => r.pulls).map((r) => r.entry.show_card_id)));
   const listed = new Set(reasons.map((r) => r.entry.show_card_id));
   const seen = db.prepare("SELECT * FROM walk_seen WHERE user_id = ? AND show_id = ? ORDER BY title").all(userId, showId) as {
@@ -617,9 +637,11 @@ export function getWalk(userId: number, showId: number, at: Clock = new Date(), 
     const instead = (id: number): WalkInstead => ({ show_vendor_id: id, vendor_name: nameOf(id), booth: stopOf.get(id)!.booth, steps: steps?.(byId.get(id)!.labels) ?? null });
 
     const plain = route(false, first ?? null).order;
+    // What a full aisle moved is not the break's doing.
+    const waited = plan?.plain ?? order;
     for (const id of plain) {
       if (!breaks.has(id) || skips.includes(id)) continue;
-      const sooner = order.slice(0, order.indexOf(id)).find((o) => plain.indexOf(o) > plain.indexOf(id));
+      const sooner = order.slice(0, order.indexOf(id)).find((o) => plain.indexOf(o) > plain.indexOf(id) && waited.indexOf(o) < waited.indexOf(id));
       if (sooner === undefined) continue;
       out.note = `${nameOf(id)} is back about ${breaks.get(id)!.about}, ${sooner === order[0] ? `so you’ll see ${nameOf(sooner)} first` : `so ${nameOf(sooner)} comes before them`}.`;
       break;
@@ -638,7 +660,7 @@ export function getWalk(userId: number, showId: number, at: Clock = new Date(), 
     return out;
   }
   return {
-    phase, day, map, start: plan?.start ?? null, here, stops, done, total: done.length + stops.length, more, gone, aside, called, holes, ...detours(),
+    phase, day, map, start: plan?.start ?? null, here, stops, done, total: done.length + stops.length, more, gone, aside, called, holes, crowd_note: crowdNote, ...detours(),
     // A card in two proposals is carried once, for the surer one.
     bring: bring.filter((b, i) => bring.findIndex((o) => o.name === b.name) === i),
   };
@@ -801,14 +823,18 @@ export function goNext(userId: number, showId: number, showVendorId: number, at:
 
 /** Squares between two booths when the map does not say. */
 const SOME_WAY = 30;
-/** About when this walk gets to each booth, for the vendors to know how many are coming (./away). `left`: when the person set off. */
-function writeDues(userId: number, walk: Walk, showId: number, show: Show, left: Date): void {
+/** About when this walk gets to each booth, for the vendors to know how many are coming (./away). `left`: when the person set off, `at`: now. */
+function writeDues(userId: number, walk: Walk, showId: number, show: Show, left: Date, at: Date = left): void {
   const db = getDb();
   db.prepare("DELETE FROM walk_dues WHERE user_id = ? AND show_vendor_id IN (SELECT id FROM show_vendors WHERE show_id = ?)").run(userId, showId);
   const add = db.prepare("INSERT INTO walk_dues (user_id, show_vendor_id, left_at, due_at) VALUES (?, ?, ?, ?)");
   const from = minuteAt(show, left);
+  const due = (minute: number) => left.getTime() + (minute - from) * 60_000;
   const ahead = walk.stops.filter((s) => !s.skipped).map((s) => ({ id: s.show_vendor_id, squares: s.on_map ? Math.max(0, s.path.length - 1) : SOME_WAY, from: s.not_before }));
-  for (const { id, minute } of arrivals(ahead, from)) add.run(userId, id, left.toISOString(), new Date(left.getTime() + (minute - from) * 60_000).toISOString());
+  const times = arrivals(ahead, from);
+  for (const { id, minute } of times) add.run(userId, id, left.toISOString(), new Date(due(minute)).toISOString());
+  const booths = new Map(walk.stops.map((s) => [s.show_vendor_id, s.booth]));
+  noteRoute(showId, userId, walk.here, times.map((t) => ({ booths: booths.get(t.id)!, at: due(t.minute) })), at.getTime());
 }
 
 function clearSkips(userId: number, showId: number): void {
@@ -912,7 +938,7 @@ export function rememberWalk(userId: number, showId: number, at: Clock = new Dat
   tx(() => {
     // Under way, and the route is another one than when they set off.
     const show = getShow(showId)!;
-    if (under.at && walk.phase === "live" && showToday(show.timezone, under.at) === walk.day) writeDues(userId, walk, showId, show, new Date(under.at));
+    if (under.at && walk.phase === "live" && showToday(show.timezone, under.at) === walk.day) writeDues(userId, walk, showId, show, new Date(under.at), new Date(at));
     for (const s of walk.stops) {
       for (const i of s.items) {
         if (i.reason === "offer") continue;

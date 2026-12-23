@@ -230,6 +230,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
               placeholder="Card, player, set, grade…"
               defaultValue={q}
               hidden={hiddenParams}
+              scanHref={phase === "live" ? `${base}/scan` : undefined}
               className="mt-5 max-w-2xl text-xl [&_label]:type-title"
             />
           </PocketSearch>

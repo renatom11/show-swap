@@ -9,6 +9,8 @@ import { cx } from "@/components/cx";
 import { FloorMapView } from "@/components/floormap/FloorMapView";
 import { mapVendors } from "@/components/floormap/vendors";
 import { cardGradeLine, cardSetLine, dateParts, formatDateRange, plural } from "@/components/format";
+import { ScanLink } from "@/components/scan/ScanLink";
+import { ShowScan, slabsOf } from "@/components/scan/ShowScan";
 import { SearchIcon } from "@/components/icons";
 import { LotTagLine } from "@/components/lots/LotTagLine";
 import { MarketValue } from "@/components/MarketValue";
@@ -137,8 +139,9 @@ export function ShowView({ copy, mine, base, query, from, go }: ViewProps) {
               <SearchIcon className="pointer-events-none absolute top-1/2 left-3.5 size-5 -translate-y-1/2 text-muted" />
               <input
                 id="pocket-q" type="search" name="q" value={text} onChange={(e) => type(e.target.value)} placeholder="Card, player, set, grade…" enterKeyHint="search" autoComplete="off"
-                className="h-14 w-full rounded-lg border-2 border-line-strong bg-surface pr-3 pl-11 text-base text-ink placeholder:text-muted hover:border-ink md:text-lg"
+                className="h-14 w-full rounded-lg border-2 border-line-strong bg-surface pr-16 pl-11 sm:pr-24 text-base text-ink placeholder:text-muted hover:border-ink md:text-lg"
               />
+              <ScanLink href={`${base}/scan`} small />
             </span>
           </form>
           {!searching && phase !== "past" && mine?.stops[0] && (
@@ -308,6 +311,17 @@ export function CardView(props: ViewProps & { id: number }) {
           {!gone && <NeedsSignal>{card.lot ? "Splitting the lot with others needs" : "Asking for a hold and messaging the vendor need"} signal.{isHere(card) && " Without it, walk over and ask."}</NeedsSignal>}
         </div>
       </div>
+    </div>
+  );
+}
+
+export function ScanView({ copy, base, go }: ViewProps) {
+  const slabs = useMemo(() => slabsOf(copy), [copy]);
+  return (
+    <div className="page max-w-2xl!">
+      <Back href={base}>{copy.show.name}</Back>
+      <h1 className="type-display mb-3 text-2xl md:text-4xl">Point at a slab</h1>
+      <ShowScan slug={copy.show.slug} go={(href) => go(href)} slabs={slabs} />
     </div>
   );
 }

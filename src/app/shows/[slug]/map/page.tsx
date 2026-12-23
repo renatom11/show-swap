@@ -7,8 +7,10 @@ import { mapVendors } from "@/components/floormap/vendors";
 import { plural } from "@/components/format";
 import { SearchForm } from "@/components/SearchForm";
 import { Button, EmptyState, PageHeader } from "@/components/ui";
+import { AutoRefresh } from "@/app/inbox/_components/AutoRefresh";
 import { getCurrentUser } from "@/lib/auth";
-import { breaksAt, getShowBySlug, getShowMap, listVendors } from "@/lib/data";
+import { MIN_CROWD } from "@/lib/crowd";
+import { breaksAt, crowdOn, getShowBySlug, getShowMap, listVendors } from "@/lib/data";
 import { LANDMARKS, boothIndex, isNoBooth, matchBooths } from "@/lib/floormap";
 import { sweepBreaksLater } from "../../../_lib/away";
 import { one } from "../../../_lib/form";
@@ -56,6 +58,7 @@ export default async function ShowMapPage({ params, searchParams }: Props) {
   const away = breaksAt(show);
   if (away.size) sweepBreaksLater(show.id);
   const { byBooth, offMap } = mapVendors(map, listVendors(show.id), away);
+  const crowd = crowdOn(show, map);
   const asked = one((await searchParams).booth).slice(0, 40);
   const [initial] = asked ? matchBooths(asked, boothIndex(map.booths.map((b) => b.label))) : [];
   const filled = map.booths.filter((b) => byBooth[b.label]?.length);
@@ -70,7 +73,18 @@ export default async function ShowMapPage({ params, searchParams }: Props) {
       />
       <SearchForm action={base} label="Which booths have your card?" placeholder="Card, player, set, grade…" className="mb-5 max-w-2xl" />
       {/* A new ?booth= starts the map over at that booth. */}
-      <FloorMapView key={initial ?? ""} map={map} vendors={byBooth} initial={initial} base={base} />
+      <FloorMapView key={initial ?? ""} map={map} vendors={byBooth} crowd={crowd?.areas} initial={initial} base={base} />
+      {crowd && (
+        <section aria-labelledby="crowd-title" className="mt-4">
+          <h2 id="crowd-title" className="type-title text-lg">{crowd.lines.length ? "Where it is full" : "Room in every aisle"}</h2>
+          {crowd.lines.map((l) => <p key={l} className="leading-snug wrap-anywhere">{l}</p>)}
+          <p className="mt-1 text-sm text-muted">
+            An estimate from the stops people tick off on their walks, renewed every ten minutes. Nobody’s phone is located, and an aisle is marked only when at least {MIN_CROWD} people are in it.{" "}
+            <Link href={`${base}/walk`} className="font-bold text-ink underline underline-offset-4">Your walk goes round full aisles</Link> when that costs few extra steps.
+          </p>
+          <AutoRefresh everyMs={300_000} />
+        </section>
+      )}
 
       <section aria-labelledby="booths-title" className="mt-10">
         <h2 id="booths-title" className="type-title text-xl md:text-2xl">Booth by booth</h2>

@@ -42,6 +42,7 @@ import {
 import { loopKey } from "@/lib/data/loop-find";
 import { tx } from "@/lib/data/util";
 import { Learner, traitsOf } from "@/lib/taste";
+import { aisles } from "./aisles";
 import { LOOK_PHOTO } from "./photos";
 import { day, Demo, DEMO_EMAIL_DOMAIN, demoShow, demoUsers, LIVE_SHOW, Missing, SHOW_TIMEZONE, UPCOMING_SHOW } from "./kit";
 
@@ -930,6 +931,20 @@ function reported(d: Demo): void {
   });
 }
 
+/**
+ * Pointing at a slab: two of Vintage Vault's that are not in the case. One has its cert number (the scanner offers to add it), the other
+ * came from a file without one ("I have it already, without its number").
+ */
+function slabs(d: Demo): void {
+  d.step(() => {
+    const slab = (name: string, set_name: string, card_number: string, grade: string, cert_number: string): ImportedCard => ({
+      name, set_name, card_number, year: 1999, variant: "Holo Unlimited", category: "Pokemon", condition: "", grader: "PSA", grade, cert_number, quantity: 1,
+      market_cents: null, image_url: "", notes: "", intent: "for_sale", external_id: "", dedupe_key: `demo-slab:${name}`,
+    });
+    d.cards(d.user("vintage"), "collectr", [slab("Ninetales", "Base Set", "12/102", "8", "61234567"), slab("Raichu", "Fossil", "14/62", "7", "")]);
+  });
+}
+
 /** In the order they run: a piece may count on everything above it. ADD NEW ONES AT THE END. */
 const PIECES: Piece[] = [
   { key: "core", release: 0, add: core },
@@ -997,6 +1012,8 @@ const PIECES: Piece[] = [
   },
   { key: "back-in-ten", add: backInTen },
   { key: "desk", add: reported },
+  { key: "slabs", add: slabs },
+  { key: "aisles", add: aisles },
 ];
 
 const remember = (key: string) => getDb().prepare("INSERT OR IGNORE INTO demo_pieces (key, at) VALUES (?, ?)").run(key, new Date().toISOString());

@@ -8,7 +8,7 @@ import { agoText } from "@/lib/pocket/find";
 import type { PocketMine } from "@/lib/pocket/format";
 import { POCKET_PATH } from "@/lib/pocket/names";
 import { SavedShows } from "./SavedShows";
-import { CardView, MapView, ShowView, VendorView, WalkView, type ViewProps } from "./views";
+import { CardView, MapView, ScanView, ShowView, VendorView, WalkView, type ViewProps } from "./views";
 
 const RETRY_MS = 20_000;
 const moved = "pocket:moved";
@@ -133,6 +133,7 @@ export function PocketApp() {
         </div>
       </div>
       {kind === "map" ? <MapView {...props} />
+        : kind === "scan" ? <ScanView {...props} />
         : kind === "walk" ? <WalkView {...props} />
         : kind === "vendors" ? <VendorView {...props} id={Number(id)} />
         : kind === "cards" ? <CardView {...props} id={Number(id)} />

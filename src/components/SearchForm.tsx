@@ -3,6 +3,7 @@ import { useId } from "react";
 import { SearchIcon } from "@/components/icons";
 import { buttonClass } from "@/components/ui/Button";
 import { cx } from "@/components/cx";
+import { ScanLink } from "@/components/scan/ScanLink";
 
 export interface SearchFormProps {
   /** Page that reads the query, e.g. "/search" or "/shows". */
@@ -16,11 +17,13 @@ export interface SearchFormProps {
   /** Extra query parameters to keep, e.g. { show: "motor-city" }. */
   hidden?: Record<string, string>;
   hideLabel?: boolean;
+  /** Page that finds a slab with the camera. Its button stands at the end of the field. */
+  scanHref?: string;
   className?: string;
 }
 /** GET form: navigates to action?name=value. */
 export function SearchForm({
-  action, label, placeholder, name = "q", defaultValue, buttonLabel = "Search", hidden, hideLabel, className,
+  action, label, placeholder, name = "q", defaultValue, buttonLabel = "Search", hidden, hideLabel, scanHref, className,
 }: SearchFormProps) {
   const id = useId();
   return (
@@ -38,8 +41,9 @@ export function SearchForm({
             placeholder={placeholder}
             enterKeyHint="search"
             autoComplete="off"
-            className="h-14 w-full rounded-lg border-2 border-line-strong bg-surface pr-3 pl-11 text-base text-ink placeholder:text-muted hover:border-ink md:text-lg"
+            className={cx("h-14 w-full rounded-lg border-2 border-line-strong bg-surface pl-11 text-base text-ink placeholder:text-muted hover:border-ink md:text-lg", scanHref ? "pr-16 sm:pr-24" : "pr-3")}
           />
+          {scanHref && <ScanLink href={scanHref} small />}
         </div>
         <button type="submit" className={cx(buttonClass({ size: "lg" }), "shrink-0 px-5!")}>{buttonLabel}</button>
       </div>

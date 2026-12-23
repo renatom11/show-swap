@@ -89,3 +89,9 @@ export const WarmUpIcon = (p: IconProps) => (
 export const LotIcon = (p: IconProps) => (
   <Icon {...p}><path d="M7 7h10v14H7zM9 4.5h10.5V18M7 13h10" /></Icon>
 );
+export const ScanIcon = (p: IconProps) => (
+  <Icon {...p}><path d="M3 8V5a1 1 0 0 1 1-1h3M17 4h3a1 1 0 0 1 1 1v3M21 16v3a1 1 0 0 1-1 1h-3M7 20H4a1 1 0 0 1-1-1v-3M7.5 8.5v7M11 8.5v7M13.5 8.5v7M16.5 8.5v7" /></Icon>
+);
+export const TorchIcon = (p: IconProps) => (
+  <Icon {...p}><path d="M7 3h10v4l-2.5 4v10h-5V11L7 7ZM7 7h10M12 14v2" /></Icon>
+);

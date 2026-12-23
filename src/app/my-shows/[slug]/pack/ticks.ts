@@ -1,4 +1,5 @@
 // What a tick does to a row, and the order ticks are kept in. Pure: shared by the page, the outbox and the tests.
+import type { SavedTick } from "./outbox";
 import type { PackCard, PackDo, PackItem, PackResult } from "@/lib/data";
 
 export const MAX_BATCH = 100;
@@ -24,7 +25,16 @@ export type PackRow = PackCard &
     show_card_id: number | null;
   };
 
-export function applyDo(row: PackRow, what: PackDo): PackRow {
+/** The rows as the server read them at `readAt`, with every tick since then laid over them. */
+export function rowsNow<T extends PackRow>(rows: readonly T[], box: { queue: readonly QueuedTick[]; saved: readonly SavedTick[] }, readAt: string): T[] {
+  const over = new Map<number, PackDo[]>();
+  const add = (cardId: number, what: PackDo) => over.set(cardId, [...(over.get(cardId) ?? []), what]);
+  for (const t of box.saved) if (t.saved_at > readAt) add(t.cardId, t.do);
+  for (const t of box.queue) add(t.cardId, t.do);
+  return rows.map((r) => (over.get(r.card_id) ?? []).reduce<T>(applyDo, r));
+}
+
+export function applyDo<T extends PackRow>(row: T, what: PackDo): T {
   switch (what) {
     case "floor": return { ...row, location: "on_floor", state: "packed", back: false };
     case "behind": return { ...row, location: "behind_case", state: "packed", back: false };

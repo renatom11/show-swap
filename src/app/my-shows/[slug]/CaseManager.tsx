@@ -7,6 +7,7 @@ import { CardRow, type CardTileData } from "@/components/CardTile";
 import { cx } from "@/components/cx";
 import { plural } from "@/components/format";
 import type { MarketValueData } from "@/components/MarketValue";
+import { ScanLink } from "@/components/scan/ScanLink";
 import { Button, Checkbox, Notice } from "@/components/ui";
 import type { CardLocation, ShowCardStatus } from "@/lib/types";
 import { RefreshValuesButton } from "../../cards/_components/RefreshValuesButton";
@@ -228,13 +229,14 @@ export function CaseManager({ entries, values, showId, showSlug, lots }: CaseMan
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1">
-        <div className="min-w-0 flex-1 basis-56">
+        <div className="relative min-w-0 flex-1 basis-56">
           <label htmlFor="case-find" className="sr-only">Find a card in your case</label>
           <input
             id="case-find" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find a card in your case"
             autoComplete="off" enterKeyHint="search"
-            className="h-12 w-full rounded-lg border-2 border-line-strong bg-surface px-3 text-base text-ink placeholder:text-muted hover:border-ink"
+            className="h-12 w-full rounded-lg border-2 border-line-strong bg-surface pr-24 pl-3 text-base text-ink placeholder:text-muted hover:border-ink"
           />
+          <ScanLink href={`/my-shows/${showSlug}/scan`} />
         </div>
         <Checkbox label="Hide sold and traded" checked={hideGone} onChange={(e) => setHideGone(e.target.checked)} />
       </div>

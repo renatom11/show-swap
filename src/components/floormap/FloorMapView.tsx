@@ -6,6 +6,7 @@ import { AwayTag, type Away } from "@/components/away/AwayTag";
 import { cx } from "@/components/cx";
 import { plural } from "@/components/format";
 import type { FloorMap } from "@/lib/floormap";
+import { CrowdKey, CrowdShape, type CrowdSpot } from "./CrowdShape";
 import { BoothShape, HallShape, UNIT } from "./shapes";
 
 export interface MapVendor { id: number; name: string; cards: number; /** Nobody is at the table right now. */ away?: Away }
@@ -15,6 +16,8 @@ export interface FloorMapViewProps {
   vendors: Record<string, MapVendor[]>;
   /** With a card search: booth label -> matching cards. Only these booths stand out and can be tapped. */
   matches?: Record<string, number>;
+  /** Aisles with a crowd in them (crowdOn in src/lib/data/crowd.ts). */
+  crowd?: readonly CrowdSpot[];
   /** Booth to open first. */
   initial?: string;
   /** /shows/<slug> */
@@ -31,7 +34,7 @@ const ZOOMS = [34, 46, 62, 84];
 const zoomButton = "grid size-11 place-items-center rounded-lg border-2 border-line-strong bg-surface text-xl font-bold hover:border-ink disabled:opacity-45";
 
 /** The hall, drawn to be read on a phone: it scrolls inside its frame, zooms with buttons, and booths open a panel. */
-export function FloorMapView({ map, vendors, matches, initial, base, maxHeight = "max-h-[70dvh]", plainLinks, className }: FloorMapViewProps) {
+export function FloorMapView({ map, vendors, matches, crowd, initial, base, maxHeight = "max-h-[70dvh]", plainLinks, className }: FloorMapViewProps) {
   // null: at least 34px a square, wider when the frame has the room. Works before (and without) JavaScript.
   const [zoom, setZoom] = useState<number | "fit" | null>(null);
   const [open, setOpen] = useState<string | null>(initial ?? null);
@@ -114,6 +117,7 @@ export function FloorMapView({ map, vendors, matches, initial, base, maxHeight =
           className="mx-auto block h-auto max-w-none select-none" role="group" aria-label="Floor map"
         >
           <HallShape map={map} />
+          {crowd && <CrowdShape areas={crowd} cols={map.cols} />}
           {booths.map((b) => {
             const at = `translate(${b.x * UNIT} ${b.y * UNIT})`;
             const shape = <BoothShape label={b.label} tone={tone(b.label)} count={matches?.[b.label]} />;
@@ -172,6 +176,7 @@ export function FloorMapView({ map, vendors, matches, initial, base, maxHeight =
             ? <Key box="border-2 border-[#171500] bg-[#ffe23d]">Has matching cards</Key>
             : <Key box="bg-primary">Case on ShowSwap</Key>}
           <Key box="border border-line-strong bg-surface">{matches ? "Other booths" : "No case posted"}</Key>
+          {crowd && <CrowdKey areas={crowd} />}
         </ul>
       </div>
     </div>

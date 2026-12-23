@@ -2,3 +2,8 @@
 # Names under /_next/static have a hash of the content in them, so a phone on a bad network never has to ask again.
 /_next/static/*
   Cache-Control: public, max-age=31536000, immutable
+# The QR reader of the scanning screens. The same as in next.config.ts and src/lib/scan/files.ts (a test compares them).
+/scan/zxing-3.1.9/*
+  Cache-Control: public, max-age=31536000, immutable
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'
+  X-Content-Type-Options: nosniff

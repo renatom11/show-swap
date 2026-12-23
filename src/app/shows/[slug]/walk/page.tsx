@@ -20,7 +20,7 @@ import { WarmUpInvite } from "@/components/taste/WarmUpInvite";
 import { tasteFor } from "@/app/_lib/taste";
 import { Button, EmptyState, Notice, Panel, SubmitButton } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
-import { canWarmUp, eyesForWalk, getShowBySlug, getWalk, type Walk, type WalkEyes, type WalkItem, type WalkStop } from "@/lib/data";
+import { canWarmUp, crowdOn, eyesForWalk, getShowBySlug, getWalk, type Walk, type WalkEyes, type WalkItem, type WalkStop } from "@/lib/data";
 import type { Show } from "@/lib/types";
 import { dismissGoneAction, restartWalkAction, walkStopAction } from "./actions";
 import { RememberWalk, ScrollToStop } from "./RememberWalk";
@@ -149,6 +149,7 @@ export default async function WalkPage({ params }: Props) {
             {packing && carry}
             {empty?.stop !== current && atEmpty}
             {walk.note && <p className="leading-snug font-bold wrap-anywhere" aria-live="polite">{walk.note}</p>}
+            {walk.crowd_note && <p className="leading-snug font-bold wrap-anywhere" aria-live="polite">{walk.crowd_note}</p>}
             <CurrentStop
               key={current.show_vendor_id} stop={current} show={show} live={live} canSkip={stops.length > 1} eyes={eyes}
               away={empty?.stop === current ? atEmpty : walk.left && <JustLeft showId={show.id} vendorName={current.vendor_name} away={walk.left.away} instead={walk.left.instead} onMap={current.on_map} />}
@@ -158,6 +159,7 @@ export default async function WalkPage({ params }: Props) {
             <section aria-label="Map" className="min-w-0 lg:sticky lg:top-20 lg:col-start-2 lg:row-span-2 lg:row-start-1">
               <WalkMap
                 showId={show.id} map={walk.map} start={walk.start} live={live}
+                crowd={live ? crowdOn(show, walk.map, readAt)?.areas : undefined}
                 stops={onMap.map((s) => ({ number: s.number, booth: s.booth, path: s.path }))} done={done.map((d) => d.booth)}
               />
             </section>

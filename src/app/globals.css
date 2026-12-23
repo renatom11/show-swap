@@ -450,3 +450,9 @@
 .warm-in {
   animation: warm-in 0.22s ease-out both;
 }
+
+/* A slab was read (src/components/scan/Camera.tsx): seen from the corner of an eye, then out of the way of the next one. */
+@keyframes scan-flash { 0%, 65% { opacity: 1; } 100% { opacity: 0; } }
+.scan-flash { animation: scan-flash 1.1s ease-in both; }
+/* It says that the slab counted, so it stays when motion is reduced, without the fade; the page takes it away. */
+@media (prefers-reduced-motion: reduce) { .scan-flash { animation: none; } }

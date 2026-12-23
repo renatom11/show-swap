@@ -47,7 +47,7 @@ export default async function EditShowPage({ params }: Props) {
         />
       </Panel>
       <Panel title="What people ask for" className="mt-6">
-        <p className="mb-4 text-muted">Every card search at your show: what the room is after, what nobody brought, and which vendors could fill the gap next time.</p>
+        <p className="mb-4 text-muted">Every card search at your show: what the room is after, what nobody brought, and which vendors could fill the gap next time. And where the crowd goes: the rows it misses and the aisles that jam.</p>
         <Button href={`/shows/${show.slug}/edit/asks`} variant="secondary">See what people ask for</Button>
       </Panel>
       <Panel title="Cards just to see" className="mt-6">

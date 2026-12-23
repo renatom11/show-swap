@@ -5,8 +5,9 @@ import { one } from "@/app/_lib/form";
 import type { RouteProps } from "@/app/cards/_lib/options";
 import { Button, EmptyState, Tabs } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { getRegistration, getShowBySlug, packList } from "@/lib/data";
+import { getRegistration, getShowBySlug, packList, scanDesk } from "@/lib/data";
 import { formatDateRange } from "@/lib/format";
+import { offlineEnabled } from "@/lib/pocket/worker";
 import { PackList } from "./PackList";
 import type { PackRow } from "./ticks";
 
@@ -61,6 +62,7 @@ export default async function PackPage({ params, searchParams }: RouteProps<"slu
         <PackList
           key={home ? "home" : "show"} way={home ? "home" : "show"} rows={rows} slug={show.slug} showVendorId={list.show_vendor_id}
           readAt={list.read_at} gone={list.sold + list.traded}
+          desk={scanDesk(user.id, show.id, undefined, list)} phase={list.phase} offline={offlineEnabled()}
         />
       )}
     </div>

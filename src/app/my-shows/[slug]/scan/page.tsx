@@ -1,0 +1,40 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
+import { one } from "@/app/_lib/form";
+import { oneOf, toId, type RouteProps } from "@/app/cards/_lib/options";
+import { AutoRefresh } from "@/app/inbox/_components/AutoRefresh";
+import { requireUser } from "@/lib/auth";
+import { getRegistration, getShowBySlug, scanDesk } from "@/lib/data";
+import { showPhase } from "@/lib/format";
+import { offlineEnabled } from "@/lib/pocket/worker";
+import { modesFor } from "./moment";
+import { ScanDesk } from "./ScanDesk";
+
+export async function generateMetadata({ params }: RouteProps<"slug">): Promise<Metadata> {
+  const show = getShowBySlug((await params).slug);
+  return { title: show ? `Scan a slab at ${show.name}` : "Show not found" };
+}
+
+export default async function ScanPage({ params, searchParams }: RouteProps<"slug">) {
+  const { slug } = await params;
+  const user = await requireUser(`/my-shows/${slug}/scan`);
+  const show = getShowBySlug(slug);
+  if (!show) notFound();
+  if (!getRegistration(user.id, show.id)) redirect(`/my-shows/${slug}`);
+  const sp = await searchParams;
+  const phase = showPhase(show);
+  const desk = scanDesk(user.id, show.id);
+  const modes = modesFor(phase).map((m) => m.mode);
+  return (
+    <div className="page max-w-2xl! pt-3!">
+      <p className="text-sm">
+        <Link href={`/my-shows/${show.slug}`} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">My case</Link>
+        <span className="text-muted"> · {show.name}</span>
+      </p>
+      <h1 className="sr-only">Scan a slab</h1>
+      <ScanDesk desk={desk} slug={show.slug} phase={phase} first={oneOf(one(sp.mode), modes) ?? modes[0]} open={toId(one(sp.added))} offline={offlineEnabled()} />
+      <AutoRefresh everyMs={20_000} />
+    </div>
+  );
+}

@@ -101,6 +101,18 @@ reservations, agreed trades and cards added with "Add to my walk". Stops are wor
 (`src/lib/data/walk.ts`); only what the person did is stored. `src/lib/route` holds the pathfinding, the turn-by-turn
 wording and the reading of free-text arrival times ("Saturday around 2"). A time that is not plain is shown, not used.
 
+## Traffic for the aisles
+
+While a show is on, `src/lib/data/crowd.ts` estimates how full each stretch of aisle is from what walks record anyway: where people
+said they are, what they finished and when, and which stops come next. It fades within the hour. No phone is located, no page asks for
+a permission, and the estimate is held in memory, not stored.
+
+- Walks put a full aisle off when that costs few extra steps (at most 25 squares) and say so in one line. A route counts from the moment it is handed out, so the next person is not sent to the same quiet aisle. The stop somebody is walking to never moves, and times, breaks and closing time come first.
+- The hall map marks aisles as "Some people", "Busy" or "Packed", for whole stretches with at least 5 people in them, once 15 people are walking. Everybody sees the same picture, renewed every ten minutes.
+- "Where the crowd goes" on `/shows/<slug>/edit/asks` tells the organizer, from 20 routes on, which rows hardly any route reaches and which aisles jam and when. It names rows, never vendors. While the show is on, small counts read "fewer than 5".
+- `src/lib/crowd` holds the pure parts. `simulate.ts` sends a few hundred made-up people through a hall of 200 booths; `SIM=1 npx vitest run src/lib/crowd/simulate.test.ts` prints the figures.
+- The people in the aisles of the demo show are rows in `demo_walkers`, nobody's account. They walk their rounds by the clock.
+
 ## Back in ten
 
 A vendor who works alone taps "Stepping away" at the top of their case page and picks 5, 10, 20 or 45 minutes. Before the tap the page says who is on the way: people with a confirmed time by name, everybody whose walk is heading there as a number. Until they are back the booth reads "Back about 2:15" on the walk, the map, the vendor page, card pages and in search; walks go to other booths first and say so, but the stop somebody is already walking to only changes when they say so. Whoever had a time with the vendor can answer "I'll wait" or "I'll come after 2:45".
@@ -262,6 +274,25 @@ in (`src/components/pocket`). The service worker (`src/lib/pocket/worker.ts`, se
 page and stores only `/pocket`, fetched without cookies, which draws the address it was opened at from the saved copy. Set
 `SHOWSWAP_OFFLINE=off` to remove the worker and all saved data from phones as they come back; `next dev` has it off unless it
 is `on`. `/today` is where the installed app starts.
+
+## Point at the slab
+
+A phone finds a slab by its cert number. For a vendor (`/my-shows/<slug>/scan`, and over the packing list, where it opens without signal):
+packing ticks each slab into the box as it is seen, at the table one slab shows what can be done with it now, packing up ticks it back in. For
+a visitor (`/shows/<slug>/scan`): the card's page at this show opens. The last four digits, typed, always do the same. The camera starts after
+a tap and stops when the page is left or hidden; pictures never leave the phone. No grading company is asked, and nothing here says a slab is genuine.
+
+- `src/lib/scan/cert.ts` turns a code into a cert number. The grading companies publish no format that we found, so nothing depends on one: it
+  takes bare digits, web addresses and longer rows of digits, looks among the cards at hand first, and asks when it is not certain.
+- `src/lib/scan/barcode.ts` reads striped codes (Interleaved 2 of 5 and Code 128). It is our own because the general readers look along rows
+  and columns of the picture only, and lose the low, wide code of a label when it is turned by some 10 degrees or badly lit.
+- QR codes are read by the browser's `BarcodeDetector` where it has one, otherwise by zxing-cpp (Apache 2.0, packaged by zxing-wasm, MIT) from
+  `public/scan/zxing-3.1.9`: 1 MB, 0.4 MB on the wire, fetched when a camera is turned on and then kept for use without signal. WebAssembly needs
+  `'wasm-unsafe-eval'`; only the worker's own response has it, the pages' policy stays as it is.
+- To take a newer zxing-wasm: change its version in `package.json`, copy `dist/reader/zxing_reader.wasm` and `dist/iife/reader/index.js` into a
+  folder with the new number, and change `SCAN_DIR` in `src/lib/scan/files.ts` and the path in `public/_headers`. `decode.test.ts` compares them.
+- `decode.test.ts` reads drawn labels that were turned, tilted, dimmed, blurred and made noisy. Out of focus by a bar's width or behind a
+  reflection nothing is read. It says nothing about real plastic: try real slabs before a show.
 
 ## Importing
 

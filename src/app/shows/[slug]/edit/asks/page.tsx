@@ -4,7 +4,8 @@ import { notFound } from "next/navigation";
 import { plural } from "@/components/format";
 import { Button, EmptyState, PageHeader, Panel, Stat } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { ASKS_KEPT_DAYS, MIN_ASKERS, getShowBySlug, organizerAsks, type AskTally } from "@/lib/data";
+import { ASKS_KEPT_DAYS, MIN_ASKERS, getShowBySlug, organizerAsks, whereTheCrowdGoes, type AskTally } from "@/lib/data";
+import { CrowdGoes } from "./CrowdGoes";
 import { CategoryBars, Legend, TimeColumns } from "./charts";
 
 type Props = { params: Promise<{ slug: string }> };
@@ -43,6 +44,7 @@ export default async function ShowAsksPage({ params }: Props) {
   }
   const a = organizerAsks(user.id, show.id);
   const past = a.phase === "past";
+  const crowd = a.phase === "upcoming" ? null : whereTheCrowdGoes(user.id, show.id);
   const worst = gap(a.categories);
   return (
     <div className="page max-w-4xl!">
@@ -109,6 +111,7 @@ export default async function ShowAsksPage({ params }: Props) {
           </p>
         </div>
       )}
+      {crowd && <CrowdGoes report={crowd} />}
     </div>
   );
 }

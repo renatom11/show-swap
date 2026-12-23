@@ -892,6 +892,16 @@ CREATE TABLE IF NOT EXISTS walk_dues (
   PRIMARY KEY (user_id, show_vendor_id)
 );
 CREATE INDEX IF NOT EXISTS walk_dues_vendor ON walk_dues(show_vendor_id, due_at);
+-- Traffic for the aisles (src/lib/data/crowd.ts) reads who is walking at a show. It stores nothing about anybody.
+CREATE INDEX IF NOT EXISTS walks_show ON walks(show_id, day);
+-- Made-up walkers of the demo show: nobody's account. Each walks a round of these booths, over and over, by the clock.
+CREATE TABLE IF NOT EXISTS demo_walkers (
+  show_id INTEGER NOT NULL REFERENCES shows(id) ON DELETE CASCADE,
+  n       INTEGER NOT NULL,
+  stops   TEXT NOT NULL,                       -- JSON: show_vendors.id, in order
+  ahead   INTEGER NOT NULL,                    -- minutes they are ahead of the clock, so they are not all at the same stop
+  PRIMARY KEY (show_id, n)
+);
 -- "What now?" (src/lib/data/what-now.ts): what somebody said "Not now" to, and how pressing it was then (0 to 2). Kept for an hour.
 CREATE TABLE IF NOT EXISTS what_now_passed (
   user_id   INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

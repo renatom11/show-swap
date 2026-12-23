@@ -29,7 +29,20 @@ export interface RouteInput {
   first?: number | null;
   /** These come last, in this order. */
   last?: readonly number[];
+  /** Full aisles (src/lib/crowd). Only ever changes the order when that costs little extra walking. */
+  crowd?: RouteCrowd | null;
 }
+export interface RouteCrowd {
+  /** Stop -> what arriving there costs, in squares, for each `slot` minutes from the start on. After the last one: nothing. */
+  costs: ReadonlyMap<number, ArrayLike<number>>;
+  slot: number;
+  /** The order this person has already been given. It stays unless another one is clearly better. */
+  keep?: readonly number[];
+  /** Asked before the order is changed, with the shortest route and the other one. No: it stays the shortest. */
+  accept?: (plain: readonly Arrival[], other: readonly Arrival[]) => boolean;
+}
+/** A stop, and about when the route gets there, in minutes after midnight. */
+export interface Arrival { id: number; minute: number }
 export interface Leg {
   id: number;
   /** Which of the stop's booths to walk up to. */
@@ -44,6 +57,8 @@ export interface RoutePlan {
   unreachable: number[];
   /** Null when the map has no entrance and nobody said where they are: the route starts at its first stop. */
   start: { kind: "entrance" | "booth"; label: string; at: Cell } | null;
+  /** The order it would have been without a crowd. Null: it is that order. */
+  plain: number[] | null;
 }
 
 /** Working figures for keeping to a time. They only decide the order and are never shown to anyone. */
@@ -55,6 +70,10 @@ const LATE = 60;
 /** With an empty table on the route: what a minute of waiting costs on top for each stop still to come, up to five of them. Without it
  *  the waiting would be free whenever a time later in the day has to be waited for anyway. WAITING + 5 * HELD_UP stays under 20 too. */
 const HELD_UP = 2;
+/** What going round a crowd may cost, in squares and waiting: a seventh of the walk, at least 6 squares and at most 25 (under two minutes). */
+const detour = (squares: number) => Math.min(25, Math.max(6, squares / 7));
+/** An order somebody already has is only given up for one that saves this much, in squares: about two minutes. */
+const SETTLED = 30;
 
 /** The way into the hall from an entrance: away from the wall it is on. */
 function inward(map: FloorMap, m: { x: number; y: number; w: number; h: number }): Dir {
@@ -137,7 +156,7 @@ export function planRoute(input: RouteInput): RoutePlan {
   const n = stops.length;
   const unreachable = input.stops.filter((s) => !stops.some((t) => t.id === s.id)).map((s) => s.id);
   const startOf = (s: Start) => ({ kind: s.from.kind, label: s.from.label, at: grid.cell(s.at) });
-  if (!n) return { legs: [], unreachable, start: from.length ? startOf(from[0]) : null };
+  if (!n) return { legs: [], unreachable, start: from.length ? startOf(from[0]) : null, plain: null };
 
   // Row n is the start. Between two stops, the closest pair of squares counts.
   const nearest = (a: readonly { at: number }[], b: readonly Approach[]) => {
@@ -152,7 +171,7 @@ export function planRoute(input: RouteInput): RoutePlan {
   const now = input.now ?? null;
   const anyAway = stops.some((s) => s.back != null);
   /** Gives up, with a figure past `limit`, as soon as it is no better. */
-  const cost = (order: readonly number[], limit = Infinity): number => {
+  const cost = (order: readonly number[], limit = Infinity, each?: (i: number, minutes: number) => void): number => {
     let total = 0;
     let clock = now ?? 0;
     let at = n;
@@ -174,6 +193,7 @@ export function planRoute(input: RouteInput): RoutePlan {
       }
       if (w && w.to !== null && clock > w.to) total += (clock - w.to) * LATE;
       if (total >= limit) return total;
+      each?.(i, clock);
       clock += MINUTES_PER_STOP;
       at = i;
     }
@@ -204,6 +224,56 @@ export function planRoute(input: RouteInput): RoutePlan {
     if (c < best) [best, order] = [c, whole];
   }
 
+  let plain: number[] | null = null;
+  if (input.crowd && free.length > 1) {
+    const other = roundCrowds(order, best);
+    if (other) [plain, order] = [order.map((i) => stops[i].id), other];
+  }
+
+  /** The order that keeps out of full aisles, when it is worth it and allowed. */
+  function roundCrowds(shortest: readonly number[], least: number): number[] | null {
+    const { costs, slot, keep, accept } = input.crowd!;
+    const by = stops.map((s) => costs.get(s.id));
+    if (!by.some((c) => c && Array.prototype.some.call(c, (v: number) => v > 0)) && !keep?.length) return null;
+    const begin = now ?? 0;
+    let squares = 0;
+    shortest.forEach((i, k) => { squares += dist[k ? shortest[k - 1] : n][i]; });
+    const most = least + detour(squares);
+    const full = (o: readonly number[], limit = Infinity): number => {
+      let crowds = 0;
+      const base = cost(o, Math.min(limit, most + 1e-6), (i, minute) => { crowds += by[i]?.[Math.floor((minute - begin) / slot)] ?? 0; });
+      return base > most ? Infinity : base + crowds;
+    };
+    const [lo, hi] = [head.length, head.length + free.length];
+    const fresh = [...shortest];
+    let good = improve(fresh, lo, hi, full);
+    let settled = false;
+    if (keep?.length) {
+      // What they had, without what is gone, and what is new where it is the least trouble.
+      const had = keep.flatMap((id) => index.get(id) ?? []).filter((i) => free.includes(i));
+      const mine = [...head, ...had, ...tail];
+      for (const i of free.filter((x) => !had.includes(x))) {
+        let [to, c] = [lo, Infinity];
+        for (let at = lo; at <= mine.length - tail.length; at++) {
+          const next = cost([...mine.slice(0, at), i, ...mine.slice(at)]);
+          if (next < c) [to, c] = [at, next];
+        }
+        mine.splice(to, 0, i);
+      }
+      const c = full(mine);
+      if (c <= good + SETTLED && had.length) { fresh.splice(0, n, ...mine); good = c; settled = true; }
+    }
+    if (fresh.every((i, k) => i === shortest[k]) || !Number.isFinite(good)) return null;
+    const times = (o: readonly number[]) => {
+      const out: Arrival[] = [];
+      cost(o, Infinity, (i, minute) => out.push({ id: stops[i].id, minute }));
+      return out;
+    };
+    // What they have already been given is not taken back, but they still hear why.
+    const yes = accept?.(times(shortest), times(fresh)) ?? true;
+    return yes || settled ? fresh : null;
+  }
+
   // The order is settled; now pick the side of each booth that makes the whole walk shortest.
   interface Node { at: number; steps: number; back: Node | null; side: Approach | null; start: Start | null }
   let layer: Node[] = from.length ? from.map((s) => ({ at: s.at, steps: 0, back: null, side: null, start: s })) : [];
@@ -227,5 +297,5 @@ export function planRoute(input: RouteInput): RoutePlan {
     prev = { at: p.at, from: { kind: "booth", label: side.booth, facing: side.facing } };
     return { id: stops[order[k]].id, booth: side.booth, path: path.map((i) => grid.cell(i)), steps };
   });
-  return { legs, unreachable, start: begin ? startOf(begin) : null };
+  return { legs, unreachable, start: begin ? startOf(begin) : null, plain };
 }

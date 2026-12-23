@@ -1,5 +1,6 @@
 import vm from "node:vm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { SCAN_CACHE, SCAN_WORKER } from "@/lib/scan/files";
 import { MINE_CACHE, SHELL_HEADER, SHOWS_CACHE, showUrl } from "./names";
 import { fakeCaches, type FakeCaches } from "./testkit";
 import { SLOW_MS, offlineEnabled, removalScript, workerScript } from "./worker";
@@ -147,4 +148,12 @@ describe("the service worker", () => {
     expect(offlineEnabled({ NODE_ENV: "development" })).toBe(false);
     expect(offlineEnabled({ NODE_ENV: "development", SHOWSWAP_OFFLINE: "on" })).toBe(true);
   });
+});
+
+it("the scanner's files come from its own cache without signal, and from the network until they are there", async () => {
+  const w = start(workerScript("one"), caches, net);
+  expect(await (await w.request(SCAN_WORKER, { mode: "same-origin" })!).text()).toBe(`live ${SCAN_WORKER}`);
+  await (await caches.open(SCAN_CACHE)).put(SCAN_WORKER, new Response("kept"));
+  net.answer = offline;
+  expect(await (await w.request(SCAN_WORKER, { mode: "same-origin" })!).text()).toBe("kept");
 });

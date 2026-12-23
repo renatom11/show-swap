@@ -1,14 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { CardFace } from "@/components/CardFace";
 import { cx } from "@/components/cx";
 import { cardGradeLine, cardSetLine, formatPrice, plural } from "@/components/format";
 import { Button } from "@/components/ui";
-import type { PackDo } from "@/lib/data";
+import { ScanButton } from "@/components/scan/ScanLink";
+import type { PackDo, ScanDesk as Desk } from "@/lib/data";
+import type { ShowPhase } from "@/lib/format";
+import { ScanDesk } from "../scan/ScanDesk";
 import { useOutbox } from "./outbox";
-import { applyDo, type PackRow } from "./ticks";
+import { rowsNow, type PackRow } from "./ticks";
 
 type Way = "show" | "home";
 interface Section { key: string; title: string; hint: string; bulk?: string }
@@ -56,9 +59,13 @@ export interface PackListProps {
   readAt: string;
   /** Cards already sold or traded. */
   gone: number;
+  /** For pointing at slabs. It is here, and not on a page of its own, so that it opens without signal once the list is open. */
+  desk: Desk;
+  phase: ShowPhase;
+  offline: boolean;
 }
 
-export function PackList({ way, rows, slug, showVendorId, readAt, gone }: PackListProps) {
+export function PackList({ way, rows, slug, showVendorId, readAt, gone, desk, phase, offline }: PackListProps) {
   const { state: box, tick, clearError, retry } = useOutbox(showVendorId, slug);
   // Rows keep the place they had when the page opened. If a ticked row jumped away, the second half of a double tap would
   // land on the next card.
@@ -66,15 +73,10 @@ export function PackList({ way, rows, slug, showVendorId, readAt, gone }: PackLi
   const [folds, setFolds] = useState<Record<string, boolean>>({});
   const [find, setFind] = useState("");
   const [ask, setAsk] = useState<{ cardId: number; what: PackDo } | null>(null);
+  const [scanning, setScanning] = useScanOver();
   const [bulk, setBulk] = useState<{ section: string; ids: number[] } | null>(null);
 
-  const now = useMemo(() => {
-    const over = new Map<number, PackDo[]>();
-    const add = (cardId: number, what: PackDo) => over.set(cardId, [...(over.get(cardId) ?? []), what]);
-    for (const t of box.saved) if (t.saved_at > readAt) add(t.cardId, t.do);
-    for (const t of box.queue) add(t.cardId, t.do);
-    return rows.map((r) => (over.get(r.card_id) ?? []).reduce(applyDo, r));
-  }, [rows, box, readAt]);
+  const now = useMemo(() => rowsNow(rows, box, readAt), [rows, box, readAt]);
   const unsent = useMemo(() => new Set(box.queue.map((t) => t.cardId)), [box.queue]);
 
   const place = (r: PackRow) => placed.get(r.card_id) ?? sectionOf(r, way);
@@ -105,11 +107,19 @@ export function PackList({ way, rows, slug, showVendorId, readAt, gone }: PackLi
   return (
     <div>
       <label htmlFor="pack-find" className="sr-only">Find the card in your hand</label>
+      <div className="relative">
       <input
         id="pack-find" type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find the card in your hand"
         autoComplete="off" enterKeyHint="search"
-        className="h-12 w-full rounded-lg border-2 border-line-strong bg-surface px-3 text-base text-ink placeholder:text-muted hover:border-ink"
+        className="h-12 w-full rounded-lg border-2 border-line-strong bg-surface pr-24 pl-3 text-base text-ink placeholder:text-muted hover:border-ink"
       />
+        <ScanButton onClick={() => setScanning(true)} />
+      </div>
+      {scanning && (
+        <ScanOver onClose={() => setScanning(false)}>
+          <ScanDesk desk={desk} slug={slug} phase={phase} first={way === "home" ? "up" : "pack"} offline={offline} onClose={() => setScanning(false)} />
+        </ScanOver>
+      )}
       {words.length > 0 && found.length === 0 && <p className="mt-6 rounded-xl border-2 border-dashed border-line-strong px-4 py-8 text-center text-muted">No card on this list matches.</p>}
 
       {SECTIONS[way].map((s) => {
@@ -211,6 +221,38 @@ export function PackList({ way, rows, slug, showVendorId, readAt, gone }: PackLi
         </div>
       </div>
     </div>
+  );
+}
+
+const SCAN_HASH = "#scan";
+/** Over the list, with an entry in the browser's history, so that the phone's back button leads to the list and not away from it. */
+function useScanOver(): [boolean, (on: boolean) => void] {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    if (!on) return;
+    const back = () => { if (location.hash !== SCAN_HASH) setOn(false); };
+    window.addEventListener("popstate", back);
+    return () => window.removeEventListener("popstate", back);
+  }, [on]);
+  return [on, (open) => {
+    if (!open) return history.back();
+    history.pushState(null, "", SCAN_HASH);
+    setOn(true);
+  }];
+}
+function ScanOver({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+  const box = useRef<HTMLDialogElement>(null);
+  useEffect(() => { box.current?.showModal(); }, []);
+  return (
+    <dialog ref={box} aria-label="Scan slabs" onCancel={(e) => { e.preventDefault(); onClose(); }} className="m-0 h-dvh max-h-none w-full max-w-none overflow-y-auto overscroll-contain bg-bg text-ink">
+      <div className="page max-w-2xl! pt-2!">
+        <div className="mb-1 flex items-center justify-between gap-3">
+          <h2 className="type-title text-xl">Scan slabs</h2>
+          <button type="button" onClick={onClose} className="min-h-12 px-2 font-bold underline decoration-2 underline-offset-4">Back to the list</button>
+        </div>
+        {children}
+      </div>
+    </dialog>
   );
 }
 

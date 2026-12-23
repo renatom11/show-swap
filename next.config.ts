@@ -1,5 +1,6 @@
 import type { NextConfig } from "next";
 import { contentSecurityPolicy } from "./src/lib/photo-hosts";
+import { PERMISSIONS_POLICY, SCAN_DIR, SCAN_POLICY } from "./src/lib/scan/files";
 
 // Set by `npm run cf:build`. Cloudflare cannot load native modules; the Durable Object provides the database instead.
 const cloudflare = Boolean(process.env.CF_BUILD);
@@ -18,6 +19,15 @@ const nextConfig: NextConfig = {
       { key: "Content-Security-Policy", value: contentSecurityPolicy(process.env.NODE_ENV === "development") },
       { key: "X-Content-Type-Options", value: "nosniff" },
       { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+      { key: "Permissions-Policy", value: PERMISSIONS_POLICY },
+    ],
+  }, {
+    // The QR reader's worker may compile WebAssembly; no page may. The last header of a name counts. Cloudflare serves these files by
+    // itself, with the same headers from public/_headers.
+    source: `${SCAN_DIR}/:file*`,
+    headers: [
+      { key: "Content-Security-Policy", value: SCAN_POLICY },
+      { key: "Cache-Control", value: "public, max-age=31536000, immutable" },
     ],
   }],
   serverExternalPackages: cloudflare ? [] : ["better-sqlite3"],

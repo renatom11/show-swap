@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { ActionForm } from "@/app/cards/_components/ActionForm";
 import { cx } from "@/components/cx";
+import { CrowdKey, CrowdShape, type CrowdSpot } from "@/components/floormap/CrowdShape";
 import { BoothShape, HallShape, UNIT } from "@/components/floormap/shapes";
 import { Button, Input, SubmitButton } from "@/components/ui";
 import type { FloorMap } from "@/lib/floormap";
@@ -15,6 +16,8 @@ export interface WalkMapProps {
   map: FloorMap;
   /** In walking order. The first is the one to go to now. */
   stops: MapStop[];
+  /** Aisles with a crowd in them. */
+  crowd?: readonly CrowdSpot[];
   /** Labels of booths already seen to. */
   done: string[];
   start: { kind: "entrance" | "booth"; label: string; at: Cell } | null;
@@ -34,7 +37,7 @@ function line(path: Cell[], booth: Cell | undefined): string {
   return points.map((p, i) => `${i ? "L" : "M"}${p.x} ${p.y}`).join("");
 }
 
-export function WalkMap({ showId, map, stops, done, start, live }: WalkMapProps) {
+export function WalkMap({ showId, map, stops, crowd, done, start, live }: WalkMapProps) {
   const [close, setClose] = useState(false);
   const [picked, setPicked] = useState<string | null>(null);
   const frame = useRef<HTMLDivElement>(null);
@@ -84,6 +87,7 @@ export function WalkMap({ showId, map, stops, done, start, live }: WalkMapProps)
           aria-label={`Map of the hall with your route: ${stops.map((s) => `${s.number}, booth ${s.booth}`).join("; ") || "no stops left"}`}
         >
           <HallShape map={map} big={!close} />
+          {crowd && <CrowdShape areas={crowd} cols={map.cols} />}
           {map.booths.map((b) => (
             <g key={b.label} transform={`translate(${b.x * UNIT} ${b.y * UNIT})`} data-booth={b.label}>
               <BoothShape label={b.label} tone={numbers.has(b.label) || picked === b.label ? "hit" : done.includes(b.label) ? "vendor" : "plain"} />
@@ -121,6 +125,7 @@ export function WalkMap({ showId, map, stops, done, start, live }: WalkMapProps)
         <ul className="ml-auto flex flex-wrap items-center gap-x-4 gap-y-1">
           {start && <li className="flex items-center gap-1.5"><span aria-hidden="true" className="size-3.5 rounded-full bg-primary" />{start.kind === "entrance" ? "Entrance" : `You, at ${start.label}`}</li>}
           {next && <li className="flex items-center gap-1.5"><span aria-hidden="true" className="h-1 w-5 rounded-full bg-primary" />To stop {next.number}</li>}
+          {crowd && <CrowdKey areas={crowd} />}
         </ul>
       </div>
       {live && (

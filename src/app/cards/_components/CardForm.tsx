@@ -11,14 +11,16 @@ const GRADERS = ["", "PSA", "BGS", "CGC", "SGC", "TAG"];
 export interface CardFormProps {
   /** Leave out to add a new card. */
   card?: Card;
+  /** Read off a slab (my-shows/[slug]/scan): filled in for a new card. `show` is where to go back to. */
+  slab?: { cert: string; grader: string; show: string };
 }
 
-export function CardForm({ card }: CardFormProps) {
+export function CardForm({ card, slab }: CardFormProps) {
   const [state, action] = useActionState<CardFormState, FormData>(saveCard.bind(null, card?.id ?? null), {});
   const saved: Record<string, string> = {
     name: card?.name ?? "", category: card?.category ?? "", set_name: card?.set_name ?? "", card_number: card?.card_number ?? "",
-    year: card?.year ? String(card.year) : "", variant: card?.variant ?? "", condition: card?.condition ?? "", grader: card?.grader ?? "",
-    grade: card?.grade ?? "", cert_number: card?.cert_number ?? "", quantity: String(card?.quantity ?? 1),
+    year: card?.year ? String(card.year) : "", variant: card?.variant ?? "", condition: card?.condition ?? "", grader: card?.grader ?? slab?.grader ?? "",
+    grade: card?.grade ?? "", cert_number: card?.cert_number ?? slab?.cert ?? "", quantity: String(card?.quantity ?? 1),
     image_url: card?.image_url ?? "",
     notes: card?.notes ?? "", intent: card?.intent ?? "for_sale",
   };
@@ -27,6 +29,7 @@ export function CardForm({ card }: CardFormProps) {
   const graders = v.grader && !GRADERS.includes(v.grader) ? [...GRADERS, v.grader] : GRADERS;
   return (
     <form action={action}>
+      {slab?.show && <input type="hidden" name="scan" value={slab.show} />}
       {state.error && <Notice tone="error" className="mb-5">{state.error}</Notice>}
       {/* The key remounts the fields with the returned values as their defaults. */}
       <div key={state.values ? JSON.stringify(state.values) : "saved"} className="space-y-5">
@@ -65,7 +68,7 @@ export function CardForm({ card }: CardFormProps) {
 
         <div className="flex flex-wrap gap-3">
           <SubmitButton pendingLabel="Saving…">{card ? "Save card" : "Add card"}</SubmitButton>
-          <Button href="/cards" variant="secondary">Cancel</Button>
+          <Button href={slab?.show ? `/my-shows/${slab.show}/scan` : "/cards"} variant="secondary">Cancel</Button>
         </div>
       </div>
     </form>
