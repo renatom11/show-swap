@@ -1,6 +1,7 @@
 // The one source of truth for the database schema. Inlined as a string so the app never reads a .sql file at runtime.
 // Columns added after the first release also need an entry in MIGRATIONS (src/lib/db/setup.ts) for existing files.
-export const SCHEMA = `
+// (The tables come first; SCHEMA itself is at the end, with the triggers.)
+const TABLES = `
 -- ShowSwap schema (SQLite). Money is integer cents. Timestamps are ISO-8601 UTC text.
 PRAGMA foreign_keys = ON;
 
@@ -1182,6 +1183,23 @@ CREATE TABLE IF NOT EXISTS box_plans (
   boxes      TEXT NOT NULL,                    -- JSON: Box[] in src/lib/boxes/types.ts
   updated_at TEXT NOT NULL
 );
+-- Answers of queries that read much, so that a server that has just started need not ask them again (src/lib/db/kept.ts). Nothing is
+-- lost when these are emptied.
+CREATE TABLE IF NOT EXISTS kept_answers (
+  key   TEXT NOT NULL,
+  part  INTEGER NOT NULL,                      -- a long one lies in several rows
+  at    TEXT NOT NULL,                         -- where the marks of what it was made from stood
+  made  INTEGER NOT NULL,                      -- ms since 1970
+  value TEXT NOT NULL,                         -- JSON
+  PRIMARY KEY (key, part)
+);
+-- One for each table, or part of one, that a stored answer was made from. Moved by the triggers below with the first write after somebody
+-- has looked (seen = 1), so that marking 700 cards sold moves it once and not 700 times. Never delete a row: n would start over.
+CREATE TABLE IF NOT EXISTS write_marks (
+  name TEXT PRIMARY KEY,
+  n    INTEGER NOT NULL DEFAULT 0,
+  seen INTEGER NOT NULL DEFAULT 0
+);
 -- What somebody saw when they held the copies of a card at a show (src/lib/data/best.ts). One row for a person and a show. Theirs alone.
 CREATE TABLE IF NOT EXISTS copy_looks (
   user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -1222,3 +1240,41 @@ CREATE TABLE IF NOT EXISTS sell_asks (
 );
 CREATE INDEX IF NOT EXISTS sell_asks_user ON sell_asks(user_id);
 `;
+
+/** The tables whose writes are marked. An answer made from another one is only kept in memory. */
+export const MARKED_TABLES = [
+  "users", "shows", "show_vendors", "show_cards", "cards", "card_search", "card_slots", "card_prices", "card_price_checks", "reservations", "walk_cards", "bring_requests",
+  "show_maps", "wants", "set_chases", "lots", "lot_cards",
+] as const;
+
+/**
+ * CREATE TRIGGER IF NOT EXISTS leaves one that is there as it is: give a trigger that changes another name, and drop the old one here.
+ * changes() and last_insert_rowid() of the statement itself do not see what a trigger does.
+ */
+const trigger = (name: string, when: string, marks: string) => `
+CREATE TRIGGER IF NOT EXISTS mark_${name} AFTER ${when} BEGIN
+  UPDATE write_marks SET n = n + 1, seen = 0 WHERE seen = 1 AND name IN (${marks});
+END;`;
+const IN_CASES = (mark: string, card: string) => `SELECT '${mark} ' || sc.show_vendor_id FROM show_cards sc WHERE sc.card_id = ${card}`;
+const TRIGGERS = [
+  ...MARKED_TABLES.filter((t) => t !== "show_cards").flatMap((t) => [
+    trigger(`${t}_in`, `INSERT ON ${t}`, `'${t}'`), trigger(`${t}_out`, `DELETE ON ${t}`, `'${t}', '${t}~'`), trigger(`${t}_on`, `UPDATE ON ${t}`, `'${t}'`),
+  ]),
+  // Which cards are in which case, and how they are.
+  trigger("show_cards_in", "INSERT ON show_cards", "'show_cards', 'show_cards+', 'case ' || NEW.show_vendor_id, 'print ' || NEW.show_vendor_id"),
+  trigger("show_cards_out", "DELETE ON show_cards", "'show_cards', 'show_cards+', 'case ' || OLD.show_vendor_id, 'print ' || OLD.show_vendor_id"),
+  trigger("show_cards_on", "UPDATE ON show_cards", "'show_cards', 'case ' || NEW.show_vendor_id"),
+  trigger("show_cards_over", "UPDATE OF id, card_id, show_vendor_id ON show_cards", "'show_cards+', 'case ' || OLD.show_vendor_id, 'case ' || NEW.show_vendor_id, 'print ' || OLD.show_vendor_id, 'print ' || NEW.show_vendor_id"),
+  // What is printed on a card, and what of it is in a case's list (src/lib/data/sheets.ts).
+  trigger("cards_print", "UPDATE OF name, category, set_name, card_number, year, variant, condition, grader, grade, cert_number, image_url, intent, owner_id ON cards", "'cards~'"),
+  trigger("cards_case", "UPDATE OF name, category, set_name, card_number, variant, grader, grade, intent ON cards", IN_CASES("case", "NEW.id")),
+  trigger("card_slots_case_in", "INSERT ON card_slots", IN_CASES("case", "NEW.card_id")),
+  trigger("card_slots_case_out", "DELETE ON card_slots", IN_CASES("case", "OLD.card_id")),
+  trigger("card_slots_case_on", "UPDATE ON card_slots", IN_CASES("case", "NEW.card_id")),
+  // Everything about the cards of a case, and their quotes.
+  trigger("cards_all", "UPDATE ON cards", IN_CASES("print", "NEW.id")),
+  ...["card_prices", "card_price_checks"].flatMap((t) => [["in", "INSERT", "NEW"], ["out", "DELETE", "OLD"], ["on", "UPDATE", "NEW"]].map(([n, when, row]) => trigger(`${t}_case_${n}`, `${when} ON ${t}`, IN_CASES("prices", `${row}.card_id`)))),
+  trigger("users_print", "UPDATE OF name, bio ON users", "'users~'"),
+].join("");
+
+export const SCHEMA = TABLES + TRIGGERS + "\n";

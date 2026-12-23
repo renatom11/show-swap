@@ -11,7 +11,8 @@ import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { HANDED } from "./handed";
 import { getShowMap } from "./maps";
 import { getCaseEntries, marketValues, type MarketValue } from "./market";
-import { comingTo } from "./set-room";
+import { comingTo, holdsAt } from "./set-room";
+import { listedById, openCases } from "./sheets";
 import { getShow } from "./shows";
 import { chunks, placeholders } from "./util";
 import { getRegistration, listMyShows, type MyShow } from "./vendors";
@@ -86,16 +87,10 @@ type HomeCard = DemandCard & { intent: Card["intent"]; held: number; show_card_i
 
 /** Every card at another booth here that this vendor could walk away with. */
 function buyable(userId: number, showId: number): RoomCard[] {
-  return getDb()
-    .prepare(
-      `SELECT ${DEMAND_COLUMNS}, sc.id AS show_card_id, sv.booth AS booth
-       FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id JOIN cards c ON c.id = sc.card_id ${DEMAND_JOINS}
-       WHERE sv.show_id = ? AND sv.removed_at = '' AND sv.user_id <> ? AND sc.location <> 'off_site' AND c.intent <> 'pc'
-         AND (sc.status = 'available' OR (sc.status = 'reserved' AND EXISTS
-           (SELECT 1 FROM reservations r WHERE r.show_card_id = sc.id AND r.requester_id = ? AND r.status = 'confirmed')))
-       ORDER BY sc.id`,
-    )
-    .all(showId, userId, userId) as RoomCard[];
+  const holds = holdsAt([showId]), booths = new Map(openCases(showId).map((c) => [c.id, c.booth]));
+  return listedById(showId)
+    .filter((l) => l.owner_id !== userId && l.location !== "off_site" && l.intent !== "pc" && (l.status === "available" || (l.status === "reserved" && holds.has(`${l.id}:${userId}`))))
+    .map((l) => ({ ...l, show_card_id: l.id, booth: booths.get(l.show_vendor_id)! }));
 }
 
 /** Everything this vendor still has, and where it stands for the next show. */

@@ -1,6 +1,6 @@
 // The one rule about a standing lot (./lots): its cards are not held, sold, traded or promised one by one. Everything that does one
 // of those things asks here first. No imports from the rest of the data layer: nearly every file of it calls into this one.
-import { getDb } from "@/lib/db";
+import { getDb, kept } from "@/lib/db";
 import { ValidationError } from "./errors";
 
 /** SQL: show card `sc` belongs to a lot that is standing. */
@@ -11,14 +11,13 @@ export interface LotTag { show_card_id: number; lot_id: number; name: string; si
 /** Which of these cards are in a standing lot. Public. */
 export function lotTags(showCardIds: readonly number[]): Map<number, LotTag> {
   if (!showCardIds.length) return new Map();
-  const rows = getDb()
-    .prepare(
+  const rows = kept<LotTag>(
       `SELECT lc.show_card_id AS show_card_id, l.id AS lot_id, l.name AS name, sv.booth AS booth, s.slug AS show_slug,
               (SELECT COUNT(*) FROM lot_cards o WHERE o.lot_id = l.id) AS size
        FROM lot_cards lc JOIN lots l ON l.id = lc.lot_id JOIN show_vendors sv ON sv.id = l.show_vendor_id JOIN shows s ON s.id = sv.show_id
        WHERE l.status = 'standing' AND lc.show_card_id IN (SELECT value FROM json_each(?))`,
-    )
-    .all(JSON.stringify(showCardIds)) as LotTag[];
+      JSON.stringify(showCardIds),
+    );
   return new Map(rows.map((r) => [r.show_card_id, r]));
 }
 export const lotTag = (showCardId: number): LotTag | null => lotTags([showCardId]).get(showCardId) ?? null;

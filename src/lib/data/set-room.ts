@@ -12,6 +12,8 @@ import { builtSetsOf, myBuiltSets, ownedInSets, type BuiltSet, type SetChase, ty
 import { FEWEST_PEOPLE, counted } from "./small-groups";
 import { listShows } from "./shows";
 import { getRegistration } from "./vendors";
+import { isThere, listedAt } from "./sheets";
+import { atShow } from "./util";
 
 /** A vendor hears that a card is missing from sets only when this many different builders miss it. The ask log's rule (asks.ts). */
 export const MIN_BUILDERS = FEWEST_PEOPLE;
@@ -27,31 +29,23 @@ interface Hit { vendor_id: number; status: string; show_id: number; show_card_id
 
 /** Show cards somebody holds for themselves: a held card is still one they could walk away with, and nobody else could. "<show card>:<person>". */
 export function holdsAt(showIds: readonly number[]): Set<string> {
-  const rows = kept(
-    `SELECT r.show_card_id AS card, r.requester_id AS who FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id JOIN reservations r ON r.show_card_id = sc.id
-     WHERE sv.show_id IN (SELECT value FROM json_each(?)) AND sc.status = 'reserved' AND r.status = 'confirmed'`,
-    JSON.stringify(showIds),
-  ) as { card: number; who: number }[];
+  const held = showIds.flatMap((id) => listedAt(id)).filter((l) => l.status === "reserved").map((l) => l.id);
+  if (!held.length) return new Set();
+  const rows = getDb()
+    .prepare("SELECT show_card_id AS card, requester_id AS who FROM reservations WHERE status = 'confirmed' AND show_card_id IN (SELECT value FROM json_each(?))")
+    .all(JSON.stringify(held)) as { card: number; who: number }[];
   return new Set(rows.map((r) => `${r.card}:${r.who}`));
 }
 
-/** For a few sets it is quicker to go through their cards, for more than this through the cases (the plus in front of a column hides its index). */
-const MANY_SETS = 25;
 /**
  * Everything in a case at these shows that is from one of these sets, read once for any number of people: returns what fills one of
  * somebody's holes and that they could walk away with.
  */
 function hitsAt(showIds: readonly number[], keys: readonly string[], holds: Set<string> = holdsAt(showIds)): (userId: number, sets: readonly BuiltSet[]) => { hit: Hit; set: BuiltSet }[] {
-  const asked = [...new Set(keys)];
-  const rows = getDb()
-    .prepare(
-      `SELECT sv.user_id AS vendor_id, sc.status AS status, sv.show_id AS show_id, sc.id AS show_card_id, sc.location AS location, c.variant AS variant, k.set_key AS set_key, k.slot AS slot, k.total AS total
-       FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id JOIN cards c ON c.id = sc.card_id JOIN card_slots k ON k.card_id = c.id
-       WHERE sv.removed_at = '' AND sv.show_id IN (SELECT value FROM json_each(?)) AND ${asked.length > MANY_SETS ? "+" : ""}k.set_key IN (SELECT value FROM json_each(?)) AND c.intent <> 'pc'
-         AND sc.status IN ('available','reserved')
-       ORDER BY sc.id`,
-    )
-    .all(JSON.stringify(showIds), JSON.stringify(asked)) as Hit[];
+  const asked = new Set(keys);
+  const rows = [...new Set(showIds)].flatMap((show_id) => listedAt(show_id).filter((l) => l.set_key && asked.has(l.set_key) && l.intent !== "pc" && isThere(l))
+    .map((l): Hit => ({ vendor_id: l.owner_id, status: l.status, show_id, show_card_id: l.id, location: l.location, variant: l.variant, set_key: l.set_key, slot: l.slot, total: l.total })))
+    .sort((a, b) => a.show_card_id - b.show_card_id);
   // Set -> number -> the cards there.
   const pockets = new Map<string, Map<string, Hit[]>>();
   for (const r of rows) {
@@ -211,13 +205,12 @@ export function holesHere(userId: number, showId: number): number {
   return holesAt(userId, showId).here;
 }
 
+/** The same by way of a card at the show. */
+const COMING_FOR = [["walk_cards", "x.user_id"], ["reservations", "x.requester_id"], ["bring_requests", "x.user_id"]] as const;
 /** People who have done something that says they will be at this show. */
 const COMING = [
   "SELECT user_id FROM walks WHERE show_id = ?",
   "SELECT user_id FROM walk_seen WHERE show_id = ?",
-  "SELECT w.user_id FROM walk_cards w JOIN show_cards sc ON sc.id = w.show_card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE sv.show_id = ?",
-  "SELECT r.requester_id AS user_id FROM reservations r JOIN show_cards sc ON sc.id = r.show_card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE sv.show_id = ?",
-  "SELECT b.user_id FROM bring_requests b JOIN show_cards sc ON sc.id = b.show_card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE sv.show_id = ?",
   "SELECT user_id FROM wants WHERE show_id = ?",
   "SELECT user_id FROM show_vendors WHERE show_id = ?",
   "SELECT user_id FROM show_plans WHERE show_id = ? AND plan = 'going'",
@@ -239,7 +232,7 @@ export function cardsBuildersMiss(vendorId: number, showId: number): BuilderCard
   const chases = db
     .prepare(
       `SELECT * FROM set_chases WHERE status = 'on' AND user_id <> ? AND set_key IN (SELECT value FROM json_each(?))
-       AND user_id IN (SELECT value FROM json_each(?)) ORDER BY id`,
+       AND +user_id IN (SELECT value FROM json_each(?)) ORDER BY id`,
     )
     .all(vendorId, JSON.stringify(keys.map((r) => r.k)), JSON.stringify([...counted(vendorId, comingTo(showId))])) as SetChase[];
   if (new Set(chases.map((c) => c.user_id)).size < MIN_BUILDERS) return [];
@@ -259,5 +252,7 @@ export function cardsBuildersMiss(vendorId: number, showId: number): BuilderCard
 /** Everybody (user ids) who has done something that says they will be at this show. For the data layer only: never show it to anyone. */
 export function comingTo(showId: number): number[] {
   // One query each: Cloudflare's SQLite refuses a UNION of more than five.
-  return [...new Set(COMING.flatMap((sql) => kept<{ user_id: number }>(sql, showId).map((r) => r.user_id)))];
+  return [...new Set([
+    ...COMING, ...COMING_FOR.map(([table, who]) => `SELECT DISTINCT ${who} AS user_id FROM ${atShow(table)} WHERE sv.show_id = ?`),
+  ].flatMap((sql) => kept<{ user_id: number }>(sql, showId).map((r) => r.user_id)))];
 }

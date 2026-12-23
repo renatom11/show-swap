@@ -80,7 +80,7 @@ export function getQuotes(cardIds: readonly number[]): Record<number, PriceQuote
     if (mine) for (const { source } of relevantProviders(card)) {
       const row = mine.find((r) => r.source === source);
       if (!row || row.lookup_key !== key) continue; // the card was edited since: that quote is for another card
-      if (now - Date.parse(row.fetched_at) > SHOW_FOR_HOURS[source] * HOUR_MS) continue;
+      if (now > quoteEnds(row)) continue;
       quotes.push({ card_id: card.id, source, cents: row.cents, basis: row.basis, url: row.url, fetched_at: row.fetched_at });
     }
     const platform = IMPORT_NAMES[card.source];
@@ -93,6 +93,10 @@ export function getQuotes(cardIds: readonly number[]): Record<number, PriceQuote
   }
   return out;
 }
+
+/** When a stored quote may not be shown any more, in ms since 1970. */
+export const quoteEnds = (q: Pick<PriceQuote, "source" | "fetched_at">): number =>
+  (q.source === "import" ? Infinity : Date.parse(q.fetched_at) + SHOW_FOR_HOURS[q.source] * HOUR_MS);
 
 /** The one value to print next to a card, or null. Picks the most relevant fresh source. */
 export function headlineQuote(quotes: readonly PriceQuote[]): PriceQuote | null {

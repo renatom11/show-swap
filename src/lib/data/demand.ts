@@ -11,8 +11,9 @@ import { askersAt } from "./asks";
 import { comingTo } from "./set-room";
 import { builtSetsOf, type SetChase } from "./sets";
 import { FEWEST_PEOPLE, counted } from "./small-groups";
-import { normalizeText } from "./util";
-import { activeWantsFor, wantMatcher, type MatchableCard } from "./want-match";
+import { atShow, normalizeText } from "./util";
+import { activeWantsFor, caseMatcher, wantMatcher, type MatchableCard, type WantCriteria } from "./want-match";
+import { isAtTable, listedAt, type Listed } from "./sheets";
 
 export const MIN_PEOPLE = FEWEST_PEOPLE;
 
@@ -21,7 +22,9 @@ export type DemandWay = "bring" | "want" | "set" | "ask";
 /** What one person adds to a card's place in the list, by the strongest thing they did. A promise to come and look beats a search. */
 const WEIGHT: Record<DemandWay, number> = { bring: 4, want: 3, set: 2, ask: 1 };
 
-export interface DemandCard extends MatchableCard {
+/** `text` is left out for a card that is in a case: its words are known (./shown). */
+export interface DemandCard extends Omit<MatchableCard, "text"> {
+  text?: string;
   card_id: number;
   name: string; set_name: string; card_number: string; variant: string;
   set_key: string; slot: string; total: number | null;
@@ -70,14 +73,11 @@ export function unmetDemand<C extends DemandCard>(vendorId: number, showId: numb
   };
   // Of those coming, only whoever counts: ./small-groups.
   const coming = counted(vendorId, comingTo(showId));
-  const there = metToo ? [] : db
-    .prepare(
-      `SELECT ${DEMAND_COLUMNS} FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id JOIN cards c ON c.id = sc.card_id ${DEMAND_JOINS}
-       WHERE sv.show_id = ? AND sv.removed_at = '' AND sc.status IN ('available','reserved') AND sc.location <> 'off_site' AND c.intent <> 'pc'`,
-    )
-    .all(showId) as DemandCard[];
+  const there = metToo ? [] : listedAt(showId).filter((l) => isAtTable(l) && l.intent !== "pc");
 
-  const find = wantMatcher(cards), answered = wantMatcher(there);
+  const worded = wantMatcher(cards.filter((c): c is C & { text: string } => c.text !== undefined)), cased = caseMatcher(cards.filter((c) => c.text === undefined));
+  const find = (w: WantCriteria): C[] => [...worded(w), ...cased(w)];
+  const answered = caseMatcher(there);
   for (const w of activeWantsFor(vendorId, showId)) {
     if (!coming.has(w.user_id)) continue;
     const found = find(w);
@@ -92,13 +92,13 @@ export function unmetDemand<C extends DemandCard>(vendorId: number, showId: numb
   const inSets = cards.filter((c) => c.set_key);
   const chases = inSets.length && coming.size
     ? (db
-        .prepare("SELECT * FROM set_chases WHERE status = 'on' AND set_key IN (SELECT value FROM json_each(?)) AND user_id IN (SELECT value FROM json_each(?)) ORDER BY id")
+        .prepare("SELECT * FROM set_chases WHERE status = 'on' AND set_key IN (SELECT value FROM json_each(?)) AND +user_id IN (SELECT value FROM json_each(?)) ORDER BY id")
         .all(JSON.stringify([...new Set(inSets.map((c) => c.set_key))]), JSON.stringify([...coming])) as SetChase[])
     : [];
   if (chases.length) {
     const bySlot = group(inSets, slotKey), thereBySlot = group(there.filter((c) => c.set_key), slotKey);
     for (const set of builtSetsOf(chases)) {
-      const fills = (c: DemandCard) =>
+      const fills = (c: Pick<Listed, "owner_id" | "variant" | "total">) =>
         c.owner_id !== set.user_id && fitsPrinting(c.variant, set.printing) && (c.total === null || set.total === null || c.total === set.total);
       for (const slot of set.missing) {
         const key = slotKey({ set_key: set.key, slot });
@@ -109,9 +109,9 @@ export function unmetDemand<C extends DemandCard>(vendorId: number, showId: numb
   }
 
   const requests = kept(
-    `SELECT b.user_id AS user_id, c.name AS name, c.set_name AS set_name, c.card_number AS card_number, c.variant AS variant
-     FROM bring_requests b JOIN show_cards sc ON sc.id = b.show_card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id JOIN cards c ON c.id = sc.card_id
-     WHERE sv.show_id = ? AND b.user_id <> ? AND b.status IN ('waiting','staying') ORDER BY b.id`,
+    `SELECT x.user_id AS user_id, c.name AS name, c.set_name AS set_name, c.card_number AS card_number, c.variant AS variant
+     FROM ${atShow("bring_requests")} JOIN cards c ON c.id = sc.card_id
+     WHERE sv.show_id = ? AND x.user_id <> ? AND x.status IN ('waiting','staying') ORDER BY x.id`,
     showId, vendorId,
   ) as (Pick<DemandCard, "name" | "set_name" | "card_number" | "variant"> & { user_id: number })[];
   const known = counted(vendorId, requests.map((r) => r.user_id));

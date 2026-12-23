@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { ActionForm } from "@/app/cards/_components/ActionForm";
 import { newHandoverCodeAction, undoHandoverAction } from "@/app/handover/actions";
 import { plural } from "@/components/format";
+import { poll } from "@/lib/poll";
 import { QrCode } from "@/components/signs/QrCode";
 import { SubmitButton } from "@/components/ui";
 import type { HandoverScreen } from "../_desk";
@@ -28,32 +29,27 @@ export function HandoverDesk({ first, showCardId, codeHref, card, back }: { firs
   useEffect(() => {
     if (!waiting) return;
     let stop = false;
-    let timer: ReturnType<typeof setTimeout>;
-    let misses = 0;
-    const ask = async () => {
-      if (document.visibilityState === "visible") {
-        try {
-          const r = await fetch(codeHref, { cache: "no-store" });
-          const body = (await r.json()) as HandoverScreen & { error?: string };
-          if (stop) return;
-          if (!r.ok || body.error) setTrouble(body.error ?? "Something went wrong. Reload the page.");
-          else {
-            misses = 0;
-            setTrouble("");
-            setState(body);
-            if (body.state === "done") navigator.vibrate?.(120);
-          }
-        } catch {
-          // One lost request on a hall's network means nothing.
-          if (++misses * ASK_EVERY > 60_000 && !stop) setTrouble("No connection, so this code may be out of date.");
+    let missing = 0; // since when
+    const end = poll(async () => {
+      try {
+        const r = await fetch(codeHref, { cache: "no-store" });
+        const body = (await r.json()) as HandoverScreen & { error?: string };
+        if (stop) return;
+        if (!r.ok || body.error) setTrouble(body.error ?? "Something went wrong. Reload the page.");
+        else {
+          missing = 0;
+          setTrouble("");
+          setState(body);
+          if (body.state === "done") navigator.vibrate?.(120);
         }
+      } catch {
+        // One lost request on a hall's network means nothing.
+        missing ||= Date.now();
+        if (Date.now() - missing > 60_000 && !stop) setTrouble("No connection, so this code may be out of date.");
+        return false;
       }
-      if (!stop) timer = setTimeout(ask, ASK_EVERY);
-    };
-    timer = setTimeout(ask, ASK_EVERY);
-    const again = () => { if (document.visibilityState === "visible") { clearTimeout(timer); void ask(); } };
-    document.addEventListener("visibilitychange", again);
-    return () => { stop = true; clearTimeout(timer); document.removeEventListener("visibilitychange", again); };
+    }, ASK_EVERY, { display: true });
+    return () => { stop = true; end(); };
   }, [codeHref, waiting]);
 
   // Keep the screen lit while somebody is getting their camera out.

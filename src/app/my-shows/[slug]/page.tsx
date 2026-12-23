@@ -8,7 +8,7 @@ import { PocketKeeper } from "@/components/pocket/PocketKeeper";
 import { TableWatch } from "@/components/table/TableWatch";
 import { Button, EmptyState, Notice, Panel, SubmitButton, Textarea } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { caseDemand, caseLots, countMyCards, getCase, isPocketable, listBlocked, listVendors, lotTags, getRegistration, getShowBySlug, getShowMap, marketValues, myAway, myBoxes, readMissing, sawMissing } from "@/lib/data";
+import { caseDemand, caseLots, countMyCards, getCase, isPocketable, listBlocked, listVendors, lotTags, caseValues, getRegistration, getShowBySlug, getShowMap, myAway, myBoxes, readMissing, sawMissing } from "@/lib/data";
 import { boothIndex, isNoBooth, matchBooths } from "@/lib/floormap";
 import { formatDateRange, showPhase } from "@/lib/format";
 import { offlineEnabled } from "@/lib/pocket/worker";
@@ -99,7 +99,7 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
   const holds = holdsFor(user.id, inCase.map((e) => ({ show_card_id: e.show_card_id, card_id: e.id, quantity: e.quantity })));
   const lots = phase === "past" ? [] : caseLots(reg.id);
   const lotOf = lotTags(lots.length ? inCase.map((e) => e.show_card_id) : []);
-  const values = marketValues(inCase.map((e) => e.id));
+  const values = caseValues(reg.id, inCase.map((e) => ({ card_id: e.id })));
   const entries: CaseItem[] = inCase.map((e) => ({
     show_card_id: e.show_card_id, card_id: e.id, name: e.name, category: e.category, set_name: e.set_name, card_number: e.card_number,
     year: e.year, variant: e.variant, condition: e.condition, grader: e.grader, grade: e.grade,

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { poll } from "@/lib/poll";
 import { QrCode } from "@/components/signs/QrCode";
 import { plural } from "@/components/format";
 import type { DeskState } from "../_desk";
@@ -19,36 +20,31 @@ export function StampDesk({ first, codeHref, card }: { first: DeskState; codeHre
 
   useEffect(() => {
     let stop = false;
-    let timer: ReturnType<typeof setTimeout>;
-    let misses = 0;
-    const ask = async () => {
-      if (document.visibilityState === "visible") {
-        try {
-          const r = await fetch(codeHref, { cache: "no-store" });
-          const body = (await r.json()) as DeskState & { error?: string };
-          if (stop) return;
-          if (!r.ok || body.error) setTrouble(body.error ?? "Something went wrong. Reload the page.");
-          else {
-            misses = 0;
-            setTrouble("");
-            setState(body);
-            if (body.seen.here > here.current) {
-              setLanded((n) => n + 1);
-              navigator.vibrate?.(120);
-            }
-            here.current = body.seen.here;
+    let missing = 0; // since when
+    const end = poll(async () => {
+      try {
+        const r = await fetch(codeHref, { cache: "no-store" });
+        const body = (await r.json()) as DeskState & { error?: string };
+        if (stop) return;
+        if (!r.ok || body.error) setTrouble(body.error ?? "Something went wrong. Reload the page.");
+        else {
+          missing = 0;
+          setTrouble("");
+          setState(body);
+          if (body.seen.here > here.current) {
+            setLanded((n) => n + 1);
+            navigator.vibrate?.(120);
           }
-        } catch {
-          // One lost request on a hall's network means nothing. A minute of them means the code may be old.
-          if (++misses * ASK_EVERY > 60_000 && !stop) setTrouble("No connection, so this code may be out of date.");
+          here.current = body.seen.here;
         }
+      } catch {
+        // One lost request on a hall's network means nothing. A minute of them means the code may be old.
+        missing ||= Date.now();
+        if (Date.now() - missing > 60_000 && !stop) setTrouble("No connection, so this code may be out of date.");
+        return false;
       }
-      if (!stop) timer = setTimeout(ask, ASK_EVERY);
-    };
-    timer = setTimeout(ask, ASK_EVERY);
-    const back = () => { if (document.visibilityState === "visible") { clearTimeout(timer); void ask(); } };
-    document.addEventListener("visibilitychange", back);
-    return () => { stop = true; clearTimeout(timer); document.removeEventListener("visibilitychange", back); };
+    }, ASK_EVERY, { display: true });
+    return () => { stop = true; end(); };
   }, [codeHref]);
 
   // Keep the screen lit while somebody is getting their camera out.

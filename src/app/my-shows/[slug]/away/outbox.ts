@@ -1,5 +1,6 @@
 "use client";
 // Taps on "Stepping away" are kept on this phone until the server has them, and sent one at a time in the order they were made.
+import { poll } from "@/lib/poll";
 import { useSyncExternalStore } from "react";
 import type { AwayTap } from "@/lib/away";
 import type { MyAway } from "@/lib/data";
@@ -28,7 +29,7 @@ class Outbox {
   private listeners = new Set<() => void>();
   private busy = false;
   private timer: ReturnType<typeof setTimeout> | undefined;
-  private poll: ReturnType<typeof setInterval> | undefined;
+  private end: (() => void) | undefined;
   private wait = 2000;
 
   constructor(private key: string, private url: string) {
@@ -60,16 +61,14 @@ class Outbox {
     this.listeners.add(listener);
     if (this.listeners.size === 1) {
       window.addEventListener("online", this.now);
-      document.addEventListener("visibilitychange", this.now);
-      this.poll = setInterval(this.look, POLL_MS);
+      this.end = poll(this.now, POLL_MS);
     }
     void this.send();
     return () => {
       this.listeners.delete(listener);
       if (this.listeners.size) return;
       window.removeEventListener("online", this.now);
-      document.removeEventListener("visibilitychange", this.now);
-      clearInterval(this.poll);
+      this.end?.();
     };
   };
 

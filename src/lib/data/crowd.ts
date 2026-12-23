@@ -23,6 +23,7 @@ import { getShowMap } from "./maps";
 import { appSecret } from "./secrets";
 import { getShow } from "./shows";
 import { minuteAt } from "./walk";
+import { atShow } from "./util";
 
 const MIN = 60_000;
 /** The database is read again after this long. In between, every step somebody takes is added as it happens. */
@@ -330,8 +331,7 @@ export function whereTheCrowdGoes(userId: number, showId: number, at: Clock = ne
   const routes = new Map<number, Set<number>>();
   for (const r of db.prepare("SELECT user_id AS id FROM walks WHERE show_id = ?").all(showId) as { id: number }[]) routes.set(r.id, new Set());
   const done = kept(
-    `SELECT DISTINCT w.user_id AS id, sc.show_vendor_id AS at, w.done_at AS done FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id
-     JOIN walk_cards w ON w.show_card_id = sc.id WHERE sv.show_id = ? AND w.done_at IS NOT NULL`,
+    `SELECT DISTINCT x.user_id AS id, sc.show_vendor_id AS at, x.done_at AS done FROM ${atShow("walk_cards")} WHERE sv.show_id = ? AND x.done_at IS NOT NULL`,
     showId,
   ) as { id: number; at: number; done: string }[];
   for (const r of done) routes.get(r.id)?.add(r.at);

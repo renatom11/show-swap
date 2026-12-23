@@ -18,7 +18,7 @@ import { TasteTalk } from "@/components/taste/TasteTalk";
 import { tasteFor } from "@/app/_lib/taste";
 import { Button, EmptyState } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
-import { VALUE_SORTS, awayFor, calledIds, caseLots, lotTags, type LotTag, canWarmUp, tasteAtBooth, getOverlap, getShowMap, getVendorCase, marketValues, sortByValue, type MarketValues, type ValueSort } from "@/lib/data";
+import { VALUE_SORTS, awayFor, calledIds, caseLots, lotTags, type LotTag, canWarmUp, tasteAtBooth, getOverlap, getShowMap, getVendorCase, caseValues, sortByValue, type MarketValues, type ValueSort } from "@/lib/data";
 import { formatDateRange, showPhase } from "@/lib/format";
 import type { CardLocation, CaseEntry } from "@/lib/types";
 import { one } from "../../../../_lib/form";
@@ -80,8 +80,8 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
   const sp = await searchParams;
   const sortParam = one(sp.sort);
   const sort = (VALUE_SORTS as readonly string[]).includes(sortParam) ? (sortParam as ValueSort) : undefined;
-  // The whole case is only valued to put it in that order; otherwise the cards on this page are, further down.
-  const entries = sort ? sortByValue(found.entries, (e) => e.id, marketValues(found.entries.map((e) => e.id)), sort) : found.entries;
+  const values = caseValues(vendor.id, found.entries.map((e) => ({ card_id: e.id })));
+  const entries = sort ? sortByValue(found.entries, (e) => e.id, values, sort) : found.entries;
   const here = `${base}/vendors/${vendor.id}`;
   const phase = showPhase(show);
   const user = await getCurrentUser();
@@ -136,7 +136,6 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
   const onPage = inOrder.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
   const turned = new Set(onPage.map((e) => e.show_card_id));
   const part = (list: CaseEntry[]) => (pages > 1 ? list.filter((e) => turned.has(e.show_card_id)) : list);
-  const values = marketValues(onPage.map((e) => e.id));
   // Check the sources for these cards after the page has gone out. Values that are still fresh are skipped.
   refreshPricesLater(onPage.map((e) => e.id));
   const pageHref = (n: number) => `${here}${sort || n > 1 ? `?${new URLSearchParams({ ...(sort && { sort }), ...(n > 1 && { page: String(n) }) })}` : ""}#cards`;

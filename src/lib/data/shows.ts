@@ -1,4 +1,4 @@
-import { getDb, kept } from "@/lib/db";
+import { getDb, keptFor } from "@/lib/db";
 import type { Show } from "@/lib/types";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { DEFAULT_TIMEZONE, isValidTimeZone, type Clock } from "@/lib/format";
@@ -23,6 +23,9 @@ export interface ShowInput {
 const STATS_COLS = `
   (SELECT COUNT(*) FROM show_vendors sv WHERE sv.show_id = s.id AND sv.removed_at = '') AS vendor_count,
   (SELECT COUNT(*) FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE sv.show_id = s.id AND sv.removed_at = '') AS card_count`;
+
+/** What the counts depend on: not on how the cards are, so a hold or a sale leaves them as they are. */
+const STATS_OF = ["shows", "show_vendors", "show_cards+"];
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -130,11 +133,11 @@ export function listShows(opts: ListShowsOptions = {}): ShowWithStats[] {
   }
   if (opts.organizerId !== undefined) { where.push("s.organizer_id = ?"); params.push(opts.organizerId); }
   const order = opts.upcoming === false ? "s.starts_on DESC, s.id DESC" : "s.starts_on ASC, s.id ASC";
-  return kept<ShowWithStats>(`SELECT s.*, ${STATS_COLS} FROM shows s WHERE ${where.join(" AND ")} ORDER BY ${order}`, ...params);
+  return keptFor<ShowWithStats>(STATS_OF, `SELECT s.*, ${STATS_COLS} FROM shows s WHERE ${where.join(" AND ")} ORDER BY ${order}`, ...params);
 }
 
 export function getShowBySlug(slug: string): ShowWithStats | null {
-  return kept<ShowWithStats>(`SELECT s.*, ${STATS_COLS} FROM shows s WHERE s.slug = ? AND s.removed_at = ''`, slug)[0] ?? null;
+  return keptFor<ShowWithStats>(STATS_OF, `SELECT s.*, ${STATS_COLS} FROM shows s WHERE s.slug = ? AND s.removed_at = ''`, slug)[0] ?? null;
 }
 
 export function getShow(showId: number): Show | null {
@@ -142,7 +145,8 @@ export function getShow(showId: number): Show | null {
 }
 
 export function getShowStats(showId: number): ShowStats {
-  return kept<ShowStats>(
+  return keptFor<ShowStats>(
+    STATS_OF,
     `SELECT (SELECT COUNT(*) FROM show_vendors sv WHERE sv.show_id = ? AND sv.removed_at = '') AS vendor_count,
             (SELECT COUNT(*) FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE sv.show_id = ? AND sv.removed_at = '') AS card_count`,
     showId, showId,

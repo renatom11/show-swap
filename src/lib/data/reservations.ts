@@ -1,4 +1,4 @@
-import { getDb } from "@/lib/db";
+import { getDb, kept } from "@/lib/db";
 import type { Card, CardLocation, Reservation, ReservationStatus, ShowCardStatus } from "@/lib/types";
 import { backAtTable } from "./away-end";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
@@ -218,14 +218,12 @@ export function getMyOpenReservation(userId: number, showCardId: number): Reserv
 
 /** How many reservations are waiting for my answer as a vendor (nav badge). */
 export function pendingCountForVendor(userId: number): number {
-  return (
-    getDb()
-      .prepare(
-        `SELECT COUNT(*) AS n FROM reservations r JOIN show_cards sc ON sc.id = r.show_card_id
-         JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE sv.user_id = ? AND r.status = 'pending'`,
-      )
-      .get(userId) as { n: number }
-  ).n;
+  // On every page for as long as somebody is signed in.
+  return kept<{ n: number }>(
+    `SELECT COUNT(*) AS n FROM reservations r JOIN show_cards sc ON sc.id = r.show_card_id
+     JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE sv.user_id = ? AND r.status = 'pending'`,
+    userId,
+  )[0].n;
 }
 
 export interface OpenReservationCount { confirmed: number; pending: number }

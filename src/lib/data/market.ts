@@ -1,8 +1,9 @@
-import { getQuotes, headlineQuote, marketLinks, type MarketLink, type PriceQuote, type PriceSource, type PriceableCard } from "@/lib/pricing";
+import { getQuotes, headlineQuote, marketLinks, quoteEnds, type MarketLink, type PriceQuote, type PriceSource, type PriceableCard } from "@/lib/pricing";
 import type { CaseEntry } from "@/lib/types";
-import { CASE_SELECT, countShowSearch, searchShow, searchShowIds, type ShowSearch } from "./case";
-import { getDb, kept } from "@/lib/db";
-import { chunks, clampLimit, clampOffset, placeholders } from "./util";
+import { countShowSearch, getCaseEntries, searchShow, searchShowIds, type ShowSearch } from "./case";
+import { keptWork } from "@/lib/db";
+import { openCases, type Listed } from "./sheets";
+import { clampLimit, clampOffset } from "./util";
 
 /** The one market reference printed next to a card: what it goes for and who says so. Never a vendor's price. */
 export interface MarketValue { cents: number; source: PriceSource }
@@ -14,8 +15,15 @@ export type MarketValues = Record<number, MarketValue | null>;
  * show and pass the result down. A failure to read quotes means "no value yet", never a broken page.
  */
 export function marketValues(cardIds: readonly number[]): MarketValues {
+  return valuesUntil(cardIds).values;
+}
+/** `days`: when the source of each gave it, YYYY-MM-DD. `until`: when one of them runs out by itself, in ms since 1970. 0 = never. */
+interface ValuesUntil { values: MarketValues; days: Record<number, string>; until: number }
+function valuesUntil(cardIds: readonly number[]): ValuesUntil {
   const ids = [...new Set(cardIds)];
   const out: MarketValues = {};
+  const days: Record<number, string> = {};
+  let until = Infinity;
   let quotes: ReturnType<typeof getQuotes> = {};
   try {
     quotes = ids.length ? getQuotes(ids) : {};
@@ -25,8 +33,11 @@ export function marketValues(cardIds: readonly number[]): MarketValues {
   for (const id of ids) {
     const q = headlineQuote(quotes[id] ?? []);
     out[id] = q ? { cents: q.cents, source: q.source } : null;
+    if (!q) continue;
+    days[id] = q.fetched_at.slice(0, 10);
+    until = Math.min(until, quoteEnds(q));
   }
-  return out;
+  return { values: out, days, until: Number.isFinite(until) ? until : 0 };
 }
 
 /** Everything the card page says about one card's market: every stored quote (best first) and the look-up links. */
@@ -60,17 +71,6 @@ export function sortByValue<T>(items: readonly T[], cardId: (item: T) => number,
     .map((x) => x.item);
 }
 
-/** Case entries for these show card ids, in the order given. Unknown ids are skipped. */
-export function getCaseEntries(showCardIds: readonly number[]): CaseEntry[] {
-  const db = getDb();
-  const byId = new Map<number, CaseEntry>();
-  for (const part of chunks([...showCardIds])) {
-    const rows = db.prepare(`${CASE_SELECT} WHERE sv.removed_at = '' AND sc.id IN (${placeholders(part.length)})`).all(...part) as CaseEntry[];
-    for (const r of rows) byId.set(r.show_card_id, r);
-  }
-  return showCardIds.flatMap((id) => byId.get(id) ?? []);
-}
-
 export interface ShowPage {
   entries: CaseEntry[];
   /** Headline values for the cards in `entries`. */
@@ -80,24 +80,16 @@ export interface ShowPage {
 
 /** From this many cards on, the values of the whole show are kept instead of being worked out for every page somebody asks for. */
 const MANY = 300;
-const MAX_SHOWS = 4;
-const known = new Map<number, { stamp: string; values: MarketValues }>();
-/** Headline values of every card in a show's cases. The stamp changes with the cards, with the quotes, and by itself as quotes run out. */
+/** marketValues for all cards of one case. Kept until one of the cards or quotes changes, or a quote runs out. */
+export const caseValues = (showVendorId: number, cards: readonly Pick<Listed, "card_id">[]): MarketValues => caseValuesAndDays(showVendorId, cards).values;
+export function caseValuesAndDays(showVendorId: number, cards: readonly Pick<Listed, "card_id">[]): ValuesUntil {
+  return keptWork(`values ${showVendorId}`, [`print ${showVendorId}`, `prices ${showVendorId}`], () => valuesUntil(cards.map((l) => l.card_id)), { still: (v) => !v.until || Date.now() <= v.until, worth: 30 });
+}
+/** Of every card in a show's cases. */
 function valuesAt(showId: number): MarketValues {
-  const db = getDb();
-  const cards = kept("SELECT s.created_at AS show, COUNT(*) AS n, TOTAL(sc.id) AS ids, MAX(c.updated_at) AS printed FROM shows s JOIN show_vendors sv ON sv.show_id = s.id JOIN show_cards sc ON sc.show_vendor_id = sv.id JOIN cards c ON c.id = sc.card_id WHERE s.id = ? AND sv.removed_at = ''", showId);
-  const quotes = kept("SELECT COUNT(*) AS n, TOTAL(p.cents) AS cents, MAX(p.fetched_at) AS at FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id JOIN card_prices p ON p.card_id = sc.card_id WHERE sv.show_id = ? AND sv.removed_at = ''", showId);
-  const stamp = JSON.stringify([cards, quotes, Math.floor(Date.now() / 300_000)]);
-  const old = known.get(showId);
-  if (old?.stamp === stamp) return old.values;
-  const ids = db
-    .prepare("SELECT sc.card_id AS id FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id WHERE sv.show_id = ? AND sv.removed_at = ''")
-    .all(showId) as { id: number }[];
-  const values = marketValues(ids.map((r) => r.id));
-  known.delete(showId);
-  known.set(showId, { stamp, values });
-  if (known.size > MAX_SHOWS) known.delete(known.keys().next().value!);
-  return values;
+  const out: MarketValues = {};
+  for (const c of openCases(showId)) Object.assign(out, caseValues(c.id, c.cards));
+  return out;
 }
 
 /**
@@ -122,3 +114,5 @@ export function searchShowPage(
   const entries = getCaseEntries(page.map((r) => r.show_card_id));
   return { entries, values: Object.fromEntries(entries.map((e) => [e.id, values[e.id] ?? null])), total: all.length };
 }
+
+export { getCaseEntries } from "./case";

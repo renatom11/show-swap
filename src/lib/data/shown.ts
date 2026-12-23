@@ -2,10 +2,10 @@
 // reading the text of 20,000 cards each time is what used to keep everybody waiting. So the words of all cards in cases are kept in
 // memory: a sorted list of words, and for each the cards that have it (a few MB).
 //
-// Nothing here is stored or has to be kept in step by hand: a card whose text is written (cardIndexer in ./util) or that is put into a
+// Nothing here has to be kept in step by hand: a card whose text is written (cardIndexer in ./util) or that is put into a
 // case is read again the next time somebody asks, and until the next rebuild it is looked at by itself. A card that has left every case
 // may still be named; whoever asks joins the ids with the cases anyway.
-import { getDb } from "@/lib/db";
+import { getDb, keptWork } from "@/lib/db";
 import { matchesNeedles, searchNeedles } from "@/lib/search/match";
 
 /** With more cards than this read again one by one, the whole list is made afresh. */
@@ -57,7 +57,13 @@ function newestEntry(): number {
   return (getDb().prepare("SELECT MAX(id) AS id FROM show_cards").get() as { id: number | null }).id ?? 0;
 }
 
+interface Lists { ids: number[]; words: string[]; from: number[]; cards: number[]; newest: number }
+/** Stored between two starts of the server for as long as no card's text is written and none is put into a case (src/lib/db/kept.ts). */
 function build(): Shown {
+  const l = keptWork<Lists>("shown", ["card_search", "show_cards+"], listWords, { memory: false });
+  return { ids: Int32Array.from(l.ids), words: l.words, from: Int32Array.from(l.from), cards: Int32Array.from(l.cards), newest: l.newest, late: new Map(), found: new Map(), answers: new Map(), held: 0 };
+}
+function listWords(): Lists {
   const newest = newestEntry();
   const rows = getDb()
     .prepare("SELECT t.card_id AS id, t.text AS text FROM card_search t WHERE EXISTS (SELECT 1 FROM show_cards sc WHERE sc.card_id = t.card_id) ORDER BY t.card_id")
@@ -72,11 +78,12 @@ function build(): Shown {
     }
   });
   const words = [...byWord.keys()].sort();
-  const from = new Int32Array(words.length + 1);
-  words.forEach((w, i) => { from[i + 1] = from[i] + byWord.get(w)!.length; });
-  const cards = new Int32Array(from[words.length]);
-  words.forEach((w, i) => cards.set(byWord.get(w)!, from[i]));
-  return { ids: Int32Array.from(rows, (r) => r.id), words, from, cards, newest, late: new Map(), found: new Map(), answers: new Map(), held: 0 };
+  const from = [0], cards: number[] = [];
+  for (const w of words) {
+    for (const i of byWord.get(w)!) cards.push(i);
+    from.push(cards.length);
+  }
+  return { ids: rows.map((r) => r.id), words, from, cards, newest };
 }
 
 function fresh(): Shown {

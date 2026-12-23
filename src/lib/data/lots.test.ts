@@ -337,6 +337,8 @@ describe("once everybody has said yes", () => {
     expect(split(casey).status).toBe("held");
   });
   it("is one stop on each person's walk", () => {
+    // Late in the day the meeting is tomorrow, and not a stop yet.
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(`${day(0)}T10:00:00Z`) });
     const id = agreed();
     const stops = () => getWalk(casey.id, show.id).stops;
     expect(stops()).toHaveLength(1);

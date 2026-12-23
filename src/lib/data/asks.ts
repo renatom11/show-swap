@@ -7,7 +7,7 @@
 import { createHash, createHmac } from "node:crypto";
 import { getDb } from "@/lib/db";
 import { showPhase, showToday, todayIso, type Clock } from "@/lib/format";
-import type { Card, CardLocation, Show, ShowCardStatus, Want } from "@/lib/types";
+import type { Card, CardLocation, Show, Want } from "@/lib/types";
 import { askLabel, parseAsk, withoutPoliteWords, type Ask } from "./ask-text";
 import { addCardsToCase, setLocation } from "./case";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
@@ -17,7 +17,9 @@ import { getRegistration } from "./vendors";
 import { getShow } from "./shows";
 import { FEWEST_PEOPLE } from "./small-groups";
 import { LOCATIONS, assertOneOf, chunks, normalizeText, placeholders, tokenClauses, tokenize } from "./util";
-import { wantMatcher, type MatchableCard } from "./want-match";
+import { isAtTable, isThere, listedById, type Listed } from "./sheets";
+import { shownWith } from "./shown";
+import { caseMatcher, wantMatcher, type WantCriteria } from "./want-match";
 import { createWant, isVagueWant, setWantPaused, wantedCounts } from "./wants";
 import { assertActive, pauseOf } from "./standing";
 import { appSecret } from "./secrets";
@@ -64,14 +66,15 @@ function guessCategory(raw: string, key: string): string {
   for (const t of typed) if (Object.hasOwn(SAID, t)) return SAID[t];
   const tokens = key.split(" ").filter((t) => t.length > 3 && !isVagueWant(t)).sort((a, b) => b.length - a.length);
   for (const text of [key, ...tokens.slice(0, 3)]) {
-    const t = tokenClauses(text, "c");
+    const ids = shownWith([text]);
+    if (!ids.length) continue;
     const hit = getDb()
       .prepare(
         `SELECT c.category AS category FROM cards c
-         WHERE c.category <> '' AND EXISTS (SELECT 1 FROM show_cards sc WHERE sc.card_id = c.id) AND ${t.sql.join(" AND ")}
+         WHERE c.id IN (SELECT value FROM json_each(?)) AND c.category <> '' AND EXISTS (SELECT 1 FROM show_cards sc WHERE sc.card_id = c.id)
          GROUP BY c.category COLLATE NOCASE ORDER BY COUNT(*) DESC, c.category LIMIT 1`,
       )
-      .get(...t.params) as { category: string } | undefined;
+      .get(JSON.stringify(ids)) as { category: string } | undefined;
     if (hit) return hit.category;
   }
   return "";
@@ -313,14 +316,10 @@ const countOf = (label: string, askers: Set<string>, today: Set<string>, also: s
   label, people: askers.size, today: today.size >= MIN_ASKERS ? today.size : 0, also,
 });
 
-/** wantMatcher for a question instead of a want. */
-function askMatcher<C extends MatchableCard>(cards: readonly C[]): (key: string) => C[] {
-  const find = wantMatcher(cards);
-  return (query) => find({ user_id: 0, query, form: "any", min_grade: null });
-}
+/** A question instead of a want, for wantMatcher and caseMatcher. */
+const asking = <C>(find: (want: WantCriteria) => C[]) => (query: string): C[] => find({ user_id: 0, query, form: "any", min_grade: null });
 
 type OwnCard = Card & { text: string };
-interface CaseRow extends MatchableCard { show_card_id: number; card_id: number; location: CardLocation; status: ShowCardStatus }
 
 export interface HomeCard {
   card: Card;
@@ -354,17 +353,9 @@ export function vendorAsks(userId: number, showId: number, at: Clock = new Date(
   const questions = questionsOf(show, rows, at);
 
   const db = getDb();
-  const inCases = db
-    .prepare(
-      `SELECT sc.id AS show_card_id, sc.location AS location, sc.status AS status, c.id AS card_id, c.owner_id AS owner_id,
-              c.grader AS grader, c.grade AS grade, t.text AS text
-       FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id JOIN cards c ON c.id = sc.card_id JOIN card_search t ON t.card_id = c.id
-       WHERE sv.show_id = ? AND sv.removed_at = '' ORDER BY sc.id`,
-    )
-    .all(showId) as CaseRow[];
-  const open = (c: CaseRow) => c.status === "available" || c.status === "reserved";
-  const here = askMatcher(inCases.filter((c) => open(c) && c.location !== "off_site"));
-  const sold = askMatcher(inCases.filter((c) => !open(c)));
+  const inCases = listedById(showId);
+  const here = asking(caseMatcher(inCases.filter(isAtTable)));
+  const sold = asking(caseMatcher(inCases.filter((c) => !isThere(c))));
   const mineInCase = new Map(inCases.filter((c) => c.owner_id === userId).map((c) => [c.card_id, c]));
   const own = db
     .prepare(
@@ -374,15 +365,15 @@ export function vendorAsks(userId: number, showId: number, at: Clock = new Date(
     )
     .all(userId) as OwnCard[];
   const ownById = new Map(own.map((c) => [c.id, c]));
-  const away = askMatcher(own.filter((c) => {
+  const away = asking(wantMatcher(own.filter((c) => {
     const entry = mineInCase.get(c.id);
-    return !entry || (open(entry) && entry.location === "off_site");
-  }));
+    return !entry || (isThere(entry) && entry.location === "off_site");
+  })));
 
   const nobody: Question[] = [];
   const mine: Question[] = [];
   const byCard = new Map<number, Question[]>();
-  const answers = new Map<string, CaseRow[]>();
+  const answers = new Map<string, Listed[]>();
   for (const g of questions) {
     const found = here(g.key);
     if (found.length) {
@@ -413,7 +404,7 @@ export function vendorAsks(userId: number, showId: number, at: Clock = new Date(
     out.canAnswer.push({
       ...countOf([card.name, card.set_name].filter(Boolean).join(" "), askers, new Set(asks.flatMap((g) => [...g.today])),
         asks.filter((g) => g.askers.size >= MIN_ASKERS).sort((a, b) => b.askers.size - a.askers.size).map((g) => g.label)),
-      cards: cards.map((id) => ({ card: strip(ownById.get(id)!), show_card_id: mineInCase.get(id)?.show_card_id ?? null, waiting: waiting[id] ?? 0 })),
+      cards: cards.map((id) => ({ card: strip(ownById.get(id)!), show_card_id: mineInCase.get(id)?.id ?? null, waiting: waiting[id] ?? 0 })),
     });
   }
   out.canAnswer.sort((a, b) => b.people - a.people || a.label.localeCompare(b.label));
@@ -428,7 +419,7 @@ export function vendorAsks(userId: number, showId: number, at: Clock = new Date(
         only: cards.length === found.length,
         cards: cards.flatMap((c) => {
           const card = ownById.get(c.card_id);
-          return card ? [{ card: strip(card), show_card_id: c.show_card_id, location: c.location }] : [];
+          return card ? [{ card: strip(card), show_card_id: c.id, location: c.location }] : [];
         }),
       };
     })
@@ -550,16 +541,7 @@ export function organizerAsks(userId: number, showId: number, at: Clock = new Da
     if (!byCategory.has(k)) byCategory.set(k, { label: r.category || "Other", asked: 0, found: 0 });
     add(byCategory.get(k), r);
   }
-  const db = getDb();
-  const here = askMatcher(
-    db
-      .prepare(
-        `SELECT c.id AS card_id, c.owner_id AS owner_id, c.grader AS grader, c.grade AS grade, t.text AS text
-         FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id JOIN cards c ON c.id = sc.card_id JOIN card_search t ON t.card_id = c.id
-         WHERE sv.show_id = ? AND sv.removed_at = '' AND ${HERE}`,
-      )
-      .all(showId) as MatchableCard[],
-  );
+  const here = asking(caseMatcher(listedById(showId).filter(isAtTable)));
   const missing = shared(questionsOf(show, rows, at).filter((g) => !here(g.key).length));
   return {
     phase: showPhase(show, at),
@@ -573,21 +555,19 @@ export function organizerAsks(userId: number, showId: number, at: Clock = new Da
   };
 }
 
+/** From so many cards elsewhere on, older shows are not looked at. */
+const RECRUIT_CARDS = 20_000;
 function recruits(show: Show, missing: Question[], at: Clock): OrganizerAsks["recruits"] {
-  type Elsewhere = MatchableCard & { show_vendor_id: number };
   const since = new Date(Date.parse(showToday(show.timezone, at)) - RECRUIT_DAYS * DAY_MS).toISOString().slice(0, 10);
   const db = getDb();
-  const cards = db
-    .prepare(
-      `SELECT sv.id AS show_vendor_id, c.owner_id AS owner_id, c.grader AS grader, c.grade AS grade, t.text AS text
-       FROM shows s JOIN show_vendors sv ON sv.show_id = s.id JOIN show_cards sc ON sc.show_vendor_id = sv.id
-       JOIN cards c ON c.id = sc.card_id JOIN card_search t ON t.card_id = c.id
-       WHERE sv.removed_at = '' AND s.id <> ? AND s.ends_on >= ? AND sc.status IN ('available','reserved') AND c.intent <> 'pc'
-         AND sv.user_id NOT IN (SELECT user_id FROM show_vendors WHERE show_id = ?)
-       ORDER BY s.starts_on DESC, sc.id LIMIT 20000`,
-    )
-    .all(show.id, since, show.id) as Elsewhere[];
-  const find = askMatcher(cards);
+  const others = db.prepare("SELECT id FROM shows WHERE id <> ? AND ends_on >= ? ORDER BY starts_on DESC, id").all(show.id, since) as { id: number }[];
+  const here = new Set((db.prepare("SELECT user_id FROM show_vendors WHERE show_id = ?").all(show.id) as { user_id: number }[]).map((r) => r.user_id));
+  const cards: Listed[] = [];
+  for (const s of others) {
+    if (cards.length >= RECRUIT_CARDS) break;
+    cards.push(...listedById(s.id).filter((c) => isThere(c) && c.intent !== "pc" && !here.has(c.owner_id)));
+  }
+  const find = asking(caseMatcher(cards));
   const byVendor = new Map<number, { case: number; asks: Question[] }>();
   for (const g of missing) {
     const seen = new Set<number>();

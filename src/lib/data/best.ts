@@ -27,7 +27,7 @@ function alike(e: CaseEntry): CaseEntry[] {
   const rows = (slot?.set_key
     ? getDb().prepare(`SELECT sc.id AS id FROM card_slots s CROSS JOIN show_cards sc ON sc.card_id = s.card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE s.set_key = ? AND s.slot = ? AND sv.show_id = ? ORDER BY sc.id`).all(slot.set_key, slot.slot, e.show_id)
     // Goes through the whole show, so it is kept.
-    : keptRows(getDb(), `SELECT sc.id AS id ${at} JOIN cards c ON c.id = sc.card_id WHERE sv.show_id = ? AND c.name = ? COLLATE NOCASE ORDER BY sc.id`, e.show_id, e.name)) as { id: number }[];
+    : keptRows(getDb(), `SELECT sc.id AS id ${at} JOIN cards c ON c.id = sc.card_id WHERE sv.show_id = ? AND c.name = ? COLLATE NOCASE ORDER BY sc.id`, [e.show_id, e.name])) as { id: number }[];
   return getCaseEntries(rows.map((r) => r.id));
 }
 const forThem = (e: CaseEntry, userId: number | null) => e.intent !== "pc" && e.vendor_id !== userId;

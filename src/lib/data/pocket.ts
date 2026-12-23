@@ -1,16 +1,17 @@
 // The server side of the copy of a show that a phone keeps (format and reasons in src/lib/pocket/format.ts).
 //
 // Every phone in the hall asks for this every few minutes and one thread answers them all, so the finished parts stay in memory:
-// for FRESH_MS nothing is read at all, after that a few aggregates say whether anything changed, and only what did is
-// built again. Nothing is stored, so there is nothing to keep in step with writes elsewhere.
+// for FRESH_MS nothing is read at all, after that only the cases that changed are (src/lib/db/kept.ts), and only what is made from
+// those is built again.
 import { createHash } from "node:crypto";
-import { getDb, kept } from "@/lib/db";
+import { getDb, keptWork } from "@/lib/db";
 import { showPhase, showToday, type Clock } from "@/lib/format";
-import { CARD_PARTS, MINE_VERSION, VALUE_PARTS, bucketOf, joinUpdate, makeToken, packCards, packHall, packLive, packValues, partsToSend, type PocketMine, type PocketRow, type PocketValue, type PocketVendor } from "@/lib/pocket/format";
-import { getQuotes, headlineQuote } from "@/lib/pricing";
+import { CARD_PARTS, MINE_VERSION, VALUE_PARTS, bucketOf, joinUpdate, makeToken, packCards, packHall, packLive, packValues, partsToSend, type PocketMine, type PocketRow, type PocketValue } from "@/lib/pocket/format";
 import type { Show } from "@/lib/types";
 import { showLots } from "./lots";
 import { getShowMap } from "./maps";
+import { caseValuesAndDays } from "./market";
+import { openCases } from "./sheets";
 import { getShowBySlug, listShows } from "./shows";
 import { getWalk } from "./walk";
 
@@ -32,11 +33,8 @@ export function isPocketable(show: Pick<Show, "starts_on" | "ends_on" | "timezon
 interface Built {
   show: Show;
   checkedAt: number;
-  cardStamp: string;
-  liveStamp: string;
-  valueStamp: string;
-  /** Card ids per bucket, in the order of the parts. */
-  order: number[][];
+  /** What each of the parts was built from: the answers that were in force. */
+  from: Map<string, readonly unknown[]>;
   json: Record<string, string>;
   hashes: Record<string, string>;
   token: string;
@@ -54,47 +52,36 @@ function put(b: Pick<Built, "json" | "hashes">, name: string, value: unknown): v
   b.hashes[name] = createHash("sha1").update(json).digest("base64url");
 }
 
-const FROM = "FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id JOIN cards c ON c.id = sc.card_id WHERE sv.show_id = ? AND sv.removed_at = ''";
-type Row = PocketRow & { card_id: number };
+type Printed = Omit<PocketRow, "show_vendor_id" | "location" | "status" | "intent">;
+/** What is printed on the cards of one case, in the order they were put in. */
+const printedIn = (showVendorId: number) => keptWork(`pocket ${showVendorId}`, [`print ${showVendorId}`], () => getDb().prepare(
+  `SELECT sc.id AS show_card_id, c.name, c.category, c.set_name, c.card_number, c.year, c.variant, c.condition, c.grader, c.grade, c.cert_number
+   FROM show_cards sc JOIN cards c ON c.id = sc.card_id WHERE sc.show_vendor_id = ? ORDER BY sc.id`,
+).all(showVendorId) as Printed[], { worth: 30 });
 
 function build(show: Show, old: Built | undefined, now: number): Built {
-  const db = getDb();
-  // Which cards there are and what is printed on them; where they are; what they go for. Quotes also run out with time.
-  const [s] = kept<{ n: number; ids: number; printed: string | null; moved: string | null }>(`SELECT COUNT(*) AS n, TOTAL(sc.id) AS ids, MAX(c.updated_at) AS printed, MAX(sc.updated_at) AS moved ${FROM}`, show.id);
-  const [p] = kept<{ n: number; at: string | null }>("SELECT COUNT(*) AS n, MAX(p.fetched_at) AS at FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id JOIN card_prices p ON p.card_id = sc.card_id WHERE sv.show_id = ? AND sv.removed_at = ''", show.id);
-  const cardStamp = `${s.n}|${s.ids}|${s.printed}`;
-  const liveStamp = `${cardStamp}|${s.moved}`;
-  const valueStamp = `${cardStamp}|${p.n}|${p.at}|${Math.floor(now / HOUR_MS)}`;
+  const b: Built = { show, checkedAt: now, from: new Map(), json: { ...old?.json }, hashes: { ...old?.hashes }, token: "" };
+  const cases = openCases(show.id);
+  put(b, "hall", packHall(show, cases, getShowMap(show.id), showLots(show.id).map((l) => l.cards.flatMap((c) => c.show_card_id ?? []))));
 
-  const b: Built = {
-    show, checkedAt: now, cardStamp, liveStamp, valueStamp,
-    order: old?.order ?? [], json: { ...old?.json }, hashes: { ...old?.hashes }, token: "",
+  /** Makes a part when something it is made from is not what it was. */
+  const part = (name: string, from: readonly unknown[], make: () => unknown) => {
+    const had = old?.from.get(name);
+    b.from.set(name, from);
+    if (!had || had.length !== from.length || from.some((x, i) => x !== had[i])) put(b, name, make());
   };
-  const vendors = db
-    .prepare("SELECT sv.id AS id, u.name AS name, sv.booth AS booth FROM show_vendors sv JOIN users u ON u.id = sv.user_id WHERE sv.show_id = ? AND sv.removed_at = '' ORDER BY sv.id")
-    .all(show.id) as PocketVendor[];
-  put(b, "hall", packHall(show, vendors, getShowMap(show.id), showLots(show.id).map((l) => l.cards.flatMap((c) => c.show_card_id ?? []))));
-
-  if (old?.liveStamp !== liveStamp) {
-    const all = old?.cardStamp !== cardStamp;
-    const printed = "c.name, c.category, c.set_name, c.card_number, c.year, c.variant, c.condition, c.grader, c.grade, c.cert_number,";
-    const rows = db
-      .prepare(`SELECT ${all ? printed : ""} sc.id AS show_card_id, sc.show_vendor_id, sc.card_id, sc.location, sc.status, c.intent ${FROM} ORDER BY sc.show_vendor_id, sc.id`)
-      .all(show.id) as Row[];
-    const buckets = CARD_PARTS.map((): Row[] => []);
-    for (const r of rows) buckets[bucketOf(r.show_vendor_id)].push(r);
-    if (all) CARD_PARTS.forEach((name, i) => put(b, name, packCards(buckets[i])));
-    b.order = buckets.map((rs) => rs.map((r) => r.card_id));
-    put(b, "live", buckets.map(packLive));
-  }
-  if (old?.valueStamp !== valueStamp) {
-    const quotes = getQuotes(b.order.flat());
-    const value = (id: number): PocketValue | null => {
-      const q = headlineQuote(quotes[id] ?? []);
-      return q && { cents: q.cents, source: q.source, day: q.fetched_at.slice(0, 10) };
-    };
-    VALUE_PARTS.forEach((name, i) => put(b, name, packValues(b.order[i].map(value))));
-  }
+  const buckets = CARD_PARTS.map((): typeof cases => []);
+  for (const c of cases) buckets[bucketOf(c.id)].push(c);
+  part("live", cases.flatMap((c) => [c.id, c.cards]), () => buckets.map((cs) => packLive(cs.flatMap((c) => c.cards))));
+  buckets.forEach((cs, i) => {
+    const printed = cs.map((c) => printedIn(c.id)), values = cs.map((c) => caseValuesAndDays(c.id, c.cards));
+    part(CARD_PARTS[i], cs.flatMap((c, k) => [c.id, printed[k]]), () => packCards(printed.flatMap((rows, k) => rows.map((r) => ({ ...r, show_vendor_id: cs[k].id })))));
+    // In the order of the cards, so these have to be made again with them.
+    part(VALUE_PARTS[i], cs.flatMap((c, k) => [printed[k], c.cards, values[k]]), () => packValues(cs.flatMap((c, k) => c.cards.map((l): PocketValue | null => {
+      const v = values[k].values[l.card_id];
+      return v && { cents: v.cents, source: v.source, day: values[k].days[l.card_id] };
+    }))));
+  });
   b.token = makeToken(b.hashes);
   return b;
 }

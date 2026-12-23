@@ -1,4 +1,4 @@
-import { getDb, kept } from "@/lib/db";
+import { getDb, keptFor } from "@/lib/db";
 import { intentsFor, type CardLocation, type CaseEntry, type Intent, type Show, type ShowCard, type ShowCardStatus, type ShowVendor } from "@/lib/types";
 import { assertOwnsCards } from "./cards";
 import { NotAllowedError, NotFoundError } from "./errors";
@@ -10,7 +10,9 @@ import { leavingCase } from "./leaving";
 import { settleLoops } from "./loop-settle";
 import { assertLoose } from "./lot-guard";
 import { alertNewLoops } from "./loops";
-import { touchShown } from "./shown";
+import { isAtTable, listedAt, openCases, sameNocase, type Listed } from "./sheets";
+import { shownWith, touchShown } from "./shown";
+import { searchNeedles } from "@/lib/search/match";
 import type { Clock } from "@/lib/format";
 import {
   INTENTS, LOCATIONS, SHOW_CARD_STATUSES, applyShowCardStatus, assertOneOf, chunks, clampLimit, clampOffset, cleanIds,
@@ -224,7 +226,7 @@ export function removeManyFromCase(userId: number, showCardIds: readonly number[
 
 /** Everything in one vendor's case for one show (public). */
 export function getCase(showVendorId: number): CaseEntry[] {
-  return getDb().prepare(`${CASE_SELECT} WHERE sc.show_vendor_id = ? ${CASE_ORDER}`).all(showVendorId) as CaseEntry[];
+  return keptFor<CaseEntry>([`case ${showVendorId}`, `print ${showVendorId}`, "show_vendors", "users~"], `${CASE_SELECT} WHERE sc.show_vendor_id = ? ${CASE_ORDER}`, showVendorId);
 }
 
 /** One case entry by show card id (public). Null when missing, or when the site's owner took the case down. */
@@ -262,24 +264,40 @@ export interface ShowSearch {
   offset?: number;
 }
 
-function showWhere(showId: number, f: ShowSearch): { where: string; params: (string | number)[] } {
-  const where = ["sv.show_id = ? AND sv.removed_at = ''"];
-  const params: (string | number)[] = [showId];
-  if (f.category) { where.push("c.category = ? COLLATE NOCASE"); params.push(f.category.trim()); }
-  if (f.intent) { const any = intentsFor(assertOneOf(f.intent, INTENTS, "intent")); where.push(`c.intent IN (${placeholders(any.length)})`); params.push(...any); }
-  if (f.location) { where.push("sc.location = ?"); params.push(assertOneOf(f.location, LOCATIONS, "location")); }
-  if (f.status) { where.push("sc.status = ?"); params.push(assertOneOf(f.status, SHOW_CARD_STATUSES, "status")); }
-  if (f.vendorId !== undefined) { where.push("sv.user_id = ?"); params.push(f.vendorId); }
-  const t = shownClauses(f.q, "c");
-  where.push(...t.sql);
-  params.push(...t.params);
-  return { where: where.join(" AND "), params };
+/** Every match at a show, in the order pages list them: from the lists kept of its cases (./sheets). */
+function matches(showId: number, f: ShowSearch): readonly Listed[] {
+  const tests: ((l: Listed) => boolean)[] = [];
+  if (f.category) { const c = f.category.trim(); tests.push((l) => sameNocase(l.category, c)); }
+  if (f.intent) { const any = intentsFor(assertOneOf(f.intent, INTENTS, "intent")); tests.push((l) => any.includes(l.intent)); }
+  if (f.location) { const at = assertOneOf(f.location, LOCATIONS, "location"); tests.push((l) => l.location === at); }
+  if (f.status) { const as = assertOneOf(f.status, SHOW_CARD_STATUSES, "status"); tests.push((l) => l.status === as); }
+  if (f.vendorId !== undefined) tests.push((l) => l.owner_id === f.vendorId);
+  const needles = searchNeedles(f.q);
+  if (needles) {
+    if (!needles.length) return [];
+    const found = new Set(shownWith([f.q!]));
+    if (!found.size) return [];
+    tests.push((l) => found.has(l.card_id));
+  }
+  const all = listedAt(showId);
+  return tests.length ? all.filter((l) => tests.every((t) => t(l))) : all;
+}
+
+/** Case entries for these show card ids, in the order given. Unknown ids and those of a case that was taken down are skipped. */
+export function getCaseEntries(showCardIds: readonly number[]): CaseEntry[] {
+  const db = getDb();
+  const byId = new Map<number, CaseEntry>();
+  for (const part of chunks([...showCardIds])) {
+    const rows = db.prepare(`${CASE_SELECT} WHERE sv.removed_at = '' AND sc.id IN (${placeholders(part.length)})`).all(...part) as CaseEntry[];
+    for (const r of rows) byId.set(r.show_card_id, r);
+  }
+  return showCardIds.flatMap((id) => byId.get(id) ?? []);
 }
 
 /** "Is this card at the show?" Every match with its vendor and booth. With no filters it lists the whole show. */
 export function searchShow(showId: number, filters: ShowSearch = {}): CaseEntry[] {
-  const { where, params } = showWhere(showId, filters);
-  return kept<CaseEntry>(`${CASE_SELECT} WHERE ${where} ${CASE_ORDER} LIMIT ? OFFSET ?`, ...params, clampLimit(filters.limit, 60), clampOffset(filters.offset));
+  const from = clampOffset(filters.offset);
+  return getCaseEntries(matches(showId, filters).slice(from, from + clampLimit(filters.limit, 60)).map((l) => l.id));
 }
 
 /**
@@ -287,45 +305,31 @@ export function searchShow(showId: number, filters: ShowSearch = {}): CaseEntry[
  * whole show: sorting by market value reads these, orders them, then loads only the page it needs.
  */
 export function searchShowIds(showId: number, filters: ShowSearch = {}): { show_card_id: number; card_id: number }[] {
-  const { where, params } = showWhere(showId, filters);
-  return kept(
-    `SELECT sc.id AS show_card_id, sc.card_id AS card_id FROM show_cards sc
-     JOIN show_vendors sv ON sv.id = sc.show_vendor_id JOIN cards c ON c.id = sc.card_id
-     WHERE ${where} ${CASE_ORDER}`,
-    ...params,
-  );
+  return matches(showId, filters).map((l) => ({ show_card_id: l.id, card_id: l.card_id }));
 }
 
 /** Total matches for the same filters (ignores limit/offset), for pagination. */
 export function countShowSearch(showId: number, filters: ShowSearch = {}): number {
-  const { where, params } = showWhere(showId, filters);
-  return kept<{ n: number }>(
-    `SELECT COUNT(*) AS n FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id
-     JOIN cards c ON c.id = sc.card_id WHERE ${where}`,
-    ...params,
-  )[0].n;
+  return matches(showId, filters).length;
 }
 
 /** For the floor map: per vendor registration, the matches for the same filters that are at their booth and not gone. */
 export function countBoothMatches(showId: number, filters: ShowSearch = {}): { show_vendor_id: number; booth: string; count: number }[] {
-  const { where, params } = showWhere(showId, filters);
-  return kept(
-    `SELECT sv.id AS show_vendor_id, sv.booth AS booth, COUNT(*) AS count FROM show_cards sc
-     JOIN show_vendors sv ON sv.id = sc.show_vendor_id JOIN cards c ON c.id = sc.card_id
-     WHERE ${where} AND sc.status IN ('available', 'reserved') AND sc.location <> 'off_site'
-     GROUP BY sv.id ORDER BY sv.id`,
-    ...params,
-  );
+  const counts = new Map<number, number>();
+  for (const l of matches(showId, filters)) if (isAtTable(l)) counts.set(l.show_vendor_id, (counts.get(l.show_vendor_id) ?? 0) + 1);
+  return openCases(showId).flatMap((c) => (counts.has(c.id) ? [{ show_vendor_id: c.id, booth: c.booth, count: counts.get(c.id)! }] : []));
 }
 
 /** Categories present at a show with counts, biggest first (for the filter bar). */
 export function listShowCategories(showId: number): { category: string; count: number }[] {
-  return kept(
-    `SELECT c.category AS category, COUNT(*) AS count FROM show_cards sc
-     JOIN show_vendors sv ON sv.id = sc.show_vendor_id JOIN cards c ON c.id = sc.card_id
-     WHERE sv.show_id = ? AND sv.removed_at = '' AND c.category <> '' GROUP BY c.category COLLATE NOCASE ORDER BY count DESC, c.category`,
-    showId,
-  );
+  const by = new Map<string, { category: string; count: number }>();
+  for (const { category } of listedAt(showId)) {
+    if (!category) continue;
+    const key = category.toLowerCase(), c = by.get(key);
+    if (c) c.count++;
+    else by.set(key, { category, count: 1 });
+  }
+  return [...by.values()].sort((a, b) => b.count - a.count || (a.category < b.category ? -1 : 1));
 }
 
 export type GlobalCaseEntry = CaseEntry &

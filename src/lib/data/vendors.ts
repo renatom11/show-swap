@@ -1,4 +1,4 @@
-import { getDb, kept } from "@/lib/db";
+import { getDb } from "@/lib/db";
 import type { CaseEntry, Show, ShowVendor } from "@/lib/types";
 import { getCase } from "./case";
 import { NotAllowedError, NotFoundError } from "./errors";
@@ -7,6 +7,7 @@ import { settleLoopsOf } from "./loop-settle";
 import { getShow } from "./shows";
 import { tx } from "./util";
 import { assertActive } from "./standing";
+import { compareNocase, listedIn, openCases, type OpenCase } from "./sheets";
 
 /** A registration joined with the vendor's profile and case counts. */
 export type VendorSummary = ShowVendor & {
@@ -21,14 +22,11 @@ export type VendorSummary = ShowVendor & {
 /** One of my registrations joined with its show. */
 export type MyShow = Show & { show_vendor_id: number; booth: string; blurb: string; card_count: number };
 
-/** The case is gone through once for all four counts. */
-const vendorSelect = (where: string) => `
-  SELECT sv.*, u.name AS name, u.bio AS bio, COUNT(sc.id) AS card_count,
-    COUNT(CASE sc.location WHEN 'on_floor' THEN 1 END) AS on_floor_count,
-    COUNT(CASE sc.location WHEN 'behind_case' THEN 1 END) AS behind_case_count,
-    COUNT(CASE sc.location WHEN 'off_site' THEN 1 END) AS off_site_count
-  FROM show_vendors sv JOIN users u ON u.id = sv.user_id LEFT JOIN show_cards sc ON sc.show_vendor_id = sv.id
-  WHERE ${where} AND sv.removed_at = '' GROUP BY sv.id`;
+function summary({ cards, ...reg }: OpenCase): VendorSummary {
+  const at = { on_floor: 0, behind_case: 0, off_site: 0 };
+  for (const c of cards) at[c.location]++;
+  return { ...reg, card_count: cards.length, on_floor_count: at.on_floor, behind_case_count: at.behind_case, off_site_count: at.off_site };
+}
 
 /** Register as a vendor for a show. Registering again just updates the booth and blurb (the case is kept). */
 export function registerForShow(userId: number, showId: number, booth = "", blurb = ""): ShowVendor {
@@ -87,11 +85,12 @@ export function listMyShows(userId: number): MyShow[] {
 
 /** Vendors at a show, by booth then name (public). */
 export function listVendors(showId: number): VendorSummary[] {
-  return kept<VendorSummary>(`${vendorSelect("sv.show_id = ?")} ORDER BY sv.booth COLLATE NOCASE, u.name COLLATE NOCASE`, showId);
+  return openCases(showId).sort((a, b) => compareNocase(a.booth, b.booth) || compareNocase(a.name, b.name)).map(summary);
 }
 
 export function getVendor(showVendorId: number): VendorSummary | null {
-  return kept<VendorSummary>(vendorSelect("sv.id = ?"), showVendorId)[0] ?? null;
+  const reg = getDb().prepare("SELECT sv.*, u.name AS name, u.bio AS bio FROM show_vendors sv JOIN users u ON u.id = sv.user_id WHERE sv.id = ? AND sv.removed_at = ''").get(showVendorId) as Omit<OpenCase, "cards"> | undefined;
+  return reg ? summary({ ...reg, cards: listedIn(reg.id, reg.user_id) }) : null;
 }
 
 /** A vendor's public virtual display case for one show. Null when the registration does not exist. */

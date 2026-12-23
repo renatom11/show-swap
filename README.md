@@ -196,6 +196,11 @@ One process answers everybody, so a slow page holds up the whole room. It is mea
   when it changes (`touchShown`, called where its search text is written and where it goes in a case).
 - Matching many people with a show reads the show once and then looks each person up: `caseMatcher` (`want-match.ts`), `hitsAt` (`set-room.ts`).
 - The walk plans its route once per request (`src/lib/route/order.ts`) and everything that needs it uses that one.
+- What takes many rows to work out is kept until something it was made from is written (`kept`, `keptFor` and `keptWork` in `src/lib/db/kept.ts`). On Cloudflare
+  it is also stored in `kept_answers`, because the server is gone soon after a visitor. Triggers in `schema.ts` keep a mark per table and per case
+  (`write_marks`) that says whether an answer still holds. A table that such an answer reads must be in `MARKED_TABLES`, else it is kept in memory only.
+- Each case has a list of its cards (`src/lib/data/sheets.ts`), and searches, counts and matches go through those. A hold or a sale makes one list new.
+- Pages that ask again by themselves use `src/lib/poll.ts`: not in a hidden tab, and less often when nobody touches the page.
 - Statements are prepared once and kept (`src/lib/db`). Values at a show are kept until a price or a case changes (`valuesAt` in `market.ts`).
 - Lists that must be complete in the browser (packing, scanning, a vendor's own case) are sent as columns (`src/lib/rows.ts`) and drawn a part
   at a time. A vendor's booth has pages of 96 cards.

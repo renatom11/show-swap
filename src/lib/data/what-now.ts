@@ -1,7 +1,7 @@
 // "What now?": gathers what one person could do at one show and lets src/lib/what-now decide what comes first. Only facts are
 // collected here, each with one query or from the walk, which has worked most of them out already. Nothing is stored but what
 // they said "Not now" to.
-import { getDb, kept } from "@/lib/db";
+import { getDb } from "@/lib/db";
 import { LOOK_MINUTES } from "@/lib/eyes/items";
 import { boothIndex, isNoBooth, matchBooths } from "@/lib/floormap";
 import { formatDateRange, showPhase, showToday, type Clock } from "@/lib/format";
@@ -22,6 +22,7 @@ import { countTrail } from "./trail";
 import { tx } from "./util";
 import { wantMatcher, type MatchableCard } from "./want-match";
 import { getWalk, minuteAt, type Walk, type WalkItem } from "./walk";
+import { firstPut } from "./sheets";
 
 /** A card counts as just put out for this long, and only when the vendor's case had been filled well before. */
 const FRESH_MINUTES = 90;
@@ -197,7 +198,7 @@ function justOut(cards: readonly number[], now: number): Map<number, number> {
   const rows = getDb()
     .prepare("SELECT id, added_at, show_vendor_id AS at FROM show_cards WHERE id IN (SELECT value FROM json_each(?)) AND added_at > ?")
     .all(JSON.stringify(cards), new Date(now - FRESH_MINUTES * 60_000).toISOString()) as { id: number; added_at: string; at: number }[];
-  const firsts = new Map([...new Set(rows.map((r) => r.at))].map((at) => [at, kept<{ first: string }>("SELECT MIN(added_at) AS first FROM show_cards WHERE show_vendor_id = ?", at)[0].first]));
+  const firsts = new Map([...new Set(rows.map((r) => r.at))].map((at) => [at, firstPut(at)]));
   // An empty "first" is a card from before this was written down: older than any other.
   return new Map(rows.filter((r) => !firsts.get(r.at) || Date.parse(r.added_at) - Date.parse(firsts.get(r.at)!) >= SETTLED_MINUTES * 60_000).map((r) => [r.id, Math.max(0, (now - Date.parse(r.added_at)) / 60_000)]));
 }

@@ -28,7 +28,8 @@ import { getTrade, type TradeView } from "./trades";
 import { chunks, cleanIds, nowIso, placeholders, tx } from "./util";
 import { MINUTES_PER_TALK } from "@/lib/route/loop";
 import { getRegistration } from "./vendors";
-import { caseMatcher, meantBy, type MatchableCard } from "./want-match";
+import { caseMatcher } from "./want-match";
+import { isAtTable, listedById } from "./sheets";
 
 /** Booths on one route. The rest come in as the first ones are done. */
 export const MAX_WALK_STOPS = 40;
@@ -202,16 +203,8 @@ function wantHits(userId: number, showId: number): Map<number, string> {
     .all(userId, showId) as Want[];
   const out = new Map<number, string>();
   if (!wants.length) return out;
-  const only = meantBy(wants);
-  const cards = db
-    .prepare(
-      `SELECT sc.id AS show_card_id, sc.card_id AS card_id, c.owner_id AS owner_id, c.grader AS grader, c.grade AS grade
-       FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id JOIN cards c ON c.id = sc.card_id
-       WHERE sv.show_id = ? AND sv.removed_at = '' AND sc.status IN ('available','reserved') AND sc.location <> 'off_site' AND ${only.sql} ORDER BY sc.id`,
-    )
-    .all(showId, ...only.params) as (Omit<MatchableCard, "text"> & { show_card_id: number; card_id: number })[];
-  const find = caseMatcher(cards);
-  for (const w of wants) for (const c of find(w)) out.set(c.show_card_id, w.query);
+  const find = caseMatcher(listedById(showId).filter(isAtTable));
+  for (const w of wants) for (const c of find(w)) out.set(c.id, w.query);
   return out;
 }
 

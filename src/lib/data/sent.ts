@@ -9,11 +9,11 @@ import { getDb } from "@/lib/db";
 import { showPhase, showToday, type Clock } from "@/lib/format";
 import { boothsWith, inTurn, lineOf, type HomeCard, type RoomAnswer, type RoomCard, type RoomFacts } from "@/lib/not-me";
 import { askedFor } from "@/lib/search/spoken";
-import type { Card, CaseEntry, Show, ShowVendor } from "@/lib/types";
+import type { Card, Show, ShowVendor } from "@/lib/types";
 import { sightingText } from "@/lib/worth/words";
 import { recordTableAsk } from "./asks";
 import { breaksAt } from "./away";
-import { CASE_SELECT, getCaseEntry } from "./case";
+import { getCaseEntries, getCaseEntry } from "./case";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { HANDED } from "./handed";
 import { tableVersion, type TableView } from "./handshake";
@@ -26,6 +26,8 @@ import { sightingsOf } from "./sightings";
 import { assertActive, assertReach, closedTo } from "./standing";
 import { tokenClauses, tx } from "./util";
 import { getRegistration } from "./vendors";
+import { compareNocase, isThere, listedAt, listedIn, type Listed } from "./sheets";
+import { shownWith } from "./shown";
 
 /** People one vendor can send to one other in a day. After that the screen still works, and nobody hears of it. */
 export const MAX_SENT_TO = 12;
@@ -104,10 +106,8 @@ export function whoHasIt(userId: number, showId: number, text: string, at: Clock
   return other.home?.length || other.booths.length || other.apart.length || other.gone ? { ...other, q: typed, meant: meant.q } : answer;
 }
 function ownInCase(userId: number, showId: number, q: string): boolean {
-  const t = tokenClauses(q, "c");
-  return t.params.length > 0 && Boolean(getDb().prepare(
-    `SELECT 1 FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id JOIN cards c ON c.id = sc.card_id WHERE sv.show_id = ? AND sv.user_id = ? AND ${t.sql.join(" AND ")} LIMIT 1`,
-  ).get(showId, userId, ...t.params));
+  const reg = getRegistration(userId, showId), ids = new Set(shownWith([q]));
+  return Boolean(reg && ids.size && listedIn(reg.id, userId).some((l) => ids.has(l.card_id)));
 }
 function answerFor(userId: number, showId: number, q: string, at: Clock): RoomAnswer {
   const { show, reg } = here(userId, showId);
@@ -118,9 +118,9 @@ function answerFor(userId: number, showId: number, q: string, at: Clock): RoomAn
   if (showPhase(show, at) !== "live") return { ...none, home };
 
   const closed = closedTo(userId);
-  const found = (getDb()
-    .prepare(`${CASE_SELECT} WHERE sv.show_id = ? AND sv.removed_at = '' AND sv.user_id <> ? AND ${t.sql.join(" AND ")} ORDER BY sc.status IN ('sold','traded'), sc.location = 'off_site', c.name COLLATE NOCASE, sc.id LIMIT ?`)
-    .all(showId, userId, ...t.params, MOST_CARDS) as CaseEntry[]).filter((e) => !closed.has(e.vendor_id));
+  const ids = new Set(shownWith([q])), last = (l: Listed) => 2 * Number(!isThere(l)) + Number(l.location === "off_site");
+  const hits = listedAt(showId).filter((l) => l.owner_id !== userId && ids.has(l.card_id)).sort((a, b) => last(a) - last(b) || compareNocase(a.name, b.name) || a.id - b.id);
+  const found = getCaseEntries(hits.slice(0, MOST_CARDS).map((l) => l.id)).filter((e) => !closed.has(e.vendor_id));
   const lots = lotTags(found.map((e) => e.show_card_id));
   const cards = found.map((e): RoomCard => ({ ...e, lot: lots.get(e.show_card_id)?.size ?? 0 }));
   const open = cards.filter((c) => c.status === "available" || c.status === "reserved");

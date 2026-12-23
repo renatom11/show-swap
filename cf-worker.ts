@@ -3,6 +3,7 @@
 // Not type-checked (tsconfig.json leaves it out): it imports the generated .open-next/worker.js.
 import "./src/lib/once/put"; // first: the pages read it
 import { DurableObject } from "cloudflare:workers";
+import build from "./.open-next/assets/BUILD_ID"; // text (rules in wrangler.jsonc), another one with each `npm run cf:build`
 import nextServer from "./.open-next/worker.js";
 import { installDurableDb } from "./src/lib/db/durable";
 import { continueDemo, prepareDemo } from "./src/lib/demo/live";
@@ -25,7 +26,7 @@ export class ShowSwapApp extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.demo = env.SHOWSWAP_DEMO === "1";
-    installDurableDb(ctx.storage);
+    installDurableDb(ctx.storage, build.trim());
     if (this.demo) this.quietly(() => prepareDemo(env.DEMO_PASSWORD, true));
     this.growing = this.demo;
   }

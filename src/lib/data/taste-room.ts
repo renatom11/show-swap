@@ -2,11 +2,11 @@
 // anybody can ask for it, signed in or not. So it is kept in memory for the shows asked about last. What may never be out of date
 // is read every time: which cards are there. A sold card is gone from the next answer and a new one is in it.
 // Only the statistics ("so many Charizards here") may lag, by one card in fifty, and prices by a few minutes.
-import { getDb, kept as keptRows } from "@/lib/db";
+import { getDb, keptWork } from "@/lib/db";
 import { dealDeck, indexCards, isProduct, sameDesign, type CardIndex, type TasteCard } from "@/lib/taste";
 import type { CardLocation, Intent, ShowCardStatus } from "@/lib/types";
-import { marketValues } from "./market";
-import { chunks, placeholders } from "./util";
+import { caseValues } from "./market";
+import { openCases, type Listed } from "./sheets";
 import { wantMatcher, type MatchableCard, type WantCriteria } from "./want-match";
 
 export interface RoomCard extends TasteCard, MatchableCard {
@@ -18,22 +18,23 @@ export interface RoomCard extends TasteCard, MatchableCard {
   updated_at: string;
 }
 export const FIELDS = "c.name AS name, c.category AS category, c.set_name AS set_name, c.card_number AS card_number, c.year AS year, c.variant AS variant, c.grader AS grader, c.grade AS grade";
-const SELECT = `SELECT sc.id AS id, c.id AS card_id, ${FIELDS}, c.image_url AS image_url, c.condition AS condition, c.intent AS intent, c.owner_id AS owner_id, c.updated_at AS updated_at,
-  t.text AS text, sc.location AS location, sc.status AS status, sc.show_vendor_id AS show_vendor_id, sv.user_id AS vendor_id
-  FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id JOIN cards c ON c.id = sc.card_id JOIN card_search t ON t.card_id = c.id`;
+const SELECT = `SELECT sc.id AS id, c.id AS card_id, ${FIELDS}, c.image_url AS image_url, c.condition AS condition, c.updated_at AS updated_at, t.text AS text
+  FROM show_cards sc JOIN cards c ON c.id = sc.card_id JOIN card_search t ON t.card_id = c.id WHERE sc.show_vendor_id = ? ORDER BY sc.id`;
+type Printed = Omit<RoomCard, "cents" | "intent" | "owner_id" | "vendor_id" | "show_vendor_id" | "location" | "status">;
+/** What is printed on the cards of one case. */
+const printedIn = (showVendorId: number) =>
+  keptWork(`room ${showVendorId}`, [`print ${showVendorId}`], () => getDb().prepare(SELECT).all(showVendorId) as Printed[], { worth: 30 });
 
 /** Shows and cards kept at once: some 30 MB at the most. A bigger show than that is worked out each time. */
 const MAX_ROOMS = 4;
 const MAX_CARDS = 30_000;
-/** So many prices are read again at most every so often, in turn: all of them at once would be a long wait for whoever comes then. */
-const PRICES_AT_ONCE = 1000;
+/** Prices are looked at again at most every so often. */
 const PRICES_MS = 5_000;
 const IDLE_MS = 10 * 60_000;
 /** The statistics are made again when one card in so many has changed. */
 const STALE_PART = 50;
 
 const canSee = (c: RoomCard) => (c.status === "available" || c.status === "reserved") && c.location !== "off_site";
-type Live = Pick<RoomCard, "id" | "card_id" | "updated_at" | "location" | "status">;
 
 export class Room {
   /** Every card in a case, sold ones and those left at home too, by show card id. */
@@ -42,8 +43,8 @@ export class Room {
   here: RoomCard[] = [];
   usedAt = 0;
   private pricedAt = 0;
-  /** The last card whose price was read again. */
-  private pricedTo = 0;
+  /** The cases as they were at the last look: their lists are new ones when something in them has changed. */
+  private cases: { list: readonly Listed[]; printed: readonly Printed[] }[] = [];
   private statistics: { index: CardIndex; find: (want: WantCriteria) => RoomCard[]; of: Set<RoomCard> } | null = null;
   /** Cards that came, went or changed since the statistics were made. */
   private changed = 0;
@@ -54,50 +55,36 @@ export class Room {
 
   /** Make it agree with the cases as they are now. */
   look(now: number): void {
-    const db = getDb();
+    const cases = openCases(this.showId).map((c) => ({ id: c.id, list: c.cards, printed: printedIn(c.id) }));
+    const same = cases.length === this.cases.length && cases.every((c, i) => c.list === this.cases[i].list && c.printed === this.cases[i].printed);
     const priced = now - this.pricedAt >= PRICES_MS || now < this.pricedAt;
+    if (same && !priced) return;
+    this.cases = cases;
+    if (priced) this.pricedAt = now;
     let moved = 0;
-    if (!this.all.size) {
-      const rows = db.prepare(`${SELECT} WHERE sv.show_id = ? AND sv.removed_at = '' ORDER BY sc.id`).all(this.showId) as Omit<RoomCard, "cents">[];
-      const values = marketValues(rows.map((r) => r.card_id));
-      for (const r of rows) this.all.set(r.id, { ...r, cents: values[r.card_id]?.cents ?? null });
-      moved = rows.length;
-      this.pricedAt = now;
-    } else {
-      const live = keptRows<Live>("SELECT sc.id AS id, sc.card_id AS card_id, c.updated_at AS updated_at, sc.location AS location, sc.status AS status FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id JOIN cards c ON c.id = sc.card_id WHERE sv.show_id = ? AND sv.removed_at = ''", this.showId);
-      const fresh: number[] = [];
-      const seen = new Set<number>();
-      for (const r of live) {
-        seen.add(r.id);
-        const c = this.all.get(r.id);
+    const seen = new Set<number>();
+    for (const c of cases) {
+      const values = caseValues(c.id, c.list), printed = new Map(c.printed.map((p) => [p.id, p]));
+      for (const l of c.list) {
+        const p = printed.get(l.id);
+        if (!p) continue;
+        seen.add(l.id);
+        const old = this.all.get(l.id), cents = values[l.card_id]?.cents ?? null;
         // The number of a deleted entry or card can be given out again.
-        if (!c || c.card_id !== r.card_id || c.updated_at !== r.updated_at) { fresh.push(r.id); continue; }
-        if (c.status === r.status && c.location === r.location) continue;
-        const before = canSee(c);
-        c.status = r.status;
-        c.location = r.location;
-        if (canSee(c) !== before) moved++;
-      }
-      if (seen.size < this.all.size) for (const id of [...this.all.keys()]) if (!seen.has(id)) { this.all.delete(id); moved++; }
-      if (fresh.length) {
-        const rows = chunks(fresh).flatMap((ids) => db.prepare(`${SELECT} WHERE sc.id IN (${placeholders(ids.length)})`).all(...ids) as Omit<RoomCard, "cents">[]);
-        const values = marketValues(rows.map((r) => r.card_id));
-        for (const r of rows) this.all.set(r.id, { ...r, cents: values[r.card_id]?.cents ?? null });
-        moved += fresh.length;
-      }
-      if (priced) {
-        const turn: RoomCard[] = [];
-        for (const c of this.all.values()) if (c.id > this.pricedTo && turn.push(c) >= PRICES_AT_ONCE) break;
-        if (turn.length < PRICES_AT_ONCE) this.pricedTo = 0; else this.pricedTo = turn[turn.length - 1].id;
-        const values = marketValues(turn.map((c) => c.card_id));
-        for (const c of turn) {
-          const cents = values[c.card_id]?.cents ?? null;
-          // A new object: what was worked out about the old one went by its price.
-          if (cents !== c.cents) { this.all.set(c.id, { ...c, cents }); moved++; }
+        if (!old || old.card_id !== l.card_id || old.updated_at !== p.updated_at || (priced && old.cents !== cents)) {
+          // A new object: what was worked out about the old one went by its price and its words.
+          this.all.set(l.id, { ...p, intent: l.intent, owner_id: l.owner_id, vendor_id: l.owner_id, show_vendor_id: c.id, location: l.location, status: l.status, cents });
+          moved++;
+          continue;
         }
-        this.pricedAt = now;
+        if (old.status === l.status && old.location === l.location) continue;
+        const before = canSee(old);
+        old.status = l.status;
+        old.location = l.location;
+        if (canSee(old) !== before) moved++;
       }
     }
+    if (seen.size < this.all.size) for (const id of [...this.all.keys()]) if (!seen.has(id)) { this.all.delete(id); moved++; }
     if (!moved) return;
     this.here = [...this.all.values()].filter(canSee).sort((a, b) => a.id - b.id);
     this.changed += moved;

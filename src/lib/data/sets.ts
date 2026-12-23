@@ -1,7 +1,7 @@
 // "Finish my set": the sets a person is building and what is still missing, worked out from the collection they already
 // have here. A card says which pocket it fills by itself ("4/102" = pocket 4 of 102), so the only things stored are which
 // sets they chase, numbers they typed for sets whose cards do not say a count, and pockets ticked by hand.
-import { getDb } from "@/lib/db";
+import { getDb, kept } from "@/lib/db";
 import type { Card } from "@/lib/types";
 import { MAX_CHECKLIST, compareSlots, parseChecklist, plainNumber, range, shortList } from "@/lib/sets/checklist";
 import { baseName } from "@/lib/pricing/cardtext";
@@ -52,12 +52,11 @@ function ownedCards(userId: number): SlotCard[] {
 }
 /** The same for many people, only from these sets. */
 export function ownedInSets(userIds: readonly number[], keys: readonly string[]): SlotCard[] {
-  return getDb()
-    .prepare(
-      `SELECT c.*, k.set_key AS set_key, k.slot AS slot, k.total AS total FROM card_slots k JOIN cards c ON c.id = k.card_id
-       WHERE k.set_key IN (SELECT value FROM json_each(?)) AND c.owner_id IN (SELECT value FROM json_each(?)) AND ${STILL_OWNED} ORDER BY c.id`,
-    )
-    .all(JSON.stringify(keys), JSON.stringify(userIds)) as SlotCard[];
+  return kept<SlotCard>(
+    `SELECT c.*, k.set_key AS set_key, k.slot AS slot, k.total AS total FROM card_slots k JOIN cards c ON c.id = k.card_id
+     WHERE k.set_key IN (SELECT value FROM json_each(?)) AND c.owner_id IN (SELECT value FROM json_each(?)) AND ${STILL_OWNED} ORDER BY c.id`,
+    JSON.stringify(keys), JSON.stringify(userIds),
+  );
 }
 
 function groupBy<T, K>(items: readonly T[], key: (t: T) => K): Map<K, T[]> {

@@ -1,7 +1,7 @@
 import Database from "better-sqlite3";
 import fs from "node:fs";
 import path from "node:path";
-import { keptRows, watchWrites } from "./kept";
+import { keptRows, keptValue, watchWrites, type KeptOptions, type Scope } from "./kept";
 import { setUpDb, type Db } from "./setup";
 
 // Single shared connection. DB file path is configurable so tests can use ":memory:" or a temp file.
@@ -17,7 +17,7 @@ export function getDb(): Database.Database {
     db.pragma("foreign_keys = ON");
     setUpDb(db);
     const others = db.prepare("PRAGMA data_version").pluck();
-    watchWrites(db as unknown as Db, () => db.inTransaction, () => others.get());
+    watchWrites(db as unknown as Db, { busy: () => db.inTransaction, outside: () => others.get() });
     keepStatements(db);
     g.__showswapDb = db;
   }
@@ -48,7 +48,15 @@ function keepStatements(db: Database.Database): void {
 
 /** For a query that reads much, answers little and is asked again and again: see ./kept.ts. */
 export function kept<T>(sql: string, ...params: (string | number | null)[]): T[] {
-  return keptRows(getDb() as unknown as Db, sql, ...params) as T[];
+  return keptRows(getDb() as unknown as Db, sql, params) as T[];
+}
+/** The same, for a query that depends on less than all of its tables: see Scope there. */
+export function keptFor<T>(scopes: readonly Scope[], sql: string, ...params: (string | number | null)[]): T[] {
+  return keptRows(getDb() as unknown as Db, sql, params, scopes) as T[];
+}
+/** For what is worked out from many rows by more than a query. */
+export function keptWork<T>(name: string, scopes: readonly Scope[], work: () => T, options?: KeptOptions<T>): T {
+  return keptValue(getDb() as unknown as Db, name, scopes, work, options);
 }
 
 /** Test helper: drop the cached connection so the next getDb() opens a fresh one. */

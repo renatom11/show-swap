@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { nextAsk } from "@/lib/poll";
 
 export interface NightTime { v: string; /** ms, when the page was made. */ left: number; running: boolean }
 
@@ -43,12 +44,13 @@ export function useNight(href: string, { v, left, running }: NightTime, { every,
             asked = false;
             show();
             if (got.v !== v) router.refresh();
-          }
+          } else misses++;
         } catch {
           if (++misses > 1 && !stop) setOffline(true);
         }
       }
-      if (!stop) timer = setTimeout(ask, every);
+      // It may be a big screen that nobody ever touches, so only missing answers make it slower.
+      if (!stop) timer = setTimeout(ask, nextAsk(every, 0, misses));
     };
     timer = setTimeout(ask, every);
     const tick = setInterval(() => {

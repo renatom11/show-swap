@@ -10,7 +10,7 @@ import { addCardsToCase, getCase, setLocation, setStatus } from "./case";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { HANDED } from "./handed";
 import { lotTags } from "./lot-guard";
-import { marketValues, type MarketValue } from "./market";
+import { caseValues, marketValues, type MarketValue } from "./market";
 import { rowKey } from "./notifications";
 import { getShow } from "./shows";
 import { sightingAsksFor } from "./sightings";
@@ -212,7 +212,7 @@ export function packList(userId: number, showId: number, at?: Clock): PackList {
   const saw = phase === "upcoming" ? sightingAsksFor(userId, show.id) : new Map<number, number>();
   const missing = [...new Set([...wanted.keys(), ...saw.keys()])].filter((id) => !inCase.has(id)).sort((a, b) => (wanted.get(b)?.size ?? 0) - (wanted.get(a)?.size ?? 0) || a - b);
   const offered = phase === "past" ? [] : sellable(userId, missing);
-  const values = marketValues([...rows.map((r) => r.item.card_id), ...offered.map((c) => c.id)]);
+  const values = { ...caseValues(reg.id, all.map((e) => ({ card_id: e.id }))), ...marketValues(offered.map((c) => c.id)) };
   for (const { item } of rows) item.value = values[item.card_id] ?? null;
   const worth = (v: MarketValue | null) => v?.cents ?? -1;
 

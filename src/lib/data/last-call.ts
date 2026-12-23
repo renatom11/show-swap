@@ -22,15 +22,16 @@ import { getCase, getCaseEntry } from "./case";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { doorsNow, type Doors } from "./hours";
 import { getShowMap } from "./maps";
-import { getCaseEntries, marketValues } from "./market";
+import { caseValues, getCaseEntries } from "./market";
 import { notify, rowKey } from "./notifications";
 import { comingTo } from "./set-room";
 import { counted, enough } from "./small-groups";
 import { getShow } from "./shows";
-import { cleanIds, nowIso, tx } from "./util";
+import { atShow, cleanIds, nowIso, tx } from "./util";
 import { getRegistration } from "./vendors";
 import { finishStop, getWalk, setWalkHere, type WalkItem } from "./walk";
-import { activeWantsFor, wantMatcher, type MatchableCard } from "./want-match";
+import { listedIn } from "./sheets";
+import { activeWantsFor, caseMatcher } from "./want-match";
 import { assertActive } from "./standing";
 
 const DAY_MS = 86_400_000;
@@ -159,20 +160,14 @@ export function lastCallPicker(userId: number, showId: number, at: Clock = new D
   const home = cameHome(userId, show, at);
 
   // People coming here want it: exactly who a last call can find.
-  const texts = db
-    .prepare(
-      `SELECT sc.id AS id, c.owner_id AS owner_id, c.grader AS grader, c.grade AS grade, t.text AS text
-       FROM show_cards sc JOIN cards c ON c.id = sc.card_id JOIN card_search t ON t.card_id = c.id WHERE sc.show_vendor_id = ?`,
-    )
-    .all(reg.id) as (MatchableCard & { id: number })[];
   const coming = counted(userId, comingTo(showId));
-  const find = wantMatcher(texts);
+  const find = caseMatcher(listedIn(reg.id, userId));
   const wanted = new Map<number, Set<number>>();
   for (const w of activeWantsFor(userId, showId)) {
     if (coming.has(w.user_id)) for (const c of find(w)) wanted.set(c.id, (wanted.get(c.id) ?? new Set()).add(w.user_id));
   }
 
-  const values = marketValues(cards.map((c) => c.id));
+  const values = caseValues(reg.id, listedIn(reg.id, userId));
   const scored = cards.map((card) => {
     const reasons: string[] = [];
     let score = 0;
@@ -428,7 +423,7 @@ export function sweepLastCall(showId: number, at: Clock = new Date()): number {
   const key = `last-call:${rowKey(show)}:${doors.day}`;
   const told = new Set((db.prepare("SELECT user_id FROM notifications WHERE dedupe_key = ?").all(key) as { user_id: number }[]).map((r) => r.user_id));
   const looked = db
-    .prepare("SELECT DISTINCT l.user_id AS id FROM card_looks l JOIN show_cards sc ON sc.id = l.show_card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE sv.show_id = ?")
+    .prepare(`SELECT DISTINCT x.user_id AS id FROM ${atShow("card_looks")} WHERE sv.show_id = ?`)
     .all(showId) as { id: number }[];
   const people = [...new Set([...comingTo(showId), ...looked.map((r) => r.id)])].filter((id) => !told.has(id));
   const best = [...matchCalled(show, calledCards(show, at), people)].flatMap(([user, found]) => (found[0].kind === "looked" ? [] : [[user, found[0]] as const]));
@@ -453,8 +448,11 @@ let prunedAt = 0;
 /** Delete looks at shows that ended more than LOOKS_KEPT_DAYS ago. */
 export function pruneLooks(at: Date = new Date()): number {
   const before = new Date(at.getTime() - LOOKS_KEPT_DAYS * DAY_MS).toISOString().slice(0, 10);
-  return getDb()
-    .prepare("DELETE FROM card_looks WHERE show_card_id IN (SELECT sc.id FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id JOIN shows s ON s.id = sv.show_id WHERE s.ends_on < ?)")
+  const db = getDb();
+  // Mostly there is no such show, and then nothing has to be gone through.
+  if (!db.prepare("SELECT 1 FROM shows WHERE ends_on < ? LIMIT 1").get(before)) return 0;
+  return db
+    .prepare("DELETE FROM card_looks WHERE EXISTS (SELECT 1 FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id JOIN shows s ON s.id = sv.show_id WHERE sc.id = card_looks.show_card_id AND s.ends_on < ?)")
     .run(before).changes;
 }
 

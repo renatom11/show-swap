@@ -4,6 +4,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, useTransition, type FormEvent } from "react";
 import type { WhatNowView } from "@/app/_lib/whatNow";
+import { poll } from "@/lib/poll";
 import { readMine } from "@/components/pocket/store";
 import { cx } from "@/components/cx";
 import { Button } from "@/components/ui";
@@ -32,36 +33,34 @@ export function WhatNow({ showId, slug, who, view }: Props) {
   const now = latest.from === view ? latest.view : view;
 
   useEffect(() => {
-    let last = Date.now(), busy = false, alive = true;
+    let busy = false, alive = true;
     const ask = async () => {
-      if (busy || document.visibilityState !== "visible") return;
+      if (busy || document.visibilityState !== "visible") return false;
       busy = true;
       try {
         const res = await fetch(`/api/what-now/${slug}`, { cache: "no-store", signal: AbortSignal.timeout(TIMEOUT_MS) });
         if (!res.ok) throw new Error(String(res.status));
         const next = (await res.json()) as WhatNowView & { who: number | null };
-        if (!alive) return;
-        last = Date.now();
+        if (!alive) return true;
         setOffline(false);
         // Somebody else signed in from another tab: this page is not about them.
         if (next.who === who) setLatest({ from: view, view: next });
+        return true;
       } catch {
         if (alive) setOffline(!navigator.onLine);
+        return false;
       } finally {
         busy = false;
       }
     };
-    const back = () => { if (Date.now() - last > STALE_MS) void ask(); };
     const lost = () => setOffline(true);
     const online = () => void ask();
-    const timer = setInterval(ask, EVERY_MS);
-    document.addEventListener("visibilitychange", back);
+    const end = poll(ask, EVERY_MS, { fresh: STALE_MS });
     window.addEventListener("offline", lost);
     window.addEventListener("online", online);
     return () => {
       alive = false;
-      clearInterval(timer);
-      document.removeEventListener("visibilitychange", back);
+      end();
       window.removeEventListener("offline", lost);
       window.removeEventListener("online", online);
     };

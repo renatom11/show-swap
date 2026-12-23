@@ -8,7 +8,7 @@ import { getDb } from "@/lib/db";
 import { cardTitle } from "@/lib/format";
 import type { CaseEntry } from "@/lib/types";
 import { lotTags } from "./lot-guard";
-import { marketValues } from "./market";
+import { caseValues } from "./market";
 import { assertActive } from "./standing";
 import { nowIso, tx } from "./util";
 
@@ -46,7 +46,7 @@ export function boxCards(showVendorId: number): BoxCard[] {
        FROM show_cards sc JOIN cards c ON c.id = sc.card_id WHERE sc.show_vendor_id = ? ORDER BY sc.id`,
     )
     .all(showVendorId) as Omit<BoxCard, "cents" | "lot">[];
-  const lots = lotTags(rows.map((r) => r.show_card_id)), values = marketValues(rows.map((r) => r.card_id));
+  const lots = lotTags(rows.map((r) => r.show_card_id)), values = caseValues(showVendorId, rows);
   return rows.map((r) => ({ ...r, cents: values[r.card_id]?.cents ?? null, lot: lots.has(r.show_card_id) }));
 }
 

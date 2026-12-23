@@ -16,6 +16,7 @@
     "SHOWSWAP_DATABASE": "demo-1"
     // "SHOWSWAP_OFFLINE": "off" takes the service worker and the saved shows off people's phones (see README, The pocket show).
   },
+  "rules": [{ "type": "Text", "globs": ["**/BUILD_ID"], "fallthrough": true }],
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
   // Must match "name" above.
   "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "show-swap" }],

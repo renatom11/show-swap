@@ -1123,8 +1123,10 @@ export function seedDemo(password: () => string, pieces?: (key: string) => boole
     for (const t of ["demo_pieces", "show_asks", "trades", "notifications", "wants", "messages", "threads", "reservations", "show_cards", "show_vendors", "list_cards", "lists", "handovers", "cards", "shows", "sessions", "users"]) {
       db.prepare(`DELETE FROM ${t}`).run();
     }
+    db.prepare("DELETE FROM db_state WHERE key = 'demo'").run();
     const d = new Demo(true, password);
     for (const p of PIECES.filter((x) => !pieces || pieces(x.key))) { p.add(d); d.hush(); remember(p.key); }
+    if (!pieces) noteAllThere();
   });
 
   const count = (t: string) => (db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get() as { n: number }).n;
@@ -1134,6 +1136,12 @@ export function seedDemo(password: () => string, pieces?: (key: string) => boole
   );
 }
 
+/** Noted once every piece is in, because a server on Cloudflare starts with nearly every visitor. */
+const ALL_PIECES = () => PIECES.map((p) => p.key).join();
+const noteAllThere = () => getDb().prepare("INSERT OR REPLACE INTO db_state (key, value) VALUES ('demo', ?)").run(ALL_PIECES());
+const allThere = () =>
+  (getDb().prepare("SELECT value FROM db_state WHERE key = 'demo'").get() as { value: string } | undefined)?.value === ALL_PIECES();
+
 /**
  * Give an existing demo database the pieces it does not have yet. Only ever adds, to the demo's own accounts and shows. Each piece is
  * one transaction with the note that it is done: if it fails or the server stops, it leaves nothing behind and is tried again at the
@@ -1142,8 +1150,9 @@ export function seedDemo(password: () => string, pieces?: (key: string) => boole
  */
 export function topUpDemo(password: () => string, most = Infinity): string[] {
   const db = getDb();
+  if (allThere()) return [];
   const done = new Set((db.prepare("SELECT key FROM demo_pieces").all() as { key: string }[]).map((r) => r.key));
-  if (PIECES.every((p) => done.has(p.key)) || !demoUsers().size) return [];
+  if (!demoUsers(1).size) return [];
   if (!done.has("core")) {
     // From before the list: write down what it came with. Once, before anything is added.
     tx(() => {
@@ -1168,6 +1177,7 @@ export function topUpDemo(password: () => string, most = Infinity): string[] {
       console.error(`demo piece "${p.key}" was not added`, err);
     }
   }
+  if (PIECES.every((p) => done.has(p.key) || added.includes(p.key))) noteAllThere();
   if (added.length) console.log(`Demo data added: ${added.join(", ")}.`);
   return added;
 }

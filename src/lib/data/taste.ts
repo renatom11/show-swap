@@ -2,7 +2,7 @@
 // src/lib/taste; here are the answers people keep and the cards of a show.
 // A taste belongs to one person. Every function here takes the person it is for, nothing that is made for vendors or organizers
 // reads taste_answers (not demand.ts, not asks.ts), and it is never counted for anybody. A want somebody accepts is an ordinary want.
-import { getDb, kept } from "@/lib/db";
+import { getDb } from "@/lib/db";
 import { boothIndex, matchBooths, type FloorMap } from "@/lib/floormap";
 import { showPhase, type Clock } from "@/lib/format";
 import type { Cell } from "@/lib/route";
@@ -22,6 +22,7 @@ import { FIELDS, roomOf, type RoomCard } from "./taste-room";
 import { chunks, clampLimit, clampOffset, nowIso, placeholders, tx } from "./util";
 import { getRegistration } from "./vendors";
 import { isVagueWant } from "./wants";
+import { isAtTable, listedAt } from "./sheets";
 
 /** Answers kept per person: the newest four rounds. */
 export const MAX_ANSWERS = LONGEST * 4;
@@ -159,8 +160,7 @@ export function warmUpShow(at: Clock = new Date()): Show | null {
 }
 export function canWarmUp(show: Show, at: Clock = new Date()): boolean {
   if (showPhase(show, at) === "past") return false;
-  const [{ n }] = kept<{ n: number }>("SELECT COUNT(*) AS n FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id WHERE sv.show_id = ? AND sv.removed_at = '' AND sc.status IN ('available','reserved') AND sc.location <> 'off_site'", show.id);
-  return n >= FEWEST_CARDS;
+  return listedAt(show.id).reduce((n, l) => n + Number(isAtTable(l)), 0) >= FEWEST_CARDS;
 }
 
 export interface TasteBooth {

@@ -104,6 +104,17 @@ export function shownClauses(q: string | null | undefined, alias = "c"): { sql: 
   return { sql: [sql], params };
 }
 
+/**
+ * SQL for the rows of `table` (as x) that belong to cards at a show (sv.show_id), with sc and sv joined. SQLite would go through every case
+ * of the show, 4,000 cards, for a table with a few dozen rows; a table that is still small is gone through instead.
+ */
+export function atShow(table: "walk_cards" | "reservations" | "bring_requests" | "card_looks"): string {
+  const { n } = getDb().prepare(`SELECT MAX(rowid) AS n FROM ${table}`).get() as { n: number | null };
+  const join = (n ?? 0) < SMALL_TABLE ? "CROSS JOIN" : "JOIN";
+  return `${table} x ${join} show_cards sc ON sc.id = x.show_card_id ${join} show_vendors sv ON sv.id = sc.show_vendor_id`;
+}
+const SMALL_TABLE = 1000;
+
 export function clampLimit(limit: number | undefined, dflt: number, max = 500): number {
   if (limit === undefined || !Number.isFinite(limit)) return dflt;
   return Math.max(1, Math.min(max, Math.floor(limit)));

@@ -11,7 +11,7 @@ import { NotAllowedError, ValidationError } from "./errors";
 import { HANDED } from "./handed";
 import { tablesAt } from "./handshake";
 import { lotTags } from "./lot-guard";
-import { marketValues, type MarketValue } from "./market";
+import { caseValues, marketValues, type MarketValue } from "./market";
 import { packList, type PackCard, type PackItem, type PackList, type PackState } from "./pack";
 import { getShow } from "./shows";
 import { assertActive } from "./standing";
@@ -63,7 +63,7 @@ export function scanDesk(userId: number, showId: number, at?: Clock, read?: Pack
           .all(...part) as { id: number }[],
     ).map((r) => r.id),
   );
-  const values = marketValues(known.map((c) => c.id));
+  const values = { ...marketValues(loose), ...caseValues(list.show_vendor_id, all.map((e) => ({ card_id: e.id }))) };
   return {
     cards: known.map((c): ScanCard => {
       const e = inCase.get(c.id);

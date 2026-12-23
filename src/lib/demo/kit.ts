@@ -33,16 +33,16 @@ const expected = (e: unknown) =>
 // organizer's; the ones a later piece adds are written down in demo_pieces as "user:<id>".
 const FIRST_MINUTES = 10;
 
-/** Email -> id of every demo account. Empty when this is not a demo database. */
-export function demoUsers(): Map<string, number> {
+/** Email -> id of every demo account, or of the first `most`. Empty when this is not a demo database. */
+export function demoUsers(most = -1): Map<string, number> {
   const rows = getDb()
     .prepare(
       `SELECT u.email, u.id FROM users u WHERE instr(lower(u.email), ?) > 1 AND (
          EXISTS (SELECT 1 FROM demo_pieces p WHERE p.key = 'user:' || u.id)
          OR (julianday(u.created_at) - (SELECT julianday(o.created_at) FROM users o WHERE o.email = ?)) * 1440 BETWEEN -1 AND ?)
-       ORDER BY u.id`,
+       ORDER BY u.id LIMIT ?`,
     )
-    .all(DEMO_EMAIL_DOMAIN, `organizer${DEMO_EMAIL_DOMAIN}`, FIRST_MINUTES) as { email: string; id: number }[];
+    .all(DEMO_EMAIL_DOMAIN, `organizer${DEMO_EMAIL_DOMAIN}`, FIRST_MINUTES, most) as { email: string; id: number }[];
   return new Map(rows.map((r) => [r.email.toLowerCase(), r.id]));
 }
 

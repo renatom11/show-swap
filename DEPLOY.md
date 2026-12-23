@@ -162,9 +162,16 @@ Commit the change, or the next clean checkout goes back to the old name.
 The free plan allows 100,000 written rows a day, and a fresh demo writes about
 44,000. Reset it once a day at most, or the site stops until the next day.
 
-It also allows 5 million rows read a day. A show page of the big demo reads
-about 70,000 rows the first time after the server has slept or a case has
-changed, and about 1,000 after that (`src/lib/db/kept.ts`).
+It also allows 5 million rows read a day. What takes many rows to work out is
+stored in the database and used until something it was made from changes
+(`src/lib/db/kept.ts`), so a page of the big demo reads 50 to
+5,000 rows when the server has slept. A visitor who opens home, the show, a case,
+a search and a card costs 7,000 to 9,000 with everything their browser asks for
+besides (17,000 when signed in), which leaves room for some 500 of those a day.
+The first visit after a deploy reads about 80,000, because new code does not use
+the answers of the code before it.
+For that reason always deploy with `npm run cf:deploy`: `wrangler deploy` alone,
+after a change in the code, would use answers of the code before it.
 
 ## Try it on your own computer first
 

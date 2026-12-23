@@ -1,11 +1,13 @@
 // What the home page reads. It is the most visited page, so everything that is the same for every visitor is read once and kept
 // for a while, and somebody without a session costs no query at all.
-import { getDb } from "@/lib/db";
+import { getDb, keptWork } from "@/lib/db";
 import { showPhase, type Clock } from "@/lib/format";
 import { buildScene, type SceneRow } from "@/lib/home/build";
 import { exampleScene } from "@/lib/home/example";
 import type { Scene } from "@/lib/home/scene";
+import { getCaseEntries } from "./case";
 import { getShowMap } from "./maps";
+import { listedAt, type Listed } from "./sheets";
 import { listShows, type ShowWithStats } from "./shows";
 
 /** Shows and counts. Also how long a show that was taken down can stay on the home page. */
@@ -36,23 +38,25 @@ export function homeShows(at: Clock = new Date()): ShowWithStats[] {
   return k.shows!.list;
 }
 
+/** Kept, because the home page is most often the first one somebody opens, on a server that has just started. */
+const cardsAt = (showId: number): SceneRow[] =>
+  keptWork(`hall ${showId}`, ["show_cards", "show_vendors", "cards~", "users~"], () => readCards(showId));
 /** Cards somebody could walk up to now, one from every table before a second from any, and names that many tables have first. */
-function cardsAt(showId: number): SceneRow[] {
-  const rows = getDb()
-    .prepare(
-      `SELECT * FROM (
-         SELECT sc.id, c.name, c.set_name, c.card_number, c.year, c.variant, c.grader, c.grade, c.category, sc.location, c.intent, sv.booth, u.name AS vendor, sv.id AS table_id,
-           ROW_NUMBER() OVER (PARTITION BY sv.id ORDER BY sc.location = 'behind_case' DESC, names.n DESC, sc.id) AS nth
-         FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id JOIN cards c ON c.id = sc.card_id JOIN users u ON u.id = sv.user_id
-           JOIN (SELECT c.name, COUNT(DISTINCT sv.id) AS n FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id JOIN cards c ON c.id = sc.card_id
-                 WHERE sv.show_id = ? GROUP BY c.name) names ON names.name = c.name
-         WHERE sv.show_id = ? AND sv.removed_at = '' AND sc.status = 'available' AND sc.location <> 'off_site')
-       ORDER BY nth, table_id LIMIT ?`,
-    )
-    .all(showId, showId, HOME_CARDS + 1) as (Omit<SceneRow, "hidden" | "pc"> & { location: string; intent: string; table_id: number; nth: number })[];
-  return rows.map((r) => ({
-    id: r.id, name: r.name, set_name: r.set_name, card_number: r.card_number, year: r.year, variant: r.variant, grader: r.grader, grade: r.grade,
-    category: r.category, booth: r.booth, vendor: r.vendor, hidden: r.location === "behind_case", pc: r.intent === "pc",
+function readCards(showId: number): SceneRow[] {
+  const listed = listedAt(showId), tables = new Map<string, Set<number>>();
+  for (const l of listed) {
+    const at = tables.get(l.name);
+    if (at) at.add(l.show_vendor_id);
+    else tables.set(l.name, new Set([l.show_vendor_id]));
+  }
+  const behind = (l: Listed) => Number(l.location === "behind_case"), many = (l: Listed) => tables.get(l.name)!.size;
+  const ofTable = Map.groupBy(listed.filter((l) => l.status === "available" && l.location !== "off_site"), (l) => l.show_vendor_id);
+  const picked = [...ofTable.values()]
+    .flatMap((cards) => cards.sort((a, b) => behind(b) - behind(a) || many(b) - many(a) || a.id - b.id).slice(0, HOME_CARDS + 1).map((l, nth) => ({ id: l.id, table: l.show_vendor_id, nth })))
+    .sort((a, b) => a.nth - b.nth || a.table - b.table).slice(0, HOME_CARDS + 1);
+  return getCaseEntries(picked.map((p) => p.id)).map((r) => ({
+    id: r.show_card_id, name: r.name, set_name: r.set_name, card_number: r.card_number, year: r.year, variant: r.variant, grader: r.grader, grade: r.grade,
+    category: r.category, booth: r.booth, vendor: r.vendor_name, hidden: r.location === "behind_case", pc: r.intent === "pc",
   }));
 }
 

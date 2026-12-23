@@ -7,7 +7,7 @@ import { setUpDb, type Db, type DbStatement } from "./setup";
 type Value = string | number | null;
 type Row = Record<string, Value>;
 export interface DurableStorage {
-  sql: { exec(query: string, ...bindings: Value[]): { toArray(): Row[] } };
+  sql: { exec(query: string, ...bindings: Value[]): { toArray(): Row[]; readonly rowsRead?: number } };
   transactionSync<T>(fn: () => T): T;
 }
 
@@ -24,11 +24,15 @@ function bind(sql: string, args: unknown[]): [string, Value[]] {
   return [query, values];
 }
 
-export function durableDb(storage: DurableStorage): Db {
+/** `build`: see Storing in ./kept.ts. Without one no answers are stored. */
+export function durableDb(storage: DurableStorage, build = ""): Db {
   let open = 0; // transactions, one inside the other
+  let read = 0;
   const rows = (sql: string, args: unknown[]): Row[] => {
     const [query, values] = bind(sql, args);
-    return storage.sql.exec(query, ...values).toArray();
+    const cursor = storage.sql.exec(query, ...values), out = cursor.toArray();
+    read += cursor.rowsRead ?? out.length;
+    return out;
   };
   const db: Db = {
     prepare(sql: string): DbStatement & { pluck(): DbStatement } {
@@ -56,13 +60,13 @@ export function durableDb(storage: DurableStorage): Db {
     },
     exec: (sql) => { storage.sql.exec(sql); },
   };
-  watchWrites(db, () => open > 0);
+  watchWrites(db, { busy: () => open > 0, keep: { cost: () => read, build } });
   return db;
 }
 
 /** Make this storage what getDb() returns. The Durable Object calls it before serving anything. */
-export function installDurableDb(storage: DurableStorage): void {
-  const db = durableDb(storage);
+export function installDurableDb(storage: DurableStorage, build = ""): void {
+  const db = durableDb(storage, build);
   setUpDb(db);
   (globalThis as unknown as { __showswapDb?: unknown }).__showswapDb = db;
 }

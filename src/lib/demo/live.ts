@@ -28,7 +28,7 @@ const PORTION = Math.max(400, ...FLOOR.map((t) => t.cards));
  * there with all of its cards or not at all. Returns whether there may be more to add.
  */
 export function continueDemo(secret: string | undefined): boolean {
-  return demoUsers().size > 0 && topUpDemo(() => usablePassword(secret) ?? randomPassword(), PORTION).length > 0;
+  return demoUsers(1).size > 0 && topUpDemo(() => usablePassword(secret) ?? randomPassword(), PORTION).length > 0;
 }
 
 /**
@@ -42,24 +42,25 @@ export function prepareDemo(secret: string | undefined, inPortions = false): voi
   const password = usablePassword(secret);
   const db = getDb();
   const newPassword = () => password ?? randomPassword();
-  const ids = [...demoUsers().values()];
-  if (!ids.length) {
+  const [first] = demoUsers(1).values();
+  if (!first) {
     // Never wipe a database that has accounts of its own.
     if (db.prepare("SELECT 1 FROM users LIMIT 1").get()) return;
     seedDemo(newPassword, inPortions ? (key) => !LATER.has(key) : undefined);
     console.log(password ? "Demo accounts use DEMO_PASSWORD." : "DEMO_PASSWORD is not set: nobody can sign in to the demo accounts.");
     return;
   }
-  for (const work of [rollDemoShows, () => topUpDemo(newPassword, inPortions ? 0 : Infinity), () => usePassword(password, ids)]) {
+  for (const work of [rollDemoShows, () => topUpDemo(newPassword, inPortions ? 0 : Infinity), () => usePassword(password, first)]) {
     try { work(); } catch (err) { console.error("demo data", err); }
   }
 }
 
-/** `ids`: the accounts there were before the top-up. The ones it added have this password already. */
-function usePassword(password: string | null, ids: number[]): void {
+/** `first`: one of the accounts, that says for all of them. */
+function usePassword(password: string | null, first: number): void {
   const db = getDb();
-  const [first] = db.prepare("SELECT password_hash FROM users WHERE id = ?").all(ids[0]) as { password_hash: string }[];
-  if (!password || verifyPassword(password, first.password_hash)) return;
+  const { password_hash } = db.prepare("SELECT password_hash FROM users WHERE id = ?").get(first) as { password_hash: string };
+  if (!password || verifyPassword(password, password_hash)) return;
+  const ids = [...demoUsers().values()];
   tx(() => {
     // One hash for all: they share the password, and hashing is slow on purpose.
     db.prepare(`UPDATE users SET password_hash = ? WHERE id IN (${placeholders(ids.length)})`).run(hashPassword(password), ...ids);
