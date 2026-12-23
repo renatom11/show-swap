@@ -7,10 +7,11 @@
 import { AskIcon, BoxIcon, ClockIcon, CartIcon, EyeIcon, HoldIcon, LoopIcon, SignIcon, StampIcon, TableIcon, type IconProps } from "@/components/icons";
 import { plural } from "@/components/format";
 import {
-  doorsNow, eyesWaiting, groupsWaiting, listForVendor, listMyShows, loopsWaitingCount, myTrailPieces, packList, packProgress, storyPrompt, tablesAt, tableVersion, thanksLine, tradesWaitingAt, trailThanks,
+  doorsNow, eyesWaiting, groupsWaiting, listForVendor, listMyShows, loopsWaitingCount, myTrailPieces, packList, packProgress, sentToMe, slabsOut, stillExpected, storyPrompt, tableNews, tablesAt, thanksLine, tradesWaitingAt, trailThanks,
   vendorAsks,
 } from "@/lib/data";
 import { showPhase } from "@/lib/format";
+import { FEW_OUT } from "./scan/out";
 import { spanText } from "@/lib/hours";
 import type { Show } from "@/lib/types";
 
@@ -48,6 +49,7 @@ export function caseTop(userId: number, show: Show, reg: { id: number; booth: st
   const phase = showPhase(show);
   const base = `/my-shows/${show.slug}`;
   const at = phase === "past" ? [] : tablesAt(userId, show.id);
+  const sent = phase === "live" ? sentToMe(userId, show) : [];
   const holds = listForVendor(userId, { showId: show.id, status: "pending" });
   const trades = tradesWaitingAt(userId, show.id);
   const loops = loopsWaitingCount(userId, show.id);
@@ -66,6 +68,14 @@ export function caseTop(userId: number, show: Show, reg: { id: number; booth: st
       text: `${and(at.map((t) => t.other_name))} ${at.length === 1 ? "is" : "are"} at your table with ${cards === 1 ? "a card" : "cards"} to talk about`,
     });
   }
+  const coming = stillExpected(sent);
+  if (coming.length) {
+    const from = [...new Set(coming.map((s) => s.vendor))];
+    now.push({
+      key: "sent", quiet: true, href: `${base}/table#sent`,
+      text: coming.length === 1 ? `${from[0]} sent someone to you for the ${coming[0].card}` : `${and(from.slice(0, 3))} sent ${coming.length} people to you`,
+    });
+  }
   if (holds.length) {
     now.push({ key: "holds", count: holds.length, href: "/reservations?tab=requests", text: holds.length === 1 ? `${holds[0].requester_name} asks you to hold ${holds[0].name}` : "Hold requests to answer" });
   }
@@ -74,6 +84,11 @@ export function caseTop(userId: number, show: Show, reg: { id: number; booth: st
       key: "trades", count: trades.length, href: trades.length === 1 ? `/inbox/${trades[0].thread_id}` : "/trades",
       text: trades.length === 1 ? `${trades[0].other_name} offers you a trade` : "Trade offers to answer",
     });
+  }
+  // Packing up, and only a few to go. A week after the show it is no news any more.
+  const out = phase === "past" && Date.now() - Date.parse(show.ends_on) > 8 * 86_400_000 ? [] : slabsOut(packing);
+  if (out.length && out.length <= FEW_OUT) {
+    now.push({ key: "out", count: out.length, href: `${base}/pack?way=home#still-out`, text: out.length === 1 ? `${out[0].name} is not back in the box yet` : "Slabs not back in the box yet" });
   }
   for (const g of phase === "past" ? [] : groupsWaiting(userId, show.id)) {
     const lot = { href: `/shows/${show.slug}/lots/${g.lot_id}`, key: `lot-${g.lot_id}` };
@@ -127,5 +142,5 @@ export function caseTop(userId: number, show: Show, reg: { id: number; booth: st
   tools.sort((a, b) => rank(daily, a.title) - rank(daily, b.title));
   for (const t of tools) t.daily = daily.includes(t.title);
 
-  return { now, tools, tables: phase === "past" ? null : tableVersion(at) };
+  return { now, tools, tables: phase === "past" ? null : tableNews(at, sent) };
 }

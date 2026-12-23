@@ -75,7 +75,7 @@ function visitors(): { vera: number } {
 function expected(key: string): boolean {
   const alert = /^notifications:(\d+)\.text$/.exec(key);
   if (alert) return [...demoUsers().values()].includes(count("SELECT user_id FROM notifications WHERE id = ?", Number(alert[1])));
-  return /^(show_cards:\d+\.(status|location|updated_at)|threads:\d+\.updated_at)$/.test(key);
+  return /^(show_cards:\d+\.(status|location|moved_at|updated_at)|threads:\d+\.updated_at)$/.test(key);
 }
 
 beforeEach(() => {

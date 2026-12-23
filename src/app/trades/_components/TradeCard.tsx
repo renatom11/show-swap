@@ -3,7 +3,8 @@ import { cx } from "@/components/cx";
 import { plural } from "@/components/format";
 import { Badge, type BadgeTone } from "@/components/ui";
 import { AddDealCard } from "@/components/passport/AddDealCard";
-import { handedOverIds, type DealCard, type MarketValues, type TradeCard as TradeCardData, type TradeView } from "@/lib/data";
+import { MissingNote } from "@/components/missing/MissingNote";
+import { handedOverIds, noticesForCards, sawMissing, type DealCard, type MarketValues, type TradeCard as TradeCardData, type TradeView } from "@/lib/data";
 import { timeAgo } from "@/app/inbox/_lib/time";
 import { tradeState } from "../_lib/state";
 import { TradeActions, type TradeOp } from "./TradeActions";
@@ -38,6 +39,8 @@ function opsFor(t: TradeView): TradeOp[] {
 
 export interface TradeCardProps {
   trade: TradeView;
+  /** Whoever is looking. */
+  me: number;
   values: MarketValues;
   /** Link to the conversation: for pages that list trades outside of it. Such a page says once where the values come from. */
   threadLink?: boolean;
@@ -45,12 +48,16 @@ export interface TradeCardProps {
   deals?: readonly DealCard[];
 }
 /** One version of a trade: its state, what each side gives, and what the viewer can do next. */
-export function TradeCard({ trade: t, values, threadLink, deals = [] }: TradeCardProps) {
+export function TradeCard({ trade: t, me, values, threadLink, deals = [] }: TradeCardProps) {
   const state = tradeState(t);
   const ops = opsFor(t);
   const canCounter = t.status === "pending" && !t.i_proposed && !t.show_over;
   const given = t.status === "completed" && !t.i_am_vendor ? t.give.flatMap((c) => c.card_id ?? []) : [];
   const stillListed = given.length - handedOverIds(given).size;
+  const open = t.status === "pending" || t.status === "accepted";
+  const coming = open ? t.get.flatMap((c) => c.card_id ?? []) : [];
+  const notices = [...noticesForCards(me, coming).values()];
+  sawMissing(me, notices.map((n) => n.id));
   const kind = t.version > 1 ? "Counter-offer" : "Trade proposal";
   const body = (
     <div className="@container space-y-4 p-4">
@@ -89,6 +96,7 @@ export function TradeCard({ trade: t, values, threadLink, deals = [] }: TradeCar
           <Link href="/cards" className="font-bold underline underline-offset-4">My cards</Link>, until {t.vendor_name} adds {stillListed === 1 ? "it" : "them"} to theirs or you remove {stillListed === 1 ? "it" : "them"}.
         </p>
       )}
+      {notices.map((n) => <MissingNote key={n.id} notice={n} named />)}
       {(ops.length > 0 || canCounter || threadLink) && (
         <TradeActions
           tradeId={t.id}

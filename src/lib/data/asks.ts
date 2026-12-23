@@ -2,12 +2,13 @@
 //
 // What is kept: per show, the cleaned words (ask-text.ts), when, whether a card was there, and a one-way hash of a random
 // visit cookie and the show. No account, address or device, and the same visitor cannot be matched between two shows.
+// What somebody asks a vendor at the table counts too (recordTableAsk). Nothing is known about who that was.
 // Nobody is ever shown a search until MIN_ASKERS different people made it.
-import { createHash } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import { getDb } from "@/lib/db";
 import { showPhase, showToday, todayIso, type Clock } from "@/lib/format";
 import type { Card, CardLocation, Show, ShowCardStatus, Want } from "@/lib/types";
-import { askLabel, parseAsk, withoutPoliteWords } from "./ask-text";
+import { askLabel, parseAsk, withoutPoliteWords, type Ask } from "./ask-text";
 import { addCardsToCase, setLocation } from "./case";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { HANDED } from "./handed";
@@ -17,6 +18,7 @@ import { LOCATIONS, assertOneOf, chunks, normalizeText, placeholders, tokenClaus
 import { wantMatcher, type MatchableCard } from "./want-match";
 import { createWant, isVagueWant, setWantPaused, wantedCounts } from "./wants";
 import { assertActive, pauseOf } from "./standing";
+import { appSecret } from "./secrets";
 
 /** A search is shown to nobody until this many different people have made it. */
 export const MIN_ASKERS = 3;
@@ -86,6 +88,43 @@ export function pruneAsks(at: Date = new Date()): number {
   return getDb().prepare("DELETE FROM show_asks WHERE show_id IN (SELECT id FROM shows WHERE ends_on < ?)").run(before).changes;
 }
 
+/** One asker, one question: a second time changes only whether there is an answer now. */
+function note(show: Show, ask: Ask, q: string, asker: string, at: Date): boolean {
+  const db = getDb();
+  const found = isHere(show.id, ask.key) ? 1 : 0;
+  const mine = db.prepare("SELECT key, found, asked_at FROM show_asks WHERE show_id = ? AND asker = ?").all(show.id, asker) as {
+    key: string; found: number; asked_at: string;
+  }[];
+  const remove = db.prepare("DELETE FROM show_asks WHERE show_id = ? AND key = ? AND asker = ?");
+  const recent = new Date(at.getTime() - REFINE_MS).toISOString();
+  let kept = mine.length;
+  for (const m of mine) {
+    if (m.key !== ask.key && m.asked_at >= recent && refines(ask.key, m.key)) {
+      remove.run(show.id, m.key, asker);
+      kept--;
+    }
+  }
+  const before = mine.find((m) => m.key === ask.key);
+  if (before) {
+    if (before.found !== found) db.prepare("UPDATE show_asks SET found = ? WHERE show_id = ? AND key = ? AND asker = ?").run(found, show.id, ask.key, asker);
+    return true;
+  }
+  if (kept >= MAX_ASKS_PER_VISIT) return false;
+  const { n } = db.prepare("SELECT COUNT(*) AS n FROM show_asks WHERE show_id = ?").get(show.id) as { n: number };
+  if (n >= MAX_ASKS_PER_SHOW) {
+    db.prepare("DELETE FROM show_asks WHERE rowid IN (SELECT rowid FROM show_asks WHERE show_id = ? ORDER BY asked_at, rowid LIMIT ?)").run(show.id, n - MAX_ASKS_PER_SHOW + EVICT);
+  }
+  const known = db.prepare("SELECT category FROM show_asks WHERE show_id = ? AND key = ? LIMIT 1").get(show.id, ask.key) as { category: string } | undefined;
+  db.prepare("INSERT OR IGNORE INTO show_asks (show_id, key, asker, words, category, found, asked_at) VALUES (?, ?, ?, ?, ?, ?, ?)").run(
+    show.id, ask.key, asker, ask.words, known?.category || guessCategory(q, ask.key), found, at.toISOString(),
+  );
+  if (at.getTime() - prunedAt > PRUNE_EVERY_MS) {
+    prunedAt = at.getTime();
+    pruneAsks(at);
+  }
+  return true;
+}
+
 export interface AskInput {
   showId: number;
   /** The random value of the visit cookie. Only its hash is stored. */
@@ -109,44 +148,34 @@ export function recordAsk({ showId, visit, q, userId }: AskInput, at: Date = new
     if (userId !== undefined && pauseOf(userId)) return false;
     if (userId !== undefined && (show.organizer_id === userId || getRegistration(userId, show.id))) return false;
 
-    const db = getDb();
-    const asker = createHash("sha256").update(`${visit}:${show.id}`).digest("hex").slice(0, 24);
-    const found = isHere(show.id, ask.key) ? 1 : 0;
-    const mine = db.prepare("SELECT key, found, asked_at FROM show_asks WHERE show_id = ? AND asker = ?").all(show.id, asker) as {
-      key: string; found: number; asked_at: string;
-    }[];
-    const remove = db.prepare("DELETE FROM show_asks WHERE show_id = ? AND key = ? AND asker = ?");
-    const recent = new Date(at.getTime() - REFINE_MS).toISOString();
-    let kept = mine.length;
-    for (const m of mine) {
-      if (m.key !== ask.key && m.asked_at >= recent && refines(ask.key, m.key)) {
-        remove.run(show.id, m.key, asker);
-        kept--;
-      }
-    }
-    const before = mine.find((m) => m.key === ask.key);
-    if (before) {
-      if (before.found !== found) db.prepare("UPDATE show_asks SET found = ? WHERE show_id = ? AND key = ? AND asker = ?").run(found, show.id, ask.key, asker);
-      return true;
-    }
-    if (kept >= MAX_ASKS_PER_VISIT) return false;
-    const { n } = db.prepare("SELECT COUNT(*) AS n FROM show_asks WHERE show_id = ?").get(show.id) as { n: number };
-    if (n >= MAX_ASKS_PER_SHOW) {
-      db.prepare("DELETE FROM show_asks WHERE rowid IN (SELECT rowid FROM show_asks WHERE show_id = ? ORDER BY asked_at, rowid LIMIT ?)").run(show.id, n - MAX_ASKS_PER_SHOW + EVICT);
-    }
-    const known = db.prepare("SELECT category FROM show_asks WHERE show_id = ? AND key = ? LIMIT 1").get(show.id, ask.key) as { category: string } | undefined;
-    db.prepare("INSERT OR IGNORE INTO show_asks (show_id, key, asker, words, category, found, asked_at) VALUES (?, ?, ?, ?, ?, ?, ?)").run(
-      show.id, ask.key, asker, ask.words, known?.category || guessCategory(q, ask.key), found, at.toISOString(),
-    );
-    if (at.getTime() - prunedAt > PRUNE_EVERY_MS) {
-      prunedAt = at.getTime();
-      pruneAsks(at);
-    }
-    return true;
+    return note(show, ask, q, createHash("sha256").update(`${visit}:${show.id}`).digest("hex").slice(0, 24), at);
   } catch (err) {
     console.error("ask log failed", err);
     return false;
   }
+}
+
+/** Hashes are hexadecimal, so the letter in front tells a question from a table from one somebody typed for themselves. */
+const AT_TABLE = "t";
+const tableAsker = (userId: number, showId: number) => AT_TABLE + createHmac("sha256", appSecret("table-asks")).update(`${userId}:${showId}`).digest("hex").slice(0, 23);
+
+/**
+ * Somebody without the app asked a vendor at the table, who typed it into their phone (./sent). A table is one asker, however often it
+ * is asked there. And whoever is after a card asks at every table in the hall, so all tables together count as ONE person for a question
+ * (loadRows): that is what is certain. MIN_ASKERS still needs two others. Returns false when it is no question.
+ */
+export function recordTableAsk(userId: number, showId: number, q: string, at: Date = new Date()): boolean {
+  assertActive(userId);
+  const show = getShow(showId);
+  if (!show) throw new NotFoundError("Show not found");
+  if (!getRegistration(userId, showId)) throw new NotAllowedError("You are not a vendor at this show");
+  const ask = parseAsk(q);
+  return Boolean(ask) && showPhase(show, at) === "live" && note(show, ask!, q, tableAsker(userId, showId), at);
+}
+/** "That was me, not a customer." */
+export function takeBackTableAsk(userId: number, showId: number, q: string): void {
+  const ask = parseAsk(q);
+  if (ask) getDb().prepare("DELETE FROM show_asks WHERE show_id = ? AND key = ? AND asker = ?").run(showId, ask.key, tableAsker(userId, showId));
 }
 
 // ---------------------------------------------------------------- reading
@@ -162,8 +191,19 @@ interface Question {
   today: Set<string>;
 }
 
-function loadRows(showId: number): AskRow[] {
-  return getDb().prepare("SELECT key, asker, words, category, found, asked_at FROM show_asks WHERE show_id = ? ORDER BY asked_at").all(showId) as AskRow[];
+/** `without`: the table that is looking. */
+function loadRows(showId: number, without = ""): AskRow[] {
+  const rows = getDb().prepare("SELECT key, asker, words, category, found, asked_at FROM show_asks WHERE show_id = ? ORDER BY asked_at").all(showId) as AskRow[];
+  const tables = new Map<string, AskRow>();
+  return rows.filter((r) => {
+    if (!r.asker.startsWith(AT_TABLE)) return true;
+    if (r.asker === without) return false;
+    const first = tables.get(r.key);
+    if (first) { first.found ||= r.found; return false; }
+    tables.set(r.key, r);
+    r.asker = AT_TABLE;
+    return true;
+  });
 }
 
 /** The date at the show for an instant. Asked for every row, so answers are kept per ten minutes. */
@@ -287,7 +327,8 @@ export function vendorAsks(userId: number, showId: number, at: Clock = new Date(
   if (!show) throw new NotFoundError("Show not found");
   if (!getRegistration(userId, showId)) throw new NotAllowedError("Join this show as a vendor to see what people ask for");
   const phase = showPhase(show, at);
-  const rows = loadRows(showId);
+  // Not what was asked at their own table: a vendor could ask twice in two ways and read off how many others did.
+  const rows = loadRows(showId, tableAsker(userId, showId));
   const out: VendorAsks = { phase, people: new Set(rows.map((r) => r.asker)).size, canAnswer: [], missing: [], have: [] };
   if (out.people < MIN_ASKERS) return out;
   const questions = questionsOf(show, rows, at);

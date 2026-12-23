@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ActionForm } from "@/app/cards/_components/ActionForm";
 import { cx } from "@/components/cx";
 import { LoopRing, LoopSentence } from "@/components/loops/LoopRing";
+import { MissingNote } from "@/components/missing/MissingNote";
 import { SubmitButton } from "@/components/ui";
 import type { LoopView } from "@/lib/data";
 import { loopAction } from "./actions";
@@ -12,6 +13,7 @@ const BAND = { asked: "bg-reserved-bg text-reserved-fg", agreed: "bg-sale-bg tex
 export function LoopPanel({ loop: l, showId, slug }: { loop: LoopView; showId: number; slug: string }) {
   const size = l.people.length;
   const others = size - 1;
+  const notice = l.people[others].gives.missing;
   const act = loopAction.bind(null, showId, { id: l.id, key: l.key });
   const table = l.meet && (l.meet.me ? "your table" : `${l.meet.booth ? `booth ${l.meet.booth}, ` : ""}${l.meet.vendor_name}`);
   const band =
@@ -41,6 +43,7 @@ export function LoopPanel({ loop: l, showId, slug }: { loop: LoopView; showId: n
             {l.meet && !l.meet.me && <Link href={`/shows/${slug}/walk`} className="underline decoration-2 underline-offset-4">It is on your walk</Link>}
           </p>
         )}
+        {notice && l.status !== "done" && <MissingNote notice={notice} named className="mt-4" />}
         <ActionForm action={act} className="mt-4">
           <div className="flex flex-wrap gap-2">
             {l.can_finish && <SubmitButton name="op" value="done" className="flex-1" pendingLabel="Marking…">Cards swapped</SubmitButton>}

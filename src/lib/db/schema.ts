@@ -58,6 +58,7 @@ CREATE TABLE IF NOT EXISTS cards (
   intent        TEXT NOT NULL DEFAULT 'for_sale' CHECK (intent IN ('for_sale','for_trade','sale_or_trade','pc')),
   source        TEXT NOT NULL DEFAULT 'manual' CHECK (source IN ('manual','collectr','alt','cardladder','rarecandy','generic')),
   external_id   TEXT NOT NULL DEFAULT '',    -- id from source platform if any
+  cert_at       TEXT NOT NULL DEFAULT '',    -- when grader or cert number last changed on a card that was there already. '' = as it was added
   mine_at       TEXT NOT NULL DEFAULT '',    -- when the owner last said they have it (again): ends what a finished trade says about it
   dedupe_key    TEXT NOT NULL DEFAULT '',    -- stable key so re-importing updates instead of duplicating
   created_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
@@ -135,6 +136,7 @@ CREATE TABLE IF NOT EXISTS show_cards (
   status         TEXT NOT NULL DEFAULT 'available' CHECK (status IN ('available','reserved','sold','traded')),
   updated_at     TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   added_at       TEXT NOT NULL DEFAULT '',   -- '' = before this was written down
+  moved_at       TEXT NOT NULL DEFAULT '',   -- when the vendor last said that it is somewhere else. '' = never, or before this was written down
   UNIQUE (show_vendor_id, card_id)
 );
 CREATE INDEX IF NOT EXISTS show_cards_card ON show_cards(card_id);
@@ -998,4 +1000,67 @@ CREATE INDEX IF NOT EXISTS sighting_asks_vendor ON sighting_asks(vendor_id, show
 CREATE INDEX IF NOT EXISTS sighting_asks_show ON sighting_asks(show_id);
 CREATE INDEX IF NOT EXISTS sighting_asks_user ON sighting_asks(user_id);
 CREATE INDEX IF NOT EXISTS sighting_asks_card ON sighting_asks(card_id);
+-- A vendor who had not got a card showed somebody the way to another booth (src/lib/data/sent.ts). Nothing about who that was.
+CREATE TABLE IF NOT EXISTS sent_over (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  key          TEXT NOT NULL,                 -- made by the phone, so that a tap that arrives twice counts once
+  show_id      INTEGER NOT NULL REFERENCES shows(id) ON DELETE CASCADE,
+  from_vendor  INTEGER NOT NULL REFERENCES show_vendors(id) ON DELETE CASCADE,
+  to_vendor    INTEGER NOT NULL REFERENCES show_vendors(id) ON DELETE CASCADE,
+  show_card_id INTEGER REFERENCES show_cards(id) ON DELETE SET NULL,
+  card_name    TEXT NOT NULL,
+  day          TEXT NOT NULL,                 -- the day at the show. 'demo' = always today, sent_at minutes ago
+  sent_at      TEXT NOT NULL,
+  came_at      TEXT NOT NULL DEFAULT '',      -- when the vendor they were sent to said that they came. '' = nobody said
+  UNIQUE (from_vendor, key)
+);
+CREATE INDEX IF NOT EXISTS sent_over_to ON sent_over(to_vendor, day);
+CREATE INDEX IF NOT EXISTS sent_over_show ON sent_over(show_id, day);
+CREATE INDEX IF NOT EXISTS sent_over_card ON sent_over(show_card_id);
+-- "This slab went missing" (src/lib/data/missing.ts). Never says where it is or who has it. The words others read are made from
+-- title, place and last_on; police and the photo are the owner's alone. Ended rows go after 90 days.
+CREATE TABLE IF NOT EXISTS missing_slabs (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  owner_id   INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  card_id    INTEGER REFERENCES cards(id) ON DELETE SET NULL,
+  grader     TEXT NOT NULL,                 -- in one normal form, like cert (slabKey in src/lib/scan/missing.ts)
+  cert       TEXT NOT NULL,
+  title      TEXT NOT NULL,
+  show_id    INTEGER REFERENCES shows(id) ON DELETE SET NULL,   -- where they last had it. NULL: not at a show
+  place      TEXT NOT NULL DEFAULT '',      -- that show's town
+  last_on    TEXT NOT NULL,                 -- YYYY-MM-DD
+  police     TEXT NOT NULL DEFAULT '',      -- a report number, for the owner alone
+  tell       INTEGER NOT NULL DEFAULT 1,    -- vendors at that show and nearby may be told
+  status     TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','paused','found','ended','expired','removed')),
+  until      TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  ended_at   TEXT NOT NULL DEFAULT ''
+);
+CREATE UNIQUE INDEX IF NOT EXISTS missing_slabs_one ON missing_slabs(cert, grader) WHERE status IN ('open','paused');
+CREATE INDEX IF NOT EXISTS missing_slabs_owner ON missing_slabs(owner_id);
+CREATE INDEX IF NOT EXISTS missing_slabs_card ON missing_slabs(card_id);
+CREATE INDEX IF NOT EXISTS missing_slabs_show ON missing_slabs(show_id);
+-- Who has to hear when it is over. Nobody can read this list: not the owner, not the desk.
+CREATE TABLE IF NOT EXISTS missing_told (
+  missing_id INTEGER NOT NULL REFERENCES missing_slabs(id) ON DELETE CASCADE,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  alert_at   TEXT NOT NULL DEFAULT '',      -- a vendor who got an alert
+  seen_at    TEXT NOT NULL DEFAULT '',      -- the notice was on their screen, because they had that cert number in front of them
+  PRIMARY KEY (missing_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS missing_told_user ON missing_told(user_id, alert_at);
+CREATE TABLE IF NOT EXISTS missing_photos (
+  missing_id INTEGER PRIMARY KEY REFERENCES missing_slabs(id) ON DELETE CASCADE,
+  type       TEXT NOT NULL CHECK (type IN ('image/jpeg','image/webp')),
+  data       TEXT NOT NULL                  -- base64
+);
+-- Slabs somebody marked sold or traded, and then took out of the case, deleted or put back. A sold card cannot be called missing
+-- afterwards, and this is what is left of the sale once its row is gone.
+CREATE TABLE IF NOT EXISTS slabs_let_go (
+  owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  grader   TEXT NOT NULL,
+  cert     TEXT NOT NULL,
+  at       TEXT NOT NULL,
+  PRIMARY KEY (owner_id, cert, grader)
+);
 `;

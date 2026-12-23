@@ -24,7 +24,7 @@ import type { Card, CardLocation, CardSource, Intent, Show, ShowCardStatus } fro
 import {
   addCardsToCase, applyListToCase, bulkUpdateCase, cancelReservation, completeReservation, confirmReservation, createList,
   createShow, declineReservation, getCase, getOrCreateThread, registerForShow, requestReservation, saveImport, saveShowMap,
-  sendMessage,
+  sendMessage, startMissing,
   acceptTrade, counterTrade, proposeTrade,
   addToWalk,
   recordAsk, tellMe,
@@ -950,6 +950,37 @@ function worth(d: Demo): void {
   d.want("fan", { query: "pikachu red cheeks" });
 }
 
+/** Not me, but B07 does: who sent whom from table to table today. One is on the way to every vendor, and some came. */
+const SENT_OVER: [from: string, to: string, name: string, variant: string, minutesAgo: number, came: boolean][] = [
+  ["hoops", "vintage", "Lugia", "Holo 1st Edition", 95, true],
+  ["modern", "vintage", "Electabuzz", "Unlimited", 6, false],
+  ["vintage", "gridiron", "Charmander", "Unlimited", 140, true],
+  ["vintage", "modern", "Umbreon VMAX", "Alternate Art Secret", 9, false],
+];
+function sentOver(d: Demo): void {
+  for (const [from, to, name, variant, ago, came] of SENT_OVER) {
+    d.step(() => {
+      const a = getRegistration(d.user(from), d.live.id), b = getRegistration(d.user(to), d.live.id);
+      if (!a || !b) return;
+      d.db.prepare("INSERT OR IGNORE INTO sent_over (key, show_id, from_vendor, to_vendor, show_card_id, card_name, day, sent_at, came_at) VALUES (?, ?, ?, ?, ?, ?, 'demo', ?, ?)")
+        .run(`demo:${to}`, d.live.id, a.id, b.id, d.at(d.live, to, name, variant).id, name, String(ago), came ? "demo" : "");
+    });
+  }
+}
+
+/** Missing slabs: a collector who mislaid one on the way home. Nobody gets an alert; whoever types or scans its number reads the notice. */
+function mislaid(d: Demo): void {
+  d.step(() => {
+    const fan = d.user("fan");
+    const [card] = d.cards(fan, "collectr", [{
+      name: "Dewgong", set_name: "Gym Heroes", card_number: "23/132", year: 2000, variant: "Unlimited", category: "Pokemon", condition: "", grader: "PSA", grade: "8", cert_number: "61234591", quantity: 1,
+      market_cents: null, image_url: "", notes: "", intent: "pc", external_id: "", dedupe_key: "demo-slab:Dewgong",
+    }]);
+    d.db.prepare("UPDATE cards SET created_at = ? WHERE id = ?").run(new Date(Date.now() - 200 * 86_400_000).toISOString(), card);
+    if (!d.has("SELECT 1 FROM missing_slabs WHERE owner_id = ?", fan)) startMissing(fan, card, { last_on: day(-3), show_id: null, tell: false });
+  });
+}
+
 /** In the order they run: a piece may count on everything above it. ADD NEW ONES AT THE END. */
 const PIECES: Piece[] = [
   { key: "core", release: 0, add: core },
@@ -1020,6 +1051,15 @@ const PIECES: Piece[] = [
   { key: "slabs", add: slabs },
   { key: "aisles", add: aisles },
   { key: "worth", add: worth },
+  { key: "sent-over", add: sentOver },
+  {
+    key: "missing", add: mislaid,
+    // Never the first visitor's news that a notice ran out.
+    roll(live) {
+      getDb().prepare("UPDATE missing_slabs SET last_on = ?, until = ? WHERE status = 'open' AND tell = 0 AND owner_id = (SELECT id FROM users WHERE email = ?) AND ? > 0")
+        .run(day(-3), new Date(Date.now() + 30 * 86_400_000).toISOString(), `fan${DEMO_EMAIL_DOMAIN}`, live.id);
+    },
+  },
 ];
 
 const remember = (key: string) => getDb().prepare("INSERT OR IGNORE INTO demo_pieces (key, at) VALUES (?, ?)").run(key, new Date().toISOString());

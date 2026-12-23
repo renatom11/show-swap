@@ -150,6 +150,21 @@ When nobody has a card on the want list, or a search finds nothing, a sighting s
 tap asks that vendor to bring one to their next show: they read that someone is looking for a card they showed in that town, never who.
 On `/my-shows` vendors read how many people are looking for cards they own, by the same rule of three as the shopping list.
 
+## Not me, but B07 does
+
+While a show is on, the search of a vendor's own case (`/my-shows/<slug>`) also says who else in the room has the card and how to walk
+there, in a sentence to say out loud (`src/lib/route/say.ts`). It takes what people say ("do you have the Lugia from Neo Genesis"). First
+comes the vendor's own: in the case, behind it, at home, on which list. "Show them" turns the phone into a screen for the other person:
+the booth, the way, and a code that opens the card without an account. Nothing about that person is asked or kept.
+
+- The order is in `src/lib/not-me` and said next to the list: what can be had now, then taking turns (where this vendor sent people today,
+  where other vendors did, counted per vendor and not per tap), then who sent this vendor somebody who came, then the nearest.
+- "They're on their way" tells the other vendor who sent them and for what (`src/lib/data/sent.ts`, table `sent_over`). Only that vendor
+  can say that the person came; the sender then reads a thank-you. No totals and no rankings: each side sees its own on "At my table".
+- What was asked goes into the ask log when the vendor owns no such card or sends somebody. All tables together count as one person for a
+  question, so it still takes two others before anybody is shown it.
+- Without signal the saved copy of the show answers, with its age. It knows no turns and no breaks. Taps wait on the phone and are sent later.
+
 ## Three-way trades
 
 `/shows/<slug>/loops` finds straight swaps and three-way trades between people at one live or upcoming show: your card goes to
@@ -314,6 +329,40 @@ a tap and stops when the page is left or hidden; pictures never leave the phone.
   folder with the new number, and change `SCAN_DIR` in `src/lib/scan/files.ts` and the path in `public/_headers`. `decode.test.ts` compares them.
 - `decode.test.ts` reads drawn labels that were turned, tilted, dimmed, blurred and made noisy. Out of focus by a bar's width or behind a
   reflection nothing is read. It says nothing about real plastic: try real slabs before a show.
+
+## Missing slabs
+
+A graded slab has a number of its own, so a lost one can be asked after. Its owner puts up a notice (`/cards/<id>/missing`), and whoever has that
+very slab in front of them, grader and number, reads it before it goes into a case or changes hands: scanning, adding, importing, filling a
+case, trades, handovers. Rules in `src/lib/data/missing.ts` and `missing-settle.ts`, words in `src/lib/scan/missing.ts`.
+
+A wrong notice hurts somebody who bought in good faith, so the rules lean towards whoever has the slab:
+
+- **The words accuse nobody.** "The owner of this slab says it went missing in Novi on 12 December." The page makes that sentence from a show's
+  town and a day; the owner cannot write to the public at all, so there is nothing to insult anybody with. The police number and photo are the owner's alone.
+- **No notice means nothing.** Screens stay silent; none says that a slab is "clear". The visitors' scanner shows a notice only for a slab
+  that is in no case at the show: a passer-by must not learn something about the vendor behind a table.
+- **The owner never learns who or where.** They hear once, at the earliest 3 days later, that somebody saw it: by then a weekend's show is over,
+  so the time does not give the place away. They get what to do next (grading company, organizer, police), and that nobody should be confronted.
+  The holder can write to them, a choice, and is told first that both names show.
+- **Only a slab that was theirs before.** It must have been in the collection, with this number, 14 days before the day it was last seen. Somebody
+  who notes a number at a weekend's show cannot claim it. Changing the number starts the 14 days again. A card that came by a
+  ShowSwap handover counts at once: the record is the proof.
+- **Not one they let go of.** Sold, traded or handed over ends it, also after the row was taken out, deleted or typed in again (`slabs_let_go`).
+  "Not sold after all" within 15 minutes is a mis-tap; later it counts as a sale. A sale outside ShowSwap cannot be known: that is what the next rule is for.
+- **One tap pauses it.** Whoever has the number among their cards says "There is a mistake", and the notice is off every screen until the desk
+  has looked. Once the desk left it up, more taps reach the desk but do not pause it. Others can report it, which pauses nothing. The price
+  of that rule: a dishonest holder can win some days. We chose that over a false notice that sticks to an honest one.
+- **Two claims** on one number are told to the desk only, without names in the text; neither side hears of it. There is one notice per slab.
+- **Limits.** 15 notices a day (a whole case can go at once), 30 open. It runs out after 30 days unless renewed. A vendor gets at most 5 alerts
+  about missing slabs in 24 hours. Alerts go to vendors at that show and at shows in the same state in the next 28 days, not to people blocked either way.
+- **Found** ends it for everybody who was told, and deletes who was told, the photo and the police number. The passport never mentions a notice.
+  A deleted account takes its notices along; a paused one's are hidden. The copy of a show for use without signal has no notices in it, so
+  without signal a slab somebody does not have yet shows nothing, and the owner's form needs signal.
+
+Better than a notice is not needing one. Packing up, once the first card is back in the box and at most five slabs are out, the list and the
+scanner name them with the last thing known: "Last known 2:40 PM, when you moved it behind the case" (`src/lib/data/last-known.ts`). It is only ever
+something that was done on ShowSwap, in those words: not a claim that anybody saw the slab.
 
 ## Importing
 

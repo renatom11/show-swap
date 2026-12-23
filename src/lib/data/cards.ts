@@ -4,6 +4,8 @@ import type { Card, CardSource, Intent } from "@/lib/types";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { HANDED, HANDED_MESSAGE, handedKeys, isHandedOver, stillTheirs, type LeftOut } from "./handed";
 import { matchImport, rowsByKey } from "./import-match";
+import { slabKey } from "@/lib/scan/missing";
+import { settleMissing } from "./missing-settle";
 import { leavingCollection } from "./leaving";
 import { settleLoopsOf } from "./loop-settle";
 import { INTENTS, SOURCES, assertOneOf, cardIndexer, chunks, clampLimit, clampOffset, cleanIds, indexCard, nowIso, placeholders, tokenClauses, tx } from "./util";
@@ -158,7 +160,7 @@ export function createCard(userId: number, input: CardInput): Card {
 /** Owner only. Only the keys present in `patch` change. */
 export function updateCard(userId: number, cardId: number, patch: Partial<CardInput>): Card {
   assertActive(userId);
-  getMyCard(userId, cardId);
+  const before = getMyCard(userId, cardId);
   if (isHandedOver(cardId)) throw new ValidationError(HANDED_MESSAGE);
   const sets: string[] = [];
   const params: (string | number | null)[] = [];
@@ -175,8 +177,12 @@ export function updateCard(userId: number, cardId: number, patch: Partial<CardIn
   if (patch.quantity !== undefined) { sets.push("quantity = ?", "mine_at = ?"); params.push(quantity(patch.quantity), nowIso()); }
   if (patch.market_cents !== undefined) { sets.push("market_cents = ?"); params.push(centsOrNull(patch.market_cents, "Market value")); }
   if (patch.intent !== undefined) { sets.push("intent = ?"); params.push(assertOneOf(patch.intent, INTENTS, "intent")); }
+  // Another slab from now on: what the old number was, and how long it was here, says nothing about this one (./missing.ts).
+  const other = slabKey({ cert: patch.cert_number ?? before.cert_number, grader: patch.grader ?? before.grader }) !== slabKey({ cert: before.cert_number, grader: before.grader });
+  if (other) { sets.push("cert_at = ?"); params.push(nowIso()); }
   if (sets.length) {
     getDb().prepare(`UPDATE cards SET ${sets.join(", ")}, updated_at = ? WHERE id = ?`).run(...params, nowIso(), cardId);
+    if (other) settleMissing([cardId]);
     indexCard(cardId);
     if (patch.image_url) dropPhotos(userId);
     settleLoopsOf(userId);
@@ -282,6 +288,7 @@ export function saveImport(userId: number, source: CardSource, importedCards: re
        name = @name,
        category = CASE WHEN @category <> '' THEN @category ELSE category END,
        set_name = CASE WHEN @set_name <> '' THEN @set_name ELSE set_name END,
+       cert_at = CASE WHEN (@cert_number <> '' AND @cert_number <> cert_number) OR (@grader <> '' AND @grader <> grader) THEN @now ELSE cert_at END,
        card_number = CASE WHEN @card_number <> '' THEN @card_number ELSE card_number END,
        variant = CASE WHEN @variant <> '' THEN @variant ELSE variant END,
        condition = CASE WHEN @condition <> '' THEN @condition ELSE condition END,
@@ -308,6 +315,7 @@ export function saveImport(userId: number, source: CardSource, importedCards: re
     const cardIds: number[] = [];
     const seen = new Set<number>();
     const leftOut: LeftOut[] = [];
+    const relabelled: number[] = [];
     const keyed = importedCards.map((c) => ({ ...c, dedupe_key: (c.dedupe_key ?? "").trim() || fallbackKey(c) }));
     for (const c of matchImport(owned, keyed)) {
       const name = (c.name ?? "").trim();
@@ -344,6 +352,7 @@ export function saveImport(userId: number, source: CardSource, importedCards: re
       if (existing && !existing.handed) {
         id = existing.id;
         update.run({ ...row, id, now: nowIso() }); // the statement has no notes or intent: those stay as set
+        if ((row.cert_number && row.cert_number !== existing.cert_number) || (row.grader && row.grader !== existing.grader)) relabelled.push(id);
         // Usually only the value changed. Fields the file leaves empty kept their old text, so the row is read again.
         if (INDEXED.some((f) => row[f] !== "" && row[f] !== null && row[f] !== existing[f])) {
           index(id);
@@ -360,6 +369,7 @@ export function saveImport(userId: number, source: CardSource, importedCards: re
       if (!seen.has(id)) { seen.add(id); cardIds.push(id); }
     }
     dropPhotos(userId);
+    settleMissing(relabelled);
     return { created, updated, cardIds, leftOut };
   });
 }

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache, type ReactNode } from "react";
 import { AutoRefresh } from "@/app/inbox/_components/AutoRefresh";
+import { one } from "@/app/_lib/form";
 import { parseId } from "@/app/reservations/_lib/forms";
 import { LocationDot, StatusBadge } from "@/components/badges";
 import { CardFace } from "@/components/CardFace";
@@ -27,6 +28,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { refreshPricesLater } from "@/app/_lib/prices";
 import { breakAt, calledIds, cardMarket, getCase, getCaseEntry, getMyOpenReservation, getPassport, getStories, myOpenReports, getShowBySlug, getShowMap, getVendor, lotTag, marketValues, onTrail, walkOverview } from "@/lib/data";
 import { cardTitle, nowIso } from "@/lib/format";
+import { waysFrom } from "@/lib/route/say";
 import { INTENT_LABEL, type CaseEntry, type Intent } from "@/lib/types";
 import { ProposeTradePanel } from "@/app/trades/_components/ProposeTradePanel";
 import { BringIt } from "./_components/BringIt";
@@ -70,7 +72,7 @@ function intentText({ intent, booth, show_card_id }: CaseEntry, tradeable: boole
 }
 const INTENT_TONE: Record<Intent, BadgeTone> = { for_sale: "sale", for_trade: "trade", sale_or_trade: "both", pc: "pc" };
 
-export default async function CardPage({ params }: PageProps<"/shows/[slug]/cards/[showCardId]">) {
+export default async function CardPage({ params, searchParams }: PageProps<"/shows/[slug]/cards/[showCardId]">) {
   const { slug, showCardId } = await params;
   const found = load(slug, showCardId);
   if (!found) notFound();
@@ -149,6 +151,8 @@ export default async function CardPage({ params }: PageProps<"/shows/[slug]/card
             </ul>
           )}
 
+          {canAct && entry.location !== "off_site" && <WayFrom entry={entry} from={parseId(one((await searchParams).from))} />}
+
           {canAct && (
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2" data-act>
               <Button href={todo.href} size="lg" className="flex-1 basis-48 sm:flex-none">{todo.label}</Button>
@@ -217,6 +221,21 @@ export default async function CardPage({ params }: PageProps<"/shows/[slug]/card
       )}
       {user && user.id !== entry.vendor_id && !showIsOver(show) && <LookBeacon showCardId={entry.show_card_id} />}
       {user && <AutoRefresh />}
+    </div>
+  );
+}
+
+/** Somebody opened this from the phone of a vendor who did not have it (my-shows/[slug]/who): the way from that vendor's table. */
+function WayFrom({ entry, from }: { entry: CaseEntry; from: number | null }) {
+  const sender = from === null || from === entry.show_vendor_id ? null : getVendor(from);
+  const map = sender?.show_id === entry.show_id ? getShowMap(entry.show_id) : null;
+  const way = sender && map && waysFrom(map, sender.booth, [entry.booth], `booth ${sender.booth}`)[0];
+  if (!way) return null;
+  return (
+    <div className="rounded-xl border-2 border-line-strong bg-surface px-4 py-3" data-way-from>
+      <p className="text-sm text-muted wrap-anywhere">From {sender.name}{sender.booth && `, booth ${sender.booth}`}, facing the table</p>
+      <p className="text-lg leading-snug font-bold">{way.say}</p>
+      {way.paces !== null && <p className="text-sm">About {way.paces} steps.</p>}
     </div>
   );
 }

@@ -4,10 +4,11 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import {
-  LOCATIONS, SHOW_CARD_STATUSES, ValidationError, addCardsToCase, applyListToCase, bulkUpdateCase, getList, getRegistration, getShow,
+  LOCATIONS, SHOW_CARD_STATUSES, ValidationError, bulkUpdateCase, getList, getRegistration, getShow,
   leaveShow, listMyCardIds, registerForShow, removeManyFromCase, setLocation, setStatus, updateRegistration,
 } from "@/lib/data";
 import { plural } from "@/components/format";
+import { addUnlessMissing, noticeParam } from "../_lib/missing";
 import { refreshPricesLater } from "../_lib/prices";
 import type { ShowCardStatus } from "@/lib/types";
 import { oneOf, toId, toIds, type ActionResult, type FormState } from "../cards/_lib/options";
@@ -79,9 +80,9 @@ export async function addCardsAction(showId: number, _prev: FormState, form: For
     if (!show) throw new ValidationError("That show is no longer listed");
     if (!location) throw new ValidationError("Pick where the cards will be");
     if (!ids.length) throw new ValidationError("Tick at least one card to add");
-    const r = addCardsToCase(user.id, show.id, ids, location);
+    const r = addUnlessMissing(user.id, show.id, ids, location);
     refreshPricesLater(ids);
-    target = `/my-shows/${show.slug}?added=${r.added}&skipped=${r.alreadyInCase}&sold=${r.skippedSold}`;
+    target = `/my-shows/${show.slug}?added=${r.added}&skipped=${r.alreadyInCase}&sold=${r.skippedSold}${noticeParam(r)}`;
   } catch (e) {
     return { error: failure(e).message, values: typedValues(form) };
   }
@@ -99,9 +100,10 @@ export async function applyListAction(showId: number, _prev: FormState, form: Fo
     const listId = toId(form.get("list"));
     if (!show) throw new ValidationError("That show is no longer listed");
     if (!location || !listId) throw new ValidationError("Pick a list and where the cards will be");
-    const r = applyListToCase(user.id, show.id, listId, location);
-    refreshPricesLater(getList(user.id, listId).cards.map((c) => c.id));
-    target = `/my-shows/${show.slug}?added=${r.added}&skipped=${r.alreadyInCase}&sold=${r.skippedSold}`;
+    const ids = getList(user.id, listId).cards.map((c) => c.id);
+    const r = addUnlessMissing(user.id, show.id, ids, location);
+    refreshPricesLater(ids);
+    target = `/my-shows/${show.slug}?added=${r.added}&skipped=${r.alreadyInCase}&sold=${r.skippedSold}${noticeParam(r)}`;
   } catch (e) {
     return { error: failure(e).message, values: typedValues(form) };
   }

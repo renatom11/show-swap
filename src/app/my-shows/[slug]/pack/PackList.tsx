@@ -11,7 +11,11 @@ import type { PackDo, ScanDesk as Desk } from "@/lib/data";
 import { cardSearchText } from "@/lib/db/text";
 import { matchesNeedles, searchNeedles } from "@/lib/search/match";
 import type { ShowPhase } from "@/lib/format";
-import { ScanDesk } from "../scan/ScanDesk";
+import { MissingNote } from "@/components/missing/MissingNote";
+import type { MissingNotice } from "@/lib/scan/missing";
+import { ScanDesk, type ScanDeskProps } from "../scan/ScanDesk";
+import { StillOut } from "../scan/StillOut";
+import { stillOut } from "../scan/out";
 import { useOutbox } from "./outbox";
 import { rowsNow, type PackRow } from "./ticks";
 
@@ -65,9 +69,11 @@ export interface PackListProps {
   desk: Desk;
   phase: ShowPhase;
   offline: boolean;
+  last: ScanDeskProps["last"];
+  notices: ScanDeskProps["notices"];
 }
 
-export function PackList({ way, rows, slug, showVendorId, readAt, gone, desk, phase, offline }: PackListProps) {
+export function PackList({ way, rows, slug, showVendorId, readAt, gone, desk, phase, offline, last, notices }: PackListProps) {
   const { state: box, tick, clearError, retry } = useOutbox(showVendorId, slug);
   // Rows keep the place they had when the page opened. If a ticked row jumped away, the second half of a double tap would
   // land on the next card.
@@ -101,6 +107,8 @@ export function PackList({ way, rows, slug, showVendorId, readAt, gone, desk, ph
   const promises = job.filter((r) => !decided(r, way) && (way === "show" ? r.group === "must" : r.promised.length > 0)).length;
   const goneNow = gone + now.filter(isGone).length;
   const movable = now.filter((r) => sectionOf(r, way) !== place(r) && decided(r, way)).length;
+  const certs = new Set(desk.cards.map((c) => c.card_id));
+  const few = way === "home" ? stillOut(now.some((r) => r.back), job.filter((r) => r.grader !== "" && !r.back).map((r) => ({ ...r, cert: certs.has(r.card_id) }))) : [];
   const tidy = () => { setPlaced(new Map(now.map((r) => [r.card_id, sectionOf(r, way)]))); setAsk(null); setBulk(null); };
 
   return (
@@ -116,7 +124,7 @@ export function PackList({ way, rows, slug, showVendorId, readAt, gone, desk, ph
       </div>
       {scanning && (
         <ScanOver onClose={() => setScanning(false)}>
-          <ScanDesk desk={desk} slug={slug} phase={phase} first={way === "home" ? "up" : "pack"} offline={offline} onClose={() => setScanning(false)} />
+          <ScanDesk desk={desk} slug={slug} phase={phase} first={way === "home" ? "up" : "pack"} offline={offline} last={last} notices={notices} onClose={() => setScanning(false)} />
         </ScanOver>
       )}
       {needles && found.length === 0 && <p className="mt-6 rounded-xl border-2 border-dashed border-line-strong px-4 py-8 text-center text-muted">No card on this list matches.</p>}
@@ -168,7 +176,7 @@ export function PackList({ way, rows, slug, showVendorId, readAt, gone, desk, ph
               <ul className="mt-3 space-y-3">
                 {mine.map((r) => (
                   <Row
-                    key={r.card_id} row={r} way={way} slug={slug} unsent={unsent.has(r.card_id)} onDo={(what) => act(r, what)}
+                    key={r.card_id} row={r} notice={r.group === "suggest" ? notices[r.card_id] : undefined} way={way} slug={slug} unsent={unsent.has(r.card_id)} onDo={(what) => act(r, what)}
                     ask={ask?.cardId === r.card_id ? ask.what : null}
                     onYes={(what) => { setAsk(null); tick?.([r.card_id], what); }}
                     onNo={() => setAsk(null)}
@@ -179,6 +187,10 @@ export function PackList({ way, rows, slug, showVendorId, readAt, gone, desk, ph
           </section>
         );
       })}
+
+      {way === "home" && !needles && (
+        <StillOut slabs={few} last={last} slug={slug} onLook={() => setScanning(true)} onDo={(id, what) => { const r = now.find((x) => x.card_id === id); if (r) act(r, what); }} />
+      )}
 
       <div className="sticky bottom-[calc(var(--tabs-h)+0.5rem+env(safe-area-inset-bottom))] z-30 mt-8 rounded-xl border-2 border-ink bg-surface p-3 shadow-case md:bottom-4">
         {box.error && (
@@ -212,6 +224,7 @@ export function PackList({ way, rows, slug, showVendorId, readAt, gone, desk, ph
                 : left ? `${left} still on the table${goneNow ? `, ${goneNow} sold or traded` : ""}`
                   : `Nothing left on the table${goneNow ? `. ${goneNow} sold or traded` : ""}`}
             </span>
+            {few.length > 0 && <a href="#still-out" className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">{plural(few.length, "slab")} still out</a>}
           </p>
           {movable > 0 && <Button size="sm" variant="secondary" className="min-h-12! shrink-0" onClick={tidy}>Clear {movable} done</Button>}
         </div>
@@ -268,6 +281,8 @@ const UP: typeof PACK = [
 
 interface RowProps {
   row: PackRow;
+  /** Read before the card goes into the case. */
+  notice?: MissingNotice;
   slug: string;
   way: Way;
   /** The tick on it has not reached the server. */
@@ -277,7 +292,7 @@ interface RowProps {
   onYes: (what: PackDo) => void;
   onNo: () => void;
 }
-function Row({ row: r, way, slug, unsent, onDo, ask, onYes, onNo }: RowProps) {
+function Row({ row: r, notice, way, slug, unsent, onDo, ask, onYes, onNo }: RowProps) {
   const set = decided(r, way);
   const buttons = way === "show" ? PACK : UP;
   const undo: PackDo = way === "show" ? "undo" : isGone(r) ? "unsold" : "unback";
@@ -318,6 +333,7 @@ function Row({ row: r, way, slug, unsent, onDo, ask, onYes, onNo }: RowProps) {
           {unsent && <span className="text-[0.6875rem] leading-4 font-bold text-reserved-fg">Not sent yet</span>}
         </div>
       </div>
+      {notice && !set && <MissingNote notice={notice} forCase={slug} className="mx-3 mb-3" />}
       <div role="group" aria-label={way === "show" ? `Where ${r.name} goes` : `What happened to ${r.name}`} className="flex border-t-2 border-line">
         {shown.map((b, i) => {
           const on = b.on(r);

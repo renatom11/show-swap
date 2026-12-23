@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
-import { LOCATIONS, NotFoundError, ValidationError, answerAsk, getCaseEntry, getShow, setLocation } from "@/lib/data";
+import { LOCATIONS, NotFoundError, ValidationError, answerAsk, cardIdsInCase, getCaseEntry, getShow, sawMissing, setLocation, splitByNotice } from "@/lib/data";
 import { refreshPricesLater } from "../../../_lib/prices";
 import { oneOf, toId, type FormState } from "../../../cards/_lib/options";
 import { SIGNED_OUT, failure } from "../../../cards/_lib/server";
@@ -25,8 +25,13 @@ export async function answerAskAction(showId: number, cardId: number, _prev: For
     const location = oneOf(form.get("location"), LOCATIONS);
     if (!location) throw new ValidationError("Say where the card is");
     const id = toId(cardId) ?? 0;
-    const { told } = answerAsk(user.id, toId(showId) ?? 0, id, location);
-    target = `/my-shows/${getShow(showId)?.slug}/asks?answered=${id}&told=${told}`;
+    const show = getShow(toId(showId) ?? 0);
+    const [held] = show && !cardIdsInCase(user.id, show.id).includes(id) ? splitByNotice(user.id, [id]).held : [];
+    if (held) sawMissing(user.id, [held.notice.id]);
+    // To be read first. That page has the button that puts the card in the case.
+    target = held
+      ? `/missing/${held.notice.id}?case=${show!.slug}`
+      : `/my-shows/${getShow(showId)?.slug}/asks?answered=${id}&told=${answerAsk(user.id, toId(showId) ?? 0, id, location).told}`;
     refreshPricesLater([id]);
   } catch (e) {
     return { error: failure(e).message };

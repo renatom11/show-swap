@@ -1,3 +1,4 @@
+import type { MissingNotice } from "@/lib/scan/missing";
 import type { CardSource, Intent } from "@/lib/types";
 
 export interface PreviewRow {
@@ -29,6 +30,8 @@ export interface ImportPreview {
   warnings: string[];
   warningCount: number;
   rows: PreviewRow[];
+  /** Notices about slabs in the file. */
+  missing: MissingNotice[];
 }
 
 export interface ImportSaved {
@@ -38,6 +41,7 @@ export interface ImportSaved {
   /** Cards in the file that were handed over on ShowSwap, so they were not added again. */
   leftOut: { id: number; title: string; where: string; copies: number }[];
   list: { id: number; name: string; added: number } | null;
+  missing: MissingNotice[];
   /** Set when the cards were saved but the list step failed. */
   listError?: string;
 }

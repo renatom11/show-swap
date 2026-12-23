@@ -5,6 +5,7 @@ import { IntentBadge } from "@/components/badges";
 import { cx } from "@/components/cx";
 import { cardGradeLine, cardSetLine, formatPrice, plural } from "@/components/format";
 import { Badge, Button, Input, Notice, Panel, Select, Stat, Textarea } from "@/components/ui";
+import { MissingNote } from "@/components/missing/MissingNote";
 import type { Intent } from "@/lib/types";
 import { INTENT_OPTIONS } from "../_lib/options";
 import type { ImportPreview, ImportSaved } from "./types";
@@ -219,6 +220,8 @@ export function ImportFlow({ choices, lists: initialLists, forShow }: ImportFlow
             </Notice>
           )}
 
+          {preview.missing.map((n) => <MissingNote key={n.id} notice={n} named />)}
+
           {preview.count > 0 && (
             <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(9.5rem,100%),1fr))] gap-3 md:grid-cols-4">
               <Stat label="Different cards" value={preview.count.toLocaleString("en-US")} hint={preview.copies > preview.count ? `${preview.copies.toLocaleString("en-US")} copies in all. The same card on two rows is one card with two copies.` : undefined} />
@@ -359,6 +362,7 @@ export function ImportFlow({ choices, lists: initialLists, forShow }: ImportFlow
             </Notice>
           )}
           {saved.leftOut.length > 0 && <LeftOutCards cards={saved.leftOut} source={saved.sourceLabel} />}
+          {saved.missing.map((n) => <MissingNote key={n.id} notice={n} named />)}
           {saved.listError && <Notice tone="error">Your cards were saved, but not added to a list: {saved.listError}</Notice>}
           <Panel title="What to do next">
             <ol className="space-y-4">

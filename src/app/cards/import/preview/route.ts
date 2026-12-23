@@ -1,11 +1,11 @@
 import { detectedSource, importerLabel, json, parse, readImportRequest } from "../importing";
-import { handedOverKeys, matchImport, rowsByKey } from "@/lib/data";
+import { handedOverKeys, matchImport, noticesFor, rowsByKey, sawMissing } from "@/lib/data";
 import type { ImportPreview } from "../types";
 
 const PREVIEW_ROWS = 25;
 const MAX_WARNINGS = 200;
 
-/** Step 2 of the import: parse the file and describe what would be saved. Writes nothing. */
+/** Step 2 of the import: parse the file and describe what would be saved. Saves none of it. */
 export async function POST(request: Request): Promise<Response> {
   const req = await readImportRequest(request);
   if (req instanceof Response) return req;
@@ -43,6 +43,7 @@ export async function POST(request: Request): Promise<Response> {
     withNotes: cards.filter((c) => c.notes).length,
     withMarket: cards.filter((c) => c.market_cents !== null).length,
     withIntent: cards.filter((c) => c.intent).length,
+    missing: [...noticesFor(req.user.id, cards.map((c) => ({ grader: c.grader, cert: c.cert_number }))).values()],
     warnings: result.warnings.slice(0, MAX_WARNINGS),
     warningCount: result.warnings.length,
     rows: [
@@ -55,5 +56,6 @@ export async function POST(request: Request): Promise<Response> {
       market_cents: c.market_cents, notes: c.notes, intent: c.intent ?? null, isNew: isNew(c.dedupe_key), handedOver: handed.has(c.dedupe_key),
     })),
   };
+  sawMissing(req.user.id, preview.missing.map((n) => n.id));
   return json(preview);
 }

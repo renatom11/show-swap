@@ -26,6 +26,7 @@ may("nobody else ever sees it",
   "walk:restartWalk", "walk:rememberWalk", "walk:dismissGone", "wants:createWant", "wants:updateWant", "wants:setWantPaused", "wants:deleteWant",
   "worth:planShow", "what-now:passWhatNow", "what-now:unpassWhatNow", "stamps:stampWithCode", "stamps:claimWithCode", "stamps:redeemClaims");
 may("takes something back, or says no, in words of ours",
+  "asks:takeBackTableAsk", "sent:takeBackSent",
   "bring:withdrawBring", "sightings:withdrawSightingAsks", "case:removeFromCase", "case:removeManyFromCase", "eyes:cancelEyes", "eyes:passEyes", "handshake:endTable", "loops:passOnLoop", "loops:leaveLoop", "lots:takeFromLot", "lots:breakUpLot",
   "lots:stopSeeking", "lots:leaveSplit", "lots:takeBackSwap", "lots:letGroupGo", "reservations:declineReservation", "reservations:cancelReservation",
   "trades:declineTrade", "trades:withdrawTrade", "trades:cancelTrade", "vendors:leaveShow");
@@ -37,18 +38,19 @@ may("a page that is read, and tidies up on the way",
 may("signing in and out, leaving, and keeping somebody away",
   "accounts:createUser", "accounts:createSession", "accounts:userFromToken", "accounts:deleteSession", "sign-in-limit:signInFrom", "sign-in-limit:signUpFrom",
   "leave-account:deleteAccount", "blocking:blockPerson", "standing:unblockPerson", "standing:writeBlock");
+may("nobody else reads it, or it only ends something: their own missing notice", "missing:foundMissing", "missing:saveMissingPolice", "missing:saveMissingPhoto", "missing:sawMissing");
 may("only an owner can, and an owner cannot be paused", "desk:claimDesk", "desk:decide", "desk:undoDecision", "desk:pausePerson", "desk:unpausePerson");
 may("records nothing for a paused person (tested below)", "asks:recordAsk");
 may("only that somebody who was expected stood at the table", "away:noteCame");
 may("called by other functions of the data layer, after their own check",
   "away-end:tellWaiting", "away-end:endRow", "away-end:backAtTable", "bring:tellLatest", "bring:answerBring", "bring:settleBring", "bring:endBring", "ending:endOpen",
   "eyes-settle:endEyes", "eyes-settle:settleEyes", "handed:saleUndone", "handed:stillTheirs", "leaving:tellHolders", "leaving:leavingCase", "leaving:leavingCollection",
-  "loop-settle:endLoop", "loop-settle:settleLoop", "loop-settle:settleLoops", "loop-settle:settleLoopsOf", "loop-settle:settleLoopsAt", "loops:alertNewLoops",
+  "missing-settle:endMissing", "missing-settle:settleMissing", "missing-settle:missingLeaves", "missing-settle:rememberLetGo", "missing-settle:resumeMissing", "loop-settle:endLoop", "loop-settle:settleLoop", "loop-settle:settleLoops", "loop-settle:settleLoopsOf", "loop-settle:settleLoopsAt", "loops:alertNewLoops",
   "lot-settle:setSeeker", "lot-settle:dropSeeker", "lot-settle:endSplit", "lot-settle:closeLot", "lot-settle:takeOutOf", "lot-settle:settleLot", "lot-settle:settleLots", "lot-settle:settleLotsAt",
   "lot-settle:leavingLots", "message-post:postMessage", "notifications:notify", "passport:sendPassport", "passport:returnPassport", "show-size:freezeShowSizes", "reports:takeDown", "reports:putBack",
   "taken-photos:dropPhotos", "tries:countTry", "util:indexCard", "util:cardIndexer", "util:closeOpenReservations", "util:applyShowCardStatus", "util:goneFromOwnCases", "want-match:alertWants");
 may("housekeeping by the site itself",
-  "asks:pruneAsks", "away:sweepBreaks", "last-call:sweepLastCall", "last-call:pruneLooks", "lots:sweepLots", "notifications:pruneNotifications", "sets:storeSetList", "sets:refreshSetLists", "worth:sweepWorth");
+  "asks:pruneAsks", "away:sweepBreaks", "last-call:sweepLastCall", "last-call:pruneLooks", "lots:sweepLots", "notifications:pruneNotifications", "sets:storeSetList", "sets:refreshSetLists", "worth:sweepWorth", "missing:sweepMissing");
 
 // secrets: the site's own random keys.
 const writers = exportedWriters(DIR, ["secrets"]);

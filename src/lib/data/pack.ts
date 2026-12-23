@@ -361,7 +361,7 @@ function applyTick(userId: number, show: Show, showVendorId: number, tick: PackT
       if (backDay && phase === "live" && sc.location === "off_site" && prev && prev !== "off_site") {
         // It never left, so this is not setLocation's "it has arrived": nobody needs an alert about a mis-tap.
         db.prepare("UPDATE bring_requests SET status = 'coming' WHERE show_card_id = ? AND status = 'closed'").run(sc.id);
-        db.prepare("UPDATE show_cards SET location = ?, updated_at = ? WHERE id = ?").run(prev, nowIso(), sc.id);
+        db.prepare("UPDATE show_cards SET location = ?, moved_at = '', updated_at = ? WHERE id = ?").run(prev, nowIso(), sc.id);
       }
       backDay = "";
       break;

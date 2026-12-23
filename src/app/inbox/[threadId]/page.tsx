@@ -87,7 +87,7 @@ export default async function ThreadPage({ params, searchParams }: PageProps<"/i
           {messages.map((m, i) => {
             const mine = m.sender_id === user.id;
             const step = steps[m.id];
-            if (step?.event === "proposed") return <li key={m.id} className="mb-4"><TradeCard trade={step.trade} values={tradeValues} deals={deals.filter((d) => d.ref === step.trade.id)} />{reported && !mine && step.trade.note && <Report kind="message" id={m.id} label="Report the note" reported={reported.has(m.id)} />}</li>;
+            if (step?.event === "proposed") return <li key={m.id} className="mb-4"><TradeCard trade={step.trade} me={user.id} values={tradeValues} deals={deals.filter((d) => d.ref === step.trade.id)} />{reported && !mine && step.trade.note && <Report kind="message" id={m.id} label="Report the note" reported={reported.has(m.id)} />}</li>;
             if (step) {
               return (
                 <li key={m.id} className="mb-4 text-center text-sm text-muted">

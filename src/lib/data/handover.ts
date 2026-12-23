@@ -6,6 +6,7 @@
 //
 // What goes along: what is printed on the card or its slab (name, set, number, year, variant, condition, grade, cert), its
 // photo, and its passport. What stays behind: notes, value, story, folders, sale settings, and where it was imported from.
+import { settleMissing } from "./missing-settle";
 import { randomBytes, randomInt } from "node:crypto";
 import { getDb } from "@/lib/db";
 import { cardTitle, type Clock } from "@/lib/format";
@@ -114,6 +115,7 @@ function finish(h: HandoverRow, card: Card, toId: number, at: Clock): number {
     goneFromOwnCases(card.id, h.deal.startsWith("r:") ? "sold" : "traded", toId);
     db.prepare("UPDATE handovers SET status = 'off', done_at = ? WHERE card_id = ? AND status IN ('open','held')").run(iso(msOf(at)), card.id);
     db.prepare("DELETE FROM loop_offers WHERE card_id = ?").run(card.id);
+    settleMissing([card.id]);
   }
   return to;
 }

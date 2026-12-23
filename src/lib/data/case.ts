@@ -127,7 +127,8 @@ export function setLocation(userId: number, showCardId: number, location: CardLo
   assertActive(userId);
   assertOneOf(location, LOCATIONS, "location");
   const before = ownShowCard(userId, showCardId);
-  getDb().prepare("UPDATE show_cards SET location = ?, updated_at = ? WHERE id = ?").run(location, nowIso(), showCardId);
+  const now = nowIso();
+  getDb().prepare("UPDATE show_cards SET moved_at = CASE WHEN location <> ? THEN ? ELSE moved_at END, location = ?, updated_at = ? WHERE id = ?").run(location, now, location, now, showCardId);
   if (before.location === "off_site" && location !== "off_site") alertWants(before.show_vendor_id, [before.card_id], undefined, true);
   settleBring([showCardId]); // whoever asked for it to be brought hears the answer
   settleEyes([showCardId]);
@@ -175,7 +176,7 @@ export function bulkUpdateCase(
     if (location !== undefined) {
       const now = nowIso();
       for (const part of chunks(ids)) {
-        db.prepare(`UPDATE show_cards SET location = ?, updated_at = ? WHERE id IN (${placeholders(part.length)})`).run(location, now, ...part);
+        db.prepare(`UPDATE show_cards SET moved_at = CASE WHEN location <> ? THEN ? ELSE moved_at END, location = ?, updated_at = ? WHERE id IN (${placeholders(part.length)})`).run(location, now, location, now, ...part);
       }
       settleBring(ids);
       settleEyes(ids);

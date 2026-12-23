@@ -10,7 +10,8 @@ import { SharedList } from "@/components/table/SharedList";
 import { TableWatch } from "@/components/table/TableWatch";
 import { Button, EmptyState, SubmitButton } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { getRegistration, getShowBySlug, quietAt, tableVersion, tablesAt } from "@/lib/data";
+import { SentOver } from "../who/SentOver";
+import { getRegistration, getShowBySlug, mySent, quietAt, sentToMe, tableNews, tablesAt } from "@/lib/data";
 import { showPhase } from "@/lib/format";
 
 export const metadata: Metadata = { title: "At your table", robots: { index: false } };
@@ -26,10 +27,11 @@ export default async function AtYourTablePage({ params, searchParams }: RoutePro
   // One person's list at a time: the phone may be turned round to somebody. A newcomer does not take the screen over.
   const wanted = Number(one((await searchParams).with));
   const open = tables.find((t) => t.id === wanted) ?? tables[0];
+  const sent = sentToMe(user.id, show);
   const quiet = quietAt(user.id, show.id);
   return (
     <div className="page max-w-4xl!">
-      <TableWatch href={`${home}/table/live`} version={tableVersion(tables)} />
+      <TableWatch href={`${home}/table/live`} version={tableNews(tables, sent)} />
       <p className="mb-2 text-sm"><Link href={home} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">My case at {show.name}</Link></p>
       <h1 className="type-display mb-4 text-3xl wrap-break-word md:text-4xl">{open && tables.length === 1 ? `You and ${open.other_name}` : "At your table"}</h1>
       {tables.length > 1 && (
@@ -47,6 +49,7 @@ export default async function AtYourTablePage({ params, searchParams }: RoutePro
           When somebody scans your booth sign, ShowSwap works out which cards the two of you should talk about. If they tap “Show them”, the list appears here by itself.
         </EmptyState>
       )}
+      <SentOver sent={sent} mine={mySent(user.id, show)} showId={show.id} timezone={show.timezone} />
       <details className="mt-8 border-t border-line pt-2">
         <summary className="flex min-h-11 items-center font-bold">What visitors learn about you</summary>
         <p className="mt-1 mb-3 max-w-2xl text-muted">

@@ -4,13 +4,17 @@ import { notFound } from "next/navigation";
 import { BoothTag } from "@/components/BoothTag";
 import { plural } from "@/components/format";
 import { PhasePill } from "@/components/ShowCard";
+import { PocketKeeper } from "@/components/pocket/PocketKeeper";
 import { TableWatch } from "@/components/table/TableWatch";
 import { Button, EmptyState, Notice, Panel, SubmitButton, Textarea } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { caseDemand, caseLots, countMyCards, getCase, lotTags, getRegistration, getShowBySlug, getShowMap, marketValues, myAway } from "@/lib/data";
+import { caseDemand, caseLots, countMyCards, getCase, isPocketable, listBlocked, listVendors, lotTags, getRegistration, getShowBySlug, getShowMap, marketValues, myAway, readMissing, sawMissing } from "@/lib/data";
 import { boothIndex, isNoBooth, matchBooths } from "@/lib/floormap";
 import { formatDateRange, showPhase } from "@/lib/format";
+import { offlineEnabled } from "@/lib/pocket/worker";
 import { sweepBreaksLater } from "../../_lib/away";
+import { MissingNote } from "@/components/missing/MissingNote";
+import { sweepMissingLater } from "../../_lib/missing";
 import { sweepWorthLater } from "../../_lib/worth";
 import { ActionForm } from "../../cards/_components/ActionForm";
 import { toId, type RouteProps } from "../../cards/_lib/options";
@@ -23,6 +27,7 @@ import { leaveShowAction, updateBoothAction } from "../actions";
 import { AwayControl } from "./away/AwayControl";
 import { CaseManager, type CaseItem } from "./CaseManager";
 import { caseTop } from "./caseTop";
+import { AskFor } from "./who/AskFor";
 
 export async function generateMetadata({ params }: RouteProps<"slug">): Promise<Metadata> {
   const { slug } = await params;
@@ -32,6 +37,12 @@ export async function generateMetadata({ params }: RouteProps<"slug">): Promise<
 
 function first(v: string | string[] | undefined): string {
   return (Array.isArray(v) ? v[0] : v) ?? "";
+}
+
+/** Vendors here whom this one has blocked. The other way round is never sent to a phone. */
+function blockedHere(userId: number, showId: number): number[] {
+  const blocked = new Set(listBlocked(userId).map((b) => b.id));
+  return blocked.size ? listVendors(showId).filter((v) => blocked.has(v.user_id)).map((v) => v.id) : [];
 }
 
 export default async function MyCasePage({ params, searchParams }: RouteProps<"slug">) {
@@ -103,6 +114,9 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
   if (phase === "live") sweepBreaksLater(show.id);
   // The vendor is back from filling the case.
   if (phase === "upcoming") sweepWorthLater(show.id);
+  sweepMissingLater();
+  const noticed = first(sp.notice) ? first(sp.notice).split(".").slice(0, 5).flatMap((n) => readMissing(user.id, toId(n) ?? 0) ?? []).filter((n) => n.status === "open" && !inCase.some((e) => e.id === n.holding?.card_id)) : [];
+  sawMissing(user.id, noticed.map((n) => n.id));
   const added = toId(first(sp.added)) ?? (first(sp.added) === "0" ? 0 : undefined);
   const skipped = toId(first(sp.skipped)) ?? 0;
   const soldElsewhere = toId(first(sp.sold)) ?? 0;
@@ -121,7 +135,10 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
         </Notice>
       )}
 
+      {noticed.map((n) => <MissingNote key={n.id} notice={n} named forCase={show.slug} className="mb-4" />)}
+
       {top.tables !== null && <TableWatch href={`/my-shows/${show.slug}/table/live`} version={top.tables} />}
+      {phase === "live" && entries.length > 0 && <AskFor />}
       {(entries.length > 0 || top.now.length > 0) && <NowList items={top.now} />}
       {entries.length > 0 && <ToolRow tools={top.tools} />}
 
@@ -154,8 +171,11 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
             : "Your collection is empty too. Bring it over from Collectr, Alt, Card Ladder, Rare Candy or a spreadsheet, then put cards in this case."}
         </EmptyState>
       ) : (
-        <CaseManager entries={entries} values={values} showId={show.id} showSlug={show.slug} lots={phase === "past" ? null : lots.map((l) => ({ id: l.id, name: l.name, size: l.size }))} />
+        <CaseManager entries={entries} values={values} showId={show.id} showSlug={show.slug} lots={phase === "past" ? null : lots.map((l) => ({ id: l.id, name: l.name, size: l.size }))} room={phase === "live" ? { showVendorId: reg.id, vendorName: user.name, skip: blockedHere(user.id, show.id) } : null} />
       )}
+
+      {/* The search says who else has a card, also when the signal goes. */}
+      {offlineEnabled() && isPocketable(show) && <PocketKeeper slug={show.slug} who={user.id} />}
 
       {entries.length === 0 && <div className="mt-8"><ToolRow tools={top.tools} /></div>}
 

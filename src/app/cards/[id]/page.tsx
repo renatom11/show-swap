@@ -2,12 +2,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CardFace } from "@/components/CardFace";
+import { MissingNote } from "@/components/missing/MissingNote";
 import { PhotoLink } from "@/components/PhotoLink";
 import { StoryForm } from "@/components/trail/StoryForm";
 import { Notice, PageHeader, Panel } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { MarketQuotes } from "@/components/MarketQuotes";
-import { cardMarket, getCard, getPassport, getStories, isHandedOver } from "@/lib/data";
+import { cardMarket, getCard, getPassport, getStories, isHandedOver, myMissing, noticesForCards, sawMissing } from "@/lib/data";
 import { plural } from "@/components/format";
 import { cardTitle, nowIso } from "@/lib/format";
 import { CardForm, DeleteCardForm } from "../_components/CardForm";
@@ -23,7 +24,8 @@ export async function generateMetadata({ params }: RouteProps<"id">): Promise<Me
 
 export default async function EditCardPage({ params, searchParams }: RouteProps<"id">) {
   const { id } = await params;
-  const at = (await searchParams).case;
+  const sp = await searchParams;
+  const at = sp.case;
   const fromCase = typeof at === "string" && /^[a-z0-9-]+$/.test(at) ? at : undefined;
   const user = await requireUser(`/cards/${id}`);
   const card = getCard(toId(id) ?? 0);
@@ -39,6 +41,9 @@ export default async function EditCardPage({ params, searchParams }: RouteProps<
       </div>
     );
   }
+  const notice = noticesForCards(user.id, [card.id]).get(card.id);
+  if (notice) sawMissing(user.id, [notice.id]);
+  const mine = myMissing(user.id, card.id);
   const market = cardMarket(card);
   const passport = getPassport(card.id);
   const travelled = passport && passport.shows > 0 && `Its passport: ${plural(passport.shows, "show")}${passport.moves ? `, changed hands ${passport.moves === 1 ? "once" : `${passport.moves} times`}` : ""}`;
@@ -46,6 +51,11 @@ export default async function EditCardPage({ params, searchParams }: RouteProps<
     <div className="page-narrow">
       <p className="mb-1 text-sm"><Link href={fromCase ? `/my-shows/${fromCase}` : "/cards"} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">{fromCase ? "My case" : "My cards"}</Link></p>
       <PageHeader title="Edit card" subtitle={cardTitle(card)} />
+      {sp.found && <Notice tone="success" className="mb-5">Good to hear. The notice is over, and everybody who was told knows. If the card is in a case, check where it says the card is.</Notice>}
+      {notice && <MissingNote notice={notice} className="mb-5" />}
+      {mine && mine.status !== "removed" && (
+        <Notice className="mb-5">{mine.status === "paused" ? "Your missing notice about this slab is paused." : "You put up a notice that this slab is missing."} <Link href={`/cards/${card.id}/missing`} className="font-bold underline underline-offset-4">Open the notice</Link></Notice>
+      )}
       {travelled && <p className="-mt-3 mb-4"><a href={`#passport-${card.id}`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">{travelled}</a></p>}
       <div className="mb-5 flex items-start gap-4">
         <div className="felt w-24 shrink-0 rounded-lg p-2"><CardFace card={card} compact /></div>
@@ -62,6 +72,7 @@ export default async function EditCardPage({ params, searchParams }: RouteProps<
         <Panel title="Its placard" className="mt-8"><StoryForm cardId={card.id} name={card.name} story={getStories([card.id]).get(card.id) ?? ""} /></Panel>
       )}
       <PassportPanel card={card} userId={user.id} className="mt-8" />
+      {card.grader && card.cert_number && !mine && <p className="mt-4"><Link href={`/cards/${card.id}/missing`} prefetch={false} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">I can’t find this slab</Link></p>}
       <div className="mt-8"><DeleteCardForm card={{ id: card.id, name: card.name }} /></div>
     </div>
   );

@@ -1,5 +1,6 @@
 // Turning what a stranger types in a search box into a question worth counting, or into nothing at all.
 // Pure text: the ask log (asks.ts) stores only what comes out of here.
+import { POLITE } from "@/lib/search/spoken";
 import { normalizeText } from "./util";
 import { isVagueWant } from "./wants";
 
@@ -9,11 +10,6 @@ const MAX_ASK_WORDS = 8;
 
 const words = (s: string) => new Set(s.split(" "));
 
-/** Said to a person, not printed on a card. */
-const POLITE = words(
-  "a an and any anybody anyone the of for or in with my me i im you your u do does did got have has is are there looking need want " +
-    "wants find buy buying sell selling trade trading some please pls thanks card cards",
-);
 /** Also dropped when grouping: "charizard base set" and "pokemon charizard base" are the same question. */
 const SAME_ANYWAY = words("set tcg pokemon single singles");
 const SAME_AS: Record<string, string> = {

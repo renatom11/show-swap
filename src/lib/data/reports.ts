@@ -8,6 +8,7 @@ import { deskOwners } from "./desk";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { getEyes, reportEyes } from "./eyes";
 import { endEyes, type EyesRow } from "./eyes-settle";
+import { endMissing, missingById, missingTarget, resumeMissing } from "./missing-settle";
 import { notify } from "./notifications";
 import { getShow } from "./shows";
 import { assertActive } from "./standing";
@@ -15,8 +16,8 @@ import { dropPhotos } from "./taken-photos";
 import { chunks, placeholders, tx } from "./util";
 import { getVendor } from "./vendors";
 
-/** What can be reported. The id is the row's own: an answer, a request, a message, a show_vendor, a card (twice), a show. */
-export const REPORT_KINDS = ["eyes_answer", "eyes_question", "message", "vendor", "photo", "story", "show"] as const;
+/** What can be reported. The id is the row's own: an answer, a request, a message, a show_vendor, a card (twice), a show, a missing notice. */
+export const REPORT_KINDS = ["eyes_answer", "eyes_question", "message", "vendor", "photo", "story", "show", "missing"] as const;
 export type ReportKind = (typeof REPORT_KINDS)[number];
 
 export const MAX_REPORT_WORDS = 300;
@@ -97,6 +98,11 @@ function find(userId: number, kind: ReportKind, id: number): Target {
       shown: { title: s.name, where: [s.venue, s.city, s.region].filter(Boolean).join(", "), text: s.description, href: `/shows/${s.slug}` },
     };
   }
+  if (kind === "missing") {
+    const t = missingTarget(userId, id);
+    if (!t) throw gone();
+    return t;
+  }
   const c = publicCard(id);
   const story = kind === "story" ? row<{ story: string }>("SELECT story FROM card_stories WHERE card_id = ? AND story <> ''", id)?.story : undefined;
   if (!c || (kind === "photo" ? !c.image_url : !story || c.intent !== "pc")) throw gone();
@@ -153,6 +159,7 @@ const WHAT: Record<ReportKind, (s: Shown) => string> = {
   photo: (s) => `The photo of ${s.title}`,
   story: (s) => `The story of ${s.title}`,
   show: (s) => `The show ${s.title}`,
+  missing: (s) => `Your notice about ${s.title}`,
 };
 
 /** Hide it from everybody. Returns false when it was gone already. What was there is kept in taken_down for putBack. */
@@ -196,6 +203,11 @@ export function takeDown(kind: ReportKind, id: number, about: number, shown: Sho
     db.prepare("UPDATE show_vendors SET removed_at = ? WHERE id = ?").run(now, id);
     db.prepare("UPDATE users SET bio = '' WHERE id = ?").run(about);
     endEyesOf("SELECT r.* FROM eyes_requests r JOIN show_cards sc ON sc.id = r.show_card_id WHERE r.status = 'open' AND sc.show_vendor_id = ?", id);
+  } else if (kind === "missing") {
+    const m = missingById(id);
+    if (!m || (m.status !== "open" && m.status !== "paused")) return false;
+    keep({ ended: m.status });
+    endMissing(m, "removed");
   } else {
     if (!db.prepare("UPDATE shows SET removed_at = ? WHERE id = ?").run(now, id).changes) return false;
     keep({});
@@ -230,6 +242,7 @@ export function putBack(kind: ReportKind, id: number, about: number, shown: Show
     // The one thing whose author hears of a report (./eyes-settle), so they hear this too.
     back = n > 0;
   }
+  if (kind === "missing") back = resumeMissing(id, o.ended === "paused");
   if (down && kind === "message") {
     db.prepare("UPDATE messages SET body = ? WHERE id = ? AND body = ?").run(o.body!, id, REMOVED_MESSAGE);
     if (o.trade && o.note) db.prepare("UPDATE trades SET note = ? WHERE id = ? AND note = ''").run(o.note, o.trade);

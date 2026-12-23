@@ -24,6 +24,7 @@ import { INTENT_LABEL, type CardLocation, type Intent } from "@/lib/types";
 import { one } from "../../_lib/form";
 import { sweepBreaksLater } from "../../_lib/away";
 import { sweepLastCallLater } from "../../_lib/lastCall";
+import { sweepMissingLater } from "../../_lib/missing";
 import { sweepWorthLater } from "../../_lib/worth";
 import { sweepLotsLater } from "../../_lib/lots";
 import { tasteFor } from "../../_lib/taste";
@@ -113,6 +114,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
   const away = breaksAt(show);
   if (phase === "live") sweepBreaksLater(show.id);
   if (phase === "upcoming") sweepWorthLater(show.id);
+  sweepMissingLater();
 
   // The best next thing for this person, and what the other ways into the show hold for them.
   const next = searching ? null : whatNow(show, user?.id ?? null, { hasTaste: likes, called, doors });
@@ -220,7 +222,8 @@ export default async function ShowPage({ params, searchParams }: Props) {
 
   return (
     <>
-      {phase !== "past" && <AskBeacon showId={show.id} q={q} />}
+      {/* Opened from a vendor's phone, the question was counted there. */}
+      {phase !== "past" && <AskBeacon showId={show.id} q={one(sp.asked) ? "" : q} />}
       <section className="felt">
         <div className="page-x py-6 md:py-10">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">

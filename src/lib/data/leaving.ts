@@ -6,6 +6,7 @@ import type { Card, Show } from "@/lib/types";
 import { endBring } from "./bring";
 import { settleEyes } from "./eyes-settle";
 import { leavingLots } from "./lot-settle";
+import { missingLeaves, rememberLetGo } from "./missing-settle";
 import { notify, rowKey } from "./notifications";
 import { freezeShowSizes } from "./show-size";
 import { chunks, cleanIds, placeholders } from "./util";
@@ -46,6 +47,7 @@ export function leavingCase(showCardIds: readonly number[], vendorToo = false): 
   const ids = cleanIds(showCardIds);
   if (!ids.length) return;
   freezeShowSizes(ids);
+  rememberLetGo(ids);
   leavingLots(ids, vendorToo); // first: it tells a group once, not once per card on hold
   tellHolders(ids, "out");
   endBring(ids, vendorToo);
@@ -66,6 +68,7 @@ export function leavingCollection(cardIds: readonly number[]): void {
   const db = getDb();
   for (const ids of chunks(cleanIds(cardIds))) {
     const marks = placeholders(ids.length);
+    missingLeaves(ids);
     leavingCase((db.prepare(`SELECT id FROM show_cards WHERE card_id IN (${marks})`).all(...ids) as { id: number }[]).map((r) => r.id));
     // The other direction, a vendor's own card in an agreed trade, is a hold and was told as one.
     const promised = db

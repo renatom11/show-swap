@@ -10,6 +10,7 @@ import type { MarketValueData } from "@/components/MarketValue";
 import { ScanLink } from "@/components/scan/ScanLink";
 import { Button, Checkbox, Notice } from "@/components/ui";
 import { matchesNeedles, searchNeedles } from "@/lib/search/match";
+import { askedFor } from "@/lib/search/spoken";
 import { cardSearchText } from "@/lib/db/text";
 import type { CardLocation, Intent, ShowCardStatus } from "@/lib/types";
 import { RefreshValuesButton } from "../../cards/_components/RefreshValuesButton";
@@ -18,6 +19,8 @@ import { INTENT_OPTIONS, INTENT_SHORT, LOCATION_OPTIONS, STATUS_OPTIONS, type Ac
 import { MakeLot } from "../_components/MakeLot";
 import { NO_HOLDS, holdEffect, holdLabels, type CardHolds } from "../_lib/holdWords";
 import { bulkCaseAction, removeFromCaseAction, setCardAction } from "../actions";
+import { FIND_ID } from "./who/AskFor";
+import { MIN_LENGTH, WhoHasIt } from "./who/WhoHasIt";
 
 export type CaseItem = CardTileData & {
   show_card_id: number;
@@ -40,6 +43,8 @@ export interface CaseManagerProps {
   showSlug: string;
   /** The lots that stand in this case. Null: too late to make one. */
   lots: { id: number; name: string; size: number }[] | null;
+  /** While the show is on: the search also says who else here has it. */
+  room: { showVendorId: number; vendorName: string; skip: number[] } | null;
 }
 
 interface Change {
@@ -132,13 +137,25 @@ function Segmented<T extends string>({ label, options, value, onPick, onClass, d
   );
 }
 
+const isGone = (i: Pick<CaseItem, "status">) => i.status === "sold" || i.status === "traded";
+const PLACE: [CardLocation, string][] = [["on_floor", "in the case"], ["behind_case", "behind the case"], ["off_site", "at home"]];
+/** The first thing to say to somebody who asks: "You have 3: 2 in the case and 1 at home." */
+function ownAnswer(matches: readonly CaseItem[]): string {
+  const open = matches.filter((i) => !isGone(i));
+  if (!open.length) return `You had ${matches.length === 1 ? "one" : matches.length}, and ${matches.length === 1 ? "it is" : "they are"} gone.`;
+  const where = PLACE.map(([at, words]) => [open.filter((i) => i.location === at).length, words] as const).filter(([n]) => n).map(([n, words]) => (open.length === 1 ? words : `${n} ${words}`));
+  const held = open.filter((i) => i.status === "reserved").length, pc = open.filter((i) => i.intent === "pc").length;
+  const but = [held && (held === open.length ? "on hold" : `${held} on hold`), pc && (pc === open.length ? "not for sale" : `${pc} not for sale`)].filter(Boolean);
+  return `You have ${open.length === 1 ? "one" : open.length}: ${[where.join(where.length > 2 ? ", " : " and "), ...but].join(", ")}.`;
+}
+
 const WHAT = INTENT_OPTIONS.map((o) => ({ value: o.value, label: INTENT_SHORT[o.value] }));
 const WHERE = LOCATION_OPTIONS.map((o) => ({ value: o.value, label: o.short }));
 /** Rows a section starts with. A case of 700 would be a page 200 phone screens long. */
 const FIRST = 40;
 const OFFLINE: ActionResult = { ok: false, message: "Could not reach ShowSwap, so that change was not saved. Check your connection and try again." };
 
-export function CaseManager({ entries, values, showId, showSlug, lots }: CaseManagerProps) {
+export function CaseManager({ entries, values, showId, showSlug, lots, room }: CaseManagerProps) {
   // Taps show at once; the server's answer (fresh `entries`) replaces them, or they roll back if it fails.
   const [items, applyOptimistic] = useOptimistic(entries, applyChange);
   const [pending, startTransition] = useTransition();
@@ -208,11 +225,11 @@ export function CaseManager({ entries, values, showId, showSlug, lots }: CaseMan
 
   const count = (test: (i: CaseItem) => boolean) => items.filter(test).length;
   // The rules of every other search here: "psa 9" is grade 9, not a PSA 10 numbered 9/102.
-  const needles = searchNeedles(query);
-  const visible = items.filter((i) => {
-    if (hideGone && (i.status === "sold" || i.status === "traded")) return false;
-    return matchesNeedles(cardSearchText({ cert_number: "", ...i }), needles);
-  });
+  const asked = askedFor(query);
+  const needles = searchNeedles(asked);
+  const matches = items.filter((i) => matchesNeedles(cardSearchText({ cert_number: "", ...i }), needles));
+  const visible = hideGone ? matches.filter((i) => !isGone(i)) : matches;
+  const asking = asked.length >= MIN_LENGTH;
   const selected = items.filter((i) => picked.has(i.show_card_id)).map((i) => i.show_card_id);
   const hidden = selected.filter((id) => !visible.some((i) => i.show_card_id === id)).length;
   // Only cards that are loose and still there can go in a lot.
@@ -241,18 +258,25 @@ export function CaseManager({ entries, values, showId, showSlug, lots }: CaseMan
 
       <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1">
         <div className="relative min-w-0 flex-1 basis-56">
-          <label htmlFor="case-find" className="sr-only">Find a card in your case</label>
+          <label htmlFor={FIND_ID} className="sr-only">{room ? "Find a card in your case, or who else here has it" : "Find a card in your case"}</label>
           <input
-            id="case-find" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find a card in your case"
+            id={FIND_ID} type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={room ? "Do you have…?" : "Find a card in your case"}
             autoComplete="off" enterKeyHint="search"
-            className="h-12 w-full rounded-lg border-2 border-line-strong bg-surface pr-24 pl-3 text-base text-ink placeholder:text-muted hover:border-ink"
+            className="h-12 w-full scroll-mt-[calc(var(--header-h)+0.75rem)] rounded-lg border-2 border-line-strong bg-surface pr-24 pl-3 text-base text-ink placeholder:text-muted hover:border-ink"
           />
           <ScanLink href={`/my-shows/${showSlug}/scan`} />
         </div>
         <Checkbox label="Hide sold and traded" checked={hideGone} onChange={(e) => setHideGone(e.target.checked)} />
       </div>
       <p className="sr-only" aria-live="polite">{pending ? "Saving" : query.trim() ? `${plural(visible.length, "card")} found` : ""}</p>
-      {visible.length === 0 && (
+      {asking && matches.length > 0 && <p className="mt-3 text-lg leading-snug font-bold" data-own>{ownAnswer(matches)}</p>}
+      {room && (
+        <WhoHasIt
+          slug={showSlug} showVendorId={room.showVendorId} vendorName={room.vendorName} skip={room.skip} q={asked}
+          inCase={matches.length > 0} mine={matches.some((i) => i.status === "available" && i.location !== "off_site" && i.intent !== "pc")} onSent={() => setQuery("")}
+        />
+      )}
+      {visible.length === 0 && !(room && asking) && (
         <p className="mt-6 rounded-xl border-2 border-dashed border-line-strong px-4 py-8 text-center text-muted">No card in your case matches.</p>
       )}
 

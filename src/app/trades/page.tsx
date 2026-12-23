@@ -42,7 +42,7 @@ export default async function TradesPage() {
         <>
           <ReferenceNote className="mb-6" />
           <div className="space-y-10">
-            {groups.map(([title, list]) => list.length > 0 && <Group key={title} title={title} list={list} values={values} deals={deals} />)}
+            {groups.map(([title, list]) => list.length > 0 && <Group key={title} title={title} list={list} me={user.id} values={values} deals={deals} />)}
           </div>
         </>
       )}
@@ -51,12 +51,12 @@ export default async function TradesPage() {
   );
 }
 
-function Group({ title, list, values, deals }: { deals: DealCard[]; title: string; list: TradeView[]; values: MarketValues }) {
+function Group({ title, list, me, values, deals }: { deals: DealCard[]; me: number; title: string; list: TradeView[]; values: MarketValues }) {
   return (
     <section>
       <h2 className="type-title mb-3 text-xl">{title}</h2>
       <ul className="grid gap-4 lg:grid-cols-2">
-        {list.map((t) => <li key={t.id} className="min-w-0"><TradeCard trade={t} values={values} deals={deals.filter((d) => d.ref === t.id)} threadLink /></li>)}
+        {list.map((t) => <li key={t.id} className="min-w-0"><TradeCard trade={t} me={me} values={values} deals={deals.filter((d) => d.ref === t.id)} threadLink /></li>)}
       </ul>
     </section>
   );

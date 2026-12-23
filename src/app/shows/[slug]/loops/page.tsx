@@ -9,7 +9,7 @@ import { AddDealCard } from "@/components/passport/AddDealCard";
 import { ROUTES } from "@/components/routes";
 import { Button, EmptyState, Notice, Panel, SubmitButton } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
-import { dealCards, getShowBySlug, loopBoard, type DealCard, type LoopBoard, type LoopView } from "@/lib/data";
+import { dealCards, getShowBySlug, loopBoard, sawMissing, type DealCard, type LoopBoard, type LoopView } from "@/lib/data";
 import type { Show } from "@/lib/types";
 import { pauseLoopsAction } from "./actions";
 import { LoopPanel } from "./LoopPanel";
@@ -49,6 +49,7 @@ export default async function LoopsPage({ params, searchParams }: Props) {
   }
 
   const board = loopBoard(user.id, show.id);
+  sawMissing(user.id, [...board.asked, ...board.agreed, ...board.waiting, ...board.found].flatMap((l) => l.people[l.people.length - 1].gives.missing?.id ?? []));
   const busy = board.asked.length + board.agreed.length + board.waiting.length > 0;
   const part = <Part board={board} show={show} />;
   const over = board.ended.length > 0 && <Ended loops={board.ended} deals={dealCards(user.id).filter((d) => d.kind === "loop")} />;

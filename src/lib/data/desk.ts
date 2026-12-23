@@ -12,6 +12,7 @@ import { DEMO_EMAIL_DOMAIN } from "@/lib/demo/site";
 import { nowIso } from "@/lib/format";
 import { endOpen } from "./ending";
 import { NotFoundError, ValidationError } from "./errors";
+import { missingHidden } from "./missing-settle";
 import { putBack, takeDown, type ReportKind, type Shown } from "./reports";
 import { appSecret } from "./secrets";
 import { isGoneAccount, pauseOf } from "./standing";
@@ -127,9 +128,10 @@ function reportsOf(rows: readonly Row[]): DeskReport[] {
 function isHidden(kind: ReportKind, id: number): boolean {
   if (kind === "eyes_answer") return getDb().prepare("SELECT 1 FROM eyes_answers WHERE id = ? AND hidden_by IS NOT NULL").get(id) !== undefined;
   if (kind === "eyes_question") return getDb().prepare("SELECT 1 FROM eyes_requests WHERE id = ? AND (status = 'hidden' OR ended = 'reported')").get(id) !== undefined;
+  if (kind === "missing") return missingHidden(id);
   return getDb().prepare("SELECT 1 FROM taken_down WHERE kind = ? AND target_id = ?").get(kind, id) !== undefined;
 }
-const ROWS = "SELECT r.kind, r.target_id, r.about_id, u.name AS reporter, r.words, r.shown, r.status, r.created_at, r.decided_at FROM reports r JOIN users u ON u.id = r.reporter_id";
+const ROWS = "SELECT r.kind, r.target_id, r.about_id, CASE WHEN r.reporter_id = r.about_id THEN 'ShowSwap itself' ELSE u.name END AS reporter, r.words, r.shown, r.status, r.created_at, r.decided_at FROM reports r JOIN users u ON u.id = r.reporter_id";
 
 export interface PausedPerson { id: number; name: string; note: string; at: string }
 export interface LogLine { id: number; at: string; owner: string; action: string; kind: string; about: string }

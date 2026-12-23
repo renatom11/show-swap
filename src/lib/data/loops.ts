@@ -19,6 +19,7 @@ import {
   type LegRow, type LoopRow, type LoopStatus,
 } from "./loop-settle";
 import { marketValues, type MarketValue } from "./market";
+import { noticesForCards, type MissingNotice } from "./missing";
 import { notify, rowKey } from "./notifications";
 import { completeReservation, confirmReservation, getMyOpenReservation, requestReservation } from "./reservations";
 import { getShow } from "./shows";
@@ -42,7 +43,7 @@ const ANSWER_MINUTES = { live: 3 * 60, upcoming: 48 * 60 };
 
 export type LoopCardView = Pick<
   Card, "name" | "category" | "set_name" | "card_number" | "year" | "variant" | "condition" | "grader" | "grade" | "image_url"
-> & { title: string; value: MarketValue | null };
+> & { title: string; value: MarketValue | null; /** On the card that comes to the viewer: somebody's notice about that very slab. */ missing?: MissingNotice };
 export interface LoopPerson {
   me: boolean;
   /** "You", a vendor's name, or "Another collector" until everybody is in. */
@@ -197,6 +198,8 @@ function toPeople(show: Show, viewer: number, seats: readonly Seat[], reveal: bo
   const cards = new Map((db.prepare(`SELECT * FROM cards WHERE id IN (${placeholders(ids.length)})`).all(...ids) as Card[]).map((c) => [c.id, c]));
   const values = marketValues(ids);
   let strangers = 0;
+  const comes = turned[turned.length - 1].card_id;
+  const missing = comes === null ? undefined : noticesForCards(viewer, [comes]).get(comes);
   return turned.map((s) => {
     const c = s.card_id === null ? undefined : cards.get(s.card_id);
     const me = s.user === viewer;
@@ -212,6 +215,7 @@ function toPeople(show: Show, viewer: number, seats: readonly Seat[], reveal: bo
         name: c?.name ?? s.title, category: c?.category ?? "", set_name: c?.set_name ?? "", card_number: c?.card_number ?? "", year: c?.year ?? null,
         variant: c?.variant ?? "", condition: c?.condition ?? "", grader: c?.grader ?? "", grade: c?.grade ?? "", image_url: c?.image_url ?? "",
         title: c ? cardTitle(c) : s.title, value: s.card_id === null ? null : (values[s.card_id] ?? null),
+        ...(missing && s.card_id === comes && { missing }),
       },
     };
   });

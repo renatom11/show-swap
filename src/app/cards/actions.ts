@@ -4,11 +4,12 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import {
-  INTENTS, LOCATIONS, ValidationError, addCardsToCase, addCardsToList, bulkDeleteCards, bulkSetIntent, createCard,
-  cardIdsInCase, createList, deleteCard, getShow, listMyCards, updateCard, type CardInput,
+  INTENTS, LOCATIONS, ValidationError, addCardsToList, bulkDeleteCards, bulkSetIntent, createCard,
+  cardIdsInCase, createList, deleteCard, getShow, listMyCards, noticesForCards, updateCard, type CardInput,
 } from "@/lib/data";
 import type { Card } from "@/lib/types";
 import { refreshPrices } from "@/lib/pricing";
+import { addUnlessMissing } from "../_lib/missing";
 import { refreshPricesLater } from "../_lib/prices";
 import { plural } from "@/components/format";
 import { oneOf, toId, toIds, type ActionResult } from "./_lib/options";
@@ -90,10 +91,11 @@ export async function bulkAddToShow(cardIds: number[], showId: number, location:
     if (!ids.length) throw new ValidationError("Select some cards first");
     if (!id || !where) throw new ValidationError("Pick a show and where the cards will be");
     const show = getShow(id);
-    const r = addCardsToCase(user.id, id, ids, where);
+    const r = addUnlessMissing(user.id, id, ids, where);
     refreshPricesLater(ids);
     message = `Added ${plural(r.added, "card")} to your case${show ? ` for ${show.name}` : ""}`;
     if (r.alreadyInCase) message += `. ${plural(r.alreadyInCase, "card")} already in it.`;
+    if (r.notices.length) message += `. ${plural(r.notices.length, "slab")} left out: there is a notice about ${r.notices.length === 1 ? "it. Open the card" : "them. Open each card"} to read it.`;
   } catch (e) {
     return failure(e);
   }
@@ -196,6 +198,8 @@ export async function saveCard(cardId: number | null, _prev: CardFormState, form
   // It was read off a slab at a show: back to the scanner, with the new card on it.
   const scan = str(form.get("scan"), 100);
   if (cardId === null && /^[a-z0-9-]+$/.test(scan)) redirect(`/my-shows/${scan}/scan?added=${card.id}`);
+  // Somebody says that this very slab went missing: its page has the notice.
+  if (noticesForCards(user.id, [card.id]).size) redirect(`/cards/${card.id}`);
   const from = str(form.get("case"), 200);
   if (cardId !== null && /^[a-z0-9-]+$/.test(from)) redirect(`/my-shows/${from}#card-${card.id}`);
   redirect(cardId === null ? "/cards?saved=added" : "/cards?saved=updated");

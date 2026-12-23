@@ -10,17 +10,21 @@ import { MarketValue } from "@/components/MarketValue";
 import { Button, Checkbox, Notice } from "@/components/ui";
 import { Camera, buzz, type Flash } from "@/components/scan/Camera";
 import { TypeIn } from "@/components/scan/TypeIn";
-import type { PackDo, ScanCard, ScanDesk as Desk } from "@/lib/data";
+import { MissingNote } from "@/components/missing/MissingNote";
+import type { LastKnown, PackDo, ScanCard, ScanDesk as Desk } from "@/lib/data";
 import type { ShowPhase } from "@/lib/format";
 import { normalizeText } from "@/lib/db/text";
 import { matchesNeedles, searchNeedles } from "@/lib/search/match";
 import { Steady, normCert, readCode, type RawCode, type Seen } from "@/lib/scan/cert";
+import type { MissingNotice } from "@/lib/scan/missing";
 import type { ShowCardStatus } from "@/lib/types";
 import { setCardAction } from "../../actions";
 import { useOutbox } from "../pack/outbox";
 import { rowsNow } from "../pack/ticks";
-import { setCertAction, whoseSlabAction, type Elsewhere } from "./actions";
+import { missingByCodeAction, sawMissingAction, setCertAction, whoseSlabAction, type Elsewhere } from "./actions";
 import { inCase, isGone, modesFor, onScan, progressOf, undoOf, type Dest, type Mode } from "./moment";
+import { StillOut } from "./StillOut";
+import { stillOut } from "./out";
 
 const FLASH_MS = 1100;
 const HERE: Record<Mode, string> = { pack: "Every slab you point at is ticked into the box.", table: "Point at a slab to sell, hold or move it.", up: "Every slab you point at is ticked back into the box." };
@@ -41,11 +45,15 @@ export interface ScanDeskProps {
   open?: number;
   /** Whether this site keeps things for use without signal. */
   offline: boolean;
+  /** What is known last about each card in the case. */
+  last: Record<number, LastKnown>;
+  /** Cards of theirs with somebody else's notice about the very slab. */
+  notices: Record<number, MissingNotice>;
   /** Opened over the packing list: nothing but packing, and a way back. */
   onClose?: () => void;
 }
 
-export function ScanDesk({ desk, slug, phase, first, open, offline, onClose }: ScanDeskProps) {
+export function ScanDesk({ desk, slug, phase, first, open, offline, last, notices, onClose }: ScanDeskProps) {
   const router = useRouter();
   const { state: box, tick, clearError, retry } = useOutbox(desk.show_vendor_id, slug);
   const [mode, setMode] = useState<Mode>(first);
@@ -86,8 +94,11 @@ export function ScanDesk({ desk, slug, phase, first, open, offline, onClose }: S
 
   /** A slab was recognised, by camera or by number. */
   const recognise = (c: ScanCard) => {
-    const r = onScan(c, mode, { dest, addNew });
-    show(r.tone, c.name, r.text);
+    const n = notices[c.card_id];
+    // It waits for a yes, so that the notice is read before the slab is in a case.
+    const r = onScan(c, mode, { dest, addNew: addNew && !n });
+    show(n && r.tone === "good" ? "again" : r.tone, c.name, r.text);
+    if (n) void sawMissingAction([n.id]).catch(() => {});
     // The same card, put down and picked up again: what was being asked about it, and the undo, stay.
     if (!r.do && subject?.kind === "card" && subject.id === c.card_id) return;
     setAsk(null);
@@ -133,6 +144,7 @@ export function ScanDesk({ desk, slug, phase, first, open, offline, onClose }: S
 
   const modes = onClose ? modesFor(phase).filter((m) => m.mode !== "table") : modesFor(phase);
   const progress = mode === "table" ? null : progressOf(cards, mode);
+  const few = mode === "up" && progress ? stillOut(cards.some((c) => c.back), progress.left.map((c) => ({ ...c, cert: true }))) : [];
   const card = subject?.kind === "card" ? cards.find((c) => c.card_id === subject.id) : undefined;
 
   return (
@@ -169,7 +181,7 @@ export function ScanDesk({ desk, slug, phase, first, open, offline, onClose }: S
       <div className="mt-3 empty:hidden" data-subject={subject?.kind}>
         {subject?.kind === "card" && card && (
           <Result
-            key={card.card_id} card={card} mode={mode} live={phase === "live"} slug={slug} unsent={unsent.has(card.card_id)} saving={saving} text={subject.text} ask={ask} addNew={addNew} onAddNew={setAddNew}
+            key={card.card_id} card={card} notice={notices[card.card_id]} mode={mode} live={phase === "live"} slug={slug} unsent={unsent.has(card.card_id)} saving={saving} text={subject.text} ask={ask} addNew={addNew} onAddNew={setAddNew}
             onDo={(what, sure) => does(card, what, sure)} onHold={(s) => setHold(card, s)} onNo={() => setAsk(null)}
             onUndo={subject.undo ? () => { tick?.([card.card_id], subject.undo!); if (mode !== "table") setCount((n) => Math.max(0, n - 1)); setSubject({ ...subject, undo: null, text: "Taken back" }); } : undefined}
           />
@@ -213,7 +225,10 @@ export function ScanDesk({ desk, slug, phase, first, open, offline, onClose }: S
         none={(typed) => <Button variant="secondary" size="sm" className="mt-2" onClick={() => { const r = readCode(typed); setSubject({ kind: "unknown", code: typed, cert: r.certs[0] ?? typed.trim(), grader: "" }); }}>Use it as a new cert number</Button>}
       />
 
-      {progress && progress.left.length > 0 && (
+      {mode === "up" && progress && (
+        <StillOut slabs={few} last={last} slug={slug} onDo={(id, what) => { const c = cards.find((x) => x.card_id === id); if (c) does(c, what); }} />
+      )}
+      {progress && progress.left.length > 0 && !few.length && (
         <details className="mt-4 rounded-xl border border-line bg-surface">
           <summary className="flex min-h-12 items-center px-3 font-bold">{plural(progress.left.length, "slab")} {mode === "pack" ? "not in the box yet" : "still out"}</summary>
           <ul className="divide-y divide-line border-t border-line">
@@ -241,6 +256,7 @@ export function ScanDesk({ desk, slug, phase, first, open, offline, onClose }: S
 
 interface ResultProps {
   card: ScanCard;
+  notice?: MissingNotice;
   mode: Mode;
   live: boolean;
   slug: string;
@@ -257,7 +273,7 @@ interface ResultProps {
 }
 
 /** One card and the few things that make sense with it at this moment. */
-function Result({ card: c, mode, live, slug, unsent, saving, text, ask, addNew, onAddNew, onDo, onHold, onNo, onUndo }: ResultProps) {
+function Result({ card: c, notice, mode, live, slug, unsent, saving, text, ask, addNew, onAddNew, onDo, onHold, onNo, onUndo }: ResultProps) {
   const gone = isGone(c);
   const inside = inCase(c);
   const lost = c.elsewhere && !inside;
@@ -326,6 +342,7 @@ function Result({ card: c, mode, live, slug, unsent, saving, text, ask, addNew, 
         </div>
       </div>
       {!gone && why.length > 0 && <ul className="px-3 pb-3 leading-snug">{why.slice(0, 3).map((w, i) => <li key={w} className={cx("wrap-anywhere", i === 0 ? "font-bold" : "text-sm")}>{w}</li>)}</ul>}
+      {notice && <MissingNote notice={notice} forCase={inside ? undefined : slug} className="mx-3 mb-3" />}
       {ask ? (
         <div role="group" aria-label="Confirm" className="border-t-2 border-ink bg-sunken p-3">
           <p className="text-sm font-bold">{c.promised.join(" and ")} had a hold on it. That will be marked completed, as if they got the card.</p>
@@ -347,14 +364,16 @@ const PICKS = 8;
 function Unknown({ code, cert, grader, slug, noCert, onSaved }: { code: string; cert: string; grader: string; slug: string; noCert: Desk["noCert"]; onSaved: () => void }) {
   const router = useRouter();
   const [theirs, setTheirs] = useState<Elsewhere[]>([]);
+  const [missing, setMissing] = useState<MissingNotice[]>([]);
   const [find, setFind] = useState("");
   const [message, setMessage] = useState("");
   const [saving, start] = useTransition();
   useEffect(() => {
     let alive = true;
     whoseSlabAction(slug, code).then((t) => { if (alive) setTheirs(t); }, () => {});
+    missingByCodeAction(cert, grader).then((n) => { if (alive) setMissing(n); }, () => {});
     return () => { alive = false; };
-  }, [slug, code]);
+  }, [slug, code, cert, grader]);
   const needles = searchNeedles(find);
   const mine = noCert.filter((c) => (!grader || !c.grader || c.grader.toUpperCase() === grader) && matchesNeedles(` ${normalizeText(c.title)} `, needles));
   const add = new URLSearchParams({ cert, ...(grader && { grader }), scan: slug });
@@ -366,6 +385,7 @@ function Unknown({ code, cert, grader, slug, noCert, onSaved }: { code: string; 
     <section className="rounded-xl border-2 border-ink bg-surface p-3">
       <h2 className="type-title text-lg">{theirs.length ? "Not one of yours" : "You have no card with this number"}</h2>
       <p className="mt-0.5">{grader || "Cert"} <b className="type-number text-lg">{cert}</b>. Is that what the label says?</p>
+      {missing.map((n) => <MissingNote key={n.id} notice={n} checkLabel={!grader} className="mt-2" />)}
       {theirs.map((t) => (
         <Button key={t.href} href={t.href} block className="mt-2">{t.name}: {t.vendor}{t.booth && `, booth ${t.booth}`}</Button>
       ))}

@@ -6,6 +6,7 @@ import { settleEyes } from "./eyes-settle";
 import { ValidationError } from "./errors";
 import { saleUndone } from "./handed";
 import { tellHolders } from "./leaving";
+import { rememberLetGo, settleMissing } from "./missing-settle";
 import { settleLoops } from "./loop-settle";
 
 export const INTENTS: readonly Intent[] = ["for_sale", "for_trade", "sale_or_trade", "pc"];
@@ -120,6 +121,7 @@ export function closeOpenReservations(
   }
 }
 
+const MIS_TAP_MS = 15 * 60_000;
 /**
  * Set one show card's status and keep everything that depends on it consistent. Run it inside a transaction.
  *  - sold / traded: pending requests are declined and the confirmed hold becomes `confirmedTo` (default "completed",
@@ -139,11 +141,15 @@ export function applyShowCardStatus(
   const db = getDb();
   const now = nowIso();
   const cur = db
-    .prepare("SELECT sc.status AS status, sc.card_id AS card_id, c.quantity AS quantity FROM show_cards sc JOIN cards c ON c.id = sc.card_id WHERE sc.id = ?")
-    .get(showCardId) as { status: ShowCardStatus; card_id: number; quantity: number } | undefined;
+    .prepare("SELECT sc.status AS status, sc.updated_at AS since, sc.card_id AS card_id, c.quantity AS quantity FROM show_cards sc JOIN cards c ON c.id = sc.card_id WHERE sc.id = ?")
+    .get(showCardId) as { status: ShowCardStatus; since: string; card_id: number; quantity: number } | undefined;
   if (!cur) return;
   const isGone = (s: ShowCardStatus) => s === "sold" || s === "traded";
-  if (isGone(cur.status) && !isGone(status)) saleUndone(showCardId, cur.card_id, cur.quantity <= 1);
+  if (isGone(cur.status) && !isGone(status)) {
+    saleUndone(showCardId, cur.card_id, cur.quantity <= 1);
+    // A mis-tap is noticed at once. "Not sold after all" hours later does not make a card one that can be called missing (./missing.ts).
+    if (Date.parse(now) - Date.parse(cur.since) > MIS_TAP_MS) rememberLetGo([showCardId]);
+  }
   db.prepare("UPDATE show_cards SET status = ?, updated_at = ? WHERE id = ?").run(status, now, showCardId);
   if (isGone(status)) {
     if (!opts.elsewhere) backAtTable(showCardId, opts.at);
@@ -162,6 +168,7 @@ export function applyShowCardStatus(
     settleBring([showCardId]);
     settleEyes([showCardId]);
     settleLoops([cur.card_id]);
+    if (cur.quantity <= 1) settleMissing([cur.card_id]);
     return;
   }
   if (status === "available") {
