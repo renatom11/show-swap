@@ -48,6 +48,8 @@ export interface ShowVendor {
   removed_at?: string;
   /** 1: there is more at the table than the case lists. */
   partial?: number;
+  /** What the table says to families, "-" to be left out of their hunts (src/lib/data/kids.ts). */
+  kids?: string;
 }
 export interface ShowCard {
   id: number; show_vendor_id: number; card_id: number; location: CardLocation; status: ShowCardStatus; updated_at: string;

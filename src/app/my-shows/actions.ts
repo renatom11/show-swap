@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import {
-  assertBoothFree, setPartial, LOCATIONS, SHOW_CARD_STATUSES, ValidationError, bulkUpdateCase, getList, getRegistration, getShow,
+  assertBoothFree, setKidsLine, setPartial, LOCATIONS, SHOW_CARD_STATUSES, ValidationError, bulkUpdateCase, getList, getRegistration, getShow,
   leaveShow, listMyCardIds, registerForShow, removeManyFromCase, setLocation, setStatus, updateRegistration,
 } from "@/lib/data";
 import { plural } from "@/components/format";
@@ -48,6 +48,8 @@ export async function updateBoothAction(showVendorId: number, _prev: FormState, 
     if (booth !== reg.booth) assertBoothFree(user.id, reg.show_id, booth);
     updateRegistration(user.id, reg.id, { booth, blurb: str(form.get("blurb"), 300) });
     setPartial(user.id, reg.id, form.get("partial") === "1");
+    const kids = form.get("kids");
+    if (kids !== null) setKidsLine(user.id, reg.id, String(kids === "own" ? form.get("kids_own") ?? "" : kids).slice(0, 200));
   } catch (e) {
     return { error: failure(e).message, values: typedValues(form) };
   }

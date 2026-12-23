@@ -19,7 +19,7 @@ function usablePassword(secret: string | undefined): string | null {
 /** Nobody knows it. One for as long as this runs, because hashing it for each table would take a while. */
 let random = "";
 const randomPassword = () => (random ||= randomBytes(32).toString("hex")); // Not at the top: Workers refuse random numbers there.
-const LATER = new Set([...FLOOR.map((t) => t.key), "floor-people", "boxes", "best-copy", "selling", "together", "trade-up", "before-doors"]);
+const LATER = new Set([...FLOOR.map((t) => t.key), "floor-people", "boxes", "best-copy", "selling", "together", "trade-up", "before-doors", "kids-welcome"]);
 /** How many cards one request may wait for, on a machine that is slow and does one thing at a time. The largest table is a portion of its own. */
 const PORTION = Math.max(400, ...FLOOR.map((t) => t.cards));
 

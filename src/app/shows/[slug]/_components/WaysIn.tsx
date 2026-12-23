@@ -2,7 +2,7 @@
 // ADDING A PAGE TO A SHOW? Give it a line in waysIn(), and nothing on the page itself.
 import { plural } from "@/components/format";
 import {
-  AskIcon, BinderIcon, BoothIcon, BoxIcon, CardsIcon, CartIcon, ClockIcon, LoopIcon, LotIcon, MapIcon, PeopleIcon, PictureIcon, PostIcon, RouteIcon, SignIcon, StampIcon, TableIcon, TradeUpIcon, WarmUpIcon,
+  AskIcon, BinderIcon, BoothIcon, BoxIcon, CardsIcon, CartIcon, ClockIcon, EyeIcon, LoopIcon, LotIcon, MapIcon, PeopleIcon, PictureIcon, PostIcon, RouteIcon, SignIcon, StampIcon, TableIcon, TradeUpIcon, WarmUpIcon,
 } from "@/components/icons";
 import { WayList, type Way } from "@/components/WayList";
 import type { WhatNow } from "@/lib/data";
@@ -46,6 +46,7 @@ export function waysIn({ base, slug, phase, has, hasTaste, called, left, lots, r
   if (hasTaste && open) ways.push({ group: "find", title: "Cards you may like", note: "The booths that have them", href: `${base}/warm-up`, icon: WarmUpIcon });
   else if (has.canWarmUp) ways.push({ group: "find", title: "Cards you may like", note: "Say yes or no to a few, and get your booths", href: `${base}/warm-up`, icon: WarmUpIcon });
   if (has.holes) ways.push({ group: "find", title: "Finish my sets", note: `${plural(has.holes, "missing card")} ${phase === "live" ? "here" : "coming"}`, href: `/sets?show=${slug}`, icon: BinderIcon, mine: true });
+  if (phase === "live") ways.push({ group: "find", title: "Kids’ hunt", note: "Five things to spot together", href: `${base}/kids`, icon: EyeIcon });
   if (called) {
     ways.push({ group: "find", title: "Last call", note: has.called ? `${plural(has.called, "card")} for you` : `Cards vendors want to talk about before closing${left ? `, ${spanText(left)} left` : ""}`, href: `${base}/last-call`, icon: ClockIcon, mine: has.called > 0 });
   }

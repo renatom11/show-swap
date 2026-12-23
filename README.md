@@ -63,7 +63,7 @@ To put a shareable demo on Cloudflare, see [DEPLOY.md](DEPLOY.md).
 ## Words on the screen
 
 - A `reservation` in the code is a **hold** everywhere a person reads it. `off_site` is "Not at the show" for visitors and "Home" on a vendor's buttons
-- One word for one thing: **My table** (`/my-shows`, everything about having a table), **My case** (`/my-shows/<slug>`), **My walk**, **Sell my cards**, **Trade up**, **Before the doors** (`before`, a vendor's round of other tables), **Your table in three minutes** (`quick`, the short way to a case), **Slips for tables** (`slips`), **Cards you may like** (`warm-up`), **Cards just to see** (stamps, `trail`), **Share a lot**, **Three-way trades** (`loops`), **Hunt together** (`together`; the people in it are "friends", never a "team" or a "party"), **missing cards** (never "holes"), **What visitors see**, **What people ask for**, **What I buy**. People at a show are visitors and vendors; nobody is "vending" or an "attendee"
+- One word for one thing: **My table** (`/my-shows`, everything about having a table), **My case** (`/my-shows/<slug>`), **My walk**, **Sell my cards**, **Trade up**, **Before the doors** (`before`, a vendor's round of other tables), **Your table in three minutes** (`quick`, the short way to a case), **Slips for tables** (`slips`), **Cards you may like** (`warm-up`), **Cards just to see** (stamps, `trail`), **Kids’ hunt** (`kids`), **Share a lot**, **Three-way trades** (`loops`), **Hunt together** (`together`; the people in it are "friends", never a "team" or a "party"), **missing cards** (never "holes"), **What visitors see**, **What people ask for**, **What I buy**. People at a show are visitors and vendors; nobody is "vending" or an "attendee"
 - Everything that is not the next step is in one folded list per page (`src/components/WayList.tsx`), grouped by what people want to do: "Find cards", "Sell or trade mine", "At my table". Never by feature
 - A red mark is for something waiting: hold requests on "My table", unread messages on "Inbox", a plain dot on the bell. Numbers elsewhere are said in words or in grey
 - Links use `src/components/Link.tsx`, not `next/link`: it does not fetch ahead, which on pages drawn per person costs a request per row and saves nothing
@@ -290,6 +290,19 @@ window, with a key made on first use and kept in `app_secrets`; the window befor
 Whoever scans signed out gets a signed claim in a cookie, good for a day, which becomes a stamp once they sign in. Stamps are
 private (`/seen`); a card's page says how many people came once it is `MIN_SEEN` (3). Stamp art comes from the card's own
 details (`src/lib/stamp-art`), so the same card always has the same stamp.
+
+## Kids' hunt
+
+`/shows/<slug>/kids`: five to eight things for a family to spot at real tables, on the grown-up's phone and without an account.
+`src/lib/kids/tasks.ts` is the list of things and, with each, one line to learn. A task may only use what the data says of a card
+(names, kinds of Pokemon, sets, years, numbers, slabs), needs two answers on its table right now, and its line has to be true
+whatever card was found: look a fact up before adding it. `make.ts` picks tables near each other, keeps out of full aisles, and
+ends at a table that welcomes kids. Kinds of Pokemon come from `species-data.ts` (`npx tsx scripts/kids-species.ts <PokeAPI csv dir>`).
+
+Nothing about a child is kept or logged. The one request, `POST /api/kids/<slug>`, holds `{d, m}`: how hard, 1 to 3, and how many
+minutes. After it nothing is sent, so a hunt goes on without signal (`src/components/kids/kept.ts`), and the name on the certificate
+never leaves the page that draws it. What a table says to kids is `show_vendors.kids`, chosen in the booth details; `-` leaves the
+table out. Its vendor reads how many hunts led past it, from three up (`kids_hunts`, one row for a show, one written row a hunt).
 
 ## The card passport
 

@@ -121,6 +121,7 @@ CREATE TABLE IF NOT EXISTS show_vendors (
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   removed_at TEXT NOT NULL DEFAULT '',       -- taken down by the site's owner: the case is on no public page. '' = as usual
   partial    INTEGER NOT NULL DEFAULT 0,     -- 1 = there is more at the table than the case lists, and every page says so
+  kids       TEXT NOT NULL DEFAULT '',       -- what the table says to families, '-' to be left out of their hunts, '' = nothing (src/lib/data/kids.ts)
   UNIQUE (show_id, user_id)
 );
 CREATE INDEX IF NOT EXISTS show_vendors_user ON show_vendors(user_id);
@@ -1304,6 +1305,12 @@ CREATE TABLE IF NOT EXISTS dealer_doors (
   line           TEXT NOT NULL DEFAULT '',     -- "Deal on lots until 9". Never a price
   been           TEXT NOT NULL DEFAULT '[]',   -- JSON: show_vendors ids ...
   been_on        TEXT NOT NULL DEFAULT ''      -- ... on this day of the show
+);
+-- "Kids' hunt" (src/lib/data/kids.ts): how many hunts led past each table that welcomes kids. One row for a show, and nothing else about anybody.
+CREATE TABLE IF NOT EXISTS kids_hunts (
+  show_id INTEGER PRIMARY KEY REFERENCES shows(id) ON DELETE CASCADE,
+  day     TEXT NOT NULL,                       -- the first day of the show it counts for
+  led     TEXT NOT NULL DEFAULT '{}'           -- JSON: show_vendors id -> how many
 );
 `;
 

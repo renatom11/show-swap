@@ -9,6 +9,8 @@ import type { PocketMine } from "@/lib/pocket/format";
 import { POCKET_PATH } from "@/lib/pocket/names";
 import { BeforeRound } from "@/components/before/BeforeRound";
 import { readBefore } from "@/components/before/kept";
+import { keptHunt } from "@/components/kids/kept";
+import { KidsHunt } from "@/components/kids/KidsHunt";
 import { KeptTable } from "@/components/trade-night/KeptTable";
 import { keptTable } from "@/components/trade-night/kept";
 import { CopiesView } from "./CopiesView";
@@ -113,6 +115,8 @@ export function PocketApp() {
   if (!copy || !(path || today)) {
     const table = keptTable(url.pathname);
     if (table) return <div className="page"><Logo className="text-xl" /><KeptTable t={table} /></div>;
+    const hunting = path?.[2] === "kids" ? path[1] : "";
+    if (hunting && keptHunt(hunting)) return <div className="page max-w-2xl!"><KidsHunt slug={hunting} show="" welcome={[]} saved /></div>;
     const early = /^\/my-shows\/([^/]+)\/before$/.exec(url.pathname)?.[1];
     if (early && readBefore(early, null)) {
       return (
@@ -154,6 +158,7 @@ export function PocketApp() {
       {kind === "map" ? <MapView {...props} />
         : kind === "scan" ? <ScanView {...props} />
         : kind === "walk" || kind === "together" ? <WalkView {...props} />
+        : kind === "kids" ? <div className="page max-w-2xl!"><KidsHunt slug={path![1]} show={copy.show.show.name} welcome={[]} /></div>
         : kind === "sell" ? <SellView {...props} />
         : kind === "vendors" ? <VendorView {...props} id={Number(id)} />
         : kind === "cards" && part === "copies" ? <CopiesView key={id} {...props} id={Number(id)} now={now} />

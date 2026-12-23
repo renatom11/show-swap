@@ -45,6 +45,10 @@ export interface Ask {
   words: string;
 }
 
+/** Contact details or abuse, for a short line that everybody will read. */
+export const unfitWords = (text: string): boolean =>
+  text.includes("@") || URL_LIKE.test(text) || PHONE_LIKE.test(text) || normalizeText(text).split(" ").some((t) => ABUSE.has(t));
+
 /** Null when the text is not a question about a card: too long, too vague, contact details, abuse, or about the venue. */
 export function parseAsk(raw: string): Ask | null {
   const q = String(raw ?? "").trim();
