@@ -57,6 +57,9 @@ function textsOf(scene: Scene): string[] {
   return t;
 }
 
+/** Out of sight before in sight, and of those what can be bought before what is only there to be seen. */
+const rank = (c: SceneCard) => (c.hidden ? 2 : 0) + (c.pc ? 0 : 1);
+
 /**
  * The tables that have it, nearest to the door first, by the same rules as the search at a show. A table is shown with a card you
  * could not have seen from the aisle, if it has one: that is what looking it up is for.
@@ -72,7 +75,7 @@ export function find(scene: Scene, q: string): Hit[] {
     if (!hit) by.set(card.at, { at: card.at, card, more: 0 });
     else {
       hit.more++;
-      if (card.hidden && !hit.card.hidden) hit.card = card;
+      if (rank(card) > rank(hit.card)) hit.card = card;
     }
   });
   return [...by.values()].sort((a, b) => scene.tables[a.at].far - scene.tables[b.at].far || a.at - b.at);

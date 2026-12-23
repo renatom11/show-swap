@@ -64,6 +64,8 @@ function Printed({ card, compact }: { card: CardFaceData; compact?: boolean }) {
  */
 export function CardFace({ card, compact, className }: CardFaceProps) {
   const photo = photoSrc(card.image_url);
+  // A picture of the card as printed, and not of this slab: it goes in the slab, or the grade would be covered up.
+  const stock = photo !== null && /^https:\/\/[^/]*\b(tcgdex\.net|tcgplayer\.com)\//.test(photo);
   return (
     <div className={cx("face-box", className)} aria-hidden="true">
       <div className="face-stage">
@@ -73,7 +75,12 @@ export function CardFace({ card, compact, className }: CardFaceProps) {
               <span>{card.grader}</span>
               <b>{card.grade}</b>
             </div>
-            <Printed card={card} compact={compact} />
+            {stock ? (
+              <div className="relative">
+                <Printed card={card} compact={compact} />
+                <CardPhoto key={photo} src={photo} />
+              </div>
+            ) : <Printed card={card} compact={compact} />}
           </div>
         ) : (
           <div className="face-raw">
@@ -81,7 +88,7 @@ export function CardFace({ card, compact, className }: CardFaceProps) {
           </div>
         )}
       </div>
-      {photo && <CardPhoto key={photo} src={photo} />}
+      {photo && !(stock && card.grader) && <CardPhoto key={photo} src={photo} />}
     </div>
   );
 }

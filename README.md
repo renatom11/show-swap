@@ -41,6 +41,13 @@ To put a shareable demo on Cloudflare, see [DEPLOY.md](DEPLOY.md).
     `cf-worker.ts`), so SQL must work in both: at most 100 bound values per statement, no custom SQL functions, no long `LIKE` patterns
 - `src/lib/demo` demo data, used by `npm run seed` and by the first start on Cloudflare
   - One piece per feature (`PIECES` in `seed.ts`). A demo that is already running gets the pieces it lacks at its next start
+  - The demo's cards: `floor-data.ts` holds what 33 tables bring, made by `scripts/demo-floor/make.ts` (`npx tsx scripts/demo-floor/make.ts <folder for downloads>`).
+    - Trading cards, their numbers and pictures are from [TCGdex](https://tcgdex.dev) and TCGplayer's lists by way of [tcgcsv.com](https://tcgcsv.com), with TCGplayer's market
+      prices of `PRICED_ON`. They do not renew by themselves in that file.
+    - Estimates, not sales: worn copies (a share of the near mint price), every slab, and every sports card. The app shows them as it shows any value that came with a collection file.
+    - Cert numbers are made up, from high ranges that we take to be unused. None was looked up.
+    - `PICTURES_ON` in `floor.ts` turns the pictures of cards that are still to be added off.
+    - On Cloudflare the tables arrive a few hundred cards with each request (`continueDemo`), because of the limits there. A card costs nine written rows.
 - `src/lib/data` data layer: accounts, shows, cards, lists, cases, search, reservations, messages, want lists, alerts
   - Any feature can alert a person with `notify()` (`notifications.ts`); it shows on `/alerts` and on the bell in the header
 - `src/lib/importers` CSV importers per platform plus a generic fallback

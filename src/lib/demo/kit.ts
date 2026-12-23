@@ -5,10 +5,11 @@ import { alertWants } from "@/lib/data/want-match";
 import {
   addCardsToCase, createWant, getRegistration, hashPassword, NotAllowedError, NotFoundError, saveImport, setWantPaused, todayIso, ValidationError, type WantInput,
 } from "@/lib/data";
-import { chunks, placeholders, tx } from "@/lib/data/util";
+import { cardIndexer, chunks, placeholders, tx } from "@/lib/data/util";
+import { touchShown } from "@/lib/data/shown";
 import { getDb } from "@/lib/db";
 import type { ImportedCard } from "@/lib/importers/types";
-import type { CardLocation, CardSource, Show } from "@/lib/types";
+import type { Card, CardLocation, CardSource, Show } from "@/lib/types";
 
 export { DEMO_EMAIL_DOMAIN };
 /** Both demo shows are in Michigan; their dates are days in this zone, whatever zone the machine running the seed is in. */
@@ -54,6 +55,12 @@ export function demoShow(s: { name: string; slug: string }): Show | undefined {
     .get(`organizer${DEMO_EMAIL_DOMAIN}`, s.slug, s.name, s.slug) as Show | undefined;
 }
 
+/** A card for a whole table of them: see Demo.bulk. */
+export type BulkCard = Pick<Card, "name" | "category" | "set_name" | "card_number" | "year" | "variant" | "condition" | "grader" | "grade" | "cert_number" | "quantity" | "image_url" | "intent"> & { market_cents: number; dedupe_key: string };
+
+/** The last password that was hashed: pieces that run one by one share it too. */
+let hashed: { password: string; hash: string } | null = null;
+
 export interface Account { email: string; name: string; bio: string }
 
 /**
@@ -63,7 +70,6 @@ export interface Account { email: string; name: string; bio: string }
 export class Demo {
   readonly db = getDb();
   private users = demoUsers();
-  private hash: string | undefined;
   private newestAlert = this.lastAlert();
   /** Visitors' alerts as they were: adding cards may also reword an alert that is there. */
   private readonly theirs: { id: number; text: string; href: string }[];
@@ -89,8 +95,9 @@ export class Demo {
     if (have) return have;
     if (this.has("SELECT 1 FROM users WHERE email = ?", email)) throw new Missing(`a visitor has signed up as ${email}`);
     // Hashing is slow on purpose, and these accounts share one password: once is enough.
-    this.hash ??= hashPassword(this.password());
-    const id = Number(this.db.prepare("INSERT INTO users (email, name, password_hash, bio, created_at) VALUES (?, ?, ?, ?, ?)").run(email, shown, this.hash, bio, this.since()).lastInsertRowid);
+    const password = this.password();
+    if (hashed?.password !== password) hashed = { password, hash: hashPassword(password) };
+    const id = Number(this.db.prepare("INSERT INTO users (email, name, password_hash, bio, created_at) VALUES (?, ?, ?, ?, ?)").run(email, shown, hashed.hash, bio, this.since()).lastInsertRowid);
     this.db.prepare("INSERT OR IGNORE INTO demo_pieces (key, at) VALUES (?, ?)").run(`user:${id}`, new Date().toISOString());
     this.users.set(email, id);
     return id;
@@ -103,6 +110,8 @@ export class Demo {
 
   get live(): Show { return this.show(LIVE_SHOW); }
   get upcoming(): Show { return this.show(UPCOMING_SHOW); }
+  /** For what can do without it. */
+  get upcomingIfAny(): Show | undefined { return demoShow(UPCOMING_SHOW); }
   private show(s: { name: string; slug: string }): Show {
     const found = demoShow(s);
     if (!found) throw new Missing(`no show ${s.name}`);
@@ -150,6 +159,36 @@ export class Demo {
   /** Puts cards in the account's case at a show. One that is there already stays where it is. */
   put(userId: number, showId: number, cardIds: number[], location: CardLocation): void {
     if (cardIds.length) addCardsToCase(userId, showId, cardIds, location);
+  }
+
+  /**
+   * The same for hundreds, with as few written rows as there can be (Cloudflare counts them, and each index too): nine for a card in one
+   * case. Only for cards that are new; run it in a step. `priced`: the day their values were read.
+   */
+  bulk(userId: number, cards: readonly BulkCard[], priced: string): number[] {
+    const add = this.db.prepare(
+      `INSERT INTO cards (owner_id, name, category, set_name, card_number, year, variant, condition, grader, grade, cert_number, quantity, market_cents, image_url, intent, source, dedupe_key, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'collectr', ?, ?, ?)`,
+    );
+    const index = cardIndexer();
+    const read = `${priced}T12:00:00.000Z`;
+    // Before the show that is over by now.
+    const had = new Date(Math.min(Date.parse(read), Date.now() - 40 * 24 * 3600_000)).toISOString();
+    return cards.map((c) => {
+      const id = Number(add.run(userId, c.name, c.category, c.set_name, c.card_number, c.year, c.variant, c.condition, c.grader, c.grade, c.cert_number, c.quantity, c.market_cents, c.image_url, c.intent, c.dedupe_key, had, read).lastInsertRowid);
+      index(id, c);
+      return id;
+    });
+  }
+  /** Puts new cards in a case without telling anybody: nobody wants a hundred alerts because the demo has grown. */
+  fill(showVendorId: number, cards: readonly { card: number; location: CardLocation; sold: boolean }[], put = new Date()): void {
+    const add = this.db.prepare("INSERT INTO show_cards (show_vendor_id, card_id, location, status, updated_at, added_at) VALUES (?, ?, ?, ?, ?, ?)");
+    cards.forEach((c, i) => {
+      // Sold over the last few hours, not all at once.
+      const when = new Date(put.getTime() - (c.sold ? (10 + ((i * 53) % 290)) * 60_000 : 0)).toISOString();
+      add.run(showVendorId, c.card, c.location, c.sold ? (i % 5 ? "sold" : "traded") : "available", when, put.toISOString());
+      touchShown(c.card);
+    });
   }
 
   /** A card in a demo vendor's case. Name the set when there are two with the same name and variant. Throws when it is not there any more. */

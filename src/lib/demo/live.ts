@@ -4,6 +4,7 @@ import { hashPassword, verifyPassword } from "@/lib/data/accounts";
 import { placeholders, tx } from "@/lib/data/util";
 import { getDb } from "@/lib/db";
 import { demoUsers } from "./kit";
+import { FLOOR } from "./floor";
 import { rollDemoShows, seedDemo, topUpDemo } from "./seed";
 import { MIN_DEMO_PASSWORD, usableDemoPassword } from "./site";
 
@@ -15,25 +16,41 @@ function usablePassword(secret: string | undefined): string | null {
   return null;
 }
 
+/** Nobody knows it. One for as long as this runs, because hashing it for each table would take a while. */
+let random = "";
+const randomPassword = () => (random ||= randomBytes(32).toString("hex")); // Not at the top: Workers refuse random numbers there.
+const LATER = new Set([...FLOOR.map((t) => t.key), "floor-people"]);
+/** How many cards one request may wait for, on a machine that is slow and does one thing at a time. The largest table is a portion of its own. */
+const PORTION = Math.max(400, ...FLOOR.map((t) => t.cards));
+
+/**
+ * Another portion of the demo's tables, for the request that is about to be answered. The show pages are right after each: a table is
+ * there with all of its cards or not at all. Returns whether there may be more to add.
+ */
+export function continueDemo(secret: string | undefined): boolean {
+  return demoUsers().size > 0 && topUpDemo(() => usablePassword(secret) ?? randomPassword(), PORTION).length > 0;
+}
+
 /**
  * Run at every start. An empty database gets the demo data. One that has it gets its shows moved to today, and then what has been
  * added to the demo since (topUpDemo); trouble with one of these does not stop the others. Without a usable password each demo
  * account gets a random one that nobody knows, so the shows can be browsed but the accounts cannot be signed in to. Adding or
  * changing the secret later is picked up here, and signs everybody out of the demo accounts.
+ * `inPortions`: leave the big tables to continueDemo, so that the first request is not kept waiting for all of them.
  */
-export function prepareDemo(secret: string | undefined): void {
+export function prepareDemo(secret: string | undefined, inPortions = false): void {
   const password = usablePassword(secret);
   const db = getDb();
-  const newPassword = () => password ?? randomBytes(32).toString("hex");
+  const newPassword = () => password ?? randomPassword();
   const ids = [...demoUsers().values()];
   if (!ids.length) {
     // Never wipe a database that has accounts of its own.
     if (db.prepare("SELECT 1 FROM users LIMIT 1").get()) return;
-    seedDemo(newPassword);
+    seedDemo(newPassword, inPortions ? (key) => !LATER.has(key) : undefined);
     console.log(password ? "Demo accounts use DEMO_PASSWORD." : "DEMO_PASSWORD is not set: nobody can sign in to the demo accounts.");
     return;
   }
-  for (const work of [rollDemoShows, () => topUpDemo(newPassword), () => usePassword(password, ids)]) {
+  for (const work of [rollDemoShows, () => topUpDemo(newPassword, inPortions ? 0 : Infinity), () => usePassword(password, ids)]) {
     try { work(); } catch (err) { console.error("demo data", err); }
   }
 }

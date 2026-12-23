@@ -14,6 +14,8 @@ export interface SceneInput {
 }
 
 const PICKS = 4;
+/** More tables than this do not make a name a better example. */
+const MANY = 8;
 /** A name on a button on a phone. */
 const MAX_PICK = 14;
 
@@ -61,7 +63,7 @@ export function buildScene({ show, map, rows, complete }: SceneInput): Scene | n
 }
 
 /**
- * What to offer: first a card that several tables have, with one of them behind a case; then one that is not for sale but a
+ * What to offer: first a card that several tables have and the nearest sells, with one of them behind a case; then one that is not for sale but a
  * pleasure to see; then what nobody could see from the aisle. Never two of a kind, so that everybody finds something of theirs.
  */
 function pick(scene: Scene): string[] {
@@ -81,11 +83,11 @@ function pick(scene: Scene): string[] {
       .sort((a, b) => b.s - a.s)[0];
     if (best) out.push(best.o);
   };
-  take((o) => Math.min(o.tables, 4) * 2 + (o.first.hidden ? 3 : 0) + (o.hidden ? 1 : 0));
-  take((o) => (o.first.pc ? 12 : 0) + (o.first.hidden ? 3 : 0));
+  take((o) => Math.min(o.tables, MANY) * 2 + (o.first.hidden ? 3 : 0) + (o.hidden ? 1 : 0) - (o.first.pc ? 6 : 0));
+  take((o) => (o.first.pc ? 12 : 0) + (o.first.hidden ? 3 : 0) + Math.min(o.tables, MANY));
   while (out.length < Math.min(PICKS, options.length)) {
     const before = out.length;
-    take((o) => (o.first.hidden ? 3 : 0) + Math.min(o.tables, 3));
+    take((o) => (o.first.hidden ? 3 : 0) + Math.min(o.tables, MANY));
     if (out.length === before) break;
   }
   return out.map((o) => o.name);

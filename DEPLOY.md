@@ -138,6 +138,9 @@ The site starts again with fresh demo data. **This drops every account, card
 and message visitors added.** Changing the name back brings the old data back.
 Commit the change, or the next clean checkout goes back to the old name.
 
+The free plan allows 100,000 written rows a day, and a fresh demo writes about
+44,000. Reset it once a day at most, or the site stops until the next day.
+
 ## Try it on your own computer first
 
 This runs the real Cloudflare runtime locally at http://localhost:8787:

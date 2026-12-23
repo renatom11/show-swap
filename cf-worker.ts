@@ -4,7 +4,7 @@
 import { DurableObject } from "cloudflare:workers";
 import nextServer from "./.open-next/worker.js";
 import { installDurableDb } from "./src/lib/db/durable";
-import { prepareDemo } from "./src/lib/demo/live";
+import { continueDemo, prepareDemo } from "./src/lib/demo/live";
 import { rollDemoShows } from "./src/lib/demo/seed";
 
 const HOUR_MS = 3600_000;
@@ -19,18 +19,25 @@ interface Env {
 export class ShowSwapApp extends DurableObject<Env> {
   private readonly demo: boolean;
   private rolledAt = Date.now();
+  private growing: boolean;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.demo = env.SHOWSWAP_DEMO === "1";
     installDurableDb(ctx.storage);
-    if (this.demo) this.quietly(() => prepareDemo(env.DEMO_PASSWORD));
+    if (this.demo) this.quietly(() => prepareDemo(env.DEMO_PASSWORD, true));
+    this.growing = this.demo;
   }
 
   fetch(request: Request): Promise<Response> {
     if (this.demo && Date.now() - this.rolledAt > HOUR_MS) {
       this.rolledAt = Date.now();
       this.quietly(rollDemoShows);
+    }
+    // A few hundred of the demo's cards with each request until they are all there. What fails is tried again at the next start.
+    if (this.growing) {
+      this.growing = false;
+      this.quietly(() => { this.growing = continueDemo(this.env.DEMO_PASSWORD); });
     }
     return nextServer.fetch(request, this.env, this.ctx);
   }

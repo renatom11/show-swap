@@ -36,18 +36,20 @@ export function homeShows(at: Clock = new Date()): ShowWithStats[] {
   return k.shows!.list;
 }
 
-/** Cards somebody could walk up to now, one from every table before a second from any. */
+/** Cards somebody could walk up to now, one from every table before a second from any, and names that many tables have first. */
 function cardsAt(showId: number): SceneRow[] {
   const rows = getDb()
     .prepare(
       `SELECT * FROM (
          SELECT sc.id, c.name, c.set_name, c.card_number, c.year, c.variant, c.grader, c.grade, c.category, sc.location, c.intent, sv.booth, u.name AS vendor, sv.id AS table_id,
-           ROW_NUMBER() OVER (PARTITION BY sv.id ORDER BY sc.location = 'behind_case' DESC, c.intent = 'pc' DESC, sc.id) AS nth
+           ROW_NUMBER() OVER (PARTITION BY sv.id ORDER BY sc.location = 'behind_case' DESC, names.n DESC, sc.id) AS nth
          FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id JOIN cards c ON c.id = sc.card_id JOIN users u ON u.id = sv.user_id
+           JOIN (SELECT c.name, COUNT(DISTINCT sv.id) AS n FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id JOIN cards c ON c.id = sc.card_id
+                 WHERE sv.show_id = ? GROUP BY c.name) names ON names.name = c.name
          WHERE sv.show_id = ? AND sv.removed_at = '' AND sc.status = 'available' AND sc.location <> 'off_site')
        ORDER BY nth, table_id LIMIT ?`,
     )
-    .all(showId, HOME_CARDS + 1) as (Omit<SceneRow, "hidden" | "pc"> & { location: string; intent: string; table_id: number; nth: number })[];
+    .all(showId, showId, HOME_CARDS + 1) as (Omit<SceneRow, "hidden" | "pc"> & { location: string; intent: string; table_id: number; nth: number })[];
   return rows.map((r) => ({
     id: r.id, name: r.name, set_name: r.set_name, card_number: r.card_number, year: r.year, variant: r.variant, grader: r.grader, grade: r.grade,
     category: r.category, booth: r.booth, vendor: r.vendor, hidden: r.location === "behind_case", pc: r.intent === "pc",

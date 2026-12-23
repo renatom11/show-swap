@@ -44,6 +44,7 @@ import { loopKey } from "@/lib/data/loop-find";
 import { tx } from "@/lib/data/util";
 import { Learner, traitsOf } from "@/lib/taste";
 import { aisles } from "./aisles";
+import { FLOOR, floorPeople } from "./floor";
 import { tradeNight } from "./trade-night";
 import { LOOK_PHOTO } from "./photos";
 import { pastDay, rollPastDay } from "./past-day";
@@ -854,6 +855,8 @@ interface Piece {
   /** Never reused and never renamed: it is what databases remember. */
   key: string;
   add(d: Demo): void;
+  /** For one that adds hundreds of cards: how many. */
+  cards?: number;
   /** Only on pieces older than this list: the release they came with, see releaseOf(). Leave it out for a new piece. */
   release?: number;
   /** The live show moves forward by `days`: move the dates that belong to it. For everybody's rows at the show, visitors' too. */
@@ -1082,6 +1085,8 @@ const PIECES: Piece[] = [
   },
   { key: "trade-night", add: tradeNight },
   { key: "post", add: posted },
+  ...FLOOR,
+  { key: "floor-people", add: floorPeople },
 ];
 
 const remember = (key: string) => getDb().prepare("INSERT OR IGNORE INTO demo_pieces (key, at) VALUES (?, ?)").run(key, new Date().toISOString());
@@ -1127,9 +1132,9 @@ export function seedDemo(password: () => string, pieces?: (key: string) => boole
  * Give an existing demo database the pieces it does not have yet. Only ever adds, to the demo's own accounts and shows. Each piece is
  * one transaction with the note that it is done: if it fails or the server stops, it leaves nothing behind and is tried again at the
  * next start, and the others still run. With nothing to do it is one query. Call rollDemoShows() first: pieces expect the live show to be on.
- * Returns the keys of the pieces that ran.
+ * `most`: stop when the next piece would make it more than so many cards. Returns the keys of the pieces that ran.
  */
-export function topUpDemo(password: () => string): string[] {
+export function topUpDemo(password: () => string, most = Infinity): string[] {
   const db = getDb();
   const done = new Set((db.prepare("SELECT key FROM demo_pieces").all() as { key: string }[]).map((r) => r.key));
   if (PIECES.every((p) => done.has(p.key)) || !demoUsers().size) return [];
@@ -1141,7 +1146,10 @@ export function topUpDemo(password: () => string): string[] {
     });
   }
   const added: string[] = [];
+  let cards = 0;
   for (const p of PIECES.filter((x) => !done.has(x.key))) {
+    cards += p.cards ?? 0;
+    if (cards > most) break;
     try {
       tx(() => {
         const d = new Demo(false, password);
