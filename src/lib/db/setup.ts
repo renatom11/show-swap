@@ -83,6 +83,16 @@ export function slotWriter(db: Db): (cardId: number, card: SearchableCard) => vo
 export function setUpDb(db: Db): void {
   db.exec(SCHEMA);
   migrate(db);
+  // A server on Cloudflare starts many times a day, and looking for cards that miss something reads all of them.
+  const done = String(SLOT_VERSION), state = db.prepare("SELECT value FROM db_state WHERE key = 'indexed'").get() as { value: string } | undefined;
+  if (state?.value === done && newestIsIndexed(db)) return;
   indexMissingCards(db);
   slotMissingCards(db);
+  db.prepare("INSERT OR REPLACE INTO db_state (key, value) VALUES ('indexed', ?)").run(done);
+}
+/** An older version of the code, put back for a while, would have written the newest card without them. */
+function newestIsIndexed(db: Db): boolean {
+  return db
+    .prepare("SELECT 1 FROM cards c WHERE c.id = (SELECT MAX(id) FROM cards) AND NOT (EXISTS (SELECT 1 FROM card_search t WHERE t.card_id = c.id) AND EXISTS (SELECT 1 FROM card_slots k WHERE k.card_id = c.id AND k.v = ?))")
+    .get(SLOT_VERSION) === undefined;
 }

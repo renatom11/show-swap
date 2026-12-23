@@ -95,6 +95,22 @@ describe("getQuotes", () => {
 });
 
 describe("refreshPrices", () => {
+  it("writes nothing down for the cards it did not ask about while a source is down", async () => {
+    const ids = Array.from({ length: 60 }, (_, i) => add({ ...SNORLAX, name: `Snorlax ${i}` }));
+    const checks = () => getDb().prepare("SELECT COUNT(*) FROM card_price_checks").pluck().get() as number;
+    const asked = vi.fn(async () => { throw new Error("down"); });
+    setPricingFetch(asked);
+    await refreshPrices(ids);
+    const first = checks();
+    expect(first).toBeLessThan(30);
+    await refreshPrices(ids);
+    expect(checks()).toBe(first);
+    // Up again: every card gets its turn.
+    vi.advanceTimersByTime(HOUR);
+    setPricingFetch(async () => json({}, 404));
+    await refreshPrices(ids);
+    expect(checks()).toBe(60);
+  });
   it("leaves fresh values alone, refetches old ones, and obeys force and maxAgeHours", async () => {
     const net = fakeNetwork();
     const id = add(SNORLAX);

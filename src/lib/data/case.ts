@@ -1,4 +1,4 @@
-import { getDb } from "@/lib/db";
+import { getDb, kept } from "@/lib/db";
 import { intentsFor, type CardLocation, type CaseEntry, type Intent, type Show, type ShowCard, type ShowCardStatus, type ShowVendor } from "@/lib/types";
 import { assertOwnsCards } from "./cards";
 import { NotAllowedError, NotFoundError } from "./errors";
@@ -279,9 +279,7 @@ function showWhere(showId: number, f: ShowSearch): { where: string; params: (str
 /** "Is this card at the show?" Every match with its vendor and booth. With no filters it lists the whole show. */
 export function searchShow(showId: number, filters: ShowSearch = {}): CaseEntry[] {
   const { where, params } = showWhere(showId, filters);
-  return getDb()
-    .prepare(`${CASE_SELECT} WHERE ${where} ${CASE_ORDER} LIMIT ? OFFSET ?`)
-    .all(...params, clampLimit(filters.limit, 60), clampOffset(filters.offset)) as CaseEntry[];
+  return kept<CaseEntry>(`${CASE_SELECT} WHERE ${where} ${CASE_ORDER} LIMIT ? OFFSET ?`, ...params, clampLimit(filters.limit, 60), clampOffset(filters.offset));
 }
 
 /**
@@ -290,50 +288,44 @@ export function searchShow(showId: number, filters: ShowSearch = {}): CaseEntry[
  */
 export function searchShowIds(showId: number, filters: ShowSearch = {}): { show_card_id: number; card_id: number }[] {
   const { where, params } = showWhere(showId, filters);
-  return getDb()
-    .prepare(
-      `SELECT sc.id AS show_card_id, sc.card_id AS card_id FROM show_cards sc
-       JOIN show_vendors sv ON sv.id = sc.show_vendor_id JOIN cards c ON c.id = sc.card_id
-       WHERE ${where} ${CASE_ORDER}`,
-    )
-    .all(...params) as { show_card_id: number; card_id: number }[];
+  return kept(
+    `SELECT sc.id AS show_card_id, sc.card_id AS card_id FROM show_cards sc
+     JOIN show_vendors sv ON sv.id = sc.show_vendor_id JOIN cards c ON c.id = sc.card_id
+     WHERE ${where} ${CASE_ORDER}`,
+    ...params,
+  );
 }
 
 /** Total matches for the same filters (ignores limit/offset), for pagination. */
 export function countShowSearch(showId: number, filters: ShowSearch = {}): number {
   const { where, params } = showWhere(showId, filters);
-  return (
-    getDb()
-      .prepare(
-        `SELECT COUNT(*) AS n FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id
-         JOIN cards c ON c.id = sc.card_id WHERE ${where}`,
-      )
-      .get(...params) as { n: number }
-  ).n;
+  return kept<{ n: number }>(
+    `SELECT COUNT(*) AS n FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id
+     JOIN cards c ON c.id = sc.card_id WHERE ${where}`,
+    ...params,
+  )[0].n;
 }
 
 /** For the floor map: per vendor registration, the matches for the same filters that are at their booth and not gone. */
 export function countBoothMatches(showId: number, filters: ShowSearch = {}): { show_vendor_id: number; booth: string; count: number }[] {
   const { where, params } = showWhere(showId, filters);
-  return getDb()
-    .prepare(
-      `SELECT sv.id AS show_vendor_id, sv.booth AS booth, COUNT(*) AS count FROM show_cards sc
-       JOIN show_vendors sv ON sv.id = sc.show_vendor_id JOIN cards c ON c.id = sc.card_id
-       WHERE ${where} AND sc.status IN ('available', 'reserved') AND sc.location <> 'off_site'
-       GROUP BY sv.id ORDER BY sv.id`,
-    )
-    .all(...params) as { show_vendor_id: number; booth: string; count: number }[];
+  return kept(
+    `SELECT sv.id AS show_vendor_id, sv.booth AS booth, COUNT(*) AS count FROM show_cards sc
+     JOIN show_vendors sv ON sv.id = sc.show_vendor_id JOIN cards c ON c.id = sc.card_id
+     WHERE ${where} AND sc.status IN ('available', 'reserved') AND sc.location <> 'off_site'
+     GROUP BY sv.id ORDER BY sv.id`,
+    ...params,
+  );
 }
 
 /** Categories present at a show with counts, biggest first (for the filter bar). */
 export function listShowCategories(showId: number): { category: string; count: number }[] {
-  return getDb()
-    .prepare(
-      `SELECT c.category AS category, COUNT(*) AS count FROM show_cards sc
-       JOIN show_vendors sv ON sv.id = sc.show_vendor_id JOIN cards c ON c.id = sc.card_id
-       WHERE sv.show_id = ? AND sv.removed_at = '' AND c.category <> '' GROUP BY c.category COLLATE NOCASE ORDER BY count DESC, c.category`,
-    )
-    .all(showId) as { category: string; count: number }[];
+  return kept(
+    `SELECT c.category AS category, COUNT(*) AS count FROM show_cards sc
+     JOIN show_vendors sv ON sv.id = sc.show_vendor_id JOIN cards c ON c.id = sc.card_id
+     WHERE sv.show_id = ? AND sv.removed_at = '' AND c.category <> '' GROUP BY c.category COLLATE NOCASE ORDER BY count DESC, c.category`,
+    showId,
+  );
 }
 
 export type GlobalCaseEntry = CaseEntry &

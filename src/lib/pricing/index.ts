@@ -8,6 +8,7 @@ import { tcgplayer } from "./providers/tcgplayer";
 import type { MarketLink, PriceableCard, PriceProvider, PriceQuote } from "./types";
 
 export * from "./types";
+import { NotAskedError } from "./http";
 export { OUTBOUND_HOSTS, setPricingFetch } from "./http";
 
 type LiveSource = PriceProvider["source"];
@@ -205,6 +206,8 @@ export async function refreshPrices(
         answer = { outcome: quote ? "hit" : "miss", quote };
       } catch (err) {
         fail(err);
+        // Nothing to write down: while a host is down every view of a page would otherwise write a row for every card on it.
+        if (err instanceof NotAskedError) { inFlight.delete(id); continue; }
         answer = { outcome: "error", quote: null };
       }
       try {

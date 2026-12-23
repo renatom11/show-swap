@@ -2,7 +2,7 @@
 // nothing is uploaded, so there is no file from a stranger to check, and none can go out of date. One is drawn when somebody first asks
 // for it, kept, and drawn again when something on it has changed. The address has a version in it, because chat apps keep what they saw.
 import { createHash } from "node:crypto";
-import { getDb } from "@/lib/db";
+import { getDb, kept } from "@/lib/db";
 import { placeVendors } from "@/lib/floormap";
 import { MAX_KINDS, drawHall, type HallFacts } from "@/lib/post-art/hall";
 import { png } from "@/lib/post-art/png";
@@ -24,6 +24,8 @@ export type PreviewKind = "show" | "case" | "card";
 export const MAX_LINK_PICTURES = 200;
 /** One server answers everybody, and drawing one takes a tenth of a second: so many in a minute, whoever asks. */
 export const DRAWN_PER_MINUTE = 40;
+/** A stored picture does not make way for a new one before this. */
+const KEPT_AT_LEAST_MS = 4 * 3600_000;
 /** Part of every hash. Raise it when the drawing changes. */
 const LOOK = 1;
 
@@ -39,12 +41,11 @@ export function hallFacts(show: Pick<Show, "id" | "name" | "starts_on" | "ends_o
   const vendors = getDb()
     .prepare("SELECT sv.id AS id, sv.booth AS booth, u.name AS name FROM show_vendors sv JOIN users u ON u.id = sv.user_id WHERE sv.show_id = ? AND sv.removed_at = '' ORDER BY sv.id")
     .all(show.id) as { id: number; booth: string; name: string }[];
-  const rows = getDb()
-    .prepare(
-      `SELECT sv.id AS id, c.category AS category, COUNT(*) AS n FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id JOIN cards c ON c.id = sc.card_id
-       WHERE sv.show_id = ? AND sv.removed_at = '' AND sc.status IN ('available','reserved') GROUP BY sv.id, c.category ORDER BY n DESC, c.category`,
-    )
-    .all(show.id) as { id: number; category: string; n: number }[];
+  const rows = kept<{ id: number; category: string; n: number }>(
+    `SELECT sv.id AS id, c.category AS category, COUNT(*) AS n FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id JOIN cards c ON c.id = sc.card_id
+     WHERE sv.show_id = ? AND sv.removed_at = '' AND sc.status IN ('available','reserved') GROUP BY sv.id, c.category ORDER BY n DESC, c.category`,
+    show.id,
+  );
   const main = new Map<number, string>();
   for (const r of rows) if (!main.has(r.id)) main.set(r.id, pretty(r.category));
   const tables = new Map<string, { label: string; tables: number }>();
@@ -131,6 +132,11 @@ function mayDraw(now: number): boolean {
   return true;
 }
 
+function roomForOne(db: ReturnType<typeof getDb>): boolean {
+  const last = db.prepare("SELECT at FROM link_pictures ORDER BY at DESC LIMIT 1 OFFSET ?").get(MAX_LINK_PICTURES - 1) as { at: string } | undefined;
+  return !last || Date.now() - Date.parse(last.at) > KEPT_AT_LEAST_MS;
+}
+
 /** Null: nothing to show (any more), or too much to draw just now. */
 export function linkPicture(kind: PreviewKind, id: number): { png: Uint8Array<ArrayBuffer>; tag: string } | null {
   const db = getDb(), key = `${kind}:${id}`;
@@ -146,6 +152,9 @@ export function linkPicture(kind: PreviewKind, id: number): { png: Uint8Array<Ar
   const { width, height } = SIZES.link, raster = new Raster(width, height);
   p.draw(raster);
   const file = png(raster.pixels, width, height);
+  // Storing one costs up to a dozen written rows, and somebody who walks through every card would use up the day's share. So with the
+  // table full of pictures from the last hours, another card's is drawn and not kept.
+  if (!had && !roomForOne(db)) return { png: file, tag: facts };
   db.prepare("INSERT OR REPLACE INTO link_pictures (key, show_id, show_vendor_id, show_card_id, facts, png, at) VALUES (?, ?, ?, ?, ?, ?, ?)")
     .run(key, p.show_id, p.show_vendor_id, p.show_card_id, facts, Buffer.from(file).toString("base64"), nowIso());
   db.prepare("DELETE FROM link_pictures WHERE key NOT IN (SELECT key FROM link_pictures ORDER BY at DESC LIMIT ?)").run(MAX_LINK_PICTURES);
@@ -157,10 +166,10 @@ export function pictureVersion(kind: PreviewKind, id: number): string {
   const from = "show_vendors sv JOIN shows s ON s.id = sv.show_id JOIN users u ON u.id = sv.user_id";
   const cols = "sv.booth, u.name AS vendor, s.name AS show, s.starts_on, s.ends_on, s.city, s.region";
   const row = kind === "show"
-    ? getDb().prepare(
+    ? kept(
         `SELECT s.name, s.starts_on, s.ends_on, s.city, s.region, (SELECT COUNT(*) FROM show_vendors sv WHERE sv.show_id = s.id AND sv.removed_at = '') AS vendors,
            (SELECT COUNT(*) FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE sv.show_id = s.id AND sv.removed_at = '' AND sc.status IN ('available','reserved')) AS cards,
-           (SELECT updated_at FROM show_maps m WHERE m.show_id = s.id) AS map FROM shows s WHERE s.id = ?`).get(id)
+           (SELECT updated_at FROM show_maps m WHERE m.show_id = s.id) AS map FROM shows s WHERE s.id = ?`, id)[0]
     : kind === "case"
       ? getDb().prepare(
           `SELECT ${cols}, (SELECT MAX(id) FROM post_pictures p WHERE p.show_vendor_id = sv.id AND p.shared = 1) AS post,

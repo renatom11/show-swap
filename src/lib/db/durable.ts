@@ -1,6 +1,7 @@
 // The database on Cloudflare: a better-sqlite3 look-alike over a Durable Object's own SQLite storage, which is
 // synchronous too, so the data layer runs unchanged. Only what the application uses is implemented.
 // Limits there, unlike local SQLite: 100 bound values per statement, 50-byte LIKE patterns, no custom functions.
+import { watchWrites } from "./kept";
 import { setUpDb, type Db, type DbStatement } from "./setup";
 
 type Value = string | number | null;
@@ -24,11 +25,12 @@ function bind(sql: string, args: unknown[]): [string, Value[]] {
 }
 
 export function durableDb(storage: DurableStorage): Db {
+  let open = 0; // transactions, one inside the other
   const rows = (sql: string, args: unknown[]): Row[] => {
     const [query, values] = bind(sql, args);
     return storage.sql.exec(query, ...values).toArray();
   };
-  return {
+  const db: Db = {
     prepare(sql: string): DbStatement & { pluck(): DbStatement } {
       const first = (r: Row) => Object.values(r)[0];
       const run: DbStatement["run"] = (...args) => {
@@ -48,9 +50,14 @@ export function durableDb(storage: DurableStorage): Db {
         }),
       };
     },
-    transaction: (fn) => () => storage.transactionSync(fn),
+    transaction: (fn) => () => {
+      open++;
+      try { return storage.transactionSync(fn); } finally { open--; }
+    },
     exec: (sql) => { storage.sql.exec(sql); },
   };
+  watchWrites(db, () => open > 0);
+  return db;
 }
 
 /** Make this storage what getDb() returns. The Durable Object calls it before serving anything. */

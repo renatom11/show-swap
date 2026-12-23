@@ -55,6 +55,12 @@ function here(userId: number, showId: number): { show: Show; reg: ShowVendor } {
   if (!reg) throw new NotAllowedError("You are not a vendor at this show");
   return { show, reg };
 }
+/** The same for what others hear of. */
+function open(userId: number, showId: number): ReturnType<typeof here> {
+  const at = here(userId, showId);
+  if (at.reg.removed_at) throw new NotAllowedError("Your case at this show was taken down");
+  return at;
+}
 
 // ---------------------------------------------------------------- who has it
 
@@ -129,7 +135,7 @@ function answerFor(userId: number, showId: number, q: string, at: Clock): RoomAn
 /** Counts it as asked, unless the vendor may have been looking for a card of their own: then only what they say themselves counts. */
 export function askedAtTable(userId: number, showId: number, text: string, at: Clock = new Date()): boolean {
   assertActive(userId);
-  here(userId, showId);
+  open(userId, showId);
   const q = askedFor(text);
   const own = (words: string) => {
     const t = tokenClauses(words, "c");
@@ -161,7 +167,7 @@ function tell(from: { id: number; name: string; booth: string }, to: { id: numbe
 /** The vendor showed somebody the way and they left. Returns false when it changes nothing (a tap that came twice, or too many). */
 export function sendOver(userId: number, showId: number, input: SendInput, now: Clock = new Date()): boolean {
   assertActive(userId);
-  const { show, reg } = here(userId, showId);
+  const { show, reg } = open(userId, showId);
   const key = String(input.key ?? "").slice(0, 60);
   if (!key) throw new ValidationError("That could not be read");
   const late = Math.max(0, Number(input.ageMs) || 0);

@@ -35,6 +35,15 @@ const send = (from: V, card: number, when = noon, key = `k${++n}`) => sendOver(f
 const names = (v: V, q: string, when = noon) => whoHasIt(v.user.id, show.id, q, when).booths.map((x) => x.vendor);
 const alerts = (v: V) => listNotifications(v.user.id).filter((x) => x.kind === "sent").map((x) => x.text);
 
+describe("a vendor whose case was taken down", () => {
+  it("sends nobody, and counts nothing", () => {
+    getDb().prepare("UPDATE show_vendors SET removed_at = 'x' WHERE id = ?").run(me.at);
+    expect(() => send(me, a.id.Lugia)).toThrow("taken down");
+    expect(() => askedAtTable(me.user.id, show.id, "mewtwo", noon)).toThrow("taken down");
+    expect(alerts(a)).toEqual([]);
+  });
+});
+
 describe("who has it", () => {
   it("is for vendors of the show, and never names their own table", () => {
     expect(() => whoHasIt(makeUser().id, show.id, "lugia", noon)).toThrow("not a vendor");

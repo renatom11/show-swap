@@ -15,12 +15,13 @@ const words = (s: string) => new Set(s.split(" "));
 
 /** Also dropped when grouping: "charizard base set" and "pokemon charizard base" are the same question. */
 const SAME_ANYWAY = words("set tcg pokemon single singles");
-const SAME_AS: Record<string, string> = {
+// Maps: "constructor" is in every plain object.
+const SAME_AS = new Map(Object.entries({
   first: "1st", holographic: "holo", hologram: "holo", holofoil: "holo", autograph: "auto", autographed: "auto", ed: "edition",
-};
+}));
 
 /** The same for counting, and left as typed for reading. */
-const SAME_KEY: Record<string, string> = { rc: "rookie", rcs: "rookie", rookies: "rookie" };
+const SAME_KEY = new Map(Object.entries({ rc: "rookie", rcs: "rookie", rookies: "rookie" }));
 
 /** Questions about the building. */
 const VENUE = words("wifi password bathroom bathrooms restroom restrooms toilet toilets parking atm ticket tickets entrance exit hours directions refund");
@@ -52,14 +53,14 @@ export function parseAsk(raw: string): Ask | null {
   if (typed.length > MAX_ASK_WORDS || typed.some((t) => ABUSE.has(t) || VENUE.has(t))) return null;
   const kept = typed
     // "psa10" is "psa 10".
-    .flatMap((t) => /^(psa|bgs|cgc|sgc)(\d+(?:\.\d+)?)$/.exec(t)?.slice(1) ?? [SAME_AS[t] ?? t])
+    .flatMap((t) => /^(psa|bgs|cgc|sgc)(\d+(?:\.\d+)?)$/.exec(t)?.slice(1) ?? [SAME_AS.get(t) ?? t])
     .filter((t) => !POLITE.has(t) && !SAME_ANYWAY.has(t));
   // "zard", "リザードン" and "charizard" are one question, by its proper name. Too many words to be searched for stay as typed.
   const proper = [...new Set(properWords(kept))];
   const unique = proper.length > MOST_SEARCHED ? [...new Set(kept)] : proper;
   const text = unique.join(" ");
   if (!text || isVagueWant(text)) return null;
-  return { key: [...new Set(unique.map((t) => SAME_KEY[t] ?? t))].sort().join(" "), words: text };
+  return { key: [...new Set(unique.map((t) => SAME_KEY.get(t) ?? t))].sort().join(" "), words: text };
 }
 
 /** The search text without "looking for", "please", "card": words a search would hunt for on the card itself, in vain. */

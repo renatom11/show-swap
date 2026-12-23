@@ -1,6 +1,6 @@
 // Which holes in somebody's sets can be filled at a show, and at whose booth; and the other way round, for vendors, how many
 // of their cards several set builders are missing. walk.ts calls into this file, so nothing here may import it.
-import { getDb } from "@/lib/db";
+import { getDb, kept } from "@/lib/db";
 import { fitsPrinting } from "@/lib/sets/identify";
 import { compareSlots, slotLabel } from "@/lib/sets/checklist";
 import { isNoBooth } from "@/lib/floormap";
@@ -27,12 +27,11 @@ interface Hit { vendor_id: number; status: string; show_id: number; show_card_id
 
 /** Show cards somebody holds for themselves: a held card is still one they could walk away with, and nobody else could. "<show card>:<person>". */
 export function holdsAt(showIds: readonly number[]): Set<string> {
-  const rows = getDb()
-    .prepare(
-      `SELECT r.show_card_id AS card, r.requester_id AS who FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id JOIN reservations r ON r.show_card_id = sc.id
-       WHERE sv.show_id IN (SELECT value FROM json_each(?)) AND sc.status = 'reserved' AND r.status = 'confirmed'`,
-    )
-    .all(JSON.stringify(showIds)) as { card: number; who: number }[];
+  const rows = kept(
+    `SELECT r.show_card_id AS card, r.requester_id AS who FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id JOIN reservations r ON r.show_card_id = sc.id
+     WHERE sv.show_id IN (SELECT value FROM json_each(?)) AND sc.status = 'reserved' AND r.status = 'confirmed'`,
+    JSON.stringify(showIds),
+  ) as { card: number; who: number }[];
   return new Set(rows.map((r) => `${r.card}:${r.who}`));
 }
 
@@ -260,5 +259,5 @@ export function cardsBuildersMiss(vendorId: number, showId: number): BuilderCard
 /** Everybody (user ids) who has done something that says they will be at this show. For the data layer only: never show it to anyone. */
 export function comingTo(showId: number): number[] {
   // One query each: Cloudflare's SQLite refuses a UNION of more than five.
-  return [...new Set(COMING.flatMap((sql) => (getDb().prepare(sql).all(showId) as { user_id: number }[]).map((r) => r.user_id)))];
+  return [...new Set(COMING.flatMap((sql) => kept<{ user_id: number }>(sql, showId).map((r) => r.user_id)))];
 }

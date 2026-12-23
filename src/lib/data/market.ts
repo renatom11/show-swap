@@ -1,7 +1,7 @@
 import { getQuotes, headlineQuote, marketLinks, type MarketLink, type PriceQuote, type PriceSource, type PriceableCard } from "@/lib/pricing";
 import type { CaseEntry } from "@/lib/types";
 import { CASE_SELECT, countShowSearch, searchShow, searchShowIds, type ShowSearch } from "./case";
-import { getDb } from "@/lib/db";
+import { getDb, kept } from "@/lib/db";
 import { chunks, clampLimit, clampOffset, placeholders } from "./util";
 
 /** The one market reference printed next to a card: what it goes for and who says so. Never a vendor's price. */
@@ -85,12 +85,8 @@ const known = new Map<number, { stamp: string; values: MarketValues }>();
 /** Headline values of every card in a show's cases. The stamp changes with the cards, with the quotes, and by itself as quotes run out. */
 function valuesAt(showId: number): MarketValues {
   const db = getDb();
-  const cards = db
-    .prepare("SELECT s.created_at AS show, COUNT(*) AS n, TOTAL(sc.id) AS ids, MAX(c.updated_at) AS printed FROM shows s JOIN show_vendors sv ON sv.show_id = s.id JOIN show_cards sc ON sc.show_vendor_id = sv.id JOIN cards c ON c.id = sc.card_id WHERE s.id = ? AND sv.removed_at = ''")
-    .get(showId) as object;
-  const quotes = db
-    .prepare("SELECT COUNT(*) AS n, TOTAL(p.cents) AS cents, MAX(p.fetched_at) AS at FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id JOIN card_prices p ON p.card_id = sc.card_id WHERE sv.show_id = ? AND sv.removed_at = ''")
-    .get(showId) as object;
+  const cards = kept("SELECT s.created_at AS show, COUNT(*) AS n, TOTAL(sc.id) AS ids, MAX(c.updated_at) AS printed FROM shows s JOIN show_vendors sv ON sv.show_id = s.id JOIN show_cards sc ON sc.show_vendor_id = sv.id JOIN cards c ON c.id = sc.card_id WHERE s.id = ? AND sv.removed_at = ''", showId);
+  const quotes = kept("SELECT COUNT(*) AS n, TOTAL(p.cents) AS cents, MAX(p.fetched_at) AS at FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id JOIN card_prices p ON p.card_id = sc.card_id WHERE sv.show_id = ? AND sv.removed_at = ''", showId);
   const stamp = JSON.stringify([cards, quotes, Math.floor(Date.now() / 300_000)]);
   const old = known.get(showId);
   if (old?.stamp === stamp) return old.values;

@@ -31,6 +31,8 @@ export interface Meant {
 }
 
 const LETTERS = /^[a-z]+$/;
+/** A Map: "constructor" is in every plain object. */
+const SLIPS = new Map(Object.entries(MISSPELLED));
 /** Shorter words have too many neighbours. */
 const SHORTEST = 4;
 /** More guesses than this in one search is a different search. */
@@ -60,20 +62,28 @@ function nearest(typed: string, words: Iterable<string>): { at: number; words: s
 /** On a label or a price tag and in no name. */
 const LABEL = new Set("psa bgs bvg cgc sgc tag hga ace raw gem mint near excellent good poor played graded grade slab nm lp mp hp dmg".split(" "));
 
+/** How a card is kept. Printed on none, and dozens can be there: "raw charizard" is not a search without a result. */
+const KIND = new Set("raw ungraded unslabbed slab slabs slabbed graded single singles loose".split(" "));
+
 /** What was probably meant by a search that found nothing, or null when there is nothing safe to say. */
 export function meantBy(q: string, scope: Scope): Meant | null {
   if (!scope.words.size) return null;
+  const typed = tokenize(q), named = typed.filter((t) => !KIND.has(t));
+  if (named.length && named.length < typed.length && !scope.finds(q)) {
+    const said = named.join(" ");
+    return scope.finds(said) ? { q: said, found: true } : meantBy(said, scope);
+  }
   // "do you have charizard": said to a person, not to a search box.
   const bare = askedFor(q);
   const tokens = tokenize(bare);
   if (!tokens.length) return null;
   if (tokens.length < tokenize(q).length && !scope.finds(q) && scope.finds(bare)) return { q: tokens.join(" "), found: true };
-  const slip = tokens.findIndex((t) => t in MISSPELLED);
+  const slip = tokens.findIndex((t) => SLIPS.has(t));
   const letters = tokens.filter((t) => LETTERS.test(t)).slice(0, 2);
-  const both = MISSPELLED[letters.join(" ")];
+  const both = SLIPS.get(letters.join(" "));
   if (both || slip >= 0) {
     let n = 0;
-    const said = tokens.map((t, i) => (both ? (LETTERS.test(t) && n < 2 ? both.split(" ")[n++] : t) : i === slip ? MISSPELLED[t] : t)).join(" ");
+    const said = tokens.map((t, i) => (both ? (LETTERS.test(t) && n < 2 ? both.split(" ")[n++] : t) : i === slip ? SLIPS.get(t) : t)).join(" ");
     return scope.finds(q) ? null : { q: said, found: scope.finds(said) };
   }
 

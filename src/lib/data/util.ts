@@ -8,7 +8,7 @@ import { saleUndone } from "./handed";
 import { tellHolders } from "./leaving";
 import { rememberLetGo, settleMissing } from "./missing-settle";
 import { settleLoops } from "./loop-settle";
-import { shownWith, touchShown } from "./shown";
+import { isOneOf, shownWith, touchShown } from "./shown";
 
 export const INTENTS: readonly Intent[] = ["for_sale", "for_trade", "sale_or_trade", "pc"];
 export const SOURCES: readonly CardSource[] = ["manual", "collectr", "alt", "cardladder", "rarecandy", "generic"];
@@ -100,8 +100,8 @@ export function tokenClauses(q: string | null | undefined, alias = "c"): { sql: 
 export function shownClauses(q: string | null | undefined, alias = "c"): { sql: string[]; params: string[] } {
   const needles = searchNeedles(q);
   if (!needles?.length) return { sql: needles ? ["0"] : [], params: [] };
-  // The plus keeps SQLite from starting with the list and looking up every case each card is in.
-  return { sql: [`+${alias}.id IN (SELECT value FROM json_each(?))`], params: [JSON.stringify(shownWith([q!]))] };
+  const { sql, params } = isOneOf(alias, shownWith([q!]));
+  return { sql: [sql], params };
 }
 
 export function clampLimit(limit: number | undefined, dflt: number, max = 500): number {

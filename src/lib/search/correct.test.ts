@@ -28,6 +28,13 @@ describe("a slip of the thumb", () => {
     expect(meant("charzard psa 9", c)?.q).toBe("charizard psa 9");
     expect(meant("12345678", card("12345679"))).toBeNull();
   });
+  it("does not say that nobody has it because of a word that is on no card", () => {
+    expect(meant("raw charizard", card("Charizard"))).toEqual({ q: "charizard", found: true });
+    expect(meant("raw charzard", card("Charizard"))).toEqual({ q: "charizard", found: true });
+    expect(meant("psa 9 slabs", card("Charizard psa 9"))).toEqual({ q: "psa 9", found: true });
+    expect(meant("raw power", card("Raw Power"))).toBeNull();
+    expect(meant("slabs", card("Charizard"))).toBeNull();
+  });
   it("does not turn one player into another", () => {
     expect(meant("jordon", card("Michael Jordan"))).toBeNull();
     expect(meant("beth", card("Seth Rollins"))).toBeNull();

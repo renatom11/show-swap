@@ -1,4 +1,4 @@
-import { getDb } from "@/lib/db";
+import { getDb, kept } from "@/lib/db";
 import type { CaseEntry, Show, ShowVendor } from "@/lib/types";
 import { getCase } from "./case";
 import { NotAllowedError, NotFoundError } from "./errors";
@@ -21,13 +21,14 @@ export type VendorSummary = ShowVendor & {
 /** One of my registrations joined with its show. */
 export type MyShow = Show & { show_vendor_id: number; booth: string; blurb: string; card_count: number };
 
-const VENDOR_SELECT = `
-  SELECT sv.*, u.name AS name, u.bio AS bio,
-    (SELECT COUNT(*) FROM show_cards sc WHERE sc.show_vendor_id = sv.id) AS card_count,
-    (SELECT COUNT(*) FROM show_cards sc WHERE sc.show_vendor_id = sv.id AND sc.location = 'on_floor') AS on_floor_count,
-    (SELECT COUNT(*) FROM show_cards sc WHERE sc.show_vendor_id = sv.id AND sc.location = 'behind_case') AS behind_case_count,
-    (SELECT COUNT(*) FROM show_cards sc WHERE sc.show_vendor_id = sv.id AND sc.location = 'off_site') AS off_site_count
-  FROM show_vendors sv JOIN users u ON u.id = sv.user_id`;
+/** The case is gone through once for all four counts. */
+const vendorSelect = (where: string) => `
+  SELECT sv.*, u.name AS name, u.bio AS bio, COUNT(sc.id) AS card_count,
+    COUNT(CASE sc.location WHEN 'on_floor' THEN 1 END) AS on_floor_count,
+    COUNT(CASE sc.location WHEN 'behind_case' THEN 1 END) AS behind_case_count,
+    COUNT(CASE sc.location WHEN 'off_site' THEN 1 END) AS off_site_count
+  FROM show_vendors sv JOIN users u ON u.id = sv.user_id LEFT JOIN show_cards sc ON sc.show_vendor_id = sv.id
+  WHERE ${where} AND sv.removed_at = '' GROUP BY sv.id`;
 
 /** Register as a vendor for a show. Registering again just updates the booth and blurb (the case is kept). */
 export function registerForShow(userId: number, showId: number, booth = "", blurb = ""): ShowVendor {
@@ -86,13 +87,11 @@ export function listMyShows(userId: number): MyShow[] {
 
 /** Vendors at a show, by booth then name (public). */
 export function listVendors(showId: number): VendorSummary[] {
-  return getDb()
-    .prepare(`${VENDOR_SELECT} WHERE sv.show_id = ? AND sv.removed_at = '' ORDER BY sv.booth COLLATE NOCASE, u.name COLLATE NOCASE`)
-    .all(showId) as VendorSummary[];
+  return kept<VendorSummary>(`${vendorSelect("sv.show_id = ?")} ORDER BY sv.booth COLLATE NOCASE, u.name COLLATE NOCASE`, showId);
 }
 
 export function getVendor(showVendorId: number): VendorSummary | null {
-  return (getDb().prepare(`${VENDOR_SELECT} WHERE sv.id = ? AND sv.removed_at = ''`).get(showVendorId) as VendorSummary | undefined) ?? null;
+  return kept<VendorSummary>(vendorSelect("sv.id = ?"), showVendorId)[0] ?? null;
 }
 
 /** A vendor's public virtual display case for one show. Null when the registration does not exist. */

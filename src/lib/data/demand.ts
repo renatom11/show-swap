@@ -5,7 +5,7 @@
 // - A person counts once per card, however many ways they want it. Searches carry no account, so somebody who searched and
 //   somebody with a want may be the same person: the two crowds are never added up, the larger one counts.
 // - Nothing may be shown of a card that fewer than MIN_PEOPLE different people with some history want (./small-groups), nor which way they want it unless that many do.
-import { getDb } from "@/lib/db";
+import { getDb, kept } from "@/lib/db";
 import { fitsPrinting } from "@/lib/sets/identify";
 import { askersAt } from "./asks";
 import { comingTo } from "./set-room";
@@ -108,13 +108,12 @@ export function unmetDemand<C extends DemandCard>(vendorId: number, showId: numb
     }
   }
 
-  const requests = db
-    .prepare(
-      `SELECT b.user_id AS user_id, c.name AS name, c.set_name AS set_name, c.card_number AS card_number, c.variant AS variant
-       FROM bring_requests b JOIN show_cards sc ON sc.id = b.show_card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id JOIN cards c ON c.id = sc.card_id
-       WHERE sv.show_id = ? AND b.user_id <> ? AND b.status IN ('waiting','staying') ORDER BY b.id`,
-    )
-    .all(showId, vendorId) as (Pick<DemandCard, "name" | "set_name" | "card_number" | "variant"> & { user_id: number })[];
+  const requests = kept(
+    `SELECT b.user_id AS user_id, c.name AS name, c.set_name AS set_name, c.card_number AS card_number, c.variant AS variant
+     FROM bring_requests b JOIN show_cards sc ON sc.id = b.show_card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id JOIN cards c ON c.id = sc.card_id
+     WHERE sv.show_id = ? AND b.user_id <> ? AND b.status IN ('waiting','staying') ORDER BY b.id`,
+    showId, vendorId,
+  ) as (Pick<DemandCard, "name" | "set_name" | "card_number" | "variant"> & { user_id: number })[];
   const known = counted(vendorId, requests.map((r) => r.user_id));
   if (known.size) {
     const byCard = group(cards, sameCardKey), covered = new Set(there.map(sameCardKey));

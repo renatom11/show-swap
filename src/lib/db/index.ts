@@ -1,7 +1,8 @@
 import Database from "better-sqlite3";
 import fs from "node:fs";
 import path from "node:path";
-import { setUpDb } from "./setup";
+import { keptRows, watchWrites } from "./kept";
+import { setUpDb, type Db } from "./setup";
 
 // Single shared connection. DB file path is configurable so tests can use ":memory:" or a temp file.
 // On Cloudflare the Durable Object has already put its own storage here (see ./durable.ts).
@@ -15,6 +16,8 @@ export function getDb(): Database.Database {
     db.pragma("journal_mode = WAL");
     db.pragma("foreign_keys = ON");
     setUpDb(db);
+    const others = db.prepare("PRAGMA data_version").pluck();
+    watchWrites(db as unknown as Db, () => db.inTransaction, () => others.get());
     keepStatements(db);
     g.__showswapDb = db;
   }
@@ -41,6 +44,11 @@ function keepStatements(db: Database.Database): void {
     kept.set(sql, s);
     return s;
   }) as typeof db.prepare;
+}
+
+/** For a query that reads much, answers little and is asked again and again: see ./kept.ts. */
+export function kept<T>(sql: string, ...params: (string | number | null)[]): T[] {
+  return keptRows(getDb() as unknown as Db, sql, ...params) as T[];
 }
 
 /** Test helper: drop the cached connection so the next getDb() opens a fresh one. */

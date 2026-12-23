@@ -90,6 +90,21 @@ describe("search text", () => {
     installDurableDb(storage(raw));
     expect(found("espeon neo psa 10")).toBe(1);
   });
+  it("does not go through every card again at the next start", () => {
+    const u = makeUser();
+    const ids = saveImport(u.id, "generic", ["Umbreon", "Espeon"].map((name) => imported({ name, dedupe_key: name }))).cardIds;
+    const start = () => {
+      const s = storage(raw), asked: string[] = [];
+      installDurableDb({ ...s, sql: { exec: (sql, ...b) => { asked.push(sql); return s.sql.exec(sql, ...b); } } });
+      return asked.filter((q) => /^SELECT c\.\* FROM cards c WHERE NOT EXISTS/.test(q)).length;
+    };
+    start();
+    expect(start()).toBe(0);
+    // Written by code that does not know of the marker.
+    raw.prepare("DELETE FROM card_slots WHERE card_id = ?").run(Math.max(...ids));
+    expect(start()).toBe(2);
+    expect(start()).toBe(0);
+  });
 });
 
 describe("demo on Cloudflare", () => {

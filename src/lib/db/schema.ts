@@ -1170,6 +1170,11 @@ CREATE INDEX IF NOT EXISTS link_pictures_show ON link_pictures(show_id);
 CREATE INDEX IF NOT EXISTS link_pictures_vendor ON link_pictures(show_vendor_id);
 CREATE INDEX IF NOT EXISTS link_pictures_card ON link_pictures(show_card_id);
 CREATE INDEX IF NOT EXISTS link_pictures_at ON link_pictures(at);
+-- What a start has already seen to in this database (setUpDb), so that the next one does not go through every card again.
+CREATE TABLE IF NOT EXISTS db_state (
+  key   TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
 -- How a vendor's boxes, rows and binders are sorted (src/lib/data/boxes.ts). One row for each vendor who has said so; where a card lies
 -- is worked out from it and never stored.
 CREATE TABLE IF NOT EXISTS box_plans (

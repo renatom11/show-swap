@@ -9,7 +9,7 @@
 //   secret number decides, so that adding accounts of one's own does not count the others.
 // - The organizer reads afterwards which rows routes went to and when aisles were full (whereTheCrowdGoes): rows, never vendors.
 import { createHmac } from "node:crypto";
-import { getDb } from "@/lib/db";
+import { getDb, kept } from "@/lib/db";
 import { MIN_WALKERS, Ledger, areasOf, costsFor, levelOf, levels, present, type Areas, type CrowdLevel, type Walker } from "@/lib/crowd";
 import { MIN_CASES, busyLines, layoutLines, movedLine, type Jam, type RowFacts } from "@/lib/crowd/words";
 import { boothIndex, matchBooths, rowOf, type BoothIndex, type FloorMap } from "@/lib/floormap";
@@ -329,12 +329,11 @@ export function whereTheCrowdGoes(userId: number, showId: number, at: Clock = ne
   // Person -> vendors on their route. Only people who set off, whatever became of the rest of it.
   const routes = new Map<number, Set<number>>();
   for (const r of db.prepare("SELECT user_id AS id FROM walks WHERE show_id = ?").all(showId) as { id: number }[]) routes.set(r.id, new Set());
-  const done = db
-    .prepare(
-      `SELECT DISTINCT w.user_id AS id, sc.show_vendor_id AS at, w.done_at AS done FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id
-       JOIN walk_cards w ON w.show_card_id = sc.id WHERE sv.show_id = ? AND w.done_at IS NOT NULL`,
-    )
-    .all(showId) as { id: number; at: number; done: string }[];
+  const done = kept(
+    `SELECT DISTINCT w.user_id AS id, sc.show_vendor_id AS at, w.done_at AS done FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id
+     JOIN walk_cards w ON w.show_card_id = sc.id WHERE sv.show_id = ? AND w.done_at IS NOT NULL`,
+    showId,
+  ) as { id: number; at: number; done: string }[];
   for (const r of done) routes.get(r.id)?.add(r.at);
   for (const r of db.prepare("SELECT DISTINCT user_id AS id, show_vendor_id AS at FROM walk_seen WHERE show_id = ?").all(showId) as { id: number; at: number }[]) routes.get(r.id)?.add(r.at);
   // One stop is one person at one table in one hour, however many cards they saw there.

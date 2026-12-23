@@ -6,7 +6,7 @@
 //   counts from three people on (./demand). The vendor reads how many, never who.
 // - A card that somebody holds, that belongs to a lot, stays home or is being looked for as missing is not in it.
 import { randomBytes } from "node:crypto";
-import { getDb } from "@/lib/db";
+import { getDb, kept } from "@/lib/db";
 import { cardTitle, showPhase, type Clock } from "@/lib/format";
 import { isNoBooth, boothIndex, matchBooths, type FloorMap } from "@/lib/floormap";
 import type { PlanMap } from "@/lib/post-art/sheet";
@@ -55,12 +55,11 @@ function weighed(vendorId: number, showId: number, showVendorId: number, demand:
   const missing = noticesForCards(vendorId, rows.map((r) => r.card_id));
   if (missing.size) rows = rows.filter((r) => !missing.has(r.card_id));
   if (!rows.length) return [];
-  const others = getDb()
-    .prepare(
-      `SELECT c.name AS name, c.set_name AS set_name, c.card_number AS card_number, c.variant AS variant, sv.id AS at FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id
-       JOIN cards c ON c.id = sc.card_id WHERE sv.show_id = ? AND sv.id <> ? AND sv.removed_at = '' AND sc.status IN ('available','reserved')`,
-    )
-    .all(showId, showVendorId) as (Pick<DemandCard, "name" | "set_name" | "card_number" | "variant"> & { at: number })[];
+  const others = kept(
+    `SELECT c.name AS name, c.set_name AS set_name, c.card_number AS card_number, c.variant AS variant, sv.id AS at FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id
+     JOIN cards c ON c.id = sc.card_id WHERE sv.show_id = ? AND sv.id <> ? AND sv.removed_at = '' AND sc.status IN ('available','reserved')`,
+    showId, showVendorId,
+  ) as (Pick<DemandCard, "name" | "set_name" | "card_number" | "variant"> & { at: number })[];
   const enough = new Set(others.map((o) => o.at)).size >= ENOUGH_CASES;
   const there = new Set(others.map(sameCardKey)), names = new Set(others.map((o) => normalizeText(o.name)));
   const own = new Map<string, number>();

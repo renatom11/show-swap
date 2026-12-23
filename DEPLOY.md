@@ -162,6 +162,10 @@ Commit the change, or the next clean checkout goes back to the old name.
 The free plan allows 100,000 written rows a day, and a fresh demo writes about
 44,000. Reset it once a day at most, or the site stops until the next day.
 
+It also allows 5 million rows read a day. A show page of the big demo reads
+about 70,000 rows the first time after the server has slept or a case has
+changed, and about 1,000 after that (`src/lib/db/kept.ts`).
+
 ## Try it on your own computer first
 
 This runs the real Cloudflare runtime locally at http://localhost:8787:

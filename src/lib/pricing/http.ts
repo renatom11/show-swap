@@ -45,6 +45,9 @@ export class HttpError extends Error {
   }
 }
 
+/** The host was left alone, so nothing was learned about the card. */
+export class NotAskedError extends HttpError {}
+
 function stateOf(host: Host): HostState {
   let s = hosts.get(host);
   if (!s) hosts.set(host, (s = { nextAt: 0, dayStart: 0, count: 0, failures: 0, closedUntil: 0 }));
@@ -56,12 +59,12 @@ async function takeTurn(host: Host): Promise<HostState> {
   const s = stateOf(host);
   const policy = POLICY[host];
   const check = () => {
-    if (Date.now() < s.closedUntil) throw new HttpError(`${host} is resting after repeated failures`, 0);
+    if (Date.now() < s.closedUntil) throw new NotAskedError(`${host} is resting after repeated failures`, 0);
   };
   check();
   const now = Date.now();
   if (now - s.dayStart >= DAY_MS) { s.dayStart = now; s.count = 0; }
-  if (s.count >= policy.perDay) throw new HttpError(`${host} daily allowance used up`, 0);
+  if (s.count >= policy.perDay) throw new NotAskedError(`${host} daily allowance used up`, 0);
   s.count += 1;
   if (fetcher) return s; // no pacing against a replaced network
   const at = Math.max(now, s.nextAt);

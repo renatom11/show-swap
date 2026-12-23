@@ -3,7 +3,7 @@
 //
 // The page asks about every show at once, and the alert about every person at once, so nothing here goes show by show or person by
 // person: what the shows hold is read once (Rooms) and everybody is matched against that.
-import { getDb } from "@/lib/db";
+import { getDb, kept } from "@/lib/db";
 import { formatDateRange, showPhase, showToday, type Clock } from "@/lib/format";
 import { portrait, traitsOf, type TasteCard } from "@/lib/taste";
 import type { Show, Want } from "@/lib/types";
@@ -272,9 +272,7 @@ export function sweepWorth(showId: number, at: Clock = new Date()): number {
   if (!show || showPhase(show, at) !== "upcoming") return 0;
   const db = getDb(), key = worthKey(show), began = Date.now();
   if (began < (rest.get(key) ?? 0)) return 0;
-  const cases = db
-    .prepare("SELECT COUNT(DISTINCT sv.id) AS posted, COUNT(*) AS cards, COALESCE(MAX(sc.id), 0) AS newest, COALESCE(MAX(sc.updated_at), '') AS changed FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id WHERE sv.show_id = ? AND sv.removed_at = ''")
-    .get(showId) as { posted: number; cards: number; newest: number; changed: string };
+  const [cases] = kept<{ posted: number; cards: number; newest: number; changed: string }>("SELECT COUNT(DISTINCT sv.id) AS posted, COUNT(*) AS cards, COALESCE(MAX(sc.id), 0) AS newest, COALESCE(MAX(sc.updated_at), '') AS changed FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id WHERE sv.show_id = ? AND sv.removed_at = ''", showId);
   const looks = Object.values(cases).join("|");
   if (swept.get(key) === looks) {
     if (cases.cards > MANY) rest.set(key, began + CHECK_MS);

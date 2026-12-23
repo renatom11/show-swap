@@ -1,7 +1,7 @@
 // The PC trail: the personal collection cards that are in the room at a show, as exhibits in the order you would walk
 // them, each with a few words from its owner. Nothing about the trail is stored but those words: a card joins it when its
 // owner brings it, and leaves when they take it home. The stamps people collect on it are in ./stamps.
-import { getDb } from "@/lib/db";
+import { getDb, kept } from "@/lib/db";
 import { boothIndex, isNoBooth, matchBooths } from "@/lib/floormap";
 import { planRoute } from "@/lib/route";
 import type { Clock } from "@/lib/format";
@@ -61,14 +61,11 @@ export function getTrail(showId: number): Exhibit[] {
 
 /** For the one line on the show page. */
 export function countTrail(showId: number): number {
-  return (
-    getDb()
-      .prepare(
-        `SELECT COUNT(*) AS n FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id JOIN cards c ON c.id = sc.card_id
-         WHERE sv.show_id = ? AND sv.removed_at = '' AND ${ON_TRAIL}`,
-      )
-      .get(showId) as { n: number }
-  ).n;
+  return kept<{ n: number }>(
+    `SELECT COUNT(*) AS n FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id JOIN cards c ON c.id = sc.card_id
+     WHERE sv.show_id = ? AND sv.removed_at = '' AND ${ON_TRAIL}`,
+    showId,
+  )[0].n;
 }
 
 export function onTrail(e: Pick<CaseEntry, "intent" | "status" | "location">): boolean {

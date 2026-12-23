@@ -417,7 +417,7 @@ export function sweepLastCall(showId: number, at: Clock = new Date()): number {
   if (!doors || !isLastStretch(doors)) return 0;
   const db = getDb();
   const newest = db
-    .prepare("SELECT MAX(l.called_at) AS at FROM last_calls l JOIN show_cards sc ON sc.id = l.show_card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE sv.show_id = ? AND (l.day = ? OR ? = 1)")
+    .prepare("SELECT MAX(l.called_at) AS at FROM last_calls l CROSS JOIN show_cards sc ON sc.id = l.show_card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE sv.show_id = ? AND (l.day = ? OR ? = 1)")
     .get(showId, doors.day, Number(doors.demo)) as { at: string | null };
   if (!newest.at) return 0;
   const now = (at instanceof Date ? at : new Date(at)).toISOString();

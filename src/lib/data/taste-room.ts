@@ -2,7 +2,7 @@
 // anybody can ask for it, signed in or not. So it is kept in memory for the shows asked about last. What may never be out of date
 // is read every time: which cards are there. A sold card is gone from the next answer and a new one is in it.
 // Only the statistics ("so many Charizards here") may lag, by one card in fifty, and prices by a few minutes.
-import { getDb } from "@/lib/db";
+import { getDb, kept as keptRows } from "@/lib/db";
 import { dealDeck, indexCards, isProduct, sameDesign, type CardIndex, type TasteCard } from "@/lib/taste";
 import type { CardLocation, Intent, ShowCardStatus } from "@/lib/types";
 import { marketValues } from "./market";
@@ -64,9 +64,7 @@ export class Room {
       moved = rows.length;
       this.pricedAt = now;
     } else {
-      const live = db
-        .prepare("SELECT sc.id AS id, sc.card_id AS card_id, c.updated_at AS updated_at, sc.location AS location, sc.status AS status FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id JOIN cards c ON c.id = sc.card_id WHERE sv.show_id = ? AND sv.removed_at = ''")
-        .all(this.showId) as Live[];
+      const live = keptRows<Live>("SELECT sc.id AS id, sc.card_id AS card_id, c.updated_at AS updated_at, sc.location AS location, sc.status AS status FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id JOIN cards c ON c.id = sc.card_id WHERE sv.show_id = ? AND sv.removed_at = ''", this.showId);
       const fresh: number[] = [];
       const seen = new Set<number>();
       for (const r of live) {

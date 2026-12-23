@@ -4,7 +4,7 @@
 // for FRESH_MS nothing is read at all, after that a few aggregates say whether anything changed, and only what did is
 // built again. Nothing is stored, so there is nothing to keep in step with writes elsewhere.
 import { createHash } from "node:crypto";
-import { getDb } from "@/lib/db";
+import { getDb, kept } from "@/lib/db";
 import { showPhase, showToday, type Clock } from "@/lib/format";
 import { CARD_PARTS, MINE_VERSION, VALUE_PARTS, bucketOf, joinUpdate, makeToken, packCards, packHall, packLive, packValues, partsToSend, type PocketMine, type PocketRow, type PocketValue, type PocketVendor } from "@/lib/pocket/format";
 import { getQuotes, headlineQuote } from "@/lib/pricing";
@@ -60,12 +60,8 @@ type Row = PocketRow & { card_id: number };
 function build(show: Show, old: Built | undefined, now: number): Built {
   const db = getDb();
   // Which cards there are and what is printed on them; where they are; what they go for. Quotes also run out with time.
-  const s = db
-    .prepare(`SELECT COUNT(*) AS n, TOTAL(sc.id) AS ids, MAX(c.updated_at) AS printed, MAX(sc.updated_at) AS moved ${FROM}`)
-    .get(show.id) as { n: number; ids: number; printed: string | null; moved: string | null };
-  const p = db
-    .prepare("SELECT COUNT(*) AS n, MAX(p.fetched_at) AS at FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id JOIN card_prices p ON p.card_id = sc.card_id WHERE sv.show_id = ? AND sv.removed_at = ''")
-    .get(show.id) as { n: number; at: string | null };
+  const [s] = kept<{ n: number; ids: number; printed: string | null; moved: string | null }>(`SELECT COUNT(*) AS n, TOTAL(sc.id) AS ids, MAX(c.updated_at) AS printed, MAX(sc.updated_at) AS moved ${FROM}`, show.id);
+  const [p] = kept<{ n: number; at: string | null }>("SELECT COUNT(*) AS n, MAX(p.fetched_at) AS at FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id JOIN card_prices p ON p.card_id = sc.card_id WHERE sv.show_id = ? AND sv.removed_at = ''", show.id);
   const cardStamp = `${s.n}|${s.ids}|${s.printed}`;
   const liveStamp = `${cardStamp}|${s.moved}`;
   const valueStamp = `${cardStamp}|${p.n}|${p.at}|${Math.floor(now / HOUR_MS)}`;

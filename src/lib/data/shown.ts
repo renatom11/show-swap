@@ -172,6 +172,11 @@ export function shownWith(queries: readonly string[]): number[] {
   for (const q of new Set(queries)) for (const id of matching(s, q)) out.add(id);
   return [...out];
 }
+/** From this many cards on, going through the whole show is less work than looking up every case each of them is in. */
+const FEW = 1000;
+/** SQL: `alias`.id is one of these, for a query that joins show_cards. The plus makes SQLite go through the cases and not start with the list. */
+export const isOneOf = (alias: string, ids: readonly number[]): { sql: string; params: string[] } =>
+  ({ sql: `${ids.length > FEW ? "+" : ""}${alias}.id IN (SELECT value FROM json_each(?))`, params: [JSON.stringify(ids)] });
 /** The same for many searches one by one, as of now: do not keep it. */
 export function shownLookup(): (query: string) => Int32Array {
   const s = fresh();

@@ -6,7 +6,7 @@ import type { Card, CardLocation, Intent, Show, Want } from "@/lib/types";
 import { searchNeedles } from "@/lib/search/match";
 import type { Way } from "@/lib/search/meaning";
 import { notify, rowKey } from "./notifications";
-import { shownLookup, shownWith } from "./shown";
+import { isOneOf, shownLookup, shownWith } from "./shown";
 import { chunks, placeholders, tx } from "./util";
 
 /** What matching needs to know about a card. `text` is its card_search row. */
@@ -110,8 +110,7 @@ export function caseMatcher<C extends Omit<MatchableCard, "text"> & { card_id: n
 
 /** SQL, for cards `c` that are in a case: only those one of these wants means by its words. caseMatcher says which. */
 export function meantBy(wants: readonly Pick<WantCriteria, "query">[]): { sql: string; params: string[] } {
-  // The plus keeps SQLite from looking up every pair of case and card instead.
-  return { sql: "+c.id IN (SELECT value FROM json_each(?))", params: [JSON.stringify(shownWith(wants.map((w) => w.query)))] };
+  return isOneOf("c", shownWith(wants.map((w) => w.query)));
 }
 
 /** Everyone else's active wants that count at this show. */

@@ -1,7 +1,7 @@
 // "What now?": gathers what one person could do at one show and lets src/lib/what-now decide what comes first. Only facts are
 // collected here, each with one query or from the walk, which has worked most of them out already. Nothing is stored but what
 // they said "Not now" to.
-import { getDb } from "@/lib/db";
+import { getDb, kept } from "@/lib/db";
 import { LOOK_MINUTES } from "@/lib/eyes/items";
 import { boothIndex, isNoBooth, matchBooths } from "@/lib/floormap";
 import { formatDateRange, showPhase, showToday, type Clock } from "@/lib/format";
@@ -195,13 +195,11 @@ function leftAtHome(userId: number, show: Show): Fact[] {
 function justOut(cards: readonly number[], now: number): Map<number, number> {
   if (!cards.length) return new Map();
   const rows = getDb()
-    .prepare(
-      `SELECT sc.id, sc.added_at, (SELECT MIN(o.added_at) FROM show_cards o WHERE o.show_vendor_id = sc.show_vendor_id) AS first
-       FROM show_cards sc WHERE sc.id IN (SELECT value FROM json_each(?)) AND sc.added_at > ?`,
-    )
-    .all(JSON.stringify(cards), new Date(now - FRESH_MINUTES * 60_000).toISOString()) as { id: number; added_at: string; first: string }[];
+    .prepare("SELECT id, added_at, show_vendor_id AS at FROM show_cards WHERE id IN (SELECT value FROM json_each(?)) AND added_at > ?")
+    .all(JSON.stringify(cards), new Date(now - FRESH_MINUTES * 60_000).toISOString()) as { id: number; added_at: string; at: number }[];
+  const firsts = new Map([...new Set(rows.map((r) => r.at))].map((at) => [at, kept<{ first: string }>("SELECT MIN(added_at) AS first FROM show_cards WHERE show_vendor_id = ?", at)[0].first]));
   // An empty "first" is a card from before this was written down: older than any other.
-  return new Map(rows.filter((r) => !r.first || Date.parse(r.added_at) - Date.parse(r.first) >= SETTLED_MINUTES * 60_000).map((r) => [r.id, Math.max(0, (now - Date.parse(r.added_at)) / 60_000)]));
+  return new Map(rows.filter((r) => !firsts.get(r.at) || Date.parse(r.added_at) - Date.parse(firsts.get(r.at)!) >= SETTLED_MINUTES * 60_000).map((r) => [r.id, Math.max(0, (now - Date.parse(r.added_at)) / 60_000)]));
 }
 
 /** The walk, as things to do: what is promised, what is on last call, what is new, and the next booths. */

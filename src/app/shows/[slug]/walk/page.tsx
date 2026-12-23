@@ -58,7 +58,7 @@ export default async function WalkPage({ params }: Props) {
         {top}
         <h1 className="type-display text-3xl md:text-4xl">Walk my list</h1>
         <p className="mt-3 text-lg">
-          One route past every booth that matters to you: the cards on your want list, what you reserved, the trades you agreed and anything you add on the way.
+          One route past every booth that matters to you: the cards on your want list, what is on hold for you, the trades you agreed and anything you add on the way.
         </p>
         <p className="mt-3 text-muted">It tells you which way to walk, what to ask for at each table and which of your own cards to bring. When something sells, the route changes with it.</p>
         <div className="mt-6 flex flex-wrap gap-3">
@@ -139,7 +139,7 @@ export default async function WalkPage({ params }: Props) {
           <>
           {invite}
           <EmptyState className={invite ? "mt-5" : undefined} title="Nothing to walk to yet" action={<><Button href={ROUTES.wants}>Write a want list</Button><Button href={base} variant="secondary">Search the show</Button></>}>
-            Put the cards you are hunting on your want list and every booth that has one lands here. You can also reserve a card, or tap “Add to my walk” when you search.
+            Put the cards you are hunting on your want list and every booth that has one lands here. You can also ask a vendor to hold a card, or tap “Add to my walk” when you search.
           </EmptyState>
           </>
         )

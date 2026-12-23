@@ -6,6 +6,7 @@ import {
   recordAsk, registerForShow, removeFromCase, requestReservation, saveImport, setLocation, setStatus, startMissing, todayIso, updateRegistration,
 } from "./index";
 import { MAX_POST_LINKS } from "./post";
+import { MAX_LINK_PICTURES } from "./preview";
 import { freshDb, imported, makeUser } from "./testkit";
 
 let org: User, vendor: User, fan: User, show: Show, reg: number;
@@ -136,6 +137,17 @@ describe("pictures for links", () => {
     getDb().prepare("UPDATE shows SET removed_at = 'x' WHERE id = ?").run(show.id);
     expect(linkPicture("show", show.id)).toBeNull();
     expect(rows()).toBe(0);
+  });
+  it("are drawn but not stored for somebody who goes through every card", () => {
+    const db = getDb(), at = (hours: number) => new Date(Date.now() - hours * 3600_000).toISOString();
+    const put = db.prepare("INSERT INTO link_pictures (key, show_id, facts, png, at) VALUES (?, ?, '', '', ?)");
+    for (let i = 0; i < MAX_LINK_PICTURES; i++) put.run(`card:${9000 + i}`, show.id, at(1));
+    expect(linkPicture("card", sc("Lugia"))!.png.length).toBeGreaterThan(100);
+    expect(db.prepare("SELECT 1 FROM link_pictures WHERE key = ?").get(`card:${sc("Lugia")}`)).toBeUndefined();
+    db.prepare("UPDATE link_pictures SET at = ? WHERE key = 'card:9000'").run(at(5));
+    linkPicture("card", sc("Lugia"));
+    expect(db.prepare("SELECT 1 FROM link_pictures WHERE key = ?").get(`card:${sc("Lugia")}`)).toBeDefined();
+    expect(rows()).toBe(MAX_LINK_PICTURES);
   });
   it("the hall counts what is open at that moment, for its organizer", () => {
     expect(hallDesk(org.id, show.id)).toMatchObject({ vendors: 1, cards: 8, kinds: [{ label: "Pokémon", tables: 1 }], names: ["Vintage Vault"] });

@@ -1,7 +1,7 @@
 // "Nothing for charzard. Showing Charizard.": the cards a search is held against when it found nothing (src/lib/search/correct.ts).
 // The words are read from the cards themselves, in the place that was searched, so a word is never corrected to a card that is not
 // there, and nobody learns from a correction what somebody has at home.
-import { getDb } from "@/lib/db";
+import { getDb, kept as keptRows } from "@/lib/db";
 import type { Clock } from "@/lib/format";
 import { meantBy, scopeOf, type Meant, type Scope } from "@/lib/search/correct";
 import { HANDED } from "./handed";
@@ -22,7 +22,7 @@ function wordsAt({ key, from, params, stamp }: Place): Words {
   let mine = kept.get(db);
   if (!mine) kept.set(db, (mine = new Map()));
   const [sql, ...of] = stamp;
-  const { last } = db.prepare(sql).get(...of) as { last: number };
+  const [{ last }] = keptRows<{ last: number }>(sql, ...of);
   const have = mine.get(key);
   if (have && have.stamp === last && Date.now() - have.at < KEPT_MS) return have.words;
   const rows = db.prepare(`SELECT c.name AS name, c.set_name || char(10) || c.variant || char(10) || c.category AS rest ${from}`).all(...params) as { name: string; rest: string }[];
