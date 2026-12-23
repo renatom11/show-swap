@@ -1,0 +1,113 @@
+import Link from "next/link";
+import type { ReactNode } from "react";
+import { IntentBadge, LocationBadge, StatusBadge } from "@/components/badges";
+import { BoothTag } from "@/components/BoothTag";
+import { CardFace } from "@/components/CardFace";
+import { cx } from "@/components/cx";
+import { cardGradeLine, cardSetLine } from "@/components/format";
+import { PriceSticker } from "@/components/PriceSticker";
+import type { Card, CardLocation, ShowCardStatus } from "@/lib/types";
+
+/** Card and CaseEntry rows both fit this. */
+export type CardTileData = Pick<
+  Card,
+  | "name" | "set_name" | "card_number" | "year" | "variant" | "grader" | "grade" | "condition"
+  | "price_cents" | "image_url" | "category" | "intent"
+>;
+export interface CardTileProps {
+  card: CardTileData;
+  location?: CardLocation;
+  /** "available" shows nothing; the others dim the card and show a badge. */
+  status?: ShowCardStatus;
+  vendor_name?: string;
+  booth?: string;
+  /** Makes the whole tile a link. */
+  href?: string;
+  /** Buttons under the details. They stay tappable when href is set. */
+  actions?: ReactNode;
+  className?: string;
+}
+
+function Name({ name, href }: { name: string; href?: string }) {
+  if (!href) return <>{name}</>;
+  return <Link href={href} className="outline-none after:absolute after:inset-0">{name}</Link>;
+}
+const LINKED = "has-[a:focus-visible]:outline-3 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-focus has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-surface";
+
+export function CardTile({ card, location, status = "available", vendor_name, booth, href, actions, className }: CardTileProps) {
+  const gone = status !== "available";
+  // Intent and location no longer mean anything once the card has changed hands.
+  const closed = status === "sold" || status === "traded";
+  const grade = cardGradeLine(card);
+  const setLine = cardSetLine(card);
+  return (
+    <article className={cx("on-surface group relative flex min-w-0 flex-col overflow-hidden rounded-xl border border-line bg-surface", href && LINKED, className)}>
+      <div className="felt relative px-3 pt-3 pb-5">
+        <div className={cx("transition-transform duration-200", gone && "opacity-40 grayscale", href && "group-hover:-translate-y-1")}>
+          <CardFace card={card} />
+        </div>
+        {gone && (
+          <span className="absolute inset-x-0 top-[42%] flex justify-center">
+            <StatusBadge status={status} className="px-3! py-1! text-base! leading-6!" />
+          </span>
+        )}
+        <PriceSticker
+          cents={card.price_cents}
+          intent={card.intent}
+          className={cx("absolute right-2 bottom-1.5 -rotate-2 shadow-md", closed && "line-through")}
+        />
+      </div>
+      <div className="flex flex-1 flex-col gap-2 p-3">
+        <div>
+          <h3 className="type-title line-clamp-2 text-base wrap-break-word"><Name name={card.name} href={href} /></h3>
+          {setLine && <p className="mt-0.5 line-clamp-2 text-sm leading-snug text-muted">{setLine}</p>}
+          {grade && <p className="mt-0.5 text-sm font-bold">{grade}</p>}
+        </div>
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+          {!closed && <IntentBadge intent={card.intent} />}
+          {!closed && location && <LocationBadge location={location} />}
+        </div>
+        {(vendor_name || booth !== undefined) && (
+          <div className="mt-auto flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-line pt-2 text-sm">
+            {booth !== undefined && <BoothTag booth={booth} />}
+            {vendor_name && <span className="min-w-0 truncate">{vendor_name}</span>}
+          </div>
+        )}
+        {actions && <div className="relative z-10 flex flex-wrap gap-2">{actions}</div>}
+      </div>
+    </article>
+  );
+}
+
+export interface CardRowProps extends CardTileProps {
+  /** Before the thumbnail, e.g. a checkbox. */
+  leading?: ReactNode;
+}
+/** One line of a dense list. Use inside <Panel padded={false}><ul className="divide-y divide-line"><li>. */
+export function CardRow({ card, location, status = "available", vendor_name, booth, href, actions, leading, className }: CardRowProps) {
+  const gone = status !== "available";
+  // Intent and location no longer mean anything once the card has changed hands.
+  const closed = status === "sold" || status === "traded";
+  const details = [cardGradeLine(card), cardSetLine(card)].filter(Boolean).join(" · ");
+  return (
+    <div className={cx("relative flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-3 md:px-4", href && `${LINKED} hover:bg-sunken has-[a:focus-visible]:-outline-offset-3`, className)}>
+      {leading && <div className="relative z-10 shrink-0">{leading}</div>}
+      <div className={cx("w-12 shrink-0", gone && "opacity-40 grayscale")}><CardFace card={card} compact /></div>
+      <div className="min-w-0 flex-1">
+        <div className="flex items-start justify-between gap-3">
+          <h3 className="type-title line-clamp-2 min-w-0 text-base wrap-break-word"><Name name={card.name} href={href} /></h3>
+          <PriceSticker cents={card.price_cents} intent={card.intent} size="sm" className={cx("shrink-0", closed && "line-through")} />
+        </div>
+        {details && <p className="line-clamp-2 text-sm leading-snug text-muted">{details}</p>}
+        <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
+          {gone && <StatusBadge status={status} />}
+          {!closed && <IntentBadge intent={card.intent} />}
+          {!closed && location && <LocationBadge location={location} />}
+          {booth !== undefined && <BoothTag booth={booth} />}
+          {vendor_name && <span className="min-w-0 truncate text-sm">{vendor_name}</span>}
+        </div>
+      </div>
+      {actions && <div className="relative z-10 flex w-full flex-wrap gap-2 md:w-auto">{actions}</div>}
+    </div>
+  );
+}

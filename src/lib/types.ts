@@ -1,0 +1,51 @@
+// Row types mirror src/lib/db/schema.sql exactly (snake_case columns).
+export type Intent = "for_sale" | "for_trade" | "sale_or_trade" | "pc";
+export type CardSource = "manual" | "collectr" | "alt" | "cardladder" | "rarecandy" | "generic";
+export type CardLocation = "on_floor" | "behind_case" | "off_site";
+export type ShowCardStatus = "available" | "reserved" | "sold" | "traded";
+export type ReservationStatus = "pending" | "confirmed" | "declined" | "cancelled" | "completed";
+
+export const INTENT_LABEL: Record<Intent, string> = {
+  for_sale: "For sale",
+  for_trade: "For trade",
+  sale_or_trade: "Sale or trade",
+  pc: "Personal collection",
+};
+export const LOCATION_LABEL: Record<CardLocation, string> = {
+  on_floor: "On the floor",
+  behind_case: "At the booth, ask to see",
+  off_site: "Not at the show",
+};
+
+export interface User { id: number; email: string; name: string; bio: string; created_at: string }
+export interface Show {
+  id: number; slug: string; name: string; venue: string; city: string; region: string;
+  starts_on: string; ends_on: string; description: string; organizer_id: number; created_at: string;
+}
+export interface Card {
+  id: number; owner_id: number; name: string; category: string; set_name: string; card_number: string;
+  year: number | null; variant: string; condition: string; grader: string; grade: string; cert_number: string;
+  quantity: number; price_cents: number | null; market_cents: number | null; image_url: string; notes: string;
+  intent: Intent; source: CardSource; external_id: string; dedupe_key: string; created_at: string; updated_at: string;
+}
+export interface CardList { id: number; owner_id: number; name: string; created_at: string }
+export interface ShowVendor { id: number; show_id: number; user_id: number; booth: string; blurb: string; created_at: string }
+export interface ShowCard {
+  id: number; show_vendor_id: number; card_id: number; location: CardLocation; status: ShowCardStatus; updated_at: string;
+}
+export interface Reservation {
+  id: number; show_card_id: number; requester_id: number; note: string; eta: string;
+  status: ReservationStatus; created_at: string; updated_at: string;
+}
+export interface Thread {
+  id: number; show_id: number | null; show_card_id: number | null; starter_id: number; vendor_id: number;
+  created_at: string; updated_at: string;
+}
+export interface Message { id: number; thread_id: number; sender_id: number; body: string; created_at: string; read_at: string | null }
+
+/** A show card joined with its card, vendor and booth: the shape used by the public case and search. */
+export interface CaseEntry extends Card {
+  show_card_id: number; show_id: number; show_vendor_id: number;
+  location: CardLocation; status: ShowCardStatus;
+  vendor_id: number; vendor_name: string; booth: string;
+}

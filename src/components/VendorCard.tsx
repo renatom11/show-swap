@@ -1,0 +1,43 @@
+import Link from "next/link";
+import type { ReactNode } from "react";
+import { BoothTag } from "@/components/BoothTag";
+import { cx } from "@/components/cx";
+import { plural } from "@/components/format";
+
+export interface VendorCardProps {
+  name: string;
+  booth: string;
+  blurb?: string;
+  card_count?: number;
+  /** How many of those are on the floor. */
+  floor_count?: number;
+  href?: string;
+  actions?: ReactNode;
+  className?: string;
+}
+export function VendorCard({ name, booth, blurb, card_count, floor_count, href, actions, className }: VendorCardProps) {
+  return (
+    <article
+      className={cx(
+        "relative flex min-w-0 items-start gap-4 rounded-xl border border-line bg-surface p-4",
+        href && "hover:border-line-strong has-[a:focus-visible]:outline-3 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-focus",
+        className,
+      )}
+    >
+      <BoothTag booth={booth} size="lg" />
+      <div className="min-w-0 flex-1">
+        <h3 className="type-title text-lg wrap-break-word">
+          {href ? <Link href={href} className="outline-none after:absolute after:inset-0">{name}</Link> : name}
+        </h3>
+        {blurb && <p className="mt-0.5 line-clamp-2 text-sm text-muted">{blurb}</p>}
+        {card_count !== undefined && (
+          <p className="mt-2 text-sm font-bold tabular-nums">
+            {plural(card_count, "card")}
+            {floor_count !== undefined && `, ${floor_count.toLocaleString("en-US")} on the floor`}
+          </p>
+        )}
+        {actions && <div className="relative z-10 mt-3 flex flex-wrap gap-2">{actions}</div>}
+      </div>
+    </article>
+  );
+}

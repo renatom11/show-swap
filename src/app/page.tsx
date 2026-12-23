@@ -1,0 +1,116 @@
+import Link from "next/link";
+import type { ReactNode } from "react";
+import { CardFace } from "@/components/CardFace";
+import { CardTile, type CardTileProps } from "@/components/CardTile";
+import { DisplayCase } from "@/components/DisplayCase";
+import { PriceSticker } from "@/components/PriceSticker";
+import { SearchForm } from "@/components/SearchForm";
+import { Button } from "@/components/ui";
+
+const blank = { condition: "", image_url: "", variant: "", card_number: "", grader: "", grade: "", price_cents: null };
+
+// Example cards only. No photos, so each one shows its printed face.
+const HERO: Array<CardTileProps["card"]> = [
+  { ...blank, name: "Charizard", category: "Pokemon", set_name: "Base Set", year: 1999, card_number: "4/102", variant: "Holo", grader: "PSA", grade: "8", intent: "for_sale", price_cents: 64000 },
+  { ...blank, name: "Cade Cunningham", category: "Basketball", set_name: "Prizm", year: 2021, card_number: "282", variant: "Silver", intent: "sale_or_trade", price_cents: 8500 },
+  { ...blank, name: "Ken Griffey Jr.", category: "Baseball", set_name: "Upper Deck", year: 1989, card_number: "1", grader: "SGC", grade: "9", intent: "for_sale", price_cents: 14000 },
+];
+const CASE: Array<CardTileProps & { says: string }> = [
+  {
+    says: "In the case at the booth. Walk up and look.",
+    location: "on_floor",
+    card: { ...blank, name: "Umbreon VMAX", category: "Pokemon", set_name: "Evolving Skies", year: 2021, card_number: "215/203", variant: "Alt art", condition: "Near mint", intent: "for_sale", price_cents: 92500 },
+  },
+  {
+    says: "At the show, in a box or a bag. Ask and they’ll pull it.",
+    location: "behind_case",
+    card: { ...blank, name: "Justin Jefferson", category: "Football", set_name: "Select", year: 2020, card_number: "46", variant: "Silver", grader: "PSA", grade: "10", intent: "sale_or_trade" },
+  },
+  {
+    says: "At home, but available. Message them to set it up.",
+    location: "off_site",
+    card: { ...blank, name: "Connor Bedard", category: "Hockey", set_name: "Upper Deck Series 2", year: 2023, card_number: "451", grader: "BGS", grade: "9.5", intent: "for_trade" },
+  },
+  {
+    says: "Personal collection. Not for sale, but they’ll show it off.",
+    location: "behind_case",
+    card: { ...blank, name: "Lugia", category: "Pokemon", set_name: "Neo Genesis", year: 2000, card_number: "9/111", variant: "Holo", grader: "CGC", grade: "9", intent: "pc" },
+  },
+];
+
+function Audience({ title, children, action }: { title: string; children: ReactNode; action: ReactNode }) {
+  return (
+    <section className="grid gap-4 border-t-2 border-ink py-8 md:grid-cols-[1fr_1.4fr] md:gap-12 md:py-12">
+      <h2 className="type-display text-3xl md:text-4xl">{title}</h2>
+      <div>
+        <div className="max-w-prose space-y-3 text-lg">{children}</div>
+        <div className="mt-6 flex flex-wrap gap-3">{action}</div>
+      </div>
+    </section>
+  );
+}
+
+export default function Home() {
+  return (
+    <>
+      <section className="felt overflow-hidden">
+        <div className="page-x grid items-center gap-10 py-10 md:grid-cols-[1.15fr_1fr] md:gap-12 md:py-20">
+          <div className="min-w-0">
+            <h1 className="type-display text-[2.6rem] md:text-6xl">Is that card at the show?</h1>
+            <p className="mt-4 max-w-lg text-lg text-on-felt md:text-xl">
+              Vendors put their cases on ShowSwap before the doors open. Look up a card, get the booth number, and ask them to hold it.
+            </p>
+            <SearchForm action="/shows" label="Find your show" placeholder="Show, city or venue" className="mt-7 max-w-xl" />
+            <p className="mt-3">
+              <Link href="/search" className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">
+                Or search for a card
+              </Link>
+            </p>
+          </div>
+          <ul className="mx-auto grid w-full max-w-sm grid-cols-3 items-center gap-2 md:max-w-none md:gap-4" aria-label="Example cards">
+            {HERO.map((card, i) => (
+              <li key={card.name} className={["-rotate-3", "z-10 scale-115", "rotate-3"][i]}>
+                <CardFace card={card} />
+                <span className="sr-only">{card.name}</span>
+                <span className="relative z-10 -mt-3 flex justify-center">
+                  <PriceSticker cents={card.price_cents} className="-rotate-2 shadow-md" />
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
+
+      <div className="page">
+        <h2 className="type-display max-w-3xl text-3xl md:text-4xl">Know where a card is before you cross the hall</h2>
+        <p className="mt-3 mb-6 max-w-2xl text-lg text-muted">Vendors mark every card, so you know whether to walk over, ask, or send a message.</p>
+        <DisplayCase title="Example case" booth="B14">
+          <ul className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
+            {CASE.map(({ says, ...tile }) => (
+              <li key={tile.card.name} className="flex flex-col gap-3">
+                <CardTile {...tile} className="flex-1" />
+                <p className="min-h-15 text-sm leading-5 font-semibold">{says}</p>
+              </li>
+            ))}
+          </ul>
+        </DisplayCase>
+
+        <div className="mt-14 md:mt-20">
+          <Audience title="Looking for a card" action={<Button href="/search">Search for a card</Button>}>
+            <p>Search a card and see which booth has it. Reserve it and tell the vendor when you’re coming by.</p>
+            <p>Got something to trade? Message them first and bring it with you.</p>
+          </Audience>
+          <Audience title="Working a booth" action={<Button href="/signup">Set up your case</Button>}>
+            <p>
+              Bring your collection over from <b>Collectr</b>, <b>Alt</b>, <b>Card Ladder</b> or <b>Rare Candy</b>. Import it once and it’s there for every show.
+            </p>
+            <p>Pick what’s coming, set what’s for sale and what’s PC, and publish your case. Mark cards sold as they go.</p>
+          </Audience>
+          <Audience title="Running a show" action={<><Button href="/signup">List your show</Button><Button href="/shows" variant="secondary">See shows</Button></>}>
+            <p>Opt your show in and vendors sign up with their booth numbers. You get a page you can advertise that says which cards will be there.</p>
+          </Audience>
+        </div>
+      </div>
+    </>
+  );
+}

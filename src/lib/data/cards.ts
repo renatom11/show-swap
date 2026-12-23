@@ -1,0 +1,273 @@
+import { getDb } from "@/lib/db";
+import type { ImportedCard } from "@/lib/importers/types";
+import type { Card, CardSource, Intent } from "@/lib/types";
+import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
+import { INTENTS, SOURCES, assertOneOf, clampLimit, clampOffset, cleanIds, nowIso, placeholders, tokenClauses, tx } from "./util";
+
+export interface CardFilters {
+  /** Tokenized search, same rules as searchShow. */
+  q?: string;
+  intent?: Intent;
+  source?: CardSource;
+  /** Only cards in this list (the list must belong to the same user). */
+  listId?: number;
+  limit?: number;  // default 500, max 2000
+  offset?: number;
+}
+
+/** Fields a vendor can set by hand. Everything except `name` is optional. */
+export interface CardInput {
+  name: string;
+  category?: string;
+  set_name?: string;
+  card_number?: string;
+  year?: number | null;
+  variant?: string;
+  condition?: string;
+  grader?: string;
+  grade?: string;
+  cert_number?: string;
+  quantity?: number;
+  price_cents?: number | null;
+  market_cents?: number | null;
+  image_url?: string;
+  notes?: string;
+  intent?: Intent;
+}
+
+const TEXT_FIELDS = [
+  "name", "category", "set_name", "card_number", "variant", "condition", "grader", "grade", "cert_number", "image_url", "notes",
+] as const;
+
+function centsOrNull(v: number | null | undefined, label: string): number | null {
+  if (v === null || v === undefined) return null;
+  if (!Number.isFinite(v) || v < 0) throw new ValidationError(`${label} must be zero or more`);
+  return Math.round(v);
+}
+function yearOrNull(v: number | null | undefined): number | null {
+  if (v === null || v === undefined) return null;
+  if (!Number.isInteger(v) || v < 1800 || v > 2200) throw new ValidationError("Year looks wrong");
+  return v;
+}
+function quantity(v: number | undefined): number {
+  if (v === undefined) return 1;
+  if (!Number.isInteger(v) || v < 0) throw new ValidationError("Quantity must be a whole number");
+  return v;
+}
+
+function whereFor(userId: number, f: CardFilters): { where: string; params: (string | number)[] } {
+  const where = ["c.owner_id = ?"];
+  const params: (string | number)[] = [userId];
+  if (f.intent) { where.push("c.intent = ?"); params.push(assertOneOf(f.intent, INTENTS, "intent")); }
+  if (f.source) { where.push("c.source = ?"); params.push(assertOneOf(f.source, SOURCES, "source")); }
+  if (f.listId !== undefined) {
+    where.push("c.id IN (SELECT lc.card_id FROM list_cards lc JOIN lists l ON l.id = lc.list_id WHERE l.id = ? AND l.owner_id = ?)");
+    params.push(f.listId, userId);
+  }
+  const t = tokenClauses(f.q, "c");
+  where.push(...t.sql);
+  params.push(...t.params);
+  return { where: where.join(" AND "), params };
+}
+
+/** The user's master inventory, name order. */
+export function listMyCards(userId: number, filters: CardFilters = {}): Card[] {
+  const { where, params } = whereFor(userId, filters);
+  return getDb()
+    .prepare(`SELECT c.* FROM cards c WHERE ${where} ORDER BY c.name COLLATE NOCASE, c.set_name COLLATE NOCASE, c.id LIMIT ? OFFSET ?`)
+    .all(...params, clampLimit(filters.limit, 500, 2000), clampOffset(filters.offset)) as Card[];
+}
+
+export function countMyCards(userId: number, filters: CardFilters = {}): number {
+  const { where, params } = whereFor(userId, filters);
+  return (getDb().prepare(`SELECT COUNT(*) AS n FROM cards c WHERE ${where}`).get(...params) as { n: number }).n;
+}
+
+/** Public read by id (cards are visible to anyone once in a case). Null when missing. */
+export function getCard(cardId: number): Card | null {
+  return (getDb().prepare("SELECT * FROM cards WHERE id = ?").get(cardId) as Card | undefined) ?? null;
+}
+
+/** Owner read: throws NotFoundError / NotAllowedError. */
+export function getMyCard(userId: number, cardId: number): Card {
+  const card = getCard(cardId);
+  if (!card) throw new NotFoundError("Card not found");
+  if (card.owner_id !== userId) throw new NotAllowedError("That card belongs to someone else");
+  return card;
+}
+
+/** Throws NotAllowedError unless every id is a card owned by userId. Returns the cleaned ids. */
+export function assertOwnsCards(userId: number, cardIds: readonly number[]): number[] {
+  const ids = cleanIds(cardIds);
+  if (ids.length === 0) return ids;
+  const owned = getDb()
+    .prepare(`SELECT COUNT(*) AS n FROM cards WHERE owner_id = ? AND id IN (${placeholders(ids.length)})`)
+    .get(userId, ...ids) as { n: number };
+  if (owned.n !== ids.length) throw new NotAllowedError("Some of those cards are not yours");
+  return ids;
+}
+
+/** Add a card by hand (source = 'manual'). */
+export function createCard(userId: number, input: CardInput): Card {
+  const name = (input.name ?? "").trim();
+  if (!name) throw new ValidationError("Card name is required");
+  const intent = input.intent ? assertOneOf(input.intent, INTENTS, "intent") : "for_sale";
+  const info = getDb()
+    .prepare(
+      `INSERT INTO cards (owner_id, name, category, set_name, card_number, year, variant, condition, grader, grade, cert_number,
+                          quantity, price_cents, market_cents, image_url, notes, intent, source)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'manual')`,
+    )
+    .run(
+      userId, name, (input.category ?? "").trim(), (input.set_name ?? "").trim(), (input.card_number ?? "").trim(),
+      yearOrNull(input.year), (input.variant ?? "").trim(), (input.condition ?? "").trim(), (input.grader ?? "").trim(),
+      (input.grade ?? "").trim(), (input.cert_number ?? "").trim(), quantity(input.quantity),
+      centsOrNull(input.price_cents, "Price"), centsOrNull(input.market_cents, "Market value"),
+      (input.image_url ?? "").trim(), (input.notes ?? "").trim(), intent,
+    );
+  return getCard(Number(info.lastInsertRowid))!;
+}
+
+/** Owner only. Only the keys present in `patch` change. */
+export function updateCard(userId: number, cardId: number, patch: Partial<CardInput>): Card {
+  getMyCard(userId, cardId);
+  const sets: string[] = [];
+  const params: (string | number | null)[] = [];
+  for (const f of TEXT_FIELDS) {
+    const v = patch[f];
+    if (v === undefined) continue;
+    const s = String(v).trim();
+    if (f === "name" && !s) throw new ValidationError("Card name is required");
+    sets.push(`${f} = ?`);
+    params.push(s);
+  }
+  if (patch.year !== undefined) { sets.push("year = ?"); params.push(yearOrNull(patch.year)); }
+  if (patch.quantity !== undefined) { sets.push("quantity = ?"); params.push(quantity(patch.quantity)); }
+  if (patch.price_cents !== undefined) { sets.push("price_cents = ?"); params.push(centsOrNull(patch.price_cents, "Price")); }
+  if (patch.market_cents !== undefined) { sets.push("market_cents = ?"); params.push(centsOrNull(patch.market_cents, "Market value")); }
+  if (patch.intent !== undefined) { sets.push("intent = ?"); params.push(assertOneOf(patch.intent, INTENTS, "intent")); }
+  if (sets.length) {
+    getDb().prepare(`UPDATE cards SET ${sets.join(", ")}, updated_at = ? WHERE id = ?`).run(...params, nowIso(), cardId);
+  }
+  return getCard(cardId)!;
+}
+
+/** Owner only. Also removes the card from lists, cases and (by cascade) its reservations. */
+export function deleteCard(userId: number, cardId: number): void {
+  getMyCard(userId, cardId);
+  getDb().prepare("DELETE FROM cards WHERE id = ?").run(cardId);
+}
+
+/** Owner only (all ids must be yours). Returns how many were deleted. */
+export function bulkDeleteCards(userId: number, cardIds: readonly number[]): number {
+  const ids = assertOwnsCards(userId, cardIds);
+  if (!ids.length) return 0;
+  return getDb().prepare(`DELETE FROM cards WHERE owner_id = ? AND id IN (${placeholders(ids.length)})`).run(userId, ...ids).changes;
+}
+
+/** Owner only (all ids must be yours). Returns how many were updated. */
+export function bulkSetIntent(userId: number, cardIds: readonly number[], intent: Intent): number {
+  assertOneOf(intent, INTENTS, "intent");
+  const ids = assertOwnsCards(userId, cardIds);
+  if (!ids.length) return 0;
+  return getDb()
+    .prepare(`UPDATE cards SET intent = ?, updated_at = ? WHERE owner_id = ? AND id IN (${placeholders(ids.length)})`)
+    .run(intent, nowIso(), userId, ...ids).changes;
+}
+
+/** Card counts per source, for the import screen. */
+export function countCardsBySource(userId: number): Partial<Record<CardSource, number>> {
+  const rows = getDb().prepare("SELECT source, COUNT(*) AS n FROM cards WHERE owner_id = ? GROUP BY source").all(userId) as {
+    source: CardSource; n: number;
+  }[];
+  return Object.fromEntries(rows.map((r) => [r.source, r.n]));
+}
+
+function fallbackKey(c: ImportedCard): string {
+  return [c.name, c.set_name, c.card_number, c.year ?? "", c.variant, c.grader, c.grade, c.cert_number, c.condition]
+    .map((s) => String(s ?? "").trim().toLowerCase())
+    .join("|");
+}
+
+export interface SaveImportResult {
+  created: number;
+  updated: number;
+  /** Ids of every card touched, in input order (deduplicated). Handy for "add the import to a list". */
+  cardIds: number[];
+}
+
+/**
+ * Upsert an import on (owner_id, source, dedupe_key). Re-importing the same export never duplicates.
+ * On update the platform-owned fields are refreshed (name, set, number, year, variant, condition, grade, cert,
+ * quantity, market value, image, external id) and the ShowSwap-owned fields are preserved:
+ * intent always; asking price and notes whenever the vendor already has one (an empty one is filled from the import).
+ */
+export function saveImport(userId: number, source: CardSource, importedCards: readonly ImportedCard[]): SaveImportResult {
+  assertOneOf(source, SOURCES, "source");
+  const db = getDb();
+  const find = db.prepare("SELECT id FROM cards WHERE owner_id = ? AND source = ? AND dedupe_key = ? ORDER BY id LIMIT 1");
+  const insert = db.prepare(
+    `INSERT INTO cards (owner_id, name, category, set_name, card_number, year, variant, condition, grader, grade, cert_number,
+                        quantity, price_cents, market_cents, image_url, notes, intent, source, external_id, dedupe_key)
+     VALUES (@owner_id, @name, @category, @set_name, @card_number, @year, @variant, @condition, @grader, @grade, @cert_number,
+             @quantity, @price_cents, @market_cents, @image_url, @notes, @intent, @source, @external_id, @dedupe_key)`,
+  );
+  const update = db.prepare(
+    `UPDATE cards SET
+       name = @name, category = @category, set_name = @set_name, card_number = @card_number, year = @year,
+       variant = @variant, condition = @condition, grader = @grader, grade = @grade, cert_number = @cert_number,
+       quantity = @quantity,
+       market_cents = COALESCE(@market_cents, market_cents),
+       image_url = CASE WHEN @image_url <> '' THEN @image_url ELSE image_url END,
+       external_id = CASE WHEN @external_id <> '' THEN @external_id ELSE external_id END,
+       price_cents = COALESCE(price_cents, @price_cents),
+       notes = CASE WHEN notes <> '' THEN notes ELSE @notes END,
+       updated_at = @now
+     WHERE id = @id`,
+  );
+  return tx(() => {
+    let created = 0;
+    let updated = 0;
+    const cardIds: number[] = [];
+    const seen = new Set<number>();
+    for (const c of importedCards) {
+      const name = (c.name ?? "").trim();
+      if (!name) continue;
+      const row = {
+        owner_id: userId,
+        name,
+        category: (c.category ?? "").trim(),
+        set_name: (c.set_name ?? "").trim(),
+        card_number: (c.card_number ?? "").trim(),
+        year: Number.isInteger(c.year) ? c.year : null,
+        variant: (c.variant ?? "").trim(),
+        condition: (c.condition ?? "").trim(),
+        grader: (c.grader ?? "").trim(),
+        grade: (c.grade ?? "").trim(),
+        cert_number: (c.cert_number ?? "").trim(),
+        quantity: Number.isInteger(c.quantity) && c.quantity >= 0 ? c.quantity : 1,
+        price_cents: c.price_cents ?? null,
+        market_cents: c.market_cents ?? null,
+        image_url: (c.image_url ?? "").trim(),
+        notes: (c.notes ?? "").trim(),
+        intent: c.intent && INTENTS.includes(c.intent) ? c.intent : "for_sale",
+        source,
+        external_id: (c.external_id ?? "").trim(),
+        dedupe_key: (c.dedupe_key ?? "").trim() || fallbackKey(c),
+      };
+      const existing = find.get(userId, source, row.dedupe_key) as { id: number } | undefined;
+      let id: number;
+      if (existing) {
+        id = existing.id;
+        update.run({ ...row, id, now: nowIso() });
+        // A key repeated inside one file is not an "update" of a card that this same import created.
+        if (!seen.has(id)) updated++;
+      } else {
+        id = Number(insert.run(row).lastInsertRowid);
+        created++;
+      }
+      if (!seen.has(id)) { seen.add(id); cardIds.push(id); }
+    }
+    return { created, updated, cardIds };
+  });
+}

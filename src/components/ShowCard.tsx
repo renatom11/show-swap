@@ -1,0 +1,68 @@
+import Link from "next/link";
+import { cx } from "@/components/cx";
+import { dateParts, formatDateRange, plural, type ShowPhase } from "@/components/format";
+import type { Show } from "@/lib/types";
+
+export interface PhasePillProps {
+  phase: ShowPhase;
+  className?: string;
+}
+export function PhasePill({ phase, className }: PhasePillProps) {
+  const style = {
+    live: "bg-primary text-on-primary",
+    upcoming: "bg-trade-bg text-trade-fg",
+    past: "bg-neutral-bg text-neutral-fg",
+  }[phase];
+  return (
+    <span className={cx("inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs leading-none font-bold", style, className)}>
+      {phase === "live" && <span className="size-2 rounded-full bg-current" />}
+      {{ live: "Open now", upcoming: "Upcoming", past: "Past" }[phase]}
+    </span>
+  );
+}
+
+export interface ShowCardProps {
+  show: Pick<Show, "name" | "venue" | "city" | "region" | "starts_on" | "ends_on">;
+  /** Get it from showPhase() in @/components/format. */
+  phase: ShowPhase;
+  vendor_count?: number;
+  card_count?: number;
+  href?: string;
+  className?: string;
+}
+export function ShowCard({ show, phase, vendor_count, card_count, href, className }: ShowCardProps) {
+  const start = dateParts(show.starts_on);
+  const place = [show.venue, [show.city, show.region].filter(Boolean).join(", ")].filter(Boolean).join(" · ");
+  const counts = [
+    vendor_count !== undefined && plural(vendor_count, "vendor"),
+    card_count !== undefined && plural(card_count, "card"),
+  ].filter(Boolean).join(" · ");
+  return (
+    <article
+      className={cx(
+        "relative flex min-w-0 overflow-hidden rounded-xl border border-line bg-surface",
+        href && "hover:border-line-strong has-[a:focus-visible]:outline-3 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-focus",
+        className,
+      )}
+    >
+      <div
+        aria-hidden="true"
+        className={cx("flex w-20 shrink-0 flex-col items-center justify-center py-4 md:w-24", phase === "past" ? "bg-sunken text-muted" : "felt")}
+      >
+        <span className="text-sm leading-none font-bold">{start.month}</span>
+        <span className="type-number mt-1 text-5xl leading-none">{start.day}</span>
+      </div>
+      <div className="min-w-0 flex-1 p-4">
+        <div className="flex flex-wrap-reverse items-start justify-between gap-x-3 gap-y-2">
+          <h3 className="type-title min-w-0 text-lg wrap-break-word">
+            {href ? <Link href={href} className="outline-none after:absolute after:inset-0">{show.name}</Link> : show.name}
+          </h3>
+          <PhasePill phase={phase} />
+        </div>
+        <p className="mt-1 text-sm font-semibold">{formatDateRange(show.starts_on, show.ends_on)}</p>
+        {place && <p className="text-sm text-muted">{place}</p>}
+        {counts && <p className="mt-3 text-sm font-bold tabular-nums">{counts}</p>}
+      </div>
+    </article>
+  );
+}

@@ -1,0 +1,126 @@
+import type { Intent } from "@/lib/types";
+
+// Value-level parsing shared by every importer. Pure functions, safe on server or client.
+
+/** Trim, unwrap Excel's ="00123" text guard, and turn "no value" placeholders into "". */
+export function clean(value: unknown): string {
+  let s = value == null ? "" : String(value).replace(/\u00a0/g, " ").trim();
+  const guarded = /^="(.*)"$/.exec(s);
+  if (guarded) s = guarded[1].trim();
+  return /^(n\/a|null|undefined|-+|—)$/i.test(s) ? "" : s;
+}
+
+/** "$1,234.50" -> 123450. Blank, zero, negative or unreadable -> null (meaning "no price"). */
+export function parseMoney(value: string): number | null {
+  let s = clean(value).replace(/[^\d.,()-]/g, "");
+  if (!/\d/.test(s) || /^[(-]/.test(s)) return null;
+  s = s.replace(/[()-]/g, "");
+  // Decimal comma ("1.234,50" or "12,5"); a comma followed by three digits is a thousands separator.
+  s = /,\d{1,2}$/.test(s) ? s.replace(/\./g, "").replace(",", ".") : s.replace(/,/g, "");
+  const cents = Math.round(Number(s) * 100);
+  return Number.isSafeInteger(cents) && cents > 0 ? cents : null;
+}
+
+/** "2", "x2", "2.0" -> 2. Blank -> 1. Unreadable -> null. */
+export function parseQuantity(value: string): number | null {
+  const s = clean(value);
+  if (!s) return 1;
+  const m = /^x?\s*(-?\d+)(?:\.0+)?\s*x?$/i.exec(s.replace(/,/g, ""));
+  return m ? Number(m[1]) : null;
+}
+
+/** First plausible card year in the text: "2018-19 Prizm" -> 2018. */
+export function parseYear(value: string): number | null {
+  const m = /(?<!\d)(18[89]\d|19\d\d|20\d\d)(?!\d)/.exec(value);
+  const year = m ? Number(m[1]) : null;
+  return year !== null && year <= new Date().getFullYear() + 1 ? year : null;
+}
+
+const GRADERS: [RegExp, string][] = [
+  [/\bPSA(?:\/DNA)?\b/i, "PSA"],
+  [/\b(?:BGS|Beckett)\b/i, "BGS"],
+  [/\bProfessional Sports Authenticator\b/i, "PSA"],
+  [/\bCertified Guaranty Company\b/i, "CGC"],
+  [/\b(BVG|BCCG|CGC|SGC|CSG|HGA|GMA|TAG|ACE|ARS|AGS|KSA|MNT|PCG|ISA)\b/i, ""],
+];
+const UNGRADED = /^(raw|ungraded|not graded|none|no|no grade|0(\.0+)?)$/i;
+
+function findGrader(text: string): string {
+  for (const [re, name] of GRADERS) {
+    const m = re.exec(text);
+    if (m) return name || m[1].toUpperCase();
+  }
+  return "";
+}
+
+/** "PSA 10", "BGS 9.5", "PSA GEM MT 10", "CGC Pristine 10.0", "PSA Authentic", or a bare "10". */
+export function parseGrade(gradeText: string, graderText = ""): { grader: string; grade: string } {
+  const g = clean(gradeText);
+  const co = clean(graderText);
+  if (UNGRADED.test(co) || (UNGRADED.test(g) && !findGrader(co))) return { grader: "", grade: "" };
+  // An unknown grading company in its own column is kept as written.
+  const grader = findGrader(co) || findGrader(g) || co;
+  const num = /(?<![\d.])(10|[1-9])(?:\.(5|0+))?(?![\d.])/.exec(g || co);
+  if (num) return { grader, grade: num[1] + (num[2] === "5" ? ".5" : "") };
+  if (grader && /\bauth(entic|entication)?\b|\baltered\b/i.test(g || co)) return { grader, grade: "Authentic" };
+  return { grader, grade: "" };
+}
+
+/** Finds "PSA 10" inside a full card title. Strict, so "Ace 10" style names don't match. */
+export function gradeFromTitle(title: string): { grader: string; grade: string } {
+  const m = /\b(PSA|BGS|BVG|CGC|SGC|CSG)\s+(?:GEM\s+(?:MT|MINT)\s+)?(10|[1-9](?:\.5)?)(?![\d.])/i.exec(title);
+  return m ? { grader: m[1].toUpperCase(), grade: m[2] } : { grader: "", grade: "" };
+}
+
+const CONDITIONS: Record<string, string> = {
+  "mint": "M", "near mint": "NM", "near mint/mint": "NM", "lightly played": "LP", "light played": "LP",
+  "moderately played": "MP", "heavily played": "HP", "damaged": "DMG", "dmg": "DMG", "excellent": "EX",
+};
+export function parseCondition(value: string): string {
+  const s = clean(value);
+  if (UNGRADED.test(s)) return "";
+  return CONDITIONS[s.toLowerCase()] ?? (/^(m|nm|lp|mp|hp|ex)$/i.test(s) ? s.toUpperCase() : s);
+}
+
+export function parseCategory(value: string): string {
+  const s = clean(value);
+  if (/^pok[eé]mon( tcg)?$/i.test(s)) return "Pokemon";
+  if (/^(mtg|magic|magic: the gathering)$/i.test(s)) return "Magic";
+  return s;
+}
+
+/** Intent from a status word or a collection called e.g. "PC". Whole-value matches only. */
+export function parseIntent(value: string): Intent | undefined {
+  const s = clean(value).toLowerCase().replace(/[^a-z]+/g, " ").trim();
+  if (/^(pc|personal|personal collection|my pc|nfs|not for sale|keep|keeper|keepers)$/.test(s)) return "pc";
+  if (/^(for )?(sale|sell) (or |and )?(for )?trade$|^(for )?trade (or |and )?(for )?(sale|sell)$|^fs ft$/.test(s)) return "sale_or_trade";
+  if (/^(for )?(sale|sell)$|^fs$|^listed$/.test(s)) return "for_sale";
+  if (/^(for )?trades?$|^ft$|^trade only$/.test(s)) return "for_trade";
+  return undefined;
+}
+
+/** true / false for yes-no cells, undefined when blank or something else. */
+export function parseBool(value: string): boolean | undefined {
+  const s = clean(value);
+  if (/^(true|yes|y|1|x|✓)$/i.test(s)) return true;
+  if (/^(false|no|n|0)$/i.test(s)) return false;
+  return undefined;
+}
+
+export function normalizeKeyPart(value: string): string {
+  return value.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+    .replace(/[\s\p{P}]+/gu, " ").trim();
+}
+
+/** cyrb53: small, synchronous, stable everywhere. Not for security, only for matching. */
+export function stableHash(text: string): string {
+  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 2654435761);
+    h2 = Math.imul(h2 ^ c, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(16).padStart(14, "0");
+}

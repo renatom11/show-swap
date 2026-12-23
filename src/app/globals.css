@@ -1,0 +1,389 @@
+@import "tailwindcss";
+
+/*
+ * ShowSwap tokens. The page is the hall, the felt is the inside of a display
+ * case, the yellow is a price sticker. Yellow is reserved for prices and the
+ * one thing on a felt surface that should be tapped.
+ */
+:root {
+  color-scheme: light dark;
+
+  --bg: #eef1ec;
+  --surface: #ffffff;
+  --sunken: #e2e8e1;
+  --ink: #12211b;
+  --muted: #4a5b52;
+  --line: #cbd4cc;
+  --line-strong: #75867c;
+
+  --base-primary: #0f5c42;
+  --base-primary-hover: #0a4431;
+  --base-on-primary: #ffffff;
+  --danger: #b3202c;
+  --danger-hover: #8d1721;
+  --on-danger: #ffffff;
+  --danger-text: #a51b27;
+  --base-focus: #0b57d0;
+
+  --sale-bg: #d3ecdc;
+  --sale-fg: #0b4a32;
+  --trade-bg: #d6e4fb;
+  --trade-fg: #143f87;
+  --both-bg: #cdebee;
+  --both-fg: #0b4850;
+  --pc-bg: #ecdcf5;
+  --pc-fg: #5a2478;
+  --reserved-bg: #ffdfbd;
+  --reserved-fg: #733500;
+  --sold-bg: #f8d6d6;
+  --sold-fg: #861822;
+  --neutral-bg: #dfe5df;
+  --neutral-fg: #34443b;
+
+  /* Felt overrides these four; .on-surface puts them back. */
+  --primary: var(--base-primary);
+  --primary-hover: var(--base-primary-hover);
+  --on-primary: var(--base-on-primary);
+  --focus: var(--base-focus);
+
+  --case-shadow: 0 1px 0 #ffffff inset, 0 10px 24px -14px rgb(12 40 29 / 0.45);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0c1411;
+    --surface: #15201b;
+    --sunken: #1f2d26;
+    --ink: #eef4ef;
+    --muted: #a7b8ad;
+    --line: #2d3f35;
+    --line-strong: #71877b;
+
+    --base-primary: #5fd6a2;
+    --base-primary-hover: #86e5bb;
+    --base-on-primary: #06231a;
+    --danger: #ff8d8d;
+    --danger-hover: #ffb0b0;
+    --on-danger: #3b0509;
+    --danger-text: #ff9d9d;
+    --base-focus: #ffe23d;
+
+    --sale-bg: #12402e;
+    --sale-fg: #a5edca;
+    --trade-bg: #19345f;
+    --trade-fg: #bcd5ff;
+    --both-bg: #0f3f46;
+    --both-fg: #a5e8ef;
+    --pc-bg: #432257;
+    --pc-fg: #e8c8fa;
+    --reserved-bg: #573004;
+    --reserved-fg: #ffd09c;
+    --sold-bg: #551a21;
+    --sold-fg: #ffc2c4;
+    --neutral-bg: #28382f;
+    --neutral-fg: #ccd9d0;
+
+    --case-shadow: 0 10px 24px -14px rgb(0 0 0 / 0.8);
+  }
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-sunken: var(--sunken);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-on-primary: var(--on-primary);
+  --color-danger: var(--danger);
+  --color-danger-hover: var(--danger-hover);
+  --color-on-danger: var(--on-danger);
+  --color-danger-text: var(--danger-text);
+  --color-focus: var(--focus);
+
+  --color-sale-bg: var(--sale-bg);
+  --color-sale-fg: var(--sale-fg);
+  --color-trade-bg: var(--trade-bg);
+  --color-trade-fg: var(--trade-fg);
+  --color-both-bg: var(--both-bg);
+  --color-both-fg: var(--both-fg);
+  --color-pc-bg: var(--pc-bg);
+  --color-pc-fg: var(--pc-fg);
+  --color-reserved-bg: var(--reserved-bg);
+  --color-reserved-fg: var(--reserved-fg);
+  --color-sold-bg: var(--sold-bg);
+  --color-sold-fg: var(--sold-fg);
+  --color-neutral-bg: var(--neutral-bg);
+  --color-neutral-fg: var(--neutral-fg);
+
+  /* Same in both themes: physical things. */
+  --color-felt: #12503b;
+  --color-felt-deep: #0b3728;
+  --color-on-felt: #f3f8f4;
+  --color-on-felt-muted: #b9d3c5;
+  --color-sticker: #ffe23d;
+  --color-on-sticker: #171500;
+
+  --font-sans: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
+  --shadow-case: var(--case-shadow);
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-sans);
+  }
+  :focus-visible {
+    outline: 3px solid var(--focus);
+    outline-offset: 2px;
+  }
+  button:not(:disabled),
+  summary,
+  select {
+    cursor: pointer;
+  }
+  ::selection {
+    background: #ffe23d;
+    color: #171500;
+  }
+}
+
+/* ---- Type ---- */
+
+/* Headlines: wide and heavy, like a banner over a table. */
+@utility type-display {
+  font-weight: 850;
+  font-stretch: 118%;
+  letter-spacing: -0.025em;
+  line-height: 1.02;
+  text-wrap: balance;
+}
+/* Section and card titles. */
+@utility type-title {
+  font-weight: 750;
+  font-stretch: 106%;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+}
+/* Prices, booth numbers, counts, grades: narrow, heavy, aligned digits. */
+@utility type-number {
+  font-weight: 800;
+  font-stretch: 80%;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- Layout ---- */
+
+@utility page {
+  width: 100%;
+  max-width: 72rem;
+  margin-inline: auto;
+  padding-inline: 1rem;
+  padding-block: 1.5rem 3rem;
+  @media (width >= 48rem) {
+    padding-inline: 1.5rem;
+    padding-block: 2.5rem 4rem;
+  }
+}
+/* Horizontal gutters only: for full-bleed sections. */
+@utility page-x {
+  width: 100%;
+  max-width: 72rem;
+  margin-inline: auto;
+  padding-inline: 1rem;
+  @media (width >= 48rem) {
+    padding-inline: 1.5rem;
+  }
+}
+/* Single-column forms: sign in, new show, edit card. */
+@utility page-narrow {
+  width: 100%;
+  max-width: 32rem;
+  margin-inline: auto;
+  padding-inline: 1rem;
+  padding-block: 1.5rem 3rem;
+}
+/* 2 across on a phone, then as many ~11.5rem tiles as fit. */
+@utility card-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  @media (width >= 40rem) {
+    grid-template-columns: repeat(auto-fill, minmax(11.5rem, 1fr));
+    gap: 1rem;
+  }
+}
+/* ShowCard / VendorCard lists. */
+@utility panel-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  @media (width >= 48rem) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+  }
+}
+
+/* ---- Surfaces ---- */
+
+/* The lining of a display case. */
+@utility felt {
+  background-color: #12503b;
+  background-image: radial-gradient(120% 90% at 50% 0%, rgb(255 255 255 / 0.09), transparent 60%),
+    linear-gradient(#135540, #0d4231);
+  color: #f3f8f4;
+  /* Green buttons vanish on green felt, so primary turns sticker yellow here. */
+  --primary: #ffe23d;
+  --primary-hover: #fff3a0;
+  --on-primary: #171500;
+  --focus: #ffffff;
+}
+
+/* Any light panel that may sit on felt. CardTile already has it. */
+@utility on-surface {
+  color: var(--ink);
+  --primary: var(--base-primary);
+  --primary-hover: var(--base-primary-hover);
+  --on-primary: var(--base-on-primary);
+  --focus: var(--base-focus);
+}
+
+/* ---- Generated card faces: every size is a fraction of the card's width ---- */
+
+.face-box {
+  container-type: inline-size;
+  position: relative;
+  aspect-ratio: 5 / 7;
+  width: 100%;
+}
+.face-stage {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+.face-raw {
+  width: 90%;
+}
+.slab {
+  width: 84cqw;
+  height: 139cqw;
+  padding: 3.4cqw;
+  display: flex;
+  flex-direction: column;
+  gap: 3.4cqw;
+  border-radius: 4cqw;
+  background: linear-gradient(125deg, #f4f8f6 0%, #cfdad5 34%, #eef4f1 50%, #bccac3 100%);
+  box-shadow: inset 0 0 0 0.6cqw rgb(255 255 255 / 0.9), inset 0 0 0 1.2cqw rgb(20 50 40 / 0.16),
+    0 2cqw 5cqw rgb(0 0 0 / 0.35);
+}
+.slab-label {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2cqw;
+  padding: 0 3cqw;
+  border-radius: 1.6cqw;
+  background: #fff;
+  color: #14201b;
+  border: 1.1cqw solid var(--grader, #14201b);
+}
+.slab-label b {
+  font-size: 13cqw;
+  line-height: 1;
+}
+.slab-label span {
+  font-size: 9.5cqw;
+  line-height: 1;
+}
+.face {
+  container-type: inline-size;
+  width: 100%;
+  aspect-ratio: 5 / 7;
+}
+.face-inner {
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  border: 4cqw solid var(--face-border);
+  border-radius: 4.5cqw;
+  background: var(--face-dark);
+  color: #fff;
+  box-shadow: 0 1.5cqw 4cqw rgb(0 0 0 / 0.35);
+}
+.face-name {
+  padding: 3.5cqw 4cqw 3cqw;
+  font-size: 9.4cqw;
+  line-height: 1.02;
+  flex-shrink: 0;
+}
+.face-name span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.face-art {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background-color: var(--face-mid);
+  background-image: var(--face-pattern), radial-gradient(circle at 50% 35%, var(--face-light), var(--face-mid) 75%);
+  background-size: var(--face-pattern-size, auto), auto;
+}
+.face-mono {
+  font-size: 40cqw;
+  line-height: 1;
+  font-weight: 900;
+  font-stretch: 112%;
+  letter-spacing: -0.05em;
+  color: #fff;
+  text-shadow: 1.6cqw 1.6cqw 0 var(--face-dark);
+}
+.face-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 3cqw;
+  padding: 3cqw 4cqw;
+  font-size: 6.6cqw;
+  line-height: 1.15;
+  flex-shrink: 0;
+}
+.face-foil::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    115deg,
+    transparent 18%,
+    rgb(255 120 160 / 0.5) 32%,
+    rgb(255 236 130 / 0.6) 42%,
+    rgb(130 255 205 / 0.55) 52%,
+    rgb(130 180 255 / 0.55) 62%,
+    transparent 78%
+  );
+  mix-blend-mode: soft-light;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

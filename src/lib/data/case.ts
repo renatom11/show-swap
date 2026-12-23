@@ -1,0 +1,236 @@
+import { getDb } from "@/lib/db";
+import type { CardLocation, CaseEntry, Intent, Show, ShowCard, ShowCardStatus, ShowVendor } from "@/lib/types";
+import { assertOwnsCards } from "./cards";
+import { NotAllowedError, NotFoundError } from "./errors";
+import {
+  INTENTS, LOCATIONS, SHOW_CARD_STATUSES, assertOneOf, clampLimit, clampOffset, cleanIds, nowIso, placeholders,
+  todayIso, tokenClauses, tx,
+} from "./util";
+
+/** SELECT producing CaseEntry rows. Aliases: sc show_cards, sv show_vendors, c cards, u users (vendor). */
+export const CASE_SELECT = `
+  SELECT c.*, sc.id AS show_card_id, sv.show_id AS show_id, sc.show_vendor_id AS show_vendor_id,
+         sc.location AS location, sc.status AS status, u.id AS vendor_id, u.name AS vendor_name, sv.booth AS booth
+  FROM show_cards sc
+  JOIN show_vendors sv ON sv.id = sc.show_vendor_id
+  JOIN cards c ON c.id = sc.card_id
+  JOIN users u ON u.id = sv.user_id`;
+
+/** Available first, then reserved, then gone; alphabetical inside each group. */
+const CASE_ORDER = `
+  ORDER BY CASE sc.status WHEN 'available' THEN 0 WHEN 'reserved' THEN 1 ELSE 2 END,
+           c.name COLLATE NOCASE, c.set_name COLLATE NOCASE, sc.id`;
+
+export interface AddToCaseResult { added: number; alreadyInCase: number }
+
+function registration(userId: number, showId: number): ShowVendor {
+  const reg = getDb().prepare("SELECT * FROM show_vendors WHERE show_id = ? AND user_id = ?").get(showId, userId) as
+    | ShowVendor
+    | undefined;
+  if (!reg) throw new NotAllowedError("Register for this show before adding cards to your case");
+  return reg;
+}
+
+/** The show card plus its owner; throws unless userId is the vendor. */
+function ownShowCard(userId: number, showCardId: number): ShowCard {
+  const row = getDb()
+    .prepare(
+      `SELECT sc.*, sv.user_id AS vendor_user_id FROM show_cards sc
+       JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE sc.id = ?`,
+    )
+    .get(showCardId) as (ShowCard & { vendor_user_id: number }) | undefined;
+  if (!row) throw new NotFoundError("That card is not in a case");
+  if (row.vendor_user_id !== userId) throw new NotAllowedError("That case belongs to another vendor");
+  const { vendor_user_id: _v, ...sc } = row;
+  void _v;
+  return sc;
+}
+
+/**
+ * Put cards from your inventory into your case for a show. You must be registered for the show and own every card.
+ * Cards already in the case are left untouched (their location/status do not change).
+ */
+export function addCardsToCase(
+  userId: number,
+  showId: number,
+  cardIds: readonly number[],
+  location: CardLocation = "on_floor",
+): AddToCaseResult {
+  assertOneOf(location, LOCATIONS, "location");
+  const reg = registration(userId, showId);
+  const ids = assertOwnsCards(userId, cardIds);
+  const stmt = getDb().prepare("INSERT OR IGNORE INTO show_cards (show_vendor_id, card_id, location) VALUES (?, ?, ?)");
+  const added = tx(() => ids.reduce((n, id) => n + stmt.run(reg.id, id, location).changes, 0));
+  return { added, alreadyInCase: ids.length - added };
+}
+
+/** Add every card of one of your lists to your case for a show in one step. */
+export function applyListToCase(
+  userId: number,
+  showId: number,
+  listId: number,
+  location: CardLocation = "on_floor",
+): AddToCaseResult {
+  const list = getDb().prepare("SELECT owner_id FROM lists WHERE id = ?").get(listId) as { owner_id: number } | undefined;
+  if (!list) throw new NotFoundError("List not found");
+  if (list.owner_id !== userId) throw new NotAllowedError("That list belongs to someone else");
+  const ids = (getDb().prepare("SELECT card_id FROM list_cards WHERE list_id = ?").all(listId) as { card_id: number }[]).map(
+    (r) => r.card_id,
+  );
+  return addCardsToCase(userId, showId, ids, location);
+}
+
+/** Vendor only. */
+export function setLocation(userId: number, showCardId: number, location: CardLocation): ShowCard {
+  assertOneOf(location, LOCATIONS, "location");
+  ownShowCard(userId, showCardId);
+  getDb().prepare("UPDATE show_cards SET location = ?, updated_at = ? WHERE id = ?").run(location, nowIso(), showCardId);
+  return ownShowCard(userId, showCardId);
+}
+
+/** Vendor only: live status during the show. Does not change any reservation. */
+export function setStatus(userId: number, showCardId: number, status: ShowCardStatus): ShowCard {
+  assertOneOf(status, SHOW_CARD_STATUSES, "status");
+  ownShowCard(userId, showCardId);
+  getDb().prepare("UPDATE show_cards SET status = ?, updated_at = ? WHERE id = ?").run(status, nowIso(), showCardId);
+  return ownShowCard(userId, showCardId);
+}
+
+/** Vendor only: change location and/or status of many case entries at once. Returns how many changed. */
+export function bulkUpdateCase(
+  userId: number,
+  showCardIds: readonly number[],
+  patch: { location?: CardLocation; status?: ShowCardStatus },
+): number {
+  const ids = cleanIds(showCardIds);
+  const sets: string[] = [];
+  const params: string[] = [];
+  if (patch.location !== undefined) { sets.push("location = ?"); params.push(assertOneOf(patch.location, LOCATIONS, "location")); }
+  if (patch.status !== undefined) { sets.push("status = ?"); params.push(assertOneOf(patch.status, SHOW_CARD_STATUSES, "status")); }
+  if (!ids.length || !sets.length) return 0;
+  return tx(() => {
+    for (const id of ids) ownShowCard(userId, id);
+    return getDb()
+      .prepare(`UPDATE show_cards SET ${sets.join(", ")}, updated_at = ? WHERE id IN (${placeholders(ids.length)})`)
+      .run(...params, nowIso(), ...ids).changes;
+  });
+}
+
+/** Vendor only. The card stays in the inventory; reservations on this entry are deleted with it. */
+export function removeFromCase(userId: number, showCardId: number): void {
+  ownShowCard(userId, showCardId);
+  getDb().prepare("DELETE FROM show_cards WHERE id = ?").run(showCardId);
+}
+
+/** Everything in one vendor's case for one show (public). */
+export function getCase(showVendorId: number): CaseEntry[] {
+  return getDb().prepare(`${CASE_SELECT} WHERE sc.show_vendor_id = ? ${CASE_ORDER}`).all(showVendorId) as CaseEntry[];
+}
+
+/** One case entry by show card id (public). Null when missing. */
+export function getCaseEntry(showCardId: number): CaseEntry | null {
+  return (getDb().prepare(`${CASE_SELECT} WHERE sc.id = ?`).get(showCardId) as CaseEntry | undefined) ?? null;
+}
+
+/** For "add to case" pickers: which of the user's card ids are already in their case for this show. */
+export function cardIdsInCase(userId: number, showId: number): number[] {
+  return (
+    getDb()
+      .prepare(
+        `SELECT sc.card_id FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id
+         WHERE sv.user_id = ? AND sv.show_id = ?`,
+      )
+      .all(userId, showId) as { card_id: number }[]
+  ).map((r) => r.card_id);
+}
+
+export interface ShowSearch {
+  /**
+   * Free text. Every token must match one of name, set, card number, variant, grader, grade, category, year,
+   * condition or cert number. Words match by prefix; numbers match whole words ("charizard base psa 9").
+   */
+  q?: string;
+  /** Exact category, case-insensitive (see listShowCategories). */
+  category?: string;
+  intent?: Intent;
+  location?: CardLocation;
+  status?: ShowCardStatus;
+  /** The vendor's user id. */
+  vendorId?: number;
+  limit?: number;  // default 60, max 500
+  offset?: number;
+}
+
+function showWhere(showId: number, f: ShowSearch): { where: string; params: (string | number)[] } {
+  const where = ["sv.show_id = ?"];
+  const params: (string | number)[] = [showId];
+  if (f.category) { where.push("c.category = ? COLLATE NOCASE"); params.push(f.category.trim()); }
+  if (f.intent) { where.push("c.intent = ?"); params.push(assertOneOf(f.intent, INTENTS, "intent")); }
+  if (f.location) { where.push("sc.location = ?"); params.push(assertOneOf(f.location, LOCATIONS, "location")); }
+  if (f.status) { where.push("sc.status = ?"); params.push(assertOneOf(f.status, SHOW_CARD_STATUSES, "status")); }
+  if (f.vendorId !== undefined) { where.push("sv.user_id = ?"); params.push(f.vendorId); }
+  const t = tokenClauses(f.q, "c");
+  where.push(...t.sql);
+  params.push(...t.params);
+  return { where: where.join(" AND "), params };
+}
+
+/** "Is this card at the show?" Every match with its vendor and booth. With no filters it lists the whole show. */
+export function searchShow(showId: number, filters: ShowSearch = {}): CaseEntry[] {
+  const { where, params } = showWhere(showId, filters);
+  return getDb()
+    .prepare(`${CASE_SELECT} WHERE ${where} ${CASE_ORDER} LIMIT ? OFFSET ?`)
+    .all(...params, clampLimit(filters.limit, 60), clampOffset(filters.offset)) as CaseEntry[];
+}
+
+/** Total matches for the same filters (ignores limit/offset), for pagination. */
+export function countShowSearch(showId: number, filters: ShowSearch = {}): number {
+  const { where, params } = showWhere(showId, filters);
+  return (
+    getDb()
+      .prepare(
+        `SELECT COUNT(*) AS n FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id
+         JOIN cards c ON c.id = sc.card_id WHERE ${where}`,
+      )
+      .get(...params) as { n: number }
+  ).n;
+}
+
+/** Categories present at a show with counts, biggest first (for the filter bar). */
+export function listShowCategories(showId: number): { category: string; count: number }[] {
+  return getDb()
+    .prepare(
+      `SELECT c.category AS category, COUNT(*) AS count FROM show_cards sc
+       JOIN show_vendors sv ON sv.id = sc.show_vendor_id JOIN cards c ON c.id = sc.card_id
+       WHERE sv.show_id = ? AND c.category <> '' GROUP BY c.category COLLATE NOCASE ORDER BY count DESC, c.category`,
+    )
+    .all(showId) as { category: string; count: number }[];
+}
+
+export type GlobalCaseEntry = CaseEntry &
+  Pick<Show, "starts_on" | "ends_on" | "city" | "region" | "venue"> & { show_slug: string; show_name: string };
+
+/**
+ * "Is this card at any upcoming show?" Searches every show that has not ended (live + upcoming), soonest show first.
+ * Sold and traded cards are left out. An empty query returns [].
+ */
+export function searchAllShows(q: string, opts: { limit?: number; offset?: number; today?: string } = {}): GlobalCaseEntry[] {
+  const t = tokenClauses(q, "c");
+  if (!t.sql.length) return [];
+  return getDb()
+    .prepare(
+      `SELECT c.*, sc.id AS show_card_id, sv.show_id AS show_id, sc.show_vendor_id AS show_vendor_id,
+              sc.location AS location, sc.status AS status, u.id AS vendor_id, u.name AS vendor_name, sv.booth AS booth,
+              s.slug AS show_slug, s.name AS show_name, s.starts_on AS starts_on, s.ends_on AS ends_on,
+              s.city AS city, s.region AS region, s.venue AS venue
+       FROM show_cards sc
+       JOIN show_vendors sv ON sv.id = sc.show_vendor_id
+       JOIN shows s ON s.id = sv.show_id
+       JOIN cards c ON c.id = sc.card_id
+       JOIN users u ON u.id = sv.user_id
+       WHERE s.ends_on >= ? AND sc.status IN ('available', 'reserved') AND ${t.sql.join(" AND ")}
+       ORDER BY s.starts_on, s.id, c.name COLLATE NOCASE, sc.id
+       LIMIT ? OFFSET ?`,
+    )
+    .all(opts.today ?? todayIso(), ...t.params, clampLimit(opts.limit, 60), clampOffset(opts.offset)) as GlobalCaseEntry[];
+}
