@@ -54,7 +54,7 @@ export default async function AsksPage({ params, searchParams }: RouteProps<"slu
       {card && (
         <Notice tone="success" className="mb-6">
           {sp.floor ? `${card.name} is on the floor now.`
-            : told ? `${card.name} is in your case. ${plural(told, "person", "people")} who wanted one ${told === 1 ? "has" : "have"} an alert about it.`
+            : told ? `${card.name} is in your case. ${told} people who wanted one have an alert about it.`
             : `${card.name} is in your case. The next person who searches for it finds you.`}
         </Notice>
       )}
@@ -204,7 +204,7 @@ function Answer({ showId, item, live }: { showId: number; item: HomeCard; live: 
   return (
     <ActionForm action={answerAskAction.bind(null, showId, card.id)} className="px-3 pb-4 md:px-4">
       {card.intent === "pc" && !show_card_id && <p className="mb-2 text-sm text-muted">It’s your personal collection: people will see it marked that way, not for sale.</p>}
-      {waiting > 0 && <p className="mb-2 text-sm font-bold">{waiting === 1 ? "1 person asked to be told. They get an alert when you add it." : `${waiting} people asked to be told. They get an alert when you add it.`}</p>}
+      {waiting > 0 && <p className="mb-2 text-sm font-bold">{waiting} people asked to be told. They get an alert when you add it.</p>}
       <div className="flex flex-wrap gap-2">
         <SubmitButton name="location" value="on_floor" pendingLabel="Adding…">
           {show_card_id ? (live ? "It’s here now" : "I’ll bring it") : live ? "Add it to my case" : "Bring it: add it to my case"}<span className="sr-only">: {card.name}</span>

@@ -90,11 +90,13 @@ export class Demo {
     if (this.has("SELECT 1 FROM users WHERE email = ?", email)) throw new Missing(`a visitor has signed up as ${email}`);
     // Hashing is slow on purpose, and these accounts share one password: once is enough.
     this.hash ??= hashPassword(this.password());
-    const id = Number(this.db.prepare("INSERT INTO users (email, name, password_hash, bio) VALUES (?, ?, ?, ?)").run(email, shown, this.hash, bio).lastInsertRowid);
+    const id = Number(this.db.prepare("INSERT INTO users (email, name, password_hash, bio, created_at) VALUES (?, ?, ?, ?, ?)").run(email, shown, this.hash, bio, this.since()).lastInsertRowid);
     this.db.prepare("INSERT OR IGNORE INTO demo_pieces (key, at) VALUES (?, ?)").run(`user:${id}`, new Date().toISOString());
     this.users.set(email, id);
     return id;
   }
+  /** The demo's people are regulars: with accounts made today, what they want would not count yet (src/lib/data/small-groups.ts). */
+  private since = () => new Date(Date.now() - 30 * 24 * 3600_000).toISOString();
   isDemo(userId: number): boolean {
     return [...this.users.values()].includes(userId);
   }

@@ -16,7 +16,9 @@ import { getShow } from "./shows";
 import { sightingAsksFor } from "./sightings";
 import { chunks, placeholders, tx } from "./util";
 import { getRegistration } from "./vendors";
-import { activeWantsFor, wantMatcher, type MatchableCard } from "./want-match";
+import { enough } from "./small-groups";
+import { wantMatcher, type MatchableCard } from "./want-match";
+import { wantedBy } from "./wants";
 import { assertActive } from "./standing";
 
 /** todo: not decided. packed: in the box. home: staying home. */
@@ -110,20 +112,16 @@ function openHolds(showVendorId: number): Map<number, Hold[]> {
   return out;
 }
 
-/** Card id -> the people (user ids) whose want lists match it. For the vendor's eyes only as a number. */
+/** Card id -> the people (user ids) whose want lists match it, where they are enough to be mentioned. For the vendor's eyes only as a number. */
 function hunters(userId: number, show: Show, phase: ShowPhase): Map<number, Set<number>> {
-  const out = new Map<number, Set<number>>();
-  const wants = phase === "past" ? [] : activeWantsFor(userId, show.id);
-  if (!wants.length) return out;
+  if (phase === "past") return new Map();
   const cards = getDb()
     .prepare(
       `SELECT c.id AS card_id, c.owner_id AS owner_id, c.grader AS grader, c.grade AS grade, t.text AS text
        FROM cards c JOIN card_search t ON t.card_id = c.id WHERE c.owner_id = ?`,
     )
     .all(userId) as (MatchableCard & { card_id: number })[];
-  const find = wantMatcher(cards);
-  for (const w of wants) for (const c of find(w)) out.set(c.card_id, (out.get(c.card_id) ?? new Set()).add(w.user_id));
-  return out;
+  return wantedBy(userId, show.id, wantMatcher(cards));
 }
 
 const said = (eta: string) => (eta ? ` (“${eta}”)` : "");
@@ -158,8 +156,9 @@ function demandFor(e: CaseEntry, holds: readonly Hold[], visitors: readonly Brin
     seen.add(h.person);
     reasons.push(`${h.name} asked you to hold it${said(h.eta)}`);
   }
-  const lists = [...wanting].filter((id) => !seen.has(id)).length;
-  if (lists) reasons.push(`${lists} want ${lists === 1 ? "list matches" : "lists match"}`);
+  // Whoever is named above is not counted again, and what is left has to be enough people by itself.
+  const others = [...wanting].filter((id) => !seen.has(id)).length, lists = enough(others) ? others : 0;
+  if (lists) reasons.push(`${lists} want lists match`);
   score += coming.length * WEIGHT.visit + asking.length * WEIGHT.pending + lists * WEIGHT.want;
   const first = visitors.find((v) => v.visit_day);
   return {
@@ -209,8 +208,10 @@ export function packList(userId: number, showId: number, at?: Clock): PackList {
     });
 
   const inCase = new Set(all.map((e) => e.id));
-  const missing = [...wanted].filter(([id]) => !inCase.has(id)).sort((a, b) => b[1].size - a[1].size || a[0] - b[0]);
-  const offered = phase === "past" ? [] : sellable(userId, missing.map(([id]) => id));
+  // Somebody who saw it at an earlier show and asked this vendor for it is heard, however few others want one.
+  const saw = phase === "upcoming" ? sightingAsksFor(userId, show.id) : new Map<number, number>();
+  const missing = [...new Set([...wanted.keys(), ...saw.keys()])].filter((id) => !inCase.has(id)).sort((a, b) => (wanted.get(b)?.size ?? 0) - (wanted.get(a)?.size ?? 0) || a - b);
+  const offered = phase === "past" ? [] : sellable(userId, missing);
   const values = marketValues([...rows.map((r) => r.item.card_id), ...offered.map((c) => c.id)]);
   for (const { item } of rows) item.value = values[item.card_id] ?? null;
   const worth = (v: MarketValue | null) => v?.cents ?? -1;
@@ -220,12 +221,10 @@ export function packList(userId: number, showId: number, at?: Clock): PackList {
       GROUP_ORDER[a.d.group] - GROUP_ORDER[b.d.group] || Number(b.d.trade) - Number(a.d.trade) || b.d.score - a.d.score ||
       a.d.soonest.localeCompare(b.d.soonest) || worth(b.item.value) - worth(a.item.value) || a.item.name.localeCompare(b.item.name) || a.item.show_card_id - b.item.show_card_id,
   );
-  // Somebody who saw it at an earlier show asked for it: that is one of those hunting it, and says more.
-  const saw = phase === "upcoming" ? sightingAsksFor(userId, show.id) : new Map<number, number>();
   const suggestions = offered
     .map((c): PackSuggestion => {
-      const people = wanted.get(c.id)!.size;
-      return { ...fields(c), value: values[c.id] ?? null, people, reasons: [...(saw.has(c.id) ? [`${saw.get(c.id) === 1 ? "Someone" : `${saw.get(c.id)} people`} saw it at an earlier show and asked you to bring it`] : []), `${people} ${people === 1 ? "person is" : "people are"} hunting it`] };
+      const hunting = wanted.get(c.id)?.size ?? 0, people = Math.max(hunting, saw.get(c.id) ?? 0);
+      return { ...fields(c), value: values[c.id] ?? null, people, reasons: [...(saw.has(c.id) ? [`${saw.get(c.id) === 1 ? "Someone" : `${saw.get(c.id)} people`} saw it at an earlier show and asked you to bring it`] : []), ...(hunting ? [`${hunting} people are hunting it`] : [])] };
     })
     .sort((a, b) => (saw.get(b.card_id) ?? 0) - (saw.get(a.card_id) ?? 0) || b.people - a.people || worth(b.value) - worth(a.value) || a.card_id - b.card_id)
     .slice(0, SUGGESTIONS);

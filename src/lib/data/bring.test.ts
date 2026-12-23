@@ -134,14 +134,21 @@ describe("the packing list", () => {
     requestBring(fan.id, sc("Alpha"), { day: day(10), time: "14:00" });
     createWant(fan.id, { query: "alpha" });
     createWant(other.id, { query: "alpha" });
+    const more = ["Third", "Fourth", "Fifth"].map((n) => makeUser(n));
     createWant(other.id, { query: "bravo" });
+    createWant(more[0].id, { query: "alpha" });
+    // Too few to say so, about either.
+    expect(list().items.map((i) => [i.name, i.group])).toEqual([["Delta", "must"], ["Cedar", "must"], ["Alpha", "asked"], ["Bravo", "rest"]]);
+    expect(item("Alpha").reasons).toHaveLength(1);
+    createWant(more[1].id, { query: "alpha" });
+    for (const u of more.slice(1)) createWant(u.id, { query: "bravo" });
     const got = list().items;
     expect(got.map((i) => [i.name, i.group])).toEqual([["Delta", "must"], ["Cedar", "must"], ["Alpha", "asked"], ["Bravo", "asked"]]);
     expect(got[0].reasons).toEqual(["Agreed trade with Casey"]);
     expect(got[1].reasons).toEqual(["Held for Robin (“Saturday early”)"]);
     // Casey's want list is not counted on top of Casey.
     expect(got[2].reasons[0]).toMatch(/^Casey is coming \w+day at 2 PM to see it$/);
-    expect(got[2].reasons.slice(1)).toEqual(["1 want list matches"]);
+    expect(got[2].reasons.slice(1)).toEqual(["3 want lists match"]);
     expect(got[3].reasons.join()).not.toMatch(/Robin/);
     expect(packProgress(list())).toEqual({ packed: 0, total: 4, promisesLeft: 2, waiting: 1 });
   });
@@ -151,8 +158,10 @@ describe("the packing list", () => {
     createWant(fan.id, { query: "ember", form: "raw" });
     createWant(other.id, { query: "ember" });
     createWant(other.id, { query: "frost" });
+    expect(list().suggestions).toEqual([]);
+    createWant(makeUser("Third").id, { query: "ember" });
     getDb().prepare("UPDATE cards SET intent = 'pc' WHERE id = ?").run(cards[5]);
-    expect(list().suggestions).toMatchObject([{ name: "Ember", people: 2, reasons: ["2 people are hunting it"] }]);
+    expect(list().suggestions).toMatchObject([{ name: "Ember", people: 3, reasons: ["3 people are hunting it"] }]);
     expect(tick("Ember", "behind").outcome).toBe("saved");
     expect(item("Ember")).toMatchObject({ state: "packed", location: "behind_case" });
     expect(list().suggestions).toEqual([]);

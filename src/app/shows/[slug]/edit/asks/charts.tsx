@@ -70,7 +70,7 @@ export function TimeColumns({ bars, unit }: { bars: AskTally[]; unit: "hour" | "
                 <div
                   aria-hidden="true"
                   className={cx(
-                    "pointer-events-none invisible absolute bottom-full z-10 mb-1 w-max rounded-lg border border-line-strong bg-surface px-3 py-1.5 text-sm group-hover:visible group-focus:visible",
+                    "pointer-events-none invisible absolute bottom-full z-10 mb-1 w-max max-w-[45vw] rounded-lg border border-line-strong bg-surface px-3 py-1.5 text-sm group-hover:visible group-focus:visible",
                     i < bars.length / 3 ? "left-0" : i >= (bars.length * 2) / 3 ? "right-0" : "left-1/2 -translate-x-1/2",
                   )}
                 >
@@ -81,7 +81,7 @@ export function TimeColumns({ bars, unit }: { bars: AskTally[]; unit: "hour" | "
             ))}
           </ul>
         </div>
-        <div aria-hidden="true" className="mt-1.5 flex text-xs text-muted">
+        <div aria-hidden="true" className="mt-1.5 flex text-[min(0.75rem,3.4vw)] text-muted">
           {bars.map((b, i) => (
             <span key={i} className="flex min-w-0 flex-1 justify-center"><span className="whitespace-nowrap">{i % every === 0 ? b.label : ""}</span></span>
           ))}

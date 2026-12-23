@@ -10,10 +10,11 @@ import { leavingCase } from "./leaving";
 import { settleLoops } from "./loop-settle";
 import { assertLoose } from "./lot-guard";
 import { alertNewLoops } from "./loops";
+import { touchShown } from "./shown";
 import type { Clock } from "@/lib/format";
 import {
   INTENTS, LOCATIONS, SHOW_CARD_STATUSES, applyShowCardStatus, assertOneOf, chunks, clampLimit, clampOffset, cleanIds,
-  nowIso, placeholders, showTodaySql, tokenClauses, tx,
+  nowIso, placeholders, showTodaySql, shownClauses, tx,
 } from "./util";
 import { assertActive } from "./standing";
 
@@ -96,6 +97,7 @@ export function addCardsToCase(
       else if (insert.run(reg.id, id, location, now).changes) {
         result.added++;
         fresh.push(id);
+        touchShown(id);
       }
     }
     return result;
@@ -268,7 +270,7 @@ function showWhere(showId: number, f: ShowSearch): { where: string; params: (str
   if (f.location) { where.push("sc.location = ?"); params.push(assertOneOf(f.location, LOCATIONS, "location")); }
   if (f.status) { where.push("sc.status = ?"); params.push(assertOneOf(f.status, SHOW_CARD_STATUSES, "status")); }
   if (f.vendorId !== undefined) { where.push("sv.user_id = ?"); params.push(f.vendorId); }
-  const t = tokenClauses(f.q, "c");
+  const t = shownClauses(f.q, "c");
   where.push(...t.sql);
   params.push(...t.params);
   return { where: where.join(" AND "), params };
@@ -344,7 +346,7 @@ export type GlobalCaseEntry = CaseEntry &
  * Sold and traded cards are left out. An empty query returns [].
  */
 export function searchAllShows(q: string, opts: { limit?: number; offset?: number; today?: Clock } = {}): GlobalCaseEntry[] {
-  const t = tokenClauses(q, "c");
+  const t = shownClauses(q, "c");
   if (!t.sql.length) return [];
   const today = showTodaySql(opts.today);
   return getDb()

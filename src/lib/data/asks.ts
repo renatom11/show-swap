@@ -14,6 +14,7 @@ import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { HANDED } from "./handed";
 import { getRegistration } from "./vendors";
 import { getShow } from "./shows";
+import { FEWEST_PEOPLE } from "./small-groups";
 import { LOCATIONS, assertOneOf, chunks, normalizeText, placeholders, tokenClauses, tokenize } from "./util";
 import { wantMatcher, type MatchableCard } from "./want-match";
 import { createWant, isVagueWant, setWantPaused, wantedCounts } from "./wants";
@@ -21,7 +22,7 @@ import { assertActive, pauseOf } from "./standing";
 import { appSecret } from "./secrets";
 
 /** A search is shown to nobody until this many different people have made it. */
-export const MIN_ASKERS = 3;
+export const MIN_ASKERS = FEWEST_PEOPLE;
 /** Everything recorded at a show is deleted this long after its last day. */
 export const ASKS_KEPT_DAYS = 60;
 /** One visitor counts for at most this many questions at a show, and a show keeps at most this many in all: the newest ones. */
@@ -423,7 +424,7 @@ function strip({ text: _text, ...card }: OwnCard): Card {
 
 /**
  * Answer a question with one of your cards: into the case, or, when it is there as "not at the show", to where it is now.
- * Returns how many people had asked to be told; they have an alert by then (alertWants).
+ * Returns how many people had asked to be told, 0 when that is too few to say; they have an alert by then (alertWants).
  */
 export function answerAsk(userId: number, showId: number, cardId: number, location: CardLocation): { told: number } {
   assertActive(userId);

@@ -17,6 +17,9 @@ import type { Show } from "@/lib/types";
 import { tickAction, walkHolesAction } from "../actions";
 
 const LISTED = 6;
+/** Booths, and cards vendors have at home, shown before the link to the rest. They come best first. */
+const BOOTHS = 12;
+const AWAY = 24;
 const link = "inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4";
 
 /** The show asked for, else the first one that is on with something for them, else the next that has. */
@@ -84,8 +87,8 @@ export function RoomSummary({ room, show, missing, onWalk, className }: RoomSumm
   );
 }
 
-export interface RoomBoothsProps { room: Room; show: Show; onWalk: ReadonlySet<number>; asked: ReadonlySet<number>; /** Name the set on each line. */ named: boolean }
-export function RoomBooths({ room, show, onWalk, asked, named }: RoomBoothsProps) {
+export interface RoomBoothsProps { room: Room; show: Show; onWalk: ReadonlySet<number>; asked: ReadonlySet<number>; /** Name the set on each line. */ named: boolean; /** Every booth, however many. */ all: boolean; /** The same page with every booth. */ allHref: string }
+export function RoomBooths({ room, show, onWalk, asked, named, all, allHref }: RoomBoothsProps) {
   if (!room.booths.length && !room.away.length) return null;
   const copies = new Map<string, RoomBooth[]>();
   for (const b of room.booths) for (const o of b.offers) copies.set(o.hole, [...(copies.get(o.hole) ?? []), b]);
@@ -95,7 +98,7 @@ export function RoomBooths({ room, show, onWalk, asked, named }: RoomBoothsProps
   };
   return (
     <div className="space-y-4">
-      {room.booths.map((b, i) => {
+      {(all ? room.booths : room.booths.slice(0, BOOTHS)).map((b, i) => {
         const ids = b.offers.map((o) => o.entry.show_card_id);
         const left = ids.filter((id) => !onWalk.has(id));
         return (
@@ -122,6 +125,12 @@ export function RoomBooths({ room, show, onWalk, asked, named }: RoomBoothsProps
           </Panel>
         );
       })}
+      {!all && room.booths.length > BOOTHS && (
+        <p>
+          {room.enough <= BOOTHS && "The other booths only have cards that one of these has too. "}
+          <Link href={allHref} scroll={false} className={link}>Show all {room.booths.length} booths</Link>
+        </p>
+      )}
       {room.away.length > 0 && (
         <Panel padded={false} className="overflow-hidden">
           <div className="p-4">
@@ -129,8 +138,9 @@ export function RoomBooths({ room, show, onWalk, asked, named }: RoomBoothsProps
             <p className="text-sm text-muted">Ask, and it goes on their packing list with your name. You hear what they decide.</p>
           </div>
           <ul className="divide-y divide-line border-t border-line">
-            {room.away.map((o) => <Line key={o.hole} offer={o} show={show} named={named} also={[]} vendor asked={asked.has(o.entry.show_card_id)} />)}
+            {(all ? room.away : room.away.slice(0, AWAY)).map((o) => <Line key={o.hole} offer={o} show={show} named={named} also={[]} vendor asked={asked.has(o.entry.show_card_id)} />)}
           </ul>
+          {!all && room.away.length > AWAY && <p className="border-t border-line px-4 py-1.5"><Link href={allHref} scroll={false} className={link}>Show all {room.away.length}</Link></p>}
         </Panel>
       )}
     </div>

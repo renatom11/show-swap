@@ -78,6 +78,32 @@ export interface ShowPage {
   total: number;
 }
 
+/** From this many cards on, the values of the whole show are kept instead of being worked out for every page somebody asks for. */
+const MANY = 300;
+const MAX_SHOWS = 4;
+const known = new Map<number, { stamp: string; values: MarketValues }>();
+/** Headline values of every card in a show's cases. The stamp changes with the cards, with the quotes, and by itself as quotes run out. */
+function valuesAt(showId: number): MarketValues {
+  const db = getDb();
+  const cards = db
+    .prepare("SELECT s.created_at AS show, COUNT(*) AS n, TOTAL(sc.id) AS ids, MAX(c.updated_at) AS printed FROM shows s JOIN show_vendors sv ON sv.show_id = s.id JOIN show_cards sc ON sc.show_vendor_id = sv.id JOIN cards c ON c.id = sc.card_id WHERE s.id = ? AND sv.removed_at = ''")
+    .get(showId) as object;
+  const quotes = db
+    .prepare("SELECT COUNT(*) AS n, TOTAL(p.cents) AS cents, MAX(p.fetched_at) AS at FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id JOIN card_prices p ON p.card_id = sc.card_id WHERE sv.show_id = ? AND sv.removed_at = ''")
+    .get(showId) as object;
+  const stamp = JSON.stringify([cards, quotes, Math.floor(Date.now() / 300_000)]);
+  const old = known.get(showId);
+  if (old?.stamp === stamp) return old.values;
+  const ids = db
+    .prepare("SELECT sc.card_id AS id FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id WHERE sv.show_id = ? AND sv.removed_at = ''")
+    .all(showId) as { id: number }[];
+  const values = marketValues(ids.map((r) => r.id));
+  known.delete(showId);
+  known.set(showId, { stamp, values });
+  if (known.size > MAX_SHOWS) known.delete(known.keys().next().value!);
+  return values;
+}
+
 /**
  * One page of a show search with the market values of its cards. With no `sort` it is searchShow's own order.
  * Sorting by value takes a fixed number of queries whatever the page size: the ids of every match, one bulk
@@ -87,14 +113,14 @@ export function searchShowPage(
   showId: number,
   filters: ShowSearch = {},
   sort?: ValueSort,
-  loadValues: (cardIds: readonly number[]) => MarketValues = marketValues,
+  loadValues?: (cardIds: readonly number[]) => MarketValues,
 ): ShowPage {
   if (!sort) {
     const entries = searchShow(showId, filters);
-    return { entries, values: loadValues(entries.map((e) => e.id)), total: countShowSearch(showId, filters) };
+    return { entries, values: (loadValues ?? marketValues)(entries.map((e) => e.id)), total: countShowSearch(showId, filters) };
   }
   const all = searchShowIds(showId, filters);
-  const values = loadValues(all.map((r) => r.card_id));
+  const values = !loadValues && all.length > MANY ? valuesAt(showId) : (loadValues ?? marketValues)(all.map((r) => r.card_id));
   const offset = clampOffset(filters.offset);
   const page = sortByValue(all, (r) => r.card_id, values, sort).slice(offset, offset + clampLimit(filters.limit, 60));
   const entries = getCaseEntries(page.map((r) => r.show_card_id));

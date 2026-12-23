@@ -35,6 +35,8 @@ const IMPORT_NAMES: Record<string, string> = {
   collectr: "Collectr", alt: "Alt", cardladder: "Card Ladder", rarecandy: "Rare Candy",
 };
 
+const IMPORTED = Object.keys(IMPORT_NAMES).map((s) => `'${s}'`).join(",");
+
 /** What a lookup depends on. Two copies of the same card share one key; editing the card changes it. */
 function lookupKey(c: PriceableCard): string {
   return JSON.stringify([
@@ -45,39 +47,37 @@ function lookupKey(c: PriceableCard): string {
 
 const relevantProviders = (card: PriceableCard) => ORDER.map((s) => PROVIDERS[s]).filter((p) => p.relevant(card));
 
-function* chunked<T>(items: readonly T[], size = 90): Generator<T[]> {
-  for (let i = 0; i < items.length; i += size) yield items.slice(i, i + size);
-}
-const marks = (n: number) => Array(n).fill("?").join(",");
-
-function readCards(ids: readonly number[]): CardRow[] {
-  const db = getDb();
-  return [...chunked(ids)].flatMap((part) => db.prepare(
+/** `priced`: the ones known to have a quote. Of the others only those that came with a value from a platform are read. */
+function readCards(ids: readonly number[], priced?: readonly number[]): CardRow[] {
+  const only = priced ? `AND (id IN (SELECT value FROM json_each(?)) OR (market_cents > 0 AND source IN (${IMPORTED})))` : "";
+  return getDb().prepare(
     `SELECT id, name, category, set_name, card_number, year, variant, condition, grader, grade, source, market_cents, updated_at
-     FROM cards WHERE id IN (${marks(part.length)})`,
-  ).all(...part) as CardRow[]);
+     FROM cards WHERE id IN (SELECT value FROM json_each(?)) ${only}`,
+  ).all(JSON.stringify(ids), ...(priced ? [JSON.stringify(priced)] : [])) as CardRow[];
 }
 
 /** Stored quotes per card id (every id is a key), best first. Synchronous DB read; never fetches. */
 export function getQuotes(cardIds: readonly number[]): Record<number, PriceQuote[]> {
   const ids = [...new Set(cardIds)];
   const out: Record<number, PriceQuote[]> = Object.fromEntries(ids.map((id) => [id, []]));
-  const db = getDb();
-  const stored = new Map<string, PriceQuote & { lookup_key: string }>();
-  for (const part of chunked(ids)) {
-    const rows = db.prepare(
-      `SELECT p.card_id, p.source, p.cents, p.basis, p.url, p.fetched_at, k.lookup_key
-       FROM card_prices p JOIN card_price_checks k ON k.card_id = p.card_id AND k.source = p.source
-       WHERE p.card_id IN (${marks(part.length)})`,
-    ).all(...part) as (PriceQuote & { lookup_key: string })[];
-    for (const r of rows) stored.set(`${r.card_id}|${r.source}`, r);
+  const stored = new Map<number, (PriceQuote & { lookup_key: string })[]>();
+  const rows = getDb().prepare(
+    `SELECT p.card_id, p.source, p.cents, p.basis, p.url, p.fetched_at, k.lookup_key
+     FROM card_prices p JOIN card_price_checks k ON k.card_id = p.card_id AND k.source = p.source
+     WHERE p.card_id IN (SELECT value FROM json_each(?))`,
+  ).all(JSON.stringify(ids)) as (PriceQuote & { lookup_key: string })[];
+  for (const r of rows) {
+    const at = stored.get(r.card_id);
+    if (at) at.push(r);
+    else stored.set(r.card_id, [r]);
   }
   const now = Date.now();
-  for (const card of readCards(ids)) {
+  for (const card of readCards(ids, [...stored.keys()])) {
     const quotes = out[card.id];
-    const key = lookupKey(card);
-    for (const { source } of relevantProviders(card)) {
-      const row = stored.get(`${card.id}|${source}`);
+    const mine = stored.get(card.id);
+    const key = mine ? lookupKey(card) : "";
+    if (mine) for (const { source } of relevantProviders(card)) {
+      const row = mine.find((r) => r.source === source);
       if (!row || row.lookup_key !== key) continue; // the card was edited since: that quote is for another card
       if (now - Date.parse(row.fetched_at) > SHOW_FOR_HOURS[source] * HOUR_MS) continue;
       quotes.push({ card_id: card.id, source, cents: row.cents, basis: row.basis, url: row.url, fetched_at: row.fetched_at });

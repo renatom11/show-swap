@@ -39,7 +39,7 @@ export default async function LotsPage({ params }: Props) {
         <EmptyState className="mt-6" title="No lots at this show right now" action={<Button href={base}>Search the show</Button>}>Vendors can put cards in a lot at any time.</EmptyState>
       ) : (
         <ul className="mt-6 grid gap-3 md:grid-cols-2">
-          {[...lots].sort((a, b) => Number(mine.has(b.id)) - Number(mine.has(a.id))).map((l) => <li key={l.id} className="min-w-0"><LotStrip lot={l} slug={show.slug} booth note={noteFor(mine.get(l.id))} /></li>)}
+          {[...lots].sort((a, b) => Number(mine.has(b.id)) - Number(mine.has(a.id))).map((l) => <li key={l.id} className="min-w-0"><LotStrip level="h2" lot={l} slug={show.slug} booth note={noteFor(mine.get(l.id))} /></li>)}
         </ul>
       )}
     </div>

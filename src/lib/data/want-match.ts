@@ -3,8 +3,8 @@
 import { getDb } from "@/lib/db";
 import { cardTitle, showPhase, type Clock } from "@/lib/format";
 import type { Card, CardLocation, Intent, Show, Want } from "@/lib/types";
-import { searchNeedles } from "@/lib/search/match";
 import { notify, rowKey } from "./notifications";
+import { shownLookup, shownWith } from "./shown";
 import { chunks, placeholders, tokenize, tx } from "./util";
 
 /** What matching needs to know about a card. `text` is its card_search row. */
@@ -17,7 +17,7 @@ export function gradeNumber(grade: string): number | null {
   return m ? Number(m[0]) : null;
 }
 
-function rightKind(want: WantCriteria, card: MatchableCard): boolean {
+function rightKind(want: WantCriteria, card: Omit<MatchableCard, "text">): boolean {
   if (card.owner_id === want.user_id) return false;
   const graded = Boolean(card.grader.trim() || card.grade.trim());
   if (want.form !== "any" && graded !== (want.form === "graded")) return false;
@@ -78,24 +78,22 @@ export function wantMatcher<C extends MatchableCard>(cards: readonly C[]): (want
   };
 }
 
-/** The word of each want that fewest cards can have, roughly: its longest. A card without one of these answers none of them. */
-export function tellingWords(wants: readonly Pick<WantCriteria, "query">[]): string[] {
-  return [...new Set(wants.flatMap((w) => [...(searchNeedles(w.query) ?? [])].sort((a, b) => b.length - a.length).slice(0, 1)))];
-}
-/** With more words than this, reading every card costs less than asking the database for each of them. */
-const MOST_WORDS = 50;
-/**
- * SQL, for cards `c`: only those with one of these words. `at`: a SELECT of the card ids that come into question. A card is at many
- * shows and its text is long, so it is looked at once and not once for every case it is in.
- */
-export function withWords(words: readonly string[], at: { sql: string; params: readonly (string | number)[] }): { sql: string; params: (string | number)[] } {
-  if (!words.length) return { sql: "0", params: [] };
-  if (words.length > MOST_WORDS) return { sql: "1", params: [] };
-  return {
-    // The plus keeps SQLite from looking up every pair of case and card instead.
-    sql: `+c.id IN (SELECT x.card_id FROM card_search x WHERE x.card_id IN (${at.sql}) AND EXISTS (SELECT 1 FROM json_each(?) w WHERE instr(x.text, w.value) > 0))`,
-    params: [...at.params, JSON.stringify(words)],
+/** wantMatcher for cards that are in a case somewhere: their words are known already (./shown), so their text is neither read nor taken apart. */
+export function caseMatcher<C extends Omit<MatchableCard, "text"> & { card_id: number }>(cards: readonly C[]): (want: WantCriteria) => C[] {
+  const at = new Map<number, number[]>();
+  cards.forEach((c, i) => { const l = at.get(c.card_id); if (l) l.push(i); else at.set(c.card_id, [i]); });
+  const look = shownLookup();
+  return (want) => {
+    const hits: number[] = [];
+    for (const id of look(want.query)) for (const i of at.get(id) ?? []) if (rightKind(want, cards[i])) hits.push(i);
+    return hits.sort((a, b) => a - b).map((i) => cards[i]);
   };
+}
+
+/** SQL, for cards `c` that are in a case: only those one of these wants means by its words. caseMatcher says which. */
+export function meantBy(wants: readonly Pick<WantCriteria, "query">[]): { sql: string; params: string[] } {
+  // The plus keeps SQLite from looking up every pair of case and card instead.
+  return { sql: "+c.id IN (SELECT value FROM json_each(?))", params: [JSON.stringify(shownWith(wants.map((w) => w.query)))] };
 }
 
 /** Everyone else's active wants that count at this show. */

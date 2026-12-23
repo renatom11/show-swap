@@ -8,6 +8,7 @@ import { saleUndone } from "./handed";
 import { tellHolders } from "./leaving";
 import { rememberLetGo, settleMissing } from "./missing-settle";
 import { settleLoops } from "./loop-settle";
+import { shownWith, touchShown } from "./shown";
 
 export const INTENTS: readonly Intent[] = ["for_sale", "for_trade", "sale_or_trade", "pc"];
 export const SOURCES: readonly CardSource[] = ["manual", "collectr", "alt", "cardladder", "rarecandy", "generic"];
@@ -73,6 +74,7 @@ export function cardIndexer(): (cardId: number, card?: SearchableCard) => void {
   return (cardId, card) => {
     const c = card ?? (read.get(cardId) as SearchableCard);
     put.run(cardId, cardSearchText(c));
+    touchShown(cardId);
     slot(cardId, c);
   };
 }
@@ -90,6 +92,14 @@ export function tokenClauses(q: string | null | undefined, alias = "c"): { sql: 
     sql: [`EXISTS (SELECT 1 FROM card_search t WHERE t.card_id = ${alias}.id AND ${each})`],
     params: needles,
   };
+}
+
+/** The same for cards in a case (src/lib/data/shown.ts), without reading the text of every card: only for queries that join show_cards. */
+export function shownClauses(q: string | null | undefined, alias = "c"): { sql: string[]; params: string[] } {
+  const needles = searchNeedles(q);
+  if (!needles?.length) return { sql: needles ? ["0"] : [], params: [] };
+  // The plus keeps SQLite from starting with the list and looking up every case each card is in.
+  return { sql: [`+${alias}.id IN (SELECT value FROM json_each(?))`], params: [JSON.stringify(shownWith([q!]))] };
 }
 
 export function clampLimit(limit: number | undefined, dflt: number, max = 500): number {

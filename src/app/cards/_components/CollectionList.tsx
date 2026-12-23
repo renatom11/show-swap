@@ -107,7 +107,7 @@ export function CollectionList({ cards, values, lists, shows }: CollectionListPr
                 }
               />
               {editing !== card.id && (
-                <p className="-mt-1 pr-3 pb-3 pl-28 text-sm text-muted md:pr-4 md:pl-[7.25rem]">
+                <p className="-mt-1 pr-3 pb-3 pl-[min(7rem,29vw)] text-sm wrap-break-word text-muted md:pr-4 md:pl-[7.25rem]">
                   {[
                     card.quantity !== 1 && `Qty ${card.quantity}`,
                     card.sourceLabel,

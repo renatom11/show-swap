@@ -205,7 +205,10 @@ describe("sightings", () => {
       expect(told[0].text).not.toContain("Fan");
       ask(blue, createWant(blue.id, { query: "kabutops skyridge" }).id);
       expect(alerts(vault, "bring").map((n) => n.text.slice(0, 20))).toEqual(["2 people are looking"]);
-      expect(packList(vault.id, next.id, NOW).suggestions[0]).toMatchObject({ card_id: cardId, reasons: ["2 people saw it at an earlier show and asked you to bring it", "2 people are hunting it"] });
+      const suggested = () => packList(vault.id, next.id, NOW).suggestions[0];
+      expect(suggested()).toMatchObject({ card_id: cardId, people: 2, reasons: ["2 people saw it at an earlier show and asked you to bring it"] });
+      createWant(makeUser("Another").id, { query: "kabutops skyridge" });
+      expect(suggested()).toMatchObject({ card_id: cardId, people: 3, reasons: ["2 people saw it at an earlier show and asked you to bring it", "3 people are hunting it"] });
       expect(comingTo(next.id)).toEqual(expect.arrayContaining([fan.id, blue.id]));
       expect(sightingsOf(fan.id, [{ id: want, user_id: fan.id, query: "kabutops", form: "any", min_grade: null }], NOW).values().next().value!.ask!.asked).toBe(true);
     });

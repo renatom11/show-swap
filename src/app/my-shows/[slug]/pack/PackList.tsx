@@ -7,7 +7,8 @@ import { cx } from "@/components/cx";
 import { cardGradeLine, cardSetLine, formatPrice, plural } from "@/components/format";
 import { Button } from "@/components/ui";
 import { ScanButton } from "@/components/scan/ScanLink";
-import type { PackDo, ScanDesk as Desk } from "@/lib/data";
+import type { PackDo } from "@/lib/data";
+import { unpackRows, type PackedRows } from "@/lib/rows";
 import { cardSearchText } from "@/lib/db/text";
 import { matchesNeedles, searchNeedles } from "@/lib/search/match";
 import type { ShowPhase } from "@/lib/format";
@@ -16,6 +17,7 @@ import type { MissingNotice } from "@/lib/scan/missing";
 import { ScanDesk, type ScanDeskProps } from "../scan/ScanDesk";
 import { StillOut } from "../scan/StillOut";
 import { stillOut } from "../scan/out";
+import type { PackedDesk } from "../scan/desk";
 import { useOutbox } from "./outbox";
 import { rowsNow, type PackRow } from "./ticks";
 
@@ -43,6 +45,8 @@ const SECTIONS: Record<Way, Section[]> = {
 const DONE = new Set(["packed", "stay", "back"]);
 /** A long tail nobody asked for starts folded too: one button ticks it all. */
 const FOLD_OVER = 15;
+/** Rows a section starts with. All of them for a case of thousands is more than a phone can draw. */
+const FIRST = 60;
 
 const isGone = (r: PackRow) => r.status === "sold" || r.status === "traded";
 const decided = (r: PackRow, way: Way) => (way === "show" ? r.state !== "todo" : r.back || isGone(r));
@@ -58,7 +62,7 @@ function sectionOf(r: PackRow, way: Way): string {
 
 export interface PackListProps {
   way: Way;
-  rows: PackRow[];
+  rows: PackedRows<PackRow>;
   slug: string;
   showVendorId: number;
   /** When the server read `rows`. Ticks saved later are laid over them. */
@@ -66,19 +70,21 @@ export interface PackListProps {
   /** Cards already sold or traded. */
   gone: number;
   /** For pointing at slabs. It is here, and not on a page of its own, so that it opens without signal once the list is open. */
-  desk: Desk;
+  desk: PackedDesk;
   phase: ShowPhase;
   offline: boolean;
   last: ScanDeskProps["last"];
   notices: ScanDeskProps["notices"];
 }
 
-export function PackList({ way, rows, slug, showVendorId, readAt, gone, desk, phase, offline, last, notices }: PackListProps) {
+export function PackList({ way, rows: packed, slug, showVendorId, readAt, gone, desk, phase, offline, last, notices }: PackListProps) {
   const { state: box, tick, clearError, retry } = useOutbox(showVendorId, slug);
+  const rows = useMemo(() => unpackRows(packed), [packed]);
   // Rows keep the place they had when the page opened. If a ticked row jumped away, the second half of a double tap would
   // land on the next card.
   const [placed, setPlaced] = useState(() => new Map(rows.map((r) => [r.card_id, sectionOf(r, way)])));
   const [folds, setFolds] = useState<Record<string, boolean>>({});
+  const [shown, setShown] = useState<Record<string, number>>({});
   const [find, setFind] = useState("");
   const [ask, setAsk] = useState<{ cardId: number; what: PackDo } | null>(null);
   const [scanning, setScanning] = useScanOver();
@@ -107,7 +113,7 @@ export function PackList({ way, rows, slug, showVendorId, readAt, gone, desk, ph
   const promises = job.filter((r) => !decided(r, way) && (way === "show" ? r.group === "must" : r.promised.length > 0)).length;
   const goneNow = gone + now.filter(isGone).length;
   const movable = now.filter((r) => sectionOf(r, way) !== place(r) && decided(r, way)).length;
-  const certs = new Set(desk.cards.map((c) => c.card_id));
+  const certs = new Set(unpackRows(desk.cards).map((c) => c.card_id));
   const few = way === "home" ? stillOut(now.some((r) => r.back), job.filter((r) => r.grader !== "" && !r.back).map((r) => ({ ...r, cert: certs.has(r.card_id) }))) : [];
   const tidy = () => { setPlaced(new Map(now.map((r) => [r.card_id, sectionOf(r, way)]))); setAsk(null); setBulk(null); };
 
@@ -174,7 +180,7 @@ export function PackList({ way, rows, slug, showVendorId, readAt, gone, desk, ph
             )}
             {open && (
               <ul className="mt-3 space-y-3">
-                {mine.map((r) => (
+                {mine.slice(0, shown[s.key] ?? FIRST).map((r) => (
                   <Row
                     key={r.card_id} row={r} notice={r.group === "suggest" ? notices[r.card_id] : undefined} way={way} slug={slug} unsent={unsent.has(r.card_id)} onDo={(what) => act(r, what)}
                     ask={ask?.cardId === r.card_id ? ask.what : null}
@@ -183,6 +189,9 @@ export function PackList({ way, rows, slug, showVendorId, readAt, gone, desk, ph
                   />
                 ))}
               </ul>
+            )}
+            {open && mine.length > (shown[s.key] ?? FIRST) && (
+              <Button variant="secondary" block className="mt-3" onClick={() => setShown({ ...shown, [s.key]: (shown[s.key] ?? FIRST) + 5 * FIRST })}>Show more of the other {(mine.length - (shown[s.key] ?? FIRST)).toLocaleString("en-US")}</Button>
             )}
           </section>
         );

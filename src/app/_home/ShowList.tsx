@@ -10,7 +10,7 @@ export function ShowList({ title, shows }: { title: string; shows: readonly Show
   return (
     <section aria-labelledby="home-shows">
       <div className="mb-4 flex flex-wrap items-end justify-between gap-x-6 gap-y-1">
-        <h2 id="home-shows" className="type-display text-3xl md:text-4xl">{title}</h2>
+        <h2 id="home-shows" className="type-display text-[min(1.875rem,11vw)] md:text-4xl">{title}</h2>
         <Link href={ROUTES.shows} prefetch={false} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">All shows</Link>
       </div>
       <ul className="panel-grid">

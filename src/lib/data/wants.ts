@@ -7,7 +7,8 @@ import { getCaseEntries } from "./market";
 import { getShow } from "./shows";
 import { withdrawSightingAsks } from "./sightings";
 import { assertOneOf, chunks, cleanIds, normalizeText, nowIso, placeholders, showTodaySql, tokenize } from "./util";
-import { activeWantsFor, tellingWords, wantMatcher, withWords, type MatchableCard, type WantCriteria } from "./want-match";
+import { counted, enough } from "./small-groups";
+import { activeWantsFor, caseMatcher, meantBy, wantMatcher, type MatchableCard, type WantCriteria } from "./want-match";
 
 export const WANT_FORMS: readonly WantForm[] = ["any", "graded", "raw"];
 export const MAX_WANT_LENGTH = 80;
@@ -49,19 +50,17 @@ export function isVagueWant(query: string): boolean {
   return telling.join("").replace(/[^\p{L}]/gu, "").length < 3;
 }
 
-interface OpenCard extends MatchableCard { show_card_id: number; card_id: number; show_id: number }
+interface OpenCard extends Omit<MatchableCard, "text"> { show_card_id: number; card_id: number; show_id: number }
 
 /** Every card still to be had at a show that has not ended and that one of these wants could mean: soonest show first, then by name. */
 function openCards(wants: readonly Pick<Want, "query">[], at?: Clock): OpenCard[] {
   const today = showTodaySql(at);
-  const only = withWords(tellingWords(wants), {
-    sql: `SELECT a.card_id FROM shows s JOIN show_vendors b ON b.show_id = s.id JOIN show_cards a ON a.show_vendor_id = b.id WHERE s.ends_on >= ${today.sql}`, params: today.params,
-  });
+  const only = meantBy(wants);
   return getDb()
     .prepare(
-      `SELECT sc.id AS show_card_id, c.id AS card_id, s.id AS show_id, c.owner_id AS owner_id, c.grader AS grader, c.grade AS grade, t.text AS text
+      `SELECT sc.id AS show_card_id, c.id AS card_id, s.id AS show_id, c.owner_id AS owner_id, c.grader AS grader, c.grade AS grade
        FROM shows s JOIN show_vendors sv ON sv.show_id = s.id JOIN show_cards sc ON sc.show_vendor_id = sv.id
-       JOIN cards c ON c.id = sc.card_id JOIN card_search t ON t.card_id = c.id
+       JOIN cards c ON c.id = sc.card_id
        WHERE sv.removed_at = '' AND s.ends_on >= ${today.sql} AND sc.status IN ('available','reserved') AND ${only.sql}
        ORDER BY s.starts_on, s.id, c.name COLLATE NOCASE, sc.id`,
     )
@@ -115,7 +114,7 @@ function clean(userId: number, input: WantInput, current?: Want): Pick<Want, "qu
   // The word list cannot know every set or brand, so also look at what is really on show.
   if (query !== current?.query) {
     const all = countOpenCards();
-    const n = all < 30 ? 0 : wantMatcher(openCards([{ query }]))({ user_id: 0, query, form: "any", min_grade: null }).length;
+    const n = all < 30 ? 0 : caseMatcher(openCards([{ query }]))({ user_id: 0, query, form: "any", min_grade: null }).length;
     if (n > all / 3) throw new ValidationError(`“${query}” matches ${n} of the ${all} cards on show right now. Add a word, like a name or a number.`);
   }
   return { query, form, min_grade, show_id };
@@ -175,7 +174,7 @@ export type WantView = Want & {
 export function listWants(userId: number, at?: Clock): WantView[] {
   const wants = getDb().prepare("SELECT * FROM wants WHERE user_id = ? ORDER BY id DESC").all(userId) as Want[];
   if (!wants.length) return [];
-  const find = wantMatcher(openCards(wants, at));
+  const find = caseMatcher(openCards(wants, at));
   const found = wants.map((w) => find(w).filter((c) => w.show_id === null || c.show_id === w.show_id));
   const shown = found.map((f) => f.slice(0, MATCHES_PER_WANT));
   const entries = new Map(getCaseEntries([...new Set(shown.flat().map((c) => c.show_card_id))]).map((e) => [e.show_card_id, e]));
@@ -200,46 +199,48 @@ export function listWants(userId: number, at?: Clock): WantView[] {
   }));
 }
 
-/** For vendors. How many people's wants match, never whose. */
-export interface CaseDemand { wants: number; cards: number }
+/** For vendors: how many people want how many of their cards, never who. */
+export interface CaseDemand { people: number; cards: number }
 
 /**
- * How many active wants of other people match the cards still to be had in your case, and how many of those cards they match.
+ * How many of the cards still to be had in your case are on the want lists of enough other people, and how many people that is in all.
+ * The minimum is per card: with one on the total alone, taking a card out and looking again would tell what one person is after.
  * Zeros when you have no case at the show or the show is over.
  */
 export function caseDemand(userId: number, showId: number, at?: Clock): CaseDemand {
-  const none = { wants: 0, cards: 0 };
+  const none = { people: 0, cards: 0 };
   const show = getShow(showId);
   if (!show || showPhase(show, at) === "past") return none;
   const cards = getDb()
     .prepare(
-      `SELECT c.id AS card_id, c.owner_id AS owner_id, c.grader AS grader, c.grade AS grade, t.text AS text
-       FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id JOIN cards c ON c.id = sc.card_id JOIN card_search t ON t.card_id = c.id
+      `SELECT c.id AS card_id, c.owner_id AS owner_id, c.grader AS grader, c.grade AS grade
+       FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id JOIN cards c ON c.id = sc.card_id
        WHERE sv.show_id = ? AND sv.user_id = ? AND sc.status IN ('available','reserved')`,
     )
-    .all(showId, userId) as (MatchableCard & { card_id: number })[];
+    .all(showId, userId) as (Omit<MatchableCard, "text"> & { card_id: number })[];
   if (!cards.length) return none;
-  const find = wantMatcher(cards);
-  const hit = new Set<number>();
-  let wants = 0;
-  for (const w of activeWantsFor(userId, showId)) {
-    const found = find(w);
-    if (found.length) wants++;
-    for (const c of found) hit.add(c.card_id);
-  }
-  return { wants, cards: hit.size };
+  const wanted = wantedBy(userId, showId, caseMatcher(cards));
+  return { people: new Set([...wanted.values()].flatMap((who) => [...who])).size, cards: wanted.size };
+}
+
+/** Card id -> who wants it, for the cards that enough people do (./small-groups). Only ever shown to the vendor as a number. */
+export function wantedBy<C extends { card_id: number }>(vendorId: number, showId: number, find: (want: WantCriteria) => C[]): Map<number, Set<number>> {
+  const wants = activeWantsFor(vendorId, showId);
+  const known = counted(vendorId, wants.map((w) => w.user_id));
+  const out = new Map<number, Set<number>>();
+  for (const w of wants) if (known.has(w.user_id)) for (const c of find(w)) out.set(c.card_id, (out.get(c.card_id) ?? new Set()).add(w.user_id));
+  for (const [id, who] of out) if (!enough(who.size)) out.delete(id);
+  return out;
 }
 
 /**
- * Card id -> how many people want it at this show, for the cards of yours that anyone does. For the add-cards picker.
+ * Card id -> how many people want it at this show, for the cards of yours that enough people do. For the add-cards picker.
  * Only your own cards are looked at.
  */
 export function wantedCounts(userId: number, showId: number, cardIds: readonly number[], at?: Clock): Record<number, number> {
   const show = getShow(showId);
   const ids = cleanIds(cardIds);
   if (!ids.length || !show || showPhase(show, at) === "past") return {};
-  const wants: WantCriteria[] = activeWantsFor(userId, showId);
-  if (!wants.length) return {};
   const db = getDb();
   const cards = chunks(ids).flatMap(
     (part) =>
@@ -250,10 +251,5 @@ export function wantedCounts(userId: number, showId: number, cardIds: readonly n
         )
         .all(userId, ...part) as (MatchableCard & { card_id: number })[],
   );
-  const find = wantMatcher(cards);
-  const people = new Map<number, Set<number>>();
-  for (const w of wants) {
-    for (const c of find(w)) people.set(c.card_id, (people.get(c.card_id) ?? new Set()).add(w.user_id));
-  }
-  return Object.fromEntries([...people].map(([id, who]) => [id, who.size]));
+  return Object.fromEntries([...wantedBy(userId, showId, wantMatcher(cards))].map(([id, who]) => [id, who.size]));
 }

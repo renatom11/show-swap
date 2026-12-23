@@ -28,7 +28,17 @@ const POKEMON_JAPAN = 85;
 
 const amp = (s: string) => s.replace(/&/g, " and ");
 /** normalizeText plus "C.J." -> "cj", so initials match however they are written. */
-export const norm = (s: string) => normalizeText(amp(s)).replace(/\b([a-z]) (?=[a-z]\b)/g, "$1");
+export function norm(s: string): string {
+  let n = known.get(s);
+  if (n !== undefined) return n;
+  n = normalizeText(amp(s)).replace(/\b([a-z]) (?=[a-z]\b)/g, "$1");
+  if (known.size >= MAX_KNOWN) known.clear();
+  if (s.length <= 60) known.set(s, n);
+  return n;
+}
+/** A case holds the same few names, sets and conditions over and over, and putting one in order takes longer than looking it up. */
+const known = new Map<string, string>();
+const MAX_KNOWN = 10_000;
 export const tokens = (s: string) => norm(s).split(" ").filter(Boolean);
 
 /** The card's own words, for asking "does this card say X?". */
@@ -47,10 +57,15 @@ export function languageOf(c: PriceableCard): Language {
   return OTHER_LANGUAGE.test(text) || /[\u3400-\u9fff\uac00-\ud7af]/.test(raw) ? "other" : "english";
 }
 
+const namedGame = (c: PriceableCard): Game | null => {
+  const text = norm(c.category) || norm(c.set_name);
+  return GAMES.find(([re]) => re.test(text))?.[1] ?? null;
+};
+/** Whether gameOf finds one, without looking for the language. */
+export const isGame = (c: PriceableCard) => namedGame(c) !== null;
 /** Which game this is, or null for sports and anything TCGplayer does not carry. */
 export function gameOf(c: PriceableCard): Game | null {
-  const text = norm(c.category) || norm(c.set_name);
-  const game = GAMES.find(([re]) => re.test(text))?.[1] ?? null;
+  const game = namedGame(c);
   return game?.categoryId === POKEMON && languageOf(c) === "japanese" ? { ...game, categoryId: POKEMON_JAPAN } : game;
 }
 

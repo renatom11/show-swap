@@ -1,6 +1,6 @@
 // TCGplayer market price for raw cards. TCGplayer gives out no new API keys, so the figure comes from two free
 // services that carry it: TCGdex first for English Pokemon, tcgcsv.com for everything else and as the fallback.
-import { baseName, gameOf, isGraded, isSealed, languageOf, norm, POKEMON, printingLabel, setKey, finishOf, SPECIAL_PRINTINGS, wornNote } from "../cardtext";
+import { baseName, gameOf, isGame, isGraded, isSealed, languageOf, norm, POKEMON, printingLabel, setKey, finishOf, SPECIAL_PRINTINGS, wornNote } from "../cardtext";
 import type { PriceableCard, PriceProvider } from "../types";
 import { tcgcsvPrice } from "./tcgcsv";
 import { tcgdexPrice } from "./tcgdex";
@@ -25,7 +25,7 @@ function needsProductList(card: PriceableCard): boolean {
 export const tcgplayer: PriceProvider = {
   source: "tcgplayer",
   enabled: () => true,
-  relevant: (card) => !isGraded(card) && gameOf(card) !== null,
+  relevant: (card) => !isGraded(card) && isGame(card),
   async quote(card) {
     const game = gameOf(card);
     if (!game || isSealed(card)) return null;

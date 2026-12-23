@@ -1,22 +1,23 @@
 // Is it worth the drive? What the cases of shows that have not opened yet already hold for one person: cards on their want list and
 // holes in their sets, or failing both the kind of card they said yes to. Made only of what those cases show in public.
 //
-// The page asks about every show at once, so nothing here goes show by show: one query for the cards, one matcher for the wants.
+// The page asks about every show at once, and the alert about every person at once, so nothing here goes show by show or person by
+// person: what the shows hold is read once (Rooms) and everybody is matched against that.
 import { getDb } from "@/lib/db";
 import { formatDateRange, showPhase, showToday, type Clock } from "@/lib/format";
 import { portrait, traitsOf, type TasteCard } from "@/lib/taste";
 import type { Show, Want } from "@/lib/types";
-import { WORTH_IT, isThin, isWorthIt, scoreOf, verdict, worthAlert, type ShowFacts, type Verdict } from "@/lib/worth/words";
+import { isThin, isWorthIt, scoreOf, verdict, worthAlert, type ShowFacts, type Verdict } from "@/lib/worth/words";
 import { slotLabel } from "@/lib/sets/checklist";
 import { sameCardKey } from "./demand";
 import { NotFoundError, ValidationError } from "./errors";
 import { notify } from "./notifications";
-import { holesAtShows } from "./set-room";
-import { myBuiltSets } from "./sets";
+import { holdsAt, holesAtShows } from "./set-room";
+import { builtSetsOf, myBuiltSets, type BuiltSet, type SetChase } from "./sets";
 import { getShow, listShows } from "./shows";
 import { getTaste } from "./taste";
 import { nowIso } from "./util";
-import { tellingWords, wantMatcher, withWords, type MatchableCard } from "./want-match";
+import { caseMatcher, meantBy, type MatchableCard } from "./want-match";
 
 // ---------------------------------------------------------------- "I'm going" and "too far"
 
@@ -57,28 +58,50 @@ export interface Worth {
   shows: Map<number, ShowWorth>;
 }
 
-interface RoomCard extends MatchableCard {
-  show_id: number; show_card_id: number; name: string; category: string; set_name: string; card_number: string; year: number | null; variant: string;
+interface RoomCard extends Omit<MatchableCard, "text"> {
+  show_id: number; show_card_id: number; card_id: number; status: string; name: string; category: string; set_name: string; card_number: string; year: number | null; variant: string;
 }
-const FIELDS = `sv.show_id AS show_id, sc.id AS show_card_id, sv.user_id AS owner_id, c.grader AS grader, c.grade AS grade, c.name AS name, c.category AS category,
-  c.set_name AS set_name, c.card_number AS card_number, c.year AS year, c.variant AS variant`;
 
-/** What they could walk away with at these shows. `words`: only cards with one of them; null: every card. */
-function cardsAt(userId: number, showIds: readonly number[], words: readonly string[] | null): RoomCard[] {
-  const at = JSON.stringify(showIds);
-  const only = words && withWords(words, { sql: "SELECT a.card_id FROM show_vendors b JOIN show_cards a ON a.show_vendor_id = b.id WHERE b.show_id IN (SELECT value FROM json_each(?))", params: [at] });
+/** What people could walk away with at these shows. `wants`: only cards one of them means; null: every card. In no order but that of the cases. */
+function cardsAt(showIds: readonly number[], wants: readonly Want[] | null): RoomCard[] {
+  const only = wants && meantBy(wants);
   return getDb()
     .prepare(
-      `SELECT ${FIELDS}, ${words ? "t.text" : "''"} AS text
-       FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id JOIN cards c ON c.id = sc.card_id JOIN card_search t ON t.card_id = c.id
-       WHERE sv.show_id IN (SELECT value FROM json_each(?)) AND sv.removed_at = '' AND sv.user_id <> ? AND c.intent <> 'pc' AND sc.location <> 'off_site'
-         AND (sc.status = 'available' OR (sc.status = 'reserved' AND EXISTS
-           (SELECT 1 FROM reservations r WHERE r.show_card_id = sc.id AND r.requester_id = ? AND r.status = 'confirmed')))
+      `SELECT sv.show_id AS show_id, sc.id AS show_card_id, sc.card_id AS card_id, sc.status AS status, sv.user_id AS owner_id, c.grader AS grader, c.grade AS grade, c.name AS name,
+              c.category AS category, c.set_name AS set_name, c.card_number AS card_number, c.year AS year, c.variant AS variant
+       FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id JOIN cards c ON c.id = sc.card_id
+       WHERE sv.show_id IN (SELECT value FROM json_each(?)) AND sv.removed_at = '' AND c.intent <> 'pc' AND sc.location <> 'off_site' AND sc.status IN ('available','reserved')
          ${only ? `AND ${only.sql}` : ""}
        ORDER BY sc.id`,
     )
-    .all(at, userId, userId, ...(only?.params ?? [])) as RoomCard[];
+    .all(JSON.stringify(showIds), ...(only?.params ?? [])) as RoomCard[];
 }
+
+/** What a number of shows hold, read once for everybody who is compared with it. */
+interface Rooms {
+  find(want: Want): RoomCard[];
+  holes: ReturnType<typeof holesAtShows>;
+  /** Held cards are only for whoever holds them. */
+  holds: Set<string>;
+  posted: ReturnType<typeof postedAt>;
+  key(card: RoomCard): string;
+}
+/** `holesOf`: the shows whose cards for a set matter. */
+function readRooms(showIds: readonly number[], wants: readonly Want[], sets: readonly BuiltSet[], holesOf = showIds): Rooms {
+  const holds = holdsAt(showIds);
+  const keys = new Map<number, string>();
+  return {
+    holds, posted: postedAt(showIds),
+    find: wants.length ? caseMatcher(cardsAt(showIds, wants)) : () => [],
+    holes: holesAtShows(holesOf, sets.map((s) => s.key), holds),
+    key: (c) => {
+      let k = keys.get(c.card_id);
+      if (k === undefined) keys.set(c.card_id, (k = sameCardKey(c)));
+      return k;
+    },
+  };
+}
+const canHave = (rooms: Pick<Rooms, "holds">, userId: number) => (c: RoomCard) => c.owner_id !== userId && (c.status === "available" || rooms.holds.has(`${c.show_card_id}:${userId}`));
 
 /** Show id -> vendors signed up, and those with a card in their case. */
 function postedAt(showIds: readonly number[]): Map<number, { vendors: number; posted: number }> {
@@ -102,38 +125,43 @@ function liking(userId: number): { things: string; fits: (c: TasteCard) => boole
 
 /** Every show that is on or coming up, for one person. */
 export function worthOf(userId: number, at: Clock = new Date(), shows: readonly Show[] = listShows({ upcoming: true, today: at })): Worth {
-  const plans = showPlans(userId);
-  const near = shows.filter((s) => plans.get(s.id) !== "far");
-  const ids = near.map((s) => s.id);
   const wants = getDb().prepare("SELECT * FROM wants WHERE user_id = ? AND paused = 0 ORDER BY id").all(userId) as Want[];
   const sets = myBuiltSets(userId).filter((s) => s.missing.length);
-  const taste = wants.length || sets.length ? null : liking(userId);
+  return worthFor({ id: userId, plans: showPlans(userId), wants, sets, taste: wants.length || sets.length ? null : liking(userId) }, at, shows);
+}
+
+/** Somebody, with what they are after. */
+interface Seeker { id: number; plans: Map<number, ShowPlan>; wants: readonly Want[]; /** Sets with a hole. */ sets: readonly BuiltSet[]; taste: ReturnType<typeof liking> }
+/** `known`: what these shows hold, when it has been read for others too. */
+function worthFor({ id: userId, plans, wants, sets, taste }: Seeker, at: Clock, shows: readonly Show[], known?: Rooms): Worth {
+  const near = shows.filter((s) => plans.get(s.id) !== "far");
+  const ids = near.map((s) => s.id);
   const out: Worth = { blank: !wants.length && !sets.length && !taste, plans, shows: new Map() };
   if (out.blank || !ids.length) return out;
 
   // Show -> what is there for them.
   const answered = new Map<number, Set<number>>(), found = new Map<number, Map<number, RoomCard>>(), showsWith = new Map<string, Set<number>>();
-  const cards = wants.length ? cardsAt(userId, ids, tellingWords(wants)) : [];
-  const find = wantMatcher(cards);
+  const rooms = known ?? readRooms(ids, wants, sets);
+  const here = new Set(ids), theirs = canHave(rooms, userId);
   for (const w of wants) {
-    for (const c of find(w)) {
-      if (w.show_id !== null && w.show_id !== c.show_id) continue;
+    for (const c of rooms.find(w)) {
+      if (!here.has(c.show_id) || (w.show_id !== null && w.show_id !== c.show_id) || !theirs(c)) continue;
       answered.set(c.show_id, (answered.get(c.show_id) ?? new Set()).add(w.id));
       found.set(c.show_id, (found.get(c.show_id) ?? new Map()).set(c.show_card_id, c));
-      const key = sameCardKey(c);
+      const key = rooms.key(c);
       showsWith.set(key, (showsWith.get(key) ?? new Set()).add(c.show_id));
     }
   }
-  const holes = Map.groupBy(holesAtShows(userId, ids, sets), (h) => h.show_id);
+  const holes = Map.groupBy(rooms.holes(userId, sets).filter((h) => here.has(h.show_id)), (h) => h.show_id);
   const liked = new Map<number, number>();
-  if (taste) for (const c of cardsAt(userId, ids, null)) if (taste.fits({ ...c, id: c.show_card_id, cents: null })) liked.set(c.show_id, (liked.get(c.show_id) ?? 0) + 1);
+  if (taste) for (const c of cardsAt(ids, null)) if (theirs(c) && taste.fits({ ...c, id: c.show_card_id, cents: null })) liked.set(c.show_id, (liked.get(c.show_id) ?? 0) + 1);
 
-  const posted = postedAt(ids);
+  const { posted } = rooms;
   const limited = near.length < shows.length;
   for (const show of near) {
     const mine = [...(found.get(show.id)?.values() ?? [])];
     const finds = new Map<string, WorthFind>();
-    for (const c of mine) if (!finds.has(sameCardKey(c))) finds.set(sameCardKey(c), { key: sameCardKey(c), title: [c.name, c.set_name].filter(Boolean).join(", "), show_card_id: c.show_card_id });
+    for (const c of mine) if (!finds.has(rooms.key(c))) finds.set(rooms.key(c), { key: rooms.key(c), title: [c.name, c.set_name].filter(Boolean).join(", "), show_card_id: c.show_card_id });
     const perSet = new Map<number, { name: string; slots: Set<string> }>();
     for (const h of holes.get(show.id) ?? []) {
       const s = perSet.get(h.set_id) ?? { name: h.set_name, slots: new Set() };
@@ -143,7 +171,7 @@ export function worthOf(userId: number, at: Clock = new Date(), shows: readonly 
     }
     const facts: ShowFacts = {
       phase: showPhase(show, at), vendors: posted.get(show.id)?.vendors ?? 0, posted: posted.get(show.id)?.posted ?? 0,
-      cards: mine.length, only: near.length > 1 ? mine.filter((c) => showsWith.get(sameCardKey(c))!.size === 1).length : 0, wants: answered.get(show.id)?.size ?? 0,
+      cards: mine.length, only: near.length > 1 ? mine.filter((c) => showsWith.get(rooms.key(c))!.size === 1).length : 0, wants: answered.get(show.id)?.size ?? 0,
       sets: [...perSet.values()].map((s) => ({ name: s.name, holes: s.slots.size })).sort((a, b) => b.holes - a.holes),
       liked: taste && { cards: liked.get(show.id) ?? 0, things: taste.things },
     };
@@ -193,15 +221,45 @@ export function chooseShow<S extends Show>(worth: Worth, shows: readonly S[], at
 
 // ---------------------------------------------------------------- the one alert
 
+/** Everybody with an active want or a hole in a set but these, by id. */
+function everyoneLooking(skip: ReadonlySet<number>): Seeker[] {
+  const db = getDb();
+  const people = new Map<number, Seeker & { wants: Want[]; sets: BuiltSet[] }>();
+  const of = (id: number) => {
+    let p = people.get(id);
+    if (!p) people.set(id, (p = { id, plans: new Map(), wants: [], sets: [], taste: null }));
+    return p;
+  };
+  for (const w of db.prepare("SELECT * FROM wants WHERE paused = 0 ORDER BY id").all() as Want[]) if (!skip.has(w.user_id)) of(w.user_id).wants.push(w);
+  const chases = (db.prepare("SELECT * FROM set_chases WHERE status = 'on' ORDER BY id").all() as SetChase[]).filter((c) => !skip.has(c.user_id));
+  for (const s of builtSetsOf(chases)) if (s.missing.length) of(s.user_id).sets.push(s);
+  for (const r of db.prepare("SELECT user_id, show_id, plan FROM show_plans").all() as { user_id: number; show_id: number; plan: ShowPlan }[]) people.get(r.user_id)?.plans.set(r.show_id, r.plan);
+  return [...people.values()].sort((a, b) => a.id - b.id);
+}
+
 /** Show id -> what its cases looked like when they were gone through last. Lost at a restart, which costs one look and no second alert. */
 const swept = new Map<string, string>();
 /** Working this out keeps everybody else waiting. One look tells people for this long, and the next one goes on from there. */
-const SWEEP_MS = 200;
+const SWEEP_MS = 60;
 /** A look at a big show that took this long or longer is followed by a rest of twenty times as long, however often its cases change. */
 const SLOW_MS = 50;
 const rest = new Map<string, number>();
-/** A round that is not finished: the last person dealt with, and what the cases were when it began. */
-const rounds = new Map<string, { after: number; looks: string }>();
+/** Even asking whether anything changed takes some milliseconds at a show with more cards than this, so there it is asked this often at most. */
+const MANY = 2000;
+const CHECK_MS = 5000;
+/** A round that is not finished: the last person dealt with, what the cases were when it began, and everything that was read for it. */
+interface Round { after: number; looks: string; began: number; shows: Show[]; seekers: Seeker[]; rooms: Rooms }
+const rounds = new Map<string, Round>();
+/** What was read for a round is not relied on for longer than this. */
+const ROUND_MS = 5 * 60_000;
+/** Everybody with something to look for, and what all the shows they could go to hold, read once for all of them. */
+function beginRound(after: number, showId: number, looks: string, skip: ReadonlySet<number>, at: Clock, began: number): Round {
+  const shows = listShows({ upcoming: true, today: at });
+  const seekers = everyoneLooking(skip).filter((p) => p.id > after);
+  // The alert says which cards are at no other show, but nothing about sets at the others.
+  const rooms = readRooms(shows.map((s) => s.id), seekers.flatMap((p) => p.wants), seekers.flatMap((p) => p.sets), [showId]);
+  return { after, looks, began, shows, seekers, rooms };
+}
 const worthKey = (show: Show) => `worth:show:${show.id}:${show.created_at}`;
 
 /**
@@ -212,14 +270,16 @@ const worthKey = (show: Show) => `worth:show:${show.id}:${show.created_at}`;
 export function sweepWorth(showId: number, at: Clock = new Date()): number {
   const show = getShow(showId);
   if (!show || showPhase(show, at) !== "upcoming") return 0;
-  const db = getDb();
+  const db = getDb(), key = worthKey(show), began = Date.now();
+  if (began < (rest.get(key) ?? 0)) return 0;
   const cases = db
     .prepare("SELECT COUNT(DISTINCT sv.id) AS posted, COUNT(*) AS cards, COALESCE(MAX(sc.id), 0) AS newest, COALESCE(MAX(sc.updated_at), '') AS changed FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id WHERE sv.show_id = ? AND sv.removed_at = ''")
     .get(showId) as { posted: number; cards: number; newest: number; changed: string };
-  const looks = Object.values(cases).join("|"), key = worthKey(show);
-  if (swept.get(key) === looks) return 0;
-  const began = Date.now();
-  if (began < (rest.get(key) ?? 0)) return 0;
+  const looks = Object.values(cases).join("|");
+  if (swept.get(key) === looks) {
+    if (cases.cards > MANY) rest.set(key, began + CHECK_MS);
+    return 0;
+  }
   swept.set(key, looks);
   const { vendors, posted } = postedAt([showId]).get(showId) ?? { vendors: 0, posted: 0 };
   if (isThin({ vendors, posted })) return 0;
@@ -227,33 +287,19 @@ export function sweepWorth(showId: number, at: Clock = new Date()): number {
   const skip = new Set((db
     .prepare("SELECT user_id AS id FROM notifications WHERE dedupe_key = ? UNION SELECT user_id FROM show_plans WHERE show_id = ? UNION SELECT user_id FROM show_vendors WHERE show_id = ? UNION SELECT user_id FROM accounts_off")
     .all(key, showId, showId) as { id: number }[]).map((r) => r.id));
-  const wants = (db.prepare("SELECT * FROM wants WHERE paused = 0 AND (show_id IS NULL OR show_id = ?) ORDER BY id").all(showId) as Want[]).filter((w) => !skip.has(w.user_id));
-  // A quick look for everybody, and the whole sum only for those it could be worth it for.
-  const points = new Map<number, number>();
-  if (wants.length) {
-    const find = wantMatcher(cardsAt(0, [showId], tellingWords(wants)));
-    for (const w of wants) if (find(w).length) points.set(w.user_id, (points.get(w.user_id) ?? 0) + 2);
-  }
-  const builders = db
-    .prepare(
-      `SELECT DISTINCT user_id AS id FROM set_chases WHERE status = 'on' AND set_key IN (SELECT k.set_key FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id
-       JOIN card_slots k ON k.card_id = sc.card_id WHERE sv.show_id = ? AND sv.removed_at = '' AND k.set_key <> '')`,
-    )
-    .all(showId) as { id: number }[];
-  for (const { id } of builders) {
-    if (skip.has(id) || (points.get(id) ?? 0) >= WORTH_IT) continue;
-    points.set(id, (points.get(id) ?? 0) + new Set(holesAtShows(id, [showId], myBuiltSets(id)).map((h) => h.hole)).size);
-  }
+  const left = rounds.get(key);
+  const round = left && began - left.began < ROUND_MS ? left : beginRound(left?.after ?? 0, showId, left?.looks ?? looks, skip, at, began);
+  const { shows, rooms } = round;
   let told = 0;
-  const shows = listShows({ upcoming: true, today: at });
-  const round = rounds.get(key) ?? { after: 0, looks };
   rounds.delete(key);
   // Cards that came after the round began were not there for the first people in it.
   if (round.looks !== looks) swept.delete(key);
   const until = Date.now() + SWEEP_MS;
   let last = 0;
-  for (const id of [...points.keys()].sort((a, b) => a - b)) {
-    if (points.get(id)! < WORTH_IT || id <= round.after) continue;
+  const wantsNow = db.prepare("SELECT * FROM wants WHERE user_id = ? AND paused = 0 ORDER BY id");
+  for (const person of round.seekers) {
+    const { id } = person;
+    if (id <= round.after || skip.has(id)) continue;
     // At least one person each time, so that it always gets further.
     if (last && Date.now() > until) {
       rounds.set(key, { ...round, after: last });
@@ -261,7 +307,7 @@ export function sweepWorth(showId: number, at: Clock = new Date()): number {
       break;
     }
     last = id;
-    const worth = worthOf(id, at, shows), w = worth.shows.get(showId);
+    const worth = worthFor(round === left ? { ...person, wants: wantsNow.all(id) as Want[] } : person, at, shows, rooms), w = worth.shows.get(showId);
     if (!w || !isWorthIt(w.facts)) continue;
     const text = worthAlert({ name: show.name, city: show.city, when: formatDateRange(show.starts_on, show.ends_on) }, w.facts, worth.shows.size < shows.length);
     if (notify(id, { kind: "worth", text, href: `/shows/${show.slug}`, dedupeKey: key })) told++;

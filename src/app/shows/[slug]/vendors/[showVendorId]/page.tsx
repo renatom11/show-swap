@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { cache } from "react";
 import { EmptyTable } from "@/components/away/EmptyTable";
 import { AwayTag } from "@/components/away/AwayTag";
 import { BoothTag } from "@/components/BoothTag";
@@ -36,11 +37,15 @@ type Props = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
 
-function load(slug: string, showVendorId: string) {
+/** Cards on one page. A dealer's whole stock can be thousands. */
+const PAGE_SIZE = 96;
+
+// The title and the page both need it: once for the two.
+const load = cache((slug: string, showVendorId: string) => {
   if (!/^\d{1,15}$/.test(showVendorId)) return null;
   const found = getVendorCase(Number(showVendorId));
   return found && found.show.slug === slug ? found : null;
-}
+});
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug, showVendorId } = await params;
@@ -73,11 +78,8 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
   const sp = await searchParams;
   const sortParam = one(sp.sort);
   const sort = (VALUE_SORTS as readonly string[]).includes(sortParam) ? (sortParam as ValueSort) : undefined;
-  // One read for the whole case; sorting happens here, so the order costs no extra queries.
-  const values = marketValues(found.entries.map((e) => e.id));
-  const entries = sort ? sortByValue(found.entries, (e) => e.id, values, sort) : found.entries;
-  // Check the sources for these cards after the page has gone out. Values that are still fresh are skipped.
-  refreshPricesLater(entries.map((e) => e.id));
+  // The whole case is only valued to put it in that order; otherwise the cards on this page are, further down.
+  const entries = sort ? sortByValue(found.entries, (e) => e.id, marketValues(found.entries.map((e) => e.id)), sort) : found.entries;
   const here = `${base}/vendors/${vendor.id}`;
   const phase = showPhase(show);
   const user = await getCurrentUser();
@@ -124,10 +126,21 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
       entries: at("off_site"),
     },
   ];
+  // The pages run through the groups in this order, the cards that are gone last.
+  const inOrder = [...groups.flatMap((g) => g.entries), ...gone];
+  const pages = Math.max(1, Math.ceil(inOrder.length / PAGE_SIZE));
+  const page = Math.min(pages, Math.max(1, Math.floor(Number(one(sp.page))) || 1));
+  const onPage = inOrder.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const turned = new Set(onPage.map((e) => e.show_card_id));
+  const part = (list: CaseEntry[]) => (pages > 1 ? list.filter((e) => turned.has(e.show_card_id)) : list);
+  const values = marketValues(onPage.map((e) => e.id));
+  // Check the sources for these cards after the page has gone out. Values that are still fresh are skipped.
+  refreshPricesLater(onPage.map((e) => e.id));
+  const pageHref = (n: number) => `${here}${sort || n > 1 ? `?${new URLSearchParams({ ...(sort && { sort }), ...(n > 1 && { page: String(n) }) })}` : ""}#cards`;
   const pcCount = open.filter((e) => e.intent === "pc").length;
   const called = calledIds(show);
   const lots = phase === "past" ? [] : caseLots(vendor.id);
-  const lotOf = lotTags(lots.length ? entries.map((e) => e.show_card_id) : []);
+  const lotOf = lotTags(lots.length ? onPage.map((e) => e.show_card_id) : []);
   // Named, never counted.
   const invited = open.filter((e) => called.has(e.show_card_id)).slice(0, 3);
   const messageHref = `/inbox/new?vendor=${vendor.user_id}&show=${show.id}`;
@@ -191,7 +204,7 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
             : `${vendor.name} has signed up but hasn’t posted any cards yet. You can still ask what they’re bringing.`}
         </EmptyState>
       ) : (
-        <div className="space-y-6 md:space-y-8">
+        <div id="cards" className="scroll-mt-4 space-y-6 md:space-y-8">
           <div>
             <ChipRow
               label="Sort"
@@ -206,27 +219,34 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
               The dollar figure on each card is its market value, with the source it comes from. It is not {vendor.name}’s price: ask at {boothText}.
             </p>
           </div>
-          {lots.length > 0 && (
+          {page === 1 && lots.length > 0 && (
             <DisplayCase title={lots.length === 1 ? "One lot, sold together" : "Lots, each sold together"} booth={vendor.booth}>
               <p className="mb-3 font-semibold text-on-felt">{mine ? "Tap a lot to sell it, change it or break it up." : "Want only some of the cards? ShowSwap finds people here for the rest."}</p>
               <ul className="grid gap-3 md:grid-cols-2">{lots.map((l) => <li key={l.id} className="min-w-0"><LotStrip lot={l} slug={show.slug} /></li>)}</ul>
             </DisplayCase>
           )}
-          {groups.filter((g) => g.entries.length > 0).map((g) => (
+          {groups.filter((g) => part(g.entries).length > 0).map((g) => (
             <DisplayCase key={g.location} title={g.title} booth={g.booth} aside={<span className="font-bold tabular-nums">{plural(g.entries.length, "card")}</span>}>
               <p className="mb-3 font-semibold text-on-felt">{g.says}</p>
-              <Tiles called={called} lots={lotOf} entries={g.entries} base={base} values={values} />
+              <Tiles called={called} lots={lotOf} entries={part(g.entries)} base={base} values={values} />
             </DisplayCase>
           ))}
           {open.length === 0 && (
             <EmptyState title="Everything in this case is gone">Every card {vendor.name} posted has been sold or traded.</EmptyState>
           )}
-          {gone.length > 0 && (
+          {part(gone).length > 0 && (
             <section aria-labelledby="gone-title">
               <h2 id="gone-title" className="type-title text-lg">Sold or traded</h2>
               <p className="mt-1 mb-3 text-sm text-muted">These left the case during the show.</p>
-              <Tiles called={called} lots={lotOf} entries={gone} base={base} values={values} />
+              <Tiles called={called} lots={lotOf} entries={part(gone)} base={base} values={values} />
             </section>
+          )}
+          {pages > 1 && (
+            <nav aria-label="Pages" className="flex flex-wrap items-center justify-between gap-3">
+              {page > 1 ? <Button href={pageHref(page - 1)} variant="secondary">Previous</Button> : <span />}
+              <span className="text-sm font-bold tabular-nums">Page {page} of {pages}</span>
+              {page < pages ? <Button href={pageHref(page + 1)} variant="secondary">Next</Button> : <span />}
+            </nav>
           )}
         </div>
       )}

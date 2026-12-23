@@ -180,7 +180,7 @@ function findAll(userId: number, show: Show, vendor: VendorSummary, at: Clock): 
     const why = r.reason === "want" ? `You want “${r.query}”` : ((r.reason === "saved" || r.reason === "call") && r.query.replace(/\.$/, "")) || words("booth", r.reason)[0];
     atBooth.set(r.entry.show_card_id, { entry: r.entry, reason: r.reason, why });
   }
-  for (const o of getRoom(userId, show.id, myBuiltSets(userId)).booths.find((b) => b.show_vendor_id === vendor.id)?.offers ?? []) {
+  for (const o of getRoom(userId, show.id, myBuiltSets(userId), vendor.user_id).booths.find((b) => b.show_vendor_id === vendor.id)?.offers ?? []) {
     if (!atBooth.has(o.entry.show_card_id)) atBooth.set(o.entry.show_card_id, { entry: o.entry, reason: "hole", why: `Fills #${slotLabel(o.slot)} in your ${o.set_name}` });
   }
   const stamped = new Set(stampedCardIds(userId, show.id));

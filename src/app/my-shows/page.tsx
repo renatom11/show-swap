@@ -17,9 +17,9 @@ function MyShowRow({ show, today, looking }: { show: MyShow; today: string; look
   const phase = showPhase(show, today);
   const place = [show.venue, [show.city, show.region].filter(Boolean).join(", ")].filter(Boolean).join(" · ");
   return (
-    <article className="relative flex min-w-0 items-start gap-4 rounded-xl border border-line bg-surface p-4 hover:border-line-strong has-[a:focus-visible]:outline-3 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-focus">
+    <article className="relative flex min-w-0 flex-wrap items-start gap-4 rounded-xl border border-line bg-surface p-4 hover:border-line-strong has-[a:focus-visible]:outline-3 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-focus">
       <BoothTag booth={show.booth} size="lg" />
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 basis-40">
         <div className="flex flex-wrap-reverse items-start justify-between gap-x-3 gap-y-2">
           <h3 className="type-title min-w-0 text-lg wrap-break-word">
             <Link href={`/my-shows/${show.slug}`} className="outline-none after:absolute after:inset-0">{show.name}</Link>

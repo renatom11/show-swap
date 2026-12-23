@@ -16,7 +16,7 @@ import { rowKey } from "./notifications";
 import { assertActive, assertReach, closedTo } from "./standing";
 import { getShow } from "./shows";
 import { nowIso, showTodaySql } from "./util";
-import { tellingWords, wantMatcher, withWords, type MatchableCard, type WantCriteria } from "./want-match";
+import { caseMatcher, meantBy, type MatchableCard, type WantCriteria } from "./want-match";
 import { showPlans } from "./worth";
 
 /** Older shows than this say little about where a card turns up now. */
@@ -26,7 +26,7 @@ export const MAX_SIGHTING_ASKS = 25;
 const DAY_MS = 86_400_000;
 
 type SeenCard = Pick<Card, "name" | "set_name" | "card_number" | "year" | "variant" | "grader" | "grade">;
-interface Seen extends MatchableCard, SeenCard {
+interface Seen extends Omit<MatchableCard, "text">, SeenCard {
   show_card_id: number; card_id: number; cert_number: string; quantity: number; status: string; updated_at: string; added_at: string; condition: string;
   vendor_id: number; vendor: string;
   show_id: number; show_name: string; slug: string; city: string; starts_on: string; ends_on: string; timezone: string;
@@ -38,20 +38,20 @@ export interface Sighting extends SightingFacts {
   ask: { vendor: string; show_name: string; show_id: number; show_card_id: number; asked: boolean } | null;
 }
 
-/** Every card in an open case since `SIGHTING_DAYS` that has one of these words, latest show first. */
-function seenCards(words: readonly string[], at: Clock): Seen[] {
-  if (!words.length) return [];
+/** Every card in an open case since `SIGHTING_DAYS` that one of these wants means, latest show first. */
+function seenCards(wants: readonly Pick<WantCriteria, "query">[], at: Clock): Seen[] {
+  if (!wants.length) return [];
   const today = showTodaySql(at);
   const from = new Date((at instanceof Date ? at : new Date(at)).getTime() - SIGHTING_DAYS * DAY_MS).toISOString().slice(0, 10);
-  const only = withWords(words, { sql: "SELECT a.card_id FROM shows z JOIN show_vendors b ON b.show_id = z.id JOIN show_cards a ON a.show_vendor_id = b.id WHERE z.ends_on >= ?", params: [from] });
+  const only = meantBy(wants);
   const rows = getDb()
     .prepare(
       `SELECT sc.id AS show_card_id, sc.status AS status, sc.updated_at AS updated_at, sc.added_at AS added_at, sv.user_id AS vendor_id, sv.user_id AS owner_id, u.name AS vendor,
               c.id AS card_id, c.name AS name, c.set_name AS set_name, c.card_number AS card_number, c.year AS year, c.variant AS variant, c.condition AS condition,
-              c.grader AS grader, c.grade AS grade, c.cert_number AS cert_number, c.quantity AS quantity, t.text AS text,
+              c.grader AS grader, c.grade AS grade, c.cert_number AS cert_number, c.quantity AS quantity,
               s.id AS show_id, s.name AS show_name, s.slug AS slug, s.city AS city, s.starts_on AS starts_on, s.ends_on AS ends_on, s.timezone AS timezone
        FROM shows s JOIN show_vendors sv ON sv.show_id = s.id JOIN show_cards sc ON sc.show_vendor_id = sv.id JOIN cards c ON c.id = sc.card_id
-       JOIN card_search t ON t.card_id = c.id JOIN users u ON u.id = sv.user_id
+       JOIN users u ON u.id = sv.user_id
        WHERE s.removed_at = '' AND sv.removed_at = '' AND s.ends_on >= ? AND s.starts_on <= ${today.sql} AND c.intent <> 'pc'
          AND ${only.sql}
          AND NOT EXISTS (SELECT 1 FROM accounts_off o WHERE o.user_id = sv.user_id)
@@ -100,9 +100,9 @@ function comingUp(vendorIds: readonly number[], at: Clock): Map<number, { id: nu
 export function sightingsOf<W extends WantCriteria & { id?: number; show_id?: number | null }>(viewerId: number | null, wants: readonly W[], at: Clock = new Date()): Map<W, Sighting> {
   const out = new Map<W, Sighting>();
   const closed = viewerId === null ? new Set<number>() : closedTo(viewerId);
-  const all = seenCards(tellingWords(wants), at).filter((r) => !closed.has(r.vendor_id));
+  const all = seenCards(wants, at).filter((r) => !closed.has(r.vendor_id));
   if (!all.length) return out;
-  const find = wantMatcher(all);
+  const find = caseMatcher(all);
   const found = wants.flatMap((want) => { const seen = find(want); return seen.length ? [{ want, seen }] : []; });
   const coming = comingUp(found.flatMap((f) => f.seen.map((r) => r.vendor_id)), at);
   const plans = viewerId === null ? new Map<number, string>() : showPlans(viewerId);
@@ -163,7 +163,7 @@ function ownWant(userId: number, wantId: number): Want {
 export function askFromSighting(userId: number, wantId: number, showCardId: number, showId: number, at: Clock = new Date()): void {
   assertActive(userId);
   const want = ownWant(userId, wantId);
-  const seen = wantMatcher(seenCards(tellingWords([want]), at))(want).find((r) => r.show_card_id === showCardId);
+  const seen = caseMatcher(seenCards([want], at))(want).find((r) => r.show_card_id === showCardId);
   if (!seen) throw new NotFoundError("That case is not on ShowSwap any more");
   assertReach(userId, seen.vendor_id);
   const show = getShow(showId);

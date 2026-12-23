@@ -4,7 +4,8 @@
 import type { FloorMap } from "@/lib/floormap";
 import { describeLeg, type From } from "./directions";
 import type { TimeWindow } from "./eta";
-import { Grid, type Approach, type Cell, type Dir } from "./grid";
+import { gridOf, type Approach, type Cell, type Dir, type Grid } from "./grid";
+import { improve, type Step } from "./order";
 
 export * from "./eta";
 export type { Cell } from "./grid";
@@ -111,48 +112,25 @@ function reach(map: FloorMap, grid: Grid, input: RouteInput) {
   };
 }
 
-/** Improves `order` in place: reverses stretches and moves runs of up to three stops while that makes `cost` smaller. */
-function improve(order: number[], lo: number, hi: number, cost: (o: readonly number[], limit?: number) => number): number {
-  let best = cost(order);
-  const attempt = (next: number[]): boolean => {
-    const c = cost(next, best);
-    if (c >= best - 1e-9) return false;
-    best = c;
-    for (let i = 0; i < next.length; i++) order[i] = next[i];
-    return true;
-  };
-  for (let pass = 0, better = true; better && pass < 30; pass++) {
-    better = false;
-    for (let i = lo; i < hi - 1; i++) {
-      for (let j = i + 1; j < hi; j++) {
-        if (attempt([...order.slice(0, i), ...order.slice(i, j + 1).reverse(), ...order.slice(j + 1)])) better = true;
-      }
-    }
-    for (let len = 1; len <= 3; len++) {
-      for (let i = lo; i + len <= hi; i++) {
-        for (let to = lo; to + len <= hi; to++) {
-          if (to === i) continue;
-          const rest = [...order.slice(0, i), ...order.slice(i + len)];
-          rest.splice(to, 0, ...order.slice(i, i + len));
-          if (attempt(rest)) better = true;
-        }
-      }
-    }
+function findStops(input: RouteInput) {
+  const grid = gridOf(input.map);
+  const found = reach(input.map, grid, input);
+  if (found.stops.length < input.stops.length) {
+    // Better a path through the food court than none at all.
+    const loose = gridOf(input.map, true);
+    const more = reach(input.map, loose, input);
+    if (more.stops.length > found.stops.length) return { grid: loose, found: more };
   }
-  return best;
+  return { grid, found };
+}
+/** The stops planRoute() finds a way to, whatever order it puts them in. */
+export function reachable(input: Pick<RouteInput, "map" | "stops" | "here">): Set<number> {
+  return new Set(findStops(input).found.stops.map((s) => s.id));
 }
 
 export function planRoute(input: RouteInput): RoutePlan {
   const { map } = input;
-  let grid = new Grid(map);
-  let found = reach(map, grid, input);
-  if (found.stops.length < input.stops.length) {
-    // Better a path through the food court than none at all.
-    const loose = new Grid(map, true);
-    const more = reach(map, loose, input);
-    if (more.stops.length > found.stops.length) [grid, found] = [loose, more];
-  }
-  const { stops, from } = found;
+  const { grid, found: { stops, from } } = findStops(input);
   const n = stops.length;
   const unreachable = input.stops.filter((s) => !stops.some((t) => t.id === s.id)).map((s) => s.id);
   const startOf = (s: Start) => ({ kind: s.from.kind, label: s.from.label, at: grid.cell(s.at) });
@@ -167,44 +145,51 @@ export function planRoute(input: RouteInput): RoutePlan {
     }
     return min;
   };
-  const dist = [...stops.map((s) => stops.map((t) => nearest(s.sides, t.sides))), stops.map((t) => (from.length ? nearest(from, t.sides) : 0))];
+  // dist[a * n + b]: squares from a to b.
+  const dist = new Float64Array((n + 1) * n);
+  for (let a = 0; a < n; a++) for (let b = a; b < n; b++) dist[a * n + b] = dist[b * n + a] = nearest(stops[a].sides, stops[b].sides);
+  if (from.length) for (let b = 0; b < n; b++) dist[n * n + b] = nearest(from, stops[b].sides);
   const now = input.now ?? null;
   const anyAway = stops.some((s) => s.back != null);
-  /** Gives up, with a figure past `limit`, as soon as it is no better. */
-  const cost = (order: readonly number[], limit = Infinity, each?: (i: number, minutes: number) => void): number => {
-    let total = 0;
-    let clock = now ?? 0;
-    let at = n;
-    let left = order.length;
-    for (const i of order) {
-      left--;
-      const waiting = anyAway ? WAITING + HELD_UP * Math.min(5, left) : WAITING;
-      total += dist[at][i];
-      clock += dist[at][i] * MINUTES_PER_SQUARE;
-      const back = now === null ? null : stops[i].back ?? null;
-      if (back !== null && clock < back) {
-        total += (back - clock) * waiting;
-        clock = back;
-      }
-      const w = now === null ? null : stops[i].window;
-      if (w && w.from !== null && clock < w.from) {
-        total += (w.from - clock) * waiting;
-        clock = w.from;
-      }
-      if (w && w.to !== null && clock > w.to) total += (clock - w.to) * LATE;
-      if (total >= limit) return total;
-      each?.(i, clock);
-      clock += MINUTES_PER_STOP;
-      at = i;
+  const timed = now !== null && (anyAway || stops.some((s) => s.window));
+  // Flat lists, because this is looked at for every stop of every order. Without a time a stop is never too early or too late.
+  const times = (read: (s: (typeof stops)[number]) => number | null | undefined, none: number) => Float64Array.from(stops, (s) => (now === null ? none : read(s) ?? none));
+  const back = times((s) => s.back, -Infinity), opens = times((s) => s.window?.from, -Infinity), ends = times((s) => s.window?.to, Infinity);
+  /** One stop further: the way there, the waiting and being late. */
+  const step: Step = (s, at, i, left) => {
+    const waiting = anyAway ? WAITING + HELD_UP * Math.min(5, left) : WAITING;
+    let clock = at === n ? now ?? 0 : s.clock + MINUTES_PER_STOP;
+    s.total += dist[at * n + i];
+    clock += dist[at * n + i] * MINUTES_PER_SQUARE;
+    if (clock < back[i]) {
+      s.total += (back[i] - clock) * waiting;
+      clock = back[i];
     }
-    return total;
+    if (clock < opens[i]) {
+      s.total += (opens[i] - clock) * waiting;
+      clock = opens[i];
+    }
+    if (clock > ends[i]) s.total += (clock - ends[i]) * LATE;
+    s.clock = clock;
+    return true;
+  };
+  const shortest = { n, dist, step: timed ? step : null, saves: anyAway ? WAITING + HELD_UP * 5 : WAITING, pace: MINUTES_PER_SQUARE,
+    fussy: Uint8Array.from(stops, (_, i) => Number(back[i] !== -Infinity || opens[i] !== -Infinity || ends[i] !== Infinity)) };
+  /** Adds up an order, whole or not yet, and tells `each` when it gets to each stop. */
+  const cost = (order: readonly number[], each?: (i: number, minutes: number) => void): number => {
+    const s = { total: 0, clock: 0, extra: 0 };
+    order.forEach((i, k) => {
+      step(s, k ? order[k - 1] : n, i, order.length - k - 1);
+      each?.(i, s.clock);
+    });
+    return s.total;
   };
 
   const index = new Map(stops.map((s, i) => [s.id, i]));
   const tail = [...new Set(input.last ?? [])].flatMap((id) => index.get(id) ?? []);
   const head = [input.first ?? null].flatMap((id) => (id === null ? [] : index.get(id) ?? [])).filter((i) => !tail.includes(i));
   const free = stops.map((_, i) => i).filter((i) => !tail.includes(i) && !head.includes(i));
-  const near = [...free].sort((a, b) => dist[head[0] ?? n][a] - dist[head[0] ?? n][b] || a - b);
+  const near = [...free].sort((a, b) => dist[(head[0] ?? n) * n + a] - dist[(head[0] ?? n) * n + b] || a - b);
   let order = [...head, ...tail];
   let best = Infinity;
   // A few different first steps, because one greedy start can lead the whole route the wrong way round.
@@ -213,14 +198,14 @@ export function planRoute(input: RouteInput): RoutePlan {
     const walk = [...head, first];
     left.delete(first);
     while (left.size) {
-      const row = dist[walk[walk.length - 1]];
+      const row = walk[walk.length - 1] * n;
       let next = -1;
-      for (const i of left) if (next < 0 || row[i] < row[next]) next = i;
+      for (const i of left) if (next < 0 || dist[row + i] < dist[row + next]) next = i;
       walk.push(next);
       left.delete(next);
     }
     const whole = [...walk, ...tail];
-    const c = improve(whole, head.length, head.length + free.length, cost);
+    const c = improve(whole, head.length, head.length + free.length, shortest);
     if (c < best) [best, order] = [c, whole];
   }
 
@@ -231,22 +216,32 @@ export function planRoute(input: RouteInput): RoutePlan {
   }
 
   /** The order that keeps out of full aisles, when it is worth it and allowed. */
-  function roundCrowds(shortest: readonly number[], least: number): number[] | null {
+  function roundCrowds(plainest: readonly number[], least: number): number[] | null {
     const { costs, slot, keep, accept } = input.crowd!;
-    const by = stops.map((s) => costs.get(s.id));
-    if (!by.some((c) => c && Array.prototype.some.call(c, (v: number) => v > 0)) && !keep?.length) return null;
+    const by = stops.map((s) => Float64Array.from(costs.get(s.id) ?? []));
+    if (!by.some((c) => c.some((v) => v > 0)) && !keep?.length) return null;
     const begin = now ?? 0;
     let squares = 0;
-    shortest.forEach((i, k) => { squares += dist[k ? shortest[k - 1] : n][i]; });
+    plainest.forEach((i, k) => { squares += dist[(k ? plainest[k - 1] : n) * n + i]; });
     const most = least + detour(squares);
-    const full = (o: readonly number[], limit = Infinity): number => {
+    const crowded = (i: number, minute: number) => by[i][Math.floor((minute - begin) / slot)] ?? 0;
+    const round: Step = (s, at, i, left) => {
+      step(s, at, i, left);
+      s.extra += crowded(i, s.clock);
+      return s.total <= most;
+    };
+    const full = (o: readonly number[]): number => {
       let crowds = 0;
-      const base = cost(o, Math.min(limit, most + 1e-6), (i, minute) => { crowds += by[i]?.[Math.floor((minute - begin) / slot)] ?? 0; });
+      const base = cost(o, (i, minute) => { crowds += crowded(i, minute); });
       return base > most ? Infinity : base + crowds;
     };
     const [lo, hi] = [head.length, head.length + free.length];
-    const fresh = [...shortest];
-    let good = improve(fresh, lo, hi, full);
+    const fresh = [...plainest];
+    let good = improve(fresh, lo, hi, {
+      ...shortest, step: round, fussy: shortest.fussy.map((f, i) => Number(f || by[i].some((v) => v > 0))),
+      // Up to one slot later is this slot or the next one. The hair on both sides is for sums that end on the border of two.
+      least: { within: slot, of: (i, clock) => Math.min(crowded(i, clock - 1e-6), crowded(i, clock), crowded(i, clock + slot), crowded(i, clock + slot + 1e-6)) },
+    });
     let settled = false;
     if (keep?.length) {
       // What they had, without what is gone, and what is new where it is the least trouble.
@@ -263,14 +258,14 @@ export function planRoute(input: RouteInput): RoutePlan {
       const c = full(mine);
       if (c <= good + SETTLED && had.length) { fresh.splice(0, n, ...mine); good = c; settled = true; }
     }
-    if (fresh.every((i, k) => i === shortest[k]) || !Number.isFinite(good)) return null;
-    const times = (o: readonly number[]) => {
+    if (fresh.every((i, k) => i === plainest[k]) || !Number.isFinite(good)) return null;
+    const arrivals = (o: readonly number[]) => {
       const out: Arrival[] = [];
-      cost(o, Infinity, (i, minute) => out.push({ id: stops[i].id, minute }));
+      cost(o, (i, minute) => out.push({ id: stops[i].id, minute }));
       return out;
     };
     // What they have already been given is not taken back, but they still hear why.
-    const yes = accept?.(times(shortest), times(fresh)) ?? true;
+    const yes = accept?.(arrivals(plainest), arrivals(fresh)) ?? true;
     return yes || settled ? fresh : null;
   }
 

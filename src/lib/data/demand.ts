@@ -4,16 +4,17 @@
 // Two rules keep it private and honest:
 // - A person counts once per card, however many ways they want it. Searches carry no account, so somebody who searched and
 //   somebody with a want may be the same person: the two crowds are never added up, the larger one counts.
-// - Nothing may be shown of a card that fewer than MIN_PEOPLE different people want, nor which way they want it unless that many do.
+// - Nothing may be shown of a card that fewer than MIN_PEOPLE different people with some history want (./small-groups), nor which way they want it unless that many do.
 import { getDb } from "@/lib/db";
 import { fitsPrinting } from "@/lib/sets/identify";
-import { MIN_ASKERS, askersAt } from "./asks";
-import { MIN_BUILDERS, comingTo } from "./set-room";
+import { askersAt } from "./asks";
+import { comingTo } from "./set-room";
 import { builtSetsOf, type SetChase } from "./sets";
+import { FEWEST_PEOPLE, counted } from "./small-groups";
 import { normalizeText } from "./util";
 import { activeWantsFor, wantMatcher, type MatchableCard } from "./want-match";
 
-export const MIN_PEOPLE = Math.max(MIN_ASKERS, MIN_BUILDERS);
+export const MIN_PEOPLE = FEWEST_PEOPLE;
 
 /** bring: asked a vendor to bring one. want: on their want list. set: missing from a set they build. ask: searched for it. */
 export type DemandWay = "bring" | "want" | "set" | "ask";
@@ -67,8 +68,8 @@ export function unmetDemand<C extends DemandCard>(vendorId: number, showId: numb
       else out.set(c, [wish]);
     }
   };
-  const coming = new Set(comingTo(showId));
-  coming.delete(vendorId);
+  // Of those coming, only whoever counts: ./small-groups.
+  const coming = counted(vendorId, comingTo(showId));
   const there = metToo ? [] : db
     .prepare(
       `SELECT ${DEMAND_COLUMNS} FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id JOIN cards c ON c.id = sc.card_id ${DEMAND_JOINS}
@@ -114,9 +115,11 @@ export function unmetDemand<C extends DemandCard>(vendorId: number, showId: numb
        WHERE sv.show_id = ? AND b.user_id <> ? AND b.status IN ('waiting','staying') ORDER BY b.id`,
     )
     .all(showId, vendorId) as (Pick<DemandCard, "name" | "set_name" | "card_number" | "variant"> & { user_id: number })[];
-  if (requests.length) {
+  const known = counted(vendorId, requests.map((r) => r.user_id));
+  if (known.size) {
     const byCard = group(cards, sameCardKey), covered = new Set(there.map(sameCardKey));
     for (const r of requests) {
+      if (!known.has(r.user_id)) continue;
       const key = sameCardKey(r);
       if (!covered.has(key)) add({ way: "bring", users: [r.user_id], askers: NOBODY }, (byCard.get(key) ?? []).filter((c) => c.owner_id !== r.user_id));
     }

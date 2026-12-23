@@ -43,7 +43,7 @@ function Person({ title, yes, children, action, show }: { title: string; /** The
     <section className="grid items-start gap-x-14 gap-y-6 border-t-2 border-ink pt-6 pb-14 md:grid-cols-[1fr_1.15fr] md:pt-8 md:pb-20">
       <div>
         <p className="type-title text-xl">{title}</p>
-        <h2 className="type-display mt-1.5 text-3xl md:text-4xl">{yes}</h2>
+        <h2 className="type-display mt-1.5 text-[min(1.875rem,12vw)] md:text-4xl">{yes}</h2>
         <div className="mt-4 max-w-prose space-y-3 text-lg leading-relaxed">{children}</div>
         <div className="mt-6 flex flex-wrap gap-3">{action}</div>
       </div>

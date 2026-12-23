@@ -165,6 +165,34 @@ the booth, the way, and a code that opens the card without an account. Nothing a
   question, so it still takes two others before anybody is shown it.
 - Without signal the saved copy of the show answers, with its age. It knows no turns and no breaks. Taps wait on the phone and are sent later.
 
+## How many people it takes before a vendor is told
+
+Collectors are promised that vendors see how many people want a card once at least three do, and never who. `src/lib/data/small-groups.ts`
+is the one place that decides it, for want lists, sets, saved cards, the shopping list, the packing list and last call:
+
+- Fewer than 3 different people are never mentioned, not on a card a vendor is adding or packing either. Somebody who asked this very vendor
+  is another matter: a hold, "bring it", or the tap on a sighting is a message to them, so they always see it.
+- An account counts in a vendor's figures once it is 3 days old (`SETTLED_DAYS`), or once a vendor other than the one reading has held a card
+  for it or stamped its passport. Without this, two accounts made at the table would show a vendor whether one regular wants a card. Three
+  days is longer than a show.
+- What people see for themselves never asks this. Somebody who signs up at the door gets their matches, their walk and their alerts at once,
+  and their holds and questions reach vendors as ever. Only the totals wait for them.
+
+What it does not stop: accounts made days ahead, or a second vendor who helps. Searches carry no account, so for the ask log only the minimum
+holds. The demo data has accounts that are 30 days old, or its own figures would be empty.
+
+## Big shows
+
+One process answers everybody, so a slow page holds up the whole room. It is measured with 20,000 cards, 200 vendors and 500 people:
+
+- `src/lib/data/shown.ts` keeps the words of every card in a case in memory, so searches and want lists do not read all the cards. A card says
+  when it changes (`touchShown`, called where its search text is written and where it goes in a case).
+- Matching many people with a show reads the show once and then looks each person up: `caseMatcher` (`want-match.ts`), `hitsAt` (`set-room.ts`).
+- The walk plans its route once per request (`src/lib/route/order.ts`) and everything that needs it uses that one.
+- Statements are prepared once and kept (`src/lib/db`). Values at a show are kept until a price or a case changes (`valuesAt` in `market.ts`).
+- Lists that must be complete in the browser (packing, scanning, a vendor's own case) are sent as columns (`src/lib/rows.ts`) and drawn a part
+  at a time. A vendor's booth has pages of 96 cards.
+
 ## Three-way trades
 
 `/shows/<slug>/loops` finds straight swaps and three-way trades between people at one live or upcoming show: your card goes to

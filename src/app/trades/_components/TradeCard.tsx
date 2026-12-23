@@ -50,6 +50,8 @@ export interface TradeCardProps {
 /** One version of a trade: its state, what each side gives, and what the viewer can do next. */
 export function TradeCard({ trade: t, me, values, threadLink, deals = [] }: TradeCardProps) {
   const state = tradeState(t);
+  // In its thread the card comes right under the name at the top, on the list of trades under a heading of its own.
+  const level = threadLink ? "h3" : "h2";
   const ops = opsFor(t);
   const canCounter = t.status === "pending" && !t.i_proposed && !t.show_over;
   const given = t.status === "completed" && !t.i_am_vendor ? t.give.flatMap((c) => c.card_id ?? []) : [];
@@ -62,8 +64,8 @@ export function TradeCard({ trade: t, me, values, threadLink, deals = [] }: Trad
   const body = (
     <div className="@container space-y-4 p-4">
       <div className="grid gap-5 @xl:grid-cols-2 @xl:gap-6">
-        <Side title="You give" cards={t.give} trade={t} values={values} />
-        <Side title="You get" cards={t.get} trade={t} values={values} />
+        <Side level={level} title="You give" cards={t.give} trade={t} values={values} />
+        <Side level={level} title="You get" cards={t.get} trade={t} values={values} />
       </div>
       {t.taken_out.length > 0 && <p className="text-sm wrap-anywhere"><b>Taken out since the last version:</b> {t.taken_out.join(", ")}</p>}
       {t.note && (
@@ -135,11 +137,11 @@ export function TradeCard({ trade: t, me, values, threadLink, deals = [] }: Trad
   );
 }
 
-function Side({ title, cards, trade: t, values }: { title: string; cards: TradeCardData[]; trade: TradeView; values: MarketValues }) {
+function Side({ level: Heading, title, cards, trade: t, values }: { level: "h2" | "h3"; title: string; cards: TradeCardData[]; trade: TradeView; values: MarketValues }) {
   const value = (c: TradeCardData) => (c.card_id === null ? null : values[c.card_id]);
   return (
     <section className="flex min-w-0 flex-col">
-      <h3 className="type-title mb-2 text-lg">{title}</h3>
+      <Heading className="type-title mb-2 text-lg">{title}</Heading>
       <ul className="flex-1 space-y-3">
         {cards.map((c, i) => (
           <li key={i}>

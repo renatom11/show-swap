@@ -26,7 +26,7 @@ export function MarketValue({ value, layout = "strip", className }: MarketValueP
   const source = value ? PRICE_SOURCE_LABEL[value.source] : "";
   if (layout === "stack") {
     return (
-      <span className={cx("flex flex-col items-end text-right", className)}>
+      <span className={cx("flex max-w-[42vw] flex-col items-end text-right", className)}>
         {value ? (
           <>
             <span className="type-number text-lg leading-6">{formatPrice(value.cents)}</span>

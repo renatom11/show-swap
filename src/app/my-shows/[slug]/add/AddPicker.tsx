@@ -12,7 +12,7 @@ import { addCardsAction } from "../../actions";
 export interface AddPickerProps {
   showId: number;
   /** The first of them; `total` says how many there are. None is in the case yet. */
-  cards: (CardTileData & { id: number; value: MarketValueData | null; /** People at large whose want list matches it. */ wantedBy?: number })[];
+  cards: (CardTileData & { id: number; value: MarketValueData | null; /** People whose want list matches it, where there are enough of them. */ wantedBy?: number })[];
   /** Every card that matches the search and is not in the case, shown here or not. */
   total: number;
   /** The search, sent along so "all of them" means the same to the server. */
@@ -80,7 +80,7 @@ export function AddPicker({ showId, cards, total, q, listId, locations }: AddPic
                     </span>
                   }
                   actions={
-                    card.wantedBy ? <Badge tone="trade">Wanted by {card.wantedBy === 1 ? "1 person" : `${card.wantedBy} people`}</Badge> : undefined
+                    card.wantedBy ? <Badge tone="trade">Wanted by {card.wantedBy} people</Badge> : undefined
                   }
                 />
               </label>

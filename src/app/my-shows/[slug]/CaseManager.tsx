@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useOptimistic, useState, useTransition } from "react";
+import { useEffect, useMemo, useOptimistic, useState, useTransition } from "react";
 import { LocationDot } from "@/components/badges";
 import { CardRow, type CardTileData } from "@/components/CardTile";
 import { cx } from "@/components/cx";
@@ -12,6 +12,7 @@ import { Button, Checkbox, Notice } from "@/components/ui";
 import { matchesNeedles, searchNeedles } from "@/lib/search/match";
 import { askedFor } from "@/lib/search/spoken";
 import { cardSearchText } from "@/lib/db/text";
+import { unpackRows, type PackedRows } from "@/lib/rows";
 import type { CardLocation, Intent, ShowCardStatus } from "@/lib/types";
 import { RefreshValuesButton } from "../../cards/_components/RefreshValuesButton";
 import { bulkIntent } from "../../cards/actions";
@@ -33,12 +34,12 @@ export type CaseItem = CardTileData & {
   stamp: boolean;
   /** The lot it goes together in. It then has no status of its own to change. */
   lot?: { lot_id: number; name: string };
+  /** Headline market value, loaded once by the page. */
+  value: MarketValueData | null;
 };
 
 export interface CaseManagerProps {
-  entries: CaseItem[];
-  /** Headline market value per card id, loaded once by the page. */
-  values: Record<number, MarketValueData | null>;
+  entries: PackedRows<CaseItem>;
   showId: number;
   showSlug: string;
   /** The lots that stand in this case. Null: too late to make one. */
@@ -153,9 +154,12 @@ const WHAT = INTENT_OPTIONS.map((o) => ({ value: o.value, label: INTENT_SHORT[o.
 const WHERE = LOCATION_OPTIONS.map((o) => ({ value: o.value, label: o.short }));
 /** Rows a section starts with. A case of 700 would be a page 200 phone screens long. */
 const FIRST = 40;
+/** Made once: comparing two names from scratch each time takes longer than everything else on this page. */
+const byName = new Intl.Collator("en", { sensitivity: "base" });
 const OFFLINE: ActionResult = { ok: false, message: "Could not reach ShowSwap, so that change was not saved. Check your connection and try again." };
 
-export function CaseManager({ entries, values, showId, showSlug, lots, room }: CaseManagerProps) {
+export function CaseManager({ entries: packed, showId, showSlug, lots, room }: CaseManagerProps) {
+  const entries = useMemo(() => unpackRows(packed), [packed]);
   // Taps show at once; the server's answer (fresh `entries`) replaces them, or they roll back if it fails.
   const [items, applyOptimistic] = useOptimistic(entries, applyChange);
   const [pending, startTransition] = useTransition();
@@ -227,7 +231,7 @@ export function CaseManager({ entries, values, showId, showSlug, lots, room }: C
   // The rules of every other search here: "psa 9" is grade 9, not a PSA 10 numbered 9/102.
   const asked = askedFor(query);
   const needles = searchNeedles(asked);
-  const matches = items.filter((i) => matchesNeedles(cardSearchText({ cert_number: "", ...i }), needles));
+  const matches = items.filter((i) => needles === null || matchesNeedles(cardSearchText({ cert_number: "", ...i }), needles));
   const visible = hideGone ? matches.filter((i) => !isGone(i)) : matches;
   const asking = asked.length >= MIN_LENGTH;
   const selected = items.filter((i) => picked.has(i.show_card_id)).map((i) => i.show_card_id);
@@ -283,7 +287,7 @@ export function CaseManager({ entries, values, showId, showSlug, lots, room }: C
       {LOCATION_OPTIONS.map((group) => {
         const cards = visible
           .filter((i) => i.location === group.value)
-          .sort((a, b) => a.name.localeCompare(b.name, "en", { sensitivity: "base" }) || a.show_card_id - b.show_card_id);
+          .sort((a, b) => byName.compare(a.name, b.name) || a.show_card_id - b.show_card_id);
         if (cards.length === 0 && visible.length === 0) return null;
         const ids = cards.map((c) => c.show_card_id);
         const allOn = ids.length > 0 && ids.every((id) => picked.has(id));
@@ -319,7 +323,7 @@ export function CaseManager({ entries, values, showId, showSlug, lots, room }: C
                   >
                     <CardRow
                       card={card}
-                      value={values[card.card_id]}
+                      value={card.value}
                       status={card.status}
                       leading={
                         <label className="-m-2 flex size-11 cursor-pointer items-center justify-center">

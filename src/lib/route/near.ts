@@ -1,13 +1,13 @@
 // Is one booth on the way to another? For the small favors of ./eyes: nobody is sent anywhere they were not going.
 import type { FloorMap } from "@/lib/floormap";
-import { Grid, type Cell } from "./grid";
+import { gridOf, type Cell, type Grid } from "./grid";
 
 /** Steps from the front of one booth to the front of the next that still count as "right next to it": a few tables along, or across the aisle. */
 export const NEAR_STEPS = 3;
 
 export class Nearby {
   private readonly grid: Grid;
-  constructor(map: FloorMap) { this.grid = new Grid(map); }
+  constructor(map: FloorMap) { this.grid = gridOf(map); }
 
   /** Two booths, each by its labels on the map. */
   close(a: readonly string[], b: readonly string[]): boolean {

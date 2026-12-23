@@ -25,6 +25,7 @@ import { NO_HOLDS } from "../_lib/holdWords";
 import { holdsFor } from "../_lib/holds";
 import { leaveShowAction, updateBoothAction } from "../actions";
 import { AwayControl } from "./away/AwayControl";
+import { packRows } from "@/lib/rows";
 import { CaseManager, type CaseItem } from "./CaseManager";
 import { caseTop } from "./caseTop";
 import { AskFor } from "./who/AskFor";
@@ -98,13 +99,13 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
   const holds = holdsFor(user.id, inCase.map((e) => ({ show_card_id: e.show_card_id, card_id: e.id, quantity: e.quantity })));
   const lots = phase === "past" ? [] : caseLots(reg.id);
   const lotOf = lotTags(lots.length ? inCase.map((e) => e.show_card_id) : []);
+  const values = marketValues(inCase.map((e) => e.id));
   const entries: CaseItem[] = inCase.map((e) => ({
     show_card_id: e.show_card_id, card_id: e.id, name: e.name, category: e.category, set_name: e.set_name, card_number: e.card_number,
     year: e.year, variant: e.variant, condition: e.condition, grader: e.grader, grade: e.grade,
     image_url: e.image_url, intent: e.intent, location: e.location, status: e.status, holds: holds.get(e.show_card_id) ?? NO_HOLDS,
-    stamp: phase === "live" && e.intent === "pc", lot: lotOf.get(e.show_card_id),
+    stamp: phase === "live" && e.intent === "pc", lot: lotOf.get(e.show_card_id), value: values[e.id] ?? null,
   }));
-  const values = marketValues(inCase.map((e) => e.id));
   const owned = entries.length ? 0 : countMyCards(user.id);
   const demand = caseDemand(user.id, show.id);
   // To put something new on this page, add a line to ./caseTop.ts.
@@ -146,9 +147,9 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
         <div className="mb-3 flex items-center justify-between gap-x-4 gap-y-2">
           <div className="min-w-0">
             <h2 className="type-title text-xl">{plural(entries.length, "card")} in your case</h2>
-            {demand.wants > 0 && (
+            {demand.cards > 0 && (
               <p className="text-sm leading-snug text-muted">
-                People are looking for {demand.cards.toLocaleString("en-US")} of them: {plural(demand.wants, "want list entry matches", "want list entries match")}.
+                {demand.people.toLocaleString("en-US")} people are looking for {demand.cards === 1 ? "one of them" : `${demand.cards.toLocaleString("en-US")} of them`}.
               </p>
             )}
           </div>
@@ -171,7 +172,7 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
             : "Your collection is empty too. Bring it over from Collectr, Alt, Card Ladder, Rare Candy or a spreadsheet, then put cards in this case."}
         </EmptyState>
       ) : (
-        <CaseManager entries={entries} values={values} showId={show.id} showSlug={show.slug} lots={phase === "past" ? null : lots.map((l) => ({ id: l.id, name: l.name, size: l.size }))} room={phase === "live" ? { showVendorId: reg.id, vendorName: user.name, skip: blockedHere(user.id, show.id) } : null} />
+        <CaseManager entries={packRows(entries)} showId={show.id} showSlug={show.slug} lots={phase === "past" ? null : lots.map((l) => ({ id: l.id, name: l.name, size: l.size }))} room={phase === "live" ? { showVendorId: reg.id, vendorName: user.name, skip: blockedHere(user.id, show.id) } : null} />
       )}
 
       {/* The search says who else has a card, also when the signal goes. */}

@@ -109,7 +109,7 @@ export function Result({ show, userId, taste, back }: { show: Show; userId: numb
             </ul>
           </section>
         )}
-        <p className="mt-10 max-w-2xl text-sm text-muted">Only you see this. Vendors are never told what you said yes or no to. A want you add counts like any other want: vendors see how many people want a card, never who.</p>
+        <p className="mt-10 max-w-2xl text-sm text-muted">Only you see this. Vendors are never told what you said yes or no to. A want you add counts like any other want: vendors see how many people want a card once at least three do, never who.</p>
       </div>
     </>
   );

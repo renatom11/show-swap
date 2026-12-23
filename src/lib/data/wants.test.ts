@@ -8,7 +8,7 @@ import {
   setWantPaused, unreadNotificationCount, updateWant, wantedCounts, type CardInput,
 } from "@/lib/data";
 import { freshDb, imported, makeUser } from "./testkit";
-import { alertWants, gradeNumber, tellingWords, wantMatcher, withWords, type MatchableCard } from "./want-match";
+import { alertWants, caseMatcher, gradeNumber, meantBy, wantMatcher, type MatchableCard } from "./want-match";
 
 let vendor: User, fan: User, other: User, show: Show, past: Show, later: Show;
 const card = (over: Partial<CardInput> & { name: string }, owner = vendor) => createCard(owner.id, over).id;
@@ -224,25 +224,31 @@ describe("what vendors see", () => {
     createWant(fan.id, { query: "charizard", form: "raw" });
     createWant(other.id, { query: "chariz" });
     createWant(other.id, { query: "mewtwo", show_id: later.id });
+    // Two people are not enough to say anything at all.
+    expect(wantedCounts(vendor.id, show.id, [zard, mew, pika])).toEqual({});
+    const [third, fourth] = [makeUser("Third"), makeUser("Fourth")];
+    createWant(third.id, { query: "charizard" });
+    for (const u of [fan, third]) createWant(u.id, { query: "mewtwo", show_id: later.id });
+    createWant(fourth.id, { query: "mewtwo" });
     createWant(vendor.id, { query: "pikachu" });
-    expect(caseDemand(vendor.id, show.id)).toEqual({ wants: 0, cards: 0 });
-    expect(wantedCounts(vendor.id, show.id, [zard, mew, pika])).toEqual({ [zard]: 2 });
-    expect(wantedCounts(vendor.id, later.id, [zard, mew, pika])).toEqual({ [zard]: 2, [mew]: 1 });
+    expect(caseDemand(vendor.id, show.id)).toEqual({ people: 0, cards: 0 });
+    expect(wantedCounts(vendor.id, show.id, [zard, mew, pika])).toEqual({ [zard]: 3 });
+    expect(wantedCounts(vendor.id, later.id, [zard, mew, pika])).toEqual({ [zard]: 3, [mew]: 4 });
     expect(wantedCounts(vendor.id, past.id, [zard])).toEqual({});
     expect(wantedCounts(other.id, show.id, [zard])).toEqual({});
     addCardsToCase(vendor.id, show.id, [zard, mew, pika]);
     addCardsToCase(vendor.id, past.id, [zard]);
-    expect(caseDemand(vendor.id, show.id)).toEqual({ wants: 3, cards: 1 });
-    expect(caseDemand(vendor.id, past.id)).toEqual({ wants: 0, cards: 0 });
-    expect(caseDemand(fan.id, show.id)).toEqual({ wants: 0, cards: 0 });
+    expect(caseDemand(vendor.id, show.id)).toEqual({ people: 3, cards: 1 });
+    expect(caseDemand(vendor.id, past.id)).toEqual({ people: 0, cards: 0 });
+    expect(caseDemand(fan.id, show.id)).toEqual({ people: 0, cards: 0 });
     setStatus(vendor.id, searchShow(show.id, { q: "charizard" })[0].show_card_id, "sold");
-    expect(caseDemand(vendor.id, show.id)).toEqual({ wants: 0, cards: 0 });
+    expect(caseDemand(vendor.id, show.id)).toEqual({ people: 0, cards: 0 });
   });
 });
 
-it("reading only the cards with a telling word finds every card that reading all of them does", () => {
+it("reading only the cards the wants mean finds every card that reading all of them does", () => {
   const names = ["Charizard", "Farfetch'd", "Nidoran ♀", "Mr. Mime", "Pokémon Center", "100% Done", "snake_case", "Flabébé", "Mewtwo \\ Mew", "Ho-Oh"];
-  const reg = registerForShow(vendor.id, show.id, "A1", "").id;
+  registerForShow(vendor.id, show.id, "A1", "");
   addCardsToCase(vendor.id, show.id, names.flatMap((name, i) => [card({ name, set_name: "Base Set", card_number: `${i + 1}/102`, year: 1999, grader: "PSA", grade: String(i + 1) }), card({ name: `${name} Holo`, set_name: "Neo" })]));
   const read = (only: { sql: string; params: (string | number)[] }) => getDb()
     .prepare(`SELECT c.id AS id, c.owner_id AS owner_id, c.grader AS grader, c.grade AS grade, t.text AS text FROM cards c JOIN card_search t ON t.card_id = c.id WHERE ${only.sql} ORDER BY c.id`)
@@ -250,10 +256,13 @@ it("reading only the cards with a telling word finds every card that reading all
   const every = read({ sql: "1", params: [] });
   const queries = [...names, ...names.map((n) => n.toUpperCase()), "psa 9", "psa 10 charizard", "base set 4/102", "1999 mew", "ho oh", "farfetchd", "neo holo", "", "!!", "#4", "x"];
   const wants = (list: string[]) => list.map((query) => ({ user_id: fan.id, query, form: "any" as const, min_grade: null }));
-  const at = { sql: "SELECT card_id FROM show_cards WHERE show_vendor_id = ?", params: [reg] };
   for (const list of [...queries.map((q) => [q]), queries, Array.from({ length: 70 }, (_, i) => `word${i}`).concat("charizard")]) {
-    const some = read(withWords(tellingWords(wants(list)), at));
-    for (const w of wants(list)) expect(wantMatcher(some)(w).map((c) => c.id), w.query).toEqual(wantMatcher(every)(w).map((c) => c.id));
+    const some = read(meantBy(wants(list)));
+    for (const w of wants(list)) {
+      const right = wantMatcher(every)(w).map((c) => c.id);
+      expect(wantMatcher(some)(w).map((c) => c.id), w.query).toEqual(right);
+      expect(caseMatcher(every.map((c) => ({ ...c, card_id: c.id })))(w).map((c) => c.id), w.query).toEqual(right);
+    }
   }
-  expect(read(withWords(tellingWords(wants(["charizard"])), at))).toHaveLength(2);
+  expect(read(meantBy(wants(["charizard"])))).toHaveLength(2);
 });

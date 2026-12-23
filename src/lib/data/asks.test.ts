@@ -187,8 +187,10 @@ describe("tell me, and the answer", () => {
     expect(tellMe(fan.id, "Lugia Neo Genesis", live.id).id).toBe(want.id);
     expect(listWants(fan.id)).toHaveLength(1);
     const [id] = cards(vendor, { name: "Lugia", set_name: "Neo Genesis" });
-    expect(answerAsk(vendor.id, live.id, id, "off_site")).toEqual({ told: 1 });
-    expect(answerAsk(vendor.id, live.id, id, "on_floor")).toEqual({ told: 1 });
+    // The vendor hears how many that were once there are three of them. The alert goes out either way.
+    expect(answerAsk(vendor.id, live.id, id, "off_site")).toEqual({ told: 0 });
+    for (const n of ["Second", "Third"]) tellMe(makeUser(n).id, "lugia neo genesis", live.id);
+    expect(answerAsk(vendor.id, live.id, id, "on_floor")).toEqual({ told: 3 });
     answerAsk(vendor.id, live.id, id, "behind_case");
     const alerts = listNotifications(fan.id);
     expect(alerts).toHaveLength(2);

@@ -1,13 +1,13 @@
 // How far it is to a booth, for "about 40 steps from your table". Pure functions.
 import type { FloorMap } from "@/lib/floormap";
-import { Grid } from "./grid";
+import { gridOf } from "./grid";
 
 /** A square on the map is one table, 8 to 10 feet: about four steps. Rough, so it is only ever shown rounded to tens. */
 const STEPS_PER_SQUARE = 4;
 
 /** Steps to walk from a booth (or, for null, the entrance) to the nearest of some booths. Null when the map cannot say. */
 export function stepsFrom(map: FloorMap, from: readonly string[] | null): (to: readonly string[]) => number | null {
-  const grid = new Grid(map);
+  const grid = gridOf(map);
   const starts = from
     ? from.flatMap((b) => grid.approaches(b).map((a) => a.at))
     : map.landmarks.filter((m) => m.kind === "entrance").flatMap((m) =>

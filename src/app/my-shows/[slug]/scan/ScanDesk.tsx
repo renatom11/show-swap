@@ -11,7 +11,7 @@ import { Button, Checkbox, Notice } from "@/components/ui";
 import { Camera, buzz, type Flash } from "@/components/scan/Camera";
 import { TypeIn } from "@/components/scan/TypeIn";
 import { MissingNote } from "@/components/missing/MissingNote";
-import type { LastKnown, PackDo, ScanCard, ScanDesk as Desk } from "@/lib/data";
+import type { LastKnown, NoCert, PackDo, ScanCard } from "@/lib/data";
 import type { ShowPhase } from "@/lib/format";
 import { normalizeText } from "@/lib/db/text";
 import { matchesNeedles, searchNeedles } from "@/lib/search/match";
@@ -22,6 +22,7 @@ import { setCardAction } from "../../actions";
 import { useOutbox } from "../pack/outbox";
 import { rowsNow } from "../pack/ticks";
 import { missingByCodeAction, sawMissingAction, setCertAction, whoseSlabAction, type Elsewhere } from "./actions";
+import { unpackDesk, type PackedDesk } from "./desk";
 import { inCase, isGone, modesFor, onScan, progressOf, undoOf, type Dest, type Mode } from "./moment";
 import { StillOut } from "./StillOut";
 import { stillOut } from "./out";
@@ -37,7 +38,7 @@ type Subject =
   | null;
 
 export interface ScanDeskProps {
-  desk: Desk;
+  desk: PackedDesk;
   slug: string;
   phase: ShowPhase;
   first: Mode;
@@ -53,8 +54,9 @@ export interface ScanDeskProps {
   onClose?: () => void;
 }
 
-export function ScanDesk({ desk, slug, phase, first, open, offline, last, notices, onClose }: ScanDeskProps) {
+export function ScanDesk({ desk: packed, slug, phase, first, open, offline, last, notices, onClose }: ScanDeskProps) {
   const router = useRouter();
+  const desk = useMemo(() => unpackDesk(packed), [packed]);
   const { state: box, tick, clearError, retry } = useOutbox(desk.show_vendor_id, slug);
   const [mode, setMode] = useState<Mode>(first);
   const [dest, setDest] = useState<Dest>("plan");
@@ -361,7 +363,7 @@ function Result({ card: c, notice, mode, live, slug, unsent, saving, text, ask, 
 
 const PICKS = 8;
 /** A number that is on none of their cards. */
-function Unknown({ code, cert, grader, slug, noCert, onSaved }: { code: string; cert: string; grader: string; slug: string; noCert: Desk["noCert"]; onSaved: () => void }) {
+function Unknown({ code, cert, grader, slug, noCert, onSaved }: { code: string; cert: string; grader: string; slug: string; noCert: NoCert[]; onSaved: () => void }) {
   const router = useRouter();
   const [theirs, setTheirs] = useState<Elsewhere[]>([]);
   const [missing, setMissing] = useState<MissingNotice[]>([]);

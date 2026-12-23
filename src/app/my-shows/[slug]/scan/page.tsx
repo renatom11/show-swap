@@ -8,6 +8,7 @@ import { requireUser } from "@/lib/auth";
 import { getRegistration, getShowBySlug, lastKnown, noticesForCards, scanDesk } from "@/lib/data";
 import { showPhase } from "@/lib/format";
 import { offlineEnabled } from "@/lib/pocket/worker";
+import { packDesk } from "./desk";
 import { modesFor } from "./moment";
 import { ScanDesk } from "./ScanDesk";
 
@@ -33,7 +34,7 @@ export default async function ScanPage({ params, searchParams }: RouteProps<"slu
         <span className="text-muted"> · {show.name}</span>
       </p>
       <h1 className="sr-only">Scan a slab</h1>
-      <ScanDesk desk={desk} slug={show.slug} phase={phase} first={oneOf(one(sp.mode), modes) ?? modes[0]} open={toId(one(sp.added))} offline={offlineEnabled()}
+      <ScanDesk desk={packDesk(desk)} slug={show.slug} phase={phase} first={oneOf(one(sp.mode), modes) ?? modes[0]} open={toId(one(sp.added))} offline={offlineEnabled()}
         last={Object.fromEntries(lastKnown({ show, show_vendor_id: desk.show_vendor_id }))} notices={Object.fromEntries(noticesForCards(user.id, desk.cards.map((c) => c.card_id)))} />
       <AutoRefresh everyMs={20_000} />
     </div>

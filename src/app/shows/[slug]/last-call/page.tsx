@@ -109,11 +109,11 @@ export default async function LastCallPage({ params }: Props) {
       ) : (
         <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:items-start lg:gap-6">
           <div className="min-w-0 space-y-4">
-            {loop.length > 0 && <ol className="space-y-4">{loop.map((b) => <Booth key={b.show_vendor_id} booth={b} base={base} showId={show.id} values={values} signedIn={Boolean(user)} away={away.get(b.show_vendor_id)} />)}</ol>}
+            {loop.length > 0 && <ol className="space-y-4">{loop.map((b) => <Booth level="h2" key={b.show_vendor_id} booth={b} base={base} showId={show.id} values={values} signedIn={Boolean(user)} away={away.get(b.show_vendor_id)} />)}</ol>}
             {rest.length > 0 && (
               <section aria-labelledby="rest-title">
                 {loop.length > 0 && <h2 id="rest-title" className="type-title mt-6 mb-2 text-xl">If there is time after that</h2>}
-                <ul className="space-y-4">{rest.map((b) => <Booth key={b.show_vendor_id} booth={b} base={base} showId={show.id} values={values} signedIn={Boolean(user)} away={away.get(b.show_vendor_id)} />)}</ul>
+                <ul className="space-y-4">{rest.map((b) => <Booth level={loop.length > 0 ? "h3" : "h2"} key={b.show_vendor_id} booth={b} base={base} showId={show.id} values={values} signedIn={Boolean(user)} away={away.get(b.show_vendor_id)} />)}</ul>
               </section>
             )}
           </div>
@@ -134,17 +134,17 @@ export default async function LastCallPage({ params }: Props) {
   );
 }
 
-function Booth({ booth: b, base, showId, values, signedIn, away }: { away?: BoothBreak; booth: LastCallBooth; base: string; showId: number; values: MarketValues; signedIn: boolean }) {
+function Booth({ level: Heading, booth: b, base, showId, values, signedIn, away }: { level: "h2" | "h3"; away?: BoothBreak; booth: LastCallBooth; base: string; showId: number; values: MarketValues; signedIn: boolean }) {
   return (
     <li className={cx("rounded-xl border-2 bg-surface p-4", b.pulls ? "border-line-strong" : "border-line")}>
       <div className="flex items-start gap-3">
         {b.number !== null && <span className="type-number grid size-8 shrink-0 place-items-center rounded-full bg-[#171500] text-lg text-[#ffe23d] ring-1 ring-line-strong"><span className="sr-only">Stop </span>{b.number}</span>}
         <div className="min-w-0 flex-1">
-          <h3 className="flex flex-wrap items-center gap-x-2 gap-y-1 text-lg">
+          <Heading className="flex flex-wrap items-center gap-x-2 gap-y-1 text-lg">
             <BoothTag booth={b.booth} />
             <Link href={`${base}/vendors/${b.show_vendor_id}`} className="type-title min-w-0 wrap-anywhere underline-offset-4 hover:underline">{b.vendor_name}</Link>
             <AwayTag away={away} />
-          </h3>
+          </Heading>
           {b.directions.length > 0 && <p className="mt-1 text-sm leading-snug text-muted">{b.directions.join(" ")}</p>}
         </div>
       </div>

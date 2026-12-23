@@ -17,7 +17,8 @@ export const metadata: Metadata = { title: "My sets" };
 
 export default async function SetsPage({ searchParams }: RouteProps) {
   const user = await requireUser("/sets");
-  const slug = one((await searchParams).show);
+  const sp = await searchParams;
+  const slug = one(sp.show);
   const { chasing, suggested, others } = listMySets(user.id);
   const missing = chasing.reduce((n, s) => n + s.missing.length, 0);
   const shows = missing ? showsForSets(user.id, chasing) : [];
@@ -52,7 +53,7 @@ export default async function SetsPage({ searchParams }: RouteProps) {
       {at && room && (room.booths.length > 0 || room.away.length > 0) && (
         <section aria-labelledby="booths" className="mb-10">
           <h2 id="booths" className="type-title mb-3 text-xl md:text-2xl">Who has them at {at.name}</h2>
-          <RoomBooths room={room} show={at} onWalk={onWalk} asked={new Set(room.away.filter((o) => getMyBring(user.id, o.entry.show_card_id)).map((o) => o.entry.show_card_id))} named={chasing.length > 1} />
+          <RoomBooths room={room} show={at} onWalk={onWalk} asked={new Set(room.away.filter((o) => getMyBring(user.id, o.entry.show_card_id)).map((o) => o.entry.show_card_id))} named={chasing.length > 1} all={one(sp.booths) === "all"} allHref={`/sets?show=${at.slug}&booths=all`} />
         </section>
       )}
 

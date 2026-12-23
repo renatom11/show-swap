@@ -25,6 +25,7 @@ import { getShowMap } from "./maps";
 import { getCaseEntries, marketValues } from "./market";
 import { notify, rowKey } from "./notifications";
 import { comingTo } from "./set-room";
+import { counted, enough } from "./small-groups";
 import { getShow } from "./shows";
 import { cleanIds, nowIso, tx } from "./util";
 import { getRegistration } from "./vendors";
@@ -89,7 +90,6 @@ function callable(show: Show, showVendorId: number, at: Clock): Set<number> {
 }
 
 /** So many different people, and what they did for themselves only (a search for it, a look, a place on their walk) may count here. */
-const ENOUGH_PEOPLE = 3;
 /** Everybody who asked this vendor about a card of this case, so the vendor knows. One query each: a UNION may have five parts and no more. */
 const ASKED = [
   "SELECT r.show_card_id AS id, r.requester_id AS person FROM reservations r JOIN show_cards sc ON sc.id = r.show_card_id WHERE sc.show_vendor_id = ?",
@@ -97,7 +97,7 @@ const ASKED = [
   "SELECT h.show_card_id AS id, h.starter_id AS person FROM threads h JOIN show_cards sc ON sc.id = h.show_card_id WHERE sc.show_vendor_id = ?",
   "SELECT b.show_card_id AS id, b.user_id AS person FROM bring_requests b JOIN show_cards sc ON sc.id = b.show_card_id WHERE sc.show_vendor_id = ?",
 ];
-/** What people did without telling anybody. With fewer than ENOUGH_PEOPLE it must not show here in any way, not even in what is left unsaid. */
+/** What people did without telling anybody. With too few of them (./small-groups) it must not show here in any way, not even in what is left unsaid. */
 const PRIVATE = [
   "SELECT w.show_card_id AS id, w.user_id AS person FROM walk_cards w JOIN show_cards sc ON sc.id = w.show_card_id WHERE sc.show_vendor_id = ? AND w.saved_at IS NOT NULL",
   "SELECT l.show_card_id AS id, l.user_id AS person FROM card_looks l JOIN show_cards sc ON sc.id = l.show_card_id WHERE sc.show_vendor_id = ?",
@@ -165,7 +165,7 @@ export function lastCallPicker(userId: number, showId: number, at: Clock = new D
        FROM show_cards sc JOIN cards c ON c.id = sc.card_id JOIN card_search t ON t.card_id = c.id WHERE sc.show_vendor_id = ?`,
     )
     .all(reg.id) as (MatchableCard & { id: number })[];
-  const coming = new Set(comingTo(showId));
+  const coming = counted(userId, comingTo(showId));
   const find = wantMatcher(texts);
   const wanted = new Map<number, Set<number>>();
   for (const w of activeWantsFor(userId, showId)) {
@@ -177,7 +177,7 @@ export function lastCallPicker(userId: number, showId: number, at: Clock = new D
     const reasons: string[] = [];
     let score = 0;
     const unseen = quiet.get(card.show_card_id)?.size ?? 0;
-    const interest = (asked.get(card.show_card_id)?.size ?? 0) + (unseen >= ENOUGH_PEOPLE ? unseen : 0) + (shown.has(card.show_card_id) ? 1 : 0);
+    const interest = (asked.get(card.show_card_id)?.size ?? 0) + (enough(unseen) ? unseen : 0) + (shown.has(card.show_card_id) ? 1 : 0);
     if (card.quantity >= MANY) reasons.push(`${card.quantity} copies to carry`);
     else if (BULKY.test(`${card.name} ${card.variant}`)) reasons.push("Takes up room in the box");
     if (reasons.length) score += 3;
@@ -190,7 +190,7 @@ export function lastCallPicker(userId: number, showId: number, at: Clock = new D
     else {
       score += 2;
       reasons.push("Nobody has asked about it here");
-      if ((wanted.get(card.show_card_id)?.size ?? 0) >= ENOUGH_PEOPLE) { score += 1; reasons.push("Several people coming here are looking for one"); }
+      if (enough(wanted.get(card.show_card_id)?.size ?? 0)) { score += 1; reasons.push("Several people coming here are looking for one"); }
     }
     return { card, score, interest, reasons };
   });

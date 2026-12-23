@@ -11,17 +11,29 @@ import { assertActive } from "./standing";
 
 function read(showId: number): FloorMap | null {
   const row = getDb().prepare("SELECT layout FROM show_maps WHERE show_id = ?").get(showId) as { layout: string } | undefined;
-  if (!row) return null;
+  return row ? parse(row.layout) : null;
+}
+function parse(layout: string): FloorMap | null {
   try {
-    return parseFloorMap(JSON.parse(row.layout));
+    return parseFloorMap(JSON.parse(layout));
   } catch {
     return null; // A layout this version cannot read counts as no map rather than breaking the show's pages.
   }
 }
 
-/** The show's floor map (public). Null when the organizer has not placed any booths yet. */
+/** Maps as last read, by their text: the ways through a hall are worked out once for everybody (gridOf in src/lib/route/grid.ts). */
+const drawn = new Map<string, FloorMap | null>();
+const MAX_DRAWN = 4;
+
+/** The show's floor map (public). Null when the organizer has not placed any booths yet. Shared by everyone who asks: never change it. */
 export function getShowMap(showId: number): FloorMap | null {
-  const map = read(showId);
+  const layout = (getDb().prepare("SELECT layout FROM show_maps WHERE show_id = ?").get(showId) as { layout: string } | undefined)?.layout;
+  if (layout === undefined) return null;
+  let map = drawn.get(layout);
+  if (map === undefined) map = parse(layout);
+  drawn.delete(layout);
+  drawn.set(layout, map);
+  if (drawn.size > MAX_DRAWN) drawn.delete(drawn.keys().next().value!);
   return map?.booths.length ? map : null;
 }
 

@@ -1,24 +1,27 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useTransition } from "react";
+import { useMemo, useState, useTransition } from "react";
 import { CardFace } from "@/components/CardFace";
 import { cx } from "@/components/cx";
 import { cardGradeLine, cardSetLine, plural } from "@/components/format";
 import { CallTag } from "@/components/last-call/CallTag";
 import { Button, Notice } from "@/components/ui";
 import type { ActionResult } from "../../../cards/_lib/options";
+import { unpackRows, type PackedRows } from "@/lib/rows";
 import type { Card } from "@/lib/types";
 import { saveLastCallAction } from "./actions";
 
 export type PickRow = Pick<Card, "name" | "category" | "set_name" | "card_number" | "year" | "variant" | "condition" | "grader" | "grade" | "image_url"> & {
   show_card_id: number; reasons: string[]; picked: boolean;
 };
-export interface PickCardsProps { showId: number; publicHref: string; rows: PickRow[]; limit: number; /** Cards on last call now. */ called: number }
+export interface PickCardsProps { showId: number; publicHref: string; rows: PackedRows<PickRow>; limit: number; /** Cards on last call now. */ called: number }
 
+const FIRST = 60;
 const OFFLINE: ActionResult = { ok: false, message: "Could not reach ShowSwap, so nothing was changed. Your ticks are still here: try again when you have a signal." };
 
-export function PickCards({ showId, publicHref, rows, limit, called }: PickCardsProps) {
+export function PickCards({ showId, publicHref, rows: packed, limit, called }: PickCardsProps) {
+  const rows = useMemo(() => unpackRows(packed), [packed]);
   const [ticked, setTicked] = useState(() => new Set(rows.filter((r) => r.picked).map((r) => r.show_card_id)));
   const [answer, setAnswer] = useState<ActionResult | null>(null);
   const [pending, start] = useTransition();
@@ -45,6 +48,9 @@ export function PickCards({ showId, publicHref, rows, limit, called }: PickCards
   const [first] = useState(() => new Set(rows.filter((r) => r.picked).map((r) => r.show_card_id)));
   const ready = rows.filter((r) => first.has(r.show_card_id));
   const others = rows.filter((r) => !first.has(r.show_card_id));
+  // The rest of a big case is drawn when somebody opens it, and a part at a time.
+  const [open, setOpen] = useState(ready.length === 0);
+  const [shown, setShown] = useState(FIRST);
   const list = (items: PickRow[]) => (
     <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
       {items.map((r) => {
@@ -76,9 +82,14 @@ export function PickCards({ showId, publicHref, rows, limit, called }: PickCards
         </section>
       )}
       {others.length > 0 && (
-        <details className="mt-5" open={ready.length === 0 || undefined}>
+        <details className="mt-5" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
           <summary className="flex min-h-11 w-fit cursor-pointer items-center font-bold underline decoration-2 underline-offset-4">{ready.length ? `The rest of your case (${others.length})` : "Your case"}</summary>
-          <div className="mt-2">{list(others)}</div>
+          {open && (
+            <div className="mt-2">
+              {list(others.slice(0, shown))}
+              {others.length > shown && <Button variant="secondary" block className="mt-3" onClick={() => setShown(shown + 5 * FIRST)}>Show more of the other {(others.length - shown).toLocaleString("en-US")}</Button>}
+            </div>
+          )}
         </details>
       )}
       <div className="sticky bottom-[calc(var(--tabs-h)+0.5rem+env(safe-area-inset-bottom))] z-30 mt-6 rounded-xl border-2 border-ink bg-surface p-3 shadow-case md:bottom-4 md:p-4">

@@ -27,7 +27,8 @@ export default async function SetPage({ params, searchParams }: RouteProps<"id">
   const user = await requireUser(`/sets/${id}`);
   const binder = open(user.id, toId(id) ?? 0);
   const { set, names } = binder;
-  const slug = one((await searchParams).show);
+  const sp = await searchParams;
+  const slug = one(sp.show);
   const shows = set.missing.length ? showsForSets(user.id, [set]) : [];
   const at = chooseShow(shows, slug)?.show;
   const room = at && getRoom(user.id, at.id, [set]);
@@ -81,7 +82,7 @@ export default async function SetPage({ params, searchParams }: RouteProps<"id">
           {at && room && (room.booths.length > 0 || room.away.length > 0) && (
             <section aria-labelledby="room" className="mt-10 max-w-4xl">
               <h2 id="room" className="type-title mb-3 text-xl md:text-2xl">Who has them at {at.name}</h2>
-              <RoomBooths room={room} show={at} onWalk={onWalk} asked={new Set(room.away.filter((o) => getMyBring(user.id, o.entry.show_card_id)).map((o) => o.entry.show_card_id))} named={false} />
+              <RoomBooths room={room} show={at} onWalk={onWalk} asked={new Set(room.away.filter((o) => getMyBring(user.id, o.entry.show_card_id)).map((o) => o.entry.show_card_id))} named={false} all={one(sp.booths) === "all"} allHref={`/sets/${set.id}?show=${at.slug}&booths=all`} />
             </section>
           )}
         </>

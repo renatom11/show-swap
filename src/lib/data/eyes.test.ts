@@ -9,7 +9,7 @@ import {
   getEyesPhoto, getRegistration, getWalk, leaveShow, listNotifications, myEyes, passEyes, registerForShow, removeFromCase, reportEyes, saveImport, saveShowMap, setCardEyes, setCaseEyes,
   setLocation, setLooker, setStatus, setWalkHere, takeEyes, thankEyes, tidyEyes, vendorEyes, setShowHours,
 } from ".";
-import { freshDb, imported, makeUser } from "./testkit";
+import { freshDb, imported, makeNewcomer, makeUser } from "./testkit";
 
 const ZONE = "America/Detroit";
 const day = showToday(ZONE);
@@ -348,12 +348,13 @@ describe("pictures", () => {
       for (let i = 0; i < n; i++) put.run(a, by, at, now);
     };
     const old = (u: User) => db.prepare("UPDATE users SET created_at = '2020-01-01T00:00:00.000Z' WHERE id = ?").run(u.id);
-    // A new account has a few.
+    // Everybody signed up today. A new account has a few.
+    db.prepare("UPDATE users SET created_at = ?").run(now);
     pile(looker.id, show.id, PHOTO_CAPS.fresh - 1);
     expect(() => send(2)).toThrow(/first 7 days/);
     old(looker);
     // New accounts fill half of a show's room between them. Then an older one still gets in, a new one does not.
-    const fresh = makeUser("Fresh");
+    const fresh = makeNewcomer("Fresh");
     pile(fresh.id, show.id, PHOTO_CAPS.show / 2);
     db.prepare("UPDATE users SET created_at = ? WHERE id = ?").run(now, looker.id);
     db.prepare("DELETE FROM eyes_photos WHERE by_id = ?").run(looker.id);

@@ -9,11 +9,12 @@ import type { CardLocation, CaseEntry, Show } from "@/lib/types";
 import { NotAllowedError } from "./errors";
 import { getCaseEntries, marketValues, type MarketValue } from "./market";
 import { builtSetsOf, myBuiltSets, ownedInSets, type BuiltSet, type SetChase, type SlotCard } from "./sets";
+import { FEWEST_PEOPLE, counted } from "./small-groups";
 import { listShows } from "./shows";
 import { getRegistration } from "./vendors";
 
 /** A vendor hears that a card is missing from sets only when this many different builders miss it. The ask log's rule (asks.ts). */
-export const MIN_BUILDERS = 3;
+export const MIN_BUILDERS = FEWEST_PEOPLE;
 
 export interface HoleOffer {
   /** Which hole: "<set id>:<slot>". */
@@ -22,30 +23,60 @@ export interface HoleOffer {
   entry: CaseEntry;
   value: MarketValue | null;
 }
-interface Hit { show_id: number; show_card_id: number; location: CardLocation; variant: string; set_key: string; slot: string; total: number | null }
+interface Hit { vendor_id: number; status: string; show_id: number; show_card_id: number; location: CardLocation; variant: string; set_key: string; slot: string; total: number | null }
 
-/** Everything in a case at these shows that fills one of these holes and that they could walk away with. */
-function hits(userId: number, showIds: readonly number[], sets: readonly BuiltSet[]): { hit: Hit; set: BuiltSet }[] {
-  const wanted = sets.filter((s) => s.missing.length);
-  if (!wanted.length || !showIds.length) return [];
+/** Show cards somebody holds for themselves: a held card is still one they could walk away with, and nobody else could. "<show card>:<person>". */
+export function holdsAt(showIds: readonly number[]): Set<string> {
   const rows = getDb()
     .prepare(
-      `SELECT sv.show_id AS show_id, sc.id AS show_card_id, sc.location AS location, c.variant AS variant, k.set_key AS set_key, k.slot AS slot, k.total AS total
+      `SELECT r.show_card_id AS card, r.requester_id AS who FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id JOIN reservations r ON r.show_card_id = sc.id
+       WHERE sv.show_id IN (SELECT value FROM json_each(?)) AND sc.status = 'reserved' AND r.status = 'confirmed'`,
+    )
+    .all(JSON.stringify(showIds)) as { card: number; who: number }[];
+  return new Set(rows.map((r) => `${r.card}:${r.who}`));
+}
+
+/** For a few sets it is quicker to go through their cards, for more than this through the cases (the plus in front of a column hides its index). */
+const MANY_SETS = 25;
+/**
+ * Everything in a case at these shows that is from one of these sets, read once for any number of people: returns what fills one of
+ * somebody's holes and that they could walk away with.
+ */
+function hitsAt(showIds: readonly number[], keys: readonly string[], holds: Set<string> = holdsAt(showIds)): (userId: number, sets: readonly BuiltSet[]) => { hit: Hit; set: BuiltSet }[] {
+  const asked = [...new Set(keys)];
+  const rows = getDb()
+    .prepare(
+      `SELECT sv.user_id AS vendor_id, sc.status AS status, sv.show_id AS show_id, sc.id AS show_card_id, sc.location AS location, c.variant AS variant, k.set_key AS set_key, k.slot AS slot, k.total AS total
        FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id JOIN cards c ON c.id = sc.card_id JOIN card_slots k ON k.card_id = c.id
-       WHERE sv.removed_at = '' AND sv.show_id IN (SELECT value FROM json_each(?)) AND k.set_key IN (SELECT value FROM json_each(?)) AND sv.user_id <> ? AND c.intent <> 'pc'
-         AND (sc.status = 'available' OR (sc.status = 'reserved' AND EXISTS
-           (SELECT 1 FROM reservations r WHERE r.show_card_id = sc.id AND r.requester_id = ? AND r.status = 'confirmed')))
+       WHERE sv.removed_at = '' AND sv.show_id IN (SELECT value FROM json_each(?)) AND ${asked.length > MANY_SETS ? "+" : ""}k.set_key IN (SELECT value FROM json_each(?)) AND c.intent <> 'pc'
+         AND sc.status IN ('available','reserved')
        ORDER BY sc.id`,
     )
-    .all(JSON.stringify(showIds), JSON.stringify(wanted.map((s) => s.key)), userId, userId) as Hit[];
-  const byKey = new Map(wanted.map((s) => [s.key, { set: s, missing: new Set(s.missing) }]));
-  return rows.flatMap((hit) => {
-    const w = byKey.get(hit.set_key)!;
-    if (!w.missing.has(hit.slot) || !fitsPrinting(hit.variant, w.set.printing)) return [];
-    // "4/130" in a case labelled Base Set is not the 4 of a 102-card set.
-    if (hit.total !== null && w.set.total !== null && hit.total !== w.set.total) return [];
-    return [{ hit, set: w.set }];
-  });
+    .all(JSON.stringify(showIds), JSON.stringify(asked)) as Hit[];
+  // Set -> number -> the cards there.
+  const pockets = new Map<string, Map<string, Hit[]>>();
+  for (const r of rows) {
+    let set = pockets.get(r.set_key);
+    if (!set) pockets.set(r.set_key, (set = new Map()));
+    const at = set.get(r.slot);
+    if (at) at.push(r);
+    else set.set(r.slot, [r]);
+  }
+  return (userId, sets) => {
+    const out: { hit: Hit; set: BuiltSet }[] = [];
+    for (const set of sets) for (const slot of set.missing) for (const hit of pockets.get(set.key)?.get(slot) ?? []) {
+      if (hit.vendor_id === userId || (hit.status === "reserved" && !holds.has(`${hit.show_card_id}:${userId}`)) || !fitsPrinting(hit.variant, set.printing)) continue;
+      // "4/130" in a case labelled Base Set is not the 4 of a 102-card set.
+      if (hit.total !== null && set.total !== null && hit.total !== set.total) continue;
+      out.push({ hit, set });
+    }
+    return out.sort((a, b) => a.hit.show_card_id - b.hit.show_card_id);
+  };
+}
+/** The same for one person. */
+function hits(userId: number, showIds: readonly number[], sets: readonly BuiltSet[]): { hit: Hit; set: BuiltSet }[] {
+  const wanted = sets.filter((s) => s.missing.length);
+  return wanted.length && showIds.length ? hitsAt(showIds, wanted.map((s) => s.key))(userId, wanted) : [];
 }
 
 export interface ShowHoles { show: Show; /** Different holes a card at the show fills. */ here: number; /** Holes only an off-site card fills. */ away: number }
@@ -64,9 +95,11 @@ export function showsForSets(userId: number, sets: readonly BuiltSet[], at: Cloc
 }
 
 export interface ShowHole { show_id: number; show_card_id: number; /** "<set id>:<slot>" */ hole: string; set_id: number; set_name: string; slot: string }
-/** Every card in the room at these shows that fills one of these holes. For comparing shows. */
-export function holesAtShows(userId: number, showIds: readonly number[], sets: readonly BuiltSet[]): ShowHole[] {
-  return hits(userId, showIds, sets).filter(({ hit }) => hit.location !== "off_site")
+/** Every card in the room at these shows that fills one of somebody's holes, for comparing shows. `keys`: the sets that will be asked about. */
+export function holesAtShows(showIds: readonly number[], keys: readonly string[], holds?: Set<string>): (userId: number, sets: readonly BuiltSet[]) => ShowHole[] {
+  if (!showIds.length || !keys.length) return () => [];
+  const all = hitsAt(showIds, keys, holds);
+  return (userId, sets) => all(userId, sets).filter(({ hit }) => hit.location !== "off_site")
     .map(({ hit, set }) => ({ show_id: hit.show_id, show_card_id: hit.show_card_id, hole: `${set.id}:${hit.slot}`, set_id: set.id, set_name: set.name, slot: hit.slot }));
 }
 
@@ -99,9 +132,10 @@ function best(offers: readonly HoleOffer[]): HoleOffer[] {
   return [...out.values()].sort(byHole);
 }
 
-/** What a show can do for these sets. */
-export function getRoom(userId: number, showId: number, sets: readonly BuiltSet[]): Room {
-  const found = hits(userId, [showId], sets);
+/** What a show can do for these sets. `vendorId`: only what this one vendor there can. */
+export function getRoom(userId: number, showId: number, sets: readonly BuiltSet[], vendorId?: number): Room {
+  const all = hits(userId, [showId], sets);
+  const found = vendorId === undefined ? all : all.filter((f) => f.hit.vendor_id === vendorId);
   const entries = new Map(getCaseEntries(found.map((f) => f.hit.show_card_id)).map((e) => [e.show_card_id, e]));
   const values = marketValues([...entries.values()].map((e) => e.id));
   const offers = found.flatMap(({ hit, set }): HoleOffer[] => {
@@ -122,14 +156,19 @@ export function getRoom(userId: number, showId: number, sets: readonly BuiltSet[
   for (const b of left.values()) b.offers = best(b.offers);
   // Always the booth that fills the most holes still open: near the fewest stops, and easy to see why it is next.
   const booths: RoomBooth[] = [];
-  while (left.size) {
-    const next = [...left.values()]
-      .map((b) => ({ ...b, fresh: b.offers.filter((o) => open.has(o.hole)).length }))
-      .sort((a, b) => b.fresh - a.fresh || b.offers.length - a.offers.length || Number(isNoBooth(a.booth)) - Number(isNoBooth(b.booth))
-        || a.booth.localeCompare(b.booth, "en", { numeric: true }) || a.show_vendor_id - b.show_vendor_id)[0];
-    left.delete(next.show_vendor_id);
-    for (const o of next.offers) open.delete(o.hole);
-    booths.push(next);
+  // Everything but `fresh` stays the same from one round to the next, so that order is made once and the first with the most wins.
+  const waiting = [...left.values()].sort((a, b) => b.offers.length - a.offers.length || Number(isNoBooth(a.booth)) - Number(isNoBooth(b.booth))
+    || a.booth.localeCompare(b.booth, "en", { numeric: true }) || a.show_vendor_id - b.show_vendor_id);
+  while (waiting.length) {
+    let next = 0;
+    if (open.size) waiting.forEach((b, i) => {
+      b.fresh = b.offers.reduce((n, o) => n + Number(open.has(o.hole)), 0);
+      if (b.fresh > waiting[next].fresh) next = i;
+    });
+    else waiting[0].fresh = 0;
+    const [booth] = waiting.splice(next, 1);
+    for (const o of booth.offers) open.delete(o.hole);
+    booths.push(booth);
   }
   const enough = booths.filter((b) => b.fresh > 0);
   const inRoom = new Set(here.map((o) => o.hole));
@@ -203,7 +242,7 @@ export function cardsBuildersMiss(vendorId: number, showId: number): BuilderCard
       `SELECT * FROM set_chases WHERE status = 'on' AND user_id <> ? AND set_key IN (SELECT value FROM json_each(?))
        AND user_id IN (SELECT value FROM json_each(?)) ORDER BY id`,
     )
-    .all(vendorId, JSON.stringify(keys.map((r) => r.k)), JSON.stringify(comingTo(showId))) as SetChase[];
+    .all(vendorId, JSON.stringify(keys.map((r) => r.k)), JSON.stringify([...counted(vendorId, comingTo(showId))])) as SetChase[];
   if (new Set(chases.map((c) => c.user_id)).size < MIN_BUILDERS) return [];
   const byKey = new Map<string, { set: BuiltSet; missing: Set<string> }[]>();
   for (const set of builtSetsOf(chases)) byKey.set(set.key, [...(byKey.get(set.key) ?? []), { set, missing: new Set(set.missing) }]);

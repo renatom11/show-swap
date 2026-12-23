@@ -6,6 +6,7 @@ import { Button, EmptyState } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { getRegistration, getShowBySlug, lastCallPicker } from "@/lib/data";
 import { shortTime, spanText } from "@/lib/hours";
+import { packRows } from "@/lib/rows";
 import { PickCards } from "./PickCards";
 
 type Props = { params: Promise<{ slug: string }> };
@@ -60,10 +61,10 @@ export default async function VendorLastCallPage({ params }: Props) {
       ) : (
         <PickCards
           showId={show.id} publicHref={`/shows/${show.slug}/last-call`} limit={pick.limit} called={pick.called}
-          rows={pick.cards.map(({ card: c, reasons, picked }) => ({
+          rows={packRows(pick.cards.map(({ card: c, reasons, picked }) => ({
             show_card_id: c.show_card_id, reasons, picked, name: c.name, category: c.category, set_name: c.set_name, card_number: c.card_number, year: c.year,
             variant: c.variant, condition: c.condition, grader: c.grader, grade: c.grade, image_url: c.image_url,
-          }))}
+          })))}
         />
       )}
     </div>

@@ -11,6 +11,9 @@ export const turned = (d: Dir, by: number) => ((d + by) % 4) as Dir;
 /** A free square beside a booth, and the way you face there to look at the booth. */
 export interface Approach { at: number; booth: string; facing: Dir }
 
+/** Squares of worked-out distances one grid holds on to: 4 MB of them. */
+const MAX_KEPT = 1_000_000;
+
 export class Grid {
   readonly cols: number;
   readonly rows: number;
@@ -67,6 +70,8 @@ export class Grid {
   distances(from: number): Int32Array {
     const have = this.known.get(from);
     if (have) return have;
+    // One grid serves everybody at a show, and a big hall has thousands of squares to start from.
+    if (this.known.size * this.shut.length > MAX_KEPT) this.known.clear();
     const dist = new Int32Array(this.cols * this.rows).fill(-1);
     const queue = new Int32Array(dist.length);
     let tail = 1;
@@ -86,7 +91,9 @@ export class Grid {
   }
 
   /** Which connected piece of floor each square belongs to; -1 for squares nobody can stand on. */
-  regions(): Int32Array {
+  regions(): Int32Array { return (this.pieces ??= this.findPieces()); }
+  private pieces: Int32Array | null = null;
+  private findPieces(): Int32Array {
     const out = new Int32Array(this.cols * this.rows).fill(-1);
     for (let i = 0, n = 0; i < out.length; i++) {
       if (!this.open(i) || out[i] >= 0) continue;
@@ -136,4 +143,12 @@ export class Grid {
     out.push(from);
     return out.reverse();
   }
+}
+
+const grids = new WeakMap<FloorMap, [Grid?, Grid?]>();
+/** The grid of a map, with what has been worked out on it before. For maps that nobody changes any more (getShowMap hands out the same one). */
+export function gridOf(map: FloorMap, throughLandmarks = false): Grid {
+  let both = grids.get(map);
+  if (!both) grids.set(map, (both = []));
+  return (both[throughLandmarks ? 1 : 0] ??= new Grid(map, throughLandmarks));
 }
