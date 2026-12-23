@@ -116,8 +116,8 @@ export function HandoverDesk({ first, showCardId, codeHref, card, back }: { firs
       <p className="type-title text-center text-xl text-balance">For the buyer: scan this and the card is in your collection</p>
       {url && <QrCode value={url} label={`Handover code for ${card}`} className="mt-2 w-full max-w-[min(21rem,46dvh)]" />}
       <p className="text-center font-bold wrap-anywhere">{url ? "Or type this at" : "Type this at"} {state.typeAt}:</p>
-      <p className="type-number text-center text-[min(18vw,6rem)] leading-none tracking-[0.06em]" aria-label={code.split("").join(" ")}>
-        {code.slice(0, 3)}<span className="inline-block w-[0.3em]" />{code.slice(3)}
+      <p className="type-number text-center text-[min(14vw,5rem)] leading-none tracking-[0.06em]" aria-label={code.split("").join(" ")}>
+        {code.slice(0, code.length / 2)}<span className="inline-block w-[0.3em]" />{code.slice(code.length / 2)}
       </p>
       {trouble && <p role="alert" className="mt-3 rounded-lg bg-[#f8d6d6] px-4 py-2 text-center font-bold text-[#861822]">{trouble} <button type="button" className="underline" onClick={() => location.reload()}>Reload</button></p>}
       <p className="mt-4 max-w-sm text-center text-sm text-[#4a5b52]">

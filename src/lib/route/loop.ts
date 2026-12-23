@@ -1,0 +1,64 @@
+// A last lap: as many booths as fit before the doors close, best first, and back to the entrance. Pure functions.
+import type { FloorMap } from "@/lib/floormap";
+import { Grid } from "./grid";
+import { planRoute, type Leg, type RoutePlan } from "./index";
+
+/** A square is one table, 8 to 10 feet: about four seconds in a hall with other people in it. Shown rounded up to minutes. */
+const SECONDS_PER_SQUARE = 4;
+/** A short talk at each booth. */
+export const MINUTES_PER_TALK = 5;
+export const MAX_LOOP_STOPS = 6;
+/** Squares somebody will go out of their way for a booth that has nothing of theirs: a minute. */
+const DETOUR = 15;
+
+export interface LoopStop {
+  id: number;
+  booths: readonly string[];
+  /** Has something for this person: worth crossing the hall for. The others join only when they are close to the way. */
+  pulls: boolean;
+}
+export interface Loop {
+  legs: Leg[];
+  start: RoutePlan["start"];
+  /** Minutes on foot, the way back to the entrance included. Rounded up. */
+  walking: number;
+}
+
+function wayOut(map: FloorMap): (from: Leg | undefined) => number {
+  const doors = map.landmarks.filter((m) => m.kind === "entrance").flatMap((m) =>
+    Array.from({ length: m.w * m.h }, (_, i) => (m.y + Math.floor(i / m.w)) * map.cols + m.x + (i % m.w)));
+  const grid = new Grid(map, true);
+  return (leg) => {
+    const last = leg?.path.at(-1);
+    if (!last || !doors.length) return 0;
+    const d = grid.distances(last.y * map.cols + last.x);
+    const near = doors.map((i) => d[i]).filter((n) => n >= 0);
+    return near.length ? Math.min(...near) : 0;
+  };
+}
+
+/**
+ * `stops` come best first, and a better one is never dropped for two lesser ones. `left`: minutes until the doors close, null
+ * when nobody has said. When not even one booth fits the time, the best one is still named: that is the one to go to.
+ */
+export function planLoop(input: { map: FloorMap; stops: readonly LoopStop[]; here?: string | null; left: number | null }): Loop {
+  const { map, here, left } = input;
+  const out = wayOut(map);
+  let chosen: LoopStop[] = [];
+  let best: { plan: RoutePlan; squares: number } | null = null;
+  for (const stop of input.stops) {
+    if (chosen.length >= MAX_LOOP_STOPS) break;
+    const next = [...chosen, stop];
+    const plan = planRoute({ map, here, stops: next });
+    if (plan.legs.length < next.length) continue;
+    const squares = plan.legs.reduce((n, l) => n + Math.max(0, l.path.length - 1), 0) + out(plan.legs.at(-1));
+    if (best) {
+      if (left !== null && (squares * SECONDS_PER_SQUARE) / 60 + next.length * MINUTES_PER_TALK > left) continue;
+      if (!stop.pulls && squares - best.squares > DETOUR) continue;
+    }
+    chosen = next;
+    best = { plan, squares };
+  }
+  if (!best) return { legs: [], start: planRoute({ map, here, stops: [] }).start, walking: 0 };
+  return { legs: best.plan.legs, start: best.plan.start, walking: Math.max(1, Math.ceil((best.squares * SECONDS_PER_SQUARE) / 60)) };
+}

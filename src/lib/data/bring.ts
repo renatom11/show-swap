@@ -270,24 +270,12 @@ export function settleBring(showCardIds: readonly number[]): void {
   }
 }
 
-/** Show card ids in a vendor's case that anybody asked for. */
-export function cardsAskedFor(vendorId: number, showId: number): number[] {
-  return (
-    getDb()
-      .prepare(
-        `SELECT DISTINCT sc.id AS id FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id
-         JOIN bring_requests b ON b.show_card_id = sc.id WHERE sv.user_id = ? AND sv.show_id = ?`,
-      )
-      .all(vendorId, showId) as { id: number }[]
-  ).map((r) => r.id);
-}
-
-/** The entries are about to be deleted (taken out of the case, vendor left the show): whoever is waiting hears that first. */
-export function endBring(showCardIds: readonly number[]): void {
+/** The entries are about to be deleted (taken out of the case, vendor left the show): whoever is waiting hears that first. Call it through leavingCase. */
+export function endBring(showCardIds: readonly number[], vendorToo = false): void {
   for (const id of cleanIds(showCardIds)) {
     const t = target(id);
     if (!t || showPhase(t) === "past") continue;
     const rows = getDb().prepare("SELECT * FROM bring_requests WHERE show_card_id = ? AND status IN ('waiting','coming')").all(id) as BringRequest[];
-    for (const r of rows) tellLatest(r.user_id, `bring:${r.id}`, answerText(t, "staying", r), `/shows/${t.show_slug}/vendors/${t.show_vendor_id}`);
+    for (const r of rows) tellLatest(r.user_id, `bring:${r.id}`, answerText(t, "staying", r), `/shows/${t.show_slug}${vendorToo ? "" : `/vendors/${t.show_vendor_id}`}`);
   }
 }

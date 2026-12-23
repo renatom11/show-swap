@@ -4,6 +4,7 @@ import { cookies } from "next/headers";
 import { after } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { ASKS_KEPT_DAYS, recordAsk } from "@/lib/data";
+import { sameOrigin } from "@/lib/origin";
 
 /** Tells one visitor from another, and nothing else: a random value, never stored as it is. A whole hall shares one Wi-Fi
  *  address, so counting addresses would turn a thousand people into one. */
@@ -14,8 +15,7 @@ const MAX_BODY = 1000;
 const done = (status = 204) => new Response(null, { status, headers: { "cache-control": "no-store" } });
 
 export async function POST(request: Request): Promise<Response> {
-  const from = request.headers.get("sec-fetch-site");
-  if (from && from !== "same-origin") return done();
+  if (!sameOrigin(request.headers)) return done();
   if (/bot|crawl|spider|slurp|preview/i.test(request.headers.get("user-agent") ?? "")) return done();
   if (Number(request.headers.get("content-length") ?? 0) > MAX_BODY) return done(413);
   let showId = 0;

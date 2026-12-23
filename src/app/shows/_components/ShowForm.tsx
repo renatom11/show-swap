@@ -4,6 +4,7 @@ import { useActionState, useState, useSyncExternalStore } from "react";
 import { Button, Input, Notice, Select, SubmitButton, Textarea } from "@/components/ui";
 import { COMMON_TIMEZONES, DEFAULT_TIMEZONE } from "@/lib/format";
 import type { ShowField, ShowFormState } from "../actions";
+import { HoursFields } from "./HoursFields";
 
 export interface ShowFormProps {
   action: (prev: ShowFormState, form: FormData) => Promise<ShowFormState>;
@@ -31,6 +32,7 @@ export function ShowForm({ action, initial, submitLabel, pendingLabel, cancelHre
   const hasErrors = Object.keys(e).length > 0;
   // Time zone: what the organizer picked, else what the show has, else the browser's zone for a new show.
   const detected = useSyncExternalStore(noSubscription, browserTimeZone, () => null);
+  const [dates, setDates] = useState({ first: v.starts_on ?? "", last: v.ends_on ?? "" });
   const [picked, setPicked] = useState<string | null>(null);
   const timezone = picked ?? (v.timezone || detected || DEFAULT_TIMEZONE);
   const zones = [...COMMON_TIMEZONES];
@@ -43,9 +45,10 @@ export function ShowForm({ action, initial, submitLabel, pendingLabel, cancelHre
       {hasErrors && !state.message && <Notice tone="error">Fix the marked fields and try again.</Notice>}
       <Input label="Show name" name="name" required maxLength={120} defaultValue={v.name} error={e.name} placeholder="Motor City Card Show" />
       <div className="grid grid-cols-1 gap-5 min-[26rem]:grid-cols-2">
-        <Input label="First day" name="starts_on" type="date" required defaultValue={v.starts_on} error={e.starts_on} />
-        <Input label="Last day" name="ends_on" type="date" optional defaultValue={v.ends_on} error={e.ends_on} hint="Leave empty for a one-day show." />
+        <Input label="First day" name="starts_on" type="date" required defaultValue={v.starts_on} error={e.starts_on} onChange={(ev) => setDates({ ...dates, first: ev.target.value })} />
+        <Input label="Last day" name="ends_on" type="date" optional defaultValue={v.ends_on} error={e.ends_on} onChange={(ev) => setDates({ ...dates, last: ev.target.value })} hint="Leave empty for a one-day show." />
       </div>
+      <HoursFields first={dates.first} last={dates.last} initial={v.hours} error={e.hours} />
       <Select
         label="Time zone"
         name="timezone"
@@ -68,7 +71,7 @@ export function ShowForm({ action, initial, submitLabel, pendingLabel, cancelHre
         maxLength={1000}
         defaultValue={v.description}
         error={e.description}
-        hint="Table count, hours, what kind of cards. Attendees see this at the top of the show page."
+        hint="Table count, what kind of cards. Attendees see this at the top of the show page."
       />
       <div className="flex flex-wrap gap-3">
         <SubmitButton pendingLabel={pendingLabel}>{submitLabel}</SubmitButton>

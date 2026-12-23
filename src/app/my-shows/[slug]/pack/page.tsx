@@ -33,7 +33,7 @@ export default async function PackPage({ params, searchParams }: RouteProps<"slu
         ...list.items,
         ...list.suggestions.map((s): PackRow => ({
           ...s, group: "suggest", show_card_id: null, location: "off_site", status: "available", state: "todo",
-          promised: [], askers: 0, waiting: 0, back: false, open_trade: false,
+          promised: [], askers: 0, waiting: 0, back: false, open_trade: false, last_call: false,
         })),
       ];
   const here = `/my-shows/${show.slug}/pack`;

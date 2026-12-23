@@ -5,10 +5,13 @@
 import { getDb } from "@/lib/db";
 import { boothIndex, isNoBooth, matchBooths, type FloorMap } from "@/lib/floormap";
 import { cardTitle, showPhase, showToday, type Clock, type ShowPhase } from "@/lib/format";
+import { LAST_CALL_PHRASE } from "@/lib/last-call";
 import { clockText, parseEta, planRoute, type Cell, type Eta, type TimeWindow } from "@/lib/route";
 import type { Card, CardLocation, CaseEntry, Intent, Reservation, Show, ShowCardStatus, Want } from "@/lib/types";
+import { calledCards, matchCalled } from "./called";
 import { getCaseEntry } from "./case";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
+import { doorsNow, opensOn } from "./hours";
 import { loopOutcome, loopStops, type LoopStop } from "./loops";
 import { getShowMap } from "./maps";
 import { getCaseEntries } from "./market";
@@ -23,7 +26,7 @@ import { wantMatcher, type MatchableCard } from "./want-match";
 export const MAX_WALK_STOPS = 40;
 /** Cards one person can add to a walk by hand. */
 export const MAX_WALK_CARDS = 100;
-/** Before this nobody is on the floor yet, so times are planned from here. */
+/** Before this nobody is on the floor yet, so times are planned from here. For shows that have not said when they open. */
 const DOORS = 9 * 60;
 /** Longer before a time than this, how early somebody is says nothing. */
 const EARLY = 4 * 60;
@@ -31,8 +34,8 @@ const EARLY = 4 * 60;
 const ENTRANCE = "@";
 
 /** Why a card is on the walk, strongest first. A card has one reason, the strongest that applies. */
-export type WalkReason = "loop" | "trade" | "held" | "asked" | "offer" | "saved" | "want";
-const RANK: Record<WalkReason, number> = { loop: -1, trade: 0, held: 1, asked: 2, offer: 3, saved: 4, want: 5 };
+export type WalkReason = "loop" | "trade" | "held" | "asked" | "offer" | "saved" | "want" | "call";
+const RANK: Record<WalkReason, number> = { loop: -1, trade: 0, held: 1, asked: 2, offer: 3, saved: 4, want: 5, call: 6 };
 
 export type WalkCard = Pick<
   Card, "name" | "category" | "set_name" | "card_number" | "year" | "variant" | "condition" | "grader" | "grade" | "image_url"
@@ -101,7 +104,7 @@ export interface Walk {
 }
 
 interface WalkRow { here: string; next_vendor: number | null; day: string }
-interface CardMark { show_card_id: number; saved_at: string | null; done_at: string | null }
+interface CardMark { show_card_id: number; saved_at: string | null; done_at: string | null; /** Name of the later show a vendor wants it for. */ for_show?: string | null }
 type MyReservation = Pick<Reservation, "id" | "show_card_id" | "eta" | "status" | "updated_at">;
 
 /** One reason to see one booth, before it is put in words. */
@@ -118,6 +121,8 @@ interface Reason {
   trade: TradeView | null;
   /** The trade loop that meets at this booth. */
   loop?: LoopStop;
+  /** On last call right now (./called). */
+  called?: boolean;
 }
 
 const isGone = (s: ShowCardStatus) => s === "sold" || s === "traded";
@@ -143,8 +148,8 @@ export function minuteAt(show: Pick<Show, "timezone">, at: Clock): number {
 function marksFor(userId: number, showId: number): Map<number, CardMark> {
   const rows = getDb()
     .prepare(
-      `SELECT w.show_card_id, w.saved_at, w.done_at FROM walk_cards w JOIN show_cards sc ON sc.id = w.show_card_id
-       JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE w.user_id = ? AND sv.show_id = ?`,
+      `SELECT w.show_card_id, w.saved_at, w.done_at, f.name AS for_show FROM walk_cards w JOIN show_cards sc ON sc.id = w.show_card_id
+       JOIN show_vendors sv ON sv.id = sc.show_vendor_id LEFT JOIN shows f ON f.id = w.for_show WHERE w.user_id = ? AND sv.show_id = ?`,
     )
     .all(userId, showId) as CardMark[];
   return new Map(rows.map((r) => [r.show_card_id, r]));
@@ -174,7 +179,7 @@ function wantHits(userId: number, showId: number): Map<number, string> {
 interface Collected { reasons: Reason[]; marks: Map<number, CardMark>; aside: WalkAside[] }
 
 /** Every reason this person has to see a booth at the show, one per card. */
-function collect(userId: number, show: Show, day: string): Collected {
+function collect(userId: number, show: Show, day: string, at: Clock): Collected {
   const db = getDb();
   const marks = marksFor(userId, show.id);
   const wants = wantHits(userId, show.id);
@@ -204,7 +209,7 @@ function collect(userId: number, show: Show, day: string): Collected {
   const saved = [...marks.values()].filter((m) => m.saved_at);
   // A card added from "Finish my set" says which hole it is for.
   const fills = saved.length ? holeNotes(userId, show.id) : new Map<number, string>();
-  for (const m of saved) add(m.show_card_id, { reason: "saved", pulls: true, since: m.saved_at!, query: fills.get(m.show_card_id) ?? "" });
+  for (const m of saved) add(m.show_card_id, { reason: "saved", pulls: true, since: m.saved_at!, query: m.for_show ? `To buy for ${m.for_show}.` : fills.get(m.show_card_id) ?? "" });
   for (const t of trades) {
     for (const c of t.get) {
       if (c.show_card_id === null) continue;
@@ -225,6 +230,13 @@ function collect(userId: number, show: Show, day: string): Collected {
     if (found.get(l.host_card)?.loop) continue; // two loops around the same card cannot both be agreed
     found.set(l.host_card, { ...nothing, reason: "loop", pulls: true, since: l.since, loop: l, when: { day: l.day, window: { from: l.minute, to: null } } });
   }
+
+  // On last call: what fills a set is worth the walk, what they only looked at is mentioned when they are there anyway.
+  const called = calledCards(show, at);
+  for (const m of matchCalled(show, called, [userId]).get(userId) ?? []) {
+    if (m.kind === "set" || m.kind === "looked") add(m.show_card_id, { reason: "call", pulls: m.kind === "set", since: m.called_at, query: m.why });
+  }
+  for (const c of called) { const r = found.get(c.show_card_id); if (r) r.called = true; }
 
   const aside: WalkAside[] = [];
   const reasons: Reason[] = [];
@@ -296,7 +308,7 @@ function toItem(r: Reason, show: Show): WalkItem {
       if (e.status === "reserved") return { ...base, ask: "Held for someone else right now. Ask what happens if they do not come." };
       const pc = e.intent === "pc";
       const why = r.reason === "want" ? `You want “${r.query}”.` : r.query;
-      return { ...base, ask: [pc ? (e.location === "behind_case" ? "Behind the case." : "") : where, TERMS[e.intent], why].filter(Boolean).join(" ") };
+      return { ...base, ask: [pc ? (e.location === "behind_case" ? "Behind the case." : "") : where, TERMS[e.intent], why, r.called ? `They say: ${LAST_CALL_PHRASE}.` : ""].filter(Boolean).join(" ") };
     }
   }
 }
@@ -416,7 +428,7 @@ export function getWalk(userId: number, showId: number, at: Clock = new Date()):
   const empty: Walk = { phase, day, map, start: null, here: "", stops: [], done: [], total: 0, more: 0, gone: [], aside: [], bring: [] };
   if (phase === "past") return empty;
 
-  const { reasons, marks, aside } = collect(userId, show, day);
+  const { reasons, marks, aside } = collect(userId, show, day, at);
   const row = db.prepare("SELECT here, next_vendor, day FROM walks WHERE user_id = ? AND show_id = ?").get(userId, showId) as WalkRow | undefined;
   // Where somebody stood yesterday says nothing about today.
   const state = row && phase === "live" && row.day === today ? row : null;
@@ -444,8 +456,9 @@ export function getWalk(userId: number, showId: number, at: Clock = new Date()):
   // A vendor walking their own show starts from their own table.
   const own = index ? matchBooths(getRegistration(userId, showId)?.booth ?? "", index)[0] : undefined;
   const here = state?.here && index && [...index.values()].includes(state.here) ? state.here : "";
+  const opens = (phase === "live" ? doorsNow(show, at)?.opens : opensOn(show, day)) ?? DOORS;
   const plan = map && planRoute({
-    map, here: here || (state?.here === ENTRANCE ? null : own) || null, now: now === null ? DOORS : Math.max(now, DOORS), first: state?.next_vendor ?? null, last: skips,
+    map, here: here || (state?.here === ENTRANCE ? null : own) || null, now: now === null ? opens : Math.max(now, opens), first: state?.next_vendor ?? null, last: skips,
     stops: drafts.map((d) => ({ id: d.id, booths: d.labels, window: d.time?.window })),
   });
   const legs = new Map(plan?.legs.map((l) => [l.id, l]));
@@ -519,7 +532,7 @@ export interface WalkOverview {
 export function walkOverview(userId: number, showId: number, at: Clock = new Date()): WalkOverview {
   const show = getShow(showId);
   if (!show || showPhase(show, at) === "past") return { booths: 0, cards: {} };
-  const { reasons, marks } = collect(userId, show, showPhase(show, at) === "live" ? showToday(show.timezone, at) : show.starts_on);
+  const { reasons, marks } = collect(userId, show, showPhase(show, at) === "live" ? showToday(show.timezone, at) : show.starts_on, at);
   const cards: WalkOverview["cards"] = {};
   const booths = new Set<number>();
   for (const r of reasons) {
@@ -533,7 +546,7 @@ export function walkOverview(userId: number, showId: number, at: Clock = new Dat
 /** One card at one booth that is on somebody's list for a reason, as the walk sees it. For ./handshake. */
 export interface BoothReason { entry: CaseEntry; reason: WalkReason; /** The want's words, or what a saved card is for. */ query: string }
 export function reasonsAt(userId: number, showVendorId: number, show: Show, at: Clock = new Date()): BoothReason[] {
-  const { reasons, marks } = collect(userId, show, showPhase(show, at) === "live" ? showToday(show.timezone, at) : show.starts_on);
+  const { reasons, marks } = collect(userId, show, showPhase(show, at) === "live" ? showToday(show.timezone, at) : show.starts_on, at);
   return reasons
     // A card they only picked to go and look at, and have looked at.
     .filter((r) => r.entry.show_vendor_id === showVendorId && !(r.reason === "saved" && isDone(r, marks)))
@@ -557,20 +570,20 @@ export function addToWalk(userId: number, showCardId: number, at: Clock = new Da
     .run(userId, showCardId, nowIso());
 }
 
-/** Several cards at one show in one tap ("Finish my set"). Cards that are gone, at home or your own are passed over; it stops when the walk is full. */
-export function addManyToWalk(userId: number, showId: number, showCardIds: readonly number[], at: Clock = new Date()): { added: number; full: boolean } {
+/** Several cards at one show in one tap ("Finish my set", or a vendor buying `forShow`, a later show). Cards that are gone, at home or your own are passed over; it stops when the walk is full. */
+export function addManyToWalk(userId: number, showId: number, showCardIds: readonly number[], at: Clock = new Date(), forShow: number | null = null): { added: number; full: boolean } {
   openShow(showId, at);
   const now = nowIso();
   const marks = marksFor(userId, showId);
   let room = MAX_WALK_CARDS - [...marks.values()].filter((m) => m.saved_at).length;
   const out = { added: 0, full: false };
-  const add = getDb().prepare("INSERT INTO walk_cards (user_id, show_card_id, saved_at) VALUES (?, ?, ?) ON CONFLICT (user_id, show_card_id) DO UPDATE SET saved_at = excluded.saved_at, done_at = NULL");
+  const add = getDb().prepare("INSERT INTO walk_cards (user_id, show_card_id, saved_at, for_show) VALUES (?, ?, ?, ?) ON CONFLICT (user_id, show_card_id) DO UPDATE SET saved_at = excluded.saved_at, done_at = NULL, for_show = excluded.for_show");
   tx(() => {
     for (const e of getCaseEntries(cleanIds(showCardIds).slice(0, 500))) {
       if (e.show_id !== showId || e.vendor_id === userId || isGone(e.status) || e.location === "off_site") continue;
       if (marks.get(e.show_card_id)?.saved_at) continue;
       if (room <= 0) { out.full = true; break; }
-      add.run(userId, e.show_card_id, now);
+      add.run(userId, e.show_card_id, now, forShow);
       out.added++;
       room--;
     }
@@ -582,7 +595,7 @@ export function addManyToWalk(userId: number, showId: number, showCardIds: reado
 export function removeFromWalk(userId: number, showCardId: number): void {
   const db = getDb();
   tx(() => {
-    db.prepare("UPDATE walk_cards SET saved_at = NULL WHERE user_id = ? AND show_card_id = ?").run(userId, showCardId);
+    db.prepare("UPDATE walk_cards SET saved_at = NULL, for_show = NULL WHERE user_id = ? AND show_card_id = ?").run(userId, showCardId);
     db.prepare("DELETE FROM walk_cards WHERE user_id = ? AND show_card_id = ? AND saved_at IS NULL AND done_at IS NULL").run(userId, showCardId);
     db.prepare("DELETE FROM walk_seen WHERE user_id = ? AND show_card_id = ?").run(userId, showCardId);
   });
@@ -629,7 +642,7 @@ export function finishStop(userId: number, showId: number, showVendorId: number,
   assertAtShow(showId, showVendorId);
   return step(userId, showId, at, (day) => {
     const db = getDb();
-    const { reasons, marks } = collect(userId, getShow(showId)!, day);
+    const { reasons, marks } = collect(userId, getShow(showId)!, day, at);
     const here = getWalk(userId, showId, at).stops.find((s) => s.show_vendor_id === showVendorId);
     const now = nowIso();
     const mark = db.prepare("INSERT INTO walk_cards (user_id, show_card_id, done_at) VALUES (?, ?, ?) ON CONFLICT (user_id, show_card_id) DO UPDATE SET done_at = excluded.done_at");

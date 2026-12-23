@@ -22,6 +22,9 @@ export interface Db {
 export const MIGRATIONS: { table: string; column: string; ddl: string }[] = [
   { table: "shows", column: "timezone", ddl: `ALTER TABLE shows ADD COLUMN timezone TEXT NOT NULL DEFAULT '${DEFAULT_TIMEZONE}'` },
   { table: "show_cards", column: "added_at", ddl: "ALTER TABLE show_cards ADD COLUMN added_at TEXT NOT NULL DEFAULT ''" },
+  { table: "walk_cards", column: "for_show", ddl: "ALTER TABLE walk_cards ADD COLUMN for_show INTEGER" },
+  { table: "reservations", column: "outcome", ddl: "ALTER TABLE reservations ADD COLUMN outcome TEXT NOT NULL DEFAULT ''" },
+  { table: "cards", column: "mine_at", ddl: "ALTER TABLE cards ADD COLUMN mine_at TEXT NOT NULL DEFAULT ''" },
 ];
 
 function migrate(db: Db): void {

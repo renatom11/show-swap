@@ -3,7 +3,8 @@
 // The overlap is worked out for the visitor on every request, from what the walk, the want lists, the sets and the trail
 // already know. Nothing about it is stored, and the vendor hears nothing of it, until the visitor taps "Show them". From
 // then on the vendor sees the cards that were left ticked and no others: matches that turn up later are never added. It ends
-// after TABLE_MINUTES, when either of them ends it, or when the visitor shows another vendor a list, and is deleted then.
+// after TABLE_MINUTES, when either of them ends it, or when the visitor shows another vendor a list, and is deleted then. What
+// stays is how many lists each card of the case has been on, without a name (handshake_counts).
 //
 // The other direction: the visitor is told which of their own cards the vendor is looking for, never the words of a want
 // or the name of a set. A vendor can turn that off (setQuiet).
@@ -86,6 +87,7 @@ const WHY: Record<Side, Partial<Record<TalkReason, [visitor: string, vendor: str
     offer: ["In your open trade", "In your open trade"],
     saved: ["On your walk", "Wants to see it"],
     want: ["On your want list", "On their want list"],
+    call: ["They would like to talk about it", "On your last call"],
     hole: ["Fills a gap in your set", "Fills a gap in a set they are building"],
     exhibit: ["You don’t have its stamp yet", "Would like its stamp"],
   },
@@ -161,7 +163,7 @@ function pairTrades(visitorId: number, vendorId: number, showId: number): PairTr
 
 interface Found { here: TalkCard[]; bag: TalkCard[]; exhibits: TalkCard[] }
 
-const RANK: TalkReason[] = ["loop", "trade", "held", "asked", "offer", "saved", "want", "hole", "exhibit"];
+const RANK: TalkReason[] = ["loop", "trade", "held", "asked", "offer", "saved", "want", "call", "hole", "exhibit"];
 const strongest = (a: TalkCard, b: TalkCard) =>
   RANK.indexOf(a.reason) - RANK.indexOf(b.reason) || (b.value?.cents ?? 0) - (a.value?.cents ?? 0) || a.card_id - b.card_id;
 
@@ -172,7 +174,7 @@ function findAll(userId: number, show: Show, vendor: VendorSummary, at: Clock): 
   for (const r of reasonsAt(userId, vendor.id, show, at)) {
     // Agreed or not, a card that is not in the building or is gone is nothing to look at together.
     if (r.entry.location === "off_site" || r.entry.status === "sold" || r.entry.status === "traded") continue;
-    const why = r.reason === "want" ? `You want “${r.query}”` : (r.reason === "saved" && r.query.replace(/\.$/, "")) || words("booth", r.reason)[0];
+    const why = r.reason === "want" ? `You want “${r.query}”` : ((r.reason === "saved" || r.reason === "call") && r.query.replace(/\.$/, "")) || words("booth", r.reason)[0];
     atBooth.set(r.entry.show_card_id, { entry: r.entry, reason: r.reason, why });
   }
   for (const o of getRoom(userId, show.id, myBuiltSets(userId)).booths.find((b) => b.show_vendor_id === vendor.id)?.offers ?? []) {
@@ -190,7 +192,7 @@ function findAll(userId: number, show: Show, vendor: VendorSummary, at: Clock): 
   const inBag = new Map<number, "trade" | "offer" | "want" | "hole">();
   const cards = carried(userId, show.id);
   if (!isQuiet(vendor.id)) for (const [id, l] of lookingFor(vendor.user_id, show.id, cards)) inBag.set(id, l.reason);
-  const gone = unavailableCollectionCards([...inBag.keys()]);
+  const gone = unavailableCollectionCards([...inBag.keys()], { receiverId: vendor.user_id });
   for (const id of gone.keys()) inBag.delete(id);
   for (const t of pairTrades(userId, vendor.user_id, show.id)) {
     if (t.side === "attendee" && t.card_id !== null && t.status !== "completed") inBag.set(t.card_id, t.status === "accepted" ? "trade" : "offer");
@@ -258,6 +260,11 @@ export function showTable(userId: number, showVendorId: number, picked: { booth:
   const now = msAt(at);
   return tx(() => {
     forgetOld(at);
+    // Showing the same list again is one list. Only the number is kept.
+    const before = new Set((db.prepare("SELECT k.show_card_id AS id FROM handshake_cards k JOIN handshakes h ON h.id = k.handshake_id WHERE h.visitor_id = ? AND h.show_vendor_id = ? AND k.show_card_id IS NOT NULL")
+      .all(userId, vendor.id) as { id: number }[]).map((r) => r.id));
+    const count = db.prepare("INSERT INTO handshake_counts (show_card_id, lists) VALUES (?, 1) ON CONFLICT (show_card_id) DO UPDATE SET lists = lists + 1");
+    for (const c of cards) if (c.show_card_id !== null && !before.has(c.show_card_id)) count.run(c.show_card_id);
     // They are at this table now, so not at the last one.
     db.prepare("DELETE FROM handshakes WHERE visitor_id = ?").run(userId);
     const id = Number(
@@ -348,13 +355,13 @@ function toView(t: TableRow, viewerId: number, at: Clock): TableView {
   const stamped = new Set(stampedCardIds(t.visitor_id, t.show_id));
   const case_cards = getCaseEntries([...reasons.keys()]).map((e): TableCard => {
     const row = reasons.get(e.show_card_id)!;
-    const last = db.prepare("SELECT status, updated_at FROM reservations WHERE show_card_id = ? AND requester_id = ? ORDER BY id DESC LIMIT 1").get(e.show_card_id, t.visitor_id) as { status: string; updated_at: string } | undefined;
+    const last = db.prepare("SELECT status, outcome, updated_at FROM reservations WHERE show_card_id = ? AND requester_id = ? ORDER BY id DESC LIMIT 1").get(e.show_card_id, t.visitor_id) as { status: string; outcome: string; updated_at: string } | undefined;
     const trades = pair.filter((p) => p.show_card_id === e.show_card_id).map((p) => p.status);
     let state = "open" as TableState, says = "";
     const set = (s: TableState, text: string) => { state = s; says = text; };
     if (e.status === "sold" || e.status === "traded") {
       // A hold that ended before today's talk says nothing about who has the card now.
-      const theirs = row.outcome === "sold" || (last?.status === "completed" && last.updated_at >= t.started_at) || (e.status === "traded" && trades.includes("completed"));
+      const theirs = row.outcome === "sold" || (last?.status === "completed" && (last.outcome === "sold" || last.outcome === "traded") && last.updated_at >= t.started_at) || (e.status === "traded" && trades.includes("completed"));
       const word = e.status === "sold" ? "Sold" : "Traded";
       if (theirs) set("done", `${word} to ${iAmVendor ? them : "you"}`);
       else set("gone", iAmVendor ? word : `${word} to someone else`);
@@ -388,7 +395,7 @@ function toView(t: TableRow, viewerId: number, at: Clock): TableView {
   own.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
   // The vendor's own list, in the vendor's own words. The visitor never gets these.
   const wanted = iAmVendor ? lookingFor(t.vendor_id, t.show_id, own.map((c) => ({ ...c, card_id: c.id }))) : null;
-  const unavailable = unavailableCollectionCards(own.map((c) => c.id));
+  const unavailable = unavailableCollectionCards(own.map((c) => c.id), { receiverId: t.vendor_id });
   const bag_cards = own.map((c): TableCard => {
     const trades = pair.filter((p) => p.side === "attendee" && p.card_id === c.id).map((p) => p.status);
     let state: TableState = "open", says = "";

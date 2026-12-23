@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Button, EmptyState, PageHeader, Panel } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { getShowBySlug, stampTotals } from "@/lib/data";
+import { getShowBySlug, getShowHours, stampTotals } from "@/lib/data";
+import { hoursField } from "@/lib/hours";
 import { plural } from "@/components/format";
 import { ShowForm } from "../../_components/ShowForm";
 import { updateShowAction } from "../../actions";
@@ -38,7 +39,7 @@ export default async function EditShowPage({ params }: Props) {
           action={updateShowAction.bind(null, show.id)}
           initial={{
             name: show.name, starts_on: show.starts_on, ends_on: show.ends_on, timezone: show.timezone, venue: show.venue,
-            city: show.city, region: show.region, description: show.description,
+            city: show.city, region: show.region, description: show.description, hours: hoursField(getShowHours(show)),
           }}
           submitLabel="Save changes"
           pendingLabel="Saving…"

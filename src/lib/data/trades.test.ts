@@ -257,10 +257,12 @@ describe("after the handshake", () => {
     expect(getReservation(mine.id)!.status).toBe("completed");
     expect(getReservation(other.id)!.status).toBe("declined");
     expect(() => cancelTrade(fan.id, t.id)).toThrow(/already done/);
-    // The card left the collection, until its owner says otherwise.
+    // The card left the collection, until its owner says otherwise. An import or bulk edit (updated_at) says nothing.
     const option = () => draftTradeForCard(fan.id, ids.Lugia).give.find((o) => o.id === typhlosion.id)!;
     expect(option().unavailable).toBe("has already been traded");
     getDb().prepare("UPDATE cards SET updated_at = '2999-01-01' WHERE id = ?").run(typhlosion.id);
+    expect(option().unavailable).toBe("has already been traded");
+    updateCard(fan.id, typhlosion.id, { quantity: 1 });
     expect(option().unavailable).toBeNull();
   });
 

@@ -9,6 +9,8 @@ import { CardFace } from "@/components/CardFace";
 import { CardTile } from "@/components/CardTile";
 import { cx } from "@/components/cx";
 import { cardGradeLine, cardSetLine } from "@/components/format";
+import { CallTag } from "@/components/last-call/CallTag";
+import { LookBeacon } from "@/components/last-call/LookBeacon";
 import { MarketQuotes } from "@/components/MarketQuotes";
 import { MarketValue } from "@/components/MarketValue";
 import { Badge, Button, type BadgeTone } from "@/components/ui";
@@ -19,7 +21,7 @@ import { Passport } from "@/components/passport/Passport";
 import { FindBooth } from "@/components/floormap/FindBooth";
 import { getCurrentUser } from "@/lib/auth";
 import { refreshPricesLater } from "@/app/_lib/prices";
-import { cardMarket, getCase, getCaseEntry, getPassport, getShowBySlug, getShowMap, getVendor, marketValues, walkOverview } from "@/lib/data";
+import { calledIds, cardMarket, getCase, getCaseEntry, getPassport, getShowBySlug, getShowMap, getVendor, marketValues, walkOverview } from "@/lib/data";
 import { cardTitle, nowIso } from "@/lib/format";
 import { INTENT_LABEL, type CaseEntry, type Intent } from "@/lib/types";
 import { ProposeTradePanel } from "@/app/trades/_components/ProposeTradePanel";
@@ -85,6 +87,7 @@ export default async function CardPage({ params }: PageProps<"/shows/[slug]/card
   // A card at its first show has no story to tell yet.
   const passport = getPassport(entry.id);
   const travelled = passport && (passport.shows > 1 || passport.moves > 0) ? passport : null;
+  const called = calledIds(show);
   const facts = [
     ["Condition", entry.grader ? entry.condition : ""],
     ["Cert number", entry.cert_number],
@@ -123,6 +126,7 @@ export default async function CardPage({ params }: PageProps<"/shows/[slug]/card
                 <Badge tone={INTENT_TONE[entry.intent]} className="text-sm!">{INTENT_LABEL[entry.intent]}</Badge>
                 <span>{intentText(entry)}</span>
               </li>
+              {called.has(entry.show_card_id) && <li><CallTag className="text-base! leading-6!" /></li>}
               {entry.status === "reserved" && <li>The vendor is holding it for someone right now.</li>}
             </ul>
           )}
@@ -172,6 +176,7 @@ export default async function CardPage({ params }: PageProps<"/shows/[slug]/card
                 location={e.location}
                 status={e.status}
                 href={`/shows/${show.slug}/cards/${e.show_card_id}`}
+                called={called.has(e.show_card_id)}
                 // Two across on a phone: the fifth would sit alone.
                 className={i === 4 ? "max-sm:hidden" : undefined}
               />
@@ -179,6 +184,7 @@ export default async function CardPage({ params }: PageProps<"/shows/[slug]/card
           </div>
         </section>
       )}
+      {user && user.id !== entry.vendor_id && !showIsOver(show) && <LookBeacon showCardId={entry.show_card_id} />}
       {user && <AutoRefresh />}
     </div>
   );

@@ -7,7 +7,7 @@ import {
   MAX_ASKED, MAX_OPEN_LOOPS, acceptLoop, acceptTrade, addCardsToCase, bulkSetIntent, cancelReservation, completeReservation, confirmReservation, createShow, createWant, declineReservation,
   deleteCard, deleteWant, finishLoop, getCase, getCaseEntry, getLoop, getRegistration, getWalk, joinLoop, leaveLoop, leaveShow, listForRequester, listForVendor, listNotifications, loopBoard, loopOptions,
   loopsWaitingCount, packList, passOnLoop, proposeTrade, registerForShow, removeFromCase, requestReservation, saveImport, saveLoopOffers, setLocation, setLoopsPaused, setStatus, todayIso, updateCard, walkOverview,
-  type LoopView,
+  applyPackTicks, type LoopView, type PackDo,
 } from "./index";
 
 let org: User, fan: User, a: User, b: User, show: Show;
@@ -437,6 +437,41 @@ describe("breaking", () => {
 });
 
 describe("at the table", () => {
+  it("'back in the box' on the last day leaves an agreed loop standing", () => {
+    getDb().prepare("UPDATE shows SET ends_on = ? WHERE id = ?").run(day(0), show.id);
+    threeWay();
+    const l = agreed();
+    const tick = (d: PackDo, clock: number) => applyPackTicks(b.id, show.id, [{ cardId: umbreon, do: d, device: "d", clock, ageMs: 0 }]);
+    const status = () => getLoop(fan.id, l.id!).status;
+    tick("back", 1);
+    expect([getCaseEntry(showCard(b, umbreon))!.location, status()]).toEqual(["off_site", "agreed"]);
+    tick("unback", 2);
+    expect([getCaseEntry(showCard(b, umbreon))!.location, status()]).toEqual(["on_floor", "agreed"]);
+    tick("back", 3);
+    expect(finishLoop(b.id, l.id!).status).toBe("done");
+  });
+  it("but leaving the card at home still ends it", () => {
+    getDb().prepare("UPDATE shows SET ends_on = ? WHERE id = ?").run(day(0), show.id);
+    threeWay();
+    const l = agreed();
+    for (const [i, d] of (["back", "home"] as const).entries()) applyPackTicks(b.id, show.id, [{ cardId: umbreon, do: d, device: "d", clock: i, ageMs: 0 }]);
+    expect(getLoop(fan.id, l.id!).status).toBe("off");
+  });
+
+  it("takes the attendee's card out of a case they have at another show, and tells who had it on hold there", () => {
+    threeWay();
+    const next = createShow(org.id, { name: "Next Show", starts_on: day(20), ends_on: day(20), timezone: "UTC" });
+    registerForShow(fan.id, next.id, "C3");
+    addCardsToCase(fan.id, next.id, [typhlosion]);
+    const l = agreed();
+    const sc = showCard(fan, typhlosion, next);
+    confirmReservation(fan.id, requestReservation(org.id, sc).id);
+    expect(getLoop(fan.id, l.id!).status).toBe("agreed");
+    finishLoop(a.id, l.id!);
+    expect(getCaseEntry(sc)!.status).toBe("traded");
+    expect(listNotifications(org.id)[0].text).toMatch(/It has been traded, so your hold has ended/);
+  });
+
   it("marks the case cards traded once, by a vendor in the loop", () => {
     threeWay();
     const l = start();

@@ -16,7 +16,7 @@ import { getOrCreateThread, sendMessage } from "./messages";
 import {
   cancelReservation, completeReservation, confirmReservation, declineReservation, getMyOpenReservation, requestReservation,
 } from "./reservations";
-import { applyShowCardStatus, chunks, cleanIds, nowIso, placeholders, tx } from "./util";
+import { applyShowCardStatus, chunks, cleanIds, goneFromOwnCases, nowIso, placeholders, tx } from "./util";
 import { getRegistration } from "./vendors";
 
 export const MAX_TRADE_CARDS = 20;
@@ -114,11 +114,20 @@ function cardRows(trade: Pick<TradeRow, "id" | "attendee_id">): CardRow[] {
 }
 
 /**
- * Which of these cards their owner no longer has to give, and why. A single copy is gone once it is sold or traded in
- * one of the owner's own cases, or promised in another agreed trade. A finished trade counts until the owner touches the
- * card again, so correcting the entry in "My cards" is enough to offer a card that came back.
+ * SQL: case entry `o` at show `os` keeps its card for somebody. A show that is over holds nothing. Binds today's date.
  */
-export function unavailableCollectionCards(cardIds: readonly number[], exceptTradeId = 0, exceptLoopId = 0): Map<number, string> {
+export const HOLDS_CARD = "(o.status = 'reserved' AND os.ends_on >= ?)";
+
+/**
+ * Which of these cards their owner no longer has to give, and why. A single copy is gone once it is sold or traded in
+ * one of the owner's own cases, on hold there for somebody else, or promised in another agreed trade. A finished trade
+ * counts until the owner says that they have the card (cards.mine_at): by saving the entry in "My cards" or putting it back
+ * on sale. An import or a bulk edit says no such thing.
+ * `receiverId` is who would get the card: a hold of theirs is no obstacle. With `ignoreHolds` no hold is.
+ */
+export function unavailableCollectionCards(
+  cardIds: readonly number[], { exceptTradeId = 0, exceptLoopId = 0, receiverId = 0, ignoreHolds = false } = {},
+): Map<number, string> {
   const db = getDb();
   const out = new Map<number, string>();
   for (const ids of chunks(cardIds)) {
@@ -130,12 +139,23 @@ export function unavailableCollectionCards(cardIds: readonly number[], exceptTra
       )
       .all(...ids) as { id: number; status: string }[];
     for (const r of soldInCase) out.set(r.id, `has been ${r.status}`);
+    const held = ignoreHolds ? [] : (db
+      .prepare(
+        `SELECT DISTINCT o.card_id AS id FROM show_cards o JOIN show_vendors ov ON ov.id = o.show_vendor_id JOIN shows os ON os.id = ov.show_id JOIN cards c ON c.id = o.card_id
+         WHERE c.quantity <= 1 AND ${HOLDS_CARD} AND o.card_id IN (${marks})
+           AND (EXISTS (SELECT 1 FROM reservations r WHERE r.show_card_id = o.id AND r.status = 'confirmed' AND r.requester_id <> ?)
+             OR NOT EXISTS (SELECT 1 FROM reservations r WHERE r.show_card_id = o.id AND r.status = 'confirmed'))`,
+      )
+      .all(nowIso().slice(0, 10), ...ids, receiverId) as { id: number }[]);
+    for (const r of held) if (!out.has(r.id)) out.set(r.id, "is held for someone else in your case");
+    // A copy that was added to the other collection is counted out of the quantity already.
     const promised = db
       .prepare(
         `SELECT tc.card_id AS id, MAX(t.status = 'accepted') AS open FROM trade_cards tc
          JOIN trades t ON t.id = tc.trade_id JOIN cards c ON c.id = tc.card_id
          WHERE tc.side = 'attendee' AND t.id != ? AND tc.card_id IN (${marks})
-           AND (t.status = 'accepted' OR (t.status = 'completed' AND c.updated_at < t.updated_at))
+           AND (t.status = 'accepted' OR (t.status = 'completed' AND c.mine_at < t.updated_at
+             AND NOT EXISTS (SELECT 1 FROM handovers h WHERE h.deal = 't:' || tc.id AND h.status = 'done')))
          GROUP BY tc.card_id HAVING COUNT(*) >= MAX(c.quantity, 1)`,
       )
       .all(exceptTradeId, ...ids) as { id: number; open: number }[];
@@ -146,7 +166,8 @@ export function unavailableCollectionCards(cardIds: readonly number[], exceptTra
         `SELECT g.card_id AS id, MAX(l.status = 'agreed') AS open FROM loop_legs g
          JOIN loops l ON l.id = g.loop_id JOIN cards c ON c.id = g.card_id
          WHERE g.from_case = 0 AND l.id != ? AND g.card_id IN (${marks})
-           AND (l.status = 'agreed' OR (l.status = 'done' AND c.updated_at < l.updated_at))
+           AND (l.status = 'agreed' OR (l.status = 'done' AND c.mine_at < l.updated_at
+             AND NOT EXISTS (SELECT 1 FROM handovers h WHERE h.deal = 'l:' || l.id || ':' || g.pos AND h.status = 'done')))
          GROUP BY g.card_id HAVING COUNT(*) >= MAX(c.quantity, 1)`,
       )
       .all(exceptLoopId, ...ids) as { id: number; open: number }[];
@@ -162,7 +183,7 @@ const NOT_AVAILABLE = "is no longer available";
 /** Why each row can no longer change hands, in words for this viewer: [row id -> reason]. */
 function goneReasons(trade: TradeRow, rows: readonly CardRow[], viewerId: number): Map<number, string> {
   const out = new Map<number, string>();
-  const collection = unavailableCollectionCards(rows.flatMap((r) => (r.side === "attendee" && r.card_id !== null ? [r.card_id] : [])), trade.id);
+  const collection = unavailableCollectionCards(rows.flatMap((r) => (r.side === "attendee" && r.card_id !== null ? [r.card_id] : [])), { exceptTradeId: trade.id, receiverId: trade.vendor_id });
   for (const r of rows) {
     if (r.side === "attendee") {
       const why = r.card_id === null ? "is no longer in the collection it came from" : collection.get(r.card_id);
@@ -264,6 +285,15 @@ export function tradesWaitingCount(userId: number): number {
       .get({ me: userId }) as { n: number }
   ).n;
 }
+/** The same for one show, with the conversation each is in: when there is only one, a link can go straight to it. */
+export function tradesWaitingAt(userId: number, showId: number): { thread_id: number; other_name: string }[] {
+  return getDb()
+    .prepare(
+      `SELECT t.thread_id, u.name AS other_name FROM trades t JOIN users u ON u.id = t.proposer_id
+       WHERE t.status = 'pending' AND t.show_id = @show AND (t.attendee_id = @me OR t.vendor_id = @me) AND t.proposer_id <> @me ORDER BY t.updated_at, t.id`,
+    )
+    .all({ me: userId, show: showId }) as { thread_id: number; other_name: string }[];
+}
 
 export interface ThreadTrade { event: string; trade: TradeView }
 
@@ -337,7 +367,7 @@ function option(id: number, c: TradeCardFields & { cert_number: string }, cardId
 }
 
 /** The acting attendee's own cards: the ones they marked for trade first, personal collection last. */
-function collectionOptions(userId: number): { options: TradeOption[]; total: number } {
+function collectionOptions(userId: number, vendorId: number): { options: TradeOption[]; total: number } {
   const db = getDb();
   const cards = db
     .prepare(
@@ -347,7 +377,7 @@ function collectionOptions(userId: number): { options: TradeOption[]; total: num
     )
     .all(userId, COLLECTION_LIMIT) as Card[];
   const total = (db.prepare(`SELECT COUNT(*) AS n FROM cards WHERE owner_id = ? AND NOT ${HANDED("cards")}`).get(userId) as { n: number }).n;
-  const gone = unavailableCollectionCards(cards.map((c) => c.id));
+  const gone = unavailableCollectionCards(cards.map((c) => c.id), { receiverId: vendorId });
   return {
     total,
     options: cards.map((c) => option(c.id, c, c.id, c.intent === "pc" ? "Personal collection" : null, gone.get(c.id) ?? null)),
@@ -421,10 +451,10 @@ function draft(
     for (const id of t.countering ? chainIds(t.countering) : []) {
       for (const r of cardRows({ id, attendee_id: attendeeId })) if (r.side === "attendee" && r.card_id !== null) seen.set(r.card_id, r);
     }
-    const gone = unavailableCollectionCards([...seen.keys()]);
+    const gone = unavailableCollectionCards([...seen.keys()], { receiverId: t.vendorId });
     attendeeSide = [...seen].map(([id, r]) => option(id, { ...r, cert_number: "" }, id, null, gone.has(id) ? NOT_AVAILABLE : null));
   } else {
-    ({ options: attendeeSide, total } = collectionOptions(userId));
+    ({ options: attendeeSide, total } = collectionOptions(userId, t.vendorId));
   }
   const pickable = (options: TradeOption[], ids: Iterable<number>) => {
     const wanted = new Set(ids);
@@ -552,7 +582,7 @@ function checkCards(
     if (ids.attendee.some((id) => !seen.has(id))) throw new NotAllowedError("You can only ask for cards they have already offered");
   }
   assertOwnsCards(t.attendee_id, ids.attendee);
-  const gone = unavailableCollectionCards(ids.attendee);
+  const gone = unavailableCollectionCards(ids.attendee, { receiverId: t.vendor_id });
   const attendee = ids.attendee.map((id) => {
     const card = db.prepare("SELECT * FROM cards WHERE id = ?").get(id) as Card;
     if (gone.has(id)) throw new ValidationError(`${card.name} ${iAmVendor ? NOT_AVAILABLE : gone.get(id)}`);
@@ -748,7 +778,8 @@ export function cancelTrade(userId: number, tradeId: number): TradeView {
 
 /**
  * Vendor only: the cards changed hands at the table. The vendor's cards become 'traded' by the same functions as on the
- * reservations page and in their case. A card already marked sold or traded for this person is left as it is.
+ * reservations page and in their case. A card already marked sold or traded for this person is left as it is. The attendee's
+ * cards leave the attendee's own cases, when they have any.
  */
 export function completeTrade(userId: number, tradeId: number): TradeView {
   return tx(() => {
@@ -759,7 +790,10 @@ export function completeTrade(userId: number, tradeId: number): TradeView {
       // Taken out of the case since: there is nothing left to mark.
       if (r.side !== "vendor" || r.show_card_id === null) continue;
       if (isGone(r.show_card_status)) {
-        if (wentToThem(r)) continue;
+        if (wentToThem(r)) {
+          getDb().prepare("UPDATE reservations SET outcome = 'traded' WHERE id = ? AND outcome NOT IN ('sold','traded')").run(r.reservation_id);
+          continue;
+        }
         throw new ValidationError(`${r.name} is marked ${r.show_card_status} to someone else. If it went in this trade, mark it available in your case first`);
       }
       if (r.reservation_id !== null && r.hold_status === "confirmed") completeReservation(userId, r.reservation_id, "traded");
@@ -767,6 +801,7 @@ export function completeTrade(userId: number, tradeId: number): TradeView {
       else applyShowCardStatus(r.show_card_id, "traded", { confirmedTo: "declined" });
     }
     setStatus(t.id, "completed");
+    for (const r of cardRows(t)) if (r.side === "attendee" && r.card_id !== null) goneFromOwnCases(r.card_id, "traded", t.vendor_id);
     say(userId, t, "completed", "Marked the trade as done.");
     return toView(load(userId, tradeId), userId);
   });

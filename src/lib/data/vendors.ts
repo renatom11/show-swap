@@ -1,9 +1,10 @@
 import { getDb } from "@/lib/db";
 import type { CaseEntry, Show, ShowVendor } from "@/lib/types";
 import { getCase } from "./case";
-import { cardsAskedFor, endBring } from "./bring";
 import { NotAllowedError, NotFoundError } from "./errors";
+import { leavingCase } from "./leaving";
 import { settleLoopsOf } from "./loop-settle";
+import { tx } from "./util";
 
 /** A registration joined with the vendor's profile and case counts. */
 export type VendorSummary = ShowVendor & {
@@ -50,8 +51,11 @@ export function updateRegistration(userId: number, showVendorId: number, patch: 
 
 /** Withdraw from a show: deletes your registration, your case for that show and its reservations. No-op if not registered. */
 export function leaveShow(userId: number, showId: number): void {
-  endBring(cardsAskedFor(userId, showId));
-  getDb().prepare("DELETE FROM show_vendors WHERE show_id = ? AND user_id = ?").run(showId, userId);
+  tx(() => {
+    const reg = getRegistration(userId, showId);
+    if (reg) leavingCase((getDb().prepare("SELECT id FROM show_cards WHERE show_vendor_id = ?").all(reg.id) as { id: number }[]).map((r) => r.id), true);
+    getDb().prepare("DELETE FROM show_vendors WHERE show_id = ? AND user_id = ?").run(showId, userId);
+  });
   settleLoopsOf(userId);
 }
 

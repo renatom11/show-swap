@@ -16,8 +16,7 @@ import { HANDED, isHandedOver } from "./handed";
 import { notify } from "./notifications";
 import { PRIVATE_OWNER, namedInPassports, returnPassport, sendPassport, type Move } from "./passport";
 import { myBuiltSets } from "./sets";
-import { STAMP_CODE_LENGTH } from "./stamps";
-import { applyShowCardStatus, indexCard, tx } from "./util";
+import { applyShowCardStatus, goneFromOwnCases, indexCard, tx } from "./util";
 import { deleteWant } from "./wants";
 import { wantMatcher, type MatchableCard } from "./want-match";
 
@@ -35,7 +34,16 @@ export const OFFER_DAYS = 60;
 export const MAX_HOLDS = 20;
 /** Nothing that reads like something else, as on the stamps. */
 const ALPHABET = "23456789ABCDEFGHJKMNPQRSTWXYZ";
+/**
+ * Two more than on a stamp, because this code hands over a card, and because the length is all that protects it from somebody
+ * signed out: they cannot be told apart, so any limit on them would also stop honest buyers, and a right code always works.
+ * 29 characters to the power of 8 is 5.0e11. With 100 codes showing at once, one guess in 5 billion finds one of them. A
+ * script that keeps up 100 guesses a second through an eight-hour show (2.9 million) has a chance of about 1 in 1,700. With
+ * six characters it would have been a coin toss. A code lives ten minutes, but guessing at all of them gains nothing from that.
+ */
+export const HANDOVER_CODE_LENGTH = 8;
 const TRY_MS = 10 * MINUTE;
+/** Wrong codes in ten minutes: for one account a wait; signed out, all together, only a different answer to a wrong code. */
 const MAX_WRONG = 12;
 const MAX_WRONG_SIGNED_OUT = 500;
 
@@ -98,9 +106,11 @@ function finish(h: HandoverRow, card: Card, toId: number, at: Clock): number {
   }
   db.prepare("UPDATE handovers SET status = 'done', to_id = ?, new_card_id = ?, whole = ?, had = ?, from_source = ?, from_key = ?, title = ?, hold_key = '', done_at = ? WHERE id = ?")
     .run(toId, to, single ? 1 : 0, Math.max(1, card.quantity), card.source, card.dedupe_key, cardTitle(card), iso(msOf(at)), h.id);
-  // Not updated_at: a finished trade reads "touched since" as "it is theirs again" (unavailableCollectionCards).
+  // Not mine_at: that would say they have it again (unavailableCollectionCards).
   db.prepare("UPDATE cards SET quantity = ? WHERE id = ?").run(single ? 0 : card.quantity - 1, card.id);
   if (single) {
+    // Marked gone already when it was sold from a case. Given in a trade, it may still be on show in the giver's own.
+    goneFromOwnCases(card.id, h.deal.startsWith("r:") ? "sold" : "traded", toId);
     db.prepare("UPDATE handovers SET status = 'off', done_at = ? WHERE card_id = ? AND status IN ('open','held')").run(iso(msOf(at)), card.id);
     db.prepare("DELETE FROM loop_offers WHERE card_id = ?").run(card.id);
   }
@@ -124,7 +134,7 @@ function ownEntry(userId: number, showCardId: number): CaseEntry {
 function freshCode(): string {
   const taken = getDb().prepare("SELECT 1 FROM handovers WHERE code = ? OR old_code = ?");
   for (;;) {
-    const code = Array.from({ length: STAMP_CODE_LENGTH }, () => ALPHABET[randomInt(ALPHABET.length)]).join("");
+    const code = Array.from({ length: HANDOVER_CODE_LENGTH }, () => ALPHABET[randomInt(ALPHABET.length)]).join("");
     if (!taken.get(code, code)) return code;
   }
 }
@@ -145,7 +155,11 @@ export function handoverDesk(userId: number, showCardId: number, at: Clock = new
     if (!isGone(e.status)) throw new ValidationError("Mark the card sold or traded first, then hand it over");
     const known =
       (db
-        .prepare("SELECT u.name AS name FROM reservations r JOIN users u ON u.id = r.requester_id WHERE r.show_card_id = ? AND r.status = 'completed' ORDER BY r.updated_at DESC, r.id DESC LIMIT 1")
+        .prepare(
+          `SELECT u.name AS name FROM reservations r JOIN users u ON u.id = r.requester_id WHERE r.show_card_id = ? AND r.status = 'completed' AND r.outcome IN ('sold','traded')
+             AND NOT EXISTS (SELECT 1 FROM handovers h WHERE h.show_card_id = r.show_card_id AND h.to_id = r.requester_id AND h.status = 'done' AND (h.deal = 'r:' || r.id OR (h.deal = '' AND h.done_at >= r.created_at)))
+           ORDER BY r.updated_at DESC, r.id DESC LIMIT 1`,
+        )
         .get(showCardId) as { name: string } | undefined)?.name ?? null;
     let open = last && last.status !== "done" ? last : undefined;
     if (open?.status === "held" && !again && Date.parse(open.hold_until) > now) return { state: "held", handover_id: open.id, until: open.hold_until };
@@ -188,13 +202,13 @@ export function readHandover(raw: string, who: { userId: number | null; holds?: 
   const code = String(raw ?? "").toUpperCase().replace(/[^0-9A-Z]/g, "");
   const bucket = who.userId === null ? "handover:signed-out" : `handover:${who.userId}`;
   const tries = db.prepare("SELECT since, wrong FROM stamp_tries WHERE bucket = ?").get(bucket) as { since: number; wrong: number } | undefined;
-  if (tries && now - tries.since < TRY_MS && tries.wrong >= (who.userId === null ? MAX_WRONG_SIGNED_OUT : MAX_WRONG)) {
-    return no("wait", "That was a lot of wrong codes. Try again in ten minutes.");
-  }
-  const h = code.length === STAMP_CODE_LENGTH ? (db.prepare("SELECT * FROM handovers WHERE code = ?").get(code) as HandoverRow | undefined) : undefined;
+  const spent = Boolean(tries && now - tries.since < TRY_MS && tries.wrong >= (who.userId === null ? MAX_WRONG_SIGNED_OUT : MAX_WRONG));
+  if (spent && who.userId !== null) return no("wait", "That was a lot of wrong codes. Try again in ten minutes.");
+  const h = code ? (db.prepare("SELECT * FROM handovers WHERE code = ?").get(code) as HandoverRow | undefined) : undefined;
   if (!h) {
     // An honest late reader is told what happened, and it does not count against them.
     if (code && db.prepare("SELECT 1 FROM handovers WHERE old_code = ?").get(code)) return no("old", "That code has run out. Ask the vendor to show you the new one.");
+    if (spent) return no("wait", "No card has that code, and there have been a lot of wrong codes just now. Sign in and type it again, or ask the vendor to show you the code.");
     db.prepare("DELETE FROM stamp_tries WHERE since <= ?").run(now - TRY_MS);
     db.prepare("INSERT INTO stamp_tries (bucket, since, wrong) VALUES (?, ?, 1) ON CONFLICT (bucket) DO UPDATE SET wrong = wrong + 1").run(bucket, now);
     return no("wrong", "No card has that code. Check it against the vendor’s screen.");
@@ -284,6 +298,8 @@ interface DealRow {
   deal: string; ref: number; kind: DealCard["kind"]; from_id: number; to_id: number; card_id: number; show_card_id: number | null; show_id: number | null; at: string;
   /** Whose public booth it happened at. */
   host_id: number | null;
+  /** When the deal started: a code this person took for the same card since then was for this very purchase. */
+  since: string;
 }
 
 /** Every card a finished deal brought this person in the last weeks, whether they have added it or not. */
@@ -295,28 +311,31 @@ function deals(userId: number, at: Clock): (DealRow & { taken: HandoverRow | und
     ...(db
       .prepare(
         `SELECT 't:' || tc.id AS deal, t.id AS ref, 'trade' AS kind, CASE tc.side WHEN 'vendor' THEN t.vendor_id ELSE t.attendee_id END AS from_id, ? AS to_id,
-                tc.card_id AS card_id, tc.show_card_id AS show_card_id, t.show_id AS show_id, t.updated_at AS at, t.vendor_id AS host_id
+                tc.card_id AS card_id, tc.show_card_id AS show_card_id, t.show_id AS show_id, t.updated_at AS at, t.created_at AS since, t.vendor_id AS host_id
          FROM trades t JOIN trade_cards tc ON tc.trade_id = t.id
          WHERE t.status = 'completed' AND t.updated_at >= ? AND tc.card_id IS NOT NULL
-           AND ((tc.side = 'vendor' AND t.attendee_id = ?) OR (tc.side = 'attendee' AND t.vendor_id = ?)) ORDER BY t.updated_at DESC, tc.id`,
+           AND ((tc.side = 'vendor' AND t.attendee_id = ?) OR (tc.side = 'attendee' AND t.vendor_id = ?))
+           -- 'available' on a finished deal: the vendor put the card back on sale afterwards.
+           AND NOT EXISTS (SELECT 1 FROM reservations r WHERE r.id = tc.reservation_id AND r.outcome = 'available') ORDER BY t.updated_at DESC, tc.id`,
       )
       .all(userId, since, userId, userId) as DealRow[]),
     ...(db
       .prepare(
         `SELECT 'l:' || l.id || ':' || g.pos AS deal, l.id AS ref, 'loop' AS kind, g.giver_id AS from_id, g.receiver_id AS to_id, g.card_id AS card_id,
-                g.show_card_id AS show_card_id, l.show_id AS show_id, l.updated_at AS at, CASE g.from_case WHEN 1 THEN g.giver_id END AS host_id
+                g.show_card_id AS show_card_id, l.show_id AS show_id, l.updated_at AS at, l.created_at AS since, CASE g.from_case WHEN 1 THEN g.giver_id END AS host_id
          FROM loop_legs g JOIN loops l ON l.id = g.loop_id
-         WHERE g.receiver_id = ? AND l.status = 'done' AND l.updated_at >= ? AND g.card_id IS NOT NULL ORDER BY l.updated_at DESC`,
+         WHERE g.receiver_id = ? AND l.status = 'done' AND l.updated_at >= ? AND g.card_id IS NOT NULL
+           AND NOT EXISTS (SELECT 1 FROM reservations r WHERE r.id = g.reservation_id AND r.outcome = 'available') ORDER BY l.updated_at DESC`,
       )
       .all(userId, since) as DealRow[]),
     ...(db
       .prepare(
         `SELECT 'r:' || r.id AS deal, r.id AS ref, 'reservation' AS kind, sv.user_id AS from_id, r.requester_id AS to_id, sc.card_id AS card_id,
-                sc.id AS show_card_id, sv.show_id AS show_id, r.updated_at AS at, sv.user_id AS host_id
+                sc.id AS show_card_id, sv.show_id AS show_id, r.updated_at AS at, r.created_at AS since, sv.user_id AS host_id
          FROM reservations r JOIN show_cards sc ON sc.id = r.show_card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id
          WHERE r.requester_id = ? AND r.status = 'completed' AND r.updated_at >= ?
-           -- Marked available: the hold ended without a sale, unless one of several copies was handed over since.
-           AND (sc.status IN ('sold','traded') OR EXISTS (SELECT 1 FROM handovers h WHERE h.show_card_id = sc.id AND h.status = 'done' AND h.whole = 0 AND h.done_at >= r.updated_at))
+           -- The vendor said that this person bought it. Closed any other way, or before outcomes were kept, a hold gives no claim: the code still works.
+           AND r.outcome IN ('sold','traded')
            AND NOT EXISTS (SELECT 1 FROM trade_cards tc JOIN trades t ON t.id = tc.trade_id WHERE tc.show_card_id = sc.id AND t.attendee_id = r.requester_id AND t.status = 'completed')
            AND NOT EXISTS (SELECT 1 FROM loop_legs g JOIN loops l ON l.id = g.loop_id WHERE g.show_card_id = sc.id AND g.receiver_id = r.requester_id AND l.status = 'done')
          ORDER BY r.updated_at DESC, r.id DESC`,
@@ -330,11 +349,21 @@ function deals(userId: number, at: Clock): (DealRow & { taken: HandoverRow | und
   const cards = new Map(
     (db.prepare("SELECT * FROM cards WHERE id IN (SELECT value FROM json_each(?))").all(JSON.stringify(rows.map((r) => r.card_id))) as Card[]).map((c) => [c.id, c]),
   );
+  // One purchase, one card. A code names no deal, so each card this person took by code belongs to the first deal about it
+  // that was open by then and has nothing yet. One that went back counts too, after those that did not.
+  const byCode = db
+    .prepare("SELECT * FROM handovers WHERE to_id = ? AND deal = '' AND status IN ('done','back') AND card_id IN (SELECT value FROM json_each(?)) ORDER BY status = 'back', done_at, id")
+    .all(userId, JSON.stringify(rows.map((r) => r.card_id))) as HandoverRow[];
+  for (const r of [...rows].sort((a, b) => a.since.localeCompare(b.since))) {
+    if (taken.has(r.deal)) continue;
+    const i = byCode.findIndex((h) => h.card_id === r.card_id && h.from_id === r.from_id && h.done_at >= r.since);
+    if (i >= 0) taken.set(r.deal, byCode.splice(i, 1)[0]);
+  }
   return rows.flatMap((r) => (cards.has(r.card_id) ? [{ ...r, taken: taken.get(r.deal), card: cards.get(r.card_id)! }] : []));
 }
 
 /** Another receiver of the same single copy got there first (or the giver used a code). */
-const goneByNow = (r: { card: Card; taken: HandoverRow | undefined }) => !r.taken && r.card.quantity <= 1 && isHandedOver(r.card.id);
+const goneByNow = (r: { card: Card; taken: HandoverRow | undefined }) => r.taken?.status !== "done" && r.card.quantity <= 1 && isHandedOver(r.card.id);
 
 /** For the reservation, trade and loop pages: cards to add with one tap, and cards added already. Newest deal first. */
 export function dealCards(userId: number, at: Clock = new Date()): DealCard[] {
@@ -356,15 +385,13 @@ export function claimDeal(userId: number, deal: string, at: Clock = new Date()):
     const db = getDb();
     const r = deals(userId, at).find((d) => d.deal === deal);
     if (!r) throw new NotFoundError("That deal is not one of yours, or it was undone");
-    if (r.taken) {
-      if (r.taken.status === "done" && r.taken.new_card_id !== null) return { card_id: r.taken.new_card_id, fresh: false };
-      throw new ValidationError("You added this card before, and it has left your cards since");
-    }
+    if (r.taken?.status === "done" && r.taken.new_card_id !== null) return { card_id: r.taken.new_card_id, fresh: false };
     if (goneByNow(r)) {
       const mine = dealCards(userId, at).find((d) => d.deal === deal)?.card_id;
       if (mine) return { card_id: mine, fresh: false };
       throw new ValidationError("Somebody else has this card in their collection already. Ask the vendor about it");
     }
+    if (r.taken) throw new ValidationError("You added this card before, and it has left your cards since");
     const place = db
       .prepare(
         `SELECT s.name AS show_name, sv.booth AS booth, sv.user_id AS host, u.name AS name FROM shows s
@@ -425,7 +452,8 @@ function restore(h: HandoverRow, at: Clock): Card | null {
   db.prepare("UPDATE handovers SET status = 'back' WHERE id = ?").run(h.id);
   const card = cardById(h.card_id);
   if (!card) return null;
-  db.prepare("UPDATE cards SET quantity = ?, updated_at = ? WHERE id = ?").run(h.whole ? Math.max(1, card.quantity) : card.quantity + 1, iso(msOf(at)), card.id);
+  const now = iso(msOf(at));
+  db.prepare("UPDATE cards SET quantity = ?, updated_at = ?, mine_at = ? WHERE id = ?").run(h.whole ? Math.max(1, card.quantity) : card.quantity + 1, now, now, card.id);
   return cardById(card.id)!;
 }
 /** Back in their hands, so back on sale wherever it was listed. */

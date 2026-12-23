@@ -6,11 +6,12 @@ import { CardTile } from "@/components/CardTile";
 import { DisplayCase } from "@/components/DisplayCase";
 import { FindBooth } from "@/components/floormap/FindBooth";
 import { plural } from "@/components/format";
+import { CallTag } from "@/components/last-call/CallTag";
 import { PhasePill } from "@/components/ShowCard";
 import { TalkPanel } from "@/components/table/TalkPanel";
 import { Button, EmptyState } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
-import { VALUE_SORTS, getOverlap, getShowMap, getVendorCase, marketValues, sortByValue, type MarketValues, type ValueSort } from "@/lib/data";
+import { VALUE_SORTS, calledIds, getOverlap, getShowMap, getVendorCase, marketValues, sortByValue, type MarketValues, type ValueSort } from "@/lib/data";
 import { formatDateRange, showPhase } from "@/lib/format";
 import type { CardLocation, CaseEntry } from "@/lib/types";
 import { one } from "../../../../_lib/form";
@@ -39,12 +40,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
-function Tiles({ entries, base, values }: { entries: CaseEntry[]; base: string; values: MarketValues }) {
+function Tiles({ entries, base, values, called }: { entries: CaseEntry[]; base: string; values: MarketValues; called: ReadonlySet<number> }) {
   return (
     <ul className="card-grid">
       {entries.map((e) => (
         <li key={e.show_card_id} className="flex min-w-0">
-          <CardTile card={e} value={values[e.id]} status={e.status} href={`${base}/cards/${e.show_card_id}`} className="flex-1" />
+          <CardTile card={e} value={values[e.id]} status={e.status} href={`${base}/cards/${e.show_card_id}`} className="flex-1" called={called.has(e.show_card_id)} />
         </li>
       ))}
     </ul>
@@ -97,6 +98,9 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
     },
   ];
   const pcCount = open.filter((e) => e.intent === "pc").length;
+  const called = calledIds(show);
+  // Named, never counted.
+  const invited = open.filter((e) => called.has(e.show_card_id)).slice(0, 3);
   const messageHref = `/inbox/new?vendor=${vendor.user_id}&show=${show.id}`;
 
   return (
@@ -133,6 +137,9 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
           )}
         </div>
       </header>
+      {invited.length > 0 && (
+        <p className="mb-4 leading-relaxed wrap-anywhere"><CallTag className="mr-1.5 text-sm!" /> {invited.map((e, i) => <span key={e.show_card_id}>{i > 0 && ", "}<Link href={`${base}/cards/${e.show_card_id}`} className="font-bold underline decoration-2 underline-offset-4">{e.name}</Link></span>)}</p>
+      )}
       <FindBooth map={getShowMap(show.id)} booth={vendor.booth} slug={show.slug} wide className="mb-6 md:mb-8 md:max-w-3xl" />
 
       {entries.length === 0 ? (
@@ -163,7 +170,7 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
           {groups.filter((g) => g.entries.length > 0).map((g) => (
             <DisplayCase key={g.location} title={g.title} booth={g.booth} aside={<span className="font-bold tabular-nums">{plural(g.entries.length, "card")}</span>}>
               <p className="mb-3 font-semibold text-on-felt">{g.says}</p>
-              <Tiles entries={g.entries} base={base} values={values} />
+              <Tiles called={called} entries={g.entries} base={base} values={values} />
             </DisplayCase>
           ))}
           {open.length === 0 && (
@@ -173,7 +180,7 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
             <section aria-labelledby="gone-title">
               <h2 id="gone-title" className="type-title text-lg">Sold or traded</h2>
               <p className="mt-1 mb-3 text-sm text-muted">These left the case during the show.</p>
-              <Tiles entries={gone} base={base} values={values} />
+              <Tiles called={called} entries={gone} base={base} values={values} />
             </section>
           )}
         </div>

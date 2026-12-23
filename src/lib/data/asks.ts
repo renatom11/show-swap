@@ -21,10 +21,12 @@ import { createWant, isVagueWant, setWantPaused, wantedCounts } from "./wants";
 export const MIN_ASKERS = 3;
 /** Everything recorded at a show is deleted this long after its last day. */
 export const ASKS_KEPT_DAYS = 60;
-/** One visitor counts for at most this many questions at a show, and a show keeps at most this many in all. */
+/** One visitor counts for at most this many questions at a show, and a show keeps at most this many in all: the newest ones. */
 export const MAX_ASKS_PER_VISIT = 60;
 export const MAX_ASKS_PER_SHOW = 20_000;
 /** "lugia", then "lugia neo genesis" within this time is one question getting more exact. */
+/** Rows dropped at a time when a show is full, so that a busy one does not look for its oldest row on every question. */
+const EVICT = 100;
 const REFINE_MS = 3 * 60_000;
 const PRUNE_EVERY_MS = 3600_000;
 const DAY_MS = 24 * 3600_000;
@@ -126,7 +128,9 @@ export function recordAsk({ showId, visit, q, userId }: AskInput, at: Date = new
     }
     if (kept >= MAX_ASKS_PER_VISIT) return false;
     const { n } = db.prepare("SELECT COUNT(*) AS n FROM show_asks WHERE show_id = ?").get(show.id) as { n: number };
-    if (n >= MAX_ASKS_PER_SHOW) return false;
+    if (n >= MAX_ASKS_PER_SHOW) {
+      db.prepare("DELETE FROM show_asks WHERE rowid IN (SELECT rowid FROM show_asks WHERE show_id = ? ORDER BY asked_at, rowid LIMIT ?)").run(show.id, n - MAX_ASKS_PER_SHOW + EVICT);
+    }
     const known = db.prepare("SELECT category FROM show_asks WHERE show_id = ? AND key = ? LIMIT 1").get(show.id, ask.key) as { category: string } | undefined;
     db.prepare("INSERT OR IGNORE INTO show_asks (show_id, key, asker, words, category, found, asked_at) VALUES (?, ?, ?, ?, ?, ?, ?)").run(
       show.id, ask.key, asker, ask.words, known?.category || guessCategory(q, ask.key), found, at.toISOString(),
@@ -186,6 +190,17 @@ function questionsOf(show: Show, rows: AskRow[], at: Clock): Question[] {
   }
   // The word order most people used.
   return [...byKey.values()].map(({ typed, ...g }) => ({ ...g, label: askLabel([...typed].sort((a, b) => b[1] - a[1])[0][0]) }));
+}
+
+/** Every question at a show with who asked it, as visit hashes. For the data layer only: nothing may be shown of fewer than MIN_ASKERS people. */
+export function askersAt(showId: number): { key: string; category: string; askers: Set<string> }[] {
+  const out = new Map<string, { key: string; category: string; askers: Set<string> }>();
+  for (const r of loadRows(showId)) {
+    const q = out.get(r.key) ?? { key: r.key, category: r.category, askers: new Set<string>() };
+    out.set(r.key, q);
+    q.askers.add(r.asker);
+  }
+  return [...out.values()];
 }
 
 type SharedQuestion = Question & { also: string[] };

@@ -3,6 +3,7 @@ import type { ImportedCard } from "@/lib/importers/types";
 import type { Card, CardSource, Intent } from "@/lib/types";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { HANDED, HANDED_MESSAGE, isHandedOver, stillTheirs, type LeftOut } from "./handed";
+import { leavingCollection } from "./leaving";
 import { settleLoopsOf } from "./loop-settle";
 import { INTENTS, SOURCES, assertOneOf, chunks, clampLimit, clampOffset, cleanIds, indexCard, nowIso, placeholders, tokenClauses, tx } from "./util";
 
@@ -152,7 +153,8 @@ export function updateCard(userId: number, cardId: number, patch: Partial<CardIn
     params.push(s);
   }
   if (patch.year !== undefined) { sets.push("year = ?"); params.push(yearOrNull(patch.year)); }
-  if (patch.quantity !== undefined) { sets.push("quantity = ?"); params.push(quantity(patch.quantity)); }
+  // Saying how many they have is also saying that they have it: a finished trade no longer counts against the card.
+  if (patch.quantity !== undefined) { sets.push("quantity = ?", "mine_at = ?"); params.push(quantity(patch.quantity), nowIso()); }
   if (patch.market_cents !== undefined) { sets.push("market_cents = ?"); params.push(centsOrNull(patch.market_cents, "Market value")); }
   if (patch.intent !== undefined) { sets.push("intent = ?"); params.push(assertOneOf(patch.intent, INTENTS, "intent")); }
   if (sets.length) {
@@ -166,7 +168,10 @@ export function updateCard(userId: number, cardId: number, patch: Partial<CardIn
 /** Owner only. Also removes the card from lists, cases and (by cascade) its reservations. */
 export function deleteCard(userId: number, cardId: number): void {
   getMyCard(userId, cardId);
-  getDb().prepare("DELETE FROM cards WHERE id = ?").run(cardId);
+  tx(() => {
+    leavingCollection([cardId]);
+    getDb().prepare("DELETE FROM cards WHERE id = ?").run(cardId);
+  });
   settleLoopsOf(userId);
 }
 
@@ -175,12 +180,13 @@ export function bulkDeleteCards(userId: number, cardIds: readonly number[]): num
   const ids = assertOwnsCards(userId, cardIds);
   if (!ids.length) return 0;
   const db = getDb();
-  const n = tx(() =>
-    chunks(ids).reduce(
+  const n = tx(() => {
+    leavingCollection(ids);
+    return chunks(ids).reduce(
       (n, part) => n + db.prepare(`DELETE FROM cards WHERE owner_id = ? AND id IN (${placeholders(part.length)})`).run(userId, ...part).changes,
       0,
-    ),
-  );
+    );
+  });
   settleLoopsOf(userId);
   return n;
 }
@@ -262,6 +268,8 @@ export function saveImport(userId: number, source: CardSource, importedCards: re
        image_url = CASE WHEN @image_url <> '' THEN @image_url ELSE image_url END,
        external_id = CASE WHEN @external_id <> '' THEN @external_id ELSE external_id END,
        year = COALESCE(@year, year),
+       -- The same file again says nothing new about a traded card. One that counts fewer has caught up with the trade.
+       mine_at = CASE WHEN @quantity > 0 AND @quantity < quantity THEN @now ELSE mine_at END,
        quantity = @quantity,
        market_cents = COALESCE(@market_cents, market_cents),
        updated_at = @now

@@ -21,6 +21,8 @@ export type CaseItem = CardTileData & {
   status: ShowCardStatus;
   /** Open reservations on this entry. */
   holds: CardHolds;
+  /** A personal collection card while the show is open: whoever comes to see it gets a stamp for it. */
+  stamp: boolean;
 };
 
 export interface CaseManagerProps {
@@ -198,26 +200,26 @@ export function CaseManager({ entries, values, showId, showSlug }: CaseManagerPr
 
   return (
     <div>
-      <dl className="grid grid-cols-3 gap-2 text-center">
-        {LOCATION_OPTIONS.map((o) => (
-          <div key={o.value} className="rounded-xl border border-line bg-surface px-1 py-2.5">
-            <dt className="text-xs leading-tight font-bold text-muted md:text-sm">
-              <LocationDot location={o.value} className="mr-1 inline-block size-3 align-[-0.1em] text-ink" />{o.label}
-            </dt>
-            <dd className="type-number text-2xl leading-8">{count((i) => i.location === o.value)}</dd>
+      <div className="flex flex-col gap-y-0.5 rounded-xl border border-line bg-surface px-3 py-2 text-sm md:flex-row md:gap-x-8 md:px-4">
+        <dl aria-label="Where your cards are" className="flex flex-wrap gap-x-4">
+          {LOCATION_OPTIONS.map((o) => (
+          <div key={o.value} className="flex items-baseline gap-1.5">
+            <dt className="text-muted"><LocationDot location={o.value} className="mr-1 inline-block size-3 align-[-0.1em] text-ink" />{o.short}</dt>
+            <dd className="type-number text-base">{count((i) => i.location === o.value)}</dd>
           </div>
         ))}
-      </dl>
-      <dl className="mt-2 grid grid-cols-4 gap-2 text-center">
-        {STATUS_OPTIONS.map((o) => (
-          <div key={o.value} className="rounded-xl border border-line bg-surface px-1 py-2">
-            <dt className="text-xs leading-tight font-bold text-muted md:text-sm">{o.label}</dt>
-            <dd className="type-number text-xl leading-7">{count((i) => i.status === o.value)}</dd>
+        </dl>
+        <dl aria-label="How your cards are doing" className="flex flex-wrap gap-x-4">
+          {STATUS_OPTIONS.map((o) => (
+          <div key={o.value} className="flex items-baseline gap-1.5">
+            <dt className="text-muted">{o.label}</dt>
+            <dd className="type-number text-base">{count((i) => i.status === o.value)}</dd>
           </div>
         ))}
-      </dl>
+        </dl>
+      </div>
 
-      <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-1">
+      <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1">
         <div className="min-w-0 flex-1 basis-56">
           <label htmlFor="case-find" className="sr-only">Find a card in your case</label>
           <input
@@ -229,13 +231,6 @@ export function CaseManager({ entries, values, showId, showSlug }: CaseManagerPr
         <Checkbox label="Hide sold and traded" checked={hideGone} onChange={(e) => setHideGone(e.target.checked)} />
       </div>
       <p className="sr-only" aria-live="polite">{pending ? "Saving" : ""}</p>
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <p className="min-w-0 flex-1 basis-64 text-sm text-muted">
-          The dollar figure by each card is its market value and where it comes from. There is no price to set: you name yours at the booth.
-        </p>
-        <RefreshValuesButton showId={showId} />
-      </div>
-
       {visible.length === 0 && (
         <p className="mt-6 rounded-xl border-2 border-dashed border-line-strong px-4 py-8 text-center text-muted">No card in your case matches.</p>
       )}
@@ -318,6 +313,11 @@ export function CaseManager({ entries, values, showId, showSlug }: CaseManagerPr
                           Hand it over
                         </Link>
                       )}
+                      {card.stamp && (card.status === "available" || card.status === "reserved") && card.location !== "off_site" && (
+                        <Link prefetch={false} href={`/my-shows/${showSlug}/stamp/${card.show_card_id}`} aria-label={`Show the stamp code for ${card.name}`} className="flex min-h-11 items-center font-bold text-primary underline decoration-2 underline-offset-4">
+                          Stamp code
+                        </Link>
+                      )}
                       <Link href={`/shows/${showSlug}/cards/${card.show_card_id}`} className="flex min-h-11 items-center font-bold underline decoration-line-strong decoration-2 underline-offset-4 hover:decoration-ink">
                         Public page
                       </Link>
@@ -343,6 +343,13 @@ export function CaseManager({ entries, values, showId, showSlug }: CaseManagerPr
           </section>
         );
       })}
+
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <p className="min-w-0 flex-1 basis-64 text-sm text-muted">
+          The dollar figure by each card is its market value and where it comes from. There is no price to set: you name yours at the booth.
+        </p>
+        <RefreshValuesButton showId={showId} />
+      </div>
 
       {(selected.length > 0 || error || done) && (
         <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 mt-4 space-y-2 md:bottom-4">

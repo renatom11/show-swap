@@ -22,7 +22,7 @@ import { notify } from "./notifications";
 import { completeReservation, confirmReservation, getMyOpenReservation, requestReservation } from "./reservations";
 import { getShow } from "./shows";
 import { unavailableCollectionCards } from "./trades";
-import { cleanIds, nowIso, placeholders, tx } from "./util";
+import { cleanIds, goneFromOwnCases, nowIso, placeholders, tx } from "./util";
 import { getRegistration } from "./vendors";
 import { minuteAt } from "./walk";
 import { wantMatcher } from "./want-match";
@@ -676,7 +676,12 @@ export function finishLoop(userId: number, loopId: number, at?: Clock): LoopView
     for (const g of before) {
       if (g.from_case) {
         if (g.reservation_id !== null && g.hold_status === "confirmed") completeReservation(g.giver_id, g.reservation_id, "traded");
-      } else db.prepare("DELETE FROM loop_offers WHERE user_id = ? AND card_id = ?").run(g.giver_id, g.card_id);
+        if (g.reservation_id !== null) db.prepare("UPDATE reservations SET outcome = 'traded' WHERE id = ? AND status = 'completed' AND outcome NOT IN ('sold','traded')").run(g.reservation_id);
+      } else {
+        db.prepare("DELETE FROM loop_offers WHERE user_id = ? AND card_id = ?").run(g.giver_id, g.card_id);
+        // Somebody without a case at this show can have one at another.
+        if (g.card_id !== null) goneFromOwnCases(g.card_id, "traded", g.receiver_id);
+      }
     }
     for (const g of before) {
       if (g.giver_id === userId) continue;

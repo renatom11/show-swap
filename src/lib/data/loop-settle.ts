@@ -6,7 +6,7 @@ import { showPhase, type Clock } from "@/lib/format";
 import type { CardLocation, Intent, ReservationStatus, Show, ShowCardStatus } from "@/lib/types";
 import { notify } from "./notifications";
 import { declineReservation } from "./reservations";
-import { openToTrade, unavailableCollectionCards } from "./trades";
+import { HOLDS_CARD, openToTrade, unavailableCollectionCards } from "./trades";
 import { chunks, cleanIds, nowIso, placeholders, tx } from "./util";
 
 export type LoopStatus = "open" | "agreed" | "done" | "off";
@@ -44,10 +44,14 @@ export function showById(showId: number): Show {
 /** The vendor marked it traded on the reservations page for the very person who gets it in the loop. */
 export const handedOver = (g: LegRow): boolean => g.from_case === 1 && g.sc_status === "traded" && g.hold_status === "completed";
 
+/** "Back in the box" on the last day (./pack.ts): off the public case, but still in the vendor's hands for what was agreed. */
+const packedUp = (loop: LoopRow, g: LegRow): boolean =>
+  getDb().prepare("SELECT 1 FROM pack_marks WHERE show_card_id = ? AND back_day >= ?").get(g.show_card_id, showById(loop.show_id).ends_on) !== undefined;
+
 /** A single card that is sold, traded or held in another of its owner's cases (a show that is over does not hold anything). */
 export const HELD_ELSEWHERE = `c.quantity <= 1 AND EXISTS (
   SELECT 1 FROM show_cards o JOIN show_vendors ov ON ov.id = o.show_vendor_id JOIN shows os ON os.id = ov.show_id
-  WHERE o.card_id = c.id AND o.show_vendor_id <> sc.show_vendor_id AND (o.status IN ('sold','traded') OR (o.status = 'reserved' AND os.ends_on >= ?)))`;
+  WHERE o.card_id = c.id AND o.show_vendor_id <> sc.show_vendor_id AND (o.status IN ('sold','traded') OR ${HOLDS_CARD}))`;
 
 /**
  * Why a card can no longer go round, in words that follow its name, or null when it can. A vendor's case is public, so what
@@ -62,7 +66,7 @@ export function legProblem(loop: LoopRow, g: LegRow): string | null {
     if (g.show_card_id === null) return "is no longer in the case";
     if (agreed && handedOver(g)) return null;
     if (g.sc_status === "sold" || g.sc_status === "traded") return `has been ${g.sc_status}`;
-    if (g.location === "off_site") return "is not at the show";
+    if (g.location === "off_site" && !(agreed && packedUp(loop, g))) return "is not at the show";
     if (!agreed && !openToTrade(g.intent!)) return "is no longer up for trade";
     const holders = (
       db.prepare("SELECT DISTINCT requester_id AS id FROM reservations WHERE show_card_id = ? AND status = 'confirmed'").all(g.show_card_id) as { id: number }[]
@@ -73,7 +77,8 @@ export function legProblem(loop: LoopRow, g: LegRow): string | null {
       return "is now held at another show";
     }
   } else if (!agreed && (!g.offered || g.intent === "pc")) return PRIVATE;
-  return unavailableCollectionCards([g.card_id], 0, loop.id).has(g.card_id) ? PRIVATE : null;
+  // Once agreed, a hold the owner confirms elsewhere is theirs to sort out. It does not call this off.
+  return unavailableCollectionCards([g.card_id], { exceptLoopId: loop.id, receiverId: g.receiver_id, ignoreHolds: agreed }).has(g.card_id) ? PRIVATE : null;
 }
 
 export function loopHref(show: Pick<Show, "slug">, loopId: number): string {

@@ -40,6 +40,7 @@ To put a shareable demo on Cloudflare, see [DEPLOY.md](DEPLOY.md).
   - Local runs use better-sqlite3. On Cloudflare the server runs in a Durable Object and uses its storage (`durable.ts`,
     `cf-worker.ts`), so SQL must work in both: at most 100 bound values per statement, no custom SQL functions, no long `LIKE` patterns
 - `src/lib/demo` demo data, used by `npm run seed` and by the first start on Cloudflare
+  - One piece per feature (`PIECES` in `seed.ts`). A demo that is already running gets the pieces it lacks at its next start
 - `src/lib/data` data layer: accounts, shows, cards, lists, cases, search, reservations, messages, want lists, alerts
   - Any feature can alert a person with `notify()` (`notifications.ts`); it shows on `/alerts` and on the bell in the header
 - `src/lib/importers` CSV importers per platform plus a generic fallback
@@ -88,6 +89,16 @@ reservations, agreed trades and cards added with "Add to my walk". Stops are wor
 (`src/lib/data/walk.ts`); only what the person did is stored. `src/lib/route` holds the pathfinding, the turn-by-turn
 wording and the reading of free-text arrival times ("Saturday around 2"). A time that is not plain is shown, not used.
 
+## The next show's shopping list
+
+`/my-shows/<slug>/buy` tells a vendor at one show what to buy there for a later show they are signed up for: cards in this room
+that people going to the other show want and no case there has, with the booth and how far it is. "Add to my walk" makes it a
+route (`walk_cards.for_show`). Below are the vendor's own cards that crowd wants, one tap from being in that case.
+`src/lib/data/demand.ts` is the one place where want lists, unfinished sets, searches and "bring it" requests are added up. A
+person counts once per card; searches carry no account, so they are never added to the people, the larger crowd counts; and
+under 3 different people nothing is shown, not even that somebody is looking. `/my-shows/<slug>/recap` is the look back once a show
+has opened: what went, what people asked about, what sat there, what the vendor had none of (`recap.ts`). No amounts: nobody tells us.
+
 ## Trade loops
 
 `/shows/<slug>/loops` finds straight swaps and three-way trades between people at one live or upcoming show: your card goes to
@@ -112,7 +123,7 @@ details (`src/lib/stamp-art`), so the same card always has the same stamp.
 
 A card sold or traded at a show can move into the buyer's collection and keep its history. `handover.ts` has the rules:
 
-- By code: a card marked sold or traded has "Hand it over" (case page, packing up). The vendor's phone shows a QR code and six characters, good for ten minutes and renewed while the screen is open. The first person to take it has the card. Somebody signed out gets it kept for a day: the key is in a cookie (`src/app/handover/holds.ts`), and it moves once they sign in.
+- By code: a card marked sold or traded has "Hand it over" (case page, packing up). The vendor's phone shows a QR code and eight characters, good for ten minutes and renewed while the screen is open. The first person to take it has the card. Somebody signed out gets it kept for a day: the key is in a cookie (`src/app/handover/holds.ts`), and it moves once they sign in.
 - Directly: after a finished reservation, trade or loop the receiver sees "Add Gengar to my cards", for 60 days.
 - The receiver gets a new `cards` row with what is on the card (name, set, number, year, variant, condition, grade, cert, photo) and its passport. Notes, value, story, lists and import keys stay behind. The giver's row stays as the record of the sale (`quantity` 0, `HANDED` in `handed.ts`) and leaves their collection, or has one copy fewer.
 - The `handovers` row is also what keeps the card from coming back with the giver's next import (`stillTheirs`). The import says what it left out, with "I have it again".
@@ -130,9 +141,22 @@ from the walk, `want-match.ts` and `set-room.ts`; nothing is stored and the vend
 "Show them" opens `.../table`: every card with the words the vendor will read, each with a tick. After the tap both phones show
 that list (the vendor's at `/my-shows/<slug>/table`) and ask for its version every four seconds. Only the ticked cards are stored,
 later matches are never added, and the rows are deleted when either person ends it, after `TABLE_MINUTES` (30), or when the visitor
-shows another vendor a list. From the list either side can start a trade (the vendor only with cards they are being shown),
+shows another vendor a list. What stays is a number per card of the case: how many lists it has been on. From the list either side can start a trade (the vendor only with cards they are being shown),
 hold a card or get a stamp, and the vendor can mark a card sold to that visitor. Vendors can show each other lists from the day
 before the show. A vendor who does not want visitors told which of their cards they are looking for can turn that off there.
+
+## Last call
+
+Shows can have door times, per day (`show_hours`, by day number, so they move along with the dates). Without them nothing claims to know
+when the doors close; the walk then plans from 9:00. On a show day a vendor picks cards at `/my-shows/<slug>/last-call` that they would
+rather talk about than carry home. The list is ready picked from what is heavy, what came home from earlier shows and what nobody has
+asked about; cards with a hold, an agreed trade or personal collection are never on it. The public reads one phrase everywhere,
+`LAST_CALL_PHRASE` in `src/lib/last-call.ts`, and there is no amount anywhere. `/shows/<slug>/last-call` puts a visitor's own matches
+first (want list, sets, saved, looked at) and plans a loop that fits the time left.
+
+Nothing runs on a timer. Which cards are on last call is worked out from the clock, so it ends when the doors close, and what is left
+heads the "Back home" list. Alerts (one per person and show day, only for a real match) are looked at when a vendor saves and when
+somebody opens a page of the show, in the last two hours. The demo show (`show_hours.demo`) is always 35 to 95 minutes from closing.
 
 ## The pocket show
 

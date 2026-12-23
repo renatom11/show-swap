@@ -4,6 +4,7 @@ import { IntentBadge, LocationBadge, StatusBadge } from "@/components/badges";
 import { BoothTag } from "@/components/BoothTag";
 import { CardFace } from "@/components/CardFace";
 import { cx } from "@/components/cx";
+import { CallTag } from "@/components/last-call/CallTag";
 import { cardGradeLine, cardSetLine } from "@/components/format";
 import { MarketValue, type MarketValueData } from "@/components/MarketValue";
 import type { Card, CardLocation, ShowCardStatus } from "@/lib/types";
@@ -28,6 +29,8 @@ export interface CardTileProps {
   /** Buttons under the details. They stay tappable when href is set. */
   actions?: ReactNode;
   className?: string;
+  /** On last call: the vendor would like to talk about it before the doors close. Only the tile shows it. */
+  called?: boolean;
 }
 
 function Name({ name, href }: { name: string; href?: string }) {
@@ -36,7 +39,7 @@ function Name({ name, href }: { name: string; href?: string }) {
 }
 const LINKED = "has-[a:focus-visible]:outline-3 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-focus has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-surface";
 
-export function CardTile({ card, value, location, status = "available", vendor_name, booth, href, actions, className }: CardTileProps) {
+export function CardTile({ card, value, location, status = "available", vendor_name, booth, href, actions, className, called }: CardTileProps) {
   const gone = status !== "available";
   // Intent and location no longer mean anything once the card has changed hands.
   const closed = status === "sold" || status === "traded";
@@ -64,6 +67,7 @@ export function CardTile({ card, value, location, status = "available", vendor_n
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
           {!closed && <IntentBadge intent={card.intent} />}
           {!closed && location && <LocationBadge location={location} />}
+          {!gone && called && <CallTag />}
         </div>
         {(vendor_name || booth !== undefined) && (
           <div className="mt-auto flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-line pt-2 text-sm">

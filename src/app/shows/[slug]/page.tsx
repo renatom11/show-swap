@@ -10,16 +10,18 @@ import { SearchForm } from "@/components/SearchForm";
 import { PhasePill } from "@/components/ShowCard";
 import { PocketSearch } from "@/components/pocket/PocketSearch";
 import { VendorCard } from "@/components/VendorCard";
-import { BinderIcon, LoopIcon, MapIcon, RouteIcon, StampIcon } from "@/components/icons";
+import { BinderIcon, ClockIcon, LoopIcon, MapIcon, RouteIcon, StampIcon } from "@/components/icons";
 import { WalkButton } from "@/components/walk/WalkButton";
 import { Button, EmptyState, Panel } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
 import {
-  INTENTS, LOCATIONS, VALUE_SORTS, getRegistration, getShowBySlug, getShowMap, holesHere, countTrail, listShowCategories, listVendors, loopsWaitingCount, searchShowPage, walkOverview, type ValueSort,
+  INTENTS, LOCATIONS, VALUE_SORTS, calledCards, doorsNow, getRegistration, isLastStretch, matchCalled, opensOn, getShowBySlug, getShowMap, holesHere, countTrail, listShowCategories, listVendors, loopsWaitingCount, searchShowPage, walkOverview, type ValueSort,
 } from "@/lib/data";
 import { formatDateRange, showPhase } from "@/lib/format";
+import { hoursText, shortTime, spanText } from "@/lib/hours";
 import type { CardLocation, Intent } from "@/lib/types";
 import { one } from "../../_lib/form";
+import { sweepLastCallLater } from "../../_lib/lastCall";
 import { refreshPricesLater } from "../../_lib/prices";
 import { ChipRow, type Chip } from "../_components/Chips";
 import { SearchMap } from "./map/SearchMap";
@@ -88,6 +90,14 @@ export default async function ShowPage({ params, searchParams }: Props) {
   // Check the sources for these cards after the page has gone out. Values that are still fresh are skipped.
   refreshPricesLater(entries.map((e) => e.id));
 
+  const doors = doorsNow(show);
+  const opens = phase === "upcoming" ? opensOn(show, show.starts_on) : null;
+  // The demo's doors move with the clock, so their times would only puzzle people.
+  const hours = doors && !doors.demo ? hoursText(doors) : "";
+  const called = calledCards(show);
+  const calledHere = new Set(called.map((c) => c.show_card_id));
+  if (called.length) sweepLastCallLater(show.id);
+
   // The ways into the show other than searching. Each says what it holds for this person right now.
   const shortcuts: { title: string; note: string; href: string; icon: typeof MapIcon }[] = [];
   if (!searching) {
@@ -97,6 +107,12 @@ export default async function ShowPage({ params, searchParams }: Props) {
     if (getShowMap(show.id)) shortcuts.push({ title: "Floor map", note: "Find a booth", href: `${base}/map`, icon: MapIcon });
     if (phase !== "past") {
       shortcuts.push({ title: "Trade loops", note: loops ? `${loops} ${loops === 1 ? "needs" : "need"} your answer` : "Swaps that go three ways", href: `${base}/loops`, icon: LoopIcon });
+    }
+    if (called.length) {
+      const mine = user ? matchCalled(show, called, [user.id]).get(user.id)?.length ?? 0 : 0;
+      const last = { title: "Last call", note: mine ? `${plural(mine, "card")} for you` : doors?.left ? `${spanText(doors.left)} left` : "Vendors ready to talk", href: `${base}/last-call`, icon: ClockIcon };
+      if (isLastStretch(doors)) shortcuts.unshift(last);
+      else shortcuts.push(last);
     }
     if (setHoles > 0) shortcuts.push({ title: "Finish my sets", note: `${plural(setHoles, "missing card")} ${phase === "live" ? "here" : "coming"}`, href: `/sets?show=${show.slug}`, icon: BinderIcon });
     if (exhibits > 0) shortcuts.push({ title: "The PC trail", note: `${plural(exhibits, "card")} ${phase === "past" ? "shown" : "to see"}`, href: `${base}/trail`, icon: StampIcon });
@@ -159,6 +175,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
             booth={e.booth}
             href={`${base}/cards/${e.show_card_id}`}
             className="flex-1"
+            called={calledHere.has(e.show_card_id)}
             actions={walk && searching && e.location !== "off_site" && e.status !== "sold" && e.status !== "traded" && e.vendor_id !== user?.id && (
               <WalkButton showCardId={e.show_card_id} name={e.name} slug={show.slug} on={walk.cards[e.show_card_id]} />
             )}
@@ -187,7 +204,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
         <div className="page-x py-6 md:py-10">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <PhasePill phase={phase} className={phase === "live" ? "" : "ring-1 ring-white/30"} />
-            <p className="font-bold">{formatDateRange(show.starts_on, show.ends_on)}</p>
+            <p className="font-bold">{formatDateRange(show.starts_on, show.ends_on)}{hours ? `, open today ${hours}` : opens !== null ? `, doors open at ${shortTime(opens)}` : ""}</p>
           </div>
           <h1 className="type-display mt-3 text-3xl wrap-break-word md:text-5xl">
             {searching ? <Link href={base} className="underline-offset-4 hover:underline">{show.name}</Link> : show.name}

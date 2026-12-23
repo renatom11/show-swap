@@ -40,6 +40,8 @@ export interface ShowCard {
 export interface Reservation {
   id: number; show_card_id: number; requester_id: number; note: string; eta: string;
   status: ReservationStatus; created_at: string; updated_at: string;
+  /** Completed only: what this person's visit came to. "" = nobody said, for example when the card was marked sold in the case. */
+  outcome: "" | "available" | "sold" | "traded";
 }
 export interface Thread {
   id: number; show_id: number | null; show_card_id: number | null; starter_id: number; vendor_id: number;

@@ -101,8 +101,9 @@ interface Booth { id: number; booth: string; user_id: number; vendor: string }
  * Nothing is sent for a show that has ended. A person hears about a card at a show once per want, even if the vendor
  * takes it out and puts it back. Never throws: adding cards must work whatever happens here.
  * `arrived`: the cards were listed as not at the show and are at the booth now. That is news of its own, once per want.
+ * `only`: tell nobody but these people (the demo data uses it).
  */
-export function alertWants(showVendorId: number, cardIds: readonly number[], at: Clock = new Date(), arrived = false): number {
+export function alertWants(showVendorId: number, cardIds: readonly number[], at: Clock = new Date(), arrived = false, only?: ReadonlySet<number>): number {
   if (!cardIds.length) return 0;
   try {
     const db = getDb();
@@ -111,7 +112,7 @@ export function alertWants(showVendorId: number, cardIds: readonly number[], at:
       .get(showVendorId) as (Booth & { show_id: number }) | undefined;
     const show = reg && (db.prepare("SELECT * FROM shows WHERE id = ?").get(reg.show_id) as Show);
     if (!reg || !show || showPhase(show, at) === "past") return 0;
-    const wants = activeWantsFor(reg.user_id, show.id);
+    const wants = activeWantsFor(reg.user_id, show.id).filter((w) => !only || only.has(w.user_id));
     if (!wants.length) return 0;
 
     const cards: NewCard[] = [];

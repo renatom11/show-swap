@@ -3,8 +3,9 @@ import type { CardLocation, CaseEntry, Intent, Show, ShowCard, ShowCardStatus, S
 import { assertOwnsCards } from "./cards";
 import { NotAllowedError, NotFoundError } from "./errors";
 import { alertWants } from "./want-match";
-import { endBring, settleBring } from "./bring";
+import { settleBring } from "./bring";
 import { handedOverIds } from "./handed";
+import { leavingCase } from "./leaving";
 import { settleLoops } from "./loop-settle";
 import { alertNewLoops } from "./loops";
 import type { Clock } from "@/lib/format";
@@ -185,8 +186,10 @@ export function bulkUpdateCase(
 /** Vendor only. The card stays in the inventory; reservations on this entry are deleted with it. */
 export function removeFromCase(userId: number, showCardId: number): void {
   const { card_id } = ownShowCard(userId, showCardId);
-  endBring([showCardId]);
-  getDb().prepare("DELETE FROM show_cards WHERE id = ?").run(showCardId);
+  tx(() => {
+    leavingCase([showCardId]);
+    getDb().prepare("DELETE FROM show_cards WHERE id = ?").run(showCardId);
+  });
   settleLoops([card_id]);
 }
 

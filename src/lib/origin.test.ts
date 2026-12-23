@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isLocalHost, siteOrigin } from "./origin";
+import { isLocalHost, sameOrigin, siteOrigin } from "./origin";
 
 const from = (h: Record<string, string>, configured?: string) => siteOrigin(new Headers(h), configured ?? "");
 
@@ -29,4 +29,20 @@ describe("siteOrigin", () => {
 it("knows an address that only works on this computer", () => {
   expect(["localhost:3000", "127.0.0.1", "a.localhost"].every(isLocalHost)).toBe(true);
   expect(["showswap.example", "192.168.1.2", "localhost.evil.example"].some(isLocalHost)).toBe(false);
+});
+
+describe("sameOrigin", () => {
+  const ok = (h: Record<string, string>, configured = "") => sameOrigin(new Headers({ host: "showswap.example", ...h }), configured);
+  it("takes the browser's word, or the origin it names, and nothing else", () => {
+    expect(ok({ "sec-fetch-site": "same-origin" })).toBe(true);
+    expect(ok({ "sec-fetch-site": "cross-site", origin: "https://showswap.example" })).toBe(false);
+    expect(ok({ "sec-fetch-site": "none" })).toBe(false);
+    expect(ok({ origin: "https://showswap.example" })).toBe(true);
+    expect(ok({ host: "192.168.1.20:3000", origin: "http://192.168.1.20:3000" })).toBe(true);
+    for (const origin of ["https://evil.example", "https://showswap.example.evil.example", "null"]) expect(ok({ origin }), origin).toBe(false);
+    expect(ok({})).toBe(false);
+  });
+  it("knows its public address behind a proxy that rewrites Host", () => {
+    expect(ok({ host: "internal:8080", origin: "https://showswap.example" }, "https://showswap.example")).toBe(true);
+  });
 });

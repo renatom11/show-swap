@@ -3,6 +3,7 @@ import type { CardLocation, CardSource, Intent, ShowCardStatus } from "@/lib/typ
 import { settleBring } from "./bring";
 import { ValidationError } from "./errors";
 import { saleUndone } from "./handed";
+import { tellHolders } from "./leaving";
 import { settleLoops } from "./loop-settle";
 
 export const INTENTS: readonly Intent[] = ["for_sale", "for_trade", "sale_or_trade", "pc"];
@@ -90,7 +91,8 @@ export function clampOffset(offset: number | undefined): number {
 
 /**
  * A sold or traded card can no longer be held. Pending requests on it are declined. A confirmed hold becomes
- * `completed` when `confirmedTo` is "completed" (the holder is most likely the buyer) or `declined` otherwise.
+ * `completed` when `confirmedTo` is "completed" or `declined` otherwise. Completed here has no outcome: nobody said that the
+ * holder is the buyer, and a no-show must not be offered a card that went to a walk-in. completeReservation says who bought it.
  * `exceptReservationId` is left untouched.
  */
 export function closeOpenReservations(
@@ -109,13 +111,14 @@ export function closeOpenReservations(
 
 /**
  * Set one show card's status and keep everything that depends on it consistent. Run it inside a transaction.
- *  - sold / traded: pending requests are declined and the confirmed hold becomes `confirmedTo` (default "completed":
- *    the holder is most likely the buyer). A card with quantity 1 is one physical card, so its entries in the
+ *  - sold / traded: pending requests are declined and the confirmed hold becomes `confirmedTo` (default "completed",
+ *    without an outcome). A card with quantity 1 is one physical card, so its entries in the
  *    vendor's other cases (other shows) get the same status and every open reservation there is declined.
  *  - available: a confirmed hold is declined (the vendor released it), so the requester is not told it is still held.
  *    Pending requests stay pending.
  *  - back from sold / traded (a mis-tap): for a quantity-1 card the other cases' sold / traded entries go back to available.
- *    Refused once the card was handed over (./handover.ts): it is in somebody else's collection.
+ *    Whoever was the buyer of that single copy no longer is. With several copies "available" means the rest are on show,
+ *    so an earlier buyer stays one. Refused once the card was handed over (./handover.ts): it is in somebody else's collection.
  */
 export function applyShowCardStatus(
   showCardId: number,
@@ -153,10 +156,31 @@ export function applyShowCardStatus(
   if (isGone(cur.status) && cur.quantity <= 1) {
     db.prepare("UPDATE show_cards SET status = 'available', updated_at = ? WHERE card_id = ? AND id != ? AND status IN ('sold','traded')")
       .run(now, cur.card_id, showCardId);
+    db.prepare("UPDATE reservations SET outcome = 'available' WHERE outcome IN ('sold','traded') AND show_card_id IN (SELECT id FROM show_cards WHERE card_id = ?)").run(cur.card_id);
+    db.prepare("UPDATE cards SET mine_at = ? WHERE id = ?").run(now, cur.card_id);
   }
   if (isGone(cur.status)) {
     const back = db.prepare("SELECT id FROM show_cards WHERE card_id = ?").all(cur.card_id) as { id: number }[];
     settleBring(cur.quantity <= 1 ? back.map((r) => r.id) : [showCardId]);
   }
   settleLoops([cur.card_id]);
+}
+
+/**
+ * A card its owner gave away in a deal at somebody else's table: it leaves the owner's own cases too, and whoever has it on
+ * hold there hears it. `toId` is who got it: a hold of theirs is closed, not declined. Several copies stay on show.
+ * Run it inside a transaction.
+ */
+export function goneFromOwnCases(cardId: number, status: "sold" | "traded", toId: number): void {
+  const db = getDb();
+  const open = (
+    db
+      .prepare("SELECT sc.id AS id FROM show_cards sc JOIN cards c ON c.id = sc.card_id WHERE sc.card_id = ? AND c.quantity <= 1 AND sc.status IN ('available','reserved') ORDER BY sc.id")
+      .all(cardId) as { id: number }[]
+  ).map((r) => r.id);
+  if (!open.length) return;
+  const close = db.prepare("UPDATE reservations SET status = 'completed', updated_at = ? WHERE show_card_id = ? AND requester_id = ? AND status = 'confirmed'");
+  for (const id of open) close.run(nowIso(), id, toId);
+  tellHolders(open, status);
+  applyShowCardStatus(open[0], status, { confirmedTo: "declined" });
 }

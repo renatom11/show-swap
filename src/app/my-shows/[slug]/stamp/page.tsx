@@ -7,7 +7,7 @@ import { cardGradeLine, cardSetLine, plural } from "@/components/format";
 import { StoryForm } from "@/components/trail/StoryForm";
 import { Button, EmptyState, Notice, PageHeader, Panel } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { getRegistration, getShowBySlug, myTrailPieces, stampsClosed, thanksLine, trailThanks } from "@/lib/data";
+import { getRegistration, getShowBySlug, myTrailPieces, stampsClosed, storyPrompt, thanksLine, trailThanks } from "@/lib/data";
 import { showPhase } from "@/lib/format";
 
 export async function generateMetadata({ params }: RouteProps<"slug">): Promise<Metadata> {
@@ -16,7 +16,7 @@ export async function generateMetadata({ params }: RouteProps<"slug">): Promise<
 }
 
 /** A vendor's own exhibits: the stories, who came, and a way to each code. */
-export default async function MyTrailPage({ params }: RouteProps<"slug">) {
+export default async function MyTrailPage({ params, searchParams }: RouteProps<"slug">) {
   const { slug } = await params;
   const user = await requireUser(`/my-shows/${slug}/stamp`);
   const show = getShowBySlug(slug);
@@ -24,6 +24,9 @@ export default async function MyTrailPage({ params }: RouteProps<"slug">) {
   if (!getRegistration(user.id, show.id)) redirect(`/my-shows/${show.slug}`);
   const pieces = myTrailPieces(user.id, show.id);
   const phase = showPhase(show);
+  // From "You told someone about your Lugia" on the case page: that card's form is open, with a way to say no.
+  const asked = storyPrompt(user.id, show.id)?.card_id;
+  const open = (await searchParams).story;
   const thanks = phase === "past" ? thanksLine(trailThanks(user.id, show.id)) : null;
   return (
     <div className="page max-w-3xl!">
@@ -61,9 +64,9 @@ export default async function MyTrailPage({ params }: RouteProps<"slug">) {
                 </div>
                 <div className="mt-4 space-y-3">
                   {!closed && <Button href={`/my-shows/${show.slug}/stamp/${p.show_card_id}`} block>Show its code</Button>}
-                  <details>
+                  <details id={`story-${p.id}`} open={open === String(p.id) || undefined} className="scroll-mt-40">
                     <summary className="flex min-h-11 w-fit items-center font-bold underline decoration-line-strong decoration-2 underline-offset-4">{p.story ? "Change its story" : "Add its story"}</summary>
-                    <div className="pt-2"><StoryForm cardId={p.id} name={p.name} story={p.story} /></div>
+                    <div className="pt-2"><StoryForm cardId={p.id} name={p.name} story={p.story} canDecline={p.id === asked} /></div>
                   </details>
                 </div>
               </Panel>

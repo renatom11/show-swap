@@ -20,7 +20,12 @@ export const STAMP_CODE_LENGTH = 6;
 const ALPHABET = "23456789ABCDEFGHJKMNPQRSTWXYZ";
 /** Codes older than this are only told apart from wrong ones, to be able to say so. */
 const REMEMBERED_WINDOWS = 15;
-/** Wrong codes allowed before a wait. Somebody signed out shares the count with everyone else at that card (or show). */
+/**
+ * Wrong codes allowed before a wait. Somebody signed out shares the count with everyone else at that card (or show), so for
+ * them it only changes the answer to a wrong code: a right one always works, or one script could close a table's stamps.
+ * That leaves the odds. 29^6 is 595 million and two codes are good at a time, so 100 guesses a second at one card take about
+ * 34 days to hit. Against all of a trail of 200 exhibits it is about four hours for one stamp of a card not of their choosing.
+ */
 const TRY_MS = 10 * 60_000;
 export const MAX_WRONG_CODES = 8;
 export const MAX_WRONG_CODES_SIGNED_OUT = 60;
@@ -125,9 +130,8 @@ function readCode(userId: number | null, target: StampTarget, raw: string, at: C
   }
   const now = msOf(at);
   const bucket = userId === null ? (one ? `card:${one.show_card_id}` : `show:${show.id}`) : `user:${userId}`;
-  if (tooMany(bucket, userId === null ? MAX_WRONG_CODES_SIGNED_OUT : MAX_WRONG_CODES, now)) {
-    return no("wait", userId === null ? "Too many wrong codes here. Sign in, then type the code again." : "That was a lot of wrong codes. Try again in ten minutes.");
-  }
+  const spent = tooMany(bucket, userId === null ? MAX_WRONG_CODES_SIGNED_OUT : MAX_WRONG_CODES, now);
+  if (spent && userId !== null) return no("wait", "That was a lot of wrong codes. Try again in ten minutes.");
   const code = String(raw ?? "").toUpperCase().replace(/[^0-9A-Z]/g, "");
   const cards = one
     ? [one]
@@ -143,6 +147,7 @@ function readCode(userId: number | null, target: StampTarget, raw: string, at: C
     // An honest late reader is told what happened, and it does not count against them.
     for (let back = 2; back <= REMEMBERED_WINDOWS; back++) if (good(back)) return no("old", "That code has changed since. Ask to see the new one.");
   }
+  if (spent) return no("wait", "That is not the code, and there have been a lot of wrong ones here just now. Sign in and type it again, or ask to see their screen.");
   countWrong(bucket, now);
   return no("wrong", one ? "That is not this card’s code. Check it against their screen." : "No card here has that code right now. Check it against their screen.");
 }

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm } from "@/app/cards/_components/ActionForm";
+import { sweepLastCallLater } from "@/app/_lib/lastCall";
 import { AutoRefresh } from "@/app/inbox/_components/AutoRefresh";
 import { BoothTag } from "@/components/BoothTag";
 import { CardFace } from "@/components/CardFace";
@@ -67,6 +68,7 @@ export default async function WalkPage({ params }: Props) {
     );
   }
   const live = phase === "live";
+  if (live) sweepLastCallLater(show.id);
   const [current, ...later] = stops;
   // Before the first step it is a packing list; after that it is only a reminder.
   const packing = !live || (!done.length && !walk.here);

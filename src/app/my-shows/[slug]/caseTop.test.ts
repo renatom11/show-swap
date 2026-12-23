@@ -1,0 +1,85 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import {
+  acceptTrade, addCardsToCase, confirmReservation, createShow, getCase, getOverlap, getRegistration, proposeTrade, registerForShow, requestReservation,
+  saveImport, showTable, stampCode, stampWithCode, todayIso, tradesWaitingAt,
+} from "@/lib/data";
+import { freshDb, imported, makeUser } from "@/lib/data/testkit";
+import { getDb } from "@/lib/db";
+import type { Show, User } from "@/lib/types";
+import { caseTop } from "./caseTop";
+
+let vendor: User, casey: User, dana: User, show: Show;
+const day = (n: number) => todayIso(new Date(Date.now() + n * 86_400_000), "America/New_York");
+const top = (at: Show = show, offMap = false) => caseTop(vendor.id, at, getRegistration(vendor.id, at.id)!, { offMap });
+const keys = (at?: Show, offMap?: boolean) => top(at, offMap).now.map((n) => n.key);
+
+function openShow(from: number, to: number): { show: Show; id: (name: string) => number } {
+  const s = createShow(makeUser("Org").id, { name: `Show ${from}`, starts_on: day(from), ends_on: day(to), timezone: "America/New_York" });
+  registerForShow(vendor.id, s.id, "A1", "");
+  const cards = saveImport(vendor.id, "generic", [
+    imported({ name: "Vaporeon", set_name: "Jungle", intent: "for_trade" }), imported({ name: "Lugia", set_name: "Neo", intent: "pc" }), imported({ name: "Mewtwo", set_name: "Base" }),
+  ]).cardIds;
+  addCardsToCase(vendor.id, s.id, cards);
+  return { show: s, id: (name) => getCase(getRegistration(vendor.id, s.id)!.id).find((c) => c.name === name)!.show_card_id };
+}
+let id: (name: string) => number;
+
+beforeEach(() => {
+  freshDb();
+  [vendor, casey, dana] = ["Vintage Vault", "Casey", "Dana"].map((n) => makeUser(n));
+  ({ show, id } = openShow(-1, 1));
+});
+
+describe("what needs a vendor now", () => {
+  it("is empty when nobody waits, and still has every tool", () => {
+    expect(top().now).toEqual([]);
+    expect(top().tools.map((t) => t.href)).toEqual(expect.arrayContaining([
+      `/my-shows/${show.slug}/table`, "/reservations?tab=requests", `/my-shows/${show.slug}/pack`, `/my-shows/${show.slug}/asks`, `/shows/${show.slug}/loops`,
+      `/my-shows/${show.slug}/stamp`, `/my-shows/${show.slug}/sign`, `/shows/${show.slug}/vendors/${getRegistration(vendor.id, show.id)!.id}`,
+    ]));
+  });
+
+  it("puts the person at the table first, then holds, trades and stories, each one tap from its answer", () => {
+    const [jolteon] = saveImport(casey.id, "generic", [imported({ name: "Jolteon", set_name: "Jungle", intent: "for_trade" })]).cardIds;
+    const trade = proposeTrade(casey.id, { attendeeCards: [jolteon], vendorCards: [id("Vaporeon")] });
+    requestReservation(dana.id, id("Mewtwo"));
+    const { code } = stampCode(vendor.id, id("Lugia"));
+    stampWithCode(dana.id, { showCardId: id("Lugia") }, code);
+    const booth = getRegistration(vendor.id, show.id)!.id;
+    const talk = getOverlap(casey.id, booth)!;
+    showTable(casey.id, booth, { booth: talk.here.concat(talk.exhibits).map((c) => c.show_card_id!), bag: talk.bag.map((c) => c.card_id) });
+
+    const { now } = top(show, true);
+    expect(now.map((n) => n.key)).toEqual(["table", "holds", "trades", "story", "map"]);
+    expect(now[0]).toMatchObject({ person: true, href: `/my-shows/${show.slug}/table` });
+    expect(now[1].text).toBe("Dana asks you to hold Mewtwo");
+    expect(now[2]).toMatchObject({ count: 1, href: `/inbox/${trade.thread_id}`, text: "Casey offers you a trade" });
+    expect(tradesWaitingAt(vendor.id, show.id)).toHaveLength(1);
+    // Not for the one who sent it, nor at another show.
+    expect(tradesWaitingAt(casey.id, show.id)).toEqual([]);
+    expect(tradesWaitingAt(vendor.id, show.id + 1)).toEqual([]);
+    acceptTrade(vendor.id, trade.id);
+    expect(keys()).not.toContain("trades");
+  });
+
+  it("asks about a promise that is not packed before the show, and during it only when the card stayed home", () => {
+    const later = openShow(5, 6);
+    confirmReservation(vendor.id, requestReservation(dana.id, later.id("Mewtwo")).id);
+    expect(top(later.show).now).toEqual([expect.objectContaining({ key: "promises", count: 1, text: "You promised Mewtwo, and it is not packed" })]);
+    confirmReservation(vendor.id, requestReservation(dana.id, id("Mewtwo")).id);
+    expect(keys()).not.toContain("promises");
+    getDb().prepare("UPDATE show_cards SET location = 'off_site' WHERE id = ?").run(id("Mewtwo"));
+    expect(keys()).toContain("promises");
+  });
+
+  it("thanks instead of asking once the show is over, and watches no table", () => {
+    const { code } = stampCode(vendor.id, id("Lugia"));
+    stampWithCode(dana.id, { showCardId: id("Lugia") }, code);
+    getDb().prepare("UPDATE shows SET starts_on = ?, ends_on = ? WHERE id = ?").run(day(-9), day(-8), show.id);
+    const over = getDb().prepare("SELECT * FROM shows WHERE id = ?").get(show.id) as Show;
+    const t = top(over);
+    expect(t.now.filter((n) => !n.quiet)).toEqual([]);
+    expect(t.tables).toBeNull();
+    expect(t.tools.map((x) => x.title)).toContain("Pack up");
+  });
+});

@@ -19,7 +19,7 @@ export function enqueue<T extends QueuedTick>(queue: readonly T[], tick: T): T[]
 
 /** A row on the list: a card in the case, or one suggested for it. */
 export type PackRow = PackCard &
-  Pick<PackItem, "location" | "status" | "state" | "reasons" | "promised" | "askers" | "waiting" | "back" | "open_trade"> & {
+  Pick<PackItem, "location" | "status" | "state" | "reasons" | "promised" | "askers" | "waiting" | "back" | "open_trade" | "last_call"> & {
     group: PackItem["group"] | "suggest";
     show_card_id: number | null;
   };

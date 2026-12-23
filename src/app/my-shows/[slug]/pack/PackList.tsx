@@ -24,6 +24,7 @@ const SECTIONS: Record<Way, Section[]> = {
   ],
   home: [
     { key: "promised", title: "Still promised to someone", hint: "Did they come by? If the card is gone, say so." },
+    { key: "call", title: "On last call today", hint: "Nobody took these. Put them away first.", bulk: "back in the box" },
     { key: "behind", title: "Behind the case", hint: "The ones that get left under a table." },
     { key: "floor", title: "On the floor", hint: "", bulk: "back in the box" },
     { key: "back", title: "Back in the box", hint: "" },
@@ -40,7 +41,7 @@ const decided = (r: PackRow, way: Way) => (way === "show" ? r.state !== "todo" :
 function sectionOf(r: PackRow, way: Way): string {
   if (way === "home") {
     if (isGone(r)) return "gone";
-    return r.back ? "back" : r.promised.length ? "promised" : r.location === "behind_case" ? "behind" : "floor";
+    return r.back ? "back" : r.promised.length ? "promised" : r.last_call ? "call" : r.location === "behind_case" ? "behind" : "floor";
   }
   if (isGone(r)) return "gone";
   return r.state === "packed" ? "packed" : r.state === "home" ? "stay" : r.group;

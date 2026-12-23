@@ -134,6 +134,7 @@ export function declineReservation(userId: number, reservationId: number): Reser
 /**
  * Vendor only. confirmed -> completed (the person came by).
  * `outcome` says what happened to the card: 'sold' or 'traded' marks it gone; 'available' (default) releases the hold.
+ * It is kept: only somebody who bought it here may add it to their cards later (./handover.ts).
  */
 export function completeReservation(
   userId: number,
@@ -146,6 +147,7 @@ export function completeReservation(
     if (r.vendor_id !== userId) throw new NotAllowedError("Only the vendor can complete a reservation");
     if (r.status !== "confirmed") throw new ValidationError(`A ${r.status} reservation cannot be completed`);
     setReservationStatus(reservationId, "completed");
+    getDb().prepare("UPDATE reservations SET outcome = ? WHERE id = ?").run(outcome, reservationId);
     if (outcome === "available") release(r.show_card_id);
     else {
       // This reservation is the buyer; any other hold on the card is declined.

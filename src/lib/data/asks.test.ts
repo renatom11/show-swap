@@ -91,6 +91,13 @@ describe("recordAsk", () => {
     for (let i = 0; i < MAX_ASKS_PER_VISIT + 5; i++) recordAsk({ showId: show.id, visit: "a", q: `player${String.fromCharCode(97 + (i % 26))}${i}x` }, NOW);
     expect(rows()).toHaveLength(MAX_ASKS_PER_VISIT);
   });
+  it("made-up visits do not fill a show's ask log: the oldest go", () => {
+    const ins = getDb().prepare("INSERT INTO show_asks (show_id,key,asker,words,category,found,asked_at) VALUES (?,?,?,?,?,?,?)");
+    getDb().transaction(() => { for (let i = 0; i < 20000; i++) ins.run(show.id, "k" + (i % 60), "v" + Math.floor(i / 60), "k", "", 0, new Date(NOW.getTime() - 20000 + i).toISOString()); })();
+    expect(recordAsk({ showId: show.id, visit: "realvisitor", q: "lugia aquapolis" }, NOW)).toBe(true);
+    const kept = getDb().prepare("SELECT COUNT(*) AS n, SUM(key = 'k0' AND asker = 'v0') AS oldest, SUM(key NOT LIKE 'k%') AS theirs FROM show_asks").get();
+    expect(kept).toEqual({ n: 19901, oldest: 0, theirs: 1 });
+  });
   it("prunes a show's questions some time after it ends", () => {
     ask(3, "lugia");
     expect(pruneAsks(new Date("2026-08-01T00:00:00Z"))).toBe(0);

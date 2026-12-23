@@ -93,6 +93,12 @@ npx wrangler tail
 Stop it with Ctrl+C. Past logs are in the dashboard under the Worker's
 Observability tab.
 
+## New features and the demo data
+
+A deploy keeps the database. At its next start the demo gets the example content
+of features that are new since, and nothing visitors made is changed. The log
+says `Demo data added: ...`, once. To start over completely instead:
+
 ## Reset the demo data
 
 In `wrangler.jsonc`, change `"SHOWSWAP_DATABASE": "demo-1"` to `"demo-2"` (any

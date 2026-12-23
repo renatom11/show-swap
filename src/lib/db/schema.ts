@@ -57,6 +57,7 @@ CREATE TABLE IF NOT EXISTS cards (
   intent        TEXT NOT NULL DEFAULT 'for_sale' CHECK (intent IN ('for_sale','for_trade','sale_or_trade','pc')),
   source        TEXT NOT NULL DEFAULT 'manual' CHECK (source IN ('manual','collectr','alt','cardladder','rarecandy','generic')),
   external_id   TEXT NOT NULL DEFAULT '',    -- id from source platform if any
+  mine_at       TEXT NOT NULL DEFAULT '',    -- when the owner last said they have it (again): ends what a finished trade says about it
   dedupe_key    TEXT NOT NULL DEFAULT '',    -- stable key so re-importing updates instead of duplicating
   created_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   updated_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
@@ -144,6 +145,7 @@ CREATE TABLE IF NOT EXISTS reservations (
   note         TEXT NOT NULL DEFAULT '',
   eta          TEXT NOT NULL DEFAULT '',     -- free text: 'Saturday ~2pm'
   status       TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','confirmed','declined','cancelled','completed')),
+  outcome      TEXT NOT NULL DEFAULT '',     -- completed: 'sold'/'traded' to this person, or 'available' (they came, no sale). '' = the vendor did not say
   created_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   updated_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
@@ -322,6 +324,7 @@ CREATE TABLE IF NOT EXISTS walk_cards (
   show_card_id INTEGER NOT NULL REFERENCES show_cards(id) ON DELETE CASCADE,
   saved_at     TEXT,
   done_at      TEXT,
+  for_show     INTEGER,                      -- added by a vendor to buy for this later show (src/lib/data/shopping.ts)
   PRIMARY KEY (user_id, show_card_id)
 );
 CREATE INDEX IF NOT EXISTS walk_cards_show_card ON walk_cards(show_card_id);
@@ -503,7 +506,7 @@ CREATE TABLE IF NOT EXISTS set_lists (
 );
 
 -- The handshake (src/lib/data/handshake.ts): a visitor shows one vendor the cards the two of them should talk about.
--- A row exists only while they are showing it. Ending it, or its time running out, deletes everything. One per visitor: they
+-- A row exists only while they are showing it. Ending it, or its time running out, deletes everything but a count per card. One per visitor: they
 -- stand at one table at a time. AUTOINCREMENT, so an id left on a screen never means the next visitor's list.
 CREATE TABLE IF NOT EXISTS handshakes (
   id             INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -524,6 +527,12 @@ CREATE TABLE IF NOT EXISTS handshake_cards (
 );
 CREATE INDEX IF NOT EXISTS handshake_cards_card ON handshake_cards(card_id);
 CREATE INDEX IF NOT EXISTS handshake_cards_show_card ON handshake_cards(show_card_id);
+-- How many lists a card of a case has been on at the table, for the vendor's own look back (src/lib/data/recap.ts). A number:
+-- whose lists they were is gone with the handshake.
+CREATE TABLE IF NOT EXISTS handshake_counts (
+  show_card_id INTEGER PRIMARY KEY REFERENCES show_cards(id) ON DELETE CASCADE,
+  lists        INTEGER NOT NULL
+);
 -- Vendors who do not want visitors told which of the visitor's own cards they are looking for.
 CREATE TABLE IF NOT EXISTS handshake_quiet (
   show_vendor_id INTEGER PRIMARY KEY REFERENCES show_vendors(id) ON DELETE CASCADE
@@ -602,4 +611,44 @@ CREATE INDEX IF NOT EXISTS passport_visitors_user ON passport_visitors(user_id);
 CREATE TABLE IF NOT EXISTS passport_names (
   user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE
 );
+
+-- The shared demo only (src/lib/demo/seed.ts): which pieces of example content this database has been given ("trades"), and which
+-- accounts were added with one ("user:12"). A piece listed here never runs again.
+CREATE TABLE IF NOT EXISTS demo_pieces (
+  key TEXT PRIMARY KEY,
+  at  TEXT NOT NULL
+);
+
+-- When the doors open and close (src/lib/data/hours.ts), minutes after midnight where the show is. By day of the show (0 = the
+-- first), so the times move along when its dates do. No row, or NULL: the organizer has not said.
+CREATE TABLE IF NOT EXISTS show_hours (
+  show_id INTEGER NOT NULL REFERENCES shows(id) ON DELETE CASCADE,
+  day_no  INTEGER NOT NULL,
+  opens   INTEGER,
+  closes  INTEGER,
+  demo    INTEGER NOT NULL DEFAULT 0,        -- 1: the demo show, whose doors are always about an hour from closing
+  PRIMARY KEY (show_id, day_no)
+);
+-- Last call (src/lib/data/called.ts, last-call.ts): cards a vendor would rather talk about than carry home. It counts on that
+-- day only, until the doors close; nothing has to clear it. There is no amount here on purpose: it means "come and talk".
+CREATE TABLE IF NOT EXISTS last_calls (
+  show_card_id INTEGER PRIMARY KEY REFERENCES show_cards(id) ON DELETE CASCADE,
+  day          TEXT NOT NULL,                -- YYYY-MM-DD where the show is
+  called_at    TEXT NOT NULL
+);
+-- When the people with a match were last looked up, so page visits do it once and not every time.
+CREATE TABLE IF NOT EXISTS last_call_sweeps (
+  show_id  INTEGER PRIMARY KEY REFERENCES shows(id) ON DELETE CASCADE,
+  day      TEXT NOT NULL,
+  swept_at TEXT NOT NULL
+);
+-- Cards a signed-in person opened. Private: read back to them ("You had a look at it"), and to its vendor only as "nobody has
+-- asked about it yet". Deleted 60 days after the show.
+CREATE TABLE IF NOT EXISTS card_looks (
+  user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  show_card_id INTEGER NOT NULL REFERENCES show_cards(id) ON DELETE CASCADE,
+  looked_at    TEXT NOT NULL,
+  PRIMARY KEY (user_id, show_card_id)
+);
+CREATE INDEX IF NOT EXISTS card_looks_card ON card_looks(show_card_id);
 `;

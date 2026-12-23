@@ -57,3 +57,27 @@ export const BinderIcon = (p: IconProps) => (
 export const StampIcon = (p: IconProps) => (
   <Icon {...p}><path d="M5 20h14M5 16h14v-2a2 2 0 0 0-2-2h-3c0-3 1.5-3.5 1.5-6a3.5 3.5 0 0 0-7 0c0 2.5 1.5 3 1.5 6H7a2 2 0 0 0-2 2Z" /></Icon>
 );
+export const BoxIcon = (p: IconProps) => (
+  <Icon {...p}><path d="M3 8h18v12H3zM3 8l2.5-4h13L21 8M9 12h6" /></Icon>
+);
+export const SignIcon = (p: IconProps) => (
+  <Icon {...p}><path d="M4 3h16v13H4zM12 16v5M8 21h8M8 7h3v3H8zM14 7h2M14 10h2M8 13h8" /></Icon>
+);
+export const EyeIcon = (p: IconProps) => (
+  <Icon {...p}><path d="M2 12c2.5-4.5 6-7 10-7s7.5 2.5 10 7c-2.5 4.5-6 7-10 7S4.5 16.5 2 12Z" /><circle cx="12" cy="12" r="3" /></Icon>
+);
+export const AskIcon = (p: IconProps) => (
+  <Icon {...p}><path d="M4 4h16v13h-7l-5 4v-4H4zM9.5 8.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .7-1 1.2M12 14.2v.1" /></Icon>
+);
+export const HoldIcon = (p: IconProps) => (
+  <Icon {...p}><path d="M6 3h12v18l-6-4-6 4zM9.5 9.5l2 2 3.5-3.5" /></Icon>
+);
+export const TableIcon = (p: IconProps) => (
+  <Icon {...p}><circle cx="7" cy="5.5" r="2.5" /><circle cx="17" cy="5.5" r="2.5" /><path d="M3 13c0-2 1.5-3 4-3s4 1 4 3M13 13c0-2 1.5-3 4-3s4 1 4 3M2 13h20M5 13v8M19 13v8" /></Icon>
+);
+export const CartIcon = (p: IconProps) => (
+  <Icon {...p}><path d="M5 8h14l-1 13H6zM9 8V6.5a3 3 0 0 1 6 0V8M9 14.5l2 2 4-4" /></Icon>
+);
+export const ClockIcon = (p: IconProps) => (
+  <Icon {...p}><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3.5 2" /></Icon>
+);

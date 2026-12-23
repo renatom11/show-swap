@@ -200,7 +200,8 @@ export function cardsBuildersMiss(vendorId: number, showId: number): BuilderCard
     .sort((a, b) => a.set_name.localeCompare(b.set_name) || compareSlots(a.slot, b.slot))
     .map((c) => ({ ...c, show_card_id: inCase.get(c.id)?.id ?? null, location: inCase.get(c.id)?.location ?? null }));
 }
-function comingTo(showId: number): number[] {
+/** Everybody (user ids) who has done something that says they will be at this show. For the data layer only: never show it to anyone. */
+export function comingTo(showId: number): number[] {
   // One query each: Cloudflare's SQLite refuses a UNION of more than five.
   return [...new Set(COMING.flatMap((sql) => (getDb().prepare(sql).all(showId) as { user_id: number }[]).map((r) => r.user_id)))];
 }

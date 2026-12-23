@@ -146,7 +146,9 @@ describe("codes", () => {
     const later = at(11 * 60_000);
     expect(see(fan, v.user, v.id.Lugia, later)).toMatchObject({ ok: true });
     for (let i = 0; i < MAX_WRONG_CODES_SIGNED_OUT; i++) claimWithCode(target, "222222", at());
-    expect(claimWithCode(target, stampCode(v.user.id, v.id.Lugia, at()).code, at())).toMatchObject({ ok: false, why: "wait" });
+    // Signed out they cannot be told apart, so only a wrong code is answered differently. A right one works.
+    expect(claimWithCode(target, "222222", at())).toMatchObject({ ok: false, why: "wait", message: expect.stringMatching(/Sign in/) });
+    expect(claimWithCode(target, stampCode(v.user.id, v.id.Lugia, at()).code, at())).toMatchObject({ ok: true });
   });
   it("uses a different secret in every database", () => {
     const code = () => { const v = vendor("Vault", "A1", [["Lugia"]]); return [v.id.Lugia, stampCode(v.user.id, v.id.Lugia, at()).code] as const; };

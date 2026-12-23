@@ -1,35 +1,45 @@
-// Demo data for ShowSwap: two shows, four vendors, an attendee, and holds and messages between them.
-// Used by `npm run seed` (scripts/seed.ts) and by the first start on Cloudflare (cf-worker.ts).
+// Demo data for ShowSwap: two shows, their vendors and attendees, and one example of every feature.
+//
+// HOW TO ADD EXAMPLE CONTENT FOR A NEW FEATURE: write a function (d: Demo) => void next to the others and add ONE line to the END of
+// PIECES (near the bottom of this file). That is all. The same function then runs
+//   - when an empty database is seeded: `npm run seed`, or the first start on Cloudflare (seedDemo);
+//   - once, at the next start, on a demo that has been running for weeks, with real visitors in it (topUpDemo).
+// Because of the second:
+//   - Never change what a listed piece does once it has been deployed: databases that had it do not run it again. Add a new piece.
+//   - Get everything from `d` (kit.ts): d.user("fan"), d.live, d.upcoming, d.at(show, "vintage", "Lugia", "Holo 1st Edition"),
+//     d.own("fan", "Jolteon", "Jungle"), d.cards(...) to add to a collection, d.put(...) for a case, d.account(...) for a new
+//     person. They find or add; none of them changes what is there. Do not UPDATE or DELETE without `WHERE user_id = <demo account>`.
+//   - Wrap each thing that makes sense on its own in d.step(() => ...). A card may have been sold by a visitor playing the vendor:
+//     then that step is skipped and the rest still happens. In a first seeding an error stops everything, so you will see it.
+//   - Before a hold, an answer or a move of a card in a case: d.untouched(showCardId). It throws if a real visitor is waiting for it.
+//   - Before writing where a demo account may have something of its own (a story, a note, a tick): d.has("SELECT 1 FROM ...") and skip.
+//   - If a date in it belongs to a show, give the piece a `roll`: the demo shows move forward every two days (rollDemoShows).
+// src/lib/demo/demo.test.ts runs all pieces on old databases with visitors in them; it needs no change for a new piece.
 import { getDb } from "@/lib/db";
 import type { ImportedCard } from "@/lib/importers/types";
 import { addRows, type FloorMap } from "@/lib/floormap";
 import { getQuotes } from "@/lib/pricing";
 import { norm } from "@/lib/pricing/cardtext";
-import type { Card, CardLocation, CardSource, Intent, ShowCardStatus } from "@/lib/types";
+import type { Card, CardLocation, CardSource, Intent, Show, ShowCardStatus } from "@/lib/types";
 import {
   addCardsToCase, applyListToCase, bulkUpdateCase, cancelReservation, completeReservation, confirmReservation, createList,
-  createShow, createUser, createWant, setWantPaused, declineReservation, getCase, getOrCreateThread, registerForShow, requestReservation, saveImport, saveShowMap,
-  sendMessage, todayIso,
+  createShow, declineReservation, getCase, getOrCreateThread, registerForShow, requestReservation, saveImport, saveShowMap,
+  sendMessage,
   acceptTrade, counterTrade, proposeTrade,
   addToWalk,
   recordAsk, tellMe,
   applyPackTicks, requestBring,
-  acceptLoop, joinLoop, loopBoard, saveLoopOffers,
+  acceptLoop, joinLoop, saveLoopOffers,
   startSet, storeSetList, updateSet,
   setStory, stampCode, stampWithCode,
   getOverlap, getRegistration, showTable,
+  recordLook, saveLastCall,
 } from "@/lib/data";
+import { loopKey } from "@/lib/data/loop-find";
+import { tx } from "@/lib/data/util";
+import { day, Demo, DEMO_EMAIL_DOMAIN, demoShow, demoUsers, LIVE_SHOW, SHOW_TIMEZONE, UPCOMING_SHOW } from "./kit";
 
-/** Both demo shows are in Michigan; their dates are days in this zone, whatever zone the machine running the seed is in. */
-const SHOW_TIMEZONE = "America/Detroit";
-/** First day (days from today) and length of each demo show. */
-const LIVE_SHOW = { name: "Motor City Card Show", start: 0, end: 1 };
-const UPCOMING_SHOW = { name: "Great Lakes Collectors Expo", start: 24, end: 25 };
-
-function day(offset: number): string {
-  const [y, m, d] = todayIso(new Date(), SHOW_TIMEZONE).split("-").map(Number);
-  return new Date(Date.UTC(y, m - 1, d + offset)).toISOString().slice(0, 10);
-}
+export { DEMO_EMAIL_DOMAIN };
 
 /**
  * name, set, number, year, variant, grade ("PSA 9") or raw condition ("NM"), market $ as the vendor's collection
@@ -266,17 +276,6 @@ const ASKS: [people: number, ...wordings: string[]][] = [
   [1, "dark magician girl"],
 ];
 
-function seedAsks(showId: number): void {
-  let person = 0;
-  for (const [people, ...wordings] of ASKS) {
-    for (let i = 0; i < people; i++, person++) {
-      // Over the last six hours, busiest in the middle.
-      const minutes = 5 + ((person * 97) % 180) + ((person * 53) % 180);
-      recordAsk({ showId, visit: `demo-${person}`, q: wordings[i % wordings.length] }, new Date(Date.now() - minutes * 60_000));
-    }
-  }
-}
-
 // The PC trail: what the owners wrote on their cards' placards, "<vendor index>:<name>:<variant>". Tom Brady has none yet.
 const STORIES: [key: string, story: string][] = [
   ["0:Charizard:Holo 1st Edition Shadowless", "Pulled this in 1999, first pack my dad bought me. He still asks where it is."],
@@ -286,32 +285,6 @@ const STORIES: [key: string, story: string][] = [
   ["2:Cade Cunningham:Concourse Tie-Dye /25", "Bought it the night he was drafted. Number 2 of 25, and he wears number 2."],
   ["2:Michael Jordan:Rookie", "It was in a shoebox at an estate sale, under some baseball commons. My hands were shaking when I paid."],
 ];
-
-function seedTrail(showId: number, id: (key: string) => number, fan: number, v: { vintage: number; modern: number; hoops: number; gridiron: number; organizer: number }): void {
-  const db = getDb();
-  const card = (key: string) => (db.prepare("SELECT card_id FROM show_cards WHERE id = ?").get(id(key)) as { card_id: number }).card_id;
-  const owner = [v.vintage, v.modern, v.hoops, v.gridiron];
-  for (const [key, story] of STORIES) setStory(owner[Number(key[0])], card(key), story);
-  // Collected the way it is done at the table: the code of the moment, from the owner's own screen.
-  const at = new Date();
-  const see = (key: string, ...people: number[]) => {
-    const { code } = stampCode(owner[Number(key[0])], id(key), at);
-    for (const person of people) stampWithCode(person, { showCardId: id(key) }, code, at);
-  };
-  see("0:Lugia:Holo 1st Edition", v.modern, v.hoops, v.gridiron, v.organizer);
-  see("0:Charizard:Holo 1st Edition Shadowless", v.modern);
-  see("1:Umbreon ex:Special Illustration Rare", fan, v.hoops);
-  see("3:Tom Brady:Rookie", fan);
-  // The attendee's log goes back further than the shows listed here.
-  const before = db.prepare(
-    `INSERT INTO stamps (user_id, show_id, seen_at, show_name, vendor_name, booth, name, category, set_name, card_number, year, variant, grader, grade)
-     VALUES (?, NULL, ?, 'Ann Arbor Card Fair', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  );
-  const then = (minutes: number) => new Date(at.getTime() - 63 * 86_400_000 + minutes * 60_000).toISOString();
-  before.run(fan, then(0), "Blue Line Cards", "7", "Wayne Gretzky", "Hockey", "O-Pee-Chee", "18", 1979, "Rookie", "PSA", "5");
-  before.run(fan, then(25), "Vintage Vault", "12", "Umbreon", "Pokemon", "POP Series 5", "17/17", 2007, "Gold Star", "PSA", "9");
-  before.run(fan, then(70), "Hardwood Slabs", "31", "Stephen Curry", "Basketball", "Topps Chrome", "101", 2009, "Rookie /999", "BGS", "9.5");
-}
 
 /**
  * Cards that have been places. Their earlier pages came along when today's vendor got them, as they do for real: from fairs
@@ -327,20 +300,6 @@ const TRAVELS: [key: string, pages: Page[]][] = [
   ["3:Ken Griffey Jr.:Star Rookie", [[154, "Lansing Sports Card Show", "9", "Capital Cardboard"], [154, "Lansing Sports Card Show", "", "Capital Cardboard", "Diamond & Gridiron"]]],
   ["0:Lugia:Holo 1st Edition", [[301, "Novi Winter Show", "A3", "Vintage Vault", undefined, 4]]],
 ];
-function seedPassports(id: (key: string) => number, seen: readonly number[]): void {
-  const db = getDb();
-  const page = db.prepare("INSERT INTO passport_pages (card_id, kind, at, show_name, timezone, booth, from_name, to_name, people) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
-  for (const [key, pages] of TRAVELS) {
-    const { card_id } = db.prepare("SELECT card_id FROM show_cards WHERE id = ?").get(id(key)) as { card_id: number };
-    for (const [ago, show, booth, who, to, people = 0] of pages) {
-      const move = to !== undefined;
-      page.run(card_id, move ? "move" : "show", move ? `${day(-ago)}T19:00:00.000Z` : day(-ago), show, SHOW_TIMEZONE, booth, who, to ?? "", people);
-    }
-    const most = Math.max(...pages.map((p) => p[5] ?? 0));
-    for (const person of seen.slice(0, most)) db.prepare("INSERT OR IGNORE INTO passport_visitors (card_id, user_id) VALUES (?, ?)").run(card_id, person);
-  }
-}
-
 const GRADERS = new Set(["PSA", "BGS", "CGC", "SGC"]);
 function categoryFor(source: CardSource, row: Row): string {
   if (source === "collectr" || source === "rarecandy") return "Pokemon";
@@ -430,249 +389,528 @@ function demoHall(): FloorMap {
   };
 }
 
-export const DEMO_EMAIL_DOMAIN = "@showswap.test";
-const ORGANIZER_EMAIL = `organizer${DEMO_EMAIL_DOMAIN}`;
+// ---------------------------------------------------------------- the pieces
 
-/** Wipes every table, then writes the demo data. Every demo account gets the password `password()` returns for it. */
-export function seedDemo(password: () => string): void {
-  const db = getDb();
-  db.transaction(() => {
-    for (const t of ["show_asks", "trades", "notifications", "wants", "messages", "threads", "reservations", "show_cards", "show_vendors", "list_cards", "lists", "handovers", "cards", "shows", "sessions", "users"]) {
-      db.prepare(`DELETE FROM ${t}`).run();
+/** The vendors at the live show. A card there is written "<index>:<card name>:<variant>" or "...:<set>", e.g. "0:Lugia:Holo 1st Edition". */
+const VENDORS: { user: string; name: string; bio: string; source: CardSource; rows: Row[]; booth: string; later: string | null; blurb: string }[] = [
+  { user: "vintage", name: "Vintage Vault", bio: "WOTC-era Pokemon: Base through Neo, e-Series and Gold Stars. Slabs and clean raw.",
+    source: "collectr", rows: VINTAGE, booth: "A12", later: "A04", blurb: "Vintage Pokemon, 1999 to 2007. Ask about the binder behind the table." },
+  { user: "modern", name: "Paldea Pulls", bio: "Modern Pokemon singles: alt arts, SIRs and fresh PSA 10s.",
+    source: "rarecandy", rows: MODERN, booth: "B07", later: null, blurb: "Sword & Shield and Scarlet & Violet chase cards. Trades welcome." },
+  { user: "hoops", name: "Hardwood Slabs", bio: "Basketball only. Prizm silvers, Detroit rookies and a few grails.",
+    source: "alt", rows: HOOPS, booth: "C03", later: "B11", blurb: "Graded basketball, heavy on Pistons. Big cards stay behind the case." },
+  { user: "gridiron", name: "Diamond & Gridiron", bio: "Football and baseball rookies, modern and vintage.",
+    source: "cardladder", rows: GRIDIRON, booth: "D21", later: "C16", blurb: "Lions, Tigers and QBs. Rookie cards from 1976 to today." },
+];
+/** A card at the live show by its key. */
+function liveCard(d: Demo, key: string): { id: number; card: number } {
+  const [vendor, name, variant, set] = key.split(":");
+  return d.at(d.live, VENDORS[Number(vendor)].user, name, variant, set);
+}
+/** A vendor's card that was added to the lists above after the demo first went out: into the collection, and the live case if it has a place there. */
+function lateCard(d: Demo, vendor: number, name: string, set: string): void {
+  const v = VENDORS[vendor];
+  const i = v.rows.findIndex((r) => r[0] === name && r[1] === set);
+  const ids = d.cards(d.user(v.user), v.source, [toImported(v.source, v.rows[i], i)]);
+  const where = v.rows[i][8];
+  if (where && where !== "-") d.put(d.user(v.user), d.live.id, ids, where);
+}
+
+/** What the demo first went out with: accounts, both shows, collections, cases, holds and messages. The only piece that makes the shows. */
+function core(d: Demo): void {
+  const organizer = d.account("organizer", "Great Lakes Card Shows", "We run monthly card shows across Michigan.");
+  const fan = d.account("fan", "Casey Collector", "Chasing vintage holos and Pistons rookies.");
+  const [vintage, modern, hoops, gridiron] = VENDORS.map((v) => d.account(v.user, v.name, v.bio));
+
+  const live = createShow(organizer, {
+    name: LIVE_SHOW.name, venue: "Suburban Collection Showplace", city: "Novi", region: "MI",
+    starts_on: day(LIVE_SHOW.start), ends_on: day(LIVE_SHOW.end), timezone: SHOW_TIMEZONE,
+    description: "350 tables of sports, Pokemon and TCG. ShowSwap is on: search every vendor's case, including what is behind the table.",
+  });
+  const upcoming = createShow(organizer, {
+    name: UPCOMING_SHOW.name, venue: "DeVos Place", city: "Grand Rapids", region: "MI",
+    starts_on: day(UPCOMING_SHOW.start), ends_on: day(UPCOMING_SHOW.end), timezone: SHOW_TIMEZONE,
+    description: "Two days, 200 vendors. Vendors are posting their cases early, so reserve what you want to see before you arrive.",
+  });
+
+  VENDORS.forEach((v, vi) => {
+    const user = d.user(v.user);
+    const { cardIds } = saveImport(user, v.source, v.rows.map((r, i) => toImported(v.source, r, i)));
+
+    // Reusable lists
+    const bring = cardIds.filter((_, i) => v.rows[i][8] !== "-" && v.rows[i][8] !== O);
+    const showBox = createList(user, "Everything I bring to shows", bring);
+    createList(user, "Personal collection", cardIds.filter((_, i) => v.rows[i][7] === "pc"));
+    if (vi === 0) createList(user, "Trade bait", cardIds.filter((_, i) => v.rows[i][7] === "for_trade" || v.rows[i][7] === "sale_or_trade"));
+
+    // Live show: every card with a location
+    const reg = registerForShow(user, live.id, v.booth, v.blurb);
+    for (const loc of [F, B, O]) addCardsToCase(user, live.id, cardIds.filter((_, i) => v.rows[i][8] === loc), loc);
+    const entries = getCase(reg.id);
+    for (const status of ["sold", "traded"] as const) {
+      bulkUpdateCase(user, entries.filter((e) => v.rows[cardIds.indexOf(e.id)][9] === status).map((e) => e.show_card_id), { status });
     }
 
-    const mk = (email: string, name: string, bio: string) => createUser({ email, name, bio, password: password() });
-    const organizer = mk(ORGANIZER_EMAIL, "Great Lakes Card Shows", "We run monthly card shows across Michigan.");
-    const fan = mk("fan@showswap.test", "Casey Collector", "Chasing vintage holos and Pistons rookies.");
-    const vendors = [
-      { user: mk("vintage@showswap.test", "Vintage Vault", "WOTC-era Pokemon: Base through Neo, e-Series and Gold Stars. Slabs and clean raw."),
-        source: "collectr" as CardSource, rows: VINTAGE, booth: "A12", blurb: "Vintage Pokemon, 1999 to 2007. Ask about the binder behind the table." },
-      { user: mk("modern@showswap.test", "Paldea Pulls", "Modern Pokemon singles: alt arts, SIRs and fresh PSA 10s."),
-        source: "rarecandy" as CardSource, rows: MODERN, booth: "B07", blurb: "Sword & Shield and Scarlet & Violet chase cards. Trades welcome." },
-      { user: mk("hoops@showswap.test", "Hardwood Slabs", "Basketball only. Prizm silvers, Detroit rookies and a few grails."),
-        source: "alt" as CardSource, rows: HOOPS, booth: "C03", blurb: "Graded basketball, heavy on Pistons. Big cards stay behind the case." },
-      { user: mk("gridiron@showswap.test", "Diamond & Gridiron", "Football and baseball rookies, modern and vintage."),
-        source: "cardladder" as CardSource, rows: GRIDIRON, booth: "D21", blurb: "Lions, Tigers and QBs. Rookie cards from 1976 to today." },
-    ];
+    // Upcoming show: three vendors have posted their case early by applying their list.
+    if (v.later !== null) {
+      registerForShow(user, upcoming.id, v.later, v.blurb);
+      applyListToCase(user, upcoming.id, showBox.id, F);
+      addCardsToCase(user, upcoming.id, cardIds.filter((_, i) => v.rows[i][8] === O), O);
+    }
+  });
 
-    const live = createShow(organizer.id, {
-      name: LIVE_SHOW.name, venue: "Suburban Collection Showplace", city: "Novi", region: "MI",
-      starts_on: day(LIVE_SHOW.start), ends_on: day(LIVE_SHOW.end), timezone: SHOW_TIMEZONE,
-      description: "350 tables of sports, Pokemon and TCG. ShowSwap is on: search every vendor's case, including what is behind the table.",
-    });
-    const upcoming = createShow(organizer.id, {
-      name: UPCOMING_SHOW.name, venue: "DeVos Place", city: "Grand Rapids", region: "MI",
-      starts_on: day(UPCOMING_SHOW.start), ends_on: day(UPCOMING_SHOW.end), timezone: SHOW_TIMEZONE,
-      description: "Two days, 200 vendors. Vendors are posting their cases early, so reserve what you want to see before you arrive.",
-    });
+  // Reservations in every state
+  const id = (key: string) => liveCard(d, key).id;
+  const zard = id("0:Charizard:Holo Unlimited");
+  confirmReservation(vintage, requestReservation(fan, zard, "Would love to look at the centering in hand.", "Today around 2pm").id);
+  requestReservation(fan, id("2:Cade Cunningham:Silver"), "Is this the one from your Instagram story?", "Tomorrow morning");
+  declineReservation(gridiron, requestReservation(modern, id("3:Lamar Jackson:Silver"), "Can you hold it until Sunday?", "Sunday").id);
+  const griffey = requestReservation(fan, id("3:Ken Griffey Jr.:Star Rookie"), "Cash in hand.", "Today 11am");
+  confirmReservation(gridiron, griffey.id);
+  completeReservation(gridiron, griffey.id, "sold");
+  cancelReservation(fan, requestReservation(fan, id("1:Pikachu ex:Special Illustration Rare"), "", "This afternoon").id);
+  confirmReservation(hoops, requestReservation(gridiron, id("2:Victor Wembanyama:Silver"), "Trade for the Ohtani refractor?", "After lunch").id);
+  requestReservation(modern, id("0:Lugia:Holo 1st Edition"), "Not trying to buy it, just want to see a 1st Ed Lugia in person!", "Whenever you have a minute");
 
-    const north = mk("north@showswap.test", "Blue Line Cards", "Hockey, from O-Pee-Chee to Young Guns.");
-
-    // Want lists come before the cases are filled, so filling them sends the alerts the way it does for real.
-    createWant(fan.id, { query: "michael jordan fleer", form: "graded" });
-    createWant(fan.id, { query: "tarik skubal refractor" });
-    createWant(fan.id, { query: "cade cunningham", show_id: live.id });
-    createWant(fan.id, { query: "charizard base set", min_grade: 8 });
-    setWantPaused(fan.id, createWant(fan.id, { query: "neo genesis typhlosion" }).id, true);
-    for (const v of vendors.slice(1)) createWant(v.user.id, { query: "charizard base set" });
-    createWant(vendors[0].user.id, { query: "umbreon", form: "graded", min_grade: 9 });
-    createWant(vendors[3].user.id, { query: "wembanyama prizm" });
-
-    // Only the live show has a floor map: the other one shows what a show looks like without it.
-    saveShowMap(organizer.id, live.id, demoHall());
-
-    // showCardId lookup for the live show: "<vendor index>:<card name>:<variant>"
-    const liveIds = new Map<string, number>();
-
-    vendors.forEach((v, vi) => {
-      const { cardIds } = saveImport(v.user.id, v.source, v.rows.map((r, i) => toImported(v.source, r, i)));
-
-      // Reusable lists
-      const bring = cardIds.filter((_, i) => v.rows[i][8] !== "-" && v.rows[i][8] !== O);
-      const showBox = createList(v.user.id, "Everything I bring to shows", bring);
-      createList(v.user.id, "Personal collection", cardIds.filter((_, i) => v.rows[i][7] === "pc"));
-      if (vi === 0) createList(v.user.id, "Trade bait", cardIds.filter((_, i) => v.rows[i][7] === "for_trade" || v.rows[i][7] === "sale_or_trade"));
-
-      // Live show: every card with a location
-      const reg = registerForShow(v.user.id, live.id, v.booth, v.blurb);
-      for (const loc of [F, B, O]) {
-        addCardsToCase(v.user.id, live.id, cardIds.filter((_, i) => v.rows[i][8] === loc), loc);
-      }
-      const entries = getCase(reg.id);
-      for (const e of entries) liveIds.set(`${vi}:${e.name}:${e.variant}`, e.show_card_id);
-      for (const status of ["sold", "traded"] as const) {
-        const ids = entries
-          .filter((e) => v.rows[cardIds.indexOf(e.id)][9] === status)
-          .map((e) => e.show_card_id);
-        bulkUpdateCase(v.user.id, ids, { status });
-      }
-
-      // Upcoming show: three vendors have posted their case early by applying their list.
-      if (vi !== 1) {
-        registerForShow(v.user.id, upcoming.id, ["A04", "", "B11", "C16"][vi], v.blurb);
-        applyListToCase(v.user.id, upcoming.id, showBox.id, F);
-        addCardsToCase(v.user.id, upcoming.id, cardIds.filter((_, i) => v.rows[i][8] === O), O);
-      }
-    });
-
-    const northCards = saveImport(north.id, "generic", NORTH.map((r, i) => ({ ...toImported("generic", r, i), category: "Hockey" }))).cardIds;
-    registerForShow(north.id, upcoming.id, "D02", north.bio);
-    addCardsToCase(north.id, upcoming.id, northCards, F);
-
-    const loose = (vendor: number, cards: Loose[], shows: number[]) => {
-      const ids = saveImport(vendor, "generic", cards.map((c, i) => ({ ...toImported("generic", baseRow(c, "for_sale"), 500 + i), category: "Pokemon" }))).cardIds;
-      for (const show of shows) for (const at of [F, B, O]) addCardsToCase(vendor, show, ids.filter((_, i) => cards[i][3] === at), at);
-    };
-    loose(vendors[0].user.id, VINTAGE_BINDER, [live.id, upcoming.id]);
-    loose(vendors[1].user.id, MODERN_BINDER, [live.id]);
-    loose(vendors[3].user.id, GRIDIRON_BINDER, [live.id, upcoming.id]);
-
-    // Once the cases are full, so each search finds what it would really find. Two people asked to be told.
-    seedAsks(live.id);
-    tellMe(fan.id, "lugia aquapolis", live.id);
-    tellMe(vendors[1].user.id, "aquapolis lugia", live.id);
-
-    // Alerts from the live show's cases have been read; the ones from the upcoming show are new.
-    db.prepare("UPDATE notifications SET read_at = created_at WHERE dedupe_key LIKE ?").run(`%:show:${live.id}:%`);
-
-    const id = (key: string): number => {
-      const found = liveIds.get(key);
-      if (!found) throw new Error(`seed: no live show card for ${key}`);
-      return found;
-    };
-    const [vintage, modern, hoops, gridiron] = vendors.map((v) => v.user);
-
-    // Reservations in every state
-    const zard = id("0:Charizard:Holo Unlimited");
-    const r1 = requestReservation(fan.id, zard, "Would love to look at the centering in hand.", "Today around 2pm");
-    confirmReservation(vintage.id, r1.id);
-
-    const cade = id("2:Cade Cunningham:Silver");
-    requestReservation(fan.id, cade, "Is this the one from your Instagram story?", "Tomorrow morning");
-
-    const lamar = id("3:Lamar Jackson:Silver");
-    const r3 = requestReservation(modern.id, lamar, "Can you hold it until Sunday?", "Sunday");
-    declineReservation(gridiron.id, r3.id);
-
-    const griffey = id("3:Ken Griffey Jr.:Star Rookie");
-    const r4 = requestReservation(fan.id, griffey, "Cash in hand.", "Today 11am");
-    confirmReservation(gridiron.id, r4.id);
-    completeReservation(gridiron.id, r4.id, "sold");
-
-    const pika = id("1:Pikachu ex:Special Illustration Rare");
-    const r5 = requestReservation(fan.id, pika, "", "This afternoon");
-    cancelReservation(fan.id, r5.id);
-
-    const wemby = id("2:Victor Wembanyama:Silver");
-    const r6 = requestReservation(gridiron.id, wemby, "Trade for the Ohtani refractor?", "After lunch");
-    confirmReservation(hoops.id, r6.id);
-
-    const lugia = id("0:Lugia:Holo 1st Edition");
-    requestReservation(modern.id, lugia, "Not trying to buy it, just want to see a 1st Ed Lugia in person!", "Whenever you have a minute");
-
-    // Two message threads
-    const t1 = getOrCreateThread(fan.id, vintage.id, { showCardId: zard });
-    sendMessage(fan.id, t1.id, "Hi! Is the PSA 9 Charizard still available? I see it going for around $2,250.");
-    sendMessage(vintage.id, t1.id, "Still here. Come by the booth and we can talk numbers. I'm also open to trades for Neo holos.");
-    sendMessage(fan.id, t1.id, "I have a PSA 8 Neo Genesis Typhlosion I could bring. Reserved it, see you around 2.");
-    sendMessage(vintage.id, t1.id, "Perfect, it's held for you at booth A12. Bring the Typhlosion.");
-
-    const t2 = getOrCreateThread(fan.id, hoops.id, { showCardId: id("2:Cade Cunningham:Rookie Patch Auto /99") });
-    sendMessage(fan.id, t2.id, "I know the Cade RPA is PC and not at the show, but would you ever move it? Could I at least see it sometime?");
-    sendMessage(fan.id, t2.id, "Also interested in the Silver Prizm you have on the floor.");
-
-    // The attendee's own collection: private, except for what goes into a trade proposal.
-    const { cardIds: own } = saveImport(fan.id, "collectr", FAN.map((r, i) => toImported("collectr", r, i)));
-    const [typhlosion, feraligatr, moonbreon, slowking] = own;
-
-    // Two sets on the go: one whose cards say how big it is, one where the attendee typed it. Hitmonchan is already in the collection.
-    saveImport(fan.id, "generic", [
-      ...BASE_SET.flatMap((_, i) => (FAN_HOLES.has(i + 1) || i + 1 === 7 ? [] : [{ ...toImported("generic", baseRow([i + 1, i % 3 ? "NM" : "LP", 0], "pc"), 600 + i), category: "Pokemon", notes: "" }])),
-      ...FAN_SCORE.map((r, i) => ({ ...toImported("generic", r, 800 + i), category: "Football", notes: "" })),
-    ]);
-    storeSetList("pokemon:base set", { name: "Base Set", official: 102, cards: Object.fromEntries(BASE_SET.map((name, i) => [String(i + 1), name])) });
-    startSet(fan.id, "pokemon:base set");
-    updateSet(fan.id, startSet(fan.id, "football:1989:score").id, { checklist: "1-330" });
-    // Enough other people build Base Set for the vendors to hear that somebody is missing their cards.
-    for (const v of vendors.slice(1)) startSet(v.user.id, "pokemon:base set");
-
-    // One trade in each open state: a counter-offer for the attendee to answer, an agreed one, and one for a vendor to answer.
-    const offer = proposeTrade(fan.id, {
-      threadId: t1.id, attendeeCards: [typhlosion, slowking], vendorCards: [id("0:Umbreon:Holo Unlimited")],
-      note: "Here is the Typhlosion. Slowking has a small nick on the back, top left.",
-    });
-    counterTrade(vintage.id, offer.id, {
-      attendeeCards: [typhlosion, slowking], vendorCards: [id("0:Vaporeon:Holo 1st Edition"), id("0:Mewtwo:Holo Unlimited")],
-      note: "Umbreon is a bit of a jump for those two. How about this instead?",
-    });
-    const agreed = proposeTrade(fan.id, { attendeeCards: [moonbreon], vendorCards: [id("1:Magikarp:Illustration Rare")], note: "Pack fresh, straight to a sleeve." });
-    acceptTrade(modern.id, agreed.id);
-    // The attendee's walk is worked out from all of the above. These were added while browsing.
-    addToWalk(fan.id, lugia);
-    addToWalk(fan.id, id("3:Barry Sanders:Rookie"));
-    proposeTrade(fan.id, { attendeeCards: [feraligatr], vendorCards: [id("2:Victor Wembanyama:Refractor")], note: "Moving out of Neo and into rookies." });
-
-    // Trade loops. Cards are marked first and wants written after, so nobody starts with an alert about their own demo.
-    const sam = mk("sam@showswap.test", "Sam Sorter", "Lions first, then everything else.");
-    const samCards = saveImport(sam.id, "cardladder", SAM.map((r, i) => toImported("cardladder", r, i))).cardIds;
-    saveLoopOffers(sam.id, live.id, samCards);
-    saveLoopOffers(fan.id, live.id, own.filter((_, i) => ["Jolteon", "Feraligatr", "Ampharos"].includes(FAN[i][0])));
-    for (const [who, query] of [
-      [vintage, "jolteon jungle"], [modern, "vaporeon jungle"], [fan, "ho-oh alternate art"],
-      [sam, "feraligatr neo genesis"], [gridiron, "calvin johnson topps chrome"], [fan, "barry sanders score"],
-      [vintage, "ampharos neo genesis"], [fan, "mewtwo base set"],
-    ] as const) createWant(who.id, { query, show_id: live.id });
-    const loopFor = (userId: number, get: string) => {
-      const l = loopBoard(userId, live.id).found.find((f) => f.people[f.people.length - 1].gives.name === get);
-      if (!l) throw new Error(`seed: no trade loop that gets ${get}`);
-      return l.key;
-    };
-    // Casey's yes is the only one missing here, and here Diamond & Gridiron's.
-    const ready = loopFor(fan.id, "Ho-Oh V");
-    joinLoop(vintage.id, live.id, ready);
-    joinLoop(modern.id, live.id, ready);
-    const waiting = joinLoop(fan.id, live.id, loopFor(fan.id, "Barry Sanders"));
-    acceptLoop(sam.id, waiting.id!);
-    // Real ones run out in a few hours. A demo that did would greet most people with an empty page.
-    db.prepare("UPDATE loops SET expires_at = ?").run(new Date(Date.now() + 2 * 86_400_000).toISOString());
-    db.prepare("UPDATE notifications SET text = substr(text, 1, instr(text, ' Answer by') - 1) WHERE kind = 'loop' AND instr(text, ' Answer by') > 0").run();
-
-    // The later show's packing lists: people ask for cards that stay at home, one vendor has started packing.
-    const bringing = (vendorId: number, name: string, variant: string) => {
-      const row = db
-        .prepare(
-          `SELECT sc.id AS id, c.id AS card FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id JOIN cards c ON c.id = sc.card_id
-           WHERE sv.show_id = ? AND sv.user_id = ? AND c.name = ? AND c.variant = ? ORDER BY c.id`,
-        )
-        .get(upcoming.id, vendorId, name, variant) as { id: number; card: number };
-      return row;
-    };
-    const [firstDay, secondDay] = [day(UPCOMING_SHOW.start), day(UPCOMING_SHOW.end)];
-    const rayquaza = bringing(vintage.id, "Rayquaza", "Gold Star");
-    requestBring(gridiron.id, rayquaza.id);
-    requestBring(modern.id, rayquaza.id, { day: secondDay, time: "11:00" });
-    requestBring(fan.id, rayquaza.id, { day: firstDay, time: "14:00" });
-    requestBring(hoops.id, bringing(vintage.id, "Crystal Charizard", "Crystal Holo").id, { day: firstDay });
-    confirmReservation(vintage.id, requestReservation(fan.id, bringing(vintage.id, "Gengar", "Holo 1st Edition").id, "First stop of the day.", "Right when doors open").id);
-    const pack = (vendorId: number, what: "floor" | "behind" | "home", cards: number[]) =>
-      applyPackTicks(vendorId, upcoming.id, cards.map((cardId, i) => ({ cardId, do: what, device: "seed", clock: i + 1, ageMs: 0 })));
-    pack(vintage.id, "floor", [bringing(vintage.id, "Blastoise", "Holo Unlimited").card, bringing(vintage.id, "Venusaur", "Holo Unlimited").card]);
-    const curry = bringing(hoops.id, "Stephen Curry", "Rookie /999");
-    requestBring(fan.id, curry.id, { day: firstDay });
-    pack(hoops.id, "behind", [curry.card]);
-
-    seedTrail(live.id, id, fan.id, { vintage: vintage.id, modern: modern.id, hoops: hoops.id, gridiron: gridiron.id, organizer: organizer.id });
-    // Bought today, and not in the collection yet: one tap on the Reservations page.
-    createWant(fan.id, { query: "ken griffey upper deck" });
-    seedPassports(id, [fan.id, modern.id, hoops.id, gridiron.id, organizer.id]);
-
-    // The handshake: one vendor is at another's table, for the first half hour. Sign in as the attendee to be the second.
-    const vaultBooth = getRegistration(vintage.id, live.id)!.id;
-    const talk = getOverlap(modern.id, vaultBooth)!;
-    showTable(modern.id, vaultBooth, { booth: talk.here.slice(0, 4).map((c) => c.show_card_id!), bag: talk.bag.map((c) => c.card_id) });
-  })();
+  // Two message threads
+  const t1 = getOrCreateThread(fan, vintage, { showCardId: zard });
+  sendMessage(fan, t1.id, "Hi! Is the PSA 9 Charizard still available? I see it going for around $2,250.");
+  sendMessage(vintage, t1.id, "Still here. Come by the booth and we can talk numbers. I'm also open to trades for Neo holos.");
+  sendMessage(fan, t1.id, "I have a PSA 8 Neo Genesis Typhlosion I could bring. Reserved it, see you around 2.");
+  sendMessage(vintage, t1.id, "Perfect, it's held for you at booth A12. Bring the Typhlosion.");
+  const t2 = getOrCreateThread(fan, hoops, { showCardId: id("2:Cade Cunningham:Rookie Patch Auto /99") });
+  sendMessage(fan, t2.id, "I know the Cade RPA is PC and not at the show, but would you ever move it? Could I at least see it sometime?");
+  sendMessage(fan, t2.id, "Also interested in the Silver Prizm you have on the floor.");
 
   seedSourceQuotes();
+}
+
+/** Want lists, with the alerts the vendors' cases send for them. */
+function wantLists(d: Demo): void {
+  d.want("fan", { query: "michael jordan fleer", form: "graded" });
+  d.want("fan", { query: "tarik skubal refractor" });
+  d.want("fan", { query: "cade cunningham", show_id: d.live.id });
+  d.want("fan", { query: "charizard base set", min_grade: 8 });
+  d.want("fan", { query: "neo genesis typhlosion" }, true);
+  for (const v of VENDORS.slice(1)) d.want(v.user, { query: "charizard base set" });
+  d.want("vintage", { query: "umbreon", form: "graded", min_grade: 9 });
+  d.want("gridiron", { query: "wembanyama prizm" });
+  for (const v of VENDORS) for (const show of [d.live, d.upcoming]) d.alertFrom(v.user, show);
+  // Alerts from the live show's cases have been read; the ones from the upcoming show are new.
+  d.db.prepare(`UPDATE notifications SET read_at = created_at WHERE ${d.newAlerts} AND dedupe_key LIKE ?`).run(`%:show:${d.live.id}:%`);
+}
+
+/** Only the live show has a floor map: the other one shows what a show looks like without it. */
+function hallMap(d: Demo): void {
+  if (!d.has("SELECT 1 FROM show_maps WHERE show_id = ?", d.live.id)) saveShowMap(d.user("organizer"), d.live.id, demoHall());
+}
+
+/** The attendee's own collection: private, except for what goes into a trade proposal. And one trade in each open state. */
+function trades(d: Demo): void {
+  const fan = d.user("fan");
+  d.cards(fan, "collectr", FAN.map((r, i) => toImported("collectr", r, i)));
+  const mine = (name: string, set: string) => d.own("fan", name, set);
+  const theirs = (key: string) => d.untouched(liveCard(d, key).id);
+  // A counter-offer for the attendee to answer, in the conversation about the Charizard,
+  d.step(() => {
+    const thread = getOrCreateThread(fan, d.user("vintage"), { showCardId: liveCard(d, "0:Charizard:Holo Unlimited").id });
+    const give = [mine("Typhlosion", "Neo Genesis"), mine("Slowking", "Neo Genesis")];
+    const offer = proposeTrade(fan, {
+      threadId: thread.id, attendeeCards: give, vendorCards: [theirs("0:Umbreon:Holo Unlimited")],
+      note: "Here is the Typhlosion. Slowking has a small nick on the back, top left.",
+    });
+    counterTrade(d.user("vintage"), offer.id, {
+      attendeeCards: give, vendorCards: [theirs("0:Vaporeon:Holo 1st Edition"), theirs("0:Mewtwo:Holo Unlimited")],
+      note: "Umbreon is a bit of a jump for those two. How about this instead?",
+    });
+  });
+  // an agreed one,
+  d.step(() => {
+    const agreed = proposeTrade(fan, { attendeeCards: [mine("Umbreon V", "Evolving Skies")], vendorCards: [theirs("1:Magikarp:Illustration Rare")], note: "Pack fresh, straight to a sleeve." });
+    acceptTrade(d.user("modern"), agreed.id);
+  });
+  // and one for a vendor to answer.
+  d.step(() => void proposeTrade(fan, { attendeeCards: [mine("Feraligatr", "Neo Genesis")], vendorCards: [theirs("2:Victor Wembanyama:Refractor")], note: "Moving out of Neo and into rookies." }));
+}
+
+/** What the crowd asks for, and a vendor who will bring it to the next show. Needs full cases, so each search finds what it would really find. */
+function asks(d: Demo): void {
+  d.step(() => {
+    const north = d.account("north", "Blue Line Cards", "Hockey, from O-Pee-Chee to Young Guns.");
+    const cards = d.cards(north, "generic", NORTH.map((r, i) => ({ ...toImported("generic", r, i), category: "Hockey" })));
+    if (!getRegistration(north, d.upcoming.id)) registerForShow(north, d.upcoming.id, "D02", "Hockey, from O-Pee-Chee to Young Guns.");
+    d.put(north, d.upcoming.id, cards, F);
+  });
+  lateCard(d, 0, "Lugia", "Aquapolis");
+  let person = 0;
+  for (const [people, ...wordings] of ASKS) {
+    for (let i = 0; i < people; i++, person++) {
+      // Over the last six hours, busiest in the middle.
+      const minutes = 5 + ((person * 97) % 180) + ((person * 53) % 180);
+      recordAsk({ showId: d.live.id, visit: `demo-${person}`, q: wordings[i % wordings.length] }, new Date(Date.now() - minutes * 60_000));
+    }
+  }
+  // Two people asked to be told.
+  for (const [user, q] of [["fan", "lugia aquapolis"], ["modern", "aquapolis lugia"]]) {
+    d.step(() => { if (!d.has("SELECT 1 FROM wants WHERE user_id = ? AND instr(lower(query), 'aquapolis') > 0", d.user(user))) tellMe(d.user(user), q, d.live.id); });
+  }
+}
+
+/** "Finish my set": two sets on the go, and loose cards in the vendors' binders that fill some of the holes. */
+function sets(d: Demo): void {
+  const loose = (vendor: string, cards: Loose[], shows: number[]) => {
+    const user = d.user(vendor);
+    const ids = d.cards(user, "generic", cards.map((c, i) => ({ ...toImported("generic", baseRow(c, "for_sale"), 500 + i), category: "Pokemon" })));
+    for (const show of shows) d.step(() => { for (const at of [F, B, O]) d.put(user, show, ids.filter((_, i) => cards[i][3] === at), at); });
+  };
+  loose("vintage", VINTAGE_BINDER, [d.live.id, d.upcoming.id]);
+  loose("modern", MODERN_BINDER, [d.live.id]);
+  loose("gridiron", GRIDIRON_BINDER, [d.live.id, d.upcoming.id]);
+
+  // One whose cards say how big it is, one where the attendee typed it. Hitmonchan is already in the collection.
+  const fan = d.user("fan");
+  d.cards(fan, "generic", [
+    ...BASE_SET.flatMap((_, i) => (FAN_HOLES.has(i + 1) || i + 1 === 7 ? [] : [{ ...toImported("generic", baseRow([i + 1, i % 3 ? "NM" : "LP", 0], "pc"), 600 + i), category: "Pokemon", notes: "" }])),
+    ...FAN_SCORE.map((r, i) => ({ ...toImported("generic", r, 800 + i), category: "Football", notes: "" })),
+  ]);
+  if (!d.has("SELECT 1 FROM set_lists WHERE set_key = 'pokemon:base set' AND cards <> '{}'")) {
+    storeSetList("pokemon:base set", { name: "Base Set", official: 102, cards: Object.fromEntries(BASE_SET.map((name, i) => [String(i + 1), name])) });
+  }
+  const start = (user: number, key: string, checklist?: string) =>
+    d.step(() => {
+      if (d.has("SELECT 1 FROM set_chases WHERE user_id = ? AND set_key = ?", user, key)) return;
+      const chase = startSet(user, key);
+      if (checklist) updateSet(user, chase.id, { checklist });
+    });
+  start(fan, "pokemon:base set");
+  start(fan, "football:1989:score", "1-330");
+  // Enough other people build Base Set for the vendors to hear that somebody is missing their cards.
+  for (const v of VENDORS.slice(1)) start(d.user(v.user), "pokemon:base set");
+}
+
+/** The attendee's walk is worked out from their holds, wants and trades. These two were added while browsing. */
+function walk(d: Demo): void {
+  const fan = d.user("fan");
+  for (const key of ["0:Lugia:Holo 1st Edition", "3:Barry Sanders:Rookie:Topps Traded"]) {
+    d.step(() => {
+      const { id } = liveCard(d, key);
+      if (!d.has("SELECT 1 FROM walk_cards WHERE user_id = ? AND show_card_id = ?", fan, id)) addToWalk(fan, id);
+    });
+  }
+}
+
+/** Trade loops. Cards are marked first and wants written after, so nobody starts with an alert about their own demo. */
+function loops(d: Demo): void {
+  const show = d.live.id;
+  const fan = d.user("fan");
+  const sam = d.account("sam", "Sam Sorter", "Lions first, then everything else.");
+  lateCard(d, 1, "Ho-Oh V", "Silver Tempest");
+  const samCards = d.cards(sam, "cardladder", SAM.map((r, i) => toImported("cardladder", r, i)));
+  const offer = (user: number, cards: number[]) => {
+    // Saving replaces the whole choice, so what is marked already goes in again.
+    const marked = d.db.prepare("SELECT card_id AS id FROM loop_offers WHERE user_id = ? AND show_id = ?").all(user, show) as { id: number }[];
+    saveLoopOffers(user, show, [...marked.map((m) => m.id), ...cards]);
+  };
+  d.step(() => offer(sam, samCards));
+  for (const [name, set] of [["Jolteon", "Jungle"], ["Feraligatr", "Neo Genesis"], ["Ampharos", "Neo Genesis"]]) d.step(() => offer(fan, [d.own("fan", name, set)]));
+  for (const [who, query] of [
+    ["vintage", "jolteon jungle"], ["modern", "vaporeon jungle"], ["fan", "ho-oh alternate art"],
+    ["sam", "feraligatr neo genesis"], ["gridiron", "calvin johnson topps chrome"], ["fan", "barry sanders score"],
+    ["vintage", "ampharos neo genesis"], ["fan", "mewtwo base set"],
+  ]) d.want(who, { query, show_id: show });
+
+  const theirs = (key: string) => { const c = liveCard(d, key); d.untouched(c.id); return c.card; };
+  // Casey's yes is the only one missing here,
+  d.step(() => {
+    const ready = loopKey([d.own("fan", "Jolteon", "Jungle"), theirs("0:Vaporeon:Holo 1st Edition"), theirs("1:Ho-Oh V:Alternate Art")]);
+    stayOpen(d, joinLoop(d.user("vintage"), show, ready).id!);
+    joinLoop(d.user("modern"), show, ready);
+  });
+  // and here Diamond & Gridiron's.
+  d.step(() => {
+    const waiting = joinLoop(fan, show, loopKey([d.own("fan", "Feraligatr", "Neo Genesis"), d.own("sam", "Calvin Johnson", "Topps Chrome"), theirs("3:Barry Sanders:Rookie:Score")]));
+    stayOpen(d, waiting.id!);
+    acceptLoop(sam, waiting.id!);
+  });
+}
+/** Real loops run out in a few hours. A demo that did would greet most people with an empty page. */
+function stayOpen(d: Demo, loopId: number): void {
+  d.db.prepare("UPDATE loops SET expires_at = ? WHERE id = ?").run(new Date(Date.now() + 2 * 86_400_000).toISOString(), loopId);
+  d.db.prepare("UPDATE notifications SET text = substr(text, 1, instr(text, ' Answer by') - 1) WHERE dedupe_key = ? AND instr(text, ' Answer by') > 0").run(`loop:${loopId}:ask`);
+}
+
+/** The later show's packing lists: people ask for cards that stay at home, one vendor has started packing. */
+function packing(d: Demo): void {
+  const show = d.upcoming;
+  const card = (vendor: string, name: string, variant: string) => d.at(show, vendor, name, variant);
+  const ask = (user: string, vendor: string, name: string, variant: string, visit?: { day: string; time?: string }) =>
+    d.step(() => {
+      const { id } = card(vendor, name, variant);
+      if (!d.has("SELECT 1 FROM bring_requests WHERE user_id = ? AND show_card_id = ?", d.user(user), id)) requestBring(d.user(user), id, visit);
+    });
+  const pack = (vendor: string, what: "floor" | "behind" | "home", ...cards: [name: string, variant: string][]) =>
+    d.step(() => {
+      const free = cards.map(([name, variant]) => card(vendor, name, variant)).filter((c) => !d.has("SELECT 1 FROM pack_marks WHERE show_card_id = ?", d.untouched(c.id)));
+      applyPackTicks(d.user(vendor), show.id, free.map((c, i) => ({ cardId: c.card, do: what, device: "seed", clock: i + 1, ageMs: 0 })));
+    });
+  ask("gridiron", "vintage", "Rayquaza", "Gold Star");
+  ask("modern", "vintage", "Rayquaza", "Gold Star", { day: show.ends_on, time: "11:00" });
+  ask("fan", "vintage", "Rayquaza", "Gold Star", { day: show.starts_on, time: "14:00" });
+  ask("hoops", "vintage", "Crystal Charizard", "Crystal Holo", { day: show.starts_on });
+  d.step(() => {
+    const { id } = card("vintage", "Gengar", "Holo 1st Edition");
+    confirmReservation(d.user("vintage"), requestReservation(d.user("fan"), d.untouched(id), "First stop of the day.", "Right when doors open").id);
+  });
+  pack("vintage", "floor", ["Blastoise", "Holo Unlimited"], ["Venusaur", "Holo Unlimited"]);
+  ask("fan", "hoops", "Stephen Curry", "Rookie /999", { day: show.starts_on });
+  pack("hoops", "behind", ["Stephen Curry", "Rookie /999"]);
+}
+
+/** The PC trail: stories on placards, and stamps for having seen the cards. */
+function trail(d: Demo): void {
+  const owner = (key: string) => d.user(VENDORS[Number(key[0])].user);
+  for (const [key, story] of STORIES) {
+    d.step(() => {
+      const { card } = liveCard(d, key);
+      if (!d.has("SELECT 1 FROM card_stories WHERE card_id = ?", card)) setStory(owner(key), card, story);
+    });
+  }
+  // Collected the way it is done at the table: the code of the moment, from the owner's own screen.
+  const at = new Date();
+  const see = (key: string, ...people: string[]) =>
+    d.step(() => {
+      const { id } = liveCard(d, key);
+      const { code } = stampCode(owner(key), id, at);
+      for (const person of people) stampWithCode(d.user(person), { showCardId: id }, code, at);
+    });
+  see("0:Lugia:Holo 1st Edition", "modern", "hoops", "gridiron", "organizer");
+  see("0:Charizard:Holo 1st Edition Shadowless", "modern");
+  see("1:Umbreon ex:Special Illustration Rare", "fan", "hoops");
+  see("3:Tom Brady:Rookie", "fan");
+  // The attendee's log goes back further than the shows listed here.
+  const before = d.db.prepare(
+    `INSERT INTO stamps (user_id, show_id, seen_at, show_name, vendor_name, booth, name, category, set_name, card_number, year, variant, grader, grade)
+     VALUES (?, NULL, ?, 'Ann Arbor Card Fair', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  );
+  const then = (minutes: number) => new Date(at.getTime() - 63 * 86_400_000 + minutes * 60_000).toISOString();
+  const fan = d.user("fan");
+  before.run(fan, then(0), "Blue Line Cards", "7", "Wayne Gretzky", "Hockey", "O-Pee-Chee", "18", 1979, "Rookie", "PSA", "5");
+  before.run(fan, then(25), "Vintage Vault", "12", "Umbreon", "Pokemon", "POP Series 5", "17/17", 2007, "Gold Star", "PSA", "9");
+  before.run(fan, then(70), "Hardwood Slabs", "31", "Stephen Curry", "Basketball", "Topps Chrome", "101", 2009, "Rookie /999", "BGS", "9.5");
+}
+
+/** Cards that have been places (TRAVELS), and one bought today that is not in the collection yet: one tap on the Reservations page. */
+function passports(d: Demo): void {
+  d.want("fan", { query: "ken griffey upper deck" });
+  const seen = ["fan", "modern", "hoops", "gridiron", "organizer"].map((u) => d.user(u));
+  const page = d.db.prepare("INSERT INTO passport_pages (card_id, kind, at, show_name, timezone, booth, from_name, to_name, people) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
+  for (const [key, pages] of TRAVELS) {
+    d.step(() => {
+      const { card } = liveCard(d, key);
+      if (d.has("SELECT 1 FROM passport_pages WHERE card_id = ?", card)) return;
+      for (const [ago, show, booth, who, to, people = 0] of pages) {
+        const move = to !== undefined;
+        page.run(card, move ? "move" : "show", move ? `${day(-ago)}T19:00:00.000Z` : day(-ago), show, SHOW_TIMEZONE, booth, who, to ?? "", people);
+      }
+      const most = Math.max(...pages.map((p) => p[5] ?? 0));
+      for (const person of seen.slice(0, most)) d.db.prepare("INSERT OR IGNORE INTO passport_visitors (card_id, user_id) VALUES (?, ?)").run(card, person);
+    });
+  }
+}
+
+/** The handshake: one vendor is at another's table, for the first half hour. Sign in as the attendee to be the second. */
+function handshake(d: Demo): void {
+  d.step(() => {
+    const modern = d.user("modern");
+    const booth = getRegistration(d.user("vintage"), d.live.id);
+    if (!booth || d.has("SELECT 1 FROM handshakes WHERE visitor_id = ?", modern)) return;
+    const talk = getOverlap(modern, booth.id)!;
+    showTable(modern, booth.id, { booth: talk.here.slice(0, 4).map((c) => c.show_card_id!), bag: talk.bag.map((c) => c.card_id) });
+  });
+}
+
+/**
+ * What the crowd of the later show is after: people who come for it, with their want lists there, and what has been searched for.
+ * Most of it is in a case at the live show today, so a vendor who is at both has something to buy.
+ */
+const CROWD: [user: string, name: string, wants: string[]][] = [
+  ["robin", "Robin V.", ["umbreon vmax evolving skies", "giratina lost origin", "paul skenes", "lugia silver tempest"]],
+  ["jo", "Jo L.", ["umbreon vmax", "giratina v alternate", "kobe bryant topps chrome", "rayquaza vmax"]],
+  ["marcus", "Marcus T.", ["umbreon evolving skies alternate", "paul skenes topps chrome", "kobe topps chrome rookie", "erikas invitation"]],
+  ["priya", "Priya N.", ["umbreon vmax alternate", "giratina alternate art", "lugia v silver tempest", "erikas invitation 151"]],
+  ["dale", "Dale K.", ["kobe bryant 1996 topps", "paul skenes update", "rayquaza vmax evolving", "iono paldea"]],
+  ["wren", "Wren A.", ["umbreon vmax 215", "rayquaza vmax alternate", "lugia v alternate", "iono", "kobe topps chrome"]],
+];
+const LATER_ASKS: typeof ASKS = [
+  [5, "umbreon vmax", "umbreon vmax evolving skies"],
+  [7, "giratina lost origin", "giratina v alternate art"],
+  [5, "iono"],
+  [4, "magikarp paldea evolved"],
+  [6, "connor bedard young guns"],
+  [2, "gengar fusion strike"],
+];
+/** The next show's shopping list: what people there want, and two cards their vendors leave at home. */
+function nextCrowd(d: Demo): void {
+  const show = d.upcoming;
+  for (const [user, name, wants] of CROWD) {
+    d.step(() => {
+      d.account(user, name, "");
+      for (const query of wants) d.want(user, { query, show_id: show.id });
+    });
+  }
+  let person = 0;
+  for (const [people, ...wordings] of LATER_ASKS) {
+    for (let i = 0; i < people; i++, person++) {
+      recordAsk({ showId: show.id, visit: `demo-later-${person}`, q: wordings[i % wordings.length] }, new Date(Date.now() - (5 + ((person * 97) % 350)) * 60_000));
+    }
+  }
+  for (const [vendor, name, variant] of [["hoops", "Kobe Bryant", "Base Rookie"], ["gridiron", "Paul Skenes", "Rookie Debut Patch Refractor"]]) {
+    d.step(() => bulkUpdateCase(d.user(vendor), [d.untouched(d.at(show, vendor, name, variant).id)], { location: O }));
+  }
+}
+
+/**
+ * The last call. Three vendors have named cards, some of them for the attendee; Vintage Vault has not yet, so its list can be seen
+ * ready picked: cards that came home from an earlier show, and boxes nobody wants to carry. The live show's doors are always about
+ * an hour from closing (show_hours.demo), because people look at the demo at any hour.
+ */
+function lastCall(d: Demo): void {
+  const show = d.live;
+  const hours = d.db.prepare("INSERT OR IGNORE INTO show_hours (show_id, day_no, opens, closes, demo) VALUES (?, ?, ?, ?, ?)");
+  for (const [id, demo] of [[show.id, 1], [d.upcoming.id, 0]]) {
+    hours.run(id, 0, 10 * 60, 17 * 60, demo);
+    hours.run(id, 1, 10 * 60, 16 * 60, demo);
+  }
+
+  const vintage = d.user("vintage");
+  d.step(() => {
+    const bulk = (name: string, set_name: string, quantity: number, key: string): ImportedCard => ({
+      name, set_name, card_number: "", year: 1999, variant: "", category: "Pokemon", condition: "LP", grader: "", grade: "", cert_number: "", quantity,
+      market_cents: null, image_url: "", notes: "", intent: "sale_or_trade", external_id: key, dedupe_key: `demo-bulk:${key}`,
+    });
+    d.put(vintage, show.id, d.cards(vintage, "collectr", [bulk("Bulk box of commons", "Jungle and Fossil", 1, "commons"), bulk("Energy card stack", "Base Set", 12, "energy")]), F);
+  });
+  // Fairs from before ShowSwap, so they are in the passports only.
+  const page = d.db.prepare("INSERT INTO passport_pages (card_id, kind, at, show_name, timezone, booth, from_name) VALUES (?, 'show', ?, ?, ?, ?, 'Vintage Vault')");
+  for (const [name, variant, fairs] of [["Dragonite", "Holo Unlimited", 2], ["Dark Blastoise", "Holo Unlimited", 2], ["Gyarados", "Holo Unlimited", 1], ["Ancient Mew", "Holo", 1]] as const) {
+    if (!d.has("SELECT 1 FROM demo_pieces WHERE key = 'passports'")) break;
+    d.step(() => {
+      const { card } = d.at(show, "vintage", name, variant);
+      if (d.has("SELECT 1 FROM passport_pages WHERE card_id = ?", card)) return;
+      page.run(card, day(-63), "Ann Arbor Card Fair", SHOW_TIMEZONE, "12");
+      if (fairs > 1) page.run(card, day(-35), "Dearborn Card Night", SHOW_TIMEZONE, "5");
+    });
+  }
+
+  const calls: [vendor: string, cards: [name: string, variant: string, set?: string][]][] = [
+    ["hoops", [["Michael Jordan", "Sticker"], ["Kobe Bryant", "Rookie"], ["Jalen Duren", "Silver"]]],
+    ["modern", [["Bulbasaur", "Unlimited", "Base Set"], ["Charmander", "Unlimited", "Base Set"], ["Gengar VMAX", "Alternate Art Secret"], ["Mew ex", "Hyper Rare Gold"]]],
+    ["gridiron", [["Charmeleon", "Unlimited", "Base Set"], ["Wartortle", "Unlimited", "Base Set"], ["Barry Sanders", "Rookie", "Score"]]],
+  ];
+  for (const [vendor, cards] of calls) d.step(() => { saveLastCall(d.user(vendor), show.id, cards.map(([name, variant, set]) => d.at(show, vendor, name, variant, set).id)); });
+  for (const [vendor, name, variant] of [["modern", "Gengar VMAX", "Alternate Art Secret"], ["hoops", "Kobe Bryant", "Rookie"], ["vintage", "Mewtwo", "Holo Unlimited"]]) {
+    d.step(() => { recordLook(d.user("fan"), d.at(show, vendor, name, variant).id); });
+  }
+}
+
+interface Piece {
+  /** Never reused and never renamed: it is what databases remember. */
+  key: string;
+  add(d: Demo): void;
+  /** Only on pieces older than this list: the release they came with, see releaseOf(). Leave it out for a new piece. */
+  release?: number;
+  /** The live show moves forward by `days`: move the dates that belong to it. For everybody's rows at the show, visitors' too. */
+  roll?(live: Show, upcoming: Show | undefined, days: number): void;
+}
+
+const shift = "strftime('%Y-%m-%dT%H:%M:%fZ', ";
+/** In the order they run: a piece may count on everything above it. ADD NEW ONES AT THE END. */
+const PIECES: Piece[] = [
+  { key: "core", release: 0, add: core },
+  { key: "wants", release: 1, add: wantLists },
+  { key: "hall-map", release: 1, add: hallMap },
+  { key: "trades", release: 1, add: trades },
+  {
+    key: "asks", release: 2, add: asks,
+    // What people asked stays in the past.
+    roll(live, _upcoming, days) {
+      const move = getDb().prepare(`UPDATE show_asks SET asked_at = ${shift}asked_at, ?) WHERE show_id = ? AND asked_at > ?`);
+      move.run(`+${days} days`, live.id, "");
+      move.run("-1 days", live.id, new Date().toISOString());
+    },
+  },
+  { key: "sets", release: 3, add: sets },
+  { key: "walk", release: 2, add: walk },
+  {
+    key: "loops", release: 3, add: loops,
+    // Answers people are waiting for, and the times agreed loops meet.
+    roll(live, _upcoming, days) {
+      getDb().prepare("UPDATE loops SET expires_at = ? WHERE show_id = ? AND status = 'open'").run(new Date(Date.now() + 2 * 86_400_000).toISOString(), live.id);
+      getDb().prepare("UPDATE loops SET meet_day = date(meet_day, ?) WHERE show_id = ? AND meet_day <> ''").run(`+${days} days`, live.id);
+    },
+  },
+  {
+    key: "packing", release: 2, add: packing,
+    // The days people said they would come.
+    roll(live, upcoming, days) {
+      getDb().prepare(
+        `UPDATE bring_requests SET visit_day = date(visit_day, ?) WHERE visit_day <> '' AND show_card_id IN
+         (SELECT sc.id FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE sv.show_id IN (?, ?))`,
+      ).run(`+${days} days`, live.id, upcoming?.id ?? 0);
+    },
+  },
+  {
+    key: "trail", release: 3, add: trail,
+    // Never past now.
+    roll(live, _upcoming, days) {
+      getDb().prepare(`UPDATE stamps SET seen_at = min(${shift}seen_at, ?), ?) WHERE show_id = ?`).run(`+${days} days`, new Date().toISOString(), live.id);
+    },
+  },
+  { key: "passports", release: 4, add: passports },
+  { key: "handshake", release: 4, add: handshake },
+  {
+    key: "next-crowd", add: nextCrowd,
+    // When cards went at the live show, or a look back at it would find nothing sold. Never past now.
+    roll(live, _upcoming, days) {
+      getDb().prepare(
+        `UPDATE show_cards SET updated_at = min(${shift}updated_at, ?), ?) WHERE status IN ('sold','traded') AND show_vendor_id IN (SELECT id FROM show_vendors WHERE show_id = ?)`,
+      ).run(`+${days} days`, new Date().toISOString(), live.id);
+    },
+  },
+  { key: "last-call", add: lastCall },
+];
+
+const remember = (key: string) => getDb().prepare("INSERT OR IGNORE INTO demo_pieces (key, at) VALUES (?, ?)").run(key, new Date().toISOString());
+
+/**
+ * Which release a demo database from before the list of pieces came from, by what only that release put in it. Visitors may have
+ * thrown away any of its content since, and what they threw away must not come back: so the whole release counts as there.
+ */
+function releaseOf(): number {
+  const db = getDb();
+  const users = demoUsers();
+  const has = (sql: string, ...params: (string | number)[]) => db.prepare(`${sql} LIMIT 1`).get(...params) !== undefined;
+  if (has("SELECT 1 FROM passport_pages WHERE show_name IN ('Novi Winter Show', 'Lansing Sports Card Show')")) return 4;
+  if (users.has(`sam${DEMO_EMAIL_DOMAIN}`)) return 3;
+  if (users.has(`north${DEMO_EMAIL_DOMAIN}`)) return 2;
+  const fan = users.get(`fan${DEMO_EMAIL_DOMAIN}`) ?? 0;
+  if (has("SELECT 1 FROM cards WHERE owner_id = ? AND source = 'collectr' AND dedupe_key GLOB 'collectr:100[0-9]'", fan) || has("SELECT 1 FROM show_maps WHERE show_id = ?", demoShow(LIVE_SHOW)?.id ?? 0)) return 1;
+  return 0;
+}
+
+/**
+ * Wipes every table, then writes the demo data. Every demo account gets the password `password()` returns for it.
+ * `pieces`: only these, for tests that need the demo as it was at some time.
+ */
+export function seedDemo(password: () => string, pieces?: (key: string) => boolean): void {
+  const db = getDb();
+  tx(() => {
+    for (const t of ["demo_pieces", "show_asks", "trades", "notifications", "wants", "messages", "threads", "reservations", "show_cards", "show_vendors", "list_cards", "lists", "handovers", "cards", "shows", "sessions", "users"]) {
+      db.prepare(`DELETE FROM ${t}`).run();
+    }
+    const d = new Demo(true, password);
+    for (const p of PIECES.filter((x) => !pieces || pieces(x.key))) { p.add(d); d.hush(); remember(p.key); }
+  });
 
   const count = (t: string) => (db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get() as { n: number }).n;
   console.log(
@@ -681,33 +919,52 @@ export function seedDemo(password: () => string): void {
   );
 }
 
+/**
+ * Give an existing demo database the pieces it does not have yet. Only ever adds, to the demo's own accounts and shows. Each piece is
+ * one transaction with the note that it is done: if it fails or the server stops, it leaves nothing behind and is tried again at the
+ * next start, and the others still run. With nothing to do it is one query. Call rollDemoShows() first: pieces expect the live show to be on.
+ * Returns the keys of the pieces that ran.
+ */
+export function topUpDemo(password: () => string): string[] {
+  const db = getDb();
+  const done = new Set((db.prepare("SELECT key FROM demo_pieces").all() as { key: string }[]).map((r) => r.key));
+  if (PIECES.every((p) => done.has(p.key)) || !demoUsers().size) return [];
+  if (!done.has("core")) {
+    // From before the list: write down what it came with. Once, before anything is added.
+    tx(() => {
+      const release = releaseOf();
+      for (const p of PIECES) if (p.release !== undefined && p.release <= release) { remember(p.key); done.add(p.key); }
+    });
+  }
+  const added: string[] = [];
+  for (const p of PIECES.filter((x) => !done.has(x.key))) {
+    try {
+      tx(() => {
+        const d = new Demo(false, password);
+        p.add(d);
+        d.hush();
+        remember(p.key);
+      });
+      added.push(p.key);
+    } catch (err) {
+      console.error(`demo piece "${p.key}" was not added`, err);
+    }
+  }
+  if (added.length) console.log(`Demo data added: ${added.join(", ")}.`);
+  return added;
+}
+
 /** Once the "live" demo show is over, move both demo shows forward to the dates a fresh seed would give them. */
 export function rollDemoShows(): void {
-  const db = getDb();
-  const find = db.prepare(
-    "SELECT s.id, s.ends_on FROM shows s JOIN users u ON u.id = s.organizer_id WHERE s.name = ? AND u.email = ? ORDER BY s.id LIMIT 1",
-  );
-  const show = (name: string) => find.get(name, ORGANIZER_EMAIL) as { id: number; ends_on: string } | undefined;
-  const live = show(LIVE_SHOW.name);
+  const live = demoShow(LIVE_SHOW);
   if (!live || live.ends_on >= day(0)) return;
-  // What people asked moves along with the live show, and stays in the past.
+  const upcoming = demoShow(UPCOMING_SHOW);
   const days = Math.round((Date.parse(day(LIVE_SHOW.end)) - Date.parse(live.ends_on)) / 86_400_000);
-  const moved = "strftime('%Y-%m-%dT%H:%M:%fZ', asked_at, ?)";
-  db.prepare(`UPDATE show_asks SET asked_at = ${moved} WHERE show_id = ?`).run(`+${days} days`, live.id);
-  db.prepare(`UPDATE show_asks SET asked_at = ${moved} WHERE show_id = ? AND asked_at > ?`).run("-1 days", live.id, new Date().toISOString());
-  // So do the stamps on the PC trail, never past now.
-  db.prepare("UPDATE stamps SET seen_at = min(strftime('%Y-%m-%dT%H:%M:%fZ', seen_at, ?), ?) WHERE show_id = ?").run(`+${days} days`, new Date().toISOString(), live.id);
-  // So do answers people are waiting for, and the times agreed loops meet.
-  db.prepare("UPDATE loops SET expires_at = ? WHERE show_id = ? AND status = 'open'").run(new Date(Date.now() + 2 * 86_400_000).toISOString(), live.id);
-  db.prepare("UPDATE loops SET meet_day = date(meet_day, ?) WHERE show_id = ? AND meet_day <> ''").run(`+${days} days`, live.id);
-  // So do the days people said they would come.
-  const later = show(UPCOMING_SHOW.name);
-  db.prepare(
-    `UPDATE bring_requests SET visit_day = date(visit_day, ?) WHERE visit_day <> '' AND show_card_id IN
-     (SELECT sc.id FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE sv.show_id IN (?, ?))`,
-  ).run(`+${days} days`, live.id, later?.id ?? 0);
-  for (const s of [LIVE_SHOW, UPCOMING_SHOW]) {
-    const row = show(s.name);
-    if (row) db.prepare("UPDATE shows SET starts_on = ?, ends_on = ? WHERE id = ?").run(day(s.start), day(s.end), row.id);
-  }
+  // All or nothing: moving the dates of half the content would move it twice the next time.
+  tx(() => {
+    for (const p of PIECES) p.roll?.(live, upcoming, days);
+    const move = getDb().prepare("UPDATE shows SET starts_on = ?, ends_on = ? WHERE id = ?");
+    move.run(day(LIVE_SHOW.start), day(LIVE_SHOW.end), live.id);
+    if (upcoming) move.run(day(UPCOMING_SHOW.start), day(UPCOMING_SHOW.end), upcoming.id);
+  });
 }

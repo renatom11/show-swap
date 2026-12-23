@@ -4,6 +4,7 @@
 import { getDb } from "@/lib/db";
 import { cardTitle, nowIso, showPhase, showToday, type Clock, type ShowPhase } from "@/lib/format";
 import type { Card, CardLocation, CaseEntry, Show, ShowCardStatus } from "@/lib/types";
+import { calledThatDay } from "./called";
 import { answerBring, bringVisitors, settleBring, tellLatest, visitText, type BringVisitor } from "./bring";
 import { addCardsToCase, getCase, setLocation, setStatus } from "./case";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
@@ -40,6 +41,8 @@ export interface PackItem extends PackCard {
   back: boolean;
   /** Packing up: an agreed trade that nobody marked done. */
   open_trade: boolean;
+  /** Packing up: it was on last call today, and nobody has said it went. */
+  last_call: boolean;
 }
 /** A card of yours that is not in the case, though people at this show are hunting it. */
 export interface PackSuggestion extends PackCard { reasons: string[]; people: number }
@@ -177,6 +180,7 @@ export function packList(userId: number, showId: number, at?: Clock): PackList {
   const visitors = phase === "past" ? new Map<number, BringVisitor[]>() : bringVisitors(reg.id, today);
   const wanted = hunters(userId, show, phase);
   const marks = marksOf(reg.id);
+  const called = phase === "upcoming" ? new Set<number>() : calledThatDay(show, reg.id, at);
 
   const rows = all
     .filter((e) => e.status === "available" || e.status === "reserved")
@@ -193,6 +197,7 @@ export function packList(userId: number, showId: number, at?: Clock): PackList {
       const item: PackItem = {
         ...fields(e), show_card_id: e.show_card_id, location: e.location, status: e.status, state, group: d.group, reasons: d.reasons,
         promised: d.promised, askers: visitors.get(e.show_card_id)?.length ?? 0, waiting: d.waiting, back, open_trade: d.trade,
+        last_call: called.has(e.show_card_id),
       };
       return { item, d };
     });
@@ -336,8 +341,11 @@ function applyTick(userId: number, show: Show, showVendorId: number, tick: PackT
       if (!backDay) prev = sc.location;
       backDay = today;
       // On the last day the public case should stop sending people to an empty table. Nobody is told "staying home": they had the show.
+      // Holds, agreed trades and agreed loops stand: the card is in the box at the vendor's feet, and this page says who it is for.
       if (phase === "live" && today === show.ends_on && sc.location !== "off_site") {
         db.prepare("UPDATE bring_requests SET status = 'closed' WHERE show_card_id = ? AND status = 'coming'").run(sc.id);
+        // First, because it is what tells an agreed loop that the card is packed up and not left at home.
+        db.prepare("INSERT INTO pack_marks (show_card_id, back_day, marked_at) VALUES (?, ?, ?) ON CONFLICT (show_card_id) DO UPDATE SET back_day = excluded.back_day").run(sc.id, backDay, tapped);
         setLocation(userId, sc.id, "off_site");
       }
       break;
