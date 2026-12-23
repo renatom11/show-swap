@@ -10,8 +10,9 @@ import { SharedList } from "@/components/table/SharedList";
 import { TableWatch } from "@/components/table/TableWatch";
 import { Button, EmptyState, SubmitButton } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
+import { PullList } from "../boxes/PullList";
 import { SentOver } from "../who/SentOver";
-import { getRegistration, getShowBySlug, mySent, quietAt, sentToMe, tableNews, tablesAt } from "@/lib/data";
+import { getRegistration, getShowBySlug, myBoxes, mySent, pullAt, quietAt, sentToMe, tableNews, tablesAt } from "@/lib/data";
 import { showPhase } from "@/lib/format";
 
 export const metadata: Metadata = { title: "At your table", robots: { index: false } };
@@ -28,6 +29,7 @@ export default async function AtYourTablePage({ params, searchParams }: RoutePro
   const wanted = Number(one((await searchParams).with));
   const open = tables.find((t) => t.id === wanted) ?? tables[0];
   const sent = sentToMe(user.id, show);
+  const pull = open ? pullAt(user.id, show.id, open.case_cards.flatMap((c) => (c.show_card_id !== null && c.state !== "gone" && c.state !== "done" ? c.show_card_id : []))) : null;
   const quiet = quietAt(user.id, show.id);
   return (
     <div className="page max-w-4xl!">
@@ -48,6 +50,13 @@ export default async function AtYourTablePage({ params, searchParams }: RoutePro
         <EmptyState title="Nobody is showing you a list right now" action={<Button href={`${home}/sign`} variant="secondary">Print your booth sign</Button>}>
           When somebody scans your booth sign, ShowSwap works out which cards the two of you should talk about. If they tap “Show them”, the list appears here by itself.
         </EmptyState>
+      )}
+      {/* Folded: the phone may be turned round to the visitor, and where cards lie is for the vendor. */}
+      {pull && (
+        <details className="mt-6 border-t border-line pt-2" data-pull-fold>
+          <summary className="flex min-h-11 items-center font-bold">Where they are in your boxes</summary>
+          <PullList key={open.id} pull={pull} plan={{ ...myBoxes(user.id), who: user.id }} slug={show.slug} className="mt-2" />
+        </details>
       )}
       <SentOver sent={sent} mine={mySent(user.id, show)} showId={show.id} timezone={show.timezone} />
       <details className="mt-8 border-t border-line pt-2">

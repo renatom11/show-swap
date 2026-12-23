@@ -1,0 +1,85 @@
+// "Find it in the box": what a vendor said about their boxes, and where their cards therefore are. The working out is src/lib/boxes and
+// runs on the vendor's phone too. Kept here is only what they said, in one row for each vendor: no card has a place written down, so a
+// sale or a new card moves the others without anything being written. Nobody but the vendor reads any of it, except buyerPlace().
+import { layOut, type Layout } from "@/lib/boxes/layout";
+import { applyOp, buyerLine, cleanBoxes, type BoxOp } from "@/lib/boxes/plan";
+import type { Box, BoxCard, Place } from "@/lib/boxes/types";
+import { getDb } from "@/lib/db";
+import { cardTitle } from "@/lib/format";
+import type { CaseEntry } from "@/lib/types";
+import { lotTags } from "./lot-guard";
+import { marketValues } from "./market";
+import { assertActive } from "./standing";
+import { nowIso, tx } from "./util";
+
+export interface BoxPlan { boxes: Box[]; /** When it was last written, "" = never. */ at: string }
+
+/** The vendor's own boxes, for whichever show. */
+export function myBoxes(userId: number): BoxPlan {
+  const row = getDb().prepare("SELECT boxes, updated_at FROM box_plans WHERE user_id = ?").get(userId) as { boxes: string; updated_at: string } | undefined;
+  if (!row) return { boxes: [], at: "" };
+  try {
+    return { boxes: cleanBoxes(JSON.parse(row.boxes)), at: row.updated_at };
+  } catch {
+    return { boxes: [], at: row.updated_at };
+  }
+}
+
+/** What they did on their phone, in that order. The same thing twice is the same as once. */
+export function changeBoxes(userId: number, ops: readonly BoxOp[]): BoxPlan {
+  assertActive(userId);
+  return tx(() => {
+    const old = myBoxes(userId);
+    const boxes = cleanBoxes(ops.reduce(applyOp, old.boxes));
+    if (JSON.stringify(boxes) === JSON.stringify(old.boxes)) return old;
+    const at = nowIso();
+    getDb().prepare("INSERT INTO box_plans (user_id, boxes, updated_at) VALUES (?, ?, ?) ON CONFLICT (user_id) DO UPDATE SET boxes = excluded.boxes, updated_at = excluded.updated_at").run(userId, JSON.stringify(boxes), at);
+    return { boxes, at };
+  });
+}
+
+/** Every card of a case, as far as it matters for where it lies. */
+export function boxCards(showVendorId: number): BoxCard[] {
+  const rows = getDb()
+    .prepare(
+      `SELECT sc.id AS show_card_id, c.id AS card_id, c.name, c.category, c.set_name, c.card_number, c.year, c.grader, c.grade, c.quantity, sc.location, sc.status
+       FROM show_cards sc JOIN cards c ON c.id = sc.card_id WHERE sc.show_vendor_id = ? ORDER BY sc.id`,
+    )
+    .all(showVendorId) as Omit<BoxCard, "cents" | "lot">[];
+  const lots = lotTags(rows.map((r) => r.show_card_id)), values = marketValues(rows.map((r) => r.card_id));
+  return rows.map((r) => ({ ...r, cents: values[r.card_id]?.cents ?? null, lot: lots.has(r.show_card_id) }));
+}
+
+/** Vendor only: where their cards are at one show. Null when they have not said anything about boxes, or have no case there. */
+export function boxesAt(userId: number, showId: number): Layout | null {
+  const { boxes } = myBoxes(userId);
+  if (!boxes.length) return null;
+  const reg = getDb().prepare("SELECT id FROM show_vendors WHERE user_id = ? AND show_id = ?").get(userId, showId) as { id: number } | undefined;
+  return reg ? layOut(boxes, boxCards(reg.id)) : null;
+}
+
+/** One card to fetch: what it is, and where. */
+export interface PullItem { card_id: number; title: string; place: Place }
+export interface BoxPull { items: PullItem[]; /** In none of the boxes, and why. */ rest: { title: string; why: string }[] }
+/** Vendor only: several cards in the order in which they lie, for one pass through the boxes. Null when there is nothing to fetch from a box. */
+export function pullAt(userId: number, showId: number, showCardIds: readonly number[], read = boxesAt(userId, showId)): BoxPull | null {
+  const pull = showCardIds.length ? read?.pull(showCardIds) : undefined;
+  // What is kept aside already is not fetched again.
+  const found = pull?.found.filter((f) => !f.place.aside);
+  if (!pull || !found?.length) return null;
+  const rest = [...pull.found.filter((f) => f.place.aside).map(({ card }) => ({ card, why: "Kept aside already" })), ...pull.rest];
+  return { items: found.map(({ card, place }) => ({ card_id: card.card_id, title: cardTitle(card), place })), rest: rest.map(({ card, why }) => ({ title: cardTitle(card), why })) };
+}
+
+/** Public: "Ask for the white box, row 2", or "". Only from a box the vendor has switched it on for; the rest of the rules is buyerLine(). */
+export function buyerPlace(e: Pick<CaseEntry, "id" | "vendor_id" | "show_card_id" | "show_vendor_id" | "location" | "status" | "grader" | "grade" | "intent">): string {
+  if (e.location !== "on_floor" || e.status !== "available" || e.grader || e.grade || e.intent === "pc") return "";
+  const { boxes } = myBoxes(e.vendor_id);
+  // Reading a whole case for a card page is for the few who asked for it.
+  if (!boxes.some((b) => b.tell)) return "";
+  const cards = boxCards(e.show_vendor_id);
+  const card = cards.find((c) => c.show_card_id === e.show_card_id);
+  const place = card && layOut(boxes, cards).where(card.show_card_id);
+  const box = place && boxes.find((b) => b.key === place.box);
+  return card && box ? buyerLine(box, card, place) : "";
+}

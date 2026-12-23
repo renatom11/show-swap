@@ -19,6 +19,8 @@ import { ScanDesk, type ScanDeskProps } from "../scan/ScanDesk";
 import { StillOut } from "../scan/StillOut";
 import { stillOut } from "../scan/out";
 import type { PackedDesk } from "../scan/desk";
+import type { BoxDeskData } from "../boxes/desk";
+import { useWhere } from "../boxes/useWhere";
 import { useOutbox } from "./outbox";
 import { rowsNow, type PackRow } from "./ticks";
 
@@ -76,9 +78,10 @@ export interface PackListProps {
   offline: boolean;
   last: ScanDeskProps["last"];
   notices: ScanDeskProps["notices"];
+  boxes: BoxDeskData | null;
 }
 
-export function PackList({ way, rows: packed, slug, showVendorId, readAt, gone, desk, phase, offline, last, notices }: PackListProps) {
+export function PackList({ way, rows: packed, slug, showVendorId, readAt, gone, desk, phase, offline, last, notices, boxes }: PackListProps) {
   const { state: box, tick, clearError, retry } = useOutbox(showVendorId, slug);
   const rows = useMemo(() => unpackRows(packed), [packed]);
   // Rows keep the place they had when the page opened. If a ticked row jumped away, the second half of a double tap would
@@ -93,6 +96,7 @@ export function PackList({ way, rows: packed, slug, showVendorId, readAt, gone, 
 
   const now = useMemo(() => rowsNow(rows, box, readAt), [rows, box, readAt]);
   const unsent = useMemo(() => new Set(box.queue.map((t) => t.cardId)), [box.queue]);
+  const where = useWhere(boxes, slug, now);
 
   const place = (r: PackRow) => placed.get(r.card_id) ?? sectionOf(r, way);
   // The rules of every other search here: "psa 9" is grade 9, not a PSA 10 numbered 9/102.
@@ -131,7 +135,7 @@ export function PackList({ way, rows: packed, slug, showVendorId, readAt, gone, 
       </div>
       {scanning && (
         <ScanOver onClose={() => setScanning(false)}>
-          <ScanDesk desk={desk} slug={slug} phase={phase} first={way === "home" ? "up" : "pack"} offline={offline} last={last} notices={notices} onClose={() => setScanning(false)} />
+          <ScanDesk desk={desk} slug={slug} phase={phase} first={way === "home" ? "up" : "pack"} offline={offline} last={last} notices={notices} boxes={boxes} onClose={() => setScanning(false)} />
         </ScanOver>
       )}
       {meant && <Instead q={find.trim()} meant={meant} back={only} className="mt-3" />}
@@ -184,7 +188,7 @@ export function PackList({ way, rows: packed, slug, showVendorId, readAt, gone, 
               <ul className="mt-3 space-y-3">
                 {mine.slice(0, shown[s.key] ?? FIRST).map((r) => (
                   <Row
-                    key={r.card_id} row={r} notice={r.group === "suggest" ? notices[r.card_id] : undefined} way={way} slug={slug} unsent={unsent.has(r.card_id)} onDo={(what) => act(r, what)}
+                    key={r.card_id} row={r} goes={(searching || r.promised.length > 0) && !isGone(r) ? where(r.card_id) : ""} notice={r.group === "suggest" ? notices[r.card_id] : undefined} way={way} slug={slug} unsent={unsent.has(r.card_id)} onDo={(what) => act(r, what)}
                     ask={ask?.cardId === r.card_id ? ask.what : null}
                     onYes={(what) => { setAsk(null); tick?.([r.card_id], what); }}
                     onNo={() => setAsk(null)}
@@ -292,6 +296,8 @@ const UP: typeof PACK = [
 
 interface RowProps {
   row: PackRow;
+  /** Its place in the vendor's boxes, for the card in their hand. */
+  goes: string;
   /** Read before the card goes into the case. */
   notice?: MissingNotice;
   slug: string;
@@ -303,7 +309,7 @@ interface RowProps {
   onYes: (what: PackDo) => void;
   onNo: () => void;
 }
-function Row({ row: r, notice, way, slug, unsent, onDo, ask, onYes, onNo }: RowProps) {
+function Row({ row: r, goes, notice, way, slug, unsent, onDo, ask, onYes, onNo }: RowProps) {
   const set = decided(r, way);
   const buttons = way === "show" ? PACK : UP;
   const undo: PackDo = way === "show" ? "undo" : isGone(r) ? "unsold" : "unback";
@@ -344,6 +350,7 @@ function Row({ row: r, notice, way, slug, unsent, onDo, ask, onYes, onNo }: RowP
           {unsent && <span className="text-[0.6875rem] leading-4 font-bold text-reserved-fg">Not sent yet</span>}
         </div>
       </div>
+      {goes && <p className="px-3 pb-3 text-sm leading-snug font-semibold wrap-anywhere" data-goes>Goes in {goes}</p>}
       {notice && !set && <MissingNote notice={notice} forCase={slug} className="mx-3 mb-3" />}
       <div role="group" aria-label={way === "show" ? `Where ${r.name} goes` : `What happened to ${r.name}`} className="flex border-t-2 border-line">
         {shown.map((b, i) => {

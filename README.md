@@ -463,6 +463,25 @@ something that was done on ShowSwap, in those words: not a claim that anybody sa
 - **The link** `/p/<code>` remembers which cards were in the picture (`post_pictures`). It opens the case, says which of them are gone, held or staying home, and shows the nearest the vendor still has. After the show it leads to the vendor's next one. In the demo: `/p/vaultpic`.
 - **Link previews** for a show, a case and a card come from `/preview/<kind>/<id>.png`. Nothing is uploaded: the server draws one when it is first asked for, keeps it in `link_pictures` (200 at most) and draws again when something on it changed. At most 40 are drawn in a minute. Past that, and for a case that was closed or taken down, the answer is `public/og.png`. Raise `LOOK` in `src/lib/data/preview.ts` when the drawing changes.
 
+## Find it in the box
+
+A vendor says once how a box, row or binder is sorted and which cards are in it (`/my-shows/<slug>/boxes`, under More), and every
+card gets a place: "White box: row 2, about a third in, after Gengar 094, before Gyarados 026". `src/lib/boxes` works it out and
+runs on the server and on the phone: `number.ts` and `sets.ts` hold the order of numbers and sets, `layout.ts` the places, `plan.ts`
+the words, the proposals and the checks on what a phone sends. Nothing is stored for a card. `box_plans` has one row for each
+vendor, so sold, held, moved and new cards shift the answer without a write, and the boxes are there again at the next show.
+
+- A card that fits two boxes is in the one whose rule says more about it. Cards behind the case are in no box unless its rule says so.
+- Rows are taken to be equally full until the vendor says what a row starts with. Close to a border it says "End of row 1 or start
+  of row 2". Cards that the order does not tell apart are "one of 4 in that spot", and none of them is named as a neighbour. Nor is a
+  card that is kept aside or in a lot.
+- "Found it" and "It wasn't there" are kept for the last eight answers of a box. Three misses in the last six, and more misses than
+  hits, mean that the box is probably out of order; the vendor can then treat it as not sorted.
+- Buyers read at most "Ask for the white box, row 2" on the card's page (`buyerPlace`). It is off until the vendor ticks it for a
+  box, because it tells everybody where cards lie. It is never shown for slabs, for cards behind the case, on hold or in the
+  personal collection, or for cards worth $100 or more or without a known value.
+- A new set is one name in `ERAS` in `sets.ts`, at its place in the order of release. A set that is not there goes by its year.
+
 ## Importing
 
 None of the platforms offers an API for reading a user's collection, so

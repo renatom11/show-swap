@@ -44,6 +44,7 @@ import { loopKey } from "@/lib/data/loop-find";
 import { tx } from "@/lib/data/util";
 import { Learner, traitsOf } from "@/lib/taste";
 import { aisles } from "./aisles";
+import { boxed } from "./boxes";
 import { FLOOR, floorPeople } from "./floor";
 import { tradeNight } from "./trade-night";
 import { LOOK_PHOTO } from "./photos";
@@ -1087,6 +1088,7 @@ const PIECES: Piece[] = [
   { key: "post", add: posted },
   ...FLOOR,
   { key: "floor-people", add: floorPeople },
+  { key: "boxes", add: boxed },
 ];
 
 const remember = (key: string) => getDb().prepare("INSERT OR IGNORE INTO demo_pieces (key, at) VALUES (?, ?)").run(key, new Date().toISOString());

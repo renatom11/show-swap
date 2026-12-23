@@ -8,7 +8,7 @@ import { PocketKeeper } from "@/components/pocket/PocketKeeper";
 import { TableWatch } from "@/components/table/TableWatch";
 import { Button, EmptyState, Notice, Panel, SubmitButton, Textarea } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { caseDemand, caseLots, countMyCards, getCase, isPocketable, listBlocked, listVendors, lotTags, getRegistration, getShowBySlug, getShowMap, marketValues, myAway, readMissing, sawMissing } from "@/lib/data";
+import { caseDemand, caseLots, countMyCards, getCase, isPocketable, listBlocked, listVendors, lotTags, getRegistration, getShowBySlug, getShowMap, marketValues, myAway, myBoxes, readMissing, sawMissing } from "@/lib/data";
 import { boothIndex, isNoBooth, matchBooths } from "@/lib/floormap";
 import { formatDateRange, showPhase } from "@/lib/format";
 import { offlineEnabled } from "@/lib/pocket/worker";
@@ -104,7 +104,7 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
     show_card_id: e.show_card_id, card_id: e.id, name: e.name, category: e.category, set_name: e.set_name, card_number: e.card_number,
     year: e.year, variant: e.variant, condition: e.condition, grader: e.grader, grade: e.grade,
     image_url: e.image_url, intent: e.intent, location: e.location, status: e.status, holds: holds.get(e.show_card_id) ?? NO_HOLDS,
-    stamp: phase === "live" && e.intent === "pc", lot: lotOf.get(e.show_card_id), value: values[e.id] ?? null,
+    stamp: phase === "live" && e.intent === "pc", lot: lotOf.get(e.show_card_id), value: values[e.id] ?? null, quantity: e.quantity,
   }));
   const owned = entries.length ? 0 : countMyCards(user.id);
   const demand = caseDemand(user.id, show.id);
@@ -172,7 +172,7 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
             : "Your collection is empty too. Bring it over from Collectr, Alt, Card Ladder, Rare Candy or a spreadsheet, then put cards in this case."}
         </EmptyState>
       ) : (
-        <CaseManager entries={packRows(entries)} showId={show.id} showSlug={show.slug} lots={phase === "past" ? null : lots.map((l) => ({ id: l.id, name: l.name, size: l.size }))} room={phase === "live" ? { showVendorId: reg.id, vendorName: user.name, skip: blockedHere(user.id, show.id) } : null} />
+        <CaseManager entries={packRows(entries)} showId={show.id} showSlug={show.slug} boxes={phase === "past" ? null : { ...myBoxes(user.id), who: user.id }} lots={phase === "past" ? null : lots.map((l) => ({ id: l.id, name: l.name, size: l.size }))} room={phase === "live" ? { showVendorId: reg.id, vendorName: user.name, skip: blockedHere(user.id, show.id) } : null} />
       )}
 
       {/* The search says who else has a card, also when the signal goes. */}

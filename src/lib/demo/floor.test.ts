@@ -78,3 +78,16 @@ describe("the demo's floor", () => {
     expect(getCase(reg.id).some((c) => c.show_card_id === first.show_card_id)).toBe(false);
   });
 });
+
+describe("the demo's boxes", () => {
+  it("are said by four vendors in four rows, whether the tables come at once or in portions", () => {
+    const boxes = () => getDb().prepare("SELECT u.email, p.boxes FROM box_plans p JOIN users u ON u.id = p.user_id ORDER BY 1").all();
+    prepareDemo(PASSWORD, true);
+    while (continueDemo(PASSWORD));
+    const inPortions = boxes();
+    expect(inPortions).toHaveLength(4);
+    freshDb();
+    seedDemo(() => PASSWORD);
+    expect(boxes()).toEqual(inPortions);
+  });
+});

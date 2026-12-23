@@ -26,7 +26,7 @@ import { SecondEyes } from "@/components/eyes/SecondEyes";
 import { FindBooth } from "@/components/floormap/FindBooth";
 import { getCurrentUser } from "@/lib/auth";
 import { refreshPricesLater } from "@/app/_lib/prices";
-import { breakAt, calledIds, cardMarket, getCase, getCaseEntry, getMyOpenReservation, getPassport, getStories, myOpenReports, getShowBySlug, getShowMap, getVendor, lotTag, marketValues, onTrail, walkOverview } from "@/lib/data";
+import { breakAt, buyerPlace, calledIds, cardMarket, getCase, getCaseEntry, getMyOpenReservation, getPassport, getStories, myOpenReports, getShowBySlug, getShowMap, getVendor, lotTag, marketValues, onTrail, walkOverview } from "@/lib/data";
 import { linkPreview } from "@/app/_lib/preview";
 import { pictureAlt } from "@/lib/data";
 import { cardTitle, nowIso } from "@/lib/format";
@@ -101,6 +101,7 @@ export default async function CardPage({ params, searchParams }: PageProps<"/sho
   // The one big button on the first screen: it goes to the form further down.
   const held = user ? getMyOpenReservation(user.id, entry.show_card_id) : null;
   const canAct = !gone && !showIsOver(show);
+  const askFor = canAct ? buyerPlace(entry) : "";
   const todo = user?.id === entry.vendor_id ? { label: "Manage this card", href: "#hold" }
     : lot ? { label: "See the lot it is in", href: "#lot" }
     : entry.location === "off_site" ? { label: "Ask for it to be brought", href: "#bring" }
@@ -142,7 +143,7 @@ export default async function CardPage({ params, searchParams }: PageProps<"/sho
             <ul className="space-y-3 text-lg leading-snug">
               <li className="flex gap-3">
                 <LocationDot location={entry.location} className="mt-1 size-4.5" />
-                <span className="font-bold">{locationText(entry)}</span>
+                <span className="font-bold">{locationText(entry)}{askFor && <span className="block font-normal" data-ask-for>{askFor}</span>}</span>
               </li>
               <li className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <Badge tone={INTENT_TONE[entry.intent]} className="text-sm!">{INTENT_LABEL[entry.intent]}</Badge>

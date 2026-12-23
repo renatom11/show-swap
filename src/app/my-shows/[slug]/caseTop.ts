@@ -4,7 +4,7 @@
 //   - it needs an answer or a hand from the vendor right now  -> one now.push(...) in caseTop(), at its place in the order
 //   - it is a place to go                                     -> one tools.push(...)
 // Nothing else goes above the cards: a vendor opens this page fifty times a day to get to a card.
-import { AskIcon, BoxIcon, ClockIcon, CartIcon, EyeIcon, HoldIcon, LoopIcon, PostIcon, SignIcon, StampIcon, TableIcon, type IconProps } from "@/components/icons";
+import { AskIcon, BinderIcon, BoxIcon, ClockIcon, CartIcon, EyeIcon, HoldIcon, LoopIcon, PostIcon, SignIcon, StampIcon, TableIcon, type IconProps } from "@/components/icons";
 import { plural } from "@/components/format";
 import {
   doorsNow, eyesWaiting, groupsWaiting, listForVendor, listMyShows, loopsWaitingCount, myTrailPieces, packList, packProgress, sentToMe, slabsOut, stillExpected, storyPrompt, tableNews, tablesAt, thanksLine, tradesWaitingAt, trailThanks,
@@ -128,6 +128,7 @@ export function caseTop(userId: number, show: Show, reg: { id: number; booth: st
   tools.push(phase === "past"
     ? { title: "Pack up", note: "Everything back in the box?", href: `${base}/pack`, icon: BoxIcon }
     : { title: "Packing", note: `${progress.packed} of ${progress.total} packed`, short: phase === "upcoming" || progress.packed ? `${progress.packed}/${progress.total}` : undefined, href: `${base}/pack`, icon: BoxIcon });
+  if (phase !== "past") tools.push({ title: "Find in box", note: "Which row, between which cards", href: `${base}/boxes`, icon: BinderIcon });
   const doors = doorsNow(show);
   if (doors && doors.state !== "closed") tools.push({ title: "Last call", note: doors.left === null ? "Cards you’d rather not carry" : `${spanText(doors.left)} left`, href: `${base}/last-call`, icon: ClockIcon });
   tools.push({ title: "Asked for", note: "What people look for here", href: `${base}/asks`, icon: AskIcon });

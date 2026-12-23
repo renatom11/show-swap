@@ -1170,4 +1170,11 @@ CREATE INDEX IF NOT EXISTS link_pictures_show ON link_pictures(show_id);
 CREATE INDEX IF NOT EXISTS link_pictures_vendor ON link_pictures(show_vendor_id);
 CREATE INDEX IF NOT EXISTS link_pictures_card ON link_pictures(show_card_id);
 CREATE INDEX IF NOT EXISTS link_pictures_at ON link_pictures(at);
+-- How a vendor's boxes, rows and binders are sorted (src/lib/data/boxes.ts). One row for each vendor who has said so; where a card lies
+-- is worked out from it and never stored.
+CREATE TABLE IF NOT EXISTS box_plans (
+  user_id    INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  boxes      TEXT NOT NULL,                    -- JSON: Box[] in src/lib/boxes/types.ts
+  updated_at TEXT NOT NULL
+);
 `;

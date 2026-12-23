@@ -1,0 +1,38 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Button, EmptyState } from "@/components/ui";
+import { requireUser } from "@/lib/auth";
+import { boxCards, getRegistration, getShowBySlug, myBoxes } from "@/lib/data";
+import { packRows } from "@/lib/rows";
+import { BoxDesk } from "./BoxDesk";
+
+type Props = { params: Promise<{ slug: string }> };
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const show = getShowBySlug((await params).slug);
+  return { title: show ? `Your boxes at ${show.name}` : "Show not found" };
+}
+
+export default async function BoxesPage({ params }: Props) {
+  const show = getShowBySlug((await params).slug);
+  if (!show) notFound();
+  const base = `/my-shows/${show.slug}`;
+  const user = await requireUser(`${base}/boxes`);
+  const reg = getRegistration(user.id, show.id);
+  const cards = reg ? boxCards(reg.id) : [];
+  return (
+    <div className="page max-w-3xl!">
+      <p className="mb-2 text-sm"><Link href={base} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">My case</Link></p>
+      <header className="mb-5">
+        <h1 className="type-display text-3xl md:text-4xl">Find it in the box</h1>
+        <p className="mt-2 text-lg leading-snug">Say once how a box is sorted. Then search your case, and each card says which row it is in and which two cards it is between.</p>
+      </header>
+      {cards.length ? <BoxDesk cards={packRows(cards)} plan={{ ...myBoxes(user.id), who: user.id }} slug={show.slug} /> : (
+        <EmptyState title={reg ? "Your case is empty" : "You are not a vendor at this show"} action={<Button href={reg ? `${base}/add` : `/shows/${show.slug}`}>{reg ? "Add cards" : "To the show"}</Button>}>
+          {reg ? "Where a card lies is worked out from the cards in your case. Add them first." : "This works with the cards in your case at a show."}
+        </EmptyState>
+      )}
+    </div>
+  );
+}

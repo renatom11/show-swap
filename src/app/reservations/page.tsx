@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
+import { PullList } from "@/app/my-shows/[slug]/boxes/PullList";
 import { AutoRefresh } from "@/app/inbox/_components/AutoRefresh";
 import { Button, EmptyState, PageHeader, Tabs } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { dealCards, lotOfHolds, listForRequester, listForVendor, marketValues, tradesWaitingCount, type DealCard, type MarketValues, type ReservationView } from "@/lib/data";
+import { dealCards, lotOfHolds, listForRequester, listForVendor, marketValues, myBoxes, pullAt, tradesWaitingCount, type DealCard, type BoxPull, type MarketValues, type ReservationView } from "@/lib/data";
 import { TradesButton } from "@/app/trades/_components/TradesButton";
 import { otherHolder, ReservationCard } from "./_components/ReservationCard";
 import { isGone, isOpen, tabFor, type Side } from "./_lib/state";
@@ -34,6 +35,15 @@ export default async function ReservationsPage({ searchParams }: PageProps<"/res
   const lots = tab === "requests" ? held(allRequests) : myLots;
   const deals = tab === "mine" ? dealCards(user.id).filter((d) => d.kind === "reservation") : [];
   const values = marketValues(list.map((r) => r.card_id));
+  // Only what has to be fetched: a card on hold is behind the table already.
+  const boxes = tab === "requests" ? myBoxes(user.id) : null;
+  const fetching = boxes?.boxes.length ? Map.groupBy(list.filter((r) => r.status === "pending" && !isGone(r)), (r) => r.show_id) : new Map<number, ReservationView[]>();
+  const pulls = [...fetching].flatMap(([showId, rows]) => {
+    const pull = pullAt(user.id, showId, rows.map((r) => r.show_card_id));
+    return pull ? [{ pull, show: rows[0].show_name, slug: rows[0].show_slug }] : [];
+  });
+  // Two or more are in the list above the requests, in the order in which they lie.
+  const places = new Map(pulls.filter((p) => p.pull.items.length === 1).flatMap(({ pull }) => pull.items.map((i) => [i.card_id, i.place])));
 
   return (
     <div className="page">
@@ -72,7 +82,10 @@ export default async function ReservationsPage({ searchParams }: PageProps<"/res
               Find a card at a show and ask the vendor to hold it until you get there.
             </EmptyState>
           ))}
-        {open.length > 0 && <Group title="Open" list={open} all={list} side={side} values={values} deals={deals} />}
+        {boxes && pulls.map(({ pull, show, slug }) => pull.items.length > 1 && (
+          <PullList key={slug} pull={pull} plan={{ ...boxes, who: user.id }} slug={slug} title={pulls.length > 1 ? `${show}: ${pull.items.length} to pull in one pass` : undefined} />
+        ))}
+        {open.length > 0 && <Group title="Open" places={places} list={open} all={list} side={side} values={values} deals={deals} />}
         {list.length > 0 && open.length === 0 && <p className="text-muted">Nothing open right now.</p>}
         {closed.length > 0 && <Group title="Earlier" list={closed} all={list} side={side} values={values} deals={deals} />}
       </div>
@@ -81,14 +94,14 @@ export default async function ReservationsPage({ searchParams }: PageProps<"/res
   );
 }
 
-function Group({ title, list, all, side, values, deals }: { deals: DealCard[]; title: string; list: ReservationView[]; all: ReservationView[]; side: Side; values: MarketValues }) {
+function Group({ title, list, all, side, values, deals, places }: { places?: ReadonlyMap<number, BoxPull["items"][number]["place"]>; deals: DealCard[]; title: string; list: ReservationView[]; all: ReservationView[]; side: Side; values: MarketValues }) {
   return (
     <section>
       <h2 className="type-title mb-3 text-xl">{title}</h2>
       <ul className="panel-grid">
         {list.map((r) => (
           <li key={r.id} className="grid min-w-0">
-            <ReservationCard reservation={r} value={values[r.card_id]} side={side} heldFor={side === "vendor" ? otherHolder(all, r) : undefined} deals={deals.filter((d) => d.ref === r.id)} />
+            <ReservationCard reservation={r} place={r.status === "pending" ? places?.get(r.card_id) : undefined} value={values[r.card_id]} side={side} heldFor={side === "vendor" ? otherHolder(all, r) : undefined} deals={deals.filter((d) => d.ref === r.id)} />
           </li>
         ))}
       </ul>

@@ -11,6 +11,7 @@ import { ScanLink } from "@/components/scan/ScanLink";
 import { Instead } from "@/components/search/Instead";
 import { useLook } from "@/components/search/useLook";
 import { Button, Checkbox, Notice } from "@/components/ui";
+import { layOut } from "@/lib/boxes/layout";
 import { askedFor } from "@/lib/search/spoken";
 import { cardSearchText } from "@/lib/db/text";
 import { unpackRows, type PackedRows } from "@/lib/rows";
@@ -21,6 +22,8 @@ import { INTENT_OPTIONS, INTENT_SHORT, LOCATION_OPTIONS, STATUS_OPTIONS, type Ac
 import { MakeLot } from "../_components/MakeLot";
 import { NO_HOLDS, holdEffect, holdLabels, type CardHolds } from "../_lib/holdWords";
 import { bulkCaseAction, removeFromCaseAction, setCardAction } from "../actions";
+import { InBoxes } from "./boxes/InBoxes";
+import { useBoxes, type Plan } from "./boxes/outbox";
 import { FIND_ID } from "./who/AskFor";
 import { MIN_LENGTH, WhoHasIt } from "./who/WhoHasIt";
 
@@ -33,6 +36,8 @@ export type CaseItem = CardTileData & {
   holds: CardHolds;
   /** A personal collection card while the show is open: whoever comes to see it gets a stamp for it. */
   stamp: boolean;
+  /** Copies of it: they take that much room in a box. */
+  quantity: number;
   /** The lot it goes together in. It then has no status of its own to change. */
   lot?: { lot_id: number; name: string };
   /** Headline market value, loaded once by the page. */
@@ -40,6 +45,8 @@ export type CaseItem = CardTileData & {
 };
 
 export interface CaseManagerProps {
+  /** How the vendor's boxes are sorted. Null: the show is over. */
+  boxes: Plan | null;
   entries: PackedRows<CaseItem>;
   showId: number;
   showSlug: string;
@@ -151,6 +158,7 @@ function ownAnswer(matches: readonly CaseItem[]): string {
   return `You have ${open.length === 1 ? "one" : open.length}: ${[where.join(where.length > 2 ? ", " : " and "), ...but].join(", ")}.`;
 }
 
+const NO_BOXES: Plan = { boxes: [], at: "", who: 0 };
 const WHAT = INTENT_OPTIONS.map((o) => ({ value: o.value, label: INTENT_SHORT[o.value] }));
 const WHERE = LOCATION_OPTIONS.map((o) => ({ value: o.value, label: o.short }));
 /** Rows a section starts with. A case of 700 would be a page 200 phone screens long. */
@@ -159,7 +167,7 @@ const FIRST = 40;
 const byName = new Intl.Collator("en", { sensitivity: "base" });
 const OFFLINE: ActionResult = { ok: false, message: "Could not reach ShowSwap, so that change was not saved. Check your connection and try again." };
 
-export function CaseManager({ entries: packed, showId, showSlug, lots, room }: CaseManagerProps) {
+export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lots, room }: CaseManagerProps) {
   const entries = useMemo(() => unpackRows(packed), [packed]);
   // Taps show at once; the server's answer (fresh `entries`) replaces them, or they roll back if it fails.
   const [items, applyOptimistic] = useOptimistic(entries, applyChange);
@@ -234,6 +242,9 @@ export function CaseManager({ entries: packed, showId, showSlug, lots, room }: C
   const { found: matches, meant, only, exactly } = useLook(items, (i) => cardSearchText({ cert_number: "", ...i }), asked);
   const visible = hideGone ? matches.filter((i) => !isGone(i)) : matches;
   const asking = asked.length >= MIN_LENGTH;
+  const { boxes, say } = useBoxes(plan ?? NO_BOXES, showSlug);
+  // Only once somebody asks: most visits to this page are not about a box.
+  const layout = useMemo(() => (asking && boxes.length ? layOut(boxes, items.map((i) => ({ ...i, cents: i.value?.cents ?? null, lot: i.lot !== undefined }))) : null), [asking, boxes, items]);
   const selected = items.filter((i) => picked.has(i.show_card_id)).map((i) => i.show_card_id);
   const hidden = selected.filter((id) => !visible.some((i) => i.show_card_id === id)).length;
   // Only cards that are loose and still there can go in a lot.
@@ -275,6 +286,7 @@ export function CaseManager({ entries: packed, showId, showSlug, lots, room }: C
       <p className="sr-only" aria-live="polite">{pending ? "Saving" : query.trim() ? `${plural(visible.length, "card")} found` : ""}</p>
       {meant && <Instead q={asked} meant={meant} back={only} className="mt-3" />}
       {asking && matches.length > 0 && <p className="mt-3 text-lg leading-snug font-bold" data-own>{ownAnswer(matches)}</p>}
+      {asking && layout && matches.length > 0 && <InBoxes key={asked} cards={matches} layout={layout} boxes={boxes} say={say} />}
       {room && (
         <WhoHasIt
           slug={showSlug} showVendorId={room.showVendorId} vendorName={room.vendorName} skip={room.skip} q={asked} exactly={exactly}

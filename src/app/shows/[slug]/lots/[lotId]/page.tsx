@@ -5,6 +5,7 @@ import { cache } from "react";
 import { sweepLotsLater } from "@/app/_lib/lots";
 import { refreshPricesLater } from "@/app/_lib/prices";
 import { ActionForm } from "@/app/cards/_components/ActionForm";
+import { PullList } from "@/app/my-shows/[slug]/boxes/PullList";
 import { AutoRefresh } from "@/app/inbox/_components/AutoRefresh";
 import { BoothTag } from "@/components/BoothTag";
 import { CardFace } from "@/components/CardFace";
@@ -12,7 +13,7 @@ import { cardGradeLine, cardSetLine, plural } from "@/components/format";
 import { MarketValue } from "@/components/MarketValue";
 import { Button, Notice, SubmitButton } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
-import { getLotPage, getShowBySlug, marketValues, meetingChoices, type LotCard, type LotPage, type MarketValues } from "@/lib/data";
+import { getLotPage, getShowBySlug, marketValues, meetingChoices, myBoxes, pullAt, type LotCard, type LotPage, type MarketValues } from "@/lib/data";
 import { seekAction } from "../actions";
 import { ShareValue } from "./ShareValue";
 import { SplitPanel } from "./SplitPanel";
@@ -45,6 +46,8 @@ export default async function LotDetailPage({ params }: Props) {
   refreshPricesLater(ids);
   if (!past) sweepLotsLater(show.id);
   const standing = lot.status === "standing";
+  // Until the vendor bundles it, a lot is cards in several places.
+  const pull = user && i_am_vendor && standing ? pullAt(user.id, show.id, lot.cards.flatMap((c) => c.show_card_id ?? [])) : null;
   const inGroup = split !== null && !i_am_vendor && ["asking", "agreed", "held", "done"].includes(split.status);
   const messageHref = `/inbox/new?vendor=${lot.vendor_id}&show=${show.id}`;
 
@@ -64,6 +67,12 @@ export default async function LotDetailPage({ params }: Props) {
       <div className="space-y-6">
         {past && standing && <Notice>This show is over.</Notice>}
         {i_am_vendor && <VendorPanel page={page} />}
+        {pull && (
+          <details className="border-y border-line">
+            <summary className="flex min-h-12 items-center font-bold">Where they are in your boxes</summary>
+            <PullList pull={pull} plan={{ ...myBoxes(user!.id), who: user!.id }} slug={show.slug} className="mt-2 mb-4" />
+          </details>
+        )}
         {split && !i_am_vendor && (split.status !== "off" || standing) && <SplitPanel page={page} split={split} values={values} times={split.status === "agreed" || split.status === "held" ? meetingChoices(show) : []} />}
         {standing && !past && !i_am_vendor && !inGroup ? (
           <Seek page={page} values={values} signedIn={user !== null} here={`${base}/lots/${lot.id}`} />
