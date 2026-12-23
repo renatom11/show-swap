@@ -7,12 +7,17 @@ export const SOURCES: readonly CardSource[] = ["manual", "collectr", "alt", "car
 export const LOCATIONS: readonly CardLocation[] = ["on_floor", "behind_case", "off_site"];
 export const SHOW_CARD_STATUSES: readonly ShowCardStatus[] = ["available", "reserved", "sold", "traded"];
 
-/** ISO-8601 UTC timestamp, same shape as the schema defaults. */
-export function nowIso(): string {
-  return new Date().toISOString();
-}
+export { nowIso, todayIso } from "@/lib/format";
+import { nowIso, type Clock } from "@/lib/format";
+import { normalizeText } from "@/lib/db/text";
 
-export { todayIso } from "@/lib/format";
+export { normalizeText };
+
+/** A Clock as the string handed to the SQL function show_today(timezone, at). Defaults to now. */
+export function clockParam(at: Clock | undefined): string {
+  if (at === undefined) return nowIso();
+  return at instanceof Date ? at.toISOString() : at;
+}
 
 export function tx<T>(fn: () => T): T {
   return getDb().transaction(fn)();
@@ -34,22 +39,28 @@ export function placeholders(n: number): string {
   return Array.from({ length: n }, () => "?").join(",");
 }
 
-/** Split a free text query into lowercase search tokens ("Charizard #4/102 PSA-9" -> charizard, 4, 102, psa, 9). */
+/** SQLite allows 32,766 bound variables per statement; id lists are bound in slices well under that. */
+export const ID_CHUNK = 5000;
+export function chunks<T>(items: readonly T[], size = ID_CHUNK): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
+  return out;
+}
+
+/**
+ * Split a free text query into search tokens in the shared normal form
+ * ("Charizard #4/102 PSA-9" -> charizard, 4, 102, psa, 9; "Dončić" -> doncic; "Farfetch’d" -> farfetchd).
+ */
 export function tokenize(q: string | null | undefined): string[] {
   if (!q) return [];
-  const tokens = q
-    .toLowerCase()
-    .replace(/[#/\-,()"]+/g, " ")
-    .split(/\s+/)
-    .map((t) => t.replace(/^\.+|\.+$/g, ""))
-    .filter(Boolean);
+  const tokens = normalizeText(q).split(" ").filter(Boolean);
   return [...new Set(tokens)].slice(0, 10);
 }
 
 /**
- * SQL text haystack for a cards row aliased `alias`: every searchable field, lowercased,
- * space separated and space padded so tokens can be matched on word boundaries.
- * Includes grader+grade joined ("psa10") so both "psa 10" and "psa10" match.
+ * SQL text haystack for a cards row aliased `alias`: every searchable field run through the same normal form as
+ * the query (SQL function ss_norm = normalizeText), space separated and space padded so tokens can be matched on
+ * word boundaries. Includes grader+grade joined ("psa10") so both "psa 10" and "psa10" match.
  */
 export function cardHaystack(alias = "c"): string {
   const a = alias;
@@ -57,7 +68,7 @@ export function cardHaystack(alias = "c"): string {
     `${a}.name || ' ' || ${a}.set_name || ' ' || ${a}.card_number || ' ' || ${a}.variant || ' ' || ` +
     `${a}.grader || ' ' || ${a}.grade || ' ' || ${a}.grader || ${a}.grade || ' ' || ${a}.category || ' ' || ` +
     `coalesce(${a}.year, '') || ' ' || ${a}.condition || ' ' || ${a}.cert_number`;
-  return `(' ' || replace(replace(replace(lower(${raw}), '#', ''), '/', ' '), '-', ' ') || ' ')`;
+  return `(' ' || ss_norm(${raw}) || ' ')`;
 }
 
 function likeEscape(s: string): string {
@@ -67,13 +78,15 @@ function likeEscape(s: string): string {
 /**
  * WHERE fragments requiring every token to match the card haystack.
  * Words match by prefix ("char" finds Charizard); pure numbers must match a whole word
- * so "9" finds grade 9 but not 1999 or #95.
+ * so "9" finds grade 9 but not 1999 or #95. A query made only of punctuation matches nothing.
  */
 export function tokenClauses(q: string | null | undefined, alias = "c"): { sql: string[]; params: string[] } {
   const hay = cardHaystack(alias);
   const sql: string[] = [];
   const params: string[] = [];
-  for (const t of tokenize(q)) {
+  const tokens = tokenize(q);
+  if (!tokens.length && (q ?? "").trim()) return { sql: ["0"], params };
+  for (const t of tokens) {
     sql.push(`${hay} LIKE ? ESCAPE '\\'`);
     params.push(/^\d+(\.\d+)?$/.test(t) ? `% ${likeEscape(t)} %` : `% ${likeEscape(t)}%`);
   }
@@ -89,13 +102,65 @@ export function clampOffset(offset: number | undefined): number {
   return Math.max(0, Math.floor(offset));
 }
 
-/** A sold or traded card can no longer be held: decline every open request on it (optionally keeping one). */
-export function closeOpenReservations(showCardIds: readonly number[], exceptReservationId = 0): void {
-  if (!showCardIds.length) return;
-  getDb()
-    .prepare(
-      `UPDATE reservations SET status = 'declined', updated_at = ?
-       WHERE status IN ('pending','confirmed') AND id != ? AND show_card_id IN (${showCardIds.map(() => "?").join(",")})`,
-    )
-    .run(nowIso(), exceptReservationId, ...showCardIds);
+/**
+ * A sold or traded card can no longer be held. Pending requests on it are declined. A confirmed hold becomes
+ * `completed` when `confirmedTo` is "completed" (the holder is most likely the buyer) or `declined` otherwise.
+ * `exceptReservationId` is left untouched.
+ */
+export function closeOpenReservations(
+  showCardIds: readonly number[],
+  opts: { exceptReservationId?: number; confirmedTo?: "completed" | "declined" } = {},
+): void {
+  const db = getDb();
+  const now = nowIso();
+  for (const ids of chunks(showCardIds)) {
+    db.prepare(
+      `UPDATE reservations SET status = CASE status WHEN 'confirmed' THEN ? ELSE 'declined' END, updated_at = ?
+       WHERE status IN ('pending','confirmed') AND id != ? AND show_card_id IN (${placeholders(ids.length)})`,
+    ).run(opts.confirmedTo ?? "declined", now, opts.exceptReservationId ?? 0, ...ids);
+  }
+}
+
+/**
+ * Set one show card's status and keep everything that depends on it consistent. Run it inside a transaction.
+ *  - sold / traded: pending requests are declined and the confirmed hold becomes `confirmedTo` (default "completed":
+ *    the holder is most likely the buyer). A card with quantity 1 is one physical card, so its entries in the
+ *    vendor's other cases (other shows) get the same status and every open reservation there is declined.
+ *  - available: a confirmed hold is declined (the vendor released it), so the requester is not told it is still held.
+ *    Pending requests stay pending.
+ *  - back from sold / traded (a mis-tap): for a quantity-1 card the other cases' sold / traded entries go back to available.
+ */
+export function applyShowCardStatus(
+  showCardId: number,
+  status: ShowCardStatus,
+  opts: { exceptReservationId?: number; confirmedTo?: "completed" | "declined" } = {},
+): void {
+  const db = getDb();
+  const now = nowIso();
+  const cur = db
+    .prepare("SELECT sc.status AS status, sc.card_id AS card_id, c.quantity AS quantity FROM show_cards sc JOIN cards c ON c.id = sc.card_id WHERE sc.id = ?")
+    .get(showCardId) as { status: ShowCardStatus; card_id: number; quantity: number } | undefined;
+  if (!cur) return;
+  const isGone = (s: ShowCardStatus) => s === "sold" || s === "traded";
+  db.prepare("UPDATE show_cards SET status = ?, updated_at = ? WHERE id = ?").run(status, now, showCardId);
+  if (isGone(status)) {
+    closeOpenReservations([showCardId], { exceptReservationId: opts.exceptReservationId, confirmedTo: opts.confirmedTo ?? "completed" });
+    if (cur.quantity <= 1) {
+      const others = (
+        db.prepare("SELECT id FROM show_cards WHERE card_id = ? AND id != ? AND status != ?").all(cur.card_id, showCardId, status) as { id: number }[]
+      ).map((r) => r.id);
+      if (others.length) {
+        db.prepare("UPDATE show_cards SET status = ?, updated_at = ? WHERE card_id = ? AND id != ?").run(status, now, cur.card_id, showCardId);
+        closeOpenReservations(others, { confirmedTo: "declined" });
+      }
+    }
+    return;
+  }
+  if (status === "available") {
+    db.prepare("UPDATE reservations SET status = 'declined', updated_at = ? WHERE show_card_id = ? AND status = 'confirmed'").run(now, showCardId);
+  }
+  if (isGone(cur.status) && cur.quantity <= 1) {
+    db.prepare("UPDATE show_cards SET status = 'available', updated_at = ? WHERE card_id = ? AND id != ? AND status IN ('sold','traded')")
+      .run(now, cur.card_id, showCardId);
+  }
 }

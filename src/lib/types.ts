@@ -1,4 +1,4 @@
-// Row types mirror src/lib/db/schema.sql exactly (snake_case columns).
+// Row types mirror src/lib/db/schema.ts exactly (snake_case columns).
 export type Intent = "for_sale" | "for_trade" | "sale_or_trade" | "pc";
 export type CardSource = "manual" | "collectr" | "alt" | "cardladder" | "rarecandy" | "generic";
 export type CardLocation = "on_floor" | "behind_case" | "off_site";
@@ -20,7 +20,10 @@ export const LOCATION_LABEL: Record<CardLocation, string> = {
 export interface User { id: number; email: string; name: string; bio: string; created_at: string }
 export interface Show {
   id: number; slug: string; name: string; venue: string; city: string; region: string;
-  starts_on: string; ends_on: string; description: string; organizer_id: number; created_at: string;
+  starts_on: string; ends_on: string; description: string;
+  /** IANA time zone of the venue, e.g. "America/Los_Angeles". The show's dates are days in this zone. */
+  timezone: string;
+  organizer_id: number; created_at: string;
 }
 export interface Card {
   id: number; owner_id: number; name: string; category: string; set_name: string; card_number: string;

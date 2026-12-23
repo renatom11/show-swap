@@ -5,7 +5,7 @@ import { SearchForm } from "@/components/SearchForm";
 import { ShowCard } from "@/components/ShowCard";
 import { Button, EmptyState, PageHeader } from "@/components/ui";
 import { listShows, type ShowWithStats } from "@/lib/data";
-import { showPhase, todayIso } from "@/lib/format";
+import { showPhase, nowIso } from "@/lib/format";
 import { one } from "../_lib/form";
 
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
@@ -45,7 +45,7 @@ function ShowList({ title, shows, today }: { title: string; shows: ShowWithStats
 
 export default async function ShowsPage({ searchParams }: Props) {
   const q = one((await searchParams).q).trim().slice(0, 100);
-  const today = todayIso();
+  const today = nowIso();
   const current = listShows({ upcoming: true, today }).filter((s) => !q || matches(s, q));
   const past = listShows({ upcoming: false, today }).filter((s) => !q || matches(s, q));
   const live = current.filter((s) => showPhase(s, today) === "live");

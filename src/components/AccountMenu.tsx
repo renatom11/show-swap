@@ -6,13 +6,15 @@ import { ROUTES } from "@/components/routes";
 
 export interface AccountMenuProps {
   name: string;
+  /** Hold requests on the vendor's cards that still need an answer. */
+  requests?: number;
   /** Server action. The "Sign out" item is left out without it. */
   signOutAction?: () => void | Promise<void>;
 }
 const ITEM = "flex min-h-12 w-full items-center px-4 text-left font-semibold hover:bg-sunken -outline-offset-3";
 
 /** Native popover: Escape and tapping outside close it. */
-export function AccountMenu({ name, signOutAction }: AccountMenuProps) {
+export function AccountMenu({ name, requests = 0, signOutAction }: AccountMenuProps) {
   const id = useId();
   const ref = useRef<HTMLDivElement>(null);
   const close = () => ref.current?.hidePopover();
@@ -21,10 +23,11 @@ export function AccountMenu({ name, signOutAction }: AccountMenuProps) {
       <button
         type="button"
         popoverTarget={id}
-        aria-label={`Account menu for ${name}`}
-        className="type-number grid size-11 shrink-0 place-items-center rounded-lg bg-ink text-lg text-bg"
+        aria-label={`Account menu for ${name}${requests > 0 ? `, ${requests} hold ${requests === 1 ? "request" : "requests"} to answer` : ""}`}
+        className="type-number relative grid size-11 shrink-0 place-items-center rounded-lg bg-ink text-lg text-bg"
       >
         {name.trim().charAt(0).toUpperCase() || "?"}
+        {requests > 0 && <span aria-hidden="true" className="absolute -top-1 -right-1 size-3.5 rounded-full border-2 border-surface bg-danger" />}
       </button>
       <div
         id={id}
@@ -33,6 +36,15 @@ export function AccountMenu({ name, signOutAction }: AccountMenuProps) {
         className="fixed top-16 right-[max(1rem,calc((100vw-72rem)/2+1.5rem))] left-auto w-60 overflow-hidden rounded-xl border border-line-strong bg-surface text-ink shadow-xl"
       >
         <p className="truncate border-b border-line px-4 py-3 text-sm text-muted">Signed in as <b className="text-ink">{name}</b></p>
+        <Link href={requests > 0 ? ROUTES.holdRequests : ROUTES.reservations} onClick={close} className={`${ITEM} justify-between gap-3`}>
+          Reservations
+          {requests > 0 && (
+            <span className="type-number min-w-5 rounded-full bg-danger px-1.5 text-center text-xs leading-5 text-on-danger">
+              {requests > 99 ? "99+" : requests}
+              <span className="sr-only"> to answer</span>
+            </span>
+          )}
+        </Link>
         <Link href={ROUTES.account} onClick={close} className={ITEM}>Account</Link>
         <Link href={ROUTES.newShow} onClick={close} className={ITEM}>List a show</Link>
         {signOutAction && (

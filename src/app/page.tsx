@@ -9,7 +9,7 @@ import { ShowCard } from "@/components/ShowCard";
 import { Button } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
 import { listShows } from "@/lib/data";
-import { showPhase, todayIso } from "@/lib/format";
+import { showPhase, nowIso } from "@/lib/format";
 
 const blank = { condition: "", image_url: "", variant: "", card_number: "", grader: "", grade: "", price_cents: null };
 
@@ -56,7 +56,7 @@ function Audience({ title, children, action }: { title: string; children: ReactN
 
 export default async function Home() {
   const user = await getCurrentUser();
-  const today = todayIso();
+  const today = nowIso();
   const shows = listShows({ upcoming: true, today }).slice(0, 4);
   return (
     <>

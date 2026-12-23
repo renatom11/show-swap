@@ -5,7 +5,7 @@ import { cx } from "@/components/cx";
 import { plural } from "@/components/format";
 import { SearchIcon } from "@/components/icons";
 import { requireUser } from "@/lib/auth";
-import { INTENTS, SOURCES, countCardsBySource, countMyCards, listLists, listMyCards, listMyShows, todayIso } from "@/lib/data";
+import { INTENTS, SOURCES, countCardsBySource, countMyCards, listLists, listMyCards, listMyShows, nowIso } from "@/lib/data";
 import { showPhase } from "@/lib/format";
 import { CollectionList, type CollectionCard } from "./_components/CollectionList";
 import { INTENT_OPTIONS, SOURCE_LABEL, oneOf, toId, type RouteProps } from "./_lib/options";
@@ -46,7 +46,7 @@ export default async function MyCardsPage({ searchParams }: RouteProps) {
     price_cents: c.price_cents, market_cents: c.market_cents, image_url: c.image_url, notes: c.notes, intent: c.intent,
     sourceLabel: SOURCE_LABEL[c.source],
   }));
-  const today = todayIso();
+  const today = nowIso();
   const shows = listMyShows(user.id)
     .filter((s) => showPhase(s, today) !== "past")
     .map((s) => ({ id: s.id, name: s.name }));

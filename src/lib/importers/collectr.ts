@@ -27,19 +27,21 @@ export const collectr: Importer = {
     "portfolio name": 0.35, "variance": 0.35, "average cost paid": 0.35, "product name": 0.2,
     "card condition": 0.1, "price override": 0.2, "watchlist": 0.1,
   }),
-  parse: (rows) => parseRows(rows, {
-    aliases: {
-      name: ["product name", ...ALIASES.name],
-      variant: ["variance", ...ALIASES.variant],
-      // Collectr tracks values, not asking prices. An override is the user's own figure for that value.
-      market: ["price override", "market price", ...ALIASES.market, "price"],
-      price: ["asking price", "list price"],
-    },
-    refine(card, row) {
-      // Someone who keeps a portfolio called "PC" or "For trade" has already told us the intent.
-      const portfolio = Object.keys(row).find((h) => normalizeHeader(h) === "portfolio name");
-      const intent = portfolio && parseIntent(row[portfolio]);
-      if (intent && !card.intent) card.intent = intent;
-    },
-  }),
+  parse: (rows) => {
+    const portfolio = Object.keys(rows[0] ?? {}).find((h) => normalizeHeader(h) === "portfolio name");
+    return parseRows(rows, {
+      aliases: {
+        name: ["product name", ...ALIASES.name],
+        variant: ["variance", ...ALIASES.variant],
+        // Collectr tracks values, not asking prices. An override is the user's own figure for that value.
+        market: ["price override", "market price", ...ALIASES.market, "price"],
+        price: ["asking price", "list price"],
+      },
+      refine(card, row) {
+        // Someone who keeps a portfolio called "PC" or "For trade" has already told us the intent.
+        const intent = portfolio && parseIntent(row[portfolio]);
+        if (intent && !card.intent) card.intent = intent;
+      },
+    });
+  },
 };

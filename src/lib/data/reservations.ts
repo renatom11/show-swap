@@ -1,7 +1,7 @@
 import { getDb } from "@/lib/db";
 import type { Card, CardLocation, Reservation, ReservationStatus, ShowCardStatus } from "@/lib/types";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
-import { closeOpenReservations, nowIso, tx } from "./util";
+import { applyShowCardStatus, chunks, cleanIds, nowIso, placeholders, tx } from "./util";
 
 /**
  * A reservation joined with its card, show and both parties.
@@ -59,7 +59,11 @@ function setReservationStatus(id: number, status: ReservationStatus): void {
   getDb().prepare("UPDATE reservations SET status = ?, updated_at = ? WHERE id = ?").run(status, nowIso(), id);
 }
 
-/** Put a 'reserved' show card back to 'available' unless another confirmed reservation still holds it. */
+/**
+ * Put a 'reserved' show card back to 'available' unless another confirmed reservation still holds it.
+ * Call it only when a reservation that was itself confirmed ends: a pending request never held the card, so
+ * ending one must not undo a hold the vendor set by hand.
+ */
 function release(showCardId: number): void {
   const db = getDb();
   const held = db.prepare("SELECT 1 FROM reservations WHERE show_card_id = ? AND status = 'confirmed' LIMIT 1").get(showCardId);
@@ -112,14 +116,14 @@ export function confirmReservation(userId: number, reservationId: number): Reser
   });
 }
 
-/** Vendor only. pending | confirmed -> declined; the card is released if nobody else holds it. */
+/** Vendor only. pending | confirmed -> declined. Declining a confirmed hold releases the card if nobody else holds it. */
 export function declineReservation(userId: number, reservationId: number): ReservationView {
   return tx(() => {
     const r = load(reservationId);
     if (r.vendor_id !== userId) throw new NotAllowedError("Only the vendor can decline a reservation");
     if (r.status !== "pending" && r.status !== "confirmed") throw new ValidationError(`A ${r.status} reservation cannot be declined`);
     setReservationStatus(reservationId, "declined");
-    release(r.show_card_id);
+    if (r.status === "confirmed") release(r.show_card_id);
     return load(reservationId);
   });
 }
@@ -141,21 +145,21 @@ export function completeReservation(
     setReservationStatus(reservationId, "completed");
     if (outcome === "available") release(r.show_card_id);
     else {
-      getDb().prepare("UPDATE show_cards SET status = ?, updated_at = ? WHERE id = ?").run(outcome, nowIso(), r.show_card_id);
-      closeOpenReservations([r.show_card_id], reservationId);
+      // This reservation is the buyer; any other hold on the card is declined.
+      applyShowCardStatus(r.show_card_id, outcome, { exceptReservationId: reservationId, confirmedTo: "declined" });
     }
     return load(reservationId);
   });
 }
 
-/** Requester only. pending | confirmed -> cancelled; the card is released if nobody else holds it. */
+/** Requester only. pending | confirmed -> cancelled. Cancelling a confirmed hold releases the card if nobody else holds it. */
 export function cancelReservation(userId: number, reservationId: number): ReservationView {
   return tx(() => {
     const r = load(reservationId);
     if (r.requester_id !== userId) throw new NotAllowedError("Only the person who made a reservation can cancel it");
     if (r.status !== "pending" && r.status !== "confirmed") throw new ValidationError(`A ${r.status} reservation cannot be cancelled`);
     setReservationStatus(reservationId, "cancelled");
-    release(r.show_card_id);
+    if (r.status === "confirmed") release(r.show_card_id);
     return load(reservationId);
   });
 }
@@ -201,4 +205,28 @@ export function pendingCountForVendor(userId: number): number {
       )
       .get(userId) as { n: number }
   ).n;
+}
+
+export interface OpenReservationCount { confirmed: number; pending: number }
+
+/**
+ * Open reservations per show card, for "are you sure?" prompts before a status change that would end them
+ * (sold / traded completes the confirmed hold and declines pending requests; available declines the confirmed hold).
+ * Every id asked for is a key in the result, with zeros when nothing is open. Counts only, no personal data.
+ */
+export function openReservationCounts(showCardIds: readonly number[]): Record<number, OpenReservationCount> {
+  const ids = cleanIds(showCardIds);
+  const out: Record<number, OpenReservationCount> = {};
+  for (const id of ids) out[id] = { confirmed: 0, pending: 0 };
+  const db = getDb();
+  for (const part of chunks(ids)) {
+    const rows = db
+      .prepare(
+        `SELECT show_card_id AS id, status, COUNT(*) AS n FROM reservations
+         WHERE status IN ('pending','confirmed') AND show_card_id IN (${placeholders(part.length)}) GROUP BY show_card_id, status`,
+      )
+      .all(...part) as { id: number; status: "pending" | "confirmed"; n: number }[];
+    for (const r of rows) out[r.id][r.status] = r.n;
+  }
+  return out;
 }

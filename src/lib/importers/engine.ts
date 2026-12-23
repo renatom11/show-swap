@@ -23,13 +23,15 @@ export const setRowNumber = (row: Row, n: number) => void rowNumbers.set(row, n)
 /**
  * Cert number first (one physical slab). Platform ids usually name the card, not the copy, so
  * variant and grade stay in the key: a PSA 9 and a PSA 10 of one card must not overwrite each other.
+ * Without either, a raw card's condition is part of the key, so an NM and an LP copy keep their own keys
+ * whatever the row order and whichever of them is in the file.
  */
 export function dedupeKey(c: Omit<ImportedCard, "dedupe_key">): string {
   if (c.cert_number) return `cert:${normalizeKeyPart(c.cert_number)}`;
   const tail = [c.variant, c.grader, c.grade];
   const parts = c.external_id
     ? ["id", c.external_id, ...tail]
-    : ["card", c.name, `${c.year ?? ""} ${c.set_name}`, c.card_number, ...tail];
+    : ["card", c.name, `${c.year ?? ""} ${c.set_name}`, c.card_number, ...tail, c.grader || c.grade ? "" : c.condition];
   return `${parts[0]}:${stableHash(parts.map(normalizeKeyPart).join("|"))}`;
 }
 
@@ -44,7 +46,8 @@ export function parseRows(rows: Row[], options: ParseOptions = {}): Omit<ImportR
     return { cards, warnings: [`No card name column found. Columns in this file: ${headers.join(", ")}`] };
   }
 
-  const seen = new Map<string, ImportedCard>();
+  const copies = new Map<string, number>(); // dedupe key -> how many cards in this file share it
+  const seen = new Map<string, ImportedCard>(); // the same plus price, intent and condition
 
   rows.forEach((row, i) => {
     const label = `Row ${rowNumbers.get(row) ?? i + 2}`;
@@ -80,8 +83,9 @@ export function parseRows(rows: Row[], options: ParseOptions = {}): Omit<ImportR
       cert = "";
     }
 
+    // The length check comes first: the pattern is slow on very long digit runs.
     // "Yes", "pending" or a print run is not a cert; using one as an identity would merge different cards.
-    if (!/^[a-z\d-]*\d[a-z\d-]*$/i.test(cert) || cert.length < 5) cert = "";
+    if (cert.length < 5 || cert.length > 40 || !/^[a-z\d-]*\d[a-z\d-]*$/i.test(cert)) cert = "";
 
     const setName = get("set");
     const image = get("image");
@@ -116,21 +120,27 @@ export function parseRows(rows: Row[], options: ParseOptions = {}): Omit<ImportR
     const skip = options.refine?.(card, row);
     if (skip) return void warnings.push(`${label} skipped: ${name} ${skip}`);
 
-    // Two rows can share a key (same card in two portfolios, or an NM and an LP copy). Never lose one.
-    const base = dedupeKey(card);
-    let key = base;
-    for (let n = 2; seen.has(key); n++) {
-      const other = seen.get(key)!;
-      if (card.cert_number) return void warnings.push(`${label} skipped: cert ${card.cert_number} (${name}) is already in this file`);
-      if (other.condition === card.condition && other.price_cents === card.price_cents && other.intent === card.intent) {
-        other.quantity += card.quantity;
-        other.market_cents ??= card.market_cents;
-        return void warnings.push(`${label}: ${name} matches an earlier row, quantities were added together`);
-      }
-      key = `${base}#${n}`;
+    if (card.price_cents === null) {
+      const unread = all("price").find((v) => /[1-9]/.test(v));
+      if (unread) warnings.push(`${label}: could not read the price "${unread.slice(0, 40)}" for ${name}, so it has no price`);
     }
-    card.dedupe_key = key;
-    seen.set(key, card);
+
+    // Two rows can share a key (same card in two portfolios, or at two prices). Never lose one.
+    const base = dedupeKey(card);
+    const n = (copies.get(base) ?? 0) + 1;
+    if (n > 1 && card.cert_number) {
+      return void warnings.push(`${label} skipped: cert ${card.cert_number} (${name}) is already in this file`);
+    }
+    const identity = [base, card.price_cents, card.intent, card.condition].join("|");
+    const other = seen.get(identity);
+    if (other) {
+      other.quantity += card.quantity;
+      other.market_cents ??= card.market_cents;
+      return void warnings.push(`${label}: ${name} matches an earlier row, quantities were added together`);
+    }
+    card.dedupe_key = n === 1 ? base : `${base}#${n}`;
+    copies.set(base, n);
+    seen.set(identity, card);
     cards.push(card);
   });
   return { cards, warnings };

@@ -1,3 +1,6 @@
+// The one source of truth for the database schema. Inlined as a string so the app never reads a .sql file at runtime.
+// Columns added after the first release also need an entry in MIGRATIONS (src/lib/db/index.ts) for existing files.
+export const SCHEMA = `
 -- ShowSwap schema (SQLite). Money is integer cents. Timestamps are ISO-8601 UTC text.
 PRAGMA foreign_keys = ON;
 
@@ -27,6 +30,7 @@ CREATE TABLE IF NOT EXISTS shows (
   starts_on    TEXT NOT NULL,                -- YYYY-MM-DD
   ends_on      TEXT NOT NULL,                -- YYYY-MM-DD
   description  TEXT NOT NULL DEFAULT '',
+  timezone     TEXT NOT NULL DEFAULT 'America/New_York',  -- IANA zone of the venue; "today" for the show is computed in it
   organizer_id INTEGER NOT NULL REFERENCES users(id),
   created_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
@@ -72,6 +76,7 @@ CREATE TABLE IF NOT EXISTS list_cards (
   card_id INTEGER NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
   PRIMARY KEY (list_id, card_id)
 );
+CREATE INDEX IF NOT EXISTS list_cards_card ON list_cards(card_id);
 
 -- A vendor's registration for a show.
 CREATE TABLE IF NOT EXISTS show_vendors (
@@ -83,6 +88,7 @@ CREATE TABLE IF NOT EXISTS show_vendors (
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   UNIQUE (show_id, user_id)
 );
+CREATE INDEX IF NOT EXISTS show_vendors_user ON show_vendors(user_id);
 
 -- A card in a vendor's virtual display case for one show.
 -- location: where the card physically is during the show.
@@ -99,6 +105,7 @@ CREATE TABLE IF NOT EXISTS show_cards (
   updated_at     TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   UNIQUE (show_vendor_id, card_id)
 );
+CREATE INDEX IF NOT EXISTS show_cards_card ON show_cards(card_id);
 
 -- "Hold this, I'm coming to see it."
 CREATE TABLE IF NOT EXISTS reservations (
@@ -111,6 +118,8 @@ CREATE TABLE IF NOT EXISTS reservations (
   created_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   updated_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
+CREATE INDEX IF NOT EXISTS reservations_show_card ON reservations(show_card_id);
+CREATE INDEX IF NOT EXISTS reservations_requester ON reservations(requester_id);
 
 -- Conversations between an attendee and a vendor, optionally about one card at one show.
 CREATE TABLE IF NOT EXISTS threads (
@@ -122,6 +131,8 @@ CREATE TABLE IF NOT EXISTS threads (
   created_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   updated_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
+CREATE INDEX IF NOT EXISTS threads_starter ON threads(starter_id);
+CREATE INDEX IF NOT EXISTS threads_vendor ON threads(vendor_id);
 CREATE TABLE IF NOT EXISTS messages (
   id         INTEGER PRIMARY KEY,
   thread_id  INTEGER NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
@@ -130,3 +141,5 @@ CREATE TABLE IF NOT EXISTS messages (
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   read_at    TEXT
 );
+CREATE INDEX IF NOT EXISTS messages_thread ON messages(thread_id);
+`;

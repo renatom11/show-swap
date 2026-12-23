@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { IntentBadge, LocationBadge, StatusBadge } from "@/components/badges";
 import { BoothTag } from "@/components/BoothTag";
@@ -51,6 +52,8 @@ async function pause() {
 }
 
 export default function Kitchen() {
+  // A component gallery for development: not part of the product.
+  if (process.env.NODE_ENV === "production") notFound();
   return (
     <div className="page">
       <PageHeader

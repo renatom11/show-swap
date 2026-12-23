@@ -35,7 +35,7 @@ export default async function EditShowPage({ params }: Props) {
         <ShowForm
           action={updateShowAction.bind(null, show.id)}
           initial={{
-            name: show.name, starts_on: show.starts_on, ends_on: show.ends_on, venue: show.venue,
+            name: show.name, starts_on: show.starts_on, ends_on: show.ends_on, timezone: show.timezone, venue: show.venue,
             city: show.city, region: show.region, description: show.description,
           }}
           submitLabel="Save changes"

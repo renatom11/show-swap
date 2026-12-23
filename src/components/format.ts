@@ -1,3 +1,4 @@
+import { showPhase as libShowPhase, type ShowPhase } from "@/lib/format";
 import type { Card } from "@/lib/types";
 
 const whole = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
@@ -27,12 +28,15 @@ export function formatDateRange(startsOn: string, endsOn: string): string {
   return `${a.month} ${a.day}–${b.day}, ${b.year}`;
 }
 
-export type ShowPhase = "live" | "upcoming" | "past";
+export type { ShowPhase } from "@/lib/format";
 
-/** All arguments are YYYY-MM-DD. `today` is passed in because reading the clock during prerender is an error. */
-export function showPhase(startsOn: string, endsOn: string, today: string): ShowPhase {
-  if (today < startsOn) return "upcoming";
-  return today > endsOn ? "past" : "live";
+/**
+ * Same rule as showPhase in @/lib/format (this one takes the dates apart). `today` is a YYYY-MM-DD date or an
+ * ISO instant; an instant is read in `timezone`, the show's own zone. It is passed in because reading the clock
+ * during prerender is an error.
+ */
+export function showPhase(startsOn: string, endsOn: string, today: string | Date, timezone?: string | null): ShowPhase {
+  return libShowPhase({ starts_on: startsOn, ends_on: endsOn, timezone }, today);
 }
 
 /** "1999 Base Set"; the year is not repeated when the set name already has it. */

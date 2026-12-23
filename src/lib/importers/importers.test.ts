@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { detectSource, importCsv, IMPORTERS, parseCsv } from "./index";
+import { isCostHeader, normalizeHeader } from "./columns";
 import { parseGrade, parseIntent, parseMoney } from "./normalize";
 
 const fixture = (name: string) => readFileSync(join(__dirname, "fixtures", `${name}.csv`), "utf8");
@@ -11,6 +12,12 @@ describe("value parsing", () => {
   it.each([
     ["$1,234.50", 123450], ["1234.5", 123450], ["1.234,50 €", 123450], ["1,234", 123400], ["$19.99", 1999],
     ["", null], ["N/A", null], ["$0.00", null], ["-5", null], ["ask", null],
+    ["USD 20", 2000], ["$20 USD", 2000], ["$20 OBO", 2000], ["$.50", 50], ["Rs.500", 50000], ["(20.00)", null], ["-$5", null],
+    // More than one number is never one price.
+    ["$45-50", null], ["$45 – $50", null], ["45/50", null], ["2 for $5", null], ["$20 (was 25)", null], ["PSA 10 $500", null],
+    ["1.2k", 120000], ["$1.2K", 120000], ["12k USD", 1200000], ["1,5k", 150000], ["$1.5M", 150000000], ["1k-2k", null], ["45 kr", 4500],
+    ["1.234.567,89", 123456789], ["1\u00a0234,50 €", 123450], ["1 234,50", 123450], ["1'234.50", 123450],
+    ["1.234", null], ["0.125", 13], ["1,234,50", null], ["12.01.2026", null], ["10%", null],
   ])("money %s", (text, cents) => expect(parseMoney(text)).toBe(cents));
 
   it.each([
@@ -178,5 +185,108 @@ describe("every importer", () => {
     const again = [cols, ...rows.map((row) => cols.map((h) => row[h].replace(/^\$(\d)/, "$$9$1")))]
       .map((line) => line.map(cell).join(",")).join("\n");
     expect(importCsv(again, detectSource(headers)).cards.map((c) => c.dedupe_key)).toEqual(before);
+  });
+});
+
+describe("what the vendor paid", () => {
+  const COST = ["Price (Paid)", "Price (Cost)", "Price (I paid)", "Price (Purchase)", "Price (Bought)", "Price (Invested)",
+    "Price (Investment)", "Value (Basis)", "Price (Acquisition)", "Price (Buy)", "Price (PricePaid)", "Price (\nPaid)", "Price [cost]",
+    "(Cost) Price", "Price (USD) (paid)", "Market Value (Purchase)", "Asking Price (my cost)", "Price (Paid", "Price (Pa\u200bid)"];
+  it.each(IMPORTERS.flatMap((i) => COST.map((h) => [i.source, h] as const)))("%s skips %j", (source, heading) => {
+    const { cards } = importCsv(`Name,Set,"${heading}"\nMew,Fossil,300`, source);
+    expect(cards[0]).toMatchObject({ name: "Mew", price_cents: null, market_cents: null });
+    expect(JSON.stringify(cards)).not.toContain("300");
+  });
+  it("still reads the real price beside it", () => {
+    expect(importCsv("Name,Price (Paid),Price (USD)\nMew,300,450").cards[0].price_cents).toBe(45000);
+  });
+  it("does not mistake other headings for a cost", () => {
+    for (const h of ["Price (USD)", "Market Price (As of 2026-12-01)", "Price (Buy It Now)", "Card #", "Set (Expansion)"]) {
+      expect(isCostHeader(h)).toBe(false);
+    }
+  });
+});
+
+describe("keys for raw cards", () => {
+  const head = "Name,Set,Number,Condition,Price\n";
+  const nm = "Snorlax,Jungle,11/64,Near Mint,$80\n", lp = "Snorlax,Jungle,11/64,LP,$50\n";
+  const keys = (csv: string) => Object.fromEntries(importCsv(head + csv).cards.map((c) => [c.condition, c.dedupe_key]));
+  it("give each condition the same key in any order and on its own", () => {
+    const both = keys(nm + lp);
+    expect(both.NM).not.toBe(both.LP);
+    expect(keys(lp + nm)).toEqual(both);
+    expect(keys(lp)).toEqual({ LP: both.LP });
+    expect(keys(nm)).toEqual({ NM: both.NM });
+    expect(keys(nm.replace("Near Mint", "nm"))).toEqual({ NM: both.NM });
+  });
+});
+
+describe("unreadable prices", () => {
+  it("are reported, not guessed", () => {
+    const r = importCsv("Name,Price\nMew,$45-50");
+    expect(r.cards[0].price_cents).toBeNull();
+    expect(r.warnings).toEqual(['Row 2: could not read the price "$45-50" for Mew, so it has no price']);
+  });
+});
+
+describe("hostile files", () => {
+  const timed = <T>(run: () => T): T => {
+    const start = performance.now();
+    const result = run();
+    expect(performance.now() - start).toBeLessThan(500);
+    return result;
+  };
+  importCsv(fixture("generic")); // warm up, so the timings measure the input
+
+  it("refuses too many columns", () => {
+    const text = `${Array(2000).fill("a").join(",")}\n1`;
+    const r = timed(() => importCsv(text));
+    expect(r.cards).toEqual([]);
+    expect(r.warnings).toEqual([expect.stringMatching(/2,000 columns and the limit is 200/)]);
+    expect(timed(() => parseCsv(text))).toEqual({ headers: [], rows: [] });
+  });
+  it("accepts 200 columns, ignoring empty ones to the right", () => {
+    const { headers } = parseCsv(`name,${Array(199).fill("a").join(",")}${",".repeat(300)}\nMew`);
+    expect(headers).toHaveLength(200);
+    expect([headers[1], headers[2], headers[199]]).toEqual(["a", "a 2", "a 199"]);
+  });
+  it("keeps headings unique when one already ends in a number", () => {
+    expect(parseCsv("a 2,a,a,a\n1").headers).toEqual(["a 2", "a", "a 3", "a 4"]);
+  });
+  it("numbers 10,000 copies at different prices", () => {
+    const text = `Name,Price\n${Array.from({ length: 10_000 }, (_, i) => `Mew,${i + 1}`).join("\n")}`;
+    const { cards } = timed(() => importCsv(text));
+    expect(new Set(cards.map((c) => c.dedupe_key)).size).toBe(10_000);
+    expect(cards[9_999].dedupe_key).toBe(`${cards[0].dedupe_key}#10000`);
+  });
+  it("ignores a column with an endless heading", () => {
+    const parens = "(".repeat(100_000);
+    const r = timed(() => importCsv(`Name,Set,${parens}\nMew,Fossil,1`));
+    expect(r.cards).toHaveLength(1);
+    expect(r.warnings).toEqual(["Column 3 was ignored: its heading is longer than 200 characters"]);
+    expect(timed(() => normalizeHeader(parens))).toBe("");
+    expect(timed(() => isCostHeader(parens))).toBe(false);
+  });
+  it("does not publish a cost column whose heading hides it past the limit", () => {
+    expect(importCsv(`Name,Set,Price (${" ".repeat(200)}paid)\nMew,Fossil,300`).cards[0].price_cents).toBeNull();
+  });
+  it("refuses more than 50,000 rows", () => {
+    const refused = [expect.stringContaining("more than 50,000 rows")];
+    for (const n of [50_001, 400_000]) {
+      const text = `Name\n${"Mew\n".repeat(n)}`;
+      const r = timed(() => importCsv(text));
+      expect(r.cards).toEqual([]);
+      expect(r.warnings).toEqual(refused);
+    }
+    expect(parseCsv(`Name\n${"Mew\n".repeat(50_000)}`).rows).toHaveLength(50_000);
+  });
+  it("refuses short rows under many columns", () => {
+    const text = `name,${Array(199).fill("a").join(",")}\n${"Mew\n".repeat(50_000)}`;
+    expect(timed(() => importCsv(text)).warnings).toEqual([expect.stringContaining("too many rows and columns together")]);
+  });
+  it("is not slowed by one very long cell", () => {
+    const digits = "1".repeat(200_000);
+    timed(() => importCsv(`Name,Price\nMew,${"234 ".repeat(100_000)}`));
+    timed(() => importCsv(`Name,Cert,Price,Quantity,Grade,Year\nMew,${digits}!,${digits}!,${digits}!,${digits}!,${digits}!`));
   });
 });

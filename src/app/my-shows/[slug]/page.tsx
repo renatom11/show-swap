@@ -11,6 +11,8 @@ import { formatDateRange, showPhase } from "@/lib/format";
 import { ActionForm } from "../../cards/_components/ActionForm";
 import { toId, type RouteProps } from "../../cards/_lib/options";
 import { JoinForm } from "../_components/JoinForm";
+import { NO_HOLDS } from "../_lib/holdWords";
+import { holdsFor } from "../_lib/holds";
 import { leaveShowAction, updateBoothAction } from "../actions";
 import { CaseManager, type CaseItem } from "./CaseManager";
 
@@ -71,14 +73,17 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
     );
   }
 
-  const entries: CaseItem[] = getCase(reg.id).map((e) => ({
+  const inCase = getCase(reg.id);
+  const holds = holdsFor(user.id, inCase.map((e) => ({ show_card_id: e.show_card_id, card_id: e.id, quantity: e.quantity })));
+  const entries: CaseItem[] = inCase.map((e) => ({
     show_card_id: e.show_card_id, card_id: e.id, name: e.name, category: e.category, set_name: e.set_name, card_number: e.card_number,
     year: e.year, variant: e.variant, condition: e.condition, grader: e.grader, grade: e.grade, price_cents: e.price_cents,
-    image_url: e.image_url, intent: e.intent, location: e.location, status: e.status,
+    image_url: e.image_url, intent: e.intent, location: e.location, status: e.status, holds: holds.get(e.show_card_id) ?? NO_HOLDS,
   }));
   const waiting = listForVendor(user.id, { showId: show.id, status: "pending" }).length;
   const added = toId(first(sp.added)) ?? (first(sp.added) === "0" ? 0 : undefined);
   const skipped = toId(first(sp.skipped)) ?? 0;
+  const soldElsewhere = toId(first(sp.sold)) ?? 0;
 
   return (
     <div className="page">
@@ -88,6 +93,7 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
         <Notice tone={added > 0 ? "success" : "info"} className="mb-4">
           {added > 0 ? `${plural(added, "card")} added to your case.` : "No new cards were added."}
           {skipped > 0 && ` ${plural(skipped, "card")} ${skipped === 1 ? "was" : "were"} already in it and ${skipped === 1 ? "was" : "were"} left alone.`}
+          {soldElsewhere > 0 && ` ${plural(soldElsewhere, "card")} ${soldElsewhere === 1 ? "was" : "were"} left out because you already sold or traded ${soldElsewhere === 1 ? "it" : "them"} at another show.`}
         </Notice>
       )}
       {waiting > 0 && (

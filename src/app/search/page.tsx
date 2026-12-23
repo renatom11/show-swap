@@ -7,7 +7,7 @@ import { SearchForm } from "@/components/SearchForm";
 import { PhasePill, ShowCard } from "@/components/ShowCard";
 import { Button, EmptyState, PageHeader } from "@/components/ui";
 import { listShows, searchAllShows, type GlobalCaseEntry } from "@/lib/data";
-import { formatDateRange, showPhase, todayIso } from "@/lib/format";
+import { formatDateRange, showPhase, nowIso } from "@/lib/format";
 import { one } from "../_lib/form";
 
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
@@ -24,7 +24,7 @@ export async function generateMetadata({ searchParams }: Props): Promise<Metadat
 
 export default async function SearchPage({ searchParams }: Props) {
   const q = one((await searchParams).q).trim().slice(0, 100);
-  const today = todayIso();
+  const today = nowIso();
   const found = q ? searchAllShows(q, { limit: LIMIT + 1, today }) : [];
   const results = found.slice(0, LIMIT);
   const more = found.length > LIMIT;

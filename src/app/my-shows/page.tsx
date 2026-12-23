@@ -5,7 +5,7 @@ import { plural } from "@/components/format";
 import { PhasePill, ShowCard as ShowSummary } from "@/components/ShowCard";
 import { Button, EmptyState, Notice, PageHeader } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { listMyShows, listShows, pendingCountForVendor, todayIso, type MyShow } from "@/lib/data";
+import { listMyShows, listShows, pendingCountForVendor, nowIso, type MyShow } from "@/lib/data";
 import { formatDateRange, showPhase } from "@/lib/format";
 import type { RouteProps } from "../cards/_lib/options";
 import { JoinForm } from "./_components/JoinForm";
@@ -38,7 +38,7 @@ function MyShowRow({ show, today }: { show: MyShow; today: string }) {
 export default async function MyShowsPage({ searchParams }: RouteProps) {
   const user = await requireUser("/my-shows");
   const { left } = await searchParams;
-  const today = todayIso();
+  const today = nowIso();
   const mine = listMyShows(user.id);
   const current = mine.filter((s) => showPhase(s, today) !== "past");
   const past = mine.filter((s) => showPhase(s, today) === "past").reverse();
@@ -51,7 +51,15 @@ export default async function MyShowsPage({ searchParams }: RouteProps) {
       <PageHeader
         title="My shows"
         subtitle="The shows you are vending at. Open one to fill your display case and keep it up to date from the booth."
-        actions={<Button href="/cards" variant="secondary">My cards</Button>}
+        actions={
+          <>
+            <Button href={waiting > 0 ? "/reservations?tab=requests" : "/reservations"} variant="secondary">
+              Reservations
+              {waiting > 0 && <span className="type-number rounded-full bg-danger px-1.5 text-xs leading-5 text-on-danger">{waiting}<span className="sr-only"> to answer</span></span>}
+            </Button>
+            <Button href="/cards" variant="secondary">My cards</Button>
+          </>
+        }
       />
       {left && <Notice tone="success" className="mb-4">You left the show. Your cards are still in your collection.</Notice>}
       {waiting > 0 && (

@@ -32,16 +32,86 @@ export function formatDateRange(starts_on: string, ends_on: string): string {
   return `${mon(a)} ${a.d}, ${a.y} – ${mon(b)} ${b.d}, ${b.y}`;
 }
 
-/** Today's date as YYYY-MM-DD in the server's local time zone. */
-export function todayIso(d: Date = new Date()): string {
+export const DEFAULT_TIMEZONE = "America/New_York";
+
+/** Zones offered on the show form (the form adds the show's current / browser zone when it is not one of these). */
+export const COMMON_TIMEZONES: readonly { value: string; label: string }[] = [
+  { value: "America/New_York", label: "Eastern (New York, Toronto)" },
+  { value: "America/Chicago", label: "Central (Chicago, Dallas)" },
+  { value: "America/Denver", label: "Mountain (Denver, Calgary)" },
+  { value: "America/Phoenix", label: "Arizona (no daylight saving)" },
+  { value: "America/Los_Angeles", label: "Pacific (Los Angeles, Vancouver)" },
+  { value: "America/Anchorage", label: "Alaska" },
+  { value: "Pacific/Honolulu", label: "Hawaii" },
+  { value: "America/Halifax", label: "Atlantic (Halifax)" },
+  { value: "America/St_Johns", label: "Newfoundland" },
+  { value: "America/Puerto_Rico", label: "Puerto Rico" },
+  { value: "America/Mexico_City", label: "Mexico City" },
+];
+
+const zoneFormats = new Map<string, Intl.DateTimeFormat | null>();
+function zoneFormat(timeZone: string): Intl.DateTimeFormat | null {
+  let f = zoneFormats.get(timeZone);
+  if (f === undefined) {
+    try {
+      f = new Intl.DateTimeFormat("en-US", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" });
+    } catch {
+      f = null;
+    }
+    zoneFormats.set(timeZone, f);
+  }
+  return f;
+}
+
+/** True for an IANA zone name this runtime knows ("America/Los_Angeles", "UTC"). Offsets like "+05:00" are refused. */
+export function isValidTimeZone(timeZone: unknown): timeZone is string {
+  return typeof timeZone === "string" && /^[A-Za-z][A-Za-z0-9_+-]*(\/[A-Za-z0-9_+-]+)*$/.test(timeZone) && zoneFormat(timeZone) !== null;
+}
+
+/**
+ * The calendar date as YYYY-MM-DD at instant `d`. With `timeZone` (IANA name) it is the date in that zone,
+ * otherwise the server's local date. Use showToday / showPhase for anything about a show.
+ */
+export function todayIso(d: Date = new Date(), timeZone?: string): string {
   const p = (n: number) => String(n).padStart(2, "0");
+  const f = timeZone ? zoneFormat(timeZone) : null;
+  if (f) {
+    const get = (type: string, parts: Intl.DateTimeFormatPart[]) => parts.find((x) => x.type === type)?.value ?? "";
+    const parts = f.formatToParts(d);
+    return `${get("year", parts)}-${get("month", parts)}-${get("day", parts)}`;
+  }
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+/** The current instant as an ISO-8601 UTC string. Pass it as the `today` of showPhase / listShows / searchAllShows. */
+export function nowIso(): string {
+  return new Date().toISOString();
+}
+
+/**
+ * A point in time for show rules: a Date or ISO instant ("2026-12-24T00:30:00Z") is turned into each show's own
+ * local date; a plain "YYYY-MM-DD" is taken as that date for every show (handy in tests).
+ */
+export type Clock = string | Date;
+
+const PLAIN_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** "Today" as YYYY-MM-DD where the show is. An unknown or missing zone falls back to DEFAULT_TIMEZONE. */
+export function showToday(timeZone: string | null | undefined, at: Clock = new Date()): string {
+  if (typeof at === "string" && PLAIN_DATE.test(at)) return at;
+  let d = at instanceof Date ? at : new Date(at);
+  if (Number.isNaN(d.getTime())) d = new Date();
+  return todayIso(d, timeZone && zoneFormat(timeZone) ? timeZone : DEFAULT_TIMEZONE);
 }
 
 export type ShowPhase = "upcoming" | "live" | "past";
 
-/** `today` is YYYY-MM-DD (defaults to the server's local date). */
-export function showPhase(show: Pick<Show, "starts_on" | "ends_on">, today: string = todayIso()): ShowPhase {
+/**
+ * Where a show is in its life, judged by the calendar date in the show's own time zone (not the server's),
+ * so a show is live through the end of its last day on the floor. `at` defaults to now; see Clock.
+ */
+export function showPhase(show: Pick<Show, "starts_on" | "ends_on"> & { timezone?: string | null }, at: Clock = new Date()): ShowPhase {
+  const today = showToday(show.timezone, at);
   if (today < show.starts_on) return "upcoming";
   if (today > show.ends_on) return "past";
   return "live";

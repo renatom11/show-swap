@@ -1,5 +1,4 @@
-import { detectSource, parseCsv } from "@/lib/importers";
-import { existingKeys, importerLabel, json, parse, readImportRequest } from "../importing";
+import { detectedSource, existingKeys, importerLabel, json, parse, readImportRequest } from "../importing";
 import type { ImportPreview } from "../types";
 
 const PREVIEW_ROWS = 25;
@@ -15,8 +14,8 @@ export async function POST(request: Request): Promise<Response> {
   // Reading a file as the wrong app's export still "works", with columns landing in the wrong places. Say so.
   let looksLike: string | null = null;
   if (req.source && req.source !== "generic") {
-    const detected = detectSource(parseCsv(req.csv).headers);
-    if (detected !== "generic" && detected !== result.source) looksLike = importerLabel(detected);
+    const detected = detectedSource(req.csv);
+    if (detected && detected !== "generic" && detected !== result.source) looksLike = importerLabel(detected);
   }
 
   const have = existingKeys(req.user.id, result.source);

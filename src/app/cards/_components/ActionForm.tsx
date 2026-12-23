@@ -1,20 +1,45 @@
 "use client";
 
-import { useActionState, type ReactNode } from "react";
+import { useActionState, useLayoutEffect, useRef, type ReactNode } from "react";
 import { Notice } from "@/components/ui";
 import type { FormState } from "../_lib/options";
 
 export interface ActionFormProps {
-  /** A server action with the useActionState signature. */
+  /** A server action with the useActionState signature. Return `values` with an error to keep what was typed. */
   action: (prev: FormState, form: FormData) => Promise<FormState>;
   className?: string;
   children: ReactNode;
 }
-/** A form that shows the error or confirmation its server action returns. Put a SubmitButton inside. */
+
+/** Puts the submitted values back into the form's own fields. */
+function refill(form: HTMLFormElement, values: Record<string, string>) {
+  for (const el of Array.from(form.elements)) {
+    if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement)) continue;
+    if (!el.name || !(el.name in values)) continue;
+    const value = values[el.name];
+    if (el instanceof HTMLInputElement && (el.type === "checkbox" || el.type === "radio")) {
+      el.checked = value.split(",").includes(el.value);
+    } else if (el instanceof HTMLInputElement && (el.type === "file" || el.type === "hidden")) {
+      continue;
+    } else {
+      el.value = value;
+    }
+  }
+}
+
+/**
+ * A form that shows the error or confirmation its server action returns. Put a SubmitButton inside.
+ * React resets a form once its action has run. The fields are server-rendered children, so after an error the values
+ * the action sends back are written into them again before the browser paints: nothing has to be typed twice.
+ */
 export function ActionForm({ action, className, children }: ActionFormProps) {
   const [state, formAction] = useActionState(action, {});
+  const ref = useRef<HTMLFormElement>(null);
+  useLayoutEffect(() => {
+    if (state.error && state.values && ref.current) refill(ref.current, state.values);
+  }, [state]);
   return (
-    <form action={formAction} className={className}>
+    <form ref={ref} action={formAction} className={className}>
       {state.error && <Notice tone="error" className="mb-3 [grid-column:1/-1]">{state.error}</Notice>}
       {state.message && <Notice tone="success" className="mb-3 [grid-column:1/-1]">{state.message}</Notice>}
       {children}

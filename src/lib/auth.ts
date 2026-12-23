@@ -68,9 +68,23 @@ export async function getCurrentUser(): Promise<User | null> {
   return userFromToken((await cookies()).get(SESSION_COOKIE)?.value);
 }
 
-/** Only allow same-site relative paths as a post-sign-in destination. */
+/**
+ * Only allow same-site paths as a post-sign-in destination. The value is parsed the way a browser would resolve it:
+ * browsers drop tabs and newlines and treat "\\" as "/", so "/\t/evil.com" would otherwise leave the site.
+ * Returns the normalized path + query + hash, or `fallback`.
+ */
 export function safeNext(next: string | null | undefined, fallback = "/"): string {
-  return next && next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\") ? next : fallback;
+  if (!next || !next.startsWith("/")) return fallback;
+  if (/[\\\u0000-\u001f\u007f]/.test(next)) return fallback;
+  let url: URL;
+  try {
+    url = new URL(next, "http://x");
+  } catch {
+    return fallback;
+  }
+  if (url.origin !== "http://x") return fallback;
+  const path = `${url.pathname}${url.search}${url.hash}`;
+  return path.startsWith("/") && !path.startsWith("//") ? path : fallback;
 }
 
 /** Returns the signed-in user or redirects to /signin?next=<next>. Pass the current path as `next`. */

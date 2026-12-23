@@ -8,8 +8,11 @@ import {
   leaveShow, registerForShow, removeFromCase, setLocation, setStatus, updateRegistration,
 } from "@/lib/data";
 import { plural } from "@/components/format";
+import type { ShowCardStatus } from "@/lib/types";
 import { oneOf, toId, toIds, type ActionResult, type FormState } from "../cards/_lib/options";
-import { SIGNED_OUT, failure, str } from "../cards/_lib/server";
+import { SIGNED_OUT, failure, str, typedValues } from "../cards/_lib/server";
+import { holdEffect } from "./_lib/holdWords";
+import { holdsForIds } from "./_lib/holds";
 
 function refresh() {
   revalidatePath("/my-shows", "layout");
@@ -19,7 +22,7 @@ function refresh() {
 
 export async function joinShowAction(showId: number, _prev: FormState, form: FormData): Promise<FormState> {
   const user = await getCurrentUser();
-  if (!user) return { error: SIGNED_OUT.message };
+  if (!user) return { error: SIGNED_OUT.message, values: typedValues(form) };
   let slug: string;
   try {
     const show = getShow(toId(showId) ?? 0);
@@ -28,7 +31,7 @@ export async function joinShowAction(showId: number, _prev: FormState, form: For
     registerForShow(user.id, show.id, str(form.get("booth"), 20), str(form.get("blurb"), 300));
     slug = show.slug;
   } catch (e) {
-    return { error: failure(e).message };
+    return { error: failure(e).message, values: typedValues(form) };
   }
   refresh();
   redirect(`/my-shows/${slug}?joined=1`);
@@ -36,11 +39,11 @@ export async function joinShowAction(showId: number, _prev: FormState, form: For
 
 export async function updateBoothAction(showVendorId: number, _prev: FormState, form: FormData): Promise<FormState> {
   const user = await getCurrentUser();
-  if (!user) return { error: SIGNED_OUT.message };
+  if (!user) return { error: SIGNED_OUT.message, values: typedValues(form) };
   try {
     updateRegistration(user.id, toId(showVendorId) ?? 0, { booth: str(form.get("booth"), 20), blurb: str(form.get("blurb"), 300) });
   } catch (e) {
-    return { error: failure(e).message };
+    return { error: failure(e).message, values: typedValues(form) };
   }
   refresh();
   return { message: "Booth details saved." };
@@ -62,7 +65,7 @@ export async function leaveShowAction(showId: number, _prev: FormState, _form: F
 /** From the add-cards picker: the ticked cards go into the case. */
 export async function addCardsAction(showId: number, _prev: FormState, form: FormData): Promise<FormState> {
   const user = await getCurrentUser();
-  if (!user) return { error: SIGNED_OUT.message };
+  if (!user) return { error: SIGNED_OUT.message, values: typedValues(form) };
   let target: string;
   try {
     const show = getShow(toId(showId) ?? 0);
@@ -72,9 +75,9 @@ export async function addCardsAction(showId: number, _prev: FormState, form: For
     if (!location) throw new ValidationError("Pick where the cards will be");
     if (!ids.length) throw new ValidationError("Tick at least one card to add");
     const r = addCardsToCase(user.id, show.id, ids, location);
-    target = `/my-shows/${show.slug}?added=${r.added}&skipped=${r.alreadyInCase}`;
+    target = `/my-shows/${show.slug}?added=${r.added}&skipped=${r.alreadyInCase}&sold=${r.skippedSold}`;
   } catch (e) {
-    return { error: failure(e).message };
+    return { error: failure(e).message, values: typedValues(form) };
   }
   refresh();
   redirect(target);
@@ -82,7 +85,7 @@ export async function addCardsAction(showId: number, _prev: FormState, form: For
 
 export async function applyListAction(showId: number, _prev: FormState, form: FormData): Promise<FormState> {
   const user = await getCurrentUser();
-  if (!user) return { error: SIGNED_OUT.message };
+  if (!user) return { error: SIGNED_OUT.message, values: typedValues(form) };
   let target: string;
   try {
     const show = getShow(toId(showId) ?? 0);
@@ -91,16 +94,27 @@ export async function applyListAction(showId: number, _prev: FormState, form: Fo
     if (!show) throw new ValidationError("That show is no longer listed");
     if (!location || !listId) throw new ValidationError("Pick a list and where the cards will be");
     const r = applyListToCase(user.id, show.id, listId, location);
-    target = `/my-shows/${show.slug}?added=${r.added}&skipped=${r.alreadyInCase}`;
+    target = `/my-shows/${show.slug}?added=${r.added}&skipped=${r.alreadyInCase}&sold=${r.skippedSold}`;
   } catch (e) {
-    return { error: failure(e).message };
+    return { error: failure(e).message, values: typedValues(form) };
   }
   refresh();
   redirect(target);
 }
 
-/** One tap on a card's location or status switch. */
-export async function setCardAction(showCardId: number, patch: { location?: string; status?: string }): Promise<ActionResult> {
+/**
+ * The case page asks before a tap that closes someone's reservation. If a request came in after the page was loaded the
+ * vendor has not been asked, so stop here: the refreshed page shows the request and the next tap asks.
+ */
+function unseenHolds(userId: number, ids: number[], status: ShowCardStatus | undefined, sure: boolean): ActionResult | null {
+  if (!status || sure) return null;
+  if (!holdEffect(holdsForIds(userId, ids), status)) return null;
+  refresh();
+  return { ok: false, message: "Someone asked for a card here since this page loaded, so nothing was changed. Check the request on the card, then tap again." };
+}
+
+/** One tap on a card's location or status switch. `sure`: the vendor confirmed what happens to open reservations. */
+export async function setCardAction(showCardId: number, patch: { location?: string; status?: string }, sure = false): Promise<ActionResult> {
   const user = await getCurrentUser();
   if (!user) return SIGNED_OUT;
   try {
@@ -108,6 +122,8 @@ export async function setCardAction(showCardId: number, patch: { location?: stri
     const location = oneOf(patch?.location, LOCATIONS);
     const status = oneOf(patch?.status, SHOW_CARD_STATUSES);
     if (!location && !status) throw new ValidationError("Nothing to change");
+    const stop = unseenHolds(user.id, [id], status, sure === true);
+    if (stop) return stop;
     if (location) setLocation(user.id, id, location);
     if (status) setStatus(user.id, id, status);
   } catch (e) {
@@ -117,7 +133,7 @@ export async function setCardAction(showCardId: number, patch: { location?: stri
   return { ok: true, message: "Saved" };
 }
 
-export async function bulkCaseAction(showCardIds: number[], patch: { location?: string; status?: string }): Promise<ActionResult> {
+export async function bulkCaseAction(showCardIds: number[], patch: { location?: string; status?: string }, sure = false): Promise<ActionResult> {
   const user = await getCurrentUser();
   if (!user) return SIGNED_OUT;
   let n: number;
@@ -125,6 +141,8 @@ export async function bulkCaseAction(showCardIds: number[], patch: { location?: 
     const location = oneOf(patch?.location, LOCATIONS);
     const status = oneOf(patch?.status, SHOW_CARD_STATUSES);
     if (!location && !status) throw new ValidationError("Nothing to change");
+    const stop = unseenHolds(user.id, toIds(showCardIds ?? []), status, sure === true);
+    if (stop) return stop;
     n = bulkUpdateCase(user.id, toIds(showCardIds ?? []), { ...(location ? { location } : {}), ...(status ? { status } : {}) });
   } catch (e) {
     return failure(e);

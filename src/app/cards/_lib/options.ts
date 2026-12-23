@@ -71,6 +71,8 @@ export function moneyInput(cents: number | null | undefined): string {
 export interface FormState {
   error?: string;
   message?: string;
+  /** With an error: what was typed, so the form can put it back. */
+  values?: Record<string, string>;
 }
 
 export type SearchParams = Promise<Record<string, string | string[] | undefined>>;

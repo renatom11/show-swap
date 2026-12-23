@@ -2,7 +2,7 @@ import { getDb } from "@/lib/db";
 import type { Card, CardList } from "@/lib/types";
 import { assertOwnsCards } from "./cards";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
-import { cleanIds, placeholders, tx } from "./util";
+import { chunks, cleanIds, placeholders, tx } from "./util";
 
 export type ListWithCount = CardList & { card_count: number };
 
@@ -54,9 +54,14 @@ export function removeCardsFromList(userId: number, listId: number, cardIds: rea
   ownList(userId, listId);
   const ids = cleanIds(cardIds);
   if (!ids.length) return 0;
-  return getDb()
-    .prepare(`DELETE FROM list_cards WHERE list_id = ? AND card_id IN (${placeholders(ids.length)})`)
-    .run(listId, ...ids).changes;
+  const db = getDb();
+  return tx(() =>
+    chunks(ids).reduce(
+      (n, part) =>
+        n + db.prepare(`DELETE FROM list_cards WHERE list_id = ? AND card_id IN (${placeholders(part.length)})`).run(listId, ...part).changes,
+      0,
+    ),
+  );
 }
 
 /** The user's lists with card counts, name order. */

@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useLayoutEffect, useRef, useState } from "react";
 import { CardRow, type CardTileData } from "@/components/CardTile";
 import { cx } from "@/components/cx";
 import { plural } from "@/components/format";
@@ -17,11 +17,26 @@ export interface AddPickerProps {
 export function AddPicker({ showId, cards, locations }: AddPickerProps) {
   const [state, action] = useActionState<FormState, FormData>(addCardsAction.bind(null, showId), {});
   const [picked, setPicked] = useState<Set<number>>(new Set());
+  const [location, setLocation] = useState(locations[0]?.value ?? "");
+  const form = useRef<HTMLFormElement>(null);
+  // React resets the form's fields once the action has run, without telling the state behind them. When the action
+  // comes back with an error, write the chosen location and the ticks into the fields again before the browser
+  // paints, so the retry sends what the vendor picked and not "On the floor" with nothing ticked.
+  const chosen = useRef({ location, picked });
+  useLayoutEffect(() => { chosen.current = { location, picked }; }, [location, picked]);
+  useLayoutEffect(() => {
+    if (!state.error || !form.current) return;
+    const where = form.current.elements.namedItem("location");
+    if (where instanceof HTMLSelectElement) where.value = chosen.current.location;
+    for (const box of form.current.querySelectorAll<HTMLInputElement>('input[name="card"]:not(:disabled)')) {
+      box.checked = chosen.current.picked.has(Number(box.value));
+    }
+  }, [state]);
   const free = cards.filter((c) => !c.inCase);
   const allOn = free.length > 0 && picked.size === free.length;
 
   return (
-    <form action={action}>
+    <form ref={form} action={action}>
       <Panel
         padded={false}
         title={
@@ -62,7 +77,7 @@ export function AddPicker({ showId, cards, locations }: AddPickerProps) {
       <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 mt-4 space-y-2 md:bottom-4">
         {state.error && <Notice tone="error" className="shadow-case">{state.error}</Notice>}
         <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-xl border-2 border-ink bg-surface p-2.5 shadow-case md:gap-3 md:p-3">
-          <Select aria-label="Where will these cards be?" name="location" options={locations} />
+          <Select aria-label="Where will these cards be?" name="location" options={locations} value={location} onChange={(e) => setLocation(e.target.value)} />
           <SubmitButton pendingLabel="Adding…" className="px-4!">{picked.size ? `Add ${plural(picked.size, "card")}` : "Add cards"}</SubmitButton>
         </div>
       </div>

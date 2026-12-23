@@ -1,7 +1,8 @@
 "use client";
 
-import { useActionState } from "react";
-import { Button, Input, Notice, SubmitButton, Textarea } from "@/components/ui";
+import { useActionState, useState, useSyncExternalStore } from "react";
+import { Button, Input, Notice, Select, SubmitButton, Textarea } from "@/components/ui";
+import { COMMON_TIMEZONES, DEFAULT_TIMEZONE } from "@/lib/format";
 import type { ShowField, ShowFormState } from "../actions";
 
 export interface ShowFormProps {
@@ -12,12 +13,30 @@ export interface ShowFormProps {
   cancelHref: string;
 }
 
+const noSubscription = () => () => {};
+/** The visitor's own zone, known only in the browser (null while rendering on the server). */
+function browserTimeZone(): string | null {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || null;
+  } catch {
+    return null;
+  }
+}
+
 /** The organizer's form, for listing a show and for editing it. */
 export function ShowForm({ action, initial, submitLabel, pendingLabel, cancelHref }: ShowFormProps) {
   const [state, formAction] = useActionState<ShowFormState, FormData>(action, {});
   const v = state.values ?? initial ?? {};
   const e = state.errors ?? {};
   const hasErrors = Object.keys(e).length > 0;
+  // Time zone: what the organizer picked, else what the show has, else the browser's zone for a new show.
+  const detected = useSyncExternalStore(noSubscription, browserTimeZone, () => null);
+  const [picked, setPicked] = useState<string | null>(null);
+  const timezone = picked ?? (v.timezone || detected || DEFAULT_TIMEZONE);
+  const zones = [...COMMON_TIMEZONES];
+  for (const z of [timezone, detected]) {
+    if (z && !zones.some((o) => o.value === z)) zones.push({ value: z, label: z.replace(/_/g, " ") });
+  }
   return (
     <form action={formAction} className="space-y-5">
       {state.message && <Notice tone="error">{state.message}</Notice>}
@@ -27,6 +46,15 @@ export function ShowForm({ action, initial, submitLabel, pendingLabel, cancelHre
         <Input label="First day" name="starts_on" type="date" required defaultValue={v.starts_on} error={e.starts_on} />
         <Input label="Last day" name="ends_on" type="date" optional defaultValue={v.ends_on} error={e.ends_on} hint="Leave empty for a one-day show." />
       </div>
+      <Select
+        label="Time zone"
+        name="timezone"
+        options={zones}
+        value={timezone}
+        onChange={(ev) => setPicked(ev.target.value)}
+        error={e.timezone}
+        hint="Where the show is held. The show stays open here until the end of its last day in this time zone."
+      />
       <Input label="Venue" name="venue" optional maxLength={120} defaultValue={v.venue} error={e.venue} autoComplete="off" />
       <div className="grid grid-cols-[1fr_7rem] gap-5">
         <Input label="City" name="city" optional maxLength={80} defaultValue={v.city} error={e.city} autoComplete="off" />

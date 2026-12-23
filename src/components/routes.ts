@@ -7,6 +7,8 @@ export const ROUTES = {
   myCards: "/cards",
   myShows: "/my-shows",
   inbox: "/inbox",
+  reservations: "/reservations",
+  holdRequests: "/reservations?tab=requests",
   account: "/account",
   signIn: "/signin",
   signUp: "/signup",

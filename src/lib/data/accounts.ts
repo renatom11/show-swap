@@ -54,12 +54,20 @@ export function createUser(input: SignUpInput): User {
   return getUser(Number(info.lastInsertRowid))!;
 }
 
+let dummyHash: string | undefined;
+
 /** Returns the user when the email + password match, otherwise null. */
 export function authenticate(email: string, password: string): User | null {
   const row = getDb()
     .prepare(`SELECT ${USER_COLS}, password_hash FROM users WHERE email = ?`)
     .get((email ?? "").trim()) as (User & { password_hash: string }) | undefined;
-  if (!row || !verifyPassword(password ?? "", row.password_hash)) return null;
+  if (!row) {
+    // Do the same scrypt work for an unknown email, so response time does not reveal which emails have accounts.
+    dummyHash ??= hashPassword(randomBytes(16).toString("hex"));
+    verifyPassword(password ?? "", dummyHash);
+    return null;
+  }
+  if (!verifyPassword(password ?? "", row.password_hash)) return null;
   const { password_hash: _hash, ...user } = row;
   void _hash;
   return user;

@@ -23,7 +23,7 @@ export interface ImportFlowProps {
   lists: { id: number; name: string }[];
 }
 
-const MAX_FILE_BYTES = 8_000_000;
+const MAX_FILE_BYTES = 2_000_000;
 const OFFLINE = "Could not reach ShowSwap. Check your connection and try again.";
 
 async function post<T>(url: string, body: unknown): Promise<{ data?: T; error?: string }> {
@@ -71,7 +71,7 @@ export function ImportFlow({ choices, lists: initialLists }: ImportFlowProps) {
     if (file.size > MAX_FILE_BYTES) {
       setCsv(""); setFileName("");
       if (fileInput.current) fileInput.current.value = "";
-      return setError("That file is too big (over 8 MB). Split it into smaller files and import them one at a time.");
+      return setError("That file is too big (over 2 MB). Split it into smaller files and import them one at a time.");
     }
     setFileName(file.name);
     setCsv(await file.text());

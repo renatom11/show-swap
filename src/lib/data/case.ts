@@ -2,10 +2,10 @@ import { getDb } from "@/lib/db";
 import type { CardLocation, CaseEntry, Intent, Show, ShowCard, ShowCardStatus, ShowVendor } from "@/lib/types";
 import { assertOwnsCards } from "./cards";
 import { NotAllowedError, NotFoundError } from "./errors";
+import type { Clock } from "@/lib/format";
 import {
-  closeOpenReservations,
-  INTENTS, LOCATIONS, SHOW_CARD_STATUSES, assertOneOf, clampLimit, clampOffset, cleanIds, nowIso, placeholders,
-  todayIso, tokenClauses, tx,
+  INTENTS, LOCATIONS, SHOW_CARD_STATUSES, applyShowCardStatus, assertOneOf, chunks, clampLimit, clampOffset, cleanIds, clockParam,
+  nowIso, placeholders, tokenClauses, tx,
 } from "./util";
 
 /** SELECT producing CaseEntry rows. Aliases: sc show_cards, sv show_vendors, c cards, u users (vendor). */
@@ -22,7 +22,12 @@ const CASE_ORDER = `
   ORDER BY CASE sc.status WHEN 'available' THEN 0 WHEN 'reserved' THEN 1 ELSE 2 END,
            c.name COLLATE NOCASE, c.set_name COLLATE NOCASE, sc.id`;
 
-export interface AddToCaseResult { added: number; alreadyInCase: number }
+export interface AddToCaseResult {
+  added: number;
+  alreadyInCase: number;
+  /** Left out because the card (quantity 1) is already sold or traded in another of your cases. */
+  skippedSold: number;
+}
 
 function registration(userId: number, showId: number): ShowVendor {
   const reg = getDb().prepare("SELECT * FROM show_vendors WHERE show_id = ? AND user_id = ?").get(showId, userId) as
@@ -50,6 +55,8 @@ function ownShowCard(userId: number, showCardId: number): ShowCard {
 /**
  * Put cards from your inventory into your case for a show. You must be registered for the show and own every card.
  * Cards already in the case are left untouched (their location/status do not change).
+ * A quantity-1 card that is already sold or traded in another of your cases is skipped and counted in `skippedSold`,
+ * so a card sold at one show is not offered again at the next.
  */
 export function addCardsToCase(
   userId: number,
@@ -60,9 +67,22 @@ export function addCardsToCase(
   assertOneOf(location, LOCATIONS, "location");
   const reg = registration(userId, showId);
   const ids = assertOwnsCards(userId, cardIds);
-  const stmt = getDb().prepare("INSERT OR IGNORE INTO show_cards (show_vendor_id, card_id, location) VALUES (?, ?, ?)");
-  const added = tx(() => ids.reduce((n, id) => n + stmt.run(reg.id, id, location).changes, 0));
-  return { added, alreadyInCase: ids.length - added };
+  const db = getDb();
+  const inCase = db.prepare("SELECT 1 FROM show_cards WHERE show_vendor_id = ? AND card_id = ?");
+  const goneElsewhere = db.prepare(
+    `SELECT 1 FROM cards c JOIN show_cards sc ON sc.card_id = c.id
+     WHERE c.id = ? AND c.quantity <= 1 AND sc.show_vendor_id != ? AND sc.status IN ('sold','traded') LIMIT 1`,
+  );
+  const insert = db.prepare("INSERT OR IGNORE INTO show_cards (show_vendor_id, card_id, location) VALUES (?, ?, ?)");
+  return tx(() => {
+    const result: AddToCaseResult = { added: 0, alreadyInCase: 0, skippedSold: 0 };
+    for (const id of ids) {
+      if (inCase.get(reg.id, id)) result.alreadyInCase++;
+      else if (goneElsewhere.get(id, reg.id)) result.skippedSold++;
+      else result.added += insert.run(reg.id, id, location).changes;
+    }
+    return result;
+  });
 }
 
 /** Add every card of one of your lists to your case for a show in one step. */
@@ -89,33 +109,42 @@ export function setLocation(userId: number, showCardId: number, location: CardLo
   return ownShowCard(userId, showCardId);
 }
 
-/** Vendor only: live status during the show. Does not change any reservation. */
+/**
+ * Vendor only: live status during the show. Reservations follow (see applyShowCardStatus):
+ * sold / traded completes the confirmed hold and declines pending requests; available declines the confirmed hold;
+ * a quantity-1 card sold or traded here is marked the same in your other shows' cases.
+ * Use openReservationCounts to warn before a tap that ends someone's reservation.
+ */
 export function setStatus(userId: number, showCardId: number, status: ShowCardStatus): ShowCard {
   assertOneOf(status, SHOW_CARD_STATUSES, "status");
-  ownShowCard(userId, showCardId);
-  getDb().prepare("UPDATE show_cards SET status = ?, updated_at = ? WHERE id = ?").run(status, nowIso(), showCardId);
-  if (status === "sold" || status === "traded") closeOpenReservations([showCardId]);
-  return ownShowCard(userId, showCardId);
+  return tx(() => {
+    ownShowCard(userId, showCardId);
+    applyShowCardStatus(showCardId, status);
+    return ownShowCard(userId, showCardId);
+  });
 }
 
-/** Vendor only: change location and/or status of many case entries at once. Returns how many changed. */
+/** Vendor only: change location and/or status of many case entries at once (same rules as setStatus). Returns how many entries were updated. */
 export function bulkUpdateCase(
   userId: number,
   showCardIds: readonly number[],
   patch: { location?: CardLocation; status?: ShowCardStatus },
 ): number {
   const ids = cleanIds(showCardIds);
-  const sets: string[] = [];
-  const params: string[] = [];
-  if (patch.location !== undefined) { sets.push("location = ?"); params.push(assertOneOf(patch.location, LOCATIONS, "location")); }
-  if (patch.status !== undefined) { sets.push("status = ?"); params.push(assertOneOf(patch.status, SHOW_CARD_STATUSES, "status")); }
-  if (!ids.length || !sets.length) return 0;
+  const location = patch.location !== undefined ? assertOneOf(patch.location, LOCATIONS, "location") : undefined;
+  const status = patch.status !== undefined ? assertOneOf(patch.status, SHOW_CARD_STATUSES, "status") : undefined;
+  if (!ids.length || (location === undefined && status === undefined)) return 0;
+  const db = getDb();
   return tx(() => {
     for (const id of ids) ownShowCard(userId, id);
-    if (patch.status === "sold" || patch.status === "traded") closeOpenReservations(ids);
-    return getDb()
-      .prepare(`UPDATE show_cards SET ${sets.join(", ")}, updated_at = ? WHERE id IN (${placeholders(ids.length)})`)
-      .run(...params, nowIso(), ...ids).changes;
+    if (location !== undefined) {
+      const now = nowIso();
+      for (const part of chunks(ids)) {
+        db.prepare(`UPDATE show_cards SET location = ?, updated_at = ? WHERE id IN (${placeholders(part.length)})`).run(location, now, ...part);
+      }
+    }
+    if (status !== undefined) for (const id of ids) applyShowCardStatus(id, status);
+    return ids.length;
   });
 }
 
@@ -211,13 +240,15 @@ export function listShowCategories(showId: number): { category: string; count: n
 }
 
 export type GlobalCaseEntry = CaseEntry &
-  Pick<Show, "starts_on" | "ends_on" | "city" | "region" | "venue"> & { show_slug: string; show_name: string };
+  Pick<Show, "starts_on" | "ends_on" | "city" | "region" | "venue" | "timezone"> & { show_slug: string; show_name: string };
 
 /**
  * "Is this card at any upcoming show?" Searches every show that has not ended (live + upcoming), soonest show first.
+ * "Not ended" is judged per show in the show's own time zone, the same rule as showPhase. `today` defaults to now
+ * (see Clock: a Date / ISO instant, or a plain YYYY-MM-DD applied to every show).
  * Sold and traded cards are left out. An empty query returns [].
  */
-export function searchAllShows(q: string, opts: { limit?: number; offset?: number; today?: string } = {}): GlobalCaseEntry[] {
+export function searchAllShows(q: string, opts: { limit?: number; offset?: number; today?: Clock } = {}): GlobalCaseEntry[] {
   const t = tokenClauses(q, "c");
   if (!t.sql.length) return [];
   return getDb()
@@ -225,15 +256,15 @@ export function searchAllShows(q: string, opts: { limit?: number; offset?: numbe
       `SELECT c.*, sc.id AS show_card_id, sv.show_id AS show_id, sc.show_vendor_id AS show_vendor_id,
               sc.location AS location, sc.status AS status, u.id AS vendor_id, u.name AS vendor_name, sv.booth AS booth,
               s.slug AS show_slug, s.name AS show_name, s.starts_on AS starts_on, s.ends_on AS ends_on,
-              s.city AS city, s.region AS region, s.venue AS venue
+              s.city AS city, s.region AS region, s.venue AS venue, s.timezone AS timezone
        FROM show_cards sc
        JOIN show_vendors sv ON sv.id = sc.show_vendor_id
        JOIN shows s ON s.id = sv.show_id
        JOIN cards c ON c.id = sc.card_id
        JOIN users u ON u.id = sv.user_id
-       WHERE s.ends_on >= ? AND sc.status IN ('available', 'reserved') AND ${t.sql.join(" AND ")}
+       WHERE s.ends_on >= show_today(s.timezone, ?) AND sc.status IN ('available', 'reserved') AND ${t.sql.join(" AND ")}
        ORDER BY s.starts_on, s.id, c.name COLLATE NOCASE, sc.id
        LIMIT ? OFFSET ?`,
     )
-    .all(opts.today ?? todayIso(), ...t.params, clampLimit(opts.limit, 60), clampOffset(opts.offset)) as GlobalCaseEntry[];
+    .all(clockParam(opts.today), ...t.params, clampLimit(opts.limit, 60), clampOffset(opts.offset)) as GlobalCaseEntry[];
 }

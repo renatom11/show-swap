@@ -2,7 +2,7 @@ import { getDb } from "@/lib/db";
 import type { ImportedCard } from "@/lib/importers/types";
 import type { Card, CardSource, Intent } from "@/lib/types";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
-import { INTENTS, SOURCES, assertOneOf, clampLimit, clampOffset, cleanIds, nowIso, placeholders, tokenClauses, tx } from "./util";
+import { INTENTS, SOURCES, assertOneOf, chunks, clampLimit, clampOffset, cleanIds, nowIso, placeholders, tokenClauses, tx } from "./util";
 
 export interface CardFilters {
   /** Tokenized search, same rules as searchShow. */
@@ -100,10 +100,16 @@ export function getMyCard(userId: number, cardId: number): Card {
 export function assertOwnsCards(userId: number, cardIds: readonly number[]): number[] {
   const ids = cleanIds(cardIds);
   if (ids.length === 0) return ids;
-  const owned = getDb()
-    .prepare(`SELECT COUNT(*) AS n FROM cards WHERE owner_id = ? AND id IN (${placeholders(ids.length)})`)
-    .get(userId, ...ids) as { n: number };
-  if (owned.n !== ids.length) throw new NotAllowedError("Some of those cards are not yours");
+  const db = getDb();
+  let owned = 0;
+  for (const part of chunks(ids)) {
+    owned += (
+      db.prepare(`SELECT COUNT(*) AS n FROM cards WHERE owner_id = ? AND id IN (${placeholders(part.length)})`).get(userId, ...part) as {
+        n: number;
+      }
+    ).n;
+  }
+  if (owned !== ids.length) throw new NotAllowedError("Some of those cards are not yours");
   return ids;
 }
 
@@ -162,7 +168,13 @@ export function deleteCard(userId: number, cardId: number): void {
 export function bulkDeleteCards(userId: number, cardIds: readonly number[]): number {
   const ids = assertOwnsCards(userId, cardIds);
   if (!ids.length) return 0;
-  return getDb().prepare(`DELETE FROM cards WHERE owner_id = ? AND id IN (${placeholders(ids.length)})`).run(userId, ...ids).changes;
+  const db = getDb();
+  return tx(() =>
+    chunks(ids).reduce(
+      (n, part) => n + db.prepare(`DELETE FROM cards WHERE owner_id = ? AND id IN (${placeholders(part.length)})`).run(userId, ...part).changes,
+      0,
+    ),
+  );
 }
 
 /** Owner only (all ids must be yours). Returns how many were updated. */
@@ -170,9 +182,18 @@ export function bulkSetIntent(userId: number, cardIds: readonly number[], intent
   assertOneOf(intent, INTENTS, "intent");
   const ids = assertOwnsCards(userId, cardIds);
   if (!ids.length) return 0;
-  return getDb()
-    .prepare(`UPDATE cards SET intent = ?, updated_at = ? WHERE owner_id = ? AND id IN (${placeholders(ids.length)})`)
-    .run(intent, nowIso(), userId, ...ids).changes;
+  const db = getDb();
+  const now = nowIso();
+  return tx(() =>
+    chunks(ids).reduce(
+      (n, part) =>
+        n +
+        db
+          .prepare(`UPDATE cards SET intent = ?, updated_at = ? WHERE owner_id = ? AND id IN (${placeholders(part.length)})`)
+          .run(intent, now, userId, ...part).changes,
+      0,
+    ),
+  );
 }
 
 /** Card counts per source, for the import screen. */
@@ -198,9 +219,11 @@ export interface SaveImportResult {
 
 /**
  * Upsert an import on (owner_id, source, dedupe_key). Re-importing the same export never duplicates.
- * On update the platform-owned fields are refreshed (name, set, number, year, variant, condition, grade, cert,
- * quantity, market value, image, external id) and the ShowSwap-owned fields are preserved:
- * intent always; asking price and notes whenever the vendor already has one (an empty one is filled from the import).
+ * On update only the platform-owned fields are refreshed (name, category, set, number, year, variant, condition,
+ * grade, cert, quantity, market value, image, external id), and an empty incoming value never blanks one that is
+ * already there, so details filled in by hand survive. The ShowSwap-owned fields are never written on update:
+ * intent, asking price and notes come from the file only when the card is first created, so a price cleared
+ * to "Ask" or a deleted note stays that way.
  */
 export function saveImport(userId: number, source: CardSource, importedCards: readonly ImportedCard[]): SaveImportResult {
   assertOneOf(source, SOURCES, "source");
@@ -214,14 +237,20 @@ export function saveImport(userId: number, source: CardSource, importedCards: re
   );
   const update = db.prepare(
     `UPDATE cards SET
-       name = @name, category = @category, set_name = @set_name, card_number = @card_number, year = @year,
-       variant = @variant, condition = @condition, grader = @grader, grade = @grade, cert_number = @cert_number,
-       quantity = @quantity,
-       market_cents = COALESCE(@market_cents, market_cents),
+       name = @name,
+       category = CASE WHEN @category <> '' THEN @category ELSE category END,
+       set_name = CASE WHEN @set_name <> '' THEN @set_name ELSE set_name END,
+       card_number = CASE WHEN @card_number <> '' THEN @card_number ELSE card_number END,
+       variant = CASE WHEN @variant <> '' THEN @variant ELSE variant END,
+       condition = CASE WHEN @condition <> '' THEN @condition ELSE condition END,
+       grader = CASE WHEN @grader <> '' THEN @grader ELSE grader END,
+       grade = CASE WHEN @grade <> '' THEN @grade ELSE grade END,
+       cert_number = CASE WHEN @cert_number <> '' THEN @cert_number ELSE cert_number END,
        image_url = CASE WHEN @image_url <> '' THEN @image_url ELSE image_url END,
        external_id = CASE WHEN @external_id <> '' THEN @external_id ELSE external_id END,
-       price_cents = COALESCE(price_cents, @price_cents),
-       notes = CASE WHEN notes <> '' THEN notes ELSE @notes END,
+       year = COALESCE(@year, year),
+       quantity = @quantity,
+       market_cents = COALESCE(@market_cents, market_cents),
        updated_at = @now
      WHERE id = @id`,
   );
@@ -259,7 +288,7 @@ export function saveImport(userId: number, source: CardSource, importedCards: re
       let id: number;
       if (existing) {
         id = existing.id;
-        update.run({ ...row, id, now: nowIso() });
+        update.run({ ...row, id, now: nowIso() }); // the statement has no price_cents, notes or intent: those stay as set
         // A key repeated inside one file is not an "update" of a card that this same import created.
         if (!seen.has(id)) updated++;
       } else {

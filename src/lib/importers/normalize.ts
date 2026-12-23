@@ -10,14 +10,37 @@ export function clean(value: unknown): string {
   return /^(n\/a|null|undefined|-+|—)$/i.test(s) ? "" : s;
 }
 
-/** "$1,234.50" -> 123450. Blank, zero, negative or unreadable -> null (meaning "no price"). */
+/** One number as written in a price, or null when its separators make no sense or could mean two amounts. */
+function parseAmount(s: string): number | null {
+  if (/^\d+$/.test(s)) return Number(s);
+  if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(s)) return Number(s.replace(/,/g, "")); // 1,234.50
+  if (/^\d{1,3}((\.\d{3})+,\d{1,2}|(\.\d{3}){2,})$/.test(s)) return Number(s.replace(/\./g, "").replace(",", ".")); // 1.234,50
+  if (/^\d*,\d{1,2}$/.test(s)) return Number(s.replace(",", ".")); // 12,5
+  if (/^[1-9]\d{0,2}\.\d{3}$/.test(s)) return null; // 1.234 is $1.23 or 1,234 euros: a thousandfold guess
+  return /^\d*\.\d+$/.test(s) ? Number(s) : null;
+}
+
+/**
+ * "$1,234.50" -> 123450, "1.2k" -> 120000. Null means "no price": blank, zero, negative (also accounting style,
+ * "(20.00)"), unreadable, or more than one number ("$45-50", "2 for $5"). No price beats a wrong one.
+ */
 export function parseMoney(value: string): number | null {
-  let s = clean(value).replace(/[^\d.,()-]/g, "");
-  if (!/\d/.test(s) || /^[(-]/.test(s)) return null;
-  s = s.replace(/[()-]/g, "");
-  // Decimal comma ("1.234,50" or "12,5"); a comma followed by three digits is a thousands separator.
-  s = /,\d{1,2}$/.test(s) ? s.replace(/\./g, "").replace(",", ".") : s.replace(/,/g, "");
-  const cents = Math.round(Number(s) * 100);
+  if (value.length > 100) return null; // prose, not a price; also keeps the patterns below cheap
+  const s = clean(value
+    .replace(/(\d)[\u00a0\u202f\u2009'’](?=\d{3}(?!\d))/g, "$1")) // 1'234.50, or no-break spaces between thousands
+    .replace(/(\d) (?=\d{3}(?: \d{3})*,\d{2}(?!\d))/g, "$1"); // 1 234,50
+  // A leading "." is a decimal point in "$.50" but not in "Rs.500".
+  const numbers = [...s.matchAll(/(?:(?<![\p{L}\d])[.,])?\d(?:[\d.,]*\d)?/gu)];
+  if (numbers.length !== 1) return null;
+  const [text] = numbers[0];
+  const before = s.slice(0, numbers[0].index).slice(-12);
+  const after = s.slice(numbers[0].index + text.length, numbers[0].index + text.length + 12);
+  if (/[-−–(]\s*(\p{Sc}|[a-z]{3})?\s*$/iu.test(before) || /^\s*%/.test(after)) return null;
+  const amount = parseAmount(text);
+  if (amount === null) return null;
+  const unit = /^\s*(k|m|mil|thousand|grand|million|¢)(?=usd|cad|aud|eur|gbp|[^\p{L}]|$)/iu.exec(after)?.[1].toLowerCase() ?? "";
+  const scale = unit === "¢" ? 0.01 : /^(k|thousand|grand)$/.test(unit) ? 1e3 : unit ? 1e6 : 1;
+  const cents = Math.round(amount * scale * 100);
   return Number.isSafeInteger(cents) && cents > 0 ? cents : null;
 }
 

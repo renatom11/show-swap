@@ -1,4 +1,5 @@
 // Demo data for ShowSwap. Idempotent: wipes every table and reseeds.  Run: npm run seed
+// It refuses to run in production, or on a database that holds real accounts, unless you pass --force.
 import { getDb } from "@/lib/db";
 import type { ImportedCard } from "@/lib/importers/types";
 import type { CardLocation, CardSource, Intent, ShowCardStatus } from "@/lib/types";
@@ -10,10 +11,21 @@ import {
 
 const PASSWORD = "showswap";
 
+/** Both demo shows are in Michigan; their dates are days in this zone, whatever zone the machine running the seed is in. */
+const SHOW_TIMEZONE = "America/Detroit";
+
 function day(offset: number): string {
-  const d = new Date();
-  d.setDate(d.getDate() + offset);
-  return todayIso(d);
+  const [y, m, d] = todayIso(new Date(), SHOW_TIMEZONE).split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + offset)).toISOString().slice(0, 10);
+}
+
+/** Why the seed must not wipe this database, or null when it is safe. */
+function refusal(): string | null {
+  if (process.argv.includes("--force")) return null;
+  if (process.env.NODE_ENV === "production") return "NODE_ENV is production";
+  const real = getDb().prepare("SELECT COUNT(*) AS n FROM users WHERE lower(email) NOT LIKE '%@showswap.test'").get() as { n: number };
+  if (real.n > 0) return `the database has ${real.n} account${real.n === 1 ? "" : "s"} that ${real.n === 1 ? "is" : "are"} not demo data (email not ending in @showswap.test)`;
+  return null;
 }
 
 /**
@@ -192,6 +204,11 @@ function toImported(source: CardSource, row: Row, i: number): ImportedCard {
 }
 
 function main(): void {
+  const why = refusal();
+  if (why) {
+    console.error(`Seed refused: ${why}.\nSeeding deletes every user, card, show and message. Pass --force to wipe it anyway: npm run seed -- --force`);
+    process.exit(1);
+  }
   const db = getDb();
   db.transaction(() => {
     for (const t of ["messages", "threads", "reservations", "show_cards", "show_vendors", "list_cards", "lists", "cards", "shows", "sessions", "users"]) {
@@ -214,12 +231,12 @@ function main(): void {
 
     const live = createShow(organizer.id, {
       name: "Motor City Card Show", venue: "Suburban Collection Showplace", city: "Novi", region: "MI",
-      starts_on: day(0), ends_on: day(1),
+      starts_on: day(0), ends_on: day(1), timezone: SHOW_TIMEZONE,
       description: "350 tables of sports, Pokemon and TCG. ShowSwap is on: search every vendor's case, including what is behind the table.",
     });
     const upcoming = createShow(organizer.id, {
       name: "Great Lakes Collectors Expo", venue: "DeVos Place", city: "Grand Rapids", region: "MI",
-      starts_on: day(24), ends_on: day(25),
+      starts_on: day(24), ends_on: day(25), timezone: SHOW_TIMEZONE,
       description: "Two days, 200 vendors. Vendors are posting their cases early, so reserve what you want to see before you arrive.",
     });
 

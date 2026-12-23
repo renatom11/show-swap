@@ -4,10 +4,11 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { NotAllowedError, NotFoundError, ValidationError, createShow, getShow, updateShow, type ShowInput } from "@/lib/data";
+import { isValidTimeZone } from "@/lib/format";
 import type { Show } from "@/lib/types";
 import { text, type FormState } from "../_lib/form";
 
-export type ShowField = "name" | "starts_on" | "ends_on" | "venue" | "city" | "region" | "description";
+export type ShowField = "name" | "starts_on" | "ends_on" | "timezone" | "venue" | "city" | "region" | "description";
 export type ShowFormState = FormState<ShowField>;
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -23,6 +24,7 @@ function read(form: FormData): { values: Record<ShowField, string>; errors: Show
     name: text(form, "name"),
     starts_on: text(form, "starts_on"),
     ends_on: text(form, "ends_on"),
+    timezone: text(form, "timezone"),
     venue: text(form, "venue"),
     city: text(form, "city"),
     region: text(form, "region"),
@@ -35,11 +37,12 @@ function read(form: FormData): { values: Record<ShowField, string>; errors: Show
   else if (!isRealDate(values.starts_on)) errors.starts_on = "Enter a real date";
   if (values.ends_on && !isRealDate(values.ends_on)) errors.ends_on = "Enter a real date";
   else if (values.ends_on && !errors.starts_on && values.ends_on < values.starts_on) errors.ends_on = "The last day can’t be before the first day";
+  if (values.timezone && !isValidTimeZone(values.timezone)) errors.timezone = "Pick a time zone from the list";
   if (values.venue.length > 120) errors.venue = "Keep the venue under 120 characters";
   if (values.city.length > 80) errors.city = "Keep the city under 80 characters";
   if (values.region.length > 40) errors.region = "Keep this under 40 characters";
   if (values.description.length > 1000) errors.description = "Keep the description under 1,000 characters";
-  return { values, errors, input: { ...values, ends_on: values.ends_on || values.starts_on } };
+  return { values, errors, input: { ...values, ends_on: values.ends_on || values.starts_on, timezone: values.timezone || undefined } };
 }
 
 export async function createShowAction(_prev: ShowFormState, form: FormData): Promise<ShowFormState> {

@@ -8,16 +8,16 @@ import {
 } from "@/lib/data";
 import { plural } from "@/components/format";
 import { oneOf, toId, toIds, type ActionResult, type FormState } from "../_lib/options";
-import { SIGNED_OUT, failure, str } from "../_lib/server";
+import { SIGNED_OUT, failure, str, typedValues } from "../_lib/server";
 
 export async function createListAction(_prev: FormState, form: FormData): Promise<FormState> {
   const user = await getCurrentUser();
-  if (!user) return { error: SIGNED_OUT.message };
+  if (!user) return { error: SIGNED_OUT.message, values: typedValues(form) };
   let id: number;
   try {
     id = createList(user.id, str(form.get("name"), 80)).id;
   } catch (e) {
-    return { error: failure(e).message };
+    return { error: failure(e).message, values: typedValues(form) };
   }
   revalidatePath("/cards", "layout");
   redirect(`/cards/lists/${id}`);
@@ -25,11 +25,11 @@ export async function createListAction(_prev: FormState, form: FormData): Promis
 
 export async function renameListAction(listId: number, _prev: FormState, form: FormData): Promise<FormState> {
   const user = await getCurrentUser();
-  if (!user) return { error: SIGNED_OUT.message };
+  if (!user) return { error: SIGNED_OUT.message, values: typedValues(form) };
   try {
     renameList(user.id, toId(listId) ?? 0, str(form.get("name"), 80));
   } catch (e) {
-    return { error: failure(e).message };
+    return { error: failure(e).message, values: typedValues(form) };
   }
   revalidatePath("/cards", "layout");
   return { message: "List renamed." };
@@ -64,7 +64,7 @@ export async function removeFromListAction(listId: number, cardIds: number[]): P
 /** "Use this list at a show": every card on the list goes into the case for that show. */
 export async function applyListAtShowAction(listId: number, _prev: FormState, form: FormData): Promise<FormState> {
   const user = await getCurrentUser();
-  if (!user) return { error: SIGNED_OUT.message };
+  if (!user) return { error: SIGNED_OUT.message, values: typedValues(form) };
   let target: string;
   try {
     const showId = toId(form.get("show"));
@@ -73,9 +73,9 @@ export async function applyListAtShowAction(listId: number, _prev: FormState, fo
     const show = getShow(showId);
     if (!show) throw new ValidationError("That show is no longer listed");
     const r = applyListToCase(user.id, showId, toId(listId) ?? 0, location);
-    target = `/my-shows/${show.slug}?added=${r.added}&skipped=${r.alreadyInCase}`;
+    target = `/my-shows/${show.slug}?added=${r.added}&skipped=${r.alreadyInCase}&sold=${r.skippedSold}`;
   } catch (e) {
-    return { error: failure(e).message };
+    return { error: failure(e).message, values: typedValues(form) };
   }
   revalidatePath("/my-shows", "layout");
   revalidatePath("/shows", "layout");

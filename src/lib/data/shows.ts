@@ -1,7 +1,8 @@
 import { getDb } from "@/lib/db";
 import type { Show } from "@/lib/types";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
-import { todayIso } from "./util";
+import { DEFAULT_TIMEZONE, isValidTimeZone, type Clock } from "@/lib/format";
+import { clockParam } from "./util";
 
 export interface ShowStats { vendor_count: number; card_count: number }
 export type ShowWithStats = Show & ShowStats;
@@ -14,6 +15,8 @@ export interface ShowInput {
   city?: string;
   region?: string;
   description?: string;
+  /** IANA time zone of the venue ("America/Los_Angeles"). Defaults to DEFAULT_TIMEZONE (America/New_York). */
+  timezone?: string;
 }
 
 const STATS_COLS = `
@@ -49,6 +52,13 @@ function validDates(starts_on: string, ends_on: string): void {
   if (ends_on < starts_on) throw new ValidationError("The show cannot end before it starts");
 }
 
+function validTimezone(tz: string | undefined, fallback: string): string {
+  const v = (tz ?? "").trim();
+  if (!v) return fallback;
+  if (!isValidTimeZone(v)) throw new ValidationError("Pick a time zone from the list");
+  return v;
+}
+
 /** Any signed-in user can opt a show in; they become its organizer. Slug is generated from the name and made unique. */
 export function createShow(userId: number, input: ShowInput): Show {
   const name = (input.name ?? "").trim();
@@ -56,14 +66,15 @@ export function createShow(userId: number, input: ShowInput): Show {
   const starts_on = (input.starts_on ?? "").trim();
   const ends_on = (input.ends_on ?? "").trim() || starts_on;
   validDates(starts_on, ends_on);
+  const timezone = validTimezone(input.timezone, DEFAULT_TIMEZONE);
   const info = getDb()
     .prepare(
-      `INSERT INTO shows (slug, name, venue, city, region, starts_on, ends_on, description, organizer_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO shows (slug, name, venue, city, region, starts_on, ends_on, description, timezone, organizer_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(
       uniqueSlug(name), name, (input.venue ?? "").trim(), (input.city ?? "").trim(), (input.region ?? "").trim(),
-      starts_on, ends_on, (input.description ?? "").trim(), userId,
+      starts_on, ends_on, (input.description ?? "").trim(), timezone, userId,
     );
   return getShow(Number(info.lastInsertRowid))!;
 }
@@ -81,14 +92,15 @@ export function updateShow(userId: number, showId: number, patch: Partial<ShowIn
     starts_on: patch.starts_on !== undefined ? patch.starts_on.trim() : show.starts_on,
     ends_on: patch.ends_on !== undefined ? patch.ends_on.trim() : show.ends_on,
     description: patch.description !== undefined ? patch.description.trim() : show.description,
+    timezone: validTimezone(patch.timezone, show.timezone),
   };
   if (!next.name) throw new ValidationError("Show name is required");
   validDates(next.starts_on, next.ends_on);
   getDb()
     .prepare(
-      `UPDATE shows SET name = ?, venue = ?, city = ?, region = ?, starts_on = ?, ends_on = ?, description = ? WHERE id = ?`,
+      `UPDATE shows SET name = ?, venue = ?, city = ?, region = ?, starts_on = ?, ends_on = ?, description = ?, timezone = ? WHERE id = ?`,
     )
-    .run(next.name, next.venue, next.city, next.region, next.starts_on, next.ends_on, next.description, showId);
+    .run(next.name, next.venue, next.city, next.region, next.starts_on, next.ends_on, next.description, next.timezone, showId);
   return getShow(showId)!;
 }
 
@@ -97,16 +109,20 @@ export interface ListShowsOptions {
   upcoming?: boolean;
   /** Only shows organized by this user. */
   organizerId?: number;
-  /** YYYY-MM-DD, defaults to the server's local date. */
-  today?: string;
+  /**
+   * Defaults to now. A Date or ISO instant is read in each show's own time zone, so a show stays "not ended"
+   * through the last minute of its last day where it is held; a plain YYYY-MM-DD is applied to every show.
+   */
+  today?: Clock;
 }
 
 export function listShows(opts: ListShowsOptions = {}): ShowWithStats[] {
   const where: string[] = [];
   const params: (string | number)[] = [];
-  const today = opts.today ?? todayIso();
-  if (opts.upcoming === true) { where.push("s.ends_on >= ?"); params.push(today); }
-  if (opts.upcoming === false) { where.push("s.ends_on < ?"); params.push(today); }
+  const at = clockParam(opts.today);
+  // show_today(timezone, at) is registered on the connection: the same rule as showPhase(show, at).
+  if (opts.upcoming === true) { where.push("s.ends_on >= show_today(s.timezone, ?)"); params.push(at); }
+  if (opts.upcoming === false) { where.push("s.ends_on < show_today(s.timezone, ?)"); params.push(at); }
   if (opts.organizerId !== undefined) { where.push("s.organizer_id = ?"); params.push(opts.organizerId); }
   const order = opts.upcoming === false ? "s.starts_on DESC, s.id DESC" : "s.starts_on ASC, s.id ASC";
   return getDb()

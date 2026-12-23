@@ -12,6 +12,8 @@ export interface SiteHeaderProps {
   user?: { name: string } | null;
   /** Unread messages. */
   unread?: number;
+  /** Hold requests on the user's cards that are waiting for an answer. Shown in the account menu. */
+  requests?: number;
   signOutAction?: () => void | Promise<void>;
 }
 interface Item {
@@ -22,7 +24,7 @@ interface Item {
 }
 
 /** Top bar everywhere, plus a tab bar at thumb height below 768px. The root layout pads the body for it. */
-export function SiteHeader({ user, unread = 0, signOutAction }: SiteHeaderProps) {
+export function SiteHeader({ user, unread = 0, requests = 0, signOutAction }: SiteHeaderProps) {
   const items: Item[] = [
     { href: ROUTES.shows, label: "Shows", icon: ShowsIcon },
     { href: ROUTES.search, label: "Search", icon: SearchIcon },
@@ -61,7 +63,7 @@ export function SiteHeader({ user, unread = 0, signOutAction }: SiteHeaderProps)
             </ul>
           </nav>
           <div className="ml-auto flex items-center gap-2">
-            {user && <AccountMenu name={user.name} signOutAction={signOutAction} />}
+            {user && <AccountMenu name={user.name} requests={requests} signOutAction={signOutAction} />}
             {user === null && (
               <>
                 {/* On a phone this lives in the tab bar. */}

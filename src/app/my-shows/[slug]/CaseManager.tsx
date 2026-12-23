@@ -9,6 +9,7 @@ import { plural } from "@/components/format";
 import { Button, Checkbox, Notice } from "@/components/ui";
 import type { CardLocation, ShowCardStatus } from "@/lib/types";
 import { LOCATION_OPTIONS, STATUS_OPTIONS, type ActionResult } from "../../cards/_lib/options";
+import { NO_HOLDS, holdEffect, holdLabels, type CardHolds } from "../_lib/holdWords";
 import { bulkCaseAction, removeFromCaseAction, setCardAction } from "../actions";
 
 export type CaseItem = CardTileData & {
@@ -16,6 +17,8 @@ export type CaseItem = CardTileData & {
   card_id: number;
   location: CardLocation;
   status: ShowCardStatus;
+  /** Open reservations on this entry. */
+  holds: CardHolds;
 };
 
 export interface CaseManagerProps {
@@ -34,7 +37,41 @@ function applyChange(items: CaseItem[], change: Change): CaseItem[] {
   const ids = new Set(change.ids);
   if (change.remove) return items.filter((i) => !ids.has(i.show_card_id));
   return items.map((i) =>
-    ids.has(i.show_card_id) ? { ...i, location: change.location ?? i.location, status: change.status ?? i.status } : i,
+    ids.has(i.show_card_id)
+      ? { ...i, location: change.location ?? i.location, status: change.status ?? i.status, holds: holdsAfter(i.holds, change.status) }
+      : i,
+  );
+}
+/** Mirrors what the server does to reservations when the status changes. */
+function holdsAfter(holds: CardHolds, status?: ShowCardStatus): CardHolds {
+  if (status === "sold" || status === "traded") return NO_HOLDS;
+  if (status === "available" && holds.confirmed) return { ...holds, confirmed: 0, heldFor: "" };
+  return holds;
+}
+
+/** A tap that is waiting for a yes: it would close someone's reservation or take cards out. */
+interface Ask extends Change {
+  bulk: boolean;
+  question: string;
+  /** What happens to people's reservations ("" when nobody is affected). */
+  effect: string;
+  yes: string;
+  no: string;
+  danger: boolean;
+}
+
+const STATUS_WORD: Record<ShowCardStatus, string> = { available: "available", reserved: "reserved", sold: "sold", traded: "traded" };
+
+function AskPanel({ ask, onYes, onNo, disabled }: { ask: Ask; onYes: () => void; onNo: () => void; disabled?: boolean }) {
+  return (
+    <div role="group" aria-label="Confirm this change" className="rounded-lg border-2 border-ink bg-sunken p-3">
+      <p className="text-sm font-bold">{ask.question}</p>
+      {ask.effect && <p className="mt-1 text-sm">{ask.effect}</p>}
+      <div className="mt-2 flex flex-wrap gap-2">
+        <Button size="sm" variant={ask.danger ? "danger" : "primary"} disabled={disabled} onClick={onYes}>{ask.yes}</Button>
+        <Button size="sm" variant="secondary" autoFocus onClick={onNo}>{ask.no}</Button>
+      </div>
+    </div>
   );
 }
 
@@ -90,7 +127,7 @@ export function CaseManager({ entries, showSlug }: CaseManagerProps) {
   const [picked, setPicked] = useState<Set<number>>(new Set());
   const [query, setQuery] = useState("");
   const [hideGone, setHideGone] = useState(false);
-  const [confirmRemove, setConfirmRemove] = useState(false);
+  const [ask, setAsk] = useState<Ask | null>(null);
 
   const act = (change: Change, call: () => Promise<ActionResult>, bulk = false) =>
     startTransition(async () => {
@@ -103,8 +140,38 @@ export function CaseManager({ entries, showSlug }: CaseManagerProps) {
       }
       setError(r.ok ? "" : r.message);
       setDone(r.ok && bulk ? r.message : "");
-      if (r.ok && bulk) { setPicked(new Set()); setConfirmRemove(false); }
+      if (r.ok && bulk) setPicked(new Set());
     });
+
+  const holdsOf = (ids: number[]) => items.filter((i) => ids.includes(i.show_card_id)).map((i) => i.holds);
+  /** Sends a status change. `sure` tells the server the vendor has seen what happens to the reservations. */
+  const sendStatus = (ids: number[], status: ShowCardStatus, bulk: boolean, sure: boolean) =>
+    act({ ids, status }, () => (bulk ? bulkCaseAction(ids, { status }, sure) : setCardAction(ids[0], { status }, sure)), bulk);
+  const sendRemove = (ids: number[], bulk: boolean) => act({ ids, remove: true }, () => removeFromCaseAction(ids), bulk);
+
+  /** One tap when nobody's reservation is touched; otherwise say what will happen and wait for a yes. */
+  const pickStatus = (ids: number[], status: ShowCardStatus, bulk: boolean, name?: string) => {
+    const effect = holdEffect(holdsOf(ids), status);
+    if (!effect) { setAsk(null); return sendStatus(ids, status, bulk, false); }
+    setAsk({
+      ids, status, bulk, effect, danger: false,
+      question: bulk ? `Mark ${plural(ids.length, "card")} as ${STATUS_WORD[status]}?` : `Mark ${name} as ${STATUS_WORD[status]}?`,
+      yes: `Yes, mark ${STATUS_WORD[status]}`, no: "Leave as is",
+    });
+  };
+  const pickRemove = (ids: number[], bulk: boolean, name?: string) =>
+    setAsk({
+      ids, remove: true, bulk, danger: true,
+      effect: [holdEffect(holdsOf(ids), "remove"), bulk ? "The cards stay in your collection." : "The card stays in your collection."].filter(Boolean).join(" "),
+      question: bulk ? `Take ${plural(ids.length, "card")} out of this show’s case?` : `Take ${name} out of this show’s case?`,
+      yes: bulk ? "Take them out" : "Take it out", no: bulk ? "Keep them" : "Keep it",
+    });
+  const answerYes = () => {
+    if (!ask) return;
+    setAsk(null);
+    if (ask.remove) sendRemove(ask.ids, ask.bulk);
+    else if (ask.status) sendStatus(ask.ids, ask.status, ask.bulk, true);
+  };
 
   const count = (test: (i: CaseItem) => boolean) => items.filter(test).length;
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
@@ -121,6 +188,8 @@ export function CaseManager({ entries, showSlug }: CaseManagerProps) {
       for (const id of ids) if (on) next.add(id); else next.delete(id);
       return next;
     });
+  // A question about the selection goes stale when the selection changes.
+  const bulkAsk = ask?.bulk && ask.ids.length === selected.length && ask.ids.every((id) => picked.has(id)) ? ask : null;
 
   return (
     <div>
@@ -189,7 +258,10 @@ export function CaseManager({ entries, showSlug }: CaseManagerProps) {
               <p className="py-4 text-sm text-muted">Nothing here.</p>
             ) : (
               <ul className="mt-3 space-y-3">
-                {cards.map((card) => (
+                {cards.map((card) => {
+                  const labels = holdLabels(card.holds);
+                  const cardAsk = ask && !ask.bulk && ask.ids[0] === card.show_card_id ? ask : null;
+                  return (
                   <li
                     key={card.show_card_id}
                     className={cx("overflow-hidden rounded-xl border bg-surface", picked.has(card.show_card_id) ? "border-ink ring-2 ring-ink" : "border-line")}
@@ -206,6 +278,14 @@ export function CaseManager({ entries, showSlug }: CaseManagerProps) {
                         </label>
                       }
                     />
+                    {(labels.held || labels.waiting) && (
+                      <p className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 pb-2 text-sm font-bold md:px-4">
+                        {labels.held && <span className="rounded bg-reserved-bg px-2 py-0.5 text-reserved-fg">{labels.held}</span>}
+                        {labels.waiting && (
+                          <Link href="/reservations?tab=requests" className="underline decoration-2 underline-offset-4">{labels.waiting}</Link>
+                        )}
+                      </p>
+                    )}
                     <div className="grid gap-2 px-3 pb-3 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] md:gap-3 md:px-4">
                       <Segmented
                         label={`Where ${card.name} is`} options={WHERE} value={card.location}
@@ -213,9 +293,12 @@ export function CaseManager({ entries, showSlug }: CaseManagerProps) {
                       />
                       <Segmented
                         label={`Status of ${card.name}`} options={STATUS_OPTIONS} value={card.status} onClass={(s) => STATUS_ON[s]}
-                        onPick={(status) => act({ ids: [card.show_card_id], status }, () => setCardAction(card.show_card_id, { status }))}
+                        onPick={(status) => pickStatus([card.show_card_id], status, false, card.name)}
                       />
                     </div>
+                    {cardAsk && (
+                      <div className="px-3 pb-3 md:px-4"><AskPanel ask={cardAsk} onYes={answerYes} onNo={() => setAsk(null)} /></div>
+                    )}
                     <div className="flex flex-wrap items-center gap-x-5 border-t border-line px-3 text-sm md:px-4">
                       <Link href={`/shows/${showSlug}/cards/${card.show_card_id}`} className="flex min-h-11 items-center font-bold underline decoration-line-strong decoration-2 underline-offset-4 hover:decoration-ink">
                         Public page
@@ -226,13 +309,14 @@ export function CaseManager({ entries, showSlug }: CaseManagerProps) {
                       <button
                         type="button" className="ml-auto flex min-h-11 items-center font-bold text-danger-text underline decoration-2 underline-offset-4"
                         aria-label={`Take ${card.name} out of the case`}
-                        onClick={() => act({ ids: [card.show_card_id], remove: true }, () => removeFromCaseAction([card.show_card_id]))}
+                        onClick={() => pickRemove([card.show_card_id], false, card.name)}
                       >
                         Take out
                       </button>
                     </div>
                   </li>
-                ))}
+                  );
+                })}
               </ul>
             )}
           </section>
@@ -251,21 +335,15 @@ export function CaseManager({ entries, showSlug }: CaseManagerProps) {
             <section aria-label="Actions for selected cards" className="space-y-2 rounded-xl border-2 border-ink bg-surface p-3 shadow-case">
               <div className="flex items-center justify-between gap-3">
                 <p className="font-bold">{plural(selected.length, "card")} selected</p>
-                <button type="button" className="min-h-8 text-sm underline underline-offset-4" onClick={() => { setPicked(new Set()); setConfirmRemove(false); }}>Clear</button>
+                <button type="button" className="min-h-8 text-sm underline underline-offset-4" onClick={() => { setPicked(new Set()); setAsk(null); }}>Clear</button>
               </div>
-              {confirmRemove ? (
-                <div>
-                  <p className="text-sm">Take {plural(selected.length, "card")} out of this show’s case? Holds on them are dropped. The cards stay in your collection.</p>
-                  <div className="mt-2 flex gap-2">
-                    <Button size="sm" variant="danger" onClick={() => act({ ids: selected, remove: true }, () => removeFromCaseAction(selected), true)}>Take them out</Button>
-                    <Button size="sm" variant="secondary" onClick={() => setConfirmRemove(false)}>Keep them</Button>
-                  </div>
-                </div>
+              {bulkAsk ? (
+                <AskPanel ask={bulkAsk} onYes={answerYes} onNo={() => setAsk(null)} />
               ) : (
                 <div className="grid gap-2 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)_auto]">
                   <Segmented label="Move selected cards to" options={WHERE} onPick={(location) => act({ ids: selected, location }, () => bulkCaseAction(selected, { location }), true)} />
-                  <Segmented label="Mark selected cards as" options={STATUS_OPTIONS} onPick={(status) => act({ ids: selected, status }, () => bulkCaseAction(selected, { status }), true)} />
-                  <Button size="sm" variant="secondary" className="min-h-12!" onClick={() => setConfirmRemove(true)}>Take out</Button>
+                  <Segmented label="Mark selected cards as" options={STATUS_OPTIONS} onPick={(status) => pickStatus(selected, status, true)} />
+                  <Button size="sm" variant="secondary" className="min-h-12!" onClick={() => pickRemove(selected, true)}>Take out</Button>
                 </div>
               )}
             </section>

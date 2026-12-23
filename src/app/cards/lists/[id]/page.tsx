@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { plural } from "@/components/format";
 import { Button, EmptyState, Input, PageHeader, Panel, Select, SubmitButton } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { NotAllowedError, NotFoundError, getList, listMyShows, todayIso } from "@/lib/data";
+import { NotAllowedError, NotFoundError, getList, listMyShows, nowIso } from "@/lib/data";
 import { formatDateRange, showPhase } from "@/lib/format";
 import { ActionForm } from "../../_components/ActionForm";
 import { LOCATION_OPTIONS, toId, type RouteProps } from "../../_lib/options";
@@ -33,7 +33,7 @@ export default async function ListPage({ params }: RouteProps<"id">) {
   const found = load(user.id, id);
   if (!found) notFound();
   const { list, cards } = found;
-  const today = todayIso();
+  const today = nowIso();
   const shows = listMyShows(user.id).filter((s) => showPhase(s, today) !== "past");
 
   return (

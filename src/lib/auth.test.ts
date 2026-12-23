@@ -105,4 +105,32 @@ describe("cookie flow", () => {
     expect(safeNext("//evil.example")).toBe("/");
     expect(safeNext("/inventory")).toBe("/inventory");
   });
+
+  it("safeNext refuses anything a browser would resolve off-site", () => {
+    expect(safeNext("/\t/evil.com")).toBe("/");
+    expect(safeNext("/\n/evil.com")).toBe("/");
+    expect(safeNext("//evil.com")).toBe("/");
+    expect(safeNext("/\\evil.com")).toBe("/");
+    expect(safeNext("/a\\b")).toBe("/");
+    expect(safeNext("https://evil.com")).toBe("/");
+    expect(safeNext("javascript:alert(1)")).toBe("/");
+    expect(safeNext("shows/x")).toBe("/");
+    expect(safeNext("")).toBe("/");
+    expect(safeNext(null, "/cards")).toBe("/cards");
+    expect(safeNext("/shows/x?q=1#a")).toBe("/shows/x?q=1#a");
+    expect(safeNext("/shows/motor-city/cards/12")).toBe("/shows/motor-city/cards/12");
+  });
+
+  it("does the password work for an unknown email too, so timing does not reveal accounts", () => {
+    createUser({ email: "known@example.com", name: "Known", password: "password1" });
+    authenticate("warmup@example.com", "password1"); // the dummy hash is made on first use
+    const time = (email: string) => {
+      const t = performance.now();
+      expect(authenticate(email, "wrong-password")).toBeNull();
+      return performance.now() - t;
+    };
+    const known = time("known@example.com");
+    const unknown = time("nobody@example.com");
+    expect(unknown).toBeGreaterThan(known / 4);
+  });
 });

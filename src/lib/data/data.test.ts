@@ -88,11 +88,12 @@ describe("saveImport", () => {
     expect(getCard(pika)).toMatchObject({ market_cents: 1_000, price_cents: 1_200, notes: "from export" });
   });
 
-  it("fills an empty asking price from the import and honours intent on first import only", () => {
+  it("takes price and intent from the file on first import only", () => {
     const { cardIds } = saveImport(vendor.id, "alt", [imported({ name: "Luka", dedupe_key: "a", intent: "for_trade" })]);
     expect(getCard(cardIds[0])).toMatchObject({ intent: "for_trade", price_cents: null, source: "alt" });
+    // "Ask" is a choice the vendor made (or left): a later import must not put a price on the card.
     saveImport(vendor.id, "alt", [imported({ name: "Luka", dedupe_key: "a", price_cents: 9_900, intent: "pc" })]);
-    expect(getCard(cardIds[0])).toMatchObject({ intent: "for_trade", price_cents: 9_900 });
+    expect(getCard(cardIds[0])).toMatchObject({ intent: "for_trade", price_cents: null });
   });
 
   it("scopes the key to owner and source, and falls back to a field key when dedupe_key is empty", () => {
@@ -145,8 +146,8 @@ describe("ownership", () => {
     const reg = registerForShow(vendor.id, show.id, "A1", "Vintage");
     registerForShow(vendor2.id, show.id, "B2", "");
     expect(() => addCardsToCase(vendor.id, show.id, [theirs.id])).toThrow(NotAllowedError);
-    expect(addCardsToCase(vendor.id, show.id, [mine.id], "behind_case")).toEqual({ added: 1, alreadyInCase: 0 });
-    expect(addCardsToCase(vendor.id, show.id, [mine.id])).toEqual({ added: 0, alreadyInCase: 1 });
+    expect(addCardsToCase(vendor.id, show.id, [mine.id], "behind_case")).toEqual({ added: 1, alreadyInCase: 0, skippedSold: 0 });
+    expect(addCardsToCase(vendor.id, show.id, [mine.id])).toEqual({ added: 0, alreadyInCase: 1, skippedSold: 0 });
     const [entry] = getCase(reg.id);
     expect(entry).toMatchObject({ location: "behind_case", status: "available", booth: "A1", vendor_name: "Vintage Vault", id: mine.id });
 
@@ -172,7 +173,7 @@ describe("ownership", () => {
     const reg = registerForShow(vendor.id, show.id, "A1", "");
     expect(() => applyListToCase(vendor2.id, show.id, list.id)).toThrow(NotAllowedError);
     addCardsToCase(vendor.id, show.id, [a.id]);
-    expect(applyListToCase(vendor.id, show.id, list.id, "off_site")).toEqual({ added: 1, alreadyInCase: 1 });
+    expect(applyListToCase(vendor.id, show.id, list.id, "off_site")).toEqual({ added: 1, alreadyInCase: 1, skippedSold: 0 });
     expect(registerForShow(vendor.id, show.id, "C3", "moved").id).toBe(reg.id);
     expect(listVendors(show.id)).toMatchObject([{ booth: "C3", name: "Vintage Vault", card_count: 2, on_floor_count: 1, off_site_count: 1 }]);
     expect(getVendorCase(reg.id)?.entries).toHaveLength(2);
@@ -328,7 +329,7 @@ describe("reservations", () => {
     expect(status()).toBe("available");
     expect(() => declineReservation(vendor.id, r2.id)).toThrow(ValidationError);
 
-    // Selling the card declines whatever requests are still open on it.
+    // Selling the card declines the requests that are still pending on it.
     const r3 = requestReservation(fan.id, showCardId);
     setStatus(vendor.id, showCardId, "sold");
     expect(getReservation(r3.id)?.status).toBe("declined");

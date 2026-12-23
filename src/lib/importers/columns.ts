@@ -38,9 +38,34 @@ export const ALIASES: Record<Field, string[]> = {
   watchlist: ["watchlist", "watch list", "wishlist"],
 };
 
+/** Each "(" up to the next ")" becomes a space. Scans once: a regex is quadratic on a run of "(". */
+function stripParentheses(text: string): string {
+  let out = "";
+  let from = 0;
+  for (;;) {
+    const open = text.indexOf("(", from);
+    const close = open < 0 ? -1 : text.indexOf(")", open);
+    if (close < 0) return out + text.slice(from);
+    out += `${text.slice(from, open)} `;
+    from = close + 1;
+  }
+}
+
+/**
+ * True when a heading says, anywhere, that the column holds what the vendor paid or earned: "Price (Paid)",
+ * "Avg Cost", "Value (P/L, profit)". Reads the whole heading because normalizeHeader drops parentheses.
+ * Matches inside words ("PricePaid"): wrongly skipping a column is cheap, publishing a cost is not.
+ * "Buy It Now" is an asking price, so it is allowed.
+ */
+export function isCostHeader(header: string): boolean {
+  const text = header.normalize("NFKD").replace(/[\p{M}\p{Cf}]/gu, "").toLowerCase();
+  return /paid|cost|cogs|purchas|bought|invest|acqui|spent|spend|expense|profit|margin|markup/.test(text)
+    || /\b(basis|pay|payed|roi|gain|gains|loss)\b|\bbuy(ing)?\b(?!\s?(it\s?)?now\b)/.test(text.replace(/[^\p{L}\p{N}]+/gu, " "));
+}
+
 /** "Market Price (As of 2026-12-01)" -> "market price"; "Card #" -> "card number". */
 export function normalizeHeader(header: string): string {
-  return header.replace(/\(.*?\)/g, " ").replace(/#/g, " number ").toLowerCase()
+  return stripParentheses(header).replace(/#/g, " number ").toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, " ").trim().replace(/\bnumber number\b/g, "number");
 }
 
@@ -55,10 +80,11 @@ export type ColumnMap = Partial<Record<Field, string[]>>;
 /**
  * For each field, the matching columns in priority order. Exact (normalized) synonyms win; leftover
  * columns are then matched when they contain a synonym as a whole phrase, longest synonym first.
+ * Columns about what the vendor paid are never mapped, whatever the importer asks for.
  */
 export function mapColumns(headers: string[], overrides: Aliases = {}): ColumnMap {
   const aliases = { ...ALIASES, ...overrides };
-  const normalized = headers.map((h) => [h, normalizeHeader(h)] as const);
+  const normalized = headers.filter((h) => !isCostHeader(h)).map((h) => [h, normalizeHeader(h)] as const);
   const map: ColumnMap = {};
   const claimed = new Set<string>();
   for (const field of Object.keys(aliases) as Field[]) {
