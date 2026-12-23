@@ -3,9 +3,11 @@
 import { getDb } from "@/lib/db";
 import { cardTitle, showPhase, type Clock } from "@/lib/format";
 import type { Card, CardLocation, Intent, Show, Want } from "@/lib/types";
+import { searchNeedles } from "@/lib/search/match";
+import type { Way } from "@/lib/search/meaning";
 import { notify, rowKey } from "./notifications";
 import { shownLookup, shownWith } from "./shown";
-import { chunks, placeholders, tokenize, tx } from "./util";
+import { chunks, placeholders, tx } from "./util";
 
 /** What matching needs to know about a card. `text` is its card_search row. */
 export interface MatchableCard { owner_id: number; text: string; grader: string; grade: string }
@@ -44,11 +46,14 @@ export function wantMatcher<C extends MatchableCard>(cards: readonly C[]): (want
   });
   const words = [...byWord.keys()].sort();
   const seen = new Map<string, Set<number>>();
-  const lookup = (token: string): Set<number> => {
-    let hit = seen.get(token);
+  /** `needle`: a word with a space in front, and one behind when it has to be the whole word. */
+  const lookup = (needle: string): Set<number> => {
+    let hit = seen.get(needle);
     if (hit) return hit;
+    const whole = needle.endsWith(" ");
+    const token = needle.trim();
     hit = new Set();
-    if (/^\d+(\.\d+)?$/.test(token)) {
+    if (whole) {
       for (const i of byWord.get(token) ?? []) hit.add(i);
     } else {
       let lo = 0;
@@ -59,13 +64,26 @@ export function wantMatcher<C extends MatchableCard>(cards: readonly C[]): (want
       }
       for (; lo < words.length && words[lo].startsWith(token); lo++) for (const i of byWord.get(words[lo])!) hit.add(i);
     }
-    seen.set(token, hit);
+    seen.set(needle, hit);
+    return hit;
+  };
+  /** Cards with every word of one of these ways to write it. */
+  const anyWay = (ways: readonly Way[]): Set<number> => {
+    const key = JSON.stringify(ways);
+    let hit = seen.get(key);
+    if (hit) return hit;
+    hit = new Set();
+    for (const way of ways) {
+      const [least, ...rest] = way.map(lookup).sort((a, b) => a.size - b.size);
+      for (const i of least) if (rest.every((s) => s.has(i))) hit.add(i);
+    }
+    seen.set(key, hit);
     return hit;
   };
   return (want) => {
     const sets: Set<number>[] = [];
-    for (const token of tokenize(want.query)) {
-      const hit = lookup(token);
+    for (const needle of searchNeedles(want.query) ?? []) {
+      const hit = typeof needle === "string" ? lookup(needle) : anyWay(needle);
       if (!hit.size) return [];
       sets.push(hit);
     }

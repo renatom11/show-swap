@@ -12,13 +12,16 @@ import { cardGradeLine, cardSetLine, dateParts, formatDateRange, plural } from "
 import { ScanLink } from "@/components/scan/ScanLink";
 import { ShowScan, slabsOf } from "@/components/scan/ShowScan";
 import { SearchIcon } from "@/components/icons";
+import { Instead } from "@/components/search/Instead";
 import { LotTagLine } from "@/components/lots/LotTagLine";
 import { MarketValue } from "@/components/MarketValue";
 import { Badge, EmptyState, Panel } from "@/components/ui";
 import { buttonClass } from "@/components/ui/Button";
 import { boothIndex, matchBooths } from "@/lib/floormap";
 import { showPhase } from "@/lib/format";
-import { boothCounts, directionsTo, isGone, isHere, quickAnswer, searchPocket, walkOrder } from "@/lib/pocket/find";
+import { askPocket, boothCounts, directionsTo, isGone, isHere, quickAnswer, searchPocket, walkOrder } from "@/lib/pocket/find";
+// All of it, and not when it is needed: this page is stored with its scripts for when there is no signal to fetch more.
+import "@/lib/search/all";
 import type { PocketCard, PocketMine, PocketShow } from "@/lib/pocket/format";
 import { INTENT_LABEL, LOCATION_LABEL, type CardLocation, type Intent } from "@/lib/types";
 
@@ -112,7 +115,11 @@ export function ShowView({ copy, mine, base, query, from, go }: ViewProps) {
   const category = query.get("category") ?? "";
   const filters = [category, intent && INTENT_LABEL[intent], location && LOCATION_SHORT[location]].filter(Boolean);
   const searching = Boolean(q) || filters.length > 0;
-  const found = useMemo(() => (searching ? searchPocket(copy, { q, category, intent, location }) : []), [copy, searching, q, category, intent, location]);
+  const [literal, setLiteral] = useState("");
+  const { cards: found, meant } = useMemo(() => {
+    const filters = { q, category, intent, location };
+    return !searching ? { cards: [], meant: "" } : q === literal ? { cards: searchPocket(copy, filters), meant: "" } : askPocket(copy, filters);
+  }, [copy, searching, q, literal, category, intent, location]);
   const round = useMemo(() => walkOrder(map, found, from), [map, found, from]);
   const vendors = useVendorCards(copy);
   const place = [show.venue, [show.city, show.region].filter(Boolean).join(", ")].filter(Boolean).join(" · ");
@@ -161,6 +168,7 @@ export function ShowView({ copy, mine, base, query, from, go }: ViewProps) {
         {searching ? (
           <section aria-labelledby="found">
             <h2 id="found" className="type-title text-xl md:text-2xl" role="status">{quickAnswer(found, phase === "live").text}</h2>
+            {meant && <Instead q={q} meant={meant} back={() => setLiteral(q)} />}
             {filters.length > 0 && (
               <p className="mt-1">Only {filters.join(", ")}. <a href={q ? `${base}?q=${encodeURIComponent(q)}` : base} className={LINK}>Look at everything</a></p>
             )}
@@ -204,7 +212,7 @@ export function MapView({ copy, base, query }: ViewProps) {
   const q = query.get("q") ?? "";
   if (!map) return <div className="page"><Back href={base}>{copy.show.name}</Back><EmptyState title="No floor map for this show">Booth numbers are on every card and vendor.</EmptyState></div>;
   const { byBooth } = mapVendors(map, vendors);
-  const matches = q ? boothCounts(map, searchPocket(copy, { q })) : undefined;
+  const matches = q ? boothCounts(map, askPocket(copy, { q }).cards) : undefined;
   const [initial] = query.get("booth") ? matchBooths(query.get("booth")!, boothIndex(map.booths.map((b) => b.label))) : [];
   return (
     <div className="page">

@@ -5,6 +5,7 @@ import { normalizeText } from "@/lib/db/text";
 import { wantMatcher } from "@/lib/data/want-match";
 import { baseName } from "@/lib/pricing/cardtext";
 import { tokenize } from "@/lib/search/match";
+import { properWords } from "@/lib/search/meaning";
 import { fitsPrinting, type Printing } from "@/lib/sets/identify";
 
 export interface BroughtCard {
@@ -98,7 +99,8 @@ export function talkAmong<C extends BroughtCard>(guests: readonly Guest<C>[]): T
   for (const n of byName.keys()) push(byFirst, n.split(" ")[0], n);
   for (const g of guests) {
     for (const want of g.wants) {
-      const said = new Set(tokenize(want.query));
+      const typed = tokenize(want.query);
+      const said = new Set([...typed, ...properWords(typed)]);
       for (const word of said) {
         for (const name of byFirst.get(word) ?? []) {
           // All of the name: "michael jordan fleer" is not about Michael Irvin.

@@ -1,5 +1,6 @@
 // Turning what a stranger types in a search box into a question worth counting, or into nothing at all.
 // Pure text: the ask log (asks.ts) stores only what comes out of here.
+import { properWords } from "@/lib/search/meaning";
 import { POLITE } from "@/lib/search/spoken";
 import { normalizeText } from "./util";
 import { isVagueWant } from "./wants";
@@ -7,6 +8,8 @@ import { isVagueWant } from "./wants";
 /** Longer than any card is ever searched by; longer text is a message, not a search. */
 export const MAX_ASK_LENGTH = 60;
 const MAX_ASK_WORDS = 8;
+/** A search looks at this many words (tokenize). */
+const MOST_SEARCHED = 10;
 
 const words = (s: string) => new Set(s.split(" "));
 
@@ -15,6 +18,9 @@ const SAME_ANYWAY = words("set tcg pokemon single singles");
 const SAME_AS: Record<string, string> = {
   first: "1st", holographic: "holo", hologram: "holo", holofoil: "holo", autograph: "auto", autographed: "auto", ed: "edition",
 };
+
+/** The same for counting, and left as typed for reading. */
+const SAME_KEY: Record<string, string> = { rc: "rookie", rcs: "rookie", rookies: "rookie" };
 
 /** Questions about the building. */
 const VENUE = words("wifi password bathroom bathrooms restroom restrooms toilet toilets parking atm ticket tickets entrance exit hours directions refund");
@@ -48,10 +54,12 @@ export function parseAsk(raw: string): Ask | null {
     // "psa10" is "psa 10".
     .flatMap((t) => /^(psa|bgs|cgc|sgc)(\d+(?:\.\d+)?)$/.exec(t)?.slice(1) ?? [SAME_AS[t] ?? t])
     .filter((t) => !POLITE.has(t) && !SAME_ANYWAY.has(t));
-  const unique = [...new Set(kept)];
+  // "zard", "リザードン" and "charizard" are one question, by its proper name. Too many words to be searched for stay as typed.
+  const proper = [...new Set(properWords(kept))];
+  const unique = proper.length > MOST_SEARCHED ? [...new Set(kept)] : proper;
   const text = unique.join(" ");
   if (!text || isVagueWant(text)) return null;
-  return { key: [...unique].sort().join(" "), words: text };
+  return { key: [...new Set(unique.map((t) => SAME_KEY[t] ?? t))].sort().join(" "), words: text };
 }
 
 /** The search text without "looking for", "please", "card": words a search would hunt for on the card itself, in vain. */
@@ -60,12 +68,4 @@ export function withoutPoliteWords(q: string): string {
   return kept.join(" ") || q.trim();
 }
 
-const UPPER = words("psa bgs cgc sgc nm lp mp vmax vstar gx rc sp xrc");
-/** "charizard base 4 102 psa 9" -> "Charizard Base 4/102 PSA 9". */
-export function askLabel(typed: string): string {
-  return typed
-    .split(" ")
-    .map((w) => (UPPER.has(w) ? w.toUpperCase() : w === "ex" ? w : w.charAt(0).toUpperCase() + w.slice(1).replace(/^c[a-z]/, (c) => (/^mc[a-z]{3}/.test(w) ? c.charAt(0) + c.charAt(1).toUpperCase() : c))))
-    .join(" ")
-    .replace(/\b(\d{1,3}) (\d{2,3})\b/g, "$1/$2");
-}
+export { properLabel as askLabel } from "@/lib/search/label";

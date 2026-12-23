@@ -19,6 +19,7 @@ import { HANDED } from "./handed";
 import { tableVersion, type TableView } from "./handshake";
 import { lotTags } from "./lot-guard";
 import { getShowMap } from "./maps";
+import { meantAmongMine, meantAtShow } from "./meant";
 import { notify } from "./notifications";
 import { getShow } from "./shows";
 import { sightingsOf } from "./sightings";
@@ -87,8 +88,23 @@ function turns(reg: ShowVendor, show: Show, day: string): Pick<RoomFacts, "mine"
  * without a word. What is in the vendor's own case is on their screen already.
  */
 export function whoHasIt(userId: number, showId: number, text: string, at: Clock = new Date()): RoomAnswer {
+  const typed = askedFor(text);
+  const answer = answerFor(userId, showId, typed, at);
+  if (!typed || answer.home?.length || answer.booths.length || answer.apart.length || answer.gone || ownInCase(userId, showId, typed)) return answer;
+  // Nothing at all: a slip of the thumb, perhaps. Whoever is asked is told what was looked up instead.
+  const meant = meantAtShow(showId, typed) ?? meantAmongMine(userId, typed);
+  if (!meant?.found) return answer;
+  const other = answerFor(userId, showId, meant.q, at);
+  return other.home?.length || other.booths.length || other.apart.length || other.gone ? { ...other, q: typed, meant: meant.q } : answer;
+}
+function ownInCase(userId: number, showId: number, q: string): boolean {
+  const t = tokenClauses(q, "c");
+  return t.params.length > 0 && Boolean(getDb().prepare(
+    `SELECT 1 FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id JOIN cards c ON c.id = sc.card_id WHERE sv.show_id = ? AND sv.user_id = ? AND ${t.sql.join(" AND ")} LIMIT 1`,
+  ).get(showId, userId, ...t.params));
+}
+function answerFor(userId: number, showId: number, q: string, at: Clock): RoomAnswer {
   const { show, reg } = here(userId, showId);
-  const q = askedFor(text);
   const none: RoomAnswer = { q, home: [], booths: [], apart: [], gone: false, sighting: "" };
   const t = tokenClauses(q, "c");
   if (!t.params.length) return none;
@@ -115,8 +131,11 @@ export function askedAtTable(userId: number, showId: number, text: string, at: C
   assertActive(userId);
   here(userId, showId);
   const q = askedFor(text);
-  const t = tokenClauses(q, "c");
-  if (!t.params.length || getDb().prepare(`SELECT 1 FROM cards c WHERE c.owner_id = ? AND ${t.sql.join(" AND ")} LIMIT 1`).get(userId, ...t.params)) return false;
+  const own = (words: string) => {
+    const t = tokenClauses(words, "c");
+    return !t.params.length || Boolean(getDb().prepare(`SELECT 1 FROM cards c WHERE c.owner_id = ? AND ${t.sql.join(" AND ")} LIMIT 1`).get(userId, ...t.params));
+  };
+  if (own(q) || meantAmongMine(userId, q)?.found) return false;
   return recordTableAsk(userId, showId, q, new Date(ms(at)));
 }
 

@@ -8,7 +8,9 @@ import { cx } from "@/components/cx";
 import { cardGradeLine, cardSetLine } from "@/components/format";
 import { SearchIcon } from "@/components/icons";
 import { buttonClass } from "@/components/ui/Button";
-import { find, type Hit, type Scene } from "@/lib/home/scene";
+import { ask, find, type Asked, type Hit, type Scene } from "@/lib/home/scene";
+import { Instead } from "@/components/search/Instead";
+import { useWords } from "@/components/search/useWords";
 import { Flag, Floor, HallFrame, Lit, Way } from "./Hall";
 import { lookedFor } from "./looked";
 
@@ -23,15 +25,26 @@ interface Props {
   scene: Scene;
   /** From the address, for a visitor without script. "" shows the first pick. */
   q: string;
+  /** The server's answer to that. It knows every name from the start, and the phone does not. */
+  first?: Asked;
   booth: string;
   children: ReactNode;
 }
 
-export function AskTheHall({ scene, q: asked, booth, children }: Props) {
+export function AskTheHall({ scene, q: asked, first, booth, children }: Props) {
   const [q, setQ] = useState(asked || scene.picks[0]);
   const [open, setOpen] = useState(booth);
   const box = useRef<HTMLInputElement>(null);
-  const hits = useMemo(() => find(scene, q), [scene, q]);
+  const [literal, setLiteral] = useState("");
+  const [nothing, setNothing] = useState(false);
+  const words = useWords(q, nothing);
+  // `words` changes when more names have arrived on the phone.
+  const { hits, meant } = useMemo(
+    () => (q === literal ? { hits: find(scene, q), meant: "" } : first && q === asked && !words ? first : ask(scene, q)),
+    [scene, q, words, first, asked, literal],
+  );
+  const missed = !hits.length || meant !== "";
+  if (missed !== nothing) setNothing(missed);
   const hit = hits.find((h) => scene.tables[h.at].label === open) ?? hits[0];
   const table = hit && scene.tables[hit.at];
 
@@ -117,6 +130,7 @@ export function AskTheHall({ scene, q: asked, booth, children }: Props) {
       </div>
 
       <div className="min-w-0 md:col-start-1" aria-live="polite">
+        {meant && <Instead q={q} meant={meant} back={() => setLiteral(q)} className="mb-1 text-sm" />}
         {hit && table ? (
           <Found key={`${q}-${table.label}`} hit={hit} scene={scene}>
             {hits.length > 1 ? (

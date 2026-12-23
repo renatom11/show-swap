@@ -7,6 +7,7 @@ import { Button } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
 import { homeHall, homeShowFor, homeShows } from "@/lib/data";
 import { isDemoSite } from "@/lib/demo/site";
+import { ask } from "@/lib/home/scene";
 import { siteOrigin } from "@/lib/origin";
 import { AskTheHall } from "./_home/AskTheHall";
 import { DemoDoors } from "./_home/DemoDoors";
@@ -70,7 +71,7 @@ export default async function Home({ searchParams }: Props) {
     <>
       <section className="felt overflow-hidden">
         <div className="page-x pt-6 pb-6 md:py-12">
-          <AskTheHall scene={scene} q={q} booth={one(sp.at)}>
+          <AskTheHall scene={scene} q={q} first={q ? ask(scene, q) : undefined} booth={one(sp.at)}>
             <h1 className="type-display text-[2.1rem] md:text-[2.4rem] lg:text-[2.9rem]">“Do you have this card?”</h1>
             <p className="mt-2.5 text-[1.0625rem] leading-snug text-pretty text-on-felt md:mt-4 md:text-xl">
               Ask a whole card show at once, even for what is behind the case. Then go over and talk.

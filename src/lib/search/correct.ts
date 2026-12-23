@@ -1,0 +1,155 @@
+// Slips of the thumb. Asked only when a search found nothing, exact answers always win, and what comes out is a guess: whoever shows it
+// says so ("Nothing for “charzard”. Showing Charizard.") with a way back.
+//
+// It is careful in one direction. A word is only read as another when that other word is on a card in the same place, when nothing else is
+// as close, and when the word typed is not a word itself:
+//   - Numbers, grades and cert numbers are never touched, nor any word with a digit in it.
+//   - First names, players, Pokemon and names on cards (standing "known") stay as they are: Jordon is not Jordan, Beth is not Seth.
+//   - Anybody's surname or an English word (standing "other") is only read as a player's next to another part of that player's name:
+//     "tom bradey" is Tom Brady, and "bradey" may be Bradey.
+import { normalizeText } from "@/lib/db/text";
+import { edits } from "./edits";
+import { matchesNeedles, searchNeedles, tokenize } from "./match";
+import { spansOf } from "./meaning";
+import { speciesNames, standing } from "./names";
+import { askedFor } from "./spoken";
+import { MISSPELLED } from "./words";
+
+export interface Scope {
+  /** Names of cards and of sets in normal form, each once. */
+  names: readonly string[];
+  /** Every word on those cards that a word may be corrected to: names, sets and variants. */
+  words: ReadonlySet<string>;
+  /** Whether a search finds a card here. */
+  finds(q: string): boolean;
+}
+export interface Meant {
+  /** The search with the slip put right, in small letters. */
+  q: string;
+  /** False: the name is certain (a Pokemon), and no card here has it either. */
+  found: boolean;
+}
+
+const LETTERS = /^[a-z]+$/;
+/** Shorter words have too many neighbours. */
+const SHORTEST = 4;
+/** More guesses than this in one search is a different search. */
+const MOST_SLIPS = 3;
+const MOST_TRIES = 6;
+
+const allowed = (typed: string, word: string) => (typed.length < SHORTEST || word.length < SHORTEST ? 0 : typed.length >= 7 && word.length >= 8 ? 2 : 1);
+/** The first letter is hardly ever the wrong one, but it can be swapped with the second. */
+const sameStart = (a: string, b: string) => a[0] === b[0] || (a[0] === b[1] && a[1] === b[0]);
+
+function nearest(typed: string, words: Iterable<string>): { at: number; words: string[] } {
+  let at = 3, best: string[] = [];
+  for (const w of words) {
+    if (Math.abs(w.length - typed.length) > 2 || !sameStart(typed, w) || !LETTERS.test(w)) continue;
+    const most = Math.min(allowed(typed, w), at);
+    if (!most) continue;
+    const n = edits(typed, w, most);
+    if (n > most) continue;
+    if (n < at) [at, best] = [n, []];
+    best.push(w);
+  }
+  // "refractor" and "refractors": a word also finds what goes on after it.
+  best.sort((a, b) => a.length - b.length);
+  return { at, words: best.filter((w, i) => !best.some((o, j) => j < i && w.startsWith(o))) };
+}
+
+/** On a label or a price tag and in no name. */
+const LABEL = new Set("psa bgs bvg cgc sgc tag hga ace raw gem mint near excellent good poor played graded grade slab nm lp mp hp dmg".split(" "));
+
+/** What was probably meant by a search that found nothing, or null when there is nothing safe to say. */
+export function meantBy(q: string, scope: Scope): Meant | null {
+  if (!scope.words.size) return null;
+  // "do you have charizard": said to a person, not to a search box.
+  const bare = askedFor(q);
+  const tokens = tokenize(bare);
+  if (!tokens.length) return null;
+  if (tokens.length < tokenize(q).length && !scope.finds(q) && scope.finds(bare)) return { q: tokens.join(" "), found: true };
+  const slip = tokens.findIndex((t) => t in MISSPELLED);
+  const letters = tokens.filter((t) => LETTERS.test(t)).slice(0, 2);
+  const both = MISSPELLED[letters.join(" ")];
+  if (both || slip >= 0) {
+    let n = 0;
+    const said = tokens.map((t, i) => (both ? (LETTERS.test(t) && n < 2 ? both.split(" ")[n++] : t) : i === slip ? MISSPELLED[t] : t)).join(" ");
+    return scope.finds(q) ? null : { q: said, found: scope.finds(said) };
+  }
+
+  const all = [...scope.words];
+  const here = (t: string) => LABEL.has(t) || scope.words.has(t) || all.some((w) => w.startsWith(t));
+  const spans = spansOf(tokens);
+  /** Each part of the search with the words it could be, best first. */
+  let ways: string[][] = [[]];
+  let slips = 0;
+  let certain = true;
+  /** Words run together or apart can be on a card's number or label as they are. */
+  let spacing = false;
+  const add = (options: string[]) => { ways = ways.flatMap((w) => options.map((o) => [...w, o])).slice(0, MOST_TRIES); };
+  /** Slips in words that exist: they need a name next to them. */
+  const doubtful: string[] = [];
+
+  for (let i = 0; i < spans.length; i++) {
+    const s = spans[i], t = s.typed[0], next = spans[i + 1]?.typed[0];
+    if (s.ways.length || s.typed.length > 1 || !LETTERS.test(t)) { add([s.typed.join(" ")]); continue; }
+    // "char izard", "mew two"
+    if (next && !spans[i + 1].ways.length && LETTERS.test(next) && scope.words.has(t + next) && !(here(t) && here(next))) {
+      slips++; i++; spacing = true;
+      add([t + next]);
+      continue;
+    }
+    if (here(t)) { add([t]); continue; }
+    // "evolvingskies"
+    const cut = t.length < 7 ? -1 : [...t].findIndex((_, at) => at >= 3 && t.length - at >= 3 && scope.words.has(t.slice(0, at)) && scope.words.has(t.slice(at)));
+    if (cut > 0) { slips++; spacing = true; add([`${t.slice(0, cut)} ${t.slice(cut)}`]); continue; }
+
+    const is = standing(t);
+    if (is === "known" || is === "unsure") return null;
+    const close = nearest(t, all);
+    const pokemon = is === "none" ? nearest(t, speciesNames()) : { at: 3, words: [] };
+    // A Pokemon nobody here has is closer: then that is what was meant.
+    if (pokemon.words.length === 1 && pokemon.at < close.at) { slips++; add(pokemon.words); continue; }
+    if (!close.words.length) return null;
+    if (is === "other") doubtful.push(t);
+    slips++;
+    certain &&= close.words.length === 1 && speciesNames().includes(close.words[0]);
+    add(close.words);
+  }
+  if (!slips || slips > MOST_SLIPS || (spacing && scope.finds(q))) return null;
+
+  /** The words typed right, each as a search of its own ("cj" is also "C.J."). */
+  const right = spans.filter((x) => !LABEL.has(x.typed[0]) && (x.ways.length || x.typed[0].length >= 3)).map((x) => x.typed);
+  /** The corrected words stand in the name of one card or set, together with something that was typed right. */
+  const backed = (said: string[]) => {
+    const now = said.join(" ").split(" ");
+    const changed = now.filter((w) => !tokens.includes(w));
+    const same = right.filter((r) => r.every((w) => now.includes(w))).map((r) => searchNeedles(r.join(" ")));
+    return scope.names.some((n) => { const of = n.split(" "); return changed.every((c) => of.includes(c)) && same.some((r) => matchesNeedles(` ${n} `, r)); });
+  };
+  const good = ways.filter((w) => (!doubtful.length || backed(w)) && scope.finds(w.join(" ")));
+  if (good.length === 1) return { q: good[0].join(" "), found: true };
+  if (good.length || doubtful.length || ways.length > 1 || !certain) return null;
+  return { q: ways[0].join(" "), found: false };
+}
+
+/** normalizeText without the slow parts, for the many names that need none of them. */
+const plainText = (t: string) => (/^[\w ,:&/()#-]*$/.test(t) ? t.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim() : normalizeText(t));
+
+/** What meantBy goes by, from the names of cards and sets and from everything else a word may be corrected to (variants, categories). */
+export function scopeOf(names: Iterable<string>, rest: Iterable<string>): Pick<Scope, "names" | "words"> {
+  const normal = (list: Iterable<string>) => [...new Set(list)].map(plainText).filter(Boolean);
+  const all = [...new Set(normal(names))];
+  const words = new Set<string>();
+  for (const list of [all, normal(rest)]) for (const t of list) for (const w of t.split(" ")) words.add(w);
+  return { names: all, words };
+}
+
+export type NamedCard = { name: string; set_name: string; variant: string; category: string };
+const kept = new WeakMap<object, Pick<Scope, "names" | "words">>();
+/** meantBy for cards in memory: a vendor's own case, a packing list, a show saved on the phone. `texts`: their search text, in the same order. */
+export function meantAmong(q: string, cards: readonly NamedCard[], texts: readonly string[]): Meant | null {
+  let scope = kept.get(cards);
+  if (!scope) kept.set(cards, (scope = scopeOf(cards.flatMap((c) => [c.name, c.set_name]), cards.flatMap((c) => [c.variant, c.category]))));
+  return meantBy(q, { ...scope, finds: (text) => { const n = searchNeedles(text); return Boolean(n?.length) && texts.some((t) => matchesNeedles(t, n)); } });
+}

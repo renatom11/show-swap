@@ -7,6 +7,8 @@ import { CardFace } from "@/components/CardFace";
 import { cx } from "@/components/cx";
 import { cardGradeLine, cardSetLine, plural } from "@/components/format";
 import { MarketValue } from "@/components/MarketValue";
+import { Instead } from "@/components/search/Instead";
+import { useLook } from "@/components/search/useLook";
 import { Button, Checkbox, Notice } from "@/components/ui";
 import { Camera, buzz, type Flash } from "@/components/scan/Camera";
 import { TypeIn } from "@/components/scan/TypeIn";
@@ -14,7 +16,6 @@ import { MissingNote } from "@/components/missing/MissingNote";
 import type { LastKnown, NoCert, PackDo, ScanCard } from "@/lib/data";
 import type { ShowPhase } from "@/lib/format";
 import { normalizeText } from "@/lib/db/text";
-import { matchesNeedles, searchNeedles } from "@/lib/search/match";
 import { Steady, normCert, readCode, type RawCode, type Seen } from "@/lib/scan/cert";
 import type { MissingNotice } from "@/lib/scan/missing";
 import type { ShowCardStatus } from "@/lib/types";
@@ -376,8 +377,8 @@ function Unknown({ code, cert, grader, slug, noCert, onSaved }: { code: string; 
     missingByCodeAction(cert, grader).then((n) => { if (alive) setMissing(n); }, () => {});
     return () => { alive = false; };
   }, [slug, code, cert, grader]);
-  const needles = searchNeedles(find);
-  const mine = noCert.filter((c) => (!grader || !c.grader || c.grader.toUpperCase() === grader) && matchesNeedles(` ${normalizeText(c.title)} `, needles));
+  const right = useMemo(() => noCert.filter((c) => !grader || !c.grader || c.grader.toUpperCase() === grader).map((c) => ({ ...c, name: c.title, set_name: "", variant: "", category: "" })), [noCert, grader]);
+  const { found: mine, meant, only } = useLook(right, (c) => ` ${normalizeText(c.title)} `, find);
   const add = new URLSearchParams({ cert, ...(grader && { grader }), scan: slug });
   const pick = (id: number) => start(async () => {
     const r = await setCertAction(id, cert).catch(() => ({ ok: false, message: "No signal, so it was not saved. Try again in a moment." }));
@@ -398,6 +399,7 @@ function Unknown({ code, cert, grader, slug, noCert, onSaved }: { code: string; 
           {noCert.length > PICKS && (
             <input type="search" aria-label="Find the card" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find the card" autoComplete="off" className="mb-2 h-12 w-full rounded-lg border-2 border-line-strong bg-surface px-3 text-base text-ink placeholder:text-muted" />
           )}
+          {meant && <Instead q={find.trim()} meant={meant} back={only} />}
           <ul className="divide-y divide-line rounded-lg border border-line">
             {mine.slice(0, PICKS).map((c) => (
               <li key={c.card_id}><button type="button" disabled={saving} onClick={() => pick(c.card_id)} className="min-h-12 w-full px-3 py-2 text-left font-bold wrap-anywhere -outline-offset-3 hover:bg-sunken disabled:opacity-55">{c.title}</button></li>

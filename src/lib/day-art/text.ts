@@ -2,9 +2,9 @@
 // cannot use the page's fonts, and Safari draws one with a font packed into it before that font is ready. So there is no font: each
 // letter is its outline (./type.ts), measured here, which also lets the server fit a headline exactly. A letter Archivo does not have
 // (Japanese, an emoji) is drawn by the phone's own font, squeezed into the room set aside for it.
-import { TYPE, type Cut } from "./type";
+import { TYPE, type Cut } from "@/lib/day-art/type";
 
-export type { Cut } from "./type";
+export type { Cut } from "@/lib/day-art/type";
 const kerns = new Map<string, number>();
 for (const cut of Object.keys(TYPE) as Cut[]) {
   for (const [a, groups] of Object.entries(TYPE[cut].kern)) for (const [v, rights] of groups) for (const b of rights) kerns.set(`${cut}${a}${b}`, v);

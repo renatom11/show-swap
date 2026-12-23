@@ -2,6 +2,7 @@
 // phone loads it: the lookup runs there, without asking the server. It is built in ./build.ts.
 import { cardSearchText } from "@/lib/db/text";
 import { type FloorMap, type Landmark } from "@/lib/floormap";
+import { meantAmong } from "@/lib/search/correct";
 import { matchesNeedles, searchNeedles } from "@/lib/search/match";
 
 /** Drawing units per square of the hall. */
@@ -79,6 +80,14 @@ export function find(scene: Scene, q: string): Hit[] {
     }
   });
   return [...by.values()].sort((a, b) => scene.tables[a.at].far - scene.tables[b.at].far || a.at - b.at);
+}
+
+export interface Asked { hits: Hit[]; meant: string }
+/** The same, with a slip of the thumb put right when nothing was found. `meant`: what was looked up instead, or "". */
+export function ask(scene: Scene, q: string): Asked {
+  const hits = find(scene, q);
+  const meant = hits.length ? null : meantAmong(q, scene.cards, textsOf(scene));
+  return meant?.found ? { hits: find(scene, meant.q), meant: meant.q } : { hits, meant: "" };
 }
 
 const mid = (n: number) => (n + 0.5) * UNIT;

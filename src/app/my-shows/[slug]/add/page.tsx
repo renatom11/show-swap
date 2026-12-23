@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import { Instead } from "@/components/search/Instead";
 import { SearchForm } from "@/components/SearchForm";
 import { plural } from "@/components/format";
 import { Button, EmptyState, PageHeader, Panel, Select, SubmitButton } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { cardIdsInCase, countMyCards, getRegistration, getShowBySlug, listLists, listMyCards, marketValues, wantedCounts } from "@/lib/data";
+import { cardIdsInCase, countMyCards, getRegistration, getShowBySlug, listLists, listMyCards, marketValues, meantAmongMine, wantedCounts } from "@/lib/data";
 import { ActionForm } from "../../../cards/_components/ActionForm";
 import { LOCATION_OPTIONS, toId, type RouteProps } from "../../../cards/_lib/options";
 import { applyListAction } from "../../actions";
@@ -28,12 +29,14 @@ export default async function AddToCasePage({ params, searchParams }: RouteProps
   if (!getRegistration(user.id, show.id)) redirect(`/my-shows/${show.slug}`);
 
   const sp = await searchParams;
-  const q = (Array.isArray(sp.q) ? sp.q[0] : sp.q ?? "").trim().slice(0, 200);
+  const typed = (Array.isArray(sp.q) ? sp.q[0] : sp.q ?? "").trim().slice(0, 200);
   const lists = listLists(user.id).filter((l) => l.card_count > 0);
   const listId = lists.find((l) => l.id === toId(Array.isArray(sp.list) ? sp.list[0] : sp.list))?.id;
   const owned = countMyCards(user.id);
   const inCase = cardIdsInCase(user.id, show.id).length;
   // What is in the case already is not here to be picked again: it would push the rest of a big collection off the page.
+  const meant = typed && sp.exact !== "1" && !countMyCards(user.id, { q: typed, listId }) ? meantAmongMine(user.id, typed) : null;
+  const q = meant?.found ? meant.q : typed;
   const filters = { q, listId, notAtShow: show.id };
   const total = countMyCards(user.id, filters);
   const there = countMyCards(user.id, { q, listId }) - total;
@@ -77,13 +80,13 @@ export default async function AddToCasePage({ params, searchParams }: RouteProps
           )}
 
           <h2 className="type-title mb-3 text-xl">{lists.length > 0 ? "Or pick cards from your collection" : "Pick cards from your collection"}</h2>
-          <SearchForm action={`/my-shows/${show.slug}/add`} label="Search your collection" hideLabel placeholder="Name, set, number or grade" defaultValue={q} hidden={listId ? { list: String(listId) } : undefined} />
+          <SearchForm action={`/my-shows/${show.slug}/add`} label="Search your collection" hideLabel placeholder="Name, set, number or grade" defaultValue={typed} hidden={listId ? { list: String(listId) } : undefined} />
           {lists.length > 0 && (
             <p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-2 text-sm">
               <span className="text-muted">Show only:</span>
               {lists.map((l) => {
                 const on = l.id === listId;
-                const params = new URLSearchParams({ ...(q ? { q } : {}), ...(on ? {} : { list: String(l.id) }) }).toString();
+                const params = new URLSearchParams({ ...(typed ? { q: typed } : {}), ...(on ? {} : { list: String(l.id) }) }).toString();
                 return (
                   <Link
                     key={l.id} href={`/my-shows/${show.slug}/add${params ? `?${params}` : ""}`} aria-current={on ? "true" : undefined}
@@ -95,6 +98,7 @@ export default async function AddToCasePage({ params, searchParams }: RouteProps
               })}
             </p>
           )}
+          {meant?.found && <Instead q={typed} meant={q} back={`/my-shows/${show.slug}/add?${new URLSearchParams({ q: typed, exact: "1", ...(listId ? { list: String(listId) } : {}) })}`} className="mt-3" />}
           <p className="mt-4 mb-2 text-sm text-muted">
             {total > 0 && <>{plural(total, "card")} {q || listId ? "match and are" : total === 1 ? "is" : "are"} not in your case yet{there > 0 && `, ${there.toLocaleString("en-US")} already in it`}.</>}
           </p>

@@ -6,8 +6,9 @@ import { Button, EmptyState, Notice, PageHeader, Select, Tabs, type TabItem } fr
 import { cx } from "@/components/cx";
 import { plural } from "@/components/format";
 import { SearchIcon } from "@/components/icons";
+import { Instead } from "@/components/search/Instead";
 import { requireUser } from "@/lib/auth";
-import { INTENTS, SOURCES, countCardsBySource, countMyCards, listLists, listMyCards, listMyShows, marketValues, nowIso } from "@/lib/data";
+import { INTENTS, SOURCES, countCardsBySource, countMyCards, listLists, listMyCards, listMyShows, marketValues, meantAmongMine, nowIso } from "@/lib/data";
 import { showPhase } from "@/lib/format";
 import { CollectionList, type CollectionCard } from "./_components/CollectionList";
 import { RefreshValuesButton } from "./_components/RefreshValuesButton";
@@ -39,8 +40,13 @@ export default async function MyCardsPage({ searchParams }: RouteProps) {
 
   const bySource = countCardsBySource(user.id);
   const total = Object.values(bySource).reduce((a, b) => a + (b ?? 0), 0);
-  const filters = { q, intent, source, listId };
-  const matching = countMyCards(user.id, filters);
+  let filters = { q, intent, source, listId };
+  let matching = countMyCards(user.id, filters);
+  const meant = q && !matching && first(sp.exact) !== "1" ? meantAmongMine(user.id, q) : null;
+  if (meant?.found) {
+    filters = { ...filters, q: meant.q };
+    matching = countMyCards(user.id, filters);
+  }
   const pages = Math.max(1, Math.ceil(matching / PAGE_SIZE));
   const current = Math.min(page, pages);
   const cards: CollectionCard[] = listMyCards(user.id, { ...filters, limit: PAGE_SIZE, offset: (current - 1) * PAGE_SIZE }).map((c) => ({
@@ -137,6 +143,7 @@ export default async function MyCardsPage({ searchParams }: RouteProps) {
             The dollar figure by each card is its market value, with the source it comes from. Attendees see the same figure. You set your price in person.
           </p>
 
+          {meant?.found && <Instead q={q} meant={meant.q} back={href({ exact: "1" })} />}
           {cards.length === 0 ? (
             <EmptyState title="No cards match" action={<Button href="/cards" variant="secondary">Show all cards</Button>}>
               Try fewer words, or clear the filters.

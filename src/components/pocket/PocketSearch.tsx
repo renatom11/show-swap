@@ -2,8 +2,10 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { agoText, quickAnswer, searchPocket, type Answer } from "@/lib/pocket/find";
+import { agoText, askPocket, quickAnswer } from "@/lib/pocket/find";
 import { SHELL_PATH } from "@/lib/pocket/names";
+import { fetchFor } from "@/lib/search/load";
+import { properLabel } from "@/lib/search/label";
 import { onSaved, readShow, type Copy } from "./store";
 
 /** Two letters match half the hall. */
@@ -18,10 +20,11 @@ const SLOW_MS = 4000;
  */
 export function PocketSearch({ slug, live, children }: { slug: string; live: boolean; children: ReactNode }) {
   const [copy, setCopy] = useState<Copy | null>(null);
-  const [answer, setAnswer] = useState<Answer | null>(null);
+  const [answer, setAnswer] = useState("");
   const [now, setNow] = useState(0);
   const [slow, setSlow] = useState("");
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const turn = useRef(0);
   const waiting = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   const load = useCallback(() => {
@@ -41,8 +44,19 @@ export function PocketSearch({ slug, live, children }: { slug: string; live: boo
 
   const type = (text: string) => {
     clearTimeout(timer.current);
-    if (!copy || text.trim().length < MIN_LENGTH) return setAnswer(null);
-    timer.current = setTimeout(() => setAnswer(quickAnswer(searchPocket(copy.show, { q: text }), live)), SETTLE_MS);
+    turn.current++;
+    if (!copy || text.trim().length < MIN_LENGTH) return setAnswer("");
+    const answerFor = () => {
+      const { cards, meant } = askPocket(copy.show, { q: text });
+      const says = quickAnswer(cards, live).text;
+      setAnswer(meant ? `Nothing for “${text.trim()}”. ${properLabel(meant)}? ${says}` : says);
+      return cards.length === 0;
+    };
+    timer.current = setTimeout(() => {
+      const asked = ++turn.current;
+      // The rest of the words may come in after the first answer.
+      fetchFor(text, answerFor())?.then(() => { if (asked === turn.current) answerFor(); }, () => {});
+    }, SETTLE_MS);
   };
   const submit = (form: HTMLFormElement) => {
     clearTimeout(waiting.current);
@@ -67,7 +81,7 @@ export function PocketSearch({ slug, live, children }: { slug: string; live: boo
             <a href={slow} className="font-bold underline decoration-2 underline-offset-4">The signal is slow. Search the copy on this phone</a>
           ) : answer ? (
             <>
-              <b>{answer.text}</b>
+              <b className="min-w-0 wrap-anywhere">{answer}</b>
               <span className="text-sm text-on-felt-muted">saved {ago}</span>
             </>
           ) : (

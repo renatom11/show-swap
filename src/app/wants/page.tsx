@@ -6,8 +6,9 @@ import { ROUTES } from "@/components/routes";
 import { PhasePill } from "@/components/ShowCard";
 import { Badge, Button, EmptyState, Input, Notice, PageHeader, Panel, Select, SubmitButton } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { MAX_WANT_LENGTH, listShows, listWants, marketValues, sightingsOf, warmUpShow, type GlobalCaseEntry, type MarketValues, type Sighting, type WantView } from "@/lib/data";
+import { MAX_WANT_LENGTH, listShows, listWants, marketValues, meantAnywhere, sightingsOf, warmUpShow, type GlobalCaseEntry, type MarketValues, type Sighting, type WantView } from "@/lib/data";
 import { formatDateRange, nowIso, showPhase } from "@/lib/format";
+import { properLabel } from "@/lib/search/label";
 import type { Show } from "@/lib/types";
 import { SightingNote } from "@/components/sightings/SightingNote";
 import { WarmUpInvite } from "@/components/taste/WarmUpInvite";
@@ -21,6 +22,8 @@ export const metadata: Metadata = { title: "Want list" };
 
 /** Matches shown per show before "Show more". */
 const FIRST = 3;
+/** Wants without a match that are read again for a slip of the thumb: each takes a few milliseconds. */
+const MOST_CHECKED = 10;
 const GRADES = Array.from({ length: 19 }, (_, i) => String(10 - i / 2));
 
 export default async function WantsPage({ searchParams }: RouteProps) {
@@ -34,6 +37,8 @@ export default async function WantsPage({ searchParams }: RouteProps) {
   const warmUp = wants.length ? null : warmUpShow();
   // Nobody has it: then where did it turn up before?
   const seen = sightingsOf(user.id, wants.filter((w) => !w.match_count), now);
+  // A want waits for exactly what it says, so one with a slip of the thumb would wait for ever.
+  const slips = new Map(wants.filter((w) => !w.match_count).slice(0, MOST_CHECKED).map((w) => [w.id, meantAnywhere(w.query, now)?.q]));
   const editing = toId(one(sp.edit));
   const saved = wants.find((w) => w.id === toId(one(sp.saved)));
 
@@ -72,10 +77,10 @@ export default async function WantsPage({ searchParams }: RouteProps) {
                 {w.id === editing ? (
                   <div className="p-4 md:p-5">
                     <h2 className="type-title mb-4 text-lg">Edit this want</h2>
-                    <WantForm shows={shows} want={w} query={w.query} />
+                    <WantForm shows={shows} want={w} query={q || w.query} />
                   </div>
                 ) : (
-                  <WantBody want={w} values={values} now={now} seen={seen.get(w)} />
+                  <WantBody want={w} values={values} now={now} seen={seen.get(w)} slip={slips.get(w.id)} />
                 )}
               </Panel>
             </li>
@@ -93,7 +98,7 @@ function WantForm({ shows, query, want }: { shows: Show[]; query: string; want?:
     <ActionForm action={saveWantAction.bind(null, want?.id ?? null)} className="grid gap-4 md:grid-cols-3">
       <Input
         label="What are you looking for?" name="query" defaultValue={query} required maxLength={MAX_WANT_LENGTH} autoComplete="off"
-        placeholder="charizard base set" hint="Works like search: every word has to be on the card. Fewer words find more." className="md:col-span-3"
+        placeholder="charizard base set" hint="Works like search: every word has to be on the card, and nicknames count. Fewer words find more." className="md:col-span-3"
       />
       <Select
         label="Graded or raw" name="form" defaultValue={want?.form ?? "any"}
@@ -115,7 +120,7 @@ function WantForm({ shows, query, want }: { shows: Show[]; query: string; want?:
   );
 }
 
-function WantBody({ want, values, now, seen }: { want: WantView; values: MarketValues; now: string; seen?: Sighting }) {
+function WantBody({ want, values, now, seen, slip }: { want: WantView; values: MarketValues; now: string; seen?: Sighting; slip?: string }) {
   const kind = want.min_grade ? `Graded ${want.min_grade}${want.min_grade < 10 ? " or better" : ""}` : { any: "", graded: "Graded only", raw: "Raw only" }[want.form];
   const over = want.show !== null && showPhase(want.show, now) === "past";
   const groups = new Map<number, GlobalCaseEntry[]>();
@@ -133,6 +138,11 @@ function WantBody({ want, values, now, seen }: { want: WantView; values: MarketV
           <p className="mt-2 font-bold">
             {over ? "That show is over. Edit this to look at other shows." : want.match_count ? `${plural(want.match_count, "match", "matches")} right now` : "No matches right now"}
           </p>
+          {slip && !over && (
+            <p className="mt-1">
+              Did you mean <Link href={`/wants?edit=${want.id}&q=${encodeURIComponent(slip)}#want-${want.id}`} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">{properLabel(slip)}</Link>?
+            </p>
+          )}
         </div>
         <ActionForm action={changeWantAction.bind(null, want.id)} className="flex flex-wrap gap-2">
           <SubmitButton name="op" value={want.paused ? "resume" : "pause"} variant="secondary" size="sm">

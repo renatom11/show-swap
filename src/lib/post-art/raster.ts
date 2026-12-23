@@ -1,6 +1,6 @@
 // Draws a picture without a canvas, for the server. Cloudflare has none, and no native modules either; one server answers everybody, so
 // this has to be quick: outlines are turned into coverage in one pass over their edges and one over the pixels they touch.
-import { TYPE } from "./type";
+import { TYPE } from "@/lib/post-art/type";
 import type { Cut, Outline, Paint, Pen, Shape, TextStyle } from "./pen";
 import { round } from "./pen";
 

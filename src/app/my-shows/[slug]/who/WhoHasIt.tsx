@@ -6,6 +6,8 @@ import { BoothTag } from "@/components/BoothTag";
 import { cx } from "@/components/cx";
 import { plural } from "@/components/format";
 import { onSaved, readShow, type Copy } from "@/components/pocket/store";
+import { fetchFor } from "@/lib/search/load";
+import { properLabel } from "@/lib/search/label";
 import { Button } from "@/components/ui";
 import { answerFromCopy, chanceText, whyFirst, type OtherBooth, type RoomAnswer } from "@/lib/not-me";
 import { agoText } from "@/lib/pocket/find";
@@ -27,6 +29,8 @@ export interface WhoProps {
   vendorName: string;
   /** What is searched for, without the polite words. */
   q: string;
+  /** They turned down another reading of it. */
+  exactly: boolean;
   /** Matches in the vendor's own case: any at all, and any that can be had from the table now. */
   inCase: boolean;
   mine: boolean;
@@ -35,9 +39,10 @@ export interface WhoProps {
   onSent: () => void;
 }
 interface Heard { q: string; answer: RoomAnswer; /** Set when it comes from the copy on this phone: how old that is. */ saved: string }
+const NOTHING: RoomAnswer = { q: "", home: [], booths: [], apart: [], gone: false, sighting: "" };
 interface Sent { key: string; vendor: string; booth: string }
 
-export function WhoHasIt({ slug, showVendorId, vendorName, q, inCase, mine, skip, onSent }: WhoProps) {
+export function WhoHasIt({ slug, showVendorId, vendorName, q, exactly, inCase, mine, skip, onSent }: WhoProps) {
   const [copy, setCopy] = useState<Copy | null>(null);
   const [heard, setHeard] = useState<Heard | null>(null);
   /** Neither the server nor a copy could answer this. */
@@ -60,8 +65,10 @@ export function WhoHasIt({ slug, showVendorId, vendorName, q, inCase, mine, skip
   useEffect(() => {
     if (!asking) return;
     const stop = new AbortController();
-    const fromCopy = () => {
+    const fromCopy = async () => {
       const have = copyRef.current;
+      // Without signal they may not come: then the copy answers without them.
+      await fetchFor(q, true)?.catch(() => {});
       if (stop.signal.aborted) return;
       if (have) setHeard({ q, answer: answerFromCopy(have.show, showVendorId, q, skipKey.split(",").map(Number)), saved: agoText(Date.now() - have.savedAt) });
       else setLost(q);
@@ -84,7 +91,7 @@ export function WhoHasIt({ slug, showVendorId, vendorName, q, inCase, mine, skip
   // The answer to the word before stays until the next one is there, so the list does not blink with every letter.
   const now = asking && heard && (heard.q === q || q.startsWith(heard.q) || heard.q.startsWith(q)) ? heard : null;
   const settled = now?.q === q;
-  const answer = now?.answer;
+  const answer = exactly && now?.answer.meant ? NOTHING : now?.answer;
   const home = answer?.home ?? [];
 
   // They have none at all, so they were not looking for their own card: somebody asked.
@@ -145,6 +152,7 @@ export function WhoHasIt({ slug, showVendorId, vendorName, q, inCase, mine, skip
       {asking && !answer && lost !== q && !mine && <p className="mt-3 min-h-11 text-muted">Looking round the room…</p>}
       {answer && (
         <div className={cx("mt-3 space-y-3", !settled && "opacity-60")}>
+          {answer.meant && !inCase && <p className="leading-snug" data-meant>Nobody has “{q}”. This is for <b>{properLabel(answer.meant)}</b>.</p>}
           {home.length > 0 && (
             <div className="rounded-xl border-2 border-primary bg-surface px-3 py-2.5 md:px-4" data-home>
               <p className="type-title text-lg">{inCase ? "And" : "You own"} {home.length === 1 ? "one" : home.length} that {home.length === 1 ? "is" : "are"} not in this case</p>
@@ -181,7 +189,7 @@ export function WhoHasIt({ slug, showVendorId, vendorName, q, inCase, mine, skip
                 </div>
               ))}
               {answer.sighting && <p className="leading-snug" data-sighting>{answer.sighting}</p>}
-              {now.saved && <p className="text-sm text-muted">From the copy on this phone, saved {now.saved}.</p>}
+              {now?.saved && <p className="text-sm text-muted">From the copy on this phone, saved {now.saved}.</p>}
               {!answer.apart.length && <Button size="sm" variant="secondary" className="mt-2" onClick={showSearch}>Show them how to find one</Button>}
             </section>
           )}

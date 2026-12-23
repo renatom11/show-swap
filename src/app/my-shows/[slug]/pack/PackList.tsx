@@ -5,12 +5,13 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { CardFace } from "@/components/CardFace";
 import { cx } from "@/components/cx";
 import { cardGradeLine, cardSetLine, formatPrice, plural } from "@/components/format";
+import { Instead } from "@/components/search/Instead";
+import { useLook } from "@/components/search/useLook";
 import { Button } from "@/components/ui";
 import { ScanButton } from "@/components/scan/ScanLink";
 import type { PackDo } from "@/lib/data";
 import { unpackRows, type PackedRows } from "@/lib/rows";
 import { cardSearchText } from "@/lib/db/text";
-import { matchesNeedles, searchNeedles } from "@/lib/search/match";
 import type { ShowPhase } from "@/lib/format";
 import { MissingNote } from "@/components/missing/MissingNote";
 import type { MissingNotice } from "@/lib/scan/missing";
@@ -95,8 +96,8 @@ export function PackList({ way, rows: packed, slug, showVendorId, readAt, gone, 
 
   const place = (r: PackRow) => placed.get(r.card_id) ?? sectionOf(r, way);
   // The rules of every other search here: "psa 9" is grade 9, not a PSA 10 numbered 9/102.
-  const needles = searchNeedles(find);
-  const found = needles ? now.filter((r) => matchesNeedles(cardSearchText({ cert_number: "", ...r }), needles)) : now;
+  const searching = find.trim() !== "";
+  const { found, meant, only } = useLook(now, (r) => cardSearchText({ cert_number: "", ...r }), find);
 
   const act = (r: PackRow, what: PackDo) => {
     if (what === "home" && r.promised.length && r.state !== "home") return setAsk({ cardId: r.card_id, what });
@@ -133,12 +134,13 @@ export function PackList({ way, rows: packed, slug, showVendorId, readAt, gone, 
           <ScanDesk desk={desk} slug={slug} phase={phase} first={way === "home" ? "up" : "pack"} offline={offline} last={last} notices={notices} onClose={() => setScanning(false)} />
         </ScanOver>
       )}
-      {needles && found.length === 0 && <p className="mt-6 rounded-xl border-2 border-dashed border-line-strong px-4 py-8 text-center text-muted">No card on this list matches.</p>}
+      {meant && <Instead q={find.trim()} meant={meant} back={only} className="mt-3" />}
+      {searching && found.length === 0 && <p className="mt-6 rounded-xl border-2 border-dashed border-line-strong px-4 py-8 text-center text-muted">No card on this list matches.</p>}
 
       {SECTIONS[way].map((s) => {
         const mine = found.filter((r) => place(r) === s.key);
         if (!mine.length) return null;
-        const open = needles !== null || (folds[s.key] ?? !(DONE.has(s.key) || (s.bulk && mine.length > FOLD_OVER)));
+        const open = searching !== null || (folds[s.key] ?? !(DONE.has(s.key) || (s.bulk && mine.length > FOLD_OVER)));
         const todo = mine.filter((r) => !decided(r, way));
         const undoable = bulk?.section === s.key ? bulk.ids : [];
         return (
@@ -148,13 +150,13 @@ export function PackList({ way, rows: packed, slug, showVendorId, readAt, gone, 
                 <h2 id={`pack-${s.key}`} className="type-title text-xl">{s.title} <span className="type-number rounded bg-sunken px-1.5 text-base">{mine.length}</span></h2>
                 {s.hint && <p className="text-sm text-muted">{s.hint}</p>}
               </div>
-              {(DONE.has(s.key) || (s.bulk && mine.length > FOLD_OVER)) && !needles && (
+              {(DONE.has(s.key) || (s.bulk && mine.length > FOLD_OVER)) && !searching && (
                 <button type="button" aria-expanded={open} onClick={() => setFolds({ ...folds, [s.key]: !open })} className="min-h-11 shrink-0 px-2 font-bold underline decoration-2 underline-offset-4">
                   {open ? "Hide" : "Show"}
                 </button>
               )}
             </div>
-            {s.bulk && !needles && (todo.length > 1 || undoable.length > 0) && (
+            {s.bulk && !searching && (todo.length > 1 || undoable.length > 0) && (
               <div className="mt-3">
                 {undoable.length > 0 ? (
                   <Button
@@ -197,7 +199,7 @@ export function PackList({ way, rows: packed, slug, showVendorId, readAt, gone, 
         );
       })}
 
-      {way === "home" && !needles && (
+      {way === "home" && !searching && (
         <StillOut slabs={few} last={last} slug={slug} onLook={() => setScanning(true)} onDo={(id, what) => { const r = now.find((x) => x.card_id === id); if (r) act(r, what); }} />
       )}
 

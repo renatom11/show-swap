@@ -2,6 +2,7 @@
 import { cardSearchText } from "@/lib/db/text";
 import { boothIndex, isNoBooth, matchBooths, type FloorMap } from "@/lib/floormap";
 import { planRoute } from "@/lib/route";
+import { meantAmong, type Meant } from "@/lib/search/correct";
 import { matchesNeedles, searchNeedles, sortLikeCase } from "@/lib/search/match";
 import { intentsFor, type CardLocation, type Intent } from "@/lib/types";
 import type { PocketCard, PocketShow } from "./format";
@@ -28,6 +29,17 @@ export function searchPocket(show: PocketShow, f: PocketFilters = {}): PocketCar
       (!f.location || card.location === f.location) &&
       (f.vendorId === undefined || card.show_vendor_id === f.vendorId))
     .map((x) => x.card);
+}
+
+/** What a search of this copy that found nothing was probably after, as the live pages say it (src/lib/data/meant.ts). */
+export function meantInPocket(show: PocketShow, q: string): Meant | null {
+  return meantAmong(q, show.cards, searchable(show).map((x) => x.text));
+}
+/** searchPocket, and when that finds nothing the search with a slip of the thumb put right. `meant` says what was searched for instead. */
+export function askPocket(show: PocketShow, f: PocketFilters): { cards: PocketCard[]; meant: string } {
+  const cards = searchPocket(show, f);
+  const meant = !cards.length && f.q?.trim() ? meantInPocket(show, f.q) : null;
+  return meant?.found ? { cards: searchPocket(show, { ...f, q: meant.q }), meant: meant.q } : { cards, meant: "" };
 }
 
 export const isGone = (c: Pick<PocketCard, "status">) => c.status === "sold" || c.status === "traded";

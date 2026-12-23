@@ -1,5 +1,6 @@
 import { getDb } from "@/lib/db";
 import { showPhase, type Clock } from "@/lib/format";
+import { properWords } from "@/lib/search/meaning";
 import type { Show, Want, WantForm } from "@/lib/types";
 import type { GlobalCaseEntry } from "./case";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
@@ -43,8 +44,9 @@ const GENERIC = new Set(
  * letters to mean anything ("ch"). Short names are fine when their words add up ("Ho-Oh").
  */
 export function isVagueWant(query: string): boolean {
-  // Before the split: "oh" alone is half of Ho-Oh.
-  const telling = tokenize(normalizeText(query).replace(/\byu gi oh\b/, " ")).filter((t) => !GENERIC.has(t) && /\p{L}/u.test(t));
+  const words = tokenize(query).filter((t) => !GENERIC.has(t));
+  // A nickname can be short and still say exactly which card: "mj", "sga". "oh" alone is half of Ho-Oh, so the game goes first.
+  const telling = properWords(words).join(" ").replace(/\byu gi oh\b/, " ").split(" ").filter((t) => !GENERIC.has(t) && /\p{L}/u.test(t));
   // Scripts such as Japanese say more per character.
   if (telling.some((t) => /[^\u0000-\u024f]/.test(t) && t.length >= 2)) return false;
   return telling.join("").replace(/[^\p{L}]/gu, "").length < 3;

@@ -1,6 +1,7 @@
 // The entry point on Cloudflare. The whole Next.js server runs inside one Durable Object, next to its SQLite storage,
 // because the data layer is synchronous and that storage is the only synchronous database there. See DEPLOY.md.
 // Not type-checked (tsconfig.json leaves it out): it imports the generated .open-next/worker.js.
+import "./src/lib/once/put"; // first: the pages read it
 import { DurableObject } from "cloudflare:workers";
 import nextServer from "./.open-next/worker.js";
 import { installDurableDb } from "./src/lib/db/durable";

@@ -1,0 +1,24 @@
+import Link from "next/link";
+import { cx } from "@/components/cx";
+import { properLabel } from "@/lib/search/label";
+
+export interface InsteadProps {
+  /** What was typed. */
+  q: string;
+  /** What is shown for it (Meant.q). */
+  meant: string;
+  /** The way back: the same page searching for exactly what was typed, or what to do on a phone. */
+  back: string | (() => void);
+  className?: string;
+}
+/** A guess always says that it is one. */
+export function Instead({ q, meant, back, className }: InsteadProps) {
+  const link = "inline-flex min-h-11 items-center font-bold underline underline-offset-4";
+  const label = <>Only “{q}”</>;
+  return (
+    <p className={cx("flex flex-wrap items-center gap-x-3 leading-snug", className)} data-instead>
+      <span className="min-w-0 wrap-anywhere">Nothing for “{q}”. Showing <b>{properLabel(meant)}</b>.</span>
+      {typeof back === "string" ? <Link href={back} className={link}>{label}</Link> : <button type="button" onClick={back} className={link}>{label}</button>}
+    </p>
+  );
+}

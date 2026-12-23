@@ -12,6 +12,7 @@ import { askLabel, parseAsk, withoutPoliteWords, type Ask } from "./ask-text";
 import { addCardsToCase, setLocation } from "./case";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { HANDED } from "./handed";
+import { meantAtShow } from "./meant";
 import { getRegistration } from "./vendors";
 import { getShow } from "./shows";
 import { FEWEST_PEOPLE } from "./small-groups";
@@ -89,10 +90,23 @@ export function pruneAsks(at: Date = new Date()): number {
   return getDb().prepare("DELETE FROM show_asks WHERE show_id IN (SELECT id FROM shows WHERE ends_on < ?)").run(before).changes;
 }
 
-/** One asker, one question: a second time changes only whether there is an answer now. */
-function note(show: Show, ask: Ask, q: string, asker: string, at: Date): boolean {
+/** The question with a slip of the thumb put right, as the search page did: "charzard" is a question about Charizard. */
+function putRight(showId: number, ask: Ask): Ask | null {
+  const meant = meantAtShow(showId, ask.words);
+  return meant && parseAsk(meant.q);
+}
+
+/** One asker, one question: a second time changes only whether there is an answer now. `literal`: they said that no slip was made. */
+function note(show: Show, ask: Ask, q: string, asker: string, at: Date, literal = false): boolean {
   const db = getDb();
-  const found = isHere(show.id, ask.key) ? 1 : 0;
+  let found = isHere(show.id, ask.key) ? 1 : 0;
+  const right = found ? null : putRight(show.id, ask);
+  if (right && literal) db.prepare("DELETE FROM show_asks WHERE show_id = ? AND key = ? AND asker = ?").run(show.id, right.key, asker);
+  else if (right) {
+    ask = right;
+    q = right.words;
+    found = isHere(show.id, ask.key) ? 1 : 0;
+  }
   const mine = db.prepare("SELECT key, found, asked_at FROM show_asks WHERE show_id = ? AND asker = ?").all(show.id, asker) as {
     key: string; found: number; asked_at: string;
   }[];
@@ -131,6 +145,8 @@ export interface AskInput {
   /** The random value of the visit cookie. Only its hash is stored. */
   visit: string;
   q: string;
+  /** They turned down what was shown instead, and meant what they typed. */
+  literal?: boolean;
   /** Who is signed in, if anyone. Used to leave the show's own organizer and vendors out; never stored. */
   userId?: number;
 }
@@ -139,7 +155,7 @@ export interface AskInput {
  * Note that someone searched for a card at a show. Returns true when it counts as a question. Call it after the response
  * (it never throws). The same person asking the same thing again changes nothing except whether it has an answer now.
  */
-export function recordAsk({ showId, visit, q, userId }: AskInput, at: Date = new Date()): boolean {
+export function recordAsk({ showId, visit, q, literal, userId }: AskInput, at: Date = new Date()): boolean {
   try {
     const ask = visit ? parseAsk(q) : null;
     const show = ask && getShow(showId);
@@ -149,7 +165,7 @@ export function recordAsk({ showId, visit, q, userId }: AskInput, at: Date = new
     if (userId !== undefined && pauseOf(userId)) return false;
     if (userId !== undefined && (show.organizer_id === userId || getRegistration(userId, show.id))) return false;
 
-    return note(show, ask, q, createHash("sha256").update(`${visit}:${show.id}`).digest("hex").slice(0, 24), at);
+    return note(show, ask, q, createHash("sha256").update(`${visit}:${show.id}`).digest("hex").slice(0, 24), at, literal);
   } catch (err) {
     console.error("ask log failed", err);
     return false;
@@ -176,7 +192,10 @@ export function recordTableAsk(userId: number, showId: number, q: string, at: Da
 /** "That was me, not a customer." */
 export function takeBackTableAsk(userId: number, showId: number, q: string): void {
   const ask = parseAsk(q);
-  if (ask) getDb().prepare("DELETE FROM show_asks WHERE show_id = ? AND key = ? AND asker = ?").run(showId, ask.key, tableAsker(userId, showId));
+  // It may have been counted under the proper name.
+  for (const a of ask ? [ask, putRight(showId, ask)] : []) {
+    if (a) getDb().prepare("DELETE FROM show_asks WHERE show_id = ? AND key = ? AND asker = ?").run(showId, a.key, tableAsker(userId, showId));
+  }
 }
 
 // ---------------------------------------------------------------- reading

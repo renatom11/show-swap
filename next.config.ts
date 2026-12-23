@@ -32,7 +32,14 @@ const nextConfig: NextConfig = {
   }],
   serverExternalPackages: cloudflare ? [] : ["better-sqlite3"],
   turbopack: {
-    resolveAlias: cloudflare ? { "better-sqlite3": "./src/lib/db/no-native.ts" } : {},
+    resolveAlias: cloudflare ? {
+      "better-sqlite3": "./src/lib/db/no-native.ts",
+      // Once in the Worker, not once per bundle: src/lib/once/take.ts.
+      ...Object.fromEntries([
+        ["search/data/species", "words"], ["search/data/species-asian", "words"], ["search/data/real-words", "words"],
+        ["day-art/type", "day-type"], ["post-art/type", "post-type"],
+      ].map(([file, once]) => [`@/lib/${file}`, { browser: `./src/lib/${file}.ts`, default: `./src/lib/once/${once}.ts` }])),
+    } : {},
     rules: {
       "*.css": {
         loaders: ["@tailwindcss/turbopack"],

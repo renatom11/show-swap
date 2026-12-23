@@ -6,7 +6,7 @@
 // case is read again the next time somebody asks, and until the next rebuild it is looked at by itself. A card that has left every case
 // may still be named; whoever asks joins the ids with the cases anyway.
 import { getDb } from "@/lib/db";
-import { searchNeedles, tokenize } from "@/lib/search/match";
+import { matchesNeedles, searchNeedles } from "@/lib/search/match";
 
 /** With more cards than this read again one by one, the whole list is made afresh. */
 const MAX_LATE = 1500;
@@ -110,12 +110,13 @@ function place(list: { readonly length: number; readonly [i: number]: string | n
   return lo;
 }
 
-/** The rule of searchNeedles: a number has to be a whole word, anything else the start of one. */
-function having(s: Shown, token: string): Int32Array {
-  let hit = s.found.get(token);
+/** `needle`, from searchNeedles: a word with a space in front, and one behind when it has to be the whole word. */
+function having(s: Shown, needle: string): Int32Array {
+  let hit = s.found.get(needle);
   if (hit) return hit;
+  const token = needle.trim();
   let lo = place(s.words, token), hi = lo;
-  if (/^\d+(\.\d+)?$/.test(token)) hi += Number(s.words[lo] === token);
+  if (needle.endsWith(" ")) hi += Number(s.words[lo] === token);
   else while (hi < s.words.length && s.words[hi].startsWith(token)) hi++;
   if (hi - lo === 1) hit = s.cards.subarray(s.from[lo], s.from[hi]);
   else {
@@ -123,7 +124,7 @@ function having(s: Shown, token: string): Int32Array {
     for (; lo < hi; lo++) for (let i = s.from[lo]; i < s.from[lo + 1]; i++) some.add(s.cards[i]);
     hit = Int32Array.from(some).sort();
   }
-  s.found.set(token, hold(s, hit));
+  s.found.set(needle, hold(s, hit));
   return hit;
 }
 function hold(s: Shown, hit: Int32Array): Int32Array {
@@ -135,26 +136,28 @@ function hold(s: Shown, hit: Int32Array): Int32Array {
   return hit;
 }
 
+/** Places of the cards that have all of these. */
+function inAll(lists: Int32Array[]): Int32Array {
+  const [first, ...rest] = [...lists].sort((a, b) => a.length - b.length);
+  return rest.length && first.length ? first.filter((i) => rest.every((l) => l[place(l, i)] === i)) : first;
+}
+
 function matching(s: Shown, query: string): Int32Array {
   const known = s.answers.get(query);
   if (known) return known;
   const out: number[] = [];
-  const tokens = tokenize(query);
-  if (!tokens.length) return new Int32Array();
+  const needles = searchNeedles(query);
+  if (!needles?.length) return new Int32Array();
   const lists: Int32Array[] = [];
-  for (const t of tokens) {
-    const l = having(s, t);
+  for (const n of needles) {
+    // Something that can be written several ways: the cards of any of them.
+    const l = typeof n === "string" ? having(s, n) : Int32Array.from(new Set(n.flatMap((way) => [...inAll(way.map((w) => having(s, w)))]))).sort();
     if (!l.length) { lists.length = 0; break; }
     lists.push(l);
   }
-  lists.sort((a, b) => a.length - b.length);
-  if (lists.length) {
-    const [first, ...rest] = lists;
-    for (const i of first) if (rest.every((l) => l[place(l, i)] === i) && !s.late.has(s.ids[i])) out.push(s.ids[i]);
-  }
+  if (lists.length) for (const i of inAll(lists)) if (!s.late.has(s.ids[i])) out.push(s.ids[i]);
   if (s.late.size) {
-    const needles = searchNeedles(query)!;
-    for (const [id, text] of s.late) if (needles.every((n) => text.includes(n))) out.push(id);
+    for (const [id, text] of s.late) if (matchesNeedles(text, needles)) out.push(id);
   }
   const answer = hold(s, Int32Array.from(out));
   s.answers.set(query, answer);

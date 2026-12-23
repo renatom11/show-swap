@@ -13,12 +13,14 @@ export interface AskBeaconProps {
   showId?: number;
   /** The search that was run, "" for none. */
   q: string;
+  /** They asked for exactly this, after something else was shown for it. */
+  literal?: boolean;
 }
 /**
  * Tells the ask log about a search once its results have been on screen for a moment. It runs in the browser and after the
  * page is shown, so a search never waits for it, and prefetches, link previews and crawlers are not counted.
  */
-export function AskBeacon({ showId, q }: AskBeaconProps) {
+export function AskBeacon({ showId, q, literal }: AskBeaconProps) {
   useEffect(() => {
     try {
       if (showId) localStorage.setItem(ROOM_KEY, JSON.stringify({ id: showId, at: Date.now() }));
@@ -30,10 +32,10 @@ export function AskBeacon({ showId, q }: AskBeaconProps) {
         const show = showId ?? (room && Date.now() - room.at < ROOM_MS ? room.id : undefined);
         // Searching every show without having looked at one is not a question in any room.
         if (!show) return;
-        const once = `showswap:asked:${show}:${q.toLowerCase()}`;
+        const once = `showswap:asked:${show}:${q.toLowerCase()}${literal ? ":literal" : ""}`;
         if (sessionStorage.getItem(once)) return;
         const send = () => fetch("/api/asks", {
-          method: "POST", keepalive: true, headers: { "content-type": "application/json" }, body: JSON.stringify({ show, q }),
+          method: "POST", keepalive: true, headers: { "content-type": "application/json" }, body: JSON.stringify({ show, q, ...(literal && { literal }) }),
         });
         // 202: this browser has just been given its visit cookie. The question counts with it.
         let res = await send();
@@ -44,6 +46,6 @@ export function AskBeacon({ showId, q }: AskBeaconProps) {
       }
     }, SETTLE_MS);
     return () => clearTimeout(timer);
-  }, [showId, q]);
+  }, [showId, q, literal]);
   return null;
 }

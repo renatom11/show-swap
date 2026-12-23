@@ -5,13 +5,15 @@ import { TellMe } from "@/components/asks/TellMe";
 import { CardTile } from "@/components/CardTile";
 import { plural } from "@/components/format";
 import { ROUTES } from "@/components/routes";
+import { Instead } from "@/components/search/Instead";
 import { SearchForm } from "@/components/SearchForm";
 import { SightingNote } from "@/components/sightings/SightingNote";
 import { PhasePill, ShowCard } from "@/components/ShowCard";
 import { Button, EmptyState, PageHeader } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
-import { breaksFor, listShows, lotTags, marketValues, searchAllShows, sightingsOf, watchedAsk, type GlobalCaseEntry } from "@/lib/data";
+import { breaksFor, listShows, lotTags, marketValues, meantAnywhere, searchAllShows, sightingsOf, watchedAsk, type GlobalCaseEntry } from "@/lib/data";
 import { formatDateRange, showPhase, nowIso } from "@/lib/format";
+import { properLabel } from "@/lib/search/label";
 import { one } from "../_lib/form";
 
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
@@ -27,9 +29,16 @@ export async function generateMetadata({ searchParams }: Props): Promise<Metadat
 }
 
 export default async function SearchPage({ searchParams }: Props) {
-  const q = one((await searchParams).q).trim().slice(0, 100);
+  const sp = await searchParams;
+  const typed = one(sp.q).trim().slice(0, 100);
+  const literal = one(sp.exact) === "1";
   const today = nowIso();
-  const found = q ? searchAllShows(q, { limit: LIMIT + 1, today }) : [];
+  let found = typed ? searchAllShows(typed, { limit: LIMIT + 1, today }) : [];
+  const meant = typed && !literal && !found.length ? meantAnywhere(typed, today) : null;
+  if (meant?.found) found = searchAllShows(meant.q, { limit: LIMIT + 1, today });
+  const q = meant?.q ?? typed;
+  /** For reading. */
+  const about = meant ? properLabel(meant.q) : typed;
   const results = found.slice(0, LIMIT);
   const more = found.length > LIMIT;
   const values = marketValues(results.map((r) => r.id));
@@ -50,23 +59,24 @@ export default async function SearchPage({ searchParams }: Props) {
 
   return (
     <div className="page">
-      <AskBeacon q={q} />
+      <AskBeacon q={typed} literal={literal} />
       <PageHeader title="Is this card at a show?" subtitle="Search every case at every show that’s open now or coming up." />
       <SearchForm
-        key={q}
+        key={typed}
         action={ROUTES.search}
         label="Search for a card"
         hideLabel
         placeholder="Card, player, set, grade…"
-        defaultValue={q}
+        defaultValue={typed}
         className="max-w-2xl"
       />
 
       {q && results.length > 0 && (
         <>
           <p className="mt-5 font-bold tabular-nums" role="status">
-            {more ? `The first ${LIMIT} cards` : plural(results.length, "card")} for “{q}” at {plural(groups.size, "show")}
+            {more ? `The first ${LIMIT} cards` : plural(results.length, "card")} for “{about}” at {plural(groups.size, "show")}
           </p>
+          {meant && <Instead q={typed} meant={meant.q} back={`${ROUTES.search}?q=${encodeURIComponent(typed)}&exact=1`} />}
           <div className="mt-4 space-y-10">
             {[...groups.values()].map((entries) => {
               const s = entries[0];
@@ -119,13 +129,13 @@ export default async function SearchPage({ searchParams }: Props) {
       )}
 
       {q && results.length === 0 && (
-        <EmptyState className="mt-6" title={`No one has listed “${q}” at an upcoming show`} action={
+        <EmptyState className="mt-6" title={`No one has listed “${about}” at an upcoming show`} action={
             <>
               <TellMe q={q} user={user} showId={null} here={`${ROUTES.search}?q=${encodeURIComponent(q)}`} />
               <Button href={ROUTES.shows} variant="secondary">Browse shows</Button>
             </>
           }>
-          Try fewer words, or just the name.
+          {meant && <>You typed “{typed}”. </>}Try fewer words, or just the name.
         </EmptyState>
       )}
       {seen && <SightingNote sighting={seen} wantId={want?.id ?? null} q={q} canAsk={Boolean(user)} className="mt-4 rounded-xl border border-line bg-surface p-4" />}

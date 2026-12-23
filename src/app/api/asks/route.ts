@@ -20,10 +20,12 @@ export async function POST(request: Request): Promise<Response> {
   if (Number(request.headers.get("content-length") ?? 0) > MAX_BODY) return done(413);
   let showId = 0;
   let q = "";
+  let literal = false;
   try {
-    const body = (await request.json()) as { show?: unknown; q?: unknown } | null;
+    const body = (await request.json()) as { show?: unknown; q?: unknown; literal?: unknown } | null;
     showId = Number(body?.show);
     q = typeof body?.q === "string" ? body.q.slice(0, 200) : "";
+    literal = body?.literal === true;
   } catch {
     return done(400);
   }
@@ -40,7 +42,7 @@ export async function POST(request: Request): Promise<Response> {
   }
   after(async () => {
     try {
-      recordAsk({ showId, visit, q, userId: (await getCurrentUser())?.id });
+      recordAsk({ showId, visit, q, literal, userId: (await getCurrentUser())?.id });
     } catch (err) {
       console.error("ask log failed", err);
     }

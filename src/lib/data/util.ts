@@ -19,6 +19,7 @@ export { nowIso, todayIso } from "@/lib/format";
 import { nowIso, showToday, type Clock } from "@/lib/format";
 import { cardSearchText, normalizeText, type SearchableCard } from "@/lib/db/text";
 import { slotWriter } from "@/lib/db/setup";
+import "@/lib/search/all";
 import { searchNeedles, tokenize } from "@/lib/search/match";
 
 export { normalizeText, tokenize };
@@ -87,10 +88,11 @@ export function tokenClauses(q: string | null | undefined, alias = "c"): { sql: 
   const needles = searchNeedles(q);
   if (!needles?.length) return { sql: needles ? ["0"] : [], params: [] };
   // instr, not LIKE: Cloudflare refuses LIKE patterns over 50 bytes.
-  const each = needles.map(() => "instr(t.text, ?) > 0").join(" AND ");
+  const all = (n: number) => Array.from({ length: n }, () => "instr(t.text, ?) > 0").join(" AND ");
+  const each = needles.map((n) => (typeof n === "string" ? all(1) : `(${n.map((way) => `(${all(way.length)})`).join(" OR ")})`)).join(" AND ");
   return {
     sql: [`EXISTS (SELECT 1 FROM card_search t WHERE t.card_id = ${alias}.id AND ${each})`],
-    params: needles,
+    params: needles.flat(2),
   };
 }
 

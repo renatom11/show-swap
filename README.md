@@ -332,6 +332,20 @@ show, walk and lot pages have gone out.
 - Answers live in `taste_answers`, or for somebody signed out in an httpOnly cookie that moves into the account at sign-up or sign-in (`src/app/_lib/taste.ts`). `/taste` shows all of it and erases it.
 - Private: nothing made for vendors or organizers may read `taste_answers`. It changes the order somebody sees ("Cards you may like first"), never what is there.
 
+## What search understands
+
+Every search, want and question in the Ask Log reads its words in one place (`src/lib/search`), on the server and on the phone.
+
+- **What collectors say** (`words.ts`): nicknames, set abbreviations, shorthand, each as another way to write what is on the card. This is the
+  file to add a word to, one line each; `words.test.ts` checks the form. A nickname for one printing has that printing's number or art in it.
+- **Names in other languages** (`data/species*.ts`): Pokemon in Japanese, Korean, Chinese, French, German, Spanish and Italian, from
+  [PokeAPI](https://github.com/PokeAPI/pokeapi) (BSD 3-Clause). `scripts/search-words.ts` makes these files. A phone fetches them only when a search needs them.
+- **Slips of the thumb** (`correct.ts`): only when nothing was found, only towards words on cards in the same place, and always with the line
+  "Nothing for “charzard”. Showing Charizard." and a way back. Numbers are never changed, nor real names: Jordon does not become Jordan.
+  Wants are never corrected on their own; the want list asks "Did you mean Charizard?".
+
+`queries.fixture.ts` has 360 searches with the right answers. Add one there when a search goes wrong.
+
 ## The pocket show
 
 Opening a show that is on, or starts within a week, saves it on the phone: every case, the floor map and, signed in, the

@@ -8,8 +8,9 @@ import { cx } from "@/components/cx";
 import { plural } from "@/components/format";
 import type { MarketValueData } from "@/components/MarketValue";
 import { ScanLink } from "@/components/scan/ScanLink";
+import { Instead } from "@/components/search/Instead";
+import { useLook } from "@/components/search/useLook";
 import { Button, Checkbox, Notice } from "@/components/ui";
-import { matchesNeedles, searchNeedles } from "@/lib/search/match";
 import { askedFor } from "@/lib/search/spoken";
 import { cardSearchText } from "@/lib/db/text";
 import { unpackRows, type PackedRows } from "@/lib/rows";
@@ -230,8 +231,7 @@ export function CaseManager({ entries: packed, showId, showSlug, lots, room }: C
   const count = (test: (i: CaseItem) => boolean) => items.filter(test).length;
   // The rules of every other search here: "psa 9" is grade 9, not a PSA 10 numbered 9/102.
   const asked = askedFor(query);
-  const needles = searchNeedles(asked);
-  const matches = items.filter((i) => needles === null || matchesNeedles(cardSearchText({ cert_number: "", ...i }), needles));
+  const { found: matches, meant, only, exactly } = useLook(items, (i) => cardSearchText({ cert_number: "", ...i }), asked);
   const visible = hideGone ? matches.filter((i) => !isGone(i)) : matches;
   const asking = asked.length >= MIN_LENGTH;
   const selected = items.filter((i) => picked.has(i.show_card_id)).map((i) => i.show_card_id);
@@ -273,10 +273,11 @@ export function CaseManager({ entries: packed, showId, showSlug, lots, room }: C
         <Checkbox label="Hide sold and traded" checked={hideGone} onChange={(e) => setHideGone(e.target.checked)} />
       </div>
       <p className="sr-only" aria-live="polite">{pending ? "Saving" : query.trim() ? `${plural(visible.length, "card")} found` : ""}</p>
+      {meant && <Instead q={asked} meant={meant} back={only} className="mt-3" />}
       {asking && matches.length > 0 && <p className="mt-3 text-lg leading-snug font-bold" data-own>{ownAnswer(matches)}</p>}
       {room && (
         <WhoHasIt
-          slug={showSlug} showVendorId={room.showVendorId} vendorName={room.vendorName} skip={room.skip} q={asked}
+          slug={showSlug} showVendorId={room.showVendorId} vendorName={room.vendorName} skip={room.skip} q={asked} exactly={exactly}
           inCase={matches.length > 0} mine={matches.some((i) => i.status === "available" && i.location !== "off_site" && i.intent !== "pc")} onSent={() => setQuery("")}
         />
       )}

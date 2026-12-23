@@ -6,7 +6,7 @@
 // vendor and not per tap, and a thank-you only counts when the person who is looking gave it.
 import { cardGradeLine, cardSetLine } from "@/components/format";
 import type { FloorMap } from "@/lib/floormap";
-import { isGone, isHere, searchPocket } from "@/lib/pocket/find";
+import { isGone, isHere, meantInPocket, searchPocket } from "@/lib/pocket/find";
 import type { PocketCard, PocketShow } from "@/lib/pocket/format";
 import { waysFrom, type Way } from "@/lib/route/say";
 import type { Card, CardLocation, Intent, ShowCardStatus } from "@/lib/types";
@@ -41,6 +41,8 @@ export interface HomeCard { card_id: number; /** Marked "not for sale". */ keep:
 
 export interface RoomAnswer {
   q: string;
+  /** Nobody has what was typed, and this is about what was probably meant (src/lib/search/correct.ts). */
+  meant?: string;
   /** Null: not known, the phone has no signal. */
   home: HomeCard[] | null;
   booths: OtherBooth[];
@@ -119,11 +121,14 @@ export const lineOf = (c: Parameters<typeof cardSetLine>[0] & Parameters<typeof 
 
 /** What the copy on this phone can say. It knows no turns, no breaks, no cards at home and nobody's blocks but the vendor's own (`skip`). */
 export function answerFromCopy(show: PocketShow, me: number, q: string, skip: readonly number[] = []): RoomAnswer {
-  const found: PocketCard[] = searchPocket(show, { q }).filter((c) => c.show_vendor_id !== me && !skip.includes(c.show_vendor_id));
+  const all = searchPocket(show, { q });
+  const meant = all.length ? null : meantInPocket(show, q);
+  const found: PocketCard[] = (meant?.found ? searchPocket(show, { q: meant.q }) : all).filter((c) => c.show_vendor_id !== me && !skip.includes(c.show_vendor_id));
   const from = show.vendors.find((v) => v.id === me)?.booth ?? "";
   const away = found.filter((c) => !isGone(c) && !isHere(c));
   return {
     q, home: null, booths: boothsWith(found.filter(isHere), show.map, from), apart: boothsWith(away.filter((c) => c.intent !== "pc"), null, from), gone: found.some(isGone), sighting: "",
+    ...(meant?.found && { meant: meant.q }),
   };
 }
 

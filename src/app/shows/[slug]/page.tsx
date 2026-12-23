@@ -8,6 +8,7 @@ import { cx } from "@/components/cx";
 import { CardTile } from "@/components/CardTile";
 import { plural } from "@/components/format";
 import { Report } from "@/components/Report";
+import { Instead } from "@/components/search/Instead";
 import { SearchForm } from "@/components/SearchForm";
 import { PhasePill } from "@/components/ShowCard";
 import { PocketSearch } from "@/components/pocket/PocketSearch";
@@ -16,11 +17,12 @@ import { WalkButton } from "@/components/walk/WalkButton";
 import { Button, EmptyState, Panel } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
 import {
-  INTENTS, LOCATIONS, VALUE_SORTS, breaksAt, calledCards, doorsNow, getRegistration, opensOn, getShowBySlug, myOpenReports, nightLine, listShowCategories, listVendors, countLots, lotTags, searchShowByTaste, searchShowPage, walkOverview, whatNow, type ValueSort,
+  INTENTS, LOCATIONS, VALUE_SORTS, breaksAt, calledCards, doorsNow, getRegistration, opensOn, getShowBySlug, myOpenReports, nightLine, listShowCategories, listVendors, countLots, lotTags, meantAtShow, searchShowByTaste, searchShowPage, walkOverview, whatNow, type ValueSort,
 } from "@/lib/data";
 import { linkPreview } from "@/app/_lib/preview";
 import { pictureAlt } from "@/lib/data";
 import { formatDateRange, showPhase } from "@/lib/format";
+import { properLabel } from "@/lib/search/label";
 import { hoursText, shortTime } from "@/lib/hours";
 import { INTENT_LABEL, type CardLocation, type Intent } from "@/lib/types";
 import { one } from "../../_lib/form";
@@ -80,11 +82,14 @@ export default async function ShowPage({ params, searchParams }: Props) {
   const intent = (INTENTS as readonly string[]).includes(one(sp.intent)) ? (one(sp.intent) as Intent) : undefined;
   const location = (LOCATIONS as readonly string[]).includes(one(sp.location)) ? (one(sp.location) as CardLocation) : undefined;
   const sort = (VALUE_SORTS as readonly string[]).includes(one(sp.sort)) ? (one(sp.sort) as ValueSort) : undefined;
-  const filters = { q, category, intent, location };
+  /** "Only what I typed", after something else was shown for it. */
+  const literal = q !== "" && one(sp.exact) === "1";
+  const typed = { q, category, intent, location };
   // What they said in the warm-up, for "your kind of cards first". Only an order: every card stays.
   const taste = phase === "past" ? [] : await tasteFor(user?.id ?? null);
   const likes = taste.some((a) => a.liked);
   const byTaste = likes && one(sp.sort) === "taste";
+  let filters = typed;
   const load = (offset: number) => (byTaste ? searchShowByTaste(taste, show.id, { ...filters, limit: PAGE_SIZE, offset }) : searchShowPage(show.id, { ...filters, limit: PAGE_SIZE, offset }, sort));
   const filtered = Boolean(category || intent || location);
   // Sorting alone is not a search: the vendors stay on the page.
@@ -93,6 +98,14 @@ export default async function ShowPage({ params, searchParams }: Props) {
   // One page of cards and their market values, in a fixed number of queries whatever the order.
   const wanted = Math.max(1, Number.parseInt(one(sp.page), 10) || 1);
   let found = load((wanted - 1) * PAGE_SIZE);
+  // Exact answers always win. Only a search that finds nothing is read again for a slip of the thumb.
+  const meant = q && !literal && found.total === 0 ? meantAtShow(show.id, q) : null;
+  if (meant?.found) {
+    filters = { ...typed, q: meant.q };
+    found = load((wanted - 1) * PAGE_SIZE);
+  }
+  /** What the page is about: as typed, or what is shown instead. */
+  const about = meant ? properLabel(meant.q) : q;
   const total = found.total;
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const page = Math.min(pages, wanted);
@@ -127,8 +140,8 @@ export default async function ShowPage({ params, searchParams }: Props) {
   // Somebody standing in the hall knows what the show is: on a phone those words make room for the answer and move into the list.
   const settled = phase === "live" && user !== null;
 
-  const href = (patch: Partial<Record<"q" | "category" | "intent" | "location" | "sort" | "page", string>>) => {
-    const next = { q, category, intent: intent ?? "", location: location ?? "", sort: byTaste ? "taste" : sort ?? "", page: "", ...patch };
+  const href = (patch: Partial<Record<"q" | "category" | "intent" | "location" | "sort" | "page" | "exact", string>>) => {
+    const next = { q, category, intent: intent ?? "", location: location ?? "", sort: byTaste ? "taste" : sort ?? "", page: "", exact: literal ? "1" : "", ...patch };
     const qs = new URLSearchParams(Object.entries(next).filter(([, v]) => v));
     return qs.size ? `${base}?${qs}` : base;
   };
@@ -227,7 +240,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
   return (
     <>
       {/* Opened from a vendor's phone, the question was counted there. */}
-      {phase !== "past" && <AskBeacon showId={show.id} q={one(sp.asked) ? "" : q} />}
+      {phase !== "past" && <AskBeacon showId={show.id} q={one(sp.asked) ? "" : q} literal={literal} />}
       <section className="felt">
         <div className="page-x py-6 md:py-10">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -270,26 +283,28 @@ export default async function ShowPage({ params, searchParams }: Props) {
           <section aria-labelledby="results-title">
             <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
               <h2 id="results-title" className="type-title text-xl md:text-2xl">
-                {total === 0 ? "No cards match" : q ? <>{plural(total, "card")} for “{q}”</> : plural(total, "card")}
+                {total === 0 ? "No cards match" : q ? <>{plural(total, "card")} for “{about}”</> : plural(total, "card")}
               </h2>
               <Link href={base} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">
                 Clear {q && filtered ? "search and filters" : q ? "search" : "filters"}
               </Link>
             </div>
+            {meant?.found && <Instead q={q} meant={meant.q} back={href({ exact: "1" })} className="-mt-2 mb-3" />}
             {filterBar}
             <div className="mt-5">
               {total === 0 ? (
                 <EmptyState
-                  title={q ? `Nobody has listed “${q}” at this show` : "No cards match these filters"}
+                  title={q ? `Nobody has listed “${about}” at this show` : "No cards match these filters"}
                   action={
                     <>
                       {filtered && q && <Button href={href({ category: "", intent: "", location: "" })}>Search without filters</Button>}
-                      {q && !filtered && phase !== "past" && <TellMe q={q} user={user} showId={show.id} here={href({})} />}
-                      {q && <Button href={`/search?q=${encodeURIComponent(q)}`} variant="secondary">Search other shows</Button>}
+                      {q && !filtered && phase !== "past" && <TellMe q={meant?.q ?? q} user={user} showId={show.id} here={href({})} />}
+                      {q && <Button href={`/search?q=${encodeURIComponent(meant?.q ?? q)}`} variant="secondary">Search other shows</Button>}
                       <Button href={base} variant="secondary">See every vendor</Button>
                     </>
                   }
                 >
+                  {meant && !filtered && <>You typed “{q}”. </>}
                   {q
                     ? "Try fewer words, or just the name. Not every vendor lists every card, so it’s still worth asking at the table."
                     : "Take a filter off to see more cards."}
@@ -300,7 +315,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
                   {q && !filtered && !sort && !byTaste && phase !== "past" && page === 1 && (entries[0].status === "sold" || entries[0].status === "traded") && (
                     <Panel className="mb-5 flex flex-wrap items-center justify-between gap-3">
                       <p className="font-bold">{total === 1 ? "This one is gone." : "These are all gone."}</p>
-                      <TellMe q={q} user={user} showId={show.id} here={href({})} />
+                      <TellMe q={filters.q} user={user} showId={show.id} here={href({})} />
                     </Panel>
                   )}
                   <SearchMap showId={show.id} slug={show.slug} filters={filters} away={away} />
