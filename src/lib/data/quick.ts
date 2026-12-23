@@ -1,0 +1,276 @@
+// "Your table in three minutes": a booth number and ten cards, for somebody behind a table with people waiting. The phone keeps every line
+// it was given and sends it until it is here (src/app/my-shows/[slug]/quick), so everything in this file can happen twice: a line has a key
+// made on the phone, and a key is one card.
+import { getDb } from "@/lib/db";
+import { showPhase, type Clock } from "@/lib/format";
+import { boothIndex, isNoBooth, matchBooths } from "@/lib/floormap";
+import { norm } from "@/lib/pricing/cardtext";
+import { KINDS, MAX_LINE, MAX_NAME, MAX_NAMES, cleanBuying, isBuying, thingOfLine, type Buying } from "@/lib/sell/kinds";
+import { LINE_MAX, lineHasPrice, readLine, type CardLine } from "@/lib/tables/line";
+import type { Card, Show, ShowVendor } from "@/lib/types";
+import { getUser } from "./accounts";
+import { parseAsk } from "./ask-text";
+import { guessCategory, lookedForToday } from "./asks";
+import { addCardsToCase, removeManyFromCase } from "./case";
+import { myBuying, saveBuying } from "./buying";
+import { createCard, deleteCard, updateCard, type CardInput } from "./cards";
+import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
+import { getShowMap } from "./maps";
+import { noticesFor } from "./missing";
+import { listedIn, openCases } from "./sheets";
+import { SETTLED_DAYS } from "./small-groups";
+import { assertActive } from "./standing";
+import { getShow } from "./shows";
+import { tx } from "./util";
+import { alertWants } from "./want-match";
+import { getRegistration, registerForShow, updateRegistration } from "./vendors";
+
+/** What somebody types behind a table. A collection comes in by the import. */
+export const MAX_QUICK = 40;
+/** In one request: a phone that was without signal for an hour has no more than this. */
+const MAX_SENT_LINES = 80;
+
+// ---------------------------------------------------------------- whose booth it is
+
+/** The other vendor at this show who is at one of the booths this text names, if there is one. A case that was taken down holds no booth. */
+export function boothHolder(showId: number, booth: string, exceptUserId = 0): { show_vendor_id: number; name: string; booth: string } | null {
+  if (isNoBooth(booth)) return null;
+  const map = getShowMap(showId), labels = map ? boothIndex(map.booths.map((b) => b.label)) : null;
+  const own = boothIndex([booth]), at = new Set(labels ? matchBooths(booth, labels) : []);
+  for (const c of openCases(showId)) {
+    if (c.user_id === exceptUserId || isNoBooth(c.booth)) continue;
+    if (matchBooths(c.booth, own).length || matchBooths(booth, boothIndex([c.booth])).length || (labels && matchBooths(c.booth, labels).some((l) => at.has(l)))) {
+      return { show_vendor_id: c.id, name: c.name, booth: c.booth };
+    }
+  }
+  return null;
+}
+export class BoothTakenError extends ValidationError {
+  constructor(readonly holder: { show_vendor_id: number; name: string; booth: string }) {
+    super(`Booth ${holder.booth} is ${holder.name}’s on ShowSwap. Check the number, or leave it empty for now. If somebody took your booth, report their table on its page.`);
+  }
+}
+/**
+ * An account that is not SETTLED_DAYS old cannot say that it is at a booth another vendor has: whoever made it a minute ago may be
+ * anybody. Vendors who have been here longer can share a table, as before. `strict`: nobody can, for the way in by a code on the table.
+ */
+export function assertBoothFree(userId: number, showId: number, booth: string, strict = false): void {
+  if (!strict) {
+    const user = getUser(userId);
+    if (!user || user.created_at <= new Date(Date.now() - SETTLED_DAYS * 24 * 3600_000).toISOString()) return;
+  }
+  const holder = boothHolder(showId, booth, userId);
+  if (holder) throw new BoothTakenError(holder);
+}
+
+/** The first step: a table at this show. Somebody who has one keeps it as it is, whatever they typed. */
+export function openQuickTable(userId: number, showId: number, booth: string, at: Clock = new Date()): ShowVendor {
+  assertActive(userId);
+  const show = getShow(showId);
+  if (!show) throw new NotFoundError("That show is no longer listed");
+  const had = getRegistration(userId, showId);
+  if (had) return had;
+  if (showPhase(show, at) === "past") throw new ValidationError("This show is over");
+  const label = booth.trim().slice(0, 20);
+  assertBoothFree(userId, showId, label, true);
+  return registerForShow(userId, showId, label);
+}
+/** "There is more at my table than I list here." */
+export function setPartial(userId: number, showVendorId: number, partial: boolean): void {
+  assertActive(userId);
+  // Checks whose it is.
+  updateRegistration(userId, showVendorId, {});
+  getDb().prepare("UPDATE show_vendors SET partial = ? WHERE id = ? AND partial <> ?").run(Number(partial), showVendorId, Number(partial));
+}
+
+// ---------------------------------------------------------------- the cards
+
+/** One line on the phone, as it is now. */
+export interface QuickLine {
+  /** Made by the phone, one per line. */
+  key: string;
+  text: string;
+  /** Tapped below the line, and stronger than what the line says. */
+  grader?: string; grade?: string; condition?: string;
+  /** From a scan. */
+  cert?: string;
+  /** Taken out again. */
+  gone?: boolean;
+}
+export interface QuickResult {
+  /** By key. `error`: this line cannot be a card as it is, and why. Everything else has arrived. */
+  lines: Record<string, { error?: string }>;
+  /** Cards of the case that can be seen. */
+  shown: number;
+  /** How many of the cards from here MIN_ASKERS people or more looked for at this show today. 0 also for fewer people. */
+  looked: number;
+  /** How many cards came in this way. */
+  mine: number;
+  /** Cards that were written, to look up what they go for. */
+  touched: number[];
+}
+
+const flat = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f]+/g, " ").trim().slice(0, max) : "");
+function cleanLines(v: unknown): QuickLine[] {
+  const out = new Map<string, QuickLine>();
+  for (const x of Array.isArray(v) ? (v as unknown[]).slice(0, MAX_SENT_LINES) : []) {
+    const l = (x && typeof x === "object" ? x : {}) as Record<string, unknown>, key = flat(l.key, 40);
+    // A plain object keeps them.
+    if (!/^[a-z0-9-]{4,40}$/.test(key)) continue;
+    out.set(key, { key, text: flat(l.text, LINE_MAX), grader: flat(l.grader, 12), grade: flat(l.grade, 8), condition: flat(l.condition, 20), cert: flat(l.cert, 20), gone: l.gone === true });
+  }
+  return [...out.values()];
+}
+
+const CATEGORY: Record<string, string> = { pokemon: "Pokemon", magic: "Magic", "yu gi oh": "Yu-Gi-Oh!" };
+const KNOWN = new Set(KINDS.map(([k]) => k));
+/** What My cards calls it, "" when nothing says. */
+function categoryOf(showId: number, line: CardLine): string {
+  const text = [line.name, line.card_number].filter(Boolean).join(" ");
+  const [kind = ""] = thingOfLine("", text).kinds, game = kind.split(":")[0];
+  if (kind && kind !== "sport:old") return CATEGORY[game] ?? (KNOWN.has(game) ? game.replace(/\b[a-z]/g, (c) => c.toUpperCase()) : "");
+  const ask = parseAsk(line.name);
+  if (!ask) return "";
+  const asked = getDb().prepare("SELECT category FROM show_asks WHERE show_id = ? AND key = ? LIMIT 1").get(showId, ask.key) as { category: string } | undefined;
+  return asked?.category || guessCategory(line.name, ask.key);
+}
+/** The set, where the end of the line is the name of one: "Lugia Neo Genesis". */
+function splitSet(name: string, category: string): Pick<CardLine, "name" | "set_name"> {
+  const words = name.split(" ");
+  if (category !== "Pokemon" || words.length < 2) return { name, set_name: "" };
+  if (/^base$/i.test(words[words.length - 1])) return { name: words.slice(0, -1).join(" "), set_name: "Base Set" };
+  const set = thingOfLine("", name).setName;
+  for (let i = 1; set && i < words.length; i++) if (norm(words.slice(i).join(" ")) === set) return { name: words.slice(0, i).join(" "), set_name: words.slice(i).join(" ") };
+  return { name, set_name: "" };
+}
+
+type Fields = Required<Pick<CardInput, "name" | "category" | "set_name" | "card_number" | "condition" | "grader" | "grade" | "cert_number">> & { year: number | null };
+function cardOf(showId: number, l: QuickLine): Fields {
+  if (lineHasPrice(l.text)) throw new ValidationError("Leave out the price. You agree on it at the table.");
+  const r = readLine(l.text);
+  if (!r.name) throw new ValidationError("Say which card it is, for example: Charizard Base PSA 6");
+  const category = categoryOf(showId, r);
+  const tapped = Boolean(l.grade || l.condition);
+  return {
+    ...splitSet(r.name, category), category, card_number: r.card_number, year: r.year, cert_number: l.cert ?? "",
+    grader: tapped ? (l.grade ? l.grader ?? "" : "") : r.grader || (l.cert ? l.grader ?? "" : ""), grade: tapped ? l.grade ?? "" : r.grade, condition: tapped ? (l.grade ? "" : l.condition ?? "") : r.condition,
+  };
+}
+
+/** Key -> cards.id. 0: taken out again. Below 0: a card that was in My cards before, so taking it out here leaves it there. */
+interface Kept { [key: string]: number }
+const readKept = (regId: number): Kept | null => {
+  const row = getDb().prepare("SELECT lines FROM quick_tables WHERE show_vendor_id = ?").get(regId) as { lines: string } | undefined;
+  return row ? (JSON.parse(row.lines) as Kept) : null;
+};
+
+/** Everything the phone has that the server has not said it knows. Sending it twice changes nothing. */
+export function saveQuick(userId: number, showId: number, sent: unknown, at: Clock = new Date()): QuickResult {
+  assertActive(userId);
+  const show = getShow(showId), reg = getRegistration(userId, showId);
+  if (!show) throw new NotFoundError("That show is no longer listed");
+  if (!reg) throw new NotAllowedError("Join this show as a vendor first");
+  if (reg.removed_at) throw new NotAllowedError("Your case at this show was taken down");
+  const out: QuickResult = { lines: {}, shown: 0, looked: 0, mine: 0, touched: [] };
+  const db = getDb(), changed: number[] = [], fresh: number[] = [];
+  tx(() => {
+    const before = readKept(reg.id), kept: Kept = { ...before };
+    const own = db.prepare("SELECT * FROM cards WHERE id = ? AND owner_id = ?");
+    let made = Object.values(kept).filter(Boolean).length;
+    const wasEmpty = !before && !db.prepare("SELECT 1 FROM show_cards WHERE show_vendor_id = ? LIMIT 1").get(reg.id);
+    for (const l of cleanLines(sent)) {
+      try {
+        const known = kept[l.key], card = known ? (own.get(Math.abs(known), userId) as Card | undefined) : undefined;
+        // Taken out here or in My cards: a phone that says so late, or still has the line, does not bring it back.
+        if (known === 0 || (known && !card)) { kept[l.key] = 0; out.lines[l.key] = {}; continue; }
+        if (l.gone) {
+          if (card) {
+            const entry = db.prepare("SELECT id, status FROM show_cards WHERE show_vendor_id = ? AND card_id = ?").get(reg.id, card.id) as { id: number; status: string } | undefined;
+            if (entry && entry.status !== "available") throw new ValidationError("Somebody has a hold on it, or it is sold. Change it in My case.");
+            if (known > 0) deleteCard(userId, card.id);
+            else if (entry) removeManyFromCase(userId, [entry.id]);
+            made--;
+          }
+          kept[l.key] = 0;
+        } else {
+          const f = cardOf(show.id, l);
+          if (card && known < 0) { out.lines[l.key] = {}; continue; }
+          if (card) {
+            const next = Object.entries(f).filter(([k, v]) => String(card[k as keyof Card] ?? "") !== String(v ?? ""));
+            if (next.length) { updateCard(userId, card.id, Object.fromEntries(next)); changed.push(card.id); }
+          } else {
+            if (made >= MAX_QUICK) throw new ValidationError(`That is ${MAX_QUICK} cards. The import brings in the rest at once.`);
+            // A slab that somebody reported missing is no card for a quick line: the notice comes first, where it can be read.
+            if (f.cert_number && noticesFor(userId, [{ cert: f.cert_number, grader: f.grader }]).size) throw new ValidationError("There is a notice about a missing slab with this number. Add it in My cards, where you can read the notice.");
+            const had = f.cert_number ? (db.prepare("SELECT id FROM cards WHERE owner_id = ? AND cert_number = ? ORDER BY id LIMIT 1").get(userId, f.cert_number) as { id: number } | undefined) : undefined;
+            if (had && Object.values(kept).some((id) => Math.abs(id) === had.id)) throw new ValidationError("This slab is on your list already.");
+            const id = had?.id ?? createCard(userId, f).id;
+            fresh.push(id);
+            kept[l.key] = had ? -id : id;
+            made++;
+          }
+        }
+        out.lines[l.key] = {};
+      } catch (e) {
+        if (!(e instanceof ValidationError || e instanceof NotAllowedError)) throw e;
+        out.lines[l.key] = { error: e.message };
+      }
+    }
+    // All at once: the want lists of the show are read for every call.
+    if (fresh.length) addCardsToCase(userId, showId, fresh);
+    const json = JSON.stringify(kept);
+    if (json !== JSON.stringify(before ?? {})) {
+      db.prepare("INSERT INTO quick_tables (show_vendor_id, lines) VALUES (?, ?) ON CONFLICT (show_vendor_id) DO UPDATE SET lines = excluded.lines").run(reg.id, json);
+      if (wasEmpty && made) db.prepare("UPDATE show_vendors SET partial = 1 WHERE id = ?").run(reg.id);
+    }
+  });
+  // "PSA 6" was tapped after the card went in: somebody who wants a graded one hears now. Nobody hears twice.
+  alertWants(reg.id, changed);
+  return { ...out, ...counts(userId, show, reg, at), touched: [...fresh, ...changed] };
+}
+function counts(userId: number, show: Show, reg: ShowVendor, at: Clock): Pick<QuickResult, "shown" | "looked" | "mine"> {
+  const kept = readKept(reg.id) ?? {}, mine = new Set(Object.values(kept).map(Math.abs)), cards = listedIn(reg.id, userId);
+  const here = cards.filter((c) => mine.has(c.card_id)).map((c) => c.card_id);
+  return { shown: cards.length, mine: here.length, looked: showPhase(show, at) === "live" ? lookedForToday(userId, show, here, at).size : 0 };
+}
+
+export interface QuickView extends Omit<QuickResult, "lines" | "touched"> { /** What came in this way and is still there: for a phone that has lost its own list, or a second one. */ lines: QuickLine[]; /** They have said what they buy. */ buying: boolean }
+export function quickView(userId: number, show: Show, reg: ShowVendor, at: Clock = new Date()): QuickView {
+  const kept = Object.entries(readKept(reg.id) ?? {}).filter(([, id]) => id).map(([key, id]) => [key, Math.abs(id)] as const), cards = new Map<number, Card>();
+  if (kept.length) for (const c of getDb().prepare("SELECT c.* FROM json_each(?) j CROSS JOIN cards c ON c.id = j.value WHERE c.owner_id = ?").all(JSON.stringify(kept.map(([, id]) => id)), userId) as Card[]) cards.set(c.id, c);
+  const there = new Set(listedIn(reg.id, userId).map((c) => c.card_id));
+  return {
+    ...counts(userId, show, reg, at), buying: myBuying(userId, show, at).saved,
+    lines: kept.flatMap(([key, id]) => {
+      const c = cards.get(id);
+      if (!c || !there.has(id)) return [];
+      return [{ key, text: [c.year, c.name, c.set_name, c.card_number && (c.card_number.includes("/") ? c.card_number : `#${c.card_number}`)].filter(Boolean).join(" "), grader: c.grader, grade: c.grade, condition: c.condition, cert: c.cert_number }];
+    }),
+  };
+}
+
+// ---------------------------------------------------------------- "What I buy", in one line
+
+/** "Vintage Pokemon, Jordan, sealed" -> what a vendor could have tapped: kinds where the words name one, names for the rest. */
+export function buyingFromLine(line: string): Buying {
+  const kinds: string[] = [], names: string[] = [];
+  let sealed = false, bulk = false;
+  for (const part of line.slice(0, MAX_LINE).split(/[,;/]|\band\b|\bor\b/i).map((p) => p.trim()).filter(Boolean)) {
+    const t = thingOfLine("", part);
+    // "Charizard" and "Lions" are names, although they say what game it is. "Vintage hockey" is not one.
+    const named = t.towns.length > 0 || (t.kinds.includes("pokemon") && !/pok[eé]mon|pkmn/i.test(part));
+    const known = named ? [] : t.kinds.flatMap((k) => (k === "pokemon" ? ["pokemon:old", "pokemon:mid", "pokemon:new"] : KNOWN.has(k) ? [k] : []));
+    sealed ||= t.sealed;
+    bulk ||= t.bulk;
+    kinds.push(...known);
+    if (!known.length && !t.sealed && !t.bulk && part.length <= MAX_NAME && names.length < MAX_NAMES) names.push(part);
+  }
+  return cleanBuying({ kinds, names, sealed, bulk, line });
+}
+/** Next to what they said before, never instead of it. */
+export function saveQuickBuying(userId: number, show: Show, line: string): Buying {
+  assertActive(userId);
+  const old = myBuying(userId, show).says, says = buyingFromLine(line);
+  if (!isBuying(says) && !isBuying(old)) throw new ValidationError("Say what you buy in a few words, for example: vintage Pokemon, Jordan");
+  return saveBuying(userId, { says: { ...old, kinds: [...old.kinds, ...says.kinds], names: [...old.names, ...says.names], sealed: old.sealed || says.sealed, bulk: old.bulk || says.bulk, line: says.line }, counts: myBuying(userId, show).counts });
+}

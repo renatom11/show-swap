@@ -3,13 +3,15 @@ import type { ReactNode } from "react";
 import { AwayTag, type Away } from "@/components/away/AwayTag";
 import { BoothTag } from "@/components/BoothTag";
 import { cx } from "@/components/cx";
-import { plural } from "@/components/format";
+import { cardsShown } from "@/lib/tables/hall";
 
 export interface VendorCardProps {
   name: string;
   booth: string;
   blurb?: string;
   card_count?: number;
+  /** There is more at the table than the case lists. */
+  partial?: number;
   /** How many of those are on the floor. */
   floor_count?: number;
   href?: string;
@@ -18,7 +20,7 @@ export interface VendorCardProps {
   away?: Away;
   className?: string;
 }
-export function VendorCard({ name, booth, blurb, card_count, floor_count, href, actions, away, className }: VendorCardProps) {
+export function VendorCard({ name, booth, blurb, card_count, partial, floor_count, href, actions, away, className }: VendorCardProps) {
   return (
     <article
       className={cx(
@@ -36,8 +38,8 @@ export function VendorCard({ name, booth, blurb, card_count, floor_count, href, 
         {blurb && <p className="mt-0.5 line-clamp-2 text-sm text-muted">{blurb}</p>}
         {card_count !== undefined && (
           <p className="mt-2 text-sm font-bold tabular-nums">
-            {plural(card_count, "card")}
-            {floor_count !== undefined && `, ${floor_count.toLocaleString("en-US")} on the floor`}
+            {cardsShown(card_count, partial)}
+            {floor_count !== undefined && !partial && `, ${floor_count.toLocaleString("en-US")} on the floor`}
           </p>
         )}
         {actions && <div className="relative z-10 mt-3 flex flex-wrap gap-2">{actions}</div>}

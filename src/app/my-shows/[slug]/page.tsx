@@ -28,6 +28,7 @@ import { AwayControl } from "./away/AwayControl";
 import { packRows } from "@/lib/rows";
 import { CaseManager, type CaseItem } from "./CaseManager";
 import { caseTop } from "./caseTop";
+import { SendKept } from "@/components/quick/SendKept";
 import { AskFor } from "./who/AskFor";
 
 export async function generateMetadata({ params }: RouteProps<"slug">): Promise<Metadata> {
@@ -87,6 +88,7 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
             <p className="mb-4 text-muted">
               You get a case on the show’s page. Next you bring your collection in and pick what comes along.
             </p>
+            <p className="mb-4">Short of time? <Link href={`/my-shows/${show.slug}/quick`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">Your table in three minutes: ten cards, no import</Link></p>
             <JoinForm showId={show.id} showName={show.name} />
           </Panel>
         )}
@@ -136,6 +138,7 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
         </Notice>
       )}
 
+      <SendKept who={user.id} slug={show.slug} />
       {noticed.map((n) => <MissingNote key={n.id} notice={n} named forCase={show.slug} className="mb-4" />)}
 
       {top.tables !== null && <TableWatch href={`/my-shows/${show.slug}/table/live`} version={top.tables} />}
@@ -167,7 +170,7 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
           action={
             <>
               <Button href={owned ? `/my-shows/${show.slug}/add` : `/cards/import?show=${show.slug}`}>{owned ? "Add cards" : "Import your collection"}</Button>
-              {!owned && <Button href="/cards/new" variant="secondary">Add a card by hand</Button>}
+              {phase !== "past" ? <Button href={`/my-shows/${show.slug}/quick`} variant="secondary">Ten cards in three minutes</Button> : !owned && <Button href="/cards/new" variant="secondary">Add a card by hand</Button>}
             </>
           }
         >
@@ -188,6 +191,10 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
         <Panel title={<span id="booth">Booth details</span>}>
           <ActionForm action={updateBoothAction.bind(null, reg.id)} className="space-y-4">
             <BoothField labels={boothLabels} defaultValue={reg.booth} key={`b-${reg.booth}`} hint="Empty shows as “TBA”." />
+            <label className="flex min-h-11 items-center gap-3">
+              <input type="checkbox" name="partial" value="1" defaultChecked={Boolean(reg.partial)} key={`p-${reg.partial}`} className="size-6 shrink-0 accent-primary" />
+              <span className="leading-snug">There is more at my table than this case lists</span>
+            </label>
             <Textarea label="What you are bringing" name="blurb" defaultValue={reg.blurb} key={`t-${reg.blurb}`} optional maxLength={300} rows={2} hint="One or two lines people see next to your name." />
             <SubmitButton variant="secondary" pendingLabel="Saving…">Save booth details</SubmitButton>
           </ActionForm>

@@ -3,13 +3,13 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
-import { NotAllowedError, NotFoundError, ValidationError, createShow, getShow, setShowHours, updateShow, type ShowInput } from "@/lib/data";
+import { MAX_TABLES_IN_HALL, NotAllowedError, NotFoundError, ValidationError, createShow, getShow, setShowHours, updateShow, type ShowInput } from "@/lib/data";
 import { isValidTimeZone } from "@/lib/format";
 import { readHoursField, type DayHours } from "@/lib/hours";
 import type { Show } from "@/lib/types";
 import { text, type FormState } from "../_lib/form";
 
-export type ShowField = "name" | "starts_on" | "ends_on" | "timezone" | "venue" | "city" | "region" | "description" | "hours";
+export type ShowField = "name" | "starts_on" | "ends_on" | "timezone" | "venue" | "city" | "region" | "description" | "tables" | "hours";
 export type ShowFormState = FormState<ShowField>;
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -30,6 +30,7 @@ function read(form: FormData): { values: Record<ShowField, string>; errors: Show
     city: text(form, "city"),
     region: text(form, "region"),
     description: text(form, "description"),
+    tables: text(form, "tables").replace(/[\s,]/g, ""),
     hours: text(form, "hours"),
   };
   const hours = readHoursField(values.hours);
@@ -45,9 +46,10 @@ function read(form: FormData): { values: Record<ShowField, string>; errors: Show
   if (values.city.length > 80) errors.city = "Keep the city under 80 characters";
   if (values.region.length > 40) errors.region = "Keep this under 40 characters";
   if (values.description.length > 1000) errors.description = "Keep the description under 1,000 characters";
+  if (values.tables && (!/^\d{1,4}$/.test(values.tables) || Number(values.tables) > MAX_TABLES_IN_HALL)) errors.tables = "Enter a number, like 150";
   if (hours.error) errors.hours = hours.error;
   return {
-    values, errors, input: { ...values, ends_on: values.ends_on || values.starts_on, timezone: values.timezone || undefined },
+    values, errors, input: { ...values, ends_on: values.ends_on || values.starts_on, timezone: values.timezone || undefined, table_count: Number(values.tables) || 0 },
     hours: form.has("hours") ? hours.days : null,
   };
 }

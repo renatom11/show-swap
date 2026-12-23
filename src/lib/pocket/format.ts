@@ -26,7 +26,7 @@ export type Parts = Record<string, unknown>;
 export interface PocketUpdate { token: string; parts: Parts }
 
 export type PocketShowInfo = Pick<Show, "slug" | "name" | "venue" | "city" | "region" | "starts_on" | "ends_on" | "timezone">;
-export interface PocketVendor { id: number; name: string; booth: string }
+export interface PocketVendor { id: number; name: string; booth: string; /** There is more at the table than the case lists. */ partial?: number }
 /** `day` is when the source gave the figure, YYYY-MM-DD. */
 export interface PocketValue { cents: number; source: PriceSource; day: string }
 
@@ -44,6 +44,8 @@ export interface PocketShow {
   vendors: PocketVendor[];
   map: FloorMap | null;
   cards: PocketCard[];
+  /** In the hall, as the organizer said. */
+  tables?: number;
 }
 
 // ---- Tokens ----
@@ -152,8 +154,12 @@ type Hall = {
   map: { cols: number; rows: number; booths: [string, number, number][]; marks: [LandmarkKind, number, number, number, number][] } | null;
   /** Cards that go together. Missing in copies saved before there were lots. */
   lots?: number[][];
+  /** Tables in the hall, and the vendors who list only part of what they have. Both missing when there is nothing to say, and in older copies. */
+  tables?: number;
+  part?: number[];
 };
-export function packHall(show: PocketShowInfo, vendors: readonly PocketVendor[], map: FloorMap | null, lots: readonly (readonly number[])[] = []): Hall {
+export function packHall(show: PocketShowInfo, vendors: readonly PocketVendor[], map: FloorMap | null, lots: readonly (readonly number[])[] = [], tables = 0): Hall {
+  const part = vendors.filter((v) => v.partial).map((v) => v.id);
   const { slug, name, venue, city, region, starts_on, ends_on, timezone } = show;
   return {
     show: { slug, name, venue, city, region, starts_on, ends_on, timezone },
@@ -163,7 +169,7 @@ export function packHall(show: PocketShowInfo, vendors: readonly PocketVendor[],
       booths: map.booths.map((b) => [b.label, b.x, b.y]),
       marks: map.landmarks.map((m) => [m.kind, m.x, m.y, m.w, m.h]),
     },
-    ...(lots.length && { lots: lots.map((l) => [...l]) }),
+    ...(lots.length && { lots: lots.map((l) => [...l]) }), ...(tables && { tables }), ...(part.length && { part }),
   };
 }
 
@@ -171,7 +177,7 @@ export function packHall(show: PocketShowInfo, vendors: readonly PocketVendor[],
 export function unpack(parts: Parts): PocketShow {
   const hall = parts.hall as Hall;
   const live = parts.live as string[];
-  const vendors = hall.vendors.map(([id, name, booth]): PocketVendor => ({ id, name, booth }));
+  const vendors = hall.vendors.map(([id, name, booth]): PocketVendor => ({ id, name, booth, ...(hall.part?.includes(id) && { partial: 1 }) }));
   const byId = new Map(vendors.map((v) => [v.id, v]));
   const lotOf = new Map((hall.lots ?? []).flatMap((ids) => ids.map((id) => [id, ids.length] as const)));
   const cards: PocketCard[] = [];
@@ -201,7 +207,7 @@ export function unpack(parts: Parts): PocketShow {
     booths: hall.map.booths.map(([label, x, y]) => ({ label, x, y })),
     landmarks: hall.map.marks.map(([kind, x, y, w, h]) => ({ kind, x, y, w, h })),
   };
-  return { show: hall.show, vendors, map, cards };
+  return { show: hall.show, vendors, map, cards, ...(hall.tables && { tables: hall.tables }) };
 }
 
 // ---- One person's own part ----

@@ -151,7 +151,7 @@ export function AskTheHall({ scene, q: asked, first, booth, children }: Props) {
                 })}
                 {hits.length > TABS && <li className="self-center text-sm text-muted">+{hits.length - TABS}</li>}
               </ul>
-            ) : <p className="flex min-h-11 items-center text-sm text-muted">The only table that has it.</p>}
+            ) : <p className="flex min-h-11 items-center text-sm text-muted">The only table that lists it.</p>}
           </Found>
         ) : (
           <div className="on-surface flex h-[11.5rem] flex-col justify-center gap-2 rounded-xl bg-surface p-4">

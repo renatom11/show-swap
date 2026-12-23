@@ -40,7 +40,7 @@ export default async function EditShowPage({ params }: Props) {
           action={updateShowAction.bind(null, show.id)}
           initial={{
             name: show.name, starts_on: show.starts_on, ends_on: show.ends_on, timezone: show.timezone, venue: show.venue,
-            city: show.city, region: show.region, description: show.description, hours: hoursField(getShowHours(show)),
+            city: show.city, region: show.region, description: show.description, tables: show.table_count ? String(show.table_count) : "", hours: hoursField(getShowHours(show)),
           }}
           submitLabel="Save changes"
           pendingLabel="Saving…"
@@ -53,7 +53,7 @@ export default async function EditShowPage({ params }: Props) {
         {dealing !== null && <p className="mt-4 text-muted">{dealing} vendors deal with each other before the doors open.</p>}
       </Panel>
       <Panel title="What people ask for" className="mt-6">
-        <p className="mb-4 text-muted">Every card search at your show: what the room is after, what nobody brought, and which vendors could fill the gap next time. And where the crowd goes: the rows it misses and the aisles that jam.</p>
+        <p className="mb-4 text-muted">Every card search at your show: what the room is after, what no case has, and which vendors could fill the gap next time. And where the crowd goes: the rows it misses and the aisles that jam.</p>
         <Button href={`/shows/${show.slug}/edit/asks`} variant="secondary">See what people ask for</Button>
       </Panel>
       <Panel title="Cards just to see" className="mt-6">

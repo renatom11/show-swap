@@ -3,9 +3,11 @@
 import { revalidatePath } from "next/cache";
 import { SIGNED_OUT, failure } from "@/app/cards/_lib/server";
 import { getCurrentUser } from "@/lib/auth";
-import { askedAtTable, getShowBySlug, sendOver, takeBackSent, takeBackTableAsk, whoHasIt } from "@/lib/data";
+import { askedAtTable, getShowBySlug, hallOf, sendOver, takeBackSent, takeBackTableAsk, whoHasIt } from "@/lib/data";
+import { showPhase } from "@/lib/format";
 import { sameOrigin } from "@/lib/origin";
 import { askedFor } from "@/lib/search/spoken";
+import { hallLine } from "@/lib/tables/hall";
 import type { Told } from "./outbox";
 
 type Ctx = { params: Promise<{ slug: string }> };
@@ -17,7 +19,8 @@ export async function GET(request: Request, { params }: Ctx): Promise<Response> 
   const show = user && getShowBySlug((await params).slug);
   if (!show) return answer({ error: user ? "That show is no longer listed" : SIGNED_OUT.message }, user ? 404 : 401);
   try {
-    return answer(whoHasIt(user.id, show.id, text(new URL(request.url).searchParams.get("q"), 200)));
+    const found = whoHasIt(user.id, show.id, text(new URL(request.url).searchParams.get("q"), 200));
+    return answer(found.booths.length || found.gone ? found : { ...found, hall: hallLine(hallOf(show), showPhase(show)) });
   } catch (e) {
     return answer({ error: failure(e).message }, 422);
   }

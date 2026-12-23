@@ -1,0 +1,65 @@
+import type { Metadata } from "next";
+import Link from "@/components/Link";
+import { notFound } from "next/navigation";
+import { ROUTES } from "@/components/routes";
+import { Button, EmptyState, Notice } from "@/components/ui";
+import { MIN_PASSWORD_LENGTH, getCurrentUser } from "@/lib/auth";
+import { getRegistration, getShowOnly, quickView, wishedHere } from "@/lib/data";
+import { showPhase } from "@/lib/format";
+import type { RouteProps } from "../../../cards/_lib/options";
+import { QuickTable } from "./QuickTable";
+import { StartForm } from "./StartForm";
+
+export async function generateMetadata({ params }: RouteProps<"slug">): Promise<Metadata> {
+  const show = getShowOnly((await params).slug);
+  return { title: show ? `Your table at ${show.name}` : "Show not found" };
+}
+
+/** As many as somebody reads with a customer waiting, and some to follow. */
+const WISHES = 12;
+
+export default async function QuickPage({ params }: RouteProps<"slug">) {
+  const { slug } = await params;
+  const show = getShowOnly(slug);
+  if (!show) notFound();
+  const here = `/my-shows/${show.slug}/quick`, phase = showPhase(show);
+  const user = await getCurrentUser();
+  const reg = user && getRegistration(user.id, show.id);
+  const LINK = "inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4";
+  if (phase === "past") {
+    return (
+      <div className="page-narrow">
+        <h1 className="sr-only">Your table at {show.name}</h1>
+        <EmptyState title="This show is over" action={<Button href={reg ? `/my-shows/${show.slug}` : ROUTES.shows}>{reg ? "My case" : "See open shows"}</Button>}>
+          {reg ? "Your case is kept as it was." : "Tables can be put up while a show is on or still to come."}
+        </EmptyState>
+      </div>
+    );
+  }
+  if (!user || !reg) {
+    return (
+      <div className="page-narrow">
+        <p className="text-sm"><Link href={`/shows/${show.slug}`} className={LINK}>{show.name}</Link></p>
+        <h1 className="type-display text-2xl md:text-4xl">Your table in three minutes</h1>
+        <p className="mt-2 mb-5 md:text-lg">Your booth number, then ten of your cards. {phase === "live" ? "Visitors here find you" : "Visitors can find you"} after the first one.</p>
+        <StartForm slug={show.slug} signedIn={Boolean(user)} minPassword={MIN_PASSWORD_LENGTH} />
+        {!user && <p className="mt-4 text-center">Have an account? <Link href={`${ROUTES.signIn}?next=${encodeURIComponent(here)}`} className={LINK}>Sign in</Link></p>}
+      </div>
+    );
+  }
+  if (reg.removed_at) {
+    return (
+      <div className="page-narrow">
+        <h1 className="type-display mb-4 text-2xl md:text-4xl">Your table</h1>
+        <Notice tone="error">Your case is not on this show’s pages: the people who run ShowSwap took it down. <Link href={`/my-shows/${show.slug}`} className="font-bold underline underline-offset-4">My case</Link></Notice>
+      </div>
+    );
+  }
+  const view = quickView(user.id, show, reg);
+  return (
+    <QuickTable
+      who={user.id} slug={show.slug} booth={reg.booth} vendorId={reg.id} partial={Boolean(reg.partial) || view.shown === 0} known={{ lines: view.lines, shown: view.shown, looked: view.looked }} buying={view.buying}
+      wishes={wishedHere(user.id, show).slice(0, WISHES).map((w) => ({ label: w.label, people: w.people }))}
+    />
+  );
+}

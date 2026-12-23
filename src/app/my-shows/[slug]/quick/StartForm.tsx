@@ -1,0 +1,55 @@
+"use client";
+
+import Link from "@/components/Link";
+import { useRouter } from "next/navigation";
+import { useRef, useState, type SyntheticEvent } from "react";
+import { Button, Input, Notice } from "@/components/ui";
+import { startAction, type Start, type Started } from "./actions";
+
+const LINK = "inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4";
+
+/** Booth number, and for somebody without an account the three things an account needs. Nothing typed here is lost when the signal goes. */
+export function StartForm({ slug, signedIn, minPassword }: { slug: string; signedIn: boolean; minPassword: number }) {
+  const router = useRouter();
+  const [v, setV] = useState<Start>({ booth: "", name: "", email: "", password: "" });
+  const [told, setTold] = useState<Started>({}), [pending, setPending] = useState(false);
+  const busy = useRef(false);
+  const field = (name: keyof Start) => ({ name, value: v[name], onChange: (e: { target: { value: string } }) => setV((was) => ({ ...was, [name]: e.target.value })), error: told.field === name ? told.error : undefined });
+  const go = async (input: Start) => {
+    if (busy.current) return;
+    busy.current = true;
+    setPending(true);
+    setTold({});
+    try {
+      const r = await startAction(slug, input);
+      if (r.ok) return router.refresh();
+      setTold(r);
+    } catch {
+      setTold({ error: "No signal. What you typed is still here: try again in a moment." });
+    }
+    busy.current = false;
+    setPending(false);
+  };
+  return (
+    <form onSubmit={(e: SyntheticEvent) => { e.preventDefault(); void go(v); }} className="space-y-4">
+      {told.error && !told.field && <Notice tone="error">{told.error}</Notice>}
+      <div>
+        <Input label="Booth or table number" {...field("booth")} maxLength={20} placeholder="B14" autoCapitalize="characters" autoComplete="off" />
+        {told.taken && (
+          <p className="mt-1 flex flex-wrap items-center gap-x-4">
+            <button type="button" className={LINK} disabled={pending} onClick={() => { const next = { ...v, booth: "" }; setV(next); void go(next); }}>Go on without a number</button>
+            <Link href={told.taken} className={LINK}>See their table</Link>
+          </p>
+        )}
+      </div>
+      {!signedIn && (
+        <>
+          <Input label="Your name or your shop’s" {...field("name")} autoComplete="organization" required maxLength={80} />
+          <Input label="Email" {...field("email")} type="email" inputMode="email" autoComplete="email" autoCapitalize="none" required />
+          <Input label="Password" {...field("password")} type="password" autoComplete="new-password" required minLength={minPassword} hint={`At least ${minPassword} characters.`} />
+        </>
+      )}
+      <Button type="submit" block size="lg" disabled={pending} aria-busy={pending}>{pending ? "One moment…" : "Next: your cards"}</Button>
+    </form>
+  );
+}

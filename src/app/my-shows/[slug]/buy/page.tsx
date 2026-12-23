@@ -106,7 +106,7 @@ function Summary({ list, on }: { list: ShoppingList; on: ReadonlySet<number> }) 
       {top ? (
         <>
           <h1 className="type-display mt-2 text-2xl wrap-break-word md:text-3xl">
-            {plural(top.people, "person", "people")} there want {article(top.pick.card.name)} {top.pick.card.name}. Nobody is bringing one to sell.
+            {plural(top.people, "person", "people")} there want {article(top.pick.card.name)} {top.pick.card.name}. No case there has one to sell.
           </h1>
           <p className="mt-2 text-lg">
             {top.pick.card.booth ? <>Booth {top.pick.card.booth}</> : top.pick.card.vendor_name} {phase === "live" ? "has one" : `is bringing one to ${room.name}`}{distance(top.pick, list, ", ")}.{" "}

@@ -5,7 +5,7 @@ import { isLocalHost } from "@/lib/origin";
 import { PrintButton } from "./PrintButton";
 import { QrCode } from "./QrCode";
 
-const PAPERS = {
+export const PAPERS = {
   letter: { label: "Letter", width: 8.5, height: 11, unit: "in" },
   a4: { label: "A4", width: 210, height: 297, unit: "mm" },
 } as const;
@@ -35,7 +35,7 @@ function sizeFor(text: string, steps: readonly [maxLength: number, size: number]
   return `${size}cqw`;
 }
 
-function Rail({ children }: { children: ReactNode }) {
+export function Rail({ children }: { children: ReactNode }) {
   return (
     <p className="type-title shrink-0 truncate bg-[#12503b] px-[7cqw] py-[1.8cqw] text-center text-[3.2cqw] text-white [print-color-adjust:exact] [-webkit-print-color-adjust:exact]">
       {children}
@@ -93,6 +93,20 @@ function HalfFace({ rail, title, booth, invite, url }: SignContent) {
   );
 }
 
+/** Exactly one sheet (`.sheet` inside main), with nothing around it. Only while the page that has it is shown: others print as usual. */
+export function sheetCss(of: Paper): string {
+  const paper = PAPERS[of], size = (n: number) => `${n}${paper.unit}`;
+  return `
+    @page { size: ${size(paper.width)} ${size(paper.height)}; margin: 0; }
+    @media print {
+      :root { color-scheme: light; }
+      body { display: block !important; min-height: 0 !important; padding: 0 !important; background: #fff !important; }
+      body > :not(main), main .no-print { display: none !important; }
+      main .page { padding: 0 !important; max-width: none !important; }
+      main .sheet { width: ${size(paper.width)} !important; height: calc(${size(paper.height)} - 1px) !important; max-width: none !important; margin: 0 !important; border: 0 !important; box-shadow: none !important; aspect-ratio: auto !important; }
+    }`;
+}
+
 export interface SignPageProps {
   options: SignOptions;
   /** This page's path, for the paper and style links. */
@@ -106,7 +120,6 @@ export interface SignPageProps {
 /** Options and a preview on screen; exactly one sheet, with nothing around it, on paper. */
 export function SignPage({ options, here, content, children }: SignPageProps) {
   const paper = PAPERS[options.paper];
-  const size = (n: number) => `${n}${paper.unit}`;
   const href = (o: Partial<SignOptions>) => {
     const next = { ...options, ...o };
     const qs = new URLSearchParams();
@@ -118,19 +131,9 @@ export function SignPage({ options, here, content, children }: SignPageProps) {
     return <Notice tone="error">This page can’t tell what address the site is on, so the QR code would not work. Open it from the site’s normal address and try again.</Notice>;
   }
   const local = isLocalHost(new URL(content.url).host);
-  // Only while this page is shown: other pages print with the site around them as usual.
-  const css = `
-    @page { size: ${size(paper.width)} ${size(paper.height)}; margin: 0; }
-    @media print {
-      :root { color-scheme: light; }
-      body { display: block !important; min-height: 0 !important; padding: 0 !important; background: #fff !important; }
-      body > :not(main), main .no-print { display: none !important; }
-      main .page { padding: 0 !important; max-width: none !important; }
-      main .sheet { width: ${size(paper.width)} !important; height: calc(${size(paper.height)} - 1px) !important; max-width: none !important; margin: 0 !important; border: 0 !important; box-shadow: none !important; aspect-ratio: auto !important; }
-    }`;
   return (
     <>
-      <style>{css}</style>
+      <style>{sheetCss(options.paper)}</style>
       <div className="no-print mb-6 space-y-4">
         {children}
         {local && <Notice>This code points to an address that only works on this computer. Print it from the site’s public address.</Notice>}

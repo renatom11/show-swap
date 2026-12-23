@@ -53,7 +53,8 @@ export default async function RecapPage({ params, searchParams }: RouteProps<"sl
   const user = await requireUser(`/my-shows/${slug}/recap`);
   const show = getShowBySlug(slug);
   if (!show) notFound();
-  if (!getRegistration(user.id, show.id) || showPhase(show) === "upcoming") redirect(`/my-shows/${show.slug}`);
+  const reg = getRegistration(user.id, show.id);
+  if (!reg || showPhase(show) === "upcoming") redirect(`/my-shows/${show.slug}`);
   const sp = await searchParams;
   const r = showRecap(user.id, show.id);
   const live = r.phase === "live";
@@ -67,6 +68,9 @@ export default async function RecapPage({ params, searchParams }: RouteProps<"sl
       <PageHeader title={live ? "How it’s going so far" : "How it went"} subtitle={`${show.name}, ${formatDateRange(show.starts_on, show.ends_on)}`} />
       <BroughtNotice userId={user.id} cardId={toId(one(sp.brought))} told={toId(one(sp.told)) ?? 0} next={list.next} />
       <p className="text-lg leading-relaxed md:text-xl md:leading-relaxed">{story(r).join(" ")}</p>
+      {!live && Boolean(reg.partial) && (
+        <p className="mt-3" data-import>Your case listed only some of your cards. <Link href={list.next ? `/cards/import?show=${list.next.slug}` : "/cards/import"} className="font-bold underline underline-offset-4">Bring in all of them for next time</Link></p>
+      )}
       <p className="mt-2"><Link href={`/shows/${show.slug}/day?side=table`} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">Your day behind the table, as a picture</Link></p>
 
       {r.gone.length > 0 && (

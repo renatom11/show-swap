@@ -1,0 +1,45 @@
+"use server";
+// The way in for somebody behind a table: one form that makes the account and the table together. Called by the form's own code and not as its
+// `action`, so that what was typed is still there when the signal goes (./StartForm.tsx).
+import { revalidatePath } from "next/cache";
+import { carryKept } from "@/app/_lib/taste";
+import { failure } from "@/app/cards/_lib/server";
+import { AuthError, MIN_PASSWORD_LENGTH, getCurrentUser, signIn, signUp } from "@/lib/auth";
+import { BoothTakenError, getRegistration, getShowOnly, openQuickTable, boothHolder } from "@/lib/data";
+import { showPhase } from "@/lib/format";
+
+export interface Start { booth: string; name: string; email: string; password: string }
+export interface Started { ok?: true; error?: string; field?: keyof Start; /** Another vendor has that booth: their page, where it can be reported. */ taken?: string }
+
+const said = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+export async function startAction(slug: string, input: Start): Promise<Started> {
+  const show = getShowOnly(said(slug, 100));
+  if (!show) return { error: "That show is no longer listed." };
+  if (showPhase(show) === "past") return { error: "This show is over." };
+  const booth = said(input?.booth, 20), name = said(input?.name, 81), email = said(input?.email, 200), password = typeof input?.password === "string" ? input.password : "";
+  try {
+    let user = await getCurrentUser();
+    if (!user) {
+      if (!name || name.length > 80) return { field: "name", error: "Enter your name or your shop’s name." };
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { field: "email", error: "Enter a valid email address." };
+      if (password.length < MIN_PASSWORD_LENGTH) return { field: "password", error: `Use at least ${MIN_PASSWORD_LENGTH} characters.` };
+      // Before there is an account: a wrong number is quickly put right.
+      const holder = boothHolder(show.id, booth);
+      if (holder) throw new BoothTakenError(holder);
+      try {
+        user = await signUp({ name, email, password });
+      } catch (e) {
+        // Two taps, or the answer to the first got lost: the account is there, and so is its password.
+        if (!(e instanceof AuthError) || !/email/i.test(e.message)) throw e;
+        user = await signIn(email, password).catch((err) => { if (err instanceof AuthError) throw new AuthError("That email has an account already, with another password. Sign in instead."); throw err; });
+      }
+      await carryKept(user.id);
+    }
+    if (!getRegistration(user.id, show.id)) openQuickTable(user.id, show.id, booth);
+  } catch (e) {
+    if (e instanceof BoothTakenError) return { field: "booth", error: e.message, taken: `/shows/${show.slug}/vendors/${e.holder.show_vendor_id}` };
+    return { error: failure(e).message.replace(/([^.?!])$/, "$1.") };
+  }
+  revalidatePath("/", "layout");
+  return { ok: true };
+}

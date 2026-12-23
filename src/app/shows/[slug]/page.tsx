@@ -19,9 +19,10 @@ import {
   INTENTS, LOCATIONS, VALUE_SORTS, boothsLiked, breaksAt, calledCards, copiesFound, doorsNow, getRegistration, opensOn, getShowBySlug, lastLook, myOpenReports, nightLine, listShowCategories, listVendors, countLots, lotTags, meantAtShow, searchShowByTaste, searchShowPage, huntNote, sellNote, shopWindow, walkOverview, whatNow, type ValueSort,
 } from "@/lib/data";
 import { linkPreview } from "@/app/_lib/preview";
-import { pictureAlt } from "@/lib/data";
+import { hallOf, pictureAlt } from "@/lib/data";
 import { formatDateRange, showPhase } from "@/lib/format";
 import { properLabel } from "@/lib/search/label";
+import { hallLine, isFull } from "@/lib/tables/hall";
 import { hoursText, shortTime } from "@/lib/hours";
 import { INTENT_LABEL, type CardLocation, type Intent } from "@/lib/types";
 import { one } from "../../_lib/form";
@@ -48,6 +49,8 @@ type Props = {
 const PAGE_SIZE = 48;
 /** Cards a show page shows before "See all". The whole list has a page of its own: ?all=1, or any search, filter, order or page number. */
 const FIRST_CARDS = 6;
+/** Up to here a search found so little that the table next door may still be the one. */
+const FEW_FOUND = 2;
 /** A few different cards from the first page: the same name six times shows nobody what a show has. */
 function firstLook<T extends { name: string }>(entries: T[]): T[] {
   const names = new Set<string>(), other: T[] = [], rest: T[] = [];
@@ -255,6 +258,13 @@ export default async function ShowPage({ params, searchParams }: Props) {
       {page < pages ? <Button href={href({ page: String(page + 1) })} variant="secondary">Next</Button> : <span />}
     </nav>
   );
+  // How much of the hall was searched, where it found nothing or next to nothing.
+  const hall = searching && q && total <= FEW_FOUND ? hallOf(show) : null;
+  const knock = hall && !filtered && phase === "live" && !isFull(hall) && (
+    <p className="mt-4 text-center text-sm text-muted" data-knock>
+      At a table that is not on ShowSwap? <Link href={`${base}/knock`} className="inline-flex min-h-11 items-center font-bold text-ink underline decoration-2 underline-offset-4">Show them this page</Link>
+    </p>
+  );
   const range = total > PAGE_SIZE ? `${((page - 1) * PAGE_SIZE + 1).toLocaleString("en-US")}–${Math.min(total, page * PAGE_SIZE).toLocaleString("en-US")} of ` : "";
 
   return (
@@ -327,7 +337,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
                 >
                   {meant && !filtered && <>You typed “{q}”. </>}
                   {q
-                    ? "Try fewer words, or just the name. Not every vendor lists every card, so it’s still worth asking at the table."
+                    ? `${hallLine(hall!, phase)} Or try fewer words, just the name.`
                     : "Take a filter off to see more cards."}
                 </EmptyState>
               ) : (
@@ -346,6 +356,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
                   {pager}
                 </>
               )}
+              {knock}
             </div>
           </section>
         ) : vendors.length === 0 ? (
@@ -361,7 +372,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
               <h2 id="vendors-title" className="type-title mb-3 text-xl md:text-2xl">{copy.vendors}</h2>
               <VendorList
                 slug={show.slug}
-                vendors={vendors.map((v) => ({ id: v.id, name: v.name, booth: v.booth, blurb: v.blurb || v.bio, card_count: v.card_count, floor_count: v.on_floor_count, away: away.get(v.id) }))}
+                vendors={vendors.map((v) => ({ id: v.id, name: v.name, booth: v.booth, blurb: v.blurb || v.bio, card_count: v.card_count, partial: v.partial, floor_count: v.on_floor_count, away: away.get(v.id) }))}
                 first={first}
                 why={walkTo.length ? "The booths on your walk come first." : "Vendors whose cards you said yes to come first."}
               />

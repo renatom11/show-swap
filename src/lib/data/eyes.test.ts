@@ -417,14 +417,14 @@ describe("reporting", () => {
   it("takes a question down, and after two of them stops the asker for a while", () => {
     const id = ask([], "Something rude");
     takeEyes(looker.id, id, NOON);
-    expect(() => reportEyes(asker.id, id, null)).toThrow(/your own/);
-    reportEyes(looker.id, id, null);
+    expect(() => reportEyes(asker.id, id, null, NOON)).toThrow(/your own/);
+    reportEyes(looker.id, id, null, NOON);
     expect(getEyes(looker.id, id, NOON)).toMatchObject({ status: "hidden", question: "", can_answer: false });
     expect(alerts(asker)).toEqual([expect.stringMatching(/reported/)]);
     const second = ask(["corners"], "Rude again");
     takeEyes(looker.id, second, NOON);
     answerEyes(looker.id, second, { verdicts: GOOD }, NOON);
-    reportEyes(vault.user.id, second, null);
+    reportEyes(vault.user.id, second, null, NOON);
     expect(getEyes(vault.user.id, second, NOON)).toMatchObject({ status: "answered", question: "" });
     expect(() => ask(["corners"], "", asker, vault.id.Abra)).toThrow(/reported/);
   });

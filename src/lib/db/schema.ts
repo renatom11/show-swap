@@ -34,7 +34,8 @@ CREATE TABLE IF NOT EXISTS shows (
   timezone     TEXT NOT NULL DEFAULT 'America/New_York',  -- IANA zone of the venue; "today" for the show is computed in it
   organizer_id INTEGER NOT NULL REFERENCES users(id),
   created_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
-  removed_at   TEXT NOT NULL DEFAULT ''      -- taken down by the site's owner: on no page. '' = as usual
+  removed_at   TEXT NOT NULL DEFAULT '',     -- taken down by the site's owner: on no page. '' = as usual
+  table_count  INTEGER NOT NULL DEFAULT 0    -- how many tables the hall has, as the organizer said. 0 = they did not
 );
 
 -- A user's master inventory. Imported once (Collectr / Alt / Card Ladder / Rare Candy / manual), persists across shows.
@@ -119,9 +120,17 @@ CREATE TABLE IF NOT EXISTS show_vendors (
   blurb      TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   removed_at TEXT NOT NULL DEFAULT '',       -- taken down by the site's owner: the case is on no public page. '' = as usual
+  partial    INTEGER NOT NULL DEFAULT 0,     -- 1 = there is more at the table than the case lists, and every page says so
   UNIQUE (show_id, user_id)
 );
 CREATE INDEX IF NOT EXISTS show_vendors_user ON show_vendors(user_id);
+
+-- "Your table in three minutes": which card came of which line on the phone, so that a line sent twice is one card (src/lib/data/quick.ts).
+-- One row per table and not per card: ten cards are ten updates of it, and no index to write.
+CREATE TABLE IF NOT EXISTS quick_tables (
+  show_vendor_id INTEGER PRIMARY KEY REFERENCES show_vendors(id) ON DELETE CASCADE,
+  lines          TEXT NOT NULL DEFAULT '{}'    -- JSON: the phone's key of a line -> cards.id, 0 when it was taken out again
+);
 
 -- A card in a vendor's virtual display case for one show.
 -- location: where the card physically is during the show.

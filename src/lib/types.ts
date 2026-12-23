@@ -32,6 +32,8 @@ export interface Show {
   /** IANA time zone of the venue, e.g. "America/Los_Angeles". The show's dates are days in this zone. */
   timezone: string;
   organizer_id: number; created_at: string;
+  /** How many tables the hall has, as the organizer said. 0 or missing: they did not. */
+  table_count?: number;
 }
 export interface Card {
   id: number; owner_id: number; name: string; category: string; set_name: string; card_number: string;
@@ -44,6 +46,8 @@ export interface ShowVendor {
   id: number; show_id: number; user_id: number; booth: string; blurb: string; created_at: string;
   /** Set when the site's owner took this case off the public pages (src/lib/data/reports.ts). */
   removed_at?: string;
+  /** 1: there is more at the table than the case lists. */
+  partial?: number;
 }
 export interface ShowCard {
   id: number; show_vendor_id: number; card_id: number; location: CardLocation; status: ShowCardStatus; updated_at: string;

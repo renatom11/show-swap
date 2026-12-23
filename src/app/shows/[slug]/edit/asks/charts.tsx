@@ -10,7 +10,7 @@ export function Legend() {
   return (
     <ul className="mb-4 flex flex-wrap gap-x-5 gap-y-1 text-sm">
       <li className="flex items-center gap-2"><span aria-hidden="true" className={cx("size-3 rounded-sm", FOUND)} />Found a card at the show</li>
-      <li className="flex items-center gap-2"><span aria-hidden="true" className={cx("size-3 rounded-sm", NOT)} />Nobody had it</li>
+      <li className="flex items-center gap-2"><span aria-hidden="true" className={cx("size-3 rounded-sm", NOT)} />In no case</li>
     </ul>
   );
 }

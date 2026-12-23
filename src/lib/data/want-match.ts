@@ -144,8 +144,8 @@ export function alertWants(showVendorId: number, cardIds: readonly number[], at:
   try {
     const db = getDb();
     const reg = db
-      .prepare("SELECT sv.id, sv.booth, sv.user_id, sv.show_id, u.name AS vendor FROM show_vendors sv JOIN users u ON u.id = sv.user_id WHERE sv.id = ? AND sv.removed_at = ''")
-      .get(showVendorId) as (Booth & { show_id: number }) | undefined;
+      .prepare("SELECT sv.id, sv.booth, sv.user_id, sv.show_id, sv.partial, u.name AS vendor FROM show_vendors sv JOIN users u ON u.id = sv.user_id WHERE sv.id = ? AND sv.removed_at = ''")
+      .get(showVendorId) as (Booth & { show_id: number; partial: number }) | undefined;
     const show = reg && (db.prepare("SELECT * FROM shows WHERE id = ?").get(reg.show_id) as Show);
     if (!reg || !show || showPhase(show, at) === "past") return 0;
     const wants = activeWantsFor(reg.user_id, show.id).filter((w) => !only || only.has(w.user_id));
@@ -199,7 +199,7 @@ export function alertWants(showVendorId: number, cardIds: readonly number[], at:
             kind: "want",
             text:
               `${cardTitle(c)} ${whereText(c.location, show.name, live, place)}` +
-              `${c.intent === "pc" ? " Personal collection, not for sale." : ""} You want “${want.query}”.`,
+              `${c.intent === "pc" ? " Personal collection, not for sale." : ""}${reg.partial ? " They list only some of what is on their table." : ""} You want “${want.query}”.`,
             href: `/shows/${show.slug}/cards/${c.show_card_id}`,
             dedupeKey: `${key}:${arrived ? "here" : "card"}:${rowKey(c)}`,
           }));

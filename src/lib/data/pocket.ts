@@ -63,7 +63,7 @@ export const printedIn = (showVendorId: number) => keptWork(`pocket ${showVendor
 function build(show: Show, old: Built | undefined, now: number): Built {
   const b: Built = { show, checkedAt: now, from: new Map(), json: { ...old?.json }, hashes: { ...old?.hashes }, token: "" };
   const cases = openCases(show.id);
-  put(b, "hall", packHall(show, cases, getShowMap(show.id), showLots(show.id).map((l) => l.cards.flatMap((c) => c.show_card_id ?? []))));
+  put(b, "hall", packHall(show, cases, getShowMap(show.id), showLots(show.id).map((l) => l.cards.flatMap((c) => c.show_card_id ?? [])), show.table_count));
 
   /** Makes a part when something it is made from is not what it was. */
   const part = (name: string, from: readonly unknown[], make: () => unknown) => {

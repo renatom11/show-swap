@@ -63,6 +63,10 @@ export function ShowForm({ action, initial, submitLabel, pendingLabel, cancelHre
         <Input label="City" name="city" optional maxLength={80} defaultValue={v.city} error={e.city} autoComplete="off" />
         <Input label="State" name="region" optional maxLength={40} defaultValue={v.region} error={e.region} autoComplete="off" />
       </div>
+      <Input
+        label="Number of tables" name="tables" optional inputMode="numeric" maxLength={6} defaultValue={v.tables} error={e.tables} autoComplete="off" className="max-w-xs"
+        hint="About how many. While only some are on ShowSwap, a search that finds nothing says so."
+      />
       <Textarea
         label="About the show"
         name="description"
@@ -71,7 +75,7 @@ export function ShowForm({ action, initial, submitLabel, pendingLabel, cancelHre
         maxLength={1000}
         defaultValue={v.description}
         error={e.description}
-        hint="Table count, what kind of cards. Visitors see this at the top of the show page."
+        hint="What kind of cards, what else is on. Visitors see this at the top of the show page."
       />
       <div className="flex flex-wrap gap-3">
         <SubmitButton pendingLabel={pendingLabel}>{submitLabel}</SubmitButton>

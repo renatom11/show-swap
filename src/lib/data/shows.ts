@@ -18,6 +18,13 @@ export interface ShowInput {
   description?: string;
   /** IANA time zone of the venue ("America/Los_Angeles"). Defaults to DEFAULT_TIMEZONE (America/New_York). */
   timezone?: string;
+  /** How many tables the hall has. 0: not said. */
+  table_count?: number;
+}
+export const MAX_TABLES_IN_HALL = 5000;
+function tableCount(n: number): number {
+  if (!Number.isInteger(n) || n < 0 || n > MAX_TABLES_IN_HALL) throw new ValidationError("Enter the number of tables as a whole number");
+  return n;
 }
 
 const STATS_COLS = `
@@ -74,12 +81,12 @@ export function createShow(userId: number, input: ShowInput): Show {
   const timezone = validTimezone(input.timezone, DEFAULT_TIMEZONE);
   const info = getDb()
     .prepare(
-      `INSERT INTO shows (slug, name, venue, city, region, starts_on, ends_on, description, timezone, organizer_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO shows (slug, name, venue, city, region, starts_on, ends_on, description, timezone, organizer_id, table_count)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(
       uniqueSlug(name), name, (input.venue ?? "").trim(), (input.city ?? "").trim(), (input.region ?? "").trim(),
-      starts_on, ends_on, (input.description ?? "").trim(), timezone, userId,
+      starts_on, ends_on, (input.description ?? "").trim(), timezone, userId, tableCount(input.table_count ?? 0),
     );
   return getShow(Number(info.lastInsertRowid))!;
 }
@@ -99,14 +106,15 @@ export function updateShow(userId: number, showId: number, patch: Partial<ShowIn
     ends_on: patch.ends_on !== undefined ? patch.ends_on.trim() : show.ends_on,
     description: patch.description !== undefined ? patch.description.trim() : show.description,
     timezone: validTimezone(patch.timezone, show.timezone),
+    table_count: tableCount(patch.table_count ?? show.table_count ?? 0),
   };
   if (!next.name) throw new ValidationError("Show name is required");
   validDates(next.starts_on, next.ends_on);
   getDb()
     .prepare(
-      `UPDATE shows SET name = ?, venue = ?, city = ?, region = ?, starts_on = ?, ends_on = ?, description = ?, timezone = ? WHERE id = ?`,
+      `UPDATE shows SET name = ?, venue = ?, city = ?, region = ?, starts_on = ?, ends_on = ?, description = ?, timezone = ?, table_count = ? WHERE id = ?`,
     )
-    .run(next.name, next.venue, next.city, next.region, next.starts_on, next.ends_on, next.description, next.timezone, showId);
+    .run(next.name, next.venue, next.city, next.region, next.starts_on, next.ends_on, next.description, next.timezone, next.table_count, showId);
   return getShow(showId)!;
 }
 
@@ -138,6 +146,11 @@ export function listShows(opts: ListShowsOptions = {}): ShowWithStats[] {
 
 export function getShowBySlug(slug: string): ShowWithStats | null {
   return keptFor<ShowWithStats>(STATS_OF, `SELECT s.*, ${STATS_COLS} FROM shows s WHERE s.slug = ? AND s.removed_at = ''`, slug)[0] ?? null;
+}
+
+/** The show alone. Its counts are read anew after every card that goes into a case, which is a lot for a phone that puts ten in. */
+export function getShowOnly(slug: string): Show | null {
+  return (getDb().prepare("SELECT * FROM shows WHERE slug = ? AND removed_at = ''").get(slug) as Show | undefined) ?? null;
 }
 
 export function getShow(showId: number): Show | null {

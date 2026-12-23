@@ -532,9 +532,9 @@ export function thankEyes(userId: number, answerId: number): void {
  * "Report this": hides an answer with its pictures, or the question (answerId null), from everybody at once. For those who can read it, not
  * its author. When the vendor reports a look at their own card, what was ticked stays (VENDOR_REPORTED). ./reports calls this for the desk.
  */
-export function reportEyes(userId: number, requestId: number, answerId: number | null): void {
+export function reportEyes(userId: number, requestId: number, answerId: number | null, at: Clock = new Date()): void {
   assertActive(userId);
-  const view = getEyes(userId, requestId);
+  const view = getEyes(userId, requestId, at);
   if (!view) throw new NotFoundError("That is not here any more");
   const db = getDb();
   if (answerId === null) {

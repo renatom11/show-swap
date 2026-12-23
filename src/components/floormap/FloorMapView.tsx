@@ -5,11 +5,12 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "re
 import { AwayTag, type Away } from "@/components/away/AwayTag";
 import { cx } from "@/components/cx";
 import { plural } from "@/components/format";
+import { cardsShown } from "@/lib/tables/hall";
 import type { FloorMap } from "@/lib/floormap";
 import { CrowdKey, CrowdShape, type CrowdSpot } from "./CrowdShape";
 import { BoothShape, HallShape, UNIT } from "./shapes";
 
-export interface MapVendor { id: number; name: string; cards: number; /** Nobody is at the table right now. */ away?: Away }
+export interface MapVendor { id: number; name: string; cards: number; /** The case lists only part of what is at the table. */ partial?: number; /** Nobody is at the table right now. */ away?: Away }
 export interface FloorMapViewProps {
   map: FloorMap;
   /** Booth label -> who is there. */
@@ -158,7 +159,7 @@ export function FloorMapView({ map, vendors, matches, crowd, initial, base, maxH
                   <VendorLink href={`${base}/vendors/${v.id}`} className="flex min-h-12 items-center justify-between gap-3 py-1 font-bold">
                     <span className="min-w-0 wrap-anywhere underline decoration-2 underline-offset-4">{v.name}</span>
                     <AwayTag away={v.away} className="mr-auto" />
-                    <span className="shrink-0 text-sm tabular-nums">{plural(v.cards, "card")}</span>
+                    <span className="shrink-0 text-sm tabular-nums">{cardsShown(v.cards, v.partial)}</span>
                   </VendorLink>
                 </li>
               ))}

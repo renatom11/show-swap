@@ -59,7 +59,7 @@ export default async function ShowAsksPage({ params }: Props) {
           <dl className="grid grid-cols-2 gap-3 md:grid-cols-3">
             <Stat label="Questions that found a card" value={`${Math.round((a.found / a.asked) * 100)}%`} hint={`${a.found} of ${a.asked}`} className="col-span-2 md:col-span-1" />
             <Stat label="People who asked" value={a.people.toLocaleString("en-US")} />
-            <Stat label="Questions nobody could answer" value={(a.asked - a.found).toLocaleString("en-US")} />
+            <Stat label="Questions no case could answer" value={(a.asked - a.found).toLocaleString("en-US")} />
           </dl>
 
           {a.recruits.length > 0 && (
@@ -91,7 +91,7 @@ export default async function ShowAsksPage({ params }: Props) {
             <TimeColumns bars={a.times.bars} unit={a.times.unit} />
           </Panel>
 
-          <Panel title={past ? "Nobody had it" : "Nobody has it"} padded={false}>
+          <Panel title={past ? "Nobody had listed it" : "Nobody has listed it"} padded={false}>
             {a.missing.length === 0 ? (
               <p className="p-4 text-muted">Nothing that {MIN_ASKERS} or more people asked for is missing from the cases.</p>
             ) : (

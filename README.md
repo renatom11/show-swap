@@ -63,7 +63,7 @@ To put a shareable demo on Cloudflare, see [DEPLOY.md](DEPLOY.md).
 ## Words on the screen
 
 - A `reservation` in the code is a **hold** everywhere a person reads it. `off_site` is "Not at the show" for visitors and "Home" on a vendor's buttons
-- One word for one thing: **My table** (`/my-shows`, everything about having a table), **My case** (`/my-shows/<slug>`), **My walk**, **Sell my cards**, **Trade up**, **Before the doors** (`before`, a vendor's round of other tables), **Cards you may like** (`warm-up`), **Cards just to see** (stamps, `trail`), **Share a lot**, **Three-way trades** (`loops`), **Hunt together** (`together`; the people in it are "friends", never a "team" or a "party"), **missing cards** (never "holes"), **What visitors see**, **What people ask for**, **What I buy**. People at a show are visitors and vendors; nobody is "vending" or an "attendee"
+- One word for one thing: **My table** (`/my-shows`, everything about having a table), **My case** (`/my-shows/<slug>`), **My walk**, **Sell my cards**, **Trade up**, **Before the doors** (`before`, a vendor's round of other tables), **Your table in three minutes** (`quick`, the short way to a case), **Slips for tables** (`slips`), **Cards you may like** (`warm-up`), **Cards just to see** (stamps, `trail`), **Share a lot**, **Three-way trades** (`loops`), **Hunt together** (`together`; the people in it are "friends", never a "team" or a "party"), **missing cards** (never "holes"), **What visitors see**, **What people ask for**, **What I buy**. People at a show are visitors and vendors; nobody is "vending" or an "attendee"
 - Everything that is not the next step is in one folded list per page (`src/components/WayList.tsx`), grouped by what people want to do: "Find cards", "Sell or trade mine", "At my table". Never by feature
 - A red mark is for something waiting: hold requests on "My table", unread messages on "Inbox", a plain dot on the bell. Numbers elsewhere are said in words or in grey
 - Links use `src/components/Link.tsx`, not `next/link`: it does not fetch ahead, which on pages drawn per person costs a request per row and saves nothing
@@ -145,6 +145,23 @@ person, one table at a time. Search: `src/lib/trade-up/find.ts` (pure). Data: `s
 - **One trade at a time.** "We traded" sends the ordinary trade offer, which the table accepts and finishes on its phone. How far somebody has
   come is read from their finished trades, so reading the page writes nothing. When a card sells or is held the plan changes and says why.
 - **Private.** `trade_ups` is read by its owner only and goes two days after the show. Vendors learn of an offer and nothing else.
+
+## Your table in three minutes
+
+For the first shows, where a few tables of many are on ShowSwap (`src/lib/tables`, `src/lib/data/knock.ts`, `src/lib/data/quick.ts`).
+
+- **Search that finds nothing** says how many tables are here out of how many, when the organizer gave a number (`shows.table_count`) or drew a
+  map. The words are in one place, `hallLine`. Nothing on a page says that nobody *has* a card, only that nobody has *listed* it.
+- **The knock** (`/shows/<slug>/knock`): one quiet line under a search with at most two results. The visitor shows the page to a table. One
+  sentence about a kind of card, from three people up, and a QR code. It takes nothing from the visitor's search. **Slips for tables**
+  (`/shows/<slug>/slips`) are the same for the organizer, six to a sheet. No table that has not joined is stored or listed anywhere.
+- **The short way in** (`/my-shows/<slug>/quick`): booth, name, email, password, then cards by typing, the keyboard's microphone, a slab's code
+  or a tap on what people here looked for in vain. A line waits on the phone (`src/components/quick`) until the server has it, and is sent as it
+  is now, never as a step, so sending twice makes one card. `quick_tables` remembers which line became which card.
+- **A booth that a table has is taken** for the short way, and on every form for accounts younger than three days. There is no proof who stands
+  at a booth: the site owner takes a false table down from its report.
+- **`show_vendors.partial`**: the case lists only some of the cards. Set by the first quick card in an empty case, changed under "Booth
+  details". Search, the vendor page, the map, alerts and the pocket show say so.
 
 ## Before the doors
 

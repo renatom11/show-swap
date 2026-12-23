@@ -78,3 +78,5 @@ export {
   beenBefore, beforeNote, beforePage, caseForArrival, dealersTakingPart, myDealerDoors, setDealerDoors, type BeforePage, type MyDoors,
 } from "./before";
 export { beforeDoors, type Before, type Welcome } from "./before-state";
+export * from "./knock";
+export { BoothTakenError, MAX_QUICK, assertBoothFree, boothHolder, openQuickTable, quickView, saveQuick, saveQuickBuying, setPartial, type QuickLine, type QuickResult, type QuickView } from "./quick";

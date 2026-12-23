@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import {
-  LOCATIONS, SHOW_CARD_STATUSES, ValidationError, bulkUpdateCase, getList, getRegistration, getShow,
+  assertBoothFree, setPartial, LOCATIONS, SHOW_CARD_STATUSES, ValidationError, bulkUpdateCase, getList, getRegistration, getShow,
   leaveShow, listMyCardIds, registerForShow, removeManyFromCase, setLocation, setStatus, updateRegistration,
 } from "@/lib/data";
 import { plural } from "@/components/format";
@@ -30,6 +30,7 @@ export async function joinShowAction(showId: number, _prev: FormState, form: For
     const show = getShow(toId(showId) ?? 0);
     if (!show) throw new ValidationError("That show is no longer listed");
     if (getRegistration(user.id, show.id)) throw new ValidationError("You are already signed up for this show");
+    assertBoothFree(user.id, show.id, str(form.get("booth"), 20));
     registerForShow(user.id, show.id, str(form.get("booth"), 20), str(form.get("blurb"), 300));
     slug = show.slug;
   } catch (e) {
@@ -43,7 +44,10 @@ export async function updateBoothAction(showVendorId: number, _prev: FormState, 
   const user = await getCurrentUser();
   if (!user) return { error: SIGNED_OUT.message, values: typedValues(form) };
   try {
-    updateRegistration(user.id, toId(showVendorId) ?? 0, { booth: str(form.get("booth"), 20), blurb: str(form.get("blurb"), 300) });
+    const reg = updateRegistration(user.id, toId(showVendorId) ?? 0, {}), booth = str(form.get("booth"), 20);
+    if (booth !== reg.booth) assertBoothFree(user.id, reg.show_id, booth);
+    updateRegistration(user.id, reg.id, { booth, blurb: str(form.get("blurb"), 300) });
+    setPartial(user.id, reg.id, form.get("partial") === "1");
   } catch (e) {
     return { error: failure(e).message, values: typedValues(form) };
   }

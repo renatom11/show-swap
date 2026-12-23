@@ -24,6 +24,7 @@ import { askPocket, boothCounts, directionsTo, isGone, isHere, quickAnswer, sear
 // All of it, and not when it is needed: this page is stored with its scripts for when there is no signal to fetch more.
 import "@/lib/search/all";
 import type { PocketCard, PocketMine, PocketShow } from "@/lib/pocket/format";
+import { cardsShown, hallLine } from "@/lib/tables/hall";
 import { INTENT_LABEL, LOCATION_LABEL, type CardLocation, type Intent } from "@/lib/types";
 
 export interface ViewProps {
@@ -183,7 +184,7 @@ export function ShowView({ copy, mine, base, query, from, go }: ViewProps) {
             <div className="mt-3">
               {found.length > 0
                 ? <CardList key={q} cards={found} base={base} mine={mine} vendor />
-                : <EmptyState title={q ? `“${q}” is not in the saved copy` : "No cards match"}>Try fewer words, or just the name. Not every vendor lists every card, so it’s still worth asking at the table.</EmptyState>}
+                : <EmptyState title={q ? `“${q}” is not in the saved copy` : "No cards match"}>{hallLine({ joined: vendors.filter((v) => v.card_count > 0).length, tables: copy.tables || map?.booths.length || 0 }, phase)} Or try fewer words, just the name.</EmptyState>}
             </div>
           </section>
         ) : (
@@ -195,7 +196,7 @@ export function ShowView({ copy, mine, base, query, from, go }: ViewProps) {
                   <a href={`${base}/vendors/${v.id}`} className="flex min-h-14 items-center gap-4 px-4 py-2 hover:bg-sunken">
                     <span className="type-number w-14 shrink-0 text-xl wrap-anywhere"><span className="sr-only">Booth </span>{v.booth || "TBA"}</span>
                     <span className="min-w-0 flex-1 font-bold wrap-anywhere">{v.name}</span>
-                    <span className="shrink-0 text-sm text-muted tabular-nums">{plural(v.card_count, "card")}</span>
+                    <span className="shrink-0 text-sm text-muted tabular-nums">{cardsShown(v.card_count, v.partial)}</span>
                   </a>
                 </li>
               ))}
@@ -272,7 +273,7 @@ export function VendorView(props: ViewProps & { id: number }) {
       <div className="flex items-center gap-4"><BoothTag booth={vendor.booth} size="lg" /><h1 className="type-display min-w-0 text-3xl wrap-anywhere md:text-4xl">{vendor.name}</h1></div>
       <div className="mt-6 grid items-start gap-6 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div className="min-w-0 max-md:order-2">
-          <h2 className="type-title mb-3 text-xl">{plural(cards.length, "card")}</h2>
+          <h2 className="type-title mb-3 text-xl">{cardsShown(cards.length, vendor.partial)}</h2>
           {cards.length > 0 ? <CardList cards={cards} base={base} mine={mine} /> : <EmptyState title="Nothing in this case yet" />}
         </div>
         <div className="min-w-0 space-y-4">

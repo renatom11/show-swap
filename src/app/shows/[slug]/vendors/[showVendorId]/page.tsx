@@ -20,6 +20,7 @@ import { Button, EmptyState } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
 import { VALUE_SORTS, awayFor, calledIds, caseLots, lotTags, type LotTag, canWarmUp, tasteAtBooth, getOverlap, getShowMap, getVendorCase, caseValues, sortByValue, type MarketValues, type ValueSort } from "@/lib/data";
 import { formatDateRange, showPhase } from "@/lib/format";
+import { cardsShown } from "@/lib/tables/hall";
 import type { CardLocation, CaseEntry } from "@/lib/types";
 import { one } from "../../../../_lib/form";
 import { sweepBreaksLater } from "../../../../_lib/away";
@@ -55,7 +56,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (!found) return { title: "Vendor not found" };
   const { vendor, show } = found;
   const title = `${vendor.name}${vendor.booth ? `, booth ${vendor.booth}` : ""} at ${show.name}`;
-  const description = `${plural(vendor.card_count, "card")} in ${vendor.name}’s case at ${show.name}, ${formatDateRange(show.starts_on, show.ends_on)}. ${vendor.blurb || vendor.bio}`.trim();
+  const description = `${plural(vendor.card_count, "card")}${vendor.partial ? " shown" : ""} in ${vendor.name}’s case at ${show.name}, ${formatDateRange(show.starts_on, show.ends_on)}. ${vendor.blurb || vendor.bio}`.trim();
   return { title, description, ...(await linkPreview("case", vendor.id, { title, description, url: `/shows/${show.slug}/vendors/${vendor.id}`, alt: pictureAlt("case", { title: vendor.name, booth: vendor.booth, show: show.name }) })) };
 }
 
@@ -173,7 +174,7 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
             {(vendor.blurb || vendor.bio) && <p className="mt-2 max-w-2xl text-muted md:text-lg">{vendor.blurb || vendor.bio}</p>}
             {vendor.blurb && vendor.bio && vendor.bio !== vendor.blurb && <p className="mt-1 max-w-2xl text-sm text-muted">{vendor.bio}</p>}
             <p className="mt-3 text-sm font-bold tabular-nums">
-              {plural(open.length, "card")}
+              {cardsShown(open.length, vendor.partial)}
               {pcCount > 0 && <span className="font-semibold text-pc-fg"> · {pcCount.toLocaleString("en-US")} personal collection (not for sale, ask to see)</span>}
               {gone.length > 0 && <span className="font-semibold text-muted"> · {gone.length.toLocaleString("en-US")} sold or traded</span>}
             </p>

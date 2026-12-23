@@ -52,6 +52,8 @@ export interface RoomAnswer {
   gone: boolean;
   /** "Seen once, in Novi in November with Vintage Vault." */
   sighting: string;
+  /** Nobody has it listed: how much of the hall was searched (src/lib/tables/hall.ts). */
+  hall?: string;
 }
 
 /** A card in somebody else's case, from the database or from the phone's copy. */

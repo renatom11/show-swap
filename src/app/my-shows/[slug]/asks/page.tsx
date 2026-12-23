@@ -73,7 +73,7 @@ export default async function AsksPage({ params, searchParams }: RouteProps<"slu
         <>
           {(asks.canAnswer.length > 0 || asks.missing.length > 0) && (
             <section aria-labelledby="nobody">
-              <h2 id="nobody" className="type-title text-xl md:text-2xl">{past ? "Nobody had it" : "Nobody has it"}</h2>
+              <h2 id="nobody" className="type-title text-xl md:text-2xl">{past ? "Nobody had listed it" : "Nobody has listed it"}</h2>
               <p className="mt-1 mb-4 text-muted">
                 {past ? "Asked for at the show, and in no case there." : "People ask for these and no case at the show holds one."}
               </p>
@@ -125,7 +125,7 @@ export default async function AsksPage({ params, searchParams }: RouteProps<"slu
                         {a.behind && !past && (
                           <p className="font-semibold">{a.cards.length === 1 ? "It’s behind your case" : "Yours are all behind the case"}, so nobody walking past knows.</p>
                         )}
-                        {a.only && <p className="text-sm text-muted">Nobody else {past ? "had" : "here has"} one.</p>}
+                        {a.only && <p className="text-sm text-muted">No other case {past ? "had" : "here has"} one.</p>}
                       </Asked>
                       <ul className="divide-y divide-line border-t border-line">
                         {a.cards.slice(0, CARDS).map((c) => (

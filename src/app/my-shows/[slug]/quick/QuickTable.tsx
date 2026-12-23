@@ -1,0 +1,195 @@
+"use client";
+
+import Link from "@/components/Link";
+import { useMemo, useRef, useState, type SyntheticEvent } from "react";
+import { BoothTag } from "@/components/BoothTag";
+import { cx } from "@/components/cx";
+import { ScanIcon } from "@/components/icons";
+import { Camera, buzz, type Flash } from "@/components/scan/Camera";
+import { useQuickBox, type Known } from "@/components/quick/box";
+import { isSent, type KeptLine } from "@/components/quick/kept";
+import { Button, Input } from "@/components/ui";
+import { normalizeText } from "@/lib/db/text";
+import { Steady, normCert, type HasCert, type RawCode } from "@/lib/scan/cert";
+import { cardsShown, lookedForLine } from "@/lib/tables/hall";
+import { LINE_CONDITIONS, LINE_GRADERS, LINE_GRADES, LINE_MAX, isGradedLine, lineHasPrice, readLine } from "@/lib/tables/line";
+
+const GOAL = 10, FIRST_WISHES = 5;
+const LINK = "inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4";
+const CHIP = "min-h-11 min-w-11 shrink-0 rounded-full border-2 border-line-strong bg-surface px-3 text-sm font-bold hover:border-ink";
+
+export interface QuickTableProps {
+  who: number; slug: string; booth: string; vendorId: number;
+  /** The case says that there is more at the table. */
+  partial: boolean;
+  known: Known;
+  /** They have said what they buy before. */
+  buying: boolean;
+  /** What at least three people here looked for and no table has. */
+  wishes: { label: string; people: number }[];
+}
+export function QuickTable({ who, slug, booth, vendorId, partial, known, buying, wishes }: QuickTableProps) {
+  const { state, add, change } = useQuickBox(who, slug, known);
+  const [text, setText] = useState(""), [cert, setCert] = useState<{ cert: string; grader: string } | null>(null), [scanning, setScanning] = useState(false);
+  const [error, setError] = useState(""), [out, setOut] = useState<KeptLine | null>(null), [more, setMore] = useState(false);
+  const box = useRef<HTMLInputElement>(null);
+  const lines = useMemo(() => state.lines.filter((l) => !l.gone).reverse(), [state.lines]);
+  const good = lines.filter((l) => !l.error).length, waiting = state.lines.filter((l) => !isSent(l)).length;
+  // As it will be once everything has arrived. Cards that were in the case before are in `shown` too.
+  const total = state.shown + state.lines.filter((l) => !l.sent && !l.gone && !l.error).length - state.lines.filter((l) => l.sent && l.gone).length;
+  const have = new Set(lines.map((l) => normalizeText(l.text)));
+  const left = wishes.filter((w) => !have.has(normalizeText(w.label)));
+
+  const put = (e: SyntheticEvent) => {
+    e.preventDefault();
+    const t = text.trim();
+    if (!t) return box.current?.focus();
+    if (lineHasPrice(t)) return setError("Leave out the price. You agree on it at the table.");
+    // The label said which company it is, so "charizard base 6" is enough.
+    const short = cert?.grader && !readLine(t).grade ? /^(.*\S)\s+(10|[1-9](?:\.5)?)$/.exec(t) : null, name = short?.[1] ?? t;
+    if (!readLine(name).name) return setError("Say which card it is too, for example: Charizard Base PSA 6");
+    add?.({ text: name, ...(cert && { cert: cert.cert, ...(short ? { grader: cert.grader, grade: short[2] } : readLine(t).grade ? {} : { grader: cert.grader }) }) });
+    setText(""); setCert(null); setError(""); setOut(null);
+    box.current?.focus();
+  };
+  const scanned = (c: string, grader: string) => {
+    if (lines.some((l) => l.cert && normCert(l.cert) === normCert(c))) return setError("That slab is on your list already.");
+    setCert({ cert: c, grader }); setScanning(false); setError("");
+    // Once the camera is gone.
+    setTimeout(() => box.current?.focus(), 50);
+  };
+  const status = state.trouble || (state.offline ? "No signal. Your cards are safe on this phone and go in by themselves." : waiting ? "Saving…" : good ? "Saved. Visitors can find them." : "");
+
+  return (
+    <div className="page-narrow">
+      <header className="mb-4 flex flex-wrap items-start gap-4">
+        <BoothTag booth={booth} size="lg" />
+        <div className="min-w-[9rem] flex-1">
+          <h1 className="type-display text-2xl md:text-4xl">Your table</h1>
+          <p className="mt-1 font-bold" data-count>{total ? cardsShown(total, partial) : "Add ten cards that people should know about."}</p>
+          <p className={cx("min-h-6 text-sm", state.trouble ? "font-bold text-danger-text" : "text-muted")} role="status" data-status>{status}</p>
+        </div>
+      </header>
+
+      <form onSubmit={put} className="mb-3">
+        {cert && <p className="mb-2 rounded-lg bg-sale-bg px-3 py-2 font-bold text-sale-fg wrap-anywhere" data-cert>{cert.grader || "Slab"} {cert.cert}. Which card is it?</p>}
+        <div className="flex items-end gap-2">
+          <Input ref={box} label={good ? "Next card" : "First card"} value={text} onChange={(e) => { setText(e.target.value); setError(""); }} maxLength={LINE_MAX} placeholder={cert ? "charizard base 6" : "charizard base psa 6"} autoComplete="off" autoCapitalize="none" autoCorrect="off" enterKeyHint="send" className="min-w-0 flex-1" aria-describedby="how" />
+          <Button type="submit" className="shrink-0">Add</Button>
+        </div>
+        {error ? <p role="alert" className="mt-1 text-sm font-semibold text-danger-text">{error}</p> : <p id="how" className="mt-1 text-sm text-muted">Type it, or tap the microphone on your keyboard and say it.</p>}
+      </form>
+      {scanning ? (
+        <div className="mb-4">
+          <SlabScan onSlab={scanned} />
+          <Button variant="ghost" onClick={() => setScanning(false)}>Close the camera</Button>
+        </div>
+      ) : <Button variant="secondary" block className="mb-4" onClick={() => setScanning(true)}><ScanIcon className="size-5" />Scan a slab</Button>}
+
+      {out && <p className="mb-3 flex flex-wrap items-center gap-x-3" role="status"><span className="min-w-0 wrap-anywhere">{out.text} is out.</span><button type="button" className={LINK} onClick={() => { const { text: t, grader, grade, condition, cert: c } = out; add?.({ text: t, grader, grade, condition, cert: c }); setOut(null); }}>Put it back</button></p>}
+      {lines.length > 0 && (
+        <section aria-label="Your cards" className="mb-6">
+          {state.looked > 0 && <p className="mb-2 rounded-lg bg-sale-bg px-3 py-2 font-bold text-sale-fg" data-looked>{lookedForLine(state.looked, good)}</p>}
+          <ul className="divide-y divide-line rounded-xl border border-line bg-surface">
+            {lines.map((l, i) => <Line key={l.key} line={l} last={i === 0} change={(patch) => change?.(l.key, patch)} takeOut={() => { change?.(l.key, { gone: true }); setOut(l); }} />)}
+          </ul>
+          {good < GOAL && <p className="mt-2 text-sm text-muted">{GOAL - good} more {GOAL - good === 1 ? "makes" : "make"} ten. Or leave it at this.</p>}
+        </section>
+      )}
+
+      {left.length > 0 && (
+        <section aria-labelledby="wishes" className="mb-6">
+          <h2 id="wishes" className="type-title text-xl">Do you have any of these?</h2>
+          <p className="mb-2 text-sm text-muted">Looked for here, and on no table on ShowSwap.</p>
+          <ul className="divide-y divide-line rounded-xl border border-line bg-surface">
+            {left.slice(0, more ? undefined : FIRST_WISHES).map((w) => (
+              <li key={w.label} className="flex items-center gap-3 py-1.5 pr-2 pl-4">
+                <span className="min-w-0 flex-1 leading-snug font-bold wrap-anywhere">{w.label}<span className="block text-sm font-normal text-muted">{w.people} people</span></span>
+                <button type="button" className={CHIP} onClick={() => { add?.({ text: w.label }); setOut(null); }}>Yes<span className="sr-only">, I have {w.label}</span></button>
+              </li>
+            ))}
+          </ul>
+          {!more && left.length > FIRST_WISHES && <Button variant="ghost" size="sm" onClick={() => setMore(true)}>{left.length - FIRST_WISHES} more</Button>}
+        </section>
+      )}
+
+      {good > 0 && !buying && <Buying slug={slug} who={who} />}
+      {total > 0 && (
+        <p className="flex flex-wrap items-center gap-3">
+          <Button href={`/shows/${slug}/vendors/${vendorId}`} size="lg">See what visitors see</Button>
+          <Link href={`/my-shows/${slug}`} className={LINK}>My case</Link>
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** One card: what it is, what shape it is in, and the way out again. Only the last one asks by itself; the others wait for a tap. */
+function Line({ line, last, change, takeOut }: { line: KeptLine; last: boolean; change: (patch: Partial<KeptLine>) => void; takeOut: () => void }) {
+  const read = readLine(line.text), said = isGradedLine(read), tapped = Boolean(line.grade || line.condition);
+  const [open, setOpen] = useState(false), [by, setBy] = useState("");
+  const grader = by || (tapped || said ? "" : line.grader ?? "");
+  const shape = tapped ? (line.grade ? `${line.grader} ${line.grade}`.trim() : line.condition) : said ? (read.grade ? `${read.grader} ${read.grade}` : read.condition) : "";
+  const pick = (patch: Partial<KeptLine>) => { change(patch); setOpen(false); setBy(""); };
+  const asking = open || (last && !shape);
+  return (
+    <li className="px-4 py-2" data-line>
+      <div className="flex flex-wrap items-center justify-end gap-x-2">
+        <span className="min-w-[7.5rem] flex-1 leading-snug font-bold wrap-anywhere">{[read.year, read.name, read.card_number].filter(Boolean).join(" ")}</span>
+        {(shape || !last) && !line.error && <button type="button" className={CHIP} aria-expanded={open} onClick={() => { setOpen(!open); setBy(""); }}>{shape || "Condition?"}{shape && <span className="sr-only">, change it</span>}</button>}
+        <button type="button" className="min-h-11 shrink-0 px-2 text-sm font-bold underline underline-offset-4" onClick={takeOut}>Take out<span className="sr-only">: {read.name}</span></button>
+      </div>
+      {line.error && <p className="text-sm font-semibold text-danger-text">{line.error}</p>}
+      {asking && !line.error && (
+        <div role="group" aria-label={grader ? `${grader} grade` : "Condition or grading company"} className="flex flex-wrap gap-1.5 pt-1 pb-1.5">
+          {grader
+            ? <>{LINE_GRADES.map((g) => <button key={g} type="button" className={CHIP} onClick={() => pick({ grader, grade: g, condition: "" })}><span className="sr-only">{grader} </span>{g}</button>)}<button type="button" className={LINK} onClick={() => { setBy(""); if (line.grader) change({ grader: "" }); }}>Not {grader}</button></>
+            : <>{LINE_CONDITIONS.map((c) => <button key={c} type="button" className={CHIP} onClick={() => pick({ condition: c, grade: "", grader: "" })}>{c}</button>)}{LINE_GRADERS.map((g) => <button key={g} type="button" className={CHIP} onClick={() => setBy(g)}>{g}</button>)}</>}
+        </div>
+      )}
+    </li>
+  );
+}
+
+/** The code on a label has the number and mostly the company. Which card it is, only the person knows. */
+function SlabScan({ onSlab }: { onSlab: (cert: string, grader: string) => void }) {
+  const steady = useRef(new Steady<HasCert>());
+  const [flash, setFlash] = useState<Flash | null>(null);
+  const onCodes = (codes: RawCode[], now: number) => {
+    const seen = steady.current.next(codes, [], now), cert = seen?.reading.certs[0];
+    if (!seen || !cert || !seen.reading.plain) return;
+    buzz("good");
+    setFlash({ id: now, tone: "good", title: cert });
+    onSlab(cert, seen.reading.grader);
+  };
+  return <Camera onCodes={onCodes} flash={flash} why="Point at the code on the slab’s label. Your browser will ask to use the camera. Nothing is recorded or sent." />;
+}
+
+/** One line, once. Finer choices are on "What to buy" under My case. */
+function Buying({ slug, who }: { slug: string; who: number }) {
+  const [text, setText] = useState(""), [state, setState] = useState<"" | "busy" | "saved">(""), [error, setError] = useState("");
+  const save = async (e: SyntheticEvent) => {
+    e.preventDefault();
+    if (!text.trim() || state === "busy") return;
+    setState("busy"); setError("");
+    let why = "No signal. Try again in a moment.", ok = false;
+    try {
+      const res = await fetch(`/my-shows/${slug}/quick/cards`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ who, buying: text }), signal: AbortSignal.timeout(12_000) });
+      const { error: no } = (await res.json()) as { error?: string };
+      ok = res.ok && !no;
+      why = no ?? why;
+    } catch {}
+    setState(ok ? "saved" : "");
+    if (!ok) setError(why);
+  };
+  if (state === "saved") return <p className="mb-6 font-bold" role="status">What you buy is on your page now: “{text.trim()}”.</p>;
+  return (
+    <form onSubmit={save} className="mb-6">
+      <div className="flex items-end gap-2">
+        <Input label="What I buy" optional value={text} onChange={(e) => setText(e.target.value)} maxLength={140} placeholder="vintage Pokemon, Jordan" autoComplete="off" enterKeyHint="send" className="min-w-0 flex-1" />
+        <Button type="submit" variant="secondary" className="shrink-0" disabled={state === "busy"}>Save</Button>
+      </div>
+      {error ? <p role="alert" className="mt-1 text-sm font-semibold text-danger-text">{error}</p> : <p className="mt-1 text-sm text-muted">People with those cards to sell are sent to you. No prices.</p>}
+    </form>
+  );
+}

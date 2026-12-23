@@ -1,0 +1,38 @@
+"use client";
+// The lines of "Your table in three minutes", on the phone of the vendor who typed them, until the server has them: halls have bad signal,
+// and nobody types a card twice with somebody waiting. They belong to one account. A line that was not sent stays, whoever signs in after:
+// only the account it belongs to ever sees it again. The service worker never has any of it.
+import type { QuickLine } from "@/lib/data";
+
+/** `sent`: the line as the server last took it (sign), "" = never. `error`: why it cannot be a card as it is. */
+export type KeptLine = QuickLine & { sent: string; error?: string };
+interface Kept { v: 1; who: number; slug: string; lines: KeptLine[] }
+
+const KEY = "showswap:quick:";
+const keyOf = (who: number, slug: string) => `${KEY}${who}:${slug}`;
+export const sign = (l: QuickLine): string => JSON.stringify([l.text, l.grader ?? "", l.grade ?? "", l.condition ?? "", l.cert ?? "", l.gone === true]);
+export const isSent = (l: KeptLine) => l.sent === sign(l);
+
+export function readQuick(who: number, slug: string): KeptLine[] {
+  try {
+    const k = JSON.parse(localStorage.getItem(keyOf(who, slug)) ?? "null") as Kept | null;
+    return k?.v === 1 && k.who === who && Array.isArray(k.lines) ? k.lines.filter((l) => l && typeof l.key === "string" && typeof l.text === "string") : [];
+  } catch {
+    return [];
+  }
+}
+export function writeQuick(who: number, slug: string, lines: KeptLine[]): void {
+  try {
+    if (lines.length) localStorage.setItem(keyOf(who, slug), JSON.stringify({ v: 1, who, slug, lines } satisfies Kept));
+    else localStorage.removeItem(keyOf(who, slug));
+  } catch { /* private mode: it still goes out, it just would not survive a reload */ }
+}
+/** Lists of other accounts (null: nobody is signed in) go, but for lines that never arrived. */
+export function dropQuickOfOthers(who: number | null): void {
+  try {
+    for (const key of Object.keys(localStorage).filter((k) => k.startsWith(KEY))) {
+      const [owner, ...slug] = key.slice(KEY.length).split(":");
+      if (Number(owner) !== who) writeQuick(Number(owner), slug.join(":"), readQuick(Number(owner), slug.join(":")).filter((l) => !isSent(l)));
+    }
+  } catch { /* storage is blocked: then nothing was kept either */ }
+}

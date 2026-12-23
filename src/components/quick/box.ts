@@ -1,0 +1,127 @@
+"use client";
+// Sends what ./kept.ts has, and says how it stands. One per account and show for as long as the tab lives, so that the page can be left
+// and opened again. What is sent is how a line is now, and never a step, so an answer that got lost only means sending it once more.
+import { useMemo, useSyncExternalStore } from "react";
+import type { QuickLine, QuickResult } from "@/lib/data";
+import { isSent, readQuick, sign, writeQuick, type KeptLine } from "./kept";
+
+export interface BoxState {
+  lines: KeptLine[];
+  shown: number; looked: number;
+  offline: boolean; busy: boolean;
+  /** Why nothing is taken at the moment: signed out, or the case was taken down. The lines stay. */
+  trouble: string;
+}
+export interface Known { lines: readonly QuickLine[]; shown: number; looked: number }
+const EMPTY: BoxState = { lines: [], shown: 0, looked: 0, offline: false, busy: false, trouble: "" };
+const TIMEOUT_MS = 12_000, FIRST_WAIT = 2000, MAX_WAIT = 30_000;
+/** A grade is tapped right after the card: both go in one request. */
+const SETTLE_MS = 3500;
+
+export class Box {
+  private state: BoxState;
+  private listeners = new Set<() => void>();
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private wait = FIRST_WAIT;
+  private met = false;
+
+  constructor(private who: number, private slug: string) {
+    this.state = { ...EMPTY, lines: readQuick(who, slug) };
+  }
+  private set(patch: Partial<BoxState>) {
+    this.state = { ...this.state, ...patch };
+    if (patch.lines) writeQuick(this.who, this.slug, patch.lines);
+    for (const l of this.listeners) l();
+  }
+  get = () => this.state;
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+    if (this.listeners.size === 1) {
+      window.addEventListener("online", this.now);
+      document.addEventListener("visibilitychange", this.leaving);
+      window.addEventListener("pagehide", this.leaving);
+    }
+    this.soon(0);
+    return () => {
+      this.listeners.delete(listener);
+      if (this.listeners.size) return;
+      window.removeEventListener("online", this.now);
+      document.removeEventListener("visibilitychange", this.leaving);
+      window.removeEventListener("pagehide", this.leaving);
+    };
+  };
+  /** What the server knew when it made the page: lines from another phone come in, and those that were taken out elsewhere go. */
+  meet = (known: Known) => {
+    if (this.met) return;
+    this.met = true;
+    const theirs = new Set(known.lines.map((l) => l.key)), mine = this.state.lines, had = new Set(mine.map((l) => l.key));
+    this.state = {
+      ...this.state, shown: known.shown, looked: known.looked,
+      lines: [...known.lines.filter((l) => !had.has(l.key)).map((l) => ({ ...l, sent: sign(l) })), ...mine.filter((l) => theirs.has(l.key) || !isSent(l) || l.error)],
+    };
+  };
+  add = (line: Omit<QuickLine, "key">): void => {
+    const key = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`;
+    this.set({ lines: [...this.state.lines, { ...line, key, sent: "" }] });
+    this.soon();
+  };
+  change = (key: string, patch: Partial<QuickLine>): void => {
+    this.set({ lines: this.state.lines.map((l) => (l.key === key ? { ...l, ...patch, error: undefined } : l)) });
+    this.soon();
+  };
+  private now = () => { this.wait = FIRST_WAIT; void this.send(); };
+  private leaving = () => { if (document.visibilityState === "hidden") void this.send(); };
+  private soon(ms = SETTLE_MS) {
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => void this.send(), ms);
+  }
+  private async send(): Promise<void> {
+    const waiting = this.state.lines.filter((l) => !isSent(l));
+    if (this.state.busy || !waiting.length) return;
+    clearTimeout(this.timer);
+    this.set({ busy: true });
+    let status = 0, told: Partial<QuickResult> & { error?: string } = {};
+    try {
+      const res = await fetch(`/my-shows/${this.slug}/quick/cards`, {
+        method: "POST", headers: { "content-type": "application/json" }, signal: AbortSignal.timeout(TIMEOUT_MS), keepalive: true,
+        body: JSON.stringify({ who: this.who, lines: waiting.map(({ key, text, grader, grade, condition, cert, gone }) => ({ key, text, grader, grade, condition, cert, gone })) }),
+      });
+      told = (await res.json()) as typeof told;
+      status = res.status;
+    } catch {}
+    if (status === 200 && told.lines) {
+      const was = new Map(waiting.map((l) => [l.key, sign(l)])), results = told.lines;
+      this.wait = FIRST_WAIT;
+      this.set({
+        busy: false, offline: false, trouble: "", shown: told.shown ?? 0, looked: told.looked ?? 0,
+        lines: this.state.lines.flatMap((l) => {
+          const sent = was.get(l.key), r = results[l.key];
+          if (sent === undefined || !r) return [l];
+          // It cannot be taken out: it stands there again, with the reason.
+          if (l.gone && r.error) return [{ ...l, gone: undefined, sent: sign({ ...l, gone: undefined }), error: r.error }];
+          if (l.gone && sent === sign(l)) return [];
+          return [{ ...l, sent, error: sent === sign(l) ? r.error : undefined }];
+        }),
+      });
+      // Typed while that was on its way.
+      if (this.state.lines.some((l) => !isSent(l))) this.soon();
+      return;
+    }
+    if (status && status < 500) return this.set({ busy: false, offline: false, trouble: status === 401 ? "You are signed out. Sign in again on this phone and your cards are sent." : (told.error ?? "That could not be saved.").replace(/([^.?!])$/, "$1.") });
+    this.set({ busy: false, offline: true });
+    this.soon(this.wait);
+    this.wait = Math.min(this.wait * 2, MAX_WAIT);
+  }
+}
+
+const boxes = new Map<string, Box>();
+const none = () => () => {};
+export function useQuickBox(who: number, slug: string, known?: Known) {
+  const id = `${who}:${slug}`;
+  let box = boxes.get(id);
+  if (!box && typeof window !== "undefined") boxes.set(id, (box = new Box(who, slug)));
+  if (known) box?.meet(known);
+  // What the server draws: the same as the phone will, but for lines that never arrived.
+  const served = useMemo((): BoxState => (known ? { ...EMPTY, shown: known.shown, looked: known.looked, lines: known.lines.map((l) => ({ ...l, sent: sign(l) })) } : EMPTY), [known]);
+  return { state: useSyncExternalStore(box?.subscribe ?? none, box?.get ?? (() => EMPTY), () => served), add: box?.add, change: box?.change };
+}

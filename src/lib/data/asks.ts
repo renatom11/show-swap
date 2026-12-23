@@ -16,6 +16,8 @@ import { meantAtShow } from "./meant";
 import { getRegistration } from "./vendors";
 import { getShow } from "./shows";
 import { FEWEST_PEOPLE } from "./small-groups";
+import { kindsOf, thingOfLine } from "@/lib/sell/kinds";
+import type { Unanswered } from "@/lib/tables/words";
 import { LOCATIONS, assertOneOf, chunks, normalizeText, placeholders, tokenClauses, tokenize } from "./util";
 import { isAtTable, isThere, listedById, type Listed } from "./sheets";
 import { shownWith } from "./shown";
@@ -61,7 +63,7 @@ const SAID: Record<string, string> = {
 };
 
 /** Works out a category from the words and from cards in cases anywhere on ShowSwap (public ones only). "" when nothing says. */
-function guessCategory(raw: string, key: string): string {
+export function guessCategory(raw: string, key: string): string {
   const typed = tokenize(raw);
   for (const t of typed) if (Object.hasOwn(SAID, t)) return SAID[t];
   const tokens = key.split(" ").filter((t) => t.length > 3 && !isVagueWant(t)).sort((a, b) => b.length - a.length);
@@ -214,9 +216,9 @@ interface Question {
   today: Set<string>;
 }
 
+const readRows = (showId: number) => getDb().prepare("SELECT key, asker, words, category, found, asked_at FROM show_asks WHERE show_id = ? ORDER BY asked_at").all(showId) as AskRow[];
 /** `without`: the table that is looking. */
-function loadRows(showId: number, without = ""): AskRow[] {
-  const rows = getDb().prepare("SELECT key, asker, words, category, found, asked_at FROM show_asks WHERE show_id = ? ORDER BY asked_at").all(showId) as AskRow[];
+function loadRows(showId: number, without = "", rows = readRows(showId)): AskRow[] {
   const tables = new Map<string, AskRow>();
   return rows.filter((r) => {
     if (!r.asker.startsWith(AT_TABLE)) return true;
@@ -450,6 +452,78 @@ export function answerAsk(userId: number, showId: number, cardId: number, locati
     throw new ValidationError("You already sold or traded that card at another show");
   }
   return { told: wantedCounts(userId, showId, [cardId])[cardId] ?? 0 };
+}
+
+// ---------------------------------------------------------------- what no table here can answer (./knock, ./quick)
+
+/** A public page and a phone that sends card after card ask for this, so a long log is read again only after a while. */
+const LONG_LOG = 300, LOG_MS = 10 * 60_000, MAX_LOGS = 4;
+const logs = new WeakMap<object, Map<number, { at: number; rows: AskRow[] }>>();
+function keptRows(showId: number): AskRow[] {
+  const db = getDb();
+  const mine = logs.get(db) ?? new Map<number, { at: number; rows: AskRow[] }>();
+  logs.set(db, mine);
+  let had = mine.get(showId);
+  if (!had || Date.now() - had.at > LOG_MS) {
+    const rows = readRows(showId);
+    mine.delete(showId);
+    had = { at: Date.now(), rows };
+    if (rows.length >= LONG_LOG) mine.set(showId, had);
+    if (mine.size > MAX_LOGS) mine.delete(mine.keys().next().value!);
+  }
+  // loadRows writes into them.
+  return had.rows.map((r) => ({ ...r }));
+}
+
+function unanswered(show: Show, at: Clock, without = ""): Question[] {
+  const here = asking(caseMatcher(listedById(show.id).filter(isAtTable)));
+  return questionsOf(show, loadRows(show.id, without, keptRows(show.id)), at).filter((g) => !here(g.key).length);
+}
+
+/**
+ * How many people asked for each kind of card that no table here has, most first. By kind only, never what anybody typed, and only from
+ * MIN_ASKERS different people up. A wider kind ("Pokémon") stands there only when none of its narrower ones has enough people.
+ */
+export function unansweredKinds(show: Show, at: Clock = new Date()): Unanswered[] {
+  const by = new Map<string, { all: Set<string>; today: Set<string> }>();
+  for (const g of unanswered(show, at)) {
+    const said = thingOfLine("", g.label).kinds;
+    const kinds = new Set(said.length ? said : kindsOf({ name: g.label, category: g.category, set_name: "", year: null }).kinds);
+    if ([...kinds].some((k) => k.startsWith("pokemon:"))) kinds.add("pokemon");
+    for (const k of kinds) {
+      const b = by.get(k) ?? { all: new Set<string>(), today: new Set<string>() };
+      by.set(k, b);
+      for (const a of g.askers) b.all.add(a);
+      for (const a of g.today) b.today.add(a);
+    }
+  }
+  const out = [...by].filter(([, b]) => b.all.size >= MIN_ASKERS).map(([kind, b]) => ({ kind, people: b.all.size, today: b.today.size >= MIN_ASKERS ? b.today.size : 0 }));
+  return out.filter((u) => u.kind !== "pokemon" || !out.some((x) => x.kind.startsWith("pokemon:")))
+    .sort((a, b) => (b.today || b.people) - (a.today || a.people) || b.people - a.people || a.kind.localeCompare(b.kind));
+}
+
+export interface Wished extends AskCount { /** Also a search. */ key: string; category: string }
+/** The questions themselves, for a vendor at the show: "Do you have any of these?" */
+export function wishedHere(userId: number, show: Show, at: Clock = new Date()): Wished[] {
+  if (!getRegistration(userId, show.id)) throw new NotAllowedError("Join this show as a vendor to see what people ask for");
+  return shared(unanswered(show, at, tableAsker(userId, show.id))).map((g) => ({ ...countOf(g.label, g.askers, g.today, g.also), key: g.key, category: g.category }));
+}
+
+/** Of these cards of the vendor in a case at the show: which ones MIN_ASKERS people or more looked for today, at any table but this one. */
+export function lookedForToday(userId: number, show: Show, cardIds: readonly number[], at: Clock = new Date()): Set<number> {
+  const mine = new Set(cardIds), out = new Map<number, Set<string>>();
+  const cards = listedById(show.id).filter((c) => c.owner_id === userId && mine.has(c.card_id) && isAtTable(c));
+  if (!cards.length) return new Set();
+  const match = asking(caseMatcher(cards));
+  for (const g of questionsOf(show, loadRows(show.id, tableAsker(userId, show.id), keptRows(show.id)), at)) {
+    if (!g.today.size) continue;
+    for (const c of match(g.key)) {
+      const who = out.get(c.card_id) ?? new Set<string>();
+      out.set(c.card_id, who);
+      for (const a of g.today) who.add(a);
+    }
+  }
+  return new Set([...out].filter(([, who]) => who.size >= MIN_ASKERS).map(([id]) => id));
 }
 
 // ---------------------------------------------------------------- "Tell me if one turns up"

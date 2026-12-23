@@ -181,13 +181,14 @@ export function WhoHasIt({ slug, showVendorId, vendorName, q, exactly, inCase, m
           ))}
           {!booths.length && !mine && (
             <section aria-label="Nobody here has it" className="rounded-xl border-2 border-line-strong bg-surface px-3 py-2.5 md:px-4" data-nobody>
-              <h3 className="type-title text-lg">{answer.apart.length ? "Nobody has it at the show" : answer.gone ? "It was here, and it is gone" : "Nobody here has it listed"}</h3>
+              <h3 className="type-title text-lg">{answer.apart.length ? "Nobody has one listed at the show" : answer.gone ? "It was here, and it is gone" : "Nobody here has it listed"}</h3>
               {answer.apart.slice(0, 2).map((b) => (
                 <div key={b.show_vendor_id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-1.5">
                   <p className="min-w-0 flex-1 basis-48 leading-snug wrap-anywhere"><b>{b.vendor}</b>{b.booth && ` (${b.booth})`} has one at home: {b.card.name}{b.card.line && `, ${b.card.line}`}</p>
                   <Button size="sm" variant="secondary" onClick={() => showApart(b)}>Ask for it</Button>
                 </div>
               ))}
+              {answer.hall && <p className="leading-snug text-muted" data-hall>{answer.hall}</p>}
               {answer.sighting && <p className="leading-snug" data-sighting>{answer.sighting}</p>}
               {now?.saved && <p className="text-sm text-muted">From the copy on this phone, saved {now.saved}.</p>}
               {!answer.apart.length && <Button size="sm" variant="secondary" className="mt-2" onClick={showSearch}>Show them how to find one</Button>}

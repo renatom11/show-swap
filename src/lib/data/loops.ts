@@ -746,6 +746,7 @@ export function alertNewLoops(ownerId: number, showId: number, cardIds: readonly
     // Most cards are only for sale, and most people want nothing here: find that out before reading the whole show.
     const db = getDb();
     if (!db.prepare("SELECT 1 FROM wants WHERE user_id = ? AND paused = 0 AND (show_id IS NULL OR show_id = ?) LIMIT 1").get(ownerId, showId)) return 0;
+    if (!db.prepare("SELECT 1 FROM json_each(?) j CROSS JOIN cards c ON c.id = j.value WHERE c.owner_id = ? AND c.intent IN ('for_trade','sale_or_trade') LIMIT 1").get(JSON.stringify([...ids]), ownerId)) return 0;
     const pool = loadPool(show, ownerId, at);
     const found = search(pool, ownerId, pool.cards.filter((c) => c.owner_id === ownerId && ids.has(c.card_id)), 3).filter(
       (l) => l.values.every((v, i) => (share(v, l.values[(i + l.values.length - 1) % l.values.length]) ?? 0) >= EVEN_SHARE),

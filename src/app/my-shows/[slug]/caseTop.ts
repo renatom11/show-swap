@@ -103,7 +103,7 @@ export function caseTop(userId: number, show: Show, reg: { id: number; booth: st
     if (progress.waiting) now.push({ key: "bring", count: progress.waiting, href: `${base}/pack`, text: progress.waiting === 1 ? "Somebody is waiting to hear if you bring a card" : "People waiting to hear if you bring a card" });
     if (asks.canAnswer.length) {
       const [most] = asks.canAnswer;
-      now.push({ key: "asks", count: asks.canAnswer.length, href: `${base}/asks`, text: asks.canAnswer.length === 1 ? `${plural(most.people, "person asks", "people ask")} for ${most.label}. You own it, nobody brought it` : "Cards people ask for: you own them, nobody brought them" });
+      now.push({ key: "asks", count: asks.canAnswer.length, href: `${base}/asks`, text: asks.canAnswer.length === 1 ? `${plural(most.people, "person asks", "people ask")} for ${most.label}. You own it, and no case here has it` : "Cards people ask for: you own them, and no case here has them" });
     }
     const eyes = phase === "live" ? eyesWaiting(userId, show.id) : [];
     if (eyes.length) {
