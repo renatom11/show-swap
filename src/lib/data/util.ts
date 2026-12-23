@@ -88,3 +88,14 @@ export function clampOffset(offset: number | undefined): number {
   if (offset === undefined || !Number.isFinite(offset)) return 0;
   return Math.max(0, Math.floor(offset));
 }
+
+/** A sold or traded card can no longer be held: decline every open request on it (optionally keeping one). */
+export function closeOpenReservations(showCardIds: readonly number[], exceptReservationId = 0): void {
+  if (!showCardIds.length) return;
+  getDb()
+    .prepare(
+      `UPDATE reservations SET status = 'declined', updated_at = ?
+       WHERE status IN ('pending','confirmed') AND id != ? AND show_card_id IN (${showCardIds.map(() => "?").join(",")})`,
+    )
+    .run(nowIso(), exceptReservationId, ...showCardIds);
+}

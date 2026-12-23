@@ -1,0 +1,5 @@
+# animation (Python 3.13 ok)
+manim==0.22.1
+# narration (use a separate Python 3.12 env; see README)
+# kokoro-onnx
+# soundfile

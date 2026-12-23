@@ -1,36 +1,41 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# ShowSwap
 
-## Getting Started
+A virtual display case for card shows. Shows opt in; vendors import their
+collection once (Collectr, Alt, Card Ladder, Rare Candy or any spreadsheet)
+and publish, per show, what is on the floor, what is behind the case, what
+is not at the show but available, and what is personal collection. Attendees
+search "is this card at the show?" and get the vendor and booth, reserve a
+card and message the vendor.
 
-First, run the development server:
+## Run it
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+npm run seed      # demo shows, vendors and cards; prints demo logins
+npm run dev       # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Demo accounts all use the password `showswap`, for example
+`fan@showswap.test` (attendee) and `vintage@showswap.test` (vendor).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+npm test          # vitest
+npm run typecheck
+npm run build
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Layout
 
-## Learn More
+- `src/lib/db` SQLite schema and connection (`SHOWSWAP_DB` overrides the file path)
+- `src/lib/data` data layer: accounts, shows, cards, lists, cases, search, reservations, messages
+- `src/lib/importers` CSV importers per platform plus a generic fallback
+- `src/components` design system
+- `src/app` pages and server actions
+- `video/` sources and output of the explainer video
 
-To learn more about Next.js, take a look at the following resources:
+## Importing
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+None of the platforms offers an API for reading a user's collection, so
+import is by exported file. Column layouts were assembled from public
+descriptions, not from real export files, so header matching is deliberately
+loose; verify against a real export before relying on a platform importer.

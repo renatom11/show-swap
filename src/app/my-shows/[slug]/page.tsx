@@ -1,0 +1,144 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { BoothTag } from "@/components/BoothTag";
+import { plural } from "@/components/format";
+import { PhasePill } from "@/components/ShowCard";
+import { Button, EmptyState, Input, Notice, Panel, SubmitButton, Textarea } from "@/components/ui";
+import { requireUser } from "@/lib/auth";
+import { getCase, getRegistration, getShowBySlug, listForVendor } from "@/lib/data";
+import { formatDateRange, showPhase } from "@/lib/format";
+import { ActionForm } from "../../cards/_components/ActionForm";
+import { toId, type RouteProps } from "../../cards/_lib/options";
+import { JoinForm } from "../_components/JoinForm";
+import { leaveShowAction, updateBoothAction } from "../actions";
+import { CaseManager, type CaseItem } from "./CaseManager";
+
+export async function generateMetadata({ params }: RouteProps<"slug">): Promise<Metadata> {
+  const { slug } = await params;
+  const show = getShowBySlug(slug);
+  return { title: show ? `My case at ${show.name}` : "Show not found" };
+}
+
+function first(v: string | string[] | undefined): string {
+  return (Array.isArray(v) ? v[0] : v) ?? "";
+}
+
+export default async function MyCasePage({ params, searchParams }: RouteProps<"slug">) {
+  const { slug } = await params;
+  const user = await requireUser(`/my-shows/${slug}`);
+  const show = getShowBySlug(slug);
+  if (!show) notFound();
+  const sp = await searchParams;
+  const phase = showPhase(show);
+  const place = [show.venue, [show.city, show.region].filter(Boolean).join(", ")].filter(Boolean).join(" · ");
+  const reg = getRegistration(user.id, show.id);
+
+  const heading = (
+    <header className="mb-6">
+      <p className="mb-3 text-sm"><Link href="/my-shows" className="font-bold underline underline-offset-4">My shows</Link></p>
+      <div className="flex items-start gap-4">
+        {reg && <BoothTag booth={reg.booth} size="lg" />}
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <h1 className="type-display min-w-0 text-2xl wrap-break-word md:text-4xl">{reg ? "My case" : "Join this show"}</h1>
+            <PhasePill phase={phase} />
+          </div>
+          <p className="mt-1.5 font-semibold">
+            <Link href={`/shows/${show.slug}`} className="underline decoration-line-strong decoration-2 underline-offset-4 hover:decoration-ink">{show.name}</Link>
+          </p>
+          <p className="text-sm text-muted">{[formatDateRange(show.starts_on, show.ends_on), place].filter(Boolean).join(" · ")}</p>
+        </div>
+      </div>
+    </header>
+  );
+
+  if (!reg) {
+    return (
+      <div className="page-narrow">
+        {heading}
+        {phase === "past" ? (
+          <EmptyState title="This show is over" action={<Button href="/my-shows">See open shows</Button>}>You were not signed up as a vendor for it.</EmptyState>
+        ) : (
+          <Panel title="Sign up as a vendor">
+            <p className="mb-4 text-muted">
+              Once you join, you get a display case for this show. Fill it from your collection, say which cards are on the floor, behind the case or at home, and update it from your phone during the show.
+            </p>
+            <JoinForm showId={show.id} showName={show.name} />
+          </Panel>
+        )}
+      </div>
+    );
+  }
+
+  const entries: CaseItem[] = getCase(reg.id).map((e) => ({
+    show_card_id: e.show_card_id, card_id: e.id, name: e.name, category: e.category, set_name: e.set_name, card_number: e.card_number,
+    year: e.year, variant: e.variant, condition: e.condition, grader: e.grader, grade: e.grade, price_cents: e.price_cents,
+    image_url: e.image_url, intent: e.intent, location: e.location, status: e.status,
+  }));
+  const waiting = listForVendor(user.id, { showId: show.id, status: "pending" }).length;
+  const added = toId(first(sp.added)) ?? (first(sp.added) === "0" ? 0 : undefined);
+  const skipped = toId(first(sp.skipped)) ?? 0;
+
+  return (
+    <div className="page">
+      {heading}
+      {first(sp.joined) && <Notice tone="success" className="mb-4">You are in. Now put some cards in your case.</Notice>}
+      {added !== undefined && (
+        <Notice tone={added > 0 ? "success" : "info"} className="mb-4">
+          {added > 0 ? `${plural(added, "card")} added to your case.` : "No new cards were added."}
+          {skipped > 0 && ` ${plural(skipped, "card")} ${skipped === 1 ? "was" : "were"} already in it and ${skipped === 1 ? "was" : "were"} left alone.`}
+        </Notice>
+      )}
+      {waiting > 0 && (
+        <Notice className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <span>{waiting === 1 ? "1 person is" : `${waiting} people are`} waiting to hear if you will hold a card.</span>
+          <Link href="/reservations?tab=requests" className="underline underline-offset-4">Answer hold requests</Link>
+        </Notice>
+      )}
+
+      <div className="mb-6 grid grid-cols-2 gap-2 md:flex md:flex-wrap md:gap-3">
+        <Button href={`/my-shows/${show.slug}/add`} className="col-span-2">Add cards to the case</Button>
+        <Button href={`/shows/${show.slug}/vendors/${reg.id}`} variant="secondary">See it as a buyer</Button>
+        <Button href="/reservations?tab=requests" variant="secondary">Hold requests</Button>
+      </div>
+
+      {entries.length === 0 ? (
+        <EmptyState
+          title="Your case is empty"
+          action={
+            <>
+              <Button href={`/my-shows/${show.slug}/add`}>Add cards</Button>
+              <Button href="/cards/import" variant="secondary">Import your collection</Button>
+            </>
+          }
+        >
+          Pick cards from your collection, or drop in a whole list. You say where each one is: on the floor, behind the case or not at the show.
+        </EmptyState>
+      ) : (
+        <CaseManager entries={entries} showSlug={show.slug} />
+      )}
+
+      <div className="mt-10 grid gap-4 md:grid-cols-2">
+        <Panel title="Booth details">
+          <ActionForm action={updateBoothAction.bind(null, reg.id)} className="space-y-4">
+            <Input label="Booth or table number" name="booth" defaultValue={reg.booth} key={`b-${reg.booth}`} optional maxLength={20} placeholder="B14" autoCapitalize="characters" autoComplete="off" hint="Empty shows as “TBA”." />
+            <Textarea label="What you are bringing" name="blurb" defaultValue={reg.blurb} key={`t-${reg.blurb}`} optional maxLength={300} rows={2} hint="One or two lines people see next to your name." />
+            <SubmitButton variant="secondary" pendingLabel="Saving…">Save booth details</SubmitButton>
+          </ActionForm>
+        </Panel>
+        <Panel title="Leave this show">
+          <details>
+            <summary className="font-bold text-danger-text">I am not vending at this show any more</summary>
+            <ActionForm action={leaveShowAction.bind(null, show.id)} className="mt-3 space-y-3">
+              <p>
+                Leaving takes down your case for {show.name}{entries.length > 0 ? ` (${plural(entries.length, "card")})` : ""} and drops any holds people have on those cards. Your collection and lists are not touched.
+              </p>
+              <SubmitButton variant="danger" pendingLabel="Leaving…">Yes, leave the show</SubmitButton>
+            </ActionForm>
+          </details>
+        </Panel>
+      </div>
+    </div>
+  );
+}

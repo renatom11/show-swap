@@ -1,0 +1,48 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { Button, EmptyState, PageHeader, Panel } from "@/components/ui";
+import { requireUser } from "@/lib/auth";
+import { getShowBySlug } from "@/lib/data";
+import { ShowForm } from "../../_components/ShowForm";
+import { updateShowAction } from "../../actions";
+
+type Props = { params: Promise<{ slug: string }> };
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const show = getShowBySlug((await params).slug);
+  return { title: show ? `Edit ${show.name}` : "Show not found" };
+}
+
+export default async function EditShowPage({ params }: Props) {
+  const { slug } = await params;
+  const show = getShowBySlug(slug);
+  if (!show) notFound();
+  const user = await requireUser(`/shows/${show.slug}/edit`);
+  if (show.organizer_id !== user.id) {
+    return (
+      <div className="page-narrow">
+        <h1 className="sr-only">Edit {show.name}</h1>
+        <EmptyState title="Only the organizer can edit this show" action={<Button href={`/shows/${show.slug}`}>Back to the show</Button>}>
+          You’re signed in as {user.name}. If you run this show, sign in with the account that listed it.
+        </EmptyState>
+      </div>
+    );
+  }
+  return (
+    <div className="page-narrow">
+      <PageHeader title="Edit show" subtitle={<>The link to <b className="text-ink">{show.name}</b> stays the same if you rename it.</>} />
+      <Panel>
+        <ShowForm
+          action={updateShowAction.bind(null, show.id)}
+          initial={{
+            name: show.name, starts_on: show.starts_on, ends_on: show.ends_on, venue: show.venue,
+            city: show.city, region: show.region, description: show.description,
+          }}
+          submitLabel="Save changes"
+          pendingLabel="Saving…"
+          cancelHref={`/shows/${show.slug}`}
+        />
+      </Panel>
+    </div>
+  );
+}

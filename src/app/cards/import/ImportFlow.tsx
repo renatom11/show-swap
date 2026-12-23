@@ -1,0 +1,372 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { IntentBadge } from "@/components/badges";
+import { cx } from "@/components/cx";
+import { cardGradeLine, cardSetLine, formatPrice, plural } from "@/components/format";
+import { Badge, Button, Input, Notice, Panel, Select, Stat, Textarea } from "@/components/ui";
+import type { Intent } from "@/lib/types";
+import { INTENT_OPTIONS } from "../_lib/options";
+import type { ImportPreview, ImportSaved } from "./types";
+
+export interface SourceChoice {
+  /** "auto" or a CardSource */
+  key: string;
+  label: string;
+  help: string[];
+  caution?: string;
+  /** Cards already imported from this source. */
+  have?: number;
+}
+export interface ImportFlowProps {
+  choices: SourceChoice[];
+  lists: { id: number; name: string }[];
+}
+
+const MAX_FILE_BYTES = 8_000_000;
+const OFFLINE = "Could not reach ShowSwap. Check your connection and try again.";
+
+async function post<T>(url: string, body: unknown): Promise<{ data?: T; error?: string }> {
+  try {
+    const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) return { error: (data && typeof data.error === "string" && data.error) || "The import did not go through. Try again." };
+    return { data: data as T };
+  } catch {
+    return { error: OFFLINE };
+  }
+}
+
+export function ImportFlow({ choices, lists: initialLists }: ImportFlowProps) {
+  const [lists, setLists] = useState(initialLists);
+  const [step, setStep] = useState<1 | 2 | 3>(1);
+  const [choice, setChoice] = useState("auto");
+  const [fileName, setFileName] = useState("");
+  const [csv, setCsv] = useState("");
+  const [pasted, setPasted] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [preview, setPreview] = useState<ImportPreview | null>(null);
+  const [saved, setSaved] = useState<ImportSaved | null>(null);
+  const [defaultIntent, setDefaultIntent] = useState<Intent>("for_sale");
+  const [listChoice, setListChoice] = useState("none");
+  const [listName, setListName] = useState("Show stock");
+  const heading = useRef<HTMLLegendElement & HTMLHeadingElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const firstStep = useRef(true);
+
+  // Each step replaces the last, so move focus (and the screen reader) to its heading.
+  useEffect(() => {
+    if (firstStep.current) { firstStep.current = false; return; }
+    heading.current?.focus();
+    heading.current?.scrollIntoView({ block: "start" });
+  }, [step]);
+
+  const active = choices.find((c) => c.key === choice) ?? choices[0];
+  const text = pasted.trim() ? pasted : csv;
+
+  async function onFile(file: File | undefined) {
+    setError("");
+    if (!file) { setCsv(""); setFileName(""); return; }
+    if (file.size > MAX_FILE_BYTES) {
+      setCsv(""); setFileName("");
+      if (fileInput.current) fileInput.current.value = "";
+      return setError("That file is too big (over 8 MB). Split it into smaller files and import them one at a time.");
+    }
+    setFileName(file.name);
+    setCsv(await file.text());
+  }
+
+  async function runPreview() {
+    if (!text.trim()) return setError("Choose the CSV file your app exported, or paste its text below.");
+    setBusy(true);
+    setError("");
+    const r = await post<ImportPreview>("/cards/import/preview", { csv: text, source: choice === "auto" ? undefined : choice });
+    setBusy(false);
+    if (r.error || !r.data) return setError(r.error ?? OFFLINE);
+    setPreview(r.data);
+    setStep(2);
+  }
+
+  async function runSave() {
+    if (!preview) return;
+    if (listChoice === "new" && !listName.trim()) return setError("Give the new list a name, or choose “Do not add to a list”.");
+    setBusy(true);
+    setError("");
+    const r = await post<ImportSaved>("/cards/import/save", {
+      csv: text,
+      source: preview.source,
+      defaultIntent,
+      listId: listChoice !== "none" && listChoice !== "new" ? Number(listChoice) : undefined,
+      newListName: listChoice === "new" ? listName : undefined,
+    });
+    setBusy(false);
+    if (r.error || !r.data) return setError(r.error ?? OFFLINE);
+    const list = r.data.list;
+    if (list && !lists.some((l) => l.id === list.id)) setLists([...lists, { id: list.id, name: list.name }]);
+    setSaved(r.data);
+    setStep(3);
+  }
+
+  function reset() {
+    setStep(1); setChoice("auto"); setListChoice("none"); setCsv(""); setPasted(""); setFileName(""); setPreview(null); setSaved(null); setError("");
+  }
+
+  return (
+    <div>
+      <ol className="mb-6 flex gap-2 text-sm font-bold" aria-label="Steps">
+        {["File", "Check", "Done"].map((label, i) => (
+          <li
+            key={label} aria-current={step === i + 1 ? "step" : undefined}
+            className={cx("flex min-w-0 flex-1 items-center gap-2 rounded-lg border-2 px-2.5 py-2", step === i + 1 ? "border-ink bg-surface" : "border-line text-muted")}
+          >
+            <span className={cx("type-number flex size-6 shrink-0 items-center justify-center rounded-full", step === i + 1 ? "bg-primary text-on-primary" : "bg-sunken")}>{i + 1}</span>
+            <span className="truncate">{label}</span>
+          </li>
+        ))}
+      </ol>
+
+      {step === 1 && (
+        <form
+          className="space-y-6"
+          onSubmit={(e) => { e.preventDefault(); void runPreview(); }}
+        >
+          <fieldset>
+            <legend ref={heading} tabIndex={-1} className="type-title mb-3 text-xl outline-none">Where do you keep your cards?</legend>
+            <div className="grid grid-cols-2 gap-2 md:grid-cols-3">
+              {choices.map((c) => (
+                <label
+                  key={c.key}
+                  className={cx(
+                    "flex min-h-14 cursor-pointer items-center gap-2.5 rounded-lg border-2 bg-surface px-3 py-2 font-bold has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus",
+                    choice === c.key ? "border-primary ring-2 ring-primary" : "border-line-strong hover:border-ink",
+                  )}
+                >
+                  <input type="radio" name="source" value={c.key} checked={choice === c.key} onChange={() => setChoice(c.key)} className="size-5 shrink-0 accent-primary outline-none" />
+                  <span className="min-w-0 leading-tight">
+                    {c.label}
+                    {c.have ? <span className="block text-xs font-normal text-muted">{plural(c.have, "card")} imported</span> : null}
+                  </span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+
+          <Panel title={active.key === "auto" ? "How it works" : `Get your file out of ${active.label}`}>
+            <ol className="list-decimal space-y-1.5 pl-5">
+              {active.help.map((s) => <li key={s}>{s}</li>)}
+            </ol>
+            {active.caution && <Notice className="mt-4 text-sm">{active.caution}</Notice>}
+            {active.have ? (
+              <p className="mt-4 text-sm text-muted">
+                You already have {plural(active.have, "card")} from {active.label}. Importing a newer file updates those cards and adds the new ones. It does not make duplicates.
+              </p>
+            ) : null}
+            <p className="mt-4 text-sm text-muted">
+              None of these apps lets another site read your collection directly, so a file is the way in. What you paid for a card is never imported.
+            </p>
+          </Panel>
+
+          <div className="space-y-4">
+            <Input
+              ref={fileInput} label="Your CSV file" type="file" accept=".csv,text/csv,text/plain"
+              onChange={(e) => void onFile(e.target.files?.[0])}
+              hint={fileName ? `Ready: ${fileName}` : "A .csv file. If your app gave you an Excel file, save it as CSV first."}
+            />
+            <details className="rounded-lg border border-line bg-surface px-4 py-3" open={pasted !== "" || undefined}>
+              <summary className="font-bold">Or paste the CSV text</summary>
+              <Textarea
+                className="mt-3" aria-label="CSV text" rows={6} value={pasted} onChange={(e) => { setPasted(e.target.value); setError(""); }}
+                placeholder={"Name,Set,Card Number,Grade,Price\nCharizard,Base Set,4/102,PSA 9,1200"} spellCheck={false}
+                hint="Pasted text is used instead of the file."
+              />
+            </details>
+          </div>
+
+          {error && <Notice tone="error">{error}</Notice>}
+          <div className="flex flex-wrap items-center gap-3">
+            <Button type="submit" size="lg" disabled={busy} aria-busy={busy}>{busy ? "Reading the file…" : "Preview the import"}</Button>
+            <p className="text-sm text-muted">Nothing is saved until you confirm on the next screen.</p>
+          </div>
+        </form>
+      )}
+
+      {step === 2 && preview && (
+        <div className="space-y-6">
+          <div>
+            <h2 ref={heading} tabIndex={-1} className="type-title text-xl outline-none">
+              {preview.count === 0 ? "We found no cards in that file" : `${plural(preview.count, "card")} ready to import`}
+            </h2>
+            <p className="mt-1 text-muted">
+              Read as <strong className="text-ink">{preview.sourceLabel}</strong>
+              {preview.autoDetected ? " (detected from the column headings)" : ""}
+              {fileName && !pasted.trim() ? `, from ${fileName}` : ""}. Not right?{" "}
+              <button type="button" className="font-bold text-ink underline underline-offset-4" onClick={() => { setStep(1); setError(""); }}>
+                Go back and pick the app yourself
+              </button>.
+            </p>
+          </div>
+
+          {preview.looksLike && (
+            <Notice tone="error">
+              This file looks like a {preview.looksLike} export, but you chose {preview.sourceLabel}. Reading it as the wrong app puts details in the wrong places. Go back and choose {preview.looksLike} or Auto-detect.
+            </Notice>
+          )}
+
+          {preview.count > 0 && (
+            <dl className="grid grid-cols-2 gap-3 md:grid-cols-4">
+              <Stat label="Cards in the file" value={preview.count.toLocaleString("en-US")} />
+              <Stat label="New to ShowSwap" value={preview.newCount.toLocaleString("en-US")} />
+              <Stat label="Already here" value={preview.updateCount.toLocaleString("en-US")} hint={preview.updateCount ? "Will be updated" : undefined} />
+              <Stat label="Rows to check" value={preview.warningCount.toLocaleString("en-US")} hint={preview.warningCount ? "See below" : "No problems found"} />
+            </dl>
+          )}
+
+          {preview.warningCount > 0 && (
+            <details className="rounded-xl border-2 border-reserved-fg bg-reserved-bg px-4 py-3 text-reserved-fg" open={preview.warningCount <= 8 || preview.count === 0}>
+              <summary className="font-bold">{plural(preview.warningCount, "row")} skipped or changed</summary>
+              <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">
+                {preview.warnings.map((w, i) => <li key={i}>{w}</li>)}
+                {preview.warningCount > preview.warnings.length && <li>…and {preview.warningCount - preview.warnings.length} more.</li>}
+              </ul>
+            </details>
+          )}
+
+          {preview.count > 0 && (
+            <>
+              <ul className="space-y-2 text-sm">
+                {preview.withPrice === 0 ? (
+                  <li className="rounded-lg bg-trade-bg px-4 py-3 text-trade-fg">
+                    <strong>Asking prices start empty.</strong> {preview.withMarket > 0 ? `The prices in this ${preview.sourceLabel} file are market values, so we keep them as “Market” for your reference. ` : ""}
+                    Cards show “Ask” until you set your own price in ShowSwap.
+                  </li>
+                ) : (
+                  <li className="rounded-lg bg-trade-bg px-4 py-3 text-trade-fg">
+                    <strong>{plural(preview.withPrice, "card")} come with an asking price.</strong> The rest show “Ask” until you set one.
+                  </li>
+                )}
+                {preview.withNotes > 0 && (
+                  <li className="rounded-lg bg-reserved-bg px-4 py-3 text-reserved-fg">
+                    <strong>{plural(preview.withNotes, "card")} {preview.withNotes === 1 ? "has a note" : "have notes"}.</strong> Notes are imported as written and anyone looking at the card can read them. Check them below. You can edit a note after the import.
+                  </li>
+                )}
+                {preview.updateCount > 0 && (
+                  <li className="rounded-lg bg-sale-bg px-4 py-3 text-sale-fg">
+                    <strong>{plural(preview.updateCount, "card")} already in ShowSwap will be updated.</strong> Your prices, notes and for-sale or PC choices stay as they are.
+                  </li>
+                )}
+              </ul>
+
+              <Panel padded={false} title={preview.count > preview.rows.length ? `First ${preview.rows.length} cards, as they will be saved` : "The cards, as they will be saved"}>
+                <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Preview of imported cards">
+                  <table className="w-full min-w-[46rem] text-left text-sm">
+                    <thead className="bg-sunken text-xs">
+                      <tr>
+                        {["Card", "Grade", "Qty", "Asking", "Market", "Marked as", "Note (public)"].map((h) => <th key={h} scope="col" className="px-3 py-2 font-bold">{h}</th>)}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-line">
+                      {preview.rows.map((r, i) => (
+                        <tr key={i} className="align-top">
+                          <th scope="row" className="max-w-64 px-3 py-2 font-normal">
+                            <span className="font-bold wrap-break-word">{r.name}</span>{" "}
+                            {!r.isNew && <Badge>Update</Badge>}
+                            <span className="block text-muted">{[cardSetLine(r), r.category].filter(Boolean).join(" · ")}</span>
+                          </th>
+                          <td className="px-3 py-2 whitespace-nowrap">{cardGradeLine(r) || "–"}</td>
+                          <td className="px-3 py-2 tabular-nums">{r.quantity}</td>
+                          <td className="px-3 py-2 tabular-nums">{formatPrice(r.price_cents)}</td>
+                          <td className="px-3 py-2 tabular-nums">{r.market_cents === null ? "–" : formatPrice(r.market_cents)}</td>
+                          <td className="px-3 py-2">
+                            <IntentBadge intent={r.intent ?? defaultIntent} />
+                            {r.intent && <span className="mt-0.5 block text-xs text-muted">from the file</span>}
+                          </td>
+                          <td className="max-w-56 px-3 py-2 wrap-break-word">{r.notes || <span className="text-muted">–</span>}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                {preview.count > preview.rows.length && (
+                  <p className="border-t border-line px-4 py-3 text-sm text-muted">Plus {plural(preview.count - preview.rows.length, "more card")}.</p>
+                )}
+              </Panel>
+
+              <Panel title="For the whole import">
+                <div className="grid gap-4 md:grid-cols-2">
+                  <Select
+                    label="Mark the cards as" value={defaultIntent} onChange={(e) => setDefaultIntent(e.target.value as Intent)}
+                    options={INTENT_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
+                    hint={
+                      preview.withIntent > 0
+                        ? `${plural(preview.withIntent, "card")} already ${preview.withIntent === 1 ? "says what it is" : "say what they are"} for in the file and ${preview.withIntent === 1 ? "keeps" : "keep"} that. Cards already in ShowSwap keep your choice too.`
+                        : "Applies to new cards. You can change any card later. Cards already in ShowSwap keep your choice."
+                    }
+                  />
+                  <div className="space-y-3">
+                    <Select
+                      label="Also add them to a list" value={listChoice} onChange={(e) => setListChoice(e.target.value)}
+                      options={[{ value: "none", label: "Do not add to a list" }, ...lists.map((l) => ({ value: String(l.id), label: l.name })), { value: "new", label: "New list…" }]}
+                      hint="A list is a set of cards you bring to shows. You can drop a whole list into a show’s case in one step."
+                    />
+                    {listChoice === "new" && (
+                      <Input label="Name of the new list" value={listName} onChange={(e) => setListName(e.target.value)} maxLength={80} />
+                    )}
+                  </div>
+                </div>
+              </Panel>
+            </>
+          )}
+
+          {error && <Notice tone="error">{error}</Notice>}
+          <div className="flex flex-wrap gap-3">
+            {preview.count > 0 && (
+              <Button size="lg" onClick={() => void runSave()} disabled={busy} aria-busy={busy}>
+                {busy ? "Saving…" : `Save ${plural(preview.count, "card")}`}
+              </Button>
+            )}
+            <Button size="lg" variant="secondary" onClick={() => { setStep(1); setError(""); }} disabled={busy}>
+              {preview.count > 0 ? "Back" : "Choose another file"}
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {step === 3 && saved && (
+        <div className="space-y-6">
+          <div>
+            <h2 ref={heading} tabIndex={-1} className="type-title text-2xl outline-none">
+              {plural(saved.created, "card")} added, {saved.updated.toLocaleString("en-US")} updated
+            </h2>
+            <p className="mt-2 max-w-2xl text-muted">
+              Re-import any time. When you export a fresh file from {saved.sourceLabel === "Any spreadsheet" ? "your spreadsheet" : saved.sourceLabel}, we update what changed and keep your prices, notes and for-sale or PC choices.
+            </p>
+          </div>
+          {saved.list && (
+            <Notice tone="success">
+              {saved.list.added > 0 ? `${plural(saved.list.added, "card")} added to` : "All of them were already in"} the list “{saved.list.name}”.
+            </Notice>
+          )}
+          {saved.listError && <Notice tone="error">Your cards were saved, but not added to a list: {saved.listError}</Notice>}
+          <Panel title="What to do next">
+            <ol className="space-y-4">
+              <li className="flex flex-wrap items-center justify-between gap-3">
+                <span className="min-w-0 flex-1 basis-56"><strong className="block">Set your prices</strong><span className="text-sm text-muted">Mark what is for sale, for trade or personal collection.</span></span>
+                <Button href="/cards">Go to my cards</Button>
+              </li>
+              <li className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
+                <span className="min-w-0 flex-1 basis-56"><strong className="block">{saved.list ? "Check your list" : "Build a list"}</strong><span className="text-sm text-muted">Group the cards you bring to shows so you can reuse them.</span></span>
+                <Button href={saved.list ? `/cards/lists/${saved.list.id}` : "/cards/lists"} variant="secondary">{saved.list ? "Open the list" : "Lists"}</Button>
+              </li>
+              <li className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
+                <span className="min-w-0 flex-1 basis-56"><strong className="block">Add them to a show</strong><span className="text-sm text-muted">Join a show and fill your display case.</span></span>
+                <Button href="/my-shows" variant="secondary">My shows</Button>
+              </li>
+            </ol>
+          </Panel>
+          <Button variant="ghost" onClick={reset}>Import another file</Button>
+        </div>
+      )}
+    </div>
+  );
+}

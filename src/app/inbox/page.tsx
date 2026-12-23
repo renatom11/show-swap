@@ -1,0 +1,61 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { cx } from "@/components/cx";
+import { Button, EmptyState, PageHeader, Panel } from "@/components/ui";
+import { requireUser } from "@/lib/auth";
+import { listThreads, type ThreadSummary } from "@/lib/data";
+import { PendingRequestsBanner } from "@/app/reservations/_components/PendingRequestsBanner";
+import { AutoRefresh } from "./_components/AutoRefresh";
+import { timeAgo } from "./_lib/time";
+
+export const metadata: Metadata = { title: "Inbox" };
+
+export default async function InboxPage() {
+  const user = await requireUser("/inbox");
+  // A conversation starts with its first message. One that was only opened is not worth a line.
+  const threads = listThreads(user.id).filter((t) => t.last_at !== null);
+  return (
+    <div className="page">
+      <PageHeader title="Inbox" actions={<Button href="/reservations" variant="secondary" size="sm">Reservations</Button>} />
+      <PendingRequestsBanner userId={user.id} className="mb-6" />
+      {threads.length === 0 ? (
+        <EmptyState title="No messages yet" action={<Button href="/shows">Browse shows</Button>}>
+          Open a card at a show and message the vendor about a price, a trade or a time to meet.
+        </EmptyState>
+      ) : (
+        <Panel padded={false}>
+          <ul className="divide-y divide-line">
+            {threads.map((t) => <li key={t.id}><ThreadRow thread={t} me={user.id} /></li>)}
+          </ul>
+        </Panel>
+      )}
+      <AutoRefresh />
+    </div>
+  );
+}
+
+function ThreadRow({ thread: t, me }: { thread: ThreadSummary; me: number }) {
+  const unread = t.unread > 0;
+  const about = t.card_title && (t.i_am_vendor ? `Your ${t.card_title}` : t.card_title);
+  return (
+    <Link
+      href={`/inbox/${t.id}`}
+      // Opening a conversation marks it read, so it must not happen on prefetch.
+      prefetch={false}
+      className="grid grid-cols-[0.75rem_minmax(0,1fr)_auto] items-baseline gap-x-3 px-4 py-4 -outline-offset-3 hover:bg-sunken"
+    >
+      <span aria-hidden="true" className={cx("size-3 self-center rounded-full", unread && "bg-danger")} />
+      <span className="type-title truncate text-lg">{t.other_name}</span>
+      <time dateTime={t.last_at!} className="text-sm text-muted">{timeAgo(t.last_at!)}</time>
+      <span className="col-span-2 col-start-2 truncate text-sm text-muted">{[about, t.show_name].filter(Boolean).join(" · ") || "General"}</span>
+      <span className={cx("col-start-2 mt-1 truncate", unread ? "font-bold" : "text-muted")}>
+        {t.last_sender_id === me && "You: "}{t.last_body}
+      </span>
+      {unread && (
+        <span className="type-number min-w-6 justify-self-end rounded-full bg-danger px-1.5 text-center text-sm leading-6 text-on-danger">
+          {t.unread}<span className="sr-only"> unread</span>
+        </span>
+      )}
+    </Link>
+  );
+}

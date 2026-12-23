@@ -1,0 +1,52 @@
+import type { BadgeTone } from "@/components/ui";
+import type { ReservationView } from "@/lib/data";
+
+export type Side = "requester" | "vendor";
+export interface ReservationState {
+  tone: BadgeTone;
+  label: string;
+  detail: string;
+}
+
+export function isOpen(r: Pick<ReservationView, "status">): boolean {
+  return r.status === "pending" || r.status === "confirmed";
+}
+export function isGone(r: Pick<ReservationView, "show_card_status">): boolean {
+  return r.show_card_status === "sold" || r.show_card_status === "traded";
+}
+
+/** What a reservation means right now, in words, for the person looking at it. */
+export function reservationState(r: ReservationView, side: Side): ReservationState {
+  const mine = side === "requester";
+  if (isOpen(r) && isGone(r)) {
+    return {
+      tone: "sold",
+      label: r.show_card_status === "sold" ? "Card sold" : "Card traded",
+      detail: mine ? "It is no longer available." : `${r.requester_name}’s request is still open.`,
+    };
+  }
+  switch (r.status) {
+    case "pending":
+      return mine
+        ? { tone: "reserved", label: "Waiting for an answer", detail: `${r.vendor_name} has your request.` }
+        : { tone: "reserved", label: "Needs your answer", detail: `${r.requester_name} wants to see this card.` };
+    case "confirmed":
+      if (!mine) return { tone: "sale", label: "Confirmed", detail: `You are holding this for ${r.requester_name}.` };
+      return {
+        tone: "sale",
+        label: "Confirmed",
+        detail:
+          r.location === "off_site"
+            ? "The card is not at the show. Message the vendor to arrange seeing it."
+            : r.booth
+              ? `Go to booth ${r.booth}. ${r.vendor_name} is holding it for you.`
+              : `${r.vendor_name} is holding it for you.`,
+      };
+    case "declined":
+      return { tone: "sold", label: "Declined", detail: mine ? `${r.vendor_name} can’t hold this one.` : "You declined this request." };
+    case "cancelled":
+      return { tone: "neutral", label: "Cancelled", detail: mine ? "You cancelled this." : `${r.requester_name} cancelled this.` };
+    case "completed":
+      return { tone: "trade", label: "Completed", detail: mine ? "You went to see this card." : `${r.requester_name} came to see this card.` };
+  }
+}

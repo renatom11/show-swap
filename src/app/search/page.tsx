@@ -1,0 +1,134 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { CardTile } from "@/components/CardTile";
+import { plural } from "@/components/format";
+import { ROUTES } from "@/components/routes";
+import { SearchForm } from "@/components/SearchForm";
+import { PhasePill, ShowCard } from "@/components/ShowCard";
+import { Button, EmptyState, PageHeader } from "@/components/ui";
+import { listShows, searchAllShows, type GlobalCaseEntry } from "@/lib/data";
+import { formatDateRange, showPhase, todayIso } from "@/lib/format";
+import { one } from "../_lib/form";
+
+type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
+
+const LIMIT = 120;
+
+export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
+  const q = one((await searchParams).q).trim();
+  return {
+    title: q ? `“${q}” at upcoming shows` : "Search for a card",
+    description: "Find out which upcoming card show has the card you want, and which booth to walk to.",
+  };
+}
+
+export default async function SearchPage({ searchParams }: Props) {
+  const q = one((await searchParams).q).trim().slice(0, 100);
+  const today = todayIso();
+  const found = q ? searchAllShows(q, { limit: LIMIT + 1, today }) : [];
+  const results = found.slice(0, LIMIT);
+  const more = found.length > LIMIT;
+
+  // Results arrive soonest show first, so the groups keep that order.
+  const groups = new Map<number, GlobalCaseEntry[]>();
+  for (const r of results) {
+    const g = groups.get(r.show_id);
+    if (g) g.push(r);
+    else groups.set(r.show_id, [r]);
+  }
+  const shows = q && results.length ? [] : listShows({ upcoming: true, today });
+
+  return (
+    <div className="page">
+      <PageHeader title="Is this card at a show?" subtitle="Search every case at every show that’s open now or coming up." />
+      <SearchForm
+        key={q}
+        action={ROUTES.search}
+        label="Search for a card"
+        hideLabel
+        placeholder="Card, player, set, grade…"
+        defaultValue={q}
+        className="max-w-2xl"
+      />
+
+      {q && results.length > 0 && (
+        <>
+          <p className="mt-5 font-bold tabular-nums" role="status">
+            {more ? `The first ${LIMIT} cards` : plural(results.length, "card")} for “{q}” at {plural(groups.size, "show")}
+          </p>
+          <div className="mt-4 space-y-10">
+            {[...groups.values()].map((entries) => {
+              const s = entries[0];
+              const showHref = `/shows/${s.show_slug}`;
+              return (
+                <section key={s.show_id} aria-labelledby={`show-${s.show_id}`}>
+                  <div className="mb-3 flex flex-wrap items-end justify-between gap-x-4 gap-y-2 border-b-2 border-ink pb-3">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                        <h2 id={`show-${s.show_id}`} className="type-title min-w-0 text-xl wrap-break-word md:text-2xl">
+                          <Link href={showHref} className="underline-offset-4 hover:underline">{s.show_name}</Link>
+                        </h2>
+                        <PhasePill phase={showPhase(s, today)} />
+                      </div>
+                      <p className="mt-1 text-sm text-muted">
+                        {[formatDateRange(s.starts_on, s.ends_on), s.venue, [s.city, s.region].filter(Boolean).join(", ")].filter(Boolean).join(" · ")}
+                      </p>
+                    </div>
+                    <Link
+                      href={`${showHref}?q=${encodeURIComponent(q)}`}
+                      className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4"
+                    >
+                      {plural(entries.length, "match", "matches")}: search this show
+                    </Link>
+                  </div>
+                  <ul className="card-grid">
+                    {entries.map((e) => (
+                      <li key={e.show_card_id} className="flex min-w-0">
+                        <CardTile
+                          card={e}
+                          location={e.location}
+                          status={e.status}
+                          vendor_name={e.vendor_name}
+                          booth={e.booth}
+                          href={`${showHref}/cards/${e.show_card_id}`}
+                          className="flex-1"
+                        />
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              );
+            })}
+          </div>
+          {more && <p className="mt-8 text-muted">There are more matches than fit here. Add a word, like the set or the grade, or search inside one show.</p>}
+        </>
+      )}
+
+      {q && results.length === 0 && (
+        <EmptyState className="mt-6" title={`No one has listed “${q}” at an upcoming show`} action={<Button href={ROUTES.shows}>Browse shows</Button>}>
+          Try fewer words, or just the name. Vendors keep adding cards until the doors open, so it’s worth checking again.
+        </EmptyState>
+      )}
+
+      {!q && (
+        <p className="mt-4 max-w-2xl text-muted">
+          Try a name, a set or a grade, like <Link href={`${ROUTES.search}?q=charizard`} className="font-bold text-ink underline underline-offset-4">charizard</Link> or{" "}
+          <Link href={`${ROUTES.search}?q=prizm+psa+10`} className="font-bold text-ink underline underline-offset-4">prizm psa 10</Link>. Each result shows the show, the vendor and the booth.
+        </p>
+      )}
+
+      {shows.length > 0 && (
+        <section className="mt-10" aria-labelledby="shows-title">
+          <h2 id="shows-title" className="type-title mb-3 text-xl">{q ? "Shows you can browse" : "Or pick a show"}</h2>
+          <ul className="panel-grid">
+            {shows.slice(0, 6).map((s) => (
+              <li key={s.id} className="flex">
+                <ShowCard show={s} phase={showPhase(s, today)} vendor_count={s.vendor_count} card_count={s.card_count} href={`/shows/${s.slug}`} className="flex-1" />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </div>
+  );
+}

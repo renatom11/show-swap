@@ -2,6 +2,9 @@ import type { Metadata, Viewport } from "next";
 import { Archivo } from "next/font/google";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
+import { getCurrentUser } from "@/lib/auth";
+import { unreadCount } from "@/lib/data";
+import { signOutAction } from "./account/actions";
 import "./globals.css";
 
 const archivo = Archivo({
@@ -25,14 +28,14 @@ export const viewport: Viewport = {
   ],
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default async function RootLayout({ children }: LayoutProps<"/">) {
+  const user = await getCurrentUser();
+  const unread = user ? unreadCount(user.id) : 0;
   return (
     <html lang="en" className={`${archivo.variable} antialiased`}>
       {/* The bottom padding clears the fixed mobile tab bar. */}
       <body className="flex min-h-dvh flex-col pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0">
-        {/* When auth is ready, swap for an async component inside
-            <Suspense fallback={<SiteHeader />}>: cookies() must not block the shell. */}
-        <SiteHeader user={null} unread={0} />
+        <SiteHeader user={user ? { name: user.name } : null} unread={unread} signOutAction={signOutAction} />
         <main id="main" tabIndex={-1} className="flex-1 outline-none">
           {children}
         </main>

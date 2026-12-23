@@ -1,0 +1,49 @@
+import { revalidatePath } from "next/cache";
+import { INTENTS, SOURCES, addCardsToList, createList, listLists, saveImport } from "@/lib/data";
+import { oneOf, toId } from "../../_lib/options";
+import { failure } from "../../_lib/server";
+import { importerLabel, json, parse, readImportRequest } from "../importing";
+import type { ImportSaved } from "../types";
+
+/** Step 3 of the import: parse the same file again and save it. */
+export async function POST(request: Request): Promise<Response> {
+  const req = await readImportRequest(request);
+  if (req instanceof Response) return req;
+  // The preview told the browser which format it read; saving must use the same one.
+  const source = oneOf(req.body.source, SOURCES);
+  if (!source || source === "manual") return json({ error: "Start the import again: we lost track of the file format." }, 400);
+  const defaultIntent = oneOf(req.body.defaultIntent, INTENTS) ?? "for_sale";
+
+  const result = parse(req.csv, source);
+  if (result instanceof Response) return result;
+  if (result.cards.length === 0) return json({ error: "There are no cards in that file to save." }, 400);
+
+  let saved;
+  try {
+    saved = saveImport(req.user.id, result.source, result.cards.map((c) => (c.intent ? c : { ...c, intent: defaultIntent })));
+  } catch (e) {
+    return json({ error: failure(e).message }, 400);
+  }
+
+  const out: ImportSaved = { created: saved.created, updated: saved.updated, sourceLabel: importerLabel(result.source), list: null };
+  const listId = toId(req.body.listId);
+  const newList = typeof req.body.newListName === "string" ? req.body.newListName.trim() : "";
+  try {
+    const lists = listId || newList ? listLists(req.user.id) : [];
+    // A "new" list with the name of one the vendor already has means that list: do not make a twin.
+    const target = listId ? lists.find((l) => l.id === listId) : lists.find((l) => l.name.toLowerCase() === newList.toLowerCase());
+    if (listId && !target) {
+      out.listError = "That list no longer exists.";
+    } else if (target) {
+      out.list = { id: target.id, name: target.name, added: addCardsToList(req.user.id, target.id, saved.cardIds) };
+    } else if (newList) {
+      const list = createList(req.user.id, newList, saved.cardIds);
+      out.list = { id: list.id, name: list.name, added: saved.cardIds.length };
+    }
+  } catch (e) {
+    out.listError = failure(e).message;
+  }
+  revalidatePath("/cards", "layout");
+  revalidatePath("/my-shows", "layout");
+  return json(out);
+}

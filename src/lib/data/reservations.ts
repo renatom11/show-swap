@@ -1,7 +1,7 @@
 import { getDb } from "@/lib/db";
 import type { Card, CardLocation, Reservation, ReservationStatus, ShowCardStatus } from "@/lib/types";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
-import { nowIso, tx } from "./util";
+import { closeOpenReservations, nowIso, tx } from "./util";
 
 /**
  * A reservation joined with its card, show and both parties.
@@ -140,7 +140,10 @@ export function completeReservation(
     if (r.status !== "confirmed") throw new ValidationError(`A ${r.status} reservation cannot be completed`);
     setReservationStatus(reservationId, "completed");
     if (outcome === "available") release(r.show_card_id);
-    else getDb().prepare("UPDATE show_cards SET status = ?, updated_at = ? WHERE id = ?").run(outcome, nowIso(), r.show_card_id);
+    else {
+      getDb().prepare("UPDATE show_cards SET status = ?, updated_at = ? WHERE id = ?").run(outcome, nowIso(), r.show_card_id);
+      closeOpenReservations([r.show_card_id], reservationId);
+    }
     return load(reservationId);
   });
 }

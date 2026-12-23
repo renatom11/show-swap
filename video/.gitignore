@@ -1,0 +1,13 @@
+# Manim intermediates and build scratch
+media/
+__pycache__/
+*.pyc
+
+# Keep the deliverables and the narration clips
+!out/
+!out/showswap-explainer.mp4
+!out/captions.srt
+!audio/
+.venv/
+.tts/
+models/

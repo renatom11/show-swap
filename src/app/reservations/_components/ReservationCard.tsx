@@ -1,0 +1,108 @@
+import Link from "next/link";
+import { LocationBadge } from "@/components/badges";
+import { BoothTag } from "@/components/BoothTag";
+import { CardFace } from "@/components/CardFace";
+import { cx } from "@/components/cx";
+import { cardGradeLine, cardSetLine } from "@/components/format";
+import { PriceSticker } from "@/components/PriceSticker";
+import type { BadgeTone } from "@/components/ui";
+import type { ReservationView } from "@/lib/data";
+import { isGone, isOpen, reservationState, type Side } from "../_lib/state";
+import { MessageButton, ReservationActions, type ReservationOp } from "./ReservationActions";
+
+const BAND: Record<BadgeTone, string> = {
+  neutral: "bg-neutral-bg text-neutral-fg",
+  sale: "bg-sale-bg text-sale-fg",
+  trade: "bg-trade-bg text-trade-fg",
+  both: "bg-both-bg text-both-fg",
+  pc: "bg-pc-bg text-pc-fg",
+  reserved: "bg-reserved-bg text-reserved-fg",
+  sold: "bg-sold-bg text-sold-fg",
+};
+
+function opsFor(r: ReservationView, side: Side): { ops: ReservationOp[]; legend?: string } {
+  if (!isOpen(r)) return { ops: [] };
+  if (side === "requester") return { ops: [{ op: "cancel", label: "Cancel reservation" }] };
+  if (r.status === "pending") {
+    const decline: ReservationOp = { op: "decline", label: "Decline" };
+    return { ops: isGone(r) ? [decline] : [{ op: "confirm", label: "Confirm", variant: "primary" }, decline] };
+  }
+  if (isGone(r)) return { ops: [{ op: "available", label: "Close as completed" }, { op: "decline", label: "Decline" }] };
+  return {
+    legend: "Completed? Say what happened to the card:",
+    ops: [
+      { op: "sold", label: "Sold", variant: "primary" },
+      { op: "traded", label: "Traded", variant: "primary" },
+      { op: "available", label: "Still available" },
+      { op: "decline", label: "Decline after all", variant: "ghost" },
+    ],
+  };
+}
+
+export interface ReservationCardProps {
+  reservation: ReservationView;
+  /** Which party is looking. */
+  side: Side;
+  /** Someone else's confirmed hold on the same card, so the vendor does not promise it twice unknowingly. */
+  heldFor?: string;
+  /** Leave the card details out when the page is already about that card. */
+  hideCard?: boolean;
+}
+/** One reservation: a colored band with its state, what it is about, and what you can do next. */
+export function ReservationCard({ reservation: r, side, heldFor, hideCard }: ReservationCardProps) {
+  const state = reservationState(r, side);
+  const open = isOpen(r);
+  const other = side === "vendor" ? r.requester_name : r.vendor_name;
+  const details = [cardGradeLine(r), cardSetLine(r)].filter(Boolean).join(" · ");
+  return (
+    <article className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-line bg-surface">
+      <p className={cx("px-4 py-2.5", BAND[state.tone])}>
+        <span className="type-title mr-2 text-lg">{state.label}</span>
+        <span className="text-sm font-semibold wrap-anywhere">{state.detail}</span>
+      </p>
+      <div className="flex flex-1 flex-col gap-4 p-4">
+        {!hideCard && (
+          <div className="flex items-start gap-3">
+            <div className={cx("w-14 shrink-0", !open && "opacity-50 grayscale")}><CardFace card={r} compact /></div>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-start justify-between gap-3">
+                <h3 className="type-title min-w-0 text-base wrap-anywhere">
+                  <Link href={`/shows/${r.show_slug}/cards/${r.show_card_id}`} className="underline decoration-line-strong underline-offset-4 hover:decoration-ink">
+                    {r.name}
+                  </Link>
+                </h3>
+                <PriceSticker cents={r.price_cents} intent={r.intent} size="sm" className="shrink-0" />
+              </div>
+              {details && <p className="line-clamp-2 text-sm leading-snug text-muted">{details}</p>}
+              <p className="mt-1 text-sm">{r.show_name}</p>
+              <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-sm">
+                {side === "requester" && <><BoothTag booth={r.booth} /><span className="min-w-0 truncate">{r.vendor_name}</span></>}
+                {open && <LocationBadge location={r.location} />}
+              </div>
+            </div>
+          </div>
+        )}
+        {(side === "vendor" || r.eta || r.note) && (
+          <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
+            {side === "vendor" && <><dt className="text-muted">Who</dt><dd className="font-bold wrap-anywhere">{r.requester_name}</dd></>}
+            {r.eta && <><dt className="text-muted">Coming</dt><dd className="font-bold wrap-anywhere">{r.eta}</dd></>}
+            {r.note && <><dt className="text-muted">Note</dt><dd className="whitespace-pre-line wrap-anywhere">{r.note}</dd></>}
+          </dl>
+        )}
+        {heldFor && open && !isGone(r) && (
+          <p className="text-sm font-bold wrap-anywhere">You are also holding this card for {heldFor}.</p>
+        )}
+        <div className="mt-auto flex flex-wrap items-end gap-2">
+          <ReservationActions reservationId={r.id} {...opsFor(r, side)} />
+          <MessageButton reservationId={r.id} label={`Message ${other}`} />
+        </div>
+      </div>
+    </article>
+  );
+}
+
+/** For a vendor's list: who else already has a confirmed hold on each reservation's card. */
+export function otherHolder(all: ReservationView[], r: ReservationView): string | undefined {
+  const o = all.find((x) => x.show_card_id === r.show_card_id && x.id !== r.id && x.status === "confirmed");
+  return o && (o.eta ? `${o.requester_name} (${o.eta})` : o.requester_name);
+}

@@ -1,0 +1,150 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { BoothTag } from "@/components/BoothTag";
+import { CardTile } from "@/components/CardTile";
+import { DisplayCase } from "@/components/DisplayCase";
+import { plural } from "@/components/format";
+import { PhasePill } from "@/components/ShowCard";
+import { Button, EmptyState } from "@/components/ui";
+import { getCurrentUser } from "@/lib/auth";
+import { getVendorCase } from "@/lib/data";
+import { formatDateRange, showPhase } from "@/lib/format";
+import type { CardLocation, CaseEntry } from "@/lib/types";
+
+type Props = { params: Promise<{ slug: string; showVendorId: string }> };
+
+function load(slug: string, showVendorId: string) {
+  if (!/^\d{1,15}$/.test(showVendorId)) return null;
+  const found = getVendorCase(Number(showVendorId));
+  return found && found.show.slug === slug ? found : null;
+}
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { slug, showVendorId } = await params;
+  const found = load(slug, showVendorId);
+  if (!found) return { title: "Vendor not found" };
+  const { vendor, show } = found;
+  return {
+    title: `${vendor.name}${vendor.booth ? `, booth ${vendor.booth}` : ""} at ${show.name}`,
+    description: `${plural(vendor.card_count, "card")} in ${vendor.name}’s case at ${show.name}, ${formatDateRange(show.starts_on, show.ends_on)}. ${vendor.blurb || vendor.bio}`.trim(),
+  };
+}
+
+function Tiles({ entries, base }: { entries: CaseEntry[]; base: string }) {
+  return (
+    <ul className="card-grid">
+      {entries.map((e) => (
+        <li key={e.show_card_id} className="flex min-w-0">
+          <CardTile card={e} status={e.status} href={`${base}/cards/${e.show_card_id}`} className="flex-1" />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export default async function VendorCasePage({ params }: Props) {
+  const { slug, showVendorId } = await params;
+  const found = load(slug, showVendorId);
+  if (!found) notFound();
+  const { vendor, show, entries } = found;
+  const base = `/shows/${show.slug}`;
+  const phase = showPhase(show);
+  const user = await getCurrentUser();
+  const mine = user?.id === vendor.user_id;
+
+  const gone = entries.filter((e) => e.status === "sold" || e.status === "traded");
+  const open = entries.filter((e) => e.status !== "sold" && e.status !== "traded");
+  const at = (location: CardLocation) => open.filter((e) => e.location === location);
+  const boothText = vendor.booth ? `booth ${vendor.booth}` : "the booth";
+  const future = phase === "upcoming";
+  const groups: Array<{ location: CardLocation; title: string; says: string; booth?: string; entries: CaseEntry[] }> = [
+    {
+      location: "on_floor",
+      title: "On the floor",
+      says: future ? `Going in the case at ${boothText}.` : `In the case at ${boothText}. Walk up and look.`,
+      booth: vendor.booth,
+      entries: at("on_floor"),
+    },
+    {
+      location: "behind_case",
+      title: "Behind the case (ask to see it)",
+      says: future ? "Coming to the show, but not on display. Ask and they’ll pull it." : "At the show, but not on display. Ask and they’ll pull it.",
+      booth: vendor.booth,
+      entries: at("behind_case"),
+    },
+    {
+      location: "off_site",
+      title: "Not at the show",
+      says: "Not coming to the show, but available. Message the vendor to set something up.",
+      entries: at("off_site"),
+    },
+  ];
+  const pcCount = open.filter((e) => e.intent === "pc").length;
+  const messageHref = `/inbox/new?vendor=${vendor.user_id}&show=${show.id}`;
+
+  return (
+    <div className="page">
+      <p className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1">
+        <Link href={base} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">
+          <span aria-hidden="true" className="mr-1.5">←</span>{show.name}
+        </Link>
+        <PhasePill phase={phase} />
+        <span className="text-sm text-muted">{formatDateRange(show.starts_on, show.ends_on)}</span>
+      </p>
+
+      <header className="mb-6 flex flex-col gap-5 md:mb-8 md:flex-row md:items-start md:justify-between">
+        <div className="flex min-w-0 items-start gap-4">
+          <BoothTag booth={vendor.booth} size="lg" />
+          <div className="min-w-0">
+            <h1 className="type-display text-3xl wrap-break-word md:text-4xl">{vendor.name}</h1>
+            {(vendor.blurb || vendor.bio) && <p className="mt-2 max-w-2xl text-muted md:text-lg">{vendor.blurb || vendor.bio}</p>}
+            {vendor.blurb && vendor.bio && <p className="mt-1 max-w-2xl text-sm text-muted">{vendor.bio}</p>}
+            <p className="mt-3 text-sm font-bold tabular-nums">
+              {plural(open.length, "card")}
+              {pcCount > 0 && <span className="font-semibold text-pc-fg"> · {pcCount.toLocaleString("en-US")} personal collection (not for sale, ask to see)</span>}
+              {gone.length > 0 && <span className="font-semibold text-muted"> · {gone.length.toLocaleString("en-US")} sold or traded</span>}
+            </p>
+          </div>
+        </div>
+        <div className="flex shrink-0 flex-wrap gap-3">
+          {mine ? (
+            <Button href={`/my-shows/${show.slug}`} size="lg">Manage your case</Button>
+          ) : (
+            <Button href={messageHref} size="lg" className="w-full md:w-auto">Message vendor</Button>
+          )}
+        </div>
+      </header>
+
+      {entries.length === 0 ? (
+        <EmptyState
+          title={mine ? "Your case is empty" : "This case is empty"}
+          action={mine ? <Button href={`/my-shows/${show.slug}`}>Add cards</Button> : <Button href={messageHref} variant="secondary">Message vendor</Button>}
+        >
+          {mine
+            ? "Add cards from your collection and attendees will see them here."
+            : `${vendor.name} has signed up but hasn’t posted any cards yet. You can still ask what they’re bringing.`}
+        </EmptyState>
+      ) : (
+        <div className="space-y-6 md:space-y-8">
+          {groups.filter((g) => g.entries.length > 0).map((g) => (
+            <DisplayCase key={g.location} title={g.title} booth={g.booth} aside={<span className="font-bold tabular-nums">{plural(g.entries.length, "card")}</span>}>
+              <p className="mb-3 font-semibold text-on-felt">{g.says}</p>
+              <Tiles entries={g.entries} base={base} />
+            </DisplayCase>
+          ))}
+          {open.length === 0 && (
+            <EmptyState title="Everything in this case is gone">Every card {vendor.name} posted has been sold or traded.</EmptyState>
+          )}
+          {gone.length > 0 && (
+            <section aria-labelledby="gone-title">
+              <h2 id="gone-title" className="type-title text-lg">Sold or traded</h2>
+              <p className="mt-1 mb-3 text-sm text-muted">These left the case during the show.</p>
+              <Tiles entries={gone} base={base} />
+            </section>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

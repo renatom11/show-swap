@@ -1,0 +1,51 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { requireUser } from "@/lib/auth";
+import {
+  cancelReservation, completeReservation, confirmReservation, declineReservation, getOrCreateThread, getReservation,
+} from "@/lib/data";
+import { errorMessage, parseId } from "./_lib/forms";
+
+export interface ActionState {
+  error?: string;
+}
+
+/** One form, several buttons: `op` says which was pressed. The data layer checks who may do what. */
+export async function updateReservation(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const user = await requireUser("/reservations");
+  const id = parseId(formData.get("reservationId"));
+  if (id === null) return { error: "Reservation not found" };
+  try {
+    switch (formData.get("op")) {
+      case "confirm": confirmReservation(user.id, id); break;
+      case "decline": declineReservation(user.id, id); break;
+      case "cancel": cancelReservation(user.id, id); break;
+      case "sold": completeReservation(user.id, id, "sold"); break;
+      case "traded": completeReservation(user.id, id, "traded"); break;
+      case "available": completeReservation(user.id, id, "available"); break;
+      default: return { error: "Choose what to do with this reservation" };
+    }
+  } catch (err) {
+    return { error: errorMessage(err) };
+  }
+  // The card's status shows on the case, search, card and dashboard pages too.
+  revalidatePath("/", "layout");
+  return {};
+}
+
+/** Opens the conversation between the two people in a reservation, about that card. */
+export async function openReservationThread(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const user = await requireUser("/reservations");
+  const id = parseId(formData.get("reservationId"));
+  const r = id === null ? null : getReservation(id);
+  if (!r || (r.requester_id !== user.id && r.vendor_id !== user.id)) return { error: "Reservation not found" };
+  let threadId: number;
+  try {
+    threadId = getOrCreateThread(r.requester_id, r.vendor_id, { showCardId: r.show_card_id }).id;
+  } catch (err) {
+    return { error: errorMessage(err) };
+  }
+  redirect(`/inbox/${threadId}`);
+}

@@ -1,0 +1,281 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { LOCATION_SHORT } from "@/components/badges";
+import { CardTile } from "@/components/CardTile";
+import { plural } from "@/components/format";
+import { SearchForm } from "@/components/SearchForm";
+import { PhasePill } from "@/components/ShowCard";
+import { VendorCard } from "@/components/VendorCard";
+import { Button, EmptyState, Panel } from "@/components/ui";
+import { getCurrentUser } from "@/lib/auth";
+import {
+  INTENTS, LOCATIONS, countShowSearch, getRegistration, getShowBySlug, listShowCategories, listVendors, searchShow,
+} from "@/lib/data";
+import { formatDateRange, showPhase } from "@/lib/format";
+import type { CardLocation, Intent } from "@/lib/types";
+import { one } from "../../_lib/form";
+import { ChipRow, type Chip } from "../_components/Chips";
+
+type Props = {
+  params: Promise<{ slug: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+};
+
+const PAGE_SIZE = 48;
+const INTENT_CHIP: Record<Intent, string> = {
+  for_sale: "For sale",
+  for_trade: "For trade",
+  sale_or_trade: "Sale or trade",
+  pc: "PC (ask to see)",
+};
+
+export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
+  const show = getShowBySlug((await params).slug);
+  if (!show) return { title: "Show not found" };
+  const q = one((await searchParams).q).trim();
+  const where = [show.venue, [show.city, show.region].filter(Boolean).join(", ")].filter(Boolean).join(", ");
+  return {
+    title: q ? `“${q}” at ${show.name}` : show.name,
+    description: `${formatDateRange(show.starts_on, show.ends_on)}${where ? ` at ${where}` : ""}. ${plural(show.vendor_count, "vendor")} and ${plural(show.card_count, "card")} on ShowSwap. Search every case and get the booth number.`,
+  };
+}
+
+export default async function ShowPage({ params, searchParams }: Props) {
+  const { slug } = await params;
+  const show = getShowBySlug(slug);
+  if (!show) notFound();
+  const sp = await searchParams;
+  const base = `/shows/${show.slug}`;
+  const phase = showPhase(show);
+  const user = await getCurrentUser();
+  const isOrganizer = user?.id === show.organizer_id;
+  const registration = user ? getRegistration(user.id, show.id) : null;
+
+  // Filters come from the URL; anything unknown is ignored.
+  const categories = listShowCategories(show.id);
+  const q = one(sp.q).trim().slice(0, 100);
+  const category = categories.find((c) => c.category.toLowerCase() === one(sp.category).trim().toLowerCase())?.category ?? "";
+  const intent = (INTENTS as readonly string[]).includes(one(sp.intent)) ? (one(sp.intent) as Intent) : undefined;
+  const location = (LOCATIONS as readonly string[]).includes(one(sp.location)) ? (one(sp.location) as CardLocation) : undefined;
+  const filters = { q, category, intent, location };
+  const filtered = Boolean(category || intent || location);
+  const searching = Boolean(q) || filtered;
+
+  const total = countShowSearch(show.id, filters);
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const page = Math.min(pages, Math.max(1, Number.parseInt(one(sp.page), 10) || 1));
+  const entries = searchShow(show.id, { ...filters, limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE });
+  const vendors = searching ? [] : listVendors(show.id);
+
+  const href = (patch: Partial<Record<"q" | "category" | "intent" | "location" | "page", string>>) => {
+    const next = { q, category, intent: intent ?? "", location: location ?? "", page: "", ...patch };
+    const qs = new URLSearchParams(Object.entries(next).filter(([, v]) => v));
+    return qs.size ? `${base}?${qs}` : base;
+  };
+  const categoryChips: Chip[] = [
+    { key: "", label: "All", href: href({ category: "" }) },
+    ...categories.map((c) => ({ key: c.category, label: c.category, count: c.count, href: href({ category: c.category }) })),
+  ];
+  const intentChips: Chip[] = [
+    { key: "", label: "Any", href: href({ intent: "" }) },
+    ...INTENTS.map((i) => ({ key: i, label: INTENT_CHIP[i], href: href({ intent: i }) })),
+  ];
+  const locationChips: Chip[] = [
+    { key: "", label: "Anywhere", href: href({ location: "" }) },
+    ...LOCATIONS.map((l) => ({ key: l, label: LOCATION_SHORT[l], href: href({ location: l }) })),
+  ];
+
+  const place = [show.venue, [show.city, show.region].filter(Boolean).join(", ")].filter(Boolean).join(" · ");
+  const copy = {
+    live: { ask: "Is this card at the show?", vendors: "Vendors on the floor", cards: "What’s here right now", lede: "Search every case on the floor, including what’s behind the table." },
+    upcoming: { ask: "Will this card be at the show?", vendors: "Who’s coming", cards: "What they’re bringing", lede: "Vendors are posting their cases before the doors open. See who’s coming and what they’re bringing." },
+    past: { ask: "Was this card at the show?", vendors: "Who was there", cards: "What was there", lede: "This show is over. The cases are kept as they were." },
+  }[phase];
+  const hiddenParams: Record<string, string> = {};
+  if (category) hiddenParams.category = category;
+  if (intent) hiddenParams.intent = intent;
+  if (location) hiddenParams.location = location;
+
+  const filterBar = (
+    <div className="space-y-2 md:space-y-3">
+      {categories.length > 1 && <ChipRow label="Category" chips={categoryChips} current={category} />}
+      <ChipRow label="Intent" chips={intentChips} current={intent ?? ""} />
+      <ChipRow label="Where" chips={locationChips} current={location ?? ""} />
+    </div>
+  );
+  const grid = (
+    <ul className="card-grid">
+      {entries.map((e) => (
+        <li key={e.show_card_id} className="flex min-w-0">
+          <CardTile
+            card={e}
+            location={e.location}
+            status={e.status}
+            vendor_name={e.vendor_name}
+            booth={e.booth}
+            href={`${base}/cards/${e.show_card_id}`}
+            className="flex-1"
+          />
+        </li>
+      ))}
+    </ul>
+  );
+  const pager = pages > 1 && (
+    <nav aria-label="Pages" className="mt-6 flex items-center justify-between gap-3">
+      {page > 1 ? (
+        <Button href={href({ page: page > 2 ? String(page - 1) : "" })} variant="secondary">Previous</Button>
+      ) : <span />}
+      <p className="text-center text-sm font-bold tabular-nums">
+        Page {page} of {pages}
+      </p>
+      {page < pages ? <Button href={href({ page: String(page + 1) })} variant="secondary">Next</Button> : <span />}
+    </nav>
+  );
+  const range = total > PAGE_SIZE ? `${((page - 1) * PAGE_SIZE + 1).toLocaleString("en-US")}–${Math.min(total, page * PAGE_SIZE).toLocaleString("en-US")} of ` : "";
+
+  return (
+    <>
+      <section className="felt">
+        <div className="page-x py-6 md:py-10">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <PhasePill phase={phase} className={phase === "live" ? "" : "ring-1 ring-white/30"} />
+            <p className="font-bold">{formatDateRange(show.starts_on, show.ends_on)}</p>
+          </div>
+          <h1 className="type-display mt-3 text-3xl wrap-break-word md:text-5xl">
+            {searching ? <Link href={base} className="underline-offset-4 hover:underline">{show.name}</Link> : show.name}
+          </h1>
+          {place && <p className="mt-2 text-lg text-on-felt">{place}</p>}
+          <p className="type-number mt-1 text-lg text-on-felt-muted">
+            {plural(show.vendor_count, "vendor")} · {plural(show.card_count, "card")}
+          </p>
+          {!searching && (
+            <p className="mt-3 max-w-2xl text-on-felt">{show.description || copy.lede}</p>
+          )}
+          <SearchForm
+            action={base}
+            label={copy.ask}
+            placeholder="Card, player, set, grade…"
+            defaultValue={q}
+            hidden={hiddenParams}
+            className="mt-5 max-w-2xl text-xl [&_label]:type-title"
+            // Remount on navigation so the box always shows the query that was run.
+            key={q}
+          />
+          {isOrganizer && (
+            <p className="mt-3">
+              <Link href={`${base}/edit`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">
+                You run this show: edit the details
+              </Link>
+            </p>
+          )}
+        </div>
+      </section>
+
+      <div className="page">
+        {searching ? (
+          <section aria-labelledby="results-title">
+            <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+              <h2 id="results-title" className="type-title text-xl md:text-2xl">
+                {total === 0 ? "No cards match" : q ? <>{plural(total, "card")} for “{q}”</> : plural(total, "card")}
+              </h2>
+              <Link href={base} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">
+                Clear {q && filtered ? "search and filters" : q ? "search" : "filters"}
+              </Link>
+            </div>
+            {filterBar}
+            <div className="mt-5">
+              {total === 0 ? (
+                <EmptyState
+                  title={q ? `Nobody has listed “${q}” at this show` : "No cards match these filters"}
+                  action={
+                    <>
+                      {filtered && q && <Button href={href({ category: "", intent: "", location: "" })}>Search without filters</Button>}
+                      {q && <Button href={`/search?q=${encodeURIComponent(q)}`} variant={filtered ? "secondary" : "primary"}>Search other shows</Button>}
+                      <Button href={base} variant="secondary">See every vendor</Button>
+                    </>
+                  }
+                >
+                  {q
+                    ? "Try fewer words, or just the name. Not every vendor lists every card, so it’s still worth asking at the table."
+                    : "Take a filter off to see more cards."}
+                </EmptyState>
+              ) : (
+                <>
+                  {range && <p className="mb-3 text-sm text-muted tabular-nums">Showing {range}{total.toLocaleString("en-US")}</p>}
+                  {grid}
+                  {pager}
+                </>
+              )}
+            </div>
+          </section>
+        ) : vendors.length === 0 ? (
+          <EmptyState
+            title={phase === "past" ? "No vendors posted a case for this show" : "No vendors have signed up yet"}
+            action={phase !== "past" && <Button href={`/my-shows/${show.slug}`}>Set up your case</Button>}
+          >
+            {phase === "past" ? "There’s nothing to browse here." : "Vending at this show? Be the first to post your case. Attendees will see it here."}
+          </EmptyState>
+        ) : (
+          <>
+            <section aria-labelledby="vendors-title">
+              <h2 id="vendors-title" className="type-title mb-3 text-xl md:text-2xl">{copy.vendors}</h2>
+              <ul className="panel-grid">
+                {vendors.map((v) => (
+                  <li key={v.id} className="flex">
+                    <VendorCard
+                      name={v.name}
+                      booth={v.booth}
+                      blurb={v.blurb || v.bio}
+                      card_count={v.card_count}
+                      floor_count={v.on_floor_count}
+                      href={`${base}/vendors/${v.id}`}
+                      className="flex-1"
+                    />
+                  </li>
+                ))}
+              </ul>
+            </section>
+
+            <section aria-labelledby="cards-title" className="mt-10 md:mt-14">
+              <h2 id="cards-title" className="type-title text-xl md:text-2xl">{copy.cards}</h2>
+              <p className="mt-1 mb-4 text-muted">
+                {plural(total, "card")} across {plural(vendors.length, "case")}. Each one shows the booth to walk to.
+              </p>
+              {total === 0 ? (
+                <EmptyState title="No cards posted yet">Vendors have signed up but haven’t filled their cases. Check back closer to the show.</EmptyState>
+              ) : (
+                <>
+                  {filterBar}
+                  <div className="mt-5">
+                    {grid}
+                    {pager}
+                  </div>
+                </>
+              )}
+            </section>
+          </>
+        )}
+
+        {phase !== "past" && (searching || vendors.length > 0) && (
+          <Panel className="mt-10 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 md:mt-14">
+            {registration ? (
+              <>
+                <p className="font-bold">You’re vending at this show{registration.booth ? `, booth ${registration.booth}` : ""}.</p>
+                <div className="flex flex-wrap gap-3">
+                  <Button href={`/my-shows/${show.slug}`}>Manage your case</Button>
+                  <Button href={`${base}/vendors/${registration.id}`} variant="secondary">See it as attendees do</Button>
+                </div>
+              </>
+            ) : (
+              <>
+                <p className="font-bold">Vending at this show?</p>
+                <Button href={`/my-shows/${show.slug}`} variant="secondary">Set up your case</Button>
+              </>
+            )}
+          </Panel>
+        )}
+      </div>
+    </>
+  );
+}

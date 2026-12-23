@@ -1,0 +1,151 @@
+import type { Metadata } from "next";
+import Form from "next/form";
+import { Button, EmptyState, Notice, PageHeader, Select, Tabs, type TabItem } from "@/components/ui";
+import { cx } from "@/components/cx";
+import { plural } from "@/components/format";
+import { SearchIcon } from "@/components/icons";
+import { requireUser } from "@/lib/auth";
+import { INTENTS, SOURCES, countCardsBySource, countMyCards, listLists, listMyCards, listMyShows, todayIso } from "@/lib/data";
+import { showPhase } from "@/lib/format";
+import { CollectionList, type CollectionCard } from "./_components/CollectionList";
+import { INTENT_OPTIONS, SOURCE_LABEL, oneOf, toId, type RouteProps } from "./_lib/options";
+
+export const metadata: Metadata = { title: "My cards" };
+
+const PAGE_SIZE = 100;
+const SAVED: Record<string, string> = {
+  added: "Card added to your collection.",
+  updated: "Card saved.",
+  deleted: "Card deleted.",
+};
+
+function first(v: string | string[] | undefined): string {
+  return (Array.isArray(v) ? v[0] : v) ?? "";
+}
+
+export default async function MyCardsPage({ searchParams }: RouteProps) {
+  const user = await requireUser("/cards");
+  const sp = await searchParams;
+  const q = first(sp.q).trim().slice(0, 200);
+  const intent = oneOf(first(sp.intent), INTENTS);
+  const source = oneOf(first(sp.source), SOURCES);
+  const lists = listLists(user.id);
+  const listId = lists.find((l) => l.id === toId(first(sp.list)))?.id;
+  const page = Math.max(1, toId(first(sp.page)) ?? 1);
+  const saved = SAVED[first(sp.saved)];
+
+  const bySource = countCardsBySource(user.id);
+  const total = Object.values(bySource).reduce((a, b) => a + (b ?? 0), 0);
+  const filters = { q, intent, source, listId };
+  const matching = countMyCards(user.id, filters);
+  const pages = Math.max(1, Math.ceil(matching / PAGE_SIZE));
+  const current = Math.min(page, pages);
+  const cards: CollectionCard[] = listMyCards(user.id, { ...filters, limit: PAGE_SIZE, offset: (current - 1) * PAGE_SIZE }).map((c) => ({
+    id: c.id, name: c.name, category: c.category, set_name: c.set_name, card_number: c.card_number, year: c.year,
+    variant: c.variant, condition: c.condition, grader: c.grader, grade: c.grade, quantity: c.quantity,
+    price_cents: c.price_cents, market_cents: c.market_cents, image_url: c.image_url, notes: c.notes, intent: c.intent,
+    sourceLabel: SOURCE_LABEL[c.source],
+  }));
+  const today = todayIso();
+  const shows = listMyShows(user.id)
+    .filter((s) => showPhase(s, today) !== "past")
+    .map((s) => ({ id: s.id, name: s.name }));
+
+  const href = (patch: Record<string, string | undefined>) => {
+    const next = new URLSearchParams();
+    const all = { q, intent, source, list: listId ? String(listId) : undefined, ...patch };
+    for (const [k, v] of Object.entries(all)) if (v) next.set(k, v);
+    const s = next.toString();
+    return s ? `/cards?${s}` : "/cards";
+  };
+  const tabs: TabItem[] = [
+    { key: "all", label: "All", href: href({ source: undefined }), count: total },
+    ...SOURCES.filter((s) => bySource[s]).map((s) => ({ key: s, label: SOURCE_LABEL[s], href: href({ source: s }), count: bySource[s] })),
+  ];
+  const filtered = Boolean(q || intent || source || listId);
+
+  return (
+    <div className="page">
+      <PageHeader
+        title="My cards"
+        subtitle="Your whole collection, kept here between shows. Import it once, then pick what goes in the case for each show."
+        actions={
+          <>
+            <Button href="/cards/import">Import cards</Button>
+            <Button href="/cards/new" variant="secondary">Add one by hand</Button>
+            <Button href="/cards/lists" variant="secondary">Lists{lists.length ? ` (${lists.length})` : ""}</Button>
+          </>
+        }
+      />
+      {saved && <Notice tone="success" className="mb-4">{saved}</Notice>}
+
+      {total === 0 ? (
+        <EmptyState
+          title="No cards here yet"
+          action={
+            <>
+              <Button href="/cards/import">Import your collection</Button>
+              <Button href="/cards/new" variant="secondary">Add a card by hand</Button>
+            </>
+          }
+        >
+          Bring your collection over from Collectr, Alt, Card Ladder, Rare Candy or any spreadsheet. You do it once and it stays here for every show.
+        </EmptyState>
+      ) : (
+        <>
+          <Tabs items={tabs} current={source ?? "all"} label="Where the cards came from" />
+          <Form action="/cards" className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-[minmax(0,1fr)_13rem_13rem_auto] md:items-end">
+            {source && <input type="hidden" name="source" value={source} />}
+            <div className="col-span-2 min-w-0 md:col-span-1">
+              <label htmlFor="cards-q" className="mb-1.5 block text-sm font-bold">Search your cards</label>
+              <div className="relative">
+                <SearchIcon className="pointer-events-none absolute top-1/2 left-3.5 size-5 -translate-y-1/2 text-muted" />
+                <input
+                  id="cards-q" type="search" name="q" defaultValue={q} placeholder="Name, set, number or grade" enterKeyHint="search" autoComplete="off"
+                  className="h-12 w-full rounded-lg border-2 border-line-strong bg-surface pr-3 pl-11 text-base text-ink placeholder:text-muted hover:border-ink"
+                />
+              </div>
+            </div>
+            <Select
+              label="Marked as" name="intent" defaultValue={intent ?? ""} key={`i-${intent ?? ""}`}
+              options={[{ value: "", label: "Anything" }, ...INTENT_OPTIONS.map((o) => ({ value: o.value, label: o.label }))]}
+            />
+            <Select
+              label="In list" name="list" defaultValue={listId ? String(listId) : ""} key={`l-${listId ?? ""}`}
+              options={[{ value: "", label: "Any list" }, ...lists.map((l) => ({ value: String(l.id), label: `${l.name} (${l.card_count})` }))]}
+            />
+            <div className="col-span-2 flex gap-2 md:col-span-1">
+              <Button type="submit" variant="secondary" className="flex-1 md:flex-none">Filter</Button>
+              {filtered && <Button href="/cards" variant="ghost">Clear</Button>}
+            </div>
+          </Form>
+
+          <p className="mt-5 mb-2 text-sm text-muted" aria-live="polite">
+            {filtered ? `${plural(matching, "card")} of ${total.toLocaleString("en-US")} match` : plural(total, "card")}
+            {pages > 1 && `, page ${current} of ${pages}`}
+          </p>
+
+          {cards.length === 0 ? (
+            <EmptyState title="No cards match" action={<Button href="/cards" variant="secondary">Show all cards</Button>}>
+              Try fewer words, or clear the filters.
+            </EmptyState>
+          ) : (
+            <CollectionList cards={cards} lists={lists.map((l) => ({ id: l.id, name: l.name }))} shows={shows} />
+          )}
+
+          {pages > 1 && (
+            <nav aria-label="Pages" className="mt-5 flex items-center justify-between gap-3">
+              <Button href={href({ page: String(current - 1) })} variant="secondary" aria-disabled={current <= 1} className={cx(current <= 1 && "pointer-events-none opacity-40")} tabIndex={current <= 1 ? -1 : undefined}>
+                Previous
+              </Button>
+              <span className="text-sm text-muted">Page {current} of {pages}</span>
+              <Button href={href({ page: String(current + 1) })} variant="secondary" aria-disabled={current >= pages} className={cx(current >= pages && "pointer-events-none opacity-40")} tabIndex={current >= pages ? -1 : undefined}>
+                Next
+              </Button>
+            </nav>
+          )}
+        </>
+      )}
+    </div>
+  );
+}

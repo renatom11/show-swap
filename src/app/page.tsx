@@ -5,7 +5,11 @@ import { CardTile, type CardTileProps } from "@/components/CardTile";
 import { DisplayCase } from "@/components/DisplayCase";
 import { PriceSticker } from "@/components/PriceSticker";
 import { SearchForm } from "@/components/SearchForm";
+import { ShowCard } from "@/components/ShowCard";
 import { Button } from "@/components/ui";
+import { getCurrentUser } from "@/lib/auth";
+import { listShows } from "@/lib/data";
+import { showPhase, todayIso } from "@/lib/format";
 
 const blank = { condition: "", image_url: "", variant: "", card_number: "", grader: "", grade: "", price_cents: null };
 
@@ -50,7 +54,10 @@ function Audience({ title, children, action }: { title: string; children: ReactN
   );
 }
 
-export default function Home() {
+export default async function Home() {
+  const user = await getCurrentUser();
+  const today = todayIso();
+  const shows = listShows({ upcoming: true, today }).slice(0, 4);
   return (
     <>
       <section className="felt overflow-hidden">
@@ -82,6 +89,21 @@ export default function Home() {
       </section>
 
       <div className="page">
+        {shows.length > 0 && (
+          <section className="mb-12 md:mb-16" aria-labelledby="home-shows">
+            <div className="mb-4 flex flex-wrap items-end justify-between gap-x-6 gap-y-1">
+              <h2 id="home-shows" className="type-display text-3xl md:text-4xl">Shows on ShowSwap</h2>
+              <Link href="/shows" className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">See all shows</Link>
+            </div>
+            <ul className="panel-grid">
+              {shows.map((s) => (
+                <li key={s.id} className="flex">
+                  <ShowCard show={s} phase={showPhase(s, today)} vendor_count={s.vendor_count} card_count={s.card_count} href={`/shows/${s.slug}`} className="flex-1" />
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
         <h2 className="type-display max-w-3xl text-3xl md:text-4xl">Know where a card is before you cross the hall</h2>
         <p className="mt-3 mb-6 max-w-2xl text-lg text-muted">Vendors mark every card, so you know whether to walk over, ask, or send a message.</p>
         <DisplayCase title="Example case" booth="B14">
@@ -100,13 +122,13 @@ export default function Home() {
             <p>Search a card and see which booth has it. Reserve it and tell the vendor when you’re coming by.</p>
             <p>Got something to trade? Message them first and bring it with you.</p>
           </Audience>
-          <Audience title="Working a booth" action={<Button href="/signup">Set up your case</Button>}>
+          <Audience title="Working a booth" action={<Button href={user ? "/my-shows" : "/signup?next=/my-shows"}>Set up your case</Button>}>
             <p>
               Bring your collection over from <b>Collectr</b>, <b>Alt</b>, <b>Card Ladder</b> or <b>Rare Candy</b>. Import it once and it’s there for every show.
             </p>
             <p>Pick what’s coming, set what’s for sale and what’s PC, and publish your case. Mark cards sold as they go.</p>
           </Audience>
-          <Audience title="Running a show" action={<><Button href="/signup">List your show</Button><Button href="/shows" variant="secondary">See shows</Button></>}>
+          <Audience title="Running a show" action={<><Button href={user ? "/shows/new" : "/signup?next=/shows/new"}>List your show</Button><Button href="/shows" variant="secondary">See shows</Button></>}>
             <p>Opt your show in and vendors sign up with their booth numbers. You get a page you can advertise that says which cards will be there.</p>
           </Audience>
         </div>

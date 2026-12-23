@@ -1,0 +1,277 @@
+"use client";
+
+import Link from "next/link";
+import { useOptimistic, useState, useTransition } from "react";
+import { LocationDot } from "@/components/badges";
+import { CardRow, type CardTileData } from "@/components/CardTile";
+import { cx } from "@/components/cx";
+import { plural } from "@/components/format";
+import { Button, Checkbox, Notice } from "@/components/ui";
+import type { CardLocation, ShowCardStatus } from "@/lib/types";
+import { LOCATION_OPTIONS, STATUS_OPTIONS, type ActionResult } from "../../cards/_lib/options";
+import { bulkCaseAction, removeFromCaseAction, setCardAction } from "../actions";
+
+export type CaseItem = CardTileData & {
+  show_card_id: number;
+  card_id: number;
+  location: CardLocation;
+  status: ShowCardStatus;
+};
+
+export interface CaseManagerProps {
+  entries: CaseItem[];
+  showSlug: string;
+}
+
+interface Change {
+  ids: number[];
+  location?: CardLocation;
+  status?: ShowCardStatus;
+  remove?: boolean;
+}
+
+function applyChange(items: CaseItem[], change: Change): CaseItem[] {
+  const ids = new Set(change.ids);
+  if (change.remove) return items.filter((i) => !ids.has(i.show_card_id));
+  return items.map((i) =>
+    ids.has(i.show_card_id) ? { ...i, location: change.location ?? i.location, status: change.status ?? i.status } : i,
+  );
+}
+
+const STATUS_ON: Record<ShowCardStatus, string> = {
+  available: "border-primary bg-primary text-on-primary",
+  reserved: "border-reserved-fg bg-reserved-bg text-reserved-fg",
+  sold: "border-sold-fg bg-sold-bg text-sold-fg",
+  traded: "border-sold-fg bg-sold-bg text-sold-fg",
+};
+
+interface SegmentedProps<T extends string> {
+  label: string;
+  options: { value: T; label: string }[];
+  /** Leave out for a row of plain action buttons (bulk bar). */
+  value?: T;
+  onPick: (value: T) => void;
+  onClass?: (value: T) => string;
+  disabled?: boolean;
+}
+/** Big joined buttons: one tap, no menu. Each is at least 48px tall. */
+function Segmented<T extends string>({ label, options, value, onPick, onClass, disabled }: SegmentedProps<T>) {
+  return (
+    <div role="group" aria-label={label} className="flex min-w-0 overflow-hidden rounded-lg border-2 border-line-strong bg-surface">
+      {options.map((o, i) => {
+        const on = value === o.value;
+        return (
+          <button
+            key={o.value} type="button" aria-pressed={value === undefined ? undefined : on} disabled={disabled}
+            onClick={() => { if (!on) onPick(o.value); }}
+            className={cx(
+              "min-h-12 min-w-0 flex-1 touch-manipulation px-1 text-sm leading-tight font-bold -outline-offset-3 select-none disabled:opacity-55",
+              i > 0 && "border-l-2 border-line-strong",
+              on ? (onClass?.(o.value) ?? "bg-ink text-bg") : "text-ink hover:bg-sunken active:bg-sunken",
+            )}
+          >
+            {o.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+const WHERE = LOCATION_OPTIONS.map((o) => ({ value: o.value, label: o.short }));
+const OFFLINE: ActionResult = { ok: false, message: "Could not reach ShowSwap, so that change was not saved. Check your connection and try again." };
+
+export function CaseManager({ entries, showSlug }: CaseManagerProps) {
+  // Taps show at once; the server's answer (fresh `entries`) replaces them, or they roll back if it fails.
+  const [items, applyOptimistic] = useOptimistic(entries, applyChange);
+  const [pending, startTransition] = useTransition();
+  const [error, setError] = useState("");
+  const [done, setDone] = useState("");
+  const [picked, setPicked] = useState<Set<number>>(new Set());
+  const [query, setQuery] = useState("");
+  const [hideGone, setHideGone] = useState(false);
+  const [confirmRemove, setConfirmRemove] = useState(false);
+
+  const act = (change: Change, call: () => Promise<ActionResult>, bulk = false) =>
+    startTransition(async () => {
+      applyOptimistic(change);
+      let r: ActionResult;
+      try {
+        r = await call();
+      } catch {
+        r = OFFLINE;
+      }
+      setError(r.ok ? "" : r.message);
+      setDone(r.ok && bulk ? r.message : "");
+      if (r.ok && bulk) { setPicked(new Set()); setConfirmRemove(false); }
+    });
+
+  const count = (test: (i: CaseItem) => boolean) => items.filter(test).length;
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const visible = items.filter((i) => {
+    if (hideGone && (i.status === "sold" || i.status === "traded")) return false;
+    if (!words.length) return true;
+    const hay = `${i.name} ${i.set_name} ${i.card_number} ${i.year ?? ""} ${i.variant} ${i.grader} ${i.grade} ${i.grader}${i.grade} ${i.category}`.toLowerCase();
+    return words.every((w) => hay.includes(w));
+  });
+  const selected = items.filter((i) => picked.has(i.show_card_id)).map((i) => i.show_card_id);
+  const toggle = (ids: number[], on: boolean) =>
+    setPicked((prev) => {
+      const next = new Set(prev);
+      for (const id of ids) if (on) next.add(id); else next.delete(id);
+      return next;
+    });
+
+  return (
+    <div>
+      <dl className="grid grid-cols-3 gap-2 text-center">
+        {LOCATION_OPTIONS.map((o) => (
+          <div key={o.value} className="rounded-xl border border-line bg-surface px-1 py-2.5">
+            <dt className="text-xs leading-tight font-bold text-muted md:text-sm">
+              <LocationDot location={o.value} className="mr-1 inline-block size-3 align-[-0.1em] text-ink" />{o.label}
+            </dt>
+            <dd className="type-number text-2xl leading-8">{count((i) => i.location === o.value)}</dd>
+          </div>
+        ))}
+      </dl>
+      <dl className="mt-2 grid grid-cols-4 gap-2 text-center">
+        {STATUS_OPTIONS.map((o) => (
+          <div key={o.value} className="rounded-xl border border-line bg-surface px-1 py-2">
+            <dt className="text-xs leading-tight font-bold text-muted md:text-sm">{o.label}</dt>
+            <dd className="type-number text-xl leading-7">{count((i) => i.status === o.value)}</dd>
+          </div>
+        ))}
+      </dl>
+
+      <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-1">
+        <div className="min-w-0 flex-1 basis-56">
+          <label htmlFor="case-find" className="sr-only">Find a card in your case</label>
+          <input
+            id="case-find" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find a card in your case"
+            autoComplete="off" enterKeyHint="search"
+            className="h-12 w-full rounded-lg border-2 border-line-strong bg-surface px-3 text-base text-ink placeholder:text-muted hover:border-ink"
+          />
+        </div>
+        <Checkbox label="Hide sold and traded" checked={hideGone} onChange={(e) => setHideGone(e.target.checked)} />
+      </div>
+      <p className="sr-only" aria-live="polite">{pending ? "Saving" : ""}</p>
+
+      {visible.length === 0 && (
+        <p className="mt-6 rounded-xl border-2 border-dashed border-line-strong px-4 py-8 text-center text-muted">No card in your case matches.</p>
+      )}
+
+      {LOCATION_OPTIONS.map((group) => {
+        const cards = visible
+          .filter((i) => i.location === group.value)
+          .sort((a, b) => a.name.localeCompare(b.name, "en", { sensitivity: "base" }) || a.show_card_id - b.show_card_id);
+        if (cards.length === 0 && visible.length === 0) return null;
+        const ids = cards.map((c) => c.show_card_id);
+        const allOn = ids.length > 0 && ids.every((id) => picked.has(id));
+        return (
+          <section key={group.value} aria-labelledby={`loc-${group.value}`} className="mt-6">
+            <div className="flex items-end justify-between gap-3 border-b-2 border-ink pb-1.5">
+              <div className="min-w-0">
+                <h2 id={`loc-${group.value}`} className="type-title flex items-center gap-2 text-xl">
+                  <LocationDot location={group.value} className="size-4" />
+                  {group.label}
+                  <span className="type-number rounded bg-sunken px-1.5 text-base">{cards.length}</span>
+                </h2>
+                <p className="text-sm text-muted">{group.hint}</p>
+              </div>
+              {cards.length > 1 && (
+                <label className="flex min-h-11 shrink-0 cursor-pointer items-center gap-2 text-sm font-bold">
+                  <input type="checkbox" className="size-5 accent-primary" checked={allOn} onChange={() => toggle(ids, !allOn)} />
+                  All
+                </label>
+              )}
+            </div>
+            {cards.length === 0 ? (
+              <p className="py-4 text-sm text-muted">Nothing here.</p>
+            ) : (
+              <ul className="mt-3 space-y-3">
+                {cards.map((card) => (
+                  <li
+                    key={card.show_card_id}
+                    className={cx("overflow-hidden rounded-xl border bg-surface", picked.has(card.show_card_id) ? "border-ink ring-2 ring-ink" : "border-line")}
+                  >
+                    <CardRow
+                      card={card}
+                      status={card.status}
+                      leading={
+                        <label className="-m-2 flex size-11 cursor-pointer items-center justify-center">
+                          <input
+                            type="checkbox" className="size-5 accent-primary" aria-label={`Select ${card.name}`}
+                            checked={picked.has(card.show_card_id)} onChange={(e) => toggle([card.show_card_id], e.target.checked)}
+                          />
+                        </label>
+                      }
+                    />
+                    <div className="grid gap-2 px-3 pb-3 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] md:gap-3 md:px-4">
+                      <Segmented
+                        label={`Where ${card.name} is`} options={WHERE} value={card.location}
+                        onPick={(location) => act({ ids: [card.show_card_id], location }, () => setCardAction(card.show_card_id, { location }))}
+                      />
+                      <Segmented
+                        label={`Status of ${card.name}`} options={STATUS_OPTIONS} value={card.status} onClass={(s) => STATUS_ON[s]}
+                        onPick={(status) => act({ ids: [card.show_card_id], status }, () => setCardAction(card.show_card_id, { status }))}
+                      />
+                    </div>
+                    <div className="flex flex-wrap items-center gap-x-5 border-t border-line px-3 text-sm md:px-4">
+                      <Link href={`/shows/${showSlug}/cards/${card.show_card_id}`} className="flex min-h-11 items-center font-bold underline decoration-line-strong decoration-2 underline-offset-4 hover:decoration-ink">
+                        Public page
+                      </Link>
+                      <Link href={`/cards/${card.card_id}`} className="flex min-h-11 items-center font-bold underline decoration-line-strong decoration-2 underline-offset-4 hover:decoration-ink">
+                        Edit price
+                      </Link>
+                      <button
+                        type="button" className="ml-auto flex min-h-11 items-center font-bold text-danger-text underline decoration-2 underline-offset-4"
+                        aria-label={`Take ${card.name} out of the case`}
+                        onClick={() => act({ ids: [card.show_card_id], remove: true }, () => removeFromCaseAction([card.show_card_id]))}
+                      >
+                        Take out
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        );
+      })}
+
+      {(selected.length > 0 || error || done) && (
+        <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 mt-4 space-y-2 md:bottom-4">
+          {(error || done) && (
+            <Notice tone={error ? "error" : "success"} className="flex items-center justify-between gap-3 shadow-case">
+              <span>{error || done}</span>
+              <button type="button" className="shrink-0 underline underline-offset-4" onClick={() => { setError(""); setDone(""); }}>Dismiss</button>
+            </Notice>
+          )}
+          {selected.length > 0 && (
+            <section aria-label="Actions for selected cards" className="space-y-2 rounded-xl border-2 border-ink bg-surface p-3 shadow-case">
+              <div className="flex items-center justify-between gap-3">
+                <p className="font-bold">{plural(selected.length, "card")} selected</p>
+                <button type="button" className="min-h-8 text-sm underline underline-offset-4" onClick={() => { setPicked(new Set()); setConfirmRemove(false); }}>Clear</button>
+              </div>
+              {confirmRemove ? (
+                <div>
+                  <p className="text-sm">Take {plural(selected.length, "card")} out of this show’s case? Holds on them are dropped. The cards stay in your collection.</p>
+                  <div className="mt-2 flex gap-2">
+                    <Button size="sm" variant="danger" onClick={() => act({ ids: selected, remove: true }, () => removeFromCaseAction(selected), true)}>Take them out</Button>
+                    <Button size="sm" variant="secondary" onClick={() => setConfirmRemove(false)}>Keep them</Button>
+                  </div>
+                </div>
+              ) : (
+                <div className="grid gap-2 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)_auto]">
+                  <Segmented label="Move selected cards to" options={WHERE} onPick={(location) => act({ ids: selected, location }, () => bulkCaseAction(selected, { location }), true)} />
+                  <Segmented label="Mark selected cards as" options={STATUS_OPTIONS} onPick={(status) => act({ ids: selected, status }, () => bulkCaseAction(selected, { status }), true)} />
+                  <Button size="sm" variant="secondary" className="min-h-12!" onClick={() => setConfirmRemove(true)}>Take out</Button>
+                </div>
+              )}
+            </section>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

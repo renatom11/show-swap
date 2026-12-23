@@ -6,7 +6,7 @@ import {
   confirmReservation, countMyCards, countShowSearch, createCard, createList, createShow, declineReservation, deleteCard,
   deleteList, getCard, getCase, getCaseEntry, getList, getOrCreateThread, getShowBySlug, getThread, getVendorCase,
   leaveShow, listForRequester, listForVendor, listLists, listMyCards, listShows, listThreads, listVendors,
-  pendingCountForVendor, registerForShow, removeFromCase, renameList, requestReservation, saveImport, searchAllShows,
+  pendingCountForVendor, registerForShow, removeFromCase, renameList, requestReservation, getReservation, saveImport, searchAllShows,
   searchShow, sendMessage, setLocation, setStatus, tokenize, unreadCount, updateCard, updateRegistration, updateShow,
 } from "@/lib/data";
 import { freshDb, imported, makeUser } from "./testkit";
@@ -328,11 +328,11 @@ describe("reservations", () => {
     expect(status()).toBe("available");
     expect(() => declineReservation(vendor.id, r2.id)).toThrow(ValidationError);
 
-    // Declining a pending request never touches the card's status.
+    // Selling the card declines whatever requests are still open on it.
     const r3 = requestReservation(fan.id, showCardId);
     setStatus(vendor.id, showCardId, "sold");
+    expect(getReservation(r3.id)?.status).toBe("declined");
     expect(() => confirmReservation(vendor.id, r3.id)).toThrow(ValidationError);
-    declineReservation(vendor.id, r3.id);
     expect(status()).toBe("sold");
     expect(listForVendor(vendor.id, { status: "declined" })).toHaveLength(2);
   });

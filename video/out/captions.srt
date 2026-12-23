@@ -1,0 +1,116 @@
+1
+00:00:00,600 --> 00:00:01,784
+Picture a card show.
+
+2
+00:00:02,064 --> 00:00:05,212
+Rows of tables, and on every table, a glass case.
+
+3
+00:00:05,492 --> 00:00:07,468
+That case holds maybe six cards.
+
+4
+00:00:07,748 --> 00:00:09,790
+The vendor behind it owns hundreds.
+
+5
+00:00:10,070 --> 00:00:13,030
+The best ones are in a box under the table, or at home.
+
+6
+00:00:14,233 --> 00:00:18,357
+So if you're hunting for one card, you walk the floor and ask, booth by booth.
+
+7
+00:00:18,637 --> 00:00:19,826
+Do you have this holo?
+
+8
+00:00:20,106 --> 00:00:21,545
+Vendors hear that all day.
+
+9
+00:00:21,825 --> 00:00:24,937
+Often the honest answer is: yes, but it's not out.
+
+10
+00:00:25,626 --> 00:00:26,546
+Here's the thing.
+
+11
+00:00:26,826 --> 00:00:33,096
+Most vendors already keep their whole collection in an app, like Collectr, Alt, Card Ladder or Rare Candy.
+
+12
+00:00:33,376 --> 00:00:34,686
+They typed it in once.
+
+13
+00:00:35,358 --> 00:00:36,724
+ShowSwap starts there.
+
+14
+00:00:37,004 --> 00:00:38,044
+A show opts in.
+
+15
+00:00:38,324 --> 00:00:42,623
+You export your collection from the app you already use, and import it one time.
+
+16
+00:00:42,903 --> 00:00:44,695
+It stays with you from show to show.
+
+17
+00:00:45,391 --> 00:00:49,547
+For each show, you curate a virtual display case and add your booth number.
+
+18
+00:00:49,827 --> 00:00:54,315
+Every card says where it is: on the floor, behind the case, or not at the show.
+
+19
+00:00:55,024 --> 00:01:00,875
+And every card says what it's there for: for sale, for trade, or PC, your personal collection.
+
+20
+00:01:01,155 --> 00:01:04,321
+Not for sale, but come talk to me, and I'll show it to you.
+
+21
+00:01:05,023 --> 00:01:08,636
+Before the show, attendees can see who's coming and what they're bringing.
+
+22
+00:01:08,916 --> 00:01:10,936
+At the show, anyone can search a card.
+
+23
+00:01:11,216 --> 00:01:13,395
+Charizard, Base Set, PSA 9.
+
+24
+00:01:13,675 --> 00:01:15,218
+And get an answer: yes.
+
+25
+00:01:15,498 --> 00:01:17,604
+Booth B14, behind the case.
+
+26
+00:01:18,287 --> 00:01:23,800
+You can reserve it, so the vendor knows you're coming Saturday around two, or message them about a trade.
+
+27
+00:01:24,080 --> 00:01:29,168
+When a card is reserved, sold or traded, the vendor marks it, and the case stays current.
+
+28
+00:01:29,853 --> 00:01:32,438
+The display case shows what fits under glass.
+
+29
+00:01:32,718 --> 00:01:35,340
+ShowSwap shows everything that's really at the show.
+

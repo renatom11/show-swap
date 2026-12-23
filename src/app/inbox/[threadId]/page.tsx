@@ -1,0 +1,145 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { cache } from "react";
+import { parseId } from "@/app/reservations/_lib/forms";
+import { reservationState } from "@/app/reservations/_lib/state";
+import { LocationBadge, StatusBadge } from "@/components/badges";
+import { BoothTag } from "@/components/BoothTag";
+import { CardFace } from "@/components/CardFace";
+import { cx } from "@/components/cx";
+import { PriceSticker } from "@/components/PriceSticker";
+import { Badge } from "@/components/ui";
+import { getCurrentUser, requireUser } from "@/lib/auth";
+import {
+  getCaseEntry, getRegistration, getThread, listForRequester, listForVendor, MAX_MESSAGE_LENGTH, NotAllowedError, NotFoundError,
+  unreadCount, type ThreadSummary,
+} from "@/lib/data";
+import type { Message } from "@/lib/types";
+import { AutoRefresh } from "../_components/AutoRefresh";
+import { timeAgo } from "../_lib/time";
+import { Composer } from "./_components/Composer";
+import { ScrollToLatest } from "./_components/ScrollToLatest";
+
+/** Null when the thread does not exist or is not yours: the page must not tell the two apart. Marks it read. */
+const load = cache((userId: number, threadId: string) => {
+  const id = parseId(threadId);
+  if (id === null) return null;
+  try {
+    const before = unreadCount(userId);
+    const found = getThread(userId, id);
+    return { ...found, justRead: unreadCount(userId) < before };
+  } catch (err) {
+    if (err instanceof NotFoundError || err instanceof NotAllowedError) return null;
+    throw err;
+  }
+});
+
+export async function generateMetadata({ params }: PageProps<"/inbox/[threadId]">): Promise<Metadata> {
+  const { threadId } = await params;
+  const user = await getCurrentUser();
+  const found = user && load(user.id, threadId);
+  if (!found) return { title: "Conversation" };
+  const { thread } = found;
+  return { title: thread.card_name ? `${thread.other_name}: ${thread.card_name}` : `Messages with ${thread.other_name}` };
+}
+
+export default async function ThreadPage({ params }: PageProps<"/inbox/[threadId]">) {
+  const { threadId } = await params;
+  const user = await requireUser(`/inbox/${threadId}`);
+  const found = load(user.id, threadId);
+  if (!found) notFound();
+  const { thread, messages, justRead } = found;
+  const last = messages.at(-1);
+
+  return (
+    <div className="mx-auto flex w-full max-w-3xl flex-col">
+      <header className="sticky top-15 z-20 border-b border-line bg-surface px-4 pt-1 pb-3 md:rounded-b-xl md:border-x">
+        <div className="flex items-center gap-3">
+          <Link href="/inbox" className="flex min-h-11 items-center font-bold underline decoration-line-strong decoration-2 underline-offset-4 hover:decoration-ink">Inbox</Link>
+          <h1 className="type-title min-w-0 truncate text-xl">{thread.other_name}</h1>
+        </div>
+        <Context thread={thread} me={user.id} />
+      </header>
+
+      <div role="log" aria-label={`Messages with ${thread.other_name}`} className="px-4 pt-5 pb-2">
+        {messages.length === 0 && (
+          <p className="py-10 text-center text-muted">
+            No messages yet. Ask about the price, a trade, or a good time to come by.
+          </p>
+        )}
+        <ol>
+          {messages.map((m, i) => (
+            <Bubble key={m.id} message={m} mine={m.sender_id === user.id} otherName={thread.other_name} endsRun={messages[i + 1]?.sender_id !== m.sender_id} />
+          ))}
+        </ol>
+        <ScrollToLatest lastId={last?.id ?? 0} lastIsMine={last?.sender_id === user.id} />
+      </div>
+
+      <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-20 border-t border-line bg-bg px-4 py-3 md:bottom-0">
+        <Composer threadId={thread.id} otherName={thread.other_name} maxLength={MAX_MESSAGE_LENGTH} />
+      </div>
+      <AutoRefresh everyMs={4000} now={justRead} />
+    </div>
+  );
+}
+
+function Bubble({ message: m, mine, otherName, endsRun }: { message: Message; mine: boolean; otherName: string; endsRun: boolean }) {
+  return (
+    <li className={cx("flex flex-col", mine ? "items-end" : "items-start", endsRun ? "mb-4" : "mb-1.5")}>
+      <div className={cx("max-w-[85%] rounded-2xl px-3.5 py-2.5 md:max-w-[75%]", mine ? "rounded-br-sm bg-primary text-on-primary" : "rounded-bl-sm border border-line bg-surface")}>
+        <span className="sr-only">{mine ? "You" : otherName}: </span>
+        <p className="whitespace-pre-wrap wrap-anywhere">{m.body}</p>
+      </div>
+      {endsRun && <time dateTime={m.created_at} className="mt-1 px-1 text-sm text-muted">{timeAgo(m.created_at)}</time>}
+    </li>
+  );
+}
+
+/** What the conversation is about: the card and any reservation on it, or the vendor's case at the show. */
+function Context({ thread, me }: { thread: ThreadSummary; me: number }) {
+  const entry = thread.show_card_id === null ? null : getCaseEntry(thread.show_card_id);
+  if (entry && thread.show_slug) {
+    const reservations = thread.i_am_vendor ? listForVendor(me, { showId: entry.show_id }) : listForRequester(me, { showId: entry.show_id });
+    // Open ones come first in the list, so this is the one that matters now.
+    const r = reservations.find((x) => x.show_card_id === entry.show_card_id && x.requester_id === thread.starter_id);
+    const state = r && reservationState(r, thread.i_am_vendor ? "vendor" : "requester");
+    const gone = entry.status !== "available";
+    return (
+      <>
+        <Link href={`/shows/${thread.show_slug}/cards/${entry.show_card_id}`} className="-mx-2 flex items-center gap-3 rounded-lg px-2 py-1.5 hover:bg-sunken">
+          <span className="w-10 shrink-0"><CardFace card={entry} compact /></span>
+          <span className="min-w-0 flex-1">
+            <span className="line-clamp-2 leading-snug font-bold">{thread.card_title}</span>
+            <span className="block truncate text-sm text-muted">{thread.show_name}</span>
+            <span className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1">
+              <BoothTag booth={entry.booth} />
+              {gone ? <StatusBadge status={entry.status} /> : <LocationBadge location={entry.location} />}
+            </span>
+          </span>
+          <PriceSticker cents={entry.price_cents} intent={entry.intent} size="sm" className="shrink-0 self-start" />
+        </Link>
+        {r && state && (
+          <Link
+            href={thread.i_am_vendor ? "/reservations?tab=requests" : "/reservations"}
+            className="-mx-2 mt-1 flex min-h-11 flex-wrap items-center gap-x-2 gap-y-1 rounded-lg px-2 py-1 text-sm hover:bg-sunken"
+          >
+            <Badge tone={state.tone}>{state.label}</Badge>
+            <span className="underline decoration-line-strong underline-offset-4 wrap-anywhere">Reservation{r.eta && `: ${r.eta}`}</span>
+          </Link>
+        )}
+      </>
+    );
+  }
+  if (!thread.show_slug || thread.show_id === null) return null;
+  const booth = getRegistration(thread.vendor_id, thread.show_id);
+  return (
+    <Link
+      href={booth ? `/shows/${thread.show_slug}/vendors/${booth.id}` : `/shows/${thread.show_slug}`}
+      className="flex min-h-11 w-fit max-w-full items-center gap-2.5"
+    >
+      {booth && <BoothTag booth={booth.booth} />}
+      <span className="truncate underline decoration-line-strong underline-offset-4">{thread.show_name}</span>
+    </Link>
+  );
+}

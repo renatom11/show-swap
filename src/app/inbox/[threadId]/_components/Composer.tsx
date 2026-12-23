@@ -1,0 +1,45 @@
+"use client";
+
+import { useActionState, type KeyboardEvent } from "react";
+import { Notice, SubmitButton, Textarea } from "@/components/ui";
+import { sendReply, type SendState } from "../actions";
+
+export interface ComposerProps {
+  threadId: number;
+  otherName: string;
+  maxLength: number;
+}
+export function Composer({ threadId, otherName, maxLength }: ComposerProps) {
+  const [state, action, pending] = useActionState<SendState, FormData>(sendReply, {});
+
+  // With a real keyboard Enter sends. On a phone it stays a line break, and the button sends.
+  function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
+    if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
+    if (!window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+    e.preventDefault();
+    if (!pending && e.currentTarget.value.trim()) e.currentTarget.form?.requestSubmit();
+  }
+
+  return (
+    <form action={action}>
+      <input type="hidden" name="threadId" value={threadId} />
+      {state.error && <Notice tone="error" className="mb-3">{state.error}</Notice>}
+      <div className="flex items-end gap-2">
+        <Textarea
+          aria-label={`Message to ${otherName}`}
+          name="body"
+          rows={2}
+          required
+          maxLength={maxLength}
+          readOnly={pending}
+          placeholder="Write a message"
+          defaultValue={state.body}
+          onKeyDown={onKeyDown}
+          className="flex-1"
+        />
+        <SubmitButton pendingLabel="Sending…">Send</SubmitButton>
+      </div>
+      <p className="mt-1 hidden text-sm text-muted pointer-fine:block">Enter sends. Shift+Enter starts a new line.</p>
+    </form>
+  );
+}

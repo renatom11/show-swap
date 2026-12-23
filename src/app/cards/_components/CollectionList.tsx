@@ -1,0 +1,254 @@
+"use client";
+
+import Link from "next/link";
+import { useState, useTransition } from "react";
+import { CardRow } from "@/components/CardTile";
+import { cx } from "@/components/cx";
+import { formatPrice, plural } from "@/components/format";
+import { Button, Input, Notice, Panel, Select } from "@/components/ui";
+import type { Card } from "@/lib/types";
+import { bulkAddToList, bulkAddToShow, bulkDelete, bulkIntent, quickEditCard } from "../actions";
+import { INTENT_OPTIONS, INTENT_SHORT, LOCATION_OPTIONS, moneyInput, type ActionResult } from "../_lib/options";
+
+export type CollectionCard = Pick<
+  Card,
+  | "id" | "name" | "category" | "set_name" | "card_number" | "year" | "variant" | "condition" | "grader" | "grade"
+  | "quantity" | "price_cents" | "market_cents" | "image_url" | "notes" | "intent"
+> & { sourceLabel: string };
+
+export interface CollectionListProps {
+  cards: CollectionCard[];
+  lists: { id: number; name: string }[];
+  /** Shows the vendor is registered for that have not ended. */
+  shows: { id: number; name: string }[];
+}
+
+type Mode = "intent" | "list" | "show" | "delete" | null;
+
+export function CollectionList({ cards, lists, shows }: CollectionListProps) {
+  const [picked, setPicked] = useState<Set<number>>(new Set());
+  const [editing, setEditing] = useState<number | null>(null);
+  const [mode, setMode] = useState<Mode>(null);
+  const [result, setResult] = useState<ActionResult | null>(null);
+  const [pending, start] = useTransition();
+  const [listChoice, setListChoice] = useState(lists[0] ? String(lists[0].id) : "new");
+  const [listName, setListName] = useState("");
+  const [showChoice, setShowChoice] = useState(shows[0] ? String(shows[0].id) : "");
+  const [location, setLocation] = useState("on_floor");
+
+  // Cards that left the page (filter, delete) drop out of the selection.
+  const selected = cards.filter((c) => picked.has(c.id)).map((c) => c.id);
+  const allPicked = selected.length === cards.length && cards.length > 0;
+
+  const toggle = (id: number) =>
+    setPicked((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+
+  const run = (fn: () => Promise<ActionResult>) =>
+    start(async () => {
+      let r: ActionResult;
+      try {
+        r = await fn();
+      } catch {
+        r = { ok: false, message: "Could not reach ShowSwap. Check your connection and try again." };
+      }
+      setResult(r);
+      if (r.ok) {
+        setPicked(new Set());
+        setMode(null);
+        setListName("");
+      }
+    });
+
+  return (
+    <div>
+      <Panel
+        padded={false}
+        title={
+          <label className="flex min-h-11 cursor-pointer items-center gap-3 text-base">
+            <input
+              type="checkbox" className="size-5 accent-primary" checked={allPicked}
+              onChange={() => setPicked(allPicked ? new Set() : new Set(cards.map((c) => c.id)))}
+            />
+            <span>{allPicked ? "Clear selection" : `Select all ${cards.length} on this page`}</span>
+          </label>
+        }
+      >
+        <ul className="divide-y divide-line">
+          {cards.map((card) => (
+            <li key={card.id} className={cx(picked.has(card.id) && "bg-sunken")}>
+              <CardRow
+                card={card}
+                leading={
+                  <label className="-m-2 flex size-11 cursor-pointer items-center justify-center">
+                    <input
+                      type="checkbox" className="size-5 accent-primary" aria-label={`Select ${card.name}`}
+                      checked={picked.has(card.id)} onChange={() => toggle(card.id)}
+                    />
+                  </label>
+                }
+                actions={
+                  <>
+                    <Button
+                      size="sm" variant="secondary" aria-expanded={editing === card.id}
+                      onClick={() => setEditing(editing === card.id ? null : card.id)}
+                    >
+                      {editing === card.id ? "Close" : "Price and status"}
+                    </Button>
+                    <Button size="sm" variant="ghost" href={`/cards/${card.id}`} aria-label={`Edit all details of ${card.name}`}>Edit</Button>
+                  </>
+                }
+              />
+              {editing !== card.id && (
+                <p className="-mt-1 pr-3 pb-3 pl-28 text-sm text-muted md:pr-4 md:pl-[7.25rem]">
+                  {[
+                    card.quantity !== 1 && `Qty ${card.quantity}`,
+                    card.market_cents !== null && `Market ${formatPrice(card.market_cents)}`,
+                    card.sourceLabel,
+                  ].filter(Boolean).join(" · ")}
+                  {card.notes && <span className="mt-0.5 line-clamp-2 block text-ink">Note: {card.notes}</span>}
+                </p>
+              )}
+              {editing === card.id && (
+                <QuickEdit card={card} onDone={(r) => { setResult(r); if (r.ok) setEditing(null); }} />
+              )}
+            </li>
+          ))}
+        </ul>
+      </Panel>
+
+      {(selected.length > 0 || result) && (
+        <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 mt-4 space-y-2 md:bottom-4">
+          {result && (
+            <Notice tone={result.ok ? "success" : "error"} className="flex items-center justify-between gap-3 shadow-case">
+              <span>{result.message}</span>
+              <button type="button" className="shrink-0 underline underline-offset-4" onClick={() => setResult(null)}>Dismiss</button>
+            </Notice>
+          )}
+          {selected.length > 0 && (
+            <section aria-label="Actions for selected cards" className="rounded-xl border-2 border-ink bg-surface p-3 shadow-case">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                <p className="font-bold">{plural(selected.length, "card")} selected</p>
+                <button type="button" className="text-sm underline underline-offset-4" onClick={() => { setPicked(new Set()); setMode(null); }}>
+                  Clear
+                </button>
+                <div className="grid w-full grid-cols-4 gap-2 md:ml-auto md:flex md:w-auto">
+                  {([["intent", "Mark as"], ["list", "To list"], ["show", "To show"], ["delete", "Delete"]] as const).map(([m, label]) => (
+                    <Button
+                      key={m} size="sm" variant={mode === m ? "primary" : "secondary"} aria-expanded={mode === m} className="px-1.5! md:px-3!"
+                      onClick={() => setMode(mode === m ? null : m)}
+                    >
+                      {label}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+
+              {mode === "intent" && (
+                <div className="mt-3 grid grid-cols-2 gap-2 border-t border-line pt-3 md:grid-cols-4">
+                  {INTENT_OPTIONS.map((o) => (
+                    <Button key={o.value} size="sm" variant="secondary" disabled={pending} onClick={() => run(() => bulkIntent(selected, o.value))}>
+                      {o.label}
+                    </Button>
+                  ))}
+                </div>
+              )}
+
+              {mode === "list" && (
+                <form
+                  className="mt-3 grid gap-3 border-t border-line pt-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] md:items-end"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    run(() => bulkAddToList(selected, listChoice === "new" ? { newName: listName } : { id: Number(listChoice) }));
+                  }}
+                >
+                  <Select
+                    label="List" value={listChoice} onChange={(e) => setListChoice(e.target.value)}
+                    options={[...lists.map((l) => ({ value: String(l.id), label: l.name })), { value: "new", label: "New list…" }]}
+                  />
+                  {listChoice === "new" && (
+                    <Input label="Name of the new list" value={listName} onChange={(e) => setListName(e.target.value)} placeholder="Show stock" maxLength={80} required />
+                  )}
+                  <Button type="submit" disabled={pending}>{pending ? "Adding…" : "Add to list"}</Button>
+                </form>
+              )}
+
+              {mode === "show" && (
+                shows.length === 0 ? (
+                  <p className="mt-3 border-t border-line pt-3">
+                    You are not signed up for a show yet. <Link className="font-bold underline underline-offset-4" href="/my-shows">Find a show to join</Link>, then add cards to your case.
+                  </p>
+                ) : (
+                  <form
+                    className="mt-3 grid gap-3 border-t border-line pt-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] md:items-end"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      run(() => bulkAddToShow(selected, Number(showChoice), location));
+                    }}
+                  >
+                    <Select label="Show" value={showChoice} onChange={(e) => setShowChoice(e.target.value)} options={shows.map((s) => ({ value: String(s.id), label: s.name }))} />
+                    <Select label="Where will they be?" value={location} onChange={(e) => setLocation(e.target.value)} options={LOCATION_OPTIONS.map((o) => ({ value: o.value, label: o.label }))} />
+                    <Button type="submit" disabled={pending}>{pending ? "Adding…" : "Add to case"}</Button>
+                  </form>
+                )
+              )}
+
+              {mode === "delete" && (
+                <div className="mt-3 border-t border-line pt-3">
+                  <p>Delete {plural(selected.length, "card")} from your collection? They also leave your lists and show cases, and any holds on them are dropped.</p>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <Button variant="danger" size="sm" disabled={pending} onClick={() => run(() => bulkDelete(selected))}>
+                      {pending ? "Deleting…" : `Delete ${plural(selected.length, "card")}`}
+                    </Button>
+                    <Button variant="secondary" size="sm" onClick={() => setMode(null)}>Keep them</Button>
+                  </div>
+                </div>
+              )}
+            </section>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function QuickEdit({ card, onDone }: { card: CollectionCard; onDone: (r: ActionResult) => void }) {
+  const [intent, setIntent] = useState<string>(card.intent);
+  const [price, setPrice] = useState(moneyInput(card.price_cents));
+  const [notes, setNotes] = useState(card.notes);
+  const [pending, start] = useTransition();
+  const [error, setError] = useState("");
+  return (
+    <form
+      className="grid gap-3 border-t border-line bg-sunken px-3 py-3 md:grid-cols-[13rem_10rem_minmax(0,1fr)_auto] md:items-start md:px-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        start(async () => {
+          let r: ActionResult;
+          try {
+            r = await quickEditCard(card.id, { intent, price, notes });
+          } catch {
+            r = { ok: false, message: "Could not reach ShowSwap. Check your connection and try again." };
+          }
+          if (r.ok) onDone({ ok: true, message: `Saved ${card.name}` });
+          else setError(r.message);
+        });
+      }}
+    >
+      <Select
+        label="This card is" value={intent} onChange={(e) => setIntent(e.target.value)}
+        options={INTENT_OPTIONS.map((o) => ({ value: o.value, label: o.value === "pc" ? "Personal collection (PC)" : INTENT_SHORT[o.value] }))}
+      />
+      <Input
+        label="Asking price" inputMode="decimal" placeholder="Ask" value={price} onChange={(e) => setPrice(e.target.value)}
+        disabled={intent === "pc"}
+        hint={intent === "pc" ? "PC cards show no price." : card.market_cents !== null ? `Market ${formatPrice(card.market_cents)}` : "Empty shows “Ask”."}
+      />
+      <Input label="Note buyers see" optional value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={2000} error={error || undefined} />
+      <Button type="submit" disabled={pending} className="md:mt-[1.625rem]">{pending ? "Saving…" : "Save"}</Button>
+    </form>
+  );
+}

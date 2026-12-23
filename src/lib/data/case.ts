@@ -3,6 +3,7 @@ import type { CardLocation, CaseEntry, Intent, Show, ShowCard, ShowCardStatus, S
 import { assertOwnsCards } from "./cards";
 import { NotAllowedError, NotFoundError } from "./errors";
 import {
+  closeOpenReservations,
   INTENTS, LOCATIONS, SHOW_CARD_STATUSES, assertOneOf, clampLimit, clampOffset, cleanIds, nowIso, placeholders,
   todayIso, tokenClauses, tx,
 } from "./util";
@@ -93,6 +94,7 @@ export function setStatus(userId: number, showCardId: number, status: ShowCardSt
   assertOneOf(status, SHOW_CARD_STATUSES, "status");
   ownShowCard(userId, showCardId);
   getDb().prepare("UPDATE show_cards SET status = ?, updated_at = ? WHERE id = ?").run(status, nowIso(), showCardId);
+  if (status === "sold" || status === "traded") closeOpenReservations([showCardId]);
   return ownShowCard(userId, showCardId);
 }
 
@@ -110,6 +112,7 @@ export function bulkUpdateCase(
   if (!ids.length || !sets.length) return 0;
   return tx(() => {
     for (const id of ids) ownShowCard(userId, id);
+    if (patch.status === "sold" || patch.status === "traded") closeOpenReservations(ids);
     return getDb()
       .prepare(`UPDATE show_cards SET ${sets.join(", ")}, updated_at = ? WHERE id IN (${placeholders(ids.length)})`)
       .run(...params, nowIso(), ...ids).changes;
