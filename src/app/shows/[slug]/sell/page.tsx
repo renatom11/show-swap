@@ -1,0 +1,173 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { ActionForm } from "@/app/cards/_components/ActionForm";
+import { AutoRefresh } from "@/app/inbox/_components/AutoRefresh";
+import { CardRow } from "@/components/CardTile";
+import { plural } from "@/components/format";
+import { ROUTES } from "@/components/routes";
+import { ScanMine } from "@/components/sell/ScanMine";
+import { SellRound } from "@/components/sell/SellRound";
+import { Button, EmptyState, Input, Panel, Select, SubmitButton } from "@/components/ui";
+import { getCurrentUser } from "@/lib/auth";
+import { countMyCards, getShowBySlug, listMyCards, marketValues, mySlabs, sellPlan, sellableIds } from "@/lib/data";
+import { showPhase } from "@/lib/format";
+import { KINDS } from "@/lib/sell/kinds";
+import type { SellPlan } from "@/lib/sell/plan";
+import type { Show } from "@/lib/types";
+import { one } from "../../../_lib/form";
+import { refreshPricesLater } from "../../../_lib/prices";
+import { addCardsAction, addLineAction, addSlabAction, askAheadAction, takeBackAskAction, takeOffAction } from "./actions";
+
+type Props = { params: Promise<{ slug: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
+const LISTED = 60;
+const link = "inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4";
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const show = getShowBySlug((await params).slug);
+  return { title: show ? `Sell your cards at ${show.name}` : "Show not found" };
+}
+
+export default async function SellPage({ params, searchParams }: Props) {
+  const show = getShowBySlug((await params).slug);
+  if (!show) notFound();
+  const user = await getCurrentUser(), sp = await searchParams;
+  const base = `/shows/${show.slug}`, here = `${base}/sell`, phase = showPhase(show);
+  const plan = user && sellPlan(user.id, show.id);
+  const listed = plan ? Object.keys(plan.cards).length : 0;
+  const how = one(sp.add), adding = phase !== "past" && (how !== "" || !listed);
+  return (
+    <div className="page max-w-5xl!">
+      <p className="mb-1"><Link href={adding && listed ? here : base} className={link}><span aria-hidden="true" className="mr-1.5">←</span>{adding && listed ? "Your round" : show.name}</Link></p>
+      <h1 className="type-display text-3xl md:text-4xl">{adding && listed ? "Add to what you sell" : "Who here would buy this?"}</h1>
+      {phase === "past" ? <EmptyState className="mt-6" title="This show is over" action={<Button href={ROUTES.shows}>Find the next one</Button>}>What you had with you is no longer kept.</EmptyState>
+        : !user ? (
+          <div className="max-w-2xl">
+            <Intro show={show} />
+            <div className="mt-6 flex flex-wrap gap-3">
+              <Button href={`${ROUTES.signIn}?next=${encodeURIComponent(here)}`} size="lg">Sign in to start</Button>
+              <Button href={ROUTES.signUp} variant="secondary" size="lg">Create an account</Button>
+            </div>
+          </div>
+        ) : (
+          <>
+            {!listed && <Intro show={show} />}
+            {adding && <Add show={show} userId={user.id} how={how} q={one(sp.q).trim().slice(0, 100)} plan={plan!} here={here} />}
+            {/* Also with nothing on the list: then the copy on this phone goes, and a sale can still be undone. */}
+            {!(adding && listed) && <div className="mt-4">
+              <SellRound who={user.id} slug={show.slug} plan={plan} acts={{ ask: askAheadAction.bind(null, show.id), takeBack: takeBackAskAction.bind(null, show.id) }}>
+                {!adding && <YourList show={show} plan={plan!} here={here} />}
+              </SellRound>
+            </div>}
+            {!adding && plan!.tables.some((t) => t.ask === "asked") && <AutoRefresh everyMs={30_000} />}
+          </>
+        )}
+    </div>
+  );
+}
+
+function Private() {
+  return (
+    <p className="max-w-2xl rounded-lg bg-sunken px-4 py-3 leading-snug" data-private>
+      <b>Only you see this list.</b> No vendor, organizer or visitor can see what you carry, or that you brought cards to sell. A vendor sees cards only when you show them your screen, or ask that table first. The most anybody is told is a number, such as “4 people came to sell hockey”, never fewer than three and never who.
+    </p>
+  );
+}
+function Intro({ show }: { show: Show }) {
+  return (
+    <div className="mt-3 space-y-4">
+      <p className="max-w-2xl text-lg leading-snug">Say what you brought to {show.name}. You get the few tables that are likely to want it, in walking order, and which cards to have on top at each.</p>
+      <Private />
+      <p className="max-w-2xl text-muted">You agree a price at the table. ShowSwap does not record offers.</p>
+    </div>
+  );
+}
+
+function Add({ show, userId, how, q, plan, here }: { show: Show; userId: number; how: string; q: string; plan: SellPlan; here: string }) {
+  const on = new Set(Object.keys(plan.cards)), total = countMyCards(userId);
+  const add = addCardsAction.bind(null, show.id);
+  if (how === "scan") {
+    return (
+      <Panel className="mt-5 max-w-2xl" title="Scan your slabs">
+        <ScanMine slabs={mySlabs(userId)} add={addSlabAction.bind(null, show.id)} />
+        <p className="mt-4 flex flex-wrap gap-x-6"><Link href={`${here}?add=1`} className={link}>Pick from My cards</Link>{on.size > 0 && <Link href={here} className={link}>Done, see my round</Link>}</p>
+      </Panel>
+    );
+  }
+  const cards = total ? listMyCards(userId, { q, limit: 2000 }).filter((c) => c.quantity > 0).sort((a, b) => Number(a.intent === "pc") - Number(b.intent === "pc")) : [], shown = cards.slice(0, LISTED), values = marketValues(shown.map((c) => c.id));
+  refreshPricesLater(shown.map((c) => c.id));
+  const forSale = total ? sellableIds(userId).filter((id) => !on.has(`c${id}`)).length : 0;
+  return (
+    <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] lg:items-start">
+      <Panel as="section" title="From My cards" className={total ? "" : "max-lg:order-last"}>
+        {total === 0 ? (
+          <p>You have no cards on ShowSwap yet. <Link href="/cards/import" className="font-bold underline underline-offset-4">Import your collection</Link> once, or write a line about what you brought.</p>
+        ) : (
+          <>
+            {forSale > 0 && !q && (
+              <ActionForm action={add} className="mb-4 border-b border-line pb-4">
+                <SubmitButton name="all" value="yes" block pendingLabel="Finding tables…">{forSale === 1 ? "The one card I marked for sale or trade" : `All ${forSale.toLocaleString("en-US")} I marked for sale or trade`}</SubmitButton>
+                <p className="mt-2 text-sm text-muted">Or tick the ones you have with you.</p>
+              </ActionForm>
+            )}
+            <form action={here} className="flex flex-wrap items-end gap-2">
+              <input type="hidden" name="add" value="1" />
+              <Input label="Search My cards" name="q" type="search" defaultValue={q} placeholder="Name, set or grade" className="min-w-0 flex-1 basis-44" />
+              <Button type="submit" variant="secondary">Search</Button>
+            </form>
+            <ActionForm action={add}>
+              <ul className="mt-3 divide-y divide-line">
+                {shown.map((c) => (
+                  <li key={c.id}>
+                    <CardRow card={c} value={values[c.id]} className="px-0! md:px-0!" leading={on.has(`c${c.id}`)
+                      ? <span className="flex size-11 items-center justify-center text-xs font-bold text-muted">On it</span>
+                      : <label className="-m-2 flex size-11 cursor-pointer items-center justify-center"><input type="checkbox" name="card" value={c.id} className="size-6 accent-primary" aria-label={`Sell ${c.name}`} /></label>} />
+                  </li>
+                ))}
+              </ul>
+              {!shown.length && <p className="mt-3">No card of yours matches “{q}”.</p>}
+              {cards.length > LISTED && <p className="mt-2 text-sm text-muted">The first {LISTED} of {q ? "the matches" : `your ${total.toLocaleString("en-US")}`}. Search for the others.</p>}
+              {shown.length > 0 && <div className="sticky bottom-[calc(var(--tabs-h)+env(safe-area-inset-bottom))] z-10 -mx-4 mt-3 border-t border-line bg-surface p-3 md:bottom-0"><SubmitButton block pendingLabel="Finding tables…">Add the ticked cards</SubmitButton></div>}
+            </ActionForm>
+          </>
+        )}
+      </Panel>
+      <div className="space-y-6">
+        <Panel as="section" title="Not in My cards? Write it">
+          <ActionForm action={addLineAction.bind(null, show.id)} className="space-y-3">
+            <Input label="What you have" name="line" maxLength={100} placeholder="A binder of Sword and Shield holos" required autoComplete="off" />
+            <Select label="Kind" name="kind" defaultValue="" options={[{ value: "", label: "As it says" }, ...KINDS.map(([value, label]) => ({ value, label }))]} />
+            <SubmitButton variant="secondary" pendingLabel="Finding tables…">Add this line</SubmitButton>
+          </ActionForm>
+        </Panel>
+        {total > 0 && <p><Link href={`${here}?add=scan`} className={link}>Scan slabs you have in My cards</Link></p>}
+      </div>
+    </div>
+  );
+}
+
+function YourList({ show, plan, here }: { show: Show; plan: SellPlan; here: string }) {
+  const cards = Object.values(plan.cards);
+  return (
+    <section aria-labelledby="sell-list" className="space-y-3 border-t border-line pt-5">
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-1">
+        <Button href={`${here}?add=1`} variant="secondary">Add more</Button>
+        <Link href={`/shows/${show.slug}/walk`} className={link}>Your walk, for the cards you want</Link>
+      </div>
+      <details>
+        <summary id="sell-list" className={`${link} w-fit cursor-pointer`}>What you brought: {plural(cards.length, "entry", "entries")}</summary>
+        <ul className="mt-1 divide-y divide-line rounded-xl border border-line bg-surface">
+          {cards.map((c) => (
+            <li key={c.key} className="flex flex-wrap items-center gap-x-3 px-4 py-1">
+              <span className="min-w-0 flex-1 basis-40 leading-snug wrap-anywhere"><b>{c.name}</b>{c.face && <span className="text-muted"> {[c.face.set_name, c.face.grader && `${c.face.grader} ${c.face.grade}`].filter(Boolean).join(", ")}</span>}</span>
+              <ActionForm action={takeOffAction.bind(null, show.id, [c.key])}><SubmitButton variant="ghost" size="sm" className="-mr-3 min-h-11!">Take off<span className="sr-only"> {c.name}</span></SubmitButton></ActionForm>
+            </li>
+          ))}
+        </ul>
+        <ActionForm action={takeOffAction.bind(null, show.id, null)} className="mt-1"><SubmitButton variant="ghost" size="sm" className="-ml-3 min-h-11!">Clear the whole list</SubmitButton></ActionForm>
+        <p className="text-sm text-muted">Taking a card off changes nothing in My cards. The list is deleted after the show.</p>
+      </details>
+      <Private />
+    </section>
+  );
+}

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Form from "next/form";
+import Link from "next/link";
 import { KeepCards } from "@/app/handover/KeepCards";
 import { waitingHolds } from "@/app/handover/holds";
 import { Button, EmptyState, Notice, PageHeader, Select, Tabs, type TabItem } from "@/components/ui";
@@ -8,7 +9,7 @@ import { plural } from "@/components/format";
 import { SearchIcon } from "@/components/icons";
 import { Instead } from "@/components/search/Instead";
 import { requireUser } from "@/lib/auth";
-import { INTENTS, SOURCES, countCardsBySource, countMyCards, listLists, listMyCards, listMyShows, marketValues, meantAmongMine, nowIso } from "@/lib/data";
+import { INTENTS, SOURCES, countCardsBySource, countMyCards, listLists, listMyCards, listMyShows, marketValues, meantAmongMine, nowIso, showToSellAt } from "@/lib/data";
 import { showPhase } from "@/lib/format";
 import { CollectionList, type CollectionCard } from "./_components/CollectionList";
 import { RefreshValuesButton } from "./_components/RefreshValuesButton";
@@ -60,6 +61,8 @@ export default async function MyCardsPage({ searchParams }: RouteProps) {
   const shows = listMyShows(user.id)
     .filter((s) => showPhase(s, today) !== "past")
     .map((s) => ({ id: s.id, name: s.name }));
+
+  const sellAt = total > 0 ? showToSellAt(user.id) : null;
 
   const href = (patch: Record<string, string | undefined>) => {
     const next = new URLSearchParams();
@@ -143,13 +146,15 @@ export default async function MyCardsPage({ searchParams }: RouteProps) {
             The dollar figure by each card is its market value, with the source it comes from. Attendees see the same figure. You set your price in person.
           </p>
 
+          {sellAt && <p className="mb-3"><Link href={`/shows/${sellAt.slug}/sell`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">Selling at {sellAt.name}? See which tables buy your cards</Link></p>}
+
           {meant?.found && <Instead q={q} meant={meant.q} back={href({ exact: "1" })} />}
           {cards.length === 0 ? (
             <EmptyState title="No cards match" action={<Button href="/cards" variant="secondary">Show all cards</Button>}>
               Try fewer words, or clear the filters.
             </EmptyState>
           ) : (
-            <CollectionList cards={cards} values={values} lists={lists.map((l) => ({ id: l.id, name: l.name }))} shows={shows} />
+            <CollectionList sellAt={sellAt} cards={cards} values={values} lists={lists.map((l) => ({ id: l.id, name: l.name }))} shows={shows} />
           )}
 
           {pages > 1 && (

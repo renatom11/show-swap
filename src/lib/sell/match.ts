@@ -1,0 +1,160 @@
+// Who at a show would want which of somebody's cards, and the few tables worth walking to with them. Pure.
+//
+// Two things are never mixed: what a vendor says they buy, and what their case shows they deal in. A vendor who has said it is taken at
+// their word: nothing else is sent to their table. For the others their case is the only thing to go by, and the page says so.
+import { isNamed, kindFits, kindLabel, type Buying, type Thing } from "./kinds";
+
+export interface Dealer {
+  /** Their place at this show (show_vendors). */
+  id: number;
+  name: string;
+  booth: string;
+  /** null: they have not said. */
+  says: Buying | null;
+  /** They said "not today" for this day. */
+  full: boolean;
+  /** Everything in their case, today's sales included. */
+  total: number;
+  slabs: number;
+  /** Per kind, per `${kind}/${era}`, per set. */
+  kinds: ReadonlyMap<string, number>;
+  eras: ReadonlyMap<string, number>;
+  sets: ReadonlyMap<string, number>;
+  /** Things that are on their own want list, which visitors may know about. */
+  wants?: ReadonlySet<string>;
+}
+export type Why = "says" | "wants" | "deals";
+export interface Fit { f: number; why: Why }
+
+/** Fewer cards of a kind than this in a case say nothing about what somebody deals in. */
+const LEAST_OF_KIND = 4;
+/** How likely this table wants this thing, from 0 (no reason to think so) to about 1.4. */
+export function fitOf(d: Dealer, t: Thing): Fit | null {
+  if (d.wants?.has(t.key)) return { f: 1.4, why: "wants" };
+  if (!t.kinds.length || !d.total) return d.says ? said(d.says, t, 0) : null;
+  // The kind they have most of: a football card from 1957 is football and vintage.
+  const n = Math.max(...t.kinds.map((k) => (k === "pokemon" ? [...d.kinds].reduce((sum, [x, m]) => (x.startsWith("pokemon") && x !== "pokemon:jp" ? sum + m : sum), 0) : d.kinds.get(k) ?? 0)));
+  const share = n / d.total;
+  if (d.says) return said(d.says, t, share);
+  if (n < LEAST_OF_KIND || (share < 0.1 && n < 25)) return null;
+  const era = t.era ? Math.max(...t.kinds.map((k) => d.eras.get(`${k}/${t.era}`) ?? 0)) : n;
+  // Their Pokemon is all from other years.
+  if (t.era && era === 0) return null;
+  let f = 0.2 + 0.32 * Math.min(1, share) + 0.1 * Math.min(1, era / 25) + 0.13 * Math.min(1, (t.set ? d.sets.get(t.set) ?? 0 : 0) / 5);
+  const slabs = d.slabs / d.total;
+  if (t.sealed) f *= 0.7;
+  else if (!t.slab && slabs > 0.95) return null;
+  else if (t.slab && d.slabs === 0) f *= 0.6;
+  // A pile of commons is for whoever has long boxes, not for a case of forty cards.
+  if (t.bulk) { if (d.total < 80 || slabs > 0.4) return null; f *= 0.8; }
+  return { f, why: "deals" };
+}
+/** `share`: how much of their case is of this kind. Of two who say the same, it goes to the one who deals in little else. */
+function said(b: Buying, t: Thing, share: number): Fit | null {
+  if (t.sealed ? !b.sealed : t.slab ? b.form === "raw" : b.form === "slab") return null;
+  if (t.bulk && !b.bulk) return null;
+  const kind = kindFits(b.kinds, t), named = b.names.some((n) => isNamed(t, n));
+  // Bulk or sealed and nothing more said: any of it.
+  const anything = !b.kinds.length && !b.names.length && (t.bulk || t.sealed);
+  return kind || named || anything ? { f: (named ? 1.15 : 0.95) + 0.2 * Math.min(1, share), why: "says" } : null;
+}
+
+export interface Stop {
+  id: number;
+  /** For this table first, best first. */
+  cards: string[];
+  /** Another table on the round has first call on these: worth showing here if they are still in the box. */
+  also: string[];
+  why: Why;
+}
+export interface Choice {
+  stops: Stop[];
+  /** Somebody would look at these, but not enough of them to send anyone across a hall. Key -> the best table for it. */
+  loose: { key: string; id: number }[];
+  /** Nobody here seems to buy these. `full`: this table would, on another day. */
+  none: { key: string; full: number | null }[];
+}
+export const MAX_STOPS = 6;
+/** What a stop has to add before it is worth walking to: about one good card that somebody else would hardly look at. */
+const WORTH = 0.85;
+/** With few cards, two or three people who look are better than one. */
+const FEW = 3, MANY = 20;
+
+/** One valuable card is worth a stop of its own. Ten commons are not. */
+export function weightOf(t: Thing): number {
+  const value = t.cents === null ? 1.25 : 1 + 0.35 * Math.log10(1 + t.cents / 100);
+  return (t.key.startsWith("l") ? 2.5 : 1) * (t.bulk ? (t.key.startsWith("l") ? 0.8 : 0.3) : value) * (1 + 0.2 * Math.log2(t.count));
+}
+
+export function chooseTables(things: readonly Thing[], dealers: readonly Dealer[], most = MAX_STOPS): Choice {
+  const open = dealers.filter((d) => !d.full);
+  const fits = new Map(open.map((d) => [d.id, things.map((t) => fitOf(d, t))]));
+  const w = things.map(weightOf), best = things.map(() => 0);
+  const f = (id: number, i: number) => fits.get(id)![i]?.f ?? 0;
+  const gain = (id: number) => things.reduce((sum, _, i) => sum + w[i] * Math.max(0, f(id, i) - best[i]), 0);
+  // The table that adds the most, again and again, until the next one is not worth the walk.
+  const chosen: number[] = [];
+  const add = (id: number) => { chosen.push(id); things.forEach((_, i) => { best[i] = Math.max(best[i], f(id, i)); }); };
+  const top = (score: (id: number) => number) => open.filter((d) => !chosen.includes(d.id)).map((d) => ({ id: d.id, s: score(d.id) })).sort((a, b) => b.s - a.s || a.id - b.id)[0];
+  while (chosen.length < most) {
+    const next = top(gain);
+    if (!next || next.s <= (chosen.length ? WORTH : 0)) break;
+    add(next.id);
+  }
+  // A table that does a bit of everything is found first, and may be worse than two that do one thing: one table goes, or is changed for
+  // another, for as long as that makes the round better.
+  const worth = (ids: readonly number[]) => things.reduce((sum, _, i) => sum + w[i] * Math.max(0, ...ids.map((id) => f(id, i))), 0) - WORTH * ids.length;
+  const some = open.filter((d) => fits.get(d.id)!.some(Boolean)).map((d) => d.id);
+  for (let round = 0, now = worth(chosen); round < 12 && chosen.length > 1; round++) {
+    let better: number[] | null = null;
+    const others = some.filter((id) => !chosen.includes(id));
+    const tries = [...chosen.flatMap((out) => { const rest = chosen.filter((x) => x !== out); return [rest, ...others.map((id) => [...rest, id])]; }), ...(chosen.length < most ? others.map((id) => [...chosen, id]) : [])];
+    for (const t of tries) { const s = worth(t); if (s > now + 0.01) { now = s; better = t; } }
+    if (!better) break;
+    chosen.splice(0, chosen.length, ...better);
+  }
+  // A second and a third opinion.
+  const look = (id: number) => things.reduce((sum, _, i) => sum + w[i] * f(id, i), 0);
+  const most1 = Math.max(0, ...chosen.map(look));
+  while (chosen.length && chosen.length < Math.min(things.length >= MANY ? FEW + 1 : FEW, most)) {
+    const next = top(look);
+    if (!next || next.s < 0.3 || next.s < 0.3 * most1) break;
+    chosen.push(next.id);
+  }
+  const stops = new Map(chosen.map((id): [number, Stop & { own: Fit[] }] => [id, { id, cards: [], also: [], why: "deals", own: [] }]));
+  const loose: Choice["loose"] = [], none: Choice["none"] = [];
+  const order = things.map((_, i) => i).sort((a, b) => w[b] - w[a] || a - b);
+  for (const i of order) {
+    const { key } = things[i];
+    const at = chosen.filter((id) => f(id, i) > 0).sort((a, b) => f(b, i) - f(a, i) || chosen.indexOf(a) - chosen.indexOf(b));
+    if (at.length) {
+      stops.get(at[0])!.cards.push(key);
+      stops.get(at[0])!.own.push(fits.get(at[0])![i]!);
+      for (const id of at.slice(1)) stops.get(id)!.also.push(key);
+      continue;
+    }
+    const other = open.map((d) => d.id).filter((id) => f(id, i) > 0).sort((a, b) => f(b, i) - f(a, i))[0];
+    if (other !== undefined) loose.push({ key, id: other });
+    else none.push({ key, full: dealers.find((d) => d.full && fitOf(d, things[i]))?.id ?? null });
+  }
+  return {
+    stops: [...stops.values()].map(({ own, ...s }) => {
+      const whys = own.length ? own.map((x) => x.why) : s.also.map((k) => fits.get(s.id)![things.findIndex((t) => t.key === k)]!.why);
+      // Best fit first, then what it is worth looking at.
+      const rank = new Map(things.map((t, i) => [t.key, f(s.id, i) * w[i]]));
+      return { ...s, cards: s.cards.sort((a, b) => rank.get(b)! - rank.get(a)!), why: whys.includes("wants") ? "wants" as const : whys.includes("says") ? "says" as const : "deals" as const };
+    }).filter((s) => s.cards.length + s.also.length > 0),
+    loose, none,
+  };
+}
+
+/** What their case says about these things: "220 of the 251 cards in their case are Pokémon, 1999 to 2003". */
+export function dealsLine(d: Dealer, things: readonly Thing[]): string {
+  const tally = new Map<string, number>();
+  for (const t of things) for (const k of t.kinds) tally.set(k, (tally.get(k) ?? 0) + 1);
+  const kinds = [...tally].filter(([k]) => d.kinds.has(k)).sort((a, b) => b[1] - a[1]).map(([k]) => k).slice(0, 2);
+  if (!kinds.length) return `They have ${d.total} cards in their case`;
+  const n = (k: string) => d.kinds.get(k)!;
+  const cards = `${d.total} card${d.total === 1 ? "" : "s"} in their case`;
+  return n(kinds[0]) === d.total ? `All ${cards} are ${kindLabel(kinds[0])}` : `Of the ${cards}, ${kinds.map((k) => `${n(k)} are ${kindLabel(k)}`).join(" and ")}`;
+}

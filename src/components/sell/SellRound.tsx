@@ -1,0 +1,182 @@
+"use client";
+// The round past the tables that may want what somebody has to sell. The live page and the copy of the show on the phone both draw this;
+// what needs signal gets no `acts`.
+import { useState, useSyncExternalStore, type ReactNode } from "react";
+import { ActionForm } from "@/app/cards/_components/ActionForm";
+import type { FormState } from "@/app/cards/_lib/options";
+import { WalkMap } from "@/app/shows/[slug]/walk/WalkMap";
+import { AwayTag } from "@/components/away/AwayTag";
+import { BoothTag } from "@/components/BoothTag";
+import { cardGradeLine, cardSetName, plural } from "@/components/format";
+import { Badge, Button, Notice, SubmitButton, type BadgeTone } from "@/components/ui";
+import type { Why } from "@/lib/sell/match";
+import { ON_TOP, type SellCard, type SellPlan, type SellTable } from "@/lib/sell/plan";
+import { ShowCards } from "./ShowCards";
+import { useSell } from "./useSell";
+
+type Act = (prev: FormState, form: FormData) => Promise<FormState>;
+export interface SellActs { ask: (showVendorId: number, keys: string[], prev: FormState, form: FormData) => Promise<FormState>; takeBack: (showVendorId: number, prev: FormState, form: FormData) => Promise<FormState> }
+export interface SellRoundProps {
+  who: number;
+  slug: string;
+  /** Null without signal: then the last one on this phone. */
+  plan: SellPlan | null;
+  acts: SellActs | null;
+  /** The map in the saved copy of the show. */
+  map?: SellPlan["map"];
+  /** Under the round: what else there is to do with the list. */
+  children?: ReactNode;
+}
+export const WHY: Record<Why, { label: string; tone: BadgeTone }> = {
+  says: { label: "They say they buy this", tone: "sale" }, wants: { label: "On their want list", tone: "sale" }, deals: { label: "They deal in this", tone: "neutral" },
+};
+const LINK = "font-bold underline decoration-2 underline-offset-4";
+const short = (c: SellCard) => [c.name, c.face && cardGradeLine(c.face)].filter(Boolean).join(" ");
+function onHash(f: () => void) {
+  for (const e of ["hashchange", "popstate", "sell:hash"]) window.addEventListener(e, f);
+  return () => { for (const e of ["hashchange", "popstate", "sell:hash"]) window.removeEventListener(e, f); };
+}
+
+const goTo = (id: string) => { location.hash = id; };
+
+export function SellRound({ who, slug, plan: server, acts, map, children }: SellRoundProps) {
+  const { plan, undoing, tap, calm, waiting, offline, trouble, unsafe } = useSell(who, slug, server);
+  // The screen for the vendor is an address, so that the phone's own back button closes it.
+  const hash = useSyncExternalStore(onHash, () => location.hash, () => "");
+  const [ours, setOurs] = useState(false);
+  if (!plan) return null;
+  const live = plan.phase === "live", hall = plan.map ?? map ?? null;
+  const n = Object.values(plan.cards).reduce((sum, c) => sum + (c.face ? c.count : 0), 0), lines = Object.values(plan.cards).filter((c) => !c.face).length;
+  const table = plan.tables.find((t) => hash === `#show-${t.id}`);
+  const open = (t: SellTable) => { setOurs(true); goTo(`show-${t.id}`); };
+  const close = () => {
+    if (ours) { setOurs(false); history.back(); return; }
+    history.replaceState(history.state, "", location.pathname + location.search);
+    window.dispatchEvent(new Event("sell:hash"));
+  };
+  const cardsOf = (t: SellTable) => [...t.cards, ...t.also].flatMap((k) => plan.cards[k] ?? []);
+  const finish = (t: SellTable, things: { key: string; n: number }[]) => {
+    if (things.length) tap?.({ op: "sold", at: Date.now(), things });
+    tap?.({ op: "been", table: t.id });
+    close();
+  };
+  const all = n + lines;
+  const stops = plan.tables.flatMap((t, i) => (t.onMap ? [{ number: i + 1, booth: t.booth, path: t.path }] : []));
+  return (
+    <div className="space-y-6" data-sell>
+      {all > 0 && (
+        <p className="text-lg leading-snug font-bold" aria-live="polite">
+          {plan.tables.length === 0 ? (plan.done.length ? "You have been to every table that might want these." : "No table here stands out for these.")
+            : `${plural(plan.tables.length, "table")} to go to${plan.done.length ? " still" : ""} with ${[n ? plural(n, "card") : "", lines ? `${plural(lines, "line")} you wrote` : ""].filter(Boolean).join(" and ")}.`}
+        </p>
+      )}
+      {trouble && <Notice tone="error" className="flex flex-wrap items-center justify-between gap-x-4"><span className="min-w-0 wrap-anywhere">{trouble}</span><button type="button" className="min-h-11 underline underline-offset-4" onClick={calm}>Got it</button></Notice>}
+      {waiting > 0 && offline && <Notice>No signal. What you tapped is on this phone and is sent when there is some.</Notice>}
+      {unsafe && <Notice tone="error">This phone does not let ShowSwap keep anything, so the round is gone when you leave this page without signal.</Notice>}
+      {plan.sold.filter((s) => !undoing.has(s.at)).slice(0, 3).map((s) => (
+        <div key={s.at} className="flex flex-wrap items-center justify-between gap-x-4 rounded-lg bg-sale-bg px-4 py-1 text-sale-fg" role="status">
+          <p className="min-w-0 flex-1 basis-40 py-2 leading-snug wrap-anywhere"><b>Sold:</b> {s.names.slice(0, 3).join(", ")}{s.names.length > 3 && ` and ${s.names.length - 3} more`}. Out of My cards.</p>
+          <button type="button" className={`min-h-11 shrink-0 ${LINK}`} onClick={() => tap?.({ op: "undo", at: s.at })}>Undo<span className="sr-only"> the sale of {s.names[0]}</span></button>
+        </div>
+      ))}
+      {undoing.size > 0 && offline && <p className="text-muted">Undone. The cards are back here when there is signal.</p>}
+
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-start">
+        <ol className="space-y-5 empty:hidden">
+          {plan.tables.map((t, i) => (
+            <li key={t.id}><Table t={t} number={i + 1} first={i === 0} live={live} plan={plan} acts={acts} onShow={() => open(t)} onBeen={() => tap?.({ op: "been", table: t.id })} /></li>
+          ))}
+        </ol>
+        {hall && stops.length > 0 && <div className="min-w-0 lg:sticky lg:top-20"><WalkMap showId={plan.showId} map={hall} live={false} done={plan.done.map((d) => d.booth)} start={plan.start} crowd={plan.crowd.length ? plan.crowd : undefined} stops={stops} /></div>}
+      </div>
+
+      {plan.loose.length > 0 && (
+        <section aria-labelledby="sell-loose">
+          <h2 id="sell-loose" className="type-title text-xl">Not worth a trip, but if you pass</h2>
+          <p className="mt-1 text-muted">One table might look at these, and it is out of your way.</p>
+          <ul className="mt-2 divide-y divide-line rounded-xl border border-line bg-surface">
+            {grouped(plan.loose, (x) => `${x.booth}|${x.vendor}`).map(([, g]) => (
+              <li key={g[0].booth + g[0].vendor} className="px-4 py-2.5 leading-snug"><BoothTag booth={g[0].booth} /> <b className="wrap-anywhere">{g[0].vendor}</b>: <span className="wrap-anywhere">{some(g.map((x) => plan.cards[x.key]))}</span></li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {plan.bag.length > 0 && (
+        <section aria-labelledby="sell-bag">
+          <h2 id="sell-bag" className="type-title text-xl">These can stay in the bag</h2>
+          <ul className="mt-2 divide-y divide-line rounded-xl border border-line bg-surface">
+            {grouped(plan.bag, (x) => x.why).map(([why, g]) => <li key={why} className="px-4 py-2.5 leading-snug"><b>{why}.</b> <span className="wrap-anywhere">{some(g.map((x) => plan.cards[x.key]))}</span></li>)}
+          </ul>
+        </section>
+      )}
+      {plan.done.length > 0 && (
+        <section aria-labelledby="sell-done">
+          <h2 id="sell-done" className="type-title text-xl">You have been to</h2>
+          <ul className="mt-2 divide-y divide-line rounded-xl border border-line bg-surface">
+            {plan.done.map((d) => (
+              <li key={d.id} className="flex flex-wrap items-center gap-x-3 px-4 py-1"><BoothTag booth={d.booth} /><b className="min-w-0 flex-1 wrap-anywhere">{d.vendor}</b><button type="button" className={`min-h-11 ${LINK}`} onClick={() => tap?.({ op: "back", table: d.id })}>Put back<span className="sr-only"> {d.vendor}</span></button></li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {children}
+      {table && <ShowCards key={table.id} vendor={table.vendor} cards={cardsOf(table)} onClose={close} onNothing={() => finish(table, [])} onSold={(things) => finish(table, things)} />}
+    </div>
+  );
+}
+function grouped<T>(list: readonly T[], key: (x: T) => string): [string, T[]][] {
+  const by = new Map<string, T[]>();
+  for (const x of list) by.set(key(x), [...(by.get(key(x)) ?? []), x]);
+  return [...by];
+}
+const SOME = 6;
+const some = (cards: (SellCard | undefined)[]) => { const c = cards.filter((x) => x !== undefined); return `${c.slice(0, SOME).map(short).join(", ")}${c.length > SOME ? ` and ${c.length - SOME} more` : ""}`; };
+
+function Table({ t, number, first, live, plan, acts, onShow, onBeen }: { t: SellTable; number: number; first: boolean; live: boolean; plan: SellPlan; acts: SellActs | null; onShow: () => void; onBeen: () => void }) {
+  const cards = t.cards.flatMap((k) => plan.cards[k] ?? []), also = t.also.flatMap((k) => plan.cards[k] ?? []);
+  const top = (cards.length ? cards : also).slice(0, ON_TOP), rest = (cards.length ? cards : also).slice(ON_TOP), why = WHY[t.why];
+  const asked = [...t.cards, ...t.also].slice(0, ON_TOP);
+  return (
+    <section aria-label={`${number}: ${t.vendor}`} className={first ? "rounded-xl border-2 border-line-strong bg-surface shadow-case" : "rounded-xl border border-line bg-surface"} data-sell-table={t.id}>
+      <div className="p-4 md:p-5">
+        <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
+          <span className="type-number grid size-9 shrink-0 place-items-center rounded-full bg-[#171500] text-lg text-[#ffe23d] ring-1 ring-line-strong">{number}</span>
+          <div className="min-w-0 flex-1 basis-40">
+            <h2 className="type-title text-xl wrap-anywhere"><a href={`/shows/${plan.slug}/vendors/${t.id}`} className="underline-offset-4 hover:underline">{t.vendor}</a></h2>
+            <p className="mt-1 flex flex-wrap items-center gap-2"><BoothTag booth={t.booth} /><Badge tone={why.tone} className="whitespace-normal!">{why.label}</Badge><AwayTag away={t.away} /></p>
+          </div>
+        </div>
+        {t.quote && <p className="mt-3 text-lg leading-snug wrap-anywhere">“{t.quote}”</p>}
+        {t.reason && <p className={t.quote ? "mt-1 text-sm text-muted wrap-anywhere" : "mt-3 leading-snug wrap-anywhere"}>{t.reason}.{t.why === "deals" && " They have not said if they are buying."}</p>}
+        {t.timing && <p className="mt-1.5 font-bold">{t.timing}</p>}
+        {live && t.steps.length > 0 && (first
+          ? <ol className="mt-3 space-y-1 rounded-lg bg-sunken px-3 py-2.5 font-semibold">{t.steps.map((s) => <li key={s}>{s}</li>)}</ol>
+          : <details className="mt-1"><summary className={`flex min-h-11 w-fit items-center ${LINK}`}>How to get there</summary><ol className="space-y-1">{t.steps.map((s) => <li key={s}>{s}</li>)}</ol></details>)}
+
+        <h3 className="mt-3 font-bold">{cards.length === 0 ? "A second opinion on what is left:" : top.length === 1 ? "Have this one on top:" : `Have these ${top.length} on top:`}</h3>
+        <ul className="mt-1 leading-snug">{top.map((c) => <li key={c.key} className="py-0.5 wrap-anywhere">{c.count > 1 && `${c.count} × `}<b>{short(c)}</b>{c.face && cardSetName(c.face) && <span className="text-muted"> {cardSetName(c.face)}</span>}</li>)}</ul>
+        {rest.length > 0 && <details><summary className={`flex min-h-11 w-fit items-center ${LINK}`}>And {rest.length} more</summary><ul className="leading-snug">{rest.map((c) => <li key={c.key} className="py-0.5 wrap-anywhere">{c.count > 1 && `${c.count} × `}{short(c)}{c.face && <span className="text-muted"> {cardSetName(c.face)}</span>}</li>)}</ul></details>}
+        {cards.length > 0 && also.length > 0 && <p className="mt-2 text-sm text-muted wrap-anywhere">If another table did not take {also.length === 1 ? "it" : "them"}, show {also.length === 1 ? short(also[0]) : `${also.length} more`} here too.</p>}
+
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <Button onClick={onShow} variant={first ? "primary" : "secondary"} className="min-w-0 flex-1 basis-52" aria-label={`Show the cards to ${t.vendor}`}>Show them the cards</Button>
+          {live && <Button variant="ghost" className="px-3!" onClick={onBeen}>Skip<span className="sr-only"> {t.vendor}</span></Button>}
+        </div>
+        {(acts || t.ask) && <Ask t={t} keys={asked} acts={acts} />}
+      </div>
+    </section>
+  );
+}
+function Ask({ t, keys, acts }: { t: SellTable; keys: string[]; acts: SellActs | null }) {
+  const back = acts && <ActionForm action={acts.takeBack.bind(null, t.id) as Act}><SubmitButton variant="ghost" size="sm" className="-ml-3 min-h-11!">Take it back</SubmitButton></ActionForm>;
+  if (t.ask === "yes") return <div className="mt-3 rounded-lg bg-sale-bg px-4 py-2.5 text-sale-fg"><p className="font-bold">They say: bring it over.</p>{back}</div>;
+  if (t.ask === "no") return <p className="mt-3 rounded-lg bg-sunken px-4 py-2.5 font-bold">They say: not today.</p>;
+  if (t.ask === "asked") return <div className="mt-3 rounded-lg bg-sunken px-4 py-2.5"><p>You asked. No answer yet, and you can walk over anyway.</p>{back}</div>;
+  return (
+    <details className="mt-1">
+      <summary className={`flex min-h-11 w-fit items-center ${LINK}`}>Ask them first</summary>
+      <p className="leading-snug">{t.vendor} then sees your name and {keys.length === 1 ? "this card" : `the top ${keys.length} cards`}, until you take it back. Nobody else does. If you don’t ask, they know nothing until you stand there.</p>
+      <ActionForm action={acts!.ask.bind(null, t.id, keys) as Act} className="mt-2"><SubmitButton variant="secondary" size="sm" className="min-h-11!" pendingLabel="Asking…">Ask if I should bring {keys.length === 1 ? "it" : "them"} over</SubmitButton></ActionForm>
+    </details>
+  );
+}

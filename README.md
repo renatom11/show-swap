@@ -499,6 +499,23 @@ card in the other hand, and then the copies side by side.
 - A remark ticks the card off on the walk when it was only there to be looked at. Holds and agreed trades stay.
 - Without signal `/pocket` draws the same page (`src/app/pocket/CopiesView.tsx`). Asking for a hold needs signal.
 
+## Who here would buy this?
+
+`/shows/<slug>/sell`, for people who carry a box in. They pick from My cards, scan slabs or write a line ("A binder of Sword and Shield
+holos") and get one short round: which tables, why, and which cards to have on top. Matching is pure and in `src/lib/sell` (`kinds.ts`
+reads a card or a line, `match.ts` chooses the tables, at most six, `plan.ts` is what the page and the phone share).
+
+- Vendors say what they buy once, on "To buy" (`src/lib/data/buying.ts`). It is public and stays from show to show; "Not today, I am
+  full" lasts one day. Prices, percentages and budgets are refused (`saysMoney`): a price is agreed at the table.
+- A vendor who said what they buy is taken at their word. Others are judged by their case, and the page says that they have not said.
+- **What somebody carries is private.** Nobody else can read a list. A vendor sees cards only on the seller's own screen, or when the
+  seller asks that table first (`askAhead`): then those cards and a name, until taken back. Alerts name no cards. Vendors who opt in get
+  a count of kinds, by the rule of small groups.
+- Sold cards leave My cards, and undo brings them back whole. A card with a history (a case, a trade, a passport) stays with quantity 0.
+- The round works without signal: `src/components/sell/useSell.ts` keeps it in localStorage for that account and sends taps to
+  `/api/sell/<slug>`. It goes at sign-out. The service worker and the saved copy of the show never have it.
+- What cases are made of is remembered for ten minutes (`casesAt`): reading it takes three rows for each card at the show.
+
 ## Importing
 
 None of the platforms offers an API for reading a user's collection, so

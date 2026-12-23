@@ -23,6 +23,8 @@ import { formatDateRange, showPhase } from "@/lib/format";
 import type { CardLocation, CaseEntry } from "@/lib/types";
 import { one } from "../../../../_lib/form";
 import { sweepBreaksLater } from "../../../../_lib/away";
+import { buyingOf } from "@/lib/data";
+import { WHEN_WORDS, buyingWords, isBuying } from "@/lib/sell/kinds";
 import { BlockPerson, Report } from "@/components/Report";
 import { hasBlocked, myOpenReports } from "@/lib/data";
 import { FromPost } from "@/components/post/FromPost";
@@ -91,6 +93,7 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
   const onMap = map ? matchBooths(vendor.booth, boothIndex(map.booths.map((b) => b.label)))[0] : undefined;
 
   const readAt = new Date();
+  const buying = phase === "past" ? null : buyingOf(vendor.user_id, show, readAt);
   const away = awayFor(user?.id ?? null, show.id, vendor.id, readAt);
   if (phase === "live") sweepBreaksLater(show.id);
 
@@ -191,6 +194,13 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
       </header>
       {invited.length > 0 && (
         <p className="mb-4 leading-relaxed wrap-anywhere"><CallTag className="mr-1.5 text-sm!" /> {invited.map((e, i) => <span key={e.show_card_id}>{i > 0 && ", "}<Link href={`${base}/cards/${e.show_card_id}`} className="font-bold underline decoration-2 underline-offset-4">{e.name}</Link></span>)}</p>
+      )}
+      {buying && (
+        <section aria-label="What they buy" className="mb-6 max-w-3xl rounded-xl border border-line bg-surface px-4 py-3" data-buying>
+          <p className="leading-snug wrap-anywhere"><b>{buying.full ? "Not buying today." : "Buying:"}</b>{!buying.full && ` ${buyingWords(buying.says)}.${buying.says.when === "any" ? "" : ` ${WHEN_WORDS[buying.says.when]}.`}`}</p>
+          {!buying.full && buying.says.line && <p className="mt-1 leading-snug wrap-anywhere">“{buying.says.line}”</p>}
+          {(mine || (!buying.full && isBuying(buying.says))) && <Link href={mine ? `/my-shows/${show.slug}/buy#buying` : `${base}/sell`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">{mine ? "Change it" : "Have cards to sell? See your tables"}</Link>}
+        </section>
       )}
       <FindBooth map={map} booth={vendor.booth} slug={show.slug} wide className="mb-6 md:mb-8 md:max-w-3xl" />
 

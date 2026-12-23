@@ -1,0 +1,224 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { getDb } from "@/lib/db";
+import type { User } from "@/lib/types";
+import {
+  addCardsToCase, addCardsToList, addSellLine, addToSell, answerAhead, askAhead, askedAhead, asksAheadWaiting, blockPerson, buyingIdeas, buyingOf, countMyCards, createCard, createList, createShow, createWant, getMyCard, getShow, listMyCards, listNotifications, myBuying, peopleSelling,
+  registerForShow, saveBuying, sellNote, sellOps, sellPlan, sellableIds, setBuyingFull, showToSellAt, sweepSelling, takeBackAsk, takeOffSell, todayIso,
+} from ".";
+import { freshDb, makeNewcomer, makeUser } from "./testkit";
+
+let fan: User, vault: User, lions: User, org: User;
+let show: number, reg: number, regLions: number;
+const card = (u: User, name: string, category = "Pokemon", set_name = "Jungle", over = {}) => createCard(u.id, { name, category, set_name, ...over }).id;
+const plan = (u = fan) => sellPlan(u.id, show)!;
+const s = () => getShow(show)!;
+beforeEach(() => {
+  freshDb();
+  org = makeUser("Org"); vault = makeUser("Vault"); lions = makeUser("Honolulu"); fan = makeUser("Casey");
+  show = createShow(org.id, { name: "Hall", starts_on: todayIso() }).id;
+  reg = registerForShow(vault.id, show, "A1").id; regLions = registerForShow(lions.id, show, "B1").id;
+  addCardsToCase(vault.id, show, Array.from({ length: 10 }, (_, i) => card(vault, `Old ${i}`)));
+  addCardsToCase(lions.id, show, Array.from({ length: 10 }, (_, i) => card(lions, `QB ${i}`, "Football", "Prizm", { year: 2021 })));
+});
+
+describe("the list", () => {
+  it("matches what they brought with what vendors say and with their cases", () => {
+    saveBuying(vault.id, { says: { kinds: ["pokemon:old"], line: "WOTC holos" } });
+    addToSell(fan.id, show, [card(fan, "Vaporeon"), card(fan, "Barry Sanders", "Football", "Prizm", { year: 2021 }), card(fan, "Agumon", "Digimon", "BT1")]);
+    const p = plan();
+    expect(p.tables.map((t) => [t.vendor, t.why]).sort()).toEqual([["Honolulu", "deals"], ["Vault", "says"]]);
+    expect(p.tables.find((t) => t.id === reg)!.quote).toBe("WOTC holos");
+    expect(p.bag.map((b) => p.cards[b.key].name)).toEqual(["Agumon"]);
+  });
+  it("takes only their own cards, once, and none that is promised or in a case", () => {
+    const mine = card(fan, "Vaporeon"), other = card(vault, "Not yours");
+    expect(addToSell(fan.id, show, [mine, mine, other, 999]).added).toBe(1);
+    expect(addToSell(fan.id, show, [mine]).added).toBe(0);
+    registerForShow(fan.id, show, "C1");
+    const cased = card(fan, "In my case");
+    addCardsToCase(fan.id, show, [cased]);
+    expect(addToSell(fan.id, show, [cased])).toEqual({ added: 0, left: "In my case is in your own case." });
+    expect(plan().tables.map((t) => t.vendor)).not.toContain("Casey");
+  });
+  it("offers what is for sale or trade in one go, never their personal collection", () => {
+    const a = card(fan, "A"), pc = card(fan, "B", "Pokemon", "Jungle", { intent: "pc" });
+    expect(sellableIds(fan.id)).toEqual([a]);
+    expect(addToSell(fan.id, show, [pc]).added).toBe(1); // ticked by hand is fine
+  });
+  it("takes a line, and asks when it cannot tell what it is", () => {
+    addSellLine(fan.id, show, "  a binder of   Sword and Shield holos ");
+    addSellLine(fan.id, show, "A binder of Sword and Shield holos");
+    expect(Object.values(plan().cards).map((c) => c.name)).toEqual(["a binder of Sword and Shield holos"]);
+    expect(() => addSellLine(fan.id, show, "things")).toThrow(/cannot tell/);
+    addSellLine(fan.id, show, "things", "football");
+    expect(() => addSellLine(fan.id, show, "Pokemon holos, $40 each")).toThrow(/price/);
+  });
+  it("is gone after the show, with what was sent ahead", () => {
+    addToSell(fan.id, show, [card(fan, "Vaporeon")]);
+    askAhead(fan.id, reg, Object.keys(plan().cards));
+    sweepSelling(new Date(Date.now() + 5 * 86_400_000));
+    expect(getDb().prepare("SELECT (SELECT COUNT(*) FROM selling_lists) + (SELECT COUNT(*) FROM sell_asks) AS n").get()).toEqual({ n: 0 });
+    expect(() => addToSell(fan.id, show, [1], new Date(Date.now() + 5 * 86_400_000))).toThrow(/over/);
+  });
+  it("finds the show somebody is at", () => {
+    expect(showToSellAt(fan.id)?.id).toBe(show);
+    const second = createShow(org.id, { name: "Other", starts_on: todayIso() }).id;
+    expect(showToSellAt(fan.id)).toBeNull();
+    addSellLine(fan.id, second, "Pokemon");
+    expect(showToSellAt(fan.id)?.id).toBe(second);
+  });
+});
+
+describe("sold", () => {
+  const sold = (at: number, ...things: [number, number][]) => [{ op: "sold", at, things: things.map(([id, n]) => ({ key: `c${id}`, n })) }];
+  it("leaves the collection once, however often it is sent, and comes back whole", () => {
+    const id = card(fan, "Vaporeon", "Pokemon", "Jungle", { notes: "from grandpa", grader: "PSA", grade: "9", cert_number: "12345678" }), list = createList(fan.id, "Show").id;
+    addCardsToList(fan.id, list, [id]);
+    getDb().prepare("INSERT INTO card_prices (card_id, source, cents, basis, fetched_at) VALUES (?, 'ebay', 5000, 'x', '2026-01-01')").run(id);
+    addToSell(fan.id, show, [id, card(fan, "Jolteon")]);
+    const before = getMyCard(fan.id, id);
+    sellOps(fan.id, show, sold(1, [id, 1]));
+    sellOps(fan.id, show, sold(1, [id, 1]));
+    expect(listMyCards(fan.id).map((c) => c.name)).toEqual(["Jolteon"]);
+    expect(plan().sold).toEqual([{ at: 1, names: ["Vaporeon"], count: 1 }]);
+    sellOps(fan.id, show, [{ op: "undo", at: 1 }]);
+    sellOps(fan.id, show, [{ op: "undo", at: 1 }]);
+    expect(getMyCard(fan.id, id)).toEqual(before);
+    expect(listMyCards(fan.id, { listId: list, q: "vaporeon" })).toHaveLength(1);
+    expect(getDb().prepare("SELECT cents FROM card_prices WHERE card_id = ?").all(id)).toEqual([{ cents: 5000 }]);
+    expect(countMyCards(fan.id)).toBe(2);
+  });
+  it("gets another number when a new card has taken the old one", () => {
+    const id = card(fan, "Vaporeon");
+    addToSell(fan.id, show, [id]);
+    sellOps(fan.id, show, sold(1, [id, 1]));
+    const next = card(vault, "New");
+    sellOps(fan.id, show, [{ op: "undo", at: 1 }]);
+    expect(getMyCard(vault.id, next).name).toBe("New");
+    expect(listMyCards(fan.id).map((c) => c.name)).toEqual(["Vaporeon"]);
+    expect(Object.values(plan().cards).map((c) => c.name)).toEqual(["Vaporeon"]);
+  });
+  it("counts copies", () => {
+    const id = card(fan, "Vaporeon", "Pokemon", "Jungle", { quantity: 4 });
+    addToSell(fan.id, show, [id]);
+    sellOps(fan.id, show, sold(1, [id, 3]));
+    expect(plan().cards[`c${id}`].count).toBe(1);
+    sellOps(fan.id, show, [...sold(2, [id, 9]), { op: "undo", at: 1 }]);
+    expect(getMyCard(fan.id, id).quantity).toBe(3);
+    sellOps(fan.id, show, [{ op: "undo", at: 2 }, { op: "undo", at: 2 }]);
+    expect(getMyCard(fan.id, id).quantity).toBe(4);
+  });
+  it("does nothing to somebody else's card, or to one that went in the meantime", () => {
+    const theirs = card(vault, "Not yours"), id = card(fan, "Vaporeon");
+    addToSell(fan.id, show, [id]);
+    getDb().prepare("DELETE FROM cards WHERE id = ?").run(id);
+    sellOps(fan.id, show, sold(1, [theirs, 1], [id, 1]));
+    expect(getMyCard(vault.id, theirs).quantity).toBe(1);
+    expect(plan()).toMatchObject({ cards: {}, sold: [] });
+  });
+  it("keeps a card that is on hold in their own case, and says why", () => {
+    const id = card(fan, "Vaporeon");
+    addToSell(fan.id, show, [id]);
+    registerForShow(fan.id, show, "C1");
+    addCardsToCase(fan.id, show, [id]);
+    expect(sellOps(fan.id, show, sold(1, [id, 1]))).toMatch(/Vaporeon is in your own case/);
+    expect(getMyCard(fan.id, id).quantity).toBe(1);
+  });
+  it("matches what is left with the tables they have not been to", () => {
+    const third = makeUser("Third"), r3 = registerForShow(third.id, show, "D1").id;
+    addCardsToCase(third.id, show, Array.from({ length: 5 }, (_, i) => card(third, `Old ${i}`)));
+    addToSell(fan.id, show, [card(fan, "Vaporeon")]);
+    sellOps(fan.id, show, [{ op: "been", table: reg }, { op: "been", table: reg }, { op: "been", table: 12345 }]);
+    expect(plan().tables.map((t) => t.id)).toEqual([r3]);
+    expect(plan().done.map((d) => d.id)).toEqual([reg]);
+    sellOps(fan.id, show, [{ op: "been", table: r3 }]);
+    expect(plan().bag[0].why).toMatch(/shown it to everybody/);
+    sellOps(fan.id, show, [{ op: "back", table: reg }]);
+    expect(plan().tables.map((t) => t.id)).toEqual([reg]);
+  });
+});
+
+describe("who can see it", () => {
+  const visible = (u: User) => JSON.stringify([askedAhead(u.id, s()), peopleSelling(u.id, s()), listNotifications(u.id), sellPlan(u.id, show), sellNote(u.id, show)]);
+  it("nobody, until they ask a table themselves, and then that table only", () => {
+    const a = card(fan, "Vaporeon"), b = card(fan, "Dragonite");
+    addToSell(fan.id, show, [a, b]);
+    for (const u of [vault, lions, org]) expect(visible(u)).not.toMatch(/Vaporeon|Dragonite|Casey/);
+    askAhead(fan.id, reg, [`c${a}`]);
+    askAhead(fan.id, reg, [`c${b}`]); // a double tap
+    expect(askedAhead(vault.id, s())).toMatchObject([{ name: "Casey", status: "asked", cards: [{ name: "Vaporeon" }] }]);
+    expect(listNotifications(vault.id).map((n) => n.text)).toEqual(["Somebody at Hall has a card to sell and asks if they should bring it over."]);
+    for (const u of [lions, org]) expect(visible(u)).not.toMatch(/Vaporeon|Casey/);
+    // Sold somewhere else: no longer theirs to see.
+    sellOps(fan.id, show, [{ op: "sold", at: 1, things: [{ key: `c${a}`, n: 1 }] }]);
+    expect(askedAhead(vault.id, s())).toEqual([]);
+  });
+  it("can be taken back, and is answered once", () => {
+    const id = card(fan, "Vaporeon");
+    addToSell(fan.id, show, [id]);
+    askAhead(fan.id, reg, [`c${id}`]);
+    takeBackAsk(fan.id, reg);
+    expect(askedAhead(vault.id, s())).toEqual([]);
+    askAhead(fan.id, reg, [`c${id}`]);
+    expect(listNotifications(vault.id)).toHaveLength(1); // no second alert for asking again
+    const [ask] = askedAhead(vault.id, s());
+    expect(asksAheadWaiting(vault.id, s())).toBe(1);
+    expect(() => answerAhead(lions.id, ask.id, true)).toThrow(/taken that back/);
+    answerAhead(vault.id, ask.id, true);
+    answerAhead(vault.id, ask.id, false);
+    expect(plan().tables[0].ask).toBe("yes");
+    expect(listNotifications(fan.id).map((n) => n.text)).toEqual(["Vault, booth A1, says: bring it over."]);
+  });
+  it("not somebody who is blocked, either way", () => {
+    const id = card(fan, "Vaporeon");
+    addToSell(fan.id, show, [id]);
+    blockPerson(vault.id, fan.id);
+    expect(plan().tables).toEqual([]);
+    expect(() => askAhead(fan.id, reg, [`c${id}`])).toThrow();
+  });
+  it("a count from three settled people up, for a vendor who asked", () => {
+    const people = ["P1", "P2", "P3"].map((n) => makeUser(n));
+    addSellLine(people[0].id, show, "Vintage Pokemon"); addSellLine(people[1].id, show, "Base Set commons"); addSellLine(people[1].id, show, "Lions rookies");
+    addSellLine(makeNewcomer("New").id, show, "Vintage Pokemon");
+    saveBuying(vault.id, { says: { kinds: ["pokemon:old"] }, counts: true });
+    expect(peopleSelling(vault.id, s())).toEqual([]);
+    addSellLine(people[2].id, show, "Jungle and Fossil holos: vintage Pokemon");
+    expect(peopleSelling(vault.id, s())).toEqual([{ kind: "pokemon:old", people: 3 }]);
+    expect(peopleSelling(lions.id, s())).toEqual([]); // did not ask
+    expect(peopleSelling(fan.id, s())).toEqual([]); // no vendor
+    takeOffSell(people[2].id, show, null);
+    expect(peopleSelling(vault.id, s())).toEqual([]);
+  });
+});
+
+describe("what a vendor says", () => {
+  it("is kept from show to show, and full is for one day", () => {
+    saveBuying(vault.id, { says: { kinds: ["pokemon:old"] } });
+    setBuyingFull(vault.id, s(), true);
+    addToSell(fan.id, show, [card(fan, "Vaporeon")]);
+    expect(plan()).toMatchObject({ tables: [], bag: [{ why: "Vault would, but is not buying today" }] });
+    expect(buyingOf(vault.id, s(), new Date(Date.now() + 2 * 86_400_000))).toMatchObject({ full: false, says: { kinds: ["pokemon:old"] } });
+    saveBuying(vault.id, { says: { kinds: ["pokemon:old", "pokemon:mid"] } });
+    expect(myBuying(vault.id, s()).full).toBe(true);
+    setBuyingFull(vault.id, s(), false);
+    expect(plan().tables).toHaveLength(1);
+    expect(() => setBuyingFull(fan.id, s(), true)).toThrow(/not a vendor/);
+    expect(() => saveBuying(vault.id, { says: { kinds: ["pokemon:old"], line: "Paying 80%" } })).toThrow(/prices/);
+    expect(() => saveBuying(vault.id, { says: { line: "Anything nice" } })).toThrow(/Tap at least/);
+  });
+  it("is suggested from their own case, sales and want list, until they say it", () => {
+    getDb().prepare("UPDATE show_cards SET status = 'sold' WHERE id IN (SELECT id FROM show_cards WHERE show_vendor_id = ? ORDER BY id LIMIT 2)").run(reg);
+    createWant(vault.id, { query: "crystal lugia" });
+    const ideas = buyingIdeas(vault.id, show, myBuying(vault.id, s()).says);
+    expect(ideas.map((i) => i.text)).toEqual(["Pokémon, 1999 to 2003: all 10 cards here, and 2 sold.", "Jungle: you sold 2 of them here.", "“crystal lugia” is on your want list."]);
+    saveBuying(vault.id, { says: { kinds: ["pokemon:old"], names: ["Jungle", "Crystal Lugia"] } });
+    expect(buyingIdeas(vault.id, show, myBuying(vault.id, s()).says)).toEqual([]);
+  });
+  it("on a want list counts only while visitors may know it", () => {
+    createWant(lions.id, { query: "vaporeon" });
+    addToSell(fan.id, show, [card(fan, "Vaporeon")]);
+    expect(plan().tables.find((t) => t.id === regLions)).toMatchObject({ why: "wants", reason: "Vaporeon is on their want list" });
+    getDb().prepare("INSERT INTO handshake_quiet (show_vendor_id) VALUES (?)").run(regLions);
+    expect(plan().tables.map((t) => t.id)).toEqual([reg]);
+  });
+});

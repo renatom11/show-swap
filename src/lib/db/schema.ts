@@ -1191,4 +1191,34 @@ CREATE TABLE IF NOT EXISTS copy_looks (
   PRIMARY KEY (user_id, show_id)
 );
 CREATE INDEX IF NOT EXISTS copy_looks_show ON copy_looks(show_id);
+-- What a vendor says they buy, once, kept from show to show (src/lib/data/buying.ts). Public. No price, share or budget, ever.
+CREATE TABLE IF NOT EXISTS buying_lines (
+  user_id   INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  says      TEXT NOT NULL,                     -- JSON: Buying in src/lib/sell/kinds.ts
+  full_show INTEGER NOT NULL DEFAULT 0,        -- "not today, I am full": at this show ...
+  full_on   TEXT NOT NULL DEFAULT '',          -- ... on this day
+  counts    INTEGER NOT NULL DEFAULT 0,        -- 1: they asked to see how many people came to sell what
+  updated_at TEXT NOT NULL
+);
+-- What somebody brings to a show to sell (src/lib/data/selling.ts). Theirs alone: nobody else reads a row of this. Gone after the show.
+CREATE TABLE IF NOT EXISTS selling_lists (
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  show_id    INTEGER NOT NULL REFERENCES shows(id) ON DELETE CASCADE,
+  list       TEXT NOT NULL,                    -- JSON: SellList in src/lib/data/selling.ts
+  kinds      TEXT NOT NULL DEFAULT '',         -- '|football|pokemon:new|': the kinds among what is left, for a count of three people or more
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, show_id)
+);
+CREATE INDEX IF NOT EXISTS selling_lists_show ON selling_lists(show_id);
+-- "Shall I bring these over?": sent by the seller to one table, and the only way a vendor ever learns what somebody has with them.
+CREATE TABLE IF NOT EXISTS sell_asks (
+  id             INTEGER PRIMARY KEY,
+  show_vendor_id INTEGER NOT NULL REFERENCES show_vendors(id) ON DELETE CASCADE,
+  user_id        INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  things         TEXT NOT NULL,                -- JSON: keys on their list. What has left the list since is not shown any more
+  status         TEXT NOT NULL DEFAULT 'asked' CHECK (status IN ('asked','yes','no')),
+  created_at     TEXT NOT NULL,
+  UNIQUE (show_vendor_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS sell_asks_user ON sell_asks(user_id);
 `;

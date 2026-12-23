@@ -9,6 +9,7 @@ import type { MarketValueData } from "@/components/MarketValue";
 import { Button, Input, Notice, Panel, Select } from "@/components/ui";
 import type { Card } from "@/lib/types";
 import { bulkAddToList, bulkAddToShow, bulkDelete, bulkIntent, quickEditCard } from "../actions";
+import { sellPickedAction } from "@/app/shows/[slug]/sell/actions";
 import { INTENT_OPTIONS, INTENT_SHORT, LOCATION_OPTIONS, type ActionResult } from "../_lib/options";
 
 export type CollectionCard = Pick<
@@ -24,11 +25,13 @@ export interface CollectionListProps {
   lists: { id: number; name: string }[];
   /** Shows the vendor is registered for that have not ended. */
   shows: { id: number; name: string }[];
+  /** The show they are at, with cards in a bag and not in a case. */
+  sellAt?: { id: number; name: string } | null;
 }
 
 type Mode = "intent" | "list" | "show" | "delete" | null;
 
-export function CollectionList({ cards, values, lists, shows }: CollectionListProps) {
+export function CollectionList({ cards, values, lists, shows, sellAt }: CollectionListProps) {
   const [picked, setPicked] = useState<Set<number>>(new Set());
   const [editing, setEditing] = useState<number | null>(null);
   const [mode, setMode] = useState<Mode>(null);
@@ -197,6 +200,12 @@ export function CollectionList({ cards, values, lists, shows }: CollectionListPr
                     <Button type="submit" disabled={pending}>{pending ? "Adding…" : "Add to case"}</Button>
                   </form>
                 )
+              )}
+
+              {mode === "show" && sellAt && (
+                <div className="mt-3 border-t border-line pt-3">
+                  <Button variant="secondary" disabled={pending} onClick={() => run(() => sellPickedAction(sellAt.id, selected))}>See who at {sellAt.name} would buy {selected.length === 1 ? "it" : "them"}</Button>
+                </div>
               )}
 
               {mode === "delete" && (

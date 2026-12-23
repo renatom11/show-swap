@@ -11,6 +11,7 @@ import { KeptTable } from "@/components/trade-night/KeptTable";
 import { keptTable } from "@/components/trade-night/kept";
 import { CopiesView } from "./CopiesView";
 import { SavedShows } from "./SavedShows";
+import { SellView } from "./SellView";
 import { CardView, MapView, ScanView, ShowView, VendorView, WalkView, type ViewProps } from "./views";
 
 const RETRY_MS = 20_000;
@@ -140,6 +141,7 @@ export function PocketApp() {
       {kind === "map" ? <MapView {...props} />
         : kind === "scan" ? <ScanView {...props} />
         : kind === "walk" ? <WalkView {...props} />
+        : kind === "sell" ? <SellView {...props} />
         : kind === "vendors" ? <VendorView {...props} id={Number(id)} />
         : kind === "cards" && part === "copies" ? <CopiesView key={id} {...props} id={Number(id)} now={now} />
         : kind === "cards" ? <CardView {...props} id={Number(id)} />

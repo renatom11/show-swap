@@ -7,7 +7,7 @@
 import { AskIcon, BinderIcon, BoxIcon, ClockIcon, CartIcon, EyeIcon, HoldIcon, LoopIcon, PostIcon, SignIcon, StampIcon, TableIcon, type IconProps } from "@/components/icons";
 import { plural } from "@/components/format";
 import {
-  doorsNow, eyesWaiting, groupsWaiting, listForVendor, listMyShows, loopsWaitingCount, myTrailPieces, packList, packProgress, sentToMe, slabsOut, stillExpected, storyPrompt, tableNews, tablesAt, thanksLine, tradesWaitingAt, trailThanks,
+  asksAheadWaiting, doorsNow, eyesWaiting, groupsWaiting, listForVendor, listMyShows, loopsWaitingCount, myTrailPieces, packList, packProgress, sentToMe, slabsOut, stillExpected, storyPrompt, tableNews, tablesAt, thanksLine, tradesWaitingAt, trailThanks,
   vendorAsks,
 } from "@/lib/data";
 import { showPhase, showToday } from "@/lib/format";
@@ -81,6 +81,8 @@ export function caseTop(userId: number, show: Show, reg: { id: number; booth: st
   if (holds.length) {
     now.push({ key: "holds", count: holds.length, href: "/reservations?tab=requests", text: holds.length === 1 ? `${holds[0].requester_name} asks you to hold ${holds[0].name}` : "Hold requests to answer" });
   }
+  const selling = phase === "past" ? 0 : asksAheadWaiting(userId, show);
+  if (selling) now.push({ key: "sell", count: selling, href: `${base}/buy#asked`, text: selling === 1 ? "Somebody asks if they should bring cards over to sell" : "People ask if they should bring cards over to sell" });
   if (trades.length) {
     now.push({
       key: "trades", count: trades.length, href: trades.length === 1 ? `/inbox/${trades[0].thread_id}` : "/trades",
@@ -135,7 +137,7 @@ export function caseTop(userId: number, show: Show, reg: { id: number; booth: st
   tools.push({ title: "3-way trades", note: loops ? `${loops} to answer` : "Your card, theirs, and back", href: `/shows/${show.slug}/loops`, icon: LoopIcon });
   const later = phase === "past" ? null : listMyShows(userId).find((s) => s.starts_on > show.starts_on && showPhase(s) === "upcoming");
   if (phase === "past") tools.push({ title: "How it went", note: "And what to bring next", href: `${base}/recap`, icon: CartIcon });
-  else if (later) tools.push({ title: "To buy", note: `For ${later.name}`, href: `${base}/buy`, icon: CartIcon });
+  else tools.push({ title: "To buy", note: later ? `What you buy, and for ${later.name}` : "Say what you buy", href: `${base}/buy`, icon: CartIcon });
   if (pieces.length || phase === "past") tools.push({ title: "Stamps", note: seen.people ? `${plural(seen.people, "person", "people")} came` : `${plural(pieces.length, "card")} people can come and see`, href: `${base}/stamp`, icon: StampIcon });
   tools.push({ title: "Booth sign", note: "Print it, with a QR code", href: `${base}/sign`, icon: SignIcon });
   tools.push({ title: "Buyer view", note: "Your case as they see it", href: `/shows/${show.slug}/vendors/${reg.id}`, icon: EyeIcon });
