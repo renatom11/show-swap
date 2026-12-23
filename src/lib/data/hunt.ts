@@ -1,0 +1,343 @@
+// "Hunt together": two to five friends at one show, who share the tables and look for each other's cards. Starting a group, joining by a
+// link, what each of them shares, what they answer each other, and leaving. Whose turn a table is and what that does to a walk: ./hunt-share.
+//
+// - Joining is a yes to one sentence (the page shows it): the wants they leave ticked, and the stop they go to next.
+// - A link says nothing about who is in the group to anybody who is not signed in, and first names to those who are. When it does not
+//   work it says so in the same words, whether the group is full, over, closed or has somebody in it they are apart from (./standing).
+// - Nothing here tells anybody anything by itself: no alerts. What friends found is there when somebody looks.
+import { randomBytes } from "node:crypto";
+import { getDb } from "@/lib/db";
+import { LANDMARK_LABEL, type LandmarkKind } from "@/lib/floormap";
+import { cardTitle, showPhase, showToday, type Clock } from "@/lib/format";
+import { clockText } from "@/lib/route";
+import type { CaseEntry, Show, Want } from "@/lib/types";
+import { NotFoundError, ValidationError } from "./errors";
+import { arrange, crewOf, groupIdOf, hallOf, isWaiting, sharedHits, shownNews, sweepHunts, takeOutOfHunt, type Arranged, type Crew, type GroupRow, type Hall, type HuntReply, type HuntWhy, type Person, type Says } from "./hunt-share";
+import { getShowMap } from "./maps";
+import { getCaseEntries } from "./market";
+import { requestReservation } from "./reservations";
+import { getShow } from "./shows";
+import { anyApart, assertActive } from "./standing";
+import { cleanIds, nowIso, tx } from "./util";
+
+export type { HuntReply, HuntWhy, Says };
+export { sweepHunts };
+export const MAX_HUNT_PEOPLE = 5;
+export const MAX_HUNT_NAME = 20;
+/** Wants one person can share with a group. */
+export const MAX_HUNT_WANTS = 40;
+export const HUNT_LINK_OFF = "This link does not work any more. Ask your friend for a new one";
+const CODE = /^[A-Za-z0-9_-]{16}$/;
+const newCode = () => randomBytes(12).toString("base64url");
+const SAYS: readonly Says[] = ["good", "poor", "gone"];
+
+const dayOf = (show: Show, at: Clock) => (showPhase(show, at) === "live" ? showToday(show.timezone, at) : show.starts_on);
+function openShow(showId: number, at: Clock): Show {
+  const show = getShow(showId);
+  if (!show) throw new NotFoundError("Show not found");
+  if (showPhase(show, at) === "past") throw new ValidationError("This show is over");
+  return show;
+}
+/** "Casey Collector" -> "Casey". */
+export const firstName = (name: string) => (name.trim().split(/\s+/)[0] ?? "").slice(0, MAX_HUNT_NAME) || "Friend";
+function cleanName(text: unknown): string {
+  const name = String(text ?? "").replace(/[\u0000-\u001f\u200b-\u200f\u202a-\u202e\u2060-\u2069]+/g, " ").replace(/\s+/g, " ").trim();
+  if (!name) throw new ValidationError("Write a first name, so your friends know who you are");
+  if ([...name].length > MAX_HUNT_NAME) throw new ValidationError(`Keep the name under ${MAX_HUNT_NAME + 1} letters`);
+  return name;
+}
+/** Their wants that count at this show, newest first. */
+export function huntWants(userId: number, showId: number): Pick<Want, "id" | "query">[] {
+  return getDb().prepare("SELECT id, query FROM wants WHERE user_id = ? AND paused = 0 AND (show_id IS NULL OR show_id = ?) ORDER BY id DESC").all(userId, showId) as Pick<Want, "id" | "query">[];
+}
+function cleanWants(userId: number, showId: number, ids: readonly number[]): string {
+  const own = new Set(huntWants(userId, showId).map((w) => w.id));
+  const wants = cleanIds(ids).filter((id) => own.has(id));
+  if (wants.length > MAX_HUNT_WANTS) throw new ValidationError(`Share up to ${MAX_HUNT_WANTS} wants. Untick a few`);
+  return JSON.stringify(wants);
+}
+
+interface In { show: Show; crew: Crew; me: Person }
+function find(userId: number, showId: number, at: Clock): In | null {
+  const show = getShow(showId), id = groupIdOf(userId, showId);
+  if (!show || id === null || showPhase(show, at) === "past") return null;
+  const crew = crewOf(id, dayOf(show, at)), me = crew?.people.find((p) => p.id === userId);
+  return crew && me ? { show, crew, me } : null;
+}
+function inGroup(userId: number, showId: number, at: Clock): In {
+  openShow(showId, at);
+  const found = find(userId, showId, at);
+  if (!found) throw new NotFoundError("You are not in a group at this show any more");
+  return found;
+}
+/** Splits the tables again, now that this person has changed something. */
+function resettle(userId: number, showId: number, at: Clock, hall: Hall, why: HuntWhy): void {
+  const now = find(userId, showId, at);
+  if (now) arrange(now.crew, now.show, at, hall, why);
+}
+const put = (userId: number, showId: number, column: "wants" | "self" | "replies" | "solo" | "name", value: string | number) =>
+  getDb().prepare(`UPDATE hunt_people SET ${column} = ? WHERE user_id = ? AND show_id = ?`).run(value, userId, showId);
+
+// ---------------------------------------------------------------- coming and going
+
+export interface JoinHunt { name: unknown; /** Ids of the wants they left ticked. */ wants: readonly number[] }
+
+/** Tables they were done with before there was a group. */
+function beenTo(userId: number, showId: number): string {
+  const rows = getDb().prepare("SELECT DISTINCT sc.show_vendor_id AS id FROM walk_cards w JOIN show_cards sc ON sc.id = w.show_card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE w.user_id = ? AND w.done_at IS NOT NULL AND sv.show_id = ?").all(userId, showId) as { id: number }[];
+  return JSON.stringify(rows.map((r) => r.id));
+}
+function addPerson(userId: number, showId: number, groupId: number, input: JoinHunt): void {
+  getDb().prepare("INSERT INTO hunt_people (user_id, show_id, group_id, name, wants, been, joined_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
+    .run(userId, showId, groupId, cleanName(input.name), cleanWants(userId, showId, input.wants), beenTo(userId, showId), nowIso());
+}
+
+/** A group of one, with a link for the others. Tapped twice it is still one group. */
+export function startHunt(userId: number, showId: number, input: JoinHunt, at: Clock = new Date()): void {
+  assertActive(userId);
+  openShow(showId, at);
+  sweepHunts(at);
+  tx(() => {
+    if (groupIdOf(userId, showId) !== null) return;
+    const { lastInsertRowid } = getDb().prepare("INSERT INTO hunt_groups (show_id, code, created_at) VALUES (?, ?, ?)").run(showId, newCode(), nowIso());
+    addPerson(userId, showId, Number(lastInsertRowid), input);
+  });
+}
+
+/** The group behind a link, when this person may join it. */
+function behind(userId: number, showId: number, code: string): GroupRow | null {
+  if (!CODE.test(code)) return null;
+  const db = getDb();
+  const group = db.prepare("SELECT * FROM hunt_groups WHERE code = ? AND show_id = ? AND open = 1").get(code, showId) as GroupRow | undefined;
+  if (!group) return null;
+  const ids = (db.prepare("SELECT user_id AS id FROM hunt_people WHERE group_id = ?").all(group.id) as { id: number }[]).map((r) => r.id);
+  return !ids.length || ids.length >= MAX_HUNT_PEOPLE || anyApart([userId, ...ids]) ? null : group;
+}
+/** What the link shows before a yes: first names, and nothing else. Null: it does not work, for whatever reason. */
+export function peekHunt(userId: number, showId: number, code: string, at: Clock = new Date()): string[] | null {
+  const show = getShow(showId);
+  const group = show && showPhase(show, at) !== "past" ? behind(userId, showId, code) : null;
+  return group && (getDb().prepare("SELECT name FROM hunt_people WHERE group_id = ? ORDER BY joined_at, user_id").all(group.id) as { name: string }[]).map((r) => firstName(r.name));
+}
+export function joinHunt(userId: number, showId: number, code: string, input: JoinHunt, at: Clock = new Date()): void {
+  assertActive(userId);
+  openShow(showId, at);
+  const hall = hallOf(showId);
+  tx(() => {
+    const mine = groupIdOf(userId, showId);
+    if (mine !== null) {
+      // Tapped twice.
+      if ((getDb().prepare("SELECT code FROM hunt_groups WHERE id = ?").get(mine) as { code: string }).code === code) return;
+      throw new ValidationError("You are already in a group at this show. Leave that one first");
+    }
+    const group = behind(userId, showId, code);
+    if (!group) throw new NotFoundError(HUNT_LINK_OFF);
+    const name = cleanName(input.name).toLowerCase();
+    if ((getDb().prepare("SELECT name FROM hunt_people WHERE group_id = ?").all(group.id) as { name: string }[]).some((p) => p.name.toLowerCase() === name)) {
+      throw new ValidationError("Somebody in this group goes by that name already. Add a letter to yours");
+    }
+    addPerson(userId, showId, group.id, input);
+    resettle(userId, showId, at, hall, "joined");
+  });
+}
+/** One tap, and it is as if they had never been in it. */
+export function leaveHunt(userId: number, showId: number): void {
+  takeOutOfHunt(userId, showId);
+}
+/** "That is everybody": the link stops. On again it is another one, so that the old picture of a code lets nobody in. */
+export function setHuntLink(userId: number, showId: number, on: boolean, at: Clock = new Date()): void {
+  assertActive(userId);
+  const { crew: { group } } = inGroup(userId, showId, at);
+  if (Boolean(group.open) === on) return;
+  getDb().prepare("UPDATE hunt_groups SET open = ?, code = ? WHERE id = ?").run(on ? 1 : 0, newCode(), group.id);
+}
+
+// ---------------------------------------------------------------- what they share, and who goes where
+
+/** The wants the others may see from now on. */
+export function shareHuntWants(userId: number, showId: number, ids: readonly number[], at: Clock = new Date()): void {
+  assertActive(userId);
+  const hall = hallOf(showId);
+  tx(() => {
+    const { crew, me } = inGroup(userId, showId, at), next = cleanWants(userId, showId, ids);
+    if (next === JSON.stringify(me.wants)) return;
+    put(userId, showId, "wants", next);
+    if (crew.people.length > 1) resettle(userId, showId, at, hall, "asked");
+  });
+}
+/** "I'll go myself", or not after all. */
+export function goMyself(userId: number, showId: number, showVendorId: number, on: boolean, at: Clock = new Date()): void {
+  assertActive(userId);
+  const hall = hallOf(showId);
+  tx(() => {
+    const { crew, show, me } = inGroup(userId, showId, at), now = arrange(crew, show, at, hall);
+    if (on === me.self.includes(showVendorId)) return;
+    if (on && !now.need.get(showVendorId)?.has(userId)) throw new ValidationError("There is nothing left for you to see at that table");
+    put(userId, showId, "self", JSON.stringify(on ? [...me.self, showVendorId] : me.self.filter((v) => v !== showVendorId)));
+    resettle(userId, showId, at, hall, "asked");
+  });
+}
+/** Their own walk back, all of it, while they stay in the group. */
+export function setHuntSolo(userId: number, showId: number, on: boolean, at: Clock = new Date()): void {
+  assertActive(userId);
+  const hall = hallOf(showId);
+  tx(() => {
+    const { me } = inGroup(userId, showId, at);
+    if (me.solo === on) return;
+    put(userId, showId, "solo", on ? 1 : 0);
+    resettle(userId, showId, at, hall, "asked");
+  });
+}
+
+// ---------------------------------------------------------------- what they find for each other
+
+/** "It's here, looks good": for a card a friend looks for. The latest answer about a card counts. Null takes one's own back. */
+export function answerHunt(userId: number, showId: number, showCardId: number, says: Says | null, at: Clock = new Date()): void {
+  assertActive(userId);
+  if (says !== null && !SAYS.includes(says)) throw new ValidationError("Choose one of the three answers");
+  const hall = hallOf(showId);
+  tx(() => {
+    const { crew, show } = inGroup(userId, showId, at), db = getDb();
+    if (showPhase(show, at) !== "live") throw new ValidationError("The show has not started yet");
+    if (says === null) {
+      db.prepare("DELETE FROM hunt_looks WHERE group_id = ? AND show_card_id = ? AND by_id = ?").run(crew.group.id, showCardId, userId);
+      return;
+    }
+    const others = crew.people.filter((p) => p.id !== userId);
+    const hits = sharedHits(others, show, hall.find);
+    if (!others.some((p) => hits.get(p.id)!.has(showCardId))) throw new ValidationError("Your friends are not looking for that card any more");
+    if (crew.looks.get(showCardId)?.says === says) return;
+    // What was said about a number before is about another card, or about an answer that was taken back.
+    if (!crew.looks.has(showCardId)) {
+      for (const p of others.filter((o) => o.replies[showCardId])) put(p.id, showId, "replies", JSON.stringify({ ...p.replies, [showCardId]: undefined }));
+    }
+    db.prepare("INSERT INTO hunt_looks (group_id, show_card_id, by_id, says, at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (group_id, show_card_id) DO UPDATE SET by_id = excluded.by_id, says = excluded.says, at = excluded.at")
+      .run(crew.group.id, showCardId, userId, says, new Date(at).toISOString());
+  });
+}
+/** What whoever wants the card says to that. A hold is asked for in their own name, like any other. */
+export function replyHunt(userId: number, showId: number, showCardId: number, reply: HuntReply, at: Clock = new Date()): void {
+  assertActive(userId);
+  if (!["hold", "coming", "pass"].includes(reply)) throw new ValidationError("Choose what to do about the card");
+  const hall = hallOf(showId);
+  tx(() => {
+    const { crew, show, me } = inGroup(userId, showId, at), look = crew.looks.get(showCardId);
+    if (!look || look.by_id === userId || !sharedHits([me], show, hall.find).get(userId)!.has(showCardId)) throw new ValidationError("That card is not here any more");
+    const had = me.replies[showCardId];
+    if (had?.[0] === reply && had[1] === look.says) return;
+    if (look.says === "gone" && reply === "hold") throw new ValidationError("Your friend says that this card is gone");
+    if (reply === "hold") requestReservation(userId, showCardId);
+    put(userId, showId, "replies", JSON.stringify({ ...me.replies, [showCardId]: [reply, look.says] }));
+    resettle(userId, showId, at, hall, "asked");
+  });
+}
+
+// ---------------------------------------------------------------- where they meet
+
+/** Places on the map to meet at. Without a map there is always the way in. */
+export function meetingPlaces(showId: number): LandmarkKind[] {
+  const kinds = new Set((getShowMap(showId)?.landmarks ?? []).map((l) => l.kind));
+  return kinds.size ? [...kinds].sort() : ["entrance"];
+}
+const AT: Record<LandmarkKind, string> = { entrance: "at the entrance", food: "at the food court", grading: "at the grading desk", restrooms: "at the restrooms", stage: "at the stage" };
+/** `minute` after midnight, on the day of the show it is, or its first. Null: no meeting. */
+export function setHuntMeeting(userId: number, showId: number, meeting: { where: string; minute: number } | null, at: Clock = new Date()): void {
+  assertActive(userId);
+  const { crew: { group }, show } = inGroup(userId, showId, at);
+  if (meeting && !(meeting.where in LANDMARK_LABEL && meetingPlaces(showId).includes(meeting.where as LandmarkKind))) throw new ValidationError("Choose a place that is on the map");
+  if (meeting && !(Number.isInteger(meeting.minute) && meeting.minute >= 0 && meeting.minute < 1440)) throw new ValidationError("Give a time, such as 1:00 PM");
+  getDb().prepare("UPDATE hunt_groups SET meet_where = ?, meet_at = ?, meet_day = ? WHERE id = ?").run(meeting?.where ?? "", meeting?.minute ?? null, meeting ? dayOf(show, at) : "", group.id);
+}
+/** "Meet at the food at 1:00 PM". */
+const meetingOf = (g: GroupRow, day: string) => (g.meet_at !== null && g.meet_day === day && g.meet_where in AT ? { where: g.meet_where as LandmarkKind, minute: g.meet_at, text: `Meet ${AT[g.meet_where as LandmarkKind]} at ${clockText(g.meet_at)}` } : null);
+
+// ---------------------------------------------------------------- the page
+
+export interface HuntFound { entry: CaseEntry; title: string; by: string; says: Says; at: string }
+export interface HuntTable { show_vendor_id: number; booth: string; vendor_name: string }
+export interface HuntView {
+  /** Only while the link works. */
+  code: string | null;
+  full: boolean;
+  me: { name: string; solo: boolean; wants: { id: number; query: string; shared: boolean }[] };
+  others: { name: string; next: HuntTable | null; wants: string[] }[];
+  /** What friends found, and nobody has said anything to yet. */
+  waiting: HuntFound[];
+  /** Tables still to see: all together (their shared wants and mine), mine now, and mine without the group. */
+  count: { all: number; mine: number; alone: number };
+  /** Tables with something for me that one of the others looks at. */
+  elsewhere: (HuntTable & { cards: string[] })[];
+  /** Tables I said I go to myself. */
+  self: HuntTable[];
+  meeting: { where: LandmarkKind; minute: number; text: string } | null;
+  news: string | null;
+}
+
+const listed = (names: readonly string[]) => (names.length < 3 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
+const WHY: Record<HuntWhy, string> = {
+  left: "Somebody left the group.", joined: "Somebody joined.", away: "A vendor stepped away.", late: "The tables were split again, so that you are done together.", back: "One of you was there and could not look for you.", asked: "The tables were split again.",
+};
+/** "Somebody left the group. D12 and D14 are yours now." */
+function newsText(a: Arranged, me: Person, at: Clock): string | null {
+  const n = shownNews(a.news[me.id], me, at);
+  if (!n || me.solo) return null;
+  const booths = (ids: readonly number[]) => listed(ids.flatMap((v) => (a.tables.has(v) ? a.tables.get(v)!.booth || a.tables.get(v)!.name : [])));
+  // What has been seen to since is no news.
+  const more = n.more.filter((v) => a.of.get(v) === me.id), less = n.less.filter((v) => a.of.has(v) && a.of.get(v) !== me.id);
+  if (!more.length && !less.length) return null;
+  return [
+    WHY[n.why], more.length ? `${booths(more)} ${more.length > 1 ? "are" : "is"} yours now.` : "", less.length ? `${booths(less)} ${less.length > 1 ? "are" : "is"} off your walk: one of the others goes there.` : "",
+  ].filter(Boolean).join(" ");
+}
+function waitingFor({ crew, show, me }: In, hall = () => hallOf(show.id)): HuntFound[] {
+  const looks = [...crew.looks.values()].filter((l) => isWaiting(me, l));
+  if (!looks.length) return [];
+  const mine = sharedHits([me], show, hall().find).get(me.id)!, name = new Map(crew.people.map((p) => [p.id, p.name]));
+  const entries = new Map(getCaseEntries(looks.filter((l) => mine.has(l.show_card_id)).map((l) => l.show_card_id)).map((e) => [e.show_card_id, e]));
+  return looks.sort((a, b) => (a.at < b.at ? -1 : 1)).flatMap((l): HuntFound[] => {
+    const entry = entries.get(l.show_card_id);
+    return entry ? [{ entry, title: cardTitle(entry), by: name.get(l.by_id)!, says: l.says, at: l.at }] : [];
+  });
+}
+
+/** Everything one of them sees of the group. Null for whoever is in none at this show. */
+export function getHunt(userId: number, showId: number, at: Clock = new Date()): HuntView | null {
+  const mine = find(userId, showId, at);
+  if (!mine) return null;
+  const { crew, show, me } = mine, { group, people } = crew;
+  const hall = hallOf(showId), a = arrange(crew, show, at, hall), hits = a.hits.get(me.id)!;
+  const tableOf = (v: number): HuntTable | null => { const t = a.tables.get(v); return t ? { show_vendor_id: v, booth: t.booth, vendor_name: t.name } : null; };
+  const own = [...a.tables.keys()].filter((v) => a.need.get(v)?.has(me.id) || a.must.get(v)?.has(me.id));
+  const goes = [...a.tables.keys()].filter((v) => a.must.get(v)?.has(me.id) || a.of.get(v) === me.id);
+  const elsewhere = me.solo ? [] : own.filter((v) => !goes.includes(v));
+  const shared = new Set(me.wants);
+  return {
+    code: group.open && people.length < MAX_HUNT_PEOPLE ? group.code : null, full: people.length >= MAX_HUNT_PEOPLE,
+    me: { name: me.name, solo: me.solo, wants: huntWants(userId, showId).map((w) => ({ ...w, shared: shared.has(w.id) })) },
+    others: people.filter((p) => p.id !== userId).map((p) => ({ name: p.name, next: p.next === null ? null : tableOf(p.next), wants: queries(p, show) })),
+    waiting: waitingFor(mine, () => hall),
+    count: { all: new Set([...a.need.keys(), ...own]).size, mine: goes.length, alone: own.length },
+    elsewhere: elsewhere.map((v) => ({ ...tableOf(v)!, cards: [...hits.values()].filter((h) => h.card.show_vendor_id === v && !crew.looks.has(h.card.id)).map((h) => h.card.name) })),
+    self: me.self.flatMap((v) => (a.need.get(v)?.has(me.id) ? tableOf(v) ?? [] : [])),
+    meeting: meetingOf(group, dayOf(show, at)), news: newsText(a, me, at),
+  };
+}
+/** The words of the wants somebody shares, those that still count. */
+function queries(p: Person, show: Show): string[] {
+  const shared = new Set(p.wants);
+  return shared.size ? huntWants(p.id, show.id).filter((w) => shared.has(w.id)).map((w) => w.query) : [];
+}
+
+export interface HuntOnWalk { others: string[]; waiting: HuntFound[]; meeting: string | null; news: string | null; solo: boolean }
+/** For the top of the walk. One row for somebody without a group. */
+export function huntOnWalk(userId: number, showId: number, at: Clock = new Date()): HuntOnWalk | null {
+  const mine = find(userId, showId, at);
+  if (!mine) return null;
+  const { crew, show, me } = mine, hall = hallOf(showId);
+  return { others: crew.people.filter((p) => p.id !== userId).map((p) => p.name), waiting: waitingFor(mine, () => hall), meeting: meetingOf(crew.group, dayOf(show, at))?.text ?? null, news: newsText(arrange(crew, show, at, hall), me, at), solo: me.solo };
+}
+/** For the ways into a show: who they came with, and how many answers wait for theirs. */
+export function huntNote(userId: number, showId: number, at: Clock = new Date()): { others: string[]; waiting: number } | null {
+  const mine = find(userId, showId, at);
+  return mine && { others: mine.crew.people.filter((p) => p.id !== userId).map((p) => p.name), waiting: waitingFor(mine).length };
+}

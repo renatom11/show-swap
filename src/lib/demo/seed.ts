@@ -47,6 +47,7 @@ import { aisles } from "./aisles";
 import { boxed } from "./boxes";
 import { compared } from "./best";
 import { comeToSell } from "./selling";
+import { huntTogether, rollHunt } from "./together";
 import { FLOOR, floorPeople } from "./floor";
 import { tradeNight } from "./trade-night";
 import { LOOK_PHOTO } from "./photos";
@@ -1093,6 +1094,7 @@ const PIECES: Piece[] = [
   { key: "boxes", add: boxed },
   { key: "best-copy", add: compared },
   { key: "selling", add: comeToSell },
+  { key: "together", add: huntTogether, roll: rollHunt },
 ];
 
 const remember = (key: string) => getDb().prepare("INSERT OR IGNORE INTO demo_pieces (key, at) VALUES (?, ?)").run(key, new Date().toISOString());

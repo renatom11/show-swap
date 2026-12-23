@@ -12,6 +12,7 @@ import { leaveSplit, letGroupGo } from "./lots";
 import { withdrawBring } from "./bring";
 import { cancelReservation, declineReservation } from "./reservations";
 import { withdrawSightingAsks } from "./sightings";
+import { partHunts } from "./hunt-share";
 import { partNights } from "./trade-night-seat";
 import { cancelTrade, declineTrade, withdrawTrade } from "./trades";
 
@@ -39,6 +40,7 @@ export function endOpen(userId: number, { withId, agreed }: EndOptions): void {
   const other = withId ?? 0;
 
   each([userId], (id) => partNights(id, withId));
+  each([userId], (id) => partHunts(id, withId));
   // Groups first: their holds cannot be released one by one.
   const splits = all<SplitRow & { host: number; mine: number }>(
     `SELECT s.*, sv.user_id AS host, EXISTS (SELECT 1 FROM lot_split_people p WHERE p.split_id = s.id AND p.user_id = @me) AS mine

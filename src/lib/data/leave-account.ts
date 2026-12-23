@@ -32,7 +32,7 @@ export const USER_COLUMNS: Record<string, string> = {
   "lot_swaps.from_id": "delete", "lot_swaps.to_id": "delete", "booth_break_people.user_id": "delete", "blocks.blocker_id": "delete", "blocks.blocked_id": "delete",
   "taken_down.about_id": "delete", "desk_owners.user_id": "delete",
   "missing_slabs.owner_id": "delete", "missing_told.user_id": "delete", "slabs_let_go.owner_id": "delete",
-  "show_plans.user_id": "delete", "box_plans.user_id": "delete", "copy_looks.user_id": "delete", "buying_lines.user_id": "delete", "selling_lists.user_id": "delete", "sell_asks.user_id": "delete", "sighting_asks.user_id": "delete", "sighting_asks.vendor_id": "delete", "trade_night_people.user_id": "delete",
+  "show_plans.user_id": "delete", "box_plans.user_id": "delete", "copy_looks.user_id": "delete", "buying_lines.user_id": "delete", "selling_lists.user_id": "delete", "sell_asks.user_id": "delete", "sighting_asks.user_id": "delete", "sighting_asks.vendor_id": "delete", "trade_night_people.user_id": "delete", "hunt_people.user_id": "delete", "hunt_looks.by_id": "delete",
   "cards.owner_id": "only cards that somebody else got or was promised in a finished deal, without notes and value",
   "show_vendors.user_id": "only cases with such a card, off every public page",
   "shows.organizer_id": "only shows that other vendors are part of",

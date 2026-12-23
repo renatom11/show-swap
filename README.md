@@ -63,7 +63,7 @@ To put a shareable demo on Cloudflare, see [DEPLOY.md](DEPLOY.md).
 ## Words on the screen
 
 - A `reservation` in the code is a **hold** everywhere a person reads it. `off_site` is "Not at the show" for visitors and "Home" on a vendor's buttons
-- One word for one thing: **My table** (`/my-shows`, everything about having a table), **My case** (`/my-shows/<slug>`), **My walk**, **Sell my cards**, **Cards you may like** (`warm-up`), **Cards just to see** (stamps, `trail`), **Share a lot**, **Three-way trades** (`loops`), **missing cards** (never "holes"), **What visitors see**, **What people ask for**, **What I buy**. People at a show are visitors and vendors; nobody is "vending" or an "attendee"
+- One word for one thing: **My table** (`/my-shows`, everything about having a table), **My case** (`/my-shows/<slug>`), **My walk**, **Sell my cards**, **Cards you may like** (`warm-up`), **Cards just to see** (stamps, `trail`), **Share a lot**, **Three-way trades** (`loops`), **Hunt together** (`together`; the people in it are "friends", never a "team" or a "party"), **missing cards** (never "holes"), **What visitors see**, **What people ask for**, **What I buy**. People at a show are visitors and vendors; nobody is "vending" or an "attendee"
 - Everything that is not the next step is in one folded list per page (`src/components/WayList.tsx`), grouped by what people want to do: "Find cards", "Sell or trade mine", "At my table". Never by feature
 - A red mark is for something waiting: hold requests on "My table", unread messages on "Inbox", a plain dot on the bell. Numbers elsewhere are said in words or in grey
 - Links use `src/components/Link.tsx`, not `next/link`: it does not fetch ahead, which on pages drawn per person costs a request per row and saves nothing
@@ -118,6 +118,17 @@ if it can be the best next thing, a fact here. It never gets a tile.
 reservations, agreed trades and cards added with "Add to my walk". Stops are worked out on every request
 (`src/lib/data/walk.ts`); only what the person did is stored. `src/lib/route` holds the pathfinding, the turn-by-turn
 wording and the reading of free-text arrival times ("Saturday around 2"). A time that is not plain is shown, not used.
+
+## Hunt together
+
+Two to five friends at one show share the tables (`/shows/<slug>/together`). Whoever starts gets a link and a QR code; joining needs an account and a yes to one sentence: the others see a first name, the wants left ticked and the next stop, nothing else.
+
+- **The split** is `src/lib/hunt/split.ts`, pure. Every table goes to one person so that all are done at about the same time, with the walking distances of the route planner. A table with a hold, a trade, a card added by hand, a private want or "I'll go myself" stays with that person, and nobody else is told why. People remember what is theirs, so an arrangement only changes when somebody joins, a table has nobody, or the last one is done ten minutes sooner. The table somebody is on their way to is never taken from them.
+- **The walk** asks `src/lib/data/hunt-share.ts` at the end of `collect()`. Without a group that is one row. A table a friend goes to stops pulling, and a friend's card becomes a reason of its own (`friend`), which vendors, table lists and "What now?" never see.
+- **Answers**: one row for a card (`hunt_looks`), the latest counts. "Ask them to hold it" is an ordinary hold in the name of whoever wants the card. If a friend is done at a table without an answer, it goes back to whoever wants the card.
+- **No alerts, no photos, no location.** A photo would have to be stored for other people to load, which is neither cheap nor private enough here.
+- A link that does not work says the same whether the group is full, over, closed, or has somebody in it the reader is apart from. Leaving, a block and a pause take out the person's row and answers. `sweepHunts` deletes groups two days after a show.
+- Without signal the saved walk (`src/lib/pocket`) has the friends' cards and the meeting point, with its age. Answers need signal.
 
 ## Traffic for the aisles
 

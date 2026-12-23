@@ -220,4 +220,6 @@ export interface PocketMine {
   more: number;
   bring: { name: string; vendor_name: string; booth: string }[];
   holds: { show_card_id: number; confirmed: boolean; eta: string }[];
+  /** The friends they walk with, and where they meet ("Hunt together"). */
+  hunt?: { others: string[]; meeting: string | null };
 }

@@ -15,7 +15,7 @@ export const SHELL_HEADER = "x-pocket-shell";
 export const AGE_HEADER = "x-pocket-age";
 
 /** Pages the saved copy has a version of. The service worker uses the same expression, so keep it plain. */
-export const POCKET_PATH = /^\/shows\/([a-z0-9-]+)(?:\/(map|walk|scan|sell|vendors\/\d+|cards\/\d+(?:\/copies)?))?\/?$/;
+export const POCKET_PATH = /^\/shows\/([a-z0-9-]+)(?:\/(map|walk|together|scan|sell|vendors\/\d+|cards\/\d+(?:\/copies)?))?\/?$/;
 
 export const showUrl = (slug: string) => `/api/pocket/${slug}`;
 export const mineUrl = (slug: string) => `/api/pocket/${slug}/mine`;

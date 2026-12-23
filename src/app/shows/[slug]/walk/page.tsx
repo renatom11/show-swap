@@ -14,13 +14,14 @@ import { BoothTag } from "@/components/BoothTag";
 import { CardFace } from "@/components/CardFace";
 import { cx } from "@/components/cx";
 import { EyesOnStop, LookerSwitch } from "@/components/eyes/WalkEyes";
+import { FoundForYou, LookForFriend } from "@/components/hunt/HuntCards";
 import { formatDateRange, plural } from "@/components/format";
 import { ROUTES } from "@/components/routes";
 import { WarmUpInvite } from "@/components/taste/WarmUpInvite";
 import { tasteFor } from "@/app/_lib/taste";
 import { Button, EmptyState, Notice, Panel, SubmitButton } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
-import { canWarmUp, copyCount, crowdOn, eyesForWalk, getCaseEntry, getShow, getShowBySlug, getWalk, type Walk, type WalkEyes, type WalkItem, type WalkStop } from "@/lib/data";
+import { canWarmUp, copyCount, crowdOn, eyesForWalk, getCaseEntry, getShow, getShowBySlug, getWalk, huntOnWalk, type HuntOnWalk, type Walk, type WalkEyes, type WalkItem, type WalkStop } from "@/lib/data";
 import { showPhase } from "@/lib/format";
 import type { Show } from "@/lib/types";
 import { dismissGoneAction, restartWalkAction, walkStopAction } from "./actions";
@@ -36,6 +37,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 /** Cards listed at one booth before "more". */
 const LISTED = 6;
+/** The same for the cards of friends, which have buttons. */
+const FOR_FRIENDS = 2;
 const link = "font-bold underline decoration-2 underline-offset-4";
 
 export default async function WalkPage({ params }: Props) {
@@ -74,6 +77,7 @@ export default async function WalkPage({ params }: Props) {
   const readAt = new Date();
   const walk = getWalk(user.id, show.id, readAt);
   const { phase, stops, done, gone } = walk;
+  const hunt = phase === "past" ? null : huntOnWalk(user.id, show.id, readAt);
   if (phase === "past") {
     return (
       <div className="page max-w-2xl!">
@@ -113,6 +117,7 @@ export default async function WalkPage({ params }: Props) {
           </p>
         )}
       </div>
+      {hunt && <Friends hunt={hunt} base={base} />}
       {gone.length > 0 && (
         <Notice className="mb-4">
           <ul className="space-y-1">{gone.map((g) => <li key={g.show_card_id} className="wrap-anywhere">{g.text}</li>)}</ul>
@@ -125,6 +130,7 @@ export default async function WalkPage({ params }: Props) {
         <Notice className="mb-4">This is your walk as it stands. It keeps up as vendors fill their cases, and it starts when the doors open.</Notice>
       )}
 
+      {!current && hunt && <div className="mb-5"><Found hunt={hunt} showId={show.id} base={base} /></div>}
       {!current ? (
         done.length > 0 ? (
           <Panel>
@@ -139,9 +145,9 @@ export default async function WalkPage({ params }: Props) {
         ) : (
           <>
           {invite}
-          <EmptyState className={invite ? "mt-5" : undefined} title="Nothing to walk to yet" action={<><Button href={ROUTES.wants}>Write a want list</Button><Button href={base} variant="secondary">Search the show</Button></>}>
+          {hunt && hunt.others.length > 0 && !hunt.solo ? <EmptyState className={invite ? "mt-5" : undefined} title="No table for you right now" action={<Button href={`${base}/together`}>See your group</Button>}>Your friends see to the tables that are left.</EmptyState> : <EmptyState className={invite ? "mt-5" : undefined} title="Nothing to walk to yet" action={<><Button href={ROUTES.wants}>Write a want list</Button><Button href={base} variant="secondary">Search the show</Button></>}>
             Put the cards you are hunting on your want list and every booth that has one lands here. You can also ask a vendor to hold a card, or tap “Add to my walk” when you search.
-          </EmptyState>
+          </EmptyState>}
           </>
         )
       ) : (
@@ -155,6 +161,7 @@ export default async function WalkPage({ params }: Props) {
               key={current.show_vendor_id} stop={current} show={show} live={live} canSkip={stops.length > 1} eyes={eyes}
               away={empty?.stop === current ? atEmpty : walk.left && <JustLeft showId={show.id} vendorName={current.vendor_name} away={walk.left.away} instead={walk.left.instead} onMap={current.on_map} />}
             />
+            {hunt && <Found hunt={hunt} showId={show.id} base={base} />}
           </div>
           {walk.map && onMap.length > 0 && (
             <section aria-label="Map" className="min-w-0 lg:sticky lg:top-20 lg:col-start-2 lg:row-span-2 lg:row-start-1">
@@ -181,10 +188,37 @@ export default async function WalkPage({ params }: Props) {
   );
 }
 
+const and = (names: readonly string[]) => (names.length < 3 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
+/** Who they walk with, in one line. The rest is on the group's own page. */
+function Friends({ hunt, base }: { hunt: HuntOnWalk; base: string }) {
+  return (
+    <div className="mb-4 leading-snug">
+      <p className="flex flex-wrap items-center gap-x-4">
+        <Link href={`${base}/together`} className={cx("inline-flex min-h-11 items-center", link)}><span className="min-w-0 wrap-anywhere">{hunt.others.length ? `With ${and(hunt.others)}` : "Nobody has joined your group yet"}</span></Link>
+        {hunt.waiting.length > 0 && <a href="#found" className={cx("inline-flex min-h-11 items-center", link)}>{hunt.waiting.length > 1 ? `${hunt.waiting.length} answers for you` : `${hunt.waiting[0].by} looked at a card for you`}</a>}
+        {hunt.meeting && <span className="font-bold">{hunt.meeting}</span>}
+      </p>
+      {hunt.news && <p className="font-bold wrap-anywhere" aria-live="polite">{hunt.news}</p>}
+    </div>
+  );
+}
+/** The first thing a friend found, after the stop they are on their way to. */
+function Found({ hunt, showId, base }: { hunt: HuntOnWalk; showId: number; base: string }) {
+  const [first, ...more] = hunt.waiting;
+  if (!first) return null;
+  return (
+    <section id="found" aria-label="What your friends found" className="scroll-mt-20 rounded-xl border border-line bg-surface p-4">
+      <FoundForYou key={first.entry.show_card_id} found={first} showId={showId} base={base} />
+      {more.length > 0 && <Link href={`${base}/together`} className={cx("mt-1 inline-flex min-h-11 items-center", link)}>{plural(more.length, "more answer")}</Link>}
+    </section>
+  );
+}
+
 function CurrentStop({ stop, show, live, canSkip, eyes, away }: { stop: WalkStop; show: Show; live: boolean; canSkip: boolean; eyes: WalkEyes | null; away: ReactNode }) {
   const act = walkStopAction.bind(null, show.id, stop.show_vendor_id);
   // On the way there, or under a list long enough to hide it: then it stands before the cards.
   const eyesFirst = eyes?.offer && (eyes.offer.how === "past" || stop.items.length > 2);
+  const own = stop.items.filter((i) => i.reason !== "friend"), theirs = stop.items.filter((i) => i.reason === "friend");
   const bring = [...new Set(stop.items.filter((i) => i.reason === "trade" || i.reason === "loop").flatMap((i) => i.bring))];
   return (
     <section id="current-stop" aria-labelledby="stop-title" className="rounded-xl border-2 border-line-strong bg-surface shadow-case">
@@ -213,12 +247,23 @@ function CurrentStop({ stop, show, live, canSkip, eyes, away }: { stop: WalkStop
       {eyes && eyesFirst && <EyesOnStop eyes={eyes} className="border-b border-line bg-sunken px-4 py-3 md:px-5" />}
       <div className="p-4 md:p-5">
         <h3 className="sr-only">What to ask for</h3>
-        <ul className="space-y-4">{stop.items.slice(0, LISTED).map((i) => <Item key={i.key} item={i} timed={Boolean(stop.timing)} />)}</ul>
-        {stop.items.length > LISTED && (
+        <ul className="space-y-4">{own.slice(0, LISTED).map((i) => <Item key={i.key} item={i} timed={Boolean(stop.timing)} showId={show.id} live={live} />)}</ul>
+        {own.length > LISTED && (
           <details className="mt-3">
-            <summary className="flex min-h-11 w-fit items-center font-bold underline decoration-2 underline-offset-4">{stop.items.length - LISTED} more at this booth</summary>
-            <ul className="mt-2 space-y-4">{stop.items.slice(LISTED).map((i) => <Item key={i.key} item={i} timed={Boolean(stop.timing)} />)}</ul>
+            <summary className="flex min-h-11 w-fit items-center font-bold underline decoration-2 underline-offset-4">{own.length - LISTED} more at this booth</summary>
+            <ul className="mt-2 space-y-4">{own.slice(LISTED).map((i) => <Item key={i.key} item={i} timed={Boolean(stop.timing)} showId={show.id} live={live} />)}</ul>
           </details>
+        )}
+        {theirs.length > 0 && (
+          <div className={own.length ? "mt-4 border-t border-line pt-4" : undefined}>
+            <ul className="space-y-4">{theirs.slice(0, FOR_FRIENDS).map((i) => <Item key={i.key} item={i} timed={false} showId={show.id} live={live} />)}</ul>
+            {theirs.length > FOR_FRIENDS && (
+              <details className="mt-3">
+                <summary className="flex min-h-11 w-fit items-center font-bold underline decoration-2 underline-offset-4">{plural(theirs.length - FOR_FRIENDS, "more card")} for your friends</summary>
+                <ul className="mt-2 space-y-4">{theirs.slice(FOR_FRIENDS).map((i) => <Item key={i.key} item={i} timed={false} showId={show.id} live={live} />)}</ul>
+              </details>
+            )}
+          </div>
         )}
       </div>
       {eyes && !eyesFirst && <EyesOnStop eyes={eyes} className="border-t border-line bg-sunken px-4 py-3 md:px-5" />}
@@ -234,16 +279,19 @@ function CurrentStop({ stop, show, live, canSkip, eyes, away }: { stop: WalkStop
   );
 }
 
-function Item({ item, timed }: { item: WalkItem; timed: boolean }) {
+function Item({ item, timed, showId, live }: { item: WalkItem; timed: boolean; showId: number; live: boolean }) {
   return (
-    <li className="flex gap-3">
-      <div className="w-13 shrink-0"><CardFace card={item.cards[0]} compact /></div>
-      <div className="min-w-0">
-        <p className="type-title text-base wrap-anywhere"><Link href={item.href} className="underline-offset-4 hover:underline">{item.title}</Link></p>
-        <p className="mt-0.5 leading-snug">{item.ask}</p>
-        {item.key.startsWith("card:") && <CheckCopy id={Number(item.key.slice(5))} href={item.href} />}
-        {item.eta && !timed && <p className="mt-0.5 text-sm text-muted">When you said you would come: “{item.eta}”</p>}
+    <li>
+      <div className="flex gap-3">
+        <div className="w-13 shrink-0"><CardFace card={item.cards[0]} compact /></div>
+        <div className="min-w-0">
+          <p className="type-title text-base wrap-anywhere"><Link href={item.href} className="underline-offset-4 hover:underline">{item.title}</Link></p>
+          <p className="mt-0.5 leading-snug">{item.ask}</p>
+          {item.key.startsWith("card:") && item.reason !== "friend" && <CheckCopy id={Number(item.key.slice(5))} href={item.href} />}
+          {item.eta && !timed && <p className="mt-0.5 text-sm text-muted">When you said you would come: “{item.eta}”</p>}
+        </div>
       </div>
+      {item.friends && <LookForFriend showId={showId} showCardId={item.cards[0].show_card_id} friends={item.friends} live={live} />}
     </li>
   );
 }

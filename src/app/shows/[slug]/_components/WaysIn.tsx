@@ -2,7 +2,7 @@
 // ADDING A PAGE TO A SHOW? Give it a line in waysIn(), and nothing on the page itself.
 import { plural } from "@/components/format";
 import {
-  AskIcon, BinderIcon, BoothIcon, BoxIcon, CardsIcon, CartIcon, ClockIcon, LoopIcon, LotIcon, MapIcon, PictureIcon, PostIcon, RouteIcon, SignIcon, StampIcon, TableIcon, WarmUpIcon,
+  AskIcon, BinderIcon, BoothIcon, BoxIcon, CardsIcon, CartIcon, ClockIcon, LoopIcon, LotIcon, MapIcon, PeopleIcon, PictureIcon, PostIcon, RouteIcon, SignIcon, StampIcon, TableIcon, WarmUpIcon,
 } from "@/components/icons";
 import { WayList, type Way } from "@/components/WayList";
 import type { WhatNow } from "@/lib/data";
@@ -27,15 +27,21 @@ export interface WaysInput {
   copies?: { id: number; count: number } | null;
   /** Entries on their own list of cards to sell. */
   selling?: number | null;
+  /** The friends they walk this show with, and how many answers wait for theirs. */
+  hunt?: { others: string[]; waiting: number } | null;
 }
 
 const answers = (n: number) => `${n} ${n === 1 ? "needs" : "need"} your answer`;
 
-export function waysIn({ base, slug, phase, has, hasTaste, called, left, lots, registered, night, copies, selling }: WaysInput): Way[] {
+export function waysIn({ base, slug, phase, has, hasTaste, called, left, lots, registered, night, copies, selling, hunt }: WaysInput): Way[] {
   const ways: Way[] = [];
   const open = phase !== "past";
   // ---- Find cards ----
   if (open) ways.push({ group: "find", title: "My walk", note: has.booths ? plural(has.booths, "booth") : "One route past every booth with a card you want", href: `${base}/walk`, icon: RouteIcon, mine: has.booths > 0 });
+  if (open) {
+    const friends = hunt?.others.length ? `With ${hunt.others.length < 3 ? hunt.others.join(" and ") : `${hunt.others.slice(0, -1).join(", ")} and ${hunt.others.at(-1)}`}` : hunt ? "Your link is ready to share" : "Came with friends? Split the hall and look for each other";
+    ways.push({ group: "find", title: "Hunt together", note: hunt?.waiting ? `${friends}, ${hunt.waiting === 1 ? "one answer" : `${hunt.waiting} answers`} for you` : friends, href: `${base}/together`, icon: PeopleIcon, mine: Boolean(hunt) });
+  }
   if (has.map) ways.push({ group: "find", title: "Floor map", note: "Find a booth", href: `${base}/map`, icon: MapIcon });
   if (hasTaste && open) ways.push({ group: "find", title: "Cards you may like", note: "The booths that have them", href: `${base}/warm-up`, icon: WarmUpIcon });
   else if (has.canWarmUp) ways.push({ group: "find", title: "Cards you may like", note: "Say yes or no to a few, and get your booths", href: `${base}/warm-up`, icon: WarmUpIcon });

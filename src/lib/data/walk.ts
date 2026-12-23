@@ -16,6 +16,7 @@ import { getCaseEntry } from "./case";
 import { crowdFor, noteRoute } from "./crowd";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { doorsNow, opensOn } from "./hours";
+import { hallOf, huntWalked, shareWalk, type ForFriends } from "./hunt-share";
 import { loopOutcome, loopStops, type LoopStop } from "./loops";
 import { lotTags, type LotTag } from "./lot-guard";
 import { lotOutcome, lotStops, type LotStop } from "./lots";
@@ -28,8 +29,8 @@ import { getTrade, type TradeView } from "./trades";
 import { chunks, cleanIds, nowIso, placeholders, tx } from "./util";
 import { MINUTES_PER_TALK } from "@/lib/route/loop";
 import { getRegistration } from "./vendors";
-import { caseMatcher } from "./want-match";
-import { isAtTable, listedById } from "./sheets";
+import type { caseMatcher } from "./want-match";
+import type { Listed } from "./sheets";
 
 /** Booths on one route. The rest come in as the first ones are done. */
 export const MAX_WALK_STOPS = 40;
@@ -43,8 +44,8 @@ const EARLY = 4 * 60;
 const ENTRANCE = "@";
 
 /** Why a card is on the walk, strongest first. A card has one reason, the strongest that applies. */
-export type WalkReason = "loop" | "lot" | "trade" | "held" | "asked" | "offer" | "saved" | "want" | "call";
-const RANK: Record<WalkReason, number> = { loop: -1, lot: -0.5, trade: 0, held: 1, asked: 2, offer: 3, saved: 4, want: 5, call: 6 };
+export type WalkReason = "loop" | "lot" | "trade" | "held" | "asked" | "offer" | "saved" | "want" | "friend" | "call";
+const RANK: Record<WalkReason, number> = { loop: -1, lot: -0.5, trade: 0, held: 1, asked: 2, offer: 3, saved: 4, want: 5, friend: 5.5, call: 6 };
 
 export type WalkCard = Pick<
   Card, "name" | "category" | "set_name" | "card_number" | "year" | "variant" | "condition" | "grader" | "grade" | "image_url"
@@ -74,6 +75,8 @@ export interface WalkItem {
   called: boolean;
   only: boolean;
   meet: { who: string; what: string } | null;
+  /** Friends they walk with look for this card too, or only they do (reason "friend", ./hunt-share). */
+  friends?: ForFriends;
 }
 
 export interface WalkStop {
@@ -163,6 +166,7 @@ interface Reason {
   tie?: "set" | "looked";
   /** No other card at the show is for the same want. */
   only?: boolean;
+  friends?: ForFriends;
 }
 
 const isGone = (s: ShowCardStatus) => s === "sold" || s === "traded";
@@ -196,14 +200,14 @@ function marksFor(userId: number, showId: number): Map<number, CardMark> {
 }
 
 /** What the person's active wants match at this show: show card id -> the want's words. Newest want wins. */
-function wantHits(userId: number, showId: number): Map<number, string> {
+function wantHits(userId: number, showId: number, finder: () => ReturnType<typeof caseMatcher<Listed>>): Map<number, string> {
   const db = getDb();
   const wants = db
     .prepare("SELECT * FROM wants WHERE user_id = ? AND paused = 0 AND (show_id IS NULL OR show_id = ?) ORDER BY id")
     .all(userId, showId) as Want[];
   const out = new Map<number, string>();
   if (!wants.length) return out;
-  const find = caseMatcher(listedById(showId).filter(isAtTable));
+  const find = finder();
   for (const w of wants) for (const c of find(w)) out.set(c.id, w.query);
   return out;
 }
@@ -227,7 +231,8 @@ function collect(userId: number, show: Show, day: string, at: Clock, lastCall?: 
   const db = getDb();
   const called = lastCall ?? read.once("called", () => calledCards(show, at));
   const marks = marksFor(userId, show.id);
-  const wants = read.once("wants", () => wantHits(userId, show.id));
+  const hall = () => read.once("hall", () => hallOf(show.id)), finder = () => hall().find;
+  const wants = read.once("wants", () => wantHits(userId, show.id, finder));
   const mine = read.once("holds", () => db
     .prepare(
       `SELECT r.id, r.show_card_id, r.eta, r.status, r.updated_at FROM reservations r JOIN show_cards sc ON sc.id = r.show_card_id
@@ -332,6 +337,21 @@ function collect(userId: number, show: Show, day: string, at: Clock, lastCall?: 
     }
     reasons.push(r);
   }
+
+  // Friends who walk this show together share the tables (./hunt-share): some of these are somebody else's now, and some cards are for them.
+  const shared = shareWalk(userId, show, day, at, reasons.map((r) => ({ card: r.entry.show_card_id, vendor: r.entry.show_vendor_id, reason: r.reason, pulls: r.pulls, done: isDone(r, marks) })), hall);
+  if (shared) {
+    for (const r of reasons) if (r.reason === "want" && shared.off.has(r.entry.show_card_id)) r.pulls = false;
+    const kept = reasons.filter((r) => r.reason !== "want" || !shared.drop.has(r.entry.show_card_id));
+    reasons.splice(0, reasons.length, ...kept);
+    const own = new Map(reasons.map((r) => [r.entry.show_card_id, r]));
+    for (const e of getCaseEntries([...shared.friends.keys()].filter((id) => !entries.has(id)))) entries.set(e.show_card_id, e);
+    for (const [id, friends] of shared.friends) {
+      const entry = entries.get(id), have = own.get(id);
+      if (have) { have.friends = friends; have.pulls ||= friends.says === null; }
+      else if (entry) reasons.push({ ...nothing, reason: "friend", pulls: true, friends, entry });
+    }
+  }
   return { reasons, marks, aside, called: matches.length, holes: holes && holes.here };
 }
 
@@ -369,16 +389,17 @@ function toItem(r: Reason, show: Show, day: string, lots: ReadonlyMap<number, Lo
   const e = r.entry;
   const base = {
     key: `card:${e.show_card_id}`, reason: r.reason, cards: [e as WalkCard], title: cardTitle(e), bring: [] as string[], eta: r.eta,
-    href: `/shows/${show.slug}/cards/${e.show_card_id}`, ...facts([r], day),
+    href: `/shows/${show.slug}/cards/${e.show_card_id}`, ...facts([r], day), ...(r.friends && { friends: r.friends }),
   };
   const where = WHERE[e.location];
   switch (r.reason) {
+    case "friend": return { ...base, title: `For ${list(r.friends!.names)}: ${base.title}`, ask: `${list(r.friends!.names)} ${r.friends!.names.length > 1 ? "are" : "is"} looking for this ${e.name}. Have a look for them. ${e.location === "behind_case" ? WHERE.behind_case : ""}`.trim() };
     case "held": return { ...base, ask: `Held for you. Give your name and ask to see it. ${TERMS[e.intent]}`.trim() };
     case "asked": return { ...base, ask: `You asked them to hold it and they have not answered yet. ${e.status === "reserved" ? "It is held for someone else right now." : where}` };
     default: {
       if (e.status === "reserved") return { ...base, ask: "Held for someone else right now. Ask what happens if they do not come." };
       const pc = e.intent === "pc";
-      const why = r.reason === "want" ? `You want “${r.query}”.` : r.query;
+      const why = [r.reason === "want" ? `You want “${r.query}”.` : r.query, r.friends ? `${list(r.friends.names)} ${r.friends.names.length > 1 ? "are" : "is"} looking for it too.` : ""].filter(Boolean).join(" ");
       const lot = lots.get(e.show_card_id);
       if (lot) return { ...base, href: `/shows/${show.slug}/lots/${lot.lot_id}`, ask: `${why} It goes together with others in a lot of ${lot.size}: ask about the lot, or look for somebody to split it with.`.trim() };
       return { ...base, ask: [pc ? (e.location === "behind_case" ? "Behind the case." : "") : where, TERMS[e.intent], why, r.called ? `They say: ${LAST_CALL_PHRASE}.` : ""].filter(Boolean).join(" ") };
@@ -709,7 +730,7 @@ export function walkOverview(userId: number, showId: number, at: Clock = new Dat
   const booths = new Set<number>();
   for (const r of reasons) {
     const saved = marks.get(r.entry.show_card_id)?.saved_at;
-    if (saved || r.pulls) cards[r.entry.show_card_id] = saved ? "saved" : "listed";
+    if (saved || (r.pulls && r.reason !== "friend")) cards[r.entry.show_card_id] = saved ? "saved" : "listed";
     if (r.pulls && !isDone(r, marks)) booths.add(r.entry.show_vendor_id);
   }
   return { booths: booths.size, cards };
@@ -730,7 +751,7 @@ export function reasonsAt(userId: number, showVendorId: number, show: Show, at: 
   const { reasons, marks } = collect(userId, show, showPhase(show, at) === "live" ? showToday(show.timezone, at) : show.starts_on, at);
   return reasons
     // A card they only picked to go and look at, and have looked at.
-    .filter((r) => r.entry.show_vendor_id === showVendorId && !(r.reason === "saved" && isDone(r, marks)))
+    .filter((r) => r.entry.show_vendor_id === showVendorId && r.reason !== "friend" && !(r.reason === "saved" && isDone(r, marks)))
     .sort((a, b) => RANK[a.reason] - RANK[b.reason])
     .map(({ entry, reason, query }) => ({ entry, reason, query }));
 }
@@ -799,6 +820,7 @@ function step(userId: number, showId: number, at: Clock, act: (day: string, read
   const read = new Read();
   if (showPhase(show, at) !== "live") throw new ValidationError("The show has not started yet");
   const day = showToday(show.timezone, at);
+  read.once("hall", () => hallOf(showId)); // see there: before the transaction
   return tx(() => {
     const db = getDb();
     const row = db.prepare("SELECT day FROM walks WHERE user_id = ? AND show_id = ?").get(userId, showId) as { day: string } | undefined;
@@ -826,7 +848,7 @@ function cameTo(userId: number, show: Show, booth: string, day: string, at: Cloc
 }
 function cameFor(userId: number, show: Show, showVendorId: number, day: string, at: Clock, read = new Read()): string[] {
   const { reasons } = collect(userId, show, day, at, undefined, read);
-  return [...new Set(reasons.filter((r) => r.entry.show_vendor_id === showVendorId && r.pulls).sort((a, b) => RANK[a.reason] - RANK[b.reason]).map((r) => r.entry.name))];
+  return [...new Set(reasons.filter((r) => r.entry.show_vendor_id === showVendorId && r.pulls && r.reason !== "friend").sort((a, b) => RANK[a.reason] - RANK[b.reason]).map((r) => r.entry.name))];
 }
 /** "I'm at the booth" from the vendor's page, whether or not they are on a walk. */
 export function atEmptyTable(userId: number, showId: number, showVendorId: number, at: Clock = new Date()): void {
@@ -913,6 +935,7 @@ export function finishStop(userId: number, showId: number, showVendorId: number,
       if (r.when.day && r.when.day > day) continue;
       mark.run(userId, r.entry.show_card_id, now);
     }
+    huntWalked(userId, showId, showVendorId, true);
     db.prepare("DELETE FROM walk_seen WHERE user_id = ? AND show_id = ? AND show_vendor_id = ?").run(userId, showId, showVendorId);
     db.prepare("DELETE FROM walk_skips WHERE user_id = ? AND show_vendor_id = ?").run(userId, showVendorId);
     return here;
@@ -926,6 +949,7 @@ export function reopenStop(userId: number, showId: number, showVendorId: number,
     const db = getDb();
     db.prepare("UPDATE walk_cards SET done_at = NULL WHERE user_id = ? AND show_card_id IN (SELECT id FROM show_cards WHERE show_vendor_id = ?)").run(userId, showVendorId);
     db.prepare("DELETE FROM walk_cards WHERE user_id = ? AND saved_at IS NULL AND done_at IS NULL").run(userId);
+    huntWalked(userId, showId, showVendorId, false);
     return undefined;
   });
 }
@@ -1003,6 +1027,7 @@ export function restartWalk(userId: number, showId: number): void {
   const db = getDb();
   tx(() => {
     clearSkips(userId, showId);
+    huntWalked(userId, showId, null, false);
     db.prepare("DELETE FROM walks WHERE user_id = ? AND show_id = ?").run(userId, showId);
     db.prepare("DELETE FROM walk_seen WHERE user_id = ? AND show_id = ?").run(userId, showId);
     db.prepare(
@@ -1025,7 +1050,7 @@ export function rememberWalk(userId: number, showId: number, at: Clock = new Dat
     if (under.at && walk.phase === "live" && showToday(show.timezone, under.at) === walk.day) writeDues(userId, walk, showId, show, new Date(under.at), new Date(at));
     for (const s of walk.stops) {
       for (const i of s.items) {
-        if (i.reason === "offer") continue;
+        if (i.reason === "offer" || i.reason === "friend") continue;
         for (const c of i.cards) {
           if ((i.reason === "want" && c.status === "reserved") || isGone(c.status) || c.location === "off_site") continue;
           add.run(userId, showId, c.show_card_id, s.show_vendor_id, shortName(c), s.vendor_name, s.booth);

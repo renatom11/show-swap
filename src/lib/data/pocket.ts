@@ -13,6 +13,7 @@ import { getShowMap } from "./maps";
 import { caseValuesAndDays } from "./market";
 import { openCases } from "./sheets";
 import { getShowBySlug, listShows } from "./shows";
+import { huntOnWalk } from "./hunt";
 import { getWalk } from "./walk";
 
 /** A show is worth keeping from this many days before it opens: people look at home, on Wi-Fi. */
@@ -126,7 +127,9 @@ export function pocketMine(userId: number, slug: string, at: Clock = new Date())
        WHERE r.requester_id = ? AND sv.show_id = ? AND sv.removed_at = '' AND r.status IN ('pending','confirmed') ORDER BY r.id`,
     )
     .all(userId, show.id) as { show_card_id: number; confirmed: number; eta: string }[];
+  const hunt = huntOnWalk(userId, show.id, at);
   return {
+    ...(hunt?.others.length && { hunt: { others: hunt.others, meeting: hunt.meeting } }),
     v: MINE_VERSION, owner: userId, start: walk.start, more: walk.more,
     stops: walk.stops.map((s) => ({
       number: s.number, show_vendor_id: s.show_vendor_id, vendor_name: s.vendor_name, booth: s.booth, directions: s.directions,

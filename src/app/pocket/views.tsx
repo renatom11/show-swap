@@ -350,6 +350,7 @@ export function WalkView({ copy, base, mine }: ViewProps) {
       <Back href={base}>{copy.show.name}</Back>
       <h1 className="type-display text-3xl md:text-4xl">My walk</h1>
       <p className="mt-2 mb-5 text-muted">{mine.stops.length ? `${plural(mine.stops.length + mine.more, "booth")}, in the order to walk them.` : "No booths on your walk when this copy was saved."}</p>
+      {mine.hunt && <p className="mb-3 wrap-anywhere">You walk with {mine.hunt.others.join(", ")}. {mine.hunt.meeting && <b>{mine.hunt.meeting}</b>}</p>}
       <NeedsSignal>Ticking off a stop needs signal. Your list stays as it was saved until then.</NeedsSignal>
       <div className="mt-5 grid items-start gap-6 md:grid-cols-2">
         {copy.map && cells.some((s) => s.path.length) && (

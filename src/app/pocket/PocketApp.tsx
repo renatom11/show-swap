@@ -140,7 +140,7 @@ export function PocketApp() {
       </div>
       {kind === "map" ? <MapView {...props} />
         : kind === "scan" ? <ScanView {...props} />
-        : kind === "walk" ? <WalkView {...props} />
+        : kind === "walk" || kind === "together" ? <WalkView {...props} />
         : kind === "sell" ? <SellView {...props} />
         : kind === "vendors" ? <VendorView {...props} id={Number(id)} />
         : kind === "cards" && part === "copies" ? <CopiesView key={id} {...props} id={Number(id)} now={now} />

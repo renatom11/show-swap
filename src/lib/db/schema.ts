@@ -1239,6 +1239,45 @@ CREATE TABLE IF NOT EXISTS sell_asks (
   UNIQUE (show_vendor_id, user_id)
 );
 CREATE INDEX IF NOT EXISTS sell_asks_user ON sell_asks(user_id);
+-- "Hunt together": friends who walk one show and share the tables (src/lib/data/hunt.ts). All of it goes after the show.
+CREATE TABLE IF NOT EXISTS hunt_groups (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  show_id    INTEGER NOT NULL REFERENCES shows(id) ON DELETE CASCADE,
+  code       TEXT NOT NULL UNIQUE,             -- in the link that lets a friend in
+  open       INTEGER NOT NULL DEFAULT 1,       -- 0: "that is everybody", the link does nothing
+  meet_where TEXT NOT NULL DEFAULT '',         -- the kind of a landmark on the map ...
+  meet_at    INTEGER,                          -- ... in minutes after midnight ...
+  meet_day   TEXT NOT NULL DEFAULT '',         -- ... on this day
+  plan       TEXT NOT NULL DEFAULT '{}',       -- JSON: HuntPlan in src/lib/data/hunt-share.ts
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS hunt_groups_show ON hunt_groups(show_id);
+CREATE TABLE IF NOT EXISTS hunt_people (
+  user_id   INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  show_id   INTEGER NOT NULL REFERENCES shows(id) ON DELETE CASCADE,
+  group_id  INTEGER NOT NULL REFERENCES hunt_groups(id) ON DELETE CASCADE,
+  name      TEXT NOT NULL,                     -- what the others call them
+  wants     TEXT NOT NULL DEFAULT '[]',        -- JSON: the wants the others may see. One that is not in here is private
+  fixed     TEXT NOT NULL DEFAULT '[]',        -- JSON: tables they go to themselves whatever the group does. Never shown to the others
+  self      TEXT NOT NULL DEFAULT '[]',        -- JSON: tables where they said "I'll go myself"
+  been      TEXT NOT NULL DEFAULT '[]',        -- JSON: tables they are done with
+  replies   TEXT NOT NULL DEFAULT '{}',        -- JSON: what they said to a friend's answer about a card
+  solo      INTEGER NOT NULL DEFAULT 0,        -- 1: they walk their own list again
+  joined_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, show_id)
+);
+CREATE INDEX IF NOT EXISTS hunt_people_group ON hunt_people(group_id);
+-- What one of them found at a table for the others: one answer for each card, the latest.
+CREATE TABLE IF NOT EXISTS hunt_looks (
+  group_id     INTEGER NOT NULL REFERENCES hunt_groups(id) ON DELETE CASCADE,
+  show_card_id INTEGER NOT NULL REFERENCES show_cards(id) ON DELETE CASCADE,
+  by_id        INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  says         TEXT NOT NULL CHECK (says IN ('good','poor','gone')),
+  at           TEXT NOT NULL,
+  PRIMARY KEY (group_id, show_card_id)
+);
+CREATE INDEX IF NOT EXISTS hunt_looks_by ON hunt_looks(by_id);
+CREATE INDEX IF NOT EXISTS hunt_looks_card ON hunt_looks(show_card_id);
 `;
 
 /** The tables whose writes are marked. An answer made from another one is only kept in memory. */

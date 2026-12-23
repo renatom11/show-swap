@@ -1,0 +1,65 @@
+import { describe, expect, it } from "vitest";
+import { addRows, EMPTY_MAP, parseFloorMap } from "@/lib/floormap";
+import { splitHall, type SplitTable, type Walker } from "./split";
+
+const map = parseFloorMap({
+  ...addRows({ ...EMPTY_MAP, cols: 14, rows: 13 }, { from: "A", to: "F", perRow: 12, aisleEvery: 2, gapEvery: 0, twoDigits: false, direction: "across" }),
+  landmarks: [{ kind: "entrance", x: 0, y: 12, w: 1, h: 1 }],
+});
+const labels = map.booths.map((b) => b.label);
+const table = (id: number, booth: string, can: number[], over: Partial<SplitTable> = {}): SplitTable => ({ id, booths: [booth], can, must: [], back: null, ...over });
+const walker = (id: number, over: Partial<Walker> = {}): Walker => ({ id, here: null, next: null, late: 0, alone: 99, ...over });
+const counts = (of: Map<number, number>, ids: number[]) => ids.map((id) => [...of.values()].filter((x) => x === id).length);
+const many = (n: number, can: number[]) => Array.from({ length: n }, (_, i) => table(i + 1, labels[(i * 7) % labels.length], can));
+
+describe("splitting a hall", () => {
+  it("gives every table to one person, and everybody about as many", () => {
+    for (const ids of [[1, 2], [1, 2, 3], [1, 2, 3, 4, 5]]) {
+      const of = splitHall({ map, tables: many(19, ids), walkers: ids.map((id) => walker(id)), now: 600 });
+      expect(of.size).toBe(19);
+      const n = counts(of, ids);
+      expect(Math.max(...n) - Math.min(...n)).toBeLessThanOrEqual(1);
+    }
+  });
+  it("keeps neighbours together", () => {
+    const tables = ["A1", "F9", "A2", "F10", "A3", "F11"].map((b, i) => table(i + 1, b, [1, 2]));
+    const of = splitHall({ map, tables, walkers: [walker(1), walker(2)], now: 600 });
+    expect(of.get(1)).toBe(of.get(3)); expect(of.get(1)).toBe(of.get(5));
+    expect(of.get(2)).toBe(of.get(4)); expect(of.get(2)).toBe(of.get(6));
+  });
+  it("counts what somebody has to do anyway, and does not send two to one table", () => {
+    const tables = many(12, [1, 2]).map((t) => (t.id <= 6 ? { ...t, must: [1] } : t));
+    const of = splitHall({ map, tables, walkers: [walker(1), walker(2)], now: 600 });
+    expect(counts(of, [1, 2])).toEqual([6, 6]);
+    expect([1, 2, 3, 4, 5, 6].every((t) => of.get(t) === 1)).toBe(true);
+  });
+  it("does not let somebody with a short list do the work of the others", () => {
+    const of = splitHall({ map, tables: many(12, [1, 2]), walkers: [walker(1), walker(2, { alone: 2 })], now: 600 });
+    expect(counts(of, [2])[0]).toBeLessThan(6);
+  });
+  it("sends nobody where they may not go, and leaves out what nobody may see to", () => {
+    const of = splitHall({ map, tables: [table(1, "A1", [2]), table(2, "A2", [])], walkers: [walker(1), walker(2)], now: 600 });
+    expect([...of]).toEqual([[1, 2]]);
+  });
+  it("leaves an arrangement alone for a small gain, and gives it up for a big one", () => {
+    const tables = many(10, [1, 2]);
+    const uneven = new Map(tables.map((t) => [t.id, t.id <= 6 ? 1 : 2]));
+    expect(splitHall({ map, tables, walkers: [walker(1), walker(2)], now: 600, before: uneven })).toEqual(uneven);
+    const all = new Map(tables.map((t) => [t.id, 1]));
+    expect(counts(splitHall({ map, tables, walkers: [walker(1), walker(2)], now: 600, before: all }), [1, 2])).toEqual([5, 5]);
+  });
+  it("takes tables off somebody who has fallen behind, but not the one they are on their way to", () => {
+    const tables = many(8, [1, 2]);
+    const before = splitHall({ map, tables, walkers: [walker(1), walker(2)], now: 600 });
+    const next = [...before].filter(([, id]) => id === 1).map(([t]) => t).at(-1)!;
+    const of = splitHall({ map, tables, walkers: [walker(1, { late: 45, next }), walker(2)], now: 600, before });
+    expect(counts(of, [1])[0]).toBeLessThan(4);
+    expect(of.get(next)).toBe(1);
+  });
+  it("works without a map, and for a hall full of tables in no time", () => {
+    expect(counts(splitHall({ map: null, tables: many(9, [1, 2, 3]), walkers: [1, 2, 3].map((id) => walker(id)), now: 0 }), [1, 2, 3])).toEqual([3, 3, 3]);
+    const ids = [1, 2, 3, 4, 5], tables = labels.map((b, i) => table(i + 1, b, ids)), t = performance.now();
+    expect(splitHall({ map, tables, walkers: ids.map((id) => walker(id)), now: 0 }).size).toBe(72);
+    expect(performance.now() - t).toBeLessThan(1500);
+  });
+});
