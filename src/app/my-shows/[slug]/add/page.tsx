@@ -5,7 +5,7 @@ import { SearchForm } from "@/components/SearchForm";
 import { plural } from "@/components/format";
 import { Button, EmptyState, PageHeader, Panel, Select, SubmitButton } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { cardIdsInCase, countMyCards, getRegistration, getShowBySlug, listLists, listMyCards, marketValues } from "@/lib/data";
+import { cardIdsInCase, countMyCards, getRegistration, getShowBySlug, listLists, listMyCards, marketValues, wantedCounts } from "@/lib/data";
 import { ActionForm } from "../../../cards/_components/ActionForm";
 import { LOCATION_OPTIONS, toId, type RouteProps } from "../../../cards/_lib/options";
 import { applyListAction } from "../../actions";
@@ -36,10 +36,11 @@ export default async function AddToCasePage({ params, searchParams }: RouteProps
   const inCase = new Set(cardIdsInCase(user.id, show.id));
   const mine = listMyCards(user.id, { q, listId, limit: LIMIT });
   const values = marketValues(mine.map((c) => c.id));
+  const wanted = wantedCounts(user.id, show.id, mine.map((c) => c.id));
   const cards = mine.map((c) => ({
     id: c.id, name: c.name, category: c.category, set_name: c.set_name, card_number: c.card_number, year: c.year,
     variant: c.variant, condition: c.condition, grader: c.grader, grade: c.grade,
-    image_url: c.image_url, intent: c.intent, inCase: inCase.has(c.id), value: values[c.id],
+    image_url: c.image_url, intent: c.intent, inCase: inCase.has(c.id), value: values[c.id], wantedBy: wanted[c.id] ?? 0,
   }));
   const locations = LOCATION_OPTIONS.map((o) => ({ value: o.value, label: o.label }));
 

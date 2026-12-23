@@ -10,13 +10,14 @@ import { VendorCard } from "@/components/VendorCard";
 import { Button, EmptyState, Panel } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
 import {
-  INTENTS, LOCATIONS, VALUE_SORTS, getRegistration, getShowBySlug, listShowCategories, listVendors, searchShowPage, type ValueSort,
+  INTENTS, LOCATIONS, VALUE_SORTS, getRegistration, getShowBySlug, getShowMap, listShowCategories, listVendors, searchShowPage, type ValueSort,
 } from "@/lib/data";
 import { formatDateRange, showPhase } from "@/lib/format";
 import type { CardLocation, Intent } from "@/lib/types";
 import { one } from "../../_lib/form";
 import { refreshPricesLater } from "../../_lib/prices";
 import { ChipRow, type Chip } from "../_components/Chips";
+import { SearchMap } from "./map/SearchMap";
 
 type Props = {
   params: Promise<{ slug: string }>;
@@ -181,11 +182,17 @@ export default async function ShowPage({ params, searchParams }: Props) {
             // Remount on navigation so the box always shows the query that was run.
             key={q}
           />
-          {isOrganizer && (
+          {!searching && getShowMap(show.id) && (
             <p className="mt-3">
-              <Link href={`${base}/edit`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">
-                You run this show: edit the details
-              </Link>
+              <Link href={`${base}/map`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">See the floor map</Link>
+            </p>
+          )}
+          {isOrganizer && (
+            <p className="mt-3 flex flex-wrap items-center gap-x-5">
+              <span>You run this show:</span>
+              <Link href={`${base}/edit`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">edit the details</Link>
+              <Link href={`${base}/edit/map`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">lay out the floor map</Link>
+              <Link href={`${base}/sign`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">print an entrance sign</Link>
             </p>
           )}
         </div>
@@ -210,17 +217,19 @@ export default async function ShowPage({ params, searchParams }: Props) {
                   action={
                     <>
                       {filtered && q && <Button href={href({ category: "", intent: "", location: "" })}>Search without filters</Button>}
-                      {q && <Button href={`/search?q=${encodeURIComponent(q)}`} variant={filtered ? "secondary" : "primary"}>Search other shows</Button>}
+                      {q && <Button href={`/wants?q=${encodeURIComponent(q)}`} variant={filtered ? "secondary" : "primary"}>Add to my wants</Button>}
+                      {q && <Button href={`/search?q=${encodeURIComponent(q)}`} variant="secondary">Search other shows</Button>}
                       <Button href={base} variant="secondary">See every vendor</Button>
                     </>
                   }
                 >
                   {q
-                    ? "Try fewer words, or just the name. Not every vendor lists every card, so it’s still worth asking at the table."
+                    ? "Try fewer words, or just the name. Not every vendor lists every card, so it’s still worth asking at the table. Put it on your want list to get an alert when a vendor adds one."
                     : "Take a filter off to see more cards."}
                 </EmptyState>
               ) : (
                 <>
+                  <SearchMap showId={show.id} slug={show.slug} filters={filters} />
                   {range && <p className="mb-3 text-sm text-muted tabular-nums">Showing {range}{total.toLocaleString("en-US")}</p>}
                   {grid}
                   {pager}

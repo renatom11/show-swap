@@ -1,0 +1,44 @@
+import Link from "next/link";
+import { FloorMapView } from "@/components/floormap/FloorMapView";
+import { mapVendors } from "@/components/floormap/vendors";
+import { plural } from "@/components/format";
+import { getShowMap, listVendors, searchShowBooths, type ShowSearch } from "@/lib/data";
+
+const LISTED = 6;
+
+/** On the show page while a search is active: the booths that have matching cards. Nothing without a map or a match on it. */
+export function SearchMap({ showId, slug, filters }: { showId: number; slug: string; filters: ShowSearch }) {
+  const map = getShowMap(showId);
+  if (!map) return null;
+  const { booths, elsewhere } = searchShowBooths(showId, map, filters);
+  const hits = map.booths.filter((b) => booths[b.label]).sort((a, b) => booths[b.label] - booths[a.label]);
+  if (!hits.length) return null;
+  const { byBooth } = mapVendors(map, listVendors(showId));
+  const base = `/shows/${slug}`;
+  return (
+    <section aria-labelledby="where-title" className="mb-6">
+      <h3 id="where-title" className="type-title text-lg">{plural(hits.length, "booth")} to walk to</h3>
+      <p className="mb-3 text-sm text-muted">
+        The number on a booth is how many matching cards are there. Sold cards and cards not at the show are left out.
+        {elsewhere > 0 && ` ${plural(elsewhere, "more matching card")} ${elsewhere === 1 ? "is" : "are"} with vendors whose booth isn’t on the map.`}
+      </p>
+      <FloorMapView
+        // A new search starts the map over at its first match.
+        key={JSON.stringify(booths)}
+        map={map} vendors={byBooth} matches={booths} base={base} maxHeight="max-h-72 md:max-h-96"
+      />
+      <ul className="mt-3 flex flex-wrap gap-2">
+        {hits.slice(0, LISTED).flatMap((b) => byBooth[b.label].map((v) => (
+          <li key={`${b.label}-${v.id}`} className="min-w-0">
+            <Link href={`${base}/vendors/${v.id}`} className="flex min-h-11 items-center gap-2 rounded-lg border-2 border-line-strong bg-surface px-3 py-1 text-sm font-bold hover:border-ink">
+              <span className="type-number text-base">{b.label}</span>
+              <span className="min-w-0 wrap-anywhere">{v.name}</span>
+              <span className="type-number rounded-full bg-[#171500] px-2 leading-5 text-[#ffe23d]">{booths[b.label]}<span className="sr-only"> matching</span></span>
+            </Link>
+          </li>
+        )))}
+        {hits.length > LISTED && <li className="flex min-h-11 items-center px-1 text-sm text-muted">and {hits.length - LISTED} more on the map</li>}
+      </ul>
+    </section>
+  );
+}

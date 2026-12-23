@@ -9,13 +9,15 @@ import { BoothTag } from "@/components/BoothTag";
 import { CardFace } from "@/components/CardFace";
 import { cx } from "@/components/cx";
 import { MarketValue } from "@/components/MarketValue";
-import { Badge } from "@/components/ui";
+import { Badge, Button } from "@/components/ui";
 import { getCurrentUser, requireUser } from "@/lib/auth";
 import {
-  getCaseEntry, getRegistration, getThread, listForRequester, listForVendor, MAX_MESSAGE_LENGTH, NotAllowedError, NotFoundError,
-  unreadCount, type ThreadSummary, marketValues,
+  canProposeIn, getCaseEntry, getRegistration, getThread, listForRequester, listForVendor, MAX_MESSAGE_LENGTH, NotAllowedError, NotFoundError,
+  threadTrades, unreadCount, type ThreadSummary, marketValues,
 } from "@/lib/data";
 import type { Message } from "@/lib/types";
+import { TradeCard } from "@/app/trades/_components/TradeCard";
+import { tradeEventText } from "@/app/trades/_lib/state";
 import { AutoRefresh } from "../_components/AutoRefresh";
 import { timeAgo } from "../_lib/time";
 import { Composer } from "./_components/Composer";
@@ -51,13 +53,17 @@ export default async function ThreadPage({ params }: PageProps<"/inbox/[threadId
   if (!found) notFound();
   const { thread, messages, justRead } = found;
   const last = messages.at(-1);
+  // Messages that stand for a step of a trade. Read on every refresh, so an answer shows up on the other side by itself.
+  const steps = threadTrades(user.id, thread.id);
+  const tradeValues = marketValues(Object.values(steps).flatMap(({ trade }) => [...trade.give, ...trade.get]).flatMap((c) => c.card_id ?? []));
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col">
       <header className="sticky top-15 z-20 border-b border-line bg-surface px-4 pt-1 pb-3 md:rounded-b-xl md:border-x">
         <div className="flex items-center gap-3">
           <Link href="/inbox" className="flex min-h-11 items-center font-bold underline decoration-line-strong decoration-2 underline-offset-4 hover:decoration-ink">Inbox</Link>
-          <h1 className="type-title min-w-0 truncate text-xl">{thread.other_name}</h1>
+          <h1 className="type-title min-w-0 flex-1 truncate text-xl">{thread.other_name}</h1>
+          {canProposeIn(user.id, thread) && <Button href={`/trades/new?thread=${thread.id}`} variant="secondary" size="sm" className="shrink-0">Propose a trade</Button>}
         </div>
         <Context thread={thread} me={user.id} />
       </header>
@@ -69,9 +75,20 @@ export default async function ThreadPage({ params }: PageProps<"/inbox/[threadId
           </p>
         )}
         <ol>
-          {messages.map((m, i) => (
-            <Bubble key={m.id} message={m} mine={m.sender_id === user.id} otherName={thread.other_name} endsRun={messages[i + 1]?.sender_id !== m.sender_id} />
-          ))}
+          {messages.map((m, i) => {
+            const mine = m.sender_id === user.id;
+            const step = steps[m.id];
+            if (step?.event === "proposed") return <li key={m.id} className="mb-4"><TradeCard trade={step.trade} values={tradeValues} /></li>;
+            if (step) {
+              return (
+                <li key={m.id} className="mb-4 text-center text-sm text-muted">
+                  <b className="text-ink">{tradeEventText(step.event, mine ? "You" : thread.other_name)}</b> <time dateTime={m.created_at}>{timeAgo(m.created_at)}</time>
+                </li>
+              );
+            }
+            const next = messages[i + 1];
+            return <Bubble key={m.id} message={m} mine={mine} otherName={thread.other_name} endsRun={next?.sender_id !== m.sender_id || !!steps[next.id]} />;
+          })}
         </ol>
         <ScrollToLatest lastId={last?.id ?? 0} lastIsMine={last?.sender_id === user.id} />
       </div>

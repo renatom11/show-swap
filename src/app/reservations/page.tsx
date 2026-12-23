@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import { AutoRefresh } from "@/app/inbox/_components/AutoRefresh";
 import { Button, EmptyState, PageHeader, Tabs } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { listForRequester, listForVendor, marketValues, type MarketValues, type ReservationView } from "@/lib/data";
+import { listForRequester, listForVendor, marketValues, tradesWaitingCount, type MarketValues, type ReservationView } from "@/lib/data";
+import { TradesButton } from "@/app/trades/_components/TradesButton";
 import { otherHolder, ReservationCard } from "./_components/ReservationCard";
 import { isGone, isOpen, type Side } from "./_lib/state";
 
@@ -26,7 +27,7 @@ export default async function ReservationsPage({ searchParams }: PageProps<"/res
 
   return (
     <div className="page">
-      <PageHeader title="Reservations" subtitle="Cards people are coming to see." actions={<Button href="/inbox" variant="secondary" size="sm">Inbox</Button>} />
+      <PageHeader title="Reservations" subtitle="Cards people are coming to see." actions={<><TradesButton waiting={tradesWaitingCount(user.id)} /><Button href="/inbox" variant="secondary" size="sm">Inbox</Button></>} />
       <Tabs
         label="Reservations"
         current={tab}

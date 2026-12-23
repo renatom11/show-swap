@@ -4,11 +4,12 @@ import { notFound } from "next/navigation";
 import { BoothTag } from "@/components/BoothTag";
 import { CardTile } from "@/components/CardTile";
 import { DisplayCase } from "@/components/DisplayCase";
+import { FindBooth } from "@/components/floormap/FindBooth";
 import { plural } from "@/components/format";
 import { PhasePill } from "@/components/ShowCard";
 import { Button, EmptyState } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
-import { VALUE_SORTS, getVendorCase, marketValues, sortByValue, type MarketValues, type ValueSort } from "@/lib/data";
+import { VALUE_SORTS, getShowMap, getVendorCase, marketValues, sortByValue, type MarketValues, type ValueSort } from "@/lib/data";
 import { formatDateRange, showPhase } from "@/lib/format";
 import type { CardLocation, CaseEntry } from "@/lib/types";
 import { one } from "../../../../_lib/form";
@@ -129,6 +130,7 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
           )}
         </div>
       </header>
+      <FindBooth map={getShowMap(show.id)} booth={vendor.booth} slug={show.slug} wide className="mb-6 md:mb-8 md:max-w-3xl" />
 
       {entries.length === 0 ? (
         <EmptyState

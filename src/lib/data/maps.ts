@@ -1,0 +1,75 @@
+import { getDb } from "@/lib/db";
+import { boothIndex, matchBooths, parseFloorMap, type FloorMap } from "@/lib/floormap";
+import type { Show } from "@/lib/types";
+import { countBoothMatches, type ShowSearch } from "./case";
+import { NotAllowedError, NotFoundError } from "./errors";
+import { nowIso } from "./util";
+
+// One row per show in show_maps: the layout as JSON, checked by parseFloorMap on the way in and on the way out.
+
+function read(showId: number): FloorMap | null {
+  const row = getDb().prepare("SELECT layout FROM show_maps WHERE show_id = ?").get(showId) as { layout: string } | undefined;
+  if (!row) return null;
+  try {
+    return parseFloorMap(JSON.parse(row.layout));
+  } catch {
+    return null; // A layout this version cannot read counts as no map rather than breaking the show's pages.
+  }
+}
+
+/** The show's floor map (public). Null when the organizer has not placed any booths yet. */
+export function getShowMap(showId: number): FloorMap | null {
+  const map = read(showId);
+  return map?.booths.length ? map : null;
+}
+
+function assertOrganizer(userId: number, showId: number): void {
+  const show = getDb().prepare("SELECT organizer_id FROM shows WHERE id = ?").get(showId) as Pick<Show, "organizer_id"> | undefined;
+  if (!show) throw new NotFoundError("Show not found");
+  if (show.organizer_id !== userId) throw new NotAllowedError("Only the organizer can edit this map");
+}
+
+/** Organizer only: what is saved, including a map without booths yet. */
+export function getMapForEdit(userId: number, showId: number): FloorMap | null {
+  assertOrganizer(userId, showId);
+  return read(showId);
+}
+
+/** Organizer only. `layout` may come straight from the browser. An empty one removes the map. Returns what was stored. */
+export function saveShowMap(userId: number, showId: number, layout: unknown): FloorMap | null {
+  assertOrganizer(userId, showId);
+  const map = parseFloorMap(layout);
+  if (!map.booths.length && !map.landmarks.length) {
+    getDb().prepare("DELETE FROM show_maps WHERE show_id = ?").run(showId);
+    return null;
+  }
+  getDb()
+    .prepare(
+      `INSERT INTO show_maps (show_id, layout, updated_at) VALUES (?, ?, ?)
+       ON CONFLICT (show_id) DO UPDATE SET layout = excluded.layout, updated_at = excluded.updated_at`,
+    )
+    .run(showId, JSON.stringify(map), nowIso());
+  return map;
+}
+
+export interface BoothSearch {
+  /** The map's booth label -> cards there that match. */
+  booths: Record<string, number>;
+  /** Matching cards in cases whose booth is not on the map. */
+  elsewhere: number;
+}
+
+/**
+ * Where on the map the cards a search finds are. Counts only cards you can walk up to: not sold or traded, and at the
+ * show (on the floor or behind the case). A vendor with two booths counts at both.
+ */
+export function searchShowBooths(showId: number, map: FloorMap, filters: ShowSearch): BoothSearch {
+  const index = boothIndex(map.booths.map((b) => b.label));
+  const out: BoothSearch = { booths: {}, elsewhere: 0 };
+  for (const { booth, count } of countBoothMatches(showId, filters)) {
+    const labels = matchBooths(booth, index);
+    if (!labels.length) out.elsewhere += count;
+    for (const label of labels) out.booths[label] = (out.booths[label] ?? 0) + count;
+  }
+  return out;
+}

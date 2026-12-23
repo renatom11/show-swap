@@ -1,0 +1,158 @@
+import Link from "next/link";
+import { cx } from "@/components/cx";
+import { plural } from "@/components/format";
+import { Badge, type BadgeTone } from "@/components/ui";
+import { type MarketValues, type TradeCard as TradeCardData, type TradeView } from "@/lib/data";
+import { timeAgo } from "@/app/inbox/_lib/time";
+import { tradeState } from "../_lib/state";
+import { TradeActions, type TradeOp } from "./TradeActions";
+import { ReferenceNote, SideTotal, TradeCardRow } from "./TradeSide";
+
+const BAND: Record<BadgeTone, string> = {
+  neutral: "bg-neutral-bg text-neutral-fg",
+  sale: "bg-sale-bg text-sale-fg",
+  trade: "bg-trade-bg text-trade-fg",
+  both: "bg-both-bg text-both-fg",
+  pc: "bg-pc-bg text-pc-fg",
+  reserved: "bg-reserved-bg text-reserved-fg",
+  sold: "bg-sold-bg text-sold-fg",
+};
+
+function opsFor(t: TradeView): TradeOp[] {
+  if (t.status === "pending") {
+    if (t.i_proposed) return [{ op: "withdraw", label: "Withdraw" }];
+    return [
+      ...(t.blocker ? [] : [{ op: "accept", label: "Accept", variant: "primary" } as const]),
+      { op: "decline", label: "Decline" },
+    ];
+  }
+  if (t.status === "accepted") {
+    return [
+      ...(t.i_am_vendor ? [{ op: "complete", label: "Trade done", variant: "primary" } as const] : []),
+      { op: "cancel", label: "Call it off", variant: "ghost" },
+    ];
+  }
+  return [];
+}
+
+export interface TradeCardProps {
+  trade: TradeView;
+  values: MarketValues;
+  /** Link to the conversation: for pages that list trades outside of it. Such a page says once where the values come from. */
+  threadLink?: boolean;
+}
+/** One version of a trade: its state, what each side gives, and what the viewer can do next. */
+export function TradeCard({ trade: t, values, threadLink }: TradeCardProps) {
+  const state = tradeState(t);
+  const ops = opsFor(t);
+  const canCounter = t.status === "pending" && !t.i_proposed && !t.show_over;
+  const kind = t.version > 1 ? "Counter-offer" : "Trade proposal";
+  const body = (
+    <div className="@container space-y-4 p-4">
+      <div className="grid gap-5 @xl:grid-cols-2 @xl:gap-6">
+        <Side title="You give" cards={t.give} trade={t} values={values} />
+        <Side title="You get" cards={t.get} trade={t} values={values} />
+      </div>
+      {t.taken_out.length > 0 && <p className="text-sm wrap-anywhere"><b>Taken out since the last version:</b> {t.taken_out.join(", ")}</p>}
+      {t.note && (
+        <div className="text-sm">
+          <p className="font-bold">{t.i_proposed ? "Your note" : `Note from ${t.other_name}`}</p>
+          <p className="whitespace-pre-line wrap-anywhere">{t.note}</p>
+        </div>
+      )}
+      {!threadLink && <ReferenceNote />}
+      {t.blocker && (
+        <p className="rounded-lg bg-sold-bg px-3 py-2 text-sm font-semibold text-sold-fg wrap-anywhere">
+          {t.blocker}.{" "}
+          {t.show_over ? "This can’t be agreed any more."
+            : t.i_proposed ? `Withdraw this to propose other cards, or wait for ${t.other_name} to send something back.`
+            : "Send back different cards, or decline."}
+        </p>
+      )}
+      {t.status === "pending" && !t.i_proposed && !t.blocker && (
+        <p className="text-sm text-muted">
+          {t.i_am_vendor ? `Accepting reserves your ${t.give.length === 1 ? "card" : "cards"} for ${t.other_name}.` : `Accepting reserves ${t.vendor_name}’s ${t.get.length === 1 ? "card" : "cards"} for you.`}
+        </p>
+      )}
+      {t.status === "accepted" && t.i_am_vendor && (
+        <p className="text-sm text-muted">Tap “Trade done” once the cards have changed hands. It marks your {t.give.length === 1 ? "card" : "cards"} as traded.</p>
+      )}
+      {t.status === "completed" && !t.i_am_vendor && (
+        <p className="text-sm">
+          The {t.give.length === 1 ? "card" : "cards"} you gave {t.give.length === 1 ? "is" : "are"} still listed in{" "}
+          <Link href="/cards" className="font-bold underline underline-offset-4">My cards</Link> until you remove {t.give.length === 1 ? "it" : "them"}.
+        </p>
+      )}
+      {(ops.length > 0 || canCounter || threadLink) && (
+        <TradeActions
+          tradeId={t.id}
+          ops={ops}
+          counterHref={canCounter ? `/trades/new?counter=${t.id}` : undefined}
+          threadHref={threadLink ? `/inbox/${t.thread_id}` : undefined}
+          otherName={t.other_name}
+          blocked={!!t.blocker}
+        />
+      )}
+    </div>
+  );
+  const frame = "min-w-0 scroll-mt-48 overflow-hidden rounded-xl border border-line bg-surface";
+
+  if (t.status === "countered") {
+    return (
+      <details id={`trade-${t.id}`} className={frame}>
+        <summary className={cx("min-h-11 px-4 py-2.5", BAND[state.tone])}>
+          <span className="type-title mr-2">{kind}: countered</span>
+          <span className="text-sm font-semibold wrap-anywhere">{state.detail} Tap to see this version ({plural(t.give.length, "card")} for {t.get.length}).</span>
+        </summary>
+        {body}
+      </details>
+    );
+  }
+  return (
+    <article id={`trade-${t.id}`} aria-label={`${kind}, ${state.label}`} className={frame}>
+      <div className={cx("px-4 py-2.5", BAND[state.tone])}>
+        <p className="type-title text-lg">{state.label}</p>
+        <p className="text-sm font-semibold wrap-anywhere">
+          {state.detail} <span className="font-normal">{kind}{t.show && ` at ${t.show.name}`}, {timeAgo(t.created_at)}</span>
+        </p>
+      </div>
+      {body}
+    </article>
+  );
+}
+
+function Side({ title, cards, trade: t, values }: { title: string; cards: TradeCardData[]; trade: TradeView; values: MarketValues }) {
+  const value = (c: TradeCardData) => (c.card_id === null ? null : values[c.card_id]);
+  return (
+    <section className="flex min-w-0 flex-col">
+      <h3 className="type-title mb-2 text-lg">{title}</h3>
+      <ul className="flex-1 space-y-3">
+        {cards.map((c, i) => (
+          <li key={i}>
+            <TradeCardRow card={c} value={value(c)} faded={!!c.gone}>
+              <Tags card={c} trade={t} />
+            </TradeCardRow>
+          </li>
+        ))}
+      </ul>
+      <SideTotal values={cards.map(value)} />
+    </section>
+  );
+}
+
+function Tags({ card: c, trade: t }: { card: TradeCardData; trade: TradeView }) {
+  const open = t.status === "pending" || t.status === "accepted";
+  // An agreed trade whose hold was ended by hand, from the reservations page or the case.
+  const holdEnded = t.status === "accepted" && c.location !== null && !c.gone && (c.hold === "none" || c.hold === "other");
+  const tags = [
+    c.added && <Badge key="new" tone="trade">New in this version</Badge>,
+    open && c.gone && <Badge key="gone" tone="sold">{`This card ${c.gone}`}</Badge>,
+    holdEnded && <Badge key="hold" tone="sold">No longer held for this trade</Badge>,
+    t.status === "accepted" && c.hold === "done" && <Badge key="done" tone="trade">Handed over</Badge>,
+    t.status === "pending" && c.hold === "other" && !c.gone && (
+      <Badge key="other" tone="reserved">{t.i_am_vendor ? "You are holding it for someone else" : "Reserved right now"}</Badge>
+    ),
+    open && c.location === "off_site" && !c.gone && <Badge key="off">Not at the show</Badge>,
+  ].filter(Boolean);
+  return tags.length > 0 && <span className="mt-1 flex flex-wrap gap-1.5">{tags}</span>;
+}

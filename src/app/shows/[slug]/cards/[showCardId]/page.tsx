@@ -13,11 +13,13 @@ import { MarketQuotes } from "@/components/MarketQuotes";
 import { MarketValue } from "@/components/MarketValue";
 import { Badge, Button, type BadgeTone } from "@/components/ui";
 import { VendorCard } from "@/components/VendorCard";
+import { FindBooth } from "@/components/floormap/FindBooth";
 import { getCurrentUser } from "@/lib/auth";
 import { refreshPricesLater } from "@/app/_lib/prices";
-import { cardMarket, getCase, getCaseEntry, getShowBySlug, getVendor, marketValues } from "@/lib/data";
+import { cardMarket, getCase, getCaseEntry, getShowBySlug, getShowMap, getVendor, marketValues } from "@/lib/data";
 import { cardTitle, nowIso } from "@/lib/format";
 import { INTENT_LABEL, type CaseEntry, type Intent } from "@/lib/types";
+import { ProposeTradePanel } from "@/app/trades/_components/ProposeTradePanel";
 import { CardActions } from "./_components/CardActions";
 
 const load = cache((slug: string, showCardId: string) => {
@@ -134,7 +136,10 @@ export default async function CardPage({ params }: PageProps<"/shows/[slug]/card
           <MarketQuotes quotes={market.quotes} links={market.links} now={nowIso()} />
 
           <VendorCard name={entry.vendor_name} booth={entry.booth} blurb={vendor?.blurb} href={caseHref} />
+          {!gone && entry.location !== "off_site" && <FindBooth map={getShowMap(show.id)} booth={entry.booth} slug={show.slug} />}
+          {entry.intent === "for_trade" && <ProposeTradePanel entry={entry} show={show} user={user} />}
           <CardActions entry={entry} show={show} user={user} />
+          {entry.intent !== "for_trade" && <ProposeTradePanel entry={entry} show={show} user={user} />}
         </div>
       </div>
 

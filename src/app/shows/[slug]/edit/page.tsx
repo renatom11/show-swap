@@ -43,6 +43,13 @@ export default async function EditShowPage({ params }: Props) {
           cancelHref={`/shows/${show.slug}`}
         />
       </Panel>
+      <Panel title="Floor map and entrance sign" className="mt-6">
+        <p className="mb-4 text-muted">Lay out the hall so attendees can find a booth, and print a poster for the door that opens the show’s card search.</p>
+        <div className="flex flex-wrap gap-3">
+          <Button href={`/shows/${show.slug}/edit/map`} variant="secondary">Floor map</Button>
+          <Button href={`/shows/${show.slug}/sign`} variant="secondary">Entrance sign</Button>
+        </div>
+      </Panel>
     </div>
   );
 }

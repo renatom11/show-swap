@@ -107,8 +107,13 @@ export default async function SearchPage({ searchParams }: Props) {
       )}
 
       {q && results.length === 0 && (
-        <EmptyState className="mt-6" title={`No one has listed “${q}” at an upcoming show`} action={<Button href={ROUTES.shows}>Browse shows</Button>}>
-          Try fewer words, or just the name. Vendors keep adding cards until the doors open, so it’s worth checking again.
+        <EmptyState className="mt-6" title={`No one has listed “${q}” at an upcoming show`} action={
+            <>
+              <Button href={`${ROUTES.wants}?q=${encodeURIComponent(q)}`}>Add to my wants</Button>
+              <Button href={ROUTES.shows} variant="secondary">Browse shows</Button>
+            </>
+          }>
+          Try fewer words, or just the name. Or put it on your want list, and we’ll alert you when a vendor adds it to a case.
         </EmptyState>
       )}
 

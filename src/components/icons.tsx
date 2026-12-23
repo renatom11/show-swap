@@ -39,3 +39,6 @@ export const InboxIcon = (p: IconProps) => (
 export const UserIcon = (p: IconProps) => (
   <Icon {...p}><circle cx="12" cy="8" r="4" /><path d="M4 21c1-4 4-6 8-6s7 2 8 6" /></Icon>
 );
+export const BellIcon = (p: IconProps) => (
+  <Icon {...p}><path d="M6 17V11a6 6 0 0 1 12 0v6l2 1H4zM10 21h4M12 5V3" /></Icon>
+);

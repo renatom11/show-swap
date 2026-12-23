@@ -1,0 +1,175 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { CardRow } from "@/components/CardTile";
+import { plural } from "@/components/format";
+import { ROUTES } from "@/components/routes";
+import { PhasePill } from "@/components/ShowCard";
+import { Badge, Button, EmptyState, Input, Notice, PageHeader, Panel, Select, SubmitButton } from "@/components/ui";
+import { requireUser } from "@/lib/auth";
+import { MAX_WANT_LENGTH, listShows, listWants, marketValues, type GlobalCaseEntry, type MarketValues, type WantView } from "@/lib/data";
+import { formatDateRange, nowIso, showPhase } from "@/lib/format";
+import type { Show } from "@/lib/types";
+import { one } from "../_lib/form";
+import { ActionForm } from "../cards/_components/ActionForm";
+import { toId, type RouteProps } from "../cards/_lib/options";
+import { changeWantAction, saveWantAction } from "./actions";
+
+export const metadata: Metadata = { title: "Want list" };
+
+/** Matches shown per show before "Show more". */
+const FIRST = 3;
+const GRADES = Array.from({ length: 19 }, (_, i) => String(10 - i / 2));
+
+export default async function WantsPage({ searchParams }: RouteProps) {
+  const sp = await searchParams;
+  const q = one(sp.q).trim().slice(0, MAX_WANT_LENGTH);
+  const user = await requireUser(q ? `/wants?q=${encodeURIComponent(q)}` : "/wants");
+  const now = nowIso();
+  const wants = listWants(user.id, now);
+  const shows = listShows({ upcoming: true, today: now });
+  const values = marketValues(wants.flatMap((w) => w.matches.map((m) => m.id)));
+  const editing = toId(one(sp.edit));
+  const saved = wants.find((w) => w.id === toId(one(sp.saved)));
+
+  return (
+    <div className="page max-w-4xl!">
+      <PageHeader
+        title="Want list"
+        subtitle="Write down what you are hunting. When a vendor puts it in a case at a show, you get an alert with the booth number."
+        actions={<Button href={ROUTES.alerts} variant="secondary" size="sm">Alerts</Button>}
+      />
+      {!editing && (
+        <Panel title="Add a want" className="mb-8">
+          <WantForm key={q} shows={shows} query={q} />
+        </Panel>
+      )}
+
+      {wants.length === 0 ? (
+        <EmptyState title="Nothing on your list yet">
+          Start with the card you always look for first. The name and the set are usually enough.
+        </EmptyState>
+      ) : (
+        <ul className="space-y-6">
+          {wants.map((w) => (
+            <li key={w.id} id={`want-${w.id}`} className="scroll-mt-20">
+              <Panel padded={false} className="overflow-hidden">
+                {w.id === saved?.id && (
+                  <Notice tone="success" className="m-4 mb-0">
+                    Saved. {w.paused ? "It is paused, so it sends no alerts." : "You will get an alert when a vendor adds another match."}
+                  </Notice>
+                )}
+                {w.id === editing ? (
+                  <div className="p-4 md:p-5">
+                    <h2 className="type-title mb-4 text-lg">Edit this want</h2>
+                    <WantForm shows={shows} want={w} query={w.query} />
+                  </div>
+                ) : (
+                  <WantBody want={w} values={values} now={now} />
+                )}
+              </Panel>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function WantForm({ shows, query, want }: { shows: Show[]; query: string; want?: WantView }) {
+  // A want can still be limited to a show that has ended since.
+  const options = want?.show && !shows.some((s) => s.id === want.show_id) ? [want.show, ...shows] : shows;
+  return (
+    <ActionForm action={saveWantAction.bind(null, want?.id ?? null)} className="grid gap-4 md:grid-cols-3">
+      <Input
+        label="What are you looking for?" name="query" defaultValue={query} required maxLength={MAX_WANT_LENGTH} autoComplete="off"
+        placeholder="charizard base set" hint="Works like search: every word has to be on the card. Fewer words find more." className="md:col-span-3"
+      />
+      <Select
+        label="Graded or raw" name="form" defaultValue={want?.form ?? "any"}
+        options={[{ value: "any", label: "Either" }, { value: "graded", label: "Graded only" }, { value: "raw", label: "Raw only" }]}
+      />
+      <Select
+        label="Minimum grade" optional name="min_grade" defaultValue={want?.min_grade ? String(want.min_grade) : ""} hint="Finds graded cards only."
+        options={[{ value: "", label: "No minimum" }, ...GRADES.map((g) => ({ value: g, label: g === "10" ? "10" : `${g} or better` }))]}
+      />
+      <Select
+        label="Show" optional name="show" defaultValue={want?.show_id ? String(want.show_id) : ""}
+        options={[{ value: "", label: "Any show" }, ...options.map((s) => ({ value: String(s.id), label: s.name }))]}
+      />
+      <div className="flex flex-wrap gap-3 md:col-span-3">
+        <SubmitButton pendingLabel="Saving…">{want ? "Save changes" : "Add to my wants"}</SubmitButton>
+        {want && <Button href={`/wants#want-${want.id}`} variant="secondary">Cancel</Button>}
+      </div>
+    </ActionForm>
+  );
+}
+
+function WantBody({ want, values, now }: { want: WantView; values: MarketValues; now: string }) {
+  const kind = want.min_grade ? `Graded ${want.min_grade}${want.min_grade < 10 ? " or better" : ""}` : { any: "", graded: "Graded only", raw: "Raw only" }[want.form];
+  const over = want.show !== null && showPhase(want.show, now) === "past";
+  const groups = new Map<number, GlobalCaseEntry[]>();
+  for (const m of want.matches) groups.set(m.show_id, [...(groups.get(m.show_id) ?? []), m]);
+  const hidden = want.match_count - want.matches.length;
+  return (
+    <>
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3 p-4">
+        <div className="min-w-0">
+          <h2 className="type-title text-xl wrap-anywhere">{want.query}</h2>
+          <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted">
+            {want.paused === 1 && <Badge tone="reserved">Paused, no alerts</Badge>}
+            <span>{[kind, want.show ? `Only at ${want.show.name}` : "Any show"].filter(Boolean).join(" · ")}</span>
+          </p>
+          <p className="mt-2 font-bold">
+            {over ? "That show is over. Edit this to look at other shows." : want.match_count ? `${plural(want.match_count, "match", "matches")} right now` : "No matches right now"}
+          </p>
+        </div>
+        <ActionForm action={changeWantAction.bind(null, want.id)} className="flex flex-wrap gap-2">
+          <SubmitButton name="op" value={want.paused ? "resume" : "pause"} variant="secondary" size="sm">
+            {want.paused ? "Resume" : "Pause"}<span className="sr-only"> alerts for {want.query}</span>
+          </SubmitButton>
+          <Button href={`/wants?edit=${want.id}#want-${want.id}`} variant="secondary" size="sm">Edit<span className="sr-only"> {want.query}</span></Button>
+          <SubmitButton name="op" value="delete" variant="ghost" size="sm">Delete<span className="sr-only"> {want.query}</span></SubmitButton>
+        </ActionForm>
+      </div>
+      {[...groups.values()].map((entries) => {
+        const s = entries[0];
+        return (
+          <section key={s.show_id} aria-label={`Matches for ${want.query} at ${s.show_name}`} className="border-t border-line">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 bg-sunken px-4 py-2 text-sm">
+              <Link href={`/shows/${s.show_slug}`} className="inline-flex min-h-9 items-center font-bold underline underline-offset-4">{s.show_name}</Link>
+              <PhasePill phase={showPhase(s, now)} />
+              <span className="text-muted">{formatDateRange(s.starts_on, s.ends_on)}</span>
+            </div>
+            <Matches entries={entries.slice(0, FIRST)} values={values} />
+            {entries.length > FIRST && (
+              <details className="border-t border-line">
+                <summary className="min-h-11 cursor-pointer px-4 py-2.5 font-bold">Show {entries.length - FIRST} more at this show</summary>
+                <Matches entries={entries.slice(FIRST)} values={values} />
+              </details>
+            )}
+          </section>
+        );
+      })}
+      {hidden > 0 && (
+        <p className="border-t border-line p-4 text-sm text-muted">
+          {plural(hidden, "more match", "more matches")} not listed here. Add a word, like the set or the number, to narrow it down.
+        </p>
+      )}
+    </>
+  );
+}
+
+function Matches({ entries, values }: { entries: GlobalCaseEntry[]; values: MarketValues }) {
+  return (
+    <ul className="divide-y divide-line">
+      {entries.map((e) => (
+        <li key={e.show_card_id}>
+          <CardRow
+            card={e} value={values[e.id]} location={e.location} status={e.status} vendor_name={e.vendor_name} booth={e.booth}
+            href={`/shows/${e.show_slug}/cards/${e.show_card_id}`}
+          />
+        </li>
+      ))}
+    </ul>
+  );
+}

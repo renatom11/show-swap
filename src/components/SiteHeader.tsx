@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ComponentType } from "react";
 import { AccountMenu } from "@/components/AccountMenu";
-import { BoothIcon, CardsIcon, InboxIcon, SearchIcon, ShowsIcon, UserIcon, type IconProps } from "@/components/icons";
+import { BellIcon, BoothIcon, CardsIcon, InboxIcon, SearchIcon, ShowsIcon, UserIcon, type IconProps } from "@/components/icons";
 import { Logo } from "@/components/Logo";
 import { NavLink } from "@/components/NavLink";
 import { ROUTES } from "@/components/routes";
@@ -14,6 +14,8 @@ export interface SiteHeaderProps {
   unread?: number;
   /** Hold requests on the user's cards that are waiting for an answer. Shown in the account menu. */
   requests?: number;
+  /** Unread alerts, for the bell. */
+  alerts?: number;
   signOutAction?: () => void | Promise<void>;
 }
 interface Item {
@@ -24,7 +26,7 @@ interface Item {
 }
 
 /** Top bar everywhere, plus a tab bar at thumb height below 768px. The root layout pads the body for it. */
-export function SiteHeader({ user, unread = 0, requests = 0, signOutAction }: SiteHeaderProps) {
+export function SiteHeader({ user, unread = 0, requests = 0, alerts = 0, signOutAction }: SiteHeaderProps) {
   const items: Item[] = [
     { href: ROUTES.shows, label: "Shows", icon: ShowsIcon },
     { href: ROUTES.search, label: "Search", icon: SearchIcon },
@@ -63,6 +65,18 @@ export function SiteHeader({ user, unread = 0, requests = 0, signOutAction }: Si
             </ul>
           </nav>
           <div className="ml-auto flex items-center gap-2">
+            {user && (
+              <NavLink
+                href={ROUTES.alerts}
+                className="relative grid size-11 shrink-0 place-items-center rounded-lg hover:bg-sunken"
+                activeClassName="bg-sunken text-ink"
+                inactiveClassName="text-muted hover:text-ink"
+              >
+                <BellIcon />
+                <span className="sr-only">Alerts</span>
+                {alerts > 0 && <span className="absolute -top-0.5 left-6"><UnreadCount n={alerts} /></span>}
+              </NavLink>
+            )}
             {user && <AccountMenu name={user.name} requests={requests} signOutAction={signOutAction} />}
             {user === null && (
               <>

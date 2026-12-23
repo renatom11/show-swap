@@ -1,0 +1,54 @@
+import type { Metadata } from "next";
+import { AutoRefresh } from "@/app/inbox/_components/AutoRefresh";
+import { Button, EmptyState, PageHeader } from "@/components/ui";
+import { requireUser } from "@/lib/auth";
+import { listTrades, marketValues, type MarketValues, type TradeView } from "@/lib/data";
+import { TradeCard } from "./_components/TradeCard";
+import { ReferenceNote } from "./_components/TradeSide";
+
+export const metadata: Metadata = { title: "Trades" };
+
+export default async function TradesPage() {
+  const user = await requireUser("/trades");
+  const trades = listTrades(user.id);
+  const values = marketValues(trades.flatMap((t) => [...t.give, ...t.get]).flatMap((c) => c.card_id ?? []));
+  const groups: [string, TradeView[]][] = [
+    ["Waiting for your answer", trades.filter((t) => t.status === "pending" && !t.i_proposed)],
+    ["Agreed", trades.filter((t) => t.status === "accepted")],
+    ["Waiting for the other side", trades.filter((t) => t.status === "pending" && t.i_proposed)],
+    ["Earlier", trades.filter((t) => t.status !== "pending" && t.status !== "accepted")],
+  ];
+  return (
+    <div className="page">
+      <PageHeader
+        title="Trades"
+        subtitle="Cards you have offered to swap, and swaps offered to you."
+        actions={<><Button href="/inbox" variant="secondary" size="sm">Inbox</Button><Button href="/reservations" variant="secondary" size="sm">Reservations</Button></>}
+      />
+      {trades.length === 0 ? (
+        <EmptyState title="No trades yet" action={<Button href="/shows">Browse shows</Button>}>
+          Open a card marked “For trade” or “Sale or trade” at a show and propose a trade with cards from your collection.
+        </EmptyState>
+      ) : (
+        <>
+          <ReferenceNote className="mb-6" />
+          <div className="space-y-10">
+            {groups.map(([title, list]) => list.length > 0 && <Group key={title} title={title} list={list} values={values} />)}
+          </div>
+        </>
+      )}
+      <AutoRefresh />
+    </div>
+  );
+}
+
+function Group({ title, list, values }: { title: string; list: TradeView[]; values: MarketValues }) {
+  return (
+    <section>
+      <h2 className="type-title mb-3 text-xl">{title}</h2>
+      <ul className="grid gap-4 lg:grid-cols-2">
+        {list.map((t) => <li key={t.id} className="min-w-0"><TradeCard trade={t} values={values} threadLink /></li>)}
+      </ul>
+    </section>
+  );
+}

@@ -2,13 +2,15 @@
 // Used by `npm run seed` (scripts/seed.ts) and by the first start on Cloudflare (cf-worker.ts).
 import { getDb } from "@/lib/db";
 import type { ImportedCard } from "@/lib/importers/types";
+import { addRows, type FloorMap } from "@/lib/floormap";
 import { getQuotes } from "@/lib/pricing";
 import { norm } from "@/lib/pricing/cardtext";
 import type { Card, CardLocation, CardSource, Intent, ShowCardStatus } from "@/lib/types";
 import {
   addCardsToCase, applyListToCase, bulkUpdateCase, cancelReservation, completeReservation, confirmReservation, createList,
-  createShow, createUser, declineReservation, getCase, getOrCreateThread, registerForShow, requestReservation, saveImport,
+  createShow, createUser, createWant, setWantPaused, declineReservation, getCase, getOrCreateThread, registerForShow, requestReservation, saveImport, saveShowMap,
   sendMessage, todayIso,
+  acceptTrade, counterTrade, proposeTrade,
 } from "@/lib/data";
 
 /** Both demo shows are in Michigan; their dates are days in this zone, whatever zone the machine running the seed is in. */
@@ -66,6 +68,20 @@ const VINTAGE: Row[] = [
   ["Ancient Mew", "Movie Promo", "", 2000, "Holo", "NM", 50, "for_sale", F],
   ["Booster Pack", "Fossil", "", 1999, "1st Edition Sealed (Lapras art)", "NM", 900, "for_sale", B],
   ["Trainer Deck B", "Base Set", "", 1999, "Sealed", "NM", 1700, "for_trade", "-"],
+];
+
+/** The attendee's own collection. None of it is in a case. */
+const FAN: Row[] = [
+  ["Typhlosion", "Neo Genesis", "17/111", 2000, "Holo Unlimited", "PSA 8", 170, "for_trade"],
+  ["Feraligatr", "Neo Genesis", "5/111", 2000, "Holo 1st Edition", "PSA 8", 210, "for_trade"],
+  ["Umbreon V", "Evolving Skies", "189/203", 2021, "Alternate Art", "NM", 230, "sale_or_trade"],
+  ["Slowking", "Neo Genesis", "14/111", 2000, "Holo Unlimited", "NM", 0, "for_trade"],
+  ["Lapras", "Fossil", "10/62", 1999, "Holo Unlimited", "NM", 45, "for_trade"],
+  ["Jolteon", "Jungle", "4/64", 1999, "Holo Unlimited", "PSA 9", 190, "sale_or_trade"],
+  ["Hitmonchan", "Base Set", "7/102", 1999, "Holo Unlimited", "LP", 18, "for_trade"],
+  ["Ampharos", "Neo Genesis", "1/111", 2000, "Holo Unlimited", "NM", 60, "for_trade"],
+  ["Charizard", "Base Set 2", "4/130", 2000, "Holo", "MP", 110, "pc"],
+  ["Togepi", "Southern Islands", "4/18", 2001, "Reverse Holo", "NM", 25, "pc"],
 ];
 
 const MODERN: Row[] = [
@@ -244,6 +260,19 @@ function seedSourceQuotes(): void {
   if (shown === 0) console.warn("None of them is shown: the lookup key in src/lib/pricing has probably changed (see seedSourceQuotes).");
 }
 
+/** The live show's hall: rows A to H, 24 booths each, back to back in pairs with a cross aisle down the middle. */
+function demoHall(): FloorMap {
+  const front: FloorMap = {
+    cols: 27, rows: 16, booths: [],
+    landmarks: [{ kind: "grading", x: 1, y: 0, w: 4, h: 2 }, { kind: "stage", x: 11, y: 0, w: 5, h: 2 }, { kind: "food", x: 22, y: 0, w: 4, h: 2 }],
+  };
+  const hall = addRows(front, { from: "A", to: "H", perRow: 24, aisleEvery: 2, gapEvery: 12, twoDigits: true, direction: "across" });
+  return {
+    ...hall,
+    landmarks: [...hall.landmarks, { kind: "restrooms", x: 1, y: 15, w: 4, h: 1 }, { kind: "entrance", x: 11, y: 15, w: 5, h: 1 }],
+  };
+}
+
 export const DEMO_EMAIL_DOMAIN = "@showswap.test";
 const ORGANIZER_EMAIL = `organizer${DEMO_EMAIL_DOMAIN}`;
 
@@ -251,7 +280,7 @@ const ORGANIZER_EMAIL = `organizer${DEMO_EMAIL_DOMAIN}`;
 export function seedDemo(password: () => string): void {
   const db = getDb();
   db.transaction(() => {
-    for (const t of ["messages", "threads", "reservations", "show_cards", "show_vendors", "list_cards", "lists", "cards", "shows", "sessions", "users"]) {
+    for (const t of ["trades", "notifications", "wants", "messages", "threads", "reservations", "show_cards", "show_vendors", "list_cards", "lists", "cards", "shows", "sessions", "users"]) {
       db.prepare(`DELETE FROM ${t}`).run();
     }
 
@@ -279,6 +308,19 @@ export function seedDemo(password: () => string): void {
       starts_on: day(UPCOMING_SHOW.start), ends_on: day(UPCOMING_SHOW.end), timezone: SHOW_TIMEZONE,
       description: "Two days, 200 vendors. Vendors are posting their cases early, so reserve what you want to see before you arrive.",
     });
+
+    // Want lists come before the cases are filled, so filling them sends the alerts the way it does for real.
+    createWant(fan.id, { query: "michael jordan fleer", form: "graded" });
+    createWant(fan.id, { query: "tarik skubal refractor" });
+    createWant(fan.id, { query: "cade cunningham", show_id: live.id });
+    createWant(fan.id, { query: "charizard base set", min_grade: 8 });
+    setWantPaused(fan.id, createWant(fan.id, { query: "neo genesis typhlosion" }).id, true);
+    for (const v of vendors.slice(1)) createWant(v.user.id, { query: "charizard base set" });
+    createWant(vendors[0].user.id, { query: "umbreon", form: "graded", min_grade: 9 });
+    createWant(vendors[3].user.id, { query: "wembanyama prizm" });
+
+    // Only the live show has a floor map: the other one shows what a show looks like without it.
+    saveShowMap(organizer.id, live.id, demoHall());
 
     // showCardId lookup for the live show: "<vendor index>:<card name>:<variant>"
     const liveIds = new Map<string, number>();
@@ -313,6 +355,9 @@ export function seedDemo(password: () => string): void {
         addCardsToCase(v.user.id, upcoming.id, cardIds.filter((_, i) => v.rows[i][8] === O), O);
       }
     });
+
+    // Alerts from the live show's cases have been read; the ones from the upcoming show are new.
+    db.prepare("UPDATE notifications SET read_at = created_at WHERE dedupe_key LIKE ?").run(`%:show:${live.id}:%`);
 
     const id = (key: string): number => {
       const found = liveIds.get(key);
@@ -359,6 +404,23 @@ export function seedDemo(password: () => string): void {
     const t2 = getOrCreateThread(fan.id, hoops.id, { showCardId: id("2:Cade Cunningham:Rookie Patch Auto /99") });
     sendMessage(fan.id, t2.id, "I know the Cade RPA is PC and not at the show, but would you ever move it? Could I at least see it sometime?");
     sendMessage(fan.id, t2.id, "Also interested in the Silver Prizm you have on the floor.");
+
+    // The attendee's own collection: private, except for what goes into a trade proposal.
+    const { cardIds: own } = saveImport(fan.id, "collectr", FAN.map((r, i) => toImported("collectr", r, i)));
+    const [typhlosion, feraligatr, moonbreon, slowking] = own;
+
+    // One trade in each open state: a counter-offer for the attendee to answer, an agreed one, and one for a vendor to answer.
+    const offer = proposeTrade(fan.id, {
+      threadId: t1.id, attendeeCards: [typhlosion, slowking], vendorCards: [id("0:Umbreon:Holo Unlimited")],
+      note: "Here is the Typhlosion. Slowking has a small nick on the back, top left.",
+    });
+    counterTrade(vintage.id, offer.id, {
+      attendeeCards: [typhlosion, slowking], vendorCards: [id("0:Vaporeon:Holo 1st Edition"), id("0:Mewtwo:Holo Unlimited")],
+      note: "Umbreon is a bit of a jump for those two. How about this instead?",
+    });
+    const agreed = proposeTrade(fan.id, { attendeeCards: [moonbreon], vendorCards: [id("1:Magikarp:Illustration Rare")], note: "Pack fresh, straight to a sleeve." });
+    acceptTrade(modern.id, agreed.id);
+    proposeTrade(fan.id, { attendeeCards: [feraligatr], vendorCards: [id("2:Victor Wembanyama:Refractor")], note: "Moving out of Neo and into rookies." });
   })();
 
   seedSourceQuotes();

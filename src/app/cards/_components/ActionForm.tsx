@@ -37,6 +37,9 @@ export function ActionForm({ action, className, children }: ActionFormProps) {
   const ref = useRef<HTMLFormElement>(null);
   useLayoutEffect(() => {
     if (state.error && state.values && ref.current) refill(ref.current, state.values);
+    // On a phone the button can be a screen below the message.
+    const notice = state.error ? ref.current?.querySelector('[role="alert"]') : null;
+    if (notice && notice.getBoundingClientRect().top < 64) notice.scrollIntoView({ block: "center" });
   }, [state]);
   return (
     <form ref={ref} action={formAction} className={className}>

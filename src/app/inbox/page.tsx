@@ -3,8 +3,9 @@ import Link from "next/link";
 import { cx } from "@/components/cx";
 import { Button, EmptyState, PageHeader, Panel } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { listThreads, type ThreadSummary } from "@/lib/data";
+import { listThreads, tradesWaitingCount, type ThreadSummary } from "@/lib/data";
 import { PendingRequestsBanner } from "@/app/reservations/_components/PendingRequestsBanner";
+import { TradesButton } from "@/app/trades/_components/TradesButton";
 import { AutoRefresh } from "./_components/AutoRefresh";
 import { timeAgo } from "./_lib/time";
 
@@ -16,7 +17,7 @@ export default async function InboxPage() {
   const threads = listThreads(user.id).filter((t) => t.last_at !== null);
   return (
     <div className="page">
-      <PageHeader title="Inbox" actions={<Button href="/reservations" variant="secondary" size="sm">Reservations</Button>} />
+      <PageHeader title="Inbox" actions={<><TradesButton waiting={tradesWaitingCount(user.id)} /><Button href="/reservations" variant="secondary" size="sm">Reservations</Button></>} />
       <PendingRequestsBanner userId={user.id} className="mb-6" />
       {threads.length === 0 ? (
         <EmptyState title="No messages yet" action={<Button href="/shows">Browse shows</Button>}>

@@ -170,4 +170,95 @@ CREATE TABLE IF NOT EXISTS messages (
   read_at    TEXT
 );
 CREATE INDEX IF NOT EXISTS messages_thread ON messages(thread_id);
+
+-- What a collector is hunting for. query is free text, matched like a card search (src/lib/data/want-match.ts).
+CREATE TABLE IF NOT EXISTS wants (
+  id         INTEGER PRIMARY KEY,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  query      TEXT NOT NULL,
+  form       TEXT NOT NULL DEFAULT 'any' CHECK (form IN ('any','graded','raw')),
+  min_grade  REAL,                              -- lowest grade that counts; NULL = no minimum. Only with form 'graded'
+  show_id    INTEGER REFERENCES shows(id) ON DELETE CASCADE,  -- NULL = any show
+  paused     INTEGER NOT NULL DEFAULT 0,        -- 1 = kept on the list, but no alerts and not counted for vendors
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS wants_user ON wants(user_id);
+CREATE INDEX IF NOT EXISTS wants_show ON wants(show_id);
+
+-- Things to tell one person, shown on /alerts. Any feature may add rows: only through notify() (src/lib/data/notifications.ts).
+CREATE TABLE IF NOT EXISTS notifications (
+  id         INTEGER PRIMARY KEY,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind       TEXT NOT NULL,                     -- which feature it came from, e.g. 'want'
+  text       TEXT NOT NULL,
+  href       TEXT NOT NULL DEFAULT '',          -- path on this site, or ''
+  dedupe_key TEXT,                              -- at most one row per user and key; NULL = never a repeat
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  read_at    TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS notifications_dedupe ON notifications(user_id, dedupe_key);
+CREATE INDEX IF NOT EXISTS notifications_user ON notifications(user_id);
+CREATE INDEX IF NOT EXISTS notifications_unread ON notifications(user_id) WHERE read_at IS NULL;
+
+-- Trade proposals. One row per version: a counter-offer is a new row whose parent_id is the version it answers and whose
+-- root_id is the first one. attendee_id gives cards from their own collection, vendor_id gives cards from their case.
+-- There is no money here on purpose: any difference is settled at the table.
+CREATE TABLE IF NOT EXISTS trades (
+  id          INTEGER PRIMARY KEY,
+  thread_id   INTEGER NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+  show_id     INTEGER REFERENCES shows(id) ON DELETE SET NULL,
+  attendee_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  vendor_id   INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  proposer_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,  -- who sent this version; the other side answers
+  root_id     INTEGER REFERENCES trades(id) ON DELETE CASCADE,          -- NULL on the first version
+  parent_id   INTEGER REFERENCES trades(id) ON DELETE CASCADE,
+  note        TEXT NOT NULL DEFAULT '',
+  status      TEXT NOT NULL DEFAULT 'pending'
+              CHECK (status IN ('pending','accepted','declined','withdrawn','countered','cancelled','completed')),
+  created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  updated_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS trades_thread ON trades(thread_id);
+CREATE INDEX IF NOT EXISTS trades_attendee ON trades(attendee_id);
+CREATE INDEX IF NOT EXISTS trades_vendor ON trades(vendor_id);
+-- The cards in one version. The details are copied when it is sent, so a proposal keeps saying what was offered after a
+-- card is edited or deleted, and the vendor sees nothing of the attendee's collection but these rows.
+CREATE TABLE IF NOT EXISTS trade_cards (
+  id             INTEGER PRIMARY KEY,
+  trade_id       INTEGER NOT NULL REFERENCES trades(id) ON DELETE CASCADE,
+  side           TEXT NOT NULL CHECK (side IN ('attendee','vendor')),   -- who gives the card
+  card_id        INTEGER REFERENCES cards(id) ON DELETE SET NULL,
+  show_card_id   INTEGER REFERENCES show_cards(id) ON DELETE SET NULL,  -- vendor side only
+  reservation_id INTEGER REFERENCES reservations(id) ON DELETE SET NULL, -- the hold, once accepted
+  made_hold      INTEGER NOT NULL DEFAULT 0,  -- 1: accepting the trade confirmed that hold, so calling the trade off ends it
+  name           TEXT NOT NULL,
+  category       TEXT NOT NULL DEFAULT '',
+  set_name       TEXT NOT NULL DEFAULT '',
+  card_number    TEXT NOT NULL DEFAULT '',
+  year           INTEGER,
+  variant        TEXT NOT NULL DEFAULT '',
+  condition      TEXT NOT NULL DEFAULT '',
+  grader         TEXT NOT NULL DEFAULT '',
+  grade          TEXT NOT NULL DEFAULT '',
+  image_url      TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS trade_cards_trade ON trade_cards(trade_id);
+CREATE INDEX IF NOT EXISTS trade_cards_card ON trade_cards(card_id);
+CREATE INDEX IF NOT EXISTS trade_cards_show_card ON trade_cards(show_card_id);
+-- Every step of a trade is also a message in its thread (so unread counts and previews need nothing new). This says which
+-- step a message stands for, so the thread can draw a card or a line instead of a bubble.
+CREATE TABLE IF NOT EXISTS trade_messages (
+  message_id INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
+  trade_id   INTEGER NOT NULL REFERENCES trades(id) ON DELETE CASCADE,
+  event      TEXT NOT NULL                    -- proposed, or the status the trade changed to
+);
+CREATE INDEX IF NOT EXISTS trade_messages_trade ON trade_messages(trade_id);
+
+-- The hall layout of a show, drawn by its organizer. Shows without one have no row.
+CREATE TABLE IF NOT EXISTS show_maps (
+  show_id    INTEGER PRIMARY KEY REFERENCES shows(id) ON DELETE CASCADE,
+  layout     TEXT NOT NULL,                  -- JSON, see FloorMap in src/lib/floormap
+  updated_at TEXT NOT NULL
+);
 `;

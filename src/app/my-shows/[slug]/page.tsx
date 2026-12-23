@@ -4,12 +4,14 @@ import { notFound } from "next/navigation";
 import { BoothTag } from "@/components/BoothTag";
 import { plural } from "@/components/format";
 import { PhasePill } from "@/components/ShowCard";
-import { Button, EmptyState, Input, Notice, Panel, SubmitButton, Textarea } from "@/components/ui";
+import { Button, EmptyState, Notice, Panel, SubmitButton, Textarea } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { getCase, getRegistration, getShowBySlug, listForVendor, marketValues } from "@/lib/data";
+import { caseDemand, getCase, getRegistration, getShowBySlug, getShowMap, listForVendor, marketValues } from "@/lib/data";
+import { boothIndex, isNoBooth, matchBooths } from "@/lib/floormap";
 import { formatDateRange, showPhase } from "@/lib/format";
 import { ActionForm } from "../../cards/_components/ActionForm";
 import { toId, type RouteProps } from "../../cards/_lib/options";
+import { BoothField } from "../_components/BoothField";
 import { JoinForm } from "../_components/JoinForm";
 import { NO_HOLDS } from "../_lib/holdWords";
 import { holdsFor } from "../_lib/holds";
@@ -73,6 +75,8 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
     );
   }
 
+  const boothLabels = getShowMap(show.id)?.booths.map((b) => b.label);
+  const offMap = boothLabels !== undefined && !isNoBooth(reg.booth) && matchBooths(reg.booth, boothIndex(boothLabels)).length === 0;
   const inCase = getCase(reg.id);
   const holds = holdsFor(user.id, inCase.map((e) => ({ show_card_id: e.show_card_id, card_id: e.id, quantity: e.quantity })));
   const entries: CaseItem[] = inCase.map((e) => ({
@@ -82,6 +86,7 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
   }));
   const values = marketValues(inCase.map((e) => e.id));
   const waiting = listForVendor(user.id, { showId: show.id, status: "pending" }).length;
+  const demand = caseDemand(user.id, show.id);
   const added = toId(first(sp.added)) ?? (first(sp.added) === "0" ? 0 : undefined);
   const skipped = toId(first(sp.skipped)) ?? 0;
   const soldElsewhere = toId(first(sp.sold)) ?? 0;
@@ -97,6 +102,9 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
           {soldElsewhere > 0 && ` ${plural(soldElsewhere, "card")} ${soldElsewhere === 1 ? "was" : "were"} left out because you already sold or traded ${soldElsewhere === 1 ? "it" : "them"} at another show.`}
         </Notice>
       )}
+      {offMap && (
+        <Notice className="mb-4">Booth {reg.booth} isn’t on the map; check with the organizer. People can still find your case by name and by card.</Notice>
+      )}
       {waiting > 0 && (
         <Notice className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <span>{waiting === 1 ? "1 person is" : `${waiting} people are`} waiting to hear if you will hold a card.</span>
@@ -108,7 +116,15 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
         <Button href={`/my-shows/${show.slug}/add`} className="col-span-2">Add cards to the case</Button>
         <Button href={`/shows/${show.slug}/vendors/${reg.id}`} variant="secondary">See it as a buyer</Button>
         <Button href="/reservations?tab=requests" variant="secondary">Hold requests</Button>
+        <Button href={`/my-shows/${show.slug}/sign`} variant="secondary" className="col-span-2">Print a booth sign</Button>
       </div>
+
+      {demand.wants > 0 && (
+        <p className="mb-6">
+          <b>People are looking for {demand.cards === 1 ? "1 card" : `${demand.cards.toLocaleString("en-US")} cards`} in your case.</b>{" "}
+          <span className="text-muted">{demand.wants === 1 ? "1 want list entry matches" : `${demand.wants.toLocaleString("en-US")} want list entries match`}.</span>
+        </p>
+      )}
 
       {entries.length === 0 ? (
         <EmptyState
@@ -129,7 +145,7 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
       <div className="mt-10 grid gap-4 md:grid-cols-2">
         <Panel title="Booth details">
           <ActionForm action={updateBoothAction.bind(null, reg.id)} className="space-y-4">
-            <Input label="Booth or table number" name="booth" defaultValue={reg.booth} key={`b-${reg.booth}`} optional maxLength={20} placeholder="B14" autoCapitalize="characters" autoComplete="off" hint="Empty shows as “TBA”." />
+            <BoothField labels={boothLabels} defaultValue={reg.booth} key={`b-${reg.booth}`} hint="Empty shows as “TBA”." />
             <Textarea label="What you are bringing" name="blurb" defaultValue={reg.blurb} key={`t-${reg.blurb}`} optional maxLength={300} rows={2} hint="One or two lines people see next to your name." />
             <SubmitButton variant="secondary" pendingLabel="Saving…">Save booth details</SubmitButton>
           </ActionForm>

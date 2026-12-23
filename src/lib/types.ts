@@ -4,6 +4,7 @@ export type CardSource = "manual" | "collectr" | "alt" | "cardladder" | "rarecan
 export type CardLocation = "on_floor" | "behind_case" | "off_site";
 export type ShowCardStatus = "available" | "reserved" | "sold" | "traded";
 export type ReservationStatus = "pending" | "confirmed" | "declined" | "cancelled" | "completed";
+export type TradeStatus = "pending" | "accepted" | "declined" | "withdrawn" | "countered" | "cancelled" | "completed";
 
 export const INTENT_LABEL: Record<Intent, string> = {
   for_sale: "For sale",
@@ -51,4 +52,16 @@ export interface CaseEntry extends Card {
   show_card_id: number; show_id: number; show_vendor_id: number;
   location: CardLocation; status: ShowCardStatus;
   vendor_id: number; vendor_name: string; booth: string;
+}
+
+/** any: graded or not. */
+export type WantForm = "any" | "graded" | "raw";
+/** Something a collector is hunting for. `paused` is 0 or 1. */
+export interface Want {
+  id: number; user_id: number; query: string; form: WantForm; min_grade: number | null; show_id: number | null;
+  paused: number; created_at: string; updated_at: string;
+}
+export interface Notification {
+  id: number; user_id: number; kind: string; text: string; href: string; dedupe_key: string | null;
+  created_at: string; read_at: string | null;
 }

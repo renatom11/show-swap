@@ -40,12 +40,22 @@ To put a shareable demo on Cloudflare, see [DEPLOY.md](DEPLOY.md).
   - Local runs use better-sqlite3. On Cloudflare the server runs in a Durable Object and uses its storage (`durable.ts`,
     `cf-worker.ts`), so SQL must work in both: at most 100 bound values per statement, no custom SQL functions, no long `LIKE` patterns
 - `src/lib/demo` demo data, used by `npm run seed` and by the first start on Cloudflare
-- `src/lib/data` data layer: accounts, shows, cards, lists, cases, search, reservations, messages
+- `src/lib/data` data layer: accounts, shows, cards, lists, cases, search, reservations, messages, want lists, alerts
+  - Any feature can alert a person with `notify()` (`notifications.ts`); it shows on `/alerts` and on the bell in the header
 - `src/lib/importers` CSV importers per platform plus a generic fallback
 - `src/lib/pricing` market values: sources, stored quotes, refresh (`getQuotes`, `refreshPrices`)
+- `src/lib/floormap` show floor maps: validation, laying out rows, matching the booth text vendors type
+- `src/lib/qr` QR code encoder for the printable signs
 - `src/components` design system
 - `src/app` pages and server actions
 - `video/` sources and output of the explainer video
+
+## Trade proposals
+
+An attendee offers cards from their own collection for cards a vendor marked for trade (`src/lib/data/trades.ts`,
+pages under `src/app/trades`). Proposals, counter-offers and answers live in the message thread. The collection stays
+private: the vendor sees only the cards put into a proposal. Accepting makes ordinary confirmed reservations, and "Trade
+done" marks the vendor's cards traded. There is no money field: any difference is settled at the table.
 
 ## Importing
 
@@ -57,6 +67,16 @@ loose; verify against a real export before relying on a platform importer.
 An import brings in card details and, when the file has one, a market value
 (a plain "Price" column counts as market value). Columns for what the vendor
 paid and for an asking, list or sale price are never read.
+
+## Floor maps and signs
+
+The organizer lays out the hall at `/shows/<slug>/edit/map`; it is public at
+`/shows/<slug>/map`, marks the booths with matching cards during a search, and
+is left out everywhere for a show without one. Vendors print a booth sign at
+`/my-shows/<slug>/sign`, organizers an entrance poster at `/shows/<slug>/sign`.
+The QR codes use the address the page was opened at (the `Host` header). Set
+`SHOWSWAP_ORIGIN`, e.g. `https://showswap.example`, behind a proxy that
+rewrites it.
 
 ## Market values
 

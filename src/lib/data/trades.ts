@@ -1,0 +1,719 @@
+// Trade proposals: "my Typhlosion for your Charizard", sent inside a message thread.
+// An attendee's collection stays private. The vendor sees the cards the attendee put into a proposal and nothing else,
+// and only through the functions here, which check that the acting user is one of the two people in the trade.
+// Accepting holds the vendor's cards with ordinary reservations (./reservations), and finishing marks them traded with
+// the ordinary status functions: there is no second set of rules for either.
+import { getDb } from "@/lib/db";
+import { showPhase } from "@/lib/format";
+import type { Card, CardLocation, Show, ShowCardStatus, Thread, TradeStatus } from "@/lib/types";
+import { assertOwnsCards } from "./cards";
+import { getCase, getCaseEntry } from "./case";
+import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
+import { getOrCreateThread, sendMessage } from "./messages";
+import {
+  cancelReservation, completeReservation, confirmReservation, declineReservation, getMyOpenReservation, requestReservation,
+} from "./reservations";
+import { applyShowCardStatus, chunks, cleanIds, nowIso, placeholders, tx } from "./util";
+import { getRegistration } from "./vendors";
+
+export const MAX_TRADE_CARDS = 20;
+export const MAX_TRADE_NOTE = 500;
+
+export type TradeSide = "attendee" | "vendor";
+export type TradeCardFields = Pick<
+  Card,
+  "name" | "category" | "set_name" | "card_number" | "year" | "variant" | "condition" | "grader" | "grade" | "image_url"
+>;
+const CARD_FIELDS = [
+  "name", "category", "set_name", "card_number", "year", "variant", "condition", "grader", "grade", "image_url",
+] as const satisfies readonly (keyof TradeCardFields)[];
+
+export type TradeCard = TradeCardFields & {
+  /** Null once the owner deleted the card. */
+  card_id: number | null;
+  /** The entry in the vendor's case. Null for the attendee's cards, and once the vendor took the card out of the case. */
+  show_card_id: number | null;
+  /** Where the vendor's card is. Null for the attendee's cards. */
+  location: CardLocation | null;
+  /** Why the card can no longer be traded, in words that follow the card's name ("has been sold"). Null when it can. */
+  gone: string | null;
+  /** Vendor's cards. held: for this person, by a confirmed reservation. other: for someone else. done: already handed over. */
+  hold: "held" | "other" | "done" | "none";
+  /** In a counter-offer: this card was not in the version it answers. */
+  added: boolean;
+};
+
+/** One version of a trade as seen by one of its two people. */
+export interface TradeView {
+  id: number;
+  thread_id: number;
+  status: TradeStatus;
+  note: string;
+  created_at: string;
+  updated_at: string;
+  show: Pick<Show, "id" | "slug" | "name"> | null;
+  show_over: boolean;
+  booth: string;
+  attendee_id: number;
+  attendee_name: string;
+  vendor_id: number;
+  vendor_name: string;
+  proposer_id: number;
+  other_name: string;
+  i_am_vendor: boolean;
+  /** I sent this version, so the other side answers it. */
+  i_proposed: boolean;
+  /** The version this one answers, when it is a counter-offer. */
+  parent_id: number | null;
+  /** 1 for the first proposal, 2 for the first counter-offer, and so on. */
+  version: number;
+  /** What the viewer gives, and gets. */
+  give: TradeCard[];
+  get: TradeCard[];
+  /** Names of cards in the previous version that are not in this one. */
+  taken_out: string[];
+  /** Why it cannot be accepted as it stands. Only for pending trades. Safe to show to both people. */
+  blocker: string | null;
+}
+
+interface TradeRow {
+  id: number; thread_id: number; show_id: number | null; attendee_id: number; vendor_id: number; proposer_id: number;
+  root_id: number | null; parent_id: number | null; note: string; status: TradeStatus; created_at: string; updated_at: string;
+}
+interface CardRow extends TradeCardFields {
+  id: number; trade_id: number; side: TradeSide; card_id: number | null; show_card_id: number | null;
+  reservation_id: number | null; made_hold: number;
+  location: CardLocation | null; show_card_status: ShowCardStatus | null;
+  hold_status: string | null; held: number;
+}
+
+const isGone = (s: ShowCardStatus | null) => s === "sold" || s === "traded";
+
+/** The trade if userId is one of its two people. Anyone else is told the same as for a trade that does not exist. */
+function load(userId: number, tradeId: number): TradeRow {
+  const t = getDb().prepare("SELECT * FROM trades WHERE id = ?").get(tradeId) as TradeRow | undefined;
+  if (!t || (t.attendee_id !== userId && t.vendor_id !== userId)) throw new NotFoundError("Trade not found");
+  return t;
+}
+
+/** `held`: the attendee has a confirmed reservation on the vendor's card, from this trade or an earlier one. */
+function cardRows(trade: Pick<TradeRow, "id" | "attendee_id">): CardRow[] {
+  return getDb()
+    .prepare(
+      `SELECT tc.*, sc.location AS location, sc.status AS show_card_status, r.status AS hold_status,
+              EXISTS (SELECT 1 FROM reservations h WHERE h.show_card_id = tc.show_card_id AND h.requester_id = ? AND h.status = 'confirmed') AS held
+       FROM trade_cards tc
+       LEFT JOIN show_cards sc ON sc.id = tc.show_card_id
+       LEFT JOIN reservations r ON r.id = tc.reservation_id
+       WHERE tc.trade_id = ? ORDER BY tc.id`,
+    )
+    .all(trade.attendee_id, trade.id) as CardRow[];
+}
+
+/**
+ * Which of these cards their owner no longer has to give, and why. A single copy is gone once it is sold or traded in
+ * one of the owner's own cases, or promised in another agreed trade. A finished trade counts until the owner touches the
+ * card again, so correcting the entry in "My cards" is enough to offer a card that came back.
+ */
+function unavailableCollectionCards(cardIds: readonly number[], exceptTradeId = 0): Map<number, string> {
+  const db = getDb();
+  const out = new Map<number, string>();
+  for (const ids of chunks(cardIds)) {
+    const marks = placeholders(ids.length);
+    const soldInCase = db
+      .prepare(
+        `SELECT DISTINCT sc.card_id AS id, sc.status AS status FROM show_cards sc JOIN cards c ON c.id = sc.card_id
+         WHERE c.quantity <= 1 AND sc.status IN ('sold','traded') AND sc.card_id IN (${marks})`,
+      )
+      .all(...ids) as { id: number; status: string }[];
+    for (const r of soldInCase) out.set(r.id, `has been ${r.status}`);
+    const promised = db
+      .prepare(
+        `SELECT tc.card_id AS id, MAX(t.status = 'accepted') AS open FROM trade_cards tc
+         JOIN trades t ON t.id = tc.trade_id JOIN cards c ON c.id = tc.card_id
+         WHERE tc.side = 'attendee' AND t.id != ? AND tc.card_id IN (${marks})
+           AND (t.status = 'accepted' OR (t.status = 'completed' AND c.updated_at < t.updated_at))
+         GROUP BY tc.card_id HAVING COUNT(*) >= MAX(c.quantity, 1)`,
+      )
+      .all(exceptTradeId, ...ids) as { id: number; open: number }[];
+    for (const r of promised) out.set(r.id, r.open ? "is promised in another trade" : "has already been traded");
+  }
+  return out;
+}
+
+/** What the vendor is told instead of the real reason: the attendee's other deals are not their business. */
+const NOT_AVAILABLE = "is no longer available";
+
+/** Why each row can no longer change hands, in words for this viewer: [row id -> reason]. */
+function goneReasons(trade: TradeRow, rows: readonly CardRow[], viewerId: number): Map<number, string> {
+  const out = new Map<number, string>();
+  const collection = unavailableCollectionCards(rows.flatMap((r) => (r.side === "attendee" && r.card_id !== null ? [r.card_id] : [])), trade.id);
+  for (const r of rows) {
+    if (r.side === "attendee") {
+      const why = r.card_id === null ? "is no longer in the collection it came from" : collection.get(r.card_id);
+      if (why) out.set(r.id, viewerId === trade.vendor_id ? NOT_AVAILABLE : why);
+    } else if (r.show_card_id === null) out.set(r.id, "is no longer in the vendor’s case");
+    else if (isGone(r.show_card_status)) out.set(r.id, `has been ${r.show_card_status}`);
+  }
+  return out;
+}
+
+/** The vendor already closed this trade's hold as sold or traded, for example on the reservations page. */
+const wentToThem = (r: CardRow) => r.side === "vendor" && isGone(r.show_card_status) && r.hold_status === "completed";
+const heldForSomeoneElse = (r: CardRow) => r.side === "vendor" && r.show_card_status === "reserved" && !r.held;
+
+function showOf(trade: Pick<TradeRow, "show_id">): Show | null {
+  return trade.show_id === null ? null : ((getDb().prepare("SELECT * FROM shows WHERE id = ?").get(trade.show_id) as Show | undefined) ?? null);
+}
+
+/**
+ * Why a pending trade cannot be accepted right now, or null. A vendor may accept while holding a card for someone else,
+ * exactly as they may confirm two reservations on one card: it is their call. An attendee accepting a counter-offer
+ * must not make that call for them.
+ */
+function blockerFor(trade: TradeRow, rows: readonly CardRow[], show: Show | null, viewerId: number): string | null {
+  if (!show || showPhase(show) === "past") return "This show has ended";
+  const gone = goneReasons(trade, rows, viewerId);
+  const first = rows.find((r) => gone.has(r.id));
+  if (first) return `${first.name} ${gone.get(first.id)}`;
+  if (trade.proposer_id === trade.vendor_id) {
+    const held = rows.find(heldForSomeoneElse);
+    if (held) return `${held.name} is now held for someone else`;
+  }
+  return null;
+}
+
+function toView(trade: TradeRow, userId: number): TradeView {
+  const db = getDb();
+  const rows = cardRows(trade);
+  const show = showOf(trade);
+  const gone = goneReasons(trade, rows, userId);
+  const names = db
+    .prepare("SELECT a.name AS attendee, v.name AS vendor FROM users a, users v WHERE a.id = ? AND v.id = ?")
+    .get(trade.attendee_id, trade.vendor_id) as { attendee: string; vendor: string };
+  const before = trade.parent_id === null ? [] : (db.prepare("SELECT side, card_id, name FROM trade_cards WHERE trade_id = ?").all(trade.parent_id) as Pick<CardRow, "side" | "card_id" | "name">[]);
+  const same = (a: Pick<CardRow, "side" | "card_id" | "name">, b: typeof a) => a.side === b.side && a.card_id === b.card_id && a.name === b.name;
+  const version = trade.root_id === null ? 1 : 1 + (db.prepare("SELECT COUNT(*) AS n FROM trades WHERE id < ? AND (id = ? OR root_id = ?)").get(trade.id, trade.root_id, trade.root_id) as { n: number }).n;
+  const iAmVendor = trade.vendor_id === userId;
+  const open = trade.status === "pending" || trade.status === "accepted";
+  const cards = (side: TradeSide): TradeCard[] =>
+    rows.filter((r) => r.side === side).map((r) => ({
+      ...(Object.fromEntries(CARD_FIELDS.map((f) => [f, r[f]])) as unknown as TradeCardFields),
+      card_id: r.card_id,
+      show_card_id: r.show_card_id,
+      location: r.location,
+      // Only while it still matters, and not for a card that already went to this person.
+      gone: open && !wentToThem(r) ? (gone.get(r.id) ?? null) : null,
+      hold: wentToThem(r) ? "done" : r.held ? "held" : heldForSomeoneElse(r) ? "other" : "none",
+      added: trade.parent_id !== null && !before.some((b) => same(b, r)),
+    }));
+  return {
+    id: trade.id, thread_id: trade.thread_id, status: trade.status, note: trade.note,
+    created_at: trade.created_at, updated_at: trade.updated_at,
+    show: show && { id: show.id, slug: show.slug, name: show.name },
+    show_over: !show || showPhase(show) === "past",
+    booth: (show && getRegistration(trade.vendor_id, show.id)?.booth) || "",
+    attendee_id: trade.attendee_id, attendee_name: names.attendee,
+    vendor_id: trade.vendor_id, vendor_name: names.vendor,
+    proposer_id: trade.proposer_id,
+    other_name: iAmVendor ? names.attendee : names.vendor,
+    i_am_vendor: iAmVendor,
+    i_proposed: trade.proposer_id === userId,
+    parent_id: trade.parent_id,
+    version,
+    give: cards(iAmVendor ? "vendor" : "attendee"),
+    get: cards(iAmVendor ? "attendee" : "vendor"),
+    taken_out: before.filter((b) => !rows.some((r) => same(b, r))).map((b) => b.name),
+    blocker: trade.status === "pending" ? blockerFor(trade, rows, show, userId) : null,
+  };
+}
+
+/** One of the two people only; NotFoundError for anyone else. */
+export function getTrade(userId: number, tradeId: number): TradeView {
+  return toView(load(userId, tradeId), userId);
+}
+
+/** My trades, most recently changed first. Only the latest version of each: answered versions are read in the thread. */
+export function listTrades(userId: number): TradeView[] {
+  const rows = getDb()
+    .prepare("SELECT * FROM trades WHERE (attendee_id = @me OR vendor_id = @me) AND status <> 'countered' ORDER BY updated_at DESC, id DESC LIMIT 200")
+    .all({ me: userId }) as TradeRow[];
+  return rows.map((t) => toView(t, userId));
+}
+
+/** How many proposals are waiting for my answer. */
+export function tradesWaitingCount(userId: number): number {
+  return (
+    getDb()
+      .prepare("SELECT COUNT(*) AS n FROM trades WHERE status = 'pending' AND (attendee_id = @me OR vendor_id = @me) AND proposer_id <> @me")
+      .get({ me: userId }) as { n: number }
+  ).n;
+}
+
+export interface ThreadTrade { event: string; trade: TradeView }
+
+/** People in the thread only. Message id -> the trade step it stands for. Other messages are not in the result. */
+export function threadTrades(userId: number, threadId: number): Record<number, ThreadTrade> {
+  const db = getDb();
+  const thread = db.prepare("SELECT * FROM threads WHERE id = ?").get(threadId) as Thread | undefined;
+  if (!thread || (thread.starter_id !== userId && thread.vendor_id !== userId)) throw new NotFoundError("Conversation not found");
+  const trades = db.prepare("SELECT * FROM trades WHERE thread_id = ?").all(threadId) as TradeRow[];
+  const views = new Map(trades.map((t) => [t.id, toView(t, userId)]));
+  const steps = db
+    .prepare("SELECT tm.* FROM trade_messages tm JOIN trades t ON t.id = tm.trade_id WHERE t.thread_id = ?")
+    .all(threadId) as { message_id: number; trade_id: number; event: string }[];
+  return Object.fromEntries(steps.map((s) => [s.message_id, { event: s.event, trade: views.get(s.trade_id)! }]));
+}
+
+/** My open (pending or agreed) trade that asks for this vendor card, if any: the card page links to it. */
+export function getMyOpenTradeFor(userId: number, showCardId: number): TradeView | null {
+  const t = getDb()
+    .prepare(
+      `SELECT t.* FROM trades t JOIN trade_cards tc ON tc.trade_id = t.id
+       WHERE t.attendee_id = ? AND tc.show_card_id = ? AND t.status IN ('pending','accepted') ORDER BY t.id DESC LIMIT 1`,
+    )
+    .get(userId, showCardId) as TradeRow | undefined;
+  return t ? toView(t, userId) : null;
+}
+
+/** The proposal in this thread that nobody has answered yet, if any. There is at most one. */
+function pendingInThread(threadId: number): TradeRow | undefined {
+  return getDb().prepare("SELECT * FROM trades WHERE thread_id = ? AND status = 'pending'").get(threadId) as TradeRow | undefined;
+}
+
+/** A card one of the two people may put on their side of a proposal. */
+export type TradeOption = TradeCardFields & {
+  /** What to send back: a card id for the attendee's side, a show card id for the vendor's side. */
+  id: number;
+  card_id: number;
+  cert_number: string;
+  /** A word or two about it: "Reserved", "Personal collection". */
+  tag: string | null;
+  /** Why it cannot be picked. Null when it can. */
+  unavailable: string | null;
+};
+
+/** Everything the proposal form needs, from the acting user's point of view. */
+export interface TradeDraft {
+  /** Set when this answers a proposal. */
+  countering: TradeView | null;
+  thread_id: number | null;
+  show: Show;
+  vendor_id: number;
+  other_name: string;
+  i_am_vendor: boolean;
+  booth: string;
+  give: TradeOption[];
+  get: TradeOption[];
+  /** Ids already on each side when the form opens. */
+  selected_give: number[];
+  selected_get: number[];
+  /** How many cards the attendee has, when the viewer is the attendee. The picker lists at most 2,000 of them. */
+  collection_size: number | null;
+}
+
+const COLLECTION_LIMIT = 2000;
+
+function option(id: number, c: TradeCardFields & { cert_number: string }, cardId: number, tag: string | null, unavailable: string | null): TradeOption {
+  return {
+    ...(Object.fromEntries(CARD_FIELDS.map((f) => [f, c[f]])) as unknown as TradeCardFields),
+    id, card_id: cardId, cert_number: c.cert_number, tag, unavailable,
+  };
+}
+
+/** The acting attendee's own cards: the ones they marked for trade first, personal collection last. */
+function collectionOptions(userId: number): { options: TradeOption[]; total: number } {
+  const db = getDb();
+  const cards = db
+    .prepare(
+      `SELECT * FROM cards WHERE owner_id = ?
+       ORDER BY CASE intent WHEN 'for_trade' THEN 0 WHEN 'sale_or_trade' THEN 0 WHEN 'for_sale' THEN 1 ELSE 2 END,
+                name COLLATE NOCASE, set_name COLLATE NOCASE, id LIMIT ?`,
+    )
+    .all(userId, COLLECTION_LIMIT) as Card[];
+  const total = (db.prepare("SELECT COUNT(*) AS n FROM cards WHERE owner_id = ?").get(userId) as { n: number }).n;
+  const gone = unavailableCollectionCards(cards.map((c) => c.id));
+  return {
+    total,
+    options: cards.map((c) => option(c.id, c, c.id, c.intent === "pc" ? "Personal collection" : null, gone.get(c.id) ?? null)),
+  };
+}
+
+/** Every version of one negotiation. */
+function chainIds(trade: TradeRow): number[] {
+  const root = trade.root_id ?? trade.id;
+  return (getDb().prepare("SELECT id FROM trades WHERE id = ? OR root_id = ?").all(root, root) as { id: number }[]).map((r) => r.id);
+}
+/** Cards of one side already on the table in this negotiation: card ids (attendee) or show card ids (vendor). */
+function onTheTable(trade: TradeRow, side: TradeSide): Set<number> {
+  const col = side === "attendee" ? "card_id" : "show_card_id";
+  const out = new Set<number>();
+  for (const ids of chunks(chainIds(trade))) {
+    const rows = getDb()
+      .prepare(`SELECT DISTINCT ${col} AS id FROM trade_cards WHERE side = ? AND ${col} IS NOT NULL AND trade_id IN (${placeholders(ids.length)})`)
+      .all(side, ...ids) as { id: number }[];
+    for (const r of rows) out.add(r.id);
+  }
+  return out;
+}
+
+/** The attendee may ask for what the vendor marked for trade, and for anything the vendor put on the table themselves. */
+export function openToTrade(intent: Card["intent"]): boolean {
+  return intent === "for_trade" || intent === "sale_or_trade";
+}
+
+/** The vendor's cards at one show as options. For an attendee only the cards open to trade; a vendor may offer any of their own. */
+function caseOptions(vendorId: number, showId: number, viewer: TradeSide, attendeeId: number, table: Set<number>): TradeOption[] {
+  const reg = getRegistration(vendorId, showId);
+  if (!reg) return [];
+  return getCase(reg.id)
+    .filter((e) => (!isGone(e.status) || table.has(e.show_card_id)) && (viewer === "vendor" || openToTrade(e.intent) || table.has(e.show_card_id)))
+    .map((e) => {
+      const forOther = e.status === "reserved" && getMyOpenReservation(attendeeId, e.show_card_id)?.status !== "confirmed";
+      const unavailable = isGone(e.status) ? `has been ${e.status}`
+        : forOther && viewer === "vendor" ? "is held for someone else"
+        : null;
+      return option(e.show_card_id, e, e.id, e.status === "reserved" ? "Reserved" : viewer === "vendor" && e.intent === "pc" ? "Personal collection" : null, unavailable);
+    });
+}
+
+function assertShowOpen(show: Show | null): asserts show is Show {
+  if (!show || showPhase(show) === "past") throw new ValidationError("This show has ended");
+}
+
+function draft(
+  userId: number,
+  t: { threadId: number | null; showId: number; vendorId: number; countering: TradeRow | null; selectedGive?: number[]; selectedGet?: number[] },
+): TradeDraft {
+  const show = showOf({ show_id: t.showId });
+  if (!show) throw new NotFoundError("Show not found");
+  const iAmVendor = userId === t.vendorId;
+  const attendeeId = t.countering ? t.countering.attendee_id : userId;
+  const table = { attendee: new Set<number>(), vendor: new Set<number>() };
+  if (t.countering) {
+    table.attendee = onTheTable(t.countering, "attendee");
+    table.vendor = onTheTable(t.countering, "vendor");
+  }
+  const vendorSide = caseOptions(t.vendorId, t.showId, iAmVendor ? "vendor" : "attendee", attendeeId, table.vendor);
+  let attendeeSide: TradeOption[];
+  let total: number | null = null;
+  if (iAmVendor) {
+    // Only what the attendee has already shown in this negotiation, as it was shown.
+    const seen = new Map<number, CardRow>();
+    for (const id of chainIds(t.countering!)) {
+      for (const r of cardRows({ id, attendee_id: attendeeId })) if (r.side === "attendee" && r.card_id !== null) seen.set(r.card_id, r);
+    }
+    const gone = unavailableCollectionCards([...seen.keys()]);
+    attendeeSide = [...seen].map(([id, r]) => option(id, { ...r, cert_number: "" }, id, null, gone.has(id) ? NOT_AVAILABLE : null));
+  } else {
+    ({ options: attendeeSide, total } = collectionOptions(userId));
+  }
+  const pickable = (options: TradeOption[], ids: Iterable<number>) => {
+    const wanted = new Set(ids);
+    return options.filter((o) => wanted.has(o.id) && !o.unavailable).map((o) => o.id);
+  };
+  const current = t.countering ? cardRows(t.countering) : [];
+  const nowAttendee = pickable(attendeeSide, current.flatMap((r) => (r.side === "attendee" && r.card_id !== null ? [r.card_id] : [])));
+  const nowVendor = pickable(vendorSide, t.countering ? current.flatMap((r) => (r.side === "vendor" && r.show_card_id !== null ? [r.show_card_id] : [])) : (t.selectedGet ?? []));
+  const other = getDb().prepare("SELECT name FROM users WHERE id = ?").get(iAmVendor ? attendeeId : t.vendorId) as { name: string };
+  return {
+    countering: t.countering && toView(t.countering, userId),
+    thread_id: t.threadId, show, vendor_id: t.vendorId, other_name: other.name, i_am_vendor: iAmVendor,
+    booth: getRegistration(t.vendorId, t.showId)?.booth ?? "",
+    give: iAmVendor ? vendorSide : attendeeSide,
+    get: iAmVendor ? attendeeSide : vendorSide,
+    selected_give: iAmVendor ? nowVendor : nowAttendee,
+    selected_get: iAmVendor ? nowAttendee : nowVendor,
+    collection_size: total,
+  };
+}
+
+/** The form for a new proposal that starts from a card in a vendor's case. */
+export function draftTradeForCard(userId: number, showCardId: number): TradeDraft {
+  const entry = getCaseEntry(showCardId);
+  if (!entry) throw new NotFoundError("That card is not in a case");
+  if (entry.vendor_id === userId) throw new NotAllowedError("You cannot trade with yourself");
+  return draft(userId, { threadId: null, showId: entry.show_id, vendorId: entry.vendor_id, countering: null, selectedGet: [showCardId] });
+}
+
+/**
+ * Whether userId can start a proposal in this conversation: they opened it, it belongs to a show that is not over where
+ * the vendor has a case, and nothing is waiting for an answer in it. False for anyone else.
+ */
+export function canProposeIn(userId: number, thread: Pick<Thread, "id" | "starter_id" | "vendor_id" | "show_id">): boolean {
+  if (thread.starter_id !== userId || thread.show_id === null) return false;
+  const show = showOf(thread);
+  return !!show && showPhase(show) !== "past" && !!getRegistration(thread.vendor_id, show.id) && !pendingInThread(thread.id);
+}
+
+/** The form for a new proposal that starts from an existing conversation. */
+export function draftTradeForThread(userId: number, threadId: number): TradeDraft {
+  const t = getDb().prepare("SELECT * FROM threads WHERE id = ?").get(threadId) as Thread | undefined;
+  if (!t || (t.starter_id !== userId && t.vendor_id !== userId)) throw new NotFoundError("Conversation not found");
+  if (t.starter_id !== userId) throw new NotAllowedError("Only the person who wrote to the vendor can start a trade here. You can answer one with changes");
+  if (t.show_id === null) throw new ValidationError("This conversation is not about a show");
+  return draft(userId, { threadId, showId: t.show_id, vendorId: t.vendor_id, countering: null, selectedGet: t.show_card_id === null ? [] : [t.show_card_id] });
+}
+
+/** The form for answering a pending proposal with different cards. */
+export function draftCounter(userId: number, tradeId: number): TradeDraft {
+  const t = load(userId, tradeId);
+  assertCanAnswer(t, userId, "countered");
+  if (t.show_id === null) throw new ValidationError("This show has ended");
+  return draft(userId, { threadId: t.thread_id, showId: t.show_id, vendorId: t.vendor_id, countering: t });
+}
+
+const STATUS_WORD: Record<TradeStatus, string> = {
+  pending: "still waiting for an answer", accepted: "already agreed", declined: "already declined", withdrawn: "withdrawn",
+  countered: "already answered with a counter-offer", cancelled: "called off", completed: "already done",
+};
+function assertPending(t: TradeRow): void {
+  if (t.status !== "pending") throw new ValidationError(`This trade is ${STATUS_WORD[t.status]}`);
+}
+function assertCanAnswer(t: TradeRow, userId: number, verb: string): void {
+  if (t.proposer_id === userId) throw new NotAllowedError(`Your own proposal can’t be ${verb} by you. You can withdraw it`);
+  assertPending(t);
+}
+
+function setStatus(tradeId: number, status: TradeStatus): void {
+  getDb().prepare("UPDATE trades SET status = ?, updated_at = ? WHERE id = ?").run(status, nowIso(), tradeId);
+}
+
+/** Every step is a message from whoever took it, so unread counts, previews and live refresh work as for any message. */
+function say(userId: number, trade: Pick<TradeRow, "id" | "thread_id">, event: string, body: string): void {
+  const m = sendMessage(userId, trade.thread_id, body);
+  getDb().prepare("INSERT INTO trade_messages (message_id, trade_id, event) VALUES (?, ?, ?)").run(m.id, trade.id, event);
+}
+
+const clip = (s: string) => (s.length > 60 ? `${s.slice(0, 59)}…` : s);
+const nameList = (names: readonly string[]) => (names.length > 1 ? `${clip(names[0])} + ${names.length - 1} more` : clip(names[0] ?? ""));
+
+export interface TradeInput {
+  /** Attendee's card ids. */
+  attendeeCards: readonly number[];
+  /** Vendor's show card ids. */
+  vendorCards: readonly number[];
+  note?: string;
+}
+
+function cleanInput(input: TradeInput, iAmVendor: boolean): { attendee: number[]; vendor: number[]; note: string } {
+  const attendee = cleanIds(input.attendeeCards);
+  const vendor = cleanIds(input.vendorCards);
+  const [mine, theirs] = iAmVendor ? [vendor, attendee] : [attendee, vendor];
+  if (!mine.length) throw new ValidationError("Pick at least one card to give");
+  if (!theirs.length) throw new ValidationError("Pick at least one card to get");
+  if (attendee.length > MAX_TRADE_CARDS || vendor.length > MAX_TRADE_CARDS) throw new ValidationError(`A trade can have at most ${MAX_TRADE_CARDS} cards on each side`);
+  const note = (input.note ?? "").trim();
+  if (note.length > MAX_TRADE_NOTE) throw new ValidationError(`Keep the note under ${MAX_TRADE_NOTE} characters`);
+  return { attendee, vendor, note };
+}
+
+/** Checks both sides and returns the details to copy. `answering` is the version being countered. */
+function checkCards(
+  userId: number, t: Pick<TradeRow, "attendee_id" | "vendor_id"> & { show_id: number }, ids: { attendee: number[]; vendor: number[] }, answering: TradeRow | null,
+): { side: TradeSide; showCardId: number | null; card: TradeCardFields & { id: number } }[] {
+  const iAmVendor = userId === t.vendor_id;
+  const db = getDb();
+  if (iAmVendor) {
+    // The vendor can only name cards the attendee has shown them, so ids cannot be used to look into a collection.
+    const seen = answering ? onTheTable(answering, "attendee") : new Set<number>();
+    if (ids.attendee.some((id) => !seen.has(id))) throw new NotAllowedError("You can only ask for cards they have already offered");
+  }
+  assertOwnsCards(t.attendee_id, ids.attendee);
+  const gone = unavailableCollectionCards(ids.attendee);
+  const attendee = ids.attendee.map((id) => {
+    const card = db.prepare("SELECT * FROM cards WHERE id = ?").get(id) as Card;
+    if (gone.has(id)) throw new ValidationError(`${card.name} ${iAmVendor ? NOT_AVAILABLE : gone.get(id)}`);
+    return { side: "attendee" as const, showCardId: null, card };
+  });
+  const table = answering ? onTheTable(answering, "vendor") : new Set<number>();
+  const vendor = ids.vendor.map((id) => {
+    const e = getCaseEntry(id);
+    if (!e || e.vendor_id !== t.vendor_id || e.show_id !== t.show_id) throw new ValidationError("One of those cards is not in this vendor’s case");
+    if (isGone(e.status)) throw new ValidationError(`${e.name} has been ${e.status}`);
+    if (iAmVendor) {
+      // The attendee can accept a counter-offer on their own, so it must not promise a card held for somebody else.
+      if (e.status === "reserved" && getMyOpenReservation(t.attendee_id, id)?.status !== "confirmed") {
+        throw new ValidationError(`You are holding ${e.name} for someone else. Release it first, or leave it out`);
+      }
+    } else if (!openToTrade(e.intent) && !table.has(id)) {
+      throw new ValidationError(`${e.name} is not marked for trade. Ask about it in a message`);
+    }
+    return { side: "vendor" as const, showCardId: id, card: e };
+  });
+  return [...attendee, ...vendor];
+}
+
+function insertTrade(
+  userId: number,
+  t: { thread_id: number; show_id: number; attendee_id: number; vendor_id: number; root_id: number | null; parent_id: number | null },
+  note: string,
+  cards: ReturnType<typeof checkCards>,
+): TradeRow {
+  const db = getDb();
+  const now = nowIso();
+  const id = Number(
+    db
+      .prepare(
+        `INSERT INTO trades (thread_id, show_id, attendee_id, vendor_id, proposer_id, root_id, parent_id, note, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(t.thread_id, t.show_id, t.attendee_id, t.vendor_id, userId, t.root_id, t.parent_id, note, now, now).lastInsertRowid,
+  );
+  const add = db.prepare(
+    `INSERT INTO trade_cards (trade_id, side, card_id, show_card_id, ${CARD_FIELDS.join(", ")}) VALUES (?, ?, ?, ?, ${placeholders(CARD_FIELDS.length)})`,
+  );
+  for (const c of cards) add.run(id, c.side, c.card.id, c.showCardId, ...CARD_FIELDS.map((f) => c.card[f]));
+  const names = (side: TradeSide) => nameList(cards.filter((c) => c.side === side).map((c) => c.card.name));
+  const [give, get] = userId === t.vendor_id ? ["vendor", "attendee"] as const : ["attendee", "vendor"] as const;
+  say(userId, { id, thread_id: t.thread_id }, "proposed", `${t.parent_id === null ? "Trade proposal" : "Counter-offer"}: my ${names(give)} for your ${names(get)}`);
+  return load(userId, id);
+}
+
+/**
+ * Attendee: offer cards from your own collection for cards in one vendor's case. Every vendor card must be from the same
+ * case and marked for trade. Goes into `threadId` when given (a conversation you opened with that vendor about that
+ * show), otherwise into the conversation about the first card asked for. One unanswered proposal per conversation.
+ */
+export function proposeTrade(userId: number, input: TradeInput & { threadId?: number | null }): TradeView {
+  const ids = cleanInput(input, false);
+  return tx(() => {
+    let thread: Thread | undefined;
+    if (input.threadId) {
+      thread = getDb().prepare("SELECT * FROM threads WHERE id = ?").get(input.threadId) as Thread | undefined;
+      if (!thread || thread.starter_id !== userId) throw new NotFoundError("Conversation not found");
+    } else {
+      const entry = getCaseEntry(ids.vendor[0]);
+      if (!entry) throw new NotFoundError("That card is no longer in the case");
+      if (entry.vendor_id === userId) throw new NotAllowedError("You cannot trade with yourself");
+      thread = getOrCreateThread(userId, entry.vendor_id, { showCardId: entry.show_card_id });
+    }
+    assertShowOpen(showOf(thread));
+    const base = { attendee_id: userId, vendor_id: thread.vendor_id, show_id: thread.show_id! };
+    if (pendingInThread(thread.id)) {
+      throw new ValidationError("There is already a proposal waiting in this conversation. Answer or withdraw it first");
+    }
+    const cards = checkCards(userId, base, ids, null);
+    return toView(insertTrade(userId, { ...base, thread_id: thread.id, root_id: null, parent_id: null }, ids.note, cards), userId);
+  });
+}
+
+/** The person who received a pending proposal sends it back with different cards. The old version becomes 'countered'. */
+export function counterTrade(userId: number, tradeId: number, input: TradeInput): TradeView {
+  return tx(() => {
+    const t = load(userId, tradeId);
+    assertCanAnswer(t, userId, "countered");
+    assertShowOpen(showOf(t));
+    const ids = cleanInput(input, userId === t.vendor_id);
+    const now = cardRows(t);
+    const unchanged = (side: TradeSide, col: "card_id" | "show_card_id", list: number[]) => {
+      const cur = now.filter((r) => r.side === side).map((r) => r[col]);
+      return cur.length === list.length && list.every((id) => cur.includes(id));
+    };
+    if (unchanged("attendee", "card_id", ids.attendee) && unchanged("vendor", "show_card_id", ids.vendor)) {
+      throw new ValidationError("Nothing is different yet. Change the cards, or go back and accept");
+    }
+    const cards = checkCards(userId, { ...t, show_id: t.show_id! }, ids, t);
+    setStatus(t.id, "countered");
+    return toView(
+      insertTrade(userId, { thread_id: t.thread_id, show_id: t.show_id!, attendee_id: t.attendee_id, vendor_id: t.vendor_id, root_id: t.root_id ?? t.id, parent_id: t.id }, ids.note, cards),
+      userId,
+    );
+  });
+}
+
+/**
+ * The person who received a pending proposal agrees. Each of the vendor's cards gets a confirmed reservation for the
+ * attendee, made with requestReservation + confirmReservation. An open reservation the attendee already has is used as
+ * it is, with its time and note. Nothing is changed when any card is gone.
+ */
+export function acceptTrade(userId: number, tradeId: number): TradeView {
+  return tx(() => {
+    const t = load(userId, tradeId);
+    assertCanAnswer(t, userId, "accepted");
+    const rows = cardRows(t);
+    const show = showOf(t);
+    const blocker = blockerFor(t, rows, show, userId);
+    if (blocker) throw new ValidationError(show && showPhase(show) === "past" ? blocker : `${blocker}. Send back different cards, or decline`);
+    const names = (side: TradeSide) => nameList(rows.filter((r) => r.side === side).map((r) => r.name));
+    const link = getDb().prepare("UPDATE trade_cards SET reservation_id = ?, made_hold = ? WHERE id = ?");
+    for (const r of rows) {
+      if (r.side !== "vendor") continue;
+      const open = getMyOpenReservation(t.attendee_id, r.show_card_id!) ??
+        requestReservation(t.attendee_id, r.show_card_id!, `Agreed trade: ${names("attendee")} for ${names("vendor")}`);
+      const wasConfirmed = open.status === "confirmed";
+      // The vendor agreed to this trade, either now or by sending it, so the hold is confirmed in their name.
+      if (!wasConfirmed) confirmReservation(t.vendor_id, open.id);
+      link.run(open.id, wasConfirmed ? 0 : 1, r.id);
+    }
+    setStatus(t.id, "accepted");
+    const booth = getRegistration(t.vendor_id, show!.id)?.booth;
+    say(userId, t, "accepted", `Agreed to the trade. ${booth ? `Meet at booth ${booth}.` : "Meet at the vendor’s table."}`);
+    return toView(load(userId, tradeId), userId);
+  });
+}
+
+/** The person who received a pending proposal says no. */
+export function declineTrade(userId: number, tradeId: number): TradeView {
+  return tx(() => {
+    const t = load(userId, tradeId);
+    assertCanAnswer(t, userId, "declined");
+    setStatus(t.id, "declined");
+    say(userId, t, "declined", "Declined the trade.");
+    return toView(load(userId, tradeId), userId);
+  });
+}
+
+/** The person who sent a pending proposal takes it back. */
+export function withdrawTrade(userId: number, tradeId: number): TradeView {
+  return tx(() => {
+    const t = load(userId, tradeId);
+    if (t.proposer_id !== userId) throw new NotAllowedError("Only the person who sent a proposal can withdraw it");
+    assertPending(t);
+    setStatus(t.id, "withdrawn");
+    say(userId, t, "withdrawn", "Withdrew the trade proposal.");
+    return toView(load(userId, tradeId), userId);
+  });
+}
+
+/** Either person calls off an agreed trade. Holds that the trade made are ended; a hold confirmed before it stays. */
+export function cancelTrade(userId: number, tradeId: number): TradeView {
+  return tx(() => {
+    const t = load(userId, tradeId);
+    if (t.status !== "accepted") throw new ValidationError(`Only an agreed trade can be called off. This one is ${STATUS_WORD[t.status]}`);
+    for (const r of cardRows(t)) {
+      if (!r.made_hold || r.reservation_id === null || r.hold_status !== "confirmed") continue;
+      if (userId === t.vendor_id) declineReservation(userId, r.reservation_id);
+      else cancelReservation(userId, r.reservation_id);
+    }
+    setStatus(t.id, "cancelled");
+    say(userId, t, "cancelled", "Called off the trade.");
+    return toView(load(userId, tradeId), userId);
+  });
+}
+
+/**
+ * Vendor only: the cards changed hands at the table. The vendor's cards become 'traded' by the same functions as on the
+ * reservations page and in their case. A card already marked sold or traded for this person is left as it is.
+ */
+export function completeTrade(userId: number, tradeId: number): TradeView {
+  return tx(() => {
+    const t = load(userId, tradeId);
+    if (t.vendor_id !== userId) throw new NotAllowedError("Only the vendor can mark a trade as done");
+    if (t.status !== "accepted") throw new ValidationError(`Only an agreed trade can be marked as done. This one is ${STATUS_WORD[t.status]}`);
+    for (const r of cardRows(t)) {
+      // Taken out of the case since: there is nothing left to mark.
+      if (r.side !== "vendor" || r.show_card_id === null) continue;
+      if (isGone(r.show_card_status)) {
+        if (wentToThem(r)) continue;
+        throw new ValidationError(`${r.name} is marked ${r.show_card_status} to someone else. If it went in this trade, mark it available in your case first`);
+      }
+      if (r.reservation_id !== null && r.hold_status === "confirmed") completeReservation(userId, r.reservation_id, "traded");
+      // The hold was ended by hand, but the trade went ahead. Whoever else had it on hold did not get it.
+      else applyShowCardStatus(r.show_card_id, "traded", { confirmedTo: "declined" });
+    }
+    setStatus(t.id, "completed");
+    say(userId, t, "completed", "Marked the trade as done.");
+    return toView(load(userId, tradeId), userId);
+  });
+}

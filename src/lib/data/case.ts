@@ -2,6 +2,7 @@ import { getDb } from "@/lib/db";
 import type { CardLocation, CaseEntry, Intent, Show, ShowCard, ShowCardStatus, ShowVendor } from "@/lib/types";
 import { assertOwnsCards } from "./cards";
 import { NotAllowedError, NotFoundError } from "./errors";
+import { alertWants } from "./want-match";
 import type { Clock } from "@/lib/format";
 import {
   INTENTS, LOCATIONS, SHOW_CARD_STATUSES, applyShowCardStatus, assertOneOf, chunks, clampLimit, clampOffset, cleanIds,
@@ -57,6 +58,7 @@ function ownShowCard(userId: number, showCardId: number): ShowCard {
  * Cards already in the case are left untouched (their location/status do not change).
  * A quantity-1 card that is already sold or traded in another of your cases is skipped and counted in `skippedSold`,
  * so a card sold at one show is not offered again at the next.
+ * People whose want list matches a newly added card get an alert (alertWants never throws, so it cannot undo the add).
  */
 export function addCardsToCase(
   userId: number,
@@ -74,15 +76,21 @@ export function addCardsToCase(
      WHERE c.id = ? AND c.quantity <= 1 AND sc.show_vendor_id != ? AND sc.status IN ('sold','traded') LIMIT 1`,
   );
   const insert = db.prepare("INSERT OR IGNORE INTO show_cards (show_vendor_id, card_id, location) VALUES (?, ?, ?)");
-  return tx(() => {
+  const fresh: number[] = [];
+  const done = tx(() => {
     const result: AddToCaseResult = { added: 0, alreadyInCase: 0, skippedSold: 0 };
     for (const id of ids) {
       if (inCase.get(reg.id, id)) result.alreadyInCase++;
       else if (goneElsewhere.get(id, reg.id)) result.skippedSold++;
-      else result.added += insert.run(reg.id, id, location).changes;
+      else if (insert.run(reg.id, id, location).changes) {
+        result.added++;
+        fresh.push(id);
+      }
     }
     return result;
   });
+  alertWants(reg.id, fresh);
+  return done;
 }
 
 /** Add every card of one of your lists to your case for a show in one step. */
@@ -241,6 +249,19 @@ export function countShowSearch(showId: number, filters: ShowSearch = {}): numbe
       )
       .get(...params) as { n: number }
   ).n;
+}
+
+/** For the floor map: per vendor registration, the matches for the same filters that are at their booth and not gone. */
+export function countBoothMatches(showId: number, filters: ShowSearch = {}): { show_vendor_id: number; booth: string; count: number }[] {
+  const { where, params } = showWhere(showId, filters);
+  return getDb()
+    .prepare(
+      `SELECT sv.id AS show_vendor_id, sv.booth AS booth, COUNT(*) AS count FROM show_cards sc
+       JOIN show_vendors sv ON sv.id = sc.show_vendor_id JOIN cards c ON c.id = sc.card_id
+       WHERE ${where} AND sc.status IN ('available', 'reserved') AND sc.location <> 'off_site'
+       GROUP BY sv.id ORDER BY sv.id`,
+    )
+    .all(...params) as { show_vendor_id: number; booth: string; count: number }[];
 }
 
 /** Categories present at a show with counts, biggest first (for the filter bar). */

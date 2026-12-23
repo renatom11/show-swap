@@ -45,6 +45,7 @@ export function AccountMenu({ name, requests = 0, signOutAction }: AccountMenuPr
             </span>
           )}
         </Link>
+        <Link href={ROUTES.wants} onClick={close} className={ITEM}>Want list</Link>
         <Link href={ROUTES.account} onClick={close} className={ITEM}>Account</Link>
         <Link href={ROUTES.newShow} onClick={close} className={ITEM}>List a show</Link>
         {signOutAction && (

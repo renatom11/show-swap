@@ -1,0 +1,109 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { FloorMapView } from "@/components/floormap/FloorMapView";
+import { mapVendors } from "@/components/floormap/vendors";
+import { plural } from "@/components/format";
+import { SearchForm } from "@/components/SearchForm";
+import { Button, EmptyState, PageHeader } from "@/components/ui";
+import { getCurrentUser } from "@/lib/auth";
+import { getShowBySlug, getShowMap, listVendors } from "@/lib/data";
+import { LANDMARKS, boothIndex, isNoBooth, matchBooths } from "@/lib/floormap";
+import { one } from "../../../_lib/form";
+
+type Props = {
+  params: Promise<{ slug: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+};
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const show = getShowBySlug((await params).slug);
+  if (!show) return { title: "Show not found" };
+  return { title: `Floor map of ${show.name}`, description: `The hall at ${show.name}, with the booths that have posted a case.` };
+}
+
+export default async function ShowMapPage({ params, searchParams }: Props) {
+  const show = getShowBySlug((await params).slug);
+  if (!show) notFound();
+  const base = `/shows/${show.slug}`;
+  const map = getShowMap(show.id);
+  const user = await getCurrentUser();
+  const isOrganizer = user?.id === show.organizer_id;
+  const back = (
+    <p className="mb-3">
+      <Link href={base} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">
+        <span aria-hidden="true" className="mr-1.5">←</span>{show.name}
+      </Link>
+    </p>
+  );
+  if (!map) {
+    return (
+      <div className="page">
+        {back}
+        <h1 className="sr-only">Floor map of {show.name}</h1>
+        <EmptyState
+          title="No floor map for this show"
+          action={isOrganizer ? <Button href={`${base}/edit/map`}>Draw the floor map</Button> : <Button href={base}>See the vendors</Button>}
+        >
+          {isOrganizer ? "Lay out the booths and attendees can find a vendor or a card on the map." : "The organizer hasn’t posted one. Booth numbers are on every card and vendor."}
+        </EmptyState>
+      </div>
+    );
+  }
+
+  const { byBooth, offMap } = mapVendors(map, listVendors(show.id));
+  const asked = one((await searchParams).booth).slice(0, 40);
+  const [initial] = asked ? matchBooths(asked, boothIndex(map.booths.map((b) => b.label))) : [];
+  const filled = map.booths.filter((b) => byBooth[b.label]?.length);
+  const landmarks = LANDMARKS.filter((l) => map.landmarks.some((m) => m.kind === l.kind)).map((l) => l.label.toLowerCase());
+  return (
+    <div className="page">
+      {back}
+      <PageHeader
+        title="Floor map"
+        subtitle={`${plural(map.booths.length, "booth")}, ${filled.length.toLocaleString("en-US")} with a case on ShowSwap. Tap a filled booth to see who is there.`}
+        actions={isOrganizer && <Button href={`${base}/edit/map`} variant="secondary">Edit the map</Button>}
+      />
+      <SearchForm action={base} label="Which booths have your card?" placeholder="Card, player, set, grade…" className="mb-5 max-w-2xl" />
+      {/* A new ?booth= starts the map over at that booth. */}
+      <FloorMapView key={initial ?? ""} map={map} vendors={byBooth} initial={initial} base={base} />
+
+      <section aria-labelledby="booths-title" className="mt-10">
+        <h2 id="booths-title" className="type-title text-xl md:text-2xl">Booth by booth</h2>
+        {landmarks.length > 0 && <p className="mt-1 text-muted">Also on the map: {landmarks.join(", ")}.</p>}
+        {filled.length === 0 ? (
+          <p className="mt-3">No vendor has posted a case with a booth number yet.</p>
+        ) : (
+          <ul className="mt-3 divide-y divide-line rounded-xl border border-line bg-surface">
+            {filled.flatMap((b) => byBooth[b.label].map((v) => (
+              <VendorLine key={`${b.label}-${v.id}`} href={`${base}/vendors/${v.id}`} booth={b.label} name={v.name} cards={v.cards} />
+            )))}
+          </ul>
+        )}
+      </section>
+      {offMap.length > 0 && (
+        <section aria-labelledby="off-title" className="mt-8">
+          <h2 id="off-title" className="type-title text-xl">At the show, not on the map</h2>
+          <p className="mt-1 text-muted">These vendors have no booth number yet, or one that isn’t on the map.</p>
+          <ul className="mt-3 divide-y divide-line rounded-xl border border-line bg-surface">
+            {offMap.map((v) => (
+              <VendorLine key={v.id} href={`${base}/vendors/${v.id}`} booth={isNoBooth(v.booth) ? "TBA" : v.booth} name={v.name} cards={v.card_count} />
+            ))}
+          </ul>
+        </section>
+      )}
+    </div>
+  );
+}
+
+function VendorLine({ href, booth, name, cards }: { href: string; booth: string; name: string; cards: number }) {
+  return (
+    <li>
+      <Link href={href} className="flex min-h-14 items-center gap-4 px-4 py-2 hover:bg-sunken">
+        <span className="type-number w-14 shrink-0 text-xl wrap-anywhere"><span className="sr-only">Booth </span>{booth}</span>
+        <span className="min-w-0 flex-1 font-bold wrap-anywhere">{name}</span>
+        <span className="shrink-0 text-sm text-muted tabular-nums">{plural(cards, "card")}</span>
+      </Link>
+    </li>
+  );
+}

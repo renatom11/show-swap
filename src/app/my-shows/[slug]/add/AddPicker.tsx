@@ -11,7 +11,7 @@ import { addCardsAction } from "../../actions";
 
 export interface AddPickerProps {
   showId: number;
-  cards: (CardTileData & { id: number; inCase: boolean; value: MarketValueData | null })[];
+  cards: (CardTileData & { id: number; inCase: boolean; value: MarketValueData | null; /** People at large whose want list matches it. */ wantedBy?: number })[];
   locations: { value: string; label: string }[];
 }
 
@@ -68,7 +68,14 @@ export function AddPicker({ showId, cards, locations }: AddPickerProps) {
                       />
                     </span>
                   }
-                  actions={card.inCase ? <Badge>In your case</Badge> : undefined}
+                  actions={
+                    card.inCase || card.wantedBy ? (
+                      <>
+                        {!!card.wantedBy && <Badge tone="trade">Wanted by {card.wantedBy === 1 ? "1 person" : `${card.wantedBy} people`}</Badge>}
+                        {card.inCase && <Badge>In your case</Badge>}
+                      </>
+                    ) : undefined
+                  }
                 />
               </label>
             </li>
