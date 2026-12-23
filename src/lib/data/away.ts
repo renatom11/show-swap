@@ -317,16 +317,18 @@ function tellExpected(d: Day, breakId: number): void {
   }
 }
 
-interface PersonRow { user_id: number; name: string; came_at: string | null; came_for: string; answer: "" | "wait" | "later"; eta: string | null; known: boolean }
+interface PersonRow { user_id: number; name: string; came_at: string | null; came_for: string; answer: "" | "wait" | "later"; eta: string | null; /** The cards of this table they asked for, as a JSON list of names. */ asked_for: string; known: boolean }
 function peopleOf(d: Day, row: BreakRow): PersonRow[] {
   const expected = new Set(expectedAt(d.reg, d.show, d.day).map((e) => e.user_id));
   const rows = getDb()
     .prepare(
       `SELECT p.*, u.name AS name, (SELECT r.eta FROM reservations r JOIN show_cards sc ON sc.id = r.show_card_id WHERE sc.show_vendor_id = ? AND r.requester_id = p.user_id
-         AND r.status IN ('pending','confirmed') ORDER BY r.status, r.updated_at DESC LIMIT 1) AS eta
+         AND r.status IN ('pending','confirmed') ORDER BY r.status, r.updated_at DESC LIMIT 1) AS eta,
+         (SELECT json_group_array(c.name) FROM reservations r JOIN show_cards sc ON sc.id = r.show_card_id JOIN cards c ON c.id = sc.card_id
+          WHERE sc.show_vendor_id = ? AND r.requester_id = p.user_id AND r.status IN ('pending','confirmed')) AS asked_for
        FROM booth_break_people p JOIN users u ON u.id = p.user_id WHERE p.break_id = ? ORDER BY p.came_at, p.user_id`,
     )
-    .all(row.show_vendor_id, row.id) as Omit<PersonRow, "known">[];
+    .all(row.show_vendor_id, row.show_vendor_id, row.id) as Omit<PersonRow, "known">[];
   // Someone the vendor knows already: they hold a card for them, have been asked to, or meet them here.
   return rows.map((p) => ({ ...p, known: p.eta !== null || expected.has(p.user_id) }));
 }
@@ -346,7 +348,12 @@ function missedDuring(d: Day, row: BreakRow, end: string): string[] {
     return top.length ? ` for ${joinNames(top.length > 3 ? [...top.slice(0, 2), "other cards"] : top)}` : "";
   };
   const came = people.filter((p) => p.came_at);
-  for (const p of came.filter((c) => c.known)) out.push(`${p.name} came by${cards([p])}.`);
+  // With a name, only what they asked this vendor for: what else is on somebody's want list, vendors never hear with who.
+  const toldOf = (p: PersonRow): PersonRow => {
+    const theirs = new Set(JSON.parse(p.asked_for) as string[]);
+    return { ...p, came_for: JSON.stringify((JSON.parse(p.came_for) as string[]).filter((c) => theirs.has(c))) };
+  };
+  for (const p of came.filter((c) => c.known)) out.push(`${p.name} came by${cards([toldOf(p)])}.`);
   const others = came.filter((c) => !c.known);
   if (others.length) out.push(`${plural(others.length, out.length ? "other person" : "person", out.length ? "other people" : "people")} came by${cards(others)}.`);
   const asked = getDb()

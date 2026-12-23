@@ -120,7 +120,7 @@ export function AskTheHall({ scene, q: asked, booth, children }: Props) {
         {hit && table ? (
           <Found key={`${q}-${table.label}`} hit={hit} scene={scene}>
             {hits.length > 1 ? (
-              <ul aria-label="Tables that have it" className="flex gap-1.5">
+              <ul aria-label="Tables that have it" className="flex flex-wrap gap-1.5">
                 {hits.slice(0, TABS).map((h) => {
                   const { label } = scene.tables[h.at];
                   return (

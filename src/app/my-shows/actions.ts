@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import {
   LOCATIONS, SHOW_CARD_STATUSES, ValidationError, addCardsToCase, applyListToCase, bulkUpdateCase, getList, getRegistration, getShow,
-  leaveShow, listMyCardIds, registerForShow, removeFromCase, setLocation, setStatus, updateRegistration,
+  leaveShow, listMyCardIds, registerForShow, removeManyFromCase, setLocation, setStatus, updateRegistration,
 } from "@/lib/data";
 import { plural } from "@/components/format";
 import { refreshPricesLater } from "../_lib/prices";
@@ -161,15 +161,11 @@ export async function bulkCaseAction(showCardIds: number[], patch: { location?: 
 export async function removeFromCaseAction(showCardIds: number[]): Promise<ActionResult> {
   const user = await getCurrentUser();
   if (!user) return SIGNED_OUT;
-  const ids = toIds(showCardIds ?? []);
-  let n = 0;
+  let n: number;
   try {
-    for (const id of ids) {
-      removeFromCase(user.id, id);
-      n++;
-    }
+    n = removeManyFromCase(user.id, toIds(showCardIds ?? []));
   } catch (e) {
-    if (n === 0) return failure(e);
+    return failure(e);
   }
   refresh();
   return { ok: true, message: `Took ${plural(n, "card")} out of the case. ${n === 1 ? "It is" : "They are"} still in your collection.` };

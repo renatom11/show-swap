@@ -16,8 +16,7 @@ import { myBuiltSets } from "./sets";
 import { getShow, listShows } from "./shows";
 import { getTaste } from "./taste";
 import { nowIso } from "./util";
-import { searchNeedles } from "@/lib/search/match";
-import { wantMatcher, type MatchableCard, type WantCriteria } from "./want-match";
+import { tellingWords, wantMatcher, withWords, type MatchableCard } from "./want-match";
 
 // ---------------------------------------------------------------- "I'm going" and "too far"
 
@@ -64,13 +63,10 @@ interface RoomCard extends MatchableCard {
 const FIELDS = `sv.show_id AS show_id, sc.id AS show_card_id, sv.user_id AS owner_id, c.grader AS grader, c.grade AS grade, c.name AS name, c.category AS category,
   c.set_name AS set_name, c.card_number AS card_number, c.year AS year, c.variant AS variant`;
 
-/** The word of each want that fewest cards can have, roughly: its longest. A card without one of these answers none of them. */
-export function tellingWords(wants: readonly Pick<WantCriteria, "query">[]): string[] {
-  return [...new Set(wants.flatMap((w) => [...(searchNeedles(w.query) ?? [])].sort((a, b) => b.length - a.length).slice(0, 1)))];
-}
-
 /** What they could walk away with at these shows. `words`: only cards with one of them; null: every card. */
 function cardsAt(userId: number, showIds: readonly number[], words: readonly string[] | null): RoomCard[] {
+  const at = JSON.stringify(showIds);
+  const only = words && withWords(words, { sql: "SELECT a.card_id FROM show_vendors b JOIN show_cards a ON a.show_vendor_id = b.id WHERE b.show_id IN (SELECT value FROM json_each(?))", params: [at] });
   return getDb()
     .prepare(
       `SELECT ${FIELDS}, ${words ? "t.text" : "''"} AS text
@@ -78,10 +74,10 @@ function cardsAt(userId: number, showIds: readonly number[], words: readonly str
        WHERE sv.show_id IN (SELECT value FROM json_each(?)) AND sv.removed_at = '' AND sv.user_id <> ? AND c.intent <> 'pc' AND sc.location <> 'off_site'
          AND (sc.status = 'available' OR (sc.status = 'reserved' AND EXISTS
            (SELECT 1 FROM reservations r WHERE r.show_card_id = sc.id AND r.requester_id = ? AND r.status = 'confirmed')))
-         ${words ? "AND EXISTS (SELECT 1 FROM json_each(?) w WHERE instr(t.text, w.value) > 0)" : ""}
+         ${only ? `AND ${only.sql}` : ""}
        ORDER BY sc.id`,
     )
-    .all(JSON.stringify(showIds), userId, userId, ...(words ? [JSON.stringify(words)] : [])) as RoomCard[];
+    .all(at, userId, userId, ...(only?.params ?? [])) as RoomCard[];
 }
 
 /** Show id -> vendors signed up, and those with a card in their case. */
@@ -199,11 +195,18 @@ export function chooseShow<S extends Show>(worth: Worth, shows: readonly S[], at
 
 /** Show id -> what its cases looked like when they were gone through last. Lost at a restart, which costs one look and no second alert. */
 const swept = new Map<string, string>();
+/** Working this out keeps everybody else waiting. One look tells people for this long, and the next one goes on from there. */
+const SWEEP_MS = 200;
+/** A look at a big show that took this long or longer is followed by a rest of twenty times as long, however often its cases change. */
+const SLOW_MS = 50;
+const rest = new Map<string, number>();
+/** A round that is not finished: the last person dealt with, and what the cases were when it began. */
+const rounds = new Map<string, { after: number; looks: string }>();
 const worthKey = (show: Show) => `worth:show:${show.id}:${show.created_at}`;
 
 /**
  * Tell people that a show has become clearly worth the drive: once per person and show, and never about one they marked as going or
- * too far, vend at, or whose cases are too few to judge. Safe to call on every view of the show: without new cards it is one query.
+ * too far, vend at, or whose cases are too few to judge. Safe to call on every view of the show: without new cards it is one query, and at a big show it does a part each time.
  * Returns how many were told.
  */
 export function sweepWorth(showId: number, at: Clock = new Date()): number {
@@ -215,6 +218,8 @@ export function sweepWorth(showId: number, at: Clock = new Date()): number {
     .get(showId) as { posted: number; cards: number; newest: number; changed: string };
   const looks = Object.values(cases).join("|"), key = worthKey(show);
   if (swept.get(key) === looks) return 0;
+  const began = Date.now();
+  if (began < (rest.get(key) ?? 0)) return 0;
   swept.set(key, looks);
   const { vendors, posted } = postedAt([showId]).get(showId) ?? { vendors: 0, posted: 0 };
   if (isThin({ vendors, posted })) return 0;
@@ -241,12 +246,27 @@ export function sweepWorth(showId: number, at: Clock = new Date()): number {
   }
   let told = 0;
   const shows = listShows({ upcoming: true, today: at });
-  for (const [id, score] of points) {
-    if (score < WORTH_IT) continue;
+  const round = rounds.get(key) ?? { after: 0, looks };
+  rounds.delete(key);
+  // Cards that came after the round began were not there for the first people in it.
+  if (round.looks !== looks) swept.delete(key);
+  const until = Date.now() + SWEEP_MS;
+  let last = 0;
+  for (const id of [...points.keys()].sort((a, b) => a - b)) {
+    if (points.get(id)! < WORTH_IT || id <= round.after) continue;
+    // At least one person each time, so that it always gets further.
+    if (last && Date.now() > until) {
+      rounds.set(key, { ...round, after: last });
+      swept.delete(key);
+      break;
+    }
+    last = id;
     const worth = worthOf(id, at, shows), w = worth.shows.get(showId);
     if (!w || !isWorthIt(w.facts)) continue;
     const text = worthAlert({ name: show.name, city: show.city, when: formatDateRange(show.starts_on, show.ends_on) }, w.facts, worth.shows.size < shows.length);
     if (notify(id, { kind: "worth", text, href: `/shows/${show.slug}`, dedupeKey: key })) told++;
   }
+  const took = Date.now() - began;
+  if (took >= SLOW_MS) rest.set(key, Date.now() + took * 20);
   return told;
 }

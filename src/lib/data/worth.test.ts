@@ -1,11 +1,11 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getDb } from "@/lib/db";
 import type { Show, User } from "@/lib/types";
 import { sightingText } from "@/lib/worth/words";
 import {
   addCardsToCase, askFromSighting, blockPerson, chooseShow, createCard, createShow, createWant, deleteAccount, leaveShow, listNotifications, packList, peopleLooking,
   planShow, registerForShow, requestReservation, confirmReservation, setWantPaused, showPlans, sightingsOf, startSet, sweepWorth, withdrawSightingAsks, worthOf,
-  type CardInput, MAX_SIGHTING_ASKS,
+  updateWant, deleteWant, type CardInput, MAX_SIGHTING_ASKS,
 } from "./index";
 import { comingTo } from "./set-room";
 import { freshDb, makeUser } from "./testkit";
@@ -109,6 +109,29 @@ describe("the one alert", () => {
     expect(sweepWorth(a.id, NOW)).toBe(0);
     expect(alerts(fan, "worth")).toHaveLength(1);
   });
+  it("is told a few people at a time, so that a big show never keeps everybody else waiting, and reaches all of them once", () => {
+    const a = show("Novi", "2027-01-16");
+    const yes = Array.from({ length: 12 }, (_, i) => makeUser(`Yes${i}`));
+    for (const u of yes) for (const q of ["gengar", "lugia", "mewtwo"]) createWant(u.id, { query: q });
+    fill(a);
+    put(third, a, card(third, "Pikachu"));
+    let clock = 1_000_000;
+    // Every look at the clock finds it 60 ms on.
+    const now = vi.spyOn(Date, "now").mockImplementation(() => (clock += 60));
+    try {
+      const told: number[] = [];
+      told.push(sweepWorth(a.id, NOW));
+      // It took long, so the next one waits, whatever changes.
+      addCardsToCase(third.id, a.id, [card(third, "Snorlax")]);
+      expect(sweepWorth(a.id, NOW)).toBe(0);
+      const told_ = () => [fan, ...yes].filter((u) => alerts(u, "worth").length).length;
+      expect(told_()).toBeLessThan(yes.length);
+      for (let i = 0; i < 20; i++) { clock += 60_000; told.push(sweepWorth(a.id, NOW)); }
+      expect(told_()).toBe(yes.length + 1);
+      expect(told.reduce((x, y) => x + y, 0)).toBe(yes.length + 1);
+      expect(Math.max(...told)).toBeLessThan(6);
+    } finally { now.mockRestore(); }
+  });
   it("is quiet about shows that are too far, decided, or on already", () => {
     const [a, b, c] = [show("Novi", "2027-01-16"), show("Toledo", "2027-01-02"), show("Flint", "2026-12-23")];
     for (const s of [a, b, c]) { fill(s); put(third, s, card(third, "Pikachu")); }
@@ -185,6 +208,18 @@ describe("sightings", () => {
       expect(packList(vault.id, next.id, NOW).suggestions[0]).toMatchObject({ card_id: cardId, reasons: ["2 people saw it at an earlier show and asked you to bring it", "2 people are hunting it"] });
       expect(comingTo(next.id)).toEqual(expect.arrayContaining([fan.id, blue.id]));
       expect(sightingsOf(fan.id, [{ id: want, user_id: fan.id, query: "kabutops", form: "any", min_grade: null }], NOW).values().next().value!.ask!.asked).toBe(true);
+    });
+    it("is taken back when the want becomes another one, is paused or is deleted", () => {
+      const kabutops = { query: "kabutops", form: "any" as const, min_grade: null, show_id: null };
+      const asked = () => alerts(vault, "bring").length;
+      ask();
+      updateWant(fan.id, want, kabutops); expect(asked()).toBe(1); // saved as it was
+      updateWant(fan.id, want, { ...kabutops, query: "lugia" }); expect(asked()).toBe(0);
+      updateWant(fan.id, want, kabutops); ask(); expect(asked()).toBe(1);
+      setWantPaused(fan.id, want, true); expect(asked()).toBe(0);
+      setWantPaused(fan.id, want, false); ask(); expect(asked()).toBe(1);
+      deleteWant(fan.id, want); expect(asked()).toBe(0);
+      expect(packList(vault.id, next.id, NOW).suggestions).toEqual([]);
     });
     it("is answered by the want's own alert when one is in the case", () => {
       ask();

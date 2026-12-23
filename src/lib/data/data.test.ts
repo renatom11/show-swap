@@ -4,9 +4,9 @@ import {
   NotAllowedError, NotFoundError, ValidationError,
   addCardsToCase, addCardsToList, applyListToCase, bulkSetIntent, bulkUpdateCase, cancelReservation, completeReservation,
   confirmReservation, countMyCards, countShowSearch, createCard, createList, createShow, declineReservation, deleteCard,
-  deleteList, getCard, getCase, getCaseEntry, getList, getOrCreateThread, getShowBySlug, getThread, getVendorCase,
+  deleteList, getCard, getCase, getRegistration, getCaseEntry, getList, getOrCreateThread, getShowBySlug, getThread, getVendorCase,
   leaveShow, listForRequester, listForVendor, listLists, listMyCards, listShows, listThreads, listVendors,
-  pendingCountForVendor, registerForShow, removeFromCase, renameList, requestReservation, getReservation, saveImport, searchAllShows,
+  pendingCountForVendor, registerForShow, removeFromCase, removeManyFromCase, renameList, requestReservation, getReservation, saveImport, searchAllShows,
   searchShow, sendMessage, setLocation, setStatus, tokenize, unreadCount, updateCard, updateRegistration, updateShow,
 } from "@/lib/data";
 import { freshDb, imported, makeUser } from "./testkit";
@@ -169,6 +169,7 @@ describe("ownership", () => {
     expect(() => setStatus(vendor2.id, entry.show_card_id, "sold")).toThrow(NotAllowedError);
     expect(() => bulkUpdateCase(vendor2.id, [entry.show_card_id], { status: "sold" })).toThrow(NotAllowedError);
     expect(() => removeFromCase(vendor2.id, entry.show_card_id)).toThrow(NotAllowedError);
+    expect(() => removeManyFromCase(vendor2.id, [entry.show_card_id])).toThrow("not in your case");
     expect(() => updateRegistration(vendor2.id, reg.id, { booth: "Z9" })).toThrow(NotAllowedError);
     expect(() => setLocation(vendor.id, entry.show_card_id, "moon" as never)).toThrow(ValidationError);
 
@@ -177,6 +178,16 @@ describe("ownership", () => {
     expect(updateRegistration(vendor.id, reg.id, { booth: "A2" })).toMatchObject({ booth: "A2", blurb: "Vintage" });
     removeFromCase(vendor.id, entry.show_card_id);
     expect(getCase(reg.id)).toHaveLength(0);
+    // More than one query can name, one that is gone already and one of somebody else among them.
+    const many = Array.from({ length: 230 }, (_, i) => createCard(vendor.id, { name: `Bulk ${i}` }).id);
+    addCardsToCase(vendor.id, show.id, many);
+    addCardsToCase(vendor2.id, show.id, [theirs.id]);
+    const [other] = getCase(getRegistration(vendor2.id, show.id)!.id);
+    const all = getCase(reg.id).map((e) => e.show_card_id);
+    removeFromCase(vendor.id, all[0]);
+    expect(removeManyFromCase(vendor.id, [...all.slice(0, 220), other.show_card_id])).toBe(219);
+    expect(getCase(reg.id)).toHaveLength(10);
+    expect(getCase(getRegistration(vendor2.id, show.id)!.id)).toHaveLength(1);
     expect(getCard(mine.id)).not.toBeNull();
   });
 

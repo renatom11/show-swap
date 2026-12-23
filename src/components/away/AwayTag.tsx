@@ -22,7 +22,7 @@ export function AwayTag({ away, className }: { away: Away | null | undefined; cl
 }
 function Tag({ away, className }: { away: Away; className?: string }) {
   if (usePast(away.until)) return null;
-  return <span className={cx("inline-block w-fit rounded bg-reserved-bg px-1.5 py-0.5 text-xs leading-4 font-bold whitespace-nowrap text-reserved-fg", className)}>Back about {away.about}</span>;
+  return <span className={cx("inline-block w-fit rounded bg-reserved-bg px-1.5 py-0.5 text-xs leading-4 font-bold text-reserved-fg", className)}>Back about {away.about}</span>;
 }
 
 /** "Back in about 6 minutes", counting down. `now`: when the server wrote it. */

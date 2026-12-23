@@ -3,7 +3,7 @@ import { getDb } from "@/lib/db";
 import { find } from "@/lib/home/scene";
 import type { CardLocation, Show, User } from "@/lib/types";
 import { HOME_CARDS, HOME_HALL_MS, HOME_SHOWS_MS, homeHall, homeShowFor, homeShows } from "./home";
-import { addCardsToCase, addToWalk, createShow, getCase, registerForShow, saveImport, saveShowMap, setStatus } from "./index";
+import { addCardsToCase, addToWalk, createShow, getCase, planShow, registerForShow, saveImport, saveShowMap, setStatus } from "./index";
 import { freshDb, imported, makeUser } from "./testkit";
 
 const T0 = Date.parse("2026-06-06T15:00:00Z");
@@ -116,5 +116,17 @@ describe("homeShowFor", () => {
     expect(homeShowFor(seller.id, at())!.show.id).toBe(later.id);
     registerForShow(seller.id, second.id, "", "");
     expect(homeShowFor(seller.id, at())!.show.id).toBe(second.id);
+  });
+
+  it("goes by where they said they are going, and offers a show that is too far only when there is no other", () => {
+    const near = mkShow("Near", "2026-07-01"), next = mkShow("Next", "2026-08-01");
+    const fan = makeUser();
+    planShow(fan.id, next.id, "going", at());
+    expect(homeShowFor(fan.id, at())!.show.id).toBe(next.id);
+    planShow(fan.id, next.id, null, at());
+    planShow(fan.id, near.id, "far", at());
+    expect(homeShowFor(fan.id, at())!.show.id).toBe(next.id);
+    planShow(fan.id, next.id, "far", at());
+    expect(homeShowFor(fan.id, at())!.show.id).toBe(near.id);
   });
 });

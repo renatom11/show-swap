@@ -16,8 +16,8 @@ import { rowKey } from "./notifications";
 import { assertActive, assertReach, closedTo } from "./standing";
 import { getShow } from "./shows";
 import { nowIso, showTodaySql } from "./util";
-import { wantMatcher, type MatchableCard, type WantCriteria } from "./want-match";
-import { showPlans, tellingWords } from "./worth";
+import { tellingWords, wantMatcher, withWords, type MatchableCard, type WantCriteria } from "./want-match";
+import { showPlans } from "./worth";
 
 /** Older shows than this say little about where a card turns up now. */
 export const SIGHTING_DAYS = 400;
@@ -43,6 +43,7 @@ function seenCards(words: readonly string[], at: Clock): Seen[] {
   if (!words.length) return [];
   const today = showTodaySql(at);
   const from = new Date((at instanceof Date ? at : new Date(at)).getTime() - SIGHTING_DAYS * DAY_MS).toISOString().slice(0, 10);
+  const only = withWords(words, { sql: "SELECT a.card_id FROM shows z JOIN show_vendors b ON b.show_id = z.id JOIN show_cards a ON a.show_vendor_id = b.id WHERE z.ends_on >= ?", params: [from] });
   const rows = getDb()
     .prepare(
       `SELECT sc.id AS show_card_id, sc.status AS status, sc.updated_at AS updated_at, sc.added_at AS added_at, sv.user_id AS vendor_id, sv.user_id AS owner_id, u.name AS vendor,
@@ -52,12 +53,12 @@ function seenCards(words: readonly string[], at: Clock): Seen[] {
        FROM shows s JOIN show_vendors sv ON sv.show_id = s.id JOIN show_cards sc ON sc.show_vendor_id = sv.id JOIN cards c ON c.id = sc.card_id
        JOIN card_search t ON t.card_id = c.id JOIN users u ON u.id = sv.user_id
        WHERE s.removed_at = '' AND sv.removed_at = '' AND s.ends_on >= ? AND s.starts_on <= ${today.sql} AND c.intent <> 'pc'
-         AND EXISTS (SELECT 1 FROM json_each(?) w WHERE instr(t.text, w.value) > 0)
+         AND ${only.sql}
          AND NOT EXISTS (SELECT 1 FROM accounts_off o WHERE o.user_id = sv.user_id)
          AND (sc.location <> 'off_site' OR EXISTS (SELECT 1 FROM pack_marks m WHERE m.show_card_id = sc.id AND m.back_day <> ''))
        ORDER BY s.starts_on DESC, sc.id DESC`,
     )
-    .all(from, ...today.params, JSON.stringify(words)) as Seen[];
+    .all(from, ...today.params, ...only.params) as Seen[];
   // The rules of the passport: put into the case after the show, or sold before it opened, and it was not there.
   const gone = new Map<number, string>();
   for (const r of rows) if (isGone(r) && r.quantity <= 1 && r.updated_at < (gone.get(r.card_id) ?? "~")) gone.set(r.card_id, r.updated_at);

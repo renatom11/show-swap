@@ -5,8 +5,9 @@ import type { GlobalCaseEntry } from "./case";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { getCaseEntries } from "./market";
 import { getShow } from "./shows";
+import { withdrawSightingAsks } from "./sightings";
 import { assertOneOf, chunks, cleanIds, normalizeText, nowIso, placeholders, showTodaySql, tokenize } from "./util";
-import { activeWantsFor, wantMatcher, type MatchableCard, type WantCriteria } from "./want-match";
+import { activeWantsFor, tellingWords, wantMatcher, withWords, type MatchableCard, type WantCriteria } from "./want-match";
 
 export const WANT_FORMS: readonly WantForm[] = ["any", "graded", "raw"];
 export const MAX_WANT_LENGTH = 80;
@@ -50,18 +51,31 @@ export function isVagueWant(query: string): boolean {
 
 interface OpenCard extends MatchableCard { show_card_id: number; card_id: number; show_id: number }
 
-/** Every card still to be had at a show that has not ended: soonest show first, then by name. */
-function openCards(at?: Clock): OpenCard[] {
+/** Every card still to be had at a show that has not ended and that one of these wants could mean: soonest show first, then by name. */
+function openCards(wants: readonly Pick<Want, "query">[], at?: Clock): OpenCard[] {
   const today = showTodaySql(at);
+  const only = withWords(tellingWords(wants), {
+    sql: `SELECT a.card_id FROM shows s JOIN show_vendors b ON b.show_id = s.id JOIN show_cards a ON a.show_vendor_id = b.id WHERE s.ends_on >= ${today.sql}`, params: today.params,
+  });
   return getDb()
     .prepare(
       `SELECT sc.id AS show_card_id, c.id AS card_id, s.id AS show_id, c.owner_id AS owner_id, c.grader AS grader, c.grade AS grade, t.text AS text
        FROM shows s JOIN show_vendors sv ON sv.show_id = s.id JOIN show_cards sc ON sc.show_vendor_id = sv.id
        JOIN cards c ON c.id = sc.card_id JOIN card_search t ON t.card_id = c.id
-       WHERE sv.removed_at = '' AND s.ends_on >= ${today.sql} AND sc.status IN ('available','reserved')
+       WHERE sv.removed_at = '' AND s.ends_on >= ${today.sql} AND sc.status IN ('available','reserved') AND ${only.sql}
        ORDER BY s.starts_on, s.id, c.name COLLATE NOCASE, sc.id`,
     )
-    .all(...today.params) as OpenCard[];
+    .all(...today.params, ...only.params) as OpenCard[];
+}
+/** How many there are of them, whatever they are. */
+function countOpenCards(): number {
+  const today = showTodaySql();
+  return (getDb()
+    .prepare(
+      `SELECT COUNT(*) AS n FROM shows s JOIN show_vendors sv ON sv.show_id = s.id JOIN show_cards sc ON sc.show_vendor_id = sv.id
+       WHERE sv.removed_at = '' AND s.ends_on >= ${today.sql} AND sc.status IN ('available','reserved')`,
+    )
+    .get(...today.params) as { n: number }).n;
 }
 
 function ownWant(userId: number, wantId: number): Want {
@@ -100,9 +114,9 @@ function clean(userId: number, input: WantInput, current?: Want): Pick<Want, "qu
 
   // The word list cannot know every set or brand, so also look at what is really on show.
   if (query !== current?.query) {
-    const cards = openCards();
-    const n = cards.length < 30 ? 0 : wantMatcher(cards)({ user_id: 0, query, form: "any", min_grade: null }).length;
-    if (n > cards.length / 3) throw new ValidationError(`“${query}” matches ${n} of the ${cards.length} cards on show right now. Add a word, like a name or a number.`);
+    const all = countOpenCards();
+    const n = all < 30 ? 0 : wantMatcher(openCards([{ query }]))({ user_id: 0, query, form: "any", min_grade: null }).length;
+    if (n > all / 3) throw new ValidationError(`“${query}” matches ${n} of the ${all} cards on show right now. Add a word, like a name or a number.`);
   }
   return { query, form, min_grade, show_id };
 }
@@ -122,7 +136,10 @@ export function createWant(userId: number, input: WantInput): Want {
 
 /** Replaces every field of the want. Owner only. Sends no alerts, like createWant. */
 export function updateWant(userId: number, wantId: number, input: WantInput): Want {
-  const w = clean(userId, input, ownWant(userId, wantId));
+  const old = ownWant(userId, wantId);
+  const w = clean(userId, input, old);
+  // A vendor who was asked for the card they wanted before must not go on looking for it.
+  if ((["query", "form", "min_grade", "show_id"] as const).some((k) => w[k] !== old[k])) withdrawSightingAsks(userId, { wantId });
   getDb()
     .prepare("UPDATE wants SET query = ?, form = ?, min_grade = ?, show_id = ?, updated_at = ? WHERE id = ?")
     .run(w.query, w.form, w.min_grade, w.show_id, nowIso(), wantId);
@@ -132,6 +149,8 @@ export function updateWant(userId: number, wantId: number, input: WantInput): Wa
 /** Paused wants stay on the list but send no alerts. Owner only. */
 export function setWantPaused(userId: number, wantId: number, paused: boolean): Want {
   ownWant(userId, wantId);
+  // The vendor was told that they hear when it is in the case, and now they would not.
+  if (paused) withdrawSightingAsks(userId, { wantId });
   getDb().prepare("UPDATE wants SET paused = ?, updated_at = ? WHERE id = ?").run(paused ? 1 : 0, nowIso(), wantId);
   return ownWant(userId, wantId);
 }
@@ -139,6 +158,7 @@ export function setWantPaused(userId: number, wantId: number, paused: boolean): 
 /** Owner only. Alerts it already sent stay. */
 export function deleteWant(userId: number, wantId: number): void {
   ownWant(userId, wantId);
+  withdrawSightingAsks(userId, { wantId });
   getDb().prepare("DELETE FROM wants WHERE id = ?").run(wantId);
 }
 
@@ -155,7 +175,7 @@ export type WantView = Want & {
 export function listWants(userId: number, at?: Clock): WantView[] {
   const wants = getDb().prepare("SELECT * FROM wants WHERE user_id = ? ORDER BY id DESC").all(userId) as Want[];
   if (!wants.length) return [];
-  const find = wantMatcher(openCards(at));
+  const find = wantMatcher(openCards(wants, at));
   const found = wants.map((w) => find(w).filter((c) => w.show_id === null || c.show_id === w.show_id));
   const shown = found.map((f) => f.slice(0, MATCHES_PER_WANT));
   const entries = new Map(getCaseEntries([...new Set(shown.flat().map((c) => c.show_card_id))]).map((e) => [e.show_card_id, e]));

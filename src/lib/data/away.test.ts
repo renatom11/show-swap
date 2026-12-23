@@ -315,8 +315,10 @@ describe("while you were away", () => {
     go("13:12");
     tap({ op: "back" });
     // Asking for a hold is telling them who you are.
-    expect([...mine().missed!].sort()).toEqual(["1 other person came by for the Umbreon.", "Casey came by for the Gengar.", "Other asked you to hold the Lugia.", "Other came by for the Umbreon and the Lugia."]);
+    expect([...mine().missed!].sort()).toEqual(["1 other person came by for the Umbreon.", "Casey came by for the Gengar.", "Other asked you to hold the Lugia.", "Other came by for the Lugia."]);
     expect(JSON.stringify(mine())).not.toContain("Stranger");
+    // The Umbreon is on Other's want list, and nobody is told whose list a card is on.
+    expect(mine().missed!.filter((l) => l.includes("Umbreon"))).toEqual(["1 other person came by for the Umbreon."]);
     tap({ op: "read" });
     expect(mine().missed).toBeNull();
   });

@@ -28,7 +28,7 @@ import { getTrade, type TradeView } from "./trades";
 import { chunks, cleanIds, nowIso, placeholders, tx } from "./util";
 import { MINUTES_PER_TALK } from "@/lib/route/loop";
 import { getRegistration } from "./vendors";
-import { wantMatcher, type MatchableCard } from "./want-match";
+import { tellingWords, wantMatcher, type MatchableCard } from "./want-match";
 
 /** Booths on one route. The rest come in as the first ones are done. */
 export const MAX_WALK_STOPS = 40;
@@ -210,7 +210,9 @@ function wantHits(userId: number, showId: number): Map<number, string> {
        WHERE sv.show_id = ? AND sv.removed_at = '' AND sc.status IN ('available','reserved') AND sc.location <> 'off_site' ORDER BY sc.id`,
     )
     .all(showId) as (MatchableCard & { show_card_id: number })[];
-  const find = wantMatcher(cards);
+  // Most cards of a big show can be passed over without taking their text apart, which is what costs the time here.
+  const words = tellingWords(wants);
+  const find = wantMatcher(cards.filter((c) => words.some((w) => c.text.includes(w))));
   for (const w of wants) for (const c of find(w)) out.set(c.show_card_id, w.query);
   return out;
 }

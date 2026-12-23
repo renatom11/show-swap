@@ -3,7 +3,7 @@ import { getDb } from "@/lib/db";
 import type { CardLocation, Show, User } from "@/lib/types";
 import {
   addCardsToCase, addToWalk, answerBring, bulkUpdateCase, completeReservation, confirmReservation, createShow, createWant, finishStop, getCase, getRegistration, passWhatNow, proposeTrade, registerForShow,
-  requestBring, requestReservation, saveImport, saveLastCall, setShowHours, unpassWhatNow, whatNow,
+  requestBring, requestReservation, saveImport, saveLastCall, setShowHours, setStatus, unpassWhatNow, whatNow, blockPerson, unblockPerson,
 } from ".";
 import { freshDb, imported, makeUser } from "./testkit";
 
@@ -53,6 +53,15 @@ describe("at a live show", () => {
     expect(r.suggestions[0].text).toMatch(/^Nothing is urgent\. Your next booth is /);
     expect(r.suggestions.filter((s) => s.key.startsWith("stop:"))).toHaveLength(2);
     expect(r.has).toMatchObject({ booths: 2, loops: 0, splits: 0, called: 0 });
+  });
+  it("asks for no answer to a trade once a card from the table is gone", () => {
+    const v = vendor("Pulls", "B07", ["Magikarp"]);
+    const mine = saveImport(fan.id, "generic", [imported({ name: "Onix" })]).cardIds;
+    getDb().prepare("UPDATE cards SET intent = 'for_trade' WHERE owner_id = ?").run(fan.id);
+    const t = proposeTrade(fan.id, { attendeeCards: mine, vendorCards: [v.id.Magikarp] });
+    expect(keys(v.user)).toContain(`trade:${t.id}`);
+    setStatus(v.user.id, v.id.Magikarp, "sold");
+    expect(keys(v.user)).not.toContain(`trade:${t.id}`);
   });
   it("speaks up for the only card on last call as the doors close, and says nothing false when there are two", () => {
     const v = vendor("Pulls", "B07", ["Lugia", "Pidgey"]);
@@ -182,6 +191,9 @@ describe("other people and other times", () => {
     const r = now(fan, "13:00", next);
     expect(r.suggestions.map((s) => s.key)).toEqual([`ask:${v.id.Rayquaza}`, "plan"]);
     expect(r.suggestions[0].text).toBe("Pulls has the Rayquaza on your list, but is leaving it at home. Ask before the show and it may come along.");
+    blockPerson(fan.id, v.user.id); // whom they cannot ask
+    expect(whatNow(next, fan.id).suggestions.map((s) => s.key)).not.toContain(`ask:${v.id.Rayquaza}`);
+    unblockPerson(fan.id, v.user.id);
     requestBring(fan.id, v.id.Rayquaza);
     expect(keys(fan, "13:00", next)).toEqual(["plan"]);
     answerBring(v.id.Rayquaza, "coming");

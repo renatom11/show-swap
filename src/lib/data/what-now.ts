@@ -15,6 +15,7 @@ import { dealCards } from "./handover";
 import { doorsNow, getShowHours, opensOn, type Doors } from "./hours";
 import { holesHere } from "./set-room";
 import { listShows } from "./shows";
+import { closedTo } from "./standing";
 import { canWarmUp } from "./taste";
 import { countTrail } from "./trail";
 import { tx } from "./util";
@@ -99,7 +100,10 @@ function answers(userId: number, show: Show, now: number): Fact[] {
       `SELECT t.id, t.thread_id, u.name AS who, t.attendee_id = @me AS attendee,
          (SELECT json_group_array(json_array(c.side, c.name)) FROM trade_cards c WHERE c.trade_id = t.id) AS cards
        FROM trades t JOIN users u ON u.id = t.proposer_id
-       WHERE t.status = 'pending' AND t.show_id = @show AND (t.attendee_id = @me OR t.vendor_id = @me) AND t.proposer_id <> @me ORDER BY t.updated_at, t.id`,
+       WHERE t.status = 'pending' AND t.show_id = @show AND (t.attendee_id = @me OR t.vendor_id = @me) AND t.proposer_id <> @me
+         -- With a card of the table gone there is nothing left to say yes to.
+         AND NOT EXISTS (SELECT 1 FROM trade_cards c LEFT JOIN show_cards sc ON sc.id = c.show_card_id WHERE c.trade_id = t.id AND c.side = 'vendor' AND (sc.id IS NULL OR sc.status IN ('sold','traded')))
+       ORDER BY t.updated_at, t.id`,
     )
     .all({ me: userId, show: show.id }) as { id: number; thread_id: number; who: string; attendee: number; cards: string }[];
   return [
@@ -169,13 +173,15 @@ function leftAtHome(userId: number, show: Show): Fact[] {
   if (!wants.length) return [];
   const cards = db
     .prepare(
-      `SELECT sc.id AS id, c.name AS name, u.name AS who, c.owner_id AS owner_id, c.grader AS grader, c.grade AS grade, t.text AS text
+      `SELECT sc.id AS id, c.name AS name, u.id AS vendor, u.name AS who, c.owner_id AS owner_id, c.grader AS grader, c.grade AS grade, t.text AS text
        FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id JOIN cards c ON c.id = sc.card_id JOIN card_search t ON t.card_id = c.id JOIN users u ON u.id = sv.user_id
        WHERE sv.show_id = ? AND sv.removed_at = '' AND sc.location = 'off_site' AND sc.status = 'available' AND c.intent <> 'pc'
          AND NOT EXISTS (SELECT 1 FROM bring_requests b WHERE b.show_card_id = sc.id AND b.user_id = ?) ORDER BY sc.id`,
     )
-    .all(show.id, userId) as (MatchableCard & { id: number; name: string; who: string })[];
-  const find = wantMatcher(cards);
+    .all(show.id, userId) as (MatchableCard & { id: number; name: string; vendor: number; who: string })[];
+  // Somebody they cannot send a request to cannot be asked.
+  const closed = cards.length ? closedTo(userId) : null;
+  const find = wantMatcher(cards.filter((c) => !closed!.has(c.vendor)));
   const found = new Map(wants.flatMap((w) => find(w).map((c) => [c.id, c] as const)));
   return [...found.values()].slice(0, MAX_ASKS).map((c) => ({ kind: "ask", card: c.id, name: c.name, who: c.who }));
 }

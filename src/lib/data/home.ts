@@ -75,9 +75,16 @@ function hallOf(live: readonly ShowWithStats[]): Scene {
   return exampleScene();
 }
 
+/** The first of these that they did not call too far. */
+function nearest(userId: number, shows: readonly ShowWithStats[]): ShowWithStats | undefined {
+  if (!shows.length) return undefined;
+  const far = new Set((getDb().prepare("SELECT show_id AS id FROM show_plans WHERE user_id = ? AND plan = 'far'").all(userId) as { id: number }[]).map((r) => r.id));
+  return shows.find((s) => !far.has(s.id));
+}
+
 /**
  * The show that matters to somebody who is signed in: one they have something to do with that is on now, else the next one like
- * that, else whatever is on now or next. Null when there is no show at all.
+ * that, else whatever is on now or next and not too far for them. Null when there is no show at all.
  */
 export function homeShowFor(userId: number, at: Clock = new Date()): { show: ShowWithStats; others: ShowWithStats[] } | null {
   const shows = homeShows(at);
@@ -88,10 +95,11 @@ export function homeShowFor(userId: number, at: Clock = new Date()): { show: Sho
        UNION SELECT show_id FROM show_vendors WHERE user_id = @me AND removed_at = ''
        UNION SELECT sv.show_id FROM walk_cards w JOIN show_cards sc ON sc.id = w.show_card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE w.user_id = @me
        UNION SELECT sv.show_id FROM reservations r JOIN show_cards sc ON sc.id = r.show_card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id
-         WHERE r.requester_id = @me AND r.status IN ('pending', 'confirmed')`,
+         WHERE r.requester_id = @me AND r.status IN ('pending', 'confirmed')
+       UNION SELECT show_id FROM show_plans WHERE user_id = @me AND plan = 'going'`,
     )
     .all({ me: userId }) as { id: number }[]).map((r) => r.id));
   const live = shows.filter((s) => showPhase(s, at) === "live");
-  const show = live.find((s) => theirs.has(s.id)) ?? shows.find((s) => theirs.has(s.id)) ?? live[0] ?? shows[0];
+  const show = live.find((s) => theirs.has(s.id)) ?? shows.find((s) => theirs.has(s.id)) ?? nearest(userId, live) ?? nearest(userId, shows) ?? shows[0];
   return { show, others: shows.filter((s) => s !== show) };
 }

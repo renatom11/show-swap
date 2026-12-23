@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
-import { WANT_FORMS, ValidationError, createWant, deleteWant, setWantPaused, updateWant, withdrawSightingAsks, type WantInput } from "@/lib/data";
+import { WANT_FORMS, ValidationError, createWant, deleteWant, setWantPaused, updateWant, type WantInput } from "@/lib/data";
 import { oneOf, toId, type FormState } from "../cards/_lib/options";
 import { SIGNED_OUT, failure, str, typedValues } from "../cards/_lib/server";
 
@@ -42,10 +42,7 @@ export async function changeWantAction(wantId: number, _prev: FormState, form: F
   const id = toId(wantId) ?? 0;
   try {
     const op = form.get("op");
-    if (op === "delete") {
-      withdrawSightingAsks(user.id, { wantId: id });
-      deleteWant(user.id, id);
-    }
+    if (op === "delete") deleteWant(user.id, id);
     else if (op === "pause" || op === "resume") setWantPaused(user.id, id, op === "pause");
     else throw new ValidationError("Choose what to do with this want");
   } catch (e) {

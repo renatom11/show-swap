@@ -3,6 +3,7 @@
 import { getDb } from "@/lib/db";
 import { cardTitle, showPhase, type Clock } from "@/lib/format";
 import type { Card, CardLocation, Intent, Show, Want } from "@/lib/types";
+import { searchNeedles } from "@/lib/search/match";
 import { notify, rowKey } from "./notifications";
 import { chunks, placeholders, tokenize, tx } from "./util";
 
@@ -74,6 +75,26 @@ export function wantMatcher<C extends MatchableCard>(cards: readonly C[]): (want
       .filter((i) => sets.every((s) => s.has(i)) && rightKind(want, cards[i]))
       .sort((a, b) => a - b)
       .map((i) => cards[i]);
+  };
+}
+
+/** The word of each want that fewest cards can have, roughly: its longest. A card without one of these answers none of them. */
+export function tellingWords(wants: readonly Pick<WantCriteria, "query">[]): string[] {
+  return [...new Set(wants.flatMap((w) => [...(searchNeedles(w.query) ?? [])].sort((a, b) => b.length - a.length).slice(0, 1)))];
+}
+/** With more words than this, reading every card costs less than asking the database for each of them. */
+const MOST_WORDS = 50;
+/**
+ * SQL, for cards `c`: only those with one of these words. `at`: a SELECT of the card ids that come into question. A card is at many
+ * shows and its text is long, so it is looked at once and not once for every case it is in.
+ */
+export function withWords(words: readonly string[], at: { sql: string; params: readonly (string | number)[] }): { sql: string; params: (string | number)[] } {
+  if (!words.length) return { sql: "0", params: [] };
+  if (words.length > MOST_WORDS) return { sql: "1", params: [] };
+  return {
+    // The plus keeps SQLite from looking up every pair of case and card instead.
+    sql: `+c.id IN (SELECT x.card_id FROM card_search x WHERE x.card_id IN (${at.sql}) AND EXISTS (SELECT 1 FROM json_each(?) w WHERE instr(x.text, w.value) > 0))`,
+    params: [...at.params, JSON.stringify(words)],
   };
 }
 

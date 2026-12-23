@@ -204,6 +204,20 @@ export function removeFromCase(userId: number, showCardId: number): void {
   });
   settleLoops([card_id]);
 }
+/** The same for many at once, in one go. Ids that are not in a case of theirs (any more) are passed over. Returns how many went. */
+export function removeManyFromCase(userId: number, showCardIds: readonly number[]): number {
+  const db = getDb();
+  const mine = db
+    .prepare("SELECT sc.id AS id, sc.card_id AS card_id FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE sv.user_id = ? AND sc.id IN (SELECT value FROM json_each(?)) ORDER BY sc.id")
+    .all(userId, JSON.stringify(cleanIds(showCardIds))) as { id: number; card_id: number }[];
+  if (!mine.length) throw new NotFoundError("Those cards are not in your case any more");
+  tx(() => {
+    leavingCase(mine.map((r) => r.id));
+    for (const part of chunks(mine.map((r) => r.id))) db.prepare(`DELETE FROM show_cards WHERE id IN (${placeholders(part.length)})`).run(...part);
+  });
+  settleLoops(mine.map((r) => r.card_id));
+  return mine.length;
+}
 
 /** Everything in one vendor's case for one show (public). */
 export function getCase(showVendorId: number): CaseEntry[] {
