@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { AwayTag, type Away } from "@/components/away/AwayTag";
 import { cx } from "@/components/cx";
 import { plural } from "@/components/format";
 import type { FloorMap } from "@/lib/floormap";
 import { BoothShape, HallShape, UNIT } from "./shapes";
 
-export interface MapVendor { id: number; name: string; cards: number }
+export interface MapVendor { id: number; name: string; cards: number; /** Nobody is at the table right now. */ away?: Away }
 export interface FloorMapViewProps {
   map: FloorMap;
   /** Booth label -> who is there. */
@@ -152,6 +153,7 @@ export function FloorMapView({ map, vendors, matches, initial, base, maxHeight =
                 <li key={v.id}>
                   <VendorLink href={`${base}/vendors/${v.id}`} className="flex min-h-12 items-center justify-between gap-3 py-1 font-bold">
                     <span className="min-w-0 wrap-anywhere underline decoration-2 underline-offset-4">{v.name}</span>
+                    <AwayTag away={v.away} className="mr-auto" />
                     <span className="shrink-0 text-sm tabular-nums">{plural(v.cards, "card")}</span>
                   </VendorLink>
                 </li>

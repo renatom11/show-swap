@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { EmptyTable } from "@/components/away/EmptyTable";
+import { AwayTag } from "@/components/away/AwayTag";
 import { BoothTag } from "@/components/BoothTag";
 import { CardTile } from "@/components/CardTile";
 import { DisplayCase } from "@/components/DisplayCase";
@@ -8,16 +10,20 @@ import { FindBooth } from "@/components/floormap/FindBooth";
 import { plural } from "@/components/format";
 import { CallTag } from "@/components/last-call/CallTag";
 import { LotStrip } from "@/components/lots/LotStrip";
+import { ROUTES } from "@/components/routes";
 import { PhasePill } from "@/components/ShowCard";
 import { TalkPanel } from "@/components/table/TalkPanel";
 import { TasteTalk } from "@/components/taste/TasteTalk";
 import { tasteFor } from "@/app/_lib/taste";
 import { Button, EmptyState } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
-import { VALUE_SORTS, calledIds, caseLots, lotTags, type LotTag, canWarmUp, tasteAtBooth, getOverlap, getShowMap, getVendorCase, marketValues, sortByValue, type MarketValues, type ValueSort } from "@/lib/data";
+import { VALUE_SORTS, awayFor, calledIds, caseLots, lotTags, type LotTag, canWarmUp, tasteAtBooth, getOverlap, getShowMap, getVendorCase, marketValues, sortByValue, type MarketValues, type ValueSort } from "@/lib/data";
 import { formatDateRange, showPhase } from "@/lib/format";
 import type { CardLocation, CaseEntry } from "@/lib/types";
 import { one } from "../../../../_lib/form";
+import { sweepBreaksLater } from "../../../../_lib/away";
+import { BlockPerson, Report } from "@/components/Report";
+import { hasBlocked, myOpenReports } from "@/lib/data";
 import { refreshPricesLater } from "../../../../_lib/prices";
 import { ChipRow } from "../../../_components/Chips";
 
@@ -73,6 +79,10 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
   const user = await getCurrentUser();
   const mine = user?.id === vendor.user_id;
 
+  const readAt = new Date();
+  const away = awayFor(user?.id ?? null, show.id, vendor.id, readAt);
+  if (phase === "live") sweepBreaksLater(show.id);
+
   const overlap = user && !mine && phase !== "past" ? getOverlap(user.id, vendor.id) : null;
   // No list to match with: what they said in the warm-up, or the way there.
   const listless = !mine && canWarmUp(show) && (!overlap || (!overlap.known && !overlap.sharing && !overlap.exhibits.length));
@@ -123,6 +133,12 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
         <span className="text-sm text-muted">{formatDateRange(show.starts_on, show.ends_on)}</span>
       </p>
 
+      {away && !mine && (
+        <EmptyTable
+          id="away" className="mb-5 rounded-xl" showId={show.id} vendorName={vendor.name} away={away} now={readAt.getTime()} reminded={user ? away.reminded : null} mine={away.mine} arrive
+          signInHref={`${ROUTES.signIn}?next=${encodeURIComponent(here)}`}
+        />
+      )}
       {!mine && phase !== "past" && (listless
         ? <TasteTalk base={base} here={here} cards={tasteAtBooth(taste, show.id, vendor.id, user?.id ?? null)} played={taste.some((a) => a.liked)} signedIn={Boolean(user)} vendorName={vendor.name} />
         : <TalkPanel overlap={overlap} here={here} vendorName={vendor.name} />)}
@@ -132,6 +148,7 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
           <BoothTag booth={vendor.booth} size="lg" />
           <div className="min-w-0">
             <h1 className="type-display text-3xl wrap-break-word md:text-4xl">{vendor.name}</h1>
+            {mine && <AwayTag away={away} className="mt-2 text-sm!" />}
             {(vendor.blurb || vendor.bio) && <p className="mt-2 max-w-2xl text-muted md:text-lg">{vendor.blurb || vendor.bio}</p>}
             {vendor.blurb && vendor.bio && <p className="mt-1 max-w-2xl text-sm text-muted">{vendor.bio}</p>}
             <p className="mt-3 text-sm font-bold tabular-nums">
@@ -201,6 +218,12 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
               <Tiles called={called} lots={lotOf} entries={gone} base={base} values={values} />
             </section>
           )}
+        </div>
+      )}
+      {!mine && (
+        <div className="mt-10 flex flex-wrap items-start gap-x-6 border-t border-line pt-2">
+          <Report kind="vendor" id={vendor.id} label="Report this case or profile" signInFrom={user ? undefined : here} reported={user ? myOpenReports(user.id, "vendor").has(vendor.id) : false} />
+          {user && <BlockPerson id={vendor.user_id} name={vendor.name} blocked={hasBlocked(user.id, vendor.user_id)} />}
         </div>
       )}
     </div>

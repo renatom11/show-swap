@@ -29,7 +29,7 @@ export default async function SeenPage() {
       <WaitingStamps signedIn here={ROUTES.seen} />
       {stamps.length === 0 ? (
         <EmptyState title="Nothing here yet" action={<Button href={ROUTES.shows}>Find a show</Button>}>
-          At a show, open the PC trail and go and see a card its owner will not sell. They have a stamp for you, and it is kept here for good.
+          At a show, open “Cards just to see” and go to a card its owner will not sell. They have a stamp for you, and it is kept here for good.
         </EmptyState>
       ) : (
         <div className="space-y-10">

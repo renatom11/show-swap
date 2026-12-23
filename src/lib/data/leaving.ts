@@ -6,7 +6,8 @@ import type { Card, Show } from "@/lib/types";
 import { endBring } from "./bring";
 import { settleEyes } from "./eyes-settle";
 import { leavingLots } from "./lot-settle";
-import { notify } from "./notifications";
+import { notify, rowKey } from "./notifications";
+import { freezeShowSizes } from "./show-size";
 import { chunks, cleanIds, placeholders } from "./util";
 
 const JUST = { sold: "has been sold", traded: "has been traded", out: "is no longer in their case" };
@@ -16,16 +17,16 @@ export function tellHolders(showCardIds: readonly number[], why: keyof typeof JU
   for (const ids of chunks(cleanIds(showCardIds))) {
     const rows = getDb()
       .prepare(
-        `SELECT c.*, r.id AS hold, r.requester_id AS person, v.name AS vendor, s.name AS show_name, s.starts_on AS starts_on, s.ends_on AS ends_on, s.timezone AS timezone
+        `SELECT c.*, r.id AS hold, r.created_at AS asked_at, r.requester_id AS person, v.name AS vendor, s.name AS show_name, s.starts_on AS starts_on, s.ends_on AS ends_on, s.timezone AS timezone
          FROM reservations r JOIN show_cards sc ON sc.id = r.show_card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id
          JOIN shows s ON s.id = sv.show_id JOIN users v ON v.id = sv.user_id JOIN cards c ON c.id = sc.card_id
          WHERE r.status = 'confirmed' AND r.show_card_id IN (${placeholders(ids.length)}) ORDER BY r.id`,
       )
-      .all(...ids) as (Card & Pick<Show, "starts_on" | "ends_on" | "timezone"> & { hold: number; person: number; vendor: string; show_name: string })[];
+      .all(...ids) as (Card & Pick<Show, "starts_on" | "ends_on" | "timezone"> & { hold: number; asked_at: string; person: number; vendor: string; show_name: string })[];
     for (const r of rows) {
       if (showPhase(r) === "past") continue;
       notify(r.person, {
-        kind: "hold", dedupeKey: `hold-end:${r.hold}`, href: "/reservations",
+        kind: "hold", dedupeKey: `hold-end:${rowKey({ id: r.hold, created_at: r.asked_at })}`, href: "/reservations",
         text: `${r.vendor} was holding ${cardTitle(r)} for you at ${r.show_name}. It ${JUST[why]}, so your hold has ended.`,
       });
     }
@@ -44,6 +45,7 @@ function repoint(to: Record<string, string>): void {
 export function leavingCase(showCardIds: readonly number[], vendorToo = false): void {
   const ids = cleanIds(showCardIds);
   if (!ids.length) return;
+  freezeShowSizes(ids);
   leavingLots(ids, vendorToo); // first: it tells a group once, not once per card on hold
   tellHolders(ids, "out");
   endBring(ids, vendorToo);
@@ -68,13 +70,13 @@ export function leavingCollection(cardIds: readonly number[]): void {
     // The other direction, a vendor's own card in an agreed trade, is a hold and was told as one.
     const promised = db
       .prepare(
-        `SELECT t.id AS trade, t.vendor_id AS person, u.name AS who, MIN(tc.name) AS name, COUNT(*) AS n FROM trade_cards tc JOIN trades t ON t.id = tc.trade_id JOIN users u ON u.id = t.attendee_id
+        `SELECT t.id AS trade, t.created_at AS made_at, MIN(tc.id) AS line, t.vendor_id AS person, u.name AS who, MIN(tc.name) AS name, COUNT(*) AS n FROM trade_cards tc JOIN trades t ON t.id = tc.trade_id JOIN users u ON u.id = t.attendee_id
          WHERE tc.side = 'attendee' AND t.status = 'accepted' AND tc.card_id IN (${marks}) GROUP BY t.id`,
       )
-      .all(...ids) as { trade: number; person: number; who: string; name: string; n: number }[];
+      .all(...ids) as { trade: number; made_at: string; line: number; person: number; who: string; name: string; n: number }[];
     for (const p of promised) {
       notify(p.person, {
-        kind: "trade", dedupeKey: `trade:${p.trade}:gone:${ids[0]}`, href: "/trades",
+        kind: "trade", dedupeKey: `trade:${rowKey({ id: p.trade, created_at: p.made_at })}:gone:${p.line}`, href: "/trades",
         text: `${p.name}${p.n > 1 ? ` and ${p.n - 1} more` : ""} ${p.n > 1 ? "are" : "is"} no longer available for your agreed trade with ${p.who}. Look at what is left before you go ahead.`,
       });
     }

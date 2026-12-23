@@ -29,7 +29,7 @@ export default async function StampCardPage({ params }: Props) {
   const user = await getCurrentUser();
   const { stamps, left, total, finished } = trailProgress(show.id, user?.id);
   const phase = showPhase(show);
-  const back = <p className="mb-3"><Link href={trail} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4"><span aria-hidden="true" className="mr-1.5">←</span>The PC trail</Link></p>;
+  const back = <p className="mb-3"><Link href={trail} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4"><span aria-hidden="true" className="mr-1.5">←</span>Cards just to see</Link></p>;
 
   if (!user || total === 0) {
     return (
@@ -38,7 +38,7 @@ export default async function StampCardPage({ params }: Props) {
         <WaitingStamps signedIn={Boolean(user)} here={`${trail}/stamps`} />
         <h1 className="sr-only">Your stamp card</h1>
         {user ? (
-          <EmptyState title="No exhibits to stamp" action={<Button href={`/shows/${show.slug}`}>Back to the show</Button>}>There is nothing on this show’s trail for you to see.</EmptyState>
+          <EmptyState title="No exhibits to stamp" action={<Button href={`/shows/${show.slug}`}>Back to the show</Button>}>No vendor has brought a card just to show yet.</EmptyState>
         ) : (
           <EmptyState title="A stamp for every one you stood in front of" action={<Button href={`${ROUTES.signIn}?next=${encodeURIComponent(`${trail}/stamps`)}`}>Sign in for your card</Button>}>
             Each card on the trail has its own stamp, and you can only get it at the table.
@@ -80,7 +80,7 @@ export default async function StampCardPage({ params }: Props) {
               </li>
             ))}
           </ul>
-          <p className="mt-6 text-center text-sm font-bold text-on-felt-muted">The PC trail · ShowSwap</p>
+          <p className="mt-6 text-center text-sm font-bold text-on-felt-muted">Cards just to see · ShowSwap</p>
         </div>
       </section>
 

@@ -6,7 +6,7 @@ import type { FormState } from "@/app/cards/_lib/options";
 import { toId } from "@/app/cards/_lib/options";
 import { SIGNED_OUT, failure, str, typedValues } from "@/app/cards/_lib/server";
 import { getCurrentUser } from "@/lib/auth";
-import { askEyes, cancelEyes, passEyes, reportEyes, setCardEyes, setCaseEyes, setLooker, takeEyes, thankEyes } from "@/lib/data";
+import { askEyes, cancelEyes, passEyes, setCardEyes, setCaseEyes, setLooker, takeEyes, thankEyes } from "@/lib/data";
 
 /** Signs in, does it, and turns what went wrong into a message. The data layer checks who may do what. */
 async function run(work: (userId: number) => void, form?: FormData): Promise<FormState> {
@@ -36,10 +36,6 @@ export async function cancelEyesAction(id: number): Promise<FormState> {
 }
 export async function thankEyesAction(answerId: number): Promise<FormState> {
   return run((me) => thankEyes(me, toId(answerId) ?? 0));
-}
-/** An answer, or the question itself (answerId null). */
-export async function reportEyesAction(id: number, answerId: number | null): Promise<FormState> {
-  return run((me) => reportEyes(me, toId(id) ?? 0, answerId === null ? null : toId(answerId) ?? 0));
 }
 
 /** "I'll look at a card for someone if I'm passing", on the walk. */

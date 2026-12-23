@@ -47,7 +47,7 @@ export function Result({ show, userId, taste, back }: { show: Show; userId: numb
         {userId === null && (
           <section aria-labelledby="keep-title" className="mb-6 rounded-xl border-2 border-line-strong bg-surface p-4 md:p-5">
             <h2 id="keep-title" className="type-title text-xl">Keep this</h2>
-            <p className="mt-1 max-w-2xl text-muted">For now it is only on this device. With an account your booths become a walk with directions, and you hear when a vendor puts your kind of card in a case.</p>
+            <p className="mt-1 max-w-2xl text-muted">For now it is only on this device. With an account your booths become a walk with directions, and you hear when a vendor puts out a card you may like.</p>
             <div className="mt-4 flex flex-wrap gap-3">
               <Button href={ROUTES.signUp + next}>Create an account</Button>
               <Button href={ROUTES.signIn + next} variant="secondary">Sign in</Button>
@@ -116,7 +116,7 @@ export function Result({ show, userId, taste, back }: { show: Show; userId: numb
 }
 
 function walkText({ booths, walking, portrait }: WarmUpResult): string {
-  const kind = portrait.kind === "clear" ? "your kind of card" : "a card you said yes to";
+  const kind = portrait.kind === "clear" ? "a card you may like" : "a card you said yes to";
   const n = `${booths.length === 1 ? "One booth has" : `${booths.length} booths have`} ${kind}`;
   return walking ? `${n}, about ${plural(walking, "minute")} of walking.` : `${n}.`;
 }

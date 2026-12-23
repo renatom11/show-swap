@@ -1,0 +1,251 @@
+// "Report this": one function and one table for everything here that strangers can put in front of each other, and what happens
+// to it when the site's owner decides (./desk). A report keeps a copy of exactly the one thing it is about, so that the desk never
+// has to open a conversation or a collection. Wants, sets and lists cannot be reported: nobody else can see them.
+import { getDb } from "@/lib/db";
+import { cardTitle, nowIso } from "@/lib/format";
+import type { Card } from "@/lib/types";
+import { deskOwners } from "./desk";
+import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
+import { getEyes, reportEyes } from "./eyes";
+import { endEyes, type EyesRow } from "./eyes-settle";
+import { notify } from "./notifications";
+import { getShow } from "./shows";
+import { assertActive } from "./standing";
+import { dropPhotos } from "./taken-photos";
+import { chunks, placeholders, tx } from "./util";
+import { getVendor } from "./vendors";
+
+/** What can be reported. The id is the row's own: an answer, a request, a message, a show_vendor, a card (twice), a show. */
+export const REPORT_KINDS = ["eyes_answer", "eyes_question", "message", "vendor", "photo", "story", "show"] as const;
+export type ReportKind = (typeof REPORT_KINDS)[number];
+
+export const MAX_REPORT_WORDS = 300;
+/** Reports by one person in 24 hours. */
+export const MAX_REPORTS_DAY = 10;
+/** More people than this saying the same thing adds nothing. They are thanked like everybody else. */
+export const MAX_REPORTS_OPEN = 10;
+
+/** The thing as it was when somebody reported it. */
+export interface Shown {
+  title: string;
+  /** Where it was, in a few words. */
+  where: string;
+  text: string;
+  /** A card photo's address. */
+  photo?: string;
+  /** A public page to look at it on. Never one of a private conversation. */
+  href?: string;
+  /** For putting it back: how the question had ended before. */
+  ended?: string;
+}
+interface Target { about: number; shown: Shown }
+
+const gone = () => new NotFoundError("That is not here any more");
+const row = <T>(sql: string, ...params: (string | number)[]) => getDb().prepare(sql).get(...params) as T | undefined;
+
+/** A card in a case that anybody can open. */
+function publicCard(cardId: number): (Card & { show_card_id: number; slug: string; show_name: string }) | undefined {
+  return row(
+    `SELECT c.*, sc.id AS show_card_id, s.slug AS slug, s.name AS show_name FROM cards c JOIN show_cards sc ON sc.card_id = c.id
+     JOIN show_vendors sv ON sv.id = sc.show_vendor_id JOIN shows s ON s.id = sv.show_id
+     WHERE c.id = ? AND sv.removed_at = '' AND s.removed_at = '' ORDER BY s.ends_on DESC, sc.id DESC LIMIT 1`, cardId,
+  );
+}
+
+/** The thing itself, if this person can see it. */
+function find(userId: number, kind: ReportKind, id: number): Target {
+  if (kind === "eyes_answer" || kind === "eyes_question") {
+    const requestId = kind === "eyes_question" ? id : row<{ id: number }>("SELECT request_id AS id FROM eyes_answers WHERE id = ?", id)?.id;
+    const view = requestId === undefined ? null : getEyes(userId, requestId);
+    if (!view) throw gone();
+    const r = row<EyesRow>("SELECT * FROM eyes_requests WHERE id = ?", view.id)!;
+    if (kind === "eyes_question") {
+      if (r.status === "hidden" || r.ended === "reported") throw gone();
+      return { about: r.asker_id, shown: { title: r.title, where: "A question about a card", text: r.question, ended: r.ended } };
+    }
+    const a = view.answers.find((x) => x.id === id);
+    if (!a || a.hidden) throw gone();
+    const { by } = row<{ by: number }>("SELECT by_id AS by FROM eyes_answers WHERE id = ?", id)!;
+    const text = [...Object.entries(a.verdicts).map(([k, v]) => `${k}: ${v}`), a.note].filter(Boolean).join("\n");
+    return { about: by, shown: { title: r.title, where: a.photos.length ? "An answer with photos" : "An answer about a card", text } };
+  }
+  if (kind === "message") {
+    // Only somebody in the conversation, and only that one message.
+    const m = row<{ sender_id: number; body: string; note: string | null; card: string | null; show_name: string | null }>(
+      `SELECT m.sender_id, m.body, tr.note AS note, c.name AS card, s.name AS show_name FROM messages m JOIN threads t ON t.id = m.thread_id
+       LEFT JOIN trade_messages tm ON tm.message_id = m.id AND tm.event = 'proposed' LEFT JOIN trades tr ON tr.id = tm.trade_id
+       LEFT JOIN shows s ON s.id = t.show_id LEFT JOIN show_cards sc ON sc.id = t.show_card_id LEFT JOIN cards c ON c.id = sc.card_id
+       WHERE m.id = ? AND ? IN (t.starter_id, t.vendor_id)`, id, userId);
+    if (!m) throw gone();
+    const about = [m.card, m.show_name].filter(Boolean).join(", ");
+    return { about: m.sender_id, shown: { title: "A message", where: about ? `In a conversation about ${about}` : "In a conversation", text: m.note || m.body } };
+  }
+  if (kind === "vendor") {
+    const v = getVendor(id);
+    const show = v && getShow(v.show_id);
+    if (!v || !show) throw gone();
+    return {
+      about: v.user_id,
+      shown: { title: v.name, where: `Case and profile at ${show.name}`, text: [v.blurb, v.bio].filter(Boolean).join("\n"), href: `/shows/${show.slug}/vendors/${v.id}` },
+    };
+  }
+  if (kind === "show") {
+    const s = getShow(id);
+    if (!s) throw gone();
+    return {
+      about: s.organizer_id,
+      shown: { title: s.name, where: [s.venue, s.city, s.region].filter(Boolean).join(", "), text: s.description, href: `/shows/${s.slug}` },
+    };
+  }
+  const c = publicCard(id);
+  const story = kind === "story" ? row<{ story: string }>("SELECT story FROM card_stories WHERE card_id = ? AND story <> ''", id)?.story : undefined;
+  if (!c || (kind === "photo" ? !c.image_url : !story || c.intent !== "pc")) throw gone();
+  const shown: Shown = { title: cardTitle(c), where: `In a case at ${c.show_name}`, text: story ?? "", href: `/shows/${c.slug}/cards/${c.show_card_id}` };
+  return { about: c.owner_id, shown: kind === "photo" ? { ...shown, photo: c.image_url } : shown };
+}
+
+/**
+ * Tell the site's owner that something is wrong with this. Whoever it belongs to is never told that, or by whom. An answer or a
+ * question in "Be my eyes" also disappears for everybody at once, unless an owner has looked at it before and left it.
+ */
+export function report(userId: number, kind: ReportKind, targetId: number, words = ""): void {
+  assertActive(userId);
+  if (!REPORT_KINDS.includes(kind)) throw new ValidationError("That cannot be reported");
+  const why = String(words ?? "").replace(/\s+/g, " ").trim();
+  if (why.length > MAX_REPORT_WORDS) throw new ValidationError(`Keep it under ${MAX_REPORT_WORDS} characters`);
+  const { about, shown } = find(userId, kind, targetId);
+  if (about === userId) throw new NotAllowedError("That is your own");
+  const db = getDb();
+  const text = JSON.stringify(shown);
+  const mine = row<{ shown: string; status: string }>("SELECT shown, status FROM reports WHERE reporter_id = ? AND kind = ? AND target_id = ?", userId, kind, targetId);
+  // Said already, and it has not changed since.
+  if (mine && (mine.status === "open" || mine.shown === text)) return;
+  const now = nowIso();
+  const { n } = row<{ n: number }>("SELECT COUNT(*) AS n FROM reports WHERE reporter_id = ? AND created_at > ?", userId, new Date(Date.parse(now) - 86_400_000).toISOString())!;
+  if (n >= MAX_REPORTS_DAY) throw new ValidationError(`You sent ${MAX_REPORTS_DAY} reports in a day, which is the most. Somebody will look at them. You can also block a person`);
+  tx(() => {
+    const before = row<{ open: number; kept: number }>("SELECT COALESCE(SUM(status = 'open'), 0) AS open, COALESCE(SUM(status = 'left'), 0) AS kept FROM reports WHERE kind = ? AND target_id = ?", kind, targetId)!;
+    if (kind === "eyes_answer" && !before.kept) reportEyes(userId, row<{ id: number }>("SELECT request_id AS id FROM eyes_answers WHERE id = ?", targetId)!.id, targetId);
+    if (kind === "eyes_question" && !before.kept) reportEyes(userId, targetId, null);
+    if (before.open >= MAX_REPORTS_OPEN) return;
+    db.prepare(
+      `INSERT INTO reports (kind, target_id, reporter_id, about_id, words, shown, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (reporter_id, kind, target_id) DO UPDATE SET about_id = excluded.about_id, words = excluded.words, shown = excluded.shown, created_at = excluded.created_at, status = 'open', decided_at = ''`,
+    ).run(kind, targetId, userId, about, why, text, now);
+  });
+  // Once a day, however many come in.
+  for (const id of deskOwners()) notify(id, { kind: "desk", dedupeKey: `desk:waiting:${now.slice(0, 10)}`, href: "/desk", text: "Somebody reported something on ShowSwap. It is waiting on your desk." });
+}
+
+/** Which of these this person reported and nobody has decided about yet: they do not have to look at them meanwhile. */
+export function myOpenReports(userId: number, kind: ReportKind): Set<number> {
+  return new Set((getDb().prepare("SELECT target_id AS id FROM reports WHERE reporter_id = ? AND kind = ? AND status = 'open'").all(userId, kind) as { id: number }[]).map((r) => r.id));
+}
+
+// ---------------------------------------------------------------- taking down and putting back (called by ./desk only)
+
+export const REMOVED_MESSAGE = "This message was taken down by the people who run ShowSwap.";
+const WHAT: Record<ReportKind, (s: Shown) => string> = {
+  eyes_answer: (s) => `Your answer about ${s.title}`,
+  eyes_question: (s) => `Your question about ${s.title}`,
+  message: () => "A message you sent",
+  vendor: (s) => `${s.where.replace(/^Case and profile/, "Your case")}, with what your profile says about you,`,
+  photo: (s) => `The photo of ${s.title}`,
+  story: (s) => `The story of ${s.title}`,
+  show: (s) => `The show ${s.title}`,
+};
+
+/** Hide it from everybody. Returns false when it was gone already. What was there is kept in taken_down for putBack. */
+export function takeDown(kind: ReportKind, id: number, about: number, shown: Shown): boolean {
+  const db = getDb();
+  const now = nowIso();
+  const keep = (original: object) =>
+    db.prepare("INSERT OR REPLACE INTO taken_down (kind, target_id, about_id, original, at) VALUES (?, ?, ?, ?, ?)").run(kind, id, about, JSON.stringify(original), now);
+  if (row("SELECT 1 FROM taken_down WHERE kind = ? AND target_id = ?", kind, id)) return true;
+  if (kind === "eyes_answer") {
+    if (!db.prepare("UPDATE eyes_answers SET hidden_by = COALESCE(hidden_by, by_id) WHERE id = ?").run(id).changes) return false;
+    keep({});
+  } else if (kind === "eyes_question") {
+    const r = row<EyesRow>("SELECT * FROM eyes_requests WHERE id = ?", id);
+    if (!r) return false;
+    hideQuestion(r);
+    keep({ ended: shown.ended ?? "" });
+  } else if (kind === "message") {
+    const m = row<{ body: string }>("SELECT body FROM messages WHERE id = ?", id);
+    if (!m) return false;
+    const trade = row<{ id: number; note: string }>("SELECT t.id, t.note FROM trade_messages tm JOIN trades t ON t.id = tm.trade_id WHERE tm.message_id = ? AND tm.event = 'proposed'", id);
+    keep({ body: m.body, trade: trade?.id, note: trade?.note });
+    db.prepare("UPDATE messages SET body = ? WHERE id = ?").run(REMOVED_MESSAGE, id);
+    if (trade?.note) db.prepare("UPDATE trades SET note = '' WHERE id = ?").run(trade.id);
+  } else if (kind === "photo") {
+    // This address, on every card of theirs and in their trades: the same picture must not stand one card further on.
+    const url = shown.photo ?? "";
+    const cards = (db.prepare("SELECT id FROM cards WHERE owner_id = ? AND image_url = ?").all(about, url) as { id: number }[]).map((r) => r.id);
+    if (!url || !row("SELECT 1 FROM cards WHERE id = ?", id)) return false;
+    keep({ url, cards });
+    dropPhotos(about);
+  } else if (kind === "story") {
+    const s = row<{ story: string }>("SELECT story FROM card_stories WHERE card_id = ?", id);
+    if (!s?.story) return false;
+    keep({ story: s.story });
+    db.prepare("UPDATE card_stories SET story = '', updated_at = ? WHERE card_id = ?").run(now, id);
+  } else if (kind === "vendor") {
+    const v = row<{ bio: string }>("SELECT u.bio FROM show_vendors sv JOIN users u ON u.id = sv.user_id WHERE sv.id = ?", id);
+    if (!v) return false;
+    keep({ bio: v.bio });
+    db.prepare("UPDATE show_vendors SET removed_at = ? WHERE id = ?").run(now, id);
+    db.prepare("UPDATE users SET bio = '' WHERE id = ?").run(about);
+    endEyesOf("SELECT r.* FROM eyes_requests r JOIN show_cards sc ON sc.id = r.show_card_id WHERE r.status = 'open' AND sc.show_vendor_id = ?", id);
+  } else {
+    if (!db.prepare("UPDATE shows SET removed_at = ? WHERE id = ?").run(now, id).changes) return false;
+    keep({});
+    // Every case at it as well. Marked, so that putting the show back leaves one down that was taken down by itself.
+    db.prepare("UPDATE show_vendors SET removed_at = 'show' WHERE show_id = ? AND removed_at = ''").run(id);
+    endEyesOf("SELECT * FROM eyes_requests WHERE status = 'open' AND show_id = ?", id);
+  }
+  notify(about, { kind: "desk", dedupeKey: `desk:down:${kind}:${id}:${now}`, href: "/account", text: `${WHAT[kind](shown)} was taken down by the people who run ShowSwap.` });
+  return true;
+}
+function hideQuestion(r: EyesRow): void {
+  if (r.status === "open") endEyes(r, "hidden");
+  else if (r.status !== "hidden") getDb().prepare("UPDATE eyes_requests SET ended = 'reported' WHERE id = ?").run(r.id);
+}
+function endEyesOf(sql: string, id: number): void {
+  for (const r of getDb().prepare(sql).all(id) as EyesRow[]) endEyes(r, "gone", "out");
+}
+
+/** The owner left it, or takes a decision back: as it was before anybody reported it. Something its author changed since stays changed. */
+export function putBack(kind: ReportKind, id: number, about: number, shown: Shown): void {
+  const db = getDb();
+  const down = row<{ original: string }>("SELECT original FROM taken_down WHERE kind = ? AND target_id = ?", kind, id);
+  db.prepare("DELETE FROM taken_down WHERE kind = ? AND target_id = ?").run(kind, id);
+  const o = JSON.parse(down?.original ?? "{}") as { ended?: string; body?: string; trade?: number; note?: string; url?: string; cards?: number[]; story?: string; bio?: string };
+  let back = down !== undefined;
+  if (kind === "eyes_answer") db.prepare("UPDATE eyes_answers SET hidden_by = NULL WHERE id = ?").run(id);
+  if (kind === "eyes_question") {
+    const ended = o.ended ?? shown.ended ?? "";
+    // Open again: the next look at the show closes it if its doors have closed meanwhile (tidyEyes).
+    const n = db.prepare("UPDATE eyes_requests SET status = 'open', ended = '', looker_id = NULL, taken_at = NULL WHERE id = ? AND status = 'hidden'").run(id).changes
+      + db.prepare("UPDATE eyes_requests SET ended = ? WHERE id = ? AND ended = 'reported'").run(ended, id).changes;
+    // The one thing whose author hears of a report (./eyes-settle), so they hear this too.
+    back = n > 0;
+  }
+  if (down && kind === "message") {
+    db.prepare("UPDATE messages SET body = ? WHERE id = ? AND body = ?").run(o.body!, id, REMOVED_MESSAGE);
+    if (o.trade && o.note) db.prepare("UPDATE trades SET note = ? WHERE id = ? AND note = ''").run(o.note, o.trade);
+  }
+  if (down && kind === "photo") {
+    for (const ids of chunks(o.cards ?? [])) db.prepare(`UPDATE cards SET image_url = ? WHERE image_url = '' AND id IN (${placeholders(ids.length)})`).run(o.url!, ...ids);
+  }
+  if (down && kind === "story") db.prepare("UPDATE card_stories SET story = ? WHERE card_id = ? AND story = ''").run(o.story!, id);
+  if (down && kind === "vendor") {
+    const show = row<{ removed_at: string }>("SELECT s.removed_at FROM shows s JOIN show_vendors sv ON sv.show_id = s.id WHERE sv.id = ?", id);
+    db.prepare("UPDATE show_vendors SET removed_at = ? WHERE id = ?").run(show?.removed_at ? "show" : "", id);
+    db.prepare("UPDATE users SET bio = ? WHERE id = ? AND bio = ''").run(o.bio!, about);
+  }
+  if (down && kind === "show") {
+    db.prepare("UPDATE shows SET removed_at = '' WHERE id = ?").run(id);
+    db.prepare("UPDATE show_vendors SET removed_at = '' WHERE show_id = ? AND removed_at = 'show'").run(id);
+  }
+  if (back) notify(about, { kind: "desk", dedupeKey: `desk:back:${kind}:${id}:${nowIso()}`, href: "/account", text: `${WHAT[kind](shown)} is back. Somebody looked at it again.` });
+}

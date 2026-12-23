@@ -1,7 +1,7 @@
 // The learner against people whose taste is known, in a made-up hall. No database.
 import { describe, expect, it } from "vitest";
 import {
-  FEWEST_CARDS, Learner, LONGEST, SHORTEST, dealDeck, portrait, reasonFor, roundLength, sameDesign, traitsOf, wantIdeas, whoOf,
+  FEWEST_CARDS, Learner, LONGEST, SHORTEST, dealDeck, indexCards, portrait, reasonFor, roundLength, sameDesign, traitsOf, wantIdeas, whoOf,
   type Answer, type Facet, type TasteCard,
 } from "./index";
 
@@ -284,4 +284,19 @@ describe("wants to offer", () => {
     const all = cards.map((c) => ({ card: c, liked: true }));
     expect(wantIdeas(new Learner(cards, all), [], () => 1).length).toBeLessThanOrEqual(3);
   });
+});
+
+it("thinks the same with an index that many people share, whatever they answered elsewhere", () => {
+  const cards = hall(900, 5), index = indexCards(cards);
+  const elsewhere = hall(200, 9).map((c, i) => ({ ...c, id: 90_000 + i }));
+  const roll = dice(3);
+  for (let person = 0; person < 6; person++) {
+    const answers: Answer[] = Array.from({ length: 14 }, (_, i) => {
+      const from = person % 2 && i % 2 ? elsewhere : cards;
+      return { card: from[Math.floor(roll() * from.length)], liked: roll() < 0.5 };
+    });
+    const alone = new Learner(cards, answers), shared = new Learner(index, answers);
+    expect(shared.interests.map((i) => i.key)).toEqual(alone.interests.map((i) => i.key));
+    for (const c of cards) expect(shared.score(c)).toBeCloseTo(alone.score(c), 10);
+  }
 });

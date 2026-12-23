@@ -20,12 +20,12 @@ export async function loopAction(showId: number, loop: { id: number | null; key:
   try {
     const id = toId(loop?.id);
     if (id) {
-      if (!Object.hasOwn(ANSWERS, op)) return { error: "Choose what to do with this loop" };
+      if (!Object.hasOwn(ANSWERS, op)) return { error: "Choose what to do with this trade" };
       const after = ANSWERS[op](user.id, id);
       gone = after.status === "off" && op !== "no";
     } else if (op === "yes") joinLoop(user.id, show, String(loop?.key ?? ""));
     else if (op === "no") passOnLoop(user.id, show, String(loop?.key ?? ""));
-    else return { error: "Choose what to do with this loop" };
+    else return { error: "Choose what to do with this trade" };
   } catch (e) {
     out = { error: failure(e).message };
     gone = !loop?.id && op === "yes" && e instanceof LoopGoneError;

@@ -12,7 +12,7 @@ import { showPhase } from "@/lib/format";
 
 export async function generateMetadata({ params }: RouteProps<"slug">): Promise<Metadata> {
   const show = getShowBySlug((await params).slug);
-  return { title: show ? `My cards on the PC trail at ${show.name}` : "Show not found" };
+  return { title: show ? `My cards just to see at ${show.name}` : "Show not found" };
 }
 
 /** A vendor's own exhibits: the stories, who came, and a way to each code. */
@@ -32,9 +32,9 @@ export default async function MyTrailPage({ params, searchParams }: RouteProps<"
     <div className="page max-w-3xl!">
       <p className="mb-3 text-sm"><Link href={`/my-shows/${show.slug}`} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">My case at {show.name}</Link></p>
       <PageHeader
-        title="Your cards on the PC trail"
+        title="Your cards just to see"
         subtitle={phase === "past" ? "The cards you brought to show, not to sell."
-          : <>Personal collection cards you bring are exhibits on the <Link href={`/shows/${show.slug}/trail`} className="font-bold text-ink underline underline-offset-4">show’s trail</Link>. {phase === "live" ? "When somebody comes to see one, show them its code and they get its stamp." : "Once the show opens, each one gets a stamp code to show the people who come to see it."}</>}
+          : <>Personal collection cards you bring are shown under <Link href={`/shows/${show.slug}/trail`} className="font-bold text-ink underline underline-offset-4">Cards just to see</Link>. {phase === "live" ? "When somebody comes to see one, show them its code and they get its stamp." : "Once the show opens, each one gets a stamp code to show the people who come to see it."}</>}
       />
       {thanks && <Notice tone="success" className="mb-5 text-lg">{thanks}</Notice>}
       {pieces.length === 0 ? (
@@ -54,7 +54,7 @@ export default async function MyTrailPage({ params, searchParams }: RouteProps<"
                     <h2 className="type-title text-lg wrap-anywhere"><Link href={`/shows/${show.slug}/cards/${p.show_card_id}`} className="underline-offset-4 hover:underline">{p.name}</Link></h2>
                     <p className="text-sm text-muted wrap-anywhere">{[cardSetLine(p), cardGradeLine(p)].filter(Boolean).join(" · ")}</p>
                     <p className="mt-1.5 font-bold">
-                      {home ? (phase === "past" ? "Stayed at home" : "Staying at home, so not on the trail")
+                      {home ? (phase === "past" ? "Stayed at home" : "Staying at home, so nobody can see it here")
                         : p.seen.here > 0 ? `${plural(p.seen.here, "person", "people")} came to see it here${p.seen.total > p.seen.here ? `, ${p.seen.total.toLocaleString("en-US")} in all` : ""}`
                         : p.seen.total > 0 ? `${plural(p.seen.total, "person has", "people have")} seen it at your other shows`
                         : phase === "live" ? "Nobody has its stamp yet" : ""}

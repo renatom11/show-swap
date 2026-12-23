@@ -7,6 +7,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { getDb } from "@/lib/db";
 import { showPhase, type Clock } from "@/lib/format";
 import type { CaseEntry, Show } from "@/lib/types";
+import { backAtTable } from "./away-end";
 import { CASE_SELECT, getCaseEntry } from "./case";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { appSecret } from "./secrets";
@@ -130,14 +131,18 @@ function readCode(userId: number | null, target: StampTarget, raw: string, at: C
   const cards = one
     ? [one]
     : (getDb()
-        .prepare(`${CASE_SELECT} WHERE sv.show_id = ? AND c.intent = 'pc' AND sc.status IN ('available','reserved') AND sc.location <> 'off_site' ORDER BY sc.id`)
+        .prepare(`${CASE_SELECT} WHERE sv.show_id = ? AND sv.removed_at = '' AND c.intent = 'pc' AND sc.status IN ('available','reserved') AND sc.location <> 'off_site' ORDER BY sc.id`)
         .all(show.id) as CaseEntry[]);
   if (code.length === STAMP_CODE_LENGTH) {
     const key = secret();
     const window = Math.floor(now / STAMP_CODE_MS);
     const good = (back: number) => cards.find((c) => codeAt(key, c.show_card_id, window - back) === code);
     const entry = good(0) ?? good(1);
-    if (entry) return { ok: true, entry };
+    if (entry) {
+      // The code was on the vendor's own screen, so they were at the table no earlier than when it came up.
+      backAtTable(entry.show_card_id, new Date((window - (good(0) ? 0 : 1)) * STAMP_CODE_MS));
+      return { ok: true, entry };
+    }
     // An honest late reader is told what happened, and it does not count against them.
     for (let back = 2; back <= REMEMBERED_WINDOWS; back++) if (good(back)) return no("old", "That code has changed since. Ask to see the new one.");
   }

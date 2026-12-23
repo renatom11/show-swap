@@ -58,7 +58,7 @@ function openCards(at?: Clock): OpenCard[] {
       `SELECT sc.id AS show_card_id, c.id AS card_id, s.id AS show_id, c.owner_id AS owner_id, c.grader AS grader, c.grade AS grade, t.text AS text
        FROM shows s JOIN show_vendors sv ON sv.show_id = s.id JOIN show_cards sc ON sc.show_vendor_id = sv.id
        JOIN cards c ON c.id = sc.card_id JOIN card_search t ON t.card_id = c.id
-       WHERE s.ends_on >= ${today.sql} AND sc.status IN ('available','reserved')
+       WHERE sv.removed_at = '' AND s.ends_on >= ${today.sql} AND sc.status IN ('available','reserved')
        ORDER BY s.starts_on, s.id, c.name COLLATE NOCASE, sc.id`,
     )
     .all(...today.params) as OpenCard[];

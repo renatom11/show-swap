@@ -74,6 +74,32 @@ set, visitors can browse and create their own accounts, but nobody can sign in
 to the demo accounts. Running the command again changes the password and signs
 everyone out of the demo accounts.
 
+## Become the owner
+
+People can report messages, cases, photos and shows. Somebody has to look at
+that: you, at `/desk`. Make a long key and keep it in your password manager:
+
+```bash
+openssl rand -hex 16
+```
+
+Then set who the owner is. It asks for the value; type your email, `=` and the
+key, for example `you@example.com=3f1c...`. Several owners are separated by
+commas:
+
+```bash
+npx wrangler secret put SHOWSWAP_OWNERS
+```
+
+Sign up on the site with that email (not a demo account), open `/desk/key` and
+type the key once. After that `/desk` is linked from your account page, and you
+get an alert when something is reported.
+
+Nobody checks that a sign-up email is real, so the email alone gives nothing: if
+somebody registers yours first, they still lack the key. Set the secret again
+with another email of yours. Running the command again with a new key also puts
+out everybody who used the old one.
+
 ## Deploy new commits
 
 ```bash

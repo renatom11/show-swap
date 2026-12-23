@@ -18,21 +18,28 @@ import { Nearby } from "@/lib/route/near";
 import type { CaseEntry, Show } from "@/lib/types";
 import { getCaseEntry } from "./case";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
-import { endEyes, eyesHref, isTaken, type EyesRow } from "./eyes-settle";
+import { READABLE, VENDOR_REPORTED, endEyes, eyesHref, isTaken, type EyesRow } from "./eyes-settle";
 import { doorsNow, type Doors } from "./hours";
 import { getShowMap } from "./maps";
-import { notify } from "./notifications";
+import { notify, rowKey } from "./notifications";
 import { getShow } from "./shows";
 import { tx } from "./util";
 import { getRegistration } from "./vendors";
 import { boothsAhead, getWalk, reasonsAt, type Walk } from "./walk";
+import { assertActive, assertReach, closedTo, whyApart } from "./standing";
 
 /** What one person can have open at a show, and ask there in a day. Taking one back does not give it back for that day. */
 export const MAX_EYES_OPEN = 3;
 export const MAX_EYES_DAY = 6;
-/** Pictures kept at once: per person who took them, per show, and altogether. Over a limit an answer still goes through without. */
-export const PHOTO_CAPS = { person: 30, show: 300, all: 3000 };
-/** So often reported in REPORT_DAYS, and somebody is no longer asked, or can no longer ask. */
+/**
+ * Pictures kept at once: per person who took them, per person whose account is newer than NEW_DAYS, per show, and altogether. A show
+ * may use a tenth of what the others leave free, and new accounts half of that, so a pile of made-up accounts and shows never takes
+ * the room of the rest. Over a limit an answer still goes through without pictures.
+ */
+export const PHOTO_CAPS = { person: 30, fresh: 9, show: 300, all: 3000 };
+const NEW_DAYS = 7;
+const SHOW_SHARE = 0.1;
+/** Reported by so many different people in REPORT_DAYS, and somebody is no longer asked, or can no longer ask. */
 const MAX_REPORTED = 2;
 const REPORT_DAYS = 30;
 /** People looked at when working out whether somebody is passing, and how long the outcome stands. */
@@ -69,7 +76,9 @@ export function tidyEyes(at: Clock = new Date()): void {
   db.prepare("DELETE FROM eyes_photos WHERE created_at <= ?").run(ago(at, PHOTO_DAYS));
   const shows = db.prepare("SELECT DISTINCT show_id AS id FROM eyes_requests WHERE status = 'open'").all() as { id: number }[];
   for (const s of shows) {
-    const doors = doorsNow(getShow(s.id)!, at);
+    const show = getShow(s.id);
+    if (!show) continue; // taken down
+    const doors = doorsNow(show, at);
     const rows = db.prepare("SELECT * FROM eyes_requests WHERE show_id = ? AND status = 'open'").all(s.id) as EyesRow[];
     for (const r of rows) if (isOver(r, doors) && !isTaken(r, iso(at))) endEyes(r, "closed", "", iso(at));
   }
@@ -108,16 +117,18 @@ export function eyesOnCard(userId: number | null, showCardId: number, at: Clock 
   if (!r && showPhase(show, at) !== "live") return null;
   return {
     why_not: whyNot(e, doorsNow(show, at)), items: itemsFor(e),
-    mine: r ? { id: r.id, status: r.status, taken: isTaken(r, iso(at)), answers: count("SELECT COUNT(*) AS n FROM eyes_answers WHERE request_id = ? AND hidden_by IS NULL", r.id) } : null,
+    mine: r ? { id: r.id, status: r.status, taken: isTaken(r, iso(at)), answers: count(`SELECT COUNT(*) AS n FROM eyes_answers a WHERE a.request_id = ? AND ${READABLE}`, r.id) } : null,
   };
 }
 
 /** Ask for a second pair of eyes. Asking again about the same card while it is open gives the open request. Returns its id. */
 export function askEyes(userId: number, showCardId: number, input: { items: readonly string[]; question?: string }, at: Clock = new Date()): number {
+  assertActive(userId);
   const e = getCaseEntry(showCardId);
   const show = e && getShow(e.show_id);
   if (!e || !show) throw new NotFoundError("That card is not in a case");
   if (e.vendor_id === userId) throw new NotAllowedError("That is your own card");
+  assertReach(userId, e.vendor_id);
   const doors = doorsNow(show, at);
   const no = whyNot(e, doors);
   if (no) throw new ValidationError(no);
@@ -132,7 +143,7 @@ export function askEyes(userId: number, showCardId: number, input: { items: read
   const id = tx(() => {
     const open = one<{ id: number }>("SELECT id FROM eyes_requests WHERE asker_id = ? AND show_card_id = ? AND status = 'open'", userId, showCardId);
     if (open) return open.id;
-    if (count("SELECT COUNT(*) AS n FROM eyes_requests WHERE asker_id = ? AND (status = 'hidden' OR ended = 'reported') AND created_at > ?", userId, ago(at, REPORT_DAYS)) >= MAX_REPORTED) {
+    if (isReportedAsker(userId, at)) {
       throw new NotAllowedError("Questions of yours were reported, so you can’t ask for a look at the moment. You can still message vendors");
     }
     if (count("SELECT COUNT(*) AS n FROM eyes_requests WHERE asker_id = ? AND show_id = ? AND status = 'open'", userId, show.id) >= MAX_EYES_OPEN) {
@@ -149,7 +160,7 @@ export function askEyes(userId: number, showCardId: number, input: { items: read
   });
   // Once per card and day, however many people ask.
   notify(e.vendor_id, {
-    kind: "eyes", href: `/my-shows/${show.slug}/eyes`, dedupeKey: `eyes:card:${showCardId}:${doors!.day}`,
+    kind: "eyes", href: `/my-shows/${show.slug}/eyes`, dedupeKey: `eyes:card:${rowKey({ id: showCardId, created_at: e.created_at })}:${doors!.day}`,
     text: `Somebody who is not at ${show.name} asks for a second pair of eyes on your ${cardTitle(e)}. You can answer it yourself; otherwise somebody passing your booth may stop and look.`,
   });
   return id;
@@ -169,6 +180,7 @@ export function isLooker(userId: number, showId: number): boolean {
 }
 /** "I'll look at a card for someone if I'm passing", or not any more. Per show, and only while it is on: it is about today's walk. */
 export function setLooker(userId: number, showId: number, on: boolean, at: Clock = new Date()): void {
+  if (on) assertActive(userId);
   const show = getShow(showId);
   if (!show) throw new NotFoundError("Show not found");
   if (!on) return void getDb().prepare("DELETE FROM eyes_lookers WHERE user_id = ? AND show_id = ?").run(userId, showId);
@@ -176,9 +188,12 @@ export function setLooker(userId: number, showId: number, on: boolean, at: Clock
   if (!doors) throw new ValidationError("You can offer this while the show is on");
   getDb().prepare("INSERT INTO eyes_lookers (user_id, show_id, day) VALUES (?, ?, ?) ON CONFLICT (user_id, show_id) DO UPDATE SET day = excluded.day").run(userId, showId, doors.day);
 }
+// Both count different people: one who bears a grudge is not enough. One the site's owner looked at and left counts for nothing (it is not hidden any more).
+const isReportedAsker = (userId: number, at: Clock) =>
+  count("SELECT COUNT(DISTINCT reported_by) AS n FROM eyes_requests WHERE asker_id = ? AND (status = 'hidden' OR ended = 'reported') AND created_at > ?", userId, ago(at, REPORT_DAYS)) >= MAX_REPORTED;
+/** What vendors say about looks at their own cards does not count until an owner agreed: an honest look at a poor card is no offense. */
 const isReportedLooker = (userId: number, at: Clock) =>
-  // By different people: one who bears a grudge is not enough.
-  count("SELECT COUNT(DISTINCT hidden_by) AS n FROM eyes_answers WHERE by_id = ? AND hidden_by IS NOT NULL AND created_at > ?", userId, ago(at, REPORT_DAYS)) >= MAX_REPORTED;
+  count(`SELECT COUNT(DISTINCT a.hidden_by) AS n FROM eyes_answers a WHERE a.by_id = ? AND a.hidden_by IS NOT NULL AND NOT ${VENDOR_REPORTED} AND a.created_at > ?`, userId, ago(at, REPORT_DAYS)) >= MAX_REPORTED;
 
 interface Hall { map: FloorMap | null; index: BoothIndex; near: Nearby | null }
 function hall(map: FloorMap | null): Hall {
@@ -208,8 +223,10 @@ function somebodyPassing(r: EyesRow, show: Show, doors: Doors, at: Clock): boole
          AND NOT EXISTS (SELECT 1 FROM eyes_passes p WHERE p.request_id = ? AND p.user_id = l.user_id) ORDER BY l.day DESC, l.user_id DESC LIMIT ?`,
     )
     .all(show.id, r.asker_id, r.vendor_id, r.id, MAX_LOOKERS) as { id: number; day: string }[];
+  const closed = people.length ? closedTo(r.asker_id) : null;
   const h = people.length ? hall(getShowMap(show.id)) : null;
   const yes = Boolean(place && h) && people.some((p) => {
+    if (closed!.has(p.id)) return false;
     const way = onTheWay(p.id, show, place!, h!, at);
     // Somebody who offered yesterday and has not been seen today may well be at home.
     return way.yes && (doors.demo || p.day === doors.day || way.day === doors.day) && !isReportedLooker(p.id, at);
@@ -264,7 +281,8 @@ export function eyesForWalk(userId: number, show: Show, walk: Walk, at: Clock = 
        ORDER BY r.id LIMIT 200`,
     )
     .all(show.id, userId, userId, userId) as (EyesRow & Place)[];
-  const open = rows.filter((r) => !isOver(r, doors) && !isTaken(r, now));
+  const closed = rows.length ? closedTo(userId) : null;
+  const open = rows.filter((r) => !isOver(r, doors) && !isTaken(r, now) && !closed!.has(r.asker_id));
   if (!open.length) return out;
   const h = hall(walk.map);
   const stop = walk.stops[0];
@@ -291,10 +309,11 @@ export function eyesForWalk(userId: number, show: Show, walk: Walk, at: Clock = 
 
 /** "Take a look for them". Only for somebody who offered and has the booth on the way, and one at a time per request. */
 export function takeEyes(userId: number, requestId: number, at: Clock = new Date()): void {
+  assertActive(userId);
   const now = iso(at);
   const f = fresh(requestId, at);
   const place = f && placeOf(f.r);
-  if (!f || !place || f.r.asker_id === userId || f.r.vendor_id === userId || !isLooker(userId, f.show.id)) throw new NotFoundError("That request is not open any more");
+  if (!f || !place || f.r.asker_id === userId || f.r.vendor_id === userId || !isLooker(userId, f.show.id) || whyApart(userId, f.r.asker_id)) throw new NotFoundError("That request is not open any more");
   const { r, show, doors } = f;
   if (r.status !== "open") throw new ValidationError("They no longer need it. Thank you for offering");
   if (r.looker_id === userId && isTaken(r, now)) return;
@@ -333,12 +352,28 @@ function base64(bytes: Uint8Array): string {
   return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("base64");
 }
 
+/** Why these pictures cannot be kept, or null. */
+function noRoomFor(userId: number, showId: number, n: number, at: Clock): string | null {
+  const since = ago(at, NEW_DAYS);
+  const fresh = one("SELECT 1 FROM users WHERE id = ? AND created_at > ?", userId, since) !== undefined;
+  const mine = count("SELECT COUNT(*) AS n FROM eyes_photos WHERE by_id = ?", userId) + n;
+  if (mine > PHOTO_CAPS.person) return `You have sent as many pictures as we keep for one person (they go after ${PHOTO_DAYS} days). Send it without`;
+  if (fresh && mine > PHOTO_CAPS.fresh) return `In your first ${NEW_DAYS} days here we keep ${PHOTO_CAPS.fresh} pictures of yours. Send it without`;
+  const here = count("SELECT COUNT(*) AS n FROM eyes_photos WHERE show_id = ?", showId);
+  const all = count("SELECT COUNT(*) AS n FROM eyes_photos");
+  const share = Math.min(PHOTO_CAPS.show, Math.floor((PHOTO_CAPS.all - (all - here)) * SHOW_SHARE));
+  const full = here + n > share || (fresh && count("SELECT COUNT(*) AS n FROM eyes_photos p JOIN users u ON u.id = p.by_id WHERE p.show_id = ? AND u.created_at > ?", showId, since) + n > share / 2);
+  return full ? "There is no more room for pictures from this show. Send it without: your words are what counts" : null;
+}
+
 /** What the looker or the vendor saw. Every item needs an answer, "couldn't tell" included. */
 export function answerEyes(userId: number, requestId: number, input: EyesAnswerInput, at: Clock = new Date()): void {
+  assertActive(userId);
   const f = fresh(requestId, at);
   const role = !f ? null : f.r.vendor_id === userId ? "vendor" : f.r.looker_id === userId ? "looker" : null;
   if (!f || !role) throw new NotFoundError("Somebody else has taken this one over. Thank you for offering");
   const { r, show, doors } = f;
+  if (whyApart(userId, r.asker_id)) throw new ValidationError("They no longer need it. Thank you for looking");
   if (one("SELECT 1 FROM eyes_answers WHERE request_id = ? AND role = ?", r.id, role)) throw new ValidationError("You have answered this one already");
   // The vendor may still add their word after a looker did, for as long as the doors are open.
   if (r.status !== "open" && !(role === "vendor" && r.status === "answered" && !isOver(r, doors))) throw new ValidationError(ENDED_FOR_LOOKER[r.status] ?? "They no longer need it. Thank you for looking");
@@ -360,11 +395,8 @@ export function answerEyes(userId: number, requestId: number, input: EyesAnswerI
   tx(() => {
     const db = getDb();
     if (clean.length) {
-      const n = clean.length;
-      if (count("SELECT COUNT(*) AS n FROM eyes_photos WHERE by_id = ?", userId) + n > PHOTO_CAPS.person) throw new ValidationError(`You have sent as many pictures as we keep for one person (they go after ${PHOTO_DAYS} days). Send it without`);
-      if (count("SELECT COUNT(*) AS n FROM eyes_photos WHERE show_id = ?", show.id) + n > PHOTO_CAPS.show || count("SELECT COUNT(*) AS n FROM eyes_photos") + n > PHOTO_CAPS.all) {
-        throw new ValidationError("There is no more room for pictures from this show. Send it without: your words are what counts");
-      }
+      const full = noRoomFor(userId, show.id, clean.length, at);
+      if (full) throw new ValidationError(full);
     }
     const answer = Number(
       db.prepare("INSERT INTO eyes_answers (request_id, by_id, role, verdicts, note, photos, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
@@ -403,6 +435,8 @@ export interface EyesAnswer {
   thanked: boolean;
   /** Reported: nothing of it is handed out. */
   hidden: boolean;
+  /** The vendor reported it: its words and pictures are gone, what was ticked is not. */
+  trimmed: boolean;
   created_at: string;
 }
 export interface EyesView {
@@ -442,8 +476,8 @@ export function getEyes(userId: number, requestId: number, at: Clock = new Date(
   const role = r.asker_id === userId ? "asker" : r.vendor_id === userId ? "vendor" : r.looker_id === userId ? "looker" : null;
   if (!role) return null;
   const db = getDb();
-  const rows = db.prepare("SELECT * FROM eyes_answers WHERE request_id = ? ORDER BY role, id").all(r.id) as {
-    id: number; by_id: number; role: "looker" | "vendor"; verdicts: string; note: string; photos: number; thanked_at: string | null; hidden_by: number | null; created_at: string;
+  const rows = db.prepare(`SELECT a.*, ${VENDOR_REPORTED} AS trimmed FROM eyes_answers a WHERE a.request_id = ? ORDER BY a.role, a.id`).all(r.id) as {
+    id: number; by_id: number; role: "looker" | "vendor"; verdicts: string; note: string; photos: number; thanked_at: string | null; hidden_by: number | null; trimmed: number | null; created_at: string;
   }[];
   const answered = rows.some((a) => a.by_id === userId);
   const pictures = db.prepare("SELECT id, width, height FROM eyes_photos WHERE answer_id = ? AND created_at > ? ORDER BY id");
@@ -457,11 +491,12 @@ export function getEyes(userId: number, requestId: number, at: Clock = new Date(
     can_answer: !answered && ((r.status === "open" && role !== "asker") || (role === "vendor" && r.status === "answered" && !isOver(r, doors))),
     after_it: role !== "vendor" && r.after_it === 1,
     answers: rows.filter((a) => role !== "looker" || a.by_id === userId).map((a): EyesAnswer => {
-      const hidden = a.hidden_by !== null;
+      const trimmed = a.trimmed === 1;
+      const hidden = a.hidden_by !== null && !trimmed, wordless = a.hidden_by !== null;
       return {
         id: a.id, role: a.role, mine: a.by_id === userId, name: a.role === "vendor" ? vendorName : role === "asker" || answered ? nameOf(a.by_id) : null,
-        verdicts: hidden ? {} : readVerdicts(a.verdicts), note: hidden ? "" : a.note, photos: hidden ? [] : (pictures.all(a.id, ago(at, PHOTO_DAYS)) as EyesAnswer["photos"]),
-        photo_count: hidden ? 0 : a.photos, after_it: role === "asker" && a.role === "looker" && r.after_it === 1, thanked: a.thanked_at !== null, hidden, created_at: a.created_at,
+        verdicts: hidden ? {} : readVerdicts(a.verdicts), note: wordless ? "" : a.note, photos: wordless ? [] : (pictures.all(a.id, ago(at, PHOTO_DAYS)) as EyesAnswer["photos"]),
+        photo_count: wordless ? 0 : a.photos, after_it: role === "asker" && a.role === "looker" && r.after_it === 1, thanked: a.thanked_at !== null, hidden, trimmed, created_at: a.created_at,
       };
     }),
     created_at: r.created_at,
@@ -482,23 +517,31 @@ export function getEyesPhoto(userId: number, photoId: number, at: Clock = new Da
 
 /** The asker's thank-you to whoever looked. Once. */
 export function thankEyes(userId: number, answerId: number): void {
+  assertActive(userId);
   const a = one<{ by_id: number; request_id: number; name: string }>(
-    "SELECT a.by_id AS by_id, a.request_id AS request_id, r.name AS name FROM eyes_answers a JOIN eyes_requests r ON r.id = a.request_id WHERE a.id = ? AND a.role = 'looker' AND a.hidden_by IS NULL AND r.asker_id = ?",
+    `SELECT a.by_id AS by_id, a.request_id AS request_id, r.name AS name FROM eyes_answers a JOIN eyes_requests r ON r.id = a.request_id WHERE a.id = ? AND a.role = 'looker' AND ${READABLE} AND r.asker_id = ?`,
     answerId, userId,
   );
   if (!a) throw new NotFoundError("There is nobody to thank for that");
+  assertReach(userId, a.by_id);
   const done = getDb().prepare("UPDATE eyes_answers SET thanked_at = ? WHERE id = ? AND thanked_at IS NULL").run(iso(new Date()), answerId).changes;
   if (done) notify(a.by_id, { kind: "eyes", text: `${nameOf(userId)} says thank you for looking at the ${a.name}.`, href: eyesHref(a.request_id), dedupeKey: `eyes:${a.request_id}:thanks` });
 }
 
-/** "Report this": hides an answer with its pictures, or the question (answerId null), from everybody at once. For those who can read it, not its author. */
+/**
+ * "Report this": hides an answer with its pictures, or the question (answerId null), from everybody at once. For those who can read it, not
+ * its author. When the vendor reports a look at their own card, what was ticked stays (VENDOR_REPORTED). ./reports calls this for the desk.
+ */
 export function reportEyes(userId: number, requestId: number, answerId: number | null): void {
+  assertActive(userId);
   const view = getEyes(userId, requestId);
   if (!view) throw new NotFoundError("That is not here any more");
   const db = getDb();
   if (answerId === null) {
     if (view.role === "asker") throw new NotAllowedError("That is your own question");
     const r = load(requestId)!;
+    if (r.status === "hidden" || r.ended === "reported") return;
+    db.prepare("UPDATE eyes_requests SET reported_by = ? WHERE id = ?").run(userId, r.id);
     if (r.status === "open") endEyes(r, "hidden");
     else db.prepare("UPDATE eyes_requests SET ended = 'reported' WHERE id = ?").run(r.id);
     return;
@@ -506,12 +549,13 @@ export function reportEyes(userId: number, requestId: number, answerId: number |
   const a = view.answers.find((x) => x.id === answerId);
   if (!a) throw new NotFoundError("That is not here any more");
   if (a.mine) throw new NotAllowedError("That is your own answer");
-  db.prepare("UPDATE eyes_answers SET hidden_by = ? WHERE id = ? AND hidden_by IS NULL").run(userId, answerId);
+  // The asker can still report what a vendor's report left of it.
+  if (!a.hidden) db.prepare("UPDATE eyes_answers SET hidden_by = ? WHERE id = ?").run(userId, answerId);
 }
 
 /** "You've been someone's eyes 4 times." For their own page only. */
 export function eyesCount(userId: number): number {
-  return count("SELECT COUNT(*) AS n FROM eyes_answers WHERE by_id = ? AND role = 'looker' AND hidden_by IS NULL", userId);
+  return count(`SELECT COUNT(*) AS n FROM eyes_answers a WHERE a.by_id = ? AND a.role = 'looker' AND ${READABLE}`, userId);
 }
 
 export interface MyEyes { id: number; title: string; show_name: string; status: EyesRow["status"]; taken: boolean; answers: number; thanked: boolean; at: string }
@@ -521,7 +565,7 @@ export function myEyes(userId: number, at: Clock = new Date()): { asked: MyEyes[
   const list = (where: string) =>
     (getDb()
       .prepare(
-        `SELECT r.*, s.name AS show_name, (SELECT COUNT(*) FROM eyes_answers a WHERE a.request_id = r.id AND a.hidden_by IS NULL) AS answers,
+        `SELECT r.*, s.name AS show_name, (SELECT COUNT(*) FROM eyes_answers a WHERE a.request_id = r.id AND ${READABLE}) AS answers,
            EXISTS (SELECT 1 FROM eyes_answers a WHERE a.request_id = r.id AND a.role = 'looker' AND a.thanked_at IS NOT NULL) AS thanked
          FROM eyes_requests r JOIN shows s ON s.id = r.show_id WHERE ${where} ORDER BY r.id DESC LIMIT 30`,
       )
@@ -579,6 +623,7 @@ const declineOpen = (where: string, id: number) => {
 };
 /** Vendor only: no looks at this card for people who are not there, or fine again. Whoever asked is told. */
 export function setCardEyes(userId: number, showCardId: number, on: boolean): void {
+  assertActive(userId);
   const e = getCaseEntry(showCardId);
   if (!e || e.vendor_id !== userId) throw new NotAllowedError("That card is not in your case");
   tx(() => {
@@ -589,6 +634,7 @@ export function setCardEyes(userId: number, showCardId: number, on: boolean): vo
 }
 /** The same for the whole case at a show. */
 export function setCaseEyes(userId: number, showId: number, on: boolean): void {
+  assertActive(userId);
   const reg = regOf(userId, showId);
   tx(() => {
     if (on) return void getDb().prepare("DELETE FROM eyes_off_cases WHERE show_vendor_id = ?").run(reg.id);

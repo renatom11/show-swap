@@ -20,7 +20,7 @@ export function WarmUpInvite({ slug, played, showName, children, className }: Wa
         <div className="min-w-0 flex-1">
           <h2 id="warm-up-invite" className="type-title text-2xl">{played ? "We know what you like" : "Would you cross the hall for this?"}</h2>
           <p className="mt-2 max-w-xl text-on-felt">
-            {played ? "Your warm-up already found booths for you." : "Say yes or no to a dozen cards. It takes a minute, and there is nothing to type."} {children}
+            {played ? "What you said yes to already found booths for you." : "Say yes or no to a dozen cards. It takes a minute, and there is nothing to type."} {children}
           </p>
         </div>
         <span aria-hidden="true" className="relative mr-2 hidden h-28 w-24 shrink-0 min-[24rem]:block">
@@ -29,7 +29,7 @@ export function WarmUpInvite({ slug, played, showName, children, className }: Wa
         </span>
       </div>
       <Button href={`/shows/${slug}/warm-up`} size="lg" className="mt-4 w-full sm:w-auto">
-        {played ? "See your booths" : showName ? `Warm up for ${showName}` : "Start the warm-up"}
+        {played ? "See your booths" : showName ? `Show me cards from ${showName}` : "Show me some cards"}
       </Button>
     </section>
   );

@@ -4,7 +4,7 @@ import { Grid } from "./grid";
 import { planRoute, type Leg, type RoutePlan } from "./index";
 
 /** A square is one table, 8 to 10 feet: about four seconds in a hall with other people in it. Shown rounded up to minutes. */
-const SECONDS_PER_SQUARE = 4;
+export const SECONDS_PER_SQUARE = 4;
 /** A short talk at each booth. */
 export const MINUTES_PER_TALK = 5;
 export const MAX_LOOP_STOPS = 6;

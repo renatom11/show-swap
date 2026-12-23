@@ -2,6 +2,7 @@ import { beforeEach, expect, it } from "vitest";
 import { getDb } from "@/lib/db";
 import type { Card, Show, User } from "@/lib/types";
 import * as D from "@/lib/data";
+import { vendorsAt } from "./show-size";
 import { freshDb, makeUser } from "./testkit";
 
 let vendor: User, x: User, y: User, show: Show;
@@ -64,4 +65,35 @@ it("deletes hundreds at once within Cloudflare's limits", () => {
   D.confirmReservation(vendor.id, D.requestReservation(y.id, put(vendor, cards[200])).id);
   expect(D.bulkDeleteCards(vendor.id, cards.map((c) => c.id))).toBe(250);
   expect(alerts(y)).toHaveLength(1);
+});
+
+it("the number of a hold that is gone is given out again, and its alert is still sent", () => {
+  const ids = ["Lugia", "Mew"].map((name) => {
+    const id = put(vendor, mk(vendor, name));
+    const hold = D.requestReservation(y.id, id).id;
+    D.confirmReservation(vendor.id, hold);
+    D.removeFromCase(vendor.id, id);
+    expect(alerts(y).flat().join()).toContain(`holding ${name} for you`);
+    return hold;
+  });
+  expect(ids[0]).toBe(ids[1]); // what made this go wrong
+});
+
+it("a show that is over keeps the size it had when a vendor takes their case away", () => {
+  const count = () => vendorsAt([show.id]).get(show.id);
+  const vendors = [vendor, x, y];
+  for (const v of vendors) {
+    if (v !== vendor) D.registerForShow(v.id, show.id, "B");
+    put(v, mk(v, `Card of ${v.name}`));
+  }
+  expect(count()).toBe(3);
+  D.leaveShow(x.id, show.id); // before the end it is one vendor fewer
+  expect(count()).toBe(2);
+  // Over, and the cards were there in time.
+  getDb().prepare("UPDATE shows SET starts_on = ?, ends_on = ? WHERE id = ?").run(day(-9), day(-8), show.id);
+  getDb().prepare("UPDATE show_cards SET added_at = ?").run(`${day(-9)}T10:00:00.000Z`);
+  D.leaveShow(y.id, show.id);
+  expect(count()).toBe(2);
+  D.removeFromCase(vendor.id, D.getCase(D.getRegistration(vendor.id, show.id)!.id)[0].show_card_id);
+  expect(count()).toBe(2);
 });

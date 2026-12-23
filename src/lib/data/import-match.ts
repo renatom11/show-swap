@@ -2,7 +2,14 @@
 //
 // A file can hold several entries under one key: an NM and an LP copy with the platform's one id for that card. The importer
 // numbers them in file order (key, key#2), so their numbers trade places when the app sorts its export another way. Here each
-// entry finds its own row again by what it says, and only then by its number.
+// entry finds its own row again by what it says, and only then by its number. An empty field says nothing: the file may lack
+// the column, or the vendor filled it in here.
+//
+// What counts as the same card when the condition differs:
+// - A row they still have: yes. Somebody corrected the condition, and a second card would be the worse mistake.
+// - A row that was sold, traded or handed over: never. The sale would name a card that was not sold.
+// - One says a grade and the other a raw condition: no. Both can be in the same collection, and the row keeps its history. The one
+//   exception is a single entry under the very key of a single row, where there is no second card it could be.
 import { getDb } from "@/lib/db";
 import type { SearchableCard } from "@/lib/db/text";
 import { normalizeKeyPart } from "@/lib/importers/normalize";
@@ -10,36 +17,147 @@ import type { ImportedCard } from "@/lib/importers/types";
 import type { CardSource, Intent } from "@/lib/types";
 import { HANDED } from "./handed";
 
-export interface OwnedRow extends SearchableCard { id: number; dedupe_key: string; intent: Intent; handed: number }
+export interface OwnedRow extends SearchableCard {
+  id: number; dedupe_key: string; intent: Intent;
+  /** 1: the whole row only stands for a card that somebody else has now. */
+  handed: number;
+  /** 1: a sale, a trade or a handover names this row. */
+  gone: number;
+}
 
 /** The person's rows from this source by key, oldest first. One that was handed over is only here when nothing else has its key. */
 export function rowsByKey(userId: number, source: CardSource): Map<string, OwnedRow> {
-  const rows = getDb()
+  const db = getDb();
+  const rows = db
     .prepare(
       `SELECT c.id, c.dedupe_key, c.name, c.set_name, c.card_number, c.variant, c.grader, c.grade, c.category, c.year, c.condition, c.cert_number, c.intent,
-              ${HANDED("c")} AS handed
+              ${HANDED("c")} AS handed, 0 AS gone
        FROM cards c WHERE c.owner_id = ? AND c.source = ? ORDER BY c.id`,
     )
     .all(userId, source) as OwnedRow[];
+  const gone = new Set(
+    (db
+      .prepare(
+        `SELECT sc.card_id AS id FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id WHERE sv.user_id = ? AND sc.status IN ('sold','traded')
+         UNION SELECT tc.card_id FROM trades t JOIN trade_cards tc ON tc.trade_id = t.id WHERE t.attendee_id = ? AND t.status = 'completed' AND tc.side = 'attendee'
+         UNION SELECT g.card_id FROM loop_legs g JOIN loops l ON l.id = g.loop_id WHERE g.giver_id = ? AND l.status = 'done'
+         UNION SELECT h.card_id FROM handovers h WHERE h.from_id = ? AND h.status = 'done'`,
+      )
+      .all(userId, userId, userId, userId) as { id: number | null }[]).map((r) => r.id),
+  );
   const out = new Map<string, OwnedRow>();
   for (const r of rows) {
+    if (gone.has(r.id)) r.gone = 1;
     const have = out.get(r.dedupe_key);
     if (!have || (have.handed && !r.handed)) out.set(r.dedupe_key, r);
   }
   return out;
 }
 
-type Entry = Pick<ImportedCard, "name" | "set_name" | "card_number" | "condition" | "intent" | "dedupe_key">;
+type Entry = Pick<ImportedCard, "name" | "set_name" | "card_number" | "condition" | "intent" | "dedupe_key"> & Partial<Pick<ImportedCard, "grader" | "grade" | "cert_number">>;
 /** The keys the importers make for cards that several entries can share (dedupeKey in src/lib/importers/engine.ts). */
 const NUMBERED = /^((?:id|card):[0-9a-f]+)(?:#\d+)?$/;
-const which = (c: Entry) => [c.name, c.set_name, c.card_number].map((v) => normalizeKeyPart(v ?? "")).join("|");
-/** What to agree on, strictest first. */
-const AGREE: ((c: Entry) => string)[] = [
-  (c) => `${which(c)}|${c.condition}|${c.intent}`,
-  (c) => `${which(c)}|${c.condition}`,
-  (c) => `${which(c)}|${c.dedupe_key}`,
-  which,
-];
+
+/** One side of a pair, an entry or a row, in the form it is compared in. */
+interface Side {
+  /** Its place in the file, for an entry. */
+  i: number; row: OwnedRow | null; key: string; gone: boolean;
+  /** Name, set and number. "" is "does not say", never "has none". */
+  is: [string, string, string];
+  condition: string; grade: string; slab: boolean; intent: string;
+}
+const sideOf = (c: Entry | OwnedRow, i: number, row: OwnedRow | null): Side => ({
+  i, row, key: c.dedupe_key, gone: row !== null && (row.gone === 1 || row.handed === 1),
+  is: [normalizeKeyPart(c.name), normalizeKeyPart(c.set_name ?? ""), normalizeKeyPart(c.card_number ?? "")],
+  condition: normalizeKeyPart(c.condition ?? ""), grade: normalizeKeyPart(`${c.grader ?? ""} ${c.grade ?? ""}`),
+  slab: Boolean(c.grader || c.grade || c.cert_number), intent: c.intent ?? "",
+});
+
+const differ = (a: string, b: string) => a !== "" && b !== "" && a !== b;
+/** One says a grade, the other a raw card's condition: two things somebody can own side by side. */
+const rawAndSlab = (a: Side, b: Side) => a.slab !== b.slab && (a.slab ? b : a).condition !== "" && a.condition !== b.condition;
+/** They state another condition or grade. What a sale names must never turn into such a card. */
+const anotherCopy = (a: Side, b: Side) => differ(a.condition, b.condition) || differ(a.grade, b.grade) || rawAndSlab(a, b);
+/** Which of name, set and number both state and state differently. */
+const changed = (a: Side, b: Side) => a.is.flatMap((v, f) => (differ(v, b.is[f]) ? [f] : []));
+const shareWord = (a: string, b: string) => { const words = new Set(a.split(" ")); return b.split(" ").some((w) => words.has(w)); };
+/** Under one platform id: the app calls it something else now, and its name or number, or part of its name, still says that it is this card. Its set alone does not. */
+const renamed = (a: Side, b: Side) =>
+  a.is[0] === b.is[0] || (a.is[2] !== "" && a.is[2] === b.is[2]) || (!differ(a.is[2], b.is[2]) && shareWord(a.is[0], b.is[0]));
+/** Do all of these speak of one card, as far as they say anything? */
+const oneCard = (list: readonly Side[]) => [0, 1, 2].every((f) => new Set(list.map((s) => s.is[f]).filter(Boolean)).size <= 1);
+
+/** With more than this to choose from there is no telling, and looking at every pair would keep everybody else waiting. */
+const CROWD = 100;
+
+/** Entry -> its row, for the entries and rows under one platform id. */
+function pairUp(entries: readonly Side[], rows: readonly Side[]): Map<number, OwnedRow> {
+  const out = new Map<number, OwnedRow>();
+  let left = [...entries];
+  let free = [...rows];
+  const exact = (s: Side) => s.is.join("|");
+  /** Everyone left takes the first free row with the same `by` that is `fit`. With `sure`, only when nothing else could be meant. */
+  const pass = (by: (s: Side) => string | null, fit: (e: Side, r: Side) => boolean, sure = false) => {
+    if (!left.length || !free.length) return;
+    const bucket = (list: readonly Side[]) => {
+      const at = new Map<string, Side[]>();
+      for (const s of list) { const k = by(s); if (k === null) continue; const have = at.get(k); if (have) have.push(s); else at.set(k, [s]); }
+      return at;
+    };
+    const ok = (e: Side, r: Side) => fit(e, r) && !(r.gone && anotherCopy(e, r));
+    const theirs = bucket(free);
+    const rivals = sure ? bucket(left) : null;
+    const used = new Set<Side>();
+    // Its own number first, then a card they still have before one that is sold, then the oldest.
+    for (const list of theirs.values()) list.sort((a, b) => Number(a.gone) - Number(b.gone));
+    const byKey = new Map(free.map((r) => [r.key, r]));
+    const certain = (e: Side, r: Side, k: string) => {
+      const list = theirs.get(k)!, others = rivals!.get(k)!;
+      return list.length <= CROWD && others.length <= CROWD && oneCard(list.filter((o) => ok(e, o))) && oneCard(others.filter((o) => ok(o, r)));
+    };
+    const take = (e: Side, own: boolean): boolean => {
+      const k = by(e);
+      const list = k === null ? undefined : theirs.get(k);
+      if (!list) return false;
+      let r = byKey.get(e.key);
+      if (r && (used.has(r) || by(r) !== k || !ok(e, r))) r = undefined;
+      if (!own) for (let at = 0, seen = 0; !r && at < list.length && seen < CROWD; at++) {
+        if (used.has(list[at])) continue;
+        seen++;
+        if (ok(e, list[at])) r = list[at];
+      }
+      if (!r || (sure && !certain(e, r, k!))) return false;
+      used.add(r);
+      out.set(e.i, r.row!);
+      return true;
+    };
+    for (const own of [true, false]) left = left.filter((e) => !take(e, own));
+    free = free.filter((r) => !used.has(r));
+  };
+
+  pass((s) => `${exact(s)}|${s.condition}|${s.intent}`, () => true);
+  pass((s) => `${exact(s)}|${s.condition}`, () => true);
+  const single = oneCard(entries) && oneCard(rows);
+  const same = (a: Side, b: Side) => changed(a, b).length === 0;
+  // First everything that says the same condition, then what does not say, then a condition that was corrected.
+  for (const [cond, fits] of [
+    [(s: Side) => s.condition, () => true],
+    [() => "", (a: Side, b: Side) => (!a.condition || !b.condition) && !rawAndSlab(a, b)],
+    [() => "", (a: Side, b: Side) => !rawAndSlab(a, b)],
+  ] as [(s: Side) => string, (a: Side, b: Side) => boolean][]) {
+    pass((s) => `${exact(s)}|${cond(s)}`, fits);
+    // The file has no set or no number, and they filled it in here (or the other way round).
+    pass((s) => `${s.is[0]}|${cond(s)}`, (a, b) => same(a, b) && fits(a, b));
+    // The app calls the card, its set or its number something else now. A new name and another condition at once is another card.
+    const agrees = (a: Side, b: Side) => renamed(a, b) && fits(a, b) && !differ(a.condition, b.condition);
+    pass((s) => `${s.is[0]}|${cond(s)}`, agrees, true);
+    pass((s) => (s.is[2] ? `${s.is[2]}|${cond(s)}` : null), agrees, true);
+    pass(cond, agrees, true);
+    // One card in the file and one card here, by the platform's own id for it: then it is that card, whatever it is called now.
+    if (single) pass(cond, fits);
+  }
+  return out;
+}
 
 /** The same cards, each under the key of the row it belongs to. A card with no row yet gets a key nobody else has. */
 export function matchImport<T extends Entry>(owned: ReadonlyMap<string, OwnedRow>, cards: readonly T[]): T[] {
@@ -55,31 +173,22 @@ export function matchImport<T extends Entry>(owned: ReadonlyMap<string, OwnedRow
 
   const out = [...cards];
   for (const [base, g] of groups) {
-    // One entry and at most the row of that name: nothing to tell apart, and a card that was renamed in the app stays itself.
-    if (g.cards.length === 1 && (g.rows.length === 0 || (g.rows.length === 1 && g.rows[0].dedupe_key === cards[g.cards[0]].dedupe_key))) continue;
-    let left = g.cards;
-    let free = g.rows;
-    for (const agree of AGREE) {
-      if (!left.length || !free.length) break;
-      const by = new Map<string, OwnedRow[]>();
-      for (const r of [...free].reverse()) { const k = agree(r); const at = by.get(k); if (at) at.push(r); else by.set(k, [r]); }
-      const used = new Set<OwnedRow>();
-      left = left.filter((i) => {
-        const row = by.get(agree(cards[i]))?.pop();
-        if (!row) return true;
-        used.add(row);
-        out[i] = { ...cards[i], dedupe_key: row.dedupe_key };
-        return false;
-      });
-      free = free.filter((r) => !used.has(r));
-    }
+    if (!g.rows.length && g.cards.length === 1) continue;
+    const entries = g.cards.map((i) => sideOf(cards[i], i, null));
+    const rows = g.rows.map((r) => sideOf(r, -1, r));
+    // One entry and only the row of that very key: a card that was renamed or regraded in the app stays itself, unless that row was sold.
+    if (entries.length === 1 && rows.length === 1 && entries[0].key === rows[0].key && !(rows[0].gone && anotherCopy(entries[0], rows[0]))) continue;
+    const found = pairUp(entries, rows);
     const taken = new Set(g.rows.map((r) => r.dedupe_key));
     let n = 1;
-    for (const i of left) {
-      let key = cards[i].dedupe_key;
-      while (taken.has(key)) key = n++ === 1 ? base : `${base}#${n - 1}`;
-      taken.add(key);
-      out[i] = { ...cards[i], dedupe_key: key };
+    for (const { i } of entries) {
+      let key = found.get(i)?.dedupe_key;
+      if (key === undefined) {
+        key = cards[i].dedupe_key;
+        while (taken.has(key)) key = n++ === 1 ? base : `${base}#${n - 1}`;
+        taken.add(key);
+      }
+      if (key !== cards[i].dedupe_key) out[i] = { ...cards[i], dedupe_key: key };
     }
   }
   return out;

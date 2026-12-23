@@ -103,9 +103,15 @@ export function traitsOf(c: TasteCard): Traits {
 
 /** The same card in another case, whatever its grade: nobody wants to be asked about it twice. */
 export function sameDesign(c: TasteCard): string {
-  return `${norm(c.name)}|${setKey(c.set_name)}|${norm(c.card_number)}`;
+  let k = designs.get(c);
+  if (k === undefined) designs.set(c, (k = `${norm(c.name)}|${setKey(c.set_name)}|${norm(c.card_number)}`));
+  return k;
 }
+const designs = new WeakMap<TasteCard, string>();
 /** A box, a pack or a pile of commons: nothing to fall for on sight, and no character or player. */
 export function isProduct(c: TasteCard): boolean {
-  return isSealed(c as unknown as PriceableCard) || /\b(bulk|lot|binder|complete set)\b/i.test(c.name);
+  let is = products.get(c);
+  if (is === undefined) products.set(c, (is = isSealed(c as unknown as PriceableCard) || /\b(bulk|lot|binder|complete set)\b/i.test(c.name)));
+  return is;
 }
+const products = new WeakMap<TasteCard, boolean>();

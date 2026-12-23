@@ -31,7 +31,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const found = load(slug, showCardId);
   if (!found) return { title: "Card not found" };
   const story = getStories([found.entry.id]).get(found.entry.id);
-  return { title: `${cardTitle(found.entry)} on the PC trail`, description: story ? `“${story}” ${found.entry.vendor_name}, at ${found.show.name}.` : `From the collection of ${found.entry.vendor_name}, at ${found.show.name}. Not for sale: go and see it.` };
+  return { title: `${cardTitle(found.entry)} just to see`, description: story ? `“${story}” ${found.entry.vendor_name}, at ${found.show.name}.` : `From the collection of ${found.entry.vendor_name}, at ${found.show.name}. Not for sale: go and see it.` };
 }
 
 /** What came of a scan (see src/app/stamp). Anything else in the address is ignored. */
@@ -75,7 +75,7 @@ export default async function ExhibitPage({ params, searchParams }: Props) {
         <div className="spotlight absolute inset-0" />
         <div className="page-x relative pt-4 pb-8 md:pb-14">
           <div className="flex items-center justify-between gap-3">
-            <Link href={`${base}/trail`} className={link}><span aria-hidden="true" className="mr-1.5">←</span>The PC trail</Link>
+            <Link href={`${base}/trail`} className={link}><span aria-hidden="true" className="mr-1.5">←</span>Cards just to see</Link>
             <p className="type-number text-lg text-on-felt-muted">{exhibit.number} of {exhibits.length}</p>
           </div>
           <WaitingStamps signedIn={Boolean(user)} here={`${base}/trail/${exhibit.show_card_id}`} />
@@ -88,7 +88,7 @@ export default async function ExhibitPage({ params, searchParams }: Props) {
               <Stamp card={stamp} postmark={postmark(stamp)} landing className="mx-auto max-w-60" />
               <p className="type-display mt-6 text-3xl">You stood in front of it</p>
               <p className="mt-2 text-lg">
-                {finished ? <>That was the last one. You have seen every card on the trail.</> : <>{stamps.length} of {total} on this trail.</>}
+                {finished ? <>That was the last one. You have seen every one of them.</> : <>{stamps.length} of {total} at this show.</>}
               </p>
               <div className="mt-5 flex flex-wrap justify-center gap-3">
                 {!finished && next && <Button href={`${base}/trail/${next.show_card_id}`} size="lg">Next: {next.name}{next.booth && `, ${next.booth}`}</Button>}
@@ -140,7 +140,7 @@ export default async function ExhibitPage({ params, searchParams }: Props) {
                 </p>
               </div>
             </div>
-            {mine && <Button href={closed ? `/my-shows/${show.slug}/stamp` : `/my-shows/${show.slug}/stamp/${exhibit.show_card_id}`} block className="mt-4">{closed ? "Your cards on the trail" : "Show its code"}</Button>}
+            {mine && <Button href={closed ? `/my-shows/${show.slug}/stamp` : `/my-shows/${show.slug}/stamp/${exhibit.show_card_id}`} block className="mt-4">{closed ? "Your cards just to see" : "Show its code"}</Button>}
             {!stamp && !mine && !closed && <CodeForm target={{ showCardId: exhibit.show_card_id }} label="The code on their screen" className="mt-5" />}
           </section>
         )}

@@ -1,9 +1,11 @@
 import { getDb } from "@/lib/db";
 import type { Card, CardLocation, Reservation, ReservationStatus, ShowCardStatus } from "@/lib/types";
+import { backAtTable } from "./away-end";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { settleLoops } from "./loop-settle";
 import { assertLoose } from "./lot-guard";
 import { applyShowCardStatus, chunks, cleanIds, nowIso, placeholders, tx } from "./util";
+import { assertActive, assertReach } from "./standing";
 
 /**
  * A reservation joined with its card, show and both parties.
@@ -80,15 +82,17 @@ function release(showCardId: number): void {
  * reservation on the card, that one is returned with its note and eta updated instead of creating a second.
  */
 export function requestReservation(userId: number, showCardId: number, note = "", eta = ""): ReservationView {
+  assertActive(userId);
   const db = getDb();
   const sc = db
     .prepare(
       `SELECT sc.status AS status, sv.user_id AS vendor_id FROM show_cards sc
-       JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE sc.id = ?`,
+       JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE sc.id = ? AND sv.removed_at = ''`,
     )
     .get(showCardId) as { status: ShowCardStatus; vendor_id: number } | undefined;
   if (!sc) throw new NotFoundError("That card is not in a case");
   if (sc.vendor_id === userId) throw new NotAllowedError("You cannot reserve your own card");
+  assertReach(userId, sc.vendor_id);
   if (sc.status === "sold" || sc.status === "traded") throw new ValidationError("That card is no longer available");
   assertLoose([showCardId]);
   const open = db
@@ -106,10 +110,12 @@ export function requestReservation(userId: number, showCardId: number, note = ""
 
 /** Vendor only. pending -> confirmed; the show card becomes 'reserved'. */
 export function confirmReservation(userId: number, reservationId: number): ReservationView {
+  assertActive(userId);
   return tx(() => {
     const r = load(reservationId);
     if (r.vendor_id !== userId) throw new NotAllowedError("Only the vendor can confirm a reservation");
     if (r.status !== "pending") throw new ValidationError(`A ${r.status} reservation cannot be confirmed`);
+    assertReach(userId, r.requester_id);
     if (r.show_card_status === "sold" || r.show_card_status === "traded") {
       throw new ValidationError("That card is already sold or traded");
     }
@@ -153,8 +159,10 @@ export function completeReservation(
     assertLoose([r.show_card_id], true);
     setReservationStatus(reservationId, "completed");
     getDb().prepare("UPDATE reservations SET outcome = ? WHERE id = ?").run(outcome, reservationId);
-    if (outcome === "available") release(r.show_card_id);
-    else {
+    if (outcome === "available") {
+      release(r.show_card_id);
+      backAtTable(r.show_card_id); // they came by, so the vendor is there
+    } else {
       // This reservation is the buyer; any other hold on the card is declined.
       applyShowCardStatus(r.show_card_id, outcome, { exceptReservationId: reservationId, confirmedTo: "declined" });
     }

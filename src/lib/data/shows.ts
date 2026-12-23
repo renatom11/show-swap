@@ -3,6 +3,7 @@ import type { Show } from "@/lib/types";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { DEFAULT_TIMEZONE, isValidTimeZone, type Clock } from "@/lib/format";
 import { showTodaySql } from "./util";
+import { assertActive } from "./standing";
 
 export interface ShowStats { vendor_count: number; card_count: number }
 export type ShowWithStats = Show & ShowStats;
@@ -20,8 +21,8 @@ export interface ShowInput {
 }
 
 const STATS_COLS = `
-  (SELECT COUNT(*) FROM show_vendors sv WHERE sv.show_id = s.id) AS vendor_count,
-  (SELECT COUNT(*) FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE sv.show_id = s.id) AS card_count`;
+  (SELECT COUNT(*) FROM show_vendors sv WHERE sv.show_id = s.id AND sv.removed_at = '') AS vendor_count,
+  (SELECT COUNT(*) FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE sv.show_id = s.id AND sv.removed_at = '') AS card_count`;
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -61,6 +62,7 @@ function validTimezone(tz: string | undefined, fallback: string): string {
 
 /** Any signed-in user can opt a show in; they become its organizer. Slug is generated from the name and made unique. */
 export function createShow(userId: number, input: ShowInput): Show {
+  assertActive(userId);
   const name = (input.name ?? "").trim();
   if (!name) throw new ValidationError("Show name is required");
   const starts_on = (input.starts_on ?? "").trim();
@@ -81,6 +83,7 @@ export function createShow(userId: number, input: ShowInput): Show {
 
 /** Organizer only. The slug never changes. */
 export function updateShow(userId: number, showId: number, patch: Partial<ShowInput>): Show {
+  assertActive(userId);
   const show = getShow(showId);
   if (!show) throw new NotFoundError("Show not found");
   if (show.organizer_id !== userId) throw new NotAllowedError("Only the organizer can edit this show");
@@ -117,7 +120,8 @@ export interface ListShowsOptions {
 }
 
 export function listShows(opts: ListShowsOptions = {}): ShowWithStats[] {
-  const where: string[] = [];
+  // A show that the site's owner took down is on no page, as if it were not there (./desk).
+  const where: string[] = ["s.removed_at = ''"];
   const params: (string | number)[] = [];
   if (opts.upcoming !== undefined) {
     const today = showTodaySql(opts.today);
@@ -127,23 +131,23 @@ export function listShows(opts: ListShowsOptions = {}): ShowWithStats[] {
   if (opts.organizerId !== undefined) { where.push("s.organizer_id = ?"); params.push(opts.organizerId); }
   const order = opts.upcoming === false ? "s.starts_on DESC, s.id DESC" : "s.starts_on ASC, s.id ASC";
   return getDb()
-    .prepare(`SELECT s.*, ${STATS_COLS} FROM shows s ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY ${order}`)
+    .prepare(`SELECT s.*, ${STATS_COLS} FROM shows s WHERE ${where.join(" AND ")} ORDER BY ${order}`)
     .all(...params) as ShowWithStats[];
 }
 
 export function getShowBySlug(slug: string): ShowWithStats | null {
-  return (getDb().prepare(`SELECT s.*, ${STATS_COLS} FROM shows s WHERE s.slug = ?`).get(slug) as ShowWithStats | undefined) ?? null;
+  return (getDb().prepare(`SELECT s.*, ${STATS_COLS} FROM shows s WHERE s.slug = ? AND s.removed_at = ''`).get(slug) as ShowWithStats | undefined) ?? null;
 }
 
 export function getShow(showId: number): Show | null {
-  return (getDb().prepare("SELECT * FROM shows WHERE id = ?").get(showId) as Show | undefined) ?? null;
+  return (getDb().prepare("SELECT * FROM shows WHERE id = ? AND removed_at = ''").get(showId) as Show | undefined) ?? null;
 }
 
 export function getShowStats(showId: number): ShowStats {
   return getDb()
     .prepare(
-      `SELECT (SELECT COUNT(*) FROM show_vendors sv WHERE sv.show_id = @id) AS vendor_count,
-              (SELECT COUNT(*) FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE sv.show_id = @id) AS card_count`,
+      `SELECT (SELECT COUNT(*) FROM show_vendors sv WHERE sv.show_id = @id AND sv.removed_at = '') AS vendor_count,
+              (SELECT COUNT(*) FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE sv.show_id = @id AND sv.removed_at = '') AS card_count`,
     )
     .get({ id: showId }) as ShowStats;
 }

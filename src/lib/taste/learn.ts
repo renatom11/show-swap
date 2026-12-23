@@ -42,37 +42,97 @@ export function interestsOf(c: TasteCard): Interest[] {
     t[a].flatMap((x) => (b ? t[b].map((y) => ({ key: `${x.key}+${y.key}`, traits: [x, y], kind })) : [{ key: x.key, traits: [x], kind }])));
 }
 
+/** Interests in the order in which they stand for others that cover the same cards: the simpler, more usual one first. */
+const RANK = new Map(KINDS.map(([kind], i) => [kind, i]));
+const simplest = (a: Interest, b: Interest) => a.traits.length - b.traits.length || RANK.get(a.kind)! - RANK.get(b.kind)! || (a.key < b.key ? -1 : 1);
+
+/** An interest and the cards it covers: how many, and two hashes of which ones, enough to tell whether two cover the same. */
+interface Found { interest: Interest; count: number; a: number; b: number }
+const cover = (f: Found, at: number) => {
+  f.count++;
+  f.a = (Math.imul(f.a, 31) + at + 1) | 0;
+  f.b = Math.imul(f.b ^ (at + 1), 0x01000193);
+};
+/** Those that cover more than one card, one for each set of cards. `list` in the order of `simplest`. */
+function distinct(list: readonly Found[]): Found[] {
+  const seen = new Set<string>();
+  return list.filter((f) => { const k = `${f.count}:${f.a}:${f.b}`; return f.count > 1 && !seen.has(k) && Boolean(seen.add(k)); });
+}
+
+/** What the cards of a room have in common. Made once, it serves any number of learners; the cards themselves may not change. */
+export interface CardIndex {
+  /** How many cards the interests were found in. */
+  size: number;
+  byId: Map<number, TasteCard>;
+  found: Found[];
+  numbers: Map<string, number>;
+  /** Card -> its interests, as numbers in `found`. */
+  on: Map<TasteCard, Int32Array>;
+  inOrder: Found[];
+  kept: Found[];
+}
+/** `others`: cards that will be asked about but do not count, such as sold ones. */
+export function indexCards(cards: readonly TasteCard[], others: readonly TasteCard[] = []): CardIndex {
+  const found: Found[] = [], numbers = new Map<string, number>(), on = new Map<TasteCard, Int32Array>();
+  cards.forEach((c, at) => {
+    on.set(c, Int32Array.from(interestsOf(c), (interest) => {
+      let n = numbers.get(interest.key);
+      if (n === undefined) { numbers.set(interest.key, (n = found.length)); found.push({ interest, count: 0, a: 7, b: 0x811c9dc5 | 0 }); }
+      cover(found[n], at);
+      return n;
+    }));
+  });
+  for (const c of others) on.set(c, Int32Array.from(interestsOf(c).flatMap((i) => numbers.get(i.key) ?? [])));
+  const inOrder = [...found].sort((a, b) => simplest(a.interest, b.interest));
+  return { size: cards.length, byId: new Map(cards.map((c) => [c.id, c])), found, numbers, on, inOrder, kept: distinct(inOrder) };
+}
+
 export class Learner {
   readonly interests: Interest[] = [];
   private readonly index = new Map<string, number>();
   private readonly covers = new Map<TasteCard, number[]>();
+  private readonly room: CardIndex;
+  /** Number in the room's index -> number here, -1 when it was not kept. */
+  private readonly mine: Int32Array;
   /** joint[i * n + j]: they are into i and j. The diagonal: into i and nothing else. Symmetric; each pair is stored twice. */
   private readonly joint: Float64Array;
   private none = NOTHING;
   readonly answers: Answer[] = [];
 
   /** `cards`: what the interests are made from. Answers about cards that are not among them are welcome (from another show). */
-  constructor(cards: readonly TasteCard[], answers: readonly Answer[] = []) {
-    const all = [...new Map([...cards, ...answers.map((a) => a.card)].map((c) => [c.id, c])).values()];
-    const found = new Map<string, { interest: Interest; cards: number[] }>();
-    all.forEach((c, at) => {
-      for (const i of interestsOf(c)) {
-        const have = found.get(i.key);
-        if (have) have.cards.push(at);
-        else found.set(i.key, { interest: i, cards: [at] });
-      }
+  constructor(cards: readonly TasteCard[] | CardIndex, answers: readonly Answer[] = []) {
+    // Somebody's answer stands for the card as they saw it.
+    const room = (this.room = "found" in cards ? cards : indexCards([...new Map([...cards, ...answers.map((a) => a.card)].map((c) => [c.id, c])).values()]));
+    const extra = [...new Map(answers.map((a) => [a.card.id, a.card])).values()].filter((c) => {
+      const have = room.byId.get(c.id);
+      return !have || (have !== c && sameDesign(have) !== sameDesign(c));
     });
-    // Two that cover the same cards cannot be told apart: the simpler, more usual one stands for both.
-    const rank = new Map(KINDS.map(([kind], i) => [kind, i]));
-    const plain = [...found.values()].filter((f) => f.cards.length > 1)
-      .sort((a, b) => a.interest.traits.length - b.interest.traits.length || rank.get(a.interest.kind)! - rank.get(b.interest.kind)! || (a.interest.key < b.interest.key ? -1 : 1));
-    const seen = new Set<string>();
-    let kept = plain.filter((f) => { const k = f.cards.join(); return !seen.has(k) && Boolean(seen.add(k)); });
+    const total = room.size + extra.length;
+    let kept = room.kept;
+    const extraOn: string[][] = [];
+    if (extra.length) {
+      // The room is shared: what these cards add to it is written on copies.
+      const more = new Map<string, Found>();
+      extra.forEach((c, i) => {
+        extraOn.push(interestsOf(c).map((interest) => {
+          let f = more.get(interest.key);
+          if (!f) {
+            const n = room.numbers.get(interest.key);
+            more.set(interest.key, (f = n === undefined ? { interest, count: 0, a: 7, b: 0x811c9dc5 | 0 } : { ...room.found[n] }));
+          }
+          cover(f, room.size + i);
+          return interest.key;
+        }));
+      });
+      const all = room.inOrder.map((f) => more.get(f.interest.key) ?? f);
+      for (const f of more.values()) if (!room.numbers.has(f.interest.key)) all.push(f);
+      kept = distinct(all.sort((a, b) => simplest(a.interest, b.interest)));
+    }
     // What many cards share is likelier to be what somebody came for, but not in proportion.
     const share = new Map<string, number>();
-    for (const f of kept) share.set(f.interest.kind, (share.get(f.interest.kind) ?? 0) + Math.sqrt(f.cards.length));
+    for (const f of kept) share.set(f.interest.kind, (share.get(f.interest.kind) ?? 0) + Math.sqrt(f.count));
     const weight = new Map(KINDS);
-    const prior = (f: (typeof kept)[number]) => (weight.get(f.interest.kind)! * Math.sqrt(f.cards.length)) / share.get(f.interest.kind)!;
+    const prior = (f: (typeof kept)[number]) => (weight.get(f.interest.kind)! * Math.sqrt(f.count)) / share.get(f.interest.kind)!;
     if (kept.length > MAX_INTERESTS) {
       const yes = new Set(answers.filter((a) => a.liked).flatMap((a) => interestsOf(a.card).map((i) => i.key)));
       const order = kept.map((f) => ({ f, p: prior(f) + (yes.has(f.interest.key) ? 100 : 0) })).sort((a, b) => b.p - a.p || (a.f.interest.key < b.f.interest.key ? -1 : 1));
@@ -83,17 +143,19 @@ export class Learner {
     const n = kept.length;
     const p = kept.map(prior);
     const shared = new Uint32Array(n * n);
-    const on: number[][] = all.map(() => []);
-    kept.forEach((f, i) => { for (const at of f.cards) on[at].push(i); });
-    for (const list of on) for (const i of list) for (const j of list) shared[i * n + j]++;
+    this.mine = new Int32Array(room.found.length).fill(-1);
+    kept.forEach((f, i) => { const at = room.numbers.get(f.interest.key); if (at !== undefined) this.mine[at] = i; });
+    const together = (list: number[]) => { for (const i of list) for (const j of list) shared[i * n + j]++; };
+    for (const c of room.byId.values()) together(this.on(c));
+    for (const keys of extraOn) together(keys.flatMap((k) => this.index.get(k) ?? []));
     this.joint = new Float64Array(n * n);
     const single = p.reduce((a, b) => a + b, 0) || 1;
     let pairs = 0;
     // "Charizard and vintage Charizard" is one thing, not two.
     // "Graded cards and raw cards" is everybody.
     const two = (i: number, j: number) => {
-      const a = kept[i].cards.length, b = kept[j].cards.length, both = shared[i * n + j];
-      return both === Math.min(a, b) || (a + b - both > all.length * 0.9 && all.length > 10) ? 0 : p[i] * p[j];
+      const a = kept[i].count, b = kept[j].count, both = shared[i * n + j];
+      return both === Math.min(a, b) || (a + b - both > total * 0.9 && total > 10) ? 0 : p[i] * p[j];
     };
     for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) pairs += two(i, j);
     for (let i = 0; i < n; i++) {
@@ -107,7 +169,11 @@ export class Learner {
   private on(c: TasteCard): number[] {
     let have = this.covers.get(c);
     if (!have) {
-      have = interestsOf(c).flatMap((i) => this.index.get(i.key) ?? []);
+      const known = this.room.on.get(c);
+      if (known) {
+        have = [];
+        for (const at of known) if (this.mine[at] >= 0) have.push(this.mine[at]);
+      } else have = interestsOf(c).flatMap((i) => this.index.get(i.key) ?? []);
       this.covers.set(c, have);
     }
     return have;
@@ -219,7 +285,8 @@ export function dealDeck<T extends TasteCard & { image_url?: string }>(cards: re
   const piles = new Map<string, T[]>();
   for (const c of all) {
     const t = traitsOf(c), k = `${t.cat[0]?.key}|${t.era[0]?.key}`;
-    piles.set(k, [...(piles.get(k) ?? []), c]);
+    const pile = piles.get(k);
+    if (pile) pile.push(c); else piles.set(k, [c]);
   }
   const order = [...piles.values()].map((p) => p.sort((a, b) => worth(b) - worth(a) || a.id - b.id)).sort((a, b) => b.length - a.length || a[0].id - b[0].id);
   const out: T[] = [];

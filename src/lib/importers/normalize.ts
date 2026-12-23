@@ -7,6 +7,8 @@ export function clean(value: unknown): string {
   let s = value == null ? "" : String(value).replace(/\u00a0/g, " ").trim();
   const guarded = /^="(.*)"$/.exec(s);
   if (guarded) s = guarded[1].trim();
+  // The ' that keeps a spreadsheet app from running a text as a formula (ours: src/lib/data/cards-csv.ts).
+  if (/^'[=+\-@]/.test(s)) s = s.slice(1);
   return /^(n\/a|null|undefined|-+|—)$/i.test(s) ? "" : s;
 }
 

@@ -15,11 +15,11 @@ import { assertOwnsCards } from "./cards";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { EVEN_SHARE, findLoops, parseLoopKey, passKey, scoreLoop, share, type FoundLoop, type LoopCard } from "./loop-find";
 import {
-  HELD_ELSEWHERE, endLoop, loopHref, loopLegs, settleLoop, settleLoops, settleLoopsAt, settleLoopsOf, showById,
+  HELD_ELSEWHERE, endLoop, loopHref, loopLegs, settleLoop, settleLoops, settleLoopsAt, settleLoopsOf, showById, tradeName,
   type LegRow, type LoopRow, type LoopStatus,
 } from "./loop-settle";
 import { marketValues, type MarketValue } from "./market";
-import { notify } from "./notifications";
+import { notify, rowKey } from "./notifications";
 import { completeReservation, confirmReservation, getMyOpenReservation, requestReservation } from "./reservations";
 import { getShow } from "./shows";
 import { unavailableCollectionCards } from "./trades";
@@ -29,6 +29,7 @@ import { doorsNow, getShowHours } from "./hours";
 import { IN_LOT } from "./lot-guard";
 import { minuteAt } from "./walk";
 import { wantMatcher } from "./want-match";
+import { apartCheck, assertActive, closedTo } from "./standing";
 
 /** Cards an attendee can mark for one show. */
 export const MAX_LOOP_OFFERS = 100;
@@ -89,13 +90,13 @@ function loadPool(show: Show, viewer: number, at?: Clock): Pool {
   const db = getDb();
   const today = showToday(show.timezone, at);
   const vendors = new Set(
-    (db.prepare("SELECT user_id AS id FROM show_vendors WHERE show_id = ? AND user_id NOT IN (SELECT user_id FROM loop_optouts WHERE show_id = ?)").all(show.id, show.id) as { id: number }[]).map((r) => r.id),
+    (db.prepare("SELECT user_id AS id FROM show_vendors WHERE show_id = ? AND removed_at = '' AND user_id NOT IN (SELECT user_id FROM loop_optouts WHERE show_id = ?)").all(show.id, show.id) as { id: number }[]).map((r) => r.id),
   );
   const fromCases = db
     .prepare(
       `SELECT ${CARD_COLUMNS}, sc.id AS show_card_id
        FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id JOIN cards c ON c.id = sc.card_id JOIN card_search t ON t.card_id = c.id
-       WHERE sv.show_id = ? AND sc.status = 'available' AND sc.location <> 'off_site' AND c.intent IN ('for_trade','sale_or_trade')
+       WHERE sv.show_id = ? AND sv.removed_at = '' AND sc.status = 'available' AND sc.location <> 'off_site' AND c.intent IN ('for_trade','sale_or_trade')
          AND NOT (${HELD_ELSEWHERE}) AND NOT ${IN_LOT} ORDER BY c.id`,
     )
     .all(show.id, today) as LoopCard[];
@@ -127,6 +128,10 @@ function loadPool(show: Show, viewer: number, at?: Clock): Pool {
       .all(viewer, MAX_ASKED) as { id: number }[]).map((r) => r.id),
   );
   const cards = [...fromCases.filter((c) => vendors.has(c.owner_id)), ...marked].filter((c) => !taken.has(c.card_id) && !busy.has(c.owner_id));
+  // Paused people, and whoever the viewer blocked or was blocked by. Pairs among the others are looked at in search().
+  const closed = closedTo(viewer);
+  if (closed.has(viewer)) cards.length = 0;
+  else if (closed.size) cards.splice(0, cards.length, ...cards.filter((c) => !closed.has(c.owner_id)));
   const people = new Set(cards.map((c) => c.owner_id)).add(viewer);
   const wants = (
     db
@@ -147,7 +152,9 @@ function loadPool(show: Show, viewer: number, at?: Clock): Pool {
 }
 
 function search(pool: Pool, viewer: number, gives: readonly LoopCard[], limit?: number): FoundLoop[] {
-  return findLoops({ viewer, gives, pool: pool.cards, wants: pool.wants, vendors: pool.vendors, passes: pool.passes, hidden: pool.hidden, values: marketValues, limit });
+  const apart = apartCheck();
+  return findLoops({ viewer, gives, pool: pool.cards, wants: pool.wants, vendors: pool.vendors, passes: pool.passes, hidden: pool.hidden, values: marketValues, limit })
+    .filter((l) => !apart(l.cards.map((c) => c.owner_id)));
 }
 
 // ---- Showing a loop to one of its people ----
@@ -418,6 +425,7 @@ function openShow(showId: number, at?: Clock): Show {
  * A card promised in an agreed loop stays marked: calling that loop off is a decision of its own.
  */
 export function saveLoopOffers(userId: number, showId: number, cardIds: readonly number[], at?: Clock): number {
+  assertActive(userId);
   openShow(showId, at);
   if (getRegistration(userId, showId)) throw new NotAllowedError("You have a case at this show. The cards marked for trade in it take part");
   const ids = assertOwnsCards(userId, cardIds);
@@ -451,6 +459,7 @@ export function saveLoopOffers(userId: number, showId: number, cardIds: readonly
 
 /** Vendor: leave me out of loops at this show, or back in. Being left out ends loops that nobody has finished agreeing on. */
 export function setLoopsPaused(userId: number, showId: number, paused: boolean): void {
+  assertActive(userId);
   if (!getRegistration(userId, showId)) throw new NotAllowedError("You are not a vendor at this show");
   const db = getDb();
   if (!paused) return void db.prepare("DELETE FROM loop_optouts WHERE user_id = ? AND show_id = ?").run(userId, showId);
@@ -472,12 +481,12 @@ export function setLoopsPaused(userId: number, showId: number, paused: boolean):
 export class LoopGoneError extends ValidationError {}
 
 /** The same whoever it was, and it does not say that it was anybody. */
-const declinedText = (l: LoopRow) => `A trade loop at ${showById(l.show_id).name} did not come together. Nothing was held.`;
+const declinedText = (l: LoopRow) => `A ${tradeName(l.size)} at ${showById(l.show_id).name} did not come together. Nothing was held.`;
 const sizeWord = (n: number) => (n === 2 ? "A straight swap" : "A three-way trade");
 
 function loadLoop(userId: number, loopId: number): LoopRow {
   const l = getDb().prepare("SELECT l.* FROM loops l JOIN loop_legs g ON g.loop_id = l.id WHERE l.id = ? AND g.giver_id = ?").get(loopId, userId) as LoopRow | undefined;
-  if (!l) throw new NotFoundError("Trade loop not found");
+  if (!l) throw new NotFoundError("Trade not found");
   return l;
 }
 const reload = (id: number) => getDb().prepare("SELECT * FROM loops WHERE id = ?").get(id) as LoopRow;
@@ -501,7 +510,7 @@ function checkKey(show: Show, userId: number, key: string, at?: Clock): LoopCard
   const cards = ids.flatMap((id) => pool.cards.find((c) => c.card_id === id) ?? []);
   const owners = new Set(cards.map((c) => c.owner_id));
   if (cards.length !== ids.length || owners.size !== ids.length || !owners.has(userId)) throw gone;
-  if (!cards.some((c) => c.show_card_id !== null) || pool.hidden.has(key)) throw gone;
+  if (!cards.some((c) => c.show_card_id !== null) || pool.hidden.has(key) || apartCheck()([...owners])) throw gone;
   const values = marketValues(ids);
   if (scoreLoop(ids.map((id) => values[id]?.cents ?? null)) <= 0) throw gone;
   cards.forEach((c, i) => {
@@ -518,6 +527,7 @@ function checkKey(show: Show, userId: number, key: string, at?: Clock): LoopCard
  * loop a moment ago, this is an answer to theirs.
  */
 export function joinLoop(userId: number, showId: number, key: string, at?: Clock): LoopView {
+  assertActive(userId);
   const show = openShow(showId, at);
   return tx(() => {
     const db = getDb();
@@ -550,7 +560,7 @@ export function joinLoop(userId: number, showId: number, key: string, at?: Clock
     cards.forEach((c, i) => {
       if (c.owner_id === userId) return;
       notify(c.owner_id, {
-        kind: "loop", dedupeKey: `loop:${id}:ask`, href: loopHref(show, id),
+        kind: "loop", dedupeKey: `loop:${rowKey(loop)}:ask`, href: loopHref(show, id),
         text: `${sizeWord(cards.length)} at ${show.name} needs your yes: you give your ${full[i].name} and get ${full[(i + cards.length - 1) % cards.length].name}. Answer by ${whenText(showToday(show.timezone, until), minuteAt(show, until), today)}.`,
       });
     });
@@ -560,6 +570,7 @@ export function joinLoop(userId: number, showId: number, key: string, at?: Clock
 
 /** Say yes to a loop somebody else started. The last yes holds the cards. Saying it twice changes nothing. */
 export function acceptLoop(userId: number, loopId: number, at?: Clock): LoopView {
+  assertActive(userId);
   loadLoop(userId, loopId);
   return tx(() => answerYes(userId, loopId, at));
 }
@@ -619,7 +630,7 @@ function agree(loop: LoopRow, last: number, at?: Clock): void {
   for (const g of legs) {
     if (!g.from_case) continue;
     // An open request of theirs is used as it is, with its time and note.
-    const open = getMyOpenReservation(g.receiver_id, g.show_card_id!) ?? requestReservation(g.receiver_id, g.show_card_id!, "Agreed trade loop. See Trade loops on the show page.");
+    const open = getMyOpenReservation(g.receiver_id, g.show_card_id!) ?? requestReservation(g.receiver_id, g.show_card_id!, `Agreed ${tradeName(legs.length)}. See “Three-way trades” on the show page.`);
     const wasConfirmed = open.status === "confirmed";
     if (!wasConfirmed) confirmReservation(g.giver_id, open.id);
     link.run(open.id, wasConfirmed ? 0 : 1, loop.id, g.pos);
@@ -637,7 +648,7 @@ function agree(loop: LoopRow, last: number, at?: Clock): void {
     const place = meetAt(g.giver_id, host?.id ?? null, when);
     const where = !place ? "" : place.me ? ` They come to your table at ${when}.` : ` Meet at ${place.booth ? `booth ${place.booth}, ` : ""}${place.vendor_name}, ${when}.`;
     notify(g.giver_id, {
-      kind: "loop", dedupeKey: `loop:${loop.id}:agreed`, href: loopHref(show, loop.id),
+      kind: "loop", dedupeKey: `loop:${rowKey(loop)}:agreed`, href: loopHref(show, loop.id),
       text: `Everyone is in for the trade at ${show.name}.${where} Bring your ${g.title}; you leave with ${gets.title}.`,
     });
   }
@@ -674,7 +685,7 @@ export function leaveLoop(userId: number, loopId: number, at?: Clock): LoopView 
       getDb().prepare("UPDATE loop_legs SET answer = 'no' WHERE loop_id = ? AND giver_id = ?").run(loopId, userId);
       const { name } = getDb().prepare("SELECT name FROM users WHERE id = ?").get(userId) as { name: string };
       if (loop.status === "open") endLoop(loop, legs, "declined", declinedText(loop), userId);
-      else endLoop(loop, legs, "cancelled", `${name} called off your trade loop at ${showById(loop.show_id).name}.`, userId);
+      else endLoop(loop, legs, "cancelled", `${name} called off your ${tradeName(loop.size)} at ${showById(loop.show_id).name}.`, userId);
     } else if (loop.status === "done") throw new ValidationError("That trade is already done");
     return toView(reload(loopId), userId, at);
   });
@@ -710,8 +721,8 @@ export function finishLoop(userId: number, loopId: number, at?: Clock): LoopView
       if (g.giver_id === userId) continue;
       const gets = before.find((o) => o.receiver_id === g.giver_id)!;
       notify(g.giver_id, {
-        kind: "loop", dedupeKey: `loop:${loopId}:done`, href: g.from_case || g.card_id === null ? loopHref(show, loopId) : `/cards/${g.card_id}`,
-        text: `Trade loop done: you got ${gets.title}.${g.from_case ? ` Your ${g.title} is marked traded.` : ` Your ${g.title} is still listed in My cards until they add it to theirs or you remove it.`}`,
+        kind: "loop", dedupeKey: `loop:${rowKey(loop)}:done`, href: g.from_case || g.card_id === null ? loopHref(show, loopId) : `/cards/${g.card_id}`,
+        text: `Trade done: you got ${gets.title}.${g.from_case ? ` Your ${g.title} is marked traded.` : ` Your ${g.title} is still listed in My cards until they add it to theirs or you remove it.`}`,
       });
     }
     return toView(reload(loopId), userId, at);
@@ -744,7 +755,7 @@ export function alertNewLoops(ownerId: number, showId: number, cardIds: readonly
         if (told.has(c.owner_id)) return;
         told.add(c.owner_id);
         sent += Number(notify(c.owner_id, {
-          kind: "loop", href: `/shows/${show.slug}/loops`, dedupeKey: `loop-new:${showId}:${showToday(show.timezone, at)}`,
+          kind: "loop", href: `/shows/${show.slug}/loops`, dedupeKey: `loop-new:${rowKey(show)}:${showToday(show.timezone, at)}`,
           text: `${sizeWord(l.cards.length)} has opened up for you at ${show.name}: you give your ${names[i]}, you get ${names[(i + names.length - 1) % names.length]}. See if you like it.`,
         }));
       });
@@ -768,6 +779,7 @@ export interface LoopStop {
   give: string;
   get: string;
   others: string[];
+  size: number;
   day: string;
   minute: number;
 }
@@ -787,7 +799,7 @@ export function loopStops(userId: number, showId: number): LoopStop[] {
     if (!host || !table?.show_card_id || !gets || !mine || l.meet_minute === null) return [];
     return [{
       id: l.id, since: l.updated_at, host_card: table.show_card_id, host_name: names.get(host.id)!, gets_card: gets.show_card_id,
-      give: mine.title, get: gets.title, others: legs.filter((g) => g.giver_id !== userId && g.giver_id !== host.id).map((g) => names.get(g.giver_id)!), day: l.meet_day, minute: l.meet_minute,
+      give: mine.title, get: gets.title, others: legs.filter((g) => g.giver_id !== userId && g.giver_id !== host.id).map((g) => names.get(g.giver_id)!), size: l.size, day: l.meet_day, minute: l.meet_minute,
     }];
   });
 }

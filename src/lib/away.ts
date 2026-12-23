@@ -1,0 +1,93 @@
+// "Back in ten": the rules and the words for a vendor who leaves the table for a while. Pure: shared by the pages, the phone's
+// queue and the server (src/lib/data/away.ts).
+
+/** What a vendor can tap, in minutes. */
+export const AWAY_CHOICES = [5, 10, 20, 45] as const;
+/** One absence, everything added to it included. After that it is not a break any more. */
+export const MAX_AWAY = 60;
+/** In one show day. "Back about" on a booth all day would be a way to look sought after, and people would stop believing it. */
+export const MAX_AWAY_DAY = 120;
+export const MAX_AWAYS_DAY = 8;
+/** After the time has run out, this long the vendor can still add to it or say they are back. */
+export const OVERDUE_MIN = 15;
+export const MAX_STAND_IN = 30;
+
+/** One tap on the vendor's phone. `tap` names it, so that sending it twice is the same as once. */
+export type AwayTap =
+  | { op: "away"; minutes: number; tap: string; ageMs: number }
+  | { op: "more"; minutes: number; tap: string; ageMs: number }
+  | { op: "who"; name: string; tap: string; ageMs: number }
+  | { op: "back"; tap: string; ageMs: number }
+  | { op: "read"; tap: string; ageMs: number };
+
+/** "2:15" for 855. People read it on a show floor, so nobody needs to be told that it is the afternoon. */
+export function plainTime(min: number): string {
+  return `${Math.floor(min / 60) % 12 || 12}:${String(Math.floor(min) % 60).padStart(2, "0")}`;
+}
+/** The time everybody is told: up to the next five minutes, because nobody is back early. */
+export const aboutTime = (min: number): string => plainTime(Math.ceil(min / 5) * 5);
+
+const COUNT = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
+const people = (n: number) => `${COUNT[n] ?? n} ${n === 1 ? "person" : "people"}`;
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+export const joinNames = (names: readonly string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`);
+
+/** Somebody expected at the table. A name only for people the vendor has an agreement with; everybody else is one of a number. */
+export interface Due { minute: number; name?: string; /** What they come for. */ what?: string }
+
+export interface AwayOption { minutes: number; /** Nobody ShowSwap knows of comes in that time. */ clear: boolean; /** "nobody due", "Casey", "Casey + 2" */ cost: string }
+export interface Forecast {
+  /** Now is a good time. */
+  good: boolean;
+  line: string;
+  options: AwayOption[];
+}
+
+/** How far ahead it looks. */
+const AHEAD = 60;
+/** A conversation at the table, about. Nobody gets up in the middle of one. */
+const TALK = 15;
+/** Shorter than this is not worth calling a good time. */
+const GAP = 10;
+/** People on one route within this many minutes of each other are named in one breath. */
+const TOGETHER = 5;
+
+/** When to go. `max`: the longest absence that is still possible, by the doors and by what was used up today. */
+export function forecast(all: readonly Due[], now: number, max: number): Forecast {
+  // Somebody whose time has just passed is about to turn up.
+  const dues = all.filter((d) => d.minute > now - GAP && d.minute < now + AHEAD).map((d) => ({ ...d, minute: Math.max(d.minute, now) })).sort((a, b) => a.minute - b.minute);
+  const options = AWAY_CHOICES.filter((m) => m <= max).map((minutes): AwayOption => {
+    const missed = dues.filter((d) => d.minute < now + minutes);
+    const names = [...new Set(missed.flatMap((d) => d.name ?? []))];
+    const others = missed.filter((d) => !d.name).length;
+    const cost = names.length ? `${names[0]}${names.length + others > 1 ? ` + ${names.length + others - 1}` : ""}` : others ? `${others} on the way` : "nobody due";
+    return { minutes, clear: !missed.length, cost };
+  });
+  if (!dues.length) return { good: true, line: "Good time: nobody is due for the next hour.", options };
+
+  const gap = Math.floor((dues[0].minute - now) / 5) * 5;
+  const named = dues.find((d) => d.name);
+  const walkers = dues.filter((d) => !d.name);
+  const soon = walkers.filter((d) => d.minute - walkers[0].minute <= TOGETHER);
+  const inMin = soon.length ? Math.round((soon[0].minute - now) / 5) * 5 : 0;
+  const says: { minute: number; text: string }[] = [];
+  if (named) {
+    says.push({ minute: named.minute, text: `${named.name} is due ${named.minute - now < 3 ? "any minute" : `at ${plainTime(named.minute)}`}${named.what ? ` for ${named.what}` : ""}` });
+  }
+  if (soon.length) says.push({ minute: soon[0].minute, text: `${soon.length === 1 ? "one person’s route reaches" : `${people(soon.length)}’s routes reach`} you ${inMin < 5 ? "any minute" : `in about ${inMin} minutes`}` });
+  // A second lot of people is worth a word when nobody has a time.
+  const next = walkers.slice(soon.length).filter((d) => d.minute - now <= 25);
+  if (!named && next.length) says.push({ minute: next[0].minute, text: `${COUNT[next.length] ?? next.length} more in about ${Math.max(5, Math.round((next[0].minute - now) / 5) * 5)} minutes` });
+  says.sort((a, b) => a.minute - b.minute);
+  // What is far off is not worth a word next to what is close.
+  const close = says.filter((s) => s.minute <= dues[0].minute + 30);
+  const who = cap(close.map((s) => s.text).join(", and "));
+
+  if (gap >= 25) return { good: true, line: `Good time: nobody is due for ${gap} minutes.`, options };
+  if (gap >= GAP) return { good: true, line: `You have about ${gap} minutes. ${who}.`, options };
+  for (let t = Math.ceil((now + 5) / 5) * 5; t < now + AHEAD; t += 5) {
+    if (dues.some((d) => d.minute > t - TALK && d.minute < t + GAP)) continue;
+    return { good: false, line: `${who}. ${plainTime(t)} looks clear.`, options };
+  }
+  return { good: false, line: `${who}. The next hour is busy, so a short one is best.`, options };
+}

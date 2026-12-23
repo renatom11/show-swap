@@ -1,0 +1,212 @@
+// Who may write what others see. The first part goes through every function of the data layer that writes: one that is new has to
+// either begin with assertActive or stand in MAY below, with the reason why a paused person may still do it.
+import { join } from "node:path";
+import { beforeEach, describe, expect, it } from "vitest";
+import { getDb } from "@/lib/db";
+import type { User } from "@/lib/types";
+import {
+  acceptTrade, addCardsToCase, blockPerson, cancelReservation, cardsCsv, confirmReservation, createCard, createShow, declineReservation, declineTrade, getCaseEntry,
+  getOrCreateThread, getReservation, getThread, hasBlocked, listBlocked, listNotifications, pauseOf, proposeTrade, recordAsk, registerForShow, requestReservation,
+  sendMessage, showTable, tablesAt, todayIso, unblockPerson, updateProfile, canProposeIn, requestBring, setLocation, createWant,
+} from "./index";
+import { anyApart, apartCheck, closedTo } from "./standing";
+import { freshDb, makeUser } from "./testkit";
+import { exportedWriters } from "./write-walk";
+
+const DIR = join(process.cwd(), "src/lib/data");
+/** "file:name" -> why it may go on while the account is paused, or why it is nobody's own doing. */
+const MAY: Record<string, string> = {};
+const may = (why: string, ...names: string[]) => { for (const n of names) MAY[n] = why; };
+may("nobody else ever sees it",
+  "asks:tellMe", "cards:deleteCard", "cards:bulkDeleteCards", "last-call:recordLook", "last-call:passBooth", "handover:finishWants",
+  "lists:createList", "lists:renameList", "lists:deleteList", "lists:addCardsToList", "lists:removeCardsFromList", "notifications:markNotificationsRead",
+  "sets:startSet", "sets:waveAwaySet", "sets:stopSet", "sets:updateSet", "sets:tickSlot", "shopping:walkToBuy",
+  "taste:saveRound", "taste:carryTaste", "taste:forgetAnswer", "taste:forgetTaste", "trail:declineStory", "trail:walkTrail",
+  "walk:addToWalk", "walk:addManyToWalk", "walk:removeFromWalk", "walk:goNext", "walk:finishStop", "walk:reopenStop", "walk:skipStop", "walk:seenOnWalk", "walk:setWalkHere",
+  "walk:restartWalk", "walk:rememberWalk", "walk:dismissGone", "wants:createWant", "wants:updateWant", "wants:setWantPaused", "wants:deleteWant",
+  "what-now:passWhatNow", "what-now:unpassWhatNow", "stamps:stampWithCode", "stamps:claimWithCode", "stamps:redeemClaims");
+may("takes something back, or says no, in words of ours",
+  "bring:withdrawBring", "case:removeFromCase", "eyes:cancelEyes", "eyes:passEyes", "handshake:endTable", "loops:passOnLoop", "loops:leaveLoop", "lots:takeFromLot", "lots:breakUpLot",
+  "lots:stopSeeking", "lots:leaveSplit", "lots:takeBackSwap", "lots:letGroupGo", "reservations:declineReservation", "reservations:cancelReservation",
+  "trades:declineTrade", "trades:withdrawTrade", "trades:cancelTrade", "vendors:leaveShow");
+may("finishes what two people had agreed before", "reservations:completeReservation", "trades:completeTrade", "loops:finishLoop");
+may("puts a card somebody bought where it belongs",
+  "handover:readHandover", "handover:takeByCode", "handover:holdByCode", "handover:redeemHolds", "handover:claimDeal", "handover:offerCards", "handover:takeBack", "handover:giveBack", "lots:claimShare");
+may("a page that is read, and tidies up on the way",
+  "eyes:eyesOnCard", "eyes:getEyes", "eyes:myEyes", "eyes:vendorEyes", "eyes:eyesWaiting", "eyes:tidyEyes", "handshake:tablesAt", "loops:loopBoard", "loops:getLoop", "lots:getLotPage", "messages:getThread");
+may("signing in and out, leaving, and keeping somebody away",
+  "accounts:createUser", "accounts:createSession", "accounts:userFromToken", "accounts:deleteSession", "sign-in-limit:signInFrom", "sign-in-limit:signUpFrom",
+  "leave-account:deleteAccount", "blocking:blockPerson", "standing:unblockPerson", "standing:writeBlock");
+may("only an owner can, and an owner cannot be paused", "desk:claimDesk", "desk:decide", "desk:undoDecision", "desk:pausePerson", "desk:unpausePerson");
+may("records nothing for a paused person (tested below)", "asks:recordAsk");
+may("only that somebody who was expected stood at the table", "away:noteCame");
+may("called by other functions of the data layer, after their own check",
+  "away-end:tellWaiting", "away-end:endRow", "away-end:backAtTable", "bring:tellLatest", "bring:answerBring", "bring:settleBring", "bring:endBring", "ending:endOpen",
+  "eyes-settle:endEyes", "eyes-settle:settleEyes", "handed:saleUndone", "handed:stillTheirs", "leaving:tellHolders", "leaving:leavingCase", "leaving:leavingCollection",
+  "loop-settle:endLoop", "loop-settle:settleLoop", "loop-settle:settleLoops", "loop-settle:settleLoopsOf", "loop-settle:settleLoopsAt", "loops:alertNewLoops",
+  "lot-settle:setSeeker", "lot-settle:dropSeeker", "lot-settle:endSplit", "lot-settle:closeLot", "lot-settle:takeOutOf", "lot-settle:settleLot", "lot-settle:settleLots", "lot-settle:settleLotsAt",
+  "lot-settle:leavingLots", "message-post:postMessage", "notifications:notify", "passport:sendPassport", "passport:returnPassport", "show-size:freezeShowSizes", "reports:takeDown", "reports:putBack",
+  "taken-photos:dropPhotos", "tries:countTry", "util:indexCard", "util:cardIndexer", "util:closeOpenReservations", "util:applyShowCardStatus", "util:goneFromOwnCases", "want-match:alertWants");
+may("housekeeping by the site itself",
+  "asks:pruneAsks", "away:sweepBreaks", "last-call:sweepLastCall", "last-call:pruneLooks", "lots:sweepLots", "notifications:pruneNotifications", "sets:storeSetList", "sets:refreshSetLists");
+
+// secrets: the site's own random keys.
+const writers = exportedWriters(DIR, ["secrets"]);
+
+let vendor: User, fan: User, other: User;
+let show: number, reg: number;
+const card = (owner: User, name: string, intent: "for_sale" | "sale_or_trade" | "pc" = "sale_or_trade") => createCard(owner.id, { name, category: "Pokemon", intent }).id;
+function inCase(name: string): number {
+  addCardsToCase(vendor.id, show, [card(vendor, name)]);
+  return (getDb().prepare("SELECT sc.id FROM show_cards sc JOIN cards c ON c.id = sc.card_id WHERE c.name = ?").get(name) as { id: number }).id;
+}
+const pause = (u: User) => getDb().prepare("INSERT INTO accounts_off (user_id, why, note, at) VALUES (?, 'paused', '', '2026-01-01T00:00:00.000Z')").run(u.id);
+const alerts = (u: User) => listNotifications(u.id).map((n) => n.text);
+
+beforeEach(() => {
+  freshDb();
+  vendor = makeUser("Vault"); fan = makeUser("Casey"); other = makeUser("Other");
+  show = createShow(vendor.id, { name: "Hall", starts_on: todayIso() }).id;
+  reg = registerForShow(vendor.id, show, "A1").id;
+});
+
+describe("a paused account", () => {
+  it("is stopped by every function that writes what others see", () => {
+    expect(writers.length).toBeGreaterThan(150); // the walk still finds them
+    const forgotten = writers.filter((w) => !w.guarded && !(`${w.file}:${w.name}` in MAY)).map((w) => `${w.file}:${w.name}`);
+    expect(forgotten, "Begin it with assertActive(userId), or say in MAY why a paused person may do it").toEqual([]);
+  });
+  it("has no reasons left for functions that are gone or guarded", () => {
+    const open = new Set(writers.filter((w) => !w.guarded).map((w) => `${w.file}:${w.name}`));
+    expect(Object.keys(MAY).filter((k) => !open.has(k))).toEqual([]);
+  });
+  it("gets the explanation from each of them, whatever else they are given", async () => {
+    pause(fan);
+    const guarded = writers.filter((w) => w.guarded);
+    expect(guarded.length).toBeGreaterThan(50);
+    for (const w of guarded) {
+      const fn = ((await import(`../data/${w.file}.ts`)) as Record<string, (...args: unknown[]) => unknown>)[w.name];
+      const args = w.params.map((p, i) => (i === 0 ? fan.id : p === w.only ? true : 1));
+      expect(() => fn(...args), `${w.file}:${w.name}`).toThrow(/Your account is paused/);
+    }
+  });
+  it("finds a function that forgets, in whatever file it is", async () => {
+    const { mkdtempSync, rmSync, writeFileSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const dir = mkdtempSync(join(tmpdir(), "walk-"));
+    writeFileSync(join(dir, "low.ts"), 'export function put(id: number) { db.prepare("INSERT INTO x VALUES (?)").run(id); }');
+    writeFileSync(join(dir, "high.ts"), 'import { put } from "./low";\nexport function shout(userId: number) { put(userId); }\nexport function calm(userId: number) { assertActive(userId); put(userId); }\nexport const quiet = (id: number) => id;');
+    try {
+      expect(exportedWriters(dir).map((w) => [w.name, w.guarded])).toEqual([["shout", false], ["calm", true], ["put", false]].sort((a, b) => ["shout", "calm", "put"].indexOf(a[0] as string) - ["shout", "calm", "put"].indexOf(b[0] as string)));
+    } finally {
+      rmSync(dir, { recursive: true });
+    }
+  });
+  it("can still say no, take things back, keep private lists and download its cards", () => {
+    const a = inCase("Lugia"), b = inCase("Mew");
+    const mine = requestReservation(fan.id, a);
+    const asked = confirmReservation(vendor.id, requestReservation(other.id, b).id);
+    pause(fan); pause(vendor);
+    cancelReservation(fan.id, mine.id);
+    declineReservation(vendor.id, asked.id);
+    expect(getReservation(asked.id)?.status).toBe("declined");
+    createWant(fan.id, { query: "Lugia" });
+    expect(cardsCsv(vendor.id)).toContain("Lugia");
+  });
+  it("leaves no words among what people look for at a show", () => {
+    expect(recordAsk({ showId: show, visit: "v1", q: "charizard", userId: fan.id })).toBe(true);
+    pause(fan);
+    expect(recordAsk({ showId: show, visit: "v2", q: "blastoise", userId: fan.id })).toBe(false);
+    expect((getDb().prepare("SELECT COUNT(*) AS n FROM show_asks").get() as { n: number }).n).toBe(1);
+  });
+  it("is told apart from a deleted one, and works again afterwards", () => {
+    pause(fan);
+    expect(pauseOf(fan.id)).toMatchObject({ note: "" });
+    getDb().prepare("DELETE FROM accounts_off WHERE user_id = ?").run(fan.id);
+    expect(pauseOf(fan.id)).toBeNull();
+    updateProfile(fan.id, { name: "Casey again" });
+  });
+  it("cannot be written to or asked, in words that do not say why", () => {
+    const a = inCase("Lugia");
+    const t = getOrCreateThread(fan.id, vendor.id, { showCardId: a });
+    pause(vendor);
+    expect(() => sendMessage(fan.id, t.id, "Still there?")).toThrow("Vault can’t take messages or requests here at the moment");
+    expect(() => requestReservation(fan.id, a)).toThrow(/at the moment/);
+    expect(canProposeIn(fan.id, t)).toBe(false);
+    expect(getThread(fan.id, t.id).messages).toEqual([]);
+  });
+});
+
+describe("blocking somebody", () => {
+  it("stops messages, holds, proposals, tables and requests, both ways, and tells the other nothing", () => {
+    const a = inCase("Lugia"), home = inCase("Mew");
+    setLocation(vendor.id, home, "off_site");
+    const t = getOrCreateThread(fan.id, vendor.id, { showCardId: a });
+    sendMessage(fan.id, t.id, "Hello");
+    const before = alerts(vendor);
+    blockPerson(fan.id, vendor.id);
+    expect(alerts(vendor)).toEqual(before);
+    const offer = card(fan, "Eevee");
+    const tries: [User, () => unknown][] = [
+      [vendor, () => sendMessage(vendor.id, t.id, "Buy it")], [fan, () => sendMessage(fan.id, t.id, "No")],
+      [fan, () => requestReservation(fan.id, a)], [fan, () => proposeTrade(fan.id, { attendeeCards: [offer], vendorCards: [a] })],
+      [fan, () => showTable(fan.id, reg, { booth: [], bag: [offer] })], [fan, () => requestBring(fan.id, home)],
+    ];
+    for (const [who, go] of tries) expect(go).toThrow(who === fan ? /You have blocked Vault/ : "Casey can’t take messages or requests here at the moment");
+    expect(() => getOrCreateThread(vendor.id, fan.id)).toThrow(/at the moment/);
+    // The old conversation stays readable.
+    expect(getThread(vendor.id, t.id).messages).toHaveLength(1);
+    expect(getCaseEntry(a)).not.toBeNull();
+    // Nobody else is touched.
+    expect(requestReservation(other.id, a).status).toBe("pending");
+  });
+  it("ends what was open between the two, and only that, in the ordinary words", () => {
+    const [a, b, c] = ["Lugia", "Mew", "Abra"].map(inCase);
+    const held = confirmReservation(vendor.id, requestReservation(fan.id, a).id);
+    const others = confirmReservation(vendor.id, requestReservation(other.id, b).id);
+    const trade = proposeTrade(fan.id, { attendeeCards: [card(fan, "Eevee")], vendorCards: [c] });
+    createWant(fan.id, { query: "Abra" });
+    showTable(fan.id, reg, { booth: [c], bag: [] });
+    expect(tablesAt(vendor.id, show)).toHaveLength(1);
+    blockPerson(vendor.id, fan.id);
+    expect(getReservation(held.id)?.status).toBe("declined");
+    expect(getReservation(others.id)?.status).toBe("confirmed");
+    expect((getDb().prepare("SELECT status FROM trades WHERE id = ?").get(trade.id) as { status: string }).status).toBe("declined");
+    expect(tablesAt(vendor.id, show)).toEqual([]);
+    expect(getCaseEntry(a)?.status).toBe("available");
+    expect(alerts(fan).join(" ")).not.toMatch(/block/i);
+  });
+  it("lets an agreed trade be called off, though no message can be sent", () => {
+    const trade = proposeTrade(fan.id, { attendeeCards: [card(fan, "Eevee")], vendorCards: [inCase("Lugia")] });
+    acceptTrade(vendor.id, trade.id);
+    blockPerson(fan.id, vendor.id);
+    expect((getDb().prepare("SELECT status FROM trades WHERE id = ?").get(trade.id) as { status: string }).status).toBe("cancelled");
+    expect(() => declineTrade(vendor.id, trade.id)).toThrow();
+  });
+  it("can be taken back by the one who did it, and seen by nobody else", () => {
+    blockPerson(fan.id, vendor.id);
+    blockPerson(fan.id, vendor.id);
+    expect(listBlocked(fan.id).map((p) => p.name)).toEqual(["Vault"]);
+    expect(listBlocked(vendor.id)).toEqual([]);
+    unblockPerson(vendor.id, fan.id);
+    expect(hasBlocked(fan.id, vendor.id)).toBe(true);
+    unblockPerson(fan.id, vendor.id);
+    getOrCreateThread(fan.id, vendor.id);
+  });
+  it("is not possible for yourself or for nobody", () => {
+    expect(() => blockPerson(fan.id, fan.id)).toThrow(/yourself/);
+    expect(() => blockPerson(fan.id, 99_999)).toThrow(/not here/);
+  });
+  it("keeps the two out of the same group, whoever else is in it", () => {
+    blockPerson(fan.id, vendor.id);
+    pause(other);
+    const stranger = makeUser("Stranger");
+    expect(anyApart([vendor.id, stranger.id, fan.id])).toBe(true);
+    expect(anyApart([vendor.id, stranger.id])).toBe(false);
+    expect(anyApart([stranger.id, other.id])).toBe(true);
+    const apart = apartCheck();
+    expect([apart([fan.id, vendor.id]), apart([fan.id, stranger.id]), apart([other.id])]).toEqual([true, false, true]);
+    expect(closedTo(vendor.id)).toEqual(new Set([fan.id, other.id]));
+    expect(closedTo(stranger.id)).toEqual(new Set([other.id]));
+  });
+});

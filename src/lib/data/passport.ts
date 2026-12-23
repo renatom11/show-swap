@@ -5,8 +5,10 @@
 import { getDb } from "@/lib/db";
 import { showPhase, showToday, type Clock } from "@/lib/format";
 import type { Card } from "@/lib/types";
+import { vendorsAt } from "./show-size";
 import { MIN_SEEN } from "./stamps";
 import { nowIso } from "./util";
+import { assertActive } from "./standing";
 
 export const PRIVATE_OWNER = "a collector";
 
@@ -57,7 +59,7 @@ function shown(card: PassportCard, at: Clock, onlyShowCard?: number): Raw[] {
                 OR EXISTS (SELECT 1 FROM stamps st WHERE st.card_id = sc.card_id AND st.show_id = s.id)) AS there,
               (SELECT COUNT(*) FROM stamps st WHERE st.card_id = sc.card_id AND st.show_id = s.id) AS people
        FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id JOIN shows s ON s.id = sv.show_id JOIN users u ON u.id = sv.user_id
-       WHERE sc.card_id = ? ORDER BY s.starts_on, sc.id`,
+       WHERE sc.card_id = ? AND sv.removed_at = '' ORDER BY s.starts_on, sc.id`,
     )
     .all(card.id) as {
       sc_id: number; status: string; updated_at: string; added_at: string; booth: string; vendor: string; show_id: number; show_name: string;
@@ -95,17 +97,6 @@ function lastMove(cardId: number): Raw[] {
     .all(cardId) as Raw[];
 }
 
-/** How many vendors had a case with something in it at each of these shows. Cards added after a show was over do not count. */
-function vendorsAt(showIds: readonly (number | null)[]): Map<number, number> {
-  const rows = getDb()
-    .prepare(
-      `SELECT s.id AS id, COUNT(sv.id) AS n FROM shows s LEFT JOIN show_vendors sv ON sv.show_id = s.id
-         AND EXISTS (SELECT 1 FROM show_cards sc WHERE sc.show_vendor_id = sv.id AND (sc.added_at = '' OR substr(sc.added_at, 1, 10) <= date(s.ends_on, '+1 day')))
-       WHERE s.id IN (SELECT value FROM json_each(?)) GROUP BY s.id`,
-    )
-    .all(JSON.stringify([...new Set(showIds.filter((id) => id !== null))])) as { id: number; n: number }[];
-  return new Map(rows.map((r) => [r.id, r.n]));
-}
 const isSmall = (r: Raw, vendors: ReadonlyMap<number, number>) => {
   const n = vendors.get(r.show_id ?? 0) ?? r.vendors;
   return n >= 0 && n < SMALL_SHOW;
@@ -134,7 +125,7 @@ export function getPassport(cardId: number, at: Clock = new Date()): Passport | 
     }[]).map((u) => [u.id, u.name]),
   );
   const slugs = new Map(
-    (db.prepare("SELECT id, slug FROM shows WHERE id IN (SELECT value FROM json_each(?))").all(JSON.stringify(raw.flatMap((r) => r.show_id ?? []))) as { id: number; slug: string }[]).map((s) => [s.id, s.slug]),
+    (db.prepare("SELECT id, slug FROM shows WHERE removed_at = '' AND id IN (SELECT value FROM json_each(?))").all(JSON.stringify(raw.flatMap((r) => r.show_id ?? []))) as { id: number; slug: string }[]).map((s) => [s.id, s.slug]),
   );
   const vendors = vendorsAt(raw.map((r) => (r.kind === "show" ? r.show_id : null)));
   const who = (name: string, id: number | null) => name || named.get(id ?? 0) || PRIVATE_OWNER;
@@ -204,5 +195,6 @@ export function namedInPassports(userId: number): boolean {
   return getDb().prepare("SELECT 1 FROM passport_names WHERE user_id = ?").get(userId) !== undefined;
 }
 export function setNamedInPassports(userId: number, named: boolean): void {
+  if (named) assertActive(userId);
   getDb().prepare(named ? "INSERT OR IGNORE INTO passport_names (user_id) VALUES (?)" : "DELETE FROM passport_names WHERE user_id = ?").run(userId);
 }

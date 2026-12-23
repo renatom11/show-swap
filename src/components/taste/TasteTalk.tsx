@@ -23,7 +23,7 @@ export function TasteTalk({ base, here, cards, played, signedIn, vendorName }: {
   const values = marketValues(cards.map((c) => c.id));
   return (
     <section aria-labelledby="taste-talk" className="mb-6 rounded-xl border-2 border-line-strong bg-surface p-4 md:p-5">
-      <h2 id="taste-talk" className="type-title text-xl leading-tight md:text-2xl">{cards.length === 1 ? "One card here is" : "These are"} your kind</h2>
+      <h2 id="taste-talk" className="type-title text-xl leading-tight md:text-2xl">{cards.length === 1 ? "You may like one card here" : "You may like these"}</h2>
       <ul className="mt-4 grid gap-4 md:grid-cols-3">
         {cards.map((c) => (
           <li key={c.show_card_id} className="flex items-start gap-3">
@@ -37,7 +37,7 @@ export function TasteTalk({ base, here, cards, played, signedIn, vendorName }: {
           </li>
         ))}
       </ul>
-      <p className="mt-4 text-sm text-muted">Picked from what you said yes to in <Link href="/taste" className="underline underline-offset-4">the warm-up</Link>. Only you can see this.</p>
+      <p className="mt-4 text-sm text-muted">Picked from <Link href="/taste" className="underline underline-offset-4">the cards you said yes to</Link>. Only you can see this.</p>
     </section>
   );
 }

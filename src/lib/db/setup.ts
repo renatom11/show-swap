@@ -26,6 +26,9 @@ export const MIGRATIONS: { table: string; column: string; ddl: string }[] = [
   { table: "reservations", column: "outcome", ddl: "ALTER TABLE reservations ADD COLUMN outcome TEXT NOT NULL DEFAULT ''" },
   { table: "cards", column: "mine_at", ddl: "ALTER TABLE cards ADD COLUMN mine_at TEXT NOT NULL DEFAULT ''" },
   { table: "passport_pages", column: "vendors", ddl: "ALTER TABLE passport_pages ADD COLUMN vendors INTEGER NOT NULL DEFAULT -1" },
+  { table: "show_vendors", column: "removed_at", ddl: "ALTER TABLE show_vendors ADD COLUMN removed_at TEXT NOT NULL DEFAULT ''" },
+  { table: "eyes_requests", column: "reported_by", ddl: "ALTER TABLE eyes_requests ADD COLUMN reported_by INTEGER" },
+  { table: "shows", column: "removed_at", ddl: "ALTER TABLE shows ADD COLUMN removed_at TEXT NOT NULL DEFAULT ''" },
 ];
 
 function migrate(db: Db): void {

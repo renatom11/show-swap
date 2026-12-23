@@ -13,12 +13,14 @@ import { cardsShownTo, openTable } from "./handshake-shown";
 import { HANDED, handedOverIds } from "./handed";
 import { settleLoops } from "./loop-settle";
 import { assertLoose, lotReason, lotTags } from "./lot-guard";
-import { getOrCreateThread, sendMessage } from "./messages";
+import { getOrCreateThread } from "./messages";
 import {
   cancelReservation, completeReservation, confirmReservation, declineReservation, getMyOpenReservation, requestReservation,
 } from "./reservations";
 import { applyShowCardStatus, chunks, cleanIds, goneFromOwnCases, nowIso, placeholders, tx } from "./util";
 import { getRegistration } from "./vendors";
+import { postMessage } from "./message-post";
+import { assertActive, assertReach, pauseOf, whyApart } from "./standing";
 
 export const MAX_TRADE_CARDS = 20;
 export const MAX_TRADE_NOTE = 500;
@@ -172,7 +174,7 @@ export function unavailableCollectionCards(
          GROUP BY g.card_id HAVING COUNT(*) >= MAX(c.quantity, 1)`,
       )
       .all(exceptLoopId, ...ids) as { id: number; open: number }[];
-    for (const r of looped) out.set(r.id, r.open ? "is promised in a trade loop" : "has already been traded");
+    for (const r of looped) out.set(r.id, r.open ? "is promised in a three-way trade" : "has already been traded");
     for (const id of handedOverIds(ids)) out.set(id, "has already been handed over");
   }
   return out;
@@ -210,9 +212,8 @@ function showOf(trade: Pick<TradeRow, "show_id">): Show | null {
  * exactly as they may confirm two reservations on one card: it is their call. An attendee accepting a counter-offer
  * must not make that call for them.
  */
-function blockerFor(trade: TradeRow, rows: readonly CardRow[], show: Show | null, viewerId: number): string | null {
+function blockerFor(trade: TradeRow, rows: readonly CardRow[], show: Show | null, viewerId: number, gone = goneReasons(trade, rows, viewerId)): string | null {
   if (!show || showPhase(show) === "past") return "This show has ended";
-  const gone = goneReasons(trade, rows, viewerId);
   const first = rows.find((r) => gone.has(r.id));
   if (first) return `${first.name} ${gone.get(first.id)}`;
   if (trade.proposer_id === trade.vendor_id) {
@@ -263,7 +264,7 @@ function toView(trade: TradeRow, userId: number): TradeView {
     give: cards(iAmVendor ? "vendor" : "attendee"),
     get: cards(iAmVendor ? "attendee" : "vendor"),
     taken_out: before.filter((b) => !rows.some((r) => same(b, r))).map((b) => b.name),
-    blocker: trade.status === "pending" ? blockerFor(trade, rows, show, userId) : null,
+    blocker: trade.status === "pending" ? blockerFor(trade, rows, show, userId, gone) : null,
   };
 }
 
@@ -504,7 +505,7 @@ function sideIn(userId: number, t: Pick<Thread, "starter_id" | "vendor_id" | "sh
 
 /** Whether userId can start a proposal in this conversation: see sideIn, the show is not over, and nothing in it waits for an answer. */
 export function canProposeIn(userId: number, thread: Pick<Thread, "id" | "starter_id" | "vendor_id" | "show_id">): boolean {
-  if (sideIn(userId, thread) === null) return false;
+  if (sideIn(userId, thread) === null || pauseOf(userId) || whyApart(userId, thread.starter_id === userId ? thread.vendor_id : thread.starter_id)) return false;
   const show = showOf(thread);
   return !!show && showPhase(show) !== "past" && !pendingInThread(thread.id);
 }
@@ -563,7 +564,7 @@ function setStatus(tradeId: number, status: TradeStatus): void {
 
 /** Every step is a message from whoever took it, so unread counts, previews and live refresh work as for any message. */
 function say(userId: number, trade: Pick<TradeRow, "id" | "thread_id">, event: string, body: string): void {
-  const m = sendMessage(userId, trade.thread_id, body);
+  const m = postMessage(userId, trade.thread_id, body);
   getDb().prepare("INSERT INTO trade_messages (message_id, trade_id, event) VALUES (?, ?, ?)").run(m.id, trade.id, event);
 }
 
@@ -662,6 +663,7 @@ function insertTrade(
  * or from a conversation with `asVendor`.
  */
 export function proposeTrade(userId: number, input: TradeInput & { threadId?: number | null; tableId?: number | null; asVendor?: boolean }): TradeView {
+  assertActive(userId);
   if (input.tableId) {
     const table = openTable(userId, input.tableId);
     if (table?.vendor_id === userId) return proposeAsVendor(userId, table.visitor_id, table.show_id, input);
@@ -689,6 +691,7 @@ export function proposeTrade(userId: number, input: TradeInput & { threadId?: nu
     }
     assertShowOpen(showOf(thread));
     const base = { attendee_id: userId, vendor_id: thread.starter_id === userId ? thread.vendor_id : thread.starter_id, show_id: thread.show_id! };
+    assertReach(userId, base.vendor_id);
     if (pendingInThread(thread.id)) {
       throw new ValidationError("There is already a proposal waiting in this conversation. Answer or withdraw it first");
     }
@@ -699,6 +702,7 @@ export function proposeTrade(userId: number, input: TradeInput & { threadId?: nu
 
 function proposeAsVendor(userId: number, visitorId: number, showId: number, input: TradeInput, inThread?: Thread): TradeView {
   const ids = cleanInput(input, true);
+  assertReach(userId, visitorId);
   return tx(() => {
     const base = { attendee_id: visitorId, vendor_id: userId, show_id: showId };
     const cards = checkCards(userId, base, ids, null);
@@ -712,9 +716,11 @@ function proposeAsVendor(userId: number, visitorId: number, showId: number, inpu
 
 /** The person who received a pending proposal sends it back with different cards. The old version becomes 'countered'. */
 export function counterTrade(userId: number, tradeId: number, input: TradeInput): TradeView {
+  assertActive(userId);
   return tx(() => {
     const t = load(userId, tradeId);
     assertCanAnswer(t, userId, "countered");
+    assertReach(userId, t.proposer_id);
     assertShowOpen(showOf(t));
     const ids = cleanInput(input, userId === t.vendor_id);
     const now = cardRows(t);
@@ -740,9 +746,11 @@ export function counterTrade(userId: number, tradeId: number, input: TradeInput)
  * it is, with its time and note. Nothing is changed when any card is gone.
  */
 export function acceptTrade(userId: number, tradeId: number): TradeView {
+  assertActive(userId);
   return tx(() => {
     const t = load(userId, tradeId);
     assertCanAnswer(t, userId, "accepted");
+    assertReach(userId, t.proposer_id);
     const rows = cardRows(t);
     const show = showOf(t);
     const blocker = blockerFor(t, rows, show, userId);

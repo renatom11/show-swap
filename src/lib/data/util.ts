@@ -1,5 +1,6 @@
 import { getDb } from "@/lib/db";
 import type { CardLocation, CardSource, Intent, ShowCardStatus } from "@/lib/types";
+import { backAtTable } from "./away-end";
 import { settleBring } from "./bring";
 import { settleEyes } from "./eyes-settle";
 import { ValidationError } from "./errors";
@@ -133,7 +134,7 @@ export function closeOpenReservations(
 export function applyShowCardStatus(
   showCardId: number,
   status: ShowCardStatus,
-  opts: { exceptReservationId?: number; confirmedTo?: "completed" | "declined" } = {},
+  opts: { exceptReservationId?: number; confirmedTo?: "completed" | "declined"; /** When it was tapped, for a tap that was late. */ at?: string; /** Not at this vendor's own table. */ elsewhere?: boolean } = {},
 ): void {
   const db = getDb();
   const now = nowIso();
@@ -145,6 +146,7 @@ export function applyShowCardStatus(
   if (isGone(cur.status) && !isGone(status)) saleUndone(showCardId, cur.card_id, cur.quantity <= 1);
   db.prepare("UPDATE show_cards SET status = ?, updated_at = ? WHERE id = ?").run(status, now, showCardId);
   if (isGone(status)) {
+    if (!opts.elsewhere) backAtTable(showCardId, opts.at);
     closeOpenReservations([showCardId], { exceptReservationId: opts.exceptReservationId, confirmedTo: opts.confirmedTo ?? "completed" });
     if (cur.quantity <= 1) {
       const others = (
@@ -194,5 +196,5 @@ export function goneFromOwnCases(cardId: number, status: "sold" | "traded", toId
   const close = db.prepare("UPDATE reservations SET status = 'completed', updated_at = ? WHERE show_card_id = ? AND requester_id = ? AND status = 'confirmed'");
   for (const id of open) close.run(nowIso(), id, toId);
   tellHolders(open, status);
-  applyShowCardStatus(open[0], status, { confirmedTo: "declined" });
+  applyShowCardStatus(open[0], status, { confirmedTo: "declined", elsewhere: true });
 }

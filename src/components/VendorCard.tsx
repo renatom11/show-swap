@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { AwayTag, type Away } from "@/components/away/AwayTag";
 import { BoothTag } from "@/components/BoothTag";
 import { cx } from "@/components/cx";
 import { plural } from "@/components/format";
@@ -13,9 +14,11 @@ export interface VendorCardProps {
   floor_count?: number;
   href?: string;
   actions?: ReactNode;
+  /** Nobody is at the table right now. */
+  away?: Away;
   className?: string;
 }
-export function VendorCard({ name, booth, blurb, card_count, floor_count, href, actions, className }: VendorCardProps) {
+export function VendorCard({ name, booth, blurb, card_count, floor_count, href, actions, away, className }: VendorCardProps) {
   return (
     <article
       className={cx(
@@ -29,6 +32,7 @@ export function VendorCard({ name, booth, blurb, card_count, floor_count, href, 
         <h3 className="type-title text-lg wrap-break-word">
           {href ? <Link href={href} className="outline-none after:absolute after:inset-0">{name}</Link> : name}
         </h3>
+        <AwayTag away={away} className="my-0.5" />
         {blurb && <p className="mt-0.5 line-clamp-2 text-sm text-muted">{blurb}</p>}
         {card_count !== undefined && (
           <p className="mt-2 text-sm font-bold tabular-nums">

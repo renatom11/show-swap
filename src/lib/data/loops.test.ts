@@ -233,9 +233,9 @@ describe("ownership and privacy", () => {
     leaveLoop(b.id, l.id!);
     const view = getLoop(fan.id, l.id!);
     expect(view.status).toBe("off");
-    expect(view.ended_text).toBe("A trade loop at Big Show did not come together. Nothing was held.");
+    expect(view.ended_text).toBe("A three-way trade at Big Show did not come together. Nothing was held.");
     for (const who of [fan, a]) {
-      expect(alerts(who)[0]).toBe("A trade loop at Big Show did not come together. Nothing was held.");
+      expect(alerts(who)[0]).toBe("A three-way trade at Big Show did not come together. Nothing was held.");
       expect(alerts(who).join()).not.toMatch(/Paldea|declined|said no/);
     }
     expect(alerts(b).join()).not.toMatch(/did not come together/);
@@ -316,7 +316,7 @@ describe("agreeing", () => {
     expect(getLoop(fan.id, two.id!).ended_text).toMatch(/Typhlosion is no longer available/);
     const snorlax = card(a, "Snorlax", 200);
     addCardsToCase(a.id, show.id, [snorlax]);
-    expect(() => proposeTrade(fan.id, { attendeeCards: [typhlosion], vendorCards: [showCard(a, snorlax)] })).toThrow(/promised in a trade loop/);
+    expect(() => proposeTrade(fan.id, { attendeeCards: [typhlosion], vendorCards: [showCard(a, snorlax)] })).toThrow(/promised in a three-way trade/);
   });
 
   it("uses a hold somebody already has, and leaves it when the loop is called off", () => {
@@ -391,7 +391,7 @@ describe("breaking", () => {
     requestReservation(org.id, showCard(a, gengar));
     expect(getLoop(fan.id, l.id!).status).toBe("agreed");
     cancelReservation(fan.id, listForRequester(fan.id)[0].id);
-    expect(getLoop(a.id, l.id!).ended_text).toMatch(/Umbreon is no longer held for this loop/);
+    expect(getLoop(a.id, l.id!).ended_text).toMatch(/Umbreon is no longer held for this trade/);
     expect(listForRequester(b.id)[0].status).toBe("declined");
     // A card came back: it may be suggested again.
     expect(loopBoard(fan.id, show.id).found).toHaveLength(1);
@@ -406,7 +406,7 @@ describe("breaking", () => {
     vi.useFakeTimers({ now: Date.now() + 3 * 3600_000 + 1000, toFake: ["Date"] });
     try {
       expect(loopsWaitingCount(a.id)).toBe(0);
-      expect(acceptLoop(a.id, l.id!)).toMatchObject({ status: "off", ended_text: "A trade loop at Big Show ran out of time before everyone answered. Nothing was held." });
+      expect(acceptLoop(a.id, l.id!)).toMatchObject({ status: "off", ended_text: "A three-way trade at Big Show ran out of time before everyone answered. Nothing was held." });
       expect(alerts(fan)[0]).toMatch(/ran out of time/);
       expect(listForVendor(a.id)).toEqual([]);
     } finally {
@@ -418,7 +418,7 @@ describe("breaking", () => {
     threeWay();
     const l = agreed();
     leaveLoop(fan.id, l.id!);
-    expect(alerts(a)[0]).toMatch(/^Casey called off your trade loop at Big Show\. Your Gengar is no longer promised\.$/);
+    expect(alerts(a)[0]).toMatch(/^Casey called off your three-way trade at Big Show\. Your Gengar is no longer promised\.$/);
     expect(getCaseEntry(showCard(a, gengar))!.status).toBe("available");
     expect(leaveLoop(b.id, l.id!).status).toBe("off");
   });
@@ -505,15 +505,15 @@ describe("at the table", () => {
     const stops = [...walk.stops.map((s) => s.booth)];
     if (walk.stops.length) {
       expect(stops).toEqual(["B07"]);
-      expect(walk.stops[0].items[0]).toMatchObject({ reason: "loop", title: "Trade loop: bring your Typhlosion" });
+      expect(walk.stops[0].items[0]).toMatchObject({ reason: "loop", title: "Three-way trade: bring your Typhlosion" });
       expect(walk.stops[0].items[0].ask).toMatch(/^Meet Paldea Pulls and Vintage Vault here at .* You leave with Umbreon\.$/);
       expect(walk.bring).toEqual([{ name: "Typhlosion", vendor_name: "Paldea Pulls", booth: "B07", sure: true }]);
-    } else expect(walk.aside[0].title).toBe("Trade loop: bring your Typhlosion"); // agreed late in the day, for tomorrow
+    } else expect(walk.aside[0].title).toBe("Three-way trade: bring your Typhlosion"); // agreed late in the day, for tomorrow
     // The host has nowhere to go. The other vendor walks over with the Gengar.
     expect(getWalk(b.id, show.id).stops).toEqual([]);
     expect(walkOverview(a.id, show.id).booths).toBe(walk.stops.length);
     const item = packList(a.id, show.id).items.find((i) => i.card_id === gengar)!;
-    expect(item).toMatchObject({ group: "must", reasons: ["Trade loop: it goes to Paldea Pulls"] });
+    expect(item).toMatchObject({ group: "must", reasons: ["Three-way trade: it goes to Paldea Pulls"] });
   });
 });
 

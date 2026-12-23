@@ -23,7 +23,7 @@ export default async function TastePage() {
       <div className="page max-w-3xl!">
         <PageHeader title="What ShowSwap thinks you like" subtitle="Nothing so far. You have not told us anything." />
         {show ? <WarmUpInvite slug={show.slug} played={false} showName={show.name}>What you said, and what we make of it, is then here to look at and to erase.</WarmUpInvite>
-          : <EmptyState title="No show to warm up for yet" action={<Button href={ROUTES.shows}>Browse shows</Button>}>When a show has cards in its cases, the warm-up asks you about a few.</EmptyState>}
+          : <EmptyState title="No show has cards to ask you about yet" action={<Button href={ROUTES.shows}>Browse shows</Button>}>When one does, say yes or no to a few of them here.</EmptyState>}
       </div>
     );
   }

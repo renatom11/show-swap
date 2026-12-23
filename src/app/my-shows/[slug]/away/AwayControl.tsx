@@ -1,0 +1,110 @@
+"use client";
+
+import { useState } from "react";
+import { cx } from "@/components/cx";
+import { Button } from "@/components/ui";
+import { MAX_STAND_IN } from "@/lib/away";
+import type { MyAway } from "@/lib/data";
+import { useAwayBox, type Tapped } from "./outbox";
+
+/** In the header of the vendor's case page: when to go, going, and coming back. `now`: when the server read `view`. */
+export function AwayControl({ showVendorId, slug, view: given, now }: { showVendorId: number; slug: string; view: MyAway; now: number }) {
+  const { state, tap } = useAwayBox(showVendorId, slug);
+  const [open, setOpen] = useState(false);
+  const newer = state.answer && state.answer.now > now ? state.answer : null;
+  const view = newer ? newer.view : given;
+  const waiting = state.queue.at(-1);
+  if (!view) return null;
+  const send = (t: Tapped) => {
+    tap?.(t);
+    setOpen(false);
+  };
+  const away = view.state !== "here";
+
+  return (
+    <section aria-label="Stepping away from your table" className={cx("mb-4 rounded-xl border-2 px-3 py-2.5 md:px-4", away ? "border-reserved-fg/40 bg-reserved-bg text-reserved-fg" : "border-line bg-surface")}>
+      <div aria-live="polite">
+        {state.trouble !== "" && waiting && (
+          <p className="mb-2 rounded-lg bg-danger px-3 py-2 font-bold text-on-danger">
+            {state.trouble === "signed_out" ? "You are signed out, so that did not go through. Sign in again and it will."
+              : waiting.op === "back" ? "No signal. Not sent yet: people still see you as away. It goes out by itself when there is signal."
+              : waiting.op === "away" ? "No signal. Not sent yet: people still see you at the table. It goes out by itself when there is signal."
+              : "No signal. Not sent yet. It goes out by itself when there is signal."}
+          </p>
+        )}
+        {state.says && <p className="mb-2 font-bold">{state.says}</p>}
+        {view.missed && (
+          <div className="mb-2 flex items-start justify-between gap-3 border-b border-line pb-2">
+            <p className="min-w-0 leading-snug wrap-anywhere">
+              <b>While you were away:</b> {view.missed.length ? view.missed.join(" ") : "nobody that ShowSwap knows of came by."}
+            </p>
+            <button type="button" onClick={() => send({ op: "read" })} className="-my-1.5 min-h-11 shrink-0 px-1 font-bold underline decoration-2 underline-offset-4">Got it</button>
+          </div>
+        )}
+        {away && (
+          <>
+            <p className="type-title text-lg">{view.state === "away" ? `You’re away. Back about ${view.about}` : `It is past ${view.about}. Are you back?`}</p>
+            {view.state === "overdue" && <p className="leading-snug">People see you at your table again.</p>}
+            {view.answers.length > 0 && <p className="mt-0.5 leading-snug font-semibold wrap-anywhere">{view.answers.join(" ")}</p>}
+          </>
+        )}
+      </div>
+
+      {away ? (
+        <>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <Button onClick={() => send({ op: "back" })} disabled={Boolean(waiting)} className="flex-1 md:flex-none">I’m back</Button>
+            {view.more.slice(0, 2).map((m) => (
+              <Button key={m} variant="secondary" onClick={() => send({ op: "more", minutes: m })} disabled={Boolean(waiting)} className="px-4!"><span className="sr-only">Stay away longer: </span>+{m} min</Button>
+            ))}
+          </div>
+          {view.state === "away" && <StandIn key={view.stand_in} name={view.stand_in} busy={Boolean(waiting)} save={(name) => send({ op: "who", name })} />}
+        </>
+      ) : view.forecast ? (
+        <>
+          <div className="flex items-center justify-between gap-3">
+            <p className="min-w-0 text-sm leading-snug wrap-anywhere md:text-base">{view.forecast.line}</p>
+            <Button size="sm" variant="secondary" aria-expanded={open} onClick={() => setOpen(!open)} disabled={Boolean(waiting)} className="min-h-11! shrink-0">{waiting ? "Sending…" : "Stepping away"}</Button>
+          </div>
+          {open && (
+            <div className="mt-2.5 grid grid-cols-4 gap-1.5 md:max-w-xl md:gap-2" role="group" aria-label="For how long?">
+              {view.forecast.options.map((o) => (
+                <button
+                  key={o.minutes} type="button" onClick={() => send({ op: "away", minutes: o.minutes })}
+                  className="flex min-h-16 min-w-0 flex-col items-center justify-center rounded-lg border-2 border-line-strong bg-surface px-1 py-1.5 text-center leading-tight hover:border-ink"
+                >
+                  <span className="font-bold">{o.minutes} min</span>
+                  <span className={cx("mt-0.5 max-w-full text-xs wrap-anywhere", o.clear ? "text-muted" : "font-bold text-reserved-fg")}>{o.cost}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </>
+      ) : <p className="text-sm text-muted">{view.closed}</p>}
+    </section>
+  );
+}
+
+function StandIn({ name, busy, save }: { name: string; busy: boolean; save: (name: string) => void }) {
+  const [edit, setEdit] = useState(false);
+  if (!edit) {
+    return (
+      <p className="mt-1.5 flex flex-wrap items-center gap-x-3 leading-snug wrap-anywhere">
+        {name && <span>{name} is watching your table. Visitors see that.</span>}
+        <button type="button" onClick={() => setEdit(true)} className="min-h-11 font-bold underline decoration-2 underline-offset-4">{name ? "Change" : "Somebody is watching my table"}</button>
+      </p>
+    );
+  }
+  return (
+    <form
+      className="mt-2 flex flex-wrap items-end gap-2"
+      onSubmit={(e) => { e.preventDefault(); save(String(new FormData(e.currentTarget).get("name") ?? "")); setEdit(false); }}
+    >
+      <label className="min-w-0 flex-1 text-sm font-bold">
+        Who is watching your table?
+        <input name="name" defaultValue={name} maxLength={MAX_STAND_IN} autoFocus autoComplete="off" placeholder="Riley" className="mt-1 block min-h-12 w-full rounded-lg border-2 border-line-strong bg-surface px-3 text-base font-normal text-ink" />
+      </label>
+      <Button type="submit" variant="secondary" disabled={busy}>Save</Button>
+    </form>
+  );
+}

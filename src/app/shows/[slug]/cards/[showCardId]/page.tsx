@@ -18,13 +18,14 @@ import { Badge, Button, type BadgeTone } from "@/components/ui";
 import { VendorCard } from "@/components/VendorCard";
 import { WalkButton } from "@/components/walk/WalkButton";
 import { LotPanel } from "@/components/lots/LotPanel";
+import { Report } from "@/components/Report";
 import { OnTrail } from "@/components/trail/OnTrail";
 import { Passport } from "@/components/passport/Passport";
 import { SecondEyes } from "@/components/eyes/SecondEyes";
 import { FindBooth } from "@/components/floormap/FindBooth";
 import { getCurrentUser } from "@/lib/auth";
 import { refreshPricesLater } from "@/app/_lib/prices";
-import { calledIds, cardMarket, getCase, getCaseEntry, getPassport, getShowBySlug, getShowMap, getVendor, lotTag, marketValues, walkOverview } from "@/lib/data";
+import { breakAt, calledIds, cardMarket, getCase, getCaseEntry, getMyOpenReservation, getPassport, getStories, myOpenReports, getShowBySlug, getShowMap, getVendor, lotTag, marketValues, onTrail, walkOverview } from "@/lib/data";
 import { cardTitle, nowIso } from "@/lib/format";
 import { INTENT_LABEL, type CaseEntry, type Intent } from "@/lib/types";
 import { ProposeTradePanel } from "@/app/trades/_components/ProposeTradePanel";
@@ -93,6 +94,16 @@ export default async function CardPage({ params }: PageProps<"/shows/[slug]/card
   const called = calledIds(show);
   // A card in a lot is neither held nor traded on its own: one panel says so instead.
   const lot = gone || showIsOver(show) ? null : lotTag(entry.show_card_id);
+  // The one big button on the first screen: it goes to the form further down.
+  const held = user ? getMyOpenReservation(user.id, entry.show_card_id) : null;
+  const canAct = !gone && !showIsOver(show);
+  const todo = user?.id === entry.vendor_id ? { label: "Manage this card", href: "#hold" }
+    : lot ? { label: "See the lot it is in", href: "#lot" }
+    : entry.location === "off_site" ? { label: "Ask for it to be brought", href: "#bring" }
+    : entry.intent === "for_trade" ? { label: "Offer a trade", href: "#trade" }
+    : held ? { label: "See your reservation", href: "#hold" }
+    : onTrail(entry) ? { label: "Go and see it", href: `/shows/${show.slug}/trail/${entry.show_card_id}` }
+    : { label: "Ask them to hold it", href: "#hold" };
   const facts = [
     ["Condition", entry.grader ? entry.condition : ""],
     ["Cert number", entry.cert_number],
@@ -106,19 +117,20 @@ export default async function CardPage({ params }: PageProps<"/shows/[slug]/card
           {show.name}
         </Link>
       </p>
-      <div className="grid gap-6 md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] md:gap-10">
-        <div className="felt self-start rounded-xl border-4 border-line-strong px-6 py-6 shadow-case md:sticky md:top-20 md:py-10">
+      {/* On a phone the picture stands beside the name, so that where the card is and what to do about it are on the first screen. */}
+      <div className="grid grid-cols-[7.5rem_minmax(0,1fr)] gap-x-4 gap-y-5 md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] md:grid-rows-[auto_1fr] md:gap-x-10 md:gap-y-6">
+        <div className="felt self-start rounded-xl border-4 border-line-strong p-2.5 shadow-case md:sticky md:top-20 md:row-span-2 md:px-6 md:py-10">
           <div className={cx("mx-auto max-w-52 md:max-w-80", gone && "opacity-40 grayscale")}><CardFace card={entry} /></div>
           <PhotoLink url={entry.image_url} className="mt-3 text-center text-white" />
         </div>
-        <div className="min-w-0 space-y-6">
-          <div>
+        <div className="min-w-0">
             {entry.status !== "available" && <StatusBadge status={entry.status} className="mb-3 px-3! py-1! text-base! leading-6!" />}
-            <h1 className="type-display text-3xl wrap-anywhere md:text-5xl">{entry.name}</h1>
-            <p className="mt-2 text-lg text-muted wrap-anywhere">{cardSetLine(entry)}</p>
-            {grade && <p className="text-lg font-bold">{grade}</p>}
-            <MarketValue value={values[entry.id]} layout="block" className="mt-4" />
-          </div>
+            <h1 className="type-display text-2xl wrap-anywhere md:text-5xl">{entry.name}</h1>
+            <p className="mt-1.5 text-muted wrap-anywhere md:text-lg">{cardSetLine(entry)}</p>
+            {grade && <p className="font-bold md:text-lg">{grade}</p>}
+            <MarketValue value={values[entry.id]} layout="block" className="mt-3 md:mt-4" />
+        </div>
+        <div className="col-span-2 min-w-0 space-y-6 md:col-span-1 md:col-start-2">
 
           {gone ? (
             <p className="text-lg font-bold">This card was {entry.status} and is no longer available.</p>
@@ -133,12 +145,26 @@ export default async function CardPage({ params }: PageProps<"/shows/[slug]/card
                 <span>{intentText(entry)}</span>
               </li>
               {called.has(entry.show_card_id) && <li><CallTag className="text-base! leading-6!" /></li>}
-              {entry.status === "reserved" && <li>The vendor is holding it for someone right now.</li>}
+              {entry.status === "reserved" && <li>The vendor is holding it for {held?.status === "confirmed" ? "you" : "someone"} right now.</li>}
             </ul>
           )}
 
+          {canAct && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2" data-act>
+              <Button href={todo.href} size="lg" className="flex-1 basis-48 sm:flex-none">{todo.label}</Button>
+              {entry.location !== "off_site" && user?.id !== entry.vendor_id && <ToWalk entry={entry} slug={show.slug} userId={user?.id} />}
+            </div>
+          )}
+
+          {/* Only for a card that is not for sale: its owner's story, and the way to see it. */}
           <OnTrail entry={entry} show={show} userId={user?.id} />
-          {travelled && <Passport passport={travelled} recent={4} />}
+
+          {entry.notes && (
+            <div>
+              <h2 className="text-sm font-bold">Vendor’s notes</h2>
+              <p className="mt-1 whitespace-pre-line wrap-anywhere">{entry.notes}</p>
+            </div>
+          )}
           {facts.length > 0 && (
             <dl className="flex flex-wrap gap-x-8 gap-y-3">
               {facts.map(([label, value]) => (
@@ -146,26 +172,22 @@ export default async function CardPage({ params }: PageProps<"/shows/[slug]/card
               ))}
             </dl>
           )}
-          {entry.notes && (
-            <div>
-              <h2 className="text-sm font-bold">Vendor’s notes</h2>
-              <p className="mt-1 whitespace-pre-line wrap-anywhere">{entry.notes}</p>
-            </div>
-          )}
 
-          <MarketQuotes quotes={market.quotes} links={market.links} now={nowIso()} />
-
-          <VendorCard name={entry.vendor_name} booth={entry.booth} blurb={vendor?.blurb} href={caseHref} />
+          <VendorCard name={entry.vendor_name} booth={entry.booth} blurb={vendor?.blurb} href={caseHref} away={gone || entry.location === "off_site" ? undefined : breakAt(show, entry.show_vendor_id) ?? undefined} />
           {!gone && entry.location !== "off_site" && <FindBooth map={getShowMap(show.id)} booth={entry.booth} slug={show.slug} />}
-          {!gone && entry.location !== "off_site" && !showIsOver(show) && user?.id !== entry.vendor_id && (
-            <ToWalk entry={entry} slug={show.slug} userId={user?.id} />
-          )}
-          {!gone && <SecondEyes entry={entry} slug={show.slug} userId={user?.id} />}
-          {!gone && <BringIt entry={entry} show={show} user={user} />}
-          {lot && <LotPanel lot={lot} mine={user?.id === entry.vendor_id} vendorName={entry.vendor_name} />}
-          {entry.intent === "for_trade" && !lot && <ProposeTradePanel entry={entry} show={show} user={user} />}
+
+          {/* What can be done about it. */}
+          <div id="bring" className="scroll-mt-20 empty:hidden">{!gone && <BringIt entry={entry} show={show} user={user} />}</div>
+          <div id="lot" className="scroll-mt-20 empty:hidden">{lot && <LotPanel lot={lot} mine={user?.id === entry.vendor_id} vendorName={entry.vendor_name} />}</div>
+          {entry.intent === "for_trade" && !lot && <div id="trade" className="scroll-mt-20 empty:hidden"><ProposeTradePanel entry={entry} show={show} user={user} /></div>}
           <div id="hold" className="scroll-mt-20 space-y-6 empty:hidden">{!lot && <CardActions entry={entry} show={show} user={user} />}</div>
-          {entry.intent !== "for_trade" && !lot && <ProposeTradePanel entry={entry} show={show} user={user} />}
+          {entry.intent !== "for_trade" && !lot && <div id="trade" className="scroll-mt-20 empty:hidden"><ProposeTradePanel entry={entry} show={show} user={user} /></div>}
+          {!gone && <SecondEyes entry={entry} slug={show.slug} userId={user?.id} />}
+
+          {/* What there is to know about it. */}
+          <MarketQuotes quotes={market.quotes} links={market.links} now={nowIso()} />
+          {travelled && <Passport passport={travelled} recent={4} />}
+          {user && user.id !== entry.vendor_id && <Reports entry={entry} userId={user.id} />}
         </div>
       </div>
 
@@ -194,6 +216,17 @@ export default async function CardPage({ params }: PageProps<"/shows/[slug]/card
       )}
       {user && user.id !== entry.vendor_id && !showIsOver(show) && <LookBeacon showCardId={entry.show_card_id} />}
       {user && <AutoRefresh />}
+    </div>
+  );
+}
+
+/** The two things on this page that are the vendor's own words and picture. */
+function Reports({ entry, userId }: { entry: CaseEntry; userId: number }) {
+  const story = getStories([entry.id]).get(entry.id);
+  return (
+    <div className="flex flex-wrap items-start gap-x-6 empty:hidden">
+      {entry.image_url && <Report kind="photo" id={entry.id} label="Report the photo" reported={myOpenReports(userId, "photo").has(entry.id)} />}
+      {entry.intent === "pc" && story && <Report kind="story" id={entry.id} label="Report the story" reported={myOpenReports(userId, "story").has(entry.id)} />}
     </div>
   );
 }

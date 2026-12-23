@@ -7,8 +7,9 @@ import { cardTitle, showPhase, showToday, type Clock } from "@/lib/format";
 import type { Card, CardLocation, Show, ShowCardStatus } from "@/lib/types";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { assertLoose, lotTag } from "./lot-guard";
-import { notify } from "./notifications";
+import { notify, rowKey } from "./notifications";
 import { chunks, cleanIds, nowIso, placeholders } from "./util";
+import { assertActive, assertReach } from "./standing";
 
 /** waiting: not answered. coming / staying: the answer. gone: sold or traded. closed: the vendor packed up. */
 export type BringStatus = "waiting" | "coming" | "staying" | "gone" | "closed";
@@ -50,18 +51,18 @@ export function visitDays(show: Pick<Show, "starts_on" | "ends_on" | "timezone">
 }
 
 interface Target extends Card {
-  show_card_id: number; location: CardLocation; status: ShowCardStatus; show_vendor_id: number;
+  show_card_id: number; added_at: string; location: CardLocation; status: ShowCardStatus; show_vendor_id: number;
   vendor_id: number; vendor_name: string; booth: string;
   show_slug: string; show_name: string; starts_on: string; ends_on: string; timezone: string; show_id: number;
 }
 function target(showCardId: number): Target | undefined {
   return getDb()
     .prepare(
-      `SELECT c.*, sc.id AS show_card_id, sc.location AS location, sc.status AS status, sv.id AS show_vendor_id, sv.booth AS booth,
+      `SELECT c.*, sc.id AS show_card_id, sc.added_at AS added_at, sc.location AS location, sc.status AS status, sv.id AS show_vendor_id, sv.booth AS booth,
               u.id AS vendor_id, u.name AS vendor_name, s.id AS show_id, s.slug AS show_slug, s.name AS show_name,
               s.starts_on AS starts_on, s.ends_on AS ends_on, s.timezone AS timezone
        FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id JOIN shows s ON s.id = sv.show_id
-       JOIN cards c ON c.id = sc.card_id JOIN users u ON u.id = sv.user_id WHERE sc.id = ?`,
+       JOIN cards c ON c.id = sc.card_id JOIN users u ON u.id = sv.user_id WHERE sc.id = ? AND sv.removed_at = ''`,
     )
     .get(showCardId) as Target | undefined;
 }
@@ -111,7 +112,7 @@ function tellVendor(t: Target): void {
        WHERE b.show_card_id = ? AND b.status IN ('waiting','coming') ORDER BY b.id DESC`,
     )
     .all(t.show_card_id) as { visit_day: string; visit_time: string; name: string }[];
-  const topic = `bringask:${t.show_card_id}`;
+  const topic = `bringask:${rowKey({ id: t.show_card_id, created_at: t.added_at })}`;
   const href = `/my-shows/${t.show_slug}/pack`;
   if (!rows.length) return takeBack(t.vendor_id, topic, `Nobody is coming to see ${cardTitle(t)} at ${t.show_name} any more.`, href);
   const when = visitText(rows[0]);
@@ -124,10 +125,12 @@ function tellVendor(t: Target): void {
  * Refused for your own card, a card that is gone or already at the show, and a show that has ended.
  */
 export function requestBring(userId: number, showCardId: number, visit: BringVisit = {}, at?: Clock): BringRequest {
+  assertActive(userId);
   const db = getDb();
   const t = target(showCardId);
   if (!t) throw new NotFoundError("That card is not in a case");
   if (t.vendor_id === userId) throw new NotAllowedError("This is your own card");
+  assertReach(userId, t.vendor_id);
   if (showPhase(t, at) === "past") throw new ValidationError("This show has ended");
   if (t.status === "sold" || t.status === "traded") throw new ValidationError("That card is no longer available");
   const day = visit.day ?? "";
@@ -144,7 +147,7 @@ export function requestBring(userId: number, showCardId: number, visit: BringVis
     const open = db
       .prepare(
         `SELECT COUNT(*) AS n FROM bring_requests b JOIN show_cards sc ON sc.id = b.show_card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id
-         WHERE b.user_id = ? AND sv.show_id = ? AND b.status IN ('waiting','coming')`,
+         WHERE b.user_id = ? AND sv.show_id = ? AND sv.removed_at = '' AND b.status IN ('waiting','coming')`,
       )
       .get(userId, t.show_id) as { n: number };
     if (open.n >= MAX_BRING_PER_SHOW) throw new ValidationError(`You already asked for ${MAX_BRING_PER_SHOW} cards at this show. Take one back first`);
@@ -242,7 +245,7 @@ export function answerBring(showCardId: number, status: Exclude<BringStatus, "cl
     if (r.status === status && status !== "coming") continue;
     if (r.status !== status) db.prepare("UPDATE bring_requests SET status = ?, updated_at = ? WHERE id = ?").run(status, nowIso(), r.id);
     if (status === "gone" && got.get(showCardId, r.user_id)) continue;
-    const topic = `bring:${r.id}`;
+    const topic = `bring:${rowKey(r)}`;
     const text = answerText(t, status, r);
     if (status === "waiting") takeBack(r.user_id, topic, text, href);
     else if (r.status !== status || lastTold(r.user_id, topic)?.read_at === null) tellLatest(r.user_id, topic, text, href);
@@ -278,6 +281,6 @@ export function endBring(showCardIds: readonly number[], vendorToo = false): voi
     const t = target(id);
     if (!t || showPhase(t) === "past") continue;
     const rows = getDb().prepare("SELECT * FROM bring_requests WHERE show_card_id = ? AND status IN ('waiting','coming')").all(id) as BringRequest[];
-    for (const r of rows) tellLatest(r.user_id, `bring:${r.id}`, answerText(t, "staying", r), `/shows/${t.show_slug}${vendorToo ? "" : `/vendors/${t.show_vendor_id}`}`);
+    for (const r of rows) tellLatest(r.user_id, `bring:${rowKey(r)}`, answerText(t, "staying", r), `/shows/${t.show_slug}${vendorToo ? "" : `/vendors/${t.show_vendor_id}`}`);
   }
 }

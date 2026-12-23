@@ -13,12 +13,13 @@ import type { Card, CaseEntry, ShowCardStatus, Want } from "@/lib/types";
 import { getCaseEntry } from "./case";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { HANDED, isHandedOver } from "./handed";
-import { notify } from "./notifications";
+import { notify, rowKey } from "./notifications";
 import { PRIVATE_OWNER, namedInPassports, returnPassport, sendPassport, type Move } from "./passport";
 import { myBuiltSets } from "./sets";
 import { applyShowCardStatus, goneFromOwnCases, indexCard, tx } from "./util";
 import { deleteWant } from "./wants";
 import { wantMatcher, type MatchableCard } from "./want-match";
+import { assertActive } from "./standing";
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -144,6 +145,7 @@ function freshCode(): string {
  * for every few seconds, which is also how they see that the card has arrived. `again` drops whatever is waiting for a new code.
  */
 export function handoverDesk(userId: number, showCardId: number, at: Clock = new Date(), again = false): HandoverDesk {
+  assertActive(userId);
   return tx(() => {
     const db = getDb();
     const e = ownEntry(userId, showCardId);
@@ -344,7 +346,9 @@ function deals(userId: number, at: Clock): (DealRow & { taken: HandoverRow | und
   ];
   if (!rows.length) return [];
   const taken = new Map(
-    (db.prepare("SELECT * FROM handovers WHERE deal IN (SELECT value FROM json_each(?))").all(JSON.stringify(rows.map((r) => r.deal))) as HandoverRow[]).map((h) => [h.deal, h]),
+    (db.prepare("SELECT * FROM handovers WHERE deal IN (SELECT value FROM json_each(?))").all(JSON.stringify(rows.map((r) => r.deal))) as HandoverRow[])
+      // A deal that was deleted may have had the same number.
+      .filter((h) => rows.some((r) => r.deal === h.deal && h.created_at >= r.since)).map((h) => [h.deal, h]),
   );
   const cards = new Map(
     (db.prepare("SELECT * FROM cards WHERE id IN (SELECT value FROM json_each(?))").all(JSON.stringify(rows.map((r) => r.card_id))) as Card[]).map((c) => [c.id, c]),
@@ -419,9 +423,10 @@ export function offerCards(userId: number, kind: "reservation" | "trade", ref: n
   try {
     const cards = dealCards(userId).filter((d) => d.kind === kind && d.ref === ref && d.card_id === null);
     if (!cards.length) return;
+    const deal = getDb().prepare(`SELECT id, created_at FROM ${kind === "trade" ? "trades" : "reservations"} WHERE id = ?`).get(ref) as { id: number; created_at: string };
     const more = cards.length > 1 ? ` and ${cards.length - 1} more` : "";
     notify(userId, {
-      kind: "handover", dedupeKey: `handover:${kind}:${ref}`, href: kind === "trade" ? "/trades" : "/reservations",
+      kind: "handover", dedupeKey: `handover:${kind}:${rowKey(deal)}`, href: kind === "trade" ? "/trades" : "/reservations",
       text: `${cards[0].title}${more} can go straight into My cards, with ${cards.length > 1 ? "their passports" : "its passport"}. One tap, nothing to type.`,
     });
   } catch (err) {
@@ -485,6 +490,7 @@ export function takeBack(userId: number, handoverId: number, at: Clock = new Dat
  * they cannot be kept waiting for somebody else's phone. The other person's entry is theirs, so it stays until they remove it.
  */
 export function haveItAgain(userId: number, handoverId: number, at: Clock = new Date()): { card_id: number | null } {
+  assertActive(userId);
   return tx(() => {
     const h = load(handoverId);
     if (!h || h.from_id !== userId) throw new NotFoundError("That handover is not one of yours");

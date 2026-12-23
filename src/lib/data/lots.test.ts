@@ -6,7 +6,7 @@ import {
   acceptTrade, addCardsToCase, addToLot, addToWalk, answerSplit, answerSwap, applyPackTicks, breakUpLot, bulkUpdateCase, calledIds, cancelReservation, claimShare, completeReservation, confirmReservation,
   createShow, createWant, declineReservation, deleteCard, getCase, getCaseEntry, getLotPage, getRegistration, getWalk, groupsWaiting, holdLot, joinLoop, leaveShow, leaveSplit, letGroupGo, listMyCards,
   listForRequester, listForVendor, listNotifications, loopBoard, lotOfHolds, lotTags, makeLot, meetingChoices, mySplits, offerSwap, packList, passLotCard, proposeTrade, registerForShow, removeFromCase,
-  renameLot, requestBring, requestReservation, saveImport, saveLoopOffers, seekSplit, sellLot, setLocation, setMeeting, setStatus, stopSeeking, sweepLots, takeBackSwap, takeFromLot, draftTradeForCard, todayIso,
+  renameLot, requestBring, requestReservation, MAX_LOTS, saveImport, saveLoopOffers, seekSplit, sellLot, setLocation, setMeeting, setStatus, stopSeeking, sweepLots, takeBackSwap, takeFromLot, draftTradeForCard, todayIso,
 } from "./index";
 
 let org: User, vendor: User, casey: User, sam: User, jo: User, other: User, show: Show;
@@ -101,6 +101,47 @@ describe("a lot", () => {
     make();
     const later = createShow(org.id, { name: "Later", starts_on: day(9), ends_on: day(9), timezone: "UTC" });
     expect(getLotPage(null, later.id, lot)).toBeNull();
+  });
+});
+
+describe("many lots", () => {
+  const pairs = (n: number) => {
+    const ids = saveImport(vendor.id, "collectr", Array.from({ length: n * 2 }, (_, i) => imported({ name: `Extra ${i}`, intent: "sale_or_trade", dedupe_key: `extra-${i}` }))).cardIds;
+    addCardsToCase(vendor.id, show.id, ids);
+    const at = new Map(getCase(getRegistration(vendor.id, show.id)!.id).map((e) => [e.id, e.show_card_id]));
+    return Array.from({ length: n }, (_, i) => [at.get(ids[2 * i])!, at.get(ids[2 * i + 1])!]);
+  };
+  it("are at most 30 for one vendor at one show", () => {
+    const p = pairs(MAX_LOTS + 1);
+    const made = p.slice(0, MAX_LOTS).map((showCardIds, i) => makeLot(vendor.id, show.id, { name: `Lot ${i}`, showCardIds }));
+    const more = () => makeLot(vendor.id, show.id, { name: "One more", showCardIds: p[MAX_LOTS] });
+    expect(more).toThrow("You have 30 lots at this show");
+    breakUpLot(vendor.id, made[0]);
+    expect(more).not.toThrow();
+  });
+  it("take turns: each visit looks at a few, and every one gets its group", () => {
+    const p = pairs(20);
+    p.forEach((showCardIds, i) => makeLot(vendor.id, show.id, { name: `Lot ${i}`, showCardIds }));
+    // Both people want one card of each lot, which nobody knew when the lots were made.
+    for (let i = 0; i < 20; i++) { want(casey, `extra ${2 * i}`); want(sam, `extra ${2 * i + 1}`); }
+    getDb().prepare("UPDATE lots SET looked_at = ''").run();
+    const groups = () => (getDb().prepare("SELECT COUNT(DISTINCT lot_id) AS n FROM lot_splits").get() as { n: number }).n;
+    const looked = () => (getDb().prepare("SELECT COUNT(*) AS n FROM lots WHERE looked_at <> ''").get() as { n: number }).n;
+    const seen: number[] = [];
+    for (let visit = 0; visit < 3; visit++) { sweepLots(show.id); seen.push(looked()); }
+    expect(seen).toEqual([8, 16, 20]);
+    expect(groups()).toBeGreaterThan(0);
+  });
+  it("cannot have a card that is promised in a trade, even when it was put back on sale by hand", () => {
+    const mine = own(casey, "Mine");
+    const t = proposeTrade(casey.id, { attendeeCards: [mine], vendorCards: [sc[0]] });
+    acceptTrade(vendor.id, t.id);
+    setStatus(vendor.id, sc[0], "available");
+    expect(make).toThrow(/Alakazam is promised in a trade you agreed to/);
+    const lotless = sc[0];
+    sc = sc.slice(1);
+    make();
+    expect(() => addToLot(vendor.id, lot, [lotless])).toThrow(/promised in a trade/);
   });
 });
 

@@ -82,7 +82,7 @@ describe("door times", () => {
 describe("what ShowSwap picks for the vendor", () => {
   it("prefers what is heavy, came home before and drew nobody, and says why", () => {
     const v = vendor("Vault", "A3", [{ name: "Commons", quantity: 40 }, "Lugia", "Mew", "Abra", "Onix", "Seel", "Jynx", "Muk", "Gloom", "Ekans", "Paras", "Zubat"]);
-    addToWalk(fan.id, v.id.Lugia, at("11:00"));
+    for (const u of [fan, makeUser("Second"), makeUser("Third")]) addToWalk(u.id, v.id.Lugia, at("11:00"));
     const old = createShow(organizer.id, { name: "Old Show", starts_on: day(-9), timezone: ZONE });
     const reg = getDb().prepare("INSERT INTO show_vendors (show_id, user_id, booth) VALUES (?, ?, '1')").run(old.id, v.user.id).lastInsertRowid;
     getDb().prepare("INSERT INTO show_cards (show_vendor_id, card_id) SELECT ?, id FROM cards WHERE owner_id = ? AND name = 'Mew'").run(reg, v.user.id);
@@ -95,6 +95,24 @@ describe("what ShowSwap picks for the vendor", () => {
     expect(picked).toHaveLength(5);
     expect(picked).not.toContain("Lugia");
     expect(p.called).toBe(0);
+  });
+  it("shows nothing at all of what one or two people did for themselves", () => {
+    const v = vendor("Vault", "A3", ["Lugia", "Mew", "Abra"]);
+    const picker = () => lastCallPicker(v.user.id, show.id, at("15:00"));
+    const before = picker();
+    const people = [fan, makeUser("Second"), makeUser("Third")];
+    const quietly = (u: User) => {
+      addToWalk(u.id, v.id.Mew, at("11:00"));
+      recordLook(u.id, v.id.Lugia, new Date(`${day(0)}T15:00:00Z`));
+      createWant(u.id, { query: "abra", show_id: show.id });
+    };
+    quietly(people[0]);
+    expect(picker()).toEqual(before);
+    quietly(people[1]);
+    expect(picker()).toEqual(before);
+    quietly(people[2]);
+    const why = Object.fromEntries(picker().cards.map((c) => [c.card.name, c.reasons]));
+    expect(why).toEqual({ Lugia: [], Mew: [], Abra: ["Nobody has asked about it here", "Several people coming here are looking for one"] });
   });
   it("never offers held, promised or personal collection cards, and refuses them", () => {
     const v = vendor("Vault", "A3", ["Held", "Asked", "Traded", "Mine", "Home", "Sold", "Free"]);

@@ -9,10 +9,11 @@ import { BoothTag } from "@/components/BoothTag";
 import { CardFace } from "@/components/CardFace";
 import { cx } from "@/components/cx";
 import { MarketValue } from "@/components/MarketValue";
+import { BlockPerson, Report } from "@/components/Report";
 import { Badge, Button } from "@/components/ui";
 import { getCurrentUser, requireUser } from "@/lib/auth";
 import {
-  dealCards,
+  dealCards, hasBlocked, isGoneAccount, myOpenReports, pauseOf, REMOVED_MESSAGE, whyApart,
   canProposeIn, getCaseEntry, getRegistration, getThread, listForRequester, listForVendor, MAX_MESSAGE_LENGTH, NotAllowedError, NotFoundError,
   threadTrades, unreadCount, type ThreadSummary, marketValues,
 } from "@/lib/data";
@@ -47,13 +48,19 @@ export async function generateMetadata({ params }: PageProps<"/inbox/[threadId]"
   return { title: thread.card_name ? `${thread.other_name}: ${thread.card_name}` : `Messages with ${thread.other_name}` };
 }
 
-export default async function ThreadPage({ params }: PageProps<"/inbox/[threadId]">) {
+export default async function ThreadPage({ params, searchParams }: PageProps<"/inbox/[threadId]">) {
   const { threadId } = await params;
+  /** "Report or block": the page with those two on it. */
+  const more = (await searchParams).more !== undefined;
   const user = await requireUser(`/inbox/${threadId}`);
   const found = load(user.id, threadId);
   if (!found) notFound();
   const { thread, messages, justRead } = found;
   const last = messages.at(-1);
+  const otherId = thread.vendor_id === user.id ? thread.starter_id : thread.vendor_id;
+  const left = isGoneAccount(otherId);
+  const closed = left ? "This account was deleted" : pauseOf(user.id) ? "Your account is paused, so you can’t write messages. Your account page says what still works" : whyApart(user.id, otherId);
+  const reported = more ? myOpenReports(user.id, "message") : undefined;
   // Messages that stand for a step of a trade. Read on every refresh, so an answer shows up on the other side by itself.
   const steps = threadTrades(user.id, thread.id);
   const deals = dealCards(user.id).filter((d) => d.kind === "trade");
@@ -80,7 +87,7 @@ export default async function ThreadPage({ params }: PageProps<"/inbox/[threadId
           {messages.map((m, i) => {
             const mine = m.sender_id === user.id;
             const step = steps[m.id];
-            if (step?.event === "proposed") return <li key={m.id} className="mb-4"><TradeCard trade={step.trade} values={tradeValues} deals={deals.filter((d) => d.ref === step.trade.id)} /></li>;
+            if (step?.event === "proposed") return <li key={m.id} className="mb-4"><TradeCard trade={step.trade} values={tradeValues} deals={deals.filter((d) => d.ref === step.trade.id)} />{reported && !mine && step.trade.note && <Report kind="message" id={m.id} label="Report the note" reported={reported.has(m.id)} />}</li>;
             if (step) {
               return (
                 <li key={m.id} className="mb-4 text-center text-sm text-muted">
@@ -89,27 +96,37 @@ export default async function ThreadPage({ params }: PageProps<"/inbox/[threadId
               );
             }
             const next = messages[i + 1];
-            return <Bubble key={m.id} message={m} mine={mine} otherName={thread.other_name} endsRun={next?.sender_id !== m.sender_id || !!steps[next.id]} />;
+            return <Bubble key={m.id} message={m} mine={mine} reported={reported} otherName={thread.other_name} endsRun={next?.sender_id !== m.sender_id || !!steps[next.id]} />;
           })}
         </ol>
+        {left ? null : more ? (
+          <section aria-label="Report or block" className="mb-4 rounded-xl border border-line bg-surface p-4">
+            <p className="text-sm">To report something {thread.other_name} wrote, use “Report” under that message. Only that one message is shown to the people who run ShowSwap.</p>
+            <BlockPerson id={otherId} name={thread.other_name} blocked={hasBlocked(user.id, otherId)} className="mt-2" />
+            <Link href={`/inbox/${thread.id}`} className="flex min-h-11 w-fit items-center text-sm font-bold underline underline-offset-4">Close this</Link>
+          </section>
+        ) : (
+          <Link href={`/inbox/${thread.id}?more`} className="flex min-h-11 w-fit items-center text-sm text-muted underline underline-offset-4">Report or block</Link>
+        )}
         <ScrollToLatest lastId={last?.id ?? 0} lastIsMine={last?.sender_id === user.id} />
       </div>
 
       <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-20 border-t border-line bg-bg px-4 py-3 md:bottom-0">
-        <Composer threadId={thread.id} otherName={thread.other_name} maxLength={MAX_MESSAGE_LENGTH} />
+        {closed ? <p className="py-2 text-muted">{closed}.</p> : <Composer threadId={thread.id} otherName={thread.other_name} maxLength={MAX_MESSAGE_LENGTH} />}
       </div>
       <AutoRefresh everyMs={4000} now={justRead} />
     </div>
   );
 }
 
-function Bubble({ message: m, mine, otherName, endsRun }: { message: Message; mine: boolean; otherName: string; endsRun: boolean }) {
+function Bubble({ message: m, mine, otherName, endsRun, reported }: { message: Message; mine: boolean; /** Given: say "Report" under theirs. */ reported?: Set<number>; otherName: string; endsRun: boolean }) {
   return (
     <li className={cx("flex flex-col", mine ? "items-end" : "items-start", endsRun ? "mb-4" : "mb-1.5")}>
       <div className={cx("max-w-[85%] rounded-2xl px-3.5 py-2.5 md:max-w-[75%]", mine ? "rounded-br-sm bg-primary text-on-primary" : "rounded-bl-sm border border-line bg-surface")}>
         <span className="sr-only">{mine ? "You" : otherName}: </span>
         <p className="whitespace-pre-wrap wrap-anywhere">{m.body}</p>
       </div>
+      {reported && !mine && m.body !== REMOVED_MESSAGE && <Report kind="message" id={m.id} reported={reported.has(m.id)} className="px-1" />}
       {endsRun && <time dateTime={m.created_at} className="mt-1 px-1 text-sm text-muted">{timeAgo(m.created_at)}</time>}
     </li>
   );

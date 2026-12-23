@@ -24,10 +24,10 @@ export default async function LoopCardsPage({ params }: Props) {
   return (
     <div className="page max-w-2xl! pb-0!">
       <p className="mb-1">
-        <Link href={back} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4"><span aria-hidden="true" className="mr-1.5">←</span>Trade loops</Link>
+        <Link href={back} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4"><span aria-hidden="true" className="mr-1.5">←</span>Three-way trades</Link>
       </p>
       <h1 className="type-display text-3xl md:text-4xl">What would you trade here?</h1>
-      <p className="mt-2">Only for {show.name}. Your collection stays private: a card you tick is shown only to people it would make a loop with, as belonging to “another collector”. Your name is shown when everyone has said yes.</p>
+      <p className="mt-2">Only for {show.name}. Your collection stays private: a card you tick is shown only to people it would make a trade with, as belonging to “another collector”. Your name is shown when everyone has said yes.</p>
       {options.length === 0 ? (
         <EmptyState className="my-6" title="No cards to pick from" action={<Button href={ROUTES.myCards}>My cards</Button>}>Add the cards you would trade to your collection first. Personal collection cards are never offered.</EmptyState>
       ) : (

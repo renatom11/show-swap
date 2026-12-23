@@ -33,7 +33,11 @@ export interface Card {
   intent: Intent; source: CardSource; external_id: string; dedupe_key: string; created_at: string; updated_at: string;
 }
 export interface CardList { id: number; owner_id: number; name: string; created_at: string }
-export interface ShowVendor { id: number; show_id: number; user_id: number; booth: string; blurb: string; created_at: string }
+export interface ShowVendor {
+  id: number; show_id: number; user_id: number; booth: string; blurb: string; created_at: string;
+  /** Set when the site's owner took this case off the public pages (src/lib/data/reports.ts). */
+  removed_at?: string;
+}
 export interface ShowCard {
   id: number; show_vendor_id: number; card_id: number; location: CardLocation; status: ShowCardStatus; updated_at: string;
 }

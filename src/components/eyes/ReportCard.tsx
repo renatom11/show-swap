@@ -1,10 +1,10 @@
-import { reportEyesAction, thankEyesAction } from "@/app/eyes/actions";
+import { thankEyesAction } from "@/app/eyes/actions";
 import { timeAgo } from "@/app/inbox/_lib/time";
 import { ActionForm } from "@/app/cards/_components/ActionForm";
+import { Report } from "@/components/Report";
 import { Badge, SubmitButton, type BadgeTone } from "@/components/ui";
 import type { EyesAnswer, EyesView } from "@/lib/data";
 import { ITEMS, PHOTO_DAYS, type Verdict } from "@/lib/eyes/items";
-import { Report } from "./Report";
 
 const TONE: Record<Verdict, BadgeTone> = { good: "sale", soso: "reserved", bad: "sold", unsure: "neutral" };
 
@@ -34,6 +34,7 @@ export function ReportCard({ view, answer: a }: { view: EyesView; answer: EyesAn
         </dl>
       )}
       <div className="space-y-3 border-t border-line p-4 empty:hidden">
+        {a.trimmed && <p className="text-muted">{a.mine ? "What you wrote" : "What they wrote"} was reported, so the words and any photos are hidden for now.{view.items.length > 0 && " The rest of the answer stands."}</p>}
         {a.note && <p className="text-lg leading-snug wrap-anywhere">“{a.note}”</p>}
         {a.photos.length > 0 && (
           <ul className="flex flex-wrap gap-3">
@@ -52,7 +53,7 @@ export function ReportCard({ view, answer: a }: { view: EyesView; answer: EyesAn
         {view.role === "asker" && a.role === "looker" && (a.thanked ? <p className="font-bold">You said thank you.</p> : (
           <ActionForm action={thankEyesAction.bind(null, a.id)}><SubmitButton pendingLabel="Sending…">Say thank you</SubmitButton></ActionForm>
         ))}
-        {!a.mine && <Report what="The answer" action={reportEyesAction.bind(null, view.id, a.id)} />}
+        {!a.mine && !(a.trimmed && view.role === "vendor") && <Report kind="eyes_answer" id={a.id} label="Report this" hides={view.role === "vendor" ? "words" : true} />}
       </div>
     </section>
   );

@@ -6,10 +6,11 @@ import { showToday } from "@/lib/format";
 import { Learner, traitsOf, type TasteCard } from "@/lib/taste";
 import type { CardLocation, Show, User } from "@/lib/types";
 import {
-  MAX_ANSWERS, addCardsToCase, canWarmUp, carryTaste, createShow, createWant, forgetAnswer, forgetTaste, getCase, getRegistration, getTaste, hasNoWants, listNotifications,
-  readAnswers, registerForShow, removeFromCase, saveImport, saveRound, saveShowMap, searchShow, searchShowByTaste, setStatus, tasteAtBooth, tasteOf, warmUpDeck, warmUpResult, warmUpShow,
+  MAX_ANSWERS, addCardsToCase, canWarmUp, carryTaste, createShow, createWant, forgetAnswer, forgetTaste, getCase, getRegistration, getTaste, hasNoWants, leaveShow, listNotifications,
+  readAnswers, registerForShow, removeFromCase, saveImport, saveRound, saveShowMap, searchShow, searchShowByTaste, setLocation, setStatus, tasteAtBooth, tasteOf, updateCard, warmUpDeck, warmUpResult, warmUpShow,
   type AnswerRef,
 } from ".";
+import { roomOf } from "./taste-room";
 import { freshDb, imported, makeUser } from "./testkit";
 
 const ZONE = "America/Detroit";
@@ -81,6 +82,65 @@ describe("the deck", () => {
     getDb().prepare("UPDATE shows SET starts_on = ?, ends_on = ? WHERE id = ?").run(plus(-5), plus(-4), show.id);
     makeShow("Empty", 2);
     expect(warmUpShow()).toBeNull();
+  });
+});
+
+describe("what is kept in memory", () => {
+  const names = () => warmUpDeck(show.id, null).deck.map((c) => c.name);
+  it("never shows a card that is gone, and shows a new one at once", () => {
+    const yes = readAnswers([{ id: at.Charizard, liked: true }, { id: at.Blastoise, liked: true }, { id: at.Gengar, liked: true }, { id: at["Josh Allen"], liked: false }]);
+    const walk = () => warmUpResult(yes, show.id, null).booths.flatMap((b) => b.cards.map((c) => c.card.name));
+    expect(names()).toContain("Charizard");
+    expect(walk()).toContain("Charizard");
+    const { likely } = warmUpResult(yes, show.id, null);
+    setStatus(vault.id, at.Charizard, "sold");
+    expect(names()).not.toContain("Charizard");
+    expect(walk()).not.toContain("Charizard");
+    expect(warmUpResult(yes, show.id, null).likely).toBe(likely - 1);
+    expect(searchShowByTaste(yes, show.id, { limit: 100 }).entries.at(-1)!.name).toBe("Charizard");
+    removeFromCase(vault.id, at.Mewtwo);
+    expect(names()).not.toContain("Mewtwo");
+    setLocation(vault.id, at.Blastoise, "off_site");
+    expect(names()).not.toContain("Blastoise");
+    setStatus(vault.id, at.Charizard, "available");
+    fill(makeUser("Late"), show, "Z9", [holo("Venusaur")]);
+    expect(names()).toEqual(expect.arrayContaining(["Charizard", "Venusaur"]));
+  });
+  it("follows a card that is corrected, a vendor who leaves and a photo that is taken down", () => {
+    names();
+    const card = getCase(getRegistration(vault.id, show.id)!.id).find((c) => c.name === "Lugia")!;
+    getDb().prepare("UPDATE cards SET updated_at = '2000-01-01T00:00:00.000Z', image_url = 'https://example.com/a.jpg' WHERE id = ?").run(card.id);
+    names();
+    updateCard(vault.id, card.id, { name: "Ho-Oh" });
+    expect(names()).toContain("Ho-Oh");
+    expect(names()).not.toContain("Lugia");
+    getDb().prepare("UPDATE cards SET image_url = '' WHERE id = ?").run(card.id);
+    expect(warmUpDeck(show.id, null).deck.find((c) => c.name === "Ho-Oh")!.image_url).toBe("");
+    leaveShow(hoops.id, show.id);
+    expect(names().sort()).toEqual([...VAULT.map((c) => c.name).filter((n) => n !== "Lugia"), "Ho-Oh"].sort());
+  });
+  it("finds by a want exactly what is here while the statistics lag behind", () => {
+    fill(makeUser("Bulk"), show, "D1", Array.from({ length: 400 }, (_, i) => holo(`Filler${i}`)));
+    const room = () => roomOf(show.id);
+    const index = room().index();
+    const find = () => room().find({ user_id: fan.id, query: "gengar", form: "any", min_grade: null }).map((c) => c.name).sort();
+    expect(find()).toEqual(["Gengar", "Gengar VMAX"]);
+    setStatus(vault.id, at.Gengar, "sold");
+    fill(makeUser("Late"), show, "Z9", [holo("Gengar", "Gym Heroes")]);
+    expect(room().index()).toBe(index); // two in four hundred: not made again
+    expect(find()).toEqual(["Gengar", "Gengar VMAX"]);
+    expect(room().all.get(at.Gengar)!.status).toBe("sold");
+    // The same objects for as long as nothing changes, new prices soon after.
+    const [first] = room().here;
+    getDb().prepare("UPDATE cards SET source = 'collectr', market_cents = 123400 WHERE id = ?").run(first.card_id);
+    expect(room().here[0]).toBe(first);
+    expect(roomOf(show.id, Date.now() + 6_000).here[0].cents).toBe(123400);
+  });
+  it("is for a few shows only", () => {
+    const first = roomOf(show.id);
+    expect(roomOf(show.id)).toBe(first);
+    for (let i = 0; i < 5; i++) { const s = makeShow(`Other ${i}`, 3); fill(makeUser(`V${i}`), s, "1", [holo("Zapdos")]); roomOf(s.id); }
+    expect(roomOf(show.id)).not.toBe(first);
   });
 });
 

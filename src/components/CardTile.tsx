@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { AwayTag, type Away } from "@/components/away/AwayTag";
 import { IntentBadge, LocationBadge, StatusBadge } from "@/components/badges";
 import { BoothTag } from "@/components/BoothTag";
 import { CardFace } from "@/components/CardFace";
@@ -34,6 +35,8 @@ export interface CardTileProps {
   called?: boolean;
   /** Goes together with other cards. Give the booth where the tile stands outside its vendor's case. Only the tile shows it. */
   lot?: { size: number; booth?: string };
+  /** Nobody is at the table right now. Only the tile shows it, next to the booth. */
+  away?: Away;
 }
 
 function Name({ name, href }: { name: string; href?: string }) {
@@ -42,7 +45,7 @@ function Name({ name, href }: { name: string; href?: string }) {
 }
 const LINKED = "has-[a:focus-visible]:outline-3 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-focus has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-surface";
 
-export function CardTile({ card, value, location, status = "available", vendor_name, booth, href, actions, className, called, lot }: CardTileProps) {
+export function CardTile({ card, value, location, status = "available", vendor_name, booth, href, actions, className, called, lot, away }: CardTileProps) {
   const gone = status !== "available";
   // Intent and location no longer mean anything once the card has changed hands.
   const closed = status === "sold" || status === "traded";
@@ -77,6 +80,7 @@ export function CardTile({ card, value, location, status = "available", vendor_n
           <div className="mt-auto flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-line pt-2 text-sm">
             {booth !== undefined && <BoothTag booth={booth} />}
             {vendor_name && <span className="min-w-0 truncate">{vendor_name}</span>}
+            {!closed && location !== "off_site" && <AwayTag away={away} />}
           </div>
         )}
         {actions && <div className="relative z-10 flex flex-wrap gap-2">{actions}</div>}

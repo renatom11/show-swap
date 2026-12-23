@@ -8,19 +8,19 @@ import { showPhase, type Clock } from "@/lib/format";
 import type { Cell } from "@/lib/route";
 import { planLoop, MAX_LOOP_STOPS } from "@/lib/route/loop";
 import {
-  FEWEST_CARDS, Learner, LONGEST, dealDeck, isProduct, portrait, reasonFor, roundLength, sameDesign, traitsOf, wantIdeas,
+  FEWEST_CARDS, Learner, LONGEST, isProduct, portrait, reasonFor, roundLength, sameDesign, traitsOf, wantIdeas,
   type Answer, type Portrait, type TasteCard, type WantIdea,
 } from "@/lib/taste";
-import type { CardLocation, CaseEntry, Intent, Show, ShowCardStatus, Want } from "@/lib/types";
+import type { CaseEntry, Show, Want } from "@/lib/types";
 import type { ShowSearch } from "./case";
 import { searchShowIds } from "./case";
 import { NotFoundError, ValidationError } from "./errors";
 import { getShowMap } from "./maps";
 import { getCaseEntries, marketValues, type MarketValues } from "./market";
 import { getShow, listShows } from "./shows";
+import { FIELDS, roomOf, type RoomCard } from "./taste-room";
 import { chunks, clampLimit, clampOffset, nowIso, placeholders, tx } from "./util";
 import { getRegistration } from "./vendors";
-import { wantMatcher, type MatchableCard } from "./want-match";
 import { isVagueWant } from "./wants";
 
 /** Answers kept per person: the newest four rounds. */
@@ -33,7 +33,6 @@ const CARDS_PER_BOOTH = 3;
 export interface AnswerRef { id: number; liked: boolean }
 export type KeptAnswer = Answer & { show_id: number | null };
 
-const FIELDS = "c.name AS name, c.category AS category, c.set_name AS set_name, c.card_number AS card_number, c.year AS year, c.variant AS variant, c.grader AS grader, c.grade AS grade";
 type FieldRow = Omit<TasteCard, "cents"> & { card_id: number };
 const toTaste = ({ card_id, ...c }: FieldRow, values: MarketValues): TasteCard => ({
   id: c.id, name: c.name, category: c.category, set_name: c.set_name, card_number: c.card_number, year: c.year, variant: c.variant,
@@ -130,23 +129,6 @@ function saidTo(answers: readonly Answer[]): (c: TasteCard) => boolean | null {
 
 // ---------------------------------------------------------------- the cards of a show
 
-interface RoomCard extends TasteCard, MatchableCard {
-  card_id: number; image_url: string; condition: string; location: CardLocation; status: ShowCardStatus; intent: Intent; show_vendor_id: number;
-}
-/** Every card somebody can still go and look at, except their own. */
-function room(showId: number, viewerId: number | null): RoomCard[] {
-  const rows = getDb()
-    .prepare(
-      `SELECT sc.id AS id, c.id AS card_id, ${FIELDS}, c.image_url AS image_url, c.condition AS condition, c.intent AS intent, c.owner_id AS owner_id, t.text AS text,
-              sc.location AS location, sc.status AS status, sc.show_vendor_id AS show_vendor_id
-       FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id JOIN cards c ON c.id = sc.card_id JOIN card_search t ON t.card_id = c.id
-       WHERE sv.show_id = ? AND sv.user_id <> ? AND sc.status IN ('available','reserved') AND sc.location <> 'off_site' ORDER BY sc.id`,
-    )
-    .all(showId, viewerId ?? 0) as Omit<RoomCard, "cents">[];
-  const values = marketValues(rows.map((r) => r.card_id));
-  return rows.map((r) => ({ ...r, cents: values[r.card_id]?.cents ?? null }));
-}
-
 export type DeckCard = TasteCard & { image_url: string; condition: string; source: NonNullable<MarketValues[number]>["source"] | null };
 export interface WarmUp {
   deck: DeckCard[];
@@ -158,10 +140,13 @@ export interface WarmUp {
 }
 /** The cards to choose from for one round. */
 export function warmUpDeck(showId: number, viewerId: number | null): WarmUp {
-  const cards = room(showId, viewerId);
-  const different = new Set(cards.filter((c) => !isProduct(c)).map(sameDesign)).size;
-  const deck = dealDeck(cards);
-  const values = marketValues(deck.map((c) => c.card_id));
+  const { deck: dealt, different } = roomOf(showId).deal(viewerId);
+  const values = marketValues(dealt.map((c) => c.card_id));
+  // A photo can be taken down without the card changing.
+  const photos = new Map(
+    (getDb().prepare("SELECT id, image_url FROM cards WHERE id IN (SELECT value FROM json_each(?))").all(JSON.stringify(dealt.map((c) => c.card_id))) as { id: number; image_url: string }[]).map((c) => [c.id, c.image_url]),
+  );
+  const deck = dealt.map((c) => ({ ...c, image_url: photos.get(c.card_id) ?? "" }));
   return {
     ...roundLength(different), different,
     deck: deck.map((c) => ({ ...toTaste(c, values), image_url: c.image_url, condition: c.condition, source: values[c.card_id]?.source ?? null })),
@@ -175,7 +160,7 @@ export function warmUpShow(at: Clock = new Date()): Show | null {
 export function canWarmUp(show: Show, at: Clock = new Date()): boolean {
   if (showPhase(show, at) === "past") return false;
   const { n } = getDb()
-    .prepare("SELECT COUNT(*) AS n FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id WHERE sv.show_id = ? AND sc.status IN ('available','reserved') AND sc.location <> 'off_site'")
+    .prepare("SELECT COUNT(*) AS n FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id WHERE sv.show_id = ? AND sv.removed_at = '' AND sc.status IN ('available','reserved') AND sc.location <> 'off_site'")
     .get(show.id) as { n: number };
   return n >= FEWEST_CARDS;
 }
@@ -211,8 +196,9 @@ export interface WarmUpResult {
  * were given.
  */
 export function warmUpResult(answers: readonly Answer[], showId: number, viewerId: number | null): WarmUpResult {
-  const cards = room(showId, viewerId);
-  const learner = new Learner(cards, answers);
+  const room = roomOf(showId);
+  const cards = viewerId === null ? room.here : room.here.filter((c) => c.vendor_id !== viewerId);
+  const learner = new Learner(room.index(), answers);
   const who = portrait(answers);
   const said = saidTo(answers);
   // A no is a no, whatever the pattern says; a yes is a yes.
@@ -220,7 +206,10 @@ export function warmUpResult(answers: readonly Answer[], showId: number, viewerI
   // Personal collection is on the walk only when they picked it themselves.
   const wanted = scored.filter((s) => s.c.intent !== "pc" || s.p > 1);
   const byBooth = new Map<number, typeof scored>();
-  for (const s of wanted) byBooth.set(s.c.show_vendor_id, [...(byBooth.get(s.c.show_vendor_id) ?? []), s]);
+  for (const s of wanted) {
+    const there = byBooth.get(s.c.show_vendor_id);
+    if (there) there.push(s); else byBooth.set(s.c.show_vendor_id, [s]);
+  }
   const picked = [...byBooth.entries()].map(([id, list]) => {
     const best = list.sort((a, b) => b.p - a.p || (b.c.cents ?? 0) - (a.c.cents ?? 0) || a.c.id - b.c.id).slice(0, CARDS_PER_BOOTH);
     return { id, best, worth: best.reduce((n, b) => n + b.p, 0) + Math.min(list.length, 20) / 100 };
@@ -245,13 +234,12 @@ export function warmUpResult(answers: readonly Answer[], showId: number, viewerI
 
   const have = viewerId === null ? [] : (getDb().prepare("SELECT * FROM wants WHERE user_id = ?").all(viewerId) as Want[]);
   const listed = (query: string, form: Want["form"]) => have.some((w) => w.query.trim().toLowerCase() === query.toLowerCase() && w.form === form);
-  const find = wantMatcher(cards);
   const count = (query: string, form: Want["form"]) => {
     if (isVagueWant(query)) return 0;
-    const hits = find({ user_id: viewerId ?? 0, query, form, min_grade: null });
+    const hits = room.find({ user_id: viewerId ?? 0, query, form, min_grade: null });
     // Half the room is no want; and everything it finds may be on the list by other words.
     if (cards.length >= 30 && hits.length > cards.length / 3) return 0;
-    const covered = !listed(query, form) && have.some((w) => { const theirs = new Set(find({ user_id: viewerId ?? 0, query: w.query, form: w.form, min_grade: w.min_grade })); return hits.length > 0 && hits.every((h) => theirs.has(h)); });
+    const covered = !listed(query, form) && have.some((w) => { const theirs = new Set(room.find({ user_id: viewerId ?? 0, query: w.query, form: w.form, min_grade: w.min_grade })); return hits.length > 0 && hits.every((h) => theirs.has(h)); });
     return covered ? 0 : hits.length;
   };
   return {
@@ -276,34 +264,32 @@ function notShown(cards: readonly RoomCard[], answers: readonly Answer[]): WarmU
 /** "More like these": every match of the search, the likeliest first. Nothing is left out, and what is gone still comes last. */
 export function searchShowByTaste(answers: readonly Answer[], showId: number, filters: ShowSearch = {}): { entries: CaseEntry[]; values: MarketValues; total: number } {
   const all = searchShowIds(showId, filters);
-  const rows = getDb()
-    .prepare(`SELECT sc.id AS id, c.id AS card_id, ${FIELDS}, sc.status AS status FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id JOIN cards c ON c.id = sc.card_id WHERE sv.show_id = ? ORDER BY sc.id`)
-    .all(showId) as (FieldRow & { status: ShowCardStatus })[];
-  const values = marketValues(rows.map((r) => r.card_id));
-  const cards = new Map(rows.map((r) => [r.id, { status: r.status, taste: toTaste(r, values) }]));
-  const learner = new Learner([...cards.values()].map((c) => c.taste), answers);
+  const room = roomOf(showId);
+  const learner = new Learner(room.index(), answers);
   const said = saidTo(answers);
   const rank = (id: number) => {
-    const c = cards.get(id);
+    const c = room.all.get(id);
     if (!c) return -2;
-    const yes = said(c.taste);
-    const p = yes !== null ? Number(yes) : learner.score(c.taste);
+    const yes = said(c);
+    const p = yes !== null ? Number(yes) : learner.score(c);
     return p - (c.status === "sold" || c.status === "traded" ? 2 : 0);
   };
   const offset = clampOffset(filters.offset);
   const page = all.map((r, i) => ({ id: r.show_card_id, i, p: Math.round(rank(r.show_card_id) * 1000) })).sort((a, b) => b.p - a.p || a.i - b.i).slice(offset, offset + clampLimit(filters.limit, 60));
   const entries = getCaseEntries(page.map((r) => r.id));
-  return { entries, values: Object.fromEntries(entries.map((e) => [e.id, values[e.id] ?? null])), total: all.length };
+  return { entries, values: marketValues(entries.map((e) => e.id)), total: all.length };
 }
 
 /** For a visitor at one booth whose lists say nothing about it: up to three cards there of the kind they said yes to. */
 export function tasteAtBooth(answers: readonly Answer[], showId: number, showVendorId: number, viewerId: number | null): CaseEntry[] {
   if (!answers.some((a) => a.liked)) return [];
-  const cards = room(showId, viewerId);
-  const learner = new Learner(cards, answers);
+  const room = roomOf(showId);
+  const cards = room.here.filter((c) => c.show_vendor_id === showVendorId && c.vendor_id !== viewerId);
+  if (!cards.length) return [];
+  const learner = new Learner(room.index(), answers);
   const clear = portrait(answers).kind === "clear";
   const said = saidTo(answers);
-  const best = cards.filter((c) => c.show_vendor_id === showVendorId && !isProduct(c))
+  const best = cards.filter((c) => !isProduct(c))
     .map((c) => ({ id: c.id, cents: c.cents ?? 0, p: said(c) !== null ? (said(c) ? 2 : 0) : clear ? learner.score(c) : 0 }))
     .filter((c) => c.p >= LIKELY).sort((a, b) => b.p - a.p || b.cents - a.cents || a.id - b.id).slice(0, CARDS_PER_BOOTH);
   return getCaseEntries(best.map((b) => b.id));

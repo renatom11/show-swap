@@ -35,7 +35,7 @@ export function calledCards(show: Show, at: Clock = new Date()): CalledCard[] {
               c.grade AS grade, c.variant AS variant, t.text AS text, k.set_key AS set_key, k.slot AS slot, k.total AS total
        FROM last_calls l JOIN show_cards sc ON sc.id = l.show_card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id JOIN cards c ON c.id = sc.card_id
        JOIN card_search t ON t.card_id = c.id JOIN card_slots k ON k.card_id = c.id
-       WHERE sv.show_id = ? AND (l.day = ? OR ? = 1) AND sc.location <> 'off_site' AND c.intent <> 'pc' AND NOT ${SPOKEN_FOR}
+       WHERE sv.show_id = ? AND sv.removed_at = '' AND (l.day = ? OR ? = 1) AND sc.location <> 'off_site' AND c.intent <> 'pc' AND NOT ${SPOKEN_FOR}
          AND NOT EXISTS (SELECT 1 FROM pack_marks m WHERE m.show_card_id = sc.id AND m.back_day = ?)
        ORDER BY l.called_at, sc.id`,
     )

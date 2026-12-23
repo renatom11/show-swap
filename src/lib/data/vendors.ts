@@ -4,7 +4,9 @@ import { getCase } from "./case";
 import { NotAllowedError, NotFoundError } from "./errors";
 import { leavingCase } from "./leaving";
 import { settleLoopsOf } from "./loop-settle";
+import { getShow } from "./shows";
 import { tx } from "./util";
+import { assertActive } from "./standing";
 
 /** A registration joined with the vendor's profile and case counts. */
 export type VendorSummary = ShowVendor & {
@@ -29,8 +31,9 @@ const VENDOR_SELECT = `
 
 /** Register as a vendor for a show. Registering again just updates the booth and blurb (the case is kept). */
 export function registerForShow(userId: number, showId: number, booth = "", blurb = ""): ShowVendor {
+  assertActive(userId);
   const db = getDb();
-  if (!db.prepare("SELECT 1 FROM shows WHERE id = ?").get(showId)) throw new NotFoundError("Show not found");
+  if (!getShow(showId)) throw new NotFoundError("Show not found");
   db.prepare(
     `INSERT INTO show_vendors (show_id, user_id, booth, blurb) VALUES (?, ?, ?, ?)
      ON CONFLICT (show_id, user_id) DO UPDATE SET booth = excluded.booth, blurb = excluded.blurb`,
@@ -40,6 +43,7 @@ export function registerForShow(userId: number, showId: number, booth = "", blur
 
 /** Vendor only (the registration must be yours). */
 export function updateRegistration(userId: number, showVendorId: number, patch: { booth?: string; blurb?: string }): ShowVendor {
+  assertActive(userId);
   const reg = getDb().prepare("SELECT * FROM show_vendors WHERE id = ?").get(showVendorId) as ShowVendor | undefined;
   if (!reg) throw new NotFoundError("Registration not found");
   if (reg.user_id !== userId) throw new NotAllowedError("That registration belongs to another vendor");
@@ -54,7 +58,9 @@ export function leaveShow(userId: number, showId: number): void {
   tx(() => {
     const reg = getRegistration(userId, showId);
     if (reg) leavingCase((getDb().prepare("SELECT id FROM show_cards WHERE show_vendor_id = ?").all(reg.id) as { id: number }[]).map((r) => r.id), true);
-    getDb().prepare("DELETE FROM show_vendors WHERE show_id = ? AND user_id = ?").run(showId, userId);
+    // A case that was taken down keeps its row, empty: leaving and registering again must not put it back up.
+    if (reg?.removed_at) getDb().prepare("DELETE FROM show_cards WHERE show_vendor_id = ?").run(reg.id);
+    else getDb().prepare("DELETE FROM show_vendors WHERE show_id = ? AND user_id = ?").run(showId, userId);
   });
   settleLoopsOf(userId);
 }
@@ -73,7 +79,7 @@ export function listMyShows(userId: number): MyShow[] {
       `SELECT s.*, sv.id AS show_vendor_id, sv.booth AS booth, sv.blurb AS blurb,
               (SELECT COUNT(*) FROM show_cards sc WHERE sc.show_vendor_id = sv.id) AS card_count
        FROM show_vendors sv JOIN shows s ON s.id = sv.show_id
-       WHERE sv.user_id = ? ORDER BY s.starts_on, s.id`,
+       WHERE sv.user_id = ? AND s.removed_at = '' ORDER BY s.starts_on, s.id`,
     )
     .all(userId) as MyShow[];
 }
@@ -81,12 +87,12 @@ export function listMyShows(userId: number): MyShow[] {
 /** Vendors at a show, by booth then name (public). */
 export function listVendors(showId: number): VendorSummary[] {
   return getDb()
-    .prepare(`${VENDOR_SELECT} WHERE sv.show_id = ? ORDER BY sv.booth COLLATE NOCASE, u.name COLLATE NOCASE`)
+    .prepare(`${VENDOR_SELECT} WHERE sv.show_id = ? AND sv.removed_at = '' ORDER BY sv.booth COLLATE NOCASE, u.name COLLATE NOCASE`)
     .all(showId) as VendorSummary[];
 }
 
 export function getVendor(showVendorId: number): VendorSummary | null {
-  return (getDb().prepare(`${VENDOR_SELECT} WHERE sv.id = ?`).get(showVendorId) as VendorSummary | undefined) ?? null;
+  return (getDb().prepare(`${VENDOR_SELECT} WHERE sv.id = ? AND sv.removed_at = ''`).get(showVendorId) as VendorSummary | undefined) ?? null;
 }
 
 /** A vendor's public virtual display case for one show. Null when the registration does not exist. */

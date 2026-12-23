@@ -5,6 +5,16 @@ import { LOOK_MINUTES } from "@/lib/eyes/items";
 import { notify } from "./notifications";
 import { chunks, cleanIds, nowIso, placeholders } from "./util";
 
+/**
+ * SQL: answer `a` was reported by the vendor whose card it is about, and nobody else has judged it yet. That takes away its words and
+ * pictures, which can hurt somebody, but not what the looker ticked: a vendor must not be able to make "the corners are soft" disappear.
+ * Once one of the site's owners has taken it down (taken_down, ./reports), all of it is gone.
+ */
+export const VENDOR_REPORTED = `(a.role = 'looker' AND a.hidden_by = (SELECT q.vendor_id FROM eyes_requests q WHERE q.id = a.request_id)
+  AND NOT EXISTS (SELECT 1 FROM taken_down td WHERE td.kind = 'eyes_answer' AND td.target_id = a.id))`;
+/** SQL: there is something left of answer `a` to read. */
+export const READABLE = `(a.hidden_by IS NULL OR ${VENDOR_REPORTED})`;
+
 export interface EyesRow {
   id: number; show_id: number; show_card_id: number | null; vendor_id: number; asker_id: number; name: string; title: string; items: string; question: string; day: string;
   status: "open" | "answered" | "cancelled" | "declined" | "gone" | "closed" | "hidden"; ended: string; looker_id: number | null; taken_at: string | null; after_it: number;
@@ -28,7 +38,7 @@ export function endEyes(r: EyesRow, status: EndedStatus, ended = "", now = nowIs
   const done = db.prepare("UPDATE eyes_requests SET status = ?, ended = ?, updated_at = ? WHERE id = ? AND status = 'open'").run(status, ended, now, r.id).changes;
   if (!done) return;
   const vendor = (db.prepare("SELECT name FROM users WHERE id = ?").get(r.vendor_id) as { name: string }).name;
-  const said = db.prepare("SELECT 1 FROM eyes_answers WHERE request_id = ? AND hidden_by IS NULL").get(r.id) !== undefined;
+  const said = db.prepare(`SELECT 1 FROM eyes_answers a WHERE a.request_id = ? AND ${READABLE}`).get(r.id) !== undefined;
   const text: Partial<Record<EndedStatus, string>> = {
     gone: `Nobody can look at ${r.title} for you any more: ${WHY[ended] ?? WHY.out}.`,
     declined: `${vendor} would rather not have ${r.title} looked at for somebody else. You can still message them about it.`,

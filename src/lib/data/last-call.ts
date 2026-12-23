@@ -23,13 +23,14 @@ import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { doorsNow, type Doors } from "./hours";
 import { getShowMap } from "./maps";
 import { getCaseEntries, marketValues } from "./market";
-import { notify } from "./notifications";
+import { notify, rowKey } from "./notifications";
 import { comingTo } from "./set-room";
 import { getShow } from "./shows";
 import { cleanIds, nowIso, tx } from "./util";
 import { getRegistration } from "./vendors";
 import { finishStop, getWalk, setWalkHere, type WalkItem } from "./walk";
 import { activeWantsFor, wantMatcher, type MatchableCard } from "./want-match";
+import { assertActive } from "./standing";
 
 const DAY_MS = 86_400_000;
 
@@ -87,12 +88,17 @@ function callable(show: Show, showVendorId: number, at: Clock): Set<number> {
   return new Set(rows.map((r) => r.id));
 }
 
-/** Everybody who did something about a card of this case. One query each: a UNION may have five parts and no more. */
-const INTEREST = [
+/** So many different people, and what they did for themselves only (a search for it, a look, a place on their walk) may count here. */
+const ENOUGH_PEOPLE = 3;
+/** Everybody who asked this vendor about a card of this case, so the vendor knows. One query each: a UNION may have five parts and no more. */
+const ASKED = [
   "SELECT r.show_card_id AS id, r.requester_id AS person FROM reservations r JOIN show_cards sc ON sc.id = r.show_card_id WHERE sc.show_vendor_id = ?",
   "SELECT tc.show_card_id AS id, t.attendee_id AS person FROM trade_cards tc JOIN trades t ON t.id = tc.trade_id JOIN show_cards sc ON sc.id = tc.show_card_id WHERE sc.show_vendor_id = ?",
   "SELECT h.show_card_id AS id, h.starter_id AS person FROM threads h JOIN show_cards sc ON sc.id = h.show_card_id WHERE sc.show_vendor_id = ?",
   "SELECT b.show_card_id AS id, b.user_id AS person FROM bring_requests b JOIN show_cards sc ON sc.id = b.show_card_id WHERE sc.show_vendor_id = ?",
+];
+/** What people did without telling anybody. With fewer than ENOUGH_PEOPLE it must not show here in any way, not even in what is left unsaid. */
+const PRIVATE = [
   "SELECT w.show_card_id AS id, w.user_id AS person FROM walk_cards w JOIN show_cards sc ON sc.id = w.show_card_id WHERE sc.show_vendor_id = ? AND w.saved_at IS NOT NULL",
   "SELECT l.show_card_id AS id, l.user_id AS person FROM card_looks l JOIN show_cards sc ON sc.id = l.show_card_id WHERE sc.show_vendor_id = ?",
 ];
@@ -138,17 +144,21 @@ export function lastCallPicker(userId: number, showId: number, at: Clock = new D
   const limit = callLimit(there.length);
   const called = new Set(calledCards(show, at).filter((c) => c.show_vendor_id === reg.id).map((c) => c.show_card_id));
 
-  const people = new Map<number, Set<number>>();
-  for (const sql of INTEREST) {
-    for (const r of db.prepare(sql).all(reg.id) as { id: number; person: number }[]) {
-      if (r.person !== userId) people.set(r.id, (people.get(r.id) ?? new Set()).add(r.person));
+  const peopleIn = (queries: readonly string[]) => {
+    const people = new Map<number, Set<number>>();
+    for (const sql of queries) {
+      for (const r of db.prepare(sql).all(reg.id) as { id: number; person: number }[]) {
+        if (r.person !== userId) people.set(r.id, (people.get(r.id) ?? new Set()).add(r.person));
+      }
     }
-  }
+    return people;
+  };
+  const asked = peopleIn(ASKED), quiet = peopleIn(PRIVATE);
   const lists = db.prepare("SELECT n.show_card_id AS id FROM handshake_counts n JOIN show_cards sc ON sc.id = n.show_card_id WHERE sc.show_vendor_id = ?").all(reg.id) as { id: number }[];
   const shown = new Set(lists.map((r) => r.id));
   const home = cameHome(userId, show, at);
 
-  // Somebody coming here wants it and has not been to see it: exactly who a last call can find.
+  // People coming here want it: exactly who a last call can find.
   const texts = db
     .prepare(
       `SELECT sc.id AS id, c.owner_id AS owner_id, c.grader AS grader, c.grade AS grade, t.text AS text
@@ -157,13 +167,17 @@ export function lastCallPicker(userId: number, showId: number, at: Clock = new D
     .all(reg.id) as (MatchableCard & { id: number })[];
   const coming = new Set(comingTo(showId));
   const find = wantMatcher(texts);
-  const wanted = new Set(activeWantsFor(userId, showId).filter((w) => coming.has(w.user_id)).flatMap((w) => find(w).map((c) => c.id)));
+  const wanted = new Map<number, Set<number>>();
+  for (const w of activeWantsFor(userId, showId)) {
+    if (coming.has(w.user_id)) for (const c of find(w)) wanted.set(c.id, (wanted.get(c.id) ?? new Set()).add(w.user_id));
+  }
 
   const values = marketValues(cards.map((c) => c.id));
   const scored = cards.map((card) => {
     const reasons: string[] = [];
     let score = 0;
-    const interest = (people.get(card.show_card_id)?.size ?? 0) + (shown.has(card.show_card_id) ? 1 : 0);
+    const unseen = quiet.get(card.show_card_id)?.size ?? 0;
+    const interest = (asked.get(card.show_card_id)?.size ?? 0) + (unseen >= ENOUGH_PEOPLE ? unseen : 0) + (shown.has(card.show_card_id) ? 1 : 0);
     if (card.quantity >= MANY) reasons.push(`${card.quantity} copies to carry`);
     else if (BULKY.test(`${card.name} ${card.variant}`)) reasons.push("Takes up room in the box");
     if (reasons.length) score += 3;
@@ -176,7 +190,7 @@ export function lastCallPicker(userId: number, showId: number, at: Clock = new D
     else {
       score += 2;
       reasons.push("Nobody has asked about it here");
-      if (wanted.has(card.show_card_id)) { score += 1; reasons.push("Somebody coming here is looking for one"); }
+      if ((wanted.get(card.show_card_id)?.size ?? 0) >= ENOUGH_PEOPLE) { score += 1; reasons.push("Several people coming here are looking for one"); }
     }
     return { card, score, interest, reasons };
   });
@@ -203,6 +217,7 @@ export function lastCallPicker(userId: number, showId: number, at: Clock = new D
  * the meantime are passed over. Vendor only, on a day the show is on.
  */
 export function saveLastCall(userId: number, showId: number, showCardIds: readonly number[], at: Clock = new Date()): { called: number; skipped: number } {
+  assertActive(userId);
   const { show, reg } = vendorAt(userId, showId);
   const doors = doorsNow(show, at);
   if (!doors) throw new ValidationError(showPhase(show, at) === "past" ? "This show has ended" : "You can do this on a day the show is on");
@@ -410,7 +425,7 @@ export function sweepLastCall(showId: number, at: Clock = new Date()): number {
   if (last?.day === doors.day && last.swept_at > newest.at && Date.parse(now) - Date.parse(last.swept_at) < SWEEP_EVERY_MS) return 0;
   db.prepare("INSERT INTO last_call_sweeps (show_id, day, swept_at) VALUES (?, ?, ?) ON CONFLICT (show_id) DO UPDATE SET day = excluded.day, swept_at = excluded.swept_at").run(showId, doors.day, now);
 
-  const key = `last-call:${showId}:${doors.day}`;
+  const key = `last-call:${rowKey(show)}:${doors.day}`;
   const told = new Set((db.prepare("SELECT user_id FROM notifications WHERE dedupe_key = ?").all(key) as { user_id: number }[]).map((r) => r.user_id));
   const looked = db
     .prepare("SELECT DISTINCT l.user_id AS id FROM card_looks l JOIN show_cards sc ON sc.id = l.show_card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE sv.show_id = ?")

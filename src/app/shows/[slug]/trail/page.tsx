@@ -22,7 +22,7 @@ type Props = { params: Promise<{ slug: string }> };
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const show = getShowBySlug((await params).slug);
   return show
-    ? { title: `The PC trail at ${show.name}`, description: `The personal collection cards at ${show.name}: not for sale, and their owners are glad to show them. Find the booth and go and see them.` }
+    ? { title: `Cards just to see at ${show.name}`, description: `The personal collection cards at ${show.name}: not for sale, and their owners are glad to show them. Find the booth and go and see them.` }
     : { title: "Show not found" };
 }
 
@@ -44,7 +44,7 @@ export default async function TrailPage({ params }: Props) {
         <div className="page-x py-6 md:py-10">
           <p className="mb-2"><Link href={base} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4"><span aria-hidden="true" className="mr-1.5">←</span>{show.name}</Link></p>
           <WaitingStamps signedIn={Boolean(user)} here={`${base}/trail`} />
-          <h1 className="type-display text-4xl md:text-6xl">The PC trail</h1>
+          <h1 className="type-display text-4xl md:text-6xl">Cards just to see</h1>
           <p className="mt-3 max-w-xl text-lg leading-snug">
             {phase === "past"
               ? "These were in the room, and none of them was for sale."
@@ -57,10 +57,10 @@ export default async function TrailPage({ params }: Props) {
             <div className="mt-5 flex flex-wrap items-start gap-3">
               {phase !== "past" && left.length > 0 && (user ? (
                 <ActionForm action={walkTrailAction.bind(null, show.id)}>
-                  <SubmitButton size="lg" pendingLabel="Finding the way…">{stamps.length ? `Walk the other ${left.length}` : "Walk the trail"}</SubmitButton>
+                  <SubmitButton size="lg" pendingLabel="Finding the way…">{stamps.length ? `Walk the other ${left.length}` : "Walk to all of them"}</SubmitButton>
                 </ActionForm>
               ) : (
-                <Button href={`${ROUTES.signIn}?next=${encodeURIComponent(`${base}/trail`)}`} size="lg">Sign in to walk the trail</Button>
+                <Button href={`${ROUTES.signIn}?next=${encodeURIComponent(`${base}/trail`)}`} size="lg">Sign in for a route</Button>
               ))}
               {user && total > 0 && (
                 <Button href={`${base}/trail/stamps`} variant="secondary" size="lg" className="on-surface">
@@ -95,7 +95,7 @@ export default async function TrailPage({ params }: Props) {
                 </li>
               ))}
             </ol>
-            {own > 0 && <p className="mt-4 text-sm text-muted">Your own cards are on the trail for everyone else. They are not on your stamp card.</p>}
+            {own > 0 && <p className="mt-4 text-sm text-muted">Your own cards are here for everyone else. They are not on your stamp card.</p>}
           </>
         )}
         {home.length > 0 && (

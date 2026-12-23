@@ -29,7 +29,7 @@ export default async function TradesPage() {
       />
       {loopShows(user.id).map((s) => (
         <Notice key={s.slug} className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-          <span>Trade loops at {s.name}: {[s.waiting && `${s.waiting} to answer`, s.agreed && `${s.agreed} agreed`].filter(Boolean).join(", ")}.</span>
+          <span>Three-way trades at {s.name}: {[s.waiting && `${s.waiting} to answer`, s.agreed && `${s.agreed} agreed`].filter(Boolean).join(", ")}.</span>
           <Link href={`/shows/${s.slug}/loops`} className="inline-flex min-h-11 items-center underline underline-offset-4">See them</Link>
         </Notice>
       ))}

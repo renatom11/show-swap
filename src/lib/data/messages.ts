@@ -3,6 +3,8 @@ import { cardTitle } from "@/lib/format";
 import type { Message, Thread } from "@/lib/types";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { nowIso, tx } from "./util";
+import { postMessage } from "./message-post";
+import { assertActive, assertReach } from "./standing";
 
 export const MAX_MESSAGE_LENGTH = 2000;
 
@@ -77,6 +79,7 @@ export function getOrCreateThread(
   vendorId: number,
   opts: { showId?: number | null; showCardId?: number | null } = {},
 ): Thread {
+  assertActive(starterId);
   if (starterId === vendorId) throw new ValidationError("You cannot message yourself");
   const db = getDb();
   if (!db.prepare("SELECT 1 FROM users WHERE id = ?").get(vendorId)) throw new NotFoundError("Vendor not found");
@@ -84,7 +87,7 @@ export function getOrCreateThread(
   const showCardId = opts.showCardId ?? null;
   if (showCardId !== null) {
     const sc = db
-      .prepare("SELECT sv.user_id AS vendor_id, sv.show_id AS show_id FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE sc.id = ?")
+      .prepare("SELECT sv.user_id AS vendor_id, sv.show_id AS show_id FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE sc.id = ? AND sv.removed_at = ''")
       .get(showCardId) as { vendor_id: number; show_id: number } | undefined;
     if (!sc) throw new NotFoundError("That card is not in a case");
     if (sc.vendor_id !== vendorId) throw new ValidationError("That card belongs to a different vendor");
@@ -104,6 +107,7 @@ export function getOrCreateThread(
             .get(showId, starterId, vendorId, vendorId, starterId)
     ) as Thread | undefined;
     if (existing) return existing;
+    assertReach(starterId, vendorId);
     const info = db
       .prepare("INSERT INTO threads (show_id, show_card_id, starter_id, vendor_id) VALUES (?, ?, ?, ?)")
       .run(showId, showCardId, starterId, vendorId);
@@ -113,19 +117,13 @@ export function getOrCreateThread(
 
 /** Participants only. Bumps the thread's updated_at. */
 export function sendMessage(userId: number, threadId: number, body: string): Message {
-  participantThread(userId, threadId);
+  assertActive(userId);
+  const thread = participantThread(userId, threadId);
+  assertReach(userId, thread.starter_id === userId ? thread.vendor_id : thread.starter_id);
   const text = (body ?? "").trim();
   if (!text) throw new ValidationError("Write a message first");
   if (text.length > MAX_MESSAGE_LENGTH) throw new ValidationError(`Messages can be at most ${MAX_MESSAGE_LENGTH} characters`);
-  const db = getDb();
-  return tx(() => {
-    const now = nowIso();
-    const info = db
-      .prepare("INSERT INTO messages (thread_id, sender_id, body, created_at) VALUES (?, ?, ?, ?)")
-      .run(threadId, userId, text, now);
-    db.prepare("UPDATE threads SET updated_at = ? WHERE id = ?").run(now, threadId);
-    return db.prepare("SELECT * FROM messages WHERE id = ?").get(Number(info.lastInsertRowid)) as Message;
-  });
+  return postMessage(userId, threadId, text);
 }
 
 /** My conversations, most recently active first. Does not mark anything read. */

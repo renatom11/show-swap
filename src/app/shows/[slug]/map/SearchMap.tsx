@@ -1,19 +1,20 @@
 import Link from "next/link";
+import { AwayTag } from "@/components/away/AwayTag";
 import { FloorMapView } from "@/components/floormap/FloorMapView";
 import { mapVendors } from "@/components/floormap/vendors";
 import { plural } from "@/components/format";
-import { getShowMap, listVendors, searchShowBooths, type ShowSearch } from "@/lib/data";
+import { getShowMap, listVendors, searchShowBooths, type BoothBreak, type ShowSearch } from "@/lib/data";
 
 const LISTED = 6;
 
 /** On the show page while a search is active: the booths that have matching cards. Nothing without a map or a match on it. */
-export function SearchMap({ showId, slug, filters }: { showId: number; slug: string; filters: ShowSearch }) {
+export function SearchMap({ showId, slug, filters, away }: { showId: number; slug: string; filters: ShowSearch; away: ReadonlyMap<number, BoothBreak> }) {
   const map = getShowMap(showId);
   if (!map) return null;
   const { booths, elsewhere } = searchShowBooths(showId, map, filters);
   const hits = map.booths.filter((b) => booths[b.label]).sort((a, b) => booths[b.label] - booths[a.label]);
   if (!hits.length) return null;
-  const { byBooth } = mapVendors(map, listVendors(showId));
+  const { byBooth } = mapVendors(map, listVendors(showId), away);
   const base = `/shows/${slug}`;
   return (
     <section aria-labelledby="where-title" className="mb-6">
@@ -33,6 +34,7 @@ export function SearchMap({ showId, slug, filters }: { showId: number; slug: str
             <Link href={`${base}/vendors/${v.id}`} className="flex min-h-11 items-center gap-2 rounded-lg border-2 border-line-strong bg-surface px-3 py-1 text-sm font-bold hover:border-ink">
               <span className="type-number text-base">{b.label}</span>
               <span className="min-w-0 wrap-anywhere">{v.name}</span>
+              <AwayTag away={v.away} />
               <span className="type-number rounded-full bg-[#171500] px-2 leading-5 text-[#ffe23d]">{booths[b.label]}<span className="sr-only"> matching</span></span>
             </Link>
           </li>

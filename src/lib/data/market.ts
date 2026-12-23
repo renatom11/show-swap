@@ -65,7 +65,7 @@ export function getCaseEntries(showCardIds: readonly number[]): CaseEntry[] {
   const db = getDb();
   const byId = new Map<number, CaseEntry>();
   for (const part of chunks([...showCardIds])) {
-    const rows = db.prepare(`${CASE_SELECT} WHERE sc.id IN (${placeholders(part.length)})`).all(...part) as CaseEntry[];
+    const rows = db.prepare(`${CASE_SELECT} WHERE sv.removed_at = '' AND sc.id IN (${placeholders(part.length)})`).all(...part) as CaseEntry[];
     for (const r of rows) byId.set(r.show_card_id, r);
   }
   return showCardIds.flatMap((id) => byId.get(id) ?? []);

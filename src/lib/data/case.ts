@@ -15,6 +15,7 @@ import {
   INTENTS, LOCATIONS, SHOW_CARD_STATUSES, applyShowCardStatus, assertOneOf, chunks, clampLimit, clampOffset, cleanIds,
   nowIso, placeholders, showTodaySql, tokenClauses, tx,
 } from "./util";
+import { assertActive } from "./standing";
 
 /** SELECT producing CaseEntry rows. Aliases: sc show_cards, sv show_vendors, c cards, u users (vendor). */
 export const CASE_SELECT = `
@@ -73,6 +74,7 @@ export function addCardsToCase(
   cardIds: readonly number[],
   location: CardLocation = "on_floor",
 ): AddToCaseResult {
+  assertActive(userId);
   assertOneOf(location, LOCATIONS, "location");
   const reg = registration(userId, showId);
   const ids = assertOwnsCards(userId, cardIds);
@@ -110,6 +112,7 @@ export function applyListToCase(
   listId: number,
   location: CardLocation = "on_floor",
 ): AddToCaseResult {
+  assertActive(userId);
   const list = getDb().prepare("SELECT owner_id FROM lists WHERE id = ?").get(listId) as { owner_id: number } | undefined;
   if (!list) throw new NotFoundError("List not found");
   if (list.owner_id !== userId) throw new NotAllowedError("That list belongs to someone else");
@@ -121,6 +124,7 @@ export function applyListToCase(
 
 /** Vendor only. Bringing a card that was listed as not at the show alerts the people who want it. */
 export function setLocation(userId: number, showCardId: number, location: CardLocation): ShowCard {
+  assertActive(userId);
   assertOneOf(location, LOCATIONS, "location");
   const before = ownShowCard(userId, showCardId);
   getDb().prepare("UPDATE show_cards SET location = ?, updated_at = ? WHERE id = ?").run(location, nowIso(), showCardId);
@@ -137,12 +141,13 @@ export function setLocation(userId: number, showCardId: number, location: CardLo
  * a quantity-1 card sold or traded here is marked the same in your other shows' cases.
  * Use openReservationCounts to warn before a tap that ends someone's reservation.
  */
-export function setStatus(userId: number, showCardId: number, status: ShowCardStatus): ShowCard {
+export function setStatus(userId: number, showCardId: number, status: ShowCardStatus, tappedAt?: string): ShowCard {
+  assertActive(userId);
   assertOneOf(status, SHOW_CARD_STATUSES, "status");
   return tx(() => {
     ownShowCard(userId, showCardId);
     assertLoose([showCardId], true);
-    applyShowCardStatus(showCardId, status);
+    applyShowCardStatus(showCardId, status, { at: tappedAt });
     return ownShowCard(userId, showCardId);
   });
 }
@@ -153,6 +158,7 @@ export function bulkUpdateCase(
   showCardIds: readonly number[],
   patch: { location?: CardLocation; status?: ShowCardStatus },
 ): number {
+  assertActive(userId);
   const ids = cleanIds(showCardIds);
   const location = patch.location !== undefined ? assertOneOf(patch.location, LOCATIONS, "location") : undefined;
   const status = patch.status !== undefined ? assertOneOf(patch.status, SHOW_CARD_STATUSES, "status") : undefined;
@@ -204,9 +210,9 @@ export function getCase(showVendorId: number): CaseEntry[] {
   return getDb().prepare(`${CASE_SELECT} WHERE sc.show_vendor_id = ? ${CASE_ORDER}`).all(showVendorId) as CaseEntry[];
 }
 
-/** One case entry by show card id (public). Null when missing. */
+/** One case entry by show card id (public). Null when missing, or when the site's owner took the case down. */
 export function getCaseEntry(showCardId: number): CaseEntry | null {
-  return (getDb().prepare(`${CASE_SELECT} WHERE sc.id = ?`).get(showCardId) as CaseEntry | undefined) ?? null;
+  return (getDb().prepare(`${CASE_SELECT} WHERE sc.id = ? AND sv.removed_at = ''`).get(showCardId) as CaseEntry | undefined) ?? null;
 }
 
 /** For "add to case" pickers: which of the user's card ids are already in their case for this show. */
@@ -239,7 +245,7 @@ export interface ShowSearch {
 }
 
 function showWhere(showId: number, f: ShowSearch): { where: string; params: (string | number)[] } {
-  const where = ["sv.show_id = ?"];
+  const where = ["sv.show_id = ? AND sv.removed_at = ''"];
   const params: (string | number)[] = [showId];
   if (f.category) { where.push("c.category = ? COLLATE NOCASE"); params.push(f.category.trim()); }
   if (f.intent) { where.push("c.intent = ?"); params.push(assertOneOf(f.intent, INTENTS, "intent")); }
@@ -307,7 +313,7 @@ export function listShowCategories(showId: number): { category: string; count: n
     .prepare(
       `SELECT c.category AS category, COUNT(*) AS count FROM show_cards sc
        JOIN show_vendors sv ON sv.id = sc.show_vendor_id JOIN cards c ON c.id = sc.card_id
-       WHERE sv.show_id = ? AND c.category <> '' GROUP BY c.category COLLATE NOCASE ORDER BY count DESC, c.category`,
+       WHERE sv.show_id = ? AND sv.removed_at = '' AND c.category <> '' GROUP BY c.category COLLATE NOCASE ORDER BY count DESC, c.category`,
     )
     .all(showId) as { category: string; count: number }[];
 }
@@ -336,7 +342,7 @@ export function searchAllShows(q: string, opts: { limit?: number; offset?: numbe
        JOIN shows s ON s.id = sv.show_id
        JOIN cards c ON c.id = sc.card_id
        JOIN users u ON u.id = sv.user_id
-       WHERE s.ends_on >= ${today.sql} AND sc.status IN ('available', 'reserved') AND ${t.sql.join(" AND ")}
+       WHERE sv.removed_at = '' AND s.ends_on >= ${today.sql} AND sc.status IN ('available', 'reserved') AND ${t.sql.join(" AND ")}
        ORDER BY s.starts_on, s.id, c.name COLLATE NOCASE, sc.id
        LIMIT ? OFFSET ?`,
     )

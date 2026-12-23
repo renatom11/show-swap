@@ -32,7 +32,8 @@ CREATE TABLE IF NOT EXISTS shows (
   description  TEXT NOT NULL DEFAULT '',
   timezone     TEXT NOT NULL DEFAULT 'America/New_York',  -- IANA zone of the venue; "today" for the show is computed in it
   organizer_id INTEGER NOT NULL REFERENCES users(id),
-  created_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+  created_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  removed_at   TEXT NOT NULL DEFAULT ''      -- taken down by the site's owner: on no page. '' = as usual
 );
 
 -- A user's master inventory. Imported once (Collectr / Alt / Card Ladder / Rare Candy / manual), persists across shows.
@@ -115,6 +116,7 @@ CREATE TABLE IF NOT EXISTS show_vendors (
   booth      TEXT NOT NULL DEFAULT '',       -- e.g. 'B14'
   blurb      TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  removed_at TEXT NOT NULL DEFAULT '',       -- taken down by the site's owner: the case is on no public page. '' = as usual
   UNIQUE (show_id, user_id)
 );
 CREATE INDEX IF NOT EXISTS show_vendors_user ON show_vendors(user_id);
@@ -609,6 +611,11 @@ CREATE TABLE IF NOT EXISTS passport_pages (
 );
 CREATE INDEX IF NOT EXISTS passport_pages_card ON passport_pages(card_id);
 CREATE INDEX IF NOT EXISTS passport_pages_show ON passport_pages(show_id);
+-- How many vendors had a case at a show that is over, from before somebody took theirs away (src/lib/data/show-size.ts). No row: count.
+CREATE TABLE IF NOT EXISTS show_sizes (
+  show_id INTEGER PRIMARY KEY REFERENCES shows(id) ON DELETE CASCADE,
+  vendors INTEGER NOT NULL
+);
 -- Who stood in front of it before it arrived. Private: only ever read as a number, so nobody is counted twice.
 CREATE TABLE IF NOT EXISTS passport_visitors (
   card_id INTEGER NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
@@ -684,7 +691,8 @@ CREATE TABLE IF NOT EXISTS eyes_requests (
   passing      INTEGER,                      -- 1: somebody who offered to look has the booth on their way. Worked out now and then
   passing_at   TEXT,
   created_at   TEXT NOT NULL,
-  updated_at   TEXT NOT NULL
+  updated_at   TEXT NOT NULL,
+  reported_by  INTEGER                       -- who reported the question, so that one person cannot stop somebody from asking
 );
 CREATE INDEX IF NOT EXISTS eyes_requests_show ON eyes_requests(show_id, status);
 CREATE INDEX IF NOT EXISTS eyes_requests_open ON eyes_requests(status) WHERE status = 'open';
@@ -702,7 +710,7 @@ CREATE TABLE IF NOT EXISTS eyes_answers (
   note       TEXT NOT NULL DEFAULT '',
   photos     INTEGER NOT NULL DEFAULT 0,     -- how many came with it; the pictures themselves go after 14 days
   thanked_at TEXT,
-  hidden_by  INTEGER,                        -- who reported it: nobody sees it from then on
+  hidden_by  INTEGER,                        -- who reported it: nobody sees it from then on. The card's own vendor: its words and pictures only (READABLE in eyes-settle.ts)
   created_at TEXT NOT NULL,
   UNIQUE (request_id, role)
 );
@@ -848,4 +856,111 @@ CREATE TABLE IF NOT EXISTS lot_seeker_cards (
   PRIMARY KEY (lot_card_id, user_id)
 );
 CREATE INDEX IF NOT EXISTS lot_seeker_cards_user ON lot_seeker_cards(user_id);
+-- "Back in ten" (src/lib/data/away.ts). A vendor has left the table. The time running out ends it too, whether or not ended_at has been written yet.
+CREATE TABLE IF NOT EXISTS booth_breaks (
+  id             INTEGER PRIMARY KEY AUTOINCREMENT,
+  show_vendor_id INTEGER NOT NULL REFERENCES show_vendors(id) ON DELETE CASCADE,
+  day            TEXT NOT NULL,                -- YYYY-MM-DD where the show is
+  started_at     TEXT NOT NULL,
+  back_at        TEXT NOT NULL,
+  ended_at       TEXT,
+  ended_by       TEXT NOT NULL DEFAULT '' CHECK (ended_by IN ('','tap','table','time')),  -- table: something happened at the table
+  stand_in       TEXT NOT NULL DEFAULT '',     -- who watches the table, in the vendor's words
+  last_tap       TEXT NOT NULL DEFAULT '',     -- a phone without signal sends the same tap again
+  read_at        TEXT,                         -- "While you were away" has been read
+  demo           INTEGER NOT NULL DEFAULT 0    -- 1: worked out from the clock, for the demo show
+);
+CREATE INDEX IF NOT EXISTS booth_breaks_vendor ON booth_breaks(show_vendor_id, day);
+CREATE UNIQUE INDEX IF NOT EXISTS booth_breaks_open ON booth_breaks(show_vendor_id) WHERE ended_at IS NULL;
+-- People an absence matters to: who stood at the table, who wants to hear when the vendor is back, what somebody expected answered.
+CREATE TABLE IF NOT EXISTS booth_break_people (
+  break_id  INTEGER NOT NULL REFERENCES booth_breaks(id) ON DELETE CASCADE,
+  user_id   INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  came_at   TEXT,
+  came_for  TEXT NOT NULL DEFAULT '[]',        -- names of cards, as JSON
+  remind_at TEXT,                              -- tell them when the vendor is back, at the latest then. NULL: not asked, or told
+  answer    TEXT NOT NULL DEFAULT '' CHECK (answer IN ('','wait','later')),
+  PRIMARY KEY (break_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS booth_break_people_user ON booth_break_people(user_id);
+-- About when each person's walk gets to each booth, written down whenever they take a step, so a vendor can be told how many are coming.
+CREATE TABLE IF NOT EXISTS walk_dues (
+  user_id        INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  show_vendor_id INTEGER NOT NULL REFERENCES show_vendors(id) ON DELETE CASCADE,
+  left_at        TEXT NOT NULL,                -- when they set off on the walk this was worked out for. 'demo': always a few minutes away
+  due_at         TEXT NOT NULL,
+  PRIMARY KEY (user_id, show_vendor_id)
+);
+CREATE INDEX IF NOT EXISTS walk_dues_vendor ON walk_dues(show_vendor_id, due_at);
+-- "What now?" (src/lib/data/what-now.ts): what somebody said "Not now" to, and how pressing it was then (0 to 2). Kept for an hour.
+CREATE TABLE IF NOT EXISTS what_now_passed (
+  user_id   INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  show_id   INTEGER NOT NULL REFERENCES shows(id) ON DELETE CASCADE,
+  key       TEXT NOT NULL,
+  level     INTEGER NOT NULL DEFAULT 0,
+  passed_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, show_id, key)
+);
+CREATE INDEX IF NOT EXISTS what_now_passed_show ON what_now_passed(show_id);
+-- The owner's desk (src/lib/data/desk.ts, reports.ts, standing.ts). Accounts that cannot write what others would see: paused by an
+-- owner, or gone because the person deleted it (the users row then only holds other people's records together).
+CREATE TABLE IF NOT EXISTS accounts_off (
+  user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  why     TEXT NOT NULL CHECK (why IN ('paused','gone')),
+  note    TEXT NOT NULL DEFAULT '',          -- to the person, in the owner's words
+  at      TEXT NOT NULL
+);
+-- "I don't want to deal with this person." Works both ways. The other one is never told.
+CREATE TABLE IF NOT EXISTS blocks (
+  blocker_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  blocked_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  at         TEXT NOT NULL,
+  PRIMARY KEY (blocker_id, blocked_id)
+);
+CREATE INDEX IF NOT EXISTS blocks_blocked ON blocks(blocked_id);
+-- Something somebody found wrong. One per person and thing. target_id is a row of the table that kind is about, and may be gone.
+CREATE TABLE IF NOT EXISTS reports (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  kind        TEXT NOT NULL,                 -- see REPORT_KINDS in src/lib/data/reports.ts
+  target_id   INTEGER NOT NULL,
+  reporter_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  about_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,  -- whose it is
+  words       TEXT NOT NULL DEFAULT '',
+  shown       TEXT NOT NULL DEFAULT '{}',    -- JSON: the thing as it was when it was reported, and nothing more
+  status      TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','left','removed')),
+  created_at  TEXT NOT NULL,
+  decided_at  TEXT NOT NULL DEFAULT '',
+  UNIQUE (reporter_id, kind, target_id)
+);
+CREATE INDEX IF NOT EXISTS reports_open ON reports(created_at) WHERE status = 'open';
+CREATE INDEX IF NOT EXISTS reports_target ON reports(kind, target_id);
+CREATE INDEX IF NOT EXISTS reports_about ON reports(about_id);
+-- What an owner took down, with the words or the address that were there, so that it can be put back.
+CREATE TABLE IF NOT EXISTS taken_down (
+  kind      TEXT NOT NULL,
+  target_id INTEGER NOT NULL,
+  about_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  original  TEXT NOT NULL DEFAULT '{}',      -- JSON
+  at        TEXT NOT NULL,
+  PRIMARY KEY (kind, target_id)
+);
+CREATE INDEX IF NOT EXISTS taken_down_about ON taken_down(about_id, kind);
+-- Everything an owner did, in order. Never what a report or a message said.
+CREATE TABLE IF NOT EXISTS desk_log (
+  id        INTEGER PRIMARY KEY AUTOINCREMENT,
+  at        TEXT NOT NULL,
+  owner_id  INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  action    TEXT NOT NULL,
+  kind      TEXT NOT NULL DEFAULT '',
+  target_id INTEGER NOT NULL DEFAULT 0,
+  about_id  INTEGER REFERENCES users(id) ON DELETE SET NULL
+);
+CREATE INDEX IF NOT EXISTS desk_log_owner ON desk_log(owner_id);
+CREATE INDEX IF NOT EXISTS desk_log_about ON desk_log(about_id);
+-- Accounts that typed the owner's key (SHOWSWAP_OWNERS) once. proof is a keyed hash: it stops counting when the setting changes.
+CREATE TABLE IF NOT EXISTS desk_owners (
+  user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  proof   TEXT NOT NULL,
+  at      TEXT NOT NULL
+);
 `;

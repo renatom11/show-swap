@@ -3,7 +3,7 @@
 import { getDb } from "@/lib/db";
 import { cardTitle, showPhase, type Clock } from "@/lib/format";
 import type { Card, CardLocation, Intent, Show, Want } from "@/lib/types";
-import { notify } from "./notifications";
+import { notify, rowKey } from "./notifications";
 import { chunks, placeholders, tokenize, tx } from "./util";
 
 /** What matching needs to know about a card. `text` is its card_search row. */
@@ -108,7 +108,7 @@ export function alertWants(showVendorId: number, cardIds: readonly number[], at:
   try {
     const db = getDb();
     const reg = db
-      .prepare("SELECT sv.id, sv.booth, sv.user_id, sv.show_id, u.name AS vendor FROM show_vendors sv JOIN users u ON u.id = sv.user_id WHERE sv.id = ?")
+      .prepare("SELECT sv.id, sv.booth, sv.user_id, sv.show_id, u.name AS vendor FROM show_vendors sv JOIN users u ON u.id = sv.user_id WHERE sv.id = ? AND sv.removed_at = ''")
       .get(showVendorId) as (Booth & { show_id: number }) | undefined;
     const show = reg && (db.prepare("SELECT * FROM shows WHERE id = ?").get(reg.show_id) as Show);
     if (!reg || !show || showPhase(show, at) === "past") return 0;
@@ -145,7 +145,7 @@ export function alertWants(showVendorId: number, cardIds: readonly number[], at:
       for (const want of wants) {
         const found = matches(want).filter((c) => !asked.has(`${want.user_id}:${c.show_card_id}`));
         if (!found.length) continue;
-        const key = `want:${want.id}:show:${show.id}`;
+        const key = `want:${rowKey(want)}:show:${show.id}`;
         // One left over would be summed up as "1 more", so it gets its own alert.
         const own = found.length <= ALERTS_PER_BATCH + 1 ? found : found.slice(0, ALERTS_PER_BATCH);
         // Newest is listed first, so the summary goes in first and shows under the cards it adds to.
@@ -155,7 +155,7 @@ export function alertWants(showVendorId: number, cardIds: readonly number[], at:
             kind: "want",
             text: `${more} more cards that match “${want.query}” are in the case of ${place}, for ${show.name}.`,
             href: `/wants#want-${want.id}`,
-            dedupeKey: `${key}:${arrived ? "more-here" : "more"}:${found[own.length].id}`,
+            dedupeKey: `${key}:${arrived ? "more-here" : "more"}:${rowKey(found[own.length])}`,
           }));
         }
         for (const c of [...own].reverse()) {
@@ -165,7 +165,7 @@ export function alertWants(showVendorId: number, cardIds: readonly number[], at:
               `${cardTitle(c)} ${whereText(c.location, show.name, live, place)}` +
               `${c.intent === "pc" ? " Personal collection, not for sale." : ""} You want “${want.query}”.`,
             href: `/shows/${show.slug}/cards/${c.show_card_id}`,
-            dedupeKey: `${key}:${arrived ? "here" : "card"}:${c.id}`,
+            dedupeKey: `${key}:${arrived ? "here" : "card"}:${rowKey(c)}`,
           }));
         }
       }

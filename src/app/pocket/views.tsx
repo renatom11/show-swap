@@ -141,6 +141,11 @@ export function ShowView({ copy, mine, base, query, from, go }: ViewProps) {
               />
             </span>
           </form>
+          {!searching && phase !== "past" && mine?.stops[0] && (
+            <p className="mt-5 max-w-2xl text-xl leading-snug font-bold wrap-anywhere">
+              The next booth on your saved route is {mine.stops[0].booth ? `${mine.stops[0].booth}, ${mine.stops[0].vendor_name}` : mine.stops[0].vendor_name}.
+            </p>
+          )}
           {!searching && (
             <p className="mt-4 flex flex-wrap gap-3">
               {map && <a href={`${base}/map`} className={buttonClass({ variant: "secondary" })}>Floor map</a>}

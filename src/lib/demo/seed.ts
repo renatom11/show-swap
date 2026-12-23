@@ -37,6 +37,7 @@ import {
   answerEyes, askEyes, setLooker,
   getTaste, saveRound, warmUpDeck,
   answerSplit, makeLot,
+  report,
 } from "@/lib/data";
 import { loopKey } from "@/lib/data/loop-find";
 import { tx } from "@/lib/data/util";
@@ -641,7 +642,7 @@ function loops(d: Demo): void {
 /** Real loops run out in a few hours. A demo that did would greet most people with an empty page. */
 function stayOpen(d: Demo, loopId: number): void {
   d.db.prepare("UPDATE loops SET expires_at = ? WHERE id = ?").run(new Date(Date.now() + 2 * 86_400_000).toISOString(), loopId);
-  d.db.prepare("UPDATE notifications SET text = substr(text, 1, instr(text, ' Answer by') - 1) WHERE dedupe_key = ? AND instr(text, ' Answer by') > 0").run(`loop:${loopId}:ask`);
+  d.db.prepare("UPDATE notifications SET text = substr(text, 1, instr(text, ' Answer by') - 1) WHERE instr(dedupe_key, ?) = 1 AND instr(text, ' Answer by') > 0").run(`loop:${loopId}@`);
 }
 
 /** The later show's packing lists: people ask for cards that stay at home, one vendor has started packing. */
@@ -903,7 +904,32 @@ function lots(d: Demo): void {
   ], [["modern", "giovanni gym challenge"], ["hoops", "koga gym challenge"]], ["modern", "hoops"]);
 }
 
+/** Paldea Pulls has stepped away, and two people are walking toward Vintage Vault. Both go by the clock (./away in the data layer), so they are always so. */
+function backInTen(d: Demo): void {
+  d.step(() => {
+    const at = getRegistration(d.user("modern"), d.live.id);
+    if (!at || d.has("SELECT 1 FROM booth_breaks WHERE show_vendor_id = ?", at.id)) return;
+    d.db.prepare("INSERT INTO booth_breaks (show_vendor_id, day, started_at, back_at, stand_in, demo) VALUES (?, '', '', '', 'Riley', 1)").run(at.id);
+  });
+  d.step(() => {
+    const at = getRegistration(d.user("vintage"), d.live.id);
+    if (!at) return;
+    for (const user of ["sam", "gridiron"]) d.db.prepare("INSERT OR IGNORE INTO walk_dues (user_id, show_vendor_id, left_at, due_at) VALUES (?, ?, 'demo', '')").run(d.user(user), at.id);
+  });
+}
+
 const shift = "strftime('%Y-%m-%dT%H:%M:%fZ', ";
+/** One report waiting on the owner's desk (/desk): a message between two demo accounts. Only an owner ever sees it there. */
+function reported(d: Demo): void {
+  d.step(() => {
+    const fan = d.user("fan"), seller = d.user("gridiron");
+    if (d.has("SELECT 1 FROM reports WHERE reporter_id = ?", fan)) return;
+    const thread = getOrCreateThread(fan, seller, { showId: d.live.id });
+    const said = sendMessage(seller, thread.id, "Skip the show. Send me a gift card code tonight and I will post the card to you.");
+    report(fan, "message", said.id, "Wants a gift card before I have seen the card");
+  });
+}
+
 /** In the order they run: a piece may count on everything above it. ADD NEW ONES AT THE END. */
 const PIECES: Piece[] = [
   { key: "core", release: 0, add: core },
@@ -969,6 +995,8 @@ const PIECES: Piece[] = [
       getDb().prepare(`UPDATE lot_splits SET meet_day = date(meet_day, ?) WHERE meet_day <> '' AND ${here}`).run(`+${days} days`, live.id);
     },
   },
+  { key: "back-in-ten", add: backInTen },
+  { key: "desk", add: reported },
 ];
 
 const remember = (key: string) => getDb().prepare("INSERT OR IGNORE INTO demo_pieces (key, at) VALUES (?, ?)").run(key, new Date().toISOString());

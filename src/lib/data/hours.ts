@@ -7,6 +7,7 @@ import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { getShow } from "./shows";
 import { tx } from "./util";
 import { minuteAt } from "./walk";
+import { assertActive } from "./standing";
 
 type Dated = Pick<Show, "id" | "starts_on" | "ends_on" | "timezone">;
 interface HoursRow extends DayHours { day_no: number; demo: number }
@@ -35,6 +36,7 @@ export function opensOn(show: Dated, day: string): number | null {
 
 /** Organizer only. The first entry is the first day; days left out lose their times. */
 export function setShowHours(userId: number, showId: number, days: readonly DayHours[]): void {
+  assertActive(userId);
   const show = getShow(showId);
   if (!show) throw new NotFoundError("Show not found");
   if (show.organizer_id !== userId) throw new NotAllowedError("Only the organizer can edit this show");

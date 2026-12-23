@@ -8,13 +8,13 @@ import { AutoRefresh } from "@/app/inbox/_components/AutoRefresh";
 import { BoothTag } from "@/components/BoothTag";
 import { CardFace } from "@/components/CardFace";
 import { cardGradeLine, cardSetLine, plural } from "@/components/format";
-import { Report } from "@/components/eyes/Report";
+import { Report } from "@/components/Report";
 import { ReportCard } from "@/components/eyes/ReportCard";
 import { Button, Notice, SubmitButton } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { eyesCount, getEyes, type EyesView } from "@/lib/data";
 import { itemsText } from "@/lib/eyes/items";
-import { cancelEyesAction, giveBackAction, reportEyesAction } from "../actions";
+import { cancelEyesAction, giveBackAction } from "../actions";
 import { LookForm } from "./LookForm";
 
 export const metadata: Metadata = { title: "A second pair of eyes", robots: { index: false } };
@@ -141,7 +141,7 @@ function Looker({ view: v, times }: { view: EyesView; times: number }) {
         <ActionForm action={giveBackAction.bind(null, v.id, v.show.slug)}><SubmitButton variant="ghost" size="sm" className="-ml-3">I can’t after all</SubmitButton></ActionForm>
       )}
       {!vendor && mine && <Button href={`/shows/${v.show.slug}/walk`} size="lg" block>Back to your walk</Button>}
-      {v.question && <Report label="Report the question" what="The question" action={reportEyesAction.bind(null, v.id, null)} />}
+      {v.question && <Report kind="eyes_question" id={v.id} label="Report the question" hides />}
     </div>
   );
 }

@@ -1,14 +1,16 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { AwayTag, type Away } from "@/components/away/AwayTag";
 import { FloorMapView } from "@/components/floormap/FloorMapView";
 import { mapVendors } from "@/components/floormap/vendors";
 import { plural } from "@/components/format";
 import { SearchForm } from "@/components/SearchForm";
 import { Button, EmptyState, PageHeader } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
-import { getShowBySlug, getShowMap, listVendors } from "@/lib/data";
+import { breaksAt, getShowBySlug, getShowMap, listVendors } from "@/lib/data";
 import { LANDMARKS, boothIndex, isNoBooth, matchBooths } from "@/lib/floormap";
+import { sweepBreaksLater } from "../../../_lib/away";
 import { one } from "../../../_lib/form";
 
 type Props = {
@@ -51,7 +53,9 @@ export default async function ShowMapPage({ params, searchParams }: Props) {
     );
   }
 
-  const { byBooth, offMap } = mapVendors(map, listVendors(show.id));
+  const away = breaksAt(show);
+  if (away.size) sweepBreaksLater(show.id);
+  const { byBooth, offMap } = mapVendors(map, listVendors(show.id), away);
   const asked = one((await searchParams).booth).slice(0, 40);
   const [initial] = asked ? matchBooths(asked, boothIndex(map.booths.map((b) => b.label))) : [];
   const filled = map.booths.filter((b) => byBooth[b.label]?.length);
@@ -76,7 +80,7 @@ export default async function ShowMapPage({ params, searchParams }: Props) {
         ) : (
           <ul className="mt-3 divide-y divide-line rounded-xl border border-line bg-surface">
             {filled.flatMap((b) => byBooth[b.label].map((v) => (
-              <VendorLine key={`${b.label}-${v.id}`} href={`${base}/vendors/${v.id}`} booth={b.label} name={v.name} cards={v.cards} />
+              <VendorLine key={`${b.label}-${v.id}`} href={`${base}/vendors/${v.id}`} booth={b.label} name={v.name} cards={v.cards} away={v.away} />
             )))}
           </ul>
         )}
@@ -87,7 +91,7 @@ export default async function ShowMapPage({ params, searchParams }: Props) {
           <p className="mt-1 text-muted">These vendors have no booth number yet, or one that isn’t on the map.</p>
           <ul className="mt-3 divide-y divide-line rounded-xl border border-line bg-surface">
             {offMap.map((v) => (
-              <VendorLine key={v.id} href={`${base}/vendors/${v.id}`} booth={isNoBooth(v.booth) ? "TBA" : v.booth} name={v.name} cards={v.card_count} />
+              <VendorLine key={v.id} href={`${base}/vendors/${v.id}`} booth={isNoBooth(v.booth) ? "TBA" : v.booth} name={v.name} cards={v.card_count} away={away.get(v.id)} />
             ))}
           </ul>
         </section>
@@ -96,12 +100,12 @@ export default async function ShowMapPage({ params, searchParams }: Props) {
   );
 }
 
-function VendorLine({ href, booth, name, cards }: { href: string; booth: string; name: string; cards: number }) {
+function VendorLine({ href, booth, name, cards, away }: { href: string; booth: string; name: string; cards: number; away?: Away }) {
   return (
     <li>
       <Link href={href} className="flex min-h-14 items-center gap-4 px-4 py-2 hover:bg-sunken">
         <span className="type-number w-14 shrink-0 text-xl wrap-anywhere"><span className="sr-only">Booth </span>{booth}</span>
-        <span className="min-w-0 flex-1 font-bold wrap-anywhere">{name}</span>
+        <span className="min-w-0 flex-1 font-bold wrap-anywhere">{name} <AwayTag away={away} className="ml-1 align-middle" /></span>
         <span className="shrink-0 text-sm text-muted tabular-nums">{plural(cards, "card")}</span>
       </Link>
     </li>

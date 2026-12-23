@@ -15,6 +15,7 @@ import { getShow } from "./shows";
 import { chunks, placeholders } from "./util";
 import { getRegistration, listMyShows, type MyShow } from "./vendors";
 import { addManyToWalk } from "./walk";
+import { assertActive } from "./standing";
 
 /** Lines on one list. A walk with more to buy than this is not a plan. */
 export const MAX_FINDS = 30;
@@ -88,7 +89,7 @@ function buyable(userId: number, showId: number): RoomCard[] {
     .prepare(
       `SELECT ${DEMAND_COLUMNS}, sc.id AS show_card_id, sv.booth AS booth
        FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id JOIN cards c ON c.id = sc.card_id ${DEMAND_JOINS}
-       WHERE sv.show_id = ? AND sv.user_id <> ? AND sc.location <> 'off_site' AND c.intent <> 'pc'
+       WHERE sv.show_id = ? AND sv.removed_at = '' AND sv.user_id <> ? AND sc.location <> 'off_site' AND c.intent <> 'pc'
          AND (sc.status = 'available' OR (sc.status = 'reserved' AND EXISTS
            (SELECT 1 FROM reservations r WHERE r.show_card_id = sc.id AND r.requester_id = ? AND r.status = 'confirmed')))
        ORDER BY sc.id`,
@@ -198,6 +199,7 @@ export function walkToBuy(userId: number, roomId: number, forShowId: number, sho
 
 /** "Bring it": into the next show's case, for the people there who want it. `told`: how many have an alert, 0 while that is fewer than MIN_PEOPLE. */
 export function bringToNext(userId: number, showId: number, cardId: number): { told: number } {
+  assertActive(userId);
   const { told } = answerAsk(userId, showId, cardId, "on_floor");
   return { told: told >= MIN_PEOPLE ? told : 0 };
 }

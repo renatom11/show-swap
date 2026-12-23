@@ -6,10 +6,11 @@ import { showPhase, type Clock } from "@/lib/format";
 import type { CardLocation, Intent, ReservationStatus, Show, ShowCardStatus } from "@/lib/types";
 import { lotReason, lotTag } from "./lot-guard";
 import { settleLots } from "./lot-settle";
-import { notify } from "./notifications";
+import { notify, rowKey } from "./notifications";
 import { declineReservation } from "./reservations";
 import { HOLDS_CARD, openToTrade, unavailableCollectionCards } from "./trades";
 import { chunks, cleanIds, nowIso, placeholders, tx } from "./util";
+import { anyApart } from "./standing";
 
 export type LoopStatus = "open" | "agreed" | "done" | "off";
 export type LoopEnd = "" | "declined" | "expired" | "card" | "cancelled";
@@ -17,6 +18,8 @@ export interface LoopRow {
   id: number; show_id: number; key: string; size: number; status: LoopStatus; ended: LoopEnd; ended_text: string;
   host_vendor_id: number | null; meet_day: string; meet_minute: number | null; expires_at: string; created_at: string; updated_at: string;
 }
+/** What people call it: two people swap, three go round. */
+export const tradeName = (size: number) => (size === 2 ? "swap" : "three-way trade");
 export interface LegRow {
   loop_id: number; pos: number; giver_id: number; receiver_id: number; card_id: number | null; from_case: number;
   show_card_id: number | null; reservation_id: number | null; made_hold: number; title: string; answer: "" | "yes" | "no";
@@ -76,7 +79,7 @@ export function legProblem(loop: LoopRow, g: LegRow): string | null {
       db.prepare("SELECT DISTINCT requester_id AS id FROM reservations WHERE show_card_id = ? AND status = 'confirmed'").all(g.show_card_id) as { id: number }[]
     ).map((r) => r.id);
     if (holders.some((id) => id !== g.receiver_id) || (g.sc_status === "reserved" && !holders.length)) return "is now held for someone else";
-    if (agreed && g.hold_status !== "confirmed") return "is no longer held for this loop";
+    if (agreed && g.hold_status !== "confirmed") return "is no longer held for this trade";
     if (!agreed && db.prepare(`SELECT 1 FROM show_cards sc JOIN cards c ON c.id = sc.card_id WHERE sc.id = ? AND ${HELD_ELSEWHERE}`).get(g.show_card_id, nowIso().slice(0, 10))) {
       return "is now held at another show";
     }
@@ -106,10 +109,10 @@ export function endLoop(loop: LoopRow, legs: readonly LegRow[], ended: Exclude<L
     if (g.giver_id === actor) continue;
     if (g.answer === "yes") {
       const free = loop.status === "agreed" ? ` Your ${g.title} is no longer promised.` : "";
-      notify(g.giver_id, { kind: "loop", text: `${text}${free}`, href, dedupeKey: `loop:${loop.id}:off` });
+      notify(g.giver_id, { kind: "loop", text: `${text}${free}`, href, dedupeKey: `loop:${rowKey(loop)}:off` });
     } else {
       // They were only asked. Their question is answered by the same line changing, not by one more alert.
-      notify(g.giver_id, { kind: "loop", text, href, dedupeKey: `loop:${loop.id}:ask` });
+      notify(g.giver_id, { kind: "loop", text, href, dedupeKey: `loop:${rowKey(loop)}:ask` });
     }
   }
 }
@@ -123,18 +126,23 @@ export function settleLoop(loop: LoopRow, at?: Clock): boolean {
   // After the show an agreed loop stays, so that it can still be marked done.
   if (past && loop.status === "agreed") return true;
   if (legs.length !== loop.size) {
-    endLoop(loop, legs, "card", `Your trade loop at ${show.name} is off: somebody in it is no longer on ShowSwap.`);
+    endLoop(loop, legs, "card", `Your ${tradeName(loop.size)} at ${show.name} is off: somebody in it is no longer on ShowSwap.`);
+    return false;
+  }
+  // Somebody in it is paused, or two of them do not deal with each other. In words that do not say so.
+  if (loop.status === "open" && anyApart(legs.map((g) => g.giver_id))) {
+    endLoop(loop, legs, "declined", `A ${tradeName(loop.size)} at ${show.name} did not come together. Nothing was held.`);
     return false;
   }
   for (const g of legs) {
     const why = legProblem(loop, g);
     if (!why) continue;
-    endLoop(loop, legs, "card", `Your trade loop at ${show.name} is off: ${g.title} ${why}.`);
+    endLoop(loop, legs, "card", `Your ${tradeName(loop.size)} at ${show.name} is off: ${g.title} ${why}.`);
     return false;
   }
   const now = at instanceof Date ? at.toISOString() : at && at.length > 10 ? at : nowIso();
   if (loop.status === "open" && (past || loop.expires_at <= now)) {
-    endLoop(loop, legs, "expired", `A trade loop at ${show.name} ran out of time before everyone answered. Nothing was held.`);
+    endLoop(loop, legs, "expired", `A ${tradeName(loop.size)} at ${show.name} ran out of time before everyone answered. Nothing was held.`);
     return false;
   }
   return true;

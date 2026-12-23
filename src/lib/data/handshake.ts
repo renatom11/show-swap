@@ -26,6 +26,7 @@ import { applyShowCardStatus, chunks, cleanIds, placeholders, tx } from "./util"
 import { getRegistration, getVendor, type VendorSummary } from "./vendors";
 import { reasonsAt, type WalkReason } from "./walk";
 import { wantMatcher, type MatchableCard } from "./want-match";
+import { assertActive, assertReach } from "./standing";
 
 /** How long a list stays on the vendor's phone. */
 export const TABLE_MINUTES = 30;
@@ -81,7 +82,7 @@ export interface Overlap {
 
 const WHY: Record<Side, Partial<Record<TalkReason, [visitor: string, vendor: string]>>> = {
   booth: {
-    loop: ["Your trade loop meets here", "Your trade loop meets over this card"],
+    loop: ["Your three-way trade meets here", "Your three-way trade meets over this card"],
     trade: ["In your agreed trade", "In your agreed trade"],
     held: ["Held for you", "You are holding it for them"],
     asked: ["You asked them to hold it", "They asked you to hold it"],
@@ -245,10 +246,12 @@ export function getOverlap(userId: number, showVendorId: number, at: Clock = new
  * with this vendor; one that has sold in the meantime is left out. Doing it again replaces the list and starts the time over.
  */
 export function showTable(userId: number, showVendorId: number, picked: { booth: readonly number[]; bag: readonly number[] }, at: Clock = new Date()): number {
+  assertActive(userId);
   const vendor = getVendor(showVendorId);
   const show = vendor && getShow(vendor.show_id);
   if (!vendor || !show) throw new NotFoundError("That vendor is no longer at this show");
   if (vendor.user_id === userId) throw new NotAllowedError("This is your own booth");
+  assertReach(userId, vendor.user_id);
   const closed = closedText(show, getRegistration(userId, show.id) !== null, at);
   if (closed) throw new ValidationError(closed);
   const all = findAll(userId, show, vendor, at);
@@ -293,6 +296,7 @@ export function endTable(userId: number, tableId: number): void {
 
 /** Vendor: whether visitors are told which of their own cards you are looking for at this show. */
 export function setQuiet(userId: number, showId: number, quiet: boolean): void {
+  assertActive(userId);
   const reg = getRegistration(userId, showId);
   if (!reg) throw new NotAllowedError("You have no booth at this show");
   if (quiet) getDb().prepare("INSERT OR IGNORE INTO handshake_quiet (show_vendor_id) VALUES (?)").run(reg.id);
@@ -462,6 +466,7 @@ const heldByOther = (showCardId: number, visitorId: number) =>
 
 /** Hold a card on the list. The visitor asks, as on the card's page; the vendor, who has them in front of them, just does it. */
 export function holdAtTable(userId: number, tableId: number, showCardId: number, at: Clock = new Date()): void {
+  assertActive(userId);
   tx(() => {
     const { table, entry } = shownCard(userId, tableId, showCardId, at);
     const open = getMyOpenReservation(table.visitor_id, showCardId);
@@ -478,6 +483,7 @@ export function holdAtTable(userId: number, tableId: number, showCardId: number,
 
 /** Vendor: this visitor bought it. Tapping twice, or on two phones, is the same as once. */
 export function sellAtTable(userId: number, tableId: number, showCardId: number, at: Clock = new Date()): void {
+  assertActive(userId);
   tx(() => {
     const { table, entry } = shownCard(userId, tableId, showCardId, at);
     if (table.vendor_id !== userId) throw new NotAllowedError("Only the vendor can mark a card as sold");

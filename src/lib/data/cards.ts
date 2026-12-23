@@ -7,6 +7,8 @@ import { matchImport, rowsByKey } from "./import-match";
 import { leavingCollection } from "./leaving";
 import { settleLoopsOf } from "./loop-settle";
 import { INTENTS, SOURCES, assertOneOf, cardIndexer, chunks, clampLimit, clampOffset, cleanIds, indexCard, nowIso, placeholders, tokenClauses, tx } from "./util";
+import { assertActive } from "./standing";
+import { dropPhotos } from "./taken-photos";
 
 export interface CardFilters {
   /** Tokenized search, same rules as searchShow. */
@@ -118,6 +120,7 @@ export function assertOwnsCards(userId: number, cardIds: readonly number[]): num
 
 /** Add a card by hand (source = 'manual'). */
 export function createCard(userId: number, input: CardInput): Card {
+  assertActive(userId);
   const name = (input.name ?? "").trim();
   if (!name) throw new ValidationError("Card name is required");
   const intent = input.intent ? assertOneOf(input.intent, INTENTS, "intent") : "for_sale";
@@ -136,11 +139,13 @@ export function createCard(userId: number, input: CardInput): Card {
     );
   const id = Number(info.lastInsertRowid);
   indexCard(id);
+  if (input.image_url) dropPhotos(userId);
   return getCard(id)!;
 }
 
 /** Owner only. Only the keys present in `patch` change. */
 export function updateCard(userId: number, cardId: number, patch: Partial<CardInput>): Card {
+  assertActive(userId);
   getMyCard(userId, cardId);
   if (isHandedOver(cardId)) throw new ValidationError(HANDED_MESSAGE);
   const sets: string[] = [];
@@ -161,6 +166,7 @@ export function updateCard(userId: number, cardId: number, patch: Partial<CardIn
   if (sets.length) {
     getDb().prepare(`UPDATE cards SET ${sets.join(", ")}, updated_at = ? WHERE id = ?`).run(...params, nowIso(), cardId);
     indexCard(cardId);
+    if (patch.image_url) dropPhotos(userId);
     settleLoopsOf(userId);
   }
   return getCard(cardId)!;
@@ -194,6 +200,7 @@ export function bulkDeleteCards(userId: number, cardIds: readonly number[]): num
 
 /** Owner only (all ids must be yours). Returns how many were updated. */
 export function bulkSetIntent(userId: number, cardIds: readonly number[], intent: Intent): number {
+  assertActive(userId);
   assertOneOf(intent, INTENTS, "intent");
   const ids = assertOwnsCards(userId, cardIds);
   if (!ids.length) return 0;
@@ -249,6 +256,7 @@ export interface SaveImportResult {
  * There is no asking price: ShowSwap never stores one, whatever the file holds (the price is set at the booth).
  */
 export function saveImport(userId: number, source: CardSource, importedCards: readonly ImportedCard[]): SaveImportResult {
+  assertActive(userId);
   assertOneOf(source, SOURCES, "source");
   const db = getDb();
   const insert = db.prepare(
@@ -334,11 +342,12 @@ export function saveImport(userId: number, source: CardSource, importedCards: re
       } else {
         id = Number(insert.run(row).lastInsertRowid);
         index(id, row);
-        owned.set(row.dedupe_key, { ...row, id, handed: 0 });
+        owned.set(row.dedupe_key, { ...row, id, handed: 0, gone: 0 });
         created++;
       }
       if (!seen.has(id)) { seen.add(id); cardIds.push(id); }
     }
+    dropPhotos(userId);
     return { created, updated, cardIds, leftOut };
   });
 }

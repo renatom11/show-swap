@@ -336,6 +336,36 @@ describe("pictures", () => {
     expect([stored().n, getEyes(asker.id, id, NOON)!.status]).toEqual([0, "open"]);
     send([]);
   });
+  it("leave room for others when made-up accounts and shows pile up", () => {
+    const db = getDb(), now = NOON.toISOString();
+    const req = ask();
+    takeEyes(looker.id, req, NOON);
+    const send = (n: number) => answerEyes(looker.id, req, { verdicts: GOOD, photos: Array(n).fill(fakeJpeg()) }, NOON);
+    const pile = (by: number, at: number, n: number) => {
+      const r = Number(db.prepare("INSERT INTO eyes_requests (show_id, vendor_id, asker_id, name, title, day, created_at, updated_at) VALUES (?, ?, ?, 'x', 'x', ?, ?, ?)").run(at, vault.user.id, asker.id, day, now, now).lastInsertRowid);
+      const a = Number(db.prepare("INSERT INTO eyes_answers (request_id, by_id, role, created_at) VALUES (?, ?, 'looker', ?)").run(r, by, now).lastInsertRowid);
+      const put = db.prepare("INSERT INTO eyes_photos (answer_id, by_id, show_id, type, width, height, data, created_at) VALUES (?, ?, ?, 'image/jpeg', 1, 1, 'AAAA', ?)");
+      for (let i = 0; i < n; i++) put.run(a, by, at, now);
+    };
+    const old = (u: User) => db.prepare("UPDATE users SET created_at = '2020-01-01T00:00:00.000Z' WHERE id = ?").run(u.id);
+    // A new account has a few.
+    pile(looker.id, show.id, PHOTO_CAPS.fresh - 1);
+    expect(() => send(2)).toThrow(/first 7 days/);
+    old(looker);
+    // New accounts fill half of a show's room between them. Then an older one still gets in, a new one does not.
+    const fresh = makeUser("Fresh");
+    pile(fresh.id, show.id, PHOTO_CAPS.show / 2);
+    db.prepare("UPDATE users SET created_at = ? WHERE id = ?").run(now, looker.id);
+    db.prepare("DELETE FROM eyes_photos WHERE by_id = ?").run(looker.id);
+    expect(() => send(1)).toThrow(/no more room/);
+    old(looker);
+    // Shows nobody goes to: each gets a tenth of what is left, so there is always something for the next.
+    const free = () => PHOTO_CAPS.all - (db.prepare("SELECT COUNT(*) AS n FROM eyes_photos").get() as { n: number }).n;
+    db.prepare("DELETE FROM eyes_photos").run();
+    for (let i = 0; i < 12; i++) pile(fresh.id, createShow(fresh.id, { name: `Fake ${i}`, starts_on: day }).id, Math.floor(Math.min(PHOTO_CAPS.show, free() / 10)));
+    expect(free()).toBeGreaterThan(700);
+    send(3);
+  });
   it("stay well under the row limit at their largest", () => {
     seen([fakeJpeg({ pad: 200_000 })]);
     expect((getDb().prepare("SELECT length(data) AS n FROM eyes_photos").get() as { n: number }).n).toBeLessThan(300_000);
@@ -348,13 +378,40 @@ describe("reporting", () => {
     const [a] = getEyes(asker.id, id, NOON)!.answers;
     expect(() => reportEyes(looker.id, id, a.id)).toThrow(/your own/);
     expect(() => reportEyes(organizer.id, id, a.id)).toThrow(/not here/);
-    reportEyes(vault.user.id, id, a.id);
+    reportEyes(asker.id, id, a.id);
     for (const u of [asker, looker, vault.user]) {
       expect(getEyes(u.id, id, NOON)!.answers[0]).toMatchObject({ hidden: true, note: "", photos: [], verdicts: {}, photo_count: 0 });
       expect(getEyesPhoto(u.id, a.photos[0].id, NOON)).toBeNull();
     }
     expect(eyesCount(looker.id)).toBe(0);
     expect(() => thankEyes(asker.id, a.id)).toThrow();
+  });
+  it("by the vendor of the card takes the words and pictures, not what was ticked, and never stops the looker", () => {
+    const id = seen([fakeJpeg()]);
+    const [a] = getEyes(asker.id, id, NOON)!.answers;
+    reportEyes(vault.user.id, id, a.id);
+    for (const u of [asker, looker, vault.user]) {
+      expect(getEyes(u.id, id, NOON)!.answers[0]).toMatchObject({ hidden: false, trimmed: true, note: "", photos: [], photo_count: 0, verdicts: GOOD });
+      expect(getEyesPhoto(u.id, a.photos[0].id, NOON)).toBeNull();
+    }
+    expect([eyesCount(looker.id), myEyes(asker.id, NOON).asked[0].answers]).toEqual([1, 1]);
+    // Another vendor does the same.
+    addToWalk(looker.id, pulls.id.Magikarp, NOON);
+    const other = ask(["corners"], "", asker, pulls.id.Magikarp);
+    takeEyes(looker.id, other, NOON);
+    answerEyes(looker.id, other, { verdicts: { corners: "soso" } }, NOON);
+    reportEyes(pulls.user.id, other, getEyes(asker.id, other, NOON)!.answers[0].id);
+    expect(() => takeEyes(looker.id, ask(["corners"], "", asker, vault.id.Pidgey), NOON)).not.toThrow();
+    // What is left can be reported by the person who asked, and then all of it is gone.
+    reportEyes(asker.id, id, a.id);
+    expect(getEyes(asker.id, id, NOON)!.answers[0]).toMatchObject({ hidden: true, trimmed: false, verdicts: {} });
+    reportEyes(vault.user.id, id, a.id);
+    expect(getEyes(asker.id, id, NOON)!.answers[0].hidden).toBe(true);
+  });
+  it("of two questions by one vendor does not stop the asker", () => {
+    reportEyes(vault.user.id, ask([], "Is the back clean?"), null);
+    reportEyes(vault.user.id, ask([], "Is the back clean?", asker, vault.id.Pidgey), null);
+    expect(() => ask(["corners"], "", asker, pulls.id.Magikarp)).not.toThrow();
   });
   it("takes a question down, and after two of them stops the asker for a while", () => {
     const id = ask([], "Something rude");

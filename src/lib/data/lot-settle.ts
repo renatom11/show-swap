@@ -6,6 +6,7 @@ import { showPhase, type Clock } from "@/lib/format";
 import type { CardLocation, ReservationStatus, Show, ShowCardStatus } from "@/lib/types";
 import { asLot, lotAtWork } from "./lot-guard";
 import { notify } from "./notifications";
+import { anyApart } from "./standing";
 import { declineReservation } from "./reservations";
 import { applyShowCardStatus, chunks, cleanIds, nowIso, placeholders, tx } from "./util";
 
@@ -158,7 +159,10 @@ function settleSplit(lot: LotRow, split: SplitRow, cards: readonly LotCardRow[],
   // After the show a held lot stays, so that the vendor can still say it was sold to them.
   if (past && split.status === "held") return;
   if (past) return endSplit(lot, split, "expired", "the show is over");
-  if (splitPeople(split.id).length !== split.size) return endSplit(lot, split, "person", "somebody in it is no longer on ShowSwap");
+  const people = splitPeople(split.id).map((p) => p.user_id);
+  if (people.length !== split.size) return endSplit(lot, split, "person", "somebody in it is no longer on ShowSwap");
+  // Somebody is paused, or two of them do not deal with each other. In the words for anybody who says no.
+  if (split.status !== "held" && anyApart([...people, lot.vendor_id])) return endSplit(lot, split, "person", "somebody cannot make it");
   const away = cards.find((c) => c.location === "off_site" && !(split.status === "held" && c.packed));
   if (away) return endSplit(lot, split, "lot", `${away.title} is not at the show`);
   if (split.status === "held") {
@@ -205,7 +209,11 @@ export function settleLots(cardIds: readonly number[]): void {
 }
 /** The same for a whole show, on reading: this is what notices that time is up. */
 export function settleLotsAt(showId: number, at?: Clock): void {
-  settleAll(lotsWhere("l.status = 'standing' AND sv.show_id = ?", showId), at);
+  // Only a lot with a group, or one that lost a card without anybody saying so, has anything to settle.
+  settleAll(lotsWhere(
+    `l.status = 'standing' AND sv.show_id = ? AND (EXISTS (SELECT 1 FROM lot_splits s WHERE s.lot_id = l.id AND s.status IN ('asking','agreed','held'))
+       OR (SELECT COUNT(sc.id) FROM lot_cards lc LEFT JOIN show_cards sc ON sc.id = lc.show_card_id AND sc.status NOT IN ('sold','traded') WHERE lc.lot_id = l.id) < 2
+       OR EXISTS (SELECT 1 FROM lot_cards lc LEFT JOIN show_cards sc ON sc.id = lc.show_card_id WHERE lc.lot_id = l.id AND (sc.id IS NULL OR sc.status IN ('sold','traded'))))`, showId), at);
 }
 
 /** These entries are about to be deleted. `vendorToo`: so is the vendor's place at the show, and their lots with it. */

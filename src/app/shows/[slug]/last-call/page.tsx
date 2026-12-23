@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { sweepLastCallLater } from "@/app/_lib/lastCall";
 import { tasteFor } from "@/app/_lib/taste";
 import { AutoRefresh } from "@/app/inbox/_components/AutoRefresh";
+import { AwayTag } from "@/components/away/AwayTag";
 import { BoothTag } from "@/components/BoothTag";
 import { CardFace } from "@/components/CardFace";
 import { cx } from "@/components/cx";
@@ -14,7 +15,7 @@ import { WarmUpInvite } from "@/components/taste/WarmUpInvite";
 import { ROUTES } from "@/components/routes";
 import { Button, EmptyState, Panel } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
-import { canWarmUp, getLastCall, getShowBySlug, hasNoWants, marketValues, opensOn, type LastCall, type LastCallBooth, type LastCallCard, type MarketValues } from "@/lib/data";
+import { breaksAt, canWarmUp, getLastCall, getShowBySlug, hasNoWants, marketValues, opensOn, type BoothBreak, type LastCall, type LastCallBooth, type LastCallCard, type MarketValues } from "@/lib/data";
 import { hoursText, shortTime } from "@/lib/hours";
 import { WalkMap } from "../walk/WalkMap";
 import { BeenThere } from "./BeenThere";
@@ -70,6 +71,7 @@ export default async function LastCallPage({ params }: Props) {
     );
   }
 
+  const away = breaksAt(show);
   const values = marketValues(call.booths.flatMap((b) => b.cards.map((c) => c.card.id)));
   const loop = call.booths.filter((b) => b.number !== null);
   const rest = call.booths.filter((b) => b.number === null);
@@ -107,23 +109,23 @@ export default async function LastCallPage({ params }: Props) {
       ) : (
         <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:items-start lg:gap-6">
           <div className="min-w-0 space-y-4">
-            {loop.length > 0 && <ol className="space-y-4">{loop.map((b) => <Booth key={b.show_vendor_id} booth={b} base={base} showId={show.id} values={values} signedIn={Boolean(user)} />)}</ol>}
+            {loop.length > 0 && <ol className="space-y-4">{loop.map((b) => <Booth key={b.show_vendor_id} booth={b} base={base} showId={show.id} values={values} signedIn={Boolean(user)} away={away.get(b.show_vendor_id)} />)}</ol>}
             {rest.length > 0 && (
               <section aria-labelledby="rest-title">
                 {loop.length > 0 && <h2 id="rest-title" className="type-title mt-6 mb-2 text-xl">If there is time after that</h2>}
-                <ul className="space-y-4">{rest.map((b) => <Booth key={b.show_vendor_id} booth={b} base={base} showId={show.id} values={values} signedIn={Boolean(user)} />)}</ul>
+                <ul className="space-y-4">{rest.map((b) => <Booth key={b.show_vendor_id} booth={b} base={base} showId={show.id} values={values} signedIn={Boolean(user)} away={away.get(b.show_vendor_id)} />)}</ul>
               </section>
             )}
           </div>
           {call.map && loop.length > 0 && (
-            <section aria-label="Map of the loop" className="min-w-0 lg:sticky lg:top-20">
+            <section aria-label="Map of the route" className="min-w-0 lg:sticky lg:top-20">
               <WalkMap showId={show.id} map={call.map} start={call.start} live={Boolean(user)} stops={loop.map((b) => ({ number: b.number!, booth: b.booth, path: b.path }))} done={call.done.map((d) => d.booth)} />
             </section>
           )}
         </div>
       )}
       {listless && (
-        <WarmUpInvite slug={show.slug} played={(await tasteFor(user?.id ?? null)).length > 0} className="mt-6">{user ? "Add the wants it suggests, and a card on last call that matches comes first here." : "At the end you see which booths have your kind of card."}</WarmUpInvite>
+        <WarmUpInvite slug={show.slug} played={(await tasteFor(user?.id ?? null)).length > 0} className="mt-6">{user ? "Add the wants it suggests, and a card on last call that matches comes first here." : "At the end you see which booths have cards you like."}</WarmUpInvite>
       )}
       {call.done.length > 0 && call.booths.length > 0 && <p className="mt-6 text-muted">Been there: {call.done.map((d) => d.vendor_name).join(", ")}.</p>}
       {doors.state === "before" && <p className="mt-6 text-muted">The doors are open {hoursText(doors)}.</p>}
@@ -132,7 +134,7 @@ export default async function LastCallPage({ params }: Props) {
   );
 }
 
-function Booth({ booth: b, base, showId, values, signedIn }: { booth: LastCallBooth; base: string; showId: number; values: MarketValues; signedIn: boolean }) {
+function Booth({ booth: b, base, showId, values, signedIn, away }: { away?: BoothBreak; booth: LastCallBooth; base: string; showId: number; values: MarketValues; signedIn: boolean }) {
   return (
     <li className={cx("rounded-xl border-2 bg-surface p-4", b.pulls ? "border-line-strong" : "border-line")}>
       <div className="flex items-start gap-3">
@@ -141,6 +143,7 @@ function Booth({ booth: b, base, showId, values, signedIn }: { booth: LastCallBo
           <h3 className="flex flex-wrap items-center gap-x-2 gap-y-1 text-lg">
             <BoothTag booth={b.booth} />
             <Link href={`${base}/vendors/${b.show_vendor_id}`} className="type-title min-w-0 wrap-anywhere underline-offset-4 hover:underline">{b.vendor_name}</Link>
+            <AwayTag away={away} />
           </h3>
           {b.directions.length > 0 && <p className="mt-1 text-sm leading-snug text-muted">{b.directions.join(" ")}</p>}
         </div>

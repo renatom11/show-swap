@@ -15,6 +15,8 @@ export interface RouteStop {
   booths: readonly string[];
   /** When they are expected there today. */
   window?: TimeWindow | null;
+  /** Nobody is at the table before this, in minutes after midnight. */
+  back?: number | null;
 }
 export interface RouteInput {
   map: FloorMap;
@@ -50,6 +52,9 @@ const MINUTES_PER_STOP = 5;
 /** What a minute costs, in squares walked. Waiting stays well under 1 / MINUTES_PER_SQUARE, or a detour would pay for itself. */
 const WAITING = 5;
 const LATE = 60;
+/** With an empty table on the route: what a minute of waiting costs on top for each stop still to come, up to five of them. Without it
+ *  the waiting would be free whenever a time later in the day has to be waited for anyway. WAITING + 5 * HELD_UP stays under 20 too. */
+const HELD_UP = 2;
 
 /** The way into the hall from an entrance: away from the wall it is on. */
 function inward(map: FloorMap, m: { x: number; y: number; w: number; h: number }): Dir {
@@ -145,17 +150,26 @@ export function planRoute(input: RouteInput): RoutePlan {
   };
   const dist = [...stops.map((s) => stops.map((t) => nearest(s.sides, t.sides))), stops.map((t) => (from.length ? nearest(from, t.sides) : 0))];
   const now = input.now ?? null;
+  const anyAway = stops.some((s) => s.back != null);
   /** Gives up, with a figure past `limit`, as soon as it is no better. */
   const cost = (order: readonly number[], limit = Infinity): number => {
     let total = 0;
     let clock = now ?? 0;
     let at = n;
+    let left = order.length;
     for (const i of order) {
+      left--;
+      const waiting = anyAway ? WAITING + HELD_UP * Math.min(5, left) : WAITING;
       total += dist[at][i];
       clock += dist[at][i] * MINUTES_PER_SQUARE;
+      const back = now === null ? null : stops[i].back ?? null;
+      if (back !== null && clock < back) {
+        total += (back - clock) * waiting;
+        clock = back;
+      }
       const w = now === null ? null : stops[i].window;
       if (w && w.from !== null && clock < w.from) {
-        total += (w.from - clock) * WAITING;
+        total += (w.from - clock) * waiting;
         clock = w.from;
       }
       if (w && w.to !== null && clock > w.to) total += (clock - w.to) * LATE;

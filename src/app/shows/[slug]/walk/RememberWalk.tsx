@@ -3,12 +3,12 @@
 import { useEffect } from "react";
 import { rememberWalkAction } from "./actions";
 
-/** Notes what is on the route each time that changes. `cards` only says when. */
-export function RememberWalk({ showId, cards }: { showId: number; cards: string }) {
+/** Notes what is on the route each time that changes, and its order. `cards` and `route` only say when. */
+export function RememberWalk({ showId, cards, route }: { showId: number; cards: string; route: string }) {
   useEffect(() => {
     // Without it a card that goes is not named, and nothing else breaks.
     if (cards) rememberWalkAction(showId).catch(() => {});
-  }, [showId, cards]);
+  }, [showId, cards, route]);
   return null;
 }
 

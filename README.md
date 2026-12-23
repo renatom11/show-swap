@@ -82,12 +82,30 @@ changes and every card is read again on the next start). `src/lib/data/set-room.
 cards come from cards in cases and from TCGdex, which is asked after the response and cached in `set_lists`; nothing waits for
 it. Vendors see which of their cards at least 3 different builders coming to the show are missing, never who or how many.
 
+## What now?
+
+The top of a show page answers one question: what should this person do next? One sentence with the reason in it, one button, at most
+two quieter ones and "Not now". Everything else at the show is in one list behind "Everything else at this show"
+(`src/app/shows/[slug]/_components/WaysIn.tsx`), what has something for them first. A new page of a show gets a line in that list and,
+if it can be the best next thing, a fact here. It never gets a tile.
+
+- `src/lib/data/what-now.ts` gathers facts with the summary functions that exist: the walk, holds, trades, three-way trades, lots, last call, sets, looks at cards, taste, stamps, packing; for a vendor and an organizer their own.
+- `src/lib/what-now` is pure. `words.ts` says and weighs each fact, `index.ts` ranks them: what is lost by waiting × how soon × how sure × how near × how much they showed they care. Every suggestion carries those numbers. One subject is said once, and the same moment gives the same answer.
+- "Not now" is kept in `what_now_passed` for an hour. It comes back earlier only when it has become more pressing.
+- The page asks `/api/what-now/<slug>` again every two minutes while it is looked at, and when somebody comes back to it. Without signal it names the next booth of the saved walk.
+
 ## Walk my list
 
 `/shows/<slug>/walk` gives a signed-in person one route past every booth that matters to them: want list matches, open
 reservations, agreed trades and cards added with "Add to my walk". Stops are worked out on every request
 (`src/lib/data/walk.ts`); only what the person did is stored. `src/lib/route` holds the pathfinding, the turn-by-turn
 wording and the reading of free-text arrival times ("Saturday around 2"). A time that is not plain is shown, not used.
+
+## Back in ten
+
+A vendor who works alone taps "Stepping away" at the top of their case page and picks 5, 10, 20 or 45 minutes. Before the tap the page says who is on the way: people with a confirmed time by name, everybody whose walk is heading there as a number. Until they are back the booth reads "Back about 2:15" on the walk, the map, the vendor page, card pages and in search; walks go to other booths first and say so, but the stop somebody is already walking to only changes when they say so. Whoever had a time with the vendor can answer "I'll wait" or "I'll come after 2:45".
+
+A break ends when the vendor says so, when its time is up, when the doors close, and when something happens at the table (a sale, a completed hold, a stamp). One break is at most 60 minutes, a day 120 minutes and 8 breaks (`src/lib/away.ts`). The rules are in `src/lib/data/away.ts`, the routing in `src/lib/route`.
 
 ## The next show's shopping list
 
@@ -99,7 +117,7 @@ person counts once per card; searches carry no account, so they are never added 
 under 3 different people nothing is shown, not even that somebody is looking. `/my-shows/<slug>/recap` is the look back once a show
 has opened: what went, what people asked about, what sat there, what the vendor had none of (`recap.ts`). No amounts: nobody tells us.
 
-## Trade loops
+## Three-way trades
 
 `/shows/<slug>/loops` finds straight swaps and three-way trades between people at one live or upcoming show: your card goes to
 one person, theirs to a second, and the one you want comes back. It uses want lists and cards marked for trade in cases.
@@ -109,7 +127,7 @@ people, a cap on steps) and ranks by how even the market values are. Suggestions
 the first yes. The last yes holds every case card through the normal reservations. Anything that changes a card's status, place
 or hold calls `settleLoops` (`loop-settle.ts`), which ends loops that can no longer happen and tells the people in them.
 
-## The PC trail
+## Cards just to see
 
 `/shows/<slug>/trail` shows the personal collection cards that are in the room as exhibits, each with a short public story by
 its owner (`src/lib/data/trail.ts`). A stamp means "I was there": the owner opens `/my-shows/<slug>/stamp/<card>` and the
@@ -124,7 +142,7 @@ details (`src/lib/stamp-art`), so the same card always has the same stamp.
 A card sold or traded at a show can move into the buyer's collection and keep its history. `handover.ts` has the rules:
 
 - By code: a card marked sold or traded has "Hand it over" (case page, packing up). The vendor's phone shows a QR code and eight characters, good for ten minutes and renewed while the screen is open. The first person to take it has the card. Somebody signed out gets it kept for a day: the key is in a cookie (`src/app/handover/holds.ts`), and it moves once they sign in.
-- Directly: after a finished reservation, trade or loop the receiver sees "Add Gengar to my cards", for 60 days.
+- Directly: after a finished reservation, trade or three-way trade the receiver sees "Add Gengar to my cards", for 60 days.
 - The receiver gets a new `cards` row with what is on the card (name, set, number, year, variant, condition, grade, cert, photo) and its passport. Notes, value, story, lists and import keys stay behind. The giver's row stays as the record of the sale (`quantity` 0, `HANDED` in `handed.ts`) and leaves their collection, or has one copy fewer.
 - The `handovers` row is also what keeps the card from coming back with the giver's next import (`stillTheirs`). The import says what it left out, with "I have it again".
 - Undoing: before the handover, marking the card available ends the code. After it, the vendor can take the card back for 15 minutes if it is untouched, the receiver can give it back for 30 days, and "I have it again" always works but leaves the other person's entry to them.
@@ -133,7 +151,7 @@ A card sold or traded at a show can move into the buyer's collection and keep it
 
 Anybody can list a show, so a show where fewer than three vendors had a case (`SMALL_SHOW`) is called a small show on the passport, and the people who came to it are not in the total. Cards added after a show was over do not count. Nobody has to check anything, but several made-up accounts together can still invent a show.
 
-## The handshake
+## Your list at the table
 
 Scan a vendor's booth sign (their case page, `/shows/<slug>/vendors/<id>`) signed in, and the first thing on it is what the two of
 you should talk about: cards there that match your wants, fill holes in your sets, are held for you or on your walk, and your own
@@ -160,6 +178,38 @@ Nothing runs on a timer. Which cards are on last call is worked out from the clo
 heads the "Back home" list. Alerts (one per person and show day, only for a real match) are looked at when a vendor saves and when
 somebody opens a page of the show, in the last two hours. The demo show (`show_hours.demo`) is always 35 to 95 minutes from closing.
 
+## The owner's desk
+
+`/desk` is where the people who run the site see what was reported, oldest first; for everybody else it is a 404. Who they are is one
+setting, `SHOWSWAP_OWNERS`: `email=key`, several separated by commas. On Cloudflare it is a secret (see DEPLOY.md); locally put it in
+the environment:
+
+```bash
+SHOWSWAP_OWNERS="you@example.com=a-long-key-of-your-own" npm run dev
+```
+
+Sign in with that address, open `/desk/key` and type the key (at least 20 characters) once. ShowSwap then remembers that account.
+**Why a key and not just the address:** nobody checks at sign-up that an address is yours, so somebody could register the owner's
+first. They would have the address but not the key. The key alone is no use with another address either. If somebody did take your
+address, list another one of yours. The account counts as an owner only while its address and the same key are in the setting, so
+changing or removing the entry ends it at once, for everybody who used the old key. Five wrong keys in ten minutes stop further tries.
+Only a keyed hash of the key is stored, and the key is never logged or sent back. Demo accounts (`@showswap.test`) are refused
+whatever the setting says.
+
+- **Reports** (`src/lib/data/reports.ts`): messages, a case with its profile, a card's photo or story, a show, and second looks. One
+  table and one function, `report()`; ten a day and ten open per person. Wants and sets are private and cannot be reported. Whoever a
+  report is about is told what happened to their thing, never who reported it.
+- **Decisions** (`desk.ts`): leave it, take it down, or pause the account. Each can be undone, and each is written down in `desk_log`.
+- **A paused account** can sign in, read, say no, and download its cards. `assertActive(userId)` in `standing.ts` is the one check.
+  **Call it first in every new function that writes something others can see.** `standing.test.ts` walks every exported function of the
+  data layer that writes, and fails for one that neither calls it nor is on its list with a reason.
+- **Blocking** (`blocking.ts`) works both ways and says nothing to the other person. Use `assertReach(me, them)` where one person
+  reaches another, and `apartCheck()` where ShowSwap puts a group together. Public pages stay public.
+- **Leaving** (`leave-account.ts`): "Delete my account" removes what is only theirs. Finished trades and holds stay in the other
+  person's records without a name. A show with other vendors in it stays up, because it is their show too; an owner can take it
+  down. `USER_COLUMNS` says what happens to every column that names a person, and a test fails when a new one is missing. "Download my
+  cards" (`/account/cards.csv`) is a file that the importer reads again.
+
 ## A second pair of eyes
 
 While a show is on, somebody who is not there can ask for a look at one card (`/shows/<slug>/cards/<id>/eyes`): up to three things to
@@ -177,7 +227,7 @@ or a request; `PHOTO_CAPS` limits them per person, per show and altogether.
 ## Split the lot
 
 A vendor ticks cards in their case and says "They go together: make a lot": a name, one line, no price. While the lot stands
-(`lots`, `lot_cards`) none of its cards can be held, traded, looped, asked for or sold alone; every place that would do so asks
+(`lots`, `lot_cards`) none of its cards can be held, traded, put in a three-way trade, asked for or sold alone; every place that would do so asks
 `src/lib/data/lot-guard.ts` first. The public pages are `/shows/<slug>/lots` and `/shows/<slug>/lots/<id>`.
 
 For each lot ShowSwap looks for two to four people coming to the show who want most of it between them, from want lists, set holes
@@ -190,14 +240,14 @@ Anything that changes the lot or the group ends the group for everybody in one t
 released, people are told why, and those who had said yes are looked for again. Nothing runs on a timer; `sweepLots` runs after the
 show, walk and lot pages have gone out.
 
-## The warm-up
+## Find cards you like
 
-`/shows/[slug]/warm-up`: one card at a time from the cases of a show, "Would you cross the hall for this?", 12 to 15 times. Then who they are in plain words, a walk of the booths that have their kind of card, and up to three wants to accept. No account needed.
+`/shows/[slug]/warm-up`: one card at a time from the cases of a show, "Would you cross the hall for this?", 12 to 15 times. Then who they are in plain words, a walk of the booths that have cards they like, and up to three wants to accept. No account needed.
 
 - `src/lib/taste` is pure and runs on the phone and the server. A card has traits (kind, era, set, name, town of the player, finish, graded or raw, value band). `Learner` weighs every "into one or two of these" against the answers (Bayes, allowing for slips) and `next()` picks the card whose answer teaches the most. Same answers, same card. `taste.test.ts` plays it with simulated people against random order.
 - The words (`words.ts`) come from the answers alone, never from what is in the room.
 - Answers live in `taste_answers`, or for somebody signed out in an httpOnly cookie that moves into the account at sign-up or sign-in (`src/app/_lib/taste.ts`). `/taste` shows all of it and erases it.
-- Private: nothing made for vendors or organizers may read `taste_answers`. It changes the order somebody sees ("Your kind first"), never what is there.
+- Private: nothing made for vendors or organizers may read `taste_answers`. It changes the order somebody sees ("Cards you may like first"), never what is there.
 
 ## The pocket show
 

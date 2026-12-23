@@ -16,6 +16,7 @@ import { getShow } from "./shows";
 import { LOCATIONS, assertOneOf, chunks, normalizeText, placeholders, tokenClauses, tokenize } from "./util";
 import { wantMatcher, type MatchableCard } from "./want-match";
 import { createWant, isVagueWant, setWantPaused, wantedCounts } from "./wants";
+import { assertActive, pauseOf } from "./standing";
 
 /** A search is shown to nobody until this many different people have made it. */
 export const MIN_ASKERS = 3;
@@ -42,7 +43,7 @@ function isHere(showId: number, key: string): boolean {
     getDb()
       .prepare(
         `SELECT 1 FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id JOIN cards c ON c.id = sc.card_id
-         WHERE sv.show_id = ? AND ${HERE} AND ${t.sql.join(" AND ")} LIMIT 1`,
+         WHERE sv.show_id = ? AND sv.removed_at = '' AND ${HERE} AND ${t.sql.join(" AND ")} LIMIT 1`,
       )
       .get(showId, ...t.params),
   );
@@ -104,6 +105,8 @@ export function recordAsk({ showId, visit, q, userId }: AskInput, at: Date = new
     const show = ask && getShow(showId);
     if (!ask || !show || showPhase(show, at) === "past") return false;
     // Vendors look up their own cards all day. That is not demand.
+    // What a paused person types would be read by every vendor there.
+    if (userId !== undefined && pauseOf(userId)) return false;
     if (userId !== undefined && (show.organizer_id === userId || getRegistration(userId, show.id))) return false;
 
     const db = getDb();
@@ -295,7 +298,7 @@ export function vendorAsks(userId: number, showId: number, at: Clock = new Date(
       `SELECT sc.id AS show_card_id, sc.location AS location, sc.status AS status, c.id AS card_id, c.owner_id AS owner_id,
               c.grader AS grader, c.grade AS grade, t.text AS text
        FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id JOIN cards c ON c.id = sc.card_id JOIN card_search t ON t.card_id = c.id
-       WHERE sv.show_id = ? ORDER BY sc.id`,
+       WHERE sv.show_id = ? AND sv.removed_at = '' ORDER BY sc.id`,
     )
     .all(showId) as CaseRow[];
   const open = (c: CaseRow) => c.status === "available" || c.status === "reserved";
@@ -382,6 +385,7 @@ function strip({ text: _text, ...card }: OwnCard): Card {
  * Returns how many people had asked to be told; they have an alert by then (alertWants).
  */
 export function answerAsk(userId: number, showId: number, cardId: number, location: CardLocation): { told: number } {
+  assertActive(userId);
   assertOneOf(location, LOCATIONS, "location");
   const show = getShow(showId);
   if (!show) throw new NotFoundError("Show not found");
@@ -491,7 +495,7 @@ export function organizerAsks(userId: number, showId: number, at: Clock = new Da
       .prepare(
         `SELECT c.id AS card_id, c.owner_id AS owner_id, c.grader AS grader, c.grade AS grade, t.text AS text
          FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id JOIN cards c ON c.id = sc.card_id JOIN card_search t ON t.card_id = c.id
-         WHERE sv.show_id = ? AND ${HERE}`,
+         WHERE sv.show_id = ? AND sv.removed_at = '' AND ${HERE}`,
       )
       .all(showId) as MatchableCard[],
   );
@@ -517,7 +521,7 @@ function recruits(show: Show, missing: Question[], at: Clock): OrganizerAsks["re
       `SELECT sv.id AS show_vendor_id, c.owner_id AS owner_id, c.grader AS grader, c.grade AS grade, t.text AS text
        FROM shows s JOIN show_vendors sv ON sv.show_id = s.id JOIN show_cards sc ON sc.show_vendor_id = sv.id
        JOIN cards c ON c.id = sc.card_id JOIN card_search t ON t.card_id = c.id
-       WHERE s.id <> ? AND s.ends_on >= ? AND sc.status IN ('available','reserved') AND c.intent <> 'pc'
+       WHERE sv.removed_at = '' AND s.id <> ? AND s.ends_on >= ? AND sc.status IN ('available','reserved') AND c.intent <> 'pc'
          AND sv.user_id NOT IN (SELECT user_id FROM show_vendors WHERE show_id = ?)
        ORDER BY s.starts_on DESC, sc.id LIMIT 20000`,
     )

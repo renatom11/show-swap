@@ -54,7 +54,7 @@ function put(b: Pick<Built, "json" | "hashes">, name: string, value: unknown): v
   b.hashes[name] = createHash("sha1").update(json).digest("base64url");
 }
 
-const FROM = "FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id JOIN cards c ON c.id = sc.card_id WHERE sv.show_id = ?";
+const FROM = "FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id JOIN cards c ON c.id = sc.card_id WHERE sv.show_id = ? AND sv.removed_at = ''";
 type Row = PocketRow & { card_id: number };
 
 function build(show: Show, old: Built | undefined, now: number): Built {
@@ -64,7 +64,7 @@ function build(show: Show, old: Built | undefined, now: number): Built {
     .prepare(`SELECT COUNT(*) AS n, TOTAL(sc.id) AS ids, MAX(c.updated_at) AS printed, MAX(sc.updated_at) AS moved ${FROM}`)
     .get(show.id) as { n: number; ids: number; printed: string | null; moved: string | null };
   const p = db
-    .prepare("SELECT COUNT(*) AS n, MAX(p.fetched_at) AS at FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id JOIN card_prices p ON p.card_id = sc.card_id WHERE sv.show_id = ?")
+    .prepare("SELECT COUNT(*) AS n, MAX(p.fetched_at) AS at FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id JOIN card_prices p ON p.card_id = sc.card_id WHERE sv.show_id = ? AND sv.removed_at = ''")
     .get(show.id) as { n: number; at: string | null };
   const cardStamp = `${s.n}|${s.ids}|${s.printed}`;
   const liveStamp = `${cardStamp}|${s.moved}`;
@@ -75,7 +75,7 @@ function build(show: Show, old: Built | undefined, now: number): Built {
     order: old?.order ?? [], json: { ...old?.json }, hashes: { ...old?.hashes }, token: "",
   };
   const vendors = db
-    .prepare("SELECT sv.id AS id, u.name AS name, sv.booth AS booth FROM show_vendors sv JOIN users u ON u.id = sv.user_id WHERE sv.show_id = ? ORDER BY sv.id")
+    .prepare("SELECT sv.id AS id, u.name AS name, sv.booth AS booth FROM show_vendors sv JOIN users u ON u.id = sv.user_id WHERE sv.show_id = ? AND sv.removed_at = '' ORDER BY sv.id")
     .all(show.id) as PocketVendor[];
   put(b, "hall", packHall(show, vendors, getShowMap(show.id), showLots(show.id).map((l) => l.cards.flatMap((c) => c.show_card_id ?? []))));
 
@@ -140,7 +140,7 @@ export function pocketMine(userId: number, slug: string, at: Clock = new Date())
     .prepare(
       `SELECT r.show_card_id, r.status = 'confirmed' AS confirmed, r.eta FROM reservations r JOIN show_cards sc ON sc.id = r.show_card_id
        JOIN show_vendors sv ON sv.id = sc.show_vendor_id
-       WHERE r.requester_id = ? AND sv.show_id = ? AND r.status IN ('pending','confirmed') ORDER BY r.id`,
+       WHERE r.requester_id = ? AND sv.show_id = ? AND sv.removed_at = '' AND r.status IN ('pending','confirmed') ORDER BY r.id`,
     )
     .all(userId, show.id) as { show_card_id: number; confirmed: number; eta: string }[];
   return {

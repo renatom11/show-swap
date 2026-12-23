@@ -1,11 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import type { ReactNode } from "react";
 import { ActionForm } from "@/app/cards/_components/ActionForm";
 import { tidyEyesLater } from "@/app/_lib/eyes";
+import { sweepBreaksLater } from "@/app/_lib/away";
 import { sweepLastCallLater } from "@/app/_lib/lastCall";
 import { sweepLotsLater } from "@/app/_lib/lots";
 import { AutoRefresh } from "@/app/inbox/_components/AutoRefresh";
+import { AwayTag } from "@/components/away/AwayTag";
+import { EmptyTable, JustLeft } from "@/components/away/EmptyTable";
 import { BoothTag } from "@/components/BoothTag";
 import { CardFace } from "@/components/CardFace";
 import { cx } from "@/components/cx";
@@ -46,7 +50,7 @@ export default async function WalkPage({ params }: Props) {
 
   // For somebody with nothing to walk to yet: a minute of yes and no finds the booths.
   const invite = canWarmUp(show) && (
-    <WarmUpInvite slug={show.slug} played={(await tasteFor(user?.id ?? null)).length > 0} className="mt-6">The booths that have your kind of card become a walk.</WarmUpInvite>
+    <WarmUpInvite slug={show.slug} played={(await tasteFor(user?.id ?? null)).length > 0} className="mt-6">The booths that have cards you like become a walk.</WarmUpInvite>
   );
   if (!user) {
     return (
@@ -66,7 +70,8 @@ export default async function WalkPage({ params }: Props) {
     );
   }
 
-  const walk = getWalk(user.id, show.id);
+  const readAt = new Date();
+  const walk = getWalk(user.id, show.id, readAt);
   const { phase, stops, done, gone } = walk;
   if (phase === "past") {
     return (
@@ -79,13 +84,21 @@ export default async function WalkPage({ params }: Props) {
   }
   const live = phase === "live";
   sweepLotsLater(show.id);
-  if (live) { sweepLastCallLater(show.id); tidyEyesLater(); }
+  if (live) { sweepLastCallLater(show.id); sweepBreaksLater(show.id); tidyEyesLater(); }
   const eyes = live ? eyesForWalk(user.id, show, walk) : null;
   const [current, ...later] = stops;
   // Before the first step it is a packing list; after that it is only a reminder.
   const packing = !live || (!done.length && !walk.here);
   const carry = walk.bring.length > 0 && <Carry bring={walk.bring} packing={packing} folded={packing && live} />;
   const onMap = stops.filter((s) => s.on_map);
+  const { empty } = walk;
+  // At a table nobody is at. Once they go on to the next one, and will hear about this one, there is nothing more to say.
+  const atEmpty = empty && (empty.stop === current || !empty.reminded) && (
+    <EmptyTable
+      showId={show.id} vendorName={empty.stop.vendor_name} away={empty.away} now={readAt.getTime()} reminded={empty.reminded}
+      instead={empty.instead && { ...empty.instead, next: empty.instead.show_vendor_id === current.show_vendor_id }} className={empty.stop === current ? undefined : "rounded-xl"}
+    />
+  );
 
   return (
     <div className="page">
@@ -134,7 +147,12 @@ export default async function WalkPage({ params }: Props) {
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:items-start lg:gap-6">
           <div className="min-w-0 space-y-5 lg:col-start-1">
             {packing && carry}
-            <CurrentStop key={current.show_vendor_id} stop={current} show={show} live={live} canSkip={stops.length > 1} eyes={eyes} />
+            {empty?.stop !== current && atEmpty}
+            {walk.note && <p className="leading-snug font-bold wrap-anywhere" aria-live="polite">{walk.note}</p>}
+            <CurrentStop
+              key={current.show_vendor_id} stop={current} show={show} live={live} canSkip={stops.length > 1} eyes={eyes}
+              away={empty?.stop === current ? atEmpty : walk.left && <JustLeft showId={show.id} vendorName={current.vendor_name} away={walk.left.away} instead={walk.left.instead} onMap={current.on_map} />}
+            />
           </div>
           {walk.map && onMap.length > 0 && (
             <section aria-label="Map" className="min-w-0 lg:sticky lg:top-20 lg:col-start-2 lg:row-span-2 lg:row-start-1">
@@ -153,14 +171,14 @@ export default async function WalkPage({ params }: Props) {
 
       <Rest walk={walk} show={show} live={live} />
       {eyes && <LookerSwitch showId={show.id} on={eyes.on} />}
-      <RememberWalk showId={show.id} cards={stops.flatMap((s) => s.items.map((i) => i.key)).sort().join()} />
+      <RememberWalk showId={show.id} cards={stops.flatMap((s) => s.items.map((i) => i.key)).sort().join()} route={stops.map((s) => `${s.show_vendor_id}${s.away ? `-${s.away.until}` : ""}`).join()} />
       {current && live && <ScrollToStop stop={current.show_vendor_id} />}
       <AutoRefresh everyMs={15_000} />
     </div>
   );
 }
 
-function CurrentStop({ stop, show, live, canSkip, eyes }: { stop: WalkStop; show: Show; live: boolean; canSkip: boolean; eyes: WalkEyes | null }) {
+function CurrentStop({ stop, show, live, canSkip, eyes, away }: { stop: WalkStop; show: Show; live: boolean; canSkip: boolean; eyes: WalkEyes | null; away: ReactNode }) {
   const act = walkStopAction.bind(null, show.id, stop.show_vendor_id);
   // On the way there, or under a list long enough to hide it: then it stands before the cards.
   const eyesFirst = eyes?.offer && (eyes.offer.how === "past" || stop.items.length > 2);
@@ -186,6 +204,7 @@ function CurrentStop({ stop, show, live, canSkip, eyes }: { stop: WalkStop; show
           </ol>
         )}
       </div>
+      {away}
       {stop.timing && <p className={cx("px-4 py-2.5 font-bold md:px-5", stop.due ? "bg-reserved-bg text-reserved-fg" : "bg-sunken")}>{stop.timing}</p>}
       {bring.length > 0 && <p className="bg-trade-bg px-4 py-2.5 font-bold text-trade-fg md:px-5">Have ready: {bring.join(", ")}</p>}
       {eyes && eyesFirst && <EyesOnStop eyes={eyes} className="border-b border-line bg-sunken px-4 py-3 md:px-5" />}
@@ -238,6 +257,7 @@ function Later({ stops, more, base }: { stops: WalkStop[]; more: number; base: s
                 <BoothTag booth={s.booth} />
                 <Link href={`${base}/vendors/${s.show_vendor_id}`} className="min-w-0 font-bold wrap-anywhere underline-offset-4 hover:underline">{s.vendor_name}</Link>
                 {s.skipped && <span className="text-sm text-muted">Put off</span>}
+                <AwayTag away={s.away} />
               </div>
               <ul className="mt-1 text-sm">
                 {s.items.slice(0, 3).map((i) => <li key={i.key} className="line-clamp-2 wrap-anywhere">{i.title}</li>)}

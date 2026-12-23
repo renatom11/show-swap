@@ -4,28 +4,33 @@ import { notFound } from "next/navigation";
 import { AskBeacon } from "@/components/asks/AskBeacon";
 import { TellMe } from "@/components/asks/TellMe";
 import { LOCATION_SHORT } from "@/components/badges";
+import { cx } from "@/components/cx";
 import { CardTile } from "@/components/CardTile";
 import { plural } from "@/components/format";
+import { Report } from "@/components/Report";
 import { SearchForm } from "@/components/SearchForm";
 import { PhasePill } from "@/components/ShowCard";
 import { PocketSearch } from "@/components/pocket/PocketSearch";
 import { VendorCard } from "@/components/VendorCard";
-import { BinderIcon, ClockIcon, LoopIcon, LotIcon, MapIcon, RouteIcon, StampIcon, WarmUpIcon } from "@/components/icons";
 import { WalkButton } from "@/components/walk/WalkButton";
 import { Button, EmptyState, Panel } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
 import {
-  INTENTS, LOCATIONS, VALUE_SORTS, calledCards, doorsNow, getRegistration, isLastStretch, matchCalled, opensOn, getShowBySlug, getShowMap, canWarmUp, hasNoWants, holesHere, countTrail, listShowCategories, listVendors, loopsWaitingCount, countLots, lotTags, mySplits, searchShowByTaste, searchShowPage, walkOverview, type ValueSort,
+  INTENTS, LOCATIONS, VALUE_SORTS, breaksAt, calledCards, doorsNow, getRegistration, opensOn, getShowBySlug, myOpenReports, listShowCategories, listVendors, countLots, lotTags, searchShowByTaste, searchShowPage, walkOverview, whatNow, type ValueSort,
 } from "@/lib/data";
 import { formatDateRange, showPhase } from "@/lib/format";
-import { hoursText, shortTime, spanText } from "@/lib/hours";
+import { hoursText, shortTime } from "@/lib/hours";
 import type { CardLocation, Intent } from "@/lib/types";
 import { one } from "../../_lib/form";
+import { sweepBreaksLater } from "../../_lib/away";
 import { sweepLastCallLater } from "../../_lib/lastCall";
 import { sweepLotsLater } from "../../_lib/lots";
 import { tasteFor } from "../../_lib/taste";
 import { refreshPricesLater } from "../../_lib/prices";
 import { ChipRow, type Chip } from "../_components/Chips";
+import { whatNowView } from "../../_lib/whatNow";
+import { WaysIn, organizerWays, waysIn } from "./_components/WaysIn";
+import { WhatNow } from "./_components/WhatNow";
 import { SearchMap } from "./map/SearchMap";
 
 type Props = {
@@ -38,7 +43,7 @@ const INTENT_CHIP: Record<Intent, string> = {
   for_sale: "For sale",
   for_trade: "For trade",
   sale_or_trade: "Sale or trade",
-  pc: "PC (ask to see)",
+  pc: "Not for sale (ask to see)",
 };
 
 export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
@@ -90,10 +95,8 @@ export default async function ShowPage({ params, searchParams }: Props) {
   if (page !== wanted) found = load((page - 1) * PAGE_SIZE);
   const { entries, values } = found;
   const vendors = searching ? [] : listVendors(show.id);
-  const loops = user && phase !== "past" ? loopsWaitingCount(user.id, show.id) : 0;
-  const walk = user && phase !== "past" ? walkOverview(user.id, show.id) : null;
-  const setHoles = user && phase !== "past" && !searching ? holesHere(user.id, show.id) : 0;
-  const exhibits = searching ? 0 : countTrail(show.id);
+  // For the "Add to my walk" buttons on what was found.
+  const walk = user && phase !== "past" && searching ? walkOverview(user.id, show.id) : null;
   // Check the sources for these cards after the page has gone out. Values that are still fresh are skipped.
   refreshPricesLater(entries.map((e) => e.id));
 
@@ -107,37 +110,15 @@ export default async function ShowPage({ params, searchParams }: Props) {
   const lotsHere = phase === "past" ? 0 : countLots(show.id);
   const lotOf = lotTags(lotsHere ? entries.map((e) => e.show_card_id) : []);
   if (lotsHere) sweepLotsLater(show.id);
+  const away = breaksAt(show);
+  if (phase === "live") sweepBreaksLater(show.id);
 
-  // The ways into the show other than searching. Each says what it holds for this person right now.
-  const shortcuts: { title: string; note: string; href: string; icon: typeof MapIcon; first?: boolean }[] = [];
-  if (!searching) {
-    if (phase !== "past") {
-      shortcuts.push({ title: "Walk my list", note: walk?.booths ? `${plural(walk.booths, "booth")} on your route` : "One route, every booth", href: `${base}/walk`, icon: RouteIcon });
-    }
-    if (getShowMap(show.id)) shortcuts.push({ title: "Floor map", note: "Find a booth", href: `${base}/map`, icon: MapIcon });
-    if (phase !== "past") {
-      shortcuts.push({ title: "Trade loops", note: loops ? `${loops} ${loops === 1 ? "needs" : "need"} your answer` : "Swaps that go three ways", href: `${base}/loops`, icon: LoopIcon });
-    }
-    if (called.length) {
-      const mine = user ? matchCalled(show, called, [user.id]).get(user.id)?.length ?? 0 : 0;
-      const last = { title: "Last call", note: mine ? `${plural(mine, "card")} for you` : doors?.left ? `${spanText(doors.left)} left` : "Vendors ready to talk", href: `${base}/last-call`, icon: ClockIcon };
-      if (isLastStretch(doors)) shortcuts.unshift(last);
-      else shortcuts.push(last);
-    }
-    if (lotsHere) {
-      const asked = user ? mySplits(user.id, show.id).filter((s) => s.status === "asking" && !s.answered && !s.seeking).length : 0;
-      shortcuts.push({ title: "Lots", note: asked ? `${asked} ${asked === 1 ? "needs" : "need"} your answer` : "Want a few cards? Split one", href: `${base}/lots`, icon: LotIcon });
-    }
-    if (setHoles > 0) shortcuts.push({ title: "Finish my sets", note: `${plural(setHoles, "missing card")} ${phase === "live" ? "here" : "coming"}`, href: `/sets?show=${show.slug}`, icon: BinderIcon });
-    if (exhibits > 0) shortcuts.push({ title: "The PC trail", note: `${plural(exhibits, "card")} ${phase === "past" ? "shown" : "to see"}`, href: `${base}/trail`, icon: StampIcon });
-    // Somebody with no list yet has nothing to walk to: a minute of yes and no comes first for them.
-    if (taste.length) shortcuts.push({ title: "Your kind of cards", note: "The booths that have them", href: `${base}/warm-up`, icon: WarmUpIcon });
-    else if (canWarmUp(show)) {
-      const warmUp = { title: "Warm up", note: "Say yes or no, get your booths", href: `${base}/warm-up`, icon: WarmUpIcon };
-      if (!user || hasNoWants(user.id)) shortcuts.unshift({ ...warmUp, note: "No list yet? One minute of yes or no finds your booths", first: true });
-      else shortcuts.push(warmUp);
-    }
-  }
+  // The best next thing for this person, and what the other ways into the show hold for them.
+  const next = searching ? null : whatNow(show, user?.id ?? null, { hasTaste: likes, called, doors });
+  const ways = next ? waysIn({ base, slug: show.slug, phase, has: next.has, hasTaste: likes, called: called.length, left: doors?.left ?? null, lots: lotsHere, registered: Boolean(registration) }) : [];
+
+  // Somebody standing in the hall knows what the show is: on a phone those words make room for the answer and move into the list.
+  const settled = phase === "live" && user !== null;
 
   const href = (patch: Partial<Record<"q" | "category" | "intent" | "location" | "sort" | "page", string>>) => {
     const next = { q, category, intent: intent ?? "", location: location ?? "", sort: byTaste ? "taste" : sort ?? "", page: "", ...patch };
@@ -158,7 +139,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
   ];
 
   const sortChips: Chip[] = [
-    ...(likes ? [{ key: "taste", label: "Your kind first", href: href({ sort: "taste" }) }] : []),
+    ...(likes ? [{ key: "taste", label: "Cards you may like first", href: href({ sort: "taste" }) }] : []),
     { key: "", label: "Available first, A to Z", href: href({ sort: "" }) },
     { key: "high", label: "Market value: high to low", href: href({ sort: "high" }) },
     { key: "low", label: "Market value: low to high", href: href({ sort: "low" }) },
@@ -179,7 +160,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
   const filterBar = (
     <div className="space-y-2 md:space-y-3">
       {categories.length > 1 && <ChipRow label="Category" chips={categoryChips} current={category} />}
-      <ChipRow label="Intent" chips={intentChips} current={intent ?? ""} />
+      <ChipRow label="Buy or trade" chips={intentChips} current={intent ?? ""} />
       <ChipRow label="Where" chips={locationChips} current={location ?? ""} />
       <ChipRow label="Sort" chips={sortChips} current={byTaste ? "taste" : sort ?? ""} />
       {byTaste && <p className="text-sm text-muted">Cards like the ones you said yes to come first. Every other card is still here, after them. <Link href="/taste" className="font-bold underline underline-offset-4">What this goes by</Link></p>}
@@ -200,6 +181,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
             className="flex-1"
             called={calledHere.has(e.show_card_id)}
             lot={lotOf.get(e.show_card_id)}
+            away={away.get(e.show_vendor_id)}
             actions={walk && searching && e.location !== "off_site" && e.status !== "sold" && e.status !== "traded" && e.vendor_id !== user?.id && (
               <WalkButton showCardId={e.show_card_id} name={e.name} slug={show.slug} on={walk.cards[e.show_card_id]} />
             )}
@@ -238,7 +220,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
             {plural(show.vendor_count, "vendor")} · {plural(show.card_count, "card")}
           </p>
           {!searching && (
-            <p className="mt-3 max-w-2xl text-on-felt">{show.description || copy.lede}</p>
+            <p className={cx("mt-3 max-w-2xl text-on-felt", settled && "max-md:hidden")}>{show.description || copy.lede}</p>
           )}
           {/* Remount on navigation so the box always shows the query that was run. */}
           <PocketSearch slug={show.slug} live={phase === "live"} key={q}>
@@ -251,32 +233,11 @@ export default async function ShowPage({ params, searchParams }: Props) {
               className="mt-5 max-w-2xl text-xl [&_label]:type-title"
             />
           </PocketSearch>
-          {shortcuts.length > 0 && (
-            <nav aria-label="Around this show" className="mt-5">
-              <ul className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
-                {shortcuts.map((s) => (
-                  <li key={s.href} className={s.first ? "col-span-2 flex" : "flex"}>
-                    <Link href={s.href} className={`flex min-h-14 w-full items-center gap-2.5 rounded-lg border px-3 py-2 ${s.first ? "border-primary bg-primary text-on-primary hover:bg-primary-hover" : "border-white/30 bg-black/15 hover:border-white/70 hover:bg-black/25"}`}>
-                      <s.icon className={s.first ? "shrink-0" : "shrink-0 text-on-felt-muted"} />
-                      <span className="min-w-0 leading-tight">
-                        <span className="block font-bold">{s.title}</span>
-                        <span className={s.first ? "block text-sm" : "block text-sm text-on-felt"}>{s.note}</span>
-                      </span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </nav>
-          )}
-          {isOrganizer && (
-            <details className="mt-3">
-              <summary className="inline-flex min-h-11 cursor-pointer items-center font-bold underline decoration-2 underline-offset-4">You run this show: organizer tools</summary>
-              <ul className="flex flex-wrap gap-x-5">
-                {[["edit", "Edit the details"], ["edit/map", "Lay out the floor map"], ["edit/asks", "See what people ask for"], ["sign", "Print an entrance sign"]].map(([path, label]) => (
-                  <li key={path}><Link href={`${base}/${path}`} className="inline-flex min-h-11 items-center underline underline-offset-4">{label}</Link></li>
-                ))}
-              </ul>
-            </details>
+          {next && (
+            <>
+              <WhatNow showId={show.id} slug={show.slug} who={user?.id ?? null} view={whatNowView(next)} />
+              <WaysIn ways={ways} organizer={isOrganizer ? organizerWays(base) : undefined} about={settled ? show.description || copy.lede : undefined} />
+            </>
           )}
         </div>
       </section>
@@ -319,7 +280,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
                       <TellMe q={q} user={user} showId={show.id} here={href({})} />
                     </Panel>
                   )}
-                  <SearchMap showId={show.id} slug={show.slug} filters={filters} />
+                  <SearchMap showId={show.id} slug={show.slug} filters={filters} away={away} />
                   {range && <p className="mb-3 text-sm text-muted tabular-nums">Showing {range}{total.toLocaleString("en-US")}</p>}
                   {grid}
                   {pager}
@@ -347,6 +308,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
                       blurb={v.blurb || v.bio}
                       card_count={v.card_count}
                       floor_count={v.on_floor_count}
+                      away={away.get(v.id)}
                       href={`${base}/vendors/${v.id}`}
                       className="flex-1"
                     />
@@ -393,6 +355,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
             )}
           </Panel>
         )}
+        {!isOrganizer && <Report kind="show" id={show.id} label="Report this show" signInFrom={user ? undefined : base} reported={user ? myOpenReports(user.id, "show").has(show.id) : false} className="mt-8" />}
       </div>
     </>
   );

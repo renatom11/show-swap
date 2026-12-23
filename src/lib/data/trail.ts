@@ -13,6 +13,7 @@ import { getShowMap } from "./maps";
 import { seenCounts, stampedCardIds, type SeenCount } from "./stamps";
 import { chunks, cleanIds, nowIso, placeholders, tx } from "./util";
 import { MAX_WALK_CARDS, MAX_WALK_STOPS, addToWalk, walkOverview } from "./walk";
+import { assertActive } from "./standing";
 
 /** A placard, not an essay. */
 export const MAX_STORY = 240;
@@ -43,7 +44,7 @@ function hangingOrder(showId: number, vendors: readonly { id: number; booth: str
 
 /** Every exhibit at a show, in trail order (public). At one booth the oldest card comes first. */
 export function getTrail(showId: number): Exhibit[] {
-  const entries = getDb().prepare(`${CASE_SELECT} WHERE sv.show_id = ? AND ${ON_TRAIL} ORDER BY sc.id`).all(showId) as CaseEntry[];
+  const entries = getDb().prepare(`${CASE_SELECT} WHERE sv.show_id = ? AND sv.removed_at = '' AND ${ON_TRAIL} ORDER BY sc.id`).all(showId) as CaseEntry[];
   if (!entries.length) return [];
   const vendors = [...new Map(entries.map((e) => [e.show_vendor_id, { id: e.show_vendor_id, booth: e.booth }])).values()];
   const place = new Map(hangingOrder(showId, vendors).map((id, i) => [id, i]));
@@ -64,7 +65,7 @@ export function countTrail(showId: number): number {
     getDb()
       .prepare(
         `SELECT COUNT(*) AS n FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id JOIN cards c ON c.id = sc.card_id
-         WHERE sv.show_id = ? AND ${ON_TRAIL}`,
+         WHERE sv.show_id = ? AND sv.removed_at = '' AND ${ON_TRAIL}`,
       )
       .get(showId) as { n: number }
   ).n;
@@ -78,7 +79,7 @@ export function onTrail(e: Pick<CaseEntry, "intent" | "status" | "location">): b
 export function trailAtHome(showId: number): CaseEntry[] {
   return getDb()
     .prepare(
-      `${CASE_SELECT} WHERE sv.show_id = ? AND c.intent = 'pc' AND sc.status IN ('available','reserved') AND sc.location = 'off_site'
+      `${CASE_SELECT} WHERE sv.show_id = ? AND sv.removed_at = '' AND c.intent = 'pc' AND sc.status IN ('available','reserved') AND sc.location = 'off_site'
        ORDER BY c.name COLLATE NOCASE, sc.id LIMIT 60`,
     )
     .all(showId) as CaseEntry[];
@@ -100,6 +101,7 @@ export function getStories(cardIds: readonly number[]): Map<number, string> {
 
 /** Owner only, and only for a personal collection card. "" takes the story down. Returns what was stored. */
 export function setStory(userId: number, cardId: number, story: string): string {
+  assertActive(userId);
   const card = getMyCard(userId, cardId);
   // One run of text: a placard has no paragraphs.
   const text = String(story ?? "").replace(/[\s\u0000-\u001f\u007f]+/g, " ").trim();
@@ -157,7 +159,7 @@ export function myTrailPieces(userId: number, showId: number): TrailPiece[] {
 export function walkTrail(userId: number, showId: number, at: Clock = new Date()): number {
   const stamped = new Set(stampedCardIds(userId, showId));
   const todo = getTrail(showId).filter((e) => e.vendor_id !== userId && !stamped.has(e.id));
-  if (!todo.length) throw new ValidationError("There is nothing left on the trail to walk to");
+  if (!todo.length) throw new ValidationError("There is nothing left to go and see");
   return tx(() => {
     const on = walkOverview(userId, showId, at).cards;
     // A walk has room for so many cards. What does not fit is added next time, once these are stamped.

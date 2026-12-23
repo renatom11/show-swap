@@ -15,14 +15,14 @@ export function OnTrail({ entry, show, userId }: { entry: CaseEntry; show: Show;
   if (!story && !seen && !mine && !hung) return null;
   const link = "inline-flex min-h-11 items-center font-bold underline decoration-[#b9ab7c] decoration-2 underline-offset-4";
   return (
-    <section aria-label="On the PC trail" className="placard rounded-sm p-4 md:p-5">
+    <section aria-label="Not for sale, but you can see it" className="placard rounded-sm p-4 md:p-5">
       {story && <blockquote className="border-l-4 border-[#d8b54a] pl-3 text-xl leading-snug font-semibold wrap-anywhere">“{story}”</blockquote>}
       {seen && <p className={story ? "mt-3 font-bold" : "font-bold"}>{seen}</p>}
       {hung && (
         <p className={story || seen ? "mt-1" : undefined}>
           {!story && !seen && <>Not for sale, and worth the walk. </>}
           <Link href={`/shows/${show.slug}/trail/${entry.show_card_id}`} className={link}>
-            {showPhase(show) === "past" ? "It was on the PC trail" : "See it on the PC trail"}
+            {showPhase(show) === "past" ? "It was here just to be seen" : "Go and see it"}
           </Link>
         </p>
       )}

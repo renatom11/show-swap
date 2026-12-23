@@ -7,9 +7,10 @@ import { PhasePill } from "@/components/ShowCard";
 import { TableWatch } from "@/components/table/TableWatch";
 import { Button, EmptyState, Notice, Panel, SubmitButton, Textarea } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { caseDemand, caseLots, getCase, lotTags, getRegistration, getShowBySlug, getShowMap, marketValues } from "@/lib/data";
+import { caseDemand, caseLots, getCase, lotTags, getRegistration, getShowBySlug, getShowMap, marketValues, myAway } from "@/lib/data";
 import { boothIndex, isNoBooth, matchBooths } from "@/lib/floormap";
 import { formatDateRange, showPhase } from "@/lib/format";
+import { sweepBreaksLater } from "../../_lib/away";
 import { ActionForm } from "../../cards/_components/ActionForm";
 import { toId, type RouteProps } from "../../cards/_lib/options";
 import { BoothField } from "../_components/BoothField";
@@ -18,6 +19,7 @@ import { JoinForm } from "../_components/JoinForm";
 import { NO_HOLDS } from "../_lib/holdWords";
 import { holdsFor } from "../_lib/holds";
 import { leaveShowAction, updateBoothAction } from "../actions";
+import { AwayControl } from "./away/AwayControl";
 import { CaseManager, type CaseItem } from "./CaseManager";
 import { caseTop } from "./caseTop";
 
@@ -94,6 +96,9 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
   const demand = caseDemand(user.id, show.id);
   // To put something new on this page, add a line to ./caseTop.ts.
   const top = caseTop(user.id, show, reg, { offMap });
+  const readAt = new Date();
+  const away = phase === "live" ? myAway(user.id, show.id, readAt) : null;
+  if (phase === "live") sweepBreaksLater(show.id);
   const added = toId(first(sp.added)) ?? (first(sp.added) === "0" ? 0 : undefined);
   const skipped = toId(first(sp.skipped)) ?? 0;
   const soldElsewhere = toId(first(sp.sold)) ?? 0;
@@ -101,6 +106,8 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
   return (
     <div className="page">
       {heading}
+      {reg.removed_at && <Notice tone="error" className="mb-5">Your case is not on this show’s pages: the people who run ShowSwap took it down. Everything in it is still here, and holds you gave still stand.</Notice>}
+      {away && <AwayControl showVendorId={reg.id} slug={show.slug} view={away} now={readAt.getTime()} />}
       {first(sp.joined) && <Notice tone="success" className="mb-4">You are in. Now put some cards in your case.</Notice>}
       {added !== undefined && (
         <Notice tone={added > 0 ? "success" : "info"} className="mb-4">

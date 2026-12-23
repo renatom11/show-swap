@@ -25,13 +25,14 @@ import {
 import { settleLoops } from "./loop-settle";
 import { meetingTime } from "./loops";
 import { getCaseEntries } from "./market";
-import { notify } from "./notifications";
+import { notify, rowKey } from "./notifications";
 import { completeReservation, confirmReservation, declineReservation, requestReservation } from "./reservations";
 import { comingTo } from "./set-room";
 import { getShow } from "./shows";
 import { unavailableCollectionCards } from "./trades";
 import { applyShowCardStatus, cleanIds, nowIso, tx } from "./util";
-import { getRegistration } from "./vendors";
+import { getRegistration, getVendor } from "./vendors";
+import { apartCheck, assertActive, assertReach, closedTo } from "./standing";
 
 export { lotTag, lotTags, type LotTag } from "./lot-guard";
 export type { SplitEnd, SplitStatus } from "./lot-settle";
@@ -45,6 +46,10 @@ const ANSWER_MINUTES = { live: 2 * 60, upcoming: 48 * 60 };
 const MAX_ASKED = 3;
 /** Opening the show's pages looks for groups at most this often per lot. */
 const LOOK_EVERY_MS = 60_000;
+/** And for this many lots per visit, those that have waited longest first: everybody else on the site waits while it does. */
+const LOOKS_PER_VISIT = 8;
+/** Standing lots of one vendor at one show. More than a table has room for. */
+export const MAX_LOTS = 30;
 
 const NUMBER = ["No", "One", "Two", "Three"];
 const n = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
@@ -94,28 +99,42 @@ function lottable(userId: number, showId: number, showCardIds: readonly number[]
   if (entries.length !== ids.length || entries.some((e) => e.vendor_id !== userId || e.show_id !== showId)) throw new NotAllowedError("Only cards in your own case can go in a lot");
   const tags = lotTags(ids);
   const elsewhere = unavailableCollectionCards(entries.map((e) => e.id));
+  const promised = promisedCards(ids);
   for (const e of entries) {
     const why = tags.has(e.show_card_id) ? lotReason(tags.get(e.show_card_id)!)
       : e.status === "sold" || e.status === "traded" ? `has been ${e.status}`
       : e.status === "reserved" ? "is on hold. Release it first"
       : e.location === "off_site" ? "is not at the show. Mark it as here first"
       : e.intent === "pc" ? "is marked as your personal collection"
-      : elsewhere.get(e.id);
+      : promised.get(e.show_card_id) ?? elsewhere.get(e.id);
     if (why) throw new ValidationError(`${e.name} ${why}`);
   }
   return entries;
+}
+
+/** In a trade or a loop that everybody agreed to. The hold it made may be gone: the vendor can put a card back on sale by hand, and the deal still stands. */
+function promisedCards(showCardIds: readonly number[]): Map<number, string> {
+  const rows = getDb()
+    .prepare(
+      `SELECT sc.id AS id, 'trade' AS deal FROM show_cards sc JOIN cards c ON c.id = sc.card_id JOIN trade_cards tc ON tc.show_card_id = sc.id OR (c.quantity <= 1 AND tc.card_id = c.id)
+       JOIN trades t ON t.id = tc.trade_id WHERE t.status = 'accepted' AND sc.id IN (SELECT value FROM json_each(@ids))
+       UNION SELECT sc.id, 'three-way trade' FROM show_cards sc JOIN cards c ON c.id = sc.card_id JOIN loop_legs g ON g.show_card_id = sc.id OR (c.quantity <= 1 AND g.card_id = c.id)
+       JOIN loops l ON l.id = g.loop_id WHERE l.status = 'agreed' AND sc.id IN (SELECT value FROM json_each(@ids))`.replaceAll("@ids", "?"),
+    )
+    .all(JSON.stringify(showCardIds), JSON.stringify(showCardIds)) as { id: number; deal: string }[];
+  return new Map(rows.map((r) => [r.id, `is promised in a ${r.deal} you agreed to. Finish that or call it off first`]));
 }
 
 /** From now on these cards go together: requests to hold one of them alone are turned down, with the reason. */
 function putIn(lot: LotRow, show: Show, entries: readonly CaseEntry[]): void {
   const db = getDb();
   const put = db.prepare("INSERT INTO lot_cards (lot_id, show_card_id, title) VALUES (?, ?, ?)");
-  const waiting = db.prepare("SELECT id, requester_id AS person FROM reservations WHERE show_card_id = ? AND status = 'pending'");
+  const waiting = db.prepare("SELECT id, created_at, requester_id AS person FROM reservations WHERE show_card_id = ? AND status = 'pending'");
   for (const e of entries) {
-    for (const r of waiting.all(e.show_card_id) as { id: number; person: number }[]) {
+    for (const r of waiting.all(e.show_card_id) as { id: number; created_at: string; person: number }[]) {
       declineReservation(lot.vendor_id, r.id);
       notify(r.person, {
-        kind: "lot", dedupeKey: `lot:hold:${r.id}`, href: lotHref(show, lot.id),
+        kind: "lot", dedupeKey: `lot:hold:${rowKey(r)}`, href: lotHref(show, lot.id),
         text: `${cardTitle(e)}, which you asked ${lot.vendor_name} to hold at ${show.name}, now goes together with others in the lot “${lot.name}”. You can look for somebody to take the rest.`,
       });
     }
@@ -127,6 +146,7 @@ export interface LotInput { name: string; note?: string; showCardIds: readonly n
 
 /** Vendor only: these cards of your case go together. Returns the lot's id. */
 export function makeLot(userId: number, showId: number, input: LotInput, at: Clock = new Date()): number {
+  assertActive(userId);
   const show = getShow(showId);
   const reg = show && getRegistration(userId, showId);
   if (!show || !reg) throw new NotAllowedError("Register for this show first");
@@ -143,6 +163,7 @@ export function makeLot(userId: number, showId: number, input: LotInput, at: Clo
   });
   if (same) return same.id;
   const id = tx(() => {
+    if (lotsWhere("l.show_vendor_id = ? AND l.status = 'standing'", reg.id).length >= MAX_LOTS) throw new ValidationError(`You have ${MAX_LOTS} lots at this show, which is the most. Sell one or break one up first`);
     const entries = lottable(userId, showId, ids);
     const now = nowIso();
     const lotId = Number(getDb().prepare("INSERT INTO lots (show_vendor_id, name, note, created_at, updated_at) VALUES (?, ?, ?, ?, ?)").run(reg.id, name, note, now, now).lastInsertRowid);
@@ -156,6 +177,7 @@ export function makeLot(userId: number, showId: number, input: LotInput, at: Clo
 
 /** Vendor only. A group that is forming is told that the lot has changed, and looked for again. */
 export function addToLot(userId: number, lotId: number, showCardIds: readonly number[], at: Clock = new Date()): void {
+  assertActive(userId);
   tx(() => {
     const lot = standing(ownLot(userId, lotId));
     const show = openShow(lot, at);
@@ -185,6 +207,7 @@ export function takeFromLot(userId: number, lotId: number, showCardIds: readonly
 }
 
 export function renameLot(userId: number, lotId: number, input: { name: string; note?: string }): void {
+  assertActive(userId);
   standing(ownLot(userId, lotId));
   getDb().prepare("UPDATE lots SET name = ?, note = ?, updated_at = ? WHERE id = ?").run(lotName(input.name), text(input.note ?? "", MAX_LOT_NOTE, "line"), nowIso(), lotId);
 }
@@ -206,6 +229,7 @@ export function breakUpLot(userId: number, lotId: number): void {
  * collection (claimShare), and what nobody claimed is sold without a name to it. To somebody else, the group hears it.
  */
 export function sellLot(userId: number, lotId: number, to: { splitId: number } | "other"): void {
+  assertActive(userId);
   const sold = tx(() => {
     const lot = ownLot(userId, lotId);
     const split = openSplit(lotId);
@@ -252,35 +276,60 @@ function openShow(lot: Pick<LotRow, "show_id">, at: Clock): Show {
   return show;
 }
 
-/** The lot's cards the way ./called matches them to people's want lists, sets and saved cards. */
-function matchable(lotId: number): (CalledCard & { lot_card_id: number })[] {
+/** These lots' cards the way ./called matches them to people's want lists, sets and saved cards. */
+function matchable(lotIds: readonly number[]): (CalledCard & { lot_card_id: number; lot_id: number })[] {
   return getDb()
     .prepare(
-      `SELECT lc.id AS lot_card_id, sc.id AS show_card_id, sc.show_vendor_id AS show_vendor_id, c.id AS card_id, '~' AS called_at, c.owner_id AS owner_id,
+      `SELECT lc.id AS lot_card_id, lc.lot_id AS lot_id, sc.id AS show_card_id, sc.show_vendor_id AS show_vendor_id, c.id AS card_id, '~' AS called_at, c.owner_id AS owner_id,
               c.grader AS grader, c.grade AS grade, c.variant AS variant, t.text AS text, k.set_key AS set_key, k.slot AS slot, k.total AS total
        FROM lot_cards lc JOIN show_cards sc ON sc.id = lc.show_card_id JOIN cards c ON c.id = sc.card_id JOIN card_search t ON t.card_id = c.id JOIN card_slots k ON k.card_id = c.id
-       WHERE lc.lot_id = ? ORDER BY lc.id`,
+       WHERE lc.lot_id IN (SELECT value FROM json_each(?)) ORDER BY lc.id`,
     )
     // '~' sorts after every time: having been to see the lot already does not mean that they do not want part of it.
-    .all(lotId) as (CalledCard & { lot_card_id: number })[];
+    .all(JSON.stringify(lotIds)) as (CalledCard & { lot_card_id: number; lot_id: number })[];
 }
-/** Person -> the lot's cards they want, with why. A card they only had a look at is not one. */
-function wishes(show: Show, lotId: number, people: readonly number[]): Map<number, { id: number; why: string }[]> {
-  const cards = matchable(lotId);
-  const idOf = new Map(cards.map((c) => [c.show_card_id, c.lot_card_id]));
-  const out = new Map<number, { id: number; why: string }[]>();
+/** Lot -> person -> the lot's cards they want, with why. A card they only had a look at is not one. Many lots are matched at once: people's lists are read one time. */
+type Wishes = Map<number, { id: number; why: string }[]>;
+function wishes(show: Show, lotIds: readonly number[], people: readonly number[]): Map<number, Wishes> {
+  const cards = matchable(lotIds);
+  // One card can be in one standing lot only.
+  const lotCard = new Map(cards.map((c) => [c.show_card_id, c]));
+  const out = new Map<number, Wishes>(lotIds.map((id) => [id, new Map()]));
   for (const [person, found] of matchCalled(show, cards, people)) {
-    const mine = found.filter((m) => m.kind !== "looked").map((m) => ({ id: idOf.get(m.show_card_id)!, why: m.why }));
-    if (mine.length) out.set(person, mine);
+    for (const m of found) {
+      if (m.kind === "looked") continue;
+      const c = lotCard.get(m.show_card_id)!;
+      const lot = out.get(c.lot_id)!;
+      const mine = lot.get(person);
+      if (mine) mine.push({ id: c.lot_card_id, why: m.why }); else lot.set(person, [{ id: c.lot_card_id, why: m.why }]);
+    }
   }
   return out;
 }
 
-/** Look for a group and ask the people in it. Returns whether one was found. Run it inside a transaction. */
-function look(lotId: number, at: Clock): boolean {
+/** The best group in which nobody blocked anybody: when two in it did, it is looked for again without one of them, and without the other. */
+function findTogether(cards: readonly number[], wishers: Parameters<typeof findSplit>[1], tries = 6): ReturnType<typeof findSplit> {
+  const apart = apartCheck();
+  const queue = [wishers];
+  let best: ReturnType<typeof findSplit> = null;
+  while (queue.length && tries-- > 0) {
+    const from = queue.shift()!;
+    const found = findSplit(cards, from);
+    const ids = found?.shares.map((s) => s.id) ?? [];
+    // Fewer left over is better, and the first look has the best of all.
+    if (found && best && found.left.length >= best.left.length) continue;
+    if (!found || !apart(ids)) { best = found ?? best; continue; }
+    const pair = ids.flatMap((a, i) => ids.slice(i + 1).filter((b) => apart([a, b])).map((b) => [a, b]))[0];
+    for (const out of pair) queue.push(from.filter((w) => w.id !== out));
+  }
+  return best;
+}
+
+/** Look for a group and ask the people in it. Returns whether one was found. Run it inside a transaction. `known`: who comes to the show and what they want, when several lots are looked at. */
+function look(lotId: number, at: Clock, known?: { people: number[]; wishes: Map<number, Wishes> }): boolean {
   const db = getDb();
   const lot = lotById(lotId);
-  if (!lot || lot.status !== "standing") return false;
+  if (!lot || lot.status !== "standing" || !getShow(lot.show_id) || !getVendor(lot.show_vendor_id)) return false;
   db.prepare("UPDATE lots SET looked_at = ? WHERE id = ?").run(isoAt(at), lotId);
   const show = getShow(lot.show_id)!;
   const phase = showPhase(show, at);
@@ -299,13 +348,18 @@ function look(lotId: number, at: Clock): boolean {
   const busy = new Set(
     (db.prepare("SELECT p.user_id AS id FROM lot_split_people p JOIN lot_splits s ON s.id = p.split_id WHERE s.status = 'asking' AND p.answer = '' GROUP BY p.user_id HAVING COUNT(*) >= ?").all(MAX_ASKED) as { id: number }[]).map((r) => r.id),
   );
-  const people = comingTo(show.id).filter((id) => id !== lot.vendor_id && !asked.has(id) && !over.has(id) && !busy.has(id));
-  const found = wishes(show, lotId, people);
+  // A paused vendor's lot is not offered, and nobody is asked about the lot of somebody they do not deal with.
+  const closed = closedTo(lot.vendor_id);
+  if (closed.has(lot.vendor_id)) return false;
+  for (const id of closed) asked.delete(id);
+  const people = (known?.people ?? comingTo(show.id)).filter((id) => id !== lot.vendor_id && !asked.has(id) && !over.has(id) && !busy.has(id) && !closed.has(id));
+  const may = new Set(people);
+  const found = [...((known?.wishes ?? wishes(show, [lotId], people)).get(lotId) ?? [])].filter(([id]) => may.has(id));
   const wishers = [
     ...[...asked].map(([id, list]) => ({ id, cards: list, asked: true })),
-    ...[...found].map(([id, list]) => ({ id, cards: list.map((c) => c.id) })),
+    ...found.map(([id, list]) => ({ id, cards: list.map((c) => c.id) })),
   ];
-  const split = findSplit(cards.map((c) => c.id), wishers);
+  const split = findTogether(cards.map((c) => c.id), wishers);
   if (!split) return false;
 
   const now = isoAt(at);
@@ -326,20 +380,35 @@ function look(lotId: number, at: Clock): boolean {
   return true;
 }
 /** After something changed. A search that goes wrong must not undo what the person did. */
-function lookLater(lotId: number, at: Clock): boolean {
+function lookLater(lotId: number, at: Clock, known?: Parameters<typeof look>[2]): boolean {
   try {
-    return tx(() => look(lotId, at));
+    return tx(() => look(lotId, at, known));
   } catch (err) {
     console.error("no group could be looked for", err);
     return false;
   }
 }
 
-/** Safe on every page view of the show: ends what ran out of time, and looks for groups for lots that have none. */
+/** Safe on every page view of the show: ends what ran out of time, and looks for groups for a few of the lots that have none. */
 export function sweepLots(showId: number, at: Clock = new Date()): void {
   settleLotsAt(showId, at);
   const before = new Date(Date.parse(isoAt(at)) - LOOK_EVERY_MS).toISOString();
-  for (const l of lotsWhere("l.status = 'standing' AND sv.show_id = ? AND l.looked_at < ? AND NOT EXISTS (SELECT 1 FROM lot_splits s WHERE s.lot_id = l.id AND s.status IN ('asking','agreed','held'))", showId, before)) lookLater(l.id, at);
+  const due = (getDb()
+    .prepare(
+      `SELECT l.id AS id FROM lots l JOIN show_vendors sv ON sv.id = l.show_vendor_id WHERE l.status = 'standing' AND sv.show_id = ? AND sv.removed_at = '' AND l.looked_at < ?
+         AND NOT EXISTS (SELECT 1 FROM lot_splits s WHERE s.lot_id = l.id AND s.status IN ('asking','agreed','held')) ORDER BY l.looked_at, l.id LIMIT ?`,
+    )
+    .all(showId, before, LOOKS_PER_VISIT) as { id: number }[]).map((l) => l.id);
+  const show = due.length ? getShow(showId) : null;
+  if (!show || showPhase(show, at) === "past") return;
+  let known: Parameters<typeof look>[2];
+  try {
+    const people = comingTo(showId);
+    known = { people, wishes: wishes(show, due, people) };
+  } catch (err) {
+    return console.error("no group could be looked for", err);
+  }
+  for (const id of due) lookLater(id, at, known);
 }
 
 /** What one person is told before everybody has said yes: numbers, and nothing else. */
@@ -375,10 +444,12 @@ export function askText(c: SplitCounts): string {
 
 /** "I'd take these, find me someone for the rest." Changing the cards later is the same call. Returns whether a group was found at once. */
 export function seekSplit(userId: number, lotId: number, lotCardIds: readonly number[], at: Clock = new Date()): boolean {
+  assertActive(userId);
   tx(() => {
     const lot = standing(load(lotId));
     openShow(lot, at);
     if (lot.vendor_id === userId) throw new NotAllowedError("This is your own lot");
+    assertReach(userId, lot.vendor_id);
     settleLot(lot, at);
     standing(load(lotId));
     const split = openSplit(lotId);
@@ -417,6 +488,7 @@ const isOff = (s: SplitRow): never => { throw new ValidationError(s.status === "
 
 /** Yes, or not for me. Everybody's yes brings them together. The same answer twice is the same as once. */
 export function answerSplit(userId: number, splitId: number, yes: boolean, at: Clock = new Date()): SplitStatus {
+  if (yes) assertActive(userId);
   if (!yes) { leaveSplit(userId, splitId, at); return "off"; }
   return inGroup(userId, splitId, at, ({ lot, split, people, show }) => {
     if (split.status === "agreed" || split.status === "held" || split.status === "done") return split.status;
@@ -481,12 +553,14 @@ function give(lot: LotRow, show: Show, split: SplitRow, lotCardId: number, to: n
  * Everybody sees the new split at once. Tapping twice is the same as once.
  */
 export function passLotCard(userId: number, splitId: number, lotCardId: number, to: number | null, at: Clock = new Date()): void {
+  assertActive(userId);
   inGroup(userId, splitId, at, ({ lot, split, people, show }) => {
     nowTogether(split);
     if (to !== null && !people.some((p) => p.user_id === to)) throw new NotAllowedError("That person is not in your group");
     const card = splitCards(splitId).find((c) => c.lot_card_id === lotCardId);
     if (!card) throw new NotFoundError("That card is not in the lot");
     if (card.user_id === to) return;
+    if (to !== null && to !== userId) assertReach(userId, to);
     if (card.user_id === null ? to !== userId : card.user_id !== userId) throw new ValidationError("That card has moved in the meantime. Look at the split again");
     give(lot, show, split, lotCardId, to);
     if (to !== null && to !== userId) {
@@ -499,12 +573,14 @@ export function passLotCard(userId: number, splitId: number, lotCardId: number, 
 
 /** "My X for your Y." One offer at a time: a new one takes the place of the old. */
 export function offerSwap(userId: number, splitId: number, giveId: number, getId: number, at: Clock = new Date()): void {
+  assertActive(userId);
   inGroup(userId, splitId, at, ({ lot, split, people, show }) => {
     nowTogether(split);
     const cards = splitCards(splitId);
     const mine = cards.find((c) => c.lot_card_id === giveId);
     const theirs = cards.find((c) => c.lot_card_id === getId);
     if (mine?.user_id !== userId || !theirs || theirs.user_id === null || theirs.user_id === userId) throw new ValidationError("One of those cards has moved in the meantime. Look at the split again");
+    assertReach(userId, theirs.user_id);
     getDb()
       .prepare("INSERT INTO lot_swaps (split_id, from_id, to_id, give, get) VALUES (?, ?, ?, ?, ?) ON CONFLICT (split_id, from_id) DO UPDATE SET to_id = excluded.to_id, give = excluded.give, get = excluded.get")
       .run(splitId, userId, theirs.user_id, giveId, getId);
@@ -520,6 +596,7 @@ export function takeBackSwap(userId: number, splitId: number): void {
 }
 /** The person asked answers exactly the swap they were shown. */
 export function answerSwap(userId: number, splitId: number, offer: { from: number; give: number; get: number }, yes: boolean, at: Clock = new Date()): void {
+  assertActive(userId);
   inGroup(userId, splitId, at, ({ lot, split, show }) => {
     nowTogether(split);
     const db = getDb();
@@ -556,6 +633,7 @@ export function meetingChoices(show: Show, at: Clock = new Date()): { value: str
 }
 /** Anybody in the group can move the time. The others hear it, and so does the vendor once the lot is held. */
 export function setMeeting(userId: number, splitId: number, choice: string, at: Clock = new Date()): void {
+  assertActive(userId);
   inGroup(userId, splitId, at, ({ lot, split, people, show }) => {
     nowTogether(split);
     if (!meetingChoices(show, at).some((c) => c.value === choice)) throw new ValidationError("Pick a time from the list");
@@ -608,6 +686,7 @@ function asVendor<T>(userId: number, splitId: number, at: Clock, work: (g: { lot
 
 /** Vendor only: the whole lot is held for the group. Twice is the same as once. */
 export function holdLot(userId: number, splitId: number, at: Clock = new Date()): void {
+  assertActive(userId);
   asVendor(userId, splitId, at, ({ lot, split, show }) => {
     if (split.status === "held") return;
     if (split.status !== "agreed") isOff(split);
@@ -676,9 +755,9 @@ function summaries(lots: readonly LotRow[]): LotSummary[] {
 /** The lots standing in one case. Public. */
 export const caseLots = (showVendorId: number): LotSummary[] => summaries(lotsWhere("l.show_vendor_id = ? AND l.status = 'standing'", showVendorId));
 /** Every lot standing at a show. Public. */
-export const showLots = (showId: number): LotSummary[] => summaries(lotsWhere("sv.show_id = ? AND l.status = 'standing'", showId));
+export const showLots = (showId: number): LotSummary[] => summaries(lotsWhere("sv.show_id = ? AND sv.removed_at = '' AND l.status = 'standing'", showId));
 export function countLots(showId: number): number {
-  return (getDb().prepare("SELECT COUNT(*) AS n FROM lots l JOIN show_vendors sv ON sv.id = l.show_vendor_id WHERE sv.show_id = ? AND l.status = 'standing'").get(showId) as { n: number }).n;
+  return (getDb().prepare("SELECT COUNT(*) AS n FROM lots l JOIN show_vendors sv ON sv.id = l.show_vendor_id WHERE sv.show_id = ? AND sv.removed_at = '' AND l.status = 'standing'").get(showId) as { n: number }).n;
 }
 
 function splitView(lot: LotRow, show: Show, split: SplitRow, userId: number, at: Clock): SplitView {
@@ -723,7 +802,7 @@ function visibleSplit(lot: LotRow, userId: number): SplitRow | undefined {
 /** A lot's page. Null when there is no such lot at this show. */
 export function getLotPage(userId: number | null, showId: number, lotId: number, at: Clock = new Date()): LotPage | null {
   let lot = lotById(lotId);
-  if (!lot || lot.show_id !== showId) return null;
+  if (!lot || lot.show_id !== showId || !getVendor(lot.show_vendor_id)) return null;
   try { tx(() => settleLot(lot!, at)); } catch (err) { console.error("lot could not be settled", err); }
   lot = lotById(lotId)!;
   const show = getShow(showId)!;
@@ -732,7 +811,7 @@ export function getLotPage(userId: number | null, showId: number, lotId: number,
   const split = visibleSplit(lot, userId);
   if (split) out.split = splitView(lot, show, split, userId, at);
   if (out.i_am_vendor || lot.status !== "standing") return out;
-  for (const w of wishes(show, lotId, [userId]).get(userId) ?? []) out.wants[w.id] = w.why;
+  for (const w of wishes(show, [lotId], [userId]).get(lotId)?.get(userId) ?? []) out.wants[w.id] = w.why;
   const mine = getDb().prepare("SELECT k.lot_card_id AS id FROM lot_seeker_cards k JOIN lot_cards c ON c.id = k.lot_card_id WHERE c.lot_id = ? AND k.user_id = ? ORDER BY k.lot_card_id").all(lotId, userId) as { id: number }[];
   if (mine.length) out.seeking = mine.map((r) => r.id);
   return out;

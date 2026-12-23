@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getCurrentUser, signOut } from "@/lib/auth";
-import { ValidationError, updateProfile } from "@/lib/data";
+import { AuthError, ValidationError, deleteAccount, updateProfile } from "@/lib/data";
+import type { FormState as ActionState } from "../cards/_lib/options";
 import { text, type FormState } from "../_lib/form";
 
 export async function signOutAction(): Promise<void> {
@@ -29,4 +30,20 @@ export async function updateProfileAction(_prev: ProfileState, form: FormData): 
   }
   revalidatePath("/", "layout");
   return { values, ok: true, message: "Saved" };
+}
+
+/** For good. The password is asked for again, and never sent back. */
+export async function deleteAccountAction(_prev: ActionState, form: FormData): Promise<ActionState> {
+  const user = await getCurrentUser();
+  if (!user) redirect("/signin?next=/account");
+  const password = form.get("password");
+  try {
+    deleteAccount(user.id, typeof password === "string" ? password : "");
+  } catch (e) {
+    if (e instanceof ValidationError || e instanceof AuthError) return { error: e.message };
+    throw e;
+  }
+  await signOut();
+  revalidatePath("/", "layout");
+  redirect("/account/deleted");
 }

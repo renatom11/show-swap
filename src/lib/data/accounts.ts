@@ -4,6 +4,7 @@ import { getDb } from "@/lib/db";
 import type { User } from "@/lib/types";
 import { NotFoundError, ValidationError } from "./errors";
 import { nowIso } from "./util";
+import { assertActive } from "./standing";
 
 export const SESSION_DAYS = 30;
 export const MIN_PASSWORD_LENGTH = 8;
@@ -111,6 +112,7 @@ export function getUser(id: number): User | null {
 }
 
 export function updateProfile(userId: number, patch: { name?: string; bio?: string }): User {
+  assertActive(userId);
   const current = getUser(userId);
   if (!current) throw new NotFoundError("User not found");
   const name = patch.name !== undefined ? patch.name.trim() : current.name;

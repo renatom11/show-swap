@@ -32,7 +32,7 @@ function hits(userId: number, showIds: readonly number[], sets: readonly BuiltSe
     .prepare(
       `SELECT sv.show_id AS show_id, sc.id AS show_card_id, sc.location AS location, c.variant AS variant, k.set_key AS set_key, k.slot AS slot, k.total AS total
        FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id JOIN cards c ON c.id = sc.card_id JOIN card_slots k ON k.card_id = c.id
-       WHERE sv.show_id IN (SELECT value FROM json_each(?)) AND k.set_key IN (SELECT value FROM json_each(?)) AND sv.user_id <> ? AND c.intent <> 'pc'
+       WHERE sv.removed_at = '' AND sv.show_id IN (SELECT value FROM json_each(?)) AND k.set_key IN (SELECT value FROM json_each(?)) AND sv.user_id <> ? AND c.intent <> 'pc'
          AND (sc.status = 'available' OR (sc.status = 'reserved' AND EXISTS
            (SELECT 1 FROM reservations r WHERE r.show_card_id = sc.id AND r.requester_id = ? AND r.status = 'confirmed')))
        ORDER BY sc.id`,
@@ -134,8 +134,17 @@ export function getRoom(userId: number, showId: number, sets: readonly BuiltSet[
 
 /** Show card id -> what it is for, for the walk: "Fills #58 in your Base Set." */
 export function holeNotes(userId: number, showId: number): Map<number, string> {
-  return new Map(hits(userId, [showId], myBuiltSets(userId)).map(({ hit, set }) => [hit.show_card_id, `Fills ${slotLabel(hit.slot)} in your ${set.name}.`]));
+  return holesAt(userId, showId).notes;
 }
+/** The notes together with holesHere, for whoever needs both. */
+export function holesAt(userId: number, showId: number): { notes: Map<number, string>; here: number } {
+  const found = hits(userId, [showId], myBuiltSets(userId));
+  return {
+    notes: new Map(found.map(({ hit, set }) => [hit.show_card_id, `Fills ${slotLabel(hit.slot)} in your ${set.name}.`])),
+    here: countHoles(found),
+  };
+}
+const countHoles = (found: ReturnType<typeof hits>) => new Set(found.filter(({ hit }) => hit.location !== "off_site").map(({ hit, set }) => `${set.id}:${hit.slot}`)).size;
 /**
  * The other way round, for two people at one table: which of `ownerId`'s cards fill a hole in a set `builderId` builds.
  * Card id -> the hole. For the data layer: the caller decides who may be told what.
@@ -154,7 +163,7 @@ export function cardsFilling(builderId: number, ownerId: number): Map<number, { 
 }
 /** For the show page: how many of their holes are in the room. */
 export function holesHere(userId: number, showId: number): number {
-  return new Set(hits(userId, [showId], myBuiltSets(userId)).filter(({ hit }) => hit.location !== "off_site").map(({ hit, set }) => `${set.id}:${hit.slot}`)).size;
+  return holesAt(userId, showId).here;
 }
 
 /** People who have done something that says they will be at this show. */

@@ -71,7 +71,7 @@ export function unmetDemand<C extends DemandCard>(vendorId: number, showId: numb
   const there = db
     .prepare(
       `SELECT ${DEMAND_COLUMNS} FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id JOIN cards c ON c.id = sc.card_id ${DEMAND_JOINS}
-       WHERE sv.show_id = ? AND sc.status IN ('available','reserved') AND sc.location <> 'off_site' AND c.intent <> 'pc'`,
+       WHERE sv.show_id = ? AND sv.removed_at = '' AND sc.status IN ('available','reserved') AND sc.location <> 'off_site' AND c.intent <> 'pc'`,
     )
     .all(showId) as DemandCard[];
 

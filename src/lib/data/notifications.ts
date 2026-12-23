@@ -9,11 +9,17 @@ export interface NotifyInput {
   text: string;
   /** Where a tap goes: a path on this site ("/shows/..."). Anything else is dropped and the alert has no link. */
   href: string;
-  /** Names the event, e.g. "want:12:show:3:card:99". A person gets one alert per key, for as long as the alert is kept (pruneNotifications). Leave out if repeats are fine. */
+  /** Names the event, e.g. `loop:${rowKey(loop)}:done`. Never a bare id of a row that can be deleted: see rowKey. A person gets one alert per key, for as long as the alert is kept (pruneNotifications). Leave out if repeats are fine. */
   dedupeKey?: string;
 }
 
 const MAX_TEXT = 500;
+
+/**
+ * Names a row for good. SQLite gives the number of a deleted row to the next new one, so "hold 7 has ended" can be said about two
+ * different holds. Only a table with AUTOINCREMENT never does that.
+ */
+export const rowKey = (row: { id: number; created_at: string }) => `${row.id}@${row.created_at}`;
 
 const DAY_MS = 86_400_000;
 /** How long an alert is kept after it was made. Nobody pages back this far, and what it was about is over. */
@@ -38,7 +44,7 @@ export function pruneNotifications(at: Date = new Date()): number {
 /**
  * Tell one person something. It appears on /alerts and in the count on the bell in the header.
  *
- *   notify(vendorId, { kind: "hold", text: "Casey asked you to hold ...", href: "/reservations?tab=requests", dedupeKey: `hold:${id}` });
+ *   notify(vendorId, { kind: "hold", text: "Casey asked you to hold ...", href: "/reservations?tab=requests", dedupeKey: `hold:${rowKey(hold)}` });
  *
  * - Call it from the data layer, after the thing it reports has been saved.
  * - It never throws: telling someone about an event must not undo the event. Failures are logged.

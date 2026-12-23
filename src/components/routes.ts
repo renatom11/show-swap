@@ -11,6 +11,8 @@ export const ROUTES = {
   holdRequests: "/reservations?tab=requests",
   trades: "/trades",
   account: "/account",
+  myCardsCsv: "/account/cards.csv",
+  desk: "/desk",
   wants: "/wants",
   sets: "/sets",
   seen: "/seen",

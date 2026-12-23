@@ -76,7 +76,7 @@ export function caseTop(userId: number, show: Show, reg: { id: number; booth: st
     const lot = { href: `/shows/${show.slug}/lots/${g.lot_id}`, key: `lot-${g.lot_id}` };
     now.push(g.status === "agreed" ? { ...lot, count: 1, text: `A group wants your whole lot “${g.name}”. Hold it for them?` } : { ...lot, quiet: true, text: `A group comes for your lot “${g.name}”: ${g.when}` });
   }
-  if (loops) now.push({ key: "loops", count: loops, href: `/shows/${show.slug}/loops`, text: loops === 1 ? "A trade loop needs your yes" : "Trade loops need your yes" });
+  if (loops) now.push({ key: "loops", count: loops, href: `/shows/${show.slug}/loops`, text: loops === 1 ? "A three-way trade needs your yes" : "Three-way trades need your yes" });
   if (phase !== "past") {
     // Once the doors are open, a card that is on the table was packed, ticked or not.
     const left = packing.items.filter((i) => i.group === "must" && i.state === "todo" && (phase === "upcoming" || i.location === "off_site"));
@@ -111,11 +111,11 @@ export function caseTop(userId: number, show: Show, reg: { id: number; booth: st
   const doors = doorsNow(show);
   if (doors && doors.state !== "closed") tools.push({ title: "Last call", note: doors.left === null ? "Cards you’d rather not carry" : `${spanText(doors.left)} left`, href: `${base}/last-call`, icon: ClockIcon });
   tools.push({ title: "Asked for", note: "What people look for here", href: `${base}/asks`, icon: AskIcon });
-  tools.push({ title: "Loops", note: loops ? `${loops} to answer` : "Three-way trades", href: `/shows/${show.slug}/loops`, icon: LoopIcon });
+  tools.push({ title: "3-way trades", note: loops ? `${loops} to answer` : "Your card, theirs, and back", href: `/shows/${show.slug}/loops`, icon: LoopIcon });
   const later = phase === "past" ? null : listMyShows(userId).find((s) => s.starts_on > show.starts_on && showPhase(s) === "upcoming");
   if (phase === "past") tools.push({ title: "How it went", note: "And what to bring next", href: `${base}/recap`, icon: CartIcon });
   else if (later) tools.push({ title: "To buy", note: `For ${later.name}`, href: `${base}/buy`, icon: CartIcon });
-  if (pieces.length || phase === "past") tools.push({ title: "Stamps", note: seen.people ? `${plural(seen.people, "person", "people")} came` : `${plural(pieces.length, "card")} on the PC trail`, href: `${base}/stamp`, icon: StampIcon });
+  if (pieces.length || phase === "past") tools.push({ title: "Stamps", note: seen.people ? `${plural(seen.people, "person", "people")} came` : `${plural(pieces.length, "card")} people can come and see`, href: `${base}/stamp`, icon: StampIcon });
   tools.push({ title: "Booth sign", note: "Print it, with a QR code", href: `${base}/sign`, icon: SignIcon });
   tools.push({ title: "Buyer view", note: "Your case as they see it", href: `/shows/${show.slug}/vendors/${reg.id}`, icon: EyeIcon });
 

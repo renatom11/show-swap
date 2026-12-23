@@ -9,7 +9,7 @@ import { SearchForm } from "@/components/SearchForm";
 import { PhasePill, ShowCard } from "@/components/ShowCard";
 import { Button, EmptyState, PageHeader } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
-import { listShows, lotTags, marketValues, searchAllShows, type GlobalCaseEntry } from "@/lib/data";
+import { breaksFor, listShows, lotTags, marketValues, searchAllShows, type GlobalCaseEntry } from "@/lib/data";
 import { formatDateRange, showPhase, nowIso } from "@/lib/format";
 import { one } from "../_lib/form";
 
@@ -41,6 +41,7 @@ export default async function SearchPage({ searchParams }: Props) {
     if (g) g.push(r);
     else groups.set(r.show_id, [r]);
   }
+  const away = breaksFor(results);
   const user = q && !results.length ? await getCurrentUser() : null;
   const shows = q && results.length ? [] : listShows({ upcoming: true, today });
 
@@ -100,6 +101,7 @@ export default async function SearchPage({ searchParams }: Props) {
                           booth={e.booth}
                           href={`${showHref}/cards/${e.show_card_id}`}
                           lot={lots.get(e.show_card_id)}
+                          away={away.get(e.show_vendor_id)}
                           className="flex-1"
                         />
                       </li>

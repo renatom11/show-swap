@@ -12,7 +12,7 @@ export function BeenThere({ showId, showVendorId, vendor }: { showId: number; sh
       const r = await passBoothAction(showId, showVendorId);
       setError(r.ok ? "" : r.message);
     } catch {
-      setError("No signal, so that was not saved. The loop on this page still holds.");
+      setError("No signal, so that was not saved. The route on this page still holds.");
     }
   });
   return (

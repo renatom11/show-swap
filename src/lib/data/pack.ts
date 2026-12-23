@@ -11,10 +11,12 @@ import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { HANDED } from "./handed";
 import { lotTags } from "./lot-guard";
 import { marketValues, type MarketValue } from "./market";
+import { rowKey } from "./notifications";
 import { getShow } from "./shows";
 import { chunks, placeholders, tx } from "./util";
 import { getRegistration } from "./vendors";
 import { activeWantsFor, wantMatcher, type MatchableCard } from "./want-match";
+import { assertActive } from "./standing";
 
 /** todo: not decided. packed: in the box. home: staying home. */
 export type PackState = "todo" | "packed" | "home";
@@ -139,7 +141,7 @@ function demandFor(e: CaseEntry, holds: readonly Hold[], visitors: readonly Brin
   for (const h of holds.filter((x) => x.status === "confirmed").sort((a, b) => b.trade - a.trade)) {
     seen.add(h.person);
     promised.push(h.name);
-    reasons.push(h.loop ? `Trade loop: it goes to ${h.name}` : h.trade ? `Agreed trade with ${h.name}` : `Held for ${h.name}${said(h.eta)}`);
+    reasons.push(h.loop ? `Three-way trade: it goes to ${h.name}` : h.trade ? `Agreed trade with ${h.name}` : `Held for ${h.name}${said(h.eta)}`);
   }
   const reservedByHand = e.status === "reserved" && !promised.length;
   if (reservedByHand) reasons.push("You marked it reserved");
@@ -362,7 +364,7 @@ function applyTick(userId: number, show: Show, showVendorId: number, tick: PackT
       break;
     case "sold":
     case "traded":
-      if (sc.status !== tick.do) setStatus(userId, sc.id, tick.do);
+      if (sc.status !== tick.do) setStatus(userId, sc.id, tick.do, tapped);
       break;
     case "unsold":
       if (isGone) setStatus(userId, sc.id, "available");
@@ -380,14 +382,14 @@ function applyTick(userId: number, show: Show, showVendorId: number, tick: PackT
 function tellHolders(show: Show, showCardId: number, coming: boolean): void {
   const rows = getDb()
     .prepare(
-      `SELECT r.id AS hold, r.requester_id AS person, v.name AS vendor, c.* FROM reservations r JOIN show_cards sc ON sc.id = r.show_card_id
+      `SELECT r.id AS hold, r.created_at AS asked_at, r.requester_id AS person, v.name AS vendor, c.* FROM reservations r JOIN show_cards sc ON sc.id = r.show_card_id
        JOIN show_vendors sv ON sv.id = sc.show_vendor_id JOIN users v ON v.id = sv.user_id JOIN cards c ON c.id = sc.card_id
        WHERE r.show_card_id = ? AND r.status = 'confirmed'`,
     )
-    .all(showCardId) as (Card & { hold: number; person: number; vendor: string })[];
+    .all(showCardId) as (Card & { hold: number; asked_at: string; person: number; vendor: string })[];
   for (const r of rows) {
     tellLatest(
-      r.person, `hold-home:${r.hold}`,
+      r.person, `hold-home:${rowKey({ id: r.hold, created_at: r.asked_at })}`,
       coming
         ? `${r.vendor} is bringing ${cardTitle(r)} to ${show.name} after all. It is still held for you.`
         : `${r.vendor} is leaving ${cardTitle(r)} at home, not bringing it to ${show.name}. You had it reserved, so message them before you make the trip.`,
@@ -402,6 +404,7 @@ function tellHolders(show: Show, showCardId: number, coming: boolean): void {
  * Safe to send twice: the same tick again changes nothing and alerts nobody.
  */
 export function applyPackTicks(userId: number, showId: number, ticks: readonly PackTick[], at?: Clock): PackResult[] {
+  assertActive(userId);
   const { show, reg } = registration(userId, showId);
   return ticks.map((tick) => {
     try {

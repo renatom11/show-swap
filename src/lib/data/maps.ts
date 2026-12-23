@@ -5,6 +5,7 @@ import type { Show } from "@/lib/types";
 import { countBoothMatches, type ShowSearch } from "./case";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { nowIso } from "./util";
+import { assertActive } from "./standing";
 
 // One row per show in show_maps: the layout as JSON, checked by parseFloorMap on the way in and on the way out.
 
@@ -55,6 +56,7 @@ export class MapChangedError extends ValidationError {}
  * With `opened` (mapVersion when the editor loaded) it refuses to write over somebody else's save.
  */
 export function saveShowMap(userId: number, showId: number, layout: unknown, opened?: string): FloorMap | null {
+  assertActive(userId);
   assertOrganizer(userId, showId);
   const map = parseFloorMap(layout);
   if (opened !== undefined && opened !== version(showId) && JSON.stringify(read(showId)) !== JSON.stringify(map)) {

@@ -18,7 +18,7 @@ type Props = { params: Promise<{ slug: string }>; searchParams: Promise<Record<s
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const show = getShowBySlug((await params).slug);
-  return { title: show ? `Trade loops at ${show.name}` : "Show not found" };
+  return { title: show ? `Three-way trades at ${show.name}` : "Show not found" };
 }
 
 export default async function LoopsPage({ params, searchParams }: Props) {
@@ -31,7 +31,7 @@ export default async function LoopsPage({ params, searchParams }: Props) {
       <p className="mb-1">
         <Link href={base} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4"><span aria-hidden="true" className="mr-1.5">←</span>{show.name}</Link>
       </p>
-      <h1 className="type-display text-3xl md:text-4xl">Trade loops</h1>
+      <h1 className="type-display text-3xl md:text-4xl">Three-way trades</h1>
       <p className="mt-2 max-w-2xl text-lg">Your card goes to one person, theirs to a second, and the one you want comes back to you.</p>
     </>
   );
@@ -65,12 +65,12 @@ export default async function LoopsPage({ params, searchParams }: Props) {
   return (
     <div className="page">
       {top}
-      {(await searchParams).gone && <Notice className="mt-5">That loop fell through just before your yes: a card in it went, or somebody changed their mind. Nothing is held.</Notice>}
+      {(await searchParams).gone && <Notice className="mt-5">That trade fell through just before your yes: a card in it went, or somebody changed their mind. Nothing is held.</Notice>}
       <Group title="Needs your answer" loops={board.asked} show={show} />
       <Group title="Agreed" loops={board.agreed} show={show} />
       <Group title="Waiting for the others" loops={board.waiting} show={show} />
       {board.found.length > 0 ? (
-        <Group title={busy ? "More loops for you" : "Loops for you"} loops={board.found} show={show} note="Nobody has been asked yet. Your yes asks the others. The cards are held only when everyone is in." />
+        <Group title={busy ? "More trades for you" : "Trades for you"} loops={board.found} show={show} note="Nobody has been asked yet. Your yes asks the others. The cards are held only when everyone is in." />
       ) : (
         !busy && <Nothing board={board} base={base} />
       )}
@@ -101,7 +101,7 @@ function Nothing({ board, base }: { board: LoopBoard; base: string }) {
   if (!board.wants) {
     return (
       <EmptyState className="mt-6" title="What are you looking for?" action={<Button href={ROUTES.wants}>Write a want list</Button>}>
-        A loop ends with a card on your want list, and yours is empty.
+        A three-way trade ends with a card on your want list, and yours is empty.
       </EmptyState>
     );
   }
@@ -134,16 +134,16 @@ function Part({ board, show }: { board: LoopBoard; show: Show }) {
   if (!board.vendor) {
     return (
       <Panel className="mt-8" title={board.cards ? `${plural(board.cards, "card")} you would trade here` : "You decide which cards take part"} actions={(board.cards > 0 || board.found.length > 0) && <Button href={`/shows/${show.slug}/loops/cards`} variant="secondary" size="sm">Change cards</Button>}>
-        <p className="text-muted">Nobody can look through them. A card is shown only to people it would make a loop with, as belonging to “another collector”. Your name is shown when everyone in the loop has said yes.</p>
+        <p className="text-muted">Nobody can look through them. A card is shown only to people it would make a trade with, as belonging to “another collector”. Your name is shown when everyone in the trade has said yes.</p>
       </Panel>
     );
   }
   return (
-    <Panel className="mt-8" title={board.paused ? "You are not in any loops at this show" : `${plural(board.cards, "card")} from your case can go round`}>
+    <Panel className="mt-8" title={board.paused ? "You are left out of three-way trades at this show" : `${plural(board.cards, "card")} from your case can go round`}>
       <p className="text-muted">
         {board.paused
-          ? "Nobody is offered a loop with your cards."
-          : "These are the cards marked for trade that are at the show and not held. People in a loop with you see your shop name, your booth, the card you would give and the one you would get."}
+          ? "Nobody is offered a three-way trade with your cards."
+          : "These are the cards marked for trade that are at the show and not held. People in a trade with you see your shop name, your booth, the card you would give and the one you would get."}
       </p>
       <ActionForm action={pauseLoopsAction.bind(null, show.id, !board.paused)} className="mt-2">
         <SubmitButton variant={board.paused ? "secondary" : "ghost"} size="sm" className={board.paused ? undefined : "-ml-3"}>{board.paused ? "Take part again" : "Leave me out at this show"}</SubmitButton>
