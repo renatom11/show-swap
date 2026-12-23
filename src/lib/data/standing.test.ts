@@ -63,6 +63,7 @@ may("called by ./trade-night and ./ending after their own check, or seats a roun
 may("takes them out of a group of friends", "hunt:leaveHunt");
 may("a page that is read, and says whose turn a table is now", "hunt:getHunt", "hunt:huntOnWalk", "hunt-share:arrange", "hunt-share:shareWalk",
   "best:bestRound", "eyes:eyesForWalk", "handshake:getOverlap", "last-call:getLastCall", "pocket:pocketMine", "walk:getWalk", "walk:walkOverview", "walk:boothsAhead", "walk:reasonsAt", "what-now:whatNow");
+may("a plan nobody else ever sees; the one tap that sends a trade is guarded", "trade-up:startTradeUp", "trade-up:keepTradeUp", "trade-up:refusedTradeUp", "trade-up:stopTradeUp", "trade-up:sweepTradeUps");
 may("called by ./walk, ./hunt and ./ending after their own check, or tidies up after a show", "hunt-share:huntWalked", "hunt-share:unshareWant", "hunt-share:takeOutOfHunt", "hunt-share:partHunts", "hunt-share:sweepHunts");
 
 // secrets: the site's own random keys.

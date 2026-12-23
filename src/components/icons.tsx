@@ -79,6 +79,10 @@ export const HoldIcon = (p: IconProps) => (
 export const TableIcon = (p: IconProps) => (
   <Icon {...p}><circle cx="7" cy="5.5" r="2.5" /><circle cx="17" cy="5.5" r="2.5" /><path d="M3 13c0-2 1.5-3 4-3s4 1 4 3M13 13c0-2 1.5-3 4-3s4 1 4 3M2 13h20M5 13v8M19 13v8" /></Icon>
 );
+/** Three steps up, and an arrow. */
+export const TradeUpIcon = (p: IconProps) => (
+  <Icon {...p}><path d="M3 20h5v-5h5v-5h5V5M14.5 8 18 4.5 21.5 8" /></Icon>
+);
 export const PeopleIcon = (p: IconProps) => (
   <Icon {...p}><circle cx="9" cy="7.5" r="3" /><circle cx="17" cy="9" r="2.3" /><path d="M3 20c0-3.6 2.4-6 6-6s6 2.4 6 6M16.5 14.2c2.8-.2 4.5 1.8 4.5 4.8" /></Icon>
 );

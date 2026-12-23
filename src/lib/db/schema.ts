@@ -1278,6 +1278,15 @@ CREATE TABLE IF NOT EXISTS hunt_looks (
 );
 CREATE INDEX IF NOT EXISTS hunt_looks_by ON hunt_looks(by_id);
 CREATE INDEX IF NOT EXISTS hunt_looks_card ON hunt_looks(show_card_id);
+-- "Trade up": the card somebody dreams of at a show and the way there (src/lib/data/trade-up.ts). Theirs alone. Gone after the show.
+CREATE TABLE IF NOT EXISTS trade_ups (
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  show_id    INTEGER NOT NULL REFERENCES shows(id) ON DELETE CASCADE,
+  plan       TEXT NOT NULL,                    -- JSON: Plan in src/lib/data/trade-up.ts
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, show_id)
+);
+CREATE INDEX IF NOT EXISTS trade_ups_show ON trade_ups(show_id);
 `;
 
 /** The tables whose writes are marked. An answer made from another one is only kept in memory. */

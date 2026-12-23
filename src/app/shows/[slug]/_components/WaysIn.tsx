@@ -2,7 +2,7 @@
 // ADDING A PAGE TO A SHOW? Give it a line in waysIn(), and nothing on the page itself.
 import { plural } from "@/components/format";
 import {
-  AskIcon, BinderIcon, BoothIcon, BoxIcon, CardsIcon, CartIcon, ClockIcon, LoopIcon, LotIcon, MapIcon, PeopleIcon, PictureIcon, PostIcon, RouteIcon, SignIcon, StampIcon, TableIcon, WarmUpIcon,
+  AskIcon, BinderIcon, BoothIcon, BoxIcon, CardsIcon, CartIcon, ClockIcon, LoopIcon, LotIcon, MapIcon, PeopleIcon, PictureIcon, PostIcon, RouteIcon, SignIcon, StampIcon, TableIcon, TradeUpIcon, WarmUpIcon,
 } from "@/components/icons";
 import { WayList, type Way } from "@/components/WayList";
 import type { WhatNow } from "@/lib/data";
@@ -58,6 +58,7 @@ export function waysIn({ base, slug, phase, has, hasTaste, called, left, lots, r
   // ---- Sell or trade mine ----
   if (open) ways.push({ group: "trade", title: "Sell my cards", note: selling ? `The tables for the ${plural(selling, "entry", "entries")} on your list` : "Which tables here buy what you brought", href: `${base}/sell`, icon: CartIcon, mine: Boolean(selling) });
   if (open) ways.push({ group: "trade", title: "Three-way trades", note: has.loops ? answers(has.loops) : "Your card goes to one person, and theirs gets you yours", href: `${base}/loops`, icon: LoopIcon, mine: has.loops > 0 });
+  if (open) ways.push({ group: "trade", title: "Trade up", note: "From your cards to the one you dream of, one trade at a time", href: `${base}/trade-up`, icon: TradeUpIcon });
   if (night) ways.push({ group: "trade", title: "Trade night", note: night.note, href: `${base}/trade-night`, icon: TableIcon, mine: night.mine });
   // ---- At my table ----
   if (registered) ways.push({ group: "table", title: "My case", note: open ? "Your cards at this show, and what people ask" : "How it went", href: `/my-shows/${slug}`, icon: BoothIcon, mine: true });

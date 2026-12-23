@@ -53,9 +53,9 @@ function put(b: Pick<Built, "json" | "hashes">, name: string, value: unknown): v
   b.hashes[name] = createHash("sha1").update(json).digest("base64url");
 }
 
-type Printed = Omit<PocketRow, "show_vendor_id" | "location" | "status" | "intent">;
+export type Printed = Omit<PocketRow, "show_vendor_id" | "location" | "status" | "intent">;
 /** What is printed on the cards of one case, in the order they were put in. */
-const printedIn = (showVendorId: number) => keptWork(`pocket ${showVendorId}`, [`print ${showVendorId}`], () => getDb().prepare(
+export const printedIn = (showVendorId: number) => keptWork(`pocket ${showVendorId}`, [`print ${showVendorId}`], () => getDb().prepare(
   `SELECT sc.id AS show_card_id, c.name, c.category, c.set_name, c.card_number, c.year, c.variant, c.condition, c.grader, c.grade, c.cert_number
    FROM show_cards sc JOIN cards c ON c.id = sc.card_id WHERE sc.show_vendor_id = ? ORDER BY sc.id`,
 ).all(showVendorId) as Printed[], { worth: 30 });

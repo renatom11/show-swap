@@ -63,7 +63,7 @@ To put a shareable demo on Cloudflare, see [DEPLOY.md](DEPLOY.md).
 ## Words on the screen
 
 - A `reservation` in the code is a **hold** everywhere a person reads it. `off_site` is "Not at the show" for visitors and "Home" on a vendor's buttons
-- One word for one thing: **My table** (`/my-shows`, everything about having a table), **My case** (`/my-shows/<slug>`), **My walk**, **Sell my cards**, **Cards you may like** (`warm-up`), **Cards just to see** (stamps, `trail`), **Share a lot**, **Three-way trades** (`loops`), **Hunt together** (`together`; the people in it are "friends", never a "team" or a "party"), **missing cards** (never "holes"), **What visitors see**, **What people ask for**, **What I buy**. People at a show are visitors and vendors; nobody is "vending" or an "attendee"
+- One word for one thing: **My table** (`/my-shows`, everything about having a table), **My case** (`/my-shows/<slug>`), **My walk**, **Sell my cards**, **Trade up**, **Cards you may like** (`warm-up`), **Cards just to see** (stamps, `trail`), **Share a lot**, **Three-way trades** (`loops`), **Hunt together** (`together`; the people in it are "friends", never a "team" or a "party"), **missing cards** (never "holes"), **What visitors see**, **What people ask for**, **What I buy**. People at a show are visitors and vendors; nobody is "vending" or an "attendee"
 - Everything that is not the next step is in one folded list per page (`src/components/WayList.tsx`), grouped by what people want to do: "Find cards", "Sell or trade mine", "At my table". Never by feature
 - A red mark is for something waiting: hold requests on "My table", unread messages on "Inbox", a plain dot on the bell. Numbers elsewhere are said in words or in grey
 - Links use `src/components/Link.tsx`, not `next/link`: it does not fetch ahead, which on pages drawn per person costs a request per row and saves nothing
@@ -129,6 +129,22 @@ Two to five friends at one show share the tables (`/shows/<slug>/together`). Who
 - **No alerts, no photos, no location.** A photo would have to be stored for other people to load, which is neither cheap nor private enough here.
 - A link that does not work says the same whether the group is full, over, closed, or has somebody in it the reader is apart from. Leaving, a block and a pause take out the person's row and answers. `sweepHunts` deletes groups two days after a show.
 - Without signal the saved walk (`src/lib/pocket`) has the friends' cards and the meeting point, with its age. Answers need signal.
+
+## Trade up
+
+`/shows/<slug>/trade-up`: somebody picks the card they dream of and ticks up to 12 cards they would part with. ShowSwap finds one to three
+trades that lead there, each with one table and each worth making on its own. A three-way trade is several people at one moment; this is one
+person, one table at a time. Search: `src/lib/trade-up/find.ts` (pure). Data: `src/lib/data/trade-up.ts`.
+
+- **A table is only in a path when something says it wants the card**: its want list (unless the vendor keeps it to themselves) or what it says
+  it buys, matched as in "Sell my cards". What a case looks like is no evidence. The card it gives is open to trade, there, and not held for others.
+- Ranked by the weakest evidence on the way (asked for by name before "buys that kind"), then fewer trades, then about even values, then the
+  walk. A trade is only shown when what is given is worth 60% to 125% of what is got, and all shortfalls together stay under 40% of the dream.
+  A card without a value is only ever given straight for the dream, when nothing that can be compared leads there.
+- **Bounded**: 8 cards a table in sets of up to 4 (162 sets), 500 cards in reach, 60 per grade that the last table looks for, 30,000 joins.
+- **One trade at a time.** "We traded" sends the ordinary trade offer, which the table accepts and finishes on its phone. How far somebody has
+  come is read from their finished trades, so reading the page writes nothing. When a card sells or is held the plan changes and says why.
+- **Private.** `trade_ups` is read by its owner only and goes two days after the show. Vendors learn of an offer and nothing else.
 
 ## Traffic for the aisles
 

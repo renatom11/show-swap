@@ -200,14 +200,16 @@ function casesAt(showId: number): Cases {
   if (of.size) profiles.set(db, shows.set(showId, { until: Date.now() + PROFILE_MS, of }));
   return of;
 }
-/** What vendors look for by name, when they let visitors know it (./handshake). */
-function wantedAt(show: Show, cards: readonly Card[]): Map<number, Set<string>> {
+/** What vendors at a show look for by name, when they let visitors know it (./handshake). `reg`: their place at it. */
+export const wantsKnownAt = (show: Show) => kept<Want & { reg: number } & Record<string, unknown>>(
+  `SELECT w.*, sv.id AS reg FROM show_vendors sv JOIN wants w ON w.user_id = sv.user_id WHERE sv.show_id = ? AND sv.removed_at = '' AND w.paused = 0 AND (w.show_id IS NULL OR w.show_id = ?)
+   AND NOT EXISTS (SELECT 1 FROM handshake_quiet q WHERE q.show_vendor_id = sv.id) ORDER BY w.id`, show.id, show.id,
+);
+/** Which of these cards are on whose want list. */
+export function wantedAt(show: Show, cards: readonly Card[]): Map<number, Set<string>> {
   const out = new Map<number, Set<string>>();
   if (!cards.length) return out;
-  const wants = kept<Want & { reg: number } & Record<string, unknown>>(
-    `SELECT w.*, sv.id AS reg FROM show_vendors sv JOIN wants w ON w.user_id = sv.user_id WHERE sv.show_id = ? AND sv.removed_at = '' AND w.paused = 0 AND (w.show_id IS NULL OR w.show_id = ?)
-     AND NOT EXISTS (SELECT 1 FROM handshake_quiet q WHERE q.show_vendor_id = sv.id) ORDER BY w.id`, show.id, show.id,
-  );
+  const wants = wantsKnownAt(show);
   if (!wants.length) return out;
   const text = new Map(chunks(cards.map((c) => c.id)).flatMap((p) => getDb().prepare(`SELECT card_id, text FROM card_search WHERE card_id IN (${placeholders(p.length)})`).all(...p) as { card_id: number; text: string }[]).map((r) => [r.card_id, r.text]));
   const find = wantMatcher(cards.map((c) => ({ owner_id: c.owner_id, card_id: c.id, text: text.get(c.id) ?? "", grader: c.grader, grade: c.grade })));
