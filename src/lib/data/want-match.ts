@@ -100,8 +100,9 @@ interface Booth { id: number; booth: string; user_id: number; vendor: string }
  * Tell people that cards they want have just gone into a case. Call it with the card ids that are new in it.
  * Nothing is sent for a show that has ended. A person hears about a card at a show once per want, even if the vendor
  * takes it out and puts it back. Never throws: adding cards must work whatever happens here.
+ * `arrived`: the cards were listed as not at the show and are at the booth now. That is news of its own, once per want.
  */
-export function alertWants(showVendorId: number, cardIds: readonly number[], at: Clock = new Date()): number {
+export function alertWants(showVendorId: number, cardIds: readonly number[], at: Clock = new Date(), arrived = false): number {
   if (!cardIds.length) return 0;
   try {
     const db = getDb();
@@ -125,13 +126,23 @@ export function alertWants(showVendorId: number, cardIds: readonly number[], at:
           .all(reg.id, ...part) as NewCard[]),
       );
     }
+    // Someone who asked for this very card to be brought gets that answer (settleBring), so not this as well.
+    const asked = new Set<string>();
+    if (arrived) {
+      for (const part of chunks(cards.map((c) => c.show_card_id))) {
+        const rows = db
+          .prepare(`SELECT user_id, show_card_id FROM bring_requests WHERE status IN ('waiting','coming','staying') AND show_card_id IN (${placeholders(part.length)})`)
+          .all(...part) as { user_id: number; show_card_id: number }[];
+        for (const r of rows) asked.add(`${r.user_id}:${r.show_card_id}`);
+      }
+    }
     const matches = wantMatcher(cards);
     const live = showPhase(show, at) === "live";
     const place = [reg.vendor, reg.booth && `booth ${reg.booth}`].filter(Boolean).join(", ");
     return tx(() => {
       let sent = 0;
       for (const want of wants) {
-        const found = matches(want);
+        const found = matches(want).filter((c) => !asked.has(`${want.user_id}:${c.show_card_id}`));
         if (!found.length) continue;
         const key = `want:${want.id}:show:${show.id}`;
         // One left over would be summed up as "1 more", so it gets its own alert.
@@ -143,7 +154,7 @@ export function alertWants(showVendorId: number, cardIds: readonly number[], at:
             kind: "want",
             text: `${more} more cards that match “${want.query}” are in the case of ${place}, for ${show.name}.`,
             href: `/wants#want-${want.id}`,
-            dedupeKey: `${key}:more:${found[own.length].id}`,
+            dedupeKey: `${key}:${arrived ? "more-here" : "more"}:${found[own.length].id}`,
           }));
         }
         for (const c of [...own].reverse()) {
@@ -153,7 +164,7 @@ export function alertWants(showVendorId: number, cardIds: readonly number[], at:
               `${cardTitle(c)} ${whereText(c.location, show.name, live, place)}` +
               `${c.intent === "pc" ? " Personal collection, not for sale." : ""} You want “${want.query}”.`,
             href: `/shows/${show.slug}/cards/${c.show_card_id}`,
-            dedupeKey: `${key}:card:${c.id}`,
+            dedupeKey: `${key}:${arrived ? "here" : "card"}:${c.id}`,
           }));
         }
       }

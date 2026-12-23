@@ -13,14 +13,17 @@ import { MarketQuotes } from "@/components/MarketQuotes";
 import { MarketValue } from "@/components/MarketValue";
 import { Badge, Button, type BadgeTone } from "@/components/ui";
 import { VendorCard } from "@/components/VendorCard";
+import { WalkButton } from "@/components/walk/WalkButton";
 import { FindBooth } from "@/components/floormap/FindBooth";
 import { getCurrentUser } from "@/lib/auth";
 import { refreshPricesLater } from "@/app/_lib/prices";
-import { cardMarket, getCase, getCaseEntry, getShowBySlug, getShowMap, getVendor, marketValues } from "@/lib/data";
+import { cardMarket, getCase, getCaseEntry, getShowBySlug, getShowMap, getVendor, marketValues, walkOverview } from "@/lib/data";
 import { cardTitle, nowIso } from "@/lib/format";
 import { INTENT_LABEL, type CaseEntry, type Intent } from "@/lib/types";
 import { ProposeTradePanel } from "@/app/trades/_components/ProposeTradePanel";
+import { BringIt } from "./_components/BringIt";
 import { CardActions } from "./_components/CardActions";
+import { showIsOver } from "./show-over";
 
 const load = cache((slug: string, showCardId: string) => {
   const id = parseId(showCardId);
@@ -137,6 +140,10 @@ export default async function CardPage({ params }: PageProps<"/shows/[slug]/card
 
           <VendorCard name={entry.vendor_name} booth={entry.booth} blurb={vendor?.blurb} href={caseHref} />
           {!gone && entry.location !== "off_site" && <FindBooth map={getShowMap(show.id)} booth={entry.booth} slug={show.slug} />}
+          {!gone && entry.location !== "off_site" && !showIsOver(show) && user?.id !== entry.vendor_id && (
+            <ToWalk entry={entry} slug={show.slug} userId={user?.id} />
+          )}
+          {!gone && <BringIt entry={entry} show={show} user={user} />}
           {entry.intent === "for_trade" && <ProposeTradePanel entry={entry} show={show} user={user} />}
           <CardActions entry={entry} show={show} user={user} />
           {entry.intent !== "for_trade" && <ProposeTradePanel entry={entry} show={show} user={user} />}
@@ -166,6 +173,23 @@ export default async function CardPage({ params }: PageProps<"/shows/[slug]/card
         </section>
       )}
       {user && <AutoRefresh />}
+    </div>
+  );
+}
+
+/** One tap to pass by here on the way round. */
+function ToWalk({ entry, slug, userId }: { entry: CaseEntry; slug: string; userId?: number }) {
+  if (!userId) return <Button href={`/shows/${slug}/walk`} variant="secondary" size="sm">Add to my walk</Button>;
+  const walk = walkOverview(userId, entry.show_id);
+  const on = walk.cards[entry.show_card_id];
+  return (
+    <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+      <WalkButton showCardId={entry.show_card_id} name={entry.name} slug={slug} on={on} />
+      {on !== "listed" && walk.booths > 0 && (
+        <Link href={`/shows/${slug}/walk`} className="inline-flex min-h-10 items-center text-sm font-bold underline decoration-2 underline-offset-4">
+          Your walk: {walk.booths} {walk.booths === 1 ? "booth" : "booths"}
+        </Link>
+      )}
     </div>
   );
 }

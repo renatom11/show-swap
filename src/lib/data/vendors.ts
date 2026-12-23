@@ -1,6 +1,7 @@
 import { getDb } from "@/lib/db";
 import type { CaseEntry, Show, ShowVendor } from "@/lib/types";
 import { getCase } from "./case";
+import { cardsAskedFor, endBring } from "./bring";
 import { NotAllowedError, NotFoundError } from "./errors";
 
 /** A registration joined with the vendor's profile and case counts. */
@@ -48,6 +49,7 @@ export function updateRegistration(userId: number, showVendorId: number, patch: 
 
 /** Withdraw from a show: deletes your registration, your case for that show and its reservations. No-op if not registered. */
 export function leaveShow(userId: number, showId: number): void {
+  endBring(cardsAskedFor(userId, showId));
   getDb().prepare("DELETE FROM show_vendors WHERE show_id = ? AND user_id = ?").run(showId, userId);
 }
 

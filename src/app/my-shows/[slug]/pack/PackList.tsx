@@ -1,0 +1,325 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { CardFace } from "@/components/CardFace";
+import { cx } from "@/components/cx";
+import { cardGradeLine, cardSetLine, formatPrice, plural } from "@/components/format";
+import { Button } from "@/components/ui";
+import type { PackDo } from "@/lib/data";
+import { useOutbox } from "./outbox";
+import { applyDo, type PackRow } from "./ticks";
+
+type Way = "show" | "home";
+interface Section { key: string; title: string; hint: string; bulk?: string }
+
+const SECTIONS: Record<Way, Section[]> = {
+  show: [
+    { key: "must", title: "Has to be in the box", hint: "You said yes to these. Leaving one behind breaks a promise." },
+    { key: "asked", title: "People want to see these", hint: "Most wanted first." },
+    { key: "suggest", title: "Not in your case yet", hint: "In your collection, and people at this show are hunting them. One tap adds the card to your case." },
+    { key: "rest", title: "The rest of your case", hint: "Nobody has asked for these yet.", bulk: "in the box" },
+    { key: "packed", title: "In the box", hint: "" },
+    { key: "stay", title: "Staying home", hint: "" },
+  ],
+  home: [
+    { key: "promised", title: "Still promised to someone", hint: "Did they come by? If the card is gone, say so." },
+    { key: "behind", title: "Behind the case", hint: "The ones that get left under a table." },
+    { key: "floor", title: "On the floor", hint: "", bulk: "back in the box" },
+    { key: "back", title: "Back in the box", hint: "" },
+  ],
+};
+/** Finished rows start folded away. */
+const DONE = new Set(["packed", "stay", "back"]);
+/** A long tail nobody asked for starts folded too: one button ticks it all. */
+const FOLD_OVER = 15;
+
+const isGone = (r: PackRow) => r.status === "sold" || r.status === "traded";
+const decided = (r: PackRow, way: Way) => (way === "show" ? r.state !== "todo" : r.back || isGone(r));
+
+function sectionOf(r: PackRow, way: Way): string {
+  if (way === "home") {
+    if (isGone(r)) return "gone";
+    return r.back ? "back" : r.promised.length ? "promised" : r.location === "behind_case" ? "behind" : "floor";
+  }
+  if (isGone(r)) return "gone";
+  return r.state === "packed" ? "packed" : r.state === "home" ? "stay" : r.group;
+}
+
+export interface PackListProps {
+  way: Way;
+  rows: PackRow[];
+  slug: string;
+  showVendorId: number;
+  /** When the server read `rows`. Ticks saved later are laid over them. */
+  readAt: string;
+  /** Cards already sold or traded. */
+  gone: number;
+}
+
+export function PackList({ way, rows, slug, showVendorId, readAt, gone }: PackListProps) {
+  const { state: box, tick, clearError, retry } = useOutbox(showVendorId, slug);
+  // Rows keep the place they had when the page opened. If a ticked row jumped away, the second half of a double tap would
+  // land on the next card.
+  const [placed, setPlaced] = useState(() => new Map(rows.map((r) => [r.card_id, sectionOf(r, way)])));
+  const [folds, setFolds] = useState<Record<string, boolean>>({});
+  const [find, setFind] = useState("");
+  const [ask, setAsk] = useState<{ cardId: number; what: PackDo } | null>(null);
+  const [bulk, setBulk] = useState<{ section: string; ids: number[] } | null>(null);
+
+  const now = useMemo(() => {
+    const over = new Map<number, PackDo[]>();
+    const add = (cardId: number, what: PackDo) => over.set(cardId, [...(over.get(cardId) ?? []), what]);
+    for (const t of box.saved) if (t.saved_at > readAt) add(t.cardId, t.do);
+    for (const t of box.queue) add(t.cardId, t.do);
+    return rows.map((r) => (over.get(r.card_id) ?? []).reduce(applyDo, r));
+  }, [rows, box, readAt]);
+  const unsent = useMemo(() => new Set(box.queue.map((t) => t.cardId)), [box.queue]);
+
+  const place = (r: PackRow) => placed.get(r.card_id) ?? sectionOf(r, way);
+  const words = find.toLowerCase().split(/\s+/).filter(Boolean);
+  const matches = (r: PackRow) => {
+    const hay = `${r.name} ${r.set_name} ${r.card_number} ${r.year ?? ""} ${r.variant} ${r.grader} ${r.grade} ${r.condition}`.toLowerCase();
+    return words.every((w) => hay.includes(w));
+  };
+  const found = words.length ? now.filter(matches) : now;
+
+  const act = (r: PackRow, what: PackDo) => {
+    if (what === "home" && r.promised.length && r.state !== "home") return setAsk({ cardId: r.card_id, what });
+    if ((what === "sold" || what === "traded") && r.promised.length && !isGone(r)) return setAsk({ cardId: r.card_id, what });
+    setAsk(null);
+    tick?.([r.card_id], what);
+  };
+  const bulkDo = (r: PackRow): PackDo => (way === "home" ? "back" : r.location === "behind_case" ? "behind" : "floor");
+
+  // Suggestions are an offer, not part of the job, until they are taken.
+  const job = now.filter((r) => (way === "show" ? r.state !== "home" && !(r.group === "suggest" && r.state === "todo") : true) && !isGone(r));
+  const done = job.filter((r) => decided(r, way)).length;
+  const left = job.length - done;
+  const promises = job.filter((r) => !decided(r, way) && (way === "show" ? r.group === "must" : r.promised.length > 0)).length;
+  const goneNow = gone + now.filter(isGone).length;
+  const movable = now.filter((r) => sectionOf(r, way) !== place(r) && decided(r, way)).length;
+  const tidy = () => { setPlaced(new Map(now.map((r) => [r.card_id, sectionOf(r, way)]))); setAsk(null); setBulk(null); };
+
+  return (
+    <div>
+      <label htmlFor="pack-find" className="sr-only">Find the card in your hand</label>
+      <input
+        id="pack-find" type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find the card in your hand"
+        autoComplete="off" enterKeyHint="search"
+        className="h-12 w-full rounded-lg border-2 border-line-strong bg-surface px-3 text-base text-ink placeholder:text-muted hover:border-ink"
+      />
+      {words.length > 0 && found.length === 0 && <p className="mt-6 rounded-xl border-2 border-dashed border-line-strong px-4 py-8 text-center text-muted">No card on this list matches.</p>}
+
+      {SECTIONS[way].map((s) => {
+        const mine = found.filter((r) => place(r) === s.key);
+        if (!mine.length) return null;
+        const open = words.length > 0 || (folds[s.key] ?? !(DONE.has(s.key) || (s.bulk && mine.length > FOLD_OVER)));
+        const todo = mine.filter((r) => !decided(r, way));
+        const undoable = bulk?.section === s.key ? bulk.ids : [];
+        return (
+          <section key={s.key} aria-labelledby={`pack-${s.key}`} className="mt-7">
+            <div className="flex items-end justify-between gap-3 border-b-2 border-ink pb-1.5">
+              <div className="min-w-0">
+                <h2 id={`pack-${s.key}`} className="type-title text-xl">{s.title} <span className="type-number rounded bg-sunken px-1.5 text-base">{mine.length}</span></h2>
+                {s.hint && <p className="text-sm text-muted">{s.hint}</p>}
+              </div>
+              {(DONE.has(s.key) || (s.bulk && mine.length > FOLD_OVER)) && !words.length && (
+                <button type="button" aria-expanded={open} onClick={() => setFolds({ ...folds, [s.key]: !open })} className="min-h-11 shrink-0 px-2 font-bold underline decoration-2 underline-offset-4">
+                  {open ? "Hide" : "Show"}
+                </button>
+              )}
+            </div>
+            {s.bulk && !words.length && (todo.length > 1 || undoable.length > 0) && (
+              <div className="mt-3">
+                {undoable.length > 0 ? (
+                  <Button
+                    variant="secondary" block className="min-h-14!"
+                    onClick={() => { tick?.(undoable, way === "home" ? "unback" : "undo"); setBulk(null); }}
+                  >
+                    Undo: {plural(undoable.length, "card")} not {s.bulk} after all
+                  </Button>
+                ) : (
+                  <Button
+                    variant="secondary" block className="min-h-14!"
+                    onClick={() => {
+                      const does = new Map(todo.map((r) => [r.card_id, bulkDo(r)]));
+                      tick?.([...does.keys()], (id) => does.get(id)!);
+                      // A second tap must not land on Undo.
+                      setTimeout(() => setBulk({ section: s.key, ids: [...does.keys()] }), 700);
+                    }}
+                  >
+                    All {todo.length} are {s.bulk}
+                  </Button>
+                )}
+              </div>
+            )}
+            {open && (
+              <ul className="mt-3 space-y-3">
+                {mine.map((r) => (
+                  <Row
+                    key={r.card_id} row={r} way={way} unsent={unsent.has(r.card_id)} onDo={(what) => act(r, what)}
+                    ask={ask?.cardId === r.card_id ? ask.what : null}
+                    onYes={(what) => { setAsk(null); tick?.([r.card_id], what); }}
+                    onNo={() => setAsk(null)}
+                  />
+                ))}
+              </ul>
+            )}
+          </section>
+        );
+      })}
+
+      <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 mt-8 rounded-xl border-2 border-ink bg-surface p-3 shadow-case md:bottom-4">
+        {box.error && (
+          <p role="alert" className="mb-2 flex items-center justify-between gap-3 rounded-lg bg-sold-bg px-3 py-1 text-sm font-semibold text-sold-fg">
+            <span>{box.error}</span>
+            <button type="button" className="min-h-10 shrink-0 underline underline-offset-4" onClick={clearError}>OK</button>
+          </p>
+        )}
+        {box.trouble !== "" && box.queue.length > 0 && (
+          <p role="status" className="mb-2 flex items-center justify-between gap-3 rounded-lg bg-reserved-bg px-3 py-1 text-sm font-semibold text-reserved-fg">
+            {box.trouble === "offline" ? (
+              <>
+                <span>No signal. {plural(box.queue.length, "tick")} kept on this phone, sent as soon as it’s back.</span>
+                <button type="button" className="min-h-10 shrink-0 underline underline-offset-4" onClick={retry}>Try now</button>
+              </>
+            ) : (
+              <>
+                <span>You are signed out. {plural(box.queue.length, "tick")} kept on this phone.</span>
+                <Link href={`/signin?next=${encodeURIComponent(`/my-shows/${slug}/pack`)}`} className="flex min-h-10 shrink-0 items-center underline underline-offset-4">Sign in</Link>
+              </>
+            )}
+          </p>
+        )}
+        <div className="flex items-center justify-between gap-3">
+          <p className="min-w-0 leading-tight" aria-live="polite">
+            <b className="type-number text-xl">{done} of {job.length}</b> <b>{way === "show" ? "packed" : "back in the box"}</b>
+            <span className={cx("block text-sm", promises && way === "show" ? "font-bold text-danger-text" : "text-muted")}>
+              {way === "show"
+                ? promises ? `${plural(promises, "promise")} still not in the box`
+                  : left ? `${plural(left, "card")} to decide` : job.length ? "Everything is decided. Safe travels." : "Everything is staying home."
+                : left ? `${left} still on the table${goneNow ? `, ${goneNow} sold or traded` : ""}`
+                  : `Nothing left on the table${goneNow ? `. ${goneNow} sold or traded` : ""}`}
+            </span>
+          </p>
+          {movable > 0 && <Button size="sm" variant="secondary" className="min-h-12! shrink-0" onClick={tidy}>Clear {movable} done</Button>}
+        </div>
+        <div className="mt-2 h-2 overflow-hidden rounded-full bg-sunken" aria-hidden="true">
+          <div className="h-full rounded-full bg-primary transition-[width]" style={{ width: `${job.length ? (100 * done) / job.length : 100}%` }} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const PACK: { what: PackDo; label: string; on: (r: PackRow) => boolean; planned: (r: PackRow) => boolean }[] = [
+  { what: "floor", label: "Floor", on: (r) => r.state === "packed" && r.location === "on_floor", planned: (r) => r.location === "on_floor" },
+  { what: "behind", label: "Behind", on: (r) => r.state === "packed" && r.location === "behind_case", planned: (r) => r.location === "behind_case" },
+  { what: "home", label: "Home", on: (r) => r.state === "home", planned: () => false },
+];
+const UP: typeof PACK = [
+  { what: "back", label: "In the box", on: (r) => r.back && !isGone(r), planned: () => false },
+  { what: "sold", label: "Sold", on: (r) => r.status === "sold", planned: () => false },
+  { what: "traded", label: "Traded", on: (r) => r.status === "traded", planned: () => false },
+];
+
+interface RowProps {
+  row: PackRow;
+  way: Way;
+  /** The tick on it has not reached the server. */
+  unsent: boolean;
+  onDo: (what: PackDo) => void;
+  ask: PackDo | null;
+  onYes: (what: PackDo) => void;
+  onNo: () => void;
+}
+function Row({ row: r, way, unsent, onDo, ask, onYes, onNo }: RowProps) {
+  const set = decided(r, way);
+  const buttons = way === "show" ? PACK : UP;
+  const undo: PackDo = way === "show" ? "undo" : isGone(r) ? "unsold" : "unback";
+  // Suggested cards belong to nobody's case yet: there is nothing to leave home.
+  const shown = r.group === "suggest" && !set ? buttons.filter((b) => b.what !== "home") : buttons;
+  const reasons = way === "show" ? r.reasons : r.promised.length ? [...r.reasons.slice(0, r.promised.length), ...(r.back ? [] : [r.location === "behind_case" ? "Behind the case" : "On the floor"])] : [];
+  const people = r.askers === 1 ? "The person who asked" : `The ${r.askers} people who asked`;
+  const told =
+    way !== "show" || !r.askers ? ""
+      : !set ? (r.waiting ? `${r.waiting === 1 ? "1 person is" : `${r.waiting} people are`} waiting for your answer` : "")
+        : `${people} ${unsent ? "will hear" : r.askers === 1 ? "has been told" : "have been told"}: ${r.state === "packed" ? "it’s coming" : "staying home"}`;
+  return (
+    <li className={cx("overflow-hidden rounded-xl border-2 bg-surface", set ? "border-primary" : r.group === "must" || (way === "home" && r.promised.length) ? "border-line-strong" : "border-line")}>
+      <div className="flex gap-3 p-3">
+        <CardFace card={r} compact className="w-12! shrink-0 self-start" />
+        <div className="min-w-0 flex-1">
+          <p className="leading-tight font-bold wrap-anywhere">{r.name} {cardGradeLine(r) && <span className="type-number text-muted">{cardGradeLine(r)}</span>}</p>
+          <p className="text-sm text-muted wrap-anywhere">{cardSetLine(r)}</p>
+          {reasons.length > 0 && (
+            <ul className="mt-1 text-sm leading-snug">
+              {reasons.map((why, i) => <li key={why} className={cx("wrap-anywhere", i === 0 && "font-bold")}>{why}</li>)}
+            </ul>
+          )}
+          {told && <p className="mt-1 text-sm text-muted">{told}</p>}
+          {way === "home" && r.open_trade && !set && (
+            <Link href="/trades" className="inline-flex min-h-11 items-center text-sm font-bold underline underline-offset-4">Mark the whole trade done</Link>
+          )}
+        </div>
+        <div className="flex w-16 shrink-0 flex-col items-end text-right">
+          {set ? (
+            <button type="button" onClick={() => onDo(undo)} aria-label={`Undo ${r.name}`} className="-mt-2 -mr-1 min-h-11 px-1 text-sm font-bold underline decoration-2 underline-offset-4">Undo</button>
+          ) : r.value ? (
+            <><span className="type-number text-base leading-6">{formatPrice(r.value.cents)}</span><span className="text-[0.6875rem] leading-4 text-muted">Market</span></>
+          ) : null}
+          {unsent && <span className="text-[0.6875rem] leading-4 font-bold text-reserved-fg">Not sent yet</span>}
+        </div>
+      </div>
+      <div role="group" aria-label={way === "show" ? `Where ${r.name} goes` : `What happened to ${r.name}`} className="flex border-t-2 border-line">
+        {shown.map((b, i) => {
+          const on = b.on(r);
+          return (
+            <button
+              key={b.what} type="button" aria-pressed={on} onClick={() => { if (!on) onDo(b.what); }}
+              className={cx(
+                "flex min-h-14 min-w-0 touch-manipulation flex-col items-center justify-center px-1 leading-tight font-bold -outline-offset-3 select-none",
+                b.what === "back" ? "flex-2" : "flex-1", i > 0 && "border-l-2 border-line",
+                on ? (b.what === "home" || b.what === "sold" || b.what === "traded" ? "bg-ink text-bg" : "bg-primary text-on-primary") : set ? "text-muted hover:bg-sunken" : "hover:bg-sunken active:bg-sunken",
+              )}
+            >
+              <span>{on && "✓ "}{r.group === "suggest" && r.state === "todo" ? (b.what === "floor" ? "Add, on the floor" : "Add, behind") : b.label}</span>
+              {way === "show" && !set && b.planned(r) && <span className="text-[0.6875rem] font-semibold text-muted">planned</span>}
+            </button>
+          );
+        })}
+      </div>
+      {ask && (
+        <Confirm ask={ask} names={r.promised.join(" and ")} onYes={() => onYes(ask)} onNo={onNo} />
+      )}
+    </li>
+  );
+}
+
+/**
+ * Opens under the row that was tapped. It comes into view, and "yes" wakes up, only after a moment: the second half of a
+ * double tap must not answer a question nobody has read.
+ */
+function Confirm({ ask, names, onYes, onNo }: { ask: PackDo; names: string; onYes: () => void; onNo: () => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => {
+      box.current?.scrollIntoView({ block: "nearest" });
+      setReady(true);
+    }, 500);
+    return () => clearTimeout(t);
+  }, []);
+  return (
+    <div ref={box} role="group" aria-label="Confirm" className="scroll-mb-56 border-t-2 border-ink bg-sunken p-3">
+      <p className="text-sm font-bold">
+        {ask === "home" ? `You promised this to ${names}. They will be told it stays home.` : `${names} had a hold on it. That will be marked completed, as if they got the card.`}
+      </p>
+      <div className="mt-2 grid grid-cols-2 gap-2">
+        <Button variant="secondary" onClick={onNo}>{ask === "home" ? "Don’t leave it" : "Not yet"}</Button>
+        <Button variant={ask === "home" ? "danger" : "primary"} disabled={!ready} onClick={onYes}>{ask === "home" ? "Leave it home" : `Mark ${ask}`}</Button>
+      </div>
+    </div>
+  );
+}

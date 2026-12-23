@@ -1,0 +1,539 @@
+// The ask log: what people at a show search for, counted by person, including the questions no case can answer.
+//
+// What is kept: per show, the cleaned words (ask-text.ts), when, whether a card was there, and a one-way hash of a random
+// visit cookie and the show. No account, address or device, and the same visitor cannot be matched between two shows.
+// Nobody is ever shown a search until MIN_ASKERS different people made it.
+import { createHash } from "node:crypto";
+import { getDb } from "@/lib/db";
+import { showPhase, showToday, todayIso, type Clock } from "@/lib/format";
+import type { Card, CardLocation, Show, ShowCardStatus, Want } from "@/lib/types";
+import { askLabel, parseAsk, withoutPoliteWords } from "./ask-text";
+import { addCardsToCase, setLocation } from "./case";
+import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
+import { getRegistration } from "./vendors";
+import { getShow } from "./shows";
+import { LOCATIONS, assertOneOf, chunks, normalizeText, placeholders, tokenClauses, tokenize } from "./util";
+import { wantMatcher, type MatchableCard } from "./want-match";
+import { createWant, isVagueWant, setWantPaused, wantedCounts } from "./wants";
+
+/** A search is shown to nobody until this many different people have made it. */
+export const MIN_ASKERS = 3;
+/** Everything recorded at a show is deleted this long after its last day. */
+export const ASKS_KEPT_DAYS = 60;
+/** One visitor counts for at most this many questions at a show, and a show keeps at most this many in all. */
+export const MAX_ASKS_PER_VISIT = 60;
+export const MAX_ASKS_PER_SHOW = 20_000;
+/** "lugia", then "lugia neo genesis" within this time is one question getting more exact. */
+const REFINE_MS = 3 * 60_000;
+const PRUNE_EVERY_MS = 3600_000;
+const DAY_MS = 24 * 3600_000;
+
+// ---------------------------------------------------------------- recording
+
+/** At the show and still to be had. A card that is only listed ("not at the show") does not answer someone in the room. */
+const HERE = "sc.status IN ('available','reserved') AND sc.location <> 'off_site'";
+
+function isHere(showId: number, key: string): boolean {
+  const t = tokenClauses(key, "c");
+  return Boolean(
+    getDb()
+      .prepare(
+        `SELECT 1 FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id JOIN cards c ON c.id = sc.card_id
+         WHERE sv.show_id = ? AND ${HERE} AND ${t.sql.join(" AND ")} LIMIT 1`,
+      )
+      .get(showId, ...t.params),
+  );
+}
+
+const SAID: Record<string, string> = {
+  pokemon: "Pokemon", mtg: "Magic", yugioh: "Yu-Gi-Oh!", lorcana: "Lorcana", basketball: "Basketball", nba: "Basketball",
+  football: "Football", nfl: "Football", baseball: "Baseball", mlb: "Baseball", hockey: "Hockey", nhl: "Hockey", soccer: "Soccer",
+};
+
+/** Works out a category from the words and from cards in cases anywhere on ShowSwap (public ones only). "" when nothing says. */
+function guessCategory(raw: string, key: string): string {
+  const typed = tokenize(raw);
+  for (const t of typed) if (Object.hasOwn(SAID, t)) return SAID[t];
+  const tokens = key.split(" ").filter((t) => t.length > 3 && !isVagueWant(t)).sort((a, b) => b.length - a.length);
+  for (const text of [key, ...tokens.slice(0, 3)]) {
+    const t = tokenClauses(text, "c");
+    const hit = getDb()
+      .prepare(
+        `SELECT c.category AS category FROM cards c
+         WHERE c.category <> '' AND EXISTS (SELECT 1 FROM show_cards sc WHERE sc.card_id = c.id) AND ${t.sql.join(" AND ")}
+         GROUP BY c.category COLLATE NOCASE ORDER BY COUNT(*) DESC, c.category LIMIT 1`,
+      )
+      .get(...t.params) as { category: string } | undefined;
+    if (hit) return hit.category;
+  }
+  return "";
+}
+
+/** Every word of `a` starts a word of `b`: b is a, typed out further. */
+function refines(b: string, a: string): boolean {
+  const longer = b.split(" ");
+  return a.split(" ").every((w) => longer.some((x) => x.startsWith(w)));
+}
+
+let prunedAt = 0;
+/** Delete what was recorded at shows that ended more than ASKS_KEPT_DAYS ago. Returns how many rows went. */
+export function pruneAsks(at: Date = new Date()): number {
+  const before = todayIso(new Date(at.getTime() - ASKS_KEPT_DAYS * DAY_MS), "UTC");
+  return getDb().prepare("DELETE FROM show_asks WHERE show_id IN (SELECT id FROM shows WHERE ends_on < ?)").run(before).changes;
+}
+
+export interface AskInput {
+  showId: number;
+  /** The random value of the visit cookie. Only its hash is stored. */
+  visit: string;
+  q: string;
+  /** Who is signed in, if anyone. Used to leave the show's own organizer and vendors out; never stored. */
+  userId?: number;
+}
+
+/**
+ * Note that someone searched for a card at a show. Returns true when it counts as a question. Call it after the response
+ * (it never throws). The same person asking the same thing again changes nothing except whether it has an answer now.
+ */
+export function recordAsk({ showId, visit, q, userId }: AskInput, at: Date = new Date()): boolean {
+  try {
+    const ask = visit ? parseAsk(q) : null;
+    const show = ask && getShow(showId);
+    if (!ask || !show || showPhase(show, at) === "past") return false;
+    // Vendors look up their own cards all day. That is not demand.
+    if (userId !== undefined && (show.organizer_id === userId || getRegistration(userId, show.id))) return false;
+
+    const db = getDb();
+    const asker = createHash("sha256").update(`${visit}:${show.id}`).digest("hex").slice(0, 24);
+    const found = isHere(show.id, ask.key) ? 1 : 0;
+    const mine = db.prepare("SELECT key, found, asked_at FROM show_asks WHERE show_id = ? AND asker = ?").all(show.id, asker) as {
+      key: string; found: number; asked_at: string;
+    }[];
+    const remove = db.prepare("DELETE FROM show_asks WHERE show_id = ? AND key = ? AND asker = ?");
+    const recent = new Date(at.getTime() - REFINE_MS).toISOString();
+    let kept = mine.length;
+    for (const m of mine) {
+      if (m.key !== ask.key && m.asked_at >= recent && refines(ask.key, m.key)) {
+        remove.run(show.id, m.key, asker);
+        kept--;
+      }
+    }
+    const before = mine.find((m) => m.key === ask.key);
+    if (before) {
+      if (before.found !== found) db.prepare("UPDATE show_asks SET found = ? WHERE show_id = ? AND key = ? AND asker = ?").run(found, show.id, ask.key, asker);
+      return true;
+    }
+    if (kept >= MAX_ASKS_PER_VISIT) return false;
+    const { n } = db.prepare("SELECT COUNT(*) AS n FROM show_asks WHERE show_id = ?").get(show.id) as { n: number };
+    if (n >= MAX_ASKS_PER_SHOW) return false;
+    const known = db.prepare("SELECT category FROM show_asks WHERE show_id = ? AND key = ? LIMIT 1").get(show.id, ask.key) as { category: string } | undefined;
+    db.prepare("INSERT OR IGNORE INTO show_asks (show_id, key, asker, words, category, found, asked_at) VALUES (?, ?, ?, ?, ?, ?, ?)").run(
+      show.id, ask.key, asker, ask.words, known?.category || guessCategory(q, ask.key), found, at.toISOString(),
+    );
+    if (at.getTime() - prunedAt > PRUNE_EVERY_MS) {
+      prunedAt = at.getTime();
+      pruneAsks(at);
+    }
+    return true;
+  } catch (err) {
+    console.error("ask log failed", err);
+    return false;
+  }
+}
+
+// ---------------------------------------------------------------- reading
+
+interface AskRow { key: string; asker: string; words: string; category: string; found: number; asked_at: string }
+interface Question {
+  key: string;
+  tokens: string[];
+  label: string;
+  category: string;
+  /** Who asked, and which of them today. Never leaves this file: only the counts do. */
+  askers: Set<string>;
+  today: Set<string>;
+}
+
+function loadRows(showId: number): AskRow[] {
+  return getDb().prepare("SELECT key, asker, words, category, found, asked_at FROM show_asks WHERE show_id = ? ORDER BY asked_at").all(showId) as AskRow[];
+}
+
+/** The date at the show for an instant. Asked for every row, so answers are kept per ten minutes. */
+function dayAt(show: Show): (iso: string) => string {
+  const seen = new Map<string, string>();
+  return (iso) => {
+    const slot = iso.slice(0, 15);
+    let day = seen.get(slot);
+    if (!day) seen.set(slot, (day = showToday(show.timezone, iso)));
+    return day;
+  };
+}
+
+function questionsOf(show: Show, rows: AskRow[], at: Clock): Question[] {
+  const today = showToday(show.timezone, at);
+  const day = dayAt(show);
+  const byKey = new Map<string, Question & { typed: Map<string, number> }>();
+  for (const r of rows) {
+    let g = byKey.get(r.key);
+    if (!g) {
+      g = { key: r.key, tokens: r.key.split(" "), label: "", category: r.category, askers: new Set(), today: new Set(), typed: new Map() };
+      byKey.set(r.key, g);
+    }
+    g.askers.add(r.asker);
+    if (day(r.asked_at) === today) g.today.add(r.asker);
+    g.typed.set(r.words, (g.typed.get(r.words) ?? 0) + 1);
+  }
+  // The word order most people used.
+  return [...byKey.values()].map(({ typed, ...g }) => ({ ...g, label: askLabel([...typed].sort((a, b) => b[1] - a[1])[0][0]) }));
+}
+
+type SharedQuestion = Question & { also: string[] };
+
+/**
+ * The questions at least MIN_ASKERS people share, most asked first. Someone who asked for "lugia aquapolis crystal" also
+ * asked for "lugia aquapolis", so they count there too. Questions that are largely the same people putting it in other
+ * words ("connor mcdavid" and "mcdavid young guns") become one, with the other wordings in `also`; "young guns", which
+ * is asked about many players, stays its own.
+ */
+function shared(questions: readonly Question[]): SharedQuestion[] {
+  const byToken = new Map<string, Question[]>();
+  for (const g of questions) for (const t of g.tokens) byToken.set(t, [...(byToken.get(t) ?? []), g]);
+  const union = (gs: readonly Question[], of: "askers" | "today") => new Set(gs.flatMap((g) => [...g[of]]));
+  const rolled = questions
+    .map((g) => {
+      const rarest = g.tokens.map((t) => byToken.get(t)!).sort((a, b) => a.length - b.length)[0];
+      const parts = rarest.filter((n) => n === g || (n.tokens.length > g.tokens.length && g.tokens.every((t) => n.tokens.includes(t))));
+      return { g, parts, askers: union(parts, "askers") };
+    })
+    .filter((r) => r.askers.size >= MIN_ASKERS)
+    .sort((a, b) => b.askers.size - a.askers.size || a.g.tokens.length - b.g.tokens.length || a.g.label.localeCompare(b.g.label));
+  const leads: { g: Question; size: number; parts: Set<Question>; also: string[] }[] = [];
+  for (const r of rolled) {
+    // A wide question many people asked as it stands takes in its narrower ones; a set name nearly nobody typed alone does not.
+    const lead = leads.find((l) => (2 * l.g.askers.size >= l.size && r.parts.every((p) => l.parts.has(p))) || 2 * union(r.parts.filter((p) => l.parts.has(p)), "askers").size >= l.size);
+    if (lead) {
+      r.parts.forEach((p) => lead.parts.add(p));
+      lead.also.push(r.g.label);
+    } else leads.push({ g: r.g, size: r.askers.size, parts: new Set(r.parts), also: [] });
+  }
+  return leads
+    .map(({ g, parts, also }) => ({ ...g, askers: union([...parts], "askers"), today: union([...parts], "today"), also }))
+    .sort((a, b) => b.askers.size - a.askers.size || a.label.localeCompare(b.label));
+}
+
+export interface AskCount {
+  label: string;
+  /** Different people, at least MIN_ASKERS. */
+  people: number;
+  /** How many of them today, or 0 when that is fewer than MIN_ASKERS. */
+  today: number;
+  /** Other ways of putting it, each shared by MIN_ASKERS people too. */
+  also: string[];
+}
+const countOf = (label: string, askers: Set<string>, today: Set<string>, also: string[]): AskCount => ({
+  label, people: askers.size, today: today.size >= MIN_ASKERS ? today.size : 0, also,
+});
+
+/** wantMatcher for a question instead of a want. */
+function askMatcher<C extends MatchableCard>(cards: readonly C[]): (key: string) => C[] {
+  const find = wantMatcher(cards);
+  return (query) => find({ user_id: 0, query, form: "any", min_grade: null });
+}
+
+type OwnCard = Card & { text: string };
+interface CaseRow extends MatchableCard { show_card_id: number; card_id: number; location: CardLocation; status: ShowCardStatus }
+
+export interface HomeCard {
+  card: Card;
+  /** Set when the card is in this vendor's case, listed as not at the show. */
+  show_card_id: number | null;
+  /** People whose want list this matches: they get an alert when it goes in the case. */
+  waiting: number;
+}
+export interface VendorAsks {
+  phase: "upcoming" | "live" | "past";
+  /** Different people who asked anything at the show. */
+  people: number;
+  /** Nobody has it at the show, and this vendor does, elsewhere. */
+  canAnswer: (AskCount & { cards: HomeCard[] })[];
+  /** Nobody has it at the show, this vendor included. `gone`: someone had one and it was sold or traded. */
+  missing: (AskCount & { gone: boolean })[];
+  /** In this vendor's case. `behind`: every one of theirs that answers it is behind the case. `only`: no other case has one. */
+  have: (AskCount & { behind: boolean; only: boolean; cards: { card: Card; show_card_id: number; location: CardLocation }[] })[];
+}
+
+/** What the room asks for, next to what this vendor owns. Vendors at the show only. */
+export function vendorAsks(userId: number, showId: number, at: Clock = new Date()): VendorAsks {
+  const show = getShow(showId);
+  if (!show) throw new NotFoundError("Show not found");
+  if (!getRegistration(userId, showId)) throw new NotAllowedError("Join this show as a vendor to see what people ask for");
+  const phase = showPhase(show, at);
+  const rows = loadRows(showId);
+  const out: VendorAsks = { phase, people: new Set(rows.map((r) => r.asker)).size, canAnswer: [], missing: [], have: [] };
+  if (out.people < MIN_ASKERS) return out;
+  const questions = questionsOf(show, rows, at);
+
+  const db = getDb();
+  const inCases = db
+    .prepare(
+      `SELECT sc.id AS show_card_id, sc.location AS location, sc.status AS status, c.id AS card_id, c.owner_id AS owner_id,
+              c.grader AS grader, c.grade AS grade, t.text AS text
+       FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id JOIN cards c ON c.id = sc.card_id JOIN card_search t ON t.card_id = c.id
+       WHERE sv.show_id = ? ORDER BY sc.id`,
+    )
+    .all(showId) as CaseRow[];
+  const open = (c: CaseRow) => c.status === "available" || c.status === "reserved";
+  const here = askMatcher(inCases.filter((c) => open(c) && c.location !== "off_site"));
+  const sold = askMatcher(inCases.filter((c) => !open(c)));
+  const mineInCase = new Map(inCases.filter((c) => c.owner_id === userId).map((c) => [c.card_id, c]));
+  const own = db
+    .prepare(
+      `SELECT c.*, t.text AS text FROM cards c JOIN card_search t ON t.card_id = c.id
+       WHERE c.owner_id = ? AND NOT (c.quantity <= 1 AND EXISTS (SELECT 1 FROM show_cards g WHERE g.card_id = c.id AND g.status IN ('sold','traded')))
+       ORDER BY c.name COLLATE NOCASE, c.id`,
+    )
+    .all(userId) as OwnCard[];
+  const ownById = new Map(own.map((c) => [c.id, c]));
+  const away = askMatcher(own.filter((c) => {
+    const entry = mineInCase.get(c.id);
+    return !entry || (open(entry) && entry.location === "off_site");
+  }));
+
+  const nobody: Question[] = [];
+  const mine: Question[] = [];
+  const byCard = new Map<number, Question[]>();
+  const answers = new Map<string, CaseRow[]>();
+  for (const g of questions) {
+    const found = here(g.key);
+    if (found.length) {
+      if (found.some((c) => c.owner_id === userId)) {
+        mine.push(g);
+        answers.set(g.key, found);
+      }
+      continue;
+    }
+    const got = away(g.key);
+    if (!got.length) nobody.push(g);
+    for (const c of got) byCard.set(c.id, [...(byCard.get(c.id) ?? []), g]);
+  }
+
+  // Counted per card and not per wording: three people can each ask in their own words for the one card in your binder.
+  const groups = new Map<string, { asks: Question[]; cards: number[] }>();
+  for (const [id, asks] of byCard) {
+    const same = asks.map((g) => g.key).join("|");
+    const group = groups.get(same);
+    if (group) group.cards.push(id);
+    else groups.set(same, { asks, cards: [id] });
+  }
+  const waiting = phase === "past" ? {} : wantedCounts(userId, showId, [...byCard.keys()], at);
+  for (const { asks, cards } of groups.values()) {
+    const askers = new Set(asks.flatMap((g) => [...g.askers]));
+    if (askers.size < MIN_ASKERS) continue;
+    const card = ownById.get(cards[0])!;
+    out.canAnswer.push({
+      ...countOf([card.name, card.set_name].filter(Boolean).join(" "), askers, new Set(asks.flatMap((g) => [...g.today])),
+        asks.filter((g) => g.askers.size >= MIN_ASKERS).sort((a, b) => b.askers.size - a.askers.size).map((g) => g.label)),
+      cards: cards.map((id) => ({ card: strip(ownById.get(id)!), show_card_id: mineInCase.get(id)?.show_card_id ?? null, waiting: waiting[id] ?? 0 })),
+    });
+  }
+  out.canAnswer.sort((a, b) => b.people - a.people || a.label.localeCompare(b.label));
+  out.missing = shared(nobody).map((g) => ({ ...countOf(g.label, g.askers, g.today, g.also), gone: sold(g.key).length > 0 }));
+  out.have = shared(mine)
+    .map((g) => {
+      const found = answers.get(g.key)!;
+      const cards = found.filter((c) => c.owner_id === userId);
+      return {
+        ...countOf(g.label, g.askers, g.today, g.also),
+        behind: cards.every((c) => c.location === "behind_case"),
+        only: cards.length === found.length,
+        cards: cards.flatMap((c) => {
+          const card = ownById.get(c.card_id);
+          return card ? [{ card: strip(card), show_card_id: c.show_card_id, location: c.location }] : [];
+        }),
+      };
+    })
+    .sort((a, b) => Number(b.behind) - Number(a.behind) || b.people - a.people);
+  return out;
+}
+
+function strip({ text: _text, ...card }: OwnCard): Card {
+  void _text;
+  return card;
+}
+
+/**
+ * Answer a question with one of your cards: into the case, or, when it is there as "not at the show", to where it is now.
+ * Returns how many people had asked to be told; they have an alert by then (alertWants).
+ */
+export function answerAsk(userId: number, showId: number, cardId: number, location: CardLocation): { told: number } {
+  assertOneOf(location, LOCATIONS, "location");
+  const show = getShow(showId);
+  if (!show) throw new NotFoundError("Show not found");
+  if (showPhase(show) === "past") throw new ValidationError("This show is over");
+  const entry = getDb()
+    .prepare("SELECT sc.id FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE sv.show_id = ? AND sv.user_id = ? AND sc.card_id = ?")
+    .get(showId, userId, cardId) as { id: number } | undefined;
+  if (entry) setLocation(userId, entry.id, location);
+  else if (addCardsToCase(userId, showId, [cardId], location).skippedSold) {
+    throw new ValidationError("You already sold or traded that card at another show");
+  }
+  return { told: wantedCounts(userId, showId, [cardId])[cardId] ?? 0 };
+}
+
+// ---------------------------------------------------------------- "Tell me if one turns up"
+
+/** What "Tell me" puts on the want list for this search. */
+const wantText = (q: string) => withoutPoliteWords(q.replace(/\s+/g, " ").trim());
+
+/** The active want that already covers this search here (or at any show, for showId null), if there is one. */
+export function watchedAsk(userId: number, q: string, showId: number | null, paused = false): Want | null {
+  const text = normalizeText(wantText(q));
+  const wants = getDb().prepare("SELECT * FROM wants WHERE user_id = ? AND form = 'any' AND paused = ? ORDER BY id").all(userId, paused ? 1 : 0) as Want[];
+  return wants.find((w) => normalizeText(w.query) === text && (w.show_id === null || w.show_id === showId)) ?? null;
+}
+
+/** One tap on an empty result: a want list entry, which already alerts when a vendor adds a match. Tapping twice is fine. */
+export function tellMe(userId: number, q: string, showId: number | null): Want {
+  const have = watchedAsk(userId, q, showId);
+  if (have) return have;
+  const paused = watchedAsk(userId, q, showId, true);
+  if (paused) return setWantPaused(userId, paused.id, false);
+  return createWant(userId, { query: wantText(q), show_id: showId });
+}
+
+// ---------------------------------------------------------------- the organizer's view
+
+/** Asked and found are questions: one person asking one thing. */
+export interface AskTally { label: string; asked: number; found: number }
+export interface OrganizerAsks {
+  phase: "upcoming" | "live" | "past";
+  people: number;
+  asked: number;
+  found: number;
+  /** Most asked first; questions with no known category last, under "Other". */
+  categories: AskTally[];
+  /** `hour`: one bar per hour at the show; `day`: per day. `today`: only today's questions. No gaps between bars. */
+  times: { unit: "hour" | "day"; today: boolean; bars: AskTally[] };
+  missing: (AskCount & { category: string })[];
+  /** Vendors not signed up here whose public cases at other shows hold what this room misses. */
+  recruits: { vendor: string; show_vendor_id: number; show_slug: string; show_name: string; people: number; labels: string[] }[];
+}
+
+const MAX_BARS = 31;
+/** Shows further back than this say little about what a vendor still has. */
+const RECRUIT_DAYS = 365;
+
+function tallyTimes(show: Show, rows: AskRow[], at: Clock): OrganizerAsks["times"] {
+  const day = dayAt(show);
+  const now = showToday(show.timezone, at);
+  const todays = showPhase(show, at) === "live" ? rows.filter((r) => day(r.asked_at) === now) : [];
+  const today = todays.length > 0;
+  const use = today ? todays : rows;
+  if (!use.length) return { unit: "hour", today, bars: [] };
+  const HOUR = 3600_000;
+  const first = Date.parse(use[0].asked_at);
+  const last = Date.parse(use[use.length - 1].asked_at);
+  const bars = new Map<string, AskTally>();
+  if (last - first < 24 * HOUR) {
+    const name = new Intl.DateTimeFormat("en-US", { hour: "numeric", timeZone: show.timezone });
+    const slot = (ms: number) => String(Math.floor(ms / HOUR));
+    for (let h = Math.floor(first / HOUR); h <= Math.floor(last / HOUR); h++) bars.set(String(h), { label: name.format(h * HOUR).replace(/\s/g, " "), asked: 0, found: 0 });
+    for (const r of use) add(bars.get(slot(Date.parse(r.asked_at))), r);
+    return { unit: "hour", today, bars: [...bars.values()] };
+  }
+  const name = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+  const end = Date.parse(day(use[use.length - 1].asked_at));
+  for (let d = Math.max(Date.parse(day(use[0].asked_at)), end - (MAX_BARS - 1) * DAY_MS); d <= end; d += DAY_MS) {
+    bars.set(new Date(d).toISOString().slice(0, 10), { label: name.format(d), asked: 0, found: 0 });
+  }
+  for (const r of use) add(bars.get(day(r.asked_at)), r);
+  return { unit: "day", today, bars: [...bars.values()] };
+}
+
+function add(t: AskTally | undefined, r: AskRow): void {
+  if (!t) return;
+  t.asked++;
+  t.found += r.found;
+}
+
+/** What the room asked for and how much of it was there. The show's organizer only. */
+export function organizerAsks(userId: number, showId: number, at: Clock = new Date()): OrganizerAsks {
+  const show = getShow(showId);
+  if (!show) throw new NotFoundError("Show not found");
+  if (show.organizer_id !== userId) throw new NotAllowedError("Only the organizer can see what the room asks for");
+  const rows = loadRows(showId);
+
+  const byCategory = new Map<string, AskTally>();
+  for (const r of rows) {
+    const k = normalizeText(r.category);
+    if (!byCategory.has(k)) byCategory.set(k, { label: r.category || "Other", asked: 0, found: 0 });
+    add(byCategory.get(k), r);
+  }
+  const db = getDb();
+  const here = askMatcher(
+    db
+      .prepare(
+        `SELECT c.id AS card_id, c.owner_id AS owner_id, c.grader AS grader, c.grade AS grade, t.text AS text
+         FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id JOIN cards c ON c.id = sc.card_id JOIN card_search t ON t.card_id = c.id
+         WHERE sv.show_id = ? AND ${HERE}`,
+      )
+      .all(showId) as MatchableCard[],
+  );
+  const missing = shared(questionsOf(show, rows, at).filter((g) => !here(g.key).length));
+  return {
+    phase: showPhase(show, at),
+    people: new Set(rows.map((r) => r.asker)).size,
+    asked: rows.length,
+    found: rows.reduce((n, r) => n + r.found, 0),
+    categories: [...byCategory].sort(([a, x], [b, y]) => Number(!a) - Number(!b) || y.asked - x.asked || x.label.localeCompare(y.label)).map(([, t]) => t),
+    times: tallyTimes(show, rows, at),
+    missing: missing.map((g) => ({ ...countOf(g.label, g.askers, g.today, g.also), category: g.category })),
+    recruits: missing.length ? recruits(show, missing, at) : [],
+  };
+}
+
+function recruits(show: Show, missing: Question[], at: Clock): OrganizerAsks["recruits"] {
+  type Elsewhere = MatchableCard & { show_vendor_id: number };
+  const since = new Date(Date.parse(showToday(show.timezone, at)) - RECRUIT_DAYS * DAY_MS).toISOString().slice(0, 10);
+  const db = getDb();
+  const cards = db
+    .prepare(
+      `SELECT sv.id AS show_vendor_id, c.owner_id AS owner_id, c.grader AS grader, c.grade AS grade, t.text AS text
+       FROM shows s JOIN show_vendors sv ON sv.show_id = s.id JOIN show_cards sc ON sc.show_vendor_id = sv.id
+       JOIN cards c ON c.id = sc.card_id JOIN card_search t ON t.card_id = c.id
+       WHERE s.id <> ? AND s.ends_on >= ? AND sc.status IN ('available','reserved') AND c.intent <> 'pc'
+         AND sv.user_id NOT IN (SELECT user_id FROM show_vendors WHERE show_id = ?)
+       ORDER BY s.starts_on DESC, sc.id LIMIT 20000`,
+    )
+    .all(show.id, since, show.id) as Elsewhere[];
+  const find = askMatcher(cards);
+  const byVendor = new Map<number, { case: number; asks: Question[] }>();
+  for (const g of missing) {
+    const seen = new Set<number>();
+    for (const c of find(g.key)) {
+      if (seen.has(c.owner_id)) continue;
+      seen.add(c.owner_id);
+      const v = byVendor.get(c.owner_id) ?? { case: c.show_vendor_id, asks: [] };
+      v.asks.push(g);
+      byVendor.set(c.owner_id, v);
+    }
+  }
+  const top = [...byVendor.values()]
+    .map((v) => ({ ...v, people: new Set(v.asks.flatMap((g) => [...g.askers])).size }))
+    .sort((a, b) => b.people - a.people || a.case - b.case)
+    .slice(0, 5);
+  const names = new Map<number, { vendor: string; show_slug: string; show_name: string }>();
+  for (const part of chunks(top.map((v) => v.case))) {
+    const found = db
+      .prepare(
+        `SELECT sv.id AS id, u.name AS vendor, s.slug AS show_slug, s.name AS show_name
+         FROM show_vendors sv JOIN users u ON u.id = sv.user_id JOIN shows s ON s.id = sv.show_id WHERE sv.id IN (${placeholders(part.length)})`,
+      )
+      .all(...part) as { id: number; vendor: string; show_slug: string; show_name: string }[];
+    for (const { id, ...n } of found) names.set(id, n);
+  }
+  return top.flatMap((v) => {
+    const n = names.get(v.case);
+    return n ? [{ ...n, show_vendor_id: v.case, people: v.people, labels: v.asks.map((g) => g.label) }] : [];
+  });
+}

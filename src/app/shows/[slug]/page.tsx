@@ -1,16 +1,19 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { AskBeacon } from "@/components/asks/AskBeacon";
+import { TellMe } from "@/components/asks/TellMe";
 import { LOCATION_SHORT } from "@/components/badges";
 import { CardTile } from "@/components/CardTile";
 import { plural } from "@/components/format";
 import { SearchForm } from "@/components/SearchForm";
 import { PhasePill } from "@/components/ShowCard";
 import { VendorCard } from "@/components/VendorCard";
+import { WalkButton } from "@/components/walk/WalkButton";
 import { Button, EmptyState, Panel } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
 import {
-  INTENTS, LOCATIONS, VALUE_SORTS, getRegistration, getShowBySlug, getShowMap, listShowCategories, listVendors, searchShowPage, type ValueSort,
+  INTENTS, LOCATIONS, VALUE_SORTS, getRegistration, getShowBySlug, getShowMap, listShowCategories, listVendors, searchShowPage, walkOverview, type ValueSort,
 } from "@/lib/data";
 import { formatDateRange, showPhase } from "@/lib/format";
 import type { CardLocation, Intent } from "@/lib/types";
@@ -76,6 +79,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
   if (page !== wanted) found = searchShowPage(show.id, { ...filters, limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE }, sort);
   const { entries, values } = found;
   const vendors = searching ? [] : listVendors(show.id);
+  const walk = user && phase !== "past" ? walkOverview(user.id, show.id) : null;
   // Check the sources for these cards after the page has gone out. Values that are still fresh are skipped.
   refreshPricesLater(entries.map((e) => e.id));
 
@@ -136,6 +140,9 @@ export default async function ShowPage({ params, searchParams }: Props) {
             booth={e.booth}
             href={`${base}/cards/${e.show_card_id}`}
             className="flex-1"
+            actions={walk && searching && e.location !== "off_site" && e.status !== "sold" && e.status !== "traded" && e.vendor_id !== user?.id && (
+              <WalkButton showCardId={e.show_card_id} name={e.name} slug={show.slug} on={walk.cards[e.show_card_id]} />
+            )}
           />
         </li>
       ))}
@@ -156,6 +163,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
 
   return (
     <>
+      {phase !== "past" && <AskBeacon showId={show.id} q={q} />}
       <section className="felt">
         <div className="page-x py-6 md:py-10">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -187,11 +195,19 @@ export default async function ShowPage({ params, searchParams }: Props) {
               <Link href={`${base}/map`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">See the floor map</Link>
             </p>
           )}
+          {phase !== "past" && (
+            <p className="mt-3">
+              <Link href={`${base}/walk`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">
+                {walk?.booths ? `Your walk: ${plural(walk.booths, "booth")}` : "Walk my list"}
+              </Link>
+            </p>
+          )}
           {isOrganizer && (
             <p className="mt-3 flex flex-wrap items-center gap-x-5">
               <span>You run this show:</span>
               <Link href={`${base}/edit`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">edit the details</Link>
               <Link href={`${base}/edit/map`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">lay out the floor map</Link>
+              <Link href={`${base}/edit/asks`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">see what people ask for</Link>
               <Link href={`${base}/sign`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">print an entrance sign</Link>
             </p>
           )}
@@ -217,18 +233,25 @@ export default async function ShowPage({ params, searchParams }: Props) {
                   action={
                     <>
                       {filtered && q && <Button href={href({ category: "", intent: "", location: "" })}>Search without filters</Button>}
-                      {q && <Button href={`/wants?q=${encodeURIComponent(q)}`} variant={filtered ? "secondary" : "primary"}>Add to my wants</Button>}
+                      {q && !filtered && phase !== "past" && <TellMe q={q} user={user} showId={show.id} here={href({})} />}
                       {q && <Button href={`/search?q=${encodeURIComponent(q)}`} variant="secondary">Search other shows</Button>}
                       <Button href={base} variant="secondary">See every vendor</Button>
                     </>
                   }
                 >
                   {q
-                    ? "Try fewer words, or just the name. Not every vendor lists every card, so it’s still worth asking at the table. Put it on your want list to get an alert when a vendor adds one."
+                    ? "Try fewer words, or just the name. Not every vendor lists every card, so it’s still worth asking at the table."
                     : "Take a filter off to see more cards."}
                 </EmptyState>
               ) : (
                 <>
+                  {/* Available cards come first, so a first card that is gone means they all are. */}
+                  {q && !filtered && !sort && phase !== "past" && page === 1 && (entries[0].status === "sold" || entries[0].status === "traded") && (
+                    <Panel className="mb-5 flex flex-wrap items-center justify-between gap-3">
+                      <p className="font-bold">{total === 1 ? "This one is gone." : "These are all gone."}</p>
+                      <TellMe q={q} user={user} showId={show.id} here={href({})} />
+                    </Panel>
+                  )}
                   <SearchMap showId={show.id} slug={show.slug} filters={filters} />
                   {range && <p className="mb-3 text-sm text-muted tabular-nums">Showing {range}{total.toLocaleString("en-US")}</p>}
                   {grid}

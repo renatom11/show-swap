@@ -57,6 +57,28 @@ pages under `src/app/trades`). Proposals, counter-offers and answers live in the
 private: the vendor sees only the cards put into a proposal. Accepting makes ordinary confirmed reservations, and "Trade
 done" marks the vendor's cards traded. There is no money field: any difference is settled at the table.
 
+## The ask log
+
+Searches at a show are counted by person (`src/lib/data/asks.ts`): the browser reports a search once its results have been
+on screen (`AskBeacon`, `POST /api/asks`), so searching never waits for it. Vendors see at `/my-shows/<slug>/asks` what
+nobody has, next to what they own; the organizer sees the totals at `/shows/<slug>/edit/asks`. No account is stored with a
+search, nobody sees one until `MIN_ASKERS` (3) different people made it, and all of it goes 60 days after the show.
+
+## Bring it, and the packing list
+
+On a card that is not at the show, "Bring it, I'll come see it" is a light promise, not a hold (`src/lib/data/bring.ts`).
+The vendor sees who is coming and when, everyone else a count. `/my-shows/<slug>/pack` (`pack.ts`) ranks the vendor's cards
+by agreed trades and holds, people on their way, hold requests and want lists; a tick sets the card's location and answers
+whoever asked. Any other change of location or status answers them too (`settleBring`). Ticks wait in the browser until
+there is signal. `?way=home` is the same list for packing up.
+
+## Walk my list
+
+`/shows/<slug>/walk` gives a signed-in person one route past every booth that matters to them: want list matches, open
+reservations, agreed trades and cards added with "Add to my walk". Stops are worked out on every request
+(`src/lib/data/walk.ts`); only what the person did is stored. `src/lib/route` holds the pathfinding, the turn-by-turn
+wording and the reading of free-text arrival times ("Saturday around 2"). A time that is not plain is shown, not used.
+
 ## Importing
 
 None of the platforms offers an API for reading a user's collection, so

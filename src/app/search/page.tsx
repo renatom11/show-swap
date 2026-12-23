@@ -1,11 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { AskBeacon } from "@/components/asks/AskBeacon";
+import { TellMe } from "@/components/asks/TellMe";
 import { CardTile } from "@/components/CardTile";
 import { plural } from "@/components/format";
 import { ROUTES } from "@/components/routes";
 import { SearchForm } from "@/components/SearchForm";
 import { PhasePill, ShowCard } from "@/components/ShowCard";
 import { Button, EmptyState, PageHeader } from "@/components/ui";
+import { getCurrentUser } from "@/lib/auth";
 import { listShows, marketValues, searchAllShows, type GlobalCaseEntry } from "@/lib/data";
 import { formatDateRange, showPhase, nowIso } from "@/lib/format";
 import { one } from "../_lib/form";
@@ -37,10 +40,12 @@ export default async function SearchPage({ searchParams }: Props) {
     if (g) g.push(r);
     else groups.set(r.show_id, [r]);
   }
+  const user = q && !results.length ? await getCurrentUser() : null;
   const shows = q && results.length ? [] : listShows({ upcoming: true, today });
 
   return (
     <div className="page">
+      <AskBeacon q={q} />
       <PageHeader title="Is this card at a show?" subtitle="Search every case at every show that’s open now or coming up." />
       <SearchForm
         key={q}
@@ -109,11 +114,11 @@ export default async function SearchPage({ searchParams }: Props) {
       {q && results.length === 0 && (
         <EmptyState className="mt-6" title={`No one has listed “${q}” at an upcoming show`} action={
             <>
-              <Button href={`${ROUTES.wants}?q=${encodeURIComponent(q)}`}>Add to my wants</Button>
+              <TellMe q={q} user={user} showId={null} here={`${ROUTES.search}?q=${encodeURIComponent(q)}`} />
               <Button href={ROUTES.shows} variant="secondary">Browse shows</Button>
             </>
           }>
-          Try fewer words, or just the name. Or put it on your want list, and we’ll alert you when a vendor adds it to a case.
+          Try fewer words, or just the name.
         </EmptyState>
       )}
 

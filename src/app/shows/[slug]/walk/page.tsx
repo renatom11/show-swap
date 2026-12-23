@@ -1,0 +1,306 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { ActionForm } from "@/app/cards/_components/ActionForm";
+import { AutoRefresh } from "@/app/inbox/_components/AutoRefresh";
+import { BoothTag } from "@/components/BoothTag";
+import { CardFace } from "@/components/CardFace";
+import { cx } from "@/components/cx";
+import { formatDateRange, plural } from "@/components/format";
+import { ROUTES } from "@/components/routes";
+import { Button, EmptyState, Notice, Panel, SubmitButton } from "@/components/ui";
+import { getCurrentUser } from "@/lib/auth";
+import { getShowBySlug, getWalk, type Walk, type WalkItem, type WalkStop } from "@/lib/data";
+import type { Show } from "@/lib/types";
+import { dismissGoneAction, restartWalkAction, walkStopAction } from "./actions";
+import { RememberWalk, ScrollToStop } from "./RememberWalk";
+import { WalkMap } from "./WalkMap";
+
+type Props = { params: Promise<{ slug: string }> };
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const show = getShowBySlug((await params).slug);
+  return { title: show ? `Your walk at ${show.name}` : "Show not found" };
+}
+
+/** Cards listed at one booth before "more". */
+const LISTED = 6;
+const link = "font-bold underline decoration-2 underline-offset-4";
+
+export default async function WalkPage({ params }: Props) {
+  const show = getShowBySlug((await params).slug);
+  if (!show) notFound();
+  const base = `/shows/${show.slug}`;
+  const user = await getCurrentUser();
+  const top = (
+    <p className="mb-1">
+      <Link href={base} className={cx("inline-flex min-h-11 items-center", link)}><span aria-hidden="true" className="mr-1.5">←</span>{show.name}</Link>
+    </p>
+  );
+
+  if (!user) {
+    return (
+      <div className="page max-w-2xl!">
+        {top}
+        <h1 className="type-display text-3xl md:text-4xl">Walk my list</h1>
+        <p className="mt-3 text-lg">
+          One route past every booth that matters to you: the cards on your want list, what you reserved, the trades you agreed and anything you add on the way.
+        </p>
+        <p className="mt-3 text-muted">It tells you which way to walk, what to ask for at each table and which of your own cards to bring. When something sells, the route changes with it.</p>
+        <div className="mt-6 flex flex-wrap gap-3">
+          <Button href={`${ROUTES.signIn}?next=${encodeURIComponent(`${base}/walk`)}`} size="lg">Sign in to see your route</Button>
+          <Button href={ROUTES.signUp} variant="secondary" size="lg">Create an account</Button>
+        </div>
+      </div>
+    );
+  }
+
+  const walk = getWalk(user.id, show.id);
+  const { phase, stops, done, gone } = walk;
+  if (phase === "past") {
+    return (
+      <div className="page max-w-2xl!">
+        {top}
+        <h1 className="sr-only">Your walk</h1>
+        <EmptyState title="This show is over" action={<Button href={ROUTES.shows}>Find the next one</Button>}>There is nothing left to walk to.</EmptyState>
+      </div>
+    );
+  }
+  const live = phase === "live";
+  const [current, ...later] = stops;
+  // Before the first step it is a packing list; after that it is only a reminder.
+  const packing = !live || (!done.length && !walk.here);
+  const carry = walk.bring.length > 0 && <Carry bring={walk.bring} packing={packing} folded={packing && live} />;
+  const onMap = stops.filter((s) => s.on_map);
+
+  return (
+    <div className="page">
+      {top}
+      <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h1 className="type-display text-3xl md:text-4xl">Your walk</h1>
+        {current && (
+          <p className="type-number text-xl" aria-live="polite">
+            {live ? `Stop ${current.number} of ${walk.total}` : `${plural(walk.total, "booth")}, ${formatDateRange(walk.day, walk.day)}`}
+            <span className="sr-only">: {current.booth && `booth ${current.booth}, `}{current.vendor_name}</span>
+          </p>
+        )}
+      </div>
+      {gone.length > 0 && (
+        <Notice className="mb-4">
+          <ul className="space-y-1">{gone.map((g) => <li key={g.show_card_id} className="wrap-anywhere">{g.text}</li>)}</ul>
+          <ActionForm action={dismissGoneAction.bind(null, show.id, gone.map((g) => g.show_card_id))}>
+            <button type="submit" className="min-h-11 underline decoration-2 underline-offset-4">Got it</button>
+          </ActionForm>
+        </Notice>
+      )}
+      {!live && current && (
+        <Notice className="mb-4">This is your route as it stands. It keeps up as vendors fill their cases, and it starts when the doors open.</Notice>
+      )}
+
+      {!current ? (
+        done.length > 0 ? (
+          <Panel>
+            <h2 className="type-title text-2xl">That is everything on your list</h2>
+            <p className="mt-1 text-muted">{plural(done.length, "booth")} done. A new match or a confirmed hold brings a stop back here.</p>
+            <div className="mt-4 flex flex-wrap gap-3">
+              <Button href={base}>Search the show</Button>
+              <Button href={ROUTES.wants} variant="secondary">Your want list</Button>
+            </div>
+          </Panel>
+        ) : (
+          <EmptyState title="Nothing to walk to yet" action={<><Button href={ROUTES.wants}>Write a want list</Button><Button href={base} variant="secondary">Search the show</Button></>}>
+            Put the cards you are hunting on your want list and every booth that has one lands here. You can also reserve a card, or tap “Add to my walk” when you search.
+          </EmptyState>
+        )
+      ) : (
+        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:items-start lg:gap-6">
+          <div className="min-w-0 space-y-5 lg:col-start-1">
+            {packing && carry}
+            <CurrentStop key={current.show_vendor_id} stop={current} show={show} live={live} canSkip={stops.length > 1} />
+          </div>
+          {walk.map && onMap.length > 0 && (
+            <section aria-label="Map" className="min-w-0 lg:sticky lg:top-20 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+              <WalkMap
+                showId={show.id} map={walk.map} start={walk.start} live={live}
+                stops={onMap.map((s) => ({ number: s.number, booth: s.booth, path: s.path }))} done={done.map((d) => d.booth)}
+              />
+            </section>
+          )}
+          <div className="min-w-0 space-y-5 lg:col-start-1">
+            {later.length > 0 && <Later stops={later} more={walk.more} base={base} />}
+            {!packing && carry}
+          </div>
+        </div>
+      )}
+
+      <Rest walk={walk} show={show} live={live} />
+      <RememberWalk showId={show.id} cards={stops.flatMap((s) => s.items.map((i) => i.key)).sort().join()} />
+      {current && live && <ScrollToStop stop={current.show_vendor_id} />}
+      <AutoRefresh everyMs={15_000} />
+    </div>
+  );
+}
+
+function CurrentStop({ stop, show, live, canSkip }: { stop: WalkStop; show: Show; live: boolean; canSkip: boolean }) {
+  const act = walkStopAction.bind(null, show.id, stop.show_vendor_id);
+  const bring = [...new Set(stop.items.filter((i) => i.reason === "trade").flatMap((i) => i.bring))];
+  return (
+    <section id="current-stop" aria-labelledby="stop-title" className="scroll-mt-18 rounded-xl border-2 border-line-strong bg-surface shadow-case">
+      <div className="felt rounded-t-[0.6rem] p-4 md:p-5">
+        <div className="flex items-center gap-4">
+          <span className="flex min-w-20 shrink-0 flex-col items-center rounded-lg bg-[#ffe23d] px-3 py-2.5 text-[#171500]">
+            <span className="text-sm leading-none font-bold">Booth</span>
+            <span className={cx("type-number mt-1 leading-none wrap-anywhere", stop.booth.length > 5 ? "text-2xl" : "text-5xl")}>{stop.booth || "TBA"}</span>
+          </span>
+          <div className="min-w-0">
+            <p className="text-sm font-bold text-on-felt-muted">{!live ? "First stop" : stop.skipped ? "You put this one off" : "Go to"}</p>
+            <h2 id="stop-title" className="type-title text-2xl wrap-anywhere">
+              <Link href={`/shows/${show.slug}/vendors/${stop.show_vendor_id}`} className="underline-offset-4 hover:underline">{stop.vendor_name}</Link>
+            </h2>
+          </div>
+        </div>
+        {stop.directions.length > 0 && (
+          <ol className="mt-4 space-y-1.5 text-lg leading-snug font-semibold">
+            {stop.directions.map((d) => <li key={d}>{d}</li>)}
+          </ol>
+        )}
+      </div>
+      {stop.timing && <p className={cx("px-4 py-2.5 font-bold md:px-5", stop.due ? "bg-reserved-bg text-reserved-fg" : "bg-sunken")}>{stop.timing}</p>}
+      {bring.length > 0 && <p className="bg-trade-bg px-4 py-2.5 font-bold text-trade-fg md:px-5">Have ready: {bring.join(", ")}</p>}
+      <div className="p-4 md:p-5">
+        <h3 className="sr-only">What to ask for</h3>
+        <ul className="space-y-4">{stop.items.slice(0, LISTED).map((i) => <Item key={i.key} item={i} timed={Boolean(stop.timing)} />)}</ul>
+        {stop.items.length > LISTED && (
+          <details className="mt-3">
+            <summary className="flex min-h-11 w-fit items-center font-bold underline decoration-2 underline-offset-4">{stop.items.length - LISTED} more at this booth</summary>
+            <ul className="mt-2 space-y-4">{stop.items.slice(LISTED).map((i) => <Item key={i.key} item={i} timed={Boolean(stop.timing)} />)}</ul>
+          </details>
+        )}
+      </div>
+      {live && (
+        <ActionForm action={act} className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-10 rounded-b-[0.6rem] border-t border-line bg-surface p-3 md:bottom-0 md:p-4">
+          <div className="flex items-center gap-2">
+            <SubmitButton name="op" value="done" size="lg" className="min-w-0 flex-1 px-3!" pendingLabel="Finding the next one…">{canSkip ? "Done here, next stop" : "Done here"}</SubmitButton>
+            {canSkip && <SubmitButton name="op" value="skip" variant="ghost" size="lg" className="shrink-0 px-3! text-base!">Skip for now</SubmitButton>}
+          </div>
+        </ActionForm>
+      )}
+    </section>
+  );
+}
+
+function Item({ item, timed }: { item: WalkItem; timed: boolean }) {
+  return (
+    <li className="flex gap-3">
+      <div className="w-13 shrink-0"><CardFace card={item.cards[0]} compact /></div>
+      <div className="min-w-0">
+        <p className="type-title text-base wrap-anywhere"><Link href={item.href} className="underline-offset-4 hover:underline">{item.title}</Link></p>
+        <p className="mt-0.5 leading-snug">{item.ask}</p>
+        {item.eta && !timed && <p className="mt-0.5 text-sm text-muted">When you said you would come: “{item.eta}”</p>}
+      </div>
+    </li>
+  );
+}
+
+function Later({ stops, more, base }: { stops: WalkStop[]; more: number; base: string }) {
+  return (
+    <section aria-labelledby="later-title">
+      <h2 id="later-title" className="type-title mb-2 text-xl">After that</h2>
+      <ol className="divide-y divide-line rounded-xl border border-line bg-surface">
+        {stops.map((s) => (
+          <li key={s.show_vendor_id} className="flex gap-3 px-4 py-3">
+            <span className="type-number grid size-8 shrink-0 place-items-center rounded-full bg-[#171500] text-lg text-[#ffe23d] ring-1 ring-line-strong">{s.number}</span>
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <BoothTag booth={s.booth} />
+                <Link href={`${base}/vendors/${s.show_vendor_id}`} className="min-w-0 font-bold wrap-anywhere underline-offset-4 hover:underline">{s.vendor_name}</Link>
+                {s.skipped && <span className="text-sm text-muted">Put off</span>}
+              </div>
+              <ul className="mt-1 text-sm">
+                {s.items.slice(0, 3).map((i) => <li key={i.key} className="line-clamp-2 wrap-anywhere">{i.title}</li>)}
+                {s.items.length > 3 && <li className="text-muted">and {s.items.length - 3} more</li>}
+              </ul>
+              {s.timing && <p className="mt-1 text-sm font-bold">{s.timing}</p>}
+              {!s.on_map && s.directions.map((d) => <p key={d} className="mt-1 text-sm text-muted">{d}</p>)}
+            </div>
+          </li>
+        ))}
+      </ol>
+      {more > 0 && <p className="mt-2 text-sm text-muted">{plural(more, "more booth")} on your list. They come in as you finish these.</p>}
+    </section>
+  );
+}
+
+/** `folded`: one line with the names, so that on a phone the first stop stays in sight. */
+function Carry({ bring, packing, folded }: { bring: Walk["bring"]; packing: boolean; folded: boolean }) {
+  const cards = (
+    <ul className="space-y-2">
+        {bring.map((b) => (
+          <li key={b.name} className="leading-snug wrap-anywhere">
+            <span className="font-bold">Your {b.name}</span>{" "}
+            <span className="text-muted">
+              {b.sure ? "for the trade you agreed with" : "in case you settle the trade with"} {b.vendor_name}{b.booth && `, ${b.booth}`}
+            </span>
+          </li>
+        ))}
+      </ul>
+  );
+  if (!folded) return <Panel as="section" title={packing ? "Pack these before you go" : "Cards to have on you"}>{cards}</Panel>;
+  return (
+    <details className="group rounded-xl border border-line bg-surface">
+      <summary className="flex min-h-12 items-center gap-3 px-4 py-2 leading-snug">
+        <span className="min-w-0 flex-1 wrap-anywhere"><span className="font-bold">Pack before you go:</span> {bring.map((b) => b.name).join(", ")}</span>
+        <span className="shrink-0 text-sm font-bold underline underline-offset-4 group-open:hidden">Why</span>
+      </summary>
+      <div className="border-t border-line p-4">{cards}</div>
+    </details>
+  );
+}
+
+/** What is behind them, and what is not for today. */
+function Rest({ walk, show, live }: { walk: Walk; show: Show; live: boolean }) {
+  const { done, aside } = walk;
+  if (!done.length && !aside.length) return null;
+  return (
+    <div className="mt-8 grid gap-6 lg:grid-cols-2">
+      {done.length > 0 && (
+        <section aria-labelledby="done-title">
+          <h2 id="done-title" className="type-title mb-2 text-xl">Done</h2>
+          <ul className="divide-y divide-line rounded-xl border border-line bg-surface">
+            {done.map((d) => (
+              <li key={d.show_vendor_id} className="flex items-center gap-3 px-4 py-2">
+                <div className="min-w-0 flex-1">
+                  <p className="flex flex-wrap items-center gap-x-2 gap-y-1"><BoothTag booth={d.booth} /><span className="min-w-0 font-bold wrap-anywhere">{d.vendor_name}</span></p>
+                  <p className="mt-1 line-clamp-2 text-sm text-muted wrap-anywhere">{d.cards.join(", ")}</p>
+                </div>
+                {live && (
+                  <ActionForm action={walkStopAction.bind(null, show.id, d.show_vendor_id)} className="shrink-0">
+                    <SubmitButton name="op" value="reopen" variant="ghost" size="sm" className="-mr-3">Put back<span className="sr-only"> booth {d.booth}, {d.vendor_name}</span></SubmitButton>
+                  </ActionForm>
+                )}
+              </li>
+            ))}
+          </ul>
+          {live && (
+            <ActionForm action={restartWalkAction.bind(null, show.id)} className="mt-1">
+              <SubmitButton variant="ghost" size="sm" className="-ml-3">Start the walk again</SubmitButton>
+            </ActionForm>
+          )}
+        </section>
+      )}
+      {aside.length > 0 && (
+        <section aria-labelledby="aside-title">
+          <h2 id="aside-title" className="type-title mb-2 text-xl">Not on this route</h2>
+          <ul className="divide-y divide-line rounded-xl border border-line bg-surface">
+            {aside.map((a) => (
+              <li key={a.key} className="px-4 py-3">
+                <Link href={a.href} className={cx("wrap-anywhere", link)}>{a.title}</Link>
+                <p className="mt-0.5 text-sm text-muted">{a.text}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </div>
+  );
+}

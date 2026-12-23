@@ -43,6 +43,10 @@ export default async function EditShowPage({ params }: Props) {
           cancelHref={`/shows/${show.slug}`}
         />
       </Panel>
+      <Panel title="What people ask for" className="mt-6">
+        <p className="mb-4 text-muted">Every card search at your show: what the room is after, what nobody brought, and which vendors could fill the gap next time.</p>
+        <Button href={`/shows/${show.slug}/edit/asks`} variant="secondary">See what people ask for</Button>
+      </Panel>
       <Panel title="Floor map and entrance sign" className="mt-6">
         <p className="mb-4 text-muted">Lay out the hall so attendees can find a booth, and print a poster for the door that opens the show’s card search.</p>
         <div className="flex flex-wrap gap-3">

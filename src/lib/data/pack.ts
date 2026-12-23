@@ -1,0 +1,401 @@
+// The packing list: what goes in the car for one show, and afterwards what goes back home.
+// Ranked by what people are waiting for, not by name or value. show_cards.location stays the one truth about where a card
+// is, so a tick here goes through setLocation / setStatus / addCardsToCase and the public case follows.
+import { getDb } from "@/lib/db";
+import { cardTitle, nowIso, showPhase, showToday, type Clock, type ShowPhase } from "@/lib/format";
+import type { Card, CardLocation, CaseEntry, Show, ShowCardStatus } from "@/lib/types";
+import { answerBring, bringVisitors, settleBring, tellLatest, visitText, type BringVisitor } from "./bring";
+import { addCardsToCase, getCase, setLocation, setStatus } from "./case";
+import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
+import { marketValues, type MarketValue } from "./market";
+import { getShow } from "./shows";
+import { chunks, placeholders, tx } from "./util";
+import { getRegistration } from "./vendors";
+import { activeWantsFor, wantMatcher, type MatchableCard } from "./want-match";
+
+/** todo: not decided. packed: in the box. home: staying home. */
+export type PackState = "todo" | "packed" | "home";
+/** must: a promise breaks without it. asked: somebody is waiting to see it. rest: nobody asked. */
+export type PackGroup = "must" | "asked" | "rest";
+
+export type PackCard = Pick<
+  Card, "name" | "category" | "set_name" | "card_number" | "year" | "variant" | "condition" | "grader" | "grade" | "image_url" | "intent"
+> & { card_id: number; value: MarketValue | null };
+
+export interface PackItem extends PackCard {
+  show_card_id: number;
+  location: CardLocation;
+  status: ShowCardStatus;
+  state: PackState;
+  group: PackGroup;
+  /** Why it is here, strongest first, in plain words. */
+  reasons: string[];
+  /** Who has a hold or an agreed trade on it: leaving it home or selling it breaks that. */
+  promised: string[];
+  /** People still expected who asked for it, and how many of them have no answer yet. */
+  askers: number;
+  waiting: number;
+  /** Packing up: back in the box. */
+  back: boolean;
+  /** Packing up: an agreed trade that nobody marked done. */
+  open_trade: boolean;
+}
+/** A card of yours that is not in the case, though people at this show are hunting it. */
+export interface PackSuggestion extends PackCard { reasons: string[]; people: number }
+
+export interface PackList {
+  show: Show;
+  phase: ShowPhase;
+  show_vendor_id: number;
+  /** Cards still to be had, in packing order. */
+  items: PackItem[];
+  suggestions: PackSuggestion[];
+  /** Sold and traded cards: nothing to pack, nothing to take home. */
+  sold: number;
+  traded: number;
+  /** When this was read (server clock). A tick saved later than this is newer than the list. */
+  read_at: string;
+}
+
+interface Mark { show_card_id: number; decision: "" | "packed" | "home"; back_day: string; prev_location: "" | CardLocation; marked_at: string; device: string; device_clock: number }
+
+const SUGGESTIONS = 12;
+// How much one person counts. Somebody on their way beats a request to hold, which beats a want list that may be a year old.
+const WEIGHT = { visit: 10, pending: 6, want: 2 };
+
+function registration(userId: number, showId: number) {
+  const show = getShow(showId);
+  if (!show) throw new NotFoundError("Show not found");
+  const reg = getRegistration(userId, showId);
+  if (!reg) throw new NotAllowedError("You are not a vendor at this show");
+  return { show, reg };
+}
+
+function marksOf(showVendorId: number): Map<number, Mark> {
+  const rows = getDb()
+    .prepare("SELECT m.* FROM pack_marks m JOIN show_cards sc ON sc.id = m.show_card_id WHERE sc.show_vendor_id = ?")
+    .all(showVendorId) as Mark[];
+  return new Map(rows.map((m) => [m.show_card_id, m]));
+}
+
+/** Friday's "back in the box" does not count on Saturday: the card came out again. After the last day it stays. */
+function isBack(m: Mark | undefined, show: Show, today: string): boolean {
+  return Boolean(m?.back_day) && (m!.back_day === today || m!.back_day >= show.ends_on);
+}
+
+interface Hold { show_card_id: number; person: number; name: string; eta: string; status: "pending" | "confirmed"; updated_at: string; trade: number }
+/** Open reservations in this case, each with whether an agreed trade stands behind it. */
+function openHolds(showVendorId: number): Map<number, Hold[]> {
+  const rows = getDb()
+    .prepare(
+      `SELECT r.show_card_id, r.requester_id AS person, u.name AS name, r.eta AS eta, r.status AS status, r.updated_at AS updated_at,
+              EXISTS (SELECT 1 FROM trade_cards tc JOIN trades t ON t.id = tc.trade_id
+                      WHERE tc.show_card_id = r.show_card_id AND tc.side = 'vendor' AND t.status = 'accepted' AND t.attendee_id = r.requester_id) AS trade
+       FROM reservations r JOIN show_cards sc ON sc.id = r.show_card_id JOIN users u ON u.id = r.requester_id
+       WHERE sc.show_vendor_id = ? AND r.status IN ('pending','confirmed') ORDER BY r.id`,
+    )
+    .all(showVendorId) as Hold[];
+  const out = new Map<number, Hold[]>();
+  for (const r of rows) out.set(r.show_card_id, [...(out.get(r.show_card_id) ?? []), r]);
+  return out;
+}
+
+/** Card id -> the people (user ids) whose want lists match it. For the vendor's eyes only as a number. */
+function hunters(userId: number, show: Show, phase: ShowPhase): Map<number, Set<number>> {
+  const out = new Map<number, Set<number>>();
+  const wants = phase === "past" ? [] : activeWantsFor(userId, show.id);
+  if (!wants.length) return out;
+  const cards = getDb()
+    .prepare(
+      `SELECT c.id AS card_id, c.owner_id AS owner_id, c.grader AS grader, c.grade AS grade, t.text AS text
+       FROM cards c JOIN card_search t ON t.card_id = c.id WHERE c.owner_id = ?`,
+    )
+    .all(userId) as (MatchableCard & { card_id: number })[];
+  const find = wantMatcher(cards);
+  for (const w of wants) for (const c of find(w)) out.set(c.card_id, (out.get(c.card_id) ?? new Set()).add(w.user_id));
+  return out;
+}
+
+const said = (eta: string) => (eta ? ` (“${eta}”)` : "");
+const fields = (c: Card): PackCard => ({
+  card_id: c.id, name: c.name, category: c.category, set_name: c.set_name, card_number: c.card_number, year: c.year, variant: c.variant,
+  condition: c.condition, grader: c.grader, grade: c.grade, image_url: c.image_url, intent: c.intent, value: null,
+});
+
+interface Demand { group: PackGroup; reasons: string[]; promised: string[]; score: number; soonest: string; waiting: number; trade: boolean }
+/** One person counts once per card, by the strongest thing they did. */
+function demandFor(e: CaseEntry, holds: readonly Hold[], visitors: readonly BringVisitor[], wanting: ReadonlySet<number>): Demand {
+  const seen = new Set<number>();
+  const reasons: string[] = [];
+  const promised: string[] = [];
+  let score = 0;
+  for (const h of holds.filter((x) => x.status === "confirmed").sort((a, b) => b.trade - a.trade)) {
+    seen.add(h.person);
+    promised.push(h.name);
+    reasons.push(h.trade ? `Agreed trade with ${h.name}` : `Held for ${h.name}${said(h.eta)}`);
+  }
+  const reservedByHand = e.status === "reserved" && !promised.length;
+  if (reservedByHand) reasons.push("You marked it reserved");
+  const coming = visitors.filter((v) => !seen.has(v.user_id));
+  for (const v of coming) seen.add(v.user_id);
+  coming.slice(0, 2).forEach((v) => {
+    const when = visitText(v);
+    reasons.push(when ? `${v.name} is coming ${when} to see it` : `${v.name} is coming to see it`);
+  });
+  if (coming.length > 2) reasons.push(`${coming.length - 2} more ${coming.length === 3 ? "is" : "are"} coming to see it`);
+  const asking = holds.filter((h) => h.status === "pending" && !seen.has(h.person));
+  for (const h of asking) {
+    seen.add(h.person);
+    reasons.push(`${h.name} asked you to hold it${said(h.eta)}`);
+  }
+  const lists = [...wanting].filter((id) => !seen.has(id)).length;
+  if (lists) reasons.push(`${lists} want ${lists === 1 ? "list matches" : "lists match"}`);
+  score += coming.length * WEIGHT.visit + asking.length * WEIGHT.pending + lists * WEIGHT.want;
+  const first = visitors.find((v) => v.visit_day);
+  return {
+    group: promised.length || reservedByHand ? "must" : score ? "asked" : "rest",
+    reasons, promised, score,
+    soonest: first ? `${first.visit_day} ${first.visit_time || "99"}` : "9",
+    waiting: visitors.filter((v) => v.status === "waiting").length,
+    trade: holds.some((h) => h.trade && h.status === "confirmed"),
+  };
+}
+
+const GROUP_ORDER: Record<PackGroup, number> = { must: 0, asked: 1, rest: 2 };
+
+/** Vendor only. Everything the packing page shows, both directions. */
+export function packList(userId: number, showId: number, at?: Clock): PackList {
+  const read_at = nowIso();
+  const { show, reg } = registration(userId, showId);
+  const phase = showPhase(show, at);
+  const today = showToday(show.timezone, at);
+  const all = getCase(reg.id);
+  const holds = openHolds(reg.id);
+  const visitors = phase === "past" ? new Map<number, BringVisitor[]>() : bringVisitors(reg.id, today);
+  const wanted = hunters(userId, show, phase);
+  const marks = marksOf(reg.id);
+
+  const rows = all
+    .filter((e) => e.status === "available" || e.status === "reserved")
+    .map((e) => {
+      const mine = holds.get(e.show_card_id) ?? [];
+      const d = demandFor(e, mine, visitors.get(e.show_card_id) ?? [], wanted.get(e.id) ?? new Set());
+      const m = marks.get(e.show_card_id);
+      const back = isBack(m, show, today);
+      // "Leave it home" stands until somebody new is counting on the card.
+      const newPromise = d.waiting > 0 || mine.some((h) => h.status === "confirmed" && h.updated_at > (m?.marked_at ?? ""));
+      let state: PackState = "todo";
+      if (m?.decision === "packed" && e.location !== "off_site") state = "packed";
+      else if (e.location === "off_site" && (back || (m?.decision === "home" && !newPromise) || (m?.decision !== "home" && d.group === "rest"))) state = "home";
+      const item: PackItem = {
+        ...fields(e), show_card_id: e.show_card_id, location: e.location, status: e.status, state, group: d.group, reasons: d.reasons,
+        promised: d.promised, askers: visitors.get(e.show_card_id)?.length ?? 0, waiting: d.waiting, back, open_trade: d.trade,
+      };
+      return { item, d };
+    });
+
+  const inCase = new Set(all.map((e) => e.id));
+  const missing = [...wanted].filter(([id]) => !inCase.has(id)).sort((a, b) => b[1].size - a[1].size || a[0] - b[0]);
+  const offered = phase === "past" ? [] : sellable(userId, missing.map(([id]) => id));
+  const values = marketValues([...rows.map((r) => r.item.card_id), ...offered.map((c) => c.id)]);
+  for (const { item } of rows) item.value = values[item.card_id] ?? null;
+  const worth = (v: MarketValue | null) => v?.cents ?? -1;
+
+  rows.sort(
+    (a, b) =>
+      GROUP_ORDER[a.d.group] - GROUP_ORDER[b.d.group] || Number(b.d.trade) - Number(a.d.trade) || b.d.score - a.d.score ||
+      a.d.soonest.localeCompare(b.d.soonest) || worth(b.item.value) - worth(a.item.value) || a.item.name.localeCompare(b.item.name) || a.item.show_card_id - b.item.show_card_id,
+  );
+  const suggestions = offered
+    .map((c): PackSuggestion => {
+      const people = wanted.get(c.id)!.size;
+      return { ...fields(c), value: values[c.id] ?? null, people, reasons: [`${people} ${people === 1 ? "person is" : "people are"} hunting it`] };
+    })
+    .sort((a, b) => b.people - a.people || worth(b.value) - worth(a.value) || a.card_id - b.card_id)
+    .slice(0, SUGGESTIONS);
+
+  return {
+    show, phase, show_vendor_id: reg.id, items: rows.map((r) => r.item), suggestions,
+    sold: all.filter((e) => e.status === "sold").length, traded: all.filter((e) => e.status === "traded").length, read_at,
+  };
+}
+
+/** Of these cards, the ones worth suggesting: yours, not personal collection, and not already sold at another show. */
+function sellable(userId: number, cardIds: readonly number[]): Card[] {
+  return chunks(cardIds).flatMap(
+    (part) =>
+      getDb()
+        .prepare(
+          `SELECT c.* FROM cards c WHERE c.owner_id = ? AND c.intent <> 'pc' AND c.id IN (${placeholders(part.length)})
+           AND NOT (c.quantity <= 1 AND EXISTS (SELECT 1 FROM show_cards sc WHERE sc.card_id = c.id AND sc.status IN ('sold','traded')))`,
+        )
+        .all(userId, ...part) as Card[],
+  );
+}
+
+/** For the button on the case page. */
+export interface PackProgress { packed: number; total: number; promisesLeft: number; waiting: number }
+export function packProgress(list: Pick<PackList, "items">): PackProgress {
+  const open = list.items.filter((i) => i.state !== "home");
+  return {
+    packed: open.filter((i) => i.state === "packed").length,
+    total: open.length,
+    promisesLeft: open.filter((i) => i.state === "todo" && i.group === "must").length,
+    waiting: open.filter((i) => i.state === "todo").reduce((n, i) => n + i.waiting, 0),
+  };
+}
+
+// ---- Ticks ----
+
+/**
+ * floor / behind: in the box, and where it will be at the booth. home: leaving it home. undo: not decided after all.
+ * back / unback: packing up, in the box or not. sold / traded: it is not on the table because it went. unsold: a mis-tap.
+ */
+export const PACK_DOES = ["floor", "behind", "home", "undo", "back", "unback", "sold", "traded", "unsold"] as const;
+export type PackDo = (typeof PACK_DOES)[number];
+
+export interface PackTick {
+  /** The card (not the case entry), so a card that is not in the case yet can be ticked too. */
+  cardId: number;
+  do: PackDo;
+  /** A random id the browser keeps, and its own clock at the tap: puts taps from one phone in the right order. */
+  device: string;
+  clock: number;
+  /** How long ago the tap was, for a phone that was offline. */
+  ageMs: number;
+}
+/** stale: somebody ticked it later on another device, and that stands. */
+export interface PackResult { cardId: number; outcome: "saved" | "stale" | "failed"; message: string }
+
+const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+
+function applyTick(userId: number, show: Show, showVendorId: number, tick: PackTick, at?: Clock): PackResult {
+  const db = getDb();
+  const phase = showPhase(show, at);
+  const today = showToday(show.timezone, at);
+  const done = (outcome: PackResult["outcome"], message = ""): PackResult => ({ cardId: tick.cardId, outcome, message });
+  const find = () =>
+    db.prepare("SELECT id, location, status FROM show_cards WHERE show_vendor_id = ? AND card_id = ?").get(showVendorId, tick.cardId) as
+      | { id: number; location: CardLocation; status: ShowCardStatus }
+      | undefined;
+  const packing = tick.do === "floor" || tick.do === "behind" || tick.do === "home" || tick.do === "undo";
+  if (packing && phase === "past") throw new ValidationError("This show has ended");
+  const to: CardLocation = tick.do === "floor" ? "on_floor" : tick.do === "behind" ? "behind_case" : "off_site";
+
+  let sc = find();
+  if (!sc) {
+    // The tap being undone may never have arrived.
+    if (tick.do === "undo") return done("saved");
+    if (tick.do !== "floor" && tick.do !== "behind") throw new NotFoundError("That card is not in your case any more");
+    const r = addCardsToCase(userId, show.id, [tick.cardId], to);
+    if (r.skippedSold) throw new ValidationError("You already sold or traded that card at another show");
+    sc = find()!;
+  }
+  const m = db.prepare("SELECT * FROM pack_marks WHERE show_card_id = ?").get(sc.id) as Mark | undefined;
+  const tapped = new Date(Date.now() - Math.min(Math.max(tick.ageMs, 0), MAX_AGE_MS)).toISOString();
+  if (m && (m.device === tick.device ? m.device_clock > tick.clock : m.marked_at > tapped)) return done("stale", "Changed on another device since. That later tick stands.");
+
+  const isGone = sc.status === "sold" || sc.status === "traded";
+  if (isGone && tick.do !== "sold" && tick.do !== "traded" && tick.do !== "unsold") throw new ValidationError(`That card has been ${sc.status}`);
+  let decision = m?.decision ?? "";
+  let backDay = m?.back_day ?? "";
+  let prev: Mark["prev_location"] = m?.prev_location || sc.location;
+
+  switch (tick.do) {
+    case "floor":
+    case "behind":
+      decision = "packed";
+      backDay = "";
+      if (sc.location !== to) setLocation(userId, sc.id, to);
+      else settleBring([sc.id]);
+      tellHolders(show, sc.id, true);
+      break;
+    case "home":
+      decision = "home";
+      backDay = "";
+      if (sc.location !== "off_site") setLocation(userId, sc.id, "off_site");
+      answerBring(sc.id, "staying", at);
+      tellHolders(show, sc.id, false);
+      break;
+    case "undo": {
+      const home = decision === "home";
+      const was = prev;
+      decision = "";
+      backDay = "";
+      prev = "";
+      if (was === "off_site") answerBring(sc.id, "waiting", at);
+      if (sc.location !== was) setLocation(userId, sc.id, was);
+      if (home) tellHolders(show, sc.id, true);
+      break;
+    }
+    case "back":
+      if (!backDay) prev = sc.location;
+      backDay = today;
+      // On the last day the public case should stop sending people to an empty table. Nobody is told "staying home": they had the show.
+      if (phase === "live" && today === show.ends_on && sc.location !== "off_site") {
+        db.prepare("UPDATE bring_requests SET status = 'closed' WHERE show_card_id = ? AND status = 'coming'").run(sc.id);
+        setLocation(userId, sc.id, "off_site");
+      }
+      break;
+    case "unback":
+      if (backDay && phase === "live" && sc.location === "off_site" && prev && prev !== "off_site") {
+        // It never left, so this is not setLocation's "it has arrived": nobody needs an alert about a mis-tap.
+        db.prepare("UPDATE bring_requests SET status = 'coming' WHERE show_card_id = ? AND status = 'closed'").run(sc.id);
+        db.prepare("UPDATE show_cards SET location = ?, updated_at = ? WHERE id = ?").run(prev, nowIso(), sc.id);
+      }
+      backDay = "";
+      break;
+    case "sold":
+    case "traded":
+      if (sc.status !== tick.do) setStatus(userId, sc.id, tick.do);
+      break;
+    case "unsold":
+      if (isGone) setStatus(userId, sc.id, "available");
+      break;
+  }
+  db.prepare(
+    `INSERT INTO pack_marks (show_card_id, decision, back_day, prev_location, marked_at, device, device_clock) VALUES (?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT (show_card_id) DO UPDATE SET decision = excluded.decision, back_day = excluded.back_day, prev_location = excluded.prev_location,
+       marked_at = excluded.marked_at, device = excluded.device, device_clock = excluded.device_clock`,
+  ).run(sc.id, decision, backDay, prev, tapped, tick.device, tick.clock);
+  return done("saved");
+}
+
+/** Someone with a confirmed hold hears when their card stays home, and when that changes. Their hold itself stands. */
+function tellHolders(show: Show, showCardId: number, coming: boolean): void {
+  const rows = getDb()
+    .prepare(
+      `SELECT r.id AS hold, r.requester_id AS person, v.name AS vendor, c.* FROM reservations r JOIN show_cards sc ON sc.id = r.show_card_id
+       JOIN show_vendors sv ON sv.id = sc.show_vendor_id JOIN users v ON v.id = sv.user_id JOIN cards c ON c.id = sc.card_id
+       WHERE r.show_card_id = ? AND r.status = 'confirmed'`,
+    )
+    .all(showCardId) as (Card & { hold: number; person: number; vendor: string })[];
+  for (const r of rows) {
+    tellLatest(
+      r.person, `hold-home:${r.hold}`,
+      coming
+        ? `${r.vendor} is bringing ${cardTitle(r)} to ${show.name} after all. It is still held for you.`
+        : `${r.vendor} is leaving ${cardTitle(r)} at home, not bringing it to ${show.name}. You had it reserved, so message them before you make the trip.`,
+      `/shows/${show.slug}/cards/${showCardId}`,
+      { onlyIfTold: coming },
+    );
+  }
+}
+
+/**
+ * Vendor only. Apply a batch of ticks in order. Each stands alone: one that cannot be done does not stop the rest.
+ * Safe to send twice: the same tick again changes nothing and alerts nobody.
+ */
+export function applyPackTicks(userId: number, showId: number, ticks: readonly PackTick[], at?: Clock): PackResult[] {
+  const { show, reg } = registration(userId, showId);
+  return ticks.map((tick) => {
+    try {
+      return tx(() => applyTick(userId, show, reg.id, tick, at));
+    } catch (err) {
+      if (err instanceof ValidationError || err instanceof NotAllowedError || err instanceof NotFoundError) {
+        return { cardId: tick.cardId, outcome: "failed", message: err.message };
+      }
+      throw err;
+    }
+  });
+}

@@ -11,6 +11,9 @@ import {
   createShow, createUser, createWant, setWantPaused, declineReservation, getCase, getOrCreateThread, registerForShow, requestReservation, saveImport, saveShowMap,
   sendMessage, todayIso,
   acceptTrade, counterTrade, proposeTrade,
+  addToWalk,
+  recordAsk, tellMe,
+  applyPackTicks, requestBring,
 } from "@/lib/data";
 
 /** Both demo shows are in Michigan; their dates are days in this zone, whatever zone the machine running the seed is in. */
@@ -68,6 +71,7 @@ const VINTAGE: Row[] = [
   ["Ancient Mew", "Movie Promo", "", 2000, "Holo", "NM", 50, "for_sale", F],
   ["Booster Pack", "Fossil", "", 1999, "1st Edition Sealed (Lapras art)", "NM", 900, "for_sale", B],
   ["Trainer Deck B", "Base Set", "", 1999, "Sealed", "NM", 1700, "for_trade", "-"],
+  ["Lugia", "Aquapolis", "149/147", 2003, "Crystal Holo", "PSA 8", 2600, "pc", "-"],
 ];
 
 /** The attendee's own collection. None of it is in a case. */
@@ -184,6 +188,54 @@ const GRIDIRON: Row[] = [
   ["Tarik Skubal", "Topps Chrome", "165", 2021, "Rookie Refractor", "NM", 0, "for_sale", "-"],
 ];
 
+/** A vendor who has only signed up for the later show, with what the live show's crowd asks for in vain. */
+const NORTH: Row[] = [
+  ["Connor McDavid", "Upper Deck Young Guns", "201", 2015, "Rookie", "PSA 10", 1500, "for_sale"],
+  ["Connor Bedard", "Upper Deck Young Guns", "451", 2023, "Rookie", "PSA 10", 480, "for_sale"],
+  ["Sidney Crosby", "Upper Deck Young Guns", "201", 2005, "Rookie", "PSA 9", 1900, "sale_or_trade"],
+  ["Steve Yzerman", "O-Pee-Chee", "67", 1984, "Rookie", "PSA 8", 320, "for_sale"],
+  ["Wayne Gretzky", "O-Pee-Chee", "18", 1979, "Rookie", "PSA 5", 2900, "pc"],
+  ["Moritz Seider", "Upper Deck Young Guns", "207", 2021, "Rookie", "NM", 35, "for_trade"],
+];
+
+/**
+ * What the crowd at the live show has searched for this morning: how many people, and the ways they put it. Recorded the way
+ * a real search is, so groups, categories and answers are worked out and not made up here.
+ */
+const ASKS: [people: number, ...wordings: string[]][] = [
+  [11, "lugia aquapolis", "Aquapolis Lugia", "crystal lugia aquapolis"],
+  [14, "connor mcdavid young guns", "mcdavid young guns", "Connor McDavid"],
+  [9, "connor bedard young guns", "Bedard young guns"],
+  [6, "steve yzerman rookie", "yzerman rookie"],
+  [8, "luffy manga", "luffy manga rare"],
+  [5, "pikachu illustrator"],
+  [4, "rayquaza gold star", "gold star rayquaza"],
+  [4, "tarik skubal", "skubal"],
+  [4, "espeon vmax alt", "espeon vmax"],
+  [5, "snorlax jungle"],
+  [8, "shining gyarados", "shining gyarados neo revelation"],
+  [13, "Charizard base", "base charizard", "CHARIZARD Base Set"],
+  [7, "umbreon vmax", "umbreon vmax evolving skies"],
+  [10, "cade cunningham", "cade cunningham prizm"],
+  [6, "kobe bryant topps chrome", "kobe topps chrome"],
+  [6, "wembanyama prizm", "victor wembanyama"],
+  [4, "barry sanders score", "barry sanders rookie"],
+  [3, "espeon neo discovery"],
+  [2, "black lotus alpha"],
+  [1, "dark magician girl"],
+];
+
+function seedAsks(showId: number): void {
+  let person = 0;
+  for (const [people, ...wordings] of ASKS) {
+    for (let i = 0; i < people; i++, person++) {
+      // Over the last six hours, busiest in the middle.
+      const minutes = 5 + ((person * 97) % 180) + ((person * 53) % 180);
+      recordAsk({ showId, visit: `demo-${person}`, q: wordings[i % wordings.length] }, new Date(Date.now() - minutes * 60_000));
+    }
+  }
+}
+
 const GRADERS = new Set(["PSA", "BGS", "CGC", "SGC"]);
 function categoryFor(source: CardSource, row: Row): string {
   if (source === "collectr" || source === "rarecandy") return "Pokemon";
@@ -280,7 +332,7 @@ const ORGANIZER_EMAIL = `organizer${DEMO_EMAIL_DOMAIN}`;
 export function seedDemo(password: () => string): void {
   const db = getDb();
   db.transaction(() => {
-    for (const t of ["trades", "notifications", "wants", "messages", "threads", "reservations", "show_cards", "show_vendors", "list_cards", "lists", "cards", "shows", "sessions", "users"]) {
+    for (const t of ["show_asks", "trades", "notifications", "wants", "messages", "threads", "reservations", "show_cards", "show_vendors", "list_cards", "lists", "cards", "shows", "sessions", "users"]) {
       db.prepare(`DELETE FROM ${t}`).run();
     }
 
@@ -308,6 +360,8 @@ export function seedDemo(password: () => string): void {
       starts_on: day(UPCOMING_SHOW.start), ends_on: day(UPCOMING_SHOW.end), timezone: SHOW_TIMEZONE,
       description: "Two days, 200 vendors. Vendors are posting their cases early, so reserve what you want to see before you arrive.",
     });
+
+    const north = mk("north@showswap.test", "Blue Line Cards", "Hockey, from O-Pee-Chee to Young Guns.");
 
     // Want lists come before the cases are filled, so filling them sends the alerts the way it does for real.
     createWant(fan.id, { query: "michael jordan fleer", form: "graded" });
@@ -355,6 +409,15 @@ export function seedDemo(password: () => string): void {
         addCardsToCase(v.user.id, upcoming.id, cardIds.filter((_, i) => v.rows[i][8] === O), O);
       }
     });
+
+    const northCards = saveImport(north.id, "generic", NORTH.map((r, i) => ({ ...toImported("generic", r, i), category: "Hockey" }))).cardIds;
+    registerForShow(north.id, upcoming.id, "D02", north.bio);
+    addCardsToCase(north.id, upcoming.id, northCards, F);
+
+    // Once the cases are full, so each search finds what it would really find. Two people asked to be told.
+    seedAsks(live.id);
+    tellMe(fan.id, "lugia aquapolis", live.id);
+    tellMe(vendors[1].user.id, "aquapolis lugia", live.id);
 
     // Alerts from the live show's cases have been read; the ones from the upcoming show are new.
     db.prepare("UPDATE notifications SET read_at = created_at WHERE dedupe_key LIKE ?").run(`%:show:${live.id}:%`);
@@ -420,7 +483,34 @@ export function seedDemo(password: () => string): void {
     });
     const agreed = proposeTrade(fan.id, { attendeeCards: [moonbreon], vendorCards: [id("1:Magikarp:Illustration Rare")], note: "Pack fresh, straight to a sleeve." });
     acceptTrade(modern.id, agreed.id);
+    // The attendee's walk is worked out from all of the above. These were added while browsing.
+    addToWalk(fan.id, lugia);
+    addToWalk(fan.id, id("3:Barry Sanders:Rookie"));
     proposeTrade(fan.id, { attendeeCards: [feraligatr], vendorCards: [id("2:Victor Wembanyama:Refractor")], note: "Moving out of Neo and into rookies." });
+
+    // The later show's packing lists: people ask for cards that stay at home, one vendor has started packing.
+    const bringing = (vendorId: number, name: string, variant: string) => {
+      const row = db
+        .prepare(
+          `SELECT sc.id AS id, c.id AS card FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id JOIN cards c ON c.id = sc.card_id
+           WHERE sv.show_id = ? AND sv.user_id = ? AND c.name = ? AND c.variant = ? ORDER BY c.id`,
+        )
+        .get(upcoming.id, vendorId, name, variant) as { id: number; card: number };
+      return row;
+    };
+    const [firstDay, secondDay] = [day(UPCOMING_SHOW.start), day(UPCOMING_SHOW.end)];
+    const rayquaza = bringing(vintage.id, "Rayquaza", "Gold Star");
+    requestBring(gridiron.id, rayquaza.id);
+    requestBring(modern.id, rayquaza.id, { day: secondDay, time: "11:00" });
+    requestBring(fan.id, rayquaza.id, { day: firstDay, time: "14:00" });
+    requestBring(hoops.id, bringing(vintage.id, "Crystal Charizard", "Crystal Holo").id, { day: firstDay });
+    confirmReservation(vintage.id, requestReservation(fan.id, bringing(vintage.id, "Gengar", "Holo 1st Edition").id, "First stop of the day.", "Right when doors open").id);
+    const pack = (vendorId: number, what: "floor" | "behind" | "home", cards: number[]) =>
+      applyPackTicks(vendorId, upcoming.id, cards.map((cardId, i) => ({ cardId, do: what, device: "seed", clock: i + 1, ageMs: 0 })));
+    pack(vintage.id, "floor", [bringing(vintage.id, "Blastoise", "Holo Unlimited").card, bringing(vintage.id, "Venusaur", "Holo Unlimited").card]);
+    const curry = bringing(hoops.id, "Stephen Curry", "Rookie /999");
+    requestBring(fan.id, curry.id, { day: firstDay });
+    pack(hoops.id, "behind", [curry.card]);
   })();
 
   seedSourceQuotes();
@@ -441,6 +531,17 @@ export function rollDemoShows(): void {
   const show = (name: string) => find.get(name, ORGANIZER_EMAIL) as { id: number; ends_on: string } | undefined;
   const live = show(LIVE_SHOW.name);
   if (!live || live.ends_on >= day(0)) return;
+  // What people asked moves along with the live show, and stays in the past.
+  const days = Math.round((Date.parse(day(LIVE_SHOW.end)) - Date.parse(live.ends_on)) / 86_400_000);
+  const moved = "strftime('%Y-%m-%dT%H:%M:%fZ', asked_at, ?)";
+  db.prepare(`UPDATE show_asks SET asked_at = ${moved} WHERE show_id = ?`).run(`+${days} days`, live.id);
+  db.prepare(`UPDATE show_asks SET asked_at = ${moved} WHERE show_id = ? AND asked_at > ?`).run("-1 days", live.id, new Date().toISOString());
+  // So do the days people said they would come.
+  const later = show(UPCOMING_SHOW.name);
+  db.prepare(
+    `UPDATE bring_requests SET visit_day = date(visit_day, ?) WHERE visit_day <> '' AND show_card_id IN
+     (SELECT sc.id FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE sv.show_id IN (?, ?))`,
+  ).run(`+${days} days`, live.id, later?.id ?? 0);
   for (const s of [LIVE_SHOW, UPCOMING_SHOW]) {
     const row = show(s.name);
     if (row) db.prepare("UPDATE shows SET starts_on = ?, ends_on = ? WHERE id = ?").run(day(s.start), day(s.end), row.id);

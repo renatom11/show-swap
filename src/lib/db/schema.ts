@@ -261,4 +261,87 @@ CREATE TABLE IF NOT EXISTS show_maps (
   layout     TEXT NOT NULL,                  -- JSON, see FloorMap in src/lib/floormap
   updated_at TEXT NOT NULL
 );
+
+-- "Bring it, I'll come see it": a light promise from an attendee about a card that is not at the show (src/lib/data/bring.ts).
+-- status: waiting = the vendor has not decided; coming / staying = what they were last told; gone = sold or traded;
+-- closed = the vendor packed up after the show.
+CREATE TABLE IF NOT EXISTS bring_requests (
+  id           INTEGER PRIMARY KEY,
+  show_card_id INTEGER NOT NULL REFERENCES show_cards(id) ON DELETE CASCADE,
+  user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  visit_day    TEXT NOT NULL DEFAULT '',     -- YYYY-MM-DD, a day of the show, or '' = any day
+  visit_time   TEXT NOT NULL DEFAULT '',     -- HH:MM on the show's clock, or '' = any time
+  status       TEXT NOT NULL DEFAULT 'waiting' CHECK (status IN ('waiting','coming','staying','gone','closed')),
+  created_at   TEXT NOT NULL,
+  updated_at   TEXT NOT NULL,
+  UNIQUE (show_card_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS bring_requests_user ON bring_requests(user_id);
+-- The vendor's ticks on the packing list. No row = not decided yet. show_cards.location stays the truth about where a card
+-- is: a tick that no longer agrees with it stops counting (src/lib/data/pack.ts).
+CREATE TABLE IF NOT EXISTS pack_marks (
+  show_card_id  INTEGER PRIMARY KEY REFERENCES show_cards(id) ON DELETE CASCADE,
+  decision      TEXT NOT NULL DEFAULT '' CHECK (decision IN ('','packed','home')),
+  back_day      TEXT NOT NULL DEFAULT '',    -- packing up: the show's date when it went back in the box, '' = not yet
+  prev_location TEXT NOT NULL DEFAULT '',    -- where it was before the first tick, for undo
+  marked_at     TEXT NOT NULL,               -- when it was tapped (not when it arrived: a phone may be offline)
+  device        TEXT NOT NULL DEFAULT '',    -- which browser tapped, and its own clock: orders taps from one phone exactly
+  device_clock  INTEGER NOT NULL DEFAULT 0
+);
+
+-- The ask log: what people searched for at a show, one row per person and question. See src/lib/data/asks.ts.
+-- asker is a one-way hash of a random visit cookie and the show id, never an account. Deleted 60 days after the show.
+CREATE TABLE IF NOT EXISTS show_asks (
+  show_id  INTEGER NOT NULL REFERENCES shows(id) ON DELETE CASCADE,
+  key      TEXT NOT NULL,                    -- the words in one normal form and order, so every wording groups together
+  asker    TEXT NOT NULL,
+  words    TEXT NOT NULL,                    -- the same words in the order they were typed
+  category TEXT NOT NULL DEFAULT '',
+  found    INTEGER NOT NULL DEFAULT 0,       -- 1: a card at the show matched when they last asked
+  asked_at TEXT NOT NULL,
+  PRIMARY KEY (show_id, key, asker)
+);
+CREATE INDEX IF NOT EXISTS show_asks_asker ON show_asks(show_id, asker);
+
+-- "Walk my list" (src/lib/data/walk.ts). Stops are worked out on every request; only what the person did is kept.
+-- One row per person and show: the booth they are at ('' = they have not said, '@' = the entrance) and the vendor they are walking to. Both count
+-- only on that day.
+CREATE TABLE IF NOT EXISTS walks (
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  show_id     INTEGER NOT NULL REFERENCES shows(id) ON DELETE CASCADE,
+  here        TEXT NOT NULL DEFAULT '',      -- a label on the show's map
+  next_vendor INTEGER,                       -- show_vendors.id
+  day         TEXT NOT NULL DEFAULT '',      -- YYYY-MM-DD where the show is
+  updated_at  TEXT NOT NULL,
+  PRIMARY KEY (user_id, show_id)
+);
+-- Cards somebody added to their walk by hand (saved_at) and cards they have been to see (done_at).
+CREATE TABLE IF NOT EXISTS walk_cards (
+  user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  show_card_id INTEGER NOT NULL REFERENCES show_cards(id) ON DELETE CASCADE,
+  saved_at     TEXT,
+  done_at      TEXT,
+  PRIMARY KEY (user_id, show_card_id)
+);
+CREATE INDEX IF NOT EXISTS walk_cards_show_card ON walk_cards(show_card_id);
+-- Vendors put off with "Skip for now".
+CREATE TABLE IF NOT EXISTS walk_skips (
+  user_id        INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  show_vendor_id INTEGER NOT NULL REFERENCES show_vendors(id) ON DELETE CASCADE,
+  skipped_at     TEXT NOT NULL,
+  PRIMARY KEY (user_id, show_vendor_id)
+);
+CREATE INDEX IF NOT EXISTS walk_skips_vendor ON walk_skips(show_vendor_id);
+-- What their route has shown them, in words, to say so when a card sells or leaves its case. No foreign key on the card:
+-- the row has to outlive it.
+CREATE TABLE IF NOT EXISTS walk_seen (
+  user_id        INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  show_id        INTEGER NOT NULL REFERENCES shows(id) ON DELETE CASCADE,
+  show_card_id   INTEGER NOT NULL,
+  show_vendor_id INTEGER NOT NULL,
+  title          TEXT NOT NULL,
+  vendor         TEXT NOT NULL,
+  booth          TEXT NOT NULL,
+  PRIMARY KEY (user_id, show_id, show_card_id)
+);
 `;

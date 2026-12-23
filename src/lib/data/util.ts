@@ -1,5 +1,6 @@
 import { getDb } from "@/lib/db";
 import type { CardLocation, CardSource, Intent, ShowCardStatus } from "@/lib/types";
+import { settleBring } from "./bring";
 import { ValidationError } from "./errors";
 
 export const INTENTS: readonly Intent[] = ["for_sale", "for_trade", "sale_or_trade", "pc"];
@@ -144,7 +145,9 @@ export function applyShowCardStatus(
         db.prepare("UPDATE show_cards SET status = ?, updated_at = ? WHERE card_id = ? AND id != ?").run(status, now, cur.card_id, showCardId);
         closeOpenReservations(others, { confirmedTo: "declined" });
       }
+      settleBring(others);
     }
+    settleBring([showCardId]);
     return;
   }
   if (status === "available") {
@@ -153,5 +156,9 @@ export function applyShowCardStatus(
   if (isGone(cur.status) && cur.quantity <= 1) {
     db.prepare("UPDATE show_cards SET status = 'available', updated_at = ? WHERE card_id = ? AND id != ? AND status IN ('sold','traded')")
       .run(now, cur.card_id, showCardId);
+  }
+  if (isGone(cur.status)) {
+    const back = db.prepare("SELECT id FROM show_cards WHERE card_id = ?").all(cur.card_id) as { id: number }[];
+    settleBring(cur.quantity <= 1 ? back.map((r) => r.id) : [showCardId]);
   }
 }

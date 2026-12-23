@@ -28,6 +28,7 @@ function main(): void {
   console.log("  modern@showswap.test      Paldea Pulls, booth B07 (modern Pokemon)");
   console.log("  hoops@showswap.test       Hardwood Slabs, booth C03 (basketball)");
   console.log("  gridiron@showswap.test    Diamond & Gridiron, booth D21 (football / baseball)");
+  console.log("  north@showswap.test      Blue Line Cards, at the upcoming show only (hockey)");
   console.log("  fan@showswap.test         Casey Collector (attendee)");
 }
 

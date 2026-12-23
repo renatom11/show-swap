@@ -82,14 +82,30 @@ export function CardActions({ entry, show, user }: CardActionsProps) {
     );
   }
 
+  // Asking for it to be brought (BringIt, above this) is the first thing to do here; a hold is for people who need more.
+  if (entry.location === "off_site") {
+    return (
+      <div className="space-y-3">
+        {message}
+        {user && (
+          <details className="rounded-xl border border-line bg-surface px-4">
+            <summary className="flex min-h-12 items-center font-bold">Ask for a hold as well</summary>
+            <div className="pt-1 pb-4">
+              <p className="mb-4 text-muted">Only if you mean to deal for it. {entry.vendor_name} has to say yes, and then it is kept for you.</p>
+              <ReserveForm showCardId={entry.show_card_id} submitLabel="Reserve this card" />
+            </div>
+          </details>
+        )}
+      </div>
+    );
+  }
+
   return (
     <Panel as="section" title="I’m coming to see this">
       <p className="mb-4 text-muted">
-        {entry.location === "off_site"
-          ? `It isn’t at the show. Tell ${entry.vendor_name} when you will be there and ask if they can bring it.`
-          : entry.status === "reserved"
-            ? `Someone else has it reserved. You can still ask, in case they don’t show up.`
-            : `Tell ${entry.vendor_name} you are on your way and ask them to hold it for you.`}
+        {entry.status === "reserved"
+          ? `Someone else has it reserved. You can still ask, in case they don’t show up.`
+          : `Tell ${entry.vendor_name} you are on your way and ask them to hold it for you.`}
       </p>
       <div className="space-y-3">
         {user ? <ReserveForm showCardId={entry.show_card_id} submitLabel="Reserve this card" /> : <Button href={signIn} block>Sign in to reserve this card</Button>}

@@ -6,7 +6,7 @@ import { plural } from "@/components/format";
 import { PhasePill } from "@/components/ShowCard";
 import { Button, EmptyState, Notice, Panel, SubmitButton, Textarea } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { caseDemand, getCase, getRegistration, getShowBySlug, getShowMap, listForVendor, marketValues } from "@/lib/data";
+import { caseDemand, getCase, getRegistration, getShowBySlug, getShowMap, listForVendor, marketValues, packList, packProgress, vendorAsks } from "@/lib/data";
 import { boothIndex, isNoBooth, matchBooths } from "@/lib/floormap";
 import { formatDateRange, showPhase } from "@/lib/format";
 import { ActionForm } from "../../cards/_components/ActionForm";
@@ -87,6 +87,8 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
   const values = marketValues(inCase.map((e) => e.id));
   const waiting = listForVendor(user.id, { showId: show.id, status: "pending" }).length;
   const demand = caseDemand(user.id, show.id);
+  const asks = vendorAsks(user.id, show.id);
+  const packing = packProgress(packList(user.id, show.id));
   const added = toId(first(sp.added)) ?? (first(sp.added) === "0" ? 0 : undefined);
   const skipped = toId(first(sp.skipped)) ?? 0;
   const soldElsewhere = toId(first(sp.sold)) ?? 0;
@@ -118,6 +120,35 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
         <Button href="/reservations?tab=requests" variant="secondary">Hold requests</Button>
         <Button href={`/my-shows/${show.slug}/sign`} variant="secondary" className="col-span-2">Print a booth sign</Button>
       </div>
+
+      <Panel className="mb-6 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+        <p className="min-w-0 basis-72 grow">
+          {asks.canAnswer.length > 0 && phase !== "past" ? (
+            <>
+              <b>{asks.canAnswer.length === 1 ? "People are asking for a card" : `People are asking for ${asks.canAnswer.length} cards`} nobody has here, and you do.</b>{" "}
+              <span className="text-muted">Most asked: {asks.canAnswer[0].label}, by {asks.canAnswer[0].people} people.</span>
+            </>
+          ) : (
+            <><b>What people ask for</b> <span className="text-muted">Every card search at this show, next to what you own.</span></>
+          )}
+        </p>
+        <Button href={`/my-shows/${show.slug}/asks`} variant="secondary">See what people ask for</Button>
+      </Panel>
+
+      <Link href={`/my-shows/${show.slug}/pack`} className="mb-6 flex min-h-14 items-center justify-between gap-3 rounded-xl border-2 border-line-strong bg-surface px-4 py-2.5 hover:border-ink">
+        <span className="min-w-0">
+          <b className="block">{phase === "past" ? "Pack up" : "Packing list"}</b>
+          <span className="block text-sm text-muted">
+            {phase === "past" ? "Check that everything unsold is back in the box."
+              : [
+                  `${packing.packed} of ${packing.total} packed`,
+                  packing.promisesLeft > 0 && `${plural(packing.promisesLeft, "promise")} not in the box`,
+                  packing.waiting > 0 && `${plural(packing.waiting, "person", "people")} waiting to hear if you bring a card`,
+                ].filter(Boolean).join(" · ")}
+          </span>
+        </span>
+        <span aria-hidden="true" className="text-xl font-bold">→</span>
+      </Link>
 
       {demand.wants > 0 && (
         <p className="mb-6">
