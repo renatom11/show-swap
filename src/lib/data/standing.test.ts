@@ -27,7 +27,7 @@ may("nobody else ever sees it",
   "worth:planShow", "what-now:passWhatNow", "what-now:unpassWhatNow", "stamps:stampWithCode", "stamps:claimWithCode", "stamps:redeemClaims");
 may("takes something back, or says no, in words of ours",
   "asks:takeBackTableAsk", "sent:takeBackSent",
-  "bring:withdrawBring", "sightings:withdrawSightingAsks", "case:removeFromCase", "case:removeManyFromCase", "eyes:cancelEyes", "eyes:passEyes", "handshake:endTable", "loops:passOnLoop", "loops:leaveLoop", "lots:takeFromLot", "lots:breakUpLot",
+  "bring:withdrawBring", "day-share:stopSharingDay", "sightings:withdrawSightingAsks", "case:removeFromCase", "case:removeManyFromCase", "eyes:cancelEyes", "eyes:passEyes", "handshake:endTable", "loops:passOnLoop", "loops:leaveLoop", "lots:takeFromLot", "lots:breakUpLot",
   "lots:stopSeeking", "lots:leaveSplit", "lots:takeBackSwap", "lots:letGroupGo", "reservations:declineReservation", "reservations:cancelReservation",
   "trades:declineTrade", "trades:withdrawTrade", "trades:cancelTrade", "vendors:leaveShow");
 may("finishes what two people had agreed before", "reservations:completeReservation", "trades:completeTrade", "loops:finishLoop");

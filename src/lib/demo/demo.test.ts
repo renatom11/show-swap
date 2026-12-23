@@ -94,7 +94,7 @@ describe("topping up an existing demo", () => {
     prepareDemo(PASSWORD);
     expect(errors).not.toHaveBeenCalled();
     const [fan, vintage] = [as("fan"), as("vintage")];
-    expect(count("SELECT COUNT(*) FROM show_maps")).toBe(1);
+    expect(count("SELECT COUNT(*) FROM show_maps WHERE show_id = ?", live().id)).toBe(1);
     expect(count("SELECT COUNT(*) FROM trades WHERE status IN ('pending','accepted')")).toBe(3);
     expect(loopBoard(fan, live().id).asked).toHaveLength(1);
     expect(loopBoard(fan, live().id).waiting).toHaveLength(1);
@@ -173,7 +173,7 @@ describe("topping up an existing demo", () => {
     expect(added).toContain("loops");
     expect(added).toContain("trail");
     for (const key of ["core", "wants", "hall-map", "trades", "asks", "walk", "packing"]) expect(added).not.toContain(key);
-    expect(count("SELECT COUNT(*) FROM show_maps")).toBe(0);
+    expect(count("SELECT COUNT(*) FROM show_maps WHERE show_id = ?", live().id)).toBe(0);
   });
 
   it("leaves nothing half done when a piece fails, still adds the others, and finishes at the next start", () => {

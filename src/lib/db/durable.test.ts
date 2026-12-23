@@ -97,7 +97,7 @@ describe("demo on Cloudflare", () => {
 
   it.each([undefined, "", "short", "showswap"])("seeds shows but no usable sign-in when DEMO_PASSWORD is %j", (secret) => {
     prepareDemo(secret);
-    expect(listShows()).toHaveLength(2);
+    expect(listShows()).toHaveLength(3);
     for (const guess of ["showswap", "", "short", "undefined"]) expect(signIn(guess)).toBeNull();
   });
 
@@ -125,6 +125,6 @@ describe("demo on Cloudflare", () => {
     expect(getShowBySlug("motor-city-card-show")).toMatchObject({ starts_on: "2026-12-23", ends_on: "2026-12-24" });
     vi.setSystemTime(new Date("2027-01-10T17:00:00Z"));
     rollDemoShows();
-    expect(listShows().map((s) => [s.starts_on, s.ends_on])).toEqual([["2027-01-10", "2027-01-11"], ["2027-02-03", "2027-02-04"]]);
+    expect(listShows().map((s) => [s.starts_on, s.ends_on])).toEqual([["2026-12-28", "2026-12-29"], ["2027-01-10", "2027-01-11"], ["2027-02-03", "2027-02-04"]]);
   });
 });

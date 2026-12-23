@@ -205,9 +205,9 @@ describe("other people and other times", () => {
     const next = createShow(organizer.id, { name: "Next Show", starts_on: day(5), ends_on: day(6), timezone: "UTC" });
     const later = `${day(3)}T12:00:00.000Z`;
     const r = whatNow(show, fan.id, {}, later);
-    expect(r.suggestions.map((s) => s.key)).toEqual(["add", "next", "over"]);
+    expect(r.suggestions.map((s) => s.key)).toEqual(["add", expect.stringMatching(/^day:\d{8}$/), "next", "over"]);
     expect(r.suggestions.every((s) => s.level === 0)).toBe(true);
-    expect(r.suggestions[1].href).toBe(`/shows/${next.slug}`);
+    expect(r.suggestions[2].href).toBe(`/shows/${next.slug}`);
     expect(whatNow(show, null, {}, later).suggestions[0].key).toBe("next");
   });
   it("gives the organizer what the show is missing, and only the organizer", () => {

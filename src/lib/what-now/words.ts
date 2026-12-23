@@ -73,6 +73,8 @@ export type Fact =
   // Afterwards
   | { kind: "add"; cards: number; from: "reservation" | "trade" }
   | { kind: "stamps"; cards: number }
+  /** Their day as a picture (src/lib/day). when: "today", "Saturday", or "" for a show that is over. */
+  | { kind: "day"; side: "walk" | "table"; day: string; when: string }
   | { kind: "next"; name: string; slug: string; when: string }
   | { kind: "over"; cards: number };
 
@@ -342,6 +344,16 @@ export function put(f: Fact, m: Moment): Said {
         ...quiet, key: "stamps", href: `${m.base}/trail/stamps`, loss: 0.3, care: 0.9, action: "Look back",
         text: `You saw ${count(f.cards, "card")} here that ${f.cards === 1 ? "is" : "are"} not for sale. ${f.cards === 1 ? "The stamp is" : "The stamps are"} yours to keep.`, short: `${cap(count(f.cards, "card"))} you saw here`,
       };
+    case "day": {
+      const table = f.side === "table" ? " behind the table" : "";
+      const which = f.when === "" ? "Your time at this show" : f.when === "today" ? "Your day" : `Your ${f.when}`;
+      return {
+        ...quiet, key: `day:${f.day.replaceAll("-", "")}`, href: `${m.base}/day?${f.side === "table" ? "side=table&" : ""}day=${f.day || "all"}`, action: "See the picture",
+        // While the doors are open again there are better things to do than to look back.
+        loss: m.phase === "live" && f.when !== "today" ? 0.15 : 0.45, care: 0.9,
+        text: `${which}${table} is a picture now, made from what you did here. Only you can see it, until you say otherwise.`, short: `${which}${table}, as a picture`,
+      };
+    }
     case "next":
       return { ...quiet, key: "next", href: `/shows/${f.slug}`, loss: 0.25, care: 0.7, action: "See that show", text: `This show is over. The next one is ${f.name}, ${f.when}.`, short: `Next: ${f.name}, ${f.when}` };
     case "over":

@@ -975,6 +975,24 @@ CREATE TABLE IF NOT EXISTS desk_owners (
   proof   TEXT NOT NULL,
   at      TEXT NOT NULL
 );
+-- "Your day at the show" with a link switched on (src/lib/data/day-share.ts). Off is no row at all.
+CREATE TABLE IF NOT EXISTS day_shares (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  token      TEXT NOT NULL UNIQUE,           -- 128 random bits: the address of the public page
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  show_id    INTEGER NOT NULL REFERENCES shows(id) ON DELETE CASCADE,
+  side       TEXT NOT NULL CHECK (side IN ('walk','table')),
+  day        TEXT NOT NULL DEFAULT '',       -- YYYY-MM-DD where the show is; '' = the whole show
+  doc        TEXT NOT NULL,                  -- JSON: what they left ticked, as it was then, and nothing else
+  named      TEXT NOT NULL DEFAULT '{}',     -- JSON: name of a vendor in doc -> users.id, to stop showing it when their table is not public any more
+  choices    TEXT NOT NULL DEFAULT '{}',     -- JSON: their ticks, for them to come back to
+  picture    TEXT NOT NULL DEFAULT '',       -- the link preview, a JPEG of 1200 x 630 in base64, drawn on their phone. '' = none
+  removed_at TEXT NOT NULL DEFAULT '',       -- taken down by the site's owner
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE (user_id, show_id, side, day)
+);
+CREATE INDEX IF NOT EXISTS day_shares_show ON day_shares(show_id);
 -- "I'm going" and "too far" on the list of shows (src/lib/data/worth.ts). Private: 'going' only ever counts towards who is coming.
 CREATE TABLE IF NOT EXISTS show_plans (
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

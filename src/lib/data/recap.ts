@@ -53,7 +53,7 @@ const plusDays = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:0
  * Cards marked sold or traded while this show was on, or just after. One card in several cases gets the mark in all of them at
  * once, so a mark made after this show while another of theirs was running belongs to that one.
  */
-function goneHere(show: Show, entries: readonly CaseEntry[], marked: ReadonlyMap<number, string>, vendorId: number): CaseEntry[] {
+export function goneHere(show: Show, entries: readonly CaseEntry[], marked: ReadonlyMap<number, string>, vendorId: number): CaseEntry[] {
   const others = getDb()
     .prepare("SELECT s.starts_on AS starts_on, s.ends_on AS ends_on, s.timezone AS timezone, sc.card_id AS card_id FROM show_vendors sv JOIN shows s ON s.id = sv.show_id JOIN show_cards sc ON sc.show_vendor_id = sv.id WHERE sv.user_id = ? AND s.id <> ? AND sc.status IN ('sold','traded') AND s.ends_on >= ?")
     .all(vendorId, show.id, show.starts_on) as (Pick<Show, "starts_on" | "ends_on" | "timezone"> & { card_id: number })[];

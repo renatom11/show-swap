@@ -95,3 +95,7 @@ export const ScanIcon = (p: IconProps) => (
 export const TorchIcon = (p: IconProps) => (
   <Icon {...p}><path d="M7 3h10v4l-2.5 4v10h-5V11L7 7ZM7 7h10M12 14v2" /></Icon>
 );
+/** A framed picture with a line walked through it: a day at a show. */
+export const PictureIcon = (p: IconProps) => (
+  <Icon {...p}><rect x="4.5" y="3" width="15" height="18" rx="1.5" /><path d="M8 17v-4h8V9h-4V6.5" /></Icon>
+);

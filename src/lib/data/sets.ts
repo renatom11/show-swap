@@ -141,6 +141,10 @@ export function builtSetsOf(chases: readonly SetChase[]): BuiltSet[] {
   if (!chases.length) return [];
   return buildAll(chases, ownedInSets([...new Set(chases.map((c) => c.user_id))], [...new Set(chases.map((c) => c.set_key))]));
 }
+/** The same sets as they would be with these cards instead of the ones they have now (./day: before and after a show). */
+export function builtSetsWith(chases: readonly SetChase[], owned: readonly SlotCard[]): BuiltSet[] {
+  return buildAll(chases, owned);
+}
 export function myBuiltSets(userId: number): BuiltSet[] {
   return builtSetsOf(getDb().prepare("SELECT * FROM set_chases WHERE user_id = ? AND status = 'on' ORDER BY id").all(userId) as SetChase[]);
 }

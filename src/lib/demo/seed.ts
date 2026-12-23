@@ -44,6 +44,7 @@ import { tx } from "@/lib/data/util";
 import { Learner, traitsOf } from "@/lib/taste";
 import { aisles } from "./aisles";
 import { LOOK_PHOTO } from "./photos";
+import { pastDay, rollPastDay } from "./past-day";
 import { day, Demo, DEMO_EMAIL_DOMAIN, demoShow, demoUsers, LIVE_SHOW, Missing, SHOW_TIMEZONE, UPCOMING_SHOW } from "./kit";
 
 export { DEMO_EMAIL_DOMAIN };
@@ -1050,6 +1051,7 @@ const PIECES: Piece[] = [
   { key: "desk", add: reported },
   { key: "slabs", add: slabs },
   { key: "aisles", add: aisles },
+  { key: "past-day", add: pastDay, roll: (live, _upcoming, days) => rollPastDay(live, days) },
   { key: "worth", add: worth },
   { key: "sent-over", add: sentOver },
   {

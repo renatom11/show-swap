@@ -330,6 +330,21 @@ a tap and stops when the page is left or hidden; pictures never leave the phone.
 - `decode.test.ts` reads drawn labels that were turned, tilted, dimmed, blurred and made noisy. Out of focus by a bar's width or behind a
   reflection nothing is read. It says nothing about real plastic: try real slabs before a show.
 
+## Your day at the show
+
+`/shows/[slug]/day` turns what somebody did at a show into a poster: their way through the hall, stamps, cards that came home and how.
+Vendors have their own (`?side=table`). A show of several days has one for each day and one for all of it.
+
+- `src/lib/data/day.ts` collects the facts, `src/lib/day/words.ts` writes the headline from them, `src/lib/day-art/poster.ts` draws. No
+  amounts anywhere, no names of other private people, and fewer than three people are not counted. The line joins stops we know of, by
+  the shortest way; it is not a recording of where somebody walked.
+- What is ticked off is taken out of the facts (`choose`) before anything is written or drawn.
+- The SVG has no fonts in it: letters are outlines (`src/lib/day-art/type.ts`, made by `scripts/day-type.py`), so Safari and the
+  canvas draw the same picture. The phone makes the PNG.
+- A link (`/day/[token]`, table `day_shares`) shows a copy of the facts as they were when it was made. Switching it off deletes the row.
+- Link previews need a JPEG or PNG, and drawing an SVG on Workers takes a native module or megabytes of WebAssembly. So the person's own
+  browser makes a 1200 by 630 JPEG, and the server checks type, size and dimensions and strips its metadata before it keeps it.
+
 ## Missing slabs
 
 A graded slab has a number of its own, so a lost one can be asked after. Its owner puts up a notice (`/cards/<id>/missing`), and whoever has that

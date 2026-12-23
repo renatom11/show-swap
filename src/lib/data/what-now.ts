@@ -10,6 +10,7 @@ import { stepsFrom } from "@/lib/route/steps";
 import type { Show, Want } from "@/lib/types";
 import { PASS_MINUTES, whatNow as rank, type Fact, type Level, type Moment, type Place, type Suggestion } from "@/lib/what-now";
 import { calledCards, type CalledCard } from "./called";
+import { dayToShow } from "./day";
 import { READABLE } from "./eyes-settle";
 import { dealCards } from "./handover";
 import { doorsNow, getShowHours, opensOn, type Doors } from "./hours";
@@ -49,6 +50,8 @@ export interface WhatNow {
     exhibits: number; stamps: number;
     canWarmUp: boolean;
     map: boolean;
+    /** Where their day is, as a picture, once its doors have closed. "" when there is none. */
+    day: string;
   };
 }
 export interface WhatNowInput {
@@ -287,7 +290,7 @@ function afterwards(userId: number | null, show: Show, at: Clock, cards: number)
 export function whatNow(show: Show, userId: number | null, input: WhatNowInput = {}, at: Clock = new Date()): WhatNow {
   const phase = showPhase(show, at);
   const now = at instanceof Date ? at.getTime() : Date.parse(at);
-  const has: WhatNow["has"] = { booths: 0, loops: 0, splits: 0, holes: 0, called: 0, exhibits: countTrail(show.id), stamps: 0, canWarmUp: false, map: false };
+  const has: WhatNow["has"] = { booths: 0, loops: 0, splits: 0, holes: 0, called: 0, exhibits: countTrail(show.id), stamps: 0, canWarmUp: false, map: false, day: "" };
   const doors = input.doors !== undefined ? input.doors : doorsNow(show, at);
   const moment: Moment = { phase, now: phase === "live" ? minuteAt(show, at) : 0, left: doors?.state === "open" ? doors.left : null, here: "", base: `/shows/${show.slug}`, slug: show.slug };
   const passed = userId === null ? [] : (getDb().prepare("SELECT key, level, passed_at FROM what_now_passed WHERE user_id = ? AND show_id = ? AND passed_at > ?")
@@ -296,7 +299,11 @@ export function whatNow(show: Show, userId: number | null, input: WhatNowInput =
   const done = (facts: readonly Fact[]): WhatNow => ({ ...rank(facts, moment, passed), has });
 
   if (phase === "past" || userId === null) has.map = getDb().prepare("SELECT 1 FROM show_maps WHERE show_id = ?").get(show.id) !== undefined;
-  if (phase === "past") return done(afterwards(userId, show, at, has.exhibits));
+  const today = phase === "live" ? showToday(show.timezone, at) : "";
+  const past = userId === null ? null : dayToShow(userId, show.id, at);
+  if (past) has.day = `?${past.side === "table" ? "side=table&" : ""}day=${past.day || "all"}`;
+  const look: Fact[] = past ? [{ kind: "day", ...past, when: phase === "past" ? "" : past.day === today ? "today" : new Date(`${past.day}T00:00:00Z`).toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" }) }] : [];
+  if (phase === "past") return done([...afterwards(userId, show, at, has.exhibits), ...look]);
   has.canWarmUp = canWarmUp(show, at);
   const start: Fact[] = input.hasTaste ? [{ kind: "taste" }] : has.canWarmUp ? [{ kind: "warmup", signedIn: userId !== null }] : [];
   // One line for somebody we know nothing about. With no cards to show them yet there is only the search box above it.
@@ -314,7 +321,7 @@ export function whatNow(show: Show, userId: number | null, input: WhatNowInput =
   const closed = doors?.state === "closed";
   const open = phase === "live" && doors?.state === "open";
 
-  const facts = answers(userId, show, now);
+  const facts = [...answers(userId, show, now), ...look];
   has.loops = facts.filter((f) => f.kind === "loop").length;
   has.splits = facts.filter((f) => f.kind === "split").length;
   facts.push(...eyes(userId, show, now, place).filter((f) => f.kind === "seen" || open));

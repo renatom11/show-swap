@@ -49,6 +49,8 @@ export { HANDED_MESSAGE, handedOverIds, handedOverKeys, isHandedOver, type LeftO
 export { INTENTS, SOURCES, LOCATIONS, SHOW_CARD_STATUSES, tokenize, todayIso, nowIso, normalizeText } from "./util";
 export * from "./away";
 export * from "./what-now";
+export * from "./day";
+export * from "./day-share";
 export * from "./scan";
 export { homeHall, homeShowFor, homeShows } from "./home";
 export * from "./worth";

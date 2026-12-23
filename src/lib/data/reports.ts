@@ -4,6 +4,8 @@
 import { getDb } from "@/lib/db";
 import { cardTitle, nowIso } from "@/lib/format";
 import type { Card } from "@/lib/types";
+import { dayWords } from "@/lib/day/words";
+import { publicDay } from "./day-share";
 import { deskOwners } from "./desk";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { getEyes, reportEyes } from "./eyes";
@@ -16,8 +18,8 @@ import { dropPhotos } from "./taken-photos";
 import { chunks, placeholders, tx } from "./util";
 import { getVendor } from "./vendors";
 
-/** What can be reported. The id is the row's own: an answer, a request, a message, a show_vendor, a card (twice), a show, a missing notice. */
-export const REPORT_KINDS = ["eyes_answer", "eyes_question", "message", "vendor", "photo", "story", "show", "missing"] as const;
+/** What can be reported. The id is the row's own: an answer, a request, a message, a show_vendor, a card (twice), a show, a missing notice, a day_shares. */
+export const REPORT_KINDS = ["eyes_answer", "eyes_question", "message", "vendor", "photo", "story", "show", "missing", "day"] as const;
 export type ReportKind = (typeof REPORT_KINDS)[number];
 
 export const MAX_REPORT_WORDS = 300;
@@ -98,6 +100,13 @@ function find(userId: number, kind: ReportKind, id: number): Target {
       shown: { title: s.name, where: [s.venue, s.city, s.region].filter(Boolean).join(", "), text: s.description, href: `/shows/${s.slug}` },
     };
   }
+  if (kind === "day") {
+    const d = row<{ token: string; user_id: number }>("SELECT token, user_id FROM day_shares WHERE id = ?", id);
+    const page = d && publicDay(d.token);
+    if (!d || !page) throw gone();
+    const { headline, lines } = dayWords(page.facts);
+    return { about: d.user_id, shown: { title: `A day at ${page.show.name}`, where: "A page anybody with its link can open", text: [headline, ...lines, page.facts.person, page.picture && `The picture in link previews: /day/${d.token}/preview`].filter(Boolean).join("\n"), href: `/day/${d.token}` } };
+  }
   if (kind === "missing") {
     const t = missingTarget(userId, id);
     if (!t) throw gone();
@@ -159,6 +168,7 @@ const WHAT: Record<ReportKind, (s: Shown) => string> = {
   photo: (s) => `The photo of ${s.title}`,
   story: (s) => `The story of ${s.title}`,
   show: (s) => `The show ${s.title}`,
+  day: (s) => `Your link to ${s.title.replace(/^A /, "a ")}`,
   missing: (s) => `Your notice about ${s.title}`,
 };
 
@@ -203,6 +213,9 @@ export function takeDown(kind: ReportKind, id: number, about: number, shown: Sho
     db.prepare("UPDATE show_vendors SET removed_at = ? WHERE id = ?").run(now, id);
     db.prepare("UPDATE users SET bio = '' WHERE id = ?").run(about);
     endEyesOf("SELECT r.* FROM eyes_requests r JOIN show_cards sc ON sc.id = r.show_card_id WHERE r.status = 'open' AND sc.show_vendor_id = ?", id);
+  } else if (kind === "day") {
+    if (!db.prepare("UPDATE day_shares SET removed_at = ? WHERE id = ?").run(now, id).changes) return false;
+    keep({});
   } else if (kind === "missing") {
     const m = missingById(id);
     if (!m || (m.status !== "open" && m.status !== "paused")) return false;
@@ -256,6 +269,7 @@ export function putBack(kind: ReportKind, id: number, about: number, shown: Show
     db.prepare("UPDATE show_vendors SET removed_at = ? WHERE id = ?").run(show?.removed_at ? "show" : "", id);
     db.prepare("UPDATE users SET bio = ? WHERE id = ? AND bio = ''").run(o.bio!, about);
   }
+  if (down && kind === "day") db.prepare("UPDATE day_shares SET removed_at = '' WHERE id = ?").run(id);
   if (down && kind === "show") {
     db.prepare("UPDATE shows SET removed_at = '' WHERE id = ?").run(id);
     db.prepare("UPDATE show_vendors SET removed_at = '' WHERE show_id = ? AND removed_at = 'show'").run(id);
