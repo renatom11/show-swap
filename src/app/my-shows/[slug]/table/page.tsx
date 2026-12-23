@@ -1,0 +1,62 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
+import { one } from "@/app/_lib/form";
+import { ActionForm } from "@/app/cards/_components/ActionForm";
+import type { RouteProps } from "@/app/cards/_lib/options";
+import { quietAction } from "@/app/shows/[slug]/vendors/[showVendorId]/table/actions";
+import { cx } from "@/components/cx";
+import { SharedList } from "@/components/table/SharedList";
+import { TableWatch } from "@/components/table/TableWatch";
+import { Button, EmptyState, SubmitButton } from "@/components/ui";
+import { requireUser } from "@/lib/auth";
+import { getRegistration, getShowBySlug, quietAt, tableVersion, tablesAt } from "@/lib/data";
+import { showPhase } from "@/lib/format";
+
+export const metadata: Metadata = { title: "At your table", robots: { index: false } };
+
+export default async function AtYourTablePage({ params, searchParams }: RouteProps<"slug">) {
+  const { slug } = await params;
+  const user = await requireUser(`/my-shows/${slug}/table`);
+  const show = getShowBySlug(slug);
+  if (!show) notFound();
+  const home = `/my-shows/${show.slug}`;
+  if (!getRegistration(user.id, show.id) || showPhase(show) === "past") redirect(home);
+  const tables = tablesAt(user.id, show.id);
+  // One person's list at a time: the phone may be turned round to somebody. A newcomer does not take the screen over.
+  const wanted = Number(one((await searchParams).with));
+  const open = tables.find((t) => t.id === wanted) ?? tables[0];
+  const quiet = quietAt(user.id, show.id);
+  return (
+    <div className="page max-w-4xl!">
+      <TableWatch href={`${home}/table/live`} version={tableVersion(tables)} />
+      <p className="mb-2 text-sm"><Link href={home} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">My case at {show.name}</Link></p>
+      <h1 className="type-display mb-4 text-3xl wrap-break-word md:text-4xl">{open && tables.length === 1 ? `You and ${open.other_name}` : "At your table"}</h1>
+      {tables.length > 1 && (
+        <nav aria-label="People at your table" className="mb-4 flex flex-wrap gap-2">
+          {tables.map((t) => (
+            <Link key={t.id} href={`${home}/table?with=${t.id}`} replace scroll={false} prefetch={false} aria-current={t.id === open.id ? "page" : undefined}
+              className={cx("inline-flex min-h-11 items-center rounded-lg border-2 px-4 font-bold wrap-anywhere", t.id === open.id ? "border-ink bg-ink text-bg" : "border-line-strong bg-surface hover:border-ink")}>
+              {t.other_name}
+            </Link>
+          ))}
+        </nav>
+      )}
+      {open ? <SharedList key={open.id} table={open} /> : (
+        <EmptyState title="Nobody is showing you a list right now" action={<Button href={`${home}/sign`} variant="secondary">Print your booth sign</Button>}>
+          When somebody scans your booth sign, ShowSwap works out which cards the two of you should talk about. If they tap “Show them”, the list appears here by itself.
+        </EmptyState>
+      )}
+      <details className="mt-8 border-t border-line pt-2">
+        <summary className="flex min-h-11 items-center font-bold">What visitors learn about you</summary>
+        <p className="mt-1 mb-3 max-w-2xl text-muted">
+          {quiet ? "Visitors are not told which of their cards you are looking for. They still see what in your case matches their own lists."
+            : "A visitor who owns a card on your want list, or one missing from a set you build, is told to pull it out of the bag. They see that you are looking for that card, never your lists."}
+        </p>
+        <ActionForm action={quietAction.bind(null, show.id, !quiet)}>
+          <SubmitButton variant="secondary" pendingLabel="Saving…">{quiet ? "Tell visitors when they have a card I want" : "Don’t tell visitors at this show"}</SubmitButton>
+        </ActionForm>
+      </details>
+    </div>
+  );
+}

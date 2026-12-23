@@ -312,12 +312,21 @@ export function CaseManager({ entries, values, showId, showSlug }: CaseManagerPr
                       <div className="px-3 pb-3 md:px-4"><AskPanel ask={cardAsk} onYes={answerYes} onNo={() => setAsk(null)} /></div>
                     )}
                     <div className="flex flex-wrap items-center gap-x-5 border-t border-line px-3 text-sm md:px-4">
+                      {(card.status === "sold" || card.status === "traded") && !pending && (
+                        // Not fetched ahead: opening it starts a code.
+                        <Link prefetch={false} href={`/my-shows/${showSlug}/handover/${card.show_card_id}`} aria-label={`Hand ${card.name} over to the buyer`} className="flex min-h-11 items-center font-bold text-primary underline decoration-2 underline-offset-4">
+                          Hand it over
+                        </Link>
+                      )}
                       <Link href={`/shows/${showSlug}/cards/${card.show_card_id}`} className="flex min-h-11 items-center font-bold underline decoration-line-strong decoration-2 underline-offset-4 hover:decoration-ink">
                         Public page
                       </Link>
-                      <Link href={`/cards/${card.card_id}`} className="flex min-h-11 items-center font-bold underline decoration-line-strong decoration-2 underline-offset-4 hover:decoration-ink">
-                        Edit card
-                      </Link>
+                      {/* A row that is gone needs the space for handing it over. */}
+                      {card.status !== "sold" && card.status !== "traded" && (
+                        <Link href={`/cards/${card.card_id}`} className="flex min-h-11 items-center font-bold underline decoration-line-strong decoration-2 underline-offset-4 hover:decoration-ink">
+                          Edit card
+                        </Link>
+                      )}
                       <button
                         type="button" className="ml-auto flex min-h-11 items-center font-bold text-danger-text underline decoration-2 underline-offset-4"
                         aria-label={`Take ${card.name} out of the case`}

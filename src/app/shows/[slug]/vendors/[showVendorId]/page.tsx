@@ -7,9 +7,10 @@ import { DisplayCase } from "@/components/DisplayCase";
 import { FindBooth } from "@/components/floormap/FindBooth";
 import { plural } from "@/components/format";
 import { PhasePill } from "@/components/ShowCard";
+import { TalkPanel } from "@/components/table/TalkPanel";
 import { Button, EmptyState } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
-import { VALUE_SORTS, getShowMap, getVendorCase, marketValues, sortByValue, type MarketValues, type ValueSort } from "@/lib/data";
+import { VALUE_SORTS, getOverlap, getShowMap, getVendorCase, marketValues, sortByValue, type MarketValues, type ValueSort } from "@/lib/data";
 import { formatDateRange, showPhase } from "@/lib/format";
 import type { CardLocation, CaseEntry } from "@/lib/types";
 import { one } from "../../../../_lib/form";
@@ -107,6 +108,8 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
         <PhasePill phase={phase} />
         <span className="text-sm text-muted">{formatDateRange(show.starts_on, show.ends_on)}</span>
       </p>
+
+      {!mine && phase !== "past" && <TalkPanel overlap={user && getOverlap(user.id, vendor.id)} here={here} vendorName={vendor.name} />}
 
       <header className="mb-6 flex flex-col gap-5 md:mb-8 md:flex-row md:items-start md:justify-between">
         <div className="flex min-w-0 items-start gap-4">

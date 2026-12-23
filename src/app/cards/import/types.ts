@@ -7,6 +7,8 @@ export interface PreviewRow {
   /** null when the file does not say, so the default applies. */
   intent: Intent | null;
   isNew: boolean;
+  /** They handed this card over, so saving leaves it out. */
+  handedOver: boolean;
 }
 
 export interface ImportPreview {
@@ -18,6 +20,7 @@ export interface ImportPreview {
   count: number;
   newCount: number;
   updateCount: number;
+  handedOverCount: number;
   withNotes: number;
   withMarket: number;
   withIntent: number;
@@ -30,6 +33,8 @@ export interface ImportSaved {
   created: number;
   updated: number;
   sourceLabel: string;
+  /** Cards in the file that were handed over on ShowSwap, so they were not added again. */
+  leftOut: { id: number; title: string; where: string; copies: number }[];
   list: { id: number; name: string; added: number } | null;
   /** Set when the cards were saved but the list step failed. */
   listError?: string;

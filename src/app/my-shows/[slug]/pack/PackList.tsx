@@ -158,7 +158,7 @@ export function PackList({ way, rows, slug, showVendorId, readAt, gone }: PackLi
               <ul className="mt-3 space-y-3">
                 {mine.map((r) => (
                   <Row
-                    key={r.card_id} row={r} way={way} unsent={unsent.has(r.card_id)} onDo={(what) => act(r, what)}
+                    key={r.card_id} row={r} way={way} slug={slug} unsent={unsent.has(r.card_id)} onDo={(what) => act(r, what)}
                     ask={ask?.cardId === r.card_id ? ask.what : null}
                     onYes={(what) => { setAsk(null); tick?.([r.card_id], what); }}
                     onNo={() => setAsk(null)}
@@ -226,6 +226,7 @@ const UP: typeof PACK = [
 
 interface RowProps {
   row: PackRow;
+  slug: string;
   way: Way;
   /** The tick on it has not reached the server. */
   unsent: boolean;
@@ -234,7 +235,7 @@ interface RowProps {
   onYes: (what: PackDo) => void;
   onNo: () => void;
 }
-function Row({ row: r, way, unsent, onDo, ask, onYes, onNo }: RowProps) {
+function Row({ row: r, way, slug, unsent, onDo, ask, onYes, onNo }: RowProps) {
   const set = decided(r, way);
   const buttons = way === "show" ? PACK : UP;
   const undo: PackDo = way === "show" ? "undo" : isGone(r) ? "unsold" : "unback";
@@ -261,6 +262,9 @@ function Row({ row: r, way, unsent, onDo, ask, onYes, onNo }: RowProps) {
           {told && <p className="mt-1 text-sm text-muted">{told}</p>}
           {way === "home" && r.open_trade && !set && (
             <Link href="/trades" className="inline-flex min-h-11 items-center text-sm font-bold underline underline-offset-4">Mark the whole trade done</Link>
+          )}
+          {way === "home" && isGone(r) && !unsent && r.show_card_id !== null && (
+            <Link prefetch={false} href={`/my-shows/${slug}/handover/${r.show_card_id}`} className="inline-flex min-h-11 items-center text-sm font-bold underline decoration-2 underline-offset-4">Hand it over to the buyer</Link>
           )}
         </div>
         <div className="flex w-16 shrink-0 flex-col items-end text-right">

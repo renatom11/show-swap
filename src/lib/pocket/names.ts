@@ -1,0 +1,21 @@
+// Names shared by the pages, the service worker and the server.
+
+/** Every cache this feature makes starts with this; the removal script deletes them all. */
+export const CACHE_PREFIX = "showswap-";
+/** Copies of shows. Public data only. */
+export const SHOWS_CACHE = `${CACHE_PREFIX}shows-v1`;
+/** One signed-in person's walk and holds. Emptied when they sign out or somebody else signs in. */
+export const MINE_CACHE = `${CACHE_PREFIX}mine-v1`;
+/** The page that opens without signal, one cache per build. */
+export const SHELL_CACHE = `${CACHE_PREFIX}shell-`;
+export const SHELL_PATH = "/pocket";
+/** Sent by the service worker when it fetches that page: leave out the header, the footer and anybody's name. */
+export const SHELL_HEADER = "x-pocket-shell";
+/** Seconds since the server last checked the copy it sends. An age, because a phone's clock may be wrong. */
+export const AGE_HEADER = "x-pocket-age";
+
+/** Pages the saved copy has a version of. The service worker uses the same expression, so keep it plain. */
+export const POCKET_PATH = /^\/shows\/([a-z0-9-]+)(?:\/(map|walk|vendors\/\d+|cards\/\d+))?\/?$/;
+
+export const showUrl = (slug: string) => `/api/pocket/${slug}`;
+export const mineUrl = (slug: string) => `/api/pocket/${slug}/mine`;

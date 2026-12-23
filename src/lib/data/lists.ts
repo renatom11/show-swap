@@ -2,6 +2,7 @@ import { getDb } from "@/lib/db";
 import type { Card, CardList } from "@/lib/types";
 import { assertOwnsCards } from "./cards";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
+import { HANDED } from "./handed";
 import { chunks, cleanIds, placeholders, tx } from "./util";
 
 export type ListWithCount = CardList & { card_count: number };
@@ -68,7 +69,7 @@ export function removeCardsFromList(userId: number, listId: number, cardIds: rea
 export function listLists(userId: number): ListWithCount[] {
   return getDb()
     .prepare(
-      `SELECT l.*, (SELECT COUNT(*) FROM list_cards lc WHERE lc.list_id = l.id) AS card_count
+      `SELECT l.*, (SELECT COUNT(*) FROM list_cards lc WHERE lc.list_id = l.id AND NOT EXISTS (SELECT 1 FROM handovers ho WHERE ho.card_id = lc.card_id AND ho.status = 'done' AND ho.whole = 1)) AS card_count
        FROM lists l WHERE l.owner_id = ? ORDER BY l.name COLLATE NOCASE, l.id`,
     )
     .all(userId) as ListWithCount[];
@@ -80,7 +81,7 @@ export function getList(userId: number, listId: number): { list: ListWithCount; 
   const cards = getDb()
     .prepare(
       `SELECT c.* FROM list_cards lc JOIN cards c ON c.id = lc.card_id
-       WHERE lc.list_id = ? ORDER BY c.name COLLATE NOCASE, c.set_name COLLATE NOCASE, c.id`,
+       WHERE lc.list_id = ? AND NOT ${HANDED("c")} ORDER BY c.name COLLATE NOCASE, c.set_name COLLATE NOCASE, c.id`,
     )
     .all(listId) as Card[];
   return { list: { ...list, card_count: cards.length }, cards };

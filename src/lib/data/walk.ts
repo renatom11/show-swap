@@ -530,6 +530,17 @@ export function walkOverview(userId: number, showId: number, at: Clock = new Dat
   return { booths: booths.size, cards };
 }
 
+/** One card at one booth that is on somebody's list for a reason, as the walk sees it. For ./handshake. */
+export interface BoothReason { entry: CaseEntry; reason: WalkReason; /** The want's words, or what a saved card is for. */ query: string }
+export function reasonsAt(userId: number, showVendorId: number, show: Show, at: Clock = new Date()): BoothReason[] {
+  const { reasons, marks } = collect(userId, show, showPhase(show, at) === "live" ? showToday(show.timezone, at) : show.starts_on);
+  return reasons
+    // A card they only picked to go and look at, and have looked at.
+    .filter((r) => r.entry.show_vendor_id === showVendorId && !(r.reason === "saved" && isDone(r, marks)))
+    .sort((a, b) => RANK[a.reason] - RANK[b.reason])
+    .map(({ entry, reason, query }) => ({ entry, reason, query }));
+}
+
 /** Put a card on your walk. It has to be at the show, still to be had, and not your own. */
 export function addToWalk(userId: number, showCardId: number, at: Clock = new Date()): void {
   const e = getCaseEntry(showCardId);

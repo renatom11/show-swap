@@ -2,6 +2,7 @@ import { getDb } from "@/lib/db";
 import type { CardLocation, CardSource, Intent, ShowCardStatus } from "@/lib/types";
 import { settleBring } from "./bring";
 import { ValidationError } from "./errors";
+import { saleUndone } from "./handed";
 import { settleLoops } from "./loop-settle";
 
 export const INTENTS: readonly Intent[] = ["for_sale", "for_trade", "sale_or_trade", "pc"];
@@ -13,8 +14,9 @@ export { nowIso, todayIso } from "@/lib/format";
 import { nowIso, showToday, type Clock } from "@/lib/format";
 import { cardSearchText, normalizeText, type SearchableCard } from "@/lib/db/text";
 import { storeSlot } from "@/lib/db/setup";
+import { searchNeedles, tokenize } from "@/lib/search/match";
 
-export { normalizeText };
+export { normalizeText, tokenize };
 
 /**
  * SQL for "today" where show `s` is held: the same rule as showPhase(show, at). The dates are worked out here, one per
@@ -54,16 +56,6 @@ export function chunks<T>(items: readonly T[], size = ID_CHUNK): T[][] {
   return out;
 }
 
-/**
- * Split a free text query into search tokens in the shared normal form
- * ("Charizard #4/102 PSA-9" -> charizard, 4, 102, psa, 9; "Dončić" -> doncic; "Farfetch’d" -> farfetchd).
- */
-export function tokenize(q: string | null | undefined): string[] {
-  if (!q) return [];
-  const tokens = normalizeText(q).split(" ").filter(Boolean);
-  return [...new Set(tokens)].slice(0, 10);
-}
-
 /** Store the text a card is searched by. Call it after every write to a card's own fields. */
 export function indexCard(cardId: number, card?: SearchableCard): void {
   const db = getDb();
@@ -73,18 +65,17 @@ export function indexCard(cardId: number, card?: SearchableCard): void {
 }
 
 /**
- * WHERE fragments requiring every token to match the card's search text (see cardSearchText).
- * Words match by prefix ("char" finds Charizard); pure numbers must match a whole word
- * so "9" finds grade 9 but not 1999 or #95. A query made only of punctuation matches nothing.
+ * WHERE fragments requiring every token to match the card's search text. The rules are searchNeedles in
+ * src/lib/search/match.ts, shared with the search that works without signal.
  */
 export function tokenClauses(q: string | null | undefined, alias = "c"): { sql: string[]; params: string[] } {
-  const tokens = tokenize(q);
-  if (!tokens.length) return { sql: (q ?? "").trim() ? ["0"] : [], params: [] };
+  const needles = searchNeedles(q);
+  if (!needles?.length) return { sql: needles ? ["0"] : [], params: [] };
   // instr, not LIKE: Cloudflare refuses LIKE patterns over 50 bytes.
-  const each = tokens.map(() => "instr(t.text, ?) > 0").join(" AND ");
+  const each = needles.map(() => "instr(t.text, ?) > 0").join(" AND ");
   return {
     sql: [`EXISTS (SELECT 1 FROM card_search t WHERE t.card_id = ${alias}.id AND ${each})`],
-    params: tokens.map((t) => (/^\d+(\.\d+)?$/.test(t) ? ` ${t} ` : ` ${t}`)),
+    params: needles,
   };
 }
 
@@ -124,6 +115,7 @@ export function closeOpenReservations(
  *  - available: a confirmed hold is declined (the vendor released it), so the requester is not told it is still held.
  *    Pending requests stay pending.
  *  - back from sold / traded (a mis-tap): for a quantity-1 card the other cases' sold / traded entries go back to available.
+ *    Refused once the card was handed over (./handover.ts): it is in somebody else's collection.
  */
 export function applyShowCardStatus(
   showCardId: number,
@@ -137,6 +129,7 @@ export function applyShowCardStatus(
     .get(showCardId) as { status: ShowCardStatus; card_id: number; quantity: number } | undefined;
   if (!cur) return;
   const isGone = (s: ShowCardStatus) => s === "sold" || s === "traded";
+  if (isGone(cur.status) && !isGone(status)) saleUndone(showCardId, cur.card_id, cur.quantity <= 1);
   db.prepare("UPDATE show_cards SET status = ?, updated_at = ? WHERE id = ?").run(status, now, showCardId);
   if (isGone(status)) {
     closeOpenReservations([showCardId], { exceptReservationId: opts.exceptReservationId, confirmedTo: opts.confirmedTo ?? "completed" });

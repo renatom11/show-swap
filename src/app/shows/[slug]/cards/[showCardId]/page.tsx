@@ -15,10 +15,11 @@ import { Badge, Button, type BadgeTone } from "@/components/ui";
 import { VendorCard } from "@/components/VendorCard";
 import { WalkButton } from "@/components/walk/WalkButton";
 import { OnTrail } from "@/components/trail/OnTrail";
+import { Passport } from "@/components/passport/Passport";
 import { FindBooth } from "@/components/floormap/FindBooth";
 import { getCurrentUser } from "@/lib/auth";
 import { refreshPricesLater } from "@/app/_lib/prices";
-import { cardMarket, getCase, getCaseEntry, getShowBySlug, getShowMap, getVendor, marketValues, walkOverview } from "@/lib/data";
+import { cardMarket, getCase, getCaseEntry, getPassport, getShowBySlug, getShowMap, getVendor, marketValues, walkOverview } from "@/lib/data";
 import { cardTitle, nowIso } from "@/lib/format";
 import { INTENT_LABEL, type CaseEntry, type Intent } from "@/lib/types";
 import { ProposeTradePanel } from "@/app/trades/_components/ProposeTradePanel";
@@ -81,6 +82,9 @@ export default async function CardPage({ params }: PageProps<"/shows/[slug]/card
   const values = marketValues([entry.id, ...others.map((e) => e.id)]);
   // Check the sources after the page has gone out. Values that are still fresh are skipped.
   refreshPricesLater([entry.id, ...others.map((e) => e.id)]);
+  // A card at its first show has no story to tell yet.
+  const passport = getPassport(entry.id);
+  const travelled = passport && (passport.shows > 1 || passport.moves > 0) ? passport : null;
   const facts = [
     ["Condition", entry.grader ? entry.condition : ""],
     ["Cert number", entry.cert_number],
@@ -124,6 +128,7 @@ export default async function CardPage({ params }: PageProps<"/shows/[slug]/card
           )}
 
           <OnTrail entry={entry} show={show} userId={user?.id} />
+          {travelled && <Passport passport={travelled} recent={4} />}
           {facts.length > 0 && (
             <dl className="flex flex-wrap gap-x-8 gap-y-3">
               {facts.map(([label, value]) => (

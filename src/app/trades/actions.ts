@@ -4,9 +4,9 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { refreshPricesLater } from "@/app/_lib/prices";
 import { errorMessage, formText, parseId } from "@/app/reservations/_lib/forms";
-import { requireUser } from "@/lib/auth";
+import { requireUser, safeNext } from "@/lib/auth";
 import {
-  acceptTrade, cancelTrade, completeTrade, counterTrade, declineTrade, getTrade, proposeTrade, withdrawTrade, type TradeView,
+  acceptTrade, cancelTrade, completeTrade, counterTrade, declineTrade, getTrade, offerCards, proposeTrade, withdrawTrade, type TradeView,
 } from "@/lib/data";
 
 export interface TradeActionState { error?: string }
@@ -24,7 +24,8 @@ export async function answerTrade(_prev: TradeActionState, formData: FormData): 
   if (!Object.hasOwn(ANSWERS, op)) return { error: "Choose what to do with this trade" };
   let error: string | undefined;
   try {
-    ANSWERS[op](user.id, id);
+    const t = ANSWERS[op](user.id, id);
+    if (t.status === "completed") offerCards(t.attendee_id, "trade", id);
   } catch (err) {
     error = errorMessage(err);
   }
@@ -40,18 +41,24 @@ export async function sendTrade(_prev: TradeActionState, formData: FormData): Pr
   const [give, get] = [ids("give"), ids("get")];
   const note = formText(formData, "note");
   let trade: TradeView;
+  const tableId = parseId(formData.get("table"));
+  const asVendor = tableId !== null && formData.get("vendor") === "1";
   try {
     const counter = parseId(formData.get("counter"));
     if (counter !== null) {
       const iAmVendor = getTrade(user.id, counter).i_am_vendor;
       trade = counterTrade(user.id, counter, { note, attendeeCards: iAmVendor ? get : give, vendorCards: iAmVendor ? give : get });
     } else {
-      trade = proposeTrade(user.id, { note, attendeeCards: give, vendorCards: get, threadId: parseId(formData.get("thread")) });
+      trade = proposeTrade(user.id, {
+        note, attendeeCards: asVendor ? get : give, vendorCards: asVendor ? give : get, threadId: parseId(formData.get("thread")), tableId,
+      });
     }
   } catch (err) {
     return { error: errorMessage(err) };
   }
   refreshPricesLater([...trade.give, ...trade.get].flatMap((c) => c.card_id ?? []));
   revalidatePath("/", "layout");
-  redirect(`/inbox/${trade.thread_id}`);
+  // Two people at a table go back to the list they are both looking at. It says a proposal is waiting.
+  const back = formData.get("back");
+  redirect(tableId !== null && typeof back === "string" ? safeNext(back, `/inbox/${trade.thread_id}`) : `/inbox/${trade.thread_id}`);
 }

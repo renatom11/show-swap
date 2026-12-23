@@ -12,6 +12,7 @@ import { MarketValue } from "@/components/MarketValue";
 import { Badge, Button } from "@/components/ui";
 import { getCurrentUser, requireUser } from "@/lib/auth";
 import {
+  dealCards,
   canProposeIn, getCaseEntry, getRegistration, getThread, listForRequester, listForVendor, MAX_MESSAGE_LENGTH, NotAllowedError, NotFoundError,
   threadTrades, unreadCount, type ThreadSummary, marketValues,
 } from "@/lib/data";
@@ -55,6 +56,7 @@ export default async function ThreadPage({ params }: PageProps<"/inbox/[threadId
   const last = messages.at(-1);
   // Messages that stand for a step of a trade. Read on every refresh, so an answer shows up on the other side by itself.
   const steps = threadTrades(user.id, thread.id);
+  const deals = dealCards(user.id).filter((d) => d.kind === "trade");
   const tradeValues = marketValues(Object.values(steps).flatMap(({ trade }) => [...trade.give, ...trade.get]).flatMap((c) => c.card_id ?? []));
 
   return (
@@ -78,7 +80,7 @@ export default async function ThreadPage({ params }: PageProps<"/inbox/[threadId
           {messages.map((m, i) => {
             const mine = m.sender_id === user.id;
             const step = steps[m.id];
-            if (step?.event === "proposed") return <li key={m.id} className="mb-4"><TradeCard trade={step.trade} values={tradeValues} /></li>;
+            if (step?.event === "proposed") return <li key={m.id} className="mb-4"><TradeCard trade={step.trade} values={tradeValues} deals={deals.filter((d) => d.ref === step.trade.id)} /></li>;
             if (step) {
               return (
                 <li key={m.id} className="mb-4 text-center text-sm text-muted">

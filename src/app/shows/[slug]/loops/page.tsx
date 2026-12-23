@@ -5,10 +5,11 @@ import { ActionForm } from "@/app/cards/_components/ActionForm";
 import { AutoRefresh } from "@/app/inbox/_components/AutoRefresh";
 import { plural } from "@/components/format";
 import { LoopRing, LoopSentence, type RingPerson } from "@/components/loops/LoopRing";
+import { AddDealCard } from "@/components/passport/AddDealCard";
 import { ROUTES } from "@/components/routes";
 import { Button, EmptyState, Notice, Panel, SubmitButton } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
-import { getShowBySlug, loopBoard, type LoopBoard, type LoopView } from "@/lib/data";
+import { dealCards, getShowBySlug, loopBoard, type DealCard, type LoopBoard, type LoopView } from "@/lib/data";
 import type { Show } from "@/lib/types";
 import { pauseLoopsAction } from "./actions";
 import { LoopPanel } from "./LoopPanel";
@@ -50,7 +51,7 @@ export default async function LoopsPage({ params, searchParams }: Props) {
   const board = loopBoard(user.id, show.id);
   const busy = board.asked.length + board.agreed.length + board.waiting.length > 0;
   const part = <Part board={board} show={show} />;
-  const over = board.ended.length > 0 && <Ended loops={board.ended} />;
+  const over = board.ended.length > 0 && <Ended loops={board.ended} deals={dealCards(user.id).filter((d) => d.kind === "loop")} />;
   if (board.phase === "past") {
     return (
       <div className="page max-w-3xl!">
@@ -151,7 +152,7 @@ function Part({ board, show }: { board: LoopBoard; show: Show }) {
   );
 }
 
-function Ended({ loops }: { loops: LoopView[] }) {
+function Ended({ loops, deals }: { loops: LoopView[]; deals: DealCard[] }) {
   return (
     <section className="mt-8">
       <h2 className="type-title mb-2 text-xl">Earlier</h2>
@@ -160,6 +161,7 @@ function Ended({ loops }: { loops: LoopView[] }) {
           <li key={l.id} id={`loop-${l.id}`} className="scroll-mt-20 px-4 py-3">
             <p className="font-bold wrap-anywhere">Your {l.people[0].gives.name} for {l.people[l.people.length - 1].gives.name}</p>
             <p className="text-sm text-muted wrap-anywhere">{l.status === "done" ? "Done. The cards went round at the table." : l.ended_text}</p>
+            <AddDealCard cards={deals.filter((d) => d.ref === l.id)} className="mt-2" />
           </li>
         ))}
       </ul>

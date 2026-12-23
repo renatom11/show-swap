@@ -20,6 +20,8 @@ export interface FloorMapViewProps {
   base: string;
   /** Tailwind max-height for the scrolling area. */
   maxHeight?: string;
+  /** Ordinary links, for the saved copy of a show: next/link would try to load the pages ahead, with no network. */
+  plainLinks?: boolean;
   className?: string;
 }
 
@@ -28,7 +30,7 @@ const ZOOMS = [34, 46, 62, 84];
 const zoomButton = "grid size-11 place-items-center rounded-lg border-2 border-line-strong bg-surface text-xl font-bold hover:border-ink disabled:opacity-45";
 
 /** The hall, drawn to be read on a phone: it scrolls inside its frame, zooms with buttons, and booths open a panel. */
-export function FloorMapView({ map, vendors, matches, initial, base, maxHeight = "max-h-[70dvh]", className }: FloorMapViewProps) {
+export function FloorMapView({ map, vendors, matches, initial, base, maxHeight = "max-h-[70dvh]", plainLinks, className }: FloorMapViewProps) {
   // null: at least 34px a square, wider when the frame has the room. Works before (and without) JavaScript.
   const [zoom, setZoom] = useState<number | "fit" | null>(null);
   const [open, setOpen] = useState<string | null>(initial ?? null);
@@ -101,6 +103,7 @@ export function FloorMapView({ map, vendors, matches, initial, base, maxHeight =
   // Marked booths go on top, so their edge and count are not covered by the next booth.
   const booths = [...map.booths].sort((a, b) => Number(tone(a.label) === "hit") - Number(tone(b.label) === "hit"));
   const there = open ? vendors[open] ?? [] : [];
+  const VendorLink = plainLinks ? "a" : Link;
 
   return (
     <div className={cx("relative min-w-0 rounded-xl border border-line bg-surface", className)}>
@@ -147,10 +150,10 @@ export function FloorMapView({ map, vendors, matches, initial, base, maxHeight =
             <ul className="mt-1 divide-y divide-line">
               {there.map((v) => (
                 <li key={v.id}>
-                  <Link href={`${base}/vendors/${v.id}`} className="flex min-h-12 items-center justify-between gap-3 py-1 font-bold">
+                  <VendorLink href={`${base}/vendors/${v.id}`} className="flex min-h-12 items-center justify-between gap-3 py-1 font-bold">
                     <span className="min-w-0 wrap-anywhere underline decoration-2 underline-offset-4">{v.name}</span>
                     <span className="shrink-0 text-sm tabular-nums">{plural(v.cards, "card")}</span>
-                  </Link>
+                  </VendorLink>
                 </li>
               ))}
             </ul>

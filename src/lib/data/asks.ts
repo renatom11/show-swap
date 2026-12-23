@@ -10,6 +10,7 @@ import type { Card, CardLocation, Show, ShowCardStatus, Want } from "@/lib/types
 import { askLabel, parseAsk, withoutPoliteWords } from "./ask-text";
 import { addCardsToCase, setLocation } from "./case";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
+import { HANDED } from "./handed";
 import { getRegistration } from "./vendors";
 import { getShow } from "./shows";
 import { LOCATIONS, assertOneOf, chunks, normalizeText, placeholders, tokenClauses, tokenize } from "./util";
@@ -290,7 +291,7 @@ export function vendorAsks(userId: number, showId: number, at: Clock = new Date(
     .prepare(
       `SELECT c.*, t.text AS text FROM cards c JOIN card_search t ON t.card_id = c.id
        WHERE c.owner_id = ? AND NOT (c.quantity <= 1 AND EXISTS (SELECT 1 FROM show_cards g WHERE g.card_id = c.id AND g.status IN ('sold','traded')))
-       ORDER BY c.name COLLATE NOCASE, c.id`,
+         AND NOT ${HANDED("c")} ORDER BY c.name COLLATE NOCASE, c.id`,
     )
     .all(userId) as OwnCard[];
   const ownById = new Map(own.map((c) => [c.id, c]));

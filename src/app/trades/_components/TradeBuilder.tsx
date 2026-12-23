@@ -9,6 +9,8 @@ import { ReferenceNote, SideTotal, TradeCardRow } from "./TradeSide";
 export interface TradeBuilderProps {
   threadId: number | null;
   counterId: number | null;
+  /** Started from the list two people look at together (src/lib/data/handshake.ts): which one, and its page. */
+  table?: { id: number; back: string };
   give: PickerCard[];
   get: PickerCard[];
   selectedGive: number[];
@@ -47,6 +49,9 @@ export function TradeBuilder(p: TradeBuilderProps) {
       <form action={action} className="space-y-5">
         {p.threadId !== null && <input type="hidden" name="thread" value={p.threadId} />}
         {p.counterId !== null && <input type="hidden" name="counter" value={p.counterId} />}
+        {p.table && <input type="hidden" name="table" value={p.table.id} />}
+        {p.table && <input type="hidden" name="back" value={p.table.back} />}
+        {p.table && p.iAmVendor && <input type="hidden" name="vendor" value="1" />}
         {give.map((id) => <input key={id} type="hidden" name="give" value={id} />)}
         {get.map((id) => <input key={id} type="hidden" name="get" value={id} />)}
         <div className="grid gap-4 md:grid-cols-2">

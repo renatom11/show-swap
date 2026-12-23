@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useRef } from "react";
+import { useId, useRef, useState } from "react";
+import { forgetMine } from "@/components/pocket/store";
 import { ROUTES } from "@/components/routes";
 
 export interface AccountMenuProps {
@@ -17,6 +18,7 @@ const ITEM = "flex min-h-12 w-full items-center px-4 text-left font-semibold hov
 export function AccountMenu({ name, requests = 0, signOutAction }: AccountMenuProps) {
   const id = useId();
   const ref = useRef<HTMLDivElement>(null);
+  const [noSignal, setNoSignal] = useState(false);
   const close = () => ref.current?.hidePopover();
   return (
     <>
@@ -51,8 +53,23 @@ export function AccountMenu({ name, requests = 0, signOutAction }: AccountMenuPr
         <Link href={ROUTES.account} onClick={close} className={ITEM}>Account</Link>
         <Link href={ROUTES.newShow} onClick={close} className={ITEM}>List a show</Link>
         {signOutAction && (
-          <form action={signOutAction} onSubmit={close} className="border-t border-line">
+          <form
+            action={signOutAction}
+            onSubmit={(e) => {
+              // At once, so a phone that has no signal to sign out with keeps nothing personal either.
+              void forgetMine();
+              setNoSignal(!navigator.onLine);
+              if (navigator.onLine) close();
+              else e.preventDefault();
+            }}
+            className="border-t border-line"
+          >
             <button type="submit" className={ITEM}>Sign out</button>
+            {noSignal && (
+              <p role="alert" className="px-4 pb-3 text-sm">
+                <b>You are still signed in.</b> Signing out needs signal. Your saved walk and holds are off this phone; try again when you have signal.
+              </p>
+            )}
           </form>
         )}
       </div>

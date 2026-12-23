@@ -6,9 +6,11 @@ import { StoryForm } from "@/components/trail/StoryForm";
 import { Notice, PageHeader, Panel } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { MarketQuotes } from "@/components/MarketQuotes";
-import { cardMarket, getCard, getStories } from "@/lib/data";
+import { cardMarket, getCard, getPassport, getStories, isHandedOver } from "@/lib/data";
+import { plural } from "@/components/format";
 import { cardTitle, nowIso } from "@/lib/format";
 import { CardForm, DeleteCardForm } from "../_components/CardForm";
+import { HandedOver, PassportPanel } from "../_components/PassportPanel";
 import { SOURCE_LABEL, toId, type RouteProps } from "../_lib/options";
 
 export async function generateMetadata({ params }: RouteProps<"id">): Promise<Metadata> {
@@ -24,11 +26,24 @@ export default async function EditCardPage({ params }: RouteProps<"id">) {
   const card = getCard(toId(id) ?? 0);
   // Someone else's card looks the same as a missing one.
   if (!card || card.owner_id !== user.id) notFound();
+  if (isHandedOver(card.id)) {
+    return (
+      <div className="page-narrow">
+        <p className="mb-3 text-sm"><Link href="/cards" className="font-bold underline underline-offset-4">My cards</Link></p>
+        <PageHeader title="Handed over" subtitle={cardTitle(card)} />
+        <HandedOver card={card} userId={user.id} />
+        <div className="mt-8"><DeleteCardForm card={{ id: card.id, name: card.name }} /></div>
+      </div>
+    );
+  }
   const market = cardMarket(card);
+  const passport = getPassport(card.id);
+  const travelled = passport && passport.shows > 0 && `Its passport: ${plural(passport.shows, "show")}${passport.moves ? `, changed hands ${passport.moves === 1 ? "once" : `${passport.moves} times`}` : ""}`;
   return (
     <div className="page-narrow">
       <p className="mb-3 text-sm"><Link href="/cards" className="font-bold underline underline-offset-4">My cards</Link></p>
       <PageHeader title="Edit card" subtitle={cardTitle(card)} />
+      {travelled && <p className="-mt-3 mb-4"><a href={`#passport-${card.id}`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">{travelled}</a></p>}
       <div className="mb-5 flex items-start gap-4">
         <div className="felt w-24 shrink-0 rounded-lg p-2"><CardFace card={card} compact /></div>
         {card.source !== "manual" && (
@@ -42,6 +57,7 @@ export default async function EditCardPage({ params }: RouteProps<"id">) {
       {card.intent === "pc" && (
         <Panel title="Its placard" className="mt-8"><StoryForm cardId={card.id} name={card.name} story={getStories([card.id]).get(card.id) ?? ""} /></Panel>
       )}
+      <PassportPanel card={card} userId={user.id} className="mt-8" />
       <div className="mt-8"><DeleteCardForm card={{ id: card.id, name: card.name }} /></div>
     </div>
   );

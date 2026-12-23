@@ -1,0 +1,82 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { agoText, quickAnswer, searchPocket, type Answer } from "@/lib/pocket/find";
+import { SHELL_PATH } from "@/lib/pocket/names";
+import { onSaved, readShow, type Copy } from "./store";
+
+/** Two letters match half the hall. */
+const MIN_LENGTH = 3;
+const SETTLE_MS = 120;
+/** A search that has not come back by now is probably not coming soon. */
+const SLOW_MS = 4000;
+
+/**
+ * Wraps the show's search box. While somebody types, one line under the box answers from the copy on the phone; the list itself
+ * always comes from the search, so there are never two lists. Without a copy nothing changes.
+ */
+export function PocketSearch({ slug, live, children }: { slug: string; live: boolean; children: ReactNode }) {
+  const [copy, setCopy] = useState<Copy | null>(null);
+  const [answer, setAnswer] = useState<Answer | null>(null);
+  const [now, setNow] = useState(0);
+  const [slow, setSlow] = useState("");
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const waiting = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+  const load = useCallback(() => {
+    void readShow(slug).then((c) => { setCopy(c); setNow(Date.now()); });
+  }, [slug]);
+  useEffect(() => {
+    load();
+    const stop = onSaved(load);
+    const tick = setInterval(() => setNow(Date.now()), 30_000);
+    return () => {
+      stop();
+      clearInterval(tick);
+      clearTimeout(timer.current);
+      clearTimeout(waiting.current);
+    };
+  }, [load]);
+
+  const type = (text: string) => {
+    clearTimeout(timer.current);
+    if (!copy || text.trim().length < MIN_LENGTH) return setAnswer(null);
+    timer.current = setTimeout(() => setAnswer(quickAnswer(searchPocket(copy.show, { q: text }), live)), SETTLE_MS);
+  };
+  const submit = (form: HTMLFormElement) => {
+    clearTimeout(waiting.current);
+    const box = form.elements.namedItem("q");
+    // The same search again does not remount this, so nothing would take the line away.
+    if (!copy || (box instanceof HTMLInputElement && box.value.trim() === box.defaultValue)) return;
+    const query = new URLSearchParams([...new FormData(form)].flatMap(([k, v]) => (typeof v === "string" && v ? [[k, v]] : [])));
+    query.set("saved", "1");
+    waiting.current = setTimeout(() => setSlow(`/shows/${slug}?${query}`), SLOW_MS);
+  };
+  const ago = copy ? agoText(now - copy.savedAt) : "";
+  return (
+    <div
+      onInput={(e) => { if (e.target instanceof HTMLInputElement && e.target.name === "q") type(e.target.value); }}
+      onSubmit={(e) => { if (e.target instanceof HTMLFormElement) submit(e.target); }}
+    >
+      {children}
+      {copy && (
+        <p className="mt-1 flex min-h-11 max-w-2xl flex-wrap items-center gap-x-2 leading-snug" aria-live="polite" data-pocket-answer>
+          {slow ? (
+            // A full page load on purpose: the service worker answers it from the phone.
+            <a href={slow} className="font-bold underline decoration-2 underline-offset-4">The signal is slow. Search the copy on this phone</a>
+          ) : answer ? (
+            <>
+              <b>{answer.text}</b>
+              <span className="text-sm text-on-felt-muted">saved {ago}</span>
+            </>
+          ) : (
+            <Link href={SHELL_PATH} prefetch={false} className="text-sm text-on-felt underline decoration-on-felt-muted underline-offset-4">
+              Saved on this phone {ago}: search works without signal
+            </Link>
+          )}
+        </p>
+      )}
+    </div>
+  );
+}

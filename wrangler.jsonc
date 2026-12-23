@@ -12,6 +12,7 @@
     "SHOWSWAP_DEMO": "1",
     // Names the database. A new name starts an empty one, so changing it resets the demo; the old one is kept.
     "SHOWSWAP_DATABASE": "demo-1"
+    // "SHOWSWAP_OFFLINE": "off" takes the service worker and the saved shows off people's phones (see README, The pocket show).
   },
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
   // Must match "name" above.

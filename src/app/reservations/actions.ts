@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import {
-  cancelReservation, completeReservation, confirmReservation, declineReservation, getOrCreateThread, getReservation,
+  cancelReservation, completeReservation, confirmReservation, declineReservation, getOrCreateThread, getReservation, offerCards,
 } from "@/lib/data";
 import { errorMessage, parseId } from "./_lib/forms";
 
@@ -27,6 +27,9 @@ export async function updateReservation(_prev: ActionState, formData: FormData):
       case "available": completeReservation(user.id, id, "available"); break;
       default: return { error: "Choose what to do with this reservation" };
     }
+    // Whoever took it home can have the card in their collection too, with its passport.
+    const done = getReservation(id);
+    if (done?.status === "completed") offerCards(done.requester_id, "reservation", id);
   } catch (err) {
     return { error: errorMessage(err) };
   }

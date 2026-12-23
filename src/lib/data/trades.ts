@@ -9,6 +9,8 @@ import type { Card, CardLocation, Show, ShowCardStatus, Thread, TradeStatus } fr
 import { assertOwnsCards } from "./cards";
 import { getCase, getCaseEntry } from "./case";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
+import { cardsShownTo, openTable } from "./handshake-shown";
+import { HANDED, handedOverIds } from "./handed";
 import { settleLoops } from "./loop-settle";
 import { getOrCreateThread, sendMessage } from "./messages";
 import {
@@ -149,6 +151,7 @@ export function unavailableCollectionCards(cardIds: readonly number[], exceptTra
       )
       .all(exceptLoopId, ...ids) as { id: number; open: number }[];
     for (const r of looped) out.set(r.id, r.open ? "is promised in a trade loop" : "has already been traded");
+    for (const id of handedOverIds(ids)) out.set(id, "has already been handed over");
   }
   return out;
 }
@@ -338,12 +341,12 @@ function collectionOptions(userId: number): { options: TradeOption[]; total: num
   const db = getDb();
   const cards = db
     .prepare(
-      `SELECT * FROM cards WHERE owner_id = ?
+      `SELECT * FROM cards WHERE owner_id = ? AND NOT ${HANDED("cards")}
        ORDER BY CASE intent WHEN 'for_trade' THEN 0 WHEN 'sale_or_trade' THEN 0 WHEN 'for_sale' THEN 1 ELSE 2 END,
                 name COLLATE NOCASE, set_name COLLATE NOCASE, id LIMIT ?`,
     )
     .all(userId, COLLECTION_LIMIT) as Card[];
-  const total = (db.prepare("SELECT COUNT(*) AS n FROM cards WHERE owner_id = ?").get(userId) as { n: number }).n;
+  const total = (db.prepare(`SELECT COUNT(*) AS n FROM cards WHERE owner_id = ? AND NOT ${HANDED("cards")}`).get(userId) as { n: number }).n;
   const gone = unavailableCollectionCards(cards.map((c) => c.id));
   return {
     total,
@@ -395,12 +398,12 @@ function assertShowOpen(show: Show | null): asserts show is Show {
 
 function draft(
   userId: number,
-  t: { threadId: number | null; showId: number; vendorId: number; countering: TradeRow | null; selectedGive?: number[]; selectedGet?: number[] },
+  t: { threadId: number | null; showId: number; vendorId: number; countering: TradeRow | null; selectedGive?: number[]; selectedGet?: number[]; attendeeId?: number },
 ): TradeDraft {
   const show = showOf({ show_id: t.showId });
   if (!show) throw new NotFoundError("Show not found");
   const iAmVendor = userId === t.vendorId;
-  const attendeeId = t.countering ? t.countering.attendee_id : userId;
+  const attendeeId = t.countering ? t.countering.attendee_id : (t.attendeeId ?? userId);
   const table = { attendee: new Set<number>(), vendor: new Set<number>() };
   if (t.countering) {
     table.attendee = onTheTable(t.countering, "attendee");
@@ -410,9 +413,12 @@ function draft(
   let attendeeSide: TradeOption[];
   let total: number | null = null;
   if (iAmVendor) {
-    // Only what the attendee has already shown in this negotiation, as it was shown.
-    const seen = new Map<number, CardRow>();
-    for (const id of chainIds(t.countering!)) {
+    // Only what the attendee has already shown in this negotiation, as it was shown, and what they are showing right now.
+    const seen = new Map<number, TradeCardFields>();
+    for (const ids of chunks(cardsShownTo(userId, attendeeId, t.showId))) {
+      for (const c of getDb().prepare(`SELECT * FROM cards WHERE id IN (${placeholders(ids.length)}) ORDER BY id`).all(...ids) as Card[]) seen.set(c.id, c);
+    }
+    for (const id of t.countering ? chainIds(t.countering) : []) {
       for (const r of cardRows({ id, attendee_id: attendeeId })) if (r.side === "attendee" && r.card_id !== null) seen.set(r.card_id, r);
     }
     const gone = unavailableCollectionCards([...seen.keys()]);
@@ -425,7 +431,7 @@ function draft(
     return options.filter((o) => wanted.has(o.id) && !o.unavailable).map((o) => o.id);
   };
   const current = t.countering ? cardRows(t.countering) : [];
-  const nowAttendee = pickable(attendeeSide, current.flatMap((r) => (r.side === "attendee" && r.card_id !== null ? [r.card_id] : [])));
+  const nowAttendee = pickable(attendeeSide, t.countering ? current.flatMap((r) => (r.side === "attendee" && r.card_id !== null ? [r.card_id] : [])) : (t.selectedGive ?? []));
   const nowVendor = pickable(vendorSide, t.countering ? current.flatMap((r) => (r.side === "vendor" && r.show_card_id !== null ? [r.show_card_id] : [])) : (t.selectedGet ?? []));
   const other = getDb().prepare("SELECT name FROM users WHERE id = ?").get(iAmVendor ? attendeeId : t.vendorId) as { name: string };
   return {
@@ -465,6 +471,19 @@ export function draftTradeForThread(userId: number, threadId: number): TradeDraf
   if (t.starter_id !== userId) throw new NotAllowedError("Only the person who wrote to the vendor can start a trade here. You can answer one with changes");
   if (t.show_id === null) throw new ValidationError("This conversation is not about a show");
   return draft(userId, { threadId, showId: t.show_id, vendorId: t.vendor_id, countering: null, selectedGet: t.show_card_id === null ? [] : [t.show_card_id] });
+}
+
+/**
+ * The form for a proposal between two people at one table (./handshake), from either side. The vendor picks from their case
+ * and from the cards the visitor is showing them, never from the rest of the visitor's collection.
+ */
+export function draftTradeAtTable(userId: number, tableId: number, picked: { visitor: readonly number[]; booth: readonly number[] }): TradeDraft {
+  const t = openTable(userId, tableId);
+  if (!t) throw new NotFoundError("This list has ended");
+  return draft(userId, {
+    threadId: null, showId: t.show_id, vendorId: t.vendor_id, countering: null, attendeeId: t.visitor_id,
+    selectedGive: cleanIds(picked.visitor), selectedGet: cleanIds(picked.booth),
+  });
 }
 
 /** The form for answering a pending proposal with different cards. */
@@ -529,6 +548,7 @@ function checkCards(
   if (iAmVendor) {
     // The vendor can only name cards the attendee has shown them, so ids cannot be used to look into a collection.
     const seen = answering ? onTheTable(answering, "attendee") : new Set<number>();
+    for (const id of cardsShownTo(userId, t.attendee_id, t.show_id)) seen.add(id);
     if (ids.attendee.some((id) => !seen.has(id))) throw new NotAllowedError("You can only ask for cards they have already offered");
   }
   assertOwnsCards(t.attendee_id, ids.attendee);
@@ -586,8 +606,16 @@ function insertTrade(
  * Attendee: offer cards from your own collection for cards in one vendor's case. Every vendor card must be from the same
  * case and marked for trade. Goes into `threadId` when given (a conversation you opened with that vendor about that
  * show), otherwise into the conversation about the first card asked for. One unanswered proposal per conversation.
+ * With `tableId` the vendor may start one too, with cards the attendee is showing them at the table right now.
  */
-export function proposeTrade(userId: number, input: TradeInput & { threadId?: number | null }): TradeView {
+export function proposeTrade(userId: number, input: TradeInput & { threadId?: number | null; tableId?: number | null }): TradeView {
+  if (input.tableId) {
+    const table = openTable(userId, input.tableId);
+    if (table?.vendor_id === userId) return proposeAsVendor(userId, table.visitor_id, table.show_id, input);
+    if (!table && getCaseEntry(cleanIds(input.vendorCards)[0] ?? 0)?.vendor_id === userId) {
+      throw new ValidationError("They are no longer showing you their cards. Ask them to tap “Show them” again");
+    }
+  }
   const ids = cleanInput(input, false);
   return tx(() => {
     let thread: Thread | undefined;
@@ -606,6 +634,19 @@ export function proposeTrade(userId: number, input: TradeInput & { threadId?: nu
       throw new ValidationError("There is already a proposal waiting in this conversation. Answer or withdraw it first");
     }
     const cards = checkCards(userId, base, ids, null);
+    return toView(insertTrade(userId, { ...base, thread_id: thread.id, root_id: null, parent_id: null }, ids.note, cards), userId);
+  });
+}
+
+function proposeAsVendor(userId: number, visitorId: number, showId: number, input: TradeInput): TradeView {
+  const ids = cleanInput(input, true);
+  return tx(() => {
+    const base = { attendee_id: visitorId, vendor_id: userId, show_id: showId };
+    const cards = checkCards(userId, base, ids, null);
+    const thread = getOrCreateThread(visitorId, userId, { showCardId: ids.vendor[0] });
+    if (pendingInThread(thread.id)) {
+      throw new ValidationError("There is already a proposal waiting in this conversation. Answer or withdraw it first");
+    }
     return toView(insertTrade(userId, { ...base, thread_id: thread.id, root_id: null, parent_id: null }, ids.note, cards), userId);
   });
 }

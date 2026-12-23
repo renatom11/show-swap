@@ -1,10 +1,14 @@
 import type { Metadata, Viewport } from "next";
 import { Archivo } from "next/font/google";
+import { headers } from "next/headers";
+import { PocketGuard } from "@/components/pocket/PocketGuard";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
 import { getCurrentUser } from "@/lib/auth";
 import { pendingCountForVendor, unreadCount, unreadNotificationCount } from "@/lib/data";
 import { isDemoSite } from "@/lib/demo/site";
+import { SHELL_HEADER } from "@/lib/pocket/names";
+import { offlineEnabled } from "@/lib/pocket/worker";
 import { signOutAction } from "./account/actions";
 import "./globals.css";
 
@@ -18,7 +22,8 @@ const metadata: Metadata = {
   title: { default: "ShowSwap: find the card and the booth", template: "%s | ShowSwap" },
   description:
     "See what every vendor is bringing to the card show, find the booth that has your card, and ask them to hold it.",
-  icons: { icon: "/icon.svg" },
+  icons: { icon: "/icon.svg", apple: "/icons/apple-180.png" },
+  appleWebApp: { title: "ShowSwap", statusBarStyle: "default" },
 };
 
 /** A function, so the demo setting is read while running rather than at build time. */
@@ -35,7 +40,9 @@ export const viewport: Viewport = {
 };
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
-  const user = await getCurrentUser();
+  // The service worker is fetching the page it shows when there is no signal: nobody's name, and no links that need a network.
+  const shell = (await headers()).has(SHELL_HEADER);
+  const user = shell ? null : await getCurrentUser();
   const unread = user ? unreadCount(user.id) : 0;
   const requests = user ? pendingCountForVendor(user.id) : 0;
   const alerts = user ? unreadNotificationCount(user.id) : 0;
@@ -43,7 +50,8 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
     <html lang="en" className={`${archivo.variable} antialiased`}>
       {/* The bottom padding clears the fixed mobile tab bar. */}
       <body className="flex min-h-dvh flex-col pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0">
-        <SiteHeader user={user ? { name: user.name } : null} unread={unread} requests={requests} alerts={alerts} signOutAction={signOutAction} />
+        {!shell && <PocketGuard who={user?.id ?? null} on={offlineEnabled()} />}
+        {!shell && <SiteHeader user={user ? { name: user.name } : null} unread={unread} requests={requests} alerts={alerts} signOutAction={signOutAction} />}
         {isDemoSite() && (
           <p className="border-b border-line bg-sunken px-4 py-2 text-center text-sm text-muted">
             <strong className="text-ink">Demo data.</strong> The shows and vendors are made up. Other visitors can see what you add, and it may be cleared.
@@ -52,7 +60,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         <main id="main" tabIndex={-1} className="flex-1 outline-none">
           {children}
         </main>
-        <SiteFooter />
+        {!shell && <SiteFooter />}
       </body>
     </html>
   );

@@ -1,0 +1,4 @@
+# Cloudflare only: headers for the files Workers assets serves by itself. /sw.js is not one of them, see src/app/sw.js/route.ts.
+# Names under /_next/static have a hash of the content in them, so a phone on a bad network never has to ask again.
+/_next/static/*
+  Cache-Control: public, max-age=31536000, immutable

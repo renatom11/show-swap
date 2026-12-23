@@ -1,0 +1,142 @@
+"use client";
+// The page that opens when a page cannot: it draws the address it was opened at from the copy on this phone.
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { Logo } from "@/components/Logo";
+import { Button, EmptyState } from "@/components/ui";
+import { onSaved, readMine, readShow, savedShows, syncShow, type Copy } from "@/components/pocket/store";
+import { agoText } from "@/lib/pocket/find";
+import type { PocketMine } from "@/lib/pocket/format";
+import { POCKET_PATH } from "@/lib/pocket/names";
+import { SavedShows } from "./SavedShows";
+import { CardView, MapView, ShowView, VendorView, WalkView, type ViewProps } from "./views";
+
+const RETRY_MS = 20_000;
+const moved = "pocket:moved";
+
+function subscribe(listener: () => void) {
+  window.addEventListener("popstate", listener);
+  window.addEventListener(moved, listener);
+  return () => {
+    window.removeEventListener("popstate", listener);
+    window.removeEventListener(moved, listener);
+  };
+}
+/** "" while the page is being put together: the server does not know at which address it will be shown. */
+const useAddress = () => useSyncExternalStore(subscribe, () => location.pathname + location.search, () => "");
+
+function go(href: string, replace = false) {
+  history[replace ? "replaceState" : "pushState"](null, "", href);
+  window.dispatchEvent(new Event(moved));
+  if (!replace) scrollTo(0, 0);
+}
+
+export function PocketApp() {
+  const address = useAddress();
+  const [slug, setSlug] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState<{ slug: string; copy: Copy | null; mine: PocketMine | null } | null>(null);
+  const [now, setNow] = useState(0);
+  /** The server answered since this page opened. */
+  const [signal, setSignal] = useState(false);
+  const [from, setFrom] = useState<string | null>(null);
+
+  const url = new URL(address || "/", "http://x");
+  const path = POCKET_PATH.exec(url.pathname);
+  const inPath = path?.[1] ?? null;
+  const today = url.pathname === "/today";
+
+  // Which show: the one in the address, or for the installed app's start page the one that is on.
+  useEffect(() => {
+    if (!address) return;
+    let alive = true;
+    void (today ? savedShows().then((s) => s[0]?.show.slug ?? "") : Promise.resolve(inPath ?? "")).then((s) => { if (alive) setSlug(s); });
+    return () => { alive = false; };
+  }, [address, inPath, today]);
+
+  const load = useCallback(async (s: string) => {
+    const [copy, mine] = s ? await Promise.all([readShow(s), readMine(s)]) : [null, null];
+    setLoaded({ slug: s, copy, mine });
+    setNow(Date.now());
+  }, []);
+  useEffect(() => {
+    if (slug === null) return;
+    void Promise.resolve().then(() => load(slug));
+    const again = async () => { if (slug && document.visibilityState === "visible") setSignal(await syncShow(slug)); };
+    void again();
+    const stop = onSaved(() => void load(slug));
+    const tick = setInterval(() => setNow(Date.now()), RETRY_MS);
+    const retry = setInterval(again, RETRY_MS);
+    const online = () => void again();
+    window.addEventListener("online", online);
+    return () => {
+      stop();
+      clearInterval(tick);
+      clearInterval(retry);
+      window.removeEventListener("online", online);
+    };
+  }, [slug, load]);
+
+  // Taps that the copy can answer stay in the copy, so nobody waits for a dead network at every step. All others are full page
+  // loads: this page was made for nobody in particular, and must not hang around under a live one.
+  const copy = loaded && loaded.slug === slug ? loaded.copy : null;
+  const here = copy ? `/shows/${loaded!.slug}` : null;
+  useEffect(() => {
+    const click = (e: MouseEvent) => {
+      const a = e.target instanceof Element ? e.target.closest("a") : null;
+      if (!a?.href || a.target || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const to = new URL(a.href);
+      if (to.origin !== location.origin || (to.hash && to.pathname === location.pathname)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (here && !a.dataset.live && POCKET_PATH.exec(to.pathname)?.[1] === here.slice(7)) go(to.pathname + to.search);
+      else location.assign(a.href);
+    };
+    document.addEventListener("click", click, true);
+    return () => document.removeEventListener("click", click, true);
+  }, [here]);
+
+  const title = copy ? `${copy.show.show.name} (saved copy)` : "No signal";
+  useEffect(() => { document.title = `${title} | ShowSwap`; }, [title]);
+
+  if (!address || slug === null || loaded?.slug !== slug) {
+    return <div className="page"><Logo className="text-xl" /><p className="mt-6 text-muted">Opening the copy on this phone…</p></div>;
+  }
+
+  const wanted = new URLSearchParams(url.search);
+  wanted.delete("saved");
+  const live = `${url.pathname}${wanted.size ? `?${wanted}` : ""}`;
+  if (!copy || !(path || today)) {
+    return (
+      <div className="page">
+        <Logo className="text-xl" />
+        <EmptyState className="mt-6 mb-8" title="No signal" action={<Button onClick={() => location.reload()}>Try again</Button>}>
+          {path ? "This show is not saved on this phone yet. Open it once with signal and it is." : "This page needs a connection. Anything you ticked on a packing list is still on this phone and is sent when you open the list with signal."}
+        </EmptyState>
+        <h2 className="type-title mb-3 text-xl">On this phone</h2>
+        <SavedShows />
+      </div>
+    );
+  }
+
+  const props: ViewProps = { copy: copy.show, mine: loaded.mine, base: here!, query: wanted, from: from ?? (loaded.mine?.start?.kind === "booth" ? loaded.mine.start.label : null), setFrom, go };
+  const [kind, id] = (path?.[2] ?? "").split("/");
+  return (
+    <>
+      <div className="sticky top-0 z-40 border-b border-line bg-surface" data-pocket-bar>
+        <div className="page-x flex min-h-15 flex-wrap items-center justify-between gap-x-5 gap-y-1 py-2">
+          <a href={here!} className="flex min-h-11 items-center text-xl" aria-label="The whole show"><Logo /></a>
+          <p className="min-w-0 flex-1 basis-52 text-sm leading-snug" role="status">
+            {signal
+              ? <><b>You have signal again.</b> This is still the copy on your phone, updated {agoText(now - copy.savedAt)}.</>
+              : <><b>No signal. Saved {agoText(now - copy.savedAt)}.</b> Cards may have sold since.</>}
+          </p>
+          {signal && <a href={live} data-live="1" className="inline-flex min-h-11 items-center rounded-lg bg-primary px-4 font-bold text-on-primary">Open the live page</a>}
+        </div>
+      </div>
+      {kind === "map" ? <MapView {...props} />
+        : kind === "walk" ? <WalkView {...props} />
+        : kind === "vendors" ? <VendorView {...props} id={Number(id)} />
+        : kind === "cards" ? <CardView {...props} id={Number(id)} />
+        : <ShowView {...props} />}
+    </>
+  );
+}

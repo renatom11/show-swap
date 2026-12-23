@@ -136,6 +136,22 @@ export function getRoom(userId: number, showId: number, sets: readonly BuiltSet[
 export function holeNotes(userId: number, showId: number): Map<number, string> {
   return new Map(hits(userId, [showId], myBuiltSets(userId)).map(({ hit, set }) => [hit.show_card_id, `Fills ${slotLabel(hit.slot)} in your ${set.name}.`]));
 }
+/**
+ * The other way round, for two people at one table: which of `ownerId`'s cards fill a hole in a set `builderId` builds.
+ * Card id -> the hole. For the data layer: the caller decides who may be told what.
+ */
+export function cardsFilling(builderId: number, ownerId: number): Map<number, { hole: string; set_name: string; slot: string }> {
+  const sets = myBuiltSets(builderId).filter((s) => s.missing.length);
+  const byKey = new Map(sets.map((s) => [s.key, { set: s, missing: new Set(s.missing) }]));
+  const out = new Map<number, { hole: string; set_name: string; slot: string }>();
+  for (const c of sets.length ? ownedInSets([ownerId], [...byKey.keys()]) : []) {
+    const { set, missing } = byKey.get(c.set_key)!;
+    if (c.intent === "pc" || !missing.has(c.slot) || !fitsPrinting(c.variant, set.printing)) continue;
+    if (c.total !== null && set.total !== null && c.total !== set.total) continue;
+    out.set(c.id, { hole: `${set.id}:${c.slot}`, set_name: set.name, slot: c.slot });
+  }
+  return out;
+}
 /** For the show page: how many of their holes are in the room. */
 export function holesHere(userId: number, showId: number): number {
   return new Set(hits(userId, [showId], myBuiltSets(userId)).filter(({ hit }) => hit.location !== "off_site").map(({ hit, set }) => `${set.id}:${hit.slot}`)).size;

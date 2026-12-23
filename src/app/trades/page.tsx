@@ -3,7 +3,7 @@ import Link from "next/link";
 import { AutoRefresh } from "@/app/inbox/_components/AutoRefresh";
 import { Button, EmptyState, Notice, PageHeader } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { listTrades, loopShows, marketValues, type MarketValues, type TradeView } from "@/lib/data";
+import { dealCards, listTrades, loopShows, marketValues, type DealCard, type MarketValues, type TradeView } from "@/lib/data";
 import { TradeCard } from "./_components/TradeCard";
 import { ReferenceNote } from "./_components/TradeSide";
 
@@ -13,6 +13,7 @@ export default async function TradesPage() {
   const user = await requireUser("/trades");
   const trades = listTrades(user.id);
   const values = marketValues(trades.flatMap((t) => [...t.give, ...t.get]).flatMap((c) => c.card_id ?? []));
+  const deals = dealCards(user.id).filter((d) => d.kind === "trade");
   const groups: [string, TradeView[]][] = [
     ["Waiting for your answer", trades.filter((t) => t.status === "pending" && !t.i_proposed)],
     ["Agreed", trades.filter((t) => t.status === "accepted")],
@@ -40,7 +41,7 @@ export default async function TradesPage() {
         <>
           <ReferenceNote className="mb-6" />
           <div className="space-y-10">
-            {groups.map(([title, list]) => list.length > 0 && <Group key={title} title={title} list={list} values={values} />)}
+            {groups.map(([title, list]) => list.length > 0 && <Group key={title} title={title} list={list} values={values} deals={deals} />)}
           </div>
         </>
       )}
@@ -49,12 +50,12 @@ export default async function TradesPage() {
   );
 }
 
-function Group({ title, list, values }: { title: string; list: TradeView[]; values: MarketValues }) {
+function Group({ title, list, values, deals }: { deals: DealCard[]; title: string; list: TradeView[]; values: MarketValues }) {
   return (
     <section>
       <h2 className="type-title mb-3 text-xl">{title}</h2>
       <ul className="grid gap-4 lg:grid-cols-2">
-        {list.map((t) => <li key={t.id} className="min-w-0"><TradeCard trade={t} values={values} threadLink /></li>)}
+        {list.map((t) => <li key={t.id} className="min-w-0"><TradeCard trade={t} values={values} deals={deals.filter((d) => d.ref === t.id)} threadLink /></li>)}
       </ul>
     </section>
   );

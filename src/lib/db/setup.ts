@@ -21,6 +21,7 @@ export interface Db {
 /** Columns added after a table first shipped. CREATE TABLE IF NOT EXISTS does not touch an existing table. */
 export const MIGRATIONS: { table: string; column: string; ddl: string }[] = [
   { table: "shows", column: "timezone", ddl: `ALTER TABLE shows ADD COLUMN timezone TEXT NOT NULL DEFAULT '${DEFAULT_TIMEZONE}'` },
+  { table: "show_cards", column: "added_at", ddl: "ALTER TABLE show_cards ADD COLUMN added_at TEXT NOT NULL DEFAULT ''" },
 ];
 
 function migrate(db: Db): void {

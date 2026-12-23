@@ -17,6 +17,7 @@ import {
   acceptLoop, joinLoop, loopBoard, saveLoopOffers,
   startSet, storeSetList, updateSet,
   setStory, stampCode, stampWithCode,
+  getOverlap, getRegistration, showTable,
 } from "@/lib/data";
 
 /** Both demo shows are in Michigan; their dates are days in this zone, whatever zone the machine running the seed is in. */
@@ -312,6 +313,34 @@ function seedTrail(showId: number, id: (key: string) => number, fan: number, v: 
   before.run(fan, then(70), "Hardwood Slabs", "31", "Stephen Curry", "Basketball", "Topps Chrome", "101", 2009, "Rookie /999", "BGS", "9.5");
 }
 
+/**
+ * Cards that have been places. Their earlier pages came along when today's vendor got them, as they do for real: from fairs
+ * that are not listed here. days ago; the booth ('' = changed hands); whose booth, or who gave it to whom; how many came to see it.
+ */
+type Page = [daysAgo: number, show: string, booth: string, who: string, to?: string, people?: number];
+const TRAVELS: [key: string, pages: Page[]][] = [
+  ["0:Charizard:Holo Unlimited", [
+    [612, "Toledo Card & Coin", "18", "Glass City Slabs"], [543, "Ann Arbor Card Fair", "18", "Glass City Slabs"], [543, "Ann Arbor Card Fair", "", "Glass City Slabs", ""],
+    [301, "Novi Winter Show", "C6", "Woodward Cards", undefined, 5], [210, "Grand Rapids Collectors Day", "22", "Woodward Cards"], [210, "Grand Rapids Collectors Day", "", "Woodward Cards", "Vintage Vault"],
+    [63, "Ann Arbor Card Fair", "12", "Vintage Vault"],
+  ]],
+  ["3:Ken Griffey Jr.:Star Rookie", [[154, "Lansing Sports Card Show", "9", "Capital Cardboard"], [154, "Lansing Sports Card Show", "", "Capital Cardboard", "Diamond & Gridiron"]]],
+  ["0:Lugia:Holo 1st Edition", [[301, "Novi Winter Show", "A3", "Vintage Vault", undefined, 4]]],
+];
+function seedPassports(id: (key: string) => number, seen: readonly number[]): void {
+  const db = getDb();
+  const page = db.prepare("INSERT INTO passport_pages (card_id, kind, at, show_name, timezone, booth, from_name, to_name, people) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
+  for (const [key, pages] of TRAVELS) {
+    const { card_id } = db.prepare("SELECT card_id FROM show_cards WHERE id = ?").get(id(key)) as { card_id: number };
+    for (const [ago, show, booth, who, to, people = 0] of pages) {
+      const move = to !== undefined;
+      page.run(card_id, move ? "move" : "show", move ? `${day(-ago)}T19:00:00.000Z` : day(-ago), show, SHOW_TIMEZONE, booth, who, to ?? "", people);
+    }
+    const most = Math.max(...pages.map((p) => p[5] ?? 0));
+    for (const person of seen.slice(0, most)) db.prepare("INSERT OR IGNORE INTO passport_visitors (card_id, user_id) VALUES (?, ?)").run(card_id, person);
+  }
+}
+
 const GRADERS = new Set(["PSA", "BGS", "CGC", "SGC"]);
 function categoryFor(source: CardSource, row: Row): string {
   if (source === "collectr" || source === "rarecandy") return "Pokemon";
@@ -408,7 +437,7 @@ const ORGANIZER_EMAIL = `organizer${DEMO_EMAIL_DOMAIN}`;
 export function seedDemo(password: () => string): void {
   const db = getDb();
   db.transaction(() => {
-    for (const t of ["show_asks", "trades", "notifications", "wants", "messages", "threads", "reservations", "show_cards", "show_vendors", "list_cards", "lists", "cards", "shows", "sessions", "users"]) {
+    for (const t of ["show_asks", "trades", "notifications", "wants", "messages", "threads", "reservations", "show_cards", "show_vendors", "list_cards", "lists", "handovers", "cards", "shows", "sessions", "users"]) {
       db.prepare(`DELETE FROM ${t}`).run();
     }
 
@@ -633,6 +662,14 @@ export function seedDemo(password: () => string): void {
     pack(hoops.id, "behind", [curry.card]);
 
     seedTrail(live.id, id, fan.id, { vintage: vintage.id, modern: modern.id, hoops: hoops.id, gridiron: gridiron.id, organizer: organizer.id });
+    // Bought today, and not in the collection yet: one tap on the Reservations page.
+    createWant(fan.id, { query: "ken griffey upper deck" });
+    seedPassports(id, [fan.id, modern.id, hoops.id, gridiron.id, organizer.id]);
+
+    // The handshake: one vendor is at another's table, for the first half hour. Sign in as the attendee to be the second.
+    const vaultBooth = getRegistration(vintage.id, live.id)!.id;
+    const talk = getOverlap(modern.id, vaultBooth)!;
+    showTable(modern.id, vaultBooth, { booth: talk.here.slice(0, 4).map((c) => c.show_card_id!), bag: talk.bag.map((c) => c.card_id) });
   })();
 
   seedSourceQuotes();

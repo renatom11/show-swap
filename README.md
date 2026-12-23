@@ -108,6 +108,46 @@ Whoever scans signed out gets a signed claim in a cookie, good for a day, which 
 private (`/seen`); a card's page says how many people came once it is `MIN_SEEN` (3). Stamp art comes from the card's own
 details (`src/lib/stamp-art`), so the same card always has the same stamp.
 
+## The card passport
+
+A card sold or traded at a show can move into the buyer's collection and keep its history. `handover.ts` has the rules:
+
+- By code: a card marked sold or traded has "Hand it over" (case page, packing up). The vendor's phone shows a QR code and six characters, good for ten minutes and renewed while the screen is open. The first person to take it has the card. Somebody signed out gets it kept for a day: the key is in a cookie (`src/app/handover/holds.ts`), and it moves once they sign in.
+- Directly: after a finished reservation, trade or loop the receiver sees "Add Gengar to my cards", for 60 days.
+- The receiver gets a new `cards` row with what is on the card (name, set, number, year, variant, condition, grade, cert, photo) and its passport. Notes, value, story, lists and import keys stay behind. The giver's row stays as the record of the sale (`quantity` 0, `HANDED` in `handed.ts`) and leaves their collection, or has one copy fewer.
+- The `handovers` row is also what keeps the card from coming back with the giver's next import (`stillTheirs`). The import says what it left out, with "I have it again".
+- Undoing: before the handover, marking the card available ends the code. After it, the vendor can take the card back for 15 minutes if it is untouched, the receiver can give it back for 30 days, and "I have it again" always works but leaves the other person's entry to them.
+
+`passport.ts` works out the passport: shows where the card was in a case, how many people collected its stamp (from three on), and when it changed hands. Earlier pages are copied to `passport_pages` when the card arrives, so they outlive the old entry, vendor and show. Vendors are named by their public booth. Everybody else is "a collector" unless they put their name in, which is read live and can be undone. An entry for several copies has no passport.
+
+## The handshake
+
+Scan a vendor's booth sign (their case page, `/shows/<slug>/vendors/<id>`) signed in, and the first thing on it is what the two of
+you should talk about: cards there that match your wants, fill holes in your sets, are held for you or on your walk, and your own
+cards that this vendor is looking for. `getOverlap` in `src/lib/data/handshake.ts` works it out for the visitor on every request
+from the walk, `want-match.ts` and `set-room.ts`; nothing is stored and the vendor hears nothing.
+
+"Show them" opens `.../table`: every card with the words the vendor will read, each with a tick. After the tap both phones show
+that list (the vendor's at `/my-shows/<slug>/table`) and ask for its version every four seconds. Only the ticked cards are stored,
+later matches are never added, and the rows are deleted when either person ends it, after `TABLE_MINUTES` (30), or when the visitor
+shows another vendor a list. From the list either side can start a trade (the vendor only with cards they are being shown),
+hold a card or get a stamp, and the vendor can mark a card sold to that visitor. Vendors can show each other lists from the day
+before the show. A vendor who does not want visitors told which of their cards they are looking for can turn that off there.
+
+## The pocket show
+
+Opening a show that is on, or starts within a week, saves it on the phone: every case, the floor map and, signed in, the
+person's walk and holds. `src/lib/pocket/format.ts` describes the format: fixed parts with a hash each, so a phone sends the token
+it has and gets only what changed (`GET /api/pocket/<slug>?have=<token>`, 204 when nothing did). `src/lib/data/pocket.ts` keeps
+the finished parts in memory and looks at the database at most once a minute. The matching rules are in
+`src/lib/search/match.ts`, used by the server's SQL and by the phone.
+
+The personal part comes from `/api/pocket/<slug>/mine`, is kept in its own cache and goes at sign-out or when somebody else signs
+in (`src/components/pocket`). The service worker (`src/lib/pocket/worker.ts`, served by `/sw.js`) goes to the network first for every
+page and stores only `/pocket`, fetched without cookies, which draws the address it was opened at from the saved copy. Set
+`SHOWSWAP_OFFLINE=off` to remove the worker and all saved data from phones as they come back; `next dev` has it off unless it
+is `on`. `/today` is where the installed app starts.
+
 ## Importing
 
 None of the platforms offers an API for reading a user's collection, so

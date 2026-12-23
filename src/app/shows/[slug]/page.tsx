@@ -8,6 +8,7 @@ import { CardTile } from "@/components/CardTile";
 import { plural } from "@/components/format";
 import { SearchForm } from "@/components/SearchForm";
 import { PhasePill } from "@/components/ShowCard";
+import { PocketSearch } from "@/components/pocket/PocketSearch";
 import { VendorCard } from "@/components/VendorCard";
 import { BinderIcon, LoopIcon, MapIcon, RouteIcon, StampIcon } from "@/components/icons";
 import { WalkButton } from "@/components/walk/WalkButton";
@@ -198,16 +199,17 @@ export default async function ShowPage({ params, searchParams }: Props) {
           {!searching && (
             <p className="mt-3 max-w-2xl text-on-felt">{show.description || copy.lede}</p>
           )}
-          <SearchForm
-            action={base}
-            label={copy.ask}
-            placeholder="Card, player, set, grade…"
-            defaultValue={q}
-            hidden={hiddenParams}
-            className="mt-5 max-w-2xl text-xl [&_label]:type-title"
-            // Remount on navigation so the box always shows the query that was run.
-            key={q}
-          />
+          {/* Remount on navigation so the box always shows the query that was run. */}
+          <PocketSearch slug={show.slug} live={phase === "live"} key={q}>
+            <SearchForm
+              action={base}
+              label={copy.ask}
+              placeholder="Card, player, set, grade…"
+              defaultValue={q}
+              hidden={hiddenParams}
+              className="mt-5 max-w-2xl text-xl [&_label]:type-title"
+            />
+          </PocketSearch>
           {shortcuts.length > 0 && (
             <nav aria-label="Around this show" className="mt-5">
               <ul className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">

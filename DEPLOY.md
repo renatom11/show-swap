@@ -143,7 +143,9 @@ follow the steps above, including `npx wrangler login`.
 
 The link is public. Anyone who has it can create an account, and anyone you
 give the demo password can act as every demo vendor. To let in only people you
-choose, turn on Cloudflare Access for the Worker (Worker, Access). Search
+choose, turn on Cloudflare Access for the Worker (Worker, Access). Shows are then
+not saved for use without signal, because the saved page is fetched without
+cookies and Access refuses that. Search
 engines are asked to stay away while `SHOWSWAP_DEMO` is `"1"` in
 `wrangler.jsonc`.
 

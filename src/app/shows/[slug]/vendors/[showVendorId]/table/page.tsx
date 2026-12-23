@@ -1,0 +1,90 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
+import { one } from "@/app/_lib/form";
+import { toId } from "@/app/cards/_lib/options";
+import { PickList } from "@/components/table/PickList";
+import { SharedList } from "@/components/table/SharedList";
+import { TableWatch } from "@/components/table/TableWatch";
+import { BoothTag } from "@/components/BoothTag";
+import { Button, EmptyState } from "@/components/ui";
+import { requireUser } from "@/lib/auth";
+import { TABLE_MINUTES, getOverlap, getVendorCase, myTable, tableVersion } from "@/lib/data";
+
+type Props = { params: Promise<{ slug: string; showVendorId: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
+
+export const metadata: Metadata = { title: "Show them", robots: { index: false } };
+
+/** The visitor's side of the handshake: first what will be shown, then the list both look at. */
+export default async function TablePage({ params, searchParams }: Props) {
+  const { slug, showVendorId } = await params;
+  const id = toId(showVendorId) ?? 0;
+  const found = getVendorCase(id);
+  if (!found || found.show.slug !== slug) notFound();
+  const booth = `/shows/${slug}/vendors/${id}`;
+  const user = await requireUser(`${booth}/table`);
+  if (found.vendor.user_id === user.id) redirect(`/my-shows/${slug}/table`);
+  const o = getOverlap(user.id, id);
+  if (!o) redirect(booth);
+  const table = myTable(user.id, id);
+  const sp = await searchParams;
+  const editing = one(sp.edit) === "1";
+  const name = o.vendor.name;
+  const heading = (title: string) => (
+    <>
+      <p className="mb-2 text-sm"><Link href={booth} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">{name}’s whole case</Link></p>
+      <div className="mb-3 flex items-start justify-between gap-4">
+        <h1 className="type-display min-w-0 text-3xl wrap-break-word md:text-4xl">{title}</h1>
+        <BoothTag booth={o.vendor.booth} className="mt-1.5" />
+      </div>
+    </>
+  );
+  const watch = table && <TableWatch href={`${booth}/table/live`} version={tableVersion([table])} />;
+  if (table && !editing) {
+    return (
+      <div className="page max-w-4xl!">
+        {watch}
+        {heading(`You and ${name}`)}
+        <p className="mb-4 text-muted">
+          {name} sees this list too. <Link href={`${booth}/table?edit=1`} prefetch={false} className="font-bold text-ink underline decoration-2 underline-offset-4">Change what you show</Link>
+        </p>
+        <SharedList key={table.id} table={table} />
+      </div>
+    );
+  }
+  // They were looking at the list and it is gone: say so, and do not put the form to show it again under their thumb.
+  if (one(sp.on) === "1" && !table) {
+    return (
+      <div className="page max-w-4xl!">
+        {heading(`You and ${name}`)}
+        <EmptyState title="The list has ended" action={<><Button href={booth}>Back to the case</Button><Button href={`${booth}/table`} variant="secondary" prefetch={false}>Show them again</Button></>}>
+          {name} no longer sees any of it. What you agreed on is still there, in your holds and trades.
+        </EmptyState>
+      </div>
+    );
+  }
+  const cards = [...o.here, ...o.exhibits, ...o.bag];
+  const shown = table && new Set([...table.case_cards.map((c) => `booth:${c.show_card_id}`), ...table.bag_cards.map((c) => `bag:${c.card_id}`)]);
+  const keys = cards.map((c) => (c.show_card_id === null ? `bag:${c.card_id}` : `booth:${c.show_card_id}`));
+  return (
+    <div className="page max-w-4xl!">
+      {watch}
+      {heading(`What ${name} will see`)}
+      {o.closed || !cards.length ? (
+        <EmptyState title={o.closed ? "Not yet" : "Nothing to show right now"} action={<Button href={booth}>Back to the case</Button>}>
+          {o.closed ? `${o.closed}.` : `Nothing in this case matches your want list, sets or walk, and there is nothing of yours to point out.`}
+        </EmptyState>
+      ) : (
+        <>
+          <p className="mb-4 max-w-2xl text-muted">
+            Your name, <b className="text-ink">{user.name}</b>, and the cards you leave ticked, with the words under each one. Nothing else you own or look for. It ends after {TABLE_MINUTES} minutes, or as soon as one of you ends it.
+          </p>
+          <PickList
+            showVendorId={id} vendorName={name} off={shown ? keys.filter((k) => !shown.has(k)) : []}
+            sides={[{ title: "Your cards", cards: o.bag }, { title: "Cards in their case", cards: [...o.here, ...o.exhibits] }]}
+          />
+        </>
+      )}
+    </div>
+  );
+}

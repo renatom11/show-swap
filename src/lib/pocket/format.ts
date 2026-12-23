@@ -1,0 +1,219 @@
+// The compact copy of a show that a phone keeps. Pure functions, used by the server (src/lib/data/pocket.ts) and the browser.
+//
+// A copy is a fixed set of parts, each a small JSON value:
+//   hall        the show, its vendors with their booths, and the floor map
+//   live        one character per card: status, place and intent. The part that changes all day, about 1 KB compressed
+//   c0 to c15   what is printed on the cards, column by column. A vendor's whole case is in part (registration id % 16)
+//   v0 to v15   market values of the same cards in the same order, with source and day
+// The token is the format version and a short hash of every part. A phone sends the token it has and gets only the parts whose
+// hash is different, so a sold card costs one `live` part and an unchanged show an empty answer. The server keeps nothing
+// per phone. Raise POCKET_VERSION when the shape of any part changes: older copies are then sent whole again.
+import type { PriceSource } from "@/lib/pricing/types";
+import type { FloorMap, LandmarkKind } from "@/lib/floormap";
+import type { Card, CardLocation, Intent, Show, ShowCardStatus } from "@/lib/types";
+
+export const POCKET_VERSION = 1;
+const BUCKETS = 16;
+const HASH_LENGTH = 6;
+
+export const CARD_PARTS = Array.from({ length: BUCKETS }, (_, i) => `c${i}`);
+export const VALUE_PARTS = Array.from({ length: BUCKETS }, (_, i) => `v${i}`);
+export const PARTS: readonly string[] = ["hall", "live", ...CARD_PARTS, ...VALUE_PARTS];
+export const bucketOf = (showVendorId: number) => showVendorId % BUCKETS;
+
+/** Part name -> its value. The server handles them as JSON text, see joinUpdate. */
+export type Parts = Record<string, unknown>;
+export interface PocketUpdate { token: string; parts: Parts }
+
+export type PocketShowInfo = Pick<Show, "slug" | "name" | "venue" | "city" | "region" | "starts_on" | "ends_on" | "timezone">;
+export interface PocketVendor { id: number; name: string; booth: string }
+/** `day` is when the source gave the figure, YYYY-MM-DD. */
+export interface PocketValue { cents: number; source: PriceSource; day: string }
+
+/** The card fields that are public at a show and that a search or a result needs. */
+export type PocketCardText = Pick<
+  Card, "name" | "category" | "set_name" | "card_number" | "year" | "variant" | "condition" | "grader" | "grade" | "cert_number"
+>;
+export type PocketRow = PocketCardText & {
+  show_card_id: number; show_vendor_id: number; location: CardLocation; status: ShowCardStatus; intent: Intent;
+};
+export type PocketCard = PocketRow & { value: PocketValue | null; vendor_name: string; booth: string };
+
+export interface PocketShow {
+  show: PocketShowInfo;
+  vendors: PocketVendor[];
+  map: FloorMap | null;
+  cards: PocketCard[];
+}
+
+// ---- Tokens ----
+
+export function makeToken(hashes: Record<string, string>): string {
+  return `${POCKET_VERSION}.${PARTS.map((p) => hashes[p].slice(0, HASH_LENGTH)).join("")}`;
+}
+/** Part name -> the hash the phone has. Null: nothing, or a copy in another format. */
+export function readToken(token: string | null | undefined): Record<string, string> | null {
+  const head = `${POCKET_VERSION}.`;
+  if (!token?.startsWith(head) || token.length !== head.length + PARTS.length * HASH_LENGTH) return null;
+  return Object.fromEntries(PARTS.map((p, i) => [p, token.slice(head.length + i * HASH_LENGTH, head.length + (i + 1) * HASH_LENGTH)]));
+}
+/** The parts to send to somebody who has `have`. */
+export function partsToSend(token: string, have: string | null | undefined): string[] {
+  const now = readToken(token)!;
+  const theirs = readToken(have);
+  return theirs ? PARTS.filter((p) => theirs[p] !== now[p]) : [...PARTS];
+}
+/** An update as text, from parts that are already JSON. */
+export function joinUpdate(token: string, names: readonly string[], json: Record<string, string>): string {
+  return `{"token":"${token}","parts":{${names.map((n) => `"${n}":${json[n]}`).join(",")}}}`;
+}
+/** The copy after an update. Null when parts are missing: the phone has to ask for the whole show. */
+export function applyUpdate(old: Parts | null, update: PocketUpdate): Parts | null {
+  const parts = { ...old, ...update.parts };
+  return PARTS.every((p) => p in parts) ? parts : null;
+}
+
+// ---- Columns ----
+
+/** A column whose values repeat (sets, categories): the different values, then which one each card has. */
+type Repeated = [values: string[], which: number[]];
+function squeeze(column: string[]): Repeated {
+  const seen = new Map<string, number>();
+  const which = column.map((v) => {
+    let i = seen.get(v);
+    if (i === undefined) seen.set(v, (i = seen.size));
+    return i;
+  });
+  return [[...seen.keys()], which];
+}
+
+interface CardColumns {
+  /** [registration id, how many of the cards are theirs], in the order of the cards. */
+  who: [number, number][];
+  /** Ids as the step from the one before. */
+  id: number[];
+  name: string[]; num: string[]; cert: string[]; year: number[];
+  set: Repeated; cat: Repeated; var: Repeated; cond: Repeated; by: Repeated; gr: Repeated;
+}
+
+/** `rows` of one bucket, grouped by vendor. */
+export function packCards(rows: readonly (PocketCardText & { show_card_id: number; show_vendor_id: number })[]): CardColumns {
+  const who: [number, number][] = [];
+  let last = 0;
+  const id = rows.map((r) => {
+    const group = who[who.length - 1];
+    if (group?.[0] === r.show_vendor_id) group[1]++;
+    else who.push([r.show_vendor_id, 1]);
+    const step = r.show_card_id - last;
+    last = r.show_card_id;
+    return step;
+  });
+  const repeated = (key: "set_name" | "category" | "variant" | "condition" | "grader" | "grade") => squeeze(rows.map((r) => r[key]));
+  return {
+    who, id,
+    name: rows.map((r) => r.name), num: rows.map((r) => r.card_number), cert: rows.map((r) => r.cert_number), year: rows.map((r) => r.year ?? 0),
+    set: repeated("set_name"), cat: repeated("category"), var: repeated("variant"), cond: repeated("condition"), by: repeated("grader"), gr: repeated("grade"),
+  };
+}
+
+const SOURCE: readonly PriceSource[] = ["tcgplayer", "ebay", "alt", "import"];
+const DAY_MS = 86_400_000;
+/** [cents or 0, one digit per card for the source, day number], in the order of the cards. */
+type ValueColumns = [number[], string, number[]];
+export function packValues(values: readonly (PocketValue | null)[]): ValueColumns {
+  return [
+    values.map((v) => v?.cents ?? 0),
+    values.map((v) => (v ? SOURCE.indexOf(v.source) : 0)).join(""),
+    values.map((v) => (v ? Math.floor(Date.parse(v.day) / DAY_MS) : 0)),
+  ];
+}
+
+const STATUS: readonly ShowCardStatus[] = ["available", "reserved", "sold", "traded"];
+const PLACE: readonly CardLocation[] = ["on_floor", "behind_case", "off_site"];
+const INTENT: readonly Intent[] = ["for_sale", "for_trade", "sale_or_trade", "pc"];
+/** "A" onwards: 48 characters, none of which JSON has to escape. */
+const FIRST = 65;
+const SKIP = 92; // the backslash
+export function packLive(rows: readonly Pick<PocketRow, "status" | "location" | "intent">[]): string {
+  return rows.map((r) => {
+    const code = FIRST + STATUS.indexOf(r.status) * 12 + PLACE.indexOf(r.location) * 4 + INTENT.indexOf(r.intent);
+    return String.fromCharCode(code >= SKIP ? code + 1 : code);
+  }).join("");
+}
+function readLive(char: string): Pick<PocketRow, "status" | "location" | "intent"> {
+  const c = char.charCodeAt(0);
+  const n = (c > SKIP ? c - 1 : c) - FIRST;
+  return { status: STATUS[Math.floor(n / 12)], location: PLACE[Math.floor((n % 12) / 4)], intent: INTENT[n % 4] };
+}
+
+type Hall = {
+  show: PocketShowInfo;
+  vendors: [id: number, name: string, booth: string][];
+  map: { cols: number; rows: number; booths: [string, number, number][]; marks: [LandmarkKind, number, number, number, number][] } | null;
+};
+export function packHall(show: PocketShowInfo, vendors: readonly PocketVendor[], map: FloorMap | null): Hall {
+  const { slug, name, venue, city, region, starts_on, ends_on, timezone } = show;
+  return {
+    show: { slug, name, venue, city, region, starts_on, ends_on, timezone },
+    vendors: vendors.map((v) => [v.id, v.name, v.booth]),
+    map: map && {
+      cols: map.cols, rows: map.rows,
+      booths: map.booths.map((b) => [b.label, b.x, b.y]),
+      marks: map.landmarks.map((m) => [m.kind, m.x, m.y, m.w, m.h]),
+    },
+  };
+}
+
+/** Read a whole copy back. Throws on a copy that is damaged; the caller then throws it away. */
+export function unpack(parts: Parts): PocketShow {
+  const hall = parts.hall as Hall;
+  const live = parts.live as string[];
+  const vendors = hall.vendors.map(([id, name, booth]): PocketVendor => ({ id, name, booth }));
+  const byId = new Map(vendors.map((v) => [v.id, v]));
+  const cards: PocketCard[] = [];
+  for (let b = 0; b < BUCKETS; b++) {
+    const c = parts[`c${b}`] as CardColumns;
+    const [cents, source, day] = parts[`v${b}`] as ValueColumns;
+    if (c.id.length !== live[b].length || c.id.length !== cents.length) throw new Error("the parts of this copy do not fit together");
+    const text = ([values, which]: Repeated, i: number) => values[which[i]];
+    let id = 0;
+    let i = 0;
+    for (const [vendorId, count] of c.who) {
+      const vendor = byId.get(vendorId);
+      for (const end = i + count; i < end; i++) {
+        id += c.id[i];
+        cards.push({
+          show_card_id: id, show_vendor_id: vendorId, vendor_name: vendor?.name ?? "", booth: vendor?.booth ?? "",
+          name: c.name[i], card_number: c.num[i], cert_number: c.cert[i], year: c.year[i] || null,
+          set_name: text(c.set, i), category: text(c.cat, i), variant: text(c.var, i), condition: text(c.cond, i), grader: text(c.by, i), grade: text(c.gr, i),
+          ...readLive(live[b][i]),
+          value: cents[i] ? { cents: cents[i], source: SOURCE[Number(source[i])], day: new Date(day[i] * DAY_MS).toISOString().slice(0, 10) } : null,
+        });
+      }
+    }
+  }
+  const map = hall.map && {
+    cols: hall.map.cols, rows: hall.map.rows,
+    booths: hall.map.booths.map(([label, x, y]) => ({ label, x, y })),
+    landmarks: hall.map.marks.map(([kind, x, y, w, h]) => ({ kind, x, y, w, h })),
+  };
+  return { show: hall.show, vendors, map, cards };
+}
+
+// ---- One person's own part ----
+
+export const MINE_VERSION = 1;
+export interface MineItem { show_card_id: number | null; title: string; ask: string; eta: string }
+export interface MineStop { number: number; show_vendor_id: number; vendor_name: string; booth: string; items: MineItem[]; directions: string[]; path: [number, number][] }
+/** A person's walk and holds at one show. Private: it has its own address, its own cache and never goes near the public copy. */
+export interface PocketMine {
+  v: typeof MINE_VERSION;
+  /** Whose it is. A phone only keeps it for the person who is signed in. */
+  owner: number;
+  start: { kind: "entrance" | "booth"; label: string; at: { x: number; y: number } } | null;
+  stops: MineStop[];
+  /** Booths left out because the walk is full. */
+  more: number;
+  bring: { name: string; vendor_name: string; booth: string }[];
+  holds: { show_card_id: number; confirmed: boolean; eta: string }[];
+}

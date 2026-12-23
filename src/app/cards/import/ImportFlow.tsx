@@ -8,6 +8,7 @@ import { Badge, Button, Input, Notice, Panel, Select, Stat, Textarea } from "@/c
 import type { Intent } from "@/lib/types";
 import { INTENT_OPTIONS } from "../_lib/options";
 import type { ImportPreview, ImportSaved } from "./types";
+import { LeftOutCards } from "./LeftOutCards";
 
 export interface SourceChoice {
   /** "auto" or a CardSource */
@@ -251,6 +252,11 @@ export function ImportFlow({ choices, lists: initialLists }: ImportFlowProps) {
                     <strong>{plural(preview.withNotes, "card")} {preview.withNotes === 1 ? "has a note" : "have notes"}.</strong> Notes are imported as written and anyone looking at the card can read them. Check them below. You can edit a note after the import.
                   </li>
                 )}
+                {preview.handedOverCount > 0 && (
+                  <li className="rounded-lg bg-pc-bg px-4 py-3 text-pc-fg">
+                    <strong>{plural(preview.handedOverCount, "card")} you handed over {preview.handedOverCount === 1 ? "is" : "are"} left out.</strong> Your other app still counts {preview.handedOverCount === 1 ? "it" : "them"}, but {preview.handedOverCount === 1 ? "it is" : "they are"} in the buyer’s collection here.
+                  </li>
+                )}
                 {preview.updateCount > 0 && (
                   <li className="rounded-lg bg-sale-bg px-4 py-3 text-sale-fg">
                     <strong>{plural(preview.updateCount, "card")} already in ShowSwap will be updated.</strong> Their details and market values are refreshed. Your notes and for-sale or PC choices stay as they are.
@@ -271,7 +277,7 @@ export function ImportFlow({ choices, lists: initialLists }: ImportFlowProps) {
                         <tr key={i} className="align-top">
                           <th scope="row" className="max-w-64 px-3 py-2 font-normal">
                             <span className="font-bold wrap-break-word">{r.name}</span>{" "}
-                            {!r.isNew && <Badge>Update</Badge>}
+                            {r.handedOver ? <Badge tone="sold">Handed over</Badge> : !r.isNew && <Badge>Update</Badge>}
                             <span className="block text-muted">{[cardSetLine(r), r.category].filter(Boolean).join(" · ")}</span>
                           </th>
                           <td className="px-3 py-2 whitespace-nowrap">{cardGradeLine(r) || "–"}</td>
@@ -322,7 +328,7 @@ export function ImportFlow({ choices, lists: initialLists }: ImportFlowProps) {
           <div className="flex flex-wrap gap-3">
             {preview.count > 0 && (
               <Button size="lg" onClick={() => void runSave()} disabled={busy} aria-busy={busy}>
-                {busy ? "Saving…" : `Save ${plural(preview.count, "card")}`}
+                {busy ? "Saving…" : preview.count > preview.handedOverCount ? `Save ${plural(preview.count - preview.handedOverCount, "card")}` : "Continue"}
               </Button>
             )}
             <Button size="lg" variant="secondary" onClick={() => { setStep(1); setError(""); }} disabled={busy}>
@@ -347,6 +353,7 @@ export function ImportFlow({ choices, lists: initialLists }: ImportFlowProps) {
               {saved.list.added > 0 ? `${plural(saved.list.added, "card")} added to` : "All of them were already in"} the list “{saved.list.name}”.
             </Notice>
           )}
+          {saved.leftOut.length > 0 && <LeftOutCards cards={saved.leftOut} source={saved.sourceLabel} />}
           {saved.listError && <Notice tone="error">Your cards were saved, but not added to a list: {saved.listError}</Notice>}
           <Panel title="What to do next">
             <ol className="space-y-4">

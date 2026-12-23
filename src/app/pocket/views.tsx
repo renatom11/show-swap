@@ -1,0 +1,365 @@
+"use client";
+// The saved copy of a show, page by page. Every link here is an ordinary one: PocketApp decides whether the copy can answer it.
+import { useDeferredValue, useMemo, useState, type ReactNode } from "react";
+import { WalkMap } from "@/app/shows/[slug]/walk/WalkMap";
+import { IntentBadge, LOCATION_SHORT, LocationBadge, StatusBadge } from "@/components/badges";
+import { BoothTag } from "@/components/BoothTag";
+import { CardFace } from "@/components/CardFace";
+import { cx } from "@/components/cx";
+import { FloorMapView } from "@/components/floormap/FloorMapView";
+import { mapVendors } from "@/components/floormap/vendors";
+import { cardGradeLine, cardSetLine, dateParts, formatDateRange, plural } from "@/components/format";
+import { SearchIcon } from "@/components/icons";
+import { MarketValue } from "@/components/MarketValue";
+import { Badge, EmptyState, Panel } from "@/components/ui";
+import { buttonClass } from "@/components/ui/Button";
+import { boothIndex, matchBooths } from "@/lib/floormap";
+import { showPhase } from "@/lib/format";
+import { boothCounts, directionsTo, isGone, isHere, quickAnswer, searchPocket, walkOrder } from "@/lib/pocket/find";
+import type { PocketCard, PocketMine, PocketShow } from "@/lib/pocket/format";
+import { INTENT_LABEL, LOCATION_LABEL, type CardLocation, type Intent } from "@/lib/types";
+
+export interface ViewProps {
+  copy: PocketShow;
+  mine: PocketMine | null;
+  /** /shows/<slug> */
+  base: string;
+  query: URLSearchParams;
+  /** The booth they said they are at. Null: the entrance. */
+  from: string | null;
+  setFrom: (booth: string | null) => void;
+  go: (href: string, replace?: boolean) => void;
+}
+
+const LINK = "font-bold underline decoration-2 underline-offset-4";
+const PAGE = 40;
+
+function Back({ href, children }: { href: string; children: ReactNode }) {
+  return <p className="mb-3"><a href={href} className={`inline-flex min-h-11 items-center ${LINK}`}><span aria-hidden="true" className="mr-1.5">←</span>{children}</a></p>;
+}
+/** What the copy cannot do, said once and plainly. */
+function NeedsSignal({ children }: { children: ReactNode }) {
+  return <p className="rounded-lg border border-line-strong px-4 py-3" data-needs-signal>{children}</p>;
+}
+
+function useVendorCards(copy: PocketShow) {
+  return useMemo(() => {
+    const count = new Map<number, number>();
+    for (const c of copy.cards) count.set(c.show_vendor_id, (count.get(c.show_vendor_id) ?? 0) + 1);
+    return copy.vendors.map((v) => ({ ...v, card_count: count.get(v.id) ?? 0 }));
+  }, [copy]);
+}
+
+function CardLine({ card, base, held, vendor }: { card: PocketCard; base: string; held?: boolean; vendor?: boolean }) {
+  const gone = card.status !== "available";
+  const closed = isGone(card);
+  const details = [cardGradeLine(card), cardSetLine(card)].filter(Boolean).join(" · ");
+  return (
+    <li>
+      <a href={`${base}/cards/${card.show_card_id}`} className="flex items-center gap-x-3 px-3 py-3 -outline-offset-3 hover:bg-sunken md:px-4">
+        <span className={cx("w-12 shrink-0", gone && !held && "opacity-40 grayscale")}><CardFace card={{ ...card, image_url: "" }} compact /></span>
+        <span className="min-w-0 flex-1">
+          <span className="flex items-start justify-between gap-3">
+            <span className="type-title line-clamp-2 min-w-0 text-base wrap-break-word">{card.name}</span>
+            <MarketValue value={card.value} layout="stack" className="shrink-0" />
+          </span>
+          {details && <span className="line-clamp-2 text-sm leading-snug text-muted">{details}</span>}
+          <span className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
+            {held ? <Badge tone="sale">Held for you</Badge> : gone && <StatusBadge status={card.status} />}
+            {!closed && <IntentBadge intent={card.intent} />}
+            {!closed && <LocationBadge location={card.location} />}
+            {vendor && <BoothTag booth={card.booth} />}
+            {vendor && <span className="min-w-0 truncate text-sm">{card.vendor_name}</span>}
+          </span>
+        </span>
+      </a>
+    </li>
+  );
+}
+
+function CardList({ cards, base, mine, vendor }: { cards: readonly PocketCard[]; base: string; mine: PocketMine | null; vendor?: boolean }) {
+  const [shown, setShown] = useState(PAGE);
+  const held = new Set(mine?.holds.filter((h) => h.confirmed).map((h) => h.show_card_id));
+  return (
+    <>
+      <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
+        {cards.slice(0, shown).map((c) => <CardLine key={c.show_card_id} card={c} base={base} held={held.has(c.show_card_id)} vendor={vendor} />)}
+      </ul>
+      {cards.length > shown && (
+        <button type="button" onClick={() => setShown(shown + PAGE * 2)} className={`${buttonClass({ variant: "secondary", block: true })} mt-3`}>
+          Show more ({(cards.length - shown).toLocaleString("en-US")} left)
+        </button>
+      )}
+    </>
+  );
+}
+
+const INTENTS = Object.keys(INTENT_LABEL);
+const PLACES = Object.keys(LOCATION_SHORT);
+
+export function ShowView({ copy, mine, base, query, from, go }: ViewProps) {
+  const { show, map } = copy;
+  const phase = showPhase(show);
+  const [text, setText] = useState(query.get("q") ?? "");
+  // The box never waits for the list.
+  const q = useDeferredValue(text.trim().slice(0, 100));
+  const intent = INTENTS.includes(query.get("intent") ?? "") ? (query.get("intent") as Intent) : undefined;
+  const location = PLACES.includes(query.get("location") ?? "") ? (query.get("location") as CardLocation) : undefined;
+  const category = query.get("category") ?? "";
+  const filters = [category, intent && INTENT_LABEL[intent], location && LOCATION_SHORT[location]].filter(Boolean);
+  const searching = Boolean(q) || filters.length > 0;
+  const found = useMemo(() => (searching ? searchPocket(copy, { q, category, intent, location }) : []), [copy, searching, q, category, intent, location]);
+  const round = useMemo(() => walkOrder(map, found, from), [map, found, from]);
+  const vendors = useVendorCards(copy);
+  const place = [show.venue, [show.city, show.region].filter(Boolean).join(", ")].filter(Boolean).join(" · ");
+  const type = (value: string) => {
+    setText(value);
+    const next = new URLSearchParams(query);
+    if (value.trim()) next.set("q", value.trim());
+    else next.delete("q");
+    next.delete("page");
+    go(next.size ? `${base}?${next}` : base, true);
+  };
+  const mapHref = `${base}/map${q ? `?q=${encodeURIComponent(q)}` : ""}`;
+  return (
+    <>
+      <section className="felt">
+        <div className="page-x py-6 md:py-10">
+          <p className="font-bold">{formatDateRange(show.starts_on, show.ends_on)}</p>
+          <h1 className="type-display mt-2 text-3xl wrap-break-word md:text-5xl">{show.name}</h1>
+          {place && <p className="mt-2 text-lg text-on-felt">{place}</p>}
+          <p className="type-number mt-1 text-lg text-on-felt-muted">{plural(vendors.length, "vendor")} · {plural(copy.cards.length, "card")} on this phone</p>
+          <form role="search" onSubmit={(e) => { e.preventDefault(); if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); }} className="mt-5 max-w-2xl">
+            <label htmlFor="pocket-q" className="type-title mb-1.5 block text-xl">{phase === "live" ? "Is this card at the show?" : "Will this card be at the show?"}</label>
+            <span className="relative block">
+              <SearchIcon className="pointer-events-none absolute top-1/2 left-3.5 size-5 -translate-y-1/2 text-muted" />
+              <input
+                id="pocket-q" type="search" name="q" value={text} onChange={(e) => type(e.target.value)} placeholder="Card, player, set, grade…" enterKeyHint="search" autoComplete="off"
+                className="h-14 w-full rounded-lg border-2 border-line-strong bg-surface pr-3 pl-11 text-base text-ink placeholder:text-muted hover:border-ink md:text-lg"
+              />
+            </span>
+          </form>
+          {!searching && (
+            <p className="mt-4 flex flex-wrap gap-3">
+              {map && <a href={`${base}/map`} className={buttonClass({ variant: "secondary" })}>Floor map</a>}
+              {mine && <a href={`${base}/walk`} className={buttonClass({ variant: "secondary" })}>My walk{mine.stops.length > 0 && `: ${plural(mine.stops.length, "booth")}`}</a>}
+            </p>
+          )}
+        </div>
+      </section>
+      <div className="page">
+        {searching ? (
+          <section aria-labelledby="found">
+            <h2 id="found" className="type-title text-xl md:text-2xl" role="status">{quickAnswer(found, phase === "live").text}</h2>
+            {filters.length > 0 && (
+              <p className="mt-1">Only {filters.join(", ")}. <a href={q ? `${base}?q=${encodeURIComponent(q)}` : base} className={LINK}>Look at everything</a></p>
+            )}
+            {round.length > 1 && round.length <= 12 && map && (
+              <p className="mt-2" data-round>
+                <span className="text-muted">Walk past them in this order from {from ? `booth ${from}` : "the entrance"}: </span>
+                <b>{round.map((s) => s.booth || "TBA").join(" → ")}</b>
+              </p>
+            )}
+            {map && found.some(isHere) && <p className="mt-1"><a href={mapHref} className={`inline-flex min-h-11 items-center ${LINK}`}>See them on the map</a></p>}
+            <div className="mt-3">
+              {found.length > 0
+                ? <CardList key={q} cards={found} base={base} mine={mine} vendor />
+                : <EmptyState title={q ? `“${q}” is not in the saved copy` : "No cards match"}>Try fewer words, or just the name. Not every vendor lists every card, so it’s still worth asking at the table.</EmptyState>}
+            </div>
+          </section>
+        ) : (
+          <section aria-labelledby="vendors">
+            <h2 id="vendors" className="type-title mb-3 text-xl md:text-2xl">{phase === "live" ? "Vendors on the floor" : "Who’s coming"}</h2>
+            <ul className="divide-y divide-line rounded-xl border border-line bg-surface">
+              {[...vendors].sort((a, b) => a.booth.localeCompare(b.booth, "en", { numeric: true })).map((v) => (
+                <li key={v.id}>
+                  <a href={`${base}/vendors/${v.id}`} className="flex min-h-14 items-center gap-4 px-4 py-2 hover:bg-sunken">
+                    <span className="type-number w-14 shrink-0 text-xl wrap-anywhere"><span className="sr-only">Booth </span>{v.booth || "TBA"}</span>
+                    <span className="min-w-0 flex-1 font-bold wrap-anywhere">{v.name}</span>
+                    <span className="shrink-0 text-sm text-muted tabular-nums">{plural(v.card_count, "card")}</span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+      </div>
+    </>
+  );
+}
+
+export function MapView({ copy, base, query }: ViewProps) {
+  const { map } = copy;
+  const vendors = useVendorCards(copy);
+  const q = query.get("q") ?? "";
+  if (!map) return <div className="page"><Back href={base}>{copy.show.name}</Back><EmptyState title="No floor map for this show">Booth numbers are on every card and vendor.</EmptyState></div>;
+  const { byBooth } = mapVendors(map, vendors);
+  const matches = q ? boothCounts(map, searchPocket(copy, { q })) : undefined;
+  const [initial] = query.get("booth") ? matchBooths(query.get("booth")!, boothIndex(map.booths.map((b) => b.label))) : [];
+  return (
+    <div className="page">
+      <Back href={q ? `${base}?q=${encodeURIComponent(q)}` : base}>{q ? `Cards for “${q}”` : copy.show.name}</Back>
+      <h1 className="type-display mb-2 text-3xl md:text-4xl">Floor map</h1>
+      <p className="mb-5 text-muted">{q ? `The number on a booth is how many cards match “${q}” there.` : "Tap a filled booth to see who is there."}</p>
+      <FloorMapView key={`${q}|${initial ?? ""}`} map={map} vendors={byBooth} matches={matches} initial={initial} base={base} plainLinks />
+    </div>
+  );
+}
+
+/** Directions to a booth from wherever they say they are. */
+function Way({ copy, booth, base, from, setFrom }: Pick<ViewProps, "copy" | "base" | "from" | "setFrom"> & { booth: string }) {
+  const { map } = copy;
+  const [wrong, setWrong] = useState("");
+  const labels = useMemo(() => (map ? matchBooths(booth, boothIndex(map.booths.map((b) => b.label))) : []), [map, booth]);
+  const way = useMemo(() => directionsTo(map, booth, from), [map, booth, from]);
+  if (!map || !labels.length) return null;
+  return (
+    <Panel title={`Find booth ${labels[0]}`} actions={<a href={`${base}/map?booth=${encodeURIComponent(labels[0])}`} className={`inline-flex min-h-11 items-center ${LINK}`}>Open the map</a>}>
+      {from && labels.includes(from) ? <p>You are there.</p> : way && (
+        <>
+          {from && <p className="text-sm text-muted">From booth {from}</p>}
+          <ol className="mt-1 list-decimal space-y-1 pl-5" data-directions>{way.steps.map((s, i) => <li key={i}>{s}</li>)}</ol>
+        </>
+      )}
+      <form
+        className="mt-4 flex items-end gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const typed = String(new FormData(e.currentTarget).get("at") ?? "").trim();
+          const [label] = matchBooths(typed, boothIndex(map.booths.map((b) => b.label)));
+          setWrong(label || !typed ? "" : `Booth ${typed} is not on the map`);
+          if (label) setFrom(label);
+        }}
+      >
+        <label className="min-w-0 flex-1 text-sm font-bold">
+          I’m at booth
+          <input name="at" key={from} defaultValue={from ?? ""} placeholder="C12" autoComplete="off" autoCapitalize="characters" maxLength={40} className="mt-1 h-12 w-full rounded-lg border-2 border-line-strong bg-surface px-3 text-base font-normal" />
+        </label>
+        <button type="submit" className={buttonClass({ variant: "secondary" })}>Go from here</button>
+      </form>
+      {wrong && <p role="alert" className="mt-2 text-sm font-bold text-danger-text">{wrong}</p>}
+    </Panel>
+  );
+}
+
+export function VendorView(props: ViewProps & { id: number }) {
+  const { copy, base, mine, id } = props;
+  const vendor = copy.vendors.find((v) => v.id === id);
+  const cards = useMemo(() => searchPocket(copy, { vendorId: id }), [copy, id]);
+  if (!vendor) return <Missing base={base} name={copy.show.name} what="vendor" />;
+  return (
+    <div className="page">
+      <Back href={base}>{copy.show.name}</Back>
+      <div className="flex items-center gap-4"><BoothTag booth={vendor.booth} size="lg" /><h1 className="type-display min-w-0 text-3xl wrap-anywhere md:text-4xl">{vendor.name}</h1></div>
+      <div className="mt-6 grid items-start gap-6 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <div className="min-w-0 max-md:order-2">
+          <h2 className="type-title mb-3 text-xl">{plural(cards.length, "card")}</h2>
+          {cards.length > 0 ? <CardList cards={cards} base={base} mine={mine} /> : <EmptyState title="Nothing in this case yet" />}
+        </div>
+        <div className="min-w-0 space-y-4">
+          <Way {...props} booth={vendor.booth} />
+          <NeedsSignal>Messaging {vendor.name} needs signal.</NeedsSignal>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function CardView(props: ViewProps & { id: number }) {
+  const { copy, base, mine, id } = props;
+  const card = copy.cards.find((c) => c.show_card_id === id);
+  if (!card) return <Missing base={base} name={copy.show.name} what="card" />;
+  const gone = isGone(card);
+  const hold = mine?.holds.find((h) => h.show_card_id === id);
+  const day = card.value && dateParts(card.value.day);
+  return (
+    <div className="page">
+      <Back href={base}>{copy.show.name}</Back>
+      <div className="grid gap-6 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] md:gap-10">
+        <div className="felt self-start rounded-xl border-4 border-line-strong px-6 py-6 shadow-case">
+          <div className={cx("mx-auto max-w-40 md:max-w-64", gone && "opacity-40 grayscale")}><CardFace card={{ ...card, image_url: "" }} /></div>
+        </div>
+        <div className="min-w-0 space-y-5">
+          <div>
+            {hold?.confirmed ? <Badge tone="sale" className="mb-3 text-base!">Held for you</Badge> : card.status !== "available" && <StatusBadge status={card.status} className="mb-3 text-base!" />}
+            <h1 className="type-display text-3xl wrap-anywhere md:text-5xl">{card.name}</h1>
+            <p className="mt-2 text-lg text-muted wrap-anywhere">{cardSetLine(card)}</p>
+            {cardGradeLine(card) && <p className="text-lg font-bold">{cardGradeLine(card)}</p>}
+            <MarketValue value={card.value} layout="block" className="mt-4" />
+            {day && <p className="mt-1 text-sm text-muted">As of {day.month} {day.day}, {day.year}. The price is the vendor’s to name, in person.</p>}
+          </div>
+          {!gone && (
+            <p className="flex flex-wrap items-center gap-x-4 gap-y-2 text-lg"><LocationBadge location={card.location} className="text-base!" /><IntentBadge intent={card.intent} /></p>
+          )}
+          {!gone && card.location === "off_site" && <p>{LOCATION_LABEL.off_site}: available by arrangement.</p>}
+          <a href={`${base}/vendors/${card.show_vendor_id}`} className="flex min-h-14 items-center gap-3 rounded-xl border border-line bg-surface p-4 font-bold hover:border-line-strong">
+            <BoothTag booth={card.booth} /><span className="min-w-0 wrap-anywhere underline decoration-2 underline-offset-4">{card.vendor_name}</span>
+          </a>
+          {isHere(card) && <Way {...props} booth={card.booth} />}
+          {hold && !hold.confirmed && <p>You asked them to hold this one. They had not answered when this copy was saved.</p>}
+          {!gone && <NeedsSignal>Asking for a hold and messaging the vendor need signal.{isHere(card) && " Without it, walk over and ask."}</NeedsSignal>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function WalkView({ copy, base, mine }: ViewProps) {
+  if (!mine) {
+    return (
+      <div className="page"><Back href={base}>{copy.show.name}</Back>
+        <EmptyState title="Your walk is not on this phone">It is saved when you open the show signed in, with signal.</EmptyState>
+      </div>
+    );
+  }
+  const cells = mine.stops.map((s) => ({ ...s, path: s.path.map(([x, y]) => ({ x, y })) }));
+  return (
+    <div className="page">
+      <Back href={base}>{copy.show.name}</Back>
+      <h1 className="type-display text-3xl md:text-4xl">My walk</h1>
+      <p className="mt-2 mb-5 text-muted">{mine.stops.length ? `${plural(mine.stops.length + mine.more, "booth")}, in the order to walk them.` : "No booths on your walk when this copy was saved."}</p>
+      <NeedsSignal>Ticking off a stop needs signal. Your list stays as it was saved until then.</NeedsSignal>
+      <div className="mt-5 grid items-start gap-6 md:grid-cols-2">
+        {copy.map && cells.some((s) => s.path.length) && (
+          <WalkMap showId={0} map={copy.map} stops={cells.filter((s) => s.path.length)} done={[]} start={mine.start} live={false} />
+        )}
+        <ol className="space-y-3">
+          {mine.stops.map((s) => (
+            <li key={s.show_vendor_id} className="rounded-xl border border-line bg-surface p-4" data-walk-stop>
+              <div className="flex items-center gap-3">
+                <span className="type-number grid size-9 shrink-0 place-items-center rounded-full bg-ink text-lg text-bg">{s.number}</span>
+                <BoothTag booth={s.booth} />
+                <a href={`${base}/vendors/${s.show_vendor_id}`} className={`min-w-0 wrap-anywhere ${LINK}`}>{s.vendor_name}</a>
+              </div>
+              {s.directions.length > 0 && <p className="mt-2 text-sm text-muted">{s.directions.join(" ")}</p>}
+              <ul className="mt-3 space-y-3">
+                {s.items.map((i, k) => {
+                  const now = copy.cards.find((c) => c.show_card_id === i.show_card_id);
+                  return (
+                    <li key={k}>
+                      {now ? <a href={`${base}/cards/${now.show_card_id}`} className={LINK}>{i.title}</a> : <b>{i.title}</b>}
+                      <span className="block text-sm">{now && isGone(now) ? `This card has been ${now.status}.` : i.ask}{i.eta && ` You said “${i.eta}”.`}</span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </li>
+          ))}
+        </ol>
+      </div>
+      {mine.bring.length > 0 && (
+        <Panel title="Have with you" className="mt-6">
+          <ul className="space-y-1">{mine.bring.map((b) => <li key={b.name}><b>{b.name}</b> for {b.vendor_name}{b.booth && `, booth ${b.booth}`}</li>)}</ul>
+        </Panel>
+      )}
+    </div>
+  );
+}
+
+function Missing({ base, name, what }: { base: string; name: string; what: "card" | "vendor" }) {
+  return (
+    <div className="page"><Back href={base}>{name}</Back>
+      <EmptyState title={`This ${what} is not in the saved copy`}>It may have been added after the copy was saved, or taken down.</EmptyState>
+    </div>
+  );
+}

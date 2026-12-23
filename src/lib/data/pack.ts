@@ -7,6 +7,7 @@ import type { Card, CardLocation, CaseEntry, Show, ShowCardStatus } from "@/lib/
 import { answerBring, bringVisitors, settleBring, tellLatest, visitText, type BringVisitor } from "./bring";
 import { addCardsToCase, getCase, setLocation, setStatus } from "./case";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
+import { HANDED } from "./handed";
 import { marketValues, type MarketValue } from "./market";
 import { getShow } from "./shows";
 import { chunks, placeholders, tx } from "./util";
@@ -229,7 +230,8 @@ function sellable(userId: number, cardIds: readonly number[]): Card[] {
       getDb()
         .prepare(
           `SELECT c.* FROM cards c WHERE c.owner_id = ? AND c.intent <> 'pc' AND c.id IN (${placeholders(part.length)})
-           AND NOT (c.quantity <= 1 AND EXISTS (SELECT 1 FROM show_cards sc WHERE sc.card_id = c.id AND sc.status IN ('sold','traded')))`,
+           AND NOT (c.quantity <= 1 AND EXISTS (SELECT 1 FROM show_cards sc WHERE sc.card_id = c.id AND sc.status IN ('sold','traded')))
+           AND NOT ${HANDED("c")}`,
         )
         .all(userId, ...part) as Card[],
   );

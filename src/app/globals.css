@@ -425,3 +425,19 @@
 .desk-left {
   animation: desk-left linear both;
 }
+/* A card's passport: cloth cover, gold print and paper, the same in both themes. */
+@utility passport {
+  border: 1px solid #3c0f1a;
+  box-shadow: 0 14px 28px -18px rgb(0 0 0 / 0.7);
+}
+@utility passport-cover {
+  color: #f0cf82;
+  background: #5f1a2a radial-gradient(120% 160% at 15% 0%, rgb(255 255 255 / 0.12), transparent 60%);
+}
+@utility passport-paper {
+  --focus: #17407a;
+  color: #22241f;
+  background-color: #f7f1df;
+  background-image: repeating-radial-gradient(circle at 100% 0%, transparent 0 9px, rgb(23 64 122 / 0.055) 9px 10px),
+    repeating-radial-gradient(circle at 0% 100%, transparent 0 11px, rgb(123 26 43 / 0.05) 11px 12px);
+}

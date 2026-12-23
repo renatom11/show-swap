@@ -14,6 +14,7 @@ export const ROUTES = {
   wants: "/wants",
   sets: "/sets",
   seen: "/seen",
+  handover: "/handover",
   alerts: "/alerts",
   signIn: "/signin",
   signUp: "/signup",

@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { BoothTag } from "@/components/BoothTag";
 import { plural } from "@/components/format";
 import { PhasePill } from "@/components/ShowCard";
+import { AtTable } from "@/components/table/AtTable";
 import { TrailStrip } from "@/components/trail/TrailStrip";
 import { Button, EmptyState, Notice, Panel, SubmitButton, Textarea } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
@@ -116,6 +117,7 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
         </Notice>
       )}
 
+      <AtTable show={show} userId={user.id} />
       <TrailStrip show={show} userId={user.id} />
 
       <div className="mb-6 grid grid-cols-2 gap-2 md:flex md:flex-wrap md:gap-3">

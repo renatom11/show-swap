@@ -2,6 +2,7 @@ import { getDb } from "@/lib/db";
 import type { ImportedCard } from "@/lib/importers/types";
 import type { Card, CardSource, Intent } from "@/lib/types";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
+import { HANDED, HANDED_MESSAGE, isHandedOver, stillTheirs, type LeftOut } from "./handed";
 import { settleLoopsOf } from "./loop-settle";
 import { INTENTS, SOURCES, assertOneOf, chunks, clampLimit, clampOffset, cleanIds, indexCard, nowIso, placeholders, tokenClauses, tx } from "./util";
 
@@ -56,7 +57,7 @@ function quantity(v: number | undefined): number {
 }
 
 function whereFor(userId: number, f: CardFilters): { where: string; params: (string | number)[] } {
-  const where = ["c.owner_id = ?"];
+  const where = ["c.owner_id = ?", `NOT ${HANDED("c")}`];
   const params: (string | number)[] = [userId];
   if (f.intent) { where.push("c.intent = ?"); params.push(assertOneOf(f.intent, INTENTS, "intent")); }
   if (f.source) { where.push("c.source = ?"); params.push(assertOneOf(f.source, SOURCES, "source")); }
@@ -139,6 +140,7 @@ export function createCard(userId: number, input: CardInput): Card {
 /** Owner only. Only the keys present in `patch` change. */
 export function updateCard(userId: number, cardId: number, patch: Partial<CardInput>): Card {
   getMyCard(userId, cardId);
+  if (isHandedOver(cardId)) throw new ValidationError(HANDED_MESSAGE);
   const sets: string[] = [];
   const params: (string | number | null)[] = [];
   for (const f of TEXT_FIELDS) {
@@ -206,7 +208,7 @@ export function bulkSetIntent(userId: number, cardIds: readonly number[], intent
 
 /** Card counts per source, for the import screen. */
 export function countCardsBySource(userId: number): Partial<Record<CardSource, number>> {
-  const rows = getDb().prepare("SELECT source, COUNT(*) AS n FROM cards WHERE owner_id = ? GROUP BY source").all(userId) as {
+  const rows = getDb().prepare(`SELECT source, COUNT(*) AS n FROM cards WHERE owner_id = ? AND NOT ${HANDED("cards")} GROUP BY source`).all(userId) as {
     source: CardSource; n: number;
   }[];
   return Object.fromEntries(rows.map((r) => [r.source, r.n]));
@@ -223,6 +225,8 @@ export interface SaveImportResult {
   updated: number;
   /** Ids of every card touched, in input order (deduplicated). Handy for "add the import to a list". */
   cardIds: number[];
+  /** Cards in the file that this person handed over on ShowSwap. They did not come back; `copies` is how many were left out. */
+  leftOut: LeftOut[];
 }
 
 /**
@@ -231,12 +235,13 @@ export interface SaveImportResult {
  * grade, cert, quantity, market value, image, external id), and an empty incoming value never blanks one that is
  * already there, so details filled in by hand survive. The ShowSwap-owned fields are never written on update:
  * intent and notes come from the file only when the card is first created, so a deleted note stays deleted.
+ * A card they handed over on ShowSwap (./handover.ts) is left out: the other app does not know it is gone.
  * There is no asking price: ShowSwap never stores one, whatever the file holds (the price is set at the booth).
  */
 export function saveImport(userId: number, source: CardSource, importedCards: readonly ImportedCard[]): SaveImportResult {
   assertOneOf(source, SOURCES, "source");
   const db = getDb();
-  const find = db.prepare("SELECT id FROM cards WHERE owner_id = ? AND source = ? AND dedupe_key = ? ORDER BY id LIMIT 1");
+  const find = db.prepare(`SELECT id FROM cards WHERE owner_id = ? AND source = ? AND dedupe_key = ? AND NOT ${HANDED("cards")} ORDER BY id LIMIT 1`);
   const insert = db.prepare(
     `INSERT INTO cards (owner_id, name, category, set_name, card_number, year, variant, condition, grader, grade, cert_number,
                         quantity, market_cents, image_url, notes, intent, source, external_id, dedupe_key)
@@ -267,6 +272,7 @@ export function saveImport(userId: number, source: CardSource, importedCards: re
     let updated = 0;
     const cardIds: number[] = [];
     const seen = new Set<number>();
+    const leftOut: LeftOut[] = [];
     for (const c of importedCards) {
       const name = (c.name ?? "").trim();
       if (!name) continue;
@@ -291,6 +297,12 @@ export function saveImport(userId: number, source: CardSource, importedCards: re
         external_id: (c.external_id ?? "").trim(),
         dedupe_key: (c.dedupe_key ?? "").trim() || fallbackKey(c),
       };
+      const still = stillTheirs(userId, source, row.dedupe_key, row.quantity);
+      if (still.left) {
+        leftOut.push(still.left);
+        row.quantity = still.copies;
+        if (!still.copies) continue;
+      }
       const existing = find.get(userId, source, row.dedupe_key) as { id: number } | undefined;
       let id: number;
       if (existing) {
@@ -306,6 +318,6 @@ export function saveImport(userId: number, source: CardSource, importedCards: re
       }
       if (!seen.has(id)) { seen.add(id); cardIds.push(id); }
     }
-    return { created, updated, cardIds };
+    return { created, updated, cardIds, leftOut };
   });
 }

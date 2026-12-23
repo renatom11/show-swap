@@ -2,7 +2,8 @@ import Link from "next/link";
 import { cx } from "@/components/cx";
 import { plural } from "@/components/format";
 import { Badge, type BadgeTone } from "@/components/ui";
-import { type MarketValues, type TradeCard as TradeCardData, type TradeView } from "@/lib/data";
+import { AddDealCard } from "@/components/passport/AddDealCard";
+import { handedOverIds, type DealCard, type MarketValues, type TradeCard as TradeCardData, type TradeView } from "@/lib/data";
 import { timeAgo } from "@/app/inbox/_lib/time";
 import { tradeState } from "../_lib/state";
 import { TradeActions, type TradeOp } from "./TradeActions";
@@ -40,12 +41,16 @@ export interface TradeCardProps {
   values: MarketValues;
   /** Link to the conversation: for pages that list trades outside of it. Such a page says once where the values come from. */
   threadLink?: boolean;
+  /** What a finished trade brought the viewer. */
+  deals?: readonly DealCard[];
 }
 /** One version of a trade: its state, what each side gives, and what the viewer can do next. */
-export function TradeCard({ trade: t, values, threadLink }: TradeCardProps) {
+export function TradeCard({ trade: t, values, threadLink, deals = [] }: TradeCardProps) {
   const state = tradeState(t);
   const ops = opsFor(t);
   const canCounter = t.status === "pending" && !t.i_proposed && !t.show_over;
+  const given = t.status === "completed" && !t.i_am_vendor ? t.give.flatMap((c) => c.card_id ?? []) : [];
+  const stillListed = given.length - handedOverIds(given).size;
   const kind = t.version > 1 ? "Counter-offer" : "Trade proposal";
   const body = (
     <div className="@container space-y-4 p-4">
@@ -77,10 +82,11 @@ export function TradeCard({ trade: t, values, threadLink }: TradeCardProps) {
       {t.status === "accepted" && t.i_am_vendor && (
         <p className="text-sm text-muted">Tap “Trade done” once the cards have changed hands. It marks your {t.give.length === 1 ? "card" : "cards"} as traded.</p>
       )}
-      {t.status === "completed" && !t.i_am_vendor && (
+      <AddDealCard cards={deals} />
+      {stillListed > 0 && (
         <p className="text-sm">
-          The {t.give.length === 1 ? "card" : "cards"} you gave {t.give.length === 1 ? "is" : "are"} still listed in{" "}
-          <Link href="/cards" className="font-bold underline underline-offset-4">My cards</Link> until you remove {t.give.length === 1 ? "it" : "them"}.
+          {stillListed === 1 ? "A card" : `${stillListed} cards`} you gave {stillListed === 1 ? "is" : "are"} still listed in{" "}
+          <Link href="/cards" className="font-bold underline underline-offset-4">My cards</Link>, until {t.vendor_name} adds {stillListed === 1 ? "it" : "them"} to theirs or you remove {stillListed === 1 ? "it" : "them"}.
         </p>
       )}
       {(ops.length > 0 || canCounter || threadLink) && (

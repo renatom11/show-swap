@@ -4,6 +4,7 @@ import { assertOwnsCards } from "./cards";
 import { NotAllowedError, NotFoundError } from "./errors";
 import { alertWants } from "./want-match";
 import { endBring, settleBring } from "./bring";
+import { handedOverIds } from "./handed";
 import { settleLoops } from "./loop-settle";
 import { alertNewLoops } from "./loops";
 import type { Clock } from "@/lib/format";
@@ -29,7 +30,7 @@ const CASE_ORDER = `
 export interface AddToCaseResult {
   added: number;
   alreadyInCase: number;
-  /** Left out because the card (quantity 1) is already sold or traded in another of your cases. */
+  /** Left out because the card (quantity 1) is already sold or traded in another of your cases, or was handed over. */
   skippedSold: number;
 }
 
@@ -78,14 +79,16 @@ export function addCardsToCase(
     `SELECT 1 FROM cards c JOIN show_cards sc ON sc.card_id = c.id
      WHERE c.id = ? AND c.quantity <= 1 AND sc.show_vendor_id != ? AND sc.status IN ('sold','traded') LIMIT 1`,
   );
-  const insert = db.prepare("INSERT OR IGNORE INTO show_cards (show_vendor_id, card_id, location) VALUES (?, ?, ?)");
+  const insert = db.prepare("INSERT OR IGNORE INTO show_cards (show_vendor_id, card_id, location, added_at) VALUES (?, ?, ?, ?)");
   const fresh: number[] = [];
+  const now = nowIso();
+  const handed = handedOverIds(ids);
   const done = tx(() => {
     const result: AddToCaseResult = { added: 0, alreadyInCase: 0, skippedSold: 0 };
     for (const id of ids) {
       if (inCase.get(reg.id, id)) result.alreadyInCase++;
-      else if (goneElsewhere.get(id, reg.id)) result.skippedSold++;
-      else if (insert.run(reg.id, id, location).changes) {
+      else if (handed.has(id) || goneElsewhere.get(id, reg.id)) result.skippedSold++;
+      else if (insert.run(reg.id, id, location, now).changes) {
         result.added++;
         fresh.push(id);
       }
@@ -166,7 +169,13 @@ export function bulkUpdateCase(
       settleBring(ids);
       settleLoops(moved);
     }
-    if (status !== undefined) for (const id of ids) applyShowCardStatus(id, status);
+    if (status !== undefined) {
+      // One that is in a buyer's collection by now does not hold up the rest.
+      const kept = status === "sold" || status === "traded" ? new Set<number>() : handedOverIds(moved);
+      const free = ids.filter((_, i) => !kept.has(moved[i]));
+      for (const id of free) applyShowCardStatus(id, status);
+      return location === undefined ? free.length : ids.length;
+    }
     return ids.length;
   });
   for (const [reg, cards] of arrived) alertWants(reg, cards, undefined, true);

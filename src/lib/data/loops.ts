@@ -683,7 +683,7 @@ export function finishLoop(userId: number, loopId: number, at?: Clock): LoopView
       const gets = before.find((o) => o.receiver_id === g.giver_id)!;
       notify(g.giver_id, {
         kind: "loop", dedupeKey: `loop:${loopId}:done`, href: g.from_case || g.card_id === null ? loopHref(show, loopId) : `/cards/${g.card_id}`,
-        text: `Trade loop done: you got ${gets.title}.${g.from_case ? ` Your ${g.title} is marked traded.` : ` Your ${g.title} is still listed in My cards until you remove it.`}`,
+        text: `Trade loop done: you got ${gets.title}.${g.from_case ? ` Your ${g.title} is marked traded.` : ` Your ${g.title} is still listed in My cards until they add it to theirs or you remove it.`}`,
       });
     }
     return toView(reload(loopId), userId, at);

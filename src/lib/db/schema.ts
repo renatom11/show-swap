@@ -131,6 +131,7 @@ CREATE TABLE IF NOT EXISTS show_cards (
   location       TEXT NOT NULL DEFAULT 'on_floor' CHECK (location IN ('on_floor','behind_case','off_site')),
   status         TEXT NOT NULL DEFAULT 'available' CHECK (status IN ('available','reserved','sold','traded')),
   updated_at     TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  added_at       TEXT NOT NULL DEFAULT '',   -- '' = before this was written down
   UNIQUE (show_vendor_id, card_id)
 );
 CREATE INDEX IF NOT EXISTS show_cards_card ON show_cards(card_id);
@@ -499,5 +500,106 @@ CREATE TABLE IF NOT EXISTS set_lists (
   official   INTEGER,                        -- the count printed on its cards
   cards      TEXT NOT NULL DEFAULT '{}',     -- JSON: slot -> name
   checked_at TEXT NOT NULL
+);
+
+-- The handshake (src/lib/data/handshake.ts): a visitor shows one vendor the cards the two of them should talk about.
+-- A row exists only while they are showing it. Ending it, or its time running out, deletes everything. One per visitor: they
+-- stand at one table at a time. AUTOINCREMENT, so an id left on a screen never means the next visitor's list.
+CREATE TABLE IF NOT EXISTS handshakes (
+  id             INTEGER PRIMARY KEY AUTOINCREMENT,
+  show_vendor_id INTEGER NOT NULL REFERENCES show_vendors(id) ON DELETE CASCADE,
+  visitor_id     INTEGER NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+  started_at     TEXT NOT NULL,
+  expires_at     TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS handshakes_vendor ON handshakes(show_vendor_id);
+-- The cards the visitor left ticked, and nothing that turned up later. show_card_id NULL = one of the visitor's own cards.
+CREATE TABLE IF NOT EXISTS handshake_cards (
+  handshake_id INTEGER NOT NULL REFERENCES handshakes(id) ON DELETE CASCADE,
+  card_id      INTEGER NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
+  show_card_id INTEGER REFERENCES show_cards(id) ON DELETE CASCADE,
+  reason       TEXT NOT NULL,                -- why it is on the list, as the visitor was told the vendor would read it
+  outcome      TEXT NOT NULL DEFAULT '',     -- 'sold': the vendor sold it to this visitor from the list
+  PRIMARY KEY (handshake_id, card_id)
+);
+CREATE INDEX IF NOT EXISTS handshake_cards_card ON handshake_cards(card_id);
+CREATE INDEX IF NOT EXISTS handshake_cards_show_card ON handshake_cards(show_card_id);
+-- Vendors who do not want visitors told which of the visitor's own cards they are looking for.
+CREATE TABLE IF NOT EXISTS handshake_quiet (
+  show_vendor_id INTEGER PRIMARY KEY REFERENCES show_vendors(id) ON DELETE CASCADE
+);
+
+-- The card passport (src/lib/data/handover.ts, passport.ts). A handover is one copy of a card on its way from one person to
+-- another. The giver's own row in cards stays behind as the record of the sale; the receiver gets a new one. This row is also
+-- what keeps a card that was handed over from coming back with the giver's next import (from_source, from_key).
+CREATE TABLE IF NOT EXISTS handovers (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  from_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  to_id        INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  card_id      INTEGER REFERENCES cards(id) ON DELETE SET NULL,       -- the giver's
+  new_card_id  INTEGER REFERENCES cards(id) ON DELETE SET NULL,       -- the receiver's
+  show_card_id INTEGER REFERENCES show_cards(id) ON DELETE SET NULL,
+  show_id      INTEGER REFERENCES shows(id) ON DELETE SET NULL,
+  deal         TEXT NOT NULL DEFAULT '',     -- 'r:<reservation>', 't:<trade card>', 'l:<loop>:<pos>'; '' = by code
+  -- open: a code is showing; held: scanned by somebody who has yet to sign in; done; back: undone since; off: never picked up
+  status       TEXT NOT NULL CHECK (status IN ('open','held','done','back','off')),
+  code         TEXT NOT NULL DEFAULT '',
+  old_code     TEXT NOT NULL DEFAULT '',     -- the one before, to tell a late scan from a wrong one
+  code_until   TEXT NOT NULL DEFAULT '',
+  hold_key     TEXT NOT NULL DEFAULT '',
+  hold_until   TEXT NOT NULL DEFAULT '',
+  whole        INTEGER NOT NULL DEFAULT 1,   -- 1: it was the giver's only copy
+  had          INTEGER NOT NULL DEFAULT 1,   -- how many copies the giver had before
+  filed        INTEGER NOT NULL DEFAULT 0,   -- 1: the giver's own app has counted it out since
+  from_source  TEXT NOT NULL DEFAULT '',
+  from_key     TEXT NOT NULL DEFAULT '',
+  title        TEXT NOT NULL DEFAULT '',
+  show_name    TEXT NOT NULL DEFAULT '',
+  booth        TEXT NOT NULL DEFAULT '',
+  from_name    TEXT NOT NULL DEFAULT '',     -- the vendor's public name at that show; '' = a private owner
+  to_name      TEXT NOT NULL DEFAULT '',     -- the same for a vendor who got it at their own booth
+  sold_at      TEXT NOT NULL,
+  done_at      TEXT NOT NULL DEFAULT '',
+  created_at   TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS handovers_deal ON handovers(deal) WHERE deal <> '';
+CREATE UNIQUE INDEX IF NOT EXISTS handovers_code ON handovers(code) WHERE code <> '';
+CREATE UNIQUE INDEX IF NOT EXISTS handovers_waiting ON handovers(show_card_id) WHERE status IN ('open','held');
+CREATE INDEX IF NOT EXISTS handovers_old ON handovers(old_code) WHERE old_code <> '';
+CREATE INDEX IF NOT EXISTS handovers_card ON handovers(card_id);
+CREATE INDEX IF NOT EXISTS handovers_new ON handovers(new_card_id);
+CREATE INDEX IF NOT EXISTS handovers_to ON handovers(to_id);
+CREATE INDEX IF NOT EXISTS handovers_from ON handovers(from_id, from_source, from_key);
+CREATE INDEX IF NOT EXISTS handovers_show_card ON handovers(show_card_id);
+CREATE INDEX IF NOT EXISTS handovers_show ON handovers(show_id);
+-- What a card brought along from its earlier owners. Written once, when it arrives. What happens with its present owner is
+-- read from their cases. Names are only ever those of a vendor at a public booth; anyone else is an id, named if they ask to be.
+CREATE TABLE IF NOT EXISTS passport_pages (
+  id        INTEGER PRIMARY KEY,
+  card_id   INTEGER NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
+  kind      TEXT NOT NULL CHECK (kind IN ('show','move')),
+  at        TEXT NOT NULL,                   -- a date for a show, a time for a move
+  show_id   INTEGER REFERENCES shows(id) ON DELETE SET NULL,
+  show_name TEXT NOT NULL DEFAULT '',
+  timezone  TEXT NOT NULL DEFAULT '',
+  booth     TEXT NOT NULL DEFAULT '',
+  from_name TEXT NOT NULL DEFAULT '',        -- for a show: whose booth
+  to_name   TEXT NOT NULL DEFAULT '',
+  from_id   INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  to_id     INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  people    INTEGER NOT NULL DEFAULT 0       -- who came to see it there
+);
+CREATE INDEX IF NOT EXISTS passport_pages_card ON passport_pages(card_id);
+CREATE INDEX IF NOT EXISTS passport_pages_show ON passport_pages(show_id);
+-- Who stood in front of it before it arrived. Private: only ever read as a number, so nobody is counted twice.
+CREATE TABLE IF NOT EXISTS passport_visitors (
+  card_id INTEGER NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  PRIMARY KEY (card_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS passport_visitors_user ON passport_visitors(user_id);
+-- People who chose to be named in passports. Everybody else is "a collector".
+CREATE TABLE IF NOT EXISTS passport_names (
+  user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE
 );
 `;

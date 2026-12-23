@@ -29,7 +29,8 @@ export async function POST(request: Request): Promise<Response> {
   // Look the cards up on the price sources once the vendor has their answer.
   refreshPricesLater(saved.cardIds);
 
-  const out: ImportSaved = { created: saved.created, updated: saved.updated, sourceLabel: importerLabel(result.source), list: null };
+  const out: ImportSaved = { created: saved.created, updated: saved.updated, sourceLabel: importerLabel(result.source), list: null,
+    leftOut: saved.leftOut.map((l) => ({ id: l.handover_id, title: l.title, where: l.show_name, copies: l.copies })) };
   const listId = toId(req.body.listId);
   const newList = typeof req.body.newListName === "string" ? req.body.newListName.trim() : "";
   try {

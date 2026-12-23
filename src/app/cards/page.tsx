@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import Form from "next/form";
+import { KeepCards } from "@/app/handover/KeepCards";
+import { waitingHolds } from "@/app/handover/holds";
 import { Button, EmptyState, Notice, PageHeader, Select, Tabs, type TabItem } from "@/components/ui";
 import { cx } from "@/components/cx";
 import { plural } from "@/components/format";
@@ -80,6 +82,7 @@ export default async function MyCardsPage({ searchParams }: RouteProps) {
           </>
         }
       />
+      {(await waitingHolds()).length > 0 && <KeepCards />}
       {saved && <Notice tone="success" className="mb-4">{saved}</Notice>}
 
       {total === 0 ? (

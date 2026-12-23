@@ -7,7 +7,7 @@ import { BoothTag } from "@/components/BoothTag";
 import { Button, EmptyState, PageHeader } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import {
-  draftCounter, draftTradeForCard, draftTradeForThread, getCaseEntry, getMyOpenTradeFor, marketValues, MAX_TRADE_CARDS, MAX_TRADE_NOTE,
+  draftCounter, draftTradeAtTable, draftTradeForCard, draftTradeForThread, getCaseEntry, getMyOpenTradeFor, getRegistration, marketValues, MAX_TRADE_CARDS, MAX_TRADE_NOTE,
   NotFoundError, openToTrade, type TradeDraft, type TradeOption,
 } from "@/lib/data";
 import { showPhase } from "@/lib/format";
@@ -16,20 +16,25 @@ import { TradeBuilder } from "../_components/TradeBuilder";
 
 export const metadata: Metadata = { title: "Propose a trade", robots: { index: false } };
 
-const KINDS = ["counter", "thread", "card"] as const;
+const KINDS = ["counter", "thread", "table", "card"] as const;
 
-/** /trades/new?card=<showCardId> | ?thread=<threadId> | ?counter=<tradeId>. Opening it changes nothing. */
+/** "12,34" -> [12, 34]. */
+const idList = (value: string | string[] | undefined) => (typeof value === "string" ? value.split(",").slice(0, MAX_TRADE_CARDS).flatMap((v) => parseId(v) ?? []) : []);
+
+/** /trades/new?card=<showCardId> | ?thread=<threadId> | ?counter=<tradeId> | ?table=<handshake id>&booth=<show card ids>&bag=<card ids>. Opening it changes nothing. */
 export default async function NewTradePage({ searchParams }: PageProps<"/trades/new">) {
   const query = await searchParams;
   const kind = KINDS.find((k) => query[k] !== undefined);
   const id = kind ? parseId(query[kind]) : null;
   if (!kind || id === null) notFound();
-  const user = await requireUser(`/trades/new?${kind}=${id}`);
+  const picked = kind === "table" ? { booth: idList(query.booth), visitor: idList(query.bag) } : { booth: [], visitor: [] };
+  const user = await requireUser(`/trades/new?${kind}=${id}${kind === "table" ? `&booth=${picked.booth.join(",")}&bag=${picked.visitor.join(",")}` : ""}`);
 
   let d: TradeDraft;
   try {
-    d = kind === "counter" ? draftCounter(user.id, id) : kind === "thread" ? draftTradeForThread(user.id, id) : draftTradeForCard(user.id, id);
+    d = kind === "table" ? draftTradeAtTable(user.id, id, picked) : kind === "counter" ? draftCounter(user.id, id) : kind === "thread" ? draftTradeForThread(user.id, id) : draftTradeForCard(user.id, id);
   } catch (err) {
+    if (kind === "table" && err instanceof NotFoundError) return <Refused title="This list has ended">The two of you are no longer looking at it, so a trade can’t start from it.</Refused>;
     if (err instanceof NotFoundError) notFound();
     return <Refused>{errorMessage(err)}.</Refused>;
   }
@@ -42,13 +47,14 @@ export default async function NewTradePage({ searchParams }: PageProps<"/trades/
   const values = marketValues([...d.give, ...d.get].map((o) => o.card_id));
   const withValue = (options: TradeOption[]): PickerCard[] => options.map((o) => ({ ...o, value: values[o.card_id] ?? null }));
   refreshPricesLater(d.get.map((o) => o.card_id));
-  const back = d.thread_id !== null ? `/inbox/${d.thread_id}` : `/shows/${d.show.slug}/cards/${id}`;
+  const atTable = kind !== "table" ? null : d.i_am_vendor ? `/my-shows/${d.show.slug}/table?with=${id}` : `/shows/${d.show.slug}/vendors/${getRegistration(d.vendor_id, d.show.id)?.id}/table?on=1`;
+  const back = atTable ?? (d.thread_id !== null ? `/inbox/${d.thread_id}` : `/shows/${d.show.slug}/cards/${id}`);
 
   return (
     <div className="page max-w-4xl!">
       <p className="mb-3">
         <Link href={back} prefetch={false} className="inline-flex min-h-11 items-center font-bold underline decoration-line-strong decoration-2 underline-offset-4 hover:decoration-ink">
-          {d.thread_id !== null ? "Back to the conversation" : "Back to the card"}
+          {atTable ? "Back to the list" : d.thread_id !== null ? "Back to the conversation" : "Back to the card"}
         </Link>
       </p>
       <PageHeader
@@ -77,6 +83,7 @@ export default async function NewTradePage({ searchParams }: PageProps<"/trades/
       <TradeBuilder
         threadId={kind === "thread" ? d.thread_id : null}
         counterId={kind === "counter" ? id : null}
+        table={atTable ? { id, back: atTable } : undefined}
         give={withValue(d.give)}
         get={withValue(d.get)}
         selectedGive={d.selected_give}
@@ -90,7 +97,7 @@ export default async function NewTradePage({ searchParams }: PageProps<"/trades/
             ? `Showing ${d.give.length.toLocaleString("en-US")} of your ${d.collection_size.toLocaleString("en-US")} cards. Cards you marked for trade come first.`
             : undefined
         }
-        getHint={d.i_am_vendor ? "You see only the cards they put in a proposal." : "Only cards marked for trade."}
+        getHint={d.i_am_vendor ? (atTable ? "You see only the cards they are showing you." : "You see only the cards they put in a proposal.") : "Only cards marked for trade."}
         emptyGive={
           d.i_am_vendor ? <p className="text-muted">Your case for this show has no cards left to offer.</p> : (
             <div className="space-y-4">
@@ -112,10 +119,10 @@ export default async function NewTradePage({ searchParams }: PageProps<"/trades/
   );
 }
 
-function Refused({ children }: { children: React.ReactNode }) {
+function Refused({ title = "This trade can’t be changed", children }: { title?: string; children: React.ReactNode }) {
   return (
     <div className="page-narrow">
-      <EmptyState title="This trade can’t be changed" action={<Button href="/trades">Go to your trades</Button>}>{children}</EmptyState>
+      <EmptyState title={title} action={<Button href="/trades">Go to your trades</Button>}>{children}</EmptyState>
     </div>
   );
 }

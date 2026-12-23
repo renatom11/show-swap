@@ -6,7 +6,8 @@ import { cx } from "@/components/cx";
 import { cardGradeLine, cardSetLine } from "@/components/format";
 import { MarketValue, type MarketValueData } from "@/components/MarketValue";
 import type { BadgeTone } from "@/components/ui";
-import type { ReservationView } from "@/lib/data";
+import { AddDealCard } from "@/components/passport/AddDealCard";
+import type { DealCard, ReservationView } from "@/lib/data";
 import { isGone, isOpen, reservationState, type Side } from "../_lib/state";
 import { MessageButton, ReservationActions, type ReservationOp } from "./ReservationActions";
 
@@ -49,9 +50,11 @@ export interface ReservationCardProps {
   heldFor?: string;
   /** Leave the card details out when the page is already about that card. */
   hideCard?: boolean;
+  /** The card itself, for the person who took it home. */
+  deals?: readonly DealCard[];
 }
 /** One reservation: a colored band with its state, what it is about, and what you can do next. */
-export function ReservationCard({ reservation: r, value, side, heldFor, hideCard }: ReservationCardProps) {
+export function ReservationCard({ reservation: r, value, side, heldFor, hideCard, deals = [] }: ReservationCardProps) {
   const state = reservationState(r, side);
   const open = isOpen(r);
   const other = side === "vendor" ? r.requester_name : r.vendor_name;
@@ -94,6 +97,7 @@ export function ReservationCard({ reservation: r, value, side, heldFor, hideCard
         {heldFor && open && !isGone(r) && (
           <p className="text-sm font-bold wrap-anywhere">You are also holding this card for {heldFor}.</p>
         )}
+        <AddDealCard cards={deals} />
         <div className="mt-auto flex flex-wrap items-end gap-2">
           <ReservationActions reservationId={r.id} {...opsFor(r, side)} />
           <MessageButton reservationId={r.id} label={`Message ${other}`} />
