@@ -11,14 +11,15 @@ export interface LotTag { show_card_id: number; lot_id: number; name: string; si
 /** Which of these cards are in a standing lot. Public. */
 export function lotTags(showCardIds: readonly number[]): Map<number, LotTag> {
   if (!showCardIds.length) return new Map();
+  // All of them at once: they are few, and asking card by card reads a row for each card that is in none.
   const rows = kept<LotTag>(
       `SELECT lc.show_card_id AS show_card_id, l.id AS lot_id, l.name AS name, sv.booth AS booth, s.slug AS show_slug,
               (SELECT COUNT(*) FROM lot_cards o WHERE o.lot_id = l.id) AS size
        FROM lot_cards lc JOIN lots l ON l.id = lc.lot_id JOIN show_vendors sv ON sv.id = l.show_vendor_id JOIN shows s ON s.id = sv.show_id
-       WHERE l.status = 'standing' AND lc.show_card_id IN (SELECT value FROM json_each(?))`,
-      JSON.stringify(showCardIds),
+       WHERE l.status = 'standing'`,
     );
-  return new Map(rows.map((r) => [r.show_card_id, r]));
+  const asked = new Set(showCardIds);
+  return new Map(rows.filter((r) => asked.has(r.show_card_id)).map((r) => [r.show_card_id, r]));
 }
 export const lotTag = (showCardId: number): LotTag | null => lotTags([showCardId]).get(showCardId) ?? null;
 

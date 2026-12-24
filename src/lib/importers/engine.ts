@@ -90,6 +90,9 @@ function undoDates(rows: Row[], number: string[] = [], set: string[] = []): Map<
   }));
 }
 
+/** As long as the form for one card takes it. Longer is no card, and the patterns below are slow on a text of a million letters. */
+const brief = (v: unknown, f: Field) => clean(v).slice(0, f === "notes" ? 2000 : f === "image" ? 1000 : 200).trim();
+
 export function parseRows(rows: Row[], options: ParseOptions = {}): Omit<ImportResult, "source" | "app"> {
   const cards: ImportedCard[] = [];
   const answers = options.answers ?? {};
@@ -116,13 +119,13 @@ export function parseRows(rows: Row[], options: ParseOptions = {}): Omit<ImportR
 
   rows.forEach((row, i) => {
     const at = rowNumbers.get(row) ?? i + 2;
-    const all = (f: Field) => (columns[f] ?? []).map((h) => clean(row[h])).filter(Boolean);
+    const all = (f: Field) => (columns[f] ?? []).map((h) => brief(row[h], f)).filter(Boolean);
     const get = (f: Field) => all(f)[0] ?? "";
     const money = (f: Field) => all(f).map(amount).find((m) => m !== null) ?? null;
 
     let name = get("name").replace(/\s+/g, " ");
     if (!name) return problems.add(at, "skipped: no card name", " skipped: no card name");
-    if (/^(grand |sub ?)?totals?\b[^a-z]*(\d+ (cards?|items?))?$/i.test(name)) return; // the sum at the bottom is no card
+    if (name.length < 60 && /^(grand |sub ?)?totals?\b[^a-z]*(\d+ (cards?|items?))?$/i.test(name)) return; // the sum at the bottom is no card
     if (parseBool(get("watchlist"))) return problems.add(at, "skipped: on a watchlist, not owned", ` skipped: ${name} is on a watchlist, not owned`);
     // A sold column holds a yes/no, a price or a date; "no" and "$0.00" mean unsold.
     const isSold = all("sold").some((v) => parseBool(v) ?? (parseMoney(v) !== null || /[1-9]/.test(v)));
@@ -167,7 +170,7 @@ export function parseRows(rows: Row[], options: ParseOptions = {}): Omit<ImportR
     const image = get("image");
     let variant = /^(normal|base|none|false|no|n|0)$/i.test(get("variant")) ? "" : get("variant");
     if (parseBool(variant)) variant = "Foil"; // a column "Foil" that says yes
-    const extra = [columns.variant?.filter((h) => /edition/i.test(h)).map((h) => clean(row[h])).find((v) => /^(1st|first|unlimited|shadowless)\b/i.test(v)) ?? "",
+    const extra = [columns.variant?.filter((h) => /edition/i.test(h)).map((h) => brief(row[h], "variant")).find((v) => /^(1st|first|unlimited|shadowless)\b/i.test(v)) ?? "",
       /^(en(g(lish)?)?|us|)$/i.test(get("language")) ? "" : /^(jp|ja|jpn)$/i.test(get("language")) ? "Japanese" : get("language"), flaw && `(${flaw})`];
     let year = parseYear(get("year")) ?? parseYear(setName) ?? (options.readTitle ? parseYear(name) : null);
 

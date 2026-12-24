@@ -5,7 +5,7 @@
 // What a page prints about a card is always read from the tables, by the ids found here.
 import { getDb, kept, keptWork } from "@/lib/db";
 import { cameLater, type CameLater } from "@/lib/fresh/rule";
-import type { CardLocation, Intent, ShowCardStatus, ShowVendor } from "@/lib/types";
+import type { Card, CardLocation, Intent, ShowCardStatus, ShowVendor } from "@/lib/types";
 
 const STATUSES: readonly ShowCardStatus[] = ["available", "reserved", "sold", "traded"];
 const PLACES: readonly CardLocation[] = ["on_floor", "behind_case", "off_site"];
@@ -38,6 +38,15 @@ export interface OpenCase extends ShowVendor { name: string; bio: string; cards:
 /** As it is stored: names of sets and the like once, and the three words as one number. */
 interface Packed { words: string[]; rows: [id: number, card: number, how: number, name: number, set: number, number: string, variant: number, category: number, grader: number, grade: number, key: number, slot: string, total: number | null][]; /** Cards that were no part of setting the case up, for ./fresh. */ late: CameLater[] }
 
+/** Everything written on the cards of a case, by card id. A hold, a move or a sale does not change it, and a day has hundreds of those. */
+export const cardsIn = (showVendorId: number): ReadonlyMap<number, Card> => {
+  const rows = keptWork(`cards ${showVendorId}`, [`print ${showVendorId}`], () => getDb().prepare("SELECT c.* FROM show_cards sc JOIN cards c ON c.id = sc.card_id WHERE sc.show_vendor_id = ?").all(showVendorId) as Card[], { worth: 30 });
+  let by = byCard.get(rows);
+  if (!by) byCard.set(rows, (by = new Map(rows.map((c) => [c.id, c]))));
+  return by;
+};
+const byCard = new WeakMap<readonly Card[], Map<number, Card>>();
+
 function pack(showVendorId: number): Packed {
   const words: string[] = [], at = new Map<string, number>();
   const word = (w: string) => {
@@ -45,11 +54,14 @@ function pack(showVendorId: number): Packed {
     if (i === undefined) { at.set(w, (i = words.length)); words.push(w); }
     return i;
   };
-  const rows = getDb().prepare(
-    `SELECT sc.id AS id, sc.card_id AS card_id, sc.status AS status, sc.location AS location, c.intent AS intent, c.name AS name, c.set_name AS set_name, c.card_number AS card_number, c.variant AS variant, c.category AS category,
-       c.grader AS grader, c.grade AS grade, COALESCE(k.set_key, '') AS set_key, COALESCE(k.slot, '') AS slot, k.total AS total, sc.added_at AS added_at
-     FROM show_cards sc JOIN cards c ON c.id = sc.card_id LEFT JOIN card_slots k ON k.card_id = c.id WHERE sc.show_vendor_id = ? ORDER BY sc.id`,
-  ).all(showVendorId) as (Omit<Listed, "show_vendor_id" | "owner_id"> & { added_at: string })[];
+  const print = cardsIn(showVendorId);
+  const rows = (getDb().prepare(
+    `SELECT sc.id AS id, sc.card_id AS card_id, sc.status AS status, sc.location AS location, COALESCE(k.set_key, '') AS set_key, COALESCE(k.slot, '') AS slot, k.total AS total, sc.added_at AS added_at
+     FROM show_cards sc LEFT JOIN card_slots k ON k.card_id = sc.card_id WHERE sc.show_vendor_id = ? ORDER BY sc.id`,
+  ).all(showVendorId) as Pick<Listed & { added_at: string }, "id" | "card_id" | "status" | "location" | "set_key" | "slot" | "total" | "added_at">[]).map((r) => {
+    const { intent, name, set_name, card_number, variant, category, grader, grade } = print.get(r.card_id)!;
+    return { ...r, intent, name, set_name, card_number, variant, category, grader, grade };
+  });
   return {
     words,
     late: cameLater(rows),
@@ -114,16 +126,19 @@ function compareText(x: string, y: string): number {
 /** The same cards, first put in first. */
 export const listedById = (showId: number): Listed[] => openCases(showId).flatMap((c) => c.cards).sort((a, b) => a.id - b.id);
 
+/** Available first, then on hold, then gone; by name in each group. */
+export const inOrder = (cards: readonly Listed[]): Listed[] =>
+  // Lower case once per card, not once per comparison.
+  cards.map((l) => ({ l, gone: isGone(l.status), name: lower(l.name), set: lower(l.set_name) }))
+    .sort((a, b) => a.gone - b.gone || compareText(a.name, b.name) || compareText(a.set, b.set) || a.l.id - b.l.id).map((x) => x.l);
 const isGone = (s: ShowCardStatus) => (s === "available" ? 0 : s === "reserved" ? 1 : 2);
 const MAX_SORTED = 6;
 const sorted = new Map<number, { cases: readonly (readonly Listed[])[]; all: Listed[] }>();
-/** Every card at a show: available first, then on hold, then gone; by name in each group. The order of CASE_ORDER in ./case. */
+/** Every card at a show, inOrder(). */
 export function listedAt(showId: number): readonly Listed[] {
   const cases = openCases(showId).map((c) => c.cards), had = sorted.get(showId);
   if (had && had.cases.length === cases.length && had.cases.every((c, i) => c === cases[i])) return had.all;
-  // Lower case once per card, not once per comparison.
-  const all = cases.flat().map((l) => ({ l, gone: isGone(l.status), name: lower(l.name), set: lower(l.set_name) }))
-    .sort((a, b) => a.gone - b.gone || compareText(a.name, b.name) || compareText(a.set, b.set) || a.l.id - b.l.id).map((x) => x.l);
+  const all = inOrder(cases.flat());
   sorted.delete(showId);
   sorted.set(showId, { cases, all });
   if (sorted.size > MAX_SORTED) sorted.delete(sorted.keys().next().value!);

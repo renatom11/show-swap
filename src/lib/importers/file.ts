@@ -73,22 +73,34 @@ async function unzip(b: Uint8Array): Promise<(name: string) => Promise<string | 
 
 const plain = (xml: string) => xml.replace(/&(#x?[\da-f]+|\w+);/gi, (all, e: string) =>
   e[0] === "#" ? String.fromCodePoint(e[1].toLowerCase() === "x" ? parseInt(e.slice(2), 16) : Number(e.slice(1))) : ({ amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" }[e] ?? all));
+/** Every <name> in turn: what is in the tag, and what is between it and its end. One pass, also over a file that never closes any. */
+function* parts(xml: string, name: string): Generator<[tag: string, inner: string]> {
+  const open = new RegExp(`<(?:\\w+:)?${name}(?=[\\s/>])([^<>]*)>`, "g"), close = new RegExp(`</(?:\\w+:)?${name}>`, "g");
+  for (let m; (m = open.exec(xml)); ) {
+    if (m[1].endsWith("/")) { yield [m[1].slice(0, -1), ""]; continue; }
+    close.lastIndex = open.lastIndex;
+    const end = close.exec(xml);
+    if (!end) return;
+    yield [m[1], xml.slice(open.lastIndex, end.index)];
+    open.lastIndex = close.lastIndex;
+  }
+}
 /** All the text in a cell or an entry of the shared table, without the readings (rPh) that Japanese Excel keeps beside it. */
-const textOf = (xml: string) => plain([...xml.replace(/<(?:\w+:)?rPh\b[^]*?<\/(?:\w+:)?rPh>/g, "").matchAll(/<(?:\w+:)?t(?:\s[^>]*)?>([^<]*)<\/(?:\w+:)?t>/g)].map((m) => m[1]).join(""));
+const textOf = (xml: string) => plain([...xml.split(/<\/(?:\w+:)?rPh>/).map((s, i, all) => (i < all.length - 1 ? s.replace(/<(?:\w+:)?rPh\b[^]*$/, "") : s)).join("").matchAll(/<(?:\w+:)?t(?:\s[^<>]*)?>([^<]*)<\/(?:\w+:)?t>/g)].map((m) => m[1]).join(""));
 const attr = (tag: string, name: string) => plain(new RegExp(`(?:^|\\s)${name}="([^"]*)"`).exec(tag)?.[1] ?? "");
 
 async function readWorkbook(b: Uint8Array): Promise<ReadFile> {
   const open = await unzip(b);
   const book = await open("xl/workbook.xml");
   if (book === null) return { error: `That is not a file with a list of cards. If it is from Numbers, tap Share, Export, CSV there. ${AS_CSV}` };
-  const links = new Map([...(await open("xl/_rels/workbook.xml.rels") ?? "").matchAll(/<(?:\w+:)?Relationship\s([^>]*)>/g)].map((m) => [attr(m[1], "Id"), attr(m[1], "Target")]));
-  const shared = [...(await open("xl/sharedStrings.xml") ?? "").matchAll(/<(?:\w+:)?si>([^]*?)<\/(?:\w+:)?si>/g)].map((m) => textOf(m[1]));
+  const links = new Map([...(await open("xl/_rels/workbook.xml.rels") ?? "").matchAll(/<(?:\w+:)?Relationship\s([^<>]*)>/g)].map((m) => [attr(m[1], "Id"), attr(m[1], "Target")]));
+  const shared = [...parts(await open("xl/sharedStrings.xml") ?? "", "si")].map(([, inner]) => textOf(inner));
   const styles = await open("xl/styles.xml") ?? "";
-  const formats = new Map([...styles.matchAll(/<(?:\w+:)?numFmt\s([^>]*)>/g)].map((m) => [Number(attr(m[1], "numFmtId")), attr(m[1], "formatCode")]));
+  const formats = new Map([...styles.matchAll(/<(?:\w+:)?numFmt\s([^<>]*)>/g)].map((m) => [Number(attr(m[1], "numFmtId")), attr(m[1], "formatCode")]));
   /** How a cell style shows a day: "4-Feb", "Jan-64" or in full. "" when it is not for days. */
-  const dayStyle = [...(/<(?:\w+:)?cellXfs\b[^]*?<\/(?:\w+:)?cellXfs>/.exec(styles)?.[0] ?? "").matchAll(/<(?:\w+:)?xf\s([^>]*)>/g)].map((m) => {
+  const dayStyle = [...(parts(styles, "cellXfs").next().value?.[1] ?? "").matchAll(/<(?:\w+:)?xf\s([^<>]*)>/g)].map((m) => {
     const id = Number(attr(m[1], "numFmtId"));
-    const code = (formats.get(id) ?? "").replace(/"[^"]*"|\[[^\]]*\]|\\./g, "");
+    const code = (formats.get(id) ?? "").slice(0, 200).replace(/"[^"]*"|\[[^\]]*\]|\\./g, "");
     return id === 16 || /^d+\W*m+$|^m+\W*d+$/i.test(code) ? "day" : id === 17 || /^m+\W*y+$/i.test(code) ? "month" : (id >= 14 && id <= 15) || id === 22 || /[dy]/i.test(code) ? "full" : "";
   });
   const zero = /date1904="(1|true)"/.test(book) ? Date.UTC(1904, 0, 1) : Date.UTC(1899, 11, 30);
@@ -99,11 +111,11 @@ async function readWorkbook(b: Uint8Array): Promise<ReadFile> {
 
   const rowsOf = (xml: string): string[][] => {
     const rows: string[][] = [];
-    for (const [, tag, body] of xml.matchAll(/<(?:\w+:)?row\b([^>]*?)(?:\/>|>([^]*?)<\/(?:\w+:)?row>)/g)) {
+    for (const [tag, body] of parts(xml, "row")) {
       const cells: string[] = [];
-      for (const [, at, inner = ""] of (body ?? "").matchAll(/<(?:\w+:)?c\b([^>]*?)(?:\/>|>([^]*?)<\/(?:\w+:)?c>)/g)) {
+      for (const [at, inner] of parts(body, "c")) {
         const col = [.../^[A-Z]+/.exec(attr(at, "r"))?.[0] ?? ""].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0) - 1;
-        const type = attr(at, "t"), value = plain(/<(?:\w+:)?v(?:\s[^>]*)?>([^<]*)</.exec(inner)?.[1] ?? "");
+        const type = attr(at, "t"), value = plain(/<(?:\w+:)?v(?:\s[^<>]*)?>([^<]*)</.exec(inner)?.[1] ?? "");
         const text = type === "s" ? shared[Number(value)] ?? "" : type === "inlineStr" ? textOf(inner) : type === "e" ? "" : type === "b" ? (value === "1" ? "yes" : "no")
           : type === "" || type === "n" ? (value && dayStyle[Number(attr(at, "s"))] ? day(Number(value), dayStyle[Number(attr(at, "s"))]) : value && String(Number(value))) : value;
         if (col < 0 || col < 1000) cells[col < 0 ? cells.length : col] = text;
@@ -118,7 +130,7 @@ async function readWorkbook(b: Uint8Array): Promise<ReadFile> {
 
   const { looksLikeCards } = await import("./index");
   const sheets: { name: string; rows: string[][] }[] = [];
-  for (const [, tag] of book.matchAll(/<(?:\w+:)?sheet\s([^>]*)>/g)) {
+  for (const [, tag] of book.matchAll(/<(?:\w+:)?sheet\s([^<>]*)>/g)) {
     if (/hidden/i.test(attr(tag, "state"))) continue;
     const target = links.get(/(?:^|\s)\w+:id="([^"]*)"/.exec(tag)?.[1] ?? "") ?? "";
     const rows = rowsOf(await open(target.startsWith("/") ? target.slice(1) : `xl/${target}`) ?? "");

@@ -462,9 +462,8 @@ export function noteCame(userId: number, breakId: number, cards: readonly string
 
 /** Absences whose time is up: written down, and whoever asked is told. Run after a page of the show has gone out. */
 export function sweepBreaks(showId: number, at: Clock = new Date()): void {
-  const rows = getDb()
-    .prepare("SELECT b.* FROM show_vendors sv JOIN booth_breaks b ON b.show_vendor_id = sv.id WHERE sv.show_id = ? AND b.ended_at IS NULL AND (b.demo = 1 OR b.back_at <= ?)")
-    .all(showId, iso(ms(at))) as BreakRow[];
+  const rows = kept<BreakRow>("SELECT b.* FROM show_vendors sv JOIN booth_breaks b ON b.show_vendor_id = sv.id WHERE sv.show_id = ? AND b.ended_at IS NULL", showId)
+    .filter((b) => b.demo || b.back_at <= iso(ms(at)));
   if (!rows.length) return;
   const show = getShow(showId)!;
   const doors = doorsNow(show, at);

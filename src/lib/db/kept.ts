@@ -12,6 +12,8 @@ import { MARKED_TABLES, SCHEMA } from "./schema";
 /** Values kept, all answers together: rows times columns. A few MB. */
 const MAX_VALUES = 200_000;
 const MAX_ONE = 40_000;
+/** What one that grows counts for from the start, in characters: a table's cards that people look at. */
+const GROWN = 20_000;
 
 interface Answer { /** The writes it was worked out after. */ since: string; /** The marks it goes with, "" when there are none. */ at: string; value: unknown; values: number }
 interface Watch {
@@ -158,6 +160,8 @@ export interface KeptOptions<T> {
   still?: (value: T) => boolean;
   /** From this many rows read on it is stored. */
   worth?: number;
+  /** The caller puts more into the answer as it is asked for. So it is not stored, but it does go with the marks. */
+  grows?: boolean;
 }
 
 /**
@@ -169,13 +173,14 @@ export interface KeptOptions<T> {
  * in the database, next to where the marks of its scopes stood. Whoever writes to a table moves its mark, with triggers: so also when a
  * transaction is taken back, rows go with the one they belong to, or an older version of this code is put back for a while.
  */
-export function keptValue<T>(db: Db, name: string, scopes: readonly Scope[], work: () => T, { memory = true, still = () => true, worth = WORTH_STORING }: KeptOptions<T> = {}): T {
+export function keptValue<T>(db: Db, name: string, scopes: readonly Scope[], work: () => T, { memory = true, still = () => true, worth = WORTH_STORING, grows = false }: KeptOptions<T> = {}): T {
   const w = watches.get(db);
-  // What is read inside a transaction may be taken back.
-  if (!w || w.busy()) return work();
+  if (!w) return work();
   const now = () => `${w.any}|${scopes.map((s) => Math.max(...tablesIn(s).map((t) => w.written.get(t) ?? 0))).join()}|${w.outside()}`;
   const since = now();
   const had = w.answers.get(name);
+  // What is read inside a transaction may be taken back, so it is not kept. What was known before still holds until the transaction writes.
+  if (w.busy()) return had?.since === since && still(had.value as T) ? (had.value as T) : work();
   const drop = (k: string, a: Answer) => { w.answers.delete(k); w.held -= a.values; };
   const hold = (value: T, at: string, chars: number): T => {
     const old = w.answers.get(name);
@@ -192,7 +197,7 @@ export function keptValue<T>(db: Db, name: string, scopes: readonly Scope[], wor
     w.answers.set(name, had);
     return had.value as T;
   }
-  const size = (v: T) => (typeof v === "string" ? v.length : 20 * valuesIn(v));
+  const size = (v: T) => grows ? GROWN : (typeof v === "string" ? v.length : 20 * valuesIn(v));
   if (!w.keep || !scopes.every(isMarked)) {
     const value = work();
     return hold(value, "", size(value));
@@ -200,6 +205,10 @@ export function keptValue<T>(db: Db, name: string, scopes: readonly Scope[], wor
 
   const { at, unseen } = marks(w, scopes);
   if (had && !unseen.length && had.at === at && still(had.value as T)) { had.since = since; return had.value as T; }
+  if (grows) {
+    try { see(w, unseen); } catch { return work(); }
+    return hold(work(), at, GROWN);
+  }
   const id = `${w.keep.build}:${hash(name)}`, old = stored(w, id);
   if (old && !unseen.length && old.at === at) {
     const value = JSON.parse(old.value) as T;

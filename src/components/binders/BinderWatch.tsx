@@ -15,6 +15,7 @@ export function BinderWatch({ href, version }: { href: string; version: string }
     const end = poll(async () => {
       try {
         const r = await fetch(href, { cache: "no-store" });
+        if (!stop && r.status === 404) router.refresh(); // see TableWatch
         const { v } = (await r.json()) as { v: string };
         if (stop) return true;
         setLost(!r.ok);

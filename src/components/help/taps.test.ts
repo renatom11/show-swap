@@ -45,4 +45,14 @@ describe("the queue", () => {
     expect(new Set(calls.map((c) => c.tap)).size).toBe(3);
     expect(store.size).toBe(0);
   });
+  it("keeps a tap when it was not our server that answered: a page of the hall’s Wi-Fi, a busy sign, an address that has moved", async () => {
+    const { helpTap } = await import("./taps");
+    let reply = () => new Response("<html>Sign in to the Wi-Fi</html>");
+    vi.stubGlobal("fetch", async () => { calls.push({}); return reply(); });
+    helpTap(1, "/shows/x", { help: 7, act: "sold", ref: 2, say: "", sure: false });
+    for (const status of [200, 404, 429]) { reply = () => new Response("<html>", { status }); await vi.advanceTimersByTimeAsync(40_000); expect(store.size, String(status)).toBe(1); }
+    reply = () => Response.json({ error: "You are not helping at this table any more" }, { status: 422 });
+    await vi.advanceTimersByTimeAsync(40_000);
+    expect(store.size).toBe(0);
+  });
 });

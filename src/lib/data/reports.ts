@@ -5,6 +5,7 @@ import { getDb } from "@/lib/db";
 import { cardTitle, nowIso } from "@/lib/format";
 import type { Card } from "@/lib/types";
 import { dayWords } from "@/lib/day/words";
+import { cleanDigBoxes } from "@/lib/dig/boxes";
 import { publicDay } from "./day-share";
 import { deskOwners } from "./desk";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
@@ -47,6 +48,12 @@ interface Target { about: number; shown: Shown }
 
 const gone = () => new NotFoundError("That is not here any more");
 const row = <T>(sql: string, ...params: (string | number)[]) => getDb().prepare(sql).get(...params) as T | undefined;
+
+/** What they say is in their boxes goes with them from show to show, like the profile. As it is stored, and as it reads. */
+const boxesOf = (userId: number) => row<{ boxes: string }>("SELECT boxes FROM dig_boxes WHERE user_id = ?", userId)?.boxes;
+function boxLines(userId: number): string[] {
+  try { return cleanDigBoxes(JSON.parse(boxesOf(userId) ?? "[]")).map((b) => [b.name || "A box", b.says.join(", ")].join(": ")); } catch { return []; }
+}
 
 /** A card in a case that anybody can open. */
 function publicCard(cardId: number): (Card & { show_card_id: number; slug: string; show_name: string }) | undefined {
@@ -91,7 +98,7 @@ function find(userId: number, kind: ReportKind, id: number): Target {
     if (!v || !show) throw gone();
     return {
       about: v.user_id,
-      shown: { title: v.name, where: `Case and profile at ${show.name}`, text: [v.blurb, v.bio].filter(Boolean).join("\n"), href: `/shows/${show.slug}/vendors/${v.id}` },
+      shown: { title: v.name, where: `Case and profile at ${show.name}`, text: [v.blurb, v.bio, ...boxLines(v.user_id)].filter(Boolean).join("\n"), href: `/shows/${show.slug}/vendors/${v.id}` },
     };
   }
   if (kind === "show") {
@@ -218,7 +225,8 @@ export function takeDown(kind: ReportKind, id: number, about: number, shown: Sho
   } else if (kind === "vendor") {
     const v = row<{ bio: string }>("SELECT u.bio FROM show_vendors sv JOIN users u ON u.id = sv.user_id WHERE sv.id = ?", id);
     if (!v) return false;
-    keep({ bio: v.bio });
+    keep({ bio: v.bio, boxes: boxesOf(about) });
+    db.prepare("DELETE FROM dig_boxes WHERE user_id = ?").run(about);
     db.prepare("UPDATE show_vendors SET removed_at = ? WHERE id = ?").run(now, id);
     db.prepare("UPDATE users SET bio = '' WHERE id = ?").run(about);
     endEyesOf("SELECT r.* FROM eyes_requests r JOIN show_cards sc ON sc.id = r.show_card_id WHERE r.status = 'open' AND sc.show_vendor_id = ?", id);
@@ -259,7 +267,7 @@ export function putBack(kind: ReportKind, id: number, about: number, shown: Show
   const db = getDb();
   const down = row<{ original: string }>("SELECT original FROM taken_down WHERE kind = ? AND target_id = ?", kind, id);
   db.prepare("DELETE FROM taken_down WHERE kind = ? AND target_id = ?").run(kind, id);
-  const o = JSON.parse(down?.original ?? "{}") as { ended?: string; body?: string; trade?: number; note?: string; url?: string; cards?: number[]; story?: string; bio?: string };
+  const o = JSON.parse(down?.original ?? "{}") as { ended?: string; body?: string; trade?: number; note?: string; url?: string; cards?: number[]; story?: string; bio?: string; boxes?: string };
   let back = down !== undefined;
   if (kind === "eyes_answer") db.prepare("UPDATE eyes_answers SET hidden_by = NULL WHERE id = ?").run(id);
   if (kind === "eyes_question") {
@@ -285,6 +293,7 @@ export function putBack(kind: ReportKind, id: number, about: number, shown: Show
     const show = row<{ removed_at: string }>("SELECT s.removed_at FROM shows s JOIN show_vendors sv ON sv.show_id = s.id WHERE sv.id = ?", id);
     db.prepare("UPDATE show_vendors SET removed_at = ? WHERE id = ?").run(show?.removed_at ? "show" : "", id);
     db.prepare("UPDATE users SET bio = ? WHERE id = ? AND bio = ''").run(o.bio!, about);
+    if (o.boxes) db.prepare("INSERT INTO dig_boxes (user_id, boxes, updated_at) VALUES (?, ?, ?) ON CONFLICT (user_id) DO NOTHING").run(about, o.boxes, nowIso());
   }
   if (down && kind === "day") db.prepare("UPDATE day_shares SET removed_at = '' WHERE id = ?").run(id);
   if (down && kind === "show") {

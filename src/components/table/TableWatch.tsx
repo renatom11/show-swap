@@ -17,6 +17,8 @@ export function TableWatch({ href, version, everyMs = ASK_EVERY }: { href: strin
     let stop = false;
     const end = poll(async () => {
       const r = await fetch(href, { cache: "no-store" });
+      // The address has gone with an older version of the site: the page itself is still there, and brings the new one.
+      if (!stop && r.status === 404) router.refresh();
       const { v } = (await r.json()) as { v: string };
       if (!stop && r.ok && v !== version) router.refresh();
       return r.ok;

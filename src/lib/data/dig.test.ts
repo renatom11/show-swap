@@ -1,8 +1,9 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getDb } from "@/lib/db";
 import type { Show, User } from "@/lib/types";
 import {
   NotAllowedError, ValidationError, addCardsToCase, addFound, addMissingList, addToWalk, boxesFor, boxesToSay, changeBoxes, createShow, digBoxesAt, digTables, dropDigBox, finishStop, getWalk, listMyCards, myBuiltSets,
+  claimDesk, createUser, decide, getDesk, report, undoDecision,
   myDigBoxes, pocketMine, registerForShow, reopenStop, restartWalk, saveDigBox, saveImport, sayBox, tickSlot, whatNow,
 } from "./index";
 import { plainBox } from "@/lib/boxes/plan";
@@ -129,6 +130,15 @@ describe("digging", () => {
     expect(list()).toMatchObject({ slots: ["4", "23"], found: [] });
     expect(addFound(fan.id, show, [id], NOON)).toBe(0);
   });
+  it("makes one card of a number that two phones send, before and after it was added", () => {
+    const set = addMissingList(fan.id, { name: "Jungle", numbers: "1, 2, 3" }), before = listMyCards(fan.id).length;
+    const tick = () => { tickSlot(fan.id, set.id, "2", true); getDb().prepare("UPDATE set_ticks SET at = ? WHERE at <> ''").run(NOON.toISOString()); };
+    tick(); tick();
+    expect([addFound(fan.id, show, [set.id], NOON), addFound(fan.id, show, [set.id], NOON)]).toEqual([1, 0]);
+    tick();
+    expect(addFound(fan.id, show, [set.id], NOON)).toBe(0);
+    expect(listMyCards(fan.id)).toHaveLength(before + 1);
+  });
   it("leaves the tick where the card would not say its set", () => {
     const set = addMissingList(fan.id, { name: "Uncle Bob’s cards", numbers: "3, 4" });
     saveDigBox(vendor.id, box("Uncle Bob’s cards"));
@@ -149,5 +159,35 @@ describe("digging", () => {
     expect(() => tickSlot(vendor.id, score.id, "1", true)).toThrow(NotAllowedError);
     expect(() => addFound(vendor.id, show, [score.id], NOON)).toThrow();
     expect(digTables(fan.id, show, new Date("2036-08-01T12:00:00Z"))).toEqual([]);
+  });
+});
+
+describe("words that strangers read", () => {
+  it("take no links, phone numbers or rough words, on a box or a divider", () => {
+    for (const bad of ["www.cheapslabs.com", "call 313 555 0142", "fuck you", "me@example.com"]) {
+      expect(() => saveDigBox(vendor.id, box(`Neo Genesis, ${bad}`)), bad).toThrow(ValidationError);
+      expect(() => saveDigBox(vendor.id, box("Neo Genesis", { name: bad })), bad).toThrow(ValidationError);
+    }
+    expect(myDigBoxes(vendor.id)).toEqual([]);
+  });
+  it("are left out when a private box is said in public", () => {
+    const { cardIds } = saveImport(vendor.id, "generic", [imported({ name: "Mew", set_name: "Neo Genesis", card_number: "1" }), imported({ name: "Muk", set_name: "ig.me/slabs", card_number: "2" })]);
+    addCardsToCase(vendor.id, show.id, cardIds);
+    changeBoxes(vendor.id, [{ op: "save", box: { ...plainBox("white"), name: "313 555 0142" } }]);
+    expect(boxesToSay(vendor.id, show.id).map((b) => [b.box.name, b.box.says])).toEqual([["", ["Neo Genesis"]]]);
+  });
+  it("go with a case that is taken down, stand on the desk, and come back with it", () => {
+    saveDigBox(vendor.id, box("Neo Genesis", { name: "Come to the back door" }));
+    const key = "0123456789abcdef0123456789abcdef", owner = createUser({ email: "boss@example.com", name: "Boss", password: "password1" });
+    vi.stubEnv("SHOWSWAP_OWNERS", `boss@example.com=${key}`);
+    try {
+      claimDesk(owner.id, key);
+      report(fan.id, "vendor", table, "look at the box");
+      expect(JSON.stringify(getDesk(owner.id))).toMatch(/Come to the back door/);
+      decide(owner.id, "vendor", table, "removed");
+      expect(myDigBoxes(vendor.id)).toEqual([]);
+      undoDecision(owner.id, "vendor", table);
+      expect(myDigBoxes(vendor.id).map((b) => b.name)).toEqual(["Come to the back door"]);
+    } finally { vi.unstubAllEnvs(); }
   });
 });

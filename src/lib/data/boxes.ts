@@ -7,6 +7,7 @@ import type { Box, BoxCard, Place } from "@/lib/boxes/types";
 import { getDb } from "@/lib/db";
 import { cardTitle } from "@/lib/format";
 import type { CaseEntry } from "@/lib/types";
+import { getCase } from "./case";
 import { lotTags } from "./lot-guard";
 import { caseValues } from "./market";
 import { assertActive } from "./standing";
@@ -40,12 +41,8 @@ export function changeBoxes(userId: number, ops: readonly BoxOp[]): BoxPlan {
 
 /** Every card of a case, as far as it matters for where it lies. */
 export function boxCards(showVendorId: number): BoxCard[] {
-  const rows = getDb()
-    .prepare(
-      `SELECT sc.id AS show_card_id, c.id AS card_id, c.name, c.category, c.set_name, c.card_number, c.year, c.grader, c.grade, c.quantity, sc.location, sc.status
-       FROM show_cards sc JOIN cards c ON c.id = sc.card_id WHERE sc.show_vendor_id = ? ORDER BY sc.id`,
-    )
-    .all(showVendorId) as Omit<BoxCard, "cents" | "lot">[];
+  const rows = getCase(showVendorId).sort((a, b) => a.show_card_id - b.show_card_id).map(({ show_card_id, id, name, category, set_name, card_number, year, grader, grade, quantity, location, status }) =>
+    ({ show_card_id, card_id: id, name, category, set_name, card_number, year, grader, grade, quantity, location, status }));
   const lots = lotTags(rows.map((r) => r.show_card_id)), values = caseValues(showVendorId, rows);
   return rows.map((r) => ({ ...r, cents: values[r.card_id]?.cents ?? null, lot: lots.has(r.show_card_id) }));
 }

@@ -912,6 +912,8 @@ CREATE TABLE IF NOT EXISTS walk_dues (
   PRIMARY KEY (user_id, show_vendor_id)
 );
 CREATE INDEX IF NOT EXISTS walk_dues_vendor ON walk_dues(show_vendor_id, due_at);
+-- For src/lib/data/crowd.ts, all it needs: who has set off in the last two hours, without going through everybody who was there today.
+CREATE INDEX IF NOT EXISTS walk_dues_left ON walk_dues(show_vendor_id, left_at, user_id, due_at);
 -- Traffic for the aisles (src/lib/data/crowd.ts) reads who is walking at a show. It stores nothing about anybody.
 CREATE INDEX IF NOT EXISTS walks_show ON walks(show_id, day);
 -- Made-up walkers of the demo show: nobody's account. Each walks a round of these booths, over and over, by the clock.
@@ -1475,7 +1477,10 @@ const TRIGGERS = [
   trigger("card_slots_case_on", "UPDATE ON card_slots", IN_CASES("case", "NEW.card_id")),
   // Everything about the cards of a case, and their quotes.
   trigger("cards_all", "UPDATE ON cards", IN_CASES("print", "NEW.id")),
-  ...["card_prices", "card_price_checks"].flatMap((t) => [["in", "INSERT", "NEW"], ["out", "DELETE", "OLD"], ["on", "UPDATE", "NEW"]].map(([n, when, row]) => trigger(`${t}_case_${n}`, `${when} ON ${t}`, IN_CASES("prices", `${row}.card_id`)))),
+  ...["card_prices", "card_price_checks"].flatMap((t) => [["in", "INSERT", "NEW"], ["out", "DELETE", "OLD"], ["on", "UPDATE", "NEW"]].filter(([n]) => n !== "on" || t === "card_prices").map(([n, when, row]) => trigger(`${t}_case_${n}`, `${when} ON ${t}`, IN_CASES("prices", `${row}.card_id`)))),
+  // That a source was asked again, or did not answer, changes no quote. Only for which card it was asked does.
+  "\nDROP TRIGGER IF EXISTS mark_card_price_checks_case_on;",
+  trigger("card_price_checks_case_key", "UPDATE ON card_price_checks WHEN NEW.lookup_key IS NOT OLD.lookup_key OR NEW.source <> OLD.source OR NEW.card_id <> OLD.card_id", IN_CASES("prices", "NEW.card_id")),
   // What people ask for in a case, and its vendor's own ticks (src/lib/data/case-desk.ts). When a card leaves the case, the mark of the case moves.
   ...[["asks", "reservations"], ["asks", "bring_requests"], ["ticks", "pack_marks"], ["ticks", "last_calls"]].flatMap(([mark, t]) => [["in", "INSERT", "NEW"], ["out", "DELETE", "OLD"], ["on", "UPDATE", "NEW"]].map(([n, when, row]) =>
     trigger(`${t}_case_${n}`, `${when} ON ${t}`, `SELECT '${mark} ' || sc.show_vendor_id FROM show_cards sc WHERE sc.id = ${row}.show_card_id`))),

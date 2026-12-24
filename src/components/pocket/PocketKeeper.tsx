@@ -7,7 +7,7 @@ import { syncMine, syncShow, syncedAt } from "./store";
 const FIRST_MS = 1200;
 const EVERY_MS = 5 * 60_000;
 /** Coming back to the tab refreshes a copy older than this. Opening one page after another does not ask again before: each time is two requests. */
-const STALE_MS = 60_000;
+const STALE_MS = 2 * 60_000;
 
 /** On the pages of a show that is on or about to start: quietly keeps this phone's copy of it, and the way to open it without signal. */
 export function PocketKeeper({ slug, who }: { slug: string; who: number | null }) {

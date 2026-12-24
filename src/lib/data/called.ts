@@ -1,6 +1,6 @@
 // Which cards are on last call right now, and for whom each one is a real match. Everything else about the last call is in
 // ./last-call. This part stands on its own so the walk and the packing list can ask without going through each other.
-import { getDb } from "@/lib/db";
+import { getDb, kept } from "@/lib/db";
 import { showPhase, showToday, type Clock } from "@/lib/format";
 import { slotLabel } from "@/lib/sets/checklist";
 import { fitsPrinting } from "@/lib/sets/identify";
@@ -31,8 +31,7 @@ export function calledCards(show: Show, at: Clock = new Date()): CalledCard[] {
   const doors = doorsNow(show, at);
   if (!doors || doors.state === "closed") return [];
   // CROSS JOIN: begin with the last calls, which are few, and not with every card at the show.
-  const rows = getDb()
-    .prepare(
+  const rows = kept<CalledCard>(
       `SELECT sc.id AS show_card_id, sc.show_vendor_id AS show_vendor_id, c.id AS card_id, l.called_at AS called_at, c.owner_id AS owner_id, c.grader AS grader,
               c.grade AS grade, c.variant AS variant, t.text AS text, k.set_key AS set_key, k.slot AS slot, k.total AS total
        FROM last_calls l CROSS JOIN show_cards sc ON sc.id = l.show_card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id JOIN cards c ON c.id = sc.card_id
@@ -40,8 +39,8 @@ export function calledCards(show: Show, at: Clock = new Date()): CalledCard[] {
        WHERE sv.show_id = ? AND sv.removed_at = '' AND (l.day = ? OR ? = 1) AND sc.location <> 'off_site' AND c.intent <> 'pc' AND NOT ${SPOKEN_FOR}
          AND NOT EXISTS (SELECT 1 FROM pack_marks m WHERE m.show_card_id = sc.id AND m.back_day = ?)
        ORDER BY l.called_at, sc.id`,
-    )
-    .all(show.id, doors.day, Number(doors.demo), doors.day) as CalledCard[];
+      show.id, doors.day, Number(doors.demo), doors.day,
+    );
   if (!doors.demo) return rows;
   // The demo's cards are called afresh every morning, so somebody who went round it yesterday finds it as new.
   const morning = new Date((at instanceof Date ? at.getTime() : Date.parse(at)) - doors.now * 60_000).toISOString();
@@ -83,8 +82,9 @@ export function matchCalled(show: Show, called: readonly CalledCard[], people: r
   };
 
   const find = wantMatcher(called);
+  // +show_id: by the index on the person. The one on the show would go through everybody's wants.
   const wants = db
-    .prepare("SELECT * FROM wants WHERE paused = 0 AND (show_id IS NULL OR show_id = ?) AND user_id IN (SELECT value FROM json_each(?)) ORDER BY id DESC")
+    .prepare("SELECT * FROM wants WHERE paused = 0 AND (show_id IS NULL OR +show_id = ?) AND user_id IN (SELECT value FROM json_each(?)) ORDER BY id DESC")
     .all(show.id, who) as Want[];
   for (const w of wants) for (const c of find(w)) add(w.user_id, c, "want", `You want “${w.query}”.`);
 

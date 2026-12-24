@@ -47,7 +47,7 @@ const RANK: Record<ShowCardStatus, number> = { available: 0, reserved: 1, sold: 
 const fold = (s: string) => s.replace(/[A-Z]/g, (c) => c.toLowerCase());
 const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
-/** The order of CASE_ORDER in src/lib/data/case.ts: available first, then reserved, then gone; by name inside each group. */
+/** The order of inOrder() in src/lib/data/sheets.ts: available first, then reserved, then gone; by name inside each group. */
 export function sortLikeCase<T extends { show_card_id: number; name: string; set_name: string; status: ShowCardStatus }>(cards: readonly T[]): T[] {
   return cards
     .map((card) => ({ card, rank: RANK[card.status], name: fold(card.name), set: fold(card.set_name) }))

@@ -14,11 +14,14 @@ import type { AlongSays } from "@/lib/along/words";
 import { getCurrentUser } from "@/lib/auth";
 import { alongNews, binderNews, getShowBySlug, helpAct, helpNews, helpingNews, myTable, nightPulse, sentToMe, tableNews, tableVersion, tablesAt, tellAlong, tickSlot } from "@/lib/data";
 import type { HelpAct } from "@/lib/helping/words";
+import { readCapped } from "@/lib/body";
 import { sameOrigin, siteOrigin } from "@/lib/origin";
 import { giveScreen } from "../help/give";
 
 type Props = { params: Promise<{ slug: string }> };
 const answer = (body: object, status = 200) => Response.json(body, { status, headers: { "cache-control": "private, no-store" } });
+/** Bytes. A tap is a few numbers and a word. */
+const MAX_TAP = 5_000;
 const count = (v: unknown) => (Number.isSafeInteger(v) && (v as number) > 0 ? (v as number) : 0);
 
 export async function GET(request: Request, { params }: Props): Promise<Response> {
@@ -38,7 +41,10 @@ export async function POST(request: Request): Promise<Response> {
   if (!sameOrigin(request.headers)) return answer({ error: "That came from another site" }, 403);
   const user = await getCurrentUser();
   if (!user) return answer({ error: SIGNED_OUT.message }, 401);
-  const b = ((await request.json().catch(() => null)) ?? {}) as Record<string, unknown>;
+  const sent = await readCapped(request, MAX_TAP).catch(() => "");
+  if (sent === null) return answer({ error: "That was too much for one tap" }, 413);
+  let b: Record<string, unknown> = {};
+  try { b = (JSON.parse(sent) ?? {}) as typeof b; } catch {}
   // Somebody else has signed in on this phone since.
   if (b.who !== user.id) return answer({ error: "That was tapped in another account" }, 409);
   try {

@@ -412,3 +412,23 @@ it("costs somebody without a helper one look into an index", () => {
   expect(plan("SELECT * FROM table_helpers WHERE show_vendor_id = ?")).toMatch(/USING INDEX/);
   expect(plan("SELECT * FROM table_helpers WHERE helper_id = ?")).toMatch(/USING INDEX/);
 });
+
+describe("a helper who means harm", () => {
+  it("cannot push a sale off the vendor’s list by moving cards about", () => {
+    tap("sold", id.Lugia);
+    for (let i = 0; i < 60; i++) tap(i % 2 ? "floor" : "behind", id.Mew);
+    expect(did()).toContain("Sam sold Lugia");
+    expect(did().length).toBeLessThan(60);
+  });
+  it("cannot fill the bell by asking and taking it back", () => {
+    for (let i = 0; i < 20; i++) {
+      tap("ask", id.Mew, { say: "trade" });
+      tap("ask", helpDesk(sam.id, show.id)!.asked[0].id, { say: "off" });
+    }
+    expect(listNotifications(dana.id).filter((n) => n.kind === "helper")).toEqual([]);
+    tap("ask", id.Mew, { say: "trade" });
+    expect(listNotifications(dana.id).filter((n) => n.kind === "helper")).toHaveLength(1);
+    stopHelp(dana.id, help);
+    expect(listNotifications(dana.id).filter((n) => n.kind === "helper")).toEqual([]);
+  });
+});

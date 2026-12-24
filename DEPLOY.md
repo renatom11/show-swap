@@ -174,9 +174,21 @@ stored in the database and used until something it was made from changes
 5,000 rows when the server has slept. A visitor who opens home, the show, a case,
 a search and a card costs 7,000 to 9,000 with everything their browser asks for
 besides (17,000 when signed in), which leaves room for some 500 of those a day.
-Somebody who uses it all day costs more: about 35,000 for a dozen pages signed in and a walk that stays open for a quarter of an hour,
-about 50,000 for a vendor who works from My case. So one show day carries about 12 vendors and 100 such visitors, and rows read
-run out first, long before requests or written rows.
+
+A whole show day was measured on the local Worker with the demo data: 12 vendors
+(4 of them with a helper) and 100 visitors, 7 hours. It took 4.75 million rows
+read, 24,000 written and 35,000 requests. So that is about what the free plan
+carries, with 5% to spare, and rows read run out first. Out of these numbers:
+
+| Who | Rows read in the day | What they did |
+|---|---|---|
+| A visitor | about 32,000 | 25 or so pages, among them the walk 4 times for 5 minutes and 6 cards for a minute and a half |
+| A vendor | about 105,000 | My case 24 times for 5 minutes, 10 people at the table, 20 sales, 6 moves |
+| A helper | about 65,000 | their page 24 times for 5 minutes, 15 sales |
+
+A page in a pocket or in another tab asks for nothing. A bigger show, or a day
+on which many keep the walk open, needs the paid plan.
+
 The first visit after a deploy reads about 80,000, because new code does not use
 the answers of the code before it.
 For that reason always deploy with `npm run cf:deploy`: `wrangler deploy` alone,

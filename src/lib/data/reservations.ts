@@ -210,12 +210,8 @@ export function getMyOpenReservation(userId: number, showCardId: number): Reserv
 
 /** How many reservations are waiting for my answer as a vendor (nav badge). */
 export function pendingCountForVendor(userId: number): number {
-  // On every page for as long as somebody is signed in.
-  return kept<{ n: number }>(
-    `SELECT COUNT(*) AS n FROM reservations r JOIN show_cards sc ON sc.id = r.show_card_id
-     JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE sv.user_id = ? AND r.status = 'pending'`,
-    userId,
-  )[0].n;
+  // On every page for as long as somebody is signed in, from the same lists as the vendor's own pages.
+  return kept<{ id: number }>("SELECT id FROM show_vendors WHERE user_id = ?", userId).reduce((n, c) => n + holdsIn(c.id).filter((r) => r.status === "pending").length, 0);
 }
 
 export interface OpenReservationCount { confirmed: number; pending: number }

@@ -8,6 +8,7 @@ import { showPhase, showToday, type Clock } from "@/lib/format";
 import { compareSlots, slotLabel } from "@/lib/sets/checklist";
 import { fitsPrinting, identify, splitKey, type Printing } from "@/lib/sets/identify";
 import type { Show } from "@/lib/types";
+import { unfitWords } from "./ask-text";
 import { boxCards, myBoxes } from "./boxes";
 import { createCard } from "./cards";
 import { NotFoundError, ValidationError } from "./errors";
@@ -37,6 +38,7 @@ export function saveDigBox(userId: number, input: { key: string; name?: string; 
   if (long) throw new ValidationError(`“${long.slice(0, 30)}…” is long for a divider. Put a comma between two sets.`);
   if (says.length > MAX_SAYS) throw new ValidationError(`That is more than ${MAX_SAYS}. Name the biggest ones, or make a second box.`);
   if ([input.name ?? "", ...says].some(saysPrice)) throw new ValidationError(NO_PRICE);
+  if ([input.name ?? "", ...says].some(unfitWords)) throw new ValidationError("Strangers read this. No links, addresses or phone numbers, and no rough words.");
   const box = cleanDigBox({ ...input, says });
   if (!box) throw new ValidationError("That box could not be saved. Load the page again.");
   return put(userId, box);
@@ -62,7 +64,8 @@ export function boxesToSay(userId: number, showId: number): { from: string; name
   const said = new Set(myDigBoxes(userId).map((b) => b.from)), cards = boxCards(reg.id), of = layOut(boxes, cards);
   return boxes.filter((b) => !said.has(b.key)).flatMap((b) => {
     const inside = cards.filter((c) => of.where(c.show_card_id)?.box === b.key), box = publicBox(b, inside);
-    return box ? [{ from: b.key, name: b.name, cards: inside.length, box }] : [];
+    const says = box?.says.filter((s) => !unfitWords(s)) ?? [];
+    return box && says.length ? [{ from: b.key, name: b.name, cards: inside.length, box: { ...box, name: unfitWords(box.name) ? "" : box.name, says } }] : [];
   });
 }
 /** "Say it to everybody", in one tap. */

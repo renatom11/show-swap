@@ -2,7 +2,7 @@ import { getQuotes, headlineQuote, marketLinks, quoteEnds, type MarketLink, type
 import type { CaseEntry } from "@/lib/types";
 import { countShowSearch, getCaseEntries, searchShow, searchShowIds, type ShowSearch } from "./case";
 import { keptWork } from "@/lib/db";
-import { openCases, type Listed } from "./sheets";
+import { cardsIn, openCases, type Listed } from "./sheets";
 import { clampLimit, clampOffset } from "./util";
 
 /** The one market reference printed next to a card: what it goes for and who says so. Never a vendor's price. */
@@ -19,14 +19,14 @@ export function marketValues(cardIds: readonly number[]): MarketValues {
 }
 /** `days`: when the source of each gave it, YYYY-MM-DD. `until`: when one of them runs out by itself, in ms since 1970. 0 = never. */
 interface ValuesUntil { values: MarketValues; days: Record<number, string>; until: number }
-function valuesUntil(cardIds: readonly number[]): ValuesUntil {
+function valuesUntil(cardIds: readonly number[], known?: Parameters<typeof getQuotes>[1]): ValuesUntil {
   const ids = [...new Set(cardIds)];
   const out: MarketValues = {};
   const days: Record<number, string> = {};
   let until = Infinity;
   let quotes: ReturnType<typeof getQuotes> = {};
   try {
-    quotes = ids.length ? getQuotes(ids) : {};
+    quotes = ids.length ? getQuotes(ids, known) : {};
   } catch (err) {
     console.error("market values unavailable", err);
   }
@@ -83,7 +83,7 @@ const MANY = 300;
 /** marketValues for all cards of one case. Kept until one of the cards or quotes changes, or a quote runs out. */
 export const caseValues = (showVendorId: number, cards: readonly Pick<Listed, "card_id">[]): MarketValues => caseValuesAndDays(showVendorId, cards).values;
 export function caseValuesAndDays(showVendorId: number, cards: readonly Pick<Listed, "card_id">[]): ValuesUntil {
-  return keptWork(`values ${showVendorId}`, [`print ${showVendorId}`, `prices ${showVendorId}`], () => valuesUntil(cards.map((l) => l.card_id)), { still: (v) => !v.until || Date.now() <= v.until, worth: 30 });
+  return keptWork(`values ${showVendorId}`, [`print ${showVendorId}`, `prices ${showVendorId}`], () => valuesUntil(cards.map((l) => l.card_id), cardsIn(showVendorId)), { still: (v) => !v.until || Date.now() <= v.until, worth: 30 });
 }
 /** Of every card in a show's cases. */
 export function valuesAt(showId: number): MarketValues {

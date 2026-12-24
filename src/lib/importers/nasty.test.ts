@@ -186,3 +186,36 @@ describe("real layouts", () => {
     expect(importCsv("Product Name,Set,Variance,Portfolio Name,Market Price (As of 2025-05-08)\nA,S,Normal,Main,1.2406\nB,S,Normal,Main,7.16").cards.map((c) => c.market_cents)).toEqual([124, 716]);
   });
 });
+
+describe("a file made to keep the server busy, which works for one person at a time", () => {
+  // Each cell alone is as big as a file may be. Before there was a limit, "total 111…" took an hour.
+  const N = 1_900_000, fill = (s: string) => s.repeat(Math.ceil(N / s.length)).slice(0, N);
+  const cells: [string, string][] = [["total", `total ${fill("1")}z`], ["[", fill("[")], ["blanks", `a${fill(" ")}a`], ["#", fill("#a ")], ["PSA", fill("PSA GEM MINT ")], ["paid", fill("paid ")], ["-", `${fill("-")}x`], ["1", fill("1")], ["1/", fill("1/")]];
+  it.each(cells)("one long cell: %s", (_, cell) => {
+    const start = performance.now();
+    for (const csv of [`Name,Set,Card Number,Grade,Notes\n${cell},A,1,9,\n`, `Name,Set,Card Number,Grade,Notes\nMew,A,1,9,${cell}\n`, `Name,Set,Card Number,Grade,Notes\nMew,${cell},,,\n`, `Title\n${cell}\n`, `id,product-name,console-name,price-in-pennies,include-string\n1,${cell},x,3,\n`]) importCsv(csv);
+    expect(performance.now() - start).toBeLessThan(4_000);
+  }, 60_000);
+  it("many cells as long as a name may be", () => {
+    const start = performance.now(), name = `total ${"1".repeat(190)}z`;
+    importCsv(`Name\n${`${name}\n`.repeat(9_000)}`);
+    importCsv(`id,product-name,console-name,price-in-pennies,include-string\n${`1,${"[".repeat(199)},x,3,\n`.repeat(9_000)}`);
+    expect(performance.now() - start).toBeLessThan(8_000);
+  }, 60_000);
+  it("a workbook whose tags are never closed", async () => {
+    const book = {
+      "xl/workbook.xml": '<workbook><sheets><sheet name="A" sheetId="1" r:id="r1"/></sheets></workbook>', "xl/_rels/workbook.xml.rels": '<Relationships><Relationship Id="r1" Target="worksheets/sheet1.xml"/></Relationships>',
+      "xl/worksheets/sheet1.xml": '<row r="1"><c r="A1" t="inlineStr"><is><t>a'.repeat(25_000), "xl/sharedStrings.xml": "<si>".repeat(140_000),
+    };
+    const start = performance.now();
+    await readFile(new Blob([zip(book) as BlobPart]));
+    expect(performance.now() - start).toBeLessThan(3_000);
+  }, 120_000);
+});
+describe("what is in a name", () => {
+  it("is never a sign that turns the text around it, or a book", () => {
+    const [a, b] = importCsv(`Name,Set,Notes\n\u202eCharizard\u202c\u0007 \u200bVMAX,Base\u2066 Set,"one\ntwo"\n${"x".repeat(5_000)},B,${"y".repeat(5_000)}\n`).cards;
+    expect([a.name, a.set_name, a.notes]).toEqual(["Charizard VMAX", "Base Set", "one\ntwo"]);
+    expect([b.name.length, b.notes.length]).toEqual([200, 2000]);
+  });
+});

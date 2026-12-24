@@ -48,8 +48,9 @@ export function outbox<T extends Unsent>({ name, keyOf, body, sortOut, tooLate }
     let status = 0, error = "";
     try {
       const r = await fetch(`${next.base}/live`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ who: next.who, ...body(next) }), signal: AbortSignal.timeout(TIMEOUT_MS), keepalive: true });
-      status = r.status;
-      if (!r.ok) error = ((await r.json()) as { error?: string }).error ?? "";
+      const told = (await r.json()) as { ok?: boolean; error?: string };
+      // The Wi-Fi of a hall, or Cloudflare on a busy day, answers with a page of its own. Then the tap waits.
+      if (told.ok || told.error) { status = r.status; error = told.error ?? ""; }
     } catch {}
     busy = false;
     if (status && status < 500) {

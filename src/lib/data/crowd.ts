@@ -27,7 +27,7 @@ import { atShow } from "./util";
 
 const MIN = 60_000;
 /** The database is read again after this long. In between, every step somebody takes is added as it happens. */
-const FRESH_MS = MIN;
+const FRESH_MS = 2 * MIN;
 /** How long the public picture stands. */
 const PICTURE_MS = 10 * MIN;
 /** Somebody who has looked at their route and not tapped anything is on their way to its first stop for this long. */
@@ -90,9 +90,11 @@ function readWalkers(show: Show, index: BoothIndex, now: number): Walker[] {
   const dues = db
     .prepare(
       `SELECT d.user_id AS id, sv.booth AS booth, d.due_at AS due FROM show_vendors sv JOIN walk_dues d ON d.show_vendor_id = sv.id
-       WHERE sv.show_id = ? AND sv.removed_at = '' AND d.left_at > ? AND d.left_at <= ? AND d.left_at <> 'demo' ORDER BY d.due_at`,
+       WHERE sv.show_id = ? AND sv.removed_at = '' AND d.left_at > ? AND d.left_at <= ? AND d.left_at <> 'demo'`,
     )
     .all(show.id, iso(now - 120 * MIN), iso(now + MIN)) as { id: number; booth: string; due: string }[];
+  // Sorted here: in the query each row would be read twice.
+  dues.sort((a, b) => (a.due < b.due ? -1 : a.due > b.due ? 1 : 0));
   const get = (id: number) => {
     let w = out.get(id);
     if (!w) out.set(id, (w = { id, here: null, next: [] }));

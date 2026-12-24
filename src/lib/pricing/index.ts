@@ -57,8 +57,8 @@ function readCards(ids: readonly number[], priced?: readonly number[]): CardRow[
   ).all(JSON.stringify(ids), ...(priced ? [JSON.stringify(priced)] : [])) as CardRow[];
 }
 
-/** Stored quotes per card id (every id is a key), best first. Synchronous DB read; never fetches. */
-export function getQuotes(cardIds: readonly number[]): Record<number, PriceQuote[]> {
+/** Stored quotes per card id (every id is a key), best first. Synchronous DB read; never fetches. `known`: the cards, if they have been read. */
+export function getQuotes(cardIds: readonly number[], known?: ReadonlyMap<number, CardRow>): Record<number, PriceQuote[]> {
   const ids = [...new Set(cardIds)];
   const out: Record<number, PriceQuote[]> = Object.fromEntries(ids.map((id) => [id, []]));
   const stored = new Map<number, (PriceQuote & { lookup_key: string })[]>();
@@ -73,7 +73,7 @@ export function getQuotes(cardIds: readonly number[]): Record<number, PriceQuote
     else stored.set(r.card_id, [r]);
   }
   const now = Date.now();
-  for (const card of readCards(ids, [...stored.keys()])) {
+  for (const card of known ? ids.flatMap((id) => known.get(id) ?? []) : readCards(ids, [...stored.keys()])) {
     const quotes = out[card.id];
     const mine = stored.get(card.id);
     const key = mine ? lookupKey(card) : "";

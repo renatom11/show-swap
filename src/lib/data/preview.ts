@@ -2,7 +2,7 @@
 // nothing is uploaded, so there is no file from a stranger to check, and none can go out of date. One is drawn when somebody first asks
 // for it, kept, and drawn again when something on it has changed. The address has a version in it, because chat apps keep what they saw.
 import { createHash } from "node:crypto";
-import { getDb } from "@/lib/db";
+import { getDb, keptFor } from "@/lib/db";
 import { placeVendors } from "@/lib/floormap";
 import { MAX_KINDS, drawHall, type HallFacts } from "@/lib/post-art/hall";
 import { png } from "@/lib/post-art/png";
@@ -175,9 +175,10 @@ export function pictureVersion(kind: PreviewKind, id: number): string {
         vendors: openCases(id).length, cards: listedAt(id).filter(isThere).length,
       }
     : kind === "case"
-      ? getDb().prepare(
-          `SELECT ${cols}, (SELECT MAX(id) FROM post_pictures p WHERE p.show_vendor_id = sv.id AND p.shared = 1) AS post,
-             (SELECT COUNT(*) || MAX(sc.updated_at) || MAX(sc.added_at) FROM show_cards sc WHERE sc.show_vendor_id = sv.id) AS cards FROM ${from} WHERE sv.id = ?`).get(id)
+      ? {
+          ...(getDb().prepare(`SELECT ${cols}, (SELECT MAX(id) FROM post_pictures p WHERE p.show_vendor_id = sv.id AND p.shared = 1) AS post FROM ${from} WHERE sv.id = ?`).get(id) as object),
+          ...keptFor([`case ${id}`], "SELECT COUNT(*) || MAX(updated_at) || MAX(added_at) AS cards FROM show_cards WHERE show_vendor_id = ?", id)[0] as object,
+        }
       : getDb().prepare(
           `SELECT ${cols}, sc.status, sc.location, c.updated_at AS card FROM show_cards sc JOIN cards c ON c.id = sc.card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id
              JOIN shows s ON s.id = sv.show_id JOIN users u ON u.id = sv.user_id WHERE sc.id = ?`).get(id);

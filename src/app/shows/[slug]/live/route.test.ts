@@ -49,6 +49,12 @@ it("refuses other sites, other accounts, nobody, and nonsense, in words where so
   for (const bad of ["", "null", { ...tap, says: "buy" }, { ...tap, list: "1; DROP" }, { ...tap, card: -1 }]) expect([409, 422]).toContain((await post(bad)).status);
   expect(getAlong(casey.id, show).sent[0].got).toEqual([]);
 });
+it("does not read more than a tap can be, whatever it says about its size", async () => {
+  auth.user = dee;
+  const tap = { who: dee.id, list, row: 0, card, says: "got", more: "x".repeat(200_000) };
+  expect((await post(tap)).status).toBe(413);
+  expect(getAlong(casey.id, show).sent[0].got).toEqual([]);
+});
 it("gives both sides of a table the version that is on their screen, and nobody else one", async () => {
   const booth = getRegistration(vendor.id, show)!.id, at = `?of=table&at=${booth}`;
   const mine = () => tableNews(tablesAt(vendor.id, show), sentToMe(vendor.id, { id: show, timezone: "" } as never));

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   helpAct, helpDesk, joinHelp, myHelp, openHelp, answerSplit, getLotPage, holdLot, makeLot, seekSplit,
   acceptTrade, addCardsToCase, confirmReservation, createShow, getCase, getOverlap, getRegistration, proposeTrade, registerForShow, requestReservation,
@@ -25,7 +25,10 @@ function openShow(from: number, to: number): { show: Show; id: (name: string) =>
 }
 let id: (name: string) => number;
 
+afterEach(() => { vi.useRealTimers(); });
 beforeEach(() => {
+  // Noon there, or one. In the early morning a vendor has one thing more to do: before the doors open.
+  vi.useFakeTimers({ now: new Date(`${todayIso(new Date(), "America/New_York")}T17:00:00Z`), toFake: ["Date"] });
   freshDb();
   [vendor, casey, dana] = ["Vintage Vault", "Casey", "Dana"].map((n) => makeUser(n));
   ({ show, id } = openShow(-1, 1));

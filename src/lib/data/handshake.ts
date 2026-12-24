@@ -21,6 +21,7 @@ import { completeReservation, confirmReservation, getMyOpenReservation, requestR
 import { cardsFilling, getRoom } from "./set-room";
 import { myBuiltSets } from "./sets";
 import { getShow } from "./shows";
+import { listedIn } from "./sheets";
 import { stampedCardIds, stampsClosed } from "./stamps";
 import { openToTrade, unavailableCollectionCards } from "./trades";
 import { applyShowCardStatus, chunks, cleanIds, placeholders, tx } from "./util";
@@ -186,9 +187,7 @@ function findAll(userId: number, show: Show, vendor: VendorSummary, at: Clock): 
     if (!atBooth.has(o.entry.show_card_id)) atBooth.set(o.entry.show_card_id, { entry: o.entry, reason: "hole", why: `Fills #${slotLabel(o.slot)} in your ${o.set_name}` });
   }
   const stamped = new Set(stampedCardIds(userId, show.id));
-  const pc = db
-    .prepare("SELECT sc.id AS id FROM show_cards sc JOIN cards c ON c.id = sc.card_id WHERE sc.show_vendor_id = ? AND c.intent = 'pc' AND sc.status IN ('available','reserved') ORDER BY sc.id")
-    .all(vendor.id) as { id: number }[];
+  const pc = listedIn(vendor.id, vendor.user_id).filter((c) => c.intent === "pc" && (c.status === "available" || c.status === "reserved"));
   for (const entry of getCaseEntries(pc.map((r) => r.id))) {
     if (atBooth.has(entry.show_card_id) || stamped.has(entry.id) || stampsClosed(entry, show, at)) continue;
     atBooth.set(entry.show_card_id, { entry, reason: "exhibit", why: words("booth", "exhibit")[0] });

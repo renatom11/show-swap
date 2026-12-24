@@ -1,4 +1,4 @@
-import { getDb } from "@/lib/db";
+import { getDb, kept } from "@/lib/db";
 import { cardTitle } from "@/lib/format";
 import type { Message, Thread } from "@/lib/types";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
@@ -149,12 +149,9 @@ export function getThread(userId: number, threadId: number): { thread: ThreadSum
 
 /** Total unread messages across all my conversations (nav badge). */
 export function unreadCount(userId: number): number {
-  return (
-    getDb()
-      .prepare(
-        `SELECT COUNT(*) AS n FROM messages m JOIN threads t ON t.id = m.thread_id
-         WHERE (t.starter_id = @me OR t.vendor_id = @me) AND m.sender_id <> @me AND m.read_at IS NULL`,
-      )
-      .get({ me: userId }) as { n: number }
-  ).n;
+  return kept<{ n: number }>(
+    `SELECT COUNT(*) AS n FROM messages m JOIN threads t ON t.id = m.thread_id
+     WHERE (t.starter_id = ? OR t.vendor_id = ?) AND m.sender_id <> ? AND m.read_at IS NULL`,
+    userId, userId, userId,
+  )[0].n;
 }

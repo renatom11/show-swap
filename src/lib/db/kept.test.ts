@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { freshDb } from "@/lib/data/testkit";
 import { tx } from "@/lib/data/util";
-import { getDb, kept } from "./index";
+import { getDb, kept, keptWork } from "./index";
 import { writesTo } from "./kept";
 
 const COUNT = "SELECT COUNT(*) AS n FROM cards c WHERE c.owner_id = ?";
@@ -51,6 +51,17 @@ describe("kept answers", () => {
     expect(n(COUNT, owner)).toBe(1);
     expect(() => tx(() => { addCard(); expect(n(COUNT, owner)).toBe(2); throw new Error("no"); })).toThrow("no");
     expect(n(COUNT, owner)).toBe(1);
+  });
+  it("hold inside a transaction until it writes, and what it reads then is nobody else's", () => {
+    const one = Number(addCard("Mew")), work = () => getDb().prepare("SELECT name FROM cards WHERE id = ?").get(one), ask = () => keptWork("one", ["cards"], work);
+    const before = ask();
+    expect(() => tx(() => {
+      expect(ask()).toBe(before);
+      getDb().prepare("UPDATE cards SET name = 'Muk' WHERE id = ?").run(one);
+      expect(ask()).toEqual({ name: "Muk" });
+      throw new Error("no");
+    })).toThrow("no");
+    expect(ask()).toEqual({ name: "Mew" });
   });
   it("belong to whoever asked", () => {
     const rows = kept<{ n: number }>(COUNT, owner);

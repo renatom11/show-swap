@@ -201,7 +201,7 @@ function table(t: Acting, tap: HelpTap, ageMs: number, tapped: string, at: Clock
 const openAsks = (reg: number, at: Clock) => all<DidRow>("SELECT * FROM table_helped WHERE show_vendor_id = ? AND did = 'ask' AND reply = '' AND at > ? ORDER BY id", reg, new Date(msOf(at) - ASK_OPEN_MS).toISOString());
 function ask(t: Acting, tap: HelpTap, age: number, tapped: string, at: Clock): (() => void) | void {
   // "never mind": the customer has gone.
-  if (tap.say === "off") { run("DELETE FROM table_helped WHERE id = ? AND show_vendor_id = ? AND by_id = ? AND did = 'ask' AND reply = ''", tap.ref, t.reg.id, t.helper); return; }
+  if (tap.say === "off") { if (tap.ref) unask(t.reg.id, t.helper, tap.ref); return; }
   if (!isAsk(tap.say)) throw new ValidationError("Choose one of the questions");
   if (age > ASK_FOR_MS) throw new ValidationError("There was no signal for ten minutes, so your question was not sent. Still there? Ask again");
   const say = tap.say, e = getCaseEntry(tap.ref);
@@ -257,6 +257,16 @@ export interface HelpDesk {
 const timeOf = (show: Show, at: string) => plainTime(minuteAt(show, at));
 const today = (show: Show, rows: DidRow[], at: Clock) => { const day = showToday(show.timezone, at); return rows.filter((r) => showToday(show.timezone, r.at) === day); };
 const latest = (reg: number) => all<DidRow>("SELECT * FROM table_helped WHERE show_vendor_id = ? ORDER BY id DESC LIMIT 40", reg);
+/** For the vendor: the same, and every sale and answer before them. Cards moved about must not push those off the list. */
+const record = (reg: number) => {
+  const rows = latest(reg);
+  return rows.length < 40 ? rows : [...rows, ...all<DidRow>("SELECT * FROM table_helped WHERE show_vendor_id = ? AND id < ? AND did IN ('sold','traded','back','yes','no') ORDER BY id DESC LIMIT 200", reg, rows[39].id)];
+};
+/** Questions that nobody has answered go, and what they rang the bell for. */
+function unask(reg: number, by: number, id = 0): void {
+  for (const r of all<{ id: number; owner: number }>("DELETE FROM table_helped WHERE show_vendor_id = ? AND by_id = ? AND did = 'ask' AND reply = '' AND (? = 0 OR id = ?) RETURNING id, (SELECT user_id FROM show_vendors WHERE id = show_vendor_id) AS owner", reg, by, id, id))
+    run("DELETE FROM notifications WHERE user_id = ? AND dedupe_key = ? AND read_at IS NULL", r.owner, `help:${r.id}`);
+}
 /** Where somebody helps at a show now. Null for everybody else, after one look into an index. */
 function helpRow(helperId: number, showId: number, at: Clock): HelperRow | null {
   const show = getShow(showId);
@@ -358,7 +368,7 @@ export function stopHelp(userId: number, helpId: number): void {
 function end(h: HelperRow): void {
   if (h.helper_id === null) return void run("DELETE FROM table_helpers WHERE id = ?", h.id);
   run("UPDATE table_helpers SET last_day = '' WHERE id = ?", h.id);
-  run("DELETE FROM table_helped WHERE show_vendor_id = ? AND by_id = ? AND did = 'ask' AND reply = ''", h.show_vendor_id, h.helper_id);
+  unask(h.show_vendor_id, h.helper_id);
 }
 /** "Yes", "No" or "I'm coming" from the aisle. "" takes the answer back, and the question waits again. */
 export function answerHelp(userId: number, rowId: number, reply: HelpReply | "", at: Clock = new Date()): void {
@@ -389,7 +399,7 @@ export function myHelp(userId: number, showId: number, at: Clock = new Date()): 
   const show = getShow(showId), reg = show && getRegistration(userId, showId), rows = reg && !reg.removed_at && show ? helpersOf(reg.id) : [];
   if (!show || !reg || !rows.length) return null;
   const on = rows.filter((h) => counts(h, show, at)), code = rows.find((h) => h.helper_id === null && h.code_until > new Date(msOf(at)).toISOString());
-  const log = today(show, latest(reg.id), at), since = new Date(msOf(at) - ASK_OPEN_MS).toISOString(), names = namesOf([...on.map((h) => h.helper_id!), ...log.map((r) => r.by_id)]);
+  const log = today(show, record(reg.id), at), since = new Date(msOf(at) - ASK_OPEN_MS).toISOString(), names = namesOf([...on.map((h) => h.helper_id!), ...log.map((r) => r.by_id)]);
   const asked = log.filter((r) => r.did === "ask" && !r.reply && r.at > since).reverse().flatMap((r): HelpQuestion[] => {
     const card = r.show_card_id === null ? null : getCaseEntry(r.show_card_id);
     return card && !isGone(card.status) ? [{ id: r.id, who: names.get(r.by_id)!, ask: r.ask as HelpAsk, time: timeOf(show, r.at), title: r.title, card }] : [];

@@ -1,4 +1,4 @@
-import { getDb, keptFor } from "@/lib/db";
+import { getDb, keptFor, keptWork } from "@/lib/db";
 import { intentsFor, type CardLocation, type CaseEntry, type Intent, type Show, type ShowCard, type ShowCardStatus, type ShowVendor } from "@/lib/types";
 import { assertOwnsCards } from "./cards";
 import { NotAllowedError, NotFoundError } from "./errors";
@@ -10,7 +10,7 @@ import { leavingCase } from "./leaving";
 import { settleLoops } from "./loop-settle";
 import { assertLoose } from "./lot-guard";
 import { alertNewLoops } from "./loops";
-import { isAtTable, listedAt, openCases, sameNocase, type Listed } from "./sheets";
+import { cardsIn, inOrder, isAtTable, listedAt, listedIn, openCases, sameNocase, type Listed } from "./sheets";
 import { shownWith, touchShown } from "./shown";
 import { searchNeedles } from "@/lib/search/match";
 import type { Clock } from "@/lib/format";
@@ -28,11 +28,6 @@ export const CASE_SELECT = `
   JOIN show_vendors sv ON sv.id = sc.show_vendor_id
   JOIN cards c ON c.id = sc.card_id
   JOIN users u ON u.id = sv.user_id`;
-
-/** Available first, then reserved, then gone; alphabetical inside each group. */
-const CASE_ORDER = `
-  ORDER BY CASE sc.status WHEN 'available' THEN 0 WHEN 'reserved' THEN 1 ELSE 2 END,
-           c.name COLLATE NOCASE, c.set_name COLLATE NOCASE, sc.id`;
 
 export interface AddToCaseResult {
   added: number;
@@ -248,7 +243,11 @@ export function removeManyFromCase(userId: number, showCardIds: readonly number[
 
 /** Everything in one vendor's case for one show (public). */
 export function getCase(showVendorId: number): CaseEntry[] {
-  return keptFor<CaseEntry>([`case ${showVendorId}`, `print ${showVendorId}`, "show_vendors", "users~"], `${CASE_SELECT} WHERE sc.show_vendor_id = ? ${CASE_ORDER}`, showVendorId);
+  const [of] = keptFor<Pick<CaseEntry, "show_id" | "show_vendor_id" | "vendor_id" | "vendor_name" | "booth">>(["show_vendors", "users~"],
+    "SELECT sv.show_id AS show_id, sv.id AS show_vendor_id, u.id AS vendor_id, u.name AS vendor_name, sv.booth AS booth FROM show_vendors sv JOIN users u ON u.id = sv.user_id WHERE sv.id = ?", showVendorId);
+  if (!of) return [];
+  const print = cardsIn(showVendorId);
+  return inOrder(listedIn(showVendorId, of.vendor_id)).map((l) => ({ ...print.get(l.card_id)!, ...of, show_card_id: l.id, location: l.location, status: l.status }));
 }
 
 /** One case entry by show card id (public). Null when missing, or when the site's owner took the case down. */
@@ -305,15 +304,33 @@ function matches(showId: number, f: ShowSearch): readonly Listed[] {
   return tests.length ? all.filter((l) => tests.every((t) => t(l))) : all;
 }
 
+// The walks of a whole hall lead past the same few hundred cards, and each card is four rows. So what was read of a case stays until that case
+// is written. This only says where to look: a card that is not there is read, and the row says which case it is in.
+const caseOf = new WeakMap<object, Map<number, number>>();
 /** Case entries for these show card ids, in the order given. Unknown ids and those of a case that was taken down are skipped. */
 export function getCaseEntries(showCardIds: readonly number[]): CaseEntry[] {
   const db = getDb();
-  const byId = new Map<number, CaseEntry>();
-  for (const part of chunks([...showCardIds])) {
-    const rows = db.prepare(`${CASE_SELECT} WHERE sv.removed_at = '' AND sc.id IN (${placeholders(part.length)})`).all(...part) as CaseEntry[];
-    for (const r of rows) byId.set(r.show_card_id, r);
+  let where = caseOf.get(db);
+  if (!where) caseOf.set(db, (where = new Map()));
+  const cases = new Map<number, Map<number, CaseEntry>>(), byId = new Map<number, CaseEntry>();
+  const seenIn = (reg: number) => {
+    let c = cases.get(reg);
+    if (!c) cases.set(reg, (c = keptWork(`entries ${reg}`, [`case ${reg}`, `print ${reg}`, "show_vendors", "users~"], () => new Map<number, CaseEntry>(), { grows: true })));
+    return c;
+  };
+  for (const id of showCardIds) {
+    const reg = where.get(id), had = reg !== undefined && seenIn(reg).get(id);
+    if (had) byId.set(id, had);
   }
-  return showCardIds.flatMap((id) => byId.get(id) ?? []);
+  for (const part of chunks(showCardIds.filter((id) => !byId.has(id)))) {
+    const rows = db.prepare(`${CASE_SELECT} WHERE sv.removed_at = '' AND sc.id IN (${placeholders(part.length)})`).all(...part) as CaseEntry[];
+    for (const r of rows) {
+      byId.set(r.show_card_id, r);
+      where.set(r.show_card_id, r.show_vendor_id);
+      seenIn(r.show_vendor_id).set(r.show_card_id, r);
+    }
+  }
+  return showCardIds.flatMap((id) => { const e = byId.get(id); return e ? [{ ...e }] : []; });
 }
 
 /** "Is this card at the show?" Every match with its vendor and booth. With no filters it lists the whole show. */

@@ -154,7 +154,7 @@ export function guestsOf(people: readonly Pick<PersonRow, "id" | "user_id">[], s
      WHERE b.person_id IN (SELECT value FROM json_each(?)) AND c.quantity > 0 AND c.intent <> 'pc' ORDER BY c.id`,
   ).all(ids) as (NightCard & { person_id: number })[];
   const gone = unavailableCollectionCards(cards.map((c) => c.card_id));
-  const wants = db.prepare("SELECT id, user_id, query, form, min_grade FROM wants WHERE paused = 0 AND (show_id IS NULL OR show_id = ?) AND user_id IN (SELECT value FROM json_each(?)) ORDER BY id")
+  const wants = db.prepare("SELECT id, user_id, query, form, min_grade FROM wants WHERE paused = 0 AND (show_id IS NULL OR +show_id = ?) AND user_id IN (SELECT value FROM json_each(?)) ORDER BY id")
     .all(showId, users) as (NightWant & { user_id: number })[];
   const sets = builtSetsOf(db.prepare("SELECT * FROM set_chases WHERE status = 'on' AND user_id IN (SELECT value FROM json_each(?)) ORDER BY id").all(users) as SetChase[]);
   const byPerson = Map.groupBy(cards.filter((c) => !gone.has(c.card_id)), (c) => c.person_id);

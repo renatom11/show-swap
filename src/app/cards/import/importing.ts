@@ -3,6 +3,7 @@
 import { getCurrentUser } from "@/lib/auth";
 import { SOURCES, ValidationError } from "@/lib/data";
 import { IMPORTERS, detectSource, importCsv, parseCsv, type Answers, type ImportResult } from "@/lib/importers";
+import { readCapped } from "@/lib/body";
 import type { CardSource, User } from "@/lib/types";
 import { oneOf } from "../_lib/options";
 
@@ -12,31 +13,6 @@ export const MAX_CSV_CHARS = 2_000_000;
 const MAX_BODY_BYTES = MAX_CSV_CHARS * 2 + 65_536;
 const TOO_BIG = "That file is too big (over 2 MB). Split it into smaller files and import them one at a time.";
 const BROKEN = "The upload did not arrive in one piece. Try again.";
-
-/**
- * Reads the body as text, stopping as soon as it passes `limit` bytes. Content-Length is not trusted: a chunked request
- * has none. Returns null when the body is too big.
- */
-async function readCapped(request: Request, limit: number): Promise<string | null> {
-  if (!request.body) return "";
-  const reader = request.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.byteLength;
-    if (size > limit) {
-      await reader.cancel().catch(() => {});
-      return null;
-    }
-    chunks.push(value);
-  }
-  const all = new Uint8Array(size);
-  let at = 0;
-  for (const c of chunks) { all.set(c, at); at += c.byteLength; }
-  return new TextDecoder().decode(all);
-}
 
 export function json(body: unknown, status = 200): Response {
   return Response.json(body, { status, headers: { "Cache-Control": "no-store" } });

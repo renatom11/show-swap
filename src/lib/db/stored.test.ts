@@ -52,6 +52,47 @@ beforeEach(() => {
 afterEach(() => { raw.close(); vi.useRealTimers(); vi.restoreAllMocks(); });
 const later = (minutes = 6) => vi.setSystemTime(Date.now() + minutes * 60_000);
 
+describe("an answer that grows", () => {
+  const list = () => keptValue(db, "seen 1", ["case 1", "print 1", "users~"], () => { worked++; return new Map<number, string>(); }, { grows: true });
+  it("holds until its case is written, not another table or case, and is never stored", () => {
+    list().set(1, "Mew");
+    run("UPDATE cards SET name = 'Kadabra' WHERE id = 2"); // in no case
+    run("INSERT INTO show_vendors (id, show_id, user_id) VALUES (2, 1, 1) ON CONFLICT DO NOTHING");
+    expect(list().get(1)).toBe("Mew");
+    for (const sql of ["UPDATE show_cards SET status = 'sold' WHERE id = 1", "UPDATE cards SET notes = 'x' WHERE id = 1", "UPDATE users SET name = 'B'", "DELETE FROM show_cards WHERE id = 1"]) {
+      list().set(1, "Mew");
+      run(sql);
+      expect(list().size, sql).toBe(0);
+    }
+    expect(stored()).toBe(0);
+  });
+  it("goes with what was there when a transaction is taken back", () => {
+    list().set(1, "Mew");
+    expect(() => raw.transaction(() => { run("UPDATE show_cards SET status = 'sold' WHERE id = 1"); throw new Error("no"); })()).toThrow("no");
+    list().set(1, "Mew");
+    expect(list().get(1)).toBe("Mew");
+  });
+  it("is empty each time when nothing can be written any more", () => {
+    refuse = "write_marks (";
+    list().set(1, "Mew");
+    expect(list().size).toBe(0);
+  });
+});
+
+describe("what a source said about a price", () => {
+  it("matters when it is about another card, not when it was only asked again", () => {
+    const n = () => raw.prepare("SELECT n FROM write_marks WHERE name = 'prices 1'").pluck().get();
+    run("INSERT INTO card_price_checks (card_id, source, outcome, lookup_key, checked_at) VALUES (1, 'tcgplayer', 'hit', 'a', '1')");
+    const see = () => run("INSERT INTO write_marks (name, n, seen) VALUES ('prices 1', 0, 1) ON CONFLICT (name) DO UPDATE SET seen = 1");
+    see();
+    const was = n();
+    run("UPDATE card_price_checks SET lookup_key = 'a', outcome = 'error', checked_at = '2'");
+    expect(n()).toBe(was);
+    run("UPDATE card_price_checks SET lookup_key = 'b'");
+    expect(n()).not.toBe(was);
+  });
+});
+
 describe("stored answers", () => {
   it("outlive the server", () => {
     expect(cold()).toEqual(["Mew,Abra", "worked out"]);
