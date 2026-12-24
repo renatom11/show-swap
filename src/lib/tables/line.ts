@@ -50,3 +50,6 @@ export function readLine(text: string): CardLine {
 const cut = (t: string, m: RegExpExecArray) => flat(`${t.slice(0, m.index)} ${t.slice(m.index + m[0].length)}`);
 /** Somebody has said what shape it is in. */
 export const isGradedLine = (l: Pick<CardLine, "grade" | "condition">) => Boolean(l.grade || l.condition);
+/** A line of "I bought it" (src/components/offered). It goes the way of the quick table's, and its key says that it is none of its first cards. */
+export const BOUGHT = "b-";
+export const isBought = (l: { key: string }) => l.key.startsWith(BOUGHT);

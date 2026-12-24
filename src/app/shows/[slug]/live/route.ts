@@ -5,17 +5,18 @@
 //   ?of=table          a vendor: did somebody come to the table, leave, agree on something, or was sent by another vendor
 //   ?of=night[&room]   a trade night: also the time left. Every phone in it, and the big screen
 //   ?of=table&at=12    a visitor at that table: has the list on the screen changed
-//   ?of=help           somebody who helps at a table; &give=12: the code that hands over a card they marked sold
+//   ?of=help           somebody who helps at a table; &give=12: the code that hands over a card they marked sold; &offer=: a card somebody wants to sell
 // What a friend taps at a table for somebody at home comes here too, what a helper taps at theirs, a number found in a box, a dot in the photo of a case and the plan of what goes in it, and not to a server action, because
 // the phone sends a tap without signal again (src/components/outbox.ts).
 import { toId } from "@/app/cards/_lib/options";
 import { SIGNED_OUT, failure } from "@/app/cards/_lib/server";
 import type { AlongSays } from "@/lib/along/words";
 import { getCurrentUser } from "@/lib/auth";
-import { answerSpot, alongNews, binderNews, getShowBySlug, helpAct, helpNews, helpingNews, myTable, nightPulse, saveGlass, sentToMe, setCaseDot, setCaseDots, spotsWaiting, tableNews, tableVersion, tablesAt, tellAlong, tickSlot } from "@/lib/data";
+import { answerSpot, alongNews, binderNews, getShowBySlug, helpAct, helpNews, helpOffer, helpingNews, myTable, nightPulse, saveGlass, sentToMe, setCaseDot, setCaseDots, spotsWaiting, tableNews, tableVersion, tablesAt, tellAlong, tickSlot } from "@/lib/data";
 import type { Say } from "@/lib/casephoto/spot";
 import type { HelpAct } from "@/lib/helping/words";
 import { readJson } from "@/lib/body";
+import { readAsk } from "@/lib/offered/ask";
 import { sameOrigin, siteOrigin } from "@/lib/origin";
 import { giveScreen } from "../help/give";
 
@@ -36,6 +37,9 @@ export async function GET(request: Request, { params }: Props): Promise<Response
   const give = of === "help" && show && toId(ask.get("give"));
   if (give) {
     try { return answer(giveScreen(user.id, show.id, give, siteOrigin(request.headers))); } catch (e) { return answer({ error: failure(e).message }, 409); }
+  }
+  if (of === "help" && show && ask.has("offer")) {
+    try { return answer(helpOffer(user.id, show.id, readAsk(ask))); } catch (e) { return answer({ error: failure(e).message }, 422); }
   }
   if (of === "night") return answer((show && nightPulse(show.id, user.id, ask.has("room"))) || { v: "", left: 0, round: 0 });
   return answer({ v: !show ? "" : of === "along" ? alongNews(user.id, show.id) : of === "help" ? helpingNews(user.id, show.id) : of === "table" ? tableNews(tablesAt(user.id, show.id), sentToMe(user.id, show)) + helpNews(user.id, show.id) + spotsWaiting(user.id, show.id).v : "" });

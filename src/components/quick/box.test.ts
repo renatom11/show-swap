@@ -84,3 +84,35 @@ describe("cards on their way", () => {
     expect(readQuick(8, "show")).toEqual([]);
   });
 });
+
+describe("I bought it", () => {
+  it("goes at once, one request for two quick ones, and is taken back the same way", async () => {
+    const box = open();
+    const a = box.buy({ text: "lugia" }), b = box.buy({ text: "mew" });
+    await later(200);
+    expect(sent.map((s) => s.map((l) => l.key))).toEqual([[a, b]]);
+    expect(a).toMatch(/^b-[a-z0-9-]{8,}$/);
+    box.change(a, { gone: true }); await later(200);
+    expect([...server.values()]).toEqual(["mew"]);
+    expect(box.get().lines.map((l) => l.key)).toEqual([b]);
+  });
+  it("waits on the phone without signal, and is one card when the answer got lost", async () => {
+    signal = "answer lost";
+    const box = open(); const a = box.buy({ text: "lugia" }); await later(200);
+    expect(box.get()).toMatchObject({ offline: true });
+    signal = "good"; await later(3000);
+    expect(sent.flat().map((l) => l.key)).toEqual([a, a]);
+    expect(server.size).toBe(1);
+  });
+  it("sends no more in one request than the server reads, and the rest right after", async () => {
+    const box = open();
+    for (let i = 0; i < 100; i++) box.buy({ text: `card ${i}` });
+    await later(1000);
+    expect(sent.map((s) => s.length)).toEqual([80, 20]);
+  });
+  it("is on the phone's list for the day, and then only in the case", async () => {
+    const box = open(); box.buy({ text: "lugia" }); await later(200);
+    vi.setSystemTime(Date.now() + 13 * 3600_000);
+    expect(open().get().lines).toEqual([]);
+  });
+});

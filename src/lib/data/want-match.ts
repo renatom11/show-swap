@@ -136,8 +136,10 @@ interface Booth { id: number; booth: string; user_id: number; vendor: string }
  * takes it out and puts it back. Never throws: adding cards must work whatever happens here.
  * `arrived`: the cards were listed as not at the show and are at the booth now. That is news of its own, once per want.
  * `only`: tell nobody but these people (the demo data uses it).
+ * `oneByOne`: cards that a vendor buys over the table come in one at a time, a stack of forty within minutes. A want that has had its
+ * alerts of one batch from this show in the last hour then gets no more of its own, only one that says there are more, each hour.
  */
-export function alertWants(showVendorId: number, cardIds: readonly number[], at: Clock = new Date(), arrived = false, only?: ReadonlySet<number>): number {
+export function alertWants(showVendorId: number, cardIds: readonly number[], at: Clock = new Date(), arrived = false, only?: ReadonlySet<number>, oneByOne = false): number {
   if (!cardIds.length) return 0;
   try {
     const db = getDb();
@@ -180,6 +182,17 @@ export function alertWants(showVendorId: number, cardIds: readonly number[], at:
         const found = matches(want).filter((c) => !asked.has(`${want.user_id}:${c.show_card_id}`));
         if (!found.length) continue;
         const key = `want:${rowKey(want)}:show:${show.id}`;
+        if (oneByOne) {
+          const hour = new Date((at instanceof Date ? at.getTime() : Date.parse(at)) - 3600_000).toISOString();
+          const had = db.prepare("SELECT COUNT(*) AS n FROM (SELECT created_at FROM notifications WHERE user_id = ? AND dedupe_key > ? AND dedupe_key < ?) WHERE created_at > ?").get(want.user_id, `${key}:card:`, `${key}:card;`, hour) as { n: number };
+          if (had.n >= ALERTS_PER_BATCH) {
+            sent += Number(notify(want.user_id, {
+              kind: "want", text: `More cards that match “${want.query}” are going into the case of ${place}, for ${show.name}.`, href: `/wants#want-${want.id}`,
+              dedupeKey: `${key}:stack:${hour.slice(0, 13)}`,
+            }));
+            continue;
+          }
+        }
         // One left over would be summed up as "1 more", so it gets its own alert.
         const own = found.length <= ALERTS_PER_BATCH + 1 ? found : found.slice(0, ALERTS_PER_BATCH);
         // Newest is listed first, so the summary goes in first and shows under the cards it adds to.

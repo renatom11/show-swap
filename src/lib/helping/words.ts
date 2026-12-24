@@ -15,6 +15,7 @@ const HELPER_MAY = {
   back: "Undo that, as long as nobody has touched the card since",
   floor: "Move a card to the floor",
   behind: "Move a card behind the case",
+  offer: "See how many people look for a card that somebody wants to sell, and which tables have one. Buying it is the vendor's",
   give: "Show the buyer the handover code of a card they marked",
   away: "Say that the table is empty for a few minutes",
   here: "Say that somebody is there again",

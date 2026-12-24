@@ -32,6 +32,8 @@ import { completeReservation, confirmReservation, declineReservation, getReserva
 import { getShow } from "./shows";
 import { anyApart, assertActive } from "./standing";
 import { nowIso, tx } from "./util";
+import type { OfferAnswer } from "@/lib/offered/match";
+import { offeredCard, type OfferAsk } from "./offered";
 import { getRegistration } from "./vendors";
 import { plainTime } from "@/lib/away";
 import { minuteAt } from "./walk";
@@ -118,7 +120,7 @@ export function helpAct(helperId: number, tap: HelpTap & { /** How long ago it w
       case "away": case "here": return table(t, tap, age, tapped, at);
       case "ask": return ask(t, tap, age, tapped, at);
       // Pages, not taps.
-      case "look": case "give": throw new ValidationError("Choose what happened");
+      case "look": case "offer": case "give": throw new ValidationError("Choose what happened");
       default: { const never: never = tap.act; throw new NotAllowedError(`Only the vendor can do that ${never}`); }
     }
   });
@@ -276,6 +278,14 @@ function helpRow(helperId: number, showId: number, at: Clock): HelperRow | null 
 function lookAt(helperId: number, showId: number, at: Clock): Acting | null {
   const h = helpRow(helperId, showId, at);
   try { return h && actingAt(helperId, h.id, "look", at); } catch { return null; }
+}
+/** Somebody wants to sell a card, and the vendor is away: what a visitor could find out too, and how many people look for it. No values. */
+export function helpOffer(helperId: number, showId: number, ask: OfferAsk, at: Clock = new Date()): OfferAnswer {
+  assertActive(helperId);
+  const h = helpRow(helperId, showId, at);
+  if (!h) throw new NotAllowedError(HELP_OVER);
+  const t = actingAt(helperId, h.id, "offer", at);
+  return offeredCard(t.owner, t.show, ask, true, at);
 }
 export function helpDesk(helperId: number, showId: number, at: Clock = new Date()): HelpDesk | null {
   const t = lookAt(helperId, showId, at);

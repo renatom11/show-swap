@@ -3,6 +3,7 @@
 // and nobody types a card twice with somebody waiting. They belong to one account. A line that was not sent stays, whoever signs in after:
 // only the account it belongs to ever sees it again. The service worker never has any of it.
 import type { QuickLine } from "@/lib/data";
+import { isBought } from "@/lib/tables/line";
 
 /** `sent`: the line as the server last took it (sign), "" = never. `error`: why it cannot be a card as it is. */
 export type KeptLine = QuickLine & { sent: string; error?: string };
@@ -10,7 +11,7 @@ interface Kept { v: 1; who: number; slug: string; lines: KeptLine[] }
 
 const KEY = "showswap:quick:";
 const keyOf = (who: number, slug: string) => `${KEY}${who}:${slug}`;
-export const sign = (l: QuickLine): string => JSON.stringify([l.text, l.grader ?? "", l.grade ?? "", l.condition ?? "", l.cert ?? "", l.gone === true]);
+export const sign = (l: QuickLine): string => JSON.stringify([l.text, l.grader ?? "", l.grade ?? "", l.condition ?? "", l.cert ?? "", l.gone === true, ...(isBought(l) ? [l.behind ?? null] : [])]);
 export const isSent = (l: KeptLine) => l.sent === sign(l);
 
 export function readQuick(who: number, slug: string): KeptLine[] {

@@ -1,11 +1,12 @@
-// "Who has it?", from the search box of a vendor's case (src/lib/data/sent.ts). Plain endpoints and not server actions: a search must
+// "Who has it?", from the search box of a vendor's case (src/lib/data/sent.ts), and with ?offer= "Want to buy it?" (src/lib/data/offered.ts). Plain endpoints and not server actions: a search must
 // not wait behind another one, and a tap made without signal is sent again by the phone (./outbox).
 import { revalidatePath } from "next/cache";
 import { SIGNED_OUT, failure } from "@/app/cards/_lib/server";
 import { getCurrentUser } from "@/lib/auth";
 import { TOO_MUCH, readJson } from "@/lib/body";
-import { askedAtTable, getShowBySlug, hallOf, sendOver, takeBackSent, takeBackTableAsk, whoHasIt } from "@/lib/data";
+import { askedAtTable, getShowBySlug, hallOf, offeredCard, sendOver, takeBackSent, takeBackTableAsk, whoHasIt } from "@/lib/data";
 import { showPhase } from "@/lib/format";
+import { readAsk } from "@/lib/offered/ask";
 import { sameOrigin } from "@/lib/origin";
 import { askedFor } from "@/lib/search/spoken";
 import { hallLine } from "@/lib/tables/hall";
@@ -22,7 +23,9 @@ export async function GET(request: Request, { params }: Ctx): Promise<Response> 
   const show = user && getShowBySlug((await params).slug);
   if (!show) return answer({ error: user ? "That show is no longer listed" : SIGNED_OUT.message }, user ? 404 : 401);
   try {
-    const found = whoHasIt(user.id, show.id, text(new URL(request.url).searchParams.get("q"), 200));
+    const ask = new URL(request.url).searchParams;
+    if (ask.has("offer")) return answer(offeredCard(user.id, show, readAsk(ask)));
+    const found = whoHasIt(user.id, show.id, text(ask.get("q"), 200));
     return answer(found.booths.length || found.gone ? found : { ...found, hall: hallLine(hallOf(show), showPhase(show)) });
   } catch (e) {
     return answer({ error: failure(e).message }, 422);

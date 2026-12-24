@@ -91,6 +91,8 @@ export function addCardsToCase(
   showId: number,
   cardIds: readonly number[],
   location: CardLocation = "on_floor",
+  /** One of many that come in one after another (./quick): see alertWants. */
+  oneByOne = false,
 ): AddToCaseResult {
   assertActive(userId);
   assertOneOf(location, LOCATIONS, "location");
@@ -119,7 +121,7 @@ export function addCardsToCase(
     }
     return result;
   });
-  alertWants(reg.id, fresh);
+  alertWants(reg.id, fresh, undefined, false, undefined, oneByOne);
   alertNewLoops(userId, showId, fresh);
   return done;
 }

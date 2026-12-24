@@ -65,7 +65,7 @@ describe("which tables somebody stands behind", () => {
 
 describe("the rule", () => {
   it("is a list of what is allowed, and everything else is not", () => {
-    for (const act of ["look", "hold", "sold", "traded", "back", "floor", "behind", "give", "away", "here", "ask"]) expect(helperMay(act), act).toBe(true);
+    for (const act of ["look", "hold", "sold", "traded", "back", "floor", "behind", "give", "away", "here", "ask", "offer"]) expect(helperMay(act), act).toBe(true);
     for (const act of ["", "off_site", "remove", "add", "price", "message", "trade", "import", "toString", "__proto__", "constructor", null, 1, ["sold"]]) expect(helperMay(act), String(act)).toBe(false);
     for (const act of ["remove", "off_site", "constructor", "look", "give"]) expect(() => tap(act as HelpAct, id.Lugia)).toThrow();
     expect(did()).toEqual([]);

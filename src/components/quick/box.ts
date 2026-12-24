@@ -4,6 +4,7 @@
 import { ourAnswer } from "@/components/answer";
 import { useMemo, useSyncExternalStore } from "react";
 import type { QuickLine, QuickResult } from "@/lib/data";
+import { BOUGHT, isBought } from "@/lib/tables/line";
 import { isSent, readQuick, sign, writeQuick, type KeptLine } from "./kept";
 
 export interface BoxState {
@@ -18,6 +19,14 @@ const EMPTY: BoxState = { lines: [], shown: 0, looked: 0, offline: false, busy: 
 const TIMEOUT_MS = 12_000, FIRST_WAIT = 2000, MAX_WAIT = 30_000;
 /** A grade is tapped right after the card: both go in one request. */
 const SETTLE_MS = 3500;
+/** Not for a card that was bought: its shape was said before. Somebody may be looking for it this minute. */
+const BOUGHT_MS = 150;
+/** As many as the server takes in one request. */
+const MOST_LINES = 80;
+/** How long a phone keeps the list of what was bought, after it has arrived. */
+const BOUGHT_KEPT_MS = 12 * 3600_000;
+/** When a line was made, from its key. */
+export const boughtAt = (key: string) => parseInt(key.slice(BOUGHT.length), 36) || 0;
 
 export class Box {
   private state: BoxState;
@@ -27,7 +36,7 @@ export class Box {
   private met = false;
 
   constructor(private who: number, private slug: string) {
-    this.state = { ...EMPTY, lines: readQuick(who, slug) };
+    this.state = { ...EMPTY, lines: readQuick(who, slug).filter((l) => !isBought(l) || !isSent(l) || Date.now() - boughtAt(l.key) < BOUGHT_KEPT_MS) };
   }
   private set(patch: Partial<BoxState>) {
     this.state = { ...this.state, ...patch };
@@ -66,9 +75,16 @@ export class Box {
     this.set({ lines: [...this.state.lines, { ...line, key, sent: "" }] });
     this.soon();
   };
+  /** "I bought it". The key, to follow it and to take it back. */
+  buy = (line: Omit<QuickLine, "key">): string => {
+    const key = `${BOUGHT}${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`;
+    this.set({ lines: [...this.state.lines, { ...line, key, sent: "" }] });
+    this.soon(BOUGHT_MS);
+    return key;
+  };
   change = (key: string, patch: Partial<QuickLine>): void => {
     this.set({ lines: this.state.lines.map((l) => (l.key === key ? { ...l, ...patch, error: undefined } : l)) });
-    this.soon();
+    this.soon(isBought({ key }) ? BOUGHT_MS : SETTLE_MS);
   };
   private now = () => { this.wait = FIRST_WAIT; void this.send(); };
   private leaving = () => { if (document.visibilityState === "hidden") void this.send(); };
@@ -77,7 +93,7 @@ export class Box {
     this.timer = setTimeout(() => void this.send(), ms);
   }
   private async send(): Promise<void> {
-    const waiting = this.state.lines.filter((l) => !isSent(l));
+    const waiting = this.state.lines.filter((l) => !isSent(l)).slice(0, MOST_LINES);
     if (this.state.busy || !waiting.length) return;
     clearTimeout(this.timer);
     this.set({ busy: true });
@@ -85,7 +101,7 @@ export class Box {
     try {
       const res = await fetch(`/my-shows/${this.slug}/quick/cards`, {
         method: "POST", headers: { "content-type": "application/json" }, signal: AbortSignal.timeout(TIMEOUT_MS), keepalive: true,
-        body: JSON.stringify({ who: this.who, lines: waiting.map(({ key, text, grader, grade, condition, cert, gone }) => ({ key, text, grader, grade, condition, cert, gone })) }),
+        body: JSON.stringify({ who: this.who, lines: waiting.map(({ key, text, grader, grade, condition, cert, gone, of, behind }) => ({ key, text, grader, grade, condition, cert, gone, of, behind })) }),
       });
       const ours = await ourAnswer<typeof told>(res, "lines");
       if (ours) { status = res.status; told = ours; }
@@ -105,7 +121,8 @@ export class Box {
         }),
       });
       // Typed while that was on its way.
-      if (this.state.lines.some((l) => !isSent(l))) this.soon();
+      const left = this.state.lines.filter((l) => !isSent(l));
+      if (left.length) this.soon(left.some(isBought) ? BOUGHT_MS : SETTLE_MS);
       return;
     }
     if (status && status < 500) return this.set({ busy: false, offline: false, trouble: status === 401 ? "You are signed out. Sign in again on this phone and your cards are sent." : (told.error ?? "That could not be saved.").replace(/([^.?!])$/, "$1.") });
@@ -124,5 +141,5 @@ export function useQuickBox(who: number, slug: string, known?: Known) {
   if (known) box?.meet(known);
   // What the server draws: the same as the phone will, but for lines that never arrived.
   const served = useMemo((): BoxState => (known ? { ...EMPTY, shown: known.shown, looked: known.looked, lines: known.lines.map((l) => ({ ...l, sent: sign(l) })) } : EMPTY), [known]);
-  return { state: useSyncExternalStore(box?.subscribe ?? none, box?.get ?? (() => EMPTY), () => served), add: box?.add, change: box?.change };
+  return { state: useSyncExternalStore(box?.subscribe ?? none, box?.get ?? (() => EMPTY), () => served), add: box?.add, buy: box?.buy, change: box?.change };
 }

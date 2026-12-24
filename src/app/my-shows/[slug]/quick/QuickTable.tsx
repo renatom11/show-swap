@@ -5,15 +5,15 @@ import { useMemo, useRef, useState, type SyntheticEvent } from "react";
 import { BoothTag } from "@/components/BoothTag";
 import { cx } from "@/components/cx";
 import { ScanIcon } from "@/components/icons";
-import { Camera, buzz, type Flash } from "@/components/scan/Camera";
 import { useQuickBox, type Known } from "@/components/quick/box";
 import { isSent, type KeptLine } from "@/components/quick/kept";
+import { SlabScan } from "@/components/quick/SlabScan";
 import { Button, Input } from "@/components/ui";
 import { SORTS, sortWords, type DigSort } from "@/lib/dig/boxes";
 import { normalizeText } from "@/lib/db/text";
-import { Steady, normCert, type HasCert, type RawCode } from "@/lib/scan/cert";
+import { normCert } from "@/lib/scan/cert";
 import { cardsShown, lookedForLine } from "@/lib/tables/hall";
-import { LINE_CONDITIONS, LINE_GRADERS, LINE_GRADES, LINE_MAX, isGradedLine, lineHasPrice, readLine } from "@/lib/tables/line";
+import { LINE_CONDITIONS, LINE_GRADERS, LINE_GRADES, LINE_MAX, isBought, isGradedLine, lineHasPrice, readLine } from "@/lib/tables/line";
 
 const GOAL = 10, FIRST_WISHES = 5;
 const LINK = "inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4";
@@ -36,7 +36,7 @@ export function QuickTable({ who, slug, booth, vendorId, partial, known, buying,
   const [text, setText] = useState(""), [cert, setCert] = useState<{ cert: string; grader: string } | null>(null), [scanning, setScanning] = useState(false);
   const [error, setError] = useState(""), [out, setOut] = useState<KeptLine | null>(null), [more, setMore] = useState(false);
   const box = useRef<HTMLInputElement>(null);
-  const lines = useMemo(() => state.lines.filter((l) => !l.gone).reverse(), [state.lines]);
+  const lines = useMemo(() => state.lines.filter((l) => !l.gone && !isBought(l)).reverse(), [state.lines]);
   const good = lines.filter((l) => !l.error).length, waiting = state.lines.filter((l) => !isSent(l)).length;
   // As it will be once everything has arrived. Cards that were in the case before are in `shown` too.
   const total = state.shown + state.lines.filter((l) => !l.sent && !l.gone && !l.error).length - state.lines.filter((l) => l.sent && l.gone).length;
@@ -154,20 +154,6 @@ function Line({ line, last, change, takeOut }: { line: KeptLine; last: boolean; 
       )}
     </li>
   );
-}
-
-/** The code on a label has the number and mostly the company. Which card it is, only the person knows. */
-function SlabScan({ onSlab }: { onSlab: (cert: string, grader: string) => void }) {
-  const steady = useRef(new Steady<HasCert>());
-  const [flash, setFlash] = useState<Flash | null>(null);
-  const onCodes = (codes: RawCode[], now: number) => {
-    const seen = steady.current.next(codes, [], now), cert = seen?.reading.certs[0];
-    if (!seen || !cert || !seen.reading.plain) return;
-    buzz("good");
-    setFlash({ id: now, tone: "good", title: cert });
-    onSlab(cert, seen.reading.grader);
-  };
-  return <Camera onCodes={onCodes} flash={flash} why="Point at the code on the slab’s label. Your browser will ask to use the camera. Nothing is recorded or sent." />;
 }
 
 type Extra = { buying: string } | { dig: string; sort: DigSort };

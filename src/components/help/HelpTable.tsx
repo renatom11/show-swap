@@ -14,6 +14,7 @@ import { cardSearchText } from "@/lib/db/text";
 import { ASKS, didWords, low, replyWords, type HelpAct, type HelpAsk } from "@/lib/helping/words";
 import { unpackRows, type PackedRows } from "@/lib/rows";
 import { askedFor } from "@/lib/search/spoken";
+import { OfferHere, useOfferSoon } from "@/components/offered/OfferHere";
 import { forget, helpTap, onSent, tapKey, useHelpTaps } from "./taps";
 
 const PLAIN = "min-h-11 font-bold underline decoration-2 underline-offset-4";
@@ -22,16 +23,18 @@ const LIST = "divide-y divide-line rounded-xl border border-line bg-surface";
 const TITLE = "type-title mb-2 text-xl";
 const LATER = "No signal. This goes by itself as soon as there is some.";
 const MAX_FOUND = 12;
+const NOBODY: readonly number[] = [];
 const questions = Object.keys(ASKS) as HelpAsk[];
 
 export function HelpTable({ who, base, desk, cards: packed }: { who: number; base: string; desk: Omit<HelpDesk, "cards">; cards: PackedRows<HelpCard> }) {
   const router = useRouter(), { vendor } = desk;
   const { unsent, trouble, lost } = useHelpTaps(who, desk.id);
-  const [query, setQuery] = useState(""), [open, setOpen] = useState(0);
+  const [query, setQuery] = useState(""), [open, setOpen] = useState(0), [selling, setSelling] = useState(false);
+  useOfferSoon(true);
   useEffect(() => onSent(() => router.refresh()), [router]);
   const cards = unpackRows(packed), byId = new Map(cards.map((c) => [c.id, c]));
   const asked = askedFor(query), { found, meant, only } = useLook(cards, (c) => cardSearchText({ cert_number: "", ...c }), asked);
-  const looking = asked.length > 1;
+  const looking = asked.length > 1 && !selling;
 
   const tap = (act: HelpAct, ref = 0, say = "", sure = false) => helpTap(who, base, { help: desk.id, act, ref, say, sure });
   const waits = (act: HelpAct, ref = 0, say = "") => unsent.find((k) => tapKey(k) === tapKey({ help: desk.id, act, ref, say }));
@@ -87,11 +90,13 @@ export function HelpTable({ who, base, desk, cards: packed }: { who: number; bas
         </section>
       )}
 
-      <label htmlFor="find" className="type-title mb-2 block text-xl">Find a card</label>
+      <label htmlFor="find" className="type-title mb-2 block text-xl">{selling ? "Which card do they want to sell?" : "Find a card"}</label>
       <input
         id="find" type="search" value={query} onChange={(e) => { setQuery(e.target.value); setOpen(0); }} placeholder="Name, set or number" autoComplete="off" enterKeyHint="search"
         className="h-14 w-full scroll-mt-[calc(var(--header-h)+0.75rem)] rounded-lg border-2 border-line-strong bg-surface px-3 text-lg text-ink placeholder:text-muted hover:border-ink"
       />
+      <button type="button" className={PLAIN} onClick={() => { setSelling(!selling); setQuery(""); document.getElementById("find")?.focus({ preventScroll: true }); }}>{selling ? "Back to the case" : "Somebody wants to sell a card?"}</button>
+      {selling && <OfferHere slug={base.split("/").at(-1)!} who={who} table={0} skip={NOBODY} query={query} setQuery={setQuery} field="find" helperOf={vendor} />}
       <p className="sr-only" aria-live="polite">{looking ? `${plural(found.length, "card")} found` : ""}</p>
       {looking && meant && <Instead q={asked} meant={meant} back={only} className="mt-3" />}
       {looking && !found.length && <p className="mt-3 text-lg">Not in this case. {vendor} may still have one that is not on the list.</p>}

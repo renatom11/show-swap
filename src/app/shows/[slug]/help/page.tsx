@@ -34,7 +34,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 const LINK = "inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4";
 const FOLD = "flex min-h-11 w-fit cursor-pointer items-center font-bold underline underline-offset-4";
-const CAN = "They can find a card in your case, answer holds, mark a card sold, and ask you a question.";
+const CAN = "They can find a card in your case, answer holds, mark a card sold, see how many people look for a card somebody wants to sell, and ask you a question.";
 const NEVER = "They never see what you paid, your messages, your want list or the rest of your collection.";
 
 /** One page for both sides: the helper's, and with ?mine=1 the vendor's. A vendor may help at somebody else's table. */

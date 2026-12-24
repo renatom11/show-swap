@@ -90,7 +90,8 @@ export {
 } from "./before";
 export { beforeDoors, type Before, type Welcome } from "./before-state";
 export * from "./knock";
-export { BoothTakenError, MAX_QUICK, assertBoothFree, boothHolder, openQuickTable, quickEntry, quickView, saveQuick, saveQuickBuying, setPartial, type QuickLine, type QuickResult, type QuickView } from "./quick";
+export { offeredCard, offeredLines, type OfferAsk } from "./offered";
+export { BoothTakenError, MAX_BOUGHT, MAX_QUICK, assertBoothFree, boothHolder, openQuickTable, quickEntry, quickView, saveQuick, saveQuickBuying, setPartial, type QuickLine, type QuickResult, type QuickView } from "./quick";
 export { sweepPastShows } from "./after-show";
 export { hallGaps, type HallGaps } from "./hall-gaps";
 export { MAX_INVITES, NO_AGAIN_DAYS, acceptInvite, declineInvite, inviteFor, inviteVendor, invitesOff, setInvites, whoToInvite, type Invited, type Invitee } from "./invites";
@@ -103,7 +104,7 @@ export {
   type AlongEntry, type AlongNote, type AlongView, type CarriedList, type SentCard, type SentList,
 } from "./along";
 export {
-  HELP_CODE_MIN, HELP_CODE_OFF, HELP_OVER, MAX_HELPERS, answerHelp, behindTables, helpAct, helpDesk, helpGive, helpNews, helpingAt, helpsAt, helpingNews, isOwnHelpCode, joinHelp, myHelp, openHelp, peekHelp, stopHelp,
+  HELP_CODE_MIN, HELP_CODE_OFF, HELP_OVER, MAX_HELPERS, answerHelp, behindTables, helpAct, helpDesk, helpGive, helpNews, helpOffer, helpingAt, helpsAt, helpingNews, isOwnHelpCode, joinHelp, myHelp, openHelp, peekHelp, stopHelp,
   type HelpAsked, type HelpCard, type HelpDesk, type HelpHold, type HelpLine, type HelpOffer, type HelpQuestion, type MyHelp,
 } from "./helping";
 export {

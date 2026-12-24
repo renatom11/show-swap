@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "@/components/Link";
-import { unstable_rethrow } from "next/navigation";
-import { useEffect, useMemo, useOptimistic, useState, useTransition } from "react";
+import { unstable_rethrow, useRouter } from "next/navigation";
+import { useEffect, useMemo, useOptimistic, useRef, useState, useTransition } from "react";
 import { LocationDot } from "@/components/badges";
 import { CardRow, type CardTileData } from "@/components/CardTile";
 import { cx } from "@/components/cx";
@@ -26,7 +26,9 @@ import { bulkCaseAction, removeFromCaseAction, setCardAction } from "../actions"
 import { coverAction } from "./guess/actions";
 import { InBoxes } from "./boxes/InBoxes";
 import { useBoxes, type Plan } from "./boxes/outbox";
-import { FIND_ID } from "./who/AskFor";
+import { OfferHere, useOfferSoon } from "@/components/offered/OfferHere";
+import { placeWords } from "@/lib/boxes/plan";
+import { FIND_ID, askCase, noteAsks, onAskCase, type Asks } from "./who/AskFor";
 import { MIN_LENGTH, WhoHasIt } from "./who/WhoHasIt";
 
 export type CaseItem = CardTileData & {
@@ -58,6 +60,8 @@ export interface CaseManagerProps {
   lots: { id: number; name: string; size: number }[] | null;
   /** While the show is on: the search also says who else here has it. */
   room: { showVendorId: number; vendorName: string; skip: number[] } | null;
+  /** "Want to buy it?": whose phone lines "I bought it" makes, and the card it opens with. Null: nothing can be put in this case now. */
+  offer?: { who: number; first: string | null } | null;
   /** The evening before: dealers buy from each other already. */
   dealing?: boolean;
 }
@@ -176,7 +180,9 @@ const FEW = 3;
 const byName = new Intl.Collator("en", { sensitivity: "base" });
 const OFFLINE: ActionResult = { ok: false, message: "Could not reach ShowSwap, so that change was not saved. Check your connection and try again." };
 
-export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lots, room, dealing }: CaseManagerProps) {
+const FIELD = "h-12 w-full scroll-mt-[calc(var(--header-h)+0.75rem)] rounded-lg border-2 border-line-strong bg-surface pl-3 text-base text-ink placeholder:text-muted hover:border-ink";
+
+export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lots, room, offer = null, dealing }: CaseManagerProps) {
   const entries = useMemo(() => unpackRows(packed), [packed]);
   // Taps show at once; the server's answer (fresh `entries`) replaces them, or they roll back if it fails.
   const [items, applyOptimistic] = useOptimistic(entries, applyChange);
@@ -184,7 +190,16 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
   const [error, setError] = useState("");
   const [done, setDone] = useState("");
   const [picked, setPicked] = useState<Set<number>>(new Set());
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(offer?.first ?? "");
+  const [asks, setAsks] = useState<Asks>(offer?.first != null ? "buy" : "have"), buying = offer !== null && room !== null && asks === "buy";
+  const router = useRouter(), bought = useRef(false);
+  useOfferSoon(offer !== null);
+  useEffect(() => onAskCase((to) => {
+    setAsks(to);
+    noteAsks(to);
+    // What was bought is in the case by now.
+    if (to === "have" && bought.current) { bought.current = false; router.refresh(); }
+  }), [router]);
   const [hideGone, setHideGone] = useState(false);
   const [ask, setAsk] = useState<Ask | null>(null);
   const [lotting, setLotting] = useState(false);
@@ -285,6 +300,31 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
   // A question about the selection goes stale when the selection changes.
   const bulkAsk = ask?.bulk && ask.ids.length === selected.length && ask.ids.every((id) => picked.has(id)) ? ask : null;
 
+  // Two questions, one field: what is typed stays when they change their mind.
+  const questions = offer && room && (
+    <div role="group" aria-label="What they ask" className="mt-3 flex overflow-hidden rounded-lg border-2 border-line-strong bg-surface font-bold">
+      {([["have", "Do you have it?"], ["buy", "Want to buy it?"]] as const).map(([value, label]) => (
+        <button key={value} type="button" aria-pressed={asks === value} onClick={() => askCase(value)} className={cx("min-h-11 min-w-0 flex-1 px-2 py-1 leading-tight", asks === value && "bg-ink text-bg")}>{label}</button>
+      ))}
+    </div>
+  );
+  if (buying) {
+    return (
+      <div>
+        {questions}
+        <label htmlFor={FIND_ID} className="sr-only">The card they want to sell</label>
+        <input
+          id={FIND_ID} type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Which card is it?" autoComplete="off" autoCapitalize="none" autoCorrect="off" enterKeyHint="search"
+          className={cx(FIELD, "mt-3 pr-3")}
+        />
+        <OfferHere
+          slug={showSlug} who={offer.who} table={room.showVendorId} skip={room.skip} query={query} setQuery={setQuery} field={FIND_ID} onBought={() => { bought.current = true; }}
+          box={(id) => { const place = layout?.where(id); return place ? placeWords(place) : ""; }}
+        />
+      </div>
+    );
+  }
+
   return (
     <div>
       <div className="text-sm">
@@ -298,13 +338,14 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
         </dl>
       </div>
 
+      {questions}
       <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1">
         <div className="relative min-w-0 flex-1 basis-56">
           <label htmlFor={FIND_ID} className="sr-only">{room ? "Find a card in your case, or who else here has it" : "Find a card in your case"}</label>
           <input
             id={FIND_ID} type="search" value={query} onChange={(e) => { setQuery(e.target.value); setLast(null); }} placeholder={room ? "Do you have…?" : "Find a card in your case"}
             autoComplete="off" enterKeyHint="search"
-            className="h-12 w-full scroll-mt-[calc(var(--header-h)+0.75rem)] rounded-lg border-2 border-line-strong bg-surface pr-24 pl-3 text-base text-ink placeholder:text-muted hover:border-ink"
+            className={cx(FIELD, "pr-24")}
           />
           <ScanLink href={`/my-shows/${showSlug}/scan`} />
         </div>
