@@ -109,6 +109,7 @@ export function organizerWays(base: string, phase: WaysInput["phase"] = "upcomin
     { title: "What people ask for", note: "Searches at your show", href: `${base}/edit/asks`, icon: AskIcon },
     { title: past ? "What this hall was missing" : "What this hall is missing", note: past ? "For the tables of your next show" : "And vendors to invite", href: `${base}/edit/missing`, icon: PeopleIcon },
     { title: "Print an entrance sign", note: "With a code to scan", rest: true, href: `${base}/sign`, icon: SignIcon, before: true },
+    { title: "The big board", note: "The show, live on a TV at the entrance", rest: true, href: `${base}/board`, icon: PictureIcon, before: true },
     { title: "Slips for tables", note: "For the ones that are not on ShowSwap yet", rest: true, href: `${base}/slips`, icon: BoothIcon, before: true },
     ...(!floor || works("post", floor) ? [{ title: "Picture to post", note: "The hall as it fills up", rest: true, href: `${base}/post`, icon: PostIcon, before: true }] : []),
   ];

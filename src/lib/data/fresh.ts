@@ -58,6 +58,8 @@ export function cameIn(show: Show, userId: number | null, at: Clock = new Date()
     for (const card of c.cards) {
       const said = told?.get(card.id), l = byId.get(card.id);
       if (said === undefined && !l || c.user_id === userId || !toBeHad(card)) continue;
+      // Further on in this hour.
+      if (said !== undefined && said > now) continue;
       if (said !== undefined) { fresh.push({ card, at: said, today: true }); continue; }
       const day = l!.put <= now && during(new Date(l!.from).toISOString()) ? during(new Date(l!.put).toISOString()) : null;
       if (day) fresh.push({ card, at: l!.put, today: day === today });
@@ -90,7 +92,7 @@ function sinceVisits(show: Show, userId: number, fresh: readonly Fresh[], cases:
 
 // ---- The demo ----
 
-/** db_state.demo_new: shares of the time since the demo's doors opened, for cards, and for tables somebody was at. */
+/** db_state.demo_new: shares of the time since the demo's doors opened, for cards, and for tables somebody was at. From 1 to 2: in the hour that is running. */
 export interface DemoSays { made: number; cards: [showCardId: number, share: number][]; been: [userId: number, showVendorId: number, share: number][] }
 interface DemoNews { made: number; cards: Map<number, number>; been: Map<string, number> }
 export const DEMO_NEW = "demo_new";

@@ -21,7 +21,7 @@ export function noteAsks(asks: Asks) {
 }
 
 /** Somebody stands at the table and asks for a card, or holds one out: one tap to the search field of the case, wherever that is on the page. */
-export function AskFor({ buy }: { buy: boolean }) {
+export function AskFor({ have = true, buy }: { /** Not before the show: there is no hall to ask yet. */ have?: boolean; buy: boolean }) {
   const go = (asks: Asks) => {
     askCase(asks);
     const box = document.getElementById(FIND_ID);
@@ -33,10 +33,10 @@ export function AskFor({ buy }: { buy: boolean }) {
   const look = "flex min-h-12 min-w-0 flex-1 basis-60 items-center gap-3 rounded-lg border-2 border-line-strong bg-surface px-3 py-1 text-left leading-snug font-bold hover:border-ink";
   return (
     <div className="mb-4 flex flex-wrap gap-2">
-      <button type="button" onClick={() => go("have")} className={look}>
+      {have && <button type="button" onClick={() => go("have")} className={look}>
         <SearchIcon className="size-5 shrink-0 text-muted" />
         <span className="min-w-0">“Do you have…?” <span className="font-normal text-muted">Find it, sell it, move it</span></span>
-      </button>
+      </button>}
       {buy && <button type="button" onClick={() => go("buy")} className={look}>
         <SearchIcon className="size-5 shrink-0 text-muted" />
         <span className="min-w-0">“Want to buy it?” <span className="font-normal text-muted">Who looks for it, who has it</span></span>

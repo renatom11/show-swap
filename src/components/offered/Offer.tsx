@@ -20,7 +20,7 @@ import { askQuery, type Asked } from "@/lib/offered/ask";
 import { offerFromCopy } from "@/lib/offered/copy";
 import { FEWEST } from "@/lib/offered/few";
 import { NONE, isSaid, offerKey, readOffer, shapeWord, type OfferAnswer, type Shape } from "@/lib/offered/match";
-import { FEW_NOTE, likeWords, nextWords, ownWords, sumUp } from "@/lib/offered/words";
+import { FEW_EARLY, FEW_NOTE, likeWords, nextWords, ownWords, sumUp } from "@/lib/offered/words";
 import { agoText } from "@/lib/pocket/find";
 import { properLabel } from "@/lib/search/label";
 import type { MissingNotice } from "@/lib/scan/missing";
@@ -157,7 +157,7 @@ export function Offer({ slug, who, table, skip, query, setQuery, field, onBought
       <div aria-live="polite" className={cx(now && !settled && "opacity-60")}>
         {asking && !a && (lost === key
           ? <p className="mt-3">{helperOf ? "This needs signal. Try again in a moment." : "No signal, and this show is not saved on this phone. You can still buy it: it goes into your case later."}</p>
-          : <p className="mt-3 min-h-11 text-muted">Looking round the room…</p>)}
+          : <p className="mt-3 min-h-11 text-muted">Looking through the cases…</p>)}
         {asking && !a && lost === key && !helperOf && !notices.length && <Button className="mt-3" onClick={() => { const l: Payload = { text, ...((known || slab) && shape), ...(slab && { cert: slab.cert }) }; setSeen((all) => [...all, { id: `${Date.now()}`, name: properLabel(words), what: shapeWord(shape), line: l, key: buy(l) }]); next(); }}>I bought it</Button>}
         {a && a.meant !== "" && <p className="mt-3 leading-snug">Nobody has “{words}”. This is for <b>{properLabel(a.meant)}</b>.</p>}
         {a && a.picks.length > 0 && (
@@ -181,7 +181,7 @@ export function Offer({ slug, who, table, skip, query, setQuery, field, onBought
             </div>
             <p className="type-title mt-1.5 text-xl leading-snug" data-sum>{sumUp(a)}</p>
             <div className="mt-1 space-y-1 leading-snug" data-lines>
-              {a.people === null ? <p>How many people look for it needs signal.</p> : a.people < FEWEST ? <p className="text-sm text-muted">{FEW_NOTE}</p> : a.like && <p>{likeWords(a, shape)}</p>}
+              {a.people === null ? <p>How many people look for it needs signal.</p> : a.people < FEWEST ? <p className="text-sm text-muted">{a.early ? FEW_EARLY : FEW_NOTE}</p> : a.like && <p>{likeWords(a, shape)}</p>}
               {nextWords(a.next) && <p>{nextWords(a.next)}</p>}
               {a.tables.n > 0 && <p className="wrap-anywhere">Other tables: {a.tables.list.map((t) => `${t.booth || t.vendor}${t.shape || t.held ? ` (${[t.shape, t.held && "on hold"].filter(Boolean).join(", ")})` : ""}`).join(", ")}{a.tables.n > a.tables.list.length && ` and ${a.tables.n - a.tables.list.length} more`}.</p>}
               {a.own.length > 0 && <p className="font-bold wrap-anywhere">{helperOf ? ownWords(a.own, box).replace(/^You have/, `${helperOf} has`).replace("your case", "the case") : ownWords(a.own, box)}</p>}

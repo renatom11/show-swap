@@ -8,7 +8,7 @@
 import { getDb, kept } from "@/lib/db";
 import { cardSearchText } from "@/lib/db/text";
 import { cardSetLine } from "@/components/format";
-import { showPhase, type Clock } from "@/lib/format";
+import { showPhase, showToday, type Clock } from "@/lib/format";
 import { NONE, NO_OFFER, cardKey, isSaid, isSlab, likeIt, otherTables, ownHere, readOffer, shapeWord, whichCard, type HallCard, type OfferAnswer, type OwnOne, type Shape } from "@/lib/offered/match";
 import { getQuotes, marketLinks, type PriceableCard } from "@/lib/pricing";
 import { matchesNeedles, searchNeedles } from "@/lib/search/match";
@@ -19,6 +19,7 @@ import type { Card, Show, ShowVendor } from "@/lib/types";
 import { ownCardsLeft } from "./case-desk";
 import { pullOf, unmetDemand, type DemandCard, type Wish } from "./demand";
 import { NotAllowedError, ValidationError } from "./errors";
+import { doorsNow } from "./hours";
 import { meantAtShow } from "./meant";
 import { cardsIn, listedAt, openCases, type Listed } from "./sheets";
 import { shownWith } from "./shown";
@@ -98,12 +99,19 @@ export function assertTable(userId: number, show: Show, at: Clock = new Date()):
   return reg;
 }
 
+const dayBefore = (day: string) => new Date(Date.parse(`${day}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+/** On My case: while the show is on, and on the day before it, when tables are set up and vendors buy from each other. Nothing else opens by it. */
+export const offersOpen = (show: Pick<Show, "starts_on" | "ends_on" | "timezone">, at: Clock = new Date()): boolean =>
+  showPhase(show, at) === "live" || showToday(show.timezone, at) === dayBefore(show.starts_on);
+/** No visitor has been in yet. */
+const isEarly = (show: Show, at: Clock): boolean => showPhase(show, at) === "upcoming" || (showToday(show.timezone, at) === show.starts_on && doorsNow(show, at)?.state === "before");
+
 export interface OfferAsk { text: string; /** A listing they picked, or NONE. 0: nothing picked. */ of: number; /** Tapped, and stronger than what the text says. */ shape: Shape | null }
 /** `helper`: somebody who helps at the table reads it. They see what a visitor could find out, and how many people look; no values, no other show, nothing from home. */
 export function offeredCard(userId: number, show: Show, ask: OfferAsk, helper = false, at: Clock = new Date()): OfferAnswer {
   const reg = assertTable(userId, show, at), { words: typed, shape: said } = readOffer(ask.text), shape = ask.shape && isSaid(ask.shape) ? ask.shape : said;
   let words = typed.split(" ").slice(0, MOST_WORDS).join(" ");
-  const out: OfferAnswer = { ...NO_OFFER, q: words };
+  const out: OfferAnswer = { ...NO_OFFER, q: words, ...(isEarly(show, at) && { early: true as const }) };
   if (!words) return out;
   let found = inHall(userId, show.id, words);
   if (!found.length && ask.of !== NONE) {
@@ -152,14 +160,15 @@ function marketOf(same: readonly Hall[], shape: Shape): OfferAnswer["market"] {
 }
 
 /** The same for the cards somebody asks about before they come over (./selling): one line each. By place in `cards`. */
-export function offeredLines(userId: number, show: Show, cards: readonly (Print & Shape)[], at: Clock = new Date()): Pick<OfferAnswer, "people" | "tables" | "own">[] {
+export function offeredLines(userId: number, show: Show, cards: readonly (Print & Shape)[], at: Clock = new Date()): Pick<OfferAnswer, "people" | "tables" | "own" | "early">[] {
   const reg = assertTable(userId, show, at);
   if (!cards.length) return [];
+  const early = isEarly(show, at);
   const looks = lookingFor(userId, show.id, cards.map((c) => ({ print: c, shape: c })));
   const cases = new Map(openCases(show.id).map((c) => [c.id, c])), closed = closedTo(userId);
   const byName = Map.groupBy(listedAt(show.id).filter((l) => !closed.has(l.owner_id)), (l) => l.name.toLowerCase());
   return cards.map((c, i) => {
     const key = cardKey(c), same = (byName.get(c.name.toLowerCase()) ?? []).map((l) => hallCard(l, cases)).filter((h) => cardKey(h) === key);
-    return { people: looks[i].people, tables: otherTables(same, reg.id), own: ownHere(same, reg.id) };
+    return { people: looks[i].people, tables: otherTables(same, reg.id), own: ownHere(same, reg.id), ...(early && { early: true as const }) };
   });
 }

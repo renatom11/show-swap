@@ -16,7 +16,7 @@ import { notify } from "./notifications";
 import { getShow } from "./shows";
 import { apartCheck, assertActive } from "./standing";
 import {
-  bump, clockOf, fillChairs, guestsOf, MAX_NIGHT_CARDS, nightDay, nightNow, nightRow, peopleOf, personOf, placeNow, putCards, saveClock, seatRound, seatsOf,
+  bump, clockOf, fillChairs, guestsOf, MAX_NIGHT_CARDS, nightClock, nightDay, nightNow, nightRow, peopleOf, personOf, placeNow, putCards, saveClock, seatRound, seatsOf,
   sittingNow, sweepNights, takeOut, touch, tradeable, usualCards, type Night, type NightCard, type NightRow, type NightStatus, type PersonRow,
 } from "./trade-night-seat";
 import { openToTrade } from "./trades";
@@ -426,6 +426,12 @@ function infoOf({ row, show, clock }: Night, now: number): NightInfo {
     left: clock.ended_at ? 0 : Math.max(0, (clock.round ? clock.round_ends : clock.starts_at) - at), over_for: clock.ended_at ? now - clock.ended_at : 0,
     can_start: !clock.round && !clock.ended_at && now >= clock.starts_at - EARLY_MINUTES * 60_000,
   };
+}
+
+/** Only the clock of it and nobody in it, for the big board (./board), which asks all day. */
+export function nightAt(showId: number, now: number): NightInfo | null {
+  const night = nightClock(showId, now);
+  return night && infoOf(night, now);
 }
 
 export interface NightTableCard { card_id: number; title: string; face: Pick<NightCard, "name" | "set_name" | "category" | "variant" | "grader" | "grade" | "year" | "card_number" | "image_url">; /** want: they asked for it. set: a hole. near: close to a want. */ why: "want" | "set" | "near"; /** My own want or set. */ mine: string; want_id: number | null }

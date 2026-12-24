@@ -495,6 +495,13 @@ export function mostUnanswered(show: Show, at: Clock = new Date()): (Unanswered 
 }
 
 /**
+ * The cards themselves that enough people looked for here and no table has, most first, for the big board (./board). It says only what is
+ * a card in known words, and the number in steps.
+ */
+export const askedHere = (show: Show, at: Clock = new Date()): { label: string; category: string; people: number }[] =>
+  shared(unanswered(show, at)).map((g) => ({ label: g.label, category: g.category, people: g.askers.size }));
+
+/**
  * Each of those questions with who asked it, as visit hashes: for ./hall-gaps, which counts them by kind. For the data layer only. After the
  * show a card that was sold was there all the same, and whoever found it at the time did not miss it. `readerId`: what they noted at their own table is left out.
  */

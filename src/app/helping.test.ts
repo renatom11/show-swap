@@ -115,6 +115,7 @@ denied("what any visitor does for themselves", {
   "app/shows/[slug]/_components/whatNowActions.ts": "passAction passPlainAction",
   "app/shows/[slug]/along/actions.ts": "alongAction",
   "app/shows/[slug]/binders/actions.ts": "openAction joinAction answerAction pickAction swappedAction closeAction",
+  "app/shows/[slug]/board/route.ts": "GET",
   "app/shows/[slug]/cards/[showCardId]/actions.ts": "reserveCard",
   "app/shows/[slug]/cards/[showCardId]/bring-actions.ts": "bringAction",
   "app/shows/[slug]/cards/[showCardId]/copies/actions.ts": "holdCopyAction goBackAction restToWalkAction",

@@ -61,7 +61,7 @@ export interface CaseManagerProps {
   /** While the show is on: the search also says who else here has it. */
   room: { showVendorId: number; vendorName: string; skip: number[] } | null;
   /** "Want to buy it?": whose phone lines "I bought it" makes, and the card it opens with. Null: nothing can be put in this case now. */
-  offer?: { who: number; first: string | null } | null;
+  offer?: { who: number; first: string | null; /** The table and the ones it does not deal with, as in `room`, which is only there while the show is on. */ table: number; skip: readonly number[] } | null;
   /** The evening before: dealers buy from each other already. */
   dealing?: boolean;
 }
@@ -191,7 +191,7 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
   const [done, setDone] = useState("");
   const [picked, setPicked] = useState<Set<number>>(new Set());
   const [query, setQuery] = useState(offer?.first ?? "");
-  const [asks, setAsks] = useState<Asks>(offer?.first != null ? "buy" : "have"), buying = offer !== null && room !== null && asks === "buy";
+  const [asks, setAsks] = useState<Asks>(offer?.first != null ? "buy" : "have"), buying = offer !== null && asks === "buy";
   const router = useRouter(), bought = useRef(false);
   useOfferSoon(offer !== null);
   useEffect(() => onAskCase((to) => {
@@ -301,9 +301,9 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
   const bulkAsk = ask?.bulk && ask.ids.length === selected.length && ask.ids.every((id) => picked.has(id)) ? ask : null;
 
   // Two questions, one field: what is typed stays when they change their mind.
-  const questions = offer && room && (
+  const questions = offer && (
     <div role="group" aria-label="What they ask" className="mt-3 flex overflow-hidden rounded-lg border-2 border-line-strong bg-surface font-bold">
-      {([["have", "Do you have it?"], ["buy", "Want to buy it?"]] as const).map(([value, label]) => (
+      {([["have", room ? "Do you have it?" : "In my case"], ["buy", "Want to buy it?"]] as const).map(([value, label]) => (
         <button key={value} type="button" aria-pressed={asks === value} onClick={() => askCase(value)} className={cx("min-h-11 min-w-0 flex-1 px-2 py-1 leading-tight", asks === value && "bg-ink text-bg")}>{label}</button>
       ))}
     </div>
@@ -318,7 +318,7 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
           className={cx(FIELD, "mt-3 pr-3")}
         />
         <OfferHere
-          slug={showSlug} who={offer.who} table={room.showVendorId} skip={room.skip} query={query} setQuery={setQuery} field={FIND_ID} onBought={() => { bought.current = true; }}
+          slug={showSlug} who={offer.who} table={offer.table} skip={offer.skip} query={query} setQuery={setQuery} field={FIND_ID} onBought={() => { bought.current = true; }}
           box={(id) => { const place = layout?.where(id); return place ? placeWords(place) : ""; }}
         />
       </div>

@@ -86,14 +86,24 @@ export function touch(p: Pick<PersonRow, "id" | "night_id">): void {
   bump(p.night_id);
 }
 
+/** The demo's evening begins anew. */
+const isStale = (row: NightRow, clock: NightClock, now: number): boolean =>
+  Boolean(row.demo) && (Math.floor(now / DEMO_CYCLE) !== row.cycle || [clock.paused_at, clock.ended_at].some((t) => t > 0 && now - t > DEMO_REST));
+/** Only what the clock says. Nobody is seated and nothing is written: that is left to the first person who looks at their own table. */
+export function nightClock(showId: number, now: number): Night | null {
+  const was = nightRow(showId), show = was && getShow(showId);
+  if (!was || !show) return null;
+  const row = isStale(was, clockOf(was, show), now) ? { ...was, cycle: Math.floor(now / DEMO_CYCLE), round: 0, round_ends: "", paused_at: "", ended_at: "", extra: 0 } : was;
+  return { row, show, clock: tick(clockOf(row, show), now) };
+}
+
 /** The evening as it stands now, with everybody seated who should be. Null: this show has none. */
 export function nightNow(showId: number, now: number): Night | null {
   const row = nightRow(showId);
   const show = row && getShow(showId);
   if (!row || !show) return null;
   const clock = clockOf(row, show);
-  const cycle = Math.floor(now / DEMO_CYCLE);
-  const stale = row.demo && (cycle !== row.cycle || [clock.paused_at, clock.ended_at].some((t) => t && now - t > DEMO_REST));
+  const cycle = Math.floor(now / DEMO_CYCLE), stale = isStale(row, clock, now);
   const next = stale ? null : tick(clock, now);
   if (next === clock) return { row, show, clock };
   return tx(() => {

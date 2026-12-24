@@ -132,6 +132,8 @@ describe("a guess", () => {
     expect(() => say(id, 8)).toThrow(/not there/);
   });
   it("keeps a script from writing", () => {
+    // Two hours on may be tomorrow.
+    getDb().prepare("UPDATE shows SET ends_on = date(ends_on, '+1 day')").run();
     vi.useFakeTimers({ now: Date.now() + 2 * 3600_000 });
     const id = slab();
     coverSlab(vendor.id, id);

@@ -90,7 +90,7 @@ export {
 } from "./before";
 export { beforeDoors, type Before, type Welcome } from "./before-state";
 export * from "./knock";
-export { offeredCard, offeredLines, type OfferAsk } from "./offered";
+export { offeredCard, offeredLines, offersOpen, type OfferAsk } from "./offered";
 export { BoothTakenError, MAX_BOUGHT, MAX_QUICK, assertBoothFree, boothHolder, openQuickTable, quickEntry, quickView, saveQuick, saveQuickBuying, setPartial, type QuickLine, type QuickResult, type QuickView } from "./quick";
 export { sweepPastShows } from "./after-show";
 export { hallGaps, type HallGaps } from "./hall-gaps";
@@ -112,3 +112,4 @@ export {
   type CoveredSlab, type GuessInput, type GuessStop, type GuessTable, type ToGuess,
 } from "./guess";
 export { besideAt, besideKind, besidePicks, besideSubject, hasSlabs, subjectWords, type Beside, type BesideTable, type Pick, type Subject } from "./beside";
+export { FRESH_MINUTES, boardAnswer, boardOf } from "./board";

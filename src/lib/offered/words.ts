@@ -4,14 +4,16 @@ import { shapeWord, type OfferAnswer, type OwnOne, type Shape } from "./match";
 
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 /** The one sentence. A few people or nobody at all is the same words, and no number: with two different ones, "nobody" would give the few away. */
-export function sumUp(a: Pick<OfferAnswer, "people" | "tables">): string {
-  const n = a.tables.n, have = count(n, "other table has one", "other tables have one");
+export function sumUp(a: Pick<OfferAnswer, "people" | "tables" | "early">): string {
+  const who = a.early ? "people who are coming" : "people here", n = a.tables.n, have = count(n, "other table has one", "other tables have one");
   if (a.people === null) return n ? `${have[0].toUpperCase()}${have.slice(1)}.` : "No other table lists one.";
-  if (a.people >= FEWEST) return n ? `${a.people} people here look for it, and ${have}.` : `${a.people} people here look for it, and no other table lists one.`;
+  if (a.people >= FEWEST) return n ? `${a.people} ${who} look for it, and ${have}.` : `${a.people} ${who} look for it, and no other table lists one.`;
+  if (a.early) return `Hardly anybody who is coming has said that they look for it, and ${n ? have : "no other table lists one"}.`;
   return `Hardly anybody here has said that they look for it, and ${n ? have : "no other table lists one"}.`;
 }
 /** Under it, when there is no number: what that means, so that it does not read as a bad card. */
 export const FEW_NOTE = `Fewer than ${FEWEST} people, or nobody. Most people in the hall never tell ShowSwap what they look for.`;
+export const FEW_EARLY = `Fewer than ${FEWEST} people, or nobody. Most people who come to a show never tell ShowSwap what they look for.`;
 export function likeWords(a: Pick<OfferAnswer, "like">, shape: Shape): string {
   const it = shape.grade ? `one in a slab, like this ${shapeWord(shape)}` : "one that is not graded";
   return a.like === "some" ? `At least ${FEWEST} of them would take ${it}.` : a.like === "few" ? `Fewer than ${FEWEST} of them would take ${it}.` : "";

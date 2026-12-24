@@ -102,6 +102,8 @@ export interface OfferAnswer {
   /** References for a listed copy. `for`: whose they are, when that is another shape than the one in the hand. */
   market: { for: string; quotes: PriceQuote[] } | null;
   links: { source: PriceQuote["source"]; label: string; url: string }[];
+  /** The doors have not opened for the first time yet: vendors among themselves, and nobody is "here". */
+  early?: true;
 }
 export const NO_OFFER: OfferAnswer = { q: "", picks: [], more: false, card: null, meant: "", people: 0, like: "", next: null, tables: { n: 0, list: [] }, own: [], market: null, links: [] };
 

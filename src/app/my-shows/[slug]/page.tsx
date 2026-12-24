@@ -11,7 +11,7 @@ import { PocketKeeper } from "@/components/pocket/PocketKeeper";
 import { TableWatch } from "@/components/table/TableWatch";
 import { Button, EmptyState, Notice, Panel, SubmitButton, Textarea } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { NO_AGAIN_DAYS, kidsHuntsPast, beforeDoors, caseDemand, caseLots, countMyCards, getCase, inviteFor, isPocketable, listBlocked, listVendors, lotTags, myHelp, caseValues, getRegistration, getShowBySlug, getShowMap, myAway, myBoxes, readMissing, sawMissing, canCover, coveredCards } from "@/lib/data";
+import { NO_AGAIN_DAYS, kidsHuntsPast, beforeDoors, caseDemand, caseLots, countMyCards, getCase, inviteFor, isPocketable, listBlocked, listVendors, lotTags, myHelp, offersOpen, caseValues, getRegistration, getShowBySlug, getShowMap, myAway, myBoxes, readMissing, sawMissing, canCover, coveredCards } from "@/lib/data";
 import { boothIndex, isNoBooth, matchBooths } from "@/lib/floormap";
 import { formatDateRange, showPhase } from "@/lib/format";
 import { offlineEnabled } from "@/lib/pocket/worker";
@@ -136,7 +136,7 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
   const soldElsewhere = toId(first(sp.sold)) ?? 0;
 
   /** Something can be bought into this case now. */
-  const open = phase === "live" && !reg.removed_at;
+  const open = offersOpen(show, readAt) && !reg.removed_at, skip = open || phase === "live" ? blockedHere(user.id, show.id) : [];
   return (
     <div className="page">
       {heading}
@@ -158,7 +158,7 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
       {top.tables !== null && <TableWatch href={`/shows/${show.slug}/live?of=table`} version={top.tables} everyMs={help?.helpers.length ? 5_000 : 15_000} />}
       {/* Somebody is standing there with a question: that comes first. An empty table only says so above it while it is empty. */}
       <div className="mb-6 flex flex-col">
-        {phase === "live" && entries.length > 0 && <AskFor buy={open} />}
+        {(phase === "live" || open) && entries.length > 0 && <AskFor have={phase === "live"} buy={open} />}
         {(entries.length > 0 || top.now.length > 0) && <NowList items={top.now} />}
         {away && <div className={away.state === "here" ? undefined : "order-first"}><AwayControl showVendorId={reg.id} slug={show.slug} view={away} now={readAt.getTime()} /></div>}
         {entries.length > 0 && <><ToolRow tools={top.tools} /><MoreTools tools={top.tools.filter((t) => !t.daily)} /></>}
@@ -194,10 +194,10 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
             : "Your collection is empty too. Bring it over from Collectr, Alt, Card Ladder, Rare Candy or a spreadsheet, then put cards in this case."}
         </EmptyState>
       ) : (
-        <CaseManager dealing={dealing} entries={packRows(entries)} showId={show.id} showSlug={show.slug} boxes={phase === "past" ? null : { ...myBoxes(user.id), who: user.id }} lots={phase === "past" ? null : lots.map((l) => ({ id: l.id, name: l.name, size: l.size }))} offer={open ? { who: user.id, first: typeof sp.offer === "string" ? sp.offer.slice(0, 120) : null } : null} room={phase === "live" ? { showVendorId: reg.id, vendorName: user.name, skip: blockedHere(user.id, show.id) } : null} />
+        <CaseManager dealing={dealing} entries={packRows(entries)} showId={show.id} showSlug={show.slug} boxes={phase === "past" ? null : { ...myBoxes(user.id), who: user.id }} lots={phase === "past" ? null : lots.map((l) => ({ id: l.id, name: l.name, size: l.size }))} offer={open ? { who: user.id, first: typeof sp.offer === "string" ? sp.offer.slice(0, 120) : null, table: reg.id, skip } : null} room={phase === "live" ? { showVendorId: reg.id, vendorName: user.name, skip } : null} />
       )}
 
-      {open && !entries.length && <OfferAlone slug={show.slug} who={user.id} table={reg.id} skip={blockedHere(user.id, show.id)} first={first(sp.offer).slice(0, 120)} />}
+      {open && !entries.length && <OfferAlone slug={show.slug} who={user.id} table={reg.id} skip={skip} first={first(sp.offer).slice(0, 120)} />}
       {phase === "live" && <Across slug={show.slug} />}
       {/* The search says who else has a card, also when the signal goes. */}
       {offlineEnabled() && isPocketable(show) && <PocketKeeper slug={show.slug} who={user.id} />}

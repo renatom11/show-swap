@@ -186,11 +186,11 @@ in it; nothing is taken away. Before adding a line, find its row here.
 | --- | --- | --- | --- |
 | The show | search, one "What now?", six vendors, six cards | "Everything at this show" | the way to a table a second time at the foot |
 | "Everything at this show" | My walk, Last call, Sell my cards, Across the table, New on the tables, Floor map, Kids' hunt, My case or Set up my case; and any line that holds something of theirs (`mine`) | "More" at the end of each group (`rest`): Share a lot, Next to one in a slab (in sight once they compared copies), What do I say? (only for somebody without a hold, a table or cards here), Three-way trades, Trade up, Two binders, Trade night, Hunt together, Guess the grade, Cards just to see | Cards you may like, while "What now?" right above has it as its button |
-| The organizer's part of it | details, floor map, what people ask for, what is missing | entrance sign, slips, picture to post | the folded ones once the show is over |
+| The organizer's part of it | details, floor map, what people ask for, what is missing | entrance sign, the big board for a TV, slips, picture to post | the folded ones once the show is over |
 | A card | where it is, one button, My walk, What did they tell you, Show it, the vendor, the booth, a message; What do I say?, next to "Ask the vendor for their price" or in the panel of their hold, for somebody who may be new | What it's going for (its line has the range), and in it What do I say? for everybody else; trading up and a second pair of eyes ("Other ways to get to it") | more than two other cards of the table on a phone |
 | A vendor's case | photo, what to talk about, the cards at the show | what they buy, boxes, the way there; cards not at the show, sold or traded | |
 | My walk | the next stop (with What do I say? for a new account), the map, three stops after it | the other stops; what to pack, once the show is on | |
-| My case | "Do you have…?" and, while the show is on, "Want to buy it?" (one field, two questions), Needs you now, four tools of the day, the cards on the floor; two rows each of the others on a show day | "Everything for this show", and in it "More": boxes, laying out, photo, covered labels, placards, sign, picture | |
+| My case | "Do you have…?" and "Want to buy it?", which is there from the day before the first day on (one field, two questions), Needs you now, four tools of the day, the cards on the floor; two rows each of the others on a show day | "Everything for this show", and in it "More": boxes, laying out, photo, covered labels, placards, sign, picture | |
 | My cards, one card | for sale or not, the note, Save; a slab to hold it next to, when one is in the hall they are at | its details (open while set or number is missing), what it's going for | |
 
 `WayList` (`src/components/WayList.tsx`) never folds a line that is `mine`, one that is named on the closed list (`outside`), or one line alone.
@@ -787,6 +787,28 @@ Vendors have their own (`?side=table`). A show of several days has one for each 
 - Link previews need a JPEG or PNG, and drawing an SVG on Workers takes a native module or megabytes of WebAssembly. So the person's own
   browser makes a 1200 by 630 JPEG, and the server checks type, size and dimensions and strips its metadata before it keeps it.
 
+## The big board
+
+`/shows/<slug>/board`, the show on an old television at the entrance: what was just put out, what the hall looks for, new tables on the floor
+map, slabs to guess, the last hour, the trade night's clock, the hours before and after the doors, and always the code to the show. The organizer
+opens it from "The organizer's part", and types `<site>/p/<number of the show>` on the television. Data: `src/lib/data/board.ts`, rules: `src/lib/board` and `src/lib/data/vouch.ts`.
+
+- **It is not a page of the app.** Browsers in televisions are years old (Tailwind 4 needs Chrome 111), so the route sends a small document of
+  its own, with `public/board/board.css` and `board.js` in what Chrome 79 understands. `src/lib/board/screen.test.ts` keeps it that way.
+- **Anybody with the address may open it**, so nothing is on it that is not public: no value, no price and no order that gives one away, no name of
+  a visitor or a vendor, nothing on hold, not for sale or at home. **A card behind the case stays off**, which is how a vendor keeps one off it.
+- **Turns.** Newest first, at most three cards of a table ("+197 more there"), and every table before the second card of any (`turns.ts`).
+- **Words.** Vendors type names and visitors type wishes. A word only goes up when the search knows it from cards or three vendors here have it on
+  one, and never when it is on the list in `vouch.ts`. What does not pass is left out and is found everywhere else as before. A booth has to look like one.
+- What the hall looks for: from three people (`askedHere`), only cards and players, the number in steps, and booths only from "What I buy".
+- **What it costs**: a screen asks every 25 seconds, not while hidden, and every ten minutes in the weeks before. The answer is shared for 15
+  seconds, is made of the kept lists of the cases (6 rows while nothing happens), and writes nothing: the clock of a trade night is read by `nightClock`,
+  which seats nobody.
+- **Without a network** it goes on with what it has, and drops what is no longer sure: a card after 90 minutes, wishes and the map after 15,
+  everything but the way to the show after an hour. It loads itself again when there is a new version, but only once that can be fetched.
+- The picture moves by a few pixels all the time and changes sides every half hour, for the sake of the screen. Arrow keys turn the pages, space stops them.
+- The font is `public/board/archivo.woff2`, with its licence next to it.
+
 ## Missing slabs
 
 A graded slab has a number of its own, so a lost one can be asked after. Its owner puts up a notice (`/cards/<id>/missing`), and whoever has that
@@ -899,11 +921,12 @@ reads a card or a line, `match.ts` chooses the tables, at most six, `plan.ts` is
 
 ### Want to buy it?
 
-The other side of the table: somebody holds a card out and asks "do you buy?". On My case, while the show is on, the field of "Do you have it?"
-answers that too. The vendor types the card or scans the slab and reads one sentence ("8 people here look for it, and 1 other table has one"),
+The other side of the table: somebody holds a card out and asks "do you buy?". On My case, while the show is on and on the day
+before it (`offersOpen`: vendors buy from each other while they set up), the field of "Do you have it?" answers that too. The vendor types the card or scans the slab and reads one sentence ("8 people here look for it, and 1 other table has one"),
 their next show, the tables that have it, their own copies and where they lie, and the market references as everywhere else.
 No advice, no price field, and nothing about who offered it. Rules: `src/lib/offered`, data: `src/lib/data/offered.ts`, screen: `src/components/offered`.
 
+- Until the doors have opened for the first time it speaks of "people who are coming", and whoever looks for the card hears that it *will be* at the show. Nothing else of a show day opens early.
 - **How many people, never who**, and only from three on (`small-groups.ts`). Nobody, one and two read the same. The number belongs to the
   card; for the grade in the hand it says only "at least 3 of them" or "fewer than 3", so that no two answers can be subtracted.
 - A card that is offered is not a question of a visitor: nothing is written to the ask log.

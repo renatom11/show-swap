@@ -5,15 +5,15 @@ import { showToday } from "@/lib/format";
 import { offerFromCopy } from "@/lib/offered/copy";
 import { FEWEST } from "@/lib/offered/few";
 import { NONE, type OfferAnswer, type Shape } from "@/lib/offered/match";
-import { FEW_NOTE, likeWords, ownWords, sumUp } from "@/lib/offered/words";
+import { FEW_EARLY, FEW_NOTE, likeWords, ownWords, sumUp } from "@/lib/offered/words";
 import type { PocketShow } from "@/lib/pocket/format";
 import { BOUGHT } from "@/lib/tables/line";
 import type { Card, Show, User } from "@/lib/types";
 import type { CardInput } from "./cards";
 import { FEWEST_PEOPLE } from "./small-groups";
 import {
-  MAX_BOUGHT, addCardsToCase, blockPerson, createCard, createShow, createWant, getCase, getRegistration, joinHelp, helpOffer, listMyCards, listNotifications, myHelp, offeredCard, offeredLines, openHelp, quickView, recordAsk, registerForShow,
-  requestReservation, saveQuick, searchShow, setLocation, setStatus, startMissing,
+  MAX_BOUGHT, addCardsToCase, blockPerson, createCard, createShow, createWant, getCase, getRegistration, joinHelp, helpOffer, listMyCards, listNotifications, myHelp, offeredCard, offeredLines, offersOpen, openHelp, quickView, recordAsk, registerForShow,
+  requestReservation, saveQuick, searchShow, setLocation, setShowHours, setStatus, startMissing,
 } from "./index";
 import { freshDb, makeNewcomer, makeUser } from "./testkit";
 
@@ -240,5 +240,41 @@ describe("I bought it", () => {
     expect(buy("1", "Lugia Aquapolis $40").lines["b-line1"].error).toMatch(/price/);
     buy("2", "Lugia Aquapolis");
     expect(JSON.stringify(getDb().prepare("SELECT * FROM quick_tables").all())).not.toMatch(/40|Lugia/);
+  });
+});
+
+describe("before the doors", () => {
+  const at = (s: Show, time: string, d = s.starts_on) => new Date(`${d}T${time}:00-05:00`);
+  beforeEach(() => {
+    show = createShow(org.id, { name: "Winter Expo", starts_on: "2027-01-16", ends_on: "2027-01-17", timezone: TZ });
+    setShowHours(org.id, show.id, [{ opens: 600, closes: 1020 }, { opens: 600, closes: 960 }]);
+    registerForShow(me.id, show.id, "A1"); registerForShow(them.id, show.id, "B07");
+  });
+  it("is open from the day before, and not in the weeks before or after the end", () => {
+    const open = (time: string, d: string) => offersOpen(show, at(show, time, d));
+    expect([open("12:00", "2027-01-10"), open("23:59", "2027-01-14"), open("00:01", "2027-01-15"), open("08:00", "2027-01-16"), open("20:00", "2027-01-17"), open("00:01", "2027-01-18")]).toEqual([false, false, true, true, true, false]);
+  });
+  it("speaks of people who are coming until the doors have opened for the first time", () => {
+    const ask = (when: Date) => offeredCard(me.id, show, { text: "charizard base set", of: 0, shape: null }, false, when);
+    list(them);
+    const none = ask(at(show, "15:00", "2027-01-15"));
+    expect(sumUp(none)).toBe("Hardly anybody who is coming has said that they look for it, and 1 other table has one.");
+    expect(none.early).toBe(true);
+    wanting("charizard base", 3);
+    expect(sumUp(ask(at(show, "15:00", "2027-01-15")))).toBe("3 people who are coming look for it, and 1 other table has one.");
+    expect(sumUp(ask(at(show, "09:30")))).toContain("who are coming");
+    expect(sumUp(ask(at(show, "10:30")))).toContain("3 people here look for it");
+    expect(sumUp(ask(at(show, "08:00", "2027-01-17")))).toContain("people here");
+    expect(FEW_EARLY).not.toMatch(/hall/);
+  });
+  it("whoever looks for a card that is bought then hears that it will be there, not that it is", () => {
+    show = make(1);
+    registerForShow(me.id, show.id, "A1");
+    const [fan] = wanting("lugia aquapolis", 1);
+    expect(buy("1", "Lugia Aquapolis").lines["b-line1"]).toEqual({});
+    expect(alerts(fan)).toHaveLength(1);
+    expect(alerts(fan)[0]).toMatch(/will be at Expo/);
+    for (let i = 0; i < 9; i++) buy(`x${i}`, `Lugia Aquapolis ${i}`);
+    expect(alerts(fan).join(" ")).not.toMatch(/ is at | now /);
   });
 });
