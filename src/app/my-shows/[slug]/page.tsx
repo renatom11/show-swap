@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "@/components/Link";
 import { notFound } from "next/navigation";
+import { Across } from "@/components/across/Across";
 import { BoothTag } from "@/components/BoothTag";
 import { plural } from "@/components/format";
 import { PhasePill } from "@/components/ShowCard";
@@ -190,6 +191,7 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
         <CaseManager dealing={dealing} entries={packRows(entries)} showId={show.id} showSlug={show.slug} boxes={phase === "past" ? null : { ...myBoxes(user.id), who: user.id }} lots={phase === "past" ? null : lots.map((l) => ({ id: l.id, name: l.name, size: l.size }))} room={phase === "live" ? { showVendorId: reg.id, vendorName: user.name, skip: blockedHere(user.id, show.id) } : null} />
       )}
 
+      {phase === "live" && <Across slug={show.slug} />}
       {/* The search says who else has a card, also when the signal goes. */}
       {offlineEnabled() && isPocketable(show) && <PocketKeeper slug={show.slug} who={user.id} />}
 

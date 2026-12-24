@@ -1,5 +1,6 @@
 "use client";
 // The saved copy of a show, page by page. Every link here is an ordinary one: PocketApp decides whether the copy can answer it.
+import { AcrossLine } from "@/components/across/Across";
 import { Digging } from "@/components/dig/Digging";
 import { readDig } from "@/components/dig/kept";
 import { digWords, missWords } from "@/lib/dig/boxes";
@@ -166,6 +167,7 @@ export function ShowView({ copy, mine, base, query, from, go }: ViewProps) {
             <p className="mt-4 flex flex-wrap gap-3">
               {map && <a href={`${base}/map`} className={buttonClass({ variant: "secondary" })}>Floor map</a>}
               {mine && <a href={`${base}/walk`} className={buttonClass({ variant: "secondary" })}>My walk{mine.stops.length > 0 && `: ${plural(mine.stops.length, "booth")}`}</a>}
+              {phase === "live" && <a href="#across" className={buttonClass({ variant: "secondary" })}>Across the table</a>}
             </p>
           )}
         </div>
@@ -321,6 +323,7 @@ export function CardView(props: ViewProps & { id: number }) {
             <BoothTag booth={card.booth} /><span className="min-w-0 wrap-anywhere underline decoration-2 underline-offset-4">{card.vendor_name}</span>
           </a>
           {isHere(card) && <Way {...props} booth={card.booth} />}
+          {!gone && isHere(card) && showPhase(copy.show) === "live" && <AcrossLine side="visitor" />}
           <CopiesLink copy={copy} mine={mine} base={base} id={id} />
           {hold && !hold.confirmed && <p>You asked them to hold this one. They had not answered when this copy was saved.</p>}
           {!gone && <NeedsSignal>{card.lot ? "Splitting the lot with others needs" : "Asking for a hold and messaging the vendor need"} signal.{isHere(card) && " Without it, walk over and ask."}</NeedsSignal>}

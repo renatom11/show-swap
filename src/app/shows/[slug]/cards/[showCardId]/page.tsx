@@ -8,6 +8,7 @@ import { parseId } from "@/app/reservations/_lib/forms";
 import { LocationDot, StatusBadge } from "@/components/badges";
 import { CardFace } from "@/components/CardFace";
 import { Crop } from "@/components/casephoto/Crop";
+import { Across } from "@/components/across/Across";
 import { CopiesLine } from "@/components/best/CopiesLine";
 import { PhotoLink } from "@/components/PhotoLink";
 import { CardTile } from "@/components/CardTile";
@@ -63,6 +64,9 @@ function locationText({ location, booth }: CaseEntry): string {
   if (location === "behind_case") return `Behind the case${at}: ask the vendor to see it`;
   return "Not at the show: available by arrangement";
 }
+
+/** What the shared screen shows of a card. Only what its page says anyway. */
+const acrossCard = ({ name, category, set_name, card_number, year, variant, condition, grader, grade, image_url, intent }: CaseEntry) => ({ name, category, set_name, card_number, year, variant, condition, grader, grade, image_url, intent });
 
 /** What to do about it. Never a price: that is named at the booth. */
 function intentText({ intent, booth, show_card_id }: CaseEntry, tradeable: boolean): ReactNode {
@@ -168,6 +172,9 @@ export default async function CardPage({ params, searchParams }: PageProps<"/sho
               {askedAbove && <p className="w-full text-sm text-muted">{entry.status === "reserved" ? "They are holding it for someone else, who may not show up. " : ""}A hold takes a free account, so the vendor knows who is coming.</p>}
             </div>
           )}
+
+          {/* For two people at the table who cannot talk: it is loud, or they share no language. */}
+          {canAct && entry.location !== "off_site" && showPhase(show) === "live" && <Across slug={show.slug} line={user?.id === entry.vendor_id ? "vendor" : "visitor"} card={acrossCard(entry)} />}
 
           {showPhase(show) === "live" && entry.intent !== "pc" && user?.id !== entry.vendor_id && <CopiesLine count={copyCount(entry, user?.id ?? null)} slug={show.slug} />}
 

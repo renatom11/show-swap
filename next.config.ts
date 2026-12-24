@@ -43,6 +43,8 @@ const nextConfig: NextConfig = {
         ["search/data/species", "words"], ["search/data/species-asian", "words"], ["search/data/real-words", "words"],
         ["day-art/type", "day-type"], ["post-art/type", "post-type"],
       ].map(([file, once]) => [`@/lib/${file}`, { browser: `./src/lib/${file}.ts`, default: `./src/lib/once/${once}.ts` }])),
+      // Only ever drawn on a phone after a tap: src/components/across/none.ts.
+      ...Object.fromEntries(["Screen.tsx", "names.ts"].map((file) => [`@/components/across/${file.split(".")[0]}`, { browser: `./src/components/across/${file}`, default: "./src/components/across/none.ts" }])),
       ...Object.fromEntries(Object.entries(SHARED).map(([file, once]) => [importOf(file), { browser: `./src/lib/${file}`, default: `./src/lib/${once}` }])),
     } : {},
     rules: {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { isQuiet } from "@/lib/poll";
 import { syncMine, syncShow, syncedAt } from "./store";
 
 /** After the page has had the network to itself. */
@@ -17,6 +18,7 @@ export function PocketKeeper({ slug, who }: { slug: string; who: number | null }
     let last = 0, stop = false;
     let later: ReturnType<typeof setTimeout> | undefined;
     const sync = async () => {
+      if (isQuiet()) return;
       last = Date.now();
       await syncShow(slug);
       if (who !== null) await syncMine(slug, who);

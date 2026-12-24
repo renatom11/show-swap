@@ -1,0 +1,284 @@
+"use client";
+// One phone between two people. The upper half is for the person opposite, turned round so that they read it from their side; the lower half
+// is for whoever holds the phone. Both see the same conversation, each in their own language. Nothing here asks the server for anything, and
+// only the two languages are remembered, on this phone.
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { facts, knownOf, nameIn, printed, type AcrossCard, type Names } from "@/lib/across/card";
+import { LANGS, LANG_NAME, PHRASES, TIME_LOCALE, type Lang, type Phrase } from "@/lib/across/phrases";
+import { ENDS, TALK, TO_WORDS, follow, questions, times, type Ask, type Moment, type Side } from "@/lib/across/talk";
+import { useAwake } from "../awake";
+import { CardFace } from "../CardFace";
+import { cx } from "../cx";
+
+export interface ScreenProps {
+  side: Side;
+  card: AcrossCard | null;
+  /** From the saved copy of a show. Otherwise they are fetched. */
+  names?: () => Names;
+  onClose: () => void;
+}
+/** What the person opposite is looking at. `words`: typed, with a question or alone. */
+interface Shown { ask: Ask | null; words?: string; at?: Date }
+
+const KEPT = "showswap-across";
+const isLang = (v: unknown): v is Lang => LANGS.includes(v as Lang);
+function langOfPhone(): Lang {
+  for (const tag of navigator.languages ?? []) {
+    if (/^zh/i.test(tag)) return /hant|tw|hk|mo/i.test(tag) ? "zh-Hant" : "zh-Hans";
+    const found = LANGS.find((l) => l === tag.slice(0, 2).toLowerCase());
+    if (found) return found;
+  }
+  return "en";
+}
+function langsAtStart(): { me: Lang; them: Lang } {
+  let kept: { me?: unknown; them?: unknown } = {};
+  try { kept = JSON.parse(localStorage.getItem(KEPT) ?? "{}") ?? {}; } catch {}
+  return { me: isLang(kept.me) ? kept.me : langOfPhone(), them: isLang(kept.them) ? kept.them : "en" };
+}
+
+/** Japanese, Chinese and Korean signs are twice as wide and need more air between the lines. */
+const wide = (l: Lang) => l === "ja" || l === "ko" || l.startsWith("zh");
+const flow = (l: Lang) => cx("text-balance", l === "ko" ? "break-keep wrap-anywhere" : l === "ja" ? "[word-break:auto-phrase] wrap-anywhere" : "wrap-anywhere");
+/** As large as the text allows. In rem as well, so that it grows with the phone's own text size. */
+const SIZES = ["text-[max(1.875rem,min(12.5vw,8dvh))]", "text-[max(1.625rem,min(11vw,6.4dvh))]", "text-[max(1.5rem,min(9.4vw,5.2dvh))]", "text-[max(1.25rem,min(7.4vw,3.9dvh))]", "text-[max(1.125rem,min(6vw,3.2dvh))]"];
+/** `less`: a step smaller, where it has been read already. */
+function size(text: string, lang: Lang, less = 0): string {
+  const w = [...text].reduce((n, c) => n + (/[\u1100-\u11ff\u2e80-\u9fff\uac00-\ud7af\uff00-\uff60]/.test(c) ? 1.9 : 1), 0);
+  const fit = SIZES[Math.min(SIZES.length - 1, (w < 14 ? 0 : w < 26 ? 1 : w < 46 ? 2 : 3) + less)];
+  return cx(fit, wide(lang) ? "leading-[1.22]" : "leading-[1.08] tracking-[-0.02em]", "font-extrabold", flow(lang));
+}
+const clock = (at: Date, lang: Lang) => new Intl.DateTimeFormat(TIME_LOCALE[lang], { hour: "numeric", minute: "2-digit" }).format(at);
+const say = (key: Phrase, lang: Lang, at?: Date) => PHRASES[key][lang].replace("{time}", at ? clock(at, lang) : "");
+
+const PLAIN = "flex min-h-11 w-full items-center rounded-lg border-2 border-line-strong bg-surface px-3 py-1.5 text-left leading-tight font-bold hover:border-ink";
+const SMALL = "flex min-h-11 min-w-0 flex-1 items-center justify-center rounded-lg px-2 py-1 text-center leading-tight font-bold underline decoration-2 underline-offset-4 hover:bg-sunken";
+const ROUND = "grid size-[min(2.75rem,52px)] shrink-0 place-items-center rounded-full border-2 border-line-strong bg-surface hover:border-ink";
+
+export function Screen({ side, card, names: brought, onClose }: ScreenProps) {
+  const box = useRef<HTMLDialogElement>(null), mine = useRef<HTMLDivElement>(null);
+  const [{ me, them }, setLangs] = useState(langsAtStart);
+  const [turned, setTurned] = useState(true);
+  const [shown, setShown] = useState<Shown | null>(null);
+  const [answer, setAnswer] = useState<Phrase | null>(null);
+  const [asked, setAsked] = useState<Ask[]>([]);
+  const [panel, setPanel] = useState<"talk" | "all" | "write" | "time">("talk");
+  const [choosing, setChoosing] = useState(false);
+  const [text, setText] = useState("");
+  const [names, setNames] = useState<Names | null>(() => brought?.() ?? null);
+
+  useAwake();
+  useEffect(() => { const d = box.current; if (d && !d.open) d.showModal(); mine.current?.focus(); return () => d?.close(); }, []);
+  // Nothing behind this asks the server while two people are talking (src/lib/poll.ts).
+  useEffect(() => { document.documentElement.dataset.quiet = ""; return () => { delete document.documentElement.dataset.quiet; }; }, []);
+  const pokemon = card !== null && /pok[eé]mon/i.test(card.category);
+  useEffect(() => {
+    if (!pokemon || names) return;
+    let gone = false;
+    // Without them the card has its English name.
+    import("@/components/across/names").then((m) => { if (!gone) setNames(m.allNames()); }, () => {});
+    return () => { gone = true; };
+  }, [pokemon, names]);
+
+  const speak = (next: Partial<{ me: Lang; them: Lang }>) => {
+    const now = { me, them, ...next };
+    setLangs(now);
+    try { localStorage.setItem(KEPT, JSON.stringify(now)); } catch {}
+  };
+  const at: Moment = { side, card: card && knownOf(card), same: me === them, asked };
+  const next = shown?.ask && answer ? follow(shown.ask, answer, at) : [];
+  const over = Boolean(answer && shown?.ask && ENDS.includes(shown.ask));
+  const list = panel === "all" ? questions(at) : shown ? (answer ? (shown.ask ? next : questions(at).slice(0, 3)) : []) : questions(at).slice(0, 4);
+
+  const show = (what: Shown) => {
+    setShown(what);
+    setAnswer(null);
+    setPanel("talk");
+    setChoosing(false);
+    if (what.ask) setAsked((a) => [...a, what.ask!]);
+    mine.current?.focus();
+  };
+  const ask = (a: Ask) => { if (a === "back") { setPanel("time"); mine.current?.focus(); } else show({ ask: a }); };
+  const open = (p: typeof panel) => { setPanel(p); mine.current?.focus(); };
+  const answers = shown ? (shown.ask ? TALK[shown.ask].answers.map(([a]) => a) : TO_WORDS) : [];
+  const t = (key: Phrase, when?: Date) => say(key, me, when);
+
+  // Whoever stands opposite knows best what they read.
+  const globe = (
+    <button type="button" onClick={() => setChoosing(true)} className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-white/50 px-3 text-sm font-bold whitespace-nowrap hover:border-white" data-their-language>
+      <Globe /><span className="sr-only">{say("language", them)}: </span>{LANG_NAME[them]}
+    </button>
+  );
+
+  return (
+    <dialog
+      ref={box} aria-label={side === "visitor" ? "Across the table" : "Ask a customer"} onCancel={(e) => { e.preventDefault(); onClose(); }}
+      className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none overflow-x-hidden overflow-y-auto overscroll-contain bg-bg p-0 text-ink" data-across
+    >
+      <div className="flex min-h-full flex-col flat:flex-row">
+        {/* ---- Theirs ---- */}
+        <section
+          lang={them} aria-label={LANG_NAME[them]} data-theirs={turned ? "turned" : "upright"}
+          className={cx("felt flex min-w-0 flex-1 flex-col px-4 py-3 short:py-2 transition-transform duration-300 md:px-8 md:py-6", turned ? "rotate-180 pb-[max(0.75rem,env(safe-area-inset-top))]" : "pt-[max(0.75rem,env(safe-area-inset-top))]")}
+        >
+          <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col">
+            {choosing ? (
+              <div className="my-auto">
+                <h2 className="sr-only">{say("language", them)}</h2>
+                <div className="grid grid-cols-2 gap-2">
+                  {LANGS.map((l) => <button key={l} type="button" lang={l} aria-pressed={l === them} onClick={() => { speak({ them: l }); setChoosing(false); }} className={cx("min-h-12 rounded-xl px-2 text-xl font-bold", l === them ? "bg-primary text-on-primary" : "border-2 border-white/60 hover:border-white")}>{LANG_NAME[l]}</button>)}
+                </div>
+              </div>
+            ) : (
+              <>
+                <Card card={card} lang={them} names={names} big={!shown && panel !== "all"}>{globe}</Card>
+                <div className="my-auto py-2 short:py-1" role="status">
+                  {!shown ? <p className={cx("text-xl font-bold", flow(them), !card && size(say("hello", them), them), card && "short:hidden")}>{say("hello", them)}</p> : (
+                    <>
+                      {shown.ask && <p className={cx(size(say(shown.ask, them, shown.at), them, answer || shown.words ? 1 : 0), answer && "short:text-base")} data-question>{say(shown.ask, them, shown.at)}</p>}
+                      {shown.words && <p lang={me} dir="auto" className={cx(size(shown.words, me), "whitespace-pre-line", shown.ask && "mt-2 rounded-lg bg-black/25 px-3 py-2")} data-words>{shown.words}</p>}
+                    </>
+                  )}
+                </div>
+                {shown && (
+                  <div>
+                    <div className="mb-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                      <p className={cx("min-w-0 flex-1 basis-32 text-sm leading-snug font-semibold text-on-felt", flow(them))}>{say(answer ? "gotIt" : "tapAnswer", them)}</p>
+                      {globe}
+                    </div>
+                    <div className="grid gap-2 md:grid-cols-2" data-answers>
+                      {answers.map((a) => (
+                        <button
+                          key={a} type="button" aria-pressed={answer === a} onClick={() => { setAnswer(a); setPanel("talk"); try { navigator.vibrate?.(30); } catch {} }}
+                          className={cx("min-h-12 touch-manipulation rounded-xl border-2 px-3 py-1.5 text-xl leading-tight font-bold md:min-h-16 md:text-2xl short:min-h-11 short:py-0.5 short:text-lg", answer && "short:text-base", flow(them), answer && answer !== a ? "border-white/50 text-on-felt" : "border-transparent bg-primary text-on-primary hover:bg-primary-hover")}
+                        >
+                          {answer === a && <span aria-hidden="true">✓ </span>}{say(a, them)}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        </section>
+
+        {/* ---- Mine ---- */}
+        <section lang={me} aria-label={LANG_NAME[me]} className="relative border-t-4 border-line-strong bg-bg px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:px-8 md:py-5 flat:w-1/2 flat:border-t-0 flat:border-l-4" data-mine>
+          <div ref={mine} tabIndex={-1} className="mx-auto max-w-3xl outline-none">
+            <div className="mb-2 flex items-center gap-2">
+              <Pick label={t("theyRead")} value={them} onChange={(l) => { speak({ them: l }); setChoosing(false); }} />
+              <button type="button" onClick={() => setTurned((v) => !v)} aria-label={t("sideBySide")} title={t("sideBySide")} className={ROUND} data-turn><Turn /></button>
+              <button type="button" onClick={onClose} aria-label={t("close")} title={t("close")} className={ROUND} data-close><Cross /></button>
+            </div>
+
+            {panel === "write" ? (
+              <form onSubmit={(e) => { e.preventDefault(); if (text.trim()) show({ ask: null, words: text.trim() }); }}>
+                <label htmlFor="across-words" className="font-bold">{t("yourWords")}</label>
+                <textarea
+                  id="across-words" value={text} onChange={(e) => setText(e.target.value)} maxLength={140} rows={2} autoComplete="off" autoFocus aria-describedby="across-as-is"
+                  className="mt-1 block w-full rounded-lg border-2 border-line-strong bg-surface px-3 py-2 text-lg leading-snug"
+                />
+                <p id="across-as-is" className="mt-1 mb-2 text-sm text-muted">{t("asIs")} {t("privacy")}</p>
+                <div className="grid gap-1.5">
+                  <button type="submit" disabled={!text.trim()} className="min-h-11 rounded-lg bg-primary px-3 font-bold text-on-primary disabled:opacity-50">{t("showWords")}</button>
+                  {side === "visitor" && <button type="button" disabled={!text.trim()} onClick={() => show({ ask: "have", words: text.trim() })} className={cx(PLAIN, "justify-center text-center disabled:opacity-50")}>+ {t("have")}</button>}
+                </div>
+              </form>
+            ) : panel === "time" ? (
+              <>
+                <h2 className="mb-2 font-bold">{t("whatTime")}</h2>
+                <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(5.25rem,100%),1fr))] gap-1.5">
+                  {times(new Date()).map((d) => <li key={d.getTime()}><button type="button" onClick={() => show({ ask: "back", at: d })} className={cx(PLAIN, "justify-center px-1! text-center tabular-nums")}>{clock(d, me)}</button></li>)}
+                </ul>
+              </>
+            ) : (
+              <>
+                {panel === "all" ? <h2 className="mb-1.5 font-bold">{t("pick")}</h2> : !shown ? (
+                  <>
+                    {card && <p className="mb-1.5 text-sm leading-snug text-muted wrap-anywhere short:hidden">{[card.name, ...facts(card, me)].join(" · ")}</p>}
+                    <h2 className="mb-1.5 font-bold">{t("pick")}</h2>
+                  </>
+                ) : (
+                  <div className="mb-2" role="status">
+                    <p className={cx("leading-snug", flow(me), answer ? "text-sm text-muted short:hidden" : "text-lg font-bold")}><span className={answer ? undefined : "block text-sm font-normal text-muted"}>{t("youAsk")}: </span>{[shown.ask && t(shown.ask, shown.at), shown.words].filter(Boolean).join(" ")}</p>
+                    {answer
+                      ? <p className={cx("mt-0.5", size(t(answer), me, 1))} data-answer><span className="sr-only">{t("theySay")}: </span>{t(answer)}</p>
+                      : <p className="mt-0.5 text-sm text-muted">{t("waiting")}</p>}
+                  </div>
+                )}
+                {list.length > 0 && (
+                  <ul className={cx("grid gap-1.5 md:grid-cols-2", panel === "all" && "max-h-[36dvh] short:max-h-[30dvh] overflow-y-auto overscroll-contain rounded-lg")} data-questions>
+                    {list.map((a, i) => <li key={a} className={cx(panel === "talk" && answer && i > 1 && "short:hidden")}><button type="button" onClick={() => ask(a)} className={cx(PLAIN, flow(me))}>{label(a, me)}</button></li>)}
+                  </ul>
+                )}
+                {panel === "all" && (
+                  <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <Pick label={t("iRead")} value={me} onChange={(l) => speak({ me: l })} />
+                    <p className="min-w-0 basis-full text-xs leading-snug text-muted">{t("privacy")}</p>
+                  </div>
+                )}
+                {over && <button type="button" onClick={onClose} className="mt-1 min-h-12 w-full rounded-lg bg-primary px-3 text-lg font-bold text-on-primary">{t("close")}</button>}
+              </>
+            )}
+            <div className="mt-1.5 flex gap-2">
+              {panel === "talk" ? (
+                <>
+                  <button type="button" onClick={() => open("all")} className={SMALL} data-all>{t("others")}</button>
+                  <button type="button" onClick={() => open("write")} className={SMALL} data-write>{t("ownWords")}</button>
+                </>
+              ) : <button type="button" onClick={() => open("talk")} className={SMALL} data-back>{t("goBack")}</button>}
+            </div>
+          </div>
+        </section>
+      </div>
+    </dialog>
+  );
+}
+
+/** A question in the list of whoever asks. The time is chosen after the tap. */
+const label = (a: Ask, lang: Lang) => (a === "back" ? PHRASES.whatTime[lang] : say(TALK[a].listed ?? a, lang));
+
+function Card({ card, lang, names, big, children }: { card: AcrossCard | null; lang: Lang; names: Names | null; big: boolean; children: ReactNode }) {
+  if (!card) return big ? <div className="flex justify-end">{children}</div> : null;
+  const own = names && nameIn(card.name, lang, names), name = <span lang={own ? lang : "en"} data-name>{own ?? card.name}</span>;
+  if (!big) return (
+    <div className="flex items-start gap-3" data-card>
+      <div className="w-[min(3.25rem,14vw)] shrink-0 md:w-20 short:hidden"><CardFace card={card} compact /></div>
+      <div className="min-w-0 flex-1">
+        <p className="text-lg leading-tight font-bold wrap-anywhere md:text-2xl short:text-sm">{name}</p>
+        {own && <p lang="en" className="text-sm leading-tight wrap-anywhere short:hidden">{card.name}</p>}
+        <p lang="en" className="text-xs short:hidden leading-snug text-on-felt-muted wrap-anywhere">{printed(card)}</p>
+      </div>
+    </div>
+  );
+  return (
+    <div data-card>
+      <p className={cx("mb-2", size(own ?? card.name, own ? lang : "en"), "short:text-2xl")}>{name}</p>
+      <div className="flex flex-wrap gap-x-4 gap-y-2">
+        <div className="w-[min(40vw,21dvh)] short:w-[min(28vw,15dvh)] shrink-0"><CardFace card={card} /></div>
+        <div className="flex min-w-0 flex-1 basis-36 flex-col items-start">
+          {own && <p lang="en" className="mb-1 text-xl leading-tight font-bold wrap-anywhere">{card.name}</p>}
+          <p lang="en" className="mb-2 text-sm leading-snug text-on-felt wrap-anywhere">{printed(card)}</p>
+          <ul className="mb-2 flex flex-wrap gap-1.5">{facts(card, lang).map((f) => <li key={f} className="rounded-md bg-black/30 px-2 py-0.5 text-sm leading-snug font-bold">{f}</li>)}</ul>
+          <div className="mt-auto">{children}</div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Pick({ label, value, onChange }: { label: string; value: Lang; onChange: (l: Lang) => void }) {
+  return (
+    <label className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 text-sm">
+      <span className="text-muted">{label}</span>
+      <select value={value} onChange={(e) => onChange(e.target.value as Lang)} className="min-h-11 min-w-0 rounded-lg border-2 border-line-strong bg-surface px-2 text-base font-bold">
+        {LANGS.map((l) => <option key={l} value={l} lang={l}>{LANG_NAME[l]}</option>)}
+      </select>
+    </label>
+  );
+}
+
+const line = { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true, className: "size-5" } as const;
+const Globe = () => <svg {...line}><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c3 3 3.5 6 3.5 9s-.5 6-3.5 9c-3-3-3.5-6-3.5-9S9 6 12 3" /></svg>;
+const Turn = () => <svg {...line}><path d="M4 12a8 8 0 0 1 14-5l2 2M20 4v5h-5M20 12a8 8 0 0 1-14 5l-2-2M4 20v-5h5" /></svg>;
+const Cross = () => <svg {...line}><path d="M6 6l12 12M18 6L6 18" /></svg>;

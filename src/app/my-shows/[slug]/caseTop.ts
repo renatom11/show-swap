@@ -4,7 +4,7 @@
 //   - it needs an answer or a hand from the vendor right now  -> one now.push(...) in caseTop(), at its place in the order
 //   - it is a place to go                                     -> one tools.push(...), in the group of what people want to do
 // Nothing else goes above the cards: a vendor opens this page fifty times a day to get to a card.
-import { AskIcon, BinderIcon, BoothIcon, BoxIcon, ClockIcon, CartIcon, EyeIcon, HoldIcon, LoopIcon, PictureIcon, PostIcon, SignIcon, StampIcon, TableIcon } from "@/components/icons";
+import { AcrossIcon, AskIcon, BinderIcon, BoothIcon, BoxIcon, ClockIcon, CartIcon, EyeIcon, HoldIcon, LoopIcon, PictureIcon, PostIcon, SignIcon, StampIcon, TableIcon } from "@/components/icons";
 import { plural } from "@/components/format";
 import type { Way } from "@/components/WayList";
 import {
@@ -135,6 +135,7 @@ export function caseTop(userId: number, show: Show, reg: { id: number; booth: st
   // ---- Tools: places to go, most used first. The four of the moment are in sight, the rest is one tap away ----
   const tools: Tool[] = [];
   if (phase !== "past") tools.push({ group: "table", title: "Customers", note: at.length ? `${plural(at.length, "person", "people")} now` : "Who shows you their list right now", href: `${base}/table`, icon: TableIcon });
+  if (phase === "live") tools.push({ group: "table", title: "Ask a customer", note: "On the screen, in their language", href: "#ask-a-customer", icon: AcrossIcon });
   tools.push({ group: "trade", title: "Holds", note: holds.length ? `${holds.length} to answer` : "Requests and holds", href: "/reservations?tab=requests", icon: HoldIcon });
   tools.push(phase === "past"
     ? { group: "table", title: "Pack up", note: "Everything back in the box?", href: `${base}/pack`, icon: BoxIcon }

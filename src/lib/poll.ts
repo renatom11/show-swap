@@ -10,6 +10,9 @@ export function nextAsk(every: number, idle: number, misses: number): number {
   return misses ? Math.max(slow, Math.min(every * 2 ** Math.min(misses, 10), MINUTE)) : slow;
 }
 
+/** While something that needs no server covers the whole page, nothing behind it asks one (src/components/across). */
+export const isQuiet = () => typeof document !== "undefined" && document.documentElement?.dataset?.quiet !== undefined;
+
 export interface PollOptions {
   /** The page is made to lie there untouched, for others to look at: only lost answers and a hidden tab make it slower. */
   display?: boolean;
@@ -28,8 +31,9 @@ export function poll(ask: () => unknown, every: number, { display = false, fresh
   const go = async () => {
     clearTimeout(timer);
     if (stop || busy || !seen()) return;
-    busy = true;
     asked = Date.now();
+    if (isQuiet()) return wait();
+    busy = true;
     try { misses = (await ask()) === false ? misses + 1 : 0; } catch { misses++; }
     busy = false;
     wait();

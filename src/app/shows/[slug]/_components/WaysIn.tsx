@@ -3,7 +3,7 @@
 // src/lib/tables/needs.ts: a line that leads to an empty page is not offered.
 import { plural } from "@/components/format";
 import {
-  AskIcon, BinderIcon, BoothIcon, BoxIcon, CardsIcon, CartIcon, ClockIcon, EyeIcon, LoopIcon, LotIcon, MapIcon, PeopleIcon, PictureIcon, PostIcon, RouteIcon, SignIcon, StampIcon, TableIcon, TradeUpIcon, WarmUpIcon,
+  AcrossIcon, AskIcon, BinderIcon, BoothIcon, BoxIcon, CardsIcon, CartIcon, ClockIcon, EyeIcon, LoopIcon, LotIcon, MapIcon, PeopleIcon, PictureIcon, PostIcon, RouteIcon, SignIcon, StampIcon, TableIcon, TradeUpIcon, WarmUpIcon,
 } from "@/components/icons";
 import { WayList, type Way } from "@/components/WayList";
 import type { WhatNow } from "@/lib/data";
@@ -63,6 +63,8 @@ export function waysIn({ base, slug, phase, closed, has, hasTaste, called, left,
   if (open && (has.loops || can("loops"))) ways.push({ group: "trade", title: "Three-way trades", note: has.loops ? answers(has.loops) : "Your card goes to one person, and theirs gets you yours", href: `${base}/loops`, icon: LoopIcon, mine: has.loops > 0 });
   if (open && can("tradeUp")) ways.push({ group: "trade", title: "Trade up", note: "From your cards to the one you dream of, one trade at a time", href: `${base}/trade-up`, icon: TradeUpIcon });
   if (open && phase === "live") ways.push({ group: "trade", title: "Two binders", note: "Sitting with another collector? See what you could swap", href: `${base}/binders`, icon: BinderIcon });
+  // Opens over the page: src/components/across.
+  if (open && phase === "live") ways.push({ group: "trade", title: "Across the table", note: "Loud, or no language in common? Your phone shows the questions, turned round for them", href: "#across", icon: AcrossIcon, outside: "Can’t talk? Show it" });
   if (night) ways.push({ group: "trade", title: "Trade night", note: night.note, href: `${base}/trade-night`, icon: TableIcon, mine: night.mine });
   // ---- Around the hall ----
   const n = has.fresh;

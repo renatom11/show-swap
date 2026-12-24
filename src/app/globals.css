@@ -97,6 +97,10 @@
   }
 }
 
+/* A small phone, and one that lies on its side. For the screen that two people share (src/components/across): both halves are in sight at once. */
+@custom-variant short (@media (height < 700px));
+@custom-variant flat (@media (orientation: landscape) and (height < 512px));
+
 @theme inline {
   --color-bg: var(--bg);
   --color-surface: var(--surface);

@@ -3,6 +3,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { NOT_KNOWN, askFor, inBoxOrder, saysWords, type DigSet, type DigSort, type DigTable } from "@/lib/dig/boxes";
 import { slotLabel } from "@/lib/sets/checklist";
+import { useAwake } from "../awake";
 import { cx } from "../cx";
 import { plural } from "../format";
 import { digBox, keepMark, keepTable, markKey, readDig, unsentMarks } from "./kept";
@@ -20,13 +21,7 @@ export function Digging({ who, slug, table, saved, children }: DiggingProps) {
     if (Object.keys(old).length) void Promise.resolve().then(() => setTaps((t) => ({ ...old, ...t })));
   }, [who]);
   useEffect(() => { if (!saved) keepTable(slug, who, table); }, [saved, slug, who, table]);
-  useEffect(() => {
-    let lock: { release(): Promise<void> } | null = null, gone = false;
-    const hold = () => { if (document.visibilityState === "visible") navigator.wakeLock?.request("screen").then((l) => { if (gone) void l.release(); else lock = l; }, () => {}); };
-    hold();
-    document.addEventListener("visibilitychange", hold);
-    return () => { gone = true; document.removeEventListener("visibilitychange", hold); void lock?.release(); };
-  }, []);
+  useAwake();
 
   const waiting = unsent.filter((m) => m.who === who);
   const has = new Set(table.boxes.flatMap((b) => b.sets.flatMap((s) => s.found.map((f) => markKey(s.id, f)))));

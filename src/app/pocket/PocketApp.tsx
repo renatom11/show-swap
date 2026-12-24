@@ -7,6 +7,9 @@ import { onSaved, readMine, readShow, savedShows, syncShow, type Copy } from "@/
 import { agoText } from "@/lib/pocket/find";
 import type { PocketMine } from "@/lib/pocket/format";
 import { POCKET_PATH } from "@/lib/pocket/names";
+import { isQuiet } from "@/lib/poll";
+import { Across } from "@/components/across/Across";
+import { PARTS } from "@/components/across/pocket";
 import { BeforeRound } from "@/components/before/BeforeRound";
 import { readBefore } from "@/components/before/kept";
 import { keptHunt } from "@/components/kids/kept";
@@ -36,6 +39,12 @@ function go(href: string, replace = false) {
   history[replace ? "replaceState" : "pushState"](null, "", href);
   window.dispatchEvent(new Event(moved));
   if (!replace) scrollTo(0, 0);
+}
+
+/** The card on the page, for the screen that two people share. */
+function acrossCard({ show }: Copy, id: number) {
+  const card = show.cards.find((c) => c.show_card_id === id);
+  return card ? { ...card, image_url: "" } : null;
 }
 
 export function PocketApp() {
@@ -68,7 +77,7 @@ export function PocketApp() {
   useEffect(() => {
     if (slug === null) return;
     void Promise.resolve().then(() => load(slug));
-    const again = async () => { if (slug && document.visibilityState === "visible") setSignal(await syncShow(slug)); };
+    const again = async () => { if (slug && document.visibilityState === "visible" && !isQuiet()) setSignal(await syncShow(slug)); };
     void again();
     const stop = onSaved(() => void load(slug));
     const tick = setInterval(() => setNow(Date.now()), RETRY_MS);
@@ -165,6 +174,7 @@ export function PocketApp() {
         : kind === "cards" && part === "copies" ? <CopiesView key={id} {...props} id={Number(id)} now={now} />
         : kind === "cards" ? <CardView {...props} id={Number(id)} />
         : <ShowView {...props} />}
+      <Across slug={loaded!.slug} parts={PARTS} card={acrossCard(copy, kind === "cards" ? Number(id) : 0)} />
     </>
   );
 }

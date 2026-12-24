@@ -1,5 +1,6 @@
 "use client";
 
+import { useAwake } from "@/components/awake";
 import Link from "@/components/Link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { cx } from "@/components/cx";
@@ -50,14 +51,7 @@ export function RoomScreen({ href, back, title, state, round, rounds, waiting, t
     setBell(true);
   };
 
-  // The screen stays lit, also after somebody looked at another tab.
-  useEffect(() => {
-    let lock: { release(): Promise<void> } | null = null, gone = false;
-    const hold = () => { if (document.visibilityState === "visible") navigator.wakeLock?.request("screen").then((l) => { if (gone) void l.release(); else lock = l; }, () => {}); };
-    hold();
-    document.addEventListener("visibilitychange", hold);
-    return () => { gone = true; document.removeEventListener("visibilitychange", hold); void lock?.release(); };
-  }, []);
+  useAwake();
 
   const many = tables.length > 18;
   return (

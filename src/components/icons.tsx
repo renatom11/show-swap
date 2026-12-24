@@ -57,6 +57,9 @@ export const BinderIcon = (p: IconProps) => (
 export const StampIcon = (p: IconProps) => (
   <Icon {...p}><path d="M5 20h14M5 16h14v-2a2 2 0 0 0-2-2h-3c0-3 1.5-3.5 1.5-6a3.5 3.5 0 0 0-7 0c0 2.5 1.5 3 1.5 6H7a2 2 0 0 0-2 2Z" /></Icon>
 );
+export const AcrossIcon = (p: IconProps) => (
+  <Icon {...p}><path d="M4 14h16v6H4ZM4 4h16v6H4ZM8 17h5M16 7h-5" /></Icon>
+);
 export const BoxIcon = (p: IconProps) => (
   <Icon {...p}><path d="M3 8h18v12H3zM3 8l2.5-4h13L21 8M9 12h6" /></Icon>
 );

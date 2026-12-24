@@ -28,8 +28,8 @@ describe("the list of ways into a thin show", () => {
   const has: WaysInput["has"] = { booths: 0, stops: [], loops: 0, splits: 0, holes: 0, called: 0, exhibits: 0, stamps: 0, canWarmUp: false, map: false, fresh: { today: 0, since: 0, tables: 0, at: "", mine: 0 }, day: "" };
   const titles = (f: Floor, o: Partial<WaysInput> = {}) => waysIn({ base: "/shows/x", slug: "x", phase: "live", has, hasTaste: false, called: 0, left: null, lots: 0, registered: false, night: null, floor: f, ...o }).map((w) => w.title);
   it("holds only what leads somewhere", () => {
-    expect(titles(floor(0))).toEqual(["Two binders", "Set up my case"]);
-    expect(titles(floor(3))).toEqual(["My walk", "Sell my cards", "Two binders", "Set up my case"]);
+    expect(titles(floor(0))).toEqual(["Two binders", "Across the table", "Set up my case"]);
+    expect(titles(floor(3))).toEqual(["My walk", "Sell my cards", "Two binders", "Across the table", "Set up my case"]);
   });
   it("keeps what somebody already has something in", () => {
     expect(titles(floor(1), { has: { ...has, booths: 1, loops: 1 }, hunt: { others: ["Sam"], waiting: 0 }, selling: 2 })).toEqual(expect.arrayContaining(["My walk", "Three-way trades", "Hunt together", "Sell my cards"]));

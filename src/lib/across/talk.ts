@@ -1,0 +1,110 @@
+// The questions of the shared screen: who may ask them, which answers fit, and what is worth asking after each answer. Only names of phrases
+// (./phrases.ts), so that this can be read as a conversation. talk.test.ts walks every path: none is a dead end or a circle without a way out.
+import type { Phrase } from "./phrases";
+
+/** Whoever holds the phone. */
+export type Side = "visitor" | "vendor";
+export interface Question {
+  /** Two to four, and after each the questions that follow, best first. None: the conversation has come to its end. */
+  answers: readonly (readonly [answer: Phrase, next: readonly Ask[]])[];
+  /** What it says in the list of whoever asks, when that is not the question itself. */
+  listed?: Phrase;
+  /** It may be asked again in the same conversation. */
+  again?: true;
+}
+export type Ask =
+  | "sale" | "see" | "price" | "write" | "trade" | "binder" | "first" | "tongue" | "damage" | "have" | "more" | "browse" | "buyCards" | "swap" | "hold" | "take" | "cash" | "photo" | "think" | "thanks"
+  | "deaf" | "speak"
+  | "looking" | "which" | "whichSet" | "bring" | "leaf" | "back" | "touch" | "out" | "tell" | "buyOrSwap" | "wait" | "else" | "bye";
+
+/** Nothing in particular follows: the list from the start. */
+const ANY: readonly Ask[] = [];
+
+export const TALK: Record<Ask, Question> = {
+  // ---- A visitor, to the vendor ----
+  sale: { answers: [["yesSale", ["see", "price", "damage"]], ["onlyTrade", ["binder", "see", "think"]], ["notSale", ["trade", "binder", "more"]]] },
+  see: { answers: [["ofCourse", ["first", "tongue", "damage", "price"]], ["moment", ["price", "damage", "think"]], ["glass", ["damage", "price", "photo"]]] },
+  // No figure is asked for, offered or typed here: it is said, or written on paper.
+  price: { answers: [["tellYou", ["write", "take", "think"]], ["offer", ["binder", "write", "think"]], ["notSale", ["trade", "binder", "more"]]] },
+  write: { answers: [["ofCourse", ["take", "cash", "think"]], ["moment", ["cash", "think"]]] },
+  trade: { answers: [["yesTrade", ["binder", "see", "damage"]], ["maybe", ["binder", "think"]], ["noTrade", ["price", "more", "think"]]] },
+  binder: { answers: [["showMe", ["see", "price", "thanks"]], ["later", ["hold", "thanks"]], ["noThanks", ["price", "think"]]] },
+  first: { answers: [["yes", ["damage", "price", "take"]], ["no", ["damage", "price", "think"]], ["dontKnow", ["see", "damage", "price"]]] },
+  tongue: { answers: [["inEnglish", ["damage", "first", "price"]], ["inJapanese", ["damage", "first", "price"]], ["inOther", ["see", "damage", "price"]]] },
+  damage: { answers: [["noDamage", ["price", "take", "think"]], ["someDamage", ["price", "photo", "think"]], ["lookYourself", ["price", "take", "think"]]] },
+  have: { answers: [["haveIt", ["price", "see", "trade"]], ["notToday", ["more", "browse", "thanks"]], ["noHave", ["more", "browse", "thanks"]]] },
+  more: { answers: [["haveIt", ["price", "photo", "think"]], ["noHave", ["buyCards", "swap", "thanks"]]] },
+  browse: { answers: [["ofCourse", ["photo", "swap", "thanks"]], ["moment", ["swap", "buyCards", "thanks"]], ["noHave", ["swap", "thanks"]]] },
+  buyCards: { answers: [["showMe", ["swap", "thanks"]], ["later", ["browse", "thanks"]], ["noBuy", ["swap", "browse", "thanks"]]] },
+  swap: { answers: [["showMe", ["browse", "thanks"]], ["later", ["browse", "thanks"]], ["noTrade", ["buyCards", "browse", "thanks"]]] },
+  hold: { answers: [["ofCourse", ["thanks"]], ["cannot", ["take", "think"]]] },
+  take: { answers: [["thankYou", ["cash", "thanks"]], ["moment", ["cash", "thanks"]], ["notSale", ["trade", "more", "think"]]] },
+  cash: { answers: [["onlyCash", ["take", "thanks", "think"]], ["otherPay", ["take", "thanks", "think"]]] },
+  photo: { answers: [["ofCourse", ["price", "thanks"]], ["cannot", ["price", "thanks"]]] },
+  think: { answers: [["thankYou", ANY]] },
+  thanks: { answers: [["thankYou", ANY]] },
+  // ---- Either of them ----
+  deaf: { answers: [["ofCourse", ANY], ["moment", ANY]] },
+  speak: { listed: "speakMine", answers: [["ofCourse", ANY], ["moment", ANY]] },
+  // ---- A vendor, to a customer ----
+  looking: { answers: [["certain", ["which", "whichSet", "wait"]], ["aSet", ["whichSet", "which", "wait"]], ["sellTrade", ["leaf", "back", "wait"]], ["justLooking", ["bye", "bring", "touch"]]] },
+  which: { answers: [["thatOne", ["out", "tell", "buyOrSwap"]], ["onPhone", ["out", "tell", "back"]], ["writeIt", ["out", "tell", "back"]]] },
+  whichSet: { answers: [["oldOnes", ["out", "which", "bring"]], ["newOnes", ["out", "which", "bring"]], ["onPhone", ["out", "which", "back"]]] },
+  bring: { answers: [["bringYes", ["leaf", "back"]], ["bringNo", ["looking", "bye"]]] },
+  leaf: { answers: [["ofCourse", ["buyOrSwap", "wait", "back"]], ["later", ["back", "bye"]], ["noThanks", ["looking", "bye"]]] },
+  back: { again: true, answers: [["willCome", ["bye"]], ["bitLater", ["back", "bye"]], ["cannot", ["wait", "bye"]]] },
+  touch: { answers: [["sorry", ["out", "looking"]], ["seeOne", ["which", "out", "wait"]]] },
+  out: { answers: [["yesPlease", ["tell", "buyOrSwap", "else"]], ["thatOne", ["tell", "buyOrSwap", "else"]], ["noThanks", ["else", "bye"]]] },
+  tell: { answers: [["yesPlease", ["buyOrSwap", "else", "bye"]], ["onPaper", ["buyOrSwap", "else", "bye"]], ["noThanks", ["else", "bye"]]] },
+  buyOrSwap: { answers: [["buy", ["tell", "else", "bye"]], ["swapIt", ["leaf", "tell", "back"]], ["justLooking", ["else", "bye"]]] },
+  wait: { answers: [["noHurry", ["looking", "tell", "bye"]], ["comeLater", ["back", "bye"]]] },
+  else: { answers: [["yesElse", ["which", "whichSet", "leaf"]], ["nothingElse", ["bye"]]] },
+  bye: { answers: [["thankYou", ANY]] },
+};
+/** The ones that say goodbye. */
+export const ENDS: readonly Ask[] = ["think", "thanks", "bye"];
+/** Under words somebody typed, whatever they are. */
+export const TO_WORDS: readonly Phrase[] = ["yes", "no", "moment", "notClear"];
+
+const VENDOR: readonly Ask[] = ["looking", "bring", "back", "touch", "which", "whichSet", "leaf", "out", "tell", "buyOrSwap", "wait", "deaf", "speak", "else", "bye"];
+const VISITOR: readonly Ask[] = ["browse", "swap", "buyCards", "deaf", "speak", "photo", "price", "see", "cash", "thanks"];
+const WITH_CARD: readonly Ask[] = ["sale", "see", "price", "trade", "damage", "first", "tongue", "binder", "have", "more", "hold", "photo", "take", "cash", "deaf", "speak", "browse", "buyCards", "swap", "think", "thanks"];
+
+/** What this app knows about the card that is open. */
+export interface Known { intent?: "for_sale" | "for_trade" | "sale_or_trade" | "pc"; /** Its language is written on the listing. */ tongue?: boolean; first?: boolean; /** A sports card: neither has a meaning. */ sports?: boolean }
+export interface Moment { side: Side; card: Known | null; /** Both read the same language. */ same: boolean; asked: readonly Ask[] }
+
+/** A question whose answer is on the screen already is not worth a stranger's time. */
+function pointless(ask: Ask, { card, same, asked }: Moment): boolean {
+  if (asked.includes(ask) && !TALK[ask].again) return true;
+  if (ask === "speak") return same;
+  // There is a card to point at on the screen, or there is not.
+  if (ask === "have") return !card;
+  if (!card) return false;
+  if (ask === "tongue") return Boolean(card.tongue || card.sports);
+  if (ask === "first") return Boolean(card.first || card.sports);
+  if (ask === "sale") return card.intent !== undefined;
+  if (ask === "trade") return card.intent === "for_trade" || card.intent === "sale_or_trade";
+  if (ask === "price" || ask === "take" || ask === "hold") return card.intent === "pc" || (ask === "price" && card.intent === "for_trade");
+  return false;
+}
+/** Every question they can ask, the likely ones first. */
+export function questions(at: Moment): Ask[] {
+  const all = at.side === "vendor" ? VENDOR : at.card ? WITH_CARD : VISITOR;
+  const trades = at.card?.intent === "for_trade" || at.card?.intent === "sale_or_trade";
+  const order = trades && at.side === "visitor" ? ["see", "binder", ...all.filter((a) => a !== "see" && a !== "binder")] as Ask[] : all;
+  return order.filter((a) => !pointless(a, at));
+}
+/** What to ask after an answer: at most three. */
+export function follow(ask: Ask, answer: Phrase, at: Moment): Ask[] {
+  const next = TALK[ask].answers.find(([a]) => a === answer)?.[1] ?? ANY;
+  const left = next.filter((a) => !pointless(a, at));
+  if (left.length || ENDS.includes(ask)) return left.slice(0, 3);
+  return questions(at).filter((a) => !ENDS.includes(a)).slice(0, 3);
+}
+
+/** The next eight half hours, for "come back at". */
+export function times(now: Date): Date[] {
+  const half = 1_800_000, first = Math.ceil((now.getTime() + 600_000) / half) * half;
+  return Array.from({ length: 8 }, (_, i) => new Date(first + i * half));
+}
