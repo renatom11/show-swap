@@ -5,7 +5,6 @@ import { keyOf, isHere, MAX_OTHERS, mostly, otherWords, type BestCopy, type Best
 import { cleanLooks, isLooked, mergeLooks, type Looks } from "@/lib/best/look";
 import { kindOf, printingOf, relation } from "@/lib/best/printing";
 import { getDb } from "@/lib/db";
-import { keptRows } from "@/lib/db/kept";
 import { matchBooths, boothIndex } from "@/lib/floormap";
 import { showPhase, type Clock } from "@/lib/format";
 import type { CaseEntry, Show } from "@/lib/types";
@@ -15,6 +14,7 @@ import { NotFoundError } from "./errors";
 import { lotTags } from "./lot-guard";
 import { getShowMap } from "./maps";
 import { getCaseEntries } from "./market";
+import { openCases, sameNocase } from "./sheets";
 import { getShow } from "./shows";
 import { chunks, nowIso, placeholders, tx } from "./util";
 import { lookedOnWalk, minuteAt, standsAt, walkOverview } from "./walk";
@@ -22,13 +22,9 @@ import { lookedOnWalk, minuteAt, standsAt, walkOverview } from "./walk";
 /** The cards in this show's cases that have the same number, or for cards without one the same name. */
 function alike(e: CaseEntry): CaseEntry[] {
   if (!printingOf(e)) return [];
-  const slot = getDb().prepare("SELECT set_key, slot FROM card_slots WHERE card_id = ?").get(e.id) as { set_key: string; slot: string } | undefined;
-  const at = "FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id";
-  const rows = (slot?.set_key
-    ? getDb().prepare(`SELECT sc.id AS id FROM card_slots s CROSS JOIN show_cards sc ON sc.card_id = s.card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE s.set_key = ? AND s.slot = ? AND sv.show_id = ? ORDER BY sc.id`).all(slot.set_key, slot.slot, e.show_id)
-    // Goes through the whole show, so it is kept.
-    : keptRows(getDb(), `SELECT sc.id AS id ${at} JOIN cards c ON c.id = sc.card_id WHERE sv.show_id = ? AND c.name = ? COLLATE NOCASE ORDER BY sc.id`, [e.show_id, e.name])) as { id: number }[];
-  return getCaseEntries(rows.map((r) => r.id));
+  const cards = openCases(e.show_id).flatMap((c) => c.cards), own = cards.find((l) => l.id === e.show_card_id);
+  const like = own?.set_key ? cards.filter((l) => l.set_key === own.set_key && l.slot === own.slot) : cards.filter((l) => sameNocase(l.name, e.name));
+  return getCaseEntries(like.map((l) => l.id).sort((a, b) => a - b));
 }
 const forThem = (e: CaseEntry, userId: number | null) => e.intent !== "pc" && e.vendor_id !== userId;
 

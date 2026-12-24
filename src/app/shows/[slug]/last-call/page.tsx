@@ -129,7 +129,7 @@ export default async function LastCallPage({ params }: Props) {
       )}
       {call.done.length > 0 && call.booths.length > 0 && <p className="mt-6 text-muted">Been there: {call.done.map((d) => d.vendor_name).join(", ")}.</p>}
       {doors.state === "before" && <p className="mt-6 text-muted">The doors are open {hoursText(doors)}.</p>}
-      <AutoRefresh everyMs={30_000} />
+      <AutoRefresh everyMs={60_000} />
     </div>
   );
 }

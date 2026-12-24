@@ -229,7 +229,7 @@ export default async function CardPage({ params, searchParams }: PageProps<"/sho
         </section>
       )}
       {user && user.id !== entry.vendor_id && !showIsOver(show) && <LookBeacon showCardId={entry.show_card_id} />}
-      {user && <AutoRefresh />}
+      {user && <AutoRefresh everyMs={held?.status === "pending" ? 20_000 : 60_000} />}
     </div>
   );
 }

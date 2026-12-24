@@ -1,6 +1,6 @@
 // Which holes in somebody's sets can be filled at a show, and at whose booth; and the other way round, for vendors, how many
 // of their cards several set builders are missing. walk.ts calls into this file, so nothing here may import it.
-import { getDb, kept } from "@/lib/db";
+import { getDb, kept, keptFor } from "@/lib/db";
 import { fitsPrinting } from "@/lib/sets/identify";
 import { compareSlots, slotLabel } from "@/lib/sets/checklist";
 import { isNoBooth } from "@/lib/floormap";
@@ -10,10 +10,9 @@ import { NotAllowedError } from "./errors";
 import { getCaseEntries, marketValues, type MarketValue } from "./market";
 import { builtSetsOf, myBuiltSets, ownedInSets, type BuiltSet, type SetChase, type SlotCard } from "./sets";
 import { FEWEST_PEOPLE, counted } from "./small-groups";
-import { listShows } from "./shows";
+import { getShowStats, listShows } from "./shows";
 import { getRegistration } from "./vendors";
 import { isThere, listedAt } from "./sheets";
-import { atShow } from "./util";
 
 /** A vendor hears that a card is missing from sets only when this many different builders miss it. The ask log's rule (asks.ts). */
 export const MIN_BUILDERS = FEWEST_PEOPLE;
@@ -206,7 +205,7 @@ export function holesHere(userId: number, showId: number): number {
 }
 
 /** The same by way of a card at the show. */
-const COMING_FOR = [["walk_cards", "x.user_id"], ["reservations", "x.requester_id"], ["bring_requests", "x.user_id"]] as const;
+const COMING_FOR = [["walk_cards", "user_id"], ["reservations", "requester_id"], ["bring_requests", "user_id"]] as const;
 /** People who have done something that says they will be at this show. */
 const COMING = [
   "SELECT user_id FROM walks WHERE show_id = ?",
@@ -252,7 +251,17 @@ export function cardsBuildersMiss(vendorId: number, showId: number): BuilderCard
 /** Everybody (user ids) who has done something that says they will be at this show. For the data layer only: never show it to anyone. */
 export function comingTo(showId: number): number[] {
   // One query each: Cloudflare's SQLite refuses a UNION of more than five.
-  return [...new Set([
-    ...COMING, ...COMING_FOR.map(([table, who]) => `SELECT DISTINCT ${who} AS user_id FROM ${atShow(table)} WHERE sv.show_id = ?`),
-  ].flatMap((sql) => kept<{ user_id: number }>(sql, showId).map((r) => r.user_id)))];
+  const known = COMING.flatMap((sql) => kept<{ user_id: number }>(sql, showId));
+  const { card_count } = getShowStats(showId);
+  for (const [table, who] of COMING_FOR) {
+    // A big show person by person, by the index, for most of them are found with their first card. A small one card by card. Going through
+    // the whole table, or a big show's cards, costs thousands of rows after each tap of anybody. A sale changes nothing here.
+    const { n } = getDb().prepare(`SELECT MAX(rowid) AS n FROM ${table}`).get() as { n: number | null };
+    const sql = card_count < (n ?? 0)
+      ? `SELECT DISTINCT x.${who} AS user_id FROM show_vendors sv CROSS JOIN show_cards sc ON sc.show_vendor_id = sv.id CROSS JOIN ${table} x ON x.show_card_id = sc.id WHERE sv.show_id = ?`
+      : `SELECT u.id AS user_id FROM users u WHERE EXISTS (SELECT 1 FROM ${table} x CROSS JOIN show_cards sc ON sc.id = x.show_card_id CROSS JOIN show_vendors sv ON sv.id = sc.show_vendor_id
+           WHERE x.${who} = u.id AND sv.show_id = ?)`;
+    known.push(...keptFor<{ user_id: number }>([table, "show_vendors", "show_cards+"], sql, showId));
+  }
+  return [...new Set(known.map((r) => r.user_id))];
 }

@@ -4,8 +4,8 @@ import { cx } from "@/components/cx";
 import type { IconProps } from "@/components/icons";
 import Link from "@/components/Link";
 
-export type WayGroup = "find" | "trade" | "table" | "run";
-export const GROUP_TITLE: Record<WayGroup, string> = { find: "Find cards", trade: "Sell or trade mine", table: "At my table", run: "The show I run" };
+export type WayGroup = "find" | "trade" | "hall" | "table" | "run";
+export const GROUP_TITLE: Record<WayGroup, string> = { find: "Find cards", trade: "Sell or trade mine", hall: "Around the hall", table: "At my table", run: "The show I run" };
 
 export interface Way {
   title: string;

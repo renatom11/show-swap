@@ -11,7 +11,7 @@ export interface AutoRefreshProps {
   now?: boolean;
 }
 /** Re-renders the current page on the server from time to time. Typed text and open sections are kept. */
-export function AutoRefresh({ everyMs = 10_000, now = false }: AutoRefreshProps) {
+export function AutoRefresh({ everyMs = 20_000, now = false }: AutoRefreshProps) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
 

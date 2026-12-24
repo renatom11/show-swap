@@ -2,12 +2,13 @@
 // either begin with assertActive or stand in MAY below, with the reason why a paused person may still do it.
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
+import { showToday } from "@/lib/format";
 import { getDb } from "@/lib/db";
 import type { User } from "@/lib/types";
 import {
   acceptTrade, addCardsToCase, blockPerson, cancelReservation, cardsCsv, confirmReservation, createCard, createShow, declineReservation, declineTrade, getCaseEntry,
   getOrCreateThread, getReservation, getThread, hasBlocked, listBlocked, listNotifications, pauseOf, proposeTrade, recordAsk, registerForShow, requestReservation,
-  sendMessage, showTable, tablesAt, todayIso, unblockPerson, updateProfile, canProposeIn, requestBring, setLocation, createWant,
+  sendMessage, showTable, tablesAt, unblockPerson, updateProfile, canProposeIn, requestBring, setLocation, createWant,
 } from "./index";
 import { anyApart, apartCheck, closedTo } from "./standing";
 import { freshDb, makeUser } from "./testkit";
@@ -45,13 +46,13 @@ may("records nothing for a paused person (tested below)", "asks:recordAsk");
 may("only that somebody who was expected stood at the table", "away:noteCame");
 may("called by other functions of the data layer, after their own check",
   "away-end:tellWaiting", "away-end:endRow", "away-end:backAtTable", "bring:tellLatest", "bring:answerBring", "bring:settleBring", "bring:endBring", "ending:endOpen",
-  "eyes-settle:endEyes", "eyes-settle:settleEyes", "handed:saleUndone", "handed:stillTheirs", "leaving:tellHolders", "leaving:leavingCase", "leaving:leavingCollection",
+  "eyes-settle:endEyes", "eyes-settle:settleEyes", "handed:saleUndone", "handed:stillTheirs", "leaving:tellHolders", "leaving:leavingCase", "leaving:leavingCollection", "leaving:leavingTables",
   "missing-settle:endMissing", "missing-settle:settleMissing", "missing-settle:missingLeaves", "missing-settle:rememberLetGo", "missing-settle:resumeMissing", "loop-settle:endLoop", "loop-settle:settleLoop", "loop-settle:settleLoops", "loop-settle:settleLoopsOf", "loop-settle:settleLoopsAt", "loops:alertNewLoops",
   "lot-settle:setSeeker", "lot-settle:dropSeeker", "lot-settle:endSplit", "lot-settle:closeLot", "lot-settle:takeOutOf", "lot-settle:settleLot", "lot-settle:settleLots", "lot-settle:settleLotsAt",
   "lot-settle:leavingLots", "message-post:postMessage", "notifications:notify", "passport:sendPassport", "passport:returnPassport", "show-size:freezeShowSizes", "reports:takeDown", "reports:putBack",
   "taken-photos:dropPhotos", "tries:countTry", "util:indexCard", "util:cardIndexer", "util:closeOpenReservations", "util:applyShowCardStatus", "util:goneFromOwnCases", "want-match:alertWants");
 may("housekeeping by the site itself",
-  "selling:sweepSelling",
+  "selling:sweepSelling", "after-show:sweepPastShows",
   "asks:pruneAsks", "away:sweepBreaks", "last-call:sweepLastCall", "last-call:pruneLooks", "lots:sweepLots", "notifications:pruneNotifications", "sets:storeSetList", "sets:refreshSetLists", "worth:sweepWorth", "missing:sweepMissing", "preview:linkPicture");
 may("leaves a trade night quietly, or keeps somebody from there away", "trade-night:leaveNight", "trade-night:blockTablemate");
 may("a page that is read, and seats the round that is due on the way",
@@ -84,7 +85,7 @@ const alerts = (u: User) => listNotifications(u.id).map((n) => n.text);
 beforeEach(() => {
   freshDb();
   vendor = makeUser("Vault"); fan = makeUser("Casey"); other = makeUser("Other");
-  show = createShow(vendor.id, { name: "Hall", starts_on: todayIso() }).id;
+  show = createShow(vendor.id, { name: "Hall", starts_on: showToday(null) }).id;
   reg = registerForShow(vendor.id, show, "A1").id;
 });
 

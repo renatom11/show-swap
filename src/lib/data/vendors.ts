@@ -2,7 +2,7 @@ import { getDb } from "@/lib/db";
 import type { CaseEntry, Show, ShowVendor } from "@/lib/types";
 import { getCase } from "./case";
 import { NotAllowedError, NotFoundError } from "./errors";
-import { leavingCase } from "./leaving";
+import { leavingCase, leavingTables } from "./leaving";
 import { settleLoopsOf } from "./loop-settle";
 import { getShow } from "./shows";
 import { tx } from "./util";
@@ -59,7 +59,10 @@ export function leaveShow(userId: number, showId: number): void {
     if (reg) leavingCase((getDb().prepare("SELECT id FROM show_cards WHERE show_vendor_id = ?").all(reg.id) as { id: number }[]).map((r) => r.id), true);
     // A case that was taken down keeps its row, empty: leaving and registering again must not put it back up.
     if (reg?.removed_at) getDb().prepare("DELETE FROM show_cards WHERE show_vendor_id = ?").run(reg.id);
-    else getDb().prepare("DELETE FROM show_vendors WHERE show_id = ? AND user_id = ?").run(showId, userId);
+    else if (reg) {
+      leavingTables([reg.id]);
+      getDb().prepare("DELETE FROM show_vendors WHERE show_id = ? AND user_id = ?").run(showId, userId);
+    }
   });
   settleLoopsOf(userId);
 }

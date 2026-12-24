@@ -9,7 +9,7 @@ import { nowIso } from "@/lib/format";
 import { verifyPassword } from "./accounts";
 import { endOpen } from "./ending";
 import { NotAllowedError, ValidationError } from "./errors";
-import { leavingCase, leavingCollection } from "./leaving";
+import { leavingCase, leavingCollection, leavingTables } from "./leaving";
 import { PRIVATE_OWNER } from "./passport";
 import { assertTries, countTry } from "./tries";
 import { chunks, placeholders, tx } from "./util";
@@ -111,6 +111,7 @@ function remove(me: number, name: string): void {
   const entries = ids("SELECT sc.id FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE sv.user_id = ?", me).filter((id) => !keepEntries.has(id));
   leavingCase(entries, true);
   inChunks(entries, (m) => `DELETE FROM show_cards WHERE id IN (${m})`);
+  leavingTables(ids("SELECT id FROM show_vendors WHERE user_id = ?", me));
   run("DELETE FROM show_vendors WHERE user_id = ? AND NOT EXISTS (SELECT 1 FROM show_cards sc WHERE sc.show_vendor_id = show_vendors.id)", me);
   run("UPDATE show_vendors SET removed_at = ?, booth = '', blurb = '' WHERE user_id = ?", nowIso(), me);
   run("DELETE FROM booth_breaks WHERE show_vendor_id IN (SELECT id FROM show_vendors WHERE user_id = ?)", me);

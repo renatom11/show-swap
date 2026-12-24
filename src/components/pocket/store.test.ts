@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { PARTS, joinUpdate, makeToken, packCards, packHall, packLive, packValues, type PocketMine } from "@/lib/pocket/format";
 import { AGE_HEADER, MINE_CACHE, SHOWS_CACHE, mineUrl, showUrl } from "@/lib/pocket/names";
 import { fakeCaches, type FakeCaches } from "@/lib/pocket/testkit";
-import { forgetMine, readMine, readShow, savedShows, syncMine, syncShow, tidy } from "./store";
+import { forgetMine, readMine, readShow, savedShows, syncMine, syncShow, syncedAt, tidy } from "./store";
 
 const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
 const show = (slug: string, ends = 1) => ({ slug, name: slug, venue: "", city: "", region: "", starts_on: day(ends - 1), ends_on: day(ends), timezone: "UTC" });
@@ -20,6 +20,19 @@ let answer: (url: string, init?: RequestInit) => Response | Promise<Response>;
 beforeEach(() => {
   vi.stubGlobal("caches", (caches = fakeCaches("https://x.test")));
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => answer(url, init));
+});
+
+describe("when the copy was made", () => {
+  it("is known to the next page, so that it need not ask again, unless this person's part is missing", async () => {
+    expect(await syncedAt("big-show", null)).toBe(0);
+    answer = (url) => (url === showUrl("big-show") ? new Response(wire("big-show").body) : new Response(JSON.stringify(mine(7))));
+    await syncShow("big-show");
+    expect(Date.now() - (await syncedAt("big-show", null))).toBeLessThan(5_000);
+    expect(await syncedAt("big-show", 7)).toBe(0);
+    await syncMine("big-show", 7);
+    expect(await syncedAt("big-show", 7)).toBeGreaterThan(0);
+    expect(await syncedAt("big-show", 8)).toBe(0);
+  });
 });
 
 describe("the public copy", () => {

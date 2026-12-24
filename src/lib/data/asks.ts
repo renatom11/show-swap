@@ -5,7 +5,7 @@
 // What somebody asks a vendor at the table counts too (recordTableAsk). Nothing is known about who that was.
 // Nobody is ever shown a search until MIN_ASKERS different people made it.
 import { createHash, createHmac } from "node:crypto";
-import { getDb } from "@/lib/db";
+import { getDb, kept } from "@/lib/db";
 import { showPhase, showToday, todayIso, type Clock } from "@/lib/format";
 import type { Card, CardLocation, Show, Want } from "@/lib/types";
 import { askLabel, parseAsk, withoutPoliteWords, type Ask } from "./ask-text";
@@ -18,8 +18,8 @@ import { getShow } from "./shows";
 import { FEWEST_PEOPLE } from "./small-groups";
 import { kindsOf, thingOfLine } from "@/lib/sell/kinds";
 import type { Unanswered } from "@/lib/tables/words";
-import { LOCATIONS, assertOneOf, chunks, normalizeText, placeholders, tokenClauses, tokenize } from "./util";
-import { isAtTable, isThere, listedById, type Listed } from "./sheets";
+import { LOCATIONS, assertOneOf, chunks, normalizeText, placeholders, tokenize } from "./util";
+import { isAtTable, isThere, listedById, openCases, type Listed } from "./sheets";
 import { shownWith } from "./shown";
 import { caseMatcher, wantMatcher, type WantCriteria } from "./want-match";
 import { createWant, isVagueWant, setWantPaused, wantedCounts } from "./wants";
@@ -43,18 +43,9 @@ const DAY_MS = 24 * 3600_000;
 // ---------------------------------------------------------------- recording
 
 /** At the show and still to be had. A card that is only listed ("not at the show") does not answer someone in the room. */
-const HERE = "sc.status IN ('available','reserved') AND sc.location <> 'off_site'";
-
 function isHere(showId: number, key: string): boolean {
-  const t = tokenClauses(key, "c");
-  return Boolean(
-    getDb()
-      .prepare(
-        `SELECT 1 FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id JOIN cards c ON c.id = sc.card_id
-         WHERE sv.show_id = ? AND sv.removed_at = '' AND ${HERE} AND ${t.sql.join(" AND ")} LIMIT 1`,
-      )
-      .get(showId, ...t.params),
-  );
+  const ids = new Set(shownWith([key]));
+  return ids.size > 0 && openCases(showId).some((c) => c.cards.some((l) => isAtTable(l) && ids.has(l.card_id)));
 }
 
 const SAID: Record<string, string> = {
@@ -130,7 +121,9 @@ function note(show: Show, ask: Ask, q: string, asker: string, at: Date, literal 
     return true;
   }
   if (kept >= MAX_ASKS_PER_VISIT) return false;
-  const { n } = db.prepare("SELECT COUNT(*) AS n FROM show_asks WHERE show_id = ?").get(show.id) as { n: number };
+  // Counting reads a row for every one of them, and with fewer rows than that in the whole table there is nothing to count.
+  const { most } = db.prepare("SELECT MAX(rowid) AS most FROM show_asks").get() as { most: number | null };
+  const { n } = (most ?? 0) < MAX_ASKS_PER_SHOW ? { n: 0 } : (db.prepare("SELECT COUNT(*) AS n FROM show_asks WHERE show_id = ?").get(show.id) as { n: number });
   if (n >= MAX_ASKS_PER_SHOW) {
     db.prepare("DELETE FROM show_asks WHERE rowid IN (SELECT rowid FROM show_asks WHERE show_id = ? ORDER BY asked_at, rowid LIMIT ?)").run(show.id, n - MAX_ASKS_PER_SHOW + EVICT);
   }
@@ -216,7 +209,8 @@ interface Question {
   today: Set<string>;
 }
 
-const readRows = (showId: number) => getDb().prepare("SELECT key, asker, words, category, found, asked_at FROM show_asks WHERE show_id = ? ORDER BY asked_at").all(showId) as AskRow[];
+/** Copies: loadRows changes them. */
+const readRows = (showId: number) => kept<AskRow>("SELECT key, asker, words, category, found, asked_at FROM show_asks WHERE show_id = ? ORDER BY asked_at", showId).map((r) => ({ ...r }));
 /** `without`: the table that is looking. */
 function loadRows(showId: number, without = "", rows = readRows(showId)): AskRow[] {
   const tables = new Map<string, AskRow>();

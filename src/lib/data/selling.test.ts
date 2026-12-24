@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { showToday } from "@/lib/format";
 import { getDb } from "@/lib/db";
 import type { User } from "@/lib/types";
 import {
   addCardsToCase, addCardsToList, addSellLine, addToSell, answerAhead, askAhead, askedAhead, asksAheadWaiting, blockPerson, buyingIdeas, buyingOf, countMyCards, createCard, createList, createShow, createWant, getMyCard, getShow, listMyCards, listNotifications, myBuying, peopleSelling,
-  registerForShow, saveBuying, sellNote, sellOps, sellPlan, sellableIds, setBuyingFull, showToSellAt, sweepSelling, takeBackAsk, takeOffSell, todayIso,
+  registerForShow, saveBuying, sellNote, sellOps, sellPlan, sellableIds, setBuyingFull, showToSellAt, sweepSelling, takeBackAsk, takeOffSell,
 } from ".";
 import { freshDb, makeNewcomer, makeUser } from "./testkit";
 
@@ -15,7 +16,7 @@ const s = () => getShow(show)!;
 beforeEach(() => {
   freshDb();
   org = makeUser("Org"); vault = makeUser("Vault"); lions = makeUser("Honolulu"); fan = makeUser("Casey");
-  show = createShow(org.id, { name: "Hall", starts_on: todayIso() }).id;
+  show = createShow(org.id, { name: "Hall", starts_on: showToday(null) }).id;
   reg = registerForShow(vault.id, show, "A1").id; regLions = registerForShow(lions.id, show, "B1").id;
   addCardsToCase(vault.id, show, Array.from({ length: 10 }, (_, i) => card(vault, `Old ${i}`)));
   addCardsToCase(lions.id, show, Array.from({ length: 10 }, (_, i) => card(lions, `QB ${i}`, "Football", "Prizm", { year: 2021 })));
@@ -62,7 +63,7 @@ describe("the list", () => {
   });
   it("finds the show somebody is at", () => {
     expect(showToSellAt(fan.id)?.id).toBe(show);
-    const second = createShow(org.id, { name: "Other", starts_on: todayIso() }).id;
+    const second = createShow(org.id, { name: "Other", starts_on: showToday(null) }).id;
     expect(showToSellAt(fan.id)).toBeNull();
     addSellLine(fan.id, second, "Pokemon");
     expect(showToSellAt(fan.id)?.id).toBe(second);

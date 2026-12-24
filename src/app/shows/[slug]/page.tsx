@@ -16,7 +16,7 @@ import { WalkButton } from "@/components/walk/WalkButton";
 import { Button, EmptyState, Panel } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
 import {
-  INTENTS, LOCATIONS, VALUE_SORTS, boothsLiked, breaksAt, calledCards, copiesFound, doorsNow, getRegistration, opensOn, getShowBySlug, lastLook, myOpenReports, nightLine, listShowCategories, listVendors, countLots, lotTags, meantAtShow, searchShowByTaste, searchShowPage, huntNote, sellNote, shopWindow, walkOverview, whatNow, type ValueSort,
+  INTENTS, LOCATIONS, VALUE_SORTS, boothsLiked, breaksAt, calledCards, copiesFound, countShowSearch, doorsNow, getRegistration, opensOn, getShowBySlug, lastLook, myOpenReports, nightLine, listShowCategories, listVendors, countLots, lotTags, meantAtShow, searchShowByTaste, searchShowPage, huntNote, sellNote, shopWindow, walkOverview, whatNow, type ValueSort,
 } from "@/lib/data";
 import { linkPreview } from "@/app/_lib/preview";
 import { hallOf, pictureAlt } from "@/lib/data";
@@ -26,6 +26,7 @@ import { hallLine, isFull } from "@/lib/tables/hall";
 import { hoursText, shortTime } from "@/lib/hours";
 import { INTENT_LABEL, type CardLocation, type Intent } from "@/lib/types";
 import { one } from "../../_lib/form";
+import { sweepPastShowsLater } from "../../_lib/afterShow";
 import { sweepBreaksLater } from "../../_lib/away";
 import { sweepLastCallLater } from "../../_lib/lastCall";
 import { sweepMissingLater } from "../../_lib/missing";
@@ -111,12 +112,9 @@ export default async function ShowPage({ params, searchParams }: Props) {
 
   // One page of cards and their market values, in a fixed number of queries whatever the order.
   const wanted = Math.max(1, Number.parseInt(one(sp.page), 10) || 1);
-  let found = load((wanted - 1) * PAGE_SIZE);
-  if (!searching && phase !== "past") {
-    const few = shopWindow(show.id, new Date().toISOString().slice(0, 10), FIRST_CARDS);
-    // Until tables have set up there is not enough out to choose from.
-    if (few.entries.length === FIRST_CARDS) found = { ...found, ...few };
-  }
+  // Until tables have set up there is not enough out for a shop window.
+  const few = !searching && phase !== "past" ? shopWindow(show.id, new Date().toISOString().slice(0, 10), FIRST_CARDS) : null;
+  let found = few?.entries.length === FIRST_CARDS ? { ...few, total: countShowSearch(show.id) } : load((wanted - 1) * PAGE_SIZE);
   // Exact answers always win. Only a search that finds nothing is read again for a slip of the thumb.
   const meant = q && !literal && found.total === 0 ? meantAtShow(show.id, q) : null;
   if (meant?.found) {
@@ -151,10 +149,11 @@ export default async function ShowPage({ params, searchParams }: Props) {
   if (phase === "live") sweepBreaksLater(show.id);
   if (phase === "upcoming") sweepWorthLater(show.id);
   sweepMissingLater();
+  sweepPastShowsLater();
 
   // The best next thing for this person, and what the other ways into the show hold for them.
   const next = searching ? null : whatNow(show, user?.id ?? null, { hasTaste: likes, called, doors });
-  const ways = next ? waysIn({ base, slug: show.slug, phase, has: next.has, hasTaste: likes, called: called.length, left: doors?.left ?? null, lots: lotsHere, registered: Boolean(registration), night: nightLine(show, user?.id ?? null), copies: user && lastLook(user.id, show.id), selling: user && sellNote(user.id, show.id), hunt: user && phase !== "past" ? huntNote(user.id, show.id) : null }) : [];
+  const ways = next ? waysIn({ base, slug: show.slug, phase, closed: doors?.state !== "closed" ? null : doors.day < show.ends_on ? "today" : "over", has: next.has, hasTaste: likes, called: called.length, left: doors?.left ?? null, lots: lotsHere, registered: Boolean(registration), night: nightLine(show, user?.id ?? null), copies: user && lastLook(user.id, show.id), selling: user && sellNote(user.id, show.id), hunt: user && phase !== "past" ? huntNote(user.id, show.id) : null }) : [];
   if (next && isOrganizer) ways.push(...organizerWays(base));
 
   // The vendors with something for this person come first in the list, which is long at a big show.

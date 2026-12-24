@@ -5,7 +5,7 @@
 //   That is worked out when it is read, so nothing has to run for it. sweepBreaks only writes it down and tells people.
 // - Vendors see numbers. A name only of people they have an agreement with: a confirmed hold, a loop or a lot that meets at their table.
 import { aboutTime, forecast, joinNames, MAX_AWAY, MAX_AWAYS_DAY, MAX_AWAY_DAY, MAX_STAND_IN, OVERDUE_MIN, AWAY_CHOICES, plainTime, type AwayTap, type Due, type Forecast } from "@/lib/away";
-import { getDb } from "@/lib/db";
+import { getDb, kept } from "@/lib/db";
 import { isNoBooth } from "@/lib/floormap";
 import { showPhase, showToday, type Clock } from "@/lib/format";
 import { spanText } from "@/lib/hours";
@@ -62,9 +62,8 @@ const running = (row: BreakRow, at: number) => row.ended_at === null && at >= Da
 export function breaksAt(show: Dated, at: Clock = new Date()): Map<number, BoothBreak> {
   const out = new Map<number, BoothBreak>();
   if (showPhase(show, at) !== "live") return out;
-  const rows = getDb()
-    .prepare("SELECT b.* FROM show_vendors sv JOIN booth_breaks b ON b.show_vendor_id = sv.id WHERE sv.show_id = ? AND sv.removed_at = '' AND (b.ended_at IS NULL OR b.demo = 1) ORDER BY b.demo DESC, b.id")
-    .all(show.id) as BreakRow[];
+  const rows = kept<BreakRow>(
+    "SELECT b.* FROM show_vendors sv JOIN booth_breaks b ON b.show_vendor_id = sv.id WHERE sv.show_id = ? AND sv.removed_at = '' AND (b.ended_at IS NULL OR b.demo = 1) ORDER BY b.demo DESC, b.id", show.id);
   if (!rows.length || doorsNow(show, at)?.state === "closed") return out;
   const now = Number.isNaN(ms(at)) ? Date.now() : ms(at);
   for (const row of rows.map((r) => real(r, show, now))) if (running(row, now)) out.set(row.show_vendor_id, asBreak(row, show));

@@ -168,6 +168,9 @@ stored in the database and used until something it was made from changes
 5,000 rows when the server has slept. A visitor who opens home, the show, a case,
 a search and a card costs 7,000 to 9,000 with everything their browser asks for
 besides (17,000 when signed in), which leaves room for some 500 of those a day.
+Somebody who uses it all day costs more: about 35,000 for a dozen pages signed in and a walk that stays open for a quarter of an hour,
+about 50,000 for a vendor who works from My case. So one show day carries about 12 vendors and 100 such visitors, and rows read
+run out first, long before requests or written rows.
 The first visit after a deploy reads about 80,000, because new code does not use
 the answers of the code before it.
 For that reason always deploy with `npm run cf:deploy`: `wrangler deploy` alone,

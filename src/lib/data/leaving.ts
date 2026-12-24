@@ -63,9 +63,40 @@ export function leavingCase(showCardIds: readonly number[], vendorToo = false): 
   }
 }
 
+/** What JSON lists about a table that is going: other people's ticks, and how many hunts led past it. The next table to join gets its number. */
+export function leavingTables(showVendorIds: readonly number[]): void {
+  const db = getDb();
+  for (const id of showVendorIds) {
+    const show = (db.prepare("SELECT show_id FROM show_vendors WHERE id = ?").get(id) as { show_id: number } | undefined)?.show_id;
+    if (show === undefined) continue;
+    const without = (json: string) => JSON.stringify((JSON.parse(json) as number[]).filter((v) => v !== id));
+    for (const r of db.prepare("SELECT d.show_vendor_id AS id, d.been FROM show_vendors sv CROSS JOIN dealer_doors d ON d.show_vendor_id = sv.id WHERE sv.show_id = ? AND d.been <> '[]'").all(show) as { id: number; been: string }[]) {
+      const been = without(r.been);
+      if (been !== r.been) db.prepare("UPDATE dealer_doors SET been = ? WHERE show_vendor_id = ?").run(been, r.id);
+    }
+    for (const r of db.prepare("SELECT p.user_id, p.fixed, p.self, p.been FROM hunt_people p JOIN hunt_groups g ON g.id = p.group_id WHERE g.show_id = ?").all(show) as { user_id: number; fixed: string; self: string; been: string }[]) {
+      const [fixed, self, been] = [r.fixed, r.self, r.been].map(without);
+      if (fixed !== r.fixed || self !== r.self || been !== r.been) db.prepare("UPDATE hunt_people SET fixed = ?, self = ?, been = ? WHERE user_id = ? AND show_id = ?").run(fixed, self, been, r.user_id, show);
+    }
+    db.prepare("UPDATE kids_hunts SET led = json_remove(led, ?) WHERE show_id = ? AND json_type(led, ?) IS NOT NULL").run(`$."${id}"`, show, `$."${id}"`);
+  }
+}
+
+/** Quick lines of these cards count as taken out, so that a phone which still has one does not write on the next card with the same number. */
+function leavingQuick(cardIds: readonly number[]): void {
+  const db = getDb(), going = new Set(cardIds);
+  const tables = db.prepare("SELECT q.show_vendor_id AS id, q.lines FROM quick_tables q JOIN show_vendors sv ON sv.id = q.show_vendor_id WHERE sv.user_id IN (SELECT owner_id FROM cards WHERE id IN (SELECT value FROM json_each(?)))")
+    .all(JSON.stringify(cardIds)) as { id: number; lines: string }[];
+  for (const t of tables) {
+    const lines = JSON.stringify(Object.fromEntries(Object.entries(JSON.parse(t.lines) as Record<string, number>).map(([key, card]) => [key, going.has(Math.abs(card)) ? 0 : card])));
+    if (lines !== t.lines) db.prepare("UPDATE quick_tables SET lines = ? WHERE show_vendor_id = ?").run(lines, t.id);
+  }
+}
+
 /** These cards are about to be deleted: out of every case, and out of agreed trades their owner promised them in. */
 export function leavingCollection(cardIds: readonly number[]): void {
   const db = getDb();
+  if (cardIds.length) leavingQuick(cardIds);
   for (const ids of chunks(cleanIds(cardIds))) {
     const marks = placeholders(ids.length);
     missingLeaves(ids);

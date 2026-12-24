@@ -19,7 +19,7 @@ export async function saveLastCallAction(showId: number, showCardIds: number[]):
   } catch (e) {
     return failure(e);
   }
-  sweepLastCallLater(show.id);
+  sweepLastCallLater(show.id, true);
   revalidatePath(`/shows/${show.slug}`, "layout");
   revalidatePath(`/my-shows/${show.slug}`, "layout");
   const left = r.skipped ? ` ${r.skipped === 1 ? "One card was" : `${r.skipped} cards were`} left out: somebody has asked for ${r.skipped === 1 ? "it" : "them"} since.` : "";

@@ -96,6 +96,12 @@ export async function syncShow(slug: string): Promise<boolean> {
   }
 }
 
+/** When this phone last brought its copy up to date, with what belongs to `who`. 0: never, or some of it is not there. */
+export async function syncedAt(slug: string, who: number | null): Promise<number> {
+  const show = await readRaw(slug);
+  return show && (who === null || (await readMine(slug))?.owner === who) ? show.savedAt : 0;
+}
+
 /** Goes up whenever personal data is thrown away, so an answer that was on its way then is not stored after all. */
 let session = 0;
 

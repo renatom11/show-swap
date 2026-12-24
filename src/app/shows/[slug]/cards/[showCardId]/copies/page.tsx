@@ -28,7 +28,7 @@ export default async function CopiesPage({ params }: RouteProps<"slug" | "showCa
         <BestRound round={round} who={user?.id ?? 0} saved={user ? myLooks(user.id, show.id) : {}} stamp={at.getTime()} when={showPhase(show, at)} signIn={`/signin?next=${encodeURIComponent(`${href}/copies`)}`}
           acts={user ? { hold: holdCopyAction, goBack: goBackAction, rest: restToWalkAction } : null} />
       ) : <EmptyState title="Nothing to compare">This card has too little written on it to say which others are copies of it.</EmptyState>}
-      <AutoRefresh />
+      <AutoRefresh everyMs={60_000} />
     </div>
   );
 }

@@ -58,16 +58,21 @@ function newestEntry(): number {
 }
 
 interface Lists { ids: number[]; words: string[]; from: number[]; cards: number[]; newest: number }
-/** Stored between two starts of the server for as long as no card's text is written and none is put into a case (src/lib/db/kept.ts). */
+/**
+ * The texts of one case, stored between two starts of the server until something is written on one of its cards or another card is put in
+ * (src/lib/db/kept.ts). One list for each case: with a single one, one new card anywhere meant reading every card of every show again.
+ */
+const textsIn = (showVendorId: number) => keptWork(`texts ${showVendorId}`, [`print ${showVendorId}`], () => (getDb().prepare(
+  "SELECT t.card_id AS id, t.text AS text FROM show_cards sc JOIN card_search t ON t.card_id = sc.card_id WHERE sc.show_vendor_id = ?",
+).all(showVendorId) as { id: number; text: string }[]).map((r): [number, string] => [r.id, r.text]), { memory: false, worth: 30 });
 function build(): Shown {
-  const l = keptWork<Lists>("shown", ["card_search", "show_cards+"], listWords, { memory: false });
+  const l = listWords();
   return { ids: Int32Array.from(l.ids), words: l.words, from: Int32Array.from(l.from), cards: Int32Array.from(l.cards), newest: l.newest, late: new Map(), found: new Map(), answers: new Map(), held: 0 };
 }
 function listWords(): Lists {
   const newest = newestEntry();
-  const rows = getDb()
-    .prepare("SELECT t.card_id AS id, t.text AS text FROM card_search t WHERE EXISTS (SELECT 1 FROM show_cards sc WHERE sc.card_id = t.card_id) ORDER BY t.card_id")
-    .all() as { id: number; text: string }[];
+  const texts = new Map((getDb().prepare("SELECT id FROM show_vendors").all() as { id: number }[]).flatMap((v) => textsIn(v.id)));
+  const rows = [...texts].map(([id, text]) => ({ id, text })).sort((a, b) => a.id - b.id);
   const byWord = new Map<string, number[]>();
   rows.forEach((r, i) => {
     for (const w of r.text.split(" ")) {

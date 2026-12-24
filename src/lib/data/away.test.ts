@@ -424,4 +424,16 @@ describe("walks", () => {
     expect(due() > before).toBe(true);
     expect(Date.parse(due())).toBeGreaterThanOrEqual(T("13:45").getTime());
   });
+  it("and writes nothing when the walk is only opened again", () => {
+    setWalkHere(fan.id, show.id, "");
+    const db = getDb();
+    db.exec("CREATE TEMP TABLE writes (n); CREATE TEMP TRIGGER w1 AFTER INSERT ON walk_dues BEGIN INSERT INTO writes VALUES (1); END; CREATE TEMP TRIGGER w2 AFTER DELETE ON walk_dues BEGIN INSERT INTO writes VALUES (1); END; CREATE TEMP TRIGGER w3 AFTER UPDATE ON walk_dues BEGIN INSERT INTO writes VALUES (1); END");
+    const written = () => (db.prepare("SELECT COUNT(*) AS n FROM writes").get() as { n: number }).n;
+    rememberWalk(fan.id, show.id);
+    rememberWalk(fan.id, show.id);
+    expect(written()).toBe(0);
+    tap({ op: "away", minutes: 45 });
+    rememberWalk(fan.id, show.id);
+    expect(written()).toBeGreaterThan(0);
+  });
 });

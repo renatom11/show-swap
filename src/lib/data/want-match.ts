@@ -1,6 +1,6 @@
 // Matching wants against cards in memory, both ways round: one vendor's new cards against everyone's wants, and one
 // person's wants against every card on show. Kept apart from wants.ts so case.ts can import it without a cycle.
-import { getDb } from "@/lib/db";
+import { getDb, kept } from "@/lib/db";
 import { cardTitle, showPhase, type Clock } from "@/lib/format";
 import type { Card, CardLocation, Intent, Show, Want } from "@/lib/types";
 import { searchNeedles } from "@/lib/search/match";
@@ -115,9 +115,7 @@ export function meantBy(wants: readonly Pick<WantCriteria, "query">[]): { sql: s
 
 /** Everyone else's active wants that count at this show. */
 export function activeWantsFor(vendorId: number, showId: number): Want[] {
-  return getDb()
-    .prepare("SELECT * FROM wants WHERE paused = 0 AND user_id <> ? AND (show_id IS NULL OR show_id = ?) ORDER BY id")
-    .all(vendorId, showId) as Want[];
+  return kept<Want>("SELECT * FROM wants WHERE paused = 0 AND (show_id IS NULL OR show_id = ?) ORDER BY id", showId).filter((w) => w.user_id !== vendorId);
 }
 
 /** One batch of cards gives a want this many alerts of its own; the rest are counted in one more. */

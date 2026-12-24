@@ -29,7 +29,7 @@ export default async function LotsPage({ params }: Props) {
   const user = await getCurrentUser();
   const lots = showLots(show.id);
   const mine = new Map((user ? mySplits(user.id, show.id) : []).map((s) => [s.lot_id, s]));
-  if (showPhase(show) !== "past") sweepLotsLater(show.id);
+  if (showPhase(show) !== "past") sweepLotsLater(show.id, true);
   return (
     <div className="page max-w-4xl!">
       <p className="mb-1"><Link href={base} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4"><span aria-hidden="true" className="mr-1.5">←</span>{show.name}</Link></p>

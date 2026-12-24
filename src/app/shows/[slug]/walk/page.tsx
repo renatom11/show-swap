@@ -183,7 +183,7 @@ export default async function WalkPage({ params }: Props) {
       {eyes && <LookerSwitch showId={show.id} on={eyes.on} />}
       <RememberWalk showId={show.id} cards={stops.flatMap((s) => s.items.map((i) => i.key)).sort().join()} route={stops.map((s) => `${s.show_vendor_id}${s.away ? `-${s.away.until}` : ""}`).join()} />
       {current && live && <ScrollToStop stop={current.show_vendor_id} />}
-      <AutoRefresh everyMs={15_000} />
+      <AutoRefresh everyMs={60_000} />
     </div>
   );
 }

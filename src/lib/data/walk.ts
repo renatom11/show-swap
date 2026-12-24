@@ -877,13 +877,21 @@ const SOME_WAY = 30;
 /** About when this walk gets to each booth, for the vendors to know how many are coming (./away). `left`: when the person set off, `at`: now. */
 function writeDues(userId: number, walk: Walk, showId: number, show: Show, left: Date, at: Date = left): void {
   const db = getDb();
-  db.prepare("DELETE FROM walk_dues WHERE user_id = ? AND show_vendor_id IN (SELECT id FROM show_vendors WHERE show_id = ?)").run(userId, showId);
-  const add = db.prepare("INSERT INTO walk_dues (user_id, show_vendor_id, left_at, due_at) VALUES (?, ?, ?, ?)");
+  const had = new Map((db.prepare("SELECT d.show_vendor_id AS id, d.left_at, d.due_at FROM walk_dues d JOIN show_vendors sv ON sv.id = d.show_vendor_id WHERE d.user_id = ? AND sv.show_id = ?")
+    .all(userId, showId) as { id: number; left_at: string; due_at: string }[]).map((d) => [d.id, `${d.left_at} ${d.due_at}`]));
+  const put = db.prepare("INSERT INTO walk_dues (user_id, show_vendor_id, left_at, due_at) VALUES (?, ?, ?, ?) ON CONFLICT (user_id, show_vendor_id) DO UPDATE SET left_at = excluded.left_at, due_at = excluded.due_at");
   const from = minuteAt(show, left);
   const due = (minute: number) => left.getTime() + (minute - from) * 60_000;
   const ahead = walk.stops.filter((s) => !s.skipped).map((s) => ({ id: s.show_vendor_id, squares: s.on_map ? Math.max(0, s.path.length - 1) : SOME_WAY, from: s.not_before }));
   const times = arrivals(ahead, from);
-  for (const { id, minute } of times) add.run(userId, id, left.toISOString(), new Date(due(minute)).toISOString());
+  const [set, none] = [left.toISOString(), db.prepare("DELETE FROM walk_dues WHERE user_id = ? AND show_vendor_id = ?")];
+  // The walk is opened again and again, and mostly nothing about it has changed: only what has is written.
+  for (const { id, minute } of times) {
+    const to = new Date(due(minute)).toISOString();
+    if (had.get(id) !== `${set} ${to}`) put.run(userId, id, set, to);
+    had.delete(id);
+  }
+  for (const id of had.keys()) none.run(userId, id);
   const booths = new Map(walk.stops.map((s) => [s.show_vendor_id, s.booth]));
   noteRoute(showId, userId, walk.here, times.map((t) => ({ booths: booths.get(t.id)!, at: due(t.minute) })), at.getTime());
 }

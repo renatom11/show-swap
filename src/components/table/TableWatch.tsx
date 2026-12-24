@@ -4,13 +4,14 @@ import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { poll } from "@/lib/poll";
 
+/** While two people talk over the list. */
 const ASK_EVERY = 4_000;
 
 /**
  * Asks for the version of a list every few seconds and re-renders the page only when it is not the one on screen. Works the
  * same on every phone signed in to the account, so a helper behind the table sees what the owner sees.
  */
-export function TableWatch({ href, version }: { href: string; version: string }) {
+export function TableWatch({ href, version, everyMs = ASK_EVERY }: { href: string; version: string; everyMs?: number }) {
   const router = useRouter();
   useEffect(() => {
     let stop = false;
@@ -19,8 +20,8 @@ export function TableWatch({ href, version }: { href: string; version: string })
       const { v } = (await r.json()) as { v: string };
       if (!stop && r.ok && v !== version) router.refresh();
       return r.ok;
-    }, ASK_EVERY);
+    }, everyMs);
     return () => { stop = true; end(); };
-  }, [href, version, router]);
+  }, [href, version, everyMs, router]);
   return null;
 }

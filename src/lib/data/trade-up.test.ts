@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { showToday } from "@/lib/format";
 import { getDb } from "@/lib/db";
 import type { User } from "@/lib/types";
 import {
   acceptTrade, addCardsToCase, blockPerson, claimDeal, completeTrade, confirmReservation, counterTrade, createCard, createShow, createWant, dealCards, declineTrade, deleteCard, getShow, getTradeUp, keepTradeUp, listTrades, makeLot,
-  proposeTrade, refusedTradeUp, registerForShow, removeFromCase, requestReservation, saveBuying, setBuyingFull, setLocation, setQuiet, setStatus, startTradeUp, stopTradeUp, sweepTradeUps, todayIso, tradeUpDream, tradeUpDreams, tradedUp, unavailableCollectionCards, updateCard,
+  proposeTrade, refusedTradeUp, registerForShow, removeFromCase, requestReservation, saveBuying, setBuyingFull, setLocation, setQuiet, setStatus, startTradeUp, stopTradeUp, sweepTradeUps, tradeUpDream, tradeUpDreams, tradedUp, unavailableCollectionCards, updateCard,
 } from ".";
 import { freshDb, makeUser } from "./testkit";
 
@@ -27,7 +28,7 @@ const row = () => getDb().prepare("SELECT plan, updated_at FROM trade_ups WHERE 
 beforeEach(() => {
   freshDb();
   org = makeUser("Org"); vault = makeUser("Vault"); slab = makeUser("Slab"); fan = makeUser("Casey"); other = makeUser("Other");
-  show = createShow(org.id, { name: "Hall", starts_on: todayIso() }).id;
+  show = createShow(org.id, { name: "Hall", starts_on: showToday(null) }).id;
   registerForShow(vault.id, show, "A1"); registerForShow(slab.id, show, "B1");
   umbreon = card(fan, "Umbreon", 100); gengar = card(fan, "Gengar", 90);
   lugia = inCase(vault, card(vault, "Lugia", 105)); charizard = inCase(slab, card(slab, "Charizard", 110));

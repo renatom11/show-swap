@@ -44,7 +44,7 @@ export default async function LotDetailPage({ params }: Props) {
   const ids = lot.cards.flatMap((c) => c.entry?.id ?? []);
   const values = marketValues(ids);
   refreshPricesLater(ids);
-  if (!past) sweepLotsLater(show.id);
+  if (!past) sweepLotsLater(show.id, true);
   const standing = lot.status === "standing";
   // Until the vendor bundles it, a lot is cards in several places.
   const pull = user && i_am_vendor && standing ? pullAt(user.id, show.id, lot.cards.flatMap((c) => c.show_card_id ?? [])) : null;
