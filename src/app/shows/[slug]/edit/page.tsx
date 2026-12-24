@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "@/components/Link";
 import { notFound } from "next/navigation";
 import { Button, EmptyState, PageHeader, Panel } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
@@ -50,10 +51,11 @@ export default async function EditShowPage({ params }: Props) {
       <Panel title="Invite vendors" className="mt-6">
         <p className="mb-4 text-muted">A short message with the link that signs a vendor up for this show. Paste it into a text, an email or your vendor group.</p>
         <InviteVendors show={show} />
+        <p className="mt-4 text-muted">Not sure whom to ask? <Link href={`/shows/${show.slug}/edit/missing`} className="font-bold text-ink underline underline-offset-4">What this hall is missing</Link> names vendors who could fill the gaps.</p>
         {dealing !== null && <p className="mt-4 text-muted">{dealing} vendors deal with each other before the doors open.</p>}
       </Panel>
       <Panel title="What people ask for" className="mt-6">
-        <p className="mb-4 text-muted">Every card search at your show: what the room is after, what no case has, and which vendors could fill the gap next time. And where the crowd goes: the rows it misses and the aisles that jam.</p>
+        <p className="mb-4 text-muted">Every card search at your show: what the room is after and what no case has. And where the crowd goes: the rows it misses and the aisles that jam.</p>
         <Button href={`/shows/${show.slug}/edit/asks`} variant="secondary">See what people ask for</Button>
       </Panel>
       <Panel title="Cards just to see" className="mt-6">

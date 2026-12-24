@@ -4,7 +4,8 @@ import { BlockPerson } from "@/components/Report";
 import { ROUTES } from "@/components/routes";
 import { Button, buttonClass, Input, PageHeader, Panel, SubmitButton } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { countWaiting, isDemoAccount, isOwner, listBlocked, pauseOf, showsLeftBehind } from "@/lib/data";
+import { countWaiting, invitesOff, isDemoAccount, isOwner, listBlocked, listMyShows, pauseOf, showsLeftBehind } from "@/lib/data";
+import { setInvitesAction } from "../my-shows/invite-actions";
 import { deleteAccountAction, signOutAction } from "./actions";
 import { ProfileForm } from "./ProfileForm";
 
@@ -15,6 +16,7 @@ export default async function AccountPage() {
   const pause = pauseOf(user.id);
   const waiting = isOwner(user.id) ? countWaiting(user.id) : null;
   const blocked = listBlocked(user.id);
+  const noInvites = invitesOff(user.id);
   const left = showsLeftBehind(user.id);
   return (
     <div className="page-narrow">
@@ -51,6 +53,14 @@ export default async function AccountPage() {
           <p className="mb-4 text-muted">Every card on your list as a CSV file, with what you wrote about it. A spreadsheet opens it, and ShowSwap’s own import reads it, for example into a new account. Importing it into this account can add cards a second time.</p>
           <a href={ROUTES.myCardsCsv} download className={buttonClass({ variant: "secondary" })}>Download my cards</a>
         </Panel>
+        {(noInvites || listMyShows(user.id).length > 0) && (
+          <div id="invitations" className="scroll-mt-20"><Panel title="Invitations to shows">
+            <p className="mb-4 text-muted">{noInvites ? "They are off. No organizer can invite you to a show." : "When people want the kind of cards you showed at one show, the organizer of another can invite you to it. That happens at most a few times a month."}</p>
+            <ActionForm action={setInvitesAction.bind(null, noInvites)}>
+              <SubmitButton variant="secondary" pendingLabel="One moment…">{noInvites ? "Allow invitations" : "Stop all invitations"}</SubmitButton>
+            </ActionForm>
+          </Panel></div>
+        )}
         {blocked.length > 0 && (
           <Panel title="People you blocked">
             <ul className="divide-y divide-line">

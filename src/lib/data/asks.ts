@@ -23,7 +23,7 @@ import { isAtTable, isThere, listedById, openCases, type Listed } from "./sheets
 import { shownWith } from "./shown";
 import { caseMatcher, wantMatcher, type WantCriteria } from "./want-match";
 import { createWant, isVagueWant, setWantPaused, wantedCounts } from "./wants";
-import { assertActive, pauseOf } from "./standing";
+import { assertActive, closedTo, pauseOf } from "./standing";
 import { appSecret } from "./secrets";
 
 /** A search is shown to nobody until this many different people have made it. */
@@ -496,6 +496,17 @@ export function unansweredKinds(show: Show, at: Clock = new Date()): Unanswered[
     .sort((a, b) => (b.today || b.people) - (a.today || a.people) || b.people - a.people || a.kind.localeCompare(b.kind));
 }
 
+/**
+ * Each of those questions with who asked it, as visit hashes: for ./hall-gaps, which counts them by kind. For the data layer only. After the
+ * show a card that was sold was there all the same, and whoever found it at the time did not miss it. `readerId`: what they noted at their own table is left out.
+ */
+export function unansweredAt(show: Show, readerId: number, at: Clock = new Date()): Pick<Question, "key" | "label" | "category" | "askers">[] {
+  const past = showPhase(show, at) === "past";
+  const here = asking(caseMatcher(listedById(show.id).filter((l) => (past ? l.location !== "off_site" : isAtTable(l)))));
+  const rows = loadRows(show.id, tableAsker(readerId, show.id), keptRows(show.id));
+  return questionsOf(show, past ? rows.filter((r) => !r.found) : rows, at).filter((g) => !here(g.key).length);
+}
+
 export interface Wished extends AskCount { /** Also a search. */ key: string; category: string }
 /** The questions themselves, for a vendor at the show: "Do you have any of these?" */
 export function wishedHere(userId: number, show: Show, at: Clock = new Date()): Wished[] {
@@ -596,8 +607,8 @@ function add(t: AskTally | undefined, r: AskRow): void {
   t.found += r.found;
 }
 
-/** What the room asked for and how much of it was there. The show's organizer only. */
-export function organizerAsks(userId: number, showId: number, at: Clock = new Date()): OrganizerAsks {
+/** What the room asked for and how much of it was there. The show's organizer only. `withRecruits`: false where nobody reads them, for they take many rows. */
+export function organizerAsks(userId: number, showId: number, at: Clock = new Date(), withRecruits = true): OrganizerAsks {
   const show = getShow(showId);
   if (!show) throw new NotFoundError("Show not found");
   if (show.organizer_id !== userId) throw new NotAllowedError("Only the organizer can see what the room asks for");
@@ -619,7 +630,7 @@ export function organizerAsks(userId: number, showId: number, at: Clock = new Da
     categories: [...byCategory].sort(([a, x], [b, y]) => Number(!a) - Number(!b) || y.asked - x.asked || x.label.localeCompare(y.label)).map(([, t]) => t),
     times: tallyTimes(show, rows, at),
     missing: missing.map((g) => ({ ...countOf(g.label, g.askers, g.today, g.also), category: g.category })),
-    recruits: missing.length ? recruits(show, missing, at) : [],
+    recruits: withRecruits && missing.length ? recruits(show, missing, at) : [],
   };
 }
 
@@ -628,8 +639,9 @@ const RECRUIT_CARDS = 20_000;
 function recruits(show: Show, missing: Question[], at: Clock): OrganizerAsks["recruits"] {
   const since = new Date(Date.parse(showToday(show.timezone, at)) - RECRUIT_DAYS * DAY_MS).toISOString().slice(0, 10);
   const db = getDb();
-  const others = db.prepare("SELECT id FROM shows WHERE id <> ? AND ends_on >= ? ORDER BY starts_on DESC, id").all(show.id, since) as { id: number }[];
+  const others = db.prepare("SELECT id FROM shows WHERE id <> ? AND ends_on >= ? AND removed_at = '' ORDER BY starts_on DESC, id").all(show.id, since) as { id: number }[];
   const here = new Set((db.prepare("SELECT user_id FROM show_vendors WHERE show_id = ?").all(show.id) as { user_id: number }[]).map((r) => r.user_id));
+  for (const id of closedTo(show.organizer_id)) here.add(id);
   const cards: Listed[] = [];
   for (const s of others) {
     if (cards.length >= RECRUIT_CARDS) break;

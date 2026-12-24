@@ -82,4 +82,6 @@ export { beforeDoors, type Before, type Welcome } from "./before-state";
 export * from "./knock";
 export { BoothTakenError, MAX_QUICK, assertBoothFree, boothHolder, openQuickTable, quickView, saveQuick, saveQuickBuying, setPartial, type QuickLine, type QuickResult, type QuickView } from "./quick";
 export { sweepPastShows } from "./after-show";
+export { hallGaps, type HallGaps } from "./hall-gaps";
+export { MAX_INVITES, NO_AGAIN_DAYS, acceptInvite, declineInvite, inviteFor, inviteVendor, invitesOff, setInvites, whoToInvite, type Invited, type Invitee } from "./invites";
 export { kidsHunt, kidsHuntsPast, kidsState, kindTables, setKidsLine, type KidsState } from "./kids";

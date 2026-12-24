@@ -67,6 +67,8 @@ may("a page that is read, and says whose turn a table is now", "hunt:getHunt", "
 may("a plan nobody else ever sees; the one tap that sends a trade is guarded", "trade-up:startTradeUp", "trade-up:keepTradeUp", "trade-up:refusedTradeUp", "trade-up:stopTradeUp", "trade-up:sweepTradeUps");
 may("a number for a vendor: no account is asked for, or known", "kids:kidsHunt");
 may("the ticks on a vendor's own round, which only their own table sees", "before:beenBefore");
+may("an organizer's own page is read, and the hall is counted on the way", "hall-gaps:hallGaps", "hall-gaps:gapsAt", "invites:whoToInvite");
+may("says no to an invitation, or to all of them; and what ./ending and time do with them", "invites:declineInvite", "invites:setInvites", "invites-end:endInvites", "invites:sweepInvites", "hall-gaps:sweepHallGaps");
 may("called by ./walk, ./hunt and ./ending after their own check, or tidies up after a show", "hunt-share:huntWalked", "hunt-share:unshareWant", "hunt-share:takeOutOfHunt", "hunt-share:partHunts", "hunt-share:sweepHunts");
 
 // secrets: the site's own random keys.

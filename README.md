@@ -63,7 +63,7 @@ To put a shareable demo on Cloudflare, see [DEPLOY.md](DEPLOY.md).
 ## Words on the screen
 
 - A `reservation` in the code is a **hold** everywhere a person reads it. `off_site` is "Not at the show" for visitors and "Home" on a vendor's buttons
-- One word for one thing: **My table** (`/my-shows`, everything about having a table), **My case** (`/my-shows/<slug>`), **My walk**, **Sell my cards**, **Trade up**, **Before the doors** (`before`, a vendor's round of other tables), **Your table in three minutes** (`quick`, the short way to a case), **Slips for tables** (`slips`), **Cards you may like** (`warm-up`), **Cards just to see** (stamps, `trail`), **Kids’ hunt** (`kids`), **Share a lot**, **Three-way trades** (`loops`), **Hunt together** (`together`; the people in it are "friends", never a "team" or a "party"), **The ones that got away** (`got-away`; a card there is "not marked sold", never "still there"), **missing cards** (never "holes"), **What visitors see**, **What people ask for**, **What I buy**. People at a show are visitors and vendors; nobody is "vending" or an "attendee"
+- One word for one thing: **My table** (`/my-shows`, everything about having a table), **My case** (`/my-shows/<slug>`), **My walk**, **Sell my cards**, **Trade up**, **Before the doors** (`before`, a vendor's round of other tables), **Your table in three minutes** (`quick`, the short way to a case), **Slips for tables** (`slips`), **What this hall is missing** (`edit/missing`; an organizer "invites" a vendor, who says "Sign me up" or "No thanks"), **Cards you may like** (`warm-up`), **Cards just to see** (stamps, `trail`), **Kids’ hunt** (`kids`), **Share a lot**, **Three-way trades** (`loops`), **Hunt together** (`together`; the people in it are "friends", never a "team" or a "party"), **The ones that got away** (`got-away`; a card there is "not marked sold", never "still there"), **missing cards** (never "holes"), **What visitors see**, **What people ask for**, **What I buy**. People at a show are visitors and vendors; nobody is "vending" or an "attendee"
 - Everything that is not the next step is in one folded list per page (`src/components/WayList.tsx`), grouped by what people want to do: "Find cards", "Sell or trade mine", "Around the hall", "At my table". Never by feature
 - A red mark is for something waiting: hold requests on "My table", unread messages on "Inbox", a plain dot on the bell. Numbers elsewhere are said in words or in grey
 - Links use `src/components/Link.tsx`, not `next/link`: it does not fetch ahead, which on pages drawn per person costs a request per row and saves nothing
@@ -81,7 +81,8 @@ done" marks the vendor's cards traded. There is no money field: any difference i
 Searches at a show are counted by person (`src/lib/data/asks.ts`): the browser reports a search once its results have been
 on screen (`AskBeacon`, `POST /api/asks`), so searching never waits for it. Vendors see at `/my-shows/<slug>/asks` what
 nobody has, next to what they own; the organizer sees the totals at `/shows/<slug>/edit/asks`. No account is stored with a
-search, nobody sees one until `MIN_ASKERS` (3) different people made it, and all of it goes 60 days after the show.
+search, nobody sees one until `MIN_ASKERS` (3) different people made it, and all of it goes 60 days after the show. What stays
+is which kinds of card were missing, in steps and without words (see "What this hall is missing").
 
 ## Bring it, and the packing list
 
@@ -162,6 +163,24 @@ For the first shows, where a few tables of many are on ShowSwap (`src/lib/tables
   at a booth: the site owner takes a false table down from its report.
 - **`show_vendors.partial`**: the case lists only some of the cards. Set by the first quick card in an empty case, changed under "Booth
   details". Search, the vendor page, the map, alerts and the pocket show say so.
+
+## What this hall is missing
+
+For the organizer (`/shows/<slug>/edit/missing`, `src/lib/data/hall-gaps.ts`, `src/lib/data/invites.ts`, words in `src/lib/hall-gaps`): up to three
+kinds of card that people want and no table has listed, and vendors who could be asked. After the show, what people did not find.
+
+- **What counts**: want lists and sets of people who said they are coming, searches at this show, and searches at the organizer's show before it. The
+  crowds may be the same people, so they are never added up. Always a kind (`src/lib/sell/kinds.ts`), graded or not when most people say so. Never a
+  card, a search or a want.
+- **Nobody can be read out of it**: at least 3 people with some history (`small-groups.ts`), not the organizer, in steps of 3, 5, 10, 15, 20 and so on. The count is
+  stored in `hall_gaps` and made again after 20 hours at the earliest, so an account made in between shows nothing. After the show it is made once more
+  (`sweepPastShows` does it when nobody looks) and kept, because the searches themselves are deleted.
+- **What it cannot stop**: an organizer with two accounts made days ahead who say they are coming learns that one more person wants a *kind* of card. And
+  searches made signed out can push a number up, as in the ask log.
+- **Vendors** are found by kind alone: three or more such cards in a case at a show that has begun, in the last year, not "Home" and not a personal collection.
+- **Invitations**: one tap for each, never by themselves. One for a show and vendor, 10 for a show, 20 a month for an organizer, and a vendor gets at most 5 a month. "No thanks" ends
+  it, and that organizer cannot ask again for 90 days. None from a paused or a new account, or across a block. "Stop all invitations" is under Account. The
+  organizer is not told of a block or that switch: it goes on saying "Invited".
 
 ## Before the doors
 

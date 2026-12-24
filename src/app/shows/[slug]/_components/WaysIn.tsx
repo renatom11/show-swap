@@ -79,6 +79,7 @@ export function organizerWays(base: string): Way[] {
     { title: "Edit the details", note: "Dates, door times, place", href: `${base}/edit`, icon: BoxIcon },
     { title: "Lay out the floor map", note: "Booths, aisles, entrance", href: `${base}/edit/map`, icon: MapIcon },
     { title: "What people ask for", note: "Searches at your show", href: `${base}/edit/asks`, icon: AskIcon },
+    { title: "What this hall is missing", note: "And vendors to invite", href: `${base}/edit/missing`, icon: PeopleIcon },
     { title: "Print an entrance sign", note: "With a code to scan", href: `${base}/sign`, icon: SignIcon },
     { title: "Slips for tables", note: "For the ones that are not on ShowSwap yet", href: `${base}/slips`, icon: BoothIcon },
     { title: "Picture to post", note: "The hall as it fills up", href: `${base}/post`, icon: PostIcon },

@@ -5,6 +5,7 @@ import { plural } from "@/components/format";
 import { Button, EmptyState, PageHeader, Panel, Stat } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { ASKS_KEPT_DAYS, MIN_ASKERS, getShowBySlug, organizerAsks, whereTheCrowdGoes, type AskTally } from "@/lib/data";
+import { showPhase } from "@/lib/format";
 import { CrowdGoes } from "./CrowdGoes";
 import { CategoryBars, Legend, TimeColumns } from "./charts";
 
@@ -42,8 +43,9 @@ export default async function ShowAsksPage({ params }: Props) {
       </div>
     );
   }
-  const a = organizerAsks(user.id, show.id);
-  const past = a.phase === "past";
+  // Before the show the vendors are under "What this hall is missing", where they can be invited.
+  const past = showPhase(show) === "past";
+  const a = organizerAsks(user.id, show.id, undefined, past);
   const crowd = a.phase === "upcoming" ? null : whereTheCrowdGoes(user.id, show.id);
   const worst = gap(a.categories);
   return (
@@ -64,7 +66,7 @@ export default async function ShowAsksPage({ params }: Props) {
 
           {a.recruits.length > 0 && (
             <Panel title="Vendors who could fill the gaps" padded={false}>
-              <p className="border-b border-line px-4 py-3 text-muted">They aren’t signed up for this show. Their cases at other shows hold cards people looked for here in vain.</p>
+              <p className="border-b border-line px-4 py-3 text-muted">They weren’t signed up for this show. Their cases at other shows hold cards people looked for here in vain.</p>
               <ul className="divide-y divide-line">
                 {a.recruits.map((r) => (
                   <li key={r.show_vendor_id} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 p-4">
@@ -79,6 +81,8 @@ export default async function ShowAsksPage({ params }: Props) {
               </ul>
             </Panel>
           )}
+
+          <p><Link href={`${base}/edit/missing`} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">{past ? "What this hall was missing, by kind of card" : "What this hall is missing, and vendors to invite"}</Link></p>
 
           <Panel title="By category">
             {worst && <p className="mb-4 max-w-2xl"><b>{worst.label} is the biggest gap.</b> {worst.found === 0 ? `None of ${plural(worst.asked, "question")}` : `Only ${worst.found} of ${plural(worst.asked, "question")}`} found a card.</p>}
@@ -107,7 +111,7 @@ export default async function ShowAsksPage({ params }: Props) {
             )}
           </Panel>
           <p className="text-sm text-muted">
-            A question is one person looking for one card, however often they search. A search is listed only after {MIN_ASKERS} different people have made it. Vendors’ own searches don’t count. All of it is deleted {ASKS_KEPT_DAYS} days after the show ends.
+            A question is one person looking for one card, however often they search. A search is listed only after {MIN_ASKERS} different people have made it. Vendors’ own searches don’t count. The searches are deleted {ASKS_KEPT_DAYS} days after the show ends. What stays is which kinds of card were missing, in round numbers.
           </p>
         </div>
       )}

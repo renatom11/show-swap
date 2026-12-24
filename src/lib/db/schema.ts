@@ -1312,6 +1312,32 @@ CREATE TABLE IF NOT EXISTS kids_hunts (
   day     TEXT NOT NULL,                       -- the first day of the show it counts for
   led     TEXT NOT NULL DEFAULT '{}'           -- JSON: show_vendors id -> how many
 );
+-- "What this hall is missing" (src/lib/data/hall-gaps.ts): what the organizer reads, counted at most once a day. By kind of card and in
+-- steps, never a name, a search or a want.
+CREATE TABLE IF NOT EXISTS hall_gaps (
+  show_id INTEGER PRIMARY KEY REFERENCES shows(id) ON DELETE CASCADE,
+  made_at TEXT NOT NULL,
+  final   INTEGER NOT NULL DEFAULT 0,          -- 1: counted after the show, and never again
+  gaps    TEXT NOT NULL                        -- JSON: Counted in src/lib/data/hall-gaps.ts
+);
+-- An organizer asks a vendor to come (src/lib/data/invites.ts). One for each show and vendor, whatever became of it.
+CREATE TABLE IF NOT EXISTS show_invites (
+  show_id      INTEGER NOT NULL REFERENCES shows(id) ON DELETE CASCADE,
+  vendor_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  organizer_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  why          TEXT NOT NULL,                  -- JSON: Why in src/lib/hall-gaps/words.ts
+  status       TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','no','joined','ended')),  -- ended: a block, or no invitations at all. The organizer is not told
+  made_at      TEXT NOT NULL,
+  answered_at  TEXT NOT NULL DEFAULT '',
+  PRIMARY KEY (show_id, vendor_id)
+);
+CREATE INDEX IF NOT EXISTS show_invites_vendor ON show_invites(vendor_id, made_at);
+CREATE INDEX IF NOT EXISTS show_invites_organizer ON show_invites(organizer_id, made_at);
+-- Vendors who want no invitations from anybody.
+CREATE TABLE IF NOT EXISTS invite_optouts (
+  user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  at      TEXT NOT NULL
+);
 `;
 
 /** The tables whose writes are marked. An answer made from another one is only kept in memory. */

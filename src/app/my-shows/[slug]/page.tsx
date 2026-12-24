@@ -9,7 +9,7 @@ import { PocketKeeper } from "@/components/pocket/PocketKeeper";
 import { TableWatch } from "@/components/table/TableWatch";
 import { Button, EmptyState, Notice, Panel, SubmitButton, Textarea } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { kidsHuntsPast, beforeDoors, caseDemand, caseLots, countMyCards, getCase, isPocketable, listBlocked, listVendors, lotTags, caseValues, getRegistration, getShowBySlug, getShowMap, myAway, myBoxes, readMissing, sawMissing } from "@/lib/data";
+import { NO_AGAIN_DAYS, kidsHuntsPast, beforeDoors, caseDemand, caseLots, countMyCards, getCase, inviteFor, isPocketable, listBlocked, listVendors, lotTags, caseValues, getRegistration, getShowBySlug, getShowMap, myAway, myBoxes, readMissing, sawMissing } from "@/lib/data";
 import { boothIndex, isNoBooth, matchBooths } from "@/lib/floormap";
 import { formatDateRange, showPhase } from "@/lib/format";
 import { offlineEnabled } from "@/lib/pocket/worker";
@@ -21,6 +21,7 @@ import { ActionForm } from "../../cards/_components/ActionForm";
 import { toId, type RouteProps } from "../../cards/_lib/options";
 import { BoothField } from "../_components/BoothField";
 import { MoreTools, NowList, ToolRow } from "../_components/CaseTop";
+import { Invitation } from "../_components/Invitation";
 import { JoinForm } from "../_components/JoinForm";
 import { NO_HOLDS } from "../_lib/holdWords";
 import { holdsFor } from "../_lib/holds";
@@ -79,13 +80,16 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
   );
 
   if (!reg) {
+    const invite = inviteFor(user.id, show, readAt);
     return (
       <div className="page-narrow">
         {heading}
+        {first(sp.declined) && <Notice className="mb-4">You said no thanks, and that is that. The organizer can’t invite you again for {NO_AGAIN_DAYS} days.</Notice>}
+        {invite && <Invitation showId={show.id} {...invite} />}
         {phase === "past" ? (
           <EmptyState title="This show is over" action={<Button href="/my-shows">See open shows</Button>}>You were not signed up as a vendor for it.</EmptyState>
         ) : (
-          <Panel title="Your table">
+          <Panel title={invite ? "Or join with your booth number" : "Your table"}>
             <p className="mb-4 text-muted">
               You get a case on the show’s page. Next you bring your collection in and pick what comes along.
             </p>

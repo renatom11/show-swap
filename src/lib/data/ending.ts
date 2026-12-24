@@ -6,6 +6,7 @@ import { cancelEyes } from "./eyes";
 import { endEyes, type EyesRow } from "./eyes-settle";
 import { openTables } from "./handshake-shown";
 import { endTable } from "./handshake";
+import { endInvites } from "./invites-end";
 import { leaveLoop } from "./loops";
 import { dropSeeker, endSplit, lotById, type SplitRow } from "./lot-settle";
 import { leaveSplit, letGroupGo } from "./lots";
@@ -41,6 +42,8 @@ export function endOpen(userId: number, { withId, agreed }: EndOptions): void {
 
   each([userId], (id) => partNights(id, withId));
   each([userId], (id) => partHunts(id, withId));
+  // A pause only hides them (./invites).
+  if (agreed) each([userId], (id) => endInvites(id, withId));
   // Groups first: their holds cannot be released one by one.
   const splits = all<SplitRow & { host: number; mine: number }>(
     `SELECT s.*, sv.user_id AS host, EXISTS (SELECT 1 FROM lot_split_people p WHERE p.split_id = s.id AND p.user_id = @me) AS mine
