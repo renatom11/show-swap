@@ -95,11 +95,16 @@ function tablesOf(sql: string): string[] {
  * What an answer was made from. A table, or a part of one that changes less often: "show_cards+" for which cards are in which case and
  * not how they are, "cards~" and "users~" for those that were there already and what pages print of them, "case 12" for one case: which
  * cards, their status, place and what a list of them needs (src/lib/data/sheets.ts); "print 12" for which cards and everything written on
- * them, which a hold or a sale does not change; "prices 12" for the quotes of the cards that are in it. The triggers in ./schema.ts keep a mark for each (write_marks).
+ * them, which a hold or a sale does not change; "prices 12" for the quotes of the cards that are in it, "asks 12" for the holds and visits people
+ * asked for there, "ticks 12" for what its vendor ticked while packing and put on last call. The triggers in ./schema.ts keep a mark for each (write_marks).
  */
 export type Scope = string;
 const MARKED = new Set<string>(MARKED_TABLES);
-const tablesIn = (scope: Scope) => (scope.startsWith("case ") ? ["show_cards", "cards", "card_slots"] : scope.startsWith("print ") ? ["show_cards", "cards"] : scope.startsWith("prices ") ? ["card_prices", "card_price_checks"] : [scope.replace(/[+~]$/, "")]);
+const OF_A_CASE: Record<string, string[]> = {
+  case: ["show_cards", "cards", "card_slots"], print: ["show_cards", "cards"], prices: ["card_prices", "card_price_checks"], asks: ["reservations", "bring_requests"], ticks: ["pack_marks", "last_calls"],
+};
+const tablesIn = (scope: Scope) => OF_A_CASE[scope.split(" ", 1)[0]] ?? [scope.replace(/[+~]$/, "")];
+const isMarked = (scope: Scope) => scope.includes(" ") || MARKED.has(tablesIn(scope)[0]);
 
 /** From this many rows on an answer is worth one written row. The free plan allows 50 times as many rows read as written. */
 const WORTH_STORING = 300;
@@ -188,7 +193,7 @@ export function keptValue<T>(db: Db, name: string, scopes: readonly Scope[], wor
     return had.value as T;
   }
   const size = (v: T) => (typeof v === "string" ? v.length : 20 * valuesIn(v));
-  if (!w.keep || !scopes.every((s) => MARKED.has(tablesIn(s)[0]))) {
+  if (!w.keep || !scopes.every(isMarked)) {
     const value = work();
     return hold(value, "", size(value));
   }

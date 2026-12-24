@@ -167,6 +167,10 @@ describe("parts of a table", () => {
     ["case 2", SOLD, true], ["case 2", INSERT, true], ["case 2", "UPDATE cards SET name = 'x' WHERE id = 1", true],
     ["print 1", SOLD, true], ["print 1", "UPDATE cards SET notes = 'x' WHERE id = 1", false], ["print 1", INSERT, false],
     ["prices 1", "INSERT INTO card_prices (card_id, source, cents, basis, url, fetched_at) VALUES (1, 'tcgplayer', 5, '', '', '')", false], ["prices 2", "INSERT INTO card_prices (card_id, source, cents, basis, url, fetched_at) VALUES (1, 'tcgplayer', 5, '', '', '')", true],
+    ["asks 1", "INSERT INTO reservations (show_card_id, requester_id) VALUES (1, 2)", false], ["asks 2", "INSERT INTO reservations (show_card_id, requester_id) VALUES (1, 2)", true],
+    ["asks 1", "INSERT INTO bring_requests (show_card_id, user_id, created_at, updated_at) VALUES (1, 2, '', '')", false], ["asks 1", "INSERT INTO last_calls (show_card_id, day, called_at) VALUES (1, '', '')", true],
+    ["ticks 1", "INSERT INTO last_calls (show_card_id, day, called_at) VALUES (1, '', '')", false], ["ticks 1", "INSERT INTO pack_marks (show_card_id, marked_at) VALUES (1, '')", false], ["ticks 2", "INSERT INTO pack_marks (show_card_id, marked_at) VALUES (1, '')", true],
+    ["ticks 1", SOLD, true],
     ["cards~", "INSERT INTO cards (id, owner_id, name) VALUES (6, 1, 'Zubat')", true], ["cards~", "UPDATE cards SET name = 'x' WHERE id = 1", false], ["cards~", "DELETE FROM cards WHERE id = 1", false],
     ["users~", "UPDATE users SET password_hash = 'y' WHERE id = 1", true], ["users~", "UPDATE users SET name = 'y' WHERE id = 1", false],
   ])("%s, then %s: still holds = %s", (scope, write, still) => { expect(holds(scope, write)).toBe(still); });

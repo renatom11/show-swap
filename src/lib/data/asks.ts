@@ -11,7 +11,7 @@ import type { Card, CardLocation, Show, Want } from "@/lib/types";
 import { askLabel, parseAsk, withoutPoliteWords, type Ask } from "./ask-text";
 import { addCardsToCase, setLocation } from "./case";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
-import { HANDED } from "./handed";
+import { ownCardsLeft } from "./case-desk";
 import { meantAtShow } from "./meant";
 import { getRegistration } from "./vendors";
 import { getShow } from "./shows";
@@ -315,8 +315,6 @@ const countOf = (label: string, askers: Set<string>, today: Set<string>, also: s
 /** A question instead of a want, for wantMatcher and caseMatcher. */
 const asking = <C>(find: (want: WantCriteria) => C[]) => (query: string): C[] => find({ user_id: 0, query, form: "any", min_grade: null });
 
-type OwnCard = Card & { text: string };
-
 export interface HomeCard {
   card: Card;
   /** Set when the card is in this vendor's case, listed as not at the show. */
@@ -348,21 +346,13 @@ export function vendorAsks(userId: number, showId: number, at: Clock = new Date(
   if (out.people < MIN_ASKERS) return out;
   const questions = questionsOf(show, rows, at);
 
-  const db = getDb();
   const inCases = listedById(showId);
   const here = asking(caseMatcher(inCases.filter(isAtTable)));
   const sold = asking(caseMatcher(inCases.filter((c) => !isThere(c))));
   const mineInCase = new Map(inCases.filter((c) => c.owner_id === userId).map((c) => [c.card_id, c]));
-  const own = db
-    .prepare(
-      `SELECT c.*, t.text AS text FROM cards c JOIN card_search t ON t.card_id = c.id
-       WHERE c.owner_id = ? AND NOT (c.quantity <= 1 AND EXISTS (SELECT 1 FROM show_cards g WHERE g.card_id = c.id AND g.status IN ('sold','traded')))
-         AND NOT ${HANDED("c")} ORDER BY c.name COLLATE NOCASE, c.id`,
-    )
-    .all(userId) as OwnCard[];
-  const ownById = new Map(own.map((c) => [c.id, c]));
+  const own = ownCardsLeft(userId);
   const away = asking(wantMatcher(own.filter((c) => {
-    const entry = mineInCase.get(c.id);
+    const entry = mineInCase.get(c.card_id);
     return !entry || (isThere(entry) && entry.location === "off_site");
   })));
 
@@ -381,7 +371,7 @@ export function vendorAsks(userId: number, showId: number, at: Clock = new Date(
     }
     const got = away(g.key);
     if (!got.length) nobody.push(g);
-    for (const c of got) byCard.set(c.id, [...(byCard.get(c.id) ?? []), g]);
+    for (const c of got) byCard.set(c.card_id, [...(byCard.get(c.card_id) ?? []), g]);
   }
 
   // Counted per card and not per wording: three people can each ask in their own words for the one card in your binder.
@@ -392,6 +382,10 @@ export function vendorAsks(userId: number, showId: number, at: Clock = new Date(
     if (group) group.cards.push(id);
     else groups.set(same, { asks, cards: [id] });
   }
+  // Of all those cards, only the ones that answer something are printed.
+  const mineLeft = new Set(own.map((c) => c.card_id));
+  const print = [...byCard.keys(), ...[...answers.values()].flat().filter((c) => c.owner_id === userId && mineLeft.has(c.card_id)).map((c) => c.card_id)];
+  const ownById = new Map((getDb().prepare("SELECT * FROM cards WHERE id IN (SELECT value FROM json_each(?))").all(JSON.stringify([...new Set(print)])) as Card[]).map((c) => [c.id, c]));
   const waiting = phase === "past" ? {} : wantedCounts(userId, showId, [...byCard.keys()], at);
   for (const { asks, cards } of groups.values()) {
     const askers = new Set(asks.flatMap((g) => [...g.askers]));
@@ -400,7 +394,7 @@ export function vendorAsks(userId: number, showId: number, at: Clock = new Date(
     out.canAnswer.push({
       ...countOf([card.name, card.set_name].filter(Boolean).join(" "), askers, new Set(asks.flatMap((g) => [...g.today])),
         asks.filter((g) => g.askers.size >= MIN_ASKERS).sort((a, b) => b.askers.size - a.askers.size).map((g) => g.label)),
-      cards: cards.map((id) => ({ card: strip(ownById.get(id)!), show_card_id: mineInCase.get(id)?.id ?? null, waiting: waiting[id] ?? 0 })),
+      cards: cards.map((id) => ({ card: ownById.get(id)!, show_card_id: mineInCase.get(id)?.id ?? null, waiting: waiting[id] ?? 0 })),
     });
   }
   out.canAnswer.sort((a, b) => b.people - a.people || a.label.localeCompare(b.label));
@@ -415,17 +409,12 @@ export function vendorAsks(userId: number, showId: number, at: Clock = new Date(
         only: cards.length === found.length,
         cards: cards.flatMap((c) => {
           const card = ownById.get(c.card_id);
-          return card ? [{ card: strip(card), show_card_id: c.id, location: c.location }] : [];
+          return card ? [{ card, show_card_id: c.id, location: c.location }] : [];
         }),
       };
     })
     .sort((a, b) => Number(b.behind) - Number(a.behind) || b.people - a.people);
   return out;
-}
-
-function strip({ text: _text, ...card }: OwnCard): Card {
-  void _text;
-  return card;
 }
 
 /**

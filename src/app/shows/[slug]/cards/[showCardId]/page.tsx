@@ -109,7 +109,9 @@ export default async function CardPage({ params, searchParams }: PageProps<"/sho
     : entry.intent === "for_trade" ? { label: "Offer a trade", href: "#trade" }
     : held ? { label: "See your hold", href: "#hold" }
     : onTrail(entry) ? { label: "Go and see it", href: `/shows/${show.slug}/trail/${entry.show_card_id}` }
-    : { label: "Ask them to hold it", href: user ? "#hold" : `/signup?next=${encodeURIComponent(`/shows/${show.slug}/cards/${entry.show_card_id}#hold`)}` };
+    : { label: entry.status === "reserved" ? "Get in line for it" : "Ask them to hold it", href: user ? "#hold" : `/signup?next=${encodeURIComponent(`/shows/${show.slug}/cards/${entry.show_card_id}#hold`)}` };
+  // Signed out, the button for it leads to an account: once on a page is enough.
+  const askedAbove = !user && todo.href.startsWith("/signup");
   const facts = [
     ["Condition", entry.grader ? entry.condition : ""],
     ["Cert number", entry.cert_number],
@@ -161,6 +163,7 @@ export default async function CardPage({ params, searchParams }: PageProps<"/sho
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2" data-act>
               <Button href={todo.href} size="lg" className="flex-1 basis-48 sm:flex-none">{todo.label}</Button>
               {entry.location !== "off_site" && user?.id !== entry.vendor_id && <ToWalk entry={entry} slug={show.slug} userId={user?.id} />}
+              {askedAbove && <p className="w-full text-sm text-muted">{entry.status === "reserved" ? "They are holding it for someone else, who may not show up. " : ""}A hold takes a free account, so the vendor knows who is coming.</p>}
             </div>
           )}
 
@@ -191,7 +194,7 @@ export default async function CardPage({ params, searchParams }: PageProps<"/sho
           <div id="bring" className="empty:hidden">{!gone && <BringIt entry={entry} show={show} user={user} />}</div>
           <div id="lot" className="empty:hidden">{lot && <LotPanel lot={lot} mine={user?.id === entry.vendor_id} vendorName={entry.vendor_name} />}</div>
           {entry.intent === "for_trade" && !lot && <div id="trade" className="empty:hidden"><ProposeTradePanel entry={entry} show={show} user={user} /></div>}
-          <div id="hold" className="space-y-6 empty:hidden">{!lot && <CardActions entry={entry} show={show} user={user} />}</div>
+          <div id="hold" className="space-y-6 empty:hidden">{!lot && <CardActions entry={entry} show={show} user={user} askedAbove={askedAbove} />}</div>
           {entry.intent !== "for_trade" && !lot && <div id="trade" className="empty:hidden"><ProposeTradePanel entry={entry} show={show} user={user} /></div>}
           {canAct && !lot && openToTrade(entry.intent) && (entry.status === "available" || held?.status === "confirmed") && entry.location !== "off_site" && user?.id !== entry.vendor_id && (
             <p><Link href={`/shows/${show.slug}/trade-up?card=${entry.show_card_id}`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">Trade up to it, one trade at a time</Link></p>

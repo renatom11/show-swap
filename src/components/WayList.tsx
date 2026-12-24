@@ -14,6 +14,8 @@ export interface Way {
   href: string;
   icon: (p: IconProps) => ReactNode;
   group: WayGroup;
+  /** Said on the closed list too: somebody looks for this who would not guess the group it is in. */
+  outside?: string;
   /** There is something in it for this person right now: its note is said in full ink. */
   mine?: boolean;
 }
@@ -28,7 +30,7 @@ export function WayList({ title, ways, order, felt, about }: { title: string; wa
         <summary className={cx("flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 rounded-lg border px-4 py-2 group-open:rounded-b-none [&::-webkit-details-marker]:hidden", felt ? "border-white/30 bg-black/15 hover:border-white/70" : "border-line-strong bg-surface hover:border-ink")}>
           <span className="min-w-0 leading-snug">
             <b className="block">{title}</b>
-            <span className={cx("block text-sm", felt ? "text-on-felt" : "text-muted")}>{groups.map(([g]) => GROUP_TITLE[g]).join(" · ")}</span>
+            <span className={cx("block text-sm", felt ? "text-on-felt" : "text-muted")}>{groups.map(([g, list]) => [GROUP_TITLE[g], ...list.flatMap((w) => w.outside ?? [])].join(" · ")).join(" · ")}</span>
           </span>
           <span aria-hidden="true" className="text-xl leading-none transition-transform group-open:rotate-180">⌄</span>
         </summary>

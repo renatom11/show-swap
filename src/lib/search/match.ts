@@ -1,6 +1,6 @@
 // The rules of "is this card at the show?", with no database in sight, so the server (tokenClauses in src/lib/data/util.ts)
 // and a phone with no signal (src/lib/pocket) give the same answer.
-import { normalizeText } from "@/lib/db/text";
+import { normalizeText, shortSet } from "@/lib/db/text";
 import type { ShowCardStatus } from "@/lib/types";
 import { asTyped, spansOf, type Way } from "./meaning";
 
@@ -10,7 +10,7 @@ import { asTyped, spansOf, type Way } from "./meaning";
  */
 export function tokenize(q: string | null | undefined): string[] {
   if (!q) return [];
-  const tokens = normalizeText(q).split(" ").filter(Boolean);
+  const tokens = shortSet(normalizeText(q)).split(" ").filter(Boolean);
   return [...new Set(tokens)].slice(0, 10);
 }
 

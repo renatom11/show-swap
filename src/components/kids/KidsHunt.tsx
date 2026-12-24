@@ -117,6 +117,7 @@ function Spot({ heading, hunt, at, task, stop, onFound, onSkip }: { heading: Rea
   return (
     <form onSubmit={found}>
       <p className="mt-1 text-xl leading-snug">{first ? "Go to " : "Still at "}{named ? <>{table}{stop.booth && <>, {stop.name}</>}</> : <>a table in row <b className="type-number">{stop.row}</b></>}</p>
+      {!named && first && <p className="text-muted">Which one is for you to find out. “Hint” says it.</p>}
       <h1 ref={heading} tabIndex={-1} className="type-display mt-3 text-[min(2.25rem,13vw)] leading-tight outline-none md:text-5xl">{say}</h1>
       {more && <p className="mt-3 text-xl leading-snug">{more}</p>}
       <Sign task={task} easy={hunt.easy} />

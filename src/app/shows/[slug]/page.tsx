@@ -47,7 +47,7 @@ type Props = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
 
-const PAGE_SIZE = 48;
+const PAGE_SIZE = 24;
 /** Cards a show page shows before "See all". The whole list has a page of its own: ?all=1, or any search, filter, order or page number. */
 const FIRST_CARDS = 6;
 /** Up to here a search found so little that the table next door may still be the one. */

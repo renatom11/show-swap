@@ -12,6 +12,7 @@ import { spanText } from "@/lib/hours";
 import { parseEta, type TimeWindow } from "@/lib/route";
 import type { Show, ShowVendor } from "@/lib/types";
 import { backAtTable, endRow, tellWaiting, type BreakRow } from "./away-end";
+import { holdsIn } from "./case-desk";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { doorsNow } from "./hours";
 import { notify } from "./notifications";
@@ -106,22 +107,21 @@ function moment(w: TimeWindow): Pick<Expected, "minute" | "from" | "to"> {
 /** Everybody with a confirmed time at this table today. */
 function expectedAt(reg: Pick<ShowVendor, "id" | "user_id">, show: Show, day: string): Expected[] {
   const db = getDb();
-  const holds = db
-    .prepare(
-      `SELECT r.id, r.eta, r.updated_at, r.requester_id, u.name AS person, c.name AS card FROM show_cards sc JOIN reservations r ON r.show_card_id = sc.id
-       JOIN users u ON u.id = r.requester_id JOIN cards c ON c.id = sc.card_id
-       WHERE sc.show_vendor_id = ? AND r.status = 'confirmed' AND r.eta <> '' AND NOT EXISTS (SELECT 1 FROM lot_holds h WHERE h.reservation_id = r.id)
-         AND NOT EXISTS (SELECT 1 FROM loop_legs g JOIN loops l ON l.id = g.loop_id WHERE g.reservation_id = r.id AND l.status = 'agreed') ORDER BY r.id`,
-    )
-    .all(reg.id) as { id: number; eta: string; updated_at: string; requester_id: number; person: string; card: string }[];
+  const timed = holdsIn(reg.id).filter((r) => r.status === "confirmed" && r.eta !== "");
+  // A lot and a three-way trade have a time of their own, below.
+  const apart = new Set(timed.length === 0 ? [] : (db.prepare(
+    `SELECT r.value AS id FROM json_each(?) r WHERE EXISTS (SELECT 1 FROM lot_holds h WHERE h.reservation_id = r.value)
+       OR EXISTS (SELECT 1 FROM loop_legs g JOIN loops l ON l.id = g.loop_id WHERE g.reservation_id = r.value AND l.status = 'agreed')`,
+  ).all(JSON.stringify(timed.map((r) => r.id))) as { id: number }[]).map((r) => r.id));
+  const holds = timed.filter((r) => !apart.has(r.id));
   const out: Expected[] = [];
   for (const h of holds) {
     const eta = parseEta(h.eta, { writtenOn: showToday(show.timezone, h.updated_at), writtenAt: minuteAt(show, h.updated_at), starts_on: show.starts_on, ends_on: show.ends_on });
     if (!eta.window || eta.day !== day) continue;
     const time = moment(eta.window);
     const same = out.find((e) => e.user_id === h.requester_id && Math.abs(e.minute - time.minute) < 15);
-    if (same) { same.holds.push(h.id); same.what = same.holds.length === 2 ? `${same.what} and the ${h.card}` : `the ${h.card} and more`; }
-    else out.push({ user_id: h.requester_id, name: h.person, ...time, what: `the ${h.card}`, holds: [h.id], said: h.eta });
+    if (same) { same.holds.push(h.id); same.what = same.holds.length === 2 ? `${same.what} and the ${h.name}` : `the ${h.name} and more`; }
+    else out.push({ user_id: h.requester_id, name: h.requester_name, ...time, what: `the ${h.name}`, holds: [h.id], said: h.eta });
   }
   type Meeting = Pick<Expected, "user_id" | "name" | "minute" | "what">;
   const meets = [

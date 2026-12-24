@@ -11,14 +11,15 @@ import { SightingNote } from "@/components/sightings/SightingNote";
 import { PhasePill, ShowCard } from "@/components/ShowCard";
 import { Button, EmptyState, PageHeader } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
-import { breaksFor, listShows, lotTags, marketValues, meantAnywhere, searchAllShows, sightingsOf, watchedAsk, type GlobalCaseEntry } from "@/lib/data";
+import { breaksFor, listShows, lotTags, marketValues, meantAnywhere, searchEachShow, sightingsOf, watchedAsk } from "@/lib/data";
 import { formatDateRange, showPhase, nowIso } from "@/lib/format";
 import { properLabel } from "@/lib/search/label";
 import { one } from "../_lib/form";
 
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 
-const LIMIT = 120;
+/** Cards of each show: two rows on a phone. All of them are on the page of the show, with the map and the filters. */
+const EACH = 4;
 
 export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
   const q = one((await searchParams).q).trim();
@@ -33,24 +34,16 @@ export default async function SearchPage({ searchParams }: Props) {
   const typed = one(sp.q).trim().slice(0, 100);
   const literal = one(sp.exact) === "1";
   const today = nowIso();
-  let found = typed ? searchAllShows(typed, { limit: LIMIT + 1, today }) : [];
+  let found = typed ? searchEachShow(typed, EACH, today) : [];
   const meant = typed && !literal && !found.length ? meantAnywhere(typed, today) : null;
-  if (meant?.found) found = searchAllShows(meant.q, { limit: LIMIT + 1, today });
+  if (meant?.found) found = searchEachShow(meant.q, EACH, today);
   const q = meant?.q ?? typed;
   /** For reading. */
   const about = meant ? properLabel(meant.q) : typed;
-  const results = found.slice(0, LIMIT);
-  const more = found.length > LIMIT;
+  const results = found.flatMap((f) => f.entries), total = found.reduce((n, f) => n + f.matches, 0);
   const values = marketValues(results.map((r) => r.id));
   const lots = lotTags(results.map((r) => r.show_card_id));
 
-  // Results arrive soonest show first, so the groups keep that order.
-  const groups = new Map<number, GlobalCaseEntry[]>();
-  for (const r of results) {
-    const g = groups.get(r.show_id);
-    if (g) g.push(r);
-    else groups.set(r.show_id, [r]);
-  }
   const away = breaksFor(results);
   const user = q && !results.length ? await getCurrentUser() : null;
   const want = q && !results.length ? { user_id: user?.id ?? 0, query: q, form: "any" as const, min_grade: null, id: user ? watchedAsk(user.id, q, null)?.id : undefined } : null;
@@ -74,11 +67,11 @@ export default async function SearchPage({ searchParams }: Props) {
       {q && results.length > 0 && (
         <>
           <p className="mt-5 font-bold tabular-nums" role="status">
-            {more ? `The first ${LIMIT} cards` : plural(results.length, "card")} for “{about}” at {plural(groups.size, "show")}
+            {plural(total, "card")} for “{about}” at {plural(found.length, "show")}
           </p>
           {meant && <Instead q={typed} meant={meant.q} back={`${ROUTES.search}?q=${encodeURIComponent(typed)}&exact=1`} />}
           <div className="mt-4 space-y-10">
-            {[...groups.values()].map((entries) => {
+            {found.map(({ entries, matches }) => {
               const s = entries[0];
               const showHref = `/shows/${s.show_slug}`;
               return (
@@ -95,12 +88,7 @@ export default async function SearchPage({ searchParams }: Props) {
                         {[formatDateRange(s.starts_on, s.ends_on), s.venue, [s.city, s.region].filter(Boolean).join(", ")].filter(Boolean).join(" · ")}
                       </p>
                     </div>
-                    <Link
-                      href={`${showHref}?q=${encodeURIComponent(q)}`}
-                      className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4"
-                    >
-                      {plural(entries.length, "match", "matches")}: search this show
-                    </Link>
+                    <p className="font-bold">{plural(matches, "match", "matches")}</p>
                   </div>
                   <ul className="card-grid">
                     {entries.map((e) => (
@@ -120,11 +108,11 @@ export default async function SearchPage({ searchParams }: Props) {
                       </li>
                     ))}
                   </ul>
+                  {matches > entries.length && <Button href={`${showHref}?q=${encodeURIComponent(q)}`} variant="secondary" size="lg" block className="mt-4">See all {matches.toLocaleString("en-US")} at this show</Button>}
                 </section>
               );
             })}
           </div>
-          {more && <p className="mt-8 text-muted">There are more matches than fit here. Add a word, like the set or the grade, or search inside one show.</p>}
         </>
       )}
 

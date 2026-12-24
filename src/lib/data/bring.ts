@@ -5,6 +5,7 @@
 import { getDb } from "@/lib/db";
 import { cardTitle, showPhase, showToday, type Clock } from "@/lib/format";
 import type { Card, CardLocation, Show, ShowCardStatus } from "@/lib/types";
+import { visitsIn } from "./case-desk";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { assertLoose, lotTag } from "./lot-guard";
 import { notify, rowKey } from "./notifications";
@@ -199,15 +200,8 @@ export function bringState(userId: number | null, showCardId: number, at?: Clock
 export type BringVisitor = BringRequest & { name: string };
 /** Everyone still expected, per show card, soonest visit first. Data-layer use only: the caller must own the case. */
 export function bringVisitors(showVendorId: number, today: string): Map<number, BringVisitor[]> {
-  const rows = getDb()
-    .prepare(
-      `SELECT b.*, u.name AS name FROM bring_requests b JOIN show_cards sc ON sc.id = b.show_card_id JOIN users u ON u.id = b.user_id
-       WHERE sc.show_vendor_id = ? AND b.status IN ('waiting','coming','staying')
-       ORDER BY CASE b.visit_day WHEN '' THEN '9' ELSE b.visit_day END, CASE b.visit_time WHEN '' THEN '9' ELSE b.visit_time END, b.id`,
-    )
-    .all(showVendorId) as BringVisitor[];
   const out = new Map<number, BringVisitor[]>();
-  for (const r of rows) if (stillComing(r, today)) out.set(r.show_card_id, [...(out.get(r.show_card_id) ?? []), r]);
+  for (const r of visitsIn(showVendorId)) if (stillComing(r, today)) out.set(r.show_card_id, [...(out.get(r.show_card_id) ?? []), r]);
   return out;
 }
 

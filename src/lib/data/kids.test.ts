@@ -89,6 +89,13 @@ describe("a hunt", () => {
     smallShow();
     for (const level of [1, 2, 3] as const) expect(new Set(Array.from({ length: 12 }, (_, i) => hunt(level, i)!.tasks.map((t) => t.key).join())).size).toBeGreaterThan(6);
   });
+  it("asks for a letter now and then, not every time", () => {
+    smallShow();
+    for (const level of [1, 2, 3] as const) {
+      const n = Array.from({ length: 40 }, (_, i) => hunt(level, i)!).filter((h) => h.tasks.some((t) => t.key === "z" || t.key.startsWith("letter"))).length;
+      expect(n, `level ${level}`).toBeLessThan(20);
+    }
+  });
   it("does not lean on a sold, packed or reserved card, and one sale leaves the ones already made with an answer", () => {
     const [theo] = smallShow(), made = Array.from({ length: 20 }, (_, i) => hunt(1, i)!);
     const gone = getCase(theo.at).find((e) => e.name === "Gengar")!;

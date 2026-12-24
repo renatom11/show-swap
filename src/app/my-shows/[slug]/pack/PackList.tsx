@@ -48,8 +48,9 @@ const SECTIONS: Record<Way, Section[]> = {
 const DONE = new Set(["packed", "stay", "back"]);
 /** A long tail nobody asked for starts folded too: one button ticks it all. */
 const FOLD_OVER = 15;
-/** Rows a section starts with. All of them for a case of thousands is more than a phone can draw. */
-const FIRST = 60;
+/** Rows a section starts with, and how many more a tap brings. What was promised is always there in full. */
+const FIRST = 8, STEP = 60;
+const FULL = new Set(["must", "promised"]);
 
 const isGone = (r: PackRow) => r.status === "sold" || r.status === "traded";
 const decided = (r: PackRow, way: Way) => (way === "show" ? r.state !== "todo" : r.back || isGone(r));
@@ -144,7 +145,8 @@ export function PackList({ way, rows: packed, slug, showVendorId, readAt, gone, 
       {SECTIONS[way].map((s) => {
         const mine = found.filter((r) => place(r) === s.key);
         if (!mine.length) return null;
-        const open = searching !== null || (folds[s.key] ?? !(DONE.has(s.key) || (s.bulk && mine.length > FOLD_OVER)));
+        const open = searching || (folds[s.key] ?? !(DONE.has(s.key) || (s.bulk && mine.length > FOLD_OVER)));
+        const most = shown[s.key] ?? (FULL.has(s.key) ? mine.length : FIRST);
         const todo = mine.filter((r) => !decided(r, way));
         const undoable = bulk?.section === s.key ? bulk.ids : [];
         return (
@@ -186,7 +188,7 @@ export function PackList({ way, rows: packed, slug, showVendorId, readAt, gone, 
             )}
             {open && (
               <ul className="mt-3 space-y-3">
-                {mine.slice(0, shown[s.key] ?? FIRST).map((r) => (
+                {mine.slice(0, most).map((r) => (
                   <Row
                     key={r.card_id} row={r} goes={(searching || r.promised.length > 0) && !isGone(r) ? where(r.card_id) : ""} notice={r.group === "suggest" ? notices[r.card_id] : undefined} way={way} slug={slug} unsent={unsent.has(r.card_id)} onDo={(what) => act(r, what)}
                     ask={ask?.cardId === r.card_id ? ask.what : null}
@@ -196,8 +198,8 @@ export function PackList({ way, rows: packed, slug, showVendorId, readAt, gone, 
                 ))}
               </ul>
             )}
-            {open && mine.length > (shown[s.key] ?? FIRST) && (
-              <Button variant="secondary" block className="mt-3" onClick={() => setShown({ ...shown, [s.key]: (shown[s.key] ?? FIRST) + 5 * FIRST })}>Show more of the other {(mine.length - (shown[s.key] ?? FIRST)).toLocaleString("en-US")}</Button>
+            {open && mine.length > most && (
+              <Button variant="secondary" block className="mt-3" onClick={() => setShown({ ...shown, [s.key]: most + STEP })}>Show {mine.length - most > STEP ? `${STEP} more of ` : ""}the other {(mine.length - most).toLocaleString("en-US")}</Button>
             )}
           </section>
         );
@@ -330,7 +332,7 @@ function Row({ row: r, goes, notice, way, slug, unsent, onDo, ask, onYes, onNo }
           <p className="text-sm text-muted wrap-anywhere">{cardSetLine(r)}</p>
           {reasons.length > 0 && (
             <ul className="mt-1 text-sm leading-snug">
-              {reasons.map((why, i) => <li key={why} className={cx("wrap-anywhere", i === 0 && "font-bold")}>{why}</li>)}
+              {reasons.map((why, i) => <li key={i} className={cx("wrap-anywhere", i === 0 && "font-bold")}>{why}</li>)}
             </ul>
           )}
           {told && <p className="mt-1 text-sm text-muted">{told}</p>}

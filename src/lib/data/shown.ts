@@ -6,6 +6,7 @@
 // case is read again the next time somebody asks, and until the next rebuild it is looked at by itself. A card that has left every case
 // may still be named; whoever asks joins the ids with the cases anyway.
 import { getDb, keptWork } from "@/lib/db";
+import { shortSet } from "@/lib/db/text";
 import { matchesNeedles, searchNeedles } from "@/lib/search/match";
 
 /** With more cards than this read again one by one, the whole list is made afresh. */
@@ -64,7 +65,7 @@ interface Lists { ids: number[]; words: string[]; from: number[]; cards: number[
  */
 const textsIn = (showVendorId: number) => keptWork(`texts ${showVendorId}`, [`print ${showVendorId}`], () => (getDb().prepare(
   "SELECT t.card_id AS id, t.text AS text FROM show_cards sc JOIN card_search t ON t.card_id = sc.card_id WHERE sc.show_vendor_id = ?",
-).all(showVendorId) as { id: number; text: string }[]).map((r): [number, string] => [r.id, r.text]), { memory: false, worth: 30 });
+).all(showVendorId) as { id: number; text: string }[]).map((r): [number, string] => [r.id, shortSet(r.text)]), { memory: false, worth: 30 });
 function build(): Shown {
   const l = listWords();
   return { ids: Int32Array.from(l.ids), words: l.words, from: Int32Array.from(l.from), cards: Int32Array.from(l.cards), newest: l.newest, late: new Map(), found: new Map(), answers: new Map(), held: 0 };
@@ -104,7 +105,7 @@ function fresh(): Shown {
   if (s.late.size + k.touched.size > MAX_LATE) s = k.shown = build();
   else {
     const rows = getDb().prepare("SELECT card_id AS id, text FROM card_search WHERE card_id IN (SELECT value FROM json_each(?))").all(JSON.stringify([...k.touched])) as { id: number; text: string }[];
-    for (const r of rows) s.late.set(r.id, r.text);
+    for (const r of rows) s.late.set(r.id, shortSet(r.text));
     s.answers.clear();
   }
   if (!k.busy) k.touched.clear();

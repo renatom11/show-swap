@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
-import Link from "@/components/Link";
 import { redirect } from "next/navigation";
 import { ROUTES } from "@/components/routes";
-import { PageHeader, Panel } from "@/components/ui";
+import { Button, PageHeader, Panel } from "@/components/ui";
 import { getCurrentUser, safeNext } from "@/lib/auth";
 import { demoDoor } from "@/lib/demo/site";
 import { one } from "../_lib/form";
@@ -19,16 +18,13 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
   const signUpHref = rawNext && next === rawNext ? `${ROUTES.signUp}?next=${encodeURIComponent(next)}` : ROUTES.signUp;
   return (
     <div className="page-narrow">
-      <PageHeader title="Sign in" subtitle={demo ? `As ${demo.name}, ${demo.who}. The password is the one you were given with the link to this demo.` : next !== "/" ? "Sign in to keep going." : undefined} />
+      <PageHeader title="Sign in" subtitle={demo ? `As ${demo.name}, ${demo.who}. The password is the one you were given with the link to this demo.` : next !== "/" ? "This part takes a free account." : undefined} />
       <Panel>
         <SignInForm next={next} email={demo?.email} />
       </Panel>
-      <p className="mt-5 text-center">
-        {demo ? "No password?" : "New here?"}{" "}
-        <Link href={signUpHref} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">
-          Create an account
-        </Link>
-      </p>
+      {/* Most people who are sent here from "List a show" or "Set up your case" have no account yet. */}
+      <p className="mt-6 mb-2 text-center">{demo ? "No password?" : "New here?"}</p>
+      <Button href={signUpHref} variant="secondary" size="lg" block>Create an account</Button>
     </div>
   );
 }

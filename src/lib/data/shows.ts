@@ -135,7 +135,9 @@ export interface ListShowsOptions {
   today?: Clock;
 }
 
-export function listShows(opts: ListShowsOptions = {}): ShowWithStats[] {
+/** How many vendors and cards each has comes from the lists of all their cases: for a page that does not say it, listShowsOnly. */
+export const listShows = (opts: ListShowsOptions = {}): ShowWithStats[] => listShowsOnly(opts).map((s) => ({ ...s, ...statsOf(s.id) }));
+export function listShowsOnly(opts: ListShowsOptions = {}): Show[] {
   // A show that the site's owner took down is on no page, as if it were not there (./desk).
   const where: string[] = ["s.removed_at = ''"];
   const params: (string | number)[] = [];
@@ -146,7 +148,7 @@ export function listShows(opts: ListShowsOptions = {}): ShowWithStats[] {
   }
   if (opts.organizerId !== undefined) { where.push("s.organizer_id = ?"); params.push(opts.organizerId); }
   const order = opts.upcoming === false ? "s.starts_on DESC, s.id DESC" : "s.starts_on ASC, s.id ASC";
-  return kept<Show>(`SELECT s.* FROM shows s WHERE ${where.join(" AND ")} ORDER BY ${order}`, ...params).map((s) => ({ ...s, ...statsOf(s.id) }));
+  return kept<Show>(`SELECT s.* FROM shows s WHERE ${where.join(" AND ")} ORDER BY ${order}`, ...params);
 }
 
 export function getShowBySlug(slug: string): ShowWithStats | null {

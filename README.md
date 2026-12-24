@@ -300,6 +300,7 @@ One process answers everybody, so a slow page holds up the whole room. It is mea
   it is also stored in `kept_answers`, because the server is gone soon after a visitor. Triggers in `schema.ts` keep a mark per table and per case
   (`write_marks`) that says whether an answer still holds. A table that such an answer reads must be in `MARKED_TABLES`, else it is kept in memory only.
 - Each case has a list of its cards (`src/lib/data/sheets.ts`), and searches, counts and matches go through those. A hold or a sale makes one list new.
+- What My case, packing and "What people ask for" read is kept per case too (`src/lib/data/case-desk.ts`): holds, visits, packing ticks. `src/lib/demo/case-desk.test.ts` holds those answers against plain queries.
 - Pages that ask again by themselves use `src/lib/poll.ts`: not in a hidden tab, and less often when nobody touches the page.
 - Statements are prepared once and kept (`src/lib/db`). Values at a show are kept until a price or a case changes (`valuesAt` in `market.ts`).
 - Lists that must be complete in the browser (packing, scanning, a vendor's own case) are sent as columns (`src/lib/rows.ts`) and drawn a part
@@ -454,6 +455,7 @@ show, walk and lot pages have gone out.
 
 Every search, want and question in the Ask Log reads its words in one place (`src/lib/search`), on the server and on the phone.
 
+- "Legend of Blue Eyes White Dragon" is written short on both sides (`shortSet` in `src/lib/db/text.ts`), or every card of that set answers to "bewd".
 - **What collectors say** (`words.ts`): nicknames, set abbreviations, shorthand, each as another way to write what is on the card. This is the
   file to add a word to, one line each; `words.test.ts` checks the form. A nickname for one printing has that printing's number or art in it.
 - **Names in other languages** (`data/species*.ts`): Pokemon in Japanese, Korean, Chinese, French, German, Spanish and Italian, from

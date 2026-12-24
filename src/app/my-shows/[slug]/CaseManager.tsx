@@ -164,7 +164,7 @@ const NO_BOXES: Plan = { boxes: [], at: "", who: 0 };
 const WHAT = INTENT_OPTIONS.map((o) => ({ value: o.value, label: INTENT_SHORT[o.value] }));
 const WHERE = LOCATION_OPTIONS.map((o) => ({ value: o.value, label: o.short }));
 /** Rows a section starts with. A case of 700 would be a page 200 phone screens long. */
-const FIRST = 20;
+const FIRST = 8, STEP = 60;
 /** A search that finds this many or fewer shows every button of what it found. */
 const FEW = 3;
 /** Made once: comparing two names from scratch each time takes longer than everything else on this page. */
@@ -309,7 +309,7 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
         const cards = visible
           .filter((i) => i.location === group.value)
           .sort((a, b) => byName.compare(a.name, b.name) || a.show_card_id - b.show_card_id);
-        if (cards.length === 0 && visible.length === 0) return null;
+        if (cards.length === 0) return null;
         const ids = cards.map((c) => c.show_card_id);
         const allOn = ids.length > 0 && ids.every((id) => picked.has(id));
         return (
@@ -330,103 +330,99 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
                 </label>
               )}
             </div>
-            {cards.length === 0 ? (
-              <p className="py-4 text-sm text-muted">Nothing here.</p>
-            ) : (
-              <ul className="mt-3 space-y-3">
-                {cards.slice(0, shown).map((card) => {
-                  const labels = holdLabels(card.holds);
-                  const wide = few || open === card.show_card_id;
-                  const cardAsk = ask && !ask.bulk && ask.ids[0] === card.show_card_id ? ask : null;
-                  return (
-                  <li
-                    key={card.show_card_id} id={`card-${card.card_id}`}
-                    className={cx("overflow-hidden rounded-xl border bg-surface", picked.has(card.show_card_id) ? "border-ink ring-2 ring-ink" : "border-line")}
-                  >
-                    <CardRow
-                      card={card}
-                      value={card.value}
-                      status={card.status}
-                      leading={
-                        <label className="-m-2 flex size-11 cursor-pointer items-center justify-center">
-                          <input
-                            type="checkbox" className="size-5 accent-primary" aria-label={`Select ${card.name}`}
-                            checked={picked.has(card.show_card_id)} onChange={(e) => toggle([card.show_card_id], e.target.checked)}
-                          />
-                        </label>
-                      }
+            <ul className="mt-3 space-y-3">
+              {cards.slice(0, shown).map((card) => {
+                const labels = holdLabels(card.holds);
+                const wide = few || open === card.show_card_id;
+                const cardAsk = ask && !ask.bulk && ask.ids[0] === card.show_card_id ? ask : null;
+                return (
+                <li
+                  key={card.show_card_id} id={`card-${card.card_id}`}
+                  className={cx("overflow-hidden rounded-xl border bg-surface", picked.has(card.show_card_id) ? "border-ink ring-2 ring-ink" : "border-line")}
+                >
+                  <CardRow
+                    card={card}
+                    value={card.value}
+                    status={card.status}
+                    leading={
+                      <label className="-m-2 flex size-11 cursor-pointer items-center justify-center">
+                        <input
+                          type="checkbox" className="size-5 accent-primary" aria-label={`Select ${card.name}`}
+                          checked={picked.has(card.show_card_id)} onChange={(e) => toggle([card.show_card_id], e.target.checked)}
+                        />
+                      </label>
+                    }
+                  />
+                  {(labels.held || labels.waiting) && (
+                    <p className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 pb-2 text-sm font-bold md:px-4">
+                      {labels.held && <span className="rounded bg-reserved-bg px-2 py-0.5 text-reserved-fg">{labels.held}</span>}
+                      {labels.waiting && (
+                        <Link href="/reservations?tab=requests" className="underline decoration-2 underline-offset-4">{labels.waiting}</Link>
+                      )}
+                    </p>
+                  )}
+                  {card.lot && (
+                    <p className="px-3 pb-2 text-sm font-bold wrap-anywhere md:px-4">
+                      In the lot <Link href={`/shows/${showSlug}/lots/${card.lot.lot_id}`} className="underline decoration-2 underline-offset-4">{card.lot.name}</Link>. <span className="font-normal text-muted">It is held and sold as a whole.</span>
+                    </p>
+                  )}
+                  {wide ? (
+                  <div className="grid gap-2 px-3 pb-3 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] md:gap-3 md:px-4">
+                    <Segmented
+                      label={`Where ${card.name} is`} options={WHERE} value={card.location}
+                      onPick={(location) => act({ ids: [card.show_card_id], location }, () => setCardAction(card.show_card_id, { location }))}
                     />
-                    {(labels.held || labels.waiting) && (
-                      <p className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 pb-2 text-sm font-bold md:px-4">
-                        {labels.held && <span className="rounded bg-reserved-bg px-2 py-0.5 text-reserved-fg">{labels.held}</span>}
-                        {labels.waiting && (
-                          <Link href="/reservations?tab=requests" className="underline decoration-2 underline-offset-4">{labels.waiting}</Link>
-                        )}
-                      </p>
-                    )}
-                    {card.lot && (
-                      <p className="px-3 pb-2 text-sm font-bold wrap-anywhere md:px-4">
-                        In the lot <Link href={`/shows/${showSlug}/lots/${card.lot.lot_id}`} className="underline decoration-2 underline-offset-4">{card.lot.name}</Link>. <span className="font-normal text-muted">It is held and sold as a whole.</span>
-                      </p>
-                    )}
-                    {wide ? (
-                    <div className="grid gap-2 px-3 pb-3 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] md:gap-3 md:px-4">
-                      <Segmented
-                        label={`Where ${card.name} is`} options={WHERE} value={card.location}
-                        onPick={(location) => act({ ids: [card.show_card_id], location }, () => setCardAction(card.show_card_id, { location }))}
-                      />
-                      <Segmented
-                        label={`Status of ${card.name}`} options={STATUS_OPTIONS} value={card.status} onClass={(s) => STATUS_ON[s]} disabled={Boolean(card.lot)}
-                        onPick={(status) => pickStatus([card.show_card_id], status, false, card.name)}
-                      />
+                    <Segmented
+                      label={`Status of ${card.name}`} options={STATUS_OPTIONS} value={card.status} onClass={(s) => STATUS_ON[s]} disabled={Boolean(card.lot)}
+                      onPick={(status) => pickStatus([card.show_card_id], status, false, card.name)}
+                    />
+                  </div>
+                  ) : (
+                    <div className="flex flex-wrap items-center gap-2 px-3 pb-3 md:justify-end md:px-4">
+                      <Button size="sm" variant="secondary" className="min-h-11! flex-1 md:flex-none" aria-expanded={false} aria-label={`Change ${card.name}`} onClick={() => setOpen(card.show_card_id)}>Change</Button>
+                      {/* Before the show nothing sells yet: that stays under Change. Until dealers walk round while everybody sets up. */}
+                      {(room || dealing || !plan) && !isGone(card) && !card.lot && <Button size="sm" variant="secondary" className="min-h-11! flex-1 md:flex-none" aria-label={`Sold: ${card.name}`} onClick={() => pickStatus([card.show_card_id], "sold", false, card.name)}>Sold</Button>}
+                      {isGone(card) && !pending && <Button size="sm" variant="secondary" className="min-h-11! flex-1 md:flex-none" aria-label={`Hand it over: ${card.name}`} href={`/my-shows/${showSlug}/handover/${card.show_card_id}`}>Hand it over</Button>}
                     </div>
-                    ) : (
-                      <div className="flex flex-wrap items-center gap-2 px-3 pb-3 md:justify-end md:px-4">
-                        <Button size="sm" variant="secondary" className="min-h-11! flex-1 md:flex-none" aria-expanded={false} aria-label={`Change ${card.name}`} onClick={() => setOpen(card.show_card_id)}>Change</Button>
-                        {/* Before the show nothing sells yet: that stays under Change. Until dealers walk round while everybody sets up. */}
-                        {(room || dealing || !plan) && !isGone(card) && !card.lot && <Button size="sm" variant="secondary" className="min-h-11! flex-1 md:flex-none" aria-label={`Sold: ${card.name}`} onClick={() => pickStatus([card.show_card_id], "sold", false, card.name)}>Sold</Button>}
-                        {isGone(card) && !pending && <Button size="sm" variant="secondary" className="min-h-11! flex-1 md:flex-none" aria-label={`Hand it over: ${card.name}`} href={`/my-shows/${showSlug}/handover/${card.show_card_id}`}>Hand it over</Button>}
-                      </div>
-                    )}
-                    {cardAsk && (
-                      <div className="px-3 pb-3 md:px-4"><AskPanel ask={cardAsk} onYes={answerYes} onNo={() => setAsk(null)} /></div>
-                    )}
-                    {wide && <div className="flex flex-wrap items-center gap-x-5 border-t border-line px-3 text-sm md:px-4">
-                      {(card.status === "sold" || card.status === "traded") && !pending && (
-                        // Not fetched ahead: opening it starts a code.
-                        <Link prefetch={false} href={`/my-shows/${showSlug}/handover/${card.show_card_id}`} aria-label={`Hand it over: ${card.name}`} className="flex min-h-11 items-center font-bold text-primary underline decoration-2 underline-offset-4">
-                          Hand it over
-                        </Link>
-                      )}
-                      {card.stamp && (card.status === "available" || card.status === "reserved") && card.location !== "off_site" && (
-                        <Link prefetch={false} href={`/my-shows/${showSlug}/stamp/${card.show_card_id}`} aria-label={`Show the stamp code for ${card.name}`} className="flex min-h-11 items-center font-bold text-primary underline decoration-2 underline-offset-4">
-                          Stamp code
-                        </Link>
-                      )}
-                      <Link href={`/shows/${showSlug}/cards/${card.show_card_id}`} className="flex min-h-11 items-center font-bold underline decoration-line-strong decoration-2 underline-offset-4 hover:decoration-ink">
-                        What visitors see
+                  )}
+                  {cardAsk && (
+                    <div className="px-3 pb-3 md:px-4"><AskPanel ask={cardAsk} onYes={answerYes} onNo={() => setAsk(null)} /></div>
+                  )}
+                  {wide && <div className="flex flex-wrap items-center gap-x-5 border-t border-line px-3 text-sm md:px-4">
+                    {(card.status === "sold" || card.status === "traded") && !pending && (
+                      // Not fetched ahead: opening it starts a code.
+                      <Link prefetch={false} href={`/my-shows/${showSlug}/handover/${card.show_card_id}`} aria-label={`Hand it over: ${card.name}`} className="flex min-h-11 items-center font-bold text-primary underline decoration-2 underline-offset-4">
+                        Hand it over
                       </Link>
-                      {/* A row that is gone needs the space for handing it over. */}
-                      {card.status !== "sold" && card.status !== "traded" && (
-                        <Link href={`/cards/${card.card_id}?case=${showSlug}`} className="flex min-h-11 items-center font-bold underline decoration-line-strong decoration-2 underline-offset-4 hover:decoration-ink">
-                          Edit card
-                        </Link>
-                      )}
-                      <button
-                        type="button" className="ml-auto flex min-h-11 items-center font-bold text-danger-text underline decoration-2 underline-offset-4"
-                        aria-label={`Take out ${card.name}`}
-                        onClick={() => pickRemove([card.show_card_id], false, card.name)}
-                      >
-                        Take out
-                      </button>
-                    </div>}
-                  </li>
-                  );
-                })}
-              </ul>
-            )}
+                    )}
+                    {card.stamp && (card.status === "available" || card.status === "reserved") && card.location !== "off_site" && (
+                      <Link prefetch={false} href={`/my-shows/${showSlug}/stamp/${card.show_card_id}`} aria-label={`Show the stamp code for ${card.name}`} className="flex min-h-11 items-center font-bold text-primary underline decoration-2 underline-offset-4">
+                        Stamp code
+                      </Link>
+                    )}
+                    <Link href={`/shows/${showSlug}/cards/${card.show_card_id}`} className="flex min-h-11 items-center font-bold underline decoration-line-strong decoration-2 underline-offset-4 hover:decoration-ink">
+                      What visitors see
+                    </Link>
+                    {/* A row that is gone needs the space for handing it over. */}
+                    {card.status !== "sold" && card.status !== "traded" && (
+                      <Link href={`/cards/${card.card_id}?case=${showSlug}`} className="flex min-h-11 items-center font-bold underline decoration-line-strong decoration-2 underline-offset-4 hover:decoration-ink">
+                        Edit card
+                      </Link>
+                    )}
+                    <button
+                      type="button" className="ml-auto flex min-h-11 items-center font-bold text-danger-text underline decoration-2 underline-offset-4"
+                      aria-label={`Take out ${card.name}`}
+                      onClick={() => pickRemove([card.show_card_id], false, card.name)}
+                    >
+                      Take out
+                    </button>
+                  </div>}
+                </li>
+                );
+              })}
+            </ul>
             {cards.length > shown && (
-              <Button variant="secondary" block className="mt-3" onClick={() => setShown(shown + FIRST * 3)}>Show more ({(cards.length - shown).toLocaleString("en-US")} left)</Button>
+              <Button variant="secondary" block className="mt-3" onClick={() => setShown(shown + STEP)}>Show more ({(cards.length - shown).toLocaleString("en-US")} left)</Button>
             )}
           </section>
         );

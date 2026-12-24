@@ -7,6 +7,7 @@ import type { Card, CardLocation, CaseEntry, Show, ShowCardStatus } from "@/lib/
 import { calledThatDay } from "./called";
 import { answerBring, bringVisitors, settleBring, tellLatest, visitText, type BringVisitor } from "./bring";
 import { addCardsToCase, getCase, setLocation, setStatus } from "./case";
+import { holdsIn, ownCards, ticksIn, type PackMark as Mark } from "./case-desk";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { HANDED } from "./handed";
 import { lotTags } from "./lot-guard";
@@ -17,7 +18,7 @@ import { sightingAsksFor } from "./sightings";
 import { chunks, placeholders, tx } from "./util";
 import { getRegistration } from "./vendors";
 import { enough } from "./small-groups";
-import { wantMatcher, type MatchableCard } from "./want-match";
+import { wantMatcher } from "./want-match";
 import { wantedBy } from "./wants";
 import { assertActive } from "./standing";
 
@@ -67,8 +68,6 @@ export interface PackList {
   read_at: string;
 }
 
-interface Mark { show_card_id: number; decision: "" | "packed" | "home"; back_day: string; prev_location: "" | CardLocation; marked_at: string; device: string; device_clock: number }
-
 const SUGGESTIONS = 12;
 // How much one person counts. Somebody on their way beats a request to hold, which beats a want list that may be a year old.
 const WEIGHT = { visit: 10, pending: 6, want: 2 };
@@ -81,13 +80,6 @@ function registration(userId: number, showId: number) {
   return { show, reg };
 }
 
-function marksOf(showVendorId: number): Map<number, Mark> {
-  const rows = getDb()
-    .prepare("SELECT m.* FROM pack_marks m JOIN show_cards sc ON sc.id = m.show_card_id WHERE sc.show_vendor_id = ?")
-    .all(showVendorId) as Mark[];
-  return new Map(rows.map((m) => [m.show_card_id, m]));
-}
-
 /** Friday's "back in the box" does not count on Saturday: the card came out again. After the last day it stays. */
 function isBack(m: Mark | undefined, show: Show, today: string): boolean {
   return Boolean(m?.back_day) && (m!.back_day === today || m!.back_day >= show.ends_on);
@@ -96,32 +88,30 @@ function isBack(m: Mark | undefined, show: Show, today: string): boolean {
 interface Hold { show_card_id: number; person: number; name: string; eta: string; status: "pending" | "confirmed"; updated_at: string; trade: number; loop: number }
 /** Open reservations in this case, each with whether an agreed trade stands behind it. */
 function openHolds(showVendorId: number): Map<number, Hold[]> {
-  const rows = getDb()
+  const open = holdsIn(showVendorId).filter((r) => r.status === "pending" || r.status === "confirmed");
+  if (!open.length) return new Map();
+  const agreed = new Map((getDb()
     .prepare(
-      `SELECT r.show_card_id, r.requester_id AS person, u.name AS name, r.eta AS eta, r.status AS status, r.updated_at AS updated_at,
+      `SELECT r.id AS id,
               EXISTS (SELECT 1 FROM trade_cards tc JOIN trades t ON t.id = tc.trade_id
                       WHERE tc.show_card_id = r.show_card_id AND tc.side = 'vendor' AND t.status = 'accepted' AND t.attendee_id = r.requester_id) AS trade,
               EXISTS (SELECT 1 FROM loop_legs g JOIN loops l ON l.id = g.loop_id WHERE g.reservation_id = r.id AND l.status = 'agreed') AS loop
-       FROM reservations r JOIN show_cards sc ON sc.id = r.show_card_id JOIN users u ON u.id = r.requester_id
-       WHERE sc.show_vendor_id = ? AND r.status IN ('pending','confirmed') ORDER BY r.id`,
+       FROM reservations r WHERE r.id IN (SELECT value FROM json_each(?))`,
     )
-    .all(showVendorId) as Hold[];
+    .all(JSON.stringify(open.map((r) => r.id))) as { id: number; trade: number; loop: number }[]).map((r) => [r.id, r]));
   const out = new Map<number, Hold[]>();
   // An agreed loop is as firm as an agreed trade.
-  for (const r of rows) out.set(r.show_card_id, [...(out.get(r.show_card_id) ?? []), { ...r, trade: r.trade || r.loop }]);
+  for (const r of open) {
+    const { trade, loop } = agreed.get(r.id)!;
+    out.set(r.show_card_id, [...(out.get(r.show_card_id) ?? []), { show_card_id: r.show_card_id, person: r.requester_id, name: r.requester_name, eta: r.eta, status: r.status as Hold["status"], updated_at: r.updated_at, trade: trade || loop, loop }]);
+  }
   return out;
 }
 
 /** Card id -> the people (user ids) whose want lists match it, where they are enough to be mentioned. For the vendor's eyes only as a number. */
 function hunters(userId: number, show: Show, phase: ShowPhase): Map<number, Set<number>> {
   if (phase === "past") return new Map();
-  const cards = getDb()
-    .prepare(
-      `SELECT c.id AS card_id, c.owner_id AS owner_id, c.grader AS grader, c.grade AS grade, t.text AS text
-       FROM cards c JOIN card_search t ON t.card_id = c.id WHERE c.owner_id = ?`,
-    )
-    .all(userId) as (MatchableCard & { card_id: number })[];
-  return wantedBy(userId, show.id, wantMatcher(cards));
+  return wantedBy(userId, show.id, wantMatcher(ownCards(userId)));
 }
 
 const said = (eta: string) => (eta ? ` (“${eta}”)` : "");
@@ -183,7 +173,7 @@ export function packList(userId: number, showId: number, at?: Clock): PackList {
   const lots = lotTags(all.map((e) => e.show_card_id));
   const visitors = phase === "past" ? new Map<number, BringVisitor[]>() : bringVisitors(reg.id, today);
   const wanted = hunters(userId, show, phase);
-  const marks = marksOf(reg.id);
+  const marks = new Map(ticksIn(reg.id).packed.map((m) => [m.show_card_id, m]));
   const called = phase === "upcoming" ? new Set<number>() : calledThatDay(show, reg.id, at);
 
   const rows = all

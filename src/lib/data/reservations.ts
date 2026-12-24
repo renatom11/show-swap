@@ -1,6 +1,7 @@
 import { getDb, kept } from "@/lib/db";
 import type { Card, CardLocation, Reservation, ReservationStatus, ShowCardStatus } from "@/lib/types";
 import { backAtTable } from "./away-end";
+import { HOLD_VIEW, holdsIn } from "./case-desk";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { settleLoops } from "./loop-settle";
 import { assertLoose } from "./lot-guard";
@@ -30,27 +31,12 @@ export type ReservationView = Reservation &
     requester_name: string;
   };
 
-const VIEW_SELECT = `
-  SELECT r.*, c.id AS card_id, c.name AS name, c.category AS category, c.set_name AS set_name, c.card_number AS card_number,
-         c.year AS year, c.variant AS variant, c.condition AS condition, c.grader AS grader, c.grade AS grade,
-         c.image_url AS image_url, c.intent AS intent,
-         sc.location AS location, sc.status AS show_card_status,
-         s.id AS show_id, s.slug AS show_slug, s.name AS show_name,
-         sv.id AS show_vendor_id, sv.booth AS booth, v.id AS vendor_id, v.name AS vendor_name, q.name AS requester_name
-  FROM reservations r
-  JOIN show_cards sc ON sc.id = r.show_card_id
-  JOIN show_vendors sv ON sv.id = sc.show_vendor_id
-  JOIN shows s ON s.id = sv.show_id
-  JOIN cards c ON c.id = sc.card_id
-  JOIN users v ON v.id = sv.user_id
-  JOIN users q ON q.id = r.requester_id`;
-
 /** Pending first, then confirmed, then the rest; newest first inside each group. */
 const VIEW_ORDER = `
   ORDER BY CASE r.status WHEN 'pending' THEN 0 WHEN 'confirmed' THEN 1 ELSE 2 END, r.updated_at DESC, r.id DESC`;
 
 export function getReservation(reservationId: number): ReservationView | null {
-  return (getDb().prepare(`${VIEW_SELECT} WHERE r.id = ?`).get(reservationId) as ReservationView | undefined) ?? null;
+  return (getDb().prepare(`${HOLD_VIEW} WHERE r.id = ?`).get(reservationId) as ReservationView | undefined) ?? null;
 }
 
 function load(reservationId: number): ReservationView {
@@ -195,16 +181,20 @@ function listWhere(col: string, userId: number, f: ReservationFilters): { where:
   return { where: where.join(" AND "), params };
 }
 
-/** Reservations on my cards (I am the vendor). */
-export function listForVendor(userId: number, filters: ReservationFilters = {}): ReservationView[] {
-  const { where, params } = listWhere("sv.user_id", userId, filters);
-  return getDb().prepare(`${VIEW_SELECT} WHERE ${where} ${VIEW_ORDER}`).all(...params) as ReservationView[];
+const RANK = (s: ReservationStatus) => (s === "pending" ? 0 : s === "confirmed" ? 1 : 2);
+/** Reservations on my cards (I am the vendor), in VIEW_ORDER. */
+export function listForVendor(userId: number, { showId, status }: ReservationFilters = {}): ReservationView[] {
+  return kept<{ id: number; show_id: number }>("SELECT id, show_id FROM show_vendors WHERE user_id = ?", userId)
+    .filter((c) => showId === undefined || c.show_id === showId)
+    .flatMap((c) => holdsIn(c.id).filter((r) => !status || r.status === status))
+    .sort((a, b) => RANK(a.status) - RANK(b.status) || (a.updated_at < b.updated_at ? 1 : a.updated_at > b.updated_at ? -1 : b.id - a.id))
+    .map((r) => ({ ...r }));
 }
 
 /** Reservations I made. */
 export function listForRequester(userId: number, filters: ReservationFilters = {}): ReservationView[] {
   const { where, params } = listWhere("r.requester_id", userId, filters);
-  return getDb().prepare(`${VIEW_SELECT} WHERE ${where} ${VIEW_ORDER}`).all(...params) as ReservationView[];
+  return getDb().prepare(`${HOLD_VIEW} WHERE ${where} ${VIEW_ORDER}`).all(...params) as ReservationView[];
 }
 
 /** My open (pending or confirmed) reservation on a show card, if any: lets the card page show "You reserved this". */

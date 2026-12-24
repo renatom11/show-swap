@@ -120,7 +120,9 @@ function pick(order: readonly Table[], want: number, level: Level, strict: boole
   const take = (i: number): boolean => {
     const from = open(i);
     if (!from.length) return false;
-    const weight = (o: Offer) => o.task.fun ** 2 / (1 + (groups.get(o.task.group) ?? 0));
+    // A table has a name for most letters of the alphabet: together they count as one thing to spot, not as twenty.
+    const letters = from.filter((o) => o.task.group === "letter").length;
+    const weight = (o: Offer) => o.task.fun ** 2 / (1 + (groups.get(o.task.group) ?? 0)) / (o.task.group === "letter" ? letters : 1);
     let at = rand() * from.reduce((n, o) => n + weight(o), 0), chosen = from[from.length - 1];
     for (const o of from) { at -= weight(o); if (at <= 0) { chosen = o; break; } }
     out[i].push(chosen); used.add(chosen.task.key); groups.set(chosen.task.group, (groups.get(chosen.task.group) ?? 0) + 1);

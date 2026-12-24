@@ -25,12 +25,12 @@ const wrong = (list: [string, string][], how: (q: string) => string[]) => list.f
 
 describe("what people type at a card show", () => {
   it("is understood, apart from these", () => {
-    expect(all.length - wrong(all, before).length).toBe(99);
-    // Every one of them finds nothing, or too much because of the words in the name of the set. None shows a wrong card for a slip.
+    expect(all.length - wrong(all, before).length).toBe(100);
+    // Every one of them finds nothing. None shows a wrong card for a slip.
     expect(wrong(all, ask)).toEqual([
-      "evie", "evolving skys", "mesi", "blue eyes white dragn", "blueeyes white dragon", "shanx", "bewd", "bewd lob",
-      // As before: "bryan" is how Bryant starts, and both words "eyes white dragon" are in the name of the set.
-      "bryan", "red eyes white dragon",
+      "evie", "evolving skys", "mesi", "shanx",
+      // As before: "bryan" is how Bryant starts.
+      "bryan",
     ]);
   });
   it("is understood on queries the rules were not made for", () => {

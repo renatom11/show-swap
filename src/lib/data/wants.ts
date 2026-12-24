@@ -6,6 +6,7 @@ import type { GlobalCaseEntry } from "./case";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { unshareWant } from "./hunt-share";
 import { getCaseEntries } from "./market";
+import { isThere, listedIn } from "./sheets";
 import { getShow } from "./shows";
 import { withdrawSightingAsks } from "./sightings";
 import { assertOneOf, chunks, cleanIds, normalizeText, nowIso, placeholders, showTodaySql, tokenize } from "./util";
@@ -215,13 +216,8 @@ export function caseDemand(userId: number, showId: number, at?: Clock): CaseDema
   const none = { people: 0, cards: 0 };
   const show = getShow(showId);
   if (!show || showPhase(show, at) === "past") return none;
-  const cards = getDb()
-    .prepare(
-      `SELECT c.id AS card_id, c.owner_id AS owner_id, c.grader AS grader, c.grade AS grade
-       FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id JOIN cards c ON c.id = sc.card_id
-       WHERE sv.show_id = ? AND sv.user_id = ? AND sc.status IN ('available','reserved')`,
-    )
-    .all(showId, userId) as (Omit<MatchableCard, "text"> & { card_id: number })[];
+  const reg = getDb().prepare("SELECT id FROM show_vendors WHERE show_id = ? AND user_id = ?").get(showId, userId) as { id: number } | undefined;
+  const cards = reg ? listedIn(reg.id, userId).filter(isThere) : [];
   if (!cards.length) return none;
   const wanted = wantedBy(userId, showId, caseMatcher(cards));
   return { people: new Set([...wanted.values()].flatMap((who) => [...who])).size, cards: wanted.size };

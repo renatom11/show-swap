@@ -335,6 +335,15 @@ export function listShowCategories(showId: number): { category: string; count: n
 export type GlobalCaseEntry = CaseEntry &
   Pick<Show, "starts_on" | "ends_on" | "city" | "region" | "venue" | "timezone"> & { show_slug: string; show_name: string };
 
+const EVERY_SHOW = `SELECT c.*, sc.id AS show_card_id, sv.show_id AS show_id, sc.show_vendor_id AS show_vendor_id,
+              sc.location AS location, sc.status AS status, u.id AS vendor_id, u.name AS vendor_name, sv.booth AS booth,
+              s.slug AS show_slug, s.name AS show_name, s.starts_on AS starts_on, s.ends_on AS ends_on,
+              s.city AS city, s.region AS region, s.venue AS venue, s.timezone AS timezone
+       FROM show_cards sc
+       JOIN show_vendors sv ON sv.id = sc.show_vendor_id
+       JOIN shows s ON s.id = sv.show_id
+       JOIN cards c ON c.id = sc.card_id
+       JOIN users u ON u.id = sv.user_id`;
 /**
  * "Is this card at any upcoming show?" Searches every show that has not ended (live + upcoming), soonest show first.
  * "Not ended" is judged per show in the show's own time zone, the same rule as showPhase. `today` defaults to now
@@ -347,18 +356,27 @@ export function searchAllShows(q: string, opts: { limit?: number; offset?: numbe
   const today = showTodaySql(opts.today);
   return getDb()
     .prepare(
-      `SELECT c.*, sc.id AS show_card_id, sv.show_id AS show_id, sc.show_vendor_id AS show_vendor_id,
-              sc.location AS location, sc.status AS status, u.id AS vendor_id, u.name AS vendor_name, sv.booth AS booth,
-              s.slug AS show_slug, s.name AS show_name, s.starts_on AS starts_on, s.ends_on AS ends_on,
-              s.city AS city, s.region AS region, s.venue AS venue, s.timezone AS timezone
-       FROM show_cards sc
-       JOIN show_vendors sv ON sv.id = sc.show_vendor_id
-       JOIN shows s ON s.id = sv.show_id
-       JOIN cards c ON c.id = sc.card_id
-       JOIN users u ON u.id = sv.user_id
-       WHERE sv.removed_at = '' AND s.ends_on >= ${today.sql} AND sc.status IN ('available', 'reserved') AND ${t.sql.join(" AND ")}
+      `${EVERY_SHOW} WHERE sv.removed_at = '' AND s.ends_on >= ${today.sql} AND sc.status IN ('available', 'reserved') AND ${t.sql.join(" AND ")}
        ORDER BY s.starts_on, s.id, c.name COLLATE NOCASE, sc.id
        LIMIT ? OFFSET ?`,
     )
     .all(...today.params, ...t.params, clampLimit(opts.limit, 60), clampOffset(opts.offset)) as GlobalCaseEntry[];
+}
+/** The same search for a page: the first `each` of every show, what is on hold last, and how many there are at each, however many that is. */
+export function searchEachShow(q: string, each: number, today?: Clock): { matches: number; entries: GlobalCaseEntry[] }[] {
+  const t = shownClauses(q, "c");
+  if (!t.sql.length) return [];
+  const on = showTodaySql(today), db = getDb();
+  const found = db
+    .prepare(
+      `SELECT sc.id AS id, sv.show_id AS show_id FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id JOIN shows s ON s.id = sv.show_id JOIN cards c ON c.id = sc.card_id
+       WHERE sv.removed_at = '' AND s.ends_on >= ${on.sql} AND sc.status IN ('available', 'reserved') AND ${t.sql.join(" AND ")}
+       ORDER BY s.starts_on, s.id, sc.status = 'reserved', c.name COLLATE NOCASE, sc.id`,
+    )
+    .all(...on.params, ...t.params) as { id: number; show_id: number }[];
+  const by = new Map<number, number[]>();
+  for (const f of found) { const g = by.get(f.show_id); if (g) g.push(f.id); else by.set(f.show_id, [f.id]); }
+  const first = JSON.stringify([...by.values()].flatMap((ids) => ids.slice(0, each)));
+  const entries = new Map((db.prepare(`${EVERY_SHOW} WHERE sc.id IN (SELECT value FROM json_each(?))`).all(first) as GlobalCaseEntry[]).map((e) => [e.show_card_id, e]));
+  return [...by.values()].map((ids) => ({ matches: ids.length, entries: ids.slice(0, each).flatMap((id) => entries.get(id) ?? []) }));
 }

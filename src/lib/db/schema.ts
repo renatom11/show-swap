@@ -1373,6 +1373,9 @@ const TRIGGERS = [
   // Everything about the cards of a case, and their quotes.
   trigger("cards_all", "UPDATE ON cards", IN_CASES("print", "NEW.id")),
   ...["card_prices", "card_price_checks"].flatMap((t) => [["in", "INSERT", "NEW"], ["out", "DELETE", "OLD"], ["on", "UPDATE", "NEW"]].map(([n, when, row]) => trigger(`${t}_case_${n}`, `${when} ON ${t}`, IN_CASES("prices", `${row}.card_id`)))),
+  // What people ask for in a case, and its vendor's own ticks (src/lib/data/case-desk.ts). When a card leaves the case, the mark of the case moves.
+  ...[["asks", "reservations"], ["asks", "bring_requests"], ["ticks", "pack_marks"], ["ticks", "last_calls"]].flatMap(([mark, t]) => [["in", "INSERT", "NEW"], ["out", "DELETE", "OLD"], ["on", "UPDATE", "NEW"]].map(([n, when, row]) =>
+    trigger(`${t}_case_${n}`, `${when} ON ${t}`, `SELECT '${mark} ' || sc.show_vendor_id FROM show_cards sc WHERE sc.id = ${row}.show_card_id`))),
   trigger("users_print", "UPDATE OF name, bio ON users", "'users~'"),
 ].join("");
 

@@ -76,14 +76,13 @@ export function getRegistration(userId: number, showId: number): ShowVendor | nu
 
 /** Every show I am registered for, soonest first. */
 export function listMyShows(userId: number): MyShow[] {
-  return getDb()
+  return (getDb()
     .prepare(
-      `SELECT s.*, sv.id AS show_vendor_id, sv.booth AS booth, sv.blurb AS blurb,
-              (SELECT COUNT(*) FROM show_cards sc WHERE sc.show_vendor_id = sv.id) AS card_count
+      `SELECT s.*, sv.id AS show_vendor_id, sv.booth AS booth, sv.blurb AS blurb
        FROM show_vendors sv JOIN shows s ON s.id = sv.show_id
        WHERE sv.user_id = ? AND s.removed_at = '' ORDER BY s.starts_on, s.id`,
     )
-    .all(userId) as MyShow[];
+    .all(userId) as Omit<MyShow, "card_count">[]).map((s) => ({ ...s, card_count: listedIn(s.show_vendor_id, userId).length }));
 }
 
 /** Vendors at a show, by booth then name (public). */

@@ -589,33 +589,37 @@ function regOf(userId: number, showId: number) {
   if (!reg) throw new NotAllowedError("You are not a vendor at this show");
   return reg;
 }
-export function vendorEyes(userId: number, showId: number, at: Clock = new Date()): VendorEyes {
-  const reg = regOf(userId, showId);
+function vendorRequests(userId: number, showId: number, at: Clock): VendorEyes["requests"] {
   tidyEyes(at);
   const doors = doorsNow(getShow(showId)!, at);
-  const db = getDb();
-  const rows = db
+  const rows = getDb()
     .prepare(
       `SELECT r.*, EXISTS (SELECT 1 FROM eyes_answers a WHERE a.request_id = r.id AND a.role = 'vendor') AS mine
        FROM eyes_requests r WHERE r.vendor_id = ? AND r.show_id = ? AND r.status IN ('open','answered') ORDER BY r.status = 'answered', mine, r.id DESC LIMIT 100`,
     )
     .all(userId, showId) as (EyesRow & { mine: number })[];
-  const off = db
+  return rows.filter((r) => !isOver(r, doors)).map((r) => ({
+    id: r.id, show_card_id: r.show_card_id, name: r.name, title: r.title, items: readItems(r.items), has_question: Boolean(r.question) && r.ended !== "reported",
+    open: r.status === "open", taken: r.status === "open" && isTaken(r, iso(at)), answered: r.status === "answered", mine: r.mine === 1,
+  }));
+}
+export function vendorEyes(userId: number, showId: number, at: Clock = new Date()): VendorEyes {
+  const reg = regOf(userId, showId);
+  const requests = vendorRequests(userId, showId, at);
+  const off = getDb()
     .prepare("SELECT c.*, sc.id AS show_card_id FROM eyes_off_cards o JOIN show_cards sc ON sc.id = o.show_card_id JOIN cards c ON c.id = sc.card_id WHERE sc.show_vendor_id = ? ORDER BY c.name, sc.id")
     .all(reg.id) as CaseEntry[];
   return {
     show_vendor_id: reg.id, all_off: one("SELECT 1 FROM eyes_off_cases WHERE show_vendor_id = ?", reg.id) !== undefined,
-    requests: rows.filter((r) => !isOver(r, doors)).map((r) => ({
-      id: r.id, show_card_id: r.show_card_id, name: r.name, title: r.title, items: readItems(r.items), has_question: Boolean(r.question) && r.ended !== "reported",
-      open: r.status === "open", taken: r.status === "open" && isTaken(r, iso(at)), answered: r.status === "answered", mine: r.mine === 1,
-    })),
+    requests,
     cards_off: off.map((c) => ({ show_card_id: c.show_card_id, title: cardTitle(c) })),
   };
 }
 /** For the top of the case page: cards nobody has said anything about yet. */
 export function eyesWaiting(userId: number, showId: number, at: Clock = new Date()): { id: number; name: string }[] {
   if (!one("SELECT 1 FROM eyes_requests WHERE vendor_id = ? AND show_id = ? AND status = 'open'", userId, showId)) return [];
-  return vendorEyes(userId, showId, at).requests.filter((r) => r.open && !r.mine).map((r) => ({ id: r.id, name: r.name }));
+  regOf(userId, showId);
+  return vendorRequests(userId, showId, at).filter((r) => r.open && !r.mine).map((r) => ({ id: r.id, name: r.name }));
 }
 
 const declineOpen = (where: string, id: number) => {

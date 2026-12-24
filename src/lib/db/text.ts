@@ -25,6 +25,12 @@ export interface SearchableCard {
 }
 
 /**
+ * The first Yu-Gi-Oh! set is called after its best card, "Legend of Blue Eyes White Dragon", so everything in it answered to "bewd". The set is
+ * written short, on a card and in a search alike: its whole name still finds the set, and the name of the card only the card.
+ */
+export const shortSet = (normal: string): string => normal.replace(/\blegend of blue eyes white dragon\b/g, "legend of blue eyes");
+
+/**
  * The card_search text of a card: every searchable field in the same normal form as the query, space separated and
  * space padded so tokens can be matched on word boundaries. Includes grader+grade joined ("psa10") so both
  * "psa 10" and "psa10" match.
@@ -34,5 +40,5 @@ export function cardSearchText(c: SearchableCard): string {
     c.name, c.set_name, c.card_number, c.variant, c.grader, c.grade, `${c.grader}${c.grade}`, c.category, c.year ?? "",
     c.condition, c.cert_number,
   ];
-  return ` ${normalizeText(raw.join(" "))} `;
+  return ` ${shortSet(normalizeText(raw.join(" ")))} `;
 }

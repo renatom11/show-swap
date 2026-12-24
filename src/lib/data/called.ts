@@ -5,6 +5,7 @@ import { showPhase, showToday, type Clock } from "@/lib/format";
 import { slotLabel } from "@/lib/sets/checklist";
 import { fitsPrinting } from "@/lib/sets/identify";
 import type { Show, Want } from "@/lib/types";
+import { ticksIn } from "./case-desk";
 import { doorsNow } from "./hours";
 import { IN_LOT } from "./lot-guard";
 import { builtSetsOf, type SetChase } from "./sets";
@@ -54,12 +55,9 @@ export function calledIds(show: Show, at?: Clock): Set<number> {
 
 /** For packing up: what this vendor had on last call today, or on the last day once the show is over. The doors do not matter. */
 export function calledThatDay(show: Show, showVendorId: number, at: Clock = new Date()): Set<number> {
-  const demo = doorsNow(show, at)?.demo ? 1 : 0;
+  const demo = doorsNow(show, at)?.demo;
   const day = showPhase(show, at) === "past" ? show.ends_on : showToday(show.timezone, at);
-  const rows = getDb()
-    .prepare("SELECT l.show_card_id AS id FROM last_calls l JOIN show_cards sc ON sc.id = l.show_card_id WHERE sc.show_vendor_id = ? AND (l.day = ? OR ? = 1)")
-    .all(showVendorId, day, demo) as { id: number }[];
-  return new Set(rows.map((r) => r.id));
+  return new Set(ticksIn(showVendorId).called.filter((c) => demo || c.day === day).map((c) => c.id));
 }
 
 /** Why a card on last call is one for this person, strongest first. */

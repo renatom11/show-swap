@@ -11,15 +11,18 @@ export interface CardActionsProps {
   entry: CaseEntry;
   show: Show;
   user: User | null;
+  /** The button for a hold is further up on the page. */
+  askedAbove?: boolean;
 }
 
 /** What the person looking at the card can do about it: reserve and message, or manage it when it is theirs. */
-export function CardActions({ entry, show, user }: CardActionsProps) {
+export function CardActions({ entry, show, user, askedAbove = false }: CardActionsProps) {
   if (user?.id === entry.vendor_id) return <OwnerActions entry={entry} show={show} user={user} />;
 
   const here = `/shows/${show.slug}/cards/${entry.show_card_id}`;
   // Most people who get here signed out have no account. The sign-up page has a link for those who do.
-  const join = `/signup?next=${encodeURIComponent(`${here}#hold`)}`;
+  const join = (next: string) => `/signup?next=${encodeURIComponent(next)}`;
+  const write = `/inbox/new?vendor=${entry.vendor_id}&show=${show.id}&card=${entry.show_card_id}`;
   const gone = entry.status === "sold" || entry.status === "traded";
   const over = showIsOver(show);
   const openId = user && getMyOpenReservation(user.id, entry.show_card_id)?.id;
@@ -29,9 +32,9 @@ export function CardActions({ entry, show, user }: CardActionsProps) {
   const message = (
     <Button
       href={
-        !user ? join
+        !user ? join(write)
         : thread ? `/inbox/${thread.id}`
-        : `/inbox/new?vendor=${entry.vendor_id}&show=${show.id}&card=${entry.show_card_id}`
+        : write
       }
       // Opening a conversation creates it or marks it read, so it must not happen on prefetch.
       prefetch={false}
@@ -101,6 +104,8 @@ export function CardActions({ entry, show, user }: CardActionsProps) {
     );
   }
 
+  if (askedAbove) return message;
+
   return (
     <Panel as="section" title={entry.status === "reserved" ? "Get in line for it" : "Ask them to hold it"}>
       <p className="mb-4 text-muted">
@@ -109,7 +114,7 @@ export function CardActions({ entry, show, user }: CardActionsProps) {
           : `Tell ${entry.vendor_name} you are on your way and ask them to hold it for you.`}
       </p>
       <div className="space-y-3">
-        {user ? <ReserveForm showCardId={entry.show_card_id} submitLabel="Ask them to hold it" /> : <><Button href={join} block>Ask them to hold it</Button><p className="text-sm text-muted">It takes a free account, so the vendor knows who is coming.</p></>}
+        {user ? <ReserveForm showCardId={entry.show_card_id} submitLabel="Ask them to hold it" /> : <><Button href={join(`${here}#hold`)} block>Ask them to hold it</Button><p className="text-sm text-muted">It takes a free account, so the vendor knows who is coming.</p></>}
         {message}
       </div>
     </Panel>

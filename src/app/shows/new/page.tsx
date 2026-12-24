@@ -13,7 +13,7 @@ export default async function NewShowPage() {
     <div className="page-narrow">
       <PageHeader
         title="List your show"
-        subtitle="Opt your show in and vendors can sign up with their booth numbers and post their cases. You get a page to share that says which cards will be there."
+        subtitle="You get a page to share. Vendors sign up on it with their booth numbers and post their cards, and visitors see what will be there."
       />
       <Panel>
         <ShowForm action={createShowAction} submitLabel="List the show" pendingLabel="Listing…" cancelHref={ROUTES.shows} />

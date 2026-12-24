@@ -14,7 +14,7 @@ import { seenCounts, stampedCardIds, type SeenCount } from "./stamps";
 import { chunks, cleanIds, nowIso, placeholders, tx } from "./util";
 import { MAX_WALK_CARDS, MAX_WALK_STOPS, addToWalk, walkOverview } from "./walk";
 import { assertActive } from "./standing";
-import { listedAt } from "./sheets";
+import { isThere, listedAt, listedIn } from "./sheets";
 
 /** A placard, not an essay. */
 export const MAX_STORY = 240;
@@ -133,12 +133,11 @@ export function declineStory(userId: number, cardId: number): void {
 export interface TrailPiece extends CaseEntry { story: string; seen: SeenCount }
 /** The vendor's own personal collection cards in their case for a show: those in the room first, most visited first. */
 export function myTrailPieces(userId: number, showId: number): TrailPiece[] {
-  const entries = getDb()
-    .prepare(
-      `${CASE_SELECT} WHERE sv.show_id = ? AND sv.user_id = ? AND c.intent = 'pc' AND sc.status IN ('available','reserved')
-       ORDER BY sc.location = 'off_site', c.name COLLATE NOCASE, sc.id`,
-    )
-    .all(showId, userId) as CaseEntry[];
+  const reg = getDb().prepare("SELECT id FROM show_vendors WHERE show_id = ? AND user_id = ?").get(showId, userId) as { id: number } | undefined;
+  const own = reg ? listedIn(reg.id, userId).filter((l) => l.intent === "pc" && isThere(l)) : [];
+  const entries = own.length === 0 ? [] : getDb()
+    .prepare(`${CASE_SELECT} WHERE sc.id IN (SELECT value FROM json_each(?)) ORDER BY sc.location = 'off_site', c.name COLLATE NOCASE, sc.id`)
+    .all(JSON.stringify(own.map((l) => l.id))) as CaseEntry[];
   const ids = entries.map((e) => e.id);
   const stories = getStories(ids);
   const seen = seenCounts(ids, showId);

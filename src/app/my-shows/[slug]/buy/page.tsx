@@ -6,6 +6,7 @@ import { BoothTag } from "@/components/BoothTag";
 import { CardRow } from "@/components/CardTile";
 import { cardGradeLine, cardSetLine, formatDateRange, plural } from "@/components/format";
 import { MarketValue } from "@/components/MarketValue";
+import { More } from "@/components/More";
 import { AskedAhead, BuyingEditor } from "@/components/sell/BuyingEditor";
 import { BringList, BroughtNotice } from "@/components/shopping/BringList";
 import { whyText } from "@/components/shopping/words";
@@ -18,6 +19,8 @@ import { HallForm } from "@/components/shopping/HallForm";
 import { toId, type RouteProps } from "../../../cards/_lib/options";
 import { walkToBuyAction } from "./actions";
 
+/** Lines of each list before "Show the other". */
+const FIRST = 3;
 const link = "inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4";
 
 export async function generateMetadata({ params }: RouteProps<"slug">): Promise<Metadata> {
@@ -59,9 +62,14 @@ export default async function BuyPage({ params, searchParams }: RouteProps<"slug
             <section aria-labelledby="buy" className="mt-8">
               <h2 id="buy" className="type-title text-xl md:text-2xl">{phase === "live" ? "In this room" : `Coming to ${show.name}`}</h2>
               <p className="mt-1 mb-4 text-muted">No case at {next.name} has one to sell or trade yet, and you don’t either. Firmest demand first: a request to bring one or a want list counts for more than a search.</p>
-              <ul className="space-y-4">
-                {list.buy.map((f) => <Line key={f.pick.card.show_card_id} find={f} list={list} on={on} />)}
-              </ul>
+              <div className="space-y-4">
+                <ul className="space-y-4">{list.buy.slice(0, FIRST).map((f) => <Line key={f.pick.card.show_card_id} find={f} list={list} on={on} />)}</ul>
+                {list.buy.length > FIRST && (
+                  <More label={`Show the other ${list.buy.length - FIRST}`}>
+                    <ul className="space-y-4">{list.buy.slice(FIRST).map((f) => <Line key={f.pick.card.show_card_id} find={f} list={list} on={on} />)}</ul>
+                  </More>
+                )}
+              </div>
               {list.buyMore > 0 && <p className="mt-4 text-muted">And {list.buyMore} more. They come up as you work through these.</p>}
             </section>
           )}
@@ -71,7 +79,10 @@ export default async function BuyPage({ params, searchParams }: RouteProps<"slug
             {list.bring.length > 0 ? (
               <>
                 <p className="mt-1 mb-4 text-muted">People at {next.name} are after them, and no case there has one. Nothing to buy: put them in the box.</p>
-                <BringList finds={list.bring} room={show} next={next} page="buy" />
+                <BringList finds={list.bring.slice(0, FIRST)} room={show} next={next} page="buy" />
+                {list.bring.length > FIRST && (
+                  <div className="mt-4"><More label={`Show the other ${list.bring.length - FIRST}`}><BringList finds={list.bring.slice(FIRST)} room={show} next={next} page="buy" /></More></div>
+                )}
                 {list.bringMore > 0 && <p className="mt-4 text-muted">And {list.bringMore} more. They come up as you work through these.</p>}
               </>
             ) : (
