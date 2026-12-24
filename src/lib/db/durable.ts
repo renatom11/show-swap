@@ -1,6 +1,6 @@
 // The database on Cloudflare: a better-sqlite3 look-alike over a Durable Object's own SQLite storage, which is
 // synchronous too, so the data layer runs unchanged. Only what the application uses is implemented.
-// Limits there, unlike local SQLite: 100 bound values per statement, 50-byte LIKE patterns, no custom functions.
+// Limits there, unlike local SQLite: 100 KB of SQL in one go (see pieces), 100 bound values per statement, 50-byte LIKE patterns, no custom functions.
 import { watchWrites } from "./kept";
 import { setUpDb, type Db, type DbStatement } from "./setup";
 
@@ -22,6 +22,19 @@ function bind(sql: string, args: unknown[]): [string, Value[]] {
     return "?";
   });
   return [query, values];
+}
+
+/**
+ * One text may be 100 KB there, however many statements it holds, and the schema is longer. It is cut only where a statement ends and a line
+ * starts the next one: what is inside a trigger never does.
+ */
+export function pieces(sql: string, most = 60_000): string[] {
+  const out: string[] = [];
+  for (const part of sql.split(/(?<=;[^\n]*\n)(?=\s*(?:--|CREATE |INSERT |PRAGMA |DROP ))/)) {
+    if (out.length && out[out.length - 1].length + part.length <= most) out[out.length - 1] += part;
+    else out.push(part);
+  }
+  return out;
 }
 
 /** `build`: see Storing in ./kept.ts. Without one no answers are stored. */
@@ -58,7 +71,7 @@ export function durableDb(storage: DurableStorage, build = ""): Db {
       open++;
       try { return storage.transactionSync(fn); } finally { open--; }
     },
-    exec: (sql) => { storage.sql.exec(sql); },
+    exec: (sql) => { for (const p of pieces(sql)) storage.sql.exec(p); },
   };
   watchWrites(db, { busy: () => open > 0, keep: { cost: () => read, build } });
   return db;

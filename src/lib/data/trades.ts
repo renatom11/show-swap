@@ -4,7 +4,7 @@
 // Accepting holds the vendor's cards with ordinary reservations (./reservations), and finishing marks them traded with
 // the ordinary status functions: there is no second set of rules for either.
 import { getDb } from "@/lib/db";
-import { showPhase } from "@/lib/format";
+import { showPhase, type Clock } from "@/lib/format";
 import type { Card, CardLocation, Show, ShowCardStatus, Thread, TradeStatus } from "@/lib/types";
 import { assertOwnsCards } from "./cards";
 import { getCase, getCaseEntry } from "./case";
@@ -17,7 +17,7 @@ import { getOrCreateThread } from "./messages";
 import {
   cancelReservation, completeReservation, confirmReservation, declineReservation, getMyOpenReservation, requestReservation,
 } from "./reservations";
-import { applyShowCardStatus, chunks, cleanIds, goneFromOwnCases, nowIso, placeholders, tx } from "./util";
+import { applyShowCardStatus, chunks, cleanIds, goneFromOwnCases, nowIso, placeholders, showTodaySql, tx } from "./util";
 import { getRegistration } from "./vendors";
 import { postMessage } from "./message-post";
 import { assertActive, assertReach, pauseOf, whyApart } from "./standing";
@@ -117,9 +117,11 @@ function cardRows(trade: Pick<TradeRow, "id" | "attendee_id">): CardRow[] {
 }
 
 /**
- * SQL: case entry `o` at show `os` keeps its card for somebody. A show that is over holds nothing. Binds today's date.
+ * SQL: case entry `o` at show `os` keeps its card for somebody. A show that is over holds nothing. Binds holdsToday(): the day it is at each show,
+ * because on a show's last evening it is already tomorrow in Greenwich.
  */
-export const HOLDS_CARD = "(o.status = 'reserved' AND os.ends_on >= ?)";
+export const HOLDS_CARD = "(o.status = 'reserved' AND os.ends_on >= (SELECT value FROM json_each(?) WHERE key = os.timezone))";
+export const holdsToday = (at?: Clock): string => showTodaySql(at).params[0];
 
 /**
  * Which of these cards their owner no longer has to give, and why. A single copy is gone once it is sold or traded in
@@ -149,7 +151,7 @@ export function unavailableCollectionCards(
            AND (EXISTS (SELECT 1 FROM reservations r WHERE r.show_card_id = o.id AND r.status = 'confirmed' AND r.requester_id <> ?)
              OR NOT EXISTS (SELECT 1 FROM reservations r WHERE r.show_card_id = o.id AND r.status = 'confirmed'))`,
       )
-      .all(nowIso().slice(0, 10), ...ids, receiverId) as { id: number }[]);
+      .all(holdsToday(), ...ids, receiverId) as { id: number }[]);
     for (const r of held) if (!out.has(r.id)) out.set(r.id, "is held for someone else in your case");
     // A copy that was added to the other collection is counted out of the quantity already.
     const promised = db

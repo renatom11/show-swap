@@ -38,7 +38,7 @@ To put a shareable demo on Cloudflare, see [DEPLOY.md](DEPLOY.md).
 
 - `src/lib/db` SQLite schema and connection (`SHOWSWAP_DB` overrides the file path)
   - Local runs use better-sqlite3. On Cloudflare the server runs in a Durable Object and uses its storage (`durable.ts`,
-    `cf-worker.ts`), so SQL must work in both: at most 100 bound values per statement, no custom SQL functions, no long `LIKE` patterns
+    `cf-worker.ts`), so SQL must work in both: at most 100 KB of SQL in one go (the schema is longer: `pieces` in `src/lib/db/durable.ts` cuts it), 100 bound values per statement, no custom SQL functions, no long `LIKE` patterns
 - `src/lib/demo` demo data, used by `npm run seed` and by the first start on Cloudflare
   - One piece per feature (`PIECES` in `seed.ts`). A demo that is already running gets the pieces it lacks at its next start
   - The demo's cards: `floor-data.ts` holds what 33 tables bring, made by `scripts/demo-floor/make.ts` (`npx tsx scripts/demo-floor/make.ts <folder for downloads>`).
@@ -63,7 +63,7 @@ To put a shareable demo on Cloudflare, see [DEPLOY.md](DEPLOY.md).
 ## Words on the screen
 
 - A `reservation` in the code is a **hold** everywhere a person reads it. `off_site` is "Not at the show" for visitors and "Home" on a vendor's buttons
-- One word for one thing: **My table** (`/my-shows`, everything about having a table), **My case** (`/my-shows/<slug>`), **My walk**, **Sell my cards**, **Trade up**, **Before the doors** (`before`, a vendor's round of other tables), **Your table in three minutes** (`quick`, the short way to a case), **Slips for tables** (`slips`), **What this hall is missing** (`edit/missing`; an organizer "invites" a vendor, who says "Sign me up" or "No thanks"), **Cards you may like** (`warm-up`), **Cards just to see** (stamps, `trail`), **Kids’ hunt** (`kids`), **Share a lot**, **Three-way trades** (`loops`), **Hunt together** (`together`; the people in it are "friends", never a "team" or a "party"), **The ones that got away** (`got-away`; a card there is "not marked sold", never "still there"), **missing cards** (never "holes"), **What visitors see**, **What people ask for**, **What I buy**. People at a show are visitors and vendors; nobody is "vending" or an "attendee"
+- One word for one thing: **My table** (`/my-shows`, everything about having a table), **My case** (`/my-shows/<slug>`), **My walk**, **Sell my cards**, **Trade up**, **Two binders** (`binders`, two people at one table; never a "session" or a "match"), **Before the doors** (`before`, a vendor's round of other tables), **Your table in three minutes** (`quick`, the short way to a case), **Slips for tables** (`slips`), **What this hall is missing** (`edit/missing`; an organizer "invites" a vendor, who says "Sign me up" or "No thanks"), **Cards you may like** (`warm-up`), **Cards just to see** (stamps, `trail`), **Kids’ hunt** (`kids`), **Share a lot**, **Three-way trades** (`loops`), **Hunt together** (`together`; the people in it are "friends", never a "team" or a "party"), **The ones that got away** (`got-away`; a card there is "not marked sold", never "still there"), **missing cards** (never "holes"), **What visitors see**, **What people ask for**, **What I buy**. People at a show are visitors and vendors; nobody is "vending" or an "attendee"
 - Everything that is not the next step is in one folded list per page (`src/components/WayList.tsx`), grouped by what people want to do: "Find cards", "Sell or trade mine", "Around the hall", "At my table". Never by feature
 - A red mark is for something waiting: hold requests on "My table", unread messages on "Inbox", a plain dot on the bell. Numbers elsewhere are said in words or in grey
 - Links use `src/components/Link.tsx`, not `next/link`: it does not fetch ahead, which on pages drawn per person costs a request per row and saves nothing
@@ -130,6 +130,28 @@ Two to five friends at one show share the tables (`/shows/<slug>/together`). Who
 - **No alerts, no photos, no location.** A photo would have to be stored for other people to load, which is neither cheap nor private enough here.
 - A link that does not work says the same whether the group is full, over, closed, or has somebody in it the reader is apart from. Leaving, a block and a pause take out the person's row and answers. `sweepHunts` deletes groups two days after a show.
 - Without signal the saved walk (`src/lib/pocket`) has the friends' cards and the meeting point, with its age. Answers need signal.
+
+## Two binders
+
+`/shows/<slug>/binders`, while a show is on: two people sit down together, and instead of flipping through every page their phones look through
+both collections. One shows a code (QR, or six characters to type), the other uses it, and both see only the cards that matter to the two of
+them, with one fair swap to start from. Data: `src/lib/data/binders.ts`. The suggestion and its words: `src/lib/binders/suggest.ts` (pure).
+
+**Try it on the demo:** sign in as `fan@showswap.test` in one browser and `dee@showswap.test` (or, as a vendor, `vintage@showswap.test`) in
+another, and open Two binders at the Motor City show in both. What demo accounts swap goes back by itself after 15 minutes.
+
+- **Two yeses.** Using the code is the guest's. The host then reads the guest's name and compares a number on both phones. Nothing is looked up
+  before that, and the guest is not told whose code it was. A code works once, for 5 minutes; every refusal reads the same
+- **What is shown**: a card its owner marked for trade AND that is on the other's want list or missing from a set of theirs. The page never says
+  that there is more, how many cards somebody has, or that something they look for is there but kept. The other's want is not quoted
+- **Against fishing**: at most 12 cards a side and 4 for one want or set, no vague wants, found once at the second yes (a want written later
+  brings nothing), 3 times in 3 hours for the same two people, 30 for one person
+- **The suggestion** takes up to 4 cards a side, as much value as possible, and counts a difference three times. More than 25% apart is no
+  suggestion. A card without a market value is shown and said not to be counted. There is no field for money
+- Any card tapped in or out takes back both "We swapped". The second "We swapped" checks every card again (sold, held, in a lot, at home, not for
+  trade any more) and moves all of them or none, as ordinary handovers with their passports (`handAcross` in `handover.ts`, deal `b:<id>:<card>`)
+- Phones ask for a version every 4 seconds while it is open. The row is emptied when somebody closes it, blocks, is paused or leaves, and is
+  deleted 3 hours after its last step
 
 ## Trade up
 

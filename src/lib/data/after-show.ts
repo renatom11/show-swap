@@ -2,6 +2,7 @@
 // also tidies up when somebody starts another, but there may be no other for months.
 // And the one alert about the cards that got away, what the hall was missing (counted while its searches are there), and old invitations.
 import type { Clock } from "@/lib/format";
+import { sweepBinders } from "./binders";
 import { sweepAway } from "./got-away";
 import { sweepHallGaps } from "./hall-gaps";
 import { sweepInvites } from "./invites";
@@ -10,6 +11,7 @@ import { sweepSelling } from "./selling";
 import { sweepTradeUps } from "./trade-up";
 
 export function sweepPastShows(at: Clock = new Date()): void {
+  sweepBinders(at);
   sweepHunts(at);
   sweepTradeUps(at);
   sweepSelling(at);

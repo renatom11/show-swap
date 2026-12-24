@@ -572,7 +572,7 @@ CREATE TABLE IF NOT EXISTS handovers (
   new_card_id  INTEGER REFERENCES cards(id) ON DELETE SET NULL,       -- the receiver's
   show_card_id INTEGER REFERENCES show_cards(id) ON DELETE SET NULL,
   show_id      INTEGER REFERENCES shows(id) ON DELETE SET NULL,
-  deal         TEXT NOT NULL DEFAULT '',     -- 'r:<reservation>', 't:<trade card>', 'l:<loop>:<pos>'; '' = by code
+  deal         TEXT NOT NULL DEFAULT '',     -- 'r:<reservation>', 't:<trade card>', 'l:<loop>:<pos>', 'b:<two binders>:<card>'; '' = by code
   -- open: a code is showing; held: scanned by somebody who has yet to sign in; done; back: undone since; off: never picked up
   status       TEXT NOT NULL CHECK (status IN ('open','held','done','back','off')),
   code         TEXT NOT NULL DEFAULT '',
@@ -1338,6 +1338,33 @@ CREATE TABLE IF NOT EXISTS invite_optouts (
   user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
   at      TEXT NOT NULL
 );
+-- "Two binders" (src/lib/data/binders.ts): two people who sit together and let their phones look through both collections. A row is gone
+-- three hours after its last step, whatever became of it. What stays is an ordinary handover for each card (deal 'b:<id>:<card>'), so an id
+-- must never come back.
+CREATE TABLE IF NOT EXISTS binder_swaps (
+  id        INTEGER PRIMARY KEY AUTOINCREMENT,
+  show_id   INTEGER NOT NULL REFERENCES shows(id) ON DELETE CASCADE,
+  host_id   INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,  -- whose phone showed the code
+  guest_id  INTEGER REFERENCES users(id) ON DELETE CASCADE,           -- who typed or scanned it
+  -- code: showing. asked: the guest has said yes, the host has not. open: both have. ended: nothing changed hands
+  status    TEXT NOT NULL CHECK (status IN ('code','asked','open','done','ended')),
+  code      TEXT NOT NULL DEFAULT '',          -- '' from the moment somebody has used it
+  pin       TEXT NOT NULL DEFAULT '',          -- the number on both phones
+  until     INTEGER NOT NULL,                  -- ms since 1970: when this step runs out
+  cards     TEXT NOT NULL DEFAULT '[]',        -- JSON: Kept[] in src/lib/data/binders.ts. Empty again when it is over
+  rev       INTEGER NOT NULL DEFAULT 1,        -- moves with every card tapped in or out: a yes is to one of these
+  host_ok   INTEGER NOT NULL DEFAULT 0,
+  guest_ok  INTEGER NOT NULL DEFAULT 0,
+  v         INTEGER NOT NULL DEFAULT 1,        -- moves with everything: what the phones ask for
+  opened_at INTEGER NOT NULL DEFAULT 0         -- ms since 1970: when both had said yes
+);
+CREATE UNIQUE INDEX IF NOT EXISTS binder_swaps_code ON binder_swaps(code) WHERE code <> '';
+CREATE INDEX IF NOT EXISTS binder_swaps_host ON binder_swaps(host_id, until);
+CREATE INDEX IF NOT EXISTS binder_swaps_guest ON binder_swaps(guest_id, until);
+CREATE INDEX IF NOT EXISTS binder_swaps_until ON binder_swaps(until);
+-- The one somebody is in, however many are over: asked for by both phones every few seconds.
+CREATE INDEX IF NOT EXISTS binder_swaps_host_on ON binder_swaps(host_id) WHERE status IN ('code','asked','open');
+CREATE INDEX IF NOT EXISTS binder_swaps_guest_on ON binder_swaps(guest_id) WHERE status IN ('code','asked','open');
 `;
 
 /** The tables whose writes are marked. An answer made from another one is only kept in memory. */

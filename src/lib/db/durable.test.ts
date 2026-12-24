@@ -11,19 +11,22 @@ import { tx } from "@/lib/data/util";
 import { getDb, resetDb } from "@/lib/db";
 import { prepareDemo } from "@/lib/demo/live";
 import { rollDemoShows } from "@/lib/demo/seed";
-import { installDurableDb, type DurableStorage } from "./durable";
+import { installDurableDb, pieces, type DurableStorage } from "./durable";
 import { checkDurableLimits } from "./limits";
 import { SCHEMA } from "./schema";
 
 const g = globalThis as unknown as { __showswapDb?: unknown };
+const parts = new Set(pieces(SCHEMA));
 let raw: Database.Database;
 
 function storage(db: Database.Database): DurableStorage {
   return {
     sql: {
       exec(query, ...bindings) {
-        if (query !== SCHEMA) checkDurableLimits(query, bindings);
-        if (query === SCHEMA) { db.exec(query); return { toArray: () => [] }; }
+        // Cloudflare: "statement too long". It goes for the whole text, so the schema has to come in parts.
+        if (Buffer.byteLength(query) > 100_000) throw new Error("statement too long: SQLITE_TOOBIG");
+        if (parts.has(query)) { db.exec(query); return { toArray: () => [] }; }
+        checkDurableLimits(query, bindings);
         const s = db.prepare(query);
         if (s.reader) { const rows = s.all(...bindings); return { toArray: () => rows as never }; }
         s.run(...bindings);
@@ -50,6 +53,17 @@ afterEach(() => {
 });
 
 describe("data layer on Durable Object storage", () => {
+  it("sets the schema up in parts that are short enough, with nothing lost or cut in two", () => {
+    const list = pieces(SCHEMA), whole = new Database(":memory:");
+    expect(list.join("")).toBe(SCHEMA);
+    expect(list.length).toBeGreaterThan(1);
+    for (const p of list) expect(Buffer.byteLength(p)).toBeLessThan(80_000);
+    whole.exec(SCHEMA);
+    const all = (db: Database.Database) => db.prepare("SELECT type, name, sql FROM sqlite_master WHERE name NOT LIKE '%stat%' ORDER BY type, name").all();
+    expect(all(raw)).toEqual(all(whole));
+    whole.close();
+  });
+
   it("handles id lists over 100 and long search words", () => {
     prepareDemo("a-demo-password");
     const show = getShowBySlug("motor-city-card-show")!;

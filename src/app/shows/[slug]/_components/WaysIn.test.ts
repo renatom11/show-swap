@@ -23,6 +23,9 @@ describe("everything at a show", () => {
     const line = (away: number) => all({ phase: "past", away }).filter((w) => w.title === "The ones that got away").map((w) => w.note);
     expect([line(0), line(1), line(4)]).toEqual([[], ["1 card you came close to"], ["4 cards you came close to"]]);
   });
+  it("offers Two binders only while people are at the show", () => {
+    expect([titles(), titles({ closed: "today" }), titles({ closed: "over" }), titles({ phase: "upcoming" }), titles({ phase: "past" })].map((t) => t.includes("Two binders"))).toEqual([true, true, false, false, false]);
+  });
   it("still plans for tomorrow when another day is to come", () => {
     const evening = titles({ closed: "today", called: 0, left: 0 });
     expect(evening).toEqual(expect.arrayContaining(["My walk", "Hunt together", "Trade up", "Sell my cards"]));

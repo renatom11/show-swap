@@ -23,7 +23,7 @@ import { noticesForCards, type MissingNotice } from "./missing";
 import { notify, rowKey } from "./notifications";
 import { completeReservation, confirmReservation, getMyOpenReservation, requestReservation } from "./reservations";
 import { getShow } from "./shows";
-import { unavailableCollectionCards } from "./trades";
+import { holdsToday, unavailableCollectionCards } from "./trades";
 import { cleanIds, goneFromOwnCases, nowIso, placeholders, tx } from "./util";
 import { getRegistration } from "./vendors";
 import { doorsNow, getShowHours } from "./hours";
@@ -89,7 +89,6 @@ const CARD_COLUMNS = "c.id AS card_id, c.owner_id AS owner_id, c.grader AS grade
 /** Everything that could go round at a show right now. `viewer`'s wants count even if they have marked no card yet. */
 function loadPool(show: Show, viewer: number, at?: Clock): Pool {
   const db = getDb();
-  const today = showToday(show.timezone, at);
   const vendors = new Set(
     (db.prepare("SELECT user_id AS id FROM show_vendors WHERE show_id = ? AND removed_at = '' AND user_id NOT IN (SELECT user_id FROM loop_optouts WHERE show_id = ?)").all(show.id, show.id) as { id: number }[]).map((r) => r.id),
   );
@@ -98,7 +97,7 @@ function loadPool(show: Show, viewer: number, at?: Clock): Pool {
      FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id JOIN cards c ON c.id = sc.card_id JOIN card_search t ON t.card_id = c.id
      WHERE sv.show_id = ? AND sv.removed_at = '' AND sc.status = 'available' AND sc.location <> 'off_site' AND c.intent IN ('for_trade','sale_or_trade')
        AND NOT (${HELD_ELSEWHERE}) AND NOT ${IN_LOT} ORDER BY c.id`,
-    show.id, today,
+    show.id, holdsToday(at),
   ) as LoopCard[];
   // A vendor's case speaks for them, so cards marked before they signed up as one do not count twice.
   const marked = db

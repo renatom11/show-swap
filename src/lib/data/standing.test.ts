@@ -71,6 +71,9 @@ may("an organizer's own page is read, and the hall is counted on the way", "hall
 may("says no to an invitation, or to all of them; and what ./ending and time do with them", "invites:declineInvite", "invites:setInvites", "invites-end:endInvites", "invites:sweepInvites", "hall-gaps:sweepHallGaps");
 may("called by ./walk, ./hunt and ./ending after their own check, or tidies up after a show", "hunt-share:huntWalked", "hunt-share:unshareWant", "hunt-share:takeOutOfHunt", "hunt-share:partHunts", "hunt-share:sweepHunts");
 
+may("closes what two people had open; and tidies up", "binders:closeBinders", "binders:sweepBinders");
+may("called by ./ending; and by ./binders after its own check, when both have said yes", "binders:partBinders", "handover:handAcross");
+
 // secrets: the site's own random keys.
 const writers = exportedWriters(DIR, ["secrets"]);
 

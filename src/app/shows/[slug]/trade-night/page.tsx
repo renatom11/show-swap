@@ -166,6 +166,7 @@ function Inside({ me, night, showId, who, here, origin }: { me: MyNight; night: 
           {apart.length > 0 && <p role="status" className="mt-2">{apart.map((f) => f.name).join(" and ")} had no chair free here. From the next round you sit together, if both of you are in the room.</p>}
           {me.mates.length > 0 && <h2 className="type-title mt-7 mb-3 text-xl">At your table</h2>}
           <Tablemates mates={me.mates} showId={showId} />
+          {me.mates.length > 0 && <p className="mt-2"><Link href={here.replace(/trade-night$/, "binders")} className={LINK}>Ready to swap with one of them? Open Two binders</Link></p>}
         </>
       )}
 

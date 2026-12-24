@@ -420,6 +420,39 @@ export function claimDeal(userId: number, deal: string, at: Clock = new Date()):
   });
 }
 
+/**
+ * One card straight across, when both people are there and both have said so (./binders). Inside the caller's transaction, which has
+ * checked that the card is the giver's and free. `deal` names this one move, so it can never happen twice.
+ */
+export function handAcross(fromId: number, toId: number, cardId: number, { showId, deal, at }: { showId: number; deal: string; at: Clock }): number {
+  const db = getDb();
+  const card = cardById(cardId);
+  if (!card || card.owner_id !== fromId) throw new NotFoundError("That card is not theirs any more");
+  // Somebody with a booth at this show is known there by name. Two visitors stay "a collector" to whoever has the card next.
+  const place = db
+    .prepare(
+      `SELECT s.name AS show_name, sv.id AS reg, sv.booth AS booth, sv.user_id AS host, u.name AS name FROM shows s
+       LEFT JOIN show_vendors sv ON sv.show_id = s.id AND sv.user_id IN (?, ?) AND sv.removed_at = '' LEFT JOIN users u ON u.id = sv.user_id
+       WHERE s.id = ? ORDER BY sv.user_id = ? DESC LIMIT 1`,
+    )
+    .get(fromId, toId, showId, fromId) as { show_name: string; reg: number | null; booth: string | null; host: number | null; name: string | null };
+  const entry = place.host === fromId ? (db.prepare("SELECT id FROM show_cards WHERE show_vendor_id = ? AND card_id = ?").get(place.reg, cardId) as { id: number } | undefined) : undefined;
+  const named = (id: number) => (place.host === id ? place.name! : "");
+  const now = iso(msOf(at));
+  // As in claimDeal: 'open' only inside this transaction, and without the show card, because a code may be waiting on it.
+  const id = Number(
+    db
+      .prepare(
+        `INSERT INTO handovers (from_id, card_id, show_id, deal, status, show_name, booth, from_name, to_name, sold_at, created_at)
+         VALUES (?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(fromId, cardId, showId, deal, place.show_name, place.booth ?? "", named(fromId), named(toId), now, now).lastInsertRowid,
+  );
+  const got = finish({ ...load(id)!, show_card_id: entry?.id ?? null }, card, toId, at);
+  if (entry) db.prepare("UPDATE handovers SET show_card_id = ? WHERE id = ?").run(entry.id, id);
+  return got;
+}
+
 /** Tell the receiver of a finished reservation or trade that the card can come along. Never throws. */
 export function offerCards(userId: number, kind: "reservation" | "trade", ref: number): void {
   try {

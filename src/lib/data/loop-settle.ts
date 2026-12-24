@@ -8,7 +8,7 @@ import { lotReason, lotTag } from "./lot-guard";
 import { settleLots } from "./lot-settle";
 import { notify, rowKey } from "./notifications";
 import { declineReservation } from "./reservations";
-import { HOLDS_CARD, openToTrade, unavailableCollectionCards } from "./trades";
+import { HOLDS_CARD, holdsToday, openToTrade, unavailableCollectionCards } from "./trades";
 import { chunks, cleanIds, nowIso, placeholders, tx } from "./util";
 import { anyApart } from "./standing";
 
@@ -80,7 +80,7 @@ export function legProblem(loop: LoopRow, g: LegRow): string | null {
     ).map((r) => r.id);
     if (holders.some((id) => id !== g.receiver_id) || (g.sc_status === "reserved" && !holders.length)) return "is now held for someone else";
     if (agreed && g.hold_status !== "confirmed") return "is no longer held for this trade";
-    if (!agreed && db.prepare(`SELECT 1 FROM show_cards sc JOIN cards c ON c.id = sc.card_id WHERE sc.id = ? AND ${HELD_ELSEWHERE}`).get(g.show_card_id, nowIso().slice(0, 10))) {
+    if (!agreed && db.prepare(`SELECT 1 FROM show_cards sc JOIN cards c ON c.id = sc.card_id WHERE sc.id = ? AND ${HELD_ELSEWHERE}`).get(g.show_card_id, holdsToday())) {
       return "is now held at another show";
     }
   } else if (!agreed && (!g.offered || g.intent === "pc")) return PRIVATE;
