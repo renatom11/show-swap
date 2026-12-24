@@ -74,6 +74,9 @@ may("called by ./walk, ./hunt and ./ending after their own check, or tidies up a
 may("closes what two people had open; and tidies up", "binders:closeBinders", "binders:sweepBinders");
 may("called by ./ending; and by ./binders after its own check, when both have said yes", "binders:partBinders", "handover:handAcross");
 
+may("takes back a list of their own, or stops looking for somebody else", "along:takeBackAlong", "along:quitAlong");
+may("called by ./wants and ./ending after their own check, or tidies up after a show", "along:unsendWant", "along:partAlong", "along:sweepAlong");
+
 // secrets: the site's own random keys.
 const writers = exportedWriters(DIR, ["secrets"]);
 

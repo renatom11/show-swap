@@ -53,7 +53,7 @@ export default async function TradeNightPage({ params, searchParams }: Props) {
       {runs && <OrganizerDesk showId={show.id} base={base} info={info} people={listNightPeople(user.id, show.id)} />}
       {info.state === "over" ? <Over me={me} />
         : me?.status === "removed" ? <Notice>The organizer has taken you off this trade night, so you have no table tonight. Talk to them if you think that is a mistake.</Notice>
-        : inside ? <Inside me={me} night={night} showId={show.id} who={user!.id} here={here} origin={siteOrigin(await headers())} />
+        : inside ? <Inside me={me} night={night} showId={show.id} who={user!.id} here={here} live={`/shows/${show.slug}/live?of=night`} origin={siteOrigin(await headers())} />
         : <Join night={night} showId={show.id} name={user ? (me?.name ?? user.name) : null} back={me?.status === "left"} here={here} code={night.friend ? code : ""} />}
     </div>
   );
@@ -105,14 +105,14 @@ function Move({ showId, move, children, variant = "secondary", size = "md", bloc
   return <ActionForm action={seatAction.bind(null, showId, move)}><SubmitButton variant={variant} size={size} block={block} pendingLabel="One moment…">{children}</SubmitButton></ActionForm>;
 }
 
-function Inside({ me, night, showId, who, here, origin }: { me: MyNight; night: NightView; showId: number; who: number; here: string; origin: string | null }) {
+function Inside({ me, night, showId, who, here, live, origin }: { me: MyNight; night: NightView; showId: number; who: number; here: string; live: string; origin: string | null }) {
   const { info } = night;
   const seated = me.table !== null && me.table > 0;
   const paused = info.state === "paused";
   const apart = seated ? me.friends.filter((f) => !me.mates.some((m) => m.person_id === f.id)) : [];
   const clock = (
     <NightClock
-      href={`${here}/live`} v={night.pulse} left={info.left} running={!paused && info.state !== "soon"} seat={seated ? `${info.round}:${me.table}` : ""}
+      href={live} v={night.pulse} left={info.left} running={!paused && info.state !== "soon"} seat={seated ? `${info.round}:${me.table}` : ""}
       label={info.round ? (paused ? "left when it goes on" : "left in this round") : "until round 1"}
       kept={seated ? { path: here, who, table: me.table!, round: info.round, start: me.start } : null}
     />

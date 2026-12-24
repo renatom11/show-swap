@@ -1,0 +1,43 @@
+// Phones that wait for each other ask here every few seconds whether anything has moved. They get a version, no names and no cards. One
+// address for all of them, because each one more is 3 KB of the Worker:
+//   (nothing)          two binders side by side
+//   ?of=along          what a friend at the show and somebody at home say about a card
+//   ?of=table          a vendor: did somebody come to the table, leave, agree on something, or was sent by another vendor
+//   ?of=night[&room]   a trade night: also the time left. Every phone in it, and the big screen
+//   ?of=table&at=12    a visitor at that table: has the list on the screen changed
+// What a friend taps at a table for somebody at home comes here too, and not to a server action, because the phone sends a tap without signal
+// again (src/components/along/tells.ts).
+import { toId } from "@/app/cards/_lib/options";
+import { SIGNED_OUT, failure } from "@/app/cards/_lib/server";
+import type { AlongSays } from "@/lib/along/words";
+import { getCurrentUser } from "@/lib/auth";
+import { alongNews, binderNews, getShowBySlug, myTable, nightPulse, sentToMe, tableNews, tableVersion, tablesAt, tellAlong } from "@/lib/data";
+import { sameOrigin } from "@/lib/origin";
+
+type Props = { params: Promise<{ slug: string }> };
+const answer = (body: object, status = 200) => Response.json(body, { status, headers: { "cache-control": "private, no-store" } });
+const count = (v: unknown) => (Number.isSafeInteger(v) && (v as number) > 0 ? (v as number) : 0);
+
+export async function GET(request: Request, { params }: Props): Promise<Response> {
+  const user = await getCurrentUser(), ask = new URL(request.url).searchParams, of = ask.get("of"), at = ask.get("at");
+  if (!user) return answer({ v: "", left: 0, round: 0 });
+  if (!of) return answer({ v: binderNews(user.id) });
+  if (of === "table" && at !== null) return answer({ v: tableVersion([myTable(user.id, toId(at) ?? 0)]) });
+  const show = getShowBySlug((await params).slug);
+  if (of === "night") return answer((show && nightPulse(show.id, user.id, ask.has("room"))) || { v: "", left: 0, round: 0 });
+  return answer({ v: !show ? "" : of === "along" ? alongNews(user.id, show.id) : of === "table" ? tableNews(tablesAt(user.id, show.id), sentToMe(user.id, show)) : "" });
+}
+export async function POST(request: Request): Promise<Response> {
+  if (!sameOrigin(request.headers)) return answer({ error: "That came from another site" }, 403);
+  const user = await getCurrentUser();
+  if (!user) return answer({ error: SIGNED_OUT.message }, 401);
+  const b = ((await request.json().catch(() => null)) ?? {}) as Record<string, unknown>;
+  // Somebody else has signed in on this phone since.
+  if (b.who !== user.id) return answer({ error: "That was tapped in another account" }, 409);
+  try {
+    tellAlong(user.id, { list: count(b.list), row: count(b.row), card: count(b.card), says: String(b.says) as AlongSays });
+    return answer({ ok: true });
+  } catch (e) {
+    return answer({ error: failure(e).message }, 422);
+  }
+}

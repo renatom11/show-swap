@@ -8,8 +8,11 @@ import { cardTitle, showPhase, showToday, type Clock, type ShowPhase } from "@/l
 import { LAST_CALL_PHRASE } from "@/lib/last-call";
 import { arrivals, putOff } from "@/lib/route/arrive";
 import { stepsFrom } from "@/lib/route/steps";
-import { clockText, parseEta, planRoute, reachable, type Cell, type Eta, type TimeWindow } from "@/lib/route";
+import { Nearby } from "@/lib/route/near";
+import { clockText, detour, parseEta, planRoute, reachable, type Cell, type Eta, type TimeWindow } from "@/lib/route";
 import type { Card, CardLocation, CaseEntry, Intent, Reservation, Show, ShowCardStatus, Want } from "@/lib/types";
+import type { Carried } from "@/lib/along/words";
+import { carriedOn } from "./along";
 import { breaksAt, noteCame, reminded, type BoothBreak } from "./away";
 import { calledCards, matchCalled, type CalledCard } from "./called";
 import { getCaseEntry } from "./case";
@@ -78,6 +81,8 @@ export interface WalkItem {
   meet: { who: string; what: string } | null;
   /** Friends they walk with look for this card too, or only they do (reason "friend", ./hunt-share). */
   friends?: ForFriends;
+  /** Friends who stayed home sent this want along (./along). Alone or on top of a reason of their own. */
+  carried?: Carried[];
 }
 
 export interface WalkStop {
@@ -142,6 +147,8 @@ export interface Walk {
   empty: { stop: WalkStop; away: BoothBreak; reminded: boolean; instead: WalkInstead | null } | null;
   /** The booth they are on their way to is empty. It stays the next one until they say otherwise. */
   left: { stop: WalkStop; away: BoothBreak; instead: WalkInstead | null } | null;
+  /** For friends who stayed home: whose cards, how many stops nothing of one's own is at and for whom, whether those come after the rest, and tables still to join. */
+  along: { names: string[]; stops: number; only: string[]; late: boolean; more: number } | null;
 }
 
 interface WalkRow { here: string; next_vendor: number | null; day: string }
@@ -170,6 +177,7 @@ interface Reason {
   /** No other card at the show is for the same want. */
   only?: boolean;
   friends?: ForFriends;
+  carried?: Carried[];
 }
 
 const isGone = (s: ShowCardStatus) => s === "sold" || s === "traded";
@@ -215,7 +223,7 @@ function wantHits(userId: number, showId: number, finder: () => ReturnType<typeo
   return out;
 }
 
-interface Collected { reasons: Reason[]; marks: Map<number, CardMark>; aside: WalkAside[]; called: number; holes: number | null }
+interface Collected { reasons: Reason[]; marks: Map<number, CardMark>; aside: WalkAside[]; called: number; holes: number | null; along: { names: string[]; more: number } | null }
 
 /**
  * What one step of a walk cannot change: what is at the show and what somebody wants, has on hold or has agreed. Only their own marks,
@@ -342,7 +350,12 @@ function collect(userId: number, show: Show, day: string, at: Clock, lastCall?: 
   }
 
   // Friends who walk this show together share the tables (./hunt-share): some of these are somebody else's now, and some cards are for them.
-  const shared = shareWalk(userId, show, day, at, reasons.map((r) => ({ card: r.entry.show_card_id, vendor: r.entry.show_vendor_id, reason: r.reason, pulls: r.pulls, done: isDone(r, marks) })), hall);
+  // What friends at home sent along (./along) is this person's to look at, so its tables are nobody else's turn.
+  const seen = (card: number, since: string) => { const done = marks.get(card)?.done_at; return Boolean(done && done >= since); };
+  const load = carriedOn(userId, show, hall, { cards: new Set(reasons.map((r) => r.entry.show_card_id)), tables: new Set(reasons.filter((r) => r.pulls && !isDone(r, marks)).map((r) => r.entry.show_vendor_id)) }, seen);
+  const walked = reasons.map((r) => ({ card: r.entry.show_card_id, vendor: r.entry.show_vendor_id, reason: r.reason as string, pulls: r.pulls, done: isDone(r, marks) }));
+  for (const [card, { vendor }] of load?.cards ?? []) walked.push({ card, vendor, reason: "along", pulls: true, done: false });
+  const shared = shareWalk(userId, show, day, at, walked, hall);
   if (shared) {
     for (const r of reasons) if (r.reason === "want" && shared.off.has(r.entry.show_card_id)) r.pulls = false;
     const kept = reasons.filter((r) => r.reason !== "want" || !shared.drop.has(r.entry.show_card_id));
@@ -355,7 +368,16 @@ function collect(userId: number, show: Show, day: string, at: Clock, lastCall?: 
       else if (entry) reasons.push({ ...nothing, reason: "friend", pulls: true, friends, entry });
     }
   }
-  return { reasons, marks, aside, called: matches.length, holes: holes && holes.here };
+  if (load) {
+    const listed = new Map(reasons.map((r) => [r.entry.show_card_id, r]));
+    for (const e of getCaseEntries([...load.cards.keys()].filter((id) => !entries.has(id)))) entries.set(e.show_card_id, e);
+    for (const [id, c] of load.cards) {
+      const have = listed.get(id), entry = entries.get(id);
+      if (have) { have.carried = c.for; have.pulls = true; if (c.since > have.since) have.since = c.since; }
+      else if (entry) reasons.push({ ...nothing, reason: "friend", pulls: true, since: c.since, carried: c.for, entry });
+    }
+  }
+  return { reasons, marks, aside, called: matches.length, holes: holes && holes.here, along: load && { names: load.names, more: load.more } };
 }
 
 /** Seen to, unless the reason came up again since: a hold confirmed after the visit is worth going back for. */
@@ -392,17 +414,26 @@ function toItem(r: Reason, show: Show, day: string, lots: ReadonlyMap<number, Lo
   const e = r.entry;
   const base = {
     key: `card:${e.show_card_id}`, reason: r.reason, cards: [e as WalkCard], title: cardTitle(e), bring: [] as string[], eta: r.eta,
-    href: `/shows/${show.slug}/cards/${e.show_card_id}`, ...facts([r], day), ...(r.friends && { friends: r.friends }),
+    href: `/shows/${show.slug}/cards/${e.show_card_id}`, ...facts([r], day), ...(r.friends && { friends: r.friends }), ...(r.carried && { carried: r.carried }),
   };
-  const where = WHERE[e.location];
+  const where = WHERE[e.location], home = [...new Set(r.carried?.map((c) => c.name))];
   switch (r.reason) {
-    case "friend": return { ...base, title: `For ${list(r.friends!.names)}: ${base.title}`, ask: `${list(r.friends!.names)} ${r.friends!.names.length > 1 ? "are" : "is"} looking for this ${e.name}. Have a look for them. ${e.location === "behind_case" ? WHERE.behind_case : ""}`.trim() };
+    case "friend": {
+      const here = r.friends?.names ?? [], sold = isGone(e.status);
+      return {
+        ...base, title: `For ${list([...here, ...home])}: ${base.title}`,
+        ask: [
+          here.length ? `${list(here)} ${here.length > 1 ? "are" : "is"} looking for this ${e.name}. Have a look for them.` : "",
+          ...(r.carried ?? []).map((c) => (c.want ? `${c.name} wants “${c.want}”.` : "")), sold ? "Marked sold." : home.length || e.location === "behind_case" ? where : "", home.length && !sold ? TERMS[e.intent] : "",
+        ].filter(Boolean).join(" "),
+      };
+    }
     case "held": return { ...base, ask: `Held for you. Give your name and ask to see it. ${TERMS[e.intent]}`.trim() };
     case "asked": return { ...base, ask: `You asked them to hold it and they have not answered yet. ${e.status === "reserved" ? "It is held for someone else right now." : where}` };
     default: {
       if (e.status === "reserved") return { ...base, ask: "Held for someone else right now. Ask what happens if they do not come." };
       const pc = e.intent === "pc";
-      const why = [r.reason === "want" ? `You want “${r.query}”.` : r.query, r.friends ? `${list(r.friends.names)} ${r.friends.names.length > 1 ? "are" : "is"} looking for it too.` : ""].filter(Boolean).join(" ");
+      const why = [r.reason === "want" ? `You want “${r.query}”.` : r.query, r.friends ? `${list(r.friends.names)} ${r.friends.names.length > 1 ? "are" : "is"} looking for it too.` : "", home.length ? `${list(home)} ${home.length > 1 ? "want" : "wants"} it too.` : ""].filter(Boolean).join(" ");
       const lot = lots.get(e.show_card_id);
       if (lot) return { ...base, href: `/shows/${show.slug}/lots/${lot.lot_id}`, ask: `${why} It goes together with others in a lot of ${lot.size}: ask about the lot, or look for somebody to split it with.`.trim() };
       return { ...base, ask: [pc ? (e.location === "behind_case" ? "Behind the case." : "") : where, TERMS[e.intent], why, r.called ? `They say: ${LAST_CALL_PHRASE}.` : ""].filter(Boolean).join(" ") };
@@ -545,6 +576,23 @@ function draftStops(reasons: readonly Reason[], marks: Map<number, CardMark>, da
   if (more) drafts = drafts.sort((a, b) => a.weight - b.weight || a.id - b.id).slice(0, MAX_WALK_STOPS);
   return { drafts: drafts.sort(byBooth), more };
 }
+/**
+ * Of the stops that are only for friends at home, those that wait until the own ones are done, in the order to walk them. None, when all of
+ * them together are no longer a way round than a full aisle is worth (detour, as for a crowd); one next to an own stop or on the way there is never late.
+ */
+function afterOwn(drafts: readonly Draft[], only: readonly number[], map: FloorMap | null, here: string | null): number[] {
+  const own = drafts.filter((d) => !only.includes(d.id));
+  if (!only.length || !own.length) return [];
+  if (!map) return [...only];
+  const plan = (from: string | null, of: readonly Draft[]) => planRoute({ map, here: from, stops: of.map((d) => ({ id: d.id, booths: d.labels })) });
+  const squares = (legs: readonly { path: Cell[] }[]) => legs.reduce((n, l) => n + Math.max(0, l.path.length - 1), 0);
+  const base = plan(here, own), all = plan(here, drafts);
+  if (squares(all.legs) - squares(base.legs) <= detour(squares(base.legs))) return [];
+  const near = new Nearby(map);
+  const far = drafts.filter((d) => only.includes(d.id) && !own.some((o) => near.close(o.labels, d.labels)) && !base.legs.some((l) => near.passes(l.path, d.labels)));
+  const rest = plan(base.legs.at(-1)?.booth ?? here, far);
+  return [...rest.legs.map((l) => l.id), ...rest.unreachable];
+}
 const indexes = new WeakMap<FloorMap, BoothIndex>();
 function indexOf(map: FloorMap): BoothIndex {
   let index = indexes.get(map);
@@ -587,10 +635,10 @@ function walkFrom(userId: number, showId: number, at: Clock, read: Read, lastCal
   const day = phase === "live" ? today : show.starts_on;
   const now = phase === "live" ? minuteAt(show, at) : null;
   const map = getShowMap(showId);
-  const empty: Walk = { phase, day, map, start: null, here: "", stops: [], done: [], total: 0, more: 0, gone: [], aside: [], bring: [], called: 0, holes: null, note: null, crowd_note: null, empty: null, left: null };
+  const empty: Walk = { phase, day, map, start: null, here: "", stops: [], done: [], total: 0, more: 0, gone: [], aside: [], bring: [], called: 0, holes: null, note: null, crowd_note: null, empty: null, left: null, along: null };
   if (phase === "past") return empty;
 
-  const { reasons, marks, aside, called, holes } = collect(userId, show, day, at, lastCall, read);
+  const { reasons, marks, aside, called, holes, along } = collect(userId, show, day, at, lastCall, read);
   const row = db.prepare("SELECT here, next_vendor, day FROM walks WHERE user_id = ? AND show_id = ?").get(userId, showId) as WalkRow | undefined;
   // Where somebody stood yesterday says nothing about today.
   const state = row && phase === "live" && row.day === today ? row : null;
@@ -610,10 +658,13 @@ function walkFrom(userId: number, showId: number, at: Clock, read: Read, lastCal
   const isAway = drafts.some((d) => breaks.has(d.id));
   const traffic = phase === "live" && drafts.length > 1 ? crowdFor(userId, show, map, at) : null;
   let crowdNote: string | null = null;
+  const theirs = drafts.filter((d) => d.reasons.some((r) => r.carried) && d.reasons.every((r) => !r.pulls || r.reason === "friend")), onlyFor = theirs.map((d) => d.id);
+  // Their own stops first. A stop that is only for a friend at home stays where it is on the way, and otherwise comes after them.
+  const late = afterOwn(drafts, onlyFor.filter((id) => !skips.includes(id)), map, from);
   /** `wait`: with the empty tables as they are. False: as if everybody were there. `round`: may go round full aisles. */
   const route = (wait: boolean, pin: number | null, round = false) => {
     const plan = map && planRoute({
-      map, here: from, now: start, first: pin, last: skips,
+      map, here: from, now: start, first: pin, last: [...late.filter((id) => id !== pin), ...skips],
       stops: drafts.map((d) => ({ id: d.id, booths: d.labels, window: d.time?.window, back: wait ? breaks.get(d.id)?.minute : null })),
       crowd: round && traffic ? traffic.crowd(drafts.map((d) => ({ id: d.id, booths: d.labels })), given, start, (line) => { crowdNote = line; }) : null,
     });
@@ -625,7 +676,8 @@ function walkFrom(userId: number, showId: number, at: Clock, read: Read, lastCal
     const order = [
       // Off the map there is no route to keep it first, so it is done here.
       ...planned.filter((id) => id === pin && !skips.includes(id)),
-      ...planned.filter((id) => id !== pin && !skips.includes(id)),
+      ...planned.filter((id) => id !== pin && !skips.includes(id) && !late.includes(id)),
+      ...late.filter((id) => id !== pin && planned.includes(id)),
       ...skips.filter((id) => planned.includes(id)),
     ];
     return { plan, order };
@@ -725,7 +777,8 @@ function walkFrom(userId: number, showId: number, at: Clock, read: Read, lastCal
     return out;
   }
   return {
-    phase, day, map, start: plan?.start ?? null, here, stops, done, total: done.length + stops.length, more, gone, aside, called, holes, crowd_note: crowdNote, ...detours(),
+    phase, day, map, start: plan?.start ?? null, here, stops, done, total: done.length + stops.length, more, gone, aside, called, holes, crowd_note: crowdNote,
+    along: along?.names.length ? { ...along, stops: onlyFor.length, only: [...new Set(theirs.flatMap((d) => d.reasons.flatMap((r) => r.carried?.map((c) => c.name) ?? [])))], late: late.length > 0 } : null, ...detours(),
     // A card in two proposals is carried once, for the surer one.
     bring: bring.filter((b, i) => bring.findIndex((o) => o.name === b.name) === i),
   };

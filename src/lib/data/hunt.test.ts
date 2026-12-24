@@ -1,5 +1,5 @@
 // Friends who share a hall: what they learn about each other, that every table is somebody's, and that nothing is left when one goes.
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getDb } from "@/lib/db";
 import { EMPTY_MAP, addRows, parseFloorMap } from "@/lib/floormap";
 import { showToday } from "@/lib/format";
@@ -42,7 +42,10 @@ const plan = () => (getDb().prepare("SELECT plan FROM hunt_groups").get() as { p
 /** Whoever has this table on their walk as something to look at for a friend. */
 const helperAt = (v: number, among: User[], when: Date = at) => among.find((u) => stops(u, when).some((s) => s.show_vendor_id === v && s.items.some((i) => i.reason === "friend")));
 
+// What the code writes down is timed by the real clock: in the first hours after midnight that is long before `at`, and a walk counts as left behind.
+afterEach(() => { vi.useRealTimers(); });
 beforeEach(() => {
+  vi.useFakeTimers({ now: at, toFake: ["Date"] });
   freshDb();
   organizer = makeUser("Org"); casey = makeUser("Casey"); sam = makeUser("Sam"); riley = makeUser("Riley");
   show = createShow(organizer.id, { name: "Big Show", starts_on: showToday(ZONE), ends_on: showToday(ZONE), timezone: ZONE });

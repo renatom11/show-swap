@@ -14,6 +14,7 @@ import { plural } from "@/components/format";
 import { ROUTES } from "@/components/routes";
 import { QrCode } from "@/components/signs/QrCode";
 import { Button, Checkbox, EmptyState, Input, Notice, Panel, Select, SubmitButton } from "@/components/ui";
+import { andList } from "@/lib/along/words";
 import { getCurrentUser } from "@/lib/auth";
 import { HUNT_LINK_OFF, MAX_HUNT_NAME, MAX_HUNT_PEOPLE, MAX_HUNT_WANTS, firstName, getHunt, getShowBySlug, huntWants, meetingPlaces, peekHunt, type HuntView } from "@/lib/data";
 import { LANDMARK_LABEL } from "@/lib/floormap";
@@ -30,7 +31,6 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 const LINK = "inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4";
-const and = (names: readonly string[]) => (names.length < 3 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 const NUMBER = ["", "one", "two", "three", "four", "five"];
 
 export default async function TogetherPage({ params, searchParams }: Props) {
@@ -60,7 +60,7 @@ export default async function TogetherPage({ params, searchParams }: Props) {
     body = (
       <>
         {code && !names && <Notice className="mt-4">{HUNT_LINK_OFF}, or start a group yourself.</Notice>}
-        <p className="mt-3 text-lg">{names ? <><b className="wrap-anywhere">{and(names)}</b> {names.length > 1 ? "want" : "wants"} to walk this show with you.</> : "Here with two or three friends? Each table needs only one of you. You split the hall, look for each other’s cards, and tell each other what you found."}</p>
+        <p className="mt-3 text-lg">{names ? <><b className="wrap-anywhere">{andList(names)}</b> {names.length > 1 ? "want" : "wants"} to walk this show with you.</> : "Here with two or three friends? Each table needs only one of you. You split the hall, look for each other’s cards, and tell each other what you found."}</p>
         <Join showId={show.id} code={names ? code : ""} name={firstName(user.name)} wants={huntWants(user.id, show.id)} joining={names !== null} />
       </>
     );

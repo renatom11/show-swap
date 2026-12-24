@@ -5,20 +5,20 @@ import { CardFace } from "@/components/CardFace";
 import { ActionForm } from "@/app/cards/_components/ActionForm";
 import { answerAction, replyAction } from "@/app/shows/[slug]/together/actions";
 import { SubmitButton } from "@/components/ui";
+import { andList } from "@/lib/along/words";
 import type { HuntFound, Says, WalkItem } from "@/lib/data";
 
 const SAID: Record<Says, string> = { good: "it’s here and looks good", poor: "it’s here, but not great", gone: "it’s gone" };
-const and = (names: readonly string[]) => (names.length < 3 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 
 /** Under a card somebody else looks for. */
 export function LookForFriend({ showId, showCardId, friends, live }: { showId: number; showCardId: number; friends: NonNullable<WalkItem["friends"]>; live: boolean }) {
   if (!live) return null;
-  const who = and(friends.names);
+  const who = andList(friends.names);
   if (friends.says) {
     return (
       <ActionForm action={answerAction.bind(null, showId, showCardId)} className="mt-1 flex flex-wrap items-center gap-x-3">
         <p role="status" className="min-w-0 font-bold">
-          You told {who}: {SAID[friends.says]}.{friends.coming.length > 0 && ` ${and(friends.coming)} ${friends.coming.length > 1 ? "are" : "is"} coming.`}
+          You told {who}: {SAID[friends.says]}.{friends.coming.length > 0 && ` ${andList(friends.coming)} ${friends.coming.length > 1 ? "are" : "is"} coming.`}
         </p>
         <button type="submit" name="says" value="undo" className="min-h-11 underline decoration-2 underline-offset-4">Change</button>
       </ActionForm>

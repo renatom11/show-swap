@@ -135,7 +135,7 @@ export function pocketMine(userId: number, slug: string, at: Clock = new Date())
     stops: walk.stops.map((s) => ({
       number: s.number, show_vendor_id: s.show_vendor_id, vendor_name: s.vendor_name, booth: s.booth, directions: s.directions,
       path: s.path.map((c): [number, number] => [c.x, c.y]),
-      items: s.items.map((i) => ({ show_card_id: i.cards[0]?.show_card_id ?? null, title: i.title, ask: i.ask, eta: i.eta })),
+      items: s.items.map((i) => ({ show_card_id: i.cards[0]?.show_card_id ?? null, title: i.title, ask: i.ask, eta: i.eta, ...(i.carried && { for: i.carried }) })),
       ...(s.since && { back: whyBack(s.since, forThem(s, s.since).map((c) => c.name)) }),
     })),
     bring: walk.bring.map(({ name, vendor_name, booth }) => ({ name, vendor_name, booth })),

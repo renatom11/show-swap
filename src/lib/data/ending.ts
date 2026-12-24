@@ -2,6 +2,7 @@
 // deleted. Everything goes through the ordinary functions, as if they had tapped it themselves, so holds are released, groups are
 // told in the ordinary words, and nobody can tell a block from a change of mind.
 import { getDb } from "@/lib/db";
+import { partAlong } from "./along";
 import { partBinders } from "./binders";
 import { cancelEyes } from "./eyes";
 import { endEyes, type EyesRow } from "./eyes-settle";
@@ -43,6 +44,7 @@ export function endOpen(userId: number, { withId, agreed }: EndOptions): void {
 
   each([userId], (id) => partNights(id, withId));
   each([userId], (id) => partHunts(id, withId));
+  each([userId], (id) => partAlong(id, withId));
   each([userId], (id) => partBinders(id, withId));
   // A pause only hides them (./invites).
   if (agreed) each([userId], (id) => endInvites(id, withId));

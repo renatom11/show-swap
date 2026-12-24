@@ -21,7 +21,7 @@ export default async function RoomPage({ params }: Props) {
   const origin = siteOrigin(await headers());
   return (
     <RoomScreen
-      href={`${here}/live?room`} back={here} title={`Trade night, ${show.name}`} v={`r${v}`} left={info.left} running={info.state !== "paused" && info.state !== "soon" && info.state !== "over"}
+      href={`/shows/${show.slug}/live?of=night&room`} back={here} title={`Trade night, ${show.name}`} v={`r${v}`} left={info.left} running={info.state !== "paused" && info.state !== "soon" && info.state !== "over"}
       state={info.state} round={info.round} rounds={info.rounds} tables={tables} waiting={waiting} join={origin ? `${origin.replace(/^https?:\/\//, "")}${here}` : ""}
       controls={<NightControls showId={show.id} info={info} />}
     />

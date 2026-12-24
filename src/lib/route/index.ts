@@ -72,7 +72,7 @@ const LATE = 60;
  *  the waiting would be free whenever a time later in the day has to be waited for anyway. WAITING + 5 * HELD_UP stays under 20 too. */
 const HELD_UP = 2;
 /** What going round a crowd may cost, in squares and waiting: a seventh of the walk, at least 6 squares and at most 25 (under two minutes). */
-const detour = (squares: number) => Math.min(25, Math.max(6, squares / 7));
+export const detour = (squares: number) => Math.min(25, Math.max(6, squares / 7));
 /** An order somebody already has is only given up for one that saves this much, in squares: about two minutes. */
 const SETTLED = 30;
 

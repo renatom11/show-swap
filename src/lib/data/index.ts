@@ -91,3 +91,7 @@ export { kidsHunt, kidsHuntsPast, kidsState, kindTables, setKidsLine, type KidsS
 export {
   BINDER_CODE_OFF, CODE_MINUTES, MAX_SHOWN, answerBinders, binderNews, closeBinders, getBinders, joinBinders, openBinders, sweepBinders, swapPick, weSwapped, type BinderCard, type BinderView,
 } from "./binders";
+export {
+  ALONG_LINK_OFF, MAX_ALONG, alongNews, alongNotes, answerAlong, carryAlong, closeAlong, getAlong, knowsAlong, peekAlong, quitAlong, sendAlong, takeBackAlong, tellAlong,
+  type AlongEntry, type AlongNote, type AlongView, type CarriedList, type SentCard, type SentList,
+} from "./along";

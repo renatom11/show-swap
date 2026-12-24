@@ -6,9 +6,9 @@ import { ROUTES } from "@/components/routes";
 import { More } from "@/components/More";
 import { CopiesLine } from "@/components/best/CopiesLine";
 import { PhasePill } from "@/components/ShowCard";
-import { Badge, Button, EmptyState, Input, Notice, PageHeader, Panel, Select, SubmitButton } from "@/components/ui";
+import { Badge, Button, Checkbox, EmptyState, Input, Notice, PageHeader, Panel, Select, SubmitButton } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { MAX_WANT_LENGTH, copiesFound, listShowsOnly, listWants, marketValues, meantAnywhere, sightingsOf, warmUpShow, type GlobalCaseEntry, type MarketValues, type Sighting, type WantView } from "@/lib/data";
+import { MAX_ALONG, MAX_WANT_LENGTH, alongNotes, copiesFound, listShowsOnly, listWants, marketValues, meantAnywhere, sightingsOf, warmUpShow, type GlobalCaseEntry, type MarketValues, type Sighting, type WantView } from "@/lib/data";
 import { formatDateRange, nowIso, showPhase } from "@/lib/format";
 import { properLabel } from "@/lib/search/label";
 import type { Show } from "@/lib/types";
@@ -18,6 +18,7 @@ import { one } from "../_lib/form";
 import { tasteFor } from "../_lib/taste";
 import { ActionForm } from "../cards/_components/ActionForm";
 import { toId, type RouteProps } from "../cards/_lib/options";
+import { alongAction } from "../shows/[slug]/along/actions";
 import { changeWantAction, saveWantAction } from "./actions";
 
 export const metadata: Metadata = { title: "Want list" };
@@ -93,11 +94,45 @@ export default async function WantsPage({ searchParams }: RouteProps) {
         </>
       ) : (
         <div className="space-y-6">
+          {!editing && <SendAlong wants={wants} shows={shows} userId={user.id} now={now} />}
           <ul className="space-y-6">{listed.slice(0, out).map(row)}</ul>
           {out < listed.length && <More label={`Show the ${listed.length - out} with no match right now`}><ul className="space-y-6">{listed.slice(out).map(row)}</ul></More>}
         </div>
       )}
     </div>
+  );
+}
+
+/** "Can't go? Send this along": what is out, and a few wants for a friend who goes. */
+function SendAlong({ wants, shows, userId, now }: { wants: WantView[]; shows: Show[]; userId: number; now: string }) {
+  const out = alongNotes(userId, now), can = shows.length ? wants.filter((w) => !w.paused && !(w.show && showPhase(w.show, now) === "past")) : [];
+  if (!out.length && !can.length) return null;
+  return (
+    <section id="along" aria-label="Sent along with a friend" className="scroll-mt-20 rounded-xl border border-line bg-surface px-4 py-1">
+      {out.map((n, i) => (
+        <p key={i} className="border-b border-line py-1 last:border-0">
+          <Link href={`/shows/${n.slug}/along`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">
+            <span className="min-w-0 wrap-anywhere">
+              {n.waiting ? `${n.to || "Your friend"} is waiting for a word from you` : n.to ? `${n.to} looks for ${plural(n.wants, "card")} for you` : n.quit ? "Your friend is not looking any more" : `A link for a friend, with ${plural(n.wants, "card")}`}: {n.show}
+            </span>
+          </Link>
+        </p>
+      ))}
+      {can.length > 0 && (
+        <details>
+          <summary className="flex min-h-12 cursor-pointer items-center py-2 font-bold">{out.length ? "Send others along with a friend" : "Can’t go? Send this along with a friend"}</summary>
+          <ActionForm action={alongAction.bind(null, "send", 0, 0)} className="space-y-4 pb-4">
+            <p>A friend who goes to the show looks for up to {MAX_ALONG} of these, and asks you before they get one. They see only the ones you tick.</p>
+            <Select label="Which show?" name="show" options={shows.map((s) => ({ value: String(s.id), label: `${s.name}, ${formatDateRange(s.starts_on, s.ends_on)}` }))} />
+            <fieldset>
+              <legend className="font-bold">What should they look for?</legend>
+              <div className="divide-y divide-line">{can.map((w) => <Checkbox key={w.id} name="want" value={String(w.id)} label={<span className="wrap-anywhere">{w.query}</span>} />)}</div>
+            </fieldset>
+            <SubmitButton pendingLabel="One moment…">Make a link for my friend</SubmitButton>
+          </ActionForm>
+        </details>
+      )}
+    </section>
   );
 }
 

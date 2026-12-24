@@ -4,6 +4,7 @@ import { properWords } from "@/lib/search/meaning";
 import type { Show, Want, WantForm } from "@/lib/types";
 import type { GlobalCaseEntry } from "./case";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
+import { unsendWant } from "./along";
 import { unshareWant } from "./hunt-share";
 import { getCaseEntries } from "./market";
 import { isThere, listedIn } from "./sheets";
@@ -163,6 +164,7 @@ export function deleteWant(userId: number, wantId: number): void {
   ownWant(userId, wantId);
   withdrawSightingAsks(userId, { wantId });
   unshareWant(userId, wantId);
+  unsendWant(userId, wantId);
   getDb().prepare("DELETE FROM wants WHERE id = ?").run(wantId);
 }
 

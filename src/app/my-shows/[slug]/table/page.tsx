@@ -33,7 +33,7 @@ export default async function AtYourTablePage({ params, searchParams }: RoutePro
   const quiet = quietAt(user.id, show.id);
   return (
     <div className="page max-w-4xl!">
-      <TableWatch href={`${home}/table/live`} version={tableNews(tables, sent)} />
+      <TableWatch href={`/shows/${show.slug}/live?of=table`} version={tableNews(tables, sent)} />
       <p className="mb-2 text-sm"><Link href={home} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">My case at {show.name}</Link></p>
       <h1 className="type-display mb-4 text-3xl wrap-break-word md:text-4xl">{open && tables.length === 1 ? `You and ${open.other_name}` : "At your table"}</h1>
       {tables.length > 1 && (

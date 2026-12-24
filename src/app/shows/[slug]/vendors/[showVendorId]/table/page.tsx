@@ -39,7 +39,7 @@ export default async function TablePage({ params, searchParams }: Props) {
       </div>
     </>
   );
-  const watch = table && <TableWatch href={`${booth}/table/live`} version={tableVersion([table])} />;
+  const watch = table && <TableWatch href={`/shows/${slug}/live?of=table&at=${id}`} version={tableVersion([table])} />;
   if (table && !editing) {
     return (
       <div className="page max-w-4xl!">

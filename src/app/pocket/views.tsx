@@ -4,6 +4,7 @@ import { useDeferredValue, useMemo, useState, type ReactNode } from "react";
 import { WalkMap } from "@/app/shows/[slug]/walk/WalkMap";
 import { IntentBadge, LOCATION_SHORT, LocationBadge, StatusBadge } from "@/components/badges";
 import { BoothTag } from "@/components/BoothTag";
+import { ForAlong } from "@/components/along/ForAlong";
 import { CardFace } from "@/components/CardFace";
 import { cx } from "@/components/cx";
 import { FloorMapView } from "@/components/floormap/FloorMapView";
@@ -352,7 +353,7 @@ export function WalkView({ copy, base, mine }: ViewProps) {
       <h1 className="type-display text-3xl md:text-4xl">My walk</h1>
       <p className="mt-2 mb-5 text-muted">{mine.stops.length ? `${plural(mine.stops.length + mine.more, "booth")}, in the order to walk them.` : "No booths on your walk when this copy was saved."}</p>
       {mine.hunt && <p className="mb-3 wrap-anywhere">You walk with {mine.hunt.others.join(", ")}. {mine.hunt.meeting && <b>{mine.hunt.meeting}</b>}</p>}
-      <NeedsSignal>Ticking off a stop needs signal. Your list stays as it was saved until then.</NeedsSignal>
+      <NeedsSignal>Ticking off a stop needs signal. Your list stays as it was saved until then.{mine.stops.some((s) => s.items.some((i) => i.for)) && " What you tap for a friend at home is sent once there is some."}</NeedsSignal>
       <div className="mt-5 grid items-start gap-6 md:grid-cols-2">
         {copy.map && cells.some((s) => s.path.length) && (
           <WalkMap showId={0} map={copy.map} stops={cells.filter((s) => s.path.length)} done={[]} start={mine.start} live={false} />
@@ -374,6 +375,7 @@ export function WalkView({ copy, base, mine }: ViewProps) {
                     <li key={k}>
                       {now ? <a href={`${base}/cards/${now.show_card_id}`} className={LINK}>{i.title}</a> : <b>{i.title}</b>}
                       <span className="block text-sm">{now && isGone(now) ? `This card has been ${now.status}.` : i.ask}{i.eta && ` You said “${i.eta}”.`}</span>
+                      {i.for && i.show_card_id !== null && showPhase(copy.show) === "live" && <ForAlong who={mine.owner} base={base} card={i.show_card_id} carried={i.for} saved />}
                     </li>
                   );
                 })}

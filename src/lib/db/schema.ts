@@ -1371,6 +1371,36 @@ CREATE INDEX IF NOT EXISTS binder_swaps_until ON binder_swaps(until);
 -- The one somebody is in, however many are over: asked for by both phones every few seconds.
 CREATE INDEX IF NOT EXISTS binder_swaps_host_on ON binder_swaps(host_id) WHERE status IN ('code','asked','open');
 CREATE INDEX IF NOT EXISTS binder_swaps_guest_on ON binder_swaps(guest_id) WHERE status IN ('code','asked','open');
+-- "Send your list along" (src/lib/data/along.ts). Neither number may come back: a tap without signal can arrive late.
+CREATE TABLE IF NOT EXISTS along_lists (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  show_id    INTEGER NOT NULL REFERENCES shows(id) ON DELETE CASCADE,
+  from_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  to_id      INTEGER REFERENCES users(id) ON DELETE CASCADE,
+  code       TEXT NOT NULL,
+  from_name  TEXT NOT NULL,
+  to_name    TEXT NOT NULL DEFAULT '',
+  wants      TEXT NOT NULL,  -- JSON: ids
+  quit       INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS along_lists_code ON along_lists(code);
+CREATE INDEX IF NOT EXISTS along_lists_from ON along_lists(from_id, show_id);
+CREATE INDEX IF NOT EXISTS along_lists_to ON along_lists(to_id, show_id);
+CREATE TABLE IF NOT EXISTS along_cards (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  list_id      INTEGER NOT NULL REFERENCES along_lists(id) ON DELETE CASCADE,
+  show_card_id INTEGER REFERENCES show_cards(id) ON DELETE SET NULL,
+  want_id      INTEGER,
+  title        TEXT NOT NULL,
+  says         TEXT NOT NULL CHECK (says IN ('ask','no','got')),
+  reply        TEXT NOT NULL DEFAULT '' CHECK (reply IN ('','yes','no','call','done','keep')),
+  asked_at     TEXT NOT NULL DEFAULT '',
+  said_at      TEXT NOT NULL,
+  replied_at   TEXT NOT NULL DEFAULT '',
+  UNIQUE (list_id, show_card_id)
+);
+CREATE INDEX IF NOT EXISTS along_cards_card ON along_cards(show_card_id);
 `;
 
 /** The tables whose writes are marked. An answer made from another one is only kept in memory. */

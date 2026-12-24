@@ -64,7 +64,7 @@ export default async function BindersPage({ params, searchParams }: Props) {
     <div className="page-narrow">
       <p className="mb-1"><Link href={base} className={LINK}><span aria-hidden="true" className="mr-1.5">←</span>{show.name}</Link></p>
       <h1 className="type-display text-3xl md:text-4xl">Two binders</h1>
-      {user && !code && (view.state === "code" || view.state === "asked" || view.state === "open") && <BinderWatch href={`${here}/live`} version={binderNews(user.id)} />}
+      {user && !code && (view.state === "code" || view.state === "asked" || view.state === "open") && <BinderWatch href={`${base}/live`} version={binderNews(user.id)} />}
       {body}
     </div>
   );

@@ -146,7 +146,7 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
       <SendKept who={user.id} slug={show.slug} />
       {noticed.map((n) => <MissingNote key={n.id} notice={n} named forCase={show.slug} className="mb-4" />)}
 
-      {top.tables !== null && <TableWatch href={`/my-shows/${show.slug}/table/live`} version={top.tables} everyMs={15_000} />}
+      {top.tables !== null && <TableWatch href={`/shows/${show.slug}/live?of=table`} version={top.tables} everyMs={15_000} />}
       {/* Somebody is standing there with a question: that comes first. An empty table only says so above it while it is empty. */}
       <div className="mb-6 flex flex-col">
         {phase === "live" && entries.length > 0 && <AskFor />}
