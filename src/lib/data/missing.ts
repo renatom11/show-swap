@@ -90,13 +90,13 @@ export function mayCallMissing(userId: number, cardId: number, at: Clock = new D
 }
 
 /** Where they can say they last had it: shows of the last weeks, their own first. */
-export interface MissingPlace { show_id: number; slug: string; name: string; place: string; starts_on: string; ends_on: string; mine: boolean }
+export interface MissingPlace { show_id: number; slug: string; name: string; place: string; starts_on: string; ends_on: string; timezone: string; mine: boolean }
 export function missingPlaces(userId: number, at: Clock = new Date()): MissingPlace[] {
   const today = showTodaySql(at);
   const since = iso(ms(at) - MISSING_BACK_DAYS * DAY).slice(0, 10);
   return (getDb()
     .prepare(
-      `SELECT s.id AS show_id, s.slug, s.name, s.city AS place, s.starts_on, s.ends_on, EXISTS (SELECT 1 FROM show_vendors sv WHERE sv.show_id = s.id AND sv.user_id = ?) AS mine
+      `SELECT s.id AS show_id, s.slug, s.name, s.city AS place, s.starts_on, s.ends_on, s.timezone, EXISTS (SELECT 1 FROM show_vendors sv WHERE sv.show_id = s.id AND sv.user_id = ?) AS mine
        FROM shows s WHERE s.removed_at = '' AND s.starts_on <= ${today.sql} AND s.ends_on >= ? ORDER BY mine DESC, s.ends_on DESC, s.id DESC LIMIT 40`,
     )
     .all(userId, ...today.params, since) as (Omit<MissingPlace, "mine"> & { mine: number })[]).map((r) => ({ ...r, mine: r.mine === 1 }));
@@ -114,11 +114,12 @@ export function startMissing(userId: number, cardId: number, input: MissingInput
   const day = String(input.last_on ?? "");
   const today = showToday(null, at);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || Number.isNaN(Date.parse(day)) || iso(Date.parse(day)).slice(0, 10) !== day) throw new ValidationError("Say which day you last had it");
-  if (day > today) throw new ValidationError("That day has not come yet");
   if (day < plusDays(today, -MISSING_BACK_DAYS)) throw new ValidationError(`A notice is for the last ${MISSING_BACK_DAYS} days. For anything older, ask the grading company and the police`);
   if (day < may.from) throw new ValidationError(`Your collection can only vouch for days from ${dayWords(may.from)} on. Pick the day you last had it in your hands`);
   const show = input.show_id === null ? null : missingPlaces(userId, at).find((p) => p.show_id === input.show_id);
   if (show === undefined) throw new ValidationError("Pick the show from the list");
+  // At a show it is the day there.
+  if (day > showToday(show?.timezone, at)) throw new ValidationError("That day has not come yet");
   if (show && (day < plusDays(show.starts_on, -1) || day > plusDays(show.ends_on, 1))) throw new ValidationError(`${show.name} was not on that day. Pick another day, or another place`);
   const police = String(input.police ?? "").replace(/\s+/g, " ").trim();
   if (police.length > MAX_POLICE) throw new ValidationError(`Keep the report number under ${MAX_POLICE} characters`);

@@ -11,12 +11,13 @@ import { cx } from "@/components/cx";
 import { plural } from "@/components/format";
 import { ROUTES } from "@/components/routes";
 import { HallForm } from "@/components/shopping/HallForm";
+import { MissingNote } from "@/components/missing/MissingNote";
 import { PutOut } from "@/components/passport/PutOut";
 import { QrCode } from "@/components/signs/QrCode";
 import { Button, EmptyState, Input, Notice, Panel, SubmitButton } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
 import { balanceWords } from "@/lib/binders/suggest";
-import { CODE_MINUTES, MAX_SHOWN, binderNews, getBinders, getShowBySlug, putOutPlaces, type BinderCard, type BinderView } from "@/lib/data";
+import { CODE_MINUTES, MAX_SHOWN, binderNews, getBinders, getShowBySlug, noticesForCards, putOutPlaces, sawMissing, type BinderCard, type BinderView } from "@/lib/data";
 import { showPhase } from "@/lib/format";
 import { siteOrigin } from "@/lib/origin";
 import { answerAction, closeAction, joinAction, openAction, pickAction, swappedAction } from "./actions";
@@ -56,7 +57,7 @@ export default async function BindersPage({ params, searchParams }: Props) {
   } else if (code) body = <Scanned showId={show.id} code={code} here={here} />;
   else if (view.state === "code") body = <Showing view={view} showId={show.id} link={`${siteOrigin(await headers()) ?? ""}${here}?code=${view.code}`} />;
   else if (view.state === "asked") body = <Asked view={view} showId={show.id} />;
-  else if (view.state === "open") body = <Swap view={view} showId={show.id} />;
+  else if (view.state === "open") body = <Swap view={view} showId={show.id} userId={user.id} />;
   else if (view.state === "done") body = <Done view={view} showId={show.id} userId={user.id} />;
   else body = <Start showId={show.id} closed={view.closed} />;
   return (
@@ -160,7 +161,7 @@ function Asked({ view, showId }: { view: Extract<BinderView, { state: "asked" }>
 
 const weigh = (cards: readonly BinderCard[]) => cards.map((c) => ({ id: c.card.id, cents: c.value?.cents ?? null }));
 
-function Swap({ view, showId }: { view: Extract<BinderView, { state: "open" }>; showId: number }) {
+function Swap({ view, showId, userId }: { view: Extract<BinderView, { state: "open" }>; showId: number; userId: number }) {
   const { mine, theirs, other } = view;
   const close = <div className="mt-6"><Move action={closeAction.bind(null, showId, view.id)} variant="ghost">{mine.length + theirs.length ? "Close, nothing changes hands" : "Close"}</Move></div>;
   if (!mine.length && !theirs.length) {
@@ -174,6 +175,9 @@ function Swap({ view, showId }: { view: Extract<BinderView, { state: "open" }>; 
     );
   }
   const ins = [mine, theirs].map((l) => l.filter((c) => c.in)), picked = ins[0].length + ins[1].length;
+  // As in a trade: whoever would get the slab reads it before they say yes.
+  const notices = [...noticesForCards(userId, theirs.map((c) => c.card.id)).values()];
+  sawMissing(userId, notices.map((n) => n.id));
   const { line, note } = balanceWords(weigh(ins[0]), weigh(ins[1]), other);
   return (
     <>
@@ -187,6 +191,7 @@ function Swap({ view, showId }: { view: Extract<BinderView, { state: "open" }>; 
       </section>
       <Side title="Yours" cards={mine} showId={showId} id={view.id} />
       <Side title={`${other}’s`} cards={theirs} showId={showId} id={view.id} />
+      {notices.map((n) => <MissingNote key={n.id} notice={n} named className="mt-2" />)}
       <section aria-live="polite" className="mt-6 border-t border-line pt-5">
         {view.they && <p className="mb-3 text-lg font-bold wrap-anywhere">{other} says you swapped. Is that right?</p>}
         {view.me ? (

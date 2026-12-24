@@ -95,7 +95,9 @@ function got(userId: number, show: Show, close: readonly CaseEntry[]): (e: CaseE
   const entries = new Set(deals.map((d) => d.sc)), cards = new Set(deals.map((d) => d.card));
   // Another copy of the same card, or one bought for cash and added by hand. New cards have higher numbers, so this does not go through a whole collection.
   const first = Math.min(...close.map((e) => e.id));
-  const since = db.prepare(`SELECT ${COLUMNS.join(", ")} FROM cards WHERE owner_id = ? AND id > ? AND created_at >= ?`).all(userId, first, show.starts_on) as Known[];
+  // On the show's own clock: its first morning can still be the day before in Greenwich.
+  const since = (db.prepare(`SELECT ${COLUMNS.join(", ")}, created_at FROM cards WHERE owner_id = ? AND id > ? AND created_at >= ?`).all(userId, first, daysBefore(show.starts_on, 1)) as (Known & { created_at: string })[])
+    .filter((c) => showToday(show.timezone, c.created_at) >= show.starts_on);
   const mine = close.filter((e) => entries.has(e.show_card_id) || cards.has(e.id));
   return (e) => mine.some((m) => m === e || same(m, e)) || since.some((c) => relation(c, e) !== null || sameCardKey(c) === sameCardKey(e));
 }

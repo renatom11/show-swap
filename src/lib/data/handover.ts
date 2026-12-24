@@ -6,6 +6,7 @@
 //
 // What goes along: what is printed on the card or its slab (name, set, number, year, variant, condition, grade, cert), its
 // photo, and its passport. What stays behind: notes, value, story, folders, sale settings, and where it was imported from.
+import { settleLoops } from "./loop-settle";
 import { settleMissing } from "./missing-settle";
 import { randomBytes, randomInt } from "node:crypto";
 import { getDb } from "@/lib/db";
@@ -103,7 +104,8 @@ function finish(h: HandoverRow, card: Card, toId: number, at: Clock): number {
   };
   if (h.show_id !== null) move.timezone = (db.prepare("SELECT timezone FROM shows WHERE id = ?").get(h.show_id) as { timezone: string } | undefined)?.timezone ?? "";
   sendPassport(card.id, to, move, h.show_card_id, single);
-  if (!single) {
+  // Two binders is no sale from the case: when the entry says sold there, that is another copy, which may be waiting for its buyer.
+  if (!single && !h.deal.startsWith("b:")) {
     const entry = h.show_card_id === null ? null : getCaseEntry(h.show_card_id);
     if (entry && isGone(entry.status)) applyShowCardStatus(entry.show_card_id, "available");
   }
@@ -117,6 +119,8 @@ function finish(h: HandoverRow, card: Card, toId: number, at: Clock): number {
     db.prepare("UPDATE handovers SET status = 'off', done_at = ? WHERE card_id = ? AND status IN ('open','held')").run(iso(msOf(at)), card.id);
     db.prepare("DELETE FROM loop_offers WHERE card_id = ?").run(card.id);
     settleMissing([card.id]);
+    // A card in no case can be in a three-way trade too, and goneFromOwnCases does not see that one.
+    settleLoops([card.id]);
   }
   return to;
 }

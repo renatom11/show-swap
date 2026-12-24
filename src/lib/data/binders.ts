@@ -175,7 +175,7 @@ export function answerBinders(userId: number, id: number, when: Clock = new Date
 // ---------------------------------------------------------------- the cards that matter
 
 type Brought = BroughtCard & { owner_id: number };
-/** Cards that cannot change hands here and now: held, promised, sold, part of a lot, left at home, or not for trade any more. */
+/** Cards that cannot change hands here and now: held, promised, sold, part of a lot, left at home, called missing by their owner, or not for trade any more. */
 function notFree(showId: number, toId: number, cards: readonly Pick<Card, "id" | "owner_id" | "quantity" | "intent">[], ownerId: number): Set<number> {
   const ids = cards.map((c) => c.id);
   const out = new Set(unavailableCollectionCards(ids, { receiverId: toId }).keys());
@@ -184,6 +184,7 @@ function notFree(showId: number, toId: number, cards: readonly Pick<Card, "id" |
   const listed = getDb()
     .prepare("SELECT sc.id AS id, sc.card_id AS card, sc.location AS location, sc.status AS status, EXISTS (SELECT 1 FROM reservations r WHERE r.show_card_id = sc.id AND r.requester_id = ? AND r.status = 'confirmed') AS theirs FROM json_each(?) j CROSS JOIN show_cards sc ON sc.card_id = j.value JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE sv.show_id = ?")
     .all(toId, JSON.stringify(ids), showId) as { id: number; card: number; location: string; status: string; theirs: number }[];
+  for (const m of getDb().prepare("SELECT card_id AS id FROM missing_slabs WHERE status IN ('open','paused') AND card_id IN (SELECT value FROM json_each(?))").all(JSON.stringify(ids)) as { id: number }[]) out.add(m.id);
   const lots = lotTags(listed.map((l) => l.id));
   // A hold in this very case counts until the last evening is over. unavailableCollectionCards goes by the date in Greenwich.
   const several = new Set(cards.filter((c) => c.quantity > 1).map((c) => c.id));

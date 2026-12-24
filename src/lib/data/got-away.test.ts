@@ -293,3 +293,19 @@ describe("the one alert", () => {
     expect(closeCalls(ann.id, getShow(show.id)!, getRegistration(ann.id, show.id)!.id)).toEqual([]);
   });
 });
+
+describe("another time zone", () => {
+  it("counts a card bought on the first morning, east of Greenwich too", () => {
+    // Nine in the morning on the 10th in Auckland is still the 9th in UTC.
+    const there = createShow(org.id, { name: "Auckland Show", starts_on: DAY, timezone: "Pacific/Auckland" });
+    go("2026-07-09T21:00:00Z");
+    addToWalk(me.id, put(ann, there, card("Jolteon", { card_number: "4/64" })).entry);
+    const [bought] = saveImport(me.id, "generic", [card("Jolteon", { card_number: "4/64" })]).cardIds;
+    getDb().prepare("UPDATE cards SET created_at = '2026-07-09T22:00:00.000Z' WHERE id = ?").run(bought);
+    go("2026-07-11T02:00:00Z");
+    expect(gotAway(me.id, there)).toEqual([]);
+    // One they had before that day is no sign.
+    getDb().prepare("UPDATE cards SET created_at = '2026-07-08T22:00:00.000Z' WHERE id = ?").run(bought);
+    expect(gotAway(me.id, there)).toHaveLength(1);
+  });
+});

@@ -4,7 +4,7 @@ import { getDb } from "@/lib/db";
 import { showToday } from "@/lib/format";
 import type { Card, Show, User } from "@/lib/types";
 import {
-  BINDER_CODE_OFF, MAX_SHOWN, addCardsToCase, answerBinders, bulkUpdateCase, binderNews, blockPerson, cardJourney, closeBinders, confirmReservation, createCard, createShow, createWant, deleteAccount, deleteCard, getBinders, getPassport,
+  BINDER_CODE_OFF, MAX_SHOWN, addCardsToCase, answerBinders, getCase, handoverDesk, joinLoop, loopBoard, saveLoopOffers, setStatus, startMissing, takeByCode, bulkUpdateCase, binderNews, blockPerson, cardJourney, closeBinders, confirmReservation, createCard, createShow, createWant, deleteAccount, deleteCard, getBinders, getPassport,
   giveBack, joinBinders, listNotifications, makeLot, openBinders, registerForShow, requestReservation, setLocation, startSet, swapPick, sweepBinders, takeBack, updateCard, weSwapped, type BinderView,
 } from ".";
 import { CODE_MINUTES, MAX_PER_WISH, MOST_PER_PAIR, OPEN_MS } from "./binders";
@@ -367,5 +367,37 @@ describe("how it ends", () => {
     say(casey, id); say(dee, id);
     deleteAccount(dee.id, "password1");
     expect(cardsOf(casey)).toContain("Umbreon");
+  });
+});
+
+describe("a card that is also somewhere else", () => {
+  const lugiaFor = (o: Partial<Card> = {}) => { const id = own(casey, "Lugia", o); want(dee, "lugia"); return id; };
+  const swap = (card: number) => { const id = sit(casey, dee); swapPick(dee.id, id, card, true, now); expect([say(casey, id), say(dee, id)]).toEqual([{ ok: true }, { ok: true }]); };
+  it("one of two copies is sold and waits for its buyer: the swap of the other leaves that sale alone", () => {
+    const cy = makeUser("Cy"), reg = registerForShow(casey.id, show.id, "A1").id, card = lugiaFor({ quantity: 2 });
+    addCardsToCase(casey.id, show.id, [card]);
+    const [entry] = getCase(reg);
+    setStatus(casey.id, entry.show_card_id, "sold");
+    const desk = handoverDesk(casey.id, entry.show_card_id);
+    swap(card);
+    expect(getCase(reg)[0].status).toBe("sold");
+    expect(takeByCode(cy.id, desk.state === "code" ? desk.code : "")).toMatchObject({ ok: true });
+    expect([cardsOf(casey), cardsOf(dee), cardsOf(cy)]).toEqual([[], ["Lugia"], ["Lugia"]]);
+  });
+  it("ends a three-way trade that somebody was asked about, also for a card in no case", () => {
+    const cy = makeUser("Cy"), card = lugiaFor(), umbreon = own(cy, "Umbreon");
+    registerForShow(cy.id, show.id, "C1"); addCardsToCase(cy.id, show.id, [umbreon]);
+    want(cy, "lugia"); want(casey, "umbreon");
+    saveLoopOffers(casey.id, show.id, [card]);
+    joinLoop(casey.id, show.id, loopBoard(casey.id, show.id).found[0].key);
+    swap(card);
+    expect(getDb().prepare("SELECT status FROM loops").all()).toEqual([{ status: "off" }]);
+  });
+  it("is not offered by somebody who has told everybody that it is missing", () => {
+    const card = lugiaFor({ grader: "PSA", grade: "9", cert_number: "48123456" });
+    getDb().prepare("UPDATE cards SET created_at = '2020-01-01T00:00:00Z' WHERE id = ?").run(card);
+    startMissing(casey.id, card, { last_on: showToday(ZONE), show_id: show.id }, now);
+    sit(casey, dee);
+    expect(view(dee, "open").theirs).toEqual([]);
   });
 });

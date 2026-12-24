@@ -359,3 +359,20 @@ describe("not back in the box yet", () => {
     expect(scanDesk(owner.id, show).cards[0].location).toBe("off_site");
   });
 });
+
+describe("the day at the show", () => {
+  it("is the show's own: this morning in Auckland has come, whatever the date is in Greenwich", () => {
+    const at = new Date("2026-07-09T22:00:00Z");
+    const s = createShow(boss.id, { name: "Auckland Show", city: "Auckland", starts_on: "2026-07-10", timezone: "Pacific/Auckland" });
+    getDb().prepare("UPDATE cards SET created_at = '2026-01-01T00:00:00Z' WHERE id = ?").run(slab);
+    expect(() => startMissing(owner.id, slab, { last_on: "2026-07-10", show_id: null }, at)).toThrow(/not come yet/);
+    expect(() => startMissing(owner.id, slab, { last_on: "2026-07-10", show_id: s.id }, at)).not.toThrow();
+  });
+  it("and tomorrow has not, on a Saturday evening in Detroit", () => {
+    const at = new Date("2026-07-12T01:00:00Z");
+    const s = createShow(boss.id, { name: "Two days", city: "Novi", starts_on: "2026-07-11", ends_on: "2026-07-12", timezone: "America/Detroit" });
+    getDb().prepare("UPDATE cards SET created_at = '2026-01-01T00:00:00Z' WHERE id = ?").run(slab);
+    expect(() => startMissing(owner.id, slab, { last_on: "2026-07-12", show_id: s.id }, at)).toThrow(/not come yet/);
+    expect(() => startMissing(owner.id, slab, { last_on: "2026-07-11", show_id: s.id }, at)).not.toThrow();
+  });
+});

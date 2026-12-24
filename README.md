@@ -609,7 +609,7 @@ Vendors have their own (`?side=table`). A show of several days has one for each 
 
 A graded slab has a number of its own, so a lost one can be asked after. Its owner puts up a notice (`/cards/<id>/missing`), and whoever has that
 very slab in front of them, grader and number, reads it before it goes into a case or changes hands: scanning, adding, importing, filling a
-case, trades, handovers. Rules in `src/lib/data/missing.ts` and `missing-settle.ts`, words in `src/lib/scan/missing.ts`.
+case, trades, Two binders, handovers. Rules in `src/lib/data/missing.ts` and `missing-settle.ts`, words in `src/lib/scan/missing.ts`.
 
 A wrong notice hurts somebody who bought in good faith, so the rules lean towards whoever has the slab:
 

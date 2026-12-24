@@ -41,9 +41,10 @@ export default async function MissingCardPage({ params, searchParams }: RoutePro
     );
   }
 
-  const today = showToday(null);
   const places = missingPlaces(user.id);
   const at = places.find((p) => from && p.slug === from) ?? places.find((p) => p.mine);
+  // The day it is at that show. The latest one that can be picked is the latest it is anywhere in the list.
+  const today = showToday(at?.timezone), latest = [showToday(null), ...places.map((p) => showToday(p.timezone))].sort().at(-1);
   const day = at && at.ends_on < today ? at.ends_on : today;
   return (
     <div className="page-narrow">
@@ -56,7 +57,7 @@ export default async function MissingCardPage({ params, searchParams }: RoutePro
           options={[...places.map((p) => ({ value: String(p.show_id), label: [p.place, p.name].filter(Boolean).join(": ") })), { value: "", label: "Not at a show" }]}
           hint={`Shows of the last ${MISSING_BACK_DAYS} days.`}
         />
-        <Input label="On which day?" name="last_on" type="date" defaultValue={day} min={may!.from} max={today} required />
+        <Input label="On which day?" name="last_on" type="date" defaultValue={day} min={may!.from} max={latest} required />
         <Checkbox name="tell" defaultChecked label="Tell vendors now" hint={`Those at that show, and at shows in the same state in the next ${MISSING_NEAR_DAYS / 7} weeks. Without this, people only hear of it when they have the slab in front of them.`} />
         <Input label="Police report number" name="police" optional maxLength={MAX_POLICE} hint="Only you see it. You can add it later, and a picture too." />
         <Panel title="What others read">

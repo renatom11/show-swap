@@ -131,6 +131,9 @@ const answer = (userId: number, showId: number, status: Status) =>
 export function acceptInvite(userId: number, show: Show, at: Clock = new Date()): void {
   assertActive(userId);
   if (showPhase(show, at) === "past") throw new ValidationError("This show is over");
+  // Tapped twice, or the answer to the first tap was lost on the way.
+  const joined = getDb().prepare("SELECT 1 FROM show_invites WHERE show_id = ? AND vendor_id = ? AND status = 'joined'").get(show.id, userId);
+  if (joined && getRegistration(userId, show.id)) return;
   if (!inviteFor(userId, show, at)) throw new NotFoundError("That invitation is not open any more. You can still join below");
   const { name } = getDb().prepare("SELECT name FROM users WHERE id = ?").get(userId) as { name: string };
   tx(() => {

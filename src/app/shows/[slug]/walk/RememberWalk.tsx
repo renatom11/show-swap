@@ -16,8 +16,11 @@ export function RememberWalk({ showId, cards, route }: { showId: number; cards: 
 export function ScrollToStop({ stop }: { stop: number }) {
   useEffect(() => {
     const key = "showswap:walk-stop";
-    const before = sessionStorage.getItem(key);
-    sessionStorage.setItem(key, String(stop));
+    let before: string | null = null;
+    try {
+      before = sessionStorage.getItem(key);
+      sessionStorage.setItem(key, String(stop));
+    } catch {} // storage switched off
     if (before === null || before === String(stop)) return;
     const el = document.getElementById("current-stop");
     if (el && el.getBoundingClientRect().top < 60) el.scrollIntoView({ block: "start" });

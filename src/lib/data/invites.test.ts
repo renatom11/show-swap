@@ -190,6 +190,9 @@ describe("an invitation", () => {
     expect(listNotifications(organizer.id)[0].text).toBe("North accepted your invitation and has a table at Big Show.");
     expect(whoToInvite(organizer.id, show.id).invited[0].state).toBe("joined");
     expect(inviteFor(north.id, show)).toBeNull();
+    // The answer to the first tap was lost on the way.
+    expect(() => acceptInvite(north.id, show)).not.toThrow();
+    expect(listNotifications(organizer.id)).toHaveLength(1);
     leaveShow(north.id, show.id);
     expect(whoToInvite(organizer.id, show.id).invited[0].state).toBe("no");
     expect(() => acceptInvite(north.id, show)).toThrow(NotFoundError);
