@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { emptyBook, tell, type Asked, type Book } from "@/lib/told/told";
-import { changeTold, dropToldOfOthers, forgetShow, forgetTold, readTold } from "./kept";
+import { changeTold, dropToldOfOthers, forgetShow, forgetTold, readTold, watchTold } from "./kept";
 
 let full = false;
 /** With its entries as properties, as in a browser: Object.keys(localStorage) lists them. */
@@ -50,6 +50,29 @@ describe("whose it is", () => {
     localStorage.setItem("showswap:other", "1");
     forgetTold();
     expect(Object.keys(localStorage)).toEqual(["showswap:other"]);
+  });
+});
+
+describe("an unlucky or hostile phone", () => {
+  it("one broken entry does not keep somebody else's numbers there", () => {
+    localStorage.setItem("showswap:told:0:a", "{broken");
+    changeTold(1, "s", write(1, 400));
+    dropToldOfOthers(2);
+    expect(Object.keys(localStorage)).toEqual([]);
+  });
+  it("what could not be stored goes with its owner too", () => {
+    full = true;
+    changeTold(1, "s", write(1, 400));
+    dropToldOfOthers(2);
+    expect(cents(1)).toEqual([]);
+  });
+  it("a page that comes back out of the browser's memory looks again", () => {
+    const heard = new Map<string, () => void>();
+    vi.stubGlobal("window", { addEventListener: (n: string, f: () => void) => void heard.set(n, f), removeEventListener: () => {} });
+    const look = vi.fn(), stop = watchTold(look);
+    heard.get("pageshow")!();
+    expect(look).toHaveBeenCalled();
+    stop();
   });
 });
 

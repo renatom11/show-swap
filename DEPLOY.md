@@ -176,15 +176,16 @@ a search and a card costs 7,000 to 9,000 with everything their browser asks for
 besides (17,000 when signed in), which leaves room for some 500 of those a day.
 
 A whole show day was measured on the local Worker with the demo data: 12 vendors
-(4 of them with a helper) and 100 visitors, 7 hours. It took 4.75 million rows
-read, 24,000 written and 35,000 requests. So that is about what the free plan
-carries, with 5% to spare, and rows read run out first. Out of these numbers:
+(4 of them with a helper) and 100 visitors, 7 hours, some of them with the number pad, "Guess the grade" and "Next to one in a
+slab". It took 4.53 million rows read, 23,000 written and 35,500 requests; the same
+day simulated at another time took 4.75 million. So that is about what the free
+plan carries, with 5 to 9% to spare, and rows read run out first. Out of these numbers:
 
 | Who | Rows read in the day | What they did |
 |---|---|---|
-| A visitor | about 32,000 | 25 or so pages, among them the walk 4 times for 5 minutes and 6 cards for a minute and a half |
-| A vendor | about 105,000 | My case 24 times for 5 minutes, 10 people at the table, 20 sales, 6 moves |
-| A helper | about 65,000 | their page 24 times for 5 minutes, 15 sales |
+| A visitor | about 31,000 | 25 or so pages, among them the walk 4 times for 5 minutes and 6 cards for a minute and a half |
+| A vendor | about 100,000 | My case 24 times for 5 minutes, 10 people at the table, 20 sales, 6 moves |
+| A helper | about 58,000 | their page 24 times for 5 minutes, 15 sales |
 
 A page in a pocket or in another tab asks for nothing. A bigger show, or a day
 on which many keep the walk open, needs the paid plan.

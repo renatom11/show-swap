@@ -164,7 +164,12 @@ export function caseTop(userId: number, show: Show, reg: { id: number; booth: st
   // The last days are when people post, and a picture of the case says more than a look at it as a buyer.
   if (phase === "upcoming" && Date.parse(show.starts_on) - Date.parse(showToday(show.timezone)) <= POST_DAYS * 86_400_000) daily[daily.indexOf("What visitors see")] = "Picture to post";
   tools.sort((a, b) => rank(daily, a.title) - rank(daily, b.title));
-  for (const t of tools) t.daily = daily.includes(t.title);
+  // Set up once, or for a quiet hour: they do not stand in the way of what is asked at the table.
+  const rest = ["Your boxes", "Lay out my case", "Photo of your case", "Guess the grade", "Cards just to see", "Booth sign", "Picture to post"];
+  for (const t of tools) {
+    t.daily = daily.includes(t.title);
+    t.rest = !t.daily && rest.includes(t.title);
+  }
 
   return { now, tools, tables: phase === "past" ? null : tableNews(at, sent) + helpNews(userId, show.id) + spots.v };
 }

@@ -42,6 +42,35 @@ describe("which slab is good to compare with", () => {
     const blue = { name: "Blue-Eyes White Dragon", category: "Yu-Gi-Oh", set_name: "Legend of Blue Eyes", card_number: "LOB-001", variant: "Ultra Rare" };
     expect(matchOf(card({ ...blue, year: null }), slab({ ...blue, year: 2002 }))).toEqual({ tier: 1, unsure: "year" });
   });
+  it("is never fooled by how vendors write one card twice", () => {
+    const of = (name: string, set_name: string, card_number: string, year: number | null, variant = "", category = "Pokemon") => ({ name, set_name, card_number, year, variant, category });
+    const zard = of("Charizard", "Base Set", "4/102", 1999, "Holo"), luka = of("Luka Doncic", "Prizm", "280", 2018, "", "Basketball"), mantle = of("Mickey Mantle", "Topps", "311", 1952, "", "Baseball");
+    const blue = of("Blue-Eyes White Dragon", "Yu-Gi-Oh", "LOB-001", 2002, "Ultra Rare", "Yu-Gi-Oh"), luffy = of("Monkey.D.Luffy", "Paramount War", "OP02-012", 2023, "", "One Piece");
+    const both = (a: object, b: object) => [matchOf(card(a), slab(b)), matchOf(card(b), slab(a))];
+    // Two printings, languages, products or cards: nothing to hold next to each other.
+    for (const [a, b] of [
+      [zard, { ...zard, category: "Pokemon Japan" }], [zard, { ...zard, variant: "Holo JAP" }], [zard, { ...zard, variant: "Holo FR" }], [zard, { ...zard, variant: "Holo fan made" }], [zard, { ...zard, variant: "Metal" }],
+      [{ ...zard, name: "Charizard Shadowless" }, { ...zard, variant: "Holo Unlimited" }], [{ ...zard, card_number: "4/102 1st Edition" }, { ...zard, variant: "Holo Unlimited" }], [{ ...zard, variant: "1st Holo" }, { ...zard, variant: "Holo Shadowless" }],
+      [luka, { ...luka, set_name: "2018 Panini Prizm Silver" }], [of("Barry Bonds Tiffany", "Topps Traded", "11T", 1986, "", "Baseball"), of("Barry Bonds", "Topps Traded", "11T", 1986, "", "Baseball")],
+      [mantle, { ...mantle, variant: "RP" }], [mantle, { ...mantle, name: "Mickey Mantle (Commemorative)" }], [of("LeBron James", "Topps", "221", 2003, "Chrome", "Basketball"), of("LeBron James", "Topps", "221", 2003, "", "Basketball")],
+      [of("Michael Jordan", "Fleer", "8", 1986, "Sticker", "Basketball"), of("Michael Jordan", "Fleer", "8", 1986, "", "Basketball")],
+      [blue, { ...blue, card_number: "SDK-001" }], [blue, { ...blue, card_number: "LOB-EN001" }], [blue, { ...blue, card_number: "LOB-G001" }], [luffy, { ...luffy, card_number: "ST01-012" }],
+      [of("Lightning Bolt", "Magic 2010", "146", 2009, "The List", "Magic"), of("Lightning Bolt", "Magic 2010", "146", 2009, "", "Magic")], [of("Pikachu", "Promo", "4", 1999), of("Pikachu", "Promo", "4", 2000)],
+    ] as const) expect(both(a, b), JSON.stringify([a, b])).toEqual([null, null]);
+    // One says its print run, or neither does where there were several; a reprint of 2021 has the old number and may not say its year.
+    for (const [a, b, unsure] of [
+      [{ ...zard, name: "Charizard Shadowless" }, zard, "run"], [{ ...zard, card_number: "4/102 1st Edition" }, zard, "run"], [{ ...zard, variant: "1st Holo" }, zard, "run"], [zard, zard, "run"], [zard, { ...zard, year: null }, "year"],
+    ] as const) for (const m of both(a, b)) expect(m, JSON.stringify([a, b])).toMatchObject({ unsure });
+    // The same card with another finish is not "another card", and never the same.
+    for (const m of [...both(luka, { ...luka, variant: "Silver" }), ...both({ ...luka, variant: "Gold /10" }, { ...luka, variant: "Gold /99" }), ...both(luffy, { ...luffy, variant: "Alternate Art" })]) {
+      expect(m).toEqual({ tier: 3, unsure: "", version: true });
+      expect(goodFor(m!)).toMatch(/another version/);
+    }
+    expect(both(luka, { ...luka, variant: "Base Rookie" }).map((m) => m?.tier)).toEqual([1, 1]);
+    // "1st Bowman" is a kind of card, not a print run.
+    const bowman = of("Bobby Witt Jr.", "Bowman Chrome", "BCP-25", 2020, "1st Bowman", "Baseball");
+    expect(both(bowman, bowman)).toMatchObject([{ tier: 1, unsure: "" }, { tier: 1 }]);
+  });
   it("only the set is known: never more than another card of the set", () => expect(tier(card({ name: "Lass" }), slab(), true)).toBe(3));
   it("a box, or a card without a set, has nothing to compare with", () => {
     expect(tier(card({ name: "Booster Box" }), slab())).toBeNull();

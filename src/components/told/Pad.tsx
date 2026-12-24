@@ -85,7 +85,8 @@ export function Pad({ cards, note, onSave, onDelete, onClose }: PadProps) {
           {writing && (
             <label className="mt-2 block text-sm font-bold">
               A few words
-              <input value={words} onChange={(e) => setWords(e.target.value)} maxLength={MAX_WORDS} autoFocus={!note} autoComplete="off" className="mt-1 h-12 w-full rounded-lg border-2 border-line-strong bg-surface px-3 text-base font-normal" />
+              {/* Some browsers send what is typed away to check its spelling. */}
+              <input value={words} onChange={(e) => setWords(e.target.value)} maxLength={MAX_WORDS} autoFocus={!note} autoComplete="off" spellCheck={false} className="mt-1 h-12 w-full rounded-lg border-2 border-line-strong bg-surface px-3 text-base font-normal" />
             </label>
           )}
           <div className="mt-2 flex flex-wrap gap-1.5 border-t border-line pt-2">

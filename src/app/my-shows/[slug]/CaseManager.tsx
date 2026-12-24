@@ -169,6 +169,7 @@ const WHAT = INTENT_OPTIONS.map((o) => ({ value: o.value, label: INTENT_SHORT[o.
 const WHERE = LOCATION_OPTIONS.map((o) => ({ value: o.value, label: o.short }));
 /** Rows a section starts with. A case of 700 would be a page 200 phone screens long. */
 const FIRST = 8, STEP = 60;
+const FEW_AWAY = 2;
 /** A search that finds this many or fewer shows every button of what it found. */
 const FEW = 3;
 /** Made once: comparing two names from scratch each time takes longer than everything else on this page. */
@@ -335,6 +336,8 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
           .sort((a, b) => byName.compare(a.name, b.name) || a.show_card_id - b.show_card_id);
         if (cards.length === 0) return null;
         const ids = cards.map((c) => c.show_card_id);
+        // On a busy day it is the search that finds a card. Of what does not lie in front of them, a few say what kind of cards those are.
+        const most = room && group.value !== "on_floor" && shown === FIRST && !query.trim() ? FEW_AWAY : shown;
         const allOn = ids.length > 0 && ids.every((id) => picked.has(id));
         return (
           <section key={group.value} aria-labelledby={`loc-${group.value}`} className="mt-6">
@@ -355,7 +358,7 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
               )}
             </div>
             <ul className="mt-3 space-y-3">
-              {cards.slice(0, shown).map((card) => {
+              {cards.slice(0, most).map((card) => {
                 const labels = holdLabels(card.holds);
                 const wide = few || open === card.show_card_id;
                 const cardAsk = ask && !ask.bulk && ask.ids[0] === card.show_card_id ? ask : null;
@@ -456,8 +459,8 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
                 );
               })}
             </ul>
-            {cards.length > shown && (
-              <Button variant="secondary" block className="mt-3" onClick={() => setShown(shown + STEP)}>Show more ({(cards.length - shown).toLocaleString("en-US")} left)</Button>
+            {cards.length > most && (
+              <Button variant="secondary" block className="mt-3" onClick={() => setShown(shown + STEP)}>Show more ({(cards.length - most).toLocaleString("en-US")} left)</Button>
             )}
           </section>
         );

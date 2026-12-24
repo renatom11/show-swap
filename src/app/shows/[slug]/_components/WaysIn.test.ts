@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { waysIn, type WaysInput } from "./WaysIn";
+import { GROUP_TITLE, sorted, type WayGroup } from "@/components/WayList";
+import { organizerWays, waysIn, type WaysInput } from "./WaysIn";
 
 const has: WaysInput["has"] = { booths: 4, stops: [1], loops: 0, splits: 0, holes: 3, called: 0, exhibits: 7, stamps: 1, canWarmUp: true, map: true, fresh: { today: 12, since: 0, tables: 0, at: "", mine: 0 }, day: "?day=all" };
 const all = (o: Partial<WaysInput> = {}) => waysIn({ base: "/shows/x", slug: "x", phase: "live", has, hasTaste: true, called: 9, left: 40, lots: 2, registered: false, night: { note: "", mine: false }, copies: { id: 1, count: 2 }, selling: 2, hunt: { others: ["Sam"], waiting: 0 }, away: 0, ...o });
@@ -48,5 +49,18 @@ describe("everything at a show", () => {
   it("keeps the way to my own case until the show is in the past", () => {
     const mine = (o: Partial<WaysInput>) => all({ registered: true, ...o }).find((w) => w.title === "My case")!.note;
     expect([mine({}), mine({ closed: "over" }), mine({ phase: "past" })]).toEqual(["Your cards at this show, and what people ask", "Your cards at this show, and what people ask", "How it went"]);
+  });
+  it("keeps in sight what most people come for and what holds something for them, and puts nothing away that they are in", () => {
+    const see = (ways: ReturnType<typeof waysIn>) => (Object.keys(GROUP_TITLE) as WayGroup[]).map((g) => sorted(ways.filter((w) => w.group === g)));
+    const inSight = (ways: ReturnType<typeof waysIn>) => see(ways).flatMap((g) => g.main.map((w) => w.title));
+    const nobody = { ...has, booths: 0, holes: 0, stamps: 0, day: "" as WaysInput["has"]["day"] };
+    const first = all({ has: nobody, hasTaste: false, asked: true, copies: null, selling: null, hunt: null, guest: true, guess: 2, beside: true });
+    expect(inSight(first)).toEqual(["My walk", "Last call", "Sell my cards", "Across the table", "New on the tables", "Floor map", "Kids’ hunt", "Set up my case"]);
+    // Folded, not gone.
+    expect(see(first).flatMap((g) => g.rest.map((w) => w.title))).toEqual(["Share a lot", "Next to one in a slab", "Three-way trades", "Trade up", "Two binders", "Trade night", "Hunt together", "Guess the grade", "Cards just to see"]);
+    const busy = all({ has: { ...has, loops: 1, splits: 1 }, guess: 2, beside: true, night: { note: "", mine: true } });
+    expect(inSight(busy)).toEqual(expect.arrayContaining(["Three-way trades", "Share a lot", "Trade night", "Hunt together", "Next to one in a slab"]));
+    // Somebody who has something in all of them has one line more.
+    for (const { main } of see([...busy, ...organizerWays("/shows/x")])) expect(main.length).toBeLessThanOrEqual(7);
   });
 });

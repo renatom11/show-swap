@@ -8,37 +8,41 @@ import type { ToGuess } from "@/lib/data";
 import type { Spread } from "@/lib/guess/eye";
 import { gradesOf } from "@/lib/guess/scale";
 import type { GuessTold } from "@/lib/guess/told";
-import { putGuess, useGuesses } from "./box";
+import { answerKey, putGuess, useGuesses } from "./box";
 import { SlabLabel } from "./SlabLabel";
 
-export function GuessGame({ slug, table, slab, before, all }: { slug: string; table: number; slab: ToGuess; /** They have guessed it already. */ before: GuessTold | null; /** The other covered slabs of this table. */ all: { href: string; n: number } | null }) {
-  const { unsent, told: now, trouble, lost } = useGuesses(), told = before ?? now[slab.key] ?? null, fresh = Boolean(now[slab.key]);
-  const waits = told ? undefined : unsent.find((x) => x.key === slab.key), said = useRef<HTMLHeadingElement>(null);
+export function GuessGame({ who, slug, table, slab, before, all }: { /** User id, 0 signed out. */ who: number; slug: string; table: number; slab: ToGuess; /** They have guessed it already. */ before: GuessTold | null; /** The other covered slabs of this table. */ all: { href: string; n: number } | null }) {
+  const { unsent, told: now, trouble, lost } = useGuesses(who), name = answerKey(who, slab.key), told = before ?? now[name] ?? null, fresh = Boolean(now[name]);
+  const waits = told ? undefined : unsent.find((x) => x.key === slab.key && (x.who === who || !x.who)), said = useRef<HTMLHeadingElement>(null);
   useEffect(() => { if (fresh) said.current?.focus({ preventScroll: true }); }, [fresh]);
   const grades = gradesOf(slab.company);
   const [company, grade] = told ? told.answer.label.split(" ") : [slab.company, undefined];
   return (
     <div data-guess={told ? "told" : waits ? "waits" : "open"} className="-mx-4 overflow-x-clip px-4">
       <SlabLabel name={slab.name} line={slab.line} company={company} grade={grade === undefined ? undefined : Number(grade)} fresh={fresh} />
-      {told ? <Told told={told} fresh={fresh} slug={slug} heading={(text) => <h2 ref={said} tabIndex={-1} className="type-display text-3xl outline-none">{text}</h2>} /> : waits ? (
+      {told ? <Told told={told} fresh={fresh} slug={slug} heading={(text) => <h2 ref={said} tabIndex={-1} className="type-display text-3xl outline-none">{text}</h2>} /> : waits?.sent && lost ? (
         <div role="status" className="mt-5 text-center">
           <p className="type-display text-3xl">You said {waits.guess}.</p>
-          {lost ? <p className="mx-auto mt-2 max-w-md">No signal just now, and the answer is not on your phone. It comes to this page as soon as there is some. Or ask at the table to lift the note.</p> : <p className="mt-2 text-muted">Lifting the note…</p>}
+          <p className="mx-auto mt-2 max-w-md">No signal just now, and the answer is not on your phone. It comes to this page as soon as there is some. Or ask at the table to lift the note.</p>
         </div>
       ) : (
         <>
           <div className="mt-4 text-center">
             <p className="text-lg leading-snug font-bold wrap-anywhere">{slab.name}</p>
             {slab.line && <p className="leading-snug text-muted wrap-anywhere">{slab.line}</p>}
-            <h2 className="mt-3 leading-snug">Look at the card, not at your phone: corners, edges, surface, centering. What did {slab.company} give it?</h2>
+            {/* In the place of the question, where it is in sight, and with its height: nothing moves under a thumb. */}
+            <div className="mt-3 grid items-center leading-snug *:col-start-1 *:row-start-1">
+              <h2 className={cx(waits && "invisible")}>Look at the card, not at your phone: corners, edges, surface, centering. What did {slab.company} give it?</h2>
+              <p role="status" className="font-bold text-balance">{waits && (waits.sent ? `You said ${waits.guess}. Lifting the note…` : `You said ${waits.guess}. Thumb slipped? Tap another now.`)}</p>
+            </div>
           </div>
-          {trouble[slab.key] && <Notice tone="error" className="mt-4">{trouble[slab.key]}</Notice>}
+          {trouble[name] && <Notice tone="error" className="mt-4">{trouble[name]}</Notice>}
           <div role="group" aria-label={`Your guess, in ${slab.company} grades`} className="mx-auto mt-4 grid max-w-md grid-cols-4 gap-2">
             {/* Whole grades in the first and third column, their halves beside them. */}
             {grades.map((g) => (
               <button
-                key={g} type="button" onClick={() => putGuess({ slug, table, key: slab.key, guess: g })}
-                className={cx("type-number min-h-13 touch-manipulation rounded-lg border-2 border-line-strong text-2xl hover:border-ink active:bg-ink active:text-bg", Number.isInteger(g) ? "bg-surface" : "bg-sunken text-xl text-muted", !grades.includes(9.5) && g === 10 && "col-span-2")}
+                key={g} type="button" aria-pressed={waits?.guess === g} aria-disabled={waits?.sent || undefined} onClick={() => putGuess({ who, slug, table, key: slab.key, guess: g })}
+                className={cx("type-number min-h-13 touch-manipulation rounded-lg border-2 hover:border-ink active:bg-ink active:text-bg", Number.isInteger(g) ? "text-2xl" : "text-xl", waits?.guess === g ? "border-ink bg-ink text-bg" : cx("border-line-strong", Number.isInteger(g) ? "bg-surface" : "bg-sunken text-muted"), !grades.includes(9.5) && g === 10 && "col-span-2")}
               >{g}</button>
             ))}
           </div>

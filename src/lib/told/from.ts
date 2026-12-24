@@ -13,5 +13,5 @@ export const askedOf = (c: Seen, at: At, lot = 0): Asked => ({
   id: c.show_card_id, key: keyed(c), name: c.name, line: cardSetLine(c), label: labelOf(c), v: at.show_vendor_id, vendor: at.vendor_name, booth: at.booth, ...(lot > 1 && { lot }),
 });
 export const copyOf = (c: Seen & At & { status: ShowCardStatus; location: CardLocation; intent: Intent }, yours = false): Copy => ({
-  id: c.show_card_id, key: keyed(c), label: labelOf(c), v: c.show_vendor_id, vendor: c.vendor_name, booth: c.booth, status: c.status, location: c.location, intent: c.intent, ...(yours && { yours }),
+  id: c.show_card_id, key: keyed(c), name: c.name, label: labelOf(c), v: c.show_vendor_id, vendor: c.vendor_name, booth: c.booth, status: c.status, location: c.location, intent: c.intent, ...(yours && { yours }),
 });

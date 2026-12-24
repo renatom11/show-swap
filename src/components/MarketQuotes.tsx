@@ -16,16 +16,18 @@ export interface MarketQuotesProps {
   audience?: "attendee" | "vendor";
   headingId?: string;
   className?: string;
+  /** Closed, with the figures from lowest to highest on its line: the best one stands at the top of the page already. */
+  fold?: boolean;
 }
 
 const OUT = "font-bold underline decoration-line-strong decoration-2 underline-offset-4 hover:decoration-ink";
 
 /** "What it's going for": each source's value with how it was worked out, then links to check it yourself. */
-export function MarketQuotes({ quotes, links, now, compact, audience = "attendee", headingId = "market-title", className }: MarketQuotesProps) {
+export function MarketQuotes({ quotes, links, now, compact, audience = "attendee", headingId = "market-title", className, fold }: MarketQuotesProps) {
   const at = Date.parse(now);
-  return (
-    <section aria-labelledby={headingId} className={cx("rounded-xl border border-line bg-surface", compact ? "p-4" : "p-4 md:p-5", className)}>
-      <h2 id={headingId} className={cx("type-title", compact ? "text-lg" : "text-xl")}>What it’s going for</h2>
+  const cents = quotes.map((q) => q.cents), low = formatPrice(Math.min(...cents)), high = formatPrice(Math.max(...cents));
+  const inside = (
+    <>
       {quotes.length === 0 ? (
         <p className="mt-2 text-muted">
           No market value yet. {links.length > 0 ? "None of the sources has a figure for this card so far. You can look it up below." : "None of the sources has a figure for this card so far."}
@@ -73,6 +75,27 @@ export function MarketQuotes({ quotes, links, now, compact, audience = "attendee
           ? "These are market references from those sources, shown next to your card. They are not your price: you set that in person at the booth."
           : "These are market references from those sources, not the vendor’s price. The vendor sets the price in person at the booth."}
       </p>
+    </>
+  );
+  const box = cx("rounded-xl border border-line bg-surface", className);
+  if (fold) {
+    return (
+      <details className={cx("group", box)} data-quotes>
+        <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-4 py-2 leading-snug [&::-webkit-details-marker]:hidden">
+          <span className="min-w-0">
+            <h2 id={headingId} className="font-bold">What it’s going for</h2>
+            <span className="block text-sm text-muted">{!cents.length ? "No figure yet, and where to look it up" : cents.length === 1 ? `${low} on ${PRICE_SOURCE_LABEL[quotes[0].source]}, and where to check it` : `${low === high ? low : `${low} to ${high}`} in ${cents.length} places, and where to check it`}</span>
+          </span>
+          <span aria-hidden="true" className="text-xl leading-none transition-transform group-open:rotate-180">⌄</span>
+        </summary>
+        <div className="px-4 pb-4">{inside}</div>
+      </details>
+    );
+  }
+  return (
+    <section aria-labelledby={headingId} className={cx(box, compact ? "p-4" : "p-4 md:p-5")}>
+      <h2 id={headingId} className={cx("type-title", compact ? "text-lg" : "text-xl")}>What it’s going for</h2>
+      {inside}
     </section>
   );
 }

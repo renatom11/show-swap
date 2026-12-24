@@ -39,7 +39,7 @@ export default async function GuessTablePage({ params, searchParams }: Props) {
         </EmptyState>
       ) : slab ? (
         <GuessGame
-          key={slab.key} slug={show.slug} table={table.id} slab={slab} before={done.has(slab.key) ? toldOf(user, show, mine, done.get(slab.key)!) : null}
+          key={slab.key} who={user?.id ?? 0} slug={show.slug} table={table.id} slab={slab} before={done.has(slab.key) ? toldOf(user, show, mine, done.get(slab.key)!) : null}
           all={table.slabs.length > 1 ? { href: here, n: table.slabs.length } : null}
         />
       ) : (

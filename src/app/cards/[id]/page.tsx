@@ -62,28 +62,20 @@ export default async function EditCardPage({ params, searchParams }: RouteProps<
       {mine && mine.status !== "removed" && (
         <Notice className="mb-5">{mine.status === "paused" ? "Your missing notice about this slab is paused." : "You put up a notice that this slab is missing."} <Link href={`/cards/${card.id}/missing`} className="font-bold underline underline-offset-4">Open the notice</Link></Notice>
       )}
-      {/* Whoever misses it does not look for that under a long form. */}
-      {(travelled || (card.grader && card.cert_number && !mine)) && (
-        <p className="-mt-3 mb-4 flex flex-wrap gap-x-5">
+      <div className="mb-5 flex flex-wrap items-start gap-x-4 gap-y-2">
+        <div className="felt w-24 shrink-0 rounded-lg p-2"><CardFace card={card} compact /></div>
+        <div className="flex min-w-0 flex-1 basis-40 flex-col items-start leading-snug empty:hidden">
+          {like && <Link href={`/shows/${hall.slug}/beside?card=${card.id}`} prefetch={false} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">{`${like === "same" ? "Hold it next to one in a slab" : "Hold it next to a slab of its set"}, at ${hall.name}`}</Link>}
+          {/* Whoever misses it does not look for that under a long form. */}
           {card.grader && card.cert_number && !mine && <Link href={`/cards/${card.id}/missing`} prefetch={false} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">I can’t find this slab</Link>}
           {travelled && <a href={`#passport-${card.id}`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">{travelled}</a>}
-        </p>
-      )}
-      <div className="mb-5 flex items-start gap-4">
-        <div className="felt w-24 shrink-0 rounded-lg p-2"><CardFace card={card} compact /></div>
-        {card.source !== "manual" && (
-          <Notice className="min-w-0 flex-1 text-sm">
-            Imported from {SOURCE_LABEL[card.source]}. When you import again, the card’s details and market value are refreshed. Your note and for-sale choice stay as you set them here.
-          </Notice>
-        )}
+          <PhotoLink url={card.image_url} />
+        </div>
       </div>
-      {like && (
-        <p className="mb-3"><Link href={`/shows/${hall.slug}/beside?card=${card.id}`} prefetch={false} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">{`${like === "same" ? "Hold it next to one in a slab" : "Hold it next to a slab of its set"}, at ${hall.name}`}</Link></p>
-      )}
       {eye && <p className="mb-4 leading-snug" data-eye>{eye}</p>}
-      <PhotoLink url={card.image_url} className="-mt-3 mb-4" />
-      <CardForm key={card.updated_at} card={card} fromCase={fromCase} />
-      <MarketQuotes quotes={market.quotes} links={market.links} now={nowIso()} compact audience="vendor" className="mt-8" />
+      <CardForm key={card.updated_at} card={card} fromCase={fromCase} fill={sp.fill === "1"}
+        about={card.source !== "manual" && <p className="text-sm text-muted">Imported from {SOURCE_LABEL[card.source]}. When you import again, these details and the market value are refreshed. Your note and for-sale choice stay as you set them here.</p>} />
+      <MarketQuotes quotes={market.quotes} links={market.links} now={nowIso()} fold audience="vendor" className="mt-3" />
       {card.intent === "pc" && (
         <Panel title="Its placard" className="mt-8"><StoryForm cardId={card.id} name={card.name} story={getStories([card.id]).get(card.id) ?? ""} /></Panel>
       )}

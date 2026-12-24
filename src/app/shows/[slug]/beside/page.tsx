@@ -106,7 +106,7 @@ function Tables({ subject, found: { tables, same, set }, base, hall, mine }: { s
           <p className="mt-1">{card.grader ? "This page is for raw cards." : hall}</p>
           {bare && !card.grader && <p className="mt-2">Its set and number are not both filled in. With them, ShowSwap can look for others of the set too.</p>}
         </div>
-        <Button href={bare && !card.grader ? `/cards/${card.id}` : base} size="lg" className="mt-5 w-full">{bare && !card.grader ? "Fill in the card" : "Back to the show"}</Button>
+        <Button href={bare && !card.grader ? `/cards/${card.id}?fill=1` : base} size="lg" className="mt-5 w-full">{bare && !card.grader ? "Fill in the card" : "Back to the show"}</Button>
       </>
     );
   }
@@ -116,7 +116,7 @@ function Tables({ subject, found: { tables, same, set }, base, hall, mine }: { s
       {heading}
       <p className="mb-3 text-lg leading-snug">
         {same ? <>{plural(same, "table")} here {same === 1 ? "has" : "have"} this card in a slab. Hold yours next to {same === 1 ? "it" : "one"}.</>
-          : <>{subject.whole ? "" : "This card is not listed in a slab here. "}{plural(set, "table")} {set === 1 ? "has" : "have"} {subject.whole ? "a card" : "another card"} of its set in a slab.</>}
+          : <>{subject.whole ? "" : "This card, in this printing, is not listed in a slab here. "}{plural(set, "table")} {set === 1 ? "has" : "have"} {subject.whole ? "a card" : "another"} of its set.</>}
       </p>
       <section aria-labelledby="go" className="rounded-xl border-2 border-line-strong bg-surface p-4" data-first>
         <h2 id="go" className="text-sm font-bold text-muted">Go here</h2>

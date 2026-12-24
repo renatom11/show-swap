@@ -1,6 +1,7 @@
 // Every way into a show besides searching and "What now?", behind one control, grouped by what people want to do.
 // ADDING A PAGE TO A SHOW? Give it a line in waysIn(), and nothing on the page itself. When it needs something on the tables, say what in
-// src/lib/tables/needs.ts: a line that leads to an empty page is not offered.
+// src/lib/tables/needs.ts: a line that leads to an empty page is not offered. In sight is what most people come for and what holds something for this
+// person now (`mine`); anything else is `rest`, under "More" at the end of its group.
 import { plural } from "@/components/format";
 import {
   AcrossIcon, AskIcon, BinderIcon, BoothIcon, BoxIcon, CardsIcon, CartIcon, ClockIcon, EyeIcon, LoopIcon, LotIcon, MapIcon, PeopleIcon, PictureIcon, PostIcon, RouteIcon, SignIcon, StampIcon, TableIcon, TradeUpIcon, WarmUpIcon,
@@ -41,36 +42,39 @@ export interface WaysInput {
   beside?: boolean;
   /** What lies on the tables. Left out: enough for everything. */
   floor?: Floor;
+  /** The button above the list leads to the cards to say yes or no to. */
+  asked?: boolean;
   /** Not signed in: a table starts with the short form, not with the page to sign in. */
   guest?: boolean;
 }
 
 const answers = (n: number) => `${n} ${n === 1 ? "needs" : "need"} your answer`;
 
-export function waysIn({ base, slug, phase, closed, has, hasTaste, called, left, lots, registered, night, copies, selling, hunt, away, guess, beside, floor, guest }: WaysInput): Way[] {
+export function waysIn({ base, slug, phase, closed, has, hasTaste, called, left, lots, registered, night, copies, selling, hunt, away, guess, beside, floor, guest, asked }: WaysInput): Way[] {
   const ways: Way[] = [], can = (what: Feature) => !floor || works(what, floor);
   // On the evening of the last day nobody can walk to a table any more, though the show is not in the past until midnight.
   const open = phase !== "past" && closed !== "over";
   // ---- Find cards ----
   if (open && (has.booths || can("walk"))) ways.push({ group: "find", title: "My walk", note: has.booths ? plural(has.booths, "booth") : "One route past every booth with a card you want", href: `${base}/walk`, icon: RouteIcon, mine: has.booths > 0 });
   if (hasTaste && open) ways.push({ group: "find", title: "Cards you may like", note: "The booths that have them", href: `${base}/warm-up`, icon: WarmUpIcon });
-  else if (has.canWarmUp) ways.push({ group: "find", title: "Cards you may like", note: "Say yes or no to a few, and get your booths", href: `${base}/warm-up`, icon: WarmUpIcon });
+  // For whoever is new, "What now?" right above has this as its button already.
+  else if (has.canWarmUp && !asked) ways.push({ group: "find", title: "Cards you may like", note: "Say yes or no to a few, and get your booths", href: `${base}/warm-up`, icon: WarmUpIcon });
   if (has.holes) ways.push({ group: "find", title: "Finish my sets", note: `${plural(has.holes, "missing card")} ${phase === "live" ? "here" : "coming"}`, href: `/sets?show=${slug}`, icon: BinderIcon, mine: true });
   if (called) {
     ways.push({ group: "find", title: "Last call", note: has.called ? `${plural(has.called, "card")} for you` : `Cards vendors want to talk about before closing${left ? `, ${spanText(left)} left` : ""}`, href: `${base}/last-call`, icon: ClockIcon, mine: has.called > 0 });
   }
-  if (lots) ways.push({ group: "find", title: "Share a lot", note: has.splits ? answers(has.splits) : "Want only a few cards of a lot? Buy it with others", href: `${base}/lots`, icon: LotIcon, mine: has.splits > 0 });
+  if (lots) ways.push({ group: "find", title: "Share a lot", note: has.splits ? answers(has.splits) : "Want only a few cards of a lot? Buy it with others", rest: true, href: `${base}/lots`, icon: LotIcon, mine: has.splits > 0 });
   if (copies) ways.push({ group: "find", title: "The best copy", note: `You have looked at ${plural(copies.count, "copy", "copies")}`, href: `${base}/cards/${copies.id}/copies`, icon: CardsIcon });
-  if (beside) ways.push({ group: "find", title: "Next to one in a slab", note: "A raw card in your hand? Hold it beside a graded one before you decide", href: `${base}/beside`, icon: CardsIcon });
+  if (beside) ways.push({ group: "find", title: "Next to one in a slab", note: "A raw card in your hand? Hold it beside a graded one before you decide", rest: !copies, href: `${base}/beside`, icon: CardsIcon });
   if (away) ways.push({ group: "find", title: "The ones that got away", note: `${plural(away, "card")} you came close to`, href: `${base}/got-away`, icon: CardsIcon, mine: true });
   // ---- Sell or trade mine ----
   if (open && (selling || can("sell"))) ways.push({ group: "trade", title: "Sell my cards", note: selling ? `The tables for the ${plural(selling, "entry", "entries")} on your list` : "Know your cards, or found a box of them? The tables to go to", href: `${base}/sell`, icon: CartIcon, mine: Boolean(selling), outside: selling ? undefined : "Found a box of cards?" });
-  if (open && (has.loops || can("loops"))) ways.push({ group: "trade", title: "Three-way trades", note: has.loops ? answers(has.loops) : "Your card goes to one person, and theirs gets you yours", href: `${base}/loops`, icon: LoopIcon, mine: has.loops > 0 });
-  if (open && can("tradeUp")) ways.push({ group: "trade", title: "Trade up", note: "From your cards to the one you dream of, one trade at a time", href: `${base}/trade-up`, icon: TradeUpIcon });
-  if (open && phase === "live") ways.push({ group: "trade", title: "Two binders", note: "Sitting with another collector? See what you could swap", href: `${base}/binders`, icon: BinderIcon });
+  if (open && (has.loops || can("loops"))) ways.push({ group: "trade", title: "Three-way trades", note: has.loops ? answers(has.loops) : "Your card goes to one person, and theirs gets you yours", rest: true, href: `${base}/loops`, icon: LoopIcon, mine: has.loops > 0 });
+  if (open && can("tradeUp")) ways.push({ group: "trade", title: "Trade up", note: "From your cards to the one you dream of, one trade at a time", rest: true, href: `${base}/trade-up`, icon: TradeUpIcon });
+  if (open && phase === "live") ways.push({ group: "trade", title: "Two binders", note: "Sitting with another collector? See what you could swap", rest: true, href: `${base}/binders`, icon: BinderIcon });
   // Opens over the page: src/components/across.
   if (open && phase === "live") ways.push({ group: "trade", title: "Across the table", note: "Loud, or no language in common? Your phone shows the questions, turned round for them", href: "#across", icon: AcrossIcon, outside: "Can’t talk? Show it" });
-  if (night) ways.push({ group: "trade", title: "Trade night", note: night.note, href: `${base}/trade-night`, icon: TableIcon, mine: night.mine });
+  if (night) ways.push({ group: "trade", title: "Trade night", note: night.note, rest: true, href: `${base}/trade-night`, icon: TableIcon, mine: night.mine });
   // ---- Around the hall ----
   const n = has.fresh;
   if (open && (n.today || n.since)) {
@@ -80,12 +84,12 @@ export function waysIn({ base, slug, phase, closed, has, hasTaste, called, left,
   if (has.map) ways.push({ group: "hall", title: "Floor map", note: "Find a booth", href: `${base}/map`, icon: MapIcon });
   if (open && (hunt || can("together"))) {
     const friends = hunt?.others.length ? `With ${hunt.others.length < 3 ? hunt.others.join(" and ") : `${hunt.others.slice(0, -1).join(", ")} and ${hunt.others.at(-1)}`}` : hunt ? "Your link is ready to share" : "Came with friends? Split the hall and look for each other";
-    ways.push({ group: "hall", title: "Hunt together", note: hunt?.waiting ? `${friends}, ${hunt.waiting === 1 ? "one answer" : `${hunt.waiting} answers`} for you` : friends, href: `${base}/together`, icon: PeopleIcon, mine: Boolean(hunt) });
+    ways.push({ group: "hall", title: "Hunt together", rest: true, note: hunt?.waiting ? `${friends}, ${hunt.waiting === 1 ? "one answer" : `${hunt.waiting} answers`} for you` : friends, href: `${base}/together`, icon: PeopleIcon, mine: Boolean(hunt) });
   }
-  if (guess) ways.push({ group: "hall", title: "Guess the grade", note: `${guess === 1 ? "One table has" : `${guess} tables have`} a slab with its label covered`, href: `${base}/guess`, icon: EyeIcon });
+  if (guess) ways.push({ group: "hall", title: "Guess the grade", note: `${guess === 1 ? "One table has" : `${guess} tables have`} a slab with its label covered`, rest: true, href: `${base}/guess`, icon: EyeIcon });
   if (phase === "live" && !closed && can("kids")) ways.push({ group: "hall", title: "Kids’ hunt", note: "For a child: a few cards to spot at the tables", href: `${base}/kids`, icon: EyeIcon, outside: "For a child" });
   if (has.exhibits) {
-    ways.push({ group: "hall", title: "Cards just to see", note: has.stamps ? `You have seen ${has.stamps} of ${has.exhibits}` : `${has.exhibits} not for sale${phase === "past" ? "" : ", and their owners will show you"}`, href: `${base}/trail`, icon: StampIcon });
+    ways.push({ group: "hall", title: "Cards just to see", note: has.stamps ? `You have seen ${has.stamps} of ${has.exhibits}` : `${has.exhibits} not for sale${phase === "past" ? "" : ", and their owners will show you"}`, rest: true, href: `${base}/trail`, icon: StampIcon });
   }
   if (has.day) ways.push({ group: "hall", title: "Your day, as a picture", note: "Where you went and what came of it, to keep or to share", href: `${base}/day${has.day}`, icon: PictureIcon, mine: phase === "past" });
   // ---- At my table ----
@@ -102,11 +106,11 @@ export function organizerWays(base: string, phase: WaysInput["phase"] = "upcomin
     { title: "Lay out the floor map", note: "Booths, aisles, entrance", href: `${base}/edit/map`, icon: MapIcon, before: true },
     { title: "What people ask for", note: "Searches at your show", href: `${base}/edit/asks`, icon: AskIcon },
     { title: past ? "What this hall was missing" : "What this hall is missing", note: past ? "For the tables of your next show" : "And vendors to invite", href: `${base}/edit/missing`, icon: PeopleIcon },
-    { title: "Print an entrance sign", note: "With a code to scan", href: `${base}/sign`, icon: SignIcon, before: true },
-    { title: "Slips for tables", note: "For the ones that are not on ShowSwap yet", href: `${base}/slips`, icon: BoothIcon, before: true },
-    ...(!floor || works("post", floor) ? [{ title: "Picture to post", note: "The hall as it fills up", href: `${base}/post`, icon: PostIcon, before: true }] : []),
+    { title: "Print an entrance sign", note: "With a code to scan", rest: true, href: `${base}/sign`, icon: SignIcon, before: true },
+    { title: "Slips for tables", note: "For the ones that are not on ShowSwap yet", rest: true, href: `${base}/slips`, icon: BoothIcon, before: true },
+    ...(!floor || works("post", floor) ? [{ title: "Picture to post", note: "The hall as it fills up", rest: true, href: `${base}/post`, icon: PostIcon, before: true }] : []),
   ];
-  return ways.filter((w) => !past || !w.before).map(({ title, note, href, icon }) => ({ title, note, href, icon, group: "run" }));
+  return ways.filter((w) => !past || !w.before).map(({ title, note, href, icon, rest }) => ({ title, note, href, icon, rest, group: "run" }));
 }
 
 export function WaysIn({ ways, about }: { ways: readonly Way[]; /** On a phone only. */ about?: string }) {

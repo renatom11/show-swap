@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "@/components/Link";
+import { More } from "@/components/More";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { ActionForm } from "@/app/cards/_components/ActionForm";
@@ -359,13 +360,22 @@ async function CheckCopy({ id, href }: { id: number; href: string }) {
   return <Link href={`${href}/copies#check-${id}`} prefetch={false} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">One of {count.total} copies here: check this one</Link>;
 }
 
+/** Stops in sight after the next one: the way changes at each table, and the map shows all of them. */
+const AHEAD = 3;
 function Later({ stops, more, base }: { stops: WalkStop[]; more: number; base: string }) {
+  const rest = stops.length > AHEAD + 1 ? stops.slice(AHEAD) : [], list = "divide-y divide-line rounded-xl border border-line bg-surface";
   return (
     <section aria-labelledby="later-title">
       <h2 id="later-title" className="type-title mb-2 text-xl">After that</h2>
-      <ol className="divide-y divide-line rounded-xl border border-line bg-surface">
-        {stops.map((s) => (
-          <li key={s.show_vendor_id} className="flex gap-3 px-4 py-3">
+      <ol className={list}>{stops.slice(0, stops.length - rest.length).map((s) => <LaterStop key={s.show_vendor_id} stop={s} base={base} />)}</ol>
+      {rest.length > 0 && <div className="mt-2"><More label={`${rest.length} more stops`}><ol start={AHEAD + 1} className={list}>{rest.map((s) => <LaterStop key={s.show_vendor_id} stop={s} base={base} />)}</ol></More></div>}
+      {more > 0 && <p className="mt-2 text-sm text-muted">{plural(more, "more booth")} on your list. They come in as you finish these.</p>}
+    </section>
+  );
+}
+function LaterStop({ stop: s, base }: { stop: WalkStop; base: string }) {
+  return (
+          <li className="flex gap-3 px-4 py-3">
             <span className="type-number grid size-8 shrink-0 place-items-center rounded-full bg-[#171500] text-lg text-[#ffe23d] ring-1 ring-line-strong">{s.number}</span>
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -384,10 +394,6 @@ function Later({ stops, more, base }: { stops: WalkStop[]; more: number; base: s
               {!s.on_map && s.directions.map((d) => <p key={d} className="mt-1 text-sm text-muted">{d}</p>)}
             </div>
           </li>
-        ))}
-      </ol>
-      {more > 0 && <p className="mt-2 text-sm text-muted">{plural(more, "more booth")} on your list. They come in as you finish these.</p>}
-    </section>
   );
 }
 

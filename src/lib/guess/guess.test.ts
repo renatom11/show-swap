@@ -30,6 +30,15 @@ describe("which slabs can be guessed", () => {
   });
 });
 
+it("no way of writing the grade beside the name gets through", () => {
+  for (const said of ["8", "(8)", "P8", "PSA-8", "8 PSA", "8 (PSA)", "NM-MT 8", "nm-mt 8", "8/10", "PSA graded 8", "graded eight", "Slab: PSA 8 NM/MT", "Near Mint-Mint 8", "PSA 8 cert 87654321", "#87654321", "PSA 8 Pop 12"]) {
+    const { name, line } = cardOnTable({ name: `Charizard ${said}`, set_name: `Base Set (PSA 8)`, card_number: "4/102 PSA 8", variant: `Holo ${said}`, year: 1999, grade: "8" });
+    expect(`${said}: ${name} | ${line}`.replace("Slab:", "Slab").replaceAll("Slab ", "")).toMatch(/: Charizard( Slab)? \| 1999 Base Set #4\/102 Holo( Slab)?$/);
+  }
+  // What only looks like it stays: the number of the card, a set that has one in its name.
+  expect(cardOnTable({ name: "Porygon2", set_name: "Base Set 2", card_number: "2", variant: "", year: 2000, grade: "2" })).toEqual({ name: "Porygon2", line: "2000 Base Set 2 #2" });
+});
+
 describe("your eye", () => {
   it("says nothing before five slabs", () => {
     expect(eyeWords([])).toBe("");

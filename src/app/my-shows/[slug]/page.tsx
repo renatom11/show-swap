@@ -163,8 +163,8 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
       </div>
 
       {entries.length > 0 && (
-        <div className="mb-3 flex items-center justify-between gap-x-4 gap-y-2">
-          <div className="min-w-0">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <div className="min-w-0 flex-1 basis-40">
             <h2 className="type-title text-xl">{plural(entries.length, "card")} in your case</h2>
             {demand.cards > 0 && (
               <p className="text-sm leading-snug text-muted">

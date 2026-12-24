@@ -89,9 +89,11 @@ export function setUpDb(db: Db): void {
   db.exec(SCHEMA);
   migrate(db);
   // A server on Cloudflare starts many times a day, and looking for cards that miss something reads all of them.
-  const done = String(SLOT_VERSION), state = db.prepare("SELECT value FROM db_state WHERE key = 'indexed'").get() as { value: string } | undefined;
+  const done = `${SLOT_VERSION}.1`, state = db.prepare("SELECT value FROM db_state WHERE key = 'indexed'").get() as { value: string } | undefined;
   if (state?.value === done && newestIsIndexed(db)) return;
   indexMissingCards(db);
+  // "Pokemon Japan" as a category used to be read as English. Only those are worked out again: a new SLOT_VERSION would write every card.
+  if (state?.value === "1") db.exec("DELETE FROM card_slots WHERE card_id IN (SELECT id FROM cards WHERE category LIKE '%japan%')");
   slotMissingCards(db);
   db.prepare("INSERT OR REPLACE INTO db_state (key, value) VALUES ('indexed', ?)").run(done);
 }

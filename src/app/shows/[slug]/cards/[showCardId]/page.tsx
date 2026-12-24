@@ -30,7 +30,7 @@ import { SecondEyes } from "@/components/eyes/SecondEyes";
 import { FindBooth } from "@/components/floormap/FindBooth";
 import { getCurrentUser } from "@/lib/auth";
 import { refreshPricesLater } from "@/app/_lib/prices";
-import { breakAt, buyerPlace, calledIds, cardMarket, copiesOf, copyCount, getCase, getCaseEntry, getMyOpenReservation, publicPassport, getStories, myOpenReports, getShowBySlug, getShowMap, getVendor, helpsAt, inCasePhoto, lotTag, marketValues, onTrail, openToTrade, walkOverview } from "@/lib/data";
+import { breakAt, buyerPlace, calledIds, cardMarket, copiesOf, copyCount, eyesOnCard, getCase, getCaseEntry, getMyOpenReservation, publicPassport, getStories, myOpenReports, getShowBySlug, getShowMap, getVendor, helpsAt, inCasePhoto, lotTag, marketValues, onTrail, openToTrade, walkOverview } from "@/lib/data";
 import { linkPreview } from "@/app/_lib/preview";
 import { pictureAlt } from "@/lib/data";
 import { cardTitle, nowIso, showPhase } from "@/lib/format";
@@ -122,6 +122,14 @@ export default async function CardPage({ params, searchParams }: PageProps<"/sho
     : held ? { label: "See your hold", href: "#hold" }
     : onTrail(entry) ? { label: "Go and see it", href: `/shows/${show.slug}/trail/${entry.show_card_id}` }
     : { label: entry.status === "reserved" ? "Get in line for it" : "Ask them to hold it", href: user ? "#hold" : `/signup?next=${encodeURIComponent(`/shows/${show.slug}/cards/${entry.show_card_id}#hold`)}` };
+  const base = `/shows/${show.slug}`, eyes = gone ? null : eyesOnCard(user?.id ?? null, entry.show_card_id);
+  // Whoever is at the table needs none of these, so they share one line.
+  const other = [
+    canAct && !lot && openToTrade(entry.intent) && (entry.status === "available" || held?.status === "confirmed") && entry.location !== "off_site" && user?.id !== entry.vendor_id
+      && { key: "up", short: "trade up to it", href: `${base}/trade-up?card=${entry.show_card_id}`, title: "Trade up to it", note: "From your cards to this one, one trade at a time" },
+    eyes && !eyes.why_not && !(eyes.mine && (eyes.mine.status === "open" || eyes.mine.answers > 0))
+      && { key: "eyes", short: "have somebody look at it", href: `${base}/cards/${entry.show_card_id}/eyes`, title: "Ask for a second pair of eyes", note: "Not at the show? Somebody passing the booth can look at it for you" },
+  ].filter((o) => o !== false && o !== null);
   // Signed out, the button for it leads to an account: once on a page is enough.
   const askedAbove = !user && todo.href.startsWith("/signup");
   const facts = [
@@ -223,13 +231,29 @@ export default async function CardPage({ params, searchParams }: PageProps<"/sho
           {entry.intent === "for_trade" && !lot && <div id="trade" className="empty:hidden"><ProposeTradePanel entry={entry} show={show} user={user} /></div>}
           <div id="hold" className="space-y-6 empty:hidden">{!lot && <CardActions entry={entry} show={show} user={user} askedAbove={askedAbove} back={away?.about} />}</div>
           {entry.intent !== "for_trade" && !lot && <div id="trade" className="empty:hidden"><ProposeTradePanel entry={entry} show={show} user={user} /></div>}
-          {canAct && !lot && openToTrade(entry.intent) && (entry.status === "available" || held?.status === "confirmed") && entry.location !== "off_site" && user?.id !== entry.vendor_id && (
-            <p><Link href={`/shows/${show.slug}/trade-up?card=${entry.show_card_id}`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">Trade up to it, one trade at a time</Link></p>
-          )}
-          {!gone && <SecondEyes entry={entry} slug={show.slug} userId={user?.id} />}
+          <SecondEyes eyes={eyes} />
 
-          {/* What there is to know about it. */}
-          <MarketQuotes quotes={market.quotes} links={market.links} now={nowIso()} />
+          {/* What there is to know about it, and what few people need. */}
+          <div className="space-y-3">
+            <MarketQuotes quotes={market.quotes} links={market.links} now={nowIso()} fold />
+            {other.length === 1 && (
+              <Link href={other[0].href} prefetch={false} className="flex min-h-14 items-center justify-between gap-3 rounded-xl border border-line bg-surface px-4 py-2 leading-snug hover:border-ink" data-other-ways>
+                <span className="min-w-0"><b className="block">{other[0].title}</b><span className="block text-sm text-muted">{other[0].note}</span></span>
+                <span aria-hidden="true" className="text-xl font-bold">→</span>
+              </Link>
+            )}
+            {other.length > 1 && (
+              <details className="group rounded-xl border border-line bg-surface" data-other-ways>
+                <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-4 py-2 leading-snug [&::-webkit-details-marker]:hidden">
+                  <span className="min-w-0"><b className="block">Other ways to get to it</b><span className="block text-sm text-muted first-letter:uppercase">{other.map((o) => o.short).join(", or ")}</span></span>
+                  <span aria-hidden="true" className="text-xl leading-none transition-transform group-open:rotate-180">⌄</span>
+                </summary>
+                <ul className="border-t border-line py-1">
+                  {other.map((o) => <li key={o.key}><Link href={o.href} prefetch={false} className="flex min-h-14 flex-col justify-center px-4 py-2 leading-tight -outline-offset-3 hover:bg-sunken"><b>{o.title}</b><span className="text-sm text-muted">{o.note}</span></Link></li>)}
+                </ul>
+              </details>
+            )}
+          </div>
           {travelled && <Passport passport={travelled} recent={4} />}
           {user && user.id !== entry.vendor_id && <Reports entry={entry} userId={user.id} />}
         </div>
@@ -251,8 +275,8 @@ export default async function CardPage({ params, searchParams }: PageProps<"/sho
                 status={e.status}
                 href={`/shows/${show.slug}/cards/${e.show_card_id}`}
                 called={called.has(e.show_card_id)}
-                // Two across on a phone: the fifth would sit alone.
-                className={i === 4 ? "max-sm:hidden" : undefined}
+                // One row on a phone: the whole case is one tap away.
+                className={i > 1 ? "max-sm:hidden" : undefined}
               />
             ))}
           </div>

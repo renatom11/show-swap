@@ -148,6 +148,9 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
   const onPage = inOrder.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
   const turned = new Set(onPage.map((e) => e.show_card_id));
   const part = (list: CaseEntry[]) => (pages > 1 ? list.filter((e) => turned.has(e.show_card_id)) : list);
+  // Nobody can look at these at the table, so they are one tap away. Not where the case is only that, or the show is over.
+  const home = groups[2].entries, folds = phase !== "past", put = (l: CardLocation) => folds && l === "off_site";
+  const putAway = [...(folds ? part(home) : []), ...part(gone)];
   // Check the sources for these cards after the page has gone out. Values that are still fresh are skipped.
   refreshPricesLater(onPage.map((e) => e.id));
   const pageHref = (n: number) => `${here}${sort || n > 1 ? `?${new URLSearchParams({ ...(sort && { sort }), ...(n > 1 && { page: String(n) }) })}` : ""}#cards`;
@@ -169,7 +172,7 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
           <span aria-hidden="true" className="mr-1.5">←</span>{show.name}
         </Link>
         <PhasePill phase={phase} />
-        <span className="text-sm text-muted">{formatDateRange(show.starts_on, show.ends_on)}</span>
+        <span className="text-sm text-muted max-md:hidden">{formatDateRange(show.starts_on, show.ends_on)}</span>
       </p>
 
       {news && <FromPost news={news} entries={entries} base={base} phase={phase} booth={vendor.booth} vendorName={vendor.name} wayHref={onMap ? `${base}/map?booth=${encodeURIComponent(onMap)}` : null} />}
@@ -186,7 +189,7 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
             <h1 className="type-display text-heading wrap-break-word md:text-4xl">{vendor.name}</h1>
             {mine && <AwayTag away={away} className="mt-2 text-sm!" />}
             {(vendor.blurb || vendor.bio) && <p className="mt-2 max-w-2xl text-muted md:text-lg">{vendor.blurb || vendor.bio}</p>}
-            {vendor.blurb && vendor.bio && vendor.bio !== vendor.blurb && <p className="mt-1 max-w-2xl text-sm text-muted">{vendor.bio}</p>}
+            {vendor.blurb && vendor.bio && vendor.bio !== vendor.blurb && <p className="mt-1 max-w-2xl text-sm text-muted max-md:hidden">{vendor.bio}</p>}
             <p className="mt-3 text-sm font-bold tabular-nums">
               {cardsShown(open.length, vendor.partial)}
               {pcCount > 0 && <span className="font-semibold text-pc-fg"> · {pcCount.toLocaleString("en-US")} personal collection (not for sale, ask to see)</span>}
@@ -268,7 +271,7 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
               ]}
             />
             <p className="mt-2 text-sm text-muted">
-              The dollar figure on each card is its market value, with the source it comes from. It is not {vendor.name}’s price: ask at {boothText}.
+              The dollar figure is a market value, not {vendor.name}’s price: ask at {boothText}.
             </p>
           </div>
           {page === 1 && lots.length > 0 && (
@@ -277,7 +280,7 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
               <ul className="grid gap-3 md:grid-cols-2">{lots.map((l) => <li key={l.id} className="min-w-0"><LotStrip lot={l} slug={show.slug} /></li>)}</ul>
             </DisplayCase>
           )}
-          {groups.filter((g) => part(g.entries).length > 0).map((g) => (
+          {groups.filter((g) => part(g.entries).length > 0 && !put(g.location)).map((g) => (
             <DisplayCase key={g.location} title={g.title} booth={g.booth} aside={<span className="font-bold tabular-nums">{plural(g.entries.length, "card")}</span>}>
               <p className="mb-3 font-semibold text-on-felt">{g.says}</p>
               <Tiles called={called} lots={lotOf} entries={part(g.entries)} base={base} values={values} />
@@ -286,12 +289,23 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
           {open.length === 0 && (
             <EmptyState title="Everything in this case is gone">Every card {vendor.name} posted has been sold or traded.</EmptyState>
           )}
-          {part(gone).length > 0 && (
-            <section aria-labelledby="gone-title">
-              <h2 id="gone-title" className="type-title text-lg">Sold or traded</h2>
-              <p className="mt-1 mb-3 text-sm text-muted">These left the case during the show.</p>
-              <Tiles called={called} lots={lotOf} entries={part(gone)} base={base} values={values} />
-            </section>
+          {putAway.length > 0 && (
+            <details className="group" data-not-here open={putAway.length === onPage.length || undefined}>
+              <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 rounded-xl border border-line-strong bg-surface px-4 py-2 leading-snug font-bold [&::-webkit-details-marker]:hidden">
+                <span className="min-w-0">{sentence([folds && part(home).length > 0 && `${plural(part(home).length, "card")} not at the show`, part(gone).length > 0 && `${part(gone).length} sold or traded`])}</span>
+                <span aria-hidden="true" className="text-xl leading-none group-open:rotate-180">⌄</span>
+              </summary>
+              <div className="space-y-6 pt-4">
+                {folds && part(home).length > 0 && <section><p className="mb-3 text-muted">{groups[2].says}</p><Tiles called={called} lots={lotOf} entries={part(home)} base={base} values={values} /></section>}
+                {part(gone).length > 0 && (
+                  <section aria-labelledby="gone-title">
+                    <h2 id="gone-title" className="type-title text-lg">Sold or traded</h2>
+                    <p className="mt-1 mb-3 text-sm text-muted">These left the case during the show.</p>
+                    <Tiles called={called} lots={lotOf} entries={part(gone)} base={base} values={values} />
+                  </section>
+                )}
+              </div>
+            </details>
           )}
           {pages > 1 && (
             <nav aria-label="Pages" className="flex flex-wrap items-center justify-between gap-3">

@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useRef, type ReactNode } from "react";
 import { Button, Input, Notice, Radio, Select, SubmitButton, Textarea } from "@/components/ui";
 import type { Card } from "@/lib/types";
 import { removeCard, saveCard, type CardFormState } from "../actions";
@@ -15,10 +15,15 @@ export interface CardFormProps {
   slab?: { cert: string; grader: string; show: string };
   /** The show whose case this was opened from: saving goes back there. */
   fromCase?: string;
+  /** Said with its details, e.g. where they came from. */
+  about?: ReactNode;
+  /** They came to fill in what is missing. */
+  fill?: boolean;
 }
 
-export function CardForm({ card, slab, fromCase }: CardFormProps) {
+export function CardForm({ card, slab, fromCase, about, fill }: CardFormProps) {
   const [state, action] = useActionState<CardFormState, FormData>(saveCard.bind(null, card?.id ?? null), {});
+  const fold = useRef<HTMLDetailsElement>(null);
   const saved: Record<string, string> = {
     name: card?.name ?? "", category: card?.category ?? "", set_name: card?.set_name ?? "", card_number: card?.card_number ?? "",
     year: card?.year ? String(card.year) : "", variant: card?.variant ?? "", condition: card?.condition ?? "", grader: card?.grader ?? slab?.grader ?? "",
@@ -50,14 +55,8 @@ export function CardForm({ card, slab, fromCase }: CardFormProps) {
           <Button href={slab?.show ? `/my-shows/${slab.show}/scan` : fromCase ? `/my-shows/${fromCase}` : "/cards"} variant="secondary">Cancel</Button>
         </div>
   );
-  return (
-    <form action={action}>
-      {fromCase && <input type="hidden" name="case" value={fromCase} />}
-      {slab?.show && <input type="hidden" name="scan" value={slab.show} />}
-      {state.error && <Notice tone="error" className="mb-5">{state.error}</Notice>}
-      {/* The key remounts the fields with the returned values as their defaults. */}
-      <div key={state.values ? JSON.stringify(state.values) : "saved"} className="space-y-5">
-        {card && <>{choices}{buttons}<h2 className="type-title border-t border-line pt-6 text-xl">Its details</h2></>}
+  const details = (
+    <>
         <Input label="Card name" name="name" defaultValue={v.name} required maxLength={200} placeholder="Charizard" hint="The player, character or card title." />
         <div className="grid grid-cols-2 gap-4">
           <Input label="Category" name="category" defaultValue={v.category} optional maxLength={80} placeholder="Pokemon" className="col-span-2" />
@@ -76,11 +75,33 @@ export function CardForm({ card, slab, fromCase }: CardFormProps) {
             <Input label="Raw condition" name="condition" defaultValue={v.condition} optional maxLength={80} placeholder="Near mint" />
           </div>
         </fieldset>
-
-        {!card && choices}
         <Input label="Quantity" name="quantity" defaultValue={v.quantity} inputMode="numeric" maxLength={6} className="max-w-40" />
         <Input label="Photo link" name="image_url" type="url" defaultValue={v.image_url} optional maxLength={1000} placeholder="https://" hint="Photos on TCGplayer, eBay, Collectr, Alt, Card Ladder or Rare Candy show on the card. One on any other site becomes a link to tap. Without one we draw the card." />
-        {buttons}
+    </>
+  );
+  // What a card needs to be found and to get a value. Where that is missing, the fields are what they came for.
+  const known = Boolean(card?.name && card.set_name && card.card_number);
+  const line = card && [card.set_name, card.card_number && `#${card.card_number.replace(/^#/, "")}`, card.year, card.variant, card.grader ? `${card.grader} ${card.grade}`.trim() : card.condition].filter(Boolean).join(" · ");
+  return (
+    // A field that is wrong and out of sight would stop the button without a word.
+    <form action={action} onInvalidCapture={() => { if (fold.current) fold.current.open = true; }}>
+      {fromCase && <input type="hidden" name="case" value={fromCase} />}
+      {slab?.show && <input type="hidden" name="scan" value={slab.show} />}
+      {state.error && <Notice tone="error" className="mb-5">{state.error}</Notice>}
+      {/* The key remounts the fields with the returned values as their defaults. */}
+      <div key={state.values ? JSON.stringify(state.values) : "saved"} className="space-y-5">
+        {card ? (
+          <>
+            {choices}{buttons}
+            <details ref={fold} open={fill || !known || Boolean(state.error)} className="group rounded-xl border border-line bg-surface">
+              <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-4 py-2 leading-snug [&::-webkit-details-marker]:hidden">
+                <span className="min-w-0"><h2 className="font-bold">Its details</h2><span className="block text-sm text-muted wrap-anywhere">{line || "Set, number, grade"}</span></span>
+                <span aria-hidden="true" className="text-xl leading-none transition-transform group-open:rotate-180">⌄</span>
+              </summary>
+              <div className="space-y-5 border-t border-line p-4">{about}{details}{buttons}</div>
+            </details>
+          </>
+        ) : <>{details}{choices}{buttons}</>}
       </div>
     </form>
   );

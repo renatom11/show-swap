@@ -197,6 +197,31 @@ it("draws the same on the server, which has an empty notebook and a small stand-
   expect(empty.rowsOf()).toEqual(rowsOf([], [copy(1)]));
 });
 
+describe("what somebody else put in the storage", () => {
+  const note = say(start(), asked(1), answer(400), NOW).notes[0];
+  it("never stops the page: times and places that are none, thousands of entries, names from Object", () => {
+    const b = cleanBook({ show: 7, tz: "Not/A_Zone", ends: {}, notes: [{ ...note, at: Number.MAX_SAFE_INTEGER }, { ...note, n: "b", was: { said: "number", cents: 5, at: 8.7e15 } }, { ...note, n: "" }, { ...note, n: "c", key: "x".repeat(5000) }], picks: 5, done: "all" })!;
+    expect(b).toMatchObject({ tz: "", picks: {}, done: [] });
+    expect(b.notes.map((n) => [n.n, n.was])).toEqual([["b", undefined]]);
+    for (const n of b.notes) expect(() => heard(n.at, NOW, b.tz)).not.toThrow();
+    const many = cleanBook({ ...start(), notes: Array.from({ length: 30_000 }, (_, i) => ({ ...note, n: `n${i % 500}`, at: NOW + i })) })!;
+    expect(many.notes).toHaveLength(MAX_NOTES);
+    expect(new Set(many.notes.map((n) => n.n)).size).toBe(MAX_NOTES);
+    const odd = cleanBook(JSON.parse(`{"notes":[${JSON.stringify({ ...note, key: "constructor#raw", name: "<img src=x onerror=alert(1)>" })}],"picks":{"__proto__":"${note.n}","constructor":"${note.n}"},"done":["__proto__"]}`))!;
+    expect(Object.getPrototypeOf(odd.picks)).toBe(Object.prototype);
+    expect(({} as { n?: string }).n).toBeUndefined();
+    expect(() => nextStep(odd, () => [copy(1)], { now: NOW, left: null })).not.toThrow();
+  });
+});
+it("the number of a card that left can belong to another card at the same table by now", () => {
+  const notes = say(start(), asked(1, { v: 7 }), answer(400), NOW).notes;
+  const now = (o: Partial<Copy>) => rowsOf(notes, [copy(1, { v: 7, ...o })])[0].now;
+  expect(now({})).toBe("there");
+  expect(now({ key: "mew#raw", name: "Mew" })).toBe("left");
+  // The vendor wrote its number down better: the same card.
+  expect(now({ key: "zard|better#slab", name: notes[0].name })).toBe("there");
+});
+
 describe("it stays on the phone", () => {
   const files = [...readdirSync("src/components/told").map((f) => join("src/components/told", f)), "src/lib/told/told.ts", "src/lib/told/from.ts", "src/app/pocket/ToldView.tsx"];
   it("nothing that touches a number can send one", () => {

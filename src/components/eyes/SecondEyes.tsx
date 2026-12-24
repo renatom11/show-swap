@@ -1,14 +1,10 @@
 import Link from "@/components/Link";
 import { EyeIcon } from "@/components/icons";
-import { Button } from "@/components/ui";
-import { eyesOnCard } from "@/lib/data";
-import type { CaseEntry } from "@/lib/types";
+import type { eyesOnCard } from "@/lib/data";
 
-/** On the card page while the show is on: ask somebody who is there to look, or how that went. One line. */
-export function SecondEyes({ entry, slug, userId }: { entry: CaseEntry; slug: string; userId?: number }) {
-  const eyes = eyesOnCard(userId ?? null, entry.show_card_id);
-  if (!eyes) return null;
-  const { mine, why_not } = eyes;
+/** On the card page: how it stands with what they asked, in one line. Asking is under "Other ways to get to it". */
+export function SecondEyes({ eyes }: { eyes: ReturnType<typeof eyesOnCard> }) {
+  const mine = eyes?.mine;
   if (mine && (mine.status === "open" || (mine.status === "answered" && mine.answers > 0))) {
     const text = mine.answers ? "Somebody looked at it for you" : mine.taken ? "Somebody is taking a look for you" : "You asked for a second pair of eyes";
     return (
@@ -18,11 +14,5 @@ export function SecondEyes({ entry, slug, userId }: { entry: CaseEntry; slug: st
       </p>
     );
   }
-  if (why_not) return null;
-  return (
-    <div>
-      <Button href={`/shows/${slug}/cards/${entry.show_card_id}/eyes`} prefetch={false} variant="secondary" size="sm"><EyeIcon className="size-5" />Ask for a second pair of eyes</Button>
-      <p className="mt-1.5 text-sm text-muted">Not at the show? Somebody passing the booth can look at it for you.</p>
-    </div>
-  );
+  return null;
 }

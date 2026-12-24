@@ -61,7 +61,7 @@ export function ToldAtStop({ cards, pad, ...whose }: Whose & { cards: readonly A
     <div className="mt-4 border-t border-line pt-2" data-told-stop>
       {here.map((n) => (
         <p key={n.n} className="flex flex-wrap items-center gap-x-3 leading-snug wrap-anywhere">
-          <span className="min-w-0"><b>{saidWords(n)}</b>{termsOf(n) && `, ${termsOf(n)}`}{cards.length > 1 && ` for ${n.name}, ${n.label}`}{now > 0 && <span className="text-muted">, {heard(n.at, now, whose.show.timezone)}</span>}</span>
+          <span className="min-w-0"><b translate={n.said === "number" ? "no" : undefined}>{saidWords(n)}</b>{termsOf(n) && `, ${termsOf(n)}`}{cards.length > 1 && ` for ${n.name}, ${n.label}`}{now > 0 && <span className="text-muted">, {heard(n.at, now, whose.show.timezone)}</span>}</span>
           <button type="button" onClick={() => ask.open([n], n)} className={SMALL_LINK}>Change<span className="sr-only"> what they said about {n.name}</span></button>
         </p>
       ))}

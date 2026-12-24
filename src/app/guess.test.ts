@@ -72,6 +72,26 @@ describe("a guess", () => {
     on.user = person;
     expect(await page()).toMatch(/PSA 8\b[^]*You said 9\./);
   });
+  it("that waited on the phone is refused for anybody but the one who made it", async () => {
+    const a = makeUser("A"), b = makeUser("B");
+    on.user = b;
+    expect((await post({ t: table, k: key, g: 9, d: "tap-00001", w: a.id })).status).toBe(409);
+    on.user = null;
+    const r = await post({ t: table, k: key, g: 9, d: "tap-00001", w: a.id });
+    expect([r.status, r.text.includes("PSA 8"), on.jar.size, eyeOf(b.id)]).toEqual([409, false, 0, []]);
+    on.user = a;
+    expect((await post({ t: table, k: key, g: 9, d: "tap-00001", w: a.id })).status).toBe(200);
+  });
+  it("in a cookie that somebody wrote themselves tells them nothing and touches no counts", async () => {
+    const person = makeUser("Person"), { carryEye } = await import("./_lib/eye"), { getDb } = await import("@/lib/db");
+    for (const value of [`${key}-18-20-0-${table.toString(36)}-1`, `${key}-18-20-0-zzzzzzzzzz-1`, `${"x".repeat(9000)}`, "%", `${key}-99-99-9-1-1`, Array.from({ length: 900 }, (_, i) => `${String(i).padStart(8, "a")}-18-16-0-1-1`).join(".")]) {
+      on.jar.set("showswap_eye", value);
+      expect(await page(key)).not.toContain("PSA 8");
+      await carryEye(person);
+    }
+    expect(eyeOf(person.id).length).toBeLessThanOrEqual(200);
+    expect(getDb().prepare("SELECT COUNT(*) AS n FROM guess_tables").get()).toEqual({ n: 0 });
+  });
   it("stays on the phone for whoever is in one of the demo's shared accounts", async () => {
     on.user = { ...makeUser("Fan"), email: "fan@showswap.test" };
     await post({ t: table, k: key, g: 9, d: "tap-00001" });

@@ -28,7 +28,7 @@ export interface Asked {
   lot?: number;
 }
 /** A copy as it is now, from what the page has loaded. */
-export interface Copy { id: number; key: string; label: string; v: number; vendor: string; booth: string; status: ShowCardStatus; location: CardLocation; intent?: string; /** Held for this person. */ yours?: boolean }
+export interface Copy { id: number; key: string; label: string; v: number; vendor: string; booth: string; status: ShowCardStatus; location: CardLocation; intent?: string; /** Of the card, to tell it from another one that was given its number. */ name?: string; /** Held for this person. */ yours?: boolean }
 
 export interface Note extends Asked {
   /** Of the note. */
@@ -117,14 +117,18 @@ export const isOld = (at: number, now: number, tz: string): boolean => now - at 
 const plain = (v: unknown, max: number): string => (typeof v === "string" ? plainText(v).replace(/\s+/g, " ").trim().slice(0, max) : "");
 export const cleanWords = (v: unknown): string => plain(v, MAX_WORDS);
 const whole = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) > 0;
+/** The end of time for a Date: past it nothing can be written as a day. */
+const MAX_AT = 8.64e15, MAX_KEY = 600;
+const moment = (v: unknown): v is number => whole(v) && v <= MAX_AT;
+const zone = (v: unknown): string => { const tz = plain(v, 60); try { return tz && new Intl.DateTimeFormat("en-US", { timeZone: tz }) ? tz : ""; } catch { return ""; } };
 const SAID: readonly unknown[] = ["number", "offer", "none"];
 
 function cleanNote(x: unknown): Note | null {
   const r = x as Partial<Note> | null;
-  if (!r || typeof r !== "object" || typeof r.n !== "string" || !whole(r.id) || !whole(r.v) || !whole(r.at) || typeof r.key !== "string" || !SAID.includes(r.said)) return null;
+  if (!r || typeof r !== "object" || typeof r.n !== "string" || !r.n || r.n.length > 60 || !whole(r.id) || !whole(r.v) || !moment(r.at) || typeof r.key !== "string" || r.key.length > MAX_KEY || !SAID.includes(r.said)) return null;
   const amount = (o: { said?: unknown; cents?: unknown }) => o.said !== "number" || (whole(o.cents) && (o.cents as number) <= MAX_CENTS);
   if (!amount(r)) return null;
-  const was = r.was && SAID.includes(r.was.said) && whole(r.was.at) && amount(r.was) ? { said: r.was.said, cents: Number(r.was.cents) || 0, at: r.was.at } : null;
+  const was = r.was && SAID.includes(r.was.said) && moment(r.was.at) && amount(r.was) ? { said: r.was.said, cents: Number(r.was.cents) || 0, at: r.was.at } : null;
   return {
     n: r.n, id: r.id, key: r.key, name: plain(r.name, 200), line: plain(r.line, 300), label: plain(r.label, 80), v: r.v, vendor: plain(r.vendor, 120), booth: plain(r.booth, 40),
     ...(whole(r.lot) && { lot: r.lot }), said: r.said!, cents: r.said === "number" ? r.cents! : 0, mood: r.mood === "firm" || r.mood === "might" ? r.mood : "", more: r.more === true, words: cleanWords(r.words), at: r.at, ...(was && { was }),
@@ -134,9 +138,15 @@ function cleanNote(x: unknown): Note | null {
 export function cleanBook(x: unknown): Book | null {
   const b = x as Partial<Book> | null;
   if (!b || typeof b !== "object" || !Array.isArray(b.notes)) return null;
-  const notes = b.notes.flatMap((n) => cleanNote(n) ?? []), ids = new Set(notes.map((n) => n.n));
-  const picks = Object.fromEntries(Object.entries(b.picks ?? {}).filter(([, n]) => ids.has(n)));
-  return { show: plain(b.show, 200), tz: plain(b.tz, 60), ends: plain(b.ends, 10), notes, picks, done: Array.isArray(b.done) ? b.done.filter((k) => typeof k === "string" && notes.some((n) => n.key === k)) : [] };
+  const by = new Map<string, Note>();
+  for (const x of b.notes) {
+    const n = cleanNote(x);
+    if (n && !by.has(n.n)) by.set(n.n, n);
+    if (by.size === MAX_NOTES) break;
+  }
+  const notes = [...by.values()];
+  const picks = Object.fromEntries(Object.entries(b.picks ?? {}).filter(([, n]) => by.has(n)));
+  return { show: plain(b.show, 200), tz: zone(b.tz), ends: plain(b.ends, 10), notes, picks, done: Array.isArray(b.done) ? b.done.filter((k) => typeof k === "string" && notes.some((n) => n.key === k)) : [] };
 }
 export type Answer = Pick<Note, "said" | "cents" | "mood" | "more" | "words">;
 
@@ -189,7 +199,7 @@ export function rowsOf(notes: readonly Note[], copies: readonly Copy[] | null): 
   return notes.map((note): Row => {
     if (!copies) return { note, now: "", booth: note.booth };
     const at = copies.filter((c) => c.v === note.v), again = at.filter((c) => c.key === note.key && c.label === note.label && !notes.some((n) => n.id === c.id));
-    const c = at.find((x) => x.id === note.id) ?? (again.length === 1 ? again[0] : undefined);
+    const c = at.find((x) => x.id === note.id && (x.key === note.key || x.name === undefined || sameName(x.name, note.name))) ?? (again.length === 1 ? again[0] : undefined);
     return { note, now: c ? nowOf(c) : "left", booth: at[0]?.booth || note.booth };
   });
 }

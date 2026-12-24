@@ -52,7 +52,8 @@ export type Language = "english" | "japanese" | "other";
 /** Prices differ by language, so a card that says it is not English must never get an English price. */
 export function languageOf(c: PriceableCard): Language {
   const raw = `${c.name} ${c.set_name} ${c.variant}`;
-  const text = cardText(c);
+  // Collection apps file them under a category of their own: "Pokemon Japan".
+  const text = `${cardText(c)} ${norm(c.category ?? "")}`;
   if (JAPANESE.test(text) || /[\u3040-\u30ff]/.test(raw) || /^pokemon card /.test(norm(c.set_name))) return "japanese";
   return OTHER_LANGUAGE.test(text) || /[\u3400-\u9fff\uac00-\ud7af]/.test(raw) ? "other" : "english";
 }

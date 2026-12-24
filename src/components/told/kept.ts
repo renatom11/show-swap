@@ -58,20 +58,27 @@ function forgetOldest(now: string): void {
 /** On every page. Leaves what belongs to `who`. Null, nobody is signed in: nothing is shown and nothing goes, see above. */
 export function dropToldOfOthers(who: number | null): void {
   if (who === null) return;
+  const theirs = (key: string) => { const m = partsOf(key); return m && Number(m[1]) !== who ? m : null; };
+  let moved = false;
+  for (const key of unsaved.keys()) if (theirs(key) && !key.startsWith(`${PREFIX}0:`)) { unsaved.delete(key); moved = true; }
   try {
-    let moved = false;
     for (const key of Object.keys(localStorage)) {
-      const m = partsOf(key);
-      if (!m || Number(m[1]) === who) continue;
+      const m = theirs(key);
+      if (!m) continue;
       if (m[1] === "0") {
-        const early = cleanBook(JSON.parse(localStorage.getItem(key) ?? "null")), have = cleanBook(JSON.parse(localStorage.getItem(keyOf(who, m[2])) ?? "null"));
-        if (early) localStorage.setItem(keyOf(who, m[2]), JSON.stringify(have ? merge(have, early) : early));
+        const early = bookIn(key), mine = keyOf(who, m[2]), have = bookIn(mine);
+        // No room to move it: then it stays where it is, out of sight.
+        if (early) try { localStorage.setItem(mine, JSON.stringify(have ? merge(have, early) : early)); } catch { continue; }
       }
       localStorage.removeItem(key);
       moved = true;
     }
-    if (moved) for (const l of listeners) l();
-  } catch { /* blocked, or no room to move it: then it stays where it is, out of sight */ }
+  } catch { /* blocked */ }
+  if (moved) for (const l of listeners) l();
+}
+/** Null for one that is not ours or broken. */
+function bookIn(key: string): Book | null {
+  try { return cleanBook(JSON.parse(localStorage.getItem(key) ?? "null")); } catch { return null; }
 }
 export const forgetShow = (who: number, slug: string): boolean => changeTold(who, slug, () => NONE);
 /** Signing out, and an account that is gone: everything, whoever's it was. */
@@ -81,13 +88,14 @@ export function forgetTold(): void {
   for (const l of listeners) l();
 }
 
-const subscribe = (l: () => void) => {
+/** `pageshow`: "Back" can bring a page as it was before somebody signed out, numbers and all, and it is told of nothing that happened since. */
+export const watchTold = (l: () => void) => {
   listeners.add(l);
-  window.addEventListener("storage", l);
-  return () => { listeners.delete(l); window.removeEventListener("storage", l); };
+  for (const e of ["storage", "pageshow"]) window.addEventListener(e, l);
+  return () => { listeners.delete(l); for (const e of ["storage", "pageshow"]) window.removeEventListener(e, l); };
 };
 /** Empty on the server and until the page has woken up. */
-export const useTold = (who: number, slug: string): Book => useSyncExternalStore(subscribe, () => readTold(who, slug), () => NONE);
+export const useTold = (who: number, slug: string): Book => useSyncExternalStore(watchTold, () => readTold(who, slug), () => NONE);
 
 const HALF_MIN = 30_000;
 const tick = (l: () => void) => { const t = setInterval(l, HALF_MIN); return () => clearInterval(t); };

@@ -6,7 +6,7 @@
 import { norm } from "@/lib/pricing/cardtext";
 import { gameKey, isSport, placeOfSet } from "@/lib/boxes/sets";
 import type { Card } from "@/lib/types";
-import type { Tier } from "./match";
+import { ONE_RUN, type Tier } from "./match";
 
 interface Check { look: string; ask: string; /** The last kind of match it still says something for. */ upTo: Tier }
 const BACK: Check = { look: "The back", ask: "Turn both over. Are the colors the same, and is the edge equally wide?", upTo: 3 };
@@ -19,8 +19,6 @@ const PICTURE: Check = { look: "The picture", ask: "Is it cut off at the same pl
 
 const STAMP: Check = { look: "The print run", ask: "Is there a 1st Edition stamp near the picture on both, or on neither?", upTo: 3 };
 const SHADOW: Check = { look: "The print run", ask: "A 1st Edition stamp, a shadow along the right side of the picture frame: do both have it, or neither?", upTo: 3 };
-/** The first years' sets that came in one print run only. */
-const ONE_RUN = /^pokemon:(base set 2|legendary collection|southern islands|expedition|aquapolis|skyridge|.*promos)$/;
 const SMALL_PRINT: Check = { look: "The bottom line", ask: "Are the years and names in the small print the same on both?", upTo: 3 };
 const GREEN_DOT: Check = { look: "The green dot on the back, with a loupe", ask: "Is the pattern of tiny dots in it the same on both?", upTo: 3 };
 const FOIL_MARK: Check = { look: "The small foil mark at the bottom right", ask: "Is it the same shape on both, and does it shine the same way?", upTo: 3 };

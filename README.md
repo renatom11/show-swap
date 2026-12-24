@@ -177,6 +177,24 @@ if it can be the best next thing, a fact here. It never gets a tile.
 - "Not now" is kept in `what_now_passed` for an hour. It comes back earlier only when it has become more pressing.
 - The page asks `/api/what-now/<slug>` again every two minutes while it is looked at, and when somebody comes back to it. Without signal it names the next booth of the saved walk.
 
+### What a page offers, and when
+
+Fewer lines, each said once. A line is in sight when it has something for this person now; what is good to have is folded under a name that says what is
+in it; nothing is taken away. Before adding a line, find its row here.
+
+| Page | In sight | Folded, one tap away | Not offered |
+| --- | --- | --- | --- |
+| The show | search, one "What now?", six vendors, six cards | "Everything at this show" | the way to a table a second time at the foot |
+| "Everything at this show" | My walk, Last call, Sell my cards, Across the table, New on the tables, Floor map, Kids' hunt, My case or Set up my case; and any line that holds something of theirs (`mine`) | "More" at the end of each group (`rest`): Share a lot, Next to one in a slab (in sight once they compared copies), Three-way trades, Trade up, Two binders, Trade night, Hunt together, Guess the grade, Cards just to see | Cards you may like, while "What now?" right above has it as its button |
+| The organizer's part of it | details, floor map, what people ask for, what is missing | entrance sign, slips, picture to post | the folded ones once the show is over |
+| A card | where it is, one button, My walk, What did they tell you, Show it, the vendor, the booth, a message | What it's going for (its line has the range); trading up and a second pair of eyes ("Other ways to get to it") | more than two other cards of the table on a phone |
+| A vendor's case | photo, what to talk about, the cards at the show | what they buy, boxes, the way there; cards not at the show, sold or traded | |
+| My walk | the next stop, the map, three stops after it | the other stops; what to pack, once the show is on | |
+| My case | "Do you have…?", Needs you now, four tools of the day, the cards on the floor; two rows each of the others on a show day | "Everything for this show", and in it "More": boxes, laying out, photo, covered labels, placards, sign, picture | |
+| My cards, one card | for sale or not, the note, Save; a slab to hold it next to, when one is in the hall they are at | its details (open while set or number is missing), what it's going for | |
+
+`WayList` (`src/components/WayList.tsx`) never folds a line that is `mine`, one that is named on the closed list (`outside`), or one line alone.
+
 ## My walk
 
 `/shows/<slug>/walk` gives a signed-in person one route past every booth that matters to them: want list matches, open
@@ -571,7 +589,9 @@ A visitor scans the code beside it, looks at the real card, taps a grade, and he
 - **Which slabs**: on the table, not on hold or personal, and with a plain number on a scale we know (`src/lib/guess/scale.ts`): no Authentic, no autograph grade, no qualifier. Asked at each read, so a slab that is sold, held or put away is out by itself. `MAX_COVERED` (3) for a table. The code names the table, so the sign stays when the slab changes. A helper can't cover one.
 - **Rows.** `show_vendors.covers` says which (no page reads a row more for it), `guess_tables` has how many people said what, one row for a table, no names, gone a week after the show. `grade_eyes` is one person's list. A guess writes two rows at most. Signed out, and in the demo's shared accounts, the list is a cookie (`src/app/_lib/eye.ts`) that moves into the account at sign-up. `GUESS_CAPS` ends counting for a script; it still gets its answer.
 - **Your eye** (`src/lib/guess/eye.ts`): from five slabs, and a lean only when chance would rarely give it. A 10 can't be guessed too high, so it does not count towards "too low". How others guessed shows from three others on. No ranking of people or tables.
-- Without signal the guess waits on the phone (`src/components/guess/box.ts`) and says that the answer is not there.
+- **A thumb slips.** For 2.5 seconds after the tap (`HOLD_MS` in `src/components/guess/box.ts`) another grade can be tapped instead; nothing is sent before that, so nothing can be known. Then the guess goes out and stands.
+- **The grade in the card's own words**: vendors write "Charizard PSA 8" or "4/102 (8)" into a name or a number. `cardOnTable` takes out companies, grade words, cert numbers, and whatever is this slab's own grade.
+- Without signal the guess waits on the phone and says that the answer is not there. It carries whose it is (`w`): on a phone that is somebody else's by now it is not sent, and the server refuses it.
 
 ## Next to one in a slab
 
@@ -579,7 +599,7 @@ The hall as a reference library: `/shows/<slug>/beside` names up to three tables
 grading company's slab, what to ask there, and three to five things to look at with both side by side. From a raw card in My cards
 (`?card=`, its owner only), or from "Find cards" by typing it. Only while the doors are open. The page has no script of its own and writes nothing.
 
-- **Which slab** (`src/lib/beside/match.ts`): the same printing, then the same set and finish, then the same set, each with what it is good for. Never another print run, language, reprint or later release (`AGAIN`); when a run or a year is not written, it says to check that first.
+- **Which slab** (`src/lib/beside/match.ts`): the same printing, then the same set and finish, then the same set, each with what it is good for. Never another print run, language, reprint or later release (`AGAIN`), nor another code before the number (LOB-001, LOB-EN001, SDK-001); when a run or a year is not written, on one card or on both, it says to check that first. The same card in another finish is "the same card in another version", never the same. The print run is also read from the name and the number, where many vendors write it.
 - **Which table** (`src/lib/data/beside.ts`): lying open, plain grade, not on hold, personal, or covered for "Guess the grade"; not a table that is away. Equally good tables are shared out by a number, or by the way from where the walk knows somebody stands. **A vendor opts out where they already do**: "No looks at my cards" (`/my-shows/<slug>/eyes`) covers this too.
 - **It gives no verdict** and says so. Not offered on a vendor's card, in a case, a trade or a message, where it would read as a doubt about somebody (`src/app/beside.test.ts` keeps it so). No grade, number or value is shown. The tap after the look is only the `#` of the address.
 - Not in the saved copy: that does not know who is away or said no, so without signal nobody is sent anywhere. A page that is open stays.

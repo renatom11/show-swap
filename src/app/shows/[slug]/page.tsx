@@ -165,7 +165,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
 
   // The best next thing for this person, and what the other ways into the show hold for them.
   const next = searching ? null : whatNow(show, user?.id ?? null, { hasTaste: likes, called, doors });
-  const ways = next ? waysIn({ base, slug: show.slug, phase, closed: doors?.state !== "closed" ? null : doors.day < show.ends_on ? "today" : "over", has: next.has, guess: guessTables(show, new Date(), doors?.state === "open").length, beside: hasSlabs(show, doors?.state === "open"), hasTaste: likes, called: called.length, left: doors?.left ?? null, lots: lotsHere, registered: Boolean(registration), night: nightLine(show, user?.id ?? null), copies: user && lastLook(user.id, show.id), selling: user && sellNote(user.id, show.id), hunt: user && phase !== "past" ? huntNote(user.id, show.id) : null, away: user ? countAway(user.id, show) : 0, floor: next.floor, guest: !user }) : [];
+  const ways = next ? waysIn({ base, slug: show.slug, phase, closed: doors?.state !== "closed" ? null : doors.day < show.ends_on ? "today" : "over", has: next.has, guess: guessTables(show, new Date(), doors?.state === "open").length, beside: hasSlabs(show, doors?.state === "open"), hasTaste: likes, called: called.length, left: doors?.left ?? null, lots: lotsHere, registered: Boolean(registration), night: nightLine(show, user?.id ?? null), copies: user && lastLook(user.id, show.id), selling: user && sellNote(user.id, show.id), hunt: user && phase !== "past" ? huntNote(user.id, show.id) : null, away: user ? countAway(user.id, show) : 0, floor: next.floor, guest: !user, asked: next.suggestions[0]?.href === `${base}/warm-up` }) : [];
   if (next && isOrganizer) ways.push(...organizerWays(base, phase, next.floor));
   const inviting = next !== null && isOrganizer && phase !== "past" && needsVendors(next.floor.hall);
   /** The short form takes a visitor without an account through both. */
@@ -421,10 +421,6 @@ export default async function ShowPage({ params, searchParams }: Props) {
           </>
         )}
 
-        {/* Somebody with a case here has it in "Everything at this show". */}
-        {phase !== "past" && !registration && !searching && vendors.length > 0 && (
-          <p className="mt-10 flex flex-wrap items-center gap-x-2">Have a table at this show? <Link href={setUp} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">Set up your case</Link></p>
-        )}
         {!isOrganizer && <Report kind="show" id={show.id} label="Report this show" signInFrom={user ? undefined : base} reported={user ? myOpenReports(user.id, "show").has(show.id) : false} className="mt-4" />}
       </div>
     </>
