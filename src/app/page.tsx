@@ -61,7 +61,7 @@ export default async function Home({ searchParams }: Props) {
   // Somebody with an account knows what this is. With ?about=1 they can still show it to others.
   if (user && !q && !one(sp.about)) {
     const mine = homeShowFor(user.id);
-    if (mine) return <HomeShow user={user} show={mine.show} others={mine.others} />;
+    if (mine) return <><HomeShow user={user} show={mine.show} others={mine.others} />{isDemoSite() && <DemoDoors slug={mine.show.slug} user={user} />}</>;
   }
 
   const scene = homeHall();
@@ -80,7 +80,7 @@ export default async function Home({ searchParams }: Props) {
           </AskTheHall>
         </div>
       </section>
-      {isDemoSite() && !user && <DemoDoors slug={scene.show?.slug ?? null} />}
+      {isDemoSite() && <DemoDoors slug={scene.show?.slug ?? null} user={user} />}
 
       {shows.length > 0 && <div className="page pb-4! md:pb-6!"><ShowList title="Shows on ShowSwap" shows={shows} /></div>}
 

@@ -4,11 +4,12 @@ import { useActionState } from "react";
 import { Input, Notice, SubmitButton } from "@/components/ui";
 import { signInAction, type SignInState } from "./actions";
 
-export function SignInForm({ next, email }: { next: string; /** Filled in already, for the demo accounts. */ email?: string }) {
+export function SignInForm({ next, email, instead }: { next: string; /** Filled in already, for the demo accounts. */ email?: string; /** Somebody is signed in and has been told that this ends it. */ instead?: boolean }) {
   const [state, action] = useActionState<SignInState, FormData>(signInAction, {});
   return (
     <form action={action} className="space-y-5">
       <input type="hidden" name="next" value={next} />
+      {instead && <input type="hidden" name="instead" value="1" />}
       {state.message && <Notice tone="error">{state.message}</Notice>}
       <Input
         label="Email"

@@ -24,7 +24,8 @@ npm run dev       # http://localhost:3000
 ```
 
 Demo accounts all use the password `showswap`, for example
-`fan@showswap.test` (attendee) and `vintage@showswap.test` (vendor).
+`fan@showswap.test` (attendee), `vintage@showswap.test` (vendor) and
+`organizer@showswap.test` (organizer).
 
 ```bash
 npm test          # vitest
@@ -33,6 +34,21 @@ npm run build
 ```
 
 To put a shareable demo on Cloudflare, see [DEPLOY.md](DEPLOY.md).
+
+### A show day in two minutes
+
+The shared demo (`SHOWSWAP_DEMO=1`) offers three stories on its home page: "I collect", "I have a table", "I run a show". Each signs in to
+its demo account and goes through five real pages. A strip above each page says what to look at there. To see it locally, start the built site
+with `SHOWSWAP_DEMO=1` and a `DEMO_PASSWORD` other than `showswap`; the accounts of a local seed still have the password `showswap`.
+
+- The stories: `src/lib/demo/story.ts`. The strip: `src/components/story`. `story.test.ts` opens every page at three hours of the day
+- **A sentence is only said when it is true.** Each has a pattern that must be on the page, and takes its numbers from there. Otherwise a
+  plainer one is used, so the clock of the demo and what other guests did cannot make it wrong. When you change the words on one of these
+  pages, that test tells you
+- How far somebody is stays on their device (`showswap:story`). The strip costs no database rows
+- On a site that is not the demo nothing of it is sent or shown. Only the three accounts see the strip
+- Somebody signed in with another account is told on the sign-in page that this signs them out of it, and gives the demo password first
+- "Use a sample file" on the import page is on the demo only. The sample can be read, not saved
 
 ## Layout
 

@@ -3,6 +3,7 @@ import Link from "@/components/Link";
 import { PageHeader } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { countCardsBySource, getRegistration, getShowBySlug, listLists } from "@/lib/data";
+import { sampleFile } from "@/lib/demo/story";
 import { IMPORTERS } from "@/lib/importers";
 import type { RouteProps } from "../_lib/options";
 import { ImportFlow, type SourceChoice } from "./ImportFlow";
@@ -45,7 +46,7 @@ export default async function ImportPage({ searchParams }: RouteProps) {
         title="Import your collection"
         subtitle="You do this once. After that your cards are here for every show."
       />
-      <ImportFlow choices={choices} lists={listLists(user.id).map((l) => ({ id: l.id, name: l.name }))} forShow={forShow} />
+      <ImportFlow choices={choices} lists={listLists(user.id).map((l) => ({ id: l.id, name: l.name }))} forShow={forShow} sample={sampleFile()} />
     </div>
   );
 }

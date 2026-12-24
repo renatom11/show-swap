@@ -26,6 +26,8 @@ export interface ImportFlowProps {
   lists: { id: number; name: string }[];
   /** The show whose empty case sent them here. */
   forShow?: { slug: string; name: string };
+  /** On the demo: a file for somebody who has none at hand. It can be read, not saved. */
+  sample?: string;
 }
 
 const MAX_FILE_BYTES = 2_000_000;
@@ -42,7 +44,7 @@ async function post<T>(url: string, body: unknown): Promise<{ data?: T; error?: 
   }
 }
 
-export function ImportFlow({ choices, lists: initialLists, forShow }: ImportFlowProps) {
+export function ImportFlow({ choices, lists: initialLists, forShow, sample }: ImportFlowProps) {
   const [lists, setLists] = useState(initialLists);
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [choice, setChoice] = useState("auto");
@@ -68,7 +70,7 @@ export function ImportFlow({ choices, lists: initialLists, forShow }: ImportFlow
   }, [step]);
 
   const active = choices.find((c) => c.key === choice) ?? choices[0];
-  const text = pasted.trim() ? pasted : csv;
+  const text = pasted.trim() ? pasted : csv, isSample = sample !== undefined && text === sample;
 
   async function onFile(file: File | undefined) {
     setError("");
@@ -83,6 +85,12 @@ export function ImportFlow({ choices, lists: initialLists, forShow }: ImportFlow
     setCsv(read);
     // Nothing is saved yet, so there is nothing to wait for.
     if (!pasted.trim()) await runPreview(read);
+  }
+
+  async function readSample(file: string) {
+    if (fileInput.current) fileInput.current.value = "";
+    setPasted(""); setCsv(file); setFileName("collectr-sample.csv");
+    await runPreview(file);
   }
 
   async function runPreview(input = text) {
@@ -146,6 +154,7 @@ export function ImportFlow({ choices, lists: initialLists, forShow }: ImportFlow
               onChange={(e) => void onFile(e.target.files?.[0])}
               hint={fileName ? `Ready: ${fileName}` : "A .csv file. We read it as soon as you choose it, and nothing is saved until you say so. If your app gave you an Excel file, save it as CSV first."}
             />
+            {sample !== undefined && <Button variant="secondary" disabled={busy} onClick={() => void readSample(sample)}>Use a sample file</Button>}
             <details className="rounded-lg border border-line bg-surface px-4 py-3" open={pasted !== "" || undefined}>
               <summary className="font-bold">Or paste the CSV text</summary>
               <Textarea
@@ -218,6 +227,8 @@ export function ImportFlow({ choices, lists: initialLists, forShow }: ImportFlow
               </button>.
             </p>
           </div>
+
+          {isSample && <Notice><b>This is the sample, so nothing is saved.</b> The file also says what was paid for each card. ShowSwap leaves that out.</Notice>}
 
           {preview.looksLike && (
             <Notice tone="error">
@@ -339,7 +350,7 @@ export function ImportFlow({ choices, lists: initialLists, forShow }: ImportFlow
 
           {error && <Notice tone="error">{error}</Notice>}
           <div className="sticky bottom-[calc(var(--tabs-h)+0.5rem+env(safe-area-inset-bottom))] z-30 flex flex-wrap gap-3 rounded-xl border-2 border-ink bg-surface p-3 shadow-case md:bottom-4">
-            {preview.count > 0 && (
+            {preview.count > 0 && !isSample && (
               <Button size="lg" onClick={() => void runSave()} disabled={busy} aria-busy={busy}>
                 {busy ? "Saving…" : preview.count > preview.handedOverCount ? `Save ${plural(preview.count - preview.handedOverCount, "card")}` : "Continue"}
               </Button>

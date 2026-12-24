@@ -7,9 +7,11 @@ import { PocketGuard } from "@/components/pocket/PocketGuard";
 import { GoingBar } from "@/components/GoingBar";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
+import { StoryStrip } from "@/components/story/StoryStrip";
 import { getCurrentUser } from "@/lib/auth";
 import { pauseOf, pendingCountForVendor, unreadCount, unreadNotificationCount } from "@/lib/data";
-import { isDemoSite } from "@/lib/demo/site";
+import { isDemoSite, usableDemoPassword } from "@/lib/demo/site";
+import { storyFor } from "@/lib/demo/story";
 import { SHELL_HEADER } from "@/lib/pocket/names";
 import { offlineEnabled } from "@/lib/pocket/worker";
 import { signOutAction } from "./account/actions";
@@ -49,6 +51,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   const unread = user ? unreadCount(user.id) : 0;
   const requests = user ? pendingCountForVendor(user.id) : 0;
   const alerts = user ? unreadNotificationCount(user.id) : 0;
+  const story = storyFor(user?.email), told = story && { story: story.key, who: story.who, steps: story.steps };
   return (
     <html lang="en" className={`${archivo.variable} antialiased`}>
       {/* The bottom padding clears the fixed mobile tab bar. */}
@@ -63,12 +66,14 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         )}
         {isDemoSite() && (
           <p className="border-b border-line bg-sunken px-4 py-2 text-center text-sm text-muted">
-            <strong className="text-ink">Demo data.</strong> The shows and vendors are made up. Other visitors can see what you add, and it may be cleared.
+            <strong className="text-ink">Demo data.</strong> The shows and vendors are made up. Other visitors can see what you add, and it may be cleared.{!story && usableDemoPassword(process.env.DEMO_PASSWORD) && <> <Link href="/#demo-doors" className="font-bold text-ink underline underline-offset-4">See a show day in two minutes</Link></>}
           </p>
         )}
+        {told && <Suspense><StoryStrip {...told} /></Suspense>}
         <main id="main" tabIndex={-1} className="flex-1 outline-none">
           {children}
         </main>
+        {told && <Suspense><StoryStrip {...told} foot /></Suspense>}
         {!shell && <SiteFooter />}
       </body>
     </html>

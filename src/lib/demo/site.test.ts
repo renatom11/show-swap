@@ -8,10 +8,11 @@ describe("the way into the demo accounts", () => {
     for (const p of [undefined, "", "short", "showswap"]) expect(usableDemoPassword(p)).toBe(false);
     expect(usableDemoPassword("long enough")).toBe(true);
   });
-  it("fills in an address on the demo site only, for the two names it knows", () => {
+  it("fills in an address on the demo site only, for the three names it knows", () => {
     expect(demoDoor("vendor")).toBeUndefined();
     process.env.SHOWSWAP_DEMO = "1";
     expect(demoDoor("vendor")?.email).toBe("vintage@showswap.test");
-    for (const as of ["", "organizer", "constructor", "__proto__"]) expect(demoDoor(as)).toBeUndefined();
+    expect(demoDoor("organizer")?.email).toBe("organizer@showswap.test");
+    for (const as of ["", "admin", "constructor", "__proto__"]) expect(demoDoor(as)).toBeUndefined();
   });
 });

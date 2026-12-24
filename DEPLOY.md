@@ -69,7 +69,8 @@ read -rsp "Demo password: " P && printf '%s' "$P" | npx wrangler secret put DEMO
 ```
 
 The password applies by itself within a minute or so. Then sign in as
-`vintage@showswap.test` (vendor) or `fan@showswap.test` (attendee). Until it is
+`vintage@showswap.test` (vendor), `fan@showswap.test` (attendee) or
+`organizer@showswap.test` (organizer). Until it is
 set, visitors can browse and create their own accounts, but nobody can sign in
 to the demo accounts. Running the command again changes the password and signs
 everyone out of the demo accounts.
@@ -211,8 +212,13 @@ follow the steps above, including `npx wrangler login`.
 
 ## Sharing it
 
+Send the link and the demo password together. The home page then offers "A show
+day in two minutes": three short stories through the real pages, for a collector,
+a vendor and an organizer. Each asks for that password. Without `DEMO_PASSWORD`
+the stories are not offered.
+
 The link is public. Anyone who has it can create an account, and anyone you
-give the demo password can act as every demo vendor. To let in only people you
+give the demo password can act as every demo account, the organizer included. To let in only people you
 choose, turn on Cloudflare Access for the Worker (Worker, Access). Shows are then
 not saved for use without signal, because the saved page is fetched without
 cookies and Access refuses that. Search
