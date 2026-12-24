@@ -9,6 +9,7 @@ import { cx } from "@/components/cx";
 import { Button } from "@/components/ui";
 import { routeFor, type Answers, type FoundHall } from "@/lib/found/box";
 import { ELSEWHERE, GOOD_TO_KNOW, hallWord, headline, intro, sayAt, slip, takeOut, whyAt } from "@/lib/found/words";
+import { YOU_COULD_SAY } from "@/lib/say/common";
 
 const H2 = "type-title text-2xl";
 
@@ -40,7 +41,7 @@ export function Route({ hall, a, draw, heading, onShow }: RouteProps) {
                     {s.steps.length > 0 && <ol className="mt-3 space-y-1 rounded-lg bg-sunken px-3 py-2.5 font-semibold">{s.steps.map((x) => <li key={x}>{x}</li>)}</ol>}
                     <p className="mt-3 text-lg leading-snug">{whyAt(s, a)}</p>
                     {s.table.timing && <p className="mt-1.5 text-lg leading-snug font-bold">{s.table.timing}</p>}
-                    <p className="mt-4 text-muted">You can say:</p>
+                    <p className="mt-4 text-muted">{YOU_COULD_SAY}:</p>
                     <p className="border-l-4 border-primary pl-3 text-lg leading-snug font-semibold">“{sayAt(s, a)}”</p>
                     <Button variant="secondary" size="lg" block className="mt-4" onClick={onShow}>Or show them this page<span className="sr-only">, at {s.table.name}</span></Button>
                   </li>

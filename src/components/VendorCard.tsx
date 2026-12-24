@@ -24,13 +24,13 @@ export function VendorCard({ name, booth, blurb, card_count, partial, floor_coun
   return (
     <article
       className={cx(
-        "relative flex min-w-0 items-start gap-4 rounded-xl border border-line bg-surface p-4",
+        "relative flex min-w-0 flex-wrap items-start gap-4 rounded-xl border border-line bg-surface p-4",
         href && "hover:border-line-strong has-[a:focus-visible]:outline-3 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-focus",
         className,
       )}
     >
       <BoothTag booth={booth} size="lg" />
-      <div className="min-w-0 flex-1">
+      <div className="words-beside">
         <h3 className="type-title text-lg wrap-break-word">
           {href ? <Link href={href} className="outline-none after:absolute after:inset-0">{name}</Link> : name}
         </h3>

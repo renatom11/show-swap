@@ -254,6 +254,13 @@
     gap: 1rem;
   }
 }
+/* The words beside a picture or a booth number, in a row that may wrap. They take the room that is left, and go under it when the longest word
+   of the name would not fit there: a name gets `wrap-break-word`, which counts whole words, and everything else breaks anywhere, which counts nothing. */
+@utility words-beside {
+  flex: 1 1 min-content;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 /* ShowCard / VendorCard lists. */
 @utility panel-grid {
   display: grid;

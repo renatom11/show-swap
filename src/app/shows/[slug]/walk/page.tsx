@@ -22,6 +22,7 @@ import { EyesOnStop, LookerSwitch } from "@/components/eyes/WalkEyes";
 import { FoundForYou, LookForFriend } from "@/components/hunt/HuntCards";
 import { formatDateRange, plural } from "@/components/format";
 import { ROUTES } from "@/components/routes";
+import { Say, SayLink } from "@/components/say/Say";
 import { ToldAtStop, ToldJustLeft, ToldLink } from "@/components/told/Told";
 import { WarmUpInvite } from "@/components/taste/WarmUpInvite";
 import { tasteFor } from "@/app/_lib/taste";
@@ -29,9 +30,10 @@ import { Button, EmptyState, Notice, Panel, SubmitButton } from "@/components/ui
 import { andList, forFriendsLine, saidOf } from "@/lib/along/words";
 import { getCurrentUser } from "@/lib/auth";
 import { NOT_KNOWN, askFor, digWords, missWords } from "@/lib/dig/boxes";
-import { alongNews, canWarmUp, copyCount, crowdOn, forThem, eyesForWalk, getCaseEntry, getShow, getShowBySlug, getWalk, guessAtStop, helpsAt, huntOnWalk, inCasePhoto, type HuntOnWalk, type Walk, type WalkEyes, type WalkItem, type WalkStop } from "@/lib/data";
+import { alongNews, canWarmUp, copyCount, crowdOn, forThem, eyesForWalk, getCaseEntry, getShow, getShowBySlug, getWalk, guessAtStop, helpsAt, huntOnWalk, inCasePhoto, lotTag, type HuntOnWalk, type Walk, type WalkEyes, type WalkItem, type WalkStop } from "@/lib/data";
 import { showPhase } from "@/lib/format";
 import { newSince, whyBack } from "@/lib/fresh/words";
+import { newHere, sayCard } from "@/lib/say/card";
 import { askedOf } from "@/lib/told/from";
 import type { Show } from "@/lib/types";
 import { dismissGoneAction, restartWalkAction, walkStopAction } from "./actions";
@@ -191,6 +193,7 @@ export default async function WalkPage({ params }: Props) {
             {left}
             <CurrentStop
               who={user.id} told={live && !helps.includes(current.show_vendor_id)}
+              say={live && !done.length && !helps.includes(current.show_vendor_id) && newHere(user, readAt.getTime())}
               key={current.show_vendor_id} stop={current} show={show} live={live} canSkip={stops.length > 1} eyes={eyes}
               away={empty?.stop === current ? atEmpty : walk.left && <JustLeft showId={show.id} vendorName={current.vendor_name} away={walk.left.away} instead={walk.left.instead} onMap={current.on_map} />}
             />
@@ -252,7 +255,7 @@ function Found({ hunt, showId, base }: { hunt: HuntOnWalk; showId: number; base:
 const toldOf = (who: number, show: Show) => ({ who, slug: show.slug, show: { name: show.name, timezone: show.timezone, ends_on: show.ends_on } });
 const askable = (c: { intent: string }) => c.intent !== "pc";
 
-function CurrentStop({ who, told, stop, show, live, canSkip, eyes, away }: { who: number; told: boolean; stop: WalkStop; show: Show; live: boolean; canSkip: boolean; eyes: WalkEyes | null; away: ReactNode }) {
+function CurrentStop({ who, told, say, stop, show, live, canSkip, eyes, away }: { who: number; told: boolean; /** They are new, and this is their first table. */ say: boolean; stop: WalkStop; show: Show; live: boolean; canSkip: boolean; eyes: WalkEyes | null; away: ReactNode }) {
   const act = walkStopAction.bind(null, show.id, stop.show_vendor_id);
   // On the way there, or under a list long enough to hide it: then it stands before the cards.
   const eyesFirst = eyes?.offer && (eyes.offer.how === "past" || stop.items.length > 2);
@@ -320,6 +323,7 @@ function CurrentStop({ who, told, stop, show, live, canSkip, eyes, away }: { who
           </div>
         )}
         {told && <ToldAtStop {...toldOf(who, show)} cards={stop.items.filter((i) => i.key.startsWith("card:")).flatMap((i) => i.cards.filter(askable).map((c) => askedOf(c, stop)))} />}
+        {say && <p><SayLink /><SayAtStop stop={stop} slug={show.slug} /></p>}
       </div>
       {eyes && !eyesFirst && <EyesOnStop eyes={eyes} className="border-t border-line bg-sunken px-4 py-3 md:px-5" />}
       {live && (
@@ -350,6 +354,13 @@ function Item({ item, timed, showId, live, who, base }: { item: WalkItem; timed:
       {item.carried && live && <ForAlong who={who} base={base} card={item.cards[0].show_card_id} carried={item.carried} />}
     </li>
   );
+}
+
+/** For the first card they came for; a second one is named where they could ask for both. */
+function SayAtStop({ stop, slug }: { stop: WalkStop; slug: string }) {
+  const [first, second] = stop.items.filter((i) => i.key.startsWith("card:")), c = first?.cards[0];
+  const hold = first?.reason === "held" ? "yes" : first?.reason === "asked" ? "asked" : undefined;
+  return <Say slug={slug} live soon card={c ? sayCard(c, { hold, lot: lotTag(c.show_card_id)?.size, away: stop.away?.about, other: second?.cards[0].name }) : null} />;
 }
 
 /** For a card that others have here as well: hold it, note how it is, and compare. */

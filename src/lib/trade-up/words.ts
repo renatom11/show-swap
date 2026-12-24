@@ -1,5 +1,6 @@
 // What the page says about a path of trades (./find). Reference values only: never what a table will accept, and never a price of theirs.
 import { formatPrice } from "@/components/format";
+import { a } from "@/lib/say/common";
 import { EVEN } from "./find";
 
 const NUMBER = ["", "One", "Two", "Three", "Four", "Five", "Six"];
@@ -19,6 +20,5 @@ export function gapWords(give: number, get: number, unknown: readonly string[] =
 export function ladderLine(from: readonly string[], to: string, trades: number): string {
   return `${trades === 1 ? "One trade" : `${NUMBER[trades] ?? trades} trades`}: from ${from.length === 1 ? a(from[0]) : and(from)} to ${a(to)}`;
 }
-export const a = (name: string) => `${/^[aeiou]/i.test(name) ? "an" : "a"} ${name}`;
-/** Something to say at the table. Not a word about where it leads. */
-export const sayThis = (give: readonly string[], get: string) => `Hi, I have ${and(give.map(a))}. Would you trade your ${get} for ${give.length === 1 ? "it" : "them"}?`;
+/** Something to say at the table, in the words of every other page that says one. */
+export { offerTrade as sayThis } from "@/lib/say/common";

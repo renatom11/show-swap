@@ -1,8 +1,9 @@
 import { isGone, reservationState } from "@/app/reservations/_lib/state";
 import { ReservationActions } from "@/app/reservations/_components/ReservationActions";
 import { otherHolder, ReservationCard } from "@/app/reservations/_components/ReservationCard";
+import { SayLink } from "@/components/say/Say";
 import { Button, Notice, Panel } from "@/components/ui";
-import { getMyOpenReservation, getReservation, listForVendor, listThreads } from "@/lib/data";
+import { getMyOpenReservation, getReservation, listForVendor, type listThreads } from "@/lib/data";
 import { showPhase } from "@/lib/format";
 import type { CaseEntry, Show, User } from "@/lib/types";
 import { showIsOver } from "../show-over";
@@ -16,10 +17,14 @@ export interface CardActionsProps {
   askedAbove?: boolean;
   /** Nobody is at the table until about then. */
   back?: string;
+  /** Their conversations, which the page has read. */
+  threads: ReturnType<typeof listThreads> | null;
+  /** "What do I say?" stands here, once they are on hold and can walk over. */
+  say?: boolean;
 }
 
 /** What the person looking at the card can do about it: reserve and message, or manage it when it is theirs. */
-export function CardActions({ entry, show, user, askedAbove = false, back }: CardActionsProps) {
+export function CardActions({ entry, show, user, askedAbove = false, back, threads, say }: CardActionsProps) {
   if (user?.id === entry.vendor_id) return <OwnerActions entry={entry} show={show} user={user} />;
 
   const here = `/shows/${show.slug}/cards/${entry.show_card_id}`;
@@ -30,7 +35,7 @@ export function CardActions({ entry, show, user, askedAbove = false, back }: Car
   const over = showIsOver(show), live = showPhase(show) === "live";
   const openId = user && getMyOpenReservation(user.id, entry.show_card_id)?.id;
   const mine = openId ? getReservation(openId) : null;
-  const thread = user && listThreads(user.id).find((t) => t.show_card_id === entry.show_card_id && t.vendor_id === entry.vendor_id);
+  const thread = threads?.find((t) => t.show_card_id === entry.show_card_id && t.vendor_id === entry.vendor_id);
 
   const message = (
     <Button
@@ -58,6 +63,7 @@ export function CardActions({ entry, show, user, askedAbove = false, back }: Car
         <Notice tone={isGone(mine) ? "error" : mine.status === "confirmed" ? "success" : "info"}>
           {waiting ? <><b>Waiting for {entry.vendor_name} to answer.</b> The answer shows here and under the bell.{live && entry.location !== "off_site" && (back ? ` They are back at the table about ${back}.` : ` You can go there now${entry.booth ? `: booth ${entry.booth}` : ""}.`)}</> : <>{state.label}. {state.detail}</>}
         </Notice>
+        {say && <p className="mt-1"><SayLink /></p>}
         {(mine.eta || mine.note) && (
           <dl className="mt-4 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
             {mine.eta && <><dt className="text-muted">Coming</dt><dd className="font-bold wrap-anywhere">{mine.eta}</dd></>}

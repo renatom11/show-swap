@@ -10,6 +10,10 @@ import { POCKET_PATH, liveUrl } from "@/lib/pocket/names";
 import { isQuiet } from "@/lib/poll";
 import { Across } from "@/components/across/Across";
 import { PARTS } from "@/components/across/pocket";
+import { SAY_PARTS } from "@/components/say/pocket";
+import { Say } from "@/components/say/Say";
+import { showPhase } from "@/lib/format";
+import { sayCard } from "@/lib/say/card";
 import { BeforeRound } from "@/components/before/BeforeRound";
 import { readBefore } from "@/components/before/kept";
 import { keptHunt } from "@/components/kids/kept";
@@ -46,6 +50,12 @@ function go(href: string, replace = false) {
 function acrossCard({ show }: Copy, id: number) {
   const card = show.cards.find((c) => c.show_card_id === id);
   return card ? { ...card, image_url: "" } : null;
+}
+
+/** The same for "What do I say?". */
+function said({ show }: Copy, mine: PocketMine | null, id: number) {
+  const card = show.cards.find((c) => c.show_card_id === id), hold = mine?.holds.find((h) => h.show_card_id === id);
+  return card ? sayCard(card, { hold: hold?.confirmed ? "yes" : hold ? "asked" : undefined, lot: card.lot }) : null;
 }
 
 export function PocketApp() {
@@ -174,6 +184,7 @@ export function PocketApp() {
         : kind === "cards" && part === "copies" ? <CopiesView key={id} {...props} id={Number(id)} now={now} />
         : kind === "cards" ? <CardView {...props} id={Number(id)} />
         : <ShowView {...props} />}
+      <Say slug={loaded!.slug} parts={SAY_PARTS} live={showPhase(copy.show.show) === "live"} card={said(copy, loaded.mine, kind === "cards" ? Number(id) : 0)} />
       <Across slug={loaded!.slug} parts={PARTS} card={acrossCard(copy, kind === "cards" ? Number(id) : 0)} />
     </>
   );

@@ -71,7 +71,7 @@ describe("every combination of answers", () => {
       expect(t, at).not.toMatch(MONEY);
       expect(t.replace(/Table \d+/g, ""), at).not.toMatch(TRADE);
       expect(t, at).toMatch(/Do not clean, wipe or press/);
-      if (stops.length) for (const w of [/Nobody has to sell today/, /Ask at two tables/, /You can say: “Hello\./, /Hold them by the edges/]) expect(t, at).toMatch(w);
+      if (stops.length) for (const w of [/Nobody has to sell today/, /Ask at two tables/, /You could say: “Hello\./, /Hold them by the edges/]) expect(t, at).toMatch(w);
       else for (const w of [/No table here stands out/, /Ask at the entrance/, /There is no hurry/]) expect(t, at).toMatch(w);
       expect(stops.length, at).toBeLessThanOrEqual(MOST_TABLES);
       // The one table for basketball takes nothing but hard cases.

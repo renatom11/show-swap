@@ -1,4 +1,5 @@
 import { timeAgo } from "@/app/inbox/_lib/time";
+import type { ReactNode } from "react";
 import { cx } from "@/components/cx";
 import { formatPrice } from "@/components/format";
 import { PRICE_SOURCE_LABEL, type MarketLink, type PriceQuote } from "@/lib/pricing/types";
@@ -18,12 +19,14 @@ export interface MarketQuotesProps {
   className?: string;
   /** Closed, with the figures from lowest to highest on its line: the best one stands at the top of the page already. */
   fold?: boolean;
+  /** One line more under all of it. */
+  children?: ReactNode;
 }
 
 const OUT = "font-bold underline decoration-line-strong decoration-2 underline-offset-4 hover:decoration-ink";
 
 /** "What it's going for": each source's value with how it was worked out, then links to check it yourself. */
-export function MarketQuotes({ quotes, links, now, compact, audience = "attendee", headingId = "market-title", className, fold }: MarketQuotesProps) {
+export function MarketQuotes({ quotes, links, now, compact, audience = "attendee", headingId = "market-title", className, fold, children }: MarketQuotesProps) {
   const at = Date.parse(now);
   const cents = quotes.map((q) => q.cents), low = formatPrice(Math.min(...cents)), high = formatPrice(Math.max(...cents));
   const inside = (
@@ -75,6 +78,7 @@ export function MarketQuotes({ quotes, links, now, compact, audience = "attendee
           ? "These are market references from those sources, shown next to your card. They are not your price: you set that in person at the booth."
           : "These are market references from those sources, not the vendor’s price. The vendor sets the price in person at the booth."}
       </p>
+      {children}
     </>
   );
   const box = cx("rounded-xl border border-line bg-surface", className);

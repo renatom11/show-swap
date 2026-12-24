@@ -66,6 +66,8 @@ export function waysIn({ base, slug, phase, closed, has, hasTaste, called, left,
   if (lots) ways.push({ group: "find", title: "Share a lot", note: has.splits ? answers(has.splits) : "Want only a few cards of a lot? Buy it with others", rest: true, href: `${base}/lots`, icon: LotIcon, mine: has.splits > 0 });
   if (copies) ways.push({ group: "find", title: "The best copy", note: `You have looked at ${plural(copies.count, "copy", "copies")}`, href: `${base}/cards/${copies.id}/copies`, icon: CardsIcon });
   if (beside) ways.push({ group: "find", title: "Next to one in a slab", note: "A raw card in your hand? Hold it beside a graded one before you decide", rest: !copies, href: `${base}/beside`, icon: CardsIcon });
+  // Opens over the page: src/components/say. Not before there is a table to go to. Whoever has a table, a list to sell or copies to compare has talked at one before.
+  if (open && can("walk") && !registered && !selling && !copies) ways.push({ group: "find", title: "What do I say?", note: "Words for talking to a vendor, and a minute of practice", rest: true, href: "#say", icon: AskIcon });
   if (away) ways.push({ group: "find", title: "The ones that got away", note: `${plural(away, "card")} you came close to`, href: `${base}/got-away`, icon: CardsIcon, mine: true });
   // ---- Sell or trade mine ----
   if (open && (selling || can("sell"))) ways.push({ group: "trade", title: "Sell my cards", note: selling ? `The tables for the ${plural(selling, "entry", "entries")} on your list` : "Know your cards, or found a box of them? The tables to go to", href: `${base}/sell`, icon: CartIcon, mine: Boolean(selling), outside: selling ? undefined : "Found a box of cards?" });

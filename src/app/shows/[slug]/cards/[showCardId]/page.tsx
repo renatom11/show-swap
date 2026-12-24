@@ -20,6 +20,7 @@ import { LookBeacon } from "@/components/last-call/LookBeacon";
 import { MarketQuotes } from "@/components/MarketQuotes";
 import { MarketValue } from "@/components/MarketValue";
 import { Badge, Button, type BadgeTone } from "@/components/ui";
+import { Say, SayLink } from "@/components/say/Say";
 import { VendorCard } from "@/components/VendorCard";
 import { WalkButton } from "@/components/walk/WalkButton";
 import { LotPanel } from "@/components/lots/LotPanel";
@@ -30,11 +31,12 @@ import { SecondEyes } from "@/components/eyes/SecondEyes";
 import { FindBooth } from "@/components/floormap/FindBooth";
 import { getCurrentUser } from "@/lib/auth";
 import { refreshPricesLater } from "@/app/_lib/prices";
-import { breakAt, buyerPlace, calledIds, cardMarket, copiesOf, copyCount, eyesOnCard, getCase, getCaseEntry, getMyOpenReservation, publicPassport, getStories, myOpenReports, getShowBySlug, getShowMap, getVendor, helpsAt, inCasePhoto, lotTag, marketValues, onTrail, openToTrade, walkOverview } from "@/lib/data";
+import { breakAt, buyerPlace, calledIds, cardMarket, copiesOf, copyCount, eyesOnCard, getCase, getCaseEntry, getMyOpenReservation, publicPassport, getStories, myOpenReports, getShowBySlug, getShowMap, getVendor, helpsAt, inCasePhoto, listThreads, lotTag, marketValues, onTrail, openToTrade, walkOverview } from "@/lib/data";
 import { linkPreview } from "@/app/_lib/preview";
 import { pictureAlt } from "@/lib/data";
 import { cardTitle, nowIso, showPhase } from "@/lib/format";
 import { waysFrom } from "@/lib/route/say";
+import { newHere, sayCard } from "@/lib/say/card";
 import { askedOf, copyOf } from "@/lib/told/from";
 import { INTENT_LABEL, type CaseEntry, type Intent } from "@/lib/types";
 import { ProposeTradePanel } from "@/app/trades/_components/ProposeTradePanel";
@@ -111,7 +113,8 @@ export default async function CardPage({ params, searchParams }: PageProps<"/sho
   const held = user ? getMyOpenReservation(user.id, entry.show_card_id) : null;
   const spot = gone ? null : inCasePhoto(show, entry.show_vendor_id, [entry.show_card_id]);
   const canAct = !gone && !showIsOver(show);
-  const open = showPhase(show) === "live" && entry.intent !== "pc" && user?.id !== entry.vendor_id;
+  const live = showPhase(show) === "live", own = user?.id === entry.vendor_id;
+  const open = live && entry.intent !== "pc" && user?.id !== entry.vendor_id;
   const copies = open ? copiesOf(entry, user?.id ?? null) : null;
   const away = gone || entry.location === "off_site" ? undefined : breakAt(show, entry.show_vendor_id) ?? undefined;
   const askFor = canAct ? buyerPlace(entry) : "";
@@ -122,6 +125,13 @@ export default async function CardPage({ params, searchParams }: PageProps<"/sho
     : held ? { label: "See your hold", href: "#hold" }
     : onTrail(entry) ? { label: "Go and see it", href: `/shows/${show.slug}/trail/${entry.show_card_id}` }
     : { label: entry.status === "reserved" ? "Get in line for it" : "Ask them to hold it", href: user ? "#hold" : `/signup?next=${encodeURIComponent(`/shows/${show.slug}/cards/${entry.show_card_id}#hold`)}` };
+  // "What do I say?": in sight for somebody who seems new, in the fold about prices for everybody else, never for who stands behind this table.
+  const behind = own || Boolean(user && live && helpsAt(user.id, show).includes(entry.show_vendor_id)), coached = canAct && !behind;
+  const threads = user && !own && !lot ? listThreads(user.id) : null;
+  // A hold starts a conversation: one about this very card is the one they are in the middle of.
+  const fresh = coached && newHere(user, Date.parse(nowIso())) && (!user || threads !== null && threads.every((t) => t.show_card_id === entry.show_card_id));
+  // After asking for a hold it stands with the last step: "You can go there now".
+  const atHold = fresh && live && held !== null && entry.location !== "off_site";
   const base = `/shows/${show.slug}`, eyes = gone ? null : eyesOnCard(user?.id ?? null, entry.show_card_id);
   // Whoever is at the table needs none of these, so they share one line.
   const other = [
@@ -146,19 +156,19 @@ export default async function CardPage({ params, searchParams }: PageProps<"/sho
         </Link>
       </p>
       {/* On a phone the picture stands beside the name, so that where the card is and what to do about it are on the first screen. */}
-      <div className="grid grid-cols-[min(7.5rem,32vw)_minmax(0,1fr)] gap-x-4 gap-y-5 md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] md:grid-rows-[auto_1fr] md:gap-x-10 md:gap-y-6">
-        <div className="felt self-start rounded-xl border-4 border-line-strong p-2.5 shadow-case md:sticky md:top-20 md:row-span-2 md:px-6 md:py-10">
+      <div className="flex flex-wrap items-start gap-x-4 gap-y-5 md:grid md:items-stretch md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] md:grid-rows-[auto_1fr] md:gap-x-10 md:gap-y-6">
+        <div className="felt w-[min(7.5rem,32vw)] shrink-0 self-start rounded-xl border-4 border-line-strong p-2.5 shadow-case md:sticky md:w-auto md:top-20 md:row-span-2 md:px-6 md:py-10">
           <div className={cx("mx-auto max-w-52 md:max-w-80", gone && "opacity-40 grayscale")}><CardFace card={entry} /></div>
           <PhotoLink url={entry.image_url} className="mt-3 text-center text-white" />
         </div>
-        <div className="min-w-0">
+        <div className="words-beside">
             {entry.status !== "available" && <StatusBadge status={entry.status} className="mb-3 px-3! py-1! text-base! leading-6!" />}
-            <h1 className="type-display text-2xl wrap-anywhere md:text-5xl">{entry.name}</h1>
+            <h1 className="type-display text-2xl wrap-break-word md:text-5xl">{entry.name}</h1>
             <p className="mt-1.5 text-muted wrap-anywhere md:text-lg">{cardSetLine(entry)}</p>
             {grade && <p className="font-bold md:text-lg">{grade}</p>}
             <MarketValue value={values[entry.id]} layout="block" className="mt-3 md:mt-4" />
         </div>
-        <div className="col-span-2 min-w-0 space-y-6 md:col-span-1 md:col-start-2">
+        <div className="w-full min-w-0 space-y-6 md:w-auto md:col-span-1 md:col-start-2">
 
           {gone ? (
             <p className="text-lg font-bold">This card was {entry.status} and is no longer available.</p>
@@ -170,7 +180,8 @@ export default async function CardPage({ params, searchParams }: PageProps<"/sho
               </li>
               <li className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <Badge tone={INTENT_TONE[entry.intent]} className="text-sm!">{INTENT_LABEL[entry.intent]}</Badge>
-                <span>{intentText(entry, canAct && !lot && user?.id !== entry.vendor_id)}</span>
+                <span>{intentText(entry, canAct && !lot && !own)}</span>
+                {fresh && !atHold && <SayLink />}
               </li>
               {called.has(entry.show_card_id) && <li><CallTag className="text-base! leading-6!" /></li>}
               {entry.status === "reserved" && <li>The vendor is holding it for {held?.status === "confirmed" ? "you" : "someone"} right now.</li>}
@@ -188,13 +199,13 @@ export default async function CardPage({ params, searchParams }: PageProps<"/sho
           )}
 
           {/* What the vendor said out loud. Written down on this phone, and never sent here: neither the owner nor a helper has the line. */}
-          {entry.intent !== "pc" && user?.id !== entry.vendor_id && !(user && open && helpsAt(user.id, show).includes(entry.show_vendor_id)) && (
+          {entry.intent !== "pc" && !behind && (
             <Told who={user?.id ?? 0} slug={show.slug} show={{ name: show.name, timezone: show.timezone, ends_on: show.ends_on }} card={askedOf(entry, entry, lot?.size)}
               copies={copies && copies.map((c) => copyOf(c, held?.status === "confirmed" && c.show_card_id === entry.show_card_id))} value={values[entry.id]} can={open && !gone} />
           )}
 
           {/* For two people at the table who cannot talk: it is loud, or they share no language. */}
-          {canAct && entry.location !== "off_site" && showPhase(show) === "live" && <Across slug={show.slug} line={user?.id === entry.vendor_id ? "vendor" : "visitor"} card={acrossCard(entry)} />}
+          {canAct && entry.location !== "off_site" && live && <Across slug={show.slug} line={user?.id === entry.vendor_id ? "vendor" : "visitor"} card={acrossCard(entry)} />}
 
           {copies && <CopiesLine count={copyCount(entry, user?.id ?? null, copies)} slug={show.slug} />}
 
@@ -229,13 +240,13 @@ export default async function CardPage({ params, searchParams }: PageProps<"/sho
           <div id="bring" className="empty:hidden">{!gone && <BringIt entry={entry} show={show} user={user} />}</div>
           <div id="lot" className="empty:hidden">{lot && <LotPanel lot={lot} mine={user?.id === entry.vendor_id} vendorName={entry.vendor_name} />}</div>
           {entry.intent === "for_trade" && !lot && <div id="trade" className="empty:hidden"><ProposeTradePanel entry={entry} show={show} user={user} /></div>}
-          <div id="hold" className="space-y-6 empty:hidden">{!lot && <CardActions entry={entry} show={show} user={user} askedAbove={askedAbove} back={away?.about} />}</div>
+          <div id="hold" className="space-y-6 empty:hidden">{!lot && <CardActions entry={entry} show={show} user={user} threads={threads} askedAbove={askedAbove} back={away?.about} say={atHold} />}</div>
           {entry.intent !== "for_trade" && !lot && <div id="trade" className="empty:hidden"><ProposeTradePanel entry={entry} show={show} user={user} /></div>}
           <SecondEyes eyes={eyes} />
 
           {/* What there is to know about it, and what few people need. */}
           <div className="space-y-3">
-            <MarketQuotes quotes={market.quotes} links={market.links} now={nowIso()} fold />
+            <MarketQuotes quotes={market.quotes} links={market.links} now={nowIso()} fold>{coached && !fresh && <p><SayLink /></p>}</MarketQuotes>
             {other.length === 1 && (
               <Link href={other[0].href} prefetch={false} className="flex min-h-14 items-center justify-between gap-3 rounded-xl border border-line bg-surface px-4 py-2 leading-snug hover:border-ink" data-other-ways>
                 <span className="min-w-0"><b className="block">{other[0].title}</b><span className="block text-sm text-muted">{other[0].note}</span></span>
@@ -282,6 +293,7 @@ export default async function CardPage({ params, searchParams }: PageProps<"/sho
           </div>
         </section>
       )}
+      {coached && <Say slug={show.slug} live={live} soon={fresh} card={sayCard(entry, { hold: held?.status === "confirmed" ? "yes" : held ? "asked" : undefined, lot: lot?.size, away: away?.about })} />}
       {user && user.id !== entry.vendor_id && !showIsOver(show) && <LookBeacon showCardId={entry.show_card_id} />}
       {user && <AutoRefresh everyMs={held?.status === "pending" ? 20_000 : 60_000} />}
     </div>

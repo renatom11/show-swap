@@ -16,6 +16,7 @@ import { mapVendors } from "@/components/floormap/vendors";
 import { CopiesLink } from "./CopiesView";
 import { ToldHere, ToldStop } from "./ToldView";
 import { cardGradeLine, cardSetLine, dateParts, formatDateRange, plural } from "@/components/format";
+import { SayLink } from "@/components/say/Say";
 import { ScanLink } from "@/components/scan/ScanLink";
 import { ShowScan, slabsOf } from "@/components/scan/ShowScan";
 import { SearchIcon } from "@/components/icons";
@@ -328,7 +329,7 @@ export function CardView(props: ViewProps & { id: number }) {
           {!gone && isHere(card) && showPhase(copy.show) === "live" && <AcrossLine side="visitor" />}
           <CopiesLink copy={copy} mine={mine} base={base} id={id} />
           {hold && !hold.confirmed && <p>You asked them to hold this one. They had not answered when this copy was saved.</p>}
-          {!gone && <NeedsSignal>{card.lot ? "Splitting the lot with others needs" : "Asking for a hold and messaging the vendor need"} signal.{isHere(card) && " Without it, walk over and ask."}</NeedsSignal>}
+          {!gone && <NeedsSignal>{card.lot ? "Splitting the lot with others needs" : "Asking for a hold and messaging the vendor need"} signal.{isHere(card) && " Without it, walk over and ask. "}{isHere(card) && showPhase(copy.show) !== "past" && !mine?.behind?.includes(card.show_vendor_id) && <SayLink />}</NeedsSignal>}
         </div>
       </div>
     </div>

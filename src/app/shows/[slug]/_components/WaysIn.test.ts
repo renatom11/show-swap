@@ -41,6 +41,12 @@ describe("everything at a show", () => {
   it("offers Two binders only while people are at the show", () => {
     expect([titles(), titles({ closed: "today" }), titles({ closed: "over" }), titles({ phase: "upcoming" }), titles({ phase: "past" })].map((t) => t.includes("Two binders"))).toEqual([true, true, false, false, false]);
   });
+  it("says what to say to somebody who may be new, and not to whoever has talked at a table before", () => {
+    const line = (o: Partial<WaysInput>) => all({ copies: null, selling: null, ...o }).find((w) => w.title === "What do I say?");
+    expect(line({})).toMatchObject({ href: "#say", rest: true });
+    expect(line({ phase: "upcoming" })).toBeDefined();
+    for (const o of [{ registered: true }, { selling: 2 }, { copies: { id: 1, count: 2 } }, { phase: "past" as const }, { closed: "over" as const }]) expect(line(o)).toBeUndefined();
+  });
   it("still plans for tomorrow when another day is to come", () => {
     const evening = titles({ closed: "today", called: 0, left: 0 });
     expect(evening).toEqual(expect.arrayContaining(["My walk", "Hunt together", "Trade up", "Sell my cards"]));
@@ -57,7 +63,7 @@ describe("everything at a show", () => {
     const first = all({ has: nobody, hasTaste: false, asked: true, copies: null, selling: null, hunt: null, guest: true, guess: 2, beside: true });
     expect(inSight(first)).toEqual(["My walk", "Last call", "Sell my cards", "Across the table", "New on the tables", "Floor map", "Kids’ hunt", "Set up my case"]);
     // Folded, not gone.
-    expect(see(first).flatMap((g) => g.rest.map((w) => w.title))).toEqual(["Share a lot", "Next to one in a slab", "Three-way trades", "Trade up", "Two binders", "Trade night", "Hunt together", "Guess the grade", "Cards just to see"]);
+    expect(see(first).flatMap((g) => g.rest.map((w) => w.title))).toEqual(["Share a lot", "Next to one in a slab", "What do I say?", "Three-way trades", "Trade up", "Two binders", "Trade night", "Hunt together", "Guess the grade", "Cards just to see"]);
     const busy = all({ has: { ...has, loops: 1, splits: 1 }, guess: 2, beside: true, night: { note: "", mine: true } });
     expect(inSight(busy)).toEqual(expect.arrayContaining(["Three-way trades", "Share a lot", "Trade night", "Hunt together", "Next to one in a slab"]));
     // Somebody who has something in all of them has one line more.

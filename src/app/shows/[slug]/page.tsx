@@ -1,4 +1,5 @@
 import { Across } from "@/components/across/Across";
+import { Say } from "@/components/say/Say";
 import { DigFound } from "@/components/dig/DigTables";
 import type { Metadata } from "next";
 import Link from "@/components/Link";
@@ -321,6 +322,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
               <WhatNow showId={show.id} slug={show.slug} who={user?.id ?? null} view={whatNowView(next)} />
               <WaysIn ways={ways} about={show.description || copy.lede} />
               {phase === "live" && <Across slug={show.slug} />}
+              {ways.some((w) => w.href === "#say") && <Say slug={show.slug} live={phase === "live"} />}
             </>
           )}
         </div>

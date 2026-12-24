@@ -17,6 +17,7 @@ import {
   type TradeUpStep, type TradeUpView,
 } from "@/lib/data";
 import { showPhase } from "@/lib/format";
+import { YOU_COULD_SAY } from "@/lib/say/common";
 import { and, ladderLine, sayThis } from "@/lib/trade-up/words";
 import type { Card, Show } from "@/lib/types";
 import { one } from "../../../_lib/form";
@@ -210,7 +211,7 @@ function Now({ show, step, number, of, open }: { show: Show; step: TradeUpStep; 
       <h3 className="mt-3 font-bold">For their</h3>
       <div className="-mx-3 md:-mx-4"><CardRow card={get} value={step.value} location={get.location} href={`${base}/cards/${get.show_card_id}`} /></div>
       <p className="mt-2 font-bold" data-compare>{step.compare}.</p>
-      <p className="mt-3 rounded-lg bg-sunken px-4 py-3 leading-snug wrap-anywhere"><span className="block text-sm font-bold text-muted">You could say</span>“{sayThis(step.give.map((g) => g.card.name), get.name)}”</p>
+      <p className="mt-3 rounded-lg bg-sunken px-4 py-3 leading-snug wrap-anywhere"><span className="block text-sm font-bold text-muted">{YOU_COULD_SAY}</span>“{sayThis(step.give.map((g) => g.card.name), get.name)}”</p>
 
       <Notice className="mt-4">Make this trade only if you would be happy to stop here.</Notice>
       {open && (

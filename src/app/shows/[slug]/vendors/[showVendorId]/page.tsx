@@ -183,9 +183,9 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
         />
       )}
       <header className="mb-6 flex flex-col gap-5 md:mb-8 md:flex-row md:items-start md:justify-between">
-        <div className="flex min-w-0 items-start gap-4">
+        <div className="flex min-w-0 items-start gap-4 max-md:flex-wrap">
           <BoothTag booth={vendor.booth} size="lg" />
-          <div className="min-w-0">
+          <div className="words-beside">
             <h1 className="type-display text-heading wrap-break-word md:text-4xl">{vendor.name}</h1>
             {mine && <AwayTag away={away} className="mt-2 text-sm!" />}
             {(vendor.blurb || vendor.bio) && <p className="mt-2 max-w-2xl text-muted md:text-lg">{vendor.blurb || vendor.bio}</p>}

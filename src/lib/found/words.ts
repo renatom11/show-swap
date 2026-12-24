@@ -3,6 +3,7 @@
 //
 // WHAT IS SAID ABOUT CARDS is only what holds for nearly all of them, with "often" or "usually" where it does not hold for all. The
 // README has the list of these facts, so that somebody can check them.
+import { LEAVE } from "@/lib/say/common";
 import { cardinal } from "@/lib/what-now/numbers";
 import { isGameYear, isGuess, type Answers, type FoundHall, type FoundStop, type Step } from "./box";
 
@@ -120,7 +121,7 @@ export function takeOut(a: Answers): string[] {
   ];
 }
 export const GOOD_TO_KNOW = [
-  ["Nobody has to sell today.", "“Thank you, I will think about it” is a full answer."],
+  ["Nobody has to sell today.", `“${LEAVE.slice(0, -1)}” is a full answer.`],
   ["Ask at two tables before you sell anything.", "Ask each one why. If they differ, ask at a third."],
   ["Keep the box with you.", "Stay with your cards while somebody looks through them."],
   ["A no is an ordinary answer.", "Most tables only take certain cards."],
