@@ -1,4 +1,5 @@
 // Boxes are changed on the phone first and sent when there is signal, so the answers are right at once. The queue lives in localStorage.
+import { ourAnswer } from "@/components/answer";
 import { useMemo, useSyncExternalStore } from "react";
 import { MAX_OPS, applyOp, type BoxOp, type OpsAnswer } from "@/lib/boxes/plan";
 import type { Box } from "@/lib/boxes/types";
@@ -7,7 +8,7 @@ interface State { queue: BoxOp[]; /** Sent since this tab opened, and when the s
 const EMPTY: State = { queue: [], done: [], offline: false, trouble: "" };
 const TIMEOUT_MS = 10_000, FIRST_WAIT = 2000;
 
-class Outbox {
+export class Outbox {
   private state: State;
   private listeners = new Set<() => void>();
   private busy = false;
@@ -58,8 +59,8 @@ class Outbox {
     let status = 0, told: OpsAnswer = {};
     try {
       const res = await fetch(this.url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ who: this.who, ops }), signal: AbortSignal.timeout(TIMEOUT_MS), keepalive: true });
-      status = res.status;
-      told = (await res.json()) as OpsAnswer;
+      const ours = await ourAnswer<OpsAnswer>(res, "at");
+      if (ours) { status = res.status; told = ours; }
     } catch {}
     this.busy = false;
     // Signed out, or as somebody else: it waits until they are back.

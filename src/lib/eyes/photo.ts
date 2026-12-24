@@ -113,13 +113,13 @@ function webp(b: Uint8Array): Omit<CleanPhoto, "type"> {
 }
 
 /** The picture and nothing but the picture, or a ValidationError to show the person. */
-export function cleanPhoto(input: Uint8Array): CleanPhoto {
-  if (input.length > MAX_PHOTO_BYTES) throw new ValidationError("That picture is too big. Pick it again and we will shrink it");
+export function cleanPhoto(input: Uint8Array, maxBytes = MAX_PHOTO_BYTES, maxSide = MAX_PHOTO_SIDE): CleanPhoto {
+  if (input.length > maxBytes) throw new ValidationError("That picture is too big. Pick it again and we will shrink it");
   let out: CleanPhoto;
   if (input[0] === 0xff && input[1] === 0xd8 && input[2] === 0xff) out = { ...jpeg(input), type: "image/jpeg" };
   else if (input.length > 20 && text(input, 0, 4) === "RIFF" && text(input, 8, 4) === "WEBP") out = { ...webp(input), type: "image/webp" };
   else throw new Broken();
   const [short, long] = [Math.min(out.width, out.height), Math.max(out.width, out.height)];
-  if (short < MIN_PHOTO_SIDE || long > MAX_PHOTO_SIDE) throw new ValidationError(short < MIN_PHOTO_SIDE ? "That picture is too small to show anything" : "That picture is too large. Pick it again and we will shrink it");
+  if (short < MIN_PHOTO_SIDE || long > maxSide) throw new ValidationError(short < MIN_PHOTO_SIDE ? "That picture is too small to show anything" : "That picture is too large. Pick it again and we will shrink it");
   return out;
 }

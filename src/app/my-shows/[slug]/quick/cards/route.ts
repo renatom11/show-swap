@@ -4,15 +4,19 @@ import { revalidatePath } from "next/cache";
 import { refreshPricesLater } from "@/app/_lib/prices";
 import { SIGNED_OUT, failure } from "@/app/cards/_lib/server";
 import { getCurrentUser } from "@/lib/auth";
+import { TOO_MUCH, readJson } from "@/lib/body";
 import { NotAllowedError, NotFoundError, ValidationError, getShowOnly, saveDigBox, saveQuick, saveQuickBuying } from "@/lib/data";
 import { sameOrigin } from "@/lib/origin";
 
 const answer = (body: object, status = 200) => Response.json(body, { status, headers: { "cache-control": "private, no-store" } });
 
+/** Bytes: 80 lines are about 25,000. */
+const MAX_BODY = 60_000;
 export async function POST(request: Request, { params }: { params: Promise<{ slug: string }> }): Promise<Response> {
   if (!sameOrigin(request.headers)) return answer({ error: "That came from another site" }, 403);
   const user = await getCurrentUser();
-  const b = ((await request.json().catch(() => null)) ?? {}) as Record<string, unknown>;
+  const b = await readJson(request, MAX_BODY);
+  if (!b) return answer(TOO_MUCH, 413);
   // Somebody else has signed in on this phone since: what the first one typed is not theirs.
   if (!user || (b.who !== undefined && b.who !== user.id)) return answer({ error: SIGNED_OUT.message }, 401);
   const show = getShowOnly((await params).slug);

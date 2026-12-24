@@ -553,7 +553,8 @@ describe("the passport", () => {
   });
 
   it("never holds an email, an id, an amount or a note", () => {
-    const text = JSON.stringify(getPassport(hand()));
+    // A time is always different, and any digits can be in it.
+    const p = getPassport(hand())!, text = JSON.stringify(p).replace(/"\d{4}-\d\d-\d\dT[\d:.]+Z"/g, '""');
     for (const secret of ["example.com", "Casey", "900", "2019", "from_id", "to_id", "sold"]) expect(text).not.toContain(secret);
   });
 });

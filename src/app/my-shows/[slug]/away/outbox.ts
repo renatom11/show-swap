@@ -1,5 +1,6 @@
 "use client";
 // Taps on "Stepping away" are kept on this phone until the server has them, and sent one at a time in the order they were made.
+import { ourAnswer } from "@/components/answer";
 import { poll } from "@/lib/poll";
 import { useSyncExternalStore } from "react";
 import type { AwayTap } from "@/lib/away";
@@ -24,7 +25,7 @@ const TIMEOUT_MS = 10_000;
 const TOO_OLD_MS = 12 * 60 * 60_000;
 const POLL_MS = 45_000;
 
-class Outbox {
+export class Outbox {
   private state: AwayState;
   private listeners = new Set<() => void>();
   private busy = false;
@@ -89,8 +90,8 @@ class Outbox {
     if (this.busy || this.state.queue.length || document.visibilityState !== "visible") return;
     try {
       const res = await fetch(this.url, { cache: "no-store", signal: AbortSignal.timeout(TIMEOUT_MS) });
-      const answer = (await res.json()) as AwayAnswer;
-      if (res.ok && !this.state.queue.length) this.set({ answer });
+      const answer = await ourAnswer<AwayAnswer>(res, "view");
+      if (answer && res.ok && !this.state.queue.length) this.set({ answer });
     } catch {
       // What is on the screen is a minute older than it could be.
     }
@@ -109,8 +110,8 @@ class Outbox {
         method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...tap, ageMs: Math.max(0, Date.now() - clock) }),
         signal: AbortSignal.timeout(TIMEOUT_MS), keepalive: true,
       });
-      status = res.status;
-      body = (await res.json()) as AwayAnswer;
+      const ours = await ourAnswer<AwayAnswer>(res, "view");
+      if (ours) { status = res.status; body = ours; }
     } catch {
       status = 0;
     }

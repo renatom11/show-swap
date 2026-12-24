@@ -28,7 +28,7 @@ may("nobody else ever sees it",
   "worth:planShow", "what-now:passWhatNow", "what-now:unpassWhatNow", "stamps:stampWithCode", "stamps:claimWithCode", "stamps:redeemClaims");
 may("takes something back, or says no, in words of ours",
   "selling:takeBackAsk",
-  "asks:takeBackTableAsk", "sent:takeBackSent",
+  "case-photo:dropCasePhoto", "asks:takeBackTableAsk", "sent:takeBackSent",
   "bring:withdrawBring", "day-share:stopSharingDay", "sightings:withdrawSightingAsks", "case:removeFromCase", "case:removeManyFromCase", "eyes:cancelEyes", "eyes:passEyes", "handshake:endTable", "loops:passOnLoop", "loops:leaveLoop", "lots:takeFromLot", "lots:breakUpLot",
   "lots:stopSeeking", "lots:leaveSplit", "lots:takeBackSwap", "lots:letGroupGo", "reservations:declineReservation", "reservations:cancelReservation",
   "trades:declineTrade", "trades:withdrawTrade", "trades:cancelTrade", "vendors:leaveShow");
@@ -45,13 +45,14 @@ may("only an owner can, and an owner cannot be paused", "desk:claimDesk", "desk:
 may("records nothing for a paused person (tested below)", "asks:recordAsk");
 may("only that somebody who was expected stood at the table", "away:noteCame");
 may("called by other functions of the data layer, after their own check",
-  "away-end:tellWaiting", "away-end:endRow", "away-end:backAtTable", "bring:tellLatest", "bring:answerBring", "bring:settleBring", "bring:endBring", "ending:endOpen",
+  "case-photo:hideCasePhoto", "case-photo:endSpotsOf", "case-photo:partSpots", "case-photo:leavingPhotos", "away-end:tellWaiting", "away-end:endRow", "away-end:backAtTable", "bring:tellLatest", "bring:answerBring", "bring:settleBring", "bring:endBring", "ending:endOpen",
   "eyes-settle:endEyes", "eyes-settle:settleEyes", "handed:saleUndone", "handed:stillTheirs", "leaving:tellHolders", "leaving:leavingCase", "leaving:leavingCollection", "leaving:leavingTables",
   "missing-settle:endMissing", "missing-settle:settleMissing", "missing-settle:missingLeaves", "missing-settle:rememberLetGo", "missing-settle:resumeMissing", "loop-settle:endLoop", "loop-settle:settleLoop", "loop-settle:settleLoops", "loop-settle:settleLoopsOf", "loop-settle:settleLoopsAt", "loops:alertNewLoops",
   "lot-settle:setSeeker", "lot-settle:dropSeeker", "lot-settle:endSplit", "lot-settle:closeLot", "lot-settle:takeOutOf", "lot-settle:settleLot", "lot-settle:settleLots", "lot-settle:settleLotsAt",
   "lot-settle:leavingLots", "message-post:postMessage", "notifications:notify", "passport:sendPassport", "passport:returnPassport", "show-size:freezeShowSizes", "reports:takeDown", "reports:putBack",
   "taken-photos:dropPhotos", "tries:countTry", "util:indexCard", "util:cardIndexer", "util:closeOpenReservations", "util:applyShowCardStatus", "util:goneFromOwnCases", "want-match:alertWants");
 may("housekeeping by the site itself",
+  "case-photo:sweepCasePhotos",
   "selling:sweepSelling", "got-away:sweepAway", "after-show:sweepPastShows",
   "asks:pruneAsks", "away:sweepBreaks", "last-call:sweepLastCall", "last-call:pruneLooks", "lots:sweepLots", "notifications:pruneNotifications", "sets:storeSetList", "sets:refreshSetLists", "worth:sweepWorth", "missing:sweepMissing", "preview:linkPicture");
 may("leaves a trade night quietly, or keeps somebody from there away", "trade-night:leaveNight", "trade-night:blockTablemate");

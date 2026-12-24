@@ -1,6 +1,7 @@
 // "Your table in three minutes": a booth number and ten cards, for somebody behind a table with people waiting. The phone keeps every line
 // it was given and sends it until it is here (src/app/my-shows/[slug]/quick), so everything in this file can happen twice: a line has a key
 // made on the phone, and a key is one card.
+import { plainText } from "@/lib/plain-text";
 import { getDb } from "@/lib/db";
 import { showPhase, type Clock } from "@/lib/format";
 import { boothIndex, isNoBooth, matchBooths } from "@/lib/floormap";
@@ -110,7 +111,7 @@ export interface QuickResult {
   touched: number[];
 }
 
-const flat = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f]+/g, " ").trim().slice(0, max) : "");
+const flat = (v: unknown, max: number) => (typeof v === "string" ? plainText(v.replace(/\s+/g, " ")).trim().slice(0, max) : "");
 function cleanLines(v: unknown): QuickLine[] {
   const out = new Map<string, QuickLine>();
   for (const x of Array.isArray(v) ? (v as unknown[]).slice(0, MAX_SENT_LINES) : []) {
@@ -163,6 +164,12 @@ const readKept = (regId: number): Kept | null => {
   const row = getDb().prepare("SELECT lines FROM quick_tables WHERE show_vendor_id = ?").get(regId) as { lines: string } | undefined;
   return row ? (JSON.parse(row.lines) as Kept) : null;
 };
+
+/** The entry in the case that a line became: for a dot in the photo of the case. */
+export function quickEntry(userId: number, showId: number, key: string): number | null {
+  const reg = getRegistration(userId, showId), card = reg && readKept(reg.id)?.[key];
+  return card ? listedIn(reg.id, userId).find((c) => c.card_id === Math.abs(card))?.id ?? null : null;
+}
 
 /** Everything the phone has that the server has not said it knows. Sending it twice changes nothing. */
 export function saveQuick(userId: number, showId: number, sent: unknown, at: Clock = new Date()): QuickResult {

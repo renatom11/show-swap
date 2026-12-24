@@ -52,6 +52,7 @@ denied("a table, a case or what is on it: only whose it is. A helper gets no fur
   "app/my-shows/[slug]/handover/[showCardId]/code/route.ts": "GET",
   "app/my-shows/[slug]/last-call/actions.ts": "saveLastCallAction",
   "app/my-shows/[slug]/pack/ticks/route.ts": "POST",
+  "app/my-shows/[slug]/photo/actions.ts": "dropPhotoAction photoFitsAction addHereAction",
   "app/my-shows/[slug]/post/actions.ts": "postLinkAction",
   "app/my-shows/[slug]/quick/actions.ts": "startAction",
   "app/my-shows/[slug]/quick/cards/route.ts": "POST",
@@ -117,6 +118,8 @@ denied("what any visitor does for themselves", {
   "app/shows/[slug]/day/actions.ts": "drawAction shareAction stopAction",
   "app/shows/[slug]/got-away/actions.ts": "askAwayAction takeBackAwayAction tellAwayAction",
   "app/shows/[slug]/last-call/actions.ts": "passBoothAction",
+  "app/shows/[slug]/photo/actions.ts": "askSpotAction",
+  "app/shows/[slug]/photo/[file]/route.ts": "GET POST",
   "app/shows/[slug]/scan/actions.ts": "slabsAction",
   "app/shows/[slug]/sell/actions.ts": "addCardsAction addLineAction addSlabAction sellPickedAction takeOffAction askAheadAction takeBackAskAction",
   "app/shows/[slug]/together/actions.ts": "joinAction leaveAction linkAction wantsAction myselfAction soloAction meetAction answerAction replyAction",
@@ -190,7 +193,7 @@ function vendors(): string {
     all("SELECT * FROM show_vendors WHERE user_id = ?", v), all("SELECT * FROM show_cards WHERE show_vendor_id = ?", reg), all("SELECT * FROM reservations WHERE requester_id <> ?", sam.id), all("SELECT * FROM trades WHERE attendee_id <> ?", sam.id),
     all("SELECT * FROM messages WHERE sender_id <> ?", sam.id), all("SELECT * FROM wants WHERE user_id = ?", v), all("SELECT id, show_vendor_id, name, note, status, updated_at FROM lots"), all("SELECT * FROM lot_cards"), all("SELECT * FROM handovers"), all("SELECT * FROM box_plans"), all("SELECT * FROM dig_boxes"),
     all("SELECT * FROM booth_breaks"), all("SELECT * FROM last_calls"), all("SELECT * FROM pack_marks"), all("SELECT * FROM buying_lines WHERE user_id = ?", v), all("SELECT * FROM table_helpers WHERE helper_id <> ?", sam.id), all("SELECT * FROM missing_slabs"),
-    all("SELECT * FROM card_stories"), all("SELECT * FROM table_helped"),
+    all("SELECT * FROM card_stories"), all("SELECT * FROM case_photos"), all("SELECT * FROM case_spots"), all("SELECT * FROM table_helped"),
   ]);
 }
 const IDS = [1, 2, 3, 4, 5], OPS = ["confirm", "decline", "sold", "accept", "back", "on_floor", "remove"];

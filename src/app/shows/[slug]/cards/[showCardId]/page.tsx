@@ -7,6 +7,7 @@ import { one } from "@/app/_lib/form";
 import { parseId } from "@/app/reservations/_lib/forms";
 import { LocationDot, StatusBadge } from "@/components/badges";
 import { CardFace } from "@/components/CardFace";
+import { Crop } from "@/components/casephoto/Crop";
 import { CopiesLine } from "@/components/best/CopiesLine";
 import { PhotoLink } from "@/components/PhotoLink";
 import { CardTile } from "@/components/CardTile";
@@ -27,7 +28,7 @@ import { SecondEyes } from "@/components/eyes/SecondEyes";
 import { FindBooth } from "@/components/floormap/FindBooth";
 import { getCurrentUser } from "@/lib/auth";
 import { refreshPricesLater } from "@/app/_lib/prices";
-import { breakAt, buyerPlace, calledIds, cardMarket, copyCount, getCase, getCaseEntry, getMyOpenReservation, publicPassport, getStories, myOpenReports, getShowBySlug, getShowMap, getVendor, lotTag, marketValues, onTrail, openToTrade, walkOverview } from "@/lib/data";
+import { breakAt, buyerPlace, calledIds, cardMarket, copyCount, getCase, getCaseEntry, getMyOpenReservation, publicPassport, getStories, myOpenReports, getShowBySlug, getShowMap, getVendor, inCasePhoto, lotTag, marketValues, onTrail, openToTrade, walkOverview } from "@/lib/data";
 import { linkPreview } from "@/app/_lib/preview";
 import { pictureAlt } from "@/lib/data";
 import { cardTitle, nowIso, showPhase } from "@/lib/format";
@@ -101,6 +102,7 @@ export default async function CardPage({ params, searchParams }: PageProps<"/sho
   const lot = gone || showIsOver(show) ? null : lotTag(entry.show_card_id);
   // The one big button on the first screen: it goes to the form further down.
   const held = user ? getMyOpenReservation(user.id, entry.show_card_id) : null;
+  const spot = gone ? null : inCasePhoto(show, entry.show_vendor_id, [entry.show_card_id]);
   const canAct = !gone && !showIsOver(show);
   const askFor = canAct ? buyerPlace(entry) : "";
   const todo = user?.id === entry.vendor_id ? { label: "Manage this card", href: "#hold" }
@@ -188,6 +190,12 @@ export default async function CardPage({ params, searchParams }: PageProps<"/sho
 
           <h2 className="sr-only">Where to find it</h2>
           <VendorCard name={entry.vendor_name} booth={entry.booth} blurb={vendor?.blurb} href={caseHref} away={gone || entry.location === "off_site" ? undefined : breakAt(show, entry.show_vendor_id) ?? undefined} />
+          {spot && (
+            <figure data-in-case>
+              <figcaption className="mb-2 font-bold">Here in the case</figcaption>
+              <Link href={caseHref} className="block max-w-md"><Crop photo={spot.photo} spots={spot.dots} alt={`Part of the photo of ${entry.vendor_name}’s case, with a ring around ${entry.name}. Opens the whole photo`} /></Link>
+            </figure>
+          )}
           {!gone && entry.location !== "off_site" && <FindBooth map={getShowMap(show.id)} booth={entry.booth} slug={show.slug} />}
 
           {/* What can be done about it. */}

@@ -389,7 +389,7 @@ export function answerEyes(userId: number, requestId: number, input: EyesAnswerI
   if (!note && !items.length) throw new ValidationError("Write a sentence: it is all they asked for");
   const photos = input.photos ?? [];
   if (photos.length > MAX_PHOTOS) throw new ValidationError(`Up to ${MAX_PHOTOS} pictures`);
-  const clean = photos.map(cleanPhoto);
+  const clean = photos.map((p) => cleanPhoto(p));
   tidyEyes(at);
   const now = iso(at);
   tx(() => {

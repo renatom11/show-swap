@@ -2,6 +2,7 @@
 // Taps that wait on the phone until they are sent, because a hall has corners without signal: for a friend's list (./along/tells) and for a
 // helper at a table (./help/taps). One after the other, in the order they were tapped. Everything goes to `${base}/live` of a show.
 import { useSyncExternalStore } from "react";
+import { ourAnswer } from "./answer";
 
 export interface Unsent { /** The account it was tapped in. */ who: number; /** "/shows/<slug>" */ base: string; at: number }
 export interface BoxState<T> { unsent: T[]; trouble: Record<string, string>; /** The last try did not get through. */ lost: boolean }
@@ -48,9 +49,8 @@ export function outbox<T extends Unsent>({ name, keyOf, body, sortOut, tooLate }
     let status = 0, error = "";
     try {
       const r = await fetch(`${next.base}/live`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ who: next.who, ...body(next) }), signal: AbortSignal.timeout(TIMEOUT_MS), keepalive: true });
-      const told = (await r.json()) as { ok?: boolean; error?: string };
-      // The Wi-Fi of a hall, or Cloudflare on a busy day, answers with a page of its own. Then the tap waits.
-      if (told.ok || told.error) { status = r.status; error = told.error ?? ""; }
+      const told = await ourAnswer<{ ok?: boolean; error?: string }>(r, "ok");
+      if (told) { status = r.status; error = told.error ?? ""; }
     } catch {}
     busy = false;
     if (status && status < 500) {

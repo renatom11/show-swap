@@ -4,11 +4,11 @@
 //   - it needs an answer or a hand from the vendor right now  -> one now.push(...) in caseTop(), at its place in the order
 //   - it is a place to go                                     -> one tools.push(...), in the group of what people want to do
 // Nothing else goes above the cards: a vendor opens this page fifty times a day to get to a card.
-import { AskIcon, BinderIcon, BoothIcon, BoxIcon, ClockIcon, CartIcon, EyeIcon, HoldIcon, LoopIcon, PostIcon, SignIcon, StampIcon, TableIcon } from "@/components/icons";
+import { AskIcon, BinderIcon, BoothIcon, BoxIcon, ClockIcon, CartIcon, EyeIcon, HoldIcon, LoopIcon, PictureIcon, PostIcon, SignIcon, StampIcon, TableIcon } from "@/components/icons";
 import { plural } from "@/components/format";
 import type { Way } from "@/components/WayList";
 import {
-  type MyHelp, asksAheadWaiting, beforeNote, doorsNow, eyesWaiting, groupsWaiting, helpNews, listForVendor, listMyShows, loopsWaitingCount, myTrailPieces, packList, packProgress, sentToMe, slabsOut, stillExpected, storyPrompt, tableNews, tablesAt, thanksLine, tradesWaitingAt, trailThanks,
+  type MyHelp, asksAheadWaiting, beforeNote, doorsNow, eyesWaiting, groupsWaiting, helpNews, listForVendor, listMyShows, loopsWaitingCount, myTrailPieces, packList, packProgress, sentToMe, slabsOut, spotsWaiting, stillExpected, storyPrompt, tableNews, tablesAt, thanksLine, tradesWaitingAt, trailThanks,
   vendorAsks,
 } from "@/lib/data";
 import { showPhase, showToday } from "@/lib/format";
@@ -56,6 +56,7 @@ export function caseTop(userId: number, show: Show, reg: { id: number; booth: st
   const packing = packList(userId, show.id);
   const progress = packProgress(packing);
   const asks = vendorAsks(userId, show.id);
+  const spots = phase === "live" ? spotsWaiting(userId, show.id) : { n: 0, v: "" };
   const pieces = myTrailPieces(userId, show.id).filter((p) => p.location !== "off_site");
   const seen = trailThanks(userId, show.id);
 
@@ -74,6 +75,7 @@ export function caseTop(userId: number, show: Show, reg: { id: number; booth: st
     const [{ who, title, ask }] = asked;
     now.push({ key: "help", count: asked.length, person: true, href: `/shows/${show.slug}/help?mine=1`, text: `${who} asks from your table, about ${title}: ${ASKS[ask].ask}` });
   }
+  if (spots.n) now.push({ key: "photo", count: spots.n, href: `${base}/photo`, text: spots.n === 1 ? "Somebody asks what a card in the photo of your case is" : "People ask what cards in the photo of your case are" });
   const coming = stillExpected(sent);
   if (coming.length) {
     const from = [...new Set(coming.map((s) => s.vendor))];
@@ -138,6 +140,7 @@ export function caseTop(userId: number, show: Show, reg: { id: number; booth: st
     ? { group: "table", title: "Pack up", note: "Everything back in the box?", href: `${base}/pack`, icon: BoxIcon }
     : { group: "table", title: "Packing", note: `${progress.packed} of ${progress.total} packed`, short: phase === "upcoming" || progress.packed ? `${progress.packed}/${progress.total}` : undefined, href: `${base}/pack`, icon: BoxIcon });
   if (phase !== "past") tools.push({ group: "table", title: "Your boxes", note: "Which row a card is in, and boxes nobody lists", href: `${base}/boxes`, icon: BinderIcon });
+  if (phase !== "past") tools.push({ group: "table", title: "Photo of your case", note: "Visitors tap a card in it", href: `${base}/photo`, icon: PictureIcon });
   const doors = doorsNow(show);
   if (doors && doors.state !== "closed") tools.push({ group: "table", title: "Last call", note: doors.left === null ? "Cards you’d rather not carry" : `${spanText(doors.left)} left`, href: `${base}/last-call`, icon: ClockIcon });
   tools.push({ group: "find", title: "What people ask for", note: "Next to what you own", href: `${base}/asks`, icon: AskIcon });
@@ -160,5 +163,5 @@ export function caseTop(userId: number, show: Show, reg: { id: number; booth: st
   tools.sort((a, b) => rank(daily, a.title) - rank(daily, b.title));
   for (const t of tools) t.daily = daily.includes(t.title);
 
-  return { now, tools, tables: phase === "past" ? null : tableNews(at, sent) + helpNews(userId, show.id) };
+  return { now, tools, tables: phase === "past" ? null : tableNews(at, sent) + helpNews(userId, show.id) + spots.v };
 }

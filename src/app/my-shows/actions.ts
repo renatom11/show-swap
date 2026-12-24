@@ -49,7 +49,7 @@ export async function updateBoothAction(showVendorId: number, _prev: FormState, 
     updateRegistration(user.id, reg.id, { booth, blurb: str(form.get("blurb"), 300) });
     setPartial(user.id, reg.id, form.get("partial") === "1");
     const kids = form.get("kids");
-    if (kids !== null) setKidsLine(user.id, reg.id, String(kids === "own" ? form.get("kids_own") ?? "" : kids).slice(0, 200));
+    if (kids !== null) setKidsLine(user.id, reg.id, kids === "own" ? str(form.get("kids_own"), 200) : String(kids).slice(0, 200));
   } catch (e) {
     return { error: failure(e).message, values: typedValues(form) };
   }

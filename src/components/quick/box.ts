@@ -1,6 +1,7 @@
 "use client";
 // Sends what ./kept.ts has, and says how it stands. One per account and show for as long as the tab lives, so that the page can be left
 // and opened again. What is sent is how a line is now, and never a step, so an answer that got lost only means sending it once more.
+import { ourAnswer } from "@/components/answer";
 import { useMemo, useSyncExternalStore } from "react";
 import type { QuickLine, QuickResult } from "@/lib/data";
 import { isSent, readQuick, sign, writeQuick, type KeptLine } from "./kept";
@@ -86,8 +87,8 @@ export class Box {
         method: "POST", headers: { "content-type": "application/json" }, signal: AbortSignal.timeout(TIMEOUT_MS), keepalive: true,
         body: JSON.stringify({ who: this.who, lines: waiting.map(({ key, text, grader, grade, condition, cert, gone }) => ({ key, text, grader, grade, condition, cert, gone })) }),
       });
-      told = (await res.json()) as typeof told;
-      status = res.status;
+      const ours = await ourAnswer<typeof told>(res, "lines");
+      if (ours) { status = res.status; told = ours; }
     } catch {}
     if (status === 200 && told.lines) {
       const was = new Map(waiting.map((l) => [l.key, sign(l)])), results = told.lines;

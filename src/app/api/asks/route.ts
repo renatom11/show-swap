@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
 import { after } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
+import { readJson } from "@/lib/body";
 import { ASKS_KEPT_DAYS, recordAsk } from "@/lib/data";
 import { sameOrigin } from "@/lib/origin";
 
@@ -17,18 +18,9 @@ const done = (status = 204) => new Response(null, { status, headers: { "cache-co
 export async function POST(request: Request): Promise<Response> {
   if (!sameOrigin(request.headers)) return done();
   if (/bot|crawl|spider|slurp|preview/i.test(request.headers.get("user-agent") ?? "")) return done();
-  if (Number(request.headers.get("content-length") ?? 0) > MAX_BODY) return done(413);
-  let showId = 0;
-  let q = "";
-  let literal = false;
-  try {
-    const body = (await request.json()) as { show?: unknown; q?: unknown; literal?: unknown } | null;
-    showId = Number(body?.show);
-    q = typeof body?.q === "string" ? body.q.slice(0, 200) : "";
-    literal = body?.literal === true;
-  } catch {
-    return done(400);
-  }
+  const body = await readJson(request, MAX_BODY);
+  if (!body) return done(413);
+  const showId = Number(body.show), q = typeof body.q === "string" ? body.q.slice(0, 200) : "", literal = body.literal === true;
   if (!Number.isInteger(showId) || showId < 1 || !q) return done(400);
 
   const store = await cookies();

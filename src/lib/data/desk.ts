@@ -10,6 +10,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { getDb } from "@/lib/db";
 import { DEMO_EMAIL_DOMAIN } from "@/lib/demo/site";
 import { nowIso } from "@/lib/format";
+import { deskCasePhotos } from "./case-photo";
 import { endOpen } from "./ending";
 import { NotFoundError, ValidationError } from "./errors";
 import { missingHidden } from "./missing-settle";
@@ -94,6 +95,8 @@ export interface DeskReport {
   said: { name: string; words: string; at: string }[];
   /** Pictures of a reported answer. */
   photos: number[];
+  /** Addresses of the photo of a case, or of all of a reported case. */
+  casePhotos: string[];
   /** It is hidden from everybody until this is decided. */
   hidden: boolean;
   status: "open" | "left" | "removed";
@@ -117,6 +120,7 @@ function reportsOf(rows: readonly Row[]): DeskReport[] {
         kind: r.kind, target_id: r.target_id, shown: JSON.parse(r.shown) as Shown, since: r.created_at, said: [], status: r.status, decided_at: r.decided_at,
         about: { ...p, paused: pauseOf(p.id) !== null, gone: isGoneAccount(p.id) },
         photos: r.kind === "eyes_answer" ? (photos.all(r.target_id) as { id: number }[]).map((x) => x.id) : [],
+        casePhotos: deskCasePhotos(r.kind, r.target_id),
         hidden: isHidden(r.kind, r.target_id),
       };
       out.set(key, d);

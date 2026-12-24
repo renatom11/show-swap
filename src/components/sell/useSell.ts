@@ -1,14 +1,15 @@
 "use client";
 // Taps on the round count on the phone at once and are sent when there is signal. Every one can be sent twice.
+import { ourAnswer } from "@/components/answer";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
-import { addOp, applyOps, type SellOp, type SellPlan } from "@/lib/sell/plan";
+import { MAX_OPS, addOp, applyOps, type SellOp, type SellPlan } from "@/lib/sell/plan";
 import { readSell, writeSell } from "./kept";
 
 interface State { plan: SellPlan | null; ops: SellOp[]; trouble: string; unsafe: boolean; /** Could not be sent just now. */ offline: boolean }
 const NONE: State = { plan: null, ops: [], trouble: "", unsafe: false, offline: false };
 const TIMEOUT_MS = 10_000, FIRST_WAIT = 2000;
 
-class Keeper {
+export class Keeper {
   private state: State = NONE;
   private listeners = new Set<() => void>();
   private busy = false;
@@ -36,15 +37,15 @@ class Keeper {
   tap = (op: SellOp) => { this.set({ ops: addOp(this.state.ops, op), trouble: "" }); this.now(); };
   calm = () => this.set({ trouble: "" });
   private async send(): Promise<void> {
-    const sent = this.state.ops;
+    const sent = this.state.ops.slice(0, MAX_OPS);
     if (this.busy || !sent.length) return;
     this.busy = true;
     clearTimeout(this.timer);
     let status = 0, body: { plan?: SellPlan; trouble?: string; error?: string } = {};
     try {
       const res = await fetch(`/api/sell/${this.slug}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ who: this.who, ops: sent }), signal: AbortSignal.timeout(TIMEOUT_MS) });
-      status = res.status;
-      body = (await res.json()) as typeof body;
+      const told = await ourAnswer<typeof body>(res, "plan");
+      if (told) { status = res.status; body = told; }
     } catch {}
     this.busy = false;
     if (status === 401 || status === 409) return this.set({ trouble: "You are signed out, so what you tapped was not saved to your account. Sign in again on this phone and it is sent." });

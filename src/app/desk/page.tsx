@@ -12,7 +12,7 @@ import { decideAction, pauseAction, undoAction, unpauseAction } from "./actions"
 export const metadata: Metadata = { title: "Owner’s desk", robots: { index: false } };
 
 const KIND: Record<ReportKind, string> = {
-  eyes_answer: "Second look: an answer", eyes_question: "Second look: a question", message: "Message", vendor: "Case and profile", photo: "Card photo", story: "Card story", show: "Show", missing: "Missing notice", night_person: "Somebody at a trade night", day: "Shared day",
+  eyes_answer: "Second look: an answer", eyes_question: "Second look: a question", message: "Message", vendor: "Case and profile", photo: "Card photo", story: "Card story", show: "Show", missing: "Missing notice", night_person: "Somebody at a trade night", day: "Shared day", case_photo: "Photo of a case",
 };
 /** What "Take it down" does, so that nobody has to guess. */
 const DOWN: Record<ReportKind, string> = {
@@ -21,6 +21,7 @@ const DOWN: Record<ReportKind, string> = {
   photo: "The photo goes from all their cards, and an import does not bring it back.", story: "The story goes. The card stays.",
   show: "The show and every case at it leave the site.",
   day: "The link stops working, and they cannot make another one for that day.",
+  case_photo: "The photo and the dots on it go from every page. The case stays.",
   missing: "Everybody who was told hears that it is over, and its owner cannot put up another for this slab for 90 days. Leaving it up shows a paused one again.",
   night_person: "They lose their chair and the name they used, and cannot join that evening again. For more than that, pause the account.",
 };
@@ -101,6 +102,10 @@ function Item({ r }: { r: DeskReport }) {
       {/* eslint-disable-next-line @next/next/no-img-element */}
       {src && <img src={src} alt="The reported photo" referrerPolicy="no-referrer" className="mt-3 max-h-80 max-w-full rounded-lg border border-line" />}
       {elsewhere && <p className="mt-3 text-sm wrap-anywhere">The photo is on {elsewhere.host}, so it does not load by itself. <a href={elsewhere.href} target="_blank" rel="noopener noreferrer nofollow" className="font-bold underline underline-offset-4">Open it</a></p>}
+      {r.casePhotos.map((src, i) => (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img key={src} src={src} alt={`Photo ${i + 1} of the case, as it is now`} className="mt-3 max-h-[32rem] max-w-full rounded-lg border border-line" />
+      ))}
       {r.photos.length > 0 && (
         <ul className="mt-3 flex flex-wrap gap-3">
           {r.photos.map((id, i) => (

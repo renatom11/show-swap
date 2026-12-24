@@ -1,5 +1,6 @@
 "use client";
 // Remarks are kept on the phone first and sent when there is signal, so a tap counts at once in a hall without any.
+import { ourAnswer } from "@/components/answer";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { MAX_SEND, mergeLooks, type Look, type Looks } from "@/lib/best/look";
 import { moved, readKept, writeKept } from "./kept";
@@ -13,7 +14,7 @@ const HALF_MS = 25_000;
 /** Everything in a remark but when and where. */
 const said = (l: Look | undefined) => l && JSON.stringify([l.front, l.back, l.eye, l.note.trim(), l.none ?? 0, l.off ?? 0]);
 
-class Keeper {
+export class Keeper {
   private state: State;
   private listeners = new Set<() => void>();
   private busy = false;
@@ -77,8 +78,8 @@ class Keeper {
     let status = 0, error = "";
     try {
       const res = await fetch(`/api/copies/${this.slug}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ who: this.who, looks: sent }), signal: AbortSignal.timeout(TIMEOUT_MS), keepalive: true });
-      status = res.status;
-      if (!res.ok) error = ((await res.json()) as { error?: string }).error ?? "";
+      const told = await ourAnswer<{ ok?: true; error?: string }>(res, "ok");
+      if (told) { status = res.status; error = told.error ?? ""; }
     } catch {}
     this.busy = false;
     if (status === 401 || status === 409) return this.set({ trouble: "You are signed out, so your last remarks were not saved to your account." });

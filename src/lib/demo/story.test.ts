@@ -27,7 +27,7 @@ import RootLayout from "@/app/layout";
 import ImportPage from "@/app/cards/import/page";
 import AsksPage from "@/app/my-shows/[slug]/asks/page";
 import BeforePage from "@/app/my-shows/[slug]/before/page";
-import PostCasePage from "@/app/my-shows/[slug]/post/page";
+import CasePhotoPage from "@/app/my-shows/[slug]/photo/page";
 import QuickPage from "@/app/my-shows/[slug]/quick/page";
 import DayPage from "@/app/shows/[slug]/day/page";
 import MissingPage from "@/app/shows/[slug]/edit/missing/page";
@@ -51,7 +51,7 @@ import { sampleFile, startOf, STORIES, storyFor, type Story } from "./story";
 
 type Page = (props: never) => Promise<ReactNode>;
 const PAGES: Record<string, Page> = {
-  "/cards/import": ImportPage, "/my-shows/*/asks": AsksPage, "/my-shows/*/before": BeforePage, "/my-shows/*/post": PostCasePage, "/my-shows/*/quick": QuickPage,
+  "/cards/import": ImportPage, "/my-shows/*/asks": AsksPage, "/my-shows/*/before": BeforePage, "/my-shows/*/photo": CasePhotoPage, "/my-shows/*/quick": QuickPage,
   "/shows/*": ShowPage, "/shows/*/day": DayPage, "/shows/*/edit/missing": MissingPage, "/shows/*/map": MapPage, "/shows/*/new": NewPage, "/shows/*/post": PostHallPage,
   "/shows/*/slips": SlipsPage, "/shows/*/trade-night": TradeNightPage, "/shows/*/trade-up": TradeUpPage, "/shows/*/walk": WalkPage,
 };

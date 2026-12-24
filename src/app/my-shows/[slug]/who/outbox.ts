@@ -1,12 +1,13 @@
 "use client";
 // What a vendor said at the table ("they are on their way", "somebody asked for this") is kept on this phone until the server has it.
+import { ourAnswer } from "@/components/answer";
 import { useSyncExternalStore } from "react";
 
 export type Said =
   | { op: "sent"; key: string; card: number; q: string }
   | { op: "unsent"; key: string }
   | { op: "asked" | "unasked"; q: string };
-export interface Told { /** op "asked": it counts. False: the vendor owns one, or it was no question. */ counted?: boolean; error?: string }
+export interface Told { ok?: true; /** op "asked": it counts. False: the vendor owns one, or it was no question. */ counted?: boolean; error?: string }
 type Queued = Said & { clock: number };
 export interface SaidState { queue: Queued[]; /** Questions the server has counted, as they were typed. */ counted: ReadonlySet<string>; /** Why the last one was refused. */ trouble: string; offline: boolean }
 
@@ -15,7 +16,7 @@ const TIMEOUT_MS = 10_000;
 const TOO_OLD_MS = 12 * 3600_000;
 const FIRST_WAIT = 2000;
 
-class Outbox {
+export class Outbox {
   private state: SaidState;
   private listeners = new Set<() => void>();
   private busy = false;
@@ -71,8 +72,8 @@ class Outbox {
         method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...what, ageMs: Math.max(0, Date.now() - clock) }),
         signal: AbortSignal.timeout(TIMEOUT_MS), keepalive: true,
       });
-      told = (await res.json()) as Told;
-      status = res.status;
+      const ours = await ourAnswer<Told>(res, "ok");
+      if (ours) { status = res.status; told = ours; }
     } catch {}
     this.busy = false;
     // Signed out: it waits until somebody signs in again and opens the case.

@@ -6,6 +6,7 @@ import { cardTitle, nowIso } from "@/lib/format";
 import type { Card } from "@/lib/types";
 import { dayWords } from "@/lib/day/words";
 import { cleanDigBoxes } from "@/lib/dig/boxes";
+import { casePhotoOf, endSpotsOf, hideCasePhoto } from "./case-photo";
 import { publicDay } from "./day-share";
 import { deskOwners } from "./desk";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
@@ -21,8 +22,8 @@ import { takeOut, type PersonRow } from "./trade-night-seat";
 import { chunks, placeholders, tx } from "./util";
 import { getVendor } from "./vendors";
 
-/** What can be reported. The id is the row's own: an answer, a request, a message, a show_vendor, a card (twice), a show, a missing notice, somebody at a trade night, a day_shares. */
-export const REPORT_KINDS = ["eyes_answer", "eyes_question", "message", "vendor", "photo", "story", "show", "missing", "night_person", "day"] as const;
+/** What can be reported. The id is the row's own: an answer, a request, a message, a show_vendor, a card (twice), a show, a missing notice, somebody at a trade night, a day_shares, a case_photos. */
+export const REPORT_KINDS = ["eyes_answer", "eyes_question", "message", "vendor", "photo", "story", "show", "missing", "night_person", "day", "case_photo"] as const;
 export type ReportKind = (typeof REPORT_KINDS)[number];
 
 export const MAX_REPORT_WORDS = 300;
@@ -116,6 +117,11 @@ function find(userId: number, kind: ReportKind, id: number): Target {
     const { headline, lines } = dayWords(page.facts);
     return { about: d.user_id, shown: { title: `A day at ${page.show.name}`, where: "A page anybody with its link can open", text: [headline, ...lines, page.facts.person, page.picture && `The picture in link previews: /day/${d.token}/preview`].filter(Boolean).join("\n"), href: `/day/${d.token}` } };
   }
+  if (kind === "case_photo") {
+    const p = casePhotoOf(id);
+    if (!p) throw gone();
+    return { about: p.user_id, shown: { title: p.name, where: `A photo of their case at ${p.show.name}`, text: "", href: `/shows/${p.show.slug}/vendors/${p.reg}` } };
+  }
   if (kind === "missing") {
     const t = missingTarget(userId, id);
     if (!t) throw gone();
@@ -184,6 +190,7 @@ const WHAT: Record<ReportKind, (s: Shown) => string> = {
   story: (s) => `The story of ${s.title}`,
   show: (s) => `The show ${s.title}`,
   day: (s) => `Your link to ${s.title.replace(/^A /, "a ")}`,
+  case_photo: (s) => `${s.where.replace(/^A photo of their/, "The photo of your")}`,
   missing: (s) => `Your notice about ${s.title}`,
   night_person: () => "Your place at the trade night, with the name you used there,",
 };
@@ -229,9 +236,13 @@ export function takeDown(kind: ReportKind, id: number, about: number, shown: Sho
     db.prepare("DELETE FROM dig_boxes WHERE user_id = ?").run(about);
     db.prepare("UPDATE show_vendors SET removed_at = ? WHERE id = ?").run(now, id);
     db.prepare("UPDATE users SET bio = '' WHERE id = ?").run(about);
+    endSpotsOf(id);
     endEyesOf("SELECT r.* FROM eyes_requests r JOIN show_cards sc ON sc.id = r.show_card_id WHERE r.status = 'open' AND sc.show_vendor_id = ?", id);
   } else if (kind === "day") {
     if (!db.prepare("UPDATE day_shares SET removed_at = ? WHERE id = ?").run(now, id).changes) return false;
+    keep({});
+  } else if (kind === "case_photo") {
+    if (!hideCasePhoto(id, now)) return false;
     keep({});
   } else if (kind === "missing") {
     const m = missingById(id);
@@ -295,6 +306,7 @@ export function putBack(kind: ReportKind, id: number, about: number, shown: Show
     db.prepare("UPDATE users SET bio = ? WHERE id = ? AND bio = ''").run(o.bio!, about);
     if (o.boxes) db.prepare("INSERT INTO dig_boxes (user_id, boxes, updated_at) VALUES (?, ?, ?) ON CONFLICT (user_id) DO NOTHING").run(about, o.boxes, nowIso());
   }
+  if (down && kind === "case_photo") back = hideCasePhoto(id, "");
   if (down && kind === "day") db.prepare("UPDATE day_shares SET removed_at = '' WHERE id = ?").run(id);
   if (down && kind === "show") {
     db.prepare("UPDATE shows SET removed_at = '' WHERE id = ?").run(id);

@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { SIGNED_OUT, failure } from "@/app/cards/_lib/server";
 import { getCurrentUser } from "@/lib/auth";
+import { TOO_MUCH, readJson } from "@/lib/body";
 import { askedAtTable, getShowBySlug, hallOf, sendOver, takeBackSent, takeBackTableAsk, whoHasIt } from "@/lib/data";
 import { showPhase } from "@/lib/format";
 import { sameOrigin } from "@/lib/origin";
@@ -14,6 +15,8 @@ type Ctx = { params: Promise<{ slug: string }> };
 const answer = (body: object, status = 200) => Response.json(body, { status, headers: { "cache-control": "private, no-store" } });
 const text = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : "");
 
+/** Bytes: one question. */
+const MAX_BODY = 5_000;
 export async function GET(request: Request, { params }: Ctx): Promise<Response> {
   const user = await getCurrentUser();
   const show = user && getShowBySlug((await params).slug);
@@ -32,10 +35,11 @@ export async function POST(request: Request, { params }: Ctx): Promise<Response>
   if (!user) return answer({ error: SIGNED_OUT.message }, 401);
   const show = getShowBySlug((await params).slug);
   if (!show) return answer({ error: "That show is no longer listed" }, 404);
-  const b = ((await request.json().catch(() => null)) ?? {}) as Record<string, unknown>;
+  const b = await readJson(request, MAX_BODY);
+  if (!b) return answer(TOO_MUCH, 413);
   const q = text(b.q, 200), key = text(b.key, 60), ageMs = typeof b.ageMs === "number" && b.ageMs > 0 ? b.ageMs : 0;
   try {
-    const out: Told = {};
+    const out: Told = { ok: true };
     if (b.op === "sent") sendOver(user.id, show.id, { key, q, ageMs, showCardId: Number(b.card) });
     else if (b.op === "unsent") takeBackSent(user.id, show.id, key);
     else if (b.op === "asked") out.counted = askedAtTable(user.id, show.id, q, new Date(Date.now() - ageMs));

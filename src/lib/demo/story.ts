@@ -93,10 +93,9 @@ export const STORIES: readonly Story[] = [
         ],
       },
       {
-        title: "Post your case", href: `${table}/post`,
+        title: "Photo of your case", href: `${table}/photo`,
         say: [
-          ["Post your case[^]*a link that stays\\s+right", "For your feed: your cards, your booth on the map, and a link that stays right when one is sold."],
-          ["Post your case", "A picture of your case for your feed."],
+          ["Photo of your case", "The photo you post anyway, but people can tap the cards in it, and ask about one you never listed."],
         ],
       },
     ],

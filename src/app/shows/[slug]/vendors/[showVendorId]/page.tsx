@@ -6,6 +6,7 @@ import { EmptyTable } from "@/components/away/EmptyTable";
 import { AwayTag } from "@/components/away/AwayTag";
 import { BoothTag } from "@/components/BoothTag";
 import { CardTile } from "@/components/CardTile";
+import { CasePhotos, type PhotoCard } from "@/components/casephoto/CasePhotos";
 import { DisplayCase } from "@/components/DisplayCase";
 import { FindBooth } from "@/components/floormap/FindBooth";
 import { plural } from "@/components/format";
@@ -20,6 +21,8 @@ import { Button, EmptyState } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
 import { VALUE_SORTS, awayFor, calledIds, caseLots, lotTags, type LotTag, canWarmUp, tasteAtBooth, getOverlap, getShowMap, getVendorCase, caseValues, sortByValue, type MarketValues, type ValueSort } from "@/lib/data";
 import { formatDateRange, showPhase } from "@/lib/format";
+import { cardGradeLine, cardSetLine } from "@/components/format";
+import { casePhotos, mySpots } from "@/lib/data";
 import { cardsShown } from "@/lib/tables/hall";
 import type { CardLocation, CaseEntry } from "@/lib/types";
 import { one } from "../../../../_lib/form";
@@ -148,6 +151,8 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
   const lotOf = lotTags(lots.length ? onPage.map((e) => e.show_card_id) : []);
   // Named, never counted.
   const invited = open.filter((e) => called.has(e.show_card_id)).slice(0, 3);
+  const photos = casePhotos(show, vendor, readAt), dotted = new Set(photos.flatMap((p) => p.dots.map((d) => d.show_card_id)));
+  const inPhoto = Object.fromEntries(found.entries.filter((e) => dotted.has(e.show_card_id)).map((e): [number, PhotoCard] => [e.show_card_id, { name: e.name, set: cardSetLine(e), grade: cardGradeLine(e), status: e.status, value: values[e.id] }]));
   const messageHref = `/inbox/new?vendor=${vendor.user_id}&show=${show.id}`;
 
   return (
@@ -190,6 +195,12 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
           )}
         </div>
       </header>
+      {photos.length > 0 && (
+        <CasePhotos
+          photos={photos} cards={inPhoto} asked={user && !mine ? mySpots(user.id, vendor.id) : []} base={base} vendor={vendor.name}
+          signIn={user ? undefined : `${ROUTES.signUp}?next=${encodeURIComponent(here)}`} mine={mine ? `/my-shows/${show.slug}/photo` : undefined}
+        />
+      )}
       {!mine && phase !== "past" && (listless
         ? <TasteTalk base={base} here={here} cards={tasteAtBooth(taste, show.id, vendor.id, user?.id ?? null)} played={taste.some((a) => a.liked)} signedIn={Boolean(user)} vendorName={vendor.name} />
         : <TalkPanel overlap={overlap} here={here} vendorName={vendor.name} />)}
@@ -270,6 +281,7 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
       {!mine && (
         <div className="mt-10 flex flex-wrap items-start gap-x-6 border-t border-line pt-2">
           <Report kind="vendor" id={vendor.id} label="Report this case or profile" signInFrom={user ? undefined : here} reported={user ? myOpenReports(user.id, "vendor").has(vendor.id) : false} />
+          {photos.map((p, i) => <Report key={p.id} kind="case_photo" id={p.id} label={photos.length > 1 ? `Report photo ${i + 1}` : "Report the photo"} signInFrom={user ? undefined : here} reported={user ? myOpenReports(user.id, "case_photo").has(p.id) : false} />)}
           {user && <BlockPerson id={vendor.user_id} name={vendor.name} blocked={hasBlocked(user.id, vendor.user_id)} />}
         </div>
       )}

@@ -5,11 +5,14 @@ import { sweepBreaksLater } from "@/app/_lib/away";
 import { SIGNED_OUT, failure } from "@/app/cards/_lib/server";
 import { getCurrentUser } from "@/lib/auth";
 import type { AwayTap } from "@/lib/away";
+import { TOO_MUCH, readJson } from "@/lib/body";
 import { AuthError, NotAllowedError, NotFoundError, ValidationError, getShowBySlug, myAway, tapAway } from "@/lib/data";
 import { sameOrigin } from "@/lib/origin";
 import type { AwayAnswer } from "./outbox";
 
 type Ctx = { params: Promise<{ slug: string }> };
+/** Bytes: one tap, or a name. */
+const MAX_BODY = 5_000;
 function answer(body: Partial<AwayAnswer>, status = 200): Response {
   return Response.json({ now: Date.now(), ...body }, { status, headers: { "cache-control": "no-store" } });
 }
@@ -41,7 +44,9 @@ export async function POST(request: Request, { params }: Ctx): Promise<Response>
   if (!user) return answer({ error: SIGNED_OUT.message }, 401);
   const show = getShowBySlug((await params).slug);
   if (!show) return answer({ error: "That show is no longer listed" }, 404);
-  const tap = readTap(await request.json().catch(() => null));
+  const b = await readJson(request, MAX_BODY);
+  if (!b) return answer(TOO_MUCH, 413);
+  const tap = readTap(b);
   if (!tap) return answer({ error: "That could not be read" }, 400);
   try {
     const { note } = tapAway(user.id, show.id, tap);

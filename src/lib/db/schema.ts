@@ -1443,6 +1443,48 @@ CREATE TABLE IF NOT EXISTS dig_boxes (
   boxes      TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
+
+-- "Photo of your case" (src/lib/data/case-photo.ts): up to four for each table at a show. The bytes are in a table of their own, so that no
+-- page reads them. dots: [[show_card_id, card_id, x, y], ...] with x and y in ten thousandths, one row to write for each tap.
+CREATE TABLE IF NOT EXISTS case_photos (
+  id             INTEGER PRIMARY KEY AUTOINCREMENT,
+  show_vendor_id INTEGER NOT NULL REFERENCES show_vendors(id) ON DELETE CASCADE,
+  v              TEXT NOT NULL,                  -- another one for every picture: part of its address
+  width          INTEGER NOT NULL,
+  height         INTEGER NOT NULL,
+  dots           TEXT NOT NULL DEFAULT '[]',
+  to_check       INTEGER NOT NULL DEFAULT 0,     -- 1 = a new picture under the old dots, and the vendor has not said that they fit
+  removed_at     TEXT NOT NULL DEFAULT '',       -- taken down by the site's owner
+  created_at     TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS case_photos_vendor ON case_photos(show_vendor_id);
+CREATE TABLE IF NOT EXISTS case_photo_bytes (
+  photo_id INTEGER PRIMARY KEY REFERENCES case_photos(id) ON DELETE CASCADE,
+  type     TEXT NOT NULL,
+  data     TEXT NOT NULL                         -- base64
+);
+-- "What is this?" about a place without a dot. One row for a place, however many ask.
+CREATE TABLE IF NOT EXISTS case_spots (
+  id             INTEGER PRIMARY KEY AUTOINCREMENT,
+  photo_id       INTEGER NOT NULL REFERENCES case_photos(id) ON DELETE CASCADE,
+  show_vendor_id INTEGER NOT NULL REFERENCES show_vendors(id) ON DELETE CASCADE,
+  x              INTEGER NOT NULL,
+  y              INTEGER NOT NULL,
+  status         TEXT NOT NULL DEFAULT 'open',   -- open, card (it has a dot now), nfs (not for sale), come (come and look)
+  show_card_id   INTEGER,                        -- for card
+  created_at     TEXT NOT NULL,
+  answered_at    TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS case_spots_vendor ON case_spots(show_vendor_id);
+CREATE INDEX IF NOT EXISTS case_spots_photo ON case_spots(photo_id);
+-- Who asked. Only for the answer and the limits: no page says it, not even to the vendor.
+CREATE TABLE IF NOT EXISTS case_spot_asks (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  spot_id INTEGER NOT NULL REFERENCES case_spots(id) ON DELETE CASCADE,
+  at      TEXT NOT NULL,
+  PRIMARY KEY (user_id, spot_id)
+);
+CREATE INDEX IF NOT EXISTS case_spot_asks_spot ON case_spot_asks(spot_id);
 `;
 
 /** The tables whose writes are marked. An answer made from another one is only kept in memory. */

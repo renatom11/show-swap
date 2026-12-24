@@ -94,6 +94,7 @@ still sign in to those accounts. So start a second, empty database. In `wrangler
 - `src/lib/importers` CSV importers per platform plus a generic fallback
 - `src/lib/pricing` market values: sources, stored quotes, refresh (`getQuotes`, `refreshPrices`)
 - `src/lib/floormap` show floor maps: validation, laying out rows, matching the booth text vendors type
+- Three rules with one place each: a route reads a body with `readJson` or `readBytes` (`src/lib/body.ts`), which stop in time; a tap that waits on the phone counts as sent only when `ourAnswer` (`src/components/answer.ts`) finds an answer of ours, not a page of the hall's Wi-Fi; typed words lose characters nobody can see in `src/lib/plain-text.ts`. A test fails for each that goes another way
 - `src/lib/qr` QR code encoder for the printable signs
 - `src/app/_home`, `src/lib/home` the home page. Its hall is an open show with a map, or `example.ts`; the lookup runs on the phone.
   What every visitor sees is read once and kept (`src/lib/data/home.ts`). `public/og.png` is a picture of the example hall, made by hand
@@ -104,7 +105,7 @@ still sign in to those accounts. So start a second, empty database. In `wrangler
 ## Words on the screen
 
 - A `reservation` in the code is a **hold** everywhere a person reads it. `off_site` is "Not at the show" for visitors and "Home" on a vendor's buttons
-- One word for one thing: **My table** (`/my-shows`, everything about having a table), **My case** (`/my-shows/<slug>`), **My walk**, **Sell my cards**, **Found a box of cards?** (`sell/box`; the vendor is "the table", and no word a newcomer would not know), **Trade up**, **Someone helping today?** (`help`; whoever stands behind the table for the vendor "helps", and is never "staff", a "co-vendor" or "assigned a role"), **Sent along** (`along`; a friend "looks for" a card, never "carries" or "hunts" it), **Two binders** (`binders`, two people at one table; never a "session" or a "match"), **Dig here** (`dig`; the vendor's side is "Boxes nobody lists", never "bulk" or "unlisted inventory"), **New on the tables** (`new`; a card is "put out", never "fresh" or "just dropped"), **Put it out** (one tap from a finished deal into one's own case), **Before the doors** (`before`, a vendor's round of other tables), **Your table in three minutes** (`quick`, the short way to a case), **Slips for tables** (`slips`), **What this hall is missing** (`edit/missing`; an organizer "invites" a vendor, who says "Sign me up" or "No thanks"), **Cards you may like** (`warm-up`), **Cards just to see** (stamps, `trail`), **Kids’ hunt** (`kids`), **Share a lot**, **Three-way trades** (`loops`), **Hunt together** (`together`; the people in it are "friends", never a "team" or a "party"), **The ones that got away** (`got-away`; a card there is "not marked sold", never "still there"), **missing cards** (never "holes"), **What visitors see**, **What people ask for**, **What I buy**. People at a show are visitors and vendors; nobody is "vending" or an "attendee"
+- One word for one thing: **My table** (`/my-shows`, everything about having a table), **My case** (`/my-shows/<slug>`), **My walk**, **Sell my cards**, **Found a box of cards?** (`sell/box`; the vendor is "the table", and no word a newcomer would not know), **Trade up**, **Someone helping today?** (`help`; whoever stands behind the table for the vendor "helps", and is never "staff", a "co-vendor" or "assigned a role"), **Sent along** (`along`; a friend "looks for" a card, never "carries" or "hunts" it), **Two binders** (`binders`, two people at one table; never a "session" or a "match"), **Photo of the case** (`photo`; a card in it is "marked", never "tagged" or "pinned", and one without a mark is "not listed"), **Dig here** (`dig`; the vendor's side is "Boxes nobody lists", never "bulk" or "unlisted inventory"), **New on the tables** (`new`; a card is "put out", never "fresh" or "just dropped"), **Put it out** (one tap from a finished deal into one's own case), **Before the doors** (`before`, a vendor's round of other tables), **Your table in three minutes** (`quick`, the short way to a case), **Slips for tables** (`slips`), **What this hall is missing** (`edit/missing`; an organizer "invites" a vendor, who says "Sign me up" or "No thanks"), **Cards you may like** (`warm-up`), **Cards just to see** (stamps, `trail`), **Kids’ hunt** (`kids`), **Share a lot**, **Three-way trades** (`loops`), **Hunt together** (`together`; the people in it are "friends", never a "team" or a "party"), **The ones that got away** (`got-away`; a card there is "not marked sold", never "still there"), **missing cards** (never "holes"), **What visitors see**, **What people ask for**, **What I buy**. People at a show are visitors and vendors; nobody is "vending" or an "attendee"
 - Everything that is not the next step is in one folded list per page (`src/components/WayList.tsx`), grouped by what people want to do: "Find cards", "Sell or trade mine", "Around the hall", "At my table". Never by feature
 - A red mark is for something waiting: hold requests on "My table", unread messages on "Inbox", a plain dot on the bell. Numbers elsewhere are said in words or in grey
 - Links use `src/components/Link.tsx`, not `next/link`: it does not fetch ahead, which on pages drawn per person costs a request per row and saves nothing
@@ -521,6 +522,20 @@ Nothing runs on a timer. Which cards are on last call is worked out from the clo
 heads the "Back home" list. Alerts (one per person and show day, only for a real match) are looked at when a vendor saves and when
 somebody opens a page of the show, in the last two hours. The demo show (`show_hours.demo`) is always 35 to 95 minutes from closing.
 
+## Photo of the case
+
+A vendor takes the photo they would post anyway and says which card is which (`/my-shows/<slug>/photo`). On the page of the case visitors
+tap a card in it and get its name, market value and page. A card without a mark is not listed: they tap it and ask what it is.
+
+- **Who sees it when.** Everybody, while the doors are open, and nobody else but the vendor before and after (`casePhotosOpen`). A photo of a full case the evening before is a list of what to steal, and "here in the case" is only true while the case stands there. The case and card pages say where a card lies, never what is the dearest. The picture is deleted `CASE_PHOTO_DAYS` (7) after the show.
+- `case_photos` has the marks (dots) as JSON in one row, so a page reads one row for each photo; `case_photo_bytes` has the picture, up to 320 KB as base64, and no page reads it. `/shows/<slug>/photo/<id>-<version>` serves it. A browser keeps it for good (`private`, a new photo has a new address); before and after the doors nobody but the vendor, or an owner with a report, gets it, and then it is not stored at all.
+- A mark is one copy of a card in the case, so held, sold and removed cards follow the list by themselves, and a card that is "Not at the show" has none. `src/lib/casephoto/spot.ts` decides which mark a finger means, for the phone and the server alike: the nearest one, 44 pixels wide at least, and never further than a little over half way to the next card.
+- **A new photo in the place of an old one** keeps the marks where they are and asks the vendor to check them. Until they say "They fit now" nobody is led to a card by it, and open questions about the old picture end.
+- **Asking.** One tap, no words. Everybody who taps the same spot is one question (`case_spots`), the vendor hears it once while questions wait and is not told who asks, and the answer goes to all of them: one of their cards, a new one by quick add, "Not for sale" or "Come and look". Limits are in `SPOT_CAPS`.
+- Marks wait on the phone without signal (`src/components/casephoto/taps.ts`). A photo or a question does not: it says so, and the photo stays on the open page to be sent again.
+- The photo goes through the same check as a second look's (`src/lib/eyes/photo.ts`): nothing but the picture is kept. Faces and price stickers are the vendor's to keep out: they are asked, nothing is detected. "Report the photo" is at the foot of the page of the case.
+- The demo's photo is drawn from its own cards when the demo is made (`src/lib/demo/glass-case.ts`, `src/lib/post-art/jpeg.ts`).
+
 ## The owner's desk
 
 `/desk` is where the people who run the site see what was reported, oldest first; for everybody else it is a 404. Who they are is one
@@ -539,7 +554,7 @@ changing or removing the entry ends it at once, for everybody who used the old k
 Only a keyed hash of the key is stored, and the key is never logged or sent back. Demo accounts (`@showswap.test`) are refused
 whatever the setting says.
 
-- **Reports** (`src/lib/data/reports.ts`): messages, a case with its profile, a card's photo or story, a show, and second looks. One
+- **Reports** (`src/lib/data/reports.ts`): messages, a case with its profile, the photo of a case, a card's photo or story, a show, and second looks. One
   table and one function, `report()`; ten a day and ten open per person. Wants and sets are private and cannot be reported. Whoever a
   report is about is told what happened to their thing, never who reported it.
 - **Decisions** (`desk.ts`): leave it, take it down, or pause the account. Each can be undone, and each is written down in `desk_log`.

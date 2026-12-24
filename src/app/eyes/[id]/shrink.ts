@@ -24,12 +24,12 @@ async function open(file: File): Promise<{ image: CanvasImageSource; width: numb
   }
 }
 
-/** A JPEG or WebP of 1200px at most and well under 200 KB. Throws when the phone cannot read the file. */
-export async function shrink(file: File): Promise<Blob> {
+/** A JPEG or WebP of `most` pixels at most and under `bytes`. Throws when the phone cannot read the file. */
+export async function shrink(file: File, most = SIDE, bytes = MAX_BYTES): Promise<Blob> {
   const from = await open(file);
   try {
     if (!from.width || !from.height) throw new Error("empty picture");
-    for (let side = SIDE; side >= 500; side = Math.round(side * 0.8)) {
+    for (let side = most; side >= 500; side = Math.round(side * 0.8)) {
       const scale = Math.min(1, side / Math.max(from.width, from.height));
       const canvas = document.createElement("canvas");
       canvas.width = Math.max(1, Math.round(from.width * scale));
@@ -43,7 +43,7 @@ export async function shrink(file: File): Promise<Blob> {
         // A browser that cannot write WebP hands back a PNG.
         let blob = await encode(canvas, "image/webp", quality);
         if (blob?.type !== "image/webp") blob = await encode(canvas, "image/jpeg", quality);
-        if (blob && blob.size <= MAX_BYTES) return blob;
+        if (blob && blob.size <= bytes) return blob;
       }
     }
     throw new Error("too heavy");

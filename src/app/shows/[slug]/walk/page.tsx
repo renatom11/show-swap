@@ -15,6 +15,7 @@ import { EmptyTable, JustLeft } from "@/components/away/EmptyTable";
 import { BinderWatch } from "@/components/binders/BinderWatch";
 import { BoothTag } from "@/components/BoothTag";
 import { CardFace } from "@/components/CardFace";
+import { Crop } from "@/components/casephoto/Crop";
 import { cx } from "@/components/cx";
 import { EyesOnStop, LookerSwitch } from "@/components/eyes/WalkEyes";
 import { FoundForYou, LookForFriend } from "@/components/hunt/HuntCards";
@@ -26,7 +27,7 @@ import { Button, EmptyState, Notice, Panel, SubmitButton } from "@/components/ui
 import { andList, forFriendsLine, saidOf } from "@/lib/along/words";
 import { getCurrentUser } from "@/lib/auth";
 import { NOT_KNOWN, askFor, digWords, missWords } from "@/lib/dig/boxes";
-import { alongNews, canWarmUp, copyCount, crowdOn, forThem, eyesForWalk, getCaseEntry, getShow, getShowBySlug, getWalk, huntOnWalk, type HuntOnWalk, type Walk, type WalkEyes, type WalkItem, type WalkStop } from "@/lib/data";
+import { alongNews, canWarmUp, copyCount, crowdOn, forThem, eyesForWalk, getCaseEntry, getShow, getShowBySlug, getWalk, huntOnWalk, inCasePhoto, type HuntOnWalk, type Walk, type WalkEyes, type WalkItem, type WalkStop } from "@/lib/data";
 import { showPhase } from "@/lib/format";
 import { newSince, whyBack } from "@/lib/fresh/words";
 import type { Show } from "@/lib/types";
@@ -242,6 +243,7 @@ function CurrentStop({ who, stop, show, live, canSkip, eyes, away }: { who: numb
   const eyesFirst = eyes?.offer && (eyes.offer.how === "past" || stop.items.length > 2);
   const own = stop.items.filter((i) => i.reason !== "friend"), theirs = stop.items.filter((i) => i.reason === "friend");
   const bring = [...new Set(stop.items.filter((i) => i.reason === "trade" || i.reason === "loop").flatMap((i) => i.bring))];
+  const lies = live ? inCasePhoto(show, stop.show_vendor_id, stop.items.flatMap((i) => i.cards.map((c) => c.show_card_id))) : null;
   return (
     <section id="current-stop" aria-labelledby="stop-title" className="rounded-xl border-2 border-line-strong bg-surface shadow-case">
       <div className="felt rounded-t-[0.6rem] p-4 md:p-5">
@@ -277,6 +279,7 @@ function CurrentStop({ who, stop, show, live, canSkip, eyes, away }: { who: numb
             <ul className="mt-2 space-y-4">{own.slice(LISTED).map((i) => <Item key={i.key} item={i} timed={Boolean(stop.timing)} showId={show.id} live={live} who={who} base={`/shows/${show.slug}`} />)}</ul>
           </details>
         )}
+        {lies && <Crop photo={lies.photo} spots={lies.dots} ratio={2} alt={`Photo of the case, with a ring around ${lies.dots.length === 1 ? "the card" : "each of the cards"}`} className="mt-4" />}
         {stop.digs.length > 0 && (
           <div className={own.length ? "mt-4 border-t border-line pt-4" : undefined} data-dig-stop>
             {stop.digs.map((d, i) => (

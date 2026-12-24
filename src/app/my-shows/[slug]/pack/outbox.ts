@@ -1,6 +1,7 @@
 "use client";
 // Ticks are written to this phone first and sent when there is signal, so a tap always counts: through a dead zone, a double
 // tap, or a reload. The queue lives in localStorage; the server puts ticks in order by when they were tapped.
+import { ourAnswer } from "@/components/answer";
 import { useSyncExternalStore } from "react";
 import type { PackDo } from "@/lib/data";
 import { MAX_BATCH, enqueue, family, type QueuedTick, type TicksAnswer } from "./ticks";
@@ -30,7 +31,7 @@ function deviceId(): string {
   }
 }
 
-class Outbox {
+export class Outbox {
   private state = EMPTY;
   private listeners = new Set<() => void>();
   private sending = false;
@@ -110,8 +111,8 @@ class Outbox {
         signal: AbortSignal.timeout(TIMEOUT_MS),
         keepalive: true,
       });
-      status = res.status;
-      body = (await res.json()) as TicksAnswer;
+      const ours = await ourAnswer<TicksAnswer>(res, "results");
+      if (ours) { status = res.status; body = ours; }
     } catch {
       status = 0;
     }

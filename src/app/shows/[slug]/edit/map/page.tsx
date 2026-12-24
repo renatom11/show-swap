@@ -5,7 +5,7 @@ import { Button, EmptyState, PageHeader } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { getMapForEdit, getShowBySlug, listVendors, mapVersion } from "@/lib/data";
 import { EMPTY_MAP } from "@/lib/floormap";
-import { MapEditor } from "./MapEditor";
+import { MapEditorHere } from "./MapEditorHere";
 
 type Props = { params: Promise<{ slug: string }> };
 
@@ -38,7 +38,7 @@ export default async function EditMapPage({ params }: Props) {
         </Link>
       </p>
       <PageHeader title="Floor map" subtitle="Lay out the hall. Vendors appear on it by the booth number they typed, so use the labels printed on your tables." />
-      <MapEditor
+      <MapEditorHere
         showId={show.id}
         version={mapVersion(user.id, show.id)}
         initial={getMapForEdit(user.id, show.id) ?? EMPTY_MAP}

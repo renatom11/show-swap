@@ -1,11 +1,11 @@
+import { plainText } from "@/lib/plain-text";
 import type { Intent } from "@/lib/types";
 
 // Value-level parsing shared by every importer. Pure functions, safe on server or client.
 
 /** Trim, unwrap Excel's ="00123" text guard, and turn "no value" placeholders into "". */
 export function clean(value: unknown): string {
-  // No control characters, and no signs that turn the text around them.
-  let s = value == null ? "" : String(value).slice(0, 10_000).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u200b\u200e\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g, "").replace(/\u00a0/g, " ").trim();
+  let s = value == null ? "" : plainText(String(value).slice(0, 10_000)).replace(/\u00a0/g, " ").trim();
   const guarded = /^="(.*)"$/.exec(s);
   if (guarded) s = guarded[1].trim();
   // The ' that keeps a spreadsheet app from running a text as a formula (ours: src/lib/data/cards-csv.ts).

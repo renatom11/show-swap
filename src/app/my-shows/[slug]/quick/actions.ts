@@ -1,6 +1,7 @@
 "use server";
 // The way in for somebody behind a table: one form that makes the account and the table together. Called by the form's own code and not as its
 // `action`, so that what was typed is still there when the signal goes (./StartForm.tsx).
+import { plainText } from "@/lib/plain-text";
 import { revalidatePath } from "next/cache";
 import { carryKept } from "@/app/_lib/taste";
 import { failure } from "@/app/cards/_lib/server";
@@ -11,7 +12,7 @@ import { showPhase } from "@/lib/format";
 export interface Start { booth: string; name: string; email: string; password: string }
 export interface Started { ok?: true; error?: string; field?: keyof Start; /** Another vendor has that booth: their page, where it can be reported. */ taken?: string }
 
-const said = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+const said = (v: unknown, max: number) => (typeof v === "string" ? plainText(v).trim().slice(0, max) : "");
 export async function startAction(slug: string, input: Start): Promise<Started> {
   const show = getShowOnly(said(slug, 100));
   if (!show) return { error: "That show is no longer listed." };

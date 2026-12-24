@@ -5,9 +5,12 @@ import { refreshPricesLater } from "@/app/_lib/prices";
 import { oneOf, toId } from "@/app/cards/_lib/options";
 import { SIGNED_OUT, failure } from "@/app/cards/_lib/server";
 import { getCurrentUser } from "@/lib/auth";
+import { TOO_MUCH, readJson } from "@/lib/body";
 import { NotAllowedError, NotFoundError, PACK_DOES, applyPackTicks, getShowBySlug, nowIso, type PackTick } from "@/lib/data";
 import { MAX_BATCH, type TicksAnswer } from "../ticks";
 
+/** Bytes: 100 ticks are about 12,000. */
+const MAX_BODY = 40_000;
 function answer(body: TicksAnswer, status = 200): Response {
   return Response.json(body, { status, headers: { "cache-control": "no-store" } });
 }
@@ -34,7 +37,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
   if (!request.headers.get("content-type")?.startsWith("application/json")) return answer({ error: "Send JSON" }, 415);
   const show = getShowBySlug(slug);
   if (!show) return answer({ error: "That show is no longer listed" }, 404);
-  const ticks = readTicks(await request.json().catch(() => null));
+  const b = await readJson(request, MAX_BODY);
+  if (!b) return answer(TOO_MUCH, 413);
+  const ticks = readTicks(b);
   if (!ticks) return answer({ error: "Those ticks could not be read" }, 400);
   try {
     const results = applyPackTicks(user.id, show.id, ticks);

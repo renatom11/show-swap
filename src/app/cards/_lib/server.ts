@@ -1,4 +1,5 @@
 // Server-only helpers for the vendor pages' actions (src/app/cards and src/app/my-shows). Imports the data layer: never import from a client component.
+import { plainText } from "@/lib/plain-text";
 import { AuthError, NotAllowedError, NotFoundError, ValidationError } from "@/lib/data";
 import type { ActionResult } from "./options";
 
@@ -16,7 +17,7 @@ export function failure(e: unknown): ActionResult {
 export const SIGNED_OUT: ActionResult = { ok: false, message: "You are signed out. Sign in again to continue." };
 
 export function str(v: FormDataEntryValue | null, max = 2000): string {
-  return typeof v === "string" ? v.trim().slice(0, max) : "";
+  return typeof v === "string" ? plainText(v).trim().slice(0, max) : "";
 }
 
 /**
