@@ -15,7 +15,7 @@ import { SearchForm } from "@/components/SearchForm";
 import { PhasePill } from "@/components/ShowCard";
 import { PocketSearch } from "@/components/pocket/PocketSearch";
 import { cx } from "@/components/cx";
-import { isPocketable, guessTables,
+import { isPocketable, guessTables, hasSlabs,
 } from "@/lib/data";
 import { offlineEnabled } from "@/lib/pocket/worker";
 import { WalkButton } from "@/components/walk/WalkButton";
@@ -26,7 +26,7 @@ import {
 } from "@/lib/data";
 import { linkPreview } from "@/app/_lib/preview";
 import { boxesFor, hallOf, pictureAlt } from "@/lib/data";
-import { formatDateRange, showPhase } from "@/lib/format";
+import { formatDateRange, showPhase, showToday } from "@/lib/format";
 import { properLabel } from "@/lib/search/label";
 import { standingLine, hallLine, isFull } from "@/lib/tables/hall";
 import { needsVendors } from "@/lib/tables/needs";
@@ -123,7 +123,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
   // One page of cards and their market values, in a fixed number of queries whatever the order.
   const wanted = Math.max(1, Number.parseInt(one(sp.page), 10) || 1);
   // Until tables have set up there is not enough out for a shop window.
-  const few = !searching && phase !== "past" ? shopWindow(show.id, new Date().toISOString().slice(0, 10), FIRST_CARDS) : null;
+  const few = !searching && phase !== "past" ? shopWindow(show.id, showToday(show.timezone), FIRST_CARDS) : null;
   let found = few?.entries.length === FIRST_CARDS ? { ...few, total: countShowSearch(show.id) } : load((wanted - 1) * PAGE_SIZE);
   // Exact answers always win. Only a search that finds nothing is read again for a slip of the thumb.
   const meant = q && !literal && found.total === 0 ? meantAtShow(show.id, q) : null;
@@ -165,7 +165,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
 
   // The best next thing for this person, and what the other ways into the show hold for them.
   const next = searching ? null : whatNow(show, user?.id ?? null, { hasTaste: likes, called, doors });
-  const ways = next ? waysIn({ base, slug: show.slug, phase, closed: doors?.state !== "closed" ? null : doors.day < show.ends_on ? "today" : "over", has: next.has, guess: guessTables(show, new Date(), doors?.state === "open").length, hasTaste: likes, called: called.length, left: doors?.left ?? null, lots: lotsHere, registered: Boolean(registration), night: nightLine(show, user?.id ?? null), copies: user && lastLook(user.id, show.id), selling: user && sellNote(user.id, show.id), hunt: user && phase !== "past" ? huntNote(user.id, show.id) : null, away: user ? countAway(user.id, show) : 0, floor: next.floor, guest: !user }) : [];
+  const ways = next ? waysIn({ base, slug: show.slug, phase, closed: doors?.state !== "closed" ? null : doors.day < show.ends_on ? "today" : "over", has: next.has, guess: guessTables(show, new Date(), doors?.state === "open").length, beside: hasSlabs(show, doors?.state === "open"), hasTaste: likes, called: called.length, left: doors?.left ?? null, lots: lotsHere, registered: Boolean(registration), night: nightLine(show, user?.id ?? null), copies: user && lastLook(user.id, show.id), selling: user && sellNote(user.id, show.id), hunt: user && phase !== "past" ? huntNote(user.id, show.id) : null, away: user ? countAway(user.id, show) : 0, floor: next.floor, guest: !user }) : [];
   if (next && isOrganizer) ways.push(...organizerWays(base, phase, next.floor));
   const inviting = next !== null && isOrganizer && phase !== "past" && needsVendors(next.floor.hall);
   /** The short form takes a visitor without an account through both. */

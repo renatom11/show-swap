@@ -161,10 +161,12 @@ const named = (list: Record<string, string>) => Object.entries(list).flatMap(([f
 let vendor: User, sam: User, casey: User, slug: string, show: number, reg: number;
 const SECRET = "zebrawood";
 beforeEach(() => {
+  // Noon of today: a minute before the doors close nobody can take the ten minutes away that this sets up.
+  vi.useFakeTimers({ now: new Date(`${todayIso()}T12:00:00Z`), toFake: ["Date"] });
   freshDb();
   vi.stubGlobal("fetch", async () => { throw new TypeError("offline"); });
   vendor = makeUser("Dana"); sam = makeUser("Sam"); casey = makeUser("Casey");
-  const s = createShow(vendor.id, { name: "Hall", starts_on: todayIso() });
+  const s = createShow(vendor.id, { name: "Hall", starts_on: todayIso(), timezone: "UTC" });
   slug = s.slug; show = s.id;
   registerForShow(vendor.id, show, "A1");
   reg = getRegistration(vendor.id, show)!.id;

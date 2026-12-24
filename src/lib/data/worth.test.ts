@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getDb } from "@/lib/db";
 import type { Show, User } from "@/lib/types";
 import { sightingText } from "@/lib/worth/words";
@@ -30,9 +30,12 @@ function past(name: string, on: string, owner: User, ...ids: number[]): { show: 
 const alerts = (u: User, kind: string) => listNotifications(u.id).filter((n) => n.kind === kind);
 
 beforeEach(() => {
+  vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
   freshDb();
   [boss, fan, vault, blue, third] = ["Boss", "Fan", "Vintage Vault", "Blue Line", "Third"].map(makeUser);
 });
+
+afterEach(() => vi.useRealTimers());
 
 describe("what each show has", () => {
   it("counts cards wanted, what is nowhere else, and holes, without what cannot be had", () => {

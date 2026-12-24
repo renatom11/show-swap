@@ -24,7 +24,7 @@ export default async function CaseEyesPage({ params }: RouteProps<"slug">) {
     <div className="page max-w-2xl!">
       <p className="mb-2"><Link href={home} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4"><span aria-hidden="true" className="mr-1.5">←</span>My case at {show.name}</Link></p>
       <PageHeader title="A second pair of eyes" subtitle="People who can’t be here ask for a look at a card of yours. You can answer, or somebody passing your booth stops and looks." />
-      {all_off && <Notice className="mb-6">Nobody can ask for a look at your cards at this show.</Notice>}
+      {all_off && <Notice className="mb-6">Nobody can ask for a look at your cards at this show, and no visitor is sent to your slabs to compare.</Notice>}
       {requests.length === 0 ? !all_off && <EmptyState title="Nobody is asking right now">It shows on your case page when somebody does.</EmptyState> : (
         <ul className="space-y-3">
           {requests.map((r) => (
@@ -58,7 +58,7 @@ export default async function CaseEyesPage({ params }: RouteProps<"slug">) {
         </section>
       )}
       <ActionForm action={caseEyesAction.bind(null, show.id, all_off)} className="mt-8 border-t border-line pt-4">
-        <p className="mb-3 text-muted">{all_off ? "People can still message you and ask for a hold." : "Would you rather have no looks for people who are not here? Whoever is waiting is told, and can still message you."}</p>
+        <p className="mb-3 text-muted">{all_off ? "People can still message you and ask for a hold." : "Would you rather have no looks? Then nobody who isn’t here can ask, and ShowSwap sends no visitor to your table to hold their raw card next to one of your slabs. Whoever is waiting is told, and can still message you."}</p>
         <SubmitButton variant="secondary" pendingLabel="Saving…">{all_off ? "Allow looks at my cards" : "No looks at my cards at this show"}</SubmitButton>
       </ActionForm>
       <AutoRefresh everyMs={30_000} />

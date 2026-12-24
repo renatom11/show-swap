@@ -110,3 +110,4 @@ export {
   GUESS_CAPS, GUESS_DAYS, MAX_COVERED, answerTo, canCover, coverSlab, coveredCards, eyeOf, giveGuess, guessAtStop, guessDesk, guessTables, keepGuesses, slabsToGuess, sweepGuesses, tableToGuess, uncoverSlab,
   type CoveredSlab, type GuessInput, type GuessStop, type GuessTable, type ToGuess,
 } from "./guess";
+export { besideAt, besideKind, besidePicks, besideSubject, hasSlabs, subjectWords, type Beside, type BesideTable, type Pick, type Subject } from "./beside";

@@ -15,7 +15,7 @@ beforeEach(() => {
   freshDb();
   auth.user = null;
   casey = makeUser("Casey"); dee = makeUser("Dee");
-  const s = createShow(makeUser("Org").id, { name: "Hall", starts_on: todayIso() });
+  const s = createShow(makeUser("Org").id, { name: "Hall", starts_on: todayIso(), timezone: "UTC" });
   slug = s.slug; show = s.id;
   const v = (vendor = makeUser("V"));
   registerForShow(v.id, show, "A1");

@@ -1,15 +1,28 @@
 // Test helpers (not used by the app).
+import Database from "better-sqlite3";
 import { getDb, resetDb } from "@/lib/db";
 import { checkDurableLimits } from "@/lib/db/limits";
 import type { ImportedCard } from "@/lib/importers/types";
 import type { User } from "@/lib/types";
 import { createUser, getUser } from "./accounts";
 
+/**
+ * The columns that fill in the time themselves ask SQLite, which goes by the clock of the machine. A test that sets a clock of its own (vi.useFakeTimers)
+ * then had rows from another day than the rest, and passed or failed by the hour it was run at. Here SQLite's "now" is the test's.
+ */
+function oneClock(db: Database.Database): void {
+  const plain = new Database(":memory:");
+  db.function("strftime", { varargs: true }, (...args: unknown[]) => {
+    const [format, ...rest] = args.map((a) => (a === "now" ? new Date().toISOString() : a));
+    return plain.prepare(`SELECT strftime(${[format, ...rest].map(() => "?").join()})`).pluck().get(format, ...rest);
+  });
+}
 /** Fresh in-memory database that also refuses what Cloudflare's SQLite would. Call in beforeEach. */
 export function freshDb(): void {
   process.env.SHOWSWAP_DB = ":memory:";
   resetDb();
   const db = getDb();
+  oneClock(db);
   const prepare = db.prepare.bind(db), checked = new WeakSet<object>();
   db.prepare = ((sql: string) => {
     const statement = prepare(sql) as unknown as Record<"all" | "get" | "run", (...args: unknown[]) => unknown>;

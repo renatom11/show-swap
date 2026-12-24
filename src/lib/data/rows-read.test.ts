@@ -1,7 +1,7 @@
 // What one new card costs a show with many: the free plan of Cloudflare counts every row that is read. Over a stand-in for its storage,
 // where a restart is a new wrapper over the same file.
 import Database from "better-sqlite3";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getDb, resetDb } from "@/lib/db";
 import { durableDb } from "@/lib/db/durable";
 import { setUpDb, type Db } from "@/lib/db/setup";
@@ -35,6 +35,7 @@ function readCases(): { cases: number[]; all: string[] } {
 
 let show: Show, vendors: User[], home: number;
 beforeEach(() => {
+  vi.useFakeTimers({ now: new Date("2036-06-20T17:00:00Z"), toFake: ["Date"] }); // before the show
   resetDb();
   raw = new Database(":memory:");
   raw.pragma("foreign_keys = ON");
@@ -52,7 +53,7 @@ beforeEach(() => {
   getShowBySlug(show.slug); searchShow(show.id, { q: "ann card 7" });
   asked = [];
 });
-afterEach(() => { g.__showswapDb = undefined; raw.close(); });
+afterEach(() => { g.__showswapDb = undefined; raw.close(); vi.useRealTimers(); });
 
 describe("one more card at a show", () => {
   it("is counted from its own case, without going through the others", () => {

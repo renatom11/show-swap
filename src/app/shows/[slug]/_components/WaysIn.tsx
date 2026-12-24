@@ -37,6 +37,8 @@ export interface WaysInput {
   away?: number;
   /** Tables with a slab whose label is covered. */
   guess?: number;
+  /** There are slabs here to hold a raw card next to, and the doors are open. */
+  beside?: boolean;
   /** What lies on the tables. Left out: enough for everything. */
   floor?: Floor;
   /** Not signed in: a table starts with the short form, not with the page to sign in. */
@@ -45,7 +47,7 @@ export interface WaysInput {
 
 const answers = (n: number) => `${n} ${n === 1 ? "needs" : "need"} your answer`;
 
-export function waysIn({ base, slug, phase, closed, has, hasTaste, called, left, lots, registered, night, copies, selling, hunt, away, guess, floor, guest }: WaysInput): Way[] {
+export function waysIn({ base, slug, phase, closed, has, hasTaste, called, left, lots, registered, night, copies, selling, hunt, away, guess, beside, floor, guest }: WaysInput): Way[] {
   const ways: Way[] = [], can = (what: Feature) => !floor || works(what, floor);
   // On the evening of the last day nobody can walk to a table any more, though the show is not in the past until midnight.
   const open = phase !== "past" && closed !== "over";
@@ -59,6 +61,7 @@ export function waysIn({ base, slug, phase, closed, has, hasTaste, called, left,
   }
   if (lots) ways.push({ group: "find", title: "Share a lot", note: has.splits ? answers(has.splits) : "Want only a few cards of a lot? Buy it with others", href: `${base}/lots`, icon: LotIcon, mine: has.splits > 0 });
   if (copies) ways.push({ group: "find", title: "The best copy", note: `You have looked at ${plural(copies.count, "copy", "copies")}`, href: `${base}/cards/${copies.id}/copies`, icon: CardsIcon });
+  if (beside) ways.push({ group: "find", title: "Next to one in a slab", note: "A raw card in your hand? Hold it beside a graded one before you decide", href: `${base}/beside`, icon: CardsIcon });
   if (away) ways.push({ group: "find", title: "The ones that got away", note: `${plural(away, "card")} you came close to`, href: `${base}/got-away`, icon: CardsIcon, mine: true });
   // ---- Sell or trade mine ----
   if (open && (selling || can("sell"))) ways.push({ group: "trade", title: "Sell my cards", note: selling ? `The tables for the ${plural(selling, "entry", "entries")} on your list` : "Know your cards, or found a box of them? The tables to go to", href: `${base}/sell`, icon: CartIcon, mine: Boolean(selling), outside: selling ? undefined : "Found a box of cards?" });

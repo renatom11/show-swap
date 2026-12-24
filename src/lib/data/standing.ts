@@ -6,7 +6,7 @@
 // blocked me, are paused or have left: nobody is told that somebody blocked them.
 //
 // Only getDb and the errors are imported, so that every other file can use this one.
-import { getDb } from "@/lib/db";
+import { getDb, kept } from "@/lib/db";
 import { nowIso } from "@/lib/format";
 import { NotFoundError, ValidationError } from "./errors";
 
@@ -59,9 +59,7 @@ export function assertReach(userId: number, otherId: number): void {
 
 /** Everybody who is not matched with this person: paused, gone, or blocked by one of the two. For lists that name nobody. */
 export function closedTo(userId: number): Set<number> {
-  const rows = getDb()
-    .prepare("SELECT user_id AS id FROM accounts_off UNION SELECT blocked_id FROM blocks WHERE blocker_id = ? UNION SELECT blocker_id FROM blocks WHERE blocked_id = ?")
-    .all(userId, userId) as { id: number }[];
+  const rows = kept<{ id: number }>("SELECT user_id AS id FROM accounts_off UNION SELECT blocked_id FROM blocks WHERE blocker_id = ? UNION SELECT blocker_id FROM blocks WHERE blocked_id = ?", userId, userId);
   return new Set(rows.map((r) => r.id));
 }
 /** Is there anybody in this group who cannot deal with another of them? For loops and splits, where strangers are brought together. */

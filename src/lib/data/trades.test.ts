@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getDb } from "@/lib/db";
 import type { Card, CaseEntry, Intent, Show, User } from "@/lib/types";
 import {
@@ -17,6 +17,7 @@ const ids: Record<string, number> = {};
 const entry = (name: string) => getCaseEntry(ids[name]) as CaseEntry;
 
 beforeEach(() => {
+  vi.useFakeTimers({ now: new Date("2029-12-20T17:00:00Z"), toFake: ["Date"] }); // three weeks before the show
   freshDb();
   vendor = makeUser("Vintage Vault");
   fan = makeUser("Casey");
@@ -32,6 +33,8 @@ beforeEach(() => {
 });
 
 const propose = (give = [typhlosion.id], get = [ids.Lugia]) => proposeTrade(fan.id, { attendeeCards: give, vendorCards: get, note: "Both are clean" });
+
+afterEach(() => vi.useRealTimers());
 
 describe("proposing", () => {
   it("lands in the conversation about the card, as an unread message with a readable preview", () => {

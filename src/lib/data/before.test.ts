@@ -1,5 +1,5 @@
 // "Before the doors": when it is, what it is made of, and what it must not say about anybody.
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getDb } from "@/lib/db";
 import { MAX_TABLES } from "@/lib/before/round";
 import type { ShowInput } from "./shows";
@@ -38,12 +38,16 @@ function customers(n: number, card: number, from = 0): User[] {
   });
 }
 
+/** Three weeks before the show: everybody signs up and asks for cards then. */
 beforeEach(() => {
+  vi.useFakeTimers({ now: new Date("2026-12-26T17:00:00Z"), toFake: ["Date"] });
   freshDb();
   [org, me, them] = ["Org", "Me", "Them"].map((n) => makeUser(n));
   show = make();
   registerForShow(me.id, show, "A1"); registerForShow(them.id, show, "B1");
 });
+
+afterEach(() => vi.useRealTimers());
 
 describe("when it is", () => {
   it("runs from the evening before to the doors, and from five on every other morning, on the show's clock", () => {

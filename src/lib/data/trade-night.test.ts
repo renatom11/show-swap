@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getDb } from "@/lib/db";
 import type { Show, User } from "@/lib/types";
 import { instantOf } from "@/lib/trade-night/clock";
@@ -24,12 +24,16 @@ const join = (u: User, min = -10, over: object = {}) => joinNight(u.id, show.id,
 const mates = (u: User, min: number) => me(u, min).mates.map((m) => m.name).sort();
 
 beforeEach(() => {
+  // The morning of that day. A few rules ask the clock and not the test, and by the real one the show would be over some day.
+  vi.useFakeTimers({ now: instantOf({ timezone: "America/New_York" }, DAY, 9 * 60), toFake: ["Date"] });
   freshDb();
   organizer = makeUser("Olive");
   show = createShow(organizer.id, { name: "Spring Show", starts_on: DAY, ends_on: "2027-03-07" });
   t0 = instantOf(show, DAY, INPUT.starts);
   setNight(organizer.id, show.id, INPUT, at(-600));
 });
+
+afterEach(() => vi.useRealTimers());
 
 describe("setting it up", () => {
   it("is the organizer's, and says what does not fit", () => {

@@ -1,5 +1,5 @@
 // When a show's doors open and close. Optional: everything that uses these times has to do without them too.
-import { getDb } from "@/lib/db";
+import { getDb, kept } from "@/lib/db";
 import { showPhase, showToday, type Clock } from "@/lib/format";
 import { MAX_HOUR_DAYS, NO_HOURS, type DayHours } from "@/lib/hours";
 import type { Show } from "@/lib/types";
@@ -16,14 +16,16 @@ const dayNumber = (show: Pick<Show, "starts_on">, day: string) => Math.round((Da
 /** How many days the show runs. */
 export const showLength = (show: Pick<Show, "starts_on" | "ends_on">) => dayNumber(show, show.ends_on) + 1;
 
+const hoursOf = (showId: number) => kept<HoursRow>("SELECT day_no, opens, closes, demo FROM show_hours WHERE show_id = ?", showId);
 /** What is entered for a day. `demo`: 1 the show that is always on, 2 the one whose hour before the doors can be looked at early (./before-state). */
 export function rowOn(show: Dated, day: string): HoursRow | undefined {
-  return getDb().prepare("SELECT day_no, opens, closes, demo FROM show_hours WHERE show_id = ? AND day_no = ?").get(show.id, dayNumber(show, day)) as HoursRow | undefined;
+  const no = dayNumber(show, day);
+  return hoursOf(show.id).find((r) => r.day_no === no);
 }
 
 /** What the organizer entered, one entry per day of the show. */
 export function getShowHours(show: Dated): DayHours[] {
-  const rows = getDb().prepare("SELECT day_no, opens, closes, demo FROM show_hours WHERE show_id = ?").all(show.id) as HoursRow[];
+  const rows = hoursOf(show.id);
   return Array.from({ length: Math.min(showLength(show), MAX_HOUR_DAYS) }, (_, i) => {
     const r = rows.find((x) => x.day_no === i);
     return r ? { opens: r.opens, closes: r.closes } : NO_HOURS;

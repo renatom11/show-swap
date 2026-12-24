@@ -68,7 +68,7 @@ export default async function AtYourTablePage({ params, searchParams }: RoutePro
         <ActionForm action={quietAction.bind(null, show.id, !quiet)}>
           <SubmitButton variant="secondary" pendingLabel="Saving…">{quiet ? "Tell visitors when they have a card I want" : "Don’t tell visitors at this show"}</SubmitButton>
         </ActionForm>
-        <p className="mt-3"><Link href={`${home}/eyes`} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">Second looks for people who aren’t here</Link></p>
+        <p className="mt-3"><Link href={`${home}/eyes`} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">Who may ask for a look at my cards</Link></p>
       </details>
     </div>
   );

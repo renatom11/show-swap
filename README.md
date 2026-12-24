@@ -33,6 +33,9 @@ npm run typecheck
 npm run build
 ```
 
+Tests run at any hour and on any date. One that names a date sets the clock too (`vi.useFakeTimers({ now, toFake: ["Date"] })`); `freshDb()` lets the
+times that SQLite fills in follow it.
+
 To put a shareable demo on Cloudflare, see [DEPLOY.md](DEPLOY.md).
 
 ### A show day in two minutes
@@ -569,6 +572,18 @@ A visitor scans the code beside it, looks at the real card, taps a grade, and he
 - **Rows.** `show_vendors.covers` says which (no page reads a row more for it), `guess_tables` has how many people said what, one row for a table, no names, gone a week after the show. `grade_eyes` is one person's list. A guess writes two rows at most. Signed out, and in the demo's shared accounts, the list is a cookie (`src/app/_lib/eye.ts`) that moves into the account at sign-up. `GUESS_CAPS` ends counting for a script; it still gets its answer.
 - **Your eye** (`src/lib/guess/eye.ts`): from five slabs, and a lean only when chance would rarely give it. A 10 can't be guessed too high, so it does not count towards "too low". How others guessed shows from three others on. No ranking of people or tables.
 - Without signal the guess waits on the phone (`src/components/guess/box.ts`) and says that the answer is not there.
+
+## Next to one in a slab
+
+The hall as a reference library: `/shows/<slug>/beside` names up to three tables that have the card in somebody's hand, or one of its set, in a
+grading company's slab, what to ask there, and three to five things to look at with both side by side. From a raw card in My cards
+(`?card=`, its owner only), or from "Find cards" by typing it. Only while the doors are open. The page has no script of its own and writes nothing.
+
+- **Which slab** (`src/lib/beside/match.ts`): the same printing, then the same set and finish, then the same set, each with what it is good for. Never another print run, language, reprint or later release (`AGAIN`); when a run or a year is not written, it says to check that first.
+- **Which table** (`src/lib/data/beside.ts`): lying open, plain grade, not on hold, personal, or covered for "Guess the grade"; not a table that is away. Equally good tables are shared out by a number, or by the way from where the walk knows somebody stands. **A vendor opts out where they already do**: "No looks at my cards" (`/my-shows/<slug>/eyes`) covers this too.
+- **It gives no verdict** and says so. Not offered on a vendor's card, in a case, a trade or a message, where it would read as a doubt about somebody (`src/app/beside.test.ts` keeps it so). No grade, number or value is shown. The tap after the look is only the `#` of the address.
+- Not in the saved copy: that does not know who is away or said no, so without signal nobody is sent anywhere. A page that is open stays.
+- **For somebody who knows cards to check** (`src/lib/beside/checks.ts`, `ONE_RUN`, `AGAIN`): the shadow beside the picture frame tells print runs of Base Set apart; which early sets had a 1st Edition; cards of one early set share their bottom line of small print; the green dot on the back of Magic cards is worth a loupe; Yu-Gi-Oh! cards have a small foil mark at the bottom right; colours differ between genuine print runs.
 
 ## Lay out my case
 
