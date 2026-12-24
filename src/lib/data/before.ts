@@ -30,6 +30,7 @@ import type { Listed } from "./sheets";
 import { getShow } from "./shows";
 import { FEWEST_PEOPLE, counted, enough } from "./small-groups";
 import { assertActive, closedTo, pauseOf } from "./standing";
+import { putOutPlaces } from "./put-out";
 import { Hall, saysWhy } from "./trade-up";
 import { atShow, cleanIds } from "./util";
 import { getRegistration } from "./vendors";
@@ -301,8 +302,6 @@ export function beforeNote(show: Show, at: Clock = new Date()): { until: number;
 }
 /** Somebody with a table bought this card there, and it is not in their case yet: that show. */
 export function caseForArrival(userId: number, cardId: number, at: Clock = new Date()): Pick<Show, "id" | "name"> | null {
-  const row = getDb().prepare("SELECT h.show_id AS id FROM handovers h WHERE h.new_card_id = ? AND h.to_id = ? ORDER BY h.id DESC LIMIT 1").get(cardId, userId) as { id: number | null } | undefined;
-  const show = row?.id ? getShow(row.id) : undefined, reg = show && getRegistration(userId, show.id);
-  if (!show || !reg || showPhase(show, at) === "past" || getDb().prepare("SELECT 1 FROM show_cards WHERE show_vendor_id = ? AND card_id = ?").get(reg.id, cardId)) return null;
-  return { id: show.id, name: show.name };
+  const place = putOutPlaces(userId, [cardId], [], at).cards.get(cardId);
+  return place && !place.out ? { id: place.show_id, name: place.show_name } : null;
 }

@@ -38,7 +38,7 @@ export type Fact =
   | { kind: "deal"; trade: number; cards: number[]; give: string; get: string; at: Place; eta: string; window: TimeWindow | null; more: number }
   | { kind: "meet"; of: "loop" | "lot"; id: number; card: number; at: Place; who: string; what: string; minute: number; href: string; more: number }
   | { kind: "called"; card: number; name: string; at: Place; tie: Tie; want: string; only: boolean; more: number }
-  | { kind: "fresh"; card: number; name: string; at: Place; tie: Tie; minutes: number; more: number }
+  | { kind: "fresh"; card: number; name: string; at: Place; tie: Tie; minutes: number; more: number; /** They were at this booth before it came: when, and how many cards are new there since. */ back?: { when: string; cards: number } }
   | { kind: "brought"; card: number; name: string; at: Place; more: number }
   | { kind: "look"; request: number; name: string; at: Place; left: number }
   | { kind: "table"; at: Place; left: number }
@@ -183,8 +183,13 @@ export function put(f: Fact, m: Moment): Said {
     case "fresh":
       return {
         ...here(f.card, f.at), key: `fresh:${f.card}`, loss: 0.65, sure: 0.8, care: CARE[f.tie], idle: 0.6, action: "See the card",
-        text: `${at(f.at)}, put out the ${f.name} ${OF_LIST[f.tie]} ${minutes(f.minutes)} ago.${away(f.at, m)}${rest(f.more)}`,
-        short: `Just put out at ${spot(f.at)}: the ${f.name} ${OF_LIST[f.tie]}`,
+        ...(f.back ? {
+          text: `Since you were at ${at(f.at)}, ${f.back.when}: ${f.back.cards > 1 ? `${count(f.back.cards, "new card")}, and one of them is ` : ""}the ${f.name} ${OF_LIST[f.tie]}${f.back.cards > 1 ? "" : " is new there"}.${away(f.at, m)}${rest(f.more)}`,
+          short: `New at ${spot(f.at)} since you were there: the ${f.name} ${OF_LIST[f.tie]}`,
+        } : {
+          text: `${at(f.at)}, put out the ${f.name} ${OF_LIST[f.tie]} ${minutes(f.minutes)} ago.${away(f.at, m)}${rest(f.more)}`,
+          short: `Just put out at ${spot(f.at)}: the ${f.name} ${OF_LIST[f.tie]}`,
+        }),
       };
     case "brought":
       return {

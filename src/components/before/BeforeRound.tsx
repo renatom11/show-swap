@@ -145,7 +145,7 @@ export function BeforeRound({ slug, view: fresh, served, send }: { slug: string;
       )}
       <details className="mt-6">
         <summary className={`flex min-h-11 w-fit items-center ${LINK}`}>Bought or swapped one?</summary>
-        <p className="max-w-2xl leading-relaxed">They tap Sold on the card and show you its code. Scan it with your camera, tap Add it to my cards, then Put it in my case. The card brings its story along, and people can find it at your table when the doors open.</p>
+        <p className="max-w-2xl leading-relaxed">They tap Sold on the card and show you its code. Scan it with your camera, tap Add it to my cards, then On the floor, under Put it out. The card brings its story along, and people can find it at your table when the doors open.</p>
       </details>
     </div>
   );

@@ -14,7 +14,8 @@ import { caseValuesAndDays } from "./market";
 import { openCases } from "./sheets";
 import { getShowBySlug, listShows } from "./shows";
 import { huntOnWalk } from "./hunt";
-import { getWalk } from "./walk";
+import { whyBack } from "@/lib/fresh/words";
+import { forThem, getWalk } from "./walk";
 
 /** A show is worth keeping from this many days before it opens: people look at home, on Wi-Fi. */
 export const POCKET_DAYS_AHEAD = 7;
@@ -135,6 +136,7 @@ export function pocketMine(userId: number, slug: string, at: Clock = new Date())
       number: s.number, show_vendor_id: s.show_vendor_id, vendor_name: s.vendor_name, booth: s.booth, directions: s.directions,
       path: s.path.map((c): [number, number] => [c.x, c.y]),
       items: s.items.map((i) => ({ show_card_id: i.cards[0]?.show_card_id ?? null, title: i.title, ask: i.ask, eta: i.eta })),
+      ...(s.since && { back: whyBack(s.since, forThem(s, s.since).map((c) => c.name)) }),
     })),
     bring: walk.bring.map(({ name, vendor_name, booth }) => ({ name, vendor_name, booth })),
     holds: holds.map((h) => ({ ...h, confirmed: Boolean(h.confirmed) })),

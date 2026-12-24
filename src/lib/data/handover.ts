@@ -16,6 +16,7 @@ import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { HANDED, isHandedOver } from "./handed";
 import { notify, rowKey } from "./notifications";
 import { PRIVATE_OWNER, namedInPassports, returnPassport, sendPassport, type Move } from "./passport";
+import { putOutPlaces, type PutOutPlace } from "./put-out";
 import { myBuiltSets } from "./sets";
 import { applyShowCardStatus, goneFromOwnCases, indexCard, tx } from "./util";
 import { deleteWant } from "./wants";
@@ -297,6 +298,8 @@ export interface DealCard {
   name: string;
   /** Where it is in their collection. Null: not added yet. */
   card_id: number | null;
+  /** Their own table, when they have one at the show it happened at. */
+  place: PutOutPlace | null;
 }
 interface DealRow {
   deal: string; ref: number; kind: DealCard["kind"]; from_id: number; to_id: number; card_id: number; show_card_id: number | null; show_id: number | null; at: string;
@@ -373,16 +376,21 @@ const goneByNow = (r: { card: Card; taken: HandoverRow | undefined }) => r.taken
 
 /** For the reservation, trade and loop pages: cards to add with one tap, and cards added already. Newest deal first. */
 export function dealCards(userId: number, at: Clock = new Date()): DealCard[] {
-  return deals(userId, at).flatMap((r): DealCard[] => {
+  const shows = new Map<string, number | null>();
+  const all = deals(userId, at).flatMap((r): DealCard[] => {
+    shows.set(r.deal, r.show_id);
     // Added and given back or deleted since: not offered again.
     if (r.taken && (r.taken.status !== "done" || r.taken.new_card_id === null)) return [];
     if (goneByNow(r)) {
       const mine = getDb().prepare("SELECT new_card_id AS id FROM handovers WHERE card_id = ? AND status = 'done' AND to_id = ? AND new_card_id IS NOT NULL").get(r.card.id, userId) as { id: number } | undefined;
       if (!mine) return [];
-      return [{ deal: r.deal, ref: r.ref, kind: r.kind, title: cardTitle(r.card), name: r.card.name, card_id: mine.id }];
+      return [{ deal: r.deal, ref: r.ref, kind: r.kind, title: cardTitle(r.card), name: r.card.name, card_id: mine.id, place: null }];
     }
-    return [{ deal: r.deal, ref: r.ref, kind: r.kind, title: cardTitle(r.card), name: r.card.name, card_id: r.taken?.new_card_id ?? null }];
+    return [{ deal: r.deal, ref: r.ref, kind: r.kind, title: cardTitle(r.card), name: r.card.name, card_id: r.taken?.new_card_id ?? null, place: null }];
   });
+  const places = putOutPlaces(userId, all.flatMap((d) => d.card_id ?? []), all.flatMap((d) => (d.card_id === null ? [{ deal: d.deal, show_id: shows.get(d.deal)! }] : [])), at);
+  for (const d of all) d.place = (d.card_id === null ? places.deals.get(d.deal) : places.cards.get(d.card_id)) ?? null;
+  return all;
 }
 
 /** Receiver only: "Add Gengar to my cards". Tapping it twice gives the same card. */

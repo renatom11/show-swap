@@ -50,6 +50,7 @@ import { comeToSell } from "./selling";
 import { huntTogether, rollHunt } from "./together";
 import { tradeUp } from "./trade-up";
 import { beforeTheDoors } from "./before";
+import { cameInToday } from "./fresh";
 import { gotAwayThere } from "./got-away";
 import { invited } from "./invited";
 import { twoBinders } from "./binders";
@@ -1107,6 +1108,7 @@ const PIECES: Piece[] = [
   { key: "got-away", add: gotAwayThere },
   { key: "invited", add: invited },
   { key: "two-binders", add: twoBinders },
+  { key: "came-in", add: cameInToday },
 ];
 
 const remember = (key: string) => getDb().prepare("INSERT OR IGNORE INTO demo_pieces (key, at) VALUES (?, ?)").run(key, new Date().toISOString());

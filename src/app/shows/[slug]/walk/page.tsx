@@ -21,8 +21,9 @@ import { WarmUpInvite } from "@/components/taste/WarmUpInvite";
 import { tasteFor } from "@/app/_lib/taste";
 import { Button, EmptyState, Notice, Panel, SubmitButton } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
-import { canWarmUp, copyCount, crowdOn, eyesForWalk, getCaseEntry, getShow, getShowBySlug, getWalk, huntOnWalk, type HuntOnWalk, type Walk, type WalkEyes, type WalkItem, type WalkStop } from "@/lib/data";
+import { canWarmUp, copyCount, crowdOn, forThem, eyesForWalk, getCaseEntry, getShow, getShowBySlug, getWalk, huntOnWalk, type HuntOnWalk, type Walk, type WalkEyes, type WalkItem, type WalkStop } from "@/lib/data";
 import { showPhase } from "@/lib/format";
+import { newSince, whyBack } from "@/lib/fresh/words";
 import type { Show } from "@/lib/types";
 import { dismissGoneAction, restartWalkAction, walkStopAction } from "./actions";
 import { RememberWalk, ScrollToStop } from "./RememberWalk";
@@ -40,6 +41,7 @@ const LISTED = 6;
 /** The same for the cards of friends, which have buttons. */
 const FOR_FRIENDS = 2;
 const link = "font-bold underline decoration-2 underline-offset-4";
+const back = (s: WalkStop) => s.since && whyBack(s.since, forThem(s, s.since).map((c) => c.name));
 
 export default async function WalkPage({ params }: Props) {
   const show = getShowBySlug((await params).slug);
@@ -243,6 +245,7 @@ function CurrentStop({ stop, show, live, canSkip, eyes, away }: { stop: WalkStop
       </div>
       {away}
       {stop.timing && <p className={cx("px-4 py-2.5 font-bold md:px-5", stop.due ? "bg-reserved-bg text-reserved-fg" : "bg-sunken")}>{stop.timing}</p>}
+      {stop.since && <p className="bg-sunken px-4 py-2.5 font-bold wrap-anywhere md:px-5">{back(stop)}</p>}
       {bring.length > 0 && <p className="bg-trade-bg px-4 py-2.5 font-bold text-trade-fg md:px-5">Have ready: {bring.join(", ")}</p>}
       {eyes && eyesFirst && <EyesOnStop eyes={eyes} className="border-b border-line bg-sunken px-4 py-3 md:px-5" />}
       <div className="p-4 md:p-5">
@@ -324,6 +327,7 @@ function Later({ stops, more, base }: { stops: WalkStop[]; more: number; base: s
                 {s.items.length > 3 && <li className="text-muted">and {s.items.length - 3} more</li>}
               </ul>
               {s.timing && <p className="mt-1 text-sm font-bold">{s.timing}</p>}
+              {s.since && <p className="mt-1 text-sm font-bold wrap-anywhere">{back(s)}</p>}
               {!s.on_map && s.directions.map((d) => <p key={d} className="mt-1 text-sm text-muted">{d}</p>)}
             </div>
           </li>
@@ -375,6 +379,7 @@ function Rest({ walk, show, live }: { walk: Walk; show: Show; live: boolean }) {
                 <div className="min-w-0 flex-1">
                   <p className="flex flex-wrap items-center gap-x-2 gap-y-1"><BoothTag booth={d.booth} /><span className="min-w-0 font-bold wrap-anywhere">{d.vendor_name}</span></p>
                   <p className="mt-1 line-clamp-2 text-sm text-muted wrap-anywhere">{d.cards.join(", ")}</p>
+                  {d.since && <Link href={`/shows/${show.slug}/new#t${d.show_vendor_id}`} className={cx("inline-flex min-h-11 items-center", link)}>{newSince(d.since)}</Link>}
                 </div>
                 {live && (
                   <ActionForm action={walkStopAction.bind(null, show.id, d.show_vendor_id)} className="shrink-0">

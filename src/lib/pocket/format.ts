@@ -214,7 +214,7 @@ export function unpack(parts: Parts): PocketShow {
 
 export const MINE_VERSION = 1;
 export interface MineItem { show_card_id: number | null; title: string; ask: string; eta: string }
-export interface MineStop { number: number; show_vendor_id: number; vendor_name: string; booth: string; items: MineItem[]; directions: string[]; path: [number, number][] }
+export interface MineStop { number: number; show_vendor_id: number; vendor_name: string; booth: string; items: MineItem[]; directions: string[]; path: [number, number][]; /** Why they go back to a booth they have been at. */ back?: string }
 /** A person's walk and holds at one show. Private: it has its own address, its own cache and never goes near the public copy. */
 export interface PocketMine {
   v: typeof MINE_VERSION;

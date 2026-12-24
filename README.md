@@ -63,7 +63,7 @@ To put a shareable demo on Cloudflare, see [DEPLOY.md](DEPLOY.md).
 ## Words on the screen
 
 - A `reservation` in the code is a **hold** everywhere a person reads it. `off_site` is "Not at the show" for visitors and "Home" on a vendor's buttons
-- One word for one thing: **My table** (`/my-shows`, everything about having a table), **My case** (`/my-shows/<slug>`), **My walk**, **Sell my cards**, **Trade up**, **Two binders** (`binders`, two people at one table; never a "session" or a "match"), **Before the doors** (`before`, a vendor's round of other tables), **Your table in three minutes** (`quick`, the short way to a case), **Slips for tables** (`slips`), **What this hall is missing** (`edit/missing`; an organizer "invites" a vendor, who says "Sign me up" or "No thanks"), **Cards you may like** (`warm-up`), **Cards just to see** (stamps, `trail`), **Kids’ hunt** (`kids`), **Share a lot**, **Three-way trades** (`loops`), **Hunt together** (`together`; the people in it are "friends", never a "team" or a "party"), **The ones that got away** (`got-away`; a card there is "not marked sold", never "still there"), **missing cards** (never "holes"), **What visitors see**, **What people ask for**, **What I buy**. People at a show are visitors and vendors; nobody is "vending" or an "attendee"
+- One word for one thing: **My table** (`/my-shows`, everything about having a table), **My case** (`/my-shows/<slug>`), **My walk**, **Sell my cards**, **Trade up**, **Two binders** (`binders`, two people at one table; never a "session" or a "match"), **New on the tables** (`new`; a card is "put out", never "fresh" or "just dropped"), **Put it out** (one tap from a finished deal into one's own case), **Before the doors** (`before`, a vendor's round of other tables), **Your table in three minutes** (`quick`, the short way to a case), **Slips for tables** (`slips`), **What this hall is missing** (`edit/missing`; an organizer "invites" a vendor, who says "Sign me up" or "No thanks"), **Cards you may like** (`warm-up`), **Cards just to see** (stamps, `trail`), **Kids’ hunt** (`kids`), **Share a lot**, **Three-way trades** (`loops`), **Hunt together** (`together`; the people in it are "friends", never a "team" or a "party"), **The ones that got away** (`got-away`; a card there is "not marked sold", never "still there"), **missing cards** (never "holes"), **What visitors see**, **What people ask for**, **What I buy**. People at a show are visitors and vendors; nobody is "vending" or an "attendee"
 - Everything that is not the next step is in one folded list per page (`src/components/WayList.tsx`), grouped by what people want to do: "Find cards", "Sell or trade mine", "Around the hall", "At my table". Never by feature
 - A red mark is for something waiting: hold requests on "My table", unread messages on "Inbox", a plain dot on the bell. Numbers elsewhere are said in words or in grey
 - Links use `src/components/Link.tsx`, not `next/link`: it does not fetch ahead, which on pages drawn per person costs a request per row and saves nothing
@@ -130,6 +130,34 @@ Two to five friends at one show share the tables (`/shows/<slug>/together`). Who
 - **No alerts, no photos, no location.** A photo would have to be stored for other people to load, which is neither cheap nor private enough here.
 - A link that does not work says the same whether the group is full, over, closed, or has somebody in it the reader is apart from. Leaving, a block and a pause take out the person's row and answers. `sweepHunts` deletes groups two days after a show.
 - Without signal the saved walk (`src/lib/pocket`) has the friends' cards and the meeting point, with its age. Answers need signal.
+
+## New on the tables
+
+A table is not the same at 2 PM as at 10 AM. `/shows/<slug>/new` lists what vendors put out since the doors opened, and first what came in at
+the tables the visitor had been at already. The same news is on My walk (why a stop is back, or one line under a stop that is done), in "What
+now?" when it is on their list, and in one line of the show's list. No alert, no badge, no setting. Data: `src/lib/data/fresh.ts`.
+
+**Try it on the demo:** sign in as `fan@showswap.test` and open My walk or New on the tables. Then as `modern@showswap.test` tap "Trade done"
+on Trades: the card can go out on the table from there.
+
+- **What counts as new** is one rule (`src/lib/fresh/rule.ts`), from `show_cards.added_at` alone. The card was put in the case after the doors
+  opened that day (the organizer's hours, 9 AM without any, on the show's clock), and not while the table was being set up. Cards put in less
+  than 10 minutes apart are one load. A load is setting up when it is more than 12 cards and makes the case at least half as big again, when
+  it began less than 2 hours after the first card or after such a load, or when it began before the doors. A vendor who fills a case at 10:30
+  has nothing new; forty cards bought in one go for a table of three hundred are new
+- **Not new**: a card moved from the box to the floor, edited, or imported again. One that was taken out and put back keeps its time
+  (`case_out`, one row per case). A vendor who sets up slowly may have a real find missed: the rule prefers that to crying wolf
+- **Only what can be had**: sold, held, not for sale ("pc") and "Home" cards are left out, and so are tables that were taken down and people
+  who blocked each other
+- **When somebody was at a table** comes from what My day reads (`lastVisits` in `src/lib/data/day.ts`): done on the walk, a stamp, a card
+  picked up or handed over. Only that person ever sees it; no function there takes a vendor. A vendor is not told who walked past
+- **Never where a card came from**, not even that it came from somebody: it is "put out at 1:20 PM". No amounts
+- **Put it out**: a vendor who got a card at the show (scanned code, trade, loop, hold, Two binders) has "On the floor" and "Behind the case"
+  right there (`src/components/passport/PutOut.tsx`, `src/lib/data/put-out.ts`). Nothing goes out by itself. The people who want it hear
+  through their want list, as with any card that goes in a case
+- What it costs: the late cards of a case are part of its kept list (`src/lib/data/sheets.ts`). Visits are only looked up when something is new
+- Without signal the saved walk says why a stop is back. The list itself needs signal
+- The demo's doors move with the clock, and so does its news: one row in `db_state` (`src/lib/demo/fresh.ts`)
 
 ## Two binders
 

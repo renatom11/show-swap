@@ -6,7 +6,7 @@ import {
   HANDOVER_CODE_MS, HANDOVER_HOLD_MS, NotAllowedError, NotFoundError, TAKE_BACK_MS, ValidationError,
   acceptTrade, addCardsToCase, addCardsToList, arrival, bulkUpdateCase, cardJourney, claimDeal, claimWithCode, completeReservation, completeTrade, confirmReservation,
   countMyCards, createCard, createList, createShow, createWant, dealCards, deleteCard, finishWants, getCard, getCaseEntry, getList, getPassport, getStories, giveBack,
-  handoverDesk, haveItAgain, holdByCode, listLists, listMyCards, listNotifications, listWants, passportLine, proposeTrade, readHandover, readHolds, redeemHolds,
+  handoverDesk, haveItAgain, holdByCode, listLists, listMyCards, listNotifications, listWants, passportLine, proposeTrade, publicPassport, readHandover, readHolds, redeemHolds,
   registerForShow, removeFromCase, requestReservation, saveImport, setNamedInPassports, setStatus, setStory, stampCode, stampWithCode, takeBack, takeByCode,
   unavailableCollectionCards, updateCard,
 } from "@/lib/data";
@@ -581,4 +581,17 @@ describe("what it does for the buyer", () => {
     expect(getCard(old.id)).toMatchObject({ quantity: 1, notes: "mine" });
     expect(countMyCards(buyer.id)).toBe(2);
   });
+});
+
+it("says nothing to visitors about what changed hands at a show that is still on, until it is over", () => {
+  const got = hand();
+  const theirs = getPassport(got)!;
+  expect(theirs.pages.map((p) => p.kind)).toEqual(["show", "move"]);
+  expect(publicPassport(got)!.pages).toEqual([]);
+  // The new owner puts it out at the same show: visitors read of that table alone.
+  registerForShow(buyer.id, show.id, "Z9");
+  put(buyer, show, getCard(got)!);
+  expect(publicPassport(got)!.pages).toMatchObject([{ kind: "show", booth: "Z9" }]);
+  expect(publicPassport(got)!.moves).toBe(0);
+  expect(publicPassport(got, later(3 * 24 * 3600_000))!.pages.map((p) => p.kind)).toEqual(expect.arrayContaining(["show", "move"]));
 });

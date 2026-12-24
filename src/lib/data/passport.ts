@@ -97,6 +97,14 @@ function lastMove(cardId: number): Raw[] {
     .all(cardId) as Raw[];
 }
 
+/** Without the pages a card brought from a show that is not over: whose table it was on there before, and that it moved. */
+function withoutLive(pages: Raw[], at: Clock): Raw[] {
+  const shows = getDb().prepare("SELECT id, starts_on, ends_on, timezone FROM shows WHERE id IN (SELECT value FROM json_each(?))")
+    .all(JSON.stringify(pages.flatMap((p) => p.show_id ?? []))) as { id: number; starts_on: string; ends_on: string; timezone: string }[];
+  const on = new Set(shows.filter((s) => showPhase(s, at) !== "past").map((s) => s.id));
+  return pages.filter((p) => !on.has(p.show_id ?? 0));
+}
+
 const isSmall = (r: Raw, vendors: ReadonlyMap<number, number>) => {
   const n = vendors.get(r.show_id ?? 0) ?? r.vendors;
   return n >= 0 && n < SMALL_SHOW;
@@ -112,12 +120,19 @@ function smallShows(cardId: number): string {
 }
 const visitors = (cardId: number) => (getDb().prepare(`SELECT COUNT(*) AS n FROM (${VISITORS})`).get(cardId, smallShows(cardId), cardId) as { n: number }).n;
 
-/** Safe to show to anybody. Null for a card that is gone from ShowSwap, or an entry for several copies. */
-export function getPassport(cardId: number, at: Clock = new Date()): Passport | null {
+/**
+ * For whoever looks at a card in a case. While a show is on, what changed hands there is not said yet: "bought here an hour ago" would
+ * weigh on the vendor's side of the table, and in a small hall it tells who sold it. The owner reads the whole of it (getPassport).
+ */
+export const publicPassport = (cardId: number, at: Clock = new Date()): Passport | null => getPassport(cardId, at, true);
+
+/** Null for a card that is gone from ShowSwap, or an entry for several copies. Names nobody who did not ask to be named. */
+export function getPassport(cardId: number, at: Clock = new Date(), forVisitors = false): Passport | null {
   const card = cardRow(cardId);
   if (!card || card.quantity > 1) return null;
   const db = getDb();
-  const raw = inOrder([...inherited(cardId), ...shown(card, at), ...lastMove(cardId)]);
+  const before = [...inherited(cardId), ...lastMove(cardId)];
+  const raw = inOrder([...(forVisitors ? withoutLive(before, at) : before), ...shown(card, at)]);
   const ids = [...new Set(raw.flatMap((r) => [r.from_id, r.to_id]).filter((id): id is number => id !== null))];
   const named = new Map(
     (db.prepare("SELECT u.id AS id, u.name AS name FROM users u JOIN passport_names n ON n.user_id = u.id WHERE u.id IN (SELECT value FROM json_each(?))").all(JSON.stringify(ids)) as {

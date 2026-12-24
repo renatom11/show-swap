@@ -11,11 +11,12 @@ import { cx } from "@/components/cx";
 import { plural } from "@/components/format";
 import { ROUTES } from "@/components/routes";
 import { HallForm } from "@/components/shopping/HallForm";
+import { PutOut } from "@/components/passport/PutOut";
 import { QrCode } from "@/components/signs/QrCode";
 import { Button, EmptyState, Input, Notice, Panel, SubmitButton } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
 import { balanceWords } from "@/lib/binders/suggest";
-import { CODE_MINUTES, MAX_SHOWN, binderNews, getBinders, getShowBySlug, type BinderCard, type BinderView } from "@/lib/data";
+import { CODE_MINUTES, MAX_SHOWN, binderNews, getBinders, getShowBySlug, putOutPlaces, type BinderCard, type BinderView } from "@/lib/data";
 import { showPhase } from "@/lib/format";
 import { siteOrigin } from "@/lib/origin";
 import { answerAction, closeAction, joinAction, openAction, pickAction, swappedAction } from "./actions";
@@ -56,7 +57,7 @@ export default async function BindersPage({ params, searchParams }: Props) {
   else if (view.state === "code") body = <Showing view={view} showId={show.id} link={`${siteOrigin(await headers()) ?? ""}${here}?code=${view.code}`} />;
   else if (view.state === "asked") body = <Asked view={view} showId={show.id} />;
   else if (view.state === "open") body = <Swap view={view} showId={show.id} />;
-  else if (view.state === "done") body = <Done view={view} showId={show.id} />;
+  else if (view.state === "done") body = <Done view={view} showId={show.id} userId={user.id} />;
   else body = <Start showId={show.id} closed={view.closed} />;
   return (
     <div className="page-narrow">
@@ -230,7 +231,8 @@ function Side({ title, cards, showId, id }: { title: string; cards: BinderCard[]
   );
 }
 
-function Done({ view: { got, gave, other }, showId }: { view: Extract<BinderView, { state: "done" }>; showId: number }) {
+function Done({ view: { got, gave, other }, showId, userId }: { view: Extract<BinderView, { state: "done" }>; showId: number; userId: number }) {
+  const places = putOutPlaces(userId, got.flatMap((g) => g.card_id ?? [])).cards;
   return (
     <>
       <section className="felt mt-5 rounded-2xl p-5 md:p-6">
@@ -240,7 +242,17 @@ function Done({ view: { got, gave, other }, showId }: { view: Extract<BinderView
       {got.length > 0 && (
         <>
           <h2 className="type-title mt-6 mb-1 text-xl">New in your cards</h2>
-          <ul>{got.map((g, i) => <li key={i}>{g.card_id ? <Link href={`/cards/${g.card_id}`} className={cx(LINK, "wrap-anywhere")}>{g.title}</Link> : g.title}</li>)}</ul>
+          <ul className="space-y-3">
+            {got.map((g, i) => {
+              const place = g.card_id ? places.get(g.card_id) : undefined;
+              return (
+                <li key={i}>
+                  {g.card_id ? <Link href={`/cards/${g.card_id}`} className={cx(LINK, "wrap-anywhere")}>{g.title}</Link> : g.title}
+                  {place && <PutOut place={place} of={g.card_id!} name={g.title} lead="Put it out on your table" className="mt-1" />}
+                </li>
+              );
+            })}
+          </ul>
         </>
       )}
       {gave.length > 0 && (

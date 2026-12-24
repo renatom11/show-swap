@@ -8,7 +8,7 @@ import { Passport } from "@/components/passport/Passport";
 import { ROUTES } from "@/components/routes";
 import { Button, Notice, SubmitButton } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
-import { getPassport, noticesForCards, readHandover, sawMissing } from "@/lib/data";
+import { publicPassport, noticesForCards, readHandover, sawMissing } from "@/lib/data";
 import { takeCardAction } from "../actions";
 import { HandoverCodeForm } from "../HandoverCodeForm";
 import { KeepCards } from "../KeepCards";
@@ -35,7 +35,7 @@ export default async function TakeCardPage({ params }: Props) {
   if (r.state === "yours") redirect(`/cards/${r.card_id}/arrived`);
   const { entry, from } = r.offer;
   const next = `?next=${encodeURIComponent(`${ROUTES.handover}/${r.offer.code}`)}`;
-  const passport = getPassport(entry.id);
+  const passport = publicPassport(entry.id);
   const notice = noticesForCards(user?.id ?? 0, [entry.id]).get(entry.id);
   if (notice && user) sawMissing(user.id, [notice.id]);
   return (

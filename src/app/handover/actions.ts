@@ -2,12 +2,13 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { addUnlessMissing, noticeParam } from "@/app/_lib/missing";
 import { refreshPricesLater } from "@/app/_lib/prices";
 import { getCurrentUser } from "@/lib/auth";
 import {
-  claimDeal, finishWants, getCaseEntry, giveBack, handoverDesk, haveItAgain, holdByCode, readHandover, redeemHolds, setNamedInPassports, takeBack, takeByCode,
+  LOCATIONS, ValidationError, claimDeal, finishWants, getCaseEntry, giveBack, handoverDesk, haveItAgain, holdByCode, putOutPlaces, readHandover, redeemHolds, setNamedInPassports, takeBack, takeByCode,
 } from "@/lib/data";
-import { toId, type ActionResult, type FormState } from "../cards/_lib/options";
+import { oneOf, toId, type ActionResult, type FormState } from "../cards/_lib/options";
 import { SIGNED_OUT, failure, str } from "../cards/_lib/server";
 import { dropHolds, keepHold, waitingHolds } from "./holds";
 
@@ -83,6 +84,35 @@ export async function claimDealAction(deal: string, _prev: FormState, _form: For
   refreshPricesLater([id]);
   everywhere();
   redirect(`/cards/${id}/arrived`);
+}
+
+/**
+ * "Put it out": a card they got at a show where they have a table, or the card of a finished deal that they have not added yet. The place
+ * is worked out here again, and the page they are on then says that it is out.
+ */
+export async function putOutAction(of: number | string, _prev: FormState, form: FormData): Promise<FormState> {
+  const user = await getCurrentUser();
+  if (!user) return { error: SIGNED_OUT.message };
+  let notice = "";
+  try {
+    const location = oneOf(form.get("location"), LOCATIONS);
+    if (location !== "on_floor" && location !== "behind_case") throw new ValidationError("Pick where the card will be");
+    const id = typeof of === "string" ? claimDeal(user.id, of).card_id : toId(of) ?? 0;
+    if (typeof of === "string") {
+      refreshPricesLater([id]);
+      everywhere();
+    }
+    const place = putOutPlaces(user.id, [id]).cards.get(id);
+    if (!place) throw new ValidationError("You have no table at the show where you got this card, or that show is over");
+    const r = addUnlessMissing(user.id, place.show_id, [id], location);
+    if (r.skippedSold) throw new ValidationError("This card is marked as sold, so it did not go in your case");
+    if (r.notices.length) notice = `/my-shows/${place.slug}?added=0&skipped=0&sold=0${noticeParam(r)}`;
+    everywhere();
+  } catch (e) {
+    return { error: failure(e).message };
+  }
+  if (notice) redirect(notice);
+  return {};
 }
 
 export async function finishWantsAction(cardId: number, wantIds: number[], _prev: FormState, _form: FormData): Promise<FormState> {

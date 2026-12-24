@@ -5,11 +5,11 @@ import { finishWantsAction } from "@/app/handover/actions";
 import { CardFace } from "@/components/CardFace";
 import { cardGradeLine, cardSetLine, plural } from "@/components/format";
 import { Passport } from "@/components/passport/Passport";
+import { PutOut } from "@/components/passport/PutOut";
 import { ROUTES } from "@/components/routes";
 import { Button, SubmitButton } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { addCardsAction } from "@/app/my-shows/actions";
-import { arrival, caseForArrival, getCard, getPassport } from "@/lib/data";
+import { arrival, getCard, getPassport, putOutPlaces } from "@/lib/data";
 import { ActionForm } from "../../_components/ActionForm";
 import { toId, type RouteProps } from "../../_lib/options";
 
@@ -21,7 +21,7 @@ export default async function ArrivedPage({ params, searchParams }: RouteProps<"
   const card = getCard(toId(id) ?? 0);
   if (!card || card.owner_id !== user.id || card.quantity < 1) notFound();
   const { fills, wants, others } = arrival(user.id, card.id);
-  const passport = getPassport(card.id), table = caseForArrival(user.id, card.id);
+  const passport = getPassport(card.id), place = putOutPlaces(user.id, [card.id]).cards.get(card.id);
   return (
     <div className="page-narrow">
       <h1 className="type-display text-4xl">Now in your cards</h1>
@@ -32,12 +32,7 @@ export default async function ArrivedPage({ params, searchParams }: RouteProps<"
           <p className="mt-1 text-sm wrap-anywhere">{[cardGradeLine(card), cardSetLine(card)].filter(Boolean).join(" · ")}</p>
         </div>
       </div>
-      {table && (
-        <ActionForm action={addCardsAction.bind(null, table.id)} className="mt-5">
-          <input type="hidden" name="card" value={card.id} /><input type="hidden" name="location" value="on_floor" />
-          <SubmitButton size="lg" className="w-full" pendingLabel="Putting it in…">Put it in my case at {table.name}</SubmitButton>
-        </ActionForm>
-      )}
+      {place && <PutOut place={place} of={card.id} name={card.name} className="mt-5 rounded-xl border-2 border-ink bg-surface p-4" />}
       <div className="mt-5 space-y-3">
         {fills.map((f) => (
           <Link key={f.set_id} href={`${ROUTES.sets}/${f.set_id}`} className="block rounded-xl border-2 border-ink bg-surface p-4 hover:bg-sunken">
@@ -60,7 +55,7 @@ export default async function ArrivedPage({ params, searchParams }: RouteProps<"
       </div>
       {passport && <Passport passport={passport} className="mt-6" />}
       <div className="mt-6 flex flex-wrap gap-3">
-        <Button href={ROUTES.myCards} variant={table ? "secondary" : undefined}>My cards</Button>
+        <Button href={ROUTES.myCards} variant={place && !place.out ? "secondary" : undefined}>My cards</Button>
         <Button href={`/cards/${card.id}`} variant="secondary">Open this card</Button>
       </div>
     </div>

@@ -12,6 +12,7 @@ import { PASS_MINUTES, whatNow as rank, type Fact, type Level, type Moment, type
 import { calledCards, type CalledCard } from "./called";
 import { dayToShow } from "./day";
 import { READABLE } from "./eyes-settle";
+import { cameIn, type CameIn } from "./fresh";
 import { dealCards } from "./handover";
 import { doorsNow, getShowHours, opensOn, type Doors } from "./hours";
 import { holesHere } from "./set-room";
@@ -21,12 +22,10 @@ import { canWarmUp } from "./taste";
 import { countTrail } from "./trail";
 import { tx } from "./util";
 import { wantMatcher, type MatchableCard } from "./want-match";
-import { getWalk, minuteAt, type Walk, type WalkItem } from "./walk";
-import { firstPut } from "./sheets";
+import { forThem, getWalk, minuteAt, type Walk, type WalkItem } from "./walk";
 
-/** A card counts as just put out for this long, and only when the vendor's case had been filled well before. */
+/** A new card (./fresh) is news for this long, and at a table they had been at already until they go back. */
 const FRESH_MINUTES = 90;
-const SETTLED_MINUTES = 120;
 /** At 4 seconds a square and 4 steps to a square. */
 const STEPS_PER_MINUTE = 60;
 /** Stops of the walk that can be named: the next one, and what comes after "Not now". */
@@ -53,6 +52,8 @@ export interface WhatNow {
     exhibits: number; stamps: number;
     canWarmUp: boolean;
     map: boolean;
+    /** New on the tables: put out today, and since they were at a table, with the booth when that is one. */
+    fresh: { today: number; since: number; tables: number; at: string; /** Of those since they were there, how many are for them. */ mine: number };
     /** Where their day is, as a picture, once its doors have closed. "" when there is none. */
     day: string;
   };
@@ -192,23 +193,12 @@ function leftAtHome(userId: number, show: Show): Fact[] {
   return [...found.values()].slice(0, MAX_ASKS).map((c) => ({ kind: "ask", card: c.id, name: c.name, who: c.who }));
 }
 
-/** Which of these cards were put out a moment ago: card -> minutes. Not a case that is being filled. */
-function justOut(cards: readonly number[], now: number): Map<number, number> {
-  if (!cards.length) return new Map();
-  const rows = getDb()
-    .prepare("SELECT id, added_at, show_vendor_id AS at FROM show_cards WHERE id IN (SELECT value FROM json_each(?)) AND added_at > ?")
-    .all(JSON.stringify(cards), new Date(now - FRESH_MINUTES * 60_000).toISOString()) as { id: number; added_at: string; at: number }[];
-  const firsts = new Map([...new Set(rows.map((r) => r.at))].map((at) => [at, firstPut(at)]));
-  // An empty "first" is a card from before this was written down: older than any other.
-  return new Map(rows.filter((r) => !firsts.get(r.at) || Date.parse(r.added_at) - Date.parse(firsts.get(r.at)!) >= SETTLED_MINUTES * 60_000).map((r) => [r.id, Math.max(0, (now - Date.parse(r.added_at)) / 60_000)]));
-}
-
 /** The walk, as things to do: what is promised, what is on last call, what is new, and the next booths. */
-function fromWalk(walk: Walk, open: boolean, now: number, place: PlaceOf): Fact[] {
+function fromWalk(walk: Walk, open: boolean, now: number, place: PlaceOf, news: CameIn): Fact[] {
   const out: Fact[] = [];
   const ahead = walk.stops.filter((s) => !s.skipped);
   const looking = (i: WalkItem) => i.tie !== null && i.cards[0]?.status === "available";
-  const fresh = open ? justOut(ahead.flatMap((s) => s.items.filter(looking).map((i) => i.cards[0].show_card_id)), now) : new Map<number, number>();
+  const fresh = new Map(open ? news.fresh.map((f) => [f.card.id, Math.max(0, (now - f.at) / 60_000)]) : []);
   for (const [n, s] of ahead.entries()) {
     const at = place(s.show_vendor_id, s.vendor_name, s.booth);
     const more = s.items.length - 1;
@@ -227,7 +217,10 @@ function fromWalk(walk: Walk, open: boolean, now: number, place: PlaceOf): Fact[
           out.push({ ...base, kind: "hold", name: card.name, confirmed: i.reason === "held", eta: i.eta, window: i.window });
         }
       } else if (open && looking(i) && i.called) out.push({ ...base, kind: "called", name: card.name, tie: i.tie!, want: i.want, only: i.only });
-      else if (looking(i) && fresh.has(card.show_card_id)) out.push({ ...base, kind: "fresh", name: card.name, tie: i.tie!, minutes: fresh.get(card.show_card_id)! });
+      else if (looking(i) && fresh.has(card.show_card_id)) {
+        const minutes = fresh.get(card.show_card_id)!, back = s.since && forThem(s, s.since).includes(card) ? { when: s.since.when, cards: s.since.cards.length } : undefined;
+        if (back || minutes < FRESH_MINUTES) out.push({ ...base, kind: "fresh", name: card.name, tie: i.tie!, minutes, back });
+      }
     }
     if (n < STOPS) out.push({ kind: "stop", at, turn: n, names: s.items.slice(0, 2).map((i) => i.cards[0]?.name ?? i.title), more: Math.max(0, s.items.length - 2) });
   }
@@ -291,7 +284,7 @@ function afterwards(userId: number | null, show: Show, at: Clock, cards: number)
 export function whatNow(show: Show, userId: number | null, input: WhatNowInput = {}, at: Clock = new Date()): WhatNow {
   const phase = showPhase(show, at);
   const now = at instanceof Date ? at.getTime() : Date.parse(at);
-  const has: WhatNow["has"] = { booths: 0, stops: [], loops: 0, splits: 0, holes: 0, called: 0, exhibits: countTrail(show.id), stamps: 0, canWarmUp: false, map: false, day: "" };
+  const has: WhatNow["has"] = { booths: 0, stops: [], loops: 0, splits: 0, holes: 0, called: 0, exhibits: countTrail(show.id), stamps: 0, canWarmUp: false, map: false, fresh: { today: 0, since: 0, tables: 0, at: "", mine: 0 }, day: "" };
   const doors = input.doors !== undefined ? input.doors : doorsNow(show, at);
   const moment: Moment = { phase, now: phase === "live" ? minuteAt(show, at) : 0, left: doors?.state === "open" ? doors.left : null, here: "", base: `/shows/${show.slug}`, slug: show.slug };
   const passed = userId === null ? [] : (getDb().prepare("SELECT key, level, passed_at FROM what_now_passed WHERE user_id = ? AND show_id = ? AND passed_at > ?")
@@ -301,6 +294,8 @@ export function whatNow(show: Show, userId: number | null, input: WhatNowInput =
 
   if (phase === "past" || userId === null) has.map = getDb().prepare("SELECT 1 FROM show_maps WHERE show_id = ?").get(show.id) !== undefined;
   const today = phase === "live" ? showToday(show.timezone, at) : "";
+  const news = cameIn(show, userId, at, doors), back = [...news.since.values()];
+  has.fresh = { today: news.fresh.filter((f) => f.today).length, since: back.reduce((n, b) => n + b.cards.length, 0), tables: back.length, at: back.length === 1 ? (isNoBooth(back[0].booth) ? back[0].vendor_name : back[0].booth) : "", mine: 0 };
   const past = userId === null ? null : dayToShow(userId, show.id, at);
   if (past) has.day = `?${past.side === "table" ? "side=table&" : ""}day=${past.day || "all"}`;
   const look: Fact[] = past ? [{ kind: "day", ...past, when: phase === "past" ? "" : past.day === today ? "today" : new Date(`${past.day}T00:00:00Z`).toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" }) }] : [];
@@ -310,7 +305,8 @@ export function whatNow(show: Show, userId: number | null, input: WhatNowInput =
   // One line for somebody we know nothing about. With no cards to show them yet there is only the search box above it.
   if (userId === null) return done(start);
 
-  const walk = getWalk(userId, show.id, at, input.called ?? calledCards(show, at));
+  const walk = getWalk(userId, show.id, at, input.called ?? calledCards(show, at), news);
+  has.fresh.mine = walk.stops.reduce((n, s) => n + (s.since ? forThem(s, s.since).length : 0), 0);
   moment.here = walk.here;
   has.booths = walk.stops.length + walk.more;
   has.stops = walk.stops.map((s) => s.show_vendor_id);
@@ -331,7 +327,7 @@ export function whatNow(show: Show, userId: number | null, input: WhatNowInput =
   if (show.organizer_id === userId) facts.push(...forOrganizer(show, has.map));
   if (!closed) facts.push(...brought(userId, show, phase === "live", place));
   if (phase === "live" && !closed) {
-    facts.push(...fromWalk(walk, open, now, place));
+    facts.push(...fromWalk(walk, open, now, place, news));
     if (me.table) {
       const [expires, id, name, booth] = me.table;
       facts.push({ kind: "table", at: place(id, name, booth), left: minutesUntil(expires, now) });

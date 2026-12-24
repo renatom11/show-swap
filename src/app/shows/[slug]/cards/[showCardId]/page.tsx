@@ -27,7 +27,7 @@ import { SecondEyes } from "@/components/eyes/SecondEyes";
 import { FindBooth } from "@/components/floormap/FindBooth";
 import { getCurrentUser } from "@/lib/auth";
 import { refreshPricesLater } from "@/app/_lib/prices";
-import { breakAt, buyerPlace, calledIds, cardMarket, copyCount, getCase, getCaseEntry, getMyOpenReservation, getPassport, getStories, myOpenReports, getShowBySlug, getShowMap, getVendor, lotTag, marketValues, onTrail, openToTrade, walkOverview } from "@/lib/data";
+import { breakAt, buyerPlace, calledIds, cardMarket, copyCount, getCase, getCaseEntry, getMyOpenReservation, publicPassport, getStories, myOpenReports, getShowBySlug, getShowMap, getVendor, lotTag, marketValues, onTrail, openToTrade, walkOverview } from "@/lib/data";
 import { linkPreview } from "@/app/_lib/preview";
 import { pictureAlt } from "@/lib/data";
 import { cardTitle, nowIso, showPhase } from "@/lib/format";
@@ -94,7 +94,7 @@ export default async function CardPage({ params, searchParams }: PageProps<"/sho
   // Check the sources after the page has gone out. Values that are still fresh are skipped.
   refreshPricesLater([entry.id, ...others.map((e) => e.id)]);
   // A card at its first show has no story to tell yet.
-  const passport = getPassport(entry.id);
+  const passport = publicPassport(entry.id);
   const travelled = passport && (passport.shows > 1 || passport.moves > 0) ? passport : null;
   const called = calledIds(show);
   // A card in a lot is neither held nor traded on its own: one panel says so instead.

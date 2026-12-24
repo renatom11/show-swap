@@ -64,6 +64,26 @@ function ownShowCard(userId: number, showCardId: number): ShowCard {
   return sc;
 }
 
+/** When the cards that were taken out of this case had been put in. */
+function takenOut(showVendorId: number): Map<number, string> {
+  const row = getDb().prepare("SELECT cards FROM case_out WHERE show_vendor_id = ?").get(showVendorId) as { cards: string } | undefined;
+  return new Map(row ? (JSON.parse(row.cards) as [number, string][]) : []);
+}
+const MOST_OUT = 2000;
+/** These are about to go from their case, and may be back in a minute: that does not make them new (src/lib/fresh/rule.ts). */
+function noteTakenOut(showCardIds: readonly number[]): void {
+  const db = getDb(), by = new Map<number, Map<number, string>>();
+  const rows = db.prepare("SELECT show_vendor_id AS reg, card_id, added_at FROM show_cards WHERE id IN (SELECT value FROM json_each(?))").all(JSON.stringify(showCardIds)) as { reg: number; card_id: number; added_at: string }[];
+  for (const r of rows) {
+    if (!by.has(r.reg)) by.set(r.reg, takenOut(r.reg));
+    const out = by.get(r.reg)!;
+    out.delete(r.card_id); // to the end: the longest gone make room
+    out.set(r.card_id, r.added_at);
+  }
+  const put = db.prepare("INSERT INTO case_out (show_vendor_id, cards) VALUES (?, ?) ON CONFLICT (show_vendor_id) DO UPDATE SET cards = excluded.cards");
+  for (const [reg, out] of by) put.run(reg, JSON.stringify([...out].slice(-MOST_OUT)));
+}
+
 /**
  * Put cards from your inventory into your case for a show. You must be registered for the show and own every card.
  * Cards already in the case are left untouched (their location/status do not change).
@@ -89,14 +109,14 @@ export function addCardsToCase(
   );
   const insert = db.prepare("INSERT OR IGNORE INTO show_cards (show_vendor_id, card_id, location, added_at) VALUES (?, ?, ?, ?)");
   const fresh: number[] = [];
-  const now = nowIso();
+  const now = nowIso(), before = takenOut(reg.id);
   const handed = handedOverIds(ids);
   const done = tx(() => {
     const result: AddToCaseResult = { added: 0, alreadyInCase: 0, skippedSold: 0 };
     for (const id of ids) {
       if (inCase.get(reg.id, id)) result.alreadyInCase++;
       else if (handed.has(id) || goneElsewhere.get(id, reg.id)) result.skippedSold++;
-      else if (insert.run(reg.id, id, location, now).changes) {
+      else if (insert.run(reg.id, id, location, before.get(id) ?? now).changes) {
         result.added++;
         fresh.push(id);
         touchShown(id);
@@ -205,6 +225,7 @@ export function removeFromCase(userId: number, showCardId: number): void {
   const { card_id } = ownShowCard(userId, showCardId);
   tx(() => {
     leavingCase([showCardId]);
+    noteTakenOut([showCardId]);
     getDb().prepare("DELETE FROM show_cards WHERE id = ?").run(showCardId);
   });
   settleLoops([card_id]);
@@ -218,6 +239,7 @@ export function removeManyFromCase(userId: number, showCardIds: readonly number[
   if (!mine.length) throw new NotFoundError("Those cards are not in your case any more");
   tx(() => {
     leavingCase(mine.map((r) => r.id));
+    noteTakenOut(mine.map((r) => r.id));
     for (const part of chunks(mine.map((r) => r.id))) db.prepare(`DELETE FROM show_cards WHERE id IN (${placeholders(part.length)})`).run(...part);
   });
   settleLoops(mine.map((r) => r.card_id));

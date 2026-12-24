@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { waysIn, type WaysInput } from "./WaysIn";
 
-const has: WaysInput["has"] = { booths: 4, stops: [1], loops: 0, splits: 0, holes: 3, called: 0, exhibits: 7, stamps: 1, canWarmUp: true, map: true, day: "?day=all" };
+const has: WaysInput["has"] = { booths: 4, stops: [1], loops: 0, splits: 0, holes: 3, called: 0, exhibits: 7, stamps: 1, canWarmUp: true, map: true, fresh: { today: 12, since: 0, tables: 0, at: "", mine: 0 }, day: "?day=all" };
 const all = (o: Partial<WaysInput> = {}) => waysIn({ base: "/shows/x", slug: "x", phase: "live", has, hasTaste: true, called: 9, left: 40, lots: 2, registered: false, night: { note: "", mine: false }, copies: { id: 1, count: 2 }, selling: 2, hunt: { others: ["Sam"], waiting: 0 }, away: 0, ...o });
 const titles = (o?: Partial<WaysInput>) => all(o).map((w) => w.title);
 
@@ -22,6 +22,15 @@ describe("everything at a show", () => {
   it("has one line for the cards that got away, and none without any", () => {
     const line = (away: number) => all({ phase: "past", away }).filter((w) => w.title === "The ones that got away").map((w) => w.note);
     expect([line(0), line(1), line(4)]).toEqual([[], ["1 card you came close to"], ["4 cards you came close to"]]);
+  });
+  it("says in one line what came in, and first what came in where they have been", () => {
+    const line = (fresh: Partial<WaysInput["has"]["fresh"]>, o: Partial<WaysInput> = {}) => all({ has: { ...has, fresh: { today: 0, since: 0, tables: 0, at: "", mine: 0, ...fresh } }, ...o }).filter((w) => w.href === "/shows/x/new").map((w) => w.note);
+    expect(line({})).toEqual([]);
+    expect(line({ today: 1 })).toEqual(["1 card put out since the doors opened today"]);
+    expect(line({ today: 9, since: 6, tables: 1, at: "B07" })).toEqual(["6 at B07 since you were there"]);
+    expect(line({ since: 6, tables: 1, at: "B07", mine: 1 })).toEqual(["6 at B07 since you were there, 1 for you"]);
+    expect(line({ since: 6, tables: 2 })).toEqual(["6 at 2 tables since you were there"]);
+    expect(line({ today: 9 }, { closed: "over" })).toEqual([]);
   });
   it("offers Two binders only while people are at the show", () => {
     expect([titles(), titles({ closed: "today" }), titles({ closed: "over" }), titles({ phase: "upcoming" }), titles({ phase: "past" })].map((t) => t.includes("Two binders"))).toEqual([true, true, false, false, false]);

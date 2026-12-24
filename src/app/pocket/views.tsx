@@ -365,6 +365,7 @@ export function WalkView({ copy, base, mine }: ViewProps) {
                 <BoothTag booth={s.booth} />
                 <a href={`${base}/vendors/${s.show_vendor_id}`} className={`min-w-0 wrap-anywhere ${LINK}`}>{s.vendor_name}</a>
               </div>
+              {s.back && <p className="mt-2 font-bold wrap-anywhere">{s.back}</p>}
               {s.directions.length > 0 && <p className="mt-2 text-sm text-muted">{s.directions.join(" ")}</p>}
               <ul className="mt-3 space-y-3">
                 {s.items.map((i, k) => {

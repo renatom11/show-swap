@@ -15,6 +15,7 @@ import { calledCards, matchCalled, type CalledCard } from "./called";
 import { getCaseEntry } from "./case";
 import { crowdFor, noteRoute } from "./crowd";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
+import { cameIn, type CameIn, type Since } from "./fresh";
 import { doorsNow, opensOn } from "./hours";
 import { hallOf, huntWalked, shareWalk, type ForFriends } from "./hunt-share";
 import { loopOutcome, loopStops, type LoopStop } from "./loops";
@@ -101,10 +102,12 @@ export interface WalkStop {
   away: BoothBreak | null;
   /** No use being there before this, in minutes after midnight: the time given, or when the vendor is back. */
   not_before: number | null;
+  /** They have been here, and something on this stop came in after that. */
+  since?: Since;
 }
 /** Another booth to see while somebody is away. */
 export interface WalkInstead { show_vendor_id: number; vendor_name: string; booth: string; /** On foot, when the map knows. */ steps: number | null }
-export interface WalkDone { show_vendor_id: number; vendor_name: string; booth: string; number: number; cards: string[] }
+export interface WalkDone { show_vendor_id: number; vendor_name: string; booth: string; number: number; cards: string[]; /** New here since, though nothing of it is on their list. */ since?: Since }
 /** Something the route showed before that is no longer to be had. */
 export interface WalkGone { show_card_id: number; text: string }
 /** Something on the person's list that is no reason to walk anywhere today. */
@@ -558,9 +561,22 @@ function startsAt(userId: number, showId: number, state: WalkRow | null, map: Fl
   return { here, from: here || (state?.here === ENTRANCE ? null : own) || null };
 }
 
-/** The person's whole walk at a show, ready to be shown. */
-export function getWalk(userId: number, showId: number, at: Clock = new Date(), lastCall?: readonly CalledCard[]): Walk {
-  return walkFrom(userId, showId, at, new Read(), lastCall);
+/** The person's whole walk at a show, ready to be shown. `news`: what came in, when the caller has read that already. */
+export function getWalk(userId: number, showId: number, at: Clock = new Date(), lastCall?: readonly CalledCard[], news?: CameIn): Walk {
+  const walk = walkFrom(userId, showId, at, new Read(), lastCall);
+  if (walk.phase !== "live") return walk;
+  const { since } = news ?? cameIn(getShow(showId)!, userId, at);
+  // A new card brings a stop back only when it is on it: then it is one of theirs. Anything else new there is said where the stop is done.
+  for (const s of walk.stops) {
+    const n = since.get(s.show_vendor_id);
+    if (n && forThem(s, n).length) s.since = n;
+  }
+  for (const d of walk.done) d.since = since.get(d.show_vendor_id);
+  return walk;
+}
+/** Of what is new at a stop, the cards that they want, saved or need for a set. */
+export function forThem(stop: Pick<WalkStop, "items">, since: Since): WalkCard[] {
+  return stop.items.flatMap((i) => (i.tie && i.tie !== "looked" && since.cards.includes(i.cards[0]?.show_card_id) ? [i.cards[0]] : []));
 }
 function walkFrom(userId: number, showId: number, at: Clock, read: Read, lastCall?: readonly CalledCard[]): Walk {
   const db = getDb();

@@ -133,6 +133,12 @@ CREATE TABLE IF NOT EXISTS quick_tables (
   lines          TEXT NOT NULL DEFAULT '{}'    -- JSON: the phone's key of a line -> cards.id, 0 when it was taken out again
 );
 
+-- Cards a vendor took out of a case: when each had been put in, so that one that is put back is not new (src/lib/fresh/rule.ts). One row per case.
+CREATE TABLE IF NOT EXISTS case_out (
+  show_vendor_id INTEGER PRIMARY KEY REFERENCES show_vendors(id) ON DELETE CASCADE,
+  cards          TEXT NOT NULL DEFAULT '[]'    -- JSON: [cards.id, show_cards.added_at][]
+);
+
 -- A card in a vendor's virtual display case for one show.
 -- location: where the card physically is during the show.
 --   on_floor    = in the display case at the booth

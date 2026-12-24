@@ -137,6 +137,13 @@ function visits(userId: number, show: Show, cards: readonly Taken[]): Visit[] {
   ].filter((v) => v.host !== userId).sort((a, b) => a.at.localeCompare(b.at));
 }
 
+/** When they were last at each table, by its vendor, in ms: for ./fresh, and for nobody but themselves. */
+export function lastVisits(userId: number, show: Show): Map<number, number> {
+  const all = visits(userId, show, taken(userId, show)), sure = new Set(all.filter((v) => v.sure).map((v) => v.host));
+  // In order, so the last one stays. A deal is often closed later than it was made: that is no second visit.
+  return new Map(all.filter((v) => v.sure || !sure.has(v.host)).map((v) => [v.host, Date.parse(v.at)]));
+}
+
 /** Everything one person did at one show, gathered once and then cut into days. */
 interface Evidence {
   show: Show; tables: Tables; map: FloorMap | null; cards: (Taken & { day: string })[]; visits: (Visit & { day: string })[];

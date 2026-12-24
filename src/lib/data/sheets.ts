@@ -4,6 +4,7 @@
 //
 // What a page prints about a card is always read from the tables, by the ids found here.
 import { getDb, kept, keptWork } from "@/lib/db";
+import { cameLater, type CameLater } from "@/lib/fresh/rule";
 import type { CardLocation, Intent, ShowCardStatus, ShowVendor } from "@/lib/types";
 
 const STATUSES: readonly ShowCardStatus[] = ["available", "reserved", "sold", "traded"];
@@ -35,7 +36,7 @@ export interface Listed {
 export interface OpenCase extends ShowVendor { name: string; bio: string; cards: readonly Listed[] }
 
 /** As it is stored: names of sets and the like once, and the three words as one number. */
-interface Packed { words: string[]; rows: [id: number, card: number, how: number, name: number, set: number, number: string, variant: number, category: number, grader: number, grade: number, key: number, slot: string, total: number | null][]; /** added_at of the first card that was put in. */ first: string | null }
+interface Packed { words: string[]; rows: [id: number, card: number, how: number, name: number, set: number, number: string, variant: number, category: number, grader: number, grade: number, key: number, slot: string, total: number | null][]; /** Cards that were no part of setting the case up, for ./fresh. */ late: CameLater[] }
 
 function pack(showVendorId: number): Packed {
   const words: string[] = [], at = new Map<string, number>();
@@ -51,7 +52,7 @@ function pack(showVendorId: number): Packed {
   ).all(showVendorId) as (Omit<Listed, "show_vendor_id" | "owner_id"> & { added_at: string })[];
   return {
     words,
-    first: rows.reduce<string | null>((x, r) => (x === null || r.added_at < x ? r.added_at : x), null),
+    late: cameLater(rows),
     rows: rows.map((r) => [
       r.id, r.card_id, STATUSES.indexOf(r.status) * 16 + PLACES.indexOf(r.location) * 4 + INTENTS.indexOf(r.intent), word(r.name), word(r.set_name), r.card_number, word(r.variant), word(r.category), word(r.grader), word(r.grade), word(r.set_key), r.slot, r.total,
     ]),
@@ -82,8 +83,8 @@ export function openCases(showId: number): OpenCase[] {
   return regs.map((r) => ({ ...r, cards: unpack(packed(r.id), r.id, r.user_id) }));
 }
 
-/** When the first card of a case was put in: "" = before that was written down, null = it is empty. */
-export const firstPut = (showVendorId: number): string | null => packed(showVendorId).first;
+/** The cards of a case that came after it had been set up, as far as that can be told without the show's doors (src/lib/fresh/rule.ts). */
+export const cameLaterIn = (showVendorId: number): readonly CameLater[] => packed(showVendorId).late;
 
 /** The cards of one case, whether or not it was taken down. */
 export function listedIn(showVendorId: number, userId: number): Listed[] {

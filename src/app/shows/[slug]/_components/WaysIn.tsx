@@ -59,6 +59,11 @@ export function waysIn({ base, slug, phase, closed, has, hasTaste, called, left,
   if (open && phase === "live") ways.push({ group: "trade", title: "Two binders", note: "Sitting with another collector? See what you could swap", href: `${base}/binders`, icon: BinderIcon });
   if (night) ways.push({ group: "trade", title: "Trade night", note: night.note, href: `${base}/trade-night`, icon: TableIcon, mine: night.mine });
   // ---- Around the hall ----
+  const n = has.fresh;
+  if (open && (n.today || n.since)) {
+    const note = n.since ? `${n.since} at ${n.at || `${n.tables} tables`} since you were there${n.mine ? `, ${n.mine} for you` : ""}` : `${plural(n.today, "card")} put out since the doors opened today`;
+    ways.push({ group: "hall", title: "New on the tables", note, href: `${base}/new`, icon: CardsIcon, mine: n.since > 0 });
+  }
   if (has.map) ways.push({ group: "hall", title: "Floor map", note: "Find a booth", href: `${base}/map`, icon: MapIcon });
   if (open) {
     const friends = hunt?.others.length ? `With ${hunt.others.length < 3 ? hunt.others.join(" and ") : `${hunt.others.slice(0, -1).join(", ")} and ${hunt.others.at(-1)}`}` : hunt ? "Your link is ready to share" : "Came with friends? Split the hall and look for each other";
