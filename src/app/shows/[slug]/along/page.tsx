@@ -105,7 +105,7 @@ export default async function AlongPage({ params, searchParams }: Props) {
   return (
     <div className="page-narrow">
       <p className="mb-1"><Link href={base} className={LINK}><span aria-hidden="true" className="mr-1.5">←</span>{show.name}</Link></p>
-      <h1 className="type-display text-3xl wrap-anywhere md:text-4xl">{title}</h1>
+      <h1 className="type-display text-heading wrap-anywhere md:text-4xl">{title}</h1>
       {body}
     </div>
   );

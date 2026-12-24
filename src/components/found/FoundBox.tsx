@@ -72,7 +72,7 @@ export function FoundBox({ hall }: { hall: FoundHall }) {
         {nav}
         {parts ? <parts.Route hall={hall} a={a} draw={draw} heading={top} onShow={open} />
           : lost ? <Notice tone="error" className="mt-4">No signal just now, and the tables need it once. Your answers are still here.<br /><Button variant="secondary" className="mt-3" onClick={load}>Try again</Button></Notice>
-          : <h1 className="type-display text-3xl">Finding your tables…</h1>}
+          : <h1 className="type-display text-heading">Finding your tables…</h1>}
         {parts && place.show && <parts.Slip a={a} onClose={close} />}
         {/* A table may stop buying, or somebody goes for lunch. */}
         {!hall.wait && !place.show && <AutoRefresh everyMs={120_000} />}
@@ -86,12 +86,12 @@ export function FoundBox({ hall }: { hall: FoundHall }) {
       {nav}
       {first && (
         <>
-          <h1 className="type-display text-3xl md:text-4xl">Found a box of cards?</h1>
+          <h1 className="type-display text-heading md:text-4xl">Found a box of cards?</h1>
           <p className="mt-3 text-lg leading-snug">Answer a few questions by looking at them. You get a short round of the tables here that buy or know such cards, and what to say there.</p>
           <p className="mt-2 leading-snug text-muted">No account. Your answers stay on this phone.</p>
         </>
       )}
-      <Ask ref={top} tabIndex={-1} id="found-ask" className={first ? "type-title mt-7 text-2xl outline-none" : "type-display text-3xl outline-none md:text-4xl"}>{ask}</Ask>
+      <Ask ref={top} tabIndex={-1} id="found-ask" className={first ? "type-title mt-7 text-2xl outline-none" : "type-display text-heading outline-none md:text-4xl"}>{ask}</Ask>
       <Hint step={step} a={a} />
       <div id="found-look">{look.map((l) => <p key={l} className="mt-2 text-lg leading-snug">{l}</p>)}</div>
       <ul aria-labelledby="found-ask" className="mt-5 space-y-3">

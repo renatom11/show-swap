@@ -18,7 +18,7 @@ export function Route({ hall, a, draw, heading, onShow }: RouteProps) {
   const onMap = stops.flatMap((s, i) => (s.label ? [{ number: i + 1, booth: s.label, path: s.path }] : [])), base = `/shows/${hall.slug}`;
   return (
     <div data-found={stops.length}>
-      <h1 ref={heading} tabIndex={-1} className="type-display text-3xl outline-none md:text-4xl">{headline(stops.length)}</h1>
+      <h1 ref={heading} tabIndex={-1} className="type-display text-heading outline-none md:text-4xl">{headline(stops.length)}</h1>
       <p className="mt-3 max-w-2xl text-lg leading-snug">{intro(stops.length, a, full)}</p>
       {hall.wait && stops.length > 0 && <p className="mt-3 max-w-2xl rounded-lg bg-trade-bg px-4 py-3 text-lg leading-snug font-semibold text-trade-fg">{hall.wait}</p>}
       <div className="mt-6 grid gap-8 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:items-start">

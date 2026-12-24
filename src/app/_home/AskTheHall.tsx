@@ -98,17 +98,17 @@ export function AskTheHall({ scene, q: asked, first, booth, coming, children }: 
       </figure>
 
       <div className="min-w-0 md:col-start-1">
-        <form action={search} role="search" className="flex gap-2">
+        <form action={search} role="search" className="flex flex-wrap gap-2">
           <label htmlFor="home-card" className="sr-only">Which card are you looking for?</label>
-          <div className="relative min-w-0 flex-1">
-            <SearchIcon className="pointer-events-none absolute top-1/2 left-3.5 size-5 -translate-y-1/2 text-muted" />
+          <div className="relative min-w-0 grow-999 basis-36">
+            <SearchIcon className="pointer-events-none absolute top-1/2 left-[min(0.875rem,3.6vw)] size-[min(1.25rem,5.2vw)] -translate-y-1/2 text-muted" />
             <input
               ref={box} id="home-card" type="search" name="q" defaultValue={asked} placeholder="Type a card or a player" enterKeyHint="search" autoComplete="off" autoCorrect="off" spellCheck={false}
               onInput={(e) => { const v = e.currentTarget.value.trim(); look(v.length < MIN_LETTERS ? scene.picks[0] : v); }}
-              className="on-surface h-13 w-full rounded-lg border-2 border-line-strong bg-surface pr-3 pl-11 text-base placeholder:text-muted hover:border-ink"
+              className="on-surface h-13 w-full rounded-lg border-2 border-line-strong bg-surface pr-3 pl-[min(2.75rem,11.5vw)] text-base placeholder:text-muted hover:border-ink"
             />
           </div>
-          <button type="submit" className={cx(buttonClass(), "shrink-0 px-4!")}>Search</button>
+          <button type="submit" className={cx(buttonClass(), "grow px-4!")}>Search</button>
         </form>
         <ul aria-label="Or try one of these" className="-mx-4 mt-2.5 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:flex-wrap md:px-0">
           {scene.picks.map((name) => (

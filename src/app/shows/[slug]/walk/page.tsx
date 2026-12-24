@@ -10,6 +10,7 @@ import { sweepLotsLater } from "@/app/_lib/lots";
 import { AutoRefresh } from "@/app/inbox/_components/AutoRefresh";
 import { ForAlong } from "@/components/along/ForAlong";
 import { AwayTag } from "@/components/away/AwayTag";
+import { SendDug } from "@/components/dig/SendDug";
 import { EmptyTable, JustLeft } from "@/components/away/EmptyTable";
 import { BinderWatch } from "@/components/binders/BinderWatch";
 import { BoothTag } from "@/components/BoothTag";
@@ -24,6 +25,7 @@ import { tasteFor } from "@/app/_lib/taste";
 import { Button, EmptyState, Notice, Panel, SubmitButton } from "@/components/ui";
 import { andList, forFriendsLine, saidOf } from "@/lib/along/words";
 import { getCurrentUser } from "@/lib/auth";
+import { NOT_KNOWN, askFor, digWords, missWords } from "@/lib/dig/boxes";
 import { alongNews, canWarmUp, copyCount, crowdOn, forThem, eyesForWalk, getCaseEntry, getShow, getShowBySlug, getWalk, huntOnWalk, type HuntOnWalk, type Walk, type WalkEyes, type WalkItem, type WalkStop } from "@/lib/data";
 import { showPhase } from "@/lib/format";
 import { newSince, whyBack } from "@/lib/fresh/words";
@@ -67,7 +69,7 @@ export default async function WalkPage({ params }: Props) {
     return (
       <div className="page max-w-2xl!">
         {top}
-        <h1 className="type-display text-3xl md:text-4xl">My walk</h1>
+        <h1 className="type-display text-heading md:text-4xl">My walk</h1>
         <p className="mt-3 text-lg">
           One route past every booth that matters to you: the cards on your want list, what is on hold for you, the trades you agreed and anything you add on the way.
         </p>
@@ -118,7 +120,7 @@ export default async function WalkPage({ params }: Props) {
     <div className="page">
       {top}
       <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h1 className="type-display text-3xl md:text-4xl">My walk</h1>
+        <h1 className="type-display text-heading md:text-4xl">My walk</h1>
         {current && (
           <p className="type-number text-xl" aria-live="polite">
             {live ? `Stop ${current.number} of ${walk.total}` : `${plural(walk.total, "booth")}, ${formatDateRange(walk.day, walk.day)}`}
@@ -204,6 +206,7 @@ export default async function WalkPage({ params }: Props) {
       <RememberWalk showId={show.id} cards={stops.flatMap((s) => s.items.map((i) => i.key)).sort().join()} route={stops.map((s) => `${s.show_vendor_id}${s.away ? `-${s.away.until}` : ""}`).join()} />
       {current && live && <ScrollToStop stop={current.show_vendor_id} />}
       <AutoRefresh everyMs={60_000} />
+      <SendDug />
     </div>
   );
 }
@@ -274,8 +277,19 @@ function CurrentStop({ who, stop, show, live, canSkip, eyes, away }: { who: numb
             <ul className="mt-2 space-y-4">{own.slice(LISTED).map((i) => <Item key={i.key} item={i} timed={Boolean(stop.timing)} showId={show.id} live={live} who={who} base={`/shows/${show.slug}`} />)}</ul>
           </details>
         )}
+        {stop.digs.length > 0 && (
+          <div className={own.length ? "mt-4 border-t border-line pt-4" : undefined} data-dig-stop>
+            {stop.digs.map((d, i) => (
+              <div key={i} className="mb-3">
+                <p className="type-title text-lg wrap-anywhere">Dig here: {digWords(d)}</p>
+                <p className="mt-0.5 leading-snug wrap-anywhere">{missWords(d.sets)} Ask for {askFor(d)}. {NOT_KNOWN}</p>
+              </div>
+            ))}
+            <Button href={`/shows/${show.slug}/dig/${stop.show_vendor_id}`} variant="secondary">My numbers, to dig with</Button>
+          </div>
+        )}
         {theirs.length > 0 && (
-          <div className={own.length ? "mt-4 border-t border-line pt-4" : undefined}>
+          <div className={own.length || stop.digs.length ? "mt-4 border-t border-line pt-4" : undefined}>
             <ul className="space-y-4">{theirs.slice(0, FOR_FRIENDS).map((i) => <Item key={i.key} item={i} timed={false} showId={show.id} live={live} who={who} base={`/shows/${show.slug}`} />)}</ul>
             {theirs.length > FOR_FRIENDS && (
               <details className="mt-3">
@@ -343,6 +357,7 @@ function Later({ stops, more, base }: { stops: WalkStop[]; more: number; base: s
               <ul className="mt-1 text-sm">
                 {s.items.slice(0, 3).map((i) => <li key={i.key} className="line-clamp-2 wrap-anywhere">{i.title}</li>)}
                 {s.items.length > 3 && <li className="text-muted">and {s.items.length - 3} more</li>}
+                {s.digs.map((d, i) => <li key={i} className="wrap-anywhere">Dig here: {digWords(d)}. {missWords(d.sets)}</li>)}
               </ul>
               {s.timing && <p className="mt-1 text-sm font-bold">{s.timing}</p>}
               {s.since && <p className="mt-1 text-sm font-bold wrap-anywhere">{back(s)}</p>}

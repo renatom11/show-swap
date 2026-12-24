@@ -121,7 +121,7 @@ export function BestRound({ round, who, saved, stamp, acts, signIn, when }: Best
   return (
     <div className="space-y-7" data-best>
       <header>
-        <h1 className="type-display text-3xl wrap-anywhere md:text-4xl">{slab ? "The best slab" : "The best copy"}</h1>
+        <h1 className="type-display text-heading wrap-anywhere md:text-4xl">{slab ? "The best slab" : "The best copy"}</h1>
         <p className="mt-2 text-lg leading-snug font-bold wrap-anywhere">{round.title}</p>
         <p className="text-muted wrap-anywhere">{round.line}</p>
         <p className="mt-2">{here.length ? `${countLine(here)}.` : "None of the copies is here any more."}{seen.length > 0 && ` You have looked at ${seen.length === 1 ? "one" : seen.length}.`}</p>

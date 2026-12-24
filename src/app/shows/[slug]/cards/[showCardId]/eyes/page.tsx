@@ -25,7 +25,7 @@ export default async function AskEyesPage({ params }: RouteProps<"slug" | "showC
   return (
     <div className="page max-w-2xl!">
       <p className="mb-2"><Link href={back} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4"><span aria-hidden="true" className="mr-1.5">←</span>{card.name}</Link></p>
-      <h1 className="type-display text-3xl md:text-4xl">Ask for a second pair of eyes</h1>
+      <h1 className="type-display text-heading md:text-4xl">Ask for a second pair of eyes</h1>
       <div className="mt-4 mb-6 flex gap-4">
         <div className="w-20 shrink-0"><CardFace card={card} /></div>
         <div className="min-w-0">

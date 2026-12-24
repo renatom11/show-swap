@@ -37,7 +37,7 @@ export default async function MissingListPage({ params }: RouteProps<"id">) {
     <div className="page">
       <style>{CSS}</style>
       <p className="no-print mb-1"><Link href={`/sets/${set.id}`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4"><span aria-hidden="true" className="mr-1.5">←</span>{set.name}</Link></p>
-      <h1 className="type-display text-3xl wrap-anywhere">{set.name}: {set.missing.length} missing</h1>
+      <h1 className="type-display text-heading wrap-anywhere">{set.name}: {set.missing.length} missing</h1>
       <p className="mt-1 mb-4">You have {set.have.size} of {set.slots?.length ?? 0}.{set.printing !== "any" && ` ${PRINTING_LABEL[set.printing]}.`}</p>
       <div className="no-print mb-6"><PrintButton>Print this list</PrintButton></div>
       <ul className="missing columns-2 gap-6 md:columns-4">

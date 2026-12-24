@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { ROUTES } from "@/components/routes";
 import { Button, EmptyState, Notice } from "@/components/ui";
 import { MIN_PASSWORD_LENGTH, getCurrentUser } from "@/lib/auth";
-import { getRegistration, getShowOnly, quickView, wishedHere } from "@/lib/data";
+import { getRegistration, getShowOnly, quickView, wishedHere, myDigBoxes } from "@/lib/data";
 import { showPhase } from "@/lib/format";
 import type { RouteProps } from "../../../cards/_lib/options";
 import { QuickTable } from "./QuickTable";
@@ -59,7 +59,7 @@ export default async function QuickPage({ params }: RouteProps<"slug">) {
   const view = quickView(user.id, show, reg);
   return (
     <QuickTable
-      who={user.id} slug={show.slug} booth={reg.booth} vendorId={reg.id} partial={Boolean(reg.partial) || view.shown === 0} known={{ lines: view.lines, shown: view.shown, looked: view.looked }} buying={view.buying}
+      who={user.id} slug={show.slug} booth={reg.booth} vendorId={reg.id} partial={Boolean(reg.partial) || view.shown === 0} known={{ lines: view.lines, shown: view.shown, looked: view.looked }} buying={view.buying} boxes={myDigBoxes(user.id).length > 0}
       wishes={wishedHere(user.id, show).slice(0, WISHES).map((w) => ({ label: w.label, people: w.people }))}
     />
   );

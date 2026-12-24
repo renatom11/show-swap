@@ -9,6 +9,7 @@
 // hash is different, so a sold card costs one `live` part and an unchanged show an empty answer. The server keeps nothing
 // per phone. Raise POCKET_VERSION when the shape of any part changes: older copies are then sent whole again.
 import type { Carried } from "@/lib/along/words";
+import type { DigTable, WalkDig } from "@/lib/dig/boxes";
 import type { PriceSource } from "@/lib/pricing/types";
 import type { FloorMap, LandmarkKind } from "@/lib/floormap";
 import type { Card, CardLocation, Intent, Show, ShowCardStatus } from "@/lib/types";
@@ -215,7 +216,7 @@ export function unpack(parts: Parts): PocketShow {
 
 export const MINE_VERSION = 1;
 export interface MineItem { show_card_id: number | null; title: string; ask: string; eta: string; /** Friends at home it is for ("Send your list along"). */ for?: Carried[] }
-export interface MineStop { number: number; show_vendor_id: number; vendor_name: string; booth: string; items: MineItem[]; directions: string[]; path: [number, number][]; /** Why they go back to a booth they have been at. */ back?: string }
+export interface MineStop { number: number; show_vendor_id: number; vendor_name: string; booth: string; items: MineItem[]; directions: string[]; path: [number, number][]; /** Why they go back to a booth they have been at. */ back?: string; /** Boxes to dig through there. */ digs?: WalkDig[] }
 /** A person's walk and holds at one show. Private: it has its own address, its own cache and never goes near the public copy. */
 export interface PocketMine {
   v: typeof MINE_VERSION;
@@ -229,4 +230,6 @@ export interface PocketMine {
   holds: { show_card_id: number; confirmed: boolean; eta: string }[];
   /** The friends they walk with, and where they meet ("Hunt together"). */
   hunt?: { others: string[]; meeting: string | null };
+  /** What they are missing from the boxes here ("Dig here"): a box is dug through where there is no signal. */
+  digs?: DigTable[];
 }

@@ -2,9 +2,12 @@ import type { Metadata } from "next";
 import Link from "@/components/Link";
 import { ActionForm } from "@/app/cards/_components/ActionForm";
 import { plural } from "@/components/format";
+import { SendDug } from "@/components/dig/SendDug";
+import { DigHereList } from "@/components/dig/DigTables";
+import { MissingList } from "@/components/dig/MissingList";
 import { Button, EmptyState, PageHeader, Panel, SubmitButton } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { getMyBring, getRoom, listMySets, showsForSets, walkOverview, type BuiltSet, type FoundSet } from "@/lib/data";
+import { digsFor, getMyBring, getRoom, listMySets, showsForSets, walkOverview, type BuiltSet, type FoundSet } from "@/lib/data";
 import { one } from "../_lib/form";
 import { refreshPricesLater } from "../_lib/prices";
 import { refreshSetListsLater } from "../_lib/sets";
@@ -24,6 +27,7 @@ export default async function SetsPage({ searchParams }: RouteProps) {
   const shows = missing ? showsForSets(user.id, chasing) : [];
   const at = chooseShow(shows, slug)?.show;
   const room = at && getRoom(user.id, at.id, chasing);
+  const digs = at ? digsFor(user.id, at.id, false, chasing.filter((s) => s.missing.length)) : [];
   const onWalk = new Set(at ? Object.keys(walkOverview(user.id, at.id).cards).map(Number) : []);
   const here = new Map<number, Set<string>>();
   for (const b of room?.booths ?? []) for (const o of b.offers) here.set(o.set_id, (here.get(o.set_id) ?? new Set()).add(o.slot));
@@ -32,6 +36,7 @@ export default async function SetsPage({ searchParams }: RouteProps) {
 
   return (
     <div className="page max-w-4xl!">
+      <SendDug />
       <PageHeader title="My sets" subtitle="What you still need for the sets you are building, and which booths at the show have it." />
 
       {at && room && (
@@ -49,6 +54,8 @@ export default async function SetsPage({ searchParams }: RouteProps) {
           </ul>
         </section>
       )}
+
+      {at && <DigHereList digs={digs} base={`/shows/${at.slug}`} className="mb-10" />}
 
       {at && room && (room.booths.length > 0 || room.away.length > 0) && (
         <section aria-labelledby="booths" className="mb-10">
@@ -85,6 +92,11 @@ export default async function SetsPage({ searchParams }: RouteProps) {
           Bring in your collection and ShowSwap works out your sets from the card numbers: 4/102 says it is one of 102.
         </EmptyState>
       )}
+
+      <details className="mt-6 rounded-xl border border-line bg-surface">
+        <summary className="min-h-12 px-4 py-3 font-bold">Another set? Type the numbers you are missing</summary>
+        <div className="max-w-xl border-t border-line p-4"><MissingList /></div>
+      </details>
 
       {others.length > 0 && (
         <details className="mt-6 rounded-xl border border-line bg-surface" open={others.length <= 6 || (!chasing.length && !suggested.length)}>

@@ -86,7 +86,7 @@ export default async function ExhibitPage({ params, searchParams }: Props) {
           {landed && stamp && (
             <div role="status" className="mx-auto max-w-md py-4 text-center">
               <Stamp card={stamp} postmark={postmark(stamp)} landing className="mx-auto max-w-60" />
-              <p className="type-display mt-6 text-3xl">You stood in front of it</p>
+              <p className="type-display mt-6 text-heading">You stood in front of it</p>
               <p className="mt-2 text-lg">
                 {finished ? <>That was the last one. You have seen every one of them.</> : <>{stamps.length} of {total} at this show.</>}
               </p>

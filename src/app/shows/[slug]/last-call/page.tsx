@@ -86,7 +86,7 @@ export default async function LastCallPage({ params }: Props) {
         {doors.left !== null ? (
           <TimeLeft minutes={doors.left} closes={doors.demo ? "This is the demo show: its doors are always about an hour from closing." : `Doors close at ${shortTime(doors.closes!)}.`} />
         ) : (
-          <p className="type-display text-3xl md:text-4xl">One more lap before you go</p>
+          <p className="type-display text-heading md:text-4xl">One more lap before you go</p>
         )}
         {text && <p className="mt-3 max-w-2xl text-lg leading-snug font-bold md:text-xl">{text}</p>}
         {user && call.matches > 0 && <p className="mt-1 max-w-2xl text-on-felt">{call.matches === 1 ? "One card on last call is" : `${call.matches} cards on last call are`} for you. Those booths come first when time is short.</p>}

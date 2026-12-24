@@ -49,7 +49,7 @@ export default async function VendorLastCallPage({ params }: Props) {
     <div className="page max-w-3xl!">
       {back}
       <header className="mb-5">
-        <h1 className="type-display text-3xl md:text-4xl">I’d rather not carry these home</h1>
+        <h1 className="type-display text-heading md:text-4xl">I’d rather not carry these home</h1>
         <p className="mt-2 text-lg">
           {doors.left !== null && <b>{doors.demo ? "" : `Doors close at ${shortTime(doors.closes!)}. `}{spanText(doors.left)} left. </b>}
           Pick the cards you would like people to come and talk about. It ends by itself when the {doors.closes === null ? "day does" : "doors close"}.

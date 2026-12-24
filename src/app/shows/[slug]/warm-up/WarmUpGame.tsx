@@ -174,8 +174,8 @@ export function WarmUpGame({ showId, slug, who, deck, least, most, known }: Warm
           className="relative z-10 cursor-grab touch-pan-y select-none active:cursor-grabbing"
         >
           <div key={card.id} className="warm-in"><CardFace card={card} /></div>
-          <span aria-hidden="true" className="type-display absolute top-[12%] left-0 -rotate-12 rounded-lg border-4 border-[#ffe23d] bg-[#171500] px-3 py-1 text-3xl text-[#ffe23d]" style={{ opacity: "var(--yes, 0)" }}>Yes</span>
-          <span aria-hidden="true" className="type-display absolute top-[12%] right-0 rotate-12 rounded-lg border-4 border-white bg-[#171500] px-3 py-1 text-3xl text-white" style={{ opacity: "var(--no, 0)" }}>No</span>
+          <span aria-hidden="true" className="type-display absolute top-[12%] left-0 -rotate-12 rounded-lg border-4 border-[#ffe23d] bg-[#171500] px-3 py-1 text-heading text-[#ffe23d]" style={{ opacity: "var(--yes, 0)" }}>Yes</span>
+          <span aria-hidden="true" className="type-display absolute top-[12%] right-0 rotate-12 rounded-lg border-4 border-white bg-[#171500] px-3 py-1 text-heading text-white" style={{ opacity: "var(--no, 0)" }}>No</span>
         </div>
         <div ref={ghosts} aria-hidden="true" className="pointer-events-none absolute inset-0 z-20 *:absolute *:inset-0" />
       </div>
@@ -202,12 +202,12 @@ function Finish({ answers, failed, busy, retry, undo }: { answers: Answer[]; fai
     <div className="mx-auto max-w-xl py-10 text-center md:py-16">
       {p ? (
         <>
-          <h1 className="type-display text-3xl md:text-5xl">{p.title}</h1>
+          <h1 className="type-display text-heading md:text-5xl">{p.title}</h1>
           <div className="mt-4 space-y-1 text-lg text-on-felt">{p.because.map((b) => <p key={b}>{b}</p>)}</div>
           <p role="alert" className="mt-6 rounded-lg bg-black/25 px-4 py-3 font-semibold">{failed}</p>
         </>
       ) : (
-        <h1 className="type-display text-3xl md:text-5xl" role="status">Finding your booths…</h1>
+        <h1 className="type-display text-heading md:text-5xl" role="status">Finding your booths…</h1>
       )}
       <div className={cx("mt-6 flex flex-wrap justify-center gap-3", busy && !failed && "invisible")}>
         <Button size="lg" onClick={retry} disabled={busy}>Find my booths</Button>

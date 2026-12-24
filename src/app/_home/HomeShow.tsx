@@ -23,7 +23,7 @@ export async function HomeShow({ user, show, others }: { user: { id: number }; s
             <PhasePill phase={phase} className={phase === "live" ? "" : "ring-1 ring-white/30"} />
             <p className="font-bold">{formatDateRange(show.starts_on, show.ends_on)}</p>
           </div>
-          <h1 className="type-display mt-3 text-3xl wrap-break-word md:text-5xl">
+          <h1 className="type-display mt-3 text-heading wrap-break-word md:text-5xl">
             {show.name}
           </h1>
           {place && <p className="mt-2 text-lg text-on-felt">{place}</p>}

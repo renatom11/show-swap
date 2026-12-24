@@ -22,7 +22,7 @@ export function Placard({ card, story, owner, number, as: Name = "h2", size = "s
   return (
     <div className={cx("placard rounded-sm", lg ? "p-5 md:p-7" : "p-4", className)}>
       {number !== undefined && <p className="type-number text-sm tracking-wide text-[#6b6349]">Exhibit {number}</p>}
-      <Name className={cx("wrap-anywhere", lg ? "type-display text-3xl md:text-4xl" : "type-title text-lg")}>{card.name}</Name>
+      <Name className={cx("wrap-anywhere", lg ? "type-display text-heading md:text-4xl" : "type-title text-lg")}>{card.name}</Name>
       {what && <p className={cx("mt-1 text-[#55503d] wrap-anywhere", lg ? "text-base" : "text-sm")}>{what}</p>}
       {story && (
         <blockquote className={cx("border-l-4 border-[#d8b54a] pl-3 leading-snug wrap-anywhere", lg ? "mt-5 text-xl font-semibold md:text-2xl md:leading-snug" : "mt-3 font-semibold")}>

@@ -32,7 +32,7 @@ export default async function TastePage() {
     <div className="page max-w-3xl!">
       <PageHeader title="What ShowSwap thinks you like" />
       <section className="felt rounded-xl p-5 md:p-6">
-        <h2 className="type-display text-3xl md:text-4xl">{p.title}</h2>
+        <h2 className="type-display text-heading md:text-4xl">{p.title}</h2>
         <div className="mt-3 space-y-1.5 text-on-felt">{p.because.map((b) => <p key={b}>{b}</p>)}</div>
         {show && <Button href={`/shows/${show.slug}/warm-up`} className="mt-5">Your booths at {show.name}</Button>}
       </section>

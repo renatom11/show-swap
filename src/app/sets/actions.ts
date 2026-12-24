@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
-import { addManyToWalk, removeFromWalk, startSet, stopSet, tickSlot, updateSet, waveAwaySet } from "@/lib/data";
+import { addManyToWalk, addMissingList, removeFromWalk, startSet, stopSet, tickSlot, updateSet, waveAwaySet } from "@/lib/data";
+import { refreshSetListsLater } from "../_lib/sets";
 import { PRINTINGS } from "@/lib/sets/identify";
 import { oneOf, toId, toIds, type FormState } from "../cards/_lib/options";
 import { SIGNED_OUT, failure, str, typedValues } from "../cards/_lib/server";
@@ -31,6 +32,15 @@ export async function pickSetAction(key: string, _prev: FormState, form: FormDat
   });
   if (id) redirect(`/sets/${id}`);
   return done;
+}
+
+/** "4, 17, 23-30" of a set they may have no card from. */
+export async function missingListAction(_prev: FormState, form: FormData): Promise<FormState> {
+  return run((userId) => {
+    const set = addMissingList(userId, { name: str(form.get("name"), 200), numbers: str(form.get("numbers"), 20_000) });
+    refreshSetListsLater([{ key: set.set_key, total: null }]);
+    return { message: `Saved. ${set.name} is under My sets now.` };
+  }, form);
 }
 
 export async function saveSetAction(chaseId: number, _prev: FormState, form: FormData): Promise<FormState> {

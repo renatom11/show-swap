@@ -22,7 +22,7 @@ export default async function NightCardsPage({ params }: Props) {
   return (
     <div className="page max-w-2xl! pb-0!">
       <p className="mb-1"><Link href={back} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4"><span aria-hidden="true" className="mr-1.5">←</span>Trade night</Link></p>
-      <h1 className="type-display text-3xl md:text-4xl">What is in your binder?</h1>
+      <h1 className="type-display text-heading md:text-4xl">What is in your binder?</h1>
       <p className="mt-2">Somebody at your table hears about a card only if it fits what they look for. Personal collection cards never come along.</p>
       {cards.length === 0 ? (
         <EmptyState className="my-6" title="No cards to pick from" action={<Button href={ROUTES.myCards}>My cards</Button>}>Add the cards you would trade to your collection first. Without them you still get a table, for the cards you want.</EmptyState>

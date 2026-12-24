@@ -1,3 +1,4 @@
+import { DigFound } from "@/components/dig/DigTables";
 import type { Metadata } from "next";
 import Link from "@/components/Link";
 import { notFound } from "next/navigation";
@@ -19,7 +20,7 @@ import {
   INTENTS, LOCATIONS, VALUE_SORTS, boothsLiked, breaksAt, calledCards, copiesFound, countAway, countShowSearch, doorsNow, getRegistration, opensOn, getShowBySlug, lastLook, myOpenReports, nightLine, listShowCategories, listVendors, countLots, lotTags, meantAtShow, searchShowByTaste, searchShowPage, huntNote, sellNote, shopWindow, walkOverview, whatNow, type ValueSort,
 } from "@/lib/data";
 import { linkPreview } from "@/app/_lib/preview";
-import { hallOf, pictureAlt } from "@/lib/data";
+import { boxesFor, hallOf, pictureAlt } from "@/lib/data";
 import { formatDateRange, showPhase } from "@/lib/format";
 import { properLabel } from "@/lib/search/label";
 import { standingLine, hallLine, isFull } from "@/lib/tables/hall";
@@ -122,6 +123,8 @@ export default async function ShowPage({ params, searchParams }: Props) {
     filters = { ...typed, q: meant.q };
     found = load((wanted - 1) * PAGE_SIZE);
   }
+  // Boxes with that set on a divider, whose cards nobody lists.
+  const digs = q && phase !== "past" ? boxesFor(show.id, meant?.q ?? q) : [];
   /** What the page is about: as typed, or what is shown instead. */
   const about = meant ? properLabel(meant.q) : q;
   const total = found.total;
@@ -281,7 +284,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
             <PhasePill phase={phase} className={phase === "live" ? "" : "ring-1 ring-white/30"} />
             <p className="font-bold">{formatDateRange(show.starts_on, show.ends_on)}{hours ? `, open today ${hours}` : opens !== null ? `, doors open at ${shortTime(opens)}` : ""}</p>
           </div>
-          <h1 className="type-display mt-3 text-3xl wrap-break-word md:text-5xl">
+          <h1 className="type-display mt-3 text-heading wrap-break-word md:text-5xl">
             {searching ? <Link href={base} className="underline-offset-4 hover:underline">{show.name}</Link> : show.name}
           </h1>
           {place && <p className="mt-2 text-lg text-on-felt">{place}</p>}
@@ -332,11 +335,12 @@ export default async function ShowPage({ params, searchParams }: Props) {
               </Link>
             </div>
             {meant?.found && <Instead q={q} meant={meant.q} back={href({ exact: "1" })} className="-mt-2 mb-3" />}
+            {total === 0 && <DigFound found={digs} base={base} none={about} live={phase === "live"} className="mb-4 max-w-2xl" />}
             {filterBar}
             <div className="mt-5">
               {total === 0 ? (
                 <EmptyState
-                  title={q ? `Nobody has listed “${about}” at this show` : "No cards match these filters"}
+                  title={q && digs.length ? "Or be told if a table lists it" : q ? `Nobody has listed “${about}” at this show` : "No cards match these filters"}
                   action={
                     <>
                       {filtered && q && <Button href={href({ category: "", intent: "", location: "" })}>Search without filters</Button>}
@@ -362,6 +366,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
                   )}
                   {q && phase === "live" && page === 1 && <CopiesLine count={copiesFound(entries, user?.id ?? null)} slug={show.slug} className="mb-4 max-w-xl" />}
                   {(q || filtered) && <SearchMap showId={show.id} slug={show.slug} filters={filters} away={away} />}
+                  {page === 1 && <DigFound found={digs} base={base} live={phase === "live"} className="mb-4 max-w-2xl" />}
                   {range && <p className="mb-3 text-sm text-muted tabular-nums">Showing {range}{total.toLocaleString("en-US")}</p>}
                   {grid}
                   {pager}

@@ -4,6 +4,7 @@
 import { dropTableOfOthers } from "@/components/trade-night/kept";
 import { dropCopiesOfOthers } from "@/components/best/kept";
 import { dropBeforeOfOthers } from "@/components/before/kept";
+import { dropDigOfOthers } from "@/components/dig/kept";
 import { dropQuickOfOthers } from "@/components/quick/kept";
 import { dropSellOfOthers } from "@/components/sell/kept";
 import { showPhase } from "@/lib/format";
@@ -142,6 +143,7 @@ export async function forgetMine(): Promise<void> {
   dropSellOfOthers(null);
   dropQuickOfOthers(null);
   dropBeforeOfOthers(null);
+  dropDigOfOthers(null);
   await dropCopiesOfOthers(null);
   if (available()) await caches.delete(MINE_CACHE).catch(() => false);
 }
@@ -152,6 +154,7 @@ export async function tidy(who: number | null): Promise<void> {
   dropSellOfOthers(who);
   dropQuickOfOthers(who);
   dropBeforeOfOthers(who);
+  dropDigOfOthers(who);
   await dropCopiesOfOthers(who);
   if (!available()) return;
   try {

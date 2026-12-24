@@ -24,7 +24,7 @@ export default async function FoundPage({ params }: Props) {
       {hall ? <FoundBox hall={hall} /> : (
         <>
           <p className="mb-1"><Link href={`/shows/${show.slug}`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4"><span aria-hidden="true" className="mr-1.5">←</span>{show.name}</Link></p>
-          <h1 className="type-display text-3xl md:text-4xl">Found a box of cards?</h1>
+          <h1 className="type-display text-heading md:text-4xl">Found a box of cards?</h1>
           <EmptyState className="mt-6" title="This show is over" action={<Button href={ROUTES.shows}>Find the next one</Button>}>At the next show, this page tells you which tables to go to. Until then: do not clean the cards, and keep them dry. There is no hurry.</EmptyState>
         </>
       )}

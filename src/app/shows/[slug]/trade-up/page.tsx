@@ -62,7 +62,7 @@ export default async function TradeUpPage({ params, searchParams }: Props) {
   return (
     <div className="page max-w-3xl!">
       <p className="mb-1"><Link href={back.href} className={LINK}><span aria-hidden="true" className="mr-1.5">←</span>{back.label}</Link></p>
-      <h1 className="type-display text-3xl md:text-4xl">Trade up</h1>
+      <h1 className="type-display text-heading md:text-4xl">Trade up</h1>
       {body}
     </div>
   );

@@ -24,7 +24,8 @@ import { cardsShown } from "@/lib/tables/hall";
 import type { CardLocation, CaseEntry } from "@/lib/types";
 import { one } from "../../../../_lib/form";
 import { sweepBreaksLater } from "../../../../_lib/away";
-import { buyingOf } from "@/lib/data";
+import { buyingOf, digTableAt } from "@/lib/data";
+import { saysWords, sortWords } from "@/lib/dig/boxes";
 import { WHEN_WORDS, buyingWords, isBuying } from "@/lib/sell/kinds";
 import { BlockPerson, Report } from "@/components/Report";
 import { hasBlocked, myOpenReports } from "@/lib/data";
@@ -94,6 +95,7 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
   const onMap = map ? matchBooths(vendor.booth, boothIndex(map.booths.map((b) => b.label)))[0] : undefined;
 
   const readAt = new Date();
+  const digs = phase === "past" ? null : digTableAt(show.id, vendor.id);
   const buying = phase === "past" ? null : buyingOf(vendor.user_id, show, readAt);
   const away = awayFor(user?.id ?? null, show.id, vendor.id, readAt);
   if (phase === "live") sweepBreaksLater(show.id);
@@ -169,7 +171,7 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
         <div className="flex min-w-0 items-start gap-4">
           <BoothTag booth={vendor.booth} size="lg" />
           <div className="min-w-0">
-            <h1 className="type-display text-3xl wrap-break-word md:text-4xl">{vendor.name}</h1>
+            <h1 className="type-display text-heading wrap-break-word md:text-4xl">{vendor.name}</h1>
             {mine && <AwayTag away={away} className="mt-2 text-sm!" />}
             {(vendor.blurb || vendor.bio) && <p className="mt-2 max-w-2xl text-muted md:text-lg">{vendor.blurb || vendor.bio}</p>}
             {vendor.blurb && vendor.bio && vendor.bio !== vendor.blurb && <p className="mt-1 max-w-2xl text-sm text-muted">{vendor.bio}</p>}
@@ -199,6 +201,12 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
           <p className="leading-snug wrap-anywhere"><b>{buying.full ? "Not buying today." : "Buying:"}</b>{!buying.full && ` ${buyingWords(buying.says)}.${buying.says.when === "any" ? "" : ` ${WHEN_WORDS[buying.says.when]}.`}`}</p>
           {!buying.full && buying.says.line && <p className="mt-1 leading-snug wrap-anywhere">“{buying.says.line}”</p>}
           {(mine || (!buying.full && isBuying(buying.says))) && <Link href={mine ? `/my-shows/${show.slug}/buy#buying` : `${base}/sell`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">{mine ? "Change it" : "Have cards to sell? See your tables"}</Link>}
+        </section>
+      )}
+      {digs && (
+        <section aria-label="Boxes to dig through" className="mb-6 max-w-3xl rounded-xl border border-line bg-surface px-4 py-3" data-digs>
+          <ul className="space-y-1">{digs.boxes.map((b) => <li key={b.key} className="leading-snug wrap-anywhere"><b>{b.name || (b.kind === "binder" ? "A binder" : "A box")} to dig through:</b> {saysWords(b.says, 8)}, {sortWords(b)}.</li>)}</ul>
+          <Link href={mine ? `/my-shows/${show.slug}/boxes#nobody-lists` : `${base}/dig/${vendor.id}`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">{mine ? "Change it" : "Dig with my missing numbers"}</Link>
         </section>
       )}
       <FindBooth map={map} booth={vendor.booth} slug={show.slug} wide className="mb-6 md:mb-8 md:max-w-3xl" />

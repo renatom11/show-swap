@@ -45,6 +45,7 @@ denied("a table, a case or what is on it: only whose it is. A helper gets no fur
   "app/my-shows/[slug]/asks/actions.ts": "answerAskAction putOnFloorAction",
   "app/my-shows/[slug]/away/route.ts": "GET POST",
   "app/my-shows/[slug]/before/actions.ts": "beenAction dealerDoorsAction",
+  "app/my-shows/[slug]/boxes/actions.ts": "digBoxAction sayBoxAction",
   "app/my-shows/[slug]/boxes/ops/route.ts": "POST",
   "app/my-shows/[slug]/buy/actions.ts": "walkToBuyAction bringNextAction",
   "app/my-shows/[slug]/buy/buying.ts": "saveBuyingAction buyingIdeaAction buyingFullAction answerAheadAction",
@@ -76,7 +77,8 @@ denied("an account, its alerts and its wants: only their own", {
   "app/account/people-actions.ts": "reportAction blockAction unblockAction",
   "app/alerts/actions.ts": "markSeenAction markAllReadAction",
   "app/sets/[id]/page.tsx": "inline",
-  "app/sets/actions.ts": "pickSetAction saveSetAction stopSetAction tickAction walkHolesAction",
+  "app/shows/[slug]/dig/actions.ts": "addFoundAction",
+  "app/sets/actions.ts": "pickSetAction missingListAction saveSetAction stopSetAction tickAction walkHolesAction",
   "app/signin/actions.ts": "signInAction",
   "app/signup/actions.ts": "signUpAction",
   "app/today/route.ts": "GET",
@@ -186,7 +188,7 @@ function vendors(): string {
   return JSON.stringify([
     all("SELECT * FROM users WHERE id = ?", v), all("SELECT * FROM cards WHERE owner_id = ?", v), all("SELECT * FROM lists WHERE owner_id = ?", v), all("SELECT * FROM list_cards"), all("SELECT * FROM shows WHERE organizer_id = ?", v),
     all("SELECT * FROM show_vendors WHERE user_id = ?", v), all("SELECT * FROM show_cards WHERE show_vendor_id = ?", reg), all("SELECT * FROM reservations WHERE requester_id <> ?", sam.id), all("SELECT * FROM trades WHERE attendee_id <> ?", sam.id),
-    all("SELECT * FROM messages WHERE sender_id <> ?", sam.id), all("SELECT * FROM wants WHERE user_id = ?", v), all("SELECT id, show_vendor_id, name, note, status, updated_at FROM lots"), all("SELECT * FROM lot_cards"), all("SELECT * FROM handovers"), all("SELECT * FROM box_plans"),
+    all("SELECT * FROM messages WHERE sender_id <> ?", sam.id), all("SELECT * FROM wants WHERE user_id = ?", v), all("SELECT id, show_vendor_id, name, note, status, updated_at FROM lots"), all("SELECT * FROM lot_cards"), all("SELECT * FROM handovers"), all("SELECT * FROM box_plans"), all("SELECT * FROM dig_boxes"),
     all("SELECT * FROM booth_breaks"), all("SELECT * FROM last_calls"), all("SELECT * FROM pack_marks"), all("SELECT * FROM buying_lines WHERE user_id = ?", v), all("SELECT * FROM table_helpers WHERE helper_id <> ?", sam.id), all("SELECT * FROM missing_slabs"),
     all("SELECT * FROM card_stories"), all("SELECT * FROM table_helped"),
   ]);

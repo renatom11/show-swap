@@ -49,7 +49,7 @@ export default async function PackPage({ params, searchParams }: RouteProps<"slu
         <p className="mb-3 text-sm">
           <Link href={`/my-shows/${show.slug}`} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">My case</Link>
         </p>
-        <h1 className="type-display text-3xl md:text-4xl">{home ? "Pack up" : "Packing list"}</h1>
+        <h1 className="type-display text-heading md:text-4xl">{home ? "Pack up" : "Packing list"}</h1>
         <p className="mt-1.5 text-muted"><b className="text-ink">{show.name}</b> · {formatDateRange(show.starts_on, show.ends_on)}</p>
       </header>
       {!over && (

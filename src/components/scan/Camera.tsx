@@ -174,7 +174,7 @@ export function Camera({ onCodes, flash, why, children }: CameraProps) {
         )}
         {flash && (
           <div key={flash.id} aria-hidden="true" data-flash={flash.tone} className={cx("scan-flash pointer-events-none absolute inset-0 grid place-content-center px-4 text-center", flash.tone === "good" ? "bg-[#0f7a55]/92" : flash.tone === "again" ? "bg-[#33463c]/92" : "bg-[#9a1c27]/94")}>
-            <span className="type-display text-3xl leading-tight wrap-anywhere">{flash.tone === "good" && "✓ "}{flash.title}</span>
+            <span className="type-display text-heading leading-tight wrap-anywhere">{flash.tone === "good" && "✓ "}{flash.title}</span>
             {flash.text && <span className="mt-1 text-lg font-bold">{flash.text}</span>}
           </div>
         )}

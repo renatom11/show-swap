@@ -29,8 +29,8 @@ export function KidsHunt({ slug, show, welcome, not = "", saved }: { slug: strin
     keepHunt(to);
   };
   const back = !saved && <p className="mb-1"><Link href={`/shows/${slug}`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4"><span aria-hidden="true" className="mr-1.5">←</span>{show || kept?.hunt.show}</Link></p>;
-  if (kept === undefined) return <>{back}<h1 className="type-display text-3xl md:text-4xl">Kids’ hunt</h1><p className="mt-3 text-muted">One moment…</p></>;
-  if (!kept) return <>{back}<h1 ref={top} tabIndex={-1} className="type-display text-3xl outline-none md:text-4xl">Kids’ hunt</h1><Setup slug={slug} not={not} welcome={welcome} onHunt={(h) => { since.current = Date.now(); keepHunt(begin(h)); }} /></>;
+  if (kept === undefined) return <>{back}<h1 className="type-display text-heading md:text-4xl">Kids’ hunt</h1><p className="mt-3 text-muted">One moment…</p></>;
+  if (!kept) return <>{back}<h1 ref={top} tabIndex={-1} className="type-display text-heading outline-none md:text-4xl">Kids’ hunt</h1><Setup slug={slug} not={not} welcome={welcome} onHunt={(h) => { since.current = Date.now(); keepHunt(begin(h)); }} /></>;
 
   const { hunt, at, told, found } = kept, task = hunt.tasks[at], stop = task && hunt.stops[task.stop];
   if (!task) return <>{back}<End heading={top} kept={kept} onNew={() => go(null)} /></>;

@@ -1,0 +1,31 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { SIGNED_OUT, failure, str, typedValues } from "@/app/cards/_lib/server";
+import { toId, type FormState } from "@/app/cards/_lib/options";
+import { getCurrentUser } from "@/lib/auth";
+import { dropDigBox, saveDigBox, sayBox } from "@/lib/data";
+
+async function run(act: (userId: number) => string, form?: FormData): Promise<FormState> {
+  const user = await getCurrentUser();
+  if (!user) return { error: SIGNED_OUT.message };
+  try {
+    const message = act(user.id);
+    revalidatePath("/", "layout");
+    return { message };
+  } catch (e) {
+    return { error: failure(e).message, values: form && typedValues(form) };
+  }
+}
+/** A box nobody lists: said, changed, or taken off the page. */
+export async function digBoxAction(key: string, _prev: FormState, form: FormData): Promise<FormState> {
+  return run((userId) => {
+    if (form.get("op") === "drop") { dropDigBox(userId, String(key).slice(0, 20)); return "That box is off your page."; }
+    const box = saveDigBox(userId, { key: String(key).slice(0, 20), name: str(form.get("name"), 60), kind: form.get("binder") === "1" ? "binder" : "box", says: str(form.get("says"), 2_000), sort: str(form.get("sort"), 10) });
+    return `Saved. People missing cards from ${box.says[0]}${box.says.length > 1 ? " and the others" : ""} are sent to your table.`;
+  }, form);
+}
+/** One of their private boxes, said to everybody. */
+export async function sayBoxAction(showId: number, from: string): Promise<FormState> {
+  return run((userId) => { sayBox(userId, toId(showId) ?? 0, String(from).slice(0, 40)); return "It is on your page now."; });
+}

@@ -39,7 +39,7 @@ export default async function SellPage({ params, searchParams }: Props) {
   return (
     <div className="page max-w-5xl!">
       <p className="mb-1"><Link href={adding && listed ? here : base} className={link}><span aria-hidden="true" className="mr-1.5">←</span>{adding && listed ? "Your round" : show.name}</Link></p>
-      <h1 className="type-display text-3xl md:text-4xl">{adding && listed ? "Add to what you sell" : "Sell my cards"}</h1>
+      <h1 className="type-display text-heading md:text-4xl">{adding && listed ? "Add to what you sell" : "Sell my cards"}</h1>
       {phase === "past" ? <EmptyState className="mt-6" title="This show is over" action={<Button href={ROUTES.shows}>Find the next one</Button>}>What you had with you is no longer kept.</EmptyState>
         : !user ? (
           <div className="max-w-2xl">

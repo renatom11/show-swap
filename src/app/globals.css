@@ -180,6 +180,10 @@
   line-height: 1.02;
   text-wrap: balance;
 }
+/* The size of a page title. With large text it stops growing where a word like "Collection" would no longer fit a phone's line. */
+@utility text-heading {
+  font-size: min(1.875rem, 11vw);
+}
 /* Section and card titles. */
 @utility type-title {
   font-weight: 750;

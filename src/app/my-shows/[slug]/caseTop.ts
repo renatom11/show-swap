@@ -137,7 +137,7 @@ export function caseTop(userId: number, show: Show, reg: { id: number; booth: st
   tools.push(phase === "past"
     ? { group: "table", title: "Pack up", note: "Everything back in the box?", href: `${base}/pack`, icon: BoxIcon }
     : { group: "table", title: "Packing", note: `${progress.packed} of ${progress.total} packed`, short: phase === "upcoming" || progress.packed ? `${progress.packed}/${progress.total}` : undefined, href: `${base}/pack`, icon: BoxIcon });
-  if (phase !== "past") tools.push({ group: "table", title: "Find in box", note: "Which row, between which cards", href: `${base}/boxes`, icon: BinderIcon });
+  if (phase !== "past") tools.push({ group: "table", title: "Your boxes", note: "Which row a card is in, and boxes nobody lists", href: `${base}/boxes`, icon: BinderIcon });
   const doors = doorsNow(show);
   if (doors && doors.state !== "closed") tools.push({ group: "table", title: "Last call", note: doors.left === null ? "Cards you’d rather not carry" : `${spanText(doors.left)} left`, href: `${base}/last-call`, icon: ClockIcon });
   tools.push({ group: "find", title: "What people ask for", note: "Next to what you own", href: `${base}/asks`, icon: AskIcon });

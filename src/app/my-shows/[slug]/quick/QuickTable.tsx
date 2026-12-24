@@ -9,6 +9,7 @@ import { Camera, buzz, type Flash } from "@/components/scan/Camera";
 import { useQuickBox, type Known } from "@/components/quick/box";
 import { isSent, type KeptLine } from "@/components/quick/kept";
 import { Button, Input } from "@/components/ui";
+import { SORTS, sortWords, type DigSort } from "@/lib/dig/boxes";
 import { normalizeText } from "@/lib/db/text";
 import { Steady, normCert, type HasCert, type RawCode } from "@/lib/scan/cert";
 import { cardsShown, lookedForLine } from "@/lib/tables/hall";
@@ -25,10 +26,12 @@ export interface QuickTableProps {
   known: Known;
   /** They have said what they buy before. */
   buying: boolean;
+  /** Or what is in a box nobody lists. */
+  boxes: boolean;
   /** What at least three people here looked for and no table has. */
   wishes: { label: string; people: number }[];
 }
-export function QuickTable({ who, slug, booth, vendorId, partial, known, buying, wishes }: QuickTableProps) {
+export function QuickTable({ who, slug, booth, vendorId, partial, known, buying, boxes, wishes }: QuickTableProps) {
   const { state, add, change } = useQuickBox(who, slug, known);
   const [text, setText] = useState(""), [cert, setCert] = useState<{ cert: string; grader: string } | null>(null), [scanning, setScanning] = useState(false);
   const [error, setError] = useState(""), [out, setOut] = useState<KeptLine | null>(null), [more, setMore] = useState(false);
@@ -115,6 +118,7 @@ export function QuickTable({ who, slug, booth, vendorId, partial, known, buying,
       )}
 
       {good > 0 && !buying && <Buying slug={slug} who={who} />}
+      {!boxes && <Boxes slug={slug} who={who} />}
       {total > 0 && (
         <p className="flex flex-wrap items-center gap-3">
           <Button href={`/shows/${slug}/vendors/${vendorId}`} size="lg">See what visitors see</Button>
@@ -166,6 +170,42 @@ function SlabScan({ onSlab }: { onSlab: (cert: string, grader: string) => void }
   return <Camera onCodes={onCodes} flash={flash} why="Point at the code on the slab’s label. Your browser will ask to use the camera. Nothing is recorded or sent." />;
 }
 
+type Extra = { buying: string } | { dig: string; sort: DigSort };
+/** Sends one line that is not a card. "": it is saved; otherwise why not. */
+async function sendLine(slug: string, who: number, line: Extra): Promise<string> {
+  const lost = "No signal. Try again in a moment.";
+  try {
+    const res = await fetch(`/my-shows/${slug}/quick/cards`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ who, ...line }), signal: AbortSignal.timeout(12_000) });
+    const { error } = (await res.json()) as { error?: string };
+    return error ?? (res.ok ? "" : lost);
+  } catch { return lost; }
+}
+
+/** For the table whose cards nobody lists one by one: what is on the dividers, and one tap for the order. */
+function Boxes({ slug, who }: { slug: string; who: number }) {
+  const [text, setText] = useState(""), [busy, setBusy] = useState(false), [error, setError] = useState(""), [saved, setSaved] = useState<DigSort | "">("");
+  const save = async (sort: DigSort) => {
+    if (busy) return;
+    setBusy(true);
+    const why = await sendLine(slug, who, { dig: text, sort });
+    setBusy(false); setError(why); setSaved(why ? "" : sort);
+  };
+  if (saved) return <p className="mb-6 font-bold wrap-anywhere" role="status">Your box is on your page now: {text.trim()}, {sortWords({ sort: saved })}. More boxes: “Your boxes” under My case.</p>;
+  return (
+    <details className="mb-6">
+      <summary className="flex min-h-11 w-fit items-center font-bold underline decoration-2 underline-offset-4">Boxes nobody lists?</summary>
+      <Input label="What is on the dividers?" value={text} onChange={(e) => setText(e.target.value)} maxLength={400} placeholder="Evolving Skies, 90s basketball" autoComplete="off" className="mt-1" />
+      {text.trim() !== "" && (
+        <fieldset className="mt-2">
+          <legend className="mb-1 font-bold">How is it sorted?</legend>
+          <div className="flex flex-wrap gap-2">{SORTS.map(([v, label]) => <Button key={v} variant="secondary" disabled={busy} onClick={() => void save(v)}>{label}</Button>)}</div>
+        </fieldset>
+      )}
+      {error ? <p role="alert" className="mt-1 text-sm font-semibold text-danger-text">{error}</p> : <p className="mt-1 text-sm text-muted">People missing cards from those sets come and dig. No prices.</p>}
+    </details>
+  );
+}
+
 /** One line, once. Finer choices are on "What to buy" under My case. */
 function Buying({ slug, who }: { slug: string; who: number }) {
   const [text, setText] = useState(""), [state, setState] = useState<"" | "busy" | "saved">(""), [error, setError] = useState("");
@@ -173,15 +213,8 @@ function Buying({ slug, who }: { slug: string; who: number }) {
     e.preventDefault();
     if (!text.trim() || state === "busy") return;
     setState("busy"); setError("");
-    let why = "No signal. Try again in a moment.", ok = false;
-    try {
-      const res = await fetch(`/my-shows/${slug}/quick/cards`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ who, buying: text }), signal: AbortSignal.timeout(12_000) });
-      const { error: no } = (await res.json()) as { error?: string };
-      ok = res.ok && !no;
-      why = no ?? why;
-    } catch {}
-    setState(ok ? "saved" : "");
-    if (!ok) setError(why);
+    const why = await sendLine(slug, who, { buying: text });
+    setState(why ? "" : "saved"); setError(why);
   };
   if (state === "saved") return <p className="mb-6 font-bold" role="status">What you buy is on your page now: “{text.trim()}”.</p>;
   return (

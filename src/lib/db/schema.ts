@@ -337,6 +337,7 @@ CREATE TABLE IF NOT EXISTS walks (
   next_vendor INTEGER,                       -- show_vendors.id
   day         TEXT NOT NULL DEFAULT '',      -- YYYY-MM-DD where the show is
   updated_at  TEXT NOT NULL,
+  dug         TEXT NOT NULL DEFAULT '',      -- show_vendors.id of the tables whose boxes they have been through: "12,40"
   PRIMARY KEY (user_id, show_id)
 );
 -- Cards somebody added to their walk by hand (saved_at) and cards they have been to see (done_at).
@@ -1432,6 +1433,14 @@ CREATE TABLE IF NOT EXISTS table_helped (
 );
 CREATE INDEX IF NOT EXISTS table_helped_table ON table_helped(show_vendor_id);
 CREATE INDEX IF NOT EXISTS table_helped_card ON table_helped(show_card_id);
+
+-- "Boxes nobody lists" (src/lib/data/dig.ts): what a vendor says is on the dividers of boxes whose cards they do not list. Public, kept from
+-- show to show, one row for each vendor. box_plans, about the same boxes, is private and stays so.
+CREATE TABLE IF NOT EXISTS dig_boxes (
+  user_id    INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  boxes      TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
 `;
 
 /** The tables whose writes are marked. An answer made from another one is only kept in memory. */

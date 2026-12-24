@@ -1,0 +1,94 @@
+import { describe, expect, it } from "vitest";
+import { cleanDigBoxes, fitOf, inBoxOrder, publicBox, readSays, saysFor, saysPrice, saysWords } from "./boxes";
+
+const es = { key: "pokemon:evolving skies", name: "Evolving Skies" }, base = { key: "pokemon:base set", name: "Base Set" };
+const score = { key: "football:1989:score", name: "1989 Score" }, prizm = { key: "basketball:2018:prizm", name: "2018 Prizm" };
+
+describe("what is typed", () => {
+  it("is taken apart at commas and and, but not inside a name", () => {
+    expect(readSays("Evolving Skies, Neo Genesis and 90s basketball.")).toEqual(["Evolving Skies", "Neo Genesis", "90s basketball"]);
+    expect(readSays("Sword & Shield, Black and White; XY\n1989 Score")).toEqual(["Sword & Shield", "Black & White", "XY", "1989 Score"]);
+    expect(readSays(" , ")).toEqual([]);
+  });
+  it("is made whole", () => {
+    expect(cleanDigBoxes([{ key: "a", says: ["Jungle", " jungle ", "", 4], sort: "price", kind: "case" }, { key: "b", says: [] }, null])).toEqual([{ key: "a", name: "", kind: "box", says: ["Jungle"], sort: "none", from: "" }]);
+    expect(cleanDigBoxes("x")).toEqual([]);
+  });
+  it("may not say what a card costs, and a dollar box does", () => {
+    for (const t of ["Dollar box", "$1 box", "five dollar cards", "quarter bin", "Dime box", "3 for 5", "50 cents", "1 each", "5 bucks", "99¢"]) expect(saysPrice(t), t).toBe(true);
+    for (const t of ["White box", "90s basketball", "Milwaukee Bucks", "1990 Bucks", "Base Set to 2003", "151", "1 to 100", "Buckeyes"]) expect(saysPrice(t), t).toBe(false);
+  });
+});
+
+describe("which set it is something for", () => {
+  it("knows a set however it is written", () => {
+    for (const s of ["Evolving Skies", "evolving skies commons", "SWSH07: Evolving Skies", "Pokemon Evolving Skies reverse holos"]) expect(fitOf(s, es), s).toBe("set");
+    expect(fitOf("Base", base)).toBe("set");
+    expect(fitOf("Base Set 2", base)).toBe("");
+    expect(fitOf("Evolving Skies", { key: "pokemon:evolving skies~tg", name: "" })).toBe("set");
+    expect(fitOf("Prismatic Evolutions", es)).toBe("");
+  });
+  it("does not take one language for the other", () => {
+    expect(fitOf("Evolving Skies", { key: "pokemon-japanese:evolving skies", name: "" })).toBe("");
+    expect(fitOf("Japanese Evolving Skies", { key: "pokemon-japanese:evolving skies", name: "" })).toBe("set");
+    expect(fitOf("Japanese Evolving Skies", es)).toBe("");
+  });
+  it("wants the year of a sports set, and nothing left over", () => {
+    expect(fitOf("1989 Score", score)).toBe("set");
+    expect(fitOf("1989 Score Football", score)).toBe("set");
+    expect(fitOf("1990 Score", score)).toBe("");
+    expect(fitOf("Score football", score)).toBe("kind");
+    expect(fitOf("2018-19 Panini Prizm", prizm)).toBe("set");
+    expect(fitOf("2018 Prizm Draft Picks", prizm)).toBe("");
+    expect(fitOf("1989 Score baseball", score)).toBe("");
+  });
+  it("calls the time a set is from only that", () => {
+    expect(fitOf("80s football", score)).toBe("kind");
+    expect(fitOf("1986 to 1992 football", score)).toBe("kind");
+    expect(fitOf("90s football", score)).toBe("");
+    expect(fitOf("football", score)).toBe("");
+    expect(fitOf("Sword & Shield era", es)).toBe("kind");
+    expect(fitOf("WOTC", base)).toBe("kind");
+    expect(fitOf("Neo", { key: "pokemon:neo genesis", name: "" })).toBe("kind");
+    expect(fitOf("Neo", base)).toBe("");
+    expect(fitOf("Pokemon commons", base)).toBe("");
+  });
+  it("knows other games by the name of the set", () => {
+    const op = { key: "one piece:romance dawn", name: "Romance Dawn" };
+    expect(fitOf("One Piece Romance Dawn", op)).toBe("set");
+    expect(fitOf("Romance Dawn", op)).toBe("set");
+    expect(fitOf("One Piece", op)).toBe("");
+  });
+});
+
+it("answers a search only for what it names", () => {
+  const says = ["Evolving Skies", "90s basketball", "151", "1989 Score", "Pokemon commons", "Vintage"];
+  expect(saysFor(says, "rattata evolving skies")).toEqual(["Evolving Skies"]);
+  expect(saysFor(says, "skies")).toEqual([]);
+  expect(saysFor(says, "1996 topps basketball")).toEqual(["90s basketball"]);
+  expect(saysFor(says, "basketball")).toEqual([]);
+  expect(saysFor(says, "mew 151")).toEqual(["151"]);
+  expect(saysFor(says, "mew 151/165")).toEqual([]);
+  expect(saysFor(says, "1989 score barry sanders")).toEqual(["1989 Score"]);
+  expect(saysFor(says, "pokemon")).toEqual([]);
+  expect(saysFor(says, "")).toEqual([]);
+});
+
+it("makes a private box public without its price", () => {
+  const rule = { form: "raw" as const, game: "", part: "", min: 100, max: 500, behind: false };
+  const cards = [{ set_name: "Neo Genesis", category: "Pokemon", year: 2000 }, { set_name: "Jungle", category: "Pokemon", year: 1999 }, { set_name: "Neo Genesis", category: "Pokemon", year: 2000 }];
+  expect(publicBox({ key: "k", name: "Dollar box", kind: "box", sort: "set", rule }, cards)).toEqual({ name: "", kind: "box", says: ["Jungle", "Neo Genesis"], sort: "set", from: "k" });
+  expect(publicBox({ key: "k", name: "White box", kind: "box", sort: "price", rule }, cards)).toMatchObject({ name: "White box", sort: "none" });
+  expect(publicBox({ key: "k", name: "Case", kind: "case", sort: "set", rule }, cards)).toBeNull();
+  // The same words are said once, also from two sports.
+  const topps = ["Football", "Baseball"].map((category) => ({ set_name: "Topps Chrome", category, year: 2018 }));
+  expect(publicBox({ key: "k", name: "Mix", kind: "box", sort: "name", rule }, topps)).toMatchObject({ says: ["2018 Topps Chrome"] });
+  expect(publicBox({ key: "k", name: "Empty", kind: "box", sort: "set", rule }, [])).toBeNull();
+});
+
+it("puts the numbers in the order of the box", () => {
+  const set = { slots: ["17", "4", "tg2", "23"], names: { 17: "Abra", 4: "Zubat", tg2: "Mew" } as Record<string, string> };
+  expect(inBoxOrder(set, "set")).toEqual(["4", "17", "23", "tg2"]);
+  expect(inBoxOrder(set, "name")).toEqual(["17", "tg2", "4", "23"]);
+  expect(saysWords(["a", "b", "c", "d", "e"])).toBe("a, b, c and 2 more");
+});

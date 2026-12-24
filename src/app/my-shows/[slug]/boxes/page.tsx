@@ -3,9 +3,10 @@ import Link from "@/components/Link";
 import { notFound } from "next/navigation";
 import { Button, EmptyState } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { boxCards, getRegistration, getShowBySlug, myBoxes } from "@/lib/data";
+import { boxCards, boxesToSay, getRegistration, getShowBySlug, myBoxes, myDigBoxes } from "@/lib/data";
 import { packRows } from "@/lib/rows";
 import { BoxDesk } from "./BoxDesk";
+import { NobodyLists } from "./NobodyLists";
 
 type Props = { params: Promise<{ slug: string }> };
 
@@ -25,7 +26,7 @@ export default async function BoxesPage({ params }: Props) {
     <div className="page max-w-3xl!">
       <p className="mb-2 text-sm"><Link href={base} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">My case</Link></p>
       <header className="mb-5">
-        <h1 className="type-display text-3xl md:text-4xl">Find it in the box</h1>
+        <h1 className="type-display text-heading md:text-4xl">Find it in the box</h1>
         <p className="mt-2 text-lg leading-snug">Say once how a box is sorted. Then search your case, and each card says which row it is in and which two cards it is between.</p>
       </header>
       {cards.length ? <BoxDesk cards={packRows(cards)} plan={{ ...myBoxes(user.id), who: user.id }} slug={show.slug} /> : (
@@ -33,6 +34,7 @@ export default async function BoxesPage({ params }: Props) {
           {reg ? "Where a card lies is worked out from the cards in your case. Add them first." : "This works with the cards in your case at a show."}
         </EmptyState>
       )}
+      {reg && <NobodyLists showId={show.id} boxes={myDigBoxes(user.id)} offers={boxesToSay(user.id, show.id)} className="mt-10 scroll-mt-20" />}
     </div>
   );
 }

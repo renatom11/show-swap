@@ -1,5 +1,8 @@
 "use client";
 // The saved copy of a show, page by page. Every link here is an ordinary one: PocketApp decides whether the copy can answer it.
+import { Digging } from "@/components/dig/Digging";
+import { readDig } from "@/components/dig/kept";
+import { digWords, missWords } from "@/lib/dig/boxes";
 import { useDeferredValue, useMemo, useState, type ReactNode } from "react";
 import { WalkMap } from "@/app/shows/[slug]/walk/WalkMap";
 import { IntentBadge, LOCATION_SHORT, LocationBadge, StatusBadge } from "@/components/badges";
@@ -140,16 +143,16 @@ export function ShowView({ copy, mine, base, query, from, go }: ViewProps) {
       <section className="felt">
         <div className="page-x py-6 md:py-10">
           <p className="font-bold">{formatDateRange(show.starts_on, show.ends_on)}</p>
-          <h1 className="type-display mt-2 text-3xl wrap-break-word md:text-5xl">{show.name}</h1>
+          <h1 className="type-display mt-2 text-heading wrap-break-word md:text-5xl">{show.name}</h1>
           {place && <p className="mt-2 text-lg text-on-felt">{place}</p>}
           <p className="type-number mt-1 text-lg text-on-felt-muted">{plural(vendors.length, "vendor")} · {plural(copy.cards.length, "card")} on this phone</p>
           <form role="search" onSubmit={(e) => { e.preventDefault(); if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); }} className="mt-5 max-w-2xl">
             <label htmlFor="pocket-q" className="type-title mb-1.5 block text-xl">{phase === "live" ? "Is this card at the show?" : "Will this card be at the show?"}</label>
             <span className="relative block">
-              <SearchIcon className="pointer-events-none absolute top-1/2 left-3.5 size-5 -translate-y-1/2 text-muted" />
+              <SearchIcon className="pointer-events-none absolute top-1/2 left-[min(0.875rem,3.6vw)] size-[min(1.25rem,5.2vw)] -translate-y-1/2 text-muted" />
               <input
                 id="pocket-q" type="search" name="q" value={text} onChange={(e) => type(e.target.value)} placeholder="Card, player, set, grade…" enterKeyHint="search" autoComplete="off"
-                className="h-14 w-full rounded-lg border-2 border-line-strong bg-surface pr-16 pl-11 sm:pr-24 text-base text-ink placeholder:text-muted hover:border-ink md:text-lg"
+                className="h-14 w-full rounded-lg border-2 border-line-strong bg-surface pr-[min(4rem,16.5vw)] pl-[min(2.75rem,11.5vw)] sm:pr-24 text-base text-ink placeholder:text-muted hover:border-ink md:text-lg"
               />
               <ScanLink href={`${base}/scan`} small />
             </span>
@@ -220,7 +223,7 @@ export function MapView({ copy, base, query }: ViewProps) {
   return (
     <div className="page">
       <Back href={q ? `${base}?q=${encodeURIComponent(q)}` : base}>{q ? `Cards for “${q}”` : copy.show.name}</Back>
-      <h1 className="type-display mb-2 text-3xl md:text-4xl">Floor map</h1>
+      <h1 className="type-display mb-2 text-heading md:text-4xl">Floor map</h1>
       <p className="mb-5 text-muted">{q ? `The number on a booth is how many cards match “${q}” there.` : "Tap a filled booth to see who is there."}</p>
       <FloorMapView key={`${q}|${initial ?? ""}`} map={map} vendors={byBooth} matches={matches} initial={initial} base={base} plainLinks />
     </div>
@@ -271,7 +274,7 @@ export function VendorView(props: ViewProps & { id: number }) {
   return (
     <div className="page">
       <Back href={base}>{copy.show.name}</Back>
-      <div className="flex items-center gap-4"><BoothTag booth={vendor.booth} size="lg" /><h1 className="type-display min-w-0 text-3xl wrap-anywhere md:text-4xl">{vendor.name}</h1></div>
+      <div className="flex items-center gap-4"><BoothTag booth={vendor.booth} size="lg" /><h1 className="type-display min-w-0 text-heading wrap-anywhere md:text-4xl">{vendor.name}</h1></div>
       <div className="mt-6 grid items-start gap-6 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div className="min-w-0 max-md:order-2">
           <h2 className="type-title mb-3 text-xl">{cardsShown(cards.length, vendor.partial)}</h2>
@@ -303,7 +306,7 @@ export function CardView(props: ViewProps & { id: number }) {
         <div className="min-w-0 space-y-5">
           <div>
             {hold?.confirmed ? <Badge tone="sale" className="mb-3 text-base!">Held for you</Badge> : card.status !== "available" && <StatusBadge status={card.status} className="mb-3 text-base!" />}
-            <h1 className="type-display text-3xl wrap-anywhere md:text-5xl">{card.name}</h1>
+            <h1 className="type-display text-heading wrap-anywhere md:text-5xl">{card.name}</h1>
             <p className="mt-2 text-lg text-muted wrap-anywhere">{cardSetLine(card)}</p>
             {cardGradeLine(card) && <p className="text-lg font-bold">{cardGradeLine(card)}</p>}
             <MarketValue value={card.value} layout="block" className="mt-4" />
@@ -350,7 +353,7 @@ export function WalkView({ copy, base, mine }: ViewProps) {
   return (
     <div className="page">
       <Back href={base}>{copy.show.name}</Back>
-      <h1 className="type-display text-3xl md:text-4xl">My walk</h1>
+      <h1 className="type-display text-heading md:text-4xl">My walk</h1>
       <p className="mt-2 mb-5 text-muted">{mine.stops.length ? `${plural(mine.stops.length + mine.more, "booth")}, in the order to walk them.` : "No booths on your walk when this copy was saved."}</p>
       {mine.hunt && <p className="mb-3 wrap-anywhere">You walk with {mine.hunt.others.join(", ")}. {mine.hunt.meeting && <b>{mine.hunt.meeting}</b>}</p>}
       <NeedsSignal>Ticking off a stop needs signal. Your list stays as it was saved until then.{mine.stops.some((s) => s.items.some((i) => i.for)) && " What you tap for a friend at home is sent once there is some."}</NeedsSignal>
@@ -380,6 +383,12 @@ export function WalkView({ copy, base, mine }: ViewProps) {
                   );
                 })}
               </ul>
+              {s.digs && (
+                <div className={s.items.length ? "mt-3" : ""}>
+                  {s.digs.map((d, k) => <p key={k}><b>Dig here: {digWords(d)}.</b> {missWords(d.sets)}</p>)}
+                  <a href={`${base}/dig/${s.show_vendor_id}`} className={LINK}>My numbers, to dig with</a>
+                </div>
+              )}
             </li>
           ))}
         </ol>
@@ -389,6 +398,22 @@ export function WalkView({ copy, base, mine }: ViewProps) {
           <ul className="space-y-1">{mine.bring.map((b) => <li key={b.name}><b>{b.name}</b> for {b.vendor_name}{b.booth && `, booth ${b.booth}`}</li>)}</ul>
         </Panel>
       )}
+    </div>
+  );
+}
+
+export function DigView({ copy, base, mine, id }: ViewProps & { id: number }) {
+  const kept = readDig(copy.show.slug, mine?.owner ?? null), who = mine?.owner ?? kept?.who;
+  const table = kept?.tables.find((t) => t.show_vendor_id === id) ?? mine?.digs?.find((t) => t.show_vendor_id === id);
+  return (
+    <div className="page max-w-2xl!">
+      <Back href={mine ? `${base}/walk` : base}>{mine ? "My walk" : copy.show.name}</Back>
+      {table && who ? (
+        <>
+          <header className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2"><BoothTag booth={table.booth} size="lg" /><div className="min-w-0 flex-1 basis-40"><h1 className="type-display text-2xl md:text-3xl">Dig here</h1><p className="font-bold wrap-anywhere">{table.vendor}</p></div></header>
+          <Digging key={id} who={who} slug={copy.show.slug} table={table} saved />
+        </>
+      ) : <EmptyState title="This list is not on your phone">Open it once with signal and it is saved.</EmptyState>}
     </div>
   );
 }

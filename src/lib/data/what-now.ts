@@ -7,6 +7,7 @@ import { boothIndex, isNoBooth, matchBooths } from "@/lib/floormap";
 import { formatDateRange, showPhase, showToday, type Clock } from "@/lib/format";
 import { shortTime } from "@/lib/hours";
 import { stepsFrom } from "@/lib/route/steps";
+import { saysWords } from "@/lib/dig/boxes";
 import type { Show, Want } from "@/lib/types";
 import { PASS_MINUTES, whatNow as rank, type Fact, type Level, type Moment, type Place, type Suggestion } from "@/lib/what-now";
 import { calledCards, type CalledCard } from "./called";
@@ -25,7 +26,7 @@ import { knownSmall, needsVendors, type Floor } from "@/lib/tables/needs";
 import { countTrail } from "./trail";
 import { tx } from "./util";
 import { wantMatcher, type MatchableCard } from "./want-match";
-import { forThem, getWalk, minuteAt, type Walk, type WalkItem } from "./walk";
+import { forThem, getWalk, minuteAt, type Walk, type WalkItem, type WalkStop } from "./walk";
 
 /** A new card (./fresh) is news for this long, and at a table they had been at already until they go back. */
 const FRESH_MINUTES = 90;
@@ -199,6 +200,11 @@ function leftAtHome(userId: number, show: Show): Fact[] {
 }
 
 /** The walk, as things to do: what is promised, what is on last call, what is new, and the next booths. */
+/** "The Snorlax and the box with Evolving Skies". */
+function things(s: WalkStop): { names: string[]; more: number } {
+  const all = [...s.items.map((i) => i.cards[0]?.name ?? i.title), ...s.digs.map((d) => `${d.kind} with ${saysWords(d.sets.map((x) => x.name), 2)}`)];
+  return { names: all.slice(0, 2), more: Math.max(0, all.length - 2) };
+}
 function fromWalk(walk: Walk, open: boolean, now: number, place: PlaceOf, news: CameIn): Fact[] {
   const out: Fact[] = [];
   const ahead = walk.stops.filter((s) => !s.skipped);
@@ -227,7 +233,7 @@ function fromWalk(walk: Walk, open: boolean, now: number, place: PlaceOf, news: 
         if (back || minutes < FRESH_MINUTES) out.push({ ...base, kind: "fresh", name: card.name, tie: i.tie!, minutes, back });
       }
     }
-    if (n < STOPS) out.push({ kind: "stop", at, turn: n, names: s.items.slice(0, 2).map((i) => i.cards[0]?.name ?? i.title), more: Math.max(0, s.items.length - 2) });
+    if (n < STOPS) out.push({ kind: "stop", at, turn: n, ...things(s) });
   }
   return out;
 }

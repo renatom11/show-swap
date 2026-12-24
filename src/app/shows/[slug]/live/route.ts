@@ -6,13 +6,13 @@
 //   ?of=night[&room]   a trade night: also the time left. Every phone in it, and the big screen
 //   ?of=table&at=12    a visitor at that table: has the list on the screen changed
 //   ?of=help           somebody who helps at a table; &give=12: the code that hands over a card they marked sold
-// What a friend taps at a table for somebody at home comes here too, and what a helper taps at theirs, and not to a server action, because
+// What a friend taps at a table for somebody at home comes here too, what a helper taps at theirs, and a number found in a box, and not to a server action, because
 // the phone sends a tap without signal again (src/components/outbox.ts).
 import { toId } from "@/app/cards/_lib/options";
 import { SIGNED_OUT, failure } from "@/app/cards/_lib/server";
 import type { AlongSays } from "@/lib/along/words";
 import { getCurrentUser } from "@/lib/auth";
-import { alongNews, binderNews, getShowBySlug, helpAct, helpNews, helpingNews, myTable, nightPulse, sentToMe, tableNews, tableVersion, tablesAt, tellAlong } from "@/lib/data";
+import { alongNews, binderNews, getShowBySlug, helpAct, helpNews, helpingNews, myTable, nightPulse, sentToMe, tableNews, tableVersion, tablesAt, tellAlong, tickSlot } from "@/lib/data";
 import type { HelpAct } from "@/lib/helping/words";
 import { sameOrigin, siteOrigin } from "@/lib/origin";
 import { giveScreen } from "../help/give";
@@ -42,7 +42,8 @@ export async function POST(request: Request): Promise<Response> {
   // Somebody else has signed in on this phone since.
   if (b.who !== user.id) return answer({ error: "That was tapped in another account" }, 409);
   try {
-    if (b.help) helpAct(user.id, { help: count(b.help), act: String(b.act) as HelpAct, ref: count(b.ref), say: String(b.say ?? "").slice(0, 20), sure: b.sure === true, tap: String(b.tap ?? "").slice(0, 60), ageMs: Number(b.ageMs) || 0 });
+    if (b.dig) tickSlot(user.id, count(b.dig), String(b.slot ?? "").slice(0, 20), b.on === true);
+    else if (b.help) helpAct(user.id, { help: count(b.help), act: String(b.act) as HelpAct, ref: count(b.ref), say: String(b.say ?? "").slice(0, 20), sure: b.sure === true, tap: String(b.tap ?? "").slice(0, 60), ageMs: Number(b.ageMs) || 0 });
     else tellAlong(user.id, { list: count(b.list), row: count(b.row), card: count(b.card), says: String(b.says) as AlongSays });
     return answer({ ok: true });
   } catch (e) {

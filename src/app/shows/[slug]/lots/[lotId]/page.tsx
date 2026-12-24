@@ -57,7 +57,7 @@ export default async function LotDetailPage({ params }: Props) {
       <header className="mb-6 flex items-start gap-4">
         <BoothTag booth={lot.booth} size="lg" />
         <div className="min-w-0">
-          <h1 className="type-display text-3xl wrap-anywhere md:text-4xl">{lot.name}</h1>
+          <h1 className="type-display text-heading wrap-anywhere md:text-4xl">{lot.name}</h1>
           <p className="mt-1.5 text-lg font-bold">{standing ? `${plural(lot.size, "card")}, sold together` : lot.status === "sold" ? "This lot has been sold" : "This lot has been broken up"}</p>
           {lot.note && <p className="mt-1 wrap-anywhere">{lot.note}</p>}
           {standing && !i_am_vendor && <p className="mt-1 text-muted">Ask {lot.vendor_name} for the price at the table.</p>}

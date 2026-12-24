@@ -16,7 +16,7 @@ import { keptTable } from "@/components/trade-night/kept";
 import { CopiesView } from "./CopiesView";
 import { SavedShows } from "./SavedShows";
 import { SellView } from "./SellView";
-import { CardView, MapView, ScanView, ShowView, VendorView, WalkView, type ViewProps } from "./views";
+import { CardView, DigView, MapView, ScanView, ShowView, VendorView, WalkView, type ViewProps } from "./views";
 
 const RETRY_MS = 20_000;
 const moved = "pocket:moved";
@@ -123,7 +123,7 @@ export function PocketApp() {
         <div className="page max-w-5xl!">
           <Logo className="text-xl" />
           <p className="mt-3 rounded-lg bg-sunken px-4 py-2.5 font-semibold" role="status">No signal. This is the round on your phone, and cards may have sold since.</p>
-          <h1 className="type-display mt-5 mb-4 text-3xl md:text-4xl">Before the doors</h1>
+          <h1 className="type-display mt-5 mb-4 text-heading md:text-4xl">Before the doors</h1>
           <BeforeRound slug={early} view={null} />
         </div>
       );
@@ -160,6 +160,7 @@ export function PocketApp() {
         : kind === "walk" || kind === "together" ? <WalkView {...props} />
         : kind === "kids" ? <div className="page max-w-2xl!"><KidsHunt slug={path![1]} show={copy.show.show.name} welcome={[]} /></div>
         : kind === "sell" ? <SellView {...props} />
+        : kind === "dig" ? <DigView {...props} id={Number(id)} />
         : kind === "vendors" ? <VendorView {...props} id={Number(id)} />
         : kind === "cards" && part === "copies" ? <CopiesView key={id} {...props} id={Number(id)} now={now} />
         : kind === "cards" ? <CardView {...props} id={Number(id)} />

@@ -104,7 +104,7 @@ still sign in to those accounts. So start a second, empty database. In `wrangler
 ## Words on the screen
 
 - A `reservation` in the code is a **hold** everywhere a person reads it. `off_site` is "Not at the show" for visitors and "Home" on a vendor's buttons
-- One word for one thing: **My table** (`/my-shows`, everything about having a table), **My case** (`/my-shows/<slug>`), **My walk**, **Sell my cards**, **Found a box of cards?** (`sell/box`; the vendor is "the table", and no word a newcomer would not know), **Trade up**, **Someone helping today?** (`help`; whoever stands behind the table for the vendor "helps", and is never "staff", a "co-vendor" or "assigned a role"), **Sent along** (`along`; a friend "looks for" a card, never "carries" or "hunts" it), **Two binders** (`binders`, two people at one table; never a "session" or a "match"), **New on the tables** (`new`; a card is "put out", never "fresh" or "just dropped"), **Put it out** (one tap from a finished deal into one's own case), **Before the doors** (`before`, a vendor's round of other tables), **Your table in three minutes** (`quick`, the short way to a case), **Slips for tables** (`slips`), **What this hall is missing** (`edit/missing`; an organizer "invites" a vendor, who says "Sign me up" or "No thanks"), **Cards you may like** (`warm-up`), **Cards just to see** (stamps, `trail`), **Kids’ hunt** (`kids`), **Share a lot**, **Three-way trades** (`loops`), **Hunt together** (`together`; the people in it are "friends", never a "team" or a "party"), **The ones that got away** (`got-away`; a card there is "not marked sold", never "still there"), **missing cards** (never "holes"), **What visitors see**, **What people ask for**, **What I buy**. People at a show are visitors and vendors; nobody is "vending" or an "attendee"
+- One word for one thing: **My table** (`/my-shows`, everything about having a table), **My case** (`/my-shows/<slug>`), **My walk**, **Sell my cards**, **Found a box of cards?** (`sell/box`; the vendor is "the table", and no word a newcomer would not know), **Trade up**, **Someone helping today?** (`help`; whoever stands behind the table for the vendor "helps", and is never "staff", a "co-vendor" or "assigned a role"), **Sent along** (`along`; a friend "looks for" a card, never "carries" or "hunts" it), **Two binders** (`binders`, two people at one table; never a "session" or a "match"), **Dig here** (`dig`; the vendor's side is "Boxes nobody lists", never "bulk" or "unlisted inventory"), **New on the tables** (`new`; a card is "put out", never "fresh" or "just dropped"), **Put it out** (one tap from a finished deal into one's own case), **Before the doors** (`before`, a vendor's round of other tables), **Your table in three minutes** (`quick`, the short way to a case), **Slips for tables** (`slips`), **What this hall is missing** (`edit/missing`; an organizer "invites" a vendor, who says "Sign me up" or "No thanks"), **Cards you may like** (`warm-up`), **Cards just to see** (stamps, `trail`), **Kids’ hunt** (`kids`), **Share a lot**, **Three-way trades** (`loops`), **Hunt together** (`together`; the people in it are "friends", never a "team" or a "party"), **The ones that got away** (`got-away`; a card there is "not marked sold", never "still there"), **missing cards** (never "holes"), **What visitors see**, **What people ask for**, **What I buy**. People at a show are visitors and vendors; nobody is "vending" or an "attendee"
 - Everything that is not the next step is in one folded list per page (`src/components/WayList.tsx`), grouped by what people want to do: "Find cards", "Sell or trade mine", "Around the hall", "At my table". Never by feature
 - A red mark is for something waiting: hold requests on "My table", unread messages on "Inbox", a plain dot on the bell. Numbers elsewhere are said in words or in grey
 - Links use `src/components/Link.tsx`, not `next/link`: it does not fetch ahead, which on pages drawn per person costs a request per row and saves nothing
@@ -141,6 +141,20 @@ a pocket from the set name and number; the answer is stored with every card in `
 changes and every card is read again on the next start). `src/lib/data/set-room.ts` matches missing cards to booths. Names of missing
 cards come from cards in cases and from TCGdex, which is asked after the response and cached in `set_lists`; nothing waits for
 it. Vendors see which of their cards at least 3 different builders coming to the show are missing, never who or how many.
+
+## Dig here
+
+Some boxes will never be listed card by card. A vendor says what is on the dividers and how the box is sorted ("Boxes nobody lists"
+on `/my-shows/<slug>/boxes` and on the three-minute table), and people missing cards from those sets are sent to it. Every answer
+says that nobody has listed what is in the box.
+
+- `src/lib/dig/boxes.ts` is pure: it reads the dividers, decides whether a box fits a set and puts missing numbers in the order of the box. A set by name makes a stop. A sport with its years only makes the table worth asking, on the set's page.
+- `dig_boxes` has one row for each vendor and stays from show to show. A box from "Find it in the box" is offered to be said with one tap; nothing of it is public before that.
+- No price anywhere. "Dollar box" is one, so it is refused as a name, and left out when a private box is said with one tap.
+- Missing numbers come from a set on `/sets`, or are typed ("4, 17, 23-30") or pasted. A typed list is the whole set as far as ShowSwap knows: it claims no checklist.
+- On the walk a box is a line at a stop that is there anyway, or a stop of its own: at most three (`MAX_DIGS`), after the stops with cards. `walks.dug` has the ones that are done.
+- `/shows/<slug>/dig/<showVendorId>` is the list to dig with. Taps are ticks of the set (`set_ticks`), kept on the phone until there is signal, and the page opens without it (`src/components/dig/kept.ts`, `src/lib/pocket`). "Add to my cards" turns this show's ticks into cards.
+- A search that finds no card names the boxes with that set (`boxesFor`). The search over all shows and the one without signal do not know boxes.
 
 ## What now?
 
@@ -712,7 +726,7 @@ something that was done on ShowSwap, in those words: not a claim that anybody sa
 
 ## Find it in the box
 
-A vendor says once how a box, row or binder is sorted and which cards are in it (`/my-shows/<slug>/boxes`, under More), and every
+A vendor says once how a box, row or binder is sorted and which cards are in it (`/my-shows/<slug>/boxes`, "Your boxes" on the case page), and every
 card gets a place: "White box: row 2, about a third in, after Gengar 094, before Gyarados 026". `src/lib/boxes` works it out and
 runs on the server and on the phone: `number.ts` and `sets.ts` hold the order of numbers and sets, `layout.ts` the places, `plan.ts`
 the words, the proposals and the checks on what a phone sends. Nothing is stored for a card. `box_plans` has one row for each

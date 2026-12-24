@@ -1,10 +1,10 @@
-// The lines of "Your table in three minutes", and the one about what they buy. A plain endpoint and not a server action: a phone that lost
+// The lines of "Your table in three minutes", the one about what they buy and the one about boxes nobody lists. A plain endpoint and not a server action: a phone that lost
 // its signal sends it again by itself, also while the page is being put away (src/components/quick/box.ts).
 import { revalidatePath } from "next/cache";
 import { refreshPricesLater } from "@/app/_lib/prices";
 import { SIGNED_OUT, failure } from "@/app/cards/_lib/server";
 import { getCurrentUser } from "@/lib/auth";
-import { NotAllowedError, NotFoundError, ValidationError, getShowOnly, saveQuick, saveQuickBuying } from "@/lib/data";
+import { NotAllowedError, NotFoundError, ValidationError, getShowOnly, saveDigBox, saveQuick, saveQuickBuying } from "@/lib/data";
 import { sameOrigin } from "@/lib/origin";
 
 const answer = (body: object, status = 200) => Response.json(body, { status, headers: { "cache-control": "private, no-store" } });
@@ -21,6 +21,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
     if (typeof b.buying === "string") {
       // A refusal is an answer like any other: they are asked for other words.
       try { saveQuickBuying(user.id, show, b.buying); } catch (e) { if (e instanceof ValidationError) return answer({ error: e.message }); throw e; }
+      revalidatePath("/shows", "layout");
+      return answer({ ok: true });
+    }
+    if (typeof b.dig === "string") {
+      try { saveDigBox(user.id, { key: "quick", says: b.dig, sort: String(b.sort) }); } catch (e) { if (e instanceof ValidationError) return answer({ error: e.message }); throw e; }
       revalidatePath("/shows", "layout");
       return answer({ ok: true });
     }

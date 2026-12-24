@@ -66,7 +66,7 @@ export function HandoverDesk({ first, showCardId, codeHref, card, back, helping 
         <span aria-hidden="true" className="stamp-land mx-auto grid size-28 place-items-center rounded-full bg-[#0f5c42] text-white">
           <svg viewBox="0 0 24 24" className="size-14" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
         </span>
-        <p className="type-display mt-5 text-3xl wrap-anywhere">{card} is with its new owner</p>
+        <p className="type-display mt-5 text-heading wrap-anywhere">{card} is with its new owner</p>
         <p className="mx-auto mt-2 max-w-sm text-[#4a5b52]">
           {helping ? `It arrived with its passport. Wrong person? Only ${helping} can take it back.` : state.left > 0 ? `It arrived with its passport. You have ${plural(state.left, "copy", "copies")} left, back on show in your case.` : "It arrived with its passport. In your case it stays marked as gone."}
         </p>
@@ -96,7 +96,7 @@ export function HandoverDesk({ first, showCardId, codeHref, card, back, helping 
   if (state.state === "held") {
     return (
       <div className="w-full text-center" aria-live="polite">
-        <p className="type-display text-3xl">They have it</p>
+        <p className="type-display text-heading">They have it</p>
         <p className="mx-auto mt-3 max-w-sm">It is kept on the buyer’s phone while they sign in or make an account. They have until <LocalTime at={state.until} />. You are done here.</p>
         <Link href={back} className="mt-6 inline-flex min-h-14 items-center rounded-lg bg-[#0f5c42] px-8 text-lg font-bold text-white">{home}</Link>
         <div className="mt-6 border-t border-[#cbd4cc] pt-3">

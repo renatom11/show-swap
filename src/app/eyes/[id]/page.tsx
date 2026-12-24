@@ -33,7 +33,7 @@ export default async function EyesPage({ params }: RouteProps<"id">) {
   return (
     <div className="page max-w-2xl!">
       <p className="mb-2"><Link href={back.href} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4"><span aria-hidden="true" className="mr-1.5">←</span>{back.text}</Link></p>
-      <h1 className="type-display text-3xl wrap-anywhere md:text-4xl">{title}</h1>
+      <h1 className="type-display text-heading wrap-anywhere md:text-4xl">{title}</h1>
       <div className="mt-4 mb-6 flex gap-4">
         {card && <div className="w-20 shrink-0"><CardFace card={card} /></div>}
         <div className="min-w-0">

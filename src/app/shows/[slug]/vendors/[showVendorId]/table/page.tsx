@@ -34,7 +34,7 @@ export default async function TablePage({ params, searchParams }: Props) {
     <>
       <p className="mb-2 text-sm"><Link href={booth} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">{name}’s whole case</Link></p>
       <div className="mb-3 flex items-start justify-between gap-4">
-        <h1 className="type-display min-w-0 text-3xl wrap-break-word md:text-4xl">{title}</h1>
+        <h1 className="type-display min-w-0 text-heading wrap-break-word md:text-4xl">{title}</h1>
         <BoothTag booth={o.vendor.booth} className="mt-1.5" />
       </div>
     </>

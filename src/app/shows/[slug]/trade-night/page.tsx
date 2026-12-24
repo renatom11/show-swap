@@ -36,7 +36,7 @@ export default async function TradeNightPage({ params, searchParams }: Props) {
   if (!night) {
     return (
       <div className="page-narrow">
-        <h1 className="type-display mb-6 text-3xl md:text-4xl">Trade night</h1>
+        <h1 className="type-display mb-6 text-heading md:text-4xl">Trade night</h1>
         <EmptyState title="No trade night at this show" action={runs ? <Button href={`${base}/edit/trade-night`}>Set one up</Button> : <Button href={base}>Back to the show</Button>}>
           {runs ? "All it takes is a time, a room and a number of tables." : `The organizer of ${show.name} has not planned one.`}
         </EmptyState>
@@ -48,7 +48,7 @@ export default async function TradeNightPage({ params, searchParams }: Props) {
   return (
     <div className="page-narrow">
       <p className="mb-1"><Link href={base} className={LINK}><span aria-hidden="true" className="mr-1.5">←</span>{show.name}</Link></p>
-      <h1 className="type-display text-3xl md:text-4xl">Trade night</h1>
+      <h1 className="type-display text-heading md:text-4xl">Trade night</h1>
       <p className="mt-1 mb-5 text-muted">{info.demo ? `Tonight${info.place && `, ${info.place}`}` : info.when}</p>
       {runs && <OrganizerDesk showId={show.id} base={base} info={info} people={listNightPeople(user.id, show.id)} />}
       {info.state === "over" ? <Over me={me} />
@@ -122,19 +122,19 @@ function Inside({ me, night, showId, who, here, live, origin }: { me: MyNight; n
       <section aria-live="polite" className="felt rounded-2xl p-5 md:p-6">
         {me.status === "away" ? (
           <>
-            <h2 className="type-display text-3xl">Are you still here?</h2>
+            <h2 className="type-display text-heading">Are you still here?</h2>
             <p className="mt-2 mb-4 text-lg">Somebody at your table says your chair is empty. Until you say otherwise you get no new table.</p>
             <Move showId={showId} move="here" variant="primary" size="lg" block>I’m still here</Move>
           </>
         ) : me.status === "coming" ? (
           <>
-            <h2 className="type-display text-3xl">You’re in</h2>
+            <h2 className="type-display text-heading">You’re in</h2>
             <p className="mt-2 text-lg">{info.state === "soon" ? "Come back to this page when you are in the room, from an hour before the start, and tap that you are here. Then you get a table." : "Are you in the room? Then say so, and you get a table."}</p>
             {info.state !== "soon" && <div className="mt-4"><Move showId={showId} move="here" variant="primary" size="lg" block>I’m here</Move></div>}
           </>
         ) : info.round === 0 ? (
           <>
-            <h2 className="type-display text-3xl">You’re in</h2>
+            <h2 className="type-display text-heading">You’re in</h2>
             <p className="mt-2 text-lg">Your table is on this page as soon as round 1 begins. You can put the phone away until then.</p>
             {paused ? <p className="mt-2 font-bold">The organizer is waiting a moment before the first round.</p> : clock}
           </>

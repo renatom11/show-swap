@@ -31,7 +31,7 @@ export default async function LoopsPage({ params, searchParams }: Props) {
       <p className="mb-1">
         <Link href={base} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4"><span aria-hidden="true" className="mr-1.5">←</span>{show.name}</Link>
       </p>
-      <h1 className="type-display text-3xl md:text-4xl">Three-way trades</h1>
+      <h1 className="type-display text-heading md:text-4xl">Three-way trades</h1>
       <p className="mt-2 max-w-2xl text-lg">Your card goes to one person, theirs to a second, and the one you want comes back to you.</p>
     </>
   );

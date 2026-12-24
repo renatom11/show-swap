@@ -5,7 +5,9 @@ import { getDb, kept } from "@/lib/db";
 import type { Card } from "@/lib/types";
 import { MAX_CHECKLIST, compareSlots, parseChecklist, plainNumber, range, shortList } from "@/lib/sets/checklist";
 import { baseName } from "@/lib/pricing/cardtext";
-import { PRINTINGS, fitsPrinting, printingOf, setLabel, splitKey, type Printing } from "@/lib/sets/identify";
+import { kindLabel, thingOfLine } from "@/lib/sell/kinds";
+import { placeOfSet } from "@/lib/boxes/sets";
+import { PRINTINGS, fitsPrinting, identify, printingOf, setLabel, splitKey, type Printing } from "@/lib/sets/identify";
 import { canLookUp, fetchSetList, type SetList } from "@/lib/sets/tcgdex";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { assertOneOf, nowIso, tx } from "./util";
@@ -188,12 +190,10 @@ function myChase(userId: number, chaseId: number): SetChase {
 
 /** Cards of this set anybody can see: the ones in a show case. */
 const publicCards = (key: string) =>
-  getDb()
-    .prepare(
-      `SELECT c.set_name AS set_name, c.year AS year, c.category AS category, k.total AS total, k.slot AS slot, c.name AS name, c.variant AS variant
-       FROM card_slots k JOIN cards c ON c.id = k.card_id WHERE k.set_key = ? AND EXISTS (SELECT 1 FROM show_cards sc WHERE sc.card_id = c.id) ORDER BY c.id`,
-    )
-    .all(key) as Pick<SlotCard, "set_name" | "year" | "category" | "total" | "slot" | "name" | "variant">[];
+  kept<Pick<SlotCard, "set_name" | "year" | "category" | "total" | "slot" | "name" | "variant">>(
+    `SELECT c.set_name AS set_name, c.year AS year, c.category AS category, k.total AS total, k.slot AS slot, c.name AS name, c.variant AS variant
+     FROM card_slots k JOIN cards c ON c.id = k.card_id WHERE k.set_key = ? AND EXISTS (SELECT 1 FROM show_cards sc WHERE sc.card_id = c.id) ORDER BY c.id`, key,
+  );
 
 /** "I'm building this." Any set they own a card from, or one that is in a case somewhere. */
 export function startSet(userId: number, key: string): SetChase {
@@ -224,6 +224,41 @@ export function waveAwaySet(userId: number, key: string): void {
 export function stopSet(userId: number, chaseId: number): void {
   getDb().prepare("UPDATE set_chases SET status = 'off' WHERE id = ?").run(myChase(userId, chaseId).id);
 }
+
+/**
+ * A list of missing numbers for a set they may own nothing of: the numbers are the whole set as far as ShowSwap knows, and nothing is said
+ * about the others. `text` may be what "Copy my missing list" gives: then its line of numbers is taken.
+ */
+export function addMissingList(userId: number, input: { name: string; numbers: string }): SetChase {
+  const name = input.name.normalize("NFKC").replace(/\s+/g, " ").trim().slice(0, 80);
+  if (!name) throw new ValidationError("Which set is it? Write its name, like Evolving Skies");
+  let slots: string[] | undefined, error = "";
+  for (const line of [oneNumber(input.numbers), ...input.numbers.split("\n").map(oneNumber)]) {
+    const read = parseChecklist(line);
+    if (read.slots) { slots = read.slots; break; }
+    error ||= read.error;
+  }
+  if (!slots) throw new ValidationError(input.numbers.trim() ? error : "Which numbers are you missing? Write them like 4, 17, 23-30");
+  const thing = thingOfLine("", name), known = placeOfSet({ category: "Pokemon", set_name: name, year: null }).at > 0;
+  const category = known || thing.kinds.some((k) => k.startsWith("pokemon")) ? "Pokemon" : kindLabel(thing.kinds.find((k) => !k.includes(":")) ?? "");
+  const card = { name: "", category, set_name: name, card_number: slots[0], year: null, variant: "", condition: "", grader: "", grade: "", cert_number: "", notes: "" };
+  const key = identify(card)?.set_key;
+  if (!key) throw new ValidationError("Write the name of the set as it stands on its cards");
+  // "45" alone would be read as 1 to 45.
+  const checklist = slots.length === 1 && plainNumber(slots[0]) !== null ? `${slots[0]}-${slots[0]}` : shortList(slots);
+  const db = getDb(), had = db.prepare("SELECT * FROM set_chases WHERE user_id = ? AND set_key = ?").get(userId, key) as SetChase | undefined;
+  if (had?.status === "on") throw new ValidationError(`${had.name} is on your list already. Open it under My sets to change its numbers.`);
+  const { n } = db.prepare("SELECT COUNT(*) AS n FROM set_chases WHERE user_id = ? AND status = 'on'").get(userId) as { n: number };
+  if (n >= MAX_CHASES) throw new ValidationError(`You can build ${MAX_CHASES} sets at a time. Stop one to make room`);
+  tx(() => {
+    // Ticks from the last time would leave holes in a list that says what is missing.
+    if (had) db.prepare("DELETE FROM set_ticks WHERE chase_id = ?").run(had.id);
+    db.prepare("INSERT INTO set_chases (user_id, set_key, name, total, checklist, created_at) VALUES (?, ?, ?, NULL, ?, ?) ON CONFLICT (user_id, set_key) DO UPDATE SET status = 'on', checklist = excluded.checklist")
+      .run(userId, key, setLabel(key, name, null), checklist, nowIso());
+  });
+  return db.prepare("SELECT * FROM set_chases WHERE user_id = ? AND set_key = ?").get(userId, key) as SetChase;
+}
+const oneNumber = (text: string) => text.trim().replace(/^#?(\d+)$/, "$1-$1");
 
 export interface SetOptions { checklist?: string; printing?: Printing; secrets?: boolean }
 export function updateSet(userId: number, chaseId: number, o: SetOptions): void {

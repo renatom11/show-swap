@@ -3,9 +3,11 @@ import Link from "@/components/Link";
 import { notFound } from "next/navigation";
 import { ActionForm } from "@/app/cards/_components/ActionForm";
 import { cardGradeLine, formatPrice, plural } from "@/components/format";
+import { SendDug } from "@/components/dig/SendDug";
+import { DigHereList } from "@/components/dig/DigTables";
 import { Button, Checkbox, Panel, Select, SubmitButton, Textarea } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { NotAllowedError, NotFoundError, getBinder, getMyBring, getRoom, showsForSets, walkOverview, type Binder, type HoleOffer } from "@/lib/data";
+import { NotAllowedError, NotFoundError, digsFor, getBinder, getMyBring, getRoom, showsForSets, walkOverview, type Binder, type HoleOffer } from "@/lib/data";
 import { missingText, shortList, slotLabel } from "@/lib/sets/checklist";
 import { PRINTING_LABEL } from "@/lib/sets/identify";
 import { one } from "../../_lib/form";
@@ -41,9 +43,10 @@ export default async function SetPage({ params, searchParams }: RouteProps<"id">
 
   return (
     <div className="page">
+      <SendDug />
       <p className="mb-1"><Link href={at ? `/sets?show=${at.slug}` : "/sets"} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4"><span aria-hidden="true" className="mr-1.5">←</span>My sets</Link></p>
       <header className="mb-4 flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
-        <h1 className="type-display min-w-0 text-3xl wrap-anywhere md:text-4xl">{set.name}</h1>
+        <h1 className="type-display min-w-0 text-heading wrap-anywhere md:text-4xl">{set.name}</h1>
         {set.slots && <p className="type-number text-4xl leading-none">{set.have.size}<span className="text-xl text-muted"> of {set.slots.length}</span></p>}
       </header>
 
@@ -68,6 +71,7 @@ export default async function SetPage({ params, searchParams }: RouteProps<"id">
             <div className="mt-6 space-y-4">
               <ShowChips shows={shows} current={at} href={(s) => `/sets/${set.id}?show=${s}`} />
               <RoomSummary room={room} show={at} missing={set.missing.length} onWalk={onWalk} />
+              <DigHereList digs={digsFor(user.id, at.id, true, [set])} base={`/shows/${at.slug}`} named={false} />
             </div>
           )}
 

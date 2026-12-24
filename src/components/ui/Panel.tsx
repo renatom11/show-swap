@@ -68,7 +68,7 @@ export function PageHeader({ title, subtitle, actions, className }: PageHeaderPr
   return (
     <header className={cx("mb-6 flex flex-col gap-4 md:mb-8 md:flex-row md:items-end md:justify-between", className)}>
       <div className="min-w-0">
-        <h1 className="type-display text-3xl wrap-break-word md:text-4xl">{title}</h1>
+        <h1 className="type-display text-heading wrap-break-word md:text-4xl">{title}</h1>
         {subtitle && <div className="mt-2 max-w-2xl text-muted md:text-lg">{subtitle}</div>}
       </div>
       {actions && <div className="flex shrink-0 flex-wrap gap-3">{actions}</div>}

@@ -68,7 +68,7 @@ export default async function TogetherPage({ params, searchParams }: Props) {
   return (
     <div className="page-narrow">
       <p className="mb-1"><Link href={base} className={LINK}><span aria-hidden="true" className="mr-1.5">←</span>{show.name}</Link></p>
-      <h1 className="type-display text-3xl md:text-4xl">Hunt together</h1>
+      <h1 className="type-display text-heading md:text-4xl">Hunt together</h1>
       {body}
       {hunt && phase === "live" && <AutoRefresh everyMs={60_000} />}
     </div>
