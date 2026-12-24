@@ -5,7 +5,7 @@ import { cx } from "@/components/cx";
 import Link from "@/components/Link";
 import { MarketValue, type MarketValueData } from "@/components/MarketValue";
 import { Badge, Button, Notice, buttonClass } from "@/components/ui";
-import { SAYS, dotAt, sameSpot, type CasePhoto, type Spot } from "@/lib/casephoto/spot";
+import { SAYS, dotAt, pictureOf, sameSpot, type CasePhoto, type Spot } from "@/lib/casephoto/spot";
 import type { ShowCardStatus } from "@/lib/types";
 import { MarkDot, Stage, type Mark, type MarkKind } from "./Stage";
 
@@ -44,7 +44,7 @@ export function CasePhotos({ photos, cards, asked, base, vendor, signIn, mine }:
   const tap = (spot: Spot, least: number) => { const dot = dotAt(photo.dots, spot, photo, least); if (dot) pick(dot.show_card_id); else ask(spot); };
   const send = () => at && start(async () => {
     try {
-      const r = await askSpotAction(photo.id, at.x, at.y);
+      const r = await askSpotAction(photo.id, at.x, at.y, pictureOf(photo));
       if ("error" in r) return setTold({ text: r.error, bad: true });
       if (r.status === "open") setMore((m) => [...m, { ...at, photo_id: photo.id }]);
       setTold({ text: r.status === "nfs" || r.status === "come" ? `${vendor} says: ${SAYS[r.status]}` : `Asked. You get an alert when ${vendor} answers.` });

@@ -31,7 +31,7 @@ export function InBoxes({ cards, layout, boxes, say }: { cards: readonly Item[];
             <li key={card.show_card_id} className="py-2.5">
               {many && <p className="text-sm leading-snug text-muted wrap-anywhere"><b className="text-ink">{card.name}</b> {[cardSetLine(card), cardGradeLine(card)].filter(Boolean).join(" · ")}</p>}
               <PlaceText place={place} big />
-              {box && !place.aside && <Checked box={box} card={card.card_id} name={card.name} say={say} latest={last === card.card_id} onTold={() => setLast(card.card_id)} />}
+              {box && !place.aside && <Checked box={box} card={card.card_id} name={card.name} slab={card.grader !== ""} say={say} latest={last === card.card_id} onTold={() => setLast(card.card_id)} />}
             </li>
           );
         })}

@@ -8,10 +8,12 @@ import { MAX_ETA_LENGTH, MAX_NOTE_LENGTH } from "../limits";
 export interface ReserveFormProps {
   showCardId: number;
   submitLabel: string;
+  /** The show is on: they come today. */
+  live?: boolean;
   /** The open reservation being changed, if any. */
   current?: { eta: string; note: string };
 }
-export function ReserveForm({ showCardId, submitLabel, current }: ReserveFormProps) {
+export function ReserveForm({ showCardId, submitLabel, live, current }: ReserveFormProps) {
   const [state, action] = useActionState<ReserveState, FormData>(reserveCard, {});
   return (
     <form action={action} className="space-y-4">
@@ -21,7 +23,7 @@ export function ReserveForm({ showCardId, submitLabel, current }: ReserveFormPro
         name="eta"
         optional
         maxLength={MAX_ETA_LENGTH}
-        placeholder="Saturday around 2"
+        placeholder={live ? "In 20 minutes" : "Saturday around 2"}
         autoComplete="off"
         defaultValue={state.eta ?? current?.eta}
         error={state.etaError}

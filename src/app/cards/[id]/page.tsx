@@ -56,7 +56,13 @@ export default async function EditCardPage({ params, searchParams }: RouteProps<
       {mine && mine.status !== "removed" && (
         <Notice className="mb-5">{mine.status === "paused" ? "Your missing notice about this slab is paused." : "You put up a notice that this slab is missing."} <Link href={`/cards/${card.id}/missing`} className="font-bold underline underline-offset-4">Open the notice</Link></Notice>
       )}
-      {travelled && <p className="-mt-3 mb-4"><a href={`#passport-${card.id}`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">{travelled}</a></p>}
+      {/* Whoever misses it does not look for that under a long form. */}
+      {(travelled || (card.grader && card.cert_number && !mine)) && (
+        <p className="-mt-3 mb-4 flex flex-wrap gap-x-5">
+          {card.grader && card.cert_number && !mine && <Link href={`/cards/${card.id}/missing`} prefetch={false} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">I can’t find this slab</Link>}
+          {travelled && <a href={`#passport-${card.id}`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">{travelled}</a>}
+        </p>
+      )}
       <div className="mb-5 flex items-start gap-4">
         <div className="felt w-24 shrink-0 rounded-lg p-2"><CardFace card={card} compact /></div>
         {card.source !== "manual" && (
@@ -72,7 +78,6 @@ export default async function EditCardPage({ params, searchParams }: RouteProps<
         <Panel title="Its placard" className="mt-8"><StoryForm cardId={card.id} name={card.name} story={getStories([card.id]).get(card.id) ?? ""} /></Panel>
       )}
       <PassportPanel card={card} userId={user.id} className="mt-8" />
-      {card.grader && card.cert_number && !mine && <p className="mt-4"><Link href={`/cards/${card.id}/missing`} prefetch={false} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">I can’t find this slab</Link></p>}
       <div className="mt-8"><DeleteCardForm card={{ id: card.id, name: card.name }} /></div>
     </div>
   );

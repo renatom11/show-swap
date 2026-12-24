@@ -18,7 +18,7 @@ const SLOW_MS = 4000;
  * Wraps the show's search box. While somebody types, one line under the box answers from the copy on the phone; the list itself
  * always comes from the search, so there are never two lists. Without a copy nothing changes.
  */
-export function PocketSearch({ slug, live, children }: { slug: string; live: boolean; children: ReactNode }) {
+export function PocketSearch({ slug, live, room, children }: { slug: string; live: boolean; /** Phones keep a copy of this show: its line has its place from the start, so that nothing jumps when it comes. */ room: boolean; children: ReactNode }) {
   const [copy, setCopy] = useState<Copy | null>(null);
   const [answer, setAnswer] = useState("");
   const [now, setNow] = useState(0);
@@ -74,9 +74,9 @@ export function PocketSearch({ slug, live, children }: { slug: string; live: boo
       onSubmit={(e) => { if (e.target instanceof HTMLFormElement) submit(e.target); }}
     >
       {children}
-      {copy && (
+      {(copy || room) && (
         <p className="mt-1 flex min-h-11 max-w-2xl flex-wrap items-center gap-x-2 leading-snug" aria-live="polite" data-pocket-answer>
-          {slow ? (
+          {!copy ? null : slow ? (
             // A full page load on purpose: the service worker answers it from the phone.
             <a href={slow} className="font-bold underline decoration-2 underline-offset-4">The signal is slow. Search the copy on this phone</a>
           ) : answer ? (

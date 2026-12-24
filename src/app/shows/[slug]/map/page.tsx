@@ -72,7 +72,7 @@ export default async function ShowMapPage({ params, searchParams }: Props) {
         subtitle={`${plural(map.booths.length, "booth")}, ${filled.length.toLocaleString("en-US")} with a case on ShowSwap. Tap a filled booth to see who is there.`}
         actions={isOrganizer && <Button href={`${base}/edit/map`} variant="secondary">Edit the map</Button>}
       />
-      <SearchForm action={base} label="Which booths have your card?" placeholder="Card, player, set, grade…" className="mb-5 max-w-2xl" />
+      <SearchForm action={base} label="Which booths have your card?" placeholder="Card or player" className="mb-5 max-w-2xl" />
       {/* A new ?booth= starts the map over at that booth. */}
       <FloorMapView key={initial ?? ""} map={map} vendors={byBooth} crowd={crowd?.areas} initial={initial} base={base} />
       {crowd && (

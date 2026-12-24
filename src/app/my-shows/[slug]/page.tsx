@@ -95,8 +95,8 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
             <p className="mb-4 text-muted">
               You get a case on the show’s page. Next you bring your collection in and pick what comes along.
             </p>
-            <p className="mb-4">Short of time? <Link href={`/my-shows/${show.slug}/quick`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">Your table in three minutes: ten cards, no import</Link></p>
-            <JoinForm showId={show.id} showName={show.name} />
+            <JoinForm showId={show.id} />
+            <p className="mt-4 text-sm">No file of your collection? <Link href={`/my-shows/${show.slug}/quick`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">Type in ten cards instead</Link></p>
           </Panel>
         )}
       </div>
@@ -121,7 +121,7 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
   // To put something new on this page, add a line to ./caseTop.ts.
   const help = phase === "live" && !reg.removed_at ? myHelp(user.id, show.id, readAt) : null;
   const top = caseTop(user.id, show, reg, { offMap }, help);
-  const away = phase === "live" ? myAway(user.id, show.id, readAt) : null;
+  const away = phase === "live" && entries.length > 0 ? myAway(user.id, show.id, readAt) : null;
   if (phase === "live") sweepBreaksLater(show.id);
   // The vendor is back from filling the case.
   if (phase === "upcoming") sweepWorthLater(show.id);
@@ -140,9 +140,10 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
       {first(sp.doors) && early?.state === "open" && <Notice className="mb-4">The doors are open, so the round before them is over. This is your table as usual.</Notice>}
       {added !== undefined && (
         <Notice tone={added > 0 ? "success" : "info"} className="mb-4">
-          {added > 0 ? `${plural(added, "card")} added to your case.` : "No new cards were added."}
+          {added > 0 ? `${plural(added, "card")} added to your case.${phase === "past" ? "" : ` Visitors find them now${reg.booth ? `, at booth ${reg.booth}` : ""}.`}` : "No new cards were added."}
           {skipped > 0 && ` ${plural(skipped, "card")} ${skipped === 1 ? "was" : "were"} already in it and ${skipped === 1 ? "was" : "were"} left alone.`}
           {soldElsewhere > 0 && ` ${plural(soldElsewhere, "card")} ${soldElsewhere === 1 ? "was" : "were"} left out because you already sold or traded ${soldElsewhere === 1 ? "it" : "them"} at another show.`}
+          {added > 0 && phase !== "past" && <> <Link href={`/shows/${show.slug}/vendors/${reg.id}`} className="font-bold underline underline-offset-4">See it as they do</Link></>}
         </Notice>
       )}
 

@@ -5,9 +5,11 @@ import { useEffect, useRef, useState } from "react";
 import { IntentBadge } from "@/components/badges";
 import { cx } from "@/components/cx";
 import { cardGradeLine, cardSetLine, formatPrice, plural } from "@/components/format";
-import { Badge, Button, Input, Notice, Panel, Select, Stat, Textarea } from "@/components/ui";
+import { Badge, Button, Input, Notice, Panel, Select, Stat, SubmitButton, Textarea } from "@/components/ui";
 import { MissingNote } from "@/components/missing/MissingNote";
 import type { Intent } from "@/lib/types";
+import { addCardsAction } from "../../my-shows/actions";
+import { ActionForm } from "../_components/ActionForm";
 import { INTENT_OPTIONS } from "../_lib/options";
 import type { ImportPreview, ImportSaved } from "./types";
 import { AskOnce } from "./AskOnce";
@@ -26,7 +28,7 @@ export interface ImportFlowProps {
   choices: SourceChoice[];
   lists: { id: number; name: string }[];
   /** The show whose empty case sent them here. */
-  forShow?: { slug: string; name: string };
+  forShow?: { id: number; slug: string; name: string; /** They had no card before this: the file is all there is to bring. */ all: boolean };
   /** On the demo: a file for somebody who has none at hand. It can be read, not saved. */
   sample?: string;
 }
@@ -184,10 +186,8 @@ export function ImportFlow({ choices, lists: initialLists, forShow, sample }: Im
           </div>
 
           {error && <Notice tone="error">{error}</Notice>}
-          <div className="flex flex-wrap items-center gap-3">
-            <Button type="submit" size="lg" disabled={busy} aria-busy={busy}>{busy ? "Reading the file…" : "Preview the import"}</Button>
-            <p className="text-sm text-muted">Nothing is saved until you confirm on the next screen.</p>
-          </div>
+          {/* A file is read as soon as it is chosen. */}
+          {busy ? <p className="font-bold" role="status">Reading the file…</p> : text.trim() && <Button type="submit" size="lg">See what we read</Button>}
 
           {/* Most files are recognized by their headings: this is for getting one, and for the few that are not. */}
           <div className="space-y-4 border-t border-line pt-6">
@@ -388,10 +388,10 @@ export function ImportFlow({ choices, lists: initialLists, forShow, sample }: Im
       {step === 3 && saved && (
         <div className="space-y-6">
           <div>
-            <h2 ref={heading} tabIndex={-1} className="type-title text-2xl outline-none">
-              {plural(saved.created, "card")} added, {saved.updated.toLocaleString("en-US")} updated
+            <h2 ref={heading} tabIndex={-1} className="type-title scroll-mt-4 text-2xl outline-none">
+              {plural(saved.created, "card")} added{saved.updated > 0 && `, ${saved.updated.toLocaleString("en-US")} updated`}
             </h2>
-            <p className="mt-2 max-w-2xl text-muted">
+            <p className={cx("mt-2 max-w-2xl text-muted", forShow && "hidden")}>
               Re-import any time. When you export a fresh file from {saved.sourceLabel === "Any spreadsheet" ? "your spreadsheet" : saved.sourceLabel}, we update what changed and keep your notes and for-sale or PC choices.
             </p>
           </div>
@@ -404,13 +404,25 @@ export function ImportFlow({ choices, lists: initialLists, forShow, sample }: Im
           {saved.missing.map((n) => <MissingNote key={n.id} notice={n} named />)}
           {saved.listError && <Notice tone="error">Your cards were saved, but not added to a list: {saved.listError}</Notice>}
           <Panel title={`Next: put them in ${forShow ? `your case at ${forShow.name}` : "a case at a show"}`}>
-            <p className="mb-4 text-muted">{forShow ? "Choose" : "Pick the show, give your booth number, and choose"} which cards you are bringing.</p>
-            <Button size="lg" href={forShow ? `/my-shows/${forShow.slug}/add` : "/my-shows"}>{forShow ? "Choose cards" : "Pick a show"}</Button>
+            {forShow?.all && saved.created > 1 ? (
+              <ActionForm action={addCardsAction.bind(null, forShow.id)} className="space-y-3">
+                <input type="hidden" name="all" value="1" />
+                <input type="hidden" name="location" value="on_floor" />
+                <p className="text-muted">Visitors see them on the show’s page at once. What stays at home you take out later.</p>
+                <SubmitButton size="lg" block pendingLabel="Adding…">Put all {saved.created.toLocaleString("en-US")} in my case</SubmitButton>
+                <p><Link href={`/my-shows/${forShow.slug}/add`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">Pick which ones I bring</Link></p>
+              </ActionForm>
+            ) : (
+              <>
+                <p className="mb-4 text-muted">{forShow ? "Choose" : "Pick the show, give your booth number, and choose"} which cards you are bringing.</p>
+                <Button size="lg" href={forShow ? `/my-shows/${forShow.slug}/add` : "/my-shows"}>{forShow ? "Choose cards" : "Pick a show"}</Button>
+              </>
+            )}
           </Panel>
-          <p className="flex flex-wrap gap-x-5">
+          {!forShow && <p className="flex flex-wrap gap-x-5">
             {[[saved.list ? `/cards/lists/${saved.list.id}` : "/cards", saved.list ? "Open the list" : "Look them over"], ["/sets", "See which cards my sets miss"]].map(([to, label]) => <Link key={to} href={to} className="inline-flex min-h-11 items-center font-bold underline decoration-line-strong decoration-2 underline-offset-4 hover:decoration-ink">{label}</Link>)}
-          </p>
-          <Button variant="ghost" onClick={reset}>Import another file</Button>
+          </p>}
+          {!forShow && <Button variant="ghost" onClick={reset}>Import another file</Button>}
         </div>
       )}
     </div>

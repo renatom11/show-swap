@@ -48,16 +48,6 @@ export function ShowForm({ action, initial, submitLabel, pendingLabel, cancelHre
         <Input label="First day" name="starts_on" type="date" required defaultValue={v.starts_on} error={e.starts_on} onChange={(ev) => setDates({ ...dates, first: ev.target.value })} />
         <Input label="Last day" name="ends_on" type="date" optional defaultValue={v.ends_on} error={e.ends_on} onChange={(ev) => setDates({ ...dates, last: ev.target.value })} hint="Leave empty for a one-day show." />
       </div>
-      <HoursFields first={dates.first} last={dates.last} initial={v.hours} error={e.hours} />
-      <Select
-        label="Time zone"
-        name="timezone"
-        options={zones}
-        value={timezone}
-        onChange={(ev) => setPicked(ev.target.value)}
-        error={e.timezone}
-        hint="Where the show is held. The show stays open here until the end of its last day in this time zone."
-      />
       <Input label="Venue" name="venue" optional maxLength={120} defaultValue={v.venue} error={e.venue} autoComplete="off" />
       <div className="grid grid-cols-[1fr_7rem] gap-5">
         <Input label="City" name="city" optional maxLength={80} defaultValue={v.city} error={e.city} autoComplete="off" />
@@ -67,16 +57,33 @@ export function ShowForm({ action, initial, submitLabel, pendingLabel, cancelHre
         label="Number of tables" name="tables" optional inputMode="numeric" maxLength={6} defaultValue={v.tables} error={e.tables} autoComplete="off" className="max-w-xs"
         hint="About how many. While only some are on ShowSwap, a search that finds nothing says so."
       />
-      <Textarea
-        label="About the show"
-        name="description"
-        optional
-        rows={4}
-        maxLength={1000}
-        defaultValue={v.description}
-        error={e.description}
-        hint="What kind of cards, what else is on. Visitors see this at the top of the show page."
-      />
+      {/* A new show needs none of this to be on the calendar. What is wrong in here has to be seen. */}
+      <details open={Boolean(initial) || Boolean(e.hours || e.timezone || e.description) || undefined} className="rounded-lg border border-line-strong px-4">
+        <summary className="py-3 leading-snug font-bold">Door times and more <span className="font-normal text-muted">(can come later)</span></summary>
+        <div className="space-y-5 pt-1 pb-4">
+          <HoursFields first={dates.first} last={dates.last} initial={v.hours} error={e.hours} />
+          <Select
+            label="Time zone"
+            name="timezone"
+            options={zones}
+            value={timezone}
+            onChange={(ev) => setPicked(ev.target.value)}
+            error={e.timezone}
+            hint="Where the show is held. The show stays open here until the end of its last day in this time zone."
+          />
+          <Textarea
+            label="About the show"
+            name="description"
+            optional
+            rows={4}
+            maxLength={1000}
+            defaultValue={v.description}
+            error={e.description}
+            hint="What kind of cards, what else is on. Visitors see this at the top of the show page."
+          />
+        </div>
+      </details>
+      {!initial && <p className="text-sm text-muted">Time zone: {zones.find((z) => z.value === timezone)?.label ?? timezone}{!picked && !v.timezone && detected && ", as on this device"}. Not right? Change it under “Door times and more”.</p>}
       <div className="flex flex-wrap gap-3">
         <SubmitButton pendingLabel={pendingLabel}>{submitLabel}</SubmitButton>
         <Button href={cancelHref} variant="ghost">Cancel</Button>

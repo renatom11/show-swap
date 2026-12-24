@@ -61,14 +61,15 @@ export function casePhotos(show: Dated, vendor: Pick<ShowVendor, "id" | "user_id
   const said = kept<Spot & { photo_id: number; status: Say }>("SELECT photo_id, x, y, status FROM case_spots WHERE show_vendor_id = ? AND status IN ('nfs','come') ORDER BY id", vendor.id);
   return rows.map((p) => ({ ...shape(p, show.slug, vendor.user_id), said: said.filter((s) => s.photo_id === p.id).map((s) => ({ x: s.x, y: s.y, say: s.status })) }));
 }
-/** "Here in the case": where these cards lie. Not while nobody has said that the dots fit the new photo. */
+/** "Here in the case": where these cards lie. Not of one that was put behind it since, nor while nobody has said that the dots fit the new photo. */
 export function inCasePhoto(show: Dated, regId: number, showCardIds: readonly number[], at: Clock = new Date()): { photo: CasePhoto; dots: Dot[] } | null {
   const rows = rowsOf(regId).filter((p) => !p.removed_at && !p.to_check && showCardIds.some((id) => p.dots.includes(`[${id},`)));
   if (!rows.length || !casePhotosOpen(show, at)) return null;
   const owner = openCases(show.id).find((c) => c.id === regId)?.user_id;
   if (!owner) return null;
+  const lies = new Set(listedIn(regId, owner).filter((c) => c.location === "on_floor" && showCardIds.includes(c.id)).map((c) => c.id));
   // The photo with the most of them.
-  const all = rows.map((p) => { const photo = shape(p, show.slug, owner); return { photo, dots: photo.dots.filter((d) => showCardIds.includes(d.show_card_id)) }; });
+  const all = rows.map((p) => { const photo = shape(p, show.slug, owner); return { photo, dots: photo.dots.filter((d) => lies.has(d.show_card_id)) }; });
   return all.filter((a) => a.dots.length).sort((a, b) => b.dots.length - a.dots.length)[0] ?? null;
 }
 
@@ -85,6 +86,9 @@ function mine(userId: number, photoId: number): { p: Row; reg: Reg } {
 function changeable(userId: number, photoId: number) {
   const found = mine(userId, photoId);
   if (found.p.removed_at || found.reg.removed_at) throw new NotAllowedError("This photo was taken down by the people who run ShowSwap");
+  // A tap that waited for signal until the next day would send people to an empty hall.
+  const show = getShow(found.reg.show_id);
+  if (!show || showPhase(show) === "past") throw new ValidationError("This show is over");
   return found;
 }
 
@@ -156,12 +160,17 @@ export function casePhotoChecked(userId: number, photoId: number): void {
 }
 
 const place = (n: unknown) => { const v = Math.round(Number(n)); if (!Number.isFinite(v) || v < 0 || v > FULL) throw new ValidationError("That is not in the photo"); return v; };
-export interface DotInput extends Spot { photo: number; card: number; on: boolean; /** Moved from here. */ from?: Spot }
+/** From here on: `v` is the picture they had before them, `of` the card's own number. A phone with an older page sends neither. */
+export interface DotInput extends Spot { photo: number; card: number; of?: number; v?: string; on: boolean; /** Moved from here. */ from?: Spot }
+/** A place in the old picture means nothing in the new one. */
+const assertPicture = (p: Row, v?: string) => { if (v && v !== p.v) throw new ValidationError("There is a new photo since, so this mark was left out. Mark it in the new one"); };
 /** One dot, set, moved or taken off. Sent again it changes nothing. A dot where somebody asked is the answer. */
 export function setCaseDot(userId: number, input: DotInput): void {
   assertActive(userId);
   const { p, reg } = changeable(userId, input.photo);
-  const card = listedIn(reg.id, userId).find((c) => c.id === input.card), at = { x: place(input.x), y: place(input.y) };
+  // Taking a mark off is right in either: they moved to the new picture together.
+  if (input.on) assertPicture(p, input.v);
+  const card = listedIn(reg.id, userId).find((c) => c.id === input.card && (!input.of || c.card_id === input.of)), at = { x: place(input.x), y: place(input.y) };
   if (!card) { if (input.on) throw new NotFoundError("That card is not in this case any more"); return; }
   if (input.on && card.location === "off_site") throw new ValidationError("That card is marked as not at the show. Change it in your case first");
   const is = (d: Dot, s: Spot) => d.show_card_id === card.id && d.x === s.x && d.y === s.y;
@@ -182,16 +191,22 @@ export function setCaseDot(userId: number, input: DotInput): void {
     tellAsked(reg, p, here.dots, [{ show_card_id: card.id, card_id: card.card_id, ...at }]);
   });
 }
-/** Every mark of one photo at once: as many rows are written as photos change. Sent again it changes nothing. Cards that are gone are left out. */
-export function setCaseDots(userId: number, photo: number, all: readonly { card: number; x: number; y: number }[]): void {
+/**
+ * Every mark of one photo at once: as many rows are written as photos change. Sent again it changes nothing. Cards that are gone are left out.
+ * `off`: the cards whose mark they took off. Any other mark that is not in `all` was made on another phone meanwhile, and stays.
+ */
+export function setCaseDots(userId: number, photo: number, all: readonly { card: number; of?: number; x: number; y: number }[], { v, off }: { v?: string; off?: readonly number[] } = {}): void {
   assertActive(userId);
   const { p, reg } = changeable(userId, photo), cards = new Map(listedIn(reg.id, userId).map((c) => [c.id, c]));
   if (all.length > MAX_DOTS) throw new ValidationError(`${MAX_DOTS} cards is as many as one photo can say`);
-  const dots = all.flatMap((d): Dot[] => { const c = cards.get(d.card); return c && c.location !== "off_site" ? [{ show_card_id: c.id, card_id: c.card_id, x: place(d.x), y: place(d.y) }] : []; });
+  assertPicture(p, v);
+  const said = all.flatMap((d): Dot[] => { const c = cards.get(d.card); return c && (!d.of || d.of === c.card_id) && c.location !== "off_site" ? [{ show_card_id: c.id, card_id: c.card_id, x: place(d.x), y: place(d.y) }] : []; });
   const print = cardsIn(reg.id);
   tx(() => {
     const db = getDb(), put = db.prepare("UPDATE case_photos SET dots = ? WHERE id = ?");
     const photos = (db.prepare(ROWS).all(reg.id) as Row[]).map((r) => ({ id: r.id, was: r.dots, dots: dotsOf(r, userId) })), had = photos.find((x) => x.id === p.id)!.dots;
+    const known = new Set([...all.map((d) => d.card), ...(off ?? [])]), dots = off ? [...said, ...had.filter((d) => !known.has(d.show_card_id))] : said;
+    if (dots.length > MAX_DOTS) throw new ValidationError(`${MAX_DOTS} cards is as many as one photo can say`);
     const next = withDots(photos, p.id, dots, (id) => print.get(cards.get(id)?.card_id ?? 0)?.quantity ?? 1);
     for (const [id, now] of next) if (written(now) !== photos.find((x) => x.id === id)!.was) put.run(written(now), id);
     const here = next.get(p.id) ?? [];
@@ -253,12 +268,12 @@ export function mySpots(userId: number, regId: number): (Spot & { photo_id: numb
   return getDb().prepare("SELECT s.photo_id, s.x, s.y FROM case_spots s JOIN case_spot_asks a ON a.spot_id = s.id AND a.user_id = ? WHERE s.show_vendor_id = ? AND s.status = 'open'").all(userId, regId) as (Spot & { photo_id: number })[];
 }
 /** "Not listed. Ask what this is?" Says at once what the vendor has already said about that place. */
-export function askSpot(userId: number, photoId: number, where: Spot, now: Clock = new Date()): SpotStatus {
+export function askSpot(userId: number, photoId: number, where: Spot, now: Clock = new Date(), v?: string): SpotStatus {
   assertActive(userId);
   const at = { x: place(where.x), y: place(where.y) }, db = getDb();
   const p = db.prepare("SELECT id, show_vendor_id, v, width, height, dots, to_check, removed_at FROM case_photos WHERE id = ?").get(photoId) as Row | undefined;
   const reg = p && regOf(p.show_vendor_id), show = reg && getShow(reg.show_id);
-  if (!p || p.removed_at || !reg || reg.removed_at || !show || !casePhotosOpen(show, now)) throw new NotFoundError("That photo is not here any more. Load the page again");
+  if (!p || (v && v !== p.v) || p.removed_at || !reg || reg.removed_at || !show || !casePhotosOpen(show, now)) throw new NotFoundError("That photo is not here any more. Load the page again");
   if (reg.user_id === userId) throw new ValidationError("This is your own case");
   assertReach(userId, reg.user_id);
   const dots = dotsOf(p, reg.user_id);

@@ -28,7 +28,7 @@ export async function HomeShow({ user, show, others }: { user: { id: number }; s
           </h1>
           {place && <p className="mt-2 text-lg text-on-felt">{place}</p>}
           <SearchForm
-            action={base} label={phase === "live" ? "Is this card at the show?" : "Will this card be at the show?"} placeholder="Card, player, set, grade…"
+            action={base} label={phase === "live" ? "Is this card at the show?" : "Will this card be at the show?"} placeholder="Card or player"
             scanHref={phase === "live" ? `${base}/scan` : undefined} className="mt-5 max-w-2xl text-xl [&_label]:type-title"
           />
           <WhatNow showId={show.id} slug={show.slug} who={user.id} view={whatNowView(now)} />

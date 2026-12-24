@@ -59,7 +59,7 @@ export default async function SearchPage({ searchParams }: Props) {
         action={ROUTES.search}
         label="Search for a card"
         hideLabel
-        placeholder="Card, player, set, grade…"
+        placeholder="Card or player"
         defaultValue={typed}
         className="max-w-2xl"
       />

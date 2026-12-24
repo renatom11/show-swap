@@ -47,7 +47,7 @@ export default async function ReservationsPage({ searchParams }: PageProps<"/res
 
   return (
     <div className="page">
-      <PageHeader title="Holds" subtitle="Cards kept behind the table for the person who asked." actions={<><TradesButton waiting={tradesWaitingCount(user.id)} /><Button href="/inbox" variant="secondary" size="sm">Inbox</Button></>} />
+      <PageHeader title="Holds" subtitle="Cards kept behind the table for the person who asked." actions={<TradesButton waiting={tradesWaitingCount(user.id)} />} />
       <Tabs
         label="Holds"
         current={tab}

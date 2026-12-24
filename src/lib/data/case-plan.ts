@@ -23,7 +23,7 @@ import { getRegistration } from "./vendors";
 
 /** A place: the card in it. Both numbers, because the number of a deleted case entry is given to the next one. */
 type Place = [show_card_id: number, card_id: number, pinned?: 1] | 0;
-interface Stored { cases: number[][]; at: Place[]; not: number[]; laid: Place[] | null }
+interface Stored { cases: number[][]; at: Place[]; not: number[]; laid: Place[] | null; /** The phone that saved it last. */ by?: string }
 
 /** Whether each card of a case can lie in the glass, and if not, why. */
 function canOf(regId: number, userId: number, cards: readonly Listed[]): Map<number, Can> {
@@ -38,9 +38,10 @@ function canOf(regId: number, userId: number, cards: readonly Listed[]): Map<num
       : asked.has(c.id) ? "asked" : c.intent === "pc" ? "see" : c.location === "behind_case" ? "behind" : ""]));
 }
 
-const read = (regId: number): Stored | null => {
-  const row = getDb().prepare("SELECT plan FROM case_plans WHERE show_vendor_id = ?").get(regId) as { plan: string } | undefined;
-  return row ? (JSON.parse(row.plan) as Stored) : null;
+/** `v`: this state of the plan, for the phone that shows it. */
+const read = (regId: number): (Stored & { v: string }) | null => {
+  const row = getDb().prepare("SELECT plan, updated_at FROM case_plans WHERE show_vendor_id = ?").get(regId) as { plan: string; updated_at: string } | undefined, plan = row && (JSON.parse(row.plan) as Stored);
+  return plan ? { ...plan, v: `${plan.by ?? ""}@${row.updated_at}` } : null;
 };
 /** What lies in the glass by their own photo of it, for a vendor who marked the cards and never made a plan. */
 function photographed(regId: number, userId: number): Stored | null {
@@ -61,6 +62,8 @@ export interface GlassDesk {
   rows: number[][] | null;
   /** The plan was read off the marks in their photo. */
   photo: boolean;
+  /** Which state of the plan this is, "" while none is saved. */
+  v: string;
   cards: GlassCard[];
 }
 export function glassDesk(userId: number, show: Pick<Show, "id">): GlassDesk {
@@ -79,12 +82,12 @@ export function glassDesk(userId: number, show: Pick<Show, "id">): GlassDesk {
     not: stored.not.filter((id) => by.has(id)), laid: stored.laid?.map((p) => (p ? still(by, p) : 0)) ?? null,
   };
   const before = stored ? null : (getDb().prepare("SELECT p.plan FROM show_vendors sv CROSS JOIN case_plans p ON p.show_vendor_id = sv.id WHERE sv.user_id = ? ORDER BY p.updated_at DESC LIMIT 1").get(userId) as { plan: string } | undefined);
-  return { regId: reg.id, plan, rows: before ? (JSON.parse(before.plan) as Stored).cases : null, photo: !saved && stored !== null, cards };
+  return { regId: reg.id, plan, rows: before ? (JSON.parse(before.plan) as Stored).cases : null, photo: !saved && stored !== null, v: saved?.v ?? "", cards };
 }
 
 const whole = (n: unknown, most: number) => (Number.isSafeInteger(n) && (n as number) > 0 && (n as number) <= most ? (n as number) : 0);
 /** From the phone. `at`: show card ids place by place, a pinned one as a negative number, 0 for an empty place. */
-export interface GlassInput { cases: unknown; at: unknown; not?: unknown; /** "They are in the glass now." */ laid?: boolean }
+export interface GlassInput { cases: unknown; at: unknown; not?: unknown; /** "They are in the glass now." */ laid?: boolean; /** The cards' own numbers, place by place. */ of?: unknown; /** Which phone this is, and the state of the plan (`v`) it went on from. An older page says neither. */ me?: string; after?: string }
 export function saveGlass(userId: number, showId: number, input: GlassInput, now: Clock = new Date()): void {
   assertActive(userId);
   const show = getShow(showId), reg = getRegistration(userId, showId);
@@ -94,20 +97,22 @@ export function saveGlass(userId: number, showId: number, input: GlassInput, now
   const cases = (Array.isArray(input.cases) ? input.cases : []).map((c) => (Array.isArray(c) ? c.map((n) => whole(n, MAX_IN_ROW)) : [])), places = size(cases);
   if (!cases.length || cases.length > MAX_CASES || cases.some((c) => !c.length || c.length > MAX_ROWS || c.includes(0)) || places > MAX_PLACES) throw new ValidationError("That is not how a case can be laid");
   const listed = listedIn(reg.id, userId), by = new Map(listed.map((l) => [l.id, l])), can = canOf(reg.id, userId, listed), seen = new Set<number>();
-  const had = read(reg.id), lay = had ?? photographed(reg.id, userId), there = new Set([...(lay?.at ?? []), ...(lay?.laid ?? [])].flatMap((p) => (p ? [p[0]] : [])));
-  const asked = Array.isArray(input.at) ? input.at : [];
+  const had = read(reg.id);
+  if (input.me && had && had.by !== input.me && had.v !== (input.after ?? "")) throw new ValidationError("The plan was changed on another phone since. Load the plan again and go on from there");
+  const lay = had ?? photographed(reg.id, userId), there = new Set([...(lay?.at ?? []), ...(lay?.laid ?? [])].flatMap((p) => (p ? [p[0]] : [])));
+  const asked = Array.isArray(input.at) ? input.at : [], of = Array.isArray(input.of) ? input.of : [];
   // A lot that is laid out together stays; nothing else of one gets in. A card that was sold or held while the phone had no signal leaves its place empty. Everything else is as they said.
   const at = Array.from({ length: places }, (_, i): Place => {
     const n = Number(asked[i]), l = Number.isSafeInteger(n) ? by.get(Math.abs(n)) : undefined;
-    if (!l || seen.has(l.id) || !(there.has(l.id) ? canStay : canPut)({ can: can.get(l.id)! })) return 0;
+    if (!l || (of[i] && of[i] !== l.card_id) || seen.has(l.id) || !(there.has(l.id) ? canStay : canPut)({ can: can.get(l.id)! })) return 0;
     seen.add(l.id);
     return n < 0 ? [l.id, l.card_id, 1] : [l.id, l.card_id];
   });
   const not = [...new Set((Array.isArray(input.not) ? input.not : []).filter((id): id is number => by.has(id as number)))].slice(-MAX_NOT);
   tx(() => {
     const laid = input.laid ? at.map((p): Place => (p ? [p[0], p[1]] : 0)) : (lay?.laid ?? null);
-    const plan = JSON.stringify({ cases, at, not, laid } satisfies Stored);
-    if (plan !== JSON.stringify(had)) getDb().prepare("INSERT INTO case_plans (show_vendor_id, plan, updated_at) VALUES (?, ?, ?) ON CONFLICT (show_vendor_id) DO UPDATE SET plan = excluded.plan, updated_at = excluded.updated_at").run(reg.id, plan, nowIso());
+    const next: Stored = { cases, at, not, laid }, plan = JSON.stringify(input.me ? { ...next, by: input.me } : next);
+    if (JSON.stringify(next) !== JSON.stringify(had && { cases: had.cases, at: had.at, not: had.not, laid: had.laid })) getDb().prepare("INSERT INTO case_plans (show_vendor_id, plan, updated_at) VALUES (?, ?, ?) ON CONFLICT (show_vendor_id) DO UPDATE SET plan = excluded.plan, updated_at = excluded.updated_at").run(reg.id, plan, nowIso());
     // Only those that were somewhere else. A hold that was asked for stays as it is.
     if (input.laid) bulkUpdateCase(userId, at.flatMap((p) => (p && by.get(p[0])!.location !== "on_floor" ? [p[0]] : [])), { location: "on_floor" });
   });

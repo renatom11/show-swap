@@ -117,8 +117,10 @@ describe("topping up an existing demo", () => {
     freshDb();
     oldDemo();
     prepareDemo(PASSWORD);
-    // The accounts of the first release were there already, so they are not written down.
-    expect({ ...sizes(), demo_pieces: 0 }).toEqual({ ...fresh, demo_pieces: 0 });
+    // The accounts of the first release were there already, so they are not written down. A key is made when it is first asked for, and
+    // that depends on the time: the picture of the busy aisles is remembered for some minutes.
+    const same = { demo_pieces: 0, app_secrets: 0 };
+    expect({ ...sizes(), ...same }).toEqual({ ...fresh, ...same });
   });
 
   it("changes nothing that visitors made, and tells them nothing", () => {

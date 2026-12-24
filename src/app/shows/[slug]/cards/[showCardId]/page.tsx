@@ -58,8 +58,9 @@ export async function generateMetadata({ params }: PageProps<"/shows/[slug]/card
   return { title, description, ...(await linkPreview("card", entry.show_card_id, { title, description, url: `/shows/${show.slug}/cards/${entry.show_card_id}`, alt })) };
 }
 
-function locationText({ location, booth }: CaseEntry): string {
+function locationText({ location, booth }: CaseEntry, back?: string): string {
   const at = booth ? ` at booth ${booth}` : "";
+  if (back && location !== "off_site") return `${location === "on_floor" ? "On the floor" : "Behind the case"}${at}. The vendor is back about ${back}`;
   if (location === "on_floor") return `On the floor${at}: walk up and take a look`;
   if (location === "behind_case") return `Behind the case${at}: ask the vendor to see it`;
   return "Not at the show: available by arrangement";
@@ -108,6 +109,7 @@ export default async function CardPage({ params, searchParams }: PageProps<"/sho
   const held = user ? getMyOpenReservation(user.id, entry.show_card_id) : null;
   const spot = gone ? null : inCasePhoto(show, entry.show_vendor_id, [entry.show_card_id]);
   const canAct = !gone && !showIsOver(show);
+  const away = gone || entry.location === "off_site" ? undefined : breakAt(show, entry.show_vendor_id) ?? undefined;
   const askFor = canAct ? buyerPlace(entry) : "";
   const todo = user?.id === entry.vendor_id ? { label: "Manage this card", href: "#hold" }
     : lot ? { label: "See the lot it is in", href: "#lot" }
@@ -152,7 +154,7 @@ export default async function CardPage({ params, searchParams }: PageProps<"/sho
             <ul className="space-y-3 text-lg leading-snug">
               <li className="flex gap-3">
                 <LocationDot location={entry.location} className="mt-1 size-4.5" />
-                <span className="font-bold">{locationText(entry)}{askFor && <span className="block font-normal" data-ask-for>{askFor}</span>}</span>
+                <span className="font-bold">{locationText(entry, away?.about)}{askFor && <span className="block font-normal" data-ask-for>{askFor}</span>}</span>
               </li>
               <li className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <Badge tone={INTENT_TONE[entry.intent]} className="text-sm!">{INTENT_LABEL[entry.intent]}</Badge>
@@ -196,7 +198,7 @@ export default async function CardPage({ params, searchParams }: PageProps<"/sho
           )}
 
           <h2 className="sr-only">Where to find it</h2>
-          <VendorCard name={entry.vendor_name} booth={entry.booth} blurb={vendor?.blurb} href={caseHref} away={gone || entry.location === "off_site" ? undefined : breakAt(show, entry.show_vendor_id) ?? undefined} />
+          <VendorCard name={entry.vendor_name} booth={entry.booth} blurb={vendor?.blurb} href={caseHref} away={away} />
           {spot && (
             <figure data-in-case>
               <figcaption className="mb-2 font-bold">Here in the case</figcaption>
@@ -209,7 +211,7 @@ export default async function CardPage({ params, searchParams }: PageProps<"/sho
           <div id="bring" className="empty:hidden">{!gone && <BringIt entry={entry} show={show} user={user} />}</div>
           <div id="lot" className="empty:hidden">{lot && <LotPanel lot={lot} mine={user?.id === entry.vendor_id} vendorName={entry.vendor_name} />}</div>
           {entry.intent === "for_trade" && !lot && <div id="trade" className="empty:hidden"><ProposeTradePanel entry={entry} show={show} user={user} /></div>}
-          <div id="hold" className="space-y-6 empty:hidden">{!lot && <CardActions entry={entry} show={show} user={user} askedAbove={askedAbove} />}</div>
+          <div id="hold" className="space-y-6 empty:hidden">{!lot && <CardActions entry={entry} show={show} user={user} askedAbove={askedAbove} back={away?.about} />}</div>
           {entry.intent !== "for_trade" && !lot && <div id="trade" className="empty:hidden"><ProposeTradePanel entry={entry} show={show} user={user} /></div>}
           {canAct && !lot && openToTrade(entry.intent) && (entry.status === "available" || held?.status === "confirmed") && entry.location !== "off_site" && user?.id !== entry.vendor_id && (
             <p><Link href={`/shows/${show.slug}/trade-up?card=${entry.show_card_id}`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">Trade up to it, one trade at a time</Link></p>

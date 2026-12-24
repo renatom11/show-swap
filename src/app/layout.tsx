@@ -21,6 +21,8 @@ const archivo = Archivo({
   variable: "--font-archivo",
   subsets: ["latin"],
   axes: ["wdth"],
+  // Its own stand-ins, one for each width we use, are in globals.css.
+  adjustFontFallback: false,
 });
 
 const metadata: Metadata = {

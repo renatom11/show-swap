@@ -14,6 +14,9 @@ import { Instead } from "@/components/search/Instead";
 import { SearchForm } from "@/components/SearchForm";
 import { PhasePill } from "@/components/ShowCard";
 import { PocketSearch } from "@/components/pocket/PocketSearch";
+import { cx } from "@/components/cx";
+import { isPocketable } from "@/lib/data";
+import { offlineEnabled } from "@/lib/pocket/worker";
 import { WalkButton } from "@/components/walk/WalkButton";
 import { Button, EmptyState, Panel } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
@@ -55,6 +58,8 @@ const PAGE_SIZE = 24;
 const FIRST_CARDS = 6;
 /** Up to here a search found so little that the table next door may still be the one. */
 const FEW_FOUND = 2;
+/** With this many or fewer there is nothing to filter or sort. */
+const FEW_CARDS = 6;
 /** A few different cards from the first page: the same name six times shows nobody what a show has. */
 function firstLook<T extends { name: string }>(entries: T[]): T[] {
   const names = new Set<string>(), other: T[] = [], rest: T[] = [];
@@ -288,8 +293,9 @@ export default async function ShowPage({ params, searchParams }: Props) {
           <h1 className="type-display mt-3 text-heading wrap-break-word md:text-5xl">
             {searching ? <Link href={base} className="underline-offset-4 hover:underline">{show.name}</Link> : show.name}
           </h1>
-          {place && <p className="mt-2 text-lg text-on-felt">{place}</p>}
-          <p className="type-number mt-1 text-lg text-on-felt-muted" data-standing>
+          {/* Whoever searches is there already: on a phone the cards come up instead. */}
+          {place && <p className={cx("mt-2 text-lg text-on-felt", searching && "max-md:hidden")}>{place}</p>}
+          <p className={cx("type-number mt-1 text-lg text-on-felt-muted", searching && "max-md:hidden")} data-standing>
             {standing}
           </p>
           {/* On a phone these words make room for the search, and stand in "Everything at this show". */}
@@ -297,11 +303,11 @@ export default async function ShowPage({ params, searchParams }: Props) {
             <p className="mt-3 max-w-2xl text-on-felt max-md:hidden">{show.description || copy.lede}</p>
           )}
           {/* Remount on navigation so the box always shows the query that was run. */}
-          <PocketSearch slug={show.slug} live={phase === "live"} key={q}>
+          <PocketSearch slug={show.slug} live={phase === "live"} room={offlineEnabled() && isPocketable(show)} key={q}>
             <SearchForm
               action={base}
               label={copy.ask}
-              placeholder="Card, player, set, grade…"
+              placeholder="Card or player"
               defaultValue={q}
               hidden={hiddenParams}
               scanHref={phase === "live" ? `${base}/scan` : undefined}
@@ -338,7 +344,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
             </div>
             {meant?.found && <Instead q={q} meant={meant.q} back={href({ exact: "1" })} className="-mt-2 mb-3" />}
             {total === 0 && <DigFound found={digs} base={base} none={about} live={phase === "live"} className="mb-4 max-w-2xl" />}
-            {filterBar}
+            {(total > FEW_CARDS || filtered || sort || byTaste) && filterBar}
             <div className="mt-5">
               {total === 0 ? (
                 <EmptyState

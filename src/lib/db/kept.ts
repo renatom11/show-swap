@@ -10,7 +10,7 @@ import type { Db, DbStatement } from "./setup";
 import { MARKED_TABLES, SCHEMA } from "./schema";
 
 /** Values kept, all answers together: rows times columns. A few MB. */
-const MAX_VALUES = 200_000;
+const MAX_VALUES = 400_000;
 const MAX_ONE = 40_000;
 /** What one that grows counts for from the start, in characters: a table's cards that people look at. */
 const GROWN = 20_000;
@@ -35,7 +35,8 @@ interface Watch {
  * answers together in another way, so each build has its own.
  */
 export interface Storing { cost: () => number; build: string }
-const watches = new WeakMap<object, Watch>();
+// Next.js builds this file once for the pages and once for the routes, and they share the database: what is known about it they share too.
+const watches = ((globalThis as { __showswapWatches?: WeakMap<object, Watch> }).__showswapWatches ??= new WeakMap<object, Watch>());
 
 /** Rows that point at one of these can go or change with it. */
 const PARENTS = new Set([...SCHEMA.matchAll(/\bREFERENCES\s+(\w+)/gi)].map((m) => m[1].toLowerCase()));

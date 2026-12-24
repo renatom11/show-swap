@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { freshDb } from "@/lib/data/testkit";
 import { tx } from "@/lib/data/util";
 import { getDb, kept, keptWork } from "./index";
@@ -75,4 +75,20 @@ describe("kept answers", () => {
     expect(writesTo("DELETE FROM cards WHERE id = 1")).toBe("*");
     expect(writesTo("WITH x AS (SELECT 1) DELETE FROM cards")).toBe("*");
   });
+});
+
+// A build has this file twice: once for the pages and once for the routes. Whichever is asked first opens the database.
+it("is kept for the pages too when a route opened the database", async () => {
+  const db = getDb();
+  vi.resetModules();
+  const pages = await import("./index");
+  expect(pages.keptWork).not.toBe(keptWork);
+  expect(pages.getDb()).toBe(db);
+  let worked = 0;
+  const ask = () => pages.keptWork("asked by a page", ["shows"], () => [++worked]);
+  ask(); ask();
+  expect(worked).toBe(1);
+  // A write by the other one counts here all the same.
+  getDb().prepare("INSERT INTO shows (organizer_id, slug, name, starts_on, ends_on) VALUES (?, 't', 'T', '2026-01-01', '2026-01-01')").run(owner);
+  expect(ask()).toEqual([2]);
 });

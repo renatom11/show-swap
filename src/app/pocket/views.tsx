@@ -152,7 +152,7 @@ export function ShowView({ copy, mine, base, query, from, go }: ViewProps) {
             <span className="relative block">
               <SearchIcon className="pointer-events-none absolute top-1/2 left-[min(0.875rem,3.6vw)] size-[min(1.25rem,5.2vw)] -translate-y-1/2 text-muted" />
               <input
-                id="pocket-q" type="search" name="q" value={text} onChange={(e) => type(e.target.value)} placeholder="Card, player, set, grade…" enterKeyHint="search" autoComplete="off"
+                id="pocket-q" type="search" name="q" value={text} onChange={(e) => type(e.target.value)} placeholder="Card or player" enterKeyHint="search" autoComplete="off"
                 className="h-14 w-full rounded-lg border-2 border-line-strong bg-surface pr-[min(4rem,16.5vw)] pl-[min(2.75rem,11.5vw)] sm:pr-24 text-base text-ink placeholder:text-muted hover:border-ink md:text-lg"
               />
               <ScanLink href={`${base}/scan`} small />

@@ -3,6 +3,7 @@ import { ReservationActions } from "@/app/reservations/_components/ReservationAc
 import { otherHolder, ReservationCard } from "@/app/reservations/_components/ReservationCard";
 import { Button, Notice, Panel } from "@/components/ui";
 import { getMyOpenReservation, getReservation, listForVendor, listThreads } from "@/lib/data";
+import { showPhase } from "@/lib/format";
 import type { CaseEntry, Show, User } from "@/lib/types";
 import { showIsOver } from "../show-over";
 import { ReserveForm } from "./ReserveForm";
@@ -13,10 +14,12 @@ export interface CardActionsProps {
   user: User | null;
   /** The button for a hold is further up on the page. */
   askedAbove?: boolean;
+  /** Nobody is at the table until about then. */
+  back?: string;
 }
 
 /** What the person looking at the card can do about it: reserve and message, or manage it when it is theirs. */
-export function CardActions({ entry, show, user, askedAbove = false }: CardActionsProps) {
+export function CardActions({ entry, show, user, askedAbove = false, back }: CardActionsProps) {
   if (user?.id === entry.vendor_id) return <OwnerActions entry={entry} show={show} user={user} />;
 
   const here = `/shows/${show.slug}/cards/${entry.show_card_id}`;
@@ -24,7 +27,7 @@ export function CardActions({ entry, show, user, askedAbove = false }: CardActio
   const join = (next: string) => `/signup?next=${encodeURIComponent(next)}`;
   const write = `/inbox/new?vendor=${entry.vendor_id}&show=${show.id}&card=${entry.show_card_id}`;
   const gone = entry.status === "sold" || entry.status === "traded";
-  const over = showIsOver(show);
+  const over = showIsOver(show), live = showPhase(show) === "live";
   const openId = user && getMyOpenReservation(user.id, entry.show_card_id)?.id;
   const mine = openId ? getReservation(openId) : null;
   const thread = user && listThreads(user.id).find((t) => t.show_card_id === entry.show_card_id && t.vendor_id === entry.vendor_id);
@@ -51,9 +54,9 @@ export function CardActions({ entry, show, user, askedAbove = false }: CardActio
     const state = reservationState(mine, "requester");
     const waiting = mine.status === "pending" && !isGone(mine);
     return (
-      <Panel as="section" title="Your hold">
+      <Panel as="section" title={waiting ? "You asked for a hold" : "Your hold"}>
         <Notice tone={isGone(mine) ? "error" : mine.status === "confirmed" ? "success" : "info"}>
-          {state.label}. {state.detail}
+          {waiting ? <><b>Waiting for {entry.vendor_name} to answer.</b> The answer shows here and under the bell.{live && entry.location !== "off_site" && (back ? ` They are back at the table about ${back}.` : ` You can go there now${entry.booth ? `: booth ${entry.booth}` : ""}.`)}</> : <>{state.label}. {state.detail}</>}
         </Notice>
         {(mine.eta || mine.note) && (
           <dl className="mt-4 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
@@ -66,7 +69,7 @@ export function CardActions({ entry, show, user, askedAbove = false }: CardActio
             <summary className="flex min-h-11 w-fit items-center font-bold underline decoration-line-strong decoration-2 underline-offset-4">
               Change the time or note
             </summary>
-            <div className="pt-2 pb-3"><ReserveForm showCardId={entry.show_card_id} submitLabel="Save changes" current={mine} /></div>
+            <div className="pt-2 pb-3"><ReserveForm live={live} showCardId={entry.show_card_id} submitLabel="Save changes" current={mine} /></div>
           </details>
         )}
         <div className="mt-3 space-y-3">
@@ -96,7 +99,7 @@ export function CardActions({ entry, show, user, askedAbove = false }: CardActio
             <summary className="flex min-h-12 items-center font-bold">Ask for a hold as well</summary>
             <div className="pt-1 pb-4">
               <p className="mb-4 text-muted">Only if you mean to deal for it. {entry.vendor_name} has to say yes, and then it is kept for you.</p>
-              <ReserveForm showCardId={entry.show_card_id} submitLabel="Ask them to hold it" />
+              <ReserveForm live={live} showCardId={entry.show_card_id} submitLabel="Ask them to hold it" />
             </div>
           </details>
         )}
@@ -114,7 +117,7 @@ export function CardActions({ entry, show, user, askedAbove = false }: CardActio
           : `Tell ${entry.vendor_name} you are on your way and ask them to hold it for you.`}
       </p>
       <div className="space-y-3">
-        {user ? <ReserveForm showCardId={entry.show_card_id} submitLabel="Ask them to hold it" /> : <><Button href={join(`${here}#hold`)} block>Ask them to hold it</Button><p className="text-sm text-muted">It takes a free account, so the vendor knows who is coming.</p></>}
+        {user ? <ReserveForm live={live} showCardId={entry.show_card_id} submitLabel="Ask them to hold it" /> : <><Button href={join(`${here}#hold`)} block>Ask them to hold it</Button><p className="text-sm text-muted">It takes a free account, so the vendor knows who is coming.</p></>}
         {message}
       </div>
     </Panel>

@@ -76,6 +76,12 @@ function Tiles({ entries, base, values, called, lots }: { entries: CaseEntry[]; 
   );
 }
 
+/** "What they buy, boxes to dig through and where the booth is". */
+const sentence = (parts: (string | false | null | undefined)[]) => {
+  const said = parts.filter(Boolean).join(", ").replace(/, ([^,]+)$/, " and $1");
+  return said[0].toUpperCase() + said.slice(1);
+};
+
 export default async function VendorCasePage({ params, searchParams }: Props) {
   const { slug, showVendorId } = await params;
   const found = load(slug, showVendorId);
@@ -207,20 +213,31 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
       {invited.length > 0 && (
         <p className="mb-4 leading-relaxed wrap-anywhere"><CallTag className="mr-1.5 text-sm!" /> {invited.map((e, i) => <span key={e.show_card_id}>{i > 0 && ", "}<Link href={`${base}/cards/${e.show_card_id}`} className="font-bold underline decoration-2 underline-offset-4">{e.name}</Link></span>)}</p>
       )}
-      {buying && (
-        <section aria-label="What they buy" className="mb-6 max-w-3xl rounded-xl border border-line bg-surface px-4 py-3" data-buying>
-          <p className="leading-snug wrap-anywhere"><b>{buying.full ? "Not buying today." : "Buying:"}</b>{!buying.full && ` ${buyingWords(buying.says)}.${buying.says.when === "any" ? "" : ` ${WHEN_WORDS[buying.says.when]}.`}`}</p>
-          {!buying.full && buying.says.line && <p className="mt-1 leading-snug wrap-anywhere">“{buying.says.line}”</p>}
-          {(mine || (!buying.full && isBuying(buying.says))) && <Link href={mine ? `/my-shows/${show.slug}/buy#buying` : `${base}/sell`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">{mine ? "Change it" : "Have cards to sell? See your tables"}</Link>}
-        </section>
+      {/* The cards come first. What else there is stands under one line, open where there are no cards. */}
+      {(buying || digs || onMap) && (
+        <details open={entries.length === 0 || undefined} className="group mb-6 max-w-3xl" data-table-more>
+          <summary className="flex min-h-12 list-none items-center justify-between gap-3 rounded-xl border border-line-strong bg-surface px-4 py-2 leading-snug font-bold [&::-webkit-details-marker]:hidden">
+            <span className="min-w-0">{sentence([buying && (buying.full ? "not buying today" : "what they buy"), digs && "boxes to dig through", onMap && "where the booth is"])}</span>
+            <span aria-hidden="true" className="text-xl leading-none group-open:rotate-180">⌄</span>
+          </summary>
+          <div className="space-y-4 pt-4">
+            {buying && (
+              <section aria-label="What they buy" className="mb-6 max-w-3xl rounded-xl border border-line bg-surface px-4 py-3" data-buying>
+                <p className="leading-snug wrap-anywhere"><b>{buying.full ? "Not buying today." : "Buying:"}</b>{!buying.full && ` ${buyingWords(buying.says)}.${buying.says.when === "any" ? "" : ` ${WHEN_WORDS[buying.says.when]}.`}`}</p>
+                {!buying.full && buying.says.line && <p className="mt-1 leading-snug wrap-anywhere">“{buying.says.line}”</p>}
+                {(mine || (!buying.full && isBuying(buying.says))) && <Link href={mine ? `/my-shows/${show.slug}/buy#buying` : `${base}/sell`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">{mine ? "Change it" : "Have cards to sell? See your tables"}</Link>}
+              </section>
+            )}
+            {digs && (
+              <section aria-label="Boxes to dig through" className="mb-6 max-w-3xl rounded-xl border border-line bg-surface px-4 py-3" data-digs>
+                <ul className="space-y-1">{digs.boxes.map((b) => <li key={b.key} className="leading-snug wrap-anywhere"><b>{b.name || (b.kind === "binder" ? "A binder" : "A box")} to dig through:</b> {saysWords(b.says, 8)}, {sortWords(b)}.</li>)}</ul>
+                <Link href={mine ? `/my-shows/${show.slug}/boxes#nobody-lists` : `${base}/dig/${vendor.id}`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">{mine ? "Change it" : "Dig with my missing numbers"}</Link>
+              </section>
+            )}
+            <FindBooth map={map} booth={vendor.booth} slug={show.slug} wide />
+          </div>
+        </details>
       )}
-      {digs && (
-        <section aria-label="Boxes to dig through" className="mb-6 max-w-3xl rounded-xl border border-line bg-surface px-4 py-3" data-digs>
-          <ul className="space-y-1">{digs.boxes.map((b) => <li key={b.key} className="leading-snug wrap-anywhere"><b>{b.name || (b.kind === "binder" ? "A binder" : "A box")} to dig through:</b> {saysWords(b.says, 8)}, {sortWords(b)}.</li>)}</ul>
-          <Link href={mine ? `/my-shows/${show.slug}/boxes#nobody-lists` : `${base}/dig/${vendor.id}`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">{mine ? "Change it" : "Dig with my missing numbers"}</Link>
-        </section>
-      )}
-      <FindBooth map={map} booth={vendor.booth} slug={show.slug} wide className="mb-6 md:mb-8 md:max-w-3xl" />
 
       {entries.length === 0 ? (
         <EmptyState

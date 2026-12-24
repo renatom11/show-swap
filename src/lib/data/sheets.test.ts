@@ -27,7 +27,7 @@ function sql(f: ShowSearch): { show_card_id: number; card_id: number; show_vendo
   if (f.vendorId) { where.push("sv.user_id = ?"); params.push(f.vendorId); }
   return getDb().prepare(
     `SELECT sc.id AS show_card_id, c.id AS card_id, sv.id AS show_vendor_id, sc.location AS location, sc.status AS status FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id JOIN cards c ON c.id = sc.card_id
-     WHERE ${where.join(" AND ")} ORDER BY CASE sc.status WHEN 'available' THEN 0 WHEN 'reserved' THEN 1 ELSE 2 END, c.name COLLATE NOCASE, c.set_name COLLATE NOCASE, sc.id`,
+     WHERE ${where.join(" AND ")} ORDER BY CASE WHEN sc.status IN ('sold','traded') THEN 3 WHEN sc.location = 'off_site' THEN 2 WHEN sc.status = 'reserved' THEN 1 ELSE 0 END, c.name COLLATE NOCASE, c.set_name COLLATE NOCASE, sc.id`,
   ).all(...params) as never;
 }
 

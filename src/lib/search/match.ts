@@ -1,7 +1,7 @@
 // The rules of "is this card at the show?", with no database in sight, so the server (tokenClauses in src/lib/data/util.ts)
 // and a phone with no signal (src/lib/pocket) give the same answer.
 import { normalizeText, shortSet } from "@/lib/db/text";
-import type { ShowCardStatus } from "@/lib/types";
+import type { CardLocation, ShowCardStatus } from "@/lib/types";
 import { asTyped, spansOf, type Way } from "./meaning";
 
 /**
@@ -42,15 +42,15 @@ export function matchesNeedles(text: string, needles: readonly Needle[] | null):
   return needles === null || (needles.length > 0 && needles.every((n) => (typeof n === "string" ? text.includes(n) : n.some((way) => way.every((w) => text.includes(w))))));
 }
 
-const RANK: Record<ShowCardStatus, number> = { available: 0, reserved: 1, sold: 2, traded: 2 };
+const RANK: Record<ShowCardStatus, number> = { available: 0, reserved: 1, sold: 3, traded: 3 };
 /** SQLite's NOCASE folds A to Z only and compares what is left character by character. */
 const fold = (s: string) => s.replace(/[A-Z]/g, (c) => c.toLowerCase());
 const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
-/** The order of inOrder() in src/lib/data/sheets.ts: available first, then reserved, then gone; by name inside each group. */
-export function sortLikeCase<T extends { show_card_id: number; name: string; set_name: string; status: ShowCardStatus }>(cards: readonly T[]): T[] {
+/** The order of inOrder() in src/lib/data/sheets.ts: available first, then reserved, then not at the show, then gone; by name inside each group. */
+export function sortLikeCase<T extends { show_card_id: number; name: string; set_name: string; status: ShowCardStatus; location: CardLocation }>(cards: readonly T[]): T[] {
   return cards
-    .map((card) => ({ card, rank: RANK[card.status], name: fold(card.name), set: fold(card.set_name) }))
+    .map((card) => ({ card, rank: card.location === "off_site" ? Math.max(RANK[card.status], 2) : RANK[card.status], name: fold(card.name), set: fold(card.set_name) }))
     .sort((a, b) => a.rank - b.rank || compare(a.name, b.name) || compare(a.set, b.set) || a.card.show_card_id - b.card.show_card_id)
     .map((x) => x.card);
 }

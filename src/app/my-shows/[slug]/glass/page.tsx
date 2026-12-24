@@ -29,7 +29,7 @@ export default async function GlassPage({ params }: Props) {
         <EmptyState className="mt-5" title={!reg ? "You are not a vendor at this show" : past ? "This show is over" : "Your case is empty"} action={<Button href={reg ? base : `/shows/${show.slug}`}>{reg ? "My case" : "To the show"}</Button>}>
           {past ? "Lay out your case for the next one." : "Put cards in your case for this show, and ShowSwap says which of them go under the glass."}
         </EmptyState>
-      ) : <GlassHere who={user.id} showId={show.id} slug={show.slug} cards={packRows(desk.cards)} plan={desk.plan} rows={desk.rows} photos={myCasePhotos(user.id, show).photos.length} boxes={boxDesk(user.id, desk.regId)} />}
+      ) : <GlassHere who={user.id} showId={show.id} slug={show.slug} cards={packRows(desk.cards)} plan={desk.plan} v={desk.v} rows={desk.rows} photos={myCasePhotos(user.id, show).photos.length} boxes={boxDesk(user.id, desk.regId)} />}
     </div>
   );
 }

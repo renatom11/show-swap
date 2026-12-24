@@ -126,12 +126,12 @@ function compareText(x: string, y: string): number {
 /** The same cards, first put in first. */
 export const listedById = (showId: number): Listed[] => openCases(showId).flatMap((c) => c.cards).sort((a, b) => a.id - b.id);
 
-/** Available first, then on hold, then gone; by name in each group. */
+/** What somebody can walk up to first, then what is on hold, then what the vendor has at home, then gone; by name in each group. */
 export const inOrder = (cards: readonly Listed[]): Listed[] =>
   // Lower case once per card, not once per comparison.
-  cards.map((l) => ({ l, gone: isGone(l.status), name: lower(l.name), set: lower(l.set_name) }))
+  cards.map((l) => ({ l, gone: isThere(l) && l.location === "off_site" ? 2 : isGone(l.status), name: lower(l.name), set: lower(l.set_name) }))
     .sort((a, b) => a.gone - b.gone || compareText(a.name, b.name) || compareText(a.set, b.set) || a.l.id - b.l.id).map((x) => x.l);
-const isGone = (s: ShowCardStatus) => (s === "available" ? 0 : s === "reserved" ? 1 : 2);
+const isGone = (s: ShowCardStatus) => (s === "available" ? 0 : s === "reserved" ? 1 : 3);
 const MAX_SORTED = 6;
 const sorted = new Map<number, { cases: readonly (readonly Listed[])[]; all: Listed[] }>();
 /** Every card at a show, inOrder(). */

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "@/components/Link";
 import { PageHeader } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { countCardsBySource, getRegistration, getShowBySlug, listLists } from "@/lib/data";
+import { countCardsBySource, countMyCards, getRegistration, getShowBySlug, listLists } from "@/lib/data";
 import { sampleFile } from "@/lib/demo/story";
 import { IMPORTERS } from "@/lib/importers";
 import type { RouteProps } from "../_lib/options";
@@ -17,7 +17,7 @@ export default async function ImportPage({ searchParams }: RouteProps) {
   const user = await requireUser("/cards/import");
   const slug = (await searchParams).show;
   const show = typeof slug === "string" ? getShowBySlug(slug) : null;
-  const forShow = show && getRegistration(user.id, show.id) ? { slug: show.slug, name: show.name } : undefined;
+  const forShow = show && getRegistration(user.id, show.id) ? { id: show.id, slug: show.slug, name: show.name, all: countMyCards(user.id) === 0 } : undefined;
   const have = countCardsBySource(user.id);
   const choices: SourceChoice[] = [
     {

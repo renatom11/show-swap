@@ -6,12 +6,12 @@ import { shrink } from "@/app/eyes/[id]/shrink";
 import { ourAnswer } from "@/components/answer";
 import { Crop } from "@/components/casephoto/Crop";
 import { Stage, type Mark } from "@/components/casephoto/Stage";
-import { dotKey, forget, onSent, putDot, putDots, useDots, type DotTap } from "@/components/casephoto/taps";
+import { dotKey, forget, onSent, putDot, putDots, useDots, type DotTap, type Mark as MarkTap } from "@/components/casephoto/taps";
 import { cx } from "@/components/cx";
 import Link from "@/components/Link";
 import { plural } from "@/components/format";
 import { Button, Input, Notice, buttonClass } from "@/components/ui";
-import { MAX_CASE_PHOTOS, SAYS, dotAt, sameSpot, withDot, withDots, type Dot, type Say, type Spot } from "@/lib/casephoto/spot";
+import { MAX_CASE_PHOTOS, SAYS, dotAt, pictureOf, sameSpot, withDot, withDots, type Dot, type Say, type Spot } from "@/lib/casephoto/spot";
 import type { MyCasePhotos } from "@/lib/data";
 import type { Nameable } from "@/lib/glass/photo";
 import type { ShowCardStatus } from "@/lib/types";
@@ -19,7 +19,7 @@ import { addHereAction, dropPhotoAction, photoFitsAction } from "./actions";
 import { answerSpotTap } from "./answer";
 import { WholeCase, type Marked } from "./WholeCase";
 
-export interface DeskCard extends Nameable { sub: string; status: ShowCardStatus }
+export interface DeskCard extends Nameable { card_id: number; sub: string; status: ShowCardStatus }
 type Photo = MyCasePhotos["photos"][number];
 interface Props extends MyCasePhotos { who: number; showId: number; slug: string; /** Likeliest first. */ cards: DeskCard[]; /** The cards of each case as they planned to lay them, row by row (../glass). */ plan: number[][][] | null; /** Where visitors see it. */ caseHref: string }
 
@@ -63,7 +63,13 @@ export function PhotoDesk({ who, showId, slug, cards, plan, photos: sent, asked,
   /** Ready for the next card: the photo is what they need to see. */
   const back = () => { clear(); top.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }); };
   const clear = () => { setAt(null); setDot(null); setMoving(null); setError(""); };
-  const tap = (t: DotTap) => { setTaps((all) => [...all.filter((x) => dotKey(x) !== dotKey(t)), t]); if (t.all) putDots(who, base, t.photo, t.all); else putDot(who, base, t); };
+  const tap = (said: DotTap) => {
+    const p = photos.find((x) => x.id === said.photo), now = new Set(said.all?.map(([card]) => card));
+    // What this phone knew: which picture, which card had that number, and which marks are gone on purpose. The rest was done on another phone.
+    const t: DotTap = { ...said, ...(p && { v: pictureOf(p) }), ...(said.all ? { off: [...new Set([...(p?.dots.map((d) => d.show_card_id) ?? []), ...[...unsent, ...taps].flatMap((x) => (x.photo === said.photo && x.off) || [])])].filter((id) => !now.has(id)) } : { of: by.get(said.card)?.card_id }) };
+    setTaps((all) => [...all.filter((x) => dotKey(x) !== dotKey(t)), t]);
+    if (t.all) putDots(who, base, t.photo, t.all, { v: t.v, off: t.off }); else putDot(who, base, t);
+  };
   const where = (card: number) => photos.flatMap((p) => p.dots.filter((d) => d.show_card_id === card).map((d) => ({ photo: p.id, x: d.x, y: d.y })));
   const place = (card: DeskCard, spot: Spot, from?: Spot) => {
     const old = from ? [{ photo: photo.id, ...from }] : where(card.id), t: DotTap = { photo: photo.id, card: card.id, x: spot.x, y: spot.y, on: true, ...(from && { from }) };
@@ -88,8 +94,8 @@ export function PhotoDesk({ who, showId, slug, cards, plan, photos: sent, asked,
   };
   /** All marks of this photo. What it was before is put back in one tap too, and so is a card that was marked in another photo. */
   const markAll = (marks: readonly Marked[], from: readonly Photo[]) => {
-    const all = (p: Photo): DotTap => ({ photo: p.id, card: 0, x: 0, y: 0, on: true, all: p.dots.map((d): [number, number, number] => [d.show_card_id, d.x, d.y]) }), here = new Set(marks.map((m) => m.card));
-    tap({ photo: photo.id, card: 0, x: 0, y: 0, on: true, all: marks.map((m) => [m.card, m.x, m.y]) });
+    const all = (p: Photo): DotTap => ({ photo: p.id, card: 0, x: 0, y: 0, on: true, all: p.dots.map((d): MarkTap => [d.show_card_id, d.x, d.y, by.get(d.show_card_id)?.card_id ?? 0]) }), here = new Set(marks.map((m) => m.card));
+    tap({ photo: photo.id, card: 0, x: 0, y: 0, on: true, all: marks.map((m) => [m.card, m.x, m.y, by.get(m.card)?.card_id ?? 0]) });
     setUndo({ text: `${plural(marks.length, "card")} marked. Tap one to move it.`, taps: from.filter((p) => p.id === photo.id || p.dots.some((d) => here.has(d.show_card_id))).sort((a, b) => Number(b.id === photo.id) - Number(a.id === photo.id)).map(all) });
   };
   const act = (work: () => Promise<{ ok: true } | { error: string }>, done?: () => void) => start(async () => {

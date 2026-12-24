@@ -176,3 +176,37 @@ describe("the photo of the case", () => {
     expect(glassRows(vendor.id, reg)).toEqual([[[sc("Lugia"), sc("Raichu"), 0, sc("Onix")], ids(...front)]]);
   });
 });
+
+describe("two phones, and a phone that was away", () => {
+  const plan = (names: string[], me?: string, after?: string, over = {}) => save(names, { me, after, ...over }), lies = () => stored().at.map((p: number[] | 0) => (p ? p[0] : 0));
+  it("does not let one phone throw away what the other laid since", () => {
+    plan(["Lugia", "Mew"], "tablet", "");
+    const phone = desk().v, tablet = desk().v;
+    plan(["Abra", "Onix"], "phone", phone);
+    expect(() => plan(["Muk", "Eevee"], "tablet", tablet)).toThrow(/another phone/);
+    expect(() => plan(["Muk", "Eevee"], "tablet", tablet, { laid: true })).toThrow(/another phone/);
+    expect(lies()).toEqual(ids("Abra", "Onix"));
+    // It has read what is there now, and goes on.
+    plan(["Muk", "Eevee"], "tablet", desk().v);
+    expect(lies()).toEqual(ids("Muk", "Eevee"));
+    // What the first phone read long ago does not count as new because the same phone wrote it.
+    expect(() => plan(["Jynx", "Ditto"], "phone", phone)).toThrow(/another phone/);
+  });
+  it("lets one phone save as often as it likes without reading again, and an old page too", () => {
+    const v = desk().v;
+    expect(v).toBe("");
+    for (const names of [["Lugia", "Mew"], ["Mew", "Lugia"], ["Abra", "Lugia"]]) plan(names, "phone", v);
+    expect(lies()).toEqual(ids("Abra", "Lugia"));
+    save(["Onix", "Muk"]);
+    expect(lies()).toEqual(ids("Onix", "Muk"));
+  });
+  it("leaves the place empty when the number of a card went to another one", () => {
+    const id = sc("Ditto"), was = getCase(reg).find((c) => c.name === "Ditto")!.id;
+    removeFromCase(vendor.id, id);
+    const [other] = saveImport(vendor.id, "generic", [imported({ name: "Paras" })]).cardIds;
+    addCardsToCase(vendor.id, show.id, [other]);
+    expect(sc("Paras")).toBe(id);
+    save(["Mew", "Paras"], { of: [getCase(reg).find((c) => c.name === "Mew")!.id, was], not: [id] });
+    expect(lies()).toEqual([sc("Mew"), 0]);
+  });
+});

@@ -15,16 +15,18 @@ import { unpackRows, type PackedRows } from "@/lib/rows";
 import { GlassCase } from "./GlassCase";
 import { forgetGlass, putGlass, useGlass } from "./taps";
 
-export interface GlassDeskProps { who: number; showId: number; slug: string; cards: PackedRows<GlassCard>; plan: GlassPlan | null; rows: number[][] | null; /** Photos of the case there are. */ photos: number; boxes: BoxDeskData | null }
+export interface GlassDeskProps { who: number; showId: number; slug: string; cards: PackedRows<GlassCard>; plan: GlassPlan | null; /** Which state of the plan that is. */ v: string; rows: number[][] | null; /** Photos of the case there are. */ photos: number; boxes: BoxDeskData | null }
 const SAVE_MS = 1500, FIRST = 6;
 const LINK = "min-h-11 text-left font-bold underline decoration-2 underline-offset-4";
 const sub = (c: GlassCard) => [cardGradeLine({ ...c, condition: "" }), cardSetLine(c)].filter(Boolean).join(" · ");
 const why: Partial<Record<GlassCard["can"], string>> = { sold: "sold", held: "on hold", home: "not at the show", missing: "reported missing" };
 const and = (names: string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 
-export function GlassDesk({ who, showId, slug, cards: packed, plan: sent, rows, photos, boxes }: GlassDeskProps) {
+export function GlassDesk({ who, showId, slug, cards: packed, plan: sent, v, rows, photos, boxes }: GlassDeskProps) {
   const [cards] = useState<readonly GlassCard[]>(() => unpackRows(packed)), by = useMemo(() => new Map(cards.map((c) => [c.id, c])), [cards]);
   const base = `/shows/${slug}`, { unsent, trouble, lost } = useGlass(who, showId);
+  /** What the server needs to know of the page a plan was made on. */
+  const [after] = useState(v), on = useCallback((p: GlassPlan) => ({ after, of: p.at.map((id) => by.get(id)?.card_id ?? 0) }), [after, by]);
   const [plan, setPlan] = useState<GlassPlan>(() => {
     // Changed here without signal, and the server does not know yet.
     const last = unsent.at(-1), laid = unsent.find((u) => u.laid)?.plan.at ?? sent?.laid ?? null;
@@ -40,8 +42,8 @@ export function GlassDesk({ who, showId, slug, cards: packed, plan: sent, rows, 
     if (!w) return;
     clearTimeout(w.timer);
     wait.current = null;
-    putGlass(who, base, showId, w.plan);
-  }, [who, base, showId]);
+    putGlass(who, base, showId, w.plan, false, on(w.plan));
+  }, [who, base, showId, on]);
   const save = (next: GlassPlan) => { clearTimeout(wait.current?.timer); wait.current = { plan: next, timer: setTimeout(flush, SAVE_MS) }; };
   useEffect(() => { window.addEventListener("pagehide", flush); return () => { window.removeEventListener("pagehide", flush); flush(); }; }, [flush]);
   useEffect(() => { if (picked !== null) panel.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, [picked, picking]);
@@ -67,13 +69,13 @@ export function GlassDesk({ who, showId, slug, cards: packed, plan: sent, rows, 
 
   const all = spots(plan.cases), diff = changes(plan), everLaid = plan.laid !== null, left = gone(cards, plan), fresh = new Set(everLaid ? diff.map((d) => d.i) : []);
   const full = plan.at.filter(Boolean).length, card = picked === null ? undefined : by.get(plan.at[picked]);
-  const go = (to: "case" | "list") => { flush(); if (to === "list" && !touched) { putGlass(who, base, showId, plan); setTouched(true); } setPicked(null); setPicking(false); setSaid(""); setView(to); top.current?.scrollIntoView({ block: "start" }); };
-  const lay = () => { clearTimeout(wait.current?.timer); wait.current = null; putGlass(who, base, showId, plan, true); setPlan({ ...plan, laid: [...plan.at] }); setPast([]); setView("case"); setSaid("Your list says so too now."); top.current?.scrollIntoView({ block: "start" }); };
+  const go = (to: "case" | "list") => { flush(); if (to === "list" && !touched) { putGlass(who, base, showId, plan, false, on(plan)); setTouched(true); } setPicked(null); setPicking(false); setSaid(""); setView(to); top.current?.scrollIntoView({ block: "start" }); };
+  const lay = () => { clearTimeout(wait.current?.timer); wait.current = null; putGlass(who, base, showId, plan, true, on(plan)); setPlan({ ...plan, laid: [...plan.at] }); setPast([]); setView("case"); setSaid("Your list says so too now."); top.current?.scrollIntoView({ block: "start" }); };
 
   if (!full) return <p className="mt-3 max-w-xl text-lg leading-snug">There is no card in your case that could go under the glass. Cards that are at home, on hold or in a lot stay out of it.</p>;
   return (
     <div ref={top} className="mt-2 scroll-mt-24">
-      {trouble && <Notice tone="error" className="mb-3"><p>{trouble}</p><button type="button" className={LINK} onClick={() => { forgetGlass(`${showId}:laid`); forgetGlass(`${showId}:plan`); }}>Got it</button></Notice>}
+      {trouble && <Notice tone="error" className="mb-3"><p>{trouble}</p><button type="button" className={LINK} onClick={() => { forgetGlass(`${showId}:laid`); forgetGlass(`${showId}:plan`); location.reload(); }}>Load it again</button></Notice>}
       {view === "list" ? (
         <LayList key={showId} {...{ cards, by, plan, showId, slug, boxes }} only={everLaid ? new Set(diff.map((d) => d.i)) : null} onBack={() => go("case")} onLaid={lay} />
       ) : (

@@ -5,7 +5,7 @@ import { ascii, comment, exif, fakeJpeg, fakeWebp } from "@/lib/eyes/testkit";
 import type { Show, User } from "@/lib/types";
 import {
   CASE_PHOTO_CAPS, SPOT_CAPS, addCardsToCase, answerSpot, askSpot, blockPerson, casePhotoBytes, casePhotoChecked, casePhotos, claimDesk, createShow, createUser, decide, deleteAccount, dropCasePhoto, getDesk, inCasePhoto, isOwner,
-  joinHelp, leaveShow, listNotifications, myCasePhotos, myHelp, mySpots, openHelp, pausePerson, registerForShow, removeFromCase, report, saveCasePhoto, saveImport, saveQuick, quickEntry, setCaseDot, setLocation, setStatus, spotsWaiting, sweepPastShows,
+  joinHelp, leaveShow, listNotifications, myCasePhotos, myHelp, mySpots, openHelp, pausePerson, registerForShow, removeFromCase, report, saveCasePhoto, saveImport, saveQuick, quickEntry, setCaseDot, setCaseDots, setLocation, setStatus, spotsWaiting, sweepPastShows,
   undoDecision,
 } from "./index";
 import { freshDb, imported, makeNewcomer, makeUser } from "./testkit";
@@ -310,5 +310,70 @@ describe("a photo and the desk", () => {
     add();
     deleteAccount(vendor.id, "password1");
     expect([count("case_photos"), count("case_photo_bytes")]).toEqual([0, 0]);
+  });
+});
+
+describe("taps that come late or from two phones", () => {
+  let photo: number;
+  beforeEach(() => { photo = add(); row(photo); });
+  const all = (list: [i: number, x: number][], over = {}) => setCaseDots(vendor.id, photo, list.map(([i, x]) => ({ card: cards[i], x, y: 5000 })), over);
+
+  it("does not put a mark meant for the old picture on the new one, nor answer a question about the new one with it", () => {
+    const old = version(photo);
+    add(photo);
+    casePhotoChecked(vendor.id, photo);
+    askSpot(fan.id, photo, { x: 9000, y: 5000 });
+    expect(() => dot(photo, 4, 9000, 5000, { v: old })).toThrow(/new photo/);
+    expect(() => all([[4, 9000]], { v: old })).toThrow(/new photo/);
+    expect(dots()).toEqual([[[0, 1000, 5000], [1, 3000, 5000], [2, 5000, 5000], [3, 7000, 5000]]]);
+    expect(told(fan)).toEqual([]);
+    // Taking one off is right in either, and a tap from the new picture counts.
+    dot(photo, 0, 1000, 5000, { on: false, v: old });
+    dot(photo, 4, 9000, 5000, { v: version(photo) });
+    expect(dots()[0].map(([i]) => i)).toEqual([1, 2, 3, 4]);
+  });
+  it("does not ask about a place in a picture the person never saw", () => {
+    const old = version(photo);
+    add(photo);
+    expect(() => askSpot(fan.id, photo, { x: 9000, y: 5000 }, undefined, old)).toThrow(/Load the page again/);
+    expect(askSpot(fan.id, photo, { x: 9000, y: 5000 }, undefined, version(photo))).toBe("open");
+  });
+  it("keeps what another phone marked meanwhile when one phone marks the whole case", () => {
+    dot(photo, 4, 9000, 5000);
+    // This phone knew of 0 to 3, took 3 off, moved 0, and has never heard of 4.
+    all([[0, 1200], [1, 3000], [2, 5000]], { off: [cards[3]] });
+    expect(dots()[0].sort()).toEqual([[0, 1200, 5000], [1, 3000, 5000], [2, 5000, 5000], [4, 9000, 5000]]);
+    // A tap from before this was thought of says nothing about what it knew: it is every mark, as it was.
+    all([[0, 1200]]);
+    expect(dots()).toEqual([[[0, 1200, 5000]]]);
+  });
+  it("does not mark another card that got the number of one that left the case", () => {
+    const card = (i: number) => (getDb().prepare("SELECT card_id FROM show_cards WHERE id = ?").get(cards[i]) as { card_id: number }).card_id, was = card(4);
+    removeFromCase(vendor.id, cards[4]);
+    const [other] = saveImport(vendor.id, "generic", [imported({ name: "Jynx" })]).cardIds;
+    addCardsToCase(vendor.id, show.id, [other]);
+    expect(card(4)).toBe(other);
+    expect(() => dot(photo, 4, 9000, 5000, { of: was })).toThrow(/not in this case/);
+    setCaseDots(vendor.id, photo, [{ card: cards[4], of: was, x: 9000, y: 5000 }], { off: [] });
+    expect(dots()[0]).toHaveLength(4);
+    dot(photo, 4, 9000, 5000, { of: other });
+    expect(dots()[0]).toHaveLength(5);
+  });
+  it("tells nobody to come and look once the show is over", () => {
+    askSpot(fan.id, photo, { x: 9000, y: 5000 });
+    const [q] = myCasePhotos(vendor.id, show).asked;
+    vi.setSystemTime(new Date("2036-07-02T17:00:00Z"));
+    expect(() => answerSpot(vendor.id, q.id, "come")).toThrow(/over/);
+    expect(() => dot(photo, 4, 9000, 5000)).toThrow(/over/);
+    expect(() => all([[4, 9000]])).toThrow(/over/);
+    expect(told(fan)).toEqual([]);
+  });
+  it("does not say \"here in the case\" of a card that was put behind it", () => {
+    expect(inCasePhoto(show, table, [cards[1]])?.dots).toHaveLength(1);
+    setLocation(vendor.id, cards[1], "behind_case");
+    expect(inCasePhoto(show, table, [cards[1]])).toBeNull();
+    expect(inCasePhoto(show, table, [cards[0], cards[1]])?.dots.map((d) => d.show_card_id)).toEqual([cards[0]]);
+    // The mark itself stays: whoever taps it reads that it is behind the case.
+    expect(dots()[0]).toHaveLength(4);
   });
 });

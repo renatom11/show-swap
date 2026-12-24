@@ -14,9 +14,12 @@ export default async function SignUpPage({ searchParams }: { searchParams: Promi
   const next = safeNext(rawNext);
   if (await getCurrentUser()) redirect(next);
   const signInHref = rawNext && next === rawNext ? `${ROUTES.signIn}?next=${encodeURIComponent(next)}` : ROUTES.signIn;
+  // They tapped "Ask them to hold it": this is a step of that, and the page says so.
+  const hold = /^\/shows\/[a-z0-9-]+\/cards\/\d+#hold$/.test(next);
   return (
     <div className="page-narrow">
-      <PageHeader title="Create an account" subtitle="One account to look for cards, to have a table and to run a show." />
+      {hold ? <PageHeader title="First, who is asking?" subtitle="The vendor sees your name with the hold. Then you are back at the card to ask for it. Free." />
+        : <PageHeader title="Create an account" subtitle="One account to look for cards, to have a table and to run a show." />}
       <Panel>
         <SignUpForm next={next} minPassword={MIN_PASSWORD_LENGTH} />
       </Panel>

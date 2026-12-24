@@ -31,7 +31,7 @@ export function SearchMap({ showId, slug, filters, away }: { showId: number; slu
               <span className="type-number text-base">{b.label}</span>
               <span className="min-w-0 max-md:whitespace-nowrap md:wrap-anywhere">{v.name}</span>
               <AwayTag away={v.away} />
-              <span className="type-number rounded-full bg-[#171500] px-2 leading-5 text-[#ffe23d]">{booths[b.label]}<span className="sr-only"> matching</span></span>
+              <span className="type-number rounded-full bg-[#171500] px-2 leading-5 text-[#ffe23d]">{plural(booths[b.label], "card")}<span className="sr-only"> matching</span></span>
             </Link>
           </li>
         )))}

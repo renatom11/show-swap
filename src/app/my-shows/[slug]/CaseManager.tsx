@@ -185,6 +185,8 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
   const [lotting, setLotting] = useState(false);
   const [sorting, setSorting] = useState(false);
   const [shown, setShown] = useState(FIRST);
+  /** The card just sold here. `from`: what it was, when that can be taken back with nobody the worse for it. */
+  const [last, setLast] = useState<{ id: number; name: string; word: string; from: ShowCardStatus | null } | null>(null);
   /** The one row whose buttons are out. */
   const [open, setOpen] = useState<number | null>(null);
   // Back from editing a card further down than that: bring it onto the page before going to it.
@@ -208,14 +210,18 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
         r = OFFLINE;
       }
       setError(r.ok ? "" : r.message);
+      if (!r.ok) setLast(null);
       setDone(r.ok && bulk ? r.message : "");
       if (r.ok && bulk) { setPicked(new Set()); setSorting(false); }
     });
 
   const holdsOf = (ids: number[]) => items.filter((i) => ids.includes(i.show_card_id)).map((i) => i.holds);
   /** Sends a status change. `sure` tells the server the vendor has seen what happens to the reservations. */
-  const sendStatus = (ids: number[], status: ShowCardStatus, bulk: boolean, sure: boolean) =>
+  const sendStatus = (ids: number[], status: ShowCardStatus, bulk: boolean, sure: boolean) => {
+    const card = bulk ? undefined : items.find((i) => i.show_card_id === ids[0]);
+    setLast(card && (status === "sold" || status === "traded") ? { id: card.show_card_id, name: card.name, word: STATUS_WORD[status], from: sure || isGone(card) ? null : card.status } : null);
     act({ ids, status }, () => (bulk ? bulkCaseAction(ids, { status }, sure) : setCardAction(ids[0], { status }, sure)), bulk);
+  };
   const sendRemove = (ids: number[], bulk: boolean) => act({ ids, remove: true }, () => removeFromCaseAction(ids), bulk);
 
   /** One tap when nobody's reservation is touched; otherwise say what will happen and wait for a yes. */
@@ -241,6 +247,10 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
     if (ask.remove) sendRemove(ask.ids, ask.bulk);
     else if (ask.status) sendStatus(ask.ids, ask.status, ask.bulk, true);
   };
+
+  // In a search, or with the sold ones hidden, the row itself does not tell.
+  const just = last && (query.trim() || hideGone) && items.some((i) => i.show_card_id === last.id && isGone(i)) ? last : null;
+  const undo = (l: NonNullable<typeof last>) => l.from && !pending && <Button size="sm" variant="secondary" className="min-h-11!" aria-label={`Undo: ${l.name}`} onClick={() => sendStatus([l.id], l.from!, false, false)}>Undo</Button>;
 
   const count = (test: (i: CaseItem) => boolean) => items.filter(test).length;
   // The rules of every other search here: "psa 9" is grade 9, not a PSA 10 numbered 9/102.
@@ -283,7 +293,7 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
         <div className="relative min-w-0 flex-1 basis-56">
           <label htmlFor={FIND_ID} className="sr-only">{room ? "Find a card in your case, or who else here has it" : "Find a card in your case"}</label>
           <input
-            id={FIND_ID} type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={room ? "Do you have…?" : "Find a card in your case"}
+            id={FIND_ID} type="search" value={query} onChange={(e) => { setQuery(e.target.value); setLast(null); }} placeholder={room ? "Do you have…?" : "Find a card in your case"}
             autoComplete="off" enterKeyHint="search"
             className="h-12 w-full scroll-mt-[calc(var(--header-h)+0.75rem)] rounded-lg border-2 border-line-strong bg-surface pr-24 pl-3 text-base text-ink placeholder:text-muted hover:border-ink"
           />
@@ -293,9 +303,15 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
       </div>
       <p className="sr-only" aria-live="polite">{pending ? "Saving" : query.trim() ? `${plural(visible.length, "card")} found` : ""}</p>
       {meant && <Instead q={asked} meant={meant} back={only} className="mt-3" />}
-      {asking && matches.length > 0 && <p className="mt-3 text-lg leading-snug font-bold" data-own>{ownAnswer(matches)}</p>}
-      {asking && layout && matches.length > 0 && <InBoxes key={asked} cards={matches} layout={layout} boxes={boxes} say={say} />}
-      {room && (
+      {just ? (
+        <div role="status" className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2" data-just>
+          <p className="min-w-0 text-lg leading-snug font-bold wrap-anywhere">{just.name} is marked {just.word}.</p>
+          {undo(just)}
+        </div>
+      ) : asking && matches.length > 0 && <p className="mt-3 text-lg leading-snug font-bold" data-own>{ownAnswer(matches)}</p>}
+      {asking && !just && layout && matches.length > 0 && <InBoxes key={asked} cards={matches} layout={layout} boxes={boxes} say={say} />}
+      {/* Sold it themselves a moment ago: nobody asks who else has one. */}
+      {room && !just && (
         <WhoHasIt
           slug={showSlug} showVendorId={room.showVendorId} vendorName={room.vendorName} skip={room.skip} q={asked} exactly={exactly}
           inCase={matches.length > 0} mine={matches.some((i) => i.status === "available" && i.location !== "off_site" && i.intent !== "pc")} onSent={() => setQuery("")}
@@ -382,6 +398,7 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
                       <Button size="sm" variant="secondary" className="min-h-11! flex-1 md:flex-none" aria-expanded={false} aria-label={`Change ${card.name}`} onClick={() => setOpen(card.show_card_id)}>Change</Button>
                       {/* Before the show nothing sells yet: that stays under Change. Until dealers walk round while everybody sets up. */}
                       {(room || dealing || !plan) && !isGone(card) && !card.lot && <Button size="sm" variant="secondary" className="min-h-11! flex-1 md:flex-none" aria-label={`Sold: ${card.name}`} onClick={() => pickStatus([card.show_card_id], "sold", false, card.name)}>Sold</Button>}
+                      {!just && last?.id === card.show_card_id && isGone(card) && undo(last)}
                       {isGone(card) && !pending && <Button size="sm" variant="secondary" className="min-h-11! flex-1 md:flex-none" aria-label={`Hand it over: ${card.name}`} href={`/my-shows/${showSlug}/handover/${card.show_card_id}`}>Hand it over</Button>}
                     </div>
                   )}

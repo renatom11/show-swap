@@ -24,7 +24,7 @@ export default async function CasePhotoPage({ params }: Props) {
   const entries = reg ? getCase(reg.id).filter((e) => e.location !== "off_site") : [], values = reg && entries.length ? caseValues(reg.id, entries.map((e) => ({ card_id: e.id }))) : {};
   // What lies in the glass first, and there the dearest: those are what people ask about. Only their vendor sees this order.
   const cards = entries.map((e) => ({ e, cents: values[e.id]?.cents ?? 0 })).sort((a, b) => Number(a.e.location !== "on_floor") - Number(b.e.location !== "on_floor") || b.cents - a.cents || a.e.show_card_id - b.e.show_card_id)
-    .map(({ e }): DeskCard => ({ id: e.show_card_id, name: e.name, sub: [cardGradeLine(e), cardSetLine(e)].filter(Boolean).join(" · "), many: e.quantity, status: e.status, set: e.set_name, cat: e.category, slab: e.grader !== "" }));
+    .map(({ e }): DeskCard => ({ id: e.show_card_id, card_id: e.id, name: e.name, sub: [cardGradeLine(e), cardSetLine(e)].filter(Boolean).join(" · "), many: e.quantity, status: e.status, set: e.set_name, cat: e.category, slab: e.grader !== "" }));
   return (
     <div className="page max-w-3xl!">
       <p className="mb-2 text-sm"><Link href={base} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">My case</Link></p>

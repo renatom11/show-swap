@@ -139,7 +139,7 @@
   --color-on-felt: #f3f8f4;
   --color-on-felt-muted: #b9d3c5;
 
-  --font-sans: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-archivo), "Stand-in", ui-sans-serif, system-ui, sans-serif;
   --shadow-case: var(--case-shadow);
 }
 
@@ -176,8 +176,17 @@
 
 /* ---- Type ---- */
 
+/* What a phone draws until our font is there, a second or two on a slow line. As wide as the font itself in each of the ways we set it
+   (measured against Arial), so that a headline does not break differently and push the page down when it comes. */
+@font-face { font-family: "Stand-in"; font-weight: 100 500; src: local("Arial"), local("ArialMT"), local("Liberation Sans"), local("Roboto"); size-adjust: 97.8%; ascent-override: 89.8%; descent-override: 21.5%; line-gap-override: 0%; }
+@font-face { font-family: "Stand-in"; font-weight: 600 900; src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"), local("Roboto Bold"); size-adjust: 97%; ascent-override: 90.5%; descent-override: 21.6%; line-gap-override: 0%; }
+@font-face { font-family: "Stand-in wide"; font-weight: 100 900; src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"), local("Roboto Bold"); size-adjust: 123.5%; ascent-override: 71.1%; descent-override: 17.0%; line-gap-override: 0%; }
+@font-face { font-family: "Stand-in title"; font-weight: 100 900; src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"), local("Roboto Bold"); size-adjust: 106.1%; ascent-override: 82.8%; descent-override: 19.8%; line-gap-override: 0%; }
+@font-face { font-family: "Stand-in narrow"; font-weight: 100 900; src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"), local("Roboto Bold"); size-adjust: 88%; ascent-override: 99.8%; descent-override: 23.9%; line-gap-override: 0%; }
+
 /* Headlines: wide and heavy, like a banner over a table. */
 @utility type-display {
+  font-family: var(--font-archivo), "Stand-in wide", sans-serif;
   font-weight: 850;
   font-stretch: 118%;
   letter-spacing: -0.025em;
@@ -190,6 +199,7 @@
 }
 /* Section and card titles. */
 @utility type-title {
+  font-family: var(--font-archivo), "Stand-in title", sans-serif;
   font-weight: 750;
   font-stretch: 106%;
   letter-spacing: -0.01em;
@@ -197,6 +207,7 @@
 }
 /* Market values, booth numbers, counts, grades: narrow, heavy, aligned digits. */
 @utility type-number {
+  font-family: var(--font-archivo), "Stand-in narrow", sans-serif;
   font-weight: 800;
   font-stretch: 80%;
   font-variant-numeric: tabular-nums;

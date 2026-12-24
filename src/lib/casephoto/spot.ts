@@ -10,6 +10,9 @@ export type Say = "nfs" | "come";
 export type SpotStatus = "open" | "card" | Say;
 export interface CasePhoto { id: number; src: string; width: number; height: number; dots: Dot[]; /** Taken again since the dots were set, and nobody has looked whether they still fit. */ check: boolean; /** Answers without a listed card. */ said: (Spot & { say: Say })[] }
 
+/** Which picture it is: a new one in its place has the same id and another address. */
+export const pictureOf = (p: Pick<CasePhoto, "src">) => p.src.slice(p.src.lastIndexOf("-") + 1);
+
 export const MAX_CASE_PHOTOS = 4;
 export const MAX_DOTS = 200;
 export const FULL = 10_000;
@@ -23,9 +26,15 @@ export const apart = (a: Spot, b: Spot, { width, height }: Size) => Math.hypot((
 /** From one card to the next, as far as the dots tell: the middle one of the distances to the nearest other dot. */
 export function pitch(dots: readonly Spot[], size: Size): number {
   if (dots.length < 3) return 0.12;
+  // Every mark of a full photo is held against every question about it, and each time this is the same answer.
+  const had = pitches.get(dots);
+  if (had && had.n === dots.length && had.of === size) return had.is;
   const near = dots.map((d, i) => Math.min(...dots.map((o, j) => (i === j ? Infinity : apart(d, o, size))))).sort((a, b) => a - b);
-  return Math.min(0.2, Math.max(0.03, near[near.length >> 1]));
+  const is = Math.min(0.2, Math.max(0.03, near[near.length >> 1]));
+  pitches.set(dots, { n: dots.length, of: size, is });
+  return is;
 }
+const pitches = new WeakMap<readonly Spot[], { n: number; of: Size; is: number }>();
 /** A little over half way to the next card: nobody sets a dot exactly in the middle. */
 const SAME = 0.6;
 /** The dot a tap is on. `least`: 22 pixels on the screen, in the same measure, so that every dot is 44 wide. */

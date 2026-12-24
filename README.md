@@ -111,6 +111,10 @@ still sign in to those accounts. So start a second, empty database. In `wrangler
 - A red mark is for something waiting: hold requests on "My table", unread messages on "Inbox", a plain dot on the bell. Numbers elsewhere are said in words or in grey
 - Links use `src/components/Link.tsx`, not `next/link`: it does not fetch ahead, which on pages drawn per person costs a request per row and saves nothing
 - Filtering a show by "For sale" or "For trade" includes cards that are both (`intentsFor` in `src/lib/types.ts`, also offline)
+- A list of a show's cards has what can be seen now first, then what is on hold, then what is not at the show, then what is gone (`inOrder` in `src/lib/data/sheets.ts`, `sortLikeCase` for the phone)
+- Whoever brings a file for a show puts all of it in the case with one button. "Pick which ones I bring" is the link below it
+- After "Sold" from a search on My case one line says so and has "Undo". There is none when the sale ended somebody's hold: they were told
+- Text is drawn with stand-in fonts of the same width until Archivo has loaded (`@font-face` in `globals.css`), so nothing jumps. A new font or width needs new numbers there
 
 ## Trade proposals
 
@@ -457,6 +461,7 @@ One process answers everybody, so a slow page holds up the whole room. It is mea
 - What takes many rows to work out is kept until something it was made from is written (`kept`, `keptFor` and `keptWork` in `src/lib/db/kept.ts`). On Cloudflare
   it is also stored in `kept_answers`, because the server is gone soon after a visitor. Triggers in `schema.ts` keep a mark per table and per case
   (`write_marks`) that says whether an answer still holds. A table that such an answer reads must be in `MARKED_TABLES`, else it is kept in memory only.
+- A build has `kept.ts` twice, once for pages and once for routes, so what it knows about a connection hangs on `globalThis`, as the connection does.
 - Each case has a list of its cards (`src/lib/data/sheets.ts`), and searches, counts and matches go through those. A hold or a sale makes one list new.
 - What My case, packing and "What people ask for" read is kept per case too (`src/lib/data/case-desk.ts`): holds, visits, packing ticks. `src/lib/demo/case-desk.test.ts` holds those answers against plain queries.
 - Pages that ask again by themselves use `src/lib/poll.ts`: not in a hidden tab, and less often when nobody touches the page.
@@ -547,6 +552,7 @@ tap a card in it and get its name, market value and page. A card without a mark 
 - `case_photos` has the marks (dots) as JSON in one row, so a page reads one row for each photo; `case_photo_bytes` has the picture, up to 320 KB as base64, and no page reads it. `/shows/<slug>/photo/<id>-<version>` serves it. A browser keeps it for good (`private`, a new photo has a new address); before and after the doors nobody but the vendor, or an owner with a report, gets it, and then it is not stored at all.
 - A mark is one copy of a card in the case, so held, sold and removed cards follow the list by themselves, and a card that is "Not at the show" has none. `src/lib/casephoto/spot.ts` decides which mark a finger means, for the phone and the server alike: the nearest one, 44 pixels wide at least, and never further than a little over half way to the next card.
 - **A new photo in the place of an old one** keeps the marks where they are and asks the vendor to check them. Until they say "They fit now" nobody is led to a card by it, and open questions about the old picture end.
+- **Two phones.** A mark or a question made on the old picture is refused with a sentence (`v`, the version of the picture). "All marks at once" sends the cards it took off, so marks another phone made meanwhile stay. Nothing is taken after the show has ended.
 - **Asking.** One tap, no words. Everybody who taps the same spot is one question (`case_spots`), the vendor hears it once while questions wait and is not told who asks, and the answer goes to all of them: one of their cards, a new one by quick add, "Not for sale" or "Come and look". Limits are in `SPOT_CAPS`.
 - Marks wait on the phone without signal (`src/components/casephoto/taps.ts`). A photo or a question does not: it says so, and the photo stays on the open page to be sent again.
 - The photo goes through the same check as a second look's (`src/lib/eyes/photo.ts`): nothing but the picture is kept. Faces and price stickers are the vendor's to keep out: they are asked, nothing is detected. "Report the photo" is at the foot of the page of the case.
@@ -563,6 +569,7 @@ tap a card in it and get its name, market value and page. A card without a mark 
 - Tap two places to swap them, take one out (the next best comes in), pin one, undo. "Lay it out, row by row" is a list with each card's box; its ticks are on the phone only. "They are in the glass now" sets the place of all of them in one go.
 - **The morning after**: places whose card was sold, held or taken away are filled, and nothing else moves. "Before the doors" says how many in one line. A vendor who marked their photo and never made a plan gets the same from the marks.
 - `case_plans` has one row for each table at a show, as JSON. Changes wait on the phone without signal (`src/components/glass/taps.ts`). The pages of cases, cards and walks read none of it.
+- A plan that another phone changed since is not written over: the page says so and has "Load it again". Which phone it was is a random word in its own storage, saved with the plan.
 
 ## The owner's desk
 
