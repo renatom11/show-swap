@@ -21,22 +21,15 @@ export interface OwnedRow extends SearchableCard {
   id: number; dedupe_key: string; intent: Intent;
   /** 1: the whole row only stands for a card that somebody else has now. */
   handed: number;
+  quantity?: number;
   /** 1: a sale, a trade or a handover names this row. */
   gone: number;
 }
 
-/** The person's rows from this source by key, oldest first. One that was handed over is only here when nothing else has its key. */
-export function rowsByKey(userId: number, source: CardSource): Map<string, OwnedRow> {
-  const db = getDb();
-  const rows = db
-    .prepare(
-      `SELECT c.id, c.dedupe_key, c.name, c.set_name, c.card_number, c.variant, c.grader, c.grade, c.category, c.year, c.condition, c.cert_number, c.intent,
-              ${HANDED("c")} AS handed, 0 AS gone
-       FROM cards c WHERE c.owner_id = ? AND c.source = ? ORDER BY c.id`,
-    )
-    .all(userId, source) as OwnedRow[];
-  const gone = new Set(
-    (db
+/** The person's cards that a sale, a trade or a handover names. */
+export function goneCards(userId: number): Set<number | null> {
+  return new Set(
+    (getDb()
       .prepare(
         `SELECT sc.card_id AS id FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id WHERE sv.user_id = ? AND sc.status IN ('sold','traded')
          UNION SELECT tc.card_id FROM trades t JOIN trade_cards tc ON tc.trade_id = t.id WHERE t.attendee_id = ? AND t.status = 'completed' AND tc.side = 'attendee'
@@ -45,6 +38,19 @@ export function rowsByKey(userId: number, source: CardSource): Map<string, Owned
       )
       .all(userId, userId, userId, userId) as { id: number | null }[]).map((r) => r.id),
   );
+}
+
+/** The person's rows from this source by key, oldest first. One that was handed over is only here when nothing else has its key. */
+export function rowsByKey(userId: number, source: CardSource): Map<string, OwnedRow> {
+  const db = getDb();
+  const rows = db
+    .prepare(
+      `SELECT c.id, c.dedupe_key, c.name, c.set_name, c.card_number, c.variant, c.grader, c.grade, c.category, c.year, c.condition, c.cert_number, c.intent, c.quantity,
+              ${HANDED("c")} AS handed, 0 AS gone
+       FROM cards c WHERE c.owner_id = ? AND c.source = ? ORDER BY c.id`,
+    )
+    .all(userId, source) as OwnedRow[];
+  const gone = goneCards(userId);
   const out = new Map<string, OwnedRow>();
   for (const r of rows) {
     if (gone.has(r.id)) r.gone = 1;

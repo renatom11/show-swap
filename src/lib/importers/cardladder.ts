@@ -9,10 +9,16 @@
 //     "Date Sold"...), so everything falls back to the shared synonyms.
 //
 // Condition holds the grade ("PSA 10") or a raw condition. Ladder ID names a card, not a copy.
-// "Investment" is what the user paid and is never read.
+// "Investment" is what the user paid and is never read. "Estimated Value" is a figure the user fills in for the upload, so it is not
+// read either: "Current Value" in the export is Card Ladder's own.
 import type { Importer } from "./types";
 import { ALIASES } from "./columns";
 import { parseRows, scoreHeaders } from "./engine";
+
+const SIGNS = {
+  "ladder id": 0.9, "slab serial number": 0.4, "slab serial": 0.4, "subject": 0.25, "current value": 0.3,
+  "player": 0.2, "variation": 0.2, "investment": 0.2, "estimated value": 0.15, "sold price": 0.1,
+};
 
 export const cardladder: Importer = {
   source: "cardladder",
@@ -23,16 +29,15 @@ export const cardladder: Importer = {
     "Can't find it? The spreadsheet you used for Card Ladder's \"Upload CSV\" works here too.",
     "Upload the CSV here.",
   ],
-  detect: (headers) => scoreHeaders(headers, {
-    "ladder id": 0.9, "slab serial number": 0.4, "slab serial": 0.4, "subject": 0.25, "current value": 0.3,
-    "player": 0.2, "variation": 0.2, "investment": 0.2, "estimated value": 0.15, "sold price": 0.1,
-  }),
-  parse: (rows) => parseRows(rows, {
+  detect: (headers) => scoreHeaders(headers, SIGNS),
+  parse: (rows, answers) => parseRows(rows, {
+    answers,
+    // Only in a file that is Card Ladder's by its other headings too: a "Current Value" in a sheet of one's own can be anything.
+    appValue: scoreHeaders(Object.keys(rows[0] ?? {}), SIGNS) >= 0.5 ? ["current value"] : [],
     aliases: {
       name: ["player", "subject", ...ALIASES.name],
       variant: ["variation", ...ALIASES.variant],
       externalId: ["ladder id", ...ALIASES.externalId],
-      market: ["current value", "estimated value", ...ALIASES.market],
     },
   }),
 };

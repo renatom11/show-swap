@@ -11,7 +11,7 @@ import { freshDb, makeUser } from "./testkit";
 beforeEach(freshDb);
 
 // One TCGplayer id for the card, whatever shape the copy is in.
-const HEAD = "Name,Set,Number,Condition,Quantity,Price,TCGplayer ID\n";
+const HEAD = "Name,Set,Number,Condition,Quantity,Market Price,TCGplayer ID\n";
 const NM = "Snorlax,Jungle,11/64,NM,3,$80,45678\n";
 const LP = "Snorlax,Jungle,11/64,LP,1,$50,45678\n";
 const load = (userId: number, rows: string) => saveImport(userId, "generic", importCsv(HEAD + rows, "generic").cards);

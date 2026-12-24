@@ -13,7 +13,9 @@ export interface ImportedCard {
   grade: string;
   cert_number: string;
   quantity: number;
-  market_cents: number | null;  // market value if the export has one. Asking prices are never imported.
+  market_cents: number | null;  // market value if the export has one. The vendor's own prices are never imported.
+  /** The file has a price of the vendor's own and no market value: one that was saved from it earlier has to go. */
+  unpriced?: true;
   image_url: string;
   notes: string;
   intent?: Intent;              // only if the export says so
@@ -21,10 +23,26 @@ export interface ImportedCard {
   dedupe_key: string;           // stable across re-exports of the same card
 }
 
+/** What the vendor said to a question about the file. Without an answer the import goes on, on the safe side. */
+export type Answers = Partial<Record<"name" | "dates" | "grader" | "same", string>>;
+/** The one thing worth asking about a file, with an example from it. */
+export interface Question {
+  id: keyof Answers;
+  text: string;
+  detail: string;
+  /** `value` "" is what happens when nobody answers. */
+  options: { value: string; label: string }[];
+}
+
 export interface ImportResult {
   source: CardSource;
+  /** The app behind a file that is read as a spreadsheet, e.g. "TCGplayer". */
+  app?: string;
   cards: ImportedCard[];
   warnings: string[];           // human readable, e.g. "Row 14 skipped: no card name"
+  /** How many rows the warnings are about: many rows with one problem are one warning. */
+  flagged: number;
+  question?: Question;
 }
 
 export interface Importer {
@@ -34,5 +52,5 @@ export interface Importer {
   exportHelp: string[];
   /** Score 0..1 that these CSV headers are this platform's export. */
   detect(headers: string[]): number;
-  parse(rows: Record<string, string>[]): Omit<ImportResult, "source">;
+  parse(rows: Record<string, string>[], answers?: Answers): Omit<ImportResult, "source" | "app">;
 }

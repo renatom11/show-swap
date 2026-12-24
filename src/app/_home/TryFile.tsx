@@ -10,8 +10,6 @@ type Row = Omit<CardFaceData, "image_url"> & { condition: string; quantity: numb
 type State = { kind: "example" } | { kind: "reading" } | { kind: "error"; text: string } | { kind: "read"; file: string; app: string; count: number; graded: number; rows: Row[]; left: number };
 
 const SHOWN = 4;
-/** The same limit as the import itself (cards/import/importing.ts). */
-const MAX_BYTES = 2_000_000;
 
 const line = (name: string, category: string, set_name: string, card_number: string, year: number, variant: string, slab: string, condition = ""): Row => {
   const [grader = "", grade = ""] = slab ? slab.split(" ") : [];
@@ -32,14 +30,16 @@ export function TryFile({ signUp }: { signUp: string }) {
   const input = useRef<HTMLInputElement>(null);
 
   const read = async (file: File) => {
-    if (file.size > MAX_BYTES) return setState({ kind: "error", text: "That file is over 2 MB, which is more than we read in one go. Split it in two." });
+    if (typeof window === "undefined") return; // so that the Worker does not carry the reader
     setState({ kind: "reading" });
     try {
-      const [{ importCsv, IMPORTERS }, text] = await Promise.all([import("@/lib/importers"), file.text()]);
-      const { cards, source, warnings } = importCsv(text);
+      const [{ importCsv, IMPORTERS }, { readFile }] = await Promise.all([import("@/lib/importers"), import("@/lib/importers/file")]);
+      const got = await readFile(file);
+      if (got.error !== undefined) return setState({ kind: "error", text: got.error });
+      const { cards, source, app, warnings } = importCsv(got.text);
       if (!cards.length) return setState({ kind: "error", text: warnings[0] ?? "We found no cards in that file. It should be a CSV with a heading above each column." });
       setState({
-        kind: "read", file: file.name, app: source === "generic" ? "" : IMPORTERS.find((i) => i.source === source)?.label ?? "", count: cards.reduce((n, c) => n + c.quantity, 0),
+        kind: "read", file: file.name, app: source === "generic" ? app ?? "" : IMPORTERS.find((i) => i.source === source)?.label ?? "", count: cards.reduce((n, c) => n + c.quantity, 0),
         graded: cards.filter((c) => c.grader).length, rows: cards.slice(0, SHOWN), left: Math.max(0, cards.length - SHOWN),
       });
     } catch {
@@ -82,7 +82,7 @@ export function TryFile({ signUp }: { signUp: string }) {
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           {state.kind === "read" && <Button href={signUp} prefetch={false}>Keep them: make an account</Button>}
           <input
-            ref={input} type="file" accept=".csv,text/csv,text/plain" className="sr-only" tabIndex={-1} aria-hidden="true"
+            ref={input} type="file" accept=".csv,.tsv,.txt,.xlsx,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="sr-only" tabIndex={-1} aria-hidden="true"
             onChange={(e) => { const f = e.currentTarget.files?.[0]; e.currentTarget.value = ""; if (f) void read(f); }}
           />
           <Button variant="secondary" className="needs-script" disabled={state.kind === "reading"} onClick={() => input.current?.click()}>

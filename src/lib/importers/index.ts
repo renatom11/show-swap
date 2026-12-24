@@ -1,7 +1,9 @@
 import Papa from "papaparse";
 import type { CardSource } from "@/lib/types";
-import type { Importer, ImportResult } from "./types";
-import { mapColumns } from "./columns";
+import type { Answers, Importer, ImportResult, Question } from "./types";
+import { exactHeadings, isCostHeader, isPriceHeader, mapColumns } from "./columns";
+import { layoutOf } from "./layouts";
+import { parseGrade, parseMoney, tellsCost } from "./normalize";
 import { setRowNumber } from "./engine";
 import { MAX_CELLS, MAX_COLUMNS, MAX_HEADING_CHARS, MAX_ROWS } from "./limits";
 import { alt } from "./alt";
@@ -10,55 +12,134 @@ import { collectr } from "./collectr";
 import { generic } from "./generic";
 import { rarecandy } from "./rarecandy";
 
-export type { ImportedCard, Importer, ImportResult } from "./types";
+export type { Answers, ImportedCard, Importer, ImportResult, Question } from "./types";
 
 /** In the order the import screen should list them. */
 export const IMPORTERS: Importer[] = [collectr, alt, cardladder, rarecandy, generic];
 
 interface CsvTable { headers: string[]; rows: Record<string, string>[] }
 /** `rejected`: the file is over a limit. Nothing was read, and the one warning says why. */
-interface CsvRead extends CsvTable { warnings: string[]; rejected?: true }
+interface CsvRead extends CsvTable { warnings: string[]; rejected?: true; question?: Question }
 
 const reject = (warning: string): CsvRead => ({ headers: [], rows: [], warnings: [warning], rejected: true });
 const count = (n: number) => n.toLocaleString("en-US");
+// A heading over the limit is not a heading. It is dropped, not cut: a cut could hide the word "paid" at its end.
+const heading = (cell: string) => (cell.length > MAX_HEADING_CHARS ? "" : cell.trim());
+const isBlank = (cells: string[]) => cells.every((c) => !c.trim());
 
-function readCsv(text: string): CsvRead {
+/** The cells of the file. Parsing stops soon after the row limit (the extra lines leave room for titles), so a huge file fails fast. */
+function split(text: string) {
+  let input = text.replace(/^\uFEFF/, "");
+  const sep = /^"?sep=(.)"?\r?\n/i.exec(input); // Excel's own first line. It does not show it, nor count it as a row.
+  if (sep) input = input.slice(sep[0].length);
+  return Papa.parse<string[]>(input, {
+    skipEmptyLines: false, preview: MAX_ROWS + 20, ...(sep ? { delimiter: sep[1] } : { delimitersToGuess: [",", "\t", ";", "|"] }),
+  });
+}
+
+/** Something a card has and a heading has not: "4/102", "$12", "PSA 9". */
+const isData = (cell: string) => /^[$€£#]?\d[\d.,/]*$|^(psa|bgs|cgc|sgc) ?\d+(\.5)?$/i.test(cell.trim());
+
+/** Which row has the headings. Some files put a title or a date above them. -1: none that we know. */
+function findHeadings(data: string[][]): number {
+  const early = data.slice(0, 10).map((cells) => cells.slice(0, MAX_COLUMNS).map(heading));
+  const exact = early.findIndex((cells) => exactHeadings(cells) >= 2);
+  if (exact >= 0) return exact;
+  const loose = early.findIndex((cells) => {
+    if (cells.some(isData)) return false;
+    const map = mapColumns(cells);
+    return map.name !== undefined && new Set(Object.values(map).flat()).size >= 2;
+  });
+  if (loose >= 0) return loose;
+  const first = data.findIndex((cells) => !isBlank(cells));
+  return first >= 0 && first < 10 && !early[first].some(isData) && mapColumns(early[first]).name && (width(data) > 1 || exactHeadings(early[first])) ? first : -1;
+}
+
+/** Of the sheets in a workbook, the one to read. */
+export const looksLikeCards = (rows: string[][]) => findHeadings(rows) >= 0;
+
+/** The most columns that one of the first rows uses. */
+const width = (data: string[][]) => data.slice(0, 200).reduce((w, cells) => { let n = Math.min(cells.length, MAX_COLUMNS); while (n > w && !cells[n - 1].trim()) n--; return Math.max(w, n); }, 0);
+
+/**
+ * Headings for a file that has none we know, from what is in the columns. Which of the columns with words is the card's name cannot
+ * be told, so the first one is taken and the vendor is asked. Null when no column has words in it.
+ */
+function guessHeadings(data: string[][], answer?: number): { at: number; headers: string[]; question?: Question } | null {
+  const at = data.findIndex((cells) => !isBlank(cells));
+  const body = data.slice(at + 1, at + 201).filter((c) => !isBlank(c));
+  const first = data[at] ?? [];
+  const sample = body.length ? body : [first];
+  const columns = width(data);
+  const share = (c: number, test: (v: string) => boolean) => {
+    const filled = sample.map((r) => (r[c] ?? "").trim()).filter(Boolean);
+    return filled.length ? filled.filter(test).length / filled.length : 0;
+  };
+  // The first row is a card when it looks like the rows under it: nobody's headings are "4/102" or "1999 Upper Deck".
+  const isCard = first.some(isData) || (columns === 1 && /\d/.test(first[0] ?? ""));
+  const headers = Array.from({ length: columns }, (_, c) => (isCard ? "" : heading(first[c] ?? "")));
+  const map = mapColumns(headers.filter(Boolean));
+  const taken = new Set(Object.values(map).flat());
+  const texts: number[] = [];
+  const put = (c: number, h: string) => { headers[c] = headers.includes(h) ? headers[c] : h; };
+  for (let c = 0; c < columns; c++) {
+    if (headers[c] && (taken.has(headers[c]) || isCostHeader(headers[c]) || isPriceHeader(headers[c]))) continue;
+    const graded = (v: string) => /^(raw|ungraded)$/i.test(v) || Boolean(parseGrade(v).grader && parseGrade(v).grade);
+    if (share(c, (v) => v.length < 30 && graded(v)) > 0.6) put(c, "Grade");
+    else if (share(c, (v) => /^#?[a-z]{0,5}\d{1,4}[a-z]?\/[a-z]{0,4}\d{1,4}$/i.test(v)) >= 0.5) put(c, "Card Number");
+    else if (share(c, (v) => /^\d{7,10}$/.test(v)) > 0.6) put(c, "Cert Number");
+    else if (share(c, (v) => /^(19|20)\d\d(-\d\d)?$/.test(v)) > 0.6) put(c, "Year");
+    else if (share(c, (v) => /\p{L}{2}/u.test(v)) > 0.6) texts.push(c);
+  }
+  if (!texts.length) return null;
+  const name = answer !== undefined && texts.includes(answer) ? answer : texts[0];
+  headers[name] = "Card Name";
+  const set = texts.find((c) => c !== name);
+  if (set !== undefined && !map.set) put(set, "Set");
+  if (texts.length === 1) return { at: isCard ? at - 1 : at, headers };
+  const example = (c: number) => { const v = (isCard ? first[c] : "")?.trim() || sample.map((r) => (r[c] ?? "").trim()).find(Boolean) || ""; return v.length > 40 ? `${v.slice(0, 38)}…` : v; };
+  return {
+    at: isCard ? at - 1 : at, headers,
+    question: {
+      id: "name", text: "Which of these is the name of a card?", detail: "The columns in this file have no headings that we know.",
+      options: texts.slice(0, 5).map((c) => ({ value: c === texts[0] ? "" : String(c), label: example(c) })),
+    },
+  };
+}
+
+function readCsv(text: string, answer?: number): CsvRead {
   const warnings: string[] = [];
   if (text.startsWith("PK\u0003\u0004")) {
     return { headers: [], rows: [], warnings: ["This is an Excel file. Save it as CSV and upload that instead."] };
   }
-  // Parsing stops soon after the row limit (the extra lines leave room for titles), so a huge file fails fast.
-  const { data, errors, meta } = Papa.parse<string[]>(text.replace(/^\uFEFF/, ""), {
-    skipEmptyLines: false, preview: MAX_ROWS + 20,
-  });
+  if (/^%PDF|\0/.test(text.slice(0, 200))) return { headers: [], rows: [], warnings: ["This is not a spreadsheet file. Choose the CSV that your app exported."] };
+  const { data, errors, meta } = split(text);
   const tooManyRows = `This file has more than ${count(MAX_ROWS)} rows, so nothing was imported. Split it into smaller files and import them one at a time.`;
   if (meta.truncated) return reject(tooManyRows);
-  if (errors.some((e) => e.type === "Quotes")) {
-    warnings.push("The file has a mismatched quotation mark, so some rows may be missing. Check the card count.");
-  }
-  // A heading over the limit is not a heading. It is dropped, not cut: a cut could hide the word "paid" at its end.
-  const heading = (cell: string) => (cell.length > MAX_HEADING_CHARS ? "" : cell.trim());
-  const isBlank = (cells: string[]) => cells.every((c) => !c.trim());
+  if (errors.some((e) => e.type === "Quotes")) warnings.push(BAD_QUOTES);
 
-  // Some exports put a title or date above the headings: use the first early row that looks like headings.
-  const early = data.slice(0, 10);
-  let headerAt = early.findIndex((cells) => {
-    const map = mapColumns(cells.slice(0, MAX_COLUMNS).map(heading));
-    return map.name !== undefined && new Set(Object.values(map).flat()).size >= 2;
-  });
-  if (headerAt < 0) headerAt = data.findIndex((cells) => !isBlank(cells));
-  if (headerAt < 0) return { headers: [], rows: [], warnings };
+  let headerAt = findHeadings(data);
+  let question: Question | undefined;
+  let headerCells = data[headerAt] ?? [];
+  if (headerAt < 0) {
+    const guess = guessHeadings(data, answer);
+    if (guess) ({ at: headerAt, headers: headerCells, question } = guess);
+    else {
+      headerAt = data.findIndex((cells) => !isBlank(cells));
+      if (headerAt < 0) return { headers: [], rows: [], warnings };
+      headerCells = data[headerAt];
+    }
+  }
 
   // Spreadsheets often export empty columns on the right. Those do not count.
-  const headerCells = data[headerAt];
-  let width = headerCells.length;
-  while (width > 0 && !headerCells[width - 1].trim()) width--;
-  if (width > MAX_COLUMNS) {
-    return reject(`This file has ${count(width)} columns and the limit is ${MAX_COLUMNS}, so nothing was imported. Remove the columns you don't need and try again.`);
+  let used = headerCells.length;
+  while (used > 0 && !headerCells[used - 1].trim()) used--;
+  if (used > MAX_COLUMNS) {
+    return reject(`This file has ${count(used)} columns and the limit is ${MAX_COLUMNS}, so nothing was imported. Remove the columns you don't need and try again.`);
   }
 
   const headers: string[] = [];
-  const used = new Set<string>();
+  const taken = new Set<string>();
   const nextSuffix = new Map<string, number>();
   headerCells.slice(0, MAX_COLUMNS).forEach((cell, i) => {
     if (cell.length > MAX_HEADING_CHARS) {
@@ -67,9 +148,9 @@ function readCsv(text: string): CsvRead {
     const base = heading(cell) || `Column ${i + 1}`;
     let header = base;
     let n = nextSuffix.get(base) ?? 2;
-    while (used.has(header)) header = `${base} ${n++}`;
+    while (taken.has(header)) header = `${base} ${n++}`;
     nextSuffix.set(base, n);
-    used.add(header);
+    taken.add(header);
     headers.push(header);
   });
 
@@ -78,23 +159,69 @@ function readCsv(text: string): CsvRead {
     return reject("This file has too many rows and columns together, so nothing was imported. Remove the columns you don't need, or split it into smaller files.");
   }
   const rows: CsvTable["rows"] = [];
+  let places = headers; // which heading each cell belongs to; another one after a second heading row
   data.slice(headerAt + 1).forEach((cells, i) => {
     if (isBlank(cells)) return;
-    const row = Object.fromEntries(headers.map((h, c) => [h, (cells[c] ?? "").trim()]));
+    if (exactHeadings(cells) >= 2 && !cells.some(isData)) { // several sheets under each other, each with its headings
+      places = cells.slice(0, MAX_COLUMNS).map((cell, c) => heading(cell) || `Column ${c + 1}`);
+      for (const h of places) if (!headers.includes(h) && headers.length < MAX_COLUMNS) headers.push(h);
+      return;
+    }
+    const row = Object.fromEntries(headers.map((h) => [h, ""]));
+    places.forEach((h, c) => { if (h in row) row[h] = (cells[c] ?? "").trim(); });
     const rowNumber = headerAt + i + 2;
     setRowNumber(row, rowNumber);
-    if (!isBlank(cells.slice(headers.length))) {
+    if (!isBlank(cells.slice(places.length))) {
       warnings.push(`Row ${rowNumber} has more values than there are columns, so check that card's details`);
     }
     rows.push(row);
   });
   if (rows.length > MAX_ROWS) return reject(tooManyRows);
-  return { headers, rows, warnings };
+  // The headings are taken from the first row, so it has to know those of a second sheet too.
+  if (rows[0]) for (const h of headers) rows[0][h] ??= "";
+  return { headers, rows, warnings, ...(question ? { question } : {}) };
 }
+
+const BAD_QUOTES = "The file has a mismatched quotation mark, so some rows may be missing. Check the card count.";
 
 export function parseCsv(text: string): CsvTable {
   const { headers, rows } = readCsv(text);
   return { headers, rows };
+}
+
+/**
+ * The same file without what is nobody's business: what the vendor paid, and prices of their own. Runs on the vendor's device, before
+ * the file is sent. The headings stay, because they tell which app the file is from.
+ * `own`: headings of the vendor's own prices, to say that they were left out. `notes`: notes that said what a card cost.
+ * `warnings`: what cannot be seen any more in the text that is sent.
+ */
+export function withoutPrices(text: string): { text: string; own: string[]; notes: number; warnings: string[] } {
+  const { data, errors, meta } = split(text);
+  const own = new Set<string>();
+  let notes = 0, touched = false;
+  const at = meta.truncated ? -1 : findHeadings(data);
+  if (at < 0) return { text, own: [], notes, warnings: [] };
+  let money: [number, string][] = [], noteAt: number[] = [], app = "";
+  const headings = (cells: string[]) => {
+    const names = cells.slice(0, MAX_COLUMNS).map(heading), map = mapColumns(names, {}, ["alt value", "current value", "rare candy price", "rare candy value"]);
+    app = layoutOf(names)?.app ?? "";
+    // Too long for a heading: nobody reads the column, so nobody needs it.
+    money = cells.flatMap((cell, c): [number, string][] => { const h = heading(cell); return (cell.trim() && !h) || isCostHeader(h) ? [[c, ""]] : isPriceHeader(h) && !map.market?.includes(h) ? [[c, h]] : []; });
+    noteAt = names.flatMap((h, c) => (map.notes?.includes(h) ? [c] : []));
+  };
+  headings(data[at]);
+  data.forEach((cells, i) => {
+    if (i <= at) return;
+    if (exactHeadings(cells) >= 2 && !cells.some(isData)) return headings(cells);
+    for (const [c, h] of money) if (cells[c]?.trim()) {
+      if (h && (!app || app === "eBay") && parseMoney(cells[c]) !== null) own.add(h);
+      cells[c] = ""; touched = true;
+    }
+    for (const c of noteAt) if (cells[c] && tellsCost(cells[c])) { cells[c] = ""; notes++; touched = true; }
+  });
+  return touched
+    ? { text: Papa.unparse(data, { newline: "\n" }), own: [...own], notes, warnings: errors.some((e) => e.type === "Quotes") ? [BAD_QUOTES] : [] }
+    : { text, own: [], notes, warnings: [] };
 }
 
 /** The platform whose export these headers look like, or "generic" when none is a clear match. */
@@ -104,12 +231,18 @@ export function detectSource(headers: string[]): CardSource {
   return best.score >= 0.5 ? best.source : "generic";
 }
 
-export function importCsv(text: string, source?: CardSource): ImportResult {
-  const { headers, rows, warnings, rejected } = readCsv(text);
-  if (rejected) return { source: source ?? "generic", cards: [], warnings };
+export function importCsv(text: string, source?: CardSource, answers: Answers = {}): ImportResult {
+  const { headers, rows, warnings, rejected, question } = readCsv(text, answers.name ? Number(answers.name) : undefined);
+  if (rejected) return { source: source ?? "generic", cards: [], warnings, flagged: 0 };
   const wanted = source ?? detectSource(headers);
   // "manual" has no file format of its own.
   const importer = IMPORTERS.find((i) => i.source === wanted) ?? generic;
-  const result = importer.parse(rows);
-  return { source: importer.source, cards: result.cards, warnings: [...warnings, ...result.warnings] };
+  const result = importer.parse(rows, answers);
+  const app = importer === generic ? layoutOf(headers)?.app : undefined;
+  // One question for a file and not more: without an answer to the others, what they are about is left out.
+  const ask = [question, result.question].find((q) => q && (q.id in answers || !Object.keys(answers).length));
+  return {
+    source: importer.source, ...(app ? { app } : {}), cards: result.cards, warnings: [...warnings, ...result.warnings],
+    flagged: warnings.length + result.flagged, ...(ask && result.cards.length ? { question: ask } : {}),
+  };
 }

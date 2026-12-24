@@ -11,7 +11,7 @@ import { ImportFlow, type SourceChoice } from "./ImportFlow";
 export const metadata: Metadata = { title: "Import your collection" };
 
 // Column layouts we could not confirm against a real export.
-const UNVERIFIED = new Set(["alt", "rarecandy"]);
+const UNVERIFIED = new Set(["alt", "cardladder", "rarecandy"]);
 
 export default async function ImportPage({ searchParams }: RouteProps) {
   const user = await requireUser("/cards/import");
@@ -26,7 +26,7 @@ export default async function ImportPage({ searchParams }: RouteProps) {
       help: [
         "Export your collection from the app you use. Pick the app here to see how.",
         "Upload the file. We work out which app it came from by its column headings.",
-        "Rare Candy files cannot be told apart from a plain spreadsheet, so choose Rare Candy yourself.",
+        "A list you made yourself works too, as CSV or Excel. Only the names of the cards are required.",
       ],
     },
     ...IMPORTERS.map((i) => ({

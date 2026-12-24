@@ -7,12 +7,12 @@ export const generic: Importer = {
   source: "generic",
   label: "Any spreadsheet",
   exportHelp: [
-    "Export your list as CSV from the app you use, or choose File > Download > CSV in Google Sheets or Excel.",
-    "Make sure the first row has column headings. Only a card name is required.",
-    "Helpful headings: Name, Set, Card Number, Year, Variant, Condition, Grader, Grade, Cert Number, Quantity, Market Value.",
-    "Upload the CSV here.",
+    "From Excel, upload the file as it is (.xlsx). From Google Sheets, choose File, Download, CSV. On an iPhone, open it in Numbers, tap Share, Export, CSV.",
+    "TCGplayer, PriceCharting, Dragon Shield, Sorted, TCG Collector, ManaBox, Moxfield and Deckbox files work as they are.",
+    "Helpful headings: Name, Set, Card Number, Year, Variant, Condition, Grader, Grade, Cert Number, Quantity.",
+    "Only a card name is required. Upload the file here.",
   ],
   // Always loses to a platform match, which needs 0.5 (see detectSource).
   detect: (headers) => (mapColumns(headers).name ? 0.1 : 0),
-  parse: (rows) => parseRows(rows, { readTitle: true }),
+  parse: (rows, answers) => parseRows(rows, { readTitle: true, answers }),
 };

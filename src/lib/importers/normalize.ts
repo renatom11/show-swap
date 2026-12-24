@@ -62,11 +62,11 @@ export function parseYear(value: string): number | null {
 }
 
 const GRADERS: [RegExp, string][] = [
-  [/\bPSA(?:\/DNA)?\b/i, "PSA"],
-  [/\b(?:BGS|Beckett)\b/i, "BGS"],
+  [/\bPSA(?:\/DNA)?(?=\b|\d)/i, "PSA"], // "PSA10" too
+  [/\b(?:BGS|Beckett)(?=\b|\d)/i, "BGS"],
   [/\bProfessional Sports Authenticator\b/i, "PSA"],
   [/\bCertified Guaranty Company\b/i, "CGC"],
-  [/\b(BVG|BCCG|CGC|SGC|CSG|HGA|GMA|TAG|ACE|ARS|AGS|KSA|MNT|PCG|ISA)\b/i, ""],
+  [/\b(BVG|BCCG|CGC|SGC|CSG|HGA|GMA|TAG|ACE|ARS|AGS|KSA|MNT|PCG|ISA)(?=\b|\d)/i, ""],
 ];
 const UNGRADED = /^(raw|ungraded|not graded|none|no|no grade|0(\.0+)?)$/i;
 
@@ -91,18 +91,24 @@ export function parseGrade(gradeText: string, graderText = ""): { grader: string
   return { grader, grade: "" };
 }
 
+/** "PSA 8 (OC)", "PSA 7 MK": a grade with a flaw named beside it, which is worth less than the plain grade. "" when there is none. */
+export function gradeQualifier(gradeText: string): string {
+  return /(?:^|[\d\s(])(OC|ST|PD|OF|MK|MC|Q)\)?\s*$/.exec(clean(gradeText))?.[1] ?? "";
+}
+
 /** Finds "PSA 10" inside a full card title. Strict, so "Ace 10" style names don't match. */
 export function gradeFromTitle(title: string): { grader: string; grade: string } {
-  const m = /\b(PSA|BGS|BVG|CGC|SGC|CSG)\s+(?:GEM\s+(?:MT|MINT)\s+)?(10|[1-9](?:\.5)?)(?![\d.])/i.exec(title);
+  const m = /\b(PSA|BGS|BVG|CGC|SGC|CSG)\s*(?:GEM\s+(?:MT|MINT)\s+)?(10|[1-9](?:\.5)?)(?![\d.])/i.exec(title);
   return m ? { grader: m[1].toUpperCase(), grade: m[2] } : { grader: "", grade: "" };
 }
 
 const CONDITIONS: Record<string, string> = {
   "mint": "M", "near mint": "NM", "near mint/mint": "NM", "lightly played": "LP", "light played": "LP",
   "moderately played": "MP", "heavily played": "HP", "damaged": "DMG", "dmg": "DMG", "excellent": "EX",
+  "normal wear": "", // PriceCharting writes it on every card
 };
 export function parseCondition(value: string): string {
-  const s = clean(value);
+  const s = clean(value).replace(/_/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2"); // ManaBox: near_mint. Dragon Shield: NearMint
   if (UNGRADED.test(s)) return "";
   return CONDITIONS[s.toLowerCase()] ?? (/^(m|nm|lp|mp|hp|ex)$/i.test(s) ? s.toUpperCase() : s);
 }
@@ -132,6 +138,29 @@ export function parseBool(value: string): boolean | undefined {
   return undefined;
 }
 
+/** "paid $40", "cost me 12": a note that says what the vendor paid. Notes are public. */
+export const tellsCost = (note: string) => /\b(paid|cost|bought (it )?(for|at)|basis|invested)\b.{0,40}\d/i.test(note);
+
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+/**
+ * What a card number was before Excel read it as a date: the pairs (number, set total) it can have been, the likely one first.
+ * "Jan-64" was 1/64 and "4-Feb" was 2/4 or 4/2 (or 4/102: the total may have lost its hundreds). Null for anything else; "MAR-12" in
+ * capitals is a real number of a real card.
+ */
+export function datePairs(value: string): [number, number][] | null {
+  let m = /^([A-Z][a-z]{2})-(\d\d)$/.exec(value);
+  if (m) { const month = MONTHS.indexOf(m[1].toLowerCase()) + 1; return month ? [[month, Number(m[2])]] : null; }
+  m = /^(\d{1,2})-([A-Z][a-z]{2})$/.exec(value);
+  let day = 0, month = 0, year = 0;
+  if (m) { day = Number(m[1]); month = MONTHS.indexOf(m[2].toLowerCase()) + 1; if (!month) return null; }
+  else if ((m = /^(\d{4})-(\d\d)-(\d\d)(?:[T ].*)?$/.exec(value))) [year, month, day] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  else if ((m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(value))) [month, day, year] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  else return null;
+  if (year && year < 2000 && (day === 1 || month === 1)) return [[day === 1 ? month : day, year % 100]];
+  if (month > 12) return [[day, month]];
+  return day > 12 ? [[month, day]] : month <= day ? [[month, day], [day, month]] : [[day, month], [month, day]];
+}
+
 export function normalizeKeyPart(value: string): string {
   return value.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
     .replace(/[\s\p{P}]+/gu, " ").trim();
@@ -148,4 +177,14 @@ export function stableHash(text: string): string {
   h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
   h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
   return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(16).padStart(14, "0");
+}
+
+/** "1999 Pokemon Base Set Charizard #4 PSA 9" in a file that has nothing but titles: the number and the grade come out of the name. */
+export function splitTitle(title: string): { name: string; number: string } {
+  const number = /(?:^|\s)#\s?([a-z\d][a-z\d/-]*)|(?:^|\s)([a-z]{0,4}\d{1,3}\/[a-z]{0,4}\d{1,3})(?=\s|$)/i.exec(title);
+  const { grader, grade } = gradeFromTitle(title);
+  const name = title.replace(number?.[0] ?? "", " ")
+    .replace(grader && grade ? new RegExp(`\\b${grader}\\s*(?:GEM\\s+(?:MT|MINT)\\s+)?${grade.replace(".", "\\.")}(?![\\d.])`, "i") : "", " ")
+    .replace(/^\s*(18[89]\d|19\d\d|20\d\d)(-\d\d(\d\d)?)?\s+(?=\S)/, " ").replace(/\s+/g, " ").trim();
+  return { name: name || title, number: number?.[1] ?? number?.[2] ?? "" };
 }

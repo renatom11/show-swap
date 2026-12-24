@@ -20,10 +20,11 @@ export const alt: Importer = {
   detect: (headers) => scoreHeaders(headers, {
     "alt value": 0.9, "alt id": 0.9, "alt asset id": 0.9, "alt url": 0.6,
   }),
-  parse: (rows) => parseRows(rows, {
+  parse: (rows, answers) => parseRows(rows, {
+    answers,
+    appValue: ["alt value"],
     readTitle: true,
     aliases: {
-      market: ["alt value", ...ALIASES.market],
       externalId: ["alt id", "alt asset id", ...ALIASES.externalId],
     },
   }),

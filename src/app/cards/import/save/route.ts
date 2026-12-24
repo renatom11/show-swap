@@ -1,5 +1,5 @@
 import { revalidatePath } from "next/cache";
-import { INTENTS, SOURCES, addCardsToList, createList, listLists, noticesForCards, saveImport, sawMissing } from "@/lib/data";
+import { INTENTS, SOURCES, addCardsToList, createList, listLists, matchImport, noticesForCards, rowsByKey, sameCards, saveImport, sawMissing } from "@/lib/data";
 import { refreshPricesLater } from "@/app/_lib/prices";
 import { oneOf, toId } from "../../_lib/options";
 import { failure } from "../../_lib/server";
@@ -15,13 +15,20 @@ export async function POST(request: Request): Promise<Response> {
   if (!source || source === "manual") return json({ error: "Start the import again: we lost track of the file format." }, 400);
   const defaultIntent = oneOf(req.body.defaultIntent, INTENTS) ?? "for_sale";
 
-  const result = parse(req.csv, source);
+  const result = parse(req.csv, source, req.answers);
   if (result instanceof Response) return result;
   if (result.cards.length === 0) return json({ error: "There are no cards in that file to save." }, 400);
 
   let saved;
   try {
-    saved = saveImport(req.user.id, result.source, result.cards.map((c) => (c.intent ? c : { ...c, intent: defaultIntent })));
+    let cards = result.cards;
+    if (req.answers.same !== "add") {
+      const owned = rowsByKey(req.user.id, result.source);
+      const keyed = matchImport(owned, cards);
+      const { keys } = sameCards(req.user.id, result.source, owned, keyed);
+      cards = cards.filter((_, i) => !keys.has(keyed[i].dedupe_key));
+    }
+    saved = saveImport(req.user.id, result.source, cards.map((c) => (c.intent ? c : { ...c, intent: defaultIntent })));
   } catch (e) {
     return json({ error: failure(e).message }, 400);
   }
@@ -31,7 +38,7 @@ export async function POST(request: Request): Promise<Response> {
 
   const missing = [...noticesForCards(req.user.id, saved.cardIds).values()];
   sawMissing(req.user.id, missing.map((n) => n.id));
-  const out: ImportSaved = { missing, created: saved.created, updated: saved.updated, sourceLabel: importerLabel(result.source), list: null,
+  const out: ImportSaved = { missing, created: saved.created, updated: saved.updated, sourceLabel: result.app ?? importerLabel(result.source), list: null,
     leftOut: saved.leftOut.map((l) => ({ id: l.handover_id, title: l.title, where: l.show_name, copies: l.copies })) };
   const listId = toId(req.body.listId);
   const newList = typeof req.body.newListName === "string" ? req.body.newListName.trim() : "";

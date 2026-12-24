@@ -5,6 +5,7 @@ export * from "./sign-in-limit";
 export * from "./shows";
 export * from "./cards";
 export { matchImport, rowsByKey } from "./import-match";
+export { notInFile, sameCards } from "./import-same";
 export * from "./lists";
 export * from "./vendors";
 export * from "./maps";

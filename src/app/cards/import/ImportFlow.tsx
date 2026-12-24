@@ -10,6 +10,7 @@ import { MissingNote } from "@/components/missing/MissingNote";
 import type { Intent } from "@/lib/types";
 import { INTENT_OPTIONS } from "../_lib/options";
 import type { ImportPreview, ImportSaved } from "./types";
+import { AskOnce } from "./AskOnce";
 import { LeftOutCards } from "./LeftOutCards";
 
 export interface SourceChoice {
@@ -30,7 +31,6 @@ export interface ImportFlowProps {
   sample?: string;
 }
 
-const MAX_FILE_BYTES = 2_000_000;
 const OFFLINE = "Could not reach ShowSwap. Check your connection and try again.";
 
 async function post<T>(url: string, body: unknown): Promise<{ data?: T; error?: string }> {
@@ -54,6 +54,10 @@ export function ImportFlow({ choices, lists: initialLists, forShow, sample }: Im
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [preview, setPreview] = useState<ImportPreview | null>(null);
+  /** The file as it is sent: what was paid, and prices of their own, are taken out on this device. */
+  const [sent, setSent] = useState<{ text: string; own: string[]; notes: number; warnings: string[] } | null>(null);
+  const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [fileNotes, setFileNotes] = useState<string[]>([]);
   const [saved, setSaved] = useState<ImportSaved | null>(null);
   const [defaultIntent, setDefaultIntent] = useState<Intent>("for_sale");
   const [listChoice, setListChoice] = useState("none");
@@ -74,43 +78,53 @@ export function ImportFlow({ choices, lists: initialLists, forShow, sample }: Im
 
   async function onFile(file: File | undefined) {
     setError("");
-    if (!file) { setCsv(""); setFileName(""); return; }
-    if (file.size > MAX_FILE_BYTES) {
-      setCsv(""); setFileName("");
+    setCsv(""); setFileName(""); setFileNotes([]);
+    // Only ever in a browser: said out loud, so that the Worker does not carry the file reader.
+    if (!file || typeof window === "undefined") return;
+    setBusy(true);
+    const read = await import("@/lib/importers/file").then((m) => m.readFile(file)).catch(() => ({ error: "We could not read that file. Check your connection and choose it again." }));
+    setBusy(false);
+    if (read.error !== undefined) {
       if (fileInput.current) fileInput.current.value = "";
-      return setError("That file is too big (over 2 MB). Split it into smaller files and import them one at a time.");
+      return setError(read.error);
     }
     setFileName(file.name);
-    const read = await file.text();
-    setCsv(read);
+    setCsv(read.text);
+    setFileNotes(read.notes);
     // Nothing is saved yet, so there is nothing to wait for.
-    if (!pasted.trim()) await runPreview(read);
+    if (!pasted.trim()) await runPreview(read.text);
   }
 
   async function readSample(file: string) {
     if (fileInput.current) fileInput.current.value = "";
-    setPasted(""); setCsv(file); setFileName("collectr-sample.csv");
+    setPasted(""); setCsv(file); setFileName("collectr-sample.csv"); setFileNotes([]);
     await runPreview(file);
   }
 
-  async function runPreview(input = text) {
-    if (!input.trim()) return setError("Choose the CSV file your app exported, or paste its text below.");
+  /** `said`: the answer to the question about the file. The file is read again with it, and the vendor stays where they are. */
+  async function runPreview(input = text, said: Record<string, string> = {}) {
+    if (typeof window === "undefined") return;
+    if (!input.trim()) return setError("Choose the file your app exported, or paste its text below.");
     setBusy(true);
     setError("");
-    const r = await post<ImportPreview>("/cards/import/preview", { csv: input, source: choice === "auto" ? undefined : choice });
+    const ready = await import("@/lib/importers").then((m) => m.withoutPrices(input)).catch(() => null);
+    const r = ready ? await post<ImportPreview>("/cards/import/preview", { csv: ready.text, source: choice === "auto" ? undefined : choice, answers: said }) : { error: OFFLINE };
     setBusy(false);
     if (r.error || !r.data) return setError(r.error ?? OFFLINE);
+    setSent(ready);
+    setAnswers(said);
     setPreview(r.data);
     setStep(2);
   }
 
   async function runSave() {
-    if (!preview) return;
+    if (!preview || !sent) return;
     if (listChoice === "new" && !listName.trim()) return setError("Give the new list a name, or choose “Do not add to a list”.");
     setBusy(true);
     setError("");
     const r = await post<ImportSaved>("/cards/import/save", {
-      csv: text,
+      csv: sent.text,
+      answers,
       source: preview.source,
       defaultIntent,
       listId: listChoice !== "none" && listChoice !== "new" ? Number(listChoice) : undefined,
@@ -125,8 +139,12 @@ export function ImportFlow({ choices, lists: initialLists, forShow, sample }: Im
   }
 
   function reset() {
-    setStep(1); setChoice("auto"); setListChoice("none"); setCsv(""); setPasted(""); setFileName(""); setPreview(null); setSaved(null); setError("");
+    setStep(1); setChoice("auto"); setListChoice("none"); setCsv(""); setPasted(""); setFileName(""); setPreview(null); setSent(null); setAnswers({}); setFileNotes([]); setSaved(null); setError("");
   }
+
+  const warnings = [...fileNotes, ...(sent?.warnings ?? []), ...(preview?.warnings ?? [])];
+  const flagged = Math.max(preview?.flagged ?? 0, warnings.length);
+  const toSave = preview ? preview.newCount + preview.updateCount : 0;
 
   return (
     <div>
@@ -150,16 +168,16 @@ export function ImportFlow({ choices, lists: initialLists, forShow, sample }: Im
           <div className="space-y-4">
             <h2 ref={heading} tabIndex={-1} className="type-title text-xl outline-none">Choose the file from your app</h2>
             <Input
-              ref={fileInput} label="Your file" type="file" accept=".csv,text/csv,text/plain"
+              ref={fileInput} label="Your file" type="file" accept=".csv,.tsv,.txt,.xlsx,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
               onChange={(e) => void onFile(e.target.files?.[0])}
-              hint={fileName ? `Ready: ${fileName}` : "A .csv file. We read it as soon as you choose it, and nothing is saved until you say so. If your app gave you an Excel file, save it as CSV first."}
+              hint={fileName ? `Ready: ${fileName}` : "A CSV or an Excel file (.xlsx). We read it as soon as you choose it, and nothing is saved until you say so."}
             />
             {sample !== undefined && <Button variant="secondary" disabled={busy} onClick={() => void readSample(sample)}>Use a sample file</Button>}
             <details className="rounded-lg border border-line bg-surface px-4 py-3" open={pasted !== "" || undefined}>
               <summary className="font-bold">Or paste the CSV text</summary>
               <Textarea
                 className="mt-3" aria-label="CSV text" rows={6} value={pasted} onChange={(e) => { setPasted(e.target.value); setError(""); }}
-                placeholder={"Name,Set,Card Number,Grade,Market Value\nCharizard,Base Set,4/102,PSA 9,1200"} spellCheck={false}
+                placeholder={"Name,Set,Card Number,Grade\nCharizard,Base Set,4/102,PSA 9"} spellCheck={false}
                 hint="Pasted text is used instead of the file."
               />
             </details>
@@ -205,7 +223,7 @@ export function ImportFlow({ choices, lists: initialLists, forShow, sample }: Im
               </p>
             ) : null}
             <p className="mt-4 text-sm text-muted">
-              None of these apps lets another site read your collection directly, so a file is the way in. What you paid for a card is never imported, and neither is an asking price: ShowSwap shows the market value, and you name your price in person.
+              None of these apps lets another site read your collection directly, so a file is the way in. What you paid and your own prices stay with you: they are taken out on this device, before the file is sent. ShowSwap shows none.
             </p>
           </Panel>
           </div>
@@ -219,8 +237,7 @@ export function ImportFlow({ choices, lists: initialLists, forShow, sample }: Im
               {preview.count === 0 ? "We found no cards in that file" : `${plural(preview.count, "card")} ready to import`}
             </h2>
             <p className="mt-1 text-muted">
-              Read as <strong className="text-ink">{preview.sourceLabel}</strong>
-              {preview.autoDetected ? " (detected from the column headings)" : ""}
+              Read as <strong className="text-ink">{preview.sourceLabel === "Any spreadsheet" ? "a spreadsheet" : preview.sourceLabel}</strong>
               {fileName && !pasted.trim() ? `, from ${fileName}` : ""}. Not right?{" "}
               <button type="button" className="font-bold text-ink underline underline-offset-4" onClick={() => { setStep(1); setError(""); }}>
                 Go back and pick the app yourself
@@ -238,20 +255,21 @@ export function ImportFlow({ choices, lists: initialLists, forShow, sample }: Im
 
           {preview.missing.map((n) => <MissingNote key={n.id} notice={n} named />)}
 
+          {preview.question && <AskOnce question={preview.question} answer={answers[preview.question.id] ?? ""} busy={busy} onAnswer={(id, value) => void runPreview(text, { [id]: value })} />}
+
           {preview.count > 0 && (
-            <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(9.5rem,100%),1fr))] gap-3 md:grid-cols-4">
-              <Stat label="Different cards" value={preview.count.toLocaleString("en-US")} hint={preview.copies > preview.count ? `${preview.copies.toLocaleString("en-US")} copies in all. The same card on two rows is one card with two copies.` : undefined} />
+            <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(6.5rem,100%),1fr))] gap-3">
               <Stat label="New to ShowSwap" value={preview.newCount.toLocaleString("en-US")} />
-              <Stat label="Already here" value={preview.updateCount.toLocaleString("en-US")} hint={preview.updateCount ? "Will be updated" : undefined} />
-              <Stat label="Rows to check" value={preview.warningCount.toLocaleString("en-US")} hint={preview.warningCount ? "See below" : "No problems found"} />
+              <Stat label="Already here" value={(preview.updateCount + preview.sameCount).toLocaleString("en-US")} />
+              <Stat label="Copies in all" value={preview.copies.toLocaleString("en-US")} />
             </dl>
           )}
 
-          {preview.warningCount > 0 && (
-            <details className="rounded-xl border-2 border-reserved-fg bg-reserved-bg px-4 py-3 text-reserved-fg" open={preview.warningCount <= 8 || preview.count === 0}>
-              <summary className="font-bold">{plural(preview.warningCount, "row")} skipped or changed</summary>
-              <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">
-                {preview.warnings.map((w, i) => <li key={i}>{w}</li>)}
+          {warnings.length > 0 && (
+            <details className="rounded-xl border-2 border-reserved-fg bg-reserved-bg px-4 py-3 text-reserved-fg" open={warnings.length <= 3 || preview.count === 0}>
+              <summary className="font-bold">{preview.count === 0 ? "What we found" : flagged > warnings.length ? `${plural(flagged, "row")} to know about` : "Good to know"}</summary>
+              <ul className="mt-2 list-disc space-y-1 pl-5 text-sm wrap-anywhere">
+                {warnings.map((w, i) => <li key={i}>{w}</li>)}
                 {preview.warningCount > preview.warnings.length && <li>…and {preview.warningCount - preview.warnings.length} more.</li>}
               </ul>
             </details>
@@ -259,31 +277,36 @@ export function ImportFlow({ choices, lists: initialLists, forShow, sample }: Im
 
           {preview.count > 0 && (
             <>
-              <ul className="space-y-2 text-sm">
-                <li className="rounded-lg bg-trade-bg px-4 py-3 text-trade-fg">
-                  <strong>
-                    {preview.withMarket === 0
-                      ? "This file has no market values."
-                      : preview.withMarket === preview.count
-                        ? "Every card comes with a market value."
-                        : `${plural(preview.withMarket, "card")} of ${preview.count.toLocaleString("en-US")} ${preview.withMarket === 1 ? "comes" : "come"} with a market value.`}
-                  </strong>{" "}
-                  {preview.withMarket > 0 && `It is shown next to the card as what it is going for, credited to your collection app. `}
-                  Where TCGplayer, eBay or Alt have a figure for a card, that is shown too. There is no asking price to fill in: you name your price in person at the booth.
+              <ul className="list-disc space-y-2 pl-5 text-sm">
+                {sent && (sent.own.length > 0 || sent.notes > 0) && (
+                  <li>
+                    {sent.own.length > 0 && <><strong>Your own prices stay with you: ShowSwap shows none.</strong> Left out: {sent.own.slice(0, 5).map((h) => `“${h}”`).join(", ")}. </>}
+                    {sent.notes > 0 && `${plural(sent.notes, "note")} ${sent.notes === 1 ? "says" : "say"} what you paid, so ${sent.notes === 1 ? "it stays" : "they stay"} with you too.`}
+                  </li>
+                )}
+                <li>
+                  {preview.withMarket > 0 && preview.source !== "generic"
+                    ? <><strong>{preview.withMarket === preview.count ? "Every card comes" : `${plural(preview.withMarket, "card")} of ${preview.count.toLocaleString("en-US")} ${preview.withMarket === 1 ? "comes" : "come"}`} with a market value.</strong> It is shown as a reference, credited to your collection app.</>
+                    : <><strong>Market values are looked up for you</strong> at TCGplayer, eBay or Alt, where they have the card.</>}
                 </li>
                 {preview.withNotes > 0 && (
-                  <li className="rounded-lg bg-reserved-bg px-4 py-3 text-reserved-fg">
-                    <strong>{plural(preview.withNotes, "card")} {preview.withNotes === 1 ? "has a note" : "have notes"}.</strong> Notes are imported as written and anyone looking at the card can read them. Check them below. You can edit a note after the import.
+                  <li>
+                    <strong>{plural(preview.withNotes, "card")} {preview.withNotes === 1 ? "has a note" : "have notes"} that everybody can read.</strong> Check them below. You can edit a note after the import.
                   </li>
                 )}
                 {preview.handedOverCount > 0 && (
-                  <li className="rounded-lg bg-pc-bg px-4 py-3 text-pc-fg">
+                  <li>
                     <strong>{plural(preview.handedOverCount, "card")} you handed over {preview.handedOverCount === 1 ? "is" : "are"} left out.</strong> Your other app still counts {preview.handedOverCount === 1 ? "it" : "them"}, but {preview.handedOverCount === 1 ? "it is" : "they are"} in the buyer’s collection here.
                   </li>
                 )}
                 {preview.updateCount > 0 && (
-                  <li className="rounded-lg bg-sale-bg px-4 py-3 text-sale-fg">
-                    <strong>{plural(preview.updateCount, "card")} already in ShowSwap will be updated.</strong> Their details and market values are refreshed. Your notes and for-sale or PC choices stay as they are.
+                  <li>
+                    <strong>{plural(preview.updateCount, "card")} already here {preview.updateCount === 1 ? "is" : "are"} updated, not doubled.</strong> Your notes and for-sale or PC choices stay as they are.
+                  </li>
+                )}
+                {preview.notInFile.length > 0 && (
+                  <li>
+                    <strong>{plural(preview.notInFile.length, "card")} from your last file {preview.notInFile.length === 1 ? "is" : "are"} not in this one</strong>: {preview.notInFile.slice(0, 3).join(", ")}{preview.notInFile.length > 3 && ` and ${(preview.notInFile.length - 3).toLocaleString("en-US")} more`}. {preview.notInFile.length === 1 ? "It stays" : "They stay"} here until you delete {preview.notInFile.length === 1 ? "it" : "them"} under My cards.
                   </li>
                 )}
               </ul>
@@ -301,12 +324,12 @@ export function ImportFlow({ choices, lists: initialLists, forShow, sample }: Im
                         <tr key={i} className="align-top">
                           <th scope="row" className="max-w-64 px-3 py-2 font-normal">
                             <span className="font-bold wrap-break-word">{r.name}</span>{" "}
-                            {r.handedOver ? <Badge tone="sold">Handed over</Badge> : !r.isNew && <Badge>Update</Badge>}
+                            {r.handedOver ? <Badge tone="sold">Handed over</Badge> : r.same ? <Badge>Already here</Badge> : !r.isNew && <Badge>Update</Badge>}
                             <span className="block text-muted">{[cardSetLine(r), r.category].filter(Boolean).join(" · ")}</span>
                           </th>
                           <td className="px-3 py-2 whitespace-nowrap">{cardGradeLine(r) || "–"}</td>
                           <td className="px-3 py-2 tabular-nums">{r.quantity}</td>
-                          <td className="px-3 py-2 tabular-nums">{r.market_cents === null ? <span className="text-muted">None in the file</span> : formatPrice(r.market_cents)}</td>
+                          <td className="px-3 py-2 tabular-nums">{r.market_cents === null || preview.source === "generic" ? <span className="text-muted">Looked up</span> : formatPrice(r.market_cents)}</td>
                           <td className="px-3 py-2">
                             <IntentBadge intent={r.intent ?? defaultIntent} />
                             {r.intent && <span className="mt-0.5 block text-xs text-muted">from the file</span>}
@@ -352,7 +375,7 @@ export function ImportFlow({ choices, lists: initialLists, forShow, sample }: Im
           <div className="sticky bottom-[calc(var(--tabs-h)+0.5rem+env(safe-area-inset-bottom))] z-30 flex flex-wrap gap-3 rounded-xl border-2 border-ink bg-surface p-3 shadow-case md:bottom-4">
             {preview.count > 0 && !isSample && (
               <Button size="lg" onClick={() => void runSave()} disabled={busy} aria-busy={busy}>
-                {busy ? "Saving…" : preview.count > preview.handedOverCount ? `Save ${plural(preview.count - preview.handedOverCount, "card")}` : "Continue"}
+                {busy ? "Saving…" : toSave > 0 ? `Save ${plural(toSave, "card")}` : "Continue"}
               </Button>
             )}
             <Button size="lg" variant="secondary" onClick={() => { setStep(1); setError(""); }} disabled={busy}>
@@ -369,7 +392,7 @@ export function ImportFlow({ choices, lists: initialLists, forShow, sample }: Im
               {plural(saved.created, "card")} added, {saved.updated.toLocaleString("en-US")} updated
             </h2>
             <p className="mt-2 max-w-2xl text-muted">
-              Re-import any time. When you export a fresh file from {saved.sourceLabel === "Any spreadsheet" ? "your spreadsheet" : saved.sourceLabel}, we update what changed, market values included, and keep your notes and for-sale or PC choices.
+              Re-import any time. When you export a fresh file from {saved.sourceLabel === "Any spreadsheet" ? "your spreadsheet" : saved.sourceLabel}, we update what changed and keep your notes and for-sale or PC choices.
             </p>
           </div>
           {saved.list && (

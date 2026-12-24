@@ -1,15 +1,20 @@
-import type { ImportedCard, ImportResult } from "./types";
-import { mapColumns, normalizeHeader, type Aliases, type Field } from "./columns";
+import type { Answers, ImportedCard, ImportResult } from "./types";
+import { isCostHeader, isPriceHeader, mapColumns, normalizeHeader, type Aliases, type Field } from "./columns";
 import {
-  clean, gradeFromTitle, normalizeKeyPart, parseBool, parseCategory, parseCondition, parseGrade, parseIntent,
-  parseMoney, parseQuantity, parseYear, stableHash,
+  splitTitle,
+  clean, datePairs, gradeFromTitle, gradeQualifier, normalizeKeyPart, parseBool, parseCategory, parseCondition, parseGrade, parseIntent,
+  parseMoney, parseQuantity, parseYear, stableHash, tellsCost,
 } from "./normalize";
+import { layoutOf, readPriceCharting } from "./layouts";
 
 type Row = Record<string, string>;
 
 export interface ParseOptions {
   /** Platform-specific column names; each field given here replaces the shared synonym list. */
   aliases?: Aliases;
+  /** What this app calls its own value, e.g. "alt value". */
+  appValue?: readonly string[];
+  answers?: Answers;
   /** Look for "PSA 10" and a year in the card title when there is no such column. */
   readTitle?: boolean;
   /** Last word on a row: adjust the card, or return a reason to skip the row. */
@@ -35,51 +40,118 @@ export function dedupeKey(c: Omit<ImportedCard, "dedupe_key">): string {
   return `${parts[0]}:${stableHash(parts.map(normalizeKeyPart).join("|"))}`;
 }
 
-export function parseRows(rows: Row[], options: ParseOptions = {}): Omit<ImportResult, "source"> {
-  const warnings: string[] = [];
+const list = (rows: number[]) => (rows.length > 4 ? `rows ${rows.slice(0, 3).join(", ")} and ${(rows.length - 3).toLocaleString("en-US")} more` : `rows ${rows.join(", ")}`);
+const count = (n: number) => n.toLocaleString("en-US");
+
+/** Warnings in the order they came up. More than three rows with the same problem are one sentence. */
+class Problems {
+  private readonly all: { kind: string; row: number; text: string }[] = [];
+  /** `kind`: the problem in words that go after "12 rows", or "" for one that always stands alone. */
+  add(row: number, kind: string, text: string) { this.all.push({ kind, row, text }); }
+  get flagged() { return this.all.length; }
+  sentences(): string[] {
+    const by = new Map<string, number[]>();
+    for (const { kind, row } of this.all) if (kind) { const at = by.get(kind); if (at) at.push(row); else by.set(kind, [row]); }
+    const said = new Set<string>();
+    return this.all.flatMap(({ kind, row, text }) => {
+      const rows = by.get(kind);
+      if (!rows || rows.length <= 3) return `Row ${row}${text}`;
+      if (said.has(kind)) return [];
+      said.add(kind);
+      return `${count(rows.length)} rows ${kind} (${list(rows)})`;
+    });
+  }
+}
+
+const GRADED_BY = ["PSA", "BGS", "CGC", "SGC"];
+
+/** Card numbers that Excel turned into dates, by row: what they were, or "" when that cannot be told. */
+function undoDates(rows: Row[], number: string[] = [], set: string[] = []): Map<Row, { was: string; now: string }> {
+  const first = (row: Row, headers: string[]) => { for (const h of headers) { const v = clean(row[h]); if (v) return v; } return ""; };
+  const sizes = new Map<string, Map<number, number>>(); // set -> its total as the rows that survived give it -> how often
+  const dates: [Row, string, [number, number][]][] = [];
+  for (const row of rows) {
+    const v = first(row, number);
+    if (!v || v.length > 24) continue;
+    const pairs = datePairs(v);
+    if (pairs) { dates.push([row, v, pairs]); continue; }
+    const total = Number(/^#?\d{1,3}\s?\/\s?0*(\d{1,3})$/.exec(v)?.[1]);
+    const key = normalizeKeyPart(first(row, set));
+    if (!total || !key) continue;
+    const at = sizes.get(key) ?? new Map<number, number>();
+    sizes.set(key, at.set(total, (at.get(total) ?? 0) + 1));
+  }
+  return new Map(dates.map(([row, was, pairs]) => {
+    const known = [...(sizes.get(normalizeKeyPart(first(row, set))) ?? [])].sort((a, b) => b[1] - a[1]);
+    for (const [size] of known) for (const [n, of] of pairs) if (size % 100 === of) return [row, { was, now: `${n}/${size}` }];
+    // Nothing else in the set to go by: only what can be read one way.
+    const [[n, of]] = pairs;
+    return [row, { was, now: !known.length && of > 12 ? `${n}/${of}` : "" }];
+  }));
+}
+
+export function parseRows(rows: Row[], options: ParseOptions = {}): Omit<ImportResult, "source" | "app"> {
   const cards: ImportedCard[] = [];
-  if (rows.length === 0) return { cards, warnings: ["The file has no card rows."] };
+  const answers = options.answers ?? {};
+  if (rows.length === 0) return { cards, warnings: ["The file has no card rows."], flagged: 0 };
 
   const headers = Object.keys(rows[0]);
-  const columns = mapColumns(headers, options.aliases);
+  const columns = mapColumns(headers, options.aliases, options.appValue);
   if (!columns.name) {
-    return { cards, warnings: [`No card name column found. Columns in this file: ${headers.join(", ")}`] };
+    return { cards, warnings: [`No card name column found. Columns in this file: ${headers.join(", ")}`], flagged: 0 };
   }
+  // A file of titles and nothing else: a spreadsheet with one column, or eBay's list of what is for sale.
+  const onlyTitles = Boolean(options.readTitle) && !columns.set && !columns.number;
+  const unpriced = !columns.market && headers.some((h) => isPriceHeader(h) && !isCostHeader(h));
+  const layout = layoutOf(headers);
 
+  const problems = new Problems();
   const copies = new Map<string, number>(); // dedupe key -> how many cards in this file share it
   const seen = new Map<string, ImportedCard>(); // the same plus intent, condition and what the card is called
+  // "1.055" alone could be a thousand and more in Europe. In a column that also says "7.16" the point is a decimal one.
+  const cents = columns.market?.some((h) => rows.some((r) => /^\$?\d+\.\d\d?$/.test(clean(r[h]))));
+  const amount = (v: string) => parseMoney(cents && /^\$?\d+\.\d{3,}$/.test(v) ? Number(v.replace("$", "")).toFixed(2) : v);
+  const dates = undoDates(rows, columns.number, columns.set);
+  const bare: ImportedCard[] = []; // "10", and nobody says who graded it
 
   rows.forEach((row, i) => {
-    const label = `Row ${rowNumbers.get(row) ?? i + 2}`;
+    const at = rowNumbers.get(row) ?? i + 2;
     const all = (f: Field) => (columns[f] ?? []).map((h) => clean(row[h])).filter(Boolean);
     const get = (f: Field) => all(f)[0] ?? "";
-    const money = (f: Field) => all(f).map(parseMoney).find((m) => m !== null) ?? null;
+    const money = (f: Field) => all(f).map(amount).find((m) => m !== null) ?? null;
 
-    const name = get("name");
-    if (!name) return void warnings.push(`${label} skipped: no card name`);
-    if (parseBool(get("watchlist"))) return void warnings.push(`${label} skipped: ${name} is on a watchlist, not owned`);
+    let name = get("name").replace(/\s+/g, " ");
+    if (!name) return problems.add(at, "skipped: no card name", " skipped: no card name");
+    if (/^(grand |sub ?)?totals?\b[^a-z]*(\d+ (cards?|items?))?$/i.test(name)) return; // the sum at the bottom is no card
+    if (parseBool(get("watchlist"))) return problems.add(at, "skipped: on a watchlist, not owned", ` skipped: ${name} is on a watchlist, not owned`);
     // A sold column holds a yes/no, a price or a date; "no" and "$0.00" mean unsold.
     const isSold = all("sold").some((v) => parseBool(v) ?? (parseMoney(v) !== null || /[1-9]/.test(v)));
-    if (isSold || /^sold$/i.test(get("status"))) return void warnings.push(`${label} skipped: ${name} is marked as sold`);
+    if (isSold || /^sold$/i.test(get("status"))) return problems.add(at, "skipped: marked as sold", ` skipped: ${name} is marked as sold`);
 
     let quantity = parseQuantity(get("quantity"));
     if (quantity === null) {
-      warnings.push(`${label}: could not read quantity "${get("quantity")}" for ${name}, using 1`);
+      problems.add(at, "have a quantity we could not read, so they count as 1", `: could not read quantity "${get("quantity")}" for ${name}, using 1`);
       quantity = 1;
     }
-    if (quantity < 1) return void warnings.push(`${label} skipped: ${name} has quantity ${quantity}`);
+    if (quantity < 1) return problems.add(at, "skipped: quantity 0", ` skipped: ${name} has quantity ${quantity}`);
 
     // Some exports put "PSA 10" in the condition column rather than a grade column.
     let grading = parseGrade(get("grade"), get("grader"));
+    let flaw = grading.grade ? gradeQualifier(get("grade")) : "";
     if (!grading.grade) {
       const fromCondition = parseGrade(get("condition"), grading.grader);
-      if (fromCondition.grader && fromCondition.grade) grading = fromCondition;
+      if (fromCondition.grader && fromCondition.grade) { grading = fromCondition; flaw = gradeQualifier(get("condition")); }
     }
     if (options.readTitle && !grading.grader && !grading.grade) grading = gradeFromTitle(name);
+    const nobody = !grading.grader && grading.grade !== "" && !/[a-z]/i.test(get("grader"));
+    if (nobody && GRADED_BY.includes(answers.grader ?? "")) grading.grader = answers.grader ?? "";
 
     let cert = get("cert").replace(/^['#\s]+/, "").replace(/\.0+$/, "");
-    if (/^\d(\.\d+)?e\+?\d+$/i.test(cert)) {
-      warnings.push(`${label}: the cert number for ${name} was rounded by a spreadsheet app (${cert}) and was left out`);
+    const power = /^(\d)(?:[.,](\d+))?e\+?(\d+)$/i.exec(cert);
+    if (power && (power[2] ?? "").length === Number(power[3])) cert = power[1] + (power[2] ?? ""); // every digit is still there
+    else if (power) {
+      problems.add(at, "came without a cert number, because a spreadsheet app rounded it",
+        `: the cert number for ${name} was rounded by a spreadsheet app (${cert}) and was left out`);
       cert = "";
     }
 
@@ -87,9 +159,34 @@ export function parseRows(rows: Row[], options: ParseOptions = {}): Omit<ImportR
     // "Yes", "pending" or a print run is not a cert; using one as an identity would merge different cards.
     if (cert.length < 5 || cert.length > 40 || !/^[a-z\d-]*\d[a-z\d-]*$/i.test(cert)) cert = "";
 
-    const setName = get("set");
+    let setName = get("set").replace(/\s+/g, " ");
+    let category = parseCategory(get("category")) || layout?.category || "";
+    let number = get("number").replace(/^['#\s]+/, "").replace(/^(\w+) \/ (\w+)$/, "$1/$2");
+    const date = dates.get(row);
+    if (date) number = answers.dates ? date.now : "";
     const image = get("image");
-    const variant = get("variant");
+    let variant = /^(normal|base|none|false|no|n|0)$/i.test(get("variant")) ? "" : get("variant");
+    if (parseBool(variant)) variant = "Foil"; // a column "Foil" that says yes
+    const extra = [columns.variant?.filter((h) => /edition/i.test(h)).map((h) => clean(row[h])).find((v) => /^(1st|first|unlimited|shadowless)\b/i.test(v)) ?? "",
+      /^(en(g(lish)?)?|us|)$/i.test(get("language")) ? "" : /^(jp|ja|jpn)$/i.test(get("language")) ? "Japanese" : get("language"), flaw && `(${flaw})`];
+    let year = parseYear(get("year")) ?? parseYear(setName) ?? (options.readTitle ? parseYear(name) : null);
+
+    if (layout?.app === "PriceCharting") {
+      const p = readPriceCharting(name, setName);
+      name = p.name; setName = p.set; number ||= p.number; variant ||= p.variant; category ||= parseCategory(p.category);
+      year = parseYear(setName);
+    } else if (onlyTitles) {
+      const t = splitTitle(name);
+      name = t.name; number = t.number;
+      category ||= /\bpok[eé]mon\b/i.test(name) ? "Pokemon" : "";
+    }
+    for (const x of extra) if (x && !variant.toLowerCase().includes(x.toLowerCase())) variant = `${variant} ${x}`.trim();
+
+    let notes = get("notes");
+    if (tellsCost(notes)) {
+      problems.add(at, "have a note about what you paid. Notes are public, so those stay with you", `: the note for ${name} says what you paid, so it was left out`);
+      notes = "";
+    }
     const forSale = parseBool(get("forSale")), forTrade = parseBool(get("forTrade")), pc = parseBool(get("pc"));
     const intent = pc ? "pc"
       : forSale && forTrade ? "sale_or_trade"
@@ -100,35 +197,36 @@ export function parseRows(rows: Row[], options: ParseOptions = {}): Omit<ImportR
 
     const card: ImportedCard = {
       name,
-      category: parseCategory(get("category")),
+      category,
       set_name: setName,
-      card_number: get("number").replace(/^['#\s]+/, ""),
-      year: parseYear(get("year")) ?? parseYear(setName) ?? (options.readTitle ? parseYear(name) : null),
-      variant: /^(normal|base|none|false|no)$/i.test(variant) ? "" : variant,
+      card_number: number,
+      year,
+      variant,
       condition: grading.grader || grading.grade ? "" : parseCondition(get("condition")),
       ...grading,
       cert_number: cert,
       quantity,
       market_cents: money("market"),
+      ...(unpriced ? { unpriced } : {}),
       image_url: /^https?:\/\//i.test(image) ? image : "",
-      notes: get("notes"),
+      notes,
       ...(intent ? { intent } : {}),
       external_id: get("externalId"),
       dedupe_key: "",
     };
     const skip = options.refine?.(card, row);
-    if (skip) return void warnings.push(`${label} skipped: ${name} ${skip}`);
+    if (skip) return problems.add(at, "", ` skipped: ${name} ${skip}`);
 
     if (card.market_cents === null) {
       const unread = all("market").find((v) => /[1-9]/.test(v));
-      if (unread) warnings.push(`${label}: could not read the value "${unread.slice(0, 40)}" for ${name}, so it has no market value`);
+      if (unread) problems.add(at, "have a value we could not read, so those cards have no market value", `: could not read the value "${unread.slice(0, 40)}" for ${name}, so it has no market value`);
     }
 
     // Two rows can share a key (same card in two portfolios). Never lose one.
     const base = dedupeKey(card);
     const n = (copies.get(base) ?? 0) + 1;
     if (n > 1 && card.cert_number) {
-      return void warnings.push(`${label} skipped: cert ${card.cert_number} (${name}) is already in this file`);
+      return problems.add(at, "skipped: their cert is in this file already", ` skipped: cert ${card.cert_number} (${name}) is already in this file`);
     }
     // The name is in it because a platform's id can stand for more than one card.
     const identity = [base, card.intent, card.condition, ...[card.name, card.set_name, card.card_number].map(normalizeKeyPart)].join("|");
@@ -136,14 +234,38 @@ export function parseRows(rows: Row[], options: ParseOptions = {}): Omit<ImportR
     if (other) {
       other.quantity += card.quantity;
       other.market_cents ??= card.market_cents;
-      return void warnings.push(`${label}: ${name} matches an earlier row, quantities were added together`);
+      return problems.add(at, "match an earlier row, so their quantities were added together", `: ${name} matches an earlier row, quantities were added together`);
     }
     card.dedupe_key = n === 1 ? base : `${base}#${n}`;
     copies.set(base, n);
     seen.set(identity, card);
+    if (nobody) bare.push(card);
     cards.push(card);
   });
-  return { cards, warnings };
+
+  const warnings = problems.sentences();
+  const lost = [...dates.values()].filter((d) => !d.now || !answers.dates).length;
+  const fixable = [...dates.values()].filter((d) => d.now);
+  if (lost) {
+    const was = [...dates.values()].find((d) => !d.now || !answers.dates)!.was;
+    warnings.unshift(`Excel turned ${lost === 1 ? "one card number into a date" : `${count(lost)} card numbers into dates`} (${was}). ${lost === 1 ? "That card comes" : "Those cards come"} in without a number.`);
+  }
+  let question: ImportResult["question"];
+  const dateName = clean([...dates].find(([, d]) => d.now)?.[0][columns.name[0]]) || "One card";
+  if (fixable.length) {
+    question = {
+      id: "dates", text: `${dateName}: is “${fixable[0].was}” the card number ${fixable[0].now}?`,
+      detail: `Excel turned ${dates.size === 1 ? "this card number into a date" : `${count(dates.size)} card numbers into dates`}.${fixable.length < dates.size ? ` We can put back ${count(fixable.length)} of them.` : ""}`,
+      options: [{ value: "fix", label: fixable.length === 1 ? "Yes, put it back" : `Yes, put back ${count(fixable.length)}` }, { value: "", label: "No, leave the numbers out" }],
+    };
+  } else if (bare.length) {
+    question = {
+      id: "grader", text: `Who graded these? The file only says “${bare[0].grade}”.`,
+      detail: `${bare.length === 1 ? `${bare[0].name} has` : `${bare[0].name} and ${count(bare.length - 1)} more have`} a grade and no company.`,
+      options: [...GRADED_BY.map((g) => ({ value: g, label: g })), { value: "", label: "Leave it open" }],
+    };
+  }
+  return { cards, warnings, flagged: problems.flagged + lost, ...(question ? { question } : {}) };
 }
 
 /** Adds up the weight of every signature header present, capped at 1. Keys are normalized headers. */

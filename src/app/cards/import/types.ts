@@ -1,4 +1,5 @@
 import type { MissingNotice } from "@/lib/scan/missing";
+import type { Question } from "@/lib/importers";
 import type { CardSource, Intent } from "@/lib/types";
 
 export interface PreviewRow {
@@ -10,6 +11,8 @@ export interface PreviewRow {
   isNew: boolean;
   /** They handed this card over, so saving leaves it out. */
   handedOver: boolean;
+  /** They have it from another app or by hand, so saving leaves it as it is. */
+  same: boolean;
 }
 
 export interface ImportPreview {
@@ -24,11 +27,18 @@ export interface ImportPreview {
   newCount: number;
   updateCount: number;
   handedOverCount: number;
+  sameCount: number;
+  /** The one thing worth asking about this file, or what they have just answered. */
+  question: Question | null;
+  /** Names of cards from the last file of this app that are not in this one. */
+  notInFile: string[];
   withNotes: number;
   withMarket: number;
   withIntent: number;
   warnings: string[];
   warningCount: number;
+  /** Rows that the warnings are about. */
+  flagged: number;
   rows: PreviewRow[];
   /** Notices about slabs in the file. */
   missing: MissingNotice[];

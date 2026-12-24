@@ -2,7 +2,7 @@
 // larger than the 1 MB server action body limit, and that limit can only be raised app-wide in next.config.ts.
 import { getCurrentUser } from "@/lib/auth";
 import { SOURCES, ValidationError } from "@/lib/data";
-import { IMPORTERS, detectSource, importCsv, parseCsv, type ImportResult } from "@/lib/importers";
+import { IMPORTERS, detectSource, importCsv, parseCsv, type Answers, type ImportResult } from "@/lib/importers";
 import type { CardSource, User } from "@/lib/types";
 import { oneOf } from "../_lib/options";
 
@@ -52,6 +52,8 @@ export interface ImportRequest {
   csv: string;
   /** undefined = auto-detect */
   source: CardSource | undefined;
+  /** What the vendor said to the question about the file. */
+  answers: Answers;
 }
 
 /** Signed-in user + same-origin + a JSON body with `csv`. Returns a Response when the request must be refused. */
@@ -83,8 +85,12 @@ export async function readImportRequest(request: Request): Promise<ImportRequest
   if (!csv.trim()) return json({ error: "That file is empty. Choose the CSV your app exported, or paste its text." }, 400);
   if (csv.length > MAX_CSV_CHARS) return json({ error: TOO_BIG }, 413);
   const wanted = oneOf(b.source, SOURCES);
-  return { user, body: b, csv, source: wanted && wanted !== "manual" ? wanted : undefined };
+  const said = b.answers && typeof b.answers === "object" ? (b.answers as Record<string, unknown>) : {};
+  const answers: Answers = {};
+  for (const id of ["name", "dates", "grader", "same"] as const) if (typeof said[id] === "string") answers[id] = said[id].slice(0, 10);
+  return { user, body: b, csv, source: wanted && wanted !== "manual" ? wanted : undefined, answers };
 }
+
 
 const UNREADABLE = "We could not read that file. Make sure it is a CSV, not an Excel or Numbers file.";
 
@@ -98,9 +104,9 @@ function importFailure(e: unknown): Response {
 }
 
 /** Parse only. Nothing is written. Never throws: a file the importer refuses comes back as a 400 with a message. */
-export function parse(csv: string, source: CardSource | undefined): ImportResult | Response {
+export function parse(csv: string, source: CardSource | undefined, answers: Answers): ImportResult | Response {
   try {
-    return importCsv(csv, source);
+    return importCsv(csv, source, answers);
   } catch (e) {
     return importFailure(e);
   }

@@ -301,7 +301,7 @@ export function saveImport(userId: number, source: CardSource, importedCards: re
        -- The same file again says nothing new about a traded card. One that counts fewer has caught up with the trade.
        mine_at = CASE WHEN @quantity > 0 AND @quantity < quantity THEN @now ELSE mine_at END,
        quantity = @quantity,
-       market_cents = COALESCE(@market_cents, market_cents),
+       market_cents = CASE WHEN @unpriced THEN NULL ELSE COALESCE(@market_cents, market_cents) END,
        updated_at = @now
      WHERE id = @id`,
   );
@@ -351,7 +351,7 @@ export function saveImport(userId: number, source: CardSource, importedCards: re
       let id: number;
       if (existing && !existing.handed) {
         id = existing.id;
-        update.run({ ...row, id, now: nowIso() }); // the statement has no notes or intent: those stay as set
+        update.run({ ...row, id, now: nowIso(), unpriced: c.unpriced ? 1 : 0 }); // the statement has no notes or intent: those stay as set
         if ((row.cert_number && row.cert_number !== existing.cert_number) || (row.grader && row.grader !== existing.grader)) relabelled.push(id);
         // Usually only the value changed. Fields the file leaves empty kept their old text, so the row is read again.
         if (INDEXED.some((f) => row[f] !== "" && row[f] !== null && row[f] !== existing[f])) {

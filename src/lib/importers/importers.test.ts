@@ -71,8 +71,9 @@ describe("collectr", () => {
     expect(find(r, "Umbreon")[0]).toMatchObject({ condition: "NM", grader: "", quantity: 2, notes: 'Clean corners, "pack fresh"' });
     expect(find(r, "Ragavan")[0]).toMatchObject({ category: "Magic", variant: "", condition: "MP", quantity: 3 });
   });
-  it("uses the price override and reads a PC portfolio as intent", () => {
-    expect(find(r, "Lugia")[0]).toMatchObject({ market_cents: 900000, intent: "pc", grader: "BGS", grade: "9.5" });
+  it("takes Collectr's value and not the owner's override, and reads a PC portfolio as intent", () => {
+    expect(parseCsv(fixture("collectr")).rows.find((x) => x["Product Name"] === "Lugia")!["Price Override"]).toMatch(/9,?000/);
+    expect(find(r, "Lugia")[0]).toMatchObject({ market_cents: 825000, intent: "pc", grader: "BGS", grade: "9.5" });
     expect(find(r, "Charizard")[0].intent).toBeUndefined();
   });
   it("keeps NM and LP copies apart", () => {
@@ -91,7 +92,7 @@ describe("cardladder", () => {
   it("maps fields and splits the grade out of Condition", () => {
     expect(r.cards[0]).toMatchObject({
       name: "Cade Cunningham", year: 2021, variant: "Silver", card_number: "282", category: "Basketball", condition: "",
-      grader: "PSA", grade: "10", cert_number: "64210987", external_id: "CL-88121", market_cents: 115000,
+      grader: "PSA", grade: "10", cert_number: "64210987", external_id: "CL-88121", market_cents: null, // "Estimated Value" is what the user typed into the upload template
     });
     expect(find(r, "Luka")[0]).toMatchObject({ year: 2018, variant: "", grader: "BGS", grade: "9.5" });
     expect(find(r, "Pikachu")[0]).toMatchObject({ grader: "", grade: "", condition: "", quantity: 2 });
@@ -126,10 +127,10 @@ describe("alt", () => {
 
 describe("rarecandy", () => {
   const r = importCsv(fixture("rarecandy"), "rarecandy");
-  it("maps fields; the bare price is a market value", () => {
+  it("maps fields; a bare price is nobody's market value", () => {
     expect(r.source).toBe("rarecandy");
     expect(r.cards).toHaveLength(7);
-    expect(r.cards[0]).toMatchObject({ card_number: "238/191", condition: "NM", market_cents: 31240 });
+    expect(r.cards[0]).toMatchObject({ card_number: "238/191", condition: "NM", market_cents: null, unpriced: true });
     expect(find(r, "リザードン")[0]).toMatchObject({ grader: "PSA", grade: "10", condition: "" });
     expect(find(r, "Mewtwo")[0]).toMatchObject({ grader: "CGC", grade: "5.5", market_cents: null });
   });
@@ -158,11 +159,17 @@ describe("generic", () => {
       expect(JSON.stringify(cards), h).not.toContain("300");
     }
   });
-  it("reads a plain Price column as market value, next to an asking price or not", () => {
-    expect(importCsv("Name,Price\nMew,45").cards[0].market_cents).toBe(4500);
-    expect(importCsv("Name,Price (USD)\nMew,45.50").cards[0].market_cents).toBe(4550);
-    expect(importCsv("Name,Asking Price,Price\nMew,60,45").cards[0].market_cents).toBe(4500);
-    expect(importCsv("Name,Asking Price,Market Value\nMew,60,45").cards[0].market_cents).toBe(4500);
+  it("takes a market value only from a heading that cannot be the vendor's own price", () => {
+    const value = (h: string, source?: Parameters<typeof importCsv>[1]) => importCsv(`Name,Set,"${h}"\nMew,Fossil,300`, source).cards[0].market_cents;
+    for (const h of ["Price", "Price (USD)", "Value", "My value", "Current Value", "Estimated Value", "Est.", "Est. Value", "Worth", "Comp", "Comps", "Sticker",
+      "Card Price", "Card Value", "My Market Price", "90% of Market", "Market %", "Market Price (asking)", "TCG Marketplace Price", "$", "Total Market Value", "Price Override", "Custom Price"]) {
+      for (const { source } of IMPORTERS) expect(value(h, source), `${h} as ${source}`).toBeNull();
+      expect(importCsv(`Name,Set,"${h}"\nMew,Fossil,300`).cards[0], h).toMatchObject({ name: "Mew", unpriced: true });
+    }
+    for (const h of ["Market Value", "Market Price", "TCG Market Price", "Market Price (As of 2026-12-01)", "Price (Market)", "Fair Market Value", "FMV", "MARKET", "Alt Value"]) expect(value(h), h).toBe(30000);
+    expect(importCsv("Name,Asking Price,Market Value\nMew,60,45").cards[0]).toMatchObject({ market_cents: 4500 });
+    // Card Ladder's own name for its value counts in a file that is Card Ladder's, and not because somebody picked the app.
+    expect(importCsv("Subject,Set,Current Value\nMew,Fossil,300")).toMatchObject({ source: "cardladder", cards: [{ market_cents: 30000 }] });
   });
   it("merges repeated rows and skips nameless or zero-quantity ones", () => {
     expect(find(r, "Skenes").map((c) => c.quantity)).toEqual([3]);
@@ -214,7 +221,7 @@ describe("what the vendor paid", () => {
     expect(JSON.stringify(cards)).not.toContain("300");
   });
   it("still reads the market value beside it", () => {
-    expect(importCsv("Name,Price (Paid),Price (USD)\nMew,300,450").cards[0].market_cents).toBe(45000);
+    expect(importCsv("Name,Price (Paid),Market Price (USD)\nMew,300,450").cards[0].market_cents).toBe(45000);
   });
   it("does not mistake other headings for a cost", () => {
     for (const h of ["Price (USD)", "Market Price (As of 2026-12-01)", "Price (Buy It Now)", "Card #", "Set (Expansion)"]) {
@@ -239,7 +246,7 @@ describe("keys for raw cards", () => {
 
 describe("unreadable values", () => {
   it("are reported, not guessed", () => {
-    const r = importCsv("Name,Price\nMew,$45-50");
+    const r = importCsv("Name,Market Price\nMew,$45-50");
     expect(r.cards[0].market_cents).toBeNull();
     expect(r.warnings).toEqual(['Row 2: could not read the value "$45-50" for Mew, so it has no market value']);
   });
@@ -275,7 +282,7 @@ describe("hostile files", () => {
     expect(parseCsv("a 2,a,a,a\n1").headers).toEqual(["a 2", "a", "a 3", "a 4"]);
   });
   it("adds up 10,000 rows of one card, whatever value each row gives", () => {
-    const text = `Name,Price\n${Array.from({ length: 10_000 }, (_, i) => `Mew,${i + 1}`).join("\n")}`;
+    const text = `Name,Market Price\n${Array.from({ length: 10_000 }, (_, i) => `Mew,${i + 1}`).join("\n")}`;
     const { cards } = timed(() => importCsv(text));
     expect(cards).toHaveLength(1);
     expect(cards[0]).toMatchObject({ quantity: 10_000, market_cents: 100 });

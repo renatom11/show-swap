@@ -786,14 +786,20 @@ round to the vendor. The way in is the "Sell my cards" line and the top of its p
 
 ## Importing
 
-None of the platforms offers an API for reading a user's collection, so
-import is by exported file. Column layouts were assembled from public
-descriptions, not from real export files, so header matching is deliberately
-loose; verify against a real export before relying on a platform importer.
+None of the platforms offers an API for reading a user's collection, so import is by exported file. Which headings each app
+writes, where that was seen and how sure it is: `src/lib/importers/FORMATS.md`. A layout is added there first, with its source.
 
-An import brings in card details and, when the file has one, a market value
-(a plain "Price" column counts as market value). Columns for what the vendor
-paid and for an asking, list or sale price are never read.
+**A market value comes only from a heading that cannot be the vendor's own price**: "Market Price", "Market Value", "FMV", an app's
+own column in that app's own file. "Price", "Value", "My value", "Est.", "Comp", "Sticker", "Asking" and Collectr's "Price Override"
+are left out, and the screen says so. A market value in a plain spreadsheet is never shown either: only the four apps are credited
+as a source. If a file has such a column and no market value, the next import of it clears the value stored from it before.
+
+The browser reads the file (`file.ts`: old alphabets, UTF-16, .xlsx) and blanks costs, own prices and notes that say what was paid
+(`withoutPrices`) before anything is sent. The server never reads those columns either.
+
+When something in a file is unclear the preview asks **one** question, with an example from that file, and works without an answer:
+which column is the name, are these the cards you already have from another app (`data/import-same.ts`), are these dates card numbers,
+who graded these. Everything else is a sentence under the counts. `nasty.testkit.ts` makes the broken files the tests use.
 
 Photos load by themselves only from the apps people import from and the sources of market values (`PHOTO_DOMAINS` in
 `src/lib/photo-hosts.ts`), so an imported file cannot make every visitor's phone call on somebody's server. A photo from anywhere
