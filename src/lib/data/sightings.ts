@@ -82,16 +82,17 @@ function copiesAmong(seen: readonly Seen[]): number | null {
   return new Set(seen.map((r) => (r.cert_number.trim() ? `cert ${r.grader.trim().toLowerCase()} ${r.cert_number.trim()}` : `row ${first(r.card_id)}`))).size;
 }
 
+export interface ComingShow { id: number; name: string; slug: string; city: string; starts_on: string; ends_on: string }
 /** Vendor -> the shows to come that they are signed up for, soonest first. That list is public. */
-function comingUp(vendorIds: readonly number[], at: Clock): Map<number, { id: number; name: string; starts_on: string }[]> {
+export function comingUp(vendorIds: readonly number[], at: Clock): Map<number, ComingShow[]> {
   const today = showTodaySql(at);
   const rows = getDb()
     .prepare(
-      `SELECT sv.user_id AS vendor, s.id AS id, s.name AS name, s.starts_on AS starts_on FROM show_vendors sv JOIN shows s ON s.id = sv.show_id
+      `SELECT sv.user_id AS vendor, s.id AS id, s.name AS name, s.slug AS slug, s.city AS city, s.starts_on AS starts_on, s.ends_on AS ends_on FROM show_vendors sv JOIN shows s ON s.id = sv.show_id
        WHERE sv.user_id IN (SELECT value FROM json_each(?)) AND sv.removed_at = '' AND s.removed_at = '' AND s.starts_on > ${today.sql} ORDER BY s.starts_on, s.id`,
     )
-    .all(JSON.stringify([...new Set(vendorIds)]), ...today.params) as { vendor: number; id: number; name: string; starts_on: string }[];
-  const out = new Map<number, { id: number; name: string; starts_on: string }[]>();
+    .all(JSON.stringify([...new Set(vendorIds)]), ...today.params) as (ComingShow & { vendor: number })[];
+  const out = new Map<number, ComingShow[]>();
   for (const r of rows) out.set(r.vendor, [...(out.get(r.vendor) ?? []), r]);
   return out;
 }

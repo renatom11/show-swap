@@ -19,7 +19,7 @@ const DIR = join(process.cwd(), "src/lib/data");
 const MAY: Record<string, string> = {};
 const may = (why: string, ...names: string[]) => { for (const n of names) MAY[n] = why; };
 may("nobody else ever sees it",
-  "asks:tellMe", "cards:deleteCard", "cards:bulkDeleteCards", "last-call:recordLook", "last-call:passBooth", "handover:finishWants",
+  "asks:tellMe", "got-away:tellOfAnother", "cards:deleteCard", "cards:bulkDeleteCards", "last-call:recordLook", "last-call:passBooth", "handover:finishWants",
   "lists:createList", "lists:renameList", "lists:deleteList", "lists:addCardsToList", "lists:removeCardsFromList", "notifications:markNotificationsRead",
   "sets:startSet", "sets:waveAwaySet", "sets:stopSet", "sets:updateSet", "sets:tickSlot", "shopping:walkToBuy",
   "taste:saveRound", "taste:carryTaste", "taste:forgetAnswer", "taste:forgetTaste", "trail:declineStory", "trail:walkTrail",
@@ -52,7 +52,7 @@ may("called by other functions of the data layer, after their own check",
   "lot-settle:leavingLots", "message-post:postMessage", "notifications:notify", "passport:sendPassport", "passport:returnPassport", "show-size:freezeShowSizes", "reports:takeDown", "reports:putBack",
   "taken-photos:dropPhotos", "tries:countTry", "util:indexCard", "util:cardIndexer", "util:closeOpenReservations", "util:applyShowCardStatus", "util:goneFromOwnCases", "want-match:alertWants");
 may("housekeeping by the site itself",
-  "selling:sweepSelling", "after-show:sweepPastShows",
+  "selling:sweepSelling", "got-away:sweepAway", "after-show:sweepPastShows",
   "asks:pruneAsks", "away:sweepBreaks", "last-call:sweepLastCall", "last-call:pruneLooks", "lots:sweepLots", "notifications:pruneNotifications", "sets:storeSetList", "sets:refreshSetLists", "worth:sweepWorth", "missing:sweepMissing", "preview:linkPicture");
 may("leaves a trade night quietly, or keeps somebody from there away", "trade-night:leaveNight", "trade-night:blockTablemate");
 may("a page that is read, and seats the round that is due on the way",

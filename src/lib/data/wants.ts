@@ -53,10 +53,10 @@ export function isVagueWant(query: string): boolean {
   return telling.join("").replace(/[^\p{L}]/gu, "").length < 3;
 }
 
-interface OpenCard extends Omit<MatchableCard, "text"> { show_card_id: number; card_id: number; show_id: number }
+export interface OpenCard extends Omit<MatchableCard, "text"> { show_card_id: number; card_id: number; show_id: number }
 
 /** Every card still to be had at a show that has not ended and that one of these wants could mean: soonest show first, then by name. */
-function openCards(wants: readonly Pick<Want, "query">[], at?: Clock): OpenCard[] {
+export function openCards(wants: readonly Pick<Want, "query">[], at?: Clock): OpenCard[] {
   const today = showTodaySql(at);
   const only = meantBy(wants);
   return getDb()

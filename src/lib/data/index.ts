@@ -56,6 +56,7 @@ export * from "./scan";
 export { homeHall, homeShowFor, homeShows } from "./home";
 export * from "./worth";
 export * from "./sightings";
+export { AWAY_DAYS, MAX_AWAY, askToBring, closeCalls, closedForGood, countAway, gotAway, sweepAway, tellOfAnother, type Away, type AwayStep } from "./got-away";
 export * from "./sent";
 export * from "./missing";
 export * from "./last-known";

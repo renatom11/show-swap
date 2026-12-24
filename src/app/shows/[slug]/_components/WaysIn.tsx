@@ -31,11 +31,13 @@ export interface WaysInput {
   selling?: number | null;
   /** The friends they walk this show with, and how many answers wait for theirs. */
   hunt?: { others: string[]; waiting: number } | null;
+  /** Cards they came close to and did not get, once the show has closed for good. */
+  away?: number;
 }
 
 const answers = (n: number) => `${n} ${n === 1 ? "needs" : "need"} your answer`;
 
-export function waysIn({ base, slug, phase, closed, has, hasTaste, called, left, lots, registered, night, copies, selling, hunt }: WaysInput): Way[] {
+export function waysIn({ base, slug, phase, closed, has, hasTaste, called, left, lots, registered, night, copies, selling, hunt, away }: WaysInput): Way[] {
   const ways: Way[] = [];
   // On the evening of the last day nobody can walk to a table any more, though the show is not in the past until midnight.
   const open = phase !== "past" && closed !== "over";
@@ -49,6 +51,7 @@ export function waysIn({ base, slug, phase, closed, has, hasTaste, called, left,
   }
   if (lots) ways.push({ group: "find", title: "Share a lot", note: has.splits ? answers(has.splits) : "Want only a few cards of a lot? Buy it with others", href: `${base}/lots`, icon: LotIcon, mine: has.splits > 0 });
   if (copies) ways.push({ group: "find", title: "The best copy", note: `You have looked at ${plural(copies.count, "copy", "copies")}`, href: `${base}/cards/${copies.id}/copies`, icon: CardsIcon });
+  if (away) ways.push({ group: "find", title: "The ones that got away", note: `${plural(away, "card")} you came close to`, href: `${base}/got-away`, icon: CardsIcon, mine: true });
   // ---- Sell or trade mine ----
   if (open) ways.push({ group: "trade", title: "Sell my cards", note: selling ? `The tables for the ${plural(selling, "entry", "entries")} on your list` : "Which tables here buy what you brought", href: `${base}/sell`, icon: CartIcon, mine: Boolean(selling) });
   if (open) ways.push({ group: "trade", title: "Three-way trades", note: has.loops ? answers(has.loops) : "Your card goes to one person, and theirs gets you yours", href: `${base}/loops`, icon: LoopIcon, mine: has.loops > 0 });

@@ -63,7 +63,7 @@ To put a shareable demo on Cloudflare, see [DEPLOY.md](DEPLOY.md).
 ## Words on the screen
 
 - A `reservation` in the code is a **hold** everywhere a person reads it. `off_site` is "Not at the show" for visitors and "Home" on a vendor's buttons
-- One word for one thing: **My table** (`/my-shows`, everything about having a table), **My case** (`/my-shows/<slug>`), **My walk**, **Sell my cards**, **Trade up**, **Before the doors** (`before`, a vendor's round of other tables), **Your table in three minutes** (`quick`, the short way to a case), **Slips for tables** (`slips`), **Cards you may like** (`warm-up`), **Cards just to see** (stamps, `trail`), **Kids’ hunt** (`kids`), **Share a lot**, **Three-way trades** (`loops`), **Hunt together** (`together`; the people in it are "friends", never a "team" or a "party"), **missing cards** (never "holes"), **What visitors see**, **What people ask for**, **What I buy**. People at a show are visitors and vendors; nobody is "vending" or an "attendee"
+- One word for one thing: **My table** (`/my-shows`, everything about having a table), **My case** (`/my-shows/<slug>`), **My walk**, **Sell my cards**, **Trade up**, **Before the doors** (`before`, a vendor's round of other tables), **Your table in three minutes** (`quick`, the short way to a case), **Slips for tables** (`slips`), **Cards you may like** (`warm-up`), **Cards just to see** (stamps, `trail`), **Kids’ hunt** (`kids`), **Share a lot**, **Three-way trades** (`loops`), **Hunt together** (`together`; the people in it are "friends", never a "team" or a "party"), **The ones that got away** (`got-away`; a card there is "not marked sold", never "still there"), **missing cards** (never "holes"), **What visitors see**, **What people ask for**, **What I buy**. People at a show are visitors and vendors; nobody is "vending" or an "attendee"
 - Everything that is not the next step is in one folded list per page (`src/components/WayList.tsx`), grouped by what people want to do: "Find cards", "Sell or trade mine", "Around the hall", "At my table". Never by feature
 - A red mark is for something waiting: hold requests on "My table", unread messages on "Inbox", a plain dot on the bell. Numbers elsewhere are said in words or in grey
 - Links use `src/components/Link.tsx`, not `next/link`: it does not fetch ahead, which on pages drawn per person costs a request per row and saves nothing
@@ -237,6 +237,21 @@ the booth, the way, and a code that opens the card without an account. Nothing a
 - What was asked goes into the ask log when the vendor owns no such card or sends somebody. All tables together count as one person for a
   question, so it still takes two others before anybody is shown it.
 - Without signal the saved copy of the show answers, with its age. It knows no turns and no breaks. Taps wait on the phone and are sent later.
+
+## The ones that got away
+
+When a show has closed for good (over, or past the closing time of its last day), a signed-in person finds up to five cards they came close to at
+`/shows/<slug>/got-away`, from one line in "Everything at this show" for 30 days: a hold that came to nothing, a trade offer, a question, a copy they
+compared, a card on their walk (`src/lib/data/got-away.ts`, words in `src/lib/got-away`). Worked out each time, stored nowhere; card pages they opened are not used.
+
+- Left out: what they got by any way ShowSwap knows of, or added to their own cards since; personal cards; vendors who are blocked, paused or taken down.
+- What is said comes from public cases and the public list of who signed up for a show, never from a vendor's collection. "Not marked sold" is all
+  that is known. A card that has gone says so, and not to whom.
+- One action each: open it where it is listed ("Ask them to bring it" when it stays home there), ask the vendor to bring it to a show they are signed up for
+  (the question of a sighting, `askFromSighting`), or a want list entry that tells them when one is listed.
+- One alert per person and show, in the four days after it, only to people who had a hold, asked a question or asked for a second pair of eyes, and only when
+  something can be done. It is looked at once a day, on a visit to any show.
+- The vendor's "How it went" names up to three unsold cards that at least three people came close to, with numbers and never names. Compared copies are left out there.
 
 ## How many people it takes before a vendor is told
 

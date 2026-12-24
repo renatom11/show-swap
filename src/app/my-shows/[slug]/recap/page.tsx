@@ -7,8 +7,9 @@ import { CardFace } from "@/components/CardFace";
 import { BringList, BroughtNotice } from "@/components/shopping/BringList";
 import { Button, PageHeader } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { MIN_ASKERS, getRegistration, getShowBySlug, shoppingList, showRecap, type Crowd, type Recap, type RecapLine } from "@/lib/data";
+import { MIN_ASKERS, closeCalls, getRegistration, getShowBySlug, shoppingList, showRecap, type Crowd, type Recap, type RecapLine } from "@/lib/data";
 import { showPhase } from "@/lib/format";
+import { closeText } from "@/lib/got-away/words";
 import type { CaseEntry } from "@/lib/types";
 import { one } from "../../../_lib/form";
 import { toId, type RouteProps } from "../../../cards/_lib/options";
@@ -57,7 +58,7 @@ export default async function RecapPage({ params, searchParams }: RouteProps<"sl
   if (!reg || showPhase(show) === "upcoming") redirect(`/my-shows/${show.slug}`);
   const sp = await searchParams;
   const r = showRecap(user.id, show.id);
-  const live = r.phase === "live";
+  const live = r.phase === "live", close = closeCalls(user.id, show, reg.id);
   const wanted = one(sp.for);
   const list = shoppingList(user.id, show.id, wanted ? getShowBySlug(wanted)?.id : undefined);
   const href = (c: CaseEntry) => `/shows/${show.slug}/cards/${c.show_card_id}`;
@@ -68,6 +69,7 @@ export default async function RecapPage({ params, searchParams }: RouteProps<"sl
       <PageHeader title={live ? "How it’s going so far" : "How it went"} subtitle={`${show.name}, ${formatDateRange(show.starts_on, show.ends_on)}`} />
       <BroughtNotice userId={user.id} cardId={toId(one(sp.brought))} told={toId(one(sp.told)) ?? 0} next={list.next} />
       <p className="text-lg leading-relaxed md:text-xl md:leading-relaxed">{story(r).join(" ")}</p>
+      {close.length > 0 && <p className="mt-3">{closeText(close)}</p>}
       {!live && Boolean(reg.partial) && (
         <p className="mt-3" data-import>Your case listed only some of your cards. <Link href={list.next ? `/cards/import?show=${list.next.slug}` : "/cards/import"} className="font-bold underline underline-offset-4">Bring in all of them for next time</Link></p>
       )}
@@ -118,7 +120,7 @@ export default async function RecapPage({ params, searchParams }: RouteProps<"sl
         )}
       </section>
       <p className="mt-8 text-sm text-muted">
-        Only you can see this. It knows what you marked, holds, stamps, lists shown at your table and searches{r.searchesKept ? ` by at least ${MIN_ASKERS} people` : ". Searches at this show have been deleted by now"}. It doesn’t know what anybody paid.
+        Only you can see this. It knows what you marked, holds, stamps, lists shown at your table, questions and walks by at least {MIN_ASKERS} people, and searches{r.searchesKept ? ` by at least ${MIN_ASKERS} people` : ". Searches at this show have been deleted by now"}. It doesn’t know what anybody paid.
       </p>
     </div>
   );
