@@ -22,7 +22,8 @@ import { linkPreview } from "@/app/_lib/preview";
 import { hallOf, pictureAlt } from "@/lib/data";
 import { formatDateRange, showPhase } from "@/lib/format";
 import { properLabel } from "@/lib/search/label";
-import { hallLine, isFull } from "@/lib/tables/hall";
+import { standingLine, hallLine, isFull } from "@/lib/tables/hall";
+import { needsVendors } from "@/lib/tables/needs";
 import { hoursText, shortTime } from "@/lib/hours";
 import { INTENT_LABEL, type CardLocation, type Intent } from "@/lib/types";
 import { one } from "../../_lib/form";
@@ -71,7 +72,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   if (!show) return { title: "Show not found" };
   const q = one((await searchParams).q).trim();
   const where = [show.venue, [show.city, show.region].filter(Boolean).join(", ")].filter(Boolean).join(", ");
-  const description = `${formatDateRange(show.starts_on, show.ends_on)}${where ? ` at ${where}` : ""}. ${plural(show.vendor_count, "vendor")} and ${plural(show.card_count, "card")} on ShowSwap. Search every case and get the booth number.`;
+  const description = `${formatDateRange(show.starts_on, show.ends_on)}${where ? ` at ${where}` : ""}. ${show.card_count ? `${plural(show.vendor_count, "vendor")} and ${plural(show.card_count, "card")} on ShowSwap. ` : ""}Search every case and get the booth number.`;
   return {
     title: q ? `“${q}” at ${show.name}` : show.name,
     description,
@@ -153,8 +154,12 @@ export default async function ShowPage({ params, searchParams }: Props) {
 
   // The best next thing for this person, and what the other ways into the show hold for them.
   const next = searching ? null : whatNow(show, user?.id ?? null, { hasTaste: likes, called, doors });
-  const ways = next ? waysIn({ base, slug: show.slug, phase, closed: doors?.state !== "closed" ? null : doors.day < show.ends_on ? "today" : "over", has: next.has, hasTaste: likes, called: called.length, left: doors?.left ?? null, lots: lotsHere, registered: Boolean(registration), night: nightLine(show, user?.id ?? null), copies: user && lastLook(user.id, show.id), selling: user && sellNote(user.id, show.id), hunt: user && phase !== "past" ? huntNote(user.id, show.id) : null, away: user ? countAway(user.id, show) : 0 }) : [];
-  if (next && isOrganizer) ways.push(...organizerWays(base));
+  const ways = next ? waysIn({ base, slug: show.slug, phase, closed: doors?.state !== "closed" ? null : doors.day < show.ends_on ? "today" : "over", has: next.has, hasTaste: likes, called: called.length, left: doors?.left ?? null, lots: lotsHere, registered: Boolean(registration), night: nightLine(show, user?.id ?? null), copies: user && lastLook(user.id, show.id), selling: user && sellNote(user.id, show.id), hunt: user && phase !== "past" ? huntNote(user.id, show.id) : null, away: user ? countAway(user.id, show) : 0, floor: next.floor, guest: !user }) : [];
+  if (next && isOrganizer) ways.push(...organizerWays(base, phase, next.floor));
+  const inviting = next !== null && isOrganizer && phase !== "past" && needsVendors(next.floor.hall);
+  /** The short form takes a visitor without an account through both. */
+  const setUp = `/my-shows/${show.slug}${user ? "" : "/quick"}`;
+  const standing = standingLine(show.table_count ? hallOf(show).joined : 0, show.table_count ?? 0, show.vendor_count, show.card_count, phase);
 
   // The vendors with something for this person come first in the list, which is long at a big show.
   const walkTo = next?.has.stops ?? [];
@@ -280,8 +285,8 @@ export default async function ShowPage({ params, searchParams }: Props) {
             {searching ? <Link href={base} className="underline-offset-4 hover:underline">{show.name}</Link> : show.name}
           </h1>
           {place && <p className="mt-2 text-lg text-on-felt">{place}</p>}
-          <p className="type-number mt-1 text-lg text-on-felt-muted">
-            {plural(show.vendor_count, "vendor")} · {plural(show.card_count, "card")}
+          <p className="type-number mt-1 text-lg text-on-felt-muted" data-standing>
+            {standing}
           </p>
           {/* On a phone these words make room for the search, and stand in "Everything at this show". */}
           {!searching && (
@@ -309,6 +314,13 @@ export default async function ShowPage({ params, searchParams }: Props) {
       </section>
 
       <div className="page">
+        {inviting && (
+          <section id="invite" aria-labelledby="invite-title" className="mb-10 max-w-2xl scroll-mt-20">
+            <h2 id="invite-title" className="type-title mb-1 text-xl md:text-2xl">{vendors.length ? "Bring the next vendor" : "Invite your vendors"}</h2>
+            <p className="mb-4 text-muted">Send this to whoever has a table. The link asks for their booth number, and then for their cards.</p>
+            <InviteVendors show={show} />
+          </section>
+        )}
         {searching ? (
           <section aria-labelledby="results-title" id="cards-title">
             <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
@@ -358,12 +370,12 @@ export default async function ShowPage({ params, searchParams }: Props) {
               {knock}
             </div>
           </section>
-        ) : vendors.length === 0 ? (
+        ) : vendors.length === 0 ? !inviting && (
           <EmptyState
-            title={phase === "past" ? "No vendors posted a case for this show" : isOrganizer ? "Invite your vendors" : "No vendors have signed up yet"}
-            action={phase !== "past" && (isOrganizer ? <InviteVendors show={show} /> : <Button href={`/my-shows/${show.slug}`}>Set up your case</Button>)}
+            title={phase === "past" ? "No vendors posted a case for this show" : "No vendors have signed up yet"}
+            action={phase !== "past" && <Button href={setUp}>Set up your case</Button>}
           >
-            {phase === "past" ? "There’s nothing to browse here." : isOrganizer ? "Nobody has signed up yet. Send them the link: it asks for their booth number, and then they post their cards here." : "Have a table here? Be the first to post your case. Visitors will see it on this page."}
+            {phase === "past" ? "There’s nothing to browse here." : "Have a table here? Be the first to post your case. Visitors will see it on this page."}
           </EmptyState>
         ) : (
           <>
@@ -395,7 +407,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
 
         {/* Somebody with a case here has it in "Everything at this show". */}
         {phase !== "past" && !registration && !searching && vendors.length > 0 && (
-          <p className="mt-10 flex flex-wrap items-center gap-x-2">Have a table at this show? <Link href={`/my-shows/${show.slug}`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">Set up your case</Link></p>
+          <p className="mt-10 flex flex-wrap items-center gap-x-2">Have a table at this show? <Link href={setUp} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">Set up your case</Link></p>
         )}
         {!isOrganizer && <Report kind="show" id={show.id} label="Report this show" signInFrom={user ? undefined : base} reported={user ? myOpenReports(user.id, "show").has(show.id) : false} className="mt-4" />}
       </div>

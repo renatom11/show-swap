@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import type { ReactNode } from "react";
 import { cx } from "@/components/cx";
+import Link from "@/components/Link";
 import { ROUTES } from "@/components/routes";
 import { FullFace } from "@/components/signs/Sign";
 import { Button } from "@/components/ui";
@@ -72,7 +73,7 @@ export default async function Home({ searchParams }: Props) {
     <>
       <section className="felt overflow-hidden">
         <div className="page-x pt-6 pb-6 md:py-12">
-          <AskTheHall scene={scene} q={q} first={q ? ask(scene, q) : undefined} booth={one(sp.at)}>
+          <AskTheHall scene={scene} q={q} first={q ? ask(scene, q) : undefined} booth={one(sp.at)} coming={shows.length > 0}>
             <h1 className="type-display text-[2.1rem] md:text-[2.4rem] lg:text-[2.9rem]">“Do you have this card?”</h1>
             <p className="mt-2.5 text-[1.0625rem] leading-snug text-pretty text-on-felt md:mt-4 md:text-xl">
               Ask a whole card show at once, even for what is behind the case. Then go over and talk.
@@ -83,6 +84,7 @@ export default async function Home({ searchParams }: Props) {
       {isDemoSite() && <DemoDoors slug={scene.show?.slug ?? null} user={user} />}
 
       {shows.length > 0 && <div className="page pb-4! md:pb-6!"><ShowList title="Shows on ShowSwap" shows={shows} /></div>}
+      {!shows.length && <p className="page pb-0!">No show is coming up on ShowSwap right now, so the hall above is only an example. Do you run one? <Link href={to(ROUTES.newShow)} prefetch={false} className="font-bold underline decoration-2 underline-offset-4">List your show</Link></p>}
 
       <div className="page pt-6! md:pt-10!">
         <Person

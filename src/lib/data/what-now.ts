@@ -18,7 +18,10 @@ import { doorsNow, getShowHours, opensOn, type Doors } from "./hours";
 import { holesHere } from "./set-room";
 import { listShows } from "./shows";
 import { closedTo } from "./standing";
+import { floorOf } from "./knock";
 import { canWarmUp } from "./taste";
+import type { Hall } from "@/lib/tables/hall";
+import { knownSmall, needsVendors, type Floor } from "@/lib/tables/needs";
 import { countTrail } from "./trail";
 import { tx } from "./util";
 import { wantMatcher, type MatchableCard } from "./want-match";
@@ -57,6 +60,8 @@ export interface WhatNow {
     /** Where their day is, as a picture, once its doors have closed. "" when there is none. */
     day: string;
   };
+  /** What lies on the tables (src/lib/tables/needs.ts). */
+  floor: Floor;
 }
 export interface WhatNowInput {
   /** They have said yes or no in the warm-up. */
@@ -250,8 +255,9 @@ function forVendor(userId: number, show: Show, at: string): Fact[] {
   return out;
 }
 
-function forOrganizer(show: Show, hasMap: boolean): Fact[] {
+function forOrganizer(show: Show, hasMap: boolean, hall: Hall, phase: Moment["phase"]): Fact[] {
   const out: Fact[] = [{ kind: "sign" }];
+  if (phase === "upcoming" && needsVendors(hall)) out.push({ kind: "invite", ...hall });
   if (!hasMap) out.push({ kind: "map" });
   if (getShowHours(show).every((h) => h.opens === null && h.closes === null)) out.push({ kind: "hours" });
   return out;
@@ -290,7 +296,8 @@ export function whatNow(show: Show, userId: number | null, input: WhatNowInput =
   const passed = userId === null ? [] : (getDb().prepare("SELECT key, level, passed_at FROM what_now_passed WHERE user_id = ? AND show_id = ? AND passed_at > ?")
     .all(userId, show.id, new Date(now - PASS_MINUTES * 60_000).toISOString()) as { key: string; level: number; passed_at: string }[])
     .map((p) => ({ key: p.key, level: p.level, ago: Math.max(0, (now - Date.parse(p.passed_at)) / 60_000) }));
-  const done = (facts: readonly Fact[]): WhatNow => ({ ...rank(facts, moment, passed), has });
+  const floor = floorOf(show, at);
+  const done = (facts: readonly Fact[]): WhatNow => ({ ...rank(facts, moment, passed), has, floor });
 
   if (phase === "past" || userId === null) has.map = getDb().prepare("SELECT 1 FROM show_maps WHERE show_id = ?").get(show.id) !== undefined;
   const today = phase === "live" ? showToday(show.timezone, at) : "";
@@ -300,7 +307,8 @@ export function whatNow(show: Show, userId: number | null, input: WhatNowInput =
   if (past) has.day = `?${past.side === "table" ? "side=table&" : ""}day=${past.day || "all"}`;
   const look: Fact[] = past ? [{ kind: "day", ...past, when: phase === "past" ? "" : past.day === today ? "today" : new Date(`${past.day}T00:00:00Z`).toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" }) }] : [];
   if (phase === "past") return done([...afterwards(userId, show, at, has.exhibits), ...look]);
-  has.canWarmUp = canWarmUp(show, at);
+  // "We will find your booths" is no help where there are three.
+  has.canWarmUp = !knownSmall(floor.hall) && canWarmUp(show, at);
   const start: Fact[] = input.hasTaste ? [{ kind: "taste" }] : has.canWarmUp ? [{ kind: "warmup", signedIn: userId !== null }] : [];
   // One line for somebody we know nothing about. With no cards to show them yet there is only the search box above it.
   if (userId === null) return done(start);
@@ -324,7 +332,7 @@ export function whatNow(show: Show, userId: number | null, input: WhatNowInput =
   has.splits = facts.filter((f) => f.kind === "split").length;
   facts.push(...eyes(userId, show, now, place).filter((f) => f.kind === "seen" || open));
   facts.push(...forVendor(userId, show, new Date(now).toISOString()));
-  if (show.organizer_id === userId) facts.push(...forOrganizer(show, has.map));
+  if (show.organizer_id === userId) facts.push(...forOrganizer(show, has.map, floor.hall, phase));
   if (!closed) facts.push(...brought(userId, show, phase === "live", place));
   if (phase === "live" && !closed) {
     facts.push(...fromWalk(walk, open, now, place, news));

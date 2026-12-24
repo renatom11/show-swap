@@ -9,6 +9,19 @@ export const cardsShown = (n: number, partial: unknown): string => `${num(n)} ${
 /** `joined`: tables with at least one card in their case. `tables`: in the hall, 0 when nobody said. */
 export interface Hall { joined: number; tables: number }
 type Phase = "upcoming" | "live" | "past";
+/** "3 vendors · 197 cards", and never a zero. */
+export function countsLine(vendors: number, cards: number, past = false): string {
+  if (!vendors) return past ? "No table listed its cards" : "No table has listed its cards yet";
+  const n = `${num(vendors)} ${vendors === 1 ? "vendor" : "vendors"}`;
+  return cards ? `${n} · ${num(cards)} ${cards === 1 ? "card" : "cards"}` : `${n}, no cards ${past ? "listed" : "yet"}`;
+}
+/** Under the name of a show. Where most of the hall is missing, and its organizer has said how large it is, it says so. `tables`: that number, 0 when not said. */
+export function standingLine(joined: number, tables: number, vendors: number, cards: number, phase: Phase): string {
+  const past = phase === "past";
+  if (!tables || joined * 2 >= tables) return countsLine(vendors, cards, past);
+  if (!joined) return `None of about ${num(tables)} tables ${past ? "had" : "has"} cards on ShowSwap${past ? "" : " yet"}`;
+  return `${num(joined)} of about ${num(tables)} tables ${past ? (joined === 1 ? "was" : "were") : joined === 1 ? "is" : "are"} on ShowSwap${phase === "upcoming" ? " so far" : ""} · ${num(cards)} ${cards === 1 ? "card" : "cards"}`;
+}
 /** They have all joined, as far as anybody can tell. */
 export const isFull = (h: Hall) => h.tables > 0 && h.joined >= h.tables;
 

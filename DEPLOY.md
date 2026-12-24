@@ -111,6 +111,11 @@ npm run cf:deploy
 
 The database is kept, and new columns are added to it by themselves.
 
+## From the demo to a real site
+
+Change `SHOWSWAP_DEMO` **and** `SHOWSWAP_DATABASE` in `wrangler.jsonc`. With the flag alone the made-up shows
+and accounts stay, without the notice that says so. The steps are in the README under "Your first real show".
+
 ## The size of the Worker
 
 Cloudflare's free plan takes a Worker of at most 3 MB after compression (3,072

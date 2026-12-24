@@ -4,10 +4,11 @@ import Link from "@/components/Link";
 import { notFound } from "next/navigation";
 import { Button, EmptyState, PageHeader } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { getShowBySlug, hallDesk } from "@/lib/data";
+import { floorOf, getShowBySlug, hallDesk } from "@/lib/data";
 import { showPhase } from "@/lib/format";
 import { siteOrigin } from "@/lib/origin";
 import { hallText } from "@/lib/post/words";
+import { works } from "@/lib/tables/needs";
 import { HallMaker } from "./HallMaker";
 
 type Props = { params: Promise<{ slug: string }> };
@@ -31,6 +32,14 @@ export default async function HallPostPage({ params }: Props) {
         <EmptyState title={over ? "This show is over" : "Only the organizer makes this picture"} action={<Button href={base}>Back to the show</Button>}>
           {over ? "The picture is for the weeks before, while the hall fills up." : "Have a table at this show? A picture of your own case is under My table."}
         </EmptyState>
+      </div>
+    );
+  }
+  if (!works("post", floorOf(show))) {
+    return (
+      <div className="page-narrow">
+        <h1 className="sr-only">Post the hall of {show.name}</h1>
+        <EmptyState title="Nothing to show yet" action={<Button href={`${base}#invite`}>Invite vendors</Button>}>The picture shows your tables as they fill. It is ready once the first one has listed a card.</EmptyState>
       </div>
     );
   }

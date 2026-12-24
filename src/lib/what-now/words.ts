@@ -67,6 +67,8 @@ export type Fact =
   | { kind: "visitors"; people: number }
   | { kind: "case"; cards: number }
   // Organizers
+  /** Most of the hall is not here yet: tables with cards, and how many there are (0: not said). */
+  | { kind: "invite"; joined: number; tables: number }
   | { kind: "map" }
   | { kind: "hours" }
   | { kind: "sign" }
@@ -333,6 +335,13 @@ export function put(f: Fact, m: Moment): Said {
           : `Nothing is waiting for you. Your case has ${count(f.cards, "card")}: mark what sells as it goes.`,
         short: !f.cards ? "Your case is still empty" : m.phase === "upcoming" ? "Your packing list" : "Your case",
       };
+    case "invite": {
+      const here = f.joined ? cap(count(f.joined, "table")) : "No table", has = f.joined > 1 ? "have" : "has", of = f.tables ? ` of about ${f.tables.toLocaleString("en-US")}` : "";
+      return {
+        ...quiet, key: "org:invite", href: `${m.base}#invite`, loss: 0.75, care: 0.8, action: "Invite vendors",
+        text: `${f.joined && of ? `${f.joined.toLocaleString("en-US")}${of} tables ${has}` : `${here} ${has}`} cards here${f.joined ? " so far" : " yet"}. The message to ${f.joined ? "the next vendor" : "your vendors"} is written: you only send it.`, short: f.joined ? "Invite the next vendor" : "Invite your vendors",
+      };
+    }
     case "map":
       return { ...quiet, key: "org:map", href: `${m.base}/edit/map`, loss: 0.6, care: 0.7, action: "Lay out the map", text: "Your show has no floor map yet. With one, everybody gets a route to the right booth.", short: "Lay out the floor map for your show" };
     case "hours":

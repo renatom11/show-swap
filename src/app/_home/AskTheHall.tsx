@@ -28,10 +28,12 @@ interface Props {
   /** The server's answer to that. It knows every name from the start, and the phone does not. */
   first?: Asked;
   booth: string;
+  /** A show is on or to come. */
+  coming: boolean;
   children: ReactNode;
 }
 
-export function AskTheHall({ scene, q: asked, first, booth, children }: Props) {
+export function AskTheHall({ scene, q: asked, first, booth, coming, children }: Props) {
   const [q, setQ] = useState(asked || scene.picks[0]);
   const [open, setOpen] = useState(booth);
   const box = useRef<HTMLInputElement>(null);
@@ -157,7 +159,7 @@ export function AskTheHall({ scene, q: asked, first, booth, children }: Props) {
           <div className="on-surface flex h-[11.5rem] flex-col justify-center gap-2 rounded-xl bg-surface p-4">
             <p className="type-title text-lg wrap-anywhere line-clamp-2">{scene.complete && scene.show ? `Nobody has put “${q}” up at this show yet.` : `“${q}” is not in this picture.`}</p>
             <p className="text-sm text-muted">
-              {scene.show ? "Press Search to look through every case, and to hear about it if one turns up." : "This is an example. Press Search to look at the shows that are coming."}
+              {scene.show ? "Press Search to look through every case, and to hear about it if one turns up." : coming ? "This is an example. Press Search to look at the shows that are coming." : "This is an example hall. No show is coming up on ShowSwap right now."}
             </p>
           </div>
         )}

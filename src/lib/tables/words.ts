@@ -21,10 +21,14 @@ export const people = (n: number): string => {
   const w = n > 12 ? num(n) : (COUNT[n - 11] ?? cardinal(n));
   return `${w[0].toUpperCase()}${w.slice(1)} people`;
 };
-/** The one true sentence for somebody behind a table. Without enough people it has no number in it. */
-export function knockLine(u: Unanswered | null, phase: "upcoming" | "live"): string {
+/** The one true sentence for somebody behind a table. Without enough people it has no number in it. `card`: the card itself, where the reader may know it. */
+export function knockLine(u: (Unanswered & { card?: string }) | null, phase: "upcoming" | "live"): string {
   if (!u || u.people < 3) return "Visitors look up a card on ShowSwap and walk to the table that has it.";
-  const what = kindCards(u.kind);
+  const what = u.card ? `“${u.card}”` : kindCards(u.kind);
   if (phase === "upcoming") return `${people(u.people)} looked for ${what} at this show already, and no table on ShowSwap has listed what they want.`;
   return `${people(u.today || u.people)} looked for ${what} at this show${u.today ? " today" : ""}, and no table on ShowSwap has what they want.`;
 }
+
+/** What an organizer sends to a vendor who is not here yet. `when`: "Jan 9, 2027". */
+export const inviteText = (p: { show: string; when: string; most: (Unanswered & { card?: string }) | null; phase: "upcoming" | "live"; url: string }): string =>
+  `Do you have a table at ${p.show}, ${p.when}? ${knockLine(p.most, p.phase)} List ten cards in three minutes, and people find your booth: ${p.url}`;

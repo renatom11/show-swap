@@ -50,6 +50,31 @@ with `SHOWSWAP_DEMO=1` and a `DEMO_PASSWORD` other than `showswap`; the accounts
 - Somebody signed in with another account is told on the sign-in page that this signs them out of it, and gives the demo password first
 - "Use a sample file" on the import page is on the demo only. The sample can be read, not saved
 
+### Your first real show
+
+Without `SHOWSWAP_DEMO=1` nothing is seeded: the first start makes an empty database, and the pages say that no show is coming up yet.
+
+**Turning the flag off is not enough on a site that ran the demo.** The made-up shows, vendors, cards and accounts stay in its database and look
+real: the "Demo data" notice goes, search engines are let in, the dates of the shows stop moving, and whoever knows the last demo password can
+still sign in to those accounts. So start a second, empty database. In `wrangler.jsonc`, change both:
+
+```jsonc
+"SHOWSWAP_DEMO": "0",
+"SHOWSWAP_DATABASE": "live-1"   // any name not used before
+```
+
+1. `npm run cf:deploy`. Nothing is deleted by this: the old database keeps the demo and everything visitors added, out of reach until the old name
+   is put back. Nothing of it moves over either, so your own account has to be made again. `DEMO_PASSWORD` is no longer read. Do not change the
+   name again after this, or the site starts empty once more.
+2. Set `SHOWSWAP_OWNERS`, sign up with that email and type the key at `/desk/key` ([DEPLOY.md](DEPLOY.md), "Become the owner").
+3. Send the organizer to `/shows/new`. Name and first day are enough. Ask for the number of tables too: with it every page says "3 of about 30
+   tables are on ShowSwap so far".
+4. What the organizer hands out that evening is on their show page, under "Invite your vendors": a message to copy, with a link to the short way in,
+   and the same as printed slips. Once three people have looked for something that no table has, the message says so with the number.
+5. Before the show: the sign for the entrance, and the picture to post once the first table has cards.
+
+`src/app/first-show.test.ts` walks this from the empty site to the day after.
+
 ## Layout
 
 - `src/lib/db` SQLite schema and connection (`SHOWSWAP_DB` overrides the file path)
@@ -250,13 +275,21 @@ For the first shows, where a few tables of many are on ShowSwap (`src/lib/tables
 - **The knock** (`/shows/<slug>/knock`): one quiet line under a search with at most two results. The visitor shows the page to a table. One
   sentence about a kind of card, from three people up, and a QR code. It takes nothing from the visitor's search. **Slips for tables**
   (`/shows/<slug>/slips`) are the same for the organizer, six to a sheet. No table that has not joined is stored or listed anywhere.
-- **The short way in** (`/my-shows/<slug>/quick`): booth, name, email, password, then cards by typing, the keyboard's microphone, a slab's code
+- **The short way in** (`/my-shows/<slug>/quick`), where every invitation leads: booth, name, email, password, then cards by typing, the keyboard's microphone, a slab's code
   or a tap on what people here looked for in vain. A line waits on the phone (`src/components/quick`) until the server has it, and is sent as it
   is now, never as a step, so sending twice makes one card. `quick_tables` remembers which line became which card.
+  An empty table also links to the import, for whoever has a file.
 - **A booth that a table has is taken** for the short way, and on every form for accounts younger than three days. There is no proof who stands
   at a booth: the site owner takes a false table down from its report.
 - **`show_vendors.partial`**: the case lists only some of the cards. Set by the first quick card in an empty case, changed under "Booth
   details". Search, the vendor page, the map, alerts and the pocket show say so.
+
+- **A thin show offers less** (`src/lib/tables/needs.ts`): a page is in "Everything at this show" only when the cards and tables that are there give it
+  something to work with. My walk needs a table, Three-way trades two and a card to trade, Trade up also somebody who says what they look for, Hunt
+  together four tables. What somebody has something in already stays. `standingLine` says how much of the hall is here, and no page counts to zero.
+- **The invitation** (`InviteVendors`, `wantedHere`) stands on the organizer's show page until ten tables or half the hall are here, and is their first
+  "What now?". Its sentence is the one of the knock. Only here it may name the card itself, from three people up: the organizer reads those words under
+  "What people ask for" too, and sees the message before sending it. Visitors never see it.
 
 ## What this hall is missing
 

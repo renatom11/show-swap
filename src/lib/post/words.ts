@@ -59,6 +59,6 @@ export function postText(p: { line: string; booth: string; show: string; from: s
 export function hallText(p: { vendors: number; cards: number; show: string; place: string; from: string; to: string; live: boolean; url: string }): string {
   const n = (x: number, one: string, many: string) => `${x.toLocaleString("en-US")} ${x === 1 ? one : many}`;
   const days = daysText(p.from, p.to).replace(/\u00a0/g, " ");
-  const first = p.vendors ? `${n(p.vendors, "vendor", "vendors")}${p.cards ? ` and ${n(p.cards, "card", "cards")} you can look up` : ""} ${p.live ? "right now" : "so far"}.` : "The first tables are still free.";
-  return `${first}\n${p.show}, ${p.live ? "on now" : days}${p.place ? `, ${p.place}` : ""}.\n${p.live ? "Is your card in the room?" : "Is your card coming?"} ${p.url}`;
+  const first = p.vendors ? `${n(p.vendors, "vendor", "vendors")}${p.cards ? ` and ${n(p.cards, "card", "cards")} you can look up` : ""} ${p.live ? "right now" : "so far"}.\n` : "";
+  return `${first}${p.show}, ${p.live ? "on now" : days}${p.place ? `, ${p.place}` : ""}.\n${p.live ? "Is your card in the room?" : "Is your card coming?"} ${p.url}`;
 }

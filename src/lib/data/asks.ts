@@ -486,6 +486,15 @@ export function unansweredKinds(show: Show, at: Clock = new Date()): Unanswered[
 }
 
 /**
+ * What the most people looked for here and no table has, for the invitation the organizer sends (./knock). The kind of card, or else the card
+ * itself, which the organizer reads under "What people ask for" as well and sees in the message before it goes out. Null below MIN_ASKERS people.
+ */
+export function mostUnanswered(show: Show, at: Clock = new Date()): (Unanswered & { card?: string }) | null {
+  const [kind] = unansweredKinds(show, at), [card] = shared(unanswered(show, at));
+  return card && card.askers.size > (kind?.people ?? 0) ? { kind: "", card: card.label, people: card.askers.size, today: card.today.size >= MIN_ASKERS ? card.today.size : 0 } : kind ?? null;
+}
+
+/**
  * Each of those questions with who asked it, as visit hashes: for ./hall-gaps, which counts them by kind. For the data layer only. After the
  * show a card that was sold was there all the same, and whoever found it at the time did not miss it. `readerId`: what they noted at their own table is left out.
  */

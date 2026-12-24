@@ -1,7 +1,8 @@
 import Link from "@/components/Link";
 import type { ReactNode } from "react";
 import { cx } from "@/components/cx";
-import { dateParts, formatDateRange, plural, type ShowPhase } from "@/components/format";
+import { countsLine } from "@/lib/tables/hall";
+import { dateParts, formatDateRange, type ShowPhase } from "@/components/format";
 import type { Show } from "@/lib/types";
 
 export interface PhasePillProps {
@@ -36,10 +37,7 @@ export interface ShowCardProps {
 export function ShowCard({ show, phase, vendor_count, card_count, href, children, className }: ShowCardProps) {
   const start = dateParts(show.starts_on);
   const place = [show.venue, [show.city, show.region].filter(Boolean).join(", ")].filter(Boolean).join(" · ");
-  const counts = [
-    vendor_count !== undefined && plural(vendor_count, "vendor"),
-    card_count !== undefined && plural(card_count, "card"),
-  ].filter(Boolean).join(" · ");
+  const counts = vendor_count !== undefined && countsLine(vendor_count, card_count ?? 0, phase === "past");
   return (
     <article
       className={cx(

@@ -117,18 +117,23 @@ export default async function SearchPage({ searchParams }: Props) {
       )}
 
       {q && results.length === 0 && (
-        <EmptyState className="mt-6" title={`No one has listed “${about}” at an upcoming show`} action={
+        <EmptyState className="mt-6" title={shows.length ? `No one has listed “${about}” at an upcoming show` : "No show is coming up on ShowSwap right now"} action={
             <>
               <TellMe q={q} user={user} showId={null} here={`${ROUTES.search}?q=${encodeURIComponent(q)}`} />
-              <Button href={ROUTES.shows} variant="secondary">Browse shows</Button>
+              {shows.length > 0 && <Button href={ROUTES.shows} variant="secondary">Browse shows</Button>}
             </>
           }>
-          {meant && <>You typed “{typed}”. </>}Try fewer words, or just the name.
+          {meant && <>You typed “{typed}”. </>}{shows.length ? "Try fewer words, or just the name." : `So there is no table to look through yet. We can tell you when a vendor lists “${about}”.`}
         </EmptyState>
       )}
       {seen && <SightingNote sighting={seen} wantId={want?.id ?? null} q={q} canAsk={Boolean(user)} className="mt-4 rounded-xl border border-line bg-surface p-4" />}
 
-      {!q && (
+      {!q && !shows.length && (
+        <p className="mt-4 max-w-2xl text-muted">
+          No show is coming up on ShowSwap right now, so there is no table to look through. Run one? <Link href={ROUTES.newShow} className="font-bold text-ink underline underline-offset-4">List your show</Link>
+        </p>
+      )}
+      {!q && shows.length > 0 && (
         <p className="mt-4 max-w-2xl text-muted">
           Try a name, a set or a grade, like <Link href={`${ROUTES.search}?q=charizard`} className="font-bold text-ink underline underline-offset-4">charizard</Link> or{" "}
           <Link href={`${ROUTES.search}?q=prizm+psa+10`} className="font-bold text-ink underline underline-offset-4">prizm psa 10</Link>. Each result shows the show, the vendor and the booth.

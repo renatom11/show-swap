@@ -41,7 +41,8 @@ export default async function QuickPage({ params }: RouteProps<"slug">) {
       <div className="page-narrow">
         <p className="text-sm"><Link href={`/shows/${show.slug}`} className={LINK}>{show.name}</Link></p>
         <h1 className="type-display text-2xl md:text-4xl">Your table in three minutes</h1>
-        <p className="mt-2 mb-5 md:text-lg">Your booth number, then ten of your cards. {phase === "live" ? "Visitors here find you" : "Visitors can find you"} after the first one.</p>
+        <p className="mt-2 mb-2 md:text-lg">Your booth number, then ten of your cards. {phase === "live" ? "Visitors here find you" : "Visitors can find you"} after the first one. Leave the number out if you do not have it yet.</p>
+        <p className="mb-5 text-muted">Your cards are in an app or a spreadsheet? You can bring the file in after this step.</p>
         <StartForm slug={show.slug} signedIn={Boolean(user)} minPassword={MIN_PASSWORD_LENGTH} />
         {!user && <p className="mt-4 text-center">Have an account? <Link href={`${ROUTES.signIn}?next=${encodeURIComponent(here)}`} className={LINK}>Sign in</Link></p>}
       </div>

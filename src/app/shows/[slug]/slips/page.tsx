@@ -72,7 +72,7 @@ export default async function SlipsPage({ params, searchParams }: Props) {
           <div className="no-print mb-6 space-y-4">
             {isLocalHost(new URL(url).host) && <Notice>This code points to an address that only works on this computer. Print it from the site’s public address.</Notice>}
             <p>
-              {hall.tables > hall.joined ? `${hall.joined.toLocaleString("en-US")} of about ${hall.tables.toLocaleString("en-US")} tables have cards on ShowSwap. ` : ""}
+              {hall.tables > hall.joined ? `${hall.joined ? hall.joined.toLocaleString("en-US") : "None"} of about ${hall.tables.toLocaleString("en-US")} tables ${hall.joined > 1 ? "have" : "has"} cards on ShowSwap. ` : ""}
               {kinds.length ? "Each line is a kind of card that people asked for here in vain, and how many people." : `Once ${MIN_ASKERS} people have asked for a kind of card that no table has, it stands here with the number.`}
             </p>
             {!show.table_count && <p><Link href={`${base}/edit`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">Say how many tables the hall has</Link></p>}

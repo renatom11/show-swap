@@ -57,8 +57,10 @@ function Shows({ shows, today, mine }: Omit<ShowListProps, "title">) {
 export default async function ShowsPage({ searchParams }: Props) {
   const q = one((await searchParams).q).trim().slice(0, 100);
   const today = nowIso();
-  const current = listShows({ upcoming: true, today }).filter((s) => !q || matches(s, q));
-  const past = listShows({ upcoming: false, today }).filter((s) => !q || matches(s, q));
+  const coming = listShows({ upcoming: true, today }), over = listShows({ upcoming: false, today });
+  const current = coming.filter((s) => !q || matches(s, q)), past = over.filter((s) => !q || matches(s, q));
+  /** The site has no show at all: nothing to look through. */
+  const empty = !coming.length && !over.length;
   // For a visitor who is not signed in the page ends here: nothing below asks the database anything.
   const user = await getCurrentUser();
   const mine = user && current.length ? { worth: worthOf(user.id, today), vending: new Set(listMyShows(user.id).map((s) => s.id)) } : null;
@@ -73,9 +75,9 @@ export default async function ShowsPage({ searchParams }: Props) {
       <PageHeader
         title="Card shows"
         subtitle="Pick a show to see who has a table and search every case."
-        actions={<Button href={ROUTES.newShow} variant="secondary">List your show</Button>}
+        actions={!empty && <Button href={ROUTES.newShow} variant="secondary">List your show</Button>}
       />
-      <SearchForm action={ROUTES.shows} label="Find a show" hideLabel placeholder="Show, city or venue" defaultValue={q} className="max-w-xl" />
+      {!empty && <SearchForm action={ROUTES.shows} label="Find a show" hideLabel placeholder="Show, city or venue" defaultValue={q} className="max-w-xl" />}
       {q && !none && (
         <p className="mt-3">
           Shows matching <b>“{q}”</b>.{" "}
@@ -85,15 +87,15 @@ export default async function ShowsPage({ searchParams }: Props) {
       {none ? (
         <EmptyState
           className="mt-6"
-          title={q ? `No shows match “${q}”` : "No shows are listed yet"}
+          title={empty ? "No shows are listed yet" : `No shows match “${q}”`}
           action={
             <>
-              {q && <Button href={ROUTES.shows}>See all shows</Button>}
-              <Button href={ROUTES.newShow} variant={q ? "secondary" : "primary"}>List your show</Button>
+              {!empty && <Button href={ROUTES.shows}>See all shows</Button>}
+              <Button href={ROUTES.newShow} variant={empty ? "primary" : "secondary"}>List your show</Button>
             </>
           }
         >
-          {q ? "Try the city or the venue, or a shorter name." : "Run a show? List it and your vendors can start posting their cases."}
+          {empty ? "Run a show? List it and your vendors can start posting their cases." : "Try the city or the venue, or a shorter name."}
         </EmptyState>
       ) : (
         <>
