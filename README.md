@@ -63,7 +63,7 @@ To put a shareable demo on Cloudflare, see [DEPLOY.md](DEPLOY.md).
 ## Words on the screen
 
 - A `reservation` in the code is a **hold** everywhere a person reads it. `off_site` is "Not at the show" for visitors and "Home" on a vendor's buttons
-- One word for one thing: **My table** (`/my-shows`, everything about having a table), **My case** (`/my-shows/<slug>`), **My walk**, **Sell my cards**, **Trade up**, **Two binders** (`binders`, two people at one table; never a "session" or a "match"), **New on the tables** (`new`; a card is "put out", never "fresh" or "just dropped"), **Put it out** (one tap from a finished deal into one's own case), **Before the doors** (`before`, a vendor's round of other tables), **Your table in three minutes** (`quick`, the short way to a case), **Slips for tables** (`slips`), **What this hall is missing** (`edit/missing`; an organizer "invites" a vendor, who says "Sign me up" or "No thanks"), **Cards you may like** (`warm-up`), **Cards just to see** (stamps, `trail`), **Kids’ hunt** (`kids`), **Share a lot**, **Three-way trades** (`loops`), **Hunt together** (`together`; the people in it are "friends", never a "team" or a "party"), **The ones that got away** (`got-away`; a card there is "not marked sold", never "still there"), **missing cards** (never "holes"), **What visitors see**, **What people ask for**, **What I buy**. People at a show are visitors and vendors; nobody is "vending" or an "attendee"
+- One word for one thing: **My table** (`/my-shows`, everything about having a table), **My case** (`/my-shows/<slug>`), **My walk**, **Sell my cards**, **Found a box of cards?** (`sell/box`; the vendor is "the table", and no word a newcomer would not know), **Trade up**, **Two binders** (`binders`, two people at one table; never a "session" or a "match"), **New on the tables** (`new`; a card is "put out", never "fresh" or "just dropped"), **Put it out** (one tap from a finished deal into one's own case), **Before the doors** (`before`, a vendor's round of other tables), **Your table in three minutes** (`quick`, the short way to a case), **Slips for tables** (`slips`), **What this hall is missing** (`edit/missing`; an organizer "invites" a vendor, who says "Sign me up" or "No thanks"), **Cards you may like** (`warm-up`), **Cards just to see** (stamps, `trail`), **Kids’ hunt** (`kids`), **Share a lot**, **Three-way trades** (`loops`), **Hunt together** (`together`; the people in it are "friends", never a "team" or a "party"), **The ones that got away** (`got-away`; a card there is "not marked sold", never "still there"), **missing cards** (never "holes"), **What visitors see**, **What people ask for**, **What I buy**. People at a show are visitors and vendors; nobody is "vending" or an "attendee"
 - Everything that is not the next step is in one folded list per page (`src/components/WayList.tsx`), grouped by what people want to do: "Find cards", "Sell or trade mine", "Around the hall", "At my table". Never by feature
 - A red mark is for something waiting: hold requests on "My table", unread messages on "Inbox", a plain dot on the bell. Numbers elsewhere are said in words or in grey
 - Links use `src/components/Link.tsx`, not `next/link`: it does not fetch ahead, which on pages drawn per person costs a request per row and saves nothing
@@ -684,7 +684,28 @@ reads a card or a line, `match.ts` chooses the tables, at most six, `plan.ts` is
 - Sold cards leave My cards, and undo brings them back whole. A card with a history (a case, a trade, a passport) stays with quantity 0.
 - The round works without signal: `src/components/sell/useSell.ts` keeps it in localStorage for that account and sends taps to
   `/api/sell/<slug>`. It goes at sign-out. The service worker and the saved copy of the show never have it.
-- What cases are made of is remembered for ten minutes (`casesAt`): reading it takes three rows for each card at the show.
+- What cases are made of is remembered for ten minutes (`casesAt`), and kept for each case until its cards change (`profileOf`).
+
+### I found a box
+
+`/shows/<slug>/sell/box`, the easy door into "Sell my cards" for somebody with a box from an attic, no account and no word for any of it.
+Five or six questions, one on a screen, then up to three tables in walking order, why each, a sentence to say there, and a page to turn
+round to the vendor. The way in is the "Sell my cards" line and the top of its page. Somebody with a list there does not see it.
+
+- `src/lib/found/box.ts` turns answers into what `src/lib/sell/match.ts` matches, and `words.ts` has every word. `found.test.ts` goes through
+  all combinations of answers and refuses words about money and words of the trade. Add an answer there, and it is read too.
+- **Nothing is stored or sent.** `foundHall` (`src/lib/data/found.ts`) sends the same public facts to everybody: what tables say they buy and
+  how many cards of which kind they show. The phone does the rest, so it goes on without signal once it is open. The answers are
+  behind the `#` of the address, which browsers keep to themselves. No count is kept, and no vendor is told.
+- **No table can be bought or favoured.** Fits are counted in steps of a quarter, and between equals a number decides that the phone drew with
+  the first answer (`lotOf`). The order on the page is the walk from the entrance.
+- Left out: tables that say "not today", that say they buy other things, that take only hard cases when there are none, and those that are taken
+  down, paused or blocked. Before the doors open it says when to come, and sends nobody in.
+- A table that has not said what it buys is only there for its cards, and the page says so.
+- What it says about cards, to be checked by somebody who knows them when it is changed: English Pokémon and Magic cards have the name of the game on
+  the back. Their year is at the bottom edge of the front, the last one counts, and the oldest Magic cards may have none. Sports cards have
+  it on the back near the bottom, if at all; with a list of seasons, the card is usually from the year after the last one. Yu-Gi-Oh! cards print 1996 whatever
+  their age, so nobody is asked. Graded cards are in a closed hard case with the label inside, often with 1 to 10. Cleaning and pressing can harm a card.
 
 ## Importing
 

@@ -86,9 +86,10 @@ export function weightOf(t: Thing): number {
   return (t.key.startsWith("l") ? 2.5 : 1) * (t.bulk ? (t.key.startsWith("l") ? 0.8 : 0.3) : value) * (1 + 0.2 * Math.log2(t.count));
 }
 
-export function chooseTables(things: readonly Thing[], dealers: readonly Dealer[], most = MAX_STOPS): Choice {
+/** `fit`: how well a table and a thing go together, for a caller that counts in coarser steps (src/lib/found). */
+export function chooseTables(things: readonly Thing[], dealers: readonly Dealer[], most = MAX_STOPS, fit: typeof fitOf = fitOf): Choice {
   const open = dealers.filter((d) => !d.full);
-  const fits = new Map(open.map((d) => [d.id, things.map((t) => fitOf(d, t))]));
+  const fits = new Map(open.map((d) => [d.id, things.map((t) => fit(d, t))]));
   const w = things.map(weightOf), best = things.map(() => 0);
   const f = (id: number, i: number) => fits.get(id)![i]?.f ?? 0;
   const gain = (id: number) => things.reduce((sum, _, i) => sum + w[i] * Math.max(0, f(id, i) - best[i]), 0);
@@ -135,7 +136,7 @@ export function chooseTables(things: readonly Thing[], dealers: readonly Dealer[
     }
     const other = open.map((d) => d.id).filter((id) => f(id, i) > 0).sort((a, b) => f(b, i) - f(a, i))[0];
     if (other !== undefined) loose.push({ key, id: other });
-    else none.push({ key, full: dealers.find((d) => d.full && fitOf(d, things[i]))?.id ?? null });
+    else none.push({ key, full: dealers.find((d) => d.full && fit(d, things[i]))?.id ?? null });
   }
   return {
     stops: [...stops.values()].map(({ own, ...s }) => {

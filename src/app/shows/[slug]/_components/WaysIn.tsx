@@ -53,7 +53,7 @@ export function waysIn({ base, slug, phase, closed, has, hasTaste, called, left,
   if (copies) ways.push({ group: "find", title: "The best copy", note: `You have looked at ${plural(copies.count, "copy", "copies")}`, href: `${base}/cards/${copies.id}/copies`, icon: CardsIcon });
   if (away) ways.push({ group: "find", title: "The ones that got away", note: `${plural(away, "card")} you came close to`, href: `${base}/got-away`, icon: CardsIcon, mine: true });
   // ---- Sell or trade mine ----
-  if (open) ways.push({ group: "trade", title: "Sell my cards", note: selling ? `The tables for the ${plural(selling, "entry", "entries")} on your list` : "Which tables here buy what you brought", href: `${base}/sell`, icon: CartIcon, mine: Boolean(selling) });
+  if (open) ways.push({ group: "trade", title: "Sell my cards", note: selling ? `The tables for the ${plural(selling, "entry", "entries")} on your list` : "Know your cards, or found a box of them? The tables to go to", href: `${base}/sell`, icon: CartIcon, mine: Boolean(selling), outside: selling ? undefined : "Found a box of cards?" });
   if (open) ways.push({ group: "trade", title: "Three-way trades", note: has.loops ? answers(has.loops) : "Your card goes to one person, and theirs gets you yours", href: `${base}/loops`, icon: LoopIcon, mine: has.loops > 0 });
   if (open) ways.push({ group: "trade", title: "Trade up", note: "From your cards to the one you dream of, one trade at a time", href: `${base}/trade-up`, icon: TradeUpIcon });
   if (open && phase === "live") ways.push({ group: "trade", title: "Two binders", note: "Sitting with another collector? See what you could swap", href: `${base}/binders`, icon: BinderIcon });

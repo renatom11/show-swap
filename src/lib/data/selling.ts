@@ -25,7 +25,7 @@ import { minuteAt, standsAt } from "./walk";
 import { wantMatcher } from "./want-match";
 import { buyingAt } from "./buying";
 import { labels } from "@/lib/best/round";
-import { getDb, kept } from "@/lib/db";
+import { getDb, kept, keptWork } from "@/lib/db";
 import { showPhase, showToday, type Clock } from "@/lib/format";
 import { clockText, planRoute } from "@/lib/route";
 import { KINDS, WHEN_WORDS, buyingWords, kindLabel, kindsOf, saysMoney, thingOfCard, thingOfLine, type Thing } from "@/lib/sell/kinds";
@@ -168,31 +168,38 @@ export function sellNote(userId: number, showId: number): number | null {
 
 // ---------------------------------------------------------------- the round
 
-interface Group extends Record<string, unknown> { id: number; category: string; set_name: string; year: number | null; slab: number; jp: number; n: number }
-type Cases = Map<number, Pick<Dealer, "total" | "slabs" | "kinds" | "eras" | "sets">>;
-const profiles = new WeakMap<object, Map<number, { until: number; of: Cases }>>();
-const PROFILE_MS = 10 * 60_000;
-/**
- * What every case at a show is made of. Goes through all its cards, 12,000 rows at a big show, and a card sold anywhere would have it read
- * again. What somebody deals in does not change with one card, so a picture of up to ten minutes old will do.
- */
-function casesAt(showId: number): Cases {
-  const db = getDb(), had = profiles.get(db)?.get(showId);
-  if (had && Date.now() < had.until) return had.of;
-  const rows = kept<Group>(
-    `SELECT sv.id AS id, c.category AS category, c.set_name AS set_name, c.year AS year, c.grader <> '' AS slab, instr(lower(c.variant || ' ' || c.set_name || ' ' || c.name), 'japan') > 0 AS jp, COUNT(*) AS n
-     FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id JOIN cards c ON c.id = sc.card_id WHERE sv.show_id = ? AND sv.removed_at = '' AND c.intent <> 'pc' GROUP BY 1, 2, 3, 4, 5, 6`, showId,
-  );
-  const of = new Map<number, { total: number; slabs: number; kinds: Map<string, number>; eras: Map<string, number>; sets: Map<string, number> }>();
+interface Group { category: string; set_name: string; year: number | null; slab: number; jp: number; n: number }
+type Profile = Pick<Dealer, "total" | "slabs" | "kinds" | "eras" | "sets">;
+type Cases = Map<number, Profile>;
+/** One case, as it is stored: read again when a card comes in or goes out or is written over, and not for a hold or a sale. */
+const profileOf = (showVendorId: number) => keptWork(`profile ${showVendorId}`, [`print ${showVendorId}`], () => {
+  const rows = getDb().prepare(
+    `SELECT c.category AS category, c.set_name AS set_name, c.year AS year, c.grader <> '' AS slab, instr(lower(c.variant || ' ' || c.set_name || ' ' || c.name), 'japan') > 0 AS jp, COUNT(*) AS n
+     FROM show_cards sc JOIN cards c ON c.id = sc.card_id WHERE sc.show_vendor_id = ? AND c.intent <> 'pc' GROUP BY 1, 2, 3, 4, 5`,
+  ).all(showVendorId) as Group[];
+  const d = { total: 0, slabs: 0, kinds: new Map<string, number>(), eras: new Map<string, number>(), sets: new Map<string, number>() };
   const more = (m: Map<string, number>, k: string, n: number) => m.set(k, (m.get(k) ?? 0) + n);
   for (const r of rows) {
-    let d = of.get(r.id);
-    if (!d) of.set(r.id, (d = { total: 0, slabs: 0, kinds: new Map(), eras: new Map(), sets: new Map() }));
     d.total += r.n;
     if (r.slab) d.slabs += r.n;
     const k = kindsOf({ name: "", ...r }, r.jp === 1);
     for (const kind of k.kinds) { more(d.kinds, kind, r.n); if (k.era) more(d.eras, `${kind}/${k.era}`, r.n); }
     if (k.set) more(d.sets, k.set, r.n);
+  }
+  return { ...d, kinds: [...d.kinds], eras: [...d.eras], sets: [...d.sets] };
+}, { worth: 30 });
+const profiles = new WeakMap<object, Map<number, { until: number; of: Cases }>>();
+const PROFILE_MS = 10 * 60_000;
+/**
+ * What every case at a show is made of. What somebody deals in does not change with one card, so a picture of up to ten minutes old will do.
+ */
+function casesAt(showId: number): Cases {
+  const db = getDb(), had = profiles.get(db)?.get(showId);
+  if (had && Date.now() < had.until) return had.of;
+  const of: Cases = new Map();
+  for (const { id } of kept<{ id: number }>("SELECT sv.id AS id FROM show_vendors sv WHERE sv.show_id = ? AND sv.removed_at = '' ORDER BY sv.id", showId)) {
+    const p = profileOf(id);
+    if (p.total) of.set(id, { ...p, kinds: new Map(p.kinds), eras: new Map(p.eras), sets: new Map(p.sets) });
   }
   const shows = profiles.get(db) ?? new Map<number, { until: number; of: Cases }>();
   if (shows.size > 7) shows.clear();
@@ -217,7 +224,7 @@ export function wantedAt(show: Show, cards: readonly Card[]): Map<number, Set<st
   return out;
 }
 interface Place extends Record<string, unknown> { id: number; user_id: number; name: string; booth: string }
-function dealersAt(userId: number, show: Show, cards: readonly Card[], at: Clock): (Dealer & { userId: number })[] {
+export function dealersAt(userId: number, show: Show, cards: readonly Card[], at: Clock): (Dealer & { userId: number })[] {
   const places = kept<Place>("SELECT sv.id AS id, sv.user_id AS user_id, u.name AS name, sv.booth AS booth FROM show_vendors sv JOIN users u ON u.id = sv.user_id WHERE sv.show_id = ? AND sv.removed_at = '' ORDER BY sv.id", show.id);
   const cases = casesAt(show.id), says = buyingAt(show, at), wants = wantedAt(show, cards), closed = closedTo(userId);
   const empty = { total: 0, slabs: 0, kinds: new Map(), eras: new Map(), sets: new Map() };
@@ -225,6 +232,20 @@ function dealersAt(userId: number, show: Show, cards: readonly Card[], at: Clock
     const s = says.get(p.user_id);
     return { ...(cases.get(p.id) ?? empty), id: p.id, userId: p.user_id, name: p.name, booth: p.booth, says: s?.says ?? null, full: s?.full ?? false, wants: wants.get(p.id) };
   });
+}
+
+/** When a table buys, and what that means now. `late`: better at the end of a round. */
+export function timingAt(map: SellPlan["map"], crowd: SellPlan["crowd"], doors: ReturnType<typeof doorsNow>) {
+  return (d: Pick<Dealer, "says" | "booth">): { text: string; late: boolean } => {
+    const when = d.says?.when ?? "any";
+    if (when === "any") return { text: "", late: false };
+    if (when === "closing") {
+      const soon = doors?.left != null && doors.left <= 60;
+      return { text: soon ? `${WHEN_WORDS.closing}. That is now.` : doors?.closes != null ? `${WHEN_WORDS.closing}. Doors close at ${clockText(doors.closes)}.` : `${WHEN_WORDS.closing}. Go there later.`, late: !soon };
+    }
+    const around = map && crowd.length ? busyAt(map, d.booth, crowd) : 0;
+    return { text: around >= 2 ? `${WHEN_WORDS.quiet}. It is busy around there now, so this table comes last.` : crowd.length ? `${WHEN_WORDS.quiet}. It is not busy around there now.` : `${WHEN_WORDS.quiet}. If people are waiting, come back later.`, late: around >= 2 };
+  };
 }
 
 /** Everything the page and the phone need. Only ever for the person whose list it is. */
@@ -247,16 +268,7 @@ export function sellPlan(userId: number, showId: number, at: Clock = new Date())
   const away = live ? breaksAt(show, at) : new Map<number, never>();
   const last = l.been.map((id) => dealer.get(id)).filter((d) => d !== undefined).at(-1);
   const here = !live ? null : (last && map && labels(map, last.booth)[0]) || standsAt(userId, show, map, at);
-  const timing = (d: Dealer): { text: string; late: boolean } => {
-    const when = d.says?.when ?? "any";
-    if (when === "any") return { text: "", late: false };
-    if (when === "closing") {
-      const soon = doors?.left != null && doors.left <= 60;
-      return { text: soon ? `${WHEN_WORDS.closing}. That is now.` : doors?.closes != null ? `${WHEN_WORDS.closing}. Doors close at ${clockText(doors.closes)}.` : `${WHEN_WORDS.closing}. Go there later.`, late: !soon };
-    }
-    const around = map && crowd.length ? busyAt(map, d.booth, crowd) : 0;
-    return { text: around >= 2 ? `${WHEN_WORDS.quiet}. It is busy around there now, so this table comes last.` : crowd.length ? `${WHEN_WORDS.quiet}. It is not busy around there now.` : `${WHEN_WORDS.quiet}. If people are waiting, come back later.`, late: around >= 2 };
-  };
+  const timing = timingAt(map, crowd, doors);
   const times = new Map(choice.stops.map((s) => [s.id, timing(dealer.get(s.id)!)]));
   const route = map && choice.stops.length ? planRoute({
     map, here, now, last: choice.stops.filter((s) => times.get(s.id)!.late).map((s) => s.id),

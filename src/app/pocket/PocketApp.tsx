@@ -132,7 +132,7 @@ export function PocketApp() {
       <div className="page">
         <Logo className="text-xl" />
         <EmptyState className="mt-6 mb-8" title="No signal" action={<Button onClick={() => location.reload()}>Try again</Button>}>
-          {path ? "This show is not saved on this phone yet. Open it once with signal and it is." : "This page needs a connection. Anything you ticked on a packing list is still on this phone and is sent when you open the list with signal."}
+          {path ? "This show is not saved on this phone yet. Open it once with signal and it is." : /^\/shows\/[^/]+\/sell\/box$/.test(url.pathname) ? "Finding the tables for your box needs it once. Your answers are kept, so try again in a moment. There is no hurry, and nobody has to sell today." : "This page needs a connection. Anything you ticked on a packing list is still on this phone and is sent when you open the list with signal."}
         </EmptyState>
         <h2 className="type-title mb-3 text-xl">On this phone</h2>
         <SavedShows />

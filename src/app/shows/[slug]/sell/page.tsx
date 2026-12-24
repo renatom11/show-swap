@@ -43,6 +43,7 @@ export default async function SellPage({ params, searchParams }: Props) {
       {phase === "past" ? <EmptyState className="mt-6" title="This show is over" action={<Button href={ROUTES.shows}>Find the next one</Button>}>What you had with you is no longer kept.</EmptyState>
         : !user ? (
           <div className="max-w-2xl">
+            <Unknown here={here} />
             <Intro show={show} />
             <div className="mt-6 flex flex-wrap gap-3">
               <Button href={`${ROUTES.signIn}?next=${encodeURIComponent(here)}`} size="lg">Sign in to start</Button>
@@ -51,7 +52,7 @@ export default async function SellPage({ params, searchParams }: Props) {
           </div>
         ) : (
           <>
-            {!listed && <Intro show={show} />}
+            {!listed && <><Unknown here={here} /><Intro show={show} /></>}
             {adding && <Add show={show} userId={user.id} how={how} q={one(sp.q).trim().slice(0, 100)} plan={plan!} here={here} />}
             {/* Also with nothing on the list: then the copy on this phone goes, and a sale can still be undone. */}
             {!(adding && listed) && <div className="mt-4">
@@ -66,6 +67,15 @@ export default async function SellPage({ params, searchParams }: Props) {
   );
 }
 
+/** For whoever came here with a box from an attic: no list, no account and no word they do not know. */
+const Unknown = ({ here }: { here: string }) => (
+  <Panel as="section" className="mt-4 max-w-2xl">
+    <h2 className="type-title text-xl">Found a box, and don’t know what is in it?</h2>
+    <p className="mt-1 leading-snug">Answer a few questions by looking at the cards, and see which tables to go to.</p>
+    <Button href={`${here}/box`} size="lg" block className="mt-3">I don’t know what I have</Button>
+  </Panel>
+);
+
 function Private() {
   return (
     <details className="max-w-2xl rounded-lg bg-sunken px-4 leading-snug" data-private>
@@ -77,7 +87,7 @@ function Private() {
 function Intro({ show }: { show: Show }) {
   return (
     <div className="mt-3 space-y-4">
-      <p className="max-w-2xl text-lg leading-snug">Say what you brought to {show.name}. You get the few tables that are likely to want it, in walking order, and which cards to have on top at each.</p>
+      <p className="max-w-2xl text-lg leading-snug">Know your cards? Say what you brought to {show.name}. You get the few tables that are likely to want it, in walking order, and which cards to have on top at each.</p>
       <Private />
       <p className="max-w-2xl text-muted">You agree a price at the table. ShowSwap does not record offers.</p>
     </div>

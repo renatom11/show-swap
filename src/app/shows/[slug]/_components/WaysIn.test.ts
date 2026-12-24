@@ -19,6 +19,11 @@ describe("everything at a show", () => {
     }
     expect(evening).toEqual(expect.arrayContaining(["Your day, as a picture", "Cards just to see", "Floor map"]));
   });
+  it("tells somebody with a box from an attic, on the closed list too, and not whoever has a list of their own", () => {
+    const line = (selling: number | null) => all({ selling }).find((w) => w.title === "Sell my cards")!;
+    expect(line(null)).toMatchObject({ outside: "Found a box of cards?", note: "Know your cards, or found a box of them? The tables to go to" });
+    expect(line(2).outside).toBeUndefined();
+  });
   it("has one line for the cards that got away, and none without any", () => {
     const line = (away: number) => all({ phase: "past", away }).filter((w) => w.title === "The ones that got away").map((w) => w.note);
     expect([line(0), line(1), line(4)]).toEqual([[], ["1 card you came close to"], ["4 cards you came close to"]]);
