@@ -52,7 +52,7 @@ may("called by other functions of the data layer, after their own check",
   "lot-settle:leavingLots", "message-post:postMessage", "notifications:notify", "passport:sendPassport", "passport:returnPassport", "show-size:freezeShowSizes", "reports:takeDown", "reports:putBack",
   "taken-photos:dropPhotos", "tries:countTry", "util:indexCard", "util:cardIndexer", "util:closeOpenReservations", "util:applyShowCardStatus", "util:goneFromOwnCases", "want-match:alertWants");
 may("housekeeping by the site itself",
-  "case-photo:sweepCasePhotos",
+  "case-photo:sweepCasePhotos", "guess:sweepGuesses",
   "selling:sweepSelling", "got-away:sweepAway", "after-show:sweepPastShows",
   "asks:pruneAsks", "away:sweepBreaks", "last-call:sweepLastCall", "last-call:pruneLooks", "lots:sweepLots", "notifications:pruneNotifications", "sets:storeSetList", "sets:refreshSetLists", "worth:sweepWorth", "missing:sweepMissing", "preview:linkPicture");
 may("leaves a trade night quietly, or keeps somebody from there away", "trade-night:leaveNight", "trade-night:blockTablemate");
@@ -67,6 +67,8 @@ may("a page that is read, and says whose turn a table is now", "hunt:getHunt", "
   "best:bestRound", "eyes:eyesForWalk", "handshake:getOverlap", "last-call:getLastCall", "pocket:pocketMine", "walk:getWalk", "walk:walkOverview", "walk:boothsAhead", "walk:reasonsAt", "what-now:whatNow");
 may("a plan nobody else ever sees; the one tap that sends a trade is guarded", "trade-up:startTradeUp", "trade-up:keepTradeUp", "trade-up:refusedTradeUp", "trade-up:stopTradeUp", "trade-up:sweepTradeUps");
 may("a number for a vendor: no account is asked for, or known", "kids:kidsHunt");
+may("a number without a name, which a paused person does not add to (guess.test.ts); their own list, which nobody else reads; and an end", "guess:giveGuess", "guess:keepGuesses", "guess:uncoverSlab");
+may("called by ./guess and ./leaving after their own check", "covers:writeCovers", "covers:leavingCovers");
 may("the ticks on a vendor's own round, which only their own table sees", "before:beenBefore");
 may("an organizer's own page is read, and the hall is counted on the way", "hall-gaps:hallGaps", "hall-gaps:gapsAt", "invites:whoToInvite");
 may("says no to an invitation, or to all of them; and what ./ending and time do with them", "invites:declineInvite", "invites:setInvites", "invites-end:endInvites", "invites:sweepInvites", "hall-gaps:sweepHallGaps");

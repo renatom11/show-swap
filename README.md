@@ -559,6 +559,17 @@ tap a card in it and get its name, market value and page. A card without a mark 
 - The demo's photo is drawn from its own cards when the demo is made (`src/lib/demo/glass-case.ts`, `src/lib/post-art/jpeg.ts`).
 - **All marks at once** (`WholeCase.tsx`, `src/lib/glass/photo.ts`): the vendor drags the rings onto the four outer cards. A homography lays the rows between them, also rows of different lengths, and a middle row that lies otherwise has ends of its own. With a plan the names are known; without one the cards are named from left to right, with the ten likeliest to tap. It is one write for the whole photo, and Undo takes it back. Marking card by card stays.
 
+## Guess the grade
+
+A vendor covers the label of a slab with a note and stands it on the table (`/my-shows/<slug>/guess`, or "Cover the label" in a row of My case).
+A visitor scans the code beside it, looks at the real card, taps a grade, and hears at once: "PSA 8. You said 9."
+
+- **The answer leaves the server only with a guess** (`src/lib/data/guess.ts`). Before it a page has a key, the name without a grade, and the company. No picture (it may show the label), no number of the card or its label, no link to the case. `src/app/guess.test.ts` compares what is sent for an 8 with what is sent for a 3. The slab is in the public case with its grade: somebody can look it up, and it is a game for oneself.
+- **Which slabs**: on the table, not on hold or personal, and with a plain number on a scale we know (`src/lib/guess/scale.ts`): no Authentic, no autograph grade, no qualifier. Asked at each read, so a slab that is sold, held or put away is out by itself. `MAX_COVERED` (3) for a table. The code names the table, so the sign stays when the slab changes. A helper can't cover one.
+- **Rows.** `show_vendors.covers` says which (no page reads a row more for it), `guess_tables` has how many people said what, one row for a table, no names, gone a week after the show. `grade_eyes` is one person's list. A guess writes two rows at most. Signed out, and in the demo's shared accounts, the list is a cookie (`src/app/_lib/eye.ts`) that moves into the account at sign-up. `GUESS_CAPS` ends counting for a script; it still gets its answer.
+- **Your eye** (`src/lib/guess/eye.ts`): from five slabs, and a lean only when chance would rarely give it. A 10 can't be guessed too high, so it does not count towards "too low". How others guessed shows from three others on. No ranking of people or tables.
+- Without signal the guess waits on the phone (`src/components/guess/box.ts`) and says that the answer is not there.
+
 ## Lay out my case
 
 `/my-shows/<slug>/glass`: which of a vendor's cards go under the glass and where, drawn as the case. Reached from "Photo of your case", from

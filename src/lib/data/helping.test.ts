@@ -44,6 +44,8 @@ beforeEach(() => {
   const cards = saveImport(dana.id, "generic", ["Lugia", "Mew", "Abra", "Onix", "Muk"].map((name) => imported({ name, card_number: "" }))).cardIds;
   db().prepare("UPDATE cards SET intent = 'sale_or_trade' WHERE owner_id = ?").run(dana.id);
   addCardsToCase(dana.id, show.id, cards);
+  // SQLite's own clock is the real one: after 17:12 UTC the cards would have come into the case later than every tap here.
+  db().prepare("UPDATE show_cards SET updated_at = ?").run(new Date(start.getTime() - 60 * MIN).toISOString());
   id = Object.fromEntries(getCase(reg).map((e) => [e.name, e.show_card_id]));
   help = join(sam);
 });

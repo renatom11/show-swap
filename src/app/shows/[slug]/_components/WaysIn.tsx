@@ -35,6 +35,8 @@ export interface WaysInput {
   hunt?: { others: string[]; waiting: number } | null;
   /** Cards they came close to and did not get, once the show has closed for good. */
   away?: number;
+  /** Tables with a slab whose label is covered. */
+  guess?: number;
   /** What lies on the tables. Left out: enough for everything. */
   floor?: Floor;
   /** Not signed in: a table starts with the short form, not with the page to sign in. */
@@ -43,7 +45,7 @@ export interface WaysInput {
 
 const answers = (n: number) => `${n} ${n === 1 ? "needs" : "need"} your answer`;
 
-export function waysIn({ base, slug, phase, closed, has, hasTaste, called, left, lots, registered, night, copies, selling, hunt, away, floor, guest }: WaysInput): Way[] {
+export function waysIn({ base, slug, phase, closed, has, hasTaste, called, left, lots, registered, night, copies, selling, hunt, away, guess, floor, guest }: WaysInput): Way[] {
   const ways: Way[] = [], can = (what: Feature) => !floor || works(what, floor);
   // On the evening of the last day nobody can walk to a table any more, though the show is not in the past until midnight.
   const open = phase !== "past" && closed !== "over";
@@ -77,6 +79,7 @@ export function waysIn({ base, slug, phase, closed, has, hasTaste, called, left,
     const friends = hunt?.others.length ? `With ${hunt.others.length < 3 ? hunt.others.join(" and ") : `${hunt.others.slice(0, -1).join(", ")} and ${hunt.others.at(-1)}`}` : hunt ? "Your link is ready to share" : "Came with friends? Split the hall and look for each other";
     ways.push({ group: "hall", title: "Hunt together", note: hunt?.waiting ? `${friends}, ${hunt.waiting === 1 ? "one answer" : `${hunt.waiting} answers`} for you` : friends, href: `${base}/together`, icon: PeopleIcon, mine: Boolean(hunt) });
   }
+  if (guess) ways.push({ group: "hall", title: "Guess the grade", note: `${guess === 1 ? "One table has" : `${guess} tables have`} a slab with its label covered`, href: `${base}/guess`, icon: EyeIcon });
   if (phase === "live" && !closed && can("kids")) ways.push({ group: "hall", title: "Kids’ hunt", note: "For a child: a few cards to spot at the tables", href: `${base}/kids`, icon: EyeIcon, outside: "For a child" });
   if (has.exhibits) {
     ways.push({ group: "hall", title: "Cards just to see", note: has.stamps ? `You have seen ${has.stamps} of ${has.exhibits}` : `${has.exhibits} not for sale${phase === "past" ? "" : ", and their owners will show you"}`, href: `${base}/trail`, icon: StampIcon });

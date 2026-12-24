@@ -514,3 +514,20 @@
 @keyframes card-lit { from { opacity: 0.3; } to { opacity: 1; } }
 .card-lit { animation: card-lit 0.4s ease-out both; }
 @media (prefers-reduced-motion: reduce) { .card-up { animation-delay: 0s; } }
+
+/* ---- Guess the grade ---- */
+
+/* The top of a slab and the note over its label: paper, the same in both themes. The note comes off once, from the top edge. */
+.guess-slab { border-color: var(--line-strong); background: color-mix(in srgb, var(--surface) 70%, var(--line)); }
+.guess-label { border-color: #12503b; background: #fdfdfb; color: #1b1f1c; }
+.guess-note { background: linear-gradient(#ffe98a, #ffdf5e); color: #4a3a00; transform: rotate(-1.2deg); transform-origin: 85% 0; box-shadow: 0 2px 5px rgb(0 0 0 / 0.25); }
+.guess-off { animation: guess-off 750ms cubic-bezier(0.5, 0, 0.7, 1) forwards; }
+.guess-said { animation: guess-said 900ms ease-out; }
+@keyframes guess-off {
+  35% { transform: perspective(700px) rotateX(38deg) rotate(-1.2deg); opacity: 1; }
+  100% { transform: perspective(700px) translate(12%, -115%) rotateX(70deg) rotate(12deg); opacity: 0; }
+}
+@keyframes guess-said {
+  0%, 55% { opacity: 0; transform: translateY(6px); }
+  100% { opacity: 1; transform: none; }
+}

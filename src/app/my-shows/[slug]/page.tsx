@@ -10,7 +10,7 @@ import { PocketKeeper } from "@/components/pocket/PocketKeeper";
 import { TableWatch } from "@/components/table/TableWatch";
 import { Button, EmptyState, Notice, Panel, SubmitButton, Textarea } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { NO_AGAIN_DAYS, kidsHuntsPast, beforeDoors, caseDemand, caseLots, countMyCards, getCase, inviteFor, isPocketable, listBlocked, listVendors, lotTags, myHelp, caseValues, getRegistration, getShowBySlug, getShowMap, myAway, myBoxes, readMissing, sawMissing } from "@/lib/data";
+import { NO_AGAIN_DAYS, kidsHuntsPast, beforeDoors, caseDemand, caseLots, countMyCards, getCase, inviteFor, isPocketable, listBlocked, listVendors, lotTags, myHelp, caseValues, getRegistration, getShowBySlug, getShowMap, myAway, myBoxes, readMissing, sawMissing, canCover, coveredCards } from "@/lib/data";
 import { boothIndex, isNoBooth, matchBooths } from "@/lib/floormap";
 import { formatDateRange, showPhase } from "@/lib/format";
 import { offlineEnabled } from "@/lib/pocket/worker";
@@ -110,11 +110,13 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
   const lots = phase === "past" ? [] : caseLots(reg.id);
   const lotOf = lotTags(lots.length ? inCase.map((e) => e.show_card_id) : []);
   const values = caseValues(reg.id, inCase.map((e) => ({ card_id: e.id })));
+  const covered = phase === "past" ? null : coveredCards(reg);
   const entries: CaseItem[] = inCase.map((e) => ({
     show_card_id: e.show_card_id, card_id: e.id, name: e.name, category: e.category, set_name: e.set_name, card_number: e.card_number,
     year: e.year, variant: e.variant, condition: e.condition, grader: e.grader, grade: e.grade,
     image_url: e.image_url, intent: e.intent, location: e.location, status: e.status, holds: holds.get(e.show_card_id) ?? NO_HOLDS,
     stamp: phase === "live" && e.intent === "pc", lot: lotOf.get(e.show_card_id), value: values[e.id] ?? null, quantity: e.quantity,
+    cover: covered?.has(e.show_card_id) ? "on" : covered && canCover(e) ? "can" : undefined,
   }));
   const owned = entries.length ? 0 : countMyCards(user.id);
   const demand = caseDemand(user.id, show.id);

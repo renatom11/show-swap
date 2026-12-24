@@ -50,6 +50,8 @@ export interface ShowVendor {
   partial?: number;
   /** What the table says to families, "-" to be left out of their hunts (src/lib/data/kids.ts). */
   kids?: string;
+  /** Slabs with a covered label, for "Guess the grade" (src/lib/data/guess.ts). Names cards of the case: for the server alone. */
+  covers?: string;
 }
 export interface ShowCard {
   id: number; show_vendor_id: number; card_id: number; location: CardLocation; status: ShowCardStatus; updated_at: string;

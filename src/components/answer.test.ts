@@ -24,6 +24,7 @@ const KEEPERS: [name: string, answer: object | ((sent: never) => object), tap: (
   ["the packing list", { results: [], saved_at: "x" }, async () => { const { Outbox } = await import("@/app/my-shows/[slug]/pack/outbox"), k = listen(new Outbox("k", MY)); k.tick([4], "floor"); return () => k.get().queue.length; }],
   ["stepping away", { now: 1, view: null }, async () => { const { Outbox } = await import("@/app/my-shows/[slug]/away/outbox"), k = listen(new Outbox("k", MY)); k.tap({ op: "back" }); return () => k.get().queue.length; }],
   ["marks in the photo of a case", { ok: true }, async () => { const { putDot } = await import("./casephoto/taps"); putDot(1, "/shows/hall", { photo: 1, card: 2, x: 3, y: 4, on: true }); return () => (JSON.parse(localStorage.getItem("showswap:dots") ?? "[]") as unknown[]).length; }],
+  ["guesses at a covered slab", { ok: true, told: {} }, async () => { const { putGuess, waitingGuesses } = await import("./guess/box"); putGuess({ slug: "hall", table: 1, key: "abcd1234", guess: 9 }); return waitingGuesses; }],
 ];
 describe("taps that wait on the phone", () => {
   const store = new Map<string, string>();

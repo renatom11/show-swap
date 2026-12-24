@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "@/components/Link";
+import { unstable_rethrow } from "next/navigation";
 import { useEffect, useMemo, useOptimistic, useState, useTransition } from "react";
 import { LocationDot } from "@/components/badges";
 import { CardRow, type CardTileData } from "@/components/CardTile";
@@ -22,6 +23,7 @@ import { INTENT_OPTIONS, INTENT_SHORT, LOCATION_OPTIONS, STATUS_OPTIONS, type Ac
 import { MakeLot } from "../_components/MakeLot";
 import { NO_HOLDS, holdEffect, holdLabels, type CardHolds } from "../_lib/holdWords";
 import { bulkCaseAction, removeFromCaseAction, setCardAction } from "../actions";
+import { coverAction } from "./guess/actions";
 import { InBoxes } from "./boxes/InBoxes";
 import { useBoxes, type Plan } from "./boxes/outbox";
 import { FIND_ID } from "./who/AskFor";
@@ -40,6 +42,8 @@ export type CaseItem = CardTileData & {
   quantity: number;
   /** The lot it goes together in. It then has no status of its own to change. */
   lot?: { lot_id: number; name: string };
+  /** "Guess the grade": its label is covered, or could be. */
+  cover?: "on" | "can";
   /** Headline market value, loaded once by the page. */
   value: MarketValueData | null;
 };
@@ -215,6 +219,10 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
       if (r.ok && bulk) { setPicked(new Set()); setSorting(false); }
     });
 
+  /** Leads to the page with the code for visitors. */
+  const cover = (id: number) => startTransition(async () => {
+    try { setError((await coverAction(id)).error ?? ""); } catch (e) { unstable_rethrow(e); setError(OFFLINE.message); }
+  });
   const holdsOf = (ids: number[]) => items.filter((i) => ids.includes(i.show_card_id)).map((i) => i.holds);
   /** Sends a status change. `sure` tells the server the vendor has seen what happens to the reservations. */
   const sendStatus = (ids: number[], status: ShowCardStatus, bulk: boolean, sure: boolean) => {
@@ -382,6 +390,11 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
                       In the lot <Link href={`/shows/${showSlug}/lots/${card.lot.lot_id}`} className="underline decoration-2 underline-offset-4">{card.lot.name}</Link>. <span className="font-normal text-muted">It is held and sold as a whole.</span>
                     </p>
                   )}
+                  {card.cover === "on" && (
+                    <p className="px-3 pb-2 text-sm font-bold wrap-anywhere md:px-4">
+                      {card.status === "available" && card.location === "on_floor" ? "Its label is covered. " : "Take the note off its label. "}<Link href={`/my-shows/${showSlug}/guess`} aria-label={`The code for visitors: ${card.name}`} className="underline decoration-2 underline-offset-4">Guess the grade</Link>
+                    </p>
+                  )}
                   {wide ? (
                   <div className="grid gap-2 px-3 pb-3 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] md:gap-3 md:px-4">
                     <Segmented
@@ -416,6 +429,11 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
                       <Link prefetch={false} href={`/my-shows/${showSlug}/stamp/${card.show_card_id}`} aria-label={`Show the stamp code for ${card.name}`} className="flex min-h-11 items-center font-bold text-primary underline decoration-2 underline-offset-4">
                         Stamp code
                       </Link>
+                    )}
+                    {card.cover === "can" && card.status === "available" && card.location === "on_floor" && (
+                      <button type="button" aria-label={`Cover the label of ${card.name}, for visitors to guess the grade`} className="flex min-h-11 items-center font-bold underline decoration-line-strong decoration-2 underline-offset-4 hover:decoration-ink" onClick={() => cover(card.show_card_id)}>
+                        Cover the label
+                      </button>
                     )}
                     <Link href={`/shows/${showSlug}/cards/${card.show_card_id}`} className="flex min-h-11 items-center font-bold underline decoration-line-strong decoration-2 underline-offset-4 hover:decoration-ink">
                       What visitors see

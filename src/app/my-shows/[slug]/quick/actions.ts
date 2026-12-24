@@ -3,6 +3,7 @@
 // `action`, so that what was typed is still there when the signal goes (./StartForm.tsx).
 import { plainText } from "@/lib/plain-text";
 import { revalidatePath } from "next/cache";
+import { carryEye } from "@/app/_lib/eye";
 import { carryKept } from "@/app/_lib/taste";
 import { failure } from "@/app/cards/_lib/server";
 import { AuthError, MIN_PASSWORD_LENGTH, getCurrentUser, signIn, signUp } from "@/lib/auth";
@@ -35,6 +36,7 @@ export async function startAction(slug: string, input: Start): Promise<Started> 
         user = await signIn(email, password).catch((err) => { if (err instanceof AuthError) throw new AuthError("That email has an account already, with another password. Sign in instead."); throw err; });
       }
       await carryKept(user.id);
+      await carryEye(user);
     }
     if (!getRegistration(user.id, show.id)) openQuickTable(user.id, show.id, booth);
   } catch (e) {

@@ -4,6 +4,7 @@ import { getDb } from "@/lib/db";
 import { cardTitle, showPhase } from "@/lib/format";
 import type { Card, Show } from "@/lib/types";
 import { endBring } from "./bring";
+import { leavingCovers } from "./covers";
 import { settleEyes } from "./eyes-settle";
 import { leavingLots } from "./lot-settle";
 import { missingLeaves, rememberLetGo } from "./missing-settle";
@@ -55,10 +56,11 @@ export function leavingCase(showCardIds: readonly number[], vendorToo = false): 
   for (const part of chunks(ids)) {
     const rows = getDb()
       .prepare(
-        `SELECT sc.id AS id, sv.id AS reg, s.slug AS slug FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id JOIN shows s ON s.id = sv.show_id
+        `SELECT sc.id AS id, sv.id AS reg, sv.covers AS covers, s.slug AS slug FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id JOIN shows s ON s.id = sv.show_id
          WHERE sc.id IN (${placeholders(part.length)})`,
       )
-      .all(...part) as { id: number; reg: number; slug: string }[];
+      .all(...part) as { id: number; reg: number; covers: string; slug: string }[];
+    for (const r of new Map(rows.filter((x) => x.covers).map((x) => [x.reg, x])).values()) leavingCovers(r.reg, r.covers, new Set(part));
     repoint(Object.fromEntries(rows.map((r) => [`/shows/${r.slug}/cards/${r.id}`, vendorToo ? `/shows/${r.slug}` : `/shows/${r.slug}/vendors/${r.reg}`])));
   }
 }

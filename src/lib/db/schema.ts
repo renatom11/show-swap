@@ -122,6 +122,7 @@ CREATE TABLE IF NOT EXISTS show_vendors (
   removed_at TEXT NOT NULL DEFAULT '',       -- taken down by the site's owner: the case is on no public page. '' = as usual
   partial    INTEGER NOT NULL DEFAULT 0,     -- 1 = there is more at the table than the case lists, and every page says so
   kids       TEXT NOT NULL DEFAULT '',       -- what the table says to families, '-' to be left out of their hunts, '' = nothing (src/lib/data/kids.ts)
+  covers     TEXT NOT NULL DEFAULT '',       -- slabs whose label is covered for "Guess the grade", JSON (src/lib/data/guess.ts), '' = none ever
   UNIQUE (show_id, user_id)
 );
 CREATE INDEX IF NOT EXISTS show_vendors_user ON show_vendors(user_id);
@@ -1492,6 +1493,18 @@ CREATE TABLE IF NOT EXISTS case_plans (
   show_vendor_id INTEGER PRIMARY KEY REFERENCES show_vendors(id) ON DELETE CASCADE,
   plan           TEXT NOT NULL,
   updated_at     TEXT NOT NULL
+);
+
+-- "Guess the grade" (src/lib/data/guess.ts). Which slabs are covered is in show_vendors.covers, which every page about a case has read anyway.
+-- How many people picked which grade: one row for each table at a show, so that a guess is one update. Nobody is named, and it goes a week after the show.
+CREATE TABLE IF NOT EXISTS guess_tables (
+  show_vendor_id INTEGER PRIMARY KEY REFERENCES show_vendors(id) ON DELETE CASCADE,
+  said           TEXT NOT NULL                   -- JSON: {key of the covered slab: {grade: people}}
+);
+-- What one person guessed and what the label said, for "your eye". Only they ever see it. Somebody signed out has the same in a cookie.
+CREATE TABLE IF NOT EXISTS grade_eyes (
+  user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  guesses TEXT NOT NULL                          -- src/lib/guess/kept.ts
 );
 `;
 

@@ -22,7 +22,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { VALUE_SORTS, awayFor, calledIds, caseLots, lotTags, type LotTag, canWarmUp, tasteAtBooth, getOverlap, getShowMap, getVendorCase, caseValues, sortByValue, type MarketValues, type ValueSort } from "@/lib/data";
 import { formatDateRange, showPhase } from "@/lib/format";
 import { cardGradeLine, cardSetLine } from "@/components/format";
-import { casePhotos, mySpots } from "@/lib/data";
+import { casePhotos, mySpots, slabsToGuess } from "@/lib/data";
 import { cardsShown } from "@/lib/tables/hall";
 import type { CardLocation, CaseEntry } from "@/lib/types";
 import { one } from "../../../../_lib/form";
@@ -159,6 +159,7 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
   const invited = open.filter((e) => called.has(e.show_card_id)).slice(0, 3);
   const photos = casePhotos(show, vendor, readAt), dotted = new Set(photos.flatMap((p) => p.dots.map((d) => d.show_card_id)));
   const inPhoto = Object.fromEntries(found.entries.filter((e) => dotted.has(e.show_card_id)).map((e): [number, PhotoCard] => [e.show_card_id, { name: e.name, set: cardSetLine(e), grade: cardGradeLine(e), status: e.status, value: values[e.id] }]));
+  const guess = away ? 0 : slabsToGuess(show, vendor, readAt);
   const messageHref = `/inbox/new?vendor=${vendor.user_id}&show=${show.id}`;
 
   return (
@@ -201,6 +202,12 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
           )}
         </div>
       </header>
+      {guess > 0 && (
+        <p className="-mt-2 mb-5 leading-snug" data-guess-here>
+          {guess === 1 ? "One slab on the table has a note over its label." : `${guess} slabs on the table have a note over the label.`}{" "}
+          <Link href={mine ? `/my-shows/${show.slug}/guess` : `${base}/guess/${vendor.id}`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">{mine ? "The code for visitors" : "Guess the grade"}</Link>
+        </p>
+      )}
       {photos.length > 0 && (
         <CasePhotos
           photos={photos} cards={inPhoto} asked={user && !mine ? mySpots(user.id, vendor.id) : []} base={base} vendor={vendor.name}

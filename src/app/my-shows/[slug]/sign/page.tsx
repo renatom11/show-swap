@@ -25,23 +25,24 @@ export default async function BoothSignPage({ params, searchParams }: RouteProps
   const reg = getRegistration(user.id, show.id);
   if (!reg) redirect(`/my-shows/${show.slug}`);
   const sp = await searchParams;
+  const guess = one(sp.for) === "guess";
   const origin = siteOrigin(await headers());
   // The sign says "Booth" itself.
   const booth = isNoBooth(reg.booth) ? "" : reg.booth.replace(/^\s*(?:booth|table)\s*(?=\S)/i, "");
   return (
     <div className="page">
       <p className="no-print mb-3 text-sm"><Link href={`/my-shows/${show.slug}`} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">My case at {show.name}</Link></p>
-      <PageHeader className="no-print" title="Booth sign" subtitle="Put it on your table. People scan it and look through your whole case, including what is not on display." />
-      <p className="no-print -mt-3 mb-6"><Link href={`/my-shows/${show.slug}/post`} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">Post a picture of your case</Link></p>
+      <PageHeader className="no-print" title={guess ? "Sign for a covered slab" : "Booth sign"} subtitle={guess ? "Stand it beside the slab with the note. It stays the same when you cover another one." : "Put it on your table. People scan it and look through your whole case, including what is not on display."} />
+      <p className="no-print -mt-3 mb-6"><Link href={`/my-shows/${show.slug}/${guess ? "guess" : "post"}`} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">{guess ? "Your covered slabs" : "Post a picture of your case"}</Link></p>
       <SignPage
         options={signOptions(one(sp.paper), one(sp.style))}
-        here={`/my-shows/${show.slug}/sign`}
+        here={`/my-shows/${show.slug}/sign${guess ? "?for=guess" : ""}`}
         content={origin ? {
           rail: `${show.name} · ${formatDateRange(show.starts_on, show.ends_on)}`,
-          title: user.name,
+          title: guess ? "What grade is it?" : user.name,
           booth,
-          invite: "Looking for a card? Scan to see everything here, including what’s behind the case.",
-          url: `${origin}/shows/${show.slug}/vendors/${reg.id}`,
+          invite: guess ? "Look at the slab with the note on it. Scan, tap a grade, and see what the label says." : "Looking for a card? Scan to see everything here, including what’s behind the case.",
+          url: `${origin}/shows/${show.slug}/${guess ? "guess" : "vendors"}/${reg.id}`,
         } : null}
       >
         {!booth && (

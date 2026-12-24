@@ -47,6 +47,7 @@ import { aisles } from "./aisles";
 import { boxed } from "./boxes";
 import { digging } from "./dig";
 import { casePhoto } from "./case-photo";
+import { guessing } from "./guess";
 import { compared } from "./best";
 import { comeToSell } from "./selling";
 import { huntTogether, rollHunt } from "./together";
@@ -1117,6 +1118,7 @@ const PIECES: Piece[] = [
   { key: "helped", add: helped, roll: rollHelped },
   { key: "digging", add: digging },
   { key: "case-photo", add: casePhoto },
+  { key: "guess", add: guessing },
 ];
 
 const remember = (key: string) => getDb().prepare("INSERT OR IGNORE INTO demo_pieces (key, at) VALUES (?, ?)").run(key, new Date().toISOString());

@@ -125,7 +125,7 @@ export function SignPage({ options, here, content, children }: SignPageProps) {
     const qs = new URLSearchParams();
     if (next.paper !== "letter") qs.set("paper", next.paper);
     if (next.style !== "full") qs.set("style", next.style);
-    return qs.size ? `${here}?${qs}` : here;
+    return qs.size ? `${here}${here.includes("?") ? "&" : "?"}${qs}` : here;
   };
   if (!content) {
     return <Notice tone="error">This page can’t tell what address the site is on, so the QR code would not work. Open it from the site’s normal address and try again.</Notice>;

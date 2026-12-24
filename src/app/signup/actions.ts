@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { AuthError, MIN_PASSWORD_LENGTH, getCurrentUser, safeNext, signUp } from "@/lib/auth";
 import { text, type FormState } from "../_lib/form";
+import { carryEye } from "../_lib/eye";
 import { carryKept } from "../_lib/taste";
 
 export type SignUpState = FormState<"name" | "email" | "password">;
@@ -28,6 +29,7 @@ export async function signUpAction(_prev: SignUpState, form: FormData): Promise<
     const user = await signUp({ name, email, password });
     // What they said in the warm-up before they had an account.
     await carryKept(user.id);
+    await carryEye(user);
   } catch (e) {
     if (e instanceof AuthError) {
       return /email/i.test(e.message) ? { values, errors: { email: e.message } } : { values, message: e.message };

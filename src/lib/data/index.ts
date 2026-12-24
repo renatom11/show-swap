@@ -106,3 +106,7 @@ export {
   HELP_CODE_MIN, HELP_CODE_OFF, HELP_OVER, MAX_HELPERS, answerHelp, behindTables, helpAct, helpDesk, helpGive, helpNews, helpingAt, helpsAt, helpingNews, isOwnHelpCode, joinHelp, myHelp, openHelp, peekHelp, stopHelp,
   type HelpAsked, type HelpCard, type HelpDesk, type HelpHold, type HelpLine, type HelpOffer, type HelpQuestion, type MyHelp,
 } from "./helping";
+export {
+  GUESS_CAPS, GUESS_DAYS, MAX_COVERED, answerTo, canCover, coverSlab, coveredCards, eyeOf, giveGuess, guessAtStop, guessDesk, guessTables, keepGuesses, slabsToGuess, sweepGuesses, tableToGuess, uncoverSlab,
+  type CoveredSlab, type GuessInput, type GuessStop, type GuessTable, type ToGuess,
+} from "./guess";

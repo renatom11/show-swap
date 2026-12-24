@@ -8,6 +8,8 @@ import { StoryForm } from "@/components/trail/StoryForm";
 import { Notice, PageHeader, Panel } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { MarketQuotes } from "@/components/MarketQuotes";
+import { rawCardWords } from "@/lib/guess/eye";
+import { myGuesses } from "../../_lib/eye";
 import { cardMarket, getCard, getPassport, getStories, isHandedOver, myMissing, noticesForCards, sawMissing } from "@/lib/data";
 import { plural } from "@/components/format";
 import { cardTitle, nowIso } from "@/lib/format";
@@ -46,6 +48,8 @@ export default async function EditCardPage({ params, searchParams }: RouteProps<
   const mine = myMissing(user.id, card.id);
   const market = cardMarket(card);
   const passport = getPassport(card.id);
+  // Whoever holds a raw card may be about to pay for a grade.
+  const eye = card.grader ? "" : rawCardWords(await myGuesses(user));
   const travelled = passport && passport.shows > 0 && `Its passport: ${plural(passport.shows, "show")}${passport.moves ? `, changed hands ${passport.moves === 1 ? "once" : `${passport.moves} times`}` : ""}`;
   return (
     <div className="page-narrow">
@@ -71,6 +75,7 @@ export default async function EditCardPage({ params, searchParams }: RouteProps<
           </Notice>
         )}
       </div>
+      {eye && <p className="mb-4 leading-snug" data-eye>{eye}</p>}
       <PhotoLink url={card.image_url} className="-mt-3 mb-4" />
       <CardForm key={card.updated_at} card={card} fromCase={fromCase} />
       <MarketQuotes quotes={market.quotes} links={market.links} now={nowIso()} compact audience="vendor" className="mt-8" />

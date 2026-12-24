@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { AuthError, SESSION_COOKIE, deleteSession, getCurrentUser, safeNext, signIn } from "@/lib/auth";
 import { isDemoDoor } from "@/lib/demo/site";
 import { text, type FormState } from "../_lib/form";
+import { carryEye } from "../_lib/eye";
 import { carryKept } from "../_lib/taste";
 
 export type SignInState = FormState<"email" | "password">;
@@ -30,6 +31,7 @@ export async function signInAction(_prev: SignInState, form: FormData): Promise<
     deleteSession(before);
     // What they said in the warm-up before signing in.
     await carryKept(user.id);
+    await carryEye(user);
   } catch (e) {
     if (e instanceof AuthError) return { values, message: e.message };
     throw e;
