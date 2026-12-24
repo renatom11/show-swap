@@ -77,6 +77,8 @@ may("called by ./ending; and by ./binders after its own check, when both have sa
 may("takes back a list of their own, or stops looking for somebody else", "along:takeBackAlong", "along:quitAlong");
 may("called by ./wants and ./ending after their own check, or tidies up after a show", "along:unsendWant", "along:partAlong", "along:sweepAlong");
 
+may("ends it for either of the two; called by ./ending, or tidies up after a show", "helping:stopHelp", "helping:partHelp", "helping:sweepHelp");
+
 // secrets: the site's own random keys.
 const writers = exportedWriters(DIR, ["secrets"]);
 

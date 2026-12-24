@@ -12,7 +12,7 @@ import { Button, EmptyState, SubmitButton } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { PullList } from "../boxes/PullList";
 import { SentOver } from "../who/SentOver";
-import { getRegistration, getShowBySlug, myBoxes, mySent, pullAt, quietAt, sentToMe, tableNews, tablesAt } from "@/lib/data";
+import { getRegistration, getShowBySlug, helpNews, myBoxes, mySent, pullAt, quietAt, sentToMe, tableNews, tablesAt } from "@/lib/data";
 import { showPhase } from "@/lib/format";
 
 export const metadata: Metadata = { title: "At your table", robots: { index: false } };
@@ -33,7 +33,7 @@ export default async function AtYourTablePage({ params, searchParams }: RoutePro
   const quiet = quietAt(user.id, show.id);
   return (
     <div className="page max-w-4xl!">
-      <TableWatch href={`/shows/${show.slug}/live?of=table`} version={tableNews(tables, sent)} />
+      <TableWatch href={`/shows/${show.slug}/live?of=table`} version={tableNews(tables, sent) + helpNews(user.id, show.id)} />
       <p className="mb-2 text-sm"><Link href={home} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">My case at {show.name}</Link></p>
       <h1 className="type-display mb-4 text-3xl wrap-break-word md:text-4xl">{open && tables.length === 1 ? `You and ${open.other_name}` : "At your table"}</h1>
       {tables.length > 1 && (

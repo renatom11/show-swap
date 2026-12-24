@@ -166,13 +166,13 @@ export function setLocation(userId: number, showCardId: number, location: CardLo
  * a quantity-1 card sold or traded here is marked the same in your other shows' cases.
  * Use openReservationCounts to warn before a tap that ends someone's reservation.
  */
-export function setStatus(userId: number, showCardId: number, status: ShowCardStatus, tappedAt?: string): ShowCard {
+export function setStatus(userId: number, showCardId: number, status: ShowCardStatus, tappedAt?: string, /** It took somebody else to do it, so it does not say that the vendor is at the table. */ elsewhere = false): ShowCard {
   assertActive(userId);
   assertOneOf(status, SHOW_CARD_STATUSES, "status");
   return tx(() => {
     ownShowCard(userId, showCardId);
     assertLoose([showCardId], true);
-    applyShowCardStatus(showCardId, status, { at: tappedAt });
+    applyShowCardStatus(showCardId, status, { at: tappedAt, elsewhere });
     return ownShowCard(userId, showCardId);
   });
 }

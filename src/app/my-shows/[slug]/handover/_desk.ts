@@ -8,7 +8,9 @@ export type HandoverScreen = HandoverDesk & {
   typeAt: string;
 };
 export function handoverScreen(userId: number, showCardId: number, origin: string | null): HandoverScreen {
-  const s = handoverDesk(userId, showCardId);
+  return onScreen(handoverDesk(userId, showCardId), origin);
+}
+export function onScreen(s: HandoverDesk, origin: string | null): HandoverScreen {
   return {
     ...s,
     url: origin && s.state === "code" ? `${origin}/handover/${s.code}` : "",

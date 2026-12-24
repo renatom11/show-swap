@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
-  answerSplit, getLotPage, holdLot, makeLot, seekSplit,
+  helpAct, helpDesk, joinHelp, myHelp, openHelp, answerSplit, getLotPage, holdLot, makeLot, seekSplit,
   acceptTrade, addCardsToCase, confirmReservation, createShow, getCase, getOverlap, getRegistration, proposeTrade, registerForShow, requestReservation,
   saveImport, showTable, stampCode, stampWithCode, todayIso, tradesWaitingAt,
 } from "@/lib/data";
@@ -32,6 +32,14 @@ beforeEach(() => {
 });
 
 describe("what needs a vendor now", () => {
+  it("puts a question from a helper at the table near the top, and only until it is answered", () => {
+    openHelp(vendor.id, show.id);
+    joinHelp(casey.id, show.id, myHelp(vendor.id, show.id)!.code!.code);
+    const now = () => caseTop(vendor.id, show, getRegistration(vendor.id, show.id)!, { offMap: false }, myHelp(vendor.id, show.id)).now;
+    expect(now()).toEqual([]);
+    helpAct(casey.id, { help: helpDesk(casey.id, show.id)!.id, act: "ask", ref: id("Vaporeon"), say: "trade", sure: false, tap: "t", ageMs: 0 });
+    expect(now()).toMatchObject([{ key: "help", person: true, href: `/shows/${show.slug}/help?mine=1`, text: expect.stringMatching(/^Casey asks from your table, about Vaporeon.*: Is this one for trade\?$/) }]);
+  });
   it("is empty when nobody waits, and still has every tool", () => {
     expect(top().now).toEqual([]);
     expect(top().tools.map((t) => t.href)).toEqual(expect.arrayContaining([

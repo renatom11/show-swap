@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from "vitest";
-import { addCardsToCase, carryAlong, createShow, createWant, getAlong, getCase, getRegistration, myTable, sentToMe, showTable, tableNews, tableVersion, tablesAt, registerForShow, saveImport, sendAlong, todayIso } from "@/lib/data";
+import { addCardsToCase, carryAlong, getCaseEntry, helpDesk, helpNews, joinHelp, myHelp, openHelp, createShow, createWant, getAlong, getCase, getRegistration, myTable, sentToMe, showTable, tableNews, tableVersion, tablesAt, registerForShow, saveImport, sendAlong, todayIso } from "@/lib/data";
 import { freshDb, imported, makeUser } from "@/lib/data/testkit";
 import type { User } from "@/lib/types";
 
@@ -68,4 +68,32 @@ it("gives both sides of a table the version that is on their screen, and nobody 
 it("tells a trade night nothing where there is none, in the shape its clock reads", async () => {
   auth.user = casey;
   for (const ask of ["?of=night", "?of=night&room"]) expect(await (await GET(new Request(`http://x/shows/${slug}/live${ask}`), params())).json()).toEqual({ v: "", left: 0, round: 0 });
+});
+it("takes a helper's tap for the table it was tapped at, moves both phones, and shows the code of a card they marked", async () => {
+  openHelp(vendor.id, show);
+  joinHelp(casey.id, show, myHelp(vendor.id, show)!.code!.code);
+  const help = helpDesk(casey.id, show)!.id, tap = { who: casey.id, help, act: "sold", ref: card, say: "", sure: false, tap: "t1", ageMs: 0 };
+  auth.user = vendor;
+  const theirs = await version("?of=table");
+  expect(theirs.endsWith(helpNews(vendor.id, show))).toBe(true);
+  auth.user = dee;
+  expect((await post(tap)).status).toBe(409);
+  expect((await post({ ...tap, who: dee.id })).status).toBe(422);
+  expect(await version("?of=help")).toBe("");
+  const give = async () => { const r = await GET(new Request(`http://x/shows/${slug}/live?of=help&give=${card}`), params()); return { status: r.status, body: (await r.json()) as { state?: string; code?: string } }; };
+  expect((await give()).status).toBe(409);
+  auth.user = casey;
+  expect((await give()).status).toBe(409);
+  const mine = await version("?of=help");
+  expect((await post(tap, "cross-site")).status).toBe(403);
+  for (const bad of [{ ...tap, act: "remove" }, { ...tap, act: "price" }, { ...tap, act: undefined }, { ...tap, help: help + 9 }, { ...tap, ref: "1; DROP" }]) expect((await post(bad)).status, JSON.stringify(bad)).toBe(422);
+  expect(getCaseEntry(card)!.status).toBe("available");
+  expect((await post(tap)).status).toBe(200);
+  expect((await post(tap)).status).toBe(200);
+  expect(getCaseEntry(card)!.status).toBe("sold");
+  expect(await version("?of=help")).not.toBe(mine);
+  expect(await version("?of=help")).not.toMatch(/Casey|Lugia/i);
+  expect(await give()).toMatchObject({ status: 200, body: { state: "code", handover_id: 0 } });
+  auth.user = vendor;
+  expect(await version("?of=table")).not.toBe(theirs);
 });

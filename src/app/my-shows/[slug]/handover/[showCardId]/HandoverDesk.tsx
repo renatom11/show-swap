@@ -15,7 +15,7 @@ const LINK = "min-h-11 px-3 font-bold underline decoration-2 underline-offset-4"
 const TIME: Intl.DateTimeFormatOptions = { hour: "numeric", minute: "2-digit" };
 
 /** The code, on white in both themes, until the card has arrived. It asks every few seconds, so the vendor sees it land. */
-export function HandoverDesk({ first, showCardId, codeHref, card, back }: { first: HandoverScreen; showCardId: number; codeHref: string; card: string; back: string }) {
+export function HandoverDesk({ first, showCardId, codeHref, card, back, helping }: { first: HandoverScreen; showCardId: number; codeHref: string; card: string; back: string; /** What the vendor is called, on the phone of somebody who helps at the table: they show the code and nothing more. */ helping?: string }) {
   const [state, setState] = useState(first);
   const [given, setGiven] = useState(first);
   const [trouble, setTrouble] = useState("");
@@ -24,7 +24,7 @@ export function HandoverDesk({ first, showCardId, codeHref, card, back }: { firs
     setGiven(first);
     setState(first);
   }
-  const waiting = state.state !== "done";
+  const waiting = state.state !== "done", home = helping ? "Back to the table" : "Back to my case";
 
   useEffect(() => {
     if (!waiting) return;
@@ -68,10 +68,10 @@ export function HandoverDesk({ first, showCardId, codeHref, card, back }: { firs
         </span>
         <p className="type-display mt-5 text-3xl wrap-anywhere">{card} is with its new owner</p>
         <p className="mx-auto mt-2 max-w-sm text-[#4a5b52]">
-          {state.left > 0 ? `It arrived with its passport. You have ${plural(state.left, "copy", "copies")} left, back on show in your case.` : "It arrived with its passport. In your case it stays marked as gone."}
+          {helping ? `It arrived with its passport. Wrong person? Only ${helping} can take it back.` : state.left > 0 ? `It arrived with its passport. You have ${plural(state.left, "copy", "copies")} left, back on show in your case.` : "It arrived with its passport. In your case it stays marked as gone."}
         </p>
-        <Link href={back} className="mt-6 inline-flex min-h-14 items-center rounded-lg bg-[#0f5c42] px-8 text-lg font-bold text-white">Back to my case</Link>
-        <div className="mt-6 border-t border-[#cbd4cc] pt-3">
+        <Link href={back} className="mt-6 inline-flex min-h-14 items-center rounded-lg bg-[#0f5c42] px-8 text-lg font-bold text-white">{home}</Link>
+        {!helping && <div className="mt-6 border-t border-[#cbd4cc] pt-3">
           {state.can_take_back ? (
             <ActionForm action={undoHandoverAction.bind(null, state.handover_id, "back")}>
               <p className="text-sm text-[#4a5b52]">Wrong person, or the sale fell through?</p>
@@ -83,7 +83,7 @@ export function HandoverDesk({ first, showCardId, codeHref, card, back }: { firs
               <SubmitButton variant="ghost" className={`${LINK} text-[#12211b]! hover:bg-[#eef2ee]!`} pendingLabel="Saving…">I have it again</SubmitButton>
             </ActionForm>
           )}
-        </div>
+        </div>}
       </div>
     );
   }
@@ -98,10 +98,10 @@ export function HandoverDesk({ first, showCardId, codeHref, card, back }: { firs
       <div className="w-full text-center" aria-live="polite">
         <p className="type-display text-3xl">They have it</p>
         <p className="mx-auto mt-3 max-w-sm">It is kept on the buyer’s phone while they sign in or make an account. They have until <LocalTime at={state.until} />. You are done here.</p>
-        <Link href={back} className="mt-6 inline-flex min-h-14 items-center rounded-lg bg-[#0f5c42] px-8 text-lg font-bold text-white">Back to my case</Link>
+        <Link href={back} className="mt-6 inline-flex min-h-14 items-center rounded-lg bg-[#0f5c42] px-8 text-lg font-bold text-white">{home}</Link>
         <div className="mt-6 border-t border-[#cbd4cc] pt-3">
-          <p className="text-sm text-[#4a5b52]">Somebody else scanned it?</p>
-          {renew("Cancel that and show a new code")}
+          <p className="text-sm text-[#4a5b52]">Somebody else scanned it?{helping && ` Tell ${helping}, who can cancel it.`}</p>
+          {!helping && renew("Cancel that and show a new code")}
         </div>
       </div>
     );
@@ -117,7 +117,7 @@ export function HandoverDesk({ first, showCardId, codeHref, card, back }: { firs
       </p>
       {trouble && <p role="alert" className="mt-3 rounded-lg bg-[#f8d6d6] px-4 py-2 text-center font-bold text-[#861822]">{trouble} <button type="button" className="underline" onClick={() => location.reload()}>Reload</button></p>}
       <p className="mt-4 max-w-sm text-center text-sm text-[#4a5b52]">
-        {state.known ? `${state.known} had this on hold and can also add it from their holds. ` : ""}Your notes and what was paid stay with you. Not needed? Just close this: the sale is recorded already.
+        {state.known ? `${state.known} had this on hold and can also add it from their holds. ` : ""}{!helping && "Your notes and what was paid stay with you. "}Not needed? Just close this: the sale is recorded already.
       </p>
     </div>
   );

@@ -34,6 +34,7 @@ export const USER_COLUMNS: Record<string, string> = {
   "missing_slabs.owner_id": "delete", "missing_told.user_id": "delete", "slabs_let_go.owner_id": "delete",
   "show_plans.user_id": "delete", "box_plans.user_id": "delete", "copy_looks.user_id": "delete", "buying_lines.user_id": "delete", "selling_lists.user_id": "delete", "sell_asks.user_id": "delete", "sighting_asks.user_id": "delete", "sighting_asks.vendor_id": "delete", "trade_night_people.user_id": "delete", "hunt_people.user_id": "delete", "hunt_looks.by_id": "delete", "trade_ups.user_id": "delete", "show_invites.vendor_id": "delete", "show_invites.organizer_id": "delete", "invite_optouts.user_id": "delete", "binder_swaps.host_id": "delete", "binder_swaps.guest_id": "delete", "along_lists.from_id": "delete",
   "along_lists.to_id": "the other person's list, which knows nobody any more (partAlong)",
+  "table_helpers.helper_id": "the vendor's list of who helped, stopped and without a name", "table_helped.by_id": "the vendor's list of what was done at their table, without a name",
   "cards.owner_id": "only cards that somebody else got or was promised in a finished deal, without notes and value",
   "show_vendors.user_id": "only cases with such a card, off every public page",
   "shows.organizer_id": "only shows that other vendors are part of",
@@ -116,6 +117,7 @@ function remove(me: number, name: string): void {
   run("DELETE FROM show_vendors WHERE user_id = ? AND NOT EXISTS (SELECT 1 FROM show_cards sc WHERE sc.show_vendor_id = show_vendors.id)", me);
   run("UPDATE show_vendors SET removed_at = ?, booth = '', blurb = '' WHERE user_id = ?", nowIso(), me);
   run("DELETE FROM booth_breaks WHERE show_vendor_id IN (SELECT id FROM show_vendors WHERE user_id = ?)", me);
+  for (const t of ["table_helpers", "table_helped"]) run(`DELETE FROM ${t} WHERE show_vendor_id IN (SELECT id FROM show_vendors WHERE user_id = ?)`, me);
   run("UPDATE lots SET name = 'A lot', note = '' WHERE show_vendor_id IN (SELECT id FROM show_vendors WHERE user_id = ?)", me);
   const keepCards = new Set(ids(
     `SELECT c.id FROM cards c WHERE c.owner_id = ? AND (EXISTS (SELECT 1 FROM show_cards sc WHERE sc.card_id = c.id)

@@ -56,7 +56,7 @@ const idsOf = (l: Pick<ListRow, "wants">) => JSON.parse(l.wants) as number[];
 const isGone = (e: CaseEntry | null | undefined) => !e || e.status === "sold" || e.status === "traded";
 
 /** What a friend calls them: a person by the first name, a table by the name of the table. */
-function calledBy(userId: number): string {
+export function calledBy(userId: number): string {
   const u = one<{ name: string; table: number }>('SELECT name, EXISTS (SELECT 1 FROM show_vendors v WHERE v.user_id = users.id) AS "table" FROM users WHERE id = ?', userId)!;
   return u.table ? u.name.replace(/\s+/g, " ").trim().slice(0, 30) || "Friend" : firstName(u.name);
 }

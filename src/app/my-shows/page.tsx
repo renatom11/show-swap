@@ -5,7 +5,7 @@ import { plural } from "@/components/format";
 import { PhasePill, ShowCard as ShowSummary } from "@/components/ShowCard";
 import { Button, EmptyState, Notice, PageHeader } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { listMyShows, listShows, peopleLooking, pendingCountForVendor, nowIso, type MyShow } from "@/lib/data";
+import { helpingAt, listMyShows, listShows, peopleLooking, pendingCountForVendor, nowIso, type MyShow } from "@/lib/data";
 import { formatDateRange, showPhase } from "@/lib/format";
 import { lookingLine } from "@/lib/worth/words";
 import type { RouteProps } from "../cards/_lib/options";
@@ -46,6 +46,7 @@ export default async function MyShowsPage({ searchParams }: RouteProps) {
   const joined = new Set(mine.map((s) => s.id));
   const open = listShows({ upcoming: true, today }).filter((s) => !joined.has(s.id));
   const running = listShows({ organizerId: user.id, upcoming: true, today });
+  const helping = helpingAt(user.id);
   const waiting = pendingCountForVendor(user.id);
   const looking = peopleLooking(user.id, [...current, ...open].map((s) => s.id));
 
@@ -53,6 +54,9 @@ export default async function MyShowsPage({ searchParams }: RouteProps) {
     <div className="page">
       <PageHeader title="My table" subtitle={current.length ? undefined : "Bring your collection in once, and people at the show find your cards and your booth."} />
       {left && <Notice tone="success" className="mb-4">You left the show. Your cards are still in your collection.</Notice>}
+      {helping && (
+        <p className="mb-6"><Button href={`/shows/${helping.slug}/help`} size="lg" className="w-full md:w-auto">You help at {helping.vendor}’s table: open it</Button></p>
+      )}
       {waiting > 0 && (
         <p className="mb-6"><Button href="/reservations?tab=requests" size="lg" className="w-full md:w-auto">{waiting === 1 ? "Answer 1 hold request" : `Answer ${waiting} hold requests`}</Button></p>
       )}

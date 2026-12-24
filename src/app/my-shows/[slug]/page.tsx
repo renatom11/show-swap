@@ -9,7 +9,7 @@ import { PocketKeeper } from "@/components/pocket/PocketKeeper";
 import { TableWatch } from "@/components/table/TableWatch";
 import { Button, EmptyState, Notice, Panel, SubmitButton, Textarea } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { NO_AGAIN_DAYS, kidsHuntsPast, beforeDoors, caseDemand, caseLots, countMyCards, getCase, inviteFor, isPocketable, listBlocked, listVendors, lotTags, caseValues, getRegistration, getShowBySlug, getShowMap, myAway, myBoxes, readMissing, sawMissing } from "@/lib/data";
+import { NO_AGAIN_DAYS, kidsHuntsPast, beforeDoors, caseDemand, caseLots, countMyCards, getCase, inviteFor, isPocketable, listBlocked, listVendors, lotTags, myHelp, caseValues, getRegistration, getShowBySlug, getShowMap, myAway, myBoxes, readMissing, sawMissing } from "@/lib/data";
 import { boothIndex, isNoBooth, matchBooths } from "@/lib/floormap";
 import { formatDateRange, showPhase } from "@/lib/format";
 import { offlineEnabled } from "@/lib/pocket/worker";
@@ -30,6 +30,7 @@ import { AwayControl } from "./away/AwayControl";
 import { packRows } from "@/lib/rows";
 import { CaseManager, type CaseItem } from "./CaseManager";
 import { caseTop } from "./caseTop";
+import { Helping } from "../_components/Helping";
 import { SendKept } from "@/components/quick/SendKept";
 import { AskFor } from "./who/AskFor";
 
@@ -117,7 +118,8 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
   const owned = entries.length ? 0 : countMyCards(user.id);
   const demand = caseDemand(user.id, show.id);
   // To put something new on this page, add a line to ./caseTop.ts.
-  const top = caseTop(user.id, show, reg, { offMap });
+  const help = phase === "live" && !reg.removed_at ? myHelp(user.id, show.id, readAt) : null;
+  const top = caseTop(user.id, show, reg, { offMap }, help);
   const away = phase === "live" ? myAway(user.id, show.id, readAt) : null;
   if (phase === "live") sweepBreaksLater(show.id);
   // The vendor is back from filling the case.
@@ -146,13 +148,14 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
       <SendKept who={user.id} slug={show.slug} />
       {noticed.map((n) => <MissingNote key={n.id} notice={n} named forCase={show.slug} className="mb-4" />)}
 
-      {top.tables !== null && <TableWatch href={`/shows/${show.slug}/live?of=table`} version={top.tables} everyMs={15_000} />}
+      {top.tables !== null && <TableWatch href={`/shows/${show.slug}/live?of=table`} version={top.tables} everyMs={help?.helpers.length ? 5_000 : 15_000} />}
       {/* Somebody is standing there with a question: that comes first. An empty table only says so above it while it is empty. */}
       <div className="mb-6 flex flex-col">
         {phase === "live" && entries.length > 0 && <AskFor />}
         {(entries.length > 0 || top.now.length > 0) && <NowList items={top.now} />}
         {away && <div className={away.state === "here" ? undefined : "order-first"}><AwayControl showVendorId={reg.id} slug={show.slug} view={away} now={readAt.getTime()} /></div>}
         {entries.length > 0 && <><ToolRow tools={top.tools} /><MoreTools tools={top.tools.filter((t) => !t.daily)} /></>}
+        {phase === "live" && entries.length > 0 && !reg.removed_at && <Helping help={help} showId={show.id} slug={show.slug} />}
       </div>
 
       {entries.length > 0 && (

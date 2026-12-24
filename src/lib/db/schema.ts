@@ -1401,6 +1401,37 @@ CREATE TABLE IF NOT EXISTS along_cards (
   UNIQUE (list_id, show_card_id)
 );
 CREATE INDEX IF NOT EXISTS along_cards_card ON along_cards(show_card_id);
+
+-- "Two behind the table" (src/lib/data/helping.ts). helper_id NULL: a code is showing, until code_until. last_day: the show's last day when the
+-- helper said yes, so that a show that moves takes nobody along. number: never used again, because a phone without signal still has it.
+CREATE TABLE IF NOT EXISTS table_helpers (
+  id             INTEGER PRIMARY KEY AUTOINCREMENT,
+  show_vendor_id INTEGER NOT NULL REFERENCES show_vendors(id) ON DELETE CASCADE,
+  helper_id      INTEGER REFERENCES users(id) ON DELETE CASCADE,
+  code           TEXT NOT NULL DEFAULT '',
+  code_until     TEXT NOT NULL DEFAULT '',
+  last_day       TEXT NOT NULL DEFAULT '',
+  since          TEXT NOT NULL DEFAULT ''
+);
+CREATE UNIQUE INDEX IF NOT EXISTS table_helpers_code ON table_helpers(code) WHERE code <> '';
+CREATE UNIQUE INDEX IF NOT EXISTS table_helpers_table ON table_helpers(show_vendor_id, helper_id);
+CREATE INDEX IF NOT EXISTS table_helpers_helper ON table_helpers(helper_id);
+-- What a helper did, and what they asked the vendor. at: when it was tapped. saved_at: when it arrived.
+CREATE TABLE IF NOT EXISTS table_helped (
+  id             INTEGER PRIMARY KEY AUTOINCREMENT,
+  show_vendor_id INTEGER NOT NULL REFERENCES show_vendors(id) ON DELETE CASCADE,
+  by_id          INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  show_card_id   INTEGER REFERENCES show_cards(id) ON DELETE SET NULL,
+  title          TEXT NOT NULL DEFAULT '',
+  did            TEXT NOT NULL CHECK (did IN ('sold','traded','back','yes','no','floor','behind','away','here','ask')),
+  ask            TEXT NOT NULL DEFAULT '' CHECK (ask IN ('','trade','promised','out','call')),
+  reply          TEXT NOT NULL DEFAULT '' CHECK (reply IN ('','yes','no','coming')),
+  at             TEXT NOT NULL,
+  saved_at       TEXT NOT NULL,
+  replied_at     TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS table_helped_table ON table_helped(show_vendor_id);
+CREATE INDEX IF NOT EXISTS table_helped_card ON table_helped(show_card_id);
 `;
 
 /** The tables whose writes are marked. An answer made from another one is only kept in memory. */

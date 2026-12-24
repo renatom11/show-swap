@@ -1,0 +1,453 @@
+// "Two behind the table": somebody the vendor trusts (a partner, a brother, a friend) stands at the table while the vendor walks the hall.
+// The vendor shows a code, the helper scans it with their own account and says yes. Until the show ends, or either of them stops, the
+// helper's phone is a second pair of hands for that one table.
+//
+// WHO MAY WHAT is one list, helperMay() in src/lib/helping/words.ts, and nothing else in the site knows of helpers. A helper stays who they
+// are: no session and no getCurrentUser ever says that they are the vendor. What they do comes in through helpAct() below, which names the
+// table each time; actingAt() looks that up, checks it against the list and everything that ends it, and only then gives out whose table it
+// is. The ordinary functions do the rest for the vendor, so a sale is the vendor's record like any other, and table_helped says who tapped.
+// src/app/helping.test.ts goes through every action and address of the site with a helper: a new one fails there until somebody decides.
+//
+// ONE SET OF WORDS for a code that does not work, and one for help that has ended, whatever the reason (a block looks like a change of mind).
+import { randomBytes } from "node:crypto";
+import { layOut } from "@/lib/boxes/layout";
+import { shortNumber } from "@/lib/boxes/number";
+import { placeWords } from "@/lib/boxes/plan";
+import { getDb, keptWork } from "@/lib/db";
+import { cardTitle, showPhase, showToday, type Clock } from "@/lib/format";
+import { ASKS, ASK_FOR_MS, EMPTY_FOR, helperMay, isAsk, type HelpAct, type HelpAsk, type HelpDid, type HelpReply, type HelpTap } from "@/lib/helping/words";
+import type { CaseEntry, Show, ShowCardStatus } from "@/lib/types";
+import { calledBy } from "./along";
+import { myAway, tapAway } from "./away";
+import { myBoxes } from "./boxes";
+import { getCase, getCaseEntry, setLocation, setStatus } from "./case";
+import { holdsIn } from "./case-desk";
+import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
+import { isHandedOver } from "./handed";
+import { handoverDesk, offerCards, type HandoverDesk } from "./handover";
+import { lotTag, lotTags } from "./lot-guard";
+import { caseValues } from "./market";
+import { notify } from "./notifications";
+import { completeReservation, confirmReservation, declineReservation, getReservation } from "./reservations";
+import { getShow } from "./shows";
+import { anyApart, assertActive } from "./standing";
+import { nowIso, tx } from "./util";
+import { getRegistration } from "./vendors";
+import { plainTime } from "@/lib/away";
+import { minuteAt } from "./walk";
+
+export const MAX_HELPERS = 2;
+export const HELP_CODE_MIN = 15;
+export const HELP_CODE_OFF = "This code does not work any more. Ask for a new one at the table";
+export const HELP_OVER = "You are not helping at this table any more";
+/** Questions of one table that can wait at a time. */
+export const MAX_ASKS = 5;
+/** Of their own taps on a helper's screen. */
+const MAX_DONE = 6;
+const MIN = 60_000, HOUR = 60 * MIN;
+/** Nobody waits longer than this for an answer. Then the question is gone on both phones. */
+const ASK_OPEN_MS = 30 * MIN;
+/** A tap can have waited this long for a signal. */
+const LATE_MS = 12 * HOUR;
+const CODE = /^[A-Za-z0-9_-]{16}$/;
+
+/** helper_id NULL: a code is showing. last_day '': stopped; the row stays, for the names in the vendor's list. */
+interface HelperRow { id: number; show_vendor_id: number; helper_id: number | null; code: string; code_until: string; last_day: string; since: string }
+interface DidRow { id: number; show_vendor_id: number; by_id: number; show_card_id: number | null; title: string; did: HelpDid; ask: "" | HelpAsk; reply: "" | HelpReply; at: string; saved_at: string; replied_at: string }
+interface Reg { id: number; user_id: number; show_id: number; booth: string; removed_at: string }
+
+const all = <T>(sql: string, ...params: (string | number)[]) => getDb().prepare(sql).all(...params) as T[];
+const one = <T>(sql: string, ...params: (string | number)[]) => getDb().prepare(sql).get(...params) as T | undefined;
+const run = (sql: string, ...params: (string | number | null)[]) => getDb().prepare(sql).run(...params);
+const msOf = (at: Clock) => (at instanceof Date ? at.getTime() : Date.parse(at));
+const isGone = (s: ShowCardStatus) => s === "sold" || s === "traded";
+/** "Lugia #9 PSA 9": enough to tell two of them apart. */
+const shortTitle = (c: Pick<CaseEntry, "name" | "card_number" | "grader" | "grade">) => [c.name, shortNumber(c.card_number).replace(/^(?=\d)/, "#"), c.grader, c.grade].filter(Boolean).join(" ");
+const helpersOf = (reg: number) => all<HelperRow>("SELECT * FROM table_helpers WHERE show_vendor_id = ? ORDER BY id", reg);
+/** A show that has moved to other days since takes nobody along. */
+const counts = (h: HelperRow, show: Show, at: Clock) => h.helper_id !== null && h.last_day !== "" && showPhase(show, at) === "live" && showToday(show.timezone, at) <= h.last_day;
+
+// ---------------------------------------------------------------- the one door
+
+interface Acting { help: HelperRow; helper: number; reg: Reg; show: Show; /** Whose table it is, and whose everything stays. */ owner: number; /** What the vendor is called. */ vendor: string }
+/** Whose table this is, for this act, or a refusal. Not exported on purpose: whatever a helper can do is in this file. */
+function actingAt(helperId: number, helpId: number, act: HelpAct, at: Clock): Acting {
+  if (!helperMay(act)) throw new NotAllowedError("Only the vendor can do that");
+  const help = one<HelperRow>("SELECT * FROM table_helpers WHERE id = ? AND helper_id = ?", helpId, helperId);
+  const reg = help && one<Reg>("SELECT id, user_id, show_id, booth, removed_at FROM show_vendors WHERE id = ?", help.show_vendor_id), show = reg && getShow(reg.show_id);
+  if (!help || !reg || !show || reg.removed_at || !counts(help, show, at) || anyApart([helperId, reg.user_id])) throw new NotAllowedError(HELP_OVER);
+  return { help, helper: helperId, reg, show, owner: reg.user_id, vendor: calledBy(reg.user_id) };
+}
+/** Why the vendor keeps a card to themselves, or "". */
+function keptBack(t: Pick<Acting, "vendor">, e: Pick<CaseEntry, "intent" | "location">, lot: boolean): string {
+  return e.intent === "pc" ? `${t.vendor} shows this one, but it is not for sale` : e.location === "off_site" ? "This one is not at the show" : lot ? `This one goes together with others. ${t.vendor} answers for them` : "";
+}
+function cardAt(t: Acting, showCardId: number): CaseEntry {
+  const e = getCaseEntry(showCardId);
+  if (!e || e.show_vendor_id !== t.reg.id) throw new NotFoundError("That card is not in the case any more");
+  const why = keptBack(t, e, lotTag(showCardId) !== null);
+  if (why) throw new NotAllowedError(why);
+  return e;
+}
+function write(t: Acting, did: HelpDid, e: { show_card_id: number; title: string } | null, tapped: string, ask: "" | HelpAsk = ""): number {
+  // saved_at last of all: what this tap changed is never newer than it (untouched()).
+  return Number(run("INSERT INTO table_helped (show_vendor_id, by_id, show_card_id, title, did, ask, at, saved_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    t.reg.id, t.helper, e?.show_card_id ?? null, e?.title ?? "", did, ask, tapped, nowIso()).lastInsertRowid);
+}
+const changedAt = (showCardId: number) => one<{ at: string }>("SELECT updated_at AS at FROM show_cards WHERE id = ?", showCardId)?.at ?? "";
+const lastOn = (reg: number, showCardId: number) => one<DidRow>("SELECT * FROM table_helped WHERE show_card_id = ? AND show_vendor_id = ? AND did NOT IN ('ask','yes','no') ORDER BY id DESC LIMIT 1", showCardId, reg);
+/** This helper marked it, and nobody has touched the card since. */
+function theirs(r: DidRow | undefined, helper: number, status: ShowCardStatus, changed: string): boolean {
+  return r !== undefined && r.by_id === helper && r.did === status && changed <= r.saved_at;
+}
+
+// ---------------------------------------------------------------- what a helper does
+
+/** One tap from a helper's phone. The same tap again changes nothing, so a phone without signal can send it until it gets through. */
+export function helpAct(helperId: number, tap: HelpTap & { /** How long ago it was tapped. */ ageMs: number }, at: Clock = new Date()): void {
+  assertActive(helperId);
+  const age = Math.min(Math.max(0, tap.ageMs || 0), LATE_MS), tapped = new Date(msOf(at) - age).toISOString();
+  const t = actingAt(helperId, tap.help, tap.act, at);
+  // Told after everything is written.
+  const after = tx((): (() => void) | void => {
+    switch (tap.act) {
+      case "hold": return answerHold(t, tap, tapped);
+      case "sold": case "traded": return sell(t, tap.act, tap, tapped);
+      case "back": return undo(t, tap.ref, tapped);
+      case "floor": case "behind": return move(t, tap.act, tap.ref, tapped);
+      case "away": case "here": return table(t, tap, age, tapped, at);
+      case "ask": return ask(t, tap, age, tapped, at);
+      // Pages, not taps.
+      case "look": case "give": throw new ValidationError("Choose what happened");
+      default: { const never: never = tap.act; throw new NotAllowedError(`Only the vendor can do that ${never}`); }
+    }
+  });
+  after?.();
+}
+
+function answerHold(t: Acting, { ref, say }: HelpTap, tapped: string): void {
+  if (say !== "yes" && say !== "no") throw new ValidationError("Choose yes or no");
+  const r = getReservation(ref);
+  if (!r || r.show_vendor_id !== t.reg.id) throw new NotFoundError("That hold is not there any more");
+  if (r.requester_id === t.helper) throw new NotAllowedError(`This is your own hold. ${t.vendor} answers it`);
+  const e = getCaseEntry(r.show_card_id);
+  if (!e || anyApart([t.helper, r.requester_id]) || keptBack(t, e, lotTag(r.show_card_id) !== null)) throw new NotAllowedError(`${t.vendor} answers this one`);
+  if (r.status === (say === "yes" ? "confirmed" : "declined")) return;
+  if (r.status === "cancelled") throw new ValidationError(`${r.requester_name} does not want ${r.name} held any more`);
+  if (r.status !== "pending") throw new ValidationError(`${r.requester_name} has had an answer already: ${r.status === "declined" ? "no" : "yes"}`);
+  if (say === "yes") confirmReservation(t.owner, r.id);
+  else declineReservation(t.owner, r.id);
+  write(t, say, { show_card_id: r.show_card_id, title: shortTitle(r) }, tapped);
+}
+
+function sell(t: Acting, act: "sold" | "traded", { ref, sure }: HelpTap, tapped: string): (() => void) | void {
+  const e = cardAt(t, ref), title = shortTitle(e), changed = changedAt(ref), last = lastOn(t.reg.id, ref);
+  if (e.status === act) return;
+  if (isGone(e.status)) throw new ValidationError(`${e.name} is marked ${e.status} already`);
+  // It waited for a signal, and meanwhile somebody else did something with this card. One's own taps before it do not count.
+  if (changed > tapped && !(last?.by_id === t.helper && changed <= last.saved_at)) throw new ValidationError(`${e.name} was changed on another phone after you tapped “${act === "sold" ? "Sold" : "Traded"}”. Look at it again, and tap once more if it is gone`);
+  if (promised(ref)) throw new NotAllowedError(`${t.vendor} has promised ${e.name} in a trade. Ask first`);
+  const open = all<{ id: number; requester_id: number; status: string; name: string }>("SELECT r.id, r.requester_id, r.status, u.name FROM reservations r JOIN users u ON u.id = r.requester_id WHERE r.show_card_id = ? AND r.status IN ('pending','confirmed') ORDER BY r.id", ref);
+  const held = open.filter((r) => r.status === "confirmed");
+  if (e.status === "reserved" && held.length !== 1) throw new NotAllowedError(`${t.vendor} has put ${e.name} aside. Ask first`);
+  if (open.length && !sure) throw new ValidationError(held.length ? `${e.name} is on hold for ${held[0].name}. Tap it again and say who took it` : `Somebody has asked to hold ${e.name}. Tap it again and say if it is gone`);
+  // Somebody who sells is there. A break the vendor began is about the vendor, and goes on.
+  const elsewhere = one("SELECT 1 FROM booth_breaks WHERE show_vendor_id = ? AND ended_at IS NULL AND last_tap LIKE 'h:%'", t.reg.id) === undefined;
+  if (held.length) completeReservation(t.owner, held[0].id, act, elsewhere);
+  else setStatus(t.owner, ref, act, tapped, elsewhere);
+  write(t, act, { show_card_id: ref, title }, tapped);
+  // Whoever had it on hold can have the card in their collection, as when the vendor taps it.
+  if (held.length) return () => offerCards(held[0].requester_id, "reservation", held[0].id);
+}
+const promised = (showCardId: number) => one("SELECT 1 FROM trade_cards tc JOIN trades d ON d.id = tc.trade_id WHERE tc.show_card_id = ? AND d.status = 'accepted' LIMIT 1", showCardId) !== undefined
+  || one("SELECT 1 FROM loop_legs g JOIN loops l ON l.id = g.loop_id WHERE g.show_card_id = ? AND l.status = 'agreed' LIMIT 1", showCardId) !== undefined;
+
+function undo(t: Acting, ref: number, tapped: string): void {
+  const e = cardAt(t, ref);
+  // Taken back before it had been sent, or tapped twice.
+  if (!isGone(e.status)) return;
+  if (isHandedOver(e.id)) throw new NotAllowedError(`The buyer has added ${e.name} to their cards already. Only ${t.vendor} can take that back`);
+  if (!theirs(lastOn(t.reg.id, ref), t.helper, e.status, changedAt(ref))) throw new NotAllowedError(`${e.name} was marked on another phone. Only ${t.vendor} can put it back on sale`);
+  setStatus(t.owner, ref, "available");
+  write(t, "back", { show_card_id: ref, title: shortTitle(e) }, tapped);
+}
+
+function move(t: Acting, act: "floor" | "behind", ref: number, tapped: string): void {
+  const e = cardAt(t, ref), to = act === "floor" ? "on_floor" : "behind_case";
+  if (e.location === to) return;
+  if (isGone(e.status)) throw new ValidationError(`${e.name} is marked ${e.status} already`);
+  setLocation(t.owner, ref, to);
+  write(t, act, { show_card_id: ref, title: shortTitle(e) }, tapped);
+}
+
+function table(t: Acting, tap: HelpTap, ageMs: number, tapped: string, at: Clock): void {
+  const now = myAway(t.owner, t.show.id, at), name = `h:${tap.tap.slice(0, 40)}`;
+  if (tap.act === "here") {
+    if (!now || now.state === "here") return;
+    tapAway(t.owner, t.show.id, { op: "back", tap: name, ageMs }, at);
+    if (myAway(t.owner, t.show.id, at)?.state === "here") write(t, "here", null, tapped);
+    return;
+  }
+  const minutes = Number(tap.say);
+  if (!(EMPTY_FOR as readonly number[]).includes(minutes)) throw new ValidationError("Choose for how long the table is empty");
+  if (one("SELECT 1 FROM booth_breaks WHERE show_vendor_id = ? AND last_tap = ?", t.reg.id, name)) return;
+  if (now && now.state !== "here") throw new ValidationError(`People read already that the table is empty, until about ${now.about}`);
+  // The doors are closed or about to, or it was empty a lot today.
+  if (!now?.forecast?.options.some((o) => o.minutes === minutes)) throw new ValidationError(`The table can’t be marked empty for ${minutes} minutes now`);
+  tapAway(t.owner, t.show.id, { op: "away", minutes, tap: name, ageMs }, at);
+  if (myAway(t.owner, t.show.id, at)?.state === "away") write(t, "away", null, tapped);
+}
+
+const openAsks = (reg: number, at: Clock) => all<DidRow>("SELECT * FROM table_helped WHERE show_vendor_id = ? AND did = 'ask' AND reply = '' AND at > ? ORDER BY id", reg, new Date(msOf(at) - ASK_OPEN_MS).toISOString());
+function ask(t: Acting, tap: HelpTap, age: number, tapped: string, at: Clock): (() => void) | void {
+  // "never mind": the customer has gone.
+  if (tap.say === "off") { run("DELETE FROM table_helped WHERE id = ? AND show_vendor_id = ? AND by_id = ? AND did = 'ask' AND reply = ''", tap.ref, t.reg.id, t.helper); return; }
+  if (!isAsk(tap.say)) throw new ValidationError("Choose one of the questions");
+  if (age > ASK_FOR_MS) throw new ValidationError("There was no signal for ten minutes, so your question was not sent. Still there? Ask again");
+  const say = tap.say, e = getCaseEntry(tap.ref);
+  if (!e || e.show_vendor_id !== t.reg.id) throw new NotFoundError("That card is not in the case any more");
+  if (isGone(e.status)) throw new ValidationError(`${e.name} is marked ${e.status} already`);
+  const open = openAsks(t.reg.id, at);
+  if (open.some((r) => r.show_card_id === tap.ref && r.ask === say)) return;
+  if (open.length >= MAX_ASKS) throw new ValidationError(`${MAX_ASKS} questions are waiting for ${t.vendor} already`);
+  const id = write(t, "ask", { show_card_id: tap.ref, title: shortTitle(e) }, tapped, say);
+  return () => notify(t.owner, {
+    kind: "helper", href: `/shows/${t.show.slug}/help?mine=1#q${id}`, dedupeKey: `help:${id}`,
+    text: `${calledBy(t.helper)} asks from your table, about ${cardTitle(e)}: ${ASKS[say].ask}`,
+  });
+}
+
+/** The code that hands a card over, for a card this helper marked, and nothing else about it. */
+export function helpGive(helperId: number, showId: number, showCardId: number, at: Clock = new Date()): HandoverDesk {
+  assertActive(helperId);
+  const t = actingAt(helperId, helpRow(helperId, showId, at)?.id ?? 0, "give", at), e = cardAt(t, showCardId), last = lastOn(t.reg.id, showCardId);
+  // Several copies: the rest is on sale again once the buyer has theirs, so then the last word on the card is not the helper's.
+  if (last?.by_id !== t.helper || (last.did !== "sold" && last.did !== "traded")) throw new NotAllowedError(`You can hand over what you marked sold yourself. For this one, ask ${t.vendor}`);
+  if (isGone(e.status) && e.status !== last.did) throw new NotAllowedError(`${e.name} was changed on another phone. Ask ${t.vendor}`);
+  const s = handoverDesk(t.owner, showCardId, at);
+  // Not who had it on hold, and nothing to take it back with.
+  return s.state === "code" ? { ...s, handover_id: 0, known: null } : s.state === "done" ? { ...s, handover_id: 0, can_take_back: false } : { ...s, handover_id: 0 };
+}
+
+// ---------------------------------------------------------------- what a helper sees
+
+export interface HelpCard extends Pick<CaseEntry, "name" | "category" | "set_name" | "card_number" | "year" | "variant" | "condition" | "grader" | "grade" | "image_url" | "status"> {
+  /** Its place in the case. */
+  id: number; quantity: number; behind: boolean;
+  /** "White box: row 2, about a third in". "" when the vendor has not said. */
+  where: string;
+  /** Why it is the vendor's to decide. "" for everything else. */
+  only: string;
+  /** On hold for them; "somebody" for a person the helper is apart from. */
+  held: string;
+  /** Requests that wait. */
+  asked: number;
+}
+export interface HelpHold { id: number; card: number; title: string; name: string; note: string; eta: string }
+export interface HelpAsked { id: number; card: number; title: string; ask: HelpAsk; reply: "" | HelpReply; time: string }
+export interface HelpLine { id: number; card: number; title: string; did: HelpDid; time: string; /** It can be taken back, and handed over. */ mine: boolean; /** The buyer has it. */ given: boolean }
+export interface HelpDesk {
+  id: number; vendor: string; booth: string; cards: HelpCard[]; holds: HelpHold[];
+  /** Requests only the vendor can answer. */
+  others: number;
+  asked: HelpAsked[]; /** Cards they marked sold or traded themselves. */ sales: number[]; done: HelpLine[];
+  /** The table is marked as empty, until about then. */
+  empty: string; minutes: number[];
+}
+const timeOf = (show: Show, at: string) => plainTime(minuteAt(show, at));
+const today = (show: Show, rows: DidRow[], at: Clock) => { const day = showToday(show.timezone, at); return rows.filter((r) => showToday(show.timezone, r.at) === day); };
+const latest = (reg: number) => all<DidRow>("SELECT * FROM table_helped WHERE show_vendor_id = ? ORDER BY id DESC LIMIT 40", reg);
+/** Where somebody helps at a show now. Null for everybody else, after one look into an index. */
+function helpRow(helperId: number, showId: number, at: Clock): HelperRow | null {
+  const show = getShow(showId);
+  if (!show || showPhase(show, at) !== "live") return null;
+  return all<HelperRow & { show_id: number }>("SELECT h.*, sv.show_id AS show_id FROM table_helpers h JOIN show_vendors sv ON sv.id = h.show_vendor_id WHERE h.helper_id = ?", helperId).find((h) => h.show_id === showId && counts(h, show, at)) ?? null;
+}
+function lookAt(helperId: number, showId: number, at: Clock): Acting | null {
+  const h = helpRow(helperId, showId, at);
+  try { return h && actingAt(helperId, h.id, "look", at); } catch { return null; }
+}
+export function helpDesk(helperId: number, showId: number, at: Clock = new Date()): HelpDesk | null {
+  const t = lookAt(helperId, showId, at);
+  if (!t) return null;
+  const inCase = getCase(t.reg.id), lots = lotTags(inCase.map((e) => e.show_card_id)), open = holdsIn(t.reg.id).filter((r) => r.status === "pending" || r.status === "confirmed");
+  const apart = new Set([...new Set(open.map((r) => r.requester_id))].filter((id) => id !== t.helper && anyApart([t.helper, id])));
+  const { boxes } = myBoxes(t.owner), values = boxes.length ? caseValues(t.reg.id, inCase.map((e) => ({ card_id: e.id }))) : {};
+  const layout = boxes.length ? layOut(boxes, inCase.map((e) => ({ ...e, card_id: e.id, cents: values[e.id]?.cents ?? null, lot: lots.has(e.show_card_id) }))) : null;
+  const cards = inCase.map((e): HelpCard => {
+    const place = layout?.where(e.show_card_id), held = open.find((r) => r.show_card_id === e.show_card_id && r.status === "confirmed");
+    return {
+      id: e.show_card_id, name: e.name, category: e.category, set_name: e.set_name, card_number: e.card_number, year: e.year, variant: e.variant, condition: e.condition, grader: e.grader, grade: e.grade, image_url: e.image_url,
+      quantity: e.quantity, status: e.status, behind: e.location === "behind_case", only: keptBack(t, e, lots.has(e.show_card_id)),
+      // A section by price is a price.
+      where: place ? placeWords(place.sort === "price" ? { ...place, part: "" } : place, true) : "",
+      held: held ? (apart.has(held.requester_id) ? "somebody" : held.requester_name) : "", asked: open.filter((r) => r.show_card_id === e.show_card_id && r.status === "pending").length,
+    };
+  });
+  const byId = new Map(cards.map((c) => [c.id, c])), waiting = open.filter((r) => r.status === "pending");
+  const answers = waiting.filter((r) => r.requester_id !== t.helper && !apart.has(r.requester_id) && !byId.get(r.show_card_id)?.only);
+  const rows = today(t.show, latest(t.reg.id), at), since = new Date(msOf(at) - ASK_OPEN_MS).toISOString();
+  const said = new Set<number>(), done: HelpLine[] = [];
+  for (const r of rows) {
+    if (done.length >= MAX_DONE) break;
+    if (r.did === "ask" || r.by_id !== t.helper) continue;
+    const card = byId.get(r.show_card_id ?? 0), first = card !== undefined && r.did !== "yes" && r.did !== "no" && !said.has(card.id);
+    if (first) said.add(card.id);
+    const sale = first && (r.did === "sold" || r.did === "traded"), given = sale && one("SELECT 1 FROM handovers WHERE show_card_id = ? AND status = 'done' AND done_at >= ? LIMIT 1", card.id, r.at) !== undefined;
+    done.push({ id: r.id, card: r.show_card_id ?? 0, title: r.title, did: r.did, time: timeOf(t.show, r.at), given, mine: sale && !given && theirs(lastOn(t.reg.id, card.id), t.helper, card.status, changedAt(card.id)) });
+  }
+  // Whoever scrolled past the list above still finds the card. What is offered is checked again when it is tapped.
+  const newest = new Map<number, DidRow>();
+  for (const r of rows) if (r.show_card_id && r.did !== "ask" && r.did !== "yes" && r.did !== "no" && !newest.has(r.show_card_id)) newest.set(r.show_card_id, r);
+  const sales = [...newest].filter(([id, r]) => r.by_id === t.helper && byId.get(id)?.status === r.did && !done.some((d) => d.card === id && d.given)).map(([id]) => id);
+  const away = myAway(t.owner, t.show.id, at);
+  return {
+    sales, id: t.help.id, vendor: t.vendor, booth: t.reg.booth, cards, others: waiting.length - answers.length, done,
+    holds: answers.map((r) => ({ id: r.id, card: r.show_card_id, title: shortTitle(r), name: r.requester_name, note: r.note, eta: r.eta })),
+    asked: rows.filter((r) => r.did === "ask" && r.by_id === t.helper && (r.replied_at || r.at) > since && !isGone(byId.get(r.show_card_id ?? 0)?.status ?? "sold"))
+      .slice(0, MAX_ASKS).map((r) => ({ id: r.id, card: r.show_card_id ?? 0, title: r.title, ask: r.ask as HelpAsk, reply: r.reply, time: timeOf(t.show, r.at) })),
+    empty: away && away.state !== "here" ? away.about : "", minutes: away?.forecast?.options.map((o) => o.minutes).filter((m) => (EMPTY_FOR as readonly number[]).includes(m)) ?? [],
+  };
+}
+/** Moves with everything on a helper's screen that somebody else can change. */
+export function helpingNews(helperId: number, showId: number, at: Clock = new Date()): string {
+  const t = lookAt(helperId, showId, at);
+  if (!t) return "";
+  const n = t.reg.id;
+  const seen = keptWork(`helped ${n}`, [`case ${n}`, `asks ${n}`, `print ${n}`, "show_vendors", "shows", "users~"], () => {
+    let h = 7;
+    for (const s of [...getCase(n).map((e) => `${e.show_card_id}${e.status}${e.location}`), ...holdsIn(n).map((r) => `${r.id}${r.status}${r.updated_at}`)]) for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
+    return h;
+  });
+  return `${t.help.id}.${seen}.${latest(n).slice(0, 20).map((r) => `${r.id}${r.reply}`).join(".")}.${one<{ v: string }>("SELECT id || COALESCE(ended_at, '') || back_at AS v FROM booth_breaks WHERE show_vendor_id = ? ORDER BY id DESC LIMIT 1", n)?.v ?? ""}`;
+}
+/** The way back, for the pages a helper might open: the table they help at. */
+export function helpingAt(helperId: number, showId?: number, at: Clock = new Date()): { slug: string; vendor: string } | null {
+  for (const r of all<HelperRow & { show_id: number }>("SELECT h.*, sv.show_id AS show_id FROM table_helpers h JOIN show_vendors sv ON sv.id = h.show_vendor_id WHERE h.helper_id = ?", helperId)) {
+    const t = showId === undefined || r.show_id === showId ? lookAt(helperId, r.show_id, at) : null;
+    if (t) return { slug: t.show.slug, vendor: t.vendor };
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------- the vendor
+
+function ownTable(userId: number, showId: number, at: Clock): { reg: Reg; show: Show } {
+  const show = getShow(showId), reg = show && (getRegistration(userId, showId) as Reg | null);
+  if (!show || !reg || reg.removed_at) throw new NotFoundError("You have no table at this show");
+  if (showPhase(show, at) !== "live") throw new ValidationError("Somebody can help you on the days of the show");
+  return { reg, show };
+}
+/** A new code for one helper. One that was showing stops working. */
+export function openHelp(userId: number, showId: number, at: Clock = new Date()): void {
+  assertActive(userId);
+  tx(() => {
+    const { reg, show } = ownTable(userId, showId, at), rows = helpersOf(reg.id);
+    if (rows.filter((h) => counts(h, show, at)).length >= MAX_HELPERS) throw new ValidationError("Two people help you already. Stop one of them first");
+    run("DELETE FROM table_helpers WHERE show_vendor_id = ? AND helper_id IS NULL", reg.id);
+    run("INSERT INTO table_helpers (show_vendor_id, code, code_until) VALUES (?, ?, ?)", reg.id, randomBytes(12).toString("base64url"), new Date(msOf(at) + HELP_CODE_MIN * MIN).toISOString());
+  });
+}
+/** Either of the two: "Stop". At once, for whatever is still on its way too. */
+export function stopHelp(userId: number, helpId: number): void {
+  tx(() => {
+    const h = one<HelperRow>("SELECT h.* FROM table_helpers h JOIN show_vendors sv ON sv.id = h.show_vendor_id WHERE h.id = ? AND (h.helper_id = ? OR sv.user_id = ?)", helpId, userId, userId);
+    if (h) end(h);
+  });
+}
+function end(h: HelperRow): void {
+  if (h.helper_id === null) return void run("DELETE FROM table_helpers WHERE id = ?", h.id);
+  run("UPDATE table_helpers SET last_day = '' WHERE id = ?", h.id);
+  run("DELETE FROM table_helped WHERE show_vendor_id = ? AND by_id = ? AND did = 'ask' AND reply = ''", h.show_vendor_id, h.helper_id);
+}
+/** "Yes", "No" or "I'm coming" from the aisle. "" takes the answer back, and the question waits again. */
+export function answerHelp(userId: number, rowId: number, reply: HelpReply | "", at: Clock = new Date()): void {
+  assertActive(userId);
+  if (!["", "yes", "no", "coming"].includes(reply)) throw new ValidationError("Choose one of the answers");
+  tx(() => {
+    const r = one<DidRow & { owner: number }>("SELECT d.*, sv.user_id AS owner FROM table_helped d JOIN show_vendors sv ON sv.id = d.show_vendor_id WHERE d.id = ? AND d.did = 'ask'", rowId);
+    if (!r || r.owner !== userId) throw new NotFoundError("Nobody waits for that answer any more");
+    if (r.reply === reply) return;
+    if (r.reply && reply) throw new ValidationError("You have answered that already. Tap “Change” first");
+    if (msOf(at) - Date.parse(r.at) > ASK_OPEN_MS) throw new ValidationError("That was more than half an hour ago. Nobody waits for the answer any more");
+    run("UPDATE table_helped SET reply = ?, replied_at = ? WHERE id = ?", reply, reply ? nowIso() : "", rowId);
+  });
+}
+
+export interface HelpQuestion { id: number; who: string; ask: HelpAsk; time: string; title: string; card: CaseEntry }
+export interface MyHelp {
+  helpers: { id: number; name: string; time: string }[];
+  code: { id: number; code: string; until: string } | null;
+  room: boolean;
+  asked: HelpQuestion[];
+  /** Today, the latest first. */
+  done: { id: number; who: string; did: HelpDid; title: string; time: string; ask: "" | HelpAsk; reply: "" | HelpReply; /** Still time to answer differently. */ change: boolean }[];
+}
+const namesOf = (ids: number[]) => new Map([...new Set(ids)].map((id) => [id, calledBy(id)]));
+/** The vendor's side. Null, after one look into an index, for a table nobody helps at. */
+export function myHelp(userId: number, showId: number, at: Clock = new Date()): MyHelp | null {
+  const show = getShow(showId), reg = show && getRegistration(userId, showId), rows = reg && !reg.removed_at && show ? helpersOf(reg.id) : [];
+  if (!show || !reg || !rows.length) return null;
+  const on = rows.filter((h) => counts(h, show, at)), code = rows.find((h) => h.helper_id === null && h.code_until > new Date(msOf(at)).toISOString());
+  const log = today(show, latest(reg.id), at), since = new Date(msOf(at) - ASK_OPEN_MS).toISOString(), names = namesOf([...on.map((h) => h.helper_id!), ...log.map((r) => r.by_id)]);
+  const asked = log.filter((r) => r.did === "ask" && !r.reply && r.at > since).reverse().flatMap((r): HelpQuestion[] => {
+    const card = r.show_card_id === null ? null : getCaseEntry(r.show_card_id);
+    return card && !isGone(card.status) ? [{ id: r.id, who: names.get(r.by_id)!, ask: r.ask as HelpAsk, time: timeOf(show, r.at), title: r.title, card }] : [];
+  });
+  return {
+    helpers: on.map((h) => ({ id: h.id, name: names.get(h.helper_id!)!, time: timeOf(show, h.since) })), asked, room: on.length < MAX_HELPERS,
+    code: code ? { id: code.id, code: code.code, until: timeOf(show, code.code_until) } : null,
+    done: log.filter((r) => r.did !== "ask" || r.reply).map((r) => ({ id: r.id, who: names.get(r.by_id)!, did: r.did, title: r.title, time: timeOf(show, r.at), ask: r.ask, reply: r.reply, change: r.did === "ask" && r.at > since })),
+  };
+}
+/** Goes with the version of the vendor's own pages (tableNews). "" for a table nobody helps at. */
+export function helpNews(userId: number, showId: number): string {
+  const rows = all<HelperRow>("SELECT h.* FROM table_helpers h JOIN show_vendors sv ON sv.id = h.show_vendor_id WHERE sv.user_id = ? AND sv.show_id = ? ORDER BY h.id", userId, showId);
+  return rows.length ? `${rows.map((h) => `${h.id}${h.helper_id ?? ""}${h.last_day && "+"}`).join(".")}.${latest(rows[0].show_vendor_id).slice(0, 20).map((r) => `${r.id}${r.reply}`).join(".")}` : "";
+}
+
+// ---------------------------------------------------------------- saying yes
+
+export type HelpOffer = { vendor: string; booth: string; show: Show };
+function behind(userId: number, showId: number, code: string, at: Clock): { h: HelperRow; reg: Reg; show: Show } | null {
+  if (!CODE.test(code)) return null;
+  const h = one<HelperRow>("SELECT * FROM table_helpers WHERE code = ? AND helper_id IS NULL", code), reg = h && one<Reg>("SELECT id, user_id, show_id, booth, removed_at FROM show_vendors WHERE id = ?", h.show_vendor_id), show = getShow(showId);
+  if (!h || !reg || !show || reg.show_id !== showId || reg.removed_at || showPhase(show, at) !== "live" || h.code_until <= new Date(msOf(at)).toISOString() || reg.user_id === userId || anyApart([userId, reg.user_id])) return null;
+  return { h, reg, show };
+}
+/** What the code shows before a yes. Null: it does not work, for whatever reason. */
+export function peekHelp(userId: number, showId: number, code: string, at: Clock = new Date()): HelpOffer | null {
+  const b = behind(userId, showId, code, at);
+  return b && { vendor: calledBy(b.reg.user_id), booth: b.reg.booth, show: b.show };
+}
+/** Opened on the vendor's own phone. */
+export const isOwnHelpCode = (userId: number, code: string) => CODE.test(code) && one("SELECT 1 FROM table_helpers h JOIN show_vendors sv ON sv.id = h.show_vendor_id WHERE h.code = ? AND sv.user_id = ?", code, userId) !== undefined;
+export function joinHelp(userId: number, showId: number, code: string, at: Clock = new Date()): void {
+  assertActive(userId);
+  tx(() => {
+    if (isOwnHelpCode(userId, code)) throw new ValidationError("This is your own code. Whoever helps you scans it with their phone");
+    const b = behind(userId, showId, code, at), now = helpRow(userId, showId, at);
+    // Tapped twice.
+    if (!b) { if (now) return; throw new NotFoundError(HELP_CODE_OFF); }
+    if (now && now.show_vendor_id !== b.reg.id) throw new ValidationError("You help at another table at this show. Stop there first");
+    if (now) return void end(b.h);
+    if (helpersOf(b.reg.id).filter((h) => counts(h, b.show, at)).length >= MAX_HELPERS) throw new NotFoundError(HELP_CODE_OFF);
+    // Somebody who helped before and comes back.
+    run("DELETE FROM table_helpers WHERE show_vendor_id = ? AND helper_id = ?", b.reg.id, userId);
+    run("UPDATE table_helpers SET helper_id = ?, code = '', code_until = '', last_day = ?, since = ? WHERE id = ? AND helper_id IS NULL", userId, b.show.ends_on, new Date(msOf(at)).toISOString(), b.h.id);
+  });
+}
+
+// ---------------------------------------------------------------- what others call
+
+/** A block, or an account that is paused or deleted (./ending): what a change of mind looks like. */
+export function partHelp(userId: number, withId?: number): void {
+  const rows = all<HelperRow & { owner: number }>("SELECT h.*, sv.user_id AS owner FROM table_helpers h JOIN show_vendors sv ON sv.id = h.show_vendor_id WHERE h.helper_id = ? OR sv.id IN (SELECT id FROM show_vendors WHERE user_id = ?)", userId, userId);
+  for (const h of rows) if (withId === undefined || h.owner === withId || h.helper_id === withId) end(h);
+}
+/** Two days after a show nothing is left of who helped, and what they did. The sales are the vendor's, and stay. */
+export function sweepHelp(at: Clock = new Date()): void {
+  const over = new Date(msOf(at) - 48 * HOUR).toISOString().slice(0, 10);
+  run("DELETE FROM table_helpers WHERE EXISTS (SELECT 1 FROM show_vendors sv JOIN shows s ON s.id = sv.show_id WHERE sv.id = table_helpers.show_vendor_id AND s.ends_on < ?)", over);
+  run("DELETE FROM table_helped WHERE show_vendor_id NOT IN (SELECT show_vendor_id FROM table_helpers)");
+}

@@ -7,6 +7,7 @@ import { partBinders } from "./binders";
 import { cancelEyes } from "./eyes";
 import { endEyes, type EyesRow } from "./eyes-settle";
 import { openTables } from "./handshake-shown";
+import { partHelp } from "./helping";
 import { endTable } from "./handshake";
 import { endInvites } from "./invites-end";
 import { leaveLoop } from "./loops";
@@ -46,6 +47,7 @@ export function endOpen(userId: number, { withId, agreed }: EndOptions): void {
   each([userId], (id) => partHunts(id, withId));
   each([userId], (id) => partAlong(id, withId));
   each([userId], (id) => partBinders(id, withId));
+  each([userId], (id) => partHelp(id, withId));
   // A pause only hides them (./invites).
   if (agreed) each([userId], (id) => endInvites(id, withId));
   // Groups first: their holds cannot be released one by one.

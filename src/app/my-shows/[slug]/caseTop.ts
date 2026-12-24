@@ -8,13 +8,14 @@ import { AskIcon, BinderIcon, BoothIcon, BoxIcon, ClockIcon, CartIcon, EyeIcon, 
 import { plural } from "@/components/format";
 import type { Way } from "@/components/WayList";
 import {
-  asksAheadWaiting, beforeNote, doorsNow, eyesWaiting, groupsWaiting, listForVendor, listMyShows, loopsWaitingCount, myTrailPieces, packList, packProgress, sentToMe, slabsOut, stillExpected, storyPrompt, tableNews, tablesAt, thanksLine, tradesWaitingAt, trailThanks,
+  type MyHelp, asksAheadWaiting, beforeNote, doorsNow, eyesWaiting, groupsWaiting, helpNews, listForVendor, listMyShows, loopsWaitingCount, myTrailPieces, packList, packProgress, sentToMe, slabsOut, stillExpected, storyPrompt, tableNews, tablesAt, thanksLine, tradesWaitingAt, trailThanks,
   vendorAsks,
 } from "@/lib/data";
 import { showPhase, showToday } from "@/lib/format";
 import { FEW_OUT } from "./scan/out";
 import { endsAt } from "@/components/table/time";
 import { spanText } from "@/lib/hours";
+import { ASKS } from "@/lib/helping/words";
 import type { Show } from "@/lib/types";
 
 /** One line, one tap. Listed only while there is something to do. */
@@ -44,7 +45,7 @@ const rank = (order: string[], title: string) => (order.includes(title) ? order.
 const and = (names: string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`);
 
 /** `tables` is the version of the list of people at the table, for the watcher that refreshes the page (null: not watched). */
-export function caseTop(userId: number, show: Show, reg: { id: number; booth: string }, opts: { offMap: boolean }): { now: NowItem[]; tools: Tool[]; tables: string | null } {
+export function caseTop(userId: number, show: Show, reg: { id: number; booth: string }, opts: { offMap: boolean }, help: MyHelp | null = null): { now: NowItem[]; tools: Tool[]; tables: string | null } {
   const phase = showPhase(show);
   const base = `/my-shows/${show.slug}`;
   const at = phase === "past" ? [] : tablesAt(userId, show.id);
@@ -66,6 +67,12 @@ export function caseTop(userId: number, show: Show, reg: { id: number; booth: st
       key: "table", count: cards, person: true, href: `${base}/table`,
       text: `${and(at.map((t) => t.other_name))} ${at.length === 1 ? "is" : "are"} at your table with ${cards === 1 ? "a card" : `${cards} cards`} to talk about`,
     });
+  }
+  // A customer waits for the answer, only at the vendor's own table and not in front of the vendor.
+  const asked = help?.asked ?? [];
+  if (asked.length) {
+    const [{ who, title, ask }] = asked;
+    now.push({ key: "help", count: asked.length, person: true, href: `/shows/${show.slug}/help?mine=1`, text: `${who} asks from your table, about ${title}: ${ASKS[ask].ask}` });
   }
   const coming = stillExpected(sent);
   if (coming.length) {
@@ -153,5 +160,5 @@ export function caseTop(userId: number, show: Show, reg: { id: number; booth: st
   tools.sort((a, b) => rank(daily, a.title) - rank(daily, b.title));
   for (const t of tools) t.daily = daily.includes(t.title);
 
-  return { now, tools, tables: phase === "past" ? null : tableNews(at, sent) };
+  return { now, tools, tables: phase === "past" ? null : tableNews(at, sent) + helpNews(userId, show.id) };
 }

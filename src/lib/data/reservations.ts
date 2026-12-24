@@ -136,6 +136,8 @@ export function completeReservation(
   userId: number,
   reservationId: number,
   outcome: "available" | "sold" | "traded" = "available",
+  /** As in setStatus (./case). */
+  elsewhere = false,
 ): ReservationView {
   if (!["available", "sold", "traded"].includes(outcome)) throw new ValidationError("Invalid outcome");
   return tx(() => {
@@ -150,7 +152,7 @@ export function completeReservation(
       backAtTable(r.show_card_id); // they came by, so the vendor is there
     } else {
       // This reservation is the buyer; any other hold on the card is declined.
-      applyShowCardStatus(r.show_card_id, outcome, { exceptReservationId: reservationId, confirmedTo: "declined" });
+      applyShowCardStatus(r.show_card_id, outcome, { exceptReservationId: reservationId, confirmedTo: "declined", elsewhere });
     }
     settleLoops([r.card_id]);
     return load(reservationId);
