@@ -106,6 +106,7 @@ still sign in to those accounts. So start a second, empty database. In `wrangler
 
 - A `reservation` in the code is a **hold** everywhere a person reads it. `off_site` is "Not at the show" for visitors and "Home" on a vendor's buttons
 - One word for one thing: **My table** (`/my-shows`, everything about having a table), **My case** (`/my-shows/<slug>`), **My walk**, **Sell my cards**, **Found a box of cards?** (`sell/box`; the vendor is "the table", and no word a newcomer would not know), **Trade up**, **Someone helping today?** (`help`; whoever stands behind the table for the vendor "helps", and is never "staff", a "co-vendor" or "assigned a role"), **Sent along** (`along`; a friend "looks for" a card, never "carries" or "hunts" it), **Two binders** (`binders`, two people at one table; never a "session" or a "match"), **Across the table** (one screen for two people; the vendor's side is "Ask a customer". The other one is "they" or "the person opposite", and it is never a "translator": it knows a fixed set of phrases), **Photo of the case** (`photo`; a card in it is "marked", never "tagged" or "pinned", and one without a mark is "not listed"), **Dig here** (`dig`; the vendor's side is "Boxes nobody lists", never "bulk" or "unlisted inventory"), **New on the tables** (`new`; a card is "put out", never "fresh" or "just dropped"), **Put it out** (one tap from a finished deal into one's own case), **Before the doors** (`before`, a vendor's round of other tables), **Your table in three minutes** (`quick`, the short way to a case), **Slips for tables** (`slips`), **What this hall is missing** (`edit/missing`; an organizer "invites" a vendor, who says "Sign me up" or "No thanks"), **Cards you may like** (`warm-up`), **Cards just to see** (stamps, `trail`), **Kids’ hunt** (`kids`), **Share a lot**, **Three-way trades** (`loops`), **Hunt together** (`together`; the people in it are "friends", never a "team" or a "party"), **The ones that got away** (`got-away`; a card there is "not marked sold", never "still there"), **missing cards** (never "holes"), **What visitors see**, **What people ask for**, **What I buy**. People at a show are visitors and vendors; nobody is "vending" or an "attendee"
+- **The glass** is what lies under it, for the vendor alone: a card is "in the glass" or "behind the case". The plan of it is **Lay out my case**, a place in it is "Back row, 3rd from the left", a card in the photo is "marked"
 - Everything that is not the next step is in one folded list per page (`src/components/WayList.tsx`), grouped by what people want to do: "Find cards", "Sell or trade mine", "Around the hall", "At my table". Never by feature
 - A red mark is for something waiting: hold requests on "My table", unread messages on "Inbox", a plain dot on the bell. Numbers elsewhere are said in words or in grey
 - Links use `src/components/Link.tsx`, not `next/link`: it does not fetch ahead, which on pages drawn per person costs a request per row and saves nothing
@@ -353,6 +354,7 @@ Without hours from the organizer it takes 9 AM and says that this is a guess. Th
   vendor directly.
 - **"Not before the doors, please"** takes a table off every round and closes the list that one dealer shows another there until the doors
   open. Visitors see none of this; organizers see how many tables take part, from three up.
+- One line leads to "Lay out my case", and says how many cards left the glass since it was laid.
 - 10, 20 or 40 minutes there and back, planned by `src/lib/route/loop.ts`. The last round is on the phone (`components/before/kept.ts`).
 - The demo's coming show is drawn as on its first morning (`show_hours.demo = 2`), and the page says so.
 
@@ -549,6 +551,18 @@ tap a card in it and get its name, market value and page. A card without a mark 
 - Marks wait on the phone without signal (`src/components/casephoto/taps.ts`). A photo or a question does not: it says so, and the photo stays on the open page to be sent again.
 - The photo goes through the same check as a second look's (`src/lib/eyes/photo.ts`): nothing but the picture is kept. Faces and price stickers are the vendor's to keep out: they are asked, nothing is detected. "Report the photo" is at the foot of the page of the case.
 - The demo's photo is drawn from its own cards when the demo is made (`src/lib/demo/glass-case.ts`, `src/lib/post-art/jpeg.ts`).
+- **All marks at once** (`WholeCase.tsx`, `src/lib/glass/photo.ts`): the vendor drags the rings onto the four outer cards. A homography lays the rows between them, also rows of different lengths, and a middle row that lies otherwise has ends of its own. With a plan the names are known; without one the cards are named from left to right, with the ten likeliest to tap. It is one write for the whole photo, and Undo takes it back. Marking card by card stays.
+
+## Lay out my case
+
+`/my-shows/<slug>/glass`: which of a vendor's cards go under the glass and where, drawn as the case. Reached from "Photo of your case", from
+"Before the doors" and by one line in "Everything for this show". Only the vendor sees it: not visitors, not other vendors, not a helper.
+
+- **The choice** is a pure function (`src/lib/glass/plan.ts`, changes by hand in `edit.ts`): the same cards give the same case. It weighs cards as the picture for social media does (`src/lib/post/choose.ts`), so demand counts from three people on and never says who. Slabs lie with slabs, sets, characters and sports side by side, what people look for where eyes land first, and no card twice. Without any demand it is a varied, tidy case, and the reasons claim nothing.
+- **Never proposed**: cards that are held, sold, at home, in a lot, missing or asked for, and those behind the case or in a personal collection. The last three kinds the vendor may put in by hand.
+- Tap two places to swap them, take one out (the next best comes in), pin one, undo. "Lay it out, row by row" is a list with each card's box; its ticks are on the phone only. "They are in the glass now" sets the place of all of them in one go.
+- **The morning after**: places whose card was sold, held or taken away are filled, and nothing else moves. "Before the doors" says how many in one line. A vendor who marked their photo and never made a plan gets the same from the marks.
+- `case_plans` has one row for each table at a show, as JSON. Changes wait on the phone without signal (`src/components/glass/taps.ts`). The pages of cases, cards and walks read none of it.
 
 ## The owner's desk
 

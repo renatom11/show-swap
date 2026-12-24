@@ -6,13 +6,13 @@
 //   ?of=night[&room]   a trade night: also the time left. Every phone in it, and the big screen
 //   ?of=table&at=12    a visitor at that table: has the list on the screen changed
 //   ?of=help           somebody who helps at a table; &give=12: the code that hands over a card they marked sold
-// What a friend taps at a table for somebody at home comes here too, what a helper taps at theirs, a number found in a box, and a dot in the photo of a case, and not to a server action, because
+// What a friend taps at a table for somebody at home comes here too, what a helper taps at theirs, a number found in a box, a dot in the photo of a case and the plan of what goes in it, and not to a server action, because
 // the phone sends a tap without signal again (src/components/outbox.ts).
 import { toId } from "@/app/cards/_lib/options";
 import { SIGNED_OUT, failure } from "@/app/cards/_lib/server";
 import type { AlongSays } from "@/lib/along/words";
 import { getCurrentUser } from "@/lib/auth";
-import { answerSpot, alongNews, binderNews, getShowBySlug, helpAct, helpNews, helpingNews, myTable, nightPulse, sentToMe, setCaseDot, spotsWaiting, tableNews, tableVersion, tablesAt, tellAlong, tickSlot } from "@/lib/data";
+import { answerSpot, alongNews, binderNews, getShowBySlug, helpAct, helpNews, helpingNews, myTable, nightPulse, saveGlass, sentToMe, setCaseDot, setCaseDots, spotsWaiting, tableNews, tableVersion, tablesAt, tellAlong, tickSlot } from "@/lib/data";
 import type { Say } from "@/lib/casephoto/spot";
 import type { HelpAct } from "@/lib/helping/words";
 import { readJson } from "@/lib/body";
@@ -21,8 +21,8 @@ import { giveScreen } from "../help/give";
 
 type Props = { params: Promise<{ slug: string }> };
 const answer = (body: object, status = 200) => Response.json(body, { status, headers: { "cache-control": "private, no-store" } });
-/** Bytes. A tap is a few numbers and a word. */
-const MAX_TAP = 5_000;
+/** Bytes. A tap is a few numbers and a word; a plan of a case, or every mark of a photo, some hundred numbers. */
+const MAX_TAP = 8_000;
 const count = (v: unknown) => (Number.isSafeInteger(v) && (v as number) > 0 ? (v as number) : 0);
 
 export async function GET(request: Request, { params }: Props): Promise<Response> {
@@ -48,7 +48,10 @@ export async function POST(request: Request): Promise<Response> {
   if (b.who !== user.id) return answer({ error: "That was tapped in another account" }, 409);
   try {
     // The vendor's own taps on the photo of their case. A helper is a stranger here: setCaseDot asks whose photo it is.
-    if (b.photo) setCaseDot(user.id, { photo: count(b.photo), card: count(b.card), x: Number(b.x), y: Number(b.y), on: b.on === true, from: Array.isArray(b.from) ? { x: Number(b.from[0]), y: Number(b.from[1]) } : undefined });
+    if (b.photo && Array.isArray(b.all)) setCaseDots(user.id, count(b.photo), b.all.map((d) => (Array.isArray(d) ? { card: count(d[0]), x: Number(d[1]), y: Number(d[2]) } : { card: 0, x: 0, y: 0 })));
+    else if (b.photo) setCaseDot(user.id, { photo: count(b.photo), card: count(b.card), x: Number(b.x), y: Number(b.y), on: b.on === true, from: Array.isArray(b.from) ? { x: Number(b.from[0]), y: Number(b.from[1]) } : undefined });
+    // Private to the vendor whose case it is: saveGlass looks for their own table at this show.
+    else if (b.glass) saveGlass(user.id, count(b.glass), { cases: b.cases, at: b.at, not: b.not, laid: b.laid === true });
     else if (b.spot) answerSpot(user.id, count(b.spot), String(b.say) as Say);
     else if (b.dig) tickSlot(user.id, count(b.dig), String(b.slot ?? "").slice(0, 20), b.on === true);
     else if (b.help) helpAct(user.id, { help: count(b.help), act: String(b.act) as HelpAct, ref: count(b.ref), say: String(b.say ?? "").slice(0, 20), sure: b.sure === true, tap: String(b.tap ?? "").slice(0, 60), ageMs: Number(b.ageMs) || 0 });

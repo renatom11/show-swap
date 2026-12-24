@@ -18,7 +18,7 @@ import { DEMAND_COLUMNS, DEMAND_JOINS, pullOf, sameCardKey, unmetDemand, type De
 import { NotAllowedError, ValidationError } from "./errors";
 import { IN_LOT } from "./lot-guard";
 import { getShowMap } from "./maps";
-import { marketValues, sortByValue } from "./market";
+import { marketValues, sortByValue, type MarketValues } from "./market";
 import { noticesForCards } from "./missing";
 import { assertActive } from "./standing";
 import { getRegistration } from "./vendors";
@@ -55,21 +55,30 @@ function weighed(vendorId: number, showId: number, showVendorId: number, demand:
   let rows = showable(showVendorId);
   const missing = noticesForCards(vendorId, rows.map((r) => r.card_id));
   if (missing.size) rows = rows.filter((r) => !missing.has(r.card_id));
-  if (!rows.length) return [];
+  return rows.length ? weigh(vendorId, showId, showVendorId, rows, marketValues(rows.map((r) => r.card_id)), demand).map((w) => w.card) : [];
+}
+type Weighable = Omit<PostCard, "behind" | "toSee" | "standing" | "wanted" | "alone" | "aloneByName" | "asked"> & DemandCard & { intent: Intent; location: CardLocation; asked: number | boolean };
+/** What each of these cards has going for it at this show. `fills`: at least three people need it for a set they build. For ./case-plan too. */
+export function weigh(vendorId: number, showId: number, showVendorId: number, rows: readonly Weighable[], values: MarketValues, demand: boolean): { card: PostCard; fills: boolean }[] {
   const others = listedAt(showId).filter((l) => l.show_vendor_id !== showVendorId && isThere(l));
   const enough = new Set(others.map((o) => o.show_vendor_id)).size >= ENOUGH_CASES;
   const there = new Set(others.map(sameCardKey)), names = new Set(others.map((o) => normalizeText(o.name)));
   const own = new Map<string, number>();
   for (const r of rows) { const n = normalizeText(r.name); own.set(n, (own.get(n) ?? 0) + 1); }
-  const values = marketValues(rows.map((r) => r.card_id));
   const valued = sortByValue(rows.filter((r) => values[r.card_id]), (r) => r.card_id, values, "low");
   const place = new Map(valued.map((r, i) => [r.id, valued.length > 1 ? i / (valued.length - 1) : 0.6]));
   const wishes = demand ? unmetDemand(vendorId, showId, rows, true) : new Map();
-  return rows.map((r) => ({
-    id: r.id, name: r.name, set_name: r.set_name, card_number: r.card_number, year: r.year, variant: r.variant, grader: r.grader, grade: r.grade, category: r.category,
-    behind: isBehind(r.location), toSee: r.intent === "pc", standing: place.get(r.id) ?? 0.35, wanted: pullOf(wishes.get(r) ?? [])?.people ?? 0,
-    alone: enough && !there.has(sameCardKey(r)), aloneByName: enough && !names.has(normalizeText(r.name)) && own.get(normalizeText(r.name)) === 1, asked: demand && Boolean(r.asked),
-  }));
+  return rows.map((r) => {
+    const pull = pullOf(wishes.get(r) ?? []);
+    return {
+      fills: pull?.ways.includes("set") ?? false,
+      card: {
+        id: r.id, name: r.name, set_name: r.set_name, card_number: r.card_number, year: r.year, variant: r.variant, grader: r.grader, grade: r.grade, category: r.category,
+        behind: isBehind(r.location), toSee: r.intent === "pc", standing: place.get(r.id) ?? 0.35, wanted: pull?.people ?? 0,
+        alone: enough && !there.has(sameCardKey(r)), aloneByName: enough && !names.has(normalizeText(r.name)) && own.get(normalizeText(r.name)) === 1, asked: demand && Boolean(r.asked),
+      },
+    };
+  });
 }
 
 /** Only where things are, and which of the squares are this booth's. */

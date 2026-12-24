@@ -5,7 +5,7 @@
 // is a list of what to steal (./shop-window), and "here in the case" is only true while somebody stands behind it. Its vendor always sees it.
 // Never public about it: who asked, and a place of a card that is "not at the show".
 import { randomBytes } from "node:crypto";
-import { MAX_CASE_PHOTOS, MAX_DOTS, FULL, sameSpot, apart, withDot, type CasePhoto, type Dot, type Say, type Spot, type SpotStatus } from "@/lib/casephoto/spot";
+import { MAX_CASE_PHOTOS, MAX_DOTS, FULL, sameSpot, apart, withDot, withDots, type CasePhoto, type Dot, type Say, type Spot, type SpotStatus } from "@/lib/casephoto/spot";
 import { getDb, kept } from "@/lib/db";
 import { cleanPhoto } from "@/lib/eyes/photo";
 import { cardTitle, showPhase, showToday, type Clock } from "@/lib/format";
@@ -13,7 +13,7 @@ import type { Card, Show, ShowVendor } from "@/lib/types";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { doorsNow } from "./hours";
 import { notify } from "./notifications";
-import { listedIn, openCases } from "./sheets";
+import { cardsIn, listedIn, openCases } from "./sheets";
 import { getShow } from "./shows";
 import { assertActive, assertReach } from "./standing";
 import { nowIso, tx } from "./util";
@@ -97,6 +97,9 @@ export function myCasePhotos(userId: number, show: Dated, at: Clock = new Date()
     "SELECT s.id, s.photo_id, s.x, s.y, (SELECT COUNT(*) FROM case_spot_asks a WHERE a.spot_id = s.id) AS people FROM case_spots s WHERE s.show_vendor_id = ? AND s.status = 'open' ORDER BY s.id").all(reg.id) as SpotAsked[];
   return { photos: rowsOf(reg.id).map((p) => ({ ...shape(p, show.slug, userId), down: p.removed_at !== "" })), asked, open: casePhotosOpen(show, at) };
 }
+/** The marks of each photo, for the vendor's own plan of the case (./case-plan). Of cards that are here, or were until somebody bought them. */
+export const casePhotoRows = (showVendorId: number, userId: number): { width: number; height: number; dots: Dot[] }[] =>
+  rowsOf(showVendorId).filter((p) => !p.removed_at).map((p) => ({ width: p.width, height: p.height, dots: dotsOf(p, userId) }));
 /** Places somebody asks about, for the line on the vendor's page. `v`: asked for every few seconds, "" while there is none. */
 export function spotsWaiting(userId: number, showId: number): { n: number; v: string } {
   const [{ n, last }] = kept<{ n: number; last: number | null }>("SELECT COUNT(*) AS n, MAX(s.id) AS last FROM show_vendors sv JOIN case_spots s ON s.show_vendor_id = sv.id AND s.status = 'open' WHERE sv.show_id = ? AND sv.user_id = ?", showId, userId);
@@ -176,13 +179,41 @@ export function setCaseDot(userId: number, input: DotInput): void {
       const many = (db.prepare("SELECT quantity AS n FROM cards WHERE id = ?").get(card.card_id) as { n: number }).n;
       for (const [id, dots] of withDot(photos, p.id, { show_card_id: card.id, card_id: card.card_id, ...at }, many)) put.run(written(dots), id);
     }
-    const dots = here.dots, since = new Date(Date.now() - CORRECT_MS).toISOString();
-    const near = (db.prepare("SELECT * FROM case_spots WHERE photo_id = ?").all(p.id) as SpotRow[]).filter((s) => sameSpot(s, at, dots, p) && (s.status !== "card" || (s.show_card_id !== card.id && s.answered_at > since)));
-    if (!near.length) return;
-    const show = getShow(reg.show_id), title = cardTitle(db.prepare("SELECT * FROM cards WHERE id = ?").get(card.card_id) as Card);
-    if (!show) return;
-    settle(near, "card", card.id, `${reg.name} says which card you asked about in the photo of their case: ${title}.`, `/shows/${show.slug}/cards/${card.id}`);
+    tellAsked(reg, p, here.dots, [{ show_card_id: card.id, card_id: card.card_id, ...at }]);
   });
+}
+/** Every mark of one photo at once: as many rows are written as photos change. Sent again it changes nothing. Cards that are gone are left out. */
+export function setCaseDots(userId: number, photo: number, all: readonly { card: number; x: number; y: number }[]): void {
+  assertActive(userId);
+  const { p, reg } = changeable(userId, photo), cards = new Map(listedIn(reg.id, userId).map((c) => [c.id, c]));
+  if (all.length > MAX_DOTS) throw new ValidationError(`${MAX_DOTS} cards is as many as one photo can say`);
+  const dots = all.flatMap((d): Dot[] => { const c = cards.get(d.card); return c && c.location !== "off_site" ? [{ show_card_id: c.id, card_id: c.card_id, x: place(d.x), y: place(d.y) }] : []; });
+  const print = cardsIn(reg.id);
+  tx(() => {
+    const db = getDb(), put = db.prepare("UPDATE case_photos SET dots = ? WHERE id = ?");
+    const photos = (db.prepare(ROWS).all(reg.id) as Row[]).map((r) => ({ id: r.id, was: r.dots, dots: dotsOf(r, userId) })), had = photos.find((x) => x.id === p.id)!.dots;
+    const next = withDots(photos, p.id, dots, (id) => print.get(cards.get(id)?.card_id ?? 0)?.quantity ?? 1);
+    for (const [id, now] of next) if (written(now) !== photos.find((x) => x.id === id)!.was) put.run(written(now), id);
+    const here = next.get(p.id) ?? [];
+    tellAsked(reg, p, here, here.filter((d) => !had.some((o) => o.show_card_id === d.show_card_id && o.x === d.x && o.y === d.y)));
+  });
+}
+/** Whoever asked about a place where a card is marked now hears which one it is. */
+function tellAsked(reg: Reg, p: Row, dots: readonly Dot[], set: readonly Dot[]): void {
+  const db = getDb(), asked = set.length ? (db.prepare("SELECT * FROM case_spots WHERE photo_id = ?").all(p.id) as SpotRow[]) : [], since = new Date(Date.now() - CORRECT_MS).toISOString();
+  if (!asked.length) return;
+  const show = getShow(reg.show_id);
+  if (!show) return;
+  const told = new Set<number>();
+  for (const d of set) {
+    const near = asked.filter((s) => !told.has(s.id) && sameSpot(s, d, dots, p) && (s.status !== "card" || (s.show_card_id !== d.show_card_id && s.answered_at > since)))
+      // Of two marks that are both near, the nearer one is the answer.
+      .filter((s) => !set.some((o) => o !== d && apart(s, o, p) < apart(s, d, p)));
+    if (!near.length) continue;
+    for (const s of near) told.add(s.id);
+    const title = cardTitle(db.prepare("SELECT * FROM cards WHERE id = ?").get(d.card_id) as Card);
+    settle(near, "card", d.show_card_id, `${reg.name} says which card you asked about in the photo of their case: ${title}.`, `/shows/${show.slug}/cards/${d.show_card_id}`);
+  }
 }
 
 /** Everybody who asked about these places hears the answer. A second answer corrects the alert they have. */

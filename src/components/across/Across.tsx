@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ComponentType } from "react";
 import type { AcrossCard, Names } from "@/lib/across/card";
 import type { Side } from "@/lib/across/talk";
-import { showUrl } from "@/lib/pocket/names";
+import { liveUrl, showUrl } from "@/lib/pocket/names";
 import { AcrossIcon } from "../icons";
 import type { ScreenProps } from "./Screen";
 
@@ -54,6 +54,8 @@ export function Across({ slug, card = null, line, parts }: AcrossProps) {
   const close = () => {
     // Back to where they were; the page behind it has not moved.
     if (mine.current) { mine.current = false; history.back(); return; }
+    // The screen was opened from the copy on this phone, for want of signal. Closed, they are back on the page itself; without signal that is the copy again.
+    if (parts && new URLSearchParams(location.search).has("saved")) { location.replace(liveUrl(location)); return; }
     history.replaceState(null, "", location.pathname + location.search);
     dispatchEvent(new Event(moved));
   };

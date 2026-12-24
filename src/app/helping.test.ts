@@ -7,11 +7,12 @@ import { join } from "node:path";
 import ts from "typescript";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  addCardsToCase, changeBoxes, confirmReservation, createList, createShow, createWant, getCase, getOrCreateThread, getRegistration, joinHelp, makeLot, myHelp, openHelp, proposeTrade, registerForShow, requestReservation, saveImport,
+  addCardsToCase, changeBoxes, confirmReservation, createList, createShow, createWant, getCase, getOrCreateThread, getRegistration, joinHelp, makeLot, myHelp, openHelp, proposeTrade, registerForShow, requestReservation, saveCasePhoto, saveImport,
   sendMessage, setStatus, tapAway, todayIso, addCardsToList,
 } from "@/lib/data";
 import { freshDb, imported, makeUser } from "@/lib/data/testkit";
 import { getDb } from "@/lib/db";
+import { fakeJpeg } from "@/lib/eyes/testkit";
 import type { User } from "@/lib/types";
 
 const auth = vi.hoisted(() => ({ user: null as User | null }));
@@ -268,6 +269,16 @@ describe("somebody who helps at a table", () => {
     }
     expect(got).toEqual([]);
   }, 120_000);
+  it("can neither plan the vendor's glass nor mark the photo of it, and the vendor can", async () => {
+    const { POST } = await import("./shows/[slug]/live/route"), at = getCase(reg).map((e) => e.show_card_id), photo = saveCasePhoto(vendor.id, show, fakeJpeg({ w: 1400, h: 1050 }));
+    const send = async (who: User, body: object) => { auth.user = who; return (await POST(new Request("http://x/", { method: "POST", headers: { "sec-fetch-site": "same-origin", "content-type": "application/json" }, body: JSON.stringify({ who: who.id, ...body }) }))).status; };
+    const plan = { glass: show, cases: [[2]], at: at.slice(0, 2), laid: true }, marks = { photo, all: [[at[2], 100, 100]] };
+    const kept = () => JSON.stringify([getDb().prepare("SELECT * FROM case_plans").all(), getDb().prepare("SELECT dots FROM case_photos").all()]), before = [kept(), vendors()];
+    expect([await send(sam, plan), await send(sam, marks)]).toEqual([422, 422]);
+    expect([kept(), vendors()]).toEqual(before);
+    expect([await send(vendor, plan), await send(vendor, marks)]).toEqual([200, 200]);
+    expect(kept()).not.toBe(before[0]);
+  });
   it("is told apart from the vendor, who can do all that with the same numbers", async () => {
     auth.user = vendor;
     const can: string[] = [];

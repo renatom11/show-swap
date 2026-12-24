@@ -6,7 +6,7 @@ import { Button, EmptyState } from "@/components/ui";
 import { onSaved, readMine, readShow, savedShows, syncShow, type Copy } from "@/components/pocket/store";
 import { agoText } from "@/lib/pocket/find";
 import type { PocketMine } from "@/lib/pocket/format";
-import { POCKET_PATH } from "@/lib/pocket/names";
+import { POCKET_PATH, liveUrl } from "@/lib/pocket/names";
 import { isQuiet } from "@/lib/poll";
 import { Across } from "@/components/across/Across";
 import { PARTS } from "@/components/across/pocket";
@@ -118,9 +118,7 @@ export function PocketApp() {
     return <div className="page"><Logo className="text-xl" /><p className="mt-6 text-muted">Opening the copy on this phone…</p></div>;
   }
 
-  const wanted = new URLSearchParams(url.search);
-  wanted.delete("saved");
-  const live = `${url.pathname}${wanted.size ? `?${wanted}` : ""}`;
+  const live = liveUrl(url);
   if (!copy || !(path || today)) {
     const table = keptTable(url.pathname);
     if (table) return <div className="page"><Logo className="text-xl" /><KeptTable t={table} /></div>;
@@ -149,7 +147,7 @@ export function PocketApp() {
     );
   }
 
-  const props: ViewProps = { copy: copy.show, mine: loaded.mine, base: here!, query: wanted, from: from ?? (loaded.mine?.start?.kind === "booth" ? loaded.mine.start.label : null), setFrom, go };
+  const props: ViewProps = { copy: copy.show, mine: loaded.mine, base: here!, query: new URL(live, url).searchParams, from: from ?? (loaded.mine?.start?.kind === "booth" ? loaded.mine.start.label : null), setFrom, go };
   const [kind, id, part] = (path?.[2] ?? "").split("/");
   return (
     <>

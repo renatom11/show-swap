@@ -1,7 +1,7 @@
 import vm from "node:vm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SCAN_CACHE, SCAN_WORKER } from "@/lib/scan/files";
-import { MINE_CACHE, SHELL_HEADER, SHOWS_CACHE, showUrl } from "./names";
+import { MINE_CACHE, SHELL_HEADER, SHOWS_CACHE, liveUrl, showUrl } from "./names";
 import { fakeCaches, type FakeCaches } from "./testkit";
 import { SLOW_MS, offlineEnabled, removalScript, workerScript } from "./worker";
 
@@ -121,6 +121,17 @@ describe("the service worker", () => {
     expect(await (await w.request("/shows/big-show?q=mew&saved=1"))!.text()).toBe(HTML);
     expect(w.asked.length).toBe(n);
     expect(await (await w.request("/shows/other?saved=1"))!.text()).toBe("live /shows/other");
+  });
+
+  it("leaves the copy for the live page when what was opened from it is closed, and stays on it without signal", async () => {
+    const w = await installed();
+    await keepShow();
+    const live = liveUrl({ pathname: "/shows/big-show", search: "?q=mew&saved=1" });
+    expect(live).toBe("/shows/big-show?q=mew");
+    expect(liveUrl({ pathname: "/shows/big-show", search: "?saved=1" })).toBe("/shows/big-show");
+    expect(await (await w.request(live))!.text()).toBe("live /shows/big-show");
+    net.answer = () => Promise.reject(new TypeError("no signal"));
+    expect(await (await w.request(live))!.text()).toBe(HTML);
   });
 
   it("drops the page of the build before, and keeps the saved shows", async () => {

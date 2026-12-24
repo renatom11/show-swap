@@ -6,20 +6,22 @@ import { shrink } from "@/app/eyes/[id]/shrink";
 import { ourAnswer } from "@/components/answer";
 import { Crop } from "@/components/casephoto/Crop";
 import { Stage, type Mark } from "@/components/casephoto/Stage";
-import { dotKey, forget, onSent, putDot, useDots, type DotTap } from "@/components/casephoto/taps";
+import { dotKey, forget, onSent, putDot, putDots, useDots, type DotTap } from "@/components/casephoto/taps";
 import { cx } from "@/components/cx";
 import Link from "@/components/Link";
 import { plural } from "@/components/format";
 import { Button, Input, Notice, buttonClass } from "@/components/ui";
-import { MAX_CASE_PHOTOS, SAYS, dotAt, sameSpot, withDot, type Dot, type Say, type Spot } from "@/lib/casephoto/spot";
+import { MAX_CASE_PHOTOS, SAYS, dotAt, sameSpot, withDot, withDots, type Dot, type Say, type Spot } from "@/lib/casephoto/spot";
 import type { MyCasePhotos } from "@/lib/data";
+import type { Nameable } from "@/lib/glass/photo";
 import type { ShowCardStatus } from "@/lib/types";
 import { addHereAction, dropPhotoAction, photoFitsAction } from "./actions";
 import { answerSpotTap } from "./answer";
+import { WholeCase, type Marked } from "./WholeCase";
 
-export interface DeskCard { id: number; name: string; sub: string; many: number; status: ShowCardStatus }
+export interface DeskCard extends Nameable { sub: string; status: ShowCardStatus }
 type Photo = MyCasePhotos["photos"][number];
-interface Props extends MyCasePhotos { who: number; showId: number; slug: string; /** Likeliest first. */ cards: DeskCard[]; /** Where visitors see it. */ caseHref: string }
+interface Props extends MyCasePhotos { who: number; showId: number; slug: string; /** Likeliest first. */ cards: DeskCard[]; /** The cards of each case as they planned to lay them, row by row (../glass). */ plan: number[][][] | null; /** Where visitors see it. */ caseHref: string }
 
 const FIRST = 5, SIDE = 1600, BYTES = 300 * 1024;
 const plain = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -31,7 +33,10 @@ function after(photos: readonly Photo[], taps: readonly DotTap[], many: Readonly
   for (const t of taps) {
     const is = (d: Dot, s: Spot) => d.show_card_id === t.card && same(d, s), here = now.find((p) => p.id === t.photo);
     if (!here) continue;
-    if (!t.on) now = now.map((p) => (p === here ? { ...p, dots: p.dots.filter((d) => !is(d, t)) } : p));
+    if (t.all) {
+      const next = withDots(now, t.photo, t.all.map(([card, x, y]) => ({ show_card_id: card, card_id: 0, x, y })), (id) => many.get(id) ?? 1);
+      now = now.map((p) => ({ ...p, dots: next.get(p.id) ?? p.dots }));
+    } else if (!t.on) now = now.map((p) => (p === here ? { ...p, dots: p.dots.filter((d) => !is(d, t)) } : p));
     else if (!here.dots.some((d) => is(d, t))) {
       const from = t.from, base = from ? now.map((p) => (p === here ? { ...p, dots: p.dots.filter((d) => !is(d, from)) } : p)) : now;
       const next = withDot(base, t.photo, { show_card_id: t.card, card_id: 0, x: t.x, y: t.y }, many.get(t.card));
@@ -41,16 +46,16 @@ function after(photos: readonly Photo[], taps: readonly DotTap[], many: Readonly
   return now;
 }
 
-export function PhotoDesk({ who, showId, slug, cards, photos: sent, asked, open, caseHref }: Props) {
+export function PhotoDesk({ who, showId, slug, cards, plan, photos: sent, asked, open, caseHref }: Props) {
   const router = useRouter(), base = `/shows/${slug}`, { unsent, trouble, lost } = useDots(who);
   const by = useMemo(() => new Map(cards.map((c) => [c.id, c])), [cards]), many = useMemo(() => new Map(cards.map((c) => [c.id, c.many])), [cards]);
   /** Everything tapped since the page was opened, on top of what the server knows. Said twice it changes nothing. */
   const [taps, setTaps] = useState<DotTap[]>([]), [undo, setUndo] = useState<{ text: string; taps: DotTap[] } | null>(null);
   const photos = useMemo(() => after(sent, [...unsent.filter((u) => !taps.some((t) => dotKey(t) === dotKey(u))), ...taps.filter((t) => !trouble[dotKey(t)])], many), [sent, unsent, taps, trouble, many]);
   const [chosen, setChosen] = useState(0), photo = photos.find((p) => p.id === chosen) ?? photos[0];
-  const [at, setAt] = useState<Spot | null>(null), [dot, setDot] = useState<Dot | null>(null), [moving, setMoving] = useState<Dot | null>(null), [answered, setAnswered] = useState<number[]>([]);
+  const [at, setAt] = useState<Spot | null>(null), [dot, setDot] = useState<Dot | null>(null), [moving, setMoving] = useState<Dot | null>(null), [answered, setAnswered] = useState<number[]>([]), [whole, setWhole] = useState(false);
   const [error, setError] = useState(""), [busy, start] = useTransition();
-  const panel = useRef<HTMLDivElement>(null), top = useRef<HTMLDivElement>(null), waiting = asked.filter((a) => !answered.includes(a.id));
+  const before = useRef<Photo[]>([]), panel = useRef<HTMLDivElement>(null), top = useRef<HTMLDivElement>(null), waiting = asked.filter((a) => !answered.includes(a.id));
   useEffect(() => { if (at || dot) panel.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, [at, dot]);
   const left = unsent.length;
   useEffect(() => (left ? onSent(() => router.refresh()) : undefined), [left, router]);
@@ -58,7 +63,7 @@ export function PhotoDesk({ who, showId, slug, cards, photos: sent, asked, open,
   /** Ready for the next card: the photo is what they need to see. */
   const back = () => { clear(); top.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }); };
   const clear = () => { setAt(null); setDot(null); setMoving(null); setError(""); };
-  const tap = (t: DotTap) => { setTaps((all) => [...all.filter((x) => dotKey(x) !== dotKey(t)), t]); putDot(who, base, t); };
+  const tap = (t: DotTap) => { setTaps((all) => [...all.filter((x) => dotKey(x) !== dotKey(t)), t]); if (t.all) putDots(who, base, t.photo, t.all); else putDot(who, base, t); };
   const where = (card: number) => photos.flatMap((p) => p.dots.filter((d) => d.show_card_id === card).map((d) => ({ photo: p.id, x: d.x, y: d.y })));
   const place = (card: DeskCard, spot: Spot, from?: Spot) => {
     const old = from ? [{ photo: photo.id, ...from }] : where(card.id), t: DotTap = { photo: photo.id, card: card.id, x: spot.x, y: spot.y, on: true, ...(from && { from }) };
@@ -81,6 +86,12 @@ export function PhotoDesk({ who, showId, slug, cards, photos: sent, asked, open,
     clear();
     if (hit) setDot(hit); else setAt(waiting.find((a) => a.photo_id === photo.id && sameSpot(a, spot, photo.dots, photo)) ?? spot);
   };
+  /** All marks of this photo. What it was before is put back in one tap too, and so is a card that was marked in another photo. */
+  const markAll = (marks: readonly Marked[], from: readonly Photo[]) => {
+    const all = (p: Photo): DotTap => ({ photo: p.id, card: 0, x: 0, y: 0, on: true, all: p.dots.map((d): [number, number, number] => [d.show_card_id, d.x, d.y]) }), here = new Set(marks.map((m) => m.card));
+    tap({ photo: photo.id, card: 0, x: 0, y: 0, on: true, all: marks.map((m) => [m.card, m.x, m.y]) });
+    setUndo({ text: `${plural(marks.length, "card")} marked. Tap one to move it.`, taps: from.filter((p) => p.id === photo.id || p.dots.some((d) => here.has(d.show_card_id))).sort((a, b) => Number(b.id === photo.id) - Number(a.id === photo.id)).map(all) });
+  };
   const act = (work: () => Promise<{ ok: true } | { error: string }>, done?: () => void) => start(async () => {
     setError("");
     try {
@@ -91,7 +102,9 @@ export function PhotoDesk({ who, showId, slug, cards, photos: sent, asked, open,
     } catch { setError("No signal, so nothing was changed. Try again in a moment."); }
   });
 
+  const openWhole = () => { before.current = photos; clear(); setUndo(null); setWhole(true); };
   if (!photo) return <Upload slug={slug} first onDone={setChosen} />;
+  if (whole && !photo.down) return <WholeCase key={photo.id} photo={photo} cards={cards} plan={plan?.[photos.indexOf(photo)] ?? null} onMark={(marks) => markAll(marks, before.current)} onClose={() => { setWhole(false); clear(); }} />;
   const question = at && waiting.find((a) => a.photo_id === photo.id && sameSpot(a, at, photo.dots, photo));
   const marked = new Set(photos.flatMap((p) => p.dots.map((d) => d.show_card_id))), inCase = cards.filter((c) => c.status === "available" || c.status === "reserved");
   const marks: Mark[] = [
@@ -133,8 +146,11 @@ export function PhotoDesk({ who, showId, slug, cards, photos: sent, asked, open,
           <Button size="sm" variant="secondary" className="mt-2 min-h-11" disabled={busy} onClick={() => act(() => photoFitsAction(photo.id))}>They fit now</Button>
         </Notice>
       )}
+      {!photo.down && !at && !dot && !moving && !question && (photo.dots.length < 6 || photo.check) && (
+        <p className="mb-3"><Button onClick={openWhole}>Mark the whole case at once</Button></p>
+      )}
       <div ref={top} className="scroll-mt-20 scroll-mb-28">
-      <p className="mb-2 leading-snug font-bold" aria-live="polite">{moving ? `Tap where ${by.get(moving.show_card_id)?.name ?? "it"} is now.` : at ? "Which card is this?" : photo.dots.length ? "Tap the next card in the photo." : "Tap a card in the photo, then say which one it is."}</p>
+      <p className="mb-2 leading-snug font-bold" aria-live="polite">{moving ? `Tap where ${by.get(moving.show_card_id)?.name ?? "it"} is now.` : at ? "Which card is this?" : photo.dots.length ? "Tap the next card in the photo." : "Or tap one card, then say which one it is."}</p>
       <Stage key={`${photo.id}${photo.src}`} photo={photo} low label={`Your photo, ${photo.dots.length} cards marked`} marks={marks} picked={dot ? `${dot.show_card_id}:${dot.x}:${dot.y}` : undefined} at={at} onTap={onTap} onMark={onMark} />
       </div>
       <div ref={panel} className="scroll-mt-20 scroll-mb-24">
@@ -170,10 +186,12 @@ export function PhotoDesk({ who, showId, slug, cards, photos: sent, asked, open,
           </p>
           {left > 0 && <p role="status" className="font-bold">{lost ? `No signal. ${plural(left, "mark")} on this phone, sent by itself later.` : "Saving…"}</p>}
           <div className="flex flex-wrap items-start gap-x-3 gap-y-2 border-t border-line pt-3">
+            {!photo.down && photo.dots.length >= 6 && !photo.check && <Button variant="secondary" onClick={openWhole}>Mark the whole case again</Button>}
             {!photo.down && <Upload key={photo.src} slug={slug} replace={photo.id} onDone={setChosen} />}
             {photos.length < MAX_CASE_PHOTOS && <Upload key={photos.length} slug={slug} onDone={setChosen} />}
             <Button variant="ghost" className="px-2!" disabled={busy} onClick={() => { if (confirm("Take this photo off, with its marks?")) act(() => dropPhotoAction(photo.id), () => setChosen(0)); }}>Take it off</Button>
           </div>
+          <p><Link href={`/my-shows/${slug}/glass`} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">Lay out my case</Link></p>
         </div>
       )}
     </div>
@@ -249,8 +267,9 @@ function Upload({ slug, replace, first, onDone }: { slug: string; replace?: numb
     <div className={first ? "mt-3 space-y-4" : undefined}>
       {first && (
         <>
-          <p className="text-lg leading-snug">Take the photo you would post anyway. Then tap each card and say which one it is. Visitors tap the photo to see what they are looking at, and ask about the rest.</p>
+          <p className="text-lg leading-snug">Take the photo you would post anyway. Then mark the whole case at once, or tap each card and say which one it is. Visitors tap the photo to see what they are looking at, and ask about the rest.</p>
           <p className="leading-snug"><b>Keep faces and price stickers out of it.</b> Visitors see it only while the doors are open.</p>
+          <p className="leading-snug">Nothing in the glass yet? <Link href={`/my-shows/${slug}/glass`} className="font-bold underline underline-offset-4">Lay out my case</Link> first.</p>
         </>
       )}
       <label className={cx(buttonClass({ variant: first ? "primary" : "secondary", size: first ? "lg" : "md" }), "cursor-pointer focus-within:outline-3 focus-within:outline-offset-2 focus-within:outline-focus", busy && "opacity-55")}>

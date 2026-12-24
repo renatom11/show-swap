@@ -254,7 +254,11 @@ function rowsFor(slabs: readonly HasCert[]): Map<string, MissingRow> {
 export function noticesForCards(userId: number, cardIds: readonly number[]): Map<number, MissingNotice> {
   if (!cardIds.length) return new Map();
   const cards = getDb().prepare("SELECT id, owner_id, grader, cert_number AS cert FROM cards WHERE cert_number <> '' AND id IN (SELECT value FROM json_each(?))").all(JSON.stringify(cardIds)) as { id: number; owner_id: number; grader: string; cert: string }[];
-  const rows = rowsFor(cards);
+  return noticesOn(userId, cards);
+}
+/** The same for cards that have been read already. */
+export function noticesOn(userId: number, all: readonly { id: number; owner_id: number; grader: string; cert: string }[]): Map<number, MissingNotice> {
+  const cards = all.filter((c) => c.cert !== ""), rows = rowsFor(cards);
   return new Map(cards.flatMap((c) => {
     const r = rows.get(slabKey(c));
     return r && r.owner_id !== userId && r.owner_id !== c.owner_id ? [[c.id, notice(r)] as const] : [];

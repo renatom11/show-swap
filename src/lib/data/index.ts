@@ -70,9 +70,10 @@ export { meantAmongMine, meantAnywhere, meantAtShow } from "./meant";
 export * from "./boxes";
 export * from "./dig";
 export {
-  CASE_PHOTO_BYTES, CASE_PHOTO_CAPS, CASE_PHOTO_DAYS, CASE_PHOTO_SIDE, SPOT_CAPS, answerSpot, askSpot, casePhotoBytes, casePhotoChecked, casePhotos, dropCasePhoto, inCasePhoto, myCasePhotos, mySpots, saveCasePhoto, setCaseDot,
+  CASE_PHOTO_BYTES, CASE_PHOTO_CAPS, CASE_PHOTO_DAYS, CASE_PHOTO_SIDE, SPOT_CAPS, answerSpot, askSpot, casePhotoBytes, casePhotoChecked, casePhotos, dropCasePhoto, inCasePhoto, myCasePhotos, mySpots, saveCasePhoto, setCaseDot, setCaseDots,
   spotsWaiting, sweepCasePhotos, type DotInput, type MyCasePhotos, type SpotAsked,
 } from "./case-photo";
+export { glassDesk, glassGaps, glassRows, saveGlass, type GlassDesk, type GlassInput } from "./case-plan";
 export * from "./best";
 export * from "./buying";
 export * from "./selling";

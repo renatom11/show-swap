@@ -28,6 +28,15 @@ it("keeps marks without signal, in order, and an undone one goes only as undone"
   ]);
   expect(store.size).toBe(0);
 });
+it("sends every mark of a photo in one go, after the ones tapped before it, and only the last word on it", async () => {
+  const { putDot, putDots } = await import("./taps");
+  putDots(1, "/shows/x", 7, [[1, 10, 10]]);
+  putDot(1, "/shows/x", { photo: 7, card: 3, x: 30, y: 30, on: true });
+  putDots(1, "/shows/x", 7, [[1, 11, 11], [2, 20, 20]]);
+  net = true;
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(calls).toEqual([{ url: "/shows/x/live", who: 1, photo: 7, card: 3, x: 30, y: 30, on: true }, { url: "/shows/x/live", who: 1, photo: 7, all: [[1, 11, 11], [2, 20, 20]] }]);
+});
 it("gives up after a day, by name", () => {
   const kept = (x: number, at: number): Kept => ({ who: 1, base: "/shows/x", photo: 1, card: 2, x, y: 1, on: true, at });
   const { send, stale } = sortOut([kept(1, 0), kept(2, 20 * HOUR)], 25 * HOUR);

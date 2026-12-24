@@ -1485,6 +1485,14 @@ CREATE TABLE IF NOT EXISTS case_spot_asks (
   PRIMARY KEY (user_id, spot_id)
 );
 CREATE INDEX IF NOT EXISTS case_spot_asks_spot ON case_spot_asks(spot_id);
+
+-- "Lay out my case" (src/lib/data/case-plan.ts): what a vendor puts in which place under the glass, one row for each table at a show. Only
+-- they ever see it. JSON: {cases: rows of each case, at: [show_card_id, card_id, pinned] or 0 place by place, not: [show_card_id], laid: as at}.
+CREATE TABLE IF NOT EXISTS case_plans (
+  show_vendor_id INTEGER PRIMARY KEY REFERENCES show_vendors(id) ON DELETE CASCADE,
+  plan           TEXT NOT NULL,
+  updated_at     TEXT NOT NULL
+);
 `;
 
 /** The tables whose writes are marked. An answer made from another one is only kept in memory. */

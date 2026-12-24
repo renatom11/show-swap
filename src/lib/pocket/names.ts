@@ -19,3 +19,10 @@ export const POCKET_PATH = /^\/shows\/([a-z0-9-]+)(?:\/(map|walk|kids|together|s
 
 export const showUrl = (slug: string) => `/api/pocket/${slug}`;
 export const mineUrl = (slug: string) => `/api/pocket/${slug}/mine`;
+
+/** The live page of an address that asks for the saved copy. Without signal the worker answers it with the copy again. */
+export function liveUrl(at: { pathname: string; search: string }): string {
+  const asked = new URLSearchParams(at.search);
+  asked.delete("saved");
+  return `${at.pathname}${asked.size ? `?${asked}` : ""}`;
+}

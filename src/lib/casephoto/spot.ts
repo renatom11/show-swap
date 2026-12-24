@@ -51,6 +51,13 @@ export function withDot(photos: readonly { id: number; dots: readonly Dot[] }[],
   return out;
 }
 
+/** All marks of one photo in one go. A card with one copy that was marked in another photo is not there any more. Only the photos that change. */
+export function withDots(photos: readonly { id: number; dots: readonly Dot[] }[], photoId: number, dots: readonly Dot[], many: (showCardId: number) => number): Map<number, Dot[]> {
+  let now = photos.map((p) => (p.id === photoId ? { id: p.id, dots: [] as readonly Dot[] } : p));
+  for (const d of dots) { const next = withDot(now, photoId, d, many(d.show_card_id)); now = now.map((p) => ({ id: p.id, dots: next.get(p.id) ?? p.dots })); }
+  return new Map(now.filter((p) => p.id === photoId || p.dots.length !== photos.find((o) => o.id === p.id)!.dots.length).map((p) => [p.id, [...p.dots]]));
+}
+
 /** One sentence each, after "<vendor> says:". */
 export const SAYS: Record<Say, string> = { nfs: "Not for sale.", come: "Come and look." };
 

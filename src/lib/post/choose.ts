@@ -46,7 +46,8 @@ const DULL_SETS = /^$|promo|unknown|other/i;
 /** What this case is about, most telling first. */
 export function themes(cards: readonly PostCard[]): Theme[] {
   const found = new Map<string, Theme>();
-  const add = (key: string, words: string, name: string, weight: number, has: Theme["has"]) => { if (!found.has(key)) found.set(key, { key, words, name, weight, has, n: 0 }); };
+  // Every card adds each theme it has once, so this counts them too.
+  const add = (key: string, words: string, name: string, weight: number, has: Theme["has"]) => { const t = found.get(key); if (t) t.n++; else found.set(key, { key, words, name, weight, has, n: 1 }); };
   const own = cards.filter((c) => !c.toSee);
   const norm = new Map(cards.map((c) => [c, { set: normalizeText(c.set_name), name: normalizeText(c.name), category: normalizeText(c.category) }]));
   for (const c of own) {
@@ -59,15 +60,13 @@ export function themes(cards: readonly PostCard[]): Theme[] {
     if (/^10\b/.test(c.grade) && c.grader) add(`ten:${c.grader}`, `${c.grader} 10s`, `${c.grader} 10s`, 0.9, (x) => x.grader === c.grader && /^10\b/.test(x.grade));
     if (category) add(`cat:${category}`, `${/pok/i.test(category) ? "Pokémon" : c.category.toLowerCase()} cards`, /pok/i.test(category) ? "Pokémon" : c.category.toLowerCase(), 0.3, (x) => norm.get(x)!.category === category);
   }
-  const all = [...found.values()];
-  for (const t of all) t.n = own.filter(t.has).length;
-  return all.filter((t) => t.n >= 3 && t.n * (t.key.startsWith("cat:") ? 3 : 8) >= own.length).sort((a, b) => b.n * b.weight - a.n * a.weight || (a.key < b.key ? -1 : 1));
+  return [...found.values()].filter((t) => t.n >= 3 && t.n * (t.key.startsWith("cat:") ? 3 : 8) >= own.length).sort((a, b) => b.n * b.weight - a.n * a.weight || (a.key < b.key ? -1 : 1));
 }
 
 const wantedScore = (c: PostCard) => (c.wanted ? 1.5 + Math.min(1.5, (c.wanted - 3) * 0.15) : 0);
 /** What makes somebody stop. */
 const SEALED = /\b(?:booster|sealed|blaster|box|pack)\b/i;
-const stopping = (c: PostCard) => (SEALED.test(`${c.name} ${c.variant}`) && !c.grader ? -1.8 : 0) + wantedScore(c) * 1.1 + 2 * c.standing ** 1.5 + (c.alone ? 0.3 + 0.6 * c.standing : 0) + (/^10\b/.test(c.grade) ? 0.25 : 0) + (c.grader ? 0.1 : 0) - (c.asked ? 0.8 : 0);
+export const stopping = (c: PostCard) => (SEALED.test(`${c.name} ${c.variant}`) && !c.grader ? -1.8 : 0) + wantedScore(c) * 1.1 + 2 * c.standing ** 1.5 + (c.alone ? 0.3 + 0.6 * c.standing : 0) + (/^10\b/.test(c.grade) ? 0.25 : 0) + (c.grader ? 0.1 : 0) - (c.asked ? 0.8 : 0);
 
 const sameName = (a: PostCard, b: PostCard) => {
   const [x, y] = [a, b].map((c) => normalizeText(c.name));
