@@ -14,6 +14,7 @@ import { cx } from "@/components/cx";
 import { FloorMapView } from "@/components/floormap/FloorMapView";
 import { mapVendors } from "@/components/floormap/vendors";
 import { CopiesLink } from "./CopiesView";
+import { ToldHere, ToldStop } from "./ToldView";
 import { cardGradeLine, cardSetLine, dateParts, formatDateRange, plural } from "@/components/format";
 import { ScanLink } from "@/components/scan/ScanLink";
 import { ShowScan, slabsOf } from "@/components/scan/ShowScan";
@@ -323,6 +324,7 @@ export function CardView(props: ViewProps & { id: number }) {
             <BoothTag booth={card.booth} /><span className="min-w-0 wrap-anywhere underline decoration-2 underline-offset-4">{card.vendor_name}</span>
           </a>
           {isHere(card) && <Way {...props} booth={card.booth} />}
+          <ToldHere copy={copy} mine={mine} card={card} />
           {!gone && isHere(card) && showPhase(copy.show) === "live" && <AcrossLine side="visitor" />}
           <CopiesLink copy={copy} mine={mine} base={base} id={id} />
           {hold && !hold.confirmed && <p>You asked them to hold this one. They had not answered when this copy was saved.</p>}
@@ -386,6 +388,7 @@ export function WalkView({ copy, base, mine }: ViewProps) {
                   );
                 })}
               </ul>
+              <ToldStop copy={copy} mine={mine} ids={s.items.flatMap((i) => i.show_card_id ?? [])} />
               {s.digs && (
                 <div className={s.items.length ? "mt-3" : ""}>
                   {s.digs.map((d, k) => <p key={k}><b>Dig here: {digWords(d)}.</b> {missWords(d.sets)}</p>)}

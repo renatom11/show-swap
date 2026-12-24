@@ -1,0 +1,25 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import type { RouteProps } from "@/app/cards/_lib/options";
+import Link from "@/components/Link";
+import { NotebookHere } from "@/components/told/NotebookHere";
+import { getCurrentUser } from "@/lib/auth";
+import { behindTables, doorsNow, getShowBySlug } from "@/lib/data";
+import { showPhase } from "@/lib/format";
+
+export const metadata: Metadata = { title: "What they told me", robots: { index: false } };
+
+/** The server only says whose page it is and when the doors close. The numbers are on the phone, and are not sent here. */
+export default async function ToldPage({ params }: RouteProps<"slug">) {
+  const show = getShowBySlug((await params).slug);
+  if (!show) notFound();
+  const user = await getCurrentUser(), phase = showPhase(show);
+  return (
+    <div className="page max-w-2xl!">
+      <p className="mb-1"><Link href={`/shows/${show.slug}`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4"><span aria-hidden="true" className="mr-1.5">←</span>{show.name}</Link></p>
+      <h1 className="type-display mb-4 text-heading md:text-4xl">What they told me</h1>
+      <NotebookHere who={user?.id ?? 0} slug={show.slug} show={{ name: show.name, timezone: show.timezone, ends_on: show.ends_on }} phase={phase}
+        closes={phase === "live" ? doorsNow(show)?.closes_at ?? null : null} not={user ? behindTables(user.id, show) : []} />
+    </div>
+  );
+}

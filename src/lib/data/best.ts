@@ -29,10 +29,12 @@ function alike(e: CaseEntry): CaseEntry[] {
 const forThem = (e: CaseEntry, userId: number | null) => e.intent !== "pc" && e.vendor_id !== userId;
 
 export interface CopyCount { /** Open the round here. */ id: number; copies: { vendorId: number; quantity: number }[]; /** How many this person has held. */ looked: number; /** Those here, and those they have held. */ total: number }
-/** How many copies of this card there are to compare, raw with raw and slabs with slabs. Null under two. */
-export function copyCount(e: CaseEntry, userId: number | null): CopyCount | null {
+/** Every copy of this printing in the cases here, raw ones and slabs, sold ones too, without their own. */
+export const copiesOf = (e: CaseEntry, userId: number | null): CaseEntry[] => alike(e).filter((c) => forThem(c, userId) && relation(e, c) === "same");
+/** How many copies of this card there are to compare, raw with raw and slabs with slabs. Null under two. `of`: copiesOf(e), when it was read already. */
+export function copyCount(e: CaseEntry, userId: number | null, of: readonly CaseEntry[] = copiesOf(e, userId)): CopyCount | null {
   const kind = kindOf(e);
-  const same = alike(e).filter((c) => kindOf(c) === kind && forThem(c, userId) && relation(e, c) === "same");
+  const same = of.filter((c) => kindOf(c) === kind);
   const looks = userId === null || !same.length ? {} : myLooks(userId, e.show_id);
   const all = same.filter((c) => isHere(c) || isLooked(looks[c.show_card_id]));
   // One entry for three cards is one stack on one table: the vendor can hand them over together.

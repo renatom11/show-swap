@@ -3,6 +3,7 @@
 import Link from "@/components/Link";
 import { useId, useRef, useState } from "react";
 import { forgetMine } from "@/components/pocket/store";
+import { forgetTold } from "@/components/told/kept";
 import { ROUTES } from "@/components/routes";
 
 export interface AccountMenuProps {
@@ -58,7 +59,8 @@ export function AccountMenu({ name, requests = 0, signOutAction }: AccountMenuPr
               // At once, so a phone that has no signal to sign out with keeps nothing personal either.
               void forgetMine();
               setNoSignal(!navigator.onLine);
-              if (navigator.onLine) close();
+              // What they were told is nowhere else, so it stays with somebody who is still signed in.
+              if (navigator.onLine) { forgetTold(); close(); }
               else e.preventDefault();
             }}
             className="border-t border-line"

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { dropToldOfOthers } from "@/components/told/kept";
 import { removeEverything, tidy } from "./store";
 
 const HOUR_MS = 3600_000;
@@ -11,6 +12,7 @@ const HOUR_MS = 3600_000;
  */
 export function PocketGuard({ who, on }: { who: number | null; on: boolean }) {
   useEffect(() => {
+    if (!on) dropToldOfOthers(who);
     void (on ? tidy(who) : removeEverything());
   }, [who, on]);
   useEffect(() => {

@@ -1,0 +1,63 @@
+"use client";
+// Opening the pad, and what comes of it. The pad is fetched a moment after the page, so that a tap finds it there when the hall has no signal.
+import { useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
+import { correct, putBack, remove, tell, type Asked, type Note } from "@/lib/told/told";
+import { changeTold } from "./kept";
+import type { PadProps } from "./Pad";
+
+/** Whose notebook, and of which show. */
+export interface Whose { /** The account, or 0 while nobody is signed in. */ who: number; slug: string; show: { name: string; timezone: string; ends_on: string } }
+export type PadPart = ComponentType<PadProps>;
+
+const SOON_MS = 1500;
+let fetched: Promise<PadPart> | null = null;
+const fetchPad = () => (fetched ??= import("@/components/told/Pad").then((m) => m.Pad as PadPart, (e) => { fetched = null; throw e; }));
+const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+
+export interface Ask { open: (cards: readonly Asked[], note?: Note) => void; /** The pad, and a word on how it went. */ ui: ReactNode }
+export function useAsk({ who, slug, show }: Whose, brought?: PadPart): Ask {
+  const [got, setGot] = useState<PadPart | null>(null);
+  const [at, setAt] = useState<{ cards: readonly Asked[]; note?: Note } | null>(null);
+  const [said, setSaid] = useState<{ text: string; back?: Note } | null>(null);
+  const from = useRef<HTMLElement | null>(null);
+  const Pad = brought ?? got;
+  useEffect(() => {
+    if (brought) return;
+    const t = setTimeout(() => fetchPad().catch(() => {}), SOON_MS);
+    return () => clearTimeout(t);
+  }, [brought]);
+
+  const open: Ask["open"] = (cards, note) => {
+    from.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setAt({ cards, note });
+    setSaid(null);
+    if (!Pad) fetchPad().then((p) => setGot(() => p), () => { setAt(null); setSaid({ text: "This needs signal the first time. Try again in a moment." }); });
+  };
+  const close = (text?: string, back?: Note) => {
+    setAt(null);
+    if (text) setSaid({ text, back });
+    // Once the pad is gone; the line that opened it may have become another one.
+    setTimeout(() => { if (from.current?.isConnected) from.current.focus({ preventScroll: true }); });
+  };
+  const change = (f: Parameters<typeof changeTold>[2]) => changeTold(who, slug, (b) => f({ ...b, show: show.name, tz: show.timezone, ends: show.ends_on }));
+  const word = (ok: boolean, text: string) => (ok ? text : "This phone would not keep it, so it goes when you leave this page.");
+  const note = at?.note;
+  return {
+    open,
+    ui: (
+      <>
+        {at && Pad && (
+          <Pad
+            cards={at.cards} note={note} onClose={() => close()}
+            onSave={(asked, answer) => close(word(change((b) => (note ? correct(b, note.n, answer) : tell(b, asked, answer, newId(), Date.now()))), "Saved on this phone."))}
+            onDelete={note && (() => { change((b) => remove(b, note.n)); close("Deleted.", note); })}
+          />
+        )}
+        <p role="status" className="text-sm font-bold empty:hidden" data-told-said>
+          {at && !Pad ? "Opening…" : said?.text}
+          {said?.back && <> <button type="button" onClick={() => { change((b) => putBack(b, said.back!)); setSaid(null); }} className="min-h-11 underline decoration-2 underline-offset-4">Undo</button></>}
+        </p>
+      </>
+    ),
+  };
+}

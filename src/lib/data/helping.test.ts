@@ -6,8 +6,8 @@ import { showToday } from "@/lib/format";
 import { ASKS, helperMay, type HelpAct, type HelpTap } from "@/lib/helping/words";
 import type { Show, User } from "@/lib/types";
 import {
-  HELP_CODE_MIN, HELP_CODE_OFF, HELP_OVER, addCardsToCase, answerHelp, blockPerson, changeBoxes, confirmReservation, createShow, createUser, deleteAccount, getCase, getCaseEntry, getRegistration, getReservation, handoverDesk, helpAct, helpDesk,
-  helpGive, helpNews, helpingAt, helpingNews, isOwnHelpCode, joinHelp, leaveShow, listForRequester, listNotifications, makeLot, myAway, myHelp, openHelp, peekHelp, proposeTrade, acceptTrade, registerForShow, removeFromCase, requestReservation, saveImport, setLocation,
+  HELP_CODE_MIN, HELP_CODE_OFF, HELP_OVER, addCardsToCase, answerHelp, behindTables, blockPerson, changeBoxes, confirmReservation, createShow, createUser, deleteAccount, getCase, getCaseEntry, getRegistration, getReservation, handoverDesk, helpAct, helpDesk,
+  helpGive, helpNews, helpingAt, helpsAt, helpingNews, isOwnHelpCode, joinHelp, leaveShow, listForRequester, listNotifications, makeLot, myAway, myHelp, openHelp, peekHelp, pocketMine, proposeTrade, acceptTrade, registerForShow, removeFromCase, requestReservation, saveImport, setLocation,
   setStatus, stopHelp, takeByCode, tapAway,
 } from ".";
 import { sweepHelp } from "./helping";
@@ -46,6 +46,19 @@ beforeEach(() => {
   addCardsToCase(dana.id, show.id, cards);
   id = Object.fromEntries(getCase(reg).map((e) => [e.name, e.show_card_id]));
   help = join(sam);
+});
+
+describe("which tables somebody stands behind", () => {
+  it("is their own and the one they help at, for as long as they do: no visitor's notes there", () => {
+    expect(helpsAt(sam.id, show)).toEqual([reg]);
+    expect(behindTables(sam.id, show)).toEqual([reg]);
+    expect(behindTables(dana.id, show)).toEqual([reg]);
+    expect(behindTables(casey.id, show)).toEqual([]);
+    expect(pocketMine(sam.id, show.slug)!.behind).toEqual([reg]);
+    expect(pocketMine(casey.id, show.slug)).not.toHaveProperty("behind");
+    stopHelp(dana.id, help);
+    expect(helpsAt(sam.id, show)).toEqual([]);
+  });
 });
 
 describe("the rule", () => {

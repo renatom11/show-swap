@@ -16,6 +16,7 @@ import { keptHunt } from "@/components/kids/kept";
 import { KidsHunt } from "@/components/kids/KidsHunt";
 import { KeptTable } from "@/components/trade-night/KeptTable";
 import { keptTable } from "@/components/trade-night/kept";
+import { NotebookView } from "./ToldView";
 import { CopiesView } from "./CopiesView";
 import { SavedShows } from "./SavedShows";
 import { SellView } from "./SellView";
@@ -165,6 +166,7 @@ export function PocketApp() {
       {kind === "map" ? <MapView {...props} />
         : kind === "scan" ? <ScanView {...props} />
         : kind === "walk" || kind === "together" ? <WalkView {...props} />
+        : kind === "told" ? <NotebookView {...props} />
         : kind === "kids" ? <div className="page max-w-2xl!"><KidsHunt slug={path![1]} show={copy.show.show.name} welcome={[]} /></div>
         : kind === "sell" ? <SellView {...props} />
         : kind === "dig" ? <DigView {...props} id={Number(id)} />

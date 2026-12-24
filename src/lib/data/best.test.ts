@@ -5,7 +5,7 @@ import { CLEAN, blank, isLooked, type Look } from "@/lib/best/look";
 import { showToday } from "@/lib/format";
 import type { Show, User } from "@/lib/types";
 import {
-  addCardsToCase, addToWalk, bestRound, bulkUpdateCase, copiesFound, copyCount, createShow, getCase, getCaseEntry, getRegistration, getWalk, lastLook, leaveShow, listNotifications, myLooks,
+  addCardsToCase, addToWalk, bestRound, bulkUpdateCase, copiesFound, copiesOf, copyCount, createShow, getCase, getCaseEntry, getRegistration, getWalk, lastLook, leaveShow, listNotifications, myLooks,
   registerForShow, requestReservation, saveImport, saveLooks, saveShowMap, setWalkHere, walkOverview,
 } from ".";
 import { freshDb, imported, makeUser } from "./testkit";
@@ -52,6 +52,17 @@ describe("which copies", () => {
     expect(copyCount(entry(a.ids[0]), b.user.id)).toBeNull();
     expect(copyCount(entry(slab.ids[0]), fan.id)).toBeNull();
     expect(copiesFound([entry(a.ids[0]), entry(b.ids[0]), entry(slab.ids[0])], null)?.total).toBe(2);
+  });
+  it("lists every copy for the notes on the phone: slabs and sold ones too, not their own, none that is not for sale", () => {
+    const a = vendor("A", "A1", {}), b = vendor("B", "C5", { condition: "LP" }), slab = vendor("C", "D4", { condition: "", grader: "PSA", grade: "9" }), pc = vendor("D", "E4", {});
+    vendor("E", "F1", { variant: "Japanese" });
+    bulkUpdateCase(b.user.id, b.ids, { status: "sold" });
+    getDb().prepare("UPDATE cards SET intent = 'pc' WHERE owner_id = ?").run(pc.user.id);
+    const ids = (who: number | null) => copiesOf(entry(a.ids[0]), who).map((e) => e.show_card_id).sort((x, y) => x - y);
+    expect(ids(null)).toEqual([a.ids[0], b.ids[0], slab.ids[0]]);
+    expect(ids(b.user.id)).toEqual([a.ids[0], slab.ids[0]]);
+    // The count is the same when it is handed the list.
+    expect(copyCount(entry(a.ids[0]), fan.id, copiesOf(entry(a.ids[0]), fan.id))).toEqual(copyCount(entry(a.ids[0]), fan.id));
   });
   it("stops offering a round when the others have sold", () => {
     const a = vendor("A", "A1", {}), b = vendor("B", "C5", {});

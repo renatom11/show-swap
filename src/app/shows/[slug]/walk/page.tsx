@@ -21,15 +21,17 @@ import { EyesOnStop, LookerSwitch } from "@/components/eyes/WalkEyes";
 import { FoundForYou, LookForFriend } from "@/components/hunt/HuntCards";
 import { formatDateRange, plural } from "@/components/format";
 import { ROUTES } from "@/components/routes";
+import { ToldAtStop, ToldJustLeft, ToldLink } from "@/components/told/Told";
 import { WarmUpInvite } from "@/components/taste/WarmUpInvite";
 import { tasteFor } from "@/app/_lib/taste";
 import { Button, EmptyState, Notice, Panel, SubmitButton } from "@/components/ui";
 import { andList, forFriendsLine, saidOf } from "@/lib/along/words";
 import { getCurrentUser } from "@/lib/auth";
 import { NOT_KNOWN, askFor, digWords, missWords } from "@/lib/dig/boxes";
-import { alongNews, canWarmUp, copyCount, crowdOn, forThem, eyesForWalk, getCaseEntry, getShow, getShowBySlug, getWalk, huntOnWalk, inCasePhoto, type HuntOnWalk, type Walk, type WalkEyes, type WalkItem, type WalkStop } from "@/lib/data";
+import { alongNews, canWarmUp, copyCount, crowdOn, forThem, eyesForWalk, getCaseEntry, getShow, getShowBySlug, getWalk, helpsAt, huntOnWalk, inCasePhoto, type HuntOnWalk, type Walk, type WalkEyes, type WalkItem, type WalkStop } from "@/lib/data";
 import { showPhase } from "@/lib/format";
 import { newSince, whyBack } from "@/lib/fresh/words";
+import { askedOf } from "@/lib/told/from";
 import type { Show } from "@/lib/types";
 import { dismissGoneAction, restartWalkAction, walkStopAction } from "./actions";
 import { RememberWalk, ScrollToStop } from "./RememberWalk";
@@ -94,6 +96,7 @@ export default async function WalkPage({ params }: Props) {
         {top}
         <h1 className="sr-only">My walk</h1>
         <EmptyState title="This show is over" action={<Button href={ROUTES.shows}>Find the next one</Button>}>There is nothing left to walk to.</EmptyState>
+        <ToldLink who={user.id} slug={show.slug} className="mt-4" />
       </div>
     );
   }
@@ -105,6 +108,10 @@ export default async function WalkPage({ params }: Props) {
   // Before the first step it is a packing list; after that it is only a reminder.
   const packing = !live || (!done.length && !walk.here);
   const carry = walk.bring.length > 0 && <Carry bring={walk.bring} packing={packing} folded={packing && live} />;
+  // The table they were at last, for what they were told there: easier written down once it is behind them.
+  const helps = live ? helpsAt(user.id, show) : [];
+  const last = live ? done.filter((d) => d.seen && !helps.includes(d.show_vendor_id)).sort((a, b) => b.seen!.at - a.seen!.at)[0] : undefined;
+  const left = last && <ToldJustLeft key={last.show_vendor_id} {...toldOf(user.id, show)} at={last.seen!.at} cards={last.seen!.cards.filter(askable).map((c) => askedOf(c, last))} />;
   const onMap = stops.filter((s) => s.on_map);
   // What friends at home have been asked, and what came back: that is read first, wherever on the page the card is.
   const waits = stops.flatMap((stop) => stop.items.flatMap((item) => item.carried?.flatMap((c) => (WAITS.has(c.state) ? [{ stop, item, c }] : [])) ?? [])), said = waits.filter((w) => w.c.state !== "asked");
@@ -152,6 +159,7 @@ export default async function WalkPage({ params }: Props) {
         <Notice className="mb-4">This is your walk as it stands. It keeps up as vendors fill their cases, and it starts when the doors open.</Notice>
       )}
 
+      {!current && left}
       {!current && hunt && <div className="mb-5"><Found hunt={hunt} showId={show.id} base={base} /></div>}
       {!current ? (
         done.length > 0 ? (
@@ -179,8 +187,9 @@ export default async function WalkPage({ params }: Props) {
             {empty?.stop !== current && atEmpty}
             {walk.note && <p className="leading-snug font-bold wrap-anywhere" aria-live="polite">{walk.note}</p>}
             {walk.crowd_note && <p className="leading-snug font-bold wrap-anywhere" aria-live="polite">{walk.crowd_note}</p>}
+            {left}
             <CurrentStop
-              who={user.id}
+              who={user.id} told={live && !helps.includes(current.show_vendor_id)}
               key={current.show_vendor_id} stop={current} show={show} live={live} canSkip={stops.length > 1} eyes={eyes}
               away={empty?.stop === current ? atEmpty : walk.left && <JustLeft showId={show.id} vendorName={current.vendor_name} away={walk.left.away} instead={walk.left.instead} onMap={current.on_map} />}
             />
@@ -203,6 +212,7 @@ export default async function WalkPage({ params }: Props) {
       )}
 
       <Rest walk={walk} show={show} live={live} />
+      <ToldLink who={user.id} slug={show.slug} className="mt-4" />
       {eyes && <LookerSwitch showId={show.id} on={eyes.on} />}
       <RememberWalk showId={show.id} cards={stops.flatMap((s) => s.items.map((i) => i.key)).sort().join()} route={stops.map((s) => `${s.show_vendor_id}${s.away ? `-${s.away.until}` : ""}`).join()} />
       {current && live && <ScrollToStop stop={current.show_vendor_id} />}
@@ -237,7 +247,11 @@ function Found({ hunt, showId, base }: { hunt: HuntOnWalk; showId: number; base:
   );
 }
 
-function CurrentStop({ who, stop, show, live, canSkip, eyes, away }: { who: number; stop: WalkStop; show: Show; live: boolean; canSkip: boolean; eyes: WalkEyes | null; away: ReactNode }) {
+/** Whose notebook a number goes in. */
+const toldOf = (who: number, show: Show) => ({ who, slug: show.slug, show: { name: show.name, timezone: show.timezone, ends_on: show.ends_on } });
+const askable = (c: { intent: string }) => c.intent !== "pc";
+
+function CurrentStop({ who, told, stop, show, live, canSkip, eyes, away }: { who: number; told: boolean; stop: WalkStop; show: Show; live: boolean; canSkip: boolean; eyes: WalkEyes | null; away: ReactNode }) {
   const act = walkStopAction.bind(null, show.id, stop.show_vendor_id);
   // On the way there, or under a list long enough to hide it: then it stands before the cards.
   const eyesFirst = eyes?.offer && (eyes.offer.how === "past" || stop.items.length > 2);
@@ -302,6 +316,7 @@ function CurrentStop({ who, stop, show, live, canSkip, eyes, away }: { who: numb
             )}
           </div>
         )}
+        {told && <ToldAtStop {...toldOf(who, show)} cards={stop.items.filter((i) => i.key.startsWith("card:")).flatMap((i) => i.cards.filter(askable).map((c) => askedOf(c, stop)))} />}
       </div>
       {eyes && !eyesFirst && <EyesOnStop eyes={eyes} className="border-t border-line bg-sunken px-4 py-3 md:px-5" />}
       {live && (

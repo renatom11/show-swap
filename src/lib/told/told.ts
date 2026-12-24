@@ -1,0 +1,244 @@
+// "What they told me": the numbers somebody was told out loud at the tables of a show, in their own words and for their own eyes. Vendors
+// never set a price on ShowSwap, and this does not change that: it is the visitor's memory. It lives on the phone (src/components/told/kept.ts)
+// and nowhere else. No code sends any of it: told.test.ts goes through the files that may touch it. Pure.
+import { agoText } from "@/lib/ago";
+import { formatMoney, todayIso } from "@/lib/format";
+import { plainText } from "@/lib/plain-text";
+import type { CardLocation, ShowCardStatus } from "@/lib/types";
+
+/** What they answered: a number, "make me an offer", or nothing. */
+export type Said = "number" | "offer" | "none";
+
+/** One copy at one table: what a number is written down for. Comes from the page, which knows it anyway. */
+export interface Asked {
+  /** show_card_id */
+  id: number;
+  /** The same for every copy of this printing, raw apart from slabs (keyOf in src/lib/best/round.ts). See keyFor(). */
+  key: string;
+  name: string;
+  /** Set, number, printing. */
+  line: string;
+  /** Grade or condition: a PSA 9 and a raw copy are never shown as one thing. */
+  label: string;
+  /** The vendor's registration at this show. */
+  v: number;
+  vendor: string;
+  booth: string;
+  /** It goes together with others: how many in all. */
+  lot?: number;
+}
+/** A copy as it is now, from what the page has loaded. */
+export interface Copy { id: number; key: string; label: string; v: number; vendor: string; booth: string; status: ShowCardStatus; location: CardLocation; intent?: string; /** Held for this person. */ yours?: boolean }
+
+export interface Note extends Asked {
+  /** Of the note. */
+  n: string;
+  said: Said;
+  cents: number;
+  mood: "" | "firm" | "might";
+  /** Only when they take more than this one. */
+  more: boolean;
+  words: string;
+  /** When they were told, in ms. */
+  at: number;
+  /** What the same table said before that. */
+  was?: { said: Said; cents: number; at: number };
+}
+export interface Book {
+  show: string;
+  tz: string;
+  /** Last day of the show. */
+  ends: string;
+  notes: Note[];
+  /** Of a card: the note whose table they want to go back to. */
+  picks: Record<string, string>;
+  /** Cards they are done with. */
+  done: string[];
+}
+
+export const MAX_NOTES = 200;
+export const MAX_WORDS = 80;
+export const MAX_CENTS = 999_999_999;
+export const emptyBook = (show = "", tz = "", ends = ""): Book => ({ show, tz, ends, notes: [], picks: {}, done: [] });
+/** A card with too little written on it to know its copies stands for itself. */
+export const keyFor = (key: string | null, id: number, name: string): string => key ?? `=${id}:${name.trim().toLowerCase()}`;
+
+// ---- Money ----
+
+/** "1,200", "$1200", "12.50", "1.5k". In cents, or null for anything else. */
+export function parseMoney(text: string): number | null {
+  const m = /^(\d+|\d{1,3}(?:,\d{3})+)?(?:[.,](\d{1,2}))?\s*(k)?$/i.exec(text.replace(/[$\s]/g, ""));
+  if (!m || (!m[1] && !m[2])) return null;
+  const cents = Math.round((Number((m[1] ?? "0").replace(/,/g, "")) * 100 + Number((m[2] ?? "").padEnd(2, "0"))) * (m[3] ? 1000 : 1));
+  return cents > 0 && cents <= MAX_CENTS ? cents : null;
+}
+/** What stands on the pad after a key: digits, one point, two places after it. `key`: a digit, "." or "<". */
+export function press(typed: string, key: string): string {
+  if (key === "<") return typed.slice(0, -1);
+  if (key === ".") return typed.includes(".") ? typed : `${typed || "0"}.`;
+  const [whole, part] = typed.split(".");
+  if (part !== undefined) return part.length < 2 ? typed + key : typed;
+  return whole === "0" ? key : whole.length < 7 ? typed + key : typed;
+}
+/** From a keyboard. */
+export const pressAll = (text: string): string => [...text.replace(/[^\d.]/g, "")].reduce(press, "");
+/** "1200" -> "1,200", so that a zero too many is seen. */
+export function shown(typed: string): string {
+  const [whole, part] = typed.split(".");
+  return whole.replace(/\B(?=(\d{3})+$)/g, ",") + (part === undefined ? "" : `.${part}`);
+}
+export const typedFrom = (cents: number): string => (cents % 100 ? (cents / 100).toFixed(2) : String(cents / 100));
+
+// ---- Words ----
+
+export const saidWords = (n: Pick<Note, "said" | "cents">): string => (n.said === "number" ? formatMoney(n.cents) : n.said === "offer" ? "“Make me an offer”" : "Would not say");
+/** "firm, if you take more than one" */
+export const termsOf = (n: Pick<Note, "mood" | "more" | "lot">): string =>
+  [n.mood === "firm" ? "firm" : n.mood === "might" ? "might move" : "", n.more ? "if you take more than one" : "", n.lot ? `for the lot of ${n.lot}` : ""].filter(Boolean).join(", ");
+
+const dayAt = (at: number, tz: string) => todayIso(new Date(at), tz || "UTC");
+/** "3 hours ago" on the same day at the show, then "yesterday, 4:10 PM" and "Dec 21, 4:10 PM". */
+export function heard(at: number, now: number, tz: string): string {
+  const day = dayAt(at, tz), today = dayAt(now, tz);
+  if (now <= at || day === today) return agoText(Math.max(0, now - at));
+  const f = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-US", { timeZone: tz || "UTC", ...o }).format(at);
+  const time = f({ hour: "numeric", minute: "2-digit" });
+  const before = new Date(`${today}T12:00:00Z`);
+  before.setUTCDate(before.getUTCDate() - 1);
+  if (day === before.toISOString().slice(0, 10)) return `yesterday, ${time}`;
+  return `${f({ month: "short", day: "numeric", ...(day.slice(0, 4) !== today.slice(0, 4) && { year: "numeric" }) })}, ${time}`;
+}
+const OLD_MS = 2 * 3600_000;
+/** Told so long ago that it is better asked again. */
+export const isOld = (at: number, now: number, tz: string): boolean => now - at > OLD_MS || (now > at && dayAt(at, tz) !== dayAt(now, tz));
+
+// ---- What is written down ----
+
+const plain = (v: unknown, max: number): string => (typeof v === "string" ? plainText(v).replace(/\s+/g, " ").trim().slice(0, max) : "");
+export const cleanWords = (v: unknown): string => plain(v, MAX_WORDS);
+const whole = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) > 0;
+const SAID: readonly unknown[] = ["number", "offer", "none"];
+
+function cleanNote(x: unknown): Note | null {
+  const r = x as Partial<Note> | null;
+  if (!r || typeof r !== "object" || typeof r.n !== "string" || !whole(r.id) || !whole(r.v) || !whole(r.at) || typeof r.key !== "string" || !SAID.includes(r.said)) return null;
+  const amount = (o: { said?: unknown; cents?: unknown }) => o.said !== "number" || (whole(o.cents) && (o.cents as number) <= MAX_CENTS);
+  if (!amount(r)) return null;
+  const was = r.was && SAID.includes(r.was.said) && whole(r.was.at) && amount(r.was) ? { said: r.was.said, cents: Number(r.was.cents) || 0, at: r.was.at } : null;
+  return {
+    n: r.n, id: r.id, key: r.key, name: plain(r.name, 200), line: plain(r.line, 300), label: plain(r.label, 80), v: r.v, vendor: plain(r.vendor, 120), booth: plain(r.booth, 40),
+    ...(whole(r.lot) && { lot: r.lot }), said: r.said!, cents: r.said === "number" ? r.cents! : 0, mood: r.mood === "firm" || r.mood === "might" ? r.mood : "", more: r.more === true, words: cleanWords(r.words), at: r.at, ...(was && { was }),
+  };
+}
+/** What the phone has, without anything that is not ours. */
+export function cleanBook(x: unknown): Book | null {
+  const b = x as Partial<Book> | null;
+  if (!b || typeof b !== "object" || !Array.isArray(b.notes)) return null;
+  const notes = b.notes.flatMap((n) => cleanNote(n) ?? []), ids = new Set(notes.map((n) => n.n));
+  const picks = Object.fromEntries(Object.entries(b.picks ?? {}).filter(([, n]) => ids.has(n)));
+  return { show: plain(b.show, 200), tz: plain(b.tz, 60), ends: plain(b.ends, 10), notes, picks, done: Array.isArray(b.done) ? b.done.filter((k) => typeof k === "string" && notes.some((n) => n.key === k)) : [] };
+}
+export type Answer = Pick<Note, "said" | "cents" | "mood" | "more" | "words">;
+
+const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+/** Written down for this very copy. The number of a card that has left can be given to another one later, so that alone is not enough. */
+export const isFor = (n: Asked, a: Asked): boolean => n.id === a.id && n.v === a.v && (n.key === a.key || sameName(n.name, a.name));
+
+/** A second number within this time is a slip of the thumb put right, not a change of mind. */
+const SLIP_MS = 2 * 60_000;
+/**
+ * They were told something now. A table has one answer for a copy, and one more for "if I take more than one"; a new one takes its place and
+ * remembers the last. Over the cap the oldest goes.
+ */
+export function tell(book: Book, asked: Asked, answer: Answer, n: string, at: number): Book {
+  const old = book.notes.find((x) => isFor(x, asked) && x.more === answer.more);
+  const changed = old && (old.said !== answer.said || old.cents !== answer.cents) ? (at - old.at > SLIP_MS ? { said: old.said, cents: old.cents, at: old.at } : old.was) : undefined;
+  const note: Note = { ...asked, ...answer, words: cleanWords(answer.words), n: old?.n ?? n, at, ...(changed && { was: changed }) };
+  const notes = [note, ...book.notes.filter((x) => x !== old)].sort((a, b) => b.at - a.at).slice(0, MAX_NOTES);
+  // Somebody who asks again is not done with the card.
+  return cleanBook({ ...book, notes, done: book.done.filter((k) => k !== asked.key) })!;
+}
+/** They wrote it down wrong: when they were told stays. */
+export function correct(book: Book, n: string, answer: Answer): Book {
+  const it = book.notes.find((x) => x.n === n);
+  if (!it) return book;
+  const next = { ...it, ...answer, words: cleanWords(answer.words) };
+  return cleanBook({ ...book, notes: book.notes.flatMap((x) => (x === it ? [next] : isFor(x, it) && x.more === next.more ? [] : [x])) })!;
+}
+export const remove = (book: Book, n: string): Book => cleanBook({ ...book, notes: book.notes.filter((x) => x.n !== n) })!;
+export const putBack = (book: Book, note: Note): Book => (book.notes.some((x) => x.n === note.n) ? book : cleanBook({ ...book, notes: [...book.notes, note].sort((a, b) => b.at - a.at) })!);
+export const pick = (book: Book, key: string, n: string | null): Book => cleanBook({ ...book, picks: { ...book.picks, [key]: n ?? "" } })!;
+export const setDone = (book: Book, key: string, on: boolean): Book => ({ ...book, done: on ? [...new Set([...book.done, key])] : book.done.filter((k) => k !== key) });
+/** Two books of one show: what was written before signing in, and what the account had here. */
+export function merge(a: Book, b: Book): Book {
+  const notes = [...a.notes, ...b.notes.filter((x) => !a.notes.some((y) => y.n === x.n || (isFor(x, y) && x.more === y.more && y.at >= x.at)))];
+  const newest = notes.filter((x) => !notes.some((y) => y !== x && isFor(x, y) && x.more === y.more && y.at > x.at));
+  return cleanBook({ ...a, notes: newest.sort((x, y) => y.at - x.at).slice(0, MAX_NOTES), picks: { ...b.picks, ...a.picks }, done: [...new Set([...a.done, ...b.done])] })!;
+}
+
+// ---- Next to each other ----
+
+/** there: still in the case. held: on hold for somebody. yours: for this person. home: not at the show. left: not in the case any more. "": not known here. */
+export type Now = "there" | "held" | "yours" | "home" | "sold" | "traded" | "left" | "";
+export const NOW_WORDS: Record<Now, string> = { there: "Still in the case", held: "On hold", yours: "Held for you", home: "Not at the show now", sold: "Sold", traded: "Traded", left: "No longer in the case", "": "" };
+export interface Row { note: Note; now: Now; /** Where the vendor is now, when they have moved. */ booth: string }
+
+const nowOf = (c: Copy): Now => (c.status === "sold" || c.status === "traded" ? c.status : c.status === "reserved" ? (c.yours ? "yours" : "held") : c.location === "off_site" ? "home" : "there");
+/** What became of the copies. A vendor who took a card out and listed it again has it under another number: the only one like it at that table. */
+export function rowsOf(notes: readonly Note[], copies: readonly Copy[] | null): Row[] {
+  return notes.map((note): Row => {
+    if (!copies) return { note, now: "", booth: note.booth };
+    const at = copies.filter((c) => c.v === note.v), again = at.filter((c) => c.key === note.key && c.label === note.label && !notes.some((n) => n.id === c.id));
+    const c = at.find((x) => x.id === note.id) ?? (again.length === 1 ? again[0] : undefined);
+    return { note, now: c ? nowOf(c) : "left", booth: at[0]?.booth || note.booth };
+  });
+}
+const family = (key: string) => (key.startsWith("=") ? key : key.slice(0, key.lastIndexOf("#")));
+/** Numbers for this card, newest first, and apart from them those for the same card the other way: slabs when this one is raw. */
+export function forCard(book: Book, key: string): { same: Note[]; other: Note[] } {
+  return { same: book.notes.filter((n) => n.key === key), other: book.notes.filter((n) => n.key !== key && family(n.key) === family(key)) };
+}
+/** The cards of a book, the one asked about last first. */
+export function cardsOf(book: Book): { key: string; notes: Note[] }[] {
+  const by = new Map<string, Note[]>();
+  for (const n of book.notes) by.set(n.key, [...(by.get(n.key) ?? []), n]);
+  return [...by].map(([key, notes]) => ({ key, notes }));
+}
+/** The tables where nobody was asked yet, one copy each. */
+export function notAsked(notes: readonly Note[], copies: readonly Copy[] | null, key: string, not: readonly number[] = []): Copy[] {
+  const asked = new Set([...notes.map((n) => n.v), ...not]);
+  return (copies ?? []).filter((c) => c.key === key && nowOf(c) === "there" && c.intent !== "pc" && !asked.has(c.v) && Boolean(asked.add(c.v)));
+}
+
+// ---- Before you decide ----
+
+/** Under this many minutes nobody is sent to one more table. */
+export const CLOSING_MIN = 30;
+export type Step =
+  /** To the table they chose, or the only one left. `again`: it was a while ago. */
+  | { kind: "back"; row: Row; again: boolean; /** Not chosen: no other table has it. */ only?: true }
+  /** What they chose cannot be had now, and there is nothing else to go to. */
+  | { kind: "lost"; row: Row }
+  | { kind: "ask"; copies: Copy[]; lost: Row | null }
+  | { kind: "choose"; rows: Row[]; closing: boolean };
+/** The one thing to do about one card. Null: nothing here can be had any more. */
+export function stepFor(book: Book, key: string, copies: readonly Copy[] | null, o: { now: number; left: number | null; not?: readonly number[] }): Step | null {
+  if (book.done.includes(key)) return null;
+  const notes = book.notes.filter((n) => n.key === key), rows = rowsOf(notes, copies);
+  const open = rows.filter((r) => r.now === "there" || r.now === "held" || r.now === "yours" || r.now === "");
+  const chosen = rows.find((r) => r.note.n === book.picks[key]);
+  if (chosen && open.includes(chosen)) return { kind: "back", row: chosen, again: isOld(chosen.note.at, o.now, book.tz) };
+  const closing = o.left !== null && o.left <= CLOSING_MIN;
+  const more = notAsked(notes, copies, key, o.not);
+  if (more.length && !(closing && open.length)) return { kind: "ask", copies: more, lost: chosen ?? null };
+  if (open.length === 1) return { kind: "back", row: open[0], again: isOld(open[0].note.at, o.now, book.tz), only: true };
+  if (open.length) return { kind: "choose", rows: open, closing };
+  return chosen ? { kind: "lost", row: chosen } : null;
+}
+const RANK: Record<Step["kind"], number> = { ask: 1, choose: 2, back: 3, lost: 4 };
+/** One step for the whole notebook: first a table they chose, then one they have not asked, then a choice. Of two alike, the card asked about last. */
+export function nextStep(book: Book, copies: (key: string) => readonly Copy[] | null, o: Parameters<typeof stepFor>[3]): { key: string; step: Step } | null {
+  const all = cardsOf(book).flatMap(({ key }) => { const step = stepFor(book, key, copies(key), o); return step ? [{ key, step, rank: step.kind === "back" && book.picks[key] ? 0 : RANK[step.kind] }] : []; });
+  const [first] = all.sort((a, b) => a.rank - b.rank);
+  return first ? { key: first.key, step: first.step } : null;
+}

@@ -44,6 +44,7 @@ import { ChipRow, type Chip } from "../_components/Chips";
 import { whatNowView } from "../../_lib/whatNow";
 import { WaysIn, organizerWays, waysIn } from "./_components/WaysIn";
 import { VendorList } from "./_components/VendorList";
+import { ToldLink } from "@/components/told/Told";
 import { WhatNow } from "./_components/WhatNow";
 import { InviteVendors } from "./_components/InviteVendors";
 import { SearchMap } from "./map/SearchMap";
@@ -325,6 +326,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
       </section>
 
       <div className="page">
+        {!searching && phase !== "upcoming" && <ToldLink who={user?.id ?? 0} slug={show.slug} className="mb-4" />}
         {inviting && (
           <section id="invite" aria-labelledby="invite-title" className="mb-10 max-w-2xl scroll-mt-20">
             <h2 id="invite-title" className="type-title mb-1 text-xl md:text-2xl">{vendors.length ? "Bring the next vendor" : "Invite your vendors"}</h2>

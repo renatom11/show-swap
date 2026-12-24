@@ -103,6 +103,6 @@ export {
   type AlongEntry, type AlongNote, type AlongView, type CarriedList, type SentCard, type SentList,
 } from "./along";
 export {
-  HELP_CODE_MIN, HELP_CODE_OFF, HELP_OVER, MAX_HELPERS, answerHelp, helpAct, helpDesk, helpGive, helpNews, helpingAt, helpingNews, isOwnHelpCode, joinHelp, myHelp, openHelp, peekHelp, stopHelp,
+  HELP_CODE_MIN, HELP_CODE_OFF, HELP_OVER, MAX_HELPERS, answerHelp, behindTables, helpAct, helpDesk, helpGive, helpNews, helpingAt, helpsAt, helpingNews, isOwnHelpCode, joinHelp, myHelp, openHelp, peekHelp, stopHelp,
   type HelpAsked, type HelpCard, type HelpDesk, type HelpHold, type HelpLine, type HelpOffer, type HelpQuestion, type MyHelp,
 } from "./helping";

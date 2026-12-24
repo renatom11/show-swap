@@ -232,4 +232,6 @@ export interface PocketMine {
   hunt?: { others: string[]; meeting: string | null };
   /** What they are missing from the boxes here ("Dig here"): a box is dug through where there is no signal. */
   digs?: DigTable[];
+  /** The tables they stand behind, their own or as a helper: there they are no visitor. */
+  behind?: number[];
 }

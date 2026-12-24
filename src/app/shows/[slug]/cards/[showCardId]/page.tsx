@@ -10,6 +10,7 @@ import { CardFace } from "@/components/CardFace";
 import { Crop } from "@/components/casephoto/Crop";
 import { Across } from "@/components/across/Across";
 import { CopiesLine } from "@/components/best/CopiesLine";
+import { Told } from "@/components/told/Told";
 import { PhotoLink } from "@/components/PhotoLink";
 import { CardTile } from "@/components/CardTile";
 import { cx } from "@/components/cx";
@@ -29,11 +30,12 @@ import { SecondEyes } from "@/components/eyes/SecondEyes";
 import { FindBooth } from "@/components/floormap/FindBooth";
 import { getCurrentUser } from "@/lib/auth";
 import { refreshPricesLater } from "@/app/_lib/prices";
-import { breakAt, buyerPlace, calledIds, cardMarket, copyCount, getCase, getCaseEntry, getMyOpenReservation, publicPassport, getStories, myOpenReports, getShowBySlug, getShowMap, getVendor, inCasePhoto, lotTag, marketValues, onTrail, openToTrade, walkOverview } from "@/lib/data";
+import { breakAt, buyerPlace, calledIds, cardMarket, copiesOf, copyCount, getCase, getCaseEntry, getMyOpenReservation, publicPassport, getStories, myOpenReports, getShowBySlug, getShowMap, getVendor, helpsAt, inCasePhoto, lotTag, marketValues, onTrail, openToTrade, walkOverview } from "@/lib/data";
 import { linkPreview } from "@/app/_lib/preview";
 import { pictureAlt } from "@/lib/data";
 import { cardTitle, nowIso, showPhase } from "@/lib/format";
 import { waysFrom } from "@/lib/route/say";
+import { askedOf, copyOf } from "@/lib/told/from";
 import { INTENT_LABEL, type CaseEntry, type Intent } from "@/lib/types";
 import { ProposeTradePanel } from "@/app/trades/_components/ProposeTradePanel";
 import { BringIt } from "./_components/BringIt";
@@ -109,6 +111,8 @@ export default async function CardPage({ params, searchParams }: PageProps<"/sho
   const held = user ? getMyOpenReservation(user.id, entry.show_card_id) : null;
   const spot = gone ? null : inCasePhoto(show, entry.show_vendor_id, [entry.show_card_id]);
   const canAct = !gone && !showIsOver(show);
+  const open = showPhase(show) === "live" && entry.intent !== "pc" && user?.id !== entry.vendor_id;
+  const copies = open ? copiesOf(entry, user?.id ?? null) : null;
   const away = gone || entry.location === "off_site" ? undefined : breakAt(show, entry.show_vendor_id) ?? undefined;
   const askFor = canAct ? buyerPlace(entry) : "";
   const todo = user?.id === entry.vendor_id ? { label: "Manage this card", href: "#hold" }
@@ -175,10 +179,16 @@ export default async function CardPage({ params, searchParams }: PageProps<"/sho
             </div>
           )}
 
+          {/* What the vendor said out loud. Written down on this phone, and never sent here: neither the owner nor a helper has the line. */}
+          {entry.intent !== "pc" && user?.id !== entry.vendor_id && !(user && open && helpsAt(user.id, show).includes(entry.show_vendor_id)) && (
+            <Told who={user?.id ?? 0} slug={show.slug} show={{ name: show.name, timezone: show.timezone, ends_on: show.ends_on }} card={askedOf(entry, entry, lot?.size)}
+              copies={copies && copies.map((c) => copyOf(c, held?.status === "confirmed" && c.show_card_id === entry.show_card_id))} value={values[entry.id]} can={open && !gone} />
+          )}
+
           {/* For two people at the table who cannot talk: it is loud, or they share no language. */}
           {canAct && entry.location !== "off_site" && showPhase(show) === "live" && <Across slug={show.slug} line={user?.id === entry.vendor_id ? "vendor" : "visitor"} card={acrossCard(entry)} />}
 
-          {showPhase(show) === "live" && entry.intent !== "pc" && user?.id !== entry.vendor_id && <CopiesLine count={copyCount(entry, user?.id ?? null)} slug={show.slug} />}
+          {copies && <CopiesLine count={copyCount(entry, user?.id ?? null, copies)} slug={show.slug} />}
 
           {/* Only for a card that is not for sale: its owner's story, and the way to see it. */}
           <OnTrail entry={entry} show={show} userId={user?.id} />

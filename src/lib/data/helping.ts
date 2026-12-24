@@ -331,6 +331,12 @@ export function helpingNews(helperId: number, showId: number, at: Clock = new Da
   });
   return `${t.help.id}.${seen}.${latest(n).slice(0, 20).map((r) => `${r.id}${r.reply}`).join(".")}.${one<{ v: string }>("SELECT id || COALESCE(ended_at, '') || back_at AS v FROM booth_breaks WHERE show_vendor_id = ? ORDER BY id DESC LIMIT 1", n)?.v ?? ""}`;
 }
+/** The tables where somebody stands behind the cards today: what a visitor writes down about a table is not for its helper. */
+export const helpsAt = (helperId: number, show: Show, at: Clock = new Date()): number[] =>
+  all<{ id: number }>("SELECT show_vendor_id AS id FROM table_helpers WHERE helper_id = ? AND last_day >= ?", helperId, showToday(show.timezone, at)).map((r) => r.id);
+/** The same with their own table. */
+export const behindTables = (userId: number, show: Show, at: Clock = new Date()): number[] =>
+  [...all<{ id: number }>("SELECT id FROM show_vendors WHERE user_id = ? AND show_id = ?", userId, show.id).map((r) => r.id), ...helpsAt(userId, show, at)];
 /** The way back, for the pages a helper might open: the table they help at. */
 export function helpingAt(helperId: number, showId?: number, at: Clock = new Date()): { slug: string; vendor: string } | null {
   for (const r of all<HelperRow & { show_id: number }>("SELECT h.*, sv.show_id AS show_id FROM table_helpers h JOIN show_vendors sv ON sv.id = h.show_vendor_id WHERE h.helper_id = ?", helperId)) {

@@ -14,6 +14,7 @@ import { getShowMap } from "./maps";
 import { caseValuesAndDays } from "./market";
 import { openCases } from "./sheets";
 import { getShowBySlug, listShows } from "./shows";
+import { behindTables } from "./helping";
 import { huntOnWalk } from "./hunt";
 import { whyBack } from "@/lib/fresh/words";
 import { forThem, getWalk } from "./walk";
@@ -131,9 +132,10 @@ export function pocketMine(userId: number, slug: string, at: Clock = new Date())
        WHERE r.requester_id = ? AND sv.show_id = ? AND sv.removed_at = '' AND r.status IN ('pending','confirmed') ORDER BY r.id`,
     )
     .all(userId, show.id) as { show_card_id: number; confirmed: number; eta: string }[];
-  const hunt = huntOnWalk(userId, show.id, at), digs = digTables(userId, show, at).slice(0, MAX_DIG_TABLES);
+  const hunt = huntOnWalk(userId, show.id, at), digs = digTables(userId, show, at).slice(0, MAX_DIG_TABLES), behind = behindTables(userId, show, at);
   return {
     ...(digs.length && { digs }),
+    ...(behind.length && { behind }),
     ...(hunt?.others.length && { hunt: { others: hunt.others, meeting: hunt.meeting } }),
     v: MINE_VERSION, owner: userId, start: walk.start, more: walk.more,
     stops: walk.stops.map((s) => ({

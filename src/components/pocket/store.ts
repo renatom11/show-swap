@@ -7,6 +7,7 @@ import { dropBeforeOfOthers } from "@/components/before/kept";
 import { dropDigOfOthers } from "@/components/dig/kept";
 import { dropQuickOfOthers } from "@/components/quick/kept";
 import { dropSellOfOthers } from "@/components/sell/kept";
+import { dropToldOfOthers } from "@/components/told/kept";
 import { showPhase } from "@/lib/format";
 import { MINE_VERSION, applyUpdate, unpack, type Parts, type PocketMine, type PocketShow, type PocketUpdate } from "@/lib/pocket/format";
 import { AGE_HEADER, CACHE_PREFIX, MINE_CACHE, SHOWS_CACHE, mineUrl, showUrl } from "@/lib/pocket/names";
@@ -150,6 +151,7 @@ export async function forgetMine(): Promise<void> {
 
 /** Leave only what belongs to `who` (null: nobody is signed in), and drop shows that are over. */
 export async function tidy(who: number | null): Promise<void> {
+  dropToldOfOthers(who);
   dropTableOfOthers(who);
   dropSellOfOthers(who);
   dropQuickOfOthers(who);

@@ -6,6 +6,7 @@ import { Button, buttonClass, Input, PageHeader, Panel, SubmitButton } from "@/c
 import { requireUser } from "@/lib/auth";
 import { countWaiting, invitesOff, isDemoAccount, isOwner, listBlocked, listMyShows, pauseOf, showsLeftBehind } from "@/lib/data";
 import { setInvitesAction } from "../my-shows/invite-actions";
+import { SignOut } from "@/components/told/Forget";
 import { deleteAccountAction, signOutAction } from "./actions";
 import { ProfileForm } from "./ProfileForm";
 
@@ -75,9 +76,7 @@ export default async function AccountPage() {
         )}
         <Panel title="Sign out">
           <p className="mb-4 text-muted">You’ll need your email and password to get back in.</p>
-          <form action={signOutAction}>
-            <SubmitButton variant="secondary" pendingLabel="Signing out…">Sign out</SubmitButton>
-          </form>
+          <SignOut action={signOutAction} />
         </Panel>
         <Panel title="Delete my account">
           {isDemoAccount(user.email) ? <p className="text-muted">This is a demo account that visitors share, so it can’t be deleted.</p> : (

@@ -45,6 +45,9 @@ const nextConfig: NextConfig = {
       ].map(([file, once]) => [`@/lib/${file}`, { browser: `./src/lib/${file}.ts`, default: `./src/lib/once/${once}.ts` }])),
       // Only ever drawn on a phone after a tap: src/components/across/none.ts.
       ...Object.fromEntries(["Screen.tsx", "names.ts"].map((file) => [`@/components/across/${file.split(".")[0]}`, { browser: `./src/components/across/${file}`, default: "./src/components/across/none.ts" }])),
+      // The same: what somebody was told is on their phone alone, so there is nothing for the server to draw.
+      ...Object.fromEntries(["Pad", "Notebook", "ToldRow"].map((file) => [`@/components/told/${file}`, { browser: `./src/components/told/${file}.tsx`, default: "./src/components/told/none.ts" }])),
+      "@/lib/told/told": { browser: "./src/lib/told/told.ts", default: "./src/lib/told/empty.ts" },
       ...Object.fromEntries(Object.entries(SHARED).map(([file, once]) => [importOf(file), { browser: `./src/lib/${file}`, default: `./src/lib/${once}` }])),
     } : {},
     rules: {

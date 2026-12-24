@@ -1,0 +1,13 @@
+// What the Worker has in place of ./told.ts (next.config.ts). Every notebook is on a phone, so on the server each one is empty: it needs
+// the name a card goes by, and nothing for notes that are never there. told.test.ts holds the two against each other.
+import type { Book, Note, Row } from "./told";
+
+export const emptyBook = (show = "", tz = "", ends = ""): Book => ({ show, tz, ends, notes: [], picks: {}, done: [] });
+export const keyFor = (key: string | null, id: number, name: string): string => key ?? `=${id}:${name.trim().toLowerCase()}`;
+export const forCard = (): { same: Note[]; other: Note[] } => ({ same: [], other: [] });
+export const rowsOf = (): Row[] => [];
+export const isFor = (): boolean => false;
+const words = (): string => "";
+export { words as heard, words as saidWords, words as termsOf };
+const book = (): Book => emptyBook();
+export { book as cleanBook, book as merge, book as tell, book as correct, book as remove, book as putBack };

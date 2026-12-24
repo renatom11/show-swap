@@ -1,0 +1,220 @@
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import {
+  CLOSING_MIN, MAX_NOTES, MAX_WORDS, cardsOf, cleanBook, correct, emptyBook, forCard, heard, isFor, isOld, keyFor, merge, nextStep, notAsked, parseMoney, pick, press, pressAll, putBack, remove, rowsOf, saidWords, setDone, shown,
+  stepFor, tell, termsOf, typedFrom, type Answer, type Asked, type Book, type Copy,
+} from "./told";
+import * as empty from "./empty";
+
+const MIN = 60_000, HOUR = 60 * MIN, TZ = "America/Detroit";
+const NOW = Date.parse("2026-12-20T20:00:00Z"); // 3 PM in Detroit
+const asked = (id: number, more: Partial<Asked> = {}): Asked => ({ id, key: "zard|1st#slab", name: "Charizard", line: "Base Set · #4/102", label: "PSA 9", v: id * 10, vendor: `Vendor ${id}`, booth: `B0${id}`, ...more });
+const answer = (dollars: number, more: Partial<Answer> = {}): Answer => ({ said: "number", cents: dollars * 100, mood: "", more: false, words: "", ...more });
+const copy = (id: number, more: Partial<Copy> = {}): Copy => ({ id, key: "zard|1st#slab", label: "PSA 9", v: id * 10, vendor: `Vendor ${id}`, booth: `B0${id}`, status: "available", location: "on_floor", ...more });
+let n = 0;
+const say = (b: Book, a: Asked, x: Answer, at = NOW) => tell(b, a, x, `n${++n}`, at);
+const start = () => emptyBook("Motor City", TZ, "2026-12-21");
+
+describe("a number", () => {
+  it("is read as people write it", () => {
+    for (const [text, cents] of [["1200", 120000], ["1,200", 120000], ["$1,200", 120000], ["12.50", 1250], ["12,50", 1250], ["1,234,567.8", 123456780], [".5", 50], ["1.5k", 150000], ["2K", 200000], ["400 ", 40000]] as const) expect(parseMoney(text), text).toBe(cents);
+  });
+  it("is not guessed at", () => {
+    for (const text of ["", "0", "0.00", "abc", "1,20,0", "1.200", "-5", "12.345", "10000000", "1e5", "380 or 400", "9999999k"]) expect(parseMoney(text), text).toBeNull();
+  });
+  it("grows key by key, with a point, two places and a cap", () => {
+    const keys = (s: string) => [...s].reduce(press, "");
+    expect(keys("400")).toBe("400");
+    expect(keys("007")).toBe("7");
+    expect(keys("12.505")).toBe("12.50");
+    expect(keys(".5")).toBe("0.5");
+    expect(keys("1.2.3")).toBe("1.23");
+    expect(keys("40<5")).toBe("45");
+    expect(keys("<")).toBe("");
+    expect(keys("123456789")).toBe("1234567");
+    expect(pressAll("$1,200x")).toBe("1200");
+    expect([shown("1200"), shown("1234567.5"), shown("12."), shown("")]).toEqual(["1,200", "1,234,567.5", "12.", ""]);
+    for (const c of [40000, 1250, 1205]) expect(parseMoney(typedFrom(c))).toBe(c);
+  });
+});
+
+describe("writing down", () => {
+  it("keeps one answer a table for a copy, and one more for taking several", () => {
+    let b = say(start(), asked(1), answer(400, { mood: "firm" }), NOW - HOUR);
+    b = say(b, asked(1), answer(380, { more: true }), NOW - 59 * MIN);
+    expect(b.notes.map((x) => [x.cents, x.more])).toEqual([[38000, true], [40000, false]]);
+    b = say(b, asked(1), answer(350), NOW);
+    expect(b.notes.map((x) => [x.cents, x.more])).toEqual([[35000, false], [38000, true]]);
+    expect(b.notes[0].was).toEqual({ said: "number", cents: 40000, at: NOW - HOUR });
+  });
+  it("takes a second number right after the first for a slip", () => {
+    const b = say(say(start(), asked(1), answer(4000)), asked(1), answer(400), NOW + 20_000);
+    expect(b.notes).toHaveLength(1);
+    expect(b.notes[0].was).toBeUndefined();
+  });
+  it("puts a note right without changing when it was said", () => {
+    let b = say(start(), asked(1), answer(400), NOW - HOUR);
+    b = correct(b, b.notes[0].n, answer(450, { words: "with the old label" }));
+    expect(b.notes[0]).toMatchObject({ cents: 45000, at: NOW - HOUR, words: "with the old label" });
+    expect(correct(b, "nobody", answer(1))).toBe(b);
+  });
+  it("can be deleted and put back", () => {
+    const b = say(start(), asked(1), answer(400)), [note] = b.notes, gone = remove(b, note.n);
+    expect(gone.notes).toEqual([]);
+    expect(putBack(gone, note).notes).toEqual([note]);
+    expect(putBack(b, note)).toBe(b);
+  });
+  it("cleans typed words and caps them, and the whole list", () => {
+    const b = say(start(), asked(1), answer(1, { words: ` with\u202e the\nbox ${"x".repeat(200)}` }));
+    expect(b.notes[0].words.startsWith("with the box x")).toBe(true);
+    expect(b.notes[0].words.length).toBe(MAX_WORDS);
+    let many = start();
+    for (let i = 1; i <= MAX_NOTES + 5; i++) many = say(many, asked(i), answer(i), NOW + i);
+    expect(many.notes).toHaveLength(MAX_NOTES);
+    expect(many.notes.at(-1)!.id).toBe(6);
+  });
+  it("throws away what is not ours", () => {
+    expect(cleanBook(null)).toBeNull();
+    expect(cleanBook({ notes: "x" })).toBeNull();
+    const good = say(start(), asked(1), answer(5)).notes[0];
+    const b = cleanBook({ notes: [good, { ...good, cents: -4 }, { ...good, cents: 1e12 }, { ...good, said: "maybe" }, { ...good, at: "now" }, 7, null], picks: { x: "gone" }, done: ["other", 3] })!;
+    expect(b.notes).toEqual([good]);
+    expect(b.picks).toEqual({});
+    expect(b.done).toEqual([]);
+  });
+  it("joins what was written before signing in", () => {
+    const early = say(start(), asked(1), answer(300), NOW), have = say(say(start(), asked(1), answer(400), NOW - HOUR), asked(2), answer(500), NOW - HOUR);
+    expect(merge(have, early).notes.map((x) => x.cents)).toEqual([30000, 50000]);
+    expect(merge(early, have).notes.map((x) => x.cents)).toEqual([30000, 50000]);
+    expect(merge(have, have)).toEqual(have);
+  });
+});
+
+describe("which copy it was", () => {
+  it("is not another card that got the same number later, nor one at another table", () => {
+    const [note] = say(start(), asked(1), answer(400)).notes;
+    expect(isFor(note, asked(1))).toBe(true);
+    expect(isFor(note, asked(1, { key: "zard|unl#slab" }))).toBe(true); // the vendor put the printing right
+    expect(isFor(note, asked(1, { key: "mew#raw", name: "Mew" }))).toBe(false);
+    expect(isFor(note, asked(1, { v: 99 }))).toBe(false); // it changed hands
+  });
+  it("is shown apart from the same card without a slab", () => {
+    let b = say(start(), asked(1), answer(400));
+    b = say(b, asked(2, { key: "zard|1st#raw", label: "Near Mint" }), answer(90));
+    b = say(b, asked(3, { key: keyFor(null, 3, "Odd card") }), answer(9));
+    const { same, other } = forCard(b, "zard|1st#slab");
+    expect(same.map((x) => x.label)).toEqual(["PSA 9"]);
+    expect(other.map((x) => x.label)).toEqual(["Near Mint"]);
+    expect(forCard(b, "=3:odd card")).toMatchObject({ same: [{ id: 3 }], other: [] });
+    expect(cardsOf(b)).toHaveLength(3);
+  });
+  it("says what became of it, without guessing", () => {
+    let b = start();
+    for (const id of [1, 2, 3, 4, 5, 6]) b = say(b, asked(id), answer(id));
+    const now = (copies: Copy[] | null) => Object.fromEntries(rowsOf(b.notes, copies).map((r) => [r.note.id, r.now]));
+    expect(now(null)[1]).toBe("");
+    expect(now([copy(1), copy(2, { status: "reserved" }), copy(3, { status: "sold" }), copy(4, { location: "off_site" }), copy(5, { status: "reserved", yours: true })])).toEqual({ 1: "there", 2: "held", 3: "sold", 4: "home", 5: "yours", 6: "left" });
+  });
+  it("follows a vendor who moved, and a card that was listed again under another number", () => {
+    const b = say(start(), asked(1), answer(400));
+    expect(rowsOf(b.notes, [copy(1, { booth: "D02" })])[0]).toMatchObject({ now: "there", booth: "D02" });
+    expect(rowsOf(b.notes, [copy(77, { v: 10 })])[0].now).toBe("there");
+    // Two that could be it, another grade, another table: no guess.
+    expect(rowsOf(b.notes, [copy(77, { v: 10 }), copy(78, { v: 10 })])[0].now).toBe("left");
+    expect(rowsOf(b.notes, [copy(77, { v: 10, label: "PSA 8" })])[0].now).toBe("left");
+    expect(rowsOf(b.notes, [copy(77)])[0].now).toBe("left");
+  });
+});
+
+describe("how long ago", () => {
+  it("goes by the day at the show", () => {
+    expect(heard(NOW - 20_000, NOW, TZ)).toBe("just now");
+    expect(heard(NOW - 3 * HOUR, NOW, TZ)).toBe("3 hours ago");
+    expect(heard(NOW + HOUR, NOW, TZ)).toBe("just now"); // a clock that was put back
+    expect(heard(NOW - 22 * HOUR, NOW, TZ)).toBe("yesterday, 5:00 PM");
+    expect(heard(NOW - 15 * HOUR, NOW, "Asia/Tokyo")).toBe("yesterday, 2:00 PM");
+    expect(heard(Date.parse("2025-12-01T17:05:00Z"), NOW, TZ)).toBe("Dec 1, 2025, 12:05 PM");
+    expect([isOld(NOW - HOUR, NOW, TZ), isOld(NOW - 3 * HOUR, NOW, TZ), isOld(NOW - 16 * HOUR, NOW, TZ)]).toEqual([false, true, true]);
+  });
+});
+
+describe("before you decide", () => {
+  const KEY = "zard|1st#slab", o = { now: NOW, left: null };
+  const heard2 = () => say(say(start(), asked(1), answer(400), NOW - 3 * HOUR), asked(2), answer(380), NOW - MIN);
+  it("first the tables that were not asked, but never their own, a held one, or one more copy at the same table", () => {
+    const copies = [copy(1), copy(2), copy(3), copy(4, { status: "reserved" }), copy(5, { location: "off_site" }), copy(6), copy(7, { v: 10 }), copy(8, { key: "zard|1st#raw" }), copy(9, { intent: "pc" })];
+    expect(notAsked(heard2().notes, copies, KEY, [60]).map((c) => c.id)).toEqual([3]);
+    expect(stepFor(heard2(), KEY, copies, { ...o, not: [60] })).toMatchObject({ kind: "ask", copies: [{ id: 3 }], lost: null });
+  });
+  it("then a choice, which is theirs: no order by number", () => {
+    const step = stepFor(heard2(), KEY, [copy(1), copy(2)], o);
+    expect(step).toMatchObject({ kind: "choose", closing: false });
+    expect(step?.kind === "choose" && step.rows.map((r) => r.note.id)).toEqual([2, 1]);
+  });
+  it("nobody is sent to one more table when the doors are about to close", () => {
+    expect(stepFor(heard2(), KEY, [copy(1), copy(2), copy(3)], { now: NOW, left: CLOSING_MIN })).toMatchObject({ kind: "choose", closing: true });
+    expect(stepFor(heard2(), KEY, [copy(3)], { now: NOW, left: CLOSING_MIN })?.kind).toBe("ask");
+  });
+  it("then the way back to the one they chose, and to ask again when it is old", () => {
+    const b = heard2(), old = pick(b, KEY, b.notes[1].n);
+    expect(stepFor(old, KEY, [copy(1), copy(2), copy(3)], o)).toMatchObject({ kind: "back", again: true, row: { note: { id: 1 } } });
+    expect(stepFor(old, KEY, [copy(1)], o)).not.toHaveProperty("only");
+    expect(stepFor(pick(b, KEY, b.notes[0].n), KEY, [copy(1), copy(2)], o)).toMatchObject({ kind: "back", again: false, row: { note: { id: 2 } } });
+    expect(stepFor(pick(old, KEY, null), KEY, [copy(1), copy(2)], o)?.kind).toBe("choose");
+    // A new number of that table is still the choice.
+    expect(stepFor(say(old, asked(1), answer(390)), KEY, [copy(1), copy(2)], o)).toMatchObject({ kind: "back", again: false });
+  });
+  it("says so when the chosen one is gone", () => {
+    const b = heard2(), chosen = pick(b, KEY, b.notes[1].n);
+    expect(stepFor(chosen, KEY, [copy(1, { status: "sold" }), copy(3)], o)).toMatchObject({ kind: "ask", lost: { now: "sold" } });
+    expect(stepFor(chosen, KEY, [copy(1, { status: "sold" })], o)).toMatchObject({ kind: "lost" });
+    expect(stepFor(b, KEY, [], o)).toBeNull();
+  });
+  it("one table alone is the way back", () => expect(stepFor(say(start(), asked(1), answer(4)), KEY, [copy(1)], o)?.kind).toBe("back"));
+  it("is one step for the whole notebook, and none for a card they are done with", () => {
+    const b = say(heard2(), asked(5, { key: "mew#raw", name: "Mew" }), answer(20)), of = (key: string) => (key === KEY ? [copy(1), copy(2)] : [copy(5, { key: "mew#raw" })]);
+    expect(nextStep(b, of, o)).toMatchObject({ key: KEY, step: { kind: "choose" } });
+    expect(nextStep(setDone(b, KEY, true), of, o)).toMatchObject({ key: "mew#raw", step: { kind: "back", only: true } });
+    expect(nextStep(pick(b, KEY, b.notes.find((x) => x.id === 1)!.n), of, o)).toMatchObject({ key: KEY });
+    expect(nextStep(setDone(b, "mew#raw", true), of, o)).toMatchObject({ key: KEY, step: { kind: "choose" } });
+    // Asking again brings it back.
+    expect(say(setDone(b, "mew#raw", true), asked(5, { key: "mew#raw", name: "Mew" }), answer(25)).done).toEqual([]);
+  });
+});
+
+it("says it in plain words", () => {
+  expect([saidWords({ said: "number", cents: 125000 }), saidWords({ said: "offer", cents: 0 }), saidWords({ said: "none", cents: 0 })]).toEqual(["$1,250", "“Make me an offer”", "Would not say"]);
+  expect(termsOf({ mood: "firm", more: true, lot: 3 })).toBe("firm, if you take more than one, for the lot of 3");
+  expect(termsOf({ mood: "", more: false })).toBe("");
+});
+
+it("draws the same on the server, which has an empty notebook and a small stand-in for all this", () => {
+  const b = start();
+  expect(empty.emptyBook(b.show, b.tz, b.ends)).toEqual(b);
+  for (const [key, id, name] of [["zard|1st#slab", 1, "Charizard"], [null, 7, " Mew "]] as const) expect(empty.keyFor(key, id, name)).toBe(keyFor(key, id, name));
+  expect(empty.forCard()).toEqual(forCard(b, "zard|1st#slab"));
+  expect(empty.rowsOf()).toEqual(rowsOf([], [copy(1)]));
+});
+
+describe("it stays on the phone", () => {
+  const files = [...readdirSync("src/components/told").map((f) => join("src/components/told", f)), "src/lib/told/told.ts", "src/lib/told/from.ts", "src/app/pocket/ToldView.tsx"];
+  it("nothing that touches a number can send one", () => {
+    for (const f of files.filter((x) => !x.endsWith(".test.ts"))) {
+      const text = readFileSync(f, "utf8");
+      expect(text, f).not.toMatch(/\bfetch\(|sendBeacon|XMLHttpRequest|WebSocket|"use server"|outbox|navigator\.share|document\.cookie|indexedDB|caches\.|\/actions"|router\.|pushState|replaceState/);
+    }
+  });
+  it("and nothing else reads them: only the pages that show them to their owner, and what clears them", () => {
+    const who: string[] = [];
+    const walk = (dir: string) => {
+      for (const e of readdirSync(dir, { withFileTypes: true })) {
+        const p = join(dir, e.name);
+        if (e.isDirectory()) walk(p);
+        else if (/\.tsx?$/.test(e.name) && !e.name.includes(".test.") && !p.startsWith("src/components/told") && /told\/kept"|showswap:told|useTold|readTold/.test(readFileSync(p, "utf8"))) who.push(p);
+      }
+    };
+    walk("src");
+    expect(who.sort()).toEqual(["src/components/AccountMenu.tsx", "src/components/pocket/PocketGuard.tsx", "src/components/pocket/store.ts"]);
+  });
+});

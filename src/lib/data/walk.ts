@@ -119,7 +119,7 @@ export interface WalkStop {
 }
 /** Another booth to see while somebody is away. */
 export interface WalkInstead { show_vendor_id: number; vendor_name: string; booth: string; /** On foot, when the map knows. */ steps: number | null }
-export interface WalkDone { show_vendor_id: number; vendor_name: string; booth: string; number: number; cards: string[]; /** New here since, though nothing of it is on their list. */ since?: Since }
+export interface WalkDone { show_vendor_id: number; vendor_name: string; booth: string; number: number; cards: string[]; /** Its cards, and when the last of them was ticked, in ms. */ seen?: { at: number; cards: WalkCard[] }; /** New here since, though nothing of it is on their list. */ since?: Since }
 /** Something the route showed before that is no longer to be had. */
 export interface WalkGone { show_card_id: number; text: string }
 /** Something on the person's list that is no reason to walk anywhere today. */
@@ -723,6 +723,7 @@ function walkFrom(userId: number, showId: number, at: Clock, read: Read, lastCal
   );
   const done = [...finished].filter(([id]) => !byId.has(id)).map(([id, cards], i): WalkDone => ({
     show_vendor_id: id, vendor_name: cards[0].entry.vendor_name, booth: cards[0].entry.booth, number: i + 1, cards: cards.map((c) => cardTitle(c.entry)),
+    seen: { at: Date.parse(cards[cards.length - 1].at), cards: cards.map((c) => c.entry as WalkCard) },
   }));
 
   for (const d of digs) {

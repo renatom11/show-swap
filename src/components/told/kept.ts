@@ -1,0 +1,95 @@
+// "What they told me" on this phone: localStorage, one entry per person and show, and nowhere else. No code sends any of it anywhere, and
+// the service worker never has it. It belongs to one account, or to 0 while nobody is signed in; what was written before signing in goes to
+// the account that signs in. It goes when its owner clears it, signs out or deletes the account, and when somebody else signs in. When only
+// the session ran out it waits, out of sight, for the same person: it is the one copy there is.
+import { useSyncExternalStore } from "react";
+import { cleanBook, emptyBook, merge, type Book } from "@/lib/told/told";
+
+const PREFIX = "showswap:told:";
+/** Shows in a row that keep their numbers. */
+const MAX_SHOWS = 20;
+const keyOf = (who: number, slug: string) => `${PREFIX}${who}:${slug}`;
+const partsOf = (key: string) => (key.startsWith(PREFIX) ? /^(\d+):(.+)$/.exec(key.slice(PREFIX.length)) : null);
+
+/** For a phone that keeps nothing (a private window, no room): then it lasts as long as the page. */
+const unsaved = new Map<string, Book>();
+const read = new Map<string, { text: string; book: Book }>();
+const listeners = new Set<() => void>();
+const NONE = emptyBook();
+
+export function readTold(who: number, slug: string): Book {
+  const key = keyOf(who, slug), here = unsaved.get(key);
+  if (here) return here;
+  let text = "";
+  try { text = localStorage.getItem(key) ?? ""; } catch { /* blocked */ }
+  if (!text) return NONE;
+  const had = read.get(key);
+  if (had?.text === text) return had.book;
+  let book: Book | null = null;
+  try { book = cleanBook(JSON.parse(text)); } catch { /* not ours */ }
+  read.set(key, { text, book: book ?? NONE });
+  return book ?? NONE;
+}
+const isEmpty = (b: Book) => !b.notes.length;
+/** Read, changed and written in one go, so that a second tab does not lose what this one wrote. False: this phone keeps nothing. */
+export function changeTold(who: number, slug: string, change: (b: Book) => Book): boolean {
+  const key = keyOf(who, slug), next = change(readTold(who, slug));
+  let ok = true;
+  try {
+    if (isEmpty(next)) localStorage.removeItem(key);
+    else {
+      localStorage.setItem(key, JSON.stringify(next));
+      forgetOldest(key);
+    }
+    unsaved.delete(key);
+  } catch {
+    unsaved.set(key, next);
+    ok = false;
+  }
+  for (const l of listeners) l();
+  return ok;
+}
+function forgetOldest(now: string): void {
+  const last = (k: string) => { try { return cleanBook(JSON.parse(localStorage.getItem(k) ?? ""))?.notes[0]?.at ?? 0; } catch { return 0; } };
+  const all = Object.keys(localStorage).filter((k) => partsOf(k) && k !== now);
+  if (all.length >= MAX_SHOWS) for (const { k } of all.map((k) => ({ k, at: last(k) })).sort((a, b) => b.at - a.at).slice(MAX_SHOWS - 1)) localStorage.removeItem(k);
+}
+
+/** On every page. Leaves what belongs to `who`. Null, nobody is signed in: nothing is shown and nothing goes, see above. */
+export function dropToldOfOthers(who: number | null): void {
+  if (who === null) return;
+  try {
+    let moved = false;
+    for (const key of Object.keys(localStorage)) {
+      const m = partsOf(key);
+      if (!m || Number(m[1]) === who) continue;
+      if (m[1] === "0") {
+        const early = cleanBook(JSON.parse(localStorage.getItem(key) ?? "null")), have = cleanBook(JSON.parse(localStorage.getItem(keyOf(who, m[2])) ?? "null"));
+        if (early) localStorage.setItem(keyOf(who, m[2]), JSON.stringify(have ? merge(have, early) : early));
+      }
+      localStorage.removeItem(key);
+      moved = true;
+    }
+    if (moved) for (const l of listeners) l();
+  } catch { /* blocked, or no room to move it: then it stays where it is, out of sight */ }
+}
+export const forgetShow = (who: number, slug: string): boolean => changeTold(who, slug, () => NONE);
+/** Signing out, and an account that is gone: everything, whoever's it was. */
+export function forgetTold(): void {
+  unsaved.clear();
+  try { for (const key of Object.keys(localStorage)) if (partsOf(key)) localStorage.removeItem(key); } catch { /* blocked */ }
+  for (const l of listeners) l();
+}
+
+const subscribe = (l: () => void) => {
+  listeners.add(l);
+  window.addEventListener("storage", l);
+  return () => { listeners.delete(l); window.removeEventListener("storage", l); };
+};
+/** Empty on the server and until the page has woken up. */
+export const useTold = (who: number, slug: string): Book => useSyncExternalStore(subscribe, () => readTold(who, slug), () => NONE);
+
+const HALF_MIN = 30_000;
+const tick = (l: () => void) => { const t = setInterval(l, HALF_MIN); return () => clearInterval(t); };
+/** The time, to half a minute, rounded up so that nothing was heard in the future. */
+export const useNow = (): number => useSyncExternalStore(tick, () => Math.ceil(Date.now() / HALF_MIN) * HALF_MIN, () => 0);
