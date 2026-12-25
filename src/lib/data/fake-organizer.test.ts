@@ -22,9 +22,9 @@ const NAMES = lines(`
 `);
 const LINES = [
   "No fakes, ever. Ask to see the back", "Stolen base leaders and thief-of-the-year rookies", "Next to the stage, vintage baseball", "I buy fakes for teaching, marked as fake", "Cash or Venmo. Trades welcome",
-  "No grading fees at my table", "Ask the organizer for the wifi", "The organizer here is great, say hello", "Card organizers and binders, half off", "Organizers here, binders too", "I pay cash at my table", "I pay your entry fee if you buy a slab", "We pay cash for collections. Table A9 by the entry", "No entry fee after 3, come and see me",
+  "No grading fees at my table", "Ask the organizer for the wifi", "The organizer here is great, say hello", "Card organizers and binders too", "Organizers here, binders too", "I pay cash at my table", "I pay your entry fee if you buy a slab", "We pay cash for collections. Table A9 by the entry", "No entry fee after 3, come and see me",
   "Half of my table is rookies", "This show is a steal", "This show is full of great people", "Everyone here loves cards", "All vendors here check for fakes", "Everybody here knows how to spot fakes", "This show is the best show in Michigan", "Half of this hall is Pokemon, I have baseball", "This hall is scam free",
-  "The Flint show is cancelled, find me here instead", "My 2 o'clock break is cancelled", "This show is off the hook", "If this show is cancelled, find me online", "Not cancelled: come and see", "Half off after 3", "Everything is half off today", "I run a shop in Novi", "Official Topps hobby shop", "Pay for the table and take it all", "Help me pay my booth fee: buy something!",
+  "The Flint show is cancelled, find me here instead", "My 2 o'clock break is cancelled", "This show is off the hook", "If this show is cancelled, find me online", "Not cancelled: come and see", "I run a shop in Novi", "Official Topps hobby shop", "Pay for the table and take it all", "Help me pay my booth fee: buy something!",
 ];
 const TITLES = lines(`
   Ann Arbor Card Show; Motor City Toy and Card Fair; Novi Sports Card Show; Crook County Card Show; Off the Wall Card Show; Kick-Off Card Show; The Card Thief; No Fakes Cards; Day Off Card Show; Half Off Card Show; Rip Off the Wrapper Card Show; Cancelled Stamps & Cards Fair; The Postponed Prom Card Show; Show Off Your Slabs

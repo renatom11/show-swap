@@ -45,7 +45,10 @@ export function CardActions({ entry, show, user, ended = null, askedAbove = fals
   const write = `/inbox/new?vendor=${entry.vendor_id}&show=${show.id}&card=${entry.show_card_id}`;
   const gone = entry.status === "sold" || entry.status === "traded";
   const over = showIsOver(show), live = showPhase(show) === "live";
-  const hours = user && !gone && !over ? tapHours(show, getShowHours(show), showToday(show.timezone), minuteAt(show, new Date())) : null;
+  /** Nobody is there for the rest of the day: what stands there, and no hour of today to come at. */
+  const empty = live && back && entry.location !== "off_site" && isNotToday({ about: back }) ? emptyWords(back) : undefined;
+  const open = user && !gone && !over ? tapHours(show, getShowHours(show), showToday(show.timezone), minuteAt(show, new Date())) : null, later = open && empty ? open.days.filter((d) => d.word !== "Today") : open?.days;
+  const hours = open && later?.length ? { ...open, days: later } : null;
   const openId = user && getMyOpenReservation(user.id, entry.show_card_id)?.id;
   const mine = openId ? getReservation(openId) : null;
   const thread = threads?.find((t) => t.show_card_id === entry.show_card_id && t.vendor_id === entry.vendor_id);
@@ -83,14 +86,14 @@ export function CardActions({ entry, show, user, ended = null, askedAbove = fals
   );
 
   if (mine) {
-    const state = reservationState(mine, "requester");
+    const state = reservationState({ ...mine, empty }, "requester");
     const waiting = mine.status === "pending" && !isGone(mine), kept = mine.status === "confirmed" && !isGone(mine) && !over;
     return (
       <Panel as="section" title={waiting ? "You asked for a hold" : "Your hold"}>
         <div id="my-hold"><Notice tone={isGone(mine) ? "error" : mine.status === "confirmed" ? "success" : "info"}>
           {/* Whoever sent it by accident has the way back right here. */}
           {waiting && <div className="mb-1 flex flex-wrap items-center justify-between gap-x-4"><p>Hold asked, not answered yet.</p><ReservationActions reservationId={mine.id} ops={[{ op: "cancel", label: "Cancel", variant: "ghost" }]} /></div>}
-          {waiting ? <><b>Not kept for you yet.</b> The answer shows here.{live && back && entry.location !== "off_site" && (isNotToday({ about: back }) ? ` ${emptyWords(back)}.` : ` They are back at the table about ${back}.`)} {!shut && noAnswer(entry)}</> : <>{state.label}. {state.detail}</>}
+          {waiting ? <><b>Not kept for you yet.</b> The answer shows here.{live && back && entry.location !== "off_site" && !empty && ` They are back at the table about ${back}.`} {shut ? empty && `${empty}.` : noAnswer({ ...entry, empty })}</> : <>{state.label}. {state.detail}</>}
         </Notice></div>
         {waiting && live && <Ring who={user!.id} why="hold" className="mt-3" />}
         {say && <p className="mt-1"><SayLink /></p>}
@@ -125,7 +128,7 @@ export function CardActions({ entry, show, user, ended = null, askedAbove = fals
         <p id="my-hold" tabIndex={-1} className="mb-4 outline-none">
           {gone && !before ? reservationState(ended, "requester").detail : gone ? `This card has been ${entry.status}.` : <b>Nobody is holding it for you.</b>}
           {gone && left.length > 0 && <b> {left.length} other {left.length === 1 ? "copy" : "copies"} here.</b>}
-          {!gone && !over && live && entry.location !== "off_site" && ` You can still walk over${entry.booth ? ` to booth ${cardTable(entry.booth)}` : ""} and see it.`}
+          {!gone && !over && live && !empty && entry.location !== "off_site" && ` You can still walk over${entry.booth ? ` to booth ${cardTable(entry.booth)}` : ""} and see it.`}
         </p>
         {left.length > 0 && (
           <ul className="mb-4">

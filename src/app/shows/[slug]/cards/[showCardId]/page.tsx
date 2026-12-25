@@ -343,6 +343,7 @@ export default async function CardPage({ params, searchParams }: PageProps<"/sho
                 card={e}
                 value={values[e.id]}
                 location={e.location}
+                away={isNotToday(away) ? away : undefined}
                 status={e.status}
                 mine={holds.get(e.show_card_id)}
                 href={`/shows/${show.slug}/cards/${e.show_card_id}`}

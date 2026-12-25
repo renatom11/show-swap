@@ -5,7 +5,7 @@
 import { getDb, kept } from "@/lib/db";
 import { isNoBooth } from "@/lib/floormap";
 import type { Clock } from "@/lib/format";
-import { accuses, blamesAll, blamesIn, blamesOne, blamesReader, claimsShow, forStaff, isHallPlace, isSuspect, mayBlame, pointsAt, posesAsShow, sameShopName, sameShowName, saysOff, saysOver, saysOverShort, saysShowSwap, saysThisOff, shopKey, similarVendorName, vendorKey } from "@/lib/look-alike";
+import { accuses, blamesAll, blamesIn, blamesOne, blamesReader, blamesSome, claimsShow, forStaff, isHallPlace, isSuspect, mayBlame, pointsAt, posesAsShow, sameShopName, sameShowName, saysOff, saysOver, saysOverShort, saysShowSwap, saysThisOff, shopKey, similarVendorName, swears, vendorKey } from "@/lib/look-alike";
 import { kidsLine } from "@/lib/kids/types";
 import { namesPrice } from "@/lib/sell/kinds";
 import type { Show, ShowVendor } from "@/lib/types";
@@ -20,9 +20,9 @@ type Listed = Pick<Show, "id" | "name" | "starts_on" | "ends_on" | "city" | "reg
 /** Shows that are not over, however they are called. Few, and kept until one changes. */
 export const showsAhead = (): readonly Listed[] => kept<Listed>("SELECT id, name, starts_on, ends_on, city, region, organizer_id FROM shows WHERE removed_at = '' AND ends_on >= ? ORDER BY id", todayIso());
 
-type Of = Pick<Show, "id" | "name" | "organizer_id">;
+type Of = Pick<Show, "id" | "name" | "organizer_id"> & Partial<Pick<Show, "city" | "region">>;
 /** Whom a name poses as. `also`: this account runs a show by that name, and somebody else runs one too. */
-interface Posing { as: string; also?: boolean; /** No show: it is what a place in the hall is called, or it accuses whoever reads it. */ is?: "place" | "blame" }
+interface Posing { as: string; also?: boolean; /** No show: it is what a place in the hall is called, or it accuses whoever reads it, or somebody else. */ is?: "place" | "blame" | "rude" }
 /**
  * Does this name make people think of the organizer of a show, or of ShowSwap? Not for whoever listed the FIRST current show of that name: a copy, listed in a
  * minute, opens no door, and closes none for the first one. `at`: for a table at this show, where only its own organizer has such a name, whatever else they run. Whoever runs one of
@@ -32,18 +32,27 @@ export function posesAs(name: string, userId = 0, at?: Of, had = ""): Posing | n
   if (!isSuspect(name)) return null;
   if (saysShowSwap(name)) return { as: "ShowSwap" };
   if (blamesReader(name)) return { as: "", is: "blame" };
-  if (isHallPlace(name)) return userId && (at ? at.organizer_id === userId : showsAhead().some((s) => s.organizer_id === userId)) ? null : { as: "", is: "place" };
+  if (swears(name)) return { as: "", is: "rude" };
+  const place = (): Posing | null => (userId && (at ? at.organizer_id === userId : showsAhead().some((s) => s.organizer_id === userId)) ? null : { as: "", is: "place" });
+  if (isHallPlace(name)) return place();
   if (at?.organizer_id === userId && userId && posesAsShow(name, at.name)) return null;
   const shows = showsAhead().filter((s) => posesAsShow(name, s.name)), own = shows.filter((s) => s.organizer_id === userId).length;
-  if (!shows.length || !at && own && (shows[0].organizer_id === userId || vendorKey(name) === vendorKey(had))) return null;
+  // For an account the names and towns of all shows ahead count, at a table only this one's: another show, listed later, takes nobody's name away.
+  if (!shows.length) return (at ? [at] : showsAhead()).some((s) => isHallPlace(name, s)) ? place() : null;
+  if (!at && own && (shows[0].organizer_id === userId || vendorKey(name) === vendorKey(had))) return null;
   // Behind their own table at a show of theirs by another name.
   if (at?.organizer_id === userId && userId && own === shows.length) return null;
   return { as: (shows.find((s) => s.id === at?.id) ?? shows[0]).name, ...(own > 0 && { also: true }) };
 }
+/** "Kit is an idiot". Asked after whether it names somebody at the show, which says more. */
+export function assertKindName(name: string): void {
+  if (blamesSome(name)) throw new PosingError(RUDE);
+}
+const RUDE = "This name speaks badly of people. Use your own name or your shop’s";
 /** For an account (`had`: its name until now), and with `at` for a table. `userId` 0: before there is an account. */
 export function assertNotPosing(name: string, userId = 0, at?: Of, had = ""): void {
   const p = posesAs(name, userId, at, had);
-  if (p) throw new PosingError(p.is === "place" ? "That is what people call a place in the hall. Add your own name to it" : p.is ? "This name speaks badly of whoever reads it. Use your own name or your shop’s" : p.as === "ShowSwap" ? "“ShowSwap” in a name makes people think that you work for this site. Use your own name or your shop’s"
+  if (p) throw new PosingError(p.is === "place" ? "That is what people call a place in the hall. Add your own name to it" : p.is === "rude" ? RUDE : p.is ? "This name speaks badly of whoever reads it. Use your own name or your shop’s" : p.as === "ShowSwap" ? "“ShowSwap” in a name makes people think that you work for this site. Use your own name or your shop’s"
     : at && p.also ? `At ${at.name} only its own organizer can have a name like this. Use your own name or your shop’s`
     : p.also ? `Somebody else listed a show called ${p.as} before you, so people would think of theirs. Use your own name or your shop’s`
     : `People would think that you run ${p.as}. Use your own name or your shop’s. If you do run it, use the account that listed it`);
@@ -54,9 +63,9 @@ export function assertNotPosing(name: string, userId = 0, at?: Of, had = ""): vo
 /** Why visitors do not read the name of this table. */
 const whyOff = (name: string, userId: number, booth: string, showId: number, others: () => { name: string; booth: string }[]): string => {
   const p = isSuspect(name) ? posesAs(name, userId, showOf(showId)) : null;
-  if (p) return p.is === "place" ? "that is what people call a place in the hall" : p.is ? "it speaks badly of whoever reads it" : p.as === "ShowSwap" ? "it has “ShowSwap” in it, and you do not work for this site" : p.also ? "only the organizer of this show can have a name like that here" : `people would think that you run ${p.as}`;
+  if (p) return p.is === "place" ? "that is what people call a place in the hall" : p.is === "rude" ? "it speaks badly of people" : p.is ? "it speaks badly of whoever reads it" : p.as === "ShowSwap" ? "it has “ShowSwap” in it, and you do not work for this site" : p.also ? "only the organizer of this show can have a name like that here" : `people would think that you run ${p.as}`;
   const whom = mayBlame(name) && accuses(name, { name, booth, labels: [], others: others() }, onCards);
-  return whom ? `it speaks badly of others at the show (${whom})` : "";
+  return whom ? `it speaks badly of others at the show (${whom})` : blamesSome(name) ? "it speaks badly of people" : "";
 };
 type Row = Pick<OpenCase, "id" | "show_id" | "user_id" | "name" | "booth">;
 type Its = Of & Pick<Show, "city" | "region">;
@@ -74,8 +83,8 @@ type Lines = Pick<ShowVendor, "blurb" | "kids"> & { bio: string };
 /** Why a text may not stand at a table of this show, whoever else is there, or "". `line`: it is about the table, and no profile. The organizer's own may speak of the show. */
 export const lineOff = (text: string, name: string, show: Of | undefined, userId: number, line = true): "" | "price" | "show" | "blame" =>
   !text ? "" : namesPrice(/[$€£¥%]/.test(name) ? text.replaceAll(name, " ") : text) ? "price"
-  : show && show.organizer_id !== userId && (claimsShow(text) || saysThisOff(text, show.name) || line && forStaff(text)) ? "show" : line && blamesAll(text) ? "blame" : "";
-const LINE_WHY = { price: "a price or a percentage is in it, and you agree that at the table", show: "only the organizer of this show can write that", blame: "it speaks badly of others at the show" };
+  : show && show.organizer_id !== userId && (claimsShow(text) || saysThisOff(text, show.name) || line && forStaff(text)) ? "show" : line && blamesAll(text) || swears(text) || blamesSome(text) ? "blame" : "";
+const LINE_WHY = { price: "a price or a percentage is in it, and you agree that at the table", show: "only the organizer of this show can write that", blame: "it speaks badly of people" };
 const lineRead = new WeakMap<readonly (Row & Lines)[], { of: string; off: ReadonlyMap<number, Partial<Lines> & { off: string }> }>();
 /** Lines from before a rule: empty for visitors, like the names. By table: what is read in their place, and what its owner is told. Its texts are read once, until one of them changes. */
 export function linesOff(rows: readonly (Row & Lines)[]): ReadonlyMap<number, Partial<Lines> & { off: string }> {

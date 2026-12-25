@@ -20,6 +20,7 @@ import {
   canProposeIn, getCaseEntry, getRegistration, getShow, getThread, getVendor, shopMarksOf, listForRequester, listForVendor, MAX_MESSAGE_LENGTH, NotAllowedError, NotFoundError,
   threadTrades, unreadCount, type ThreadSummary, type TradeView, marketValues, ownValues,
   fixedAsk, whyNoWords,
+  noneToday,
 } from "@/lib/data";
 import { NoNew, RestToday } from "@/components/FirstFrom";
 import { whichOfMine } from "@/lib/booths";
@@ -204,7 +205,7 @@ function Context({ thread, me, trade }: { thread: ThreadSummary; me: number; tra
   if (entry && thread.show_slug) {
     const reservations = thread.i_am_vendor ? listForVendor(me, { showId: entry.show_id }) : listForRequester(me, { showId: entry.show_id });
     // Open ones come first in the list, so this is the one that matters now.
-    const r = reservations.find((x) => x.show_card_id === entry.show_card_id && x.requester_id === thread.starter_id);
+    const r = noneToday(reservations.filter((x) => x.show_card_id === entry.show_card_id && x.requester_id === thread.starter_id).slice(0, 1))[0] as ReturnType<typeof noneToday<(typeof reservations)[number]>>[number] | undefined;
     // An older hold that was refused is no answer to the trade. What became of it is on the page of holds. A hold asked for since is what matters now.
     const since = r && trade && trade.status !== "pending" && trade.status !== "accepted" && r.updated_at > trade.updated_at;
     const hold = r && (!trade || since || (isOpen(r) && trade.status !== "accepted"));
@@ -222,7 +223,7 @@ function Context({ thread, me, trade }: { thread: ThreadSummary; me: number; tra
             <span className="block truncate text-sm text-muted @max-[17rem]:whitespace-normal">{thread.show_name}</span>
             <span className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1">
               <BoothTag card booth={entry.booth} />
-              {gone ? <StatusBadge status={entry.status} mine={!thread.i_am_vendor && r?.status === "confirmed" ? "held" : undefined} /> : <LocationBadge location={entry.location} />}
+              {gone ? <StatusBadge status={entry.status} mine={!thread.i_am_vendor && r?.status === "confirmed" ? "held" : undefined} /> : !r?.empty && <LocationBadge location={entry.location} />}
             </span>
           </span>
           <MarketValue value={marketValues([entry.id])[entry.id]} layout="stack" className="shrink-0 self-start @max-[17rem]:ml-auto" />

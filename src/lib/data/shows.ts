@@ -130,7 +130,7 @@ function assertFairWords(userId: number, next: ShowWords, was?: Show): void {
 function tellTwins(show: Show): void {
   if (showPhase(show) === "past") return;
   const near = (getDb().prepare(`${TWIN} AND s.organizer_id <> ? AND s.starts_on <= ? AND s.ends_on >= ? AND s.called_off = ''`).all(show.organizer_id, show.ends_on, show.starts_on) as (Twin & { organizer_id: number })[])
-    .filter((s) => oneShowName(s.name, show.name) && !otherCity(s, show));
+    .filter((s) => oneName(s, show) && !otherCity(s, show));
   if (!near.length) return;
   const mine = openCases(show.id).filter((c) => c.user_id !== show.organizer_id).length;
   for (const s of near) if (s.tables > mine || s.tables === mine && s.id < show.id) notify(s.organizer_id, {
@@ -142,11 +142,14 @@ const inDays = (day: string, n: number) => new Date(Date.parse(day) + n * 86_400
 type Named = Pick<Show, "id" | "name" | "starts_on" | "ends_on" | "city" | "region">;
 const TWIN = "SELECT s.id, s.slug, s.name, s.city, s.region, s.starts_on, s.ends_on, s.organizer_id, (SELECT COUNT(*) FROM show_vendors sv WHERE sv.show_id = s.id AND sv.removed_at = '' AND sv.user_id <> s.organizer_id) AS tables FROM shows s WHERE s.removed_at = ''";
 type Theirs = Twin & { organizer_id: number };
+/** Two shows with one name. With one letter wrong ("Moter City") only in the same town, or near each other's days when one of them has not said its town. */
+const oneName = (a: Omit<Named, "id">, b: Omit<Named, "id">): boolean => oneShowName(a.name, b.name) || atOnce(a, b) && oneShowName(a.name, b.name, true);
+const atOnce = (a: Omit<Named, "id">, b: Omit<Named, "id">): boolean => !otherCity(a, b) && (Boolean(a.city && b.city) || a.starts_on <= inDays(b.ends_on, 7) && a.ends_on >= inDays(b.starts_on, -7));
 /** The one with tables first. */
 const byTables = (a: Twin, b: Twin) => b.tables - a.tables || a.id - b.id;
 /** Worth naming beside another show of its name: it has tables, or its organizer comes first among all with that name. An empty copy that came later is not. */
 const isKnown = (s: Theirs, all: readonly Theirs[]): boolean =>
-  s.tables > 0 || all.filter((o) => oneShowName(o.name, s.name) && !otherCity(o, s)).sort(byTables)[0]?.organizer_id === s.organizer_id;
+  s.tables > 0 || all.filter((o) => oneName(o, s) && !otherCity(o, s)).sort(byTables)[0]?.organizer_id === s.organizer_id;
 /**
  * Somebody else's show with this name: nobody is stopped by it, only asked once. Asked about are shows within a week whose name equals or is part of this
  * one, whether they have tables or not, and on other days only those with tables whose name got more words. Two cities tell them apart. Whoever has
@@ -159,11 +162,11 @@ function assertOwnName(userId: number, next: Omit<Named, "id">, mine: boolean, w
   const others = (db.prepare(`${TWIN} AND s.organizer_id <> ? AND s.ends_on >= ? ORDER BY s.id`).all(userId, [inDays(todayIso(), -365), inDays(next.starts_on, -7)].sort()[0]) as Theirs[]).sort(byTables);
   const own = db.prepare(`${TWIN} AND s.organizer_id = ? ORDER BY s.id`).all(userId) as Theirs[];
   if (next.name !== was?.name) for (const s of others) {
-    if (s.tables && saysOver(next.name, s.name) && !own.some((o) => o.tables && o.id < s.id && sameShowName(o.name, s.name))) throw new ShowOverError(s.name);
+    if (s.tables && saysOver(next.name, s.name, atOnce(next, s)) && !own.some((o) => o.tables && o.id < s.id && sameShowName(o.name, s.name))) throw new ShowOverError(s.name);
   }
   if (mine) return;
-  const clash = (of: Omit<Named, "id">, s: Theirs) => !otherCity(of, s) && (s.starts_on <= inDays(of.ends_on, 7) && s.ends_on >= inDays(of.starts_on, -7) ? sameShowName(of.name, s.name) : s.tables > 0 && addsToShowName(of.name, s.name));
-  const asked = others.filter((s) => clash(next, s) && !(was && clash(was, s)) && !own.some((o) => sameShowName(o.name, s.name) && (o.id !== was?.id || o.id < s.id)) && isKnown(s, others));
+  const clash = (of: Omit<Named, "id">, s: Theirs) => !otherCity(of, s) && (s.starts_on <= inDays(of.ends_on, 7) && s.ends_on >= inDays(of.starts_on, -7) ? sameShowName(of.name, s.name, true) : s.tables > 0 && addsToShowName(of.name, s.name));
+  const asked = others.filter((s) => clash(next, s) && !(was && clash(was, s)) && !own.some((o) => sameShowName(o.name, s.name, atOnce(o, s)) && (o.id !== was?.id || o.id < s.id)) && isKnown(s, others));
   if (asked.length) throw new SameNameError(asked.slice(0, 3));
 }
 
@@ -174,9 +177,9 @@ function assertOwnName(userId: number, next: Omit<Named, "id">, mine: boolean, w
  */
 export function sameNamed(show: Named & Pick<Show, "organizer_id">): Pick<Named, "starts_on" | "ends_on"> | null {
   const others = showsAhead()
-    .filter((s) => s.organizer_id !== show.organizer_id && oneShowName(s.name, show.name));
+    .filter((s) => s.organizer_id !== show.organizer_id && oneName(s, show));
   if (!others.length) return null;
-  const all = (getDb().prepare(`${TWIN} AND (s.organizer_id = ? OR s.id IN (SELECT value FROM json_each(?)))`).all(show.organizer_id, JSON.stringify(others.map((s) => s.id))) as Theirs[]).filter((s) => oneShowName(s.name, show.name)).sort(byTables);
+  const all = (getDb().prepare(`${TWIN} AND (s.organizer_id = ? OR s.id IN (SELECT value FROM json_each(?)))`).all(show.organizer_id, JSON.stringify(others.map((s) => s.id))) as Theirs[]).filter((s) => s.organizer_id === show.organizer_id ? oneShowName(s.name, show.name) : oneName(s, show)).sort(byTables);
   const own = all.findIndex((s) => s.organizer_id === show.organizer_id);
   const far = (s: Named) => Math.abs(Date.parse(s.starts_on) - Date.parse(show.starts_on));
   return all.slice(0, Math.max(own, 0)).filter((s) => s.organizer_id !== show.organizer_id && isKnown(s, all)).sort((a, b) => far(a) - far(b))[0] ?? null;
