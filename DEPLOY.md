@@ -169,6 +169,14 @@ What keeps it small:
   `next.config.ts` do this; `src/lib/once/shared.test.ts` guards it.
 - `turbopackChunking` in `next.config.ts` keeps Next from repeating small
   modules in many files.
+- `scripts/slim-worker.mjs`, the last step of `npm run cf:build`, takes out of
+  the finished bundle what is in it twice or never runs (Next's test proxy and
+  Preview Mode, the second copy of the loader and of shared files, the list of
+  client files per page) and shortens the names of the server's files. It
+  changes no library. After an upgrade of Next.js or OpenNext it may stop with
+  "Next.js or OpenNext has changed": then look at the step it names, or take
+  that step out of `STEPS` and deploy without it. An error in the logs that
+  names `server/chunks/x7.js` is looked up in `.open-next/chunk-names.json`.
 
 ## Phones that ring
 
