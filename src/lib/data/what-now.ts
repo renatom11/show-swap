@@ -27,6 +27,8 @@ import { floorOf } from "./knock";
 import { canWarmUp } from "./taste";
 import type { Hall } from "@/lib/tables/hall";
 import { knownSmall, needsVendors, type Floor } from "@/lib/tables/needs";
+import { turnAhead } from "./line";
+import { turnSays } from "@/lib/line/words";
 import { countTrail } from "./trail";
 import { tx } from "./util";
 import { wantMatcher, type MatchableCard } from "./want-match";
@@ -45,6 +47,8 @@ export interface WhatNow {
   suggestions: Suggestion[];
   /** How many things were put off with "Not now" and are still being kept quiet. */
   passed: number;
+  /** The number that is next or called, "12.called", or "". */
+  turn: string;
   /** What the other ways into the show hold for this person. Zero: nothing in particular. */
   has: {
     booths: number;
@@ -318,7 +322,12 @@ export function whatNow(show: Show, userId: number | null, input: WhatNowInput =
     .all(userId, show.id, new Date(now - PASS_MINUTES * 60_000).toISOString()) as { key: string; level: number; passed_at: string }[])
     .map((p) => ({ key: p.key, level: p.level, ago: Math.max(0, (now - Date.parse(p.passed_at)) / 60_000) }));
   const floor = floorOf(show, at);
-  const done = (facts: readonly Fact[]): WhatNow => ({ ...rank(facts, moment, passed), has, floor });
+  let turn = "";
+  const done = (facts: readonly Fact[]): WhatNow => {
+    const { suggestions, passed: put } = rank(facts, moment, passed), [first, second] = suggestions;
+    if (first?.key.startsWith("turn:") && second?.key.startsWith("hold:")) first.text += ` After that: ${second.short}.`;
+    return { suggestions, passed: put, turn, has, floor };
+  };
 
   if (phase === "past" || userId === null || show.called_off) has.map = getDb().prepare("SELECT 1 FROM show_maps WHERE show_id = ?").get(show.id) !== undefined;
   const today = phase === "live" ? showToday(show.timezone, at) : "";
@@ -360,6 +369,12 @@ export function whatNow(show: Show, userId: number | null, input: WhatNowInput =
   if (!closed) facts.push(...brought(userId, show, phase === "live", place));
   if (phase === "live" && !closed) {
     facts.push(...fromWalk(walk, open, now, place, news));
+    const line = turnAhead(userId, show, walk.start?.kind === "booth" ? walk.start.label : "", at);
+    if (line) {
+      const { n, there } = line, called = n.state === "called";
+      turn = `${n.id}.${n.state}`;
+      facts.push({ kind: "turn", id: n.id, called, there, table: n.table, href: n.href, ...turnSays(n, there) });
+    }
     if (me.table) {
       const [expires, id, name, booth] = me.table;
       facts.push({ kind: "table", at: place(id, name, booth), left: minutesUntil(expires, now) });

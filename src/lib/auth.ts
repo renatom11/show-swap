@@ -13,7 +13,8 @@ import {
   type Via,
 } from "@/lib/data/accounts";
 import { tapId } from "@/lib/tap";
-import { heardTap, isOwner, newSession, redeemPhone, resetWithKey, resetWithLink } from "@/lib/data";
+import { TICKS_COOKIE, readTicks } from "@/lib/pocket/names";
+import { firstHeard, getShowOnly, heardTap, isOwner, lateTick, newSession, redeemPhone, resetWithKey, resetWithLink } from "@/lib/data";
 import { knownBrowser, signInFrom, signUpFrom } from "@/lib/data/sign-in-limit";
 
 export {
@@ -112,7 +113,15 @@ export const sessionToken = async (): Promise<string> => (await cookies()).get(S
 /** Safe anywhere on the server, including server components (read only). */
 export async function getCurrentUser(): Promise<User | null> {
   const user = userFromToken((await cookies()).get(SESSION_COOKIE)?.value);
-  if (user) heardTap(user.id, await tapId());
+  if (user) {
+    heardTap(user.id, await tapId());
+    // Before anything is read for the page.
+    for (const t of readTicks((await cookies()).get(TICKS_COOKIE)?.value ?? "")) {
+      const show = t.who === user.id && firstHeard(user.id, t.tap) && getShowOnly(t.slug);
+      // Refused: the phone sends it by itself too, and says so.
+      if (show) try { lateTick(user.id, show.id, { ...t, ageMs: Date.now() - t.at }); } catch {}
+    }
+  }
   return user;
 }
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { FloorMap } from "@/lib/floormap";
 import type { MineStop, PocketMine } from "./format";
-import { TICK_FOR_MS, type Tick } from "./names";
+import { TICK_FOR_MS, packTicks, readTicks, type Tick } from "./names";
 import { withTicks } from "./ticks";
 
 const map: FloorMap = { cols: 9, rows: 5, booths: [{ label: "A1", x: 1, y: 1 }, { label: "A2", x: 4, y: 1 }, { label: "A3", x: 7, y: 1 }], landmarks: [{ kind: "entrance", x: 0, y: 4, w: 1, h: 1 }] } as FloorMap;
@@ -10,6 +10,18 @@ const NOW = 1_000_000_000_000;
 const mine = (over: Partial<PocketMine> = {}): PocketMine => ({ v: 1, owner: 7, savedAt: NOW - 1000, start: null, stops: [stop(1), stop(2), stop(3)], more: 0, bring: [], holds: [], ...over });
 const lay = (m: PocketMine, ...ticks: Partial<Tick>[]) => withTicks(m, map, ticks.map((t) => ({ stop: 1, say: "done", at: NOW, ...t })), NOW + 5);
 const left = (m: PocketMine) => m.stops.map((s) => `${s.number}:${s.booth}`).join(" ");
+
+describe("the cookie with what is not sent yet", () => {
+  const t = (stop: number) => ({ who: 7, slug: "big-show-2", stop, say: "done", tap: "0123456789abcdef01234567", at: NOW });
+  it("says the same after the way, and holds no more than fits", () => {
+    expect(readTicks(packTicks([t(1), { ...t(2), say: "skip" }]))).toEqual([t(1), { ...t(2), say: "skip" }]);
+    const many = packTicks(Array.from({ length: 50 }, (_, i) => t(i + 1)));
+    expect(readTicks(many).map((x) => x.stop)).toEqual(Array.from({ length: 20 }, (_, i) => i + 31)); expect(many.length).toBeLessThan(3000);
+  });
+  it("skips what is not one", () => {
+    for (const bad of ["", "x", "7.a.1.next.0123456789abcdef.1", "7.a.1.done.short.1", "7.A B.1.done.0123456789abcdef.1", "-1.a.1.done.0123456789abcdef.1"]) expect(readTicks(bad)).toEqual([]);
+  });
+});
 
 describe("the saved walk with the ticks of this phone", () => {
   it("one done, one next, directions from the last stop", () => {

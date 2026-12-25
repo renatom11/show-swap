@@ -36,6 +36,13 @@ export function heardTap(userId: number, tap: string): void {
   if (heard.size > MAX_HEARD) heard.delete(heard.values().next().value!);
 }
 
+/** The first time that this process hears of it. For what comes with every request until the phone has its answer. */
+export function firstHeard(userId: number, tap: string): boolean {
+  if (!isTapId(tap) || heard.has(`${userId}:${tap}`)) return false;
+  heardTap(userId, tap);
+  return true;
+}
+
 /** "done": and what it did is written down. "heard": it was here. "no": nothing is known of it. */
 export type TapState = "done" | "heard" | "no";
 export function tapState(userId: number, tap: string): TapState {

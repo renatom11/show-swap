@@ -40,3 +40,17 @@ export type TickSay = "done" | "skip" | "reopen" | "next";
 export interface Tick { stop: number; say: TickSay; at: number; unsent?: boolean; maybe?: boolean; came?: boolean }
 /** A tick is about today's walk. */
 export const TICK_FOR_MS = 12 * 3600_000;
+
+/**
+ * Ticks that no answer has come for travel with every request in this cookie as well, so that whatever page opens next has them counted already
+ * (src/lib/auth.ts). Each has the id it is sent with, and counts once.
+ */
+export const TICKS_COOKIE = "showswap_ticks";
+export interface TickSent { who: number; slug: string; stop: number; say: string; tap: string; at: number }
+const MAX_IN_COOKIE = 20;
+export const packTicks = (ticks: readonly TickSent[]): string => ticks.slice(-MAX_IN_COOKIE).map((t) => [t.who, t.slug, t.stop, t.say, t.tap, t.at].join(".")).join("!");
+export const readTicks = (cookie: string): TickSent[] =>
+  cookie.split("!").slice(0, MAX_IN_COOKIE).flatMap((c) => {
+    const [, who, slug, stop, say, tap, at] = /^(\d{1,15})\.([a-z0-9-]+)\.(\d{1,15})\.(done|skip|reopen)\.([a-z0-9]{12,40})\.(\d{1,15})$/.exec(c) ?? [];
+    return at ? [{ who: Number(who), slug, stop: Number(stop), say, tap, at: Number(at) }] : [];
+  });

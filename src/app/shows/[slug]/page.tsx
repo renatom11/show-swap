@@ -6,6 +6,7 @@ import type { Metadata } from "next";
 import Link from "@/components/Link";
 import { notFound } from "next/navigation";
 import { AskBeacon } from "@/components/asks/AskBeacon";
+import { TurnWatch } from "@/components/line/TurnWatch";
 import { TellMe } from "@/components/asks/TellMe";
 import { LOCATION_SHORT } from "@/components/badges";
 import { CopiesLine } from "@/components/best/CopiesLine";
@@ -336,7 +337,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
   );
   const range = total > PAGE_SIZE ? `${((page - 1) * PAGE_SIZE + 1).toLocaleString("en-US")}–${Math.min(total, page * PAGE_SIZE).toLocaleString("en-US")} of ` : "";
 
-  const whatNext = next && <WhatNow showId={show.id} slug={show.slug} who={user?.id ?? null} view={whatNowView(next)} />;
+  const whatNext = next && <>{user && phase === "live" && <TurnWatch who={user.id} slug={show.slug} drawn={next.turn} />}<WhatNow showId={show.id} slug={show.slug} who={user?.id ?? null} view={whatNowView(next)} /></>;
   // A vendor stands there with their cards and waits: nobody scrolls for that.
   const stands = next?.suggestions[0]?.key.startsWith("lent:");
   return (

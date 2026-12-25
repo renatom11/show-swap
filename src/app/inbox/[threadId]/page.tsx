@@ -77,7 +77,7 @@ export default async function ThreadPage({ params, searchParams }: PageProps<"/i
   // With large text (the width holds fewer than 17rem) nothing stays put but the site's own two bars: the messages need the screen.
   return (
     <div className="@container mx-auto flex w-full max-w-3xl flex-col">
-      <header className="sticky top-(--header-h) z-20 border-b border-line bg-surface px-4 pt-1 pb-3 md:rounded-b-xl md:border-x @max-[17rem]:static @max-[17rem]:px-3">
+      <header className="sticky top-(--top-h) z-20 border-b border-line bg-surface px-4 pt-1 pb-3 md:rounded-b-xl md:border-x @max-[17rem]:static @max-[17rem]:px-3">
         <div className="flex items-center gap-3 @max-[17rem]:flex-wrap @max-[17rem]:gap-y-1">
           <Link href="/inbox" className="flex min-h-11 items-center font-bold underline decoration-line-strong decoration-2 underline-offset-4 hover:decoration-ink">Inbox</Link>
           <h1 className="type-title min-w-0 flex-1 truncate text-xl @max-[17rem]:w-full @max-[17rem]:flex-none @max-[17rem]:whitespace-normal @max-[17rem]:wrap-anywhere">{thread.other_name}</h1>

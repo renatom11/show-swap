@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { ringOnlyFor } from "@/components/ring/phone";
 import { dropToldOfOthers } from "@/components/told/kept";
+import { flushTicks } from "@/components/walk/ticks";
 import { removeEverything, tidy } from "./store";
 
 const HOUR_MS = 3600_000;
@@ -16,6 +17,8 @@ export function PocketGuard({ who, on }: { who: number | null; on: boolean }) {
     if (!on) dropToldOfOthers(who);
     void (on ? tidy(who) : removeEverything());
     void ringOnlyFor(who, on);
+    // Only theirs are left by now. They go out from whatever page is open.
+    if (who !== null) return flushTicks();
   }, [who, on]);
   useEffect(() => {
     if (!on || !("serviceWorker" in navigator)) return;

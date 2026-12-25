@@ -6,7 +6,7 @@ import { ROUTES } from "@/components/routes";
 import { Button, EmptyState, PageHeader } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { offlineEnabled } from "@/lib/pocket/worker";
-import { isDemoAccount, listNotifications, unreadNotificationCount } from "@/lib/data";
+import { holdWaits, isDemoAccount, listNotifications, unreadNotificationCount } from "@/lib/data";
 import { one } from "../_lib/form";
 import { toId, type RouteProps } from "../cards/_lib/options";
 import { AlertList } from "./AlertList";
@@ -36,7 +36,7 @@ export default async function AlertsPage({ searchParams }: RouteProps) {
           key={before ?? 0}
           unreadTotal={unreadNotificationCount(user.id)}
           items={items.map((n) => ({
-            id: n.id, label: KIND_LABEL[n.kind] ?? "Update", text: n.text, href: n.href, when: timeAgo(n.created_at), unread: n.read_at === null,
+            id: n.id, label: KIND_LABEL[n.kind] ?? "Update", text: n.text, href: n.href, when: timeAgo(n.created_at), unread: n.read_at === null, stays: n.read_at === null && holdWaits(n),
           }))}
         />
       )}

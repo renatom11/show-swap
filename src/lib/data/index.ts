@@ -145,4 +145,4 @@ export { besideAt, besideKind, besidePicks, besideSubject, hasSlabs, subjectWord
 export { FRESH_MINUTES, boardAnswer, boardOf } from "./board";
 export { cardsBySku, hasShopMarks, shopMarksOf, type ShopMark } from "./shop-marks";
 export { casePlaces, followPlaces, hasSeveralTables, moveToTable, noPlaceNoTable, noTableYet, sayPlaces, type CasePlace } from "./which-table";
-export { heardTap, once, tapState, type TapState } from "./once";
+export { firstHeard, heardTap, once, tapState, type TapState } from "./once";

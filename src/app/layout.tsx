@@ -64,6 +64,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         {!shell && <PocketGuard who={user?.id ?? null} on={offlineEnabled()} />}
         {!shell && <SiteHeader user={user ? { name: user.name } : null} unread={unread} requests={requests} alerts={alerts} signOutAction={signOutAction} />}
         {!shell && <Suspense><GoingBar /></Suspense>}
+        <SignalStrip who={shell ? undefined : user?.id ?? null} />
         {user && news && <LineStrip who={user.id} news={news} />}
         {user && pauseOf(user.id) && (
           <p className="border-b border-line bg-reserved-bg px-4 py-2 text-center text-sm text-reserved-fg">
@@ -81,7 +82,6 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         </main>
         {told && <Suspense><StoryStrip {...told} foot /></Suspense>}
         {!shell && <SiteFooter />}
-        <SignalStrip who={shell ? undefined : user?.id ?? null} />
       </body>
     </html>
   );
