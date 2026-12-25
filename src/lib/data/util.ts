@@ -1,7 +1,7 @@
 import { getDb } from "@/lib/db";
 import type { CardLocation, CardSource, Intent, ShowCardStatus } from "@/lib/types";
 import { backAtTable } from "./away-end";
-import { copyBack, sellCopy } from "./copies";
+import { copyBack, putOneAside, sellCopy } from "./copies";
 import { settleBring } from "./bring";
 import { settleEyes } from "./eyes-settle";
 import { ValidationError } from "./errors";
@@ -161,11 +161,17 @@ function ringEnding(showCardIds: readonly number[], except = 0, pendingOnly = fa
 }
 
 const MIS_TAP_MS = 15 * 60_000;
+/** When a sale was, for a tap that waited for a signal. A phone whose clock is wrong does not say. */
+const tappedAt = (at: string | undefined, now: string): string => {
+  const ms = at ? Date.parse(at) : NaN, late = Date.parse(now) - ms;
+  return late >= 0 && late < 7 * 86_400_000 ? new Date(ms).toISOString() : now;
+};
 /**
  * Set one show card's status and keep everything that depends on it consistent. Run it inside a transaction.
  *  - sold / traded: pending requests are declined and the confirmed hold becomes `confirmedTo` (default "completed",
  *    without an outcome). A card with quantity 1 is one physical card, so its entries in the
  *    vendor's other cases (other shows) get the same status and every open reservation there is declined.
+ *  - reserved: of several copies one more is put aside, and the rest stay on sale.
  *  - available: a confirmed hold is declined (the vendor released it), so the requester is not told it is still held.
  *    Pending requests stay pending.
  *  - back from sold / traded (a mis-tap): for a quantity-1 card the other cases' sold / traded entries go back to available.
@@ -177,7 +183,7 @@ const MIS_TAP_MS = 15 * 60_000;
 export function applyShowCardStatus(
   showCardId: number,
   status: ShowCardStatus,
-  opts: { exceptReservationId?: number; confirmedTo?: "completed" | "declined"; /** When it was tapped, for a tap that was late. */ at?: string; /** Not at this vendor's own table. */ elsewhere?: boolean } = {},
+  opts: { exceptReservationId?: number; confirmedTo?: "completed" | "declined"; /** When it was tapped, for a tap that was late. */ at?: string; /** Not at this vendor's own table. */ elsewhere?: boolean; /** Several copies: it is one that was put aside by hand. */ aside?: boolean } = {},
 ): number {
   const db = getDb();
   const now = nowIso();
@@ -190,12 +196,18 @@ export function applyShowCardStatus(
   if (cur.quantity > 1 && !cur.lent) {
     if (isGone(status) && !isGone(cur.status)) {
       if (!opts.elsewhere) backAtTable(showCardId, opts.at);
-      const went = sellCopy(showCardId, { id: cur.card_id, quantity: cur.quantity }, status as "sold" | "traded", { hold: opts.exceptReservationId, ended: opts.confirmedTo ?? "completed" });
+      const went = sellCopy(showCardId, { id: cur.card_id, quantity: cur.quantity }, status as "sold" | "traded", { hold: opts.exceptReservationId, ended: opts.confirmedTo ?? "completed", aside: opts.aside, at: tappedAt(opts.at, now) });
       settleLoops([cur.card_id]);
       return went;
     }
     // It is on sale already. The holds on some of its copies stand.
-    if (status === cur.status) return showCardId;
+    if (status === "available" && status === cur.status) return showCardId;
+    if (status === "reserved" && !isGone(cur.status)) {
+      putOneAside(showCardId, { id: cur.card_id, quantity: cur.quantity });
+      settleLoops([cur.card_id]);
+      return showCardId;
+    }
+    db.prepare("UPDATE show_cards SET held = ? WHERE id = ?").run(status === "reserved" ? cur.quantity : 0, showCardId);
   }
   if (cur.copy_of !== null && cur.quantity < 1 && !isGone(status)) {
     saleUndone(showCardId, cur.card_id, true);
@@ -213,7 +225,8 @@ export function applyShowCardStatus(
   }
   // Not traded after all: the card that came for it is one like any other (./took-in.ts).
   if (cur.status === "traded" && status !== "traded") db.prepare("DELETE FROM took_in WHERE card_id = ?").run(cur.card_id);
-  db.prepare("UPDATE show_cards SET status = ?, updated_at = ? WHERE id = ?").run(status, now, showCardId);
+  const wasGone = isGone(cur.status);
+  db.prepare(`UPDATE show_cards SET status = ?, updated_at = ?${wasGone && isGone(status) ? "" : ", gone_at = ?, gone_by = NULL"} WHERE id = ?`).run(status, now, ...(wasGone && isGone(status) ? [] : [isGone(status) ? tappedAt(opts.at, now) : ""]), showCardId);
   if (cur.lent) lentMoved(cur.lent, status);
   if (isGone(status)) {
     if (!opts.elsewhere) backAtTable(showCardId, opts.at);
@@ -242,7 +255,8 @@ export function applyShowCardStatus(
     db.prepare("UPDATE reservations SET status = 'declined', updated_at = ? WHERE show_card_id = ? AND status = 'confirmed'").run(now, showCardId);
   }
   if (isGone(cur.status) && cur.quantity <= 1) {
-    db.prepare("UPDATE show_cards SET status = 'available', updated_at = ? WHERE card_id = ? AND id != ? AND status IN ('sold','traded')")
+    db.prepare("DELETE FROM sales_kept WHERE card_id = ?").run(cur.card_id);
+    db.prepare("UPDATE show_cards SET status = 'available', updated_at = ?, gone_at = '', gone_by = NULL WHERE card_id = ? AND id != ? AND status IN ('sold','traded')")
       .run(now, cur.card_id, showCardId);
     db.prepare("UPDATE reservations SET outcome = 'available' WHERE outcome IN ('sold','traded') AND show_card_id IN (SELECT id FROM show_cards WHERE card_id = ?)").run(cur.card_id);
     db.prepare("UPDATE cards SET mine_at = ? WHERE id = ?").run(now, cur.card_id);

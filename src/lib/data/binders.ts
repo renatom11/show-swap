@@ -23,6 +23,7 @@ import { suggestSwap } from "@/lib/binders/suggest";
 import { talkAmong, type BroughtCard, type Gets, type Guest, type NightWant } from "@/lib/trade-night/reasons";
 import type { Card } from "@/lib/types";
 import { NotFoundError, ValidationError } from "./errors";
+import { MARKED_GONE } from "./handed";
 import { giveBack, handAcross } from "./handover";
 import { lotTags } from "./lot-guard";
 import type { MarketValue } from "./market";
@@ -209,7 +210,7 @@ function guestOf(userId: number, own: readonly Owned[], others: readonly Owned[]
   const keys = new Set(others.map((c) => c.set_key));
   const chases = (db.prepare("SELECT * FROM set_chases WHERE user_id = ? AND status = 'on' ORDER BY id").all(userId) as SetChase[]).filter((c) => keys.has(c.set_key));
   const chased = new Set(chases.map((c) => c.set_key)), full = own.filter((c) => chased.has(c.set_key));
-  const sold = new Set((db.prepare("SELECT card_id AS id FROM show_cards WHERE status IN ('sold','traded') AND card_id IN (SELECT value FROM json_each(?))").all(JSON.stringify(full.map((c) => c.card_id))) as { id: number }[]).map((c) => c.id));
+  const sold = new Set((db.prepare(`SELECT c.id AS id FROM cards c WHERE c.id IN (SELECT value FROM json_each(?)) AND ${MARKED_GONE("c")}`).all(JSON.stringify(full.map((c) => c.card_id))) as { id: number }[]).map((c) => c.id));
   // builtSetsWith reads no more of a card than this. The oldest copy fills the pocket.
   const cards = full.filter((c) => c.quantity > 1 || !sold.has(c.card_id)).reverse() as unknown as SlotCard[];
   return {

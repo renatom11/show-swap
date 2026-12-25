@@ -65,6 +65,8 @@ export interface ShowVendor {
   partial?: number;
   /** 1: no notes of the organizer to all vendors, please (src/lib/data/organizer.ts). */
   hush?: number;
+  /** 1: visitors read how many copies of a card there are (src/lib/data/copies-shown.ts). */
+  show_copies?: number;
   /** What the table says to families, "-" to be left out of their hunts (src/lib/data/kids.ts). */
   kids?: string;
   /** Slabs with a covered label, for "Guess the grade" (src/lib/data/guess.ts). Names cards of the case: for the server alone. */
@@ -74,6 +76,8 @@ export interface ShowCard {
   id: number; show_vendor_id: number; card_id: number; location: CardLocation; status: ShowCardStatus; updated_at: string;
   /** Not 0: somebody else’s card, by its record in lent_cards (src/lib/data/lent.ts). */
   lent: number;
+  /** Several copies: how many the vendor put aside by hand (src/lib/data/copies.ts). */
+  held: number;
 }
 export interface Reservation {
   id: number; show_card_id: number; requester_id: number; note: string; eta: string;
@@ -93,6 +97,8 @@ export interface CaseEntry extends Card {
   location: CardLocation; status: ShowCardStatus;
   /** Not 0: shown for a collector. Then owner_id is the vendor's too, and what is only the owner's is left out (asShown in src/lib/data/lent-settle.ts). */
   lent: number;
+  /** Several copies: how many the vendor put aside by hand. For the vendor and helpers alone: no visitor is told that one of several is held. */
+  held?: number;
   vendor_id: number; vendor_name: string; booth: string;
 }
 

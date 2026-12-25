@@ -23,7 +23,7 @@ import { setCardAction } from "../../actions";
 import type { BoxDeskData } from "../boxes/desk";
 import { useWhere } from "../boxes/useWhere";
 import { useOutbox } from "../pack/outbox";
-import { copiesOf, rowsNow } from "../pack/ticks";
+import { copiesOf, isHeld, rowsNow, whoTook, type Held } from "../pack/ticks";
 import { missingByCodeAction, sawMissingAction, setCertAction, whoseSlabAction, type Elsewhere } from "./actions";
 import { unpackDesk, type PackedDesk } from "./desk";
 import { inCase, isGone, modesFor, onScan, progressOf, undoOf, type Dest, type Mode } from "./moment";
@@ -135,8 +135,8 @@ export function ScanDesk({ desk: packed, slug, phase, first, open, offline, last
     if (s) act(s);
   };
 
-  const does = (c: ScanCard, what: PackDo, sure = false, held = false) => {
-    if ((what === "sold" || what === "traded") && c.promised.length && !sure) return setAsk(what);
+  const does = (c: ScanCard, what: PackDo, sure = false, held: Held = false) => {
+    if ((what === "sold" || what === "traded") && isHeld(c) && !sure) return setAsk(what);
     setAsk(null);
     const sale = what === "sold" || what === "traded" || what === "unsold", n = sale ? copiesOf(c) : undefined;
     tick?.([c.card_id], what, { n, held });
@@ -144,9 +144,10 @@ export function ScanDesk({ desk: packed, slug, phase, first, open, offline, last
     setSubject({ kind: "card", id: c.card_id, undo, text: n && n > 1 && what !== "unsold" ? `One marked ${what}. ${n - 1} left` : "" });
     if (mode !== "table" && (what === "floor" || what === "behind") && c.state !== "packed") setCount((n) => n + 1);
   };
-  const setHold = (c: ScanCard, status: "reserved" | "available") => startSaving(async () => {
-    setHeld({ readAt: desk.read_at, id: c.card_id, status });
-    const r = await setCardAction(c.show_card_id!, { status }).catch(() => ({ ok: false, message: "No signal, so the hold was not saved. Try again in a moment." }));
+  /** Of several copies `aside` are put aside, and the page read again says how it is. */
+  const setHold = (c: ScanCard, status: "reserved" | "available", aside?: number) => startSaving(async () => {
+    if (aside === undefined) setHeld({ readAt: desk.read_at, id: c.card_id, status });
+    const r = await setCardAction(c.show_card_id!, aside === undefined ? { status } : { aside }).catch(() => ({ ok: false, message: "No signal, so the hold was not saved. Try again in a moment." }));
     if (!r.ok) { setHeld(null); setError(r.message); }
     router.refresh();
   });
@@ -191,7 +192,7 @@ export function ScanDesk({ desk: packed, slug, phase, first, open, offline, last
         {subject?.kind === "card" && card && (
           <Result
             key={card.card_id} card={card} goes={where(card.card_id)} notice={notices[card.card_id]} mode={mode} live={phase === "live"} slug={slug} unsent={unsent.has(card.card_id)} saving={saving} text={subject.text} ask={ask} addNew={addNew} onAddNew={setAddNew}
-            onDo={(what, sure, held) => does(card, what, sure, held)} onHold={(s) => setHold(card, s)} onNo={() => setAsk(null)}
+            onDo={(what, sure, held) => does(card, what, sure, held)} onHold={(s, n) => setHold(card, s, n)} onNo={() => setAsk(null)}
             onUndo={subject.undo ? () => { tick?.([card.card_id], subject.undo!, subject.undo === "unsold" ? { n: copiesOf(card) } : undefined); if (mode !== "table") setCount((n) => Math.max(0, n - 1)); setSubject({ ...subject, undo: null, text: "Taken back" }); } : undefined}
           />
         )}
@@ -278,8 +279,8 @@ interface ResultProps {
   addNew: boolean;
   onAddNew: (on: boolean) => void;
   /** `held`: of several copies, the one that was on hold. */
-  onDo: (what: PackDo, sure?: boolean, held?: boolean) => void;
-  onHold: (status: "reserved" | "available") => void;
+  onDo: (what: PackDo, sure?: boolean, held?: Held) => void;
+  onHold: (status: "reserved" | "available", /** Several copies: how many are to be put aside. */ aside?: number) => void;
   onNo: () => void;
   onUndo?: () => void;
 }
@@ -329,8 +330,9 @@ function Result({ card: c, goes, notice, mode, live, slug, unsent, saving, text,
         {onUndo && !unsent && c.went && c.went.last > 0 && <Button href={`${base}/handover/${c.went.last}`} prefetch={false} className="col-span-2">Hand over the one that went</Button>}
         <Button onClick={() => onDo("sold")}>Sold</Button>
         <Button onClick={() => onDo("traded")}>Traded</Button>
-        {c.status === "available" && c.show_card_id !== null && <Button variant="secondary" disabled={saving} onClick={() => onHold("reserved")}>Hold it</Button>}
-        {c.status === "reserved" && !c.promised.length && <Button variant="secondary" disabled={saving} onClick={() => onHold("available")}>Let the hold go</Button>}
+        {c.status === "available" && c.show_card_id !== null && <Button variant="secondary" disabled={saving} onClick={() => onHold("reserved", several ? (c.aside ?? 0) + 1 : undefined)}>{several ? (c.aside ? "Hold another" : "Hold one") : "Hold it"}</Button>}
+        {several && c.aside ? <Button variant="secondary" disabled={saving} onClick={() => onHold("available", c.aside! - 1)}>Let one go</Button> : null}
+        {!several && c.status === "reserved" && !c.promised.length && <Button variant="secondary" disabled={saving} onClick={() => onHold("available")}>Let the hold go</Button>}
         {move}
       </>
     );
@@ -347,7 +349,7 @@ function Result({ card: c, goes, notice, mode, live, slug, unsent, saving, text,
         <div className="min-w-0 flex-1 basis-32" aria-live="polite">
           <h2 className="leading-tight font-bold wrap-anywhere">{c.name} <span className="type-number text-muted">{cardGradeLine(c)}</span></h2>
           <p className="text-sm text-muted wrap-anywhere">{cardSetLine(c)}</p>
-          {several && <p className="text-sm font-bold">{c.copies} copies</p>}
+          {several && <p className="text-sm font-bold">{c.copies} copies{c.aside ? `, ${c.aside + c.promised.length} on hold` : ""}</p>}
           <p className="mt-1 font-bold">{state}{unsent && <span className="font-normal text-muted"> · not sent yet</span>}</p>
         </div>
         <div className="flex shrink-0 flex-col items-end">
@@ -361,11 +363,12 @@ function Result({ card: c, goes, notice, mode, live, slug, unsent, saving, text,
       {notice && <MissingNote notice={notice} forCase={inside ? undefined : slug} className="mx-3 mb-3" />}
       {ask ? (
         <div role="group" aria-label="Confirm" className="border-t-2 border-ink bg-sunken p-3">
-          <p className="text-sm font-bold">{!several ? `${c.promised.join(" and ")} had a hold on it. That will be marked completed, as if they got the card.` : one ? `${c.promised[0]} has one on hold. Who took this one?` : `Promised to ${c.promised.join(" and ")}, one copy each. If it was one of them, say so in your case or in the trade.`}</p>
+          <p className="text-sm font-bold">{!several ? `${c.promised.join(" and ")} had a hold on it. That will be marked completed, as if they got the card.` : whoTook(c.promised, one, c.aside)}</p>
           <div className="mt-2 grid grid-cols-2 gap-2">
             {several && one && <Button className="col-span-2 wrap-anywhere" onClick={() => onDo(ask, true, true)}>{c.promised[0]}</Button>}
+            {several && c.aside ? <Button className="col-span-2" onClick={() => onDo(ask, true, "aside")}>One I put aside</Button> : null}
             <Button variant="secondary" onClick={onNo}>Not yet</Button>
-            <Button onClick={() => onDo(ask, true)}>{several ? "Somebody else" : `Mark ${ask}`}</Button>
+            <Button onClick={() => onDo(ask, true)}>{several ? (c.promised.length ? "Somebody else" : "Another one") : `Mark ${ask}`}</Button>
           </div>
         </div>
       ) : buttons && <div className="grid grid-cols-2 gap-2 border-t-2 border-line p-2.5">{buttons}</div>}

@@ -145,6 +145,7 @@ CREATE TABLE IF NOT EXISTS show_vendors (
   kids       TEXT NOT NULL DEFAULT '',       -- what the table says to families, '-' to be left out of their hunts, '' = nothing (src/lib/data/kids.ts)
   covers     TEXT NOT NULL DEFAULT '',       -- slabs whose label is covered for "Guess the grade", JSON (src/lib/data/guess.ts), '' = none ever
   hush       INTEGER NOT NULL DEFAULT 0,     -- 1 = no notes of this show's organizer to all vendors, please
+  show_copies INTEGER NOT NULL DEFAULT 0,    -- 1 = visitors read how many copies of a card there are, not only "More than one" (src/lib/data/copies-shown.ts)
   UNIQUE (show_id, user_id)
 );
 CREATE INDEX IF NOT EXISTS show_vendors_user ON show_vendors(user_id);
@@ -205,9 +206,28 @@ CREATE TABLE IF NOT EXISTS show_cards (
   added_at       TEXT NOT NULL DEFAULT '',   -- '' = before this was written down
   moved_at       TEXT NOT NULL DEFAULT '',   -- when the vendor last said that it is somewhere else. '' = never, or before this was written down
   lent           INTEGER NOT NULL DEFAULT 0, -- a row of lent_cards: the card is not the vendor's. For as long as the entry is there
+  held           INTEGER NOT NULL DEFAULT 0, -- several copies: how many the vendor put aside by hand (src/lib/data/copies.ts). Of one that went: 1 = it was put aside. A single card is just 'reserved'
+  gone_at        TEXT NOT NULL DEFAULT '',   -- when it was marked sold or traded in this case. '' = it is there, it was marked in another case, or before this was written down
+  gone_by        INTEGER REFERENCES users(id) ON DELETE SET NULL, -- the helper who marked it. NULL = the vendor
   UNIQUE (show_vendor_id, card_id)
 );
 CREATE INDEX IF NOT EXISTS show_cards_card ON show_cards(card_id);
+
+-- That a card was sold or traded is its entry's status. The entry went, because its vendor left the show, took the card out, or the show was
+-- deleted: this says it from then on (src/lib/data/kept-sales.ts). Joining the show again puts the entry back.
+CREATE TABLE IF NOT EXISTS sales_kept (
+  card_id  INTEGER PRIMARY KEY REFERENCES cards(id) ON DELETE CASCADE,
+  show_id  INTEGER REFERENCES shows(id) ON DELETE SET NULL,
+  status   TEXT NOT NULL CHECK (status IN ('sold','traded')),
+  at       TEXT NOT NULL,
+  marked   INTEGER NOT NULL DEFAULT 1, -- 0: it was marked in another case, and here with it
+  by_id    INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  booth    TEXT NOT NULL DEFAULT '',
+  location TEXT NOT NULL,
+  added_at TEXT NOT NULL,
+  held     INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS sales_kept_show ON sales_kept(show_id);
 
 -- "Clemente out, Koufax in": which card came for one that was traded at the table (src/lib/data/took-in.ts). Only its owner sees that.
 CREATE TABLE IF NOT EXISTS took_in (

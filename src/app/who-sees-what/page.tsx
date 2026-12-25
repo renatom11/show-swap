@@ -32,6 +32,7 @@ const LINES: readonly { id: string; what: string; who: ReactNode }[] = [
   { id: "cards", what: "Your cards", who: <>
     <p><b>Nobody sees them until you show them.</b> A card you put in a case at a show is public, and so is the note buyers can read. A note that came with an imported file stays with you unless you say otherwise.</p>
     <p>If a vendor shows a card of yours in their case, that vendor knows it is yours. Everybody else reads “Shown for a collector”.</p>
+    <p>Of a card you have several of, visitors read “More than one”. You and whoever helps at your table see how many. You can switch “Show how many” on in My case.</p>
     <p>In a trade, the other person sees the cards that are in it. If you show a code, or sit down at trade night, the other person sees the few of your cards that matter to them.</p>
   </> },
   { id: "walk", what: "Your walk", who: <>

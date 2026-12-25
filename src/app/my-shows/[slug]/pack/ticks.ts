@@ -1,14 +1,15 @@
 // What a tick does to a row, and the order ticks are kept in. Pure: shared by the page, the outbox and the tests.
 import type { SavedTick } from "./outbox";
-import type { PackCard, PackDo, PackItem, PackResult } from "@/lib/data";
+import type { PackCard, PackDo, PackItem, PackResult, PackTick } from "@/lib/data";
 
 export const MAX_BATCH = 100;
 
 export interface TicksAnswer { results?: PackResult[]; saved_at?: string; error?: string }
 
 /** A tick waiting on this phone. `clock` is this phone's time at the tap and never repeats. */
-/** `n`: of several copies, how many there were at the tap, and then each tap is about one of them. `held`: the one that was on hold (src/lib/data/pack.ts). */
-export interface QueuedTick { cardId: number; do: PackDo; clock: number; n?: number; held?: boolean }
+/** `n`: of several copies, how many there were at the tap, and then each tap is about one of them. `held`: the one that was on hold, or put aside (src/lib/data/pack.ts). */
+export interface QueuedTick { cardId: number; do: PackDo; clock: number; n?: number; held?: Held }
+export type Held = PackTick["held"];
 
 /** Ticks of one family replace each other: only the last answer to "does it come?" matters. Not of several copies: two sold is two sales. */
 export function family(what: PackDo): "pack" | "back" | "sale" {
@@ -21,24 +22,33 @@ export function enqueue<T extends QueuedTick>(queue: readonly T[], tick: T): T[]
 
 /** A row on the list: a card in the case, or one suggested for it. */
 export type PackRow = PackCard &
-  Pick<PackItem, "location" | "status" | "state" | "reasons" | "promised" | "askers" | "waiting" | "back" | "open_trade" | "last_call" | "copies" | "went"> & {
+  Pick<PackItem, "location" | "status" | "state" | "reasons" | "promised" | "askers" | "waiting" | "back" | "open_trade" | "last_call" | "copies" | "aside" | "went"> & {
     group: PackItem["group"] | "suggest";
     show_card_id: number | null;
   };
 
 /** The rows as the server read them at `readAt`, with every tick since then laid over them. */
 export function rowsNow<T extends PackRow>(rows: readonly T[], box: { queue: readonly QueuedTick[]; saved: readonly SavedTick[] }, readAt: string): T[] {
-  const over = new Map<number, PackDo[]>();
-  const add = (cardId: number, what: PackDo) => over.set(cardId, [...(over.get(cardId) ?? []), what]);
-  for (const t of box.saved) if (t.saved_at > readAt) add(t.cardId, t.do);
-  for (const t of box.queue) add(t.cardId, t.do);
-  return rows.map((r) => (over.get(r.card_id) ?? []).reduce<T>(applyDo, r));
+  const over = new Map<number, QueuedTick[]>();
+  const add = (t: QueuedTick) => over.set(t.cardId, [...(over.get(t.cardId) ?? []), t]);
+  for (const t of box.saved) if (t.saved_at > readAt) add(t);
+  for (const t of box.queue) add(t);
+  return rows.map((r) => (over.get(r.card_id) ?? []).reduce<T>((row, t) => applyDo(row, t.do, t.held), r));
 }
+
+/** One of several copies goes, and some are held: the question before it is marked. `one`: just one person has a hold. */
+export function whoTook(names: readonly string[], one: boolean, aside = 0): string {
+  const put = aside ? `you put ${aside === 1 ? "one" : aside} aside` : "";
+  if (!names.length) return `Y${put.slice(1)}. Which one went?`;
+  return one ? `${names[0]} has one on hold${put && `, and ${put}`}. Who took this one?` : `Promised to ${names.join(" and ")}, one copy each${put && `, and ${put}`}. If it was one of them, say so in your case or in the trade.`;
+}
+/** Something has to be asked before it is marked sold. */
+export const isHeld = (r: Pick<PackRow, "promised" | "aside">): boolean => r.promised.length > 0 || Boolean(r.aside);
 
 /** What a tap on a row says about its copies. Nothing for a card there is only one of. */
 export const copiesOf = (r: Pick<PackRow, "copies" | "went">): number | undefined => r.copies ?? (r.went ? 1 : undefined);
 
-export function applyDo<T extends PackRow>(row: T, what: PackDo): T {
+export function applyDo<T extends PackRow>(row: T, what: PackDo, held?: Held): T {
   switch (what) {
     case "floor": return { ...row, location: "on_floor", state: "packed", back: false };
     case "behind": return { ...row, location: "behind_case", state: "packed", back: false };
@@ -49,7 +59,7 @@ export function applyDo<T extends PackRow>(row: T, what: PackDo): T {
     case "sold":
     case "traded":
       // One of several. Which row it got (`last`) is known when the page is read again.
-      if ((row.copies ?? 1) > 1) return { ...row, copies: row.copies! - 1, went: { n: (row.went?.n ?? 0) + 1, last: 0 } };
+      if ((row.copies ?? 1) > 1) return { ...row, copies: row.copies! - 1, aside: held === "aside" ? (row.aside ?? 1) - 1 : row.aside, went: { n: (row.went?.n ?? 0) + 1, last: 0 } };
       return { ...row, status: what };
     case "unsold":
       if (row.went?.n && row.status !== "sold" && row.status !== "traded") return { ...row, copies: (row.copies ?? 1) + 1, went: row.went.n > 1 ? { n: row.went.n - 1, last: 0 } : undefined };

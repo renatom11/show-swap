@@ -8,6 +8,7 @@ import { leavingCase, leavingTables } from "./leaving";
 import { assertNoneLent } from "./lent-settle";
 import { leavingLine } from "./line";
 import { settleLoopsOf } from "./loop-settle";
+import { backInCase } from "./kept-sales";
 import { getShow } from "./shows";
 import { assertOwnLine, assertOwnProfile } from "./own-line";
 import { LEFT_MARK, offByOrganizer, tx } from "./util";
@@ -44,11 +45,15 @@ export function registerForShow(userId: number, showId: number, booth = "", blur
   if (!had && show.called_off) throw new ValidationError("The organizer has called this show off");
   assertOwnProfile(userId, showId, booth ?? "");
   assertOwnLine(userId, showId, booth ?? "", blurb ?? "");
-  db.prepare(
-    `INSERT INTO show_vendors (show_id, user_id, booth, blurb) VALUES (?, ?, ?, ?)
-     ON CONFLICT (show_id, user_id) DO UPDATE SET booth = excluded.booth, blurb = excluded.blurb`,
-  ).run(showId, userId, (booth ?? "").trim(), (blurb ?? "").trim());
-  return getRegistration(userId, showId)!;
+  return tx(() => {
+    db.prepare(
+      `INSERT INTO show_vendors (show_id, user_id, booth, blurb) VALUES (?, ?, ?, ?)
+       ON CONFLICT (show_id, user_id) DO UPDATE SET booth = excluded.booth, blurb = excluded.blurb`,
+    ).run(showId, userId, (booth ?? "").trim(), (blurb ?? "").trim());
+    const reg = getRegistration(userId, showId)!;
+    if (!had || had.removed_at) backInCase(userId, reg.id, showId);
+    return reg;
+  });
 }
 
 /** Vendor only (the registration must be yours). */

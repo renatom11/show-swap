@@ -8,7 +8,7 @@ import type { Card, CaseEntry, Show } from "@/lib/types";
 import { answerAsk, askersAt } from "./asks";
 import { DEMAND_COLUMNS, DEMAND_JOINS, MIN_PEOPLE, pullOf, sameCardKey, unmetDemand, type DemandCard, type Pull, type Wish } from "./demand";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
-import { HANDED } from "./handed";
+import { HANDED, MARKED_GONE } from "./handed";
 import { getShowMap } from "./maps";
 import { getCaseEntries, marketValues, type MarketValue } from "./market";
 import { comingTo, holdsAt } from "./set-room";
@@ -102,7 +102,7 @@ function stillMine(userId: number, nextId: number): HomeCard[] {
        FROM cards c ${DEMAND_JOINS}
        LEFT JOIN show_cards n ON n.card_id = c.id AND n.show_vendor_id = (SELECT id FROM show_vendors WHERE show_id = ? AND user_id = ?)
        WHERE c.owner_id = ? AND c.quantity > 0 AND (n.id IS NULL OR n.status IN ('available','reserved'))
-         AND NOT (c.quantity <= 1 AND EXISTS (SELECT 1 FROM show_cards g WHERE g.card_id = c.id AND g.status IN ('sold','traded')))
+         AND NOT (c.quantity <= 1 AND ${MARKED_GONE("c")})
          AND NOT ${HANDED("c")} ORDER BY c.id`,
     )
     .all(nextId, userId, userId) as HomeCard[];

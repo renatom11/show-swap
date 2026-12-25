@@ -11,7 +11,7 @@ import { addCardsToCase, getCase, setLocation, setStatus } from "./case";
 import { holdsIn, ownCards, ticksIn, type PackMark as Mark } from "./case-desk";
 import { cameFor } from "./took-in";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
-import { HANDED } from "./handed";
+import { HANDED, MARKED_GONE } from "./handed";
 import { lotTags } from "./lot-guard";
 import { caseValues, marketValues, type MarketValue } from "./market";
 import { rowKey } from "./notifications";
@@ -55,6 +55,8 @@ export interface PackItem extends PackCard {
   last_call: boolean;
   /** Several copies: how many are left, and those that went from here (./copies.ts). */
   copies?: number;
+  /** How many of them the vendor put aside by hand. */
+  aside?: number;
   went?: { n: number; last: number };
 }
 /** A card of yours that is not in the case, though people at this show are hunting it. */
@@ -142,8 +144,8 @@ function demandFor(e: CaseEntry, holds: readonly Hold[], visitors: readonly Brin
     promised.push(h.name);
     reasons.push(h.loop ? `Three-way trade: it goes to ${h.name}` : h.trade ? `Agreed trade with ${h.name}` : `Held for ${h.name}${said(h.eta)}`);
   }
-  const reservedByHand = e.status === "reserved" && !promised.length;
-  if (reservedByHand) reasons.push("You marked it on hold");
+  const aside = e.quantity > 1 ? e.held ?? 0 : 0, reservedByHand = aside > 0 || (e.status === "reserved" && !promised.length);
+  if (reservedByHand) reasons.push(aside ? `You put ${aside === 1 ? "one" : aside} aside` : "You marked it on hold");
   const coming = visitors.filter((v) => !seen.has(v.user_id));
   for (const v of coming) seen.add(v.user_id);
   coming.slice(0, 2).forEach((v) => {
@@ -205,7 +207,7 @@ export function packList(userId: number, showId: number, at?: Clock): PackList {
         ...fields(e), show_card_id: e.show_card_id, location: e.location, status: e.status, state, group: d.group,
         reasons: lots.has(e.show_card_id) ? [...d.reasons, `Goes together in the lot “${lots.get(e.show_card_id)!.name}”`] : d.reasons,
         promised: d.promised, askers: visitors.get(e.show_card_id)?.length ?? 0, waiting: d.waiting, back, open_trade: d.trade,
-        last_call: called.has(e.show_card_id), ...(e.quantity > 1 && { copies: e.quantity }), ...(went.has(e.id) && { went: went.get(e.id) }),
+        last_call: called.has(e.show_card_id), ...(e.quantity > 1 && { copies: e.quantity, ...(e.held && { aside: e.held }) }), ...(went.has(e.id) && { went: went.get(e.id) }),
       };
       return { item, d };
     });
@@ -248,7 +250,7 @@ function sellable(userId: number, cardIds: readonly number[]): Card[] {
       getDb()
         .prepare(
           `SELECT c.* FROM cards c WHERE c.owner_id = ? AND c.intent <> 'pc' AND c.id IN (${placeholders(part.length)})
-           AND NOT (c.quantity <= 1 AND EXISTS (SELECT 1 FROM show_cards sc WHERE sc.card_id = c.id AND sc.status IN ('sold','traded')))
+           AND NOT (c.quantity <= 1 AND ${MARKED_GONE("c")})
            AND NOT EXISTS (SELECT 1 FROM lent_cards l WHERE l.card_id = c.id AND l.state = 'in') AND NOT ${HANDED("c")}`,
         )
         .all(userId, ...part) as Card[],
@@ -287,8 +289,8 @@ export interface PackTick {
   ageMs: number;
   /** Several copies: how many the phone showed (./copies.ts). Then a tap is about one of them, and the next is about the next one. */
   n?: number;
-  /** Several copies, and the one that went is the one somebody had on hold. */
-  held?: boolean;
+  /** Several copies, and the one that went is the one somebody had on hold, or one the vendor had put aside. */
+  held?: boolean | "aside";
 }
 /** stale: somebody ticked it later on another device, and that stands. */
 export interface PackResult { cardId: number; outcome: "saved" | "stale" | "failed"; message: string }
@@ -379,7 +381,8 @@ function applyTick(userId: number, show: Show, showVendorId: number, tick: PackT
       break;
     case "sold":
     case "traded":
-      if (tick.held) {
+      if (tick.held === "aside") setStatus(userId, sc.id, tick.do, tapped, false, tick.n, true);
+      else if (tick.held) {
         const holds = db.prepare("SELECT id FROM reservations WHERE show_card_id = ? AND status = 'confirmed'").all(sc.id) as { id: number }[];
         if (holds.length !== 1) throw new ValidationError("That hold has changed. Say in your case who took the card");
         completeReservation(userId, holds[0].id, tick.do);

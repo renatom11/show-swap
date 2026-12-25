@@ -6,6 +6,7 @@ import type { Card, Show } from "@/lib/types";
 import { endBring } from "./bring";
 import { leavingCovers } from "./covers";
 import { settleEyes } from "./eyes-settle";
+import { keepSales } from "./kept-sales";
 import { leavingLots } from "./lot-settle";
 import { missingLeaves, rememberLetGo } from "./missing-settle";
 import { notify, rowKey } from "./notifications";
@@ -55,6 +56,7 @@ export function leavingCase(showCardIds: readonly number[], vendorToo = false): 
   if (!ids.length) return;
   freezeShowSizes(ids);
   rememberLetGo(ids);
+  keepSales(ids);
   leavingLots(ids, vendorToo); // first: it tells a group once, not once per card on hold
   tellHolders(ids, "out");
   endBring(ids, vendorToo);

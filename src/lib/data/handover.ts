@@ -15,7 +15,7 @@ import type { Card, CaseEntry, ShowCardStatus, Want } from "@/lib/types";
 import { getCaseEntry } from "./case";
 import { copyBack, lastCopy } from "./copies";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
-import { HANDED, isHandedOver } from "./handed";
+import { HANDED, MARKED_GONE, isHandedOver } from "./handed";
 import { notify, rowKey } from "./notifications";
 import { PRIVATE_OWNER, namedInPassports, returnPassport, sendPassport, type Move } from "./passport";
 import { lentAgain } from "./lent-settle";
@@ -524,7 +524,8 @@ function restore(h: HandoverRow, at: Clock): Card | null {
 function relist(card: Card): number {
   const entry = getDb().prepare("SELECT id FROM show_cards WHERE card_id = ? AND status IN ('sold','traded') ORDER BY updated_at DESC, id DESC LIMIT 1").get(card.id) as { id: number } | undefined;
   if (entry) applyShowCardStatus(entry.id, "available");
-  else if (card.copy_of) copyBack(null, card.id, card.copy_of);
+  else getDb().prepare("DELETE FROM sales_kept WHERE card_id = ?").run(card.id);
+  if (!entry && card.copy_of) copyBack(null, card.id, card.copy_of);
   return card.copy_of && !cardById(card.id) ? card.copy_of : card.id;
 }
 /** Who was at the table when it went, and can take it back there: the vendor, also when the card was somebody else's in their case. */
@@ -649,7 +650,7 @@ export function arrival(userId: number, cardId: number): Arrival {
       .prepare(
         `SELECT COALESCE(SUM(c.quantity), 0) AS n FROM cards c WHERE c.owner_id = ? AND c.id <> ? AND c.quantity > 0 AND NOT ${HANDED("c")}
            AND c.name = ? COLLATE NOCASE AND c.set_name = ? COLLATE NOCASE AND c.card_number = ? COLLATE NOCASE AND c.variant = ? COLLATE NOCASE
-           AND NOT (c.quantity <= 1 AND EXISTS (SELECT 1 FROM show_cards g WHERE g.card_id = c.id AND g.status IN ('sold','traded')))`,
+           AND NOT (c.quantity <= 1 AND ${MARKED_GONE("c")})`,
       )
       .get(userId, cardId, card.name, card.set_name, card.card_number, card.variant) as { n: number }
   ).n;

@@ -1,11 +1,13 @@
 // Server only (imports the data layer).
-import { getCaseEntry, listForVendor } from "@/lib/data";
+import { asideOf, getCaseEntry, listForVendor } from "@/lib/data";
 import type { CardHolds } from "./holdWords";
 
 export interface HoldTarget {
   show_card_id: number;
   card_id: number;
   quantity: number;
+  /** Put aside by hand. */
+  held?: number;
 }
 
 /**
@@ -16,9 +18,9 @@ export interface HoldTarget {
 export function holdsFor(userId: number, entries: readonly HoldTarget[]): Map<number, CardHolds> {
   const out = new Map<number, CardHolds>();
   const open = listForVendor(userId).filter((r) => r.status === "pending" || r.status === "confirmed");
-  if (!open.length) return out;
+  if (!open.length && !entries.some((e) => e.held)) return out;
   for (const e of entries) {
-    const h: CardHolds = { confirmed: 0, pending: 0, heldFor: "", elsewhere: 0, ...(e.quantity > 1 && { copies: e.quantity, holders: [] }) };
+    const h: CardHolds = { confirmed: 0, pending: 0, heldFor: "", elsewhere: 0, ...(e.quantity > 1 && { copies: e.quantity, aside: e.held ?? 0, holders: [] }) };
     for (const r of open) {
       if (r.show_card_id === e.show_card_id) {
         if (r.status === "confirmed") {
@@ -32,7 +34,7 @@ export function holdsFor(userId: number, entries: readonly HoldTarget[]): Map<nu
         h.elsewhere++;
       }
     }
-    if (h.confirmed || h.pending || h.elsewhere) out.set(e.show_card_id, h);
+    if (h.confirmed || h.pending || h.elsewhere || h.aside) out.set(e.show_card_id, h);
   }
   return out;
 }
@@ -43,7 +45,7 @@ export function holdsForIds(userId: number, showCardIds: readonly number[]): Car
   const targets: HoldTarget[] = [];
   for (const id of showCardIds) {
     const e = getCaseEntry(id);
-    if (e) targets.push({ show_card_id: e.show_card_id, card_id: e.id, quantity: e.lent ? 1 : e.quantity });
+    if (e) targets.push({ show_card_id: e.show_card_id, card_id: e.id, quantity: e.lent ? 1 : e.quantity, held: asideOf(e.show_card_id) });
   }
   return [...holdsFor(userId, targets).values()];
 }

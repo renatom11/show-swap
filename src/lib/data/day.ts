@@ -217,6 +217,7 @@ function setsOf(userId: number, show: Show, first: string, last: string, all: re
             COALESCE((SELECT MIN(h.sold_at) FROM handovers h WHERE h.card_id = c.id AND h.status = 'done' AND h.whole = 1),
                      (SELECT MIN(t.updated_at) FROM trade_cards tc JOIN trades t ON t.id = tc.trade_id WHERE tc.card_id = c.id AND t.status = 'completed' AND c.quantity <= 1),
                      (SELECT MIN(g.updated_at) FROM show_cards g WHERE g.card_id = c.id AND g.status IN ('sold','traded') AND c.quantity <= 1),
+                     (SELECT k.at FROM sales_kept k WHERE k.card_id = c.id AND c.quantity <= 1),
                      CASE WHEN c.quantity <= 0 THEN c.updated_at END) AS went_at
      FROM card_slots k JOIN cards c ON c.id = k.card_id WHERE c.owner_id = ? AND k.set_key IN (SELECT value FROM json_each(?)) ORDER BY c.id`,
   ).all(userId, JSON.stringify(chases.map((c) => c.set_key))) as (SlotCard & { went_at: string | null })[];

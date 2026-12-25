@@ -146,8 +146,12 @@ A complaint about the organizer never goes to them. When the days of a show chan
 - A list of a show's cards has what can be seen now first, then what is on hold, then what is not at the show, then what is gone (`inOrder` in `src/lib/data/sheets.ts`, `sortLikeCase` for the phone)
 - Whoever brings a file for a show puts all of it in the case with one button. "Pick which ones I bring" is the link below it
 - Several of the same card are "5 copies" in one row. Sold, Traded and a hold are for one copy; the row stays until the last one went (`src/lib/data/copies.ts`)
+- "On hold" on several copies puts one aside (`show_cards.held`), and so does a yes to somebody who asked. The row reads "8 copies, 1 on hold" to the vendor, and is on hold for others only when no copy is free. Visitors are never told that one of several is held
+- How many copies there are is the vendor's business: public pages say "More than one", unless "Show how many" is on in Booth details (`src/lib/data/copies-shown.ts`)
 - Hold requests that wait are the first line of "Needs you now", in one line that names who asked last (`caseTop.ts`)
 - "Sold 2" and "Traded 1" above the cards list exactly those by name. "Pack up" names them too, My cards says Sold or Traded, or "1 sold, 3 left" (`wentOf` in `src/lib/data/copies.ts`), and "Add cards" leaves out what is gone. All of it is read from the entries, so Undo needs nothing more
+- A sale outlives its row: when the vendor leaves, takes the card out or deletes the show, `sales_kept` says that it was sold (`src/lib/data/kept-sales.ts`). Whoever asks "was this sold?" uses `MARKED_GONE` in `src/lib/data/handed.ts`, not `show_cards` alone. Joining again brings the sold rows back
+- "Download today's list" (`/my-shows/<slug>/sold.csv`, `src/lib/data/sold-list.ts`): the vendor's own sales, copies and who marked them, and no price. `tableOf` and `skuOf` are the one place for a card's table and SKU
 - After "Traded" one optional line asks "What did you get?" (`src/lib/data/took-in.ts`). The answer is an ordinary card in the case and in My cards; `took_in` keeps only which card it came for, for "Clemente out, Koufax in". Undo asks if it goes too. Money is never asked
 - **Bring over my last case** is offered while a case is empty and an earlier one has cards that can come, each where it was (`src/lib/data/last-case.ts`)
 - "Add cards" stays open after adding. "Graded" and "Highest value first" are there from 31 cards in a collection on

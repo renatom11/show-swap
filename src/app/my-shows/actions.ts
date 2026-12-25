@@ -4,8 +4,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import {
-  assertBoothFree, setKidsLine, setPartial, LOCATIONS, SHOW_CARD_STATUSES, ValidationError, bulkUpdateCase, completeReservation, countMyCards, getList, getRegistration, getShow,
-  lastCase, leaveShow, listMyCardIds, offerSpareKey, registerForShow, removeManyFromCase, setLocation, setStatus, takeIn, tradeBack, updateRegistration,
+  assertBoothFree, setKidsLine, setPartial, setShowCopies, LOCATIONS, SHOW_CARD_STATUSES, ValidationError, bulkUpdateCase, completeReservation, countMyCards, getList, getRegistration, getShow,
+  lastCase, leaveShow, listMyCardIds, offerSpareKey, registerForShow, removeManyFromCase, setAside, setLocation, setStatus, takeIn, tradeBack, updateRegistration,
 } from "@/lib/data";
 import { plural } from "@/components/format";
 import { addUnlessMissing, noticeParam } from "../_lib/missing";
@@ -49,6 +49,7 @@ export async function updateBoothAction(showVendorId: number, _prev: FormState, 
     if (booth !== reg.booth) assertBoothFree(user.id, reg.show_id, booth);
     updateRegistration(user.id, reg.id, { booth, blurb: str(form.get("blurb"), 300) });
     setPartial(user.id, reg.id, form.get("partial") === "1");
+    setShowCopies(user.id, reg.id, form.get("show_copies") === "1");
     const kids = form.get("kids");
     if (kids !== null) setKidsLine(user.id, reg.id, kids === "own" ? str(form.get("kids_own"), 200) : String(kids).slice(0, 200));
   } catch (e) {
@@ -159,22 +160,23 @@ function unseenHolds(userId: number, ids: number[], status: ShowCardStatus | und
 
 /**
  * One tap on a card's location or status switch. `sure`: the vendor confirmed what happens to open reservations. Several copies: `saw` is how
- * many the phone showed, `hold` the hold whose copy goes, and `went` in the answer the row of the copy that went, for Undo.
+ * many the phone showed, `hold` the hold whose copy goes, or "aside" for one put aside by hand, `patch.aside` how many are to be put aside, and `went` in the answer the row of the copy that went, for Undo.
  */
-export async function setCardAction(showCardId: number, patch: { location?: string; status?: string }, sure = false, copies?: { saw: number; hold?: number }): Promise<ActionResult & { went?: number }> {
+export async function setCardAction(showCardId: number, patch: { location?: string; status?: string; aside?: number }, sure = false, copies?: { saw: number; hold?: number | "aside" }): Promise<ActionResult & { went?: number }> {
   const user = await getCurrentUser();
   if (!user) return SIGNED_OUT;
   let went: number | undefined;
   try {
-    const id = toId(showCardId) ?? 0, hold = toId(copies?.hold), saw = toId(copies?.saw);
+    const id = toId(showCardId) ?? 0, hold = copies?.hold === "aside" ? undefined : toId(copies?.hold), saw = toId(copies?.saw);
     const location = oneOf(patch?.location, LOCATIONS);
     const status = oneOf(patch?.status, SHOW_CARD_STATUSES);
-    if (!location && !status) throw new ValidationError("Nothing to change");
+    if (typeof patch?.aside === "number") setAside(user.id, id, patch.aside);
+    else if (!location && !status) throw new ValidationError("Nothing to change");
     const stop = unseenHolds(user.id, [id], status, sure === true);
     if (stop) return stop;
     if (location) setLocation(user.id, id, location);
     if (hold && (status === "sold" || status === "traded")) went = completeReservation(user.id, hold, status).show_card_id;
-    else if (status) went = setStatus(user.id, id, status, undefined, false, saw).id;
+    else if (status) went = setStatus(user.id, id, status, undefined, false, saw, copies?.hold === "aside").id;
   } catch (e) {
     // Another phone was first: this one shows how it is now.
     if (copies) refresh();

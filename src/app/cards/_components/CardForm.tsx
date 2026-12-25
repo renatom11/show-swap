@@ -3,7 +3,7 @@
 import { useActionState, useRef, useState, type ReactNode } from "react";
 import { Button, Input, Notice, Radio, Select, SubmitButton, Textarea } from "@/components/ui";
 import type { Card } from "@/lib/types";
-import { removeCard, saveCard, type CardFormState } from "../actions";
+import { notSoldAction, removeCard, saveCard, type CardFormState } from "../actions";
 import { INTENT_OPTIONS } from "../_lib/options";
 import type { TypedCard } from "@/lib/tables/line";
 
@@ -129,6 +129,17 @@ export function CardForm({ card, slab, fromCase, about, fill, fileNote }: CardFo
           </>
         ) : <>{details}{choices}{buttons}</>}
       </div>
+    </form>
+  );
+}
+
+/** Marked sold in a case that is not there any more. */
+export function NotSoldForm({ cardId, one }: { cardId: number; one: boolean }) {
+  const [state, action] = useActionState<CardFormState, FormData>(notSoldAction.bind(null, cardId), {});
+  return (
+    <form action={action}>
+      {state.error && <p className="font-bold text-danger-text" role="alert">{state.error}</p>}
+      Was that a mistake? <button type="submit" className="min-h-11 text-left font-bold underline decoration-2 underline-offset-4">{one ? "One was not sold after all" : "I still have it"}</button>
     </form>
   );
 }

@@ -7,14 +7,15 @@
 //    the public lists of a show leave it out (./sheets.ts): visitors see the line that is still there.
 //  - Putting it back on sale takes the row away again and the line counts one more, with what was written about the sale moved back to it.
 //    Was the last copy sold since, the one that comes back is a line of its own.
-//  - A hold is for one copy. The line is only "on hold" for others when every copy left is held.
+//  - A hold is for one copy, one somebody asked for as well as one the vendor put aside by hand (show_cards.held, only counted where there are
+//    several). The line is only "on hold" for others when every copy left is held.
 //  - The last copy, and every card there is only one of, is not touched by any of this: that is applyShowCardStatus in ./util.ts, as before.
 //  - A copy in somebody else's case (./lent.ts) is one card there, and is not split either.
 //  - An import does not know what was sold here. Its file goes on counting the copy until it says fewer: countedOut.
 import { getDb } from "@/lib/db";
 import type { ShowCardStatus } from "@/lib/types";
 import { ValidationError } from "./errors";
-import { WENT, isHandedOver, isSoldCopy, type LeftOut } from "./handed";
+import { MARKED_GONE, WENT, isHandedOver, isSoldCopy, type LeftOut } from "./handed";
 import { anyRinger, ringHold } from "./ring";
 import { indexCard, nowIso } from "./util";
 
@@ -25,9 +26,32 @@ type Ended = "completed" | "declined";
 const ABOUT = ["trade_cards", "loop_legs", "handovers", "handshake_cards", "lot_cards", "threads"];
 const WITH_CARD = ["trade_cards", "loop_legs", "handovers", "handshake_cards"];
 
-/** One of several goes. `hold`: the buyer's, which goes with it. Returns the entry of the copy that went. Run it inside a transaction. */
-export function sellCopy(entryId: number, card: { id: number; quantity: number }, status: "sold" | "traded", { hold, ended }: { hold?: number; ended: Ended }): number {
-  const db = getDb(), now = nowIso();
+/** How many copies of a line are held: by hand, and for people who asked. */
+const heldOf = (entryId: number) => getDb().prepare("SELECT held AS aside, (SELECT COUNT(*) FROM reservations r WHERE r.show_card_id = show_cards.id AND r.status = 'confirmed') AS asked FROM show_cards WHERE id = ?").get(entryId) as { aside: number; asked: number };
+
+/** How many copies the vendor put aside. Not part of a case entry read by itself, which visitors' pages get too. */
+export const asideOf = (entryId: number): number => heldOf(entryId)?.aside ?? 0;
+
+/** Several copies: this many are put aside by hand. Run it inside a transaction. */
+export function putAside(entryId: number, card: { id: number; quantity: number }, n: number): void {
+  const { asked } = heldOf(entryId), free = card.quantity - asked;
+  if (n > Math.max(0, free)) throw new ValidationError(card.quantity > 1 ? "Every copy is on hold already" : "It is on hold already");
+  getDb().prepare("UPDATE show_cards SET held = ?, status = ?, updated_at = ? WHERE id = ?").run(n, asked + n >= card.quantity ? "reserved" : "available", nowIso(), entryId);
+}
+/** One more, as long as there is one. */
+export function putOneAside(entryId: number, card: { id: number; quantity: number }): void {
+  const { aside, asked } = heldOf(entryId);
+  if (aside + asked < card.quantity) putAside(entryId, card, aside + 1);
+}
+
+/**
+ * One of several goes. `hold`: the buyer's, which goes with it. `aside`: it is one that was put aside by hand. When nobody says so and every
+ * copy is held, it is one of those too, before somebody who asked loses theirs. Returns the entry of the copy that went. Run it inside a transaction.
+ */
+export function sellCopy(entryId: number, card: { id: number; quantity: number }, status: "sold" | "traded", { hold, ended, aside, at }: { hold?: number; ended: Ended; aside?: boolean; at: string }): number {
+  const db = getDb(), now = nowIso(), held = heldOf(entryId);
+  if (aside && !held.aside) throw new ValidationError("No copy is put aside any more. Look at the card again");
+  const wasAside = held.aside > 0 && !hold && (aside || held.aside + held.asked >= card.quantity);
   const copy = Number(db.prepare(
     // No cert number: nobody said which of the slabs it was.
     `INSERT INTO cards (owner_id, name, category, set_name, card_number, year, variant, condition, grader, grade, quantity, market_cents, market_from, image_url, notes, intent, copy_of, market_from, created_at, updated_at)
@@ -38,15 +62,15 @@ export function sellCopy(entryId: number, card: { id: number; quantity: number }
   db.prepare("INSERT INTO card_price_checks (card_id, source, outcome, lookup_key, checked_at) SELECT ?, source, outcome, lookup_key, checked_at FROM card_price_checks WHERE card_id = ?").run(copy, card.id);
   db.prepare("UPDATE cards SET quantity = quantity - 1 WHERE id = ?").run(card.id);
   const gone = Number(db.prepare(
-    `INSERT INTO show_cards (show_vendor_id, card_id, location, status, updated_at, added_at, moved_at) SELECT show_vendor_id, ?, location, ?, ?, added_at, moved_at FROM show_cards WHERE id = ?`,
-  ).run(copy, status, now, entryId).lastInsertRowid);
+    `INSERT INTO show_cards (show_vendor_id, card_id, location, status, updated_at, added_at, moved_at, held, gone_at) SELECT show_vendor_id, ?, location, ?, ?, added_at, moved_at, ?, ? FROM show_cards WHERE id = ?`,
+  ).run(copy, status, now, Number(wasAside), at, entryId).lastInsertRowid);
   if (hold) {
     db.prepare("UPDATE reservations SET show_card_id = ? WHERE id = ?").run(gone, hold);
     for (const t of ["trade_cards", "loop_legs"]) db.prepare(`UPDATE ${t} SET show_card_id = ?, card_id = ? WHERE reservation_id = ?`).run(gone, copy, hold);
   }
   // Whoever has the case open on another phone sees that something happened to the line.
-  db.prepare("UPDATE show_cards SET updated_at = ? WHERE id = ?").run(now, entryId);
-  holdsFor(card.id, card.quantity, card.quantity - 1, entryId, ended);
+  db.prepare("UPDATE show_cards SET updated_at = ?, held = held - ? WHERE id = ?").run(now, Number(wasAside), entryId);
+  holdsFor(card.id, card.quantity, card.quantity - 1, ended);
   return gone;
 }
 
@@ -65,7 +89,7 @@ export function tookOne(cardId: number, toId: number, since: string, line: { id:
   if (line.reservation_id !== null) {
     db.prepare("UPDATE reservations SET status = 'completed', outcome = 'traded', show_card_id = ?, updated_at = ? WHERE id = ?").run(h.id, nowIso(), line.reservation_id);
     const { quantity } = db.prepare("SELECT quantity FROM cards WHERE id = ?").get(cardId) as { quantity: number };
-    holdsFor(cardId, quantity, quantity, line.show_card_id ?? 0);
+    holdsFor(cardId, quantity, quantity);
   }
   wentAs("trade_cards", line.id, h.id);
   return true;
@@ -77,7 +101,7 @@ export function tookOne(cardId: number, toId: number, since: string, line: { id:
  */
 export function copyBack(entryId: number | null, copyId: number, from: number): number | null {
   const db = getDb(), now = nowIso();
-  const line = db.prepare("SELECT quantity, (SELECT COUNT(*) FROM show_cards WHERE card_id = cards.id AND status IN ('sold','traded')) AS gone FROM cards WHERE id = ?").get(from) as { quantity: number; gone: number };
+  const line = db.prepare(`SELECT quantity, ${MARKED_GONE("cards")} AS gone FROM cards WHERE id = ?`).get(from) as { quantity: number; gone: number };
   if (isHandedOver(from) || (line.quantity <= 1 && line.gone)) {
     db.prepare("UPDATE cards SET quantity = 1, updated_at = ? WHERE id = ?").run(now, copyId);
     // One card more in the case, although no row came: what counts them ("show_cards+", src/lib/db/kept.ts) looks for this.
@@ -85,8 +109,9 @@ export function copyBack(entryId: number | null, copyId: number, from: number): 
     return null;
   }
   db.prepare("UPDATE cards SET quantity = quantity + 1, mine_at = ? WHERE id = ?").run(now, from);
-  let to: number | null = null;
+  let to: number | null = null, aside = 0;
   if (entryId !== null) {
+    aside = heldOf(entryId).aside;
     // Somebody took the line out of the case meanwhile: it is on show again.
     db.prepare(
       `INSERT OR IGNORE INTO show_cards (show_vendor_id, card_id, location, updated_at, added_at, moved_at) SELECT show_vendor_id, ?, location, ?, added_at, moved_at FROM show_cards WHERE id = ?`,
@@ -99,30 +124,34 @@ export function copyBack(entryId: number | null, copyId: number, from: number): 
   for (const t of WITH_CARD) db.prepare(`UPDATE OR IGNORE ${t} SET card_id = ? WHERE card_id = ?`).run(from, copyId);
   db.prepare("DELETE FROM cards WHERE id = ?").run(copyId);
   holdsFor(from, line.quantity, line.quantity + 1);
+  // It was put aside when it went.
+  if (to !== null && aside) putOneAside(to, { id: from, quantity: line.quantity + 1 });
   return to;
 }
 
 /**
- * There are more or fewer copies than there were: is every one of them held? Of a line that somebody put on hold by hand that stays so,
- * except in the case where a copy was just sold (`sold`). With `ended`, holds on more copies than there are end, the newest first.
+ * There are more or fewer copies than there were: is every one of them held? Holds on more copies than there are end: those by hand first, and
+ * with `ended` those of people who asked, the newest first. What was put aside by hand stays so whatever else comes and goes.
  */
-export function holdsFor(cardId: number, before: number, after: number, sold = 0, ended?: Ended): void {
+export function holdsFor(cardId: number, before: number, after: number, ended?: Ended): void {
   if (after < 1) return;
   const db = getDb(), now = nowIso();
   const lines = db.prepare(
-    `SELECT sc.id AS id, sc.status AS status, (SELECT COUNT(*) FROM reservations r WHERE r.show_card_id = sc.id AND r.status = 'confirmed') AS held
-     FROM show_cards sc WHERE sc.card_id = ? AND sc.lent = 0 AND sc.status IN ('available','reserved')`).all(cardId) as { id: number; status: ShowCardStatus; held: number }[];
+    `SELECT sc.id AS id, sc.status AS status, sc.held AS aside, (SELECT COUNT(*) FROM reservations r WHERE r.show_card_id = sc.id AND r.status = 'confirmed') AS asked
+     FROM show_cards sc WHERE sc.card_id = ? AND sc.lent = 0 AND sc.status IN ('available','reserved')`).all(cardId) as { id: number; status: ShowCardStatus; aside: number; asked: number }[];
   for (const l of lines) {
-    if (ended && l.held > after) {
-      const over = db.prepare("SELECT id, requester_id FROM reservations WHERE show_card_id = ? AND status = 'confirmed' ORDER BY updated_at DESC, id DESC LIMIT ?").all(l.id, l.held - after) as { id: number; requester_id: number }[];
+    if (ended && l.asked > after) {
+      const over = db.prepare("SELECT id, requester_id FROM reservations WHERE show_card_id = ? AND status = 'confirmed' ORDER BY updated_at DESC, id DESC LIMIT ?").all(l.id, l.asked - after) as { id: number; requester_id: number }[];
       for (const r of over) {
         // Whoever had it on hold is probably the buyer, unless somebody said who was.
         if (ended === "declined" && anyRinger()) ringHold(r.requester_id, r.id, true);
         db.prepare("UPDATE reservations SET status = ?, updated_at = ? WHERE id = ?").run(ended, now, r.id);
       }
     }
-    const as = l.held >= after ? "reserved" : l.id === sold || (l.held > 0 && l.held >= before) ? "available" : l.status;
-    if (as !== l.status) db.prepare("UPDATE show_cards SET status = ?, updated_at = ? WHERE id = ?").run(as, now, l.id);
+    // A single card that is on hold, and nobody asked: that was by hand.
+    const had = before > 1 ? l.aside : Number(l.status === "reserved" && !l.asked), aside = Math.min(had, Math.max(0, after - l.asked));
+    const as = l.asked + aside >= after ? "reserved" : "available";
+    if (as !== l.status || aside !== l.aside) db.prepare("UPDATE show_cards SET status = ?, held = ?, updated_at = ? WHERE id = ?").run(as, aside, now, l.id);
   }
 }
 
@@ -138,10 +167,12 @@ export function wentOf(userId: number, cardIds: readonly number[]): Map<number, 
   const db = getDb(), ids = JSON.stringify(cardIds), out = new Map<number, Went>();
   if (!cardIds.length) return out;
   const own = db.prepare(`SELECT c.id AS id, sc.status AS status, MAX(sc.updated_at) FROM json_each(?) j CROSS JOIN cards c ON c.id = j.value JOIN show_cards sc ON sc.card_id = c.id
-    WHERE c.owner_id = ? AND ${WENT("c", "sc")} GROUP BY c.id`).all(ids, userId) as { id: number; status: "sold" | "traded" }[];
+    WHERE c.owner_id = ? AND ${WENT("c", "sc")} GROUP BY c.id
+    UNION SELECT c.id, k.status, k.at FROM json_each(?) j CROSS JOIN cards c ON c.id = j.value JOIN sales_kept k ON k.card_id = c.id WHERE c.owner_id = ? AND c.quantity <= 1`).all(ids, userId, ids, userId) as { id: number; status: "sold" | "traded" }[];
   for (const r of own) out.set(r.id, { as: r.status, sold: Number(r.status === "sold"), traded: Number(r.status === "traded") });
-  const copies = db.prepare(`SELECT c.copy_of AS id, SUM(sc.status = 'sold') AS sold, SUM(sc.status = 'traded') AS traded FROM json_each(?) j CROSS JOIN cards c ON c.copy_of = j.value JOIN show_cards sc ON sc.card_id = c.id
-    WHERE c.owner_id = ? AND c.quantity < 1 AND sc.status IN ('sold','traded') GROUP BY c.copy_of`).all(ids, userId) as { id: number; sold: number; traded: number }[];
+  const copies = db.prepare(`SELECT id, SUM(status = 'sold') AS sold, SUM(status = 'traded') AS traded FROM (
+      SELECT c.copy_of AS id, sc.status AS status FROM json_each(?) j CROSS JOIN cards c ON c.copy_of = j.value JOIN show_cards sc ON sc.card_id = c.id WHERE c.owner_id = ? AND c.quantity < 1 AND sc.status IN ('sold','traded')
+      UNION ALL SELECT c.copy_of, k.status FROM json_each(?) j CROSS JOIN cards c ON c.copy_of = j.value JOIN sales_kept k ON k.card_id = c.id WHERE c.owner_id = ? AND c.quantity < 1) GROUP BY id`).all(ids, userId, ids, userId) as { id: number; sold: number; traded: number }[];
   for (const r of copies) { const o = out.get(r.id); out.set(r.id, { as: o?.as ?? null, sold: r.sold + (o?.sold ?? 0), traded: r.traded + (o?.traded ?? 0) }); }
   return out;
 }

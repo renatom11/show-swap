@@ -1077,8 +1077,8 @@ const PIECES: Piece[] = [
     key: "next-crowd", add: nextCrowd,
     // When cards went at the live show, or a look back at it would find nothing sold. Never past now.
     roll(live, _upcoming, days) {
-      getDb().prepare(
-        `UPDATE show_cards SET updated_at = min(${shift}updated_at, ?), ?) WHERE status IN ('sold','traded') AND show_vendor_id IN (SELECT id FROM show_vendors WHERE show_id = ?)`,
+      for (const c of ["updated_at", "gone_at"]) getDb().prepare(
+        `UPDATE show_cards SET ${c} = min(${shift}${c}, ?), ?) WHERE status IN ('sold','traded') AND ${c} <> '' AND show_vendor_id IN (SELECT id FROM show_vendors WHERE show_id = ?)`,
       ).run(`+${days} days`, new Date().toISOString(), live.id);
     },
   },

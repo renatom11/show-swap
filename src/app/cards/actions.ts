@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import {
   INTENTS, LOCATIONS, ValidationError, addCardsToList, bulkDeleteCards, bulkSetIntent, createCard,
-  cardIdsInCase, createList, deleteCard, getShow, listMyCards, noticesForCards, settleNotes, updateCard, whyNothingChecked, type CardInput,
+  cardIdsInCase, createList, deleteCard, getShow, listMyCards, notSold, noticesForCards, settleNotes, updateCard, whyNothingChecked, type CardInput,
 } from "@/lib/data";
 import type { Card } from "@/lib/types";
 import { refreshPrices } from "@/lib/pricing";
@@ -218,6 +218,20 @@ export async function saveCard(cardId: number | null, _prev: CardFormState, form
   const from = str(form.get("case"), 200);
   if (cardId !== null && /^[a-z0-9-]+$/.test(from)) redirect(`/my-shows/${from}#card-${card.id}`);
   redirect(cardId === null ? "/cards?saved=added" : "/cards?saved=updated");
+}
+
+/** It was marked sold in a case that is gone: the card counts again. */
+export async function notSoldAction(cardId: number, _prev: CardFormState, _form: FormData): Promise<CardFormState> {
+  void _form;
+  const user = await getCurrentUser();
+  if (!user) return { error: SIGNED_OUT.message };
+  try {
+    notSold(user.id, toId(cardId) ?? 0);
+  } catch (e) {
+    return { error: failure(e).message };
+  }
+  refresh();
+  return {};
 }
 
 export async function removeCard(cardId: number, _prev: CardFormState, _form: FormData): Promise<CardFormState> {

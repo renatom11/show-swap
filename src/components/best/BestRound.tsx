@@ -221,7 +221,7 @@ function NextStop({ stop, at, open, missed, onLater, known, slab }: { stop: Stop
                 <b>{[stop.copies.length > 1 && at(c), labelOf(c)].filter(Boolean).join(": ")}</b>
                 <StatusNow c={{ ...c, away: null }} />
                 {c.location === "behind_case" && <span>Behind the case: ask to see it.</span>}
-                {(c.quantity ?? 1) > 1 && <span>They have {c.quantity}: ask to go through them and check the best one.</span>}
+                {(c.quantity ?? 1) > 1 && <span>They have {c.more ? "more than one" : c.quantity}: ask to go through them and check the best one.</span>}
                 {c.lot && <span>Goes with {c.lot.size - 1} other {c.lot.size === 2 ? "card" : "cards"}.</span>}
               </p>
             )}

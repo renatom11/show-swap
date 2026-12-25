@@ -51,6 +51,9 @@ function setReservationStatus(id: number, status: ReservationStatus): void {
   getDb().prepare("UPDATE reservations SET status = ?, updated_at = ? WHERE id = ?").run(status, nowIso(), id);
 }
 
+/** SQL, for a row of show_cards: how many there are to hold, and how many are held, by hand too where there are several. */
+const COPIES = "(CASE WHEN lent > 0 THEN 1 ELSE (SELECT MAX(1, quantity) FROM cards WHERE id = card_id) END)";
+const HELD_NOW = `((SELECT COUNT(*) FROM reservations WHERE show_card_id = show_cards.id AND status = 'confirmed') + (CASE WHEN ${COPIES} > 1 THEN held ELSE 0 END))`;
 /**
  * Put a 'reserved' show card back to 'available' unless other confirmed reservations still hold every copy of it.
  * Call it only when a reservation that was itself confirmed ends: a pending request never held the card, so
@@ -60,8 +63,7 @@ function release(showCardId: number): void {
   const db = getDb();
   // Of several copies, the one let go of is free unless there were more to have.
   db.prepare(
-    `UPDATE show_cards SET status = 'available', updated_at = ? WHERE id = ? AND status = 'reserved'
-       AND (SELECT COUNT(*) FROM reservations WHERE show_card_id = show_cards.id AND status = 'confirmed') = (CASE WHEN lent > 0 THEN 1 ELSE (SELECT MAX(1, quantity) FROM cards WHERE id = card_id) END) - 1`,
+    `UPDATE show_cards SET status = 'available', updated_at = ? WHERE id = ? AND status = 'reserved' AND ${HELD_NOW} < ${COPIES}`,
   ).run(nowIso(), showCardId);
 }
 
@@ -128,9 +130,10 @@ export function confirmReservation(userId: number, reservationId: number): Reser
     }
     assertLoose([r.show_card_id], true);
     setReservationStatus(reservationId, "confirmed");
+    // Every copy put aside already: one of those is theirs now, and no copy is held twice.
     getDb().prepare(
-      `UPDATE show_cards SET updated_at = ?, status = CASE WHEN lent > 0 OR (SELECT quantity FROM cards WHERE id = card_id) <= 1
-         OR (SELECT COUNT(*) FROM reservations WHERE show_card_id = show_cards.id AND status = 'confirmed') >= (SELECT quantity FROM cards WHERE id = card_id) THEN 'reserved' ELSE status END WHERE id = ?`,
+      `UPDATE show_cards SET updated_at = ?, status = CASE WHEN ${HELD_NOW} >= ${COPIES} THEN 'reserved' ELSE status END,
+         held = CASE WHEN ${COPIES} > 1 THEN MIN(held, MAX(0, ${COPIES} - (SELECT COUNT(*) FROM reservations WHERE show_card_id = show_cards.id AND status = 'confirmed'))) ELSE held END WHERE id = ?`,
     ).run(nowIso(), r.show_card_id);
     settleLoops([r.card_id]);
     ringHold(r.requester_id, reservationId);

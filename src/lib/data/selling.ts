@@ -10,7 +10,7 @@
 import { breaksAt } from "./away";
 import { crowdOn } from "./crowd";
 import { ValidationError, NotFoundError } from "./errors";
-import { HANDED } from "./handed";
+import { HANDED, MARKED_GONE } from "./handed";
 import { doorsNow } from "./hours";
 import { leavingCollection } from "./leaving";
 import { settleLoopsOf } from "./loop-settle";
@@ -137,7 +137,7 @@ export function addToSell(userId: number, showId: number, cardIds: readonly numb
 }
 /** Every card they have marked for sale or trade. */
 export function sellableIds(userId: number): number[] {
-  return (getDb().prepare(`SELECT c.id FROM cards c WHERE c.owner_id = ? AND c.intent <> 'pc' AND c.quantity > 0 AND NOT ${HANDED("c")} AND NOT EXISTS (SELECT 1 FROM show_cards sc WHERE sc.card_id = c.id AND sc.status <> 'available') ORDER BY c.id`).all(userId) as { id: number }[]).map((r) => r.id);
+  return (getDb().prepare(`SELECT c.id FROM cards c WHERE c.owner_id = ? AND c.intent <> 'pc' AND c.quantity > 0 AND NOT ${HANDED("c")} AND NOT EXISTS (SELECT 1 FROM show_cards sc WHERE sc.card_id = c.id AND sc.status <> 'available') AND NOT (c.quantity <= 1 AND ${MARKED_GONE("c")}) ORDER BY c.id`).all(userId) as { id: number }[]).map((r) => r.id);
 }
 export type MySlabRow = Pick<Card, "id" | "name" | "set_name" | "year" | "variant" | "grader" | "grade" | "condition"> & { cert: string };
 /** Their own slabs with a number on the label, to scan one onto the list. */

@@ -13,7 +13,7 @@ const COLUMNS: [heading: string, value: (c: Card & { file_note: string }) => str
 ];
 
 /** A text that starts like a formula gets a ' in front, so that a spreadsheet app shows it and does not run it. The import takes it off again (clean). */
-function cell(value: string | number | null): string {
+export function csvCell(value: string | number | null): string {
   const s = String(value ?? "");
   const safe = typeof value === "string" && /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
   return /[",\r\n]|^\s|\s$/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
@@ -22,7 +22,7 @@ function cell(value: string | number | null): string {
 /** Only ever the person's own cards, all of them, by name. Cards they handed over belong to somebody else now. Works for a paused account. */
 export function cardsCsv(userId: number): string {
   const cards = getDb().prepare(`SELECT c.*, COALESCE((SELECT n.note FROM file_notes n WHERE n.card_id = c.id), '') AS file_note FROM cards c WHERE c.owner_id = ? AND NOT ${HANDED("c")} ORDER BY c.name COLLATE NOCASE, c.set_name COLLATE NOCASE, c.id`).all(userId) as (Card & { file_note: string })[];
-  const lines = [COLUMNS.map(([h]) => h), ...cards.map((c) => COLUMNS.map(([, value]) => cell(value(c))))].map((l) => l.join(","));
+  const lines = [COLUMNS.map(([h]) => h), ...cards.map((c) => COLUMNS.map(([, value]) => csvCell(value(c))))].map((l) => l.join(","));
   // The mark in front tells Excel that this is UTF-8.
   return `\uFEFF${lines.join("\r\n")}\r\n`;
 }

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { SoldList } from "../_components/SoldList";
 import Link from "@/components/Link";
 import { notFound } from "next/navigation";
 import { Across } from "@/components/across/Across";
@@ -14,7 +15,7 @@ import { Ring } from "@/components/ring/Ask";
 import { TableWatch } from "@/components/table/TableWatch";
 import { Button, EmptyState, Notice, Panel, SubmitButton, Textarea } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { cameFor, NO_AGAIN_DAYS, kidsHuntsPast, beforeDoors, caseDemand, caseLots, countMyCards, getCase, inviteFor, isPocketable, listBlocked, listVendors, lotTags, myHelp, offersOpen, caseValues, getRegistration, getShowBySlug, getShowMap, fromOrganizer, lastCase, myAway, myBoxes, tableLine, readMissing, sawMissing, canCover, coveredCards, notMine, isSoldCopy, offByOrganizer } from "@/lib/data";
+import { cameFor, NO_AGAIN_DAYS, kidsHuntsPast, beforeDoors, caseDemand, caseLots, countMyCards, getCase, inviteFor, isPocketable, listBlocked, listVendors, lotTags, myHelp, offersOpen, caseValues, getRegistration, getShowBySlug, getShowMap, fromOrganizer, lastCase, myAway, myBoxes, tableLine, readMissing, sawMissing, canCover, coveredCards, notMine, isSoldCopy, offByOrganizer, salesKept } from "@/lib/data";
 import { boothIndex, isNoBooth, matchBooths } from "@/lib/floormap";
 import { formatDateRange, showPhase } from "@/lib/format";
 import { offlineEnabled } from "@/lib/pocket/worker";
@@ -88,11 +89,12 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
   );
 
   if (!reg) {
-    const invite = inviteFor(user.id, show, readAt);
+    const invite = inviteFor(user.id, show, readAt), kept = salesKept(user.id, show.id);
     return (
       <div className="page-narrow">
         {heading}
         {first(sp.declined) && <Notice className="mb-4">You said no thanks, and that is that. The organizer can’t invite you again for {NO_AGAIN_DAYS} days.</Notice>}
+        {kept > 0 && <Notice className="mb-4">Before you left this show you marked {plural(kept, "card")} sold or traded. That stays so. <SoldList slug={show.slug} past /></Notice>}
         {invite && <Invitation showId={show.id} {...invite} />}
         {show.called_off && phase !== "past" ? (
           <EmptyState title="This show is called off" action={<Button href="/my-shows">See open shows</Button>}>Its organizer said so, and nobody can join it now.</EmptyState>
@@ -114,7 +116,7 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
   const boothLabels = getShowMap(show.id)?.booths.map((b) => b.label);
   const offMap = boothLabels !== undefined && !isNoBooth(reg.booth) && matchBooths(reg.booth, boothIndex(boothLabels)).length === 0;
   const inCase = getCase(reg.id);
-  const holds = holdsFor(user.id, inCase.map((e) => ({ show_card_id: e.show_card_id, card_id: e.id, quantity: e.lent ? 1 : e.quantity })));
+  const holds = holdsFor(user.id, inCase.map((e) => ({ show_card_id: e.show_card_id, card_id: e.id, quantity: e.lent ? 1 : e.quantity, held: e.held })));
   const lots = phase === "past" ? [] : caseLots(reg.id);
   const lotOf = lotTags(lots.length ? inCase.map((e) => e.show_card_id) : []);
   const values = caseValues(reg.id, inCase.map((e) => ({ card_id: e.id })));
@@ -232,6 +234,12 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
               <input type="checkbox" name="partial" value="1" defaultChecked={Boolean(reg.partial)} key={`p-${reg.partial}`} className="size-6 shrink-0 accent-primary" />
               <span className="leading-snug">There is more at my table than this case lists</span>
             </label>
+            {(reg.show_copies === 1 || entries.some((e) => e.quantity > 1)) && (
+              <label className="flex min-h-11 items-center gap-3">
+                <input type="checkbox" name="show_copies" value="1" defaultChecked={reg.show_copies === 1} key={`c-${reg.show_copies}`} className="size-6 shrink-0 accent-primary" />
+                <span className="leading-snug">Show how many copies I have <span className="block text-sm text-muted">Without it, visitors read “More than one”.</span></span>
+              </label>
+            )}
             <Textarea label="What you are bringing" name="blurb" defaultValue={reg.blurb} key={`t-${reg.blurb}`} optional maxLength={300} rows={2} hint="One or two lines people see next to your name." />
             {phase !== "past" && <KidsField said={reg.kids ?? ""} hunts={kidsHuntsPast(user.id, reg.id)} />}
             <SubmitButton variant="secondary" pendingLabel="Saving…">Save booth details</SubmitButton>
@@ -244,7 +252,7 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
             <summary className="font-bold text-danger-text">I have no table at this show any more</summary>
             <ActionForm action={leaveShowAction.bind(null, show.id)} className="mt-3 space-y-3">
               <p>
-                Leaving takes down your case for {show.name}{entries.length > 0 ? ` (${plural(entries.length, "card")})` : ""} and drops any holds people have on those cards. Your collection and lists are not touched.
+                Leaving takes down your case for {show.name}{entries.length > 0 ? ` (${plural(entries.length, "card")})` : ""} and drops any holds people have on those cards. Your collection and lists are not touched.{entries.some((e) => e.status === "sold" || e.status === "traded") && " What you marked sold or traded stays so."}
               </p>
               <SubmitButton variant="danger" pendingLabel="Leaving…">Yes, leave the show</SubmitButton>
             </ActionForm>

@@ -12,6 +12,8 @@ export interface CardHolds {
   elsewhere: number;
   /** Several copies: how many there are, and who has one on hold. A hold is for one copy (src/lib/data/copies.ts). */
   copies?: number;
+  /** And how many the vendor put aside by hand. Nobody is told when one of those goes. */
+  aside?: number;
   holders?: { id: number; name: string }[];
 }
 export const NO_HOLDS: CardHolds = { confirmed: 0, pending: 0, heldFor: "", elsewhere: 0 };
@@ -31,8 +33,8 @@ function total(holds: readonly CardHolds[]): CardHolds {
 /** Of several copies only the holds change that no copy is left for. */
 function touched(h: CardHolds, change: ShowCardStatus): CardHolds {
   if (!h.copies || h.copies < 2) return h;
-  if (h.confirmed < h.copies) return NO_HOLDS;
-  return change === "available" ? h : { ...NO_HOLDS, confirmed: 1 };
+  if (h.confirmed + (h.aside ?? 0) < h.copies) return NO_HOLDS;
+  return change === "available" ? h : h.aside ? NO_HOLDS : { ...NO_HOLDS, confirmed: 1 };
 }
 function holdsPhrase(t: CardHolds): string {
   return t.heldFor ? `${t.heldFor}’s hold` : count(t.confirmed, "hold");
@@ -60,10 +62,12 @@ export function holdEffect(holds: readonly CardHolds[], change: ShowCardStatus |
   return parts.length ? `${parts.join(" and ")}.` : "";
 }
 
-/** Short label for a card row: "Held for Casey", "2 requests waiting". */
+/** Short label for a card row: "Held for Casey", "1 on hold", "2 requests waiting". */
 export function holdLabels(h: CardHolds): { held: string; waiting: string } {
+  const aside = h.copies ? h.aside ?? 0 : 0, all = h.confirmed + aside, one = h.heldFor && h.confirmed === 1 ? ` for ${h.heldFor}` : "";
+  const several = !all ? "" : `${all >= h.copies! ? "All" : all} on hold${one && (aside ? `, one${one}` : one)}`;
   return {
-    held: h.confirmed && h.copies && h.confirmed < h.copies ? `${h.confirmed} on hold${h.heldFor && h.confirmed === 1 ? ` for ${h.heldFor}` : ""}` : h.confirmed ? (h.heldFor && h.confirmed === 1 ? `Held for ${h.heldFor}` : count(h.confirmed, "hold")) : "",
+    held: h.copies ? several : h.confirmed ? (one ? `Held${one}` : count(h.confirmed, "hold")) : "",
     waiting: h.pending ? `${count(h.pending, "request")} waiting` : "",
   };
 }

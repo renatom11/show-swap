@@ -159,16 +159,120 @@ describe("a hold is for one copy", () => {
     D.completeReservation(vendor.id, hold(fan), "available");
     expect([status(), left()]).toEqual(["available", 2]);
   });
-  it("put on hold by hand it stays so while others come and go; fewer copies can all be held", () => {
+  it("put aside by hand it stays so while others come and go; fewer copies can all be held", () => {
     D.setStatus(vendor.id, line, "reserved");
     D.declineReservation(vendor.id, hold(fan));
+    expect([status(), aside()]).toEqual(["available", 1]);
+    D.updateCard(vendor.id, card.id, { quantity: 1 });
     expect(status()).toBe("reserved");
-    D.setStatus(vendor.id, line, "available");
+    D.updateCard(vendor.id, card.id, { quantity: 3 });
+    expect([status(), aside()]).toEqual(["available", 1]);
+    D.setAside(vendor.id, line, 0);
     hold(fan);
     D.updateCard(vendor.id, card.id, { quantity: 1 });
     expect(status()).toBe("reserved");
     D.updateCard(vendor.id, card.id, { quantity: 3 });
     expect(status()).toBe("available");
+  });
+});
+
+const aside = () => entries().find((e) => e.show_card_id === line)!.held;
+/** What the vendor's row says: how many copies, and how many of them are on hold. */
+const reads = () => { const e = entries().find((x) => x.show_card_id === line)!; return [e.quantity, e.held! + holds()]; };
+const holds = () => (getDb().prepare("SELECT COUNT(*) AS n FROM reservations WHERE show_card_id = ? AND status = 'confirmed'").get(line) as { n: number }).n;
+/** What a customer finds in the search. */
+const seen = () => D.searchShow(show.id, { q: "haliburton" }).map((e) => e.status);
+
+describe("eight copies, and some are on hold", () => {
+  const byHand = () => void D.setAside(vendor.id, line, aside()! + 1);
+  const byAsking = () => void hold(makeUser(`Asker ${Math.random()}`));
+  beforeEach(() => { D.updateCard(vendor.id, card.id, { quantity: 8 }); });
+  for (const [how, put] of [["from the button", [byHand]], ["from a request", [byAsking]], ["both", [byHand, byAsking]]] as const) {
+    it(`one, one sold to somebody else, all, and only the held one left: ${how}`, () => {
+      put[0]();
+      expect([reads(), status(), seen()]).toEqual([[8, 1], "available", ["available"]]);
+      const went = D.setStatus(vendor.id, line, "sold");
+      expect([reads(), status(), seen()]).toEqual([[7, 1], "available", ["available"]]);
+      // Undo brings the copy back, and the hold is as it was.
+      D.setStatus(vendor.id, went.id, "available");
+      expect([reads(), status()]).toEqual([[8, 1], "available"]);
+      for (let i = 1; i < 8; i++) put[i % put.length]();
+      expect([reads(), status(), seen()]).toEqual([[8, 8], "reserved", ["reserved"]]);
+      expect(() => D.setAside(vendor.id, line, aside()! + 1)).toThrow(/on hold already/);
+    });
+    it(`seven sold, and the held one is left: ${how}`, () => {
+      put[0]();
+      for (let i = 0; i < 7; i++) D.setStatus(vendor.id, line, "sold");
+      expect([reads()[0], status(), seen()]).toEqual([1, "reserved", ["reserved"]]);
+    });
+  }
+  it("the held one goes, and Undo puts it aside again", () => {
+    D.setAside(vendor.id, line, 2);
+    const went = D.setStatus(vendor.id, line, "sold", undefined, false, 8, true);
+    expect(reads()).toEqual([7, 1]);
+    D.setStatus(vendor.id, went.id, "available");
+    expect(reads()).toEqual([8, 2]);
+  });
+  it("packing up and the scanner: the one put aside or another one, and both say how many are", () => {
+    D.setAside(vendor.id, line, 2);
+    const tap = (clock: number, held?: "aside") => D.applyPackTicks(vendor.id, show.id, [{ cardId: card.id, do: "sold", device: "phone", clock, ageMs: 0, n: left(), held }])[0].outcome;
+    expect(D.packList(vendor.id, show.id).items[0]).toMatchObject({ copies: 8, aside: 2, reasons: ["You put 2 aside"] });
+    expect([tap(1), reads(), tap(2, "aside"), reads()]).toEqual(["saved", [7, 2], "saved", [6, 1]]);
+    expect(D.packList(vendor.id, show.id).items[0]).toMatchObject({ copies: 6, aside: 1 });
+  });
+  it("across the table: a free copy goes first, and what is held for somebody else stays", () => {
+    D.createWant(fan.id, { query: D.getCard(card.id)!.name });
+    const list = D.showTable(fan.id, reg, { booth: [line], bag: [] });
+    D.setAside(vendor.id, line, 7);
+    const r = hold(other);
+    expect(() => D.sellAtTable(vendor.id, list, line)).toThrow("someone else");
+    expect(() => D.holdAtTable(vendor.id, list, line)).toThrow("someone else");
+    D.cancelReservation(other.id, r);
+    D.setAside(vendor.id, line, 2);
+    D.holdAtTable(vendor.id, list, line);
+    expect(reads()).toEqual([8, 3]);
+    D.sellAtTable(vendor.id, list, line);
+    expect(reads()).toEqual([7, 2]);
+  });
+  it("across the table: when the vendor put all of them aside, theirs to sell, as with a single card", () => {
+    D.createWant(fan.id, { query: D.getCard(card.id)!.name });
+    const list = D.showTable(fan.id, reg, { booth: [line], bag: [] });
+    D.setAside(vendor.id, line, 8);
+    D.holdAtTable(vendor.id, list, line);
+    expect([reads(), aside()]).toEqual([[8, 8], 7]);
+    D.sellAtTable(vendor.id, list, line);
+    expect([reads(), status()]).toEqual([[7, 7], "reserved"]);
+  });
+  it("there are never more on hold than there are: a yes when all are put aside, and fewer copies in My cards", () => {
+    D.setAside(vendor.id, line, 8);
+    const r = hold(fan);
+    expect([reads(), aside(), status()]).toEqual([[8, 8], 7, "reserved"]);
+    D.cancelReservation(fan.id, r);
+    expect([reads(), status()]).toEqual([[8, 7], "available"]);
+    D.updateCard(vendor.id, card.id, { quantity: 3 });
+    expect([reads(), status()]).toEqual([[3, 3], "reserved"]);
+  });
+  it("a visitor's own pages do not carry how many are put aside", () => {
+    D.setAside(vendor.id, line, 2);
+    D.addToWalk(fan.id, line);
+    expect(D.getCaseEntry(line)).not.toHaveProperty("held");
+    expect(JSON.stringify(D.getWalk(fan.id, show.id))).not.toMatch(/"held"/);
+    expect(D.asideOf(line)).toBe(2);
+  });
+  it("one put aside is let go, and the others stay", () => {
+    D.setAside(vendor.id, line, 2); byAsking();
+    D.setAside(vendor.id, line, 1);
+    expect(reads()).toEqual([8, 2]);
+    expect(() => D.setAside(other.id, line, 0)).toThrow();
+  });
+  it("a card there is one of is on hold or not, as ever", () => {
+    D.updateCard(vendor.id, card.id, { quantity: 1 });
+    D.setStatus(vendor.id, line, "reserved");
+    expect(status()).toBe("reserved");
+    expect(() => D.setAside(vendor.id, line, 1)).toThrow(/only one copy/);
+    D.setStatus(vendor.id, line, "sold");
+    D.setStatus(vendor.id, line, "available");
+    expect([status(), left()]).toEqual(["available", 1]);
   });
 });
 
