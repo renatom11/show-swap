@@ -1,9 +1,10 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import type { FormState } from "@/app/cards/_lib/options";
 import { errorMessage, formText, parseId } from "@/app/reservations/_lib/forms";
 import { requireUser } from "@/lib/auth";
-import { NotAllowedError, once, putInNote, sendMessage } from "@/lib/data";
+import { NotAllowedError, needsNoAnswer, once, putInNote, sendMessage } from "@/lib/data";
 import { tapId } from "@/lib/tap";
 
 export interface SendState {
@@ -26,6 +27,18 @@ export async function sendReply(_prev: SendState, formData: FormData): Promise<S
   }
   revalidatePath("/", "layout");
   return { sent: true };
+}
+
+/** "No answer needed": it leaves "Needs you now", and the page of whoever helps at the table. */
+export async function noAnswerAction(threadId: number): Promise<FormState> {
+  const user = await requireUser("/inbox");
+  try {
+    needsNoAnswer(user.id, parseId(String(threadId)) ?? 0);
+  } catch (err) {
+    return { error: errorMessage(err) };
+  }
+  revalidatePath("/", "layout");
+  return { said: "Nobody waits for an answer here any more." };
 }
 
 /** The vendor's own answer about a raw card goes into the note buyers see, or out of it. */

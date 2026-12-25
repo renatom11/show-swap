@@ -5,7 +5,7 @@ import { SayLink } from "@/components/say/Say";
 import { Ring } from "@/components/ring/Ask";
 import Link from "@/components/Link";
 import { Button, Notice, Panel } from "@/components/ui";
-import { copiesLeft, getMyOpenReservation, getReservation, getShowHours, listForVendor, minuteAt, noNoteTo, type listThreads, type ReservationView } from "@/lib/data";
+import { copiesLeft, getMyOpenReservation, getReservation, getShowHours, listBlocked, listForVendor, myOpenReports, minuteAt, noNoteTo, type listThreads, type ReservationView } from "@/lib/data";
 import { NOT_TODAY } from "@/lib/away";
 import { cardTable } from "@/lib/booths";
 import { showPhase, showToday } from "@/lib/format";
@@ -181,6 +181,8 @@ export function CardActions({ entry, show, user, ended = null, askedAbove = fals
 
 function OwnerActions({ entry, show, user }: { entry: CaseEntry; show: Show; user: User }) {
   const reservations = listForVendor(user.id, { showId: show.id }).filter((r) => r.show_card_id === entry.show_card_id);
+  const reported = myOpenReports(user.id, "hold_note"), blocked = new Set(listBlocked(user.id).map((b) => b.id));
+  const people = reservations.map((r) => ({ reported: reported.has(r.id), blocked: blocked.delete(r.requester_id) }));
   return (
     <section className="space-y-4">
       <Panel title={entry.lent ? "This card is in your case" : "This is your card"}>
@@ -190,8 +192,8 @@ function OwnerActions({ entry, show, user }: { entry: CaseEntry; show: Show; use
       <h2 className="type-title text-xl">Holds on this card</h2>
       {reservations.length === 0 && <p className="text-muted">Nobody has asked to see it yet.</p>}
       <ul className="space-y-3">
-        {reservations.map((r) => (
-          <li key={r.id}><ReservationCard reservation={r} side="vendor" heldFor={otherHolder(reservations, r)} hideCard /></li>
+        {reservations.map((r, i) => (
+          <li key={r.id}><ReservationCard person={people[i]} reservation={r} side="vendor" heldFor={otherHolder(reservations, r)} hideCard /></li>
         ))}
       </ul>
     </section>

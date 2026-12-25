@@ -1,4 +1,4 @@
-import { getDb, kept } from "@/lib/db";
+import { getDb, kept, keptHere } from "@/lib/db";
 import { cardTitle } from "@/lib/format";
 import type { Message, Thread } from "@/lib/types";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
@@ -28,6 +28,8 @@ export type ThreadSummary = Thread & {
   card_name: string | null;
   /** cardTitle() of the card, e.g. "1999 Base Set Charizard #4/102 Holo PSA 9". */
   card_title: string | null;
+  /** Of a card without a grade, as its own vendor needs it to find the right one of many, with its table and everything they wrote as their booth. */
+  card_condition: string; at_table: string | null; card_booth: string | null;
   last_body: string | null;
   last_at: string | null;
   last_sender_id: number | null;
@@ -48,12 +50,14 @@ const SUMMARY_SELECT = `
          (SELECT w.booth FROM show_vendors w WHERE w.show_id = t.show_id AND w.user_id = o.id AND w.removed_at = '') AS other_booth, s.slug AS show_slug, s.name AS show_name,
          c.id AS card_id, c.name AS card_name, c.set_name AS c_set_name, c.card_number AS c_card_number, c.year AS c_year,
          c.variant AS c_variant, c.grader AS c_grader, c.grade AS c_grade,
+         iif(COALESCE(c.grader, '') = '', COALESCE(c.condition, ''), '') AS card_condition, sc.at_table, own.booth AS card_booth,
          lm.body AS last_body, lm.created_at AS last_at, lm.sender_id AS last_sender_id,
          (SELECT COUNT(*) FROM messages m WHERE m.thread_id = t.id AND m.sender_id <> @me AND m.read_at IS NULL) AS unread
   FROM threads t
   JOIN users o ON o.id = CASE WHEN t.starter_id = @me THEN t.vendor_id ELSE t.starter_id END
   LEFT JOIN shows s ON s.id = t.show_id
   LEFT JOIN show_cards sc ON sc.id = t.show_card_id
+  LEFT JOIN show_vendors own ON own.id = sc.show_vendor_id
   LEFT JOIN cards c ON c.id = sc.card_id
   LEFT JOIN messages lm ON lm.id = (SELECT MAX(m2.id) FROM messages m2 WHERE m2.thread_id = t.id)`;
 
@@ -197,14 +201,37 @@ export function unreadCount(userId: number): number {
   )[0].n;
 }
 
-/** Who wrote to a vendor about their table at a show and was not read yet, the last one first. Steps of a trade are told as trades. Reads nothing while no message is unread. */
-export function unreadAtTable(userId: number, showId: number): { thread_id: number; who_id: number; who: string; card: string }[] {
+/**
+ * SQL, for a row t of threads: its vendor has not said a word since the last question. A step of a trade is no question and no answer. The first
+ * half stands as it is in the index threads_asks, so that only what is open is read. The one rule for the vendor and whoever helps them.
+ */
+export const OPEN_QUESTION = `t.asks IS NOT 0 AND (t.asks > 0 OR
+  (SELECT m.sender_id FROM messages m WHERE m.thread_id = t.id AND NOT EXISTS (SELECT 1 FROM trade_messages x WHERE x.message_id = m.id) ORDER BY m.id DESC LIMIT 1) = t.starter_id)`;
+
+/** Vendor only: "No answer needed". The next message is a question again. */
+export function needsNoAnswer(userId: number, threadId: number): void {
+  if (participantThread(userId, threadId).vendor_id !== userId) throw new NotAllowedError("Only the vendor can say that");
+  getDb().prepare("UPDATE threads SET asks = 0 WHERE id = ?").run(threadId);
+}
+
+export interface Wrote { thread_id: number; who_id: number; who: string; card: string; /** They have read it, and not answered. */ read: boolean }
+/** Who waits for a vendor's answer about their table at a show, the last one first: read or not. What was sold since needs none. Steps of a trade are told as trades. */
+export function unansweredAtTable(userId: number, showId: number): Wrote[] {
+  const open = keptHere<Omit<Wrote, "read">>(
+    `SELECT t.id AS thread_id, u.id AS who_id, u.name AS who, COALESCE(c.name, '') AS card FROM threads t JOIN users u ON u.id = t.starter_id
+     LEFT JOIN show_cards sc ON sc.id = t.show_card_id LEFT JOIN cards c ON c.id = sc.card_id
+     WHERE t.vendor_id = ? AND t.show_id = ? AND ${OPEN_QUESTION} AND COALESCE(sc.status, 'available') IN ('available','reserved') ORDER BY t.updated_at DESC, t.id DESC`, userId, showId,
+  ), fresh = unreadAtTable(userId, showId), unread = new Set(fresh.map((r) => r.thread_id)), closed = open.length ? closedTo(userId) : null;
+  return [...fresh, ...open.filter((r) => !unread.has(r.thread_id) && !closed!.has(r.who_id)).map((r) => ({ ...r, who: nameAt(showId, r.who_id, r.who), read: true }))];
+}
+/** Those that were not read yet. Reads nothing while no message is unread. */
+export function unreadAtTable(userId: number, showId: number): Wrote[] {
   if (!unreadCount(userId)) return [];
   const closed = closedTo(userId);
-  return kept<{ thread_id: number; who_id: number; who: string; card: string }>(
+  return kept<Omit<Wrote, "read">>(
     `SELECT t.id AS thread_id, u.id AS who_id, u.name AS who, COALESCE(c.name, '') AS card FROM threads t JOIN users u ON u.id = t.starter_id
      LEFT JOIN show_cards sc ON sc.id = t.show_card_id LEFT JOIN cards c ON c.id = sc.card_id
      WHERE t.vendor_id = ? AND t.show_id = ? AND EXISTS (SELECT 1 FROM messages m WHERE m.thread_id = t.id AND m.sender_id = t.starter_id AND m.read_at IS NULL
        AND NOT EXISTS (SELECT 1 FROM trade_messages s WHERE s.message_id = m.id)) ORDER BY t.updated_at DESC, t.id DESC`, userId, showId,
-  ).filter((r) => !closed.has(r.who_id)).map((r) => ({ ...r, who: nameAt(showId, r.who_id, r.who) }));
+  ).filter((r) => !closed.has(r.who_id)).map((r) => ({ ...r, who: nameAt(showId, r.who_id, r.who), read: false }));
 }

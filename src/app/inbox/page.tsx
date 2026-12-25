@@ -5,12 +5,14 @@ import { cx } from "@/components/cx";
 import { Ring } from "@/components/ring/Ask";
 import { Button, EmptyState, PageHeader, Panel } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { getShow, listThreads, offersOpen, tradesWaitingCount, type ThreadSummary } from "@/lib/data";
+import { getShow, listThreads, offersOpen, shopMarksOf, tradesWaitingCount, type ThreadSummary } from "@/lib/data";
 import { PendingRequestsBanner } from "@/app/reservations/_components/PendingRequestsBanner";
 import { TradesButton } from "@/app/trades/_components/TradesButton";
 import { AutoRefresh } from "./_components/AutoRefresh";
 import { RunsShow } from "./_components/RunsShow";
 import { NotWho } from "@/components/NotWho";
+import { whichOfMine } from "@/lib/booths";
+import { showPhase } from "@/lib/format";
 import { notWho } from "@/lib/look-alike";
 import { timeAgo } from "./_lib/time";
 
@@ -21,6 +23,10 @@ export default async function InboxPage() {
   // A conversation starts with its first message. One that was only opened is not worth a line.
   const threads = listThreads(user.id).filter((t) => t.last_at !== null);
   const fresh = threads.find((t) => t.unread > 0 && t.show_id !== null), at = fresh ? getShow(fresh.show_id!) : null;
+  const mine = threads.filter((t) => t.i_am_vendor), marks = shopMarksOf(user.id, mine.flatMap((t) => t.card_id ?? []));
+  // Read is not answered. Only as long as the show is not over.
+  const open = mine.filter((t) => !t.unread && t.show_id !== null && (t.asks ?? (t.last_sender_id === t.starter_id ? 1 : 0)) > 0), on = new Set([...new Set(open.map((t) => t.show_id!))].filter((id) => { const s = getShow(id); return s && showPhase(s) !== "past"; }));
+  const late = new Set(open.filter((t) => on.has(t.show_id!)).map((t) => t.id));
   return (
     <div className="page">
       <PageHeader title="Inbox" actions={<><TradesButton waiting={tradesWaitingCount(user.id)} /><Button href="/reservations" variant="secondary" size="sm">Holds</Button></>} />
@@ -33,7 +39,7 @@ export default async function InboxPage() {
       ) : (
         <Panel padded={false}>
           <ul className="divide-y divide-line">
-            {threads.map((t) => <li key={t.id}><ThreadRow thread={t} me={user.id} /></li>)}
+            {threads.map((t) => <li key={t.id}><ThreadRow thread={t} me={user.id} late={late.has(t.id)} which={t.i_am_vendor && t.card_id !== null ? [t.card_condition, whichOfMine(t.card_booth ?? "", t.at_table ?? "", marks.get(t.card_id))].filter(Boolean).join(" · ") : ""} /></li>)}
           </ul>
         </Panel>
       )}
@@ -42,7 +48,7 @@ export default async function InboxPage() {
   );
 }
 
-function ThreadRow({ thread: t, me }: { thread: ThreadSummary; me: number }) {
+function ThreadRow({ thread: t, me, which, late }: { thread: ThreadSummary; me: number; /** Of a card of their own: which one. */ which: string; /** They have read it, and not answered. */ late: boolean }) {
   const unread = t.unread > 0;
   const not = t.runs_show ? "" : notWho(t.other_name, t.other_booth, t.show_name), about = t.card_title && (t.i_am_vendor ? `Your ${t.card_title}` : t.card_title);
   return (
@@ -56,9 +62,11 @@ function ThreadRow({ thread: t, me }: { thread: ThreadSummary; me: number }) {
       <span className="flex min-w-0 flex-wrap items-baseline gap-x-2"><span className="type-title truncate text-lg">{t.other_name}</span>{t.runs_show === 1 ? <RunsShow /> : not ? <NotWho text={not} /> : t.i_am_vendor && t.show_id !== null && <span className="text-sm text-muted">{senderTag(t.other_booth)}</span>}</span>
       <time dateTime={t.last_at!} className="text-sm text-muted">{timeAgo(t.last_at!)}</time>
       <span className="col-span-2 col-start-2 truncate text-sm text-muted">{[about, t.show_name].filter(Boolean).join(" · ") || "General"}</span>
+      {which && <span className="col-span-2 col-start-2 text-sm font-semibold wrap-anywhere">{which}</span>}
       <span className={cx("col-start-2 mt-1 truncate", unread ? "font-bold" : "text-muted")}>
         {t.last_sender_id === me && "You: "}{t.last_body}
       </span>
+      {late && <span className="col-span-2 col-start-2 mt-1 text-sm font-bold">Not answered yet</span>}
       {unread && (
         <span className="type-number min-w-6 justify-self-end rounded-full bg-danger px-1.5 text-center text-sm leading-6 text-on-danger">
           {t.unread}<span className="sr-only"> unread</span>

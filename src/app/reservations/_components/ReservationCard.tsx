@@ -5,13 +5,14 @@ import { CardFace } from "@/components/CardFace";
 import { cx } from "@/components/cx";
 import { PlaceText } from "@/components/boxes/PlaceText";
 import { cardGradeLine, cardSetLine } from "@/components/format";
+import { BlockPerson, Report } from "@/components/Report";
 import { senderTag } from "@/components/sender";
 import { NotWho } from "@/components/NotWho";
 import { notWho } from "@/lib/look-alike";
 import { MarketValue, type MarketValueData } from "@/components/MarketValue";
 import type { BadgeTone } from "@/components/ui";
 import { AddDealCard } from "@/components/passport/AddDealCard";
-import { tablesOf } from "@/lib/booths";
+import { whichOfMine } from "@/lib/booths";
 import type { Place } from "@/lib/boxes/types";
 import type { DealCard, ReservationView } from "@/lib/data";
 import { isGone, isOpen, reservationState, type Side } from "../_lib/state";
@@ -67,14 +68,15 @@ export interface ReservationCardProps {
   place?: Place;
   /** The card itself, for the person who took it home. */
   deals?: readonly DealCard[];
+  /** Vendor only: to report what they wrote and to block them. */
+  person?: { reported: boolean; /** Said on one card of theirs. */ blocked: boolean; /** Several of one person have it once, below them all. */ above?: boolean };
 }
 /** One reservation: a colored band with its state, what it is about, and what you can do next. */
-export function ReservationCard({ reservation: r, value, side, heldFor, hideCard, sku, kept, place, deals = [] }: ReservationCardProps) {
+export function ReservationCard({ reservation: r, value, side, heldFor, hideCard, sku, kept, place, deals = [], person }: ReservationCardProps) {
   const state = reservationState(r, side);
   const open = isOpen(r), not = side === "vendor" && !r.requester_runs && notWho(r.requester_name, r.requester_booth, r.show_name);
   const other = side === "vendor" ? r.requester_name : r.vendor_name;
-  // Which of a dozen lines of this card it is: what the vendor reads on the card itself, and where to reach for it.
-  const own = side === "vendor" ? [sku, r.at_table ? `Table ${r.at_table}` : tablesOf(r.booth).length > 0 && "Table not said", (r.at_table || tablesOf(r.booth).length > 0) && kept].filter(Boolean).join(" · ") : "";
+  const own = side === "vendor" ? whichOfMine(r.booth, r.at_table, { sku, place: kept }) : "";
   const details = [cardGradeLine(r), cardSetLine(r)].filter(Boolean).join(" · ");
   return (
     <article className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-line bg-surface">
@@ -121,8 +123,19 @@ export function ReservationCard({ reservation: r, value, side, heldFor, hideCard
           <ReservationActions reservationId={r.id} {...opsFor(r, side, deals.some((d) => d.card_id !== null))} />
           <MessageButton reservationId={r.id} label={`Message ${other}`} />
         </div>
+        {side === "vendor" && person && <Person r={r} {...person} />}
       </div>
     </article>
+  );
+}
+
+function Person({ r, reported, blocked, above }: { r: ReservationView } & NonNullable<ReservationCardProps["person"]>) {
+  const words = Boolean(r.note || r.eta) && (isOpen(r) || r.status === "declined" || reported), block = blocked || isOpen(r) && !above;
+  return (words || block) && (
+    <div className="-my-2 flex flex-wrap items-start gap-x-6">
+      {words && <Report kind="hold_note" id={r.id} label={r.note ? "Report the note" : "Report what they wrote"} reported={reported} />}
+      {block && <BlockPerson id={r.requester_id} name={r.requester_name} blocked={blocked} className="wrap-anywhere" />}
+    </div>
   );
 }
 

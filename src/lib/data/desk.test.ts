@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getDb } from "@/lib/db";
 import type { User } from "@/lib/types";
 import {
-  acceptTrade, addCardsToCase, claimDesk, countWaiting, createCard, createShow, createUser, decide, getCaseEntry, getDesk, getDeskPhoto, getMyCard, getOrCreateThread, getShowBySlug, getStories,
+  acceptTrade, addCardsToCase, claimDesk, countWaiting, createCard, createShow, createUser, decide, getCaseEntry, getDesk, getDeskPhoto, getMyCard, getOrCreateThread, getReservation, getShowBySlug, getStories,
   getThread, getUser, getVendor, isOwner, leaveShow, listMyShows, listNotifications, listShows, listVendors, myOpenReports, pauseOf, pausePerson, proposeTrade, registerForShow, report,
   requestReservation, getRegistration, saveImport, searchAllShows, searchShow, sendMessage, setStory, todayIso, undoDecision, unpausePerson, updateCard, updateProfile,
   MAX_REPORTS_DAY, type ReportKind,
@@ -178,6 +178,21 @@ describe("deciding", () => {
     acceptTrade(vendor.id, t.id); // the trade itself goes on
     undoDecision(owner.id, "message", id);
     expect(note()).toBe("You crook");
+  });
+  it("takes the words off a hold and leaves the hold, for the vendor who was asked only", () => {
+    const hold = requestReservation(fan.id, entryOf(carded("Umbreon")), "Are you there alone?", "around noon");
+    const bare = requestReservation(fan.id, entryOf(carded("Eevee")));
+    expect(() => report(makeUser("Other").id, "hold_note", hold.id)).toThrow(/not here/);
+    expect(() => report(fan.id, "hold_note", hold.id)).toThrow(/not here/);
+    expect(() => report(vendor.id, "hold_note", bare.id)).toThrow(/not here/);
+    report(vendor.id, "hold_note", hold.id, "creepy");
+    expect(myOpenReports(vendor.id, "hold_note")).toEqual(new Set([hold.id]));
+    expect(getDesk(owner.id).waiting).toMatchObject([{ kind: "hold_note", about: { name: "Casey" }, shown: { text: "around noon\nAre you there alone?", where: "Sent with a request to hold Umbreon, Hall" } }]);
+    decide(owner.id, "hold_note", hold.id, "removed");
+    expect(getReservation(hold.id)).toMatchObject({ note: "", eta: "", status: "pending" });
+    expect(alerts(fan)).toEqual(["What you wrote with a hold was taken down by the people who run ShowSwap."]);
+    undoDecision(owner.id, "hold_note", hold.id);
+    expect(getReservation(hold.id)).toMatchObject({ note: "Are you there alone?", eta: "around noon" });
   });
   it("takes a photo off every card of theirs, and an import does not bring it back", () => {
     const url = "https://tcgplayer.com/bad.jpg";

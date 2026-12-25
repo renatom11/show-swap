@@ -10,14 +10,17 @@ import { CardFace } from "@/components/CardFace";
 import { cx } from "@/components/cx";
 import { senderTag } from "@/components/sender";
 import { MarketValue } from "@/components/MarketValue";
+import { InView } from "@/components/OpensInView";
 import { BlockPerson, Report } from "@/components/Report";
-import { Badge, Button } from "@/components/ui";
+import { Badge, Button, SubmitButton } from "@/components/ui";
 import { getCurrentUser, requireUser } from "@/lib/auth";
 import {
   answersForNote, dealCards, hasBlocked, isGoneAccount, myOpenReports, pauseOf, REMOVED_MESSAGE, whyApart,
-  canProposeIn, getCaseEntry, getRegistration, getThread, listForRequester, listForVendor, MAX_MESSAGE_LENGTH, NotAllowedError, NotFoundError,
+  canProposeIn, getCaseEntry, getRegistration, getShow, getThread, shopMarksOf, listForRequester, listForVendor, MAX_MESSAGE_LENGTH, NotAllowedError, NotFoundError,
   threadTrades, unreadCount, type ThreadSummary, marketValues, ownValues,
 } from "@/lib/data";
+import { whichOfMine } from "@/lib/booths";
+import { showPhase } from "@/lib/format";
 import { conditionAsk } from "@/lib/condition-ask";
 import type { Message } from "@/lib/types";
 import { TradeCard } from "@/app/trades/_components/TradeCard";
@@ -27,6 +30,8 @@ import { RunsShow } from "../_components/RunsShow";
 import { NotWho } from "@/components/NotWho";
 import { notWho } from "@/lib/look-alike";
 import { timeAgo } from "../_lib/time";
+import { ActionForm } from "@/app/cards/_components/ActionForm";
+import { noAnswerAction } from "./actions";
 import { NoteLine } from "./_components/NoteLine";
 import { Composer } from "./_components/Composer";
 import { ScrollToLatest } from "./_components/ScrollToLatest";
@@ -73,6 +78,8 @@ export default async function ThreadPage({ params, searchParams }: PageProps<"/i
   // "Ask about corners…" on a raw card: the question is in the field every time, also in a conversation that has messages.
   const start = query.ask === "condition" && entry && !entry.grader && !thread.i_am_vendor ? conditionAsk(entry.name) : undefined;
   const notes = thread.i_am_vendor ? answersForNote(user.id, entry, messages.filter((m) => !steps[m.id])) : undefined;
+  const at = thread.i_am_vendor && thread.show_id !== null && !closed && (!entry || entry.status === "available" || entry.status === "reserved") ? getShow(thread.show_id) : null;
+  const waits = at !== null && showPhase(at) !== "past" && thread.asks !== 0 && messages.findLast((m) => !steps[m.id])?.sender_id === otherId;
   const deals = dealCards(user.id).filter((d) => d.kind === "trade");
   const tradeValues = ownValues(Object.values(steps).flatMap(({ trade }) => [...trade.give, ...trade.get]).flatMap((c) => c.card_id ?? []));
 
@@ -111,12 +118,18 @@ export default async function ThreadPage({ params, searchParams }: PageProps<"/i
             return <Bubble key={m.id} message={m} mine={mine} reported={reported} otherName={thread.other_name} endsRun={next?.sender_id !== m.sender_id || !!steps[next.id]} note={notes?.get(m.id)} />;
           })}
         </ol>
+        {waits && (
+          <ActionForm action={noAnswerAction.bind(null, thread.id)} className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+            <p className="font-bold">Not answered yet.</p>
+            <SubmitButton variant="secondary" size="sm" pendingLabel="One moment…">No answer needed</SubmitButton>
+          </ActionForm>
+        )}
         {left ? null : more ? (
-          <section aria-label="Report or block" className="mb-4 rounded-xl border border-line bg-surface p-4">
+          <InView label="Report or block" className="mb-4 rounded-xl border border-line bg-surface p-4">
             <p className="text-sm">To report something {thread.other_name} wrote, use “Report” under that message. Only that one message is shown to the people who run ShowSwap.</p>
             <BlockPerson id={otherId} name={thread.other_name} blocked={hasBlocked(user.id, otherId)} className="mt-2" />
             <Link href={`/inbox/${thread.id}`} className="flex min-h-11 w-fit items-center text-sm font-bold underline underline-offset-4">Close this</Link>
-          </section>
+          </InView>
         ) : (
           <Link href={`/inbox/${thread.id}?more`} className="flex min-h-11 w-fit items-center text-sm text-muted underline underline-offset-4">Report or block</Link>
         )}
@@ -154,12 +167,15 @@ function Context({ thread, me }: { thread: ThreadSummary; me: number }) {
     const r = reservations.find((x) => x.show_card_id === entry.show_card_id && x.requester_id === thread.starter_id);
     const state = r && reservationState(r, thread.i_am_vendor ? "vendor" : "requester");
     const gone = entry.status !== "available";
+    // The customer reads none of this.
+    const which = thread.i_am_vendor ? [thread.card_condition, whichOfMine(thread.card_booth ?? "", thread.at_table ?? "", shopMarksOf(me, [entry.id]).get(entry.id))].filter(Boolean).join(" · ") : "";
     return (
       <>
         <Link href={`/shows/${thread.show_slug}/cards/${entry.show_card_id}`} className="-mx-2 flex items-center gap-3 rounded-lg px-2 py-1.5 hover:bg-sunken @max-[17rem]:flex-wrap">
           <span className="w-10 shrink-0"><CardFace card={entry} compact /></span>
           <span className="min-w-0 flex-1 @max-[17rem]:order-last @max-[17rem]:basis-full">
             <span className="line-clamp-2 leading-snug font-bold @max-[17rem]:line-clamp-none @max-[17rem]:wrap-anywhere">{thread.card_title}</span>
+            {which && <span className="block text-sm font-semibold wrap-anywhere">{which}</span>}
             <span className="block truncate text-sm text-muted @max-[17rem]:whitespace-normal">{thread.show_name}</span>
             <span className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1">
               <BoothTag card booth={entry.booth} />

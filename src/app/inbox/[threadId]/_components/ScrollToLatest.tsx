@@ -36,6 +36,6 @@ export function ScrollToLatest({ lastId, lastIsMine }: { lastId: number; lastIsM
     opened.current = true;
   }, [lastId, lastIsMine]);
 
-  // Clears the composer, and on a phone the tab bar under it.
-  return <div ref={end} className="h-px scroll-mb-56 md:scroll-mb-36 @max-[17rem]:scroll-mt-(--header-h) @max-[17rem]:scroll-mb-(--tabs-h)" />;
+  // The page's own scroll padding (globals.css) clears the composer and the tab bar already: with more, a short conversation went out of sight.
+  return <div ref={end} className="h-px scroll-mb-2 @max-[17rem]:scroll-mt-(--header-h) @max-[17rem]:scroll-mb-(--tabs-h)" />;
 }

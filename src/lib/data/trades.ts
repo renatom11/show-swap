@@ -578,7 +578,7 @@ function setStatus(tradeId: number, status: TradeStatus): void {
 
 /** Every step is a message from whoever took it, so unread counts, previews and live refresh work as for any message. */
 function say(userId: number, trade: Pick<TradeRow, "id" | "thread_id">, event: string, body: string): void {
-  const m = postMessage(userId, trade.thread_id, body);
+  const m = postMessage(userId, trade.thread_id, body, true);
   getDb().prepare("INSERT INTO trade_messages (message_id, trade_id, event) VALUES (?, ?, ?)").run(m.id, trade.id, event);
 }
 

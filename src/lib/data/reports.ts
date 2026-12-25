@@ -23,8 +23,8 @@ import { takeOut, type PersonRow } from "./trade-night-seat";
 import { chunks, offByOrganizer, placeholders, tx } from "./util";
 import { getVendor } from "./vendors";
 
-/** What can be reported. The id is the row's own: an answer, a request, a message, a show_vendor, a card (twice), a show, a missing notice, somebody at a trade night, a day_shares, a case_photos. */
-export const REPORT_KINDS = ["eyes_answer", "eyes_question", "message", "vendor", "photo", "story", "show", "missing", "night_person", "day", "case_photo"] as const;
+/** What can be reported. The id is the row's own: an answer, a request, a message, a hold (what the person who asked wrote with it), a show_vendor, a card (twice), a show, a missing notice, somebody at a trade night, a day_shares, a case_photos. */
+export const REPORT_KINDS = ["eyes_answer", "eyes_question", "message", "hold_note", "vendor", "photo", "story", "show", "missing", "night_person", "day", "case_photo"] as const;
 export type ReportKind = (typeof REPORT_KINDS)[number];
 
 export const MAX_REPORT_WORDS = 300;
@@ -93,6 +93,15 @@ function find(userId: number, kind: ReportKind, id: number): Target {
     if (!m) throw gone();
     const about = [m.card, m.show_name].filter(Boolean).join(", ");
     return { about: m.sender_id, shown: { title: "A message", where: about ? `In a conversation about ${about}` : "In a conversation", text: m.note || m.body } };
+  }
+  if (kind === "hold_note") {
+    // Only the vendor who was asked, and only what was written with that one request.
+    const r = row<{ about: number; note: string; eta: string; card: string; show_name: string }>(
+      `SELECT r.requester_id AS about, r.note, r.eta, c.name AS card, s.name AS show_name FROM reservations r JOIN show_cards sc ON sc.id = r.show_card_id JOIN cards c ON c.id = sc.card_id
+       JOIN show_vendors sv ON sv.id = sc.show_vendor_id JOIN shows s ON s.id = sv.show_id WHERE r.id = ? AND sv.user_id = ?`, id, userId);
+    const text = [r?.eta, r?.note].filter(Boolean).join("\n");
+    if (!r || !text) throw gone();
+    return { about: r.about, shown: { title: "Words with a hold", where: `Sent with a request to hold ${r.card}, ${r.show_name}`, text } };
   }
   if (kind === "vendor") {
     const v = getVendor(id);
@@ -211,6 +220,7 @@ const WHAT: Record<ReportKind, (s: Shown) => string> = {
   eyes_answer: (s) => `Your answer about ${s.title}`,
   eyes_question: (s) => `Your question about ${s.title}`,
   message: () => "A message you sent",
+  hold_note: () => "What you wrote with a hold",
   vendor: (s) => `${s.where.replace(/^Case and profile/, "Your case")}, with what your profile says about you,`,
   photo: (s) => `The photo of ${s.title}`,
   story: (s) => `The story of ${s.title}`,
@@ -243,6 +253,11 @@ export function takeDown(kind: ReportKind, id: number, about: number, shown: Sho
     keep({ body: m.body, trade: trade?.id, note: trade?.note });
     db.prepare("UPDATE messages SET body = ? WHERE id = ?").run(REMOVED_MESSAGE, id);
     if (trade?.note) db.prepare("UPDATE trades SET note = '' WHERE id = ?").run(trade.id);
+  } else if (kind === "hold_note") {
+    const r = row<{ note: string; eta: string }>("SELECT note, eta FROM reservations WHERE id = ?", id);
+    if (!r) return false;
+    keep({ note: r.note, eta: r.eta });
+    db.prepare("UPDATE reservations SET note = '', eta = '' WHERE id = ?").run(id);
   } else if (kind === "photo") {
     // This address, on every card of theirs and in their trades: the same picture must not stand one card further on.
     const url = shown.photo ?? "";
@@ -311,7 +326,7 @@ export function putBack(kind: ReportKind, id: number, about: number, shown: Show
   const db = getDb();
   const down = row<{ original: string }>("SELECT original FROM taken_down WHERE kind = ? AND target_id = ?", kind, id);
   db.prepare("DELETE FROM taken_down WHERE kind = ? AND target_id = ?").run(kind, id);
-  const o = JSON.parse(down?.original ?? "{}") as { ended?: string; body?: string; trade?: number; note?: string; url?: string; cards?: number[]; story?: string; bio?: string; channel?: string; boxes?: string; off?: string };
+  const o = JSON.parse(down?.original ?? "{}") as { ended?: string; body?: string; trade?: number; note?: string; eta?: string; url?: string; cards?: number[]; story?: string; bio?: string; channel?: string; boxes?: string; off?: string };
   let back = down !== undefined;
   if (kind === "eyes_answer") db.prepare("UPDATE eyes_answers SET hidden_by = NULL WHERE id = ?").run(id);
   if (kind === "eyes_question") {
@@ -329,6 +344,7 @@ export function putBack(kind: ReportKind, id: number, about: number, shown: Show
     db.prepare("UPDATE messages SET body = ? WHERE id = ? AND body = ?").run(o.body!, id, REMOVED_MESSAGE);
     if (o.trade && o.note) db.prepare("UPDATE trades SET note = ? WHERE id = ? AND note = ''").run(o.note, o.trade);
   }
+  if (down && kind === "hold_note") db.prepare("UPDATE reservations SET note = ?, eta = ? WHERE id = ? AND note = '' AND eta = ''").run(o.note ?? "", o.eta ?? "", id);
   if (down && kind === "photo") {
     for (const ids of chunks(o.cards ?? [])) db.prepare(`UPDATE cards SET image_url = ? WHERE image_url = '' AND id IN (${placeholders(ids.length)})`).run(o.url!, ...ids);
   }

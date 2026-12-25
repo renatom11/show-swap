@@ -77,10 +77,11 @@ export const MIGRATIONS: { table: string; column: string; ddl: string }[] = [
   { table: "reservations", column: "not_me", ddl: "ALTER TABLE reservations ADD COLUMN not_me TEXT NOT NULL DEFAULT ''" },
   { table: "users", column: "channel", ddl: "ALTER TABLE users ADD COLUMN channel TEXT NOT NULL DEFAULT ''" },
   { table: "lent_cards", column: "no_at", ddl: "ALTER TABLE lent_cards ADD COLUMN no_at TEXT NOT NULL DEFAULT ''" },
+  { table: "threads", column: "asks", ddl: "ALTER TABLE threads ADD COLUMN asks INTEGER" },
 ];
 
 /** Indexes on columns that an older database only gets above, so they cannot be in SCHEMA. */
-export const AFTER_MIGRATIONS = "CREATE INDEX IF NOT EXISTS cards_copies ON cards(copy_of) WHERE copy_of IS NOT NULL";
+export const AFTER_MIGRATIONS = "CREATE INDEX IF NOT EXISTS cards_copies ON cards(copy_of) WHERE copy_of IS NOT NULL; CREATE INDEX IF NOT EXISTS threads_asks ON threads(vendor_id) WHERE asks IS NOT 0";
 
 function migrate(db: Db): void {
   for (const m of MIGRATIONS) {
@@ -93,7 +94,8 @@ function migrate(db: Db): void {
       if (!/duplicate column name/i.test(String((err as Error)?.message))) throw err;
     }
   }
-  db.exec(AFTER_MIGRATIONS);
+  // On Cloudflare one statement goes at a time.
+  for (const sql of AFTER_MIGRATIONS.split("; ")) db.exec(sql);
 }
 
 /** Give cards saved before the card_search table existed their search text. Normally finds nothing to do. */
