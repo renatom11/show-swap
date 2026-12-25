@@ -20,6 +20,7 @@ import { normalizeKeyPart } from "@/lib/importers/normalize";
 import type { ImportedCard } from "@/lib/importers/types";
 import type { CardSource, Intent } from "@/lib/types";
 import { normCert } from "@/lib/scan/cert";
+import { soldCopies } from "./copies";
 import { HANDED, handedKeys } from "./handed";
 
 export interface OwnedRow extends SearchableCard {
@@ -202,16 +203,17 @@ function certRows(owned: ReadonlyMap<string, OwnedRow>, cards: readonly Entry[])
 }
 
 /**
- * Slabs that were saved as one entry, "2 copies", of which one was handed over: nothing says which. They stay the one entry they were
- * until the file has caught up. Anything else would bring the slab back that somebody else has now.
+ * Slabs that were saved as one entry, "2 copies", of which one was sold or handed over: nothing says which. They stay the one entry they were
+ * until the file has caught up. Anything else would bring the slab back that is gone.
  */
 export function asBefore(userId: number, source: CardSource, cards: readonly ImportedCard[]): ImportedCard[] {
-  const keys = cards.some((c) => c.bare_key) ? handedKeys(userId, source) : new Set<string>();
-  if (!keys.size) return [...cards];
+  if (!cards.some((c) => c.bare_key)) return [...cards];
+  const keys = handedKeys(userId, source), sold = soldCopies(userId);
+  if (!keys.size && !sold.size) return [...cards];
   const owned = rowsByKey(userId, source), at = new Map<string, ImportedCard>();
   return cards.flatMap((c) => {
-    const key = c.bare_key ?? c.dedupe_key, row = keys.has(key) ? owned.get(key) : undefined;
-    if (!row || row.cert_number) return [c];
+    const key = c.bare_key ?? c.dedupe_key, row = owned.get(key);
+    if (!row || row.cert_number || !(keys.has(key) || sold.has(row.id))) return [c];
     const have = at.get(key);
     if (have) { have.quantity += c.quantity; return []; }
     const one = { ...c, dedupe_key: key, cert_number: "", bare_key: undefined };

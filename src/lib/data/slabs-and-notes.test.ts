@@ -102,17 +102,33 @@ describe("two slabs that were saved as one entry", () => {
     for (let i = 0; i < 3; i++) await post(save, you, none + A);
     expect(shelf(you.id)).toEqual(["Luka Doncic RC|45880177|1", "Luka Doncic RC||1"]);
   });
-  it("a sold entry stays sold and does not come back", async () => {
+  it("of which one was sold stay one entry until the file has caught up, and the sold one does not come back", async () => {
     const me = makeUser(), id = old(me), show = createShow(me.id, { name: "S", starts_on: "2099-01-01", ends_on: "2099-01-02" });
     registerForShow(me.id, show.id, "1");
     addCardsToCase(me.id, show.id, [id]);
     const entry = getCase(getRegistration(me.id, show.id)!.id)[0].show_card_id;
     setStatus(me.id, entry, "sold");
-    await post(save, me, A + B);
-    await post(save, me, A + B);
-    expect(shelf(me.id)).toHaveLength(2);
-    expect(getDb().prepare("SELECT status FROM show_cards WHERE id = ?").get(entry)).toEqual({ status: "sold" });
+    const inCase = () => getDb().prepare("SELECT status, COUNT(*) AS n FROM show_cards GROUP BY status ORDER BY status").all();
+    for (let i = 0; i < 2; i++) {
+      expect(await post(preview, me, A + B)).toMatchObject({ count: 1, newCount: 0 });
+      expect(await post(save, me, A + B)).toMatchObject({ created: 0 });
+      expect(shelf(me.id)).toEqual(["Luka Doncic RC||1"]);
+      expect(inCase()).toEqual([{ status: "available", n: 1 }, { status: "sold", n: 1 }]);
+    }
     expect(getMyCard(me.id, id) as object).toMatchObject({ mine_at: "" }); // counting fewer here does not say "I have it again"
+    for (let i = 0; i < 2; i++) await post(save, me, B); // the app has been told
+    expect(shelf(me.id)).toEqual(["Luka Doncic RC|45880178|1"]);
+    expect(inCase()).toEqual([{ status: "available", n: 1 }, { status: "sold", n: 1 }]);
+  });
+  it("and both sold stay sold", async () => {
+    const me = makeUser(), id = old(me), show = createShow(me.id, { name: "S", starts_on: "2099-01-01", ends_on: "2099-01-02" });
+    registerForShow(me.id, show.id, "1");
+    addCardsToCase(me.id, show.id, [id]);
+    const entry = getCase(getRegistration(me.id, show.id)!.id)[0].show_card_id;
+    for (let i = 0; i < 2; i++) setStatus(me.id, entry, "sold");
+    for (let i = 0; i < 2; i++) await post(save, me, A + B);
+    expect(shelf(me.id)).toHaveLength(1);
+    expect(getDb().prepare("SELECT DISTINCT status FROM show_cards").all()).toEqual([{ status: "sold" }]);
   });
   it("of which one was handed over stay one entry until the file has caught up", async () => {
     const me = makeUser(), id = old(me), key = getMyCard(me.id, id).dedupe_key;
