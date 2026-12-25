@@ -9,7 +9,7 @@ import { plural } from "@/components/format";
 import { senderTag } from "@/components/sender";
 import type { Way } from "@/components/WayList";
 import {
-  type MyHelp, type NotMine, lentWaiting, asksAheadWaiting, beforeNote, doorsNow, eyesWaiting, groupsWaiting, helpNews, listForVendor, listMyShows, loopsWaitingCount, myDigBoxes, packList, packProgress, sentToMe, slabsOut, spotsWaiting, stillExpected, tableNews, tablesAt, tradesWaitingAt, trailThanks, unreadAtTable, vendorAsks, waitingCards, hasTradeCards,
+  type MyHelp, type NotMine, lentWaiting, asksAheadWaiting, beforeNote, doorsNow, eyesWaiting, groupsWaiting, helpNews, listForVendor, listMyShows, loopsWaitingCount, myDigBoxes, packList, packProgress, sentToMe, slabsOut, spotsWaiting, stillExpected, tableNews, tablesAt, tradesWaitingAt, trailThanks, unreadAtTable, vendorAsks, waitingCards, hasTradeCards, myTrailPieces, storyPrompt, thanksLine,
 } from "@/lib/data";
 import { showPhase, showToday } from "@/lib/format";
 import { FEW_OUT } from "./scan/out";
@@ -65,6 +65,7 @@ export function caseTop(userId: number, show: Show, reg: { id: number; booth: st
   const progress = packProgress(packing);
   const asks = vendorAsks(userId, show.id);
   const spots = phase === "live" ? spotsWaiting(userId, show.id) : { n: 0, v: "" };
+  const pieces = myTrailPieces(userId, show.id).filter((p) => p.location !== "off_site");
   const seen = trailThanks(userId, show.id);
 
   // ---- Needs you now: whoever is waiting the hardest comes first ----
@@ -153,10 +154,15 @@ export function caseTop(userId: number, show: Show, reg: { id: number; booth: st
         text: eyes.length === 1 ? `Somebody asks for a second look at ${eyes[0].name}` : "People ask for a second look at your cards",
       });
     }
+    const story = phase === "live" ? storyPrompt(userId, show.id) : null;
+    if (story) now.push({ key: "story", href: `${base}/stamp?story=${story.card_id}#story-${story.card_id}`, text: `You told ${story.people === 1 ? "someone" : `${story.people} people`} about your ${story.name}. Write it on its placard` });
     if (opts.offMap) now.push({ key: "map", href: "#booth", text: `Booth ${reg.booth} is not on the map. Check it with the organizer` });
     // Whoever waits for this vendor comes before a walk of their own.
     const early = beforeNote(show);
     if (early) now.push({ key: "before", href: `${base}/before`, quiet: early.example, text: early.example ? "Demo: the tables worth a visit before the doors open" : `Before the doors open at ${endsAt(new Date(early.until).toISOString(), show.timezone)}: the tables worth a visit` });
+  } else {
+    const thanks = thanksLine(seen);
+    if (thanks) now.push({ key: "thanks", href: `${base}/stamp`, text: thanks, quiet: true });
   }
 
   // ---- Tools: places to go, most used first. The four of the moment are in sight, the rest is one tap away ----
@@ -177,6 +183,7 @@ export function caseTop(userId: number, show: Show, reg: { id: number; booth: st
   if (phase !== "past") tools.push({ group: "table", title: "Lay out my case", note: "What goes under the glass, and where", href: `${base}/glass`, icon: TableIcon });
   if (phase !== "past") tools.push({ group: "table", title: "Photo of your case", note: "Visitors tap a card in it", href: `${base}/photo`, icon: PictureIcon });
   if (phase !== "past" || others.length) tools.push({ group: "table", title: "Cards of others in my case", note: theirs.length ? notYours(theirs.length) : "Somebody asks if you put theirs in your case", href: lent, icon: PeopleIcon });
+  if (phase !== "past") tools.push({ group: "table", title: "Guess the grade", note: "Cover a label, and visitors guess", href: `${base}/guess`, icon: EyeIcon });
   const doors = hours;
   if (doors && doors.state !== "closed") tools.push({ group: "table", title: "Last call", note: doors.left === null ? "Cards you’d rather not carry" : `${spanText(doors.left)} left`, href: `${base}/last-call`, icon: ClockIcon });
   tools.push({ group: "find", title: "What people ask for", note: "Next to what you own", href: `${base}/asks`, icon: AskIcon });
@@ -184,7 +191,7 @@ export function caseTop(userId: number, show: Show, reg: { id: number; booth: st
   const later = phase === "past" ? null : listMyShows(userId).find((s) => s.starts_on > show.starts_on && showPhase(s) === "upcoming");
   if (phase === "past") tools.push({ group: "table", title: "How it went", note: "And what to bring next", href: `${base}/recap`, icon: CartIcon });
   else tools.push({ group: "find", title: "What I buy", note: later ? `And what to get here for ${later.name}` : "Say it, and people bring it over", href: `${base}/buy`, icon: CartIcon });
-  if (seen.people) tools.push({ group: "table", title: "Cards just to see", note: `${plural(seen.people, "person", "people")} came`, href: `${base}/stamp`, icon: StampIcon });
+  if (pieces.length || phase === "past") tools.push({ group: "table", title: "Cards just to see", note: seen.people ? `${plural(seen.people, "person", "people")} came` : `${plural(pieces.length, "card")} people can come and see`, href: `${base}/stamp`, icon: StampIcon });
   tools.push({ group: "table", title: "Booth sign", note: "Print it, with a QR code", href: `${base}/sign`, icon: SignIcon });
   tools.push({ group: "table", title: "What visitors see", note: "Your case on the show page", href: `/shows/${show.slug}/vendors/${reg.id}`, icon: EyeIcon });
 
@@ -193,12 +200,12 @@ export function caseTop(userId: number, show: Show, reg: { id: number; booth: st
   tools.push({ group: "table", title: "Booth details", note: "Your number, what you bring, or leave the show", href: "#booth", icon: BoothIcon });
 
   // Before the show it is about filling the box and the sign for the table; during it, about the people in front of the table.
-  const daily = { upcoming: ["Packing", "What people ask for", "Booth sign", "What visitors see"], live: ["Customers", "Holds", "Last call", "Packing"], past: ["How it went", "Pack up", "Holds", "What people ask for"] }[phase];
+  const daily = { upcoming: ["Packing", "What people ask for", "Booth sign", "What visitors see"], live: ["Customers", "Holds", "Last call", "Packing"], past: ["How it went", "Pack up", "Holds", "Cards just to see"] }[phase];
   // The last days are when people post, and a picture of the case says more than a look at it as a buyer.
   if (phase === "upcoming" && Date.parse(show.starts_on) - Date.parse(showToday(show.timezone)) <= POST_DAYS * 86_400_000) daily[daily.indexOf("What visitors see")] = "Picture to post";
   tools.sort((a, b) => rank(daily, a.title) - rank(daily, b.title));
   // Set up once, or for a quiet hour: they do not stand in the way of what is asked at the table.
-  const rest = ["Your boxes", "Lay out my case", "Photo of your case", "Cards just to see", "Booth sign", "Picture to post"];
+  const rest = ["Your boxes", "Lay out my case", "Photo of your case", "Guess the grade", "Cards just to see", "Booth sign", "Picture to post"];
   for (const t of tools) {
     t.daily = daily.includes(t.title);
     t.rest = !t.daily && rest.includes(t.title);

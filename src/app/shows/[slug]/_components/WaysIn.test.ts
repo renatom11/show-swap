@@ -83,6 +83,12 @@ describe("everything at a show", () => {
     for (const o of [{}, { closed: "today" as const }, { closed: "over" as const }, { phase: "upcoming" as const }, { phase: "past" as const }, { registered: true }])
       for (const t of ["Trade up", "Two binders", "Guess the grade", "Next to one in a slab", "The best copy", "Cards just to see"]) expect(titles(o), t).not.toContain(t);
   });
+  it("has Guess the grade and Cards just to see under More, when there is something to guess or to see", () => {
+    const line = (title: string, o: Partial<WaysInput>) => all(o).find((w) => w.title === title);
+    expect(line("Guess the grade", { guess: 2 })).toMatchObject({ rest: true, note: "2 tables have a slab with its label covered", href: "/shows/x/guess" });
+    expect(line("Cards just to see", { exhibits: 7 })).toMatchObject({ rest: true, note: "7 not for sale, and their owners will show you", href: "/shows/x/trail" });
+    expect([line("Guess the grade", { guess: 0 }), line("Cards just to see", { exhibits: 0 })]).toEqual([undefined, undefined]);
+  });
   it("offers three-way trades to whoever has a card marked for trade or an answer to give", () => {
     const line = (title: string, o: Partial<WaysInput>) => all(o).find((w) => w.title === title);
     expect(line("Three-way trades", { swaps: false })).toBeUndefined();

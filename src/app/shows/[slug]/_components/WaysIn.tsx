@@ -2,10 +2,10 @@
 // ADDING A PAGE TO A SHOW? Give it a line in waysIn(), and nothing on the page itself. When it needs something on the tables, say what in
 // src/lib/tables/needs.ts: a line that leads to an empty page is not offered. In sight is what most people come for and what holds something for this
 // person now (`mine`); anything else is `rest`, under "More" at the end of its group. What belongs to one card or one table has its link there and none
-// here: trading up, comparing copies, a slab to hold a card next to, two binders, a covered label, a card that is not for sale (their stamps: /seen).
+// here: trading up, comparing copies, a slab to hold a card next to, two binders. "Guess the grade" and "Cards just to see" stand under "More", and only when there is something to guess or to see.
 import { plural } from "@/components/format";
 import {
-  AcrossIcon, AskIcon, BinderIcon, BoothIcon, BoxIcon, CardsIcon, CartIcon, ClockIcon, EyeIcon, LoopIcon, LotIcon, MapIcon, PeopleIcon, PictureIcon, PostIcon, RouteIcon, SignIcon, TableIcon, WarmUpIcon,
+  AcrossIcon, AskIcon, BinderIcon, BoothIcon, BoxIcon, CardsIcon, CartIcon, ClockIcon, EyeIcon, LoopIcon, LotIcon, MapIcon, PeopleIcon, PictureIcon, PostIcon, RouteIcon, SignIcon, StampIcon, TableIcon, WarmUpIcon,
 } from "@/components/icons";
 import { WayList, type Way } from "@/components/WayList";
 import type { WhatNow } from "@/lib/data";
@@ -36,6 +36,8 @@ export interface WaysInput {
   lent?: { n: number; booths: string[]; sold: number } | null;
   /** They have a card marked for trade. */
   swaps?: boolean;
+  /** Tables with a slab whose label is covered, and cards that can be seen and are not for sale. */
+  guess?: number; exhibits?: number;
   /** Entries on their own list of cards to sell. */
   selling?: number | null;
   /** The friends they walk this show with, and how many answers wait for theirs. */
@@ -58,7 +60,7 @@ export interface WaysInput {
 
 const answers = (n: number) => `${n} ${n === 1 ? "needs" : "need"} your answer`;
 
-export function waysIn({ base, slug, phase, closed, has, hasTaste, called, left, lots, registered, night, copies, selling, hunt, away, swaps, floor, guest, asked, lent, kind, organizer, off }: WaysInput): Way[] {
+export function waysIn({ base, slug, phase, closed, has, hasTaste, called, left, lots, registered, night, copies, selling, hunt, away, swaps, guess, exhibits, floor, guest, asked, lent, kind, organizer, off }: WaysInput): Way[] {
   const ways: Way[] = [], can = (what: Feature) => !floor || works(what, floor);
   // On the evening of the last day nobody can walk to a table any more, though the show is not in the past until midnight.
   const open = phase !== "past" && closed !== "over";
@@ -96,6 +98,8 @@ export function waysIn({ base, slug, phase, closed, has, hasTaste, called, left,
   if (hunts) ways.push({ group: "hall", title: "Kids’ hunt", note: "For a child: a few cards to spot at the tables", href: `${base}/kids`, icon: EyeIcon, outside: "For a child" });
   // A parent plans the day before it comes: until the doors open the line is there for every show, also while no table has said so.
   if (open && (kind || phase === "upcoming" || closed === "today")) ways.push({ group: "hall", title: hunts ? "Tables glad to see kids" : "For a child", note: kind ? `${plural(kind, "table")} where a beginner is welcome, and which of them trade` : "Which tables are glad to see kids, and when the kids’ hunt starts", href: `${base}/kids?tables=1`, icon: PeopleIcon });
+  if (guess) ways.push({ group: "hall", title: "Guess the grade", note: `${guess === 1 ? "One table has" : `${guess} tables have`} a slab with its label covered`, rest: true, href: `${base}/guess`, icon: EyeIcon });
+  if (exhibits) ways.push({ group: "hall", title: "Cards just to see", note: `${exhibits} not for sale${phase === "past" ? "" : ", and their owners will show you"}`, rest: true, href: `${base}/trail`, icon: StampIcon });
   if (has.day) ways.push({ group: "hall", title: "Your day, as a picture", note: "Where you went and what came of it, to keep or to share", href: `${base}/day${has.day}`, icon: PictureIcon, mine: phase === "past" });
   // For everybody, also the day after. src/app/shows/[slug]/help.
   ways.push({ group: "hall", title: LOST, note: "Where to go, and whom to ask first", href: `${base}/help`, icon: SignIcon, outside: "Lost something?" });
