@@ -871,6 +871,7 @@ Every search, want and question in the Ask Log reads its words in one place (`sr
 - **Slips of the thumb** (`correct.ts`): only when nothing was found, only towards words on cards in the same place, and always with the line
   "Nothing for “charzard”. Showing Charizard." and a way back. Numbers are never changed, nor real names: Jordon does not become Jordan.
   Wants are never corrected on their own; the want list asks "Did you mean Charizard?".
+- **A missing child** (`src/lib/search/missing.ts`) is read before anything else a search can mean: "Missing a child? Go to the nearest staff at once", and no kids' tables or cards above it. What was stolen, lost or damaged leads to the help page (`sentence.ts`).
 
 - **Questions** (`ask.ts`): one order for the show's page, the search over all shows (`src/lib/data/ask-shows.ts`) and the copy on a phone, and only where the words as typed find nothing: wishes, a type of Pokemon,
   the same without what is said around it ("where is", "do you have", "for a 9 year old", "who loves", "carte"), then a slip. A question that nothing here answers says so; it is never "Nobody has listed" and never counted as something people ask for.

@@ -261,7 +261,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
 
   // What is on, for the closed control on a phone.
   const isOn = [on.join(", "), ...narrowed, intent && INTENT_LABEL[intent], (location ?? wishes.at) && LOCATION_SHORT[(location ?? wishes.at)!], byTaste ? "Cards you may like first" : sort && `Value: ${sort === "high" ? "high to low" : "low to high"}`].filter(Boolean).join(", ");
-  const count = total === 0 ? (spot && about ? `No card for “${about}”` : spot ? `That is what this show has for “${q}”` : "No cards match") : `${plural(total - narrow.held, "card")}${about ? ` for “${about}”` : ""}${narrow.held ? `, and ${narrow.held} on hold` : ""}${nobody ? (total === 1 ? ", but its table is not here today" : ", but their tables are not here today") : ""}`;
+  const count = total === 0 ? (spot?.help ? "Looking for a card instead?" : spot && about ? `No card for “${about}”` : spot ? `That is what this show has for “${q}”` : "No cards match") : `${plural(total - narrow.held, "card")}${about ? ` for “${about}”` : ""}${narrow.held ? `, and ${narrow.held} on hold` : ""}${nobody ? (total === 1 ? ", but its table is not here today" : ", but their tables are not here today") : ""}`;
   const chipRows = (
     <>
       {categories.length > 1 && <ChipRow label="Category" chips={categoryChips} current={on.length ? on : ""} />}

@@ -186,3 +186,10 @@ describe("a question comes to an end", () => {
     for (const q of ["birthday gift for my grandson who loves Charizard and Pikachu", "or or or or", "a or b or c or d or e or f and g"]) expect(asked(q), q).toBeLessThan(45);
   });
 });
+
+describe("trouble, and a booth inside a sentence", () => {
+  it.each(["Somebody stole my binder", "My wallet is gone", "I bought a card at D09 and it is damaged", "stolen", "fake", "the seller sold me a fake card"])("%s: the help page", (q) => expect(ask(q).spot).toMatchObject({ help: true }));
+  it.each([["How do I get to booth D09 from here?", "D09"], ["where is the vendor at B07", "B07"], ["excuse me, who is the lady at booth A12", "A12"]])("%s", (q, booth) => expect(ask(q).spot).toMatchObject({ booth }));
+  it("leaves a card that is asked for at a booth alone", () => expect(ask("Charizard at booth D09").spot?.booth ?? "").toBe(""));
+  it("puts a missing child before a card of that name", () => expect(understand("lost child", true, at).spot).toMatchObject({ child: true }));
+});

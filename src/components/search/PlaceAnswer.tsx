@@ -31,6 +31,13 @@ export function PlaceAnswer({ place: p, map, slug, away, kids, boxes, saved, cla
   const walk = (to: string) => <Link href={wayHref(slug, to)} className={LINK}>{HOW_TO_WALK}</Link>;
   return (
     <section id="in-the-hall" aria-label="In the hall" className={cx("max-w-2xl divide-y divide-line rounded-xl border-2 border-line-strong bg-surface px-4 py-1", className)} data-place>
+      {p.child && (
+        <div className="py-2 text-lg leading-snug" data-child>
+          <h2 className="type-title text-xl">Missing a child?</h2>
+          <p className="mt-1"><b>Go to the nearest staff at once,</b> or to the {map?.landmarks.some((m) => m.kind === "help") ? "help desk" : "entrance"}. Say the child’s name, age and clothes.</p>
+          <p className="mt-1">The rest of you stay together, and one waits where you saw the child last.</p>
+        </div>
+      )}
       {p.mark && (
         <div className="flex flex-wrap items-center gap-x-4 py-1">
           <p className="min-w-0"><b className="text-lg">{p.exit ? "Exit" : LANDMARK_LABEL[p.mark]}</b>{p.exit && has && " The map only shows the entrance."}{!has && ` ${map ? "Not on this show’s map" : "This show has no floor map here"}. Ask at the entrance.`}</p>
@@ -43,7 +50,7 @@ export function PlaceAnswer({ place: p, map, slug, away, kids, boxes, saved, cla
           {glad.length > 0 && <Link href={`${base}/kids?tables=1`} className={LINK}>See them, and who trades</Link>}
         </div>
       )}
-      {p.help && (saved ? <p className="py-2 leading-snug"><b>Lost something, or a problem?</b> Ask at the entrance.</p> : <Link href={`${base}/help`} className={LINK}>Lost something, or a problem? What to do</Link>)}
+      {p.help && !(p.child && saved) && (saved ? <p className="py-2 leading-snug"><b>Lost something, or a problem?</b> Ask at the entrance.</p> : <Link href={`${base}/help`} className={LINK}>{p.child ? "More, and where the help desk is" : "Lost something, or a problem? What to do"}</Link>)}
       {p.gift && (
         <div className="py-1">
           <p className="leading-snug"><b>A present?</b> Add a name to your search, or what you want to spend: “Pikachu under $40”.</p>
@@ -85,4 +92,4 @@ export function PlaceAnswer({ place: p, map, slug, away, kids, boxes, saved, cla
 
 /** The same in one sentence, for whoever hears the page. */
 export const placeSays = (p: Place): string =>
-  p.vendors.length ? p.vendors.map((v) => `${v.name}, booth ${p.booth || v.booth || "to be announced"}`).join("; ") : p.booth ? `Booth ${p.booth}` : p.mark ? (p.exit ? "Exit" : LANDMARK_LABEL[p.mark]) : p.kids ? "Tables glad to see kids" : p.gift ? "A present? Add a name, or what you want to spend" : p.sell ? "Found a box of cards, or selling yours?" : p.boxes ? "Boxes to dig through" : "Lost something, or a problem?";
+  p.child ? "Missing a child? Go to the nearest staff at once" : p.vendors.length ? p.vendors.map((v) => `${v.name}, booth ${p.booth || v.booth || "to be announced"}`).join("; ") : p.booth ? `Booth ${p.booth}` : p.mark ? (p.exit ? "Exit" : LANDMARK_LABEL[p.mark]) : p.kids ? "Tables glad to see kids" : p.gift ? "A present? Add a name, or what you want to spend" : p.sell ? "Found a box of cards, or selling yours?" : p.boxes ? "Boxes to dig through" : "Lost something, or a problem?";

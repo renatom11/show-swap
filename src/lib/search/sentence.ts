@@ -8,6 +8,11 @@ const SAID: readonly (readonly [RegExp, string])[] = [
   [/^(?:who|does|do|can|is|will)\b.*(?<!\b(?:high|low|mid|top|better) )\b(?:grades?|grading) (?:[a-z]+ )?cards?\b/, "grading"],
   [/\b(?:submit|send|drop off|hand in)\b.*\b(?:psa|bgs|beckett|cgc|sgc|grading|grader)\b/, "grading"],
   [/\b(?:i|we)(?: am|m| was|re| are| were| feel| got| have| been)*(?: (?:so|very|really|just))* (?:not (?:so |very |at all |really )?happy|unhappy|ripped off|cheated|scammed)\b/, "not happy"],
+  // Taken, gone, broken: what to do stands on the help page.
+  [/\b(?:stole|stolen|robbed|pickpocket(?:ed)?|theft)\b/, "lost slab"],
+  [/\b(?:wallet|phone|binder|bag|purse|backpack|keys?|slabs?|cards?|box|jacket|glasses) (?:(?:is|are|was|were|has|have|been|got|just|all) )*(?:gone|missing|lost|disappeared)\b/, "lost slab"],
+  [/\b(?:i|we) (?:have |just )*lost (?:my|our|a|the)\b/, "lost slab"],
+  [/\b(?:bought|sold (?:me|us)|got|paid)\b.*\b(?:damaged|broken|fake|bent|cracked|trimmed|ruined|(?:the )?wrong (?:card|one))\b/, "not happy"],
   [/\b(?:my money back|a refund|(?:is|was|its|looks) (?:a )?(?:fake|counterfeit))\b/, "not happy"],
   [/\b(?:grand(?:father|mother|pa|ma|dad|parents)|granddad)s?\b.*\b(?:box|boxes|collection|binders?|cards)\b.*\b(?:who|where|what|sell|buys?|worth)\b/, "grandfather box"],
   [/\b(?:box|boxes|collection|binders?|cards) (?:from|of|that belonged to) (?:my|our) (?:late |old )?(?:grand(?:father|mother|pa|ma|dad|parents)|granddad|father|mother|dad|mom|uncle|aunt)\b/, "grandfather box"],
@@ -15,6 +20,8 @@ const SAID: readonly (readonly [RegExp, string])[] = [
 const GO = /^(?:so |and )?where (?:do|does|can|could|should|would|will) (?:the |all the )?(.+?) (?:go|start|trade|play|sit|meet|begin)(?: to (?:trade|play|start|meet|learn|buy)\b.*)?(?: here| today| at (?:the|this) show)?$/;
 const PERSON = /\b(?:vendors?|sellers?|dealers?|man|woman|guy|lady|person|nobody|no one|somebody|someone|anybody|anyone|table|booth|stand|they|he|she)\b/, GONE = /\b(?:not (?:there|here|back|at)|isnt|arent|wasnt|nobody|no one|gone|away|back|empty|closed|left|missing|return(?:s|ing)?)\b/;
 const BOOTH = /\b(?:at|in|to|from|booth|table|stand) (?:(?:booth|table|stand) )?([a-z]{1,2}[ -]?\d{1,3})\b|\b(?:booth|table|stand) (\d{1,3})\b/;
+
+const AROUND = new Set("how do does can could i we you get go to the a an at in is are was where who what which way from here there please find me show tell take walk on right now booth table stand vendor vendors seller sellers dealer dealers man woman guy lady person people with their his her sits s need want looking for hello hi excuse and know".split(" "));
 
 /** The short way to say it, or "" when it is none of these. */
 export function plainly(typed: string): string {
@@ -24,5 +31,9 @@ export function plainly(typed: string): string {
   if (go && !/^(?:i|we|you)\b/.test(go)) return go;
   const booth = PERSON.test(q) && GONE.test(q) ? BOOTH.exec(q) : null;
   if (booth) return (booth[1] ?? booth[2]).toUpperCase();
-  return SAID.find(([re]) => re.test(q))?.[1] ?? "";
+  const said = SAID.find(([re]) => re.test(q))?.[1];
+  if (said) return said;
+  // "How do I get to booth H13 from here", "where is the vendor at B07": one booth, and only words around it.
+  const all = [...q.matchAll(new RegExp(BOOTH, "g"))], at = all.length === 1 ? (all[0][1] ?? all[0][2]) : "";
+  return at && q.replace(at, " ").split(/\s+/).every((w) => !w || AROUND.has(w)) ? at.toUpperCase() : "";
 }

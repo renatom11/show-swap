@@ -2,6 +2,7 @@
 // one in the copy on a phone. Only the whole search counts: "lost origin" and "stage 1" are cards, and cards are searched as ever.
 import { asksForBoxes } from "@/lib/dig/boxes";
 import { LANDMARKS, boothIndex, boothKey, isNoBooth, matchBooths, type FloorMap, type LandmarkKind } from "@/lib/floormap";
+import { someoneMissing } from "./missing";
 import { kindOf, spotName, spotOf, upperFirst } from "@/lib/route/spot";
 
 export interface PlaceVendor { id: number; name: string; booth: string }
@@ -15,6 +16,8 @@ export interface Place<V extends PlaceVendor = PlaceVendor> {
   kids: boolean;
   /** Something lost, or trouble with a purchase: the help page. */
   help: boolean;
+  /** Somebody cannot find a child, or a child its parents. Then nothing else is said. */
+  child?: boolean;
   /** Cards of their own, or a box from a grandfather: the page "Found a box of cards?". */
   sell?: boolean;
   /** A present, and no word of what it should be. */
@@ -31,7 +34,7 @@ export interface Place<V extends PlaceVendor = PlaceVendor> {
 const DESK = /^(?:help(?: desk)?|lost and found)$/;
 const MARK_WORDS: Partial<Record<string, RegExp>> = { help: DESK, restrooms: /^(?:restroom|bathroom|toilet|washroom)s?$/, entrance: /^(?:entrance|exit)$/ };
 const KIDS = /^(?:beginners?|kids?)$/;
-const HELP = /^(?:(?:i )?lost(?:(?: (?:my|a))? (?:slab|card|binder|wallet|phone)s?)?|refunds?|complaints?|complain|(?:(?:i )?a?m |im )?(?:not (?:so |very |at all )?happy|unhappy)(?: with .+)?|(?:i )?(?:was |got |been )?(?:ripped off|cheated|scammed)|(?:i |we |somebody |someone )?found (?:(?:a|an|some|somebodys|someones) )?(?:slab|card|wallet|phone|binder|bag|keys?))$/;
+const HELP = /^(?:stolen|stole|theft|robbed|fakes?|counterfeits?|damaged(?: card)?|(?:i )?lost(?:(?: (?:my|a))? (?:slab|card|binder|wallet|phone)s?)?|refunds?|complaints?|complain|(?:(?:i )?a?m |im )?(?:not (?:so |very |at all )?happy|unhappy)(?: with .+)?|(?:i )?(?:was |got |been )?(?:ripped off|cheated|scammed)|(?:i |we |somebody |someone )?found (?:(?:a|an|some|somebodys|someones) )?(?:slab|card|wallet|phone|binder|bag|keys?))$/;
 /** The words of the menu, and what somebody says who has a box and no idea. */
 const SELL = /^(?:(?:my |a |our )?(?:grand(?:father|mother|pa|ma|dad|parents)|granddad|gran)s?(?: (?:old )?(?:box|boxes|cards?|collection|binder)(?: of (?:old )?cards)?)?|(?:i )?(?:(?:want|would like) to )?sell(?:ing)?(?: (?:my|our|some|a|old|all))* (?:cards?|collection|box|boxes|binder)|(?:i |we )?(?:found|inherited|got|have) (?:a|an|my|this|some)?(?: old)? ?(?:box|boxes|collection)(?: (?:of|with|full of) (?:old )?cards)?|box(?:es)?(?: of (?:old )?cards)?|inherited(?: (?:cards|collection))?)$/;
 const GIFT = /^(?:an? )?(?:(?:birthday|christmas) )?(?:gift|present|cadeau)s?(?: ideas?)?$/;
@@ -55,6 +58,7 @@ function rank(typed: readonly string[], name: string): number {
 export function readPlace<V extends PlaceVendor>(q: string, map: FloorMap | null, vendors: readonly V[]): Place<V> | null {
   const typed = words(q), said = typed.join(" ");
   if (!said) return null;
+  if (someoneMissing(q)) return { booth: "", mark: null, exit: false, kids: false, help: true, child: true, vendors: [], whole: true };
   const desk = DESK.test(said), at = markOf(said), mark = desk && !map?.landmarks.some((m) => m.kind === at) ? null : at;
   const kids = KIDS.test(said), help = HELP.test(said) || (desk && !mark), sell = SELL.test(said), gift = GIFT.test(said), boxes = BOXES.test(said) || asksForBoxes(q);
   let booth = "", found: V[] = [];
@@ -102,6 +106,7 @@ export function tableIn<V extends PlaceVendor>(q: string, vendors: readonly V[])
 
 /** One line for somebody who is still typing. `about`: what to say of a table that is empty right now. */
 export function placeLine<V extends PlaceVendor>(p: Place<V>, map: FloorMap | null, about: (v: V) => string = () => ""): string {
+  if (p.child) return "Missing a child? Go to the nearest staff at once";
   if (p.mark) return map?.landmarks.some((m) => m.kind === p.mark) ? `${upperFirst(spotName(spotOf(p.mark)))}: on the map` : `This show’s map does not show ${spotName(spotOf(p.mark))}`;
   if (p.kids) return "The tables that are glad to see kids";
   if (p.help) return "Lost something, or a problem? Here is what to do";

@@ -58,3 +58,11 @@ describe("what the words in the search box name", () => {
     expect(["d9", "RESTROOMS", "the bathroom", "exit", "food", "nowhere"].map((t) => readSpot(t, map))).toEqual(["D09", "@restrooms", "@restrooms", "@entrance", "", ""]);
   });
 });
+
+describe("somebody is missing", () => {
+  it.each(["I can't find my daughter", "We can not find our little boy", "my son is lost", "I lost my son", "lost child", "missing child", "Missing kid", "help, my daughter is missing", "my 6 year old son wandered off", "where is my son?", "where are my kids", "I am looking for my daughter", "I can't find my mom", "we got separated from our kids", "J'ai perdu mon fils", "ma fille est perdue", "enfant perdu", "a lost little girl", "have you seen my son", "I don't see my son anywhere"])("%s", (q) => {
+    expect(read(q)).toEqual({ booth: "", mark: null, exit: false, kids: false, help: true, child: true, vendors: [], whole: true });
+    expect(placeLine(read(q)!, map)).toContain("nearest staff");
+  });
+  it.each(["Lost Origin", "Lost Thunder", "lost slab", "I lost my card", "my son", "for my son", "gift for my son", "looking for a card for my son", "I can't find my son's binder", "my son lost his binder", "my son wants to trade", "Pikachu for my daughter", "present for 9 year old", "kids", "my grandson loves Charizard", "Gone Fishing", "Son Goku", "looking for my son a Charizard", "missing cards", "where can my son trade", "father's box"])("not: %s", (q) => expect(read(q)?.child).toBeUndefined());
+});
