@@ -6,7 +6,7 @@ import { GAP_MS, MESSAGE_WAIT_MS, MOST_A_DAY, type Ring } from "@/lib/ring/words
 import type { Show, User } from "@/lib/types";
 import {
   acceptTrade, addCardsToCase, answerLine, callNumber, cancelReservation, completeReservation, confirmReservation, createSession, createShow, createCard, declineReservation, deleteAccount, deleteSession, deviceOn, dropDevice, getCase, getMyOpenReservation, getOrCreateThread, getRegistration, getThread,
-  leaveShow, myLine, newSession, proposeTrade, registerForShow, removeFromCase, requestReservation, ringKey, saveDevice, saveImport, sendMessage, sendRings, setNumbers, setShowHours, setStatus, takeNumber, tryRing, sweepRings,
+  leaveShow, myLine, newSession, proposeTrade, registerForShow, removeFromCase, requestReservation, ringKey, saveDevice, saveImport, sendMessage, sendRings, setNumbers, setShowHours, setStatus, takeNumber, tapAway, tryRing, sweepRings,
 } from ".";
 import { demoLineAt } from "./line";
 import type { RingHost } from "./ring";
@@ -93,6 +93,25 @@ describe("your turn", () => {
     expect(await rang()).toEqual([]);
     free(2);
     expect(await titles()).toEqual(["Dana: Your turn: number 2"]);
+  });
+  it("does not say who is next while nobody is at the table, and does as soon as somebody is", async () => {
+    await on(dana); take(casey); take(dana); later(2 * MIN); await sendRings();
+    tapAway(vendor.id, show.id, { op: "away", minutes: 20, tap: "a1", ageMs: 0 });
+    answerLine(casey.id, place(casey).id, "leave");
+    expect(await rang()).toEqual([]);
+    later(5 * MIN); expect(await rang()).toEqual([]);
+    tapAway(vendor.id, show.id, { op: "back", tap: "a2", ageMs: 0 });
+    expect(await titles()).toEqual(["Dana: You are next: number 2"]);
+    later(5 * MIN); expect(await rang()).toEqual([]);
+  });
+  it("and at the time they said, when nobody tapped anything", async () => {
+    await on(dana); take(casey); take(dana); later(2 * MIN); await sendRings();
+    tapAway(vendor.id, show.id, { op: "away", minutes: 20, tap: "a1", ageMs: 0 });
+    answerLine(casey.id, place(casey).id, "leave");
+    expect(await rang()).toEqual([]);
+    expect(wakes.at(-1)).toBeGreaterThanOrEqual(Date.now() + 19 * MIN);
+    vi.setSystemTime(wakes.at(-1)!);
+    expect(await titles()).toEqual(["Dana: You are next: number 2"]);
   });
   it("rings again for the same number when it is called again, and replaces the ring before", async () => {
     await on(casey); take(casey); free(1);

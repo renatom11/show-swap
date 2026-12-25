@@ -68,8 +68,10 @@ function line(r: RingRow, now: number): Had {
   if (p.state !== "waiting") return null;
   if (wasOver) return { ref: `back#${times}`, quiet: enough, show, high: true, words: { ...SAID.lineBack(p.number, p.booth), u } };
   const first = !one("SELECT 1 FROM line_places WHERE show_vendor_id = ? AND state = 'waiting' AND pos < ? LIMIT 1", p.table, p.pos);
-  // Nobody is at the table: there is nothing to walk to yet.
-  if (!first || breakAt(show, p.table, new Date(now))) return null;
+  if (!first) return null;
+  // Nobody is at the table: there is nothing to walk to yet. Asked again when they said they are back, or as soon as they are (./away-end).
+  const gone = breakAt(show, p.table, new Date(now));
+  if (gone) return { later: Math.max(gone.until, now + MIN) };
   return { ref: `next${p.again}#${times}`, show, high: true, quiet: enough || now - Date.parse(p.taken_at) < SEEN_MS, words: { ...SAID.next(p.number, p.booth), u } };
 }
 

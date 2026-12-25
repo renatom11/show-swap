@@ -76,9 +76,12 @@ denied("a hold, a trade, a conversation, a handover: only the two people in it",
   "app/trades/actions.ts": "answerTrade sendTrade",
 });
 denied("an account, its alerts and its wants: only their own", {
-  "app/account/actions.ts": "signOutAction updateProfileAction deleteAccountAction",
+  "app/account/actions.ts": "signOutAction updateProfileAction deleteAccountAction changePasswordAction spareKeyAction signOutOthersAction",
   "app/account/people-actions.ts": "reportAction blockAction unblockAction",
   "app/alerts/actions.ts": "markSeenAction markAllReadAction",
+  // Ways into one's own account. A helper is signed in as themselves, so a code they show or take is about their account and never the vendor's.
+  "app/in/actions.ts": "getInAction",
+  "app/in/go/route.ts": "POST",
   "app/sets/[id]/page.tsx": "inline",
   "app/shows/[slug]/dig/actions.ts": "addFoundAction",
   "app/sets/actions.ts": "pickSetAction missingListAction saveSetAction stopSetAction tickAction walkHolesAction",
@@ -90,7 +93,7 @@ denied("an account, its alerts and its wants: only their own", {
   "components/sightings/actions.ts": "askSightingAction withdrawSightingAction",
 });
 denied("a show, the desk, a trade night: only who runs it", {
-  "app/desk/actions.ts": "claimAction decideAction undoAction pauseAction unpauseAction",
+  "app/desk/actions.ts": "claimAction decideAction undoAction pauseAction unpauseAction wayBackAction",
   "app/desk/photo/[photoId]/route.ts": "GET",
   "app/shows/[slug]/edit/map/actions.ts": "saveMapAction",
   "app/shows/[slug]/edit/missing/actions.ts": "inviteAction",

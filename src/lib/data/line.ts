@@ -313,10 +313,10 @@ export function sayLineCard(userId: number, placeId: number, showCardId: number,
     save(row, show, at);
   });
 }
-/** The name of a card in this case that somebody can come for. */
+/** The name of a card in this case that somebody can come for. A card that is gone is nobody's reason to call them. */
 function cardHere(showCardId: number | null, table: number): string {
   const e = showCardId ? getCaseEntry(showCardId) : null;
-  return e && e.show_vendor_id === table && e.intent !== "pc" && e.location !== "off_site" ? cardTitle(e) : "";
+  return e && e.show_vendor_id === table && e.intent !== "pc" && e.location !== "off_site" && e.status !== "sold" && e.status !== "traded" ? cardTitle(e) : "";
 }
 
 type Mine = Place & { booth: string; v: number; due_at: string; since: string; calls: number; gap: number };

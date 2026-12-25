@@ -25,6 +25,7 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
       {user && <Notice className="mb-4">You are signed in as <b className="wrap-anywhere">{user.name}</b>. Signing in here signs you out of that account on this device. Nothing in it changes. <Link href="/" className="font-bold underline underline-offset-4">Stay signed in</Link></Notice>}
       <Panel>
         <SignInForm next={next} email={demo?.email} instead={user !== null} />
+        {!demo && <p className="mt-3 text-center"><Link href={ROUTES.getIn} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">Can’t get in?</Link></p>}
       </Panel>
       {/* Most people who are sent here from "List a show" or "Set up your case" have no account yet. */}
       {!user && (

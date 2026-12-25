@@ -15,7 +15,7 @@ export const metadata: Metadata = { title: "Alerts" };
 
 const PAGE = 50;
 /** What each notification kind is called here. An unknown kind reads "Update". */
-const KIND_LABEL: Record<string, string> = { want: "Want list", bring: "Bring it", loop: "Three-way trade", handover: "Hand it over", hold: "Hold", trade: "Trade", "last-call": "Last call", eyes: "Second pair of eyes", photo: "Photo of a case", lot: "Share a lot", away: "Back in ten", desk: "ShowSwap", worth: "Worth the drive", missing: "Missing slab", sent: "Sent to a booth", night: "Trade night", sell: "Cards to sell", "got-away": "Got away", invite: "Invitation", along: "Sent along", helper: "At your table", line: "Take a number" };
+const KIND_LABEL: Record<string, string> = { want: "Want list", bring: "Bring it", loop: "Three-way trade", handover: "Hand it over", hold: "Hold", trade: "Trade", "last-call": "Last call", eyes: "Second pair of eyes", photo: "Photo of a case", lot: "Share a lot", away: "Back in ten", desk: "ShowSwap", worth: "Worth the drive", missing: "Missing slab", sent: "Sent to a booth", night: "Trade night", sell: "Cards to sell", "got-away": "Got away", invite: "Invitation", along: "Sent along", helper: "At your table", line: "Take a number", account: "Your account" };
 
 export default async function AlertsPage({ searchParams }: RouteProps) {
   const user = await requireUser("/alerts");

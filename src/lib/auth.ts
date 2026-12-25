@@ -7,10 +7,12 @@ import {
   SESSION_DAYS,
   createSession,
   deleteSession,
+  sessionVia,
   userFromToken,
   type SignUpInput,
+  type Via,
 } from "@/lib/data/accounts";
-import { newSession } from "@/lib/data";
+import { isOwner, newSession, redeemPhone, resetWithKey, resetWithLink } from "@/lib/data";
 import { knownBrowser, signInFrom, signUpFrom } from "@/lib/data/sign-in-limit";
 
 export {
@@ -32,8 +34,8 @@ export const SESSION_COOKIE = "showswap_session";
 /** Which accounts this browser has signed in to before (src/lib/data/sign-in-limit.ts). Stays after signing out. */
 export const KNOWN_COOKIE = "showswap_known";
 
-async function startSession(userId: number): Promise<void> {
-  const { token } = createSession(userId);
+async function startSession(userId: number, via: Via = ""): Promise<void> {
+  const { token } = createSession(userId, SESSION_DAYS, via);
   const jar = await cookies();
   // A phone that rings goes on ringing for the same person, and never for the one before.
   newSession(userId, jar.get(SESSION_COOKIE)?.value, token);
@@ -64,6 +66,36 @@ export async function signIn(email: string, password: string): Promise<User> {
   const user = signInFrom(email, password, { address: await visitorAddress(), known });
   await startSession(user.id);
   return user;
+}
+
+// ---- The ways in without the password (src/lib/data/ways-in.ts). Server action / route handler only.
+
+/** Another device of this person has said yes to this one: signs in, and is true. False while it has not. Throws when it said no, or is too late. */
+export async function signInWithPhone(claim: string): Promise<boolean> {
+  const userId = redeemPhone(claim);
+  if (userId === null) return false;
+  await startSession(userId, "phone");
+  return true;
+}
+/** With the spare key. Gives the new one. */
+export async function getInWithKey(email: string, key: string, password: string): Promise<string> {
+  const known = (await cookies()).get(KNOWN_COOKIE)?.value, done = resetWithKey(email, key, password, { address: await visitorAddress(), known });
+  await startSession(done.userId, "key");
+  return done.key;
+}
+/** With a link that the owner of the site made. Gives the new spare key. */
+export async function getInWithLink(secret: string, password: string): Promise<string> {
+  const done = resetWithLink(secret, password);
+  await startSession(done.userId, "link");
+  return done.key;
+}
+/**
+ * The owner of the site, in a browser that may open the desk. What gets somebody into their account does not get them to the desk: a borrowed phone
+ * and a spare key on paper have to know the owner's key as well. Every page and action of the desk asks here (ways-in.test.ts).
+ */
+export async function atDesk(): Promise<User | null> {
+  const user = await getCurrentUser();
+  return user && isOwner(user.id) && sessionVia(await sessionToken()) === "" ? user : null;
 }
 
 /** Server action / route handler only (it deletes the cookie). */

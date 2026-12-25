@@ -3,6 +3,7 @@
 import { getDb } from "@/lib/db";
 import { showToday } from "@/lib/format";
 import { notify } from "./notifications";
+import { anyRinger, ring } from "./ring";
 
 export interface BreakRow {
   id: number; show_vendor_id: number; day: string; started_at: string; back_at: string; ended_at: string | null;
@@ -36,6 +37,10 @@ export function endRow(row: BreakRow, by: Exclude<BreakRow["ended_by"], "">, end
   if (!done) return;
   if (hush) db.prepare("UPDATE booth_break_people SET remind_at = NULL WHERE break_id = ?").run(row.id);
   else tellWaiting(row, by !== "time");
+  // Whoever became first with a number meanwhile was not rung: there was nobody to walk to (./ring-now).
+  if (hush || !anyRinger()) return;
+  const first = db.prepare("SELECT id, user_id FROM line_places WHERE show_vendor_id = ? AND state = 'waiting' ORDER BY pos LIMIT 1").get(row.show_vendor_id) as { id: number; user_id: number } | undefined;
+  if (first) ring(first.user_id, `line:${first.id}`, "line", first.id);
 }
 
 /** Something happened at this card's table that takes the vendor to do: they are back, whether or not they said so. `at`: when it was tapped. */

@@ -538,3 +538,12 @@
   0%, 55% { opacity: 0; transform: translateY(6px); }
   100% { opacity: 1; transform: none; }
 }
+
+/* A spare key on paper, and nothing else of the page it is on (src/app/in/SpareKey.tsx). */
+@media print {
+  html:has([data-spare-key]), body:has([data-spare-key]) { height: 90vh; min-height: 0; overflow: hidden; }
+  body:has([data-spare-key]) > * { max-height: 90vh; min-height: 0; overflow: hidden; }
+  body:has([data-spare-key]) * { visibility: hidden; }
+  body [data-spare-key], body [data-spare-key] * { visibility: visible; }
+  body [data-spare-key] { position: absolute; inset: 0 0 auto 0; }
+}

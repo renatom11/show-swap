@@ -27,3 +27,12 @@ it("old alerts go: read ones first, and none about a show that is still to come"
   expect(listNotifications(u.id).map((n) => n.text).sort()).toEqual(["new, read", "old, coming show", "old, coming show, by key", "old, coming show, vendor", "old, unread"]);
   expect(pruneNotifications()).toBe(0);
 });
+
+it("an alert about a show that was taken down or deleted stays, without a link to a page that is not there", () => {
+  const u = makeUser(), [up, down, gone] = ["Up", "Down", "Gone"].map((name) => createShow(u.id, { name, starts_on: todayIso() }).slug);
+  const hrefs = [`/shows/${up}/cards/4`, `/shows/${down}`, `/my-shows/${down}#line`, `/shows/${gone}/vendors/3`, `/my-shows/${up}`, "/shows", "/reservations", ""];
+  for (const href of hrefs) notify(u.id, { kind: "show", text: href || "none", href });
+  getDb().prepare("UPDATE shows SET removed_at = 'x' WHERE slug = ?").run(down);
+  getDb().prepare("DELETE FROM shows WHERE slug = ?").run(gone);
+  expect(listNotifications(u.id).reverse().map((n) => n.href)).toEqual([hrefs[0], "", "", "", hrefs[4], "/shows", "/reservations", ""]);
+});

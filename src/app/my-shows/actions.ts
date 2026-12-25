@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import {
   assertBoothFree, setKidsLine, setPartial, LOCATIONS, SHOW_CARD_STATUSES, ValidationError, bulkUpdateCase, getList, getRegistration, getShow,
-  leaveShow, listMyCardIds, registerForShow, removeManyFromCase, setLocation, setStatus, updateRegistration,
+  leaveShow, listMyCardIds, offerSpareKey, registerForShow, removeManyFromCase, setLocation, setStatus, updateRegistration,
 } from "@/lib/data";
 import { plural } from "@/components/format";
 import { addUnlessMissing, noticeParam } from "../_lib/missing";
@@ -32,6 +32,7 @@ export async function joinShowAction(showId: number, _prev: FormState, form: For
     if (getRegistration(user.id, show.id)) throw new ValidationError("You are already signed up for this show");
     assertBoothFree(user.id, show.id, str(form.get("booth"), 20));
     registerForShow(user.id, show.id, str(form.get("booth"), 20), str(form.get("blurb"), 300));
+    offerSpareKey(user.id, show);
     slug = show.slug;
   } catch (e) {
     return { error: failure(e).message, values: typedValues(form) };

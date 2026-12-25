@@ -3,11 +3,12 @@ import { ActionForm } from "@/app/cards/_components/ActionForm";
 import { BlockPerson } from "@/components/Report";
 import { ROUTES } from "@/components/routes";
 import { Button, buttonClass, Input, PageHeader, Panel, SubmitButton } from "@/components/ui";
-import { requireUser } from "@/lib/auth";
-import { countWaiting, invitesOff, isDemoAccount, isOwner, listBlocked, listMyShows, pauseOf, showsLeftBehind } from "@/lib/data";
+import { MIN_PASSWORD_LENGTH, atDesk, requireUser, sessionToken } from "@/lib/auth";
+import { countWaiting, hasSpareKey, otherDevices, invitesOff, isDemoAccount, isOwner, listBlocked, listMyShows, pauseOf, showsLeftBehind } from "@/lib/data";
 import { setInvitesAction } from "../my-shows/invite-actions";
 import { SignOut } from "@/components/told/Forget";
 import { deleteAccountAction, signOutAction } from "./actions";
+import { GettingIn } from "./GettingIn";
 import { ProfileForm } from "./ProfileForm";
 
 export const metadata: Metadata = { title: "Account" };
@@ -15,7 +16,7 @@ export const metadata: Metadata = { title: "Account" };
 export default async function AccountPage() {
   const user = await requireUser(ROUTES.account);
   const pause = pauseOf(user.id);
-  const waiting = isOwner(user.id) ? countWaiting(user.id) : null;
+  const owner = isOwner(user.id), waiting = owner && (await atDesk()) ? countWaiting(user.id) : null, demo = isDemoAccount(user.email);
   const blocked = listBlocked(user.id);
   const noInvites = invitesOff(user.id);
   const left = showsLeftBehind(user.id);
@@ -36,6 +37,12 @@ export default async function AccountPage() {
           <Panel title="Owner’s desk">
             <p className="mb-4 text-muted">{waiting === 0 ? "Nothing is waiting." : `${waiting === 1 ? "One report is" : `${waiting} reports are`} waiting for you.`}</p>
             <Button href={ROUTES.desk} variant={waiting ? "primary" : "secondary"}>Open the desk</Button>
+          </Panel>
+        )}
+        {owner && waiting === null && (
+          <Panel title="Owner’s desk">
+            <p className="mb-4 text-muted">You got in here without your password, so the desk asks for the owner’s key once more on this device.</p>
+            <Button href="/desk/key" variant="secondary">Type the key</Button>
           </Panel>
         )}
         <Panel title="Profile">
@@ -74,12 +81,16 @@ export default async function AccountPage() {
             </ul>
           </Panel>
         )}
+        <div id="devices" className="scroll-mt-20"><Panel title="Password and devices">
+          {demo ? <p className="text-muted">This is a demo account that visitors share. Nobody can change its password, make a spare key for it or sign others out. With an account of your own you can.</p>
+            : <GettingIn others={otherDevices(user.id, await sessionToken())} spareSince={hasSpareKey(user.id).slice(0, 10)} email={user.email} min={MIN_PASSWORD_LENGTH} />}
+        </Panel></div>
         <Panel title="Sign out">
           <p className="mb-4 text-muted">You’ll need your email and password to get back in.</p>
           <SignOut action={signOutAction} />
         </Panel>
         <Panel title="Delete my account">
-          {isDemoAccount(user.email) ? <p className="text-muted">This is a demo account that visitors share, so it can’t be deleted.</p> : (
+          {demo ? <p className="text-muted">This is a demo account that visitors share, so it can’t be deleted.</p> : (
             <details>
               <summary className="flex min-h-11 w-fit cursor-pointer items-center underline underline-offset-4">What happens, and how</summary>
               <div className="space-y-3 pb-3">

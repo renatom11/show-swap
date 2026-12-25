@@ -101,6 +101,30 @@ somebody registers yours first, they still lack the key. Set the secret again
 with another email of yours. Running the command again with a new key also puts
 out everybody who used the old one.
 
+## Help somebody back in
+
+The site sends no email, so somebody who forgot their password, has no spare key
+and no device that is still signed in can only ask you.
+
+1. Be sure that it is them. See them at their table, or ask something only they
+   know: what is in their case, whom they wrote to last. An email or a message
+   that says "it's me" proves nothing, and whoever gets the link gets the account.
+2. Open `/desk`, tap "Let somebody back in" and type the email of their account.
+   You see the name, since when they are here and their latest tables.
+3. Type your own password and tap "Make the link". Let them scan the code on your
+   screen, or send them the link. It works once, for one hour, and is not shown
+   again. A new one ends the one before.
+
+They choose a new password; you never see it. They get an alert when the link is
+made and when it is used, and both are in "What was done here" on the desk. A
+paused account stays paused.
+
+Locked out yourself? Your spare key or another phone of yours gets you into your
+account, and there the desk asks for the owner's key once more. No link can be
+made for an owner's account. With nothing left, sign up with another email and
+set `SHOWSWAP_OWNERS` to that one (see "Become the owner"); once your old email
+is not in it any more you can make a link for your old account from there.
+
 ## Deploy new commits
 
 ```bash

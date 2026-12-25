@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 
 /** Only for whoever is signed in, or for the one person who was given the link. */
 const PRIVATE = [
-  "/account", "/alerts", "/api/", "/cards", "/desk", "/dev/", "/eyes", "/handover/", "/inbox", "/missing/", "/my-shows", "/pocket", "/reservations", "/seen", "/sets", "/signin", "/signup", "/stamp/", "/taste", "/today",
+  "/account", "/alerts", "/api/", "/cards", "/desk", "/dev/", "/eyes", "/handover/", "/in$", "/in/", "/inbox", "/missing/", "/my-shows", "/pocket", "/reservations", "/seen", "/sets", "/signin", "/signup", "/stamp/", "/taste", "/today",
   "/trades", "/wants", "/shows/*/edit", "/shows/*/day", "/shows/*/walk", "/shows/*/loops", "/shows/*/together", "/shows/*/along", "/shows/*/trade-up", "/shows/*/post", "/shows/*/sign", "/shows/*/slips", "/shows/*/knock", "/shows/new",
 ];
 /** Any number of addresses for the same cards: searched, filtered, sorted, page by page. And the pictures for messages, which are drawn when asked for. */

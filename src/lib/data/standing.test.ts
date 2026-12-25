@@ -38,10 +38,13 @@ may("puts a card somebody bought where it belongs",
 may("a page that is read, and tidies up on the way",
   "eyes:eyesOnCard", "eyes:getEyes", "eyes:myEyes", "eyes:vendorEyes", "eyes:eyesWaiting", "eyes:tidyEyes", "handshake:tablesAt", "loops:loopBoard", "loops:getLoop", "lots:getLotPage", "messages:getThread", "scan:scanDesk");
 may("signing in and out, leaving, and keeping somebody away",
-  "accounts:createUser", "accounts:createSession", "accounts:userFromToken", "accounts:deleteSession", "sign-in-limit:signInFrom", "sign-in-limit:signUpFrom",
+  "accounts:createUser", "accounts:createSession", "accounts:userFromToken", "accounts:deleteSession", "accounts:vouchForSession", "sign-in-limit:signInFrom", "sign-in-limit:signUpFrom", "sign-in-limit:spareKeyFrom",
   "leave-account:deleteAccount", "blocking:blockPerson", "standing:unblockPerson", "standing:writeBlock");
 may("nobody else reads it, or it only ends something: their own missing notice", "missing:foundMissing", "missing:saveMissingPolice", "missing:saveMissingPhoto", "missing:sawMissing");
-may("only an owner can, and an owner cannot be paused", "desk:claimDesk", "desk:decide", "desk:undoDecision", "desk:pausePerson", "desk:unpausePerson");
+may("only an owner can, and an owner cannot be paused", "desk:claimDesk", "desk:decide", "desk:undoDecision", "desk:pausePerson", "desk:unpausePerson", "desk:makeWayBack");
+may("the ways into their own account: a paused person may sign in, and stays paused (ways-in.test.ts)",
+  "ways-in:showPhoneCode", "ways-in:answerPhone", "ways-in:askWithPhone", "ways-in:redeemPhone", "ways-in:makeSpareKey", "ways-in:resetWithKey", "ways-in:changePassword", "ways-in:signOutOthers", "ways-in:offerSpareKey", "desk:resetWithLink");
+may("called by ./ways-in, ./desk and ./leave-account after their own check", "ways-in:newPassword", "own-password:assertPassword");
 may("records nothing for a paused person (tested below)", "asks:recordAsk");
 may("only that somebody who was expected stood at the table", "away:noteCame");
 may("called by other functions of the data layer, after their own check",

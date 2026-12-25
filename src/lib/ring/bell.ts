@@ -26,6 +26,7 @@ export const BELL_RINGS: Record<string, { rings: boolean; why: string }> = {
   "got-away": { rings: false, why: "another copy is not a promise" },
   invite: { rings: false, why: "before the show" },
   along: { rings: false, why: "a friend’s list; the screen is open while they use it" },
+  account: { rings: false, why: "another phone: whoever let it in has theirs in the hand. A new password: the phones it could ring were signed out by it. The rest can wait" },
   helper: { rings: false, why: "whoever helps stands at the table and has it open" },
 };
 

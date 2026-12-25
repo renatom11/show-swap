@@ -6,26 +6,25 @@ import { randomBytes } from "node:crypto";
 import { getDb } from "@/lib/db";
 import { DEMO_EMAIL_DOMAIN } from "@/lib/demo/site";
 import { nowIso } from "@/lib/format";
-import { verifyPassword } from "./accounts";
 import { leavingPhotos } from "./case-photo";
 import { endOpen } from "./ending";
-import { NotAllowedError, ValidationError } from "./errors";
+import { NotAllowedError } from "./errors";
 import { leavingCase, leavingCollection, leavingTables } from "./leaving";
 import { PRIVATE_OWNER } from "./passport";
-import { assertTries, countTry } from "./tries";
+import { assertPassword } from "./own-password";
 import { chunks, placeholders, tx } from "./util";
 
 export const GONE_NAME = "Somebody who left";
 export const GONE_MESSAGE = "This account was deleted, and its messages with it.";
-/** Wrong passwords for this in ten minutes. */
-export const MAX_WRONG_DELETE = 5;
+
+export { MAX_WRONG_OWN as MAX_WRONG_DELETE } from "./own-password";
 
 /** The accounts of the demo are everybody's: one visitor must not take one away from the next. */
 export const isDemoAccount = (email: string) => email.toLowerCase().endsWith(DEMO_EMAIL_DOMAIN);
 
 /** table.column -> "delete": those rows go. Anything else says why they stay, and the code below empties what is personal in them. */
 export const USER_COLUMNS: Record<string, string> = {
-  "sessions.user_id": "delete", "lists.owner_id": "delete", "wants.user_id": "delete", "notifications.user_id": "delete", "bring_requests.user_id": "delete", "case_spot_asks.user_id": "delete", "line_places.user_id": "delete", "push_devices.user_id": "delete", "rings.user_id": "delete",
+  "sessions.user_id": "delete", "account_keys.user_id": "delete", "account_keys.by_id": "delete", "phone_codes.user_id": "delete", "lists.owner_id": "delete", "wants.user_id": "delete", "notifications.user_id": "delete", "bring_requests.user_id": "delete", "case_spot_asks.user_id": "delete", "line_places.user_id": "delete", "push_devices.user_id": "delete", "rings.user_id": "delete",
   "walks.user_id": "delete", "walk_cards.user_id": "delete", "walk_skips.user_id": "delete", "walk_seen.user_id": "delete", "walk_dues.user_id": "delete",
   "what_now_passed.user_id": "delete", "day_shares.user_id": "delete", "stamps.user_id": "delete", "loop_offers.user_id": "delete", "loop_optouts.user_id": "delete", "loop_passes.user_id": "delete",
   "set_chases.user_id": "delete", "handshakes.visitor_id": "delete", "passport_names.user_id": "delete", "card_looks.user_id": "delete", "eyes_photos.by_id": "delete",
@@ -66,12 +65,7 @@ export function deleteAccount(userId: number, password: string, now: number = Da
   const user = db.prepare("SELECT email, name, password_hash FROM users WHERE id = ?").get(userId) as { email: string; name: string; password_hash: string } | undefined;
   if (!user?.password_hash) throw new NotAllowedError("That account is not here any more");
   if (isDemoAccount(user.email)) throw new NotAllowedError("This is one of the shared demo accounts, so it cannot be deleted");
-  const bucket = `leave:${userId}`;
-  assertTries(bucket, MAX_WRONG_DELETE, "Too many wrong passwords just now", now);
-  if (!verifyPassword(password ?? "", user.password_hash)) {
-    countTry(bucket, now);
-    throw new ValidationError("That is not your password");
-  }
+  assertPassword(userId, password, now);
   // First what others are waiting for, in the ordinary words.
   endOpen(userId, { agreed: true });
   tx(() => remove(userId, user.name));

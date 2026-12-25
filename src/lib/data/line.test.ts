@@ -6,7 +6,7 @@ import type { Told } from "@/lib/line/words";
 import { keepMinutes } from "@/lib/line/words";
 import {
   addCardsToCase, answerLine, blockPerson, callNumber, createShow, getCase, getRegistration, helpAct, helpingNow, joinHelp, leaveShow, lineAt, listNotifications, myHelp, myLine, numberCame, openHelp, registerForShow, saveImport,
-  saveShowMap, sayLineCard, setNumbers, setShowHours, setWalkHere, sweepLines, tableLine, takeNumber, tapAway,
+  saveShowMap, sayLineCard, setNumbers, setShowHours, setStatus, setWalkHere, sweepLines, tableLine, takeNumber, tapAway,
 } from ".";
 import { endOpen } from "./ending";
 import { demoLineAt, leavingLine } from "./line";
@@ -289,6 +289,17 @@ describe("what others see", () => {
     setNumbers(vault.user.id, show.id, false); expect(seen()).toMatchObject({ can: false, used: false });
     expect(seen(vault.user).can).toBe(false);
   });
+});
+
+it("the card somebody comes for is not named to the vendor once it is gone", () => {
+  take(casey); sayLineCard(casey.id, mine(casey)!.id, vault.id.Gengar);
+  expect(line()?.card).toBe("Gengar");
+  for (const status of ["sold", "traded"] as const) {
+    setStatus(vault.user.id, vault.id.Gengar, status);
+    expect([line()?.card, line()?.next]).toEqual(["", 1]);
+    setStatus(vault.user.id, vault.id.Gengar, "available");
+    expect(line()?.card).toBe("Gengar");
+  }
 });
 
 describe("a break", () => {

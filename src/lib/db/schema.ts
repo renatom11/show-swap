@@ -17,8 +17,10 @@ CREATE TABLE IF NOT EXISTS users (
 CREATE TABLE IF NOT EXISTS sessions (
   token      TEXT PRIMARY KEY,
   user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  expires_at TEXT NOT NULL
+  expires_at TEXT NOT NULL,
+  via        TEXT NOT NULL DEFAULT ''        -- how it began: '' with the password, 'phone', 'key' or 'link' (src/lib/data/ways-in.ts)
 );
+CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id);
 
 -- A card show. Organizers opt in to ShowSwap by creating the show here.
 CREATE TABLE IF NOT EXISTS shows (
@@ -1576,6 +1578,30 @@ CREATE TABLE IF NOT EXISTS rings (
   PRIMARY KEY (user_id, key)
 );
 CREATE INDEX IF NOT EXISTS rings_due ON rings(due_at) WHERE due_at <> '';
+-- The other ways into an account (src/lib/data/ways-in.ts). Keyed hashes: what was shown once can't be read from here.
+CREATE TABLE IF NOT EXISTS account_keys (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind    TEXT NOT NULL CHECK (kind IN ('spare','link','offered')), -- their spare key; a link the owner of the site made; only that a spare key was offered once
+  hash    TEXT NOT NULL DEFAULT '',
+  until   INTEGER NOT NULL DEFAULT 0,        -- a link: ms since 1970
+  by_id   INTEGER REFERENCES users(id) ON DELETE CASCADE, -- a link: which owner made it
+  at      TEXT NOT NULL,
+  PRIMARY KEY (user_id, kind)
+);
+CREATE INDEX IF NOT EXISTS account_keys_hash ON account_keys(hash) WHERE kind = 'link';
+-- "Use another phone": one code for each device that shows one. It goes with the session of that device.
+CREATE TABLE IF NOT EXISTS phone_codes (
+  session TEXT PRIMARY KEY REFERENCES sessions(token) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  code    TEXT NOT NULL,                     -- keyed hash
+  claim   TEXT NOT NULL DEFAULT '',          -- keyed hash of a word that only the phone that used the code knows
+  number  TEXT NOT NULL DEFAULT '',          -- on the screen of that phone, to be typed on the first
+  state   TEXT NOT NULL DEFAULT 'open' CHECK (state IN ('open','asked','yes','done')),
+  until   INTEGER NOT NULL                   -- ms since 1970
+);
+CREATE INDEX IF NOT EXISTS phone_codes_code ON phone_codes(code);
+CREATE INDEX IF NOT EXISTS phone_codes_claim ON phone_codes(claim) WHERE claim <> '';
+CREATE INDEX IF NOT EXISTS phone_codes_user ON phone_codes(user_id);
 `;
 
 /** The tables whose writes are marked. An answer made from another one is only kept in memory. */

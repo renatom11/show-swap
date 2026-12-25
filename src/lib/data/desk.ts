@@ -6,19 +6,23 @@
 // (/desk/key), and that account is remembered from then on. A stranger with the owner's email does not have the key, and somebody
 // who finds the key needs the account with that email as well. What is remembered is a keyed hash of account, email and key:
 // changing or removing the entry in the setting ends it at once, and the database never holds the key.
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { getDb } from "@/lib/db";
 import { DEMO_EMAIL_DOMAIN } from "@/lib/demo/site";
 import { nowIso } from "@/lib/format";
 import { deskCasePhotos } from "./case-photo";
 import { endOpen } from "./ending";
 import { NotFoundError, ValidationError } from "./errors";
+import { isDemoAccount } from "./leave-account";
 import { missingHidden } from "./missing-settle";
+import { notify } from "./notifications";
+import { assertPassword } from "./own-password";
 import { putBack, takeDown, type ReportKind, type Shown } from "./reports";
 import { appSecret } from "./secrets";
 import { isGoneAccount, pauseOf } from "./standing";
 import { assertTries, countTry } from "./tries";
 import { tx } from "./util";
+import { NEW_PASSWORD_ENDS, assertNewPassword, hashOf, newPassword } from "./ways-in";
 
 export const MIN_OWNER_KEY = 20;
 export const MAX_PAUSE_NOTE = 300;
@@ -241,4 +245,57 @@ export function unpausePerson(userId: number, personId: number): void {
   assertOwner(userId);
   const n = getDb().prepare("DELETE FROM accounts_off WHERE user_id = ? AND why = 'paused'").run(personId).changes;
   if (n) log(userId, "unpaused", { id: personId });
+}
+
+// ---------------------------------------------------------------- letting somebody back in
+
+/** How long a link works. */
+export const LINK_MIN = 60;
+export const LINK_OFF = "This link does not work any more. Ask for a new one";
+
+export interface LockedOut { id: number; name: string; email: string; joined: string; paused: boolean; /** The latest shows they had a table at, to ask them about. */ tables: string[] }
+/** Whom the owner is about to help, before anything is made: enough to see that it is the person in front of them. */
+export function findLockedOut(userId: number, email: string): LockedOut {
+  assertOwner(userId);
+  const db = getDb(), u = db.prepare("SELECT id, name, email, created_at AS joined FROM users WHERE email = ?").get(String(email ?? "").trim().toLowerCase()) as Omit<LockedOut, "paused" | "tables"> | undefined;
+  if (!u || isGoneAccount(u.id)) throw new NotFoundError("No account has that email. Look for a typing mistake, or another email of theirs");
+  if (isDemoAccount(u.email)) throw new ValidationError("That is a demo account, which visitors share. Its password is DEMO_PASSWORD");
+  if (u.id === userId) throw new ValidationError("That is your own account. Your spare key, or another phone of yours, gets you back in");
+  if (isOwner(u.id)) throw new ValidationError("That account has a desk of its own, so no link can be made for it. DEPLOY.md says what to do");
+  const tables = (db.prepare("SELECT s.name, sv.booth FROM show_vendors sv JOIN shows s ON s.id = sv.show_id WHERE sv.user_id = ? ORDER BY s.starts_on DESC, s.id DESC LIMIT 3").all(u.id) as { name: string; booth: string }[]).map((t) => (t.booth ? `${t.name}, booth ${t.booth}` : t.name));
+  return { ...u, joined: u.joined.slice(0, 10), paused: pauseOf(u.id) !== null, tables };
+}
+/**
+ * One link for one account, given back once and never again. The owner's password is asked for: a desk left open on a table would otherwise be
+ * the key to every account. Whoever is still signed in there hears of it at once, and can stop it.
+ */
+export function makeWayBack(userId: number, email: string, password: string, now: number = Date.now()): string {
+  const who = findLockedOut(userId, email);
+  assertPassword(userId, password, now);
+  const secret = randomBytes(18).toString("base64url"), at = new Date(now).toISOString();
+  tx(() => {
+    getDb().prepare("INSERT OR REPLACE INTO account_keys (user_id, kind, hash, until, by_id, at) VALUES (?, 'link', ?, ?, ?, ?)").run(who.id, hashOf("link", secret), now + LINK_MIN * 60_000, userId, at);
+    log(userId, "link", { id: who.id });
+    notify(who.id, { kind: "account", href: "/account#devices", text: "The people who run ShowSwap made a link to get back into your account, because somebody asked for one. Was that not you? Tap “Sign out my other devices” on your account page: that stops the link too." });
+  });
+  return secret;
+}
+interface LinkRow { user_id: number; name: string }
+function linkRow(secret: string, now: number): LinkRow {
+  const r = getDb().prepare("SELECT k.user_id, k.until, k.by_id, u.name FROM account_keys k JOIN users u ON u.id = k.user_id WHERE k.kind = 'link' AND k.hash = ?").get(hashOf("link", String(secret ?? "").slice(0, 100))) as (LinkRow & { until: number; by_id: number }) | undefined;
+  // An owner who is none any more has no say here either.
+  if (!r || r.until <= now || !isOwner(r.by_id) || isGoneAccount(r.user_id) || isOwner(r.user_id)) throw new ValidationError(LINK_OFF);
+  return r;
+}
+/** Whose account it is. Looking does not use it up. */
+export const lookWayBack = (secret: string, now: number = Date.now()): string => linkRow(secret, now).name;
+/** Once. Gives the account and its new spare key. */
+export function resetWithLink(secret: string, password: string, now: number = Date.now()): { userId: number; key: string } {
+  assertNewPassword(password);
+  return tx(() => {
+    const { user_id: id } = linkRow(secret, now), key = newPassword(id, password, null, true);
+    log(id, "back-in");
+    notify(id, { kind: "account", href: "/account#devices", text: `Somebody set a new password with the link that the people who run ShowSwap made for you. ${NEW_PASSWORD_ENDS} Was that not you? Tell them at once.` });
+    return { userId: id, key };
+  });
 }

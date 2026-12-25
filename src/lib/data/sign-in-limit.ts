@@ -80,46 +80,57 @@ function isKnown(userId: number, note: string): boolean {
 
 // ---- Signing in ----
 
-function wait(since: number, now: number): AuthError {
+/** What is guessed at, and what is said about it. Each has counts of its own: whoever is out of passwords can still use the spare key. */
+interface Guess { /** "" for the password: its counts are named as before. */ of: "" | "key:"; many: string; wrong: string }
+const PASSWORD: Guess = { of: "", many: "Too many wrong passwords for this email just now", wrong: "Wrong email or password" };
+const SPARE_KEY: Guess = { of: "key:", many: "Too many wrong spare keys for this email just now", wrong: "That email and spare key do not go together" };
+
+function wait(since: number, now: number, what: Guess): AuthError {
   const min = Math.max(1, Math.ceil((since + TRY_MS - now) / 60_000));
-  return new AuthError(`Too many wrong passwords for this email just now. Try again in ${min === 1 ? "a minute" : `${min} minutes`}.`);
+  return new AuthError(`${what.many}. Try again in ${min === 1 ? "a minute" : `${min} minutes`}.`);
 }
 
 /** The user, or an AuthError to show. The same answers for an email that has no account. */
 export function signInFrom(email: string, password: string, from: From, now: number = Date.now()): User {
-  const name = (email ?? "").trim().toLowerCase();
+  return tryFrom(PASSWORD, email, from, now, (name) => authenticate(name, password));
+}
+/** The same limits and the same silence for a spare key (./ways-in). `check` gets the email in small letters. */
+export const spareKeyFrom = <T>(email: string, from: From, now: number, check: (email: string) => T | null): T => tryFrom(SPARE_KEY, email, from, now, check);
+
+function tryFrom<T>(what: Guess, email: string, from: From, now: number, check: (email: string) => T | null): T {
+  const name = (email ?? "").trim().toLowerCase(), id = (text: string) => mac(what.of + text);
   const demo = isDemoSite() && name.endsWith(DEMO_EMAIL_DOMAIN);
   const owner = getDb().prepare("SELECT id FROM users WHERE email = ?").get(name) as { id: number } | undefined;
   const note = owner && notes(from.known).find((n) => isKnown(owner.id, n));
-  const everywhere = `email:${mac(name)}`;
+  const everywhere = `email:${id(name)}`;
   let buckets: string[];
   if (note) {
     // Its own count and nobody else's: what others type cannot keep the owner out here.
-    buckets = [`known:${mac(note)}`];
+    buckets = [`known:${id(note)}`];
     const own = tries(buckets[0], now);
-    if (own.wrong >= MAX_WRONG_HERE) throw wait(own.since, now);
+    if (own.wrong >= MAX_WRONG_HERE) throw wait(own.since, now, what);
   } else {
     buckets = [everywhere];
     const all = tries(everywhere, now);
-    if (all.wrong >= (demo ? MAX_WRONG_DEMO : MAX_WRONG_EMAIL)) throw wait(all.since, now);
+    if (all.wrong >= (demo ? MAX_WRONG_DEMO : MAX_WRONG_EMAIL)) throw wait(all.since, now, what);
     if (from.address !== null) {
       const net = network(from.address);
-      const [address, here] = [`from:${mac(net)}`, `both:${mac(`${net} ${name}`)}`];
+      const [address, here] = [`from:${id(net)}`, `both:${id(`${net} ${name}`)}`];
       buckets.push(address, here);
       const own = tries(here, now);
       const most = demo ? MAX_WRONG_DEMO : tries(address, now).wrong >= MAX_WRONG_ADDRESS ? MAX_WRONG_BUSY : MAX_WRONG_HERE;
-      if (own.wrong >= most) throw wait(own.since, now);
+      if (own.wrong >= most) throw wait(own.since, now, what);
     }
   }
-  const user = authenticate(name, password);
-  if (!user) {
+  const right = check(name);
+  if (!right) {
     count(buckets, now);
-    throw new AuthError("Wrong email or password");
+    throw new AuthError(what.wrong);
   }
   // Somebody who got it right after a few tries starts afresh. The address keeps its count: one good account must not clear it.
   const clear = getDb().prepare("DELETE FROM sign_in_tries WHERE bucket = ?");
   for (const b of buckets) if (!b.startsWith("from:") && !b.startsWith("email:")) clear.run(b);
-  return user;
+  return right;
 }
 
 /** createUser, slowed down for an address that makes accounts by the hundred. Asking whether an email is taken counts too. */

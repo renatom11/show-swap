@@ -4,9 +4,10 @@ import { notFound } from "next/navigation";
 import { ActionForm } from "@/app/cards/_components/ActionForm";
 import { timeAgo } from "@/app/inbox/_lib/time";
 import { Badge, EmptyState, PageHeader, Panel, SubmitButton, Textarea } from "@/components/ui";
-import { getCurrentUser } from "@/lib/auth";
-import { getDesk, isOwner, type DeskReport, type ReportKind } from "@/lib/data";
+import { atDesk } from "@/lib/auth";
+import { getDesk, type DeskReport, type ReportKind } from "@/lib/data";
 import { photoElsewhere, photoSrc } from "@/lib/photo-hosts";
+import { WayBack } from "./WayBack";
 import { decideAction, pauseAction, undoAction, unpauseAction } from "./actions";
 
 export const metadata: Metadata = { title: "Owner’s desk", robots: { index: false } };
@@ -25,11 +26,11 @@ const DOWN: Record<ReportKind, string> = {
   missing: "Everybody who was told hears that it is over, and its owner cannot put up another for this slab for 90 days. Leaving it up shows a paused one again.",
   night_person: "They lose their chair and the name they used, and cannot join that evening again. For more than that, pause the account.",
 };
-const LOGGED: Record<string, string> = { claimed: "opened the desk with the key", left: "left it", removed: "took it down", undone: "took the decision back", paused: "paused the account", unpaused: "ended the pause" };
+const LOGGED: Record<string, string> = { claimed: "opened the desk with the key", left: "left it", removed: "took it down", undone: "took the decision back", paused: "paused the account", unpaused: "ended the pause", link: "made a link back in", "back-in": "got back in with that link" };
 
 export default async function DeskPage() {
-  const user = await getCurrentUser();
-  if (!user || !isOwner(user.id)) notFound();
+  const user = await atDesk();
+  if (!user) notFound();
   const desk = getDesk(user.id);
   return (
     <div className="page-narrow">
@@ -72,6 +73,8 @@ export default async function DeskPage() {
             </ul>
           </section>
         )}
+
+        <WayBack />
 
         {desk.log.length > 0 && (
           <details>

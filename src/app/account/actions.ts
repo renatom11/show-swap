@@ -2,9 +2,10 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { getCurrentUser, signOut } from "@/lib/auth";
-import { AuthError, ValidationError, deleteAccount, updateProfile } from "@/lib/data";
+import { getCurrentUser, sessionToken, signOut } from "@/lib/auth";
+import { AuthError, ValidationError, changePassword, deleteAccount, makeSpareKey, signOutOthers, updateProfile } from "@/lib/data";
 import type { FormState as ActionState } from "../cards/_lib/options";
+import { failure } from "../cards/_lib/server";
 import { text, type FormState } from "../_lib/form";
 
 export async function signOutAction(): Promise<void> {
@@ -46,4 +47,29 @@ export async function deleteAccountAction(_prev: ActionState, form: FormData): P
   await signOut();
   revalidatePath("/", "layout");
   redirect("/account/deleted");
+}
+
+/** `key`: a new spare key, on its way to the screen this once. No password ever goes back. */
+export interface GetInState { error?: string; message?: string; key?: string }
+const word = (form: FormData, name: string) => { const v = form.get(name); return typeof v === "string" ? v : ""; };
+async function own(work: (userId: number, session: string) => GetInState): Promise<GetInState> {
+  const user = await getCurrentUser();
+  if (!user) redirect("/signin?next=/account");
+  let out: GetInState;
+  try {
+    out = work(user.id, await sessionToken());
+  } catch (e) {
+    return { error: failure(e).message };
+  }
+  revalidatePath("/account");
+  return out;
+}
+export async function changePasswordAction(_prev: GetInState, form: FormData): Promise<GetInState> {
+  return own((me, session) => ({ message: "Your password is changed. All your other devices are signed out.", key: changePassword(me, session, word(form, "old"), word(form, "password")) }));
+}
+export async function spareKeyAction(_prev: GetInState, form: FormData): Promise<GetInState> {
+  return own((me) => ({ key: makeSpareKey(me, word(form, "password")) }));
+}
+export async function signOutOthersAction(): Promise<GetInState> {
+  return own((me, session) => { const n = signOutOthers(me, session); return { message: n === 0 ? "No other device was signed in." : n === 1 ? "One other device is signed out." : `${n} other devices are signed out.` }; });
 }

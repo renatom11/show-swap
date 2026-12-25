@@ -6,7 +6,7 @@ import { fakeJpeg } from "@/lib/eyes/testkit";
 import type { Show, User } from "@/lib/types";
 
 const auth = vi.hoisted(() => ({ user: null as User | null }));
-vi.mock("@/lib/auth", () => ({ getCurrentUser: async () => auth.user }));
+vi.mock("@/lib/auth", () => ({ getCurrentUser: async () => auth.user, atDesk: async () => null }));
 import { POST as live } from "../../live/route";
 import { GET, POST } from "./route";
 

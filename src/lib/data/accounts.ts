@@ -74,12 +74,14 @@ export function authenticate(email: string, password: string): User | null {
   return user;
 }
 
-export function createSession(userId: number, days: number = SESSION_DAYS): { token: string; expiresAt: Date } {
+/** How a session began. '' is with the password. After any other way the owner's desk asks for its key again (atDesk in src/lib/auth.ts). */
+export type Via = "" | "phone" | "key" | "link";
+export function createSession(userId: number, days: number = SESSION_DAYS, via: Via = ""): { token: string; expiresAt: Date } {
   const token = randomBytes(32).toString("hex");
   const expiresAt = new Date(Date.now() + days * 86_400_000);
   getDb()
-    .prepare("INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, ?)")
-    .run(token, userId, expiresAt.toISOString());
+    .prepare("INSERT INTO sessions (token, user_id, expires_at, via) VALUES (?, ?, ?, ?)")
+    .run(token, userId, expiresAt.toISOString(), via);
   return { token, expiresAt };
 }
 
@@ -101,6 +103,14 @@ export function userFromToken(token: string | null | undefined): User | null {
   const { expires_at: _exp, ...user } = row;
   void _exp;
   return user;
+}
+
+export function sessionVia(token: string): Via {
+  return (getDb().prepare("SELECT via FROM sessions WHERE token = ?").get(token) as { via: Via } | undefined)?.via ?? "";
+}
+/** The owner's key was typed in this very browser, so it counts as one that signed in with the password. */
+export function vouchForSession(token: string): void {
+  getDb().prepare("UPDATE sessions SET via = '' WHERE token = ?").run(token);
 }
 
 export function deleteSession(token: string | null | undefined): void {
