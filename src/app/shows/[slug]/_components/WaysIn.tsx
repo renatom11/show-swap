@@ -43,6 +43,8 @@ export interface WaysInput {
   guess?: number;
   /** There are slabs here to hold a raw card next to, and the doors are open. */
   beside?: boolean;
+  /** Tables that say they are glad to see kids. */
+  kind?: number;
   /** What lies on the tables. Left out: enough for everything. */
   floor?: Floor;
   /** The button above the list leads to the cards to say yes or no to. */
@@ -53,7 +55,7 @@ export interface WaysInput {
 
 const answers = (n: number) => `${n} ${n === 1 ? "needs" : "need"} your answer`;
 
-export function waysIn({ base, slug, phase, closed, has, hasTaste, called, left, lots, registered, night, copies, selling, hunt, away, guess, beside, floor, guest, asked, lent }: WaysInput): Way[] {
+export function waysIn({ base, slug, phase, closed, has, hasTaste, called, left, lots, registered, night, copies, selling, hunt, away, guess, beside, floor, guest, asked, lent, kind }: WaysInput): Way[] {
   const ways: Way[] = [], can = (what: Feature) => !floor || works(what, floor);
   // On the evening of the last day nobody can walk to a table any more, though the show is not in the past until midnight.
   const open = phase !== "past" && closed !== "over";
@@ -93,6 +95,7 @@ export function waysIn({ base, slug, phase, closed, has, hasTaste, called, left,
   }
   if (guess) ways.push({ group: "hall", title: "Guess the grade", note: `${guess === 1 ? "One table has" : `${guess} tables have`} a slab with its label covered`, rest: true, href: `${base}/guess`, icon: EyeIcon });
   if (phase === "live" && !closed && can("kids")) ways.push({ group: "hall", title: "Kids’ hunt", note: "For a child: a few cards to spot at the tables", href: `${base}/kids`, icon: EyeIcon, outside: "For a child" });
+  if (open && kind) ways.push({ group: "hall", title: "Tables glad to see kids", note: `${plural(kind, "table")} where a beginner is welcome, and which of them trade`, href: `${base}/kids?tables=1`, icon: PeopleIcon });
   if (has.exhibits) {
     ways.push({ group: "hall", title: "Cards just to see", note: has.stamps ? `You have seen ${has.stamps} of ${has.exhibits}` : `${has.exhibits} not for sale${phase === "past" ? "" : ", and their owners will show you"}`, rest: true, href: `${base}/trail`, icon: StampIcon });
   }

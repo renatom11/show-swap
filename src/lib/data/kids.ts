@@ -10,7 +10,7 @@ import { getDb } from "@/lib/db";
 import { showPhase, showToday, type Clock } from "@/lib/format";
 import { makeHunt } from "@/lib/kids/make";
 import type { HuntItem } from "@/lib/kids/tasks";
-import { KIDS_LINES, MAX_KIDS_LINE, NO_KIDS, type Hunt, type HuntCard, type KindTable, type Length, type Level } from "@/lib/kids/types";
+import { KIDS_LINES, MAX_KIDS_LINE, NO_KIDS, forTrade, kidsLine, type Hunt, type HuntCard, type KindTable, type Length, type Level } from "@/lib/kids/types";
 import { saysMoney } from "@/lib/sell/kinds";
 import type { Show } from "@/lib/types";
 import { unfitWords } from "./ask-text";
@@ -42,12 +42,12 @@ export function setKidsLine(userId: number, showVendorId: number, said: string):
   getDb().prepare("UPDATE show_vendors SET kids = ? WHERE id = ? AND kids <> ?").run(line, showVendorId, line);
   return line;
 }
-const lineOf = (c: Pick<OpenCase, "kids">) => (c.kids && c.kids !== NO_KIDS ? c.kids : "");
+const lineOf = (c: Pick<OpenCase, "kids">) => kidsLine(c.kids);
 
 /** Tables that are glad to see kids, and are there. */
 export function kindTables(show: Show, at: Clock = new Date()): KindTable[] {
   const away = breaksAt(show, at);
-  return openCases(show.id).filter((c) => lineOf(c) && !away.has(c.id)).map((c) => ({ id: c.id, name: c.name, booth: c.booth, line: lineOf(c) }))
+  return openCases(show.id).filter((c) => lineOf(c) && !away.has(c.id)).map((c) => ({ id: c.id, name: c.name, booth: c.booth, line: lineOf(c), trade: c.cards.filter(forTrade).length }))
     .sort((a, b) => a.booth.localeCompare(b.booth, "en", { numeric: true }));
 }
 

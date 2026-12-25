@@ -56,13 +56,30 @@ export class Grid {
   }
   open(i: number): boolean { return i >= 0 && !this.shut[i]; }
 
+  /** A booth, or a place written as in ./spot. */
   approaches(label: string): Approach[] {
+    if (label[0] === "@") return this.around(label);
     const b = this.places.get(label);
     if (!b) return [];
     const at = b.y * this.cols + b.x;
     return ([0, 1, 2, 3] as Dir[]).flatMap((d) => {
       const next = this.step(at, d);
       return this.open(next) ? [{ at: next, booth: label, facing: turned(d, 2) }] : [];
+    });
+  }
+
+  /** The squares beside every landmark of one kind. An entrance is walked into, and somebody there faces the wall it is in. */
+  private around(label: string): Approach[] {
+    return this.landmark.flatMap((m, at) => {
+      if (!m || `@${m.kind}` !== label) return [];
+      if (m.kind === "entrance") {
+        const out = ((m.h > m.w ? [1, 3, 0, 2] : [0, 2, 1, 3]) as Dir[]).find((d) => this.step(at, d) < 0);
+        return this.open(at) ? [{ at, booth: label, facing: out ?? 0 }] : [];
+      }
+      return ([0, 1, 2, 3] as Dir[]).flatMap((d) => {
+        const next = this.step(at, d);
+        return this.open(next) && this.landmark[next]?.kind !== m.kind ? [{ at: next, booth: label, facing: turned(d, 2) }] : [];
+      });
     });
   }
 

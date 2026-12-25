@@ -84,7 +84,8 @@ still sign in to those accounts. So start a second, empty database. In `wrangler
 At `/shows/<slug>/edit/tables` (`src/lib/data/organizer.ts`), at their own show only: put a wrong booth number right, mark a table "not here today", and send a
 note to all vendors (two a day, alerts only, each vendor can mute it). They cannot touch cards, or read holds or messages. The vendor is told who changed what
 and when, and puts it back with one tap on My case; the organizer then reads that the two disagree. A number is changed at most three times a day at one table, and never to
-one another table has. "Not here" ends when the vendor says they are here, when their table does anything, and at midnight. Visitors only read "Not at the table today".
+one another table has. "Not here" ends when the vendor says they are here, when their table does anything, and at midnight. Visitors only read "Not at the table today". In a search
+its cards come last, and it is no booth to walk to.
 Nothing of it rings a phone.
 
 On the same page an organizer can paste their own list, a booth and a name on each line (`src/lib/data/paper-list.ts`, reading and comparing in `src/lib/paper-list`), and
@@ -227,7 +228,7 @@ in it; nothing is taken away. Before adding a line, find its row here.
 | Page | In sight | Folded, one tap away | Not offered |
 | --- | --- | --- | --- |
 | The show | search, one "What now?", six vendors, six cards | "Everything at this show" | the way to a table a second time at the foot |
-| "Everything at this show" | My walk, Last call, Sell my cards, Across the table, New on the tables, Floor map, Kids' hunt, "Lost something, or a problem?" (always), My case or Set up my case, Put mine in your case (signed in, without a table); and any line that holds something of theirs (`mine`) | "More" at the end of each group (`rest`): Share a lot, Next to one in a slab (in sight once they compared copies), What do I say? (only for somebody without a hold, a table or cards here), Three-way trades, Trade up, Two binders, Trade night, Hunt together, Guess the grade, Cards just to see | Cards you may like, while "What now?" right above has it as its button |
+| "Everything at this show" | My walk, Last call, Sell my cards, Across the table, New on the tables, Floor map, Kids' hunt, Tables glad to see kids (when a table says so), "Lost something, or a problem?" (always), My case or Set up my case, Put mine in your case (signed in, without a table); and any line that holds something of theirs (`mine`) | "More" at the end of each group (`rest`): Share a lot, Next to one in a slab (in sight once they compared copies), What do I say? (only for somebody without a hold, a table or cards here), Three-way trades, Trade up, Two binders, Trade night, Hunt together, Guess the grade, Cards just to see | Cards you may like, while "What now?" right above has it as its button |
 | The organizer's part of it | "Your tables", details, floor map, what people ask for, what is missing; "Same show, next date" once it is over | entrance sign, the big board for a TV, slips, picture to post | the folded ones once the show is over |
 | A card | where it is, one button, My walk, What did they tell you, Show it, the vendor, the booth, a message; What do I say?, next to "Ask the vendor for their price" or in the panel of their hold, for somebody who may be new | What it's going for (its line has the range), and in it What do I say? for everybody else; trading up and a second pair of eyes ("Other ways to get to it") | more than two other cards of the table on a phone |
 | A vendor's case | "How to walk there" when the booth is on the map, "Busy? Take a number" or the number somebody has, photo, what to talk about, the cards at the show | what they buy, boxes, the way there, cards not at the show, sold or traded | a number while nobody is at the table, close to closing, or after "No numbers today" |
@@ -632,7 +633,7 @@ ends at a table that welcomes kids. Kinds of Pokemon come from `species-data.ts`
 Nothing about a child is kept or logged. The one request, `POST /api/kids/<slug>`, holds `{d, m}`: how hard, 1 to 3, and how many
 minutes. After it nothing is sent, so a hunt goes on without signal (`src/components/kids/kept.ts`), and the name on the certificate
 never leaves the page that draws it. What a table says to kids is `show_vendors.kids`, chosen in the booth details; `-` leaves the
-table out. Its vendor reads how many hunts led past it, from three up (`kids_hunts`, one row for a show, one written row a hunt).
+table out. `/kids?tables=1` is the list of those tables on its own, with how many cards each has for trade. Its vendor reads how many hunts led past it, from three up (`kids_hunts`, one row for a show, one written row a hunt).
 
 ## The card passport
 
@@ -815,6 +816,10 @@ Every search, want and question in the Ask Log reads its words in one place (`sr
 - **Slips of the thumb** (`correct.ts`): only when nothing was found, only towards words on cards in the same place, and always with the line
   "Nothing for “charzard”. Showing Charizard." and a way back. Numbers are never changed, nor real names: Jordon does not become Jordan.
   Wants are never corrected on their own; the want list asks "Did you mean Charizard?".
+
+- **Places** (`place.ts`): on a show's page a booth number, a vendor (three letters that begin a word of the name are enough), "restroom", "food",
+  "beginners" or "lost" gets one line above the cards, with signal and without. The words for a place must be the whole search. Such a search is not counted
+  as something people ask for, unless part of a vendor's name also found cards.
 
 `queries.fixture.ts` has 360 searches with the right answers. Add one there when a search goes wrong.
 
@@ -1104,7 +1109,8 @@ else is a link on the card's page. A new importer or price source with photos ne
 The organizer lays out the hall at `/shows/<slug>/edit/map`; it is public at
 `/shows/<slug>/map` (booths by row, A1 or 101, or tables numbered straight through, 1 to 35 in 4 rows), marks the booths with matching cards during a search, and
 is left out everywhere for a show without one. "How to walk there"
-(`/shows/<slug>/way?to=A05&from=C12`, no account) says the way in words. Vendors print a booth sign at
+(`/shows/<slug>/way?to=A05&from=C12`, no account) says the way in words, with about how many steps each stretch is. Both ends
+may be a place on the map (`?to=restrooms`), and the map page links them. Vendors print a booth sign at
 `/my-shows/<slug>/sign`, organizers an entrance poster at `/shows/<slug>/sign`.
 The QR codes use the address the page was opened at (the `Host` header). Set
 `SHOWSWAP_ORIGIN`, e.g. `https://showswap.example`, behind a proxy that

@@ -3,6 +3,7 @@ import { AwayTag } from "@/components/away/AwayTag";
 import { FloorMapView } from "@/components/floormap/FloorMapView";
 import { MapFold } from "./MapFold";
 import { mapVendors } from "@/components/floormap/vendors";
+import { isNotToday } from "@/lib/away";
 import { plural } from "@/components/format";
 import { getShowMap, listVendors, searchShowBooths, type BoothBreak, type ShowSearch } from "@/lib/data";
 
@@ -25,7 +26,7 @@ export function SearchMap({ showId, slug, filters, away }: { showId: number; slu
         {elsewhere > 0 && ` ${plural(elsewhere, "more matching card")} ${elsewhere === 1 ? "is" : "are"} with vendors whose booth isn’t on the map.`}
       </p>
       <ul className="relative -mx-4 my-2 flex gap-2 overflow-x-auto px-4 py-1 md:mx-0 md:my-3 md:flex-wrap md:overflow-visible md:p-0">
-        {hits.slice(0, LISTED).flatMap((b) => byBooth[b.label].map((v) => (
+        {hits.slice(0, LISTED).flatMap((b) => byBooth[b.label].filter((v) => !isNotToday(v.away)).map((v) => (
           <li key={`${b.label}-${v.id}`} className="shrink-0 md:min-w-0 md:shrink">
             <Link href={`${base}/vendors/${v.id}`} className="flex min-h-11 items-center gap-2 rounded-lg border-2 border-line-strong bg-surface px-3 py-1 text-sm font-bold hover:border-ink">
               <span className="type-number text-base">{b.label}</span>

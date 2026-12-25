@@ -281,7 +281,7 @@ function CurrentStop({ who, told, say, stop, show, live, canSkip, eyes, away }: 
         </div>
         {stop.directions.length > 0 && (
           <ol className="mt-4 space-y-1.5 text-lg leading-snug font-semibold">
-            {stop.directions.map((d) => <li key={d}>{d}</li>)}
+            {stop.directions.map((d, i) => <li key={i}>{d}</li>)}
           </ol>
         )}
       </div>
@@ -412,7 +412,7 @@ function LaterStop({ stop: s, base }: { stop: WalkStop; base: string }) {
               </ul>
               {s.timing && <p className="mt-1 text-sm font-bold">{s.timing}</p>}
               {s.since && <p className="mt-1 text-sm font-bold wrap-anywhere">{back(s)}</p>}
-              {!s.on_map && s.directions.map((d) => <p key={d} className="mt-1 text-sm text-muted">{d}</p>)}
+              {!s.on_map && s.directions.map((d, i) => <p key={i} className="mt-1 text-sm text-muted">{d}</p>)}
             </div>
           </li>
   );

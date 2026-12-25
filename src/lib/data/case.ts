@@ -271,6 +271,8 @@ export interface ShowSearch {
   vendorId?: number;
   /** Only these show cards (./narrow.ts). */
   among?: ReadonlySet<number>;
+  /** Tables nobody is at today, by registration (absentAt in ./away). Nothing is left out: their cards come last, and are none to walk to. */
+  absent?: ReadonlySet<number>;
   limit?: number;  // default 60, max 500
   offset?: number;
 }
@@ -292,7 +294,12 @@ export function listedFor(showId: number, f: ShowSearch): readonly Listed[] {
     tests.push((l) => found.has(l.card_id));
   }
   const all = listedAt(showId);
-  return tests.length ? all.filter((l) => tests.every((t) => t(l))) : all;
+  const fit = tests.length ? all.filter((l) => tests.every((t) => t(l))) : all, { absent } = f;
+  return absent?.size ? [...fit.filter((l) => !absent.has(l.show_vendor_id)), ...fit.filter((l) => absent.has(l.show_vendor_id))] : fit;
+}
+/** How many of the matches lie at a table nobody is at today. They are the last ones of the list. */
+export function countAbsent(showId: number, f: ShowSearch): number {
+  return f.absent?.size ? listedFor(showId, f).filter((l) => f.absent!.has(l.show_vendor_id)).length : 0;
 }
 
 // The walks of a whole hall lead past the same few hundred cards, and each card is four rows. So what was read of a case stays until that case
@@ -346,7 +353,7 @@ export function countShowSearch(showId: number, filters: ShowSearch = {}): numbe
 /** For the floor map: per vendor registration, the matches for the same filters that are at their booth and not gone. */
 export function countBoothMatches(showId: number, filters: ShowSearch = {}): { show_vendor_id: number; booth: string; count: number }[] {
   const counts = new Map<number, number>();
-  for (const l of listedFor(showId, filters)) if (isAtTable(l)) counts.set(l.show_vendor_id, (counts.get(l.show_vendor_id) ?? 0) + 1);
+  for (const l of listedFor(showId, filters)) if (isAtTable(l) && !filters.absent?.has(l.show_vendor_id)) counts.set(l.show_vendor_id, (counts.get(l.show_vendor_id) ?? 0) + 1);
   return openCases(showId).flatMap((c) => (counts.has(c.id) ? [{ show_vendor_id: c.id, booth: c.booth, count: counts.get(c.id)! }] : []));
 }
 

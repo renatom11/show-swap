@@ -12,11 +12,13 @@ import { CardTile } from "@/components/CardTile";
 import { plural } from "@/components/format";
 import { Report } from "@/components/Report";
 import { Instead } from "@/components/search/Instead";
+import { PlaceAnswer } from "@/components/search/PlaceAnswer";
+import { readPlace } from "@/lib/search/place";
 import { SearchForm } from "@/components/SearchForm";
 import { PhasePill } from "@/components/ShowCard";
 import { PocketSearch } from "@/components/pocket/PocketSearch";
 import { cx } from "@/components/cx";
-import { isPocketable, guessTables, hasSlabs,
+import { isPocketable, guessTables, hasSlabs, absentAt, countAbsent, getShowMap, kindTables,
 } from "@/lib/data";
 import { offlineEnabled } from "@/lib/pocket/worker";
 import { WalkButton } from "@/components/walk/WalkButton";
@@ -116,7 +118,9 @@ export default async function ShowPage({ params, searchParams }: Props) {
   const sort = (VALUE_SORTS as readonly string[]).includes(one(sp.sort)) ? (one(sp.sort) as ValueSort) : undefined;
   /** "Only what I typed", after something else was shown for it. */
   const literal = q !== "" && one(sp.exact) === "1";
-  const typed: ShowSearch = { q, category: kinds.length === 1 ? kinds[0] : "", intent, location };
+  // Who is not at their table. The cards of somebody who did not come are found last, and are none to walk to.
+  const away = breaksAt(show), absent = absentAt(away);
+  const typed: ShowSearch = { absent, q, category: kinds.length === 1 ? kinds[0] : "", intent, location };
   const chosen: Wishes = { ...readWishes((name) => one(sp[name])), kinds: kinds.length > 1 ? kinds : undefined };
   // What they said in the warm-up, for "your kind of cards first". Only an order: every card stays.
   const taste = phase === "past" ? [] : await tasteFor(user?.id ?? null);
@@ -131,14 +135,17 @@ export default async function ShowPage({ params, searchParams }: Props) {
   // One page of cards and their market values, in a fixed number of queries whatever the order.
   const wanted = Math.max(1, Number.parseInt(one(sp.page), 10) || 1);
   // Until tables have set up there is not enough out for a shop window.
-  const few = !searching && phase !== "past" ? shopWindow(show.id, showToday(show.timezone), FIRST_CARDS) : null;
+  const few = !searching && phase !== "past" ? shopWindow(show.id, showToday(show.timezone), FIRST_CARDS, absent) : null;
   let found = few?.entries.length === FIRST_CARDS ? { ...few, total: countShowSearch(show.id) } : load((wanted - 1) * PAGE_SIZE);
   // Exact answers always win. Only a search that finds nothing is read again: first for "under 40 dollars" and the like, then for a slip of the thumb.
-  const wish = q && !literal && (found.total === 0 || q.includes("$")) ? wishesIn(q, categories.map((c) => c.category)) : null;
+  // A booth, a vendor or a place comes first, and then the cards. Such words are not corrected, and not read as "vintage" and a name.
+  const spot = q ? readPlace(q, getShowMap(show.id), listVendors(show.id)) : null;
+  let wish = q && !literal && (found.total === 0 || q.includes("$")) ? wishesIn(q, categories.map((c) => c.category)) : null;
+  if (spot && wish?.q) wish = null;
   /** The words to look for, without the wishes among them. */
   const words = wish ? wish.q : q;
   const wishes: Wishes = wish ? { ...chosen, ...wish.wishes, kinds: wish.wishes.kinds ?? chosen.kinds } : chosen;
-  const meant = words && !literal && found.total === 0 && (!wish || countShowSearch(show.id, { q: words }) === 0) ? meantAtShow(show.id, words) : null;
+  const meant = words && !literal && !spot && found.total === 0 && (!wish || countShowSearch(show.id, { q: words }) === 0) ? meantAtShow(show.id, words) : null;
   if (meant?.found || wish) {
     narrow = narrowSearch(show.id, { ...typed, q: meant?.found ? meant.q : words }, wishes);
     filters = narrow.filters;
@@ -146,7 +153,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
     found = load((wanted - 1) * PAGE_SIZE);
   }
   // Boxes with that set on a divider, whose cards nobody lists.
-  const digs = words && phase !== "past" ? boxesFor(show.id, meant?.q ?? words) : [];
+  const digs = words && !spot && phase !== "past" ? boxesFor(show.id, meant?.q ?? words) : [];
   /** What the page is about: as typed, or what is shown instead. */
   const about = meant ? properLabel(meant.q) : words;
   const total = found.total;
@@ -155,6 +162,8 @@ export default async function ShowPage({ params, searchParams }: Props) {
   // Asked for a page past the end: show the last one.
   if (page !== wanted) found = load((page - 1) * PAGE_SIZE);
   const { entries, values } = found;
+  /** Everything that was found lies at tables nobody is at today. */
+  const nobody = searching && total > 0 && absent.size > 0 && countAbsent(show.id, filters) === total;
   const vendors = searching ? [] : listVendors(show.id);
   // For the "Add to my walk" buttons on what was found.
   const walk = user && phase !== "past" && searching ? walkOverview(user.id, show.id) : null;
@@ -171,7 +180,6 @@ export default async function ShowPage({ params, searchParams }: Props) {
   const lotsHere = phase === "past" ? 0 : countLots(show.id);
   const lotOf = lotTags(lotsHere ? entries.map((e) => e.show_card_id) : []);
   if (lotsHere) sweepLotsLater(show.id);
-  const away = breaksAt(show);
   if (phase === "live") sweepBreaksLater(show.id);
   if (phase === "upcoming") sweepWorthLater(show.id);
   sweepMissingLater();
@@ -179,7 +187,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
 
   // The best next thing for this person, and what the other ways into the show hold for them.
   const next = searching ? null : whatNow(show, user?.id ?? null, { hasTaste: likes, called, doors });
-  const ways = next ? waysIn({ base, slug: show.slug, phase, closed: doors?.state !== "closed" ? null : doors.day < show.ends_on ? "today" : "over", has: next.has, guess: guessTables(show, new Date(), doors?.state === "open").length, beside: hasSlabs(show, doors?.state === "open"), hasTaste: likes, called: called.length, left: doors?.left ?? null, lots: lotsHere, registered: Boolean(registration), night: nightLine(show, user?.id ?? null), copies: user && lastLook(user.id, show.id), selling: user && sellNote(user.id, show.id), lent: user && lentHere(user.id, show.id), hunt: user && phase !== "past" ? huntNote(user.id, show.id) : null, away: user ? countAway(user.id, show) : 0, floor: next.floor, guest: !user, asked: next.suggestions[0]?.href === `${base}/warm-up` }) : [];
+  const ways = next ? waysIn({ base, slug: show.slug, phase, closed: doors?.state !== "closed" ? null : doors.day < show.ends_on ? "today" : "over", has: next.has, guess: guessTables(show, new Date(), doors?.state === "open").length, beside: hasSlabs(show, doors?.state === "open"), hasTaste: likes, called: called.length, left: doors?.left ?? null, lots: lotsHere, registered: Boolean(registration), night: nightLine(show, user?.id ?? null), copies: user && lastLook(user.id, show.id), selling: user && sellNote(user.id, show.id), lent: user && lentHere(user.id, show.id), hunt: user && phase !== "past" ? huntNote(user.id, show.id) : null, away: user ? countAway(user.id, show) : 0, floor: next.floor, guest: !user, asked: next.suggestions[0]?.href === `${base}/warm-up`, kind: phase === "past" ? 0 : kindTables(show).length }) : [];
   if (next && isOrganizer) ways.push(...organizerWays(base, phase));
   const inviting = next !== null && isOrganizer && phase !== "past" && needsVendors(next.floor.hall);
   /** The short form takes a visitor without an account through both. */
@@ -281,7 +289,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
             called={calledHere.has(e.show_card_id)}
             lot={lotOf.get(e.show_card_id)}
             away={away.get(e.show_vendor_id)}
-            actions={walk && searching && e.location !== "off_site" && e.status !== "sold" && e.status !== "traded" && e.vendor_id !== user?.id && (
+            actions={walk && searching && e.location !== "off_site" && !absent.has(e.show_vendor_id) && e.status !== "sold" && e.status !== "traded" && e.vendor_id !== user?.id && (
               <WalkButton showCardId={e.show_card_id} name={e.name} slug={show.slug} on={walk.cards[e.show_card_id]} />
             )}
           />
@@ -301,7 +309,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
     </nav>
   );
   // How much of the hall was searched, where it found nothing or next to nothing.
-  const hall = searching && q && total <= FEW_FOUND ? hallOf(show) : null;
+  const hall = searching && q && !spot && total <= FEW_FOUND ? hallOf(show) : null;
   const knock = hall && !filtered && phase === "live" && !isFull(hall) && (
     <p className="mt-4 text-center text-sm text-muted" data-knock>
       At a table that is not on ShowSwap? <Link href={`${base}/knock`} className="inline-flex min-h-11 items-center font-bold text-ink underline decoration-2 underline-offset-4">Show them this page</Link>
@@ -312,7 +320,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
   return (
     <>
       {/* Opened from a vendor's phone, the question was counted there. */}
-      {phase !== "past" && <AskBeacon showId={show.id} q={one(sp.asked) ? "" : words} literal={literal} />}
+      {phase !== "past" && <AskBeacon showId={show.id} q={one(sp.asked) || (spot && (spot.whole || !total)) ? "" : words} literal={literal} />}
       <section className="felt">
         <div className="page-x py-6 md:py-10">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -377,9 +385,12 @@ export default async function ShowPage({ params, searchParams }: Props) {
         )}
         {searching ? (
           <section aria-labelledby="results-title" id="cards-title">
+            {spot && page === 1 && (
+              <PlaceAnswer place={spot} map={getShowMap(show.id)} slug={show.slug} away={(v) => { const a = away.get(v.id); return a && { about: a.about, until: a.until }; }} kids={() => kindTables(show)} className="mb-4" />
+            )}
             <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
               <h2 id="results-title" className="type-title text-xl md:text-2xl">
-                {total === 0 ? "No cards match" : about ? <>{plural(total, "card")} for “{about}”</> : plural(total, "card")}
+                {total === 0 ? spot && about ? <>No card for “{about}”</> : "No cards match" : about ? <>{plural(total, "card")} for “{about}”</> : plural(total, "card")}{nobody && (total === 1 ? ", but its table is not here today" : ", but their tables are not here today")}
               </h2>
               <Link href={base} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">
                 {q || filtered ? `Clear ${q && filtered ? "search and filters" : q ? "search" : "filters"}` : `Back to ${phase === "live" ? "the show" : show.name}`}
@@ -401,7 +412,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
               </p>
             )}
             <div className="mt-5">
-              {total === 0 ? (
+              {total === 0 && spot ? null : total === 0 ? (
                 <EmptyState
                   title={narrowed.length ? "Nothing listed here fits all of that" : q && digs.length ? "Or be told if a table lists it" : q ? `Nobody has listed “${about}” at this show` : "No cards match these filters"}
                   action={
@@ -421,7 +432,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
               ) : (
                 <>
                   {/* Available cards come first, so a first card that is gone means they all are. */}
-                  {q && !filtered && !sort && !byTaste && phase !== "past" && page === 1 && (entries[0].status === "sold" || entries[0].status === "traded") && (
+                  {q && !spot && !filtered && !sort && !byTaste && phase !== "past" && page === 1 && (entries[0].status === "sold" || entries[0].status === "traded") && (
                     <Panel className="mb-5 flex flex-wrap items-center justify-between gap-3">
                       <p className="font-bold">{total === 1 ? "This one is gone." : "These are all gone."}</p>
                       <TellMe q={filters.q ?? ""} user={user} showId={show.id} here={here} />

@@ -39,6 +39,10 @@ describe("everything at a show", () => {
     const line = (away: number) => all({ phase: "past", away }).filter((w) => w.title === "The ones that got away").map((w) => w.note);
     expect([line(0), line(1), line(4)]).toEqual([[], ["1 card you came close to"], ["4 cards you came close to"]]);
   });
+  it("names the tables glad to see kids when there are any, as long as the show goes on", () => {
+    const line = (o: Partial<WaysInput>) => all(o).find((w) => w.title === "Tables glad to see kids")?.href;
+    expect([line({}), line({ kind: 2 }), line({ kind: 2, closed: "over" })]).toEqual([undefined, "/shows/x/kids?tables=1", undefined]);
+  });
   it("says in one line what came in, and first what came in where they have been", () => {
     const line = (fresh: Partial<WaysInput["has"]["fresh"]>, o: Partial<WaysInput> = {}) => all({ has: { ...has, fresh: { today: 0, since: 0, tables: 0, at: "", mine: 0, ...fresh } }, ...o }).filter((w) => w.href === "/shows/x/new").map((w) => w.note);
     expect(line({})).toEqual([]);

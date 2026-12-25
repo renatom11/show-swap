@@ -147,7 +147,7 @@ export function WalkMap({ showId, map, stops, crowd, done, start, live, way }: W
         <div ref={answer} tabIndex={-1} className="scroll-mt-[calc(var(--header-h)+0.5rem)] border-t border-line px-3 py-3 leading-snug outline-none" data-you-are>
           <p className="type-title text-lg">{start.kind === "entrance" ? "You are at the entrance." : `You are at ${start.label}.`}</p>
           {next && way && <p className="font-bold">To booth {next.booth}:</p>}
-          {way && <ol className="mt-1 space-y-1">{way.map((w) => <li key={w}>{w}</li>)}</ol>}
+          {way && <ol className="mt-1 space-y-1">{way.map((w, i) => <li key={i}>{w}</li>)}</ol>}
         </div>
       )}
       {live && (

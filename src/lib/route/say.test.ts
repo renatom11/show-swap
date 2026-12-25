@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { EMPTY_MAP, addRows, parseFloorMap, type FloorMap } from "@/lib/floormap";
-import { waysFrom } from "./say";
+import { spotOf } from "./spot";
+import { waysFrom, wayTo } from "./say";
 
 // A and B stand back to back, C and D, E and F: people walk above A, between B and C, between D and E, below F.
 const hall = (over: object = {}): FloorMap =>
@@ -41,5 +42,39 @@ describe("the way in one breath", () => {
     expect(say(map, "C5", "C5")).toBe("Right here, at the same table.");
     // No idea where the vendor is: from the door, turn by turn.
     expect(say(map, "", "C5")).not.toMatch(/this table|Turn around/);
+  });
+});
+
+describe("turn by turn, with a number for every stretch", () => {
+  const big = parseFloorMap({
+    ...addRows({ ...EMPTY_MAP, cols: 27, rows: 16 }, { from: "A", to: "H", perRow: 24, aisleEvery: 2, gapEvery: 12, twoDigits: true, direction: "across" }),
+    landmarks: [{ kind: "restrooms", x: 1, y: 15, w: 4, h: 1 }, { kind: "entrance", x: 11, y: 15, w: 5, h: 1 }, { kind: "grading", x: 22, y: 14, w: 3, h: 2 }],
+  });
+  const numbers = (s: string[]) => s.flatMap((x) => [...x.matchAll(/About (\d+) steps/g)].map((m) => Number(m[1])));
+  it("says how many steps each stretch is, and together they are about the whole way", () => {
+    for (const [from, to] of [["", "A05"], ["A05", "D21"], ["D21", "H04"], ["", spotOf("restrooms")], [spotOf("restrooms"), "C20"]]) {
+      const { steps, paces } = wayTo(big, from, to)!, each = numbers(steps);
+      expect(each).toHaveLength(steps.length - 1);
+      expect(Math.abs(each.reduce((a, b) => a + b, 0) - paces!)).toBeLessThanOrEqual(10);
+    }
+  });
+  it("says which opening a turn is, and which booth on that side", () => {
+    expect(wayTo(big, "A05", "D21")!.steps).toEqual([
+      expect.stringMatching(/^Facing A05, go (left|right)\. About \d+ steps/), expect.stringMatching(/^Turn (left|right) at the first opening\./),
+      expect.stringMatching(/^Turn left at the second opening\. About \d+ steps, between rows D and E\.$/), "D21 is the ninth booth on your left. Between D20 and D22.",
+    ]);
+  });
+  it("keeps every sentence to one line of a phone", () => {
+    for (const b of big.booths) for (const from of ["", "A05", spotOf("grading")]) {
+      for (const s of (wayTo(big, from, b.label)?.steps ?? []).flatMap((x) => x.split(/(?<=\.) /))) expect(s.length, s).toBeLessThanOrEqual(46);
+    }
+  });
+  it("leads to a place and from it, and back to the way out", () => {
+    expect(wayTo(big, "", spotOf("restrooms"))!.steps.at(-1)).toMatch(/^The restrooms are (straight ahead|on your (left|right))\.$/);
+    expect(wayTo(big, spotOf("grading"), "H24")!.steps.join(" ")).toMatch(/the grading table/);
+    expect(wayTo(big, "D21", spotOf("entrance"))!.steps.at(-1)).toBe("The entrance is straight ahead.");
+    expect(wayTo(big, "", spotOf("stage"))).toBeNull();
+    // It goes round the restrooms, not through them, and does not say it passes what it leads to.
+    expect(wayTo(big, "A05", spotOf("restrooms"))!.steps.join(" ")).not.toContain("past the restrooms");
   });
 });

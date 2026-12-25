@@ -1,0 +1,60 @@
+import { describe, expect, it } from "vitest";
+import { EMPTY_MAP, LANDMARKS, addRows, parseFloorMap } from "@/lib/floormap";
+import { placeLine, readPlace, readSpot } from "./place";
+
+const map = parseFloorMap({
+  ...addRows({ ...EMPTY_MAP, cols: 27, rows: 16 }, { from: "A", to: "D", perRow: 12, aisleEvery: 2, gapEvery: 0, twoDigits: true, direction: "across" }),
+  landmarks: [{ kind: "restrooms", x: 1, y: 15, w: 4, h: 1 }, { kind: "entrance", x: 11, y: 15, w: 5, h: 1 }],
+});
+const vendors = [["The Ortegas", "D09"], ["Corner Lot Wax", "A05"], ["Vintage Vault", "A12"], ["Old Rod Vintage", "B06 / B07"], ["Theo’s Binder", "C09"], ["Vintage Corner", "A02"], ["Our Vintage Cards", ""]]
+  .map(([name, booth], id) => ({ id, name, booth }));
+const read = (q: string, m: typeof map | null = map) => readPlace(q, m, vendors);
+const names = (q: string) => read(q)?.vendors.map((v) => v.name) ?? [];
+
+describe("what the words in the search box name", () => {
+  it("knows a booth however it is typed, and who is there", () => {
+    for (const q of ["D09", "d9", "booth d09", " D 9 ", "Table D-9"]) expect(read(q), q).toMatchObject({ booth: "D09", whole: true, vendors: [{ name: "The Ortegas" }] });
+    expect(read("b7")).toMatchObject({ booth: "B07", vendors: [{ name: "Old Rod Vintage" }] });
+    expect(read("C3")).toMatchObject({ booth: "C03", vendors: [] });
+    expect(read("Z99")).toBeNull();
+    // Without a map the vendors' own numbers count.
+    expect(read("d9", null)).toMatchObject({ vendors: [{ name: "The Ortegas" }] });
+    expect(read("c3", null)).toBeNull();
+  });
+  it("knows a vendor by the name, or by three letters that begin a word of it, and names three at most", () => {
+    expect([names("Ortegas"), names("the ortegas"), names("theos bin"), names("vintage vault")]).toEqual([["The Ortegas"], ["The Ortegas"], ["Theo’s Binder"], ["Vintage Vault"]]);
+    expect(names("corner")).toEqual(["Corner Lot Wax", "Vintage Corner"]);
+    expect(names("vintage")).toHaveLength(3);
+    expect([read("ortegas")!.whole, read("the ortegas")!.whole]).toEqual([false, true]);
+    for (const q of ["or", "tegas", "the", "cards", "vault vintage"]) expect(read(q), q).toBeNull();
+  });
+  it("knows the places of a hall, kids and trouble, and only as the whole search", () => {
+    for (const q of ["restroom", "Restrooms", "bathroom", "toilets"]) expect(read(q)).toMatchObject({ mark: "restrooms" });
+    expect([read("food")!.mark, read("grading")!.mark, read("stage")!.mark, read("exit")]).toMatchObject(["food", "grading", "stage", { mark: "entrance", exit: true }]);
+    for (const q of ["beginner", "beginners", "kids"]) expect(read(q)).toMatchObject({ kids: true });
+    for (const q of ["lost", "lost slab", "lost card", "lost binder", "lost wallet", "lost phone", "I lost my card", "lost and found", "help", "help desk", "refund", "complaint"]) expect(read(q), q).toMatchObject({ help: true });
+  });
+  it("leads to the help desk when the map has one, whatever kinds of places there are", () => {
+    const kinds = LANDMARKS as unknown as { kind: string; label: string }[], added = !kinds.some((l) => l.kind === "help");
+    if (added) kinds.push({ kind: "help", label: "Help desk" });
+    try {
+      const desk = { ...map, landmarks: [...map.landmarks, { kind: "help", x: 20, y: 15, w: 3, h: 1 }] } as unknown as typeof map;
+      for (const q of ["help", "Help desk", "lost and found"]) {
+        expect(read(q, desk), q).toMatchObject({ mark: "help", help: false });
+        expect(readSpot(q, desk)).toBe("@help");
+        expect(read(q), q).toMatchObject({ mark: null, help: true });
+      }
+      expect(read("lost slab", desk)).toMatchObject({ mark: null, help: true });
+    } finally { if (added) kinds.pop(); }
+  });
+  it("leaves every other search to the cards", () => {
+    for (const q of ["lost origin", "lost thunder", "stage 1", "charizard", "charizard d09", "mew a05", "1999", "psa 9", "4/102", "$12", "grading psa", ""]) expect(read(q), q).toBeNull();
+  });
+  it("says it in one line while they type", () => {
+    const line = (q: string) => placeLine(read(q)!, map, (v) => (v.booth === "D09" ? "Back about 2:30" : ""));
+    expect([line("d9"), line("restroom"), line("food"), line("c3")]).toEqual(["Booth D09: The Ortegas. Back about 2:30", "The restrooms: on the map", "This show’s map does not show the food", "Booth C03 is on the map, and not on ShowSwap yet"]);
+  });
+  it("reads a place as a start or an end of a way, if the map has it", () => {
+    expect(["d9", "RESTROOMS", "the bathroom", "exit", "food", "nowhere"].map((t) => readSpot(t, map))).toEqual(["D09", "@restrooms", "@restrooms", "@entrance", "", ""]);
+  });
+});

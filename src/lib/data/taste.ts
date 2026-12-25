@@ -13,7 +13,7 @@ import {
 } from "@/lib/taste";
 import type { CaseEntry, Show, Want } from "@/lib/types";
 import type { ShowSearch } from "./case";
-import { searchShowIds } from "./case";
+import { countAbsent, searchShowIds } from "./case";
 import { NotFoundError, ValidationError } from "./errors";
 import { getShowMap } from "./maps";
 import { getCaseEntries, marketValues, type MarketValues } from "./market";
@@ -261,7 +261,7 @@ function notShown(cards: readonly RoomCard[], answers: readonly Answer[]): WarmU
 
 /** "More like these": every match of the search, the likeliest first. Nothing is left out, and what is gone still comes last. */
 export function searchShowByTaste(answers: readonly Answer[], showId: number, filters: ShowSearch = {}): { entries: CaseEntry[]; values: MarketValues; total: number } {
-  const all = searchShowIds(showId, filters);
+  const all = searchShowIds(showId, filters), cut = all.length - countAbsent(showId, filters);
   const room = roomOf(showId);
   const learner = new Learner(room.index(), answers);
   const said = saidTo(answers);
@@ -273,7 +273,7 @@ export function searchShowByTaste(answers: readonly Answer[], showId: number, fi
     return p - (c.status === "sold" || c.status === "traded" ? 2 : 0);
   };
   const offset = clampOffset(filters.offset);
-  const page = all.map((r, i) => ({ id: r.show_card_id, i, p: Math.round(rank(r.show_card_id) * 1000) })).sort((a, b) => b.p - a.p || a.i - b.i).slice(offset, offset + clampLimit(filters.limit, 60));
+  const page = all.map((r, i) => ({ id: r.show_card_id, i, p: Math.round(rank(r.show_card_id) * 1000) })).sort((a, b) => Number(a.i >= cut) - Number(b.i >= cut) || b.p - a.p || a.i - b.i).slice(offset, offset + clampLimit(filters.limit, 60));
   const entries = getCaseEntries(page.map((r) => r.id));
   return { entries, values: marketValues(entries.map((e) => e.id)), total: all.length };
 }

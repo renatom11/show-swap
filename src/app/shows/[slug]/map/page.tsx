@@ -3,6 +3,7 @@ import Link from "@/components/Link";
 import { notFound } from "next/navigation";
 import { AwayTag, type Away } from "@/components/away/AwayTag";
 import { FloorMapView } from "@/components/floormap/FloorMapView";
+import { PlaceLinks } from "@/components/floormap/PlaceLinks";
 import { mapVendors } from "@/components/floormap/vendors";
 import { plural } from "@/components/format";
 import { SearchForm } from "@/components/SearchForm";
@@ -12,7 +13,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { MIN_CROWD } from "@/lib/crowd";
 import { breaksAt, crowdOn, getShowBySlug, getShowMap, listVendors } from "@/lib/data";
 import { cardsShown } from "@/lib/tables/hall";
-import { LANDMARKS, boothIndex, isNoBooth, matchBooths } from "@/lib/floormap";
+import { boothIndex, isNoBooth, matchBooths } from "@/lib/floormap";
 import { sweepBreaksLater } from "../../../_lib/away";
 import { one } from "../../../_lib/form";
 
@@ -63,7 +64,6 @@ export default async function ShowMapPage({ params, searchParams }: Props) {
   const asked = one((await searchParams).booth).slice(0, 40);
   const [initial] = asked ? matchBooths(asked, boothIndex(map.booths.map((b) => b.label))) : [];
   const filled = map.booths.filter((b) => byBooth[b.label]?.length);
-  const landmarks = LANDMARKS.filter((l) => map.landmarks.some((m) => m.kind === l.kind)).map((l) => l.label.toLowerCase());
   return (
     <div className="page">
       {back}
@@ -72,7 +72,8 @@ export default async function ShowMapPage({ params, searchParams }: Props) {
         subtitle={`${plural(map.booths.length, "booth")}, ${filled.length.toLocaleString("en-US")} with a case on ShowSwap. Tap a filled booth to see who is there.`}
         actions={isOrganizer && <Button href={`${base}/edit/map`} variant="secondary">Edit the map</Button>}
       />
-      <SearchForm action={base} label="Which booths have your card?" placeholder="Card or player" className="mb-5 max-w-2xl" />
+      <SearchForm action={base} label="Which booths have your card?" placeholder="Card or player" className="mb-3 max-w-2xl" />
+      <PlaceLinks map={map} slug={show.slug} title="How to walk to" className="mb-3" />
       {/* A new ?booth= starts the map over at that booth. */}
       <FloorMapView key={initial ?? ""} map={map} vendors={byBooth} crowd={crowd?.areas} initial={initial} base={base} />
       {crowd && (
@@ -89,7 +90,6 @@ export default async function ShowMapPage({ params, searchParams }: Props) {
 
       <section aria-labelledby="booths-title" className="mt-10">
         <h2 id="booths-title" className="type-title text-xl md:text-2xl">Booth by booth</h2>
-        {landmarks.length > 0 && <p className="mt-1 text-muted">Also on the map: {landmarks.join(", ")}.</p>}
         {filled.length === 0 ? (
           <p className="mt-3">No vendor has posted a case with a booth number yet.</p>
         ) : (

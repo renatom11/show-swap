@@ -87,3 +87,11 @@ export function waysFrom(map: FloorMap, from: string, to: readonly string[], at 
     return { say: say ?? leg.steps.join(" "), steps: leg.steps, paces: paces(booths) };
   });
 }
+
+/** Turn by turn from one place to another, each a booth's label or a place as in ./spot. `from` "": the entrance. Null: the map shows no way. */
+export function wayTo(map: FloorMap, from: string, to: string): { steps: string[]; paces: number | null } | null {
+  const plan = planRoute({ map, here: from || null, stops: [{ id: 1, booths: [to] }] }), leg = plan.legs[0];
+  // Somebody who is walled in, on the map, is not at the entrance.
+  if (!leg || !plan.start || (from && plan.start.kind === "entrance")) return null;
+  return { steps: leg.steps, paces: stepsFrom(map, from ? [from] : null)([to]) };
+}

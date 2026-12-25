@@ -177,8 +177,8 @@ function Table({ t, number, first, live, plan, acts, onShow, onBeen }: { t: Sell
         {t.reason && <p className={t.quote ? "mt-1 text-sm text-muted wrap-anywhere" : "mt-3 leading-snug wrap-anywhere"}>{t.reason}.</p>}
         {t.timing && <p className="mt-1.5 font-bold">{t.timing}</p>}
         {live && t.steps.length > 0 && (first
-          ? <ol className="mt-3 space-y-1 rounded-lg bg-sunken px-3 py-2.5 font-semibold">{t.steps.map((s) => <li key={s}>{s}</li>)}</ol>
-          : <details className="mt-1"><summary className={`flex min-h-11 w-fit items-center ${LINK}`}>How to get there</summary><ol className="space-y-1">{t.steps.map((s) => <li key={s}>{s}</li>)}</ol></details>)}
+          ? <ol className="mt-3 space-y-1 rounded-lg bg-sunken px-3 py-2.5 font-semibold">{t.steps.map((s, i) => <li key={i}>{s}</li>)}</ol>
+          : <details className="mt-1"><summary className={`flex min-h-11 w-fit items-center ${LINK}`}>How to get there</summary><ol className="space-y-1">{t.steps.map((s, i) => <li key={i}>{s}</li>)}</ol></details>)}
 
         <h3 className="mt-3 font-bold">{cards.length === 0 ? "A second opinion on what is left:" : top.length === 1 ? "Have this one on top:" : `Have these ${top.length} on top:`}</h3>
         <ul className="mt-1 leading-snug">{top.map((c) => <li key={c.key} className="py-0.5 wrap-anywhere">{c.count > 1 && `${c.count} × `}<b>{short(c)}</b>{c.face && cardSetName(c.face) && <span className="text-muted"> {cardSetName(c.face)}</span>}</li>)}</ul>
