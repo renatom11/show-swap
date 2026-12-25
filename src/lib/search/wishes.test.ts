@@ -23,6 +23,10 @@ describe("wishes in what somebody typed", () => {
     ["vintage baseball", "baseball | from 1979 or before"],
     ["graded charizard", "charizard | graded"],
     ["basketball and football slabs $500 and up", "Basketball or Football | graded | $500 or more"],
+    ["charizard on the floor", "charizard | at the table"],
+    ["charizard at the table", "charizard | at the table"],
+    ["on the floor", "at the table"],
+    ["slabs behind the case", "graded | behind the case"],
     ["1980s star wars unlimited", "star wars unlimited | from 1980 to 1989"],
   ])("%s", (typed, meant) => expect(say(typed)).toBe(meant));
   it.each(["charizard", "charizard 4/102", "1958 topps", "ungraded pikachu", "pokemon 151", "2019-20 prizm luka", "team rocket", "star wars unlimited", "base set 2", "under"])("%s has none", (typed) => expect(say(typed)).toBeNull());

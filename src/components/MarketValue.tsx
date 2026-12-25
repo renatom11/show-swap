@@ -1,6 +1,7 @@
 import { cx } from "@/components/cx";
 import { formatPrice } from "@/components/format";
 import { NOT_CHECKED, PRICE_SOURCE_LABEL, fileApp, fileFigure, otherSays, type Apart, type PriceSource } from "@/lib/pricing/types";
+import type { Intent } from "@/lib/types";
 
 /** What a card is going for and who says so. Structurally the same as MarketValue in @/lib/data. */
 export interface MarketValueData {
@@ -19,6 +20,8 @@ export interface MarketValueProps {
    * block: the large one at the top of a card page. chip: a small pill for felt (the landing page's example cards).
    */
   layout?: "strip" | "stack" | "block" | "chip";
+  /** Only the block: stands directly under the number, "Not the price. Ask at booth B18." */
+  note?: string;
   className?: string;
 }
 
@@ -28,7 +31,7 @@ const NONE = "No market value yet";
  * A market reference, never a price tag: ShowSwap has no asking prices, the vendor names one at the booth.
  * So it is drawn as a quoted figure with its source (flat, neutral, always labelled "market") and not as a sticker.
  */
-export function MarketValue({ value, layout = "strip", className }: MarketValueProps) {
+export function MarketValue({ value, layout = "strip", note, className }: MarketValueProps) {
   const source = value ? PRICE_SOURCE_LABEL[value.source] : "";
   // What the seller's app said is not what the market says, and a figure for good copies says nothing about a played one: both stand there.
   // An app that is known by its file is named, never as if it were asked just now.
@@ -70,6 +73,7 @@ export function MarketValue({ value, layout = "strip", className }: MarketValueP
         {value ? (
           <>
             <span className="type-number text-[min(2.25rem,11vw)] leading-[1.22]">{formatPrice(value.cents)} <span className="font-sans text-sm font-bold tracking-normal">US dollars</span></span>
+            {note && <b className="leading-snug wrap-anywhere" data-not-the-price>{note}</b>}
             <span className="text-sm text-muted">{file ? NOT_CHECKED : own ? "Nobody checked it, age unknown" : <>from <b className="font-bold text-ink">{source}</b></>}</span>
             {unfit && <span className="text-sm font-bold">{unfit}</span>}
             {value.apart && <span className="text-sm" data-apart>{otherSays(value.apart)} <b>{formatPrice(value.apart.cents)}</b></span>}
@@ -97,3 +101,10 @@ export function MarketValue({ value, layout = "strip", className }: MarketValueP
     </p>
   );
 }
+
+/** Once above the first card of a list: a visitor takes the number for what they pay. */
+export const NotThePrice = ({ at = "the table", className }: { at?: string; className?: string }) => <p className={cx("mb-3 text-sm leading-snug text-muted", className)} data-not-the-price>The dollar number is <b className="text-ink">not the price</b>. Ask at {at}.</p>;
+
+/** What to do about the price of one card, for `note`. `at`: "booth B18" or "the table"; "" where nobody can be asked there. */
+export const notThePrice = (intent: Intent, at: string): string =>
+  `Not the price.${intent === "pc" ? " It is not for sale." : intent === "for_trade" ? " They want a trade." : at ? ` Ask at ${at}.` : " Ask the vendor."}`;

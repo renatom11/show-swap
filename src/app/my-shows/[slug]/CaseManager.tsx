@@ -30,6 +30,7 @@ import { InBoxes } from "./boxes/InBoxes";
 import { useBoxes, type Plan } from "./boxes/outbox";
 import { TookIn } from "./TookIn";
 import { OfferHere, useOfferSoon } from "@/components/offered/OfferHere";
+import { HomeNote, homeUnsaid } from "./HomeNote";
 import { placeWords } from "@/lib/boxes/plan";
 import { FIND_ID, askCase, noteAsks, onAskCase, type Asks } from "./who/AskFor";
 import { MIN_LENGTH, WhoHasIt } from "./who/WhoHasIt";
@@ -298,6 +299,12 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
   const cover = (id: number) => startTransition(async () => {
     try { setError((await coverAction(id)).error ?? ""); } catch (e) { unstable_rethrow(e); setError(OFFLINE.message); }
   });
+  /** Said once for this show: at home is not hidden. A card of somebody else's cannot be taken out, only given back. */
+  const [homed, setHomed] = useState<number[]>([]), atHome = items.filter((i) => homed.includes(i.show_card_id) && i.location === "off_site");
+  const sentHome = (ids: number[]) => {
+    const theirs = items.filter((i) => ids.includes(i.show_card_id) && !i.of && !isGone(i) && i.location !== "off_site").map((i) => i.show_card_id);
+    if (theirs.length && homeUnsaid(showSlug)) setHomed(theirs);
+  };
   const holdsOf = (ids: number[]) => items.filter((i) => ids.includes(i.show_card_id)).map((i) => i.holds);
   /** Sends a status change. `sure` tells the server the vendor has seen what happens to the reservations. */
   const sendStatus = (ids: number[], status: ShowCardStatus, bulk: boolean, sure: boolean, hold?: Hold) => {
@@ -581,7 +588,7 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
                   <div className="grid gap-2 px-3 pb-3 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] md:gap-3 md:px-4">
                     <Segmented
                       label={`Where ${card.name} is`} options={WHERE} value={card.location}
-                      onPick={(location) => act({ ids: [card.show_card_id], location }, () => setCardAction(card.show_card_id, { location }))}
+                      onPick={(location) => { if (location === "off_site") sentHome([card.show_card_id]); act({ ids: [card.show_card_id], location }, () => setCardAction(card.show_card_id, { location })); }}
                     />
                     <Segmented
                       label={`Status of ${card.name}`} options={STATUS_OPTIONS} value={card.status} onClass={(s) => STATUS_ON[s]} disabled={Boolean(card.lot)}
@@ -654,13 +661,20 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
         <RefreshValuesButton showId={showId} />
       </div>
 
-      {(selected.length > 0 || error || done) && (
+      {(selected.length > 0 || error || done || atHome.length > 0) && (
         <div className="sticky bottom-[calc(var(--tabs-h)+0.5rem+env(safe-area-inset-bottom))] z-30 mt-4 space-y-2 md:bottom-4">
           {(error || done) && (
             <Notice tone={error ? "error" : "success"} className="flex items-center justify-between gap-3 shadow-case">
               <span>{error || done}</span>
               <button type="button" className="shrink-0 underline underline-offset-4" onClick={() => { setError(""); setDone(""); }}>Dismiss</button>
             </Notice>
+          )}
+          {atHome.length > 0 && !error && (
+            <HomeNote
+              name={atHome[0].name} many={atHome.length > 1} disabled={pending} onOk={() => setHomed([])}
+              effect={[holdEffect(atHome.map((i) => i.holds), "remove"), atHome.some((i) => i.lot) && "The lot goes on without it, and a group that agreed on it ends."].filter(Boolean).join(" ")}
+              onHide={() => { setHomed([]); sendRemove(atHome.map((i) => i.show_card_id), true); }}
+            />
           )}
           {selected.length > 0 && (
             <section aria-label="Actions for selected cards" className="space-y-2 rounded-xl border-2 border-ink bg-surface p-3 shadow-case">
@@ -678,7 +692,7 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
               ) : (
                 <>
                 <div className="grid gap-2 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
-                  <Segmented label="Move selected cards to" options={WHERE} onPick={(location) => act({ ids: selected, location }, () => bulkCaseAction(selected, { location }), true)} />
+                  <Segmented label="Move selected cards to" options={WHERE} onPick={(location) => { if (location === "off_site") sentHome(selected); act({ ids: selected, location }, () => bulkCaseAction(selected, { location }), true); }} />
                   {!sorting && <Segmented label="Mark selected cards as" options={STATUS_OPTIONS} onPick={(status) => pickStatus(selected, status, true)} />}
                 </div>
                 {tables.length > 0 && !sorting && (

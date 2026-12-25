@@ -179,6 +179,8 @@ export interface LeftPicture {
 export interface PostNews {
   /** Cards in the picture. */
   size: number;
+  /** Those that are still there, in the order of the picture. Ids of the case. */
+  there: number[];
   left: LeftPicture[];
   /** This vendor's next show with an open case, once this one is over. */
   next: { slug: string; name: string; starts_on: string; ends_on: string; show_vendor_id: number; booth: string } | null;
@@ -195,7 +197,7 @@ export function postNews(code: string, showVendorId: number, at: Clock = new Dat
   const now = new Map((db
     .prepare("SELECT id, status, location FROM show_cards WHERE show_vendor_id = ? AND id IN (SELECT value FROM json_each(?))")
     .all(showVendorId, JSON.stringify(cards.map((c) => c.id))) as { id: number; status: string; location: CardLocation }[]).map((r) => [r.id, r]));
-  const left: LeftPicture[] = [];
+  const left: LeftPicture[] = [], there: number[] = [];
   const show = db.prepare("SELECT * FROM shows WHERE id = ?").get(row.show_id) as Show;
   const past = showPhase(show, at) === "past";
   let have: Row[] | null = null;
@@ -203,7 +205,7 @@ export function postNews(code: string, showVendorId: number, at: Clock = new Dat
   for (const c of cards) {
     const is = now.get(c.id);
     const how = !is || is.status === "sold" || is.status === "traded" ? "gone" : is.location === "off_site" ? "home" : is.status === "reserved" ? "held" : null;
-    if (!how) continue;
+    if (!how) { there.push(c.id); continue; }
     have ??= showable(showVendorId).filter((r) => r.intent !== "pc");
     const near = past ? null : nearest(c, have.filter((r) => !offered.has(r.id)));
     if (near) offered.add(near.card.id);
@@ -218,5 +220,5 @@ export function postNews(code: string, showVendorId: number, at: Clock = new Dat
         )
         .all(row.user_id, show.ends_on) as (NonNullable<PostNews["next"]> & Pick<Show, "timezone">)[]).find((s) => showPhase(s, at) !== "past") ?? null
     : null;
-  return { size: cards.length, left, next: next && { slug: next.slug, name: next.name, starts_on: next.starts_on, ends_on: next.ends_on, show_vendor_id: next.show_vendor_id, booth: next.booth } };
+  return { size: cards.length, there, left, next: next && { slug: next.slug, name: next.name, starts_on: next.starts_on, ends_on: next.ends_on, show_vendor_id: next.show_vendor_id, booth: next.booth } };
 }

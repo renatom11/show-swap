@@ -19,8 +19,9 @@ export const INTENT_LABEL: Record<Intent, string> = {
   sale_or_trade: "Sale or trade",
   pc: "Personal collection",
 };
+/** What visitors read. A vendor picks "On the floor" (src/app/cards/_lib/options.ts). */
 export const LOCATION_LABEL: Record<CardLocation, string> = {
-  on_floor: "On the floor",
+  on_floor: "At the table",
   behind_case: "At the booth, ask to see",
   off_site: "Not at the show",
 };

@@ -4,7 +4,7 @@ import { ActionForm } from "@/app/cards/_components/ActionForm";
 import { BoothTag } from "@/components/BoothTag";
 import { CardFace } from "@/components/CardFace";
 import { cardGradeLine, cardSetLine, plural } from "@/components/format";
-import { MarketValue } from "@/components/MarketValue";
+import { MarketValue, NotThePrice } from "@/components/MarketValue";
 import { ROUTES } from "@/components/routes";
 import { Button, Panel, SubmitButton } from "@/components/ui";
 import { marketValues, walkOverview, warmUpResult, type KeptAnswer, type MarketValues, type TasteBooth, type WarmUpResult } from "@/lib/data";
@@ -69,7 +69,7 @@ export function Result({ show, userId, taste, back }: { show: Show; userId: numb
               ))}
             </div>
             <div className={r.map && mapped.length ? "grid gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:items-start lg:gap-6" : undefined}>
-              <ol className="min-w-0 space-y-4">{booths.map((b) => <Booth key={b.show_vendor_id} booth={b} base={base} values={values} />)}</ol>
+              <div className="min-w-0">{Object.keys(values).length > 0 && <NotThePrice />}<ol className="space-y-4">{booths.map((b) => <Booth key={b.show_vendor_id} booth={b} base={base} values={values} />)}</ol></div>
               {r.map && mapped.length > 0 && (
                 <div className="min-w-0 lg:sticky lg:top-20">
                   <WalkMap showId={show.id} map={r.map} start={r.start} live={false} stops={mapped.map((b) => ({ number: b.number!, booth: b.booth, path: b.path }))} done={[]} />

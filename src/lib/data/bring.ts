@@ -9,7 +9,7 @@ import type { Card, CardLocation, Show, ShowCardStatus } from "@/lib/types";
 import { visitsIn } from "./case-desk";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { assertLoose, lotTag } from "./lot-guard";
-import { notify, rowKey } from "./notifications";
+import { inTodaysWords, notify, rowKey } from "./notifications";
 import { chunks, cleanIds, nowIso, placeholders } from "./util";
 import { assertActive, assertReach } from "./standing";
 
@@ -82,7 +82,7 @@ function lastTold(userId: number, topic: string): { id: number; dedupe_key: stri
 export function tellLatest(userId: number, topic: string, text: string, href: string, opts: { onlyIfTold?: boolean } = {}): void {
   try {
     const last = lastTold(userId, topic);
-    if ((!last && opts.onlyIfTold) || last?.text === text) return;
+    if ((!last && opts.onlyIfTold) || (last && inTodaysWords(last.text) === text)) return;
     const n = last ? Number(last.dedupe_key.slice(topic.length + 1)) + (last.read_at ? 1 : 0) : 1;
     notify(userId, { kind: "bring", text, href, dedupeKey: `${topic}#${n}` });
   } catch (err) {
@@ -214,7 +214,7 @@ function answerText(t: Target, status: BringStatus, r: BringRequest): string {
   const when = visitText(r);
   switch (status) {
     case "coming":
-      return `It’s coming: ${card} will be at ${t.show_name} with ${place}. ${t.location === "behind_case" ? "Behind the case, ask to see it." : "On the floor."}${when ? ` You said ${when}.` : ""}`;
+      return `It’s coming: ${card} will be at ${t.show_name} with ${place}. ${t.location === "behind_case" ? "Behind the case, ask to see it." : "At the table."}${when ? ` You said ${when}.` : ""}`;
     case "staying":
       return `Staying home: ${t.vendor_name} is not bringing ${card} to ${t.show_name}. Message them if you still want to arrange a look.`;
     case "gone":

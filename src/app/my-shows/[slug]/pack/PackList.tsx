@@ -22,6 +22,7 @@ import { stillOut } from "../scan/out";
 import type { PackedDesk } from "../scan/desk";
 import type { BoxDeskData } from "../boxes/desk";
 import { useWhere } from "../boxes/useWhere";
+import { homeUnsaid } from "../HomeNote";
 import { useOutbox } from "./outbox";
 import { copiesOf, isHeld, rowsNow, whoTook, type Held, type PackRow } from "./ticks";
 
@@ -95,6 +96,8 @@ export function PackList({ way, rows: packed, slug, showVendorId, readAt, gone, 
   const [shown, setShown] = useState<Record<string, number>>({});
   const [find, setFind] = useState("");
   const [ask, setAsk] = useState<{ cardId: number; what: PackDo } | null>(null);
+  /** The first card left at home, where it says once that visitors still find it. */
+  const [homed, setHomed] = useState(0);
   const [scanning, setScanning] = useScanOver();
   const [bulk, setBulk] = useState<{ section: string; ids: number[] } | null>(null);
 
@@ -107,7 +110,10 @@ export function PackList({ way, rows: packed, slug, showVendorId, readAt, gone, 
   const searching = find.trim() !== "";
   const { found, meant, only } = useLook(now, (r) => cardSearchText({ cert_number: "", ...r }), find);
 
-  const send = (r: PackRow, what: PackDo, held: Held = false) => tick?.([r.card_id], what, SALE.has(what) ? { n: copiesOf(r), held } : undefined);
+  const send = (r: PackRow, what: PackDo, held: Held = false) => {
+    if (what === "home" && homeUnsaid(slug)) setHomed(r.card_id);
+    tick?.([r.card_id], what, SALE.has(what) ? { n: copiesOf(r), held } : undefined);
+  };
   const act = (r: PackRow, what: PackDo) => {
     if (what === "home" && r.promised.length && r.state !== "home") return setAsk({ cardId: r.card_id, what });
     if ((what === "sold" || what === "traded") && isHeld(r) && !isGone(r)) return setAsk({ cardId: r.card_id, what });
@@ -195,6 +201,7 @@ export function PackList({ way, rows: packed, slug, showVendorId, readAt, gone, 
                 {mine.slice(0, most).map((r) => (
                   <Row
                     key={r.card_id} row={r} goes={(searching || r.promised.length > 0) && !isGone(r) ? where(r.card_id) : ""} notice={r.group === "suggest" ? notices[r.card_id] : undefined} way={way} slug={slug} unsent={unsent.has(r.card_id)} onDo={(what) => act(r, what)}
+                    homed={homed === r.card_id && r.state === "home"}
                     ask={ask?.cardId === r.card_id ? ask.what : null}
                     onYes={(what, held) => { setAsk(null); send(r, what, held); }}
                     onNo={() => setAsk(null)}
@@ -329,6 +336,7 @@ interface RowProps {
   notice?: MissingNotice;
   slug: string;
   way: Way;
+  homed: boolean;
   /** The tick on it has not reached the server. */
   unsent: boolean;
   onDo: (what: PackDo) => void;
@@ -337,7 +345,7 @@ interface RowProps {
   onYes: (what: PackDo, held?: Held) => void;
   onNo: () => void;
 }
-function Row({ row: r, goes, notice, way, slug, unsent, onDo, ask, onYes, onNo }: RowProps) {
+function Row({ row: r, homed, goes, notice, way, slug, unsent, onDo, ask, onYes, onNo }: RowProps) {
   const set = decided(r, way);
   const buttons = way === "show" ? PACK : UP;
   const undo: PackDo = way === "show" ? "undo" : isGone(r) ? "unsold" : "unback";
@@ -388,6 +396,7 @@ function Row({ row: r, goes, notice, way, slug, unsent, onDo, ask, onYes, onNo }
           </>}
         </p>
       )}
+      {homed && <p role="status" className="px-3 pb-2 text-sm leading-snug" data-home-note>Visitors still find it and can ask you to bring it. <Link href={`/my-shows/${slug}#card-${r.card_id}`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">Hide it instead</Link> with “Take out” there.</p>}
       {goes && <p className="px-3 pb-3 text-sm leading-snug font-semibold wrap-anywhere" data-goes>Goes in {goes}</p>}
       {notice && !set && <MissingNote notice={notice} forCase={slug} className="mx-3 mb-3" />}
       <div role="group" aria-label={way === "show" ? `Where ${r.name} goes` : `What happened to ${r.name}`} className="flex border-t-2 border-line">

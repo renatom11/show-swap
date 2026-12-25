@@ -19,6 +19,11 @@ import { TalkPanel } from "@/components/table/TalkPanel";
 import { TasteTalk } from "@/components/taste/TasteTalk";
 import { tasteFor } from "@/app/_lib/taste";
 import { Button, EmptyState } from "@/components/ui";
+import { Instead } from "@/components/search/Instead";
+import { SearchForm } from "@/components/SearchForm";
+import { SayAloud } from "@/components/aloud";
+import { cardSearchText } from "@/lib/db/text";
+import { lookIn } from "@/lib/search/look";
 import { getCurrentUser } from "@/lib/auth";
 import { VALUE_SORTS, awayFor, calledIds, caseLots, lotTags, type LotTag, canWarmUp, tasteAtBooth, getOverlap, getShowMap, getVendorCase, caseValues, sortByValue, type MarketValues, type ValueSort } from "@/lib/data";
 import { cardTitle, formatDateRange, showPhase } from "@/lib/format";
@@ -50,6 +55,8 @@ type Props = {
 
 /** Cards on one page. A dealer's whole stock can be thousands. */
 const PAGE_SIZE = 24;
+/** From here on a case has a search of its own. */
+const SEARCH_FROM = 40;
 
 // The title and the page both need it: once for the two.
 const load = cache((slug: string, showVendorId: string) => {
@@ -100,6 +107,7 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
   const values = caseValues(vendor.id, found.entries.map((e) => ({ card_id: e.id })));
   const entries = sort ? sortByValue(found.entries, (e) => e.id, values, sort) : found.entries;
   const here = `${base}/vendors/${vendor.id}`;
+  const q = found.entries.length < SEARCH_FROM ? "" : one(sp.q).trim().slice(0, 100), look = q ? lookIn(entries, cardSearchText, q, one(sp.exact) !== "1") : null, hits = look && new Set(look.found);
   const phase = showPhase(show);
   const user = await getCurrentUser();
   const mine = user?.id === vendor.user_id;
@@ -125,13 +133,13 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
 
   const gone = entries.filter((e) => e.status === "sold" || e.status === "traded");
   const open = entries.filter((e) => e.status !== "sold" && e.status !== "traded");
-  const at = (location: CardLocation) => open.filter((e) => e.location === location);
+  const at = (location: CardLocation) => open.filter((e) => e.location === location && (!hits || hits.has(e))), left = hits ? gone.filter((e) => hits.has(e)) : gone;
   const boothText = vendor.booth ? `booth ${vendor.booth}` : "the booth";
   const future = phase === "upcoming", past = phase === "past";
   const groups: Array<{ location: CardLocation; title: string; says: string; booth?: string; entries: CaseEntry[] }> = [
     {
       location: "on_floor",
-      title: "On the floor",
+      title: "At the table",
       says: past ? `It was in the case at ${boothText}.` : future ? `Going in the case at ${boothText}.` : `In the case at ${boothText}. Walk up and look.`,
       booth: vendor.booth,
       entries: at("on_floor"),
@@ -151,18 +159,19 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
     },
   ];
   // The pages run through the groups in this order, the cards that are gone last.
-  const inOrder = [...groups.flatMap((g) => g.entries), ...gone];
+  const inOrder = [...groups.flatMap((g) => g.entries), ...left];
   const pages = Math.max(1, Math.ceil(inOrder.length / PAGE_SIZE));
   const page = Math.min(pages, Math.max(1, Math.floor(Number(one(sp.page))) || 1));
   const onPage = inOrder.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
   const turned = new Set(onPage.map((e) => e.show_card_id));
   const part = (list: CaseEntry[]) => (pages > 1 ? list.filter((e) => turned.has(e.show_card_id)) : list);
   // Nobody can look at these at the table, so they are one tap away. Not where the case is only that, or the show is over.
-  const home = groups[2].entries, folds = phase !== "past", put = (l: CardLocation) => folds && l === "off_site";
-  const putAway = [...(folds ? part(home) : []), ...part(gone)];
+  const home = groups[2].entries, folds = phase !== "past" && !hits, put = (l: CardLocation) => folds && l === "off_site";
+  const putAway = [...(folds ? part(home) : []), ...part(left)];
   // Check the sources for these cards after the page has gone out. Values that are still fresh are skipped.
   refreshPricesLater(onPage.map((e) => e.id));
-  const pageHref = (n: number) => `${here}${sort || n > 1 ? `?${new URLSearchParams({ ...(sort && { sort }), ...(n > 1 && { page: String(n) }) })}` : ""}#cards`;
+  const pageHref = (n: number) => `${here}${q || sort || n > 1 ? `?${new URLSearchParams({ ...(q && { q }), ...(q && one(sp.exact) === "1" && { exact: "1" }), ...(sort && { sort }), ...(n > 1 && { page: String(n) }) })}` : ""}#cards`;
+  const sortHref = (s: string) => (q || s ? `${here}?${new URLSearchParams({ ...(q && { q }), ...(s && { sort: s }) })}` : here);
   const pcCount = open.filter((e) => e.intent === "pc").length;
   const called = calledIds(show);
   const lots = phase === "past" ? [] : caseLots(vendor.id);
@@ -186,7 +195,7 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
         <span className="text-sm text-muted max-md:hidden">{formatDateRange(show.starts_on, show.ends_on)}</span>
       </p>
 
-      {news && <FromPost news={news} entries={entries} base={base} phase={phase} booth={vendor.booth} vendorName={vendor.name} wayHref={onMap ? `${base}/map?booth=${encodeURIComponent(onMap)}` : null} />}
+      {news && <FromPost news={news} entries={found.entries} values={values} base={base} phase={phase} booth={vendor.booth} vendorName={vendor.name} wayHref={onMap ? `${base}/map?booth=${encodeURIComponent(onMap)}` : null} />}
       {away && !mine && (
         <EmptyTable
           id="away" className="mb-5 rounded-xl" showId={show.id} vendorName={vendor.name} away={away} now={readAt.getTime()} reminded={user ? away.reminded : null} mine={away.mine} arrive
@@ -230,20 +239,20 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
           <Link href={mine ? `/my-shows/${show.slug}/guess` : `${base}/guess/${vendor.id}`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">{mine ? "The code for visitors" : "Guess the grade"}</Link>
         </p>
       )}
-      {photos.length > 0 && (
+      {!q && photos.length > 0 && (
         <CasePhotos
           photos={photos} cards={inPhoto} asked={user && !mine ? mySpots(user.id, vendor.id) : []} base={base} vendor={vendor.name}
           signIn={user ? undefined : `${ROUTES.signUp}?next=${encodeURIComponent(here)}`} mine={mine ? `/my-shows/${show.slug}/photo` : undefined}
         />
       )}
-      {!mine && phase !== "past" && (listless
+      {!q && !mine && phase !== "past" && (listless
         ? <TasteTalk base={base} here={here} cards={tasteAtBooth(taste, show.id, vendor.id, user?.id ?? null)} played={taste.some((a) => a.liked)} signedIn={Boolean(user)} vendorName={vendor.name} />
         : <TalkPanel overlap={overlap} here={here} vendorName={vendor.name} />)}
-      {invited.length > 0 && (
+      {!q && invited.length > 0 && (
         <p className="mb-4 leading-relaxed wrap-anywhere"><CallTag className="mr-1.5 text-sm!" /> {invited.map((e, i) => <span key={e.show_card_id}>{i > 0 && ", "}<Link href={`${base}/cards/${e.show_card_id}`} className="font-bold underline decoration-2 underline-offset-4">{e.name}</Link></span>)}</p>
       )}
       {/* The cards come first. What else there is stands under one line, open where there are no cards. */}
-      {(buying || digs || onMap) && (
+      {!q && (buying || digs || onMap) && (
         <details open={entries.length === 0 || undefined} className="group mb-6 max-w-3xl" data-table-more>
           <summary className="flex min-h-12 list-none items-center justify-between gap-3 rounded-xl border border-line-strong bg-surface px-4 py-2 leading-snug font-bold [&::-webkit-details-marker]:hidden">
             <span className="min-w-0">{sentence([buying && (buying.full ? "not buying today" : "what they buy"), digs && "boxes to dig through", onMap && "where the booth is"])}</span>
@@ -280,20 +289,33 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
       ) : (
         <div id="cards" className="scroll-mt-4 space-y-6 md:space-y-8">
           <div>
-            <ChipRow
+            {found.entries.length >= SEARCH_FROM && (
+              <div className="mb-4 max-w-2xl" data-search-case>
+                <SearchForm key={q} action={here} label="Search this case" placeholder="Card or player" defaultValue={q} hidden={sort && { sort }} />
+                {look && (
+                  <>
+                    <p id="in-case" className="mt-3 flex flex-wrap items-center gap-x-4 leading-snug"><b className="min-w-0 text-lg wrap-anywhere">{look.found.length ? plural(look.found.length, "card") : "No card"} for “{look.meant || q}” in this case</b><Link href={`${here}#cards`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">See the whole case</Link></p>
+                    <SayAloud at="in-case" text={`${look.found.length ? plural(look.found.length, "card") : "No card"} for “${look.meant || q}” in this case.`} />
+                    {look.meant && <Instead q={q} meant={look.meant} back={`${here}?${new URLSearchParams({ q, exact: "1", ...(sort && { sort }) })}`} />}
+                    {!look.found.length && <Link href={`${base}?q=${encodeURIComponent(q)}`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">Look at every table</Link>}
+                  </>
+                )}
+              </div>
+            )}
+            {(!look || look.found.length > 1) && <ChipRow
               label="Sort"
               current={sort ?? ""}
               chips={[
-                { key: "", label: "A to Z", href: here },
-                { key: "high", label: "Market value: high to low", href: `${here}?sort=high` },
-                { key: "low", label: "Market value: low to high", href: `${here}?sort=low` },
+                { key: "", label: "A to Z", href: sortHref("") },
+                { key: "high", label: "Market value: high to low", href: sortHref("high") },
+                { key: "low", label: "Market value: low to high", href: sortHref("low") },
               ]}
-            />
+            />}
             <p className="mt-2 text-sm text-muted">
               The dollar figure is a market value, not {vendor.name}’s price{past ? "." : `: ask at ${boothText}.`}
             </p>
           </div>
-          {page === 1 && lots.length > 0 && (
+          {page === 1 && !q && lots.length > 0 && (
             <DisplayCase title={lots.length === 1 ? "One lot, sold together" : "Lots, each sold together"} booth={vendor.booth}>
               <p className="mb-3 font-semibold text-on-felt">{mine ? "Tap a lot to sell it, change it or break it up." : "Want only some of the cards? ShowSwap finds people here for the rest."}</p>
               <ul className="grid gap-3 md:grid-cols-2">{lots.map((l) => <li key={l.id} className="min-w-0"><LotStrip lot={l} slug={show.slug} /></li>)}</ul>
@@ -305,22 +327,22 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
               <Tiles called={called} lots={lotOf} entries={part(g.entries)} base={base} values={values} />
             </DisplayCase>
           ))}
-          {open.length === 0 && (
+          {!q && open.length === 0 && (
             <EmptyState title="Everything in this case is gone">Every card {vendor.name} posted has been sold or traded.</EmptyState>
           )}
           {putAway.length > 0 && (
             <details className="group" data-not-here open={putAway.length === onPage.length || undefined}>
               <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 rounded-xl border border-line-strong bg-surface px-4 py-2 leading-snug font-bold [&::-webkit-details-marker]:hidden">
-                <span className="min-w-0">{sentence([folds && part(home).length > 0 && `${plural(part(home).length, "card")} not at the show`, part(gone).length > 0 && `${part(gone).length} sold or traded`])}</span>
+                <span className="min-w-0">{sentence([folds && part(home).length > 0 && `${plural(part(home).length, "card")} not at the show`, part(left).length > 0 && `${part(left).length} sold or traded`])}</span>
                 <span aria-hidden="true" className="text-xl leading-none group-open:rotate-180">⌄</span>
               </summary>
               <div className="space-y-6 pt-4">
                 {folds && part(home).length > 0 && <section><p className="mb-3 text-muted">{groups[2].says}</p><Tiles called={called} lots={lotOf} entries={part(home)} base={base} values={values} /></section>}
-                {part(gone).length > 0 && (
+                {part(left).length > 0 && (
                   <section aria-labelledby="gone-title">
                     <h2 id="gone-title" className="type-title text-lg">Sold or traded</h2>
                     <p className="mt-1 mb-3 text-sm text-muted">These left the case during the show.</p>
-                    <Tiles called={called} lots={lotOf} entries={part(gone)} base={base} values={values} />
+                    <Tiles called={called} lots={lotOf} entries={part(left)} base={base} values={values} />
                   </section>
                 )}
               </div>

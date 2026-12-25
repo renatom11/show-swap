@@ -4,6 +4,7 @@ import { SayAloud } from "@/components/aloud";
 import { AskBeacon } from "@/components/asks/AskBeacon";
 import { TellMe } from "@/components/asks/TellMe";
 import { CardTile } from "@/components/CardTile";
+import { NotThePrice } from "@/components/MarketValue";
 import { plural } from "@/components/format";
 import { ROUTES } from "@/components/routes";
 import { AtTable, BoxLines, EachAlone, FEW_OF_WORD, TypeFirst, TypeLine } from "@/components/search/Beside";
@@ -119,6 +120,7 @@ export default async function SearchPage({ searchParams }: Props) {
           {table && <AtTable vendor={table} what={asked.words && properLabel(q)} elsewhere={elsewhere} href={`${ROUTES.search}?q=${encodeURIComponent(asked.words ? q : about)}`} />}
           {asked.any && <EachAlone parts={asked.any} href={(one) => `${ROUTES.search}?q=${encodeURIComponent(one)}`} />}
           {typeCount > 0 && <TypeFirst type={type!.type} count={typeCount} href={`${ROUTES.search}?q=${type!.type}+type`} />}
+          {!(wishes && moneyWish(wishes)) && results.some((r) => values[r.id]) && <NotThePrice className="mt-3 mb-0!" />}
           <div className="mt-4 space-y-10">
             {found.map(({ entries, matches }) => {
               const s = entries[0];

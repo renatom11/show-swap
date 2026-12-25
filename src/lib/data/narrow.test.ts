@@ -67,6 +67,14 @@ describe("narrowSearch", () => {
     expect(searchShowPage(show.id, narrowSearch(show.id, {}, { min: 40 }).filters, "high").entries[0].name).toBe("Charizard Dear");
     expect(narrowSearch(show.id, {}, { min: 40 }).held).toBe(0);
   });
+  it("finds what lies at the table or behind the case", () => {
+    setLocation(vendor.id, on("forty"), "behind_case");
+    expect(names({ at: "behind_case" }).names).toEqual(["Charizard Forty"]);
+    const there = names({ at: "on_floor" }, { q: "charizard" }).names;
+    expect(there).toContain("Charizard Cheap");
+    expect(there).not.toContain("Charizard Forty");
+    expect(there).not.toContain("Charizard Away");
+  });
   it("leaves a search without wishes alone", () => {
     const f = { q: "charizard" };
     expect(narrowSearch(show.id, f, { graded: false, buy: false })).toEqual({ filters: f, noValue: 0, noYear: 0, held: 0 });

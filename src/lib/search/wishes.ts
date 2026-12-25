@@ -1,6 +1,7 @@
 // "Charizard for a child under 40 dollars", "1950s baseball": what somebody wants besides a name. Pure text, no database: the page tries it
 // only where the words as typed find nothing on any card (or say "$", which no card does), so a plain search is never read this way.
 import { normalizeText } from "@/lib/db/text";
+import type { CardLocation } from "@/lib/types";
 import { isType, typeWords, type PokemonType } from "./types";
 
 export interface Wishes {
@@ -15,6 +16,8 @@ export interface Wishes {
   kinds?: string[];
   /** Pokemon of this type. */
   type?: PokemonType;
+  /** Where it is, by the words that stand on a card. */
+  at?: CardLocation;
 }
 const MOST = 10_000_000;
 /** What sports collectors call vintage; the page says the year, so nobody has to know. */
@@ -44,14 +47,15 @@ export function withTyped(href: string, typed: FormData): string {
 export const wishParams = (w: Wishes): Record<(typeof WISH_PARAMS)[number], string> => ({
   min: w.min?.toString() ?? "", max: w.max?.toString() ?? "", from: w.from?.toString() ?? "", to: w.to?.toString() ?? "", graded: w.graded ? "1" : "", buy: w.buy ? "1" : "",
 });
-export const hasWish = (w: Wishes): boolean => Boolean(w.min !== undefined || w.max !== undefined || w.from || w.to || w.graded || w.buy || w.kinds?.length || w.type);
+export const hasWish = (w: Wishes): boolean => Boolean(w.min !== undefined || w.max !== undefined || w.from || w.to || w.graded || w.buy || w.kinds?.length || w.type || w.at);
 
 const money = (n: number) => `$${n.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
 export const moneyWish = ({ min, max }: Wishes): string =>
   min !== undefined && max !== undefined ? `${money(min)} to ${money(max)}` : max !== undefined ? `${money(max)} or less` : min !== undefined ? `${money(min)} or more` : "";
 export const yearWish = ({ from, to }: Wishes): string => (from && to ? (from === to ? `from ${from}` : `from ${from} to ${to}`) : to ? `from ${to} or before` : from ? `from ${from} or later` : "");
+const PLACE: Record<CardLocation, string> = { on_floor: "at the table", behind_case: "behind the case", off_site: "not at the show" };
 /** ["Basketball, Football", "graded", "$500 or more", "for sale here"] */
-export const wishWords = (w: Wishes): string[] => [w.type ? typeWords(w.type) : "", (w.kinds ?? []).join(" or "), w.graded ? "graded" : "", yearWish(w), moneyWish(w), w.buy ? "for sale here" : ""].filter(Boolean);
+export const wishWords = (w: Wishes): string[] => [w.type ? typeWords(w.type) : "", (w.kinds ?? []).join(" or "), w.graded ? "graded" : "", yearWish(w), moneyWish(w), w.buy ? "for sale here" : "", w.at ? PLACE[w.at] : ""].filter(Boolean);
 
 const SUM = String.raw`(\$?)\s?(\d[\d,]*(?:\.\d{1,2})?)(k?)(?![\d/])\s*(dollars?|bucks|usd)?`;
 const re = (s: string) => new RegExp(s, "i");
@@ -100,6 +104,9 @@ export function wishesIn(typed: string, kinds: readonly string[] = []): { q: str
   }
   take(/(?<!un)\b(?:graded|slabs?|slabbed)\b/i, () => { w.graded = true; });
   take(/\b(?:for sale|to buy)\b/i, () => { w.buy = true; });
+  // "On the floor" is what a card at the table was called before, and what some vendors say.
+  take(/\b(?:on the (?:show )?floor|(?:at|on) the tables?)\b/i, () => { w.at = "on_floor"; });
+  take(/\bbehind the (?:case|counter)\b/i, () => { w.at = "behind_case"; });
   // One category is a word like any other: it is on every card of that kind. Two are never on one card.
   const text = ` ${normalizeText(q)} `, words = kinds.map((k) => ` ${normalizeText(k)} `).filter((k) => text.includes(k));
   // Not "Star Wars" in "Star Wars Unlimited".

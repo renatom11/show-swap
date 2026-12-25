@@ -509,7 +509,7 @@ function core(d: Demo): void {
   sendMessage(vintage, t1.id, "Perfect, it's held for you at booth A12. Bring the Typhlosion.");
   const t2 = getOrCreateThread(fan, hoops, { showCardId: id("2:Cade Cunningham:Rookie Patch Auto /99") });
   sendMessage(fan, t2.id, "I know the Cade RPA is PC and not at the show, but would you ever move it? Could I at least see it sometime?");
-  sendMessage(fan, t2.id, "Also interested in the Silver Prizm you have on the floor.");
+  sendMessage(fan, t2.id, "Also interested in the Silver Prizm you have at your table.");
 
   seedSourceQuotes();
 }

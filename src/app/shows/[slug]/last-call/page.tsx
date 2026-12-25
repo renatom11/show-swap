@@ -10,7 +10,7 @@ import { CardFace } from "@/components/CardFace";
 import { cx } from "@/components/cx";
 import { cardGradeLine, cardSetLine, plural } from "@/components/format";
 import { CallTag } from "@/components/last-call/CallTag";
-import { MarketValue } from "@/components/MarketValue";
+import { MarketValue, NotThePrice } from "@/components/MarketValue";
 import { WarmUpInvite } from "@/components/taste/WarmUpInvite";
 import { ROUTES } from "@/components/routes";
 import { Button, EmptyState, Panel } from "@/components/ui";
@@ -109,6 +109,7 @@ export default async function LastCallPage({ params }: Props) {
       ) : (
         <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:items-start lg:gap-6">
           <div className="min-w-0 space-y-4">
+            {Object.keys(values).length > 0 && <NotThePrice />}
             {loop.length > 0 && <ol className="space-y-4">{loop.map((b) => <Booth level="h2" key={b.show_vendor_id} booth={b} base={base} showId={show.id} values={values} signedIn={Boolean(user)} away={away.get(b.show_vendor_id)} />)}</ol>}
             {rest.length > 0 && (
               <section aria-labelledby="rest-title">

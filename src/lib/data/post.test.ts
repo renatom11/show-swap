@@ -76,7 +76,7 @@ describe("the link", () => {
   it("says what is gone, held or home, and what is nearest", () => {
     addCardsToCase(vendor.id, show.id, saveImport(vendor.id, "generic", [imported({ name: "Dark Charizard", set_name: "Team Rocket" }), imported({ name: "Muk", set_name: "Fossil" })]).cardIds);
     const code = keep("Charizard", "Lugia", "Gengar", "Mewtwo");
-    expect(postNews(code, reg)).toEqual({ size: 4, left: [], next: null });
+    expect(postNews(code, reg)).toEqual({ size: 4, there: ["Charizard", "Lugia", "Gengar", "Mewtwo"].map(sc), left: [], next: null });
     setStatus(vendor.id, sc("Charizard"), "sold");
     confirmReservation(vendor.id, requestReservation(fan.id, sc("Lugia")).id);
     const gengar = sc("Gengar");
@@ -84,6 +84,7 @@ describe("the link", () => {
     setLocation(vendor.id, sc("Mewtwo"), "off_site");
     const news = postNews(code, reg)!;
     expect(news.left.map((l) => l.how)).toEqual(["gone", "held", "gone", "home"]);
+    expect(news.there).toEqual([]);
     expect(news.left[0].nearest).toEqual({ show_card_id: sc("Dark Charizard"), how: "the closest to it" });
     // Each of them points to another card.
     expect(new Set(news.left.map((l) => l.nearest?.show_card_id)).size).toBe(4);

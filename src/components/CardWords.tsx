@@ -1,8 +1,8 @@
-import { wordsOn } from "@/lib/card-words";
+import { wordsOn, type AtShow } from "@/lib/card-words";
 
 /** "What do these words mean?": one small line until somebody taps it. */
-export function CardWords({ card }: { card: Parameters<typeof wordsOn>[0] }) {
-  const words = wordsOn(card);
+export function CardWords({ card, at }: { card: Parameters<typeof wordsOn>[0]; at: AtShow }) {
+  const words = wordsOn(card, at);
   if (!words.length) return null;
   return (
     <details className="group" data-words>

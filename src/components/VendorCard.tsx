@@ -12,7 +12,7 @@ export interface VendorCardProps {
   card_count?: number;
   /** There is more at the table than the case lists. */
   partial?: number;
-  /** How many of those are on the floor. */
+  /** How many of those are at the table, in sight. */
   floor_count?: number;
   href?: string;
   actions?: ReactNode;
@@ -39,7 +39,7 @@ export function VendorCard({ name, booth, blurb, card_count, partial, floor_coun
         {card_count !== undefined && (
           <p className="mt-2 text-sm font-bold tabular-nums">
             {card_count === 0 ? "No cards listed" : cardsShown(card_count, partial)}
-            {card_count > 0 && floor_count !== undefined && !partial && `, ${floor_count === card_count && card_count > 1 ? "all" : floor_count.toLocaleString("en-US")} on the floor`}
+            {card_count > 0 && floor_count !== undefined && !partial && `, ${floor_count === card_count && card_count > 1 ? "all" : floor_count.toLocaleString("en-US")} at the table`}
           </p>
         )}
         {actions && <div className="relative z-10 mt-3 flex flex-wrap gap-2">{actions}</div>}

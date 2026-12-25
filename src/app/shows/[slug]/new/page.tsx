@@ -66,7 +66,7 @@ export default async function NewPage({ params }: RouteProps<"slug">) {
           <summary className="flex min-h-11 w-fit cursor-pointer items-center underline underline-offset-4">What counts as new</summary>
           <div className="space-y-2 pb-2">
             <p>A card that a vendor put in their case after the doors opened that day.</p>
-            <p>Not a card that moved from the box to the floor, and not a table that was set up late: more than a dozen cards at once can be a case that is being filled.</p>
+            <p>Not a card that moved from the box to the case, and not a table that was set up late: more than a dozen cards at once can be a case that is being filled.</p>
             {user && back.length > 0 && <p>We know where you have been from what you did there: a stop you marked as done, a stamp, a card you picked up. Only you see this. Vendors do not.</p>}
           </div>
         </details>
