@@ -24,6 +24,8 @@ import { TradeCard } from "@/app/trades/_components/TradeCard";
 import { tradeEventText } from "@/app/trades/_lib/state";
 import { AutoRefresh } from "../_components/AutoRefresh";
 import { RunsShow } from "../_components/RunsShow";
+import { NotWho } from "@/components/NotWho";
+import { notWho } from "@/lib/look-alike";
 import { timeAgo } from "../_lib/time";
 import { NoteLine } from "./_components/NoteLine";
 import { Composer } from "./_components/Composer";
@@ -59,7 +61,7 @@ export default async function ThreadPage({ params, searchParams }: PageProps<"/i
   const user = await requireUser(`/inbox/${threadId}`);
   const found = load(user.id, threadId);
   if (!found) notFound();
-  const { thread, messages, justRead } = found;
+  const { thread, messages, justRead } = found, not = thread.runs_show ? "" : notWho(thread.other_name, thread.other_booth, thread.show_name);
   const last = messages.at(-1);
   const otherId = thread.vendor_id === user.id ? thread.starter_id : thread.vendor_id;
   const left = isGoneAccount(otherId);
@@ -83,7 +85,7 @@ export default async function ThreadPage({ params, searchParams }: PageProps<"/i
           <h1 className="type-title min-w-0 flex-1 truncate text-xl @max-[17rem]:w-full @max-[17rem]:flex-none @max-[17rem]:whitespace-normal @max-[17rem]:wrap-anywhere">{thread.other_name}</h1>
           {canProposeIn(user.id, thread) && <Button href={`/trades/new?thread=${thread.id}`} variant="secondary" size="sm" className="shrink-0">Propose a trade</Button>}
         </div>
-        {thread.runs_show === 1 ? <p className="-mt-1 mb-1"><RunsShow /></p> : thread.i_am_vendor && thread.show_id !== null && <p className="-mt-1 mb-1 text-sm font-semibold first-letter:uppercase">{senderTag(thread.other_booth)}</p>}
+        {thread.runs_show === 1 ? <p className="-mt-1 mb-1"><RunsShow /></p> : not ? <NotWho text={not} className="mb-1" /> : thread.i_am_vendor && thread.show_id !== null && <p className="-mt-1 mb-1 text-sm font-semibold first-letter:uppercase">{senderTag(thread.other_booth)}</p>}
         <Context thread={thread} me={user.id} />
       </header>
 

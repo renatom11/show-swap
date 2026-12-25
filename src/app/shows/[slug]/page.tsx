@@ -32,7 +32,7 @@ import {
   INTENTS, LOCATIONS, VALUE_SORTS, boothsLiked, breaksAt, calledCards, copiesFound, countAway, countShowSearch, doorsNow, getRegistration, getShowBySlug, getShowHours, lastLook, myOpenReports, nightLine, listShowCategories, listVendors, narrowSearch, countLots, lotTags, searchShowByTaste, searchShowPage, huntNote, sellNote, shopWindow, walkOverview, whatNow, type ShowSearch, type ValueSort,
 } from "@/lib/data";
 import { linkPreview } from "@/app/_lib/preview";
-import { askingAt, boxesFor, countType, hallOf, languageAt, pictureAlt, lentHere, listedApart, sameNamed, surnameOnly, tablesWithBoxes, typeAtShow } from "@/lib/data";
+import { askingAt, boxesFor, countType, hallOf, languageAt, pictureAlt, lentHere, listedApart, sameNamed, surnameOnly, tablesWithBoxes, titleAsk, titleWords, typeAtShow } from "@/lib/data";
 import { formatDateRange, showPhase, showToday } from "@/lib/format";
 import { properLabel } from "@/lib/search/label";
 import { standingLine, hallLine, isFull, isShopName, notHereLine } from "@/lib/tables/hall";
@@ -204,6 +204,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
   const ways = next ? waysIn({ base, slug: show.slug, phase, closed: doors?.state !== "closed" ? null : doors.day < show.ends_on ? "today" : "over", has: next.has, guess: guessTables(show, new Date(), doors?.state === "open").length, beside: hasSlabs(show, doors?.state === "open"), hasTaste: likes, called: called.length, left: doors?.left ?? null, lots: lotsHere, registered: Boolean(registration), night: nightLine(show, user?.id ?? null), copies: user && lastLook(user.id, show.id), selling: user && sellNote(user.id, show.id), lent: user && lentHere(user.id, show.id), hunt: user && phase !== "past" ? huntNote(user.id, show.id) : null, away: user ? countAway(user.id, show) : 0, floor: next.floor, guest: !user, organizer: isOrganizer ? undefined : show.id, off: show.called_off !== "", asked: next.suggestions[0]?.href === `${base}/warm-up`, kind: phase === "past" ? 0 : kindTables(show).length }) : [];
   if (next && isOrganizer) ways.push(...organizerWays(base, phase, show.called_off !== ""));
   const twin = phase === "past" || searching ? null : sameNamed(show);
+  const titled = isOrganizer && phase !== "past" && !searching ? titleAsk(show.organizer_id, show, undefined, show.id) : null;
   const inviting = next !== null && isOrganizer && phase !== "past" && !show.called_off && needsVendors(next.floor.hall);
   /** The short form takes a visitor without an account through both. */
   const setUp = `/my-shows/${show.slug}${user ? "" : "/quick"}`;
@@ -354,6 +355,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
             {searching ? <Link href={base} className="underline-offset-4 hover:underline">{show.name}</Link> : show.name}
           </h1>
           {twin && <p className="mt-1 text-sm text-on-felt wrap-anywhere" data-twin>{listedApart(twin, show)}</p>}
+          {titled && <p className="mt-3 max-w-2xl rounded-lg bg-surface p-3 text-ink wrap-anywhere" data-title-ask>{titleWords(titled)}. {show.vendor_count ? "Please give your show other words." : "So your show is not in the list of shows. This page still opens."} <Link href={`${base}/edit`} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">Change the words</Link></p>}
           {/* Whoever searches is there already: on a phone the cards come up instead. */}
           {place && <p className={cx("mt-2 text-lg text-on-felt", searching && "max-md:hidden")}>{place}</p>}
           {phase !== "past" && (hours || entry) && (

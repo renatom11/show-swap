@@ -116,6 +116,7 @@ export {
 export { MAX_PAPER_LINES, PAPER_KEPT_DAYS, changeLine, deletePaper, hasPaper, paperOf, savePaper, sayWhoLineIs, takeLastPaper, type Paper } from "./paper-list";
 export { STOP_KEPT_DAYS } from "./stops";
 export { assertNameFree, askAboutName, nameTwins, type NameTwins } from "./own-line";
+export { nameAsk, titleAsk, titleWords, leftOut, type NameAsk } from "./old-names";
 export { sweepPastShows } from "./after-show";
 export { answerLine, callNumber, lineAt, lineAtStop, turnAhead, myLine, myTableLine, numberCame, sayLineCard, setNumbers, sweepLines, tableLine, takeNumber } from "./line";
 export { deviceOn, dropDevice, newSession, ringKey, saveDevice, sendRings, sweepRings, tryRing } from "./ring-send";

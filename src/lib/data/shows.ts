@@ -6,6 +6,7 @@ import { DEFAULT_TIMEZONE, formatDateRange, isValidTimeZone, showPhase, showToda
 import { daysText } from "@/lib/post/words";
 import { showTodaySql, todayIso } from "./util";
 import { notify } from "./notifications";
+import { leftOut, showsAhead, titleAsk, titleWords, type ShowWords } from "./old-names";
 import { openCases } from "./sheets";
 import { assertActive } from "./standing";
 
@@ -118,6 +119,24 @@ export class ShowOverError extends ValidationError {
     this.name = "ShowOverError";
   }
 }
+/** The words of a show are about the show: they accuse no table and no other show. Asked about what a change brings. */
+function assertFairWords(userId: number, next: ShowWords, was?: Show): void {
+  const ask = titleAsk(userId, next, was, was?.id);
+  if (ask?.over) throw new ShowOverError(ask.over);
+  if (ask) throw new ValidationError(`${titleWords(ask)}. Write about your own show. If something is wrong at a table, use “Report” on its page: the people who run ShowSwap read it`);
+}
+/** Whoever was first with this name hears that there is another on their days, once for each show, and never how it is called: a title can be an insult. */
+function tellTwins(show: Show): void {
+  if (showPhase(show) === "past") return;
+  const near = (getDb().prepare(`${TWIN} AND s.organizer_id <> ? AND s.starts_on <= ? AND s.ends_on >= ? AND s.called_off = ''`).all(show.organizer_id, show.ends_on, show.starts_on) as (Twin & { organizer_id: number })[])
+    .filter((s) => oneShowName(s.name, show.name) && !otherCity(s, show));
+  if (!near.length) return;
+  const mine = openCases(show.id).filter((c) => c.user_id !== show.organizer_id).length;
+  for (const s of near) if (s.tables > mine || s.tables === mine && s.id < show.id) notify(s.organizer_id, {
+    kind: "desk", dedupeKey: `copy:${show.id}@${show.created_at}:show:${s.id}`, href: `/shows/${show.slug}`,
+    text: `Another show with your show’s name is listed for your days (${formatDateRange(s.starts_on, s.ends_on)}). See it. If it is meant to look like yours, tap “Report this show” there.`,
+  });
+}
 const inDays = (day: string, n: number) => new Date(Date.parse(day) + n * 86_400_000).toISOString().slice(0, 10);
 type Named = Pick<Show, "id" | "name" | "starts_on" | "ends_on" | "city" | "region">;
 const TWIN = "SELECT s.id, s.slug, s.name, s.city, s.region, s.starts_on, s.ends_on, s.organizer_id, (SELECT COUNT(*) FROM show_vendors sv WHERE sv.show_id = s.id AND sv.removed_at = '' AND sv.user_id <> s.organizer_id) AS tables FROM shows s WHERE s.removed_at = ''";
@@ -150,7 +169,7 @@ function assertOwnName(userId: number, next: Omit<Named, "id">, mine: boolean, w
  */
 export function sameNamed(show: Named & Pick<Show, "organizer_id">): Pick<Named, "starts_on" | "ends_on"> | null {
   type Theirs = Twin & { organizer_id: number };
-  const others = kept<Named & { organizer_id: number }>("SELECT id, name, starts_on, ends_on, city, region, organizer_id FROM shows WHERE removed_at = '' AND ends_on >= ? ORDER BY id", todayIso())
+  const others = showsAhead()
     .filter((s) => s.organizer_id !== show.organizer_id && oneShowName(s.name, show.name));
   if (!others.length) return null;
   const all = (getDb().prepare(`${TWIN} AND (s.organizer_id = ? OR s.id IN (SELECT value FROM json_each(?)))`).all(show.organizer_id, JSON.stringify(others.map((s) => s.id))) as Theirs[]).sort(byTables);
@@ -174,6 +193,7 @@ export function createShow(userId: number, input: ShowInput, mine = false): Show
   validDates(starts_on, ends_on);
   const timezone = validTimezone(input.timezone, DEFAULT_TIMEZONE);
   assertOwnName(userId, { name, starts_on, ends_on, city: (input.city ?? "").trim(), region: (input.region ?? "").trim() }, mine);
+  assertFairWords(userId, { name, venue: (input.venue ?? "").trim(), city: (input.city ?? "").trim(), description: (input.description ?? "").trim() });
   const { n } = getDb().prepare("SELECT COUNT(*) AS n FROM shows WHERE organizer_id = ? AND created_at > strftime('%Y-%m-%dT%H:%M:%fZ','now','-1 day')").get(userId) as { n: number };
   if (n >= MAX_SHOWS_DAY) throw new ValidationError(`You listed ${MAX_SHOWS_DAY} shows in a day, which is the most. List the next one tomorrow`);
   const info = getDb()
@@ -186,7 +206,9 @@ export function createShow(userId: number, input: ShowInput, mine = false): Show
       starts_on, ends_on, (input.description ?? "").trim(), timezone, userId, tableCount(input.table_count ?? 0),
       addressText(input.address), entryText(input.entry), entryText(input.entry_child), helpText(input.help_desk),
     );
-  return getShow(Number(info.lastInsertRowid))!;
+  const made = getShow(Number(info.lastInsertRowid))!;
+  tellTwins(made);
+  return made;
 }
 
 /** The last day of a show that begins on another day and lasts as long as before. */
@@ -233,13 +255,16 @@ export function updateShow(userId: number, showId: number, patch: Partial<ShowIn
   if (!next.name) throw new ValidationError("Show name is required");
   validDates(next.starts_on, next.ends_on);
   if ((["name", "starts_on", "ends_on", "city", "region"] as const).some((k) => next[k] !== show[k])) assertOwnName(userId, next, mine, show);
+  assertFairWords(userId, next, show);
   getDb()
     .prepare(
       `UPDATE shows SET name = ?, venue = ?, city = ?, region = ?, starts_on = ?, ends_on = ?, description = ?, timezone = ?, table_count = ?, address = ?, entry = ?, entry_child = ?, help_desk = ? WHERE id = ?`,
     )
     .run(next.name, next.venue, next.city, next.region, next.starts_on, next.ends_on, next.description, next.timezone, next.table_count, next.address, next.entry, next.entry_child, next.help_desk, showId);
   if (next.starts_on !== show.starts_on || next.ends_on !== show.ends_on) tellNewDates(show, next);
-  return getShow(showId)!;
+  const now = getShow(showId)!;
+  if ((["name", "starts_on", "ends_on", "city", "region"] as const).some((k) => now[k] !== show[k])) tellTwins(now);
+  return now;
 }
 
 export interface ListShowsOptions {
@@ -270,7 +295,9 @@ export function listShowsOnly(opts: ListShowsOptions = {}): Show[] {
   }
   if (opts.organizerId !== undefined) { where.push("s.organizer_id = ?"); params.push(opts.organizerId); }
   const order = opts.upcoming === false ? "s.starts_on DESC, s.id DESC" : "s.starts_on ASC, s.id ASC";
-  return kept<Show>(`SELECT s.* FROM shows s WHERE ${where.join(" AND ")} ORDER BY ${order}`, ...params);
+  const all = kept<Show>(`SELECT s.* FROM shows s WHERE ${where.join(" AND ")} ORDER BY ${order}`, ...params);
+  // Its own organizer finds it, and reads there why it is in no other list.
+  return opts.organizerId === undefined ? all.filter((s) => !leftOut(s)) : all;
 }
 
 export function getShowBySlug(slug: string): ShowWithStats | null {

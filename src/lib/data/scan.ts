@@ -1,6 +1,7 @@
 // Pointing a phone at a slab: everything the scanning screens compare a cert number with. The comparing itself is src/lib/scan/cert.ts and
 // runs on the phone, so that it takes no signal. ShowSwap knows a slab only by the number somebody typed or imported. It asks no grading
 // company and says nothing about whether a slab is genuine.
+import { nameAt } from "./old-names";
 import { getDb } from "@/lib/db";
 import { CARD_BOOTH } from "@/lib/booths";
 import { cardTitle, type Clock } from "@/lib/format";
@@ -108,7 +109,7 @@ export interface ShowSlab extends HasCert {
 /** Every slab with a cert number at a show, for a phone that has no copy of it. Cases that were taken down are not in it, nor cards shown for a collector: their page does not say the number either. */
 export function slabsAtShow(showId: number): ShowSlab[] {
   if (!getShow(showId)) return [];
-  return getDb()
+  return (getDb()
     .prepare(
       `SELECT sc.id AS show_card_id, c.cert_number AS cert, c.grader AS grader, c.grade AS grade, c.name AS name, c.set_name AS set_name,
               c.year AS year, c.variant AS variant, c.condition AS condition,
@@ -116,5 +117,5 @@ export function slabsAtShow(showId: number): ShowSlab[] {
        FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id JOIN cards c ON c.id = sc.card_id JOIN users u ON u.id = sv.user_id
        WHERE sv.show_id = ? AND sv.removed_at = '' AND sc.lent = 0 AND c.cert_number <> '' ORDER BY sc.id`,
     )
-    .all(showId) as ShowSlab[];
+    .all(showId) as ShowSlab[]).map((s) => ({ ...s, vendor_name: nameAt(showId, s.vendor_id, s.vendor_name) }));
 }

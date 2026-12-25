@@ -5,6 +5,7 @@ import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { nowIso, tx } from "./util";
 import { postMessage } from "./message-post";
 import { stir } from "./news";
+import { nameAt } from "./old-names";
 import { assertActive, assertReach, closedTo } from "./standing";
 
 export const MAX_MESSAGE_LENGTH = 2000;
@@ -60,6 +61,7 @@ function toSummary(row: SummaryRow, me: number): ThreadSummary {
   const { c_set_name, c_card_number, c_year, c_variant, c_grader, c_grade, ...rest } = row;
   return {
     ...rest,
+    other_name: nameAt(row.show_id, row.other_id, row.other_name),
     i_am_vendor: row.vendor_id === me,
     card_title:
       row.card_name === null
@@ -204,5 +206,5 @@ export function unreadAtTable(userId: number, showId: number): { thread_id: numb
      LEFT JOIN show_cards sc ON sc.id = t.show_card_id LEFT JOIN cards c ON c.id = sc.card_id
      WHERE t.vendor_id = ? AND t.show_id = ? AND EXISTS (SELECT 1 FROM messages m WHERE m.thread_id = t.id AND m.sender_id = t.starter_id AND m.read_at IS NULL
        AND NOT EXISTS (SELECT 1 FROM trade_messages s WHERE s.message_id = m.id)) ORDER BY t.updated_at DESC, t.id DESC`, userId, showId,
-  ).filter((r) => !closed.has(r.who_id));
+  ).filter((r) => !closed.has(r.who_id)).map((r) => ({ ...r, who: nameAt(showId, r.who_id, r.who) }));
 }

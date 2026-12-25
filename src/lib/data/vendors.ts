@@ -13,6 +13,7 @@ import { backInCase } from "./kept-sales";
 import { getShow } from "./shows";
 import { getUser, updateProfile } from "./accounts";
 import { assertNameFree, assertNameOwn, assertOwnLine, assertOwnProfile } from "./own-line";
+import { nameAt } from "./old-names";
 import { assertOpenHere } from "./stops";
 import { LEFT_MARK, offByOrganizer, tx } from "./util";
 import { assertActive } from "./standing";
@@ -39,7 +40,9 @@ export function countCase(showVendorId: number, userId: number): CaseCount {
 }
 
 const behind = (c: OpenCase) => (isNoBooth(c.booth) ? (c.cards.length ? 1 : 2) : 0);
-function summary({ cards, ...reg }: OpenCase): VendorSummary {
+/** `typed` stays here: these go to pages as they are. */
+function summary({ cards, typed: _typed, ...reg }: OpenCase): VendorSummary {
+  void _typed;
   const at = { on_floor: 0, behind_case: 0, off_site: 0 };
   for (const c of cards) at[c.location]++;
   return { ...reg, card_count: cards.length, on_floor_count: at.on_floor, behind_case_count: at.behind_case, off_site_count: at.off_site };
@@ -140,7 +143,7 @@ export function listVendors(showId: number): VendorSummary[] {
 
 export function getVendor(showVendorId: number): VendorSummary | null {
   const reg = getDb().prepare("SELECT sv.*, u.name AS name, u.bio AS bio FROM show_vendors sv JOIN users u ON u.id = sv.user_id WHERE sv.id = ? AND sv.removed_at = ''").get(showVendorId) as Omit<OpenCase, "cards"> | undefined;
-  return reg ? summary({ ...reg, cards: listedIn(reg.id, reg.user_id).filter((c) => !c.copy) }) : null;
+  return reg ? summary({ ...reg, name: nameAt(reg.show_id, reg.user_id, reg.name), cards: listedIn(reg.id, reg.user_id).filter((c) => !c.copy) }) : null;
 }
 
 /** A vendor's public virtual display case for one show. Null when the registration does not exist. */

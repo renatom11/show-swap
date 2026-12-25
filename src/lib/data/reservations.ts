@@ -3,6 +3,7 @@ import { CARD_BOOTH } from "@/lib/booths";
 import type { Card, CardLocation, Intent, Reservation, ReservationStatus, ShowCardStatus } from "@/lib/types";
 import { backAtTable } from "./away-end";
 import { HOLD_VIEW, holdsIn } from "./case-desk";
+import { nameAt } from "./old-names";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { isNoBooth } from "@/lib/floormap";
 import { noNoteTo } from "./messages";
@@ -38,6 +39,8 @@ export type ReservationView = Reservation &
     vendor_id: number;
     vendor_name: string;
     requester_name: string;
+    /** 1: they run this show. */
+    requester_runs: number;
     /** Of their own table at this show, '' without a number. Null: a visitor, whatever they call themselves. */
     requester_booth: string | null;
   };
@@ -46,8 +49,10 @@ export type ReservationView = Reservation &
 const VIEW_ORDER = `
   ORDER BY CASE r.status WHEN 'pending' THEN 0 WHEN 'confirmed' THEN 1 ELSE 2 END, r.updated_at DESC, r.id DESC`;
 
+const asRead = (r: ReservationView): ReservationView => ({ ...r, vendor_name: nameAt(r.show_id, r.vendor_id, r.vendor_name) });
 export function getReservation(reservationId: number): ReservationView | null {
-  return (getDb().prepare(`${HOLD_VIEW} WHERE r.id = ?`).get(reservationId) as ReservationView | undefined) ?? null;
+  const r = getDb().prepare(`${HOLD_VIEW} WHERE r.id = ?`).get(reservationId) as ReservationView | undefined;
+  return r ? asRead(r) : null;
 }
 
 function load(reservationId: number): ReservationView {
@@ -253,7 +258,7 @@ export function listForVendor(userId: number, { showId, status }: ReservationFil
 /** Reservations I made. */
 export function listForRequester(userId: number, filters: ReservationFilters = {}): ReservationView[] {
   const { where, params } = listWhere("r.requester_id", userId, filters);
-  return getDb().prepare(`${HOLD_VIEW} WHERE ${where} ${VIEW_ORDER}`).all(...params) as ReservationView[];
+  return (getDb().prepare(`${HOLD_VIEW} WHERE ${where} ${VIEW_ORDER}`).all(...params) as ReservationView[]).map(asRead);
 }
 
 /** My open (pending or confirmed) reservation on a show card, if any: lets the card page show "You reserved this". */

@@ -59,7 +59,7 @@ denied("a table, a case or what is on it: only whose it is. A helper gets no fur
   "app/my-shows/[slug]/quick/actions.ts": "startAction",
   "app/my-shows/[slug]/quick/cards/route.ts": "POST",
   "app/my-shows/[slug]/guess/actions.ts": "coverAction uncoverAction",
-  "app/my-shows/[slug]/organizer-actions.ts": "organizerAction nameAction",
+  "app/my-shows/[slug]/organizer-actions.ts": "organizerAction nameAction newNameAction",
   "app/my-shows/[slug]/scan/actions.ts": "setCertAction whoseSlabAction missingByCodeAction sawMissingAction",
   "app/my-shows/[slug]/stamp/[showCardId]/code/route.ts": "GET",
   "app/my-shows/[slug]/who/actions.ts": "theyCameAction",

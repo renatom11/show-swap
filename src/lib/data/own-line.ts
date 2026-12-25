@@ -4,11 +4,12 @@
 import { getDb } from "@/lib/db";
 import { isNoBooth } from "@/lib/floormap";
 import { showPhase } from "@/lib/format";
-import { pointsAt, sameVendorName, similarVendorName, speaksOf, vendorKey, withTown, type About, type Hall } from "@/lib/look-alike";
+import { blamesAll, pointsAt, sameVendorName, similarVendorName, speaksOf, vendorKey, withTown, type About, type Hall } from "@/lib/look-alike";
 import type { Show } from "@/lib/types";
 import { NameTakenError, OtherTableError, ValidationError } from "./errors";
 import { getShowMap } from "./maps";
 import { notify } from "./notifications";
+import { assertNotPosing } from "./old-names";
 import { onPaper } from "./paper-list";
 import { openCases } from "./sheets";
 import { assertActive } from "./standing";
@@ -31,6 +32,7 @@ const personOf = (userId: number) => getDb().prepare("SELECT name, bio FROM user
  * keeps the plain name, whoever came first. Before a table is public, before there is an account (`userId` 0), and when an account gets another name.
  */
 export function assertNameFree(show: Pick<Show, "id" | "name" | "organizer_id">, name: string, booth: string, userId = 0, where?: string): void {
+  assertNotPosing(name, userId);
   assertOpenHere(show, userId, { name, booth });
   const hall = hallOf(show.id, userId, booth, name);
   ownName(hall, where);
@@ -39,9 +41,15 @@ export function assertNameFree(show: Pick<Show, "id" | "name" | "organizer_id">,
 function ownName(hall: Tables, where?: string): void {
   const at = pointsAt(hall.name, hall, onCards);
   if (at) throw new OtherTableError(at.kind === "booth" ? `booth ${at.what}` : at.what, where);
+  const all = blamesAll(hall.name);
+  if (all) throw new OtherTableError(all, where);
 }
 /** When a table is saved: a name from before this was asked. It stays as it is until its owner writes another. */
-export const assertNameOwn = (userId: number, showId: number, booth: string): void => ownName(hallOf(showId, userId, booth, personOf(userId).name));
+export function assertNameOwn(userId: number, showId: number, booth: string): void {
+  const { name } = personOf(userId);
+  assertNotPosing(name, userId);
+  ownName(hallOf(showId, userId, booth, name));
+}
 function nameFree(show: Pick<Show, "id" | "organizer_id">, hall: Tables, where?: string): void {
   const said = speaksOf(hall.name, { ...hall, name: "" }, false, onCards);
   const twins = hall.others.filter((o) => sameVendorName(o.name, hall.name) || said?.kind === "name" && o.name === said.what);
@@ -72,6 +80,8 @@ export function askAboutName(userId: number, showVendorId: number): void {
 /** A line of their table at one show. `booth`: the number they have, or are about to have. */
 export function assertOwnLine(userId: number, showId: number, booth: string, line: string): void {
   if (!line.trim() && booth.trim().length < 4) return;
+  const all = blamesAll(line);
+  if (all) throw new ValidationError(`Write about your own table. This speaks badly of others (${all})`);
   const hall = hallOf(showId, userId, booth, personOf(userId).name);
   // The field for the number can hold words too. Two vendors at one table both write its number, so only what is said about somebody counts.
   const about = speaksOf(line, hall, true, onCards) ?? speaksOf(booth.replace(/\b(?:at|booths?|tables?|stands?)\b/gi, " "), { ...hall, booth: "" }, false, onCards);

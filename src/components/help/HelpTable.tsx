@@ -2,6 +2,7 @@
 // The page of somebody who helps at a table: who waits, one search field, and what was done. Every tap counts at once on this screen and is
 // sent when there is signal (./taps). The cards of the case are on the phone, so finding one needs no signal.
 import { senderTag } from "@/components/sender";
+import { NotWho } from "@/components/NotWho";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { CardFace } from "@/components/CardFace";
@@ -77,6 +78,7 @@ export function HelpTable({ who, base, desk, cards: packed }: { who: number; bas
                 return (
                   <li key={h.id} className="px-4 py-3">
                     <p className="text-lg leading-snug wrap-anywhere"><b>{h.name}</b> ({senderTag(h.booth)}) wants <b>{h.title}</b> held</p>
+                    {h.not && <NotWho text={h.not} />}
                     {(h.eta || h.note) && <p className="text-muted wrap-anywhere">{[h.eta && `Coming: ${h.eta}`, h.note && `“${h.note}”`].filter(Boolean).join(" · ")}</p>}
                     {byId.get(h.card)?.where && <p className="wrap-anywhere">{byId.get(h.card)!.where}</p>}
                     {sent ? <p role="status" className="mt-2">{going}</p> : (

@@ -94,7 +94,7 @@ export function paperFollows(show: Show, moves: ReadonlyMap<number, string>): vo
 }
 const onSite = (showId: number): OnSite[] => {
   const by = new Map((getDb().prepare("SELECT f.show_vendor_id AS id, f.now FROM show_vendors sv JOIN booth_fixes f ON f.show_vendor_id = sv.id WHERE sv.show_id = ? AND f.said <> 'back'").all(showId) as { id: number; now: string }[]).map((f) => [f.id, f.now]));
-  return openCases(showId).map((c) => ({ id: c.id, name: c.name, booth: c.booth, cards: c.cards.length, moved: by.get(c.id) === c.booth }));
+  return openCases(showId).map((c) => ({ id: c.id, name: c.typed ?? c.name, booth: c.booth, cards: c.cards.length, moved: by.get(c.id) === c.booth }));
 };
 /** "Use last time's list", in one tap, or "No thanks". The list of the show before stays as it is. */
 export function takeLastPaper(userId: number, showId: number, yes: boolean): number {
