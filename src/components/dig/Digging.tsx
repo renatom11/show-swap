@@ -41,7 +41,7 @@ export function Digging({ who, slug, table, saved, children }: DiggingProps) {
     <div data-digging>
       {table.boxes.map((b, i) => (
         <section key={i} aria-label={`Box ${i + 1}`} className="mb-8">
-          <p className="mb-3 leading-snug wrap-anywhere">Ask for <b>{askFor(b)}</b>: {saysWords(b.says)}. <b>{b.sort === "set" ? "It is in number order." : b.sort === "name" ? "It is sorted by name." : "It is not sorted, so go through it with these in mind."}</b></p>
+          <p className="mb-3 leading-snug wrap-anywhere">Ask for <b>{askFor(b)}</b>: {saysWords(b.says)}. <b>{b.sort === "set" ? "It is in number order." : b.sort === "name" ? "It is sorted by name." : !b.sort ? "Ask how it is sorted." : "It is not sorted, so go through it with these in mind."}</b></p>
           {b.sets.map((s) => <Numbers key={s.id} set={s} sort={b.sort} has={has} tap={tap} only={b.sets.length === 1 && b.says.length === 1} />)}
         </section>
       ))}

@@ -4,6 +4,7 @@ import { Button, Panel } from "@/components/ui";
 import { getShowMap, helpingAt } from "@/lib/data";
 import type { FloorMap } from "@/lib/floormap";
 import { showPhase } from "@/lib/format";
+import type { ReactNode } from "react";
 import type { Show, User } from "@/lib/types";
 import { LOST } from "./words";
 
@@ -19,13 +20,23 @@ function boothBy(map: FloorMap | null): { drawn: boolean; booth: string } {
 
 export function Problem({ show, user }: { show: Show; user: User | null }) {
   const base = `/shows/${show.slug}`, runs = user?.id === show.organizer_id, past = showPhase(show) === "past";
-  const desk = boothBy(getShowMap(show.id)), helping = user && helpingAt(user.id, show.id);
+  const desk = boothBy(getShowMap(show.id)), where: ReactNode = show.help_desk ? <>the help desk: <b>{show.help_desk}</b></> : desk.drawn ? <>the <b>help desk</b>{desk.booth && <>, near booth <b>{desk.booth}</b></>}</> : <>the <b>entrance</b></>, helping = user && helpingAt(user.id, show.id);
   return (
     <div className="page-narrow">
       <p className="mb-1"><Link href={base} className={LINK}><span aria-hidden="true" className="mr-1.5">←</span>{show.name}</Link></p>
       <h1 className="type-display text-heading wrap-anywhere md:text-4xl">{LOST}</h1>
       {helping && <p className="mt-2"><Link href={`${base}/help?table=1`} className={LINK}>You help at {helping.vendor}’s table: open it</Link></p>}
       <div className="mt-5 space-y-5 text-lg leading-snug">
+        {!past && (
+          <Panel as="section">
+            <h2 className="type-title text-xl">Missing a child?</h2>
+            <div className="mt-2 space-y-2 wrap-anywhere" data-child>
+              <p><b>Go to the nearest staff at once,</b> or to {where}. Say the child’s name, age and clothes.</p>
+              <p>The rest of you stay together, and one waits where you saw the child last.</p>
+              <p>Nobody is missing? Agree now on a place where you all go if you lose each other.</p>
+            </div>
+          </Panel>
+        )}
         <Panel as="section">
           <h2 className="type-title text-xl">Lost or found something</h2>
           {past ? <p className="mt-2">This show is over. Write to the organizer and say what it is and where you had it last.</p> : (

@@ -69,6 +69,8 @@ export interface FormState {
   at?: string;
   /** With an error: what was typed, so the form can put it back. */
   values?: Record<string, string>;
+  /** With an error: one tap that sends the form again with op=`op`, and what it does then. */
+  way?: { op: string; label: string; note: string };
 }
 
 export type SearchParams = Promise<Record<string, string | string[] | undefined>>;

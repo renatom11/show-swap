@@ -104,7 +104,7 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
               You get a case on the show’s page. Next you bring your collection in and pick what comes along.
             </p>
             <JoinForm showId={show.id} />
-            <p className="mt-4 text-sm">No file of your collection? <Link href={`/my-shows/${show.slug}/quick`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">Type in ten cards instead</Link></p>
+            <p className="mt-4 text-sm">No file of your collection? <Link href={`/my-shows/${show.slug}/quick`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">Type in some cards</Link></p>
           </Panel>
         )}
       </div>
@@ -205,13 +205,13 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
           action={
             <>
               <Button href={owned ? `/my-shows/${show.slug}/add` : `/cards/import?show=${show.slug}`}>{owned ? "Add cards" : "Import your collection"}</Button>
-              {phase !== "past" ? <Button href={`/my-shows/${show.slug}/quick`} variant="secondary">Ten cards in three minutes</Button> : !owned && <Button href="/cards/new" variant="secondary">Add a card by hand</Button>}
+              {phase !== "past" ? <Button href={`/my-shows/${show.slug}/quick`} variant={owned ? "secondary" : "primary"}>Type in some cards</Button> : !owned && <Button href="/cards/new" variant="secondary">Add a card by hand</Button>}
             </>
           }
         >
           {owned
             ? `Pick from the ${plural(owned, "card")} in your collection. You say where they will be: on the floor, behind the case or not at the show.`
-            : "Your collection is empty too. Bring it over from Collectr, Alt, Card Ladder, Rare Candy or a spreadsheet, then put cards in this case."}
+            : "Your collection is empty too. Bring it over from Collectr, Alt, Card Ladder, Rare Candy or a spreadsheet." + (phase !== "past" ? " No app? Type a few cards and say what is in your boxes." : "")}
         </EmptyState>
       ) : (
         <CaseManager dealing={dealing} entries={packRows(entries)} showId={show.id} showSlug={show.slug} boxes={phase === "past" ? null : { ...myBoxes(user.id), who: user.id }} lots={phase === "past" ? null : lots.map((l) => ({ id: l.id, name: l.name, size: l.size }))} offer={open ? { who: user.id, first: typeof sp.offer === "string" ? sp.offer.slice(0, 120) : null, table: reg.id, skip } : null} room={phase === "live" ? { showVendorId: reg.id, vendorName: user.name, skip } : null} />

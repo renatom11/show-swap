@@ -2,7 +2,7 @@
 
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { useAloud } from "@/components/aloud";
-import { Notice } from "@/components/ui";
+import { Notice, SubmitButton } from "@/components/ui";
 import type { FormState } from "../_lib/options";
 
 export interface ActionFormProps {
@@ -45,6 +45,7 @@ export function ActionForm({ action, className, children }: ActionFormProps) {
   return (
     <form ref={ref} action={formAction} className={className}>
       {state.error && <Notice tone="error" className="mb-3 [grid-column:1/-1]">{state.error}</Notice>}
+      {state.error && state.way && <div className="mb-3 [grid-column:1/-1]"><SubmitButton name="op" value={state.way.op} variant="secondary" pendingLabel="Saving…">{state.way.label}</SubmitButton><p className="mt-1 text-sm wrap-anywhere">{state.way.note}</p></div>}
       {state.message && <Notice tone="success" quiet className="mb-3 [grid-column:1/-1]">{state.message}</Notice>}
       {children}
     </form>

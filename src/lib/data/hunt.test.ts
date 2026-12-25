@@ -5,10 +5,10 @@ import { EMPTY_MAP, addRows, parseFloorMap } from "@/lib/floormap";
 import { showToday } from "@/lib/format";
 import type { Show, User } from "@/lib/types";
 import {
-  HUNT_LINK_OFF, addCardsToCase, addMissingList, addToWalk, answerHunt, blockPerson, bulkUpdateCase, createShow, createWant, deleteWant, finishStop, getCase, getHunt, getRegistration, getWalk, goMyself, huntNote, huntOnWalk, huntSets, joinHunt, leaveHunt,
+  HUNT_LINK_OFF, addCardsToCase, addMissingList, addToWalk, answerHunt, blockPerson, bulkUpdateCase, createShow, createWant, deleteWant, finishStop, getCase, getHunt, getRegistration, getWalk, goMyself, huntMeeting, huntNote, huntOnWalk, huntSets, joinHunt, leaveHunt,
   listNotifications, peekHunt, registerForShow, reopenStop, replyHunt, requestReservation, restartWalk, saveImport, saveShowMap, setHuntLink, setHuntMeeting, setHuntSolo, setWalkHere, shareHuntWants, skipStop, startHunt, stopSet, sweepHunts, tapAway, tickSlot,
 } from ".";
-import { reasonsAt } from "./walk";
+import { minuteAt, reasonsAt } from "./walk";
 import { freshDb, imported, makeUser } from "./testkit";
 
 const ZONE = "America/Detroit";
@@ -424,6 +424,31 @@ describe("what the others may know", () => {
     expect(() => setHuntMeeting(sam.id, show.id, { where: "food", minute: 1.5 }, at)).toThrow("Give a time");
     setHuntMeeting(casey.id, show.id, null, at);
     expect(getHunt(sam.id, show.id, at)!.meeting).toBeNull();
+  });
+  it("tells the others where they meet, once for each change, and nobody else", () => {
+    together(casey, sam);
+    const alerts = (u: User) => listNotifications(u.id).filter((n) => n.kind === "meet"), says = (u: User, when = at) => huntMeeting(u.id, show, when);
+    expect(says(casey)).toEqual({ with: true, text: "" });
+    setHuntMeeting(sam.id, show.id, { where: "food", minute: 13 * 60 }, at);
+    setHuntMeeting(sam.id, show.id, { where: "food", minute: 13 * 60 }, at);
+    expect(alerts(casey)).toMatchObject([{ href: `/shows/${show.slug}/together`, read_at: null }]);
+    expect(alerts(casey)[0].text).toMatch(/^Sam: Meet at the food court at 1:00 PM\. /);
+    expect([alerts(sam), alerts(riley)]).toEqual([[], []]);
+    expect([says(casey), says(sam)]).toEqual([{ with: true, text: "Meet at the food court at 1:00 PM" }, { with: true, text: "Meet at the food court at 1:00 PM" }]);
+    expect(says(riley)).toEqual({ with: false, text: "" });
+    // A change takes the place of what was said before.
+    setHuntMeeting(sam.id, show.id, { where: "food", minute: 13 * 60 + 30 }, at);
+    expect(alerts(casey).map((n) => n.text)).toEqual([expect.stringContaining("at 1:30 PM")]);
+    setHuntMeeting(casey.id, show.id, null, at);
+    expect([alerts(casey), alerts(sam).map((n) => n.text)]).toEqual([[], [expect.stringMatching(/called it off: Meet at the food court at 1:30 PM/)]]);
+    expect(says(sam).text).toBe("");
+  });
+  it("forgets a meeting when its time has passed", () => {
+    together(casey, sam);
+    const clock = minuteAt(show, at);
+    setHuntMeeting(sam.id, show.id, { where: "food", minute: clock + 10 }, at);
+    expect([min(10), min(11)].map((t) => [huntMeeting(casey.id, show, t).text !== "", huntOnWalk(casey.id, show.id, t)!.meeting !== null, getHunt(casey.id, show.id, t)!.meeting !== null])).toEqual([[true, true, true], [false, false, false]]);
+    expect(() => setHuntMeeting(sam.id, show.id, { where: "food", minute: clock - 1 }, at)).toThrow("passed already");
   });
 });
 

@@ -7,9 +7,10 @@ import type { User } from "@/lib/types";
 import { ALPHABET, readFragment } from "@/lib/ways-in/words";
 import {
   MAX_WRONG_ADDRESS, MAX_WRONG_BUSY, MAX_WRONG_EMAIL, MAX_WRONG_HERE, answerPhone, askWithPhone, changePassword, claimDesk, createSession, createUser, deleteAccount, deleteSession, findLockedOut, getDesk, hasSpareKey, knownBrowser, listNotifications,
-  lookPhoneCode, lookWayBack, makeSpareKey, makeWayBack, offerSpareKey, otherDevices, pauseOf, phoneNow, redeemPhone, resetWithKey, resetWithLink, showPhoneCode, signInFrom, signOutOthers, userFromToken,
+  lookPhoneCode, lookWayBack, makeSpareKey, makeWayBack, offerSpareKey, passSpareLine, wantsSpareLine, otherDevices, pauseOf, phoneNow, redeemPhone, resetWithKey, resetWithLink, showPhoneCode, signInFrom, signOutOthers, userFromToken,
 } from "./index";
 import { MAX_WRONG_OWN } from "./own-password";
+import { siteContact } from "@/lib/ways-in/contact";
 import { freshDb, makeUser } from "./testkit";
 import { PHONE_CODE_OFF, PHONE_CODE_USED, PHONE_NO } from "./ways-in";
 
@@ -201,6 +202,18 @@ describe("the spare key", () => {
     makeSpareKey(mallory.id, "password1");
     expect(offerSpareKey(mallory.id, show("2027-04-07"))).toBe(false);
   });
+  it("stands on the start page until they have one or said Not now, and then never again", () => {
+    const show = { starts_on: "2027-04-07", timezone: "UTC" };
+    expect([wantsSpareLine(dana.id), wantsSpareLine(mallory.id)]).toEqual([true, true]);
+    offerSpareKey(dana.id, show);
+    expect(wantsSpareLine(dana.id)).toBe(true);
+    passSpareLine(dana.id); passSpareLine(dana.id);
+    makeSpareKey(mallory.id, "password1");
+    expect([wantsSpareLine(dana.id), wantsSpareLine(mallory.id)]).toEqual([false, false]);
+    makeSpareKey(dana.id, "password1");
+    expect(wantsSpareLine(dana.id)).toBe(false);
+    expect(alerts(dana).filter((t) => t.startsWith("Lost phone"))).toHaveLength(1);
+  });
 });
 
 describe("a new password", () => {
@@ -292,6 +305,9 @@ describe("a demo account", () => {
   });
 });
 
+it("says whom to ask only when the owner has said it", () => {
+  expect([siteContact(undefined), siteContact("  "), siteContact(" Ren,\n 555 0100 ")]).toEqual(["", "", "Ren, 555 0100"]);
+});
 it("is found behind the # and nowhere else", () => {
   expect([readFragment("#k7q4xm9p"), readFragment("#K7Q4%20"), readFragment(""), readFragment("#devices")]).toEqual([{ phone: "K7Q4XM9P" }, null, null, null]);
 });

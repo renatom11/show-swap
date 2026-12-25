@@ -68,6 +68,7 @@ function Join({ night: { info, people, friend, party_limit }, showId, name, back
       <p className="mt-2 text-muted">{info.round > 0 ? `Round ${info.round} of ${info.rounds} is on. ` : ""}{people > 0 && `${plural(people, "person is", "people are")} in. `}You need no booth, and you can leave whenever you like.</p>
       <Panel className="mt-5">
         {friend && <p className="mb-3 text-lg"><b>{friend}</b> wants you at the same table.</p>}
+        <p className="mb-3">You sit with people you do not know. Come with your child.</p>
         {name === null ? (
           <>
             <Button href={`/signin?next=${encodeURIComponent(next)}`} size="lg" block>Sign in to join</Button>

@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { SIGNED_OUT, failure, str, typedValues } from "@/app/cards/_lib/server";
 import { toId, type FormState } from "@/app/cards/_lib/options";
 import { getCurrentUser } from "@/lib/auth";
+import { NO_PRICE, saveWithout, withoutPrice } from "@/lib/dig/boxes";
 import { dropDigBox, saveDigBox, sayBox } from "@/lib/data";
 
 async function run(act: (userId: number) => string, form?: FormData): Promise<FormState> {
@@ -19,11 +20,14 @@ async function run(act: (userId: number) => string, form?: FormData): Promise<Fo
 }
 /** A box nobody lists: said, changed, or taken off the page. */
 export async function digBoxAction(key: string, _prev: FormState, form: FormData): Promise<FormState> {
-  return run((userId) => {
+  const state = await run((userId) => {
     if (form.get("op") === "drop") { dropDigBox(userId, String(key).slice(0, 20)); return "That box is off your page."; }
-    const box = saveDigBox(userId, { key: String(key).slice(0, 20), name: str(form.get("name"), 60), kind: form.get("binder") === "1" ? "binder" : "box", says: str(form.get("says"), 2_000), sort: str(form.get("sort"), 10) });
+    const words = (name: string, max: number) => (form.get("op") === "plain" ? withoutPrice(str(form.get(name), max)) : str(form.get(name), max));
+    const box = saveDigBox(userId, { key: String(key).slice(0, 20), name: words("name", 60), kind: form.get("binder") === "1" ? "binder" : "box", says: words("says", 2_000), sort: str(form.get("sort"), 10) });
     return `Saved. People missing cards from ${box.says[0]}${box.says.length > 1 ? " and the others" : ""} are sent to your table.`;
   }, form);
+  const says = str(form.get("says"), 2_000), name = str(form.get("name"), 60), left = withoutPrice(name), rest = state.error === NO_PRICE ? withoutPrice(says) : "";
+  return rest ? { ...state, way: { op: "plain", label: saveWithout(`${says} ${name}`), note: `Then it says: ${rest}${left === name ? "" : left ? `. And its name is “${left}”` : ". And it has no name"}` } } : state;
 }
 /** One of their private boxes, said to everybody. */
 export async function sayBoxAction(showId: number, from: string): Promise<FormState> {

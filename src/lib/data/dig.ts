@@ -1,7 +1,7 @@
 // "Dig here": boxes whose cards nobody will ever list, and the people who are missing numbers from the sets on their dividers. A vendor says
 // what a box is (one row in dig_boxes, public like what they buy, never a price). Somebody building one of those sets gets the table as a
 // stop on their walk (./walk) and a list to dig with. Found is a tick in their own set (./sets); the vendor learns nothing about anybody.
-import { cleanDigBox, cleanDigBoxes, boxFits, publicBox, readSays, saysFor, saysPrice, MAX_DIG_BOXES, MAX_SAYS, MAX_SAY, type DigBox, type DigSet, type DigTable, type WalkDig } from "@/lib/dig/boxes";
+import { cleanDigBox, cleanDigBoxes, boxFits, publicBox, readSays, saysFor, saysPrice, NO_PRICE, asksForBoxes, MAX_DIG_BOXES, MAX_SAYS, MAX_SAY, type DigBox, type DigSet, type DigTable, type WalkDig } from "@/lib/dig/boxes";
 import { layOut } from "@/lib/boxes/layout";
 import { getDb, kept } from "@/lib/db";
 import { showPhase, showToday, type Clock } from "@/lib/format";
@@ -29,7 +29,6 @@ function write(userId: number, boxes: readonly DigBox[]): void {
   if (!boxes.length) getDb().prepare("DELETE FROM dig_boxes WHERE user_id = ?").run(userId);
   else getDb().prepare("INSERT INTO dig_boxes (user_id, boxes, updated_at) VALUES (?, ?, ?) ON CONFLICT (user_id) DO UPDATE SET boxes = excluded.boxes, updated_at = excluded.updated_at").run(userId, JSON.stringify(boxes), nowIso());
 }
-const NO_PRICE = "Leave the price out: it is yours to say at the table. A “dollar box” is a price too, so call it what it looks like, for example White box.";
 
 /** One box, new or changed. `says`: as they typed it. */
 export function saveDigBox(userId: number, input: { key: string; name?: string; kind?: string; says: string; sort: string; from?: string }): DigBox {
@@ -89,9 +88,10 @@ export function digBoxesAt(showId: number): DigHere[] {
   return openCases(showId).flatMap((c) => { const boxes = by.get(c.user_id); return boxes?.length ? [{ show_vendor_id: c.id, user_id: c.user_id, vendor: c.name, booth: c.booth, boxes }] : []; });
 }
 
-/** For a search: the boxes with a divider the words name, "2 tables have a box with Evolving Skies". */
+/** For a search: the boxes with a divider the words name, "2 tables have a box with Evolving Skies". For "dollar box" all of them, with `says` empty: what a box costs is not on here. */
 export function boxesFor(showId: number, q: string): { table: DigHere; box: DigBox; says: string[] }[] {
   if (!q.trim()) return [];
+  if (asksForBoxes(q)) return digBoxesAt(showId).flatMap((table) => table.boxes.map((box) => ({ table, box, says: [] })));
   return digBoxesAt(showId).flatMap((table) => table.boxes.flatMap((box) => { const says = saysFor(box.says, q); return says.length ? [{ table, box, says }] : []; }));
 }
 

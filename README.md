@@ -210,6 +210,8 @@ says that nobody has listed what is in the box.
 
 - `src/lib/dig/boxes.ts` is pure: it reads the dividers, decides whether a box fits a set and puts missing numbers in the order of the box. A set by name makes a stop. A sport with its years only makes the table worth asking, on the set's page.
 - `dig_boxes` has one row for each vendor and stays from show to show. A box from "Find it in the box" is offered to be said with one tap; nothing of it is public before that.
+- "Dollar box" is a price and is refused, with one tap that saves the rest (`withoutPrice()`); a search for it lists the tables with boxes (`asksForBoxes()`). How a box is sorted may be left open.
+- What was typed and not saved stays on the phone, for that account only, and "Not saved yet" stands beside it (`src/components/typed.tsx`).
 - No price anywhere. "Dollar box" is one, so it is refused as a name, and left out when a private box is said with one tap.
 - Missing numbers come from a set on `/sets`, or are typed ("4, 17, 23-30") or pasted. A typed list is the whole set as far as ShowSwap knows: it claims no checklist.
 - On the walk a box is a line at a stop that is there anyway, or a stop of its own: at most three (`MAX_DIGS`), after the stops with cards. `walks.dug` has the ones that are done.
@@ -236,13 +238,14 @@ in it; nothing is taken away. Before adding a line, find its row here.
 | Page | In sight | Folded, one tap away | Not offered |
 | --- | --- | --- | --- |
 | The show | search, one "What now?", six vendors, six cards | "Everything at this show" | the way to a table a second time at the foot |
-| "Everything at this show" | My walk, Last call, Sell my cards, Across the table, New on the tables, Floor map, Kids' hunt, Tables glad to see kids (when a table says so), "Lost something, or a problem?" (always), My case or Set up my case, Give my cards to a vendor for the day (signed in, without a table); and any line that holds something of theirs (`mine`) | "More" at the end of each group (`rest`): Share a lot, Next to one in a slab (in sight once they compared copies), What do I say? (only for somebody without a hold, a table or cards here), Three-way trades, Trade up, Two binders, Trade night, Hunt together, Guess the grade, Cards just to see | Cards you may like, while "What now?" right above has it as its button |
+| "Everything at this show" | My walk, Last call, Sell my cards, Across the table, New on the tables, Floor map, Kids' hunt, Tables glad to see kids (when a table says so; called "For a child" at every show to come, also while none does), "Lost something, or a problem?" (always), My case or Set up my case, Give my cards to a vendor for the day (signed in, without a table); and any line that holds something of theirs (`mine`) | "More" at the end of each group (`rest`): Share a lot, Next to one in a slab (in sight once they compared copies), What do I say? (only for somebody without a hold, a table or cards here), Three-way trades, Trade up, Two binders, Trade night, Hunt together, Guess the grade, Cards just to see | Cards you may like, while "What now?" right above has it as its button |
 | The organizer's part of it | "Your tables", details, floor map, what people ask for, what is missing; "Same show, next date" once it is over | entrance sign, the big board for a TV, slips, picture to post | the folded ones once the show is over |
 | A card | where it is, one button, My walk, What did they tell you, Show it, the vendor, the booth, a message; What do I say?, next to "Ask the vendor for their price" or in the panel of their hold, for somebody who may be new | What it's going for (its line has the range), and in it What do I say? for everybody else; trading up and a second pair of eyes ("Other ways to get to it") | more than two other cards of the table on a phone |
 | A vendor's case | "How to walk there" when the booth is on the map, "Busy? Take a number" or the number somebody has, photo, what to talk about, the cards at the show | what they buy, boxes, the way there, cards not at the show, sold or traded | a number while nobody is at the table, close to closing, or after "No numbers today" |
 | My walk | the next stop, with one line "Too busy here? Take a number" (with What do I say? for a new account), the map, three stops after it | the other stops; what to pack, once the show is on | |
 | My case | who waits with a number and "I'm free", while somebody does; "Do you have…?" and "Want to buy it?", which is there from the day before the first day on (one field, two questions), Needs you now, four tools of the day, the cards on the floor; two rows each of the others on a show day | "Everything for this show", and in it "More": boxes, cards of others (at the top when their owner wants them back or the show is about to close), laying out, photo, covered labels, placards, sign, picture; "No numbers today", with the booth details | |
 | Account, "Password and devices" | "Use another phone", "Sign out my other devices" | "Make a spare key", "Change my password" | all of it on a demo account, which says why |
+| The start page of somebody signed in | "Write down a spare key", until they have one or say "Not now" (`wantsSpareLine()`) | | on a demo account |
 | Sign in | one line, "Can't get in?" | the three ways, on `/in` | that line when it is a demo account |
 | My cards, one card | where it is, when it is in somebody else's case; for sale or not, the note, Save; a slab to hold it next to, when one is in the hall they are at | its details (open while set or number is missing), what it's going for | |
 
@@ -265,7 +268,7 @@ Two to five friends at one show share the tables (`/shows/<slug>/together`). Who
 - **The walk** asks `src/lib/data/hunt-share.ts` at the end of `collect()`. Without a group that is one row. A table a friend goes to stops pulling, and a friend's card becomes a reason of its own (`friend`), which vendors, table lists and "What now?" never see.
 - **Missing numbers** of the sets they build are shared set by set or number by number (`hunt_people.sets`), and are looked for like wants. Friends read one line for each set, "151: 4, 17, 23-30". One they have by now, or in a set they stopped building, is gone from it; a new one is private until it is ticked.
 - **Answers**: one row for a card (`hunt_looks`), the latest counts. "Ask them to hold it" is an ordinary hold in the name of whoever wants the card. If a friend is done at a table without an answer (`hunt_people.quiet`), the table does not come back by itself: the page says so, with "I'll go myself". A card put out there later does bring it back.
-- **No alerts, no photos, no location.** A photo would have to be stored for other people to load, which is neither cheap nor private enough here.
+- **One alert, no photos, no location.** Where and when they meet, set or changed by a friend, is an alert (`meet`, a newer one takes its place) and a line on every page of the show until that time (`huntMeeting()`, in the layout of a show; an open page asks `live?of=meet` once a minute). A photo would have to be stored for other people to load, which is neither cheap nor private enough here.
 - A link that does not work says the same whether the group is full, over, closed, or has somebody in it the reader is apart from. Leaving, a block and a pause take out the person's row and answers. `sweepHunts` deletes groups two days after a show.
 - Without signal the saved walk (`src/lib/pocket`) has the friends' cards and the meeting point, with its age. Answers need signal.
 
@@ -773,7 +776,7 @@ whatever the setting says.
   person's records without a name. A show with other vendors in it stays up, because it is their show too; an owner can take it
   down. `USER_COLUMNS` says what happens to every column that names a person, and a test fails when a new one is missing. "Download my
   cards" (`/account/cards.csv`) is a file that the importer reads again.
-- **Who sees what** (`/who-sees-what`, at the foot of every page) says it to visitors: email, searches, want list, cards, walk, holds, messages,
+- **Who sees what** (`/who-sees-what`, at the foot of every page) says it to visitors: email, searches, want list, cards, walk, holds, messages, children,
   leaving. Every line is a promise, so whoever changes who can see something changes the line too. What a test can try is in its `page.test.ts`.
 
 ## A second pair of eyes

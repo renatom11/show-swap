@@ -77,7 +77,7 @@ export function MarketQuotes({ quotes, links, now, compact, audience = "attendee
         </div>
       )}
       <p className={cx("text-sm text-muted", links.length > 0 ? "mt-1" : "mt-3")}>
-        {audience === "buying" ? "These are market references from those sources. What you pay is between the two of you." : audience === "vendor"
+        {quotes.length > 0 && "All in US dollars. "}{audience === "buying" ? "These are market references from those sources. What you pay is between the two of you." : audience === "vendor"
           ? "These are market references from those sources, shown next to your card. They are not your price: you set that in person at the booth."
           : "These are market references from those sources, not the vendor’s price. The vendor sets the price in person at the booth."}
       </p>

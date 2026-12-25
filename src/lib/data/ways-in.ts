@@ -167,6 +167,12 @@ export function resetWithKey(email: string, typed: string, password: string, fro
     });
   });
 }
+/** The line "Write down a spare key" on the start page: until they have one or said "Not now". */
+export const wantsSpareLine = (userId: number): boolean => !one("SELECT 1 FROM account_keys WHERE user_id = ? AND (kind = 'spare' OR (kind = 'offered' AND hash = 'no'))", userId);
+/** It never comes back, and no alert about it comes either. */
+export function passSpareLine(userId: number): void {
+  run("INSERT INTO account_keys (user_id, kind, hash, at) VALUES (?, 'offered', 'no', ?) ON CONFLICT (user_id, kind) DO UPDATE SET hash = 'no'", userId, nowIso());
+}
 /**
  * One alert, once in the life of an account, and at a calm moment: they have just signed up for a show that is at least two days away. Never on
  * a show day, and not for somebody who has a key.

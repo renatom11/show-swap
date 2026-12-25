@@ -9,7 +9,8 @@ import { useQuickBox, type Known } from "@/components/quick/box";
 import { isSent, type KeptLine } from "@/components/quick/kept";
 import { SlabScan } from "@/components/quick/SlabScan";
 import { Button, Input } from "@/components/ui";
-import { SORTS, sortWords, type DigSort } from "@/lib/dig/boxes";
+import { useTyped } from "@/components/typed";
+import { NO_PRICE, SORTS, readSays, saveWithout, saysPrice, sortWords, withoutPrice, type DigSort } from "@/lib/dig/boxes";
 import { normalizeText } from "@/lib/db/text";
 import { normCert } from "@/lib/scan/cert";
 import { cardsShown, lookedForLine } from "@/lib/tables/hall";
@@ -35,7 +36,7 @@ export interface QuickTableProps {
 }
 export function QuickTable({ who, slug, booth, offMap, vendorId, partial, known, buying, boxes, wishes }: QuickTableProps) {
   const { state, add, change } = useQuickBox(who, slug, known);
-  const [text, setText] = useState(""), [cert, setCert] = useState<{ cert: string; grader: string } | null>(null), [scanning, setScanning] = useState(false);
+  const [text, setText] = useTyped(`${who}:${slug}:card`), [cert, setCert] = useState<{ cert: string; grader: string } | null>(null), [scanning, setScanning] = useState(false);
   const [error, setError] = useState(""), [out, setOut] = useState<KeptLine | null>(null), [more, setMore] = useState(false);
   const box = useRef<HTMLInputElement>(null);
   const lines = useMemo(() => state.lines.filter((l) => !l.gone && !isBought(l)).reverse(), [state.lines]);
@@ -87,7 +88,7 @@ export function QuickTable({ who, slug, booth, offMap, vendorId, partial, known,
           <Input ref={box} label={good ? "Next card" : "First card"} value={text} onChange={(e) => { setText(e.target.value); setError(""); }} maxLength={LINE_MAX} placeholder={cert ? "charizard base 6" : "charizard base psa 6"} autoComplete="off" autoCapitalize="none" autoCorrect="off" enterKeyHint="send" className="min-w-0 flex-1" aria-describedby="how" />
           <Button type="submit" className="shrink-0">Add</Button>
         </div>
-        {error ? <p role="alert" className="mt-1 text-sm font-semibold text-danger-text">{error}</p> : <p id="how" className="mt-1 text-sm text-muted">Type it, or tap the microphone on your keyboard and say it.</p>}
+        {error ? <p role="alert" className="mt-1 text-sm font-semibold text-danger-text">{error}</p> : <p id="how" className="mt-1 text-sm text-muted">{text.trim() && <b className="text-ink">Not saved yet: tap Add. </b>}Type it, or tap the microphone on your keyboard and say it.</p>}
       </form>
       {scanning ? (
         <div className="mb-4">
@@ -183,44 +184,59 @@ async function sendLine(slug: string, who: number, line: Extra, heard?: (read: R
   } catch { return lost; }
 }
 
-/** For the table whose cards nobody lists one by one: what is on the dividers, and one tap for the order. */
+/** For the table whose cards nobody lists one by one: what is on the dividers, and the order if they like. What is typed stays until it is saved. */
 function Boxes({ slug, who }: { slug: string; who: number }) {
-  const [text, setText] = useState(""), [busy, setBusy] = useState(false), [error, setError] = useState(""), [saved, setSaved] = useState<DigSort | "">("");
-  const save = async (sort: DigSort) => {
+  const [text, setText] = useTyped(`${who}:${slug}:box`), [sort, setSort] = useTyped(`${who}:${slug}:sort`);
+  const [busy, setBusy] = useState(false), [error, setError] = useState(""), [saved, setSaved] = useState<{ text: string; sort: DigSort } | null>(null), [open, setOpen] = useState(false);
+  const typed = text.trim(), price = readSays(text).some(saysPrice), rest = price && error ? withoutPrice(text) : "";
+  const save = async (dig: string) => {
     if (busy) return;
+    if (!dig.trim()) return setError("Write what stands on the dividers, for example: Evolving Skies, 90s basketball");
+    if (readSays(dig).some(saysPrice)) return setError(`${NO_PRICE}${withoutPrice(dig) ? "" : " Write what is in it, for example: 1950s Topps, 90s basketball."}`);
     setBusy(true);
-    const why = await sendLine(slug, who, { dig: text, sort });
-    setBusy(false); setError(why); setSaved(why ? "" : sort);
+    const why = await sendLine(slug, who, { dig, sort: sort as DigSort });
+    setBusy(false); setError(why);
+    if (!why) { setSaved({ text: dig.trim(), sort: sort as DigSort }); setText(""); setSort(""); }
   };
-  if (saved) return <p className="mb-6 font-bold wrap-anywhere" role="status">Your box is on your page now: {text.trim()}, {sortWords({ sort: saved })}. More boxes: “Your boxes” under My case.</p>;
+  if (saved) return <p className="mb-6 font-bold wrap-anywhere" role="status">Your box is on your page now: {saved.text}{saved.sort && `, ${sortWords(saved)}`}. More boxes: “Your boxes” under My case.</p>;
   return (
-    <details className="mb-6">
+    <details className="mb-6" open={open || typed !== ""} onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary className="flex min-h-11 w-fit items-center font-bold underline decoration-2 underline-offset-4">Boxes nobody lists?</summary>
-      <Input label="What is on the dividers?" value={text} onChange={(e) => setText(e.target.value)} maxLength={400} placeholder="Evolving Skies, 90s basketball" autoComplete="off" className="mt-1" />
-      {text.trim() !== "" && (
-        <fieldset className="mt-2">
-          <legend className="mb-1 font-bold">How is it sorted?</legend>
-          <div className="flex flex-wrap gap-2">{SORTS.map(([v, label]) => <Button key={v} variant="secondary" disabled={busy} onClick={() => void save(v)}>{label}</Button>)}</div>
+      <form onSubmit={(e) => { e.preventDefault(); void save(text); }}>
+        <Input label="What is on the dividers?" value={text} onChange={(e) => { setText(e.target.value); setError(""); }} maxLength={400} placeholder="Evolving Skies, 90s basketball" autoComplete="off" enterKeyHint="send" className="mt-1" error={error || undefined} hint="People missing cards from those sets come and dig. No prices." />
+        {rest && (
+          <div className="mt-2" data-without>
+            <Button type="button" variant="secondary" className="h-auto! py-2 whitespace-normal!" disabled={busy} onClick={() => void save(rest)}>{saveWithout(text)}</Button>
+            <p className="mt-1 text-sm wrap-anywhere">Then it says: {rest}</p>
+          </div>
+        )}
+        <fieldset className="mt-3">
+          <legend className="mb-1 font-bold">How is it sorted? <span className="font-normal text-muted">(optional)</span></legend>
+          <div className="flex flex-wrap gap-2">{SORTS.map(([v, label]) => <button key={v} type="button" aria-pressed={sort === v} className={cx(CHIP, sort === v && "border-ink! bg-ink! text-bg")} onClick={() => setSort(sort === v ? "" : v)}>{label}</button>)}</div>
         </fieldset>
-      )}
-      {error ? <p role="alert" className="mt-1 text-sm font-semibold text-danger-text">{error}</p> : <p className="mt-1 text-sm text-muted">People missing cards from those sets come and dig. No prices.</p>}
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <Button type="submit" disabled={busy} aria-busy={busy}>{busy ? "Saving…" : "Save"}</Button>
+          <span role="status" className="font-bold" data-not-saved>{typed && !busy ? "Not saved yet." : ""}</span>
+        </div>
+      </form>
     </details>
   );
 }
 
 /** One line, once. Finer choices are on "What to buy" under My case. */
 function Buying({ slug, who }: { slug: string; who: number }) {
-  const [text, setText] = useState(""), [state, setState] = useState<"" | "busy" | "saved">(""), [read, setRead] = useState<Read | null>(null), [error, setError] = useState("");
+  const [text, setText] = useTyped(`${who}:${slug}:buying`), [said, setSaid] = useState(""), [state, setState] = useState<"" | "busy" | "saved">(""), [read, setRead] = useState<Read | null>(null), [error, setError] = useState("");
   const save = async (e: SyntheticEvent) => {
     e.preventDefault();
     if (!text.trim() || state === "busy") return;
     setState("busy"); setError("");
     const why = await sendLine(slug, who, { buying: text }, setRead);
     setState(why ? "" : "saved"); setError(why);
+    if (!why) { setSaid(text.trim()); setText(""); }
   };
   if (state === "saved") return (
     <div className="mb-6" role="status" data-understood>
-      <p className="font-bold wrap-anywhere">What you buy is on your page now: “{text.trim()}”.</p>
+      <p className="font-bold wrap-anywhere">What you buy is on your page now: “{said}”.</p>
       {read && (
         <p className="mt-1 flex flex-wrap items-center gap-x-3 text-sm">
           <span className="min-w-0 wrap-anywhere">{read.buy ? `Understood: ${read.buy}.` : ""}{read.not && ` Not: ${read.not}.`}</span>
@@ -235,7 +251,7 @@ function Buying({ slug, who }: { slug: string; who: number }) {
         <Input label="What I buy" optional value={text} onChange={(e) => setText(e.target.value)} maxLength={140} placeholder="vintage Pokemon, Jordan" autoComplete="off" enterKeyHint="send" className="min-w-0 flex-1" />
         <Button type="submit" variant="secondary" className="shrink-0" disabled={state === "busy"}>Save</Button>
       </div>
-      {error ? <p role="alert" className="mt-1 text-sm font-semibold text-danger-text">{error}</p> : <p className="mt-1 text-sm text-muted">People with those cards to sell are sent to you. No prices.</p>}
+      {error ? <p role="alert" className="mt-1 text-sm font-semibold text-danger-text">{error}</p> : <p className="mt-1 text-sm text-muted">{text.trim() && state !== "busy" && <b className="text-ink">Not saved yet. </b>}People with those cards to sell are sent to you. No prices.</p>}
     </form>
   );
 }
