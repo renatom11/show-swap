@@ -9,7 +9,7 @@ import { Instead } from "@/components/search/Instead";
 import { useLook } from "@/components/search/useLook";
 import { Button } from "@/components/ui";
 import { ScanButton } from "@/components/scan/ScanLink";
-import type { PackDo } from "@/lib/data";
+import type { Gone, PackDo } from "@/lib/data";
 import { unpackRows, type PackedRows } from "@/lib/rows";
 import { cardSearchText } from "@/lib/db/text";
 import type { ShowPhase } from "@/lib/format";
@@ -74,7 +74,7 @@ export interface PackListProps {
   /** When the server read `rows`. Ticks saved later are laid over them. */
   readAt: string;
   /** Cards already sold or traded. */
-  gone: number;
+  gone: readonly Gone[];
   /** For pointing at slabs. It is here, and not on a page of its own, so that it opens without signal once the list is open. */
   desk: PackedDesk;
   phase: ShowPhase;
@@ -120,7 +120,7 @@ export function PackList({ way, rows: packed, slug, showVendorId, readAt, gone, 
   const done = job.filter((r) => decided(r, way)).length;
   const left = job.length - done;
   const promises = job.filter((r) => !decided(r, way) && (way === "show" ? r.group === "must" : r.promised.length > 0)).length;
-  const goneNow = gone + now.filter(isGone).length;
+  const wentNow: readonly Gone[] = [...now.filter(isGone).map((r) => ({ show_card_id: r.show_card_id ?? 0, name: r.name, status: r.status as Gone["status"] })), ...gone], goneNow = wentNow.length;
   const movable = now.filter((r) => sectionOf(r, way) !== place(r) && decided(r, way)).length;
   const certs = new Set(unpackRows(desk.cards).map((c) => c.card_id));
   const few = way === "home" ? stillOut(now.some((r) => r.back), job.filter((r) => r.grader !== "" && !r.back).map((r) => ({ ...r, cert: certs.has(r.card_id) }))) : [];
@@ -208,6 +208,13 @@ export function PackList({ way, rows: packed, slug, showVendorId, readAt, gone, 
         );
       })}
 
+      {way === "home" && !searching && goneNow > 0 && (
+        <section aria-labelledby="pack-went" className="mt-7">
+          <h2 id="pack-went" className="type-title scroll-mt-[calc(var(--header-h)+0.75rem)] border-b-2 border-ink pb-1.5 text-xl">Sold or traded <span className="type-number rounded bg-sunken px-1.5 text-base">{goneNow}</span></h2>
+          <Went list={wentNow.slice(0, FOLD_OVER)} />
+          {goneNow > FOLD_OVER && <details><summary className="flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">{goneNow - FOLD_OVER} more</summary><Went list={wentNow.slice(FOLD_OVER)} /></details>}
+        </section>
+      )}
       {way === "home" && !searching && (
         <StillOut slabs={few} last={last} slug={slug} onLook={() => setScanning(true)} onDo={(id, what) => { const r = now.find((x) => x.card_id === id); if (r) act(r, what); }} />
       )}
@@ -241,8 +248,7 @@ export function PackList({ way, rows: packed, slug, showVendorId, readAt, gone, 
               {way === "show"
                 ? promises ? `${plural(promises, "promise")} still not in the box`
                   : left ? `${plural(left, "card")} to decide` : job.length ? "Everything is decided. Safe travels." : "Everything is staying home."
-                : left ? `${left} still on the table${goneNow ? `, ${goneNow} sold or traded` : ""}`
-                  : `Nothing left on the table${goneNow ? `. ${goneNow} sold or traded` : ""}`}
+                : <>{left ? `${left} still on the table` : "Nothing left on the table"}{goneNow > 0 && <>{left ? ", " : ". "}{searching ? `${goneNow} sold or traded` : <a href="#pack-went" className="underline decoration-2 underline-offset-4">{goneNow} sold or traded</a>}</>}</>}
             </span>
             {few.length > 0 && <a href="#still-out" className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">{plural(few.length, "slab")} still out</a>}
           </p>
@@ -253,6 +259,20 @@ export function PackList({ way, rows: packed, slug, showVendorId, readAt, gone, 
         </div>
       </div>
     </div>
+  );
+}
+
+/** "Jordan sold", "Clemente out, Koufax in". */
+function Went({ list }: { list: readonly Gone[] }) {
+  return (
+    <ul className="divide-y divide-line">
+      {list.map((g) => (
+        <li key={g.show_card_id} className="flex items-baseline justify-between gap-3 py-2">
+          <span className="min-w-0 font-bold wrap-anywhere">{g.came ? `${g.name} out, ${g.came} in` : g.name}</span>
+          <span className="shrink-0 text-muted">{g.status}</span>
+        </li>
+      ))}
+    </ul>
   );
 }
 

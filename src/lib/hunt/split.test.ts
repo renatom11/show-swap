@@ -8,7 +8,7 @@ const map = parseFloorMap({
 });
 const labels = map.booths.map((b) => b.label);
 const table = (id: number, booth: string, can: number[], over: Partial<SplitTable> = {}): SplitTable => ({ id, booths: [booth], can, must: [], back: null, ...over });
-const walker = (id: number, over: Partial<Walker> = {}): Walker => ({ id, here: null, next: null, late: 0, alone: 99, ...over });
+const walker = (id: number, over: Partial<Walker> = {}): Walker => ({ id, here: null, next: null, late: 0, ...over });
 const counts = (of: Map<number, number>, ids: number[]) => ids.map((id) => [...of.values()].filter((x) => x === id).length);
 const many = (n: number, can: number[]) => Array.from({ length: n }, (_, i) => table(i + 1, labels[(i * 7) % labels.length], can));
 
@@ -33,9 +33,23 @@ describe("splitting a hall", () => {
     expect(counts(of, [1, 2])).toEqual([6, 6]);
     expect([1, 2, 3, 4, 5, 6].every((t) => of.get(t) === 1)).toBe(true);
   });
-  it("does not let somebody with a short list do the work of the others", () => {
-    const of = splitHall({ map, tables: many(12, [1, 2]), walkers: [walker(1), walker(2, { alone: 2 })], now: 600 });
-    expect(counts(of, [2])[0]).toBeLessThan(6);
+  it("is fair first: two each of four tables, and of fourteen nobody has fewer than five", () => {
+    const split = (tables: SplitTable[], over: Partial<Walker>[] = []) => counts(splitHall({ map, tables, walkers: [walker(1, over[0]), walker(2, over[1])], now: 600 }), [1, 2]);
+    expect(split(many(4, [1, 2]))).toEqual([2, 2]);
+    // One end of the hall and one table far away. And nobody at three of them for an hour: whoever takes the one can wait for the others.
+    expect(split(["A1", "A2", "A3", "F12"].map((b, i) => table(i + 1, b, [1, 2])))).toEqual([2, 2]);
+    expect(split(many(4, [1, 2]).map((t) => (t.id > 1 ? { ...t, back: 660 } : t)))).toEqual([2, 2]);
+    for (const tables of [many(14, [1, 2]), labels.slice(0, 14).map((b, i) => table(i + 1, b, [1, 2])), many(14, [1, 2]).map((t) => (t.id % 2 ? { ...t, back: 700 } : t))]) {
+      for (const over of [[], [{ late: 60 }], [{}, { here: "F12" }]]) expect(Math.min(...split(tables, over))).toBeGreaterThanOrEqual(5);
+    }
+  });
+  it("gives somebody without a table one of the others', and moves none they are on their way to", () => {
+    const tables = many(4, [1, 2]), before = new Map(tables.map((t) => [t.id, 1]));
+    const of = splitHall({ map, tables, walkers: [walker(1, { next: 3 }), walker(2)], now: 600, before });
+    expect(counts(of, [1, 2])).toEqual([2, 2]);
+    expect(of.get(3)).toBe(1);
+    // Of two, the other one stays where it is.
+    expect(counts(splitHall({ map, tables: tables.slice(0, 2), walkers: [walker(1), walker(2)], now: 600, before }), [1, 2])).toEqual([2, 0]);
   });
   it("sends nobody where they may not go, and leaves out what nobody may see to", () => {
     const of = splitHall({ map, tables: [table(1, "A1", [2]), table(2, "A2", [])], walkers: [walker(1), walker(2)], now: 600 });

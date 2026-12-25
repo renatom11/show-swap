@@ -159,7 +159,8 @@ function printOf(of: number, text: string): Pick<Fields, "name" | "category" | "
   return c && normalizeText(`${c.name} ${c.set_name}`).split(" ").every((w) => said.has(w)) ? { name: c.name, category: c.category, set_name: c.set_name, card_number: c.card_number, year: c.year, variant: c.variant } : null;
 }
 type Fields = Required<Pick<CardInput, "name" | "category" | "set_name" | "card_number" | "condition" | "grader" | "grade" | "cert_number">> & { year: number | null };
-function cardOf(showId: number, l: QuickLine): Fields {
+/** What a typed line says. */
+export function cardOf(showId: number, l: QuickLine): Fields {
   // A phone sends what was tapped, but anybody can send anything.
   if ([l.text, l.grader, l.grade, l.condition, l.cert].some((x) => x && lineHasPrice(x))) throw new ValidationError("Leave out the price. You agree on it at the table.");
   const r = readLine(l.text), print = isBought(l) ? printOf(l.of ?? 0, l.text) : null;

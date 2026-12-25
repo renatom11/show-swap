@@ -72,7 +72,7 @@ export default async function PackPage({ params, searchParams }: RouteProps<"slu
       ) : (
         <PackList
           key={home ? "home" : "show"} way={home ? "home" : "show"} rows={packRows(rows)} slug={show.slug} showVendorId={list.show_vendor_id}
-          readAt={list.read_at} gone={list.sold + list.traded}
+          readAt={list.read_at} gone={list.gone}
           desk={packDesk(desk)} phase={list.phase} offline={offlineEnabled()} boxes={boxDesk(user.id, list.show_vendor_id)}
           last={Object.fromEntries(lastKnown(list))} notices={Object.fromEntries(noticesForCards(user.id, [...new Set([...rows, ...desk.cards].map((c) => c.card_id))]))}
         />

@@ -19,19 +19,19 @@ import { lentStory, ownerWords, vendorWords, type LentLine } from "@/lib/lent/wo
 import { siteOrigin } from "@/lib/origin";
 import type { Show } from "@/lib/types";
 import { OfferPicker } from "../loops/cards/OfferPicker";
-import { lentAction, type LentStep } from "./actions";
+import { addLentCardAction, lentAction, type LentStep } from "./actions";
 
 type Props = { params: Promise<{ slug: string }>; searchParams: SearchParams };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const show = getShowBySlug((await params).slug);
   // The address may have a code in it: nobody lists it, and no other site is told.
-  return { title: show ? `Put mine in your case, ${show.name}` : "Show not found", robots: { index: false, follow: false }, referrer: "no-referrer" };
+  return { title: show ? `Give my cards to a vendor for the day, ${show.name}` : "Show not found", robots: { index: false, follow: false }, referrer: "no-referrer" };
 }
 
 const LINK = "inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4";
 const LIST = "divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface";
-const AGREE = "Before you hand them over, agree in person on what you want for them and what the vendor gets. ShowSwap does not ask, takes no payment, and is no contract.";
+const AGREE = "Before you hand them over, agree in person on what you want for them and what the vendor gets. Write it down together, on paper or in a message. ShowSwap does not ask, takes no payment, and is no contract.";
 
 /** One page for both sides: my cards in somebody's case, and at my table the cards that are not mine. */
 export default async function LentPageView({ params, searchParams }: Props) {
@@ -47,7 +47,7 @@ export default async function LentPageView({ params, searchParams }: Props) {
   );
   if (!user) {
     const next = `?next=${encodeURIComponent(code ? `${here}?code=${encodeURIComponent(code)}` : here)}`;
-    return frame("Put mine in your case", (
+    return frame("Give my cards to a vendor for the day", (
       <>
         <p className="mt-3 text-lg">No table of your own? A vendor you know can show your cards in their case for the day. Both of you say yes, and both have the same list.</p>
         <Button href={`${ROUTES.signIn}${next}`} size="lg" block className="mt-5">Sign in</Button>
@@ -69,7 +69,7 @@ export default async function LentPageView({ params, searchParams }: Props) {
         <>
           {watch}
           <QrCode value={`${origin}${here}?code=${offer.code}`} label="Code for the vendor who takes your cards" className="mt-4 w-56 max-w-full" />
-          <p className="mt-3">Or they type <b className="type-number text-2xl tracking-widest">{offer.code}</b> on their page “Cards of others”. It works once, for {plural(offer.minutes, "minute")}.</p>
+          <p className="mt-3">Or they type <b className="type-number text-2xl tracking-widest">{offer.code}</b> on their page “Cards of others in my case”. It works once, for {plural(offer.minutes, "minute")}.</p>
           <p className="mt-3">{AGREE}</p>
           <Cards cards={offer.cards} />
           {stop}
@@ -95,13 +95,13 @@ export default async function LentPageView({ params, searchParams }: Props) {
   }
   const [at] = desk?.offers ?? [];
   if (at) {
-    return frame(at.ticked ? "Now they say yes on their phone" : "Which of these do you have in your hand?", <>{watch}<Take key={at.v} offer={at} act={act} /></>, { href: here, label: "Cards of others" });
+    return frame(at.ticked ? "Now they say yes on their phone" : "Which of these do you have in your hand?", <>{watch}<Take key={at.v} offer={at} act={act} /></>, { href: here, label: "Cards of others in my case" });
   }
 
   const back = { href: `/my-shows/${show.slug}`, label: "My case" }, start = page.open && <Button href={`${here}?pick=1`} size={mine.length || desk ? "md" : "lg"} variant={mine.length || desk ? "secondary" : "primary"} block={!mine.length && !desk} className="mt-5">{mine.length ? "Put more in a case" : "Pick the cards"}</Button>;
   const own = mine.length > 0 && <Lines lines={mine} owner act={act} />;
   if (!desk) {
-    return frame("Put mine in your case", (
+    return frame("Give my cards to a vendor for the day", (
       <>
         {code && <Notice className="mt-4">This code is for a vendor with a table at {show.name}. You have none here.</Notice>}
         {mine.length > 0 && watch}
@@ -113,7 +113,7 @@ export default async function LentPageView({ params, searchParams }: Props) {
       </>
     ));
   }
-  return frame("Cards of others", (
+  return frame("Cards of others in my case", (
     <>
       {watch}
       {page.open && (code || !desk.lines.length ? (
@@ -140,15 +140,11 @@ type Act = (step: LentStep, ref?: number, v?: number) => Parameters<typeof HallF
 function pick(show: Show, userId: number, frame: (title: string, body: ReactNode, back: { href: string; label: string }) => ReactNode, here: string) {
   const options = lentOptions(userId, show.id);
   return frame("Which cards?", (
-    options.length === 0
-      ? <EmptyState className="my-6" title="No cards to pick from" action={<Button href={ROUTES.myCards}>My cards</Button>}>Add the cards to your collection first, so that both of you have the same list.</EmptyState>
-      : (
-        <>
-          <p className="mt-2">{AGREE}</p>
-          <OfferPicker options={options.map((o) => ({ ...o, gets: null, wanted: 0, marked: false, note: o.cert && `Cert ends ${o.cert}` }))} max={MAX_LENT} action={lentAction.bind(null, "offer", show.id, 0, 0)} words={{ none: "Tick a card first", some: ["Show the code for this card", "Show the code for these #"] }} />
-        </>
-      )
-  ), { href: here, label: "Put mine in your case" });
+    <>
+      <p className="mt-2">{AGREE}</p>
+      <OfferPicker add={addLentCardAction.bind(null, show.id)} options={options.map((o) => ({ ...o, gets: null, wanted: 0, marked: false, note: o.cert && `Cert ends ${o.cert}` }))} max={MAX_LENT} action={lentAction.bind(null, "offer", show.id, 0, 0)} words={{ none: "Tick a card first", some: ["Show the code for this card", "Show the code for these #"] }} />
+    </>
+  ), { href: here, label: "Give my cards to a vendor for the day" });
 }
 
 const details = (c: LentCard) => (c.cert ? `Cert ends ${c.cert}` : "");
@@ -179,7 +175,7 @@ function Take({ offer, act }: { offer: LentOffer; act: Act }) {
         <SubmitButton size="lg" block className="mt-4" variant={offer.ticked ? "secondary" : "primary"} pendingLabel="One moment…">{offer.ticked ? "Change what I have" : "I have the ticked ones"}</SubmitButton>
       </HallForm>
       <HallForm action={act("drop", offer.id)} className="mt-2"><SubmitButton variant="ghost" block pendingLabel="One moment…">No, I don’t take them</SubmitButton></HallForm>
-      <p className="mt-3 text-muted">Agree in person first on what they want for them and what you get. ShowSwap does not ask, takes no payment, and is no contract.</p>
+      <p className="mt-3 text-muted">Agree in person first on what they want for them and what you get. Write it down together, on paper or in a message. ShowSwap does not ask, takes no payment, and is no contract.</p>
     </>
   );
 }

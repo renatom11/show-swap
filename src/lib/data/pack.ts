@@ -9,6 +9,7 @@ import { calledThatDay } from "./called";
 import { answerBring, bringVisitors, settleBring, tellLatest, visitText, type BringVisitor } from "./bring";
 import { addCardsToCase, getCase, setLocation, setStatus } from "./case";
 import { holdsIn, ownCards, ticksIn, type PackMark as Mark } from "./case-desk";
+import { cameFor } from "./took-in";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { HANDED } from "./handed";
 import { lotTags } from "./lot-guard";
@@ -59,6 +60,8 @@ export interface PackItem extends PackCard {
 /** A card of yours that is not in the case, though people at this show are hunting it. */
 export interface PackSuggestion extends PackCard { reasons: string[]; people: number }
 
+/** `came`: what came in for it (./took-in.ts). */
+export interface Gone { show_card_id: number; name: string; status: "sold" | "traded"; came?: string }
 export interface PackList {
   show: Show;
   phase: ShowPhase;
@@ -69,6 +72,8 @@ export interface PackList {
   /** Sold and traded cards: nothing to pack, nothing to take home. */
   sold: number;
   traded: number;
+  /** The same by name, the latest first. */
+  gone: Gone[];
   /** When this was read (server clock). A tick saved later than this is newer than the list. */
   read_at: string;
 }
@@ -227,9 +232,12 @@ export function packList(userId: number, showId: number, at?: Clock): PackList {
     .sort((a, b) => (saw.get(b.card_id) ?? 0) - (saw.get(a.card_id) ?? 0) || b.people - a.people || worth(b.value) - worth(a.value) || a.card_id - b.card_id)
     .slice(0, SUGGESTIONS);
 
+  const over = all.filter((e) => e.status === "sold" || e.status === "traded").reverse(), came = cameFor(userId, over.filter((e) => e.status === "traded").map((e) => e.id));
+
   return {
     show, phase, show_vendor_id: reg.id, items: rows.map((r) => r.item), suggestions,
     sold: all.filter((e) => e.status === "sold").length, traded: all.filter((e) => e.status === "traded").length, read_at,
+    gone: over.map((e) => ({ show_card_id: e.show_card_id, name: e.name, status: e.status as Gone["status"], came: came.get(e.id)?.name })),
   };
 }
 

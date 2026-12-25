@@ -7,7 +7,7 @@ import { CardFace } from "@/components/CardFace";
 import { BringList, BroughtNotice } from "@/components/shopping/BringList";
 import { Button, PageHeader } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { MIN_ASKERS, closeCalls, getRegistration, getShowBySlug, shoppingList, showRecap, type Crowd, type Recap, type RecapLine } from "@/lib/data";
+import { MIN_ASKERS, cameFor, closeCalls, getRegistration, getShowBySlug, shoppingList, showRecap, type Crowd, type Recap, type RecapLine } from "@/lib/data";
 import { showPhase } from "@/lib/format";
 import { closeText } from "@/lib/got-away/words";
 import type { CaseEntry } from "@/lib/types";
@@ -57,7 +57,7 @@ export default async function RecapPage({ params, searchParams }: RouteProps<"sl
   const reg = getRegistration(user.id, show.id);
   if (!reg || showPhase(show) === "upcoming") redirect(`/my-shows/${show.slug}`);
   const sp = await searchParams;
-  const r = showRecap(user.id, show.id);
+  const r = showRecap(user.id, show.id), came = cameFor(user.id, r.gone.filter((g) => g.card.status === "traded").map((g) => g.card.id));
   const live = r.phase === "live", close = closeCalls(user.id, show, reg.id);
   const wanted = one(sp.for);
   const list = shoppingList(user.id, show.id, wanted ? getShowBySlug(wanted)?.id : undefined);
@@ -77,7 +77,7 @@ export default async function RecapPage({ params, searchParams }: RouteProps<"sl
 
       {r.gone.length > 0 && (
         <Part title="What went" more={r.goneMore}>
-          {r.gone.map((g) => <Row key={g.card.show_card_id} card={g.card} href={href(g.card)} note={`${g.card.status === "sold" ? "Sold" : "Traded"}. ${sentence(g) || "No hold, and no list at your table."}`} />)}
+          {r.gone.map((g) => <Row key={g.card.show_card_id} card={g.card} href={href(g.card)} note={`${g.card.status === "sold" ? "Sold" : came.has(g.card.id) ? `Traded for ${came.get(g.card.id)!.name}` : "Traded"}. ${sentence(g) || "No hold, and no list at your table."}`} />)}
         </Part>
       )}
       {r.drew.length > 0 && (

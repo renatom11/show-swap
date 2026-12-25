@@ -144,12 +144,15 @@ export default async function CardPage({ params, searchParams }: PageProps<"/sho
   // After asking for a hold it stands with the last step: going there.
   const atHold = fresh && live && held !== null && entry.location !== "off_site";
   const base = `/shows/${show.slug}`, eyes = gone ? null : eyesOnCard(user?.id ?? null, entry.show_card_id);
+  const look = eyes && !eyes.why_not && !(eyes.mine && (eyes.mine.status === "open" || eyes.mine.answers > 0)) ? `${base}/cards/${entry.show_card_id}/eyes` : "";
+  // Of a raw card people ask what shape it is in, at the table too: it stands with the message to the vendor.
+  const raw = canAct && !entry.grader && !lot && !yours;
   // Whoever is at the table needs none of these, so they share one line.
   const other = [
     canAct && !lot && !entry.lent && openToTrade(entry.intent) && (entry.status === "available" || held?.status === "confirmed") && entry.location !== "off_site" && user?.id !== entry.vendor_id
       && { key: "up", short: "trade up to it", href: `${base}/trade-up?card=${entry.show_card_id}`, title: "Trade up to it", note: "From your cards to this one, one trade at a time" },
-    eyes && !eyes.why_not && !(eyes.mine && (eyes.mine.status === "open" || eyes.mine.answers > 0))
-      && { key: "eyes", short: "have somebody look at it", href: `${base}/cards/${entry.show_card_id}/eyes`, title: "Ask for a second pair of eyes", note: "Not at the show? Somebody passing the booth can look at it for you" },
+    look !== "" && !raw
+      && { key: "eyes", short: "have somebody look at it", href: look, title: "Ask for a second pair of eyes", note: "Somebody passing the booth can look at it for you, whether you are at the show or not" },
   ].filter((o) => o !== false && o !== null);
   // Signed out, the button for it leads to an account: once on a page is enough.
   const askedAbove = !user && todo.href.startsWith("/signup");
@@ -255,7 +258,7 @@ export default async function CardPage({ params, searchParams }: PageProps<"/sho
           <div id="bring" className="empty:hidden">{!gone && !yours && <BringIt entry={entry} show={show} user={user} />}</div>
           <div id="lot" className="empty:hidden">{lot && <LotPanel lot={lot} mine={user?.id === entry.vendor_id} vendorName={entry.vendor_name} />}</div>
           {entry.intent === "for_trade" && !lot && !entry.lent && <div id="trade" className="empty:hidden"><ProposeTradePanel entry={entry} show={show} user={user} /></div>}
-          <div id="hold" className="space-y-6 empty:hidden">{!lot && !yours && <CardActions entry={entry} show={show} user={user} threads={threads} askedAbove={askedAbove} back={away?.about} say={atHold} />}</div>
+          <div id="hold" className="space-y-6 empty:hidden">{!lot && !yours && <CardActions entry={entry} show={show} user={user} threads={threads} askedAbove={askedAbove} back={away?.about} say={atHold} look={raw ? look : ""} />}</div>
           {entry.intent !== "for_trade" && !lot && !entry.lent && <div id="trade" className="empty:hidden"><ProposeTradePanel entry={entry} show={show} user={user} /></div>}
           <SecondEyes eyes={eyes} />
 

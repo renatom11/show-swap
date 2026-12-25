@@ -8,6 +8,9 @@ const HAS_IT = (alias: string) => `EXISTS (SELECT 1 FROM handovers ho WHERE ho.c
 /** SQL: this card row is a record only. The card itself went to somebody else's collection, or it is a copy that was sold (./copies.ts). */
 export const HANDED = (alias: string) => `(${HAS_IT(alias)} OR ${alias}.copy_of IS NOT NULL AND ${alias}.quantity < 1)`;
 
+/** SQL: the last or only copy of this card was sold or traded, in this entry of a case. */
+export const WENT = (card: string, entry: string) => `(${card}.quantity <= 1 AND ${entry}.status IN ('sold','traded'))`;
+
 /** The same of a card that was read: the line it came from stands for it (./copies.ts). */
 export const isSoldCopy = (c: { copy_of?: number | null; quantity: number }): boolean => Boolean(c.copy_of) && c.quantity < 1;
 

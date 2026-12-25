@@ -58,7 +58,7 @@ export default async function CaseEyesPage({ params }: RouteProps<"slug">) {
         </section>
       )}
       <ActionForm action={caseEyesAction.bind(null, show.id, all_off)} className="mt-8 border-t border-line pt-4">
-        <p className="mb-3 text-muted">{all_off ? "People can still message you and ask for a hold." : "Would you rather have no looks? Then nobody who isn’t here can ask, and ShowSwap sends no visitor to your table to hold their raw card next to one of your slabs. Whoever is waiting is told, and can still message you."}</p>
+        <p className="mb-3 text-muted">{all_off ? "People can still message you and ask for a hold." : "Would you rather have no looks? Then nobody can ask, and ShowSwap sends no visitor to your table to hold their raw card next to one of your slabs. Whoever is waiting is told, and can still message you."}</p>
         <SubmitButton variant="secondary" pendingLabel="Saving…">{all_off ? "Allow looks at my cards" : "No looks at my cards at this show"}</SubmitButton>
       </ActionForm>
       <AutoRefresh everyMs={30_000} />

@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useMemo, useState } from "react";
+import { useActionState, useMemo, useState, useTransition } from "react";
 import type { FormState } from "@/app/cards/_lib/options";
 import { TradeCardRow } from "@/app/trades/_components/TradeSide";
 import { cx } from "@/components/cx";
@@ -17,10 +17,38 @@ export interface OfferPickerProps {
   action: (prev: FormState, form: FormData) => Promise<FormState>;
   /** The button, when it is not about three-way trades. `none`: nothing is ticked, and then there is nothing to send. */
   words?: { none: string; some: string[] };
+  /** A card that is not in My cards yet: it goes there, and is ticked here. */
+  add?: (line: string) => Promise<{ id?: number; error?: string }>;
+}
+
+/** Outside the form that sends the ticks: nothing else on the page changes. */
+function AddOne({ add, open, onAdded }: { add: NonNullable<OfferPickerProps["add"]>; open: boolean; onAdded: (id: number) => void }) {
+  const [line, setLine] = useState(""), [error, setError] = useState(""), [pending, start] = useTransition();
+  const field = (
+    <form
+      className="space-y-3" data-add-one
+      onSubmit={(e) => {
+        e.preventDefault();
+        start(async () => {
+          let r: { id?: number; error?: string };
+          try { r = await add(line); } catch { r = { error: "Could not reach ShowSwap, so that was not saved. Try again." }; }
+          setError(r.error ?? "");
+          if (r.id) { setLine(""); onAdded(r.id); }
+        });
+      }}
+    >
+      <Input label="Add a card" value={line} onChange={(e) => setLine(e.target.value)} maxLength={120} autoComplete="off" enterKeyHint="done" placeholder="Mewtwo Base Set 10/102 PSA 8" hint="Name, set, number and grade, as on the card. It goes in My cards and is ticked here." error={error || undefined} />
+      <Button type="submit" variant="secondary" disabled={pending || !line.trim()}>{pending ? "Adding…" : "Add and tick it"}</Button>
+    </form>
+  );
+  return open ? <div className="mt-5">{field}</div> : <details className="mt-3"><summary className="flex min-h-11 w-fit cursor-pointer items-center font-bold underline decoration-2 underline-offset-4">Not in My cards yet? Add one</summary>{field}</details>;
 }
 /** Your own cards, the ones that would do something here first. The first time those are ticked already, and not sent. */
-export function OfferPicker({ options, max, action, words }: OfferPickerProps) {
+export function OfferPicker({ options: given, max, action, words, add }: OfferPickerProps) {
   const [state, submit] = useActionState(action, {});
+  /** Added just now: at the top, where they can be seen. */
+  const [added, setAdded] = useState<number[]>([]), [none] = useState(given.length === 0);
+  const options = useMemo(() => (added.length ? [...given].sort((a, b) => added.indexOf(b.id) - added.indexOf(a.id)) : given), [given, added]);
   const first = !options.some((o) => o.marked);
   const useful = (o: LoopOption) => !o.unavailable && (o.gets !== null || o.wanted > 0);
   const [on, setOn] = useState(() => new Set(options.filter((o) => (first ? useful(o) : o.marked)).slice(0, max).map((o) => o.id)));
@@ -36,7 +64,9 @@ export function OfferPicker({ options, max, action, words }: OfferPickerProps) {
   });
 
   return (
-    <form action={submit} className="mt-5">
+    <>
+    {add && <AddOne add={add} open={none} onAdded={(id) => { setAdded([...added, id]); setOn((was) => (was.size < max ? new Set(was).add(id) : was)); setQ(""); }} />}
+    {options.length > 0 && <form action={submit} className="mt-5">
       {[...on].map((id) => <input key={id} type="hidden" name="card" value={id} />)}
       {first && !words && on.size > 0 && <p className="mb-3 font-bold">Somebody here is looking for the ticked ones. Nothing is shared until you save.</p>}
       {options.length > 12 && (
@@ -72,6 +102,7 @@ export function OfferPicker({ options, max, action, words }: OfferPickerProps) {
         {state.error && <Notice tone="error" className="mb-3">{state.error}</Notice>}
         <SubmitButton size="lg" block pendingLabel="Saving…">{words ? (on.size ? words.some[Math.min(on.size, words.some.length) - 1].replace("#", String(on.size)) : words.none) : on.size ? `I’d trade ${on.size === 1 ? "this card" : `these ${on.size}`} here` : "Trade nothing at this show"}</SubmitButton>
       </div>
-    </form>
+    </form>}
+    </>
   );
 }

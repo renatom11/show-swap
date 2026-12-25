@@ -96,6 +96,23 @@ describe("one hall between friends", () => {
     expect(getHunt(sam.id, show.id, at)!.others).toEqual([{ name: "Casey", next: null, wants: ["umbreon"] }]);
     void secret;
   });
+  it("is shared fairly also with a friend who looks for nothing, and names the friend when there is one", () => {
+    ["A1", "A6", "B11", "F12"].forEach((b, i) => vendor(`Vendor ${i}`, b, ["Umbreon"]));
+    want(casey, "umbreon");
+    together(casey, sam);
+    expect([booths(casey).length, booths(sam).length]).toEqual([2, 2]);
+    // Whoever is done at a table keeps it, and a table stays with the one it was given to.
+    const [mine, yours] = [booths(casey), booths(sam)], first = stops(sam)[0];
+    finishStop(sam.id, show.id, first.show_vendor_id, min(1));
+    expect(booths(casey, min(2)).filter((b) => !mine.includes(b) && b !== first.booth)).toEqual([]);
+    expect(booths(sam, min(2)).every((b) => yours.includes(b))).toBe(true);
+    // Sam goes on alone for a while: everything is Casey's, and theirs again afterwards. The news says who goes there.
+    setHuntSolo(sam.id, show.id, true, min(3));
+    setWalkHere(casey.id, show.id, "", min(4));
+    getDb().prepare("UPDATE walks SET updated_at = ?").run(min(4).toISOString());
+    setHuntSolo(sam.id, show.id, false, min(5));
+    expect(huntOnWalk(casey.id, show.id, min(5))!.news).toMatch(/off your walk: Sam goes there\.$/);
+  });
   it("puts their own walk back, and shares again", () => {
     six();
     const alone = booths(casey);

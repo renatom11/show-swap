@@ -24,8 +24,6 @@ export interface Walker {
   next: number | null;
   /** Minutes they have fallen behind. */
   late: number;
-  /** How many tables they would have had on their own. */
-  alone: number;
 }
 export interface SplitInput {
   map: FloorMap | null;
@@ -42,8 +40,9 @@ export interface SplitInput {
 const SOME_WAY = 30;
 /** An arrangement people know is only given up when, of those it changes something for, the last one is through this many minutes sooner. */
 export const WORTH_CHANGING = 10;
-/** A stop somebody has more than they would have had alone counts as so many minutes on top: friends share, they do not work for each other. */
-const EXTRA_STOP = 4;
+/** Tables are split evenly first, and only then for a short way: with so many tables each, one of them is no matter, so that somebody can
+ *  have the near half of the hall. Beyond that a table costs more than any way through the hall. */
+const TABLES_A_LOOSE_ONE = 4, MOST_LOOSE = 3, UNEVEN = 1e6;
 const SQUARE = SECONDS_PER_SQUARE / 60;
 /** Changes smaller than this are not worth a new arrangement (minutes squared, see `cost`). */
 const WORTH = 1;
@@ -82,11 +81,16 @@ export function splitHall({ map, tables, walkers, now, before = new Map(), fresh
   const waits = walkers.map(() => 0);
   const leg = (w: number, route: readonly number[], i: number) => (i < 0 ? n + w : route[i]);
   const d = (a: number, b: number) => dist[a * size + b];
-  const load = (w: number, stops: number, walked: number, wait: number) =>
-    Math.max(walkers[w].late + stops * MINUTES_PER_TALK + walked * SQUARE, wait) + EXTRA_STOP * Math.max(0, stops - walkers[w].alone);
-  const cost = (minutes: number) => minutes * minutes;
+  const load = (w: number, stops: number, walked: number, wait: number) => Math.max(walkers[w].late + stops * MINUTES_PER_TALK + walked * SQUARE, wait);
+  /** What an even share is for each, and how far from it is still even. Set once it is known who has to go where anyway. */
+  const share = walkers.map(() => 0);
+  // With somebody who has fallen behind it is one more.
+  const late = Number(walkers.some((w) => w.late > 0));
+  const loose = (w: number) => (share[w] < TABLES_A_LOOSE_ONE ? 0 : Math.min(MOST_LOOSE, Math.floor(share[w] / TABLES_A_LOOSE_ONE)) + late);
+  const cost = (w: number, stops: number, minutes: number) => minutes * minutes + UNEVEN * Math.max(0, Math.abs(stops - share[w]) - loose(w)) ** 2;
   const waitOf = (t: number) => (tables[t].back === null ? 0 : Math.max(0, tables[t].back! - now) + MINUTES_PER_TALK);
   const loadOf = (w: number) => load(w, routes[w].length, squares[w], waits[w]);
+  const costOf = (w: number) => cost(w, routes[w].length, loadOf(w));
 
   /** The cheapest place for a table on a route, and what it adds. */
   const into = (w: number, t: number, route: readonly number[] = routes[w]): { at: number; more: number } => {
@@ -140,6 +144,11 @@ export function splitHall({ map, tables, walkers, now, before = new Map(), fresh
     if (going >= 0) stuck[i] = 1; else given.push(i);
   }
   walkers.forEach((_, w) => settle(w));
+  // Whoever has to go to more tables than the others anyway gets no more. The rest is even among the others.
+  const fixed = routes.map((r) => r.filter((t) => stuck[t]).length), least = [...fixed].sort((a, b) => a - b);
+  let sum = given.length + left.length, level = 0;
+  for (let i = 0; i < k && (i === 0 || level > least[i]); i++) level = (sum += least[i]) / (i + 1);
+  fixed.forEach((n, w) => { share[w] = Math.max(n, level); });
 
   // Then every table nobody has yet, one at a time, always the one that costs least where it costs least.
   while (left.length) {
@@ -148,7 +157,7 @@ export function splitHall({ map, tables, walkers, now, before = new Map(), fresh
       for (let w = 0; w < k; w++) {
         if (!able(i, w)) continue;
         const { at, more } = into(w, i);
-        const c = cost(load(w, routes[w].length + 1, squares[w] + more, Math.max(waits[w], waitOf(i)))) - cost(loadOf(w));
+        const c = cost(w, routes[w].length + 1, load(w, routes[w].length + 1, squares[w] + more, Math.max(waits[w], waitOf(i)))) - costOf(w);
         if (c < best.cost) best = { cost: c, x, w, at, more };
       }
     });
@@ -159,7 +168,7 @@ export function splitHall({ map, tables, walkers, now, before = new Map(), fresh
     settle(best.w);
   }
   const known = given.some((i) => before.has(tables[i].id));
-  const kept = Int32Array.from(owner), was = walkers.map((_, w) => loadOf(w));
+  const kept = Int32Array.from(owner), was = walkers.map((_, w) => loadOf(w)), had = routes.map((r) => r.length);
 
   // Last, move and swap for as long as that helps.
   const without = (w: number, t: number) => {
@@ -169,13 +178,13 @@ export function splitHall({ map, tables, walkers, now, before = new Map(), fresh
   for (let round = 0, better = true; better && round < ROUNDS; round++) {
     better = false;
     for (const i of given) {
-      const a = owner[i], less = without(a, i), old = cost(loadOf(a));
-      const lighter = cost(load(a, less.route.length, less.squares, less.wait));
+      const a = owner[i], less = without(a, i), old = costOf(a);
+      const lighter = cost(a, less.route.length, load(a, less.route.length, less.squares, less.wait));
       let best = { gain: WORTH, w: -1, swap: -1 };
       for (let w = 0; w < k; w++) {
         if (w === a || !able(i, w)) continue;
         const { more } = into(w, i);
-        const gain = old + cost(loadOf(w)) - lighter - cost(load(w, routes[w].length + 1, squares[w] + more, Math.max(waits[w], waitOf(i))));
+        const gain = old + costOf(w) - lighter - cost(w, routes[w].length + 1, load(w, routes[w].length + 1, squares[w] + more, Math.max(waits[w], waitOf(i))));
         if (gain > best.gain) best = { gain, w, swap: -1 };
       }
       for (const j of given) {
@@ -183,8 +192,8 @@ export function splitHall({ map, tables, walkers, now, before = new Map(), fresh
         if (b === a || !able(i, b) || !able(j, a)) continue;
         const other = without(b, j);
         const toA = into(a, j, less.route), toB = into(b, i, other.route);
-        const gain = old + cost(loadOf(b))
-          - cost(load(a, routes[a].length, less.squares + toA.more, Math.max(less.wait, waitOf(j)))) - cost(load(b, routes[b].length, other.squares + toB.more, Math.max(other.wait, waitOf(i))));
+        const gain = old + costOf(b)
+          - cost(a, routes[a].length, load(a, routes[a].length, less.squares + toA.more, Math.max(less.wait, waitOf(j)))) - cost(b, routes[b].length, load(b, routes[b].length, other.squares + toB.more, Math.max(other.wait, waitOf(i))));
         if (gain > best.gain) best = { gain, w: b, swap: j };
       }
       if (best.w < 0) continue;
@@ -201,7 +210,9 @@ export function splitHall({ map, tables, walkers, now, before = new Map(), fresh
   const is = walkers.map((_, w) => loadOf(w));
   const other = walkers.map((_, w) => w).filter((w) => Math.abs(is[w] - was[w]) > 0.01);
   const better = Math.max(0, ...other.map((w) => was[w])) - Math.max(0, ...other.map((w) => is[w])) >= WORTH_CHANGING;
-  const final = known && !fresh && !better ? kept : owner;
+  // Nor does somebody stand there without a table while another has several.
+  const idle = had.some((h, w) => !h && routes[w].length > 0) && Math.max(...had) > 2;
+  const final = known && !fresh && !better && !idle ? kept : owner;
   tables.forEach((t, i) => { if (final[i] >= 0) out.set(t.id, walkers[final[i]].id); });
   return out;
 }

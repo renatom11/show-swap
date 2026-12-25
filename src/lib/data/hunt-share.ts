@@ -204,8 +204,7 @@ export function arrange(crew: Crew, show: Show, at: Clock, hall: Hall, why?: Hun
     const can = there.length ? wanted : active.filter((p) => tables.get(v)!.owner !== p.id).map((p) => p.id);
     return { id: v, booths: labels(map, tables.get(v)!.booth), can: wanted.length ? can : [], must: [...(must.get(v) ?? [])], back: away.get(v)?.minute ?? null };
   });
-  const alone = (p: Person) => ids.filter((v) => need.get(v)?.has(p.id) || must.get(v)?.has(p.id)).length;
-  const walkers = active.map((p): Walker => ({ id: p.id, here: p.here || null, next: p.next !== null && !away.has(p.next) ? p.next : null, late: live ? minutesLate(p, time(at)) : 0, alone: alone(p) }));
+  const walkers = active.map((p): Walker => ({ id: p.id, here: p.here || null, next: p.next !== null && !away.has(p.next) ? p.next : null, late: live ? minutesLate(p, time(at)) : 0 }));
   const waiting = split.some((t) => t.back !== null);
   const key = JSON.stringify([split, walkers, [...before], waiting ? Math.floor(now / 10) : 0, why === "joined"]);
   let done = worked.get(group.id);

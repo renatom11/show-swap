@@ -207,6 +207,13 @@ CREATE TABLE IF NOT EXISTS show_cards (
 );
 CREATE INDEX IF NOT EXISTS show_cards_card ON show_cards(card_id);
 
+-- "Clemente out, Koufax in": which card came for one that was traded at the table (src/lib/data/took-in.ts). Only its owner sees that.
+CREATE TABLE IF NOT EXISTS took_in (
+  card_id INTEGER PRIMARY KEY REFERENCES cards(id) ON DELETE CASCADE, -- the one that went
+  came_id INTEGER NOT NULL REFERENCES cards(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS took_in_came ON took_in(came_id);
+
 -- "Hold this, I'm coming to see it."
 CREATE TABLE IF NOT EXISTS reservations (
   id           INTEGER PRIMARY KEY,
@@ -740,7 +747,7 @@ CREATE TABLE IF NOT EXISTS card_looks (
 );
 CREATE INDEX IF NOT EXISTS card_looks_card ON card_looks(show_card_id);
 
--- "Be my eyes" (src/lib/data/eyes.ts): somebody who is not at the show asks for a second pair of eyes on a card in a case there.
+-- "Be my eyes" (src/lib/data/eyes.ts): somebody asks for a second pair of eyes on a card in a case there.
 -- status: open; answered = a looker has said what they saw; cancelled = by the asker; declined = by the vendor; gone = the card
 -- (see ended: sold, traded, home, out); closed = the doors did; hidden = the question was reported. The card's name is copied, so an
 -- answer still says what it was about. AUTOINCREMENT, so an address in an old alert never means a later request.
@@ -1429,7 +1436,7 @@ CREATE INDEX IF NOT EXISTS binder_swaps_until ON binder_swaps(until);
 -- The one somebody is in, however many are over: asked for by both phones every few seconds.
 CREATE INDEX IF NOT EXISTS binder_swaps_host_on ON binder_swaps(host_id) WHERE status IN ('code','asked','open');
 CREATE INDEX IF NOT EXISTS binder_swaps_guest_on ON binder_swaps(guest_id) WHERE status IN ('code','asked','open');
--- "Put mine in your case" (src/lib/data/lent.ts). What somebody holds out to a vendor until both have said yes: one at a time, gone after.
+-- "Give my cards to a vendor for the day" (src/lib/data/lent.ts). What somebody holds out to a vendor until both have said yes: one at a time, gone after.
 CREATE TABLE IF NOT EXISTS lent_offers (
   id             INTEGER PRIMARY KEY AUTOINCREMENT,
   owner_id       INTEGER NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,

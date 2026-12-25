@@ -207,6 +207,8 @@ export function applyShowCardStatus(
     // A mis-tap is noticed at once. "Not sold after all" hours later does not make a card one that can be called missing (./missing.ts).
     if (Date.parse(now) - Date.parse(cur.since) > MIS_TAP_MS) rememberLetGo([showCardId]);
   }
+  // Not traded after all: the card that came for it is one like any other (./took-in.ts).
+  if (cur.status === "traded" && status !== "traded") db.prepare("DELETE FROM took_in WHERE card_id = ?").run(cur.card_id);
   db.prepare("UPDATE show_cards SET status = ?, updated_at = ? WHERE id = ?").run(status, now, showCardId);
   if (cur.lent) lentMoved(cur.lent, status);
   if (isGone(status)) {

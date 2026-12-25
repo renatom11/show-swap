@@ -97,8 +97,8 @@ describe("the stories of the demo", () => {
         be(story);
         for (const step of story.steps) {
           const page = await open(step.href), n = nth(step, page), wanted = LATER(hour, step.href);
-          // The walk has two things to tell, and the clock decides which.
-          if (step.title === "My walk") expect([0, 1]).toContain(n);
+          // The walk has two things to tell, and the clock decides which. In the afternoon neither is on Casey's third of the hall.
+          if (step.title === "My walk") expect(hour === "afternoon" ? [0, 1, 2] : [0, 1]).toContain(n);
           else expect([step.href, n]).toEqual([step.href, wanted]);
           expect(sayOn(step, page)).not.toMatch(/[{}]|undefined/);
         }

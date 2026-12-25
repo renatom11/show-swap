@@ -1,4 +1,4 @@
-// The low half of "Put mine in your case" (./lent.ts has its rules): what every other file has to ask or say about a card that is in
+// The low half of "Give my cards to a vendor for the day" (./lent.ts has its rules): what every other file has to ask or say about a card that is in
 // somebody else's case. Nothing here checks who is acting, except where it says so.
 import { getDb } from "@/lib/db";
 import { nowIso, showToday, type Clock } from "@/lib/format";

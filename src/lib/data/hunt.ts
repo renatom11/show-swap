@@ -301,14 +301,14 @@ const WHY: Record<HuntWhy, string> = {
 };
 /** "Somebody left the group. D12 and D14 are yours now." */
 function newsText(a: Arranged, me: Person, at: Clock): string | null {
-  const n = shownNews(a.news[me.id], me, at);
+  const n = shownNews(a.news[me.id], me, at), others = a.people.filter((p) => p.id !== me.id);
   if (!n || me.solo) return null;
   const booths = (ids: readonly number[]) => listed(ids.flatMap((v) => (a.tables.has(v) ? a.tables.get(v)!.booth || a.tables.get(v)!.name : [])));
   // What has been seen to since is no news.
   const more = n.more.filter((v) => a.of.get(v) === me.id), less = n.less.filter((v) => a.of.has(v) && a.of.get(v) !== me.id);
   if (!more.length && !less.length) return null;
   return [
-    WHY[n.why], more.length ? `${booths(more)} ${more.length > 1 ? "are" : "is"} yours now.` : "", less.length ? `${booths(less)} ${less.length > 1 ? "are" : "is"} off your walk: one of the others goes there.` : "",
+    WHY[n.why], more.length ? `${booths(more)} ${more.length > 1 ? "are" : "is"} yours now.` : "", less.length ? `${booths(less)} ${less.length > 1 ? "are" : "is"} off your walk: ${others.length === 1 ? others[0].name : "one of the others"} goes there.` : "",
   ].filter(Boolean).join(" ");
 }
 function waitingFor({ crew, show, me }: In, hall = () => hallOf(show.id)): HuntFound[] {

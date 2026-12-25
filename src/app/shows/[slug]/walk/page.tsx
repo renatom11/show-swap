@@ -181,7 +181,7 @@ export default async function WalkPage({ params }: Props) {
         ) : (
           <>
           {invite}
-          {hunt && hunt.others.length > 0 && !hunt.solo ? <EmptyState className={invite ? "mt-5" : undefined} title="No table for you right now" action={<Button href={`${base}/together`}>See your group</Button>}>Your friends see to the tables that are left.</EmptyState> : <EmptyState className={invite ? "mt-5" : undefined} title="Nothing to walk to yet" action={<><Button href={ROUTES.wants}>Write a want list</Button><Button href={base} variant="secondary">Search the show</Button></>}>
+          {hunt && hunt.others.length > 0 && !hunt.solo ? <EmptyState className={invite ? "mt-5" : undefined} title="No table for you right now" action={<Button href={`${base}/together`}>See your group</Button>}>{hunt.others.length === 1 ? `${hunt.others[0]} sees` : "Your friends see"} to the tables that are left.</EmptyState> : <EmptyState className={invite ? "mt-5" : undefined} title="Nothing to walk to yet" action={<><Button href={ROUTES.wants}>Write a want list</Button><Button href={base} variant="secondary">Search the show</Button></>}>
             Put the cards you are hunting on your want list and every booth that has one lands here. You can also ask a vendor to hold a card, or tap “Add to my walk” when you search.
           </EmptyState>}
           </>

@@ -30,7 +30,7 @@ export const STORIES: readonly Story[] = [
       {
         title: "My walk", href: `${show}/walk`,
         say: [
-          ["Stop \\d+ of (\\d+)[^]*?Aisle [^]*?so you’ll do", "Your want list became a walk: {1} tables in the order you pass them, round the busy aisle."],
+          ["Stop \\d+ of (\\d+)[^]*?Aisle [^]*?so you’ll (?:do|see)", "Your want list became a walk: {1} tables in the order you pass them, round the busy aisle."],
           ["Stop \\d+ of (\\d+)[^]*? is back about [^]*? comes? before", "Your want list became a walk: {1} tables in the order you pass them. A vendor who stepped away comes later."],
           ["Stop \\d+ of (\\d+)", "Your want list became a walk: {1} tables in the order you pass them."],
           ["My walk", "The cards you are after become a walk here, one table after the other."],

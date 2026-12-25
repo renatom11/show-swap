@@ -1,4 +1,4 @@
-// "Put mine in your case": what the two people read about a card. Pure. What both said and when, and never a word about whose fault anything is.
+// "Give my cards to a vendor for the day": what the two people read about a card. Pure. What both said and when, and never a word about whose fault anything is.
 import { isNoBooth } from "@/lib/floormap";
 
 export interface LentLine {

@@ -31,6 +31,7 @@ export default async function NewThreadPage({ searchParams }: PageProps<"/inbox/
     if (ids[key] === null) notFound();
     next.set(key, String(ids[key]));
   }
+  if (query.ask === "condition") next.set("ask", "condition");
   const user = await requireUser(`/inbox/new?${next}`);
   const { vendor, show, card } = ids;
   // Only people with a case can be written to first. Anyone else's name stays private.
@@ -47,5 +48,6 @@ export default async function NewThreadPage({ searchParams }: PageProps<"/inbox/
       </div>
     );
   }
-  redirect(`/inbox/${threadId}`);
+  // With the question about a raw card in the field (/inbox/[threadId]).
+  redirect(`/inbox/${threadId}${next.has("ask") ? "?ask=condition" : ""}`);
 }

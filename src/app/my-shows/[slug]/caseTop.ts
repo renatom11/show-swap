@@ -67,6 +67,15 @@ export function caseTop(userId: number, show: Show, reg: { id: number; booth: st
 
   // ---- Needs you now: whoever is waiting the hardest comes first ----
   const now: NowItem[] = [];
+  // Whoever asked for a hold sees nothing until it is answered, so nothing stands before it. One line, whoever and however many they are.
+  if (holds.length) {
+    // Newest first.
+    const [last] = holds, people = new Set(holds.map((r) => r.requester_id)).size;
+    now.push({
+      key: "holds", count: people, href: "/reservations?tab=requests",
+      text: people > 1 ? `${last.requester_name} and ${people - 1} more ask you to hold cards` : `${last.requester_name} asks you to hold ${holds.length === 1 ? last.name : `${holds.length} cards`}`,
+    });
+  }
   if (at.length) {
     const cards = at.reduce((n, t) => n + t.case_cards.length + t.bag_cards.length, 0);
     now.push({
@@ -95,9 +104,6 @@ export function caseTop(userId: number, show: Show, reg: { id: number; booth: st
       key: "sent", quiet: true, href: `${base}/table#sent`,
       text: coming.length === 1 ? `${from[0]} sent someone to you for the ${coming[0].card}` : `${and(from.slice(0, 3))} sent ${coming.length} people to you`,
     });
-  }
-  if (holds.length) {
-    now.push({ key: "holds", count: holds.length, href: "/reservations?tab=requests", text: holds.length === 1 ? `${holds[0].requester_name} asks you to hold ${holds[0].name}` : "Hold requests to answer" });
   }
   const selling = phase === "past" ? 0 : asksAheadWaiting(userId, show);
   if (selling) now.push({ key: "sell", count: selling, href: `${base}/buy#asked`, text: selling === 1 ? "Somebody asks if they should bring cards over to sell" : "People ask if they should bring cards over to sell" });
@@ -130,7 +136,7 @@ export function caseTop(userId: number, show: Show, reg: { id: number; booth: st
     if (eyes.length) {
       now.push({
         key: "eyes", count: eyes.length, href: eyes.length === 1 ? `/eyes/${eyes[0].id}` : `${base}/eyes`,
-        text: eyes.length === 1 ? `Somebody who isn’t here asks for a second look at ${eyes[0].name}` : "People who aren’t here ask for a second look at your cards",
+        text: eyes.length === 1 ? `Somebody asks for a second look at ${eyes[0].name}` : "People ask for a second look at your cards",
       });
     }
     const story = phase === "live" ? storyPrompt(userId, show.id) : null;
@@ -144,10 +150,6 @@ export function caseTop(userId: number, show: Show, reg: { id: number; booth: st
     if (thanks) now.push({ key: "thanks", href: `${base}/stamp`, text: thanks, quiet: true });
   }
 
-  // Three are in sight (../_components/CaseTop.tsx). A hold somebody waits for is never under "more", however many stand before it.
-  const hold = now.findIndex((n) => n.key === "holds");
-  if (hold > 2) now.splice(2, 0, ...now.splice(hold, 1));
-
   // ---- Tools: places to go, most used first. The four of the moment are in sight, the rest is one tap away ----
   const tools: Tool[] = [];
   if (phase !== "past") tools.push({ group: "table", title: "Customers", note: at.length ? `${plural(at.length, "person", "people")} now` : "Who shows you their list right now", href: `${base}/table`, icon: TableIcon });
@@ -159,7 +161,7 @@ export function caseTop(userId: number, show: Show, reg: { id: number; booth: st
   if (phase !== "past") tools.push({ group: "table", title: "Your boxes", note: "Which row a card is in, and boxes nobody lists", href: `${base}/boxes`, icon: BinderIcon });
   if (phase !== "past") tools.push({ group: "table", title: "Lay out my case", note: "What goes under the glass, and where", href: `${base}/glass`, icon: TableIcon });
   if (phase !== "past") tools.push({ group: "table", title: "Photo of your case", note: "Visitors tap a card in it", href: `${base}/photo`, icon: PictureIcon });
-  if (phase !== "past" || others.length) tools.push({ group: "table", title: "Cards of others", note: theirs.length ? notYours(theirs.length) : "Somebody asks if you put theirs in your case", href: lent, icon: PeopleIcon });
+  if (phase !== "past" || others.length) tools.push({ group: "table", title: "Cards of others in my case", note: theirs.length ? notYours(theirs.length) : "Somebody asks if you put theirs in your case", href: lent, icon: PeopleIcon });
   if (phase !== "past") tools.push({ group: "table", title: "Guess the grade", note: "Cover a label, and visitors guess", href: `${base}/guess`, icon: EyeIcon });
   const doors = hours;
   if (doors && doors.state !== "closed") tools.push({ group: "table", title: "Last call", note: doors.left === null ? "Cards you’d rather not carry" : `${spanText(doors.left)} left`, href: `${base}/last-call`, icon: ClockIcon });
@@ -182,7 +184,7 @@ export function caseTop(userId: number, show: Show, reg: { id: number; booth: st
   if (phase === "upcoming" && Date.parse(show.starts_on) - Date.parse(showToday(show.timezone)) <= POST_DAYS * 86_400_000) daily[daily.indexOf("What visitors see")] = "Picture to post";
   tools.sort((a, b) => rank(daily, a.title) - rank(daily, b.title));
   // Set up once, or for a quiet hour: they do not stand in the way of what is asked at the table.
-  const rest = ["Your boxes", "Cards of others", "Lay out my case", "Photo of your case", "Guess the grade", "Cards just to see", "Booth sign", "Picture to post"];
+  const rest = ["Your boxes", "Lay out my case", "Photo of your case", "Guess the grade", "Cards just to see", "Booth sign", "Picture to post"];
   for (const t of tools) {
     t.daily = daily.includes(t.title);
     t.rest = !t.daily && rest.includes(t.title);

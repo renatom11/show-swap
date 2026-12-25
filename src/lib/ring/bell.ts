@@ -13,7 +13,7 @@ export const BELL_RINGS: Record<string, { rings: boolean; why: string }> = {
   handover: { rings: false, why: "the card is in their hand already" },
   trade: { rings: false, why: "the steps of a trade are messages too, and those ring" },
   "last-call": { rings: false, why: "for many people at once. A card kept for somebody can’t be on last call; doors that close on a hold ring by themselves" },
-  eyes: { rings: false, why: "whoever asked is not at the show" },
+  eyes: { rings: false, why: "whoever asked is often not at the show" },
   photo: { rings: false, why: "asked from anywhere, and My case shows it when the vendor looks" },
   lot: { rings: false, why: "a group decides, and it can wait" },
   away: { rings: false, why: "a break is over in minutes, and a card on hold stays held, also at a table that is not here today" },

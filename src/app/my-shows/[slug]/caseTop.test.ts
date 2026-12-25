@@ -54,6 +54,8 @@ describe("what needs a vendor now", () => {
 
   it("says that a card is not theirs when somebody wants it back, and for all of them before the doors close", () => {
     const [mew] = saveImport(casey.id, "generic", [imported({ name: "Mew", grader: "PSA", grade: "9", cert_number: "55501234" })]).cardIds, at = () => { const others = notMine(vendor.id, show.id); return caseTop(vendor.id, show, getRegistration(vendor.id, show.id)!, { offMap: false }, null, others); };
+    // The code of a collector is asked for without opening "More".
+    expect(at().tools.find((t) => t.title === "Cards of others in my case")).toMatchObject({ href: `/shows/${show.slug}/lent`, rest: false });
     offerLent(casey.id, show.id, [mew]);
     const code = () => getDb().prepare("SELECT id, code, v FROM lent_offers").get() as { id: number; code: string; v: number };
     openLent(vendor.id, show.id, code().code);
@@ -62,7 +64,7 @@ describe("what needs a vendor now", () => {
     expect(at().now).toEqual([]);
     lendCards(casey.id, code().id, code().v);
     expect(at().now).toEqual([]);
-    expect(at().tools.find((t) => t.title === "Cards of others")).toMatchObject({ note: "1 card here is not yours", rest: true });
+    expect(at().tools.find((t) => t.title === "Cards of others in my case")).toMatchObject({ note: "1 card here is not yours", rest: false });
     const { id } = getDb().prepare("SELECT id FROM lent_cards").get() as { id: number };
     askLent(casey.id, id);
     expect(at().now.map((n) => n.text)).toEqual([expect.stringMatching(/^Casey would like Mew.* back$/)]);
@@ -87,7 +89,7 @@ describe("what needs a vendor now", () => {
     expect(top(show).tools.find((t) => t.title === "Picture to post")).toMatchObject({ href: `/my-shows/${show.slug}/post`, daily: false });
   });
 
-  it("puts the person at the table first, then holds, trades and stories, each one tap from its answer", () => {
+  it("puts a hold request first, then the person at the table, trades and stories, each one tap from its answer", () => {
     const [jolteon] = saveImport(casey.id, "generic", [imported({ name: "Jolteon", set_name: "Jungle", intent: "for_trade" })]).cardIds;
     const trade = proposeTrade(casey.id, { attendeeCards: [jolteon], vendorCards: [id("Vaporeon")] });
     requestReservation(dana.id, id("Mewtwo"));
@@ -98,9 +100,9 @@ describe("what needs a vendor now", () => {
     showTable(casey.id, booth, { booth: talk.here.concat(talk.exhibits).map((c) => c.show_card_id!), bag: talk.bag.map((c) => c.card_id) });
 
     const { now } = top(show, true);
-    expect(now.map((n) => n.key)).toEqual(["table", "holds", "trades", "story", "map"]);
-    expect(now[0]).toMatchObject({ person: true, href: `/my-shows/${show.slug}/table` });
-    expect(now[1].text).toBe("Dana asks you to hold Mewtwo");
+    expect(now.map((n) => n.key)).toEqual(["holds", "table", "trades", "story", "map"]);
+    expect(now[1]).toMatchObject({ person: true, href: `/my-shows/${show.slug}/table` });
+    expect(now[0].text).toBe("Dana asks you to hold Mewtwo");
     expect(now[2]).toMatchObject({ count: 1, href: `/inbox/${trade.thread_id}`, text: "Casey offers you a trade" });
     expect(tradesWaitingAt(vendor.id, show.id)).toHaveLength(1);
     // Not for the one who sent it, nor at another show.
@@ -110,7 +112,7 @@ describe("what needs a vendor now", () => {
     expect(keys()).not.toContain("trades");
   });
 
-  it("keeps a hold somebody waits for among the three in sight, in a list that is no longer for it", () => {
+  it("puts a hold somebody waits for before everything else, in one line for everybody who asks", () => {
     openHelp(vendor.id, show.id);
     joinHelp(casey.id, show.id, myHelp(vendor.id, show.id)!.code!.code);
     helpAct(casey.id, { help: helpDesk(casey.id, show.id)!.id, act: "ask", ref: id("Vaporeon"), say: "trade", sure: false, tap: "t", ageMs: 0 });
@@ -120,7 +122,14 @@ describe("what needs a vendor now", () => {
     const now = () => caseTop(vendor.id, show, getRegistration(vendor.id, show.id)!, { offMap: true }, myHelp(vendor.id, show.id), [{ show_card_id: 1, owner: "Ana", title: "Mew", gone: false, says: "asked", cert: "" } as never]).now.map((n) => n.key);
     expect(now()).toEqual(["help", "bringing", "lent-asked", "map"]);
     requestReservation(dana.id, id("Mewtwo"));
-    expect(now()).toEqual(["help", "bringing", "holds", "lent-asked", "map"]);
+    expect(now()).toEqual(["holds", "help", "bringing", "lent-asked", "map"]);
+    // One person with several is one line, and with more people the one who asked last is named.
+    const line = () => top().now[0];
+    requestReservation(dana.id, id("Vaporeon"));
+    expect(line()).toMatchObject({ key: "holds", count: 1, text: "Dana asks you to hold 2 cards" });
+    for (const n of ["Kit", "Lou"]) requestReservation(makeUser(n).id, id("Mewtwo"));
+    expect(line()).toMatchObject({ key: "holds", count: 3, text: "Lou and 2 more ask you to hold cards" });
+    expect(top().now.filter((n) => n.key === "holds")).toHaveLength(1);
   });
 
   it("asks about a promise that is not packed before the show, and during it only when the card stayed home", () => {
