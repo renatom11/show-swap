@@ -20,7 +20,7 @@ export type CollectionCard = Pick<
   Card,
   | "id" | "name" | "category" | "set_name" | "card_number" | "year" | "variant" | "condition" | "grader" | "grade"
   | "cert_number" | "quantity" | "image_url" | "notes" | "intent"
-> & { sourceLabel: string; /** What their file says about it, which only they see. */ fileNote?: string; /** Where their file says it lies, "Bin 12". */ place?: string; /** Sold or traded, it or some of its copies. */ went?: Went; /** No value yet: what is missing to find one, null for nothing. */ gap?: NoValue["gap"]; looked?: NoValue["looked"] };
+> & { sourceLabel: string; /** Why buyers do not read the note as it is. */ noteOff?: string; /** What their file says about it, which only they see. */ fileNote?: string; /** Where their file says it lies, "Bin 12". */ place?: string; /** Sold or traded, it or some of its copies. */ went?: Went; /** No value yet: what is missing to find one, null for nothing. */ gap?: NoValue["gap"]; looked?: NoValue["looked"] };
 
 export interface CollectionListProps {
   cards: CollectionCard[];
@@ -112,6 +112,7 @@ export function CollectionList({ cards, values, lists, shows, sellAt }: Collecti
                   <span className="min-w-0 wrap-anywhere">{[wentWords(card.went, card.quantity) || (card.quantity !== 1 && `Qty ${card.quantity}`), card.place, card.cert_number && `cert ${card.cert_number}`, card.sourceLabel].filter(Boolean).join(" · ")}</span>
                   {card.gap !== undefined && <MissingForValue id={card.id} name={card.name} gap={card.gap} looked={card.looked} />}
                   {card.notes && <span className="line-clamp-2 min-w-0 basis-full pb-1 text-ink">Note: {card.notes}</span>}
+                  {card.noteOff && <b className="min-w-0 basis-full pb-1 text-ink">{card.noteOff}</b>}
                   {card.fileNote && <span className="line-clamp-2 min-w-0 basis-full pb-1">Only you see: {card.fileNote}</span>}
                 </div>
               )}
@@ -229,7 +230,7 @@ function QuickEdit({ card, onCancel, onDone }: { card: CollectionCard; onCancel:
   const [intent, setIntent] = useState<string>(card.intent);
   const [notes, setNotes] = useState(card.notes);
   const [pending, start] = useTransition();
-  const [error, setError] = useState("");
+  const [error, setError] = useState(card.noteOff ?? "");
   return (
     <form
       className="grid gap-3 border-t border-line bg-sunken px-3 py-3 md:grid-cols-[13rem_minmax(0,1fr)_auto] md:items-start md:px-4"

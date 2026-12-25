@@ -7,6 +7,7 @@ import { PhotoLink } from "@/components/PhotoLink";
 import { StoryForm } from "@/components/trail/StoryForm";
 import { Notice, PageHeader, Panel } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
+import { noteOff } from "@/lib/sell/kinds";
 import { MarketQuotes } from "@/components/MarketQuotes";
 import { TryPriceAgain } from "@/components/TryPriceAgain";
 import { rawCardWords } from "@/lib/guess/eye";
@@ -79,7 +80,7 @@ export default async function EditCardPage({ params, searchParams }: RouteProps<
         </div>
       </div>
       {eye && <p className="mb-4 leading-snug" data-eye>{eye}</p>}
-      <CardForm key={card.updated_at} card={card} fileNote={fileNotesOf(user.id, [card.id]).get(card.id)} fromCase={fromCase} fill={typeof sp.fill === "string" ? sp.fill : undefined}
+      <CardForm key={card.updated_at} card={card} noteOff={noteOff(card.notes)} fileNote={fileNotesOf(user.id, [card.id]).get(card.id)} fromCase={fromCase} fill={typeof sp.fill === "string" ? sp.fill : undefined}
         about={card.source !== "manual" && <p className="text-sm text-muted">Imported from {SOURCE_LABEL[card.source]}. When you import again, these details and the market value are refreshed. Your note and for-sale choice stay as you set them here.</p>} />
       <MarketQuotes quotes={market.quotes} links={market.links} silent={market.silent} again={<TryPriceAgain cardId={card.id} />} now={nowIso()} fold audience="vendor" className="mt-3" />
       {card.intent === "pc" && (

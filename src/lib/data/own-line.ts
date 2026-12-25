@@ -5,11 +5,12 @@ import { getDb } from "@/lib/db";
 import { isNoBooth } from "@/lib/floormap";
 import { showPhase } from "@/lib/format";
 import { blamesAll, claimsShow, pointsAt, saysThisOff, similarVendorName, speaksOf, vendorKey, withTown, type About, type Hall } from "@/lib/look-alike";
+import { NO_PRICES } from "@/lib/sell/kinds";
 import type { Show } from "@/lib/types";
 import { NameTakenError, OtherTableError, ValidationError } from "./errors";
 import { getShowMap } from "./maps";
 import { notify } from "./notifications";
-import { assertNotPosing, sameShop } from "./old-names";
+import { assertNotPosing, lineOff, sameShop } from "./old-names";
 import { onPaper } from "./paper-list";
 import { listedCases, openCases } from "./sheets";
 import { assertActive } from "./standing";
@@ -86,12 +87,17 @@ export function askAboutName(userId: number, showVendorId: number): void {
   });
 }
 
-/** A line of their table at one show. `booth`: the number they have, or are about to have. */
-export function assertOwnLine(userId: number, showId: number, booth: string, line: string): void {
+const LINE_SAYS = { price: NO_PRICES, show: "Only the organizer of this show can write that. Write about your own table" };
+/** What nobody writes at a table, whoever else is there. Also when it stays as it was: visitors do not read it (linesOff). */
+export function assertLine(userId: number, showId: number, line: string): void {
+  const off = lineOff(line, personOf(userId).name, showAt(showId), userId);
+  if (off) throw new ValidationError(off === "blame" ? `Write about your own table. This speaks badly of others (${blamesAll(line)})` : LINE_SAYS[off]);
+}
+/** A line of their table at one show. `booth`: the number they have, or are about to have. `kept`: only the number is new, and whom the old line is about can change with it. */
+export function assertOwnLine(userId: number, showId: number, booth: string, line: string, kept = false): void {
   if (!line.trim() && booth.trim().length < 4) return;
-  assertNoClaim(showAt(showId), userId, line, booth);
-  const all = blamesAll(line);
-  if (all) throw new ValidationError(`Write about your own table. This speaks badly of others (${all})`);
+  if (!kept) assertLine(userId, showId, line);
+  assertNoClaim(showAt(showId), userId, booth);
   const hall = hallOf(showId, userId, booth, personOf(userId).name);
   // The field for the number can hold words too. Two vendors at one table both write its number, so only what is said about somebody counts.
   const about = speaksOf(line, hall, true, onCards) ?? speaksOf(booth.replace(/\b(?:at|booths?|tables?|stands?)\b/gi, " "), { ...hall, booth: "" }, false, onCards);
@@ -107,7 +113,7 @@ export function assertOwnProfile(userId: number, showId: number, booth: string):
 /** Another table's number in the name, or anything about somebody in the profile. Another table's name in the name is a question of its own (nameFree). */
 const said = (hall: Hall, name: string, bio: string) => { const own = speaksOf(name, { ...hall, name: "" }, false, onCards); return own?.kind === "booth" ? own : speaksOf(bio, hall, false, onCards); };
 /** Words that show at every table of theirs: at the shows that are not over. `name`: also when it stays what it was, for one from before this was asked. */
-export function assertOwnWords(userId: number, { name, words }: { name?: string; words: string }): void {
+export function assertOwnWords(userId: number, { name, words, same = "" }: { name?: string; words: string; /** Not changed, and refused all the same when visitors do not read it. */ same?: string }): void {
   if (name === undefined && !words.trim()) return;
   const tables = getDb().prepare("SELECT s.id, s.name, s.starts_on, s.ends_on, s.timezone, s.organizer_id, sv.booth, sv.id AS own FROM show_vendors sv JOIN shows s ON s.id = sv.show_id WHERE sv.user_id = ? AND s.removed_at = ''").all(userId) as (Pick<Show, "id" | "name" | "starts_on" | "ends_on" | "timezone" | "organizer_id"> & { booth: string; own: number })[];
   for (const t of tables) {
@@ -116,7 +122,7 @@ export function assertOwnWords(userId: number, { name, words }: { name?: string;
     if (name !== undefined) ownName(hall, t.name);
     // Written in another way, it is still the name they have.
     if (name !== undefined && vendorKey(name) !== vendorKey(was)) { assertNotPosing(name, userId, t); assertOpenHere(t, userId, { name }, t.own); nameFree(t, hall, t.name, { id: t.own, was }); }
-    assertNoClaim(t, userId, words);
+    assertNoClaim(t, userId, words, same);
     const about = said(hall, name ?? "", words);
     if (about) throw new ValidationError(why(about, t.name));
   }

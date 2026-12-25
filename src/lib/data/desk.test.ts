@@ -184,7 +184,8 @@ describe("deciding", () => {
     const bare = requestReservation(fan.id, entryOf(carded("Eevee")));
     expect(() => report(makeUser("Other").id, "hold_note", hold.id)).toThrow(/not here/);
     expect(() => report(fan.id, "hold_note", hold.id)).toThrow(/not here/);
-    expect(() => report(vendor.id, "hold_note", bare.id)).toThrow(/not here/);
+    // Without a note there is still the name (judge 7, B5): src/lib/data/hall-names.test.ts.
+    expect(() => report(fan.id, "hold_note", bare.id)).toThrow(/not here/);
     report(vendor.id, "hold_note", hold.id, "creepy");
     expect(myOpenReports(vendor.id, "hold_note")).toEqual(new Set([hold.id]));
     expect(getDesk(owner.id).waiting).toMatchObject([{ kind: "hold_note", about: { name: "Casey" }, shown: { text: "around noon\nAre you there alone?", where: "Sent with a request to hold Umbreon, Hall" } }]);

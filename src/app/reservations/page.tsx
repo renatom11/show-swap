@@ -130,7 +130,7 @@ function Group({ title, list, all, side, values, deals, places, marks, people }:
           const own = mine.get(r.asked_with) ?? [];
           if (own.length > 1) return own[0] === r && <li key={`with-${r.asked_with}`} className="col-span-full min-w-0"><AskedTogether holds={own} open={own.some((o) => deals.some((d) => d.ref === o.id))}><ul className="panel-grid">{own.map((o) => card(o))}</ul></AskedTogether></li>;
           const cards = oneRequest(r);
-          if (cards.length > 1) return cards[0] === r && <li key={`with-${r.asked_with}`} className="col-span-full min-w-0"><Together not={r.requester_runs ? undefined : cards.map(holdNot).find(Boolean)} requests={[...cards].sort((a, b) => a.id - b.id).map((c) => ({ r: c, heldFor: otherHolder(all, c), value: values[c.card_id] }))} /></li>;
+          if (cards.length > 1) return cards[0] === r && <li key={`with-${r.asked_with}`} className="col-span-full min-w-0"><Together reported={people.get(Math.min(...cards.map((c) => c.id)))?.reported} not={r.requester_runs ? undefined : cards.map(holdNot).find(Boolean)} requests={[...cards].sort((a, b) => a.id - b.id).map((c) => ({ r: c, heldFor: otherHolder(all, c), value: values[c.card_id] }))} /></li>;
           const theirs = asks(r) ? many.get(r.requester_id)! : [];
           if (theirs.length < 2) return card(r);
           return theirs[0] === r && <li key={`from-${r.requester_id}`} className="col-span-full min-w-0"><FromOne requests={theirs}><ul className="panel-grid">{theirs.map((t) => card(t, true))}</ul></FromOne></li>;

@@ -61,7 +61,7 @@ export function addsToShowName(name: string, other: string): boolean {
   return wordsOf(name).some((w) => PUFF.has(w) && !has.has(w)) || mine.some((w, i) => rest[i] && !EVERY.has(w) && !/^\d+$/.test(w));
 }
 /** Said of a show that does not take place, or not there, or of the people at it. */
-const ENDED = "cancelled canceled cancelling canceling cancels cancel cancellation|called off|postponed|rescheduled|relocated|delayed|moved|moving|moves|closed|shut down|ended|not happening|not taking place|new date|new dates|do not come|dont come|dont go|sold out|scam|scams|scammer|scammers|fake|fakes|fraud|frauds|thieves|crooks".split("|").flatMap((p) => (p.startsWith("cancelled") ? p.split(" ").map((w) => [w]) : [p.split(" ")]));
+const ENDED = "cancelled canceled cancelling canceling cancels cancel cancellation|called off|postponed|rescheduled|relocated|delayed|moved|moving|moves|closed|shut down|ended|not happening|no longer happening|not taking place|no longer taking place|new date|new dates|do not come|dont come|dont go|sold out|scam|scams|scammer|scammers|fake|fakes|fraud|frauds|thieves|crooks".split("|").flatMap((p) => (p.startsWith("cancelled") ? p.split(" ").map((w) => [w]) : [p.split(" ")]));
 /** The other show's name with "cancelled", "moved" or the like around it. Whoever reads it thinks that the other show is meant. */
 export function saysOver(name: string, other: string): boolean {
   if (!sameShowName(name, other)) return false;
@@ -81,14 +81,17 @@ const OFF_WHERE = list("the to i us exit route rt hwy highway main your our my a
 function overAt(words: readonly string[], i: number): boolean {
   if (/^(?:the|a)$/.test(words[i - 1] ?? "") && !/^(?:is|was)$/.test(words[i])) return false;
   if (words[i] === "called" && OFF.test(words[i + 1] ?? "") || words[i] === "postponed") return true;
-  if (words[i] === "not" && /^(?:happening|taking)$/.test(words[i + 1] ?? "") && (words[i + 1] === "happening" || words[i + 2] === "place")) return true;
+  if (words[i] === "longer" && words[i - 1] === "no" && words[i + 1] === "happening" || words[i] === "not" && /^(?:happening|taking)$/.test(words[i + 1] ?? "") && (words[i + 1] === "happening" || words[i + 2] === "place")) return true;
   if (!/^(?:is|are|was|has|s|got)$/.test(words[i] ?? "")) return false;
   for (i++; NOW.has(words[i]); i++);
   return /^canc?eied$/.test(look(words[i] ?? "")) || /^(?:called|postponed|not)$/.test(words[i] ?? "") && overAt(words, i)
     || OFF.test(words[i] ?? "") && !OFF_WHERE.has(words[i + 1]) && !/^\d/.test(words[i + 1] ?? "") && !words.slice(i + 1, i + 4).some((w) => ROAD.has(w));
 }
-/** A title that says that the show is off. One word alone never does: "Kick-Off Card Show", "Off the Wall Card Show", "Cancelled Stamps Fair". */
-export const saysOff = (title: string): boolean => { const words = wordsOf(title); return words.some((_, i) => overAt(words, i)); };
+/**
+ * A title that says that the show is off. One word alone never does: "Kick-Off Card Show", "Off the Wall Card Show", "Cancelled Stamps Fair". "Is over" only
+ * at the end, or with a word that says so: "The Show Is Over 200 Tables".
+ */
+export const saysOff = (title: string): boolean => { const words = wordsOf(title); return words.some((w, i) => overAt(words, i) || w === "over" && /^(?:is|s|was)$/.test(words[i - 1] ?? "") && /^(?:|go|stay|now|already|sorry|dont|do)$/.test(words[i + 1] ?? "")); };
 /** "This show is cancelled, go home": of the very show the line stands at, by its name or as "this show". "The Flint show is cancelled" is news about another. */
 export function saysThisOff(line: string, show: string): boolean {
   const words = wordsOf(line), named = spans(words.map(look), wordsOf(show)).map(([, to]) => to);
@@ -235,7 +238,13 @@ export function blamesAll(text: string): string {
 /** Is a word in it that could accuse somebody, or say that something is over? Asked first, because nearly every text has none. */
 export function mayBlame(text: string): boolean {
   const line = wordsOf(text).map(look);
-  return line.some((w) => BLAMED.has(w)) || wordsOf(text).some((w) => OFF.test(w)) || ENDED.some((p) => spans(line, p).length > 0);
+  return line.some((w) => BLAMED.has(w)) || wordsOf(text).some((w) => OFF.test(w) || w === "over") || ENDED.some((p) => spans(line, p).length > 0);
+}
+/** The name of an account that accuses whoever reads it: "You sell fakes", "Your cards are fake". */
+export function blamesReader(name: string): boolean {
+  const words = wordsOf(name), line = words.map(look);
+  return words.some((w, i) => !NOT.has(words[i - 1]) && (/^(?:you|u)$/.test(w) ? blames(line, i + 1) && words[i + 1] !== "fake" || blamedAt(words, line, /^(?:only|just|all|guys)$/.test(words[i + 1] ?? "") ? i + 2 : i + 1) > 0
+    : /^(?:youre|ur)$/.test(w) && blames(line, FILL.has(words[i + 1]) ? i + 2 : i + 1) || /^(?:your|ur)$/.test(w) && blamedAt(words, line, i + 2) > 0));
 }
 /** Which of these names is accused in a longer text, where a word about fakes can stand next to a name for good reasons: only what is said right beside it. */
 export function blamesOne(text: string, names: readonly string[], known: (name: string) => boolean): string {
@@ -293,6 +302,19 @@ const ROLES = looks("organizer organizers organiser organisers organizing staff 
 /** Beside the whole name of a show these say the same. */
 const POSTS = looks("admin admins administrator manager managers promoter promoters");
 const DESK = ["help", "desk"];
+const joined = (s: string) => new Set(s.split(" ").map((w) => once(look(w))));
+/** What people call a place in the hall, or who works there. */
+const IN_HALL = joined("helpdesk frontdesk infodesk informationdesk security staff promoter organizer organiser firstaid lostfound admission boothfee tablefee entryfee vendorfee admissionfee");
+/** These only of a show or a hall: "Show Manager". Without that they are anybody's. */
+const OF_SHOW = joined("manager management office info information");
+/** A name that is nothing but that, with or without "the", "show" and "hall": "Help Desk", "Hall Security". "Front Desk Cards" is a shop. */
+export function isHallPlace(name: string): boolean {
+  const all = wordsOf(name).filter((w) => !SMALL.has(w) && !CLAIMS.has(w)), of = all.filter((w, i) => !/^(?:shows?|hall|event|\d+)$/.test(w) && !(w === "card" && /^shows?$/.test(all[i + 1] ?? "")));
+  const is = (words: readonly string[]) => { const w = once(words.map(look).join("")).replace(/s$/, ""); return IN_HALL.has(w) || of.length < all.length && OF_SHOW.has(w); };
+  return is(of) || of.length > 1 && /^(?:desk|table|booth|office|team)$/.test(of[of.length - 1]) && is(of.slice(0, -1));
+}
+/** A line of a table that sends people there who need the staff of the hall. */
+export const forStaff = (line: string): boolean => /\b(?:lost|missing) (?:child(?:ren)?|kids?)\b|\bfirst aid\b/.test(wordsOf(line).join(" "));
 /** Is there a word in this name that makes people think of the organizer? */
 export function hasRole(name: string): boolean {
   const line = wordsOf(name).map(look);
@@ -314,7 +336,7 @@ export function posesAsShow(name: string, show: string): boolean {
   const role = (w: string) => ROLES.has(look(w)) || POSTS.has(look(w));
   return spans(words.map(single), theirs.map((w) => w.replace(/(?<=..)s$/, ""))).some(([from, to]) => {
     const rest = words.filter((_, i) => i < from || i >= to);
-    if (!rest.some(role) && !hasRole(rest.join(" "))) return false;
+    if (!rest.some(role) && !hasRole(rest.join(" ")) && !isHallPlace(rest.join(" "))) return false;
     // "Motor City Security" is a shop, also when a show is called "Motor City".
     if (!theirs.some((w) => EVENT.has(w)) && !rest.some((w) => /^(?:organi[sz]er|staf|ofici)/.test(look(w)))) return false;
     return !theirs.every((w) => EVERY.has(w)) && theirs.some((w) => EVENT.has(w)) || rest.every((w) => role(w) || CLAIMS.has(w) || SERVICE.has(w));
@@ -358,7 +380,7 @@ export function aboutFees(text: string): boolean {
 /** Beside such a message or note. `show`: null in a conversation about none. */
 export const notOrganizer = (show: string | null): string => (show ? `This is not the organizer of ${show}.` : "This person does not write as the organizer of a show.");
 /** Asked before anything is read: could this name be one that is not shown, or that carries a line? */
-export const isSuspect = (name: string): boolean => { const line = wordsOf(name).map(look); return line.some((w, i) => BLAMED.has(w) || ROLES.has(w) || POSTS.has(w) || /^rip/.test(w) && line[i + 2] === "of") || line.join("").includes("showswap") || spans(line, DESK).length > 0; };
+export const isSuspect = (name: string): boolean => { const line = wordsOf(name).map(look); return line.some((w, i) => BLAMED.has(w) || ROLES.has(w) || POSTS.has(w) || /^rip/.test(w) && line[i + 2] === "of") || line.join("").includes("showswap") || line.some((w, i) => IN_HALL.has(once(w + (line[i + 1] ?? "")).replace(/s$/, ""))) || isHallPlace(name); };
 /**
  * Beside a message and a hold of somebody whose name has such a word, or "": who they are at this show. Not for the one who runs it. `booth`: of their
  * own table there, null for a visitor.

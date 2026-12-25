@@ -12,8 +12,8 @@ import { settleLoopsOf } from "./loop-settle";
 import { backInCase } from "./kept-sales";
 import { getShow } from "./shows";
 import { getUser, updateProfile } from "./accounts";
-import { assertNameFree, assertNameOwn, assertOwnLine, assertOwnProfile } from "./own-line";
-import { nameAt } from "./old-names";
+import { assertNameFree, assertNameOwn, assertLine, assertOwnLine, assertOwnProfile } from "./own-line";
+import { linesAt, nameAt } from "./old-names";
 import { assertOpenHere } from "./stops";
 import { LEFT_MARK, offByOrganizer, tx } from "./util";
 import { assertActive } from "./standing";
@@ -47,9 +47,9 @@ export function countCase(showVendorId: number, userId: number): CaseCount {
 }
 
 const behind = (c: OpenCase) => (isNoBooth(c.booth) ? (c.cards.length ? 1 : 2) : 0);
-/** `typed` stays here: these go to pages as they are. */
-function summary({ cards, typed: _typed, ...reg }: OpenCase): VendorSummary {
-  void _typed;
+/** `typed` and `off` stay here: these go to pages as they are. */
+function summary({ cards, typed: _typed, off: _off, ...reg }: OpenCase): VendorSummary {
+  void _typed; void _off;
   const at = { on_floor: 0, behind_case: 0, off_site: 0 };
   const open = cards.filter(isThere);
   for (const c of open) at[c.location]++;
@@ -100,7 +100,9 @@ export function updateRegistration(userId: number, showVendorId: number, patch: 
   const booth = patch.booth !== undefined ? patch.booth.trim() : reg.booth, blurb = patch.blurb !== undefined ? patch.blurb.trim() : reg.blurb;
   if (booth !== reg.booth) assertOpenHere(getShow(reg.show_id)!, userId, { booth }, reg.id);
   if (patch.booth !== undefined || patch.blurb !== undefined) assertNameOwn(userId, reg.show_id, booth);
-  if (booth !== reg.booth || blurb !== reg.blurb) assertOwnLine(userId, reg.show_id, booth, blurb);
+  if (booth !== reg.booth || blurb !== reg.blurb) assertOwnLine(userId, reg.show_id, booth, blurb, patch.blurb === undefined);
+  // Visitors do not read it as it is, so it is not saved again either.
+  else if (patch.blurb !== undefined) assertLine(userId, reg.show_id, blurb);
   getDb().prepare("UPDATE show_vendors SET booth = ?, blurb = ? WHERE id = ?").run(booth, blurb, showVendorId);
   if (booth !== reg.booth) settleTables(showVendorId);
   return getDb().prepare("SELECT * FROM show_vendors WHERE id = ?").get(showVendorId) as ShowVendor;
@@ -155,7 +157,7 @@ export function listVendors(showId: number): VendorSummary[] {
 export function getVendor(showVendorId: number): VendorSummary | null {
   const reg = getDb().prepare("SELECT sv.*, u.name AS name, u.bio AS bio, u.channel AS channel, u.first_from FROM show_vendors sv JOIN users u ON u.id = sv.user_id WHERE sv.id = ? AND sv.removed_at = ''").get(showVendorId) as (Omit<OpenCase, "cards"> & { first_from: string }) | undefined;
   if (!reg) return null;
-  const { first_from, ...rest } = reg;
+  const { first_from, ...rest } = linesAt(reg);
   return { ...summary({ ...rest, name: nameAt(reg.show_id, reg.user_id, reg.name), cards: listedIn(reg.id, reg.user_id).filter((c) => !c.copy) }), ...(readFirst(first_from) && { quiet: true }) };
 }
 

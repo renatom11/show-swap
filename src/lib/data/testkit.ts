@@ -1,4 +1,5 @@
 // Test helpers (not used by the app).
+import { isHallPlace } from "@/lib/look-alike";
 import Database from "better-sqlite3";
 import { getDb, resetDb } from "@/lib/db";
 import { checkDurableLimits } from "@/lib/db/limits";
@@ -41,7 +42,11 @@ let n = 0;
 /** Somebody whose first day it is, and who does not count for other people's figures yet (./small-groups). */
 export function makeNewcomer(name = "New"): User {
   n += 1;
-  return createUser({ email: `u${n}-${Date.now()}@example.com`, name, password: "password1" });
+  // "Organizer" is no name to sign up with (judge 7, A5); whoever runs a show takes it afterwards.
+  const user = createUser({ email: `u${n}-${Date.now()}@example.com`, name: isHallPlace(name) ? "Somebody" : name, password: "password1" });
+  if (user.name === name) return user;
+  getDb().prepare("UPDATE users SET name = ? WHERE id = ?").run(name, user.id);
+  return getUser(user.id)!;
 }
 /** Somebody who has been around for a month. */
 export function makeUser(name = "User"): User {

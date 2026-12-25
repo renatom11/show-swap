@@ -20,6 +20,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { ALONG_LINK_OFF, alongNews, getAlong, getShowBySlug, knowsAlong, peekAlong, type AlongEntry, type CarriedList, type SentCard, type SentList } from "@/lib/data";
 import { showPhase } from "@/lib/format";
 import { siteOrigin } from "@/lib/origin";
+import { namesPrice } from "@/lib/sell/kinds";
 import type { Show } from "@/lib/types";
 import { alongAction } from "./actions";
 
@@ -125,7 +126,7 @@ function Card({ card }: { card: SentCard }) {
           <MarketValue value={value} layout="block" />
         </div>
       </div>
-      {entry.notes && <p className="mt-3 line-clamp-4 whitespace-pre-line wrap-anywhere">The table says: {entry.notes}</p>}
+      {entry.notes && !namesPrice(entry.notes) && <p className="mt-3 line-clamp-4 whitespace-pre-line wrap-anywhere">The table says: {entry.notes}</p>}
       <PhotoLink url={entry.image_url} className="mt-1" />
     </>
   );

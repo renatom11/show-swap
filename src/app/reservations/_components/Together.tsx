@@ -6,7 +6,7 @@ import { TradeCardRow } from "@/app/trades/_components/TradeSide";
 import { LocationBadge } from "@/components/badges";
 import { NotWho } from "@/components/NotWho";
 import type { MarketValueData } from "@/components/MarketValue";
-import { BlockPerson } from "@/components/Report";
+import { BlockPerson, Report } from "@/components/Report";
 import { hallHelp } from "@/app/shows/[slug]/help/words";
 import { senderTag } from "@/components/sender";
 import { SubmitButton } from "@/components/ui";
@@ -15,7 +15,7 @@ import { answerTogetherAction } from "../actions";
 import { MessageButton } from "./ReservationActions";
 
 /** One person asks for several cards at once: one request with a tick for each, and one answer. After that each card is a hold like any other. */
-export function Together({ requests, not }: { /** Their name sounds like the organizer’s, and they are not. */ not?: string; requests: readonly { r: ReservationView; heldFor?: string; value?: MarketValueData | null }[] }) {
+export function Together({ requests, not, reported }: { /** Their name sounds like the organizer’s, and they are not. */ not?: string; reported?: boolean; requests: readonly { r: ReservationView; heldFor?: string; value?: MarketValueData | null }[] }) {
   const [out, setOut] = useState<number[]>([]);
   const [{ r: first }] = requests, name = first.requester_name, all = requests.length, on = requests.filter(({ r }) => !out.includes(r.id)).length;
   return (
@@ -46,6 +46,7 @@ export function Together({ requests, not }: { /** Their name sounds like the org
       </ActionForm>
       <div className="mt-2 flex flex-wrap items-center gap-x-6">
         <MessageButton reservationId={first.id} label={`Message ${name}`} />
+        <Report kind="hold_note" id={first.id} label="Report this request" reported={reported} />
         <BlockPerson id={first.requester_id} name={name} blocked={false} hall={hallHelp({ ...first, slug: first.show_slug })} />
       </div>
     </section>

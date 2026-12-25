@@ -9,6 +9,7 @@ import { plural } from "@/components/format";
 import { SearchIcon } from "@/components/icons";
 import { Instead } from "@/components/search/Instead";
 import { requireUser } from "@/lib/auth";
+import { noteOff } from "@/lib/sell/kinds";
 import { INTENTS, SOURCES, countCardsBySource, countMyCards, listLists, listMyCards, listMyShows, fileNotesOf, isDemoAccount, notesFromFiles, ownValues, whyNoValue, meantAmongMine, nowIso, shopMarksOf, showToSellAt, wentOf } from "@/lib/data";
 import { showPhase } from "@/lib/format";
 import { SpareLine } from "../_home/SpareLine";
@@ -58,7 +59,7 @@ export default async function MyCardsPage({ searchParams }: RouteProps) {
   const cards: CollectionCard[] = mine.map((c) => ({
     id: c.id, name: c.name, category: c.category, set_name: c.set_name, card_number: c.card_number, year: c.year,
     variant: c.variant, condition: c.condition, grader: c.grader, grade: c.grade, cert_number: c.cert_number, quantity: c.quantity,
-    image_url: c.image_url, notes: c.notes, intent: c.intent,
+    image_url: c.image_url, notes: c.notes, noteOff: noteOff(c.notes), intent: c.intent,
     sourceLabel: SOURCE_LABEL[c.source], fileNote: fileNotes.get(c.id), place: marks.get(c.id)?.place, went: went.get(c.id), ...why.get(c.id),
   }));
   const today = nowIso();

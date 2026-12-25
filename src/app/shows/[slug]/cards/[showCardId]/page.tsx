@@ -44,6 +44,7 @@ import { pictureAlt } from "@/lib/data";
 import { cardTitle, nowIso, showPhase, type ShowPhase } from "@/lib/format";
 import { waysFrom } from "@/lib/route/say";
 import { newHere, sayCard } from "@/lib/say/card";
+import { namesPrice } from "@/lib/sell/kinds";
 import { askedOf, copyOf } from "@/lib/told/from";
 import { wantsMet, type CopiesShown } from "@/lib/data";
 import { INTENT_LABEL, type CaseEntry, type Intent } from "@/lib/types";
@@ -247,7 +248,7 @@ export default async function CardPage({ params, searchParams }: PageProps<"/sho
           {/* Only for a card that is not for sale: its owner's story, and the way to see it. */}
           <OnTrail entry={entry} show={show} userId={user?.id} />
 
-          {entry.notes && (
+          {entry.notes && !namesPrice(entry.notes) && (
             <div>
               <h2 className="text-sm font-bold">Vendor’s notes</h2>
               <p className="mt-1 whitespace-pre-line wrap-anywhere">{entry.notes}</p>
