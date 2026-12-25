@@ -1,7 +1,7 @@
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 
-interface Bundle { done(): string }
+interface Bundle { done(): string; attempt(step: (b: Bundle) => unknown): Error | null }
 interface Slim {
   open(code: string): Bundle;
   unused(b: Bundle): void; runtime(b: Bundle): void; twice(b: Bundle): number; manifests(b: Bundle): number;
@@ -34,6 +34,18 @@ describe("scripts/slim-worker.mjs", () => {
     const { open, runtime } = await load();
     const other = loader("require_b", "chunks/ssr/", "seen").replace("new Map", "new Set");
     expect(() => runtime(open(`${HEAD}${loader("require_a", "chunks/", "seen")}${other}`))).toThrow(/loaders/);
+  });
+
+  it("a step that finds something else than it knows is left out whole, and the others still count", async () => {
+    const { open, runtime } = await load();
+    const code = `${HEAD}${loader("require_a", "chunks/", "seen")}${loader("require_b", "chunks/ssr/", "seen2")}var say=[require_a().look("k"),require_b().look("k")];`;
+    const only = open(code); runtime(only);
+    const b = open(code);
+    expect(b.attempt((x) => { runtime(x); throw new Error("no longer so"); })?.message).toBe("no longer so");
+    expect(b.done().trim()).toContain("new Map;exports.look");
+    expect(b.done().split("new Map").length).toBe(3);
+    expect(b.attempt(runtime)).toBeNull();
+    expect(b.done()).toBe(only.done());
   });
 
   it("the same file in several chunks is there once, each with the numbers of its own imports", async () => {

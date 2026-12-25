@@ -1,7 +1,7 @@
 // Part of `npm run cf:build`, after OpenNext: takes out of the Worker what is in it twice or never runs. It changes the finished
 // .open-next/server-functions/default/handler.mjs and no library, so an upgrade of Next.js or OpenNext starts from their own files again.
-// Each step checks what it relies on and stops the build when that is no longer so. Then look at the step; to deploy at once, take the step
-// out of STEPS below, or the short names out of the last lines (the Worker gets bigger, nothing else). See "The size of the Worker" in DEPLOY.md.
+// Each step checks what it relies on. When that is no longer so, the step is left out with a warning and the build goes on: the Worker gets
+// bigger, nothing else, and `npm run cf:size` says whether it still fits. See "The size of the Worker" in DEPLOY.md.
 import { deepStrictEqual } from "node:assert";
 import { readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -42,6 +42,11 @@ export function open(code) {
     replace: (node, text) => edits.push([node.getStart(file), node.end, text]),
     /** Goes to the top, after the imports. */
     share: (text) => shared.push(text),
+    /** One step, or nothing of it. Gives back the error that stopped it. */
+    attempt(step) {
+      const had = [edits.length, shared.length];
+      try { step(this); return null; } catch (error) { [edits.length, shared.length] = had; return error; }
+    },
     done() {
       const first = file.statements.find((s) => !ts.isImportDeclaration(s)).getStart(file);
       let out = "", at = 0;
@@ -293,9 +298,14 @@ const STEPS = [unused, runtime, twice, manifests];
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const bundle = open(readFileSync(HANDLER, "utf8"));
-  for (const step of STEPS) step(bundle);
-  const named = names(bundle.done());
-  writeFileSync(NAMES, JSON.stringify(named.names, null, 1));
-  writeFileSync(HANDLER, named.code);
-  console.log(`Slimmer Worker: ${Math.round((bundle.code.length - named.code.length) / 1024).toLocaleString("en")} KB of code taken out.`);
+  const leftOut = (what, error) => console.warn(`WARNING: "${what}" is left out, so the Worker is bigger than it could be. It works all the same. ${error.message}`);
+  for (const step of STEPS) { const error = bundle.attempt(step); if (error) leftOut(step.name, error); }
+  let code = bundle.done();
+  try {
+    const named = names(code);
+    writeFileSync(NAMES, JSON.stringify(named.names, null, 1));
+    code = named.code;
+  } catch (error) { leftOut("names", error); }
+  writeFileSync(HANDLER, code);
+  console.log(`Slimmer Worker: ${Math.round((bundle.code.length - code.length) / 1024).toLocaleString("en")} KB of code taken out.`);
 }

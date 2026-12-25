@@ -173,9 +173,9 @@ What keeps it small:
   the finished bundle what is in it twice or never runs (Next's test proxy and
   Preview Mode, the second copy of the loader and of shared files, the list of
   client files per page) and shortens the names of the server's files. It
-  changes no library. After an upgrade of Next.js or OpenNext it may stop with
-  "Next.js or OpenNext has changed": then look at the step it names, or take
-  that step out of `STEPS` and deploy without it. An error in the logs that
+  changes no library. After an upgrade of Next.js or OpenNext it may warn
+  that a step "is left out": the site works all the same, but the Worker is
+  bigger, so look at that step before the next upgrade. An error in the logs that
   names `server/chunks/x7.js` is looked up in `.open-next/chunk-names.json`.
 
 ## Phones that ring
