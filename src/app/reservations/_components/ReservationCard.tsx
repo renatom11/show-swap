@@ -17,7 +17,7 @@ import { AddDealCard } from "@/components/passport/AddDealCard";
 import { whichOfMine } from "@/lib/booths";
 import type { Place } from "@/lib/boxes/types";
 import type { DealCard, ReservationView } from "@/lib/data";
-import { isGone, isOpen, reservationState, type Side } from "../_lib/state";
+import { isGone, isOpen, reservationState, type Held, type Side } from "../_lib/state";
 import { MessageButton, ReservationActions, type ReservationOp } from "./ReservationActions";
 
 const BAND: Record<BadgeTone, string> = {
@@ -53,7 +53,7 @@ function opsFor(r: ReservationView, side: Side, /** The card is in their cards, 
 }
 
 export interface ReservationCardProps {
-  reservation: ReservationView;
+  reservation: Held;
   /** Headline market value of the card. Not needed with hideCard. */
   value?: MarketValueData | null;
   /** Which party is looking. */
@@ -107,7 +107,7 @@ export function ReservationCard({ reservation: r, value, side, heldFor, hideCard
               <p className="mt-1 text-sm">{r.show_name}</p>
               <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-sm">
                 {side === "requester" && <><BoothTag card booth={r.booth} /><span className="min-w-0 wrap-break-word">{r.vendor_name}</span></>}
-                {open && <LocationBadge location={r.location} />}
+                {open && !r.empty && <LocationBadge location={r.location} />}
               </div>
             </div>
           </div>

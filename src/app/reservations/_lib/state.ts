@@ -26,11 +26,13 @@ export function tabFor(asked: unknown, waiting: { mine: number; requests: number
   return waiting.requests > 0 && waiting.mine === 0 ? "requests" : "mine";
 }
 
+/** A hold with what stands at a table where nobody is today: "Gone for today. Back Saturday, 10 AM" (noneToday in src/lib/data/away.ts). */
+export type Held = ReservationView & { empty?: string };
 /** Nothing ends a request by itself, and nobody is made to answer one. */
-export const noAnswer = (at: Pick<ReservationView, "booth" | "location">) => `No answer? Send a message${at.location === "off_site" ? "" : `, or ask at ${at.booth ? `booth ${at.booth}` : "the table"}`}.`;
+export const noAnswer = (at: Pick<Held, "booth" | "location" | "empty">) => `${at.empty ? `${at.empty}. ` : ""}No answer? Send a message${at.location === "off_site" || at.empty ? "" : `, or ask at ${at.booth ? `booth ${at.booth}` : "the table"}`}.`;
 
 /** What a reservation means right now, in words, for the person looking at it. */
-export function reservationState(r: ReservationView, side: Side): ReservationState {
+export function reservationState(r: Held, side: Side): ReservationState {
   const mine = side === "requester";
   if (isOpen(r) && isGone(r)) {
     return {
@@ -64,6 +66,7 @@ export function reservationState(r: ReservationView, side: Side): ReservationSta
             : phase === "past" ? `${r.vendor_name} was holding it for you. The show is over.`
           : r.location === "off_site"
             ? "The card is not at the show. Message the vendor to arrange seeing it."
+            : r.empty ? `${r.empty}. It stays on hold for you.`
             : r.booth
               ? `Go to booth ${cardTable(r.booth)}. ${r.vendor_name} is holding it for you.`
               : `${r.vendor_name} is holding it for you.`,

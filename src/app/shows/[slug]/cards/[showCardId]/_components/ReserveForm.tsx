@@ -46,7 +46,7 @@ export function ReserveForm({ showCardId, submitLabel, live, current, noNote, qu
       />
       {hours?.days.map((d) => d.hours.length > 0 && (
         <div key={d.day} role="group" aria-label={d.word} className="flex items-center gap-2" data-tap-hours>
-          {hours.days.length > 1 && <span className="shrink-0 text-sm font-bold">{d.word}</span>}
+          {(hours.days.length > 1 || d.day !== hours.writtenOn) && <span className="shrink-0 text-sm font-bold">{d.word}</span>}
           <div className="flex min-w-0 flex-1 gap-1.5 overflow-x-auto py-1">
             {d.hours.map((h) => { const words = tapWords(d, h), on = eta === words; return <button key={h} type="button" aria-pressed={on} onClick={() => setEta(words)} className={cx("min-h-11 shrink-0 rounded-full border-2 px-3 text-sm font-bold whitespace-nowrap", on ? "border-ink bg-ink text-bg" : "border-line-strong bg-surface")}>{shortTime(h)}</button>; })}
           </div>

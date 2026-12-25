@@ -5,7 +5,7 @@ import { getDb } from "@/lib/db";
 import type { User } from "@/lib/types";
 import { NotFoundError, ValidationError } from "./errors";
 import { NO_PRICES } from "@/lib/sell/kinds";
-import { assertNotPosing, lineOff } from "./old-names";
+import { assertKindName, assertNotPosing, lineOff } from "./old-names";
 import { assertOwnWords } from "./own-line";
 import { nowIso } from "./util";
 import { assertActive } from "./standing";
@@ -50,7 +50,7 @@ export function createUser(input: SignUpInput): User {
   if ((input.password ?? "").length < MIN_PASSWORD_LENGTH) {
     throw new AuthError(`Password must be at least ${MIN_PASSWORD_LENGTH} characters`);
   }
-  try { assertNotPosing(name); } catch (e) { throw new AuthError((e as Error).message, "name"); }
+  try { assertNotPosing(name); assertKindName(name); } catch (e) { throw new AuthError((e as Error).message, "name"); }
   const db = getDb();
   if (db.prepare("SELECT 1 FROM users WHERE email = ?").get(email)) {
     throw new AuthError("An account with that email already exists");
@@ -148,8 +148,10 @@ export function updateProfile(userId: number, patch: { name?: string; bio?: stri
   if (!name) throw new ValidationError("Name cannot be empty");
   const bio = patch.bio !== undefined ? patch.bio.trim() : current.bio;
   assertNotPosing(name, userId, undefined, current.name);
-  if (patch.bio !== undefined && lineOff(bio, name, undefined, userId, false)) throw new ValidationError(NO_PRICES);
+  const off = patch.bio !== undefined && lineOff(bio, name, undefined, userId, false);
+  if (off) throw new ValidationError(off === "price" ? NO_PRICES : "Write about yourself. This speaks badly of people");
   assertOwnWords(userId, { name, words: bio !== current.bio ? bio : "", same: patch.bio !== undefined ? bio : "" });
+  assertKindName(name);
   getDb().prepare("UPDATE users SET name = ?, bio = ? WHERE id = ?").run(name, bio, userId);
   return getUser(userId)!;
 }

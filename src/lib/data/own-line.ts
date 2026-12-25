@@ -10,15 +10,15 @@ import type { Show } from "@/lib/types";
 import { NameTakenError, OtherTableError, ValidationError } from "./errors";
 import { getShowMap } from "./maps";
 import { notify } from "./notifications";
-import { assertNotPosing, lineOff, sameShop } from "./old-names";
+import { assertKindName, assertNotPosing, lineOff, sameShop } from "./old-names";
 import { onPaper } from "./paper-list";
 import { listedCases, openCases } from "./sheets";
 import { assertActive } from "./standing";
 import { assertOpenHere } from "./stops";
 import { onCards } from "./vouch";
 
-type At = Pick<Show, "id" | "name" | "organizer_id">;
-const showAt = (id: number) => getDb().prepare("SELECT id, name, organizer_id FROM shows WHERE id = ?").get(id) as At;
+type At = Pick<Show, "id" | "name" | "organizer_id" | "city" | "region">;
+const showAt = (id: number) => getDb().prepare("SELECT id, name, organizer_id, city, region FROM shows WHERE id = ?").get(id) as At;
 /** What only the organizer may write where visitors read it: that they run the show, that its fees are paid here, that it is off. */
 function assertNoClaim(show: At, userId: number, ...lines: string[]): void {
   if (show.organizer_id !== userId && lines.some((l) => l && (claimsShow(l) || saysThisOff(l, show.name)))) throw new ValidationError("Only the organizer of this show can write that. Write about your own table");
@@ -39,7 +39,7 @@ const personOf = (userId: number) => getDb().prepare("SELECT name, bio FROM user
  * One name, two tables: the second one says what tells them apart. A table that stands on the organizer's own list with this name and number
  * keeps the plain name, whoever came first. Before a table is public, before there is an account (`userId` 0), and when an account gets another name.
  */
-export function assertNameFree(show: Pick<Show, "id" | "name" | "organizer_id">, name: string, booth: string, userId = 0, where?: string, /** Tables that are about to lose their number (./invited). */ without: readonly number[] = []): void {
+export function assertNameFree(show: At, name: string, booth: string, userId = 0, where?: string, /** Tables that are about to lose their number (./invited). */ without: readonly number[] = []): void {
   assertNotPosing(name, userId, show);
   assertOpenHere(show, userId, { name, booth });
   const hall = hallOf(show.id, userId, booth, name);
@@ -52,6 +52,7 @@ function ownName(hall: Tables, where?: string): void {
   if (at) throw new OtherTableError(at.kind === "booth" ? `booth ${at.what}` : at.what, where);
   const all = blamesAll(hall.name);
   if (all) throw new OtherTableError(all, where);
+  assertKindName(hall.name);
 }
 /** When a table is saved: a name from before this was asked. It stays as it is until its owner writes another. */
 export function assertNameOwn(userId: number, showId: number, booth: string): void {
@@ -91,7 +92,7 @@ const LINE_SAYS = { price: NO_PRICES, show: "Only the organizer of this show can
 /** What nobody writes at a table, whoever else is there. Also when it stays as it was: visitors do not read it (linesOff). */
 export function assertLine(userId: number, showId: number, line: string): void {
   const off = lineOff(line, personOf(userId).name, showAt(showId), userId);
-  if (off) throw new ValidationError(off === "blame" ? `Write about your own table. This speaks badly of others (${blamesAll(line)})` : LINE_SAYS[off]);
+  if (off) throw new ValidationError(off === "blame" ? `Write about your own table. This speaks badly of ${blamesAll(line) ? `others (${blamesAll(line)})` : "people"}` : LINE_SAYS[off]);
 }
 /** A line of their table at one show. `booth`: the number they have, or are about to have. `kept`: only the number is new, and whom the old line is about can change with it. */
 export function assertOwnLine(userId: number, showId: number, booth: string, line: string, kept = false): void {
@@ -115,7 +116,7 @@ const said = (hall: Hall, name: string, bio: string) => { const own = speaksOf(n
 /** Words that show at every table of theirs: at the shows that are not over. `name`: also when it stays what it was, for one from before this was asked. */
 export function assertOwnWords(userId: number, { name, words, same = "" }: { name?: string; words: string; /** Not changed, and refused all the same when visitors do not read it. */ same?: string }): void {
   if (name === undefined && !words.trim()) return;
-  const tables = getDb().prepare("SELECT s.id, s.name, s.starts_on, s.ends_on, s.timezone, s.organizer_id, sv.booth, sv.id AS own FROM show_vendors sv JOIN shows s ON s.id = sv.show_id WHERE sv.user_id = ? AND s.removed_at = ''").all(userId) as (Pick<Show, "id" | "name" | "starts_on" | "ends_on" | "timezone" | "organizer_id"> & { booth: string; own: number })[];
+  const tables = getDb().prepare("SELECT s.id, s.name, s.starts_on, s.ends_on, s.timezone, s.organizer_id, s.city, s.region, sv.booth, sv.id AS own FROM show_vendors sv JOIN shows s ON s.id = sv.show_id WHERE sv.user_id = ? AND s.removed_at = ''").all(userId) as (Pick<Show, "id" | "name" | "starts_on" | "ends_on" | "timezone" | "organizer_id" | "city" | "region"> & { booth: string; own: number })[];
   for (const t of tables) {
     if (showPhase(t) === "past") continue;
     const was = personOf(userId).name, hall = hallOf(t.id, userId, t.booth, name ?? was);

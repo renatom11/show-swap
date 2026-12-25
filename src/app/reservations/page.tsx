@@ -5,7 +5,7 @@ import { AutoRefresh } from "@/app/inbox/_components/AutoRefresh";
 import { Button, EmptyState, PageHeader, Tabs } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { RestToday } from "@/components/FirstFrom";
-import { dealCards, lotOfHolds, listForRequester, listForVendor, marketValues, myBoxes, pullAt, shopMarksOf, tradesWaitingCount, type DealCard, type BoxPull, type MarketValues, type ReservationView, countRequests, listBlocked, myOpenReports } from "@/lib/data";
+import { dealCards, lotOfHolds, listForRequester, listForVendor, marketValues, myBoxes, pullAt, shopMarksOf, tradesWaitingCount, type DealCard, type BoxPull, type MarketValues, type ReservationView, countRequests, listBlocked, myOpenReports, noneToday } from "@/lib/data";
 import { HoldsSeen } from "@/components/pocket/Seen";
 import type { PocketMine } from "@/lib/pocket/format";
 import { offlineEnabled } from "@/lib/pocket/worker";
@@ -25,7 +25,7 @@ export default async function ReservationsPage({ searchParams }: PageProps<"/res
   const asked = (await searchParams).tab;
   const user = await requireUser(asked === "requests" ? "/reservations?tab=requests" : "/reservations");
   const readAt = new Date().getTime();
-  const allMine = listForRequester(user.id);
+  const allMine = noneToday(listForRequester(user.id));
   const allRequests = listForVendor(user.id);
   // A lot is held as a whole and has its own page: one line here instead of a reservation for every card in it.
   const lotOf = lotOfHolds([...allMine, ...allRequests].map((r) => r.id));

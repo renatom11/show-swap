@@ -4,7 +4,7 @@
 // - An absence ends by itself when its time is up, when the doors close, and when the vendor does something at the table (./away-end).
 //   That is worked out when it is read, so nothing has to run for it. sweepBreaks only writes it down and tells people.
 // - Vendors see numbers. A name only of people they have an agreement with: a confirmed hold, a loop or a lot that meets at their table.
-import { LAST_ONES, aboutTime, backWords, forecast, goneWords, hasReturn, joinNames, MAX_AWAY, MAX_AWAYS_DAY, MAX_AWAY_DAY, MAX_STAND_IN, NOT_TODAY, OVERDUE_MIN, AWAY_CHOICES, isAwayChoice, isNotToday, plainTime, type AwayTap, type Due, type Forecast } from "@/lib/away";
+import { LAST_ONES, aboutTime, backWords, emptyWords, forecast, goneWords, hasReturn, joinNames, MAX_AWAY, MAX_AWAYS_DAY, MAX_AWAY_DAY, MAX_STAND_IN, NOT_TODAY, OVERDUE_MIN, AWAY_CHOICES, isAwayChoice, isNotToday, plainTime, type AwayTap, type Due, type Forecast } from "@/lib/away";
 import { getDb, kept } from "@/lib/db";
 import { isNoBooth } from "@/lib/floormap";
 import { showPhase, showToday, type Clock } from "@/lib/format";
@@ -82,6 +82,11 @@ export function breakAt(show: Dated, showVendorId: number, at: Clock = new Date(
 export function breaksFor(entries: readonly { show_id: number; starts_on: string; ends_on: string; timezone: string }[], at: Clock = new Date()): Map<number, BoothBreak> {
   const shows = new Map(entries.map((e) => [e.show_id, { id: e.show_id, starts_on: e.starts_on, ends_on: e.ends_on, timezone: e.timezone }]));
   return new Map([...shows.values()].flatMap((s) => [...breaksAt(s, at)]));
+}
+/** Holds with what is said at their table when nobody is there for the rest of the day, instead of the way to it. */
+export function noneToday<T extends Parameters<typeof breaksFor>[0][number] & { show_vendor_id: number; status: string; location: string }>(holds: readonly T[], at: Clock = new Date()): (T & { empty?: string })[] {
+  const away = breaksFor(holds.filter((h) => h.status === "pending" || h.status === "confirmed"), at);
+  return holds.map((h) => { const b = h.location === "off_site" ? undefined : away.get(h.show_vendor_id); return b && isNotToday(b) ? { ...h, empty: emptyWords(b.about) } : h; });
 }
 /** When a table is there again after this day: the doors of the next one. `minutes`: from the midnight that ends this day. Null: there is no next one. */
 function nextDay(show: Dated, day: string): { words: string; minutes: number } | null {
