@@ -37,7 +37,7 @@ export function Field({ label, hint, error, optional, htmlFor, className, childr
       {children}
       {(error || hint) && (
         <div id={`${htmlFor}-note`} className="space-y-0.5 text-sm">
-          {error && <p className="font-semibold text-danger-text">{error}</p>}
+          {error && <p data-wrong className="font-semibold text-danger-text">{error}</p>}
           {hint && <p className="text-muted">{hint}</p>}
         </div>
       )}

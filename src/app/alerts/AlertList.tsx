@@ -2,6 +2,8 @@
 
 import Link from "@/components/Link";
 import { startTransition, useEffect, useState } from "react";
+import { YesNo } from "@/components/icons";
+import { signsOf } from "@/lib/hold-words";
 import { cx } from "@/components/cx";
 import { isRead, readHolds, useNews } from "@/components/line/news";
 import { Badge, Panel, SubmitButton } from "@/components/ui";
@@ -51,8 +53,11 @@ export function AlertList({ items, unreadTotal }: { items: AlertItem[]; unreadTo
                 <span aria-hidden="true">·</span>
                 <span>{i.when}</span>
               </p>
-              <p className="font-semibold wrap-anywhere">
+              <p className="flex items-start gap-2 font-semibold">
+                <YesNo yes={signsOf(i.text)[0]?.yes} className="mt-0.5 shrink-0" />
+                <span className="min-w-0 wrap-anywhere">
                 {i.href ? <Link href={i.href} onClick={() => { if (i.stays && isNew(i)) readHolds([i.id]); }} className="outline-none after:absolute after:inset-0">{i.text}</Link> : i.text}
+                </span>
               </p>
             </li>
           ))}

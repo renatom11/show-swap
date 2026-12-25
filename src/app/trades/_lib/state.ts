@@ -1,7 +1,7 @@
 import type { BadgeTone } from "@/components/ui";
 import type { TradeView } from "@/lib/data";
 
-export interface TradeState { tone: BadgeTone; label: string; detail: string }
+export interface TradeState { tone: BadgeTone; label: string; detail: string; /** Agreed, or refused: shown as a sign too. */ yes?: boolean }
 
 /** What a trade means right now, in words, for the person looking at it. */
 export function tradeState(t: TradeView): TradeState {
@@ -12,9 +12,9 @@ export function tradeState(t: TradeView): TradeState {
         ? { tone: "reserved", label: "Waiting for an answer", detail: `${t.other_name} has your ${t.version > 1 ? "counter-offer" : "proposal"}.` }
         : { tone: "reserved", label: "Needs your answer", detail: `${t.other_name} ${t.version > 1 ? "sent back different cards" : "wants to trade"}.` };
     case "accepted":
-      return { tone: "sale", label: `Agreed: meet at ${place}`, detail: t.i_am_vendor ? `You are holding your side for ${t.other_name}.` : `${t.vendor_name} is holding their side for you.` };
+      return { tone: "sale", yes: true, label: `Agreed: meet at ${place}`, detail: t.i_am_vendor ? `You are holding your side for ${t.other_name}.` : `${t.vendor_name} is holding their side for you.` };
     case "declined":
-      return { tone: "sold", label: "Declined", detail: t.i_proposed ? `${t.other_name} said no to this one.` : "You said no to this one." };
+      return { tone: "sold", yes: false, label: "Declined", detail: t.i_proposed ? `${t.other_name} said no to this one.` : "You said no to this one." };
     case "withdrawn":
       return { tone: "neutral", label: "Withdrawn", detail: t.i_proposed ? "You took this back." : `${t.other_name} took this back.` };
     case "countered":

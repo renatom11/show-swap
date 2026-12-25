@@ -6,13 +6,14 @@ import { getCurrentUser } from "@/lib/auth";
 import { tapId } from "@/lib/tap";
 import {
   INTENTS, LOCATIONS, ValidationError, addCardsToList, bulkDeleteCards, bulkSetIntent, createCard,
-  cardIdsInCase, createList, deleteCard, getShow, listMyCards, notSold, once, openEntry, sellMine, unsell, noticesForCards, settleNotes, updateCard, whyNothingChecked, withoutValue, type CardInput, type NoValue,
+  cardIdsInCase, createList, deleteCard, getMyCard, getShow, listMyCards, notSold, once, openEntry, sellMine, unsell, noticesForCards, settleNotes, updateCard, whyNothingChecked, withoutValue, type CardInput, type NoValue,
 } from "@/lib/data";
 import type { Card } from "@/lib/types";
 import { refreshPrices } from "@/lib/pricing";
 import { addUnlessMissing } from "../_lib/missing";
 import { refreshPricesLater } from "../_lib/prices";
 import { plural } from "@/components/format";
+import { cardErrors, type CardErrors } from "./_lib/check";
 import { oneOf, toId, toIds, type ActionResult } from "./_lib/options";
 import { SIGNED_OUT, failure, str } from "./_lib/server";
 import { askedToo, holdEffect } from "@/app/my-shows/_lib/holdWords";
@@ -160,6 +161,8 @@ export async function refreshMarketValues(showId?: number): Promise<ActionResult
 
 export interface CardFormState {
   error?: string;
+  /** What is wrong, by its field. */
+  errors?: CardErrors;
   /** What was typed, sent back with an error so the form can refill itself (React clears a form after its action runs). */
   values?: Record<string, string>;
 }
@@ -205,7 +208,9 @@ export async function saveCard(cardId: number | null, _prev: CardFormState, form
   if (!user) return { error: SIGNED_OUT.message, values: typed(form) };
   let card: Card;
   try {
-    const input = readCard(form);
+    const input = readCard(form), before = cardId === null ? null : getMyCard(user.id, toId(cardId) ?? 0);
+    const errors = cardErrors({ grader: input.grader ?? "", grade: input.grade ?? "", quantity: input.quantity ?? 1 }, before && { grader: before.grader, grade: before.grade, quantity: before.quantity });
+    if (errors.grade || errors.quantity) return { error: `Not saved. Look at the ${[errors.grade && "grade", errors.quantity && "quantity"].filter(Boolean).join(" and the ")}`, errors, values: typed(form) };
     card = cardId === null ? once(user.id, await tapId(), () => createCard(user.id, input)) : updateCard(user.id, toId(cardId) ?? 0, input);
     // New details can change what the sources say the card goes for.
     refreshPricesLater([card.id], true);

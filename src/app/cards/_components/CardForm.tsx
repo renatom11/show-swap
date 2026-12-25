@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useRef, useState, type ReactNode } from "react";
+import { useActionState, useEffect, useRef, useState, type ReactNode } from "react";
 import { Button, Input, Notice, Radio, Select, SubmitButton, Textarea } from "@/components/ui";
 import type { Card } from "@/lib/types";
 import { notSoldAction, removeCard, saveCard, type CardFormState } from "../actions";
@@ -29,6 +29,8 @@ export function CardForm({ card, slab, fromCase, about, fill, fileNote }: CardFo
   const fold = useRef<HTMLDetailsElement>(null);
   // Somebody who writes the whole card in the first field gets it sorted into the others, with a tap. Never by itself.
   const [whole, setWhole] = useState<(TypedCard & { category: string }) | null>(null), form = useRef<HTMLFormElement>(null);
+  // The field that is wrong, wherever on this long form it is.
+  useEffect(() => { if (state.errors) form.current?.querySelector<HTMLElement>("[aria-invalid]")?.focus(); }, [state]);
   const readName = async (text: string) => {
     if (card || text.trim().split(/\s+/).length < 2) return setWhole(null);
     const { readWhole } = await import("@/lib/tables/whole"), r = readWhole(text, 200);
@@ -98,12 +100,12 @@ export function CardForm({ card, slab, fromCase, about, fill, fileNote }: CardFo
           <legend className="type-title px-1 text-lg">Condition</legend>
           <div className="grid grid-cols-2 gap-4">
             <Select label="Grader" name="grader" defaultValue={v.grader} options={graders.map((g) => ({ value: g, label: g || "Not graded" }))} />
-            <Input label="Grade" name="grade" defaultValue={v.grade} optional maxLength={20} placeholder="10" />
+            <Input label="Grade" name="grade" defaultValue={v.grade} optional maxLength={20} placeholder="10" error={state.errors?.grade} />
             <Input label="Cert number" name="cert_number" defaultValue={v.cert_number} optional maxLength={40} />
             <Input label="Raw condition" name="condition" {...at("condition")} defaultValue={v.condition} optional maxLength={80} placeholder="Near mint" />
           </div>
         </fieldset>
-        <Input label="Quantity" name="quantity" defaultValue={v.quantity} inputMode="numeric" maxLength={6} className="max-w-40" />
+        <Input label="Quantity" name="quantity" defaultValue={v.quantity} inputMode="numeric" maxLength={6} className={state.errors?.quantity ? "max-w-xs" : "max-w-40"} error={state.errors?.quantity} />
         <Input label="Photo link" name="image_url" type="url" defaultValue={v.image_url} optional maxLength={1000} placeholder="https://" hint="Photos on TCGplayer, eBay, Collectr, Alt, Card Ladder or Rare Candy show on the card. One on any other site becomes a link to tap. Without one we draw the card." />
     </>
   );

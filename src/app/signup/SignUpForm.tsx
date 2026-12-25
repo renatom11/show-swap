@@ -40,7 +40,8 @@ export function SignUpForm({ next, minPassword }: { next: string; minPassword: n
         required
         minLength={minPassword}
         hint={`At least ${minPassword} characters. ShowSwap sends no email, so nobody can mail you a new password. You can write down a spare key afterwards.`}
-        error={state.errors?.password}
+        // It is never sent back, so the field is empty now: said, and not left to be found out.
+        error={state.errors?.password ?? (state.values ? "Type your password again. We don’t keep what you typed" : undefined)}
       />
       <SubmitButton block size="lg" pendingLabel="Creating your account…">Create account</SubmitButton>
     </form>

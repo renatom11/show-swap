@@ -1,5 +1,6 @@
 import Link from "@/components/Link";
 import { cx } from "@/components/cx";
+import { YesNo } from "@/components/icons";
 import { plural } from "@/components/format";
 import { Badge, type BadgeTone } from "@/components/ui";
 import { AddDealCard } from "@/components/passport/AddDealCard";
@@ -127,7 +128,7 @@ export function TradeCard({ trade: t, me, values, threadLink, deals = [] }: Trad
   return (
     <article id={`trade-${t.id}`} aria-label={`${kind}, ${state.label}`} className={frame}>
       <div className={cx("px-4 py-2.5", BAND[state.tone])}>
-        <p className="type-title text-lg">{state.label}</p>
+        <p className="type-title text-lg"><YesNo yes={state.yes} className="mr-2 inline-block align-text-bottom" />{state.label}</p>
         <p className="text-sm font-semibold wrap-anywhere">
           {state.detail} <span className="font-normal">{kind}{t.show && ` at ${t.show.name}`}, {timeAgo(t.created_at)}</span>
         </p>

@@ -49,17 +49,19 @@ export function stirLinks(): void {
   for (const s of memory.people.values()) delete s.own;
 }
 
-/** An unread alert about a hold they asked for waits until they press OK or open the card: to have had it on the screen is not enough. Not once the show is over. */
+/** The answers that wait: about a hold, and a trade that was refused. */
+const ANSWER = "(substr(dedupe_key, 1, 4) = 'hold' OR substr(dedupe_key, 1, 9) = 'trade-no:')";
+/** An unread alert about a hold they asked for, or a trade they offered, waits until they press OK or open the card: to have had it on the screen is not enough. Not once the show is over. */
 export function holdWaits(n: { href: string; dedupe_key: string | null }, now: number = Date.now()): boolean {
-  if (!n.dedupe_key?.startsWith("hold")) return false;
-  const id = Number(/:show:(\d+):/.exec(n.dedupe_key)?.[1] ?? 0), show = id ? getShow(id) : getShowOnly(/^\/shows\/([^/?#]+)/.exec(n.href)?.[1] ?? "");
+  if (!/^(?:hold|trade-no:)/.test(n.dedupe_key ?? "")) return false;
+  const id = Number(/:show:(\d+):/.exec(n.dedupe_key!)?.[1] ?? 0), show = id ? getShow(id) : getShowOnly(/^\/shows\/([^/?#]+)/.exec(n.href)?.[1] ?? "");
   return show !== null && showPhase(show, new Date(now)) !== "past";
 }
 
 function own(userId: number, s: Seen, alerts: number, now: number): { holds: HoldLine[]; waits: boolean } {
   const db = getDb();
   if (s.own && s.own.n === s.n && s.own.db === db && now - s.own.at < HOUR_MS) return s.own;
-  const rows = !alerts ? [] : db.prepare("SELECT id, text, href, created_at, dedupe_key FROM notifications WHERE user_id = ? AND read_at IS NULL AND substr(dedupe_key, 1, 4) = 'hold' ORDER BY id DESC LIMIT ?")
+  const rows = !alerts ? [] : db.prepare(`SELECT id, text, href, created_at, dedupe_key FROM notifications WHERE user_id = ? AND read_at IS NULL AND ${ANSWER} ORDER BY id DESC LIMIT ?`)
     .all(userId, MOST) as { id: number; text: string; href: string; created_at: string; dedupe_key: string }[];
   const holds = rows.filter((r) => holdWaits(r, now)).map((r): HoldLine => ({ id: r.id, key: `${r.id}@${r.created_at}`, text: r.text, href: r.href }));
   const day = (ms: number) => showToday(null, new Date(now + ms));

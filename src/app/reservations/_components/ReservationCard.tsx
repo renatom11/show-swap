@@ -2,6 +2,7 @@ import Link from "@/components/Link";
 import { LocationBadge } from "@/components/badges";
 import { BoothTag } from "@/components/BoothTag";
 import { CardFace } from "@/components/CardFace";
+import { YesNo } from "@/components/icons";
 import { cx } from "@/components/cx";
 import { PlaceText } from "@/components/boxes/PlaceText";
 import { cardGradeLine, cardSetLine } from "@/components/format";
@@ -81,6 +82,7 @@ export function ReservationCard({ reservation: r, value, side, heldFor, hideCard
   return (
     <article className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-line bg-surface">
       <p className={cx("px-4 py-2.5", BAND[state.tone])}>
+        <YesNo yes={state.yes} className="mr-2 inline-block align-text-bottom" />
         <span className="type-title mr-2 text-lg">{state.label}</span>{" "}
         <span className="text-sm font-semibold wrap-break-word">{state.detail}</span>
       </p>
