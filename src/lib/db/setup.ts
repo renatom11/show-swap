@@ -38,6 +38,8 @@ export const MIGRATIONS: { table: string; column: string; ddl: string }[] = [
   { table: "show_vendors", column: "kids", ddl: "ALTER TABLE show_vendors ADD COLUMN kids TEXT NOT NULL DEFAULT ''" },
   { table: "sessions", column: "via", ddl: "ALTER TABLE sessions ADD COLUMN via TEXT NOT NULL DEFAULT ''" },
   { table: "show_vendors", column: "covers", ddl: "ALTER TABLE show_vendors ADD COLUMN covers TEXT NOT NULL DEFAULT ''" },
+  { table: "card_prices", column: "shown_from", ddl: "ALTER TABLE card_prices ADD COLUMN shown_from TEXT NOT NULL DEFAULT ''" },
+  { table: "card_prices", column: "was", ddl: "ALTER TABLE card_prices ADD COLUMN was TEXT NOT NULL DEFAULT ''" },
 ];
 
 function migrate(db: Db): void {

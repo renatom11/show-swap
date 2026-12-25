@@ -1,0 +1,35 @@
+import { describe, expect, it } from "vitest";
+import { readWishes, wishParams, wishWords, wishesIn } from "./wishes";
+
+const KINDS = ["Pokemon", "Basketball", "Football", "Baseball", "Star Wars", "Star Wars Unlimited"];
+const say = (q: string) => { const r = wishesIn(q, KINDS); return r && [r.q, ...wishWords(r.wishes)].filter(Boolean).join(" | "); };
+
+describe("wishes in what somebody typed", () => {
+  it.each([
+    ["Charizard for a child under 40 dollars", "Charizard | $40 or less | for sale here"],
+    ["charizard under 40", "charizard | $40 or less | for sale here"],
+    ["charizard $40", "charizard | $40 or less | for sale here"],
+    ["charizard 4/102 PSA 9 for $1,200", "charizard 4/102 PSA 9 | $1,200 or less | for sale here"],
+    ["pikachu 20 bucks or less", "pikachu | $20 or less | for sale here"],
+    ["pikachu between 20 and 40", "pikachu | $20 to $40 | for sale here"],
+    ["$20-$50 eevee", "eevee | $20 to $50 | for sale here"],
+    ["umbreon over $1.5k", "umbreon | $1,500 or more"],
+    ["1950s baseball", "baseball | from 1950 to 1959"],
+    ["1960s", "from 1960 to 1969"],
+    ["50’s baseball", "baseball | from 1950 to 1959"],
+    ["baseball from the fifties and sixties", "baseball | from 1950 to 1969"],
+    ["mantle 1952-1956", "mantle | from 1952 to 1956"],
+    ["football before 1980", "football | from 1979 or before"],
+    ["vintage baseball", "baseball | from 1979 or before"],
+    ["graded charizard", "charizard | graded"],
+    ["basketball and football slabs $500 and up", "Basketball or Football | graded | $500 or more"],
+    ["1980s star wars unlimited", "star wars unlimited | from 1980 to 1989"],
+  ])("%s", (typed, meant) => expect(say(typed)).toBe(meant));
+  it.each(["charizard", "charizard 4/102", "1958 topps", "ungraded pikachu", "pokemon 151", "2019-20 prizm luka", "team rocket", "star wars unlimited", "base set 2", "under"])("%s has none", (typed) => expect(say(typed)).toBeNull());
+});
+it("reads the address of the page and passes over nonsense", () => {
+  const read = (q: string) => { const p = new URLSearchParams(q); return readWishes((n) => p.get(n) ?? ""); };
+  expect(read("max=$1,200&from=1950&to=1959&graded=1")).toMatchObject({ max: 1200, from: 1950, to: 1959, graded: true, buy: false });
+  expect(read("min=500&max=40")).toMatchObject({ min: 40, max: 500 });
+  expect(Object.values(wishParams(read("min=abc&max=-3&from=12&to=99999&graded=yes"))).join("")).toBe("");
+});

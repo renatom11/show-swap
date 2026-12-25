@@ -23,7 +23,7 @@ import { WalkButton } from "@/components/walk/WalkButton";
 import { Button, EmptyState, Panel } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
 import {
-  INTENTS, LOCATIONS, VALUE_SORTS, boothsLiked, breaksAt, calledCards, copiesFound, countAway, countShowSearch, doorsNow, getRegistration, opensOn, getShowBySlug, lastLook, myOpenReports, nightLine, listShowCategories, listVendors, countLots, lotTags, meantAtShow, searchShowByTaste, searchShowPage, huntNote, sellNote, shopWindow, walkOverview, whatNow, type ValueSort,
+  INTENTS, LOCATIONS, VALUE_SORTS, boothsLiked, breaksAt, calledCards, copiesFound, countAway, countShowSearch, doorsNow, getRegistration, opensOn, getShowBySlug, lastLook, myOpenReports, nightLine, listShowCategories, listVendors, narrowSearch, countLots, lotTags, meantAtShow, searchShowByTaste, searchShowPage, huntNote, sellNote, shopWindow, walkOverview, whatNow, type ShowSearch, type ValueSort,
 } from "@/lib/data";
 import { linkPreview } from "@/app/_lib/preview";
 import { boxesFor, hallOf, pictureAlt } from "@/lib/data";
@@ -31,6 +31,7 @@ import { formatDateRange, showPhase, showToday } from "@/lib/format";
 import { properLabel } from "@/lib/search/label";
 import { standingLine, hallLine, isFull } from "@/lib/tables/hall";
 import { needsVendors } from "@/lib/tables/needs";
+import { WISH_PARAMS, hasWish, moneyWish, readWishes, wishParams, wishWords, wishesIn, type Wishes } from "@/lib/search/wishes";
 import { hoursText, shortTime } from "@/lib/hours";
 import { INTENT_LABEL, type CardLocation, type Intent } from "@/lib/types";
 import { one } from "../../_lib/form";
@@ -49,6 +50,7 @@ import { VendorList } from "./_components/VendorList";
 import { ToldLink } from "@/components/told/Told";
 import { WhatNow } from "./_components/WhatNow";
 import { InviteVendors } from "./_components/InviteVendors";
+import { NarrowForm } from "./_components/NarrowForm";
 import { SearchMap } from "./map/SearchMap";
 
 type Props = {
@@ -104,20 +106,22 @@ export default async function ShowPage({ params, searchParams }: Props) {
   // Filters come from the URL; anything unknown is ignored.
   const categories = listShowCategories(show.id);
   const q = one(sp.q).trim().slice(0, 100);
-  const category = categories.find((c) => c.category.toLowerCase() === one(sp.category).trim().toLowerCase())?.category ?? "";
+  const asked = one(sp.category).toLowerCase().split(",").map((c) => c.trim());
+  const kinds = categories.map((c) => c.category).filter((c) => asked.includes(c.toLowerCase()));
   const intent = (INTENTS as readonly string[]).includes(one(sp.intent)) ? (one(sp.intent) as Intent) : undefined;
   const location = (LOCATIONS as readonly string[]).includes(one(sp.location)) ? (one(sp.location) as CardLocation) : undefined;
   const sort = (VALUE_SORTS as readonly string[]).includes(one(sp.sort)) ? (one(sp.sort) as ValueSort) : undefined;
   /** "Only what I typed", after something else was shown for it. */
   const literal = q !== "" && one(sp.exact) === "1";
-  const typed = { q, category, intent, location };
+  const typed: ShowSearch = { q, category: kinds.length === 1 ? kinds[0] : "", intent, location };
+  const chosen: Wishes = { ...readWishes((name) => one(sp[name])), kinds: kinds.length > 1 ? kinds : undefined };
   // What they said in the warm-up, for "your kind of cards first". Only an order: every card stays.
   const taste = phase === "past" ? [] : await tasteFor(user?.id ?? null);
   const likes = taste.some((a) => a.liked);
   const byTaste = likes && one(sp.sort) === "taste";
-  let filters = typed;
+  let narrow = narrowSearch(show.id, typed, chosen), filters = narrow.filters;
   const load = (offset: number) => (byTaste ? searchShowByTaste(taste, show.id, { ...filters, limit: PAGE_SIZE, offset }) : searchShowPage(show.id, { ...filters, limit: PAGE_SIZE, offset }, sort));
-  const filtered = Boolean(category || intent || location);
+  let filtered = Boolean(kinds.length || intent || location) || hasWish(chosen);
   // The list of cards on its own: searched, filtered, sorted, or all of them.
   const searching = Boolean(q) || filtered || Boolean(sort) || byTaste || one(sp.all) === "1" || (Number.parseInt(one(sp.page), 10) || 1) > 1;
 
@@ -126,16 +130,22 @@ export default async function ShowPage({ params, searchParams }: Props) {
   // Until tables have set up there is not enough out for a shop window.
   const few = !searching && phase !== "past" ? shopWindow(show.id, showToday(show.timezone), FIRST_CARDS) : null;
   let found = few?.entries.length === FIRST_CARDS ? { ...few, total: countShowSearch(show.id) } : load((wanted - 1) * PAGE_SIZE);
-  // Exact answers always win. Only a search that finds nothing is read again for a slip of the thumb.
-  const meant = q && !literal && found.total === 0 ? meantAtShow(show.id, q) : null;
-  if (meant?.found) {
-    filters = { ...typed, q: meant.q };
+  // Exact answers always win. Only a search that finds nothing is read again: first for "under 40 dollars" and the like, then for a slip of the thumb.
+  const wish = q && !literal && (found.total === 0 || q.includes("$")) ? wishesIn(q, categories.map((c) => c.category)) : null;
+  /** The words to look for, without the wishes among them. */
+  const words = wish ? wish.q : q;
+  const wishes: Wishes = wish ? { ...chosen, ...wish.wishes, kinds: wish.wishes.kinds ?? chosen.kinds } : chosen;
+  const meant = words && !literal && found.total === 0 && (!wish || countShowSearch(show.id, { q: words }) === 0) ? meantAtShow(show.id, words) : null;
+  if (meant?.found || wish) {
+    narrow = narrowSearch(show.id, { ...typed, q: meant?.found ? meant.q : words }, wishes);
+    filters = narrow.filters;
+    filtered ||= wish !== null;
     found = load((wanted - 1) * PAGE_SIZE);
   }
   // Boxes with that set on a divider, whose cards nobody lists.
-  const digs = q && phase !== "past" ? boxesFor(show.id, meant?.q ?? q) : [];
+  const digs = words && phase !== "past" ? boxesFor(show.id, meant?.q ?? words) : [];
   /** What the page is about: as typed, or what is shown instead. */
-  const about = meant ? properLabel(meant.q) : q;
+  const about = meant ? properLabel(meant.q) : words;
   const total = found.total;
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const page = Math.min(pages, wanted);
@@ -177,16 +187,20 @@ export default async function ShowPage({ params, searchParams }: Props) {
   const walkTo = next?.has.stops ?? [];
   const first = walkTo.length ? walkTo : likes && !searching ? boothsLiked(taste, show.id) : [];
 
-  const href = (patch: Partial<Record<"q" | "category" | "intent" | "location" | "sort" | "page" | "exact", string>>) => {
-    const next = { q, category, intent: intent ?? "", location: location ?? "", sort: byTaste ? "taste" : sort ?? "", page: "", exact: literal ? "1" : "", ...patch };
+  const href = (patch: Partial<Record<"q" | "category" | "intent" | "location" | "sort" | "page" | "exact" | (typeof WISH_PARAMS)[number], string>>) => {
+    // Read out of the words once, a wish is a filter like the others, which can be changed and taken off.
+    const literally = patch.exact !== undefined, w = literally ? chosen : wishes;
+    const next = { q: literally ? q : words, category: (w.kinds ?? kinds).join(","), intent: intent ?? "", location: location ?? "", ...wishParams(w), sort: byTaste ? "taste" : sort ?? "", page: "", exact: literal ? "1" : "", ...patch };
     const qs = new URLSearchParams(Object.entries(next).filter(([, v]) => v));
     // The first page of everything, in the ordinary order, is still the list.
     return qs.size ? `${base}?${qs}` : `${base}?all=1`;
   };
   const here = href({});
+  /** A second kind joins the first, and a tap on one that is on takes it off. */
+  const on = wishes.kinds ?? kinds;
   const categoryChips: Chip[] = [
     { key: "", label: "All", href: href({ category: "" }) },
-    ...categories.map((c) => ({ key: c.category, label: c.category, count: c.count, href: href({ category: c.category }) })),
+    ...categories.map(({ category: c, count }) => ({ key: c, label: c, count, href: href({ category: (on.includes(c) ? on.filter((k) => k !== c) : [...on, c]).join(",") }) })),
   ];
   const intentChips: Chip[] = [
     { key: "", label: "Any", href: href({ intent: "" }) },
@@ -211,32 +225,41 @@ export default async function ShowPage({ params, searchParams }: Props) {
     past: { ask: "Was this card at the show?", vendors: "Who was there", cards: "What was there", lede: "This show is over. The cases are kept as they were." },
   }[phase];
   const hiddenParams: Record<string, string> = {};
-  if (category) hiddenParams.category = category;
+  if (kinds.length) hiddenParams.category = kinds.join(",");
   if (intent) hiddenParams.intent = intent;
   if (location) hiddenParams.location = location;
   if (sort || byTaste) hiddenParams.sort = byTaste ? "taste" : sort!;
+  Object.assign(hiddenParams, Object.fromEntries(Object.entries(wishParams(chosen)).filter(([, v]) => v)));
+  const narrowed = wishWords({ ...wishes, kinds: undefined });
 
   // What is on, for the closed control on a phone.
-  const on = [category, intent && INTENT_LABEL[intent], location && LOCATION_SHORT[location], byTaste ? "Cards you may like first" : sort && `Market value: ${sort === "high" ? "high to low" : "low to high"}`].filter(Boolean).join(", ");
+  const isOn = [on.join(", "), ...narrowed, intent && INTENT_LABEL[intent], location && LOCATION_SHORT[location], byTaste ? "Cards you may like first" : sort && `Market value: ${sort === "high" ? "high to low" : "low to high"}`].filter(Boolean).join(", ");
   const chipRows = (
     <>
-      {categories.length > 1 && <ChipRow label="Category" chips={categoryChips} current={category} />}
+      {categories.length > 1 && <ChipRow label="Category" chips={categoryChips} current={on.length ? on : ""} />}
       <ChipRow label="Buy or trade" chips={intentChips} current={intent ?? ""} />
       <ChipRow label="Where" chips={locationChips} current={location ?? ""} />
       <ChipRow label="Sort" chips={sortChips} current={byTaste ? "taste" : sort ?? ""} />
       {byTaste && <p className="text-sm text-muted">Cards like the ones you said yes to come first. Every other card is still here, after them. <Link href="/taste" className="font-bold underline underline-offset-4">What this goes by</Link></p>}
     </>
   );
+  const narrowForm = <NarrowForm action={base} w={wishes} hidden={Object.fromEntries(new URLSearchParams(href(Object.fromEntries(WISH_PARAMS.map((p) => [p, ""]))).split("?")[1]))} />;
   const filterBar = (
     <>
       <details className="group rounded-xl border border-line-strong bg-surface md:hidden">
-        <summary className="flex min-h-12 list-none items-center justify-between gap-3 px-4 [&::-webkit-details-marker]:hidden">
-          <span className="min-w-0"><b>Filter and sort</b>{on && <span className="text-sm text-muted">: {on}</span>}</span>
+        <summary className="flex min-h-12 list-none items-center justify-between gap-3 px-4 py-2 [&::-webkit-details-marker]:hidden">
+          <span className="min-w-0"><b>Filter and sort</b>{isOn && <span className="text-sm text-muted">: {isOn}</span>}</span>
           <span aria-hidden="true" className="text-xl leading-none group-open:rotate-180">⌄</span>
         </summary>
-        <div className="space-y-2 border-t border-line px-4 pt-3 pb-3">{chipRows}</div>
+        <div className="space-y-2 border-t border-line px-4 pt-3 pb-3">{chipRows}{narrowForm}</div>
       </details>
-      <div className="hidden space-y-3 md:block">{chipRows}</div>
+      <div className="hidden space-y-3 md:block">
+        {chipRows}
+        <details open={narrowed.length > 0}>
+          <summary className="w-fit cursor-pointer py-2 text-sm font-bold underline underline-offset-4">Value, year, graded only</summary>
+          {narrowForm}
+        </details>
+      </div>
     </>
   );
   const grid = (
@@ -286,7 +309,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
   return (
     <>
       {/* Opened from a vendor's phone, the question was counted there. */}
-      {phase !== "past" && <AskBeacon showId={show.id} q={one(sp.asked) ? "" : q} literal={literal} />}
+      {phase !== "past" && <AskBeacon showId={show.id} q={one(sp.asked) ? "" : words} literal={literal} />}
       <section className="felt">
         <div className="page-x py-6 md:py-10">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -341,22 +364,34 @@ export default async function ShowPage({ params, searchParams }: Props) {
           <section aria-labelledby="results-title" id="cards-title">
             <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
               <h2 id="results-title" className="type-title text-xl md:text-2xl">
-                {total === 0 ? "No cards match" : q ? <>{plural(total, "card")} for “{about}”</> : plural(total, "card")}
+                {total === 0 ? "No cards match" : about ? <>{plural(total, "card")} for “{about}”</> : plural(total, "card")}
               </h2>
               <Link href={base} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">
                 {q || filtered ? `Clear ${q && filtered ? "search and filters" : q ? "search" : "filters"}` : `Back to ${phase === "live" ? "the show" : show.name}`}
               </Link>
             </div>
-            {meant?.found && <Instead q={q} meant={meant.q} back={href({ exact: "1" })} className="-mt-2 mb-3" />}
+            {wish ? (
+              <p className="-mt-2 mb-3 flex flex-wrap items-center gap-x-3 leading-snug" data-wishes>
+                <span className="min-w-0 wrap-anywhere">Showing <b>{[about, ...wishWords(wishes)].filter(Boolean).join(", ")}</b>.</span>
+                <Link href={href({ exact: "1" })} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">Only “{q}”</Link>
+              </p>
+            ) : meant?.found && <Instead q={q} meant={meant.q} back={href({ exact: "1" })} className="-mt-2 mb-3" />}
             {total === 0 && <DigFound found={digs} base={base} none={about} live={phase === "live"} className="mb-4 max-w-2xl" />}
             {(total > FEW_CARDS || filtered || sort || byTaste) && filterBar}
+            {(moneyWish(wishes) || narrow.noYear > 0) && (
+              <p className="mt-3 max-w-2xl text-sm text-muted" data-narrowed>
+                {moneyWish(wishes) && "The figure comes from a price site or the vendor’s own file. The vendor names the price, and it can be more or less. "}
+                {narrow.noValue > 0 && <b className="text-ink">{plural(narrow.noValue, "more card")} {narrow.noValue === 1 ? "has" : "have"} no market value yet. </b>}
+                {narrow.noYear > 0 && <b className="text-ink">{plural(narrow.noYear, "more card")} {narrow.noYear === 1 ? "has" : "have"} no year on the list.</b>}
+              </p>
+            )}
             <div className="mt-5">
               {total === 0 ? (
                 <EmptyState
-                  title={q && digs.length ? "Or be told if a table lists it" : q ? `Nobody has listed “${about}” at this show` : "No cards match these filters"}
+                  title={narrowed.length ? "Nothing listed here fits all of that" : q && digs.length ? "Or be told if a table lists it" : q ? `Nobody has listed “${about}” at this show` : "No cards match these filters"}
                   action={
                     <>
-                      {filtered && q && <Button href={href({ category: "", intent: "", location: "" })}>Search without filters</Button>}
+                      {filtered && words && <Button href={href({ category: "", intent: "", location: "", min: "", max: "", from: "", to: "", graded: "", buy: "" })}>Search “{about}” without filters</Button>}
                       {q && !filtered && phase !== "past" && <TellMe q={meant?.q ?? q} user={user} showId={show.id} here={here} />}
                       {q && <Button href={`/search?q=${encodeURIComponent(meant?.q ?? q)}`} variant="secondary">Search other shows</Button>}
                       <Button href={base} variant="secondary">See every vendor</Button>
@@ -364,7 +399,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
                   }
                 >
                   {meant && !filtered && <>You typed “{q}”. </>}
-                  {q
+                  {q && !narrowed.length
                     ? `${hallLine(hall!, phase)} Or try fewer words, just the name.`
                     : "Take a filter off to see more cards."}
                 </EmptyState>
@@ -374,7 +409,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
                   {q && !filtered && !sort && !byTaste && phase !== "past" && page === 1 && (entries[0].status === "sold" || entries[0].status === "traded") && (
                     <Panel className="mb-5 flex flex-wrap items-center justify-between gap-3">
                       <p className="font-bold">{total === 1 ? "This one is gone." : "These are all gone."}</p>
-                      <TellMe q={filters.q} user={user} showId={show.id} here={here} />
+                      <TellMe q={filters.q ?? ""} user={user} showId={show.id} here={here} />
                     </Panel>
                   )}
                   {q && phase === "live" && page === 1 && <CopiesLine count={copiesFound(entries, user?.id ?? null)} slug={show.slug} className="mb-4 max-w-xl" />}

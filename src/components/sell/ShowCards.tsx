@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { CardFace } from "@/components/CardFace";
 import { cardGradeLine, cardSetLine, formatPrice, plural } from "@/components/format";
 import { Button } from "@/components/ui";
-import { PRICE_SOURCE_LABEL } from "@/lib/pricing/types";
+import { saidBy } from "@/lib/pricing/types";
 import { ON_TOP, type SellCard } from "@/lib/sell/plan";
 
 export interface ShowCardsProps {
@@ -42,7 +42,7 @@ export function ShowCards({ vendor, cards, onClose, onSold, onNothing }: ShowCar
                   {c.face && cardSetLine(c.face) && <p className="mt-1 text-lg leading-snug wrap-anywhere">{cardSetLine(c.face)}</p>}
                   {c.face && cardGradeLine(c.face) && <p className="type-number mt-1 text-xl">{cardGradeLine(c.face)}</p>}
                   {c.face && (c.value
-                    ? <p className="mt-1.5 text-lg leading-snug"><b className="type-number text-2xl">{formatPrice(c.value.cents)}</b> market value, {PRICE_SOURCE_LABEL[c.value.source]}</p>
+                    ? <p className="mt-1.5 text-lg leading-snug"><b className="type-number text-2xl">{formatPrice(c.value.cents)}</b> market value, from {saidBy(c.value)}</p>
                     : <p className="mt-1.5 text-muted">No market value yet</p>)}
                 </div>
               </li>

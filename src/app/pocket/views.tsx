@@ -314,7 +314,7 @@ export function CardView(props: ViewProps & { id: number }) {
             <p className="mt-2 text-lg text-muted wrap-anywhere">{cardSetLine(card)}</p>
             {cardGradeLine(card) && <p className="text-lg font-bold">{cardGradeLine(card)}</p>}
             <MarketValue value={card.value} layout="block" className="mt-4" />
-            {day && <p className="mt-1 text-sm text-muted">As of {day.month} {day.day}, {day.year}. The price is the vendor’s to name, in person.</p>}
+            {day && <p className="mt-1 text-sm text-muted">{card.value!.source !== "import" && `As of ${day.month} ${day.day}, ${day.year}. `}The price is the vendor’s to name, in person.</p>}
           </div>
           {!gone && (
             <p className="flex flex-wrap items-center gap-x-4 gap-y-2 text-lg"><LocationBadge location={card.location} className="text-base!" /><IntentBadge intent={card.intent} /></p>

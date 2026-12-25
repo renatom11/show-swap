@@ -264,17 +264,20 @@ export interface ShowSearch {
   status?: ShowCardStatus;
   /** The vendor's user id. */
   vendorId?: number;
+  /** Only these show cards (./narrow.ts). */
+  among?: ReadonlySet<number>;
   limit?: number;  // default 60, max 500
   offset?: number;
 }
 
 /** Every match at a show, in the order pages list them: from the lists kept of its cases (./sheets). */
-function matches(showId: number, f: ShowSearch): readonly Listed[] {
+export function listedFor(showId: number, f: ShowSearch): readonly Listed[] {
   const tests: ((l: Listed) => boolean)[] = [];
   if (f.category) { const c = f.category.trim(); tests.push((l) => sameNocase(l.category, c)); }
   if (f.intent) { const any = intentsFor(assertOneOf(f.intent, INTENTS, "intent")); tests.push((l) => any.includes(l.intent)); }
   if (f.location) { const at = assertOneOf(f.location, LOCATIONS, "location"); tests.push((l) => l.location === at); }
   if (f.status) { const as = assertOneOf(f.status, SHOW_CARD_STATUSES, "status"); tests.push((l) => l.status === as); }
+  if (f.among) { const these = f.among; tests.push((l) => these.has(l.id)); }
   if (f.vendorId !== undefined) tests.push((l) => l.owner_id === f.vendorId);
   const needles = searchNeedles(f.q);
   if (needles) {
@@ -319,7 +322,7 @@ export function getCaseEntries(showCardIds: readonly number[]): CaseEntry[] {
 /** "Is this card at the show?" Every match with its vendor and booth. With no filters it lists the whole show. */
 export function searchShow(showId: number, filters: ShowSearch = {}): CaseEntry[] {
   const from = clampOffset(filters.offset);
-  return getCaseEntries(matches(showId, filters).slice(from, from + clampLimit(filters.limit, 60)).map((l) => l.id));
+  return getCaseEntries(listedFor(showId, filters).slice(from, from + clampLimit(filters.limit, 60)).map((l) => l.id));
 }
 
 /**
@@ -327,18 +330,18 @@ export function searchShow(showId: number, filters: ShowSearch = {}): CaseEntry[
  * whole show: sorting by market value reads these, orders them, then loads only the page it needs.
  */
 export function searchShowIds(showId: number, filters: ShowSearch = {}): { show_card_id: number; card_id: number }[] {
-  return matches(showId, filters).map((l) => ({ show_card_id: l.id, card_id: l.card_id }));
+  return listedFor(showId, filters).map((l) => ({ show_card_id: l.id, card_id: l.card_id }));
 }
 
 /** Total matches for the same filters (ignores limit/offset), for pagination. */
 export function countShowSearch(showId: number, filters: ShowSearch = {}): number {
-  return matches(showId, filters).length;
+  return listedFor(showId, filters).length;
 }
 
 /** For the floor map: per vendor registration, the matches for the same filters that are at their booth and not gone. */
 export function countBoothMatches(showId: number, filters: ShowSearch = {}): { show_vendor_id: number; booth: string; count: number }[] {
   const counts = new Map<number, number>();
-  for (const l of matches(showId, filters)) if (isAtTable(l)) counts.set(l.show_vendor_id, (counts.get(l.show_vendor_id) ?? 0) + 1);
+  for (const l of listedFor(showId, filters)) if (isAtTable(l)) counts.set(l.show_vendor_id, (counts.get(l.show_vendor_id) ?? 0) + 1);
   return openCases(showId).flatMap((c) => (counts.has(c.id) ? [{ show_vendor_id: c.id, booth: c.booth, count: counts.get(c.id)! }] : []));
 }
 

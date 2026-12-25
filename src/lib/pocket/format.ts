@@ -10,7 +10,7 @@
 // per phone. Raise POCKET_VERSION when the shape of any part changes: older copies are then sent whole again.
 import type { Carried } from "@/lib/along/words";
 import type { DigTable, WalkDig } from "@/lib/dig/boxes";
-import type { PriceSource } from "@/lib/pricing/types";
+import { notFor, type PriceSource } from "@/lib/pricing/types";
 import type { FloorMap, LandmarkKind } from "@/lib/floormap";
 import type { Card, CardLocation, Intent, Show, ShowCardStatus } from "@/lib/types";
 
@@ -30,7 +30,7 @@ export interface PocketUpdate { token: string; parts: Parts }
 export type PocketShowInfo = Pick<Show, "slug" | "name" | "venue" | "city" | "region" | "starts_on" | "ends_on" | "timezone">;
 export interface PocketVendor { id: number; name: string; booth: string; /** There is more at the table than the case lists. */ partial?: number }
 /** `day` is when the source gave the figure, YYYY-MM-DD. */
-export interface PocketValue { cents: number; source: PriceSource; day: string }
+export interface PocketValue { cents: number; source: PriceSource; day: string; not_for?: string }
 
 /** The card fields that are public at a show and that a search or a result needs. */
 export type PocketCardText = Pick<
@@ -199,7 +199,7 @@ export function unpack(parts: Parts): PocketShow {
           name: c.name[i], card_number: c.num[i], cert_number: c.cert[i], year: c.year[i] || null,
           set_name: text(c.set, i), category: text(c.cat, i), variant: text(c.var, i), condition: text(c.cond, i), grader: text(c.by, i), grade: text(c.gr, i),
           ...readLive(live[b][i]),
-          value: cents[i] ? { cents: cents[i], source: SOURCE[Number(source[i])], day: new Date(day[i] * DAY_MS).toISOString().slice(0, 10) } : null,
+          value: cents[i] ? { cents: cents[i], source: SOURCE[Number(source[i])], day: new Date(day[i] * DAY_MS).toISOString().slice(0, 10), not_for: notFor(SOURCE[Number(source[i])], { condition: text(c.cond, i), grader: text(c.by, i), grade: text(c.gr, i) }) } : null,
         });
       }
     }

@@ -34,7 +34,7 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   // Look the cards up on the price sources once the vendor has their answer.
-  refreshPricesLater(saved.cardIds);
+  refreshPricesLater(saved.cardIds, true);
 
   const missing = [...noticesForCards(req.user.id, saved.cardIds).values()];
   sawMissing(req.user.id, missing.map((n) => n.id));

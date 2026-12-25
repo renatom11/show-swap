@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import Database from "better-sqlite3";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { saveImport, updateCard } from "@/lib/data";
+import { addCardsToCase, caseValues, createShow, marketValues, registerForShow, saveImport, updateCard } from "@/lib/data";
 import { freshDb, imported, makeUser } from "@/lib/data/testkit";
 import { getDb, resetDb } from "@/lib/db";
 import type { ImportedCard } from "@/lib/importers/types";
@@ -92,6 +92,54 @@ describe("getQuotes", () => {
     const ids = Array.from({ length: 40_000 }, (_, i) => i + 1);
     expect(Object.keys(getQuotes(ids))).toHaveLength(40_000);
   });
+});
+
+describe("a figure does not change under somebody who looks at it", () => {
+  const at = (iso: string) => vi.setSystemTime(new Date(iso));
+  it("the vendor's own figure stays until the night after somebody looked, and says when that ends", async () => {
+    fakeNetwork();
+    const id = add({ ...SNORLAX, market_cents: 18000 });
+    await refreshPrices([id], { later: true });
+    expect(getQuotes([id])[id]).toMatchObject([{ source: "import", cents: 18000, until: Date.parse("2026-12-24T09:00:00Z") }]);
+    at("2026-12-24T08:59:00Z");
+    expect(marketValues([id])[id]).toMatchObject({ source: "import", cents: 18000 });
+    at("2026-12-24T09:00:00Z");
+    expect(getQuotes([id])[id]).toMatchObject([{ source: "tcgplayer", cents: 6210 }, { source: "import" }]);
+  });
+  it("a newer figure of the same source waits too, and a card without any gets its first at once", async () => {
+    fakeNetwork();
+    const id = add(SNORLAX);
+    await refreshPrices([id], { later: true });
+    expect(getQuotes([id])[id]).toMatchObject([{ cents: 6210 }]);
+    getDb().prepare("UPDATE card_prices SET cents = 5000").run();
+    at("2026-12-24T15:00:00Z");
+    await refreshPrices([id], { later: true });
+    expect(getQuotes([id])[id]).toMatchObject([{ cents: 5000, fetched_at: "2026-12-23T12:00:00.000Z" }]);
+    // A copy somebody puts in on that day says the same as the one that is there.
+    const twin = add(SNORLAX, "generic", makeUser("Other"));
+    await refreshPrices([twin], { later: true });
+    expect(getQuotes([twin])[twin]).toMatchObject([{ cents: 5000 }]);
+    at("2026-12-25T09:00:00Z");
+    expect(getQuotes([id, twin])).toMatchObject({ [id]: [{ cents: 6210 }], [twin]: [{ cents: 6210 }] });
+  });
+  it("kept values of a whole case turn with the night as well", async () => {
+    fakeNetwork();
+    const id = add({ ...SNORLAX, market_cents: 18000 }), show = createShow(vendor.id, { name: "Expo", starts_on: "2026-12-26" });
+    const reg = registerForShow(vendor.id, show.id, "A1").id;
+    addCardsToCase(vendor.id, show.id, [id]);
+    await refreshPrices([id], { later: true });
+    expect(caseValues(reg, [{ card_id: id }])[id]).toMatchObject({ cents: 18000 });
+    at("2026-12-24T09:00:01Z");
+    expect(caseValues(reg, [{ card_id: id }])[id]).toMatchObject({ cents: 6210 });
+  });
+});
+it("says of a played raw card that the figure is not for its condition, and of no other", async () => {
+  fakeNetwork();
+  const [nm, hp, slab, own] = [add(SNORLAX), add({ ...SNORLAX, condition: "HP" }), add({ ...CADE, market_cents: 100 }), add({ name: "Zubat", condition: "HP", market_cents: 11000 })];
+  await refreshPrices([nm, hp]);
+  const v = marketValues([nm, hp, slab, own]);
+  expect(v[hp]).toEqual({ cents: 6210, source: "tcgplayer", not_for: "HP" });
+  expect([nm, slab, own].map((id) => "not_for" in v[id]!)).toEqual([false, false, false]);
 });
 
 describe("refreshPrices", () => {

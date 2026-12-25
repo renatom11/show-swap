@@ -86,6 +86,8 @@ CREATE TABLE IF NOT EXISTS card_prices (
   basis      TEXT NOT NULL,                  -- how the figure was worked out, shown to people
   url        TEXT NOT NULL DEFAULT '',       -- where a person can check it
   fetched_at TEXT NOT NULL,
+  shown_from TEXT NOT NULL DEFAULT '',       -- '' = at once. Until then pages go on showing "was", so a figure does not change under somebody who looks at it
+  was        TEXT NOT NULL DEFAULT '',       -- the figure before this one, as JSON; '' = none
   PRIMARY KEY (card_id, source)
 );
 -- The last time each source was asked about a card, so a miss or an outage is not asked again on every page view.

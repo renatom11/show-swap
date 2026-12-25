@@ -190,7 +190,7 @@ export async function saveCard(cardId: number | null, _prev: CardFormState, form
     const input = readCard(form);
     card = cardId === null ? createCard(user.id, input) : updateCard(user.id, toId(cardId) ?? 0, input);
     // New details can change what the sources say the card goes for.
-    refreshPricesLater([card.id]);
+    refreshPricesLater([card.id], true);
   } catch (e) {
     return { error: failure(e).message, values: typed(form) };
   }
