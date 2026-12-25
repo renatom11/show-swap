@@ -40,6 +40,14 @@ export class OtherTableError extends ValidationError {
     this.name = "OtherTableError";
   }
 }
+/** A name that belongs to the organizer of a show, or to the site itself (posesAs in ./old-names.ts). */
+export class PosingError extends OtherTableError {
+  constructor(message: string) {
+    super("");
+    this.message = message;
+    this.name = "PosingError";
+  }
+}
 /** The organizer took a table with this name or number off their show (./stops). */
 export class ClosedHereError extends ValidationError {
   constructor(readonly what: "name" | "booth", message: string, /** The show. */ readonly at: number) {

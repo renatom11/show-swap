@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 import { senderTag } from "@/components/sender";
+import { NotWho } from "@/components/NotWho";
+import { notWho } from "@/lib/look-alike";
 import { ActionForm } from "@/app/cards/_components/ActionForm";
 import { BlockPerson } from "@/components/Report";
 import { SubmitButton } from "@/components/ui";
@@ -12,10 +14,12 @@ const LINK = "flex min-h-11 w-fit cursor-pointer items-center underline underlin
 
 /** Several requests of one person, to answer one by one (`children`) or all at once. */
 export function FromOne({ requests, children }: { requests: readonly ReservationView[]; children: ReactNode }) {
-  const { requester_id, requester_name: name, requester_booth } = requests[0], n = requests.length;
+  const { requester_id, requester_name: name, requester_booth } = requests[0], n = requests.length, not = n > FEW && !requests[0].requester_runs && notWho(name, requester_booth, requests[0].show_name);
   return (
     <section className="rounded-xl border-2 border-line-strong p-3 md:p-4">
       <h3 className="type-title text-lg wrap-anywhere">{name} ({senderTag(requester_booth)}) asks for {n} cards</h3>
+      {/* The cards say it themselves while they are open. */}
+      {not && <NotWho text={not} className="mt-1 w-fit" />}
       <details open={n <= FEW}>
         <summary className={`${LINK} font-bold`}>Answer one by one</summary>
         <div className="pt-1 pb-2">{children}</div>

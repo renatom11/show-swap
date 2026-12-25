@@ -65,7 +65,9 @@ describe("the name of a show", () => {
   });
   it("with \"cancelled\" or the like the name of a show that has tables is refused on any day and in any city, and nothing gets around it; an empty show stops nobody", () => {
     const far = { starts_on: "2031-08-01", ends_on: "2031-08-01" }, names = ["Motor City Card Show — CANCELLED, do not come", "Motor City Card Show moved", "New date: motor-city cardshow", "Mot0r City Card Show c4nceled", "Motor City Card Show: all vendors are scammers"];
-    for (const name of names) expect(list(casey, name, far).name, name).toBe(name);
+    // The last one speaks badly of everybody, which no show may (judge 5, A7).
+    for (const name of names.slice(0, -1)) expect(list(casey, name, far).name, name).toBe(name);
+    expect(() => list(casey, names.at(-1)!, far)).toThrow("This speaks badly of others (All vendors)");
     getDb().prepare("UPDATE shows SET removed_at = 'x' WHERE organizer_id = ?").run(casey.id);
     vendor("One", "A2");
     for (const name of names) for (const at of [far, {}, { ...far, city: "Toledo" }]) {

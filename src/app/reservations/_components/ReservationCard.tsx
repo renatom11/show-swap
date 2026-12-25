@@ -6,6 +6,8 @@ import { cx } from "@/components/cx";
 import { PlaceText } from "@/components/boxes/PlaceText";
 import { cardGradeLine, cardSetLine } from "@/components/format";
 import { senderTag } from "@/components/sender";
+import { NotWho } from "@/components/NotWho";
+import { notWho } from "@/lib/look-alike";
 import { MarketValue, type MarketValueData } from "@/components/MarketValue";
 import type { BadgeTone } from "@/components/ui";
 import { AddDealCard } from "@/components/passport/AddDealCard";
@@ -65,7 +67,7 @@ export interface ReservationCardProps {
 /** One reservation: a colored band with its state, what it is about, and what you can do next. */
 export function ReservationCard({ reservation: r, value, side, heldFor, hideCard, sku, place, deals = [] }: ReservationCardProps) {
   const state = reservationState(r, side);
-  const open = isOpen(r);
+  const open = isOpen(r), not = side === "vendor" && !r.requester_runs && notWho(r.requester_name, r.requester_booth, r.show_name);
   const other = side === "vendor" ? r.requester_name : r.vendor_name;
   // Which of a dozen lines of this card it is: what the vendor reads on the card itself, and where to reach for it.
   const own = side === "vendor" ? [sku, r.at_table ? `Table ${r.at_table}` : tablesOf(r.booth).length > 0 && "Table not said"].filter(Boolean).join(" · ") : "";
@@ -101,7 +103,7 @@ export function ReservationCard({ reservation: r, value, side, heldFor, hideCard
         )}
         {(side === "vendor" || r.eta || r.note) && (
           <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
-            {side === "vendor" && <><dt className="text-muted">Who</dt><dd className="wrap-anywhere"><b>{r.requester_name}</b>, {senderTag(r.requester_booth)}</dd></>}
+            {side === "vendor" && <><dt className="text-muted">Who</dt><dd className="wrap-anywhere"><b>{r.requester_name}</b>, {senderTag(r.requester_booth)}</dd>{not && <dd className="col-span-full"><NotWho text={not} /></dd>}</>}
             {r.eta && <><dt className="text-muted">Coming</dt><dd className="font-bold wrap-anywhere">{r.eta}</dd></>}
             {r.note && <><dt className="text-muted">Note</dt><dd className="whitespace-pre-line wrap-anywhere">{r.note}</dd></>}
           </dl>

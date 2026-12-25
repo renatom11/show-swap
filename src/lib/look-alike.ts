@@ -3,7 +3,7 @@
 //
 // WHEN IT IS ONLY POSSIBLE, THE ANSWER IS NO. "Topps 52", a card number like A12, "next to A14", a vendor called like a set of cards: a vendor
 // who is refused by mistake is worse than a line that has to be reported.
-import { boothIndex, matchBooths } from "@/lib/floormap";
+import { boothIndex, isNoBooth, matchBooths } from "@/lib/floormap";
 
 /** Letters of other alphabets, and figures and signs that stand in for a letter. */
 const LOOKS: Record<string, string> = Object.fromEntries(
@@ -69,6 +69,11 @@ export function saysOver(name: string, other: string): boolean {
   for (const [from, to] of spans(words.map(bare), showWords(other).map((w) => w.replace(/(?<=..)s$/, "")))) left.fill("\u0000", from, to);
   return ENDED.some((p) => spans(left, p).length > 0);
 }
+/** The first letters of the other show's name and its town, with "cancelled" or the like: "MCCS Novi is cancelled". The letters alone are half of all shows'. */
+export function saysOverShort(name: string, other: { name: string; city: string }): boolean {
+  const words = wordsOf(name).map(look), short = look(wordsOf(other.name).filter((w) => !SMALL.has(w)).map((w) => w[0]).join("")), town = wordsOf(other.city).map(look);
+  return short.length >= 3 && town.length > 0 && words.includes(short) && spans(words, town).length > 0 && ENDED.some((p) => spans(words, p).length > 0);
+}
 /** Two shows with one name, whichever has more words around it. */
 export const oneShowName = (a: string, b: string): boolean => sameShowName(a, b) || sameShowName(b, a);
 export interface Place { city: string; region: string }
@@ -94,6 +99,8 @@ export function vendorKey(name: string): string {
   const all = vendorWords(name).filter((w, i) => i > 0 || w !== "the"), less = all.filter((w) => !CLAIMS.has(w));
   return once((less.length ? less : all).map(look).join("")).replace(/(?<=..)s$/, "");
 }
+/** How many letters of a name are its own: "Dave's Cards" has five. */
+export const ownLetters = (name: string): number => wordsOf(name).filter((w) => !TRADE.has(w)).join("").replace(/[^a-z]/g, "").length;
 export const sameVendorName = (a: string, b: string): boolean => vendorKey(a) !== "" && vendorKey(a) === vendorKey(b);
 /** The same name, or one that stands whole inside the other: "Vintage Vault" and "Vintage Vault Toledo". "Vintage Cards" is what half of them are called. */
 export function similarVendorName(a: string, b: string): boolean {
@@ -112,19 +119,82 @@ export function withTown(name: string): string {
 const ACCUSED = new Set("scam scams scammer scammers scammed scamming fake fakes faker fraud frauds thief thieves cheat cheats cheater cheaters crook crooks liar liars robber robbers steals counterfeit counterfeits counterfeiter counterfeiters ripoff closed moved cancelled canceled".split(" ").map((w) => look(w)));
 /** What stands between a name and what is said about it: "Dave is a thief". */
 const SAID = list("is are was the a an");
+const looks = (s: string) => new Set(s.split(" ").map((w) => look(w)));
+/** Of these nobody can say that they are plain news, as "closed" or "moved" can be. */
+const BLAMED = looks("scam scams scammer scammers scammed scamming fake fakes faker fakers fraud frauds fraudster fraudsters thief thieves cheat cheats cheater cheaters crook crooks liar liars robber robbers steals counterfeit counterfeits counterfeiter counterfeiters ripoff ripoffs idiot idiots");
+/** "Cheat Code Cards", "Robber Baron", "Thief River Falls", "Lightning Thief", "fake free", "scam proof": the word belongs to the one beside it. */
+const HARMLESS = looks("free proof code codes baron barons river hunter hunters buster busters detector detectors alert alerts lightning book juke jukes");
+const blames = (line: readonly string[], i: number) => BLAMED.has(line[i]) && !HARMLESS.has(line[i + 1]) && !HARMLESS.has(line[i - 1]);
+
+const IS_OR = list("is are was were r"), FILL = list("a an the all just only total big bunch of pack such known complete real nothing but"), SELLS = list("sell sells selling sold"), FAKES = looks("fake fakes counterfeit counterfeits");
+const OTHERS = list("vendor vendors dealer dealers seller sellers table tables booth booths stand stands shop shops trader traders others people"), HERE = list("here there else this show hall room of the");
+const CROWD = looks("scammers crooks thieves liars frauds fraudsters cheaters idiots robbers counterfeiters fakers");
+/** What is said right behind words that end before `i`: "is a scammer", "sells only fakes". */
+function blamedAt(words: readonly string[], line: readonly string[], i: number): boolean {
+  const from = i, isSaid = IS_OR.has(words[i]), sold = SELLS.has(words[i]);
+  if (!isSaid && !sold) return false;
+  for (i = from + 1; FILL.has(words[i]); i++);
+  return sold ? FAKES.has(line[i]) && !HARMLESS.has(line[i + 1]) : blames(line, i);
+}
+/** "Row A are all crooks", "all vendors in Novi are scammers", "everybody else here sells fakes": whom that is about, or "". "All vendors check for fakes" accuses nobody. */
+export function blamesAll(text: string): string {
+  const words = wordsOf(text), line = words.map(look);
+  for (let i = 0; i < words.length; i++) {
+    let to = 0;
+    if (/^(?:row|aisle)$/.test(words[i]) && /^(?:[a-z]{1,2}|\d{1,2})$/.test(words[i + 1] ?? "") && !IS_OR.has(words[i + 1])) to = i + 2;
+    else if (/^every(?:body|one)$/.test(words[i])) to = words[i + 1] === "else" ? i + 2 : i + 1;
+    else if (/^(?:all|every|each|most|other)$/.test(words[i])) {
+      let j = i + 1;
+      while (/^(?:of|the|other)$/.test(words[j] ?? "")) j++;
+      if (OTHERS.has(words[j])) to = j + 1;
+    }
+    if (!to || /^(?:not|if|whether)$/.test(words[i - 1] ?? "")) continue;
+    const whom = words.slice(i, to).join(" ");
+    while (HERE.has(words[to])) to++;
+    // "in Novi", "at this show".
+    if (/^(?:in|at)$/.test(words[to] ?? "")) for (let n = 0; n < 5 && to < words.length && !IS_OR.has(words[to]) && !SELLS.has(words[to]) && !CROWD.has(line[to]); n++) to++;
+    if (blamedAt(words, line, to) || CROWD.has(line[to])) return whom.replace(/^./, (c) => c.toUpperCase()).replace(/(?<=^(?:Row|Aisle) ).+/, (c) => c.toUpperCase());
+  }
+  return "";
+}
+/** Is a word in it that could accuse somebody, or say that something is over? Asked first, because nearly every text has none. */
+export function mayBlame(text: string): boolean {
+  const line = wordsOf(text).map(look);
+  return line.some((w) => BLAMED.has(w)) || ENDED.some((p) => spans(line, p).length > 0);
+}
+/** Which of these names is accused in a longer text, where a word about fakes can stand next to a name for good reasons: only what is said right beside it. */
+export function blamesOne(text: string, names: readonly string[], known: (name: string) => boolean): string {
+  const words = wordsOf(text), line = words.map(look);
+  if (!line.some((w) => BLAMED.has(w))) return "";
+  for (const name of names) {
+    const all = wordsOf(name).filter((w, i) => i > 0 || w !== "the"), core = all.filter((w) => !TRADE.has(w)), plainName = core.join(" ");
+    if (core.join("").length < 3 || known(plainName) || known(all.join(" "))) continue;
+    for (const [from, to] of [...spans(line, all), ...spans(line, core)]) {
+      let next = to;
+      while (TRADE.has(words[next]) && !/^(?:a|the|of|and|one)$/.test(words[next])) next++;
+      if (blamedAt(words, line, next) || core.length > 1 && (blames(line, next) || blames(line, from - 1))) return name;
+    }
+  }
+  return "";
+}
 /**
  * Does this name of a vendor point at another table of the show: by its name with an accusing word, or by its booth number? No word is refused
  * by itself. A name of one word, or of a player or a set, is one that others need too, so there the accusing word has to stand right beside it. A number is a place
  * after "booth", at the end, or with that table's name. In front, as in "A1 Cards", it is what half of all shops are called.
  */
-export function pointsAt(name: string, hall: Hall, known: (name: string) => boolean): About | null {
-  const words = wordsOf(name), line = words.map(look), accused = line.map((w) => ACCUSED.has(w));
+export function pointsAt(name: string, hall: Hall, known: (name: string) => boolean, only: ReadonlySet<string> = ACCUSED): About | null {
+  const words = wordsOf(name), line = words.map(look), accused = line.map((w, i) => only.has(w) && !HARMLESS.has(line[i + 1]) && !HARMLESS.has(line[i - 1]));
   const own = hall.others.map((o) => { const all = wordsOf(o.name).filter((w, i) => i > 0 || w !== "the"), core = all.filter((w) => !TRADE.has(w)); return { o, core, at: core.join("").length >= 3 ? spans(line, core.map((w) => w.replace(/(?<=..)s$/, ""))) : [] }; });
   if (accused.some(Boolean)) for (const { o, core, at } of own) for (const [from, to] of at) {
+    // "Crooks & Sons Novi" beside "Crooks & Sons": the word is their name.
+    if (!accused.some((a, i) => a && (i < from || i >= to))) continue;
     if (core.length > 1 && !known(core.join(" "))) return { kind: "name", what: o.name };
     let next = to;
     while (SAID.has(words[next]) || TRADE.has(words[next])) next++;
-    if (accused[next] || accused[from - 1]) return { kind: "name", what: o.name };
+    // "Time Thief TCG" beside "Time Cards": of one word it takes more than a word that stories are called by.
+    const plainly = (i: number, words: RegExp) => accused[i] && words.test(line[i]);
+    // As look() writes them.
+    if (plainly(next, /^(?:scam|fraud|fake|ciosed|moved|cancei)/) || plainly(from - 1, /^(?:scam|fraud|fake)/) || accused[next] && words.slice(to, next).some((w) => IS_OR.has(w))) return { kind: "name", what: o.name };
   }
   const mine = new Set(keysOf(hall.booth, hall.labels)), theirs = new Map(hall.others.flatMap((o) => keysOf(o.booth, hall.labels).map((k) => [k, o] as const)));
   for (const n of numbersIn(words, name)) {
@@ -133,6 +203,57 @@ export function pointsAt(name: string, hall: Hall, known: (name: string) => bool
     if (n.to === words.length || BOOTH.has(before) || own.some((x) => x.o === o && x.at.length)) return { kind: "booth", what: o.booth.trim().toUpperCase() };
   }
   return null;
+}
+
+/** The name of a table that visitors do not read, because it accuses others: whom, or "". Less than what is refused today: when in doubt it stays. */
+export function accuses(name: string, hall: Hall, known: (name: string) => boolean): string {
+  const at = pointsAt(name, hall, known, BLAMED);
+  return at?.kind === "name" ? at.what : blamesAll(name);
+}
+
+// ---------------------------------------------------------------- the name of somebody who says they are the organizer, or ShowSwap
+
+/** What somebody with a say at a show is called. Alone it is a name like any other: "Security Cards", "The Help Desk". */
+const ROLES = looks("organizer organizers organiser organisers organizing staff support security helpdesk management official officials");
+/** Beside the whole name of a show these say the same. */
+const POSTS = looks("admin admins administrator manager managers promoter promoters");
+const DESK = ["help", "desk"];
+/** Is there a word in this name that makes people think of the organizer? */
+export function hasRole(name: string): boolean {
+  const line = wordsOf(name).map(look);
+  return line.some((w) => ROLES.has(w)) || spans(line, DESK).length > 0;
+}
+/** Around "Show Swap" in two words, which is also what a swap at a card show is called: who else would say that? */
+const SERVICE = list("team app site help info service services customer care desk account accounts billing payment payments fee fees admin admins com");
+/** "ShowSwap Support", "Sh0wSwap", "Show Swap Help". "Swap" is everybody's, and "Card Show Swap Shop" is a shop. */
+export function saysShowSwap(name: string): boolean {
+  const words = wordsOf(name), line = words.map(look), free = (w: string) => SMALL.has(w) || CLAIMS.has(w) || SERVICE.has(w) || ROLES.has(look(w));
+  if (line.some((w) => /(?<!cards?)showswap/.test(w))) return true;
+  return spans(line, ["showswap"]).some(([from, to]) => to - from > 2 || (from === 0 || free(words[from - 1])) && (words.every((w, i) => i >= from && i < to || free(w)) || hasRole(name)));
+}
+/** What makes a name the name of a show and not of a shop: "Motor City" alone is also the first half of a shop's. */
+const EVENT = list("show shows expo convention con fair fest festival swap meet market");
+/** The whole name of a show and a word like "organizer" or "staff": "Motor City Card Show Support". "Motor City Cards Security" is a shop. */
+export function posesAsShow(name: string, show: string): boolean {
+  const words = wordsOf(name).filter((w) => !SMALL.has(w) && !/^(?:19|20)\d\d$/.test(w)), single = (w: string) => look(w).replace(/(?<=..)s$/, ""), theirs = showWords(show);
+  const role = (w: string) => ROLES.has(look(w)) || POSTS.has(look(w));
+  return spans(words.map(single), theirs.map((w) => w.replace(/(?<=..)s$/, ""))).some(([from, to]) => {
+    const rest = words.filter((_, i) => i < from || i >= to);
+    if (!rest.some(role) && !hasRole(rest.join(" "))) return false;
+    // "Motor City Security" is a shop, also when a show is called "Motor City".
+    if (!theirs.some((w) => EVENT.has(w)) && !rest.some((w) => /^(?:organi[sz]er|staf|ofici)/.test(look(w)))) return false;
+    return !theirs.every((w) => EVERY.has(w)) && theirs.some((w) => EVENT.has(w)) || rest.every((w) => role(w) || CLAIMS.has(w) || SERVICE.has(w));
+  });
+}
+/** Asked before anything is read: could this name be one that is not shown, or that carries a line? */
+export const isSuspect = (name: string): boolean => { const line = wordsOf(name).map(look); return line.some((w) => BLAMED.has(w) || ROLES.has(w) || POSTS.has(w)) || line.join("").includes("showswap") || spans(line, DESK).length > 0; };
+/**
+ * Beside a message and a hold of somebody whose name has such a word, or "": who they are at this show. Not for the one who runs it. `booth`: of their
+ * own table there, null for a visitor.
+ */
+export function notWho(name: string, booth: string | null, show: string | null): string {
+  const who = booth === null ? "a visitor" : isNoBooth(booth) ? "a vendor without a booth number" : `a vendor, booth ${booth}`;
+  return saysShowSwap(name) ? `This is ${who}, not ShowSwap.` : show && hasRole(name) ? `This is ${who}, not the organizer of ${show}.` : "";
 }
 
 // ---------------------------------------------------------------- a line about somebody else's table

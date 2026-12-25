@@ -14,7 +14,7 @@ export const HOLD_VIEW = `
          c.image_url AS image_url, c.intent AS intent,
          sc.location AS location, sc.status AS show_card_status,
          s.id AS show_id, s.slug AS show_slug, s.name AS show_name, s.starts_on, s.ends_on, s.timezone,
-         sv.id AS show_vendor_id, ${CARD_BOOTH} AS booth, sc.at_table, v.id AS vendor_id, v.name AS vendor_name, q.name AS requester_name,
+         sv.id AS show_vendor_id, ${CARD_BOOTH} AS booth, sc.at_table, v.id AS vendor_id, v.name AS vendor_name, q.name AS requester_name, CASE WHEN s.organizer_id = r.requester_id THEN 1 ELSE 0 END AS requester_runs,
          (SELECT w.booth FROM show_vendors w WHERE w.show_id = sv.show_id AND w.user_id = r.requester_id AND w.removed_at = '') AS requester_booth
   FROM reservations r
   JOIN show_cards sc ON sc.id = r.show_card_id

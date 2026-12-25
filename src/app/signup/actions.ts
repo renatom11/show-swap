@@ -32,6 +32,7 @@ export async function signUpAction(_prev: SignUpState, form: FormData): Promise<
     await carryEye(user);
   } catch (e) {
     if (e instanceof AuthError) {
+      if (e.about === "name") return { values, errors: { name: e.message } };
       return /email/i.test(e.message) ? { values, errors: { email: e.message } } : { values, message: e.message };
     }
     throw e;

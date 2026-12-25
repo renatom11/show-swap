@@ -3,6 +3,7 @@ import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import { getDb } from "@/lib/db";
 import type { User } from "@/lib/types";
 import { NotFoundError, ValidationError } from "./errors";
+import { assertNotPosing } from "./old-names";
 import { assertOwnWords } from "./own-line";
 import { nowIso } from "./util";
 import { assertActive } from "./standing";
@@ -15,7 +16,8 @@ const KEY_LEN = 64;
 /** Sign-up / sign-in failure. `message` is safe to show to the user. */
 export class AuthError extends Error {
   readonly code = "auth";
-  constructor(message: string) {
+  /** `about`: the field it belongs to. */
+  constructor(message: string, readonly about?: "name") {
     super(message);
     this.name = "AuthError";
   }
@@ -46,6 +48,7 @@ export function createUser(input: SignUpInput): User {
   if ((input.password ?? "").length < MIN_PASSWORD_LENGTH) {
     throw new AuthError(`Password must be at least ${MIN_PASSWORD_LENGTH} characters`);
   }
+  try { assertNotPosing(name); } catch (e) { throw new AuthError((e as Error).message, "name"); }
   const db = getDb();
   if (db.prepare("SELECT 1 FROM users WHERE email = ?").get(email)) {
     throw new AuthError("An account with that email already exists");
@@ -129,6 +132,7 @@ export function updateProfile(userId: number, patch: { name?: string; bio?: stri
   const name = patch.name !== undefined ? patch.name.trim() : current.name;
   if (!name) throw new ValidationError("Name cannot be empty");
   const bio = patch.bio !== undefined ? patch.bio.trim() : current.bio;
+  assertNotPosing(name, userId);
   assertOwnWords(userId, { name, words: bio !== current.bio ? bio : "" });
   getDb().prepare("UPDATE users SET name = ?, bio = ? WHERE id = ?").run(name, bio, userId);
   return getUser(userId)!;

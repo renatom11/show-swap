@@ -18,6 +18,7 @@ import { getShowMap } from "./maps";
 import type { MarketValue } from "./market";
 import { ownValues } from "./own-values";
 import { notify } from "./notifications";
+import { nameAt } from "./old-names";
 import { assertActive, assertReach, closedTo } from "./standing";
 import { unavailableCollectionCards } from "./trades";
 import { cardIndexer, chunks, cleanIds, nowIso, placeholders, tx } from "./util";
@@ -263,7 +264,7 @@ export function dealersAt(userId: number, show: Show, cards: readonly Card[], at
   const empty = { total: 0, slabs: 0, kinds: new Map(), eras: new Map(), sets: new Map() };
   return places.filter((p) => p.user_id !== userId && !closed.has(p.user_id)).map((p) => {
     const s = says.get(p.user_id);
-    return { ...(cases.get(p.id) ?? empty), id: p.id, userId: p.user_id, name: p.name, booth: p.booth, says: s?.says ?? null, full: s?.full ?? false, wants: wants.get(p.id) };
+    return { ...(cases.get(p.id) ?? empty), id: p.id, userId: p.user_id, name: nameAt(show.id, p.user_id, p.name), booth: p.booth, says: s?.says ?? null, full: s?.full ?? false, wants: wants.get(p.id) };
   });
 }
 

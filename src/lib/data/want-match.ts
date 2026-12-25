@@ -7,6 +7,7 @@ import { gradeIn, partsOfLine, saysRookie, saysWhich, withoutRookie } from "@/li
 import { searchNeedles } from "@/lib/search/match";
 import type { Way } from "@/lib/search/meaning";
 import { notify, rowKey } from "./notifications";
+import { nameAt } from "./old-names";
 import { isOneOf, shownLookup, shownWith } from "./shown";
 import { chunks, placeholders, tx } from "./util";
 
@@ -181,6 +182,7 @@ export function alertWants(showVendorId: number, cardIds: readonly number[], at:
     const reg = db
       .prepare("SELECT sv.id, sv.booth, sv.user_id, sv.show_id, sv.partial, u.name AS vendor FROM show_vendors sv JOIN users u ON u.id = sv.user_id WHERE sv.id = ? AND sv.removed_at = ''")
       .get(showVendorId) as (Booth & { show_id: number; partial: number }) | undefined;
+    if (reg) reg.vendor = nameAt(reg.show_id, reg.user_id, reg.vendor);
     const show = reg && (db.prepare("SELECT * FROM shows WHERE id = ?").get(reg.show_id) as Show);
     if (!reg || !show || showPhase(show, at) === "past") return 0;
     const wants = activeWantsFor(reg.user_id, show.id).filter((w) => !only || only.has(w.user_id));

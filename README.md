@@ -1236,7 +1236,14 @@ Nobody approves a new show or vendor. What stands in the way of misuse instead:
   Refused is only the name of another organizer's show that has tables with "cancelled", "moved" or the like (`saysOver`).
 - A table may not join under a name that stands at the show already, nor take it by renaming (`own-line.ts`, `sameVendorName`): it adds what tells the two apart, such as the town. Names
   that are only similar are allowed, both tables carry a line about the other, and one tap ("That table uses my name") tells the organizer.
-- A vendor's name may not hold another table's name with an accusing word, or another table's number as a place (`pointsAt`). No word is refused by itself, and "A1 Cards" is a shop. A name from before is asked about at the next save, never changed.
+- A vendor's name may not hold another table's name with an accusing word, or another table's number as a place (`pointsAt`). No word is refused by itself, and "A1 Cards" is a shop. A name from before is asked about, never changed.
+- Nobody else may be called "ShowSwap", or have the whole name of a listed show with "organizer", "staff" and the like (`posesAs` in `src/lib/data/old-names.ts`). Such a word alone is a name ("Security Cards"): beside a message and a hold request
+  of a person who does not run the show it then says "This is a visitor, not the organizer of …" (`notWho`).
+- Names, a table's line and the title, venue, city and text of a show may not accuse another table, another show or everybody ("Row A are all crooks", `blamesAll`, `blamesOne`). One word alone never counts. `old-names.test.ts` has a long list of honest names: add to it before you change a rule.
+- What was written before these rules is not changed in the database. `openCases` and `nameAt` give visitors "Booth Z99" for the name of such a table (anything new that prints a vendor's name to visitors has to use one of them), and `listShows` leaves out a show without a table that would be
+  refused today. Its page still opens. The owner reads why, on My case or on the show's page, and once in Alerts, like the organizer (`sweepOldNames`). A name that is only a copy, or has another table's number in it, stays, and the one who came second is asked.
+- Whoever was first with a show's name hears once when another show with that name is listed for the same days, never with its title (`tellTwins`).
+- A name the organizer took off is closed at that show with its words turned round and with one letter changed too (`likeIt` in `stops.ts`, from six letters on).
 - A show stands under "Just listed, no tables yet" until two tables besides the organizer's have joined. Its link, search by name and invitations work at once.
 - A table's public words may not name another vendor of the show or another table's number (`own-line.ts`). What is only possibly about a vendor goes through.
 - Five shows a day; five waiting holds per person at one table and fifteen at one show (`reservations.ts`); five messages in a row without an answer (`messages.ts`), after which a hold goes without its note.

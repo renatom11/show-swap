@@ -10,6 +10,7 @@ import { NotAllowedError, ValidationError } from "./errors";
 import { HANDED_MESSAGE } from "./handed";
 import { leavingCase } from "./leaving";
 import { notify } from "./notifications";
+import { nameAt } from "./old-names";
 import { isRinger, ring } from "./ring";
 
 /** 'in': in the case. 'back': with its owner again. */
@@ -39,6 +40,8 @@ export const lentHref = (r: Pick<LentFull, "slug" | "id">) => `/shows/${r.slug}/
  * the owner wrote. The cert number and the owner's name are for the two people of the record (./lent), and come from nowhere else.
  */
 export function asShown<T extends CaseEntry>(e: T): T {
+  const vendor_name = nameAt(e.show_id, e.vendor_id, e.vendor_name);
+  if (vendor_name !== e.vendor_name) e = { ...e, vendor_name };
   return e.lent ? { ...e, owner_id: e.vendor_id, notes: "", cert_number: "", quantity: 1, external_id: "", dedupe_key: "" } : e;
 }
 

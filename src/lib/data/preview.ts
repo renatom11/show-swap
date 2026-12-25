@@ -22,6 +22,7 @@ import { boothText, casePicks } from "./post";
 import { getShow } from "./shows";
 import { getVendor } from "./vendors";
 import { normalizeText, nowIso } from "./util";
+import { nameAt } from "./old-names";
 import { isThere, listedAt, listedIn, openCases } from "./sheets";
 
 export type PreviewKind = "show" | "case" | "card";
@@ -46,9 +47,7 @@ const pretty = (category: string) => (/pok[eé]mon/i.test(category) ? "Pokémon"
 /** What is true of a show at this moment, for its picture. Counts what is open to anybody: cards that are still there, of open cases. */
 export function hallFacts(show: Pick<Show, "id" | "name" | "starts_on" | "ends_on" | "city" | "region" | "slug" | "timezone" | "venue" | "entry" | "entry_child"> & { called_off?: string }, at: Date = new Date()): HallFacts {
   if (show.called_off) return { show: showOf(show), vendors: 0, cards: 0, kinds: [], names: [], sold: false, about: ["It does not take place"], early: false, asOf: "", map: null, off: true };
-  const vendors = getDb()
-    .prepare("SELECT sv.id AS id, sv.booth AS booth, u.name AS name FROM show_vendors sv JOIN users u ON u.id = sv.user_id WHERE sv.show_id = ? AND sv.removed_at = '' ORDER BY sv.id")
-    .all(show.id) as { id: number; booth: string; name: string }[];
+  const vendors = openCases(show.id).map(({ id, booth, name }) => ({ id, booth, name }));
   const counts = new Map<string, { id: number; category: string; n: number }>();
   let sold = false;
   for (const l of listedAt(show.id)) {
@@ -192,7 +191,7 @@ export function linkPicture(kind: PreviewKind, id: number): { png: Uint8Array<Ar
 /** For the address of the picture: changes when the picture may have. Cheap, because every view of the page asks for it. */
 export function pictureVersion(kind: PreviewKind, id: number): string {
   const from = "show_vendors sv JOIN shows s ON s.id = sv.show_id JOIN users u ON u.id = sv.user_id";
-  const cols = "sv.booth, u.name AS vendor, s.name AS show, s.starts_on, s.ends_on, s.city, s.region, s.called_off";
+  const cols = "sv.booth, sv.show_id, sv.user_id, u.name AS vendor, s.name AS show, s.starts_on, s.ends_on, s.city, s.region, s.called_off";
   const row = kind === "show"
     ? {
         ...(getDb().prepare("SELECT s.name, s.starts_on, s.ends_on, s.city, s.region, s.venue, s.entry, s.entry_child, s.called_off, (SELECT updated_at FROM show_maps m WHERE m.show_id = s.id) AS map FROM shows s WHERE s.id = ?").get(id) as object),
@@ -207,7 +206,8 @@ export function pictureVersion(kind: PreviewKind, id: number): string {
       : getDb().prepare(
           `SELECT ${cols.replace("sv.booth", `${CARD_BOOTH} AS booth`)}, sc.status, sc.location, c.updated_at AS card FROM show_cards sc JOIN cards c ON c.id = sc.card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id
              JOIN shows s ON s.id = sv.show_id JOIN users u ON u.id = sv.user_id WHERE sc.id = ?`).get(id);
-  return hashed(row).slice(0, 8);
+  const of = row as { show_id?: number; user_id?: number; vendor?: string } | undefined;
+  return hashed(of?.vendor ? { ...of, vendor: nameAt(of.show_id!, of.user_id!, of.vendor) } : row).slice(0, 8);
 }
 /** In words, for those who cannot see it. */
 export function pictureAlt(kind: PreviewKind, what: { title: string; booth?: string; show: string; off?: boolean }): string {

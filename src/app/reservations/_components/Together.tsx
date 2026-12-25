@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ActionForm } from "@/app/cards/_components/ActionForm";
 import { TradeCardRow } from "@/app/trades/_components/TradeSide";
 import { LocationBadge } from "@/components/badges";
+import { NotWho } from "@/components/NotWho";
 import type { MarketValueData } from "@/components/MarketValue";
 import { BlockPerson } from "@/components/Report";
 import { senderTag } from "@/components/sender";
@@ -13,12 +14,13 @@ import { answerTogetherAction } from "../actions";
 import { MessageButton } from "./ReservationActions";
 
 /** One person asks for several cards at once: one request with a tick for each, and one answer. After that each card is a hold like any other. */
-export function Together({ requests }: { requests: readonly { r: ReservationView; heldFor?: string; value?: MarketValueData | null }[] }) {
+export function Together({ requests, not }: { /** Their name sounds like the organizer’s, and they are not. */ not?: string; requests: readonly { r: ReservationView; heldFor?: string; value?: MarketValueData | null }[] }) {
   const [out, setOut] = useState<number[]>([]);
   const [{ r: first }] = requests, name = first.requester_name, all = requests.length, on = requests.filter(({ r }) => !out.includes(r.id)).length;
   return (
     <section className="rounded-xl border-2 border-line-strong bg-surface p-3 md:p-4" data-together>
       <h3 className="type-title text-lg wrap-anywhere">{name} ({senderTag(first.requester_booth)}) asks you to hold {all} cards</h3>
+      {not && <NotWho text={not} className="mt-1 w-fit" />}
       <p className="text-sm text-muted">{first.show_name}. Untick what you can’t hold.</p>
       <ActionForm action={answerTogetherAction.bind(null, requests.map(({ r }) => r.id))}>
         <ul className="my-2 divide-y divide-line">

@@ -13,6 +13,7 @@ import type { SightingFacts } from "@/lib/worth/words";
 import { tellLatest } from "./bring";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { rowKey } from "./notifications";
+import { nameAt } from "./old-names";
 import { assertActive, assertReach, closedTo } from "./standing";
 import { getShow } from "./shows";
 import { nowIso, showTodaySql } from "./util";
@@ -59,6 +60,7 @@ function seenCards(wants: readonly Pick<WantCriteria, "query">[], at: Clock): Se
        ORDER BY s.starts_on DESC, sc.id DESC`,
     )
     .all(from, ...today.params, ...only.params) as Seen[];
+  for (const r of rows) r.vendor = nameAt(r.show_id, r.vendor_id, r.vendor);
   // The rules of the passport: put into the case after the show, or sold before it opened, and it was not there.
   const gone = new Map<number, string>();
   for (const r of rows) if (isGone(r) && r.quantity <= 1 && r.updated_at < (gone.get(r.card_id) ?? "~")) gone.set(r.card_id, r.updated_at);

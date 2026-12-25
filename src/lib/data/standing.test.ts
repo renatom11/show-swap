@@ -98,6 +98,7 @@ may("about a card that is in somebody else's case already, after both said yes: 
 may("called by other functions of the data layer after their own check, about a card in somebody else's case", "lent-settle:lentIntent", "lent-settle:lentMoved", "lent-settle:endLent", "lent-settle:lentAgain", "lent-settle:lentMissing", "ring:ringCollect");
 may("called by ./ending and ./leave-account, or tidies up after a show", "lent-settle:partLent", "lent-settle:leavingLent", "lent-settle:sweepLent");
 may("throws away a list only they ever saw, or tidies up after a show", "paper-list:deletePaper", "paper-list:sweepPaper", "stops:sweepStops");
+may("the site itself tells an owner and an organizer about a name, once; nobody can call it", "old-names:sweepOldNames");
 may("called by ./organizer after its own check: a name and a number are closed at a show, or free again", "stops:closeName", "stops:openName");
 
 may("called by other functions of the data layer after their own check: one of several copies goes, or comes back",

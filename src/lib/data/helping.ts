@@ -19,6 +19,7 @@ import { getDb, keptWork } from "@/lib/db";
 import { cardTitle, showPhase, showToday, type Clock } from "@/lib/format";
 import { ASKS, ASK_FOR_MS, EMPTY_FOR, helperMay, isAsk, type HelpAct, type HelpAsk, type HelpDid, type HelpReply, type HelpTap } from "@/lib/helping/words";
 import type { TableLine } from "@/lib/line/words";
+import { notWho } from "@/lib/look-alike";
 import type { CaseEntry, Show, ShowCardStatus } from "@/lib/types";
 import { calledBy } from "./along";
 import { myAway, tapAway } from "./away";
@@ -281,7 +282,7 @@ export interface HelpCard extends Pick<CaseEntry, "name" | "category" | "set_nam
   /** Several copies: how many the vendor put aside, which only the vendor sells. */
   aside?: number;
 }
-export interface HelpHold { id: number; card: number; title: string; name: string; /** Their own table here: ReservationView.requester_booth. */ booth: string | null; note: string; eta: string }
+export interface HelpHold { id: number; card: number; title: string; name: string; /** Their own table here: ReservationView.requester_booth. */ booth: string | null; /** Not the organizer, though the name could be read so (notWho). */ not?: string; note: string; eta: string }
 export interface HelpAsked { id: number; card: number; title: string; ask: HelpAsk; reply: "" | HelpReply; time: string }
 export interface HelpLine { id: number; card: number; title: string; did: HelpDid; time: string; /** It can be taken back, and handed over. */ mine: boolean; /** The buyer has it. */ given: boolean }
 export interface HelpDesk {
@@ -362,7 +363,7 @@ export function helpDesk(helperId: number, showId: number, at: Clock = new Date(
   const away = myAway(t.owner, t.show.id, at);
   return {
     sales, id: t.help.id, vendor: t.vendor, booth: t.reg.booth, cards, others: waiting.length - answers.length, done,
-    holds: answers.map((r) => ({ id: r.id, card: r.show_card_id, title: shortTitle(r), name: r.requester_name, booth: r.requester_booth, note: r.note, eta: r.eta })),
+    holds: answers.map((r) => ({ id: r.id, card: r.show_card_id, title: shortTitle(r), name: r.requester_name, booth: r.requester_booth, not: r.requester_runs ? undefined : notWho(r.requester_name, r.requester_booth, r.show_name) || undefined, note: r.note, eta: r.eta })),
     asked: rows.filter((r) => r.did === "ask" && r.by_id === t.helper && (r.replied_at || r.at) > since && !isGone(byId.get(r.show_card_id ?? 0)?.status ?? "sold"))
       .slice(0, MAX_ASKS).map((r) => ({ id: r.id, card: r.show_card_id ?? 0, title: r.title, ask: r.ask as HelpAsk, reply: r.reply, time: timeOf(t.show, r.at) })),
     empty: away && away.state !== "here" ? away.about : "", minutes: away?.forecast?.options.map((o) => o.minutes).filter((m) => (EMPTY_FOR as readonly number[]).includes(m)) ?? [],
