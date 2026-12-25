@@ -118,26 +118,26 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
   const open = entries.filter((e) => e.status !== "sold" && e.status !== "traded");
   const at = (location: CardLocation) => open.filter((e) => e.location === location);
   const boothText = vendor.booth ? `booth ${vendor.booth}` : "the booth";
-  const future = phase === "upcoming";
+  const future = phase === "upcoming", past = phase === "past";
   const groups: Array<{ location: CardLocation; title: string; says: string; booth?: string; entries: CaseEntry[] }> = [
     {
       location: "on_floor",
       title: "On the floor",
-      says: future ? `Going in the case at ${boothText}.` : `In the case at ${boothText}. Walk up and look.`,
+      says: past ? `It was in the case at ${boothText}.` : future ? `Going in the case at ${boothText}.` : `In the case at ${boothText}. Walk up and look.`,
       booth: vendor.booth,
       entries: at("on_floor"),
     },
     {
       location: "behind_case",
-      title: "Behind the case (ask to see it)",
-      says: future ? "Coming to the show, but not on display. Ask and they’ll pull it." : "At the show, but not on display. Ask and they’ll pull it.",
+      title: past ? "Behind the case" : "Behind the case (ask to see it)",
+      says: past ? "It was at the show, but not on display." : future ? "Coming to the show, but not on display. Ask and they’ll pull it." : "At the show, but not on display. Ask and they’ll pull it.",
       booth: vendor.booth,
       entries: at("behind_case"),
     },
     {
       location: "off_site",
       title: "Not at the show",
-      says: "Not coming to the show, but available. Message the vendor to set something up.",
+      says: past ? "It did not come to the show." : "Not coming to the show, but available. Message the vendor to set something up.",
       entries: at("off_site"),
     },
   ];
@@ -271,7 +271,7 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
               ]}
             />
             <p className="mt-2 text-sm text-muted">
-              The dollar figure is a market value, not {vendor.name}’s price: ask at {boothText}.
+              The dollar figure is a market value, not {vendor.name}’s price{past ? "." : `: ask at ${boothText}.`}
             </p>
           </div>
           {page === 1 && lots.length > 0 && (

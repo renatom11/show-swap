@@ -38,8 +38,8 @@ export function VendorCard({ name, booth, blurb, card_count, partial, floor_coun
         {blurb && <p className="mt-0.5 line-clamp-2 text-sm text-muted">{blurb}</p>}
         {card_count !== undefined && (
           <p className="mt-2 text-sm font-bold tabular-nums">
-            {cardsShown(card_count, partial)}
-            {floor_count !== undefined && !partial && `, ${floor_count.toLocaleString("en-US")} on the floor`}
+            {card_count === 0 ? "No cards listed" : cardsShown(card_count, partial)}
+            {card_count > 0 && floor_count !== undefined && !partial && `, ${floor_count === card_count && card_count > 1 ? "all" : floor_count.toLocaleString("en-US")} on the floor`}
           </p>
         )}
         {actions && <div className="relative z-10 mt-3 flex flex-wrap gap-2">{actions}</div>}

@@ -4,7 +4,7 @@
 // for FRESH_MS nothing is read at all, after that only the cases that changed are (src/lib/db/kept.ts), and only what is made from
 // those is built again.
 import { createHash } from "node:crypto";
-import { getDb, keptWork } from "@/lib/db";
+import { getDb } from "@/lib/db";
 import { showPhase, showToday, type Clock } from "@/lib/format";
 import { CARD_PARTS, MINE_VERSION, VALUE_PARTS, bucketOf, joinUpdate, makeToken, packCards, packHall, packLive, packValues, partsToSend, type PocketMine, type PocketRow, type PocketValue } from "@/lib/pocket/format";
 import type { Show } from "@/lib/types";
@@ -12,7 +12,7 @@ import { digTables } from "./dig";
 import { showLots } from "./lots";
 import { getShowMap } from "./maps";
 import { caseValuesAndDays } from "./market";
-import { openCases } from "./sheets";
+import { openCases, rowsOfCase } from "./sheets";
 import { getShowBySlug, listShows } from "./shows";
 import { behindTables } from "./helping";
 import { huntOnWalk } from "./hunt";
@@ -56,12 +56,11 @@ function put(b: Pick<Built, "json" | "hashes">, name: string, value: unknown): v
   b.hashes[name] = createHash("sha1").update(json).digest("base64url");
 }
 
-export type Printed = Omit<PocketRow, "show_vendor_id" | "location" | "status" | "intent">;
+export type Printed = Omit<PocketRow, "show_vendor_id" | "location" | "status" | "intent"> & { card_id: number };
 /** What is printed on the cards of one case, in the order they were put in. */
-export const printedIn = (showVendorId: number) => keptWork(`pocket ${showVendorId}`, [`print ${showVendorId}`], () => getDb().prepare(
-  `SELECT sc.id AS show_card_id, c.name, c.category, c.set_name, c.card_number, c.year, c.variant, c.condition, c.grader, c.grade, c.cert_number
-   FROM show_cards sc JOIN cards c ON c.id = sc.card_id WHERE sc.show_vendor_id = ? ORDER BY sc.id`,
-).all(showVendorId) as Printed[], { worth: 30 });
+export const printedIn = (showVendorId: number) => rowsOfCase<Printed>("pocket", showVendorId,
+  `SELECT sc.id AS show_card_id, c.id AS card_id, c.name, c.category, c.set_name, c.card_number, c.year, c.variant, c.condition, c.grader, c.grade, c.cert_number
+   FROM show_cards sc JOIN cards c ON c.id = sc.card_id WHERE sc.show_vendor_id = ?`, (c) => c.card_id, (a, b) => a.show_card_id - b.show_card_id);
 
 function build(show: Show, old: Built | undefined, now: number): Built {
   const b: Built = { show, checkedAt: now, from: new Map(), json: { ...old?.json }, hashes: { ...old?.hashes }, token: "" };

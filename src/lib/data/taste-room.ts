@@ -2,11 +2,11 @@
 // anybody can ask for it, signed in or not. So it is kept in memory for the shows asked about last. What may never be out of date
 // is read every time: which cards are there. A sold card is gone from the next answer and a new one is in it.
 // Only the statistics ("so many Charizards here") may lag, by one card in fifty, and prices by a few minutes.
-import { getDb, keptWork } from "@/lib/db";
+import { getDb } from "@/lib/db";
 import { dealDeck, indexCards, isProduct, sameDesign, type CardIndex, type TasteCard } from "@/lib/taste";
 import type { CardLocation, Intent, ShowCardStatus } from "@/lib/types";
 import { caseValues } from "./market";
-import { openCases, type Listed } from "./sheets";
+import { openCases, rowsOfCase, type Listed } from "./sheets";
 import { wantMatcher, type MatchableCard, type WantCriteria } from "./want-match";
 
 export interface RoomCard extends TasteCard, MatchableCard {
@@ -19,11 +19,11 @@ export interface RoomCard extends TasteCard, MatchableCard {
 }
 export const FIELDS = "c.name AS name, c.category AS category, c.set_name AS set_name, c.card_number AS card_number, c.year AS year, c.variant AS variant, c.grader AS grader, c.grade AS grade";
 const SELECT = `SELECT sc.id AS id, c.id AS card_id, ${FIELDS}, c.image_url AS image_url, c.condition AS condition, c.updated_at AS updated_at, t.text AS text
-  FROM show_cards sc JOIN cards c ON c.id = sc.card_id JOIN card_search t ON t.card_id = c.id WHERE sc.show_vendor_id = ? ORDER BY sc.id`;
+  FROM show_cards sc JOIN cards c ON c.id = sc.card_id JOIN card_search t ON t.card_id = c.id WHERE sc.show_vendor_id = ?`;
 type Printed = Omit<RoomCard, "cents" | "intent" | "owner_id" | "vendor_id" | "show_vendor_id" | "location" | "status">;
 /** What is printed on the cards of one case. */
 const printedIn = (showVendorId: number) =>
-  keptWork(`room ${showVendorId}`, [`print ${showVendorId}`], () => getDb().prepare(SELECT).all(showVendorId) as Printed[], { worth: 30 });
+  rowsOfCase<Printed>("room", showVendorId, SELECT, (c) => c.card_id, (a, b) => a.id - b.id);
 
 /** Shows and cards kept at once: some 30 MB at the most. A bigger show than that is worked out each time. */
 const MAX_ROOMS = 4;

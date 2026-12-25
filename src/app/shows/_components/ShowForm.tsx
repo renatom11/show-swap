@@ -37,7 +37,7 @@ export function ShowForm({ action, initial, submitLabel, pendingLabel, cancelHre
   const timezone = picked ?? (v.timezone || detected || DEFAULT_TIMEZONE);
   const zones = [...COMMON_TIMEZONES];
   for (const z of [timezone, detected]) {
-    if (z && !zones.some((o) => o.value === z)) zones.push({ value: z, label: z.replace(/_/g, " ") });
+    if (z && !zones.some((o) => o.value === z)) zones.push({ value: z, label: z.split("/").at(-1)!.replace(/_/g, " ") });
   }
   return (
     <form action={formAction} className="space-y-5">

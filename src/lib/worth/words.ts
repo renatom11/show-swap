@@ -48,7 +48,7 @@ const LAST_DAYS = "Vendors usually fill their cases in the last days.";
 function postedText(f: ShowFacts): string {
   if (!f.vendors) return "No vendor has signed up yet.";
   if (!f.posted) return "No vendor has posted yet.";
-  if (f.posted === f.vendors) return f.vendors === 1 ? "The one vendor has posted." : `All ${n(f.vendors)} vendors have posted.`;
+  if (f.posted === f.vendors) return f.vendors === 1 ? "The one vendor has posted." : f.vendors === 2 ? "Both vendors have posted." : `All ${n(f.vendors)} vendors have posted.`;
   return `${n(f.posted)} of ${count(f.vendors, "vendor")} ${f.posted === 1 ? "has" : "have"} posted.`;
 }
 

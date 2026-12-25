@@ -6,6 +6,7 @@ import { alertWants } from "./want-match";
 import { settleBring } from "./bring";
 import { settleEyes } from "./eyes-settle";
 import { handedOverIds } from "./handed";
+import { noteTakenOut, wasIn } from "./case-out";
 import { leavingCase } from "./leaving";
 import { settleLoops } from "./loop-settle";
 import { assertLoose } from "./lot-guard";
@@ -59,26 +60,6 @@ function ownShowCard(userId: number, showCardId: number): ShowCard {
   return sc;
 }
 
-/** When the cards that were taken out of this case had been put in. */
-function takenOut(showVendorId: number): Map<number, string> {
-  const row = getDb().prepare("SELECT cards FROM case_out WHERE show_vendor_id = ?").get(showVendorId) as { cards: string } | undefined;
-  return new Map(row ? (JSON.parse(row.cards) as [number, string][]) : []);
-}
-const MOST_OUT = 2000;
-/** These are about to go from their case, and may be back in a minute: that does not make them new (src/lib/fresh/rule.ts). */
-function noteTakenOut(showCardIds: readonly number[]): void {
-  const db = getDb(), by = new Map<number, Map<number, string>>();
-  const rows = db.prepare("SELECT show_vendor_id AS reg, card_id, added_at FROM show_cards WHERE id IN (SELECT value FROM json_each(?))").all(JSON.stringify(showCardIds)) as { reg: number; card_id: number; added_at: string }[];
-  for (const r of rows) {
-    if (!by.has(r.reg)) by.set(r.reg, takenOut(r.reg));
-    const out = by.get(r.reg)!;
-    out.delete(r.card_id); // to the end: the longest gone make room
-    out.set(r.card_id, r.added_at);
-  }
-  const put = db.prepare("INSERT INTO case_out (show_vendor_id, cards) VALUES (?, ?) ON CONFLICT (show_vendor_id) DO UPDATE SET cards = excluded.cards");
-  for (const [reg, out] of by) put.run(reg, JSON.stringify([...out].slice(-MOST_OUT)));
-}
-
 /**
  * Put cards from your inventory into your case for a show. You must be registered for the show and own every card.
  * Cards already in the case are left untouched (their location/status do not change).
@@ -106,7 +87,7 @@ export function addCardsToCase(
   );
   const insert = db.prepare("INSERT OR IGNORE INTO show_cards (show_vendor_id, card_id, location, added_at) VALUES (?, ?, ?, ?)");
   const fresh: number[] = [];
-  const now = nowIso(), before = takenOut(reg.id);
+  const now = nowIso(), before = wasIn(reg.id, ids);
   const handed = handedOverIds(ids);
   const done = tx(() => {
     const result: AddToCaseResult = { added: 0, alreadyInCase: 0, skippedSold: 0 };

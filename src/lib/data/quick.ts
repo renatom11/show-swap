@@ -51,7 +51,7 @@ export function boothHolder(showId: number, booth: string, exceptUserId = 0): { 
 }
 export class BoothTakenError extends ValidationError {
   constructor(readonly holder: { show_vendor_id: number; name: string; booth: string }) {
-    super(`Booth ${holder.booth} is ${holder.name}’s on ShowSwap. Check the number, or leave it empty for now. If somebody took your booth, report their table on its page.`);
+    super(`Booth ${holder.booth} is taken by ${holder.name} on ShowSwap. Check the number, or leave it empty for now. If somebody took your booth, report their table on its page.`);
   }
 }
 /**
@@ -160,7 +160,8 @@ function printOf(of: number, text: string): Pick<Fields, "name" | "category" | "
 }
 type Fields = Required<Pick<CardInput, "name" | "category" | "set_name" | "card_number" | "condition" | "grader" | "grade" | "cert_number">> & { year: number | null };
 function cardOf(showId: number, l: QuickLine): Fields {
-  if (lineHasPrice(l.text)) throw new ValidationError("Leave out the price. You agree on it at the table.");
+  // A phone sends what was tapped, but anybody can send anything.
+  if ([l.text, l.grader, l.grade, l.condition, l.cert].some((x) => x && lineHasPrice(x))) throw new ValidationError("Leave out the price. You agree on it at the table.");
   const r = readLine(l.text), print = isBought(l) ? printOf(l.of ?? 0, l.text) : null;
   if (!r.name) throw new ValidationError("Say which card it is, for example: Charizard Base PSA 6");
   const category = categoryOf(showId, r);

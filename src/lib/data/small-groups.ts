@@ -6,7 +6,7 @@
 // dealt with it. Accounts made at the table, on seeing something, are worth nothing for as long as the show lasts. Somebody on their
 // first day loses nothing: their walk, their matches and their alerts never ask this, and they count as soon as any other vendor has held
 // a card for them or stamped their passport. Searches carry no account (./asks), so for those only the minimum holds.
-import { kept } from "@/lib/db";
+import { getDb, keptWork } from "@/lib/db";
 
 /** Fewer different people than this are never mentioned, not even as "somebody". */
 export const FEWEST_PEOPLE = 3;
@@ -19,14 +19,15 @@ export function counted(readerId: number, people: Iterable<number>): Set<number>
   if (ids.length < FEWEST_PEOPLE) return new Set();
   // By the full hour, so that the same question a moment later has the same answer.
   const settled = Math.ceil(Date.now() / 3600_000) * 3600_000 - SETTLED_DAYS * 24 * 3600_000;
-  const rows = kept<{ id: number }>(
+  const known = JSON.stringify(ids), since = new Date(settled).toISOString();
+  const rows = keptWork(`counted ${readerId} ${since} ${known}`, ["users", "stamps", "reservations", "show_cards", "show_vendors"], () => getDb().prepare(
       `SELECT u.id AS id FROM json_each(?) j JOIN users u ON u.id = j.value
        WHERE u.id <> ? AND (u.created_at <= ?
          OR EXISTS (SELECT 1 FROM stamps s WHERE s.user_id = u.id AND s.vendor_id <> ?)
          OR EXISTS (SELECT 1 FROM reservations r JOIN show_cards sc ON sc.id = r.show_card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id
                     WHERE r.requester_id = u.id AND r.status IN ('confirmed','completed') AND sv.user_id <> ?))`,
-      JSON.stringify(ids), readerId, new Date(settled).toISOString(), readerId, readerId,
-    );
+    // A card that is put in, held or sold does not say who has dealt with whom: the hold does.
+    ).all(known, readerId, since, readerId, readerId) as { id: number }[], { patch: (had) => had });
   return new Set(rows.map((r) => r.id));
 }
 /** Is this enough people to say something about? */

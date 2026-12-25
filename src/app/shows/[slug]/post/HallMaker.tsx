@@ -6,7 +6,7 @@ import { Notice } from "@/components/ui";
 import { drawHall, type HallFacts } from "@/lib/post-art/hall";
 import type { Pen } from "@/lib/post-art/pen";
 
-export function HallMaker({ facts, slug, text }: { facts: HallFacts; slug: string; text: string }) {
+export function HallMaker({ facts, slug, text, early }: { facts: HallFacts; slug: string; text: string; early: boolean }) {
   const [format, setFormat] = useState<PostFormat>("post");
   const draw = useCallback((pen: Pen, f: PostFormat) => drawHall(pen, facts, f), [facts]);
   const { canvas, file, failed } = usePicture(draw, format);
@@ -19,7 +19,7 @@ export function HallMaker({ facts, slug, text }: { facts: HallFacts; slug: strin
       </div>
       <div className="min-w-0">
         <SendOut blob={file} name={`${slug}-hall-${format}.png`} text={text} />
-        <p className="mt-1 text-muted">The numbers are the ones of this moment, and the picture says when that was. Open this page again next week for a fuller hall.</p>
+        <p className="mt-1 text-muted">The numbers are the ones of this moment, and the picture says when that was.{early && " Open this page again when more tables have joined."}</p>
       </div>
     </div>
   );

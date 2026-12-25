@@ -42,7 +42,7 @@ export default async function EditMapPage({ params }: Props) {
         showId={show.id}
         version={mapVersion(user.id, show.id)}
         initial={getMapForEdit(user.id, show.id) ?? EMPTY_MAP}
-        vendors={listVendors(show.id).map((v) => ({ name: v.name, booth: v.booth }))}
+        vendors={listVendors(show.id).map((v) => ({ name: v.name, booth: v.booth, ...(v.user_id !== user.id && { write: `/inbox/new?vendor=${v.user_id}&show=${show.id}` }) }))}
         publicHref={`${base}/map`}
         editHref={`${base}/edit/map`}
       />

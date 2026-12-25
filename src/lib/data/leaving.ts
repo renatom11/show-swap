@@ -14,22 +14,25 @@ import { chunks, cleanIds, placeholders } from "./util";
 
 const JUST = { sold: "has been sold", traded: "has been traded", out: "is no longer in their case" };
 
-/** Everyone with a confirmed hold on these case entries hears that it has ended. Not after the show: nobody is waiting then. */
+/**
+ * Everyone with a confirmed hold on these case entries hears that it has ended. When the card goes out of the case, so does everyone who has asked
+ * and got no answer: their question goes with the entry, and they may be on their way to the table. Not after the show: nobody is waiting then.
+ */
 export function tellHolders(showCardIds: readonly number[], why: keyof typeof JUST): void {
   for (const ids of chunks(cleanIds(showCardIds))) {
     const rows = getDb()
       .prepare(
-        `SELECT c.*, r.id AS hold, r.created_at AS asked_at, r.requester_id AS person, v.name AS vendor, s.name AS show_name, s.starts_on AS starts_on, s.ends_on AS ends_on, s.timezone AS timezone
+        `SELECT c.*, r.id AS hold, r.created_at AS asked_at, r.requester_id AS person, r.status AS hold_status, v.name AS vendor, s.name AS show_name, s.starts_on AS starts_on, s.ends_on AS ends_on, s.timezone AS timezone
          FROM reservations r JOIN show_cards sc ON sc.id = r.show_card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id
          JOIN shows s ON s.id = sv.show_id JOIN users v ON v.id = sv.user_id JOIN cards c ON c.id = sc.card_id
-         WHERE r.status = 'confirmed' AND r.show_card_id IN (${placeholders(ids.length)}) ORDER BY r.id`,
+         WHERE (r.status = 'confirmed' OR (r.status = 'pending' AND ?)) AND r.show_card_id IN (${placeholders(ids.length)}) ORDER BY r.id`,
       )
-      .all(...ids) as (Card & Pick<Show, "starts_on" | "ends_on" | "timezone"> & { hold: number; asked_at: string; person: number; vendor: string; show_name: string })[];
+      .all(Number(why === "out"), ...ids) as (Card & Pick<Show, "starts_on" | "ends_on" | "timezone"> & { hold: number; asked_at: string; person: number; hold_status: string; vendor: string; show_name: string })[];
     for (const r of rows) {
       if (showPhase(r) === "past") continue;
       notify(r.person, {
         kind: "hold", dedupeKey: `hold-end:${rowKey({ id: r.hold, created_at: r.asked_at })}`, href: "/reservations",
-        text: `${r.vendor} was holding ${cardTitle(r)} for you at ${r.show_name}. It ${JUST[why]}, so your hold has ended.`,
+        text: r.hold_status === "pending" ? `You asked ${r.vendor} to hold ${cardTitle(r)} at ${r.show_name}. It ${JUST[why]}, so nobody is holding it for you.` : `${r.vendor} was holding ${cardTitle(r)} for you at ${r.show_name}. It ${JUST[why]}, so your hold has ended.`,
       });
     }
   }

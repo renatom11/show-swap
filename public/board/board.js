@@ -77,9 +77,32 @@
     if (s > 600) return [String(m), "minutes"];
     return [Math.floor(s / 60) + ":" + two(s % 60), "minutes"];
   }
+  /** How long the television was off, by how much its two clocks have come apart. A week without power is as good as three days: all of it is old. */
+  function asleep(more) { return more > MIN ? Math.min(more, 3 * DAY) : 0; }
   function count(n) { return String(n).replace(/\B(?=(\d{3})+$)/g, ","); }
 
-  var pure = { still: still, plan: plan, pause: pause, clock: clock, span: span, count: count };
+  /** Under the countdown. A hall that is only starting has nothing to count. */
+  function listed(n) {
+    if (!n) return "The tables are still putting their cards up. Scan the code to look for yours.";
+    return n === 1 ? "One card is listed already. Scan the code and see which table has it." : count(n) + " cards are listed already. Scan the code and see which table has yours.";
+  }
+
+  /**
+   * Is there a card that this screen has not had yet, and that has just come out? Then it goes there at once. `seen` holds every card there was:
+   * one that is taken out and put back is no news, and neither is anything within two minutes of the last time, or one busy vendor would hold
+   * the screen all day.
+   */
+  function isNews(b, seen, last) {
+    var is = false;
+    b.fresh.forEach(function (r) {
+      var k = [r.booth, r.name, r.set, r.shape].join("|");
+      if (!seen[k] && b.now - r.at < NEW) is = true;
+      seen[k] = 1;
+    });
+    return is && b.now - last >= 2 * MIN;
+  }
+
+  var pure = { isNews: isNews, listed: listed, asleep: asleep, still: still, plan: plan, pause: pause, clock: clock, span: span, count: count };
   if (!root.document) { root.board = pure; return; }
 
   // ---------------------------------------------------------------- the screen
@@ -98,7 +121,7 @@
   function booth(label, word) { return h("div", "booth", [h("small", "", word || "Booth"), h("span", label.length > 4 ? "num wide" : "num", label)]); }
   function size() { return root.innerWidth <= root.innerHeight ? { fresh: 8, wants: 5 } : { fresh: 6, wants: 4 }; }
 
-  var got = null, at = 0, fails = 0, asking = false, nextAsk = 0, i = -1, key = "", since = 0, held = 0, seen = {}, news = false, wake = null, gone = false;
+  var got = null, at = 0, fails = 0, asking = false, nextAsk = 0, i = -1, key = "", since = 0, held = 0, seen = {}, news = false, newsAt = 0, wake = null, gone = false;
 
   // A television left without power for a while, or one whose clock is set right by the network, has two clocks that disagree.
   function tick() { return root.performance.now(); }
@@ -107,7 +130,7 @@
   function checkClocks() {
     var d = Date.now(), p = tick(), more = d - wall - (p - mono);
     wall = d; mono = p;
-    if (more > 60000) { if (more < 3 * DAY) slept += more; nextAsk = 0; }
+    if (asleep(more)) { slept += asleep(more); nextAsk = 0; }
   }
   function age() { return elapsed() - at; }
 
@@ -205,7 +228,7 @@
         body: h("div", "hero", [
           left === null ? h("div", "big display", b.when) : tiles(span(left)),
           h("p", "under title", "Look before you walk in."),
-          h("p", "less", count(b.cards) + " cards are listed already. Scan the code and see which table has yours."),
+          h("p", "less", listed(b.cards)),
         ]),
       };
     },
@@ -326,18 +349,20 @@
   }
 
   function ask() {
-    if (asking || doc.hidden || gone) return;
+    if (asking || doc.hidden) return;
     asking = true;
     var stop = root.AbortController ? new root.AbortController() : null, late = root.setTimeout(function () { if (stop) stop.abort(); }, 12000);
     root.fetch(from, { cache: "no-store", credentials: "omit", signal: stop ? stop.signal : undefined }).then(function (r) {
-      if (r.status === 404) { gone = true; throw new Error("gone"); }
+      // Only our own answer: the Wi-Fi of a hall says 404 to things too.
+      if (r.status === 404 && /json/.test(r.headers.get("content-type") || "")) { gone = true; throw new Error("gone"); }
       if (!r.ok) throw new Error(String(r.status));
       return r.json();
     }).then(function (b) {
       if (!b || !b.fresh || !b.now) throw new Error("not an answer");
-      var first = got === null, known = {};
-      b.fresh.forEach(function (r) { known[r.id] = 1; if (!first && !seen[r.id]) news = true; });
-      seen = known; got = b; at = elapsed(); fails = 0;
+      var first = got === null;
+      if (gone) { gone = false; $("say").removeAttribute("data-n"); }
+      if (isNews(b, seen, newsAt) && !first) { news = true; newsAt = b.now; }
+      got = b; at = elapsed(); fails = 0;
       if (first) { i = -1; step(1); }
       if (b.v !== build) renew(b.v);
     }).catch(function () {
@@ -345,7 +370,8 @@
     }).then(function () {
       root.clearTimeout(late);
       asking = false;
-      nextAsk = elapsed() + pause(got, got ? age() : 0, fails) * (0.92 + Math.random() * 0.16);
+      // A show that was taken down may be back.
+      nextAsk = elapsed() + (gone ? 5 * MIN : pause(got, got ? age() : 0, fails)) * (0.92 + Math.random() * 0.16);
     });
   }
   /** There is a new version of the site. The page is fetched first: a television that shows an error has nobody to help it. */

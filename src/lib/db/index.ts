@@ -4,6 +4,8 @@ import path from "node:path";
 import { keptRows, keptValue, watchWrites, type KeptOptions, type Scope } from "./kept";
 import { setUpDb, type Db } from "./setup";
 
+export type { Changed } from "./kept";
+
 // Single shared connection. DB file path is configurable so tests can use ":memory:" or a temp file.
 // On Cloudflare the Durable Object has already put its own storage here (see ./durable.ts).
 const g = globalThis as unknown as { __showswapDb?: Database.Database };

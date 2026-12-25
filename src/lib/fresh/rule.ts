@@ -24,9 +24,9 @@ const KEEP_MS = 4 * 24 * 60 * MINUTE;
 export type CameLater = [id: number, at: number, from: number];
 
 /** The cards of one case that were not put in while setting it up, as far as the case itself can tell. The doors are for src/lib/data/fresh.ts. */
-export function cameLater(cards: readonly { id: number; added_at: string }[]): CameLater[] {
+export function cameLater(cards: readonly { id: number; /** Or in ms. */ added_at: string | number }[]): CameLater[] {
   // "" is a card from before this was written down: older than any other.
-  const timed = cards.map((c) => ({ id: c.id, at: c.added_at ? Date.parse(c.added_at) : 0 })).sort((a, b) => a.at - b.at || a.id - b.id);
+  const timed = cards.map((c) => ({ id: c.id, at: typeof c.added_at === "number" ? c.added_at : c.added_at ? Date.parse(c.added_at) : 0 })).sort((a, b) => a.at - b.at || a.id - b.id);
   if (!timed.length) return [];
   const newest = timed[timed.length - 1].at, out: CameLater[] = [];
   let filled = timed[0].at;

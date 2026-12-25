@@ -12,8 +12,18 @@ export const metadata: Metadata = { title: "This case is closed", robots: { inde
  */
 export default async function PostLinkPage({ params }: { params: Promise<{ code: string }> }) {
   const code = (await params).code.toLowerCase();
-  const board = /^[1-9]\d{0,6}$/.test(code) ? getShow(Number(code)) : null;
-  if (board) redirect(`/shows/${board.slug}/board`);
+  if (/^\d{1,7}$/.test(code)) {
+    const show = getShow(Number(code));
+    if (show) redirect(`/shows/${show.slug}/board`);
+    return (
+      <div className="page-narrow">
+        <h1 className="sr-only">No show with this number</h1>
+        <EmptyState title={`There is no show with the number ${Number(code)}`} action={<Button href={ROUTES.shows}>See the shows</Button>}>
+          The address for the television is on the organizer’s phone, on the page “The big board”. Type it again, with the number at the end.
+        </EmptyState>
+      </div>
+    );
+  }
   const to = openPost(code);
   if (to) redirect(`/shows/${to.slug}/vendors/${to.show_vendor_id}?post=${code}`);
   return (

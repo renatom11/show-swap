@@ -90,7 +90,7 @@ export function TalkPanel({ overlap: o, here, vendorName }: { overlap: Overlap |
           <Rows title={live ? "In your bag? Have these ready" : "Bring these from your collection"} cards={o.bag} />
         </div>
       )}
-      {o.exhibits.length > 0 && <p className="mt-4 text-sm wrap-anywhere">{n ? `And ${exhibits}.` : `${o.exhibits.map((e) => e.name).join(", ")}. Not for sale: ask to see them.`}</p>}
+      {o.exhibits.length > 0 && <p className="mt-4 text-sm wrap-anywhere">{n ? `And ${exhibits}.` : `${o.exhibits.map((e) => e.name).join(", ")}. Not for sale: ask to see ${o.exhibits.length === 1 ? "it" : "them"}.`}</p>}
       {o.more > 0 && <p className="mt-2 text-sm text-muted">{plural(o.more, "more card")} between you two {o.more === 1 ? "matches" : "match"}, left out to keep this short.</p>}
       <div className="mt-4 border-t border-line pt-4">
         {o.closed ? <p className="text-sm text-muted">Only you can see this. {o.closed}.</p> : (

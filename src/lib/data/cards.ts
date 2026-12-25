@@ -6,6 +6,7 @@ import { HANDED, HANDED_MESSAGE, handedKeys, isHandedOver, stillTheirs, type Lef
 import { matchImport, rowsByKey } from "./import-match";
 import { slabKey } from "@/lib/scan/missing";
 import { settleMissing } from "./missing-settle";
+import { noteDeleted } from "./case-out";
 import { leavingCollection } from "./leaving";
 import { settleLoopsOf } from "./loop-settle";
 import { INTENTS, SOURCES, assertOneOf, cardIndexer, chunks, clampLimit, clampOffset, cleanIds, indexCard, nowIso, placeholders, tokenClauses, tx } from "./util";
@@ -195,6 +196,7 @@ export function deleteCard(userId: number, cardId: number): void {
   getMyCard(userId, cardId);
   tx(() => {
     leavingCollection([cardId]);
+    noteDeleted([cardId]);
     getDb().prepare("DELETE FROM cards WHERE id = ?").run(cardId);
   });
   settleLoopsOf(userId);
@@ -207,6 +209,7 @@ export function bulkDeleteCards(userId: number, cardIds: readonly number[]): num
   const db = getDb();
   const n = tx(() => {
     leavingCollection(ids);
+    noteDeleted(ids);
     return chunks(ids).reduce(
       (n, part) => n + db.prepare(`DELETE FROM cards WHERE owner_id = ? AND id IN (${placeholders(part.length)})`).run(userId, ...part).changes,
       0,

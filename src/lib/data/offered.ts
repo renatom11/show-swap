@@ -2,7 +2,8 @@
 //
 // WHAT IT GIVES AWAY. How many people look for the card, from three people on (./small-groups), and never who. The number belongs to the card
 // and not to the grade that was tapped: "8 people", then "5 people" for a PSA 8, would tell what three of them want. For the grade it says
-// "at least three of them" or "fewer". Nobody at all and one or two people read the same. Blocking somebody does not move the number.
+// "at least three of them" or "fewer". And it is only ever one of a few steps (3, 5, 10, 15, 20 …, step() of the page about the hall): "5" and then
+// "6" on the day somebody told the vendor what they are after, or "5 for Lugia, 4 for Lugia Neo", would be one person's wish. Nobody at all and one or two people read the same. Blocking somebody does not move the number.
 // NOTHING IS WRITTEN: that a card was offered is no question of a visitor (./asks), so it counts as nobody's wish. Who offers it is never asked.
 // "I bought it" is a line of the quick table (./quick).
 import { getDb, kept } from "@/lib/db";
@@ -11,6 +12,7 @@ import { cardSetLine } from "@/components/format";
 import { showPhase, showToday, type Clock } from "@/lib/format";
 import { NONE, NO_OFFER, cardKey, isSaid, isSlab, likeIt, otherTables, ownHere, readOffer, shapeWord, whichCard, type HallCard, type OfferAnswer, type OwnOne, type Shape } from "@/lib/offered/match";
 import { getQuotes, marketLinks, type PriceableCard } from "@/lib/pricing";
+import { step } from "@/lib/hall-gaps/words";
 import { matchesNeedles, searchNeedles } from "@/lib/search/match";
 import { identify } from "@/lib/sets/identify";
 import { askedFor } from "@/lib/search/spoken";
@@ -53,7 +55,7 @@ function lookingFor(userId: number, showId: number, cards: readonly { print: Pri
     if (!all) return { people: 0, like: "" };
     const mine = isSaid(shape) ? rows[i].find((r) => shapeWord(r.shape) === shapeWord(shape)) : undefined;
     const some: Wish[] | undefined = mine && (wishes.get(mine) ?? []);
-    return { people: all.people, like: !some ? "" : pullOf(some) ? "some" : "few" };
+    return { people: step(all.people), like: !some ? "" : pullOf(some) ? "some" : "few" };
   });
 }
 

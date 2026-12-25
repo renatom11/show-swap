@@ -1,9 +1,9 @@
 // The big board stands in a room full of families and vendors: what may be on it, whose turn it is, and what never leaves the server.
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getDb } from "@/lib/db";
 import type { Show, User } from "@/lib/types";
 import {
-  addCardsToCase, boardAnswer, boardOf, coverSlab, createShow, createWant, getCase, getRegistration, recordAsk, registerForShow, removeFromCase, requestReservation, saveBuying, saveImport, saveShowMap,
+  addCardsToCase, boardAnswer, boardOf, coverSlab, createCard, createShow, createWant, deleteCard, getCase, getRegistration, recordAsk, registerForShow, removeFromCase, requestReservation, saveBuying, saveImport, saveShowMap,
   setLocation, setNight, setShowHours, setStatus, updateRegistration,
 } from ".";
 import { freshDb, imported, makeUser } from "./testkit";
@@ -168,6 +168,67 @@ describe("the hall", () => {
     expect(board().fresh.map((r) => r.booth)).toEqual(["B7"]);
     updateRegistration(t.user.id, t.reg, { booth: "<b>!!!</b>" });
     expect(board().fresh).toEqual([]);
+  });
+});
+
+describe("somebody who is up to something", () => {
+  it("a card is put out once, however often it is taken out, deleted and typed again", () => {
+    const t = table("Pulls", "B7", [["12:00", "Lugia", "Snorlax"]]), cards = () => getCase(t.reg).filter((c) => ["Lugia", "Snorlax"].includes(c.name));
+    expect(names("13:00").sort()).toEqual(["Lugia", "Snorlax"]);
+    expect(names("14:50")).toEqual([]);
+    vi.useFakeTimers({ now: Date.parse(at("14:55")), toFake: ["Date"] });
+    try {
+      for (let i = 0; i < 3; i++) {
+        const ids = cards().map((c) => c.id);
+        for (const c of cards()) removeFromCase(t.user.id, c.show_card_id);
+        addCardsToCase(t.user.id, show.id, ids);
+      }
+      expect(cards()).toHaveLength(2);
+      expect(names("15:00")).toEqual([]);
+      const lugia = cards().find((c) => c.name === "Lugia")!, typed = { name: "Lugia", set_name: "Jungle" };
+      deleteCard(t.user.id, lugia.id);
+      addCardsToCase(t.user.id, show.id, [createCard(t.user.id, { ...typed, condition: lugia.condition, card_number: lugia.card_number, variant: lugia.variant }).id]);
+      expect(cards()).toHaveLength(2);
+      expect(names("15:00")).toEqual([]);
+      // Another card is another card.
+      addCardsToCase(t.user.id, show.id, [createCard(t.user.id, { ...typed, name: "Mewtwo" }).id]);
+      expect(names("15:00")).toEqual(["Mewtwo"]);
+    } finally { vi.useRealTimers(); }
+  });
+  it("three accounts made in the hall do not make a name known, three vendors who signed up before do", () => {
+    const regs = ["A", "B", "C"].map((n, i) => table(n, `C${i + 1}`, [["14:00", "Zorbflax"]]).reg);
+    expect(names()).toEqual(["Zorbflax", "Zorbflax", "Zorbflax"]);
+    getDb().prepare("UPDATE show_vendors SET created_at = ? WHERE id = ?").run(at("10:00"), regs[0]);
+    expect(names()).toEqual([]);
+  });
+  it("a name nobody has heard of goes up when TCGplayer sells it, and not when it was changed since", () => {
+    const t = table("Magic", "C3", [["14:00", { name: "Wood Elves", set_name: "Exodus" }]]);
+    expect(names()).toEqual([]);
+    const id = getCase(t.reg).find((c) => c.name === "Wood Elves")!.id;
+    getDb().prepare("INSERT INTO card_prices (card_id, source, cents, basis, url, fetched_at) VALUES (?, 'tcgplayer', 100, 'x', 'https://www.tcgplayer.com/product/6096/magic-exodus-wood-elves', ?)").run(id, at("14:01"));
+    expect(names()).toEqual(["Wood Elves"]);
+    getDb().prepare("UPDATE cards SET name = 'Wood Elves No Kids' WHERE id = ?").run(id);
+    expect(names()).toEqual([]);
+  });
+  it("a wish that three phones typed stays off unless it is a card", () => {
+    table("Pulls", "B7");
+    for (const q of ["karen smith pikachu", "no kids charizard", "black monkey", "charizard 400", "mike hunt topps chrome"]) ask(q, 6);
+    // The kind may be said, in our own words.
+    expect(board().wants.filter((w) => w.what !== "Pokémon cards")).toEqual([]);
+  });
+  it("asking for shows that do not exist costs one look and keeps nothing, and the shared answer stays", () => {
+    table("Pulls", "B7", [["14:00", "Lugia"]]);
+    const now = Date.parse(at("15:00")), first = boardAnswer(show.slug, now), kept = (globalThis as unknown as { __showswapBoards: Map<string, unknown> }).__showswapBoards, size = kept.size;
+    for (let i = 0; i < 300; i++) expect(boardAnswer(i % 2 ? `x${i}` : show.slug.toUpperCase() + "?".repeat(i), now)).toBeNull();
+    expect(kept.size).toBe(size);
+    getDb().prepare("DELETE FROM show_cards").run();
+    expect(boardAnswer(show.slug, now + 1000)).toBe(first);
+  });
+  it("is gone within seconds when the show was taken down", () => {
+    const now = Date.parse(at("15:00"));
+    expect(boardAnswer(show.slug, now)).not.toBeNull();
+    getDb().prepare("UPDATE shows SET removed_at = ? WHERE id = ?").run(at("15:00"), show.id);
+    expect(boardAnswer(show.slug, now + 16_000)).toBeNull();
   });
 });
 

@@ -1,11 +1,11 @@
 import { headers } from "next/headers";
-import { CopyList } from "@/app/sets/_components/CopyList";
 import Link from "@/components/Link";
 import { wantedHere } from "@/lib/data";
 import { formatDateRange, showPhase } from "@/lib/format";
 import { siteOrigin } from "@/lib/origin";
 import { inviteText } from "@/lib/tables/words";
 import type { Show } from "@/lib/types";
+import { SendInvite } from "./SendInvite";
 
 /** For the organizer: the words to send a vendor, with what people already looked for here and the address of the short way in. */
 export async function InviteVendors({ show }: { show: Show }) {
@@ -16,7 +16,7 @@ export async function InviteVendors({ show }: { show: Show }) {
     <>
       <p className="mb-4 border-l-4 border-line-strong pl-4 wrap-anywhere" data-invitation>{text}</p>
       <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-        <CopyList text={text} label="Copy the invitation" />
+        <SendInvite text={text} />
         <Link href={`/shows/${show.slug}/slips`} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">Print it as slips</Link>
       </div>
     </>

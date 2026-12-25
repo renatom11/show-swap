@@ -1,6 +1,6 @@
 // Which holes in somebody's sets can be filled at a show, and at whose booth; and the other way round, for vendors, how many
 // of their cards several set builders are missing. walk.ts calls into this file, so nothing here may import it.
-import { getDb, kept, keptFor } from "@/lib/db";
+import { getDb, kept, keptWork } from "@/lib/db";
 import { fitsPrinting } from "@/lib/sets/identify";
 import { compareSlots, slotLabel } from "@/lib/sets/checklist";
 import { isNoBooth } from "@/lib/floormap";
@@ -255,13 +255,14 @@ export function comingTo(showId: number): number[] {
   const { card_count } = getShowStats(showId);
   for (const [table, who] of COMING_FOR) {
     // A big show person by person, by the index, for most of them are found with their first card. A small one card by card. Going through
-    // the whole table, or a big show's cards, costs thousands of rows after each tap of anybody. A sale changes nothing here.
+    // the whole table, or a big show's cards, costs thousands of rows after each tap of anybody. A sale changes nothing here,
+    // and nor does a card that was put in: nobody has asked for it yet, and whoever does writes `table`.
     const { n } = getDb().prepare(`SELECT MAX(rowid) AS n FROM ${table}`).get() as { n: number | null };
     const sql = card_count < (n ?? 0)
       ? `SELECT DISTINCT x.${who} AS user_id FROM show_vendors sv CROSS JOIN show_cards sc ON sc.show_vendor_id = sv.id CROSS JOIN ${table} x ON x.show_card_id = sc.id WHERE sv.show_id = ?`
       : `SELECT u.id AS user_id FROM users u WHERE EXISTS (SELECT 1 FROM ${table} x CROSS JOIN show_cards sc ON sc.id = x.show_card_id CROSS JOIN show_vendors sv ON sv.id = sc.show_vendor_id
            WHERE x.${who} = u.id AND sv.show_id = ?)`;
-    known.push(...keptFor<{ user_id: number }>([table, "show_vendors", "show_cards+"], sql, showId));
+    known.push(...keptWork(`coming ${table} ${showId}`, [table, "show_vendors", "show_cards+"], () => getDb().prepare(sql).all(showId) as { user_id: number }[], { patch: (had) => had }));
   }
   return [...new Set(known.map((r) => r.user_id))];
 }

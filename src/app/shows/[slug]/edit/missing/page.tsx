@@ -51,7 +51,7 @@ export default async function MissingPage({ params }: Props) {
           <EmptyState title={past ? "Not enough to go by" : "Not enough to go by yet"} action={!past && (g.hall.joined ? <Button href={`${base}/post`}>Picture to post</Button> : <Button href={`${base}#invite`}>Invite vendors</Button>)}>
             {past
               ? `Fewer than ${MIN_ASKERS} people told ShowSwap what they were after${g.madeAt ? "" : `, or it is more than ${ASKS_KEPT_DAYS} days ago and was not counted`}.`
-              : `A gap shows here once ${MIN_ASKERS} people who are coming want the same kind of card and no table has listed it. ${g.hall.joined ? "Post the show, so that people come and look" : "The first tables are what people come and look at"}.`}
+              : `A gap shows here once ${MIN_ASKERS} people ${phase === "live" ? "at the show" : "who are coming"} want the same kind of card and no table has listed it. ${g.hall.joined ? "Post the show, so that people come and look" : "The first tables are what people come and look at"}.`}
           </EmptyState>
         )
       ) : (

@@ -256,7 +256,7 @@ on Trades: the card can go out on the table from there.
   it began less than 2 hours after the first card or after such a load, or when it began before the doors. A vendor who fills a case at 10:30
   has nothing new; forty cards bought in one go for a table of three hundred are new
 - **Not new**: a card moved from the box to the floor, edited, or imported again. One that was taken out and put back keeps its time
-  (`case_out`, one row per case). A vendor who sets up slowly may have a real find missed: the rule prefers that to crying wolf
+  (`case_out`, one row per case), and so does one that was deleted and typed again. A vendor who sets up slowly may have a real find missed: the rule prefers that to crying wolf
 - **Only what can be had**: sold, held, not for sale ("pc") and "Home" cards are left out, and so are tables that were taken down and people
   who blocked each other
 - **When somebody was at a table** comes from what My day reads (`lastVisits` in `src/lib/data/day.ts`): done on the walk, a stamp, a card
@@ -310,7 +310,7 @@ for this show" on My case, or from a card of their own. In the demo: any card of
 For somebody who has never talked to a vendor. On a card's page it lists what one could say at this table, in order: hello and asking to see
 it, the price, a yes, a price that is too high, two cards, a trade, leaving. "Try it once first" is one minute with a made-up vendor.
 
-- **The sentences** are in `src/lib/say/coach.ts`, all written by hand, and depend on what the page knows: raw or slab, behind the case, not at the show, trade only, personal collection, a lot, on hold for them or for somebody else, nobody at the table until 10:30, a show that is not open yet. A name nobody could say out loud becomes "a card I saw on ShowSwap".
+- **The sentences** are in `src/lib/say/coach.ts`, all written by hand, and depend on what the page knows: raw or slab, behind the case, not at the show, trade only, personal collection, a lot, on hold for them or for somebody else, nobody at the table until 10:30, a show that is not open yet. A name nobody could say out loud (another script, symbols, a price) becomes "a card I saw on ShowSwap", what stands in brackets is left out, sealed boxes have no edges to look at, and "Packs" are "them".
 - **The practice round** is `practice.ts`: eight situations, three replies to choose from each time, an ending after three to five of them, and every ending is a good one. The cards are made up and the money is buttons. `say.test.ts` walks every way through.
 - **No price, no percentage, no tip on getting one down**, and nothing about what this vendor might say. There is a number in the practice round only.
 - **Who sees the link.** Somebody signed out, or an account of up to two weeks with no other conversation; for everybody else it is in the fold "What it's going for". The page says nowhere that it takes them for new. There is none on one's own card or once the show is over.
@@ -355,7 +355,10 @@ For the first shows, where a few tables of many are on ShowSwap (`src/lib/tables
   together four tables. What somebody has something in already stays. `standingLine` says how much of the hall is here, and no page counts to zero.
 - **The invitation** (`InviteVendors`, `wantedHere`) stands on the organizer's show page until ten tables or half the hall are here, and is their first
   "What now?". Its sentence is the one of the knock. Only here it may name the card itself, from three people up: the organizer reads those words under
-  "What people ask for" too, and sees the message before sending it. Visitors never see it.
+  "What people ask for" too, and sees the message before sending it. Visitors never see it. A phone sends it through its own share sheet (`SendInvite`),
+  a laptop copies it. On the evening before, the entrance sign and the slips come first instead; on the day after, what people looked for (from three people up).
+- **Booth numbers to check**, next to the floor map editor: tables without a number, with one the map does not have, or with the same one, and a link to
+  write to each. The organizer cannot change a number: that stays with the vendor.
 
 ## What this hall is missing
 
@@ -494,7 +497,9 @@ One process answers everybody, so a slow page holds up the whole room. It is mea
   it is also stored in `kept_answers`, because the server is gone soon after a visitor. Triggers in `schema.ts` keep a mark per table and per case
   (`write_marks`) that says whether an answer still holds. A table that such an answer reads must be in `MARKED_TABLES`, else it is kept in memory only.
 - A build has `kept.ts` twice, once for pages and once for routes, so what it knows about a connection hangs on `globalThis`, as the connection does.
-- Each case has a list of its cards (`src/lib/data/sheets.ts`), and searches, counts and matches go through those. A hold or a sale makes one list new.
+- Each case has a list of its cards (`src/lib/data/sheets.ts`), and searches, counts and matches go through those. A hold, a sale or a card put in changes one line of a list:
+  `kept.ts` can tell from the statement which row was written (`rowOf`) and has the list patched instead of read again (`patch`). For that a write names one
+  row (`WHERE id = ?`); any other makes the list new. `by-row.test.ts` compares patched lists with the tables after 400 random writes.
 - What My case, packing and "What people ask for" read is kept per case too (`src/lib/data/case-desk.ts`): holds, visits, packing ticks. `src/lib/demo/case-desk.test.ts` holds those answers against plain queries.
 - Pages that ask again by themselves use `src/lib/poll.ts`: not in a hidden tab, and less often when nobody touches the page.
 - Statements are prepared once and kept (`src/lib/db`). Values at a show are kept until a price or a case changes (`valuesAt` in `market.ts`).
@@ -798,8 +803,12 @@ opens it from "The organizer's part", and types `<site>/p/<number of the show>` 
 - **Anybody with the address may open it**, so nothing is on it that is not public: no value, no price and no order that gives one away, no name of
   a visitor or a vendor, nothing on hold, not for sale or at home. **A card behind the case stays off**, which is how a vendor keeps one off it.
 - **Turns.** Newest first, at most three cards of a table ("+197 more there"), and every table before the second card of any (`turns.ts`).
-- **Words.** Vendors type names and visitors type wishes. A word only goes up when the search knows it from cards or three vendors here have it on
-  one, and never when it is on the list in `vouch.ts`. What does not pass is left out and is found everywhere else as before. A booth has to look like one.
+- **Words.** Vendors type names and visitors type wishes. Only a **whole name** that is known goes up, because "Karen Smith" is made of words that
+  are on cards too: a Pokémon, a name on a list of real cards and players, one TCGplayer sells (the address of its market reference says so), or one that
+  three vendors have who signed up before the first day. The list in `vouch.ts` keeps rude words, adverts and loose numbers off even then. What does not
+  pass is left out and is found everywhere else as before. A set has to exist, and a booth has to look like one. The organizer's own words stand as written.
+- **One vendor cannot keep the screen**: a card taken out and put back, or deleted and typed again (`case-out.ts`), is not new, and what is new
+  interrupts the turns at most every two minutes (`isNews` in `board.js`).
 - What the hall looks for: from three people (`askedHere`), only cards and players, the number in steps, and booths only from "What I buy".
 - **What it costs**: a screen asks every 25 seconds, not while hidden, and every ten minutes in the weeks before. The answer is shared for 15
   seconds, is made of the kept lists of the cases (6 rows while nothing happens), and writes nothing: the clock of a trade night is read by `nightClock`,
@@ -922,13 +931,14 @@ reads a card or a line, `match.ts` chooses the tables, at most six, `plan.ts` is
 ### Want to buy it?
 
 The other side of the table: somebody holds a card out and asks "do you buy?". On My case, while the show is on and on the day
-before it (`offersOpen`: vendors buy from each other while they set up), the field of "Do you have it?" answers that too. The vendor types the card or scans the slab and reads one sentence ("8 people here look for it, and 1 other table has one"),
+before it (`offersOpen`: vendors buy from each other while they set up), the field of "Do you have it?" answers that too. The vendor types the card or scans the slab and reads one sentence ("5 or more people here look for it, and 1 other table has one"),
 their next show, the tables that have it, their own copies and where they lie, and the market references as everywhere else.
 No advice, no price field, and nothing about who offered it. Rules: `src/lib/offered`, data: `src/lib/data/offered.ts`, screen: `src/components/offered`.
 
 - Until the doors have opened for the first time it speaks of "people who are coming", and whoever looks for the card hears that it *will be* at the show. Nothing else of a show day opens early.
-- **How many people, never who**, and only from three on (`small-groups.ts`). Nobody, one and two read the same. The number belongs to the
+- **How many people, never who**, and only from three on (`small-groups.ts`), in steps: 3, 5, 10, 15, 20. Nobody, one and two read the same, and a number that goes up by one tells nobody who came. It belongs to the
   card; for the grade in the hand it says only "at least 3 of them" or "fewer than 3", so that no two answers can be subtracted.
+- **No price gets in through the name**: a line with one ("Lugia for 40", "obo", "USD 40") is refused as everywhere in the quick table (`lineHasPrice`).
 - A card that is offered is not a question of a visitor: nothing is written to the ask log.
 - Several printings are asked about, never guessed. A slab somebody reported missing shows that notice first, and has no "I bought it".
 - **I bought it** is a line of the quick table with its own key (`b-…`, `src/lib/tables/line.ts`): in the collection, the case and the search at once,

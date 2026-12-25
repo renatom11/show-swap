@@ -7,7 +7,7 @@ const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : 
 export function sumUp(a: Pick<OfferAnswer, "people" | "tables" | "early">): string {
   const who = a.early ? "people who are coming" : "people here", n = a.tables.n, have = count(n, "other table has one", "other tables have one");
   if (a.people === null) return n ? `${have[0].toUpperCase()}${have.slice(1)}.` : "No other table lists one.";
-  if (a.people >= FEWEST) return n ? `${a.people} ${who} look for it, and ${have}.` : `${a.people} ${who} look for it, and no other table lists one.`;
+  if (a.people >= FEWEST) return `${a.people} or more ${who} look for it, and ${n ? have : "no other table lists one"}.`;
   if (a.early) return `Hardly anybody who is coming has said that they look for it, and ${n ? have : "no other table lists one"}.`;
   return `Hardly anybody here has said that they look for it, and ${n ? have : "no other table lists one"}.`;
 }
@@ -19,7 +19,7 @@ export function likeWords(a: Pick<OfferAnswer, "like">, shape: Shape): string {
   return a.like === "some" ? `At least ${FEWEST} of them would take ${it}.` : a.like === "few" ? `Fewer than ${FEWEST} of them would take ${it}.` : "";
 }
 /** "" for a few or nobody: said about every second card, it is only in the way. */
-export const nextWords = (next: OfferAnswer["next"]) => (next && next.people >= FEWEST ? `At ${next.name}, your next show, ${next.people} people so far.` : "");
+export const nextWords = (next: OfferAnswer["next"]) => (next && next.people >= FEWEST ? `At ${next.name}, your next show, ${next.people} or more people so far.` : "");
 
 const AT: Record<OwnOne["at"], string> = { on_floor: "in your case", behind_case: "behind your case", off_site: "at home", "": "not in this case" };
 /** "You have 2: PSA 8 behind your case, NM at home." `box`: where in the vendor's boxes an entry of the case lies. */

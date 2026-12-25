@@ -140,11 +140,11 @@ function Part({ board, show }: { board: LoopBoard; show: Show }) {
     );
   }
   return (
-    <Panel className="mt-8" title={board.paused ? "You are left out of three-way trades at this show" : `${plural(board.cards, "card")} from your case can go round`}>
+    <Panel className="mt-8" title={board.paused ? "You are left out of three-way trades at this show" : board.cards ? `${plural(board.cards, "card")} from your case can go round` : "No card from your case can go round yet"}>
       <p className="text-muted">
         {board.paused
           ? "Nobody is offered a three-way trade with your cards."
-          : "These are the cards marked for trade that are at the show and not held. People in a trade with you see your shop name, your booth, the card you would give and the one you would get."}
+          : `${board.cards ? "These are the cards marked for trade that are at the show and not held." : "Mark a card “For trade” or “Sale or trade” in your case, and bring it to the show."} People in a trade with you see your shop name, your booth, the card you would give and the one you would get.`}
       </p>
       <ActionForm action={pauseLoopsAction.bind(null, show.id, !board.paused)} className="mt-2">
         <SubmitButton variant={board.paused ? "secondary" : "ghost"} size="sm" className={board.paused ? undefined : "-ml-3"}>{board.paused ? "Take part again" : "Leave me out at this show"}</SubmitButton>

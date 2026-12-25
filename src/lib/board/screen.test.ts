@@ -8,9 +8,9 @@ import type { Board } from "./types";
 
 const script = readFileSync("public/board/board.js", "utf8"), css = readFileSync("public/board/board.css", "utf8");
 type Seen = Board & { lost: boolean; old: boolean };
-const box: { board?: { still(b: Board, age: number): Seen; plan(b: Seen, size: { fresh: number; wants: number }): [string, number][]; pause(b: Board | null, age: number, fails: number): number; clock(day: number): string[]; span(ms: number): string[] } } = {};
+const box: { board?: { still(b: Board, age: number): Seen; plan(b: Seen, size: { fresh: number; wants: number }): [string, number][]; isNews(b: Board, seen: Record<string, 1>, last: number): boolean; listed(n: number): string; asleep(more: number): number; pause(b: Board | null, age: number, fails: number): number; clock(day: number): string[]; span(ms: number): string[] } } = {};
 runInNewContext(script, box);
-const { still, plan, pause, clock, span } = box.board!;
+const { still, plan, isNews, listed, asleep, pause, clock, span } = box.board!;
 
 const MIN = 60_000, NOW = 1_800_000_000_000;
 const row = (id: number, ago: number) => ({ id, at: NOW - ago * MIN, time: "1:06 PM", name: "Lugia", set: "", shape: "", booth: "A1", more: 0 });
@@ -41,6 +41,12 @@ describe("the scenes", () => {
   it("before the doors: the countdown, and what is to come", () => expect(scenes({ state: "before", opens: NOW + 30 * MIN, closes: null, fresh: [] })).toEqual(["before", "wants", "kinds"]));
 });
 
+it("a hall that is only starting has nothing to count", () => {
+  expect(listed(0)).not.toMatch(/\d|already/);
+  expect(listed(1)).toContain("One card is");
+  expect(listed(1200)).toContain("1,200 cards are");
+});
+
 describe("without a network", () => {
   it("a card leaves by the clock", () => {
     expect(still(base, 9 * MIN).fresh).toHaveLength(2);
@@ -59,6 +65,25 @@ describe("without a network", () => {
     expect([pause(base, 0, 0), pause(base, 0, 1), pause(base, 0, 2), pause(base, 0, 9)]).toEqual([25_000, 25_000, 50_000, 60_000]);
     expect(pause({ ...base, state: "closed" }, 0, 0)).toBe(3 * MIN);
     expect(pause({ ...base, state: "before", opens: NOW + 80 * MIN }, 0, 0)).toBe(25_000);
+  });
+});
+
+describe("what goes on the wall at once", () => {
+  it("a card that just came out, once, however often it is taken out and put back", () => {
+    const seen: Record<string, 1> = {}, b = (id: number, ago: number, name = "Lugia") => ({ ...base, fresh: [{ ...row(id, ago), name }] });
+    expect(isNews(b(1, 1), seen, 0)).toBe(true);
+    // The same card with a new number, after it had been gone from the board.
+    expect(isNews({ ...base, fresh: [] }, seen, 0)).toBe(false);
+    expect(isNews(b(2, 0), seen, 0)).toBe(false);
+    expect(isNews(b(3, 40, "Snorlax"), seen, 0)).toBe(false);
+  });
+  it("not more than once in two minutes, so that no table holds the screen", () => {
+    const seen: Record<string, 1> = {};
+    expect(isNews({ ...base, fresh: [{ ...row(1, 0), name: "Mew" }] }, seen, NOW - MIN)).toBe(false);
+    expect(isNews({ ...base, fresh: [{ ...row(2, 0), name: "Onix" }] }, seen, NOW - 2 * MIN)).toBe(true);
+  });
+  it("a television that was off knows it, for a night or for a week", () => {
+    expect([asleep(900), asleep(-9e9), asleep(8 * 60 * MIN), asleep(8 * 1440 * MIN)]).toEqual([0, 0, 480 * MIN, 3 * 1440 * MIN]);
   });
 });
 

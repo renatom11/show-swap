@@ -3,7 +3,7 @@
 // has its list kept (src/lib/db/kept.ts), and a hold or a sale only makes the list of that one case be read again.
 //
 // What a page prints about a card is always read from the tables, by the ids found here.
-import { getDb, kept, keptWork } from "@/lib/db";
+import { getDb, kept, keptWork, type Changed } from "@/lib/db";
 import { cameLater, type CameLater } from "@/lib/fresh/rule";
 import type { Card, CardLocation, Intent, ShowCardStatus, ShowVendor } from "@/lib/types";
 
@@ -36,43 +36,66 @@ export interface Listed {
 export interface OpenCase extends ShowVendor { name: string; bio: string; cards: readonly Listed[] }
 
 /** As it is stored: names of sets and the like once, and the three words as one number. */
-interface Packed { words: string[]; rows: [id: number, card: number, how: number, name: number, set: number, number: string, variant: number, category: number, grader: number, grade: number, key: number, slot: string, total: number | null][]; /** Cards that were no part of setting the case up, for ./fresh. */ late: CameLater[] }
+interface Packed { words: string[]; rows: [id: number, card: number, how: number, name: number, set: number, number: string, variant: number, category: number, grader: number, grade: number, key: number, slot: string, total: number | null, /** Put in, in ms. */ at: number][]; /** Cards that were no part of setting the case up, for ./fresh. */ late: CameLater[] }
+
+/** The cards these writes were about. An entry that is in no case any more names none: taking one out is a change of everything (kept.ts). */
+const cardsOf = ({ cards, entries }: Changed): number[] => [...new Set([...cards, ...(!entries.length ? [] : getDb().prepare("SELECT card_id FROM show_cards WHERE id IN (SELECT value FROM json_each(?))")
+  .all(JSON.stringify(entries)) as { card_id: number }[]).map((r) => r.card_id)])];
+/** SQL for some cards of the case that the query before it is about: a row or two for each, by the index. */
+const ONLY = " AND sc.card_id IN (SELECT value FROM json_each(?))";
+/**
+ * What is printed on the cards of one case, for one purpose: a row for each card, kept until a card comes in, goes out or is written over.
+ * Then only that card is read again. `sql` ends with "WHERE sc.show_vendor_id = ?" and may say more after it, but nothing that a hold, a move
+ * or a sale changes. `cardOf` finds the card of a row, `order` puts them in order.
+ */
+export function rowsOfCase<T>(name: string, showVendorId: number, sql: string, cardOf: (row: T) => number, order?: (a: T, b: T) => number): readonly T[] {
+  const read = (some: string, ...more: string[]) => { const rows = getDb().prepare(sql + some).all(showVendorId, ...more) as T[]; return order ? rows.sort(order) : rows; };
+  return keptWork(`${name} ${showVendorId}`, [`print ${showVendorId}`], () => read(""), {
+    worth: 30,
+    patch: (had, changed) => {
+      const ids = new Set(cardsOf(changed));
+      if (!ids.size) return had;
+      const rows = [...had.filter((r) => !ids.has(cardOf(r))), ...read(ONLY, JSON.stringify([...ids]))];
+      return order ? rows.sort(order) : rows;
+    },
+  });
+}
 
 /** Everything written on the cards of a case, by card id. A hold, a move or a sale does not change it, and a day has hundreds of those. */
 export const cardsIn = (showVendorId: number): ReadonlyMap<number, Card> => {
-  const rows = keptWork(`cards ${showVendorId}`, [`print ${showVendorId}`], () => getDb().prepare("SELECT c.* FROM show_cards sc JOIN cards c ON c.id = sc.card_id WHERE sc.show_vendor_id = ?").all(showVendorId) as Card[], { worth: 30 });
+  const rows = rowsOfCase<Card>("cards", showVendorId, "SELECT c.* FROM show_cards sc JOIN cards c ON c.id = sc.card_id WHERE sc.show_vendor_id = ?", (c) => c.id);
   let by = byCard.get(rows);
   if (!by) byCard.set(rows, (by = new Map(rows.map((c) => [c.id, c]))));
   return by;
 };
 const byCard = new WeakMap<readonly Card[], Map<number, Card>>();
 
-function pack(showVendorId: number): Packed {
-  const words: string[] = [], at = new Map<string, number>();
+/** `had`: what it was before `changed`. */
+function pack(showVendorId: number, had?: Packed, changed?: Changed): Packed {
+  const ids = had && changed && new Set(cardsOf(changed)), words: string[] = had ? [...had.words] : [], at = new Map(words.map((w, i) => [w, i]));
+  if (had && !ids?.size) return had;
   const word = (w: string) => {
     let i = at.get(w);
     if (i === undefined) { at.set(w, (i = words.length)); words.push(w); }
     return i;
   };
   const print = cardsIn(showVendorId);
-  const rows = (getDb().prepare(
+  const rows: Packed["rows"] = (getDb().prepare(
     `SELECT sc.id AS id, sc.card_id AS card_id, sc.status AS status, sc.location AS location, COALESCE(k.set_key, '') AS set_key, COALESCE(k.slot, '') AS slot, k.total AS total, sc.added_at AS added_at
-     FROM show_cards sc LEFT JOIN card_slots k ON k.card_id = sc.card_id WHERE sc.show_vendor_id = ? ORDER BY sc.id`,
-  ).all(showVendorId) as Pick<Listed & { added_at: string }, "id" | "card_id" | "status" | "location" | "set_key" | "slot" | "total" | "added_at">[]).map((r) => {
-    const { intent, name, set_name, card_number, variant, category, grader, grade } = print.get(r.card_id)!;
-    return { ...r, intent, name, set_name, card_number, variant, category, grader, grade };
+     FROM show_cards sc LEFT JOIN card_slots k ON k.card_id = sc.card_id WHERE sc.show_vendor_id = ?${ids ? ONLY : ""} ORDER BY sc.id`,
+  ).all(showVendorId, ...(ids ? [JSON.stringify([...ids])] : [])) as Pick<Listed & { added_at: string }, "id" | "card_id" | "status" | "location" | "set_key" | "slot" | "total" | "added_at">[]).map((r) => {
+    const c = print.get(r.card_id)!;
+    return [
+      r.id, r.card_id, STATUSES.indexOf(r.status) * 16 + PLACES.indexOf(r.location) * 4 + INTENTS.indexOf(c.intent), word(c.name), word(c.set_name), c.card_number, word(c.variant), word(c.category), word(c.grader), word(c.grade), word(r.set_key), r.slot, r.total,
+      r.added_at ? Date.parse(r.added_at) : 0,
+    ];
   });
-  return {
-    words,
-    late: cameLater(rows),
-    rows: rows.map((r) => [
-      r.id, r.card_id, STATUSES.indexOf(r.status) * 16 + PLACES.indexOf(r.location) * 4 + INTENTS.indexOf(r.intent), word(r.name), word(r.set_name), r.card_number, word(r.variant), word(r.category), word(r.grader), word(r.grade), word(r.set_key), r.slot, r.total,
-    ]),
-  };
+  const all = had && ids ? [...had.rows.filter((r) => !ids.has(r[1])), ...rows].sort((a, b) => a[0] - b[0]) : rows;
+  return { words, late: cameLater(all.map((r) => ({ id: r[0], added_at: r[13] }))), rows: all };
 }
 
 /** Small tables too: a show has dozens, and they are read together. */
-const packed = (showVendorId: number) => keptWork(`case ${showVendorId}`, [`case ${showVendorId}`], () => pack(showVendorId), { worth: 30 });
+const packed = (showVendorId: number) => keptWork(`case ${showVendorId}`, [`case ${showVendorId}`], () => pack(showVendorId), { worth: 30, patch: (had, changed) => pack(showVendorId, had, changed) });
 
 // Unpacked and sorted for as long as the lists it was made from are the ones in force.
 const open = new WeakMap<Packed, { user: number; cards: Listed[] }>();
@@ -97,6 +120,10 @@ export function openCases(showId: number): OpenCase[] {
 
 /** The cards of a case that came after it had been set up, as far as that can be told without the show's doors (src/lib/fresh/rule.ts). */
 export const cameLaterIn = (showVendorId: number): readonly CameLater[] => packed(showVendorId).late;
+
+/** How each card of a case is, and when it was put in, in ms. 0: before that was written down. */
+export const howIn = (showVendorId: number): { card_id: number; status: ShowCardStatus; location: CardLocation; intent: Intent; at: number }[] =>
+  packed(showVendorId).rows.map((r) => ({ card_id: r[1], status: STATUSES[r[2] >> 4], location: PLACES[(r[2] >> 2) & 3], intent: INTENTS[r[2] & 3], at: r[13] }));
 
 /** The cards of one case, whether or not it was taken down. */
 export function listedIn(showVendorId: number, userId: number): Listed[] {

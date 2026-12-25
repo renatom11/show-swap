@@ -187,6 +187,21 @@ plan carries, with 5 to 9% to spare, and rows read run out first. Out of these n
 | A vendor | about 100,000 | My case 24 times for 5 minutes, 10 people at the table, 20 sales, 6 moves |
 | A helper | about 58,000 | their page 24 times for 5 minutes, 15 sales |
 
+That day was before "Want to buy it?", and before the lists of the cases were brought up to date line by line. Measured since on the local
+Worker, one at a time, with a case of 250 cards and one of 75:
+
+| What | Rows read before | Now |
+|---|---|---|
+| Looking at a card somebody holds out | 1,650 to 1,920 | 200 to 480 |
+| "I bought it" | 1,430 to 1,470 | 185 to 210 |
+| A sale | not measured | 39, and about 400 for the next search in the hall |
+| A hold, asked and confirmed | not measured | about 60, and about 400 for the next search |
+
+So a purchase costs 400 to 700 with the look. The first look at a name whose set nobody has asked about since the server woke
+up costs 3,000 to 6,000, once. Twelve vendors who buy 60 cards each read about 0.35 to 0.5 million rows for it, where it was over 2 million. The whole
+day has not been simulated again: the 4.5 million above and these purchases together are still about the limit of the free plan. A
+show where vendors buy that much needs the paid plan to be safe.
+
 A page in a pocket or in another tab asks for nothing. A bigger show, or a day
 on which many keep the walk open, needs the paid plan.
 

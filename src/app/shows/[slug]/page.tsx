@@ -401,7 +401,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
               <h2 id="vendors-title" className="type-title mb-3 text-xl md:text-2xl">{copy.vendors}</h2>
               <VendorList
                 slug={show.slug}
-                vendors={vendors.map((v) => ({ id: v.id, name: v.name, booth: v.booth, blurb: v.blurb || v.bio, card_count: v.card_count, partial: v.partial, floor_count: v.on_floor_count, away: away.get(v.id) }))}
+                vendors={vendors.map((v) => ({ id: v.id, name: v.name, booth: v.booth, blurb: v.blurb || v.bio, card_count: v.card_count, partial: v.partial, floor_count: phase === "past" ? undefined : v.on_floor_count, away: away.get(v.id) }))}
                 first={first}
                 why={walkTo.length ? "The booths on your walk come first." : "Vendors whose cards you said yes to come first."}
               />
@@ -413,7 +413,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
                 <EmptyState className="mt-4" title="No cards posted yet">Vendors have signed up but haven’t filled their cases. Check back closer to the show.</EmptyState>
               ) : (
                 <>
-                  <p className="mt-1 mb-4 text-muted">The dollar figure is what a card goes for elsewhere, not the vendor’s price. You ask for that at the table.</p>
+                  <p className="mt-1 mb-4 text-muted">The dollar figure is what a card goes for elsewhere, not the vendor’s price.{phase !== "past" && " You ask for that at the table."}</p>
                   {categories.length > 1 && <ChipRow label="Look by kind" chips={categoryChips.slice(1)} current="" />}
                   <div className="mt-4">{grid}</div>
                   {total > FIRST_CARDS && <Button href={`${base}?all=1`} variant="secondary" size="lg" block className="mt-4">See all {total.toLocaleString("en-US")} cards</Button>}

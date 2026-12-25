@@ -34,7 +34,7 @@ import { refreshPricesLater } from "@/app/_lib/prices";
 import { breakAt, buyerPlace, calledIds, cardMarket, copiesOf, copyCount, eyesOnCard, getCase, getCaseEntry, getMyOpenReservation, publicPassport, getStories, myOpenReports, getShowBySlug, getShowMap, getVendor, helpsAt, inCasePhoto, listThreads, lotTag, marketValues, onTrail, openToTrade, walkOverview } from "@/lib/data";
 import { linkPreview } from "@/app/_lib/preview";
 import { pictureAlt } from "@/lib/data";
-import { cardTitle, nowIso, showPhase } from "@/lib/format";
+import { cardTitle, nowIso, showPhase, type ShowPhase } from "@/lib/format";
 import { waysFrom } from "@/lib/route/say";
 import { newHere, sayCard } from "@/lib/say/card";
 import { askedOf, copyOf } from "@/lib/told/from";
@@ -57,13 +57,17 @@ export async function generateMetadata({ params }: PageProps<"/shows/[slug]/card
   if (!found) return { title: "Card not found" };
   const { entry, show } = found;
   const title = `${cardTitle(entry)} at ${show.name}`;
-  const description = `${entry.vendor_name}${entry.booth && `, booth ${entry.booth}`}. ${locationText(entry)}.`;
+  const description = `${entry.vendor_name}${entry.booth && `, booth ${entry.booth}`}. ${locationText(entry, showPhase(show))}.`;
   const alt = pictureAlt("card", { title: cardTitle(entry), booth: entry.booth, show: show.name });
   return { title, description, ...(await linkPreview("card", entry.show_card_id, { title, description, url: `/shows/${show.slug}/cards/${entry.show_card_id}`, alt })) };
 }
 
-function locationText({ location, booth }: CaseEntry, back?: string): string {
+function locationText({ location, booth }: CaseEntry, phase: ShowPhase, back?: string): string {
   const at = booth ? ` at booth ${booth}` : "";
+  // Nobody can walk up to a table that is not there yet, or no longer.
+  if (phase === "past") return location === "on_floor" ? `It was on the floor${at}` : location === "behind_case" ? `It was behind the case${at}` : "It was not at the show";
+  if (phase === "upcoming" && location === "on_floor") return `Will be on the floor${at}`;
+  if (phase === "upcoming" && location === "behind_case") return `Will be behind the case${at}: ask the vendor to see it`;
   if (back && location !== "off_site") return `${location === "on_floor" ? "On the floor" : "Behind the case"}${at}. The vendor is back about ${back}`;
   if (location === "on_floor") return `On the floor${at}: walk up and take a look`;
   if (location === "behind_case") return `Behind the case${at}: ask the vendor to see it`;
@@ -176,11 +180,11 @@ export default async function CardPage({ params, searchParams }: PageProps<"/sho
             <ul className="space-y-3 text-lg leading-snug">
               <li className="flex gap-3">
                 <LocationDot location={entry.location} className="mt-1 size-4.5" />
-                <span className="font-bold">{locationText(entry, away?.about)}{askFor && <span className="block font-normal" data-ask-for>{askFor}</span>}</span>
+                <span className="font-bold">{locationText(entry, showPhase(show), away?.about)}{askFor && <span className="block font-normal" data-ask-for>{askFor}</span>}</span>
               </li>
               <li className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <Badge tone={INTENT_TONE[entry.intent]} className="text-sm!">{INTENT_LABEL[entry.intent]}</Badge>
-                <span>{intentText(entry, canAct && !lot && !own)}</span>
+                {showPhase(show) !== "past" && <span>{intentText(entry, canAct && !lot && !own)}</span>}
                 {fresh && !atHold && <SayLink />}
               </li>
               {called.has(entry.show_card_id) && <li><CallTag className="text-base! leading-6!" /></li>}

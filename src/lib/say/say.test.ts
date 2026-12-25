@@ -21,7 +21,7 @@ for (const location of ["on_floor", "behind_case", "off_site"] as const)
         for (const lot of [undefined, 3])
           for (const away of [undefined, "10:30"])
             for (const slab of [false, true])
-              for (const name of ["Charizard", "The One Ring", "Umbreon VMAX (Alternate Art Secret) #215/203", "1952 Topps Mickey Mantle Baseball Card, All-Star Edition, Reprint", "???"])
+              for (const name of ["Charizard", "The One Ring", "Umbreon VMAX (Alternate Art Secret) #215/203", "1952 Topps Mickey Mantle Baseball Card, All-Star Edition, Reprint", "???", "ピカチュウ", "Paldea Booster Box", "Topps commons"])
                 every.push(card({ name, location, intent, status, hold, lot, away, ...(slab && { grader: "PSA", grade: "9" }) }));
 
 /** Money, shares, and anything that sounds like a way to win. */
@@ -78,6 +78,26 @@ describe("what to say about a card", () => {
     const c = coach(card({ name: "???" }))!;
     expect(c.lines[0]).toMatchObject({ say: "Hi! Could I take a look at a card I saw on ShowSwap, please?", note: expect.stringMatching(/^Show them the card on this page\./) });
     expect([spoken("Pikachu (Promo) #58"), spoken("Blaine’s Charizard"), spoken("x".repeat(40)), spoken("#12"), spoken("Captain Hook, Thinking a Happy Thought"), spoken("Hunger of the Ancient One - Exquisite Blood")]).toEqual(["Pikachu", "Blaine’s Charizard", "", "", "Captain Hook", "Hunger of the Ancient One"]);
+  });
+  it("does not stumble over odd names", () => {
+    const hello = (name: string, o: Partial<SayCard> = {}) => lines(coach(card({ name, ...o })))[0], back = { location: "behind_case" } as const;
+    expect(["[Japanese] Pikachu", "Pikachu（日本語）", "ピカチュウ Pikachu", "Pikachu 025/165", "Charizard ★", "Umbreon ☆ Gold", "ピカチュウ", "Лугия", "Lugia $40", "Lugia 40 bucks", "💎🔥"].map(spoken))
+      .toEqual(["Pikachu", "Pikachu", "Pikachu", "Pikachu", "Charizard", "Umbreon Gold", "", "", "", "", ""]);
+    expect(hello("ピカチュウ", { grader: "PSA", grade: "9" })).toBe("Hi! Could I take a look at a card I saw on ShowSwap, please?");
+    expect(hello("N's Zoroark", back)).toContain("you have an N’s Zoroark behind");
+    expect(hello("Misty's Tears", back)).toContain("you have a Misty’s Tears behind the case. Could I see it, please?");
+    expect(hello("Miss Fortune Sisters")).toContain("the Miss Fortune Sisters, please?");
+    expect(hello("Topps commons", back)).toBe("Hi! ShowSwap says you have Topps commons behind the case. Could I see them, please?");
+    expect(lines(coach(card({ name: "Topps commons" })))).toEqual(expect.arrayContaining(["What are you asking for them?", "I’ll take them, thanks! Do you want cash, or is an app okay?"]));
+    expect(hello("Topps commons", { intent: "pc" })).toContain("the Topps commons aren’t for sale");
+  });
+  it("does not take a sealed box for a raw card with edges", () => {
+    for (const name of ["Evolving Skies Booster Box", "Paldea Evolved Elite Trainer Box", "Sealed 1999 Fleer pack", "Celebrations ETB"]) {
+      const c = coach(card({ name }))!;
+      expect(everything(c), name).not.toMatch(/edges/);
+      expect(c.words, name).not.toContain("raw");
+    }
+    expect(everything(coach(card({ name: "Boxer Pack Mule" })))).toMatch(/edges/);
   });
   it("has nothing for a card that is gone, and something for any table", () => {
     expect([coach(card({ status: "sold" })), coach(card({ status: "traded" }))]).toEqual([null, null]);

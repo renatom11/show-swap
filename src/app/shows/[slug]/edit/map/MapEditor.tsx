@@ -6,6 +6,7 @@ import {
 import { cx } from "@/components/cx";
 import { BoothShape, LandmarkShape, UNIT } from "@/components/floormap/shapes";
 import { plural } from "@/components/format";
+import Link from "@/components/Link";
 import { Button, Checkbox, Input, Notice, Panel, Select } from "@/components/ui";
 import {
   LANDMARKS, LANDMARK_LABEL, MAP_LIMITS, addRows, cleanLabel, isNoBooth, nextLabel, placeVendors, type FloorMap, type LandmarkKind,
@@ -26,7 +27,7 @@ const errorText = (e: unknown) => (e instanceof Error ? e.message : "That did no
 export interface MapEditorProps {
   showId: number;
   initial: FloorMap;
-  vendors: { name: string; booth: string }[];
+  vendors: { name: string; booth: string; /** Where to write to them. */ write?: string }[];
   publicHref: string;
   /** This page, to look at what somebody else saved. */
   editHref: string;
@@ -65,6 +66,12 @@ export function MapEditor({ showId, initial, vendors, publicHref, editHref, vers
   const map = useMemo(() => toMap(doc), [doc]);
   const dirty = JSON.stringify(map) !== saved;
   const placed = useMemo(() => placeVendors(map, vendors.filter((v) => !isNoBooth(v.booth))), [map, vendors]);
+  // What the organizer would otherwise hear on the phone on the morning of the show.
+  const toCheck = useMemo(() => [
+    ...placed.offMap.map((v) => ({ v, says: `${v.booth}: not on the map` })),
+    ...Object.entries(placed.at).filter(([, who]) => who.length > 1).flatMap(([label, who]) => who.map((v) => ({ v, says: `${label}: more than one table says so` }))),
+    ...vendors.filter((v) => isNoBooth(v.booth)).map((v) => ({ v, says: "No number yet" })),
+  ], [placed, vendors]);
   const selected = doc.items.filter((i) => sel.has(i.id));
   const only = selected.length === 1 ? selected[0] : null;
   const boothCount = map.booths.length;
@@ -460,12 +467,15 @@ export function MapEditor({ showId, initial, vendors, publicHref, editHref, vers
         )}
       </Panel>
 
-      {boothCount > 0 && placed.offMap.length > 0 && (
-        <Panel title="Vendors not on your map">
-          <p className="text-sm text-muted">They typed a booth number the map doesn’t have.</p>
+      {boothCount > 0 && toCheck.length > 0 && (
+        <Panel title="Booth numbers to check">
+          <p className="text-sm text-muted">Every vendor types their own number and can change it in My case. Visitors go where it says.</p>
           <ul className="mt-2 divide-y divide-line">
-            {placed.offMap.map((v, i) => (
-              <li key={i} className="flex justify-between gap-3 py-2"><span className="min-w-0 font-semibold wrap-anywhere">{v.name}</span><span className="type-number wrap-anywhere">{v.booth}</span></li>
+            {toCheck.map(({ v, says }, i) => (
+              <li key={i} className="py-2">
+                <p className="font-semibold wrap-anywhere">{v.name}</p>
+                <p className="flex flex-wrap items-center justify-between gap-x-3 text-sm wrap-anywhere"><span>{says}</span>{v.write && <Link href={v.write} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">Write to them</Link>}</p>
+              </li>
             ))}
           </ul>
         </Panel>

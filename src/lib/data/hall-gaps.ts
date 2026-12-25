@@ -21,7 +21,7 @@ import { NotAllowedError, NotFoundError } from "./errors";
 import { hallOf } from "./knock";
 import { comingTo } from "./set-room";
 import { builtSetsOf, type SetChase } from "./sets";
-import { listedById, openCases, type Listed } from "./sheets";
+import { cardsIn, howIn, listedById, openCases, type Listed } from "./sheets";
 import { shownWith } from "./shown";
 import { getShow } from "./shows";
 import { FEWEST_PEOPLE, counted } from "./small-groups";
@@ -81,11 +81,11 @@ interface CaseKinds { shown: Record<string, [number, number]>; there: Record<str
 const caseKinds = (showVendorId: number): CaseKinds =>
   keptWork(`kinds ${showVendorId}`, [`case ${showVendorId}`, `print ${showVendorId}`], () => {
     const out: CaseKinds = { shown: {}, there: {}, first: "" };
-    const rows = getDb().prepare(
-      `SELECT c.name, c.category, c.set_name, c.year, c.card_number, c.variant, c.grader, c.grade, sc.status AS status, sc.added_at AS added_at
-       FROM show_cards sc JOIN cards c ON c.id = sc.card_id WHERE sc.show_vendor_id = ? AND sc.location <> 'off_site' AND c.intent <> 'pc'`,
-    ).all(showVendorId) as (KindFields & { status: string; added_at: string })[];
-    out.first = rows.reduce((x, r) => (r.added_at < x ? r.added_at : x), rows[0]?.added_at ?? "");
+    // From the lists that are kept anyway: one card more is a few rows, and not the whole case again.
+    const print = cardsIn(showVendorId);
+    const rows = howIn(showVendorId).flatMap((l) => (l.location === "off_site" || l.intent === "pc" ? [] : [{ ...(print.get(l.card_id) as KindFields), status: l.status, at: l.at }]));
+    const first = rows.reduce((x, r) => Math.min(x, r.at), Infinity);
+    if (first && first < Infinity) out.first = new Date(first).toISOString();
     for (const r of rows) {
       const kind = one(kindsOf(r).kinds), i = r.grader.trim() || r.grade.trim() ? 0 : 1;
       if (!kind) continue;

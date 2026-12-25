@@ -47,17 +47,27 @@ describe("who looks for it", () => {
     expect(sumUp(two)).toBe("Hardly anybody here has said that they look for it, and 1 other table has one.");
     wanting("charizard base", 1);
     expect(look("charizard base set").people).toBe(3);
-    expect(sumUp(look("charizard base set"))).toBe("3 people here look for it, and 1 other table has one.");
+    expect(sumUp(look("charizard base set"))).toBe("3 or more people here look for it, and 1 other table has one.");
   });
   it("the number is the card's, whatever shape is tapped, and of the shape it says no number", () => {
     list(them);
     wanting("charizard base", 2); wanting("charizard base", 4, { form: "graded", min_grade: 8 }); wanting("charizard base psa 9", 1);
     const raw = look("charizard base set lp"), eight = look("charizard base set psa 8"), two = look("charizard base set psa 2");
-    expect([raw, eight, two].map((a) => a.people)).toEqual([7, 7, 7]);
+    expect([raw, eight, two].map((a) => a.people)).toEqual([5, 5, 5]);
     expect([raw, eight, two].map((a) => a.like)).toEqual(["few", "some", "few"]);
     expect(look("charizard base set").like).toBe("");
     expect(likeWords(eight, { grader: "PSA", grade: "8", condition: "" })).toBe("At least 3 of them would take one in a slab, like this PSA 8.");
     expect(likeWords(raw, { grader: "", grade: "", condition: "LP" })).toBe("Fewer than 3 of them would take one that is not graded.");
+  });
+  it("one more wish, or two names next to each other, does not tell on anybody", () => {
+    list(them); wanting("charizard base", 5);
+    const before = look("charizard base set");
+    wanting("charizard base", 1);
+    expect(look("charizard base set")).toEqual(before);
+    // Six for one name and five for the same with another set.
+    wanting("mew", 5); wanting("mew jungle", 1);
+    expect([look("mew jungle").people, look("mew fossil").people]).toEqual([5, 5]);
+    expect(sumUp(before)).toBe("5 or more people here look for it, and 1 other table has one.");
   });
   it("neither the vendor's own wish, nor accounts made at the table, nor a block moves it", () => {
     list(them);
@@ -75,8 +85,8 @@ describe("who looks for it", () => {
   it("searches count too, and a card nobody has listed is still a card", () => {
     for (let i = 0; i < 4; i++) recordAsk({ showId: show.id, visit: `v${i}`, q: "lugia aquapolis" });
     const a = look("Lugia Aquapolis");
-    expect(a).toMatchObject({ people: 4, tables: { n: 0 }, card: { of: 0, name: "Lugia Aquapolis" }, market: null });
-    expect(sumUp(a)).toBe("4 people here look for it, and no other table lists one.");
+    expect(a).toMatchObject({ people: 3, tables: { n: 0 }, card: { of: 0, name: "Lugia Aquapolis" }, market: null });
+    expect(sumUp(a)).toBe("3 or more people here look for it, and no other table lists one.");
     expect(sumUp(look("erika gym heroes"))).toBe("Hardly anybody here has said that they look for it, and no other table lists one.");
     expect(FEW_NOTE).not.toMatch(/\b[12]\b|good|bad|deal|pay/i);
   });
@@ -243,6 +253,61 @@ describe("I bought it", () => {
   });
 });
 
+describe("somebody hostile, clumsy or unlucky", () => {
+  const LUGIA = "Lugia Aquapolis";
+  it("a price gets in through no field", () => {
+    for (const [i, o] of [{ grade: "$40" }, { grader: "PSA", grade: "$40" }, { condition: "NM $40" }, { condition: "40 dollars" }, { grade: "9", grader: "€40" }, { cert: "$40" }].entries()) buy(`p${i}`, LUGIA, o);
+    for (const [i, t] of [`${LUGIA} 40$`, `${LUGIA} USD 40`, `${LUGIA} 40 bucks`, `${LUGIA} paid 40`, `${LUGIA} @40`, `${LUGIA} for 40`, `${LUGIA} 40 obo`, `${LUGIA} £40`, `${LUGIA} 1.2k`].entries()) buy(`q${i}`, t);
+    expect(mine().map((c) => [c.name, c.set_name, c.grader, c.grade, c.condition, c.card_number, c.cert_number].join("|")).filter((x) => /40|1\.2/.test(x))).toEqual([]);
+  });
+  it("two phones with one stack: every card is there once for each time it was tapped, and either phone can take back what it knows", () => {
+    // Both send at the same moment, one of them twice.
+    buy("a1", LUGIA); buy("b1", "Mew Jungle"); buy("a1", LUGIA); buy("b1", "Mew Jungle");
+    expect(mine()).toHaveLength(2);
+    buy("a1", LUGIA, { gone: true }); buy("a1", LUGIA);
+    expect(mine()).toHaveLength(1);
+  });
+  it("the number of cards ends somewhere, and says what to do", () => {
+    const lines = (from: number, k: number) => saveQuick(me.id, show.id, Array.from({ length: k }, (_, i) => ({ key: `${BOUGHT}many${from + i}`, text: `Mew ${from + i}` })));
+    for (let i = 0; i < MAX_BOUGHT; i += 80) lines(i, 80);
+    expect(listMyCards(me.id, { limit: 1000 })).toHaveLength(MAX_BOUGHT);
+    expect(lines(MAX_BOUGHT, 1).lines[`${BOUGHT}many${MAX_BOUGHT}`].error).toMatch(/My cards/);
+    expect(JSON.stringify(getDb().prepare("SELECT lines FROM quick_tables").get()).length).toBeLessThan(40_000);
+  }, 60_000);
+  it("what waited on the phone while the case was taken down, or the account paused, is refused with a reason and is not lost", () => {
+    getDb().prepare("UPDATE show_vendors SET removed_at = '2026-01-01T00:00:00.000Z' WHERE user_id = ?").run(me.id);
+    expect(() => buy("1", LUGIA)).toThrow("taken down");
+    getDb().prepare("UPDATE show_vendors SET removed_at = '' WHERE user_id = ?").run(me.id);
+    expect(buy("1", LUGIA).lines["b-line1"]).toEqual({});
+  });
+  it("a slab that was reported missing between the look and the tap is not put in, and one reported later stays with its notice", () => {
+    const lost = createCard(them.id, { ...BASE, grader: "PSA", grade: "9", cert_number: "55556666" });
+    getDb().prepare("UPDATE cards SET created_at = ? WHERE id = ?").run(new Date(Date.now() - 60 * 86_400_000).toISOString(), lost.id);
+    const before = offeredCard(me.id, show, { text: "Charizard Base Set PSA 9", of: NONE, shape: null });
+    startMissing(them.id, lost.id, { last_on: today(), show_id: show.id });
+    expect(before.card).not.toBeNull();
+    expect(buy("1", "Charizard Base Set PSA 9", { cert: "55556666", grader: "PSA" }).lines["b-line1"].error).toMatch(/notice/);
+    // Without the number nobody can know. With another spelling of it they can.
+    expect(buy("2", "Charizard Base Set PSA 9", { cert: "5555 6666", grader: "psa" }).lines["b-line2"].error).toMatch(/notice/);
+    expect(mine()).toEqual([]);
+  });
+  it("buying and undoing again and again does not ring anybody's phone each time", () => {
+    const [fan] = wanting("lugia aquapolis", 1);
+    for (let i = 0; i < 25; i++) { buy(`u${i}`, LUGIA); buy(`u${i}`, LUGIA, { gone: true }); }
+    expect(alerts(fan).length).toBeLessThanOrEqual(6);
+  });
+  it("undo and somebody's hold: whoever comes first is right, and nobody's hold ends by an undo", () => {
+    buy("1", LUGIA);
+    const id = mine()[0].show_card_id;
+    const hold = requestReservation(them.id, id, "");
+    const undone = buy("1", LUGIA, { gone: true }).lines["b-line1"];
+    // Only asked for so far: the vendor may take it out, and whoever asked is told.
+    expect(undone).toEqual({});
+    expect(hold.status).toBe("pending");
+    expect(alerts(them)).toEqual([expect.stringMatching(/^You asked Me to hold .*Lugia.* is no longer in their case, so nobody is holding it for you\.$/)]);
+  });
+});
+
 describe("before the doors", () => {
   const at = (s: Show, time: string, d = s.starts_on) => new Date(`${d}T${time}:00-05:00`);
   beforeEach(() => {
@@ -261,9 +326,9 @@ describe("before the doors", () => {
     expect(sumUp(none)).toBe("Hardly anybody who is coming has said that they look for it, and 1 other table has one.");
     expect(none.early).toBe(true);
     wanting("charizard base", 3);
-    expect(sumUp(ask(at(show, "15:00", "2027-01-15")))).toBe("3 people who are coming look for it, and 1 other table has one.");
+    expect(sumUp(ask(at(show, "15:00", "2027-01-15")))).toBe("3 or more people who are coming look for it, and 1 other table has one.");
     expect(sumUp(ask(at(show, "09:30")))).toContain("who are coming");
-    expect(sumUp(ask(at(show, "10:30")))).toContain("3 people here look for it");
+    expect(sumUp(ask(at(show, "10:30")))).toContain("3 or more people here look for it");
     expect(sumUp(ask(at(show, "08:00", "2027-01-17")))).toContain("people here");
     expect(FEW_EARLY).not.toMatch(/hall/);
   });

@@ -182,7 +182,9 @@ export function applyShowCardStatus(
         db.prepare("SELECT id FROM show_cards WHERE card_id = ? AND id != ? AND status != ?").all(cur.card_id, showCardId, status) as { id: number }[]
       ).map((r) => r.id);
       if (others.length) {
-        db.prepare("UPDATE show_cards SET status = ?, updated_at = ? WHERE card_id = ? AND id != ?").run(status, now, cur.card_id, showCardId);
+        // One by one: then what is kept of their cases is brought up to date instead of read again (../db/kept.ts).
+        const put = db.prepare("UPDATE show_cards SET status = ?, updated_at = ? WHERE id = ?");
+        for (const id of others) put.run(status, now, id);
         closeOpenReservations(others, { confirmedTo: "declined" });
       }
       settleBring(others);

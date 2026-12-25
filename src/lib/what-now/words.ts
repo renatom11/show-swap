@@ -68,15 +68,16 @@ export type Fact =
   | { kind: "case"; cards: number }
   // Organizers
   /** Most of the hall is not here yet: tables with cards, and how many there are (0: not said). */
-  | { kind: "invite"; joined: number; tables: number }
+  | { kind: "invite"; joined: number; tables: number; /** The doors open tomorrow. */ soon?: boolean }
   | { kind: "map" }
   | { kind: "hours" }
-  | { kind: "sign" }
+  | { kind: "sign"; /** The doors open tomorrow. */ soon?: boolean }
   // Afterwards
   | { kind: "add"; cards: number; from: "reservation" | "trade" }
   | { kind: "stamps"; cards: number }
   /** Their day as a picture (src/lib/day). when: "today", "Saturday", or "" for a show that is over. */
   | { kind: "day"; side: "walk" | "table"; day: string; when: string }
+  | { kind: "looked" }
   | { kind: "next"; name: string; slug: string; when: string }
   | { kind: "over"; cards: number };
 
@@ -337,6 +338,11 @@ export function put(f: Fact, m: Moment): Said {
       };
     case "invite": {
       const here = f.joined ? cap(count(f.joined, "table")) : "No table", has = f.joined > 1 ? "have" : "has", of = f.tables ? ` of about ${f.tables.toLocaleString("en-US")}` : "";
+      // They are setting up: whoever has a table is in the hall, and a message is too late for most.
+      if (f.soon) return {
+        ...quiet, key: "org:slips", href: `${m.base}/slips`, loss: 0.75, care: 0.8, action: "Print the slips",
+        text: `${f.joined && of ? `${f.joined.toLocaleString("en-US")}${of} tables ${has}` : `${here} ${has}`} cards here${f.joined ? " so far" : " yet"}. Hand a slip to the others while they set up: ten cards take three minutes.`, short: "Print slips for the other tables",
+      };
       return {
         ...quiet, key: "org:invite", href: `${m.base}#invite`, loss: 0.75, care: 0.8, action: "Invite vendors",
         text: `${f.joined && of ? `${f.joined.toLocaleString("en-US")}${of} tables ${has}` : `${here} ${has}`} cards here${f.joined ? " so far" : " yet"}. The message to ${f.joined ? "the next vendor" : "your vendors"} is written: you only send it.`, short: f.joined ? "Invite the next vendor" : "Invite your vendors",
@@ -347,7 +353,7 @@ export function put(f: Fact, m: Moment): Said {
     case "hours":
       return { ...quiet, key: "org:hours", href: `${m.base}/edit`, loss: 0.5, care: 0.7, action: "Add the times", text: "Nobody knows yet when your doors open and close. Add the times, and people can plan around them.", short: "Say when your doors open and close" };
     case "sign":
-      return { ...quiet, key: "org:sign", href: `${m.base}/sign`, loss: 0.3, care: 0.7, action: "Print the sign", text: "Put a sign at the entrance, and people can search your show from their phones at the door.", short: "Print the entrance sign" };
+      return { ...quiet, key: "org:sign", href: `${m.base}/sign`, loss: f.soon ? 0.9 : 0.3, care: 0.7, action: "Print the sign", text: `${f.soon ? "Your doors open tomorrow. " : ""}Put a sign at the entrance, and people can search your show from their phones at the door.`, short: "Print the entrance sign" };
     case "add":
       return {
         ...quiet, key: "add", href: f.from === "trade" ? "/trades" : "/reservations", loss: 0.5, care: 1, action: "Add them",
@@ -368,6 +374,8 @@ export function put(f: Fact, m: Moment): Said {
         text: `${which}${table} is a picture now, made from what you did here. Only you can see it, until you say otherwise.`, short: `${which}${table}, as a picture`,
       };
     }
+    case "looked":
+      return { ...quiet, key: "org:looked", href: `${m.base}/edit/asks`, loss: 0.5, care: 0.8, action: "What they looked for", text: "Your show is over. See what people looked for and did not find, while you still know who to ask for the next one.", short: "What people looked for at your show" };
     case "next":
       return { ...quiet, key: "next", href: `/shows/${f.slug}`, loss: 0.25, care: 0.7, action: "See that show", text: `This show is over. The next one is ${f.name}, ${f.when}.`, short: `Next: ${f.name}, ${f.when}` };
     case "over":

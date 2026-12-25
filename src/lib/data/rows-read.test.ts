@@ -60,7 +60,8 @@ describe("one more card at a show", () => {
     addCardsToCase(vendors[1].id, show.id, [home]);
     asked = [];
     expect(getShowBySlug(show.slug)).toMatchObject({ vendor_count: 3, card_count: 121 });
-    expect(readCases()).toEqual({ cases: [getRegistration(vendors[1].id, show.id)!.id], all: [] });
+    // Nor through the rest of its own: the one card is added to what was known.
+    expect(readCases()).toEqual({ cases: [], all: [] });
   });
   it("is found after the server has slept, with the words of its own case alone read again", () => {
     addCardsToCase(vendors[1].id, show.id, [home]);

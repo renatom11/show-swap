@@ -49,7 +49,7 @@ export default async function HallPostPage({ params }: Props) {
     <div className="page">
       <p className="mb-3 text-sm"><Link href={base} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">{show.name}</Link></p>
       <PageHeader title="Post the hall" subtitle="Your floor plan as it fills up, colored by what each table brings." />
-      <HallMaker facts={facts} slug={show.slug} text={text} />
+      <HallMaker facts={facts} slug={show.slug} text={text} early={showPhase(show) === "upcoming"} />
     </div>
   );
 }

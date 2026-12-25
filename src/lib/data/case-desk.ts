@@ -1,11 +1,11 @@
 // What a vendor's own pages ask about one case again and again: the holds and the visits people asked for, and the vendor's own ticks. The
 // tables behind them say which card and not whose, so asking them costs a row or two for every card in the case. They are kept like the lists
 // of the cases (./sheets), each until something is written for a card of that case.
-import { getDb, kept, keptFor, keptWork } from "@/lib/db";
+import { getDb, kept, keptWork } from "@/lib/db";
 import type { CardLocation } from "@/lib/types";
 import type { BringRequest } from "./bring";
 import type { ReservationView } from "./reservations";
-import { listedIn } from "./sheets";
+import { compareNocase, listedIn } from "./sheets";
 
 export const HOLD_VIEW = `
   SELECT r.*, c.id AS card_id, c.name AS name, c.category AS category, c.set_name AS set_name, c.card_number AS card_number,
@@ -51,9 +51,21 @@ export function ticksIn(showVendorId: number): Readonly<Ticks> {
 /** A card somebody owns, with what a search needs to know. */
 export interface OwnCard { card_id: number; owner_id: number; quantity: number; grader: string; grade: string; text: string }
 /** Everything in somebody's collection, by name. */
-export const ownCards = (userId: number): OwnCard[] => keptFor<OwnCard>(["cards", "card_search"],
-  `SELECT c.id AS card_id, c.owner_id AS owner_id, c.quantity AS quantity, c.grader AS grader, c.grade AS grade, t.text AS text
-   FROM cards c JOIN card_search t ON t.card_id = c.id WHERE c.owner_id = ? ORDER BY c.name COLLATE NOCASE, c.id`, userId);
+export function ownCards(userId: number): readonly OwnCard[] {
+  type Named = OwnCard & { name: string };
+  const read = (some: string, ...more: string[]) => getDb().prepare(
+    `SELECT c.id AS card_id, c.owner_id AS owner_id, c.quantity AS quantity, c.grader AS grader, c.grade AS grade, t.text AS text, c.name AS name
+     FROM cards c JOIN card_search t ON t.card_id = c.id WHERE ${some}c.owner_id = ? ORDER BY c.name COLLATE NOCASE, c.id`).all(...more, userId) as Named[];
+  return keptWork<readonly Named[]>(`own cards ${userId}`, ["cards", "card_search"], () => read(""), {
+    // Only the cards that were written, whoever has them: a collection has a thousand, and a vendor at a show buys one after another.
+    patch: (had, { cards }) => {
+      const ids = new Set(cards);
+      if (!ids.size) return had;
+      const now = read("c.id IN (SELECT value FROM json_each(?)) AND +", JSON.stringify(cards));
+      return now.length || had.some((c) => ids.has(c.card_id)) ? [...had.filter((c) => !ids.has(c.card_id)), ...now].sort((a, b) => compareNocase(a.name, b.name) || a.card_id - b.card_id) : had;
+    },
+  });
+}
 /** Those of them that were not sold, traded or handed over, as far as anybody said. */
 export function ownCardsLeft(userId: number): OwnCard[] {
   const cases = kept<{ id: number }>("SELECT id FROM show_vendors WHERE user_id = ?", userId);

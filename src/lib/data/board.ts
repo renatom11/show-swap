@@ -10,9 +10,10 @@
 import "@/lib/search/all";
 import type { Board, BoardCard, BoardMap, BoardRow, BoardState, BoardWant } from "@/lib/board/types";
 import { oneEach, takeTurns } from "@/lib/board/turns";
-import { boothSign, vocabularyOf, vouched, vouchedName, type Vocabulary } from "./vouch";
+import { boothSign, inShop, shapeSign, vocabularyOf, vouched, vouchedName, type Vocabulary } from "./vouch";
 import { boothIndex, isNoBooth, LANDMARK_LABEL, matchBooths, type BoothIndex } from "@/lib/floormap";
-import { showPhase, type Clock } from "@/lib/format";
+import { keptFor } from "@/lib/db";
+import { showPhase, showToday, type Clock } from "@/lib/format";
 import { step } from "@/lib/hall-gaps/words";
 import { hoursText } from "@/lib/hours";
 import { LAST_CALL_MINUTES } from "@/lib/last-call";
@@ -47,6 +48,8 @@ const MOST_WANTS = 6, MOST_BOOTHS = 3, MOST_LAST = 12, MOST_KINDS = 6;
 /** As long an answer is shared. */
 const KEPT_MS = 15_000;
 const MAX_KEPT = 40;
+/** Names of one table that a price list is asked about. */
+const MOST_ASKED = 60;
 
 const ms = (at: Clock) => (at instanceof Date ? at.getTime() : Date.parse(at));
 const DAY = 86_400_000;
@@ -58,17 +61,14 @@ const inSight = (c: Listed) => c.status === "available" && c.location === "on_fl
 
 /** The same list of a case is asked about again and again: what is in it is worked out once. */
 const wordsIn = new WeakMap<readonly Listed[], { name: string; set_name: string }[]>();
-function hallWords(cases: readonly OpenCase[]): Vocabulary {
-  return vocabularyOf(cases.map((c) => {
+function hallWords(show: Show, cases: readonly OpenCase[]): Vocabulary {
+  // Who signs up once the show is on may be anybody in the hall, three times.
+  return vocabularyOf(cases.filter((c) => showToday(show.timezone, c.created_at) < show.starts_on).map((c) => {
     let cards = wordsIn.get(c.cards);
     if (!cards) wordsIn.set(c.cards, (cards = [...new Map(c.cards.map((l) => [`${l.name}|${l.set_name}`, { name: l.name, set_name: l.set_name }])).values()]));
     return { user_id: c.user_id, cards };
   }));
 }
-const shapeOf = (c: Listed, condition: string): string => {
-  const s = (c.grader ? `${c.grader} ${c.grade}` : condition).trim();
-  return /^[A-Za-z]{1,4}(?: ?\d{1,2}(?:\.5)?)?$|^\d{1,2}(?:\.5)?$/.test(s) ? s.toUpperCase() : "";
-};
 
 // ---------------------------------------------------------------- what the hall looks for
 
@@ -100,7 +100,7 @@ function wantsOf(show: Show, at: Clock, cases: readonly OpenCase[], sign: (c: Op
   }
   for (const u of unansweredKinds(show, at)) {
     if (out.length >= MOST_WANTS) break;
-    if (seen.has(u.kind) || !vouched(kindCards(u.kind), hall)) continue;
+    if (seen.has(u.kind) ) continue;
     out.push(line(kindCards(u.kind), step(u.people), [u.kind], out.length));
   }
   return out;
@@ -150,7 +150,7 @@ function afterOf(show: Show, today: string): Board["after"] {
 
 export function boardOf(show: Show, at: Clock = new Date()): Board {
   const now = ms(at), phase = showPhase(show, at), doors = doorsNow(show, at), cases = openCases(show.id), closed = closedTo(0);
-  const minute = minuteAt(show, at), open = cases.filter((c) => !closed.has(c.user_id)), hall = hallWords(cases);
+  const minute = minuteAt(show, at), open = cases.filter((c) => !closed.has(c.user_id)), hall = hallWords(show, cases);
   const state: BoardState = phase === "past" ? "over" : phase === "upcoming" ? "soon" : doors!.state === "closed" && doors!.day === show.ends_on ? "over" : doors!.state;
   const hours = getShowHours(show), day = doors?.day ?? show.starts_on, today = hours[Math.round((Date.parse(day) - Date.parse(show.starts_on)) / DAY)] ?? { opens: null, closes: null };
   const map = getShowMap(show.id), index: BoothIndex = boothIndex(map?.booths.map((b) => b.label) ?? []), at_ = new Map<number, string[]>();
@@ -159,14 +159,30 @@ export function boardOf(show: Show, at: Clock = new Date()): Board {
   const signs = new Map(open.flatMap((c) => { const s = sign(c); return s ? [[c.id, s] as const] : []; }));
 
   const covered = new Set(open.flatMap((c) => readCovers(c.covers).filter((x) => x.on).map((x) => x.show_card_id)));
-  const fit = (l: Listed) => inSight(l) && !covered.has(l.id) && signs.has(l.show_vendor_id) && vouchedName(l.name, hall) && vouched(l.set_name, hall, 50);
+  /** Might stand there, as far as the card and its table go. The words come after that. */
+  const may = (l: Listed) => inSight(l) && !covered.has(l.id) && signs.has(l.show_vendor_id);
+  const fits = (list: readonly Listed[]): Set<number> => {
+    const out = new Set<number>(), asked = new Map<number, Listed[]>();
+    for (const l of list) {
+      if (!may(l)) continue;
+      if (vouchedName(l.name, hall) && vouched(l.set_name, hall, 50)) out.add(l.id);
+      else asked.set(l.show_vendor_id, [...(asked.get(l.show_vendor_id) ?? []), l]);
+    }
+    for (const [reg, cards] of asked) {
+      const shop = new Map(keptFor<{ card_id: number; url: string }>([`prices ${reg}`],
+        "SELECT p.card_id AS card_id, p.url AS url FROM json_each(?) j CROSS JOIN card_prices p ON p.card_id = j.value AND p.source = 'tcgplayer'", JSON.stringify(cards.slice(0, MOST_ASKED).map((l) => l.card_id))).map((r) => [r.card_id, r.url]));
+      for (const l of cards) if (shop.has(l.card_id) && inShop(l.name, l.set_name, shop.get(l.card_id)!, hall)) out.add(l.id);
+    }
+    return out;
+  };
   const face = (l: Listed): BoardCard => ({
-    name: l.name.trim(), set: l.set_name.trim(), booth: signs.get(l.show_vendor_id)!, shape: shapeOf(l, cardsIn(l.show_vendor_id).get(l.card_id)?.condition ?? ""),
+    name: l.name.trim(), set: l.set_name.trim(), booth: signs.get(l.show_vendor_id)!, shape: shapeSign(l.grader, l.grade, cardsIn(l.show_vendor_id).get(l.card_id)?.condition ?? ""),
   });
 
   const live = state === "open", away = live ? breaksAt(show, at) : new Map<number, unknown>();
   const news = live ? cameIn(show, null, at, doors).fresh.filter((f) => f.today && inSight(f.card)) : [];
-  const recent = news.filter((f) => f.at <= now && now - f.at < FRESH_MINUTES * 60_000 && !away.has(f.card.show_vendor_id) && fit(f.card));
+  const late = news.filter((f) => f.at <= now && now - f.at < FRESH_MINUTES * 60_000 && !away.has(f.card.show_vendor_id)), fresh_ = fits(late.map((f) => f.card));
+  const recent = late.filter((f) => fresh_.has(f.card.id));
   const { chosen, left } = takeTurns(recent, (f) => f.card.show_vendor_id, MOST_ROWS);
   const fresh: BoardRow[] = chosen.map((f) => {
     const more = left.get(f.card.show_vendor_id) ?? 0;
@@ -179,7 +195,7 @@ export function boardOf(show: Show, at: Clock = new Date()): Board {
   const byId = new Map<number, Listed>();
   const calls = live && (doors!.left === null || doors!.left <= LAST_CALL_MINUTES) ? calledCards(show, at) : [];
   if (calls.length) for (const c of open) for (const l of c.cards) byId.set(l.id, l);
-  const called = calls.flatMap((c) => { const l = byId.get(c.show_card_id); return l && !away.has(l.show_vendor_id) && fit(l) ? [l] : []; });
+  const theirs = calls.flatMap((c) => { const l = byId.get(c.show_card_id); return l && !away.has(l.show_vendor_id) ? [l] : []; }), last_ = fits(theirs), called = theirs.filter((l) => last_.has(l.id));
   // Another table begins every few minutes.
   const turn = Math.floor(now / 240_000), tables = [...new Set(called.map((l) => l.show_vendor_id))].sort((a, b) => a - b), first = tables.length ? tables[turn % tables.length] : 0;
   const inTurn = [...called].sort((a, b) => Number(a.show_vendor_id < first) - Number(b.show_vendor_id < first) || a.show_vendor_id - b.show_vendor_id);

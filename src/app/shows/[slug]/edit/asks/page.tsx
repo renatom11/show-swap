@@ -53,8 +53,9 @@ export default async function ShowAsksPage({ params }: Props) {
       <p className="mb-1 text-sm"><Link href={`${base}/edit`} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">Edit {show.name}</Link></p>
       <PageHeader title="What people ask for" subtitle={`Every card search at ${show.name}, counted by person. Use it to pick the vendors for your next show.`} />
       {a.people < MIN_ASKERS ? (
-        <EmptyState title={past ? "Not enough people searched" : "Nothing to show yet"} action={<Button href={`${base}/sign`}>Print the entrance sign</Button>}>
-          This fills in once {MIN_ASKERS} different people have searched the show. A sign at the door that opens the search gets it going.
+        <EmptyState title={past ? "Not enough people searched" : "Nothing to show yet"} action={past ? <Button href={`${base}/edit/missing`}>What this hall was missing</Button> : <Button href={`${base}/sign`}>Print the entrance sign</Button>}>
+          {past ? `Fewer than ${MIN_ASKERS} people searched the show, so there is nothing to go by. At your next one, a sign at the door that opens the search gets it going.`
+            : `This fills in once ${MIN_ASKERS} different people have searched the show. A sign at the door that opens the search gets it going.`}
         </EmptyState>
       ) : (
         <div className="space-y-6">

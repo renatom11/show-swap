@@ -15,12 +15,16 @@ const MAX_ONE = 40_000;
 /** What one that grows counts for from the start, in characters: a table's cards that people look at. */
 const GROWN = 20_000;
 
-interface Answer { /** The writes it was worked out after. */ since: string; /** The marks it goes with, "" when there are none. */ at: string; value: unknown; values: number }
+interface Answer { /** The writes it was worked out after. */ since: string; /** The same as Watch.n. */ n: number; outside: unknown; /** The marks it goes with, "" when there are none. */ at: string; value: unknown; values: number }
 interface Watch {
   /** Table -> number of its last write. */
   written: Map<string, number>;
   /** The last write that may have touched any table. */
   any: number; n: number;
+  /** Of the last writes to the cards and the cases: which row each of them wrote. `from`: what was written before that is not in it. */
+  rows: { from: number; list: { n: number; table: string; id: number }[] };
+  /** Table -> number of its last write that may have been to any of its rows. */
+  many: Map<string, number>;
   busy: () => boolean; outside: () => unknown;
   /** Only there when answers are to be stored. */
   keep?: Storing;
@@ -50,34 +54,61 @@ export function writesTo(sql: string): string {
   return /REPLACE|DELETE/i.test(how) && PARENTS.has(table.toLowerCase()) ? "*" : table.toLowerCase();
 }
 
+/** Tables where it is worth knowing which row was written: a case has 500 cards, and a tap changes one. */
+const BY_ROW = new Set(["cards", "card_search", "card_slots", "show_cards"]);
+const MOST_ROWS = 400;
+const ONE_NEW = /^\s*INSERT(?:\s+OR\s+IGNORE)?\s+INTO\s+(?:cards|show_cards)\s*\([^)]*\)\s*VALUES\s*\([^)]*\)\s*$/i;
+const ONE_PUT = /^\s*INSERT\s+OR\s+REPLACE\s+INTO\s+(?:card_search|card_slots)\s*\(\s*card_id\b[^)]*\)\s*VALUES\s*\(\s*\?[^)]*\)\s*$/i;
+/** What comes after the id is words of the query itself, so the id is the last value. */
+const ONE_CHANGED = /^\s*UPDATE\s+(?:cards|show_cards)\s+SET\s(?![\s\S]*\b(?:card_id|show_vendor_id|owner_id|id)\s*=[^;]*\bWHERE\b)[\s\S]*\bWHERE\s+id\s*=\s*\?(?:\s+AND\s+\w+\s*(?:=|<>|!=)\s*'[^']*')*\s*$/i;
+/**
+ * The one row that this statement wrote, by its id (cards, show_cards) or its card_id (card_search, card_slots), or null when that cannot be
+ * told for certain. Told from the statement, so nobody who writes has to say it.
+ */
+export function rowOf(sql: string, args: readonly unknown[], out: unknown): number | null {
+  const id = ONE_NEW.test(sql) ? (out as { changes?: number; lastInsertRowid?: number | bigint } | undefined)?.changes === 1 ? (out as { lastInsertRowid: number | bigint }).lastInsertRowid : null
+    : ONE_PUT.test(sql) ? args[0] : ONE_CHANGED.test(sql) ? args[args.length - 1] : null;
+  return (typeof id === "number" || typeof id === "bigint") && Number.isSafeInteger(Number(id)) ? Number(id) : null;
+}
+
 /**
  * `busy`: a transaction is open. `outside`: changes when another connection has written to the same file. `keep`: store answers that
  * took many rows in the database too.
  */
 export function watchWrites(db: Db, { busy, outside = () => 0, keep }: { busy: () => boolean; outside?: () => unknown; keep?: Storing }): void {
-  const w: Watch = { written: new Map(), any: 0, n: 0, busy, outside, keep: keep?.build ? keep : undefined, raw: db.prepare.bind(db), answers: new Map(), held: 0, stored: { from: 0, n: 0 } };
-  const note = (table: string) => { w.n++; if (table === "*") w.any = w.n; else w.written.set(table, w.n); };
+  const w: Watch = { written: new Map(), any: 0, n: 0, busy, outside, keep: keep?.build ? keep : undefined, raw: db.prepare.bind(db), rows: { from: 0, list: [] }, many: new Map(), answers: new Map(), held: 0, stored: { from: 0, n: 0 } };
+  const note = (table: string, row: number | null = null) => {
+    w.n++;
+    if (table === "*") { w.any = w.n; return; }
+    w.written.set(table, w.n);
+    if (!BY_ROW.has(table)) return;
+    if (row === null) { w.many.set(table, w.n); return; }
+    w.rows.list.push({ n: w.n, table, id: row });
+    if (w.rows.list.length > 2 * MOST_ROWS) w.rows.from = w.rows.list.splice(0, MOST_ROWS).at(-1)!.n;
+  };
   const make = db.prepare.bind(db), run = db.exec.bind(db);
-  const watched = (s: DbStatement & { pluck?: () => DbStatement }, table: string, sure: boolean): DbStatement => {
+  const watched = (s: DbStatement & { pluck?: () => DbStatement }, table: string, sql: string): DbStatement => {
+    const sure = WRITE.test(sql);
     for (const name of ["run", "get", "all"] as const) {
       const call = s[name].bind(s) as (...args: unknown[]) => unknown;
       s[name] = ((...args: unknown[]) => {
-        let nothing = false;
+        let nothing = false, row: number | null = null;
         try {
           const out = call(...args);
           // Many pages tidy up first and mostly find nothing to do.
           nothing = sure && name === "run" && (out as { changes: number }).changes === 0;
+          if (name === "run" && BY_ROW.has(table)) row = rowOf(sql, args, out);
           return out;
-        } finally { if (!nothing) note(table); }
+        } finally { if (!nothing) note(table, row); }
       }) as never;
     }
     const pluck = s.pluck?.bind(s);
-    if (pluck) s.pluck = () => { const p = pluck(); return p === s ? s : watched(p, table, sure); };
+    if (pluck) s.pluck = () => { const p = pluck(); return p === s ? s : watched(p, table, sql); };
     return s;
   };
   db.prepare = (sql: string) => {
     const statement = make(sql), table = writesTo(sql);
-    return table ? watched(statement, table, WRITE.test(sql)) : statement;
+    return table ? watched(statement, table, sql) : statement;
   };
   db.exec = (sql: string) => { try { return run(sql); } finally { note("*"); } };
   watches.set(db, w);
@@ -163,6 +194,25 @@ export interface KeptOptions<T> {
   worth?: number;
   /** The caller puts more into the answer as it is asked for. So it is not stored, but it does go with the marks. */
   grows?: boolean;
+  /**
+   * The answer as it is now, from what it was and the rows that were written since. Only asked when every write to its tables since then is
+   * known by its row, so one tap does not cost a whole case. A row in `changed` may be anybody's, or be as it was: read it again.
+   */
+  patch?: (had: T, changed: Changed) => T;
+}
+/** Rows written: ids of cards (their own fields, search text or slot) and of entries in cases (show_cards). */
+export interface Changed { cards: number[]; entries: number[] }
+/** From this many on, reading everything is no more work. */
+const MOST_PATCHED = 60;
+function changedSince(w: Watch, had: Answer, tables: readonly string[]): Changed | null {
+  if (w.any > had.n || w.rows.from > had.n || had.outside !== w.outside()) return null;
+  if (tables.some((t) => (BY_ROW.has(t) ? w.many : w.written).get(t)! > had.n)) return null;
+  const cards = new Set<number>(), entries = new Set<number>();
+  for (let i = w.rows.list.length - 1; i >= 0 && w.rows.list[i].n > had.n; i--) {
+    const r = w.rows.list[i];
+    if (tables.includes(r.table)) (r.table === "show_cards" ? entries : cards).add(r.id);
+  }
+  return cards.size + entries.size > MOST_PATCHED ? null : { cards: [...cards], entries: [...entries] };
 }
 
 /**
@@ -174,21 +224,25 @@ export interface KeptOptions<T> {
  * in the database, next to where the marks of its scopes stood. Whoever writes to a table moves its mark, with triggers: so also when a
  * transaction is taken back, rows go with the one they belong to, or an older version of this code is put back for a while.
  */
-export function keptValue<T>(db: Db, name: string, scopes: readonly Scope[], work: () => T, { memory = true, still = () => true, worth = WORTH_STORING, grows = false }: KeptOptions<T> = {}): T {
+export function keptValue<T>(db: Db, name: string, scopes: readonly Scope[], work: () => T, { memory = true, still = () => true, worth = WORTH_STORING, grows = false, patch }: KeptOptions<T> = {}): T {
   const w = watches.get(db);
   if (!w) return work();
   const now = () => `${w.any}|${scopes.map((s) => Math.max(...tablesIn(s).map((t) => w.written.get(t) ?? 0))).join()}|${w.outside()}`;
-  const since = now();
+  const since = now(), n = w.n, outside = w.outside();
   const had = w.answers.get(name);
+  const patched = (): { value: T } | null => {
+    const changed = patch && had && still(had.value as T) ? changedSince(w, had, scopes.flatMap(tablesIn)) : null;
+    return changed && { value: patch!(had!.value as T, changed) };
+  };
   // What is read inside a transaction may be taken back, so it is not kept. What was known before still holds until the transaction writes.
-  if (w.busy()) return had?.since === since && still(had.value as T) ? (had.value as T) : work();
+  if (w.busy()) return had?.since === since && still(had.value as T) ? (had.value as T) : (patched() ?? { value: work() }).value;
   const drop = (k: string, a: Answer) => { w.answers.delete(k); w.held -= a.values; };
   const hold = (value: T, at: string, chars: number): T => {
     const old = w.answers.get(name);
     if (old) drop(name, old);
     const values = 10 + (name.length + chars) / 20;
     if (!memory || values > MAX_ONE) return value;
-    w.answers.set(name, { since, at, value, values });
+    w.answers.set(name, { since, n, outside, at, value, values });
     w.held += values;
     for (const [k, a] of w.answers) { if (w.held <= MAX_VALUES) break; drop(k, a); }
     return value;
@@ -200,12 +254,12 @@ export function keptValue<T>(db: Db, name: string, scopes: readonly Scope[], wor
   }
   const size = (v: T) => grows ? GROWN : (typeof v === "string" ? v.length : 20 * valuesIn(v));
   if (!w.keep || !scopes.every(isMarked)) {
-    const value = work();
+    const { value } = patched() ?? { value: work() };
     return hold(value, "", size(value));
   }
 
   const { at, unseen } = marks(w, scopes);
-  if (had && !unseen.length && had.at === at && still(had.value as T)) { had.since = since; return had.value as T; }
+  if (had && !unseen.length && had.at === at && still(had.value as T)) { had.since = since; had.n = n; had.outside = outside; return had.value as T; }
   if (grows) {
     try { see(w, unseen); } catch { return work(); }
     return hold(work(), at, GROWN);
@@ -217,8 +271,9 @@ export function keptValue<T>(db: Db, name: string, scopes: readonly Scope[], wor
   }
 
   const before = w.keep.cost();
-  const value = work();
-  if (!(w.keep.cost() - before >= worth)) return hold(value, "", size(value));
+  const small = patched(), value = small ? small.value : work();
+  // What was worth storing before still is, although it took few rows this time.
+  if (small ? !had!.at : !(w.keep.cost() - before >= worth)) return hold(value, "", size(value));
   try {
     const time = Date.now();
     if (time - w.stored.from > 3600_000 || time < w.stored.from) w.stored = { from: time, n: 0 };

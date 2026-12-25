@@ -17,8 +17,8 @@ const COMPANY = "(psa|bgs|beckett|bvg|cgc|sgc|tag|csg)";
 const GRADE = new RegExp(`\\b${COMPANY}\\s*(?:(?:gem )?(?:mint|mt)\\s*)?(10|[1-9](?:\\.5)?)(?!\\d|[./]\\d)`, "i");
 const flat = (s: string) => s.replace(/[\u0000-\u001f\u007f\u2028\u2029\u202a-\u202e\u2066-\u2069]+/g, " ").replace(/\s+/g, " ").trim();
 
-/** ShowSwap carries no prices. Narrower than for a sentence: "Topps 100" is a card. */
-export const lineHasPrice = (text: string) => /[$€£¥]|\b\d+\s*(?:dollars?|bucks|usd)\b/i.test(text);
+/** ShowSwap carries no prices. Narrower than for a sentence: "Topps 100" is a card, and so is "2K Sports". */
+export const lineHasPrice = (text: string) => /[$€£¥]|\b\d+\s*(?:dollars?|bucks|usd|obo)\b|\busd\s*\d|@\s*\d|\b(?:paid|asking|sold|bought)\s+(?:for\s+|at\s+)?\d|\bfor\s+\d+(?:[.,]\d+)?\s*$|\b\d+[.,]\d+k\b/i.test(text);
 
 export function readLine(text: string): CardLine {
   let t = flat(text).slice(0, LINE_MAX);

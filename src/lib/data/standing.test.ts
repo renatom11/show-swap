@@ -19,7 +19,7 @@ const DIR = join(process.cwd(), "src/lib/data");
 const MAY: Record<string, string> = {};
 const may = (why: string, ...names: string[]) => { for (const n of names) MAY[n] = why; };
 may("nobody else ever sees it",
-  "asks:tellMe", "got-away:tellOfAnother", "cards:deleteCard", "cards:bulkDeleteCards", "last-call:recordLook", "last-call:passBooth", "handover:finishWants",
+  "asks:tellMe", "got-away:tellOfAnother", "cards:deleteCard", "cards:bulkDeleteCards", "case-out:noteTakenOut", "case-out:noteDeleted", "last-call:recordLook", "last-call:passBooth", "handover:finishWants",
   "lists:createList", "lists:renameList", "lists:deleteList", "lists:addCardsToList", "lists:removeCardsFromList", "notifications:markNotificationsRead",
   "sets:addMissingList", "sets:startSet", "sets:waveAwaySet", "sets:stopSet", "sets:updateSet", "sets:tickSlot", "shopping:walkToBuy",
   "taste:saveRound", "taste:carryTaste", "taste:forgetAnswer", "taste:forgetTaste", "trail:declineStory", "trail:walkTrail",

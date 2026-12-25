@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { getDb } from "@/lib/db";
 import type { CardLocation, Show, User } from "@/lib/types";
 import {
-  addCardsToCase, addToWalk, answerBring, bulkUpdateCase, completeReservation, confirmReservation, createShow, createWant, finishStop, getCase, getRegistration, passWhatNow, proposeTrade, registerForShow,
+  addCardsToCase, addToWalk, answerBring, bulkUpdateCase, completeReservation, confirmReservation, createShow, createWant, finishStop, getCase, getRegistration, passWhatNow, proposeTrade, recordAsk, registerForShow,
   requestBring, requestReservation, saveImport, saveLastCall, setShowHours, setStatus, unpassWhatNow, whatNow, blockPerson, unblockPerson,
 } from ".";
 import { freshDb, imported, makeUser } from "./testkit";
@@ -216,5 +216,26 @@ describe("other people and other times", () => {
     expect(keys(organizer)).toEqual(expect.arrayContaining(["org:map", "org:sign"]));
     expect(keys(organizer)).not.toContain("org:hours");
     expect(keys(fan).filter((k) => k.startsWith("org:"))).toEqual([]);
+  });
+  it("on the evening before, the organizer hears of the sign and the slips, not of another invitation", () => {
+    const s = createShow(organizer.id, { name: "Hall Show", starts_on: day(1), ends_on: day(1), timezone: "UTC", table_count: 60 });
+    vendor("Pulls", "B07", ["Mew"], s);
+    const week = createShow(organizer.id, { name: "Later Show", starts_on: day(7), ends_on: day(7), timezone: "UTC", table_count: 60 });
+    expect(keys(organizer, "18:00", week)[0]).toBe("org:invite");
+    const r = now(organizer, "18:00", s).suggestions;
+    expect(r.map((x) => x.key).slice(0, 2)).toEqual(["org:sign", "org:slips"]);
+    expect(r[0].text).toContain("Your doors open tomorrow.");
+  });
+  it("on the day after, it sends the organizer to what people looked for, if enough of them did", () => {
+    const later = `${day(3)}T12:00:00.000Z`, first = () => whatNow(show, organizer.id, {}, later).suggestions.map((x) => x.key);
+    expect(first()).not.toContain("org:looked");
+    for (const visit of ["a", "b", "c"]) recordAsk({ showId: show.id, visit: visit.repeat(32), q: "mewtwo", literal: false }, new Date(at("12:00")));
+    expect(first()[0]).toBe("org:looked");
+    expect(whatNow(show, fan.id, {}, later).suggestions.map((x) => x.key)).not.toContain("org:looked");
+  });
+  it("names a card once when a booth has it raw and in a slab", () => {
+    vendor("Pulls", "B07", ["Lugia", "Lugia"]);
+    createWant(fan.id, { query: "lugia" });
+    expect(now(fan).suggestions.find((x) => x.key.startsWith("stop:"))!.text).toContain("Pulls: the Lugia.");
   });
 });

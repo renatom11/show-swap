@@ -5,6 +5,7 @@ import { Button, EmptyState, PageHeader, Panel } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { dealersTakingPart, getShowBySlug, getShowHours, stampTotals } from "@/lib/data";
 import { hoursField } from "@/lib/hours";
+import { showPhase } from "@/lib/format";
 import { plural } from "@/components/format";
 import { InviteVendors } from "../_components/InviteVendors";
 import { ShowForm } from "../../_components/ShowForm";
@@ -32,6 +33,8 @@ export default async function EditShowPage({ params }: Props) {
       </div>
     );
   }
+  // Nobody joins a show that is over, and there is no door to hang a sign on.
+  const past = showPhase(show) === "past";
   const trail = stampTotals(user.id, show.id), dealing = dealersTakingPart(user.id, show.id);
   return (
     <div className="page-narrow">
@@ -48,24 +51,25 @@ export default async function EditShowPage({ params }: Props) {
           cancelHref={`/shows/${show.slug}`}
         />
       </Panel>
-      <Panel title="Invite vendors" className="mt-6">
+      {!past && <Panel title="Invite vendors" className="mt-6">
         <p className="mb-4 text-muted">A short message with the link that signs a vendor up for this show. Paste it into a text, an email or your vendor group.</p>
         <InviteVendors show={show} />
         <p className="mt-4 text-muted">Not sure whom to ask? <Link href={`/shows/${show.slug}/edit/missing`} className="font-bold text-ink underline underline-offset-4">What this hall is missing</Link> names vendors who could fill the gaps.</p>
         {dealing !== null && <p className="mt-4 text-muted">{dealing} vendors deal with each other before the doors open.</p>}
-      </Panel>
+      </Panel>}
       <Panel title="What people ask for" className="mt-6">
-        <p className="mb-4 text-muted">Every card search at your show: what the room is after and what no case has. And where the crowd goes: the rows it misses and the aisles that jam.</p>
+        <p className="mb-4 text-muted">{past ? "Every card search at your show: what the room was after, and what no case had. For the tables of your next show." : "Every card search at your show: what the room is after and what no case has. And where the crowd goes: the rows it misses and the aisles that jam."}</p>
         <Button href={`/shows/${show.slug}/edit/asks`} variant="secondary">See what people ask for</Button>
       </Panel>
-      <Panel title="Cards just to see" className="mt-6">
+      {(!past || trail.stamps > 0) && <Panel title="Cards just to see" className="mt-6">
         <p className="mb-4 text-muted">
           {trail.stamps > 0
             ? <><b className="text-ink">{plural(trail.stamps, "stamp")} collected</b>, by {plural(trail.people, "person", "people")} who went to see {plural(trail.cards, "card")} that {trail.cards === 1 ? "was" : "were"} not for sale.</>
-            : "The personal collection cards in the room: not for sale, but people can go and see them. Nobody has collected a stamp yet."}
+            : "Vendors bring cards that are not for sale, too. People can go and see them, and collect a stamp for each. Nothing to do here before the show but print the poster."}
         </p>
-        <Button href={`/shows/${show.slug}/trail/poster`} variant="secondary">Print the poster</Button>
-      </Panel>
+        {!past && <Button href={`/shows/${show.slug}/trail/poster`} variant="secondary">Print the poster</Button>}
+      </Panel>}
+      {!past && <>
       <Panel title="Trade night" className="mt-6">
         <p className="mb-4 text-muted">An evening of trading at folding tables, seated so that everybody meets somebody with a card they want.</p>
         <Button href={`/shows/${show.slug}/edit/trade-night`} variant="secondary">Set up a trade night</Button>
@@ -78,6 +82,7 @@ export default async function EditShowPage({ params }: Props) {
           <Button href={`/shows/${show.slug}/post`} variant="secondary">A picture to post</Button>
         </div>
       </Panel>
+      </>}
     </div>
   );
 }

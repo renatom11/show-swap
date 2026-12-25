@@ -16,6 +16,7 @@ import { READABLE } from "./eyes-settle";
 import { cameIn, type CameIn } from "./fresh";
 import { dealCards } from "./handover";
 import { doorsNow, getShowHours, opensOn, type Doors } from "./hours";
+import { FEWEST_PEOPLE } from "./small-groups";
 import { holesHere } from "./set-room";
 import { listShows } from "./shows";
 import { closedTo } from "./standing";
@@ -202,7 +203,8 @@ function leftAtHome(userId: number, show: Show): Fact[] {
 /** The walk, as things to do: what is promised, what is on last call, what is new, and the next booths. */
 /** "The Snorlax and the box with Evolving Skies". */
 function things(s: WalkStop): { names: string[]; more: number } {
-  const all = [...s.items.map((i) => i.cards[0]?.name ?? i.title), ...s.digs.map((d) => `${d.kind} with ${saysWords(d.sets.map((x) => x.name), 2)}`)];
+  // The same card raw and in a slab is said once: "the Charizard and the Charizard" helps nobody.
+  const all = [...new Set(s.items.map((i) => i.cards[0]?.name ?? i.title)), ...s.digs.map((d) => `${d.kind} with ${saysWords(d.sets.map((x) => x.name), 2)}`)];
   return { names: all.slice(0, 2), more: Math.max(0, all.length - 2) };
 }
 function fromWalk(walk: Walk, open: boolean, now: number, place: PlaceOf, news: CameIn): Fact[] {
@@ -261,9 +263,10 @@ function forVendor(userId: number, show: Show, at: string): Fact[] {
   return out;
 }
 
-function forOrganizer(show: Show, hasMap: boolean, hall: Hall, phase: Moment["phase"]): Fact[] {
-  const out: Fact[] = [{ kind: "sign" }];
-  if (phase === "upcoming" && needsVendors(hall)) out.push({ kind: "invite", ...hall });
+function forOrganizer(show: Show, hasMap: boolean, hall: Hall, phase: Moment["phase"], at: Clock): Fact[] {
+  const soon = phase === "upcoming" && Date.parse(show.starts_on) - Date.parse(showToday(show.timezone, at)) <= 86_400_000;
+  const out: Fact[] = [{ kind: "sign", ...(soon && { soon }) }];
+  if (phase === "upcoming" && needsVendors(hall)) out.push({ kind: "invite", ...hall, ...(soon && { soon }) });
   if (!hasMap) out.push({ kind: "map" });
   if (getShowHours(show).every((h) => h.opens === null && h.closes === null)) out.push({ kind: "hours" });
   return out;
@@ -271,6 +274,11 @@ function forOrganizer(show: Show, hasMap: boolean, hall: Hall, phase: Moment["ph
 
 function afterwards(userId: number | null, show: Show, at: Clock, cards: number): Fact[] {
   const out: Fact[] = [{ kind: "over", cards }];
+  // Only where the page behind it has something to say.
+  if (userId !== null && show.organizer_id === userId) {
+    const asked = getDb().prepare("SELECT COUNT(DISTINCT asker) AS n FROM show_asks WHERE show_id = ?").get(show.id) as { n: number };
+    if (asked.n >= FEWEST_PEOPLE) out.push({ kind: "looked" });
+  }
   if (userId !== null) {
     const mine = getDb()
       .prepare(
@@ -338,7 +346,7 @@ export function whatNow(show: Show, userId: number | null, input: WhatNowInput =
   has.splits = facts.filter((f) => f.kind === "split").length;
   facts.push(...eyes(userId, show, now, place).filter((f) => f.kind === "seen" || open));
   facts.push(...forVendor(userId, show, new Date(now).toISOString()));
-  if (show.organizer_id === userId) facts.push(...forOrganizer(show, has.map, floor.hall, phase));
+  if (show.organizer_id === userId) facts.push(...forOrganizer(show, has.map, floor.hall, phase, at));
   if (!closed) facts.push(...brought(userId, show, phase === "live", place));
   if (phase === "live" && !closed) {
     facts.push(...fromWalk(walk, open, now, place, news));
