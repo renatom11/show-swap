@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useRef, useState, type ReactNode } from "react";
+import { OpensAtHash } from "@/components/OpensInView";
 import { Button, Input, Notice, Radio, Select, SubmitButton, Textarea } from "@/components/ui";
 import type { Card } from "@/lib/types";
 import { notSoldAction, removeCard, saveCard, type CardFormState } from "../actions";
@@ -152,6 +153,8 @@ export function DeleteCardForm({ card }: { card: Pick<Card, "id" | "name"> }) {
   const [state, action] = useActionState<CardFormState, FormData>(removeCard.bind(null, card.id), {});
   return (
     <details id="delete" className="rounded-xl border border-line bg-surface p-4">
+      {/* From "Typed by mistake? Delete it": open, with the question on the screen. */}
+      <OpensAtHash />
       <summary className="font-bold text-danger-text">Delete this card</summary>
       <form action={action} className="mt-3 space-y-3">
         {state.error && <Notice tone="error">{state.error}</Notice>}

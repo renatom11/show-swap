@@ -17,8 +17,8 @@ function title({ size, left }: PostNews, phase: ShowPhase): string {
   if (phase === "past") return "This show is over";
   const there = size - left.length;
   if (!left.length) return size === 1 ? "The card in the picture is still here" : "Everything in the picture is still here";
-  if (!there) return size === 1 ? "The card in the picture is taken" : "Everything in the picture is taken";
-  return left.length === 1 ? "One card in the picture is taken" : `${there} of the ${size} cards in the picture ${there === 1 ? "is" : "are"} still here`;
+  if (!there) return size === 1 ? "The card in the picture is not available now" : "None of the cards in the picture is available now";
+  return left.length === 1 ? "One card in the picture is not available now" : `${there} of the ${size} cards in the picture ${there === 1 ? "is" : "are"} still here`;
 }
 
 export function FromPost({ news, entries, values, base, phase, booth, vendorName, wayHref }: {
