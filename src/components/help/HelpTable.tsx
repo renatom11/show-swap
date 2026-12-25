@@ -13,6 +13,7 @@ import type { HelpAsked, HelpCard, HelpDesk } from "@/lib/data";
 import { cardSearchText } from "@/lib/db/text";
 import { ASKS, didWords, low, replyWords, type HelpAct, type HelpAsk } from "@/lib/helping/words";
 import { unpackRows, type PackedRows } from "@/lib/rows";
+import { skuFirst } from "@/lib/search/sku";
 import { askedFor } from "@/lib/search/spoken";
 import { OfferHere, useOfferSoon } from "@/components/offered/OfferHere";
 import { forget, helpTap, onSent, tapKey, useHelpTaps } from "./taps";
@@ -33,7 +34,9 @@ export function HelpTable({ who, base, desk, cards: packed }: { who: number; bas
   useOfferSoon(true);
   useEffect(() => onSent(() => router.refresh()), [router]);
   const cards = unpackRows(packed), byId = new Map(cards.map((c) => [c.id, c]));
-  const asked = askedFor(query), { found, meant, only } = useLook(cards.filter((c) => !c.copy), (c) => cardSearchText({ cert_number: "", ...c }), asked);
+  const asked = askedFor(query), lines = cards.filter((c) => !c.copy), look = useLook(lines, (c) => cardSearchText({ cert_number: "", ...c }), asked);
+  // The vendor's own number, read off the back of the card.
+  const { hits, found } = skuFirst(lines, query, look.found), only = look.only, meant = hits ? "" : look.meant;
   const looking = asked.length > 1 && !selling;
 
   /** Copies sold since this page was read. One that has been sent counts until it is read again. */
@@ -180,7 +183,7 @@ function Row({ card: c, several, vendor, base, open, toggle, tap, going, mine, a
   const [step, setStep] = useState<"" | "ask" | "sold" | "traded">("");
   const gone = c.status === "sold" || c.status === "traded", aside = c.status === "reserved" && !c.held;
   const state = c.status === "sold" ? "Sold" : c.status === "traded" ? "Traded" : c.held ? (several && c.status !== "reserved" ? `${c.holds ?? 1} on hold${c.holds ? "" : ` for ${c.held}`}` : `On hold for ${c.holds ? `${c.holds} people` : c.held}`) : aside ? `${vendor} has put it aside` : "";
-  const lies = gone ? "" : [c.behind ? "Behind the case" : "", c.where].filter(Boolean).join(" · ") || (c.only ? "" : "On the floor");
+  const lies = gone ? "" : [c.table && `Table ${c.table}`, c.behind ? "Behind the case" : "", c.where].filter(Boolean).join(" · ") || (c.only ? "" : "On the floor");
   const mark = (act: "sold" | "traded") => { if (c.held || (c.asked && !several)) setStep(act); else tap(act, c.id, several ? `${c.quantity}` : ""); };
   const sellOne = (to: "sold" | "traded", held = "") => { tap(to, c.id, `${c.quantity}${held}`); setStep(""); };
   return (
@@ -189,7 +192,7 @@ function Row({ card: c, several, vendor, base, open, toggle, tap, going, mine, a
         <span className="w-12 shrink-0"><CardFace card={c} compact /></span>
         <span className="min-w-0 flex-1 basis-40 leading-snug wrap-anywhere">
           <b className="block text-lg leading-tight">{c.name}</b>
-          <span className="block text-sm text-muted">{[cardSetLine(c), cardGradeLine(c), c.quantity > 1 && `${c.quantity} copies`].filter(Boolean).join(" · ")}</span>
+          <span className="block text-sm text-muted">{[cardSetLine(c), cardGradeLine(c), c.quantity > 1 && `${c.quantity} copies`, c.sku].filter(Boolean).join(" · ")}</span>
           {lies && <span className="block font-semibold">{lies}</span>}
           {state && <span className="block font-bold">{state}</span>}
         </span>

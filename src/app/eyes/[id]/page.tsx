@@ -41,7 +41,7 @@ export default async function EyesPage({ params }: RouteProps<"id">) {
             <>
               <p className="font-bold wrap-anywhere"><Link href={`/shows/${show.slug}/cards/${card.show_card_id}`} className="underline underline-offset-4">{card.name}</Link></p>
               <p className="text-muted wrap-anywhere">{[cardSetLine(card), cardGradeLine(card)].filter(Boolean).join(" · ")}</p>
-              <p className="mt-2 flex flex-wrap items-center gap-2"><BoothTag booth={card.booth} /><span className="font-semibold wrap-anywhere">{view.vendor_name}</span></p>
+              <p className="mt-2 flex flex-wrap items-center gap-2"><BoothTag card booth={card.booth} /><span className="font-semibold wrap-anywhere">{view.vendor_name}</span></p>
               {view.can_answer && card.location === "behind_case" && role === "looker" && <p className="mt-1">It is behind the case: ask to see it.</p>}
             </>
           ) : <p className="font-bold wrap-anywhere">{view.title}</p>}

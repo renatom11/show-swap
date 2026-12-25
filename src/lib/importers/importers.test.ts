@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { detectSource, importCsv, IMPORTERS, parseCsv } from "./index";
+import { detectSource, importCsv, IMPORTERS, parseCsv, withoutPrices } from "./index";
 import { isCostHeader, normalizeHeader } from "./columns";
 import { parseGrade, parseIntent, parseMoney } from "./normalize";
 
@@ -316,5 +316,34 @@ describe("hostile files", () => {
     const digits = "1".repeat(200_000);
     timed(() => importCsv(`Name,Price\nMew,${"234 ".repeat(100_000)}`));
     timed(() => importCsv(`Name,Cert,Price,Quantity,Grade,Year\nMew,${digits}!,${digits}!,${digits}!,${digits}!,${digits}!`));
+  });
+});
+
+describe("a shop's own spreadsheet", () => {
+  const FILE = `SKU,Title,Qty on hand,Grade,Loc,List price,Cost,Rack colour,Empty
+SKU-1,Gardevoir ex 245/198,2,NM,Binder 2,$25.00,$15.00,red,
+SKU-2,Bulbasaur 166/165,3,LP,Binder 1,$101.00,$60.60,,
+SKU-3,Snorlax 143/165,1,Near Mint,Case A,$1.00,$1.00,,
+SKU-4,Sylveon V 184/203,1,Raw NM,Binder 1,$34.00,$20.40,,
+SKU-5,1989 Upper Deck Ken Griffey Jr #1,1,SGC 9,Sports,"$2,360.00","$1,416.00",,
+SKU-6,Charizard ex 199/165 151,1,PSA 10,Case A,$933.00,$559.80,,
+`;
+  const sent = withoutPrices(FILE), { cards, unused, marks } = importCsv(sent.text);
+  it("a condition under Grade is the condition, and a grade stays one", () => {
+    expect(cards.map((c) => c.condition || `${c.grader} ${c.grade}`)).toEqual(["NM", "LP", "NM", "NM", "SGC 9", "PSA 10"]);
+    // The file's own column for it wins.
+    expect(importCsv("Name,Grade,Condition\nMew,NM,LP").cards[0].condition).toBe("LP");
+  });
+  it("names every column that is used for nothing, money too", () => {
+    expect([sent.own, sent.money, unused]).toEqual([["List price"], ["Cost"], ["Rack colour"]]);
+    expect(marks).toEqual({ sku: ["SKU"], place: ["Loc"] });
+    expect(importCsv("Name,Set\nMew,Fossil")).not.toHaveProperty("unused");
+  });
+  it("keeps the SKU and the place, and takes no price for a place", () => {
+    expect(cards.map((c) => [c.sku, c.place])).toEqual([["SKU-1", "Binder 2"], ["SKU-2", "Binder 1"], ["SKU-3", "Case A"], ["SKU-4", "Binder 1"], ["SKU-5", "Sports"], ["SKU-6", "Case A"]]);
+    expect(importCsv("Name,BIN\nMew,$40\nAbra,40.00\nOnix,A7").cards.map((c) => c.place)).toEqual([undefined, undefined, "A7"]);
+  });
+  it("151 beside one of its numbers is the set", () => {
+    expect(cards[5]).toMatchObject({ name: "Charizard ex", set_name: "151", card_number: "199/165" });
   });
 });

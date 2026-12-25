@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { cardWords } from "@/lib/sell/typed";
 import { conditionCode, isWorn, sameCondition } from "@/lib/shape";
+import { readWhole } from "./card";
 import { conditionsFor, lineHasPrice, readCard, readLine, withName } from "./line";
 import { cardsShown, hallLine, isFull, lookedForLine } from "./hall";
 import { kindCards, knockLine } from "./words";
@@ -121,5 +122,35 @@ describe("a line as a whole card", () => {
     expect(["EX-MT", "EX", "VG-EX", "VG+", "GD", "PR", "LP"].every(isWorn)).toBe(true);
     expect(["", "NM", "Mint", "constructor"].some(isWorn)).toBe(false);
     expect(conditionCode("constructor")).toBe("");
+  });
+});
+
+describe("lines that dealers typed at the table", () => {
+  const card = (text: string) => { const { name, set_name, card_number, year, grader, grade, condition, variant, copies, flaw } = readWhole(text); return [year, set_name, name, card_number, variant, `${grader} ${grade}`.trim() || condition, copies && `${copies}x`, flaw].filter(Boolean).join("|"); };
+  it.each([
+    ["71 topps munson #5 ex+", "1971|Topps|Munson|5|EX"],
+    ["Babe Ruth #181 SGC Authentic", "Babe Ruth|181|SGC Authentic"],
+    ["1979 OPC Wayne Gretzky #18 raw NM-MT", "1979|OPC|Wayne Gretzky|18|NM"],
+    ["1957 Topps Bart Starr PSA 5 MC", "1957|Topps|Bart Starr|PSA 5|MC (miscut)"],
+    ["mew ex 151 205/165 nm", "151|Mew ex|205/165|NM"],
+    ["greninja ex twilight masquerade 198/167 nm", "Twilight Masquerade|Greninja ex|198/167|NM"],
+    ["1955 Topps Clemente rc sgc 3", "1955|Topps|Clemente|Rookie|SGC 3"],
+    ["1958 Topps Jim Brown vgex", "1958|Topps|Jim Brown|VG-EX"],
+    ["1963 Topps Pete Rose good", "1963|Topps|Pete Rose|GD"],
+    ["1969 Topps Alcindor VG/EX", "1969|Topps|Alcindor|VG-EX"],
+    ["1975 Topps Yount fair", "1975|Topps|Yount|FR"],
+    ["4x 2023 Prizm Paolo Banchero", "2023|Prizm|Paolo Banchero|4x"],
+    ["2023 Prizm Paolo Banchero 4x", "2023|Prizm|Paolo Banchero|4x"],
+    ["pikachu ex 238/191 nm", "Pikachu ex|238/191|NM"],
+    ["18-19 prizm luka doncic psa 10", "2018|Prizm|Luka Doncic|PSA 10"],
+  ])("%s", (text, want) => expect(card(text)).toBe(want));
+  it("151, a 10 and MC are also other things", () => {
+    expect(card("mew 151 nm")).toBe("Mew 151|NM");
+    expect(card("mewtwo 151/165")).toBe("Mewtwo|151/165");
+    expect(card("luka 10 prizm")).toBe("Prizm|Luka 10");
+    expect(card("number 57 topps mantle")).toBe("Topps|Mantle|57");
+    expect(card("MC Hammer psa 9")).toBe("MC Hammer|PSA 9");
+    expect(card("mega charizard x")).toBe("Mega Charizard X");
+    expect(card("Bryce Young PSA authentic auto")).toBe("Bryce Young PSA authentic auto");
   });
 });

@@ -1,0 +1,49 @@
+// "Case A, 40 cards → E01 / E02 / E03": for a vendor with several tables whose file says where a card is kept. One tap for each place, and it is
+// remembered for the next file. Nobody with one table ever comes here.
+import type { Metadata } from "next";
+import { notFound, redirect } from "next/navigation";
+import Link from "@/components/Link";
+import { plural } from "@/components/format";
+import { Notice, PageHeader, SubmitButton } from "@/components/ui";
+import { requireUser } from "@/lib/auth";
+import { tablesOf } from "@/lib/booths";
+import { casePlaces, getRegistration, getShowBySlug } from "@/lib/data";
+import { ActionForm } from "../../../cards/_components/ActionForm";
+import { toId, type RouteProps } from "../../../cards/_lib/options";
+import { sayPlacesAction } from "../../actions";
+
+export const metadata: Metadata = { title: "Which table is what on?" };
+
+export default async function PlacesPage({ params, searchParams }: RouteProps<"slug">) {
+  const { slug } = await params;
+  const user = await requireUser(`/my-shows/${slug}/tables`);
+  const show = getShowBySlug(slug);
+  if (!show) notFound();
+  const reg = getRegistration(user.id, show.id), tables = reg ? tablesOf(reg.booth) : [], places = reg && tables.length ? casePlaces(user.id, reg.id) : [];
+  if (!reg || !places.length) redirect(`/my-shows/${show.slug}`);
+  const said = (await searchParams).added, added = toId(Array.isArray(said) ? said[0] : said);
+  return (
+    <div className="page-narrow">
+      <p className="mb-1 text-sm"><Link href={`/my-shows/${show.slug}`} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">My case at {show.name}</Link></p>
+      <PageHeader title="Which table is what on?" subtitle="As your file names the places. We remember it for your next file." />
+      {added && <Notice tone="success" className="mb-4">{plural(added, "card")} added to your case.</Notice>}
+      <ActionForm action={sayPlacesAction.bind(null, reg.id)} className="space-y-5">
+        {places.map((p, i) => (
+          <fieldset key={p.place}>
+            <legend className="mb-1.5 wrap-anywhere"><b className="text-lg">{p.place}</b>, {plural(p.cards, "card")}</legend>
+            <input type="hidden" name="place" value={p.place} />
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(5rem,100%),1fr))] gap-2">
+              {[...tables, ""].map((t) => (
+                <label key={t} className="flex min-h-12 cursor-pointer items-center justify-center rounded-lg border-2 border-line-strong bg-surface px-2 text-center leading-tight font-bold has-checked:border-ink has-checked:bg-ink has-checked:text-bg has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus">
+                  <input type="radio" name={`table-${i}`} value={t} defaultChecked={p.table === t} className="sr-only" />
+                  <span className={t ? "type-number text-lg" : undefined}>{t || "Not said"}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        ))}
+        <SubmitButton size="lg" block pendingLabel="Saving…">Save</SubmitButton>
+      </ActionForm>
+    </div>
+  );
+}

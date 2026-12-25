@@ -200,7 +200,7 @@ function Now({ show, step, number, of, open }: { show: Show; step: TradeUpStep; 
     <section aria-labelledby="now" className="mt-5 rounded-xl border-2 border-line-strong bg-surface p-4 shadow-case md:p-5" data-now>
       <p className="text-sm font-bold text-muted">{of === 1 ? "One trade" : `Trade ${number} of ${of}`}</p>
       <h2 id="now" className="type-title text-2xl wrap-anywhere">Go to <Link href={`${base}/vendors/${step.show_vendor_id}`} className="underline decoration-2 underline-offset-4">{step.vendor}</Link></h2>
-      <p className="mt-2 flex flex-wrap items-center gap-2"><BoothTag booth={step.booth} /><AwayTag away={step.away ?? undefined} />{step.when && <span className="font-bold">{step.when}.</span>}</p>
+      <p className="mt-2 flex flex-wrap items-center gap-2"><BoothTag card booth={step.booth} /><AwayTag away={step.away ?? undefined} />{step.when && <span className="font-bold">{step.when}.</span>}</p>
 
       <h3 className="mt-4 font-bold">Bring</h3>
       <ul className="-mx-3 divide-y divide-line md:-mx-4">

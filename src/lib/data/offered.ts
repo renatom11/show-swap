@@ -62,7 +62,7 @@ function lookingFor(userId: number, showId: number, cards: readonly { print: Pri
 
 function hallCard(l: Listed, at: ReadonlyMap<number, { name: string; booth: string }>): Hall {
   const c = cardsIn(l.show_vendor_id).get(l.card_id)!, v = at.get(l.show_vendor_id)!;
-  return { ...c, card_id: l.card_id, show_card_id: l.id, show_vendor_id: l.show_vendor_id, vendor_name: v.name, booth: v.booth, status: l.status, location: l.location, intent: l.intent };
+  return { ...c, card_id: l.card_id, show_card_id: l.id, show_vendor_id: l.show_vendor_id, vendor_name: v.name, booth: l.table || v.booth, status: l.status, location: l.location, intent: l.intent };
 }
 /** The cards of this hall that these words find, without the tables of people the vendor does not deal with. */
 function inHall(userId: number, showId: number, words: string): Hall[] {

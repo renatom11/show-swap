@@ -423,6 +423,10 @@ For the first shows, where a few tables of many are on ShowSwap (`src/lib/tables
   or a tap on what people here looked for in vain. A line waits on the phone (`src/components/quick`) until the server has it, and is sent as it
   is now, never as a step, so sending twice makes one card. `quick_tables` remembers which line became which card.
   An empty table also links to the import, for whoever has a file.
+- **Several tables, one booth field** (`src/lib/booths.ts`, `src/lib/data/which-table.ts`). Only when it names two or more ("E01, E02, E03"),
+  `show_cards.at_table` says which one a card is on; empty is "not said" and reads "E01, E02 or E03, ask there". Read a card's booth with
+  `CARD_BOOTH`, never `sv.booth`; whoever writes `show_vendors.booth` calls `settleTables`. A walk has a stop for each table: its number is `stop.id`
+  (`stopAt`), and `shopOf` leads back to the vendor. `case_places` remembers "Case A is at E01" for the next file.
 - **A booth that a table has is taken** for the short way, and on every form for accounts younger than three days. There is no proof who stands
   at a booth: the site owner takes a false table down from its report.
 - **`show_vendors.partial`**: the case lists only some of the cards. Set by the first quick card in an empty case, changed under "Booth

@@ -68,11 +68,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 function Tiles({ entries, base, values, called, lots }: { entries: CaseEntry[]; base: string; values: MarketValues; called: ReadonlySet<number>; lots: ReadonlyMap<number, LotTag> }) {
+  // Several tables, and the vendor has said for some of the cards which one: then it stands on each.
+  const tables = entries.some((e) => e.at_table);
   return (
     <ul className="card-grid">
       {entries.map((e) => (
         <li key={e.show_card_id} className="flex min-w-0">
-          <CardTile card={e} value={values[e.id]} status={e.status} href={`${base}/cards/${e.show_card_id}`} className="flex-1" called={called.has(e.show_card_id)} lot={lots.has(e.show_card_id) ? { size: lots.get(e.show_card_id)!.size } : undefined} />
+          <CardTile card={e} value={values[e.id]} status={e.status} booth={tables && e.location !== "off_site" ? e.booth : undefined} href={`${base}/cards/${e.show_card_id}`} className="flex-1" called={called.has(e.show_card_id)} lot={lots.has(e.show_card_id) ? { size: lots.get(e.show_card_id)!.size } : undefined} />
         </li>
       ))}
     </ul>

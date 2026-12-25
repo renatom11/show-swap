@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { tablesOf } from "@/lib/booths";
 import Link from "@/components/Link";
 import { notFound, redirect } from "next/navigation";
 import { Instead } from "@/components/search/Instead";
@@ -8,7 +9,7 @@ import { Button, EmptyState, PageHeader, Notice, Panel, Select, SubmitButton } f
 import { requireUser } from "@/lib/auth";
 import { showPhase } from "@/lib/format";
 import type { Card } from "@/lib/types";
-import { cardIdsInCase, countMyCards, getRegistration, getShowBySlug, lastCase, listLists, listMyCards, marketValues, meantAmongMine, myCardsByValue, wantedCounts } from "@/lib/data";
+import { cardIdsInCase, casePlaces, countMyCards, getRegistration, getShowBySlug, lastCase, listLists, listMyCards, marketValues, meantAmongMine, myCardsByValue, wantedCounts } from "@/lib/data";
 import { ActionForm } from "../../../cards/_components/ActionForm";
 import { LOCATION_OPTIONS, toId, type RouteProps } from "../../../cards/_lib/options";
 import { applyListAction } from "../../actions";
@@ -32,7 +33,9 @@ export default async function AddToCasePage({ params, searchParams }: RouteProps
   const show = getShowBySlug(slug);
   if (!show) notFound();
   // Not signed up yet: the case page has the join form.
-  if (!getRegistration(user.id, show.id)) redirect(`/my-shows/${show.slug}`);
+  const reg = getRegistration(user.id, show.id);
+  if (!reg) redirect(`/my-shows/${show.slug}`);
+  const tables = tablesOf(reg.booth), places = tables.length > 0 && casePlaces(user.id, reg.id).length > 0;
 
   const sp = await searchParams;
   const typed = (Array.isArray(sp.q) ? sp.q[0] : sp.q ?? "").trim().slice(0, 200);
@@ -71,6 +74,7 @@ export default async function AddToCasePage({ params, searchParams }: RouteProps
     <div className="page max-w-4xl!">
       <p className="mb-1 text-sm"><Link href={`/my-shows/${show.slug}`} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">My case at {show.name}</Link></p>
       <PageHeader title="Add cards to the case" subtitle={`${plural(inCase, "card")} in your case so far.`} />
+      {places && <p className="-mt-2 mb-4"><Link href={`/my-shows/${show.slug}/tables`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">Which table is what on?</Link></p>}
 
       {added > 0 && (
         <Notice tone="success" className="mb-4">
@@ -98,6 +102,7 @@ export default async function AddToCasePage({ params, searchParams }: RouteProps
               <ActionForm action={applyListAction.bind(null, show.id)} className="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] md:items-start">
                 <Select label="List" name="list" options={lists.map((l) => ({ value: String(l.id), label: `${l.name} (${plural(l.card_count, "card")})` }))} />
                 <Select label="Where will the cards be?" name="location" options={locations} hint="Cards already in the case are left as they are." />
+                {tables.length > 0 && <Select label="Which table?" name="table" options={[{ value: "", label: "Not said" }, ...tables.map((t) => ({ value: t, label: t }))]} />}
                 <SubmitButton pendingLabel="Adding…" className="md:mt-[1.625rem]">Add the list</SubmitButton>
               </ActionForm>
             </Panel>
@@ -125,7 +130,7 @@ export default async function AddToCasePage({ params, searchParams }: RouteProps
               <EmptyState title="No cards match" action={<Button href={`/my-shows/${show.slug}/add`} variant="secondary">Show all my cards</Button>}>Try fewer words.</EmptyState>
             )
           ) : (
-            <AddPicker key={`${q}|${listId ?? ""}|${graded}|${byValue}|${inCase}`} showId={show.id} cards={cards} total={total} q={q} listId={listId} graded={graded} byValue={byValue} locations={locations} />
+            <AddPicker key={`${q}|${listId ?? ""}|${graded}|${byValue}|${inCase}`} showId={show.id} cards={cards} total={total} q={q} listId={listId} graded={graded} byValue={byValue} locations={locations} tables={tables} />
           )}
         </>
       )}

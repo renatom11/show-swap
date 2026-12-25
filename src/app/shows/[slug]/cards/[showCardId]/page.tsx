@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { cardTable, tablesOf } from "@/lib/booths";
 import Link from "@/components/Link";
 import { notFound } from "next/navigation";
 import { cache, type ReactNode } from "react";
@@ -60,12 +61,15 @@ export async function generateMetadata({ params }: PageProps<"/shows/[slug]/card
   if (!found) return { title: "Card not found" };
   const { entry, show } = found;
   const title = `${cardTitle(entry)} at ${show.name}`;
-  const description = `${entry.vendor_name}${entry.booth && `, booth ${entry.booth}`}. ${locationText(entry, showPhase(show))}.`;
+  const description = `${entry.vendor_name}${entry.booth && !tablesOf(entry.booth).length ? `, booth ${entry.booth}` : ""}. ${locationText(entry, showPhase(show))}.`;
   const alt = pictureAlt("card", { title: cardTitle(entry), booth: entry.booth, show: show.name });
   return { title, description, ...(await linkPreview("card", entry.show_card_id, { title, description, url: `/shows/${show.slug}/cards/${entry.show_card_id}`, alt })) };
 }
 
-function locationText({ location, booth }: CaseEntry, phase: ShowPhase, back?: string): string {
+function locationText({ location, booth: written }: CaseEntry, phase: ShowPhase, back?: string): string {
+  // Several tables, and the vendor has not said which: "E01, E02 or E03, ask there" is the whole answer.
+  const booth = cardTable(written);
+  if (booth !== written && phase !== "past" && location !== "off_site" && !back) return `${phase === "upcoming" ? "Will be " : ""}${location === "on_floor" ? "on the floor" : "behind the case"} at booth ${booth}`.replace(/^o/, "O").replace(/^b/, "B");
   const at = booth ? ` at booth ${booth}` : "";
   // Nobody can walk up to a table that is not there yet, or no longer.
   if (phase === "past") return location === "on_floor" ? `It was on the floor${at}` : location === "behind_case" ? `It was behind the case${at}` : "It was not at the show";
@@ -83,7 +87,7 @@ const acrossCard = ({ name, category, set_name, card_number, year, variant, cond
 
 /** What to do about it. Never a price: that is named at the booth. */
 function intentText({ intent, booth, show_card_id, lent }: CaseEntry, tradeable: boolean): ReactNode {
-  const at = booth ? `at booth ${booth}` : "at the booth";
+  const at = tablesOf(booth).length ? "at the table" : booth ? `at booth ${booth}` : "at the booth";
   switch (intent) {
     case "for_sale": return `Ask the vendor for their price ${at}`;
     case "for_trade": if (lent) return `For trade, not for cash: talk about it ${at}`; return "The vendor wants a trade, not cash: bring something to offer";

@@ -11,8 +11,9 @@ import type { MarketValueData } from "@/components/MarketValue";
 import { ScanLink } from "@/components/scan/ScanLink";
 import { Instead } from "@/components/search/Instead";
 import { useLook } from "@/components/search/useLook";
-import { Button, Checkbox, Notice } from "@/components/ui";
+import { Button, Checkbox, Notice, Select } from "@/components/ui";
 import { layOut } from "@/lib/boxes/layout";
+import { skuFirst } from "@/lib/search/sku";
 import { askedFor } from "@/lib/search/spoken";
 import { cardSearchText } from "@/lib/db/text";
 import { unpackRows, type PackedRows } from "@/lib/rows";
@@ -53,6 +54,10 @@ export type CaseItem = CardTileData & {
   of?: { owner: string; cert: string };
   /** Traded: the card that came for it (src/lib/data/took-in.ts). */
   came?: { card_id: number; name: string };
+  /** Which of the vendor's several tables, "" for not said. Missing for a vendor with one. */
+  table?: string;
+  /** Their own number for it, from their file. */
+  sku?: string;
   /** Headline market value, loaded once by the page. */
   value: MarketValueData | null;
 };
@@ -69,6 +74,8 @@ export interface CaseManagerProps {
   room: { showVendorId: number; vendorName: string; skip: number[] } | null;
   /** "Want to buy it?": whose phone lines "I bought it" makes, and the card it opens with. Null: nothing can be put in this case now. */
   offer?: { who: number; first: string | null; /** The table and the ones it does not deal with, as in `room`, which is only there while the show is on. */ table: number; skip: readonly number[] } | null;
+  /** The vendor's tables, when there are several. */
+  tables?: readonly string[];
   /** The evening before: dealers buy from each other already. */
   dealing?: boolean;
 }
@@ -78,6 +85,7 @@ interface Change {
   location?: CardLocation;
   status?: ShowCardStatus;
   intent?: Intent;
+  table?: string;
   remove?: boolean;
   /** Goes with it: the card that came for one whose trade is taken back. */
   out?: number;
@@ -97,7 +105,7 @@ function applyChange(items: CaseItem[], change: Change): CaseItem[] {
   if (back.length) items = items.filter((i) => !back.includes(i)).map((i) => ({ ...i, quantity: i.quantity + back.filter((b) => b.copy_of === i.card_id).length }));
   return items.map((i) =>
     ids.has(i.show_card_id) && gone && several(i) && !isGone(i) ? { ...i, quantity: i.quantity - 1 } : ids.has(i.show_card_id)
-      ? { ...i, location: change.location ?? i.location, intent: change.intent ?? i.intent, status: change.status ?? i.status, holds: holdsAfter(i.holds, change.status) }
+      ? { ...i, location: change.location ?? i.location, table: change.table ?? i.table, intent: change.intent ?? i.intent, status: change.status ?? i.status, holds: holdsAfter(i.holds, change.status) }
       : i,
   );
 }
@@ -207,7 +215,7 @@ const OFFLINE: ActionResult = { ok: false, message: "Could not reach ShowSwap, s
 
 const FIELD = "h-12 w-full scroll-mt-[calc(var(--header-h)+0.75rem)] rounded-lg border-2 border-line-strong bg-surface pl-3 text-base text-ink placeholder:text-muted hover:border-ink";
 
-export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lots, room, offer = null, dealing }: CaseManagerProps) {
+export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lots, room, offer = null, dealing, tables = [] }: CaseManagerProps) {
   const entries = useMemo(() => unpackRows(packed), [packed]);
   // Taps show at once; the server's answer (fresh `entries`) replaces them, or they roll back if it fails.
   const [items, applyOptimistic] = useOptimistic(entries, applyChange);
@@ -338,7 +346,8 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
   const count = (test: (i: CaseItem) => boolean) => items.filter(test).length;
   // The rules of every other search here: "psa 9" is grade 9, not a PSA 10 numbered 9/102.
   const asked = askedFor(query);
-  const { found: matches, meant, only, exactly } = useLook(items, (i) => cardSearchText({ cert_number: "", ...i }), asked);
+  const look = useLook(items, (i) => cardSearchText({ cert_number: "", ...i }), asked), { only, exactly } = look;
+  const { hits, found: matches } = skuFirst(items, query, look.found), meant = hits ? "" : look.meant;
   // The last one was put back: this is the whole case again.
   if (kind && !pending && !items.some((i) => i.status === kind)) setKind(null);
   const visible = kind ? items.filter((i) => i.status === kind) : hideGone ? matches.filter((i) => !isGone(i)) : matches;
@@ -429,7 +438,7 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
       ) : asking && matches.length > 0 && <p className="mt-3 text-lg leading-snug font-bold" data-own>{ownAnswer(matches)}</p>}
       {asking && !just && layout && matches.length > 0 && <InBoxes key={asked} cards={matches.filter((i) => !i.of)} layout={layout} boxes={boxes} say={say} />}
       {/* Sold it themselves a moment ago: nobody asks who else has one. */}
-      {room && !just && (
+      {room && !just && !hits && (
         <WhoHasIt
           slug={showSlug} showVendorId={room.showVendorId} vendorName={room.vendorName} skip={room.skip} q={asked} exactly={exactly}
           inCase={matches.length > 0} mine={matches.some((i) => i.status === "available" && i.location !== "off_site" && i.intent !== "pc")} onSent={() => setQuery("")}
@@ -496,6 +505,12 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
                       {labels.waiting && (
                         <Link href="/reservations?tab=requests" className="underline decoration-2 underline-offset-4">{labels.waiting}</Link>
                       )}
+                    </p>
+                  )}
+                  {(card.sku || (card.table !== undefined && !isGone(card))) && (
+                    <p className="flex flex-wrap gap-x-3 px-3 pb-2 text-sm wrap-anywhere md:px-4">
+                      {card.table !== undefined && !isGone(card) && <span data-table>Table: <b>{card.table || "not said"}</b></span>}
+                      {card.sku && <span className="text-muted" data-sku>{card.sku}</span>}
                     </p>
                   )}
                   {card.came && card.status === "traded" && <p className="px-3 pb-2 text-sm font-bold wrap-anywhere md:px-4" data-came>{card.name} out, {card.came.name} in</p>}
@@ -618,6 +633,12 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
                   <Segmented label="Move selected cards to" options={WHERE} onPick={(location) => act({ ids: selected, location }, () => bulkCaseAction(selected, { location }), true)} />
                   {!sorting && <Segmented label="Mark selected cards as" options={STATUS_OPTIONS} onPick={(status) => pickStatus(selected, status, true)} />}
                 </div>
+                {tables.length > 0 && !sorting && (
+                  <Select
+                    aria-label="Move the selected cards to a table" value="-" options={[{ value: "-", label: "Move to table…" }, ...tables.map((t) => ({ value: t, label: t })), { value: "", label: "Not said" }]}
+                    onChange={(e) => { const table = e.target.value; act({ ids: selected, table }, () => bulkCaseAction(selected, { table }), true); }}
+                  />
+                )}
                 {sorting && (
                   <Segmented
                     label="The selected cards are" options={WHAT}

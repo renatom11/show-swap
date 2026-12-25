@@ -44,11 +44,16 @@ export interface ImportPreview {
   rows: PreviewRow[];
   /** Notices about slabs in the file. */
   missing: MissingNotice[];
+  /** Headings that were used for nothing, and those only the vendor and their helpers see. */
+  unused: string[];
+  kept: string[];
 }
 
 export interface ImportSaved {
   created: number;
   updated: number;
+  /** Cards that were here from somewhere else, and lacked something that the file knows. */
+  filled: number;
   sourceLabel: string;
   /** Cards in the file that were handed over on ShowSwap, so they were not added again. */
   leftOut: { id: number; title: string; where: string; copies: number }[];

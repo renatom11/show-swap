@@ -35,6 +35,8 @@ export interface Listed {
   total: number | null;
   /** Not 0: somebody else's card (./lent.ts). */
   lent: number;
+  /** Which of the vendor's tables it is on, "" when that was not said or there is only one (src/lib/booths.ts). */
+  table: string;
   /** Of the card, or the one its set is named after. null: nobody said. */
   year: number | null;
   /** One of several copies, sold (./copies.ts). Only the vendor's own pages list it: visitors see the line it came from. */
@@ -43,7 +45,7 @@ export interface Listed {
 export interface OpenCase extends ShowVendor { name: string; bio: string; cards: readonly Listed[] }
 
 /** As it is stored: names of sets and the like once, and the three words as one number. */
-interface Packed { words: string[]; rows: [id: number, card: number, how: number, name: number, set: number, number: string, variant: number, category: number, grader: number, grade: number, key: number, slot: string, total: number | null, /** Put in, in ms. */ at: number, year: number | null, /** 0 is left out. */ lent?: number][]; /** Cards that were no part of setting the case up, for ./fresh. */ late: CameLater[] }
+interface Packed { words: string[]; rows: [id: number, card: number, how: number, name: number, set: number, number: string, variant: number, category: number, grader: number, grade: number, key: number, slot: string, total: number | null, /** Put in, in ms. */ at: number, year: number | null, /** 0 is left out, unless there is a table after it. */ lent?: number, table?: string][]; /** Cards that were no part of setting the case up, for ./fresh. */ late: CameLater[] }
 
 /** The cards these writes were about. An entry that is in no case any more names none: taking one out is a change of everything (kept.ts). */
 const cardsOf = ({ cards, entries }: Changed): number[] => [...new Set([...cards, ...(!entries.length ? [] : getDb().prepare("SELECT card_id FROM show_cards WHERE id IN (SELECT value FROM json_each(?))")
@@ -101,13 +103,13 @@ function pack(showVendorId: number, had?: Packed, changed?: Changed): Packed {
   };
   const print = cardsIn(showVendorId);
   const rows: Packed["rows"] = (getDb().prepare(
-    `SELECT sc.id AS id, sc.card_id AS card_id, sc.status AS status, sc.location AS location, COALESCE(k.set_key, '') AS set_key, COALESCE(k.slot, '') AS slot, k.total AS total, sc.added_at AS added_at, sc.lent AS lent
+    `SELECT sc.id AS id, sc.card_id AS card_id, sc.status AS status, sc.location AS location, COALESCE(k.set_key, '') AS set_key, COALESCE(k.slot, '') AS slot, k.total AS total, sc.added_at AS added_at, sc.lent AS lent, sc.at_table AS at_table
      FROM show_cards sc LEFT JOIN card_slots k ON k.card_id = sc.card_id WHERE sc.show_vendor_id = ?${ids ? ONLY : ""} ORDER BY sc.id`,
-  ).all(showVendorId, ...(ids ? [JSON.stringify([...ids])] : [])) as Pick<Listed & { added_at: string }, "id" | "card_id" | "status" | "location" | "set_key" | "slot" | "total" | "added_at" | "lent">[]).map((r) => {
+  ).all(showVendorId, ...(ids ? [JSON.stringify([...ids])] : [])) as Pick<Listed & { added_at: string; at_table: string }, "id" | "card_id" | "status" | "location" | "set_key" | "slot" | "total" | "added_at" | "lent" | "at_table">[]).map((r) => {
     const c = print.get(r.card_id)!;
     return [
       r.id, r.card_id, (isSoldCopy(c) ? 64 : 0) + STATUSES.indexOf(r.status) * 16 + PLACES.indexOf(r.location) * 4 + INTENTS.indexOf(c.intent), word(c.name), word(c.set_name), c.card_number, word(c.variant), word(c.category), word(c.grader), word(c.grade), word(r.set_key), r.slot, r.total,
-      r.added_at ? Date.parse(r.added_at) : 0, c.year || Number(/\b(?:19|20)\d\d\b/.exec(c.set_name)?.[0]) || null, ...(r.lent ? [r.lent] : []) as [number?],
+      r.added_at ? Date.parse(r.added_at) : 0, c.year || Number(/\b(?:19|20)\d\d\b/.exec(c.set_name)?.[0]) || null, ...(r.at_table ? [r.lent, r.at_table] : r.lent ? [r.lent] : []) as [number?, string?],
     ];
   });
   const all = had && ids ? [...had.rows.filter((r) => !ids.has(r[1])), ...rows].sort((a, b) => a[0] - b[0]) : rows;
@@ -123,9 +125,9 @@ function unpack(p: Packed, showVendorId: number, userId: number): Listed[] {
   const had = open.get(p);
   if (had?.user === userId) return had.cards;
   const w = p.words;
-  const cards = p.rows.map(([id, card_id, how, name, set, card_number, variant, category, grader, grade, key, slot, total, , year, lent]): Listed => ({
+  const cards = p.rows.map(([id, card_id, how, name, set, card_number, variant, category, grader, grade, key, slot, total, , year, lent, table]): Listed => ({
     id, card_id, show_vendor_id: showVendorId, owner_id: userId, status: STATUSES[(how >> 4) & 3], location: PLACES[(how >> 2) & 3], intent: INTENTS[how & 3],
-    name: w[name], set_name: w[set], card_number, variant: w[variant], category: w[category], grader: w[grader], grade: w[grade], set_key: w[key], slot, total, year, lent: lent ?? 0, copy: how >= 64,
+    name: w[name], set_name: w[set], card_number, variant: w[variant], category: w[category], grader: w[grader], grade: w[grade], set_key: w[key], slot, total, year, lent: lent ?? 0, table: table ?? "", copy: how >= 64,
   }));
   open.set(p, { user: userId, cards });
   return cards;

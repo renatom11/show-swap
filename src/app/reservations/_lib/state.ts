@@ -1,4 +1,5 @@
 import type { BadgeTone } from "@/components/ui";
+import { cardTable } from "@/lib/booths";
 import type { ReservationView } from "@/lib/data";
 
 export type Side = "requester" | "vendor";
@@ -49,7 +50,7 @@ export function reservationState(r: ReservationView, side: Side): ReservationSta
           r.location === "off_site"
             ? "The card is not at the show. Message the vendor to arrange seeing it."
             : r.booth
-              ? `Go to booth ${r.booth}. ${r.vendor_name} is holding it for you.`
+              ? `Go to booth ${cardTable(r.booth)}. ${r.vendor_name} is holding it for you.`
               : `${r.vendor_name} is holding it for you.`,
       };
     case "declined":

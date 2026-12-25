@@ -31,7 +31,7 @@ export default async function AskEyesPage({ params }: RouteProps<"slug" | "showC
         <div className="min-w-0">
           <p className="font-bold wrap-anywhere">{card.name}</p>
           <p className="text-muted wrap-anywhere">{[cardSetLine(card), cardGradeLine(card)].filter(Boolean).join(" · ")}</p>
-          <p className="mt-2 flex flex-wrap items-center gap-2"><BoothTag booth={card.booth} /><span className="font-semibold wrap-anywhere">{card.vendor_name}</span></p>
+          <p className="mt-2 flex flex-wrap items-center gap-2"><BoothTag card booth={card.booth} /><span className="font-semibold wrap-anywhere">{card.vendor_name}</span></p>
         </div>
       </div>
       {eyes.why_not ? (

@@ -1,0 +1,40 @@
+// What a shop's own file says about a card and no visitor may read: its SKU, and the place it is kept in ("Case A", "Binder 2"). For the owner,
+// and for whoever helps at the owner's table. The place also tells which of several tables a card is on (./which-table).
+import { getDb } from "@/lib/db";
+import { askedSku, isSku } from "@/lib/search/sku";
+import { assertActive } from "./standing";
+
+export interface ShopMark { sku: string; place: string }
+export const MAX_MARK = 60;
+
+/** Of these cards of the person's own, the ones whose file said something. Who helps at a table asks as its vendor (./helping). */
+export function shopMarksOf(ownerId: number, cardIds: readonly number[]): Map<number, ShopMark> {
+  // Most people's files have no such column: they pay for one look into an index.
+  if (!cardIds.length || !hasShopMarks(ownerId)) return new Map();
+  // One of several copies that was sold is known by the line it came from.
+  const rows = getDb().prepare(
+    "SELECT c.id, m.sku, m.place FROM json_each(?) j CROSS JOIN cards c ON c.id = j.value CROSS JOIN shop_marks m ON m.card_id = COALESCE(c.copy_of, c.id) WHERE c.owner_id = ?",
+  ).all(JSON.stringify(cardIds), ownerId) as (ShopMark & { id: number })[];
+  return new Map(rows.map(({ id, sku, place }) => [id, { sku, place }]));
+}
+export const hasShopMarks = (ownerId: number): boolean => getDb().prepare("SELECT 1 FROM shop_marks WHERE owner_id = ? LIMIT 1").get(ownerId) !== undefined;
+/** Their own cards with this SKU. [] for a search that is none. */
+export function cardsBySku(ownerId: number, q: string | undefined): number[] {
+  const asked = askedSku(q ?? "");
+  if (!asked) return [];
+  return (getDb().prepare("SELECT card_id AS id, sku FROM shop_marks WHERE owner_id = ? AND sku <> ''").all(ownerId) as { id: number; sku: string }[]).filter((r) => isSku(r.sku, asked)).map((r) => r.id);
+}
+
+/** For an import: one statement for all of its cards. Says whether the card is kept in another place now. What a file leaves out stays as it was. */
+export function markKeeper(userId: number): (cardId: number, mark: ShopMark) => boolean {
+  assertActive(userId);
+  const db = getDb();
+  const had = db.prepare("SELECT sku, place FROM shop_marks WHERE card_id = ?");
+  const put = db.prepare("INSERT INTO shop_marks (card_id, owner_id, sku, place) VALUES (?, ?, ?, ?) ON CONFLICT (card_id) DO UPDATE SET sku = excluded.sku, place = excluded.place");
+  return (cardId, mark) => {
+    const was = had.get(cardId) as ShopMark | undefined, sku = mark.sku || (was?.sku ?? ""), place = mark.place || (was?.place ?? "");
+    if ((!sku && !place) || (was?.sku === sku && was.place === place)) return false;
+    put.run(cardId, userId, sku, place);
+    return was?.place !== place;
+  };
+}

@@ -45,7 +45,7 @@ export function FoundForYou({ found, showId, base }: { found: HuntFound; showId:
           <p className="mt-0.5 leading-snug wrap-anywhere">
             <Link href={`${base}/cards/${entry.show_card_id}`} className="underline underline-offset-4">{found.title}</Link>
           </p>
-          <p className="mt-1 flex flex-wrap items-center gap-2"><BoothTag booth={entry.booth} /><span className="min-w-0 wrap-anywhere">{entry.vendor_name}</span></p>
+          <p className="mt-1 flex flex-wrap items-center gap-2"><BoothTag card booth={entry.booth} /><span className="min-w-0 wrap-anywhere">{entry.vendor_name}</span></p>
         </div>
       </div>
       <ActionForm action={replyAction.bind(null, showId, entry.show_card_id)} className="mt-3 flex flex-wrap gap-2">

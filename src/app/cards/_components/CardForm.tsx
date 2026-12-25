@@ -32,15 +32,15 @@ export function CardForm({ card, slab, fromCase, about, fill, fileNote }: CardFo
   const readName = async (text: string) => {
     if (card || text.trim().split(/\s+/).length < 2) return setWhole(null);
     const { readWhole } = await import("@/lib/tables/whole"), r = readWhole(text, 200);
-    setWhole(r.set_name || r.card_number || r.year || r.condition || r.grade || r.variant ? r : null);
+    setWhole(r.set_name || r.card_number || r.year || r.condition || r.grade || r.variant || r.copies ? r : null);
   };
   const fillIn = () => {
     const fields = form.current?.elements;
     if (!whole || !fields) return;
-    for (const [name, said] of Object.entries(whole)) {
+    for (const [name, said] of Object.entries({ ...whole, quantity: whole.copies, notes: whole.flaw })) {
       const field = fields.namedItem(name) as HTMLInputElement | HTMLSelectElement | null;
       // What they have filled in themselves stays.
-      if (field && said && (name === "name" || !field.value)) field.value = String(said);
+      if (field && said && (name === "name" || !field.value || (name === "quantity" && field.value === "1"))) field.value = String(said);
     }
     setWhole(null);
   };

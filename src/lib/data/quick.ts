@@ -10,7 +10,7 @@ import { clausesOf } from "@/lib/sell/clauses";
 import { kindsIn, limitsOf, nameIn, type Limits, type Not } from "@/lib/sell/limits";
 import { KINDS, MAX_LINE, MAX_NAME, MAX_NAMES, buyingWords, cleanBuying, isBuying, thingOfLine, type Buying } from "@/lib/sell/kinds";
 import { readWhole } from "@/lib/tables/card";
-import { LINE_MAX, MAKERS, isBought, lineHasPrice, readLine, type CardLine } from "@/lib/tables/line";
+import { LINE_MAX, MAKERS, isBought, lineAbout, lineHasPrice, readLine, type CardLine } from "@/lib/tables/line";
 import type { Card, Show, ShowVendor } from "@/lib/types";
 import { getUser } from "./accounts";
 import { parseAsk } from "./ask-text";
@@ -106,12 +106,17 @@ export interface QuickLine {
   gone?: boolean;
   /** Bought (isBought): the listing that says which card it is (./offered), so that set, number and printing need no typing. */
   of?: number;
+  /** The words are the ones the server has taken already, so the card they became stays as it is, whatever anybody has made of it since. */
+  same?: boolean;
+  /** Not sent: the card as it is in My case, so that a line reads the same on every page. */
+  read?: LineRead;
   /** Bought: where it lies. Only once that was tapped, so that a line that is sent again does not move a card. */
   behind?: boolean;
 }
+export interface LineRead { name: string; about: string }
 export interface QuickResult {
   /** By key. `error`: this line cannot be a card as it is, and why. Everything else has arrived. */
-  lines: Record<string, { error?: string; /** The name is one word: who it can be (./surname.ts). */ who?: string[] }>;
+  lines: Record<string, { error?: string; /** The name is one word: who it can be (./surname.ts). */ who?: string[]; read?: LineRead }>;
   /** Cards of the case that can be seen. */
   shown: number;
   /** How many of the cards from here MIN_ASKERS people or more looked for at this show today. 0 also for fewer people. */
@@ -123,7 +128,8 @@ export interface QuickResult {
 }
 
 /** A card as a line that reads the same: for a phone that has lost its own list. */
-const lineOf = (c: Card) => [c.year, c.name, c.set_name, c.card_number && (c.card_number.includes("/") ? c.card_number : `#${c.card_number}`), c.variant].filter(Boolean).join(" ");
+const lineOf = (c: Card) => [c.quantity > 1 && `${c.quantity}x`, c.year, c.name, c.set_name, c.card_number && (c.card_number.includes("/") ? c.card_number : `#${c.card_number}`), c.variant].filter(Boolean).join(" ");
+const readOf = (c: Pick<Card, "name" | "set_name" | "card_number" | "year" | "variant" | "quantity">): LineRead => ({ name: c.name, about: lineAbout({ ...c, copies: c.quantity }) });
 const flat = (v: unknown, max: number) => (typeof v === "string" ? plainText(v.replace(/\s+/g, " ")).trim().slice(0, max) : "");
 function cleanLines(v: unknown): QuickLine[] {
   const out = new Map<string, QuickLine>();
@@ -131,7 +137,7 @@ function cleanLines(v: unknown): QuickLine[] {
     const l = (x && typeof x === "object" ? x : {}) as Record<string, unknown>, key = flat(l.key, 40);
     // A plain object keeps them.
     if (!/^[a-z0-9-]{4,40}$/.test(key)) continue;
-    out.set(key, { key, text: flat(l.text, LINE_MAX), grader: flat(l.grader, 12), grade: flat(l.grade, 8), condition: flat(l.condition, 20), cert: flat(l.cert, 20), gone: l.gone === true, of: Number.isSafeInteger(l.of) ? Number(l.of) : 0, ...(typeof l.behind === "boolean" && { behind: l.behind }) });
+    out.set(key, { key, text: flat(l.text, LINE_MAX), grader: flat(l.grader, 12), grade: flat(l.grade, 8), condition: flat(l.condition, 20), cert: flat(l.cert, 20), gone: l.gone === true, same: l.same === true, of: Number.isSafeInteger(l.of) ? Number(l.of) : 0, ...(typeof l.behind === "boolean" && { behind: l.behind }) });
   }
   return [...out.values()];
 }
@@ -154,17 +160,18 @@ function printOf(of: number, text: string): Pick<Fields, "name" | "category" | "
   const said = new Set(normalizeText(text).split(" "));
   return c && normalizeText(`${c.name} ${c.set_name}`).split(" ").every((w) => said.has(w)) ? { name: c.name, category: c.category, set_name: c.set_name, card_number: c.card_number, year: c.year, variant: c.variant } : null;
 }
-type Fields = Required<Pick<CardInput, "name" | "category" | "set_name" | "card_number" | "variant" | "condition" | "grader" | "grade" | "cert_number">> & { year: number | null };
+type Fields = Required<Pick<CardInput, "name" | "category" | "set_name" | "card_number" | "variant" | "condition" | "grader" | "grade" | "cert_number" | "quantity" | "notes">> & { year: number | null };
 /** `had`: the card this line made. A line that still says what is on it changes nothing but its shape, whatever was filled in by hand since. */
 export function cardOf(showId: number, l: QuickLine, had?: Card): Fields {
   // A phone sends what was tapped, but anybody can send anything.
   if ([l.text, l.grader, l.grade, l.condition, l.cert].some((x) => x && lineHasPrice(x))) throw new ValidationError("Leave out the price. You agree on it at the table.");
   const r = readLine(l.text), print = isBought(l) ? printOf(l.of ?? 0, l.text) : null;
   if (!r.name) throw new ValidationError("Say which card it is, for example: Charizard Base PSA 6");
-  const { name, category, set_name, card_number, year, variant } = had && lineOf(had) === l.text ? had : readWhole(l.text, undefined, categoryOf(showId, r));
+  const asIs = had && (l.same || lineOf(had) === l.text) ? had : undefined;
+  const { name, category, set_name, card_number, year, variant } = asIs ?? readWhole(l.text, undefined, categoryOf(showId, r));
   const tapped = Boolean(l.grade || l.condition);
   return {
-    name, category, set_name, card_number, year, variant, ...print, cert_number: l.cert ?? "",
+    name, category, set_name, card_number, year, variant, quantity: asIs?.quantity ?? r.copies ?? had?.quantity ?? 1, notes: had?.notes ?? r.flaw ?? "", ...print, cert_number: l.cert ?? "",
     grader: tapped ? (l.grade ? l.grader ?? "" : "") : r.grader || (l.cert ? l.grader ?? "" : ""), grade: tapped ? l.grade ?? "" : r.grade, condition: tapped ? (l.grade ? "" : l.condition ?? "") : r.condition,
   };
 }
@@ -215,7 +222,7 @@ export function saveQuick(userId: number, showId: number, sent: unknown, at: Clo
           kept[l.key] = 0;
         } else {
           const f = cardOf(show.id, l, card);
-          if (card && known < 0) { out.lines[l.key] = {}; continue; }
+          if (card && known < 0) { out.lines[l.key] = { read: readOf(card) }; continue; }
           if (card) {
             const next = Object.entries(sort === "bought" ? { condition: f.condition, grader: f.grader, grade: f.grade } : f).filter(([k, v]) => String(card[k as keyof Card] ?? "") !== String(v ?? ""));
             if (next.length) { updateCard(userId, card.id, Object.fromEntries(next)); changed.push(card.id); }
@@ -239,7 +246,8 @@ export function saveQuick(userId: number, showId: number, sent: unknown, at: Clo
             made[sort]++;
           }
           const who = sort === "quick" ? whoIsMeant(show.id, f) : [];
-          if (who.length) { out.lines[l.key] = { who }; continue; }
+          out.lines[l.key] = { ...(who.length && { who }), ...(sort === "quick" && { read: readOf(f) }) };
+          continue;
         }
         out.lines[l.key] = {};
       } catch (e) {
@@ -277,7 +285,7 @@ export function quickView(userId: number, show: Show, reg: ShowVendor, at: Clock
     lines: kept.flatMap(([key, id]) => {
       const c = cards.get(id);
       if (!c || !there.has(id)) return [];
-      return [{ key, text: lineOf(c), grader: c.grader, grade: c.grade, condition: c.condition, cert: c.cert_number }];
+      return [{ key, text: lineOf(c), grader: c.grader, grade: c.grade, condition: c.condition, cert: c.cert_number, read: readOf(c) }];
     }),
   };
 }

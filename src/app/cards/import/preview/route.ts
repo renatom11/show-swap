@@ -1,5 +1,5 @@
 import { detectedSource, importerLabel, json, parse, readImportRequest } from "../importing";
-import { asBefore, handedOverKeys, matchImport, noticesFor, notInFile, rowsByKey, sameCards, sawMissing } from "@/lib/data";
+import { asBefore, handedOverKeys, hasSeveralTables, matchImport, noticesFor, notInFile, rowsByKey, sameCards, sawMissing } from "@/lib/data";
 import type { ImportPreview } from "../types";
 
 const PREVIEW_ROWS = 25;
@@ -43,7 +43,10 @@ export async function POST(request: Request): Promise<Response> {
     detail: `${keys.size === 1 ? "You have it" : `${example.name}, for example: you have it`} ${from && from !== "manual" ? `from ${from === "generic" ? "a spreadsheet" : importerLabel(from)}` : "on ShowSwap"}.`,
     options: [{ value: "", label: keys.size === 1 ? "Yes, the same card" : "Yes, the same cards" }, { value: "add", label: keys.size === 1 ? "No, another copy: add it" : "No, more copies: add them" }],
   };
+  // Where the shop keeps a card says something only when it has several tables. For everybody else it is one more column.
+  const marks = result.marks ?? { sku: [], place: [] }, tables = marks.place.length > 0 && hasSeveralTables(req.user.id);
   const preview: ImportPreview = {
+    unused: [...(result.unused ?? []), ...(tables ? [] : marks.place)], kept: [...marks.sku, ...(tables ? marks.place : [])],
     source: result.source,
     sourceLabel: result.app ?? importerLabel(result.source),
     autoDetected: req.source === undefined,

@@ -5,7 +5,7 @@ import { importCsv } from "@/lib/importers";
 import { plainList } from "@/lib/importers/plain-list";
 import { REAL } from "@/lib/importers/nasty.testkit";
 import type { CardSource } from "@/lib/types";
-import { marketValues, matchImport, notInFile, rowsByKey, sameCards, saveImport, createCard, listMyCards, updateCard } from "./index";
+import { fillSame, getCard, marketValues, matchImport, notInFile, rowsByKey, sameCards, saveImport, createCard, listMyCards, updateCard } from "./index";
 import { freshDb, makeUser } from "./testkit";
 
 beforeEach(freshDb);
@@ -129,5 +129,32 @@ describe("lists read before the set came out of the name", () => {
     const next = importCsv(plainList("umbreon vmax alt evolving skies\nmew nm\nlugia lp", true)!.text, "generic"), owned = rowsByKey(u.id, "generic"), cards = matchImport(owned, next.cards);
     const { keys } = sameCards(u.id, "generic", owned, cards);
     expect(cards.filter((c) => keys.has(c.dedupe_key) || owned.has(c.dedupe_key)).map((c) => c.name)).toEqual(["Umbreon VMAX Alt"]);
+  });
+});
+
+describe("yes, the same cards", () => {
+  const again = (userId: number, csv: string) => { const r = read(userId, csv), s = sameCards(userId, r.source, r.owned, r.cards); return fillSame(userId, r.cards, s.rows); };
+  it("fills in what was missing, and changes nothing that is there", () => {
+    const me = makeUser();
+    const mew = createCard(me.id, { name: "Mew ex 151", card_number: "205/165" }), onix = createCard(me.id, { name: "My Onix", set_name: "Jungle", card_number: "56/102", condition: "LP" });
+    const list = plainList("mew ex 151 205/165 nm\nonix base set 56/102", true)!.text;
+    expect(again(me.id, list)).toBe(1);
+    expect(getCard(mew.id)).toMatchObject({ name: "Mew ex 151", set_name: "151", condition: "NM" });
+    expect(getCard(onix.id)).toMatchObject({ name: "My Onix", set_name: "Jungle", condition: "LP" });
+    expect(again(me.id, list)).toBe(0);
+    expect(listMyCards(me.id)).toHaveLength(2);
+  });
+  it("a file read before NM under Grade was a condition gets it now, with and without a SKU", () => {
+    const me = makeUser(), you = makeUser(), sku = "SKU,Name,Set,Card Number,Grade\nA-1,Mew,Fossil,8/62,NM\n", none = "Name,Set,Card Number,Grade\nMew,Fossil,8/62,NM\n";
+    load(me.id, sku.replace(",NM", ",")); load(me.id, sku);
+    load(you.id, none.replace(",NM", ","));
+    expect(again(you.id, none)).toBe(1);
+    for (const u of [me, you]) expect(listMyCards(u.id).map((c) => [c.name, c.condition])).toEqual([["Mew", "NM"]]);
+  });
+  it("leaves the cards of other people alone", () => {
+    const me = makeUser(), you = makeUser(), card = createCard(you.id, { name: "Mew" });
+    const [c] = importCsv("Name,Set\nMew,Fossil").cards;
+    expect(fillSame(me.id, [c], new Map([[c.dedupe_key, card.id]]))).toBe(0);
+    expect(getCard(card.id)!.set_name).toBe("");
   });
 });

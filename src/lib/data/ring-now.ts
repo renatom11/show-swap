@@ -1,6 +1,7 @@
 // "Ring my phone": how it is now. Read right before a phone is rung, so it never says what was true a moment ago, and says nothing about
 // what somebody has seen, answered or given up since.
 import { getDb } from "@/lib/db";
+import { CARD_BOOTH } from "@/lib/booths";
 import { showToday } from "@/lib/format";
 import { shortTime } from "@/lib/hours";
 import { NOT_TODAY, plainTime } from "@/lib/away";
@@ -89,7 +90,7 @@ function asked(r: RingRow): Had {
 
 function hold(r: RingRow): Had {
   const h = one<{ status: string; card: string; booth: string; show: number }>(
-    "SELECT r.status, sc.status AS card, sv.booth, sv.show_id AS show FROM reservations r JOIN show_cards sc ON sc.id = r.show_card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE r.id = ? AND r.requester_id = ?", r.about, r.user_id);
+    `SELECT r.status, sc.status AS card, ${CARD_BOOTH} AS booth, sv.show_id AS show FROM reservations r JOIN show_cards sc ON sc.id = r.show_card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE r.id = ? AND r.requester_id = ?`, r.about, r.user_id);
   const show = h && getShow(h.show);
   if (!h || !show || (h.status !== "confirmed" && h.status !== "declined")) return null;
   const say = h.status === "confirmed" ? SAID.yes : h.card === "sold" || h.card === "traded" ? SAID.gone : r.hint ? SAID.ended : SAID.no;
@@ -118,10 +119,10 @@ function closing(r: RingRow, now: number): Had {
   if (now > until - CLOSING_LAST * MIN) return null;
   if (now < until - CLOSING_MIN * MIN) return { later: until - CLOSING_MIN * MIN };
   if (r.hint === "lent") {
-    const out = all<{ booth: string }>("SELECT COALESCE(sv.booth, l.booth) AS booth FROM lent_cards l LEFT JOIN show_cards sc ON sc.id = l.show_card_id LEFT JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE l.owner_id = ? AND l.show_id = ? AND l.state = 'in' AND l.owner_at = ''", r.user_id, show.id);
+    const out = all<{ booth: string }>(`SELECT COALESCE(${CARD_BOOTH}, l.booth) AS booth FROM lent_cards l LEFT JOIN show_cards sc ON sc.id = l.show_card_id LEFT JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE l.owner_id = ? AND l.show_id = ? AND l.state = 'in' AND l.owner_at = ''`, r.user_id, show.id);
     return out.length ? { ref: show.ends_on, show, until, words: { ...SAID.collect(shortTime(last.closes), out[0].booth, out.length), u: `/shows/${show.slug}/lent` } } : null;
   }
   const held = all<{ booth: string }>(
-    "SELECT sv.booth FROM reservations r CROSS JOIN show_cards sc ON sc.id = r.show_card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE r.requester_id = ? AND r.status = 'confirmed' AND sv.show_id = ?", r.user_id, show.id);
+    `SELECT ${CARD_BOOTH} AS booth FROM reservations r CROSS JOIN show_cards sc ON sc.id = r.show_card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE r.requester_id = ? AND r.status = 'confirmed' AND sv.show_id = ?`, r.user_id, show.id);
   return held.length ? { ref: show.ends_on, show, until, words: { ...SAID.closing(shortTime(last.closes), held[0].booth, held.length), u: "/reservations" } } : null;
 }

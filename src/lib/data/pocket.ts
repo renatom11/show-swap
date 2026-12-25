@@ -4,6 +4,7 @@
 // for FRESH_MS nothing is read at all, after that only the cases that changed are (src/lib/db/kept.ts), and only what is made from
 // those is built again.
 import { createHash } from "node:crypto";
+import { tablesOf } from "@/lib/booths";
 import { getDb } from "@/lib/db";
 import { showPhase, showToday, type Clock } from "@/lib/format";
 import { CARD_PARTS, MINE_VERSION, VALUE_PARTS, bucketOf, joinUpdate, makeToken, packCards, packHall, packLive, packValues, partsToSend, type PocketMine, type PocketRow, type PocketValue } from "@/lib/pocket/format";
@@ -14,7 +15,7 @@ import { digTables } from "./dig";
 import { showLots } from "./lots";
 import { getShowMap } from "./maps";
 import { caseValuesAndDays } from "./market";
-import { openCases, rowsOfCase } from "./sheets";
+import { openCases, rowsOfCase, type OpenCase } from "./sheets";
 import { getShowBySlug, listShows } from "./shows";
 import { behindTables } from "./helping";
 import { huntOnWalk } from "./hunt";
@@ -64,11 +65,17 @@ export const printedIn = (showVendorId: number) => rowsOfCase<Printed>("pocket",
   `SELECT sc.id AS show_card_id, c.id AS card_id, c.name, c.category, c.set_name, c.card_number, c.year, c.variant, c.condition, c.grader, c.grade, CASE WHEN sc.lent > 0 THEN '' ELSE c.cert_number END AS cert_number
    FROM show_cards sc JOIN cards c ON c.id = sc.card_id WHERE sc.show_vendor_id = ? AND (c.copy_of IS NULL OR c.quantity > 0)`, (c) => c.card_id, (a, b) => a.show_card_id - b.show_card_id);
 
+/** For vendors with several tables: the cards on each. */
+function onTables(cases: readonly OpenCase[]): Record<string, number[]> {
+  const out: Record<string, number[]> = {};
+  for (const c of cases) if (tablesOf(c.booth).length) for (const l of c.cards) if (l.table) (out[l.table] ??= []).push(l.id);
+  return out;
+}
 function build(show: Show, old: Built | undefined, now: number): Built {
   const b: Built = { show, checkedAt: now, from: new Map(), json: { ...old?.json }, hashes: { ...old?.hashes }, token: "" };
   const cases = openCases(show.id);
   const away = breaksAt(show, new Date(now));
-  put(b, "hall", packHall(show, cases.map((c) => ({ id: c.id, name: c.name, booth: c.booth, partial: c.partial, away: away.get(c.id), kids: kidsLine(c.kids) })), getShowMap(show.id), showLots(show.id).map((l) => l.cards.flatMap((c) => c.show_card_id ?? [])), show.table_count));
+  put(b, "hall", packHall(show, cases.map((c) => ({ id: c.id, name: c.name, booth: c.booth, partial: c.partial, away: away.get(c.id), kids: kidsLine(c.kids) })), getShowMap(show.id), showLots(show.id).map((l) => l.cards.flatMap((c) => c.show_card_id ?? [])), show.table_count, onTables(cases)));
 
   /** Makes a part when something it is made from is not what it was. */
   const part = (name: string, from: readonly unknown[], make: () => unknown) => {
@@ -141,7 +148,7 @@ export function pocketMine(userId: number, slug: string, at: Clock = new Date())
     ...(hunt?.others.length && { hunt: { others: hunt.others, meeting: hunt.meeting } }),
     v: MINE_VERSION, owner: userId, start: walk.start, more: walk.more,
     stops: walk.stops.map((s) => ({
-      number: s.number, show_vendor_id: s.show_vendor_id, vendor_name: s.vendor_name, booth: s.booth, directions: s.directions,
+      number: s.number, show_vendor_id: s.show_vendor_id, ...(s.id !== s.show_vendor_id && { stop: s.id }), vendor_name: s.vendor_name, booth: s.booth, directions: s.directions,
       path: s.path.map((c): [number, number] => [c.x, c.y]),
       items: s.items.map((i) => ({ show_card_id: i.cards[0]?.show_card_id ?? null, title: i.title, ask: i.ask, eta: i.eta, ...(i.carried && { for: i.carried }) })),
       ...(s.digs.length && { digs: s.digs }),

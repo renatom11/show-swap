@@ -85,7 +85,7 @@ export function ReservationCard({ reservation: r, value, side, heldFor, hideCard
               {details && <p className="line-clamp-2 text-sm leading-snug text-muted">{details}</p>}
               <p className="mt-1 text-sm">{r.show_name}</p>
               <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-sm">
-                {side === "requester" && <><BoothTag booth={r.booth} /><span className="min-w-0 truncate">{r.vendor_name}</span></>}
+                {side === "requester" && <><BoothTag card booth={r.booth} /><span className="min-w-0 truncate">{r.vendor_name}</span></>}
                 {open && <LocationBadge location={r.location} />}
               </div>
             </div>

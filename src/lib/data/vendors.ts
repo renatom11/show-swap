@@ -13,6 +13,7 @@ import { assertOwnLine, assertOwnProfile } from "./own-line";
 import { LEFT_MARK, offByOrganizer, tx } from "./util";
 import { assertActive } from "./standing";
 import { compareNocase, listedIn, openCases, type OpenCase } from "./sheets";
+import { settleTables } from "./which-table";
 
 /** A registration joined with the vendor's profile and case counts. */
 export type VendorSummary = ShowVendor & {
@@ -48,6 +49,7 @@ export function registerForShow(userId: number, showId: number, booth = "", blur
     `INSERT INTO show_vendors (show_id, user_id, booth, blurb) VALUES (?, ?, ?, ?)
      ON CONFLICT (show_id, user_id) DO UPDATE SET booth = excluded.booth, blurb = excluded.blurb`,
   ).run(showId, userId, (booth ?? "").trim(), (blurb ?? "").trim());
+  if (had && had.booth !== (booth ?? "").trim()) settleTables(had.id);
   return getRegistration(userId, showId)!;
 }
 
@@ -60,6 +62,7 @@ export function updateRegistration(userId: number, showVendorId: number, patch: 
   const booth = patch.booth !== undefined ? patch.booth.trim() : reg.booth, blurb = patch.blurb !== undefined ? patch.blurb.trim() : reg.blurb;
   if (booth !== reg.booth || blurb !== reg.blurb) assertOwnLine(userId, reg.show_id, booth, blurb);
   getDb().prepare("UPDATE show_vendors SET booth = ?, blurb = ? WHERE id = ?").run(booth, blurb, showVendorId);
+  if (booth !== reg.booth) settleTables(showVendorId);
   return getDb().prepare("SELECT * FROM show_vendors WHERE id = ?").get(showVendorId) as ShowVendor;
 }
 

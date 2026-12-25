@@ -8,8 +8,14 @@ import { sameCondition } from "@/lib/shape";
 import { readWhole } from "@/lib/tables/card";
 import { normCert } from "@/lib/scan/cert";
 import type { ImportedCard } from "@/lib/importers/types";
-import type { CardSource } from "@/lib/types";
+import type { Card, CardSource } from "@/lib/types";
+import { updateCard } from "./cards";
 import { HANDED } from "./handed";
+import { lentLocked } from "./lent-settle";
+import { markKeeper } from "./shop-marks";
+import { assertActive } from "./standing";
+import { tx } from "./util";
+import { followPlaces } from "./which-table";
 import { goneCards, type OwnedRow } from "./import-match";
 
 interface Look { card: PriceableCard; name: string; number: string; set: string; cert: string; condition: string }
@@ -41,16 +47,16 @@ function same(a: Look, b: Look): boolean {
  * The keys of the cards in a file that the person has already, from somewhere else. `cards` as matchImport returned them, `owned` as
  * rowsByKey did. A card here stands for one entry of the file. What was sold or handed over does not count: this one is another copy.
  */
-export function sameCards(userId: number, source: CardSource, owned: ReadonlyMap<string, OwnedRow>, cards: readonly ImportedCard[]): { keys: Set<string>; from: CardSource | null } {
-  const keys = new Set<string>();
+export function sameCards(userId: number, source: CardSource, owned: ReadonlyMap<string, OwnedRow>, cards: readonly ImportedCard[]): { keys: Set<string>; from: CardSource | null; /** Key -> cards.id of the one that is here. */ rows: Map<string, number> } {
+  const keys = new Set<string>(), here = new Map<string, number>();
   const inFile = new Set(cards.map((c) => c.dedupe_key));
   const fresh = cards.filter((c) => !owned.has(c.dedupe_key));
-  if (!fresh.length) return { keys, from: null };
+  if (!fresh.length) return { keys, from: null, rows: here };
   const rows = (getDb().prepare(
     `SELECT c.id, c.source, c.dedupe_key, c.name, c.category, c.set_name, c.card_number, c.year, c.variant, c.condition, c.grader, c.grade, c.cert_number
      FROM cards c WHERE c.owner_id = ? AND c.quantity > 0 AND NOT ${HANDED("c")} AND (c.source <> ? OR c.source = 'generic') ORDER BY c.id`,
   ).all(userId, source) as (Text & { id: number; source: CardSource; dedupe_key: string })[]).filter((r) => r.source !== source || !inFile.has(r.dedupe_key));
-  if (!rows.length) return { keys, from: null };
+  if (!rows.length) return { keys, from: null, rows: here };
   const gone = goneCards(userId);
   // By a word of the name and by the cert, so that not every card is compared with every other.
   const at = new Map<string, { look: Look; row: (typeof rows)[number] }[]>();
@@ -69,9 +75,33 @@ export function sameCards(userId: number, source: CardSource, owned: ReadonlyMap
     if (!hit) continue;
     used.add(hit.row.id);
     keys.add(c.dedupe_key);
+    here.set(c.dedupe_key, hit.row.id);
     from.set(hit.row.source, (from.get(hit.row.source) ?? 0) + 1);
   }
-  return { keys, from: [...from].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null };
+  return { keys, from: [...from].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null, rows: here };
+}
+
+const EMPTY_ONLY = ["category", "set_name", "card_number", "year", "variant", "condition", "grader", "cert_number"] as const;
+/** "Yes, the same cards": what the file knows and the card here does not say yet is written in. Nothing that is filled in changes, its name neither. */
+export function fillSame(userId: number, cards: readonly ImportedCard[], rows: ReadonlyMap<string, number>): number {
+  assertActive(userId);
+  if (!rows.size) return 0;
+  const db = getDb(), own = db.prepare("SELECT * FROM cards WHERE id = ? AND owner_id = ?"), lent = lentLocked(userId);
+  return tx(() => {
+    const keepMark = markKeeper(userId), moved: number[] = [];
+    let n = 0;
+    for (const c of cards) {
+      const id = rows.get(c.dedupe_key), had = id !== undefined && !lent.has(id) ? (own.get(id, userId) as Card | undefined) : undefined;
+      if (!had) continue;
+      if ((c.sku || c.place) && keepMark(had.id, { sku: c.sku ?? "", place: c.place ?? "" })) moved.push(had.id);
+      const add = EMPTY_ONLY.filter((f) => !had[f] && c[f] && !(f === "condition" && (had.grader || had.grade)));
+      if (!add.length) continue;
+      updateCard(userId, had.id, Object.fromEntries(add.map((f) => [f, c[f]])));
+      n++;
+    }
+    followPlaces(userId, moved);
+    return n;
+  });
 }
 
 /** The cards of the last import from this app that the new file does not have. Nothing is said when the two files have little in common. */

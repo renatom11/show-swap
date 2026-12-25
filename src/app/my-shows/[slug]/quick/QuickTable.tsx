@@ -14,7 +14,7 @@ import { NO_PRICE, SORTS, readSays, saveWithout, saysPrice, sortWords, withoutPr
 import { normalizeText } from "@/lib/db/text";
 import { normCert } from "@/lib/scan/cert";
 import { cardsShown, lookedForLine } from "@/lib/tables/hall";
-import { LINE_GRADERS, LINE_GRADES, LINE_MAX, conditionsFor, isBought, isGradedLine, lineHasPrice, readCard, readLine, withName } from "@/lib/tables/line";
+import { LINE_GRADERS, LINE_GRADES, LINE_MAX, conditionsFor, isBought, isGradedLine, lineAbout, lineHasPrice, readCard, readLine, withName } from "@/lib/tables/line";
 
 const GOAL = 10, FIRST_WISHES = 5;
 const LINK = "inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4";
@@ -144,20 +144,23 @@ function Line({ line, last, change, takeOut }: { line: KeptLine; last: boolean; 
   const grader = by || (tapped || said ? "" : line.grader ?? "");
   const shape = tapped ? (line.grade ? `${line.grader} ${line.grade}`.trim() : line.condition) : said ? (read.grade ? `${read.grader} ${read.grade}` : read.condition) : "";
   const pick = (patch: Partial<KeptLine>) => { change(patch); setOpen(false); setBy(""); };
-  const asking = open || (last && !shape), about = [read.year, read.set_name, read.card_number && (read.card_number.includes("/") ? read.card_number : `#${read.card_number}`), read.variant].filter(Boolean).join(" ");
+  const asking = open || (last && !shape), { name, about } = line.read ?? { name: read.name, about: lineAbout(read) };
+  // No slab says this one: it is what people write of a raw card that is close to mint.
+  const nearly = !tapped && !read.grade && read.condition === "NM" && !line.error ? /\bnm[-/ ]?(?:mt|mint)\b/i.exec(line.text)?.[0].toUpperCase() : undefined;
   return (
     <li className="px-4 py-2" data-line>
       <div className="flex flex-wrap items-center justify-end gap-x-2">
-        <span className="min-w-[7.5rem] flex-1 leading-snug font-bold wrap-anywhere">{read.name}{about && <span className="block text-sm font-normal text-muted">{about}</span>}</span>
+        <span className="min-w-[7.5rem] flex-1 leading-snug font-bold wrap-anywhere">{name}{about && <span className="block text-sm font-normal text-muted">{about}</span>}</span>
         {(shape || !last) && !line.error && <button type="button" className={CHIP} aria-expanded={open} onClick={() => { setOpen(!open); setBy(""); }}>{shape || "Condition?"}{shape && <span className="sr-only">, change it</span>}</button>}
-        <button type="button" className="min-h-11 shrink-0 px-2 text-sm font-bold underline underline-offset-4" onClick={takeOut}>Take out<span className="sr-only">: {read.name}</span></button>
+        <button type="button" className="min-h-11 shrink-0 px-2 text-sm font-bold underline underline-offset-4" onClick={takeOut}>Take out<span className="sr-only">: {name}</span></button>
       </div>
+      {nearly && !open && <p className="text-sm" data-nearly>{nearly} is saved as NM. <button type="button" className={LINK} onClick={() => setOpen(true)}>Change it<span className="sr-only">: {name}</span></button></p>}
       {line.error && <p className="text-sm font-semibold text-danger-text">{line.error}</p>}
       {!line.error && (line.who?.length ?? 0) > 0 && (
         <div role="group" aria-label="Who is it?" className="flex flex-wrap items-center gap-1.5 pt-1 pb-1.5" data-who>
           {line.who!.length > 1 && <span className="basis-full text-sm">Which one? People search by the whole name.</span>}
           {line.who!.map((w) => <button key={w} type="button" className={CHIP} onClick={() => change({ text: withName(line.text, w) })}>{w}?</button>)}
-          <button type="button" className={LINK} onClick={() => change({ who: [] })}>Leave it<span className="sr-only">: {read.name}</span></button>
+          <button type="button" className={LINK} onClick={() => change({ who: [] })}>Leave it<span className="sr-only">: {name}</span></button>
         </div>
       )}
       {asking && !line.error && (

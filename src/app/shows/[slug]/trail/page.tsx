@@ -137,7 +137,7 @@ function Hung({ exhibit: e, href, stamp, mine }: { exhibit: Exhibit; href: strin
         {e.story && <p className="mt-2 line-clamp-4 leading-snug font-semibold wrap-anywhere">“{e.story}”</p>}
         <div className="mt-auto flex items-end justify-between gap-2 pt-3">
           <div className="min-w-0 text-sm">
-            <p className="flex flex-wrap items-center gap-x-2 gap-y-1"><BoothTag booth={e.booth} /><span className="min-w-0 truncate">{mine ? "Yours" : e.vendor_name}</span></p>
+            <p className="flex flex-wrap items-center gap-x-2 gap-y-1"><BoothTag card booth={e.booth} /><span className="min-w-0 truncate">{mine ? "Yours" : e.vendor_name}</span></p>
             <p className="mt-1 text-muted">{seen ?? LOCATION_SHORT[e.location]}</p>
           </div>
           {stamp && <div className="-my-1 w-14 shrink-0 rotate-3"><span className="sr-only">You have this stamp</span>{stamp}</div>}

@@ -79,7 +79,7 @@ export function CardTile({ card, value, location, status = "available", vendor_n
         </div>
         {(vendor_name || booth !== undefined) && (
           <div className="mt-auto flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-line pt-2 text-sm">
-            {booth !== undefined && <BoothTag booth={booth} />}
+            {booth !== undefined && <BoothTag card booth={booth} />}
             {vendor_name && <span className="min-w-0 truncate">{vendor_name}</span>}
             {!closed && location !== "off_site" && <AwayTag away={away} />}
           </div>
@@ -115,7 +115,7 @@ export function CardRow({ card, value, location, status = "available", vendor_na
           {gone && <StatusBadge status={status} />}
           {!closed && <IntentBadge intent={card.intent} />}
           {!closed && location && <LocationBadge location={location} />}
-          {booth !== undefined && <BoothTag booth={booth} />}
+          {booth !== undefined && <BoothTag card booth={booth} />}
           {vendor_name && <span className="min-w-0 truncate text-sm">{vendor_name}</span>}
         </div>
       </div>

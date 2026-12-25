@@ -5,7 +5,7 @@ import { ourAnswer } from "@/components/answer";
 import { useMemo, useSyncExternalStore } from "react";
 import type { QuickLine, QuickResult } from "@/lib/data";
 import { BOUGHT, isBought } from "@/lib/tables/line";
-import { isSent, readQuick, sign, writeQuick, type KeptLine } from "./kept";
+import { isSent, readQuick, sign, textOf, writeQuick, type KeptLine } from "./kept";
 
 export interface BoxState {
   lines: KeptLine[];
@@ -64,10 +64,10 @@ export class Box {
   meet = (known: Known) => {
     if (this.met) return;
     this.met = true;
-    const theirs = new Set(known.lines.map((l) => l.key)), mine = this.state.lines, had = new Set(mine.map((l) => l.key));
+    const theirs = new Map(known.lines.map((l) => [l.key, l])), mine = this.state.lines, had = new Set(mine.map((l) => l.key));
     this.state = {
       ...this.state, shown: known.shown, looked: known.looked,
-      lines: [...known.lines.filter((l) => !had.has(l.key)).map((l) => ({ ...l, sent: sign(l) })), ...mine.filter((l) => theirs.has(l.key) || !isSent(l) || l.error)],
+      lines: [...known.lines.filter((l) => !had.has(l.key)).map((l) => ({ ...l, sent: sign(l) })), ...mine.filter((l) => theirs.has(l.key) || !isSent(l) || l.error).map((l) => (textOf(l.sent) === l.text ? { ...l, read: theirs.get(l.key)?.read ?? l.read } : l))],
     };
   };
   add = (line: Omit<QuickLine, "key">): void => {
@@ -83,7 +83,7 @@ export class Box {
     return key;
   };
   change = (key: string, patch: Partial<QuickLine> & Pick<KeptLine, "who">): void => {
-    this.set({ lines: this.state.lines.map((l) => (l.key === key ? { ...l, ...(patch.text !== undefined && { who: undefined }), ...patch, error: undefined } : l)) });
+    this.set({ lines: this.state.lines.map((l) => (l.key === key ? { ...l, ...(patch.text !== undefined && { who: undefined, read: undefined }), ...patch, error: undefined } : l)) });
     this.soon(isBought({ key }) ? BOUGHT_MS : SETTLE_MS);
   };
   private now = () => { this.wait = FIRST_WAIT; void this.send(); };
@@ -101,7 +101,7 @@ export class Box {
     try {
       const res = await fetch(`/my-shows/${this.slug}/quick/cards`, {
         method: "POST", headers: { "content-type": "application/json" }, signal: AbortSignal.timeout(TIMEOUT_MS), keepalive: true,
-        body: JSON.stringify({ who: this.who, lines: waiting.map(({ key, text, grader, grade, condition, cert, gone, of, behind }) => ({ key, text, grader, grade, condition, cert, gone, of, behind })) }),
+        body: JSON.stringify({ who: this.who, lines: waiting.map(({ key, text, sent, grader, grade, condition, cert, gone, of, behind }) => ({ key, text, ...(textOf(sent) === text && { same: true }), grader, grade, condition, cert, gone, of, behind })) }),
       });
       const ours = await ourAnswer<typeof told>(res, "lines");
       if (ours) { status = res.status; told = ours; }
@@ -118,7 +118,7 @@ export class Box {
           if (l.gone && r.error) return [{ ...l, gone: undefined, sent: sign({ ...l, gone: undefined }), error: r.error }];
           if (l.gone && sent === sign(l)) return [];
           const { who, ...line } = l, now = who?.length === 0 ? who : sent === sign(l) ? r.who : undefined;
-          return [{ ...line, sent, error: sent === sign(l) ? r.error : undefined, ...(now && { who: now }) }];
+          return [{ ...line, ...(r.read && textOf(sent) === l.text && { read: r.read }), sent, error: sent === sign(l) ? r.error : undefined, ...(now && { who: now }) }];
         }),
       });
       // Typed while that was on its way.

@@ -6,6 +6,8 @@ import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { HANDED, HANDED_MESSAGE, WENT, handedKeys, isHandedOver, isSoldCopy, stillTheirs, type LeftOut } from "./handed";
 import { matchImport, rowsByKey } from "./import-match";
 import { noteKeeper } from "./file-notes";
+import { cardsBySku, markKeeper } from "./shop-marks";
+import { followPlaces } from "./which-table";
 import { slabKey } from "@/lib/scan/missing";
 import { settleMissing } from "./missing-settle";
 import { noteDeleted } from "./case-out";
@@ -87,9 +89,9 @@ function whereFor(userId: number, f: CardFilters): { where: string; params: (str
   }
   if (f.notAtShow !== undefined || f.went) where.push(`${f.went ? "" : "NOT "}EXISTS (SELECT 1 FROM show_cards x WHERE x.card_id = c.id AND ${WENT("c", "x")})`);
   if (f.graded) where.push("c.grader <> ''");
-  const t = tokenClauses(f.q, "c");
-  where.push(...t.sql);
-  params.push(...t.params);
+  const t = tokenClauses(f.q, "c"), sku = t.sql.length ? cardsBySku(userId, f.q) : [];
+  if (sku.length) { where.push(`((${t.sql.join(" AND ")}) OR c.id IN (SELECT value FROM json_each(?)))`); params.push(...t.params, JSON.stringify(sku)); }
+  else { where.push(...t.sql); params.push(...t.params); }
   return { where: where.join(" AND "), params };
 }
 
@@ -335,7 +337,7 @@ export function saveImport(userId: number, source: CardSource, importedCards: re
   // Everything the loop asks for each card is read or prepared once, up front: this runs while every other visitor waits.
   return tx(() => {
     const index = cardIndexer();
-    const keepNote = noteKeeper(userId);
+    const keepNote = noteKeeper(userId), keepMark = markKeeper(userId), moved: number[] = [];
     const owned = rowsByKey(userId, source);
     const gone = handedKeys(userId, source), lent = lentLocked(userId), copies = soldCopies(userId);
     let created = 0;
@@ -409,11 +411,13 @@ export function saveImport(userId: number, source: CardSource, importedCards: re
       }
       // The same text in both places would be one note too many.
       const note = (c.file_note ?? "").trim();
+      if ((c.sku || c.place) && keepMark(id, { sku: c.sku ?? "", place: c.place ?? "" })) moved.push(id);
       if (note && note !== (existing ? existing.notes : row.notes)) keepNote(id, note);
       if (!seen.has(id)) { seen.add(id); cardIds.push(id); }
     }
     dropPhotos(userId);
     settleMissing(relabelled);
+    followPlaces(userId, moved);
     return { created, updated, cardIds, leftOut };
   });
 }

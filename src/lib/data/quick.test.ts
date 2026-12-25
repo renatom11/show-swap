@@ -117,7 +117,7 @@ describe("a booth that somebody has", () => {
 describe("ten cards", () => {
   beforeEach(() => { openQuickTable(me.id, show.id, "A1"); });
   it("are in the case after the first one, which says that there is more", () => {
-    expect(save(line("1", "charizard base psa 6"))).toEqual({ lines: { "line-1": {} }, shown: 1, mine: 1, looked: 0, touched: [1] });
+    expect(save(line("1", "charizard base psa 6"))).toEqual({ lines: { "line-1": { read: { name: "Charizard", about: "Base Set" } } }, shown: 1, mine: 1, looked: 0, touched: [1] });
     expect(mine()).toEqual(["Charizard|Base Set|PSA|6"]);
     expect(getVendor(getRegistration(me.id, show.id)!.id)).toMatchObject({ partial: 1, card_count: 1 });
   });
@@ -158,7 +158,7 @@ describe("ten cards", () => {
   });
   it("refuse a price, a line without a card and the forty-first, and take the others", () => {
     const r = save(line("1", "charizard $400"), line("2", "psa 9"), line("3", "mew"));
-    expect([r.lines["line-1"].error, r.lines["line-2"].error, r.lines["line-3"]]).toEqual([expect.stringMatching(/price/), expect.stringMatching(/which card/), {}]);
+    expect([r.lines["line-1"].error, r.lines["line-2"].error, r.lines["line-3"]]).toEqual([expect.stringMatching(/price/), expect.stringMatching(/which card/), { read: { name: "Mew", about: "" } }]);
     expect(mine()).toEqual(["Mew"]);
     const many = save(...Array.from({ length: 45 }, (_, i) => line(`m${i}`, `card ${i}`)));
     expect(Object.values(many.lines).filter((l) => l.error)).toHaveLength(6);
@@ -313,5 +313,36 @@ describe("what a sentence about buying turns down", () => {
     expect(sent("Charizard", "Pokemon", "Base Set", 1999)).toEqual([]);
     expect(sent("Joe Burrow", "Football", "Prizm", 2020)).toEqual([]);
     expect(sent("Johnny Unitas", "Football", "Topps", 1957)).toHaveLength(1);
+  });
+});
+
+describe("a card typed earlier", () => {
+  beforeEach(() => { openQuickTable(me.id, show.id, "A1"); });
+  const text = "1952 Bowman Mickey Mantle", view = () => quickView(me.id, show, getRegistration(me.id, show.id)!).lines[0];
+  it("reads on the quick table as it does in the case and for visitors", () => {
+    const told = saveQuick(me.id, show.id, [line("1", text)]).lines["line-1"], id = listMyCards(me.id)[0].id;
+    expect(told.read).toEqual({ name: "Mickey Mantle", about: "1952 Bowman" });
+    // As a line was read before the maker came out of the name.
+    updateCard(me.id, id, { name: "Bowman Mickey Mantle", set_name: "" });
+    expect(view().read).toEqual({ name: "Bowman Mickey Mantle", about: "1952" });
+    expect(mine()).toEqual(["Bowman Mickey Mantle"]);
+  });
+  it("keeps the name somebody gave it by hand, whatever is tapped on the phone that typed it", () => {
+    save(line("1", text));
+    const { id } = listMyCards(me.id)[0];
+    updateCard(me.id, id, { name: "The Mick", quantity: 3 });
+    save(line("1", text, { same: true, condition: "VG" }));
+    expect(getCard(id)).toMatchObject({ name: "The Mick", set_name: "Bowman", condition: "VG", quantity: 3 });
+    // Other words are other words.
+    save(line("1", "1952 Bowman Willie Mays"));
+    expect(getCard(id)!.name).toBe("Willie Mays");
+  });
+  it("4x is four copies, and what the label says beside the grade is a note buyers see", () => {
+    const r = saveQuick(me.id, show.id, [line("1", "4x 2023 Prizm Paolo Banchero"), line("2", "1957 Topps Bart Starr PSA 5 MC")]);
+    expect(r.lines["line-1"].read).toEqual({ name: "Paolo Banchero", about: "2023 Prizm, 4 copies" });
+    expect(Object.fromEntries(listMyCards(me.id).map((c) => [c.name, [c.quantity, c.notes]]))).toEqual({ "Paolo Banchero": [4, ""], "Bart Starr": [1, "MC (miscut)"] });
+    const back = quickView(me.id, show, getRegistration(me.id, show.id)!).lines, before = JSON.stringify(listMyCards(me.id));
+    save(...back);
+    expect(JSON.stringify(listMyCards(me.id))).toBe(before);
   });
 });

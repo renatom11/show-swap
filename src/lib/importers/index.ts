@@ -210,33 +210,34 @@ export function parseCsv(text: string): CsvTable {
  * `own`: headings of the vendor's own prices, to say that they were left out. `notes`: notes that said what a card cost.
  * `warnings`: what cannot be seen any more in the text that is sent.
  */
-export function withoutPrices(text: string): { text: string; own: string[]; notes: number; warnings: string[] } {
+export function withoutPrices(text: string): { text: string; own: string[]; /** Every other column of money that was emptied. */ money: string[]; notes: number; warnings: string[] } {
   const { data, errors, meta } = split(text);
-  const own = new Set<string>();
+  const own = new Set<string>(), gone = new Set<string>();
   let notes = 0, touched = false;
   const at = meta.truncated ? -1 : findHeadings(data);
-  if (at < 0) return { text, own: [], notes, warnings: [] };
-  let money: [number, string][] = [], noteAt: number[] = [], app = "";
+  if (at < 0) return { text, own: [], money: [], notes, warnings: [] };
+  let money: [number, string, string][] = [], noteAt: number[] = [], app = "";
   const headings = (cells: string[]) => {
     const names = cells.slice(0, MAX_COLUMNS).map(heading), map = mapColumns(names, {}, ["alt value", "current value", "rare candy price", "rare candy value"]);
     app = layoutOf(names)?.app ?? "";
     // Too long for a heading: nobody reads the column, so nobody needs it.
-    money = cells.flatMap((cell, c): [number, string][] => { const h = heading(cell); return (cell.trim() && !h) || isCostHeader(h) ? [[c, ""]] : isPriceHeader(h) && !map.market?.includes(h) ? [[c, h]] : []; });
+    money = cells.flatMap((cell, c): [number, string, string][] => { const h = heading(cell); return (cell.trim() && !h) || isCostHeader(h) ? [[c, "", h]] : isPriceHeader(h) && !map.market?.includes(h) ? [[c, h, h]] : []; });
     noteAt = names.flatMap((h, c) => (map.notes?.includes(h) ? [c] : []));
   };
   headings(data[at]);
   data.forEach((cells, i) => {
     if (i <= at) return;
     if (exactHeadings(cells) >= 2 && !cells.some(isData)) return headings(cells);
-    for (const [c, h] of money) if (cells[c]?.trim()) {
+    for (const [c, h, name] of money) if (cells[c]?.trim()) {
       if (h && (!app || app === "eBay") && parseMoney(cells[c]) !== null) own.add(h);
+      if (name) gone.add(name);
       cells[c] = ""; touched = true;
     }
     for (const c of noteAt) if (cells[c] && tellsCost(cells[c])) { cells[c] = ""; notes++; touched = true; }
   });
   return touched
-    ? { text: Papa.unparse(data, { newline: "\n" }), own: [...own], notes, warnings: errors.some((e) => e.type === "Quotes") ? [BAD_QUOTES] : [] }
-    : { text, own: [], notes, warnings: [] };
+    ? { text: Papa.unparse(data, { newline: "\n" }), own: [...own], money: [...gone].filter((h) => !own.has(h)), notes, warnings: errors.some((e) => e.type === "Quotes") ? [BAD_QUOTES] : [] }
+    : { text, own: [], money: [], notes, warnings: [] };
 }
 
 /** The platform whose export these headers look like, or "generic" when none is a clear match. */
@@ -259,6 +260,6 @@ export function importCsv(text: string, source?: CardSource, answers: Answers = 
   const from = marketFrom(headers);
   return {
     source: importer.source, ...(app ? { app } : {}), ...(from ? { marketFrom: from } : {}), cards: result.cards, warnings: [...warnings, ...result.warnings],
-    flagged: warnings.length + result.flagged, ...(ask && result.cards.length ? { question: ask } : {}),
+    flagged: warnings.length + result.flagged, ...(result.unused ? { unused: result.unused } : {}), ...(result.marks ? { marks: result.marks } : {}), ...(ask && result.cards.length ? { question: ask } : {}),
   };
 }

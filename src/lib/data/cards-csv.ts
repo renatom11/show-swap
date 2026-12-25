@@ -2,6 +2,7 @@
 import { getDb } from "@/lib/db";
 import type { Card, Intent } from "@/lib/types";
 import { HANDED } from "./handed";
+import { shopMarksOf } from "./shop-marks";
 
 const INTENT_WORDS: Record<Intent, string> = { for_sale: "For sale", for_trade: "For trade", sale_or_trade: "For sale or trade", pc: "Personal collection" };
 const COLUMNS: [heading: string, value: (c: Card & { file_note: string }) => string | number | null][] = [
@@ -22,7 +23,9 @@ function cell(value: string | number | null): string {
 /** Only ever the person's own cards, all of them, by name. Cards they handed over belong to somebody else now. Works for a paused account. */
 export function cardsCsv(userId: number): string {
   const cards = getDb().prepare(`SELECT c.*, COALESCE((SELECT n.note FROM file_notes n WHERE n.card_id = c.id), '') AS file_note FROM cards c WHERE c.owner_id = ? AND NOT ${HANDED("c")} ORDER BY c.name COLLATE NOCASE, c.set_name COLLATE NOCASE, c.id`).all(userId) as (Card & { file_note: string })[];
-  const lines = [COLUMNS.map(([h]) => h), ...cards.map((c) => COLUMNS.map(([, value]) => cell(value(c))))].map((l) => l.join(","));
+  // Only for somebody whose own file had them.
+  const marks = shopMarksOf(userId, cards.map((c) => c.id)), columns: typeof COLUMNS = marks.size ? [...COLUMNS, ["SKU", (c) => marks.get(c.id)?.sku ?? ""], ["Location", (c) => marks.get(c.id)?.place ?? ""]] : COLUMNS;
+  const lines = [columns.map(([h]) => h), ...cards.map((c) => columns.map(([, value]) => cell(value(c))))].map((l) => l.join(","));
   // The mark in front tells Excel that this is UTF-8.
   return `\uFEFF${lines.join("\r\n")}\r\n`;
 }

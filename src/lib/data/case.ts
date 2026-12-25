@@ -1,4 +1,5 @@
 import { getDb, keptFor, keptWork } from "@/lib/db";
+import { CARD_BOOTH } from "@/lib/booths";
 import { intentsFor, type CardLocation, type CaseEntry, type Intent, type Show, type ShowCard, type ShowCardStatus, type ShowVendor } from "@/lib/types";
 import { assertOwnsCards } from "./cards";
 import { NotAllowedError, NotFoundError } from "./errors";
@@ -22,11 +23,12 @@ import {
   nowIso, placeholders, showTodaySql, shownClauses, tx,
 } from "./util";
 import { assertActive } from "./standing";
+import { placeNew } from "./which-table";
 
 /** SELECT producing CaseEntry rows. Aliases: sc show_cards, sv show_vendors, c cards, u users (vendor). */
 export const CASE_SELECT = `
   SELECT c.*, sc.id AS show_card_id, sv.show_id AS show_id, sc.show_vendor_id AS show_vendor_id,
-         sc.location AS location, sc.status AS status, sc.lent AS lent, u.id AS vendor_id, u.name AS vendor_name, sv.booth AS booth
+         sc.location AS location, sc.status AS status, sc.lent AS lent, u.id AS vendor_id, u.name AS vendor_name, ${CARD_BOOTH} AS booth, sc.at_table AS at_table
   FROM show_cards sc
   JOIN show_vendors sv ON sv.id = sc.show_vendor_id
   JOIN cards c ON c.id = sc.card_id
@@ -76,6 +78,8 @@ export function addCardsToCase(
   location: CardLocation = "on_floor",
   /** One of many that come in one after another (./quick): see alertWants. */
   oneByOne = false,
+  /** Which of the vendor's tables (./which-table). Nobody with one table is asked. */
+  table = "",
 ): AddToCaseResult {
   assertActive(userId);
   assertOneOf(location, LOCATIONS, "location");
@@ -102,6 +106,7 @@ export function addCardsToCase(
         touchShown(id);
       }
     }
+    placeNew(userId, reg.id, fresh, table);
     return result;
   });
   alertWants(reg.id, fresh, undefined, false, undefined, oneByOne);
@@ -115,6 +120,7 @@ export function applyListToCase(
   showId: number,
   listId: number,
   location: CardLocation = "on_floor",
+  table = "",
 ): AddToCaseResult {
   assertActive(userId);
   const list = getDb().prepare("SELECT owner_id FROM lists WHERE id = ?").get(listId) as { owner_id: number } | undefined;
@@ -123,7 +129,7 @@ export function applyListToCase(
   const ids = (getDb().prepare("SELECT card_id FROM list_cards WHERE list_id = ?").all(listId) as { card_id: number }[]).map(
     (r) => r.card_id,
   );
-  return addCardsToCase(userId, showId, ids, location);
+  return addCardsToCase(userId, showId, ids, location, false, table);
 }
 
 /** Vendor only. Bringing a card that was listed as not at the show alerts the people who want it. */
@@ -234,7 +240,7 @@ export function getCase(showVendorId: number): CaseEntry[] {
     "SELECT sv.show_id AS show_id, sv.id AS show_vendor_id, u.id AS vendor_id, u.name AS vendor_name, sv.booth AS booth FROM show_vendors sv JOIN users u ON u.id = sv.user_id WHERE sv.id = ?", showVendorId);
   if (!of) return [];
   const print = cardsIn(showVendorId);
-  return inOrder(listedIn(showVendorId, of.vendor_id)).map((l) => asShown({ ...print.get(l.card_id)!, ...of, show_card_id: l.id, location: l.location, status: l.status, lent: l.lent }));
+  return inOrder(listedIn(showVendorId, of.vendor_id)).map((l) => asShown({ ...print.get(l.card_id)!, ...of, show_card_id: l.id, location: l.location, status: l.status, lent: l.lent, at_table: l.table, booth: l.table || of.booth }));
 }
 
 /** One case entry by show card id (public). Null when missing, or when the site's owner took the case down. */
@@ -352,11 +358,16 @@ export function countShowSearch(showId: number, filters: ShowSearch = {}): numbe
   return listedFor(showId, filters).length;
 }
 
-/** For the floor map: per vendor registration, the matches for the same filters that are at their booth and not gone. */
+/** For the floor map: per vendor registration, and per table when the vendor said which, the matches for the same filters that are at their booth and not gone. */
 export function countBoothMatches(showId: number, filters: ShowSearch = {}): { show_vendor_id: number; booth: string; count: number }[] {
-  const counts = new Map<number, number>();
-  for (const l of listedFor(showId, filters)) if (isAtTable(l) && !filters.absent?.has(l.show_vendor_id)) counts.set(l.show_vendor_id, (counts.get(l.show_vendor_id) ?? 0) + 1);
-  return openCases(showId).flatMap((c) => (counts.has(c.id) ? [{ show_vendor_id: c.id, booth: c.booth, count: counts.get(c.id)! }] : []));
+  const counts = new Map<number, Map<string, number>>();
+  for (const l of listedFor(showId, filters)) {
+    if (!isAtTable(l) || filters.absent?.has(l.show_vendor_id)) continue;
+    let at = counts.get(l.show_vendor_id);
+    if (!at) counts.set(l.show_vendor_id, (at = new Map()));
+    at.set(l.table, (at.get(l.table) ?? 0) + 1);
+  }
+  return openCases(showId).flatMap((c) => [...counts.get(c.id) ?? []].map(([table, count]) => ({ show_vendor_id: c.id, booth: table || c.booth, count })));
 }
 
 /** Categories present at a show with counts, biggest first (for the filter bar). */
@@ -375,7 +386,7 @@ export type GlobalCaseEntry = CaseEntry &
   Pick<Show, "starts_on" | "ends_on" | "city" | "region" | "venue" | "timezone"> & { show_slug: string; show_name: string };
 
 const EVERY_SHOW = `SELECT c.*, sc.id AS show_card_id, sv.show_id AS show_id, sc.show_vendor_id AS show_vendor_id,
-              sc.location AS location, sc.status AS status, sc.lent AS lent, u.id AS vendor_id, u.name AS vendor_name, sv.booth AS booth,
+              sc.location AS location, sc.status AS status, sc.lent AS lent, u.id AS vendor_id, u.name AS vendor_name, ${CARD_BOOTH} AS booth, sc.at_table AS at_table,
               s.slug AS show_slug, s.name AS show_name, s.starts_on AS starts_on, s.ends_on AS ends_on,
               s.city AS city, s.region AS region, s.venue AS venue, s.timezone AS timezone
        FROM show_cards sc

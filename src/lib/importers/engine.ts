@@ -3,7 +3,7 @@ import { isCostHeader, isPriceHeader, mapColumns, normalizeHeader, type Aliases,
 import {
   splitTitle,
   certInNote, clean, datePairs, gradeFromTitle, gradeQualifier, normalizeKeyPart, parseBool, parseCategory, parseCondition, parseGrade, parseIntent,
-  parseMoney, parseQuantity, parseYear, stableHash, tellsCost,
+  parseMoney, parseQuantity, parseYear, rawCondition, set151, stableHash, tellsCost,
 } from "./normalize";
 import { layoutOf, readPriceCharting } from "./layouts";
 
@@ -17,6 +17,8 @@ export interface ParseOptions {
   answers?: Answers;
   /** Look for "PSA 10" and a year in the card title when there is no such column. */
   readTitle?: boolean;
+  /** Columns that `refine` reads. */
+  alsoRead?: readonly string[];
   /** Last word on a row: adjust the card, or return a reason to skip the row. */
   refine?(card: ImportedCard, row: Row): string | void;
 }
@@ -150,6 +152,8 @@ export function parseRows(rows: Row[], options: ParseOptions = {}): Omit<ImportR
       const fromCondition = parseGrade(get("condition"), grading.grader);
       if (fromCondition.grader && fromCondition.grade) { grading = fromCondition; flaw = gradeQualifier(get("condition")); }
     }
+    // "NM" in a column called Grade: the card is raw, and that is the shape it is in.
+    const raw = grading.grader || grading.grade || get("condition") ? "" : rawCondition(get("grade"));
     if (options.readTitle && !grading.grader && !grading.grade) grading = gradeFromTitle(name);
     const nobody = !grading.grader && grading.grade !== "" && !/[a-z]/i.test(get("grader"));
     if (nobody && GRADED_BY.includes(answers.grader ?? "")) grading.grader = answers.grader ?? "";
@@ -186,6 +190,8 @@ export function parseRows(rows: Row[], options: ParseOptions = {}): Omit<ImportR
     } else if (onlyTitles) {
       const t = splitTitle(name);
       name = t.name; number = t.number;
+      const rest = setName ? null : set151(name, number);
+      if (rest) [name, setName, category] = [rest, "151", category || "Pokemon"];
       category ||= /\bpok[eé]mon\b/i.test(name) ? "Pokemon" : "";
     }
     for (const x of extra) if (x && !variant.toLowerCase().includes(x.toLowerCase())) variant = `${variant} ${x}`.trim();
@@ -212,7 +218,7 @@ export function parseRows(rows: Row[], options: ParseOptions = {}): Omit<ImportR
       card_number: number,
       year,
       variant,
-      condition: grading.grader || grading.grade ? "" : parseCondition(get("condition")),
+      condition: grading.grader || grading.grade ? "" : raw || parseCondition(get("condition")),
       ...grading,
       cert_number: cert,
       quantity,
@@ -224,6 +230,10 @@ export function parseRows(rows: Row[], options: ParseOptions = {}): Omit<ImportR
       external_id: get("externalId"),
       dedupe_key: "",
     };
+    const sku = get("sku"), place = get("place");
+    if (sku) card.sku = sku.slice(0, 60);
+    // "$40" under "BIN" is a Buy It Now, and no place.
+    if (place && !/^[$€£]|^\d[\d,]*\.\d\d$/.test(place)) card.place = place.replace(/\s+/g, " ").slice(0, 60);
     const skip = options.refine?.(card, row);
     if (skip) return problems.add(at, "", ` skipped: ${name} ${skip}`);
 
@@ -277,7 +287,12 @@ export function parseRows(rows: Row[], options: ParseOptions = {}): Omit<ImportR
       options: [...GRADED_BY.map((g) => ({ value: g, label: g })), { value: "", label: "Leave it open" }],
     };
   }
-  return { cards, warnings, flagged: problems.flagged + lost, ...(question ? { question } : {}) };
+  const filled = headers.filter((h) => rows.some((r) => r[h] && clean(r[h]))), used = new Set([...Object.values(columns).flat(), ...(options.alsoRead ?? [])]);
+  const unused = filled.filter((h) => !used.has(h) && !isCostHeader(h) && !isPriceHeader(h)), marks = (f: Field) => filled.filter((h) => columns[f]?.includes(h));
+  return {
+    cards, warnings, flagged: problems.flagged + lost, ...(question ? { question } : {}),
+    ...(unused.length ? { unused } : {}), ...(columns.sku || columns.place ? { marks: { sku: marks("sku"), place: marks("place") } } : {}),
+  };
 }
 
 /** Adds up the weight of every signature header present, capped at 1. Keys are normalized headers. */

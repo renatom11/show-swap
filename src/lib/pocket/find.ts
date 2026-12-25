@@ -98,18 +98,18 @@ export function directionsTo(map: FloorMap | null, booth: string, from: string |
 const MAX_ROUND = 12;
 /** The vendors who have these cards, in the order to walk past them. Vendors with no booth on the map come last. */
 export function walkOrder(map: FloorMap | null, cards: readonly PocketCard[], from: string | null): { show_vendor_id: number; booth: string; cards: number }[] {
-  const stops = new Map<number, { show_vendor_id: number; booth: string; cards: number }>();
+  const stops = new Map<string, { show_vendor_id: number; booth: string; cards: number }>();
   for (const c of cards) {
     if (!isHere(c)) continue;
-    const s = stops.get(c.show_vendor_id);
+    const at = `${c.show_vendor_id} ${c.booth}`, s = stops.get(at);
     if (s) s.cards++;
-    else stops.set(c.show_vendor_id, { show_vendor_id: c.show_vendor_id, booth: c.booth, cards: 1 });
+    else stops.set(at, { show_vendor_id: c.show_vendor_id, booth: c.booth, cards: 1 });
   }
   const all = [...stops.values()];
   if (!map || all.length < 2 || all.length > MAX_ROUND) return all;
   const index = boothIndex(map.booths.map((b) => b.label));
-  const plan = planRoute({ map, here: from, stops: all.map((s) => ({ id: s.show_vendor_id, booths: matchBooths(s.booth, index) })) });
-  return [...plan.legs.map((l) => l.id), ...plan.unreachable].map((id) => stops.get(id)!);
+  const plan = planRoute({ map, here: from, stops: all.map((s, id) => ({ id, booths: matchBooths(s.booth, index) })) });
+  return [...plan.legs.map((l) => l.id), ...plan.unreachable].map((id) => all[id]);
 }
 
 export { agoText } from "@/lib/ago";

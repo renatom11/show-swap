@@ -1,6 +1,7 @@
 // A card is about to leave a case or a collection for good: whoever was counting on it hears that, and alerts they already
 // have stop pointing at a page that is about to be gone. Called before the rows are deleted, because holds go with them.
 import { getDb } from "@/lib/db";
+import { CARD_BOOTH } from "@/lib/booths";
 import { cardTitle, showPhase } from "@/lib/format";
 import type { Card, Show } from "@/lib/types";
 import { endBring } from "./bring";
@@ -23,7 +24,7 @@ export function tellHolders(showCardIds: readonly number[], why: keyof typeof JU
   for (const ids of chunks(cleanIds(showCardIds))) {
     const rows = getDb()
       .prepare(
-        `SELECT c.*, r.id AS hold, r.created_at AS asked_at, r.requester_id AS person, r.status AS hold_status, v.name AS vendor, s.name AS show_name, s.id AS at_show, sv.booth, s.starts_on AS starts_on, s.ends_on AS ends_on, s.timezone AS timezone
+        `SELECT c.*, r.id AS hold, r.created_at AS asked_at, r.requester_id AS person, r.status AS hold_status, v.name AS vendor, s.name AS show_name, s.id AS at_show, ${CARD_BOOTH} AS booth, s.starts_on AS starts_on, s.ends_on AS ends_on, s.timezone AS timezone
          FROM reservations r JOIN show_cards sc ON sc.id = r.show_card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id
          JOIN shows s ON s.id = sv.show_id JOIN users v ON v.id = sv.user_id JOIN cards c ON c.id = sc.card_id
          WHERE (r.status = 'confirmed' OR (r.status = 'pending' AND ?)) AND r.show_card_id IN (${placeholders(ids.length)}) ORDER BY r.id`,

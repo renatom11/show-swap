@@ -27,6 +27,7 @@ export const collectr: Importer = {
     const portfolio = Object.keys(rows[0] ?? {}).find((h) => normalizeHeader(h) === "portfolio name");
     return parseRows(rows, {
       answers,
+      alsoRead: portfolio ? [portfolio] : [],
       aliases: {
         name: ["product name", ...ALIASES.name],
         variant: ["variance", ...ALIASES.variant],

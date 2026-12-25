@@ -74,7 +74,7 @@ export function matchBooths(text: string, index: BoothIndex): string[] {
   if (whole !== undefined) return [whole];
   const found = new Set<string>();
   let prefix = "";
-  for (const part of plain(text).split(/[,;&+/]|\bAND\b/)) {
+  for (const part of plain(text).split(/[,;&+/]|\bAND\b|\bOR\b/)) {
     let key = keyOf(part);
     if (!key) continue;
     if (/^\d/.test(key)) key = prefix + key;

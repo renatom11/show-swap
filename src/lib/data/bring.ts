@@ -3,6 +3,7 @@
 // (the card page says so before the tap); everyone else sees a count.
 // case.ts and util.ts call into this file, so nothing here may import case.ts or run at import time.
 import { getDb } from "@/lib/db";
+import { CARD_BOOTH } from "@/lib/booths";
 import { cardTitle, showPhase, showToday, type Clock } from "@/lib/format";
 import type { Card, CardLocation, Show, ShowCardStatus } from "@/lib/types";
 import { visitsIn } from "./case-desk";
@@ -59,7 +60,7 @@ interface Target extends Card {
 function target(showCardId: number): Target | undefined {
   return getDb()
     .prepare(
-      `SELECT c.*, sc.id AS show_card_id, sc.added_at AS added_at, sc.location AS location, sc.status AS status, sv.id AS show_vendor_id, sv.booth AS booth,
+      `SELECT c.*, sc.id AS show_card_id, sc.added_at AS added_at, sc.location AS location, sc.status AS status, sv.id AS show_vendor_id, ${CARD_BOOTH} AS booth,
               u.id AS vendor_id, u.name AS vendor_name, s.id AS show_id, s.slug AS show_slug, s.name AS show_name,
               s.starts_on AS starts_on, s.ends_on AS ends_on, s.timezone AS timezone
        FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id JOIN shows s ON s.id = sv.show_id

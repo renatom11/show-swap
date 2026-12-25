@@ -127,7 +127,7 @@ function whereText(location: CardLocation, showName: string, live: boolean, plac
   return `${live ? "is" : "will be"} at ${showName} with ${place}. ${location === "on_floor" ? "On the floor." : "Behind the case, ask to see it."}`;
 }
 
-interface NewCard extends Card, MatchableCard { show_card_id: number; location: CardLocation; intent: Intent }
+interface NewCard extends Card, MatchableCard { show_card_id: number; at_table: string; location: CardLocation; intent: Intent }
 interface Booth { id: number; booth: string; user_id: number; vendor: string }
 
 /**
@@ -156,7 +156,7 @@ export function alertWants(showVendorId: number, cardIds: readonly number[], at:
       cards.push(
         ...(db
           .prepare(
-            `SELECT c.*, t.text AS text, sc.id AS show_card_id, sc.location AS location
+            `SELECT c.*, t.text AS text, sc.id AS show_card_id, sc.location AS location, sc.at_table AS at_table
              FROM show_cards sc JOIN cards c ON c.id = sc.card_id JOIN card_search t ON t.card_id = c.id
              WHERE sc.show_vendor_id = ? AND sc.status IN ('available','reserved') AND sc.card_id IN (${placeholders(part.length)})`,
           )
@@ -175,7 +175,7 @@ export function alertWants(showVendorId: number, cardIds: readonly number[], at:
     }
     const matches = wantMatcher(cards);
     const live = showPhase(show, at) === "live";
-    const place = [reg.vendor, reg.booth && `booth ${reg.booth}`].filter(Boolean).join(", ");
+    const whereAt = (booth: string) => [reg.vendor, booth && `booth ${booth}`].filter(Boolean).join(", "), place = whereAt(reg.booth);
     return tx(() => {
       let sent = 0;
       for (const want of wants) {
@@ -209,7 +209,7 @@ export function alertWants(showVendorId: number, cardIds: readonly number[], at:
           sent += Number(notify(want.user_id, {
             kind: "want",
             text:
-              `${cardTitle(c)} ${whereText(c.location, show.name, live, place)}` +
+              `${cardTitle(c)} ${whereText(c.location, show.name, live, c.at_table ? whereAt(c.at_table) : place)}` +
               `${c.intent === "pc" ? " Personal collection, not for sale." : ""}${reg.partial ? " They list only some of what is on their table." : ""} You want “${want.query}”.`,
             href: `/shows/${show.slug}/cards/${c.show_card_id}`,
             dedupeKey: `${key}:${arrived ? "here" : "card"}:${rowKey(c)}`,

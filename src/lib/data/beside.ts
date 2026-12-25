@@ -77,14 +77,14 @@ export function besideAt(show: Show, subject: Subject, viewer: number | null, se
   const map = getShowMap(show.id), here = viewer !== null && map ? standsAt(viewer, show, map, at) : null;
   // Where they stand is known from their walk only. Somebody at the entrance is not told "the nearest": all of them come in there.
   const far = map && here ? stepsFrom(map, [here]) : null;
-  const best = all.map((f) => ({ ...f, far: (map && far?.(labels(map, f.c.booth))) ?? Infinity }))
+  const best = all.map((f) => ({ ...f, far: (map && far?.(labels(map, f.l.table || f.c.booth))) ?? Infinity }))
     .sort((a, b) => rank(a.m) - rank(b.m) || (a.far === b.far ? 0 : a.far - b.far) || lot(a.c.id, viewer ?? seed) - lot(b.c.id, viewer ?? seed)).slice(0, MAX_BESIDE);
   return {
     same: all.filter((f) => f.m.tier === 1).length, set: all.filter((f) => f.m.tier !== 1).length,
     tables: best.map(({ l, c, m }) => {
-      const way = wayBack(map, here, c.booth);
+      const booth = l.table || c.booth, way = wayBack(map, here, booth);
       return {
-        vendor: c.name, booth: c.booth, name: l.name, company: fairGrade(l)!.company, tier: m.tier, good: goodFor(m),
+        vendor: c.name, booth, name: l.name, company: fairGrade(l)!.company, tier: m.tier, good: goodFor(m),
         way: way === "here" ? "That is the table you were at last." : way?.say ?? "", paces: way && way !== "here" ? way.paces : null,
       };
     }),

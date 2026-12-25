@@ -346,7 +346,7 @@ function work(userId: number, show: Show, plan: Plan, at: Clock): Work {
     });
     const value = hall.value(get.id), unknown = [...give.filter((g) => !g.value).map((g) => g.card.name), ...(value ? [] : [get.name])], b = away?.get(s.sv);
     return [{
-      show_vendor_id: s.sv, vendor: t.name, booth: t.booth, give, get, value, compare: gapWords(give.reduce((n, g) => n + (g.value?.cents ?? 0), 0), value?.cents ?? 0, unknown),
+      show_vendor_id: s.sv, vendor: t.name, booth: get.booth, give, get, value, compare: gapWords(give.reduce((n, g) => n + (g.value?.cents ?? 0), 0), value?.cents ?? 0, unknown),
       when: WHEN_WORDS[t.says?.when ?? "any"], away: b ? { about: b.about, until: b.until } : null,
     }];
   });
