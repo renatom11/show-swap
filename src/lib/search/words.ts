@@ -54,6 +54,7 @@ export const SHORTHAND: Record<string, string> = {
   sir: "special illustration", ir: "illustration rare", sar: "special art rare",
   "first edition": "1st edition", "first ed": "1st ed*", "1st edition": "first edition | 1st ed", rh: "reverse holo*", holofoil: "holo*",
   yg: "young guns", ygs: "young guns", ud: "upper deck", opc: "o pee chee", "o pee chee": "opc", opeechee: "o pee chee | opc", spa: "sp authentic", nt: "national treasures",
+  dragons: "dragon*", ghosts: "ghost*", bugs: "bug*", fairies: "fairy*",
   prism: "prizm", beckett: "bgs",
   // In French
   japonais: "japanese", japonaise: "japanese", japonaises: "japanese", francais: "french", francaise: "french", francaises: "french", anglais: "english", anglaise: "english",

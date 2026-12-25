@@ -2,7 +2,7 @@
 // The tables are in ./words.ts, the foreign names in ./names.ts. Pure, quick, and the same for a search, a want and a question in the
 // ask log. Nothing here is a guess: guesses about slips of the thumb are in ./correct.ts.
 import { normalizeText } from "@/lib/db/text";
-import { ASIAN, beginning, inEnglish, nameKey, startsName } from "./names";
+import { ASIAN, beginning, inEnglish, nameKey, speciesNames, startsName } from "./names";
 import { BRANDS, GROUPS, INITIALS, JAPANESE_FORMS, NICKNAMES, SETS, SETS_WITH_NUMBER, SHORTHAND } from "./words";
 
 /** Pieces of a card's search text, spaces included, that must all be there. */
@@ -88,6 +88,9 @@ function oneWord(tokens: readonly string[], i: number): Omit<Span, "typed"> | nu
   }
   const names = inEnglish(t);
   if (names) return { ways: whole(names), ...(names.length === 1 && { proper: names[0].split(" ") }) };
+  // "Pikachus". "Gyarados" is one.
+  const one = t.endsWith("s") ? t.slice(0, -1) : "";
+  if (one && speciesNames().includes(one)) return { ways: [[` ${one}`]], proper: [one] };
   // "evs215"
   const glued = /^([a-z]{3})(\d{1,3})$/.exec(t);
   const set = glued && table.get(glued[1]);

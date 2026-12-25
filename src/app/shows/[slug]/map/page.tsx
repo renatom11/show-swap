@@ -66,14 +66,8 @@ export default async function ShowMapPage({ params, searchParams }: Props) {
   const asked = one((await searchParams).booth).slice(0, 40);
   const [initial] = asked ? matchBooths(asked, boothIndex(map.booths.map((b) => b.label))) : [];
   const filled = map.booths.filter((b) => byBooth[b.label]?.length), listed = filled.filter((b) => byBooth[b.label].some((v) => v.cards > 0)).length;
-  return (
-    <div className="page">
-      {back}
-      <PageHeader
-        title="Floor map"
-        subtitle={`${tablesLine(map.booths.length, listed)}${filled.length ? ` Tap a filled${away.size ? " or a dashed" : ""} booth to see who is there.` : ""}`}
-        actions={isOrganizer && <Button href={`${base}/edit/map`} variant="secondary">Edit the map</Button>}
-      />
+  const tools = (
+    <>
       <SearchForm action={base} label="Which booths have your card?" placeholder="Card or player" className="mb-3 max-w-2xl" />
       <PlaceLinks map={map} slug={show.slug} title="How to walk to" className="mb-3" />
       {next && (
@@ -82,8 +76,21 @@ export default async function ShowMapPage({ params, searchParams }: Props) {
           <Link href={`${base}/walk`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">Show me the way</Link>
         </p>
       )}
+    </>
+  );
+  return (
+    <div className="page">
+      {back}
+      <PageHeader
+        title="Floor map"
+        subtitle={initial ? undefined : `${tablesLine(map.booths.length, listed)}${filled.length ? ` Tap a filled${away.size ? " or a dashed" : ""} booth to see who is there.` : ""}`}
+        actions={isOrganizer && <Button href={`${base}/edit/map`} variant="secondary">Edit the map</Button>}
+      />
+      {!initial && tools}
       {/* A new ?booth= starts the map over at that booth. */}
       <FloorMapView key={initial ?? ""} map={map} vendors={byBooth} crowd={crowd?.areas} next={next?.on_map ? next.booth : undefined} initial={initial} base={base} />
+      {/* Whoever asked for one booth sees the map first. */}
+      {initial && <div className="mt-5">{tools}</div>}
       {crowd && (
         <section aria-labelledby="crowd-title" className="mt-4">
           <h2 id="crowd-title" className="type-title text-lg">{crowd.lines.length ? "Where it is full" : "Room in every aisle"}</h2>

@@ -6,7 +6,7 @@ import { agoText, askPocket, awayInPocket, quickAnswer } from "@/lib/pocket/find
 import { SHELL_PATH } from "@/lib/pocket/names";
 import { fetchFor } from "@/lib/search/load";
 import { properLabel } from "@/lib/search/label";
-import { withoutArticle } from "@/lib/search/types";
+import { searchText, withoutArticle } from "@/lib/search/types";
 import { backWords } from "@/lib/away";
 import { placeLine, readPlace } from "@/lib/search/place";
 import { wishWords } from "@/lib/search/wishes";
@@ -53,7 +53,7 @@ export function PocketSearch({ slug, live, room, children }: { slug: string; liv
     const place = copy && text.trim().length > 1 ? readPlace(text, copy.show.map, copy.show.vendors) : null;
     if (!copy || (text.trim().length < MIN_LENGTH && !place)) return setAnswer("");
     const answerFor = () => {
-      const { cards: all, meant, asked } = askPocket(copy.show, { q: withoutArticle(text) }), cards = text.trim().length < MIN_LENGTH ? [] : all;
+      const { cards: all, meant, asked } = askPocket(copy.show, { q: withoutArticle(searchText(text)) }), cards = text.trim().length < MIN_LENGTH ? [] : all;
       const says = quickAnswer(cards, live).text;
       if (asked.spot) {
         const line = placeLine(asked.spot, copy.show.map, (v) => { const a = awayInPocket(copy.show, v.id); return a ? backWords(a.about) : ""; });

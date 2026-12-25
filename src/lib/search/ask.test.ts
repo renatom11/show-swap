@@ -9,7 +9,7 @@ import { TYPES, typesOf } from "./data/pokemon-types";
 import { EITHER, matchesNeedles, searchNeedles } from "./match";
 import { isOfType } from "./names";
 import { readPlace } from "./place";
-import { letterOf, typeIn, withoutArticle, type PokemonType } from "./types";
+import { letterOf, searchText, typeIn, withoutArticle, type PokemonType } from "./types";
 import { wishWords } from "./wishes";
 
 const map = parseFloorMap({
@@ -275,4 +275,48 @@ it("finds a shop or a card with a number word in its name before it reads a budg
   expect(read("ten dollar bill")).toMatchObject({ words: "ten dollar bill", wishes: null });
   expect(read("pikachu forty dollars")).toMatchObject({ words: "pikachu", wishes: { max: 40 } });
   expect(read("what can I get for forty dollars")).toMatchObject({ words: "", wishes: { max: 40 } });
+});
+
+describe("as it is said and not as it is printed", () => {
+  const more = [...cards, card("Pikachu", "Pokemon", "Promo", "Alternate Art"), card("Team Rocket's Meowth"), card("The Rock", "Wrestling"), card("The Boss's Way", "Magic"), card("A.J. Brown", "Football"), card("AJ Green", "Football"), card("Alex Rodriguez", "Baseball"), card("Aaron Rodgers", "Football"), card("Dragonite"), card("Blue-Eyes White Dragon", "Yu-Gi-Oh!", "Dragons of Legend"), card("Victor Wembanyama", "Basketball", "Prizm"), card("Jalen Johnson", "Basketball")];
+  const text = more.map(cardSearchText), look = (q: string) => { const n = searchNeedles(q); return more.filter((_, i) => matchesNeedles(text[i], n)).map((c) => c.name); };
+  it("an article in front of a name counts for nothing", () => {
+    for (const q of ["pikachu", "charizard", "wembanyama", "zard", "dragonite"]) for (const a of ["a", "an", "the", "A", "une"]) expect(look(`${a} ${q}`), `${a} ${q}`).toEqual(look(q));
+    expect(look("a pikachu")).toHaveLength(3);
+    expect(look("a pikachu promo")).toHaveLength(1);
+    expect(look("a pikachu\nthe charizard")).toHaveLength(4);
+  });
+  it("and one that is part of it stays", () => {
+    expect(look("A.J. Brown")).toEqual(["A.J. Brown"]);
+    expect(look("A J Brown")).toEqual(["A.J. Brown"]);
+    // As typed it counts too, as ever: A… Rod….
+    expect(look("a rod")).toEqual(["Alex Rodriguez", "Aaron Rodgers"]);
+    expect(look("The Rock")).toEqual(["The Rock"]);
+    expect(look("the boss's way")).toEqual(["The Boss's Way"]);
+    expect(look("the boss")).toEqual(["The Boss's Way"]);
+    expect(look("a")).toContain("A.J. Brown");
+  });
+  it("several of a kind are the kind", () => {
+    for (const [many, one] of [["dragons", "dragon"], ["pikachus", "pikachu"], ["the pikachus", "pikachu"], ["charizards", "charizard"]]) expect(look(many), many).toEqual(look(one));
+    expect(look("Gyarados")).toEqual(["Gyarados"]);
+    expect(["dragons", "Ghosts", "fairies", "pokemon dragons", "some dragons"].map((q) => typeIn(withoutArticle(q))?.type)).toEqual(["dragon", "ghost", "fairy", "dragon", "dragon"]);
+    expect(ask("fires and waters")).toMatchObject({ types: ["fire", "water"] });
+    expect(meantAmong("wembanyamas", more, text)).toEqual({ q: "wembanyama", found: true });
+    expect(meantAmong("evans", [...more, card("Evan Mobley", "Basketball")], [...text, cardSearchText(card("Evan Mobley", "Basketball"))])).toBeNull();
+  });
+  it("a budget in words, with its hyphen and at the end of a long sentence", () => {
+    for (const q of ["Charizard under twenty-five dollars", "Charizard under twenty five dollars", "Charizard under twenty\u2011five dollars"]) expect(ask(q), q).toMatchObject({ words: "Charizard", wishes: { max: 25 } });
+    expect(ask("Charizard under twenty-five dollars").wishes!.min).toBeUndefined();
+    expect(ask("Charizard under a hundred twenty-five dollars").wishes).toMatchObject({ max: 125 });
+    expect(ask("Charizard twenty-thirty dollars").wishes).toMatchObject({ min: 20, max: 30 });
+    expect(ask("Charizard twenty-five to thirty dollars").wishes).toMatchObject({ min: 25, max: 30 });
+    expect(ask("Charizard five-ten dollars").wishes).toMatchObject({ min: 5, max: 10 });
+    const rosa = "I am looking for a Charizard card for my grandchild's birthday on Saturday, I have about forty dollars";
+    expect(ask(searchText(rosa))).toMatchObject({ words: "Charizard", wishes: { max: 40 } });
+    const longer = `${rosa.replace(", I", ", and we have never been to a show like this one before, so please be patient with the two of us and tell me where to go first, I")}`;
+    expect(longer.length).toBeGreaterThan(200);
+    expect(searchText(longer).length).toBeLessThanOrEqual(200);
+    expect(searchText(longer)).toMatch(/^I am looking for a Charizard .* … .* about forty dollars$/);
+    expect(ask(searchText(longer))).toMatchObject({ words: "Charizard", wishes: { max: 40 } });
+  });
 });

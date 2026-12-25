@@ -100,10 +100,10 @@ export function caseTop(userId: number, show: Show, reg: { id: number; booth: st
   if (bringing) now.push({ key: "bringing", count: bringing, person: true, href: lent, text: "Somebody has cards for your case. Tick the ones you have in your hand" });
   const wrote = (phase === "past" ? unreadAtTable : unansweredAtTable)(userId, show.id), late = wrote.every((w) => w.read), writers = new Set(wrote.map((w) => w.who_id)).size;
   if (wrote.length) {
-    const [w] = wrote;
+    const [w] = wrote, about = wrote.filter((x) => x.card), rest = wrote.length - about.length;
     now.push({
       key: "messages", count: writers, href: wrote.length === 1 ? `/inbox/${w.thread_id}` : "/inbox",
-      text: writers > 1 ? `${w.who} and ${writers - 1} more ${late ? "wait for your answer" : "wrote to you"}` : `${w.who} ${late ? "waits for your answer" : "wrote to you"}${wrote.length > 1 ? ` about ${wrote.length} cards` : w.card ? ` about ${w.card}` : ""}`,
+      text: writers > 1 ? `${w.who} and ${writers - 1} more ${late ? "wait for your answer" : "wrote to you"}` : `${w.who} ${late ? "waits for your answer" : "wrote to you"}${about.length ? ` about ${about.length > 1 ? `${about.length} cards` : about[0].card}${rest ? `, and ${rest === 1 ? "one more question" : `${rest} more questions`}` : ""}` : ""}`,
     });
   }
   // Saved for this show, and whoever was called away then thinks that visitors find them.

@@ -42,6 +42,8 @@ export function FloorMapView({ map, vendors, matches, crowd, next, initial, base
   // null: at least 34px a square, wider when the frame has the room. Works before (and without) JavaScript.
   const [zoom, setZoom] = useState<number | "fit" | null>(null);
   const [open, setOpen] = useState<string | null>(initial ?? null);
+  /** Only what somebody taps opens over the map. A booth that the page was opened with is in the middle of it, and stands under it in words. */
+  const [tapped, setTapped] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
   const svg = useRef<SVGSVGElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -54,7 +56,7 @@ export function FloorMapView({ map, vendors, matches, crowd, next, initial, base
     const calm = !smooth || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     el.scrollTo({
       left: (booth.x + 0.5) * cell - el.clientWidth / 2,
-      top: (booth.y + 0.5) * cell - Math.max(cell, (el.clientHeight - (panel.current?.offsetHeight ?? 0)) / 2),
+      top: (booth.y + 0.5) * cell - Math.max(cell, (el.clientHeight - (smooth ? panel.current?.offsetHeight ?? 0 : 0)) / 2),
       behavior: calm ? "auto" : "smooth",
     });
   }, [map]);
@@ -108,6 +110,7 @@ export function FloorMapView({ map, vendors, matches, crowd, next, initial, base
   }, [soonest]);
   const empty = (label: string) => !matches && Boolean(vendors[label]?.length) && vendors[label].every((v) => v.away && v.away.until > now);
   const pick = (label: string) => {
+    setTapped(true);
     setOpen((cur) => (cur === label ? null : label));
     // The panel has to be there to be reckoned with.
     requestAnimationFrame(() => centre(label, true));
@@ -155,7 +158,7 @@ export function FloorMapView({ map, vendors, matches, crowd, next, initial, base
       {open && (
         <div role="status" ref={panel}
           // Stays in sight above the phone's tab bar while the map is taller than the screen.
-          className="sticky bottom-[calc(var(--tabs-h)+env(safe-area-inset-bottom))] z-10 max-h-[calc(100dvh-var(--top-h)-var(--call-h,0px)-var(--tabs-h)-env(safe-area-inset-bottom))] overflow-y-auto border-t-2 border-line-strong bg-surface p-3 shadow-case md:bottom-0 md:p-4"
+          className={cx("border-t-2 border-line-strong bg-surface p-3 md:p-4", tapped && "sticky bottom-[calc(var(--tabs-h)+env(safe-area-inset-bottom))] z-10 max-h-[calc(100dvh-var(--top-h)-var(--call-h,0px)-var(--tabs-h)-env(safe-area-inset-bottom))] overflow-y-auto shadow-case md:bottom-0")}
         >
           <div className="flex items-start justify-between gap-3">
             <p className="type-title text-lg">

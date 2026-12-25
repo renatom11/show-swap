@@ -850,7 +850,7 @@ whatever the setting says.
   down. `USER_COLUMNS` says what happens to every column that names a person, and a test fails when a new one is missing. "Download my
   cards" (`/account/cards.csv`) is a file that the importer reads again.
 - **Who sees what** (`/who-sees-what`, at the foot of every page) says it to visitors: email, searches, want list, cards, walk, holds, messages, children,
-  leaving. On top stand two short lists, what a table shows and what nobody sees: what a table's page shows anew goes in there too. Every line is a promise, so whoever changes who can see something changes the line too. What a test can try is in its `page.test.ts`.
+  leaving. On top stand two short lists, what a table shows and what nobody sees: what a table's page shows anew goes in there too. A link to one part (`/who-sees-what#children`) opens it (`OpensAtHash`). Every line is a promise, so whoever changes who can see something changes the line too. What a test can try is in its `page.test.ts`.
 
 ## A second pair of eyes
 
@@ -898,6 +898,7 @@ show, walk and lot pages have gone out.
 
 Every search, want and question in the Ask Log reads its words in one place (`src/lib/search`), on the server and on the phone.
 
+- **As it is said:** an article in front of a name counts for nothing (`bare` in `match.ts`: "a pikachu"), but "A.J. Brown", "A Rod" and "The Rock" keep theirs. "Pikachus" is Pikachu (`meaning.ts`), "dragons" is dragon (`words.ts`, `types.ts`). A page reads up to 200 letters of a search, and of more the beginning and the end, with "…" between them (`searchText` in `types.ts`).
 - "Legend of Blue Eyes White Dragon" is written short on both sides (`shortSet` in `src/lib/db/text.ts`), or every card of that set answers to "bewd".
 - **Wishes** (`wishes.ts`): "under 40 dollars", "forty dollars" (number words only right before "dollars" or "bucks"), "1950s", "vintage", "graded", two kinds at once. Read only where the words as typed find nothing (or have a "$"),
   and then they are the same filters as under "Filter and sort" (`src/lib/data/narrow.ts`, on the lists that are kept). Whoever says what they want to spend sees what is for sale here; with "Can buy here" what is on hold comes last in every order and is counted by itself. A tap on a sport, a kind or an order takes along what was typed and ticked (`KeepTyped.tsx`). The page says how many cards have no value or no year. The copy on the phone knows them too (`narrowPocket`).

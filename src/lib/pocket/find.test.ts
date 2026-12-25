@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { matchesNeedles, searchNeedles } from "@/lib/search/match";
-import { agoText, quickAnswer } from "./find";
-import type { PocketCard } from "./format";
+import { agoText, askPocket, quickAnswer } from "./find";
+import "@/lib/search/all";
+import type { PocketCard, PocketShow } from "./format";
 
 const card = (over: Partial<PocketCard>) => ({ show_card_id: 1, name: "Mew", booth: "A12", location: "floor", status: "available", ...over }) as PocketCard;
 
@@ -17,6 +18,12 @@ describe("what the phone says", () => {
     expect(quickAnswer([card({})], false).text).toBe("Coming: 1 card at booth A12");
     expect(quickAnswer([card({ status: "sold" })], true)).toEqual({ kind: "gone", text: "It was here: sold" });
     expect(quickAnswer([], true)).toEqual({ kind: "no", text: "Nobody has listed that" });
+  });
+  it("finds the same in the saved copy with an article, and for several", () => {
+    const of = (id: number, name: string, variant = "") => card({ show_card_id: id, name, variant, category: "Pokemon", set_name: "Jungle", card_number: "", grader: "", grade: "", condition: "", cert_number: "", year: 1999 });
+    const show = { cards: [of(1, "Pikachu"), of(2, "Pikachu", "Alternate Art"), of(3, "Dragonite")], vendors: [], map: null } as unknown as PocketShow;
+    for (const q of ["pikachu", "a pikachu", "the pikachus"]) expect(askPocket(show, { q }).cards.map((c) => c.show_card_id), q).toEqual([1, 2]);
+    expect(askPocket(show, { q: "dragons" }).cards).toHaveLength(1);
   });
   it("tells no search from a search that can match nothing", () => {
     expect(searchNeedles("  ")).toBeNull();

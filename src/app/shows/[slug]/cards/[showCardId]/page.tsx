@@ -231,7 +231,7 @@ export default async function CardPage({ params, searchParams }: PageProps<"/sho
             </div>
           )}
 
-          <CardWords card={entry} at={{ location: entry.location, hold: /hold/.test(todo.label), own: values[entry.id]?.source === "import" }} />
+          <CardWords card={entry} at={{ location: entry.location, hold: !own && (held !== null || /(?:#|%23)hold$/.test(todo.href)), own: values[entry.id]?.source === "import" }} />
 
           {/* What the vendor said out loud. Written down on this phone, and never sent here: neither the owner nor a helper has the line. */}
           {entry.intent !== "pc" && !behind && (

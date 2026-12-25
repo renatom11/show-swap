@@ -75,7 +75,10 @@ function digits(s: string): string {
   const [over, rest] = /hundred/i.test(s) ? s.split(/\s*hundred\s*(?:and\s+)?/i) : ["", s];
   return String((/hundred/i.test(s) ? (/^(?:an?)?$/i.test(over) ? 1 : small(over)) * 100 : 0) + (rest ? small(rest) : 0));
 }
-const inDigits = (q: string) => q.replace(IN_WORDS, (_, a: string | undefined, between: string, b: string) => `${a ? `${digits(a)}${between}` : ""}${digits(b)}`);
+/** "Twenty-five" is one number, "twenty-thirty" two. */
+const ENDS_TENS = new RegExp(`(?:${TENS.join("|")})$`, "i");
+const inDigits = (q: string) => q.replace(/[\u2010\u2011]/g, "-").replace(IN_WORDS, (_, a: string | undefined, between: string, b: string) =>
+  a && /^\s*[-–]\s*$/.test(between) && ENDS_TENS.test(a) && small(b) < 10 ? digits(`${a} ${b}`) : `${a ? `${digits(a)}${between}` : ""}${digits(b)}`);
 const DECADES: Record<string, number> = { thirties: 1930, forties: 1940, fifties: 1950, sixties: 1960, seventies: 1970, eighties: 1980, nineties: 1990 };
 const YEAR = String.raw`((?:19|20)\d\d)`;
 const FILLER = /(?<![\p{L}\d])(?:cards?|for|an?|the|my|me|our|child|children|kids?|son|daughter|grandson|granddaughter|nephew|niece|any|some|something|from|of|with|and|or|in|that|are|is|i|can|to|buy|want|looking|please|show|only|early|mid|late|worth|value|valued|about|around)(?![\p{L}\d])/giu;

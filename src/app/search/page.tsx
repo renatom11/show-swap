@@ -19,7 +19,7 @@ import { formatDateRange, showPhase, nowIso } from "@/lib/format";
 import { isQuestion, languageIn } from "@/lib/search/ask";
 import { properLabel } from "@/lib/search/label";
 import { URGENT, urgentOf, type Place } from "@/lib/search/place";
-import { typeIn, withoutArticle, type PokemonType } from "@/lib/search/types";
+import { searchText, typeIn, withoutArticle, type PokemonType } from "@/lib/search/types";
 import { wishWords } from "@/lib/search/wishes";
 import { one } from "../_lib/form";
 
@@ -45,7 +45,7 @@ export async function generateMetadata({ searchParams }: Props): Promise<Metadat
 export default async function SearchPage({ searchParams }: Props) {
   const sp = await searchParams;
   const literal = one(sp.exact) === "1";
-  const typed = literal ? one(sp.q).trim().slice(0, 100) : withoutArticle(one(sp.q).trim().slice(0, 100));
+  const typed = literal ? searchText(one(sp.q)) : withoutArticle(searchText(one(sp.q)));
   const today = nowIso();
   // The words are read as the page of a show reads them (src/lib/search/ask.ts).
   const { found, boxes, only, asked, elsewhere } = askEveryShow(typed, EACH, today, literal), { spot, meant, wishes } = asked, table = asked.tables?.[0].name;

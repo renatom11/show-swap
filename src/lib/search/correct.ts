@@ -78,6 +78,9 @@ export function meantBy(q: string, scope: Scope): Meant | null {
   const tokens = tokenize(bare);
   if (!tokens.length) return null;
   if (tokens.length < tokenize(q).length && !scope.finds(q) && scope.finds(bare)) return { q: tokens.join(" "), found: true };
+  // "Wembanyamas". Not "Evans", which is a name and not two of Evan.
+  const single = tokens.map((t) => (/^[a-z]{3,}[^s\d]s$/.test(t) && scope.words.has(t.slice(0, -1)) && standing(t) === "none" ? t.slice(0, -1) : t)).join(" ");
+  if (single !== tokens.join(" ") && !scope.finds(q) && scope.finds(single)) return { q: single, found: true };
   const slip = tokens.findIndex((t) => SLIPS.has(t));
   const letters = tokens.filter((t) => LETTERS.test(t)).slice(0, 2);
   const both = SLIPS.get(letters.join(" "));

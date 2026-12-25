@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import Link from "@/components/Link";
+import { OpensAtHash } from "@/components/OpensInView";
 import { ROUTES } from "@/components/routes";
 import { PageHeader } from "@/components/ui";
 import { ASKS_KEPT_DAYS, MIN_ASKERS, PAPER_KEPT_DAYS, STOP_KEPT_DAYS } from "@/lib/data";
@@ -81,15 +82,15 @@ export default function WhoSeesWhatPage() {
       </div>
       <p className="mt-3 leading-snug"><b>Under 18 and selling?</b> Use a shop name, not your full name, and leave your age and phone number out of messages.</p>
       <h2 className="type-title mt-8 mb-2 text-xl">All of it, one by one</h2>
+      <OpensAtHash />
       <div className="divide-y divide-line border-y border-line">
         {LINES.map((l) => (
-          <details key={l.id} className="group">
+          <details key={l.id} className="group" suppressHydrationWarning>
             <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 py-2 [&::-webkit-details-marker]:hidden">
               <h3 className="type-title text-lg">{l.what}</h3>
               <span aria-hidden="true" className="text-xl leading-none transition-transform group-open:rotate-180">⌄</span>
             </summary>
-            {/* The id is inside: a browser that is sent to it opens the line by itself. */}
-            <div id={l.id} className="scroll-mt-36 space-y-2 pb-5 wrap-anywhere">{l.who}</div>
+            <div id={l.id} className="space-y-2 pb-5 wrap-anywhere">{l.who}</div>
           </details>
         ))}
       </div>

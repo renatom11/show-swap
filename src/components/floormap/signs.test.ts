@@ -35,6 +35,11 @@ describe("the signs on the floor map", () => {
     expect(key(draw({ next: "Z9" }))).toEqual(["Case on ShowSwap", "Nobody there now", "No case posted"]);
     expect(key(draw({ next: "A1" }))).toEqual(["Case on ShowSwap", "Nobody there now", "Next on your walk", "No case posted"]);
   });
+  it("does not lay the words about the booth it was opened with over the map", () => {
+    const html = draw({ initial: "A1" });
+    expect(html).toContain("Booth A1");
+    expect(html).not.toContain("sticky");
+  });
   it("leaves the map of a card search as it is", () => {
     const html = draw({ matches: { A2: 1 } });
     expect(html).not.toContain("stroke-dasharray");
