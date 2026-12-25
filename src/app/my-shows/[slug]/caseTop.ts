@@ -4,7 +4,7 @@
 //   - it needs an answer or a hand from the vendor right now  -> one now.push(...) in caseTop(), at its place in the order
 //   - it is a place to go                                     -> one tools.push(...), in the group of what people want to do
 // Nothing else goes above the cards: a vendor opens this page fifty times a day to get to a card.
-import { AcrossIcon, AskIcon, BinderIcon, BoothIcon, BoxIcon, ClockIcon, CartIcon, EyeIcon, HoldIcon, LoopIcon, PeopleIcon, PictureIcon, PostIcon, SignIcon, StampIcon, TableIcon } from "@/components/icons";
+import { AcrossIcon, AskIcon, BinderIcon, BoothIcon, BoxIcon, ClockIcon, CartIcon, EyeIcon, HoldIcon, LoopIcon, PeopleIcon, PictureIcon, SignIcon, StampIcon, TableIcon } from "@/components/icons";
 import { plural } from "@/components/format";
 import { senderTag } from "@/components/sender";
 import type { Way } from "@/components/WayList";
@@ -12,6 +12,7 @@ import {
   type MyHelp, type NotMine, lentWaiting, asksAheadWaiting, beforeNote, doorsNow, eyesWaiting, groupsWaiting, helpNews, listForVendor, listMyShows, loopsWaitingCount, myDigBoxes, packList, packProgress, sentToMe, slabsOut, spotsWaiting, stillExpected, tableNews, tablesAt, tradesWaitingAt, trailThanks, unreadAtTable, vendorAsks, waitingCards, hasTradeCards, myTrailPieces, storyPrompt, thanksLine,
 } from "@/lib/data";
 import { showPhase, showToday } from "@/lib/format";
+import { PICTURES } from "./CasePictures";
 import { FEW_OUT } from "./scan/out";
 import { endsAt } from "@/components/table/time";
 import { spanText } from "@/lib/hours";
@@ -180,8 +181,9 @@ export function caseTop(userId: number, show: Show, reg: { id: number; booth: st
       ? { note: dig.length === 1 ? `${saysWords(dig[0].says)}. Change it` : `${dig.length} on your page. Change them`, href: `${base}/boxes#nobody-lists`, mine: true }
       : { note: "Which row a card is in, and boxes nobody lists", href: `${base}/boxes` }) });
   }
-  if (phase !== "past") tools.push({ group: "table", title: "Lay out my case", note: "What goes under the glass, and where", href: `${base}/glass`, icon: TableIcon });
-  if (phase !== "past") tools.push({ group: "table", title: "Photo of your case", note: "Visitors tap a card in it", href: `${base}/photo`, icon: PictureIcon });
+  // The last days are when people post, and a picture of the case says more than a look at it as a buyer.
+  const posting = phase === "upcoming" && Date.parse(show.starts_on) - Date.parse(showToday(show.timezone)) <= POST_DAYS * 86_400_000;
+  if (phase !== "past") tools.push({ group: "table", title: PICTURES, note: "A photo to tap, the layout, and one to post", href: `${base}/${posting ? "post" : "photo"}`, icon: PictureIcon });
   if (phase !== "past" || others.length) tools.push({ group: "table", title: "Cards of others in my case", note: theirs.length ? notYours(theirs.length) : "Somebody asks if you put theirs in your case", href: lent, icon: PeopleIcon });
   if (phase !== "past") tools.push({ group: "table", title: "Guess the grade", note: "Cover a label, and visitors guess", href: `${base}/guess`, icon: EyeIcon });
   const doors = hours;
@@ -195,17 +197,14 @@ export function caseTop(userId: number, show: Show, reg: { id: number; booth: st
   tools.push({ group: "table", title: "Booth sign", note: "Print it, with a QR code", href: `${base}/sign`, icon: SignIcon });
   tools.push({ group: "table", title: "What visitors see", note: "Your case on the show page", href: `/shows/${show.slug}/vendors/${reg.id}`, icon: EyeIcon });
 
-  if (phase !== "past") tools.push({ group: "table", title: "Picture to post", note: "Your case, with a link", href: `${base}/post`, icon: PostIcon });
-
   tools.push({ group: "table", title: "Booth details", note: "Your number, what you bring, or leave the show", href: "#booth", icon: BoothIcon });
 
   // Before the show it is about filling the box and the sign for the table; during it, about the people in front of the table.
   const daily = { upcoming: ["Packing", "What people ask for", "Booth sign", "What visitors see"], live: ["Customers", "Holds", "Last call", "Packing"], past: ["How it went", "Pack up", "Holds", "Cards just to see"] }[phase];
-  // The last days are when people post, and a picture of the case says more than a look at it as a buyer.
-  if (phase === "upcoming" && Date.parse(show.starts_on) - Date.parse(showToday(show.timezone)) <= POST_DAYS * 86_400_000) daily[daily.indexOf("What visitors see")] = "Picture to post";
+  if (posting) daily[daily.indexOf("What visitors see")] = PICTURES;
   tools.sort((a, b) => rank(daily, a.title) - rank(daily, b.title));
   // Set up once, or for a quiet hour: they do not stand in the way of what is asked at the table.
-  const rest = ["Your boxes", "Lay out my case", "Photo of your case", "Guess the grade", "Cards just to see", "Booth sign", "Picture to post"];
+  const rest = ["Your boxes", PICTURES, "Guess the grade", "Cards just to see", "Booth sign"];
   for (const t of tools) {
     t.daily = daily.includes(t.title);
     t.rest = !t.daily && rest.includes(t.title);

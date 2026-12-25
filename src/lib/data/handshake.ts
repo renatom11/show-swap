@@ -34,6 +34,8 @@ import { assertActive, assertReach } from "./standing";
 export const TABLE_MINUTES = 30;
 /** Cards of one side on a list, and in one request to hold them. */
 export const MAX_TABLE_CARDS = MAX_TOGETHER;
+/** Cards of one side to pick those from. */
+const MAX_PICKS = 100;
 
 export type TalkReason = WalkReason | "hole";
 type Side = "booth" | "bag";
@@ -73,6 +75,8 @@ export interface Overlap {
   bag: TalkCard[];
   /** Matches left out because the list is full. */
   more: number;
+  /** Some card here, also one that was left out, can be asked for. */
+  free: boolean;
   /** Null when "Show them" can be tapped now; otherwise why not. */
   closed: string | null;
   /** They are showing this vendor a list right now. */
@@ -208,25 +212,25 @@ function findAll(userId: number, show: Show, vendor: VendorSummary, at: Clock): 
   return { here: booth, bag };
 }
 
-function cut(found: Found): Found & { more: number } {
-  const here = found.here.slice(0, MAX_TABLE_CARDS), bag = found.bag.slice(0, MAX_TABLE_CARDS);
+function cut(found: Found, most = MAX_TABLE_CARDS): Found & { more: number } {
+  const here = found.here.slice(0, most), bag = found.bag.slice(0, most);
   return { here, bag, more: found.here.length - here.length + found.bag.length - bag.length };
 }
 
 /**
  * What this visitor and this vendor should talk about, for the visitor. Null at their own booth and once the show is over.
- * Reading it tells the vendor nothing.
+ * Reading it tells the vendor nothing. `pick`: all of them, to choose from.
  */
-export function getOverlap(userId: number, showVendorId: number, at: Clock = new Date()): Overlap | null {
+export function getOverlap(userId: number, showVendorId: number, at: Clock = new Date(), pick = false): Overlap | null {
   const vendor = getVendor(showVendorId);
   const show = vendor && getShow(vendor.show_id);
   if (!vendor || !show || vendor.user_id === userId || showPhase(show, at) === "past") return null;
-  const found = cut(findAll(userId, show, vendor, at));
+  const all = findAll(userId, show, vendor, at), found = cut(all, pick ? MAX_PICKS : undefined);
   const db = getDb();
   const [mine] = openTables("h.visitor_id = ? AND h.show_vendor_id = ?", [userId, showVendorId], at);
   const has = (sql: string) => db.prepare(`${sql} LIMIT 1`).get(userId) !== undefined;
   return {
-    show, phase: showPhase(show, at), vendor: { id: vendor.id, user_id: vendor.user_id, name: vendor.name, booth: vendor.booth }, ...found,
+    show, phase: showPhase(show, at), vendor: { id: vendor.id, user_id: vendor.user_id, name: vendor.name, booth: vendor.booth }, ...found, free: all.here.some((c) => c.hold),
     closed: closedText(show, vendor.id, getRegistration(userId, show.id) !== null, at),
     sharing: mine ? { id: mine.id, expires_at: mine.expires_at, cards: (db.prepare("SELECT COUNT(*) AS n FROM handshake_cards WHERE handshake_id = ?").get(mine.id) as { n: number }).n } : null,
     known: found.here.length + found.bag.length > 0 || has("SELECT 1 FROM wants WHERE user_id = ?") || has("SELECT 1 FROM set_chases WHERE status = 'on' AND user_id = ?") || has("SELECT 1 FROM cards WHERE owner_id = ?"),

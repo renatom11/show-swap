@@ -20,6 +20,8 @@ export interface FloorMapViewProps {
   matches?: Record<string, number>;
   /** Aisles with a crowd in them (crowdOn in src/lib/data/crowd.ts). */
   crowd?: readonly CrowdSpot[];
+  /** The booth their walk goes to next. */
+  next?: string;
   /** Booth to open first. */
   initial?: string;
   /** /shows/<slug> */
@@ -36,7 +38,7 @@ const ZOOMS = [34, 46, 62, 84];
 const zoomButton = "grid size-11 place-items-center rounded-lg border-2 border-line-strong bg-surface text-xl font-bold hover:border-ink disabled:opacity-45";
 
 /** The hall, drawn to be read on a phone: it scrolls inside its frame, zooms with buttons, and booths open a panel. */
-export function FloorMapView({ map, vendors, matches, crowd, initial, base, maxHeight = "max-h-[70dvh]", plainLinks, className }: FloorMapViewProps) {
+export function FloorMapView({ map, vendors, matches, crowd, next, initial, base, maxHeight = "max-h-[70dvh]", plainLinks, className }: FloorMapViewProps) {
   // null: at least 34px a square, wider when the frame has the room. Works before (and without) JavaScript.
   const [zoom, setZoom] = useState<number | "fit" | null>(null);
   const [open, setOpen] = useState<string | null>(initial ?? null);
@@ -58,7 +60,7 @@ export function FloorMapView({ map, vendors, matches, crowd, initial, base, maxH
   }, [map]);
   // Start at the booth asked for, or with every match in view when they are close enough together, else at the biggest.
   useEffect(() => {
-    if (initial) return centre(initial);
+    if (initial || next) return centre(initial ?? next);
     const hits = matches ? map.booths.filter((b) => matches[b.label]) : [];
     const el = scroller.current;
     if (!el || !svg.current || !hits.length || !matches) return;
@@ -97,6 +99,14 @@ export function FloorMapView({ map, vendors, matches, crowd, initial, base, maxH
   const width = zoom === "fit" ? "100%" : zoom === null ? `max(100%, ${map.cols * ZOOMS[0]}px)` : `${map.cols * zoom}px`;
   const maxWidth = zoom === null ? `${map.cols * ZOOMS[2]}px` : undefined;
   const shown = (label: string) => (matches ? Boolean(matches[label]) : Boolean(vendors[label]?.length));
+  // Who is back goes back to a full booth by itself, as the words about it do.
+  const [now, setNow] = useState(0), soonest = matches ? Infinity : Math.min(...Object.values(vendors).flatMap((l) => l.flatMap((v) => (v.away && v.away.until > now ? v.away.until : []))));
+  useEffect(() => {
+    if (soonest === Infinity) return;
+    const timer = setTimeout(() => setNow(soonest), Math.max(0, soonest - Date.now()));
+    return () => clearTimeout(timer);
+  }, [soonest]);
+  const empty = (label: string) => !matches && Boolean(vendors[label]?.length) && vendors[label].every((v) => v.away && v.away.until > now);
   const pick = (label: string) => {
     setOpen((cur) => (cur === label ? null : label));
     // The panel has to be there to be reckoned with.
@@ -107,9 +117,10 @@ export function FloorMapView({ map, vendors, matches, crowd, initial, base, maxH
     e.preventDefault();
     pick(label);
   };
-  const tone = (label: string) => (label === open || matches?.[label] ? "hit" as const : !matches && vendors[label]?.length ? "vendor" as const : "plain" as const);
+  const tone = (label: string) => (label === next ? "next" as const : label === open || matches?.[label] ? "hit" as const : empty(label) ? "away" as const : !matches && vendors[label]?.length ? "vendor" as const : "plain" as const);
+  const layer = (label: string) => ["hit", "next"].indexOf(tone(label));
   // Marked booths go on top, so their edge and count are not covered by the next booth.
-  const booths = [...map.booths].sort((a, b) => Number(tone(a.label) === "hit") - Number(tone(b.label) === "hit"));
+  const booths = [...map.booths].sort((a, b) => layer(a.label) - layer(b.label));
   const there = open ? vendors[open] ?? [] : [];
   const VendorLink = plainLinks ? "a" : Link;
 
@@ -124,14 +135,14 @@ export function FloorMapView({ map, vendors, matches, crowd, initial, base, maxH
           {crowd && <CrowdShape areas={crowd} cols={map.cols} />}
           {booths.map((b) => {
             const at = `translate(${b.x * UNIT} ${b.y * UNIT})`;
-            const shape = <BoothShape label={b.label} tone={tone(b.label)} count={matches?.[b.label]} />;
+            const shape = <BoothShape label={b.label} tone={tone(b.label)} count={matches?.[b.label]} dashed={empty(b.label)} />;
             if (!shown(b.label)) return <g key={b.label} transform={at} aria-hidden="true">{shape}</g>;
             const who = (vendors[b.label] ?? []).map((v) => v.name).join(" and ");
             const cards = matches ? plural(matches[b.label], "matching card") : plural((vendors[b.label] ?? []).reduce((n, v) => n + v.cards, 0), "card");
             return (
               <g
                 key={b.label} transform={at} role="button" tabIndex={0} aria-pressed={open === b.label} data-booth={b.label}
-                aria-label={`Booth ${b.label}, ${who}, ${cards}`} onClick={() => pick(b.label)} onKeyDown={(e) => onKey(e, b.label)}
+                aria-label={`Booth ${b.label}, ${who}, ${cards}${empty(b.label) ? ", nobody there now" : ""}${b.label === next ? ", next on your walk" : ""}`} onClick={() => pick(b.label)} onKeyDown={(e) => onKey(e, b.label)}
                 className="cursor-pointer outline-none [&:focus-visible>rect]:stroke-focus [&:focus-visible>rect]:stroke-3"
               >
                 {shape}
@@ -181,6 +192,8 @@ export function FloorMapView({ map, vendors, matches, crowd, initial, base, maxH
           {matches
             ? <Key box="border-2 border-[#171500] bg-[#ffe23d]">Has matching cards</Key>
             : <Key box="bg-primary">Case on ShowSwap</Key>}
+          {map.booths.some((b) => empty(b.label)) && <Key box="border-[1.5px] border-dashed border-ink">Nobody there now</Key>}
+          {map.booths.some((b) => b.label === next) && <Key box="border-3 border-[#171500] bg-[#ffe23d]">Next on your walk</Key>}
           <Key box="border border-line-strong bg-surface">{matches ? "Other booths" : "No case posted"}</Key>
           {crowd && <CrowdKey areas={crowd} />}
         </ul>

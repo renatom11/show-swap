@@ -121,9 +121,12 @@ describe("what needs a vendor now", () => {
   });
 
   it("offers the picture in the last days, in place of the buyer view", () => {
-    const daily = top(openShow(2, 3).show).tools.filter((t) => t.daily).map((t) => t.title);
-    expect(daily).toEqual(["Packing", "What people ask for", "Booth sign", "Picture to post"]);
-    expect(top(show).tools.find((t) => t.title === "Picture to post")).toMatchObject({ href: `/my-shows/${show.slug}/post`, daily: false });
+    const soon = openShow(2, 3).show, daily = top(soon).tools.filter((t) => t.daily).map((t) => t.title);
+    expect(daily).toEqual(["Packing", "What people ask for", "Booth sign", "Pictures of my case"]);
+    const pictures = (at: Show) => top(at).tools.filter((t) => /\/(post|photo|glass)$/.test(t.href)).map((t) => [t.title, t.href.split("/").at(-1), Boolean(t.daily), Boolean(t.rest)]);
+    // One line for the three pages. Each of them leads to the other two (./CasePictures).
+    expect(pictures(soon)).toEqual([["Pictures of my case", "post", true, false]]);
+    expect(pictures(show)).toEqual([["Pictures of my case", "photo", false, true]]);
   });
 
   it("puts a hold request first, then the person at the table, trades and stories, each one tap from its answer", () => {

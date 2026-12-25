@@ -107,7 +107,7 @@ export function FoundBox({ hall }: { hall: FoundHall }) {
           );
         })}
       </ul>
-      {first && <p className="mt-6 leading-snug">You know your cards? <Link href={`/shows/${hall.slug}/sell`} className={LINK}>Sell my cards</Link></p>}
+      {first && <p className="mt-6 leading-snug">You know your cards? <Link href={`/shows/${hall.slug}/sell`} className={LINK}>Sell or trade my cards</Link></p>}
     </div>
   );
 }

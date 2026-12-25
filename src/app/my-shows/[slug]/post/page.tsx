@@ -8,6 +8,7 @@ import { getRegistration, getShowBySlug, postDesk } from "@/lib/data";
 import { showPhase } from "@/lib/format";
 import { siteOrigin } from "@/lib/origin";
 import type { RouteProps } from "../../../cards/_lib/options";
+import { CasePictures } from "../CasePictures";
 import { PostMaker } from "./PostMaker";
 
 export async function generateMetadata({ params }: RouteProps<"slug">): Promise<Metadata> {
@@ -35,6 +36,7 @@ export default async function PostPage({ params }: RouteProps<"slug">) {
   return (
     <div className="page">
       <p className="mb-3 text-sm"><Link href={base} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">My case at {show.name}</Link></p>
+      {phase !== "past" && <CasePictures slug={show.slug} at="post" />}
       <PageHeader title="Post your case" subtitle="A picture for your feed or story, and a link that stays right after the show has started." />
       {nothing ? <EmptyState title={nothing.title} action={nothing.action}>{nothing.says}</EmptyState> : (
         <>

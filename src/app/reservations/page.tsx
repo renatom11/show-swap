@@ -10,6 +10,7 @@ import { HoldsSeen } from "@/components/pocket/Seen";
 import type { PocketMine } from "@/lib/pocket/format";
 import { offlineEnabled } from "@/lib/pocket/worker";
 import { TradesButton } from "@/app/trades/_components/TradesButton";
+import { AskedTogether } from "./_components/AskedTogether";
 import { FromOne } from "./_components/FromOne";
 import { Together } from "./_components/Together";
 import { otherHolder, ReservationCard } from "./_components/ReservationCard";
@@ -33,8 +34,10 @@ export default async function ReservationsPage({ searchParams }: PageProps<"/res
   const tab = tabFor(asked, { mine: myOpen, requests: waiting });
   const side: Side = tab === "requests" ? "vendor" : "requester";
   const list = tab === "requests" ? requests : mine;
-  const open = list.filter(isOpen);
-  const closed = list.filter((r) => !isOpen(r));
+  // A card they asked for together with others stays with those until all of them are answered and over.
+  const goesOn = new Set(side === "requester" ? list.filter((r) => r.asked_with && isOpen(r)).map((r) => r.asked_with) : []);
+  const open = list.filter((r) => isOpen(r) || goesOn.has(r.asked_with));
+  const closed = list.filter((r) => !open.includes(r));
   const held = (rows: ReservationView[]) => new Map(rows.flatMap((r) => {
     const lot = lotOf.get(r.id);
     return lot?.status === "held" ? [[lot.lot_id, lot] as const] : [];
@@ -114,6 +117,7 @@ function Group({ title, list, all, side, values, deals, places, marks }: { marks
     </li>
   );
   // One person who asks for many cards is one block, where the newest of them would stand.
+  const mine = side === "requester" ? Map.groupBy(list.filter((r) => r.asked_with), (r) => r.asked_with) : new Map<number, ReservationView[]>();
   const asks = (r: ReservationView) => side === "vendor" && r.status === "pending" && !isGone(r), together = Map.groupBy(list.filter((r) => asks(r) && r.asked_with), (r) => r.asked_with);
   const oneRequest = (r: ReservationView) => (asks(r) && r.asked_with ? together.get(r.asked_with)! : []), many = Map.groupBy(list.filter((r) => asks(r) && oneRequest(r).length < 2), (r) => r.requester_id);
   return (
@@ -121,6 +125,8 @@ function Group({ title, list, all, side, values, deals, places, marks }: { marks
       <h2 className="type-title mb-3 text-xl">{title}</h2>
       <ul className="panel-grid">
         {list.map((r) => {
+          const own = mine.get(r.asked_with) ?? [];
+          if (own.length > 1) return own[0] === r && <li key={`with-${r.asked_with}`} className="col-span-full min-w-0"><AskedTogether holds={own} open={own.some((o) => deals.some((d) => d.ref === o.id))}><ul className="panel-grid">{own.map(card)}</ul></AskedTogether></li>;
           const cards = oneRequest(r);
           if (cards.length > 1) return cards[0] === r && <li key={`with-${r.asked_with}`} className="col-span-full min-w-0"><Together not={r.requester_runs ? undefined : notWho(r.requester_name, r.requester_booth, r.show_name) || undefined} requests={[...cards].sort((a, b) => a.id - b.id).map((c) => ({ r: c, heldFor: otherHolder(all, c), value: values[c.card_id] }))} /></li>;
           const theirs = asks(r) ? many.get(r.requester_id)! : [];

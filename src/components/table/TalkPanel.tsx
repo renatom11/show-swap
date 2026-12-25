@@ -77,7 +77,6 @@ export function TalkPanel({ overlap: o, here, vendorName }: { overlap: Overlap |
       </p>
     );
   }
-  const free = o.here.some((c) => c.hold);
   return (
     <section aria-labelledby="talk-title" className="mb-6 rounded-xl border-2 border-line-strong bg-surface p-4 md:p-5">
       <h2 id="talk-title" className="type-title text-xl leading-tight md:text-2xl">
@@ -87,12 +86,12 @@ export function TalkPanel({ overlap: o, here, vendorName }: { overlap: Overlap |
         <Rows title="In their case" cards={o.here} />
         <Rows title={live ? "In your bag? Have these ready" : "Bring these from your collection"} cards={o.bag} />
       </div>
-      {o.more > 0 && <p className="mt-2 text-sm text-muted">{plural(o.more, "more card")} between you two {o.more === 1 ? "matches" : "match"}, left out to keep this short.</p>}
+      {o.more > 0 && <p className="mt-2 text-sm text-muted">{plural(o.more, "more card")} between you two {o.more === 1 ? "matches" : "match"}{o.closed && !o.free ? ", left out to keep this short." : ". The next screen has all of them to pick from."}</p>}
       <div className="mt-4 border-t border-line pt-4">
         {o.closed ? (
           <>
             <p className="text-sm text-muted">Only you can see this. {o.closed}.</p>
-            {free && <Button href={`${here}/table`} prefetch={false} variant="secondary" className="mt-3 w-full md:w-auto">Ask them to hold some</Button>}
+            {o.free && <Button href={`${here}/table`} prefetch={false} variant="secondary" className="mt-3 w-full md:w-auto">Ask them to hold some</Button>}
           </>
         ) : (
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">

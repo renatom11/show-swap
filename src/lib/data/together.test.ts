@@ -107,6 +107,21 @@ describe("asking from the page “Show them”", () => {
     expect(getOverlap(ines.id, reg())!.here.filter((c) => c.reason === "asked").every((c) => !c.hold)).toBe(true);
     expect(() => askAtTable(ines.id, reg(), [other])).toThrow("Tick a card");
   });
+  it("lists all of them to pick from, the cheap ones too, and any ten can be asked for", () => {
+    const all = Array.from({ length: 19 }, (_, i) => inCase(`Gengar ${i}`));
+    createWant(ines.id, { query: "gengar" });
+    expect(getOverlap(ines.id, reg())).toMatchObject({ more: 9, free: true });
+    const pick = getOverlap(ines.id, reg(), undefined, true)!;
+    expect([pick.here.length, pick.more]).toEqual([19, 0]);
+    // The ones that stood last: ten, and never eleven.
+    const last = pick.here.slice(-11).map((c) => c.show_card_id!);
+    expect(() => askAtTable(ines.id, reg(), last)).toThrow("at most 10 cards");
+    expect(askAtTable(ines.id, reg(), last.slice(1))).toBe(10);
+    // What was asked for stands first now. The others can still be asked for.
+    expect(getOverlap(ines.id, reg())!.here.every((c) => !c.hold)).toBe(true);
+    expect(getOverlap(ines.id, reg())!.free).toBe(true);
+    expect(all).toHaveLength(19);
+  });
   it("can be done before the doors open, when no list can be shown yet", () => {
     getDb().prepare("UPDATE shows SET starts_on = ?, ends_on = ?").run(day(3), day(4));
     const ids = [inCase("Gengar"), inCase("Gengar ex")];

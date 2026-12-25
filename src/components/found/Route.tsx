@@ -61,7 +61,7 @@ export function Route({ hall, a, draw, heading, onShow }: RouteProps) {
         </div>
         {hall.map && onMap.length > 0 && <div className="min-w-0 lg:sticky lg:top-20"><h2 className="sr-only">Map</h2><WalkMap showId={0} map={hall.map} live={false} done={[]} start={start} stops={onMap} /></div>}
       </div>
-      <p className="mt-8 leading-snug">Know what some of them are? <a href={`${base}/sell`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">Sell my cards, card by card</a></p>
+      <p className="mt-8 leading-snug">Know what some of them are? <a href={`${base}/sell`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">Sell or trade my cards, card by card</a></p>
     </div>
   );
 }
