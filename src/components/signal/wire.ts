@@ -12,7 +12,7 @@
 // Installed by src/instrumentation-client.ts, before anything can be tapped. With an answer in time nothing is added but the id.
 import { POCKET_PATH, SHOWS_CACHE, showUrl } from "@/lib/pocket/names";
 import { ourAnswer } from "../answer";
-import { TAPPED, TAP_HEADER } from "./names";
+import { SIGNAL, TAPPED, TAP_HEADER } from "./names";
 
 export interface Tap {
   id: string;
@@ -28,6 +28,8 @@ export interface Tap {
   is: "wait" | "no" | "again" | "yes" | "came" | "heard";
   /** What the site answered, in its own words. */
   said?: string;
+  /** Read out already, as it is. */
+  told?: Tap["is"];
   /** Its page is gone. */
   old?: true;
   /** The account it was tapped in. */
@@ -71,12 +73,17 @@ function keep(also: Iterable<Tap> = []): void {
 }
 const change = (id: string, is: Tap["is"], said?: string) => set({ taps: state.taps.map((t) => (t.id === id ? { ...t, is, ...(said && { said }) } : t)) });
 export const forget = (id: string) => set({ taps: state.taps.filter((t) => t.id !== id) });
-/** Where it was tapped the page shows it too. Anywhere else this is the only news of it, and stays until they have read it. */
+/** Good news goes by itself, once somebody has had the time to read it. */
+function thanked(id: string): void {
+  setTimeout(() => (document.visibilityState === "visible" ? forget(id) : thanked(id)), THANKS_MS);
+}
 function thank(id: string, said?: string): void {
   change(id, "yes", said);
   if (state.taps.find((t) => t.id === id)?.old) window.dispatchEvent(new Event(TAPPED));
-  else setTimeout(() => forget(id), THANKS_MS);
+  thanked(id);
 }
+/** All of them have been read out. */
+export const told = () => { if (state.taps.some((t) => t.told !== t.is)) set({ taps: state.taps.map((t) => ({ ...t, told: t.is })) }); };
 
 let me: number | null | undefined;
 /** Whose page this is. What somebody else tapped in this tab is nobody's business here. */
@@ -160,6 +167,7 @@ export function install(): void {
   async function ask(id: string): Promise<string | null> {
     try {
       const told = await ourAnswer<{ tap?: string; who?: number }>(await real(`/shows/-/live?of=tap&id=${id}`, { cache: "no-store", signal: AbortSignal.timeout(ASK_MS) }), "tap");
+      if (told) window.dispatchEvent(new Event(SIGNAL));
       const whose = state.taps.find((t) => t.id === id);
       // Somebody else is signed in now.
       if (told?.who && whose?.old && whose.who !== undefined && whose.who !== told.who) { forget(id); return "other"; }
@@ -337,6 +345,6 @@ export function install(): void {
   if (!Array.isArray(left) || !left.length) return;
   const arrived = (t: Tap) => t.is === "yes" || t.is === "came";
   state = { taps: left.map((t) => ({ ...t, is: arrived(t) ? "yes" : "wait", old: true })), page: false };
-  for (const t of left) void reach(t.id, 100).then((told) => (arrived(t) ? window.dispatchEvent(new Event(TAPPED)) : settle(t.id, told)));
+  for (const t of left) void reach(t.id, 100).then((told) => (arrived(t) ? (window.dispatchEvent(new Event(TAPPED)), thanked(t.id)) : settle(t.id, told)));
 }
 

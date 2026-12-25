@@ -9,7 +9,8 @@ import {
 } from "@/lib/data";
 import { freshDb, imported, makeUser } from "./testkit";
 import { createWants, getRegistration as regOf } from ".";
-import { WANTS_PER_BATCH, alertWants, caseMatcher, gradeNumber, meantBy, wantMatcher, type MatchableCard } from "./want-match";
+import { WANTS_PER_BATCH, alertWants, caseMatcher, gradeNumber, meantBy, rookieUnsaid, wantMatcher, type MatchableCard } from "./want-match";
+import { wantAnswers } from "./want-answer";
 
 let vendor: User, fan: User, other: User, show: Show, past: Show, later: Show;
 const card = (over: Partial<CardInput> & { name: string }, owner = vendor) => createCard(owner.id, over).id;
@@ -278,4 +279,76 @@ it("reading only the cards the wants mean finds every card that reading all of t
     }
   }
   expect(read(meantBy(wants(["charizard"])))).toHaveLength(2);
+});
+
+describe("a line is read as the search reads it", () => {
+  const psa = (grade: string) => ({ grader: "PSA", grade }), prizm = { category: "Basketball", set_name: "Panini Prizm" };
+  const put = (...cards: Parameters<typeof card>[0][]) => addCardsToCase(vendor.id, show.id, cards.map((c) => card(c)));
+  /** What the want list says: the cards it matches, by name, number and grade. */
+  const say = (c: { name: string; card_number: string; grade: string; condition: string }) => [c.name, c.card_number, c.grade || c.condition].filter(Boolean).join(" ");
+  const want = (query: string, over = {}) => createWant(fan.id, { query, ...over }).id;
+  const hits = (query: string, over = {}) => { const id = want(query, over), w = listWants(fan.id).find((x) => x.id === id)!; deleteWant(fan.id, id); return w.matches.map(say).sort(); };
+  const answer = (query: string, over = {}) => { const id = want(query, over), a = wantAnswers(listWants(fan.id).filter((w) => !w.match_count)).get(id); deleteWant(fan.id, id); return a && { slip: a.slip, not: a.not, unknown: a.unknown, cards: a.cards.map(say).sort(), booths: [...new Set(a.cards.map((c) => c.booth))], count: a.count }; };
+
+  beforeEach(() => put(
+    { name: "Pikachu", set_name: "Base Set", card_number: "58/102", year: 1999, condition: "NM" }, { name: "Pikachu", set_name: "Jungle", card_number: "60/64", year: 1999, condition: "NM" },
+    { name: "Victor Wembanyama", ...prizm, card_number: "136", year: 2023, variant: "Silver", ...psa("10") }, { name: "Victor Wembanyama", ...prizm, card_number: "1", year: 2024, condition: "NM" },
+    { name: "Luka Doncic", ...prizm, card_number: "280", year: 2018, ...psa("10") }, { name: "Luka Doncic", ...prizm, card_number: "280", year: 2018, variant: "Silver", ...psa("9") }, { name: "Luka Doncic", ...prizm, card_number: "75", year: 2021, ...psa("10") },
+    { name: "Ja Morant", ...prizm, card_number: "249", year: 2019, ...psa("10") }, { name: "Anthony Edwards", ...prizm, card_number: "258", year: 2020, ...psa("10") },
+    { name: "Charizard ex", set_name: "151", card_number: "199/165", year: 2023, ...psa("10") }, { name: "Charizard", set_name: "Base Set", card_number: "4/102", year: 1999, ...psa("8") }, { name: "Charizard", set_name: "Base Set", card_number: "4/102", year: 1999, condition: "HP" },
+    { name: "Zapdos", set_name: "Fossil", card_number: "10/62", year: 1999, ...psa("9") },
+  ));
+
+  it.each([
+    ["2x Pikachu 58/102", ["Pikachu 58/102 NM"]], ["Pikachu 58/102 x2", ["Pikachu 58/102 NM"]], ["2 x Pikachu 58/102", ["Pikachu 58/102 NM"]],
+    ["Wemby Prizm #136 x2", ["Victor Wembanyama 136 10"]],
+    ["PSA 10 Luka Doncic Prizm rookie", ["Luka Doncic 280 10"]], ["Luka Doncic Prizm RC", ["Luka Doncic 280 10", "Luka Doncic 280 9"]],
+    ["Anthony Edwards Prizm rookie PSA 10", ["Anthony Edwards 258 10"]], ["Ja Morant Prizm RC", ["Ja Morant 249 10"]],
+  ])("%s", (line, cards) => expect(hits(line)).toEqual(cards));
+  it("and makes no match for another grade, number, year or set", () => {
+    for (const q of ["3x Pikachu 58/130", "Wemby Prizm #137 x2", "PSA 9 Anthony Edwards Prizm rookie", "Ja Morant Mosaic RC", "Zapdos 10/62 PSA 10", "PSA 8 Luka Doncic Prizm rookie", "Charizard 4/102 PSA 9"]) expect(hits(q), q).toEqual([]);
+    expect(hits("Zapdos 10/62 PSA 9")).toEqual(["Zapdos 10/62 9"]);
+    // Which card it is has to be said: every Luka is not a rookie card of his.
+    expect(hits("Luka Doncic rookie")).toEqual([]);
+  });
+  it("goes by the cards that do say rookie", () => {
+    put({ name: "Luka Doncic", ...prizm, card_number: "280", year: 2018, variant: "Rookie Green", ...psa("8") }, { name: "Luka Doncic", ...prizm, card_number: "3", year: 2017, condition: "NM" });
+    expect(hits("Luka Doncic Prizm rookie")).toEqual(["Luka Doncic 280 10", "Luka Doncic 280 8", "Luka Doncic 280 9"]);
+    expect([rookieUnsaid("Luka Prizm RC", ["Luka Doncic Prizm"]), rookieUnsaid("Luka Prizm RC", ["Luka Doncic Prizm Rookie"]), rookieUnsaid("Luka Prizm", ["Luka Doncic Prizm"]), rookieUnsaid("Luka RC", [])]).toEqual([true, false, false, false]);
+  });
+  it("in every place that goes by wants, for wants from before too", () => {
+    for (const u of [fan, other, makeUser("Third")]) getDb().prepare("INSERT INTO wants (user_id, query) VALUES (?, 'Ja Morant Prizm RC')").run(u.id);
+    const ja = { name: "Ja Morant", ...prizm, card_number: "249", year: 2019, condition: "NM" };
+    put(ja);
+    expect(alerts(fan).map((n) => n.text)).toEqual([expect.stringMatching(/Ja Morant.*You want “Ja Morant Prizm RC”, and the card does not say rookie\.$/)]);
+    expect(caseDemand(vendor.id, show.id)).toEqual({ people: 3, cards: 2 });
+    const [same, newer] = [card(ja), card({ ...ja, year: 2022 })];
+    expect(wantedCounts(vendor.id, later.id, [same, newer])).toEqual({ [same]: 3 });
+  });
+  it("a later card that is added by itself is no rookie card and sends no alert", () => {
+    want("Luka Doncic Prizm rookie");
+    put({ name: "Luka Doncic", ...prizm, card_number: "9", year: 2022, condition: "NM" });
+    expect(alerts(fan)).toEqual([]);
+    put({ name: "Luka Doncic", ...prizm, card_number: "280", year: 2018, condition: "NM" });
+    expect(alerts(fan)).toHaveLength(1);
+  });
+  it("says when it is here in another condition or grade, and which", () => {
+    expect(answer("Charizard 4/102 LP")).toEqual({ slip: "", not: "LP", unknown: [], cards: ["Charizard 4/102 8", "Charizard 4/102 HP"], booths: ["A1"], count: 2 });
+    expect(answer("PSA 9 Anthony Edwards Prizm")).toMatchObject({ not: "PSA 9", cards: ["Anthony Edwards 258 10"] });
+    expect(answer("Zapdos 10/62 PSA 10")).toMatchObject({ not: "PSA 10", cards: ["Zapdos 10/62 9"] });
+    expect(answer("Pikachu 58/102", { form: "graded", min_grade: 9 })).toMatchObject({ not: "graded 9 or better", cards: ["Pikachu 58/102 NM"] });
+  });
+  it("asks about a slip and shows its booth, and never corrects it in silence", () => {
+    expect(answer("Charzard ex 199/165 151")).toMatchObject({ slip: expect.stringMatching(/^charizard ex 199.165 151$/i), not: "", cards: ["Charizard ex 199/165 10"], booths: ["A1"] });
+    expect(answer("Charzard 4/102 LP")).toMatchObject({ slip: expect.stringMatching(/^charizard/i), not: "LP", count: 2 });
+    want("Charzard ex 199/165 151");
+    put({ name: "Charizard ex", set_name: "151", card_number: "199/165", year: 2023, condition: "NM" });
+    expect(alerts(fan)).toEqual([]);
+    expect(listWants(fan.id)[0].match_count).toBe(0);
+  });
+  it("says so when it is not here at all, and which word is on no card", () => {
+    expect(answer("Blastoise 2/102")).toEqual({ slip: "", not: "", unknown: ["Blastoise"], cards: [], booths: [], count: 0 });
+    expect(answer("Pikachu Zorbaxian PSA 10")).toMatchObject({ slip: "", unknown: ["Zorbaxian"], count: 0 });
+    expect(answer("Pikachu 58/130")).toMatchObject({ unknown: [], count: 0 });
+  });
 });

@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { plural } from "@/components/format";
 import { getCurrentUser } from "@/lib/auth";
-import { TakenError, changeLine, deletePaper, fixBooth, freeTable, letBack, markNotHere, noteToVendors, savePaper, sayWhoLineIs, swapBooths, takeBackNotHere, takeLastPaper, takeOff } from "@/lib/data";
+import { LineTakenError, TakenError, changeLine, deletePaper, fixBooth, freeTable, letBack, markNotHere, noteToVendors, putLineBack, savePaper, sayWhoLineIs, swapBooths, takeBackNotHere, takeLastPaper, takeOff } from "@/lib/data";
 import { toId, type FormState } from "../../../../cards/_lib/options";
 import { SIGNED_OUT, failure, str, typedValues } from "../../../../cards/_lib/server";
 
@@ -15,6 +15,10 @@ async function run(form: FormData, work: (me: number) => string): Promise<FormSt
     message = work(user.id);
   } catch (e) {
     const swap = e instanceof TakenError ? e.swap : undefined;
+    if (e instanceof LineTakenError) {
+      const both = { op: `both ${e.booth}`, label: `Keep both at ${e.booth}`, note: e.swap ? "" : "They then share that booth on your list." };
+      return { error: e.message, values: typedValues(form), way: e.swap ? { op: `swap ${e.swap.with}`, label: "Swap the two", note: e.swap.note, or: both } : both };
+    }
     return { error: failure(e).message, values: typedValues(form), ...(swap && { way: { op: `swap ${swap.id} ${swap.booth}`, label: "Swap the two", note: swap.note } }) };
   }
   revalidatePath("/shows", "layout");
@@ -25,8 +29,9 @@ async function run(form: FormData, work: (me: number) => string): Promise<FormSt
 /** `seen`: the number this page showed. With op "swap 12 C15", the way out that TakenError offers: they change places with table 12, which was at C15. */
 export async function fixBoothAction(tableId: number, seen: string, _prev: FormState, form: FormData): Promise<FormState> {
   const swap = /^swap (\d{1,15}) (.{1,60})$/.exec(str(form.get("op"), 90));
-  if (swap) return run(form, (me) => (swapBooths(me, toId(tableId) ?? 0, toId(swap[1]) ?? 0, [String(seen).slice(0, 60), swap[2]]), "Swapped. Both vendors have been told."));
-  return run(form, (me) => (fixBooth(me, toId(tableId) ?? 0, str(form.get("booth"), 60), String(seen).slice(0, 60)), "Changed everywhere. The vendor has been told."));
+  const told = (done: string, list: string) => [done, list].filter(Boolean).join(" ");
+  if (swap) return run(form, (me) => told("Swapped. Both vendors have been told.", swapBooths(me, toId(tableId) ?? 0, toId(swap[1]) ?? 0, [String(seen).slice(0, 60), swap[2]])));
+  return run(form, (me) => told("Changed everywhere. The vendor has been told.", fixBooth(me, toId(tableId) ?? 0, str(form.get("booth"), 60), String(seen).slice(0, 60))));
 }
 export async function notHereAction(tableId: number, here: boolean, _prev: FormState, form: FormData): Promise<FormState> {
   return run(form, (me) => {
@@ -57,15 +62,19 @@ export async function paperAction(showId: number, _prev: FormState, form: FormDa
   // All of what was pasted comes back with an error: typedValues() would cut a long list short.
   return done.error ? { ...done, values: { list } } : done;
 }
-/** One line of it, as it stood on their screen: changed, taken out, or said to be a vendor who has joined. */
+/** One line of it, as it stood on their screen: changed, taken out, put back, or said to be a vendor who has joined. `way` of a line that went puts it back. */
 export async function lineAction(showId: number, booth: string, name: string, _prev: FormState, form: FormData): Promise<FormState> {
-  const seen = { booth: String(booth).slice(0, 200), name: String(name).slice(0, 200) }, op = str(form.get("op"), 30), show = toId(showId) ?? 0, is = /^is (\d{1,15})$/.exec(op);
+  const seen = { booth: String(booth).slice(0, 200), name: String(name).slice(0, 200) }, op = String(form.get("op") ?? "").slice(0, 400), show = toId(showId) ?? 0, is = /^is (\d{1,15})$/.exec(op), back = /^back (\d{1,3}) (\d{1,15})$/.exec(op);
+  let went = -1;
   const done = await run(form, (me) => {
     if (is) return sayWhoLineIs(me, show, seen, Number(is[1])), Number(is[1]) ? "Then they count as joined." : "Then they do not count for this line.";
-    if (op === "remove") return changeLine(me, show, seen, null), "Line removed. Nobody’s table changed.";
-    return changeLine(me, show, seen, { booth: str(form.get("booth"), 200), name: str(form.get("name"), 400) }), "Line saved. Every other line is as it was.";
+    if (back) return putLineBack(me, show, { ...seen, is: Number(back[2]) }, Number(back[1])), "The line is back, with everything it said.";
+    if (op === "remove") { went = changeLine(me, show, seen, null); return "Taken off your list. Nobody’s table changed."; }
+    const swap = op.startsWith("swap ");
+    changeLine(me, show, seen, { booth: str(form.get("booth"), 200), name: str(form.get("name"), 400) }, swap ? op.slice(5) : op.startsWith("both ") ? op : "");
+    return swap ? "Swapped on your list. Every other line is as it was." : "Line saved. Every other line is as it was.";
   });
-  return done.error ? done : { ...done, at: "paper-count" };
+  return done.error ? done : { ...done, at: "paper-count", ...(went >= 0 && { way: { op: `back ${went}`, label: "Put it back", note: "" } }) };
 }
 export async function lastPaperAction(showId: number, yes: boolean, _prev: FormState, form: FormData): Promise<FormState> {
   return run(form, (me) => { const n = takeLastPaper(me, toId(showId) ?? 0, yes === true); return n ? `${plural(n, "line")} saved. Only you see them.` : "Then not. You can paste a new list any time."; });

@@ -1,12 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { createContext, use, useState } from "react";
 import { ActionForm } from "@/app/cards/_components/ActionForm";
 import { CopyList } from "@/app/sets/_components/CopyList";
 import Link from "@/components/Link";
 import { plural } from "@/components/format";
-import { Input, SubmitButton } from "@/components/ui";
-import { finds, inviteTo, isThatYou, sameName, shopOn, shortBooth, type Compared, type Extra } from "@/lib/paper-list";
+import { Input, Notice, SubmitButton } from "@/components/ui";
+import { finds, inviteTo, isThatYou, sameName, shopOn, shortBooth, type Compared, type Extra, type PaperLine } from "@/lib/paper-list";
+import type { FormState } from "@/app/cards/_lib/options";
 import { SendInvite } from "../../_components/SendInvite";
 import { lineAction } from "./actions";
 
@@ -15,23 +16,47 @@ const FOLD = "flex min-h-11 w-fit cursor-pointer items-center font-bold underlin
 /** In the order they stand in. */
 const GROUPS = { missing: "Not joined", nameless: "Without a name", off: "Taken off your show", bare: "Joined, without cards", ready: "Joined, with cards" };
 
-export type Listed = Compared & { /** Two lines can say the same. */ key: string; group: keyof typeof GROUPS };
+export type Listed = Compared & { /** Two lines can say the same. */ key: string; group: keyof typeof GROUPS; /** Who else is at that booth on the list. */ also?: string };
+/** What the last tap did stands above the list: the line it was tapped on may be somewhere else by now, or gone. */
+interface Said { text: string; /** Taken off the list, and the tap that puts it back. */ gone?: { line: Compared; op: string } }
+const Tell = createContext<(s: Said | null) => void>(() => {});
+type Act = (prev: FormState, form: FormData) => Promise<FormState>;
+/** One tap on a line, and its answer goes to the top. */
+function useLine(showId: number, l: PaperLine & Partial<Compared>): Act {
+  const tell = use(Tell);
+  return async (prev, form) => {
+    const r = await lineAction(showId, l.booth, l.name, prev, form);
+    if (r.error) return r;
+    tell({ text: r.message ?? "", ...(r.way && { gone: { line: l as Compared, op: r.way.op } }) });
+    return { said: r.message, at: r.at };
+  };
+}
 interface About { showId: number; base: string; past: boolean; /** Null: nobody can join now. */ invite: { url: string; rest: string } | null }
 
 /** The organizer's lines, with one field above them. A line opens to be changed by itself. Only on the page of whoever runs the show. */
 export function PaperLines({ lines, extra, open, ...about }: About & { lines: readonly Listed[]; extra: readonly Extra[]; /** The ones to go after, before the show. */ open: boolean }) {
+  const [said, setSaid] = useState<Said | null>(null), twice = lines.filter((l) => l.also), twiceAt = [...new Set(twice.map((l) => l.booth))];
   const [typed, setTyped] = useState(""), q = typed.trim(), found = q ? lines.filter((l) => finds(l, q)) : lines, joined = lines.filter((l) => l.on).length, missing = lines.filter((l) => l.group === "missing");
   const { invite } = about;
   return (
-    <>
+    <Tell value={setSaid}>
       <p className="mb-3">
         <span className="text-muted">Only you see this. </span>
         {plural(lines.length, "line")}: {joined} joined, {missing.length} not joined{extra.length > 0 && `. ${extra.length} on ShowSwap ${extra.length === 1 ? "is" : "are"} not on your list`}.
       </p>
-      <Input label="Find a line" type="search" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Name, booth, or not paid" autoComplete="off" spellCheck={false} />
-      <p id="paper-count" role="status" className="my-2 font-bold">{q && (found.length ? plural(found.length, "line") : "No line has that")}</p>
+      <Input label="Find a line" type="search" value={typed} onChange={(e) => { setTyped(e.target.value); setSaid(null); }} placeholder="Name, booth, or not paid" autoComplete="off" spellCheck={false} />
+      <div id="paper-count" className="my-2 space-y-2">
+        {said && <Notice tone="success" quiet>{said.text}{said.gone && <PutBack key={said.gone.op} showId={about.showId} {...said.gone} />}</Notice>}
+        <p role="status" className="font-bold">{q && (found.length ? plural(found.length, "line") : "No line has that")}</p>
+      </div>
       {q ? <ul className="divide-y divide-line border-t border-line">{found.map((l) => <Line key={l.key} l={l} {...about} say />)}</ul> : (
         <>
+          {twice.length > 0 && (
+            <details open className="border-t border-line" data-twice>
+              <summary className={FOLD}>Same booth twice: {twiceAt.slice(0, 6).join(", ")}{twiceAt.length > 6 && ` and ${twiceAt.length - 6} more`}</summary>
+              <ul className="divide-y divide-line">{twice.map((l) => <Line key={l.key} l={l} {...about} say />)}</ul>
+            </details>
+          )}
           {extra.length > 0 && (
             <details open={extra.some((v) => v.at || v.like.length)} className="border-t border-line">
               <summary className={FOLD}>Not on your list: {extra.length}</summary>
@@ -56,13 +81,22 @@ export function PaperLines({ lines, extra, open, ...about }: About & { lines: re
           })}
         </>
       )}
-    </>
+    </Tell>
+  );
+}
+
+function PutBack({ line, op, showId }: { line: Compared; op: string; showId: number }) {
+  return (
+    <ActionForm action={useLine(showId, line)} className="mt-2 font-normal">
+      <p className="mb-2 wrap-anywhere"><b>{line.booth || "No number"}</b> {line.name}</p>
+      <SubmitButton variant="secondary" name="op" value={`${op} ${line.is ?? 0}`} pendingLabel="One moment…">Put it back</SubmitButton>
+    </ActionForm>
   );
 }
 
 function Line({ l, say, showId, base, past, invite }: About & { l: Listed; /** Which group it is of, where no heading says it. */ say?: boolean }) {
   // Three hundred closed lines hold no forms.
-  const [open, setOpen] = useState(false), act = lineAction.bind(null, showId, l.booth, l.name), on = l.on;
+  const [open, setOpen] = useState(false), act = useLine(showId, l), on = l.on;
   const other = on && l.booth && !l.sameBooth, ask = isThatYou(shortBooth(l.booth), shopOn(l));
   return (
     <li>
@@ -91,10 +125,11 @@ function Line({ l, say, showId, base, past, invite }: About & { l: Listed; /** W
           </div>
         )}
       </details>
+      {l.also && <p className="-mt-1 pb-2 text-sm font-semibold text-reserved-fg wrap-anywhere">Also at this booth on your list: {l.also}</p>}
       {on && (
         <div className="-mt-1 pb-2 text-sm wrap-anywhere">
           {(l.by === "said" || !sameName(l.name, on.name) && !sameName(shopOn(l), on.name)) && <p className="text-muted">{l.by === "said" ? `You said this is ${on.name}` : `${on.name} on ShowSwap`}</p>}
-          {other && <p className="font-semibold text-reserved-fg">{on.moved ? `You moved them to booth ${on.booth}.` : on.booth ? `They typed booth ${on.booth}.` : "They typed no booth number."}</p>}
+          {other && <p className="font-semibold text-reserved-fg">{on.moved && on.booth ? `You moved them to booth ${on.booth}.` : on.booth ? `They typed booth ${on.booth}.` : "They have no booth number on ShowSwap."}</p>}
           {other && !on.moved && !past && <Link href={`${base}/edit/tables?table=${on.id}#table-${on.id}`} className={LINK}>Put the number right<span className="sr-only"> of {on.name}</span></Link>}
           {l.by === "said" && !past && <ActionForm action={act}><SubmitButton variant="ghost" name="op" value="is 0" pendingLabel="One moment…">Not the same vendor</SubmitButton></ActionForm>}
         </div>
@@ -111,12 +146,15 @@ function Stranger({ v, showId, base, past }: About & { v: Extra }) {
     <li className="py-2 wrap-anywhere">
       {at ? <p>{v.moved ? <>You moved <b>{v.name}</b> to {v.booth}</> : <><b>{v.name}</b> typed {v.booth}</>}, which is {whose} on your list.</p>
         : <p><b>{v.name}</b>{v.booth && ` (${v.booth})`}{which.length > 0 && ". Which of these is it?"}</p>}
-      {!past && which.map((l) => (
-        <ActionForm key={`${l.booth} ${l.name}`} action={lineAction.bind(null, showId, l.booth, l.name)} className="mt-2">
-          <SubmitButton variant="secondary" name="op" value={`is ${v.id}`} pendingLabel="One moment…" className="h-auto whitespace-normal py-2 text-left">{at && which.length === 1 && l === at ? "It is the same vendor" : `It is ${[l.booth, l.name].filter(Boolean).join(" ")}`}<span className="sr-only">: {v.name}</span></SubmitButton>
-        </ActionForm>
-      ))}
+      {!past && which.map((l) => <ItIs key={`${l.booth} ${l.name}`} l={l} v={v} showId={showId} same={which.length === 1 && l === at} />)}
       {!past && at && <Link href={`${base}/edit/tables?table=${v.id}#table-${v.id}`} className={LINK}>Somebody else: change the number<span className="sr-only"> of {v.name}</span></Link>}
     </li>
+  );
+}
+function ItIs({ l, v, showId, same }: { l: PaperLine; v: Extra; showId: number; same: boolean }) {
+  return (
+    <ActionForm action={useLine(showId, l)} className="mt-2">
+      <SubmitButton variant="secondary" name="op" value={`is ${v.id}`} pendingLabel="One moment…" className="h-auto whitespace-normal py-2 text-left">{same ? "It is the same vendor" : `It is ${[l.booth, l.name].filter(Boolean).join(" ")}`}<span className="sr-only">: {v.name}</span></SubmitButton>
+    </ActionForm>
   );
 }

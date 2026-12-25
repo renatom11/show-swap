@@ -17,9 +17,10 @@
 // the phone sends a tap without signal again (src/components/outbox.ts).
 import { toId } from "@/app/cards/_lib/options";
 import { SIGNED_OUT, failure } from "@/app/cards/_lib/server";
+import { keptFor } from "@/lib/pocket/names";
 import type { AlongSays } from "@/lib/along/words";
 import { getCurrentUser, sessionToken } from "@/lib/auth";
-import { finishStop, once, reopenStop, skipStop, tapState, answerLine, answerSpot, alongNews, binderNews, callNumber, getShowBySlug, huntMeeting, lentNews, myLine, myTableLine, markNotificationsRead, newsSince, numberCame, sayLineCard, setNumbers, takeNumber, deviceOn, dropDevice, ringKey, saveDevice, tryRing, helpAct, helpNews, helpOffer, helpingNow, myTable, nightPulse, saveGlass, sentToMe, setCaseDot, setCaseDots, spotsWaiting, buyIt, unbuyIt, wantAnother, tableNews, tableVersion, tablesAt, tellAlong, tickSlot } from "@/lib/data";
+import { lateTick, buyIt, unbuyIt, wantAnother, tapState, answerLine, answerSpot, alongNews, binderNews, callNumber, getShowBySlug, huntMeeting, lentNews, myLine, myTableLine, markNotificationsRead, newsSince, numberCame, sayLineCard, setNumbers, takeNumber, deviceOn, dropDevice, ringKey, saveDevice, tryRing, helpAct, helpNews, helpOffer, helpingNow, myTable, nightPulse, saveGlass, sentToMe, setCaseDot, setCaseDots, spotsWaiting, tableNews, tableVersion, tablesAt, tellAlong, tickSlot } from "@/lib/data";
 import type { Say } from "@/lib/casephoto/spot";
 import type { HelpAct } from "@/lib/helping/words";
 import type { Told } from "@/lib/line/words";
@@ -32,8 +33,6 @@ type Props = { params: Promise<{ slug: string }> };
 const answer = (body: object, status = 200) => Response.json(body, { status, headers: { "cache-control": "private, no-store" } });
 /** Bytes. A tap is a few numbers and a word; a plan of a case, or every mark of a photo, some hundred numbers. */
 const MAX_TAP = 12_000;
-/** A tick from longer ago than this is not kept on the phone either (src/components/walk/ticks.ts). */
-const LATE_MS = 12 * 3600_000;
 const count = (v: unknown) => (Number.isSafeInteger(v) && (v as number) > 0 ? (v as number) : 0);
 /** A short word of the phone's own. */
 const word = (v: unknown) => (typeof v === "string" ? v.slice(0, 60) : undefined);
@@ -103,14 +102,13 @@ export async function POST(request: Request): Promise<Response> {
     else if (b.ring && typeof b.ring === "object") return answer({ ok: true, ...await saveDevice(user.id, await sessionToken(), b.ring, siteOrigin(request.headers) ?? new URL(request.url).origin) });
     // Ticked in the saved copy of the walk, or on the live page as the signal went: then the id is that of the first try.
     else if (b.walk) {
-      const show = showOf(request), act = { done: finishStop, skip: skipStop, reopen: reopenStop }[String(b.say)];
-      const at = new Date(Date.now() - Math.min(Math.max(Number(b.ageMs) || 0, 0), LATE_MS));
-      if (show && act) once(user.id, word(b.tap) ?? "", () => { act(user.id, show.id, count(b.walk), at); });
+      const show = showOf(request);
+      if (show) lateTick(user.id, show.id, { stop: count(b.walk), say: String(b.say), tap: word(b.tap) ?? "", ageMs: Number(b.ageMs) });
     }
     // Their own purchase: which card, for which want. An amount is never sent, and would go nowhere (src/lib/data/bought.ts).
     else if (b.bought) {
       const tap = word(b.tap) ?? "";
-      if (b.say === "bought") buyIt(user.id, count(b.bought), { tap, wantId: count(b.want) }, new Date(Date.now() - Math.min(Math.max(Number(b.ageMs) || 0, 0), 28 * LATE_MS)));
+      if (b.say === "bought") buyIt(user.id, count(b.bought), { tap, wantId: count(b.want) }, new Date(Date.now() - Math.min(Math.max(Number(b.ageMs) || 0, 0), keptFor("bought"))));
       else if (b.say === "unbought") unbuyIt(user.id, tap);
       else if (b.say === "another") wantAnother(user.id, tap);
     }

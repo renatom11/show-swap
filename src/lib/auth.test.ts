@@ -18,6 +18,9 @@ import {
   AuthError, SESSION_COOKIE, authenticate, createSession, createUser, deleteSession, getCurrentUser, hashPassword,
   requireUser, safeNext, signIn, signOut, signUp, userFromToken, verifyPassword,
 } from "@/lib/auth";
+import { addCardsToCase, addToWalk, createShow, getCase, getRegistration, getWalk, registerForShow, reopenStop, saveImport, todayIso } from "@/lib/data";
+import { imported } from "@/lib/data/testkit";
+import { TICKS_COOKIE, packTicks } from "@/lib/pocket/names";
 
 beforeEach(() => {
   process.env.SHOWSWAP_DB = ":memory:";
@@ -132,5 +135,23 @@ describe("cookie flow", () => {
     const known = time("known@example.com");
     const unknown = time("nobody@example.com");
     expect(unknown).toBeGreaterThan(known / 4);
+  });
+});
+
+describe("a tick that waited on the phone", () => {
+  it("counts with the first page that opens, once, and only for whoever made it", async () => {
+    const fan = createUser({ email: "fan@b.co", name: "Fan", password: "password1" }), v = createUser({ email: "v@b.co", name: "V", password: "password1" });
+    const show = createShow(v.id, { name: "Hall", starts_on: todayIso(), timezone: "UTC" });
+    registerForShow(v.id, show.id, "A1");
+    addCardsToCase(v.id, show.id, saveImport(v.id, "generic", [imported({ name: "Lugia" })]).cardIds, "on_floor");
+    const stop = getRegistration(v.id, show.id)!.id;
+    addToWalk(fan.id, getCase(stop)[0].show_card_id);
+    const left = () => getWalk(fan.id, show.id).stops.map((s) => s.show_vendor_id);
+    const tick = (who: number) => jar.set(TICKS_COOKIE, packTicks([{ who, slug: show.slug, stop, say: "done", tap: "0123456789abcdef01234567", at: Date.now() }]));
+    jar.set(SESSION_COOKIE, createSession(fan.id).token);
+    tick(v.id); await getCurrentUser(); expect(left()).toEqual([stop]);
+    tick(fan.id); expect((await getCurrentUser())!.id).toBe(fan.id); expect(left()).toEqual([]);
+    // They want to go back, and the cookie is still there.
+    reopenStop(fan.id, show.id, stop); await getCurrentUser(); expect(left()).toEqual([stop]);
   });
 });

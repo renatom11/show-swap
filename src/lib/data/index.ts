@@ -25,6 +25,8 @@ export { copiesLeft } from "./hold-news";
 export * from "./note";
 export * from "./wants";
 export * from "./want-lines";
+export { wantAnswers, type WantAnswer } from "./want-answer";
+export { rookieUnsaid } from "./want-match";
 export * from "./walk";
 export { boughtAt, buyIt, unbuyIt, wantAnother, wantsLeft, wantsMet, type BoughtRow, type WantMet } from "./bought";
 export * from "./crowd";
@@ -115,7 +117,7 @@ export { lastVendors, myShowsToRepeat, repeatShow } from "./again";
 export {
   MAX_NOTE, MAX_NOTES, TakenError, answerFix, fixBooth, swapBooths, fromOrganizer, hushOrganizer, letBack, markNotHere, noteToVendors, organizerDesk, freeTable, sayHere, takeBackNotHere, takeOff, tablesOff, type OffTable, type FromOrganizer, type OrganizerDesk, type OrganizerTable,
 } from "./organizer";
-export { MAX_PAPER_LINES, PAPER_KEPT_DAYS, changeLine, deletePaper, hasPaper, paperOf, savePaper, sayWhoLineIs, takeLastPaper, type Paper } from "./paper-list";
+export { LineTakenError, MAX_PAPER_LINES, PAPER_KEPT_DAYS, changeLine, deletePaper, hasPaper, paperOf, putLineBack, savePaper, sayWhoLineIs, takeLastPaper, type Paper } from "./paper-list";
 export { STOP_KEPT_DAYS } from "./stops";
 export { assertNameFree, askAboutName, nameTwins, type NameTwins } from "./own-line";
 export { sweepPastShows } from "./after-show";
@@ -147,4 +149,4 @@ export { besideAt, besideKind, besidePicks, besideSubject, hasSlabs, subjectWord
 export { FRESH_MINUTES, boardAnswer, boardOf } from "./board";
 export { cardsBySku, hasShopMarks, shopMarksOf, type ShopMark } from "./shop-marks";
 export { casePlaces, followPlaces, hasSeveralTables, moveToTable, noPlaceNoTable, noTableYet, sayPlaces, type CasePlace } from "./which-table";
-export { heardTap, once, tapState, type TapState } from "./once";
+export { firstHeard, heardTap, once, tapState, type TapState } from "./once";

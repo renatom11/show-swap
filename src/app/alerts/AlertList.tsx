@@ -3,6 +3,7 @@
 import Link from "@/components/Link";
 import { startTransition, useEffect, useState } from "react";
 import { cx } from "@/components/cx";
+import { isRead, readHolds, useNews } from "@/components/line/news";
 import { Badge, Panel, SubmitButton } from "@/components/ui";
 import { markAllReadAction, markSeenAction } from "./actions";
 
@@ -13,17 +14,21 @@ export interface AlertItem {
   href: string;
   when: string;
   unread: boolean;
+  /** New until they press OK or open it (src/lib/data/news.ts). */
+  stays: boolean;
 }
 
 /**
  * Opening the page marks what is on it as read, which clears the bell. The "New" marks stay until you leave or press
- * the button, so you can still tell which ones you had not seen.
+ * the button, so you can still tell which ones you had not seen. The answer to a hold stays new until it is opened or put away.
  */
 export function AlertList({ items, unreadTotal }: { items: AlertItem[]; unreadTotal: number }) {
   const [fresh, setFresh] = useState<ReadonlySet<number>>(new Set());
-  const unread = items.filter((i) => i.unread).map((i) => i.id);
+  useNews(); // one may be put away in the line above
+  const unread = items.filter((i) => i.unread && !i.stays).map((i) => i.id);
   if (unread.some((id) => !fresh.has(id))) setFresh(new Set([...fresh, ...unread]));
 
+  const isNew = (i: AlertItem) => (i.stays ? i.unread && !isRead(i.id) : fresh.has(i.id));
   const key = unread.join(",");
   useEffect(() => {
     if (key) startTransition(() => markSeenAction(key.split(",").map(Number)));
@@ -39,15 +44,15 @@ export function AlertList({ items, unreadTotal }: { items: AlertItem[]; unreadTo
       <Panel padded={false} className="overflow-hidden">
         <ul className="divide-y divide-line">
           {items.map((i) => (
-            <li key={i.id} className={cx("relative px-4 py-3.5", fresh.has(i.id) && "bg-sunken", i.href && "hover:bg-sunken has-[a:focus-visible]:outline-3 has-[a:focus-visible]:-outline-offset-3 has-[a:focus-visible]:outline-focus")}>
+            <li key={i.id} className={cx("relative px-4 py-3.5", isNew(i) && "bg-sunken", i.href && "hover:bg-sunken has-[a:focus-visible]:outline-3 has-[a:focus-visible]:-outline-offset-3 has-[a:focus-visible]:outline-focus")}>
               <p className="mb-1 flex flex-wrap items-center gap-x-2 text-sm text-muted">
-                {fresh.has(i.id) && <Badge tone="trade">New</Badge>}
+                {isNew(i) && <Badge tone="trade">New</Badge>}
                 <span>{i.label}</span>
                 <span aria-hidden="true">·</span>
                 <span>{i.when}</span>
               </p>
               <p className="font-semibold wrap-anywhere">
-                {i.href ? <Link href={i.href} className="outline-none after:absolute after:inset-0">{i.text}</Link> : i.text}
+                {i.href ? <Link href={i.href} onClick={() => { if (i.stays && isNew(i)) readHolds([i.id]); }} className="outline-none after:absolute after:inset-0">{i.text}</Link> : i.text}
               </p>
             </li>
           ))}

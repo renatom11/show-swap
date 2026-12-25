@@ -4,7 +4,7 @@ import { boothIndex, isNoBooth, matchBooths, type FloorMap } from "@/lib/floorma
 import { forTrade, type KindTable } from "@/lib/kids/types";
 import { planRoute } from "@/lib/route";
 import { searchFor, understand, type Asking, type Understood } from "@/lib/search/ask";
-import { meantAmong, type Meant } from "@/lib/search/correct";
+import { meantAmong, scopeAmong, type Meant } from "@/lib/search/correct";
 import { inTurn, matchesNeedles, partsOf, searchNeedles, sortLikeCase } from "@/lib/search/match";
 import { isOfType } from "@/lib/search/names";
 import { readPlace } from "@/lib/search/place";
@@ -79,6 +79,7 @@ const askingPocket = (show: PocketShow): Asking<PocketVendor> => ({
   has: (type) => show.cards.some((c) => isPokemon(c) && isOfType(c.name, letterOf(type))),
   get kinds() { return [...new Set(show.cards.map((c) => c.category).filter(Boolean))]; },
   vendors: show.vendors,
+  get names() { return scopeAmong(show.cards).names; },
 });
 export interface PocketAsked {
   cards: PocketCard[];

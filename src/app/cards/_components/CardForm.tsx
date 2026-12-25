@@ -20,7 +20,7 @@ export interface CardFormProps {
   about?: ReactNode;
   /** The note in their file, which only they see. */
   fileNote?: string;
-  /** They came to fill in what is missing: "set", "number" or "condition" is the field to be in. */
+  /** They came to fill in what is missing: "category", "set", "number" or "condition" is the field to be in. */
   fill?: string;
 }
 
@@ -87,7 +87,7 @@ export function CardForm({ card, slab, fromCase, about, fill, fileNote }: CardFo
           </button>
         )}
         <div className="grid grid-cols-2 gap-4">
-          <Input label="Category" name="category" defaultValue={v.category} optional maxLength={80} placeholder="Pokemon" className="col-span-2" />
+          <Input label="Category" name="category" defaultValue={v.category} optional maxLength={80} placeholder="Pokemon" className="col-span-2" {...at("category")} />
           <Input label="Set" name="set_name" {...at("set")} defaultValue={v.set_name} optional maxLength={200} placeholder="Base Set" className="col-span-2" />
           <Input label="Year" name="year" defaultValue={v.year} optional inputMode="numeric" maxLength={4} placeholder="1999" />
           <Input label="Card number" name="card_number" {...at("number")} defaultValue={v.card_number} optional maxLength={40} placeholder="4/102" />

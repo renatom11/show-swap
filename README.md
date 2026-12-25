@@ -90,7 +90,7 @@ its cards come last, and it is no booth to walk to.
 Nothing of it rings a phone.
 
 They can also take a table off the show (`takeOff`, `letBack`): `show_vendors.removed_at` hides it from visitors and nothing is deleted. The vendor reads who did it,
-keeps cards, holds, messages and notes, and cannot join again until let back. The name and the booth number stay closed at that show for
+keeps cards, holds, messages and notes, and cannot join again until let back. If the number went to somebody else meanwhile, the organizer reads who has it and that this table needs a new one (`lost`). The name and the booth number stay closed at that show for
 every other account until the organizer frees them (`table_stops`, `stops.ts`; gone 60 days after the show). A show where nobody else has a table can be deleted; one with tables can be called off
 (`shows.called_off`, `end-show.ts`): its pages say so, vendors and visitors are told, nobody can join or ask for a hold, and it can be put back on.
 The picture, its text, the door sign, the big board and every link's picture then say "Called off", and the invitation link says it before any field. Put back on, the picture to post and its text say "It takes place after all" until the
@@ -100,6 +100,8 @@ On the same page an organizer can paste their own list, a booth and a name on ea
 reads who has joined with cards, joined without, or not joined. A line can name several booths ("A4, A5", "O5–O7"), and one vendor fills one line at most: booth and name together first, then a name
 that only one line and one vendor have. A vendor at somebody else's number is "Not on your list" and not counted until the organizer says it is the same one (kept as the third part of the line).
 One field finds lines ("not paid"), and a line opens to be changed or taken out alone (`changeLine`). When the organizer moves a table, its line follows (`paperFollows`), so "They typed" is only said of a number a vendor typed.
+A line moved to a number that another line has is refused with "Swap the two?" and "Keep both" (`LineTakenError`): that swap changes the list only. When a third line has the number, `paperFollows` leaves the line as it was and says so. "Same booth twice" at the top opens the lines that share a number (`twiceOn`).
+A line taken out can be put back with one tap, until the page is left or the next change (`putLineBack`).
 Each line that has not joined has its own invitation, a link to the short way in with `?booth=` and `?name=`: the booth and the shop (`shopOn`), never the person, who has paid or a note. It fills in the form, holds nothing, and looks nothing up. The people on it were never asked, so only the organizer can read it and no other page, count or picture uses it.
 Phone numbers and emails pasted along are left out. It can be deleted at any time, and goes 60 days after the show. For a show made with "Same show, next date" the page offers the lines of
 the last one: one tap saves them here, "No thanks" is kept, and nothing is saved by itself. Deleting one of the two lists leaves the other. Tables on it without a name are counted apart from who has not joined.
@@ -153,6 +155,7 @@ A complaint about the organizer never goes to them. When the days of a show chan
 - A list of a show's cards has what can be seen now first, then what is on hold, then what is not at the show, then what is gone (`inOrder` in `src/lib/data/sheets.ts`, `sortLikeCase` for the phone)
 - Whoever brings a file for a show puts all of it in the case with one button. "Pick which ones I bring" is the link below it
 - Several of the same card are "5 copies" in one row. Sold, Traded and a hold are for one copy; the row stays until the last one went (`src/lib/data/copies.ts`)
+- After a form is sent, what came of it is seen under its button, not only said aloud (`ActionForm`).
 - "On hold" on several copies puts one aside (`show_cards.held`), and so does a yes to somebody who asked. The row reads "8 copies, 1 on hold" to the vendor, and is on hold for others only when no copy is free. Visitors are never told that one of several is held
 - How many copies there are is the vendor's business: public pages say "More than one", unless "Show how many" is on in Booth details (`src/lib/data/copies-shown.ts`)
 - Hold requests that wait are the first line of "Needs you now", in one line that names who asked last (`caseTop.ts`). Unread messages about the table are one line below them
@@ -199,7 +202,7 @@ is which kinds of card were missing, in steps and without words (see "What this 
 ## What becomes of a hold
 
 - **Every ending is told once** (`src/lib/data/hold-news.ts`): yes, no, let go, sold or traded to somebody else, out of the case, left at home, the vendor left the show. Also to somebody who had asked and got no answer. One alert per hold; when things change, the old one goes and the new one is unread. Never who got the card. "2 other copies here" when there are any.
-- **Where:** in Alerts, as one line on the start page and on the page of that show until it was opened or put away, and on any open page as soon as that phone hears of it, read out loud. The page of the card says "Vintage Vault can't hold this one".
+- **Where:** one line under the header of every page, and "New" in Alerts, until they press OK or open the card (`holdWaits` in `news.ts`): having had Alerts open is not enough. An open page has it as soon as that phone hears of it, read out loud once. The page of the card says "Vintage Vault can't hold this one".
 - **How an open page hears it** (`src/lib/data/news.ts`, `src/components/line/news.ts`): it rides on the questions that phones ask anyway (`?of=line`, `?of=table`, `?of=meet`), with `&n=` what the phone knows. Each person has a counter in memory; while it is the same, nothing is read. A phone without a number asks every 45 seconds, and only while its owner waits for something: an open hold, a conversation of the last seven days, or a table at a show today. New messages and the count at Inbox come the same way.
 
 ## Bring it, and the packing list
@@ -870,18 +873,22 @@ Every search, want and question in the Ask Log reads its words in one place (`sr
   [PokeAPI](https://github.com/PokeAPI/pokeapi) (BSD 3-Clause). `scripts/search-words.ts` makes these files. A phone fetches them only when a search needs them.
 - **Slips of the thumb** (`correct.ts`): only when nothing was found, only towards words on cards in the same place, and always with the line
   "Nothing for “charzard”. Showing Charizard." and a way back. Numbers are never changed, nor real names: Jordon does not become Jordan.
-  Wants are never corrected on their own; the want list asks "Did you mean Charizard?".
+  Wants are never corrected on their own; the want list asks "Did you mean Charizard?" and shows where that one is.
 - **A missing child** (`src/lib/search/missing.ts`) is read before anything else a search can mean: "Missing a child? Go to the nearest staff at once", and no kids' tables or cards above it. What was stolen, lost or damaged leads to the help page (`sentence.ts`).
+- **A line of a want list** is read as a search is: "2x" and "x2" are no words of a card. `want-match.ts` decides which cards a want means, everywhere, with two differences (`line.ts`): "PSA 10" is the grade and never the number,
+  and "rookie" need not be on the card when the line names a maker or a number. Then only cards of the rookie year match: the year of the cards here that say rookie, or else the first year of that card here. The page and the alert say that the card does not say so.
+  A want without a match gets one of three answers (`want-answer.ts`): a slip, "Listed, but not as “LP”" with the cards, or "Not listed at any show right now" with the word that is on no card. Such cards send no alert and are on no walk.
 
 - **Questions** (`ask.ts`): one order for the show's page, the search over all shows (`src/lib/data/ask-shows.ts`) and the copy on a phone, and only where the words as typed find nothing: wishes, a type of Pokemon,
-  the same without what is said around it ("where is", "do you have", "for a 9 year old", "who loves", "carte"), then a slip. A question that nothing here answers says so; it is never "Nobody has listed" and never counted as something people ask for.
+  the same without what is said around it ("where is", "do you have", "for a 9 year old", "who loves", "carte"), then a slip,
+  and last of all a name that is here, anywhere in the sentence (`named.ts`): "Charizard, what can I get for 30 dollars?" The page says that the other words were not used. A name that is also a word ("Mew", "Will"), or a line that is no talk ("charizard shadowless psa 3"), only gets a button "Show Mew". A question that nothing here answers says so; it is never "Nobody has listed" and never counted as something people ask for.
 - **Two things** (`either.ts`): "Pikachu or Charizard under $40" shows the cards of both, one of each in turn, when each is here by itself; two vendors work too. A name with "and" in it is looked for first, and "Sword and Shield" is one name.
   Inside, such a search is its parts with `EITHER` between them (`match.ts`), and the same index answers it. Each part is counted as asked for. "Pikachu, Charizard" is read alike, and so are two names of Pokemon side by side.
 - **A table and a card** (`tableIn` in `place.ts`): "vintage vault gengar" lists what that table has of it. When it has none, the page says so and lists the others. The whole name has to be there.
 - **"Slab City Hobby"**: when nothing is found for the rest, "slab", "graded" and "vintage" were part of a name.
 - **Whole sentences** (`sentence.ts`): "where can I get a card graded" is "grading" and "where do beginners go to trade" is "beginners". "Graded Charizard" stays a search for cards.
-- **Types** (`types.ts`, `data/pokemon-types.ts`): "water type" is every Pokemon of that type in the games, 2 KB for all of them. "Water" alone finds the word first, with a line to the type under it, or above it with the number when six cards or fewer say the word (`FEW_OF_WORD`).
-- **Surnames** (`surname.ts`): after "roberto clemente" come the sports cards whose whole name is "Clemente", by themselves and not counted with the others.
+- **Types** (`types.ts`, `data/pokemon-types.ts`): "water type" is every Pokemon of that type in the games, 2 KB for all of them. "Water" alone finds the word first, with a line to the type under it, or above it with the number when six cards or fewer say the word, or four times as many are of the type (`typeOnTop`). "Water or fire" shows the first and has a line to the other.
+- **Surnames** (`surname.ts`): after "roberto clemente" come the sports cards whose whole name is "Clemente", by themselves and not counted with the others. A pasted list names no sport; then the maker in the set does.
 
 - **Places** (`place.ts`): on a show's page a booth number, a vendor (three letters that begin a word of the name are enough), "restroom", "food",
   "beginners", "lost", "grandfather" (the page for a found box), "gift" or "dollar box" gets one line above the cards, with signal and without. The words for a place must be the whole search. Such a search is not counted
@@ -909,10 +916,10 @@ Without signal `/reservations` and `/wants` show the holds and wants that came w
 ### When the signal goes in the middle of a tap
 
 `src/components/signal/wire.ts` stands between every page and the network (`src/instrumentation-client.ts`), so no button needs an answer of its own to this:
-- **A tap** (any server action somebody pressed a button for) carries an id, `x-tap`. When no answer comes, the page stays as it is, with what was typed, and a strip says "We don't know yet if your hold for Lucas Raymond arrived" (`data-sends` on a form gives it the word). The strip is in the saved copy too, and goes at sign-out. Once there is signal the phone asks `/shows/-/live?of=tap`. It arrived: the same request goes out again with the same id, brings the answer, and the strip says "Sent". It did not: "Not sent", with "Send again", also from another page: the form, without files, sign-in or anything secret, waits in `sessionStorage`.
+- **A tap** (any server action somebody pressed a button for) carries an id, `x-tap`. When no answer comes, the page stays as it is, with what was typed, and a strip says "We don't know yet if your hold for Lucas Raymond arrived" (`data-sends` on a form gives it the word). The strip has a place of its own under the header, never over the foot of a page, and what else stays up there stands below it (`--top-h`). It is in the saved copy too, and goes at sign-out. Once there is signal the phone asks `/shows/-/live?of=tap`. It arrived: the same request goes out again with the same id, brings the answer, and the strip says "Sent" for a few seconds. It did not: "Not sent", with "Send again", also from another page: the form, without files, sign-in or anything secret, waits in `sessionStorage`.
 - **Sent twice is done once:** an action that makes something new, or whose second try would be refused, does it inside `once(userId, await tapId(), …)` (`src/lib/data/once.ts`). The deed and its id are one transaction in `taps`, kept for two days. An action that only sets how something is does not need it. A new action that creates something does.
 - **A page that refreshes itself** waits for the signal instead of being thrown away. **A link** opens the saved copy; where there is none it says so and opens by itself later.
-- **The walk goes on:** ticks wait on the phone (`src/components/walk/ticks.ts`) and are laid over the saved walk (`src/lib/pocket/ticks.ts`), marked "Not sent yet". A tick on the live page without an answer goes there as well. The personal part of the copy is renewed after every other tap on a page of the show (about 560 rows read for a visitor with a full walk), and otherwise every nine minutes instead of five.
+- **The walk goes on:** ticks wait on the phone (`src/components/walk/ticks.ts`) and are laid over the saved walk (`src/lib/pocket/ticks.ts`), marked "Not sent yet". A tick on the live page without an answer goes there as well. Whatever page opens next sends them, and has them counted before it is drawn: until they are sent they also travel in the cookie `showswap_ticks` (`getCurrentUser`), and the id makes each count once. The personal part of the copy is renewed after every other tap on a page of the show (about 560 rows read for a visitor with a full walk), and otherwise every nine minutes instead of five.
 - `src/app/error.tsx` and `global-error.tsx` stand in for the framework's own page. A page that came halfway is loaded again once by itself.
 - An answer whose scripts are not on the phone yet waits for them. What a page loads later without being asked stands in `orNothing()` (`src/components/or-nothing.ts`), so that a missing extra never breaks it.
 - We don't use Next's `experimental.useOffline`: it sends an action again on the word that one without an answer never arrived.
@@ -1235,7 +1242,7 @@ the background after the response (`refreshPricesLater` in
 go into a case, after a card is added or edited, and when a show, a vendor's
 case or a card page is viewed. Vendors also have a "Refresh market values"
 button on My cards and on their case, and "14 cards have no value" below it opens them, each with a link to the field that is empty (`valueGap`), or that
-there is nothing to add. A card of one's own without a stored quote takes the newest one of the same card in the same
+there is nothing to add. "No price found" is said only when every source that can be asked has answered (`looked`); otherwise it says "Couldn’t check the price yet". A card of one's own without a stored quote takes the newest one of the same card in the same
 condition from anybody's copy, never a value out of somebody's file (`own-values.ts`). The `cards.price_cents` column is left
 in the schema for old databases; the application never reads or writes it.
 

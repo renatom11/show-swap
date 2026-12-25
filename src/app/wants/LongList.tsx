@@ -4,6 +4,7 @@ import { BoothTag } from "@/components/BoothTag";
 import { cx } from "@/components/cx";
 import type { WantLine, WantLines } from "@/lib/data";
 import type { Want } from "@/lib/types";
+import { properLabel } from "@/lib/search/label";
 import { isWhom } from "@/lib/wants/words";
 
 const LINK = "font-bold underline decoration-2 underline-offset-4";
@@ -29,7 +30,7 @@ export function WhomChips({ wants, whom }: { wants: readonly Want[]; whom: strin
 
 export function LongList({ lines: { show, live, here, other, none }, open, whom }: { lines: WantLines; open?: number; whom: string }) {
   const parts: [string, string, readonly WantLine[]][] = [
-    [live ? "Here" : show ? `At ${show.name}` : "", "here", here], ["Here, but in another condition", "other", other], [show ? "Not here" : "Not listed at any show", "none", none],
+    [live ? "Here" : show ? `At ${show.name}` : "", "here", here], ["Here, but in another condition", "other", other], [show ? "Not here" : "Not listed at any show right now", "none", none],
   ];
   const elsewhere = new Map([...here, ...other, ...none].flatMap((l) => (l.elsewhere ? [[l.elsewhere.id, l.elsewhere] as const] : [])));
   return (
@@ -50,7 +51,7 @@ export function LongList({ lines: { show, live, here, other, none }, open, whom 
   );
 }
 
-function Line({ line: { want: w, count, places, elsewhere }, kind, open, whom, at }: { line: WantLine; kind: string; open?: number; whom: string; at?: string }) {
+function Line({ line: { want: w, count, places, answer, elsewhere }, kind, open, whom, at }: { line: WantLine; kind: string; open?: number; whom: string; at?: string }) {
   const about = [w.copies > 1 && `${w.copies} copies`, w.min_grade ? `graded ${w.min_grade}${w.min_grade < 10 ? " or better" : ""}` : w.form !== "any" && w.form, !whom && w.note, w.paused === 1 && "paused, no alerts"].filter(Boolean).join(" · ");
   return (
     <li className="flex flex-wrap items-center gap-x-4 px-4 py-1.5" data-want-line>
@@ -59,10 +60,11 @@ function Line({ line: { want: w, count, places, elsewhere }, kind, open, whom, a
       </Link>
       {places.length > 0 && (
         <p className="flex flex-wrap items-center gap-x-2">
-          {places.map((p) => <Link key={p.href} href={p.href} className="inline-flex min-h-11 min-w-0 items-center gap-2 text-sm"><BoothTag booth={p.booth} /><span className="sr-only">{p.vendor} </span>{(kind === "other" || !p.booth) && <span className="min-w-0 underline underline-offset-4 wrap-anywhere">{kind === "other" ? p.label || "Condition not said" : p.vendor}</span>}</Link>)}
+          {places.map((p) => <Link key={p.href} href={p.href} className="inline-flex min-h-11 min-w-0 items-center gap-2 text-sm"><BoothTag booth={p.booth} /><span className="sr-only">{p.vendor} </span>{(answer || !p.booth) && <span className="min-w-0 underline underline-offset-4 wrap-anywhere">{answer ? p.label || "Condition not said" : p.vendor}</span>}</Link>)}
           {count > places.length && <span className="text-sm text-muted">{count - places.length} more</span>}
         </p>
       )}
+      {answer?.slip && <p className="w-full text-sm">Did you mean <Link href={`/wants?edit=${w.id}&q=${encodeURIComponent(answer.slip)}#want-${w.id}`} className={cx(LINK, "inline-flex min-h-11 items-center")}>{properLabel(answer.slip)}</Link>?</p>}
       {kind === "none" && elsewhere && <p className="text-sm text-muted wrap-anywhere">Listed for {elsewhere.name}</p>}
     </li>
   );

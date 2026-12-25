@@ -1,7 +1,7 @@
 "use client";
 // Without signal: what somebody asked for and what they look for, at the shows that are on their phone. It is part of the saved walk
 // (PocketMine), so it goes with it when they sign out.
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { BoothTag } from "@/components/BoothTag";
 import { Logo } from "@/components/Logo";
 import { onSaved, readAllMine } from "@/components/pocket/store";
@@ -15,7 +15,8 @@ export const OWN_PAGES: ReadonlySet<string> = new Set(["/reservations", "/wants"
 const LINK = "font-bold underline decoration-2 underline-offset-4";
 
 const wantsAt = (m: PocketMine) => m.at?.wants ?? m.savedAt;
-export function OwnView({ page }: { page: string }) {
+/** `live`: the way to the page itself, once there is signal again. */
+export function OwnView({ page, live }: { page: string; live: ReactNode }) {
   const [all, setAll] = useState<{ at: number; own: Awaited<ReturnType<typeof readAllMine>> } | null>(null);
   useEffect(() => {
     let alive = true;
@@ -32,7 +33,7 @@ export function OwnView({ page }: { page: string }) {
     <div className="page max-w-3xl!">
       <Logo className="text-xl" />
       <h1 className="type-display mt-5 mb-2 text-heading md:text-4xl">{holds ? "Holds" : "Want list"}</h1>
-      <p className="mb-5 rounded-lg bg-sunken px-4 py-2.5" role="status"><b>No signal.</b> {!all.own.length ? "Nothing of yours is on this phone." : holds ? "These are the holds you asked for at the shows on this phone. An answer may have come since." : `${saved(wants && wantsAt(wants))}. To change it you need signal.`} <Button variant="ghost" size="sm" onClick={() => location.reload()}>Try again</Button></p>
+      <p className="mb-5 rounded-lg bg-sunken px-4 py-2.5" role="status">{live ? <><b>You have signal again.</b> This is still what your phone kept.</> : <><b>No signal.</b> {!all.own.length ? "Nothing of yours is on this phone." : holds ? "These are the holds you asked for at the shows on this phone. An answer may have come since." : `${saved(wants && wantsAt(wants))}. To change it you need signal.`}</>} {live || <Button variant="ghost" size="sm" onClick={() => location.reload()}>Try again</Button>}</p>
       {holds ? all.own.map(({ copy, mine }) => (
         <section key={copy.show.show.slug} className="mb-6">
           <h2 className="type-title text-xl wrap-anywhere">{copy.show.show.name}</h2>

@@ -27,6 +27,7 @@ import { HANDED } from "./handed";
 import { claimDeal, dealCards } from "./handover";
 import { getShowMap } from "./maps";
 import { marketValues, valuesAt, type MarketValue } from "./market";
+import { ownValues } from "./own-values";
 import { printedIn, type Printed } from "./pocket";
 import { wantedAt, wantsKnownAt } from "./selling";
 import { openCases, type Listed } from "./sheets";
@@ -318,7 +319,8 @@ function work(userId: number, show: Show, plan: Plan, at: Clock): Work {
   const no = unavailableCollectionCards(cards.map((c) => c.id), { exceptTradeId: going?.id ?? 0 });
   // A card won a minute ago has no quote of its own yet: it is worth what it was in the case it came from.
   const source = new Map([...progress.got].flatMap(([shown, mine]) => { const l = hall.listed(shown); return l ? [[mine, l.card_id] as const] : []; }));
-  const quotes = marketValues([...cards.map((c) => c.id), ...source.values()]), values = Object.fromEntries(cards.map((c) => [c.id, quotes[c.id] ?? quotes[source.get(c.id) ?? 0] ?? null]));
+  // The same figure as under My cards and in a proposal.
+  const quotes = { ...marketValues([...source.values()]), ...ownValues(cards.map((c) => c.id)) }, values = Object.fromEntries(cards.map((c) => [c.id, quotes[c.id] ?? quotes[source.get(c.id) ?? 0] ?? null]));
   const all = ticksOf(cards, values), ticks = all.filter((t) => !no.has(t.card.id)), gone = new Map([...no].map(([id, why]) => [`c${id}`, why]));
   hall.setMine(ticks.map((t) => t.card));
 

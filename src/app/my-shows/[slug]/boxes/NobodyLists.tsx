@@ -7,6 +7,7 @@ import { Checkbox, Input, Radio, SubmitButton, Textarea } from "@/components/ui"
 import { MAX_DIG_BOXES, MAX_DIG_NAME, SORTS, saysWords, sortWords, type DigBox } from "@/lib/dig/boxes";
 import type { boxesToSay } from "@/lib/data";
 import { digBoxAction, sayBoxAction } from "./actions";
+import { StartsOpen } from "./StartsOpen";
 
 /** `keep`: what is typed and not saved stays on this phone under this name, for as long as `of` is what is saved. */
 function BoxFields({ box, id, keep, of }: { box?: DigBox; id: string; keep: string; of: string }) {
@@ -39,7 +40,7 @@ export function NobodyLists({ who, showId, boxes, offers, className }: { who: nu
                   <span className="min-w-0 flex-1 leading-snug wrap-anywhere"><b>{b.name || (b.kind === "binder" ? "Binder" : "Box")}</b>: {saysWords(b.says)}, {sortWords(b)}</span>
                   <span className="shrink-0 font-bold underline decoration-2 underline-offset-4 group-open:hidden">Change</span>
                 </summary>
-                <div className="border-t border-line p-4"><BoxFields key={JSON.stringify(b)} box={b} id={b.key} keep={`${who}:box:${b.key}`} of={JSON.stringify(b)} /><ActionForm action={digBoxAction.bind(null, b.key)} className="mt-2"><SubmitButton name="op" value="drop" variant="ghost" className="-ml-3">Take it off my page</SubmitButton></ActionForm></div>
+                <div className="border-t border-line p-4"><BoxFields box={b} id={b.key} keep={`${who}:box:${b.key}`} of={JSON.stringify(b)} /><ActionForm action={digBoxAction.bind(null, b.key)} className="mt-2"><SubmitButton name="op" value="drop" variant="ghost" className="-ml-3">Take it off my page</SubmitButton></ActionForm></div>
               </details>
             </li>
           ))}
@@ -53,10 +54,10 @@ export function NobodyLists({ who, showId, boxes, offers, className }: { who: nu
         </ActionForm>
       ))}
       {boxes.length < MAX_DIG_BOXES && (
-        <details open={!boxes.length && !offers.length} className="rounded-xl border border-line bg-surface">
+        <StartsOpen open={!boxes.length && !offers.length} className="rounded-xl border border-line bg-surface">
           <summary className="min-h-12 px-4 py-3 font-bold">{boxes.length || offers.length ? "Another box" : "Your box"}</summary>
-          <div className="border-t border-line p-4"><BoxFields key={boxes.length} id={randomUUID().slice(0, 18)} keep={`${who}:box:new`} of={String(boxes.length)} /></div>
-        </details>
+          <div className="border-t border-line p-4"><BoxFields id={randomUUID().slice(0, 18)} keep={`${who}:box:new`} of={String(boxes.length)} /></div>
+        </StartsOpen>
       )}
     </section>
   );

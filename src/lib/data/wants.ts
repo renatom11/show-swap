@@ -72,7 +72,7 @@ export function openCards(wants: readonly Pick<Want, "query">[], at?: Clock): Op
   const only = meantBy(wants);
   return getDb()
     .prepare(
-      `SELECT sc.id AS show_card_id, c.id AS card_id, s.id AS show_id, CASE WHEN sc.lent > 0 THEN sv.user_id ELSE c.owner_id END AS owner_id, c.grader AS grader, c.grade AS grade
+      `SELECT sc.id AS show_card_id, c.id AS card_id, s.id AS show_id, CASE WHEN sc.lent > 0 THEN sv.user_id ELSE c.owner_id END AS owner_id, c.grader AS grader, c.grade AS grade, c.year AS year
        FROM shows s JOIN show_vendors sv ON sv.show_id = s.id JOIN show_cards sc ON sc.show_vendor_id = sv.id
        JOIN cards c ON c.id = sc.card_id
        WHERE sv.removed_at = '' AND s.called_off = '' AND s.ends_on >= ${today.sql} AND sc.status IN ('available','reserved') AND ${only.sql}
@@ -239,6 +239,20 @@ export type WantView = Want & {
   matches: GlobalCaseEntry[];
 };
 
+/** These cards as a page prints them, each with its show. */
+export function placed(cards: readonly OpenCard[]): GlobalCaseEntry[] {
+  const entries = new Map(getCaseEntries([...new Set(cards.map((c) => c.show_card_id))]).map((e) => [e.show_card_id, e])), shows = new Map<number, Show | null>();
+  return cards.flatMap((c) => {
+    if (!shows.has(c.show_id)) shows.set(c.show_id, getShow(c.show_id));
+    const e = entries.get(c.show_card_id), s = shows.get(c.show_id);
+    if (!e || !s) return [];
+    return [{
+      ...e, show_slug: s.slug, show_name: s.name, starts_on: s.starts_on, ends_on: s.ends_on,
+      city: s.city, region: s.region, venue: s.venue, timezone: s.timezone,
+    }];
+  });
+}
+
 /** The want list as it is written down, newest first: without what was bought, or only that. */
 export const plainWants = (userId: number, bought = false): Want[] => getDb().prepare(`SELECT * FROM wants WHERE user_id = ? AND paused ${bought ? "= 2" : "< 2"} ORDER BY id DESC`).all(userId) as Want[];
 
@@ -247,26 +261,11 @@ export function listWants(userId: number, at?: Clock, wants: readonly Want[] = p
   if (!wants.length) return [];
   const find = caseMatcher(openCards(wants, at));
   const found = wants.map((w) => find(w).filter((c) => w.show_id === null || c.show_id === w.show_id));
-  const shown = found.map((f) => f.slice(0, MATCHES_PER_WANT));
-  const entries = new Map(getCaseEntries([...new Set(shown.flat().map((c) => c.show_card_id))]).map((e) => [e.show_card_id, e]));
-  const shows = new Map<number, Show | null>();
-  const showOf = (id: number) => {
-    if (!shows.has(id)) shows.set(id, getShow(id));
-    return shows.get(id) ?? null;
-  };
+  const shown = found.map((f) => f.slice(0, MATCHES_PER_WANT)), entries = new Map(placed(shown.flat()).map((e) => [e.show_card_id, e]));
+  const shows = new Map([...new Set(wants.map((w) => w.show_id))].map((id) => [id, id === null ? null : getShow(id)]));
   return wants.map((w, i) => ({
-    ...w,
-    show: w.show_id === null ? null : showOf(w.show_id),
-    match_count: found[i].length,
-    matches: shown[i].flatMap((c) => {
-      const e = entries.get(c.show_card_id);
-      const s = showOf(c.show_id);
-      if (!e || !s) return [];
-      return [{
-        ...e, show_slug: s.slug, show_name: s.name, starts_on: s.starts_on, ends_on: s.ends_on,
-        city: s.city, region: s.region, venue: s.venue, timezone: s.timezone,
-      }];
-    }),
+    ...w, show: shows.get(w.show_id) ?? null, match_count: found[i].length,
+    matches: shown[i].flatMap((c) => entries.get(c.show_card_id) ?? []),
   }));
 }
 

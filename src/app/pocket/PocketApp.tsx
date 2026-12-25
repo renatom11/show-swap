@@ -5,13 +5,14 @@ import { Logo } from "@/components/Logo";
 import { Button, EmptyState } from "@/components/ui";
 import { onSaved, readMine, readShow, savedShows, syncMine, syncShow, type Copy } from "@/components/pocket/store";
 import { agoText, kindInPocket } from "@/lib/pocket/find";
-import { TAPPED } from "@/components/signal/names";
+import { SIGNAL, TAPPED } from "@/components/signal/names";
 import { onTicksSent, useTicks } from "@/components/walk/ticks";
 import { withTicks } from "@/lib/pocket/ticks";
 import { KindPage } from "@/components/kids/KindList";
 import type { PocketMine } from "@/lib/pocket/format";
 import { POCKET_PATH, liveUrl } from "@/lib/pocket/names";
 import { isQuiet } from "@/lib/poll";
+import { ourAnswer } from "@/components/answer";
 import { Across } from "@/components/across/Across";
 import { PARTS } from "@/components/across/pocket";
 import { SAY_PARTS } from "@/components/say/pocket";
@@ -32,6 +33,8 @@ import { SellView } from "./SellView";
 import { CardView, DigView, MapView, ScanView, ShowView, VendorView, WalkView, WayView, type ViewProps } from "./views";
 
 const RETRY_MS = 20_000;
+/** For a page that has no show to bring up to date. */
+const reached = async () => { try { return await ourAnswer(await fetch("/shows/-/live?of=tap", { cache: "no-store", signal: AbortSignal.timeout(8000) }), "tap") !== null; } catch { return false; } };
 const moved = "pocket:moved";
 
 function subscribe(listener: () => void) {
@@ -93,14 +96,17 @@ export function PocketApp() {
   useEffect(() => {
     if (slug === null) return;
     void Promise.resolve().then(() => load(slug));
-    const again = async () => { if (slug && document.visibilityState === "visible" && !isQuiet()) setSignal(await syncShow(slug)); };
+    const again = async () => { if (document.visibilityState === "visible" && !isQuiet()) setSignal(await (slug ? syncShow(slug) : reached())); };
     void again();
     const stop = onSaved(() => void load(slug));
     const tick = setInterval(() => setNow(Date.now()), RETRY_MS);
     const retry = setInterval(again, RETRY_MS);
     const online = () => void again();
+    const heard = () => setSignal(true);
     window.addEventListener("online", online);
+    window.addEventListener(SIGNAL, heard);
     return () => {
+      window.removeEventListener(SIGNAL, heard);
       stop();
       clearInterval(tick);
       clearInterval(retry);
@@ -145,7 +151,7 @@ export function PocketApp() {
     return <div className="page"><Logo className="text-xl" /><p className="mt-6 text-muted">Opening the copy on this phone…</p></div>;
   }
 
-  const live = liveUrl(url);
+  const live = liveUrl(url), toLive = <Button size="sm" className="min-h-11!" onClick={() => location.replace(live)}>Open the live page</Button>;
   if (!copy || !(path || today)) {
     const table = keptTable(url.pathname);
     if (table) return <div className="page"><Logo className="text-xl" /><KeptTable t={table} /></div>;
@@ -156,18 +162,18 @@ export function PocketApp() {
       return (
         <div className="page max-w-5xl!">
           <Logo className="text-xl" />
-          <p className="mt-3 rounded-lg bg-sunken px-4 py-2.5 font-semibold" role="status">No signal. This is the round on your phone, and cards may have sold since.</p>
+          <p className="mt-3 rounded-lg bg-sunken px-4 py-2.5 font-semibold" role="status">{signal ? <><b>You have signal again.</b> This is still the round on your phone. {toLive}</> : "No signal. This is the round on your phone, and cards may have sold since."}</p>
           <h1 className="type-display mt-5 mb-4 text-heading md:text-4xl">Before the doors</h1>
           <BeforeRound slug={early} view={null} />
         </div>
       );
     }
-    if (OWN_PAGES.has(url.pathname)) return <OwnView page={url.pathname} />;
+    if (OWN_PAGES.has(url.pathname)) return <OwnView page={url.pathname} live={signal && toLive} />;
     return (
       <div className="page">
         <Logo className="text-xl" />
-        <EmptyState className="mt-6 mb-8" title="No signal" action={<Button onClick={() => location.reload()}>Try again</Button>}>
-          {path ? "This show is not saved on this phone yet. Open it once with signal and it is." : /^\/shows\/[^/]+\/sell\/box$/.test(url.pathname) ? "Finding the tables for your box needs it once. Your answers are kept, so try again in a moment. There is no hurry, and nobody has to sell today." : `This page needs a connection.${url.pathname.startsWith("/inbox") ? " Messages are never kept on this phone." : ""}${url.pathname.startsWith("/my-shows/") ? " Anything you ticked on a packing list is still on this phone and is sent when you open the list with signal." : ""}`}
+        <EmptyState className="mt-6 mb-8" title={signal ? "You have signal again" : "No signal"} action={signal ? toLive : <Button onClick={() => location.reload()}>Try again</Button>}>
+          {signal ? "You can open the page now." : path ? "This show is not saved on this phone yet. Open it once with signal and it is." : /^\/shows\/[^/]+\/sell\/box$/.test(url.pathname) ? "Finding the tables for your box needs it once. Your answers are kept, so try again in a moment. There is no hurry, and nobody has to sell today." : `This page needs a connection.${url.pathname.startsWith("/inbox") ? " Messages are never kept on this phone." : ""}${url.pathname.startsWith("/my-shows/") ? " Anything you ticked on a packing list is still on this phone and is sent when you open the list with signal." : ""}`}
         </EmptyState>
         <h2 className="type-title mb-3 text-xl">On this phone</h2>
         <SavedShows />
@@ -181,7 +187,7 @@ export function PocketApp() {
   const [kind, id, part] = (path?.[2] ?? "").split("/");
   return (
     <>
-      <div className="sticky top-0 z-40 border-b border-line bg-surface" data-pocket-bar>
+      <div className="sticky top-(--notes-h,0px) z-40 border-b border-line bg-surface" data-pocket-bar>
         <div className="page-x flex min-h-15 flex-wrap items-center justify-between gap-x-5 gap-y-1 py-2">
           <a href={here!} className="flex min-h-11 items-center text-xl" aria-label="The whole show"><Logo /></a>
           <p className="min-w-0 flex-1 basis-52 text-sm leading-snug" role="status">

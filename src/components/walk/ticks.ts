@@ -3,7 +3,7 @@
 // of them (src/lib/pocket/ticks.ts). They come from the saved copy, and from the live walk when no answer came (../signal/wire).
 import { useEffect, useSyncExternalStore } from "react";
 import { keepTaps } from "@/components/signal/wire";
-import { SHOWS_CACHE, keptFor, showUrl, type BuySay, type Tick, type TickSay } from "@/lib/pocket/names";
+import { SHOWS_CACHE, TICKS_COOKIE, TICK_FOR_MS, keptFor, packTicks, showUrl, type BuySay, type Tick, type TickSay } from "@/lib/pocket/names";
 import { outbox, type Unsent } from "../outbox";
 
 interface Kept extends Tick, Unsent { /** It waits in the outbox. */ open?: true; maybe?: true; came?: true; /** The id of the tap: sent twice, it counts once. */ tap: string }
@@ -12,10 +12,16 @@ export function sortOut(kept: readonly Kept[], now: number): { send: Kept[]; sta
   const stale = kept.filter((k) => now - k.at > keptFor(k.say));
   return { stale, send: kept.filter((k) => !stale.includes(k)) };
 }
+function toCookie(unsent: readonly Kept[]): void {
+  try {
+    const now = packTicks(unsent.filter((k) => !k.buy).map((k) => ({ ...k, slug: k.base.slice(7) })));
+    if (now || document.cookie.includes(TICKS_COOKIE)) document.cookie = `${TICKS_COOKIE}=${now}; path=/; max-age=${now ? TICK_FOR_MS / 1000 : 0}; samesite=lax${location.protocol === "https:" ? "; secure" : ""}`;
+  } catch {}
+}
 const box = outbox<Kept>({
   name: "showswap:walk", // Every purchase counts, and what is said about one goes after it.
   keyOf: (k) => (k.buy ? `${k.base}:${k.buy}:${k.say}` : tickKey(k.base, k.stop)), sortOut, body: ({ stop, say, tap, at, buy, want }) => (buy ? { bought: stop, say, tap: buy, want, ageMs: Date.now() - at } : { walk: stop, say, tap, ageMs: Date.now() - at }),
-  tooLate: "There was no signal for too long, so this was not sent.",
+  tooLate: "There was no signal for too long, so this was not sent.", onChange: toCookie,
 });
 export const onTicksSent = box.onSent, flushTicks = box.flush;
 
@@ -70,6 +76,12 @@ export function WalkOn({ who, base, next }: { who: number; base: string; next: n
   useEffect(() => {
     if (next) putSent([...readSent().filter((k) => k.say !== "next"), { who, base, stop: next, say: "next", tap: "", at: Date.now() }]);
   }, [who, base, next]);
+  // Back to a page that the browser had put aside: it is from before what was ticked since.
+  useEffect(() => {
+    const back = (e: PageTransitionEvent) => { if (e.persisted) location.reload(); };
+    window.addEventListener("pageshow", back);
+    return () => window.removeEventListener("pageshow", back);
+  }, []);
   useEffect(() => {
     const read = (value: string, op: string) => ({ stop: Number(value), say: (["done", "skip", "reopen"] as const).find((o) => o === op) });
     return keepTaps("tick", async (value, op, id) => {

@@ -3,7 +3,7 @@ import { showToday } from "@/lib/format";
 import { getDb } from "@/lib/db";
 import type { User } from "@/lib/types";
 import {
-  acceptTrade, addCardsToCase, blockPerson, claimDeal, completeTrade, confirmReservation, counterTrade, createCard, createShow, createWant, dealCards, declineTrade, deleteCard, getShow, getTradeUp, keepTradeUp, listTrades, makeLot,
+  acceptTrade, addCardsToCase, blockPerson, claimDeal, completeTrade, confirmReservation, counterTrade, createCard, createShow, createWant, dealCards, declineTrade, deleteCard, getShow, getTradeUp, keepTradeUp, listTrades, makeLot, ownValues,
   proposeTrade, refusedTradeUp, registerForShow, removeFromCase, requestReservation, saveBuying, setBuyingFull, setLocation, setQuiet, setStatus, startTradeUp, stopTradeUp, sweepTradeUps, tradeUpDream, tradeUpDreams, tradedUp, unavailableCollectionCards, updateCard,
 } from ".";
 import { freshDb, makeUser } from "./testkit";
@@ -33,6 +33,17 @@ beforeEach(() => {
   umbreon = card(fan, "Umbreon", 100); gengar = card(fan, "Gengar", 90);
   lugia = inCase(vault, card(vault, "Lugia", 105)); charizard = inCase(slab, card(slab, "Charizard", 110));
   createWant(vault.id, { query: "umbreon" }); createWant(slab.id, { query: "lugia" });
+});
+
+it("shows the same value for a card as My cards does, lent by the same card in another case", () => {
+  const set = { set_name: "Surging Sparks", card_number: "239/191", condition: "NM" }, theirs = card(vault, "Latias ex", null, set), mine = card(fan, "Latias ex", null, set), db = getDb();
+  expect(ownValues([mine])[mine]).toBeNull();
+  // A source left this for the vendor's copy.
+  db.prepare("INSERT INTO card_price_checks (card_id, source, outcome, lookup_key, checked_at) VALUES (?, 'tcgplayer', 'hit', ?, ?)").run(theirs, JSON.stringify(["latias ex", "pokemon", "surging sparks", "239/191", null, "", "nm", "", ""]), new Date().toISOString());
+  db.prepare("INSERT INTO card_prices (card_id, source, cents, basis, fetched_at) VALUES (?, 'tcgplayer', 9200, 'Market price', ?)").run(theirs, new Date().toISOString());
+  expect(ownValues([mine])[mine]).toEqual({ cents: 9200, source: "tcgplayer" });
+  start([mine]);
+  expect(view().have.map((h) => [h.card.id, h.value])).toEqual([[mine, ownValues([mine])[mine]]]);
 });
 
 describe("what counts as a table wanting a card", () => {

@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { isQuiet } from "@/lib/poll";
 import { TAPPED } from "@/components/signal/names";
-import { flushTicks, onTicksSent } from "@/components/walk/ticks";
+import { onTicksSent } from "@/components/walk/ticks";
 import { readMine, syncMine, syncShow, syncedAt } from "./store";
 
 /** After the page has had the network to itself. */
@@ -42,7 +42,7 @@ export function PocketKeeper({ slug, who }: { slug: string; who: number | null }
     // vendor taps in their own case, which is no part of it. A stop that is ticked is laid over the copy (components/walk/ticks.ts).
     const changed = () => { if (who !== null && location.pathname.startsWith(`/shows/${slug}`)) void syncMine(slug, who); };
     window.addEventListener(TAPPED, changed);
-    const quit = who === null ? [] : [onTicksSent(() => { changed(); router.refresh(); }), flushTicks()];
+    const quit = who === null ? [] : [onTicksSent(() => { changed(); router.refresh(); })];
     document.addEventListener("visibilitychange", back);
     window.addEventListener("online", back);
     return () => {

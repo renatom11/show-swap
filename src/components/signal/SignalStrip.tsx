@@ -1,44 +1,78 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
+import { cx } from "@/components/cx";
+import { useHeight } from "@/components/height";
 import { Button } from "@/components/ui/Button";
-import { NOTHING, again, forget, onSignal, signalNow, tapsOf, type Tap } from "./wire";
+import { NOTHING, again, forget, onSignal, signalNow, tapsOf, told, type Tap } from "./wire";
 
 /** "your hold for Lucas Raymond", "“Cancel hold” for Lucas Raymond" */
 const what = (t: Tap) => (t.about && t.kind ? `your ${t.kind} ${t.kind === "hold" ? "for" : "to"} ${t.about}` : `“${t.label}”${t.about ? ` for ${t.about}` : ""}`);
 const What = (t: Tap) => { const w = what(t); return w[0].toUpperCase() + w.slice(1); };
 
-/** On every page, and empty as long as every tap gets its answer: what became of one that did not (./wire). `who` undefined: the saved copy, which does not know. */
+const PAGE = ["No signal.", " That page is not on your phone. It opens by itself as soon as there is signal."] as const;
+/** What is in bold, and the rest. */
+function words(t: Tap): [string, string] {
+  switch (t.is) {
+    case "yes": case "came": return ["Sent.", ` ${What(t)} arrived.${t.said ? ` ${t.said}` : ""}${t.is === "came" ? " No signal now. This page shows it as soon as there is." : ""}`];
+    case "again": return ["Sending again:", ` ${what(t)}.`];
+    case "no": return ["Not sent.", ` ${What(t)} did not arrive.`];
+    case "heard": return t.said ? ["Not done.", ` ${What(t)}: ${t.said}`] : ["It arrived.", ` ${What(t)}. What came of it is on its page.`];
+    default: return [`We don’t know yet if ${what(t)} arrived.`, t.old ? " We look as soon as there is signal." : " Stay on this page. We look as soon as there is signal."];
+  }
+}
+/** What asks for a tap stands first. */
+const asks = (t: Tap) => Number(t.is === "no" || t.is === "heard");
+const KEEP_MS = 15_000;
+
+/**
+ * On every page, and empty as long as every tap gets its answer: what became of one that did not (./wire). `who` undefined: the saved copy, which
+ * does not know. It has a place of its own under the header, never over the foot of a page: what is typed, "Done here" and the panel of the map stand
+ * there. Other things that stay under the header stand below it (--top-h in globals.css).
+ */
 export function SignalStrip({ who }: { who: number | null | undefined }) {
-  const { taps, page } = useSyncExternalStore(onSignal, signalNow, () => NOTHING), router = useRouter();
+  const { taps, page } = useSyncExternalStore(onSignal, signalNow, () => NOTHING), router = useRouter(), box = useRef<HTMLDivElement>(null), region = useRef<HTMLParagraphElement>(null);
   useEffect(() => { if (who !== undefined) tapsOf(who); }, [who]);
   // Opened again before it was known: what the page shows is from before.
   const late = who === undefined ? 0 : taps.filter((t) => t.old && t.is === "yes").length;
   useEffect(() => { if (late) router.refresh(); }, [late, router]);
+  // Each piece of news is read out once, also when the next page still shows it.
+  const saidPage = useRef(false);
+  useEffect(() => {
+    const say = [page && !saidPage.current && PAGE.join(""), ...taps.filter((t) => t.told !== t.is && !(t.is === "yes" && t.told === "came")).map((t) => words(t).join(""))].filter(Boolean).join(" ");
+    saidPage.current = page;
+    if (!region.current || !say) return;
+    region.current.textContent = say;
+    told();
+  }, [taps, page]);
+  useEffect(() => {
+    const t = setTimeout(() => { if (region.current) region.current.textContent = ""; }, KEEP_MS);
+    return () => clearTimeout(t);
+  }, [taps, page]);
+  const some = page || taps.length > 0;
+  useHeight(box, "--notes-h", some);
   const open = (t: Tap) => { forget(t.id); location.assign(t.path); };
   return (
-    <div role="status" className="pointer-events-none fixed inset-x-0 bottom-[calc(var(--tabs-h)+env(safe-area-inset-bottom))] z-50 max-h-[60dvh] space-y-2 overflow-y-auto px-3 pb-3 md:bottom-0" data-signal>
-      {page && <p className="pointer-events-auto mx-auto max-w-md rounded-xl border-2 border-line-strong bg-surface p-4 shadow-case"><b>No signal.</b> That page is not on your phone. It opens by itself as soon as there is signal.</p>}
-      {taps.map((t) => (
-        <div key={t.id} className="pointer-events-auto mx-auto max-w-md rounded-xl border-2 border-line-strong bg-surface p-4 shadow-case" data-tap={t.is}>
-          <p className="leading-snug wrap-anywhere">
-            {t.is === "yes" || t.is === "came" ? <><b>Sent.</b> {What(t)} arrived.{t.said && ` ${t.said}`}{t.is === "came" && " No signal now. This page shows it as soon as there is."}</>
-              : t.is === "again" ? <><b>Sending again:</b> {what(t)}.</>
-              : t.is === "no" ? <><b>Not sent.</b> {What(t)} did not arrive.</>
-              : t.is === "heard" ? <><b>{t.said ? "Not done." : "It arrived."}</b> {What(t)}{t.said ? ":" : "."} {t.said ?? "What came of it is on its page."}</>
-              : <><b>We don’t know yet if {what(t)} arrived.</b> {t.old ? "We look as soon as there is signal." : "Stay on this page. We look as soon as there is signal."}</>}
-          </p>
-          {(t.is === "no" || t.is === "heard" || (t.is === "yes" && t.old)) && (
-            <p className="mt-3 flex flex-wrap gap-2">
-              {t.is === "yes" ? <Button variant="secondary" onClick={() => forget(t.id)}>OK</Button>
-                : t.is === "heard" || (t.old && !t.form) ? <Button onClick={() => open(t)}>Open that page</Button> : <Button onClick={() => again(t.id)}>Send again</Button>}
-              {/* A form that waits can only be let go with its page. */}
-              {t.is !== "yes" && <Button variant="ghost" onClick={() => { forget(t.id); if (!t.old) location.reload(); }}>Leave it</Button>}
-            </p>
-          )}
+    <>
+      <p ref={region} role="status" className="sr-only" />
+      {some && (
+        <div ref={box} className={cx("sticky z-30 max-h-[34dvh] in-[body:has([data-line-called])]:max-h-[20dvh] divide-y divide-line overflow-y-auto border-b-2 border-line-strong bg-surface text-[min(1rem,22px)] leading-snug", who === undefined ? "top-0" : "top-(--header-h)")} data-signal>
+          {page && <p className="page-x py-2"><b>{PAGE[0]}</b>{PAGE[1]}</p>}
+          {[...taps].sort((a, b) => asks(b) - asks(a)).map((t) => (
+            <div key={t.id} className="page-x flex flex-wrap items-center gap-x-4 gap-y-1 py-2" data-tap={t.is}>
+              <p className="wrap-anywhere"><b>{words(t)[0]}</b>{words(t)[1]}</p>
+              {asks(t) > 0 && (
+                <p className="flex flex-wrap gap-2">
+                  {t.is === "heard" || (t.old && !t.form) ? <Button size="sm" className="min-h-11!" onClick={() => open(t)}>Open that page</Button> : <Button size="sm" className="min-h-11!" onClick={() => again(t.id)}>Send again</Button>}
+                  {/* A form that waits can only be let go with its page. */}
+                  <Button size="sm" variant="ghost" className="min-h-11!" onClick={() => { forget(t.id); if (!t.old) location.reload(); }}>Leave it</Button>
+                </p>
+              )}
+            </div>
+          ))}
         </div>
-      ))}
-    </div>
+      )}
+    </>
   );
 }

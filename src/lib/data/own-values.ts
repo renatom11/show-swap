@@ -5,7 +5,7 @@
 // Never the number out of somebody's file: that is what one vendor's app said about that vendor's card (source "import", which is on the
 // card itself and not in card_prices). And nobody learns whose card the figure was read for.
 import { getDb } from "@/lib/db";
-import { getQuotes, headlineQuote, type PriceableCard, type PriceQuote } from "@/lib/pricing";
+import { getQuotes, headlineQuote, looked, type Looked, type PriceableCard, type PriceQuote } from "@/lib/pricing";
 import { baseName, finishOf, isSealed, norm, sameName, specialsDiffer } from "@/lib/pricing/cardtext";
 import { sameCondition } from "@/lib/shape";
 import type { Card } from "@/lib/types";
@@ -50,24 +50,31 @@ export function ownValues(cardIds: readonly number[]): MarketValues {
   return out;
 }
 
-type Gap = "set" | "number" | "condition";
+type Gap = "category" | "set" | "number" | "condition";
 /** What a card still lacks that helps to find its value: the field to fill in first, and the words for the way there. Null: nothing. */
 export function valueGap(c: PriceableCard): { fill: Gap; words: string } | null {
   const gaps: Gap[] = [];
   if (!c.set_name.trim()) gaps.push("set");
   if (!c.card_number.trim() && !isSealed(c)) gaps.push("number");
   if (!c.condition.trim() && !c.grade.trim() && !isSealed(c)) gaps.push("condition");
+  // The price sites are asked by the kind of card: without one no site is asked about an ungraded card.
+  if (!gaps.length && !c.category.trim() && !c.grade.trim()) gaps.push("category");
   if (!gaps.length) return null;
   const the = gaps.map((g) => `the ${g}`);
   return { fill: gaps[0], words: `Add ${the.length > 1 ? `${the.slice(0, -1).join(", ")} and ${the.at(-1)}` : the[0]}` };
 }
-export interface NoValue { id: number; name: string; about: string; gap: ReturnType<typeof valueGap> }
+export interface NoValue { id: number; name: string; about: string; gap: ReturnType<typeof valueGap>; looked?: Looked }
+/** Why each of these cards, none of which has a value, has none: what is missing on it, or how the sources answered. */
+export function whyNoValue(cards: readonly (PriceableCard & { id: number })[]): Map<number, Pick<NoValue, "gap" | "looked">> {
+  const gaps = cards.map((c) => [c.id, valueGap(c)] as const), said = looked(gaps.flatMap(([id, gap]) => (gap ? [] : id)));
+  return new Map(gaps.map(([id, gap]) => [id, { gap, looked: said[id] }]));
+}
 /** Their own cards among these that have no value, those they can do something about first. */
 export function withoutValue(userId: number, cardIds: readonly number[]): NoValue[] {
   const values = ownValues(cardIds), none = cardIds.filter((id) => !values[id]);
   if (!none.length) return [];
-  const cards = getDb().prepare("SELECT * FROM cards WHERE owner_id = ? AND id IN (SELECT value FROM json_each(?)) ORDER BY name COLLATE NOCASE, id").all(userId, JSON.stringify(none)) as Card[];
-  return cards.map((c) => ({ id: c.id, name: c.name, about: [cardSetLine(c), cardGradeLine(c)].filter(Boolean).join(" · "), gap: valueGap(c) })).sort((a, b) => Number(!a.gap) - Number(!b.gap));
+  const cards = getDb().prepare("SELECT * FROM cards WHERE owner_id = ? AND id IN (SELECT value FROM json_each(?)) ORDER BY name COLLATE NOCASE, id").all(userId, JSON.stringify(none)) as Card[], why = whyNoValue(cards);
+  return cards.map((c) => ({ id: c.id, name: c.name, about: [cardSetLine(c), cardGradeLine(c)].filter(Boolean).join(" · "), ...why.get(c.id)! })).sort((a, b) => Number(!a.gap) - Number(!b.gap));
 }
 
 /** After "Refresh market values" had nothing to ask: why. */

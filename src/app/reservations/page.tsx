@@ -3,7 +3,7 @@ import { PullList } from "@/app/my-shows/[slug]/boxes/PullList";
 import { AutoRefresh } from "@/app/inbox/_components/AutoRefresh";
 import { Button, EmptyState, PageHeader, Tabs } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { dealCards, lotOfHolds, listForRequester, listForVendor, marketValues, myBoxes, pullAt, tradesWaitingCount, type DealCard, type BoxPull, type MarketValues, type ReservationView } from "@/lib/data";
+import { dealCards, lotOfHolds, listForRequester, listForVendor, marketValues, myBoxes, pullAt, shopMarksOf, tradesWaitingCount, type DealCard, type BoxPull, type MarketValues, type ReservationView } from "@/lib/data";
 import { HoldsSeen } from "@/components/pocket/Seen";
 import type { PocketMine } from "@/lib/pocket/format";
 import { offlineEnabled } from "@/lib/pocket/worker";
@@ -42,6 +42,7 @@ export default async function ReservationsPage({ searchParams }: PageProps<"/res
   const lots = tab === "requests" ? held(allRequests) : myLots;
   const deals = tab === "mine" ? dealCards(user.id).filter((d) => d.kind === "reservation") : [];
   const values = marketValues(list.map((r) => r.card_id));
+  const marks = shopMarksOf(user.id, tab === "requests" ? list.map((r) => r.card_id) : []);
   // Only what has to be fetched: a card on hold is behind the table already.
   const boxes = tab === "requests" ? myBoxes(user.id) : null;
   const fetching = boxes?.boxes.length ? Map.groupBy(list.filter((r) => r.status === "pending" && !isGone(r)), (r) => r.show_id) : new Map<number, ReservationView[]>();
@@ -92,9 +93,9 @@ export default async function ReservationsPage({ searchParams }: PageProps<"/res
         {boxes && pulls.map(({ pull, show, slug }) => pull.items.length > 1 && (
           <PullList key={slug} pull={pull} plan={{ ...boxes, who: user.id }} slug={slug} title={pulls.length > 1 ? `${show}: ${pull.items.length} to pull in one pass` : undefined} />
         ))}
-        {open.length > 0 && <Group title="Open" places={places} list={open} all={list} side={side} values={values} deals={deals} />}
+        {open.length > 0 && <Group title="Open" places={places} marks={marks} list={open} all={list} side={side} values={values} deals={deals} />}
         {list.length > 0 && open.length === 0 && <p className="text-muted">Nothing open right now.</p>}
-        {closed.length > 0 && <Group title="Earlier" list={closed} all={list} side={side} values={values} deals={deals} />}
+        {closed.length > 0 && <Group title="Earlier" marks={marks} list={closed} all={list} side={side} values={values} deals={deals} />}
       </div>
       {offlineEnabled() && <HoldsSeen who={user.id} at={readAt} holds={kept} />}
       <AutoRefresh />
@@ -102,10 +103,10 @@ export default async function ReservationsPage({ searchParams }: PageProps<"/res
   );
 }
 
-function Group({ title, list, all, side, values, deals, places }: { places?: ReadonlyMap<number, BoxPull["items"][number]["place"]>; deals: DealCard[]; title: string; list: ReservationView[]; all: ReservationView[]; side: Side; values: MarketValues }) {
+function Group({ title, list, all, side, values, deals, places, marks }: { marks: ReturnType<typeof shopMarksOf>; places?: ReadonlyMap<number, BoxPull["items"][number]["place"]>; deals: DealCard[]; title: string; list: ReservationView[]; all: ReservationView[]; side: Side; values: MarketValues }) {
   const card = (r: ReservationView) => (
     <li key={r.id} className="grid min-w-0">
-      <ReservationCard reservation={r} place={r.status === "pending" ? places?.get(r.card_id) : undefined} value={values[r.card_id]} side={side} heldFor={side === "vendor" ? otherHolder(all, r) : undefined} deals={deals.filter((d) => d.ref === r.id)} />
+      <ReservationCard reservation={r} sku={marks.get(r.card_id)?.sku} place={r.status === "pending" ? places?.get(r.card_id) : undefined} value={values[r.card_id]} side={side} heldFor={side === "vendor" ? otherHolder(all, r) : undefined} deals={deals.filter((d) => d.ref === r.id)} />
     </li>
   );
   // One person who asks for many cards is one block, where the newest of them would stand.

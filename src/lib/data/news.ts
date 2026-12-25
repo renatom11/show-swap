@@ -8,11 +8,11 @@ import { getDb } from "@/lib/db";
 import { showPhase, showToday } from "@/lib/format";
 import { unreadCount } from "./messages";
 import { unreadNotificationCount } from "./notifications";
-import { getShow } from "./shows";
+import { getShow, getShowOnly } from "./shows";
 import { closedTo } from "./standing";
 
-/** A hold of theirs, as its alert tells it (./hold-news.ts). `at`: the page of its show. */
-export interface HoldLine { id: number; key: string; text: string; href: string; at: string }
+/** A hold of theirs, as its alert tells it (./hold-news.ts). */
+export interface HoldLine { id: number; key: string; text: string; href: string }
 export interface News {
   v: string;
   alerts: number;
@@ -49,15 +49,19 @@ export function stirLinks(): void {
   for (const s of memory.people.values()) delete s.own;
 }
 
+/** An unread alert about a hold they asked for waits until they press OK or open the card: to have had it on the screen is not enough. Not once the show is over. */
+export function holdWaits(n: { href: string; dedupe_key: string | null }, now: number = Date.now()): boolean {
+  if (!n.dedupe_key?.startsWith("hold")) return false;
+  const id = Number(/:show:(\d+):/.exec(n.dedupe_key)?.[1] ?? 0), show = id ? getShow(id) : getShowOnly(/^\/shows\/([^/?#]+)/.exec(n.href)?.[1] ?? "");
+  return show !== null && showPhase(show, new Date(now)) !== "past";
+}
+
 function own(userId: number, s: Seen, alerts: number, now: number): { holds: HoldLine[]; waits: boolean } {
   const db = getDb();
   if (s.own && s.own.n === s.n && s.own.db === db && now - s.own.at < HOUR_MS) return s.own;
-  const rows = !alerts ? [] : db.prepare("SELECT id, text, href, created_at, dedupe_key AS topic FROM notifications WHERE user_id = ? AND read_at IS NULL AND substr(dedupe_key, 1, 4) = 'hold' ORDER BY id DESC LIMIT ?")
-    .all(userId, MOST) as { id: number; text: string; href: string; created_at: string; topic: string }[];
-  const holds = rows.flatMap((r): HoldLine[] => {
-    const id = Number(/:show:(\d+):/.exec(r.topic)?.[1] ?? 0), show = id ? getShow(id) : null, slug = show?.slug ?? /^\/shows\/([^/?#]+)/.exec(r.href)?.[1];
-    return show && showPhase(show, new Date(now)) === "past" ? [] : [{ id: r.id, key: `${r.id}@${r.created_at}`, text: r.text, href: r.href, at: slug ? `/shows/${slug}` : "" }];
-  });
+  const rows = !alerts ? [] : db.prepare("SELECT id, text, href, created_at, dedupe_key FROM notifications WHERE user_id = ? AND read_at IS NULL AND substr(dedupe_key, 1, 4) = 'hold' ORDER BY id DESC LIMIT ?")
+    .all(userId, MOST) as { id: number; text: string; href: string; created_at: string; dedupe_key: string }[];
+  const holds = rows.filter((r) => holdWaits(r, now)).map((r): HoldLine => ({ id: r.id, key: `${r.id}@${r.created_at}`, text: r.text, href: r.href }));
   const day = (ms: number) => showToday(null, new Date(now + ms));
   const { waits } = db.prepare(
     `SELECT EXISTS (SELECT 1 FROM reservations r JOIN show_cards sc ON sc.id = r.show_card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id JOIN shows s ON s.id = sv.show_id

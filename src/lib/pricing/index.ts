@@ -49,6 +49,19 @@ function lookupKey(c: PriceableCard): string {
 
 const relevantProviders = (card: PriceableCard) => ORDER.map((s) => PROVIDERS[s]).filter((p) => p.relevant(card));
 
+/** For cards without a value. "none": every source that can be asked was, and has no price. "waiting": one did not answer, or was not asked yet. "nobody": there is no source for it. */
+export type Looked = "none" | "waiting" | "nobody";
+export function looked(cardIds: readonly number[]): Record<number, Looked> {
+  if (!cardIds.length) return {};
+  const checks = getDb().prepare("SELECT card_id, source, lookup_key FROM card_price_checks WHERE card_id IN (SELECT value FROM json_each(?)) AND outcome <> 'error'")
+    .all(JSON.stringify(cardIds)) as { card_id: number; source: string; lookup_key: string }[];
+  const answered = new Set(checks.map((k) => `${k.card_id} ${k.source} ${k.lookup_key}`));
+  return Object.fromEntries(readCards(cardIds).map((c) => {
+    const ask = relevantProviders(c).filter((p) => p.enabled());
+    return [c.id, !ask.length ? "nobody" : ask.every((p) => answered.has(`${c.id} ${p.source} ${lookupKey(c)}`)) ? "none" : "waiting"];
+  }));
+}
+
 /** `priced`: the ones known to have a quote. Of the others only those that came with a value from a platform are read. */
 function readCards(ids: readonly number[], priced?: readonly number[]): CardRow[] {
   const only = priced ? `AND (id IN (SELECT value FROM json_each(?)) OR (market_cents > 0 AND (source IN (${IMPORTED}) OR copy_of IS NOT NULL)))` : "";

@@ -35,6 +35,7 @@ import { getShow } from "./shows";
 import { assertActive } from "./standing";
 import { getTrade, type TradeView } from "./trades";
 import { chunks, cleanIds, nowIso, placeholders, tx } from "./util";
+import { once } from "./once";
 import { digWords, type WalkDig } from "@/lib/dig/boxes";
 import { MINUTES_PER_TALK } from "@/lib/route/loop";
 import { getRegistration } from "./vendors";
@@ -1289,4 +1290,11 @@ export function dismissGone(userId: number, showId: number, showCardIds: readonl
   for (const ids of chunks(cleanIds(showCardIds))) {
     getDb().prepare(`DELETE FROM walk_seen WHERE user_id = ? AND show_id = ? AND show_card_id IN (${placeholders(ids.length)})`).run(userId, showId, ...ids);
   }
+}
+
+/** A tick from the saved copy, or from the live page as the signal went: then the id is that of the first try. `ageMs`: how long ago, on that phone. */
+const LATE_MS = 12 * 3600_000; // no older one is kept there (src/components/walk/ticks.ts)
+export function lateTick(userId: number, showId: number, t: { stop: number; say: string; tap: string; ageMs: number }): void {
+  const act = { done: finishStop, skip: skipStop, reopen: reopenStop }[t.say];
+  if (act) once(userId, t.tap, () => { act(userId, showId, t.stop, new Date(Date.now() - Math.min(Math.max(t.ageMs || 0, 0), LATE_MS))); });
 }
