@@ -27,10 +27,10 @@ export const STILL_FREE_MIN = 4;
 export const FEWEST_SAID = 3;
 /** The table has called somebody this lately: then it uses numbers, and the button stands in sight. */
 export const IN_USE_MIN = 30;
-/** Undo for "No numbers today". */
+/** Undo for "No numbers today", and for a number that was given up. */
 export const UNDO_MIN = 5;
 
-export type Told = "coming" | "leave" | "done" | "again";
+export type Told = "coming" | "leave" | "done" | "again" | /** Undo of "leave", within UNDO_MIN. */ "back";
 
 /** One number, for the phone of whoever has it. */
 export interface MyNumber {

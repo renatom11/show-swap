@@ -24,7 +24,7 @@ export async function holdCopyAction(showCardId: number, _prev: FormState, _form
     return { error: failure(e).message };
   }
   revalidatePath("/", "layout");
-  return {};
+  return { said: "Hold asked, not answered yet." };
 }
 
 /** Puts the copy on their walk, as the next stop, and opens the walk. */

@@ -62,9 +62,11 @@ export function CardActions({ entry, show, user, askedAbove = false, back, threa
     const waiting = mine.status === "pending" && !isGone(mine);
     return (
       <Panel as="section" title={waiting ? "You asked for a hold" : "Your hold"}>
-        <Notice tone={isGone(mine) ? "error" : mine.status === "confirmed" ? "success" : "info"}>
+        <div id="my-hold"><Notice tone={isGone(mine) ? "error" : mine.status === "confirmed" ? "success" : "info"}>
+          {/* Whoever sent it by accident has the way back right here. */}
+          {waiting && <div className="mb-1 flex flex-wrap items-center justify-between gap-x-4"><p>Hold asked, not answered yet.</p><ReservationActions reservationId={mine.id} ops={[{ op: "cancel", label: "Cancel", variant: "ghost" }]} /></div>}
           {waiting ? <><b>Not kept for you yet.</b> The answer shows here.{live && back && entry.location !== "off_site" && (back === NOT_TODAY ? " They are not at the table today." : ` They are back at the table about ${back}.`)} {noAnswer(entry)}</> : <>{state.label}. {state.detail}</>}
-        </Notice>
+        </Notice></div>
         {waiting && live && <Ring who={user!.id} why="hold" className="mt-3" />}
         {say && <p className="mt-1"><SayLink /></p>}
         {(mine.eta || mine.note) && (
@@ -83,7 +85,7 @@ export function CardActions({ entry, show, user, askedAbove = false, back, threa
         )}
         <div className="mt-3 space-y-3">
           {message}
-          <ReservationActions reservationId={mine.id} ops={[{ op: "cancel", label: waiting ? "Cancel request" : "Cancel hold", variant: "ghost" }]} />
+          {!waiting && <ReservationActions reservationId={mine.id} ops={[{ op: "cancel", label: "Cancel hold", variant: "ghost" }]} />}
         </div>
       </Panel>
     );
@@ -103,7 +105,7 @@ export function CardActions({ entry, show, user, askedAbove = false, back, threa
     return (
       <div className="space-y-3">
         {message}
-        {user && (
+        {user && entry.intent !== "pc" && (
           <details className="rounded-xl border border-line bg-surface px-4">
             <summary className="flex min-h-12 items-center font-bold">Ask for a hold as well</summary>
             <div className="pt-1 pb-4">
@@ -116,7 +118,8 @@ export function CardActions({ entry, show, user, askedAbove = false, back, threa
     );
   }
 
-  if (askedAbove) return message;
+  // There is nothing to keep a card for that nobody can have. "Go and see it" is further up.
+  if (askedAbove || entry.intent === "pc") return message;
 
   return (
     <Panel as="section" title={entry.status === "reserved" ? "Get in line for it" : "Ask them to hold it"}>

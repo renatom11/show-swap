@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "@/components/Link";
+import { SayAloud } from "@/components/aloud";
 import { AskBeacon } from "@/components/asks/AskBeacon";
 import { TellMe } from "@/components/asks/TellMe";
 import { CardTile } from "@/components/CardTile";
@@ -66,7 +67,8 @@ export default async function SearchPage({ searchParams }: Props) {
 
       {q && results.length > 0 && (
         <>
-          <p className="mt-5 font-bold tabular-nums" role="status">
+          <SayAloud at="found" text={`${plural(total, "card")} for “${about}” at ${plural(found.length, "show")}.`} />
+          <p id="found" className="mt-5 font-bold tabular-nums">
             {plural(total, "card")} for “{about}” at {plural(found.length, "show")}
           </p>
           {meant && <Instead q={typed} meant={meant.q} back={`${ROUTES.search}?q=${encodeURIComponent(typed)}&exact=1`} />}
@@ -117,14 +119,14 @@ export default async function SearchPage({ searchParams }: Props) {
       )}
 
       {q && results.length === 0 && (
-        <EmptyState className="mt-6" title={shows.length ? `No one has listed “${about}” at an upcoming show` : "No show is coming up on ShowSwap right now"} action={
+        <div id="found"><SayAloud at="found" text={`Nobody has listed “${about}” at an upcoming show.`} /><EmptyState className="mt-6" title={shows.length ? `No one has listed “${about}” at an upcoming show` : "No show is coming up on ShowSwap right now"} action={
             <>
               <TellMe q={q} user={user} showId={null} here={`${ROUTES.search}?q=${encodeURIComponent(q)}`} />
               {shows.length > 0 && <Button href={ROUTES.shows} variant="secondary">Browse shows</Button>}
             </>
           }>
           {meant && <>You typed “{typed}”. </>}{shows.length ? "Try fewer words, or just the name." : `So there is no table to look through yet. We can tell you when a vendor lists “${about}”.`}
-        </EmptyState>
+        </EmptyState></div>
       )}
       {seen && <SightingNote sighting={seen} wantId={want?.id ?? null} q={q} canAsk={Boolean(user)} className="mt-4 rounded-xl border border-line bg-surface p-4" />}
 

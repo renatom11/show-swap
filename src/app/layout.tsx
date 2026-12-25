@@ -3,6 +3,7 @@ import { Archivo } from "next/font/google";
 import { headers } from "next/headers";
 import Link from "@/components/Link";
 import { Suspense } from "react";
+import { Aloud } from "@/components/aloud";
 import { PocketGuard } from "@/components/pocket/PocketGuard";
 import { GoingBar } from "@/components/GoingBar";
 import { LineStrip } from "@/components/line/LineStrip";
@@ -59,6 +60,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
     <html lang="en" className={`${archivo.variable} antialiased`}>
       {/* The bottom padding clears the fixed mobile tab bar. */}
       <body className="flex min-h-dvh flex-col pb-[calc(var(--tabs-h)+env(safe-area-inset-bottom))] md:pb-0">
+        <Aloud />
         {!shell && <PocketGuard who={user?.id ?? null} on={offlineEnabled()} />}
         {!shell && <SiteHeader user={user ? { name: user.name } : null} unread={unread} requests={requests} alerts={alerts} signOutAction={signOutAction} />}
         {!shell && <Suspense><GoingBar /></Suspense>}

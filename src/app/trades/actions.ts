@@ -9,7 +9,8 @@ import {
   acceptTrade, cancelTrade, completeTrade, counterTrade, declineTrade, getTrade, offerCards, proposeTrade, withdrawTrade, type TradeView,
 } from "@/lib/data";
 
-export interface TradeActionState { error?: string }
+export interface TradeActionState { error?: string; said?: string }
+const SAID: Record<string, string> = { accept: "Trade agreed.", decline: "You said no to the trade.", withdraw: "You took the trade back.", cancel: "The trade is off.", complete: "Marked as traded." };
 
 const ANSWERS: Record<string, (userId: number, tradeId: number) => TradeView> = {
   accept: acceptTrade, decline: declineTrade, withdraw: withdrawTrade, cancel: cancelTrade, complete: completeTrade,
@@ -31,7 +32,7 @@ export async function answerTrade(_prev: TradeActionState, formData: FormData): 
   }
   // Also after a refusal: the page then shows what changed in the meantime. Holds show on the case and card pages too.
   revalidatePath("/", "layout");
-  return error ? { error } : {};
+  return error ? { error } : { said: SAID[op] };
 }
 
 /** Sends a new proposal, or a counter-offer when `counter` is set, and goes to the conversation. */

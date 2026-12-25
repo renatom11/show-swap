@@ -64,6 +64,9 @@ export function toIds(values: readonly unknown[], max = 2000): number[] {
 export interface FormState {
   error?: string;
   message?: string;
+  /** Only heard: what was done, where the page shows it by itself. And the id of what to go on from (src/components/aloud.tsx). */
+  said?: string;
+  at?: string;
   /** With an error: what was typed, so the form can put it back. */
   values?: Record<string, string>;
 }

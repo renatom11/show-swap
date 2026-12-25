@@ -1,5 +1,5 @@
 import { getDb, kept } from "@/lib/db";
-import type { Card, CardLocation, Reservation, ReservationStatus, ShowCardStatus } from "@/lib/types";
+import type { Card, CardLocation, Intent, Reservation, ReservationStatus, ShowCardStatus } from "@/lib/types";
 import { backAtTable } from "./away-end";
 import { HOLD_VIEW, holdsIn } from "./case-desk";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
@@ -67,17 +67,17 @@ function release(showCardId: number): void {
 /**
  * "Hold this, I'm coming to see it." Starts as pending until the vendor confirms.
  * You cannot hold your own card for yourself or one that is sold/traded. If you already have an open (pending or confirmed)
- * reservation on the card, that one is returned with its note and eta updated instead of creating a second.
+ * reservation on the card, that one is returned with its note and eta updated instead of creating a second. A card that is not for sale has no holds, unless both sides have `agreed` on it (a trade, a loop, a lot).
  */
-export function requestReservation(userId: number, showCardId: number, note = "", eta = ""): ReservationView {
+export function requestReservation(userId: number, showCardId: number, note = "", eta = "", agreed = false): ReservationView {
   assertActive(userId);
   const db = getDb();
   const sc = db
     .prepare(
-      `SELECT sc.status AS status, sv.user_id AS vendor_id, sv.show_id, sc.lent > 0 AND (SELECT owner_id FROM cards WHERE id = sc.card_id) = ? AS own FROM show_cards sc
+      `SELECT sc.status AS status, sv.user_id AS vendor_id, sv.show_id, (SELECT intent FROM cards WHERE id = sc.card_id) AS intent, sc.lent > 0 AND (SELECT owner_id FROM cards WHERE id = sc.card_id) = ? AS own FROM show_cards sc
        JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE sc.id = ? AND sv.removed_at = ''`,
     )
-    .get(userId, showCardId) as { status: ShowCardStatus; vendor_id: number; show_id: number; own: number } | undefined;
+    .get(userId, showCardId) as { status: ShowCardStatus; vendor_id: number; show_id: number; intent: Intent; own: number } | undefined;
   if (!sc) throw new NotFoundError("That card is not in a case");
   if (sc.vendor_id === userId || sc.own) throw new NotAllowedError("You cannot hold your own card for yourself");
   assertReach(userId, sc.vendor_id);
@@ -90,6 +90,8 @@ export function requestReservation(userId: number, showCardId: number, note = ""
     db.prepare("UPDATE reservations SET note = ?, eta = ?, updated_at = ? WHERE id = ?").run(note.trim(), eta.trim(), nowIso(), open.id);
     return load(open.id);
   }
+  // Nobody can have it, so there is nothing to keep. One from before the vendor took it off sale stands until somebody ends it.
+  if (!agreed && sc.intent === "pc") throw new ValidationError("That card is not for sale, so it can’t be held. You can still go and see it");
   const info = db
     .prepare("INSERT INTO reservations (show_card_id, requester_id, note, eta) VALUES (?, ?, ?, ?)")
     .run(showCardId, userId, (note ?? "").trim(), (eta ?? "").trim());

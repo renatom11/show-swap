@@ -771,7 +771,7 @@ export function acceptTrade(userId: number, tradeId: number): TradeView {
     for (const r of rows) {
       if (r.side !== "vendor") continue;
       const open = getMyOpenReservation(t.attendee_id, r.show_card_id!) ??
-        requestReservation(t.attendee_id, r.show_card_id!, `Agreed trade: ${names("attendee")} for ${names("vendor")}`);
+        requestReservation(t.attendee_id, r.show_card_id!, `Agreed trade: ${names("attendee")} for ${names("vendor")}`, "", true);
       const wasConfirmed = open.status === "confirmed";
       // The vendor agreed to this trade, either now or by sending it, so the hold is confirmed in their name.
       if (!wasConfirmed) confirmReservation(t.vendor_id, open.id);

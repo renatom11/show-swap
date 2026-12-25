@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useAloud } from "@/components/aloud";
 import { Button, Notice, SubmitButton, type ButtonVariant } from "@/components/ui";
 import { answerTrade, type TradeActionState } from "../actions";
 
@@ -19,7 +19,7 @@ export interface TradeActionsProps {
   blocked: boolean;
 }
 export function TradeActions({ tradeId, ops, counterHref, threadHref, otherName, blocked }: TradeActionsProps) {
-  const [state, action] = useActionState<TradeActionState, FormData>(answerTrade, {});
+  const [state, action] = useAloud<TradeActionState, FormData>(answerTrade, {});
   const [first, ...rest] = ops;
   const button = (o: TradeOp) => <SubmitButton key={o.op} name="op" value={o.op} variant={o.variant ?? "secondary"} className={o.variant === "ghost" ? "px-1!" : undefined}>{o.label}</SubmitButton>;
   return (

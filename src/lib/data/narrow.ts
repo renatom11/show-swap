@@ -9,11 +9,13 @@ export interface Narrowed {
   filters: ShowSearch;
   /** Cards that fit everything else, but nobody can say on which side of the limit they are. */
   noValue: number; noYear: number;
+  /** On hold for somebody, where the wish is to buy: listed last, and counted by themselves. */
+  held: number;
 }
 /** `filters` with these wishes as well: hand the result to searchShowPage, countShowSearch or the map. The figures are the ones the pages print. */
 export function narrowSearch(showId: number, filters: ShowSearch, w: Wishes): Narrowed {
   let noValue = 0, noYear = 0;
-  if (!hasWish(w)) return { filters, noValue, noYear };
+  if (!hasWish(w)) return { filters, noValue, noYear, held: 0 };
   let fit = listedFor(showId, filters).filter((l) =>
     (!w.graded || l.grader !== "") &&
     (!w.buy || (isAtTable(l) && (l.intent === "for_sale" || l.intent === "sale_or_trade"))) &&
@@ -33,5 +35,6 @@ export function narrowSearch(showId: number, filters: ShowSearch, w: Wishes): Na
       return v.cents >= low && v.cents <= high;
     });
   }
-  return { filters: { ...filters, among: new Set(fit.map((l) => l.id)) }, noValue, noYear };
+  const held = w.buy ? fit.filter((l) => l.status === "reserved").map((l) => l.id) : [];
+  return { filters: { ...filters, among: new Set(fit.map((l) => l.id)), ...(held.length && { held: new Set(held) }) }, noValue, noYear, held: held.length };
 }

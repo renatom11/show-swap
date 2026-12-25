@@ -28,7 +28,7 @@ export function PlaceAnswer({ place: p, map, slug, away, kids, saved, className 
   const has = p.mark && map?.landmarks.some((m) => m.kind === p.mark), glad = p.kids ? kids() : [];
   const walk = (to: string) => <Link href={wayHref(slug, to)} className={LINK}>{HOW_TO_WALK}</Link>;
   return (
-    <section aria-label="In the hall" className={cx("max-w-2xl divide-y divide-line rounded-xl border-2 border-line-strong bg-surface px-4 py-1", className)} data-place>
+    <section id="in-the-hall" aria-label="In the hall" className={cx("max-w-2xl divide-y divide-line rounded-xl border-2 border-line-strong bg-surface px-4 py-1", className)} data-place>
       {p.mark && (
         <div className="flex flex-wrap items-center gap-x-4 py-1">
           <p className="min-w-0"><b className="text-lg">{p.exit ? "Exit" : LANDMARK_LABEL[p.mark]}</b>{p.exit && has && " The map only shows the entrance."}{!has && ` ${map ? "Not on this show’s map" : "This show has no floor map here"}. Ask at the entrance.`}</p>
@@ -62,3 +62,7 @@ export function PlaceAnswer({ place: p, map, slug, away, kids, saved, className 
     </section>
   );
 }
+
+/** The same in one sentence, for whoever hears the page. */
+export const placeSays = (p: Place): string =>
+  p.vendors.length ? p.vendors.map((v) => `${v.name}, booth ${p.booth || v.booth || "to be announced"}`).join("; ") : p.booth ? `Booth ${p.booth}` : p.mark ? (p.exit ? "Exit" : LANDMARK_LABEL[p.mark]) : p.kids ? "Tables glad to see kids" : "Lost something, or a problem?";

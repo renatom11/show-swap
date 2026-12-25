@@ -5,7 +5,7 @@ import { errorMessage, formText, parseId } from "@/app/reservations/_lib/forms";
 import { requireUser } from "@/lib/auth";
 import { getCaseEntry, getShow, requestBring, withdrawBring } from "@/lib/data";
 
-export interface BringState { error?: string; saved?: number }
+export interface BringState { error?: string; saved?: number; said?: string; at?: string }
 
 /** "Bring it, I'll come see it", or a new day and time for one you already asked for. */
 export async function bringAction(prev: BringState, form: FormData): Promise<BringState> {
@@ -21,5 +21,5 @@ export async function bringAction(prev: BringState, form: FormData): Promise<Bri
     return { error: errorMessage(err) };
   }
   revalidatePath("/", "layout");
-  return { saved: (prev.saved ?? 0) + 1 };
+  return { saved: (prev.saved ?? 0) + 1, said: form.get("op") === "withdraw" ? "Taken back. They don’t bring it for you." : "Asked. You hear what they decide.", at: "bring" };
 }

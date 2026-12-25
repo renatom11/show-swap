@@ -76,7 +76,7 @@ export async function POST(request: Request): Promise<Response> {
       const id = count(b.line), show = showOf(request);
       if (b.say === "take") takeNumber(user.id, id);
       else if (b.say === "card") sayLineCard(user.id, id, count(b.card));
-      else if (["coming", "leave", "done", "again"].includes(String(b.say))) answerLine(user.id, id, b.say as Told);
+      else if (["coming", "leave", "done", "again", "back"].includes(String(b.say))) answerLine(user.id, id, b.say as Told);
       return answer({ ok: true, ...(show && myLine(user.id, show)) });
     }
     // The vendor's side of it. A helper's comes in as `help`, below.

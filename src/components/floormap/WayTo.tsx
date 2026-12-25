@@ -5,6 +5,7 @@ import { describeBooth, type FloorMap } from "@/lib/floormap";
 import { wayTo } from "@/lib/route/say";
 import { kindOf, spotName, spotOf } from "@/lib/route/spot";
 import { readSpot, spotParam } from "@/lib/search/place";
+import { SayAloud } from "@/components/aloud";
 import Link from "@/components/Link";
 import { LINK, PlaceLinks } from "./PlaceLinks";
 
@@ -18,7 +19,8 @@ export function WayTo({ map, slug, to, asked, who, form }: { map: FloorMap; slug
     <>
       <h1 className="type-display text-heading wrap-anywhere">To {place ? name : `booth ${to}`}</h1>
       {who && <p className="mt-1 text-lg leading-snug wrap-anywhere">{who}</p>}
-      <div role="status" className="mt-4 text-lg leading-snug" data-way>
+      {asked && <SayAloud at="way-answer" text={`${read ? `You are at ${spotName(read)}.` : `There is no booth “${asked}” on the map.${at ? " This is the way from the entrance:" : ""}`} ${there ? place ? "This is the place." : "This is the table." : way?.steps[0] ?? ""}`.trim()} />}
+      <div id="way-answer" className="mt-4 text-lg leading-snug" data-way>
         {read && <p className="font-bold">You are at {spotName(read)}.</p>}
         {asked && !read && <p className="font-bold text-danger-text wrap-anywhere">There is no booth “{asked}” on the map.{at && " This is the way from the entrance:"}</p>}
         {there ? <p>{place ? "This is the place." : "This is the table."}</p>

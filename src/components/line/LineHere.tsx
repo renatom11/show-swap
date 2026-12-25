@@ -1,11 +1,13 @@
 "use client";
 // "Take a number" on the page of a table and at a stop of the walk, and the number once somebody has one. Their call is on every page (./LineBar).
 import { useEffect, useState } from "react";
+import { cx } from "@/components/cx";
 import Link from "@/components/Link";
 import { Button } from "@/components/ui/Button";
 import { NO_HOLD, numberSays, type LineHere as Here, type MyNumber } from "@/lib/line/words";
 import { Ring } from "../ring/Ask";
-import { ask, show, tell, useLine } from "./kept";
+import { aloud } from "../aloud";
+import { ask, mineAt, show, tell, useLine } from "./kept";
 
 export interface LineHereProps {
   who: number | null; slug: string; table: number; vendor: string; here: Here;
@@ -24,17 +26,30 @@ export function LineHere({ who, slug, table, vendor, here, cards, signIn, walk }
   const told = here.mine && `${here.mine.id}.${here.mine.state}.${here.mine.before}`, same = kept && `${kept.id}.${kept.state}.${kept.before}` === told;
   useEffect(() => { if (who && told && !same) void ask(who, slug); /* once for each answer of the server */ }, [who, slug, told]); // eslint-disable-line react-hooks/exhaustive-deps
   const mine = kept ?? (had ? undefined : here.mine ?? undefined);
-  const send = async (id: number, say: "take" | "leave" | "card", card = 0) => { setBusy(true); const w = await tell(who!, slug, id, say, card); setWrong(w); setBusy(false); if (!w) setHad(true); };
+  const send = async (id: number, say: "take" | "leave" | "card" | "back", card = 0) => {
+    setBusy(true);
+    const w = await tell(who!, slug, id, say, card), now = mineAt(table);
+    setWrong(w);
+    setBusy(false);
+    if (w) return aloud("");
+    setHad(true);
+    if (say === "leave") aloud(`You gave number ${mine?.number ?? ""} up. You can undo that.`, "number-given");
+    else if (say === "card") aloud(card ? "They see what you come for." : "They don’t see what you come for.");
+    else if (now) aloud(`You have number ${now.number}${say === "back" ? " again" : ""}. ${numberSays(now).how}.`, "number");
+  };
   const trouble = wrong && <p role="alert" className="mt-2 leading-snug font-bold text-danger-text wrap-anywhere">{wrong}</p>;
 
   if (mine?.state === "waiting") return <Waiting who={who} n={mine} walk={walk} cards={cards} busy={busy} send={send} trouble={trouble} />;
   if (mine?.state === "called") return <p id="number" className="mb-4 flex flex-wrap items-center gap-x-4 text-lg"><span className="wrap-anywhere"><b>{numberSays(mine).how}.</b> {numberSays(mine).now}</span> <button type="button" className={PLAIN} onClick={() => show(mine.id)}>Show it</button></p>;
-  if (!here.can) return here.ended ? <p className={walk ? "mt-2 leading-snug" : "flex min-h-11 items-center leading-snug"} data-no-numbers>No numbers here now. Walk up and ask.</p> : null;
+  const gave = s.gave && s.gave.slug === slug && s.gave.table === table && !s.gave.strip ? s.gave : null;
+  const undo = gave && <p id="number-given" className={cx("flex flex-wrap items-center gap-x-4", walk && "mt-2")} data-line-given><span>You gave number {gave.number} up.</span><button type="button" disabled={busy} onClick={() => send(gave.id, "back")} className={PLAIN}>Undo</button></p>;
+  if (!here.can) return undo || here.ended ? <>{undo}{here.ended && <p className={walk ? "mt-2 leading-snug" : "flex min-h-11 items-center leading-snug"} data-no-numbers>No numbers here now. Walk up and ask.</p>}</> : null;
   const take = who ? <Button variant="secondary" disabled={busy} onClick={() => send(table, "take")}>{busy ? "One moment…" : "Take a number"}</Button> : <Button variant="secondary" href={signIn}>Sign in to take a number</Button>;
   // One line: that a table is busy is only ever said by what the table does.
   if (!here.used) {
     return (
       <div className={walk ? "mt-2" : "min-w-0"} data-line-here>
+        {undo}
         {who ? <button type="button" disabled={busy} onClick={() => send(table, "take")} className={PLAIN}>{busy ? "One moment…" : walk ? "Too busy here? Take a number" : BUSY}</button> : !walk && <Link href={signIn} className={`${PLAIN} inline-flex items-center`}>{BUSY}</Link>}
         {trouble}
       </div>
@@ -42,6 +57,7 @@ export function LineHere({ who, slug, table, vendor, here, cards, signIn, walk }
   }
   return (
     <section aria-label="Take a number" className={walk ? "mt-4 border-t border-line pt-4" : "mb-6 max-w-3xl rounded-xl border border-line bg-surface px-4 py-3"} data-line-here>
+      {undo}
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <p className="min-w-0 flex-1 basis-48 leading-snug wrap-anywhere"><b>{here.word ? `${here.word}.` : "They call numbers here."}</b> Look around, and ShowSwap shows when it is your turn.</p>
         {take}

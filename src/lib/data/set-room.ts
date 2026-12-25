@@ -8,6 +8,7 @@ import type { Clock } from "@/lib/format";
 import type { CardLocation, CaseEntry, Show } from "@/lib/types";
 import { NotAllowedError } from "./errors";
 import { getCaseEntries, marketValues, type MarketValue } from "./market";
+import { noteSaid } from "./note";
 import { builtSetsOf, myBuiltSets, ownedInSets, type BuiltSet, type SetChase, type SlotCard } from "./sets";
 import { FEWEST_PEOPLE, counted } from "./small-groups";
 import { getShowStats, listShows } from "./shows";
@@ -178,7 +179,7 @@ export function holeNotes(userId: number, showId: number): Map<number, string> {
 export function holesAt(userId: number, showId: number): { notes: Map<number, string>; here: number } {
   const found = hits(userId, [showId], myBuiltSets(userId));
   return {
-    notes: new Map(found.map(({ hit, set }) => [hit.show_card_id, `Fills ${slotLabel(hit.slot)} in your ${set.name}.`])),
+    notes: new Map(found.map(({ hit, set }) => [hit.show_card_id, `Fills ${slotLabel(hit.slot)} in your ${set.name}.${set.note ? ` ${noteSaid(set.note)}` : ""}`])),
     here: countHoles(found),
   };
 }

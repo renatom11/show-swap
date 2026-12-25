@@ -123,8 +123,9 @@ export function searchShowPage(
   const all = searchShowIds(showId, filters);
   const values = !loadValues && all.length > MANY ? valuesAt(showId) : (loadValues ?? marketValues)(all.map((r) => r.card_id));
   const offset = clampOffset(filters.offset);
-  // An empty table comes last in this order too.
-  const cut = all.length - countAbsent(showId, filters), sorted = (part: typeof all) => sortByValue(part, (r) => r.card_id, values, sort);
+  // An empty table comes last in this order too, and before it what is on hold for somebody.
+  const cut = all.length - countAbsent(showId, filters), held = filters.held;
+  const sorted = (part: typeof all) => { const by = sortByValue(part, (r) => r.card_id, values, sort); return held ? [...by.filter((r) => !held.has(r.show_card_id)), ...by.filter((r) => held.has(r.show_card_id))] : by; };
   const page = [...sorted(all.slice(0, cut)), ...sorted(all.slice(cut))].slice(offset, offset + clampLimit(filters.limit, 60));
   const entries = getCaseEntries(page.map((r) => r.show_card_id));
   return { entries, values: Object.fromEntries(entries.map((e) => [e.id, values[e.id] ?? null])), total: all.length };

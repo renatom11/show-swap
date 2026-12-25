@@ -273,6 +273,8 @@ export interface ShowSearch {
   among?: ReadonlySet<number>;
   /** Tables nobody is at today, by registration (absentAt in ./away). Nothing is left out: their cards come last, and are none to walk to. */
   absent?: ReadonlySet<number>;
+  /** Of these the ones on hold, which come after the others in every order. */
+  held?: ReadonlySet<number>;
   limit?: number;  // default 60, max 500
   offset?: number;
 }

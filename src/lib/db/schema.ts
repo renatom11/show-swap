@@ -253,6 +253,7 @@ CREATE TABLE IF NOT EXISTS wants (
   min_grade  REAL,                              -- lowest grade that counts; NULL = no minimum. Only with form 'graded'
   show_id    INTEGER REFERENCES shows(id) ON DELETE CASCADE,  -- NULL = any show
   paused     INTEGER NOT NULL DEFAULT 0,        -- 1 = kept on the list, but no alerts and not counted for vendors
+  note       TEXT NOT NULL DEFAULT '',          -- "For Tom": for its owner alone, no vendor and no friend sees it
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
@@ -563,6 +564,7 @@ CREATE TABLE IF NOT EXISTS set_chases (
   printing   TEXT NOT NULL DEFAULT 'any' CHECK (printing IN ('any','first','unlimited','reverse')),
   secrets    INTEGER NOT NULL DEFAULT 0,     -- 1: cards numbered above the count are part of it too
   status     TEXT NOT NULL DEFAULT 'on' CHECK (status IN ('on','off')),
+  note       TEXT NOT NULL DEFAULT '',       -- like wants.note
   created_at TEXT NOT NULL,
   UNIQUE (user_id, set_key)
 );

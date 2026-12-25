@@ -275,7 +275,7 @@ function newDay(table: number, day: string): LineRow {
   return fresh(table, day, old);
 }
 
-/** On my way, go ahead without me, I have been there, let me back in. Each of them twice is the same as once. */
+/** On my way, go ahead without me, I have been there, let me back in, I did not mean to give it up. Each of them twice is the same as once. */
 export function answerLine(userId: number, placeId: number, say: Told, at: Clock = new Date()): void {
   assertActive(userId);
   tx(() => {
@@ -304,6 +304,18 @@ export function answerLine(userId: number, placeId: number, say: Told, at: Clock
       const pos = !line.length ? p.pos : i === line.length ? line[i - 1].pos + 0.5 : (line[i - 1].pos + line[i].pos) / 2;
       run("UPDATE line_places SET state = 'waiting', again = 1, coming = 0, called_at = '', keep_until = '', ended_at = '', pos = ? WHERE id = ?", pos, p.id);
       save({ ...row, since: row.waiting && row.since ? row.since : iso(now), missed: "" }, show, at);
+    } else if (say === "back") {
+      if (open) return;
+      // Given up when it was called, somebody else may have been called for it: they are next, and that once.
+      const called = p.called_at !== "";
+      if (p.state !== "left" || called && p.again || now - Date.parse(p.ended_at) > UNDO_MIN * MIN) throw new ValidationError("That number can’t be had back any more. Take a new one");
+      const why = whyNot({ ...t, row: { ...row, waiting: 0 } }, at, () => false);
+      if (why) throw new ValidationError(why);
+      if (closedTo(userId).has(t.reg.user_id)) throw new ValidationError(noNumbers(nameOf(t.reg.user_id)));
+      if (openHere(userId, p.show_vendor_id, p.day)) throw new ValidationError("You have a new number here already");
+      if (one<{ n: number }>("SELECT COUNT(*) AS n FROM line_places WHERE user_id = ? AND day = ? AND state IN ('waiting','called')", userId, p.day)!.n >= MAX_OPEN) throw new ValidationError(`You have ${MAX_OPEN} numbers already. Give one up to have this one back`);
+      run("UPDATE line_places SET state = 'waiting', again = ?, coming = 0, called_at = '', keep_until = '', ended_at = '' WHERE id = ?", called ? 1 : p.again, p.id);
+      save({ ...row, since: row.since || iso(now), missed: row.missed === `${p.number}:left` ? "" : row.missed }, show, at);
     } else {
       // Also for one that was passed over: they were there and nobody tapped anything.
       if (!open && !(say === "done" && p.state === "passed")) return;

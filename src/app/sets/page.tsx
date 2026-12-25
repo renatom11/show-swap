@@ -7,7 +7,7 @@ import { DigHereList } from "@/components/dig/DigTables";
 import { MissingList } from "@/components/dig/MissingList";
 import { Button, EmptyState, PageHeader, Panel, SubmitButton } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { digsFor, getMyBring, getRoom, listMySets, showsForSets, walkOverview, type BuiltSet, type FoundSet } from "@/lib/data";
+import { digsFor, getMyBring, getRoom, listMySets, noteSaid, showsForSets, walkOverview, type BuiltSet, type FoundSet } from "@/lib/data";
 import { one } from "../_lib/form";
 import { refreshPricesLater } from "../_lib/prices";
 import { refreshSetListsLater } from "../_lib/sets";
@@ -137,6 +137,7 @@ function SetPanel({ set, here, show }: { set: BuiltSet; here: ReadonlySet<string
           <p className="text-muted">
             {!set.slots ? "Which numbers are in it? Tell us once." : !set.missing.length ? "Complete." : `${set.missing.length} to go${here.size ? `, ${here.size} at the show` : ""}`}
           </p>
+          {set.note && <p className="wrap-anywhere">{noteSaid(set.note)}</p>}
         </div>
         <p className="type-number shrink-0 text-3xl leading-none">{set.have.size}{size > 0 && <span className="text-lg text-muted"> of {size}</span>}</p>
       </div>

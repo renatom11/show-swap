@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useLayoutEffect, useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { useAloud } from "@/components/aloud";
 import { Notice } from "@/components/ui";
 import type { FormState } from "../_lib/options";
 
@@ -33,7 +34,7 @@ function refill(form: HTMLFormElement, values: Record<string, string>) {
  * the action sends back are written into them again before the browser paints: nothing has to be typed twice.
  */
 export function ActionForm({ action, className, children }: ActionFormProps) {
-  const [state, formAction] = useActionState(action, {});
+  const [state, formAction] = useAloud(action, {});
   const ref = useRef<HTMLFormElement>(null);
   useLayoutEffect(() => {
     if (state.error && state.values && ref.current) refill(ref.current, state.values);
@@ -44,7 +45,7 @@ export function ActionForm({ action, className, children }: ActionFormProps) {
   return (
     <form ref={ref} action={formAction} className={className}>
       {state.error && <Notice tone="error" className="mb-3 [grid-column:1/-1]">{state.error}</Notice>}
-      {state.message && <Notice tone="success" className="mb-3 [grid-column:1/-1]">{state.message}</Notice>}
+      {state.message && <Notice tone="success" quiet className="mb-3 [grid-column:1/-1]">{state.message}</Notice>}
       {children}
     </form>
   );

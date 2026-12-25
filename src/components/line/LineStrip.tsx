@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { useEffect } from "react";
 import { ask, useLine } from "./kept";
 
+const Given = dynamic(() => import("@/components/line/LineBar").then((m) => m.Given), { ssr: false });
 const Bar = dynamic(() => import("@/components/line/LineBar").then((m) => m.LineBar), { ssr: false });
 export function LineStrip({ who }: { who: number }) {
   const s = useLine(who);
@@ -13,5 +14,5 @@ export function LineStrip({ who }: { who: number }) {
     navigator.serviceWorker?.addEventListener("message", hear);
     return () => navigator.serviceWorker?.removeEventListener("message", hear);
   }, [who]);
-  return s.kept ? <Bar kept={s.kept} lost={s.lost} shown={s.shown} /> : null;
+  return <>{s.gave?.strip && <Given gave={s.gave} />}{s.kept && <Bar kept={s.kept} lost={s.lost} shown={s.shown} />}</>;
 }

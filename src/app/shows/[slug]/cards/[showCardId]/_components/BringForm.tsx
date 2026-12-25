@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useAloud } from "@/components/aloud";
 import { Notice, Select, SubmitButton } from "@/components/ui";
 import { bringAction, type BringState } from "../bring-actions";
 
@@ -15,7 +15,7 @@ export interface BringFormProps {
 }
 /** One tap is enough: the day and time are there for people who know them. */
 export function BringForm({ showCardId, days, current, submitLabel }: BringFormProps) {
-  const [state, action] = useActionState<BringState, FormData>(bringAction, {});
+  const [state, action] = useAloud<BringState, FormData>(bringAction, {});
   return (
     <form action={action} className="space-y-3">
       <input type="hidden" name="showCardId" value={showCardId} />
@@ -45,7 +45,7 @@ export function BringForm({ showCardId, days, current, submitLabel }: BringFormP
   );
 }
 export function BringWithdraw({ showCardId, label }: { showCardId: number; label: string }) {
-  const [state, action] = useActionState<BringState, FormData>(bringAction, {});
+  const [state, action] = useAloud<BringState, FormData>(bringAction, {});
   return (
     <form action={action}>
       <input type="hidden" name="showCardId" value={showCardId} />

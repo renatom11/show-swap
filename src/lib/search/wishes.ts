@@ -28,6 +28,16 @@ export function readWishes(get: (name: string) => string): Wishes {
   return w;
 }
 export const WISH_PARAMS = ["min", "max", "from", "to", "graded", "buy"] as const;
+/** A filter's address together with what was typed and ticked beside it and not sent yet. */
+export function withTyped(href: string, typed: FormData): string {
+  const to = new URL(href), was = to.search;
+  for (const name of WISH_PARAMS) {
+    const v = String(typed.get(name) ?? "").trim();
+    if (v) to.searchParams.set(name, v);
+    else to.searchParams.delete(name);
+  }
+  return to.search === was ? href : to.href;
+}
 export const wishParams = (w: Wishes): Record<(typeof WISH_PARAMS)[number], string> => ({
   min: w.min?.toString() ?? "", max: w.max?.toString() ?? "", from: w.from?.toString() ?? "", to: w.to?.toString() ?? "", graded: w.graded ? "1" : "", buy: w.buy ? "1" : "",
 });

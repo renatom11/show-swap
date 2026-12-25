@@ -10,7 +10,13 @@ import { errorMessage, parseId } from "./_lib/forms";
 
 export interface ActionState {
   error?: string;
+  said?: string;
+  at?: string;
 }
+/** What was done, for whoever only hears it. */
+const SAID: Record<string, string> = {
+  confirm: "Held for them. They hear it now.", decline: "You said no. They hear it now.", cancel: "Hold taken back.", sold: "Marked sold.", traded: "Marked traded.", available: "Back on sale.",
+};
 
 /** One form, several buttons: `op` says which was pressed. The data layer checks who may do what. */
 export async function updateReservation(_prev: ActionState, formData: FormData): Promise<ActionState> {
@@ -35,7 +41,7 @@ export async function updateReservation(_prev: ActionState, formData: FormData):
   }
   // The card's status shows on the case, search, card and dashboard pages too.
   revalidatePath("/", "layout");
-  return {};
+  return { said: SAID[String(formData.get("op"))], at: "hold" };
 }
 
 /** Opens the conversation between the two people in a reservation, about that card. */

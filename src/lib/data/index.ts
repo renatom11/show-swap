@@ -19,6 +19,7 @@ export * from "./reservations";
 export * from "./messages";
 export * from "./trades";
 export * from "./notifications";
+export * from "./note";
 export * from "./wants";
 export * from "./walk";
 export * from "./crowd";

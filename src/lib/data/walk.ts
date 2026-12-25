@@ -28,6 +28,7 @@ import { lotTags, type LotTag } from "./lot-guard";
 import { lotOutcome, lotStops, type LotStop } from "./lots";
 import { getShowMap } from "./maps";
 import { getCaseEntries } from "./market";
+import { noteSaid } from "./note";
 import { holesAt } from "./set-room";
 import { getShow } from "./shows";
 import { assertActive } from "./standing";
@@ -187,6 +188,8 @@ interface Reason {
   only?: boolean;
   friends?: ForFriends;
   carried?: Carried[];
+  /** What they wrote beside the want it is for. */
+  note?: string;
 }
 
 const isGone = (s: ShowCardStatus) => s === "sold" || s === "traded";
@@ -216,16 +219,16 @@ function marksFor(userId: number, showId: number): Map<number, CardMark> {
   return new Map(rows.map((r) => [r.show_card_id, r]));
 }
 
-/** What the person's active wants match at this show: show card id -> the want's words. Newest want wins. */
-function wantHits(userId: number, showId: number, finder: () => ReturnType<typeof caseMatcher<Listed>>): Map<number, string> {
+/** What the person's active wants match at this show: show card id -> the want. Newest want wins. */
+function wantHits(userId: number, showId: number, finder: () => ReturnType<typeof caseMatcher<Listed>>): Map<number, Want> {
   const db = getDb();
   const wants = db
     .prepare("SELECT * FROM wants WHERE user_id = ? AND paused = 0 AND (show_id IS NULL OR show_id = ?) ORDER BY id")
     .all(userId, showId) as Want[];
-  const out = new Map<number, string>();
+  const out = new Map<number, Want>();
   if (!wants.length) return out;
   const find = finder();
-  for (const w of wants) for (const c of find(w)) out.set(c.id, w.query);
+  for (const w of wants) for (const c of find(w)) out.set(c.id, w);
   return out;
 }
 
@@ -277,8 +280,8 @@ function collect(userId: number, show: Show, day: string, at: Clock, lastCall?: 
     if (!have || RANK[r.reason] < RANK[have.reason]) found.set(id, { ...nothing, ...r });
   };
   const alike = new Map<string, number>();
-  for (const query of wants.values()) alike.set(query, (alike.get(query) ?? 0) + 1);
-  for (const [id, query] of wants) add(id, { reason: "want", pulls: true, query, only: alike.get(query) === 1 });
+  for (const { query } of wants.values()) alike.set(query, (alike.get(query) ?? 0) + 1);
+  for (const [id, { query }] of wants) add(id, { reason: "want", pulls: true, query, only: alike.get(query) === 1 });
   const saved = [...marks.values()].filter((m) => m.saved_at);
   // A card added from "Finish my set" says which hole it is for.
   const holes = saved.length ? read.once("holes", () => holesAt(userId, show.id)) : null;
@@ -318,7 +321,7 @@ function collect(userId: number, show: Show, day: string, at: Clock, lastCall?: 
   const entries = read.once("entries", () => new Map<number, CaseEntry>());
   for (const e of getCaseEntries([...found.keys()].filter((id) => !entries.has(id)))) entries.set(e.show_card_id, e);
   for (const entry of [...found.keys()].flatMap((id) => entries.get(id) ?? [])) {
-    const r: Reason = { ...found.get(entry.show_card_id)!, entry };
+    const r: Reason = { ...found.get(entry.show_card_id)!, entry, note: wants.get(entry.show_card_id)?.note };
     if (entry.vendor_id === userId || isGone(entry.status) && r.reason !== "trade") continue;
     const href = `/shows/${show.slug}/cards/${entry.show_card_id}`;
     if (entry.location === "off_site" && !r.loop && !r.lot) {
@@ -425,6 +428,10 @@ function facts(rs: readonly Reason[], day: string): Pick<WalkItem, "window" | "t
 }
 
 function toItem(r: Reason, show: Show, day: string, lots: ReadonlyMap<number, LotTag>): WalkItem {
+  const item = itemOf(r, show, day, lots);
+  return r.note ? { ...item, ask: `${item.ask} ${noteSaid(r.note)}`.trim() } : item;
+}
+function itemOf(r: Reason, show: Show, day: string, lots: ReadonlyMap<number, LotTag>): WalkItem {
   const e = r.entry;
   const base = {
     key: `card:${e.show_card_id}`, reason: r.reason, cards: [e as WalkCard], title: cardTitle(e), bring: [] as string[], eta: r.eta,

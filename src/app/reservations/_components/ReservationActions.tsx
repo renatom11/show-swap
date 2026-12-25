@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useAloud } from "@/components/aloud";
 import { Notice, SubmitButton, type ButtonVariant } from "@/components/ui";
 import { openReservationThread, updateReservation, type ActionState } from "../actions";
 
@@ -20,7 +20,7 @@ const INITIAL: ActionState = {};
 const GHOST = "px-1!";
 
 export function ReservationActions({ reservationId, ops, legend }: ReservationActionsProps) {
-  const [state, action] = useActionState(updateReservation, INITIAL);
+  const [state, action] = useAloud(updateReservation, INITIAL);
   if (ops.length === 0 && !state.error) return null;
   return (
     <form action={action} className="min-w-0">
@@ -39,7 +39,7 @@ export function ReservationActions({ reservationId, ops, legend }: ReservationAc
 }
 
 export function MessageButton({ reservationId, label }: { reservationId: number; label: string }) {
-  const [state, action] = useActionState(openReservationThread, INITIAL);
+  const [state, action] = useAloud(openReservationThread, INITIAL);
   return (
     <form action={action}>
       <input type="hidden" name="reservationId" value={reservationId} />

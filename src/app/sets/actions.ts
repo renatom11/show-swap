@@ -27,8 +27,9 @@ export async function pickSetAction(key: string, _prev: FormState, form: FormDat
   let id = 0;
   const done = await run((userId) => {
     if (typeof key !== "string") return { error: "Choose a set" };
-    if (form.get("op") === "away") waveAwaySet(userId, key);
-    else id = startSet(userId, key).id;
+    if (form.get("op") !== "away") { id = startSet(userId, key).id; return; }
+    waveAwaySet(userId, key);
+    return { said: "Not one of your sets, then. It is under every other set." };
   });
   if (id) redirect(`/sets/${id}`);
   return done;
@@ -37,7 +38,7 @@ export async function pickSetAction(key: string, _prev: FormState, form: FormDat
 /** "4, 17, 23-30" of a set they may have no card from. */
 export async function missingListAction(_prev: FormState, form: FormData): Promise<FormState> {
   return run((userId) => {
-    const set = addMissingList(userId, { name: str(form.get("name"), 200), numbers: str(form.get("numbers"), 20_000) });
+    const set = addMissingList(userId, { name: str(form.get("name"), 200), numbers: str(form.get("numbers"), 20_000), note: str(form.get("note"), 500) });
     refreshSetListsLater([{ key: set.set_key, total: null }]);
     return { message: `Saved. ${set.name} is under My sets now.` };
   }, form);
@@ -49,6 +50,7 @@ export async function saveSetAction(chaseId: number, _prev: FormState, form: For
       checklist: form.has("checklist") ? str(form.get("checklist"), 20_000) : undefined,
       printing: oneOf(form.get("printing"), PRINTINGS),
       secrets: form.has("has_secrets") ? form.get("secrets") === "1" : undefined,
+      note: form.has("note") ? str(form.get("note"), 500) : undefined,
     });
     return { message: "Saved." };
   }, form);
@@ -66,6 +68,7 @@ export async function tickAction(chaseId: number, slot: string, on: boolean, sho
     tickSlot(userId, toId(chaseId) ?? 0, String(slot).slice(0, 20), on === true);
     const card = toId(showCardId);
     if (on === true && card) removeFromWalk(userId, card);
+    return { said: on === true ? "Got it. Off your missing list." : "On your missing list again." };
   });
 }
 
@@ -74,5 +77,6 @@ export async function walkHolesAction(showId: number, showCardIds: number[]): Pr
   return run((userId) => {
     const { added, full } = addManyToWalk(userId, toId(showId) ?? 0, toIds(Array.isArray(showCardIds) ? showCardIds : []));
     if (full) return { error: `Your walk is full. ${added} of these are on it; take some cards off to add the rest.` };
+    return { said: added === 1 ? "1 card added to your walk." : `${added} cards added to your walk.` };
   });
 }

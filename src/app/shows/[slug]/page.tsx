@@ -1,5 +1,6 @@
 import { Across } from "@/components/across/Across";
 import { Say } from "@/components/say/Say";
+import { SayAloud } from "@/components/aloud";
 import { DigFound } from "@/components/dig/DigTables";
 import type { Metadata } from "next";
 import Link from "@/components/Link";
@@ -12,7 +13,7 @@ import { CardTile } from "@/components/CardTile";
 import { plural } from "@/components/format";
 import { Report } from "@/components/Report";
 import { Instead } from "@/components/search/Instead";
-import { PlaceAnswer } from "@/components/search/PlaceAnswer";
+import { PlaceAnswer, placeSays } from "@/components/search/PlaceAnswer";
 import { readPlace } from "@/lib/search/place";
 import { SearchForm } from "@/components/SearchForm";
 import { PhasePill } from "@/components/ShowCard";
@@ -54,6 +55,7 @@ import { VendorList } from "./_components/VendorList";
 import { ToldLink } from "@/components/told/Told";
 import { WhatNow } from "./_components/WhatNow";
 import { InviteVendors } from "./_components/InviteVendors";
+import { KeepTyped } from "./_components/KeepTyped";
 import { NarrowForm } from "./_components/NarrowForm";
 import { LastVendors } from "./_components/LastVendors";
 import { SearchMap } from "./map/SearchMap";
@@ -245,6 +247,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
 
   // What is on, for the closed control on a phone.
   const isOn = [on.join(", "), ...narrowed, intent && INTENT_LABEL[intent], location && LOCATION_SHORT[location], byTaste ? "Cards you may like first" : sort && `Market value: ${sort === "high" ? "high to low" : "low to high"}`].filter(Boolean).join(", ");
+  const count = total === 0 ? (spot && about ? `No card for “${about}”` : "No cards match") : `${plural(total - narrow.held, "card")}${about ? ` for “${about}”` : ""}${narrow.held ? `, and ${narrow.held} on hold` : ""}${nobody ? (total === 1 ? ", but its table is not here today" : ", but their tables are not here today") : ""}`;
   const chipRows = (
     <>
       {categories.length > 1 && <ChipRow label="Category" chips={categoryChips} current={on.length ? on : ""} />}
@@ -256,22 +259,22 @@ export default async function ShowPage({ params, searchParams }: Props) {
   );
   const narrowForm = <NarrowForm action={base} w={wishes} hidden={Object.fromEntries(new URLSearchParams(href(Object.fromEntries(WISH_PARAMS.map((p) => [p, ""]))).split("?")[1]))} />;
   const filterBar = (
-    <>
-      <details className="group rounded-xl border border-line-strong bg-surface md:hidden">
+    <KeepTyped>
+      <details className="group rounded-xl border border-line-strong bg-surface md:hidden" data-filters>
         <summary className="flex min-h-12 list-none items-center justify-between gap-3 px-4 py-2 [&::-webkit-details-marker]:hidden">
           <span className="min-w-0"><b>Filter and sort</b>{isOn && <span className="text-sm text-muted">: {isOn}</span>}</span>
           <span aria-hidden="true" className="text-xl leading-none group-open:rotate-180">⌄</span>
         </summary>
         <div className="space-y-2 border-t border-line px-4 pt-3 pb-3">{chipRows}{narrowForm}</div>
       </details>
-      <div className="hidden space-y-3 md:block">
+      <div className="hidden space-y-3 md:block" data-filters>
         {chipRows}
         <details open={narrowed.length > 0}>
           <summary className="w-fit cursor-pointer py-2 text-sm font-bold underline underline-offset-4">Value, year, graded only</summary>
           {narrowForm}
         </details>
       </div>
-    </>
+    </KeepTyped>
   );
   const grid = (
     <ul className="card-grid">
@@ -389,9 +392,12 @@ export default async function ShowPage({ params, searchParams }: Props) {
               <PlaceAnswer place={spot} map={getShowMap(show.id)} slug={show.slug} away={(v) => { const a = away.get(v.id); return a && { about: a.about, until: a.until }; }} kids={() => kindTables(show)} className="mb-4" />
             )}
             <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-              <h2 id="results-title" className="type-title text-xl md:text-2xl">
-                {total === 0 ? spot && about ? <>No card for “{about}”</> : "No cards match" : about ? <>{plural(total, "card")} for “{about}”</> : plural(total, "card")}{nobody && (total === 1 ? ", but its table is not here today" : ", but their tables are not here today")}
+              <h2 id="results-title" className="type-title min-w-0 text-xl wrap-anywhere md:text-2xl">
+                {count}
+                {/* On a phone the closed control right below says it. */}
+                {isOn && <span className="block text-base font-bold max-md:sr-only"> {isOn}</span>}
               </h2>
+              <SayAloud at={spot && page === 1 ? "in-the-hall" : "results-title"} text={`${spot && page === 1 ? `${placeSays(spot)}. ` : ""}${total === 0 && q && !spot ? `Nobody has listed “${about}” here` : count}${isOn && `: ${isOn}`}.${page > 1 ? ` Page ${page} of ${pages}.` : ""}`} />
               <Link href={base} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">
                 {q || filtered ? `Clear ${q && filtered ? "search and filters" : q ? "search" : "filters"}` : `Back to ${phase === "live" ? "the show" : show.name}`}
               </Link>

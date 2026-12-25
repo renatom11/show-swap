@@ -53,9 +53,23 @@ describe("narrowSearch", () => {
   it("takes several kinds at once, in slabs", () => {
     expect(names({ kinds: ["Baseball", "Basketball"], graded: true, min: 500, buy: true }).names).toEqual(["Aaron Judge", "Luka Doncic"]);
   });
+  it("puts what is on hold last in every order when somebody wants to buy, and counts it by itself", () => {
+    setStatus(vendor.id, on("luka"), "reserved");
+    setStatus(vendor.id, on("dear"), "reserved");
+    const wish = { min: 40, buy: true };
+    for (const [sort, order] of [["high", ["Mickey Mantle", "Aaron Judge", "Charizard Forty", "Charizard Dear", "Luka Doncic"]], ["low", ["Charizard Forty", "Aaron Judge", "Mickey Mantle", "Luka Doncic", "Charizard Dear"]]] as const) {
+      const { filters, held } = narrowSearch(show.id, {}, wish), page = searchShowPage(show.id, filters, sort);
+      expect(page.entries.map((e) => e.name)).toEqual(order);
+      expect([page.total, held]).toEqual([5, 2]);
+    }
+    expect(names(wish).names.slice(-2)).toEqual(["Charizard Dear", "Luka Doncic"]);
+    // Whoever only looks keeps the order they asked for.
+    expect(searchShowPage(show.id, narrowSearch(show.id, {}, { min: 40 }).filters, "high").entries[0].name).toBe("Charizard Dear");
+    expect(narrowSearch(show.id, {}, { min: 40 }).held).toBe(0);
+  });
   it("leaves a search without wishes alone", () => {
     const f = { q: "charizard" };
-    expect(narrowSearch(show.id, f, { graded: false, buy: false })).toEqual({ filters: f, noValue: 0, noYear: 0 });
+    expect(narrowSearch(show.id, f, { graded: false, buy: false })).toEqual({ filters: f, noValue: 0, noYear: 0, held: 0 });
     expect(countShowSearch(show.id, narrowSearch(show.id, f, { min: 100000 }).filters)).toBe(0);
   });
 });

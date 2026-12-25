@@ -132,6 +132,38 @@ describe("missing the call", () => {
     expect(called()).toEqual([]);
     expect(line()).toMatchObject({ waiting: 1, next: 2 });
   });
+  it("gives a number back that was given up by accident, in the same place, for a few minutes", () => {
+    take(casey); take(dana); take(eli);
+    const id = mine(casey)!.id;
+    say(casey, "leave");
+    expect(mine(dana)).toMatchObject({ before: 0 });
+    later(2); answerLine(casey.id, id, "back"); answerLine(casey.id, id, "back");
+    expect([mine(casey), mine(dana), mine(eli)]).toMatchObject([{ number: 1, before: 0, state: "waiting" }, { number: 2, before: 1 }, { number: 3, before: 2 }]);
+    say(casey, "leave"); later(6);
+    expect(() => answerLine(casey.id, id, "back")).toThrow(/new one/);
+    // Nobody has two at one table, and no one else has a say in it.
+    take(casey); expect(mine(casey)!.number).toBe(4);
+    expect(() => answerLine(casey.id, id, "back")).toThrow();
+    expect(() => answerLine(dana.id, id, "back")).toThrow();
+  });
+  it("gives a called number back once, as the next one, and takes nothing from whoever was called for it", () => {
+    take(casey); take(dana); free(1); later(1);
+    const id = mine(casey)!.id;
+    say(casey, "leave");
+    expect(mine(dana)?.state).toBe("called");
+    answerLine(casey.id, id, "back");
+    expect([mine(casey)?.state, mine(casey)?.before, mine(dana)?.state]).toEqual(["waiting", 0, "called"]);
+    later(5); expect(line()!.next).toBe(1); free(); expect(mine(casey)?.state).toBe("called");
+    say(casey, "leave");
+    expect(() => answerLine(casey.id, id, "back")).toThrow(/new one/);
+  });
+  it("gives none back at a table that stopped calling, or to somebody it is closed to", () => {
+    take(casey); const id = mine(casey)!.id; say(casey, "leave");
+    setNumbers(vault.user.id, show.id, false);
+    expect(() => answerLine(casey.id, id, "back")).toThrow();
+    setNumbers(vault.user.id, show.id, true); blockPerson(vault.user.id, casey.id);
+    expect(() => answerLine(casey.id, id, "back")).toThrow();
+  });
 });
 
 describe("two people pressing at once", () => {

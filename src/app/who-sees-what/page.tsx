@@ -26,7 +26,7 @@ const LINES: readonly { id: string; what: string; who: ReactNode }[] = [
     <p>The vendors and the organizer of that show see numbers, like “4 people asked for this card”, once {MIN_ASKERS} different people did. The organizer also sees how many searches there were, when, and for what kind of card. All of it is deleted {ASKS_KEPT_DAYS} days after the show.</p>
   </> },
   { id: "wants", what: "Your want list", who: <>
-    <p><b>Nobody can open it.</b> Vendors and organizers see numbers, never names: a vendor may read “17 people are looking for cards you own”. Fewer than {MIN_ASKERS} people are not mentioned.</p>
+    <p><b>Nobody can open it.</b> Vendors and organizers see numbers, never names: a vendor may read “17 people are looking for cards you own”. Fewer than {MIN_ASKERS} people are not mentioned. A note you write beside a want or a set is seen by you alone.</p>
     <p>If you show a vendor your code at the table, look through binders with somebody, join trade night or share wants with friends, that person sees the cards that match, or the ones you ticked. With a table at a show, visitors who own a card you look for are told so. You can switch that off in My case, under Across the table.</p>
   </> },
   { id: "cards", what: "Your cards", who: <>

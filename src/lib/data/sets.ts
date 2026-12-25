@@ -10,6 +10,7 @@ import { placeOfSet } from "@/lib/boxes/sets";
 import { PRINTINGS, fitsPrinting, identify, printingOf, setLabel, splitKey, type Printing } from "@/lib/sets/identify";
 import { canLookUp, fetchSetList, type SetList } from "@/lib/sets/tcgdex";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
+import { cleanNote } from "./note";
 import { slotRows } from "./sheets";
 import { assertOneOf, nowIso, tx } from "./util";
 
@@ -17,7 +18,7 @@ export const MAX_CHASES = 50;
 
 export interface SetChase {
   id: number; user_id: number; set_key: string; name: string; total: number | null; checklist: string;
-  printing: Printing; secrets: number; status: "on" | "off"; created_at: string;
+  printing: Printing; secrets: number; status: "on" | "off"; note: string; created_at: string;
 }
 export interface SlotCard extends Card { set_key: string; slot: string; total: number | null }
 
@@ -40,7 +41,10 @@ export interface BuiltSet {
   secrets: boolean;
   /** How many cards above the count are known. 0 hides that choice. */
   secretCount: number;
+  /** Only where its owner asks for their own sets: builtSetsOf() leaves it out, since friends and vendors get what comes of those. */
+  note?: string;
 }
+const withNotes = (chases: readonly SetChase[], sets: readonly BuiltSet[]): BuiltSet[] => sets.map((s, i) => (chases[i].note ? { ...s, note: chases[i].note } : s));
 
 /** A card of somebody's that is still theirs. */
 const STILL_OWNED = "c.quantity > 0 AND NOT (c.quantity <= 1 AND EXISTS (SELECT 1 FROM show_cards g WHERE g.card_id = c.id AND g.status IN ('sold','traded')))";
@@ -148,7 +152,8 @@ export function builtSetsWith(chases: readonly SetChase[], owned: readonly SlotC
   return buildAll(chases, owned);
 }
 export function myBuiltSets(userId: number): BuiltSet[] {
-  return builtSetsOf(getDb().prepare("SELECT * FROM set_chases WHERE user_id = ? AND status = 'on' ORDER BY id").all(userId) as SetChase[]);
+  const chases = getDb().prepare("SELECT * FROM set_chases WHERE user_id = ? AND status = 'on' ORDER BY id").all(userId) as SetChase[];
+  return withNotes(chases, builtSetsOf(chases));
 }
 
 export interface FoundSet { key: string; name: string; total: number | null; have: number; category: string }
@@ -177,7 +182,8 @@ export function listMySets(userId: number): MySets {
   });
   found.sort((a, b) => (b.total ? b.have / b.total : 0) - (a.total ? a.have / a.total : 0) || b.have - a.have || a.name.localeCompare(b.name));
   const suggested = found.filter((s) => working(s) && status.get(s.key) !== "off").slice(0, 6);
-  return { chasing: buildAll(chases.filter((c) => c.status === "on"), owned), suggested, others: found.filter((s) => !suggested.includes(s)) };
+  const on = chases.filter((c) => c.status === "on");
+  return { chasing: withNotes(on, buildAll(on, owned)), suggested, others: found.filter((s) => !suggested.includes(s)) };
 }
 const nameFrom = (key: string, cards: readonly Pick<Card, "set_name" | "year">[]) =>
   (mostCommon(cards.map((c) => setLabel(key, c.set_name, c.year))) ?? key).slice(0, 80);
@@ -233,7 +239,8 @@ export function stopSet(userId: number, chaseId: number): void {
  * A list of missing numbers for a set they may own nothing of: the numbers are the whole set as far as ShowSwap knows, and nothing is said
  * about the others. `text` may be what "Copy my missing list" gives: then its line of numbers is taken.
  */
-export function addMissingList(userId: number, input: { name: string; numbers: string }): SetChase {
+export function addMissingList(userId: number, input: { name: string; numbers: string; note?: string }): SetChase {
+  const note = cleanNote(input.note ?? "");
   const name = input.name.normalize("NFKC").replace(/\s+/g, " ").trim().slice(0, 80);
   if (!name) throw new ValidationError("Which set is it? Write its name, like Evolving Skies");
   let slots: string[] | undefined, error = "";
@@ -257,14 +264,14 @@ export function addMissingList(userId: number, input: { name: string; numbers: s
   tx(() => {
     // Ticks from the last time would leave holes in a list that says what is missing.
     if (had) db.prepare("DELETE FROM set_ticks WHERE chase_id = ?").run(had.id);
-    db.prepare("INSERT INTO set_chases (user_id, set_key, name, total, checklist, created_at) VALUES (?, ?, ?, NULL, ?, ?) ON CONFLICT (user_id, set_key) DO UPDATE SET status = 'on', checklist = excluded.checklist")
-      .run(userId, key, setLabel(key, name, null), checklist, nowIso());
+    db.prepare("INSERT INTO set_chases (user_id, set_key, name, total, checklist, note, created_at) VALUES (?, ?, ?, NULL, ?, ?, ?) ON CONFLICT (user_id, set_key) DO UPDATE SET status = 'on', checklist = excluded.checklist, note = excluded.note")
+      .run(userId, key, setLabel(key, name, null), checklist, note, nowIso());
   });
   return db.prepare("SELECT * FROM set_chases WHERE user_id = ? AND set_key = ?").get(userId, key) as SetChase;
 }
 const oneNumber = (text: string) => text.trim().replace(/^#?(\d+)$/, "$1-$1");
 
-export interface SetOptions { checklist?: string; printing?: Printing; secrets?: boolean }
+export interface SetOptions { checklist?: string; printing?: Printing; secrets?: boolean; note?: string }
 export function updateSet(userId: number, chaseId: number, o: SetOptions): void {
   const c = myChase(userId, chaseId);
   let checklist = c.checklist;
@@ -276,8 +283,8 @@ export function updateSet(userId: number, chaseId: number, o: SetOptions): void 
       checklist = shortList(read.slots);
     }
   }
-  getDb().prepare("UPDATE set_chases SET checklist = ?, printing = ?, secrets = ? WHERE id = ?").run(
-    checklist, o.printing === undefined ? c.printing : assertOneOf(o.printing, PRINTINGS, "printing"), o.secrets === undefined ? c.secrets : Number(o.secrets), c.id,
+  getDb().prepare("UPDATE set_chases SET checklist = ?, printing = ?, secrets = ?, note = ? WHERE id = ?").run(
+    checklist, o.printing === undefined ? c.printing : assertOneOf(o.printing, PRINTINGS, "printing"), o.secrets === undefined ? c.secrets : Number(o.secrets), o.note === undefined ? c.note : cleanNote(o.note), c.id,
   );
 }
 
@@ -297,7 +304,7 @@ export interface Binder { set: BuiltSet; names: Record<string, string>; /** Prin
 export function getBinder(userId: number, chaseId: number): Binder {
   const chase = myChase(userId, chaseId);
   if (chase.status !== "on") throw new NotFoundError("That set is not on your list");
-  const [set] = builtSetsOf([chase]);
+  const [set] = withNotes([chase], builtSetsOf([chase]));
   const seen = [...publicCards(set.key), ...[...set.have.values()].flatMap((c) => c ?? []), ...set.extras, ...[...set.otherPrinting.values()].map((variant) => ({ variant }))];
   const kinds = seen.map((c) => printingOf(c.variant));
   const first = kinds.some((k) => k.first), reverse = kinds.some((k) => k.reverse);
