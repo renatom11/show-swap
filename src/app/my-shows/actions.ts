@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import {
   assertBoothFree, setKidsLine, setPartial, LOCATIONS, SHOW_CARD_STATUSES, ValidationError, bulkUpdateCase, completeReservation, countMyCards, getList, getRegistration, getShow,
-  lastCase, leaveShow, listMyCardIds, offerSpareKey, registerForShow, removeManyFromCase, setLocation, setStatus, updateRegistration,
+  lastCase, leaveShow, listMyCardIds, offerSpareKey, registerForShow, removeManyFromCase, setLocation, setStatus, takeIn, tradeBack, updateRegistration,
 } from "@/lib/data";
 import { plural } from "@/components/format";
 import { addUnlessMissing, noticeParam } from "../_lib/missing";
@@ -182,6 +182,34 @@ export async function setCardAction(showCardId: number, patch: { location?: stri
   }
   refresh();
   return { ok: true, message: "Saved", went };
+}
+
+/** "What did you get?", after a card was marked traded. */
+export async function tookInAction(showCardId: number, line: string): Promise<ActionResult> {
+  const user = await getCurrentUser();
+  if (!user) return SIGNED_OUT;
+  let name: string;
+  try {
+    const came = takeIn(user.id, toId(showCardId) ?? 0, typeof line === "string" ? line.slice(0, 200) : "");
+    refreshPricesLater([came.card_id]);
+    name = came.name;
+  } catch (e) {
+    return failure(e);
+  }
+  refresh();
+  return { ok: true, message: `${name} is in your case` };
+}
+/** The trade did not happen. `out`: the card that came for it goes too. */
+export async function tradeBackAction(showCardId: number, status: string, out: boolean): Promise<ActionResult> {
+  const user = await getCurrentUser();
+  if (!user) return SIGNED_OUT;
+  try {
+    tradeBack(user.id, toId(showCardId) ?? 0, status === "reserved" ? "reserved" : "available", out === true);
+  } catch (e) {
+    return failure(e);
+  }
+  refresh();
+  return { ok: true, message: "Saved" };
 }
 
 export async function bulkCaseAction(showCardIds: number[], patch: { location?: string; status?: string }, sure = false): Promise<ActionResult> {

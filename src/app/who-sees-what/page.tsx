@@ -42,7 +42,7 @@ const LINES: readonly { id: string; what: string; who: ReactNode }[] = [
     <p><b>The vendor sees your name, your message and your time.</b> So does somebody who helps at that table for the day. If you ask a vendor to bring a card, they see your name and the day you come.</p>
     <p>Everybody else sees “On hold”, and not for whom. If you take a number in a line, the table sees the number, and the card if you say which. Never your name.</p>
   </> },
-  { id: "messages", what: "Your messages", who: <p><b>You and the person you write to.</b> No helper at the table, no organizer. If one of you reports a message, the people who run ShowSwap read that message. If you report a table, the show’s organizer reads your words only when you tick that, and not your name.</p> },
+  { id: "messages", what: "Your messages", who: <p><b>You and the person you write to.</b> No helper at the table, no organizer. When you ask what shape a card is in, the vendor can put their own answer on the card for everybody, but not your question or your name. If one of you reports a message, the people who run ShowSwap read that message. If you report a table, the show’s organizer reads your words only when you tick that, and not your name.</p> },
   { id: "deleted", what: "If you delete your account", who: <>
     <p><b>Your email, name, want list, walk and messages are deleted at once,</b> and your cards with them. You do it yourself, under Account.</p>
     <p>What stays has no name on it: a hold or trade that was completed, with its cards, in the other person’s records. In a conversation they see that there were messages, not what you wrote. A show you listed stays if other vendors have a table there.</p>

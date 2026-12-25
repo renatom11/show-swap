@@ -103,7 +103,7 @@ export function waysIn({ base, slug, phase, closed, has, hasTaste, called, left,
   if (lent?.n || lent?.sold || (open && !registered && !guest && can("walk"))) {
     const at = lent?.booths.length ? ` at ${lent.booths.slice(0, 3).join(", ")}` : "", many = lent?.n !== 1;
     ways.push({
-      group: "table", title: "Put mine in your case", href: `${base}/lent`, icon: BoxIcon, mine: Boolean(lent?.n || lent?.sold),
+      group: "table", title: "Give my cards to a vendor for the day", href: `${base}/lent`, icon: BoxIcon, mine: Boolean(lent?.n || lent?.sold),
       note: lent?.n ? `${plural(lent.n, "card")} of yours ${many ? "are" : "is"} in a case${at}${phase === "past" || closed ? `. Pick ${many ? "them" : "it"} up` : ""}` : lent?.sold ? `${plural(lent.sold, "card")} of yours went. See the vendor` : "No table? A vendor you know can show your cards for the day",
     });
   }

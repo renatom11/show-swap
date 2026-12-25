@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { errorMessage, formText, parseId } from "@/app/reservations/_lib/forms";
 import { requireUser } from "@/lib/auth";
-import { NotAllowedError, sendMessage } from "@/lib/data";
+import { NotAllowedError, putInNote, sendMessage } from "@/lib/data";
 
 export interface SendState {
   error?: string;
@@ -21,6 +21,18 @@ export async function sendReply(_prev: SendState, formData: FormData): Promise<S
   } catch (err) {
     // Same answer as for a thread that does not exist.
     return { body, error: err instanceof NotAllowedError ? "Conversation not found" : errorMessage(err) };
+  }
+  revalidatePath("/", "layout");
+  return {};
+}
+
+/** The vendor's own answer about a raw card goes into the note buyers see, or out of it. */
+export async function noteAction(messageId: number, on: boolean): Promise<{ error?: string }> {
+  const user = await requireUser("/inbox");
+  try {
+    putInNote(user.id, parseId(String(messageId)) ?? 0, on === true);
+  } catch (err) {
+    return { error: errorMessage(err) };
   }
   revalidatePath("/", "layout");
   return {};

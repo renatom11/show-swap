@@ -176,7 +176,7 @@ function Group({ hunt, showId, base, link, live }: { hunt: HuntView; showId: num
           <p className="text-xl leading-snug font-bold">
             {me.solo ? "You are walking your own list, all of it."
               : !count.all ? "There is nothing left to look at. A new card for one of you brings a table back."
-              : `${you} have ${plural(count.all, "table")} left. ${count.mine ? `${count.mine === count.all ? "All of them are" : `${count.mine} ${count.mine > 1 ? "are" : "is"}`} yours${count.alone > count.mine ? `, instead of ${count.alone} on your own` : ""}.` : "The others see to them."}`}
+              : `${you} have ${plural(count.all, "table")} left. ${count.mine ? `${count.mine === count.all ? "All of them are" : `${count.mine} ${count.mine > 1 ? "are" : "is"}`} yours${count.alone > count.mine ? `, instead of ${count.alone} on your own` : ""}.` : `${others.length === 1 ? `${others[0].name} sees` : "The others see"} to them.`}`}
           </p>
           {hunt.news && <p className="mt-2 leading-snug wrap-anywhere">{hunt.news}</p>}
           <Button href={`${base}/walk`} size="lg" block className="mt-4">{live ? "Go on with my walk" : "See my walk"}</Button>

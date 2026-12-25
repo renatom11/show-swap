@@ -1,4 +1,4 @@
-// "Put mine in your case": somebody without a table gives a vendor some of their cards for the day, and both have the same short record.
+// "Give my cards to a vendor for the day": somebody without a table gives a vendor some of their cards for the day, and both have the same short record.
 //
 // WHOSE CARD IT IS never changes. There is one row in `cards`, the owner's, and the vendor's case has an entry (show_cards) that points at it.
 // show_cards.lent names the record (lent_cards), for as long as the entry is there. So a sale, a passport and a hand-over are the owner's by

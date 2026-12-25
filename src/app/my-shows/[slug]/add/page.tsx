@@ -48,7 +48,9 @@ export default async function AddToCasePage({ params, searchParams }: RouteProps
   const long = owned > LONG, graded = long && one(sp.graded) === "1", byValue = long && one(sp.sort) === "value";
   const filters = { q, listId, graded, notAtShow: show.id };
   const total = countMyCards(user.id, filters);
-  const there = countMyCards(user.id, { q, listId, graded }) - total;
+  // Sold or traded, at this show or another: there is no card to put anywhere.
+  const went = countMyCards(user.id, { ...filters, went: true });
+  const there = countMyCards(user.id, { q, listId, graded }) - total - went;
   const { cards: mine, values } = byValue ? myCardsByValue(user.id, filters, LIMIT) : cardsAndValues(listMyCards(user.id, { ...filters, limit: LIMIT }));
   const added = toId(one(sp.added)) ?? 0, skippedSold = toId(one(sp.sold)) ?? 0;
   const last = inCase || showPhase(show) === "past" ? null : lastCase(user.id, show.id);
@@ -113,11 +115,12 @@ export default async function AddToCasePage({ params, searchParams }: RouteProps
           )}
           {meant?.found && <Instead q={typed} meant={q} back={link({ exact: "1" })} className="mt-3" />}
           <p className="mt-4 mb-2 text-sm text-muted">
-            {total > 0 && <>{plural(total, "card")} {narrowed ? "match and are" : total === 1 ? "is" : "are"} not in your case yet{there > 0 && `, ${there.toLocaleString("en-US")} already in it`}.</>}
+            {total > 0 && <>{plural(total, "card")} {narrowed ? "match and are" : total === 1 ? "is" : "are"} not in your case yet{there > 0 && `, ${there.toLocaleString("en-US")} already in it`}.{went > 0 && " "}</>}
+            {went > 0 && `${plural(went, "card")} you sold or traded ${went === 1 ? "is" : "are"} left out.`}
           </p>
           {cards.length === 0 ? (
-            there > 0 ? (
-              <EmptyState title={narrowed ? "All of these are in your case" : "Your whole collection is in your case"} action={narrowed && countMyCards(user.id, { notAtShow: show.id }) ? <Button href={`/my-shows/${show.slug}/add`} variant="secondary">Show all my cards</Button> : <Button href={`/my-shows/${show.slug}`}>Go to my case</Button>}>Nothing left to add here.</EmptyState>
+            there + went > 0 ? (
+              <EmptyState title={went ? "Nothing left to add" : narrowed ? "All of these are in your case" : "Your whole collection is in your case"} action={narrowed && countMyCards(user.id, { notAtShow: show.id }) ? <Button href={`/my-shows/${show.slug}/add`} variant="secondary">Show all my cards</Button> : <Button href={`/my-shows/${show.slug}`}>Go to my case</Button>}>{went ? "What is still yours is in your case." : "Nothing left to add here."}</EmptyState>
             ) : (
               <EmptyState title="No cards match" action={<Button href={`/my-shows/${show.slug}/add`} variant="secondary">Show all my cards</Button>}>Try fewer words.</EmptyState>
             )

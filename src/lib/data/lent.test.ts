@@ -1,4 +1,4 @@
-// "Put mine in your case" (./lent.ts): both sides, what a stranger can find out, and everything else that touches the card meanwhile.
+// "Give my cards to a vendor for the day" (./lent.ts): both sides, what a stranger can find out, and everything else that touches the card meanwhile.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getDb } from "@/lib/db";
 import type { Card, Show, User } from "@/lib/types";

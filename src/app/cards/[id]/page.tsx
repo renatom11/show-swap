@@ -10,10 +10,11 @@ import { requireUser } from "@/lib/auth";
 import { MarketQuotes } from "@/components/MarketQuotes";
 import { rawCardWords } from "@/lib/guess/eye";
 import { myGuesses } from "../../_lib/eye";
-import { besideKind, showToSellAt, cardMarket, fileNotesOf, getCard, getPassport, getStories, isHandedOver, myMissing, noticesForCards, sawMissing, whereLent } from "@/lib/data";
+import { besideKind, showToSellAt, wentOf, cardMarket, fileNotesOf, getCard, getPassport, getStories, isHandedOver, myMissing, noticesForCards, sawMissing, whereLent } from "@/lib/data";
 import { plural } from "@/components/format";
 import { cardTitle, nowIso } from "@/lib/format";
 import { CardForm, DeleteCardForm } from "../_components/CardForm";
+import { wentWords } from "../_lib/went";
 import { HandedOver, PassportPanel } from "../_components/PassportPanel";
 import { SOURCE_LABEL, toId, type RouteProps } from "../_lib/options";
 
@@ -53,12 +54,14 @@ export default async function EditCardPage({ params, searchParams }: RouteProps<
   const eye = card.grader ? "" : rawCardWords(await myGuesses(user));
   // The raw card in their hand, while they stand in a hall with one like it in a slab.
   const hall = card.grader ? null : showToSellAt(user.id), like = hall && besideKind(hall, card, user.id);
+  const gone = wentOf(user.id, [card.id]).get(card.id);
   const travelled = passport && passport.shows > 0 && `Its passport: ${plural(passport.shows, "show")}${passport.moves ? `, changed hands ${passport.moves === 1 ? "once" : `${passport.moves} times`}` : ""}`;
   return (
     <div className="page-narrow">
       <p className="mb-1 text-sm"><Link href={fromCase ? `/my-shows/${fromCase}` : "/cards"} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">{fromCase ? "My case" : "My cards"}</Link></p>
       <PageHeader title="Edit card" subtitle={cardTitle(card)} />
       {sp.found && <Notice tone="success" className="mb-5">Good to hear. The notice is over, and everybody who was told knows. If the card is in a case, check where it says the card is.</Notice>}
+      {gone && <Notice className="mb-5">{wentWords(gone, card.quantity) || `You marked it ${gone.as}`}. If that was a mistake, put it back on sale in the case it went from.</Notice>}
       {notice && <MissingNote notice={notice} className="mb-5" />}
       {lent && <Notice className="mb-5">{lent.words} <Link href={lent.href} className="font-bold underline underline-offset-4">How it stands</Link>. Until it is back you can only change your note, its value, its photo and whether it is for sale.</Notice>}
       {mine && mine.status !== "removed" && (

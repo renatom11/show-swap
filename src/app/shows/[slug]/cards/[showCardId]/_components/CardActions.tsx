@@ -3,6 +3,7 @@ import { ReservationActions } from "@/app/reservations/_components/ReservationAc
 import { otherHolder, ReservationCard } from "@/app/reservations/_components/ReservationCard";
 import { SayLink } from "@/components/say/Say";
 import { Ring } from "@/components/ring/Ask";
+import Link from "@/components/Link";
 import { Button, Notice, Panel } from "@/components/ui";
 import { getMyOpenReservation, getReservation, listForVendor, type listThreads } from "@/lib/data";
 import { NOT_TODAY } from "@/lib/away";
@@ -23,10 +24,12 @@ export interface CardActionsProps {
   threads: ReturnType<typeof listThreads> | null;
   /** "What do I say?" stands here, once they are on hold and can walk over. */
   say?: boolean;
+  /** A raw card, and somebody at the show can be asked to look at it: that page. */
+  look?: string;
 }
 
 /** What the person looking at the card can do about it: reserve and message, or manage it when it is theirs. */
-export function CardActions({ entry, show, user, askedAbove = false, back, threads, say }: CardActionsProps) {
+export function CardActions({ entry, show, user, askedAbove = false, back, threads, say, look }: CardActionsProps) {
   if (user?.id === entry.vendor_id) return <OwnerActions entry={entry} show={show} user={user} />;
 
   const here = `/shows/${show.slug}/cards/${entry.show_card_id}`;
@@ -39,7 +42,9 @@ export function CardActions({ entry, show, user, askedAbove = false, back, threa
   const mine = openId ? getReservation(openId) : null;
   const thread = threads?.find((t) => t.show_card_id === entry.show_card_id && t.vendor_id === entry.vendor_id);
 
+  const about = !entry.grader && !gone && !over ? (thread ? `/inbox/${thread.id}?ask=condition` : user ? `${write}&ask=condition` : join(`${write}&ask=condition`)) : "";
   const message = (
+    <>
     <Button
       href={
         !user ? join(write)
@@ -55,6 +60,10 @@ export function CardActions({ entry, show, user, askedAbove = false, back, threa
         : thread?.last_at ? `Open your conversation${thread.unread ? ` (${thread.unread} new)` : ""}`
         : "Message vendor about this card"}
     </Button>
+    {/* A graded card's label has said it. */}
+    {about && <Link href={about} prefetch={false} className="mt-1 flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4" data-ask-condition>Ask about corners, creases, centering and back</Link>}
+    {about && look && <Link href={look} prefetch={false} className="flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">Ask for a second pair of eyes</Link>}
+    </>
   );
 
   if (mine) {

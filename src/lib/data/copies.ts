@@ -14,7 +14,7 @@
 import { getDb } from "@/lib/db";
 import type { ShowCardStatus } from "@/lib/types";
 import { ValidationError } from "./errors";
-import { isHandedOver, isSoldCopy, type LeftOut } from "./handed";
+import { WENT, isHandedOver, isSoldCopy, type LeftOut } from "./handed";
 import { anyRinger, ringHold } from "./ring";
 import { indexCard, nowIso } from "./util";
 
@@ -132,6 +132,20 @@ export function copiesGone(entries: readonly { copy_of?: number | null; quantity
   for (const e of entries) if (isSoldCopy(e)) out.set(e.copy_of!, { n: (out.get(e.copy_of!)?.n ?? 0) + 1, last: Math.max(e.show_card_id, out.get(e.copy_of!)?.last ?? 0) });
   return out;
 }
+/** What became of these cards of somebody's. `as`: there was one, and it went. `sold`, `traded`: copies that went, the last one with them. */
+export interface Went { as: "sold" | "traded" | null; sold: number; traded: number }
+export function wentOf(userId: number, cardIds: readonly number[]): Map<number, Went> {
+  const db = getDb(), ids = JSON.stringify(cardIds), out = new Map<number, Went>();
+  if (!cardIds.length) return out;
+  const own = db.prepare(`SELECT c.id AS id, sc.status AS status, MAX(sc.updated_at) FROM json_each(?) j CROSS JOIN cards c ON c.id = j.value JOIN show_cards sc ON sc.card_id = c.id
+    WHERE c.owner_id = ? AND ${WENT("c", "sc")} GROUP BY c.id`).all(ids, userId) as { id: number; status: "sold" | "traded" }[];
+  for (const r of own) out.set(r.id, { as: r.status, sold: Number(r.status === "sold"), traded: Number(r.status === "traded") });
+  const copies = db.prepare(`SELECT c.copy_of AS id, SUM(sc.status = 'sold') AS sold, SUM(sc.status = 'traded') AS traded FROM json_each(?) j CROSS JOIN cards c ON c.copy_of = j.value JOIN show_cards sc ON sc.card_id = c.id
+    WHERE c.owner_id = ? AND c.quantity < 1 AND sc.status IN ('sold','traded') GROUP BY c.copy_of`).all(ids, userId) as { id: number; sold: number; traded: number }[];
+  for (const r of copies) { const o = out.get(r.id); out.set(r.id, { as: o?.as ?? null, sold: r.sold + (o?.sold ?? 0), traded: r.traded + (o?.traded ?? 0) }); }
+  return out;
+}
+
 /** The last copy that went from this card in this case. */
 export const lastCopy = (showVendorId: number, cardId: number): number | undefined =>
   (getDb().prepare("SELECT sc.id AS id FROM cards c JOIN show_cards sc ON sc.card_id = c.id WHERE c.copy_of = ? AND c.quantity < 1 AND sc.show_vendor_id = ? AND sc.status IN ('sold','traded') ORDER BY sc.id DESC LIMIT 1").get(cardId, showVendorId) as { id: number } | undefined)?.id;

@@ -3,7 +3,7 @@ import { getDb } from "@/lib/db";
 import type { ImportedCard } from "@/lib/importers/types";
 import type { Card, CardSource, Intent } from "@/lib/types";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
-import { HANDED, HANDED_MESSAGE, handedKeys, isHandedOver, isSoldCopy, stillTheirs, type LeftOut } from "./handed";
+import { HANDED, HANDED_MESSAGE, WENT, handedKeys, isHandedOver, isSoldCopy, stillTheirs, type LeftOut } from "./handed";
 import { matchImport, rowsByKey } from "./import-match";
 import { noteKeeper } from "./file-notes";
 import { slabKey } from "@/lib/scan/missing";
@@ -23,8 +23,10 @@ export interface CardFilters {
   source?: CardSource;
   /** Only cards in this list (the list must belong to the same user). */
   listId?: number;
-  /** Only cards that are not in the user's own case for this show yet. */
+  /** Only cards that can be added to the user's own case for this show: not in it yet, and not sold or traded in another one. */
   notAtShow?: number;
+  /** Only cards that were sold or traded, the last copy of them. */
+  went?: boolean;
   /** Only cards in a company's slab, whichever company. */
   graded?: boolean;
   limit?: number;  // default 500, max 2000
@@ -83,6 +85,7 @@ function whereFor(userId: number, f: CardFilters): { where: string; params: (str
     where.push("c.id NOT IN (SELECT sc.card_id FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE sv.show_id = ? AND sv.user_id = ?)");
     params.push(f.notAtShow, userId);
   }
+  if (f.notAtShow !== undefined || f.went) where.push(`${f.went ? "" : "NOT "}EXISTS (SELECT 1 FROM show_cards x WHERE x.card_id = c.id AND ${WENT("c", "x")})`);
   if (f.graded) where.push("c.grader <> ''");
   const t = tokenClauses(f.q, "c");
   where.push(...t.sql);

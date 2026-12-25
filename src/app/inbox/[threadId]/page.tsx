@@ -13,16 +13,18 @@ import { BlockPerson, Report } from "@/components/Report";
 import { Badge, Button } from "@/components/ui";
 import { getCurrentUser, requireUser } from "@/lib/auth";
 import {
-  dealCards, hasBlocked, isGoneAccount, myOpenReports, pauseOf, REMOVED_MESSAGE, whyApart,
+  answersForNote, dealCards, hasBlocked, isGoneAccount, myOpenReports, pauseOf, REMOVED_MESSAGE, whyApart,
   canProposeIn, getCaseEntry, getRegistration, getThread, listForRequester, listForVendor, MAX_MESSAGE_LENGTH, NotAllowedError, NotFoundError,
   threadTrades, unreadCount, type ThreadSummary, marketValues, ownValues,
 } from "@/lib/data";
+import { asksCondition, conditionAsk } from "@/lib/condition-ask";
 import type { Message } from "@/lib/types";
 import { TradeCard } from "@/app/trades/_components/TradeCard";
 import { tradeEventText } from "@/app/trades/_lib/state";
 import { AutoRefresh } from "../_components/AutoRefresh";
 import { RunsShow } from "../_components/RunsShow";
 import { timeAgo } from "../_lib/time";
+import { NoteLine } from "./_components/NoteLine";
 import { Composer } from "./_components/Composer";
 import { ScrollToLatest } from "./_components/ScrollToLatest";
 
@@ -52,7 +54,7 @@ export async function generateMetadata({ params }: PageProps<"/inbox/[threadId]"
 export default async function ThreadPage({ params, searchParams }: PageProps<"/inbox/[threadId]">) {
   const { threadId } = await params;
   /** "Report or block": the page with those two on it. */
-  const more = (await searchParams).more !== undefined;
+  const query = await searchParams, more = query.more !== undefined;
   const user = await requireUser(`/inbox/${threadId}`);
   const found = load(user.id, threadId);
   if (!found) notFound();
@@ -64,6 +66,10 @@ export default async function ThreadPage({ params, searchParams }: PageProps<"/i
   const reported = more ? myOpenReports(user.id, "message") : undefined;
   // Messages that stand for a step of a trade. Read on every refresh, so an answer shows up on the other side by itself.
   const steps = threadTrades(user.id, thread.id);
+  const entry = thread.show_card_id === null ? null : getCaseEntry(thread.show_card_id);
+  // "Ask about corners…" on a raw card: the question is in the field, until it was asked.
+  const start = query.ask === "condition" && entry && !entry.grader && !thread.i_am_vendor && !messages.some((m) => m.sender_id === user.id && asksCondition(m.body)) ? conditionAsk(entry.name) : undefined;
+  const notes = thread.i_am_vendor ? answersForNote(user.id, entry, messages.filter((m) => !steps[m.id])) : undefined;
   const deals = dealCards(user.id).filter((d) => d.kind === "trade");
   const tradeValues = ownValues(Object.values(steps).flatMap(({ trade }) => [...trade.give, ...trade.get]).flatMap((c) => c.card_id ?? []));
 
@@ -99,7 +105,7 @@ export default async function ThreadPage({ params, searchParams }: PageProps<"/i
               );
             }
             const next = messages[i + 1];
-            return <Bubble key={m.id} message={m} mine={mine} reported={reported} otherName={thread.other_name} endsRun={next?.sender_id !== m.sender_id || !!steps[next.id]} />;
+            return <Bubble key={m.id} message={m} mine={mine} reported={reported} otherName={thread.other_name} endsRun={next?.sender_id !== m.sender_id || !!steps[next.id]} note={notes?.get(m.id)} />;
           })}
         </ol>
         {left ? null : more ? (
@@ -115,14 +121,14 @@ export default async function ThreadPage({ params, searchParams }: PageProps<"/i
       </div>
 
       <div className="sticky bottom-[calc(var(--tabs-h)+env(safe-area-inset-bottom))] z-20 border-t border-line bg-bg px-4 py-3 md:bottom-0 @max-[17rem]:static @max-[17rem]:px-3">
-        {closed ? <p className="py-2 text-muted">{closed}.</p> : <Composer threadId={thread.id} otherName={thread.other_name} maxLength={MAX_MESSAGE_LENGTH} />}
+        {closed ? <p className="py-2 text-muted">{closed}.</p> : <Composer threadId={thread.id} otherName={thread.other_name} maxLength={MAX_MESSAGE_LENGTH} start={start} />}
       </div>
       <AutoRefresh everyMs={4000} now={justRead} />
     </div>
   );
 }
 
-function Bubble({ message: m, mine, otherName, endsRun, reported }: { message: Message; mine: boolean; /** Given: say "Report" under theirs. */ reported?: Set<number>; otherName: string; endsRun: boolean }) {
+function Bubble({ message: m, mine, otherName, endsRun, reported, note }: { message: Message; mine: boolean; /** An answer about a raw card: is it in the note buyers see? */ note?: boolean; /** Given: say "Report" under theirs. */ reported?: Set<number>; otherName: string; endsRun: boolean }) {
   return (
     <li className={cx("flex flex-col", mine ? "items-end" : "items-start", endsRun ? "mb-4" : "mb-1.5")}>
       <div className={cx("max-w-[85%] rounded-2xl px-3.5 py-2.5 md:max-w-[75%]", mine ? "rounded-br-sm bg-primary text-on-primary" : "rounded-bl-sm border border-line bg-surface")}>
@@ -130,6 +136,7 @@ function Bubble({ message: m, mine, otherName, endsRun, reported }: { message: M
         <p className="whitespace-pre-wrap wrap-anywhere">{m.body}</p>
       </div>
       {reported && !mine && m.body !== REMOVED_MESSAGE && <Report kind="message" id={m.id} reported={reported.has(m.id)} className="px-1" />}
+      {note !== undefined && <NoteLine id={m.id} on={note} />}
       {endsRun && <time dateTime={m.created_at} className="mt-1 px-1 text-sm text-muted">{timeAgo(m.created_at)}</time>}
     </li>
   );

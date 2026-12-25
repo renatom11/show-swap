@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
-import { ValidationError, askLent, dropLent, getShow, gotLent, lendCards, lentThread, offerLent, openLent, returnLent } from "@/lib/data";
+import { ValidationError, addFromLine, askLent, dropLent, getShow, gotLent, lendCards, lentThread, offerLent, openLent, returnLent } from "@/lib/data";
+import { refreshPricesLater } from "../../../_lib/prices";
 import { toId, type FormState } from "../../../cards/_lib/options";
 import { SIGNED_OUT, failure, str } from "../../../cards/_lib/server";
 
@@ -35,4 +36,21 @@ export async function lentAction(step: LentStep, showId: number, ref: number, v:
   revalidatePath(`/my-shows/${show!.slug}`);
   if (step === "offer" || step === "open" || step === "yes") redirect(`${base}/lent`);
   return {};
+}
+
+/** "Not in My cards yet?", while they pick. Nothing else of the page changes. */
+export async function addLentCardAction(showId: number, line: string): Promise<{ id?: number; error?: string }> {
+  const user = await getCurrentUser();
+  if (!user) return { error: SIGNED_OUT.message };
+  try {
+    const show = getShow(toId(showId) ?? 0);
+    if (!show) throw new ValidationError("That show is no longer listed");
+    const card = addFromLine(user.id, show.id, typeof line === "string" ? line.slice(0, 200) : "");
+    refreshPricesLater([card.id]);
+    revalidatePath(`/shows/${show.slug}/lent`);
+    revalidatePath("/cards");
+    return { id: card.id };
+  } catch (e) {
+    return { error: failure(e).message };
+  }
 }

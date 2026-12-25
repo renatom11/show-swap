@@ -1,4 +1,4 @@
-// "Put mine in your case": Casey has no table, so Vintage Vault shows one slab for them at A12. Both can open it and give it back, and Casey has
+// "Give my cards to a vendor for the day": Casey has no table, so Vintage Vault shows one slab for them at A12. Both can open it and give it back, and Casey has
 // more cards to try the whole way in with. Written straight: nobody wants an alert because the demo has grown. Added rows: the card, its search
 // row, the entry in the case and the record.
 import { cardTitle, nowIso } from "@/lib/format";

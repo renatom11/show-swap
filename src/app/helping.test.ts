@@ -63,17 +63,17 @@ denied("a table, a case or what is on it: only whose it is. A helper gets no fur
   "app/my-shows/[slug]/stamp/[showCardId]/code/route.ts": "GET",
   "app/my-shows/[slug]/who/actions.ts": "theyCameAction",
   "app/my-shows/[slug]/who/route.ts": "GET POST",
-  "app/my-shows/actions.ts": "joinShowAction updateBoothAction leaveShowAction addCardsAction lastCaseAction applyListAction setCardAction bulkCaseAction removeFromCaseAction",
+  "app/my-shows/actions.ts": "joinShowAction updateBoothAction leaveShowAction addCardsAction lastCaseAction applyListAction setCardAction tookInAction tradeBackAction bulkCaseAction removeFromCaseAction",
   "app/my-shows/invite-actions.ts": "acceptInviteAction declineInviteAction setInvitesAction",
   "app/shows/[slug]/loops/actions.ts": "loopAction saveOffersAction pauseLoopsAction",
   "app/shows/[slug]/lots/actions.ts": "makeLotAction seekAction splitAction lotAction",
 });
 denied("a hold, a trade, a conversation, a handover: only the two people in it", {
   "app/handover/actions.ts": "typeHandoverAction takeCardAction keepCardsAction claimDealAction putOutAction finishWantsAction giveBackAction undoHandoverAction haveItAgainAction newHandoverCodeAction nameInPassportsAction",
-  "app/inbox/[threadId]/actions.ts": "sendReply",
+  "app/inbox/[threadId]/actions.ts": "sendReply noteAction",
   "app/reservations/actions.ts": "updateReservation openReservationThread",
   "app/shows/[slug]/away-actions.ts": "awayAction",
-  "app/shows/[slug]/lent/actions.ts": "lentAction",
+  "app/shows/[slug]/lent/actions.ts": "lentAction addLentCardAction",
   "app/shows/[slug]/vendors/[showVendorId]/table/actions.ts": "showTableAction endTableAction tableCardAction quietAction",
   "app/trades/actions.ts": "answerTrade sendTrade",
 });

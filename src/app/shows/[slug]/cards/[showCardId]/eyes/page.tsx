@@ -42,7 +42,7 @@ export default async function AskEyesPage({ params }: RouteProps<"slug" | "showC
       ) : (
         <>
           <p className="mb-6 text-lg leading-snug">
-            Somebody at the show who is about to walk past booth {card.booth || "it"} anyway can stop and look for you. {card.vendor_name} is told that somebody asked, and can answer too.
+            Whether you are at the show or not: somebody who is about to walk past booth {card.booth || "it"} anyway can stop and look for you. {card.vendor_name} is told that somebody asked, and can answer too.
           </p>
           <AskForm showCardId={card.show_card_id} items={eyes.items} />
           <p className="mt-4 text-sm text-muted">It’s a favor, so there may be no answer. It ends when the doors close, and it does not hold the card. Your name stays out of it until somebody has answered.</p>

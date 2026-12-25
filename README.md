@@ -137,7 +137,9 @@ A complaint about the organizer never goes to them. When the days of a show chan
 - A list of a show's cards has what can be seen now first, then what is on hold, then what is not at the show, then what is gone (`inOrder` in `src/lib/data/sheets.ts`, `sortLikeCase` for the phone)
 - Whoever brings a file for a show puts all of it in the case with one button. "Pick which ones I bring" is the link below it
 - Several of the same card are "5 copies" in one row. Sold, Traded and a hold are for one copy; the row stays until the last one went (`src/lib/data/copies.ts`)
-- A hold request that waits is always among the first three of "Needs you now" (`caseTop.ts`)
+- Hold requests that wait are the first line of "Needs you now", in one line that names who asked last (`caseTop.ts`)
+- "Sold 2" and "Traded 1" above the cards list exactly those by name. "Pack up" names them too, My cards says Sold or Traded, or "1 sold, 3 left" (`wentOf` in `src/lib/data/copies.ts`), and "Add cards" leaves out what is gone. All of it is read from the entries, so Undo needs nothing more
+- After "Traded" one optional line asks "What did you get?" (`src/lib/data/took-in.ts`). The answer is an ordinary card in the case and in My cards; `took_in` keeps only which card it came for, for "Clemente out, Koufax in". Undo asks if it goes too. Money is never asked
 - **Bring over my last case** is offered while a case is empty and an earlier one has cards that can come, each where it was (`src/lib/data/last-case.ts`)
 - "Add cards" stays open after adding. "Graded" and "Highest value first" are there from 31 cards in a collection on
 - After "Sold" from a search on My case one line says so and has "Undo". There is none when the sale ended somebody's hold: they were told
@@ -224,7 +226,7 @@ in it; nothing is taken away. Before adding a line, find its row here.
 | Page | In sight | Folded, one tap away | Not offered |
 | --- | --- | --- | --- |
 | The show | search, one "What now?", six vendors, six cards | "Everything at this show" | the way to a table a second time at the foot |
-| "Everything at this show" | My walk, Last call, Sell my cards, Across the table, New on the tables, Floor map, Kids' hunt, My case or Set up my case, Put mine in your case (signed in, without a table); and any line that holds something of theirs (`mine`) | "More" at the end of each group (`rest`): Share a lot, Next to one in a slab (in sight once they compared copies), What do I say? (only for somebody without a hold, a table or cards here), Three-way trades, Trade up, Two binders, Trade night, Hunt together, Guess the grade, Cards just to see | Cards you may like, while "What now?" right above has it as its button |
+| "Everything at this show" | My walk, Last call, Sell my cards, Across the table, New on the tables, Floor map, Kids' hunt, My case or Set up my case, Give my cards to a vendor for the day (signed in, without a table); and any line that holds something of theirs (`mine`) | "More" at the end of each group (`rest`): Share a lot, Next to one in a slab (in sight once they compared copies), What do I say? (only for somebody without a hold, a table or cards here), Three-way trades, Trade up, Two binders, Trade night, Hunt together, Guess the grade, Cards just to see | Cards you may like, while "What now?" right above has it as its button |
 | The organizer's part of it | details, floor map, what people ask for, what is missing; "Tables today" while the show is on; "Same show, next date" once it is over | entrance sign, the big board for a TV, slips, picture to post | the folded ones once the show is over |
 | A card | where it is, one button, My walk, What did they tell you, Show it, the vendor, the booth, a message; What do I say?, next to "Ask the vendor for their price" or in the panel of their hold, for somebody who may be new | What it's going for (its line has the range), and in it What do I say? for everybody else; trading up and a second pair of eyes ("Other ways to get to it") | more than two other cards of the table on a phone |
 | A vendor's case | "How to walk there" when the booth is on the map, "Busy? Take a number" or the number somebody has, photo, what to talk about, the cards at the show | what they buy, boxes, the way there, cards not at the show, sold or traded | a number while nobody is at the table, close to closing, or after "No numbers today" |
@@ -249,7 +251,7 @@ wording and the reading of free-text arrival times ("Saturday around 2"). A time
 
 Two to five friends at one show share the tables (`/shows/<slug>/together`). Whoever starts gets a link and a QR code; joining needs an account and a yes to one sentence: the others see a first name, the wants and the missing numbers left ticked and the next stop, nothing else.
 
-- **The split** is `src/lib/hunt/split.ts`, pure. Every table goes to one person so that all are done at about the same time, with the walking distances of the route planner. A table with a hold, a trade, a card added by hand, a private want or "I'll go myself" stays with that person, and nobody else is told why. People remember what is theirs, so an arrangement only changes when somebody joins, a table has nobody, or the last one is done ten minutes sooner. The table somebody is on their way to is never taken from them.
+- **The split** is `src/lib/hunt/split.ts`, pure. Every table goes to one person so that all are done at about the same time, with the walking distances of the route planner. A table with a hold, a trade, a card added by hand, a private want or "I'll go myself" stays with that person, and nobody else is told why. The tables are split evenly first, and only then for a short way: of four two each, of fourteen nobody has fewer than five. People remember what is theirs, so an arrangement only changes when somebody joins, a table has nobody, somebody has none while another has three, or the last one is done ten minutes sooner. The table somebody is on their way to is never taken from them.
 - **The walk** asks `src/lib/data/hunt-share.ts` at the end of `collect()`. Without a group that is one row. A table a friend goes to stops pulling, and a friend's card becomes a reason of its own (`friend`), which vendors, table lists and "What now?" never see.
 - **Missing numbers** of the sets they build are shared set by set or number by number (`hunt_people.sets`), and are looked for like wants. Friends read one line for each set, "151: 4, 17, 23-30". One they have by now, or in a set they stopped building, is gone from it; a new one is private until it is ticked.
 - **Answers**: one row for a card (`hunt_looks`), the latest counts. "Ask them to hold it" is an ordinary hold in the name of whoever wants the card. If a friend is done at a table without an answer, it goes back to whoever wants the card.
@@ -271,11 +273,12 @@ Somebody who stays home ticks up to five wants on the want list ("Can't go? Send
 - **Without signal** the saved walk has these cards and their buttons. A tap waits on the phone (`src/components/along/tells.ts`, only numbers), is sent to `/shows/<slug>/live` and goes by itself; a question that waited ten minutes is dropped and says so, because the friend has walked on.
 - A block, a pause and a deleted account end it on both sides (`partAlong`), and look like a change of mind. `sweepAlong` deletes lists two days after a show.
 
-## Put mine in your case
+## Give my cards to a vendor for the day
 
-Somebody without a table asks a vendor to show a few of their cards for the day (`/shows/<slug>/lent`, "Put mine in your case"). The owner picks cards
+Somebody without a table asks a vendor to show a few of their cards for the day (`/shows/<slug>/lent`, "Give my cards to a vendor for the day"). The owner picks cards
 and shows a code, the vendor uses it once, ticks what is really in their hand, and the owner says the last yes to exactly those. Then both have the same
-record: which cards, whose, at which booth, what both said and when. The rules are at the top of `src/lib/data/lent.ts`.
+record: which cards, whose, at which booth, what both said and when. The rules are at the top of `src/lib/data/lent.ts`. A card that is not in My cards yet is
+added in one line on the page where they pick, and is ticked there. There is no field for what they agreed on: the page says to write it down together.
 
 - The card stays the owner's one row in `cards`. The vendor's case has an entry that points at it, and `show_cards.lent` names the record in `lent_cards`. Anything about "my cards" asks `owner_id`; anything about "what is in this case" asks `show_cards`; a query that shows a card to others goes through `asShown` (`src/lib/data/lent-settle.ts`), which takes out whose it is, the cert number, the note and the count.
 - **New code that lets a vendor do something with a card in their case** has to ask whether it needs the owner. If it does (a trade, a lot, a promise, taking it out), leave out `lent > 0` as the others do. Sold, where it lies, holds and messages are the vendor's.
@@ -761,12 +764,15 @@ whatever the setting says.
 
 ## A second pair of eyes
 
-While a show is on, somebody who is not there can ask for a look at one card (`/shows/<slug>/cards/<id>/eyes`): up to three things to
+While a show is on, anybody, there or not, can ask for a look at one card (`/shows/<slug>/cards/<id>/eyes`): up to three things to
 check and a short question. Nobody gets a message about it. People who tapped "Count me in" at the foot of their walk see one request
 at a time, on the stop they are about to make, and only if the card is at that booth, on the way there or right next to it
 (`eyesForWalk` in `src/lib/data/eyes.ts`, `src/lib/route/near.ts`). The vendor is told once per card and day, may answer as well, and
 can say no for a card or the whole case at `/my-shows/<slug>/eyes`. `/eyes/<id>` is one request, for whoever takes part in it, and
 `/eyes` is the list with "You've been someone's eyes 4 times". A request ends when the doors close or the card leaves (`eyes-settle.ts`).
+
+On a raw card "Ask about corners, creases, centering and back" opens the message to the vendor with the question in it (`src/lib/condition-ask.ts`). The
+vendor can put their answer into the note buyers see with one tap, and take it out again (`src/lib/data/answer-note.ts`). Graded cards have neither.
 
 Photos are redrawn on the phone at 1200px at most (`shrink.ts`). The server takes only JPEG and WebP up to 200 KB, reads the file
 structure and throws away everything that is not picture (`src/lib/eyes/photo.ts`), and keeps it as base64 in `eyes_photos`. Only the

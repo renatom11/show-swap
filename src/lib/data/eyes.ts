@@ -1,4 +1,4 @@
-// "Be my eyes": somebody who is not at the show asks for a second pair of eyes on one card in a case there, today.
+// "Be my eyes": somebody, at the show or not, asks for a second pair of eyes on one card in a case there, today.
 //
 // Who is asked is the point. Nobody gets a message. People at the show who offered ("I'll look at a card for someone if I'm passing")
 // see one request at a time, as a small extra on the walk stop they are about to make, and only if the card is at that very booth, on
@@ -161,7 +161,7 @@ export function askEyes(userId: number, showCardId: number, input: { items: read
   // Once per card and day, however many people ask.
   notify(e.vendor_id, {
     kind: "eyes", href: `/my-shows/${show.slug}/eyes`, dedupeKey: `eyes:card:${rowKey({ id: showCardId, created_at: e.created_at })}:${doors!.day}`,
-    text: `Somebody who is not at ${show.name} asks for a second pair of eyes on your ${cardTitle(e)}. You can answer it yourself; otherwise somebody passing your booth may stop and look.`,
+    text: `Somebody asks for a second pair of eyes on your ${cardTitle(e)} at ${show.name}. You can answer it yourself; otherwise somebody passing your booth may stop and look.`,
   });
   return id;
 }
