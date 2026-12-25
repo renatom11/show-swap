@@ -4,6 +4,7 @@ import { Button, Panel } from "@/components/ui";
 import { getShowMap, helpingAt } from "@/lib/data";
 import type { FloorMap } from "@/lib/floormap";
 import { showPhase } from "@/lib/format";
+import { URGENT } from "@/lib/search/place";
 import type { ReactNode } from "react";
 import type { Show, User } from "@/lib/types";
 import { LOST } from "./words";
@@ -33,8 +34,15 @@ export function Problem({ show, user }: { show: Show; user: User | null }) {
             <div className="mt-2 space-y-2 wrap-anywhere" data-child>
               <p><b>Go to the nearest staff at once,</b> or to {where}. Say the child’s name, age and clothes.</p>
               <p>The rest of you stay together, and one waits where you saw the child last.</p>
+              <p><b>Found a child alone?</b> {URGENT.found.first}. {URGENT.found.then} {URGENT.found.more}</p>
               <p>Nobody is missing? Agree now on a place where you all go if you lose each other.</p>
             </div>
+          </Panel>
+        )}
+        {!past && (
+          <Panel as="section">
+            <h2 className="type-title text-xl">{URGENT.hurt.title}</h2>
+            <p className="mt-2 wrap-anywhere"><b>{URGENT.hurt.first},</b> or to {where}. {URGENT.hurt.then}</p>
           </Panel>
         )}
         <Panel as="section">

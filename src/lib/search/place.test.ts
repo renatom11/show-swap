@@ -66,3 +66,22 @@ describe("somebody is missing", () => {
   });
   it.each(["Lost Origin", "Lost Thunder", "lost slab", "I lost my card", "my son", "for my son", "gift for my son", "looking for a card for my son", "I can't find my son's binder", "my son lost his binder", "my son wants to trade", "Pikachu for my daughter", "present for 9 year old", "kids", "my grandson loves Charizard", "Gone Fishing", "Son Goku", "looking for my son a Charizard", "missing cards", "where can my son trade", "father's box"])("not: %s", (q) => expect(read(q)?.child).toBeUndefined());
 });
+
+describe("a child is found, or somebody is sick", () => {
+  it.each(["A child is alone here and crying", "I found a little boy without parents", "there is a child here without his parents", "found a child", "I found a lost child", "we found a girl who can't find her mom", "a little girl is crying at booth B07", "lost child here", "somebody's kid is here by himself", "there is a small boy standing here alone", "j'ai trouvé un enfant"])("found: %s", (q) => {
+    expect(read(q)).toMatchObject({ child: true, foundChild: true, kids: false, vendors: [] });
+    expect(placeLine(read(q)!, map)).toBe("Found a child alone? Stay with the child, where you are");
+  });
+  it.each(["My little girl was here and now she is gone", "Have you seen a boy with a red jacket?", "has anyone seen a little girl", "my son was right behind me and I can't see him"])("missing: %s", (q) => {
+    expect(read(q)).toMatchObject({ child: true, kids: false });
+    expect(read(q)!.foundChild).toBeUndefined();
+  });
+  it.each(["I feel sick, is there a doctor?", "first aid", "doctor", "my dad is hurt", "somebody fainted at B07", "a man collapsed", "I need a doctor", "call an ambulance", "my mom has chest pain", "I am bleeding", "is there a medic here", "where is the first aid station", "heart attack"])("hurt: %s", (q) => {
+    expect(read(q)).toMatchObject({ hurt: true, help: true, vendors: [] });
+    expect(placeLine(read(q)!, map)).toContain("nearest staff");
+  });
+  it.each(["Nurse Joy", "Doctor Doom", "Doctor Strange rookie", "Doctor Octopus", "Pokemon Nurse", "sick pulls", "that card is sick", "found a card", "I found a kids binder", "I found a box", "found a boy's binder", "a card for a girl", "kids", "cards for kids", "Lonely Boy", "Rookie of the kid Griffey", "The Kid Ken Griffey", "Baby Shiny", "I found a baby shiny charizard", "Emergency Board", "sick of base set", "have you seen a Charizard", "I have a sick collection", "my son is new to pokemon", "is there a table glad to see a child"])("neither: %s", (q) => {
+    expect(read(q)?.child).toBeUndefined();
+    expect(read(q)?.hurt).toBeUndefined();
+  });
+});

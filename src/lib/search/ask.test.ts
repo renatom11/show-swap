@@ -250,3 +250,14 @@ describe("trouble, and a booth inside a sentence", () => {
   it("leaves a card that is asked for at a booth alone", () => expect(ask("Charizard at booth D09").spot?.booth ?? "").toBe(""));
   it("puts a missing child before a card of that name", () => expect(understand("lost child", true, at).spot).toMatchObject({ child: true }));
 });
+
+describe("at the help desk: people, things and ways", () => {
+  it.each([
+    ["My friend is waiting for me at booth B07", "B07"], ["Is somebody at table D9 now?", "D09"], ["How do I go from B07 to D09?", "D09"],
+  ])("%s", (q, booth) => expect(ask(q).spot).toMatchObject({ booth }));
+  it.each(["I am lost, how do I go back to the entrance?", "how far is it to the entrance"])("%s", (q) => expect(ask(q).spot).toMatchObject({ mark: "entrance" }));
+  it.each(["I left my bag somewhere", "I dropped my keys", "The vendor at D09 gave me the wrong card", "I am lost"])("%s", (q) => expect(ask(q).spot).toMatchObject({ help: true }));
+  it("still says that a card is not here, whatever booth stands beside it", () => {
+    for (const q of ["mewtwo at D09", "psa 10 snorlax D09"]) expect(ask(q).spot?.whole, q).not.toBe(true);
+  });
+});

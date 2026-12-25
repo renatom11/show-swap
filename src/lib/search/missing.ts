@@ -10,13 +10,36 @@ const RULES = [
   new RegExp(String.raw`\b${LOSE} (?:${WHOSE} )${SMALL}${WHO}\b${THING}`),
   new RegExp(String.raw`^(?:(?:help|a) )*(?:lost|missing) ${SMALL}${WHO}(?: (?:here|help|please|at (?:the|this) show))?$`),
   new RegExp(String.raw`\b(?:${WHOSE} )?${SMALL}${WHO} ${GONE}(?! (?:his|her|their|my|the|a|some|in|to|for|at|by|on|home) )(?: |$)`),
+  // "My little girl was here and now she is gone."
+  new RegExp(String.raw`\b${WHOSE} ${SMALL}${WHO} (?:was|were) (?:\S+ ){0,8}?(?:(?:he|she|they|hes|shes|theyre)(?: \S+)? ${GONE}|(?:cant|can not|cannot|dont|couldnt) (?:find|see))(?: |$)`),
+  new RegExp(String.raw`\b(?:has|have|did) (?:anyone|anybody|somebody|you|u) (?:seen|see) ${WHOSE} ${SMALL}${WHO}\b${THING}(?:$| (?:with|in|wearing|who|here|about|he|she|around|anywhere|named|called)\b)`),
   new RegExp(String.raw`^(?:do you know |(?:has|have) (?:anyone|anybody|somebody|you) seen |ou (?:est|sont) )?(?:where(?: is|s| are| did)? )?(?:my|our|mon|ma|notre) ${SMALL}${WHO}(?: (?:go|went|at|gone))?$`),
 ];
+/** A child that a stranger found, or that is alone. The words for a child only: "found a friend" is no child. */
+const YOUNG = String.raw`(?:child(?:ren)?|kids?|boys?|girls?|toddlers?|bab(?:y|ies)|enfants?|garcon|fille)`;
+const ALONE = String.raw`(?:alone|lost|crying|scared|by (?:him|her|it|them)sel(?:f|ves)|without (?:(?:his|her|their|its|a|any|an) )?(?:parents?|mom|mum|mother|dad|father|family|adults?|grown ?ups?|anyone|anybody)|(?:cant|can not|cannot|doesnt|does not|dont) (?:find|know where)|has no parents|nobody (?:is )?with|seule?s?|perdue?s?|pleure)`;
+const FOUND = [
+  new RegExp(String.raw`\b(?:found|trouve) (?:${WHOSE} |this |some |somebodys |someones )?(?:(?:lost|crying|missing|little|young|small) )*${YOUNG}(?:$| (?:here|alone|at|by|in|near|who|that|and|crying|without|with no|wandering|walking|standing|lost|is|what|please|seule?)\b)`),
+  new RegExp(String.raw`\b(?:a|the|this|some|one|une?|theres a|somebodys|someones) ${SMALL}(?:(?:lost|little|young|small) )*${YOUNG}\b(?! (?:s )?(?:cards?|binders?)\b)(?: \S+){0,5}? ${ALONE}\b`),
+  new RegExp(String.raw`^(?:(?:lost|crying|scared) )+(?:little )?${YOUNG} (?:here|at|alone|by)\b`),
+];
+/** Somebody is sick or hurt. "Nurse Joy" and "Doctor Doom" are cards. */
+const HURT = [
+  /^(?:(?:i|we) )?(?:(?:need|want|call|get|find|where is|is there|the|an?|any) )*(?:first aid(?: (?:kit|station|room|post))?|doctors?|medics?|nurse|paramedics?|ambulance|defibrillator|aed)(?: (?:here|please|now|at (?:the|this) show|in the (?:hall|house|building)))*$/,
+  /\b(?:an?|any|call|need(?: the)?) (?:doctor|medic|nurse|paramedic|ambulance|first aid)\b(?! (?:card|joy|doom|strange|octopus|who)\b)/,
+  /\b(?:i|we|he|she|they|somebody|someone|(?:my|our|a|the|this) \S+)(?: (?:am|m|is|are|s|was|just|has|have|got|feels?|feeling|very|so|really|a bit))* (?:sick|ill|unwell|dizzy|faint(?:ed|ing)?|hurt|injured|bleeding|collapsed|unconscious|passed out|not breathing|choking|having (?:an? )?(?:heart attack|seizure|stroke|allergic reaction)|chest pains?)(?! (?:cards?|pulls?|slabs?|of|by)\b)/,
+  /\bim (?:(?:very|so|really|feeling|a bit) )*(?:sick|ill|unwell|dizzy|hurt|injured|bleeding)(?! (?:of|cards?)\b)/,
+  /^(?:heart attack|seizure|emergency|medical emergency|allergic reaction|bleeding)(?: (?:here|help))?$/,
+];
+
 /** Asked for, not lost: "my son" alone and "for my son" are about what a child likes, and a "looking for" with cards in it is about cards. */
 const NOT = /^(?:my|our|mon|ma|notre) \S+(?: \S+)?$|\bfor (?:my|our|a|the) (?:\S+ )*(?:cards?|gift|present)\b|\b(?:cards?|packs?|deck) for\b/;
 
-export function someoneMissing(q: string): boolean {
+/** What comes before any card: a child that somebody found, a person that is missing, somebody sick or hurt. "" for everything else. */
+export function urgent(q: string): "" | "found" | "missing" | "hurt" {
   const said = (q.normalize("NFKD").replace(/[\p{M}'’‘]/gu, "").toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).join(" ");
-  if (said.length < 6 || said.length > 200) return false;
-  return RULES.some((r, i) => r.test(said) && !(i !== 2 && NOT.test(said)));
+  if (said.length < 3 || said.length > 200) return "";
+  if (HURT.some((r) => r.test(said))) return "hurt";
+  if (FOUND.some((r) => r.test(said))) return "found";
+  return said.length > 5 && RULES.some((r, i) => r.test(said) && !(i !== 2 && NOT.test(said))) ? "missing" : "";
 }

@@ -2,7 +2,7 @@
 // one in the copy on a phone. Only the whole search counts: "lost origin" and "stage 1" are cards, and cards are searched as ever.
 import { asksForBoxes } from "@/lib/dig/boxes";
 import { LANDMARKS, boothIndex, boothKey, isNoBooth, matchBooths, type FloorMap, type LandmarkKind } from "@/lib/floormap";
-import { someoneMissing } from "./missing";
+import { urgent } from "./missing";
 import { kindOf, spotName, spotOf, upperFirst } from "@/lib/route/spot";
 
 export interface PlaceVendor { id: number; name: string; booth: string }
@@ -18,6 +18,10 @@ export interface Place<V extends PlaceVendor = PlaceVendor> {
   help: boolean;
   /** Somebody cannot find a child, or a child its parents. Then nothing else is said. */
   child?: boolean;
+  /** The child is here and alone: said to whoever found it. */
+  foundChild?: boolean;
+  /** Somebody is sick or hurt. Then nothing else is said either. */
+  hurt?: boolean;
   /** Cards of their own, or a box from a grandfather: the page "Found a box of cards?". */
   sell?: boolean;
   /** A present, and no word of what it should be. */
@@ -31,6 +35,14 @@ export interface Place<V extends PlaceVendor = PlaceVendor> {
   /** It is the whole name of what it found, and not the beginning of a word that a card may have too. */
   whole: boolean;
 }
+
+/** What is said at once, the same on every page. */
+export const URGENT = {
+  missing: { title: "Missing a child?", first: "Go to the nearest staff at once", then: "Say the child’s name, age and clothes.", more: "The rest of you stay together, and one waits where you saw the child last." },
+  found: { title: "Found a child alone?", first: "Stay with the child, where you are", then: "Ask somebody near you to fetch the nearest staff.", more: "Do not take the child out of the hall." },
+  hurt: { title: "Somebody sick or hurt?", first: "Go to the nearest staff at once", then: "Say which booth you are at. In an emergency, call the emergency number first.", more: "" },
+} as const;
+export const urgentOf = (p: Pick<Place, "foundChild" | "hurt">): keyof typeof URGENT => (p.hurt ? "hurt" : p.foundChild ? "found" : "missing");
 
 /** Asked for at the help desk, or on the help page at a show whose map has no such desk. */
 const DESK = /^(?:help(?: desk)?|lost and found)$/;
@@ -61,7 +73,8 @@ function rank(typed: readonly string[], name: string): number {
 export function readPlace<V extends PlaceVendor>(q: string, map: FloorMap | null, vendors: readonly V[]): Place<V> | null {
   const typed = words(q), said = typed.join(" ");
   if (!said) return null;
-  if (someoneMissing(q)) return { booth: "", mark: null, exit: false, kids: false, help: true, child: true, vendors: [], whole: true };
+  const now = urgent(q);
+  if (now) return { booth: "", mark: null, exit: false, kids: false, help: true, ...(now === "hurt" ? { hurt: true } : { child: true }), ...(now === "found" && { foundChild: true }), vendors: [], whole: true };
   const desk = DESK.test(said), at = markOf(said), mark = desk && !map?.landmarks.some((m) => m.kind === at) ? null : at;
   const kids = KIDS.test(said), help = HELP.test(said) || (desk && !mark), sell = SELL.test(said), gift = GIFT.test(said), boxes = BOXES.test(said) || asksForBoxes(q), hours = HOURS.test(said);
   let booth = "", found: V[] = [];
@@ -109,7 +122,7 @@ export function tableIn<V extends PlaceVendor>(q: string, vendors: readonly V[])
 
 /** One line for somebody who is still typing. `about`: what to say of a table that is empty right now. */
 export function placeLine<V extends PlaceVendor>(p: Place<V>, map: FloorMap | null, about: (v: V) => string = () => ""): string {
-  if (p.child) return "Missing a child? Go to the nearest staff at once";
+  if (p.child || p.hurt) return `${URGENT[urgentOf(p)].title} ${URGENT[urgentOf(p)].first}`;
   if (p.mark) return map?.landmarks.some((m) => m.kind === p.mark) ? `${upperFirst(spotName(spotOf(p.mark)))}: on the map` : `This show’s map does not show ${spotName(spotOf(p.mark))}`;
   if (p.kids) return "The tables that are glad to see kids";
   if (p.help) return "Lost something, or a problem? Here is what to do";
