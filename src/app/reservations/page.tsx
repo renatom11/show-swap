@@ -43,7 +43,7 @@ export default async function ReservationsPage({ searchParams }: PageProps<"/res
   }));
   const myLots = held(allMine);
   const kept: Record<string, PocketMine["holds"]> = {};
-  for (const r of [...allMine].sort((a, b) => a.id - b.id)) if (r.status === "pending" || r.status === "confirmed") (kept[r.show_slug] ??= []).push({ show_card_id: r.show_card_id, confirmed: r.status === "confirmed", eta: r.eta });
+  for (const r of allMine) if (r.status === "pending" || r.status === "confirmed") (kept[r.show_slug] ??= []).push({ show_card_id: r.show_card_id, confirmed: r.status === "confirmed", eta: r.eta, ...(r.asked_with && { with: r.asked_with }) });
   const lots = tab === "requests" ? held(allRequests) : myLots;
   const deals = tab === "mine" ? dealCards(user.id).filter((d) => d.kind === "reservation") : [];
   const values = marketValues(list.map((r) => r.card_id));

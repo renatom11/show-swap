@@ -178,7 +178,7 @@ export default async function CardPage({ params, searchParams }: PageProps<"/sho
 
   return (
     <div className="page">
-      {user && offlineEnabled() && <HoldSeen who={user.id} slug={show.slug} at={new Date().getTime()} card={entry.show_card_id} hold={held && { show_card_id: entry.show_card_id, confirmed: held.status === "confirmed", eta: held.eta }} />}
+      {user && offlineEnabled() && <HoldSeen who={user.id} slug={show.slug} at={new Date().getTime()} card={entry.show_card_id} hold={held && { show_card_id: entry.show_card_id, confirmed: held.status === "confirmed", eta: held.eta, ...(held.asked_with && { with: held.asked_with }) }} />}
       <p className="mb-3">
         <Link href={`/shows/${show.slug}`} className="inline-flex min-h-11 items-center font-bold underline decoration-line-strong decoration-2 underline-offset-4 hover:decoration-ink">
           {show.name}

@@ -18,20 +18,20 @@ export interface TradeCardRowProps {
   /** Theirs who reads this. */
   mine?: boolean;
 }
-/** One card on a side of a trade: face, name, grade, set and market value. */
+/** One card on a side of a trade: face, name, grade, set and market value. "/pick": in the sheet of CardPicker with large text. */
 export function TradeCardRow({ card, value, children, action, faded, mine }: TradeCardRowProps) {
   const set = cardSetLine(card);
   const grade = cardGradeLine(card);
   return (
-    <div className="flex flex-wrap items-start gap-3">
-      <span className={cx("w-11 shrink-0", faded && "opacity-50 grayscale")}><CardFace card={card} compact /></span>
+    <div className="flex flex-wrap items-start gap-3 @max-[19rem]/pick:gap-y-0">
+      <span className={cx("w-11 shrink-0 @max-[19rem]/pick:absolute @max-[19rem]/pick:top-10 @max-[19rem]/pick:left-4 @max-[19rem]/pick:w-6", faded && "opacity-50 grayscale")}><CardFace card={card} compact /></span>
       <span className="min-w-0 flex-1 basis-24">
         <span className="block leading-snug font-bold wrap-anywhere">{card.name}</span>
         {grade && <span className="block text-sm font-semibold">{grade}</span>}
         {set && <span className="block text-sm leading-snug text-muted wrap-anywhere">{set}</span>}
         {children}
       </span>
-      <MarketValue value={value} layout="stack" whose={mine ? "your" : "the owner’s"} className="shrink-0" />
+      <MarketValue value={value} layout="stack" whose={mine ? "your" : "the owner’s"} className="shrink-0 @max-[19rem]/pick:w-full @max-[19rem]/pick:max-w-none @max-[19rem]/pick:flex-row @max-[19rem]/pick:flex-wrap @max-[19rem]/pick:items-baseline @max-[19rem]/pick:gap-x-2 @max-[19rem]/pick:text-left" />
       {action}
     </div>
   );

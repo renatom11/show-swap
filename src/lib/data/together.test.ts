@@ -4,7 +4,7 @@ import type { Intent, Show, User } from "@/lib/types";
 import { freshDb, imported, makeUser } from "./testkit";
 import {
   MAX_TOGETHER, MAX_WAITING_TABLE, addCardsToCase, answerTogether, askAtTable, cancelReservation, confirmReservation, createShow, createWant, declineReservation, getCase, getCaseEntry, getMyOpenReservation, getOverlap,
-  getRegistration, listForVendor, listNotifications, pendingCountForVendor, registerForShow, requestReservation, requestTogether, saveImport, setStatus, todayIso,
+  getRegistration, listForVendor, listNotifications, pendingCountForVendor, registerForShow, requestReservation, requestTogether, roomToAsk, saveImport, setStatus, todayIso,
 } from "./index";
 
 let ines: User, sam: User, vault: User, show: Show;
@@ -64,6 +64,19 @@ describe("several cards in one request", () => {
     const two = [inCase("X"), inCase("Y")];
     expect(() => requestTogether(ines.id, two)).toThrow("5 requests from you");
     expect(getDb().prepare("SELECT COUNT(*) AS n FROM reservations WHERE show_card_id IN (?, ?)").get(...two)).toEqual({ n: 0 });
+  });
+  it("counts each card towards the most at one show, as Holds does, and sends nothing of a request that is too long", () => {
+    const at = (who: User) => { const v = getRegistration(who.id, show.id)!; return { show_id: show.id, reg: v.id, vendor: who.name, booth: v.booth }; };
+    registerForShow(sam.id, show.id, "B07");
+    requestTogether(ines.id, Array.from({ length: 10 }, (_, i) => inCase(`Card ${i}`)));
+    requestTogether(ines.id, Array.from({ length: 4 }, (_, i) => inCase(`Sam ${i}`, "for_sale", sam)));
+    expect(roomToAsk(ines.id, at(sam))).toMatchObject({ left: 1, why: "You have asked for 14 cards at this show that nobody has answered yet, and 15 is the most. You can ask for 1 more" });
+    const two = [inCase("X", "for_sale", sam), inCase("Y", "for_sale", sam)], waiting = () => (getDb().prepare("SELECT COUNT(*) AS n FROM reservations WHERE requester_id = ? AND status = 'pending'").get(ines.id) as { n: number }).n;
+    expect(() => requestTogether(ines.id, two)).toThrow(/^Not sent\. You have asked for 14 cards .* You can ask for 1 more\. Untick 1$/);
+    expect(waiting()).toBe(14);
+    expect(requestTogether(ines.id, two.slice(0, 1))).toHaveLength(1);
+    expect(() => requestReservation(ines.id, two[1])).toThrow("You have asked for 15 cards at this show that nobody has answered yet, and that is the most. Go to booth B07 and ask there");
+    expect([waiting(), roomToAsk(ines.id, at(vault)).left]).toEqual([15, 0]);
   });
   it("leaves out what went meanwhile, never asks twice for a card, and is for one table", () => {
     const [a, b, c] = ["A", "B", "C"].map((n) => inCase(n)), first = requestReservation(ines.id, a, "Please");

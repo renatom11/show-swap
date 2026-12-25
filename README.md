@@ -83,7 +83,7 @@ still sign in to those accounts. So start a second, empty database. In `wrangler
 
 At `/shows/<slug>/edit/tables` (`src/lib/data/organizer.ts`), at their own show only: put a wrong booth number right, mark a table "not here today", and send a
 note to all vendors (two a day, alerts only, each vendor can mute it). They cannot touch cards, or read holds or messages. The vendor is told who changed what
-and when, and puts it back with one tap on My case; the organizer then reads that the two disagree. A number is changed at most three times a day at one table, and never to
+and when, and puts the number they had just before back with one tap on My case (one that is not on the map they have to type); the organizer then reads that the two disagree. A number is changed at most three times a day at one table, and never to
 one another table has: that asks "Swap the two?", and one tap exchanges both booth fields in one transaction (`swapBooths`). Each vendor gets one alert with the booth they have now, and
 nobody can put half of a swap back. `moveTables` keeps which card is on which table when both have as many tables, otherwise it is "Not said" again. "Not here" ends when the vendor says they are here, when their table does anything, and at midnight. Visitors only read "Not at the table today". In a search
 its cards come last, and it is no booth to walk to.
@@ -749,8 +749,8 @@ before the show. A vendor who does not want visitors told which of their cards t
 
 **Several cards, one request.** On the same page "Ask them to hold these 5" asks for the ticked cards of the case at once, at most `MAX_TOGETHER` (10), also
 before the doors open. Only cards the list itself found can go along. Each card is a row in `reservations` as ever; `asked_with` (the first row's id)
-binds them, so the vendor gets one alert and one box on Holds ("Hold 3, say no to 2"), the visitor one answer that names yes and no, and the limits
-count it as one request (`requestTogether`, `answerTogether`). A hold for one card has `asked_with` 0 and works as before.
+binds them, so the vendor gets one alert and one box on Holds ("Hold 3, say no to 2"), the visitor one answer that names yes and no, and the limit
+at one table counts it as one request, the limit at the show each card (`requestTogether`, `answerTogether`; `roomToAsk` says it before anything is sent). A hold for one card has `asked_with` 0 and works as before.
 All matching cards (up to 100 of a side) are there to pick from: ten open and ticked, the others under "Show 9 more", any ten to ask for, and "Cheapest first" by market value. Whoever asked sees
 them under Holds as one block that says what became of each (`AskedTogether`), until the last of them is over.
 
@@ -1253,7 +1253,7 @@ The QR codes use the address the page was opened at (the `Host` header). Set
 `SHOWSWAP_ORIGIN`, e.g. `https://showswap.example`, behind a proxy that
 rewrites it.
 
-On `/shows/<slug>/map` a dashed outline is a table nobody is at right now, and the yellow box with a thick edge is the next stop of the reader's own walk, on the day only. No other stop or hold is marked: that is My walk. The key names a sign only while it is on the map.
+On `/shows/<slug>/map` a dashed outline is a table nobody is at right now, and the yellow box with a thick edge is the next stop of the reader's own walk, on the day only. While their number is next or called somewhere (`turnAhead`), that booth is the yellow one and is named first; the next stop is the dark box with a yellow edge. No other stop or hold is marked: that is My walk. The key names a sign only while it is on the map.
 
 ## Limits on signing in, and the content policy
 

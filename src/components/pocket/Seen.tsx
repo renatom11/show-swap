@@ -38,7 +38,9 @@ export function HoldSeen({ who, slug, at, card, hold }: { who: number; slug: str
     void changeMine(slug, who, (m) => {
       const had = m.holds.find((h) => h.show_card_id === card);
       if ((m.savedAt ?? 0) > now || (hold ? had?.confirmed === hold.confirmed && had.eta === hold.eta : !had)) return null;
-      return { ...m, holds: [...m.holds.filter((h) => h !== had), ...(hold ? [hold] : [])] };
+      // What changed last is on top: of those that wait, or of those with a yes, which come after them.
+      const rest = m.holds.filter((h) => h !== had), at = hold?.confirmed ? rest.filter((h) => !h.confirmed).length : 0;
+      return { ...m, holds: hold ? rest.toSpliced(at, 0, hold) : rest };
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `at` says that the rest is new
   }, [who, slug, at, card]);

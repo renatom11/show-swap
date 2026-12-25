@@ -22,6 +22,8 @@ export interface FloorMapViewProps {
   crowd?: readonly CrowdSpot[];
   /** The booth their walk goes to next. */
   next?: string;
+  /** Where their number is next or called: before `next`. `booth` is "" when it is not on the map, `says` is the title of turnSays. */
+  turn?: { booth: string; says: string };
   /** Booth to open first. */
   initial?: string;
   /** /shows/<slug> */
@@ -38,7 +40,7 @@ const ZOOMS = [34, 46, 62, 84];
 const zoomButton = "grid size-11 place-items-center rounded-lg border-2 border-line-strong bg-surface text-xl font-bold hover:border-ink disabled:opacity-45";
 
 /** The hall, drawn to be read on a phone: it scrolls inside its frame, zooms with buttons, and booths open a panel. */
-export function FloorMapView({ map, vendors, matches, crowd, next, initial, base, maxHeight = "max-h-[70dvh]", plainLinks, className }: FloorMapViewProps) {
+export function FloorMapView({ map, vendors, matches, crowd, next, turn, initial, base, maxHeight = "max-h-[70dvh]", plainLinks, className }: FloorMapViewProps) {
   // null: at least 34px a square, wider when the frame has the room. Works before (and without) JavaScript.
   const [zoom, setZoom] = useState<number | "fit" | null>(null);
   const [open, setOpen] = useState<string | null>(initial ?? null);
@@ -62,7 +64,8 @@ export function FloorMapView({ map, vendors, matches, crowd, next, initial, base
   }, [map]);
   // Start at the booth asked for, or with every match in view when they are close enough together, else at the biggest.
   useEffect(() => {
-    if (initial || next) return centre(initial ?? next);
+    const first = initial || turn?.booth || next;
+    if (first) return centre(first);
     const hits = matches ? map.booths.filter((b) => matches[b.label]) : [];
     const el = scroller.current;
     if (!el || !svg.current || !hits.length || !matches) return;
@@ -120,8 +123,8 @@ export function FloorMapView({ map, vendors, matches, crowd, next, initial, base
     e.preventDefault();
     pick(label);
   };
-  const tone = (label: string) => (label === next ? "next" as const : label === open || matches?.[label] ? "hit" as const : empty(label) ? "away" as const : !matches && vendors[label]?.length ? "vendor" as const : "plain" as const);
-  const layer = (label: string) => ["hit", "next"].indexOf(tone(label));
+  const tone = (label: string) => (label === turn?.booth ? "next" as const : label === next ? (turn ? "after" as const : "next" as const) : label === open || matches?.[label] ? "hit" as const : empty(label) ? "away" as const : !matches && vendors[label]?.length ? "vendor" as const : "plain" as const);
+  const layer = (label: string) => ["hit", "after", "next"].indexOf(tone(label));
   // Marked booths go on top, so their edge and count are not covered by the next booth.
   const booths = [...map.booths].sort((a, b) => layer(a.label) - layer(b.label));
   const there = open ? vendors[open] ?? [] : [];
@@ -145,7 +148,7 @@ export function FloorMapView({ map, vendors, matches, crowd, next, initial, base
             return (
               <g
                 key={b.label} transform={at} role="button" tabIndex={0} aria-pressed={open === b.label} data-booth={b.label}
-                aria-label={`Booth ${b.label}, ${who}, ${cards}${empty(b.label) ? ", nobody there now" : ""}${b.label === next ? ", next on your walk" : ""}`} onClick={() => pick(b.label)} onKeyDown={(e) => onKey(e, b.label)}
+                aria-label={`Booth ${b.label}, ${who}, ${cards}${empty(b.label) ? ", nobody there now" : ""}${b.label === turn?.booth ? `. ${turn.says}` : b.label === next ? (turn ? ", after that on your walk" : ", next on your walk") : ""}`} onClick={() => pick(b.label)} onKeyDown={(e) => onKey(e, b.label)}
                 className="cursor-pointer outline-none [&:focus-visible>rect]:stroke-focus [&:focus-visible>rect]:stroke-3"
               >
                 {shape}
@@ -196,7 +199,8 @@ export function FloorMapView({ map, vendors, matches, crowd, next, initial, base
             ? <Key box="border-2 border-[#171500] bg-[#ffe23d]">Has matching cards</Key>
             : <Key box="bg-primary">Case on ShowSwap</Key>}
           {map.booths.some((b) => empty(b.label)) && <Key box="border-[1.5px] border-dashed border-ink">Nobody there now</Key>}
-          {map.booths.some((b) => b.label === next) && <Key box="border-3 border-[#171500] bg-[#ffe23d]">Next on your walk</Key>}
+          {map.booths.some((b) => b.label === turn?.booth) && <Key box="border-3 border-[#171500] bg-[#ffe23d]">Your turn, first</Key>}
+          {map.booths.some((b) => b.label === next) && <Key box={turn ? "border-2 border-[#ffe23d] bg-[#171500]" : "border-3 border-[#171500] bg-[#ffe23d]"}>{turn ? "After that on your walk" : "Next on your walk"}</Key>}
           <Key box="border border-line-strong bg-surface">{matches ? "Other booths" : "No case posted"}</Key>
           {crowd && <CrowdKey areas={crowd} />}
         </ul>

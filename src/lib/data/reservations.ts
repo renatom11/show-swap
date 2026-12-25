@@ -53,7 +53,8 @@ export type ReservationView = Reservation &
   };
 
 /** Pending first, then confirmed, then the rest; newest first inside each group. */
-const VIEW_ORDER = `
+/** The order of the page Holds. */
+export const VIEW_ORDER = `
   ORDER BY CASE r.status WHEN 'pending' THEN 0 WHEN 'confirmed' THEN 1 ELSE 2 END, r.updated_at DESC, r.id DESC`;
 
 const asRead = (r: ReservationView): ReservationView => ({ ...r, vendor_name: nameAt(r.show_id, r.vendor_id, r.vendor_name) });
@@ -88,19 +89,27 @@ function release(showCardId: number): void {
   ).run(nowIso(), showCardId);
 }
 
-/** Requests that nobody has answered, by one person: at one table, and at one show. Several cards asked for together are one. */
+/** Requests that nobody has answered, by one person: at one table, where several cards asked for together are one, and at one show, where each card counts, as under Holds. */
 export const MAX_WAITING_TABLE = 5, MAX_WAITING_SHOW = 15;
 /** Cards in one request. */
 export const MAX_TOGETHER = 10;
 /** SQL and code for the same: which request a hold came with. */
 const REQUEST = "CASE r.asked_with WHEN 0 THEN r.id ELSE r.asked_with END";
 export const countRequests = (rows: readonly Pick<Reservation, "id" | "asked_with">[]): number => new Set(rows.map((r) => r.asked_with || r.id)).size;
-function assertRoom(userId: number, sc: { show_id: number; reg: number; vendor: string; booth: string }): void {
-  const rows = getDb().prepare(`SELECT sc.show_vendor_id AS reg, COUNT(DISTINCT ${REQUEST}) AS n FROM reservations r JOIN show_cards sc ON sc.id = r.show_card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE r.requester_id = ? AND r.status = 'pending' AND sv.show_id = ? GROUP BY sc.show_vendor_id`)
-    .all(userId, sc.show_id) as { reg: number; n: number }[];
-  const where = isNoBooth(sc.booth) ? "their table" : `booth ${sc.booth}`;
-  if ((rows.find((r) => r.reg === sc.reg)?.n ?? 0) >= MAX_WAITING_TABLE) throw new ValidationError(`Not sent. ${sc.vendor} has ${MAX_WAITING_TABLE} requests from you that they have not answered, and that is the most for one table. Go to ${where} and ask there, or take one back under Holds`);
-  if (rows.reduce((n, r) => n + r.n, 0) >= MAX_WAITING_SHOW) throw new ValidationError(`Not sent. You have ${MAX_WAITING_SHOW} requests at this show that nobody has answered yet, and that is the most. Go to ${where} and ask there, or take one back under Holds`);
+interface AskAt { show_id: number; reg: number; vendor: string; booth: string }
+/** How many more cards they can ask this table for, and why no more. `short`: beside the cards they tick, while there is still room. */
+export function roomToAsk(userId: number, at: AskAt, /** Cards of this very request: not counted. */ now = 0): { left: number; why: string; short: string } {
+  const rows = getDb().prepare(`SELECT sc.show_vendor_id AS reg, COUNT(DISTINCT ${REQUEST}) AS n, COUNT(*) AS cards FROM reservations r JOIN show_cards sc ON sc.id = r.show_card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE r.requester_id = ? AND r.status = 'pending' AND sv.show_id = ? GROUP BY sc.show_vendor_id`)
+    .all(userId, at.show_id) as { reg: number; n: number; cards: number }[];
+  const short = "", cards = rows.reduce((n, r) => n + r.cards, -now), or = `Go to ${isNoBooth(at.booth) ? "their table" : `booth ${at.booth}`} and ask there, or take one back under Holds`;
+  if (!now && (rows.find((r) => r.reg === at.reg)?.n ?? 0) >= MAX_WAITING_TABLE) return { left: 0, short, why: `${at.vendor} has ${MAX_WAITING_TABLE} requests from you that they have not answered, and that is the most for one table. ${or}` };
+  const has = `You have asked for ${cards} card${cards === 1 ? "" : "s"} at this show that nobody has answered yet`;
+  if (cards >= MAX_WAITING_SHOW) return { left: 0, short, why: `${has}, and ${cards === MAX_WAITING_SHOW ? "that" : MAX_WAITING_SHOW} is the most. ${or}` };
+  return { left: MAX_WAITING_SHOW - cards, short: `${cards === 1 ? "One" : cards} of your cards wait${cards === 1 ? "s" : ""} for an answer at this show, and ${MAX_WAITING_SHOW} is the most`, why: `${has}, and ${MAX_WAITING_SHOW} is the most. You can ask for ${MAX_WAITING_SHOW - cards} more` };
+}
+function assertRoom(userId: number, at: AskAt): void {
+  const { left, why } = roomToAsk(userId, at);
+  if (!left) throw new ValidationError(`Not sent. ${why}`);
 }
 
 /**
@@ -167,6 +176,9 @@ export function requestTogether(userId: number, showCardIds: readonly number[]):
     }
     if (!out.length) throw why ?? new ValidationError("You have asked for these already. They are under Holds");
     if (new Set(out.map((r) => r.show_vendor_id)).size > 1) throw new ValidationError("One request is for one table");
+    // Too many: nothing of it is sent, and they choose which ones matter.
+    const [first] = out, room = roomToAsk(userId, { show_id: first.show_id, reg: first.show_vendor_id, vendor: first.vendor_name, booth: first.booth }, out.length);
+    if (out.length > room.left) throw new ValidationError(`Not sent. ${room.why}. Untick ${out.length - room.left}`);
     if (out.length > 1) getDb().prepare("UPDATE reservations SET asked_with = ? WHERE id IN (SELECT value FROM json_each(?))").run(out[0].id, JSON.stringify(out.map((r) => r.id)));
     return out.map((r) => load(r.id));
   });

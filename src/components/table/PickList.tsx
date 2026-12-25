@@ -22,22 +22,26 @@ const LINK = "min-h-11 text-left font-bold underline decoration-2 underline-offs
  * Before anything is shown: every card with the very words the vendor will read, each with its own tick. The same ticks are for
  * "Ask them to hold these": one request, for those of the case that are free. The first `most` of a side are in sight and ticked, the others one tap away.
  */
-export function PickList({ showVendorId, vendorName, sides, on: before, most, holdOnly }: {
+export function PickList({ showVendorId, vendorName, sides, on: before, most, room, holdOnly }: {
   showVendorId: number; vendorName: string; sides: { title: string; cards: TalkCard[] }[];
   /** Ticked: what is on the list they are showing now. */
   on?: string[];
   /** Cards of one side on a list, and in one request. */
   most: number;
+  /** How many more cards they can ask for here, and why no more (roomToAsk). */
+  room: { left: number; why: string; short: string };
   /** No list can be shown yet. */
   holdOnly?: boolean;
 }) {
   const [cheap, setCheap] = useState(false), [whole, setWhole] = useState<string[]>([]), [ticked, setTicked] = useState(before);
   // Until they tick or untick one themselves, it is the first ones that are ticked, in whatever order they stand. What a vendor would like to talk about is left to them.
   const list = sides.map((s) => ({ ...s, theirs: s.cards.some((c) => c.show_card_id !== null), cards: inOrder(s.cards, cheap && s.cards.some((c) => c.show_card_id !== null)) }));
-  const picks = ticked ?? list.flatMap((s) => s.cards.slice(0, most).filter((c) => c.reason !== "call").map(keyOf));
+  const picks = ticked ?? list.flatMap((s) => s.cards.slice(0, holdOnly ? Math.min(most, room.left) : most).filter((c) => c.reason !== "call").map(keyOf));
   const isOn = (c: TalkCard) => picks.includes(keyOf(c)), all = list.flatMap((s) => s.cards), on = all.filter(isOn).length;
   const free = all.filter((c) => c.hold && isOn(c)), hold = free.length, asked = all.filter((c) => c.reason === "asked").length;
-  const over = Math.max(0, ...list.map((s) => s.cards.filter(isOn).length - most)), canShow = !holdOnly && !over, canHold = hold > 0 && hold <= most;
+  const over = Math.max(0, ...list.map((s) => s.cards.filter(isOn).length - most)), canShow = !holdOnly && !over, canHold = hold > 0 && hold <= Math.min(most, room.left);
+  // Said before anything is sent: more than they may ask for is ticked, or fewer were ticked for them because of it.
+  const full = hold <= most && (hold > room.left || (holdOnly && room.left < Math.min(most, all.filter((c) => c.hold).length)));
   return (
     // The browser empties a form that was sent, back to the first ticks. These here are kept: the next tap must not ask for more than is meant.
     <div onReset={(e) => e.preventDefault()}><ActionForm action={showTableAction.bind(null, showVendorId)}>
@@ -82,12 +86,12 @@ export function PickList({ showVendorId, vendorName, sides, on: before, most, ho
       </div>
       <div className="sticky bottom-[calc(var(--tabs-h)+env(safe-area-inset-bottom))] z-10 -mx-4 mt-4 border-t border-line bg-bg px-4 py-3 md:bottom-0 md:mx-0 md:px-0">
         {asked > 0 && <p id="asked" tabIndex={-1} className="mb-2 font-bold outline-none">You asked {vendorName} to hold {asked === 1 ? "one of these" : `${asked} of these`}. <Link href="/reservations?tab=mine" className="underline decoration-2 underline-offset-4">Your holds</Link></p>}
-        <p role="status" className="font-bold">{hold > most ? `At most ${most} cards in one request. Untick ${hold - most}.` : over && !holdOnly ? `At most ${most} cards of one side on a list. Untick ${over} to show them.` : ""}</p>
+        <p role="status" className="font-bold">{full ? (room.left ? `${room.short}.${hold > room.left ? ` Untick ${hold - room.left} to ask.` : ""}` : `${room.why}.`) : hold > most ? `At most ${most} cards in one request. Untick ${hold - most}.` : over && !holdOnly ? `At most ${most} cards of one side on a list. Untick ${over} to show them.` : ""}</p>
         <div className="grid gap-2 md:grid-cols-2">
         {canShow && <SubmitButton block pendingLabel="Showing…">
           {on === 0 ? "Tick a card to show it" : `Show ${vendorName} ${on === all.length && on > 1 ? `these ${on} cards` : plural(on, "card")}`}
         </SubmitButton>}
-        {canHold && <SubmitButton block variant={holdOnly ? "primary" : "secondary"} name="op" value="hold" pendingLabel="Asking…">Ask them to hold {hold === 1 ? (on === 1 ? "this one" : free[0].name) : hold === on ? `these ${hold}` : `the ${hold} that are free`}</SubmitButton>}
+        {canHold && <SubmitButton block variant={holdOnly ? "primary" : "secondary"} name="op" value="hold" data-sends="hold" data-about={hold === 1 ? free[0].name : `${hold} cards at ${vendorName}`} pendingLabel="Asking…">Ask them to hold {hold === 1 ? (on === 1 ? "this one" : free[0].name) : hold === on ? `these ${hold}` : `the ${hold} that are free`}</SubmitButton>}
         </div>
       </div>
     </ActionForm></div>

@@ -299,7 +299,7 @@ describe("limits", () => {
   it("fifteen at one show", () => {
     const tables = ["A1", "A2", "A3", "A4"].map((b) => vendor(`Table ${b}`, b, show, many(5)));
     for (const t of tables.slice(0, 3)) for (const c of t.cards) requestReservation(casey.id, c);
-    expect(() => requestReservation(casey.id, tables[3].cards[0])).toThrow("15 requests at this show");
+    expect(() => requestReservation(casey.id, tables[3].cards[0])).toThrow("asked for 15 cards at this show that nobody has answered yet, and that is the most");
     const other = list(priya, "Lansing Expo", { starts_on: "2031-09-01", ends_on: "2031-09-01" });
     expect(requestReservation(casey.id, vendor("There", "1", other).cards[0]).status).toBe("pending");
   });

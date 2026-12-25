@@ -29,6 +29,21 @@ beforeEach(() => {
 });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
+describe("what the notice names", () => {
+  const press = (label: string, about?: string) => { for (const f of on.click) f({ type: "click", target: { closest: () => ({ textContent: label, closest: (s: string) => (s === "[data-signal]" || s === "li,article" ? null : s === "[data-about]" ? (about ? { dataset: { about } } : null) : s === "[data-sends]" ? (about ? { dataset: { sends: "hold" } } : null) : {}) }) } }); };
+  const at = async (path: string, title: string, about?: string) => {
+    const p = await page(); net = down;
+    vi.stubGlobal("location", { pathname: path, search: "", href: `https://s.test${path}`, assign: () => {} });
+    vi.stubGlobal("document", { visibilityState: "visible", querySelector: () => ({ textContent: title }) });
+    press("Ask them to hold these 2", about); void p.send(); await vi.advanceTimersByTimeAsync(10);
+    return p.wire.signalNow().taps.at(-1);
+  };
+  it("is what was asked for, or the name of the thing the page is about, and never the title of a page", async () => {
+    expect(await at("/shows/x/vendors/3/table", "What Pete will see", "2 cards at Pete")).toMatchObject({ about: "2 cards at Pete", kind: "hold" });
+    for (const path of ["/shows/x/vendors/3/table", "/shows/x/walk", "/reservations", "/trades/new", "/cards/3"]) expect(await at(path, "The title of a page")).not.toHaveProperty("about");
+    for (const path of ["/shows/x/cards/3", "/shows/x/vendors/3", "/inbox/6", "/shows/x"]) expect(await at(path, "Umbreon V")).toMatchObject({ about: "Umbreon V" });
+  });
+});
 describe("a tap", () => {
   it("with an answer goes out once with an id, and nothing is shown or asked", async () => {
     const p = await page(); net = () => new Response("0:{}", RSC);
