@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { refresh, revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/auth";
 import { passSpareLine } from "@/lib/data";
 
@@ -9,4 +9,5 @@ export async function passSpareLineAction(): Promise<void> {
   const user = await getCurrentUser();
   if (user) passSpareLine(user.id);
   revalidatePath("/");
+  refresh();
 }

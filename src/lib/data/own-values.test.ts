@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { getDb } from "@/lib/db";
 import { refreshPrices, setPricingFetch } from "@/lib/pricing";
 import type { User } from "@/lib/types";
-import { addToSell, createCard, createShow, listTrades, marketValues, ownValues, sellPlan, whyNothingChecked, type CardInput } from ".";
+import { addToSell, createCard, createShow, listTrades, marketValues, ownValues, sellPlan, whyNothingChecked, withoutValue, type CardInput } from ".";
 import { freshDb, makeUser } from "./testkit";
 
 let jin: User, vendor: User;
@@ -50,8 +50,18 @@ describe("a value for a card of one's own", () => {
   });
   it("says why there was nothing to check", async () => {
     const id = card(jin);
-    expect(whyNothingChecked([id])).toMatch(/^No price source could be asked about these cards\. 1 card has no value\./);
+    expect(whyNothingChecked([id])).toBe("No price source could be asked about these cards.");
     await refreshPrices([id]);
-    expect(whyNothingChecked([id])).toMatch(/once an hour at most\. 1 card has no value\. A set name/);
+    expect(whyNothingChecked([id])).toMatch(/once an hour at most\.$/);
+  });
+  it("names the cards without one, and what each still lacks", async () => {
+    const has = card(jin), whole = card(jin, { name: "Gengar VMAX" }), noSet = card(jin, { name: "Umbreon ex", set_name: "" }), bare = card(jin, { name: "Mew", set_name: "", card_number: "", condition: "" });
+    const box = card(jin, { name: "Evolving Skies Booster Box", set_name: "Evolving Skies", card_number: "", condition: "" }), slab = card(jin, { name: "Zapdos", card_number: "", condition: "", grader: "PSA", grade: "9" });
+    await quoted(has, 15042);
+    expect(withoutValue(jin.id, [has, whole, noSet, bare, box, slab, card(vendor, { set_name: "" })]).map((c) => [c.name, c.gap?.fill ?? null, c.gap?.words ?? null])).toEqual([
+      ["Mew", "set", "Add the set, the number and the condition"], ["Umbreon ex", "set", "Add the set"], ["Zapdos", "number", "Add the number"],
+      ["Evolving Skies Booster Box", null, null], ["Gengar VMAX", null, null],
+    ]);
+    expect(withoutValue(jin.id, [has])).toEqual([]);
   });
 });

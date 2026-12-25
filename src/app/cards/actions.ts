@@ -6,7 +6,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { tapId } from "@/lib/tap";
 import {
   INTENTS, LOCATIONS, ValidationError, addCardsToList, bulkDeleteCards, bulkSetIntent, createCard,
-  cardIdsInCase, createList, deleteCard, getShow, listMyCards, notSold, once, noticesForCards, settleNotes, updateCard, whyNothingChecked, type CardInput,
+  cardIdsInCase, createList, deleteCard, getShow, listMyCards, notSold, once, noticesForCards, settleNotes, updateCard, whyNothingChecked, withoutValue, type CardInput, type NoValue,
 } from "@/lib/data";
 import type { Card } from "@/lib/types";
 import { refreshPrices } from "@/lib/pricing";
@@ -135,17 +135,17 @@ export async function bulkDelete(cardIds: number[]): Promise<ActionResult> {
  * The "Refresh market values" button: check the sources now for the vendor's cards (those in their case for
  * `showId`, or the whole collection) and say what happened. Unlike the background refresh this one is awaited.
  */
-export async function refreshMarketValues(showId?: number): Promise<ActionResult> {
+export async function refreshMarketValues(showId?: number): Promise<ActionResult & { none?: NoValue[] }> {
   const user = await getCurrentUser();
   if (!user) return SIGNED_OUT;
-  let message: string;
+  let message: string, ids: number[];
   try {
     const show = toId(showId);
-    const ids = show ? cardIdsInCase(user.id, show) : listMyCards(user.id, { limit: 2000 }).map((c) => c.id);
+    ids = show ? cardIdsInCase(user.id, show) : listMyCards(user.id, { limit: 2000 }).map((c) => c.id);
     if (!ids.length) return { ok: true, message: "No cards to check yet." };
     // Anything checked within the hour is left alone, so tapping twice does not ask the sources twice.
     const r = await refreshPrices(ids, { maxAgeHours: 1 });
-    if (!r.checked && !r.failed) return { ok: true, message: whyNothingChecked(ids) };
+    if (!r.checked && !r.failed) return { ok: true, message: whyNothingChecked(ids), none: withoutValue(user.id, ids) };
     message = `${plural(r.checked, "card")} checked, ${r.updated.toLocaleString("en-US")} updated`;
     if (r.failed) message += `, ${r.failed.toLocaleString("en-US")} could not be reached`;
   } catch (e) {
@@ -153,7 +153,7 @@ export async function refreshMarketValues(showId?: number): Promise<ActionResult
     return { ok: false, message: "Could not reach the price sources just now. The values you see are the last ones we saved." };
   }
   refresh();
-  return { ok: true, message: `${message}.` };
+  return { ok: true, message: `${message}.`, none: withoutValue(user.id, ids) };
 }
 
 export interface CardFormState {

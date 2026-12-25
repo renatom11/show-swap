@@ -11,6 +11,7 @@ import type { Intent } from "@/lib/types";
 import { addCardsAction } from "../../my-shows/actions";
 import { ActionForm } from "../_components/ActionForm";
 import { INTENT_OPTIONS } from "../_lib/options";
+import { useTyped } from "@/components/typed";
 import type { PlainList } from "@/lib/importers/plain-list";
 import type { ImportPreview, ImportSaved } from "./types";
 import { AskOnce } from "./AskOnce";
@@ -32,6 +33,8 @@ export interface ImportFlowProps {
   forShow?: { id: number; slug: string; name: string; /** They had no card before this: the file is all there is to bring. */ all: boolean };
   /** On the demo: a file for somebody who has none at hand. It can be read, not saved. */
   sample?: string;
+  /** They come to type, not with a file: where the phone keeps what they typed until it is saved. */
+  typing?: string;
 }
 
 const OFFLINE = "Could not reach ShowSwap. Check your connection and try again.";
@@ -47,13 +50,13 @@ async function post<T>(url: string, body: unknown): Promise<{ data?: T; error?: 
   }
 }
 
-export function ImportFlow({ choices, lists: initialLists, forShow, sample }: ImportFlowProps) {
+export function ImportFlow({ choices, lists: initialLists, forShow, sample, typing }: ImportFlowProps) {
   const [lists, setLists] = useState(initialLists);
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [choice, setChoice] = useState("auto");
   const [fileName, setFileName] = useState("");
   const [csv, setCsv] = useState("");
-  const [pasted, setPasted] = useState("");
+  const [here, setHere] = useState(""), [kept, setKept] = useTyped(typing ?? ""), [pasted, setPasted] = typing ? [kept, setKept] : [here, setHere];
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [preview, setPreview] = useState<ImportPreview | null>(null);
@@ -143,6 +146,7 @@ export function ImportFlow({ choices, lists: initialLists, forShow, sample }: Im
     if (r.error || !r.data) return setError(r.error ?? OFFLINE);
     const list = r.data.list;
     if (list && !lists.some((l) => l.id === list.id)) setLists([...lists, { id: list.id, name: list.name }]);
+    if (typing) setKept(sent.list?.skipped.join("\n") ?? "");
     setSaved(r.data);
     setStep(3);
   }
@@ -159,7 +163,7 @@ export function ImportFlow({ choices, lists: initialLists, forShow, sample }: Im
   return (
     <div>
       <ol className="mb-6 flex flex-wrap gap-2 text-sm font-bold" aria-label="Steps">
-        {["File", "Check", "Done"].map((label, i) => (
+        {[typing ? "Type" : "File", "Check", "Done"].map((label, i) => (
           <li
             key={label} aria-current={step === i + 1 ? "step" : undefined}
             className={cx("flex min-w-fit flex-1 items-center gap-2 rounded-lg border-2 px-2.5 py-2", step === i + 1 ? "border-ink bg-surface" : "border-line text-muted")}
@@ -176,26 +180,33 @@ export function ImportFlow({ choices, lists: initialLists, forShow, sample }: Im
           onSubmit={(e) => { e.preventDefault(); void runPreview(); }}
         >
           <div className="space-y-4">
-            <h2 ref={heading} tabIndex={-1} className="type-title text-xl outline-none">Choose the file from your app</h2>
+            {typing && (
+              <Textarea
+                label="Your cards, one on a line" rows={10} value={pasted} onChange={(e) => { setPasted(e.target.value); setError(""); }} autoFocus
+                placeholder={"1986 fleer barkley #7 bgs 8.5\n1954 topps ernie banks #94 raw vg"} spellCheck={false} hint="No prices. Next you see how each line was read, and then they go in your case."
+              />
+            )}
+            {typing && !busy && text.trim() && <Button type="submit" size="lg">See what we read</Button>}
+            <h2 ref={heading} tabIndex={-1} className={cx("type-title text-xl outline-none", typing && "pt-4")}>{typing ? "Or bring a file" : "Choose the file from your app"}</h2>
             <Input
               ref={fileInput} label="Your file" type="file" accept=".csv,.tsv,.txt,.xlsx,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
               onChange={(e) => void onFile(e.target.files?.[0])}
               hint={fileName ? `Ready: ${fileName}` : "A CSV or an Excel file (.xlsx). We read it as soon as you choose it, and nothing is saved until you say so."}
             />
             {sample !== undefined && <Button variant="secondary" disabled={busy} onClick={() => void readSample(sample)}>Use a sample file</Button>}
-            <details className="rounded-lg border border-line bg-surface px-4 py-3" open={pasted !== "" || undefined}>
+            {!typing && <details className="rounded-lg border border-line bg-surface px-4 py-3" open={pasted !== "" || undefined}>
               <summary className="font-bold">Or paste a list from your notes</summary>
               <Textarea
                 className="mt-3" aria-label="Your list" rows={6} value={pasted} onChange={(e) => { setPasted(e.target.value); setError(""); }}
                 placeholder={"umbreon vmax alt evolving skies nm\n2x greninja ex 214/167\ncharizard base set 4/102 psa 9"} spellCheck={false}
                 hint="One card on a line, the way you write it in your notes. The text of a CSV works too. It is used instead of the file."
               />
-            </details>
+            </details>}
           </div>
 
           {error && <Notice tone="error">{error}</Notice>}
           {/* A file is read as soon as it is chosen. */}
-          {busy ? <p className="font-bold" role="status">Reading the file…</p> : text.trim() && <Button type="submit" size="lg">See what we read</Button>}
+          {busy ? <p className="font-bold" role="status">Reading the file…</p> : !typing && text.trim() && <Button type="submit" size="lg">See what we read</Button>}
 
           {/* Most files are recognized by their headings: this is for getting one, and for the few that are not. */}
           <div className="space-y-4 border-t border-line pt-6">
@@ -349,7 +360,7 @@ export function ImportFlow({ choices, lists: initialLists, forShow, sample }: Im
                           </th>
                           <td className="px-3 py-2 whitespace-nowrap">{cardGradeLine(r) || "–"}{r.cert_number && <span className="block text-xs text-muted">cert {r.cert_number}</span>}</td>
                           <td className="px-3 py-2 tabular-nums">{r.quantity}</td>
-                          <td className="px-3 py-2 tabular-nums">{r.market_cents === null || preview.source === "generic" ? <span className="text-muted">Looked up</span> : formatPrice(r.market_cents)}</td>
+                          <td className="px-3 py-2 tabular-nums">{r.market_cents === null || preview.source === "generic" ? <span className="text-muted">{r.set_name || r.cert_number ? "Looked up" : "Looked up, but the set is missing"}</span> : formatPrice(r.market_cents)}</td>
                           <td className="px-3 py-2">
                             <IntentBadge intent={r.intent ?? defaultIntent} />
                             {r.intent && <span className="mt-0.5 block text-xs text-muted">from the file</span>}
@@ -434,11 +445,29 @@ export function ImportFlow({ choices, lists: initialLists, forShow, sample }: Im
               {saved.list.added > 0 ? `${plural(saved.list.added, "card")} added to` : "All of them were already in"} the list “{saved.list.name}”.
             </Notice>
           )}
+          {sent?.list && sent.list.skipped.length > 0 && (
+            <Notice tone="error">
+              <b>Not added, because {sent.list.skipped.length === 1 ? "it does" : "they do"} not look like a card:</b>
+              <ul className="mt-1 list-disc pl-5 wrap-anywhere">{sent.list.skipped.map((l, i) => <li key={i}>{l}</li>)}</ul>
+            </Notice>
+          )}
+          {saved.noTable.map((s) => (
+            <Notice key={s.slug}>
+              <b>{plural(s.cards, "card")} {s.cards === 1 ? "has" : "have"} no table yet</b> at {s.name}. <Link href={`/my-shows/${s.slug}/tables`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">Say which table</Link>
+            </Notice>
+          ))}
           {saved.leftOut.length > 0 && <LeftOutCards cards={saved.leftOut} source={saved.sourceLabel} />}
           {saved.missing.map((n) => <MissingNote key={n.id} notice={n} named />)}
           {saved.listError && <Notice tone="error">Your cards were saved, but not added to a list: {saved.listError}</Notice>}
           <Panel title={`Next: put them in ${forShow ? `your case at ${forShow.name}` : "a case at a show"}`}>
-            {forShow?.all && saved.created > 1 ? (
+            {typing && forShow && saved.ids?.length ? (
+              <ActionForm action={addCardsAction.bind(null, forShow.id)} className="space-y-3">
+                {saved.ids.map((id) => <input key={id} type="hidden" name="card" value={id} />)}
+                <input type="hidden" name="location" value="on_floor" />
+                <p className="font-bold">Visitors do not see them yet.</p>
+                <SubmitButton size="lg" block pendingLabel="Adding…">{saved.ids.length === 1 ? "Put it in my case" : `Put all ${saved.ids.length} in my case`}</SubmitButton>
+              </ActionForm>
+            ) : forShow?.all && saved.created > 1 ? (
               <ActionForm action={addCardsAction.bind(null, forShow.id)} className="space-y-3">
                 <input type="hidden" name="all" value="1" />
                 <input type="hidden" name="location" value="on_floor" />

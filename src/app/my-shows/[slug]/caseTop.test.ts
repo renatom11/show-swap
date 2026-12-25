@@ -4,7 +4,7 @@ import {
   askLent, gotLent, lendCards, notMine, offerLent, openLent, returnLent,
   helpAct, helpDesk, joinHelp, myHelp, openHelp, answerSplit, getLotPage, holdLot, makeLot, seekSplit,
   acceptTrade, addCardsToCase, confirmReservation, createShow, getCase, getOverlap, getRegistration, proposeTrade, registerForShow, requestReservation,
-  saveImport, showTable, stampCode, stampWithCode, todayIso, tradesWaitingAt,
+  saveDigBox, saveImport, showTable, stampCode, stampWithCode, todayIso, tradesWaitingAt,
 } from "@/lib/data";
 import { freshDb, imported, makeUser } from "@/lib/data/testkit";
 import { getDb } from "@/lib/db";
@@ -45,6 +45,13 @@ describe("what needs a vendor now", () => {
     expect(now()).toEqual([]);
     helpAct(casey.id, { help: helpDesk(casey.id, show.id)!.id, act: "ask", ref: id("Vaporeon"), say: "trade", sure: false, tap: "t", ageMs: 0 });
     expect(now()).toMatchObject([{ key: "help", person: true, href: `/shows/${show.slug}/help?mine=1`, text: expect.stringMatching(/^Casey asks from your table, about Vaporeon.*: Is this one for trade\?$/) }]);
+  });
+  it("says how many cards have no table yet, and shows a box that nobody lists without a second fold", () => {
+    const reg = getRegistration(vendor.id, show.id)!, boxes = () => top().tools.find((t) => t.title === "Your boxes")!;
+    expect(caseTop(vendor.id, show, reg, { offMap: false, noTable: 316 }).now).toMatchObject([{ key: "tables", text: "316 cards have no table yet. Say which one", href: `/my-shows/${show.slug}/tables` }]);
+    expect(boxes().mine).toBeUndefined();
+    saveDigBox(vendor.id, { key: "a", says: "1950s Topps", sort: "" });
+    expect(boxes()).toMatchObject({ mine: true, note: "1950s Topps. Change it", href: `/my-shows/${show.slug}/boxes#nobody-lists` });
   });
   it("is empty when nobody waits, and still has every tool", () => {
     expect(top().now).toEqual([]);

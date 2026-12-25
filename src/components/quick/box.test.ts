@@ -8,6 +8,8 @@ const listeners = new Map<string, () => void>();
 
 /** "What kind?", as the server asks when it does not know. */
 let asks: string[] | null = null;
+/** A card there is no room for. */
+let refuse = "";
 beforeEach(() => {
   vi.useFakeTimers();
   // As in a browser: the keys of what is kept are the object's own.
@@ -20,15 +22,15 @@ beforeEach(() => {
   const on = { addEventListener: (n: string, f: () => void) => listeners.set(n, f), removeEventListener: (n: string) => listeners.delete(n) };
   vi.stubGlobal("window", on);
   vi.stubGlobal("document", { ...on, visibilityState: "visible" });
-  sent = []; signal = "good"; asks = null; server = new Map();
+  sent = []; signal = "good"; asks = null; refuse = ""; server = new Map();
   vi.stubGlobal("fetch", async (_: string, init: { body: string }) => {
     if (signal === "none") throw new TypeError("Failed to fetch");
     const { lines } = JSON.parse(init.body) as { lines: Sent[] };
     sent.push(lines);
     if (typeof signal === "number") return Response.json({ error: "No" }, { status: signal });
-    for (const l of lines) if (l.gone) server.delete(l.key); else server.set(l.key, l.text);
+    for (const l of lines) if (l.gone) server.delete(l.key); else if (l.text !== refuse) server.set(l.key, l.text);
     if (signal === "answer lost") throw new TypeError("network changed");
-    return Response.json({ lines: Object.fromEntries(lines.map((l) => [l.key, asks && !(l as { same?: boolean }).same ? { kinds: asks } : {}])), shown: server.size, looked: 0 });
+    return Response.json({ lines: Object.fromEntries(lines.map((l) => [l.key, refuse && l.text === refuse ? { error: "Full", out: true } : asks && !(l as { same?: boolean }).same ? { kinds: asks } : {}])), shown: server.size, looked: 0, ...(refuse && { room: 0 }) });
   });
 });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
@@ -77,6 +79,21 @@ describe("cards on their way", () => {
     expect(sent).toHaveLength(1);
     expect(box.get().trouble).toMatch(/signed out/);
     expect(readQuick(7, "show")).toHaveLength(1);
+  });
+  it("that were not taken say so, also after a reload, and there is room again once something was sold", async () => {
+    const box = open(); box.meet({ lines: [], shown: 0, looked: 0, room: 1 });
+    expect(box.get().room).toBe(1);
+    refuse = "mew"; box.add({ text: "lugia" }); box.add({ text: "mew" }); await later();
+    expect(box.get().lines.map((l) => [l.text, l.error, l.out])).toEqual([["lugia", undefined, undefined], ["mew", "Full", true]]);
+    expect(box.get()).toMatchObject({ shown: 1, room: 0 });
+    const again = open(), known = { lines: [{ key: box.get().lines[0].key, text: "lugia" }], shown: 1, looked: 0, room: 0 };
+    again.meet(known);
+    expect(again.get().lines.map((l) => [l.text, l.out])).toEqual([["lugia", undefined], ["mew", true]]);
+    again.meet({ ...known, room: 3 });
+    expect(again.get().room).toBe(3);
+    // Taken off the list: it was never a card, so nothing is left of it.
+    refuse = ""; again.change(again.get().lines[1].key, { gone: true }); await later();
+    expect(again.get().lines.map((l) => l.text)).toEqual(["lugia"]);
   });
   it("of another account: what arrived goes, what did not stays for them", async () => {
     const box = open(); box.add({ text: "lugia" }); await later();

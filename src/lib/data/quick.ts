@@ -24,7 +24,7 @@ import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { getShowMap } from "./maps";
 import { MARKED_GONE, isHandedOver } from "./handed";
 import { noticesFor } from "./missing";
-import { isThere, listedIn, openCases } from "./sheets";
+import { isThere, listedIn, openCases, type Listed } from "./sheets";
 import { SETTLED_DAYS } from "./small-groups";
 import { assertActive } from "./standing";
 import { whoIsMeant } from "./surname";
@@ -33,7 +33,7 @@ import { normalizeText, tx } from "./util";
 import { alertWants } from "./want-match";
 import { getRegistration, registerForShow, updateRegistration } from "./vendors";
 
-/** What somebody types behind a table. A collection comes in by the import. */
+/** What somebody types behind a table: so many cards that are still there. The rest goes in the long list, which is the import with a field to type in. */
 export const MAX_QUICK = 40;
 /** In one request: a phone that was without signal for an hour has no more than this. */
 const MAX_SENT_LINES = 80;
@@ -120,13 +120,15 @@ export interface QuickLine {
 export interface LineRead { name: string; about: string }
 export interface QuickResult {
   /** By key. `error`: this line cannot be a card as it is, and why. Everything else has arrived. */
-  lines: Record<string, { error?: string; /** The name is one word: who it can be (./surname.ts). */ who?: string[]; read?: LineRead; /** Nothing says what kind of card it is: what it can be, the best guess first. */ kinds?: string[] }>;
+  lines: Record<string, { error?: string; /** With an error: there is no card for this line. Without it the card is there as it was. */ out?: true; /** The name is one word: who it can be (./surname.ts). */ who?: string[]; read?: LineRead; /** Nothing says what kind of card it is: what it can be, the best guess first. */ kinds?: string[] }>;
   /** Cards of the case that can be seen. */
   shown: number;
   /** How many of the cards from here MIN_ASKERS people or more looked for at this show today. 0 also for fewer people. */
   looked: number;
   /** How many cards came in this way. */
   mine: number;
+  /** How many more can be typed here. */
+  room: number;
   /** Cards that were written, to look up what they go for. */
   touched: number[];
 }
@@ -200,8 +202,13 @@ function readQuickLine(showId: number, l: QuickLine, had?: Card): { fields: Fiel
 
 /** Key -> cards.id. 0: taken out again. Below 0: a card that was in My cards before, so taking it out here leaves it there. */
 interface Kept { [key: string]: number }
-/** How many of the lines that became a card were bought, or were not. */
-const madeOf = (kept: Kept, bought: boolean) => Object.entries(kept).filter(([key, id]) => id && isBought({ key }) === bought).length;
+/** How many cards were bought at this show. */
+const boughtOf = (kept: Kept) => Object.entries(kept).filter(([key, id]) => id && isBought({ key })).length;
+/** How many typed ones are still there. What was sold, or taken out of the case, makes room. */
+function typedOf(kept: Kept, cards: readonly Listed[]): number {
+  const there = new Set(cards.filter(isThere).map((c) => c.card_id));
+  return Object.entries(kept).filter(([key, id]) => id && !isBought({ key }) && there.has(Math.abs(id))).length;
+}
 const readKept = (regId: number): Kept | null => {
   const row = getDb().prepare("SELECT lines FROM quick_tables WHERE show_vendor_id = ?").get(regId) as { lines: string } | undefined;
   return row ? (JSON.parse(row.lines) as Kept) : null;
@@ -220,12 +227,12 @@ export function saveQuick(userId: number, showId: number, sent: unknown, at: Clo
   if (!show) throw new NotFoundError("That show is no longer listed");
   if (!reg) throw new NotAllowedError("Join this show as a vendor first");
   if (reg.removed_at) throw new NotAllowedError("Your case at this show was taken down");
-  const out: QuickResult = { lines: {}, shown: 0, looked: 0, mine: 0, touched: [] };
+  const out: QuickResult = { lines: {}, shown: 0, looked: 0, mine: 0, room: 0, touched: [] };
   const db = getDb(), changed: number[] = [], fresh: number[] = [], bought = { on_floor: [] as number[], behind_case: [] as number[] };
   tx(() => {
     const before = readKept(reg.id), kept: Kept = { ...before };
     const own = db.prepare("SELECT * FROM cards WHERE id = ? AND owner_id = ?");
-    const made = { quick: madeOf(kept, false), bought: madeOf(kept, true) };
+    const made = { quick: typedOf(kept, listedIn(reg.id, userId)), bought: boughtOf(kept) };
     const wasEmpty = !before && !db.prepare("SELECT 1 FROM show_cards WHERE show_vendor_id = ? LIMIT 1").get(reg.id);
     for (const l of cleanLines(sent)) {
       const sort = isBought(l) ? "bought" : "quick";
@@ -239,7 +246,7 @@ export function saveQuick(userId: number, showId: number, sent: unknown, at: Clo
             if (entry && entry.status !== "available") throw new ValidationError("Somebody has a hold on it, or it is sold. Change it in My case.");
             if (known > 0) deleteCard(userId, card.id);
             else if (entry) removeManyFromCase(userId, [entry.id]);
-            made[sort]--;
+            if (sort === "bought" || entry) made[sort]--;
           }
           kept[l.key] = 0;
         } else {
@@ -251,7 +258,7 @@ export function saveQuick(userId: number, showId: number, sent: unknown, at: Clo
             const entry = l.behind === undefined ? undefined : listedIn(reg.id, userId).find((c) => c.card_id === card.id), to = l.behind ? "behind_case" : "on_floor";
             if (entry && entry.location !== to) setLocation(userId, entry.id, to);
           } else {
-            if (sort === "quick" && made.quick >= MAX_QUICK) throw new ValidationError(`That is ${MAX_QUICK} cards. The import brings in the rest at once.`);
+            if (sort === "quick" && made.quick >= MAX_QUICK) throw new ValidationError(`This page takes ${MAX_QUICK} cards, not counting sold ones. The rest goes in the long list.`);
             if (sort === "bought" && made.bought >= MAX_BOUGHT) throw new ValidationError(`That is ${MAX_BOUGHT} cards at one show. Add the rest in My cards.`);
             // A slab that somebody reported missing is no card for a quick line: the notice comes first, where it can be read.
             if (f.cert_number && noticesFor(userId, [{ cert: f.cert_number, grader: f.grader }]).size) throw new ValidationError("There is a notice about a missing slab with this number. Add it in My cards, where you can read the notice.");
@@ -275,7 +282,7 @@ export function saveQuick(userId: number, showId: number, sent: unknown, at: Clo
         out.lines[l.key] = {};
       } catch (e) {
         if (!(e instanceof ValidationError || e instanceof NotAllowedError)) throw e;
-        out.lines[l.key] = { error: e.message };
+        out.lines[l.key] = { error: e.message, ...(!kept[l.key] && { out: true }) };
       }
     }
     // All at once: the want lists of the show are read for every call.
@@ -292,10 +299,10 @@ export function saveQuick(userId: number, showId: number, sent: unknown, at: Clo
   alertWants(reg.id, changed);
   return { ...out, ...counts(userId, show, reg, at), touched: [...fresh, ...bought.on_floor, ...bought.behind_case, ...changed] };
 }
-function counts(userId: number, show: Show, reg: ShowVendor, at: Clock): Pick<QuickResult, "shown" | "looked" | "mine"> {
+function counts(userId: number, show: Show, reg: ShowVendor, at: Clock): Pick<QuickResult, "shown" | "looked" | "mine" | "room"> {
   const kept = readKept(reg.id) ?? {}, mine = new Set(Object.values(kept).map(Math.abs)), cards = listedIn(reg.id, userId);
   const here = cards.filter((c) => mine.has(c.card_id)).map((c) => c.card_id);
-  return { shown: cards.length, mine: here.length, looked: showPhase(show, at) === "live" ? lookedForToday(userId, show, here, at).size : 0 };
+  return { shown: cards.length, mine: here.length, room: Math.max(0, MAX_QUICK - typedOf(kept, cards)), looked: showPhase(show, at) === "live" ? lookedForToday(userId, show, here, at).size : 0 };
 }
 
 export interface QuickView extends Omit<QuickResult, "lines" | "touched"> { /** What came in this way and is still there: for a phone that has lost its own list, or a second one. */ lines: QuickLine[]; /** They have said what they buy. */ buying: boolean }

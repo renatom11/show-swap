@@ -8,7 +8,7 @@ import { searchPocket } from "@/lib/pocket/find";
 import { applyUpdate, unpack, type Parts, type PocketUpdate } from "@/lib/pocket/format";
 import type { Show, User } from "@/lib/types";
 import {
-  addCardsToCase, addToWalk, createWant, getHunt, joinHunt, startHunt, applyListToCase, cardsBySku, cardsCsv, casePlaces, createList, createShow, finishStop, leaveShow, setStatus, soldCsv, forgetPocket, getCase, getRegistration, getWalk, hasSeveralTables, helpDesk, joinHelp, listMyCards, moveToTable, myHelp, openHelp,
+  addCardsToCase, addToWalk, createWant, getHunt, joinHunt, startHunt, applyListToCase, cardsBySku, cardsCsv, casePlaces, createList, createShow, finishStop, leaveShow, setStatus, soldCsv, forgetPocket, getCase, getRegistration, getWalk, hasSeveralTables, helpDesk, joinHelp, listMyCards, moveToTable, noPlaceNoTable, noTableYet, myHelp, openHelp,
   pocketUpdate, registerForShow, saveImport, sayPlaces, searchShow, searchShowBooths, shopMarksOf, updateRegistration,
 } from ".";
 import { freshDb, imported, makeUser } from "./testkit";
@@ -51,6 +51,27 @@ describe("a file with a place for each card", () => {
     moveToTable(sam.id, [idOf("Sylveon")], "E03");
     bring();
     expect(cased()).toMatchObject({ Sylveon: "E03", Bulbasaur: "E01" });
+  });
+});
+
+describe("cards that have no table yet", () => {
+  it("are counted, and those without a place in the file get theirs in one go", () => {
+    const { cardIds } = bring(), extra = saveImport(sam.id, "generic", read("Card Name\nMew\nLugia\n").cards).cardIds;
+    addCardsToCase(sam.id, show.id, [...cardIds, ...extra]);
+    const all = getCase(reg).length;
+    expect([noTableYet(sam.id, reg), noPlaceNoTable(sam.id, reg)]).toEqual([all, 2]);
+    expect(sayPlaces(sam.id, reg, [{ place: "Binder 1", table: "E01" }], "E02")).toBe(4);
+    expect(cased()).toMatchObject({ Mew: "E02", Lugia: "E02", Bulbasaur: "E01" });
+    expect([noTableYet(sam.id, reg), noPlaceNoTable(sam.id, reg)]).toEqual([all - 4, 0]);
+    setStatus(sam.id, idOf("Giratina"), "sold");
+    expect(noTableYet(sam.id, reg)).toBe(all - 5);
+    expect(() => sayPlaces(sam.id, reg, [], "E09")).toThrow(/does not name/);
+    expect(() => noTableYet(fan.id, reg)).toThrow();
+  });
+  it("are never spoken of to a shop with one table", () => {
+    updateRegistration(sam.id, reg, { booth: "E01" });
+    addCardsToCase(sam.id, show.id, bring().cardIds);
+    expect([noTableYet(sam.id, reg), noPlaceNoTable(sam.id, reg)]).toEqual([0, 0]);
   });
 });
 

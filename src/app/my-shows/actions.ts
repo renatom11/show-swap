@@ -84,7 +84,7 @@ export async function sayPlacesAction(showVendorId: number, _prev: FormState, fo
   let target: string;
   try {
     const reg = updateRegistration(user.id, toId(showVendorId) ?? 0, {});
-    const places = form.getAll("place").map(String), n = sayPlaces(user.id, reg.id, places.map((place, i) => ({ place, table: str(form.get(`table-${i}`), 20) })));
+    const places = form.getAll("place").map(String), n = sayPlaces(user.id, reg.id, places.map((place, i) => ({ place, table: str(form.get(`table-${i}`), 20) })), str(form.get("rest"), 20));
     target = `/my-shows/${getShow(reg.show_id)!.slug}?moved=${n}`;
   } catch (e) {
     return { error: failure(e).message, values: typedValues(form) };

@@ -15,9 +15,11 @@ const UNVERIFIED = new Set(["alt", "cardladder", "rarecandy"]);
 
 export default async function ImportPage({ searchParams }: RouteProps) {
   const user = await requireUser("/cards/import");
-  const slug = (await searchParams).show;
+  const { show: slug, list } = await searchParams;
   const show = typeof slug === "string" ? getShowBySlug(slug) : null;
   const forShow = show && getRegistration(user.id, show.id) ? { id: show.id, slug: show.slug, name: show.name, all: countMyCards(user.id) === 0 } : undefined;
+  // From the quick table, which takes only so many: the field to type in comes first.
+  const typing = list === "1" && forShow !== undefined;
   const have = countCardsBySource(user.id);
   const choices: SourceChoice[] = [
     {
@@ -43,10 +45,10 @@ export default async function ImportPage({ searchParams }: RouteProps) {
     <div className="page max-w-4xl!">
       <p className="mb-1 text-sm"><Link href="/cards" className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">My cards</Link></p>
       <PageHeader
-        title="Import your collection"
-        subtitle="You do this once. After that your cards are here for every show."
+        title={typing ? "The long list" : "Import your collection"}
+        subtitle={typing ? "Type as many cards as you like. What you typed stays on this phone until you save it." : "You do this once. After that your cards are here for every show."}
       />
-      <ImportFlow choices={choices} lists={listLists(user.id).map((l) => ({ id: l.id, name: l.name }))} forShow={forShow} sample={sampleFile()} />
+      <ImportFlow choices={choices} lists={listLists(user.id).map((l) => ({ id: l.id, name: l.name }))} forShow={forShow} sample={typing ? undefined : sampleFile()} typing={typing ? `${user.id}:${show!.slug}:list` : undefined} />
     </div>
   );
 }

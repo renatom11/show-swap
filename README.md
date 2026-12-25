@@ -155,7 +155,7 @@ A complaint about the organizer never goes to them. When the days of a show chan
 - A sale outlives its row: when the vendor leaves, takes the card out or deletes the show, `sales_kept` says that it was sold (`src/lib/data/kept-sales.ts`). Whoever asks "was this sold?" uses `MARKED_GONE` in `src/lib/data/handed.ts`, not `show_cards` alone. Joining again brings the sold rows back
 - "Download today's list" (`/my-shows/<slug>/sold.csv`, `src/lib/data/sold-list.ts`): the vendor's own sales, copies and who marked them, and no price. `tableOf` and `skuOf` are the one place for a card's table and SKU
 - After "Traded" one optional line asks "What did you get?" (`src/lib/data/took-in.ts`). The answer is an ordinary card in the case and in My cards; `took_in` keeps only which card it came for, for "Clemente out, Koufax in". Undo asks if it goes too. Money is never asked
-- **Bring over my last case** is offered while a case is empty and an earlier one has cards that can come, each where it was (`src/lib/data/last-case.ts`)
+- **Bring over my last case** is offered while nothing in a case is available or on hold and an earlier one has cards that can come, each where it was (`src/lib/data/last-case.ts`). Sold rows that came back with the vendor do not count: `countCase` says what is there and what is gone, and `caseCount` puts it in the same words everywhere
 - "Add cards" stays open after adding. "Graded" and "Highest value first" are there from 31 cards in a collection on
 - After "Sold" from a search on My case one line says so and has "Undo". There is none when the sale ended somebody's hold: they were told
 - Text is drawn with stand-in fonts of the same width until Archivo has loaded (`@font-face` in `globals.css`), so nothing jumps. A new font or width needs new numbers there
@@ -433,11 +433,14 @@ For the first shows, where a few tables of many are on ShowSwap (`src/lib/tables
 - **The short way in** (`/my-shows/<slug>/quick`), where every invitation leads: booth, name, email, password, then cards by typing, the keyboard's microphone, a slab's code
   or a tap on what people here looked for in vain. A line waits on the phone (`src/components/quick`) until the server has it, and is sent as it
   is now, never as a step, so sending twice makes one card. `quick_tables` remembers which line became which card.
-  An empty table also links to the import, for whoever has a file.
+  An empty table also links to the import, for whoever has a file. The page takes `MAX_QUICK` cards that are still there (sold ones make room), says so
+  from five before the end, and then leads to **the long list**: the import with a field to type in (`?list=1`), which takes along what did not fit. A line
+  that became no card (`out`) stands under "Not added" and never among the others, and the line on top says so instead of "Saved".
 - **Several tables, one booth field** (`src/lib/booths.ts`, `src/lib/data/which-table.ts`). Only when it names two or more ("E01, E02, E03"),
   `show_cards.at_table` says which one a card is on; empty is "not said" and reads "E01, E02 or E03, ask there". Read a card's booth with
   `CARD_BOOTH`, never `sv.booth`; whoever writes `show_vendors.booth` calls `settleTables`. A walk has a stop for each table: its number is `stop.id`
   (`stopAt`), and `shopOf` leads back to the vendor. `case_places` remembers "Case A is at E01" for the next file.
+  Cards without a table are counted at the top of My case and after an import (`noTableYet`); both lead to `/tables`, which also asks about cards that no file gives a place.
 - **A booth that a table has is taken** for the short way, and on every form for accounts younger than three days. There is no proof who stands
   at a booth: the site owner takes a false table down from its report.
 - **`show_vendors.partial`**: the case lists only some of the cards. Set by the first quick card in an empty case, changed under "Booth
@@ -1199,7 +1202,8 @@ the background after the response (`refreshPricesLater` in
 `src/app/_lib/prices.ts`, built on `after()`): after an import, after cards
 go into a case, after a card is added or edited, and when a show, a vendor's
 case or a card page is viewed. Vendors also have a "Refresh market values"
-button on My cards and on their case. A card of one's own without a stored quote takes the newest one of the same card in the same
+button on My cards and on their case, and "14 cards have no value" below it opens them, each with a link to the field that is empty (`valueGap`), or that
+there is nothing to add. A card of one's own without a stored quote takes the newest one of the same card in the same
 condition from anybody's copy, never a value out of somebody's file (`own-values.ts`). The `cards.price_cents` column is left
 in the schema for old databases; the application never reads or writes it.
 

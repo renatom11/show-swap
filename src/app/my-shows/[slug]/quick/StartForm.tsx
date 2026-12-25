@@ -55,7 +55,7 @@ export function StartForm({ slug, signedIn, minPassword, labels }: { slug: strin
       {!signedIn && (
         <>
           <Input label="Email" {...field("email")} type="email" inputMode="email" autoComplete="email" autoCapitalize="none" required />
-          <Input label="Password" {...field("password")} type="password" autoComplete="new-password" required minLength={minPassword} hint={`At least ${minPassword} characters. ShowSwap sends no email, so nobody can mail you a new password.`} />
+          <Input label="Password" {...field("password")} type="password" autoComplete="new-password" required minLength={minPassword} hint={`At least ${minPassword} characters. ShowSwap sends no email, so nobody can mail you a new password. You can write down a spare key afterwards.`} />
         </>
       )}
       <Button type="submit" block size="lg" disabled={pending} aria-busy={pending}>{pending ? "One moment…" : "Next: your cards"}</Button>

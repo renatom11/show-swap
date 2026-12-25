@@ -39,7 +39,7 @@ export function SignUpForm({ next, minPassword }: { next: string; minPassword: n
         autoComplete="new-password"
         required
         minLength={minPassword}
-        hint={`At least ${minPassword} characters. ShowSwap sends no email, so nobody can mail you a new password.`}
+        hint={`At least ${minPassword} characters. ShowSwap sends no email, so nobody can mail you a new password. You can write down a spare key afterwards.`}
         error={state.errors?.password}
       />
       <SubmitButton block size="lg" pendingLabel="Creating your account…">Create account</SubmitButton>

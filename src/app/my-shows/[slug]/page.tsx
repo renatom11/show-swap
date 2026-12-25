@@ -17,7 +17,7 @@ import { Ring } from "@/components/ring/Ask";
 import { TableWatch } from "@/components/table/TableWatch";
 import { Button, EmptyState, Notice, Panel, SubmitButton, Textarea } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { cameFor, NO_AGAIN_DAYS, kidsHuntsPast, beforeDoors, caseDemand, caseLots, casePlaces, shopMarksOf, countMyCards, getCase, inviteFor, isPocketable, listBlocked, listVendors, lotTags, myHelp, offersOpen, caseValues, getRegistration, nameTwins, getShowBySlug, getShowMap, fromOrganizer, lastCase, myAway, myBoxes, tableLine, readMissing, sawMissing, canCover, coveredCards, notMine, isSoldCopy, offByOrganizer, salesKept } from "@/lib/data";
+import { cameFor, NO_AGAIN_DAYS, kidsHuntsPast, beforeDoors, caseDemand, caseLots, casePlaces, shopMarksOf, countMyCards, getCase, inviteFor, isPocketable, listBlocked, listVendors, lotTags, myHelp, offersOpen, caseValues, getRegistration, nameTwins, getShowBySlug, getShowMap, fromOrganizer, lastCase, myAway, myBoxes, tableLine, readMissing, sawMissing, canCover, coveredCards, notMine, isSoldCopy, stillOwned, offByOrganizer, salesKept } from "@/lib/data";
 import { boothIndex, isNoBooth, matchBooths } from "@/lib/floormap";
 import { formatDateRange, showPhase } from "@/lib/format";
 import { offlineEnabled } from "@/lib/pocket/worker";
@@ -33,6 +33,7 @@ import { FromOrganizer, OrganizerNotes } from "../_components/FromOrganizer";
 import { MoreTools, NowList, ToolRow } from "../_components/CaseTop";
 import { Invitation } from "../_components/Invitation";
 import { JoinForm } from "../_components/JoinForm";
+import { caseCount } from "../_lib/caseCount";
 import { NO_HOLDS } from "../_lib/holdWords";
 import { holdsFor } from "../_lib/holds";
 import { leaveShowAction, updateBoothAction } from "../actions";
@@ -43,6 +44,7 @@ import { LastCase } from "./add/LastCase";
 import { caseTop } from "./caseTop";
 import { Helping } from "../_components/Helping";
 import { SendKept } from "@/components/quick/SendKept";
+import { SpareLine } from "../../_home/SpareLine";
 import { AskFor } from "./who/AskFor";
 
 export async function generateMetadata({ params }: RouteProps<"slug">): Promise<Metadata> {
@@ -127,20 +129,23 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
   const covered = phase === "past" ? null : coveredCards(reg);
   const others = inCase.some((e) => e.lent) ? notMine(user.id, show.id) : [], whose = new Map(others.map((o) => [o.show_card_id, { owner: o.owner, cert: o.cert }]));
   const came = cameFor(user.id, inCase.filter((e) => e.status === "traded").map((e) => e.id));
+  const hereToo = new Set(inCase.map((e) => e.id)), rest = stillOwned(user.id, [...new Set(inCase.flatMap((e) => (isSoldCopy(e) && !hereToo.has(e.copy_of!) ? e.copy_of! : [])))]);
   const entries: CaseItem[] = inCase.map((e) => ({
     show_card_id: e.show_card_id, card_id: e.id, name: e.name, category: e.category, set_name: e.set_name, card_number: e.card_number,
     year: e.year, variant: e.variant, condition: e.condition, grader: e.grader, grade: e.grade,
     image_url: e.image_url, intent: e.intent, location: e.location, status: e.status, holds: holds.get(e.show_card_id) ?? NO_HOLDS,
     ...(marks.get(e.id)?.sku && { sku: marks.get(e.id)!.sku }), table: tables.length ? e.at_table ?? "" : undefined,
     of: whose.get(e.show_card_id), came: came.get(e.id),
-    stamp: phase === "live" && e.intent === "pc" && !e.lent, lot: lotOf.get(e.show_card_id), value: values[e.id] ?? null, quantity: e.quantity, copy_of: isSoldCopy(e) ? e.copy_of! : undefined,
+    stamp: phase === "live" && e.intent === "pc" && !e.lent, lot: lotOf.get(e.show_card_id), value: values[e.id] ?? null, quantity: e.quantity, copy_of: isSoldCopy(e) ? e.copy_of! : undefined, ...(isSoldCopy(e) && rest.has(e.copy_of!) && { rest: rest.get(e.copy_of!) }),
     cover: covered?.has(e.show_card_id) ? "on" : covered && canCover(e) ? "can" : undefined,
   }));
-  const owned = entries.length ? 0 : countMyCards(user.id), lastOne = owned && phase !== "past" ? lastCase(user.id, show.id) : null;
+  // What was sold stays listed, also for a vendor who left and is back. The case is as good as empty then.
+  const there = entries.filter((e) => e.status === "available" || e.status === "reserved").length;
+  const owned = entries.length ? 0 : countMyCards(user.id), lastOne = !there && (entries.length || owned) && phase !== "past" ? lastCase(user.id, show.id) : null;
   const demand = caseDemand(user.id, show.id);
   // To put something new on this page, add a line to ./caseTop.ts.
   const help = phase === "live" && !reg.removed_at ? myHelp(user.id, show.id, readAt) : null;
-  const top = caseTop(user.id, show, reg, { offMap }, help, others);
+  const top = caseTop(user.id, show, reg, { offMap, noTable: tables.length ? entries.filter((e) => !e.table && (e.status === "available" || e.status === "reserved")).length : 0 }, help, others);
   const away = phase === "live" && entries.length > 0 ? myAway(user.id, show.id, readAt) : null;
   const line = phase === "live" && !reg.removed_at ? { who: user.id, base: `/shows/${show.slug}`, help: 0, first: tableLine(reg.id, show, readAt) } : null;
   const said = phase !== "past" && !reg.removed_at ? fromOrganizer(reg, show, readAt) : null, twins = said ? nameTwins(show.id, { id: reg.id, name: user.name }) : [];
@@ -196,7 +201,7 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
       {entries.length > 0 && (
         <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <div className="min-w-0 flex-1 basis-40">
-            <h2 className="type-title text-xl">{plural(entries.filter((e) => !e.copy_of).length, "card")} in your case</h2>
+            <h2 className="type-title text-xl">{caseCount({ there, gone: entries.length - there })}</h2>
             {demand.cards > 0 && (
               <p className="text-sm leading-snug text-muted">
                 {demand.people.toLocaleString("en-US")} people are looking for {demand.cards === 1 ? "one of them" : `${demand.cards.toLocaleString("en-US")} of them`}.
@@ -207,6 +212,7 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
         </div>
       )}
 
+      {Boolean(added) && <SpareLine userId={user.id} email={user.email} boxed />}
       {lastOne && <LastCase showId={show.id} last={lastOne} className="mb-4" />}
       {entries.length === 0 ? (
         <EmptyState

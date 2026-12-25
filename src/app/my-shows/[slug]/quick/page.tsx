@@ -8,6 +8,7 @@ import { getRegistration, getShowMap, getShowOnly, quickView, wishedHere, myDigB
 import { boothIndex, isNoBooth, matchBooths } from "@/lib/floormap";
 import { showPhase } from "@/lib/format";
 import type { RouteProps } from "../../../cards/_lib/options";
+import { SpareLine } from "../../../_home/SpareLine";
 import { QuickTable } from "./QuickTable";
 import { StartForm } from "./StartForm";
 
@@ -71,7 +72,7 @@ export default async function QuickPage({ params }: RouteProps<"slug">) {
   const view = quickView(user.id, show, reg);
   return (
     <QuickTable
-      who={user.id} slug={show.slug} booth={reg.booth} offMap={offMap} vendorId={reg.id} partial={Boolean(reg.partial) || view.shown === 0} known={{ lines: view.lines, shown: view.shown, looked: view.looked }} buying={view.buying} boxes={myDigBoxes(user.id).length > 0}
+      who={user.id} slug={show.slug} booth={reg.booth} offMap={offMap} vendorId={reg.id} partial={Boolean(reg.partial) || view.shown === 0} known={{ lines: view.lines, shown: view.shown, looked: view.looked, room: view.room }} buying={view.buying} spare={<SpareLine userId={user.id} email={user.email} boxed />} boxes={myDigBoxes(user.id).length > 0}
       wishes={wishedHere(user.id, show).slice(0, WISHES).map((w) => ({ label: w.label, people: w.people }))}
     />
   );

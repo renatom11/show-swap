@@ -47,6 +47,8 @@ export type CaseItem = CardTileData & {
   quantity: number;
   /** One of several copies, sold: the card it came from (src/lib/data/copies.ts). */
   copy_of?: number;
+  /** And how many of that card they still have, when it is not in this case. */
+  rest?: number;
   /** The lot it goes together in. It then has no status of its own to change. */
   lot?: { lot_id: number; name: string };
   /** "Guess the grade": its label is covered, or could be. */
@@ -207,12 +209,15 @@ const isGone = (i: Pick<CaseItem, "status">) => i.status === "sold" || i.status 
 const PLACE: [CardLocation, string][] = [["on_floor", "in the case"], ["behind_case", "behind the case"], ["off_site", "at home"]];
 /** The first thing to say to somebody who asks: "You have 3: 2 in the case and 1 at home." */
 function ownAnswer(matches: readonly CaseItem[]): string {
+  // Left the show and came back: the sold copy is listed, and the others are not in the case yet.
+  const more = [...new Map(matches.map((i) => [i.copy_of, i.rest ?? 0])).values()].reduce((n, r) => n + r, 0);
+  const rest = more ? ` You still have ${more === 1 ? "one" : `${more} of them`}, not in this case.` : "";
   const open = matches.filter((i) => !isGone(i)), copies = (list: readonly CaseItem[]) => list.reduce((n, i) => n + Math.max(1, i.quantity), 0), all = copies(open);
-  if (!open.length) return `You had ${matches.length === 1 ? "one" : matches.length}, and ${matches.length === 1 ? "it is" : "they are"} gone.`;
+  if (!open.length) return more ? `${rest.trim()} ${matches.length === 1 ? "One is" : `${matches.length} are`} gone.` : `You had ${matches.length === 1 ? "one" : matches.length}, and ${matches.length === 1 ? "it is" : "they are"} gone.`;
   const where = PLACE.map(([at, words]) => [copies(open.filter((i) => i.location === at)), words] as const).filter(([n]) => n).map(([n, words], _, places) => (places.length === 1 && open.length === 1 ? words : `${n} ${words}`));
   const held = open.reduce((n, i) => n + (i.status === "reserved" ? Math.max(1, i.quantity) : several(i) ? i.holds.confirmed + (i.holds.aside ?? 0) : 0), 0), pc = copies(open.filter((i) => i.intent === "pc"));
   const but = [held && (held === all ? "on hold" : `${held} on hold`), pc && (pc === all ? "not for sale" : `${pc} not for sale`)].filter(Boolean);
-  return `You have ${all === 1 ? "one" : all}: ${[where.join(where.length > 2 ? ", " : " and "), ...but].join(", ")}.`;
+  return `You have ${all === 1 ? "one" : all}: ${[where.join(where.length > 2 ? ", " : " and "), ...but].join(", ")}.${rest}`;
 }
 
 const NO_BOXES: Plan = { boxes: [], at: "", who: 0 };
@@ -271,6 +276,8 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
     return () => cancelAnimationFrame(frame);
   }, []);
 
+  /** The card whose table is being picked. */
+  const [placing, setPlacing] = useState<number | null>(null);
   const act = (change: Change, call: () => Promise<ActionResult & { went?: number }>, bulk = false, sold?: NonNullable<typeof last>) =>
     startTransition(async () => {
       applyOptimistic(change);
@@ -457,7 +464,7 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
           {undo(just)}
           {ask && !ask.bulk && ask.ids[0] === just.id ? <AskPanel ask={ask} onYes={answerYes} onNo={() => setAsk(null)} /> : inFor === just.id && <TookIn key={just.id} id={just.id} name={just.name} onSkip={() => setSkipped(just.id)} />}
         </div>
-      ) : asking && matches.length > 0 && <p className="mt-3 text-lg leading-snug font-bold" data-own>{ownAnswer(matches)}</p>}
+      ) : asking && matches.length > 0 && <p className="mt-3 text-lg leading-snug font-bold" data-own>{ownAnswer(matches)}{matches.some((i) => i.rest) && <> <Link href={`/my-shows/${showSlug}/add?q=${encodeURIComponent(asked)}`} className="inline-flex min-h-11 items-center text-base underline decoration-2 underline-offset-4">Add to the case</Link></>}</p>}
       {asking && !just && layout && matches.length > 0 && <InBoxes key={asked} cards={matches.filter((i) => !i.of)} layout={layout} boxes={boxes} say={say} />}
       {/* Sold it themselves a moment ago: nobody asks who else has one. */}
       {room && !just && !hits && (
@@ -476,7 +483,7 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
           .filter((i) => kind || i.location === group.value)
           .sort((a, b) => byName.compare(a.name, b.name) || a.show_card_id - b.show_card_id);
         if (cards.length === 0) return null;
-        const ids = cards.map((c) => c.show_card_id);
+        const ids = cards.map((c) => c.show_card_id), here = kind ? cards.length : cards.filter((c) => !isGone(c)).length;
         // On a busy day it is the search that finds a card. Of what does not lie in front of them, a few say what kind of cards those are.
         const most = kind ? Math.max(shown, STEP) : room && group.value !== "on_floor" && shown === FIRST && !query.trim() ? FEW_AWAY : shown;
         const allOn = ids.length > 0 && ids.every((id) => picked.has(id));
@@ -487,7 +494,8 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
                 <h2 id={`loc-${group.value}`} className="type-title flex flex-wrap items-center gap-x-2 text-xl">
                   {group.value !== "sold" && group.value !== "traded" && <LocationDot location={group.value} className="size-4" />}
                   {group.label}
-                  <span className="type-number rounded bg-sunken px-1.5 text-base">{cards.length}</span>
+                  <span className="type-number rounded bg-sunken px-1.5 text-base">{here}</span>
+                  {cards.length > here && <span className="text-sm font-normal text-muted">{(cards.length - here).toLocaleString("en-US")} sold or traded</span>}
                 </h2>
                 {kind ? <button type="button" className="min-h-11 text-sm font-bold underline decoration-2 underline-offset-4" onClick={() => setKind(null)}>Back to all my cards</button> : <p className="text-sm text-muted">{group.hint}</p>}
               </div>
@@ -538,8 +546,19 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
                   )}
                   {(card.sku || (card.table !== undefined && !isGone(card))) && (
                     <p className="flex flex-wrap gap-x-3 px-3 pb-2 text-sm wrap-anywhere md:px-4">
-                      {card.table !== undefined && !isGone(card) && <span data-table>Table: <b>{card.table || "not said"}</b></span>}
-                      {card.sku && <span className="text-muted" data-sku>{card.sku}</span>}
+                      {card.table !== undefined && !isGone(card) && (
+                        <button type="button" className="min-h-11 text-left" data-table aria-expanded={placing === card.show_card_id} onClick={() => setPlacing(placing === card.show_card_id ? null : card.show_card_id)}>
+                          Table: <b className="underline decoration-2 underline-offset-4">{card.table || "not said"}</b><span className="sr-only">, change it for {card.name}</span>
+                        </button>
+                      )}
+                      {card.sku && <span className="self-center text-muted" data-sku>{card.sku}</span>}
+                      {placing === card.show_card_id && !isGone(card) && (
+                        <span role="group" aria-label={`Which table is ${card.name} on?`} className="flex basis-full flex-wrap gap-2 pb-1">
+                          {[...tables, ""].filter((t) => t !== card.table).map((t) => (
+                            <button key={t} type="button" className="min-h-11 min-w-11 rounded-lg border-2 border-line-strong bg-surface px-3 font-bold hover:border-ink" onClick={() => { setPlacing(null); act({ ids: [card.show_card_id], table: t }, () => bulkCaseAction([card.show_card_id], { table: t })); }}>{t || "Not said"}</button>
+                          ))}
+                        </span>
+                      )}
                     </p>
                   )}
                   {card.came && card.status === "traded" && <p className="px-3 pb-2 text-sm font-bold wrap-anywhere md:px-4" data-came>{card.name} out, {card.came.name} in</p>}

@@ -1,11 +1,14 @@
 import { revalidatePath } from "next/cache";
-import { INTENTS, SOURCES, addCardsToList, asBefore, createList, fillSame, listLists, matchImport, noteSeen, noticesForCards, rowsByKey, sameCards, saveImport, sawMissing } from "@/lib/data";
+import { INTENTS, SOURCES, addCardsToList, asBefore, createList, fillSame, listLists, listMyShows, matchImport, noTableYet, noteSeen, noticesForCards, rowsByKey, sameCards, saveImport, sawMissing } from "@/lib/data";
 import { refreshPricesLater } from "@/app/_lib/prices";
+import { showPhase } from "@/lib/format";
 import { oneOf, toId } from "../../_lib/options";
 import { failure } from "../../_lib/server";
 import { importerLabel, json, parse, readImportRequest } from "../importing";
 import type { ImportSaved } from "../types";
 
+/** More than anybody types. */
+const MOST_IDS = 300;
 /** Step 3 of the import: parse the same file again and save it. */
 export async function POST(request: Request): Promise<Response> {
   const req = await readImportRequest(request);
@@ -41,7 +44,8 @@ export async function POST(request: Request): Promise<Response> {
 
   const missing = [...noticesForCards(req.user.id, saved.cardIds).values()];
   sawMissing(req.user.id, missing.map((n) => n.id));
-  const out: ImportSaved = { missing, created: saved.created, updated: saved.updated, filled, sourceLabel: result.app ?? importerLabel(result.source), list: null,
+  const out: ImportSaved = { missing, created: saved.created, updated: saved.updated, filled, ...(saved.cardIds.length <= MOST_IDS && { ids: saved.cardIds }), sourceLabel: result.app ?? importerLabel(result.source), list: null,
+    noTable: listMyShows(req.user.id).flatMap((s) => { const cards = showPhase(s) === "past" ? 0 : noTableYet(req.user.id, s.show_vendor_id); return cards ? [{ slug: s.slug, name: s.name, cards }] : []; }),
     leftOut: saved.leftOut.map((l) => ({ id: l.handover_id, title: l.title, where: l.show_name, copies: l.copies })) };
   const listId = toId(req.body.listId);
   const newList = typeof req.body.newListName === "string" ? req.body.newListName.trim() : "";

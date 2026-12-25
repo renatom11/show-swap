@@ -59,6 +59,10 @@ export interface ImportSaved {
   leftOut: { id: number; title: string; where: string; copies: number }[];
   list: { id: number; name: string; added: number } | null;
   missing: MissingNotice[];
+  /** Their cases at several tables, with how many cards have none yet. */
+  noTable: { slug: string; name: string; cards: number }[];
+  /** The cards that were saved, unless they are very many. */
+  ids?: number[];
   /** Set when the cards were saved but the list step failed. */
   listError?: string;
 }

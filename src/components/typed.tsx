@@ -17,9 +17,9 @@ function put(key: string, text: string): void {
 const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
 
 /** Like useState(""), and kept. Set it to "" once it is saved. */
-export function useTyped(key: string): [string, (text: string) => void] {
+export function useTyped(key: string): [string, (text: string | ((was: string) => string)) => void] {
   const text = useSyncExternalStore(subscribe, () => get(key), () => "");
-  return [text, useCallback((t: string) => put(key, t), [key])];
+  return [text, useCallback((t: string | ((was: string) => string)) => put(key, typeof t === "string" ? t : t(get(key))), [key])];
 }
 
 type Field = HTMLInputElement | HTMLTextAreaElement;

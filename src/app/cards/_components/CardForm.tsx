@@ -20,8 +20,8 @@ export interface CardFormProps {
   about?: ReactNode;
   /** The note in their file, which only they see. */
   fileNote?: string;
-  /** They came to fill in what is missing. */
-  fill?: boolean;
+  /** They came to fill in what is missing: "set", "number" or "condition" is the field to be in. */
+  fill?: string;
 }
 
 export function CardForm({ card, slab, fromCase, about, fill, fileNote }: CardFormProps) {
@@ -44,6 +44,8 @@ export function CardForm({ card, slab, fromCase, about, fill, fileNote }: CardFo
     }
     setWhole(null);
   };
+  /** The link to it ends in #fill: the page opens at the field, below the bar and with its label. */
+  const at = (field: string) => (fill === field ? { id: "fill", autoFocus: true, style: { scrollMarginTop: "calc(var(--header-h) + 5rem)" } } : {});
   const saved: Record<string, string> = {
     name: card?.name ?? "", category: card?.category ?? "", set_name: card?.set_name ?? "", card_number: card?.card_number ?? "",
     year: card?.year ? String(card.year) : "", variant: card?.variant ?? "", condition: card?.condition ?? "", grader: card?.grader ?? slab?.grader ?? "",
@@ -86,9 +88,9 @@ export function CardForm({ card, slab, fromCase, about, fill, fileNote }: CardFo
         )}
         <div className="grid grid-cols-2 gap-4">
           <Input label="Category" name="category" defaultValue={v.category} optional maxLength={80} placeholder="Pokemon" className="col-span-2" />
-          <Input label="Set" name="set_name" defaultValue={v.set_name} optional maxLength={200} placeholder="Base Set" className="col-span-2" />
+          <Input label="Set" name="set_name" {...at("set")} defaultValue={v.set_name} optional maxLength={200} placeholder="Base Set" className="col-span-2" />
           <Input label="Year" name="year" defaultValue={v.year} optional inputMode="numeric" maxLength={4} placeholder="1999" />
-          <Input label="Card number" name="card_number" defaultValue={v.card_number} optional maxLength={40} placeholder="4/102" />
+          <Input label="Card number" name="card_number" {...at("number")} defaultValue={v.card_number} optional maxLength={40} placeholder="4/102" />
           <Input label="Variant" name="variant" defaultValue={v.variant} optional maxLength={120} placeholder="Holo, Silver Prizm" className="col-span-2" />
         </div>
 
@@ -98,7 +100,7 @@ export function CardForm({ card, slab, fromCase, about, fill, fileNote }: CardFo
             <Select label="Grader" name="grader" defaultValue={v.grader} options={graders.map((g) => ({ value: g, label: g || "Not graded" }))} />
             <Input label="Grade" name="grade" defaultValue={v.grade} optional maxLength={20} placeholder="10" />
             <Input label="Cert number" name="cert_number" defaultValue={v.cert_number} optional maxLength={40} />
-            <Input label="Raw condition" name="condition" defaultValue={v.condition} optional maxLength={80} placeholder="Near mint" />
+            <Input label="Raw condition" name="condition" {...at("condition")} defaultValue={v.condition} optional maxLength={80} placeholder="Near mint" />
           </div>
         </fieldset>
         <Input label="Quantity" name="quantity" defaultValue={v.quantity} inputMode="numeric" maxLength={6} className="max-w-40" />
@@ -119,7 +121,7 @@ export function CardForm({ card, slab, fromCase, about, fill, fileNote }: CardFo
         {card ? (
           <>
             {choices}{buttons}
-            <details ref={fold} open={fill || !known || Boolean(state.error)} className="group rounded-xl border border-line bg-surface">
+            <details ref={fold} open={Boolean(fill) || !known || Boolean(state.error)} className="group rounded-xl border border-line bg-surface">
               <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-4 py-2 leading-snug [&::-webkit-details-marker]:hidden">
                 <span className="min-w-0"><h2 className="font-bold">Its details</h2><span className="block text-sm text-muted wrap-anywhere">{line || "Set, number, grade"}</span></span>
                 <span aria-hidden="true" className="text-xl leading-none transition-transform group-open:rotate-180">⌄</span>

@@ -30,7 +30,7 @@ export * from "./loops";
 export * from "./bring";
 export * from "./pack";
 export { lastCase, type LastCase } from "./last-case";
-export { asideOf, wentOf, type Went } from "./copies";
+export { asideOf, stillOwned, wentOf, type Went } from "./copies";
 export { copiesShown, setShowCopies, type CopiesShown } from "./copies-shown";
 export { notSold, outOfCase } from "./kept-sales";
 export { salesKept, soldCsv } from "./sold-list";
@@ -142,5 +142,5 @@ export {
 export { besideAt, besideKind, besidePicks, besideSubject, hasSlabs, subjectWords, type Beside, type BesideTable, type Pick, type Subject } from "./beside";
 export { FRESH_MINUTES, boardAnswer, boardOf } from "./board";
 export { cardsBySku, hasShopMarks, shopMarksOf, type ShopMark } from "./shop-marks";
-export { casePlaces, followPlaces, hasSeveralTables, moveToTable, sayPlaces, type CasePlace } from "./which-table";
+export { casePlaces, followPlaces, hasSeveralTables, moveToTable, noPlaceNoTable, noTableYet, sayPlaces, type CasePlace } from "./which-table";
 export { heardTap, once, tapState, type TapState } from "./once";

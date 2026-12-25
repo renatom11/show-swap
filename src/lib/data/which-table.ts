@@ -94,8 +94,22 @@ export function casePlaces(userId: number, showVendorId: number): CasePlace[] {
   return rows.map(({ place, cards, least, most }) => ({ place, cards, table: rules.get(place) ?? (least === most ? least : "") }));
 }
 
-/** "Case A, 40 cards: E01." For the cards of those places in this case, and remembered for the ones that come after. */
-export function sayPlaces(userId: number, showVendorId: number, said: readonly { place: string; table: string }[]): number {
+const UNSAID = "sc.show_vendor_id = ? AND sc.at_table = '' AND sc.status IN ('available', 'reserved')";
+const NO_PLACE = "NOT EXISTS (SELECT 1 FROM shop_marks m WHERE m.card_id = sc.card_id AND m.place <> '')";
+const count = (where: string, showVendorId: number) => (getDb().prepare(`SELECT COUNT(*) AS n FROM show_cards sc WHERE ${where}`).get(showVendorId) as { n: number }).n;
+/** Cards of this case that have no table yet. 0 for a vendor with one table. */
+export function noTableYet(userId: number, showVendorId: number): number {
+  const reg = ownTable(userId, showVendorId);
+  return tablesOf(reg.booth).length ? count(UNSAID, reg.id) : 0;
+}
+/** Those of them that no file gives a place: they are asked about as one. */
+export function noPlaceNoTable(userId: number, showVendorId: number): number {
+  const reg = ownTable(userId, showVendorId);
+  return tablesOf(reg.booth).length ? count(`${UNSAID} AND ${NO_PLACE}`, reg.id) : 0;
+}
+
+/** "Case A, 40 cards: E01." For the cards of those places in this case, and remembered for the ones that come after. `rest`: the table of the cards that have neither a place nor a table. */
+export function sayPlaces(userId: number, showVendorId: number, said: readonly { place: string; table: string }[], rest = ""): number {
   assertActive(userId);
   const reg = ownTable(userId, showVendorId), db = getDb();
   if (!tablesOf(reg.booth).length) throw new ValidationError("Your booth number names one table");
@@ -108,6 +122,8 @@ export function sayPlaces(userId: number, showVendorId: number, said: readonly {
       const ids = db.prepare("SELECT sc.id FROM show_cards sc CROSS JOIN shop_marks m ON m.card_id = sc.card_id WHERE sc.show_vendor_id = ? AND m.place = ?").all(reg.id, place) as { id: number }[];
       n += put(at, ids.map((r) => r.id));
     }
+    const at = named(reg.booth, rest);
+    if (at) n += put(at, (db.prepare(`SELECT sc.id FROM show_cards sc WHERE ${UNSAID} AND ${NO_PLACE}`).all(reg.id) as { id: number }[]).map((r) => r.id));
     return n;
   });
 }

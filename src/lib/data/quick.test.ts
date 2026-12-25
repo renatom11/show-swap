@@ -117,7 +117,7 @@ describe("a booth that somebody has", () => {
 describe("ten cards", () => {
   beforeEach(() => { openQuickTable(me.id, show.id, "A1"); });
   it("are in the case after the first one, which says that there is more", () => {
-    expect(save(line("1", "charizard base psa 6"))).toEqual({ lines: { "line-1": { read: { name: "Charizard", about: "Base Set" } } }, shown: 1, mine: 1, looked: 0, touched: [1] });
+    expect(save(line("1", "charizard base psa 6"))).toEqual({ lines: { "line-1": { read: { name: "Charizard", about: "Base Set" } } }, shown: 1, mine: 1, room: 39, looked: 0, touched: [1] });
     expect(mine()).toEqual(["Charizard|Base Set|PSA|6"]);
     expect(getVendor(getRegistration(me.id, show.id)!.id)).toMatchObject({ partial: 1, card_count: 1 });
   });
@@ -163,6 +163,26 @@ describe("ten cards", () => {
     const many = save(...Array.from({ length: 45 }, (_, i) => line(`m${i}`, `card ${i}`)));
     expect(Object.values(many.lines).filter((l) => l.error)).toHaveLength(6);
     expect(many.shown).toBe(40);
+  });
+  it("say before the fortieth how many more fit, and which line is no card; what was sold makes room", () => {
+    const first = save(...Array.from({ length: 38 }, (_, i) => line(`m${i}`, `card ${i}`)));
+    expect(first.room).toBe(2);
+    const reg = getRegistration(me.id, show.id)!;
+    expect(quickView(me.id, show, reg).room).toBe(2);
+    const r = save(line("a", "lugia"), line("b", "mew"), line("c", "charles barkley fleer"));
+    expect([r.room, r.shown, r.lines["line-b"].error]).toEqual([0, 40, undefined]);
+    expect(r.lines["line-c"]).toEqual({ error: expect.stringMatching(/takes 40 cards, not counting sold ones/), out: true });
+    expect(searchShow(show.id, { q: "barkley" })).toEqual([]);
+    // A card that is there and only cannot be changed is not one that was not added.
+    const [lugia] = searchShow(show.id, { q: "lugia" });
+    setStatus(me.id, lugia.show_card_id, "sold");
+    expect(save(line("a", "lugia", { gone: true })).lines["line-a"]).toEqual({ error: expect.stringMatching(/sold/) });
+    expect(quickView(me.id, show, reg).room).toBe(1);
+    expect(save(line("c", "charles barkley fleer")).lines["line-c"].error).toBeUndefined();
+    expect(searchShow(show.id, { q: "barkley" })).toHaveLength(1);
+    // Out of the case, in My case or here, makes room as well, once.
+    removeFromCase(me.id, searchShow(show.id, { q: "barkley" })[0].show_card_id);
+    expect(save(line("c", "", { gone: true })).room).toBe(1);
   });
   it("read nothing but lines from what a phone sends", () => {
     for (const bad of [null, "x", [1, null, { key: "__proto__", text: "x" }, { key: "a", text: "x" }, { text: "x" }]]) expect(saveQuick(me.id, show.id, bad).shown).toBe(0);

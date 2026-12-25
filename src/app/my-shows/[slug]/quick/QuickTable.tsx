@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "@/components/Link";
-import { useMemo, useRef, useState, type SyntheticEvent } from "react";
+import { useRouter } from "next/navigation";
+import { useMemo, useRef, useState, type ReactNode, type SyntheticEvent } from "react";
 import { BoothTag } from "@/components/BoothTag";
 import { cx } from "@/components/cx";
 import { ScanIcon } from "@/components/icons";
@@ -17,6 +18,8 @@ import { cardsShown, lookedForLine } from "@/lib/tables/hall";
 import { LINE_GRADERS, LINE_GRADES, LINE_MAX, conditionsFor, isBought, isGradedLine, lineAbout, lineHasPrice, readCard, readLine, withName } from "@/lib/tables/line";
 
 const GOAL = 10, FIRST_WISHES = 5;
+/** From here on the page says how many more it takes. */
+const NEARLY = 5;
 const LINK = "inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4";
 const CHIP = "min-h-11 min-w-11 shrink-0 rounded-full border-2 border-line-strong bg-surface px-3 text-sm font-bold hover:border-ink";
 
@@ -33,16 +36,31 @@ export interface QuickTableProps {
   boxes: boolean;
   /** What at least three people here looked for and no table has. */
   wishes: { label: string; people: number }[];
+  /** "Write down a spare key", from their first card on. */
+  spare?: ReactNode;
 }
-export function QuickTable({ who, slug, booth, offMap, vendorId, partial, known, buying, boxes, wishes }: QuickTableProps) {
+export function QuickTable({ who, slug, booth, offMap, vendorId, partial, known, buying, boxes, wishes, spare }: QuickTableProps) {
   const { state, add, change } = useQuickBox(who, slug, known);
   const [text, setText] = useTyped(`${who}:${slug}:card`), [cert, setCert] = useState<{ cert: string; grader: string } | null>(null), [scanning, setScanning] = useState(false);
   const [error, setError] = useState(""), [out, setOut] = useState<KeptLine | null>(null), [more, setMore] = useState(false);
   const box = useRef<HTMLInputElement>(null);
-  const lines = useMemo(() => state.lines.filter((l) => !l.gone && !isBought(l)).reverse(), [state.lines]);
+  const typed = useMemo(() => state.lines.filter((l) => !l.gone && !isBought(l)).reverse(), [state.lines]);
+  // What the server did not take is no card, and never stands among them.
+  const refused = typed.filter((l) => l.error && l.out), lines = typed.filter((l) => !(l.error && l.out));
   const good = lines.filter((l) => !l.error).length, waiting = state.lines.filter((l) => !isSent(l)).length;
   // As it will be once everything has arrived. Cards that were in the case before are in `shown` too.
   const total = state.shown + state.lines.filter((l) => !l.sent && !l.gone && !l.error).length - state.lines.filter((l) => l.sent && l.gone).length;
+  // Only what the last answer did not count.
+  const room = Math.max(0, state.room - typed.filter((l) => !l.sent).length), full = room === 0;
+  const [, setLong] = useTyped(`${who}:${slug}:list`), router = useRouter();
+  /** Whatever this page did not take goes along, so that nobody types a card twice. */
+  const goOn = () => {
+    const more = [...refused.map((l) => [l.text, l.grade ? `${l.grader} ${l.grade}`.trim() : l.condition].filter(Boolean).join(" ")).reverse(), text.trim()].filter(Boolean);
+    if (more.length) setLong((was) => [was.trim(), ...more].filter(Boolean).join("\n"));
+    for (const l of refused) change?.(l.key, { gone: true });
+    setText("");
+    router.push(`/cards/import?show=${slug}&list=1`);
+  };
   const have = new Set(lines.map((l) => normalizeText(l.text)));
   const left = wishes.filter((w) => !have.has(normalizeText(w.label)));
 
@@ -50,6 +68,7 @@ export function QuickTable({ who, slug, booth, offMap, vendorId, partial, known,
     e.preventDefault();
     const t = text.trim();
     if (!t) return box.current?.focus();
+    if (full) return setError("It was not added: there is no room for it here.");
     if (lineHasPrice(t)) return setError("Leave out the price. You agree on it at the table.");
     // The label said which company it is, so "charizard base 6" is enough.
     const short = cert?.grader && !readLine(t).grade ? /^(.*\S)\s+(10|[1-9](?:\.5)?)$/.exec(t) : null, name = short?.[1] ?? t;
@@ -64,7 +83,8 @@ export function QuickTable({ who, slug, booth, offMap, vendorId, partial, known,
     // Once the camera is gone.
     setTimeout(() => box.current?.focus(), 50);
   };
-  const status = state.trouble || (state.offline ? "No signal. Your cards are safe on this phone and go in by themselves." : waiting ? "Saving…" : good ? "Saved. Visitors can find them." : "");
+  const [one] = refused, notAdded = !one ? "" : refused.length === 1 ? `Not added: ${one.text}. ${one.error}` : `${refused.length} cards were not added. ${refused.every((l) => l.error === one.error) ? one.error : "Each says why below."}`;
+  const status = state.trouble || (state.offline ? "No signal. Your cards are safe on this phone and go in by themselves." : refused.length ? notAdded : waiting ? "Saving…" : good ? "Saved. Visitors can find them." : "");
 
   return (
     <div className="page-narrow">
@@ -73,7 +93,7 @@ export function QuickTable({ who, slug, booth, offMap, vendorId, partial, known,
         <div className="min-w-[9rem] flex-1">
           <h1 className="type-display text-2xl md:text-4xl">Your table</h1>
           <p className="mt-1 font-bold" data-count>{total ? cardsShown(total, partial) : "Add ten cards that people should know about."}</p>
-          <p className={cx("min-h-6 text-sm", state.trouble ? "font-bold text-danger-text" : "text-muted")} role="status" data-status>{status}</p>
+          <p className={cx("min-h-6 text-sm", state.trouble || (one && !state.offline) ? "font-bold text-danger-text" : "text-muted", "wrap-anywhere")} role="status" data-status>{status}</p>
         </div>
       </header>
       {offMap && (
@@ -82,15 +102,36 @@ export function QuickTable({ who, slug, booth, offMap, vendorId, partial, known,
         </p>
       )}
 
-      <form onSubmit={put} className="mb-3">
+      {(!full || text.trim() !== "") && <form onSubmit={put} className="mb-3">
         {cert && <p className="mb-2 rounded-lg bg-sale-bg px-3 py-2 font-bold text-sale-fg wrap-anywhere" data-cert>{cert.grader || "Slab"} {cert.cert}. Which card is it?</p>}
         <div className="flex items-end gap-2">
           <Input ref={box} label={good ? "Next card" : "First card"} value={text} onChange={(e) => { setText(e.target.value); setError(""); }} maxLength={LINE_MAX} placeholder={cert ? "charizard base 6" : "charizard base psa 6"} autoComplete="off" autoCapitalize="none" autoCorrect="off" enterKeyHint="send" className="min-w-0 flex-1" aria-describedby="how" />
           <Button type="submit" className="shrink-0">Add</Button>
         </div>
         {error ? <p role="alert" className="mt-1 text-sm font-semibold text-danger-text">{error}</p> : <p id="how" className="mt-1 text-sm text-muted">{text.trim() && <b className="text-ink">Not saved yet: tap Add. </b>}Type it, or tap the microphone on your keyboard and say it.</p>}
-      </form>
-      {scanning ? (
+      </form>}
+      {room <= NEARLY && (
+        <div className="mb-4 rounded-lg bg-reserved-bg px-3 py-2 leading-snug text-reserved-fg" data-room={room}>
+          <p className="font-bold">{full ? "This page is full." : `Room for ${room} more on this page.`}</p>
+          <p>{full ? "You can type as many as you like in the long list. You need no file." : "After that you go on typing in the long list. You need no file."}{full && " Cards you sell make room here."}</p>
+          <Button variant={full ? "primary" : "secondary"} className="mt-2" onClick={goOn}>{full ? "Go on in the long list" : "Go to the long list now"}</Button>
+        </div>
+      )}
+      {refused.length > 0 && (
+        <section aria-labelledby="refused" className="mb-4 rounded-xl border-2 border-danger bg-surface px-4 py-2" data-refused>
+          <h2 id="refused" className="type-title text-lg">Not added</h2>
+          <ul className="divide-y divide-line">
+            {refused.map((l) => (
+              <li key={l.key} className="flex flex-wrap items-center justify-end gap-x-3 py-1.5">
+                <span className="min-w-[7.5rem] flex-1 leading-snug font-bold wrap-anywhere">{l.text}<span className="block text-sm font-normal">{l.error}</span></span>
+                {!text.trim() && !full && <button type="button" className={LINK} onClick={() => { setText(l.text); setCert(l.cert ? { cert: l.cert, grader: l.grader ?? "" } : null); change?.(l.key, { gone: true }); box.current?.focus(); }}>Write it again<span className="sr-only">: {l.text}</span></button>}
+                <button type="button" className={LINK} onClick={() => change?.(l.key, { gone: true })}>Forget it<span className="sr-only">: {l.text}</span></button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {full ? null : scanning ? (
         <div className="mb-4">
           <SlabScan onSlab={scanned} />
           <Button variant="ghost" onClick={() => setScanning(false)}>Close the camera</Button>
@@ -109,7 +150,8 @@ export function QuickTable({ who, slug, booth, offMap, vendorId, partial, known,
         </section>
       )}
 
-      {left.length > 0 && (
+      {good > 0 && spare}
+      {left.length > 0 && !full && (
         <section aria-labelledby="wishes" className="mb-6">
           <h2 id="wishes" className="type-title text-xl">Do you have any of these?</h2>
           <p className="mb-2 text-sm text-muted">Looked for here, and on no table on ShowSwap.</p>
@@ -208,7 +250,7 @@ function Boxes({ slug, who }: { slug: string; who: number }) {
     setBusy(false); setError(why);
     if (!why) { setSaved({ text: dig.trim(), sort: sort as DigSort }); setText(""); setSort(""); }
   };
-  if (saved) return <p className="mb-6 font-bold wrap-anywhere" role="status">Your box is on your page now: {saved.text}{saved.sort && `, ${sortWords(saved)}`}. More boxes: “Your boxes” under My case.</p>;
+  if (saved) return <p className="mb-6 font-bold wrap-anywhere" role="status">Your box is on your page now: {saved.text}{saved.sort && `, ${sortWords(saved)}`}. <Link href={`/my-shows/${slug}/boxes#nobody-lists`} className={LINK}>Change it or add another</Link></p>;
   return (
     <details className="mb-6" open={open || typed !== ""} onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary className="flex min-h-11 w-fit items-center font-bold underline decoration-2 underline-offset-4">Boxes nobody lists?</summary>

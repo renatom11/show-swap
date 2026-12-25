@@ -9,13 +9,14 @@ import { plural } from "@/components/format";
 import { senderTag } from "@/components/sender";
 import type { Way } from "@/components/WayList";
 import {
-  type MyHelp, type NotMine, lentWaiting, asksAheadWaiting, beforeNote, doorsNow, eyesWaiting, groupsWaiting, helpNews, listForVendor, listMyShows, loopsWaitingCount, myTrailPieces, packList, packProgress, sentToMe, slabsOut, spotsWaiting, stillExpected, storyPrompt, tableNews, tablesAt, thanksLine, tradesWaitingAt, trailThanks, unreadAtTable,
+  type MyHelp, type NotMine, lentWaiting, asksAheadWaiting, beforeNote, doorsNow, eyesWaiting, groupsWaiting, helpNews, listForVendor, listMyShows, loopsWaitingCount, myDigBoxes, myTrailPieces, packList, packProgress, sentToMe, slabsOut, spotsWaiting, stillExpected, storyPrompt, tableNews, tablesAt, thanksLine, tradesWaitingAt, trailThanks, unreadAtTable,
   vendorAsks,
 } from "@/lib/data";
 import { showPhase, showToday } from "@/lib/format";
 import { FEW_OUT } from "./scan/out";
 import { endsAt } from "@/components/table/time";
 import { spanText } from "@/lib/hours";
+import { saysWords } from "@/lib/dig/boxes";
 import { ASKS } from "@/lib/helping/words";
 import { notYours } from "@/lib/lent/words";
 import type { Show } from "@/lib/types";
@@ -51,7 +52,7 @@ const CLOSING_MIN = 90;
 const whoseAll = (list: readonly NotMine[]) => and([...new Set(list.map((o) => o.owner))].slice(0, 3));
 
 /** `tables` is the version of the list of people at the table, for the watcher that refreshes the page (null: not watched). */
-export function caseTop(userId: number, show: Show, reg: { id: number; booth: string; removed_at?: string }, opts: { offMap: boolean }, help: MyHelp | null = null, others: readonly NotMine[] = []): { now: NowItem[]; tools: Tool[]; tables: string | null } {
+export function caseTop(userId: number, show: Show, reg: { id: number; booth: string; removed_at?: string }, opts: { offMap: boolean; /** Cards that are on none of the vendor's several tables yet. */ noTable?: number }, help: MyHelp | null = null, others: readonly NotMine[] = []): { now: NowItem[]; tools: Tool[]; tables: string | null } {
   const phase = showPhase(show);
   const base = `/my-shows/${show.slug}`;
   const at = phase === "past" ? [] : tablesAt(userId, show.id);
@@ -102,6 +103,7 @@ export function caseTop(userId: number, show: Show, reg: { id: number; booth: st
       text: writers > 1 ? `${w.who} and ${writers - 1} more wrote to you` : `${w.who} wrote to you${wrote.length > 1 ? ` about ${wrote.length} cards` : w.card ? ` about ${w.card}` : ""}`,
     });
   }
+  if (opts.noTable && phase !== "past") now.push({ key: "tables", href: `${base}/tables`, text: `${plural(opts.noTable, "card")} ${opts.noTable === 1 ? "has" : "have"} no table yet. Say which one` });
   if (said.length) now.push({ key: "lent-back", count: said.length, href: lent, text: said.length === 1 ? `${said[0].owner} says that ${said[0].title} is back with them. Is it?` : "Cards that went back, as their owners say. Did they?" });
   else if (wanted.length) now.push({ key: "lent-asked", count: wanted.length, href: lent, text: wanted.length === 1 ? `${wanted[0].owner} would like ${wanted[0].title} back` : "People would like their cards back" });
   else if (closing && theirs.length) now.push({ key: "lent", href: lent, text: `${notYours(theirs.length)}: ${whoseAll(theirs)}` });
@@ -167,7 +169,13 @@ export function caseTop(userId: number, show: Show, reg: { id: number; booth: st
   tools.push(phase === "past"
     ? { group: "table", title: "Pack up", note: "Everything back in the box?", href: `${base}/pack`, icon: BoxIcon }
     : { group: "table", title: "Packing", note: `${progress.packed} of ${progress.total} packed`, short: phase === "upcoming" || progress.packed ? `${progress.packed}/${progress.total}` : undefined, href: `${base}/pack`, icon: BoxIcon });
-  if (phase !== "past") tools.push({ group: "table", title: "Your boxes", note: "Which row a card is in, and boxes nobody lists", href: `${base}/boxes`, icon: BinderIcon });
+  if (phase !== "past") {
+    // Said once, it changes at every show: then it does not lie under "More".
+    const dig = myDigBoxes(userId);
+    tools.push({ group: "table", title: "Your boxes", icon: BinderIcon, ...(dig.length
+      ? { note: dig.length === 1 ? `${saysWords(dig[0].says)}. Change it` : `${dig.length} on your page. Change them`, href: `${base}/boxes#nobody-lists`, mine: true }
+      : { note: "Which row a card is in, and boxes nobody lists", href: `${base}/boxes` }) });
+  }
   if (phase !== "past") tools.push({ group: "table", title: "Lay out my case", note: "What goes under the glass, and where", href: `${base}/glass`, icon: TableIcon });
   if (phase !== "past") tools.push({ group: "table", title: "Photo of your case", note: "Visitors tap a card in it", href: `${base}/photo`, icon: PictureIcon });
   if (phase !== "past" || others.length) tools.push({ group: "table", title: "Cards of others in my case", note: theirs.length ? notYours(theirs.length) : "Somebody asks if you put theirs in your case", href: lent, icon: PeopleIcon });

@@ -15,7 +15,7 @@
 import { getDb } from "@/lib/db";
 import type { ShowCardStatus } from "@/lib/types";
 import { ValidationError } from "./errors";
-import { MARKED_GONE, WENT, isHandedOver, isSoldCopy, type LeftOut } from "./handed";
+import { HANDED, MARKED_GONE, WENT, isHandedOver, isSoldCopy, type LeftOut } from "./handed";
 import { anyRinger, ringHold } from "./ring";
 import { indexCard, nowIso } from "./util";
 
@@ -37,6 +37,14 @@ export function putAside(entryId: number, card: { id: number; quantity: number }
   const { asked } = heldOf(entryId), free = card.quantity - asked;
   if (n > Math.max(0, free)) throw new ValidationError(card.quantity > 1 ? "Every copy is on hold already" : "It is on hold already");
   getDb().prepare("UPDATE show_cards SET held = ?, status = ?, updated_at = ? WHERE id = ?").run(n, asked + n >= card.quantity ? "reserved" : "available", nowIso(), entryId);
+}
+/** Lines that copies were sold from, and how many of each the vendor still has. For lines that are not in the case the copy went from. */
+export function stillOwned(userId: number, lineIds: readonly number[]): Map<number, number> {
+  if (!lineIds.length) return new Map();
+  const rows = getDb().prepare(
+    `SELECT c.id AS id, c.quantity AS n FROM cards c WHERE c.id IN (SELECT value FROM json_each(?)) AND c.owner_id = ? AND c.quantity > 0 AND NOT ${HANDED("c")} AND NOT (c.quantity = 1 AND ${MARKED_GONE("c")})`,
+  ).all(JSON.stringify(lineIds), userId) as { id: number; n: number }[];
+  return new Map(rows.map((r) => [r.id, r.n]));
 }
 /** One more, as long as there is one. */
 export function putOneAside(entryId: number, card: { id: number; quantity: number }): void {

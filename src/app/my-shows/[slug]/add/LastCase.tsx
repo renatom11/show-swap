@@ -7,7 +7,7 @@ import { ActionForm } from "../../../cards/_components/ActionForm";
 import { lastCaseAction } from "../../actions";
 
 const WORDS: [CardLocation, string][] = [["on_floor", "on the floor"], ["behind_case", "behind the case"], ["off_site", "at home"]];
-/** The same table at the next show, in one tap. Shown to a vendor with an earlier case while this one is empty. */
+/** The same table at the next show, in one tap. Shown to a vendor with an earlier case while nothing is left in this one. */
 export function LastCase({ showId, last, className }: { showId: number; last: Last; className?: string }) {
   const where = WORDS.map(([at, words]) => [last.cards.filter((c) => c.location === at).length, words] as const).filter(([n]) => n).map(([n, words]) => `${n} ${words}`);
   return (

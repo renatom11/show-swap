@@ -6,12 +6,12 @@ import { HANDED, MARKED_GONE } from "./handed";
 
 export interface LastCase { name: string; cards: { card_id: number; location: CardLocation }[] }
 
-/** The last case before this show with something in it that could come. Null: there is none, or this case has all of it. */
+/** The last case before this show with something in it that is not sold or traded. Null: there is none, or this case has all of it. */
 export function lastCase(userId: number, showId: number): LastCase | null {
   const db = getDb();
   const before = db.prepare(
     `SELECT sv.id AS id, s.name AS name FROM show_vendors sv JOIN shows s ON s.id = sv.show_id JOIN shows here ON here.id = ?
-     WHERE sv.user_id = ? AND s.id <> here.id AND s.starts_on < here.starts_on AND EXISTS (SELECT 1 FROM show_cards sc WHERE sc.show_vendor_id = sv.id AND sc.lent = 0)
+     WHERE sv.user_id = ? AND s.id <> here.id AND s.starts_on < here.starts_on AND EXISTS (SELECT 1 FROM show_cards sc WHERE sc.show_vendor_id = sv.id AND sc.lent = 0 AND sc.status IN ('available','reserved'))
      ORDER BY s.starts_on DESC, s.id DESC LIMIT 1`,
   ).get(showId, userId) as { id: number; name: string } | undefined;
   if (!before) return null;

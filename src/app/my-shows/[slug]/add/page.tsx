@@ -9,10 +9,11 @@ import { Button, EmptyState, PageHeader, Notice, Panel, Select, SubmitButton } f
 import { requireUser } from "@/lib/auth";
 import { showPhase } from "@/lib/format";
 import type { Card } from "@/lib/types";
-import { cardIdsInCase, casePlaces, countMyCards, getRegistration, getShowBySlug, lastCase, listLists, listMyCards, marketValues, meantAmongMine, myCardsByValue, wantedCounts } from "@/lib/data";
+import { casePlaces, countCase, countMyCards, getRegistration, getShowBySlug, lastCase, listLists, listMyCards, marketValues, meantAmongMine, myCardsByValue, wantedCounts } from "@/lib/data";
 import { ActionForm } from "../../../cards/_components/ActionForm";
 import { LOCATION_OPTIONS, toId, type RouteProps } from "../../../cards/_lib/options";
 import { applyListAction } from "../../actions";
+import { caseCount } from "../../_lib/caseCount";
 import { AddPicker } from "./AddPicker";
 import { LastCase } from "./LastCase";
 
@@ -42,7 +43,7 @@ export default async function AddToCasePage({ params, searchParams }: RouteProps
   const lists = listLists(user.id).filter((l) => l.card_count > 0);
   const listId = lists.find((l) => l.id === toId(Array.isArray(sp.list) ? sp.list[0] : sp.list))?.id;
   const owned = countMyCards(user.id);
-  const inCase = cardIdsInCase(user.id, show.id).length;
+  const inCase = countCase(reg.id, user.id);
   // What is in the case already is not here to be picked again: it would push the rest of a big collection off the page.
   const meant = typed && sp.exact !== "1" && !countMyCards(user.id, { q: typed, listId }) ? meantAmongMine(user.id, typed) : null;
   const q = meant?.found ? meant.q : typed;
@@ -56,7 +57,7 @@ export default async function AddToCasePage({ params, searchParams }: RouteProps
   const there = countMyCards(user.id, { q, listId, graded }) - total - went;
   const { cards: mine, values } = byValue ? myCardsByValue(user.id, filters, LIMIT) : cardsAndValues(listMyCards(user.id, { ...filters, limit: LIMIT }));
   const added = toId(one(sp.added)) ?? 0, skippedSold = toId(one(sp.sold)) ?? 0;
-  const last = inCase || showPhase(show) === "past" ? null : lastCase(user.id, show.id);
+  const last = inCase.there || showPhase(show) === "past" ? null : lastCase(user.id, show.id);
   const link = (change: Record<string, string>) => {
     const p = new URLSearchParams(Object.entries({ q: typed, list: listId ? String(listId) : "", graded: graded ? "1" : "", sort: byValue ? "value" : "", ...change }).filter(([, v]) => v)).toString();
     return `/my-shows/${show.slug}/add${p ? `?${p}` : ""}`;
@@ -73,7 +74,7 @@ export default async function AddToCasePage({ params, searchParams }: RouteProps
   return (
     <div className="page max-w-4xl!">
       <p className="mb-1 text-sm"><Link href={`/my-shows/${show.slug}`} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">My case at {show.name}</Link></p>
-      <PageHeader title="Add cards to the case" subtitle={`${plural(inCase, "card")} in your case so far.`} />
+      <PageHeader title="Add cards to the case" subtitle={`${caseCount(inCase)}.`} />
       {places && <p className="-mt-2 mb-4"><Link href={`/my-shows/${show.slug}/tables`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">Which table is what on?</Link></p>}
 
       {added > 0 && (
@@ -130,7 +131,7 @@ export default async function AddToCasePage({ params, searchParams }: RouteProps
               <EmptyState title="No cards match" action={<Button href={`/my-shows/${show.slug}/add`} variant="secondary">Show all my cards</Button>}>Try fewer words.</EmptyState>
             )
           ) : (
-            <AddPicker key={`${q}|${listId ?? ""}|${graded}|${byValue}|${inCase}`} showId={show.id} cards={cards} total={total} q={q} listId={listId} graded={graded} byValue={byValue} locations={locations} tables={tables} />
+            <AddPicker key={`${q}|${listId ?? ""}|${graded}|${byValue}|${inCase.there}`} showId={show.id} cards={cards} total={total} q={q} listId={listId} graded={graded} byValue={byValue} locations={locations} tables={tables} />
           )}
         </>
       )}

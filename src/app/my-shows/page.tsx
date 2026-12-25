@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import Link from "@/components/Link";
 import { BoothTag } from "@/components/BoothTag";
-import { plural } from "@/components/format";
 import { PhasePill, ShowCard as ShowSummary } from "@/components/ShowCard";
 import { Button, EmptyState, Notice, PageHeader } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
@@ -9,6 +8,7 @@ import { helpingAt, justListed, listMyShows, listShows, peopleLooking, pendingCo
 import { formatDateRange, showPhase } from "@/lib/format";
 import { lookingLine } from "@/lib/worth/words";
 import type { RouteProps } from "../cards/_lib/options";
+import { caseCount } from "./_lib/caseCount";
 
 export const metadata: Metadata = { title: "My table" };
 
@@ -28,7 +28,7 @@ function MyShowRow({ show, today, looking }: { show: MyShow; today: string; look
         <p className="mt-1 text-sm font-semibold">{formatDateRange(show.starts_on, show.ends_on)}</p>
         {place && <p className="text-sm text-muted">{place}</p>}
         <p className="mt-3 text-sm font-bold tabular-nums">
-          {show.card_count === 0 ? "Your case is empty" : `${plural(show.card_count, "card")} in your case`}
+          {caseCount(show.case)}
         </p>
         {looking && <p className="mt-1 text-sm">{lookingLine(looking, true)}</p>}
       </div>

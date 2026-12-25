@@ -16,7 +16,7 @@ import { assertNameFree, assertOwnLine, assertOwnProfile } from "./own-line";
 import { assertOpenHere } from "./stops";
 import { LEFT_MARK, offByOrganizer, tx } from "./util";
 import { assertActive } from "./standing";
-import { compareNocase, listedIn, openCases, type OpenCase } from "./sheets";
+import { compareNocase, isThere, listedIn, openCases, type OpenCase } from "./sheets";
 import { settleTables } from "./which-table";
 
 /** A registration joined with the vendor's profile and case counts. */
@@ -30,7 +30,13 @@ export type VendorSummary = ShowVendor & {
 };
 
 /** One of my registrations joined with its show. */
-export type MyShow = Show & { show_vendor_id: number; booth: string; blurb: string; card_count: number };
+export type MyShow = Show & { show_vendor_id: number; booth: string; blurb: string; card_count: number; case: CaseCount };
+/** What is still there, and what was sold or traded: that stays listed, copies one by one. */
+export interface CaseCount { there: number; gone: number }
+export function countCase(showVendorId: number, userId: number): CaseCount {
+  const all = listedIn(showVendorId, userId), there = all.filter(isThere).length;
+  return { there, gone: all.length - there };
+}
 
 const behind = (c: OpenCase) => (isNoBooth(c.booth) ? (c.cards.length ? 1 : 2) : 0);
 function summary({ cards, ...reg }: OpenCase): VendorSummary {
@@ -123,7 +129,7 @@ export function listMyShows(userId: number): MyShow[] {
        FROM show_vendors sv JOIN shows s ON s.id = sv.show_id
        WHERE sv.user_id = ? AND s.removed_at = '' AND sv.removed_at NOT LIKE '${LEFT_MARK}%' ORDER BY s.starts_on, s.id`,
     )
-    .all(userId) as Omit<MyShow, "card_count">[]).map((s) => ({ ...s, card_count: listedIn(s.show_vendor_id, userId).filter((c) => !c.copy).length }));
+    .all(userId) as Omit<MyShow, "card_count" | "case">[]).map((s) => ({ ...s, card_count: listedIn(s.show_vendor_id, userId).filter((c) => !c.copy).length, case: countCase(s.show_vendor_id, userId) }));
 }
 
 /** Vendors at a show, by booth then name (public). Those without a number come after the others, and last whoever shows no cards either. */
