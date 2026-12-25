@@ -7,7 +7,7 @@ import { digWords, missWords, saysFor } from "@/lib/dig/boxes";
 import { boxWords, isQuestion, languageIn } from "@/lib/search/ask";
 import { isOnly, surnameIn } from "@/lib/search/surname";
 import { typeIn } from "@/lib/search/types";
-import { moneyWish, wishWords } from "@/lib/search/wishes";
+import { wishWords } from "@/lib/search/wishes";
 import { AtTable, BoxLine, EachAlone, FEW_OF_WORD, OnlySurname, TypeFirst, TypeLine } from "@/components/search/Beside";
 import { properLabel } from "@/lib/search/label";
 import { useDeferredValue, useMemo, useState, type ReactNode } from "react";
@@ -215,7 +215,7 @@ export function ShowView({ copy, mine, base, query, from, go }: ViewProps) {
           <section aria-labelledby="found">
             {named && <PlaceAnswer place={named} map={map} slug={show.slug} away={(v) => awayInPocket(copy, v.id)} kids={() => kindInPocket(copy)} boxes={() => copy.vendors.filter((v) => v.boxes?.length)} saved className="mb-4" />}
             <h2 id="found" className="type-title text-xl md:text-2xl" role="status">{named?.help && !found.length ? "Looking for a card instead?" : named && !found.length ? (asked.words ? <>No card for “{asked.words}”</> : <>That is what this show has for “{q}”</>) : !found.length && beside?.boxes.length ? "No card, but a box to dig through" : !found.length && (lost || language || wish) ? "No card for that" : quickAnswer(found, phase === "live").text}</h2>
-            {wish ? <p className="mt-1 leading-snug" data-wish>Showing <b>{wished}</b>.{moneyWish(wish) && " The figure comes from a price site or the vendor’s own file. The vendor names the price."}{wish.type && " By the types in the games. A card can show another one."}{noValue > 0 && ` ${plural(noValue, "more card")} ${noValue === 1 ? "has" : "have"} no market value yet.`}{noYear > 0 && ` ${plural(noYear, "more card")} ${noYear === 1 ? "has" : "have"} no year on the list.`} {q && <button type="button" onClick={() => setLiteral(q)} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">Only “{q}”</button>}</p> : null}
+            {wish ? <p className="mt-1 leading-snug" data-wish>Showing <b>{wished}</b>.{wish.type && " By the types in the games. A card can show another one."}{noValue > 0 && ` ${plural(noValue, "more card")} ${noValue === 1 ? "has" : "have"} no market value yet.`}{noYear > 0 && ` ${plural(noYear, "more card")} ${noYear === 1 ? "has" : "have"} no year on the list.`} {q && <button type="button" onClick={() => setLiteral(q)} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">Only “{q}”</button>}</p> : null}
             {asked.any && found.length > 0 && <EachAlone parts={asked.any} href={(one) => `${base}?q=${encodeURIComponent(one)}`} />}
             {asked.tables && found.length > 0 && <AtTable vendor={asked.tables[0].name} what={asked.words && properLabel(meant || asked.words)} elsewhere={elsewhere} href={`${base}?q=${encodeURIComponent(meant || asked.words || q)}`} />}
             {beside?.type && beside.typeCount > 0 && found.length <= FEW_OF_WORD && <TypeFirst type={beside.type} count={beside.typeCount} href={`${base}?type=${beside.type}`} />}
@@ -231,7 +231,7 @@ export function ShowView({ copy, mine, base, query, from, go }: ViewProps) {
             )}
             {map && found.some(isHere) && <p className="mt-1"><a href={mapHref} className={`inline-flex min-h-11 items-center ${LINK}`}>See them on the map</a></p>}
             <div className="mt-3">
-              {!(wish && moneyWish(wish)) && found.some((c) => c.value) && <NotThePrice at={phase === "past" ? "the vendor" : undefined} />}
+              {found.some((c) => c.value) && <NotThePrice at={phase === "past" ? "the vendor" : undefined} />}
               {found.length > 0
                 ? <CardList key={q} cards={found} base={base} mine={mine} vendor />
                 : named ? null : isShopName(q) ? <EmptyState title={`“${q}” is not in the saved copy`}>{notHereLine({ joined: vendors.filter((v) => v.card_count > 0).length, tables: copy.tables || map?.booths.length || 0 }, phase)}</EmptyState>

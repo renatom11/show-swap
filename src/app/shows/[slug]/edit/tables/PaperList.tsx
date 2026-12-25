@@ -8,6 +8,7 @@ import { siteOrigin } from "@/lib/origin";
 import { inviteRest } from "@/lib/tables/words";
 import type { Show } from "@/lib/types";
 import { dropPaperAction, lastPaperAction, paperAction } from "./actions";
+import { lineOf, twiceOn } from "@/lib/paper-list";
 import { PaperLines, type Listed } from "./PaperLines";
 
 const FOLD = "flex min-h-11 w-fit cursor-pointer items-center font-bold underline underline-offset-4";
@@ -39,6 +40,7 @@ export async function PaperList({ show, live, past = false }: { show: Show; live
     ...p.missing.map((l) => ({ ...l, group: "missing" as const })), ...p.nameless.map((booth) => ({ booth, name: "", on: null, by: "" as const, sameBooth: false, group: "nameless" as const })),
     ...p.off.map((l) => ({ ...l, group: "off" as const })), ...p.bare.map((l) => ({ ...l, group: "bare" as const })), ...p.ready.map((l) => ({ ...l, group: "ready" as const })),
   ]).map((l): Listed => { const same = `${l.booth}\t${l.name}`, n = (seen.get(same) ?? 0) + 1; seen.set(same, n); return { ...l, key: `${same}\t${n}` }; });
+  twiceOn(lines).forEach((others, i) => { if (others.length) lines[i].also = others.map((k) => `${lineOf(lines[k])} (${lines[k].booth})`).join(" and "); });
   const origin = past || show.called_off || !p.missing.length ? null : siteOrigin(await headers()), phase = live ? "live" : "upcoming";
   const invite = origin ? { url: `${origin}/my-shows/${show.slug}/quick`, rest: inviteRest({ show: show.name, when: formatDateRange(show.starts_on, show.ends_on), most: wantedHere(show.organizer_id, show), phase }) } : null;
   return (

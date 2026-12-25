@@ -155,6 +155,17 @@ const sameSpot = (a: Spot, b: Spot) => meet(a.own, b.asks) || meet(b.own, a.asks
 /** The same table, or one of several that both name. */
 export const sameBooth = (a: string, b: string): boolean => sameSpot(spotOf(a), spotOf(b));
 
+/** For each line the other lines at its table, or at one of its tables. */
+export function twiceOn(lines: readonly PaperLine[]): number[][] {
+  const at = lines.map((l) => spotOf(l.booth)), by = new Map<string, number[]>();
+  at.forEach((s, i) => { for (const k of s.own) by.set(k, [...(by.get(k) ?? []), i]); });
+  const near = lines.map(() => new Set<number>());
+  at.forEach((s, i) => { for (const k of s.asks) for (const j of by.get(k) ?? []) if (j !== i) { near[i].add(j); near[j].add(i); } });
+  return near.map((s) => [...s].sort((a, b) => a - b));
+}
+/** Whose line it is, for a sentence. */
+export const lineOf = (l: PaperLine): string => shopOn(l) || (l.name ? l.name.slice(0, 60) : l.booth ? `the line ${l.booth}` : "a line without a name");
+
 /**
  * One vendor stands for one line at most. What the organizer said comes first, then booth and name together, then the name alone, when only that
  * vendor and only that line have it. The whole name goes before a part of it ("Dot" and "Dot Kowalski"). A number alone says who it is only on a

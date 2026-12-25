@@ -6,7 +6,7 @@ import type { Show, User } from "@/lib/types";
 import {
   addCardsToCase, addToWalk, answerFix, blockPerson, breakAt, callNumber, confirmReservation, createShow, fixBooth, fromOrganizer, getCase, getRegistration, getShowMap, getVendor, getWalk, hushOrganizer,
   leaveShow, listNotifications, listThreads, markNotHere, myAway, myLine, noteToVendors, organizerDesk, registerForShow, report, requestReservation, saveImport, saveShowMap, sayHere, sendMessage, getOrCreateThread, setShowHours,
-  TakenError, moveToTable, paperOf, savePaper, swapBooths, setStatus, takeBackNotHere, takeNumber, tapAway, updateRegistration,
+  TakenError, freeTable, letBack, moveToTable, tablesOff, takeOff, paperOf, savePaper, swapBooths, setStatus, takeBackNotHere, takeNumber, tapAway, updateRegistration,
 } from ".";
 import { freshDb, imported, makeUser } from "./testkit";
 
@@ -163,6 +163,44 @@ describe("the organizer's own list follows their moves", () => {
     updateRegistration(slabs.user.id, slabs.at, { booth: "8, 9, 10" });
     savePaper(organizer.id, show.id, "12, Slabs");
     expect(list().ready[0]).toMatchObject({ sameBooth: false, on: { id: slabs.at, moved: true } });
+  });
+});
+
+describe("a list that does not agree with the site", () => {
+  it("has no booth twice after two vendors swapped, or one was moved, and says whose number it was", () => {
+    savePaper(organizer.id, show.id, "30, Vault\n12, Slabs\n47, Zebra");
+    const said = swapBooths(organizer.id, vault.at, slabs.at, ["47", "12"]);
+    expect(said).toBe("Zebra has 47 on your list, so Slabs stayed at 12 there. Slabs has 12 on your list, so Vault stayed at 30 there.");
+    expect(paperOf(organizer.id, show.id).text).toBe("30, Vault\n12, Slabs\n47, Zebra");
+    expect(fixBooth(organizer.id, vault.at, "13", "12")).toBe("");
+    expect(paperOf(organizer.id, show.id).text).toBe("13, Vault\n12, Slabs\n47, Zebra");
+  });
+});
+
+describe("a number that went to somebody else while the table was off", () => {
+  it("is told as that, not as a quarrel, until the table has a new one", () => {
+    fixBooth(organizer.id, vault.at, "23", "47");
+    takeOff(organizer.id, vault.at);
+    freeTable(organizer.id, show.id, tablesOff(organizer.id, show.id)[0].stop);
+    const bob = vendor("Bob", "23");
+    letBack(organizer.id, vault.at);
+    const lost = "Booth 23 went to Bob while this table was off your show. Vault needs a new number.";
+    expect(desk()).toMatchObject({ booth: "", apart: [], lost });
+    expect([desk(bob.at).lost, desk(slabs.at).lost, said().fix]).toEqual(["", "", null]);
+    go("10:00", 2);
+    expect(desk().lost).toBe(lost);
+    fixBooth(organizer.id, vault.at, "24", "");
+    expect(desk()).toMatchObject({ booth: "24", apart: [], lost: "" });
+  });
+  it("is over when the vendor types a number, and the organizer can still put that one right", () => {
+    takeOff(organizer.id, vault.at);
+    freeTable(organizer.id, show.id, tablesOff(organizer.id, show.id)[0].stop);
+    vendor("Bob", "47");
+    letBack(organizer.id, vault.at);
+    updateRegistration(vault.user.id, vault.at, { booth: "25" });
+    expect(desk()).toMatchObject({ booth: "25", apart: [], lost: "" });
+    fixBooth(organizer.id, vault.at, "26", "25");
+    expect(booth()).toBe("26");
   });
 });
 

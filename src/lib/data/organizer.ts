@@ -81,23 +81,23 @@ export class TakenError extends ValidationError {
 /** Who had a quarrel about this number today, or three changes, is not moved again. Returns today's row. */
 function assertMayMove(reg: Reg, day: string): Fix | undefined {
   const had = fixOf(reg.id), today = had?.day === day ? had : undefined;
-  if (today && (today.said === "back" || reg.booth !== today.now)) throw new ValidationError(`${reg.name} has changed it back today. Settle this one at the table`);
+  if (today?.now && (today.said === "back" || reg.booth !== today.now)) throw new ValidationError(`${reg.name} has changed it back today. Settle this one at the table`);
   if (today && today.times >= MAX_FIXES) throw new ValidationError(`You have changed the number of ${reg.name} ${MAX_FIXES} times today. Settle this one at the table`);
   return today;
 }
 const noteFix = (reg: Reg, was: string, now: string, day: string, at: Clock, times: number, said: Fix["said"]) =>
   getDb().prepare("INSERT OR REPLACE INTO booth_fixes (show_vendor_id, was, now, day, at, times, said) VALUES (?, ?, ?, ?, ?, ?, ?)").run(reg.id, was, now, day, iso(at), times, said);
 
-/** Organizer only: 47 is really 17. `seen`: the number that stood on their screen, so that a vendor who has just put it right is not overwritten. */
-export function fixBooth(userId: number, showVendorId: number, booth: string, seen: string, at: Clock = new Date()): void {
+/** Organizer only: 47 is really 17. Returns what paperFollows has to say, or "". `seen`: the number that stood on their screen, so that a vendor who has just put it right is not overwritten. */
+export function fixBooth(userId: number, showVendorId: number, booth: string, seen: string, at: Clock = new Date()): string {
   assertActive(userId);
-  tx(() => {
+  return tx(() => {
     const { show, reg, day } = tableOf(userId, showVendorId, at);
     const next = plainText(String(booth ?? "")).replace(/\s+/g, " ").trim();
     if (isNoBooth(next)) throw new ValidationError("Type the booth number");
     if (next.length > MAX_BOOTH) throw new ValidationError(`Keep the number under ${MAX_BOOTH} characters`);
     if (reg.booth.trim() !== seen.trim()) throw new ValidationError(`${reg.name} has changed it meanwhile. It is ${named(reg.booth)} now`);
-    if (next === reg.booth.trim()) return;
+    if (next === reg.booth.trim()) return "";
     const today = assertMayMove(reg, day), taken = boothHolders(show.id, next, reg.user_id), [holder] = taken;
     if (taken.length > 1) throw new TakenError(`Booth ${next} is taken by ${taken.map((t) => `${t.name} (${t.booth})`).join(" and ")}. Swap with one of them at a time`);
     if (holder) {
@@ -106,11 +106,12 @@ export function fixBooth(userId: number, showVendorId: number, booth: string, se
     }
     // What the vendor themselves had is what they can put back, also after a second correction they have not answered.
     const was = today && today.said === "" ? today.was : reg.booth;
-    paperFollows(show, new Map([[reg.id, next]]));
+    const list = paperFollows(show, new Map([[reg.id, next]]));
     getDb().prepare("UPDATE show_vendors SET booth = ? WHERE id = ?").run(next, reg.id);
     settleTables(reg.id);
     noteFix(reg, was, next, day, at, (today?.times ?? 0) + 1, "");
     tellVendor(reg, show, `booth:${iso(at)}`, `The organizer of ${show.name} changed your booth number from ${named(reg.booth)} to ${next} at ${clock(show, iso(at))}. Not right? Put it back with one tap on My case.`);
+    return list;
   });
 }
 
@@ -118,9 +119,9 @@ export function fixBooth(userId: number, showVendorId: number, booth: string, se
  * Organizer only: these two change places, each with every number of the other, or nothing happens at all. `seen`: the numbers on their screen. One
  * message each. Nobody puts a swap back alone, because somebody else is at the old number now: they write to the organizer.
  */
-export function swapBooths(userId: number, oneId: number, otherId: number, seen: readonly [string, string], at: Clock = new Date()): void {
+export function swapBooths(userId: number, oneId: number, otherId: number, seen: readonly [string, string], at: Clock = new Date()): string {
   assertActive(userId);
-  tx(() => {
+  return tx(() => {
     const { show, reg: a, day } = tableOf(userId, oneId, at), b = regOf(otherId);
     if (!b || b.show_id !== show.id || b.removed_at || b.id === a.id) throw new NotFoundError("That table is not at this show any more");
     [a, b].forEach((r, i) => { if (r.booth.trim() !== seen[i].trim()) throw new ValidationError(`${r.name} has changed it meanwhile. It is ${named(r.booth)} now`); });
@@ -130,7 +131,7 @@ export function swapBooths(userId: number, oneId: number, otherId: number, seen:
       if (third) throw new ValidationError(`Booth ${third.booth} is ${third.name}’s too. Put that one right first`);
     }
     const today = [a, b].map((r) => (r.user_id === userId ? undefined : assertMayMove(r, day)));
-    paperFollows(show, new Map([[a.id, b.booth], [b.id, a.booth]]));
+    const list = paperFollows(show, new Map([[a.id, b.booth], [b.id, a.booth]]));
     const put = getDb().prepare("UPDATE show_vendors SET booth = ? WHERE id = ?");
     put.run(b.booth, a.id); put.run(a.booth, b.id);
     [[a, b], [b, a]].forEach(([me, them], i) => {
@@ -142,6 +143,7 @@ export function swapBooths(userId: number, oneId: number, otherId: number, seen:
         text: `Your booth at ${show.name} is ${them.booth} now. The organizer swapped you with ${them.name} at ${clock(show, when)}; you were at ${me.booth}.${cards === "along" ? " Your cards went along, table for table." : cards === "ask" ? " Say on My case which table your cards are on." : ""} A sign you have printed shows the old number, and its code still works. Not right? Write to the organizer.`,
       });
     });
+    return list;
   });
 }
 
@@ -258,7 +260,12 @@ export function letBack(userId: number, showVendorId: number, at: Clock = new Da
     // Somebody else may stand there by now.
     const holder = boothHolder(show.id, reg.booth, reg.user_id);
     getDb().prepare("UPDATE show_vendors SET removed_at = '', booth = ? WHERE id = ?").run(holder ? "" : reg.booth, reg.id);
-    if (holder) settleTables(reg.id);
+    if (holder) {
+      settleTables(reg.id);
+      // Nobody disagrees about it: `now` is empty, and the organizer reads who has that number (LOST).
+      const day = showToday(show.timezone, at), had = fixOf(reg.id);
+      noteFix(reg, reg.booth, "", day, at, had?.day === day ? had.times : 0, "ok");
+    }
     tellVendor(reg, show, `back:${when}`, `${back} Visitors see it again, with every card.${holder ? ` Booth ${reg.booth} is ${holder.name}’s now, so your table has no number: write the new one on My case.` : ""}`);
   });
 }
@@ -323,12 +330,18 @@ export interface OrganizerTable {
   about: string;
   /** The two do not agree: what the vendor said, in a sentence. Settled at the table. */
   apart: string[];
+  /** It lost its number to somebody else while it was off the show, and has none yet. In a sentence. */
+  lost: string;
 }
 export interface PassedOn { id: number; what: string; words: string; day: string }
 export interface OrganizerDesk { tables: OrganizerTable[]; reports: PassedOn[]; notes: { text: string; at: string }[]; left: number }
 
+const LOST = (c: { name: string; booth: string; user_id: number }, fix: Fix | undefined, showId: number) => {
+  const now = fix && !fix.now && isNoBooth(c.booth) ? boothHolder(showId, fix.was, c.user_id) : null;
+  return now ? `Booth ${fix!.was} went to ${now.name} while this table was off your show. ${c.name} needs a new number.` : "";
+};
 const APART = (r: { name: string }, fix: Fix | undefined, row: { ended_at: string | null; by_organizer: number; ended_by: string } | undefined, booth: string, show: Show) => [
-  ...(fix && (fix.said === "back" || (fix.said === "" && booth !== fix.now)) ? [`You changed the number to ${fix.now}. ${r.name} says ${named(booth)}.`] : []),
+  ...(fix?.now && (fix.said === "back" || (fix.said === "" && booth !== fix.now)) ? [`You changed the number to ${fix.now}. ${r.name} says ${named(booth)}.`] : []),
   ...(row && row.by_organizer === 1 && row.ended_at && row.ended_by !== "time" ? [`You said nobody is here today. ${r.name} has been at the table since ${clock(show, row.ended_at)}.`] : []),
 ];
 /** Everything about the tables of their own show. No holds, no messages, and of a complaint never who sent it. */
@@ -336,15 +349,15 @@ export function organizerDesk(userId: number, showId: number, at: Clock = new Da
   const show = getShow(showId);
   if (!show || show.organizer_id !== userId) throw new NotAllowedError("Only the organizer of this show can see this");
   const day = showToday(show.timezone, at), map = getShowMap(showId), labels = map && boothIndex(map.booths.map((b) => b.label)), away = breaksAt(show, at);
-  const fixes = new Map(all<Fix>("SELECT f.* FROM show_vendors sv JOIN booth_fixes f ON f.show_vendor_id = sv.id WHERE sv.show_id = ? AND f.day = ?", showId, day).map((f) => [f.show_vendor_id, f]));
+  const fixes = new Map(all<Fix>("SELECT f.* FROM show_vendors sv JOIN booth_fixes f ON f.show_vendor_id = sv.id WHERE sv.show_id = ? AND (f.day = ? OR f.now = '')", showId, day).map((f) => [f.show_vendor_id, f]));
   const gone = new Map(all<BreakRow>("SELECT b.* FROM show_vendors sv JOIN booth_breaks b ON b.show_vendor_id = sv.id WHERE sv.show_id = ? AND b.day = ? AND b.by_organizer > 0 ORDER BY b.id", showId, day).map((b) => [b.show_vendor_id, b]));
   const tables = openCases(showId).map((c): OrganizerTable => {
     const b = away.get(c.id);
     return {
       id: c.id, name: c.name, booth: c.booth, mine: c.user_id === userId, off_map: Boolean(labels) && !isNoBooth(c.booth) && !matchBooths(c.booth, labels!).length,
-      away: b ? (b.about === NOT_TODAY ? "today" : "break") : "", about: b?.about ?? "", apart: APART(c, fixes.get(c.id), gone.get(c.id), c.booth, show),
+      away: b ? (b.about === NOT_TODAY ? "today" : "break") : "", about: b?.about ?? "", apart: APART(c, fixes.get(c.id), gone.get(c.id), c.booth, show), lost: LOST(c, fixes.get(c.id), showId),
     };
-  }).sort((a, b) => b.apart.length - a.apart.length || Number(b.off_map) - Number(a.off_map) || byNumber(a.booth, b.booth) || a.id - b.id);
+  }).sort((a, b) => b.apart.length - a.apart.length || Number(b.lost !== "") - Number(a.lost !== "") || Number(b.off_map) - Number(a.off_map) || byNumber(a.booth, b.booth) || a.id - b.id);
   const notes = all<{ text: string; at: string; day: string }>("SELECT text, at, day FROM organizer_notes WHERE show_id = ? ORDER BY id DESC LIMIT 6", showId);
   return { tables, reports: passedOn(showId), notes: notes.map(({ text, at: t }) => ({ text, at: t })), left: Math.max(0, MAX_NOTES - notes.filter((n) => n.day === day).length) };
 }

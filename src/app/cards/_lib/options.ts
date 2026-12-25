@@ -60,6 +60,7 @@ export function toIds(values: readonly unknown[], max = 2000): number[] {
   return [...out];
 }
 
+interface Way { op: string; label: string; note: string }
 /** What a form server action returns through useActionState. */
 export interface FormState {
   error?: string;
@@ -73,8 +74,8 @@ export interface FormState {
   organizer?: number;
   /** With an error: what was typed, so the form can put it back. */
   values?: Record<string, string>;
-  /** With an error: one tap that sends the form again with op=`op`, and what it does then. */
-  way?: { op: string; label: string; note: string };
+  /** With an error: one tap that sends the form again with op=`op`, and what it does then. `or`: a second one. */
+  way?: Way & { or?: Way };
 }
 
 export type SearchParams = Promise<Record<string, string | string[] | undefined>>;

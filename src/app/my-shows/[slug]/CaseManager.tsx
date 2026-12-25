@@ -207,6 +207,8 @@ function Segmented<T extends string>({ label, options, value, onPick, onClass, d
 }
 
 const isGone = (i: Pick<CaseItem, "status">) => i.status === "sold" || i.status === "traded";
+/** Copies of a line that somebody is coming back for, or that the vendor put aside. */
+const heldOf = (i: CaseItem) => (isGone(i) ? 0 : !several(i) ? Number(i.status === "reserved") : i.status === "reserved" ? i.quantity : i.holds.confirmed + (i.holds.aside ?? 0));
 const PLACE: [CardLocation, string][] = [["on_floor", "in the case"], ["behind_case", "behind the case"], ["off_site", "at home"]];
 /** The first thing to say to somebody who asks: "You have 3: 2 in the case and 1 at home." */
 function ownAnswer(matches: readonly CaseItem[]): string {
@@ -216,7 +218,7 @@ function ownAnswer(matches: readonly CaseItem[]): string {
   const open = matches.filter((i) => !isGone(i)), copies = (list: readonly CaseItem[]) => list.reduce((n, i) => n + Math.max(1, i.quantity), 0), all = copies(open);
   if (!open.length) return more ? `${rest.trim()} ${matches.length === 1 ? "One is" : `${matches.length} are`} gone.` : `You had ${matches.length === 1 ? "one" : matches.length}, and ${matches.length === 1 ? "it is" : "they are"} gone.`;
   const where = PLACE.map(([at, words]) => [copies(open.filter((i) => i.location === at)), words] as const).filter(([n]) => n).map(([n, words], _, places) => (places.length === 1 && open.length === 1 ? words : `${n} ${words}`));
-  const held = open.reduce((n, i) => n + (i.status === "reserved" ? Math.max(1, i.quantity) : several(i) ? i.holds.confirmed + (i.holds.aside ?? 0) : 0), 0), pc = copies(open.filter((i) => i.intent === "pc"));
+  const held = open.reduce((n, i) => n + heldOf(i), 0), pc = copies(open.filter((i) => i.intent === "pc"));
   const but = [held && (held === all ? "on hold" : `${held} on hold`), pc && (pc === all ? "not for sale" : `${pc} not for sale`)].filter(Boolean);
   return `You have ${all === 1 ? "one" : all}: ${[where.join(where.length > 2 ? ", " : " and "), ...but].join(", ")}.${rest}`;
 }
@@ -299,11 +301,11 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
   const cover = (id: number) => startTransition(async () => {
     try { setError((await coverAction(id)).error ?? ""); } catch (e) { unstable_rethrow(e); setError(OFFLINE.message); }
   });
-  /** Said once for this show: at home is not hidden. A card of somebody else's cannot be taken out, only given back. */
+  /** At home is not hidden. Of a single card that is said once for this show, of several sent home together each time. A card of somebody else's cannot be taken out, only given back. */
   const [homed, setHomed] = useState<number[]>([]), atHome = items.filter((i) => homed.includes(i.show_card_id) && i.location === "off_site");
   const sentHome = (ids: number[]) => {
-    const theirs = items.filter((i) => ids.includes(i.show_card_id) && !i.of && !isGone(i) && i.location !== "off_site").map((i) => i.show_card_id);
-    if (theirs.length && homeUnsaid(showSlug)) setHomed(theirs);
+    const theirs = items.filter((i) => ids.includes(i.show_card_id) && !i.of && !isGone(i) && (ids.length > 1 || i.location !== "off_site")).map((i) => i.show_card_id);
+    if (theirs.length && (homeUnsaid(showSlug) || theirs.length > 1)) setHomed(theirs);
   };
   const holdsOf = (ids: number[]) => items.filter((i) => ids.includes(i.show_card_id)).map((i) => i.holds);
   /** Sends a status change. `sure` tells the server the vendor has seen what happens to the reservations. */
@@ -447,7 +449,7 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
       <div className="text-sm">
         <ul aria-label="How your cards are doing" className="flex flex-wrap items-center gap-x-4">
           {STATUS_OPTIONS.map((o) => {
-            const n = count((i) => i.status === o.value), says = <><span className={kind === o.value ? undefined : "text-muted"}>{o.label}</span><span className="type-number text-base">{n}</span></>, look = "flex min-h-11 items-center gap-1.5";
+            const n = o.value === "reserved" ? items.reduce((sum, i) => sum + heldOf(i), 0) : count((i) => i.status === o.value), says = <><span className={kind === o.value ? undefined : "text-muted"}>{o.label}</span><span className="type-number text-base">{n}</span></>, look = "flex min-h-11 items-center gap-1.5";
             return (
               <li key={o.value}>
                 {n > 0 && (o.value === "sold" || o.value === "traded") ? (
@@ -513,7 +515,7 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
                   <span className="type-number rounded bg-sunken px-1.5 text-base">{here}</span>
                   {cards.length > here && <span className="text-sm font-normal text-muted">{(cards.length - here).toLocaleString("en-US")} sold or traded</span>}
                 </h2>
-                {kind ? <button type="button" className="min-h-11 text-sm font-bold underline decoration-2 underline-offset-4" onClick={() => setKind(null)}>Back to all my cards</button> : <p className="text-sm text-muted">{group.hint}</p>}
+                {kind ? <button type="button" className="min-h-11 text-sm font-bold underline decoration-2 underline-offset-4" onClick={() => setKind(null)}>Back to all my cards</button> : <p className="text-sm text-muted">{group.value === "off_site" && plan ? "Visitors find these and can ask you to bring them. To hide a card, take it out." : group.hint}</p>}
               </div>
               {cards.length > 1 && (
                 <label className="flex min-h-11 shrink-0 cursor-pointer items-center gap-2 text-sm font-bold">
@@ -615,6 +617,7 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
                     </div>
                   )}
                   {inFor === card.show_card_id && !just && !cardAsk && <div className="px-3 pb-3 md:px-4"><TookIn id={card.show_card_id} name={card.name} onSkip={() => { setTell(null); setSkipped(card.show_card_id); }} /></div>}
+                  {wide && plan && card.location === "off_site" && !isGone(card) && !card.of && !cardAsk && !atHome.includes(card) && <p className="px-3 pb-2 text-sm md:px-4">Visitors still find it and can ask you to bring it.</p>}
                   {cardAsk && (
                     <div className="px-3 pb-3 md:px-4"><AskPanel ask={cardAsk} onYes={answerYes} onNo={() => setAsk(null)} /></div>
                   )}

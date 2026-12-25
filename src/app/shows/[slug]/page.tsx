@@ -37,7 +37,7 @@ import { formatDateRange, showPhase, showToday } from "@/lib/format";
 import { properLabel } from "@/lib/search/label";
 import { standingLine, hallLine, isFull, isShopName, notHereLine } from "@/lib/tables/hall";
 import { needsVendors } from "@/lib/tables/needs";
-import { WISH_PARAMS, hasWish, moneyWish, readWishes, wishParams, wishWords, type Wishes } from "@/lib/search/wishes";
+import { WISH_PARAMS, hasWish, readWishes, wishParams, wishWords, type Wishes } from "@/lib/search/wishes";
 import { hoursLine } from "@/lib/hours";
 import { joinNames } from "@/lib/away";
 import { entryLine } from "@/lib/post/words";
@@ -434,10 +434,9 @@ export default async function ShowPage({ params, searchParams }: Props) {
             {type && typeCount > 0 && <TypeFirst type={type} count={typeCount} href={`${base}?type=${type}`} />}
             {total === 0 && <DigFound found={digs} base={base} none={about} live={phase === "live"} className="mb-4 max-w-2xl" />}
             {!shop && (total > FEW_CARDS || filtered || sort || byTaste) && filterBar}
-            {(moneyWish(wishes) || wishes.type || narrow.noYear > 0) && (
+            {(narrow.noValue > 0 || wishes.type || narrow.noYear > 0) && (
               <p className="mt-3 max-w-2xl text-sm text-muted" data-narrowed>
                 {wishes.type && "By the types in the games. A card can show another one. "}
-                {moneyWish(wishes) && "The figure comes from a price site or the vendor’s own file. The vendor names the price, and it can be more or less. "}
                 {narrow.noValue > 0 && <b className="text-ink">{plural(narrow.noValue, "more card")} {narrow.noValue === 1 ? "has" : "have"} no market value yet. </b>}
                 {narrow.noYear > 0 && <b className="text-ink">{plural(narrow.noYear, "more card")} {narrow.noYear === 1 ? "has" : "have"} no year on the list.</b>}
               </p>
@@ -476,7 +475,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
                   {q && phase === "live" && page === 1 && <CopiesLine count={copiesFound(entries, user?.id ?? null)} slug={show.slug} className="mb-4 max-w-xl" />}
                   {(q || filtered) && <SearchMap showId={show.id} slug={show.slug} filters={filters} away={away} />}
                   {range && <p className="mb-3 text-sm text-muted tabular-nums">Showing {range}{total.toLocaleString("en-US")}</p>}
-                  {!moneyWish(wishes) && entries.some((e) => values[e.id]) && <NotThePrice at={phase === "past" ? "the vendor" : undefined} />}
+                  {entries.some((e) => values[e.id]) && <NotThePrice at={phase === "past" ? "the vendor" : undefined} />}
                   {grid}
                   {pager}
                   {page === 1 && <BoxLines found={digs} base={base} className="mt-6" />}
