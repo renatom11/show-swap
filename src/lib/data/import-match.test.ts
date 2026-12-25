@@ -124,7 +124,7 @@ describe("a card held in two conditions", () => {
 
 describe("a card that was sold", () => {
   const sell = (u: number, cardId: number) => {
-    const show = createShow(u, { name: "S", starts_on: "2099-01-01", ends_on: "2099-01-02" });
+    const show = createShow(u, { name: `S ${u}`, starts_on: "2099-01-01", ends_on: "2099-01-02" });
     registerForShow(u, show.id, "1");
     addCardsToCase(u, show.id, [cardId]);
     setStatus(u, getCase(getRegistration(u, show.id)!.id)[0].show_card_id, "sold");

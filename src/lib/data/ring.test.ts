@@ -10,6 +10,8 @@ import {
 } from ".";
 import { demoLineAt } from "./line";
 import type { RingHost } from "./ring";
+// More in a row than ./messages lets a person write (MAX_UNANSWERED).
+import { postMessage } from "./message-post";
 import { freshDb, imported, makeUser } from "./testkit";
 import { tx } from "./util";
 
@@ -277,12 +279,12 @@ describe("messages", () => {
   it("stop after so many in a day, say so, and never stop a turn", async () => {
     await on(casey); const t = getOrCreateThread(casey.id, vendor.id, { showId: show.id }); sendMessage(casey.id, t.id, "Hi");
     const heard: Ring[] = [];
-    for (let i = 0; i < MOST_A_DAY + 4; i++) { sendMessage(vendor.id, t.id, `${i}`); later(GAP_MS + MESSAGE_WAIT_MS); heard.push(...await rang()); }
+    for (let i = 0; i < MOST_A_DAY + 4; i++) { postMessage(vendor.id, t.id, `${i}`); later(GAP_MS + MESSAGE_WAIT_MS); heard.push(...await rang()); }
     expect(heard).toHaveLength(MOST_A_DAY);
     expect(heard.filter((r) => r.b.includes("No more of these today"))).toEqual([heard.at(-1)]);
     take(casey); free(1);
     expect(await titles()).toEqual(["Casey: Your turn: number 1"]);
-    go("10:00", 2); sendMessage(vendor.id, t.id, "Morning"); later(MESSAGE_WAIT_MS);
+    go("10:00", 2); postMessage(vendor.id, t.id, "Morning"); later(MESSAGE_WAIT_MS);
     expect(await rang()).toHaveLength(1);
   });
 });
@@ -374,7 +376,7 @@ describe("safe", () => {
     expect(rows("push_devices")).toBe(0);
     const b = await on(dana);
     const t = getOrCreateThread(dana.id, vendor.id, { showId: show.id }); sendMessage(dana.id, t.id, "Hi");
-    const again = async (status: number) => { answer = () => status; sendMessage(vendor.id, t.id, "x"); later(GAP_MS + MESSAGE_WAIT_MS); await sendRings(); };
+    const again = async (status: number) => { answer = () => status; postMessage(vendor.id, t.id, "x"); later(GAP_MS + MESSAGE_WAIT_MS); await sendRings(); };
     for (let i = 0; i < 5; i++) await again(503);
     expect(getDb().prepare("SELECT fails FROM push_devices").get()).toEqual({ fails: 5 });
     await again(201);

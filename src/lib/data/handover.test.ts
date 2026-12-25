@@ -452,6 +452,7 @@ describe("the passport", () => {
   /** A show that is over, with the card in the case at the time. */
   function past(name: string, day: string, owner = vendor, c = card, booth = "C3"): number {
     const s = createShow(owner.id, { name, starts_on: day, ends_on: day, timezone: "UTC" });
+    getDb().prepare("UPDATE shows SET created_at = '2020-01-01T00:00:00.000Z' WHERE id = ?").run(s.id); // Not all of them listed today.
     registerForShow(owner.id, s.id, booth);
     const id = put(owner, s, c);
     getDb().prepare("UPDATE show_cards SET added_at = ? WHERE id = ?").run(`${day}T09:00:00.000Z`, id);

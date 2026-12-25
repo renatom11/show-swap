@@ -23,7 +23,7 @@ function put(owner: User, at: Show, ...ids: number[]): number[] {
 function past(name: string, on: string, owner: User, ...ids: number[]): { show: Show; entries: number[] } {
   const s = show(name, "2027-01-02");
   const entries = put(owner, s, ...ids);
-  getDb().prepare("UPDATE shows SET starts_on = ?, ends_on = ? WHERE id = ?").run(on, on, s.id);
+  getDb().prepare("UPDATE shows SET starts_on = ?, ends_on = ?, created_at = ? WHERE id = ?").run(on, on, `${on}T12:00:00.000Z`, s.id);
   getDb().prepare("UPDATE show_cards SET added_at = ?, updated_at = ? WHERE show_vendor_id IN (SELECT id FROM show_vendors WHERE show_id = ?)").run(`${on}T12:00:00.000Z`, `${on}T12:00:00.000Z`, s.id);
   return { show: s, entries };
 }

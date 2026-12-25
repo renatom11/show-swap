@@ -30,7 +30,7 @@ may("takes something back, or says no, in words of ours",
   "selling:takeBackAsk",
   "case-photo:dropCasePhoto", "asks:takeBackTableAsk", "sent:takeBackSent",
   "bring:withdrawBring", "day-share:stopSharingDay", "sightings:withdrawSightingAsks", "case:removeFromCase", "case:removeManyFromCase", "eyes:cancelEyes", "eyes:passEyes", "handshake:endTable", "loops:passOnLoop", "loops:leaveLoop", "lots:takeFromLot", "lots:breakUpLot",
-  "lots:stopSeeking", "lots:leaveSplit", "lots:takeBackSwap", "lots:letGroupGo", "reservations:declineReservation", "reservations:cancelReservation",
+  "lots:stopSeeking", "lots:leaveSplit", "lots:takeBackSwap", "lots:letGroupGo", "reservations:declineReservation", "reservations:declineAll", "reservations:cancelReservation",
   "trades:declineTrade", "trades:withdrawTrade", "trades:cancelTrade", "vendors:leaveShow");
 may("finishes what two people had agreed before", "reservations:completeReservation", "trades:completeTrade", "loops:finishLoop");
 may("puts a card somebody bought where it belongs",
@@ -52,7 +52,7 @@ may("called by other functions of the data layer, after their own check",
   "eyes-settle:endEyes", "eyes-settle:settleEyes", "handed:saleUndone", "handed:stillTheirs", "leaving:tellHolders", "leaving:leavingCase", "leaving:leavingCollection", "leaving:leavingTables",
   "missing-settle:endMissing", "missing-settle:settleMissing", "missing-settle:missingLeaves", "missing-settle:rememberLetGo", "missing-settle:resumeMissing", "loop-settle:endLoop", "loop-settle:settleLoop", "loop-settle:settleLoops", "loop-settle:settleLoopsOf", "loop-settle:settleLoopsAt", "loops:alertNewLoops",
   "lot-settle:setSeeker", "lot-settle:dropSeeker", "lot-settle:endSplit", "lot-settle:closeLot", "lot-settle:takeOutOf", "lot-settle:settleLot", "lot-settle:settleLots", "lot-settle:settleLotsAt",
-  "lot-settle:leavingLots", "message-post:postMessage", "notifications:notify", "passport:sendPassport", "passport:returnPassport", "show-size:freezeShowSizes", "reports:takeDown", "reports:putBack",
+  "lot-settle:leavingLots", "message-post:postMessage", "notifications:notify", "passport:sendPassport", "passport:returnPassport", "show-size:freezeShowSizes", "reports:takeDown", "reports:hideTable", "end-show:dropShow", "reports:putBack",
   "taken-photos:dropPhotos", "tries:countTry", "util:indexCard", "util:cardIndexer", "util:closeOpenReservations", "util:applyShowCardStatus", "util:goneFromOwnCases", "want-match:alertWants");
 may("housekeeping by the site itself",
   "case-photo:sweepCasePhotos", "guess:sweepGuesses",

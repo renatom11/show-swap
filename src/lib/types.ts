@@ -43,6 +43,8 @@ export interface Show {
   help_desk?: string;
   /** The organizer's show this one was made from (src/lib/data/again.ts). */
   from_show?: number | null;
+  /** Since when its organizer says that it does not take place. '' = it does. */
+  called_off: string;
 }
 export interface Card {
   id: number; owner_id: number; name: string; category: string; set_name: string; card_number: string;

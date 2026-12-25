@@ -327,7 +327,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
       <section className="felt">
         <div className="page-x py-6 md:py-10">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <PhasePill phase={phase} className={phase === "live" ? "" : "ring-1 ring-white/30"} />
+            <PhasePill phase={phase} off={show.called_off} className={phase === "live" ? "" : "ring-1 ring-white/30"} />
             <p className="font-bold">{formatDateRange(show.starts_on, show.ends_on)}</p>
           </div>
           <h1 className="type-display mt-3 text-heading wrap-break-word md:text-5xl">

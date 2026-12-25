@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "@/components/Link";
 import { notFound } from "next/navigation";
 import { Across } from "@/components/across/Across";
+import { CalledOff } from "@/components/CalledOff";
 import { BoothTag } from "@/components/BoothTag";
 import { plural } from "@/components/format";
 import { PhasePill } from "@/components/ShowCard";
@@ -13,7 +14,7 @@ import { Ring } from "@/components/ring/Ask";
 import { TableWatch } from "@/components/table/TableWatch";
 import { Button, EmptyState, Notice, Panel, SubmitButton, Textarea } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { cameFor, NO_AGAIN_DAYS, kidsHuntsPast, beforeDoors, caseDemand, caseLots, countMyCards, getCase, inviteFor, isPocketable, listBlocked, listVendors, lotTags, myHelp, offersOpen, caseValues, getRegistration, getShowBySlug, getShowMap, fromOrganizer, lastCase, myAway, myBoxes, tableLine, readMissing, sawMissing, canCover, coveredCards, notMine, isSoldCopy } from "@/lib/data";
+import { cameFor, NO_AGAIN_DAYS, kidsHuntsPast, beforeDoors, caseDemand, caseLots, countMyCards, getCase, inviteFor, isPocketable, listBlocked, listVendors, lotTags, myHelp, offersOpen, caseValues, getRegistration, getShowBySlug, getShowMap, fromOrganizer, lastCase, myAway, myBoxes, tableLine, readMissing, sawMissing, canCover, coveredCards, notMine, isSoldCopy, offByOrganizer } from "@/lib/data";
 import { boothIndex, isNoBooth, matchBooths } from "@/lib/floormap";
 import { formatDateRange, showPhase } from "@/lib/format";
 import { offlineEnabled } from "@/lib/pocket/worker";
@@ -75,7 +76,7 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <h1 className="type-display min-w-0 text-2xl wrap-break-word md:text-4xl">{reg ? "My case" : "Join this show with a table"}</h1>
-            {!dealing && <PhasePill phase={phase} />}
+            {!dealing && <PhasePill phase={phase} off={show.called_off} />}
           </div>
           <p className="mt-1.5 font-semibold">
             <Link href={`/shows/${show.slug}`} className="underline decoration-line-strong decoration-2 underline-offset-4 hover:decoration-ink">{show.name}</Link>
@@ -93,7 +94,9 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
         {heading}
         {first(sp.declined) && <Notice className="mb-4">You said no thanks, and that is that. The organizer can’t invite you again for {NO_AGAIN_DAYS} days.</Notice>}
         {invite && <Invitation showId={show.id} {...invite} />}
-        {phase === "past" ? (
+        {show.called_off && phase !== "past" ? (
+          <EmptyState title="This show is called off" action={<Button href="/my-shows">See open shows</Button>}>Its organizer said so, and nobody can join it now.</EmptyState>
+        ) : phase === "past" ? (
           <EmptyState title="This show is over" action={<Button href="/my-shows">See open shows</Button>}>You were not signed up as a vendor for it.</EmptyState>
         ) : (
           <Panel title={invite ? "Or join with your booth number" : "Your table"}>
@@ -151,7 +154,9 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
   return (
     <div className="page">
       {heading}
-      {reg.removed_at && <Notice tone="error" className="mb-5">Your case is not on this show’s pages: the people who run ShowSwap took it down. Everything in it is still here, and holds you gave still stand.</Notice>}
+      {offByOrganizer(reg.removed_at) && <Notice tone="error" className="mb-5">The organizer of {show.name} took your table off this show, so visitors do not see it. Your cards, holds, messages and notes are all still here. Only the organizer can let it back. <Link href={`/inbox/new?organizer=${show.id}`} prefetch={false} className="font-bold underline underline-offset-4">Write to the organizer</Link></Notice>}
+      {show.called_off && phase !== "past" && <CalledOff className="mb-5">Your cards, holds and messages are still here. If the organizer puts it back on, your table is as you left it.</CalledOff>}
+      {reg.removed_at && !offByOrganizer(reg.removed_at) && <Notice tone="error" className="mb-5">Your case is not on this show’s pages: the people who run ShowSwap took it down. Everything in it is still here, and holds you gave still stand.</Notice>}
       {first(sp.joined) && <Notice tone="success" className="mb-4">You are in. Now put some cards in your case.</Notice>}
       {first(sp.doors) && early?.state === "open" && <Notice className="mb-4">The doors are open, so the round before them is over. This is your table as usual.</Notice>}
       {added !== undefined && (

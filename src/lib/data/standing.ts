@@ -5,8 +5,9 @@
 // assertReach(me, them) comes before anything that starts or goes on between two people. What it says is the same whether they
 // blocked me, are paused or have left: nobody is told that somebody blocked them.
 //
-// Only getDb and the errors are imported, so that every other file can use this one.
+// Only getDb, the errors and the demo's address are imported, so that every other file can use this one.
 import { getDb, kept } from "@/lib/db";
+import { DEMO_EMAIL_DOMAIN } from "@/lib/demo/site";
 import { nowIso } from "@/lib/format";
 import { NotFoundError, ValidationError } from "./errors";
 
@@ -93,4 +94,10 @@ export function writeBlock(userId: number, otherId: number): void {
   if (userId === otherId) throw new ValidationError("You cannot block yourself");
   if (!getDb().prepare("SELECT 1 FROM users WHERE id = ?").get(otherId)) throw new NotFoundError("That person is not here any more");
   getDb().prepare("INSERT OR IGNORE INTO blocks (blocker_id, blocked_id, at) VALUES (?, ?, ?)").run(userId, otherId, nowIso());
+}
+
+/** Not from an account of the demo, which every visitor can use: one of them would do it to all the others. */
+export function assertOwnAccount(userId: number): void {
+  const user = getDb().prepare("SELECT email FROM users WHERE id = ?").get(userId) as { email: string } | undefined;
+  if (user?.email.toLowerCase().endsWith(DEMO_EMAIL_DOMAIN)) throw new ValidationError("This is a demo account that visitors share, so it can’t do that. List a show of your own to try it");
 }

@@ -58,7 +58,9 @@ function visitors(): { vera: number } {
   requestBring(vera, (home.find((c) => c.name === "Stephen Curry") ?? home[0]).show_card_id, { day: later().starts_on });
   proposeTrade(vera, { attendeeCards: [cards[0]], vendorCards: [inCase("vintage", "Vaporeon")] });
   sendMessage(vera, getOrCreateThread(vera, as("gridiron"), { showCardId: inCase("gridiron", "Tom Brady") }).id, "Hello?");
-  createShow(vera, { name: "Motor City Card Show", starts_on: live().starts_on, ends_on: live().ends_on });
+  // Of the same name and days as the demo's, from before that was refused.
+  const twin = createShow(vera, { name: "Vera's Cards", starts_on: live().starts_on, ends_on: live().ends_on });
+  db().prepare("UPDATE shows SET name = 'Motor City Card Show' WHERE id = ?").run(twin.id);
 
   setStatus(as("vintage"), inCase("vintage", "Umbreon"), "sold");
   removeFromCase(as("hoops"), inCase("hoops", "Michael Jordan", live(), "Rookie"));

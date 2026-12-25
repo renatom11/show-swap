@@ -4,8 +4,9 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import {
-  cancelReservation, completeReservation, confirmReservation, declineReservation, getOrCreateThread, getReservation, offerCards,
+  cancelReservation, completeReservation, confirmReservation, declineAll, declineReservation, getOrCreateThread, getReservation, offerCards,
 } from "@/lib/data";
+import type { FormState } from "../cards/_lib/options";
 import { errorMessage, parseId } from "./_lib/forms";
 
 export interface ActionState {
@@ -42,6 +43,19 @@ export async function updateReservation(_prev: ActionState, formData: FormData):
   // The card's status shows on the case, search, card and dashboard pages too.
   revalidatePath("/", "layout");
   return { said: SAID[String(formData.get("op"))], at: "hold" };
+}
+
+/** "No to all": the requests of one person that this page showed. */
+export async function declineAllAction(ids: number[], _prev: FormState, _form: FormData): Promise<FormState> {
+  void _form;
+  const user = await requireUser("/reservations?tab=requests");
+  try {
+    declineAll(user.id, Array.isArray(ids) ? ids.map(Number).slice(0, 200) : []);
+  } catch (err) {
+    return { error: errorMessage(err) };
+  }
+  revalidatePath("/", "layout");
+  return {};
 }
 
 /** Opens the conversation between the two people in a reservation, about that card. */

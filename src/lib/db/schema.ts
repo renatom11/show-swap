@@ -43,7 +43,8 @@ CREATE TABLE IF NOT EXISTS shows (
   entry        TEXT NOT NULL DEFAULT '',     -- what the door costs, in the organizer's words: '$5'. Never the price of a card
   entry_child  TEXT NOT NULL DEFAULT '',     -- the same for children: 'free under 12'
   help_desk    TEXT NOT NULL DEFAULT '',     -- where the help desk is, in the organizer's words: 'Beside the entrance'. '' = they did not say
-  from_show    INTEGER                       -- the organizer's own show this one was made from ("same show, next date"); its vendors can be asked again
+  from_show    INTEGER,                      -- the organizer's own show this one was made from ("same show, next date"); its vendors can be asked again
+  called_off   TEXT NOT NULL DEFAULT ''      -- since when its organizer says that it does not take place (src/lib/data/end-show.ts). '' = it does
 );
 
 -- A user's master inventory. Imported once (Collectr / Alt / Card Ladder / Rare Candy / manual), persists across shows.
@@ -139,7 +140,7 @@ CREATE TABLE IF NOT EXISTS show_vendors (
   booth      TEXT NOT NULL DEFAULT '',       -- e.g. 'B14'
   blurb      TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
-  removed_at TEXT NOT NULL DEFAULT '',       -- taken down by the site's owner: the case is on no public page. '' = as usual
+  removed_at TEXT NOT NULL DEFAULT '',       -- the case is on no public page: taken down by the site's owner, or 'organizer:…' off their show by its organizer (src/lib/data/organizer.ts). '' = as usual
   partial    INTEGER NOT NULL DEFAULT 0,     -- 1 = there is more at the table than the case lists, and every page says so
   kids       TEXT NOT NULL DEFAULT '',       -- what the table says to families, '-' to be left out of their hunts, '' = nothing (src/lib/data/kids.ts)
   covers     TEXT NOT NULL DEFAULT '',       -- slabs whose label is covered for "Guess the grade", JSON (src/lib/data/guess.ts), '' = none ever

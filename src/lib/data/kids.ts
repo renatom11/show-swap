@@ -25,6 +25,7 @@ import { getShow } from "./shows";
 import { enough } from "./small-groups";
 import { assertActive } from "./standing";
 import { updateRegistration } from "./vendors";
+import { assertOwnLine } from "./own-line";
 
 // ---------------------------------------------------------------- what a table says
 
@@ -32,12 +33,13 @@ import { updateRegistration } from "./vendors";
 export function setKidsLine(userId: number, showVendorId: number, said: string): string {
   assertActive(userId);
   // Checks whose it is.
-  updateRegistration(userId, showVendorId, {});
+  const reg = updateRegistration(userId, showVendorId, {});
   const line = said.replace(/[\u0000-\u001f\u007f\u200b-\u200f\u2028-\u202e\u2066-\u2069]+/g, " ").replace(/\s+/g, " ").trim();
   if (line !== NO_KIDS && !(KIDS_LINES as readonly string[]).includes(line)) {
     if (line.length > MAX_KIDS_LINE) throw new ValidationError(`Keep the line for kids to ${MAX_KIDS_LINE} letters`);
     if (saysMoney(line)) throw new ValidationError("Leave prices out of the line for kids. You agree those at the table.");
     if (unfitWords(line)) throw new ValidationError("That line will not do for families. No links, addresses or phone numbers, and no rough words.");
+    if (line !== reg.kids) assertOwnLine(userId, reg.show_id, reg.booth, line);
   }
   getDb().prepare("UPDATE show_vendors SET kids = ? WHERE id = ? AND kids <> ?").run(line, showVendorId, line);
   return line;

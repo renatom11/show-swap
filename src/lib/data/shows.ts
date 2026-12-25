@@ -1,6 +1,7 @@
 import { getDb, kept, keptWork } from "@/lib/db";
 import type { Show } from "@/lib/types";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
+import { otherCity, sameShowName } from "@/lib/look-alike";
 import { DEFAULT_TIMEZONE, isValidTimeZone, showPhase, showToday, type Clock } from "@/lib/format";
 import { daysText } from "@/lib/post/words";
 import { showTodaySql } from "./util";
@@ -60,6 +61,9 @@ function statsOf(showId: number): ShowStats {
   }, { worth: 50 });
 }
 
+/** Listed, and fewer than two tables besides the organizer's own have joined: it stands in a part of its own, below the others. Its link, its page and its search work as for any show. */
+export const justListed = (show: Pick<Show, "id" | "organizer_id">): boolean => openCases(show.id).filter((c) => c.user_id !== show.organizer_id).length < 2;
+
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 export function slugify(name: string): string {
@@ -96,6 +100,30 @@ function validTimezone(tz: string | undefined, fallback: string): string {
   return v;
 }
 
+/** New shows by one person in 24 hours. */
+export const MAX_SHOWS_DAY = 5;
+/** There is a show of somebody else's with this name in the same days. The form shows a link to it. */
+export class SameNameError extends ValidationError {
+  constructor(readonly show: Pick<Show, "slug" | "name" | "city">) {
+    super(`${show.name} is already listed for these days. Is yours a different show? Give it another name${show.city ? ", or fill in its city" : ""}. Is it the same show? Join it on its page, or report that page if somebody listed your show as theirs`);
+  }
+}
+const inDays = (day: string, n: number) => new Date(Date.parse(day) + n * 86_400_000).toISOString().slice(0, 10);
+/**
+ * A name that equals or contains the name of somebody else's show within a week would send people to the wrong page. Whoever of the two was here
+ * first with that name can always use it, so nobody can sit on another organizer's next date.
+ */
+function assertOwnName(userId: number, next: Pick<Show, "name" | "starts_on" | "ends_on" | "city" | "region">): void {
+  if (Number.isNaN(Date.parse(next.starts_on)) || Number.isNaN(Date.parse(next.ends_on))) return;
+  const db = getDb();
+  const near = (db.prepare("SELECT id, slug, name, city, region, organizer_id FROM shows WHERE removed_at = '' AND organizer_id <> ? AND starts_on <= ? AND ends_on >= ? ORDER BY id").all(userId, inDays(next.ends_on, 7), inDays(next.starts_on, -7)) as Show[])
+    .filter((s) => sameShowName(next.name, s.name) && !otherCity(next, s));
+  for (const s of near) {
+    const first = (organizer: number) => (db.prepare("SELECT id, name FROM shows WHERE organizer_id = ? ORDER BY id").all(organizer) as Pick<Show, "id" | "name">[]).find((o) => sameShowName(o.name, s.name))?.id ?? Infinity;
+    if (first(userId) > first(s.organizer_id)) throw new SameNameError(s);
+  }
+}
+
 /** Any signed-in user can opt a show in; they become its organizer. Slug is generated from the name and made unique. */
 export function createShow(userId: number, input: ShowInput): Show {
   assertActive(userId);
@@ -105,6 +133,9 @@ export function createShow(userId: number, input: ShowInput): Show {
   const ends_on = (input.ends_on ?? "").trim() || starts_on;
   validDates(starts_on, ends_on);
   const timezone = validTimezone(input.timezone, DEFAULT_TIMEZONE);
+  assertOwnName(userId, { name, starts_on, ends_on, city: (input.city ?? "").trim(), region: (input.region ?? "").trim() });
+  const { n } = getDb().prepare("SELECT COUNT(*) AS n FROM shows WHERE organizer_id = ? AND created_at > strftime('%Y-%m-%dT%H:%M:%fZ','now','-1 day')").get(userId) as { n: number };
+  if (n >= MAX_SHOWS_DAY) throw new ValidationError(`You listed ${MAX_SHOWS_DAY} shows in a day, which is the most. List the next one tomorrow`);
   const info = getDb()
     .prepare(
       `INSERT INTO shows (slug, name, venue, city, region, starts_on, ends_on, description, timezone, organizer_id, table_count, address, entry, entry_child, help_desk)
@@ -161,6 +192,7 @@ export function updateShow(userId: number, showId: number, patch: Partial<ShowIn
   };
   if (!next.name) throw new ValidationError("Show name is required");
   validDates(next.starts_on, next.ends_on);
+  if ((["name", "starts_on", "ends_on", "city", "region"] as const).some((k) => next[k] !== show[k])) assertOwnName(userId, next);
   getDb()
     .prepare(
       `UPDATE shows SET name = ?, venue = ?, city = ?, region = ?, starts_on = ?, ends_on = ?, description = ?, timezone = ?, table_count = ?, address = ?, entry = ?, entry_child = ?, help_desk = ? WHERE id = ?`,
@@ -180,6 +212,8 @@ export interface ListShowsOptions {
    * through the last minute of its last day where it is held; a plain YYYY-MM-DD is applied to every show.
    */
   today?: Clock;
+  /** With `upcoming`: also shows that were called off. They are nowhere to go to, so they are left out otherwise. */
+  calledOff?: boolean;
 }
 
 /** How many vendors and cards each has comes from the lists of all their cases: for a page that does not say it, listShowsOnly. */
@@ -192,6 +226,7 @@ export function listShowsOnly(opts: ListShowsOptions = {}): Show[] {
     const today = showTodaySql(opts.today);
     where.push(`s.ends_on ${opts.upcoming ? ">=" : "<"} ${today.sql}`);
     params.push(...today.params);
+    if (opts.upcoming && !opts.calledOff) where.push("s.called_off = ''");
   }
   if (opts.organizerId !== undefined) { where.push("s.organizer_id = ?"); params.push(opts.organizerId); }
   const order = opts.upcoming === false ? "s.starts_on DESC, s.id DESC" : "s.starts_on ASC, s.id ASC";

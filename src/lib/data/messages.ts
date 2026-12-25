@@ -120,6 +120,27 @@ export function getOrCreateThread(
   });
 }
 
+/** Messages in a row without an answer: in one conversation, and to one person in all of them, because every card can have its own. */
+export const MAX_UNANSWERED = 5, MAX_UNANSWERED_PERSON = 10;
+/** After this long somebody may ask again. */
+const QUIET_DAYS = 7;
+function assertAnswered(me: number, t: Thread): void {
+  const other = t.starter_id === me ? t.vendor_id : t.starter_id, db = getDb();
+  const between = "FROM messages m JOIN threads t ON t.id = m.thread_id WHERE ((t.starter_id = @me AND t.vendor_id = @other) OR (t.starter_id = @other AND t.vendor_id = @me))";
+  const { here, all } = db.prepare(
+    `SELECT COALESCE(SUM(m.thread_id = @thread), 0) AS here, COUNT(*) AS "all" ${between} AND m.sender_id = @me AND m.created_at > @since AND NOT EXISTS (SELECT 1 FROM trade_messages tm WHERE tm.message_id = m.id)
+       AND m.id > COALESCE((SELECT MAX(m.id) ${between} AND m.sender_id = @other), 0)`,
+  ).get({ me, other, thread: t.id, since: new Date(Date.now() - QUIET_DAYS * 86_400_000).toISOString() }) as { here: number; all: number };
+  if (here < MAX_UNANSWERED && all < MAX_UNANSWERED_PERSON) return;
+  // The two have something to arrange: "I am at the door", "back in ten".
+  if (db.prepare(
+    `SELECT 1 FROM reservations r JOIN show_cards sc ON sc.id = r.show_card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id
+     WHERE r.status = 'confirmed' AND ((r.requester_id = @me AND sv.user_id = @other) OR (r.requester_id = @other AND sv.user_id = @me)) LIMIT 1`,
+  ).get({ me, other })) return;
+  const { name } = db.prepare("SELECT name FROM users WHERE id = ?").get(other) as { name: string };
+  throw new ValidationError(`Not sent. ${name} has ${here < MAX_UNANSWERED ? MAX_UNANSWERED_PERSON : MAX_UNANSWERED} messages in a row from you and has not answered yet. You can write again when they do. At the show, their table is the quickest way`);
+}
+
 /** Participants only. Bumps the thread's updated_at. */
 export function sendMessage(userId: number, threadId: number, body: string): Message {
   assertActive(userId);
@@ -128,6 +149,7 @@ export function sendMessage(userId: number, threadId: number, body: string): Mes
   const text = (body ?? "").trim();
   if (!text) throw new ValidationError("Write a message first");
   if (text.length > MAX_MESSAGE_LENGTH) throw new ValidationError(`Messages can be at most ${MAX_MESSAGE_LENGTH} characters`);
+  assertAnswered(userId, thread);
   return postMessage(userId, threadId, text);
 }
 

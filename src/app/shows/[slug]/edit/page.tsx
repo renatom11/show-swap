@@ -7,6 +7,7 @@ import { dealersTakingPart, getShowBySlug, getShowHours, hasPaper, stampTotals }
 import { hoursField } from "@/lib/hours";
 import { showPhase } from "@/lib/format";
 import { plural } from "@/components/format";
+import { EndShow } from "../_components/EndShow";
 import { InviteVendors } from "../_components/InviteVendors";
 import { LastVendors } from "../_components/LastVendors";
 import { ShowForm } from "../../_components/ShowForm";
@@ -94,6 +95,7 @@ export default async function EditShowPage({ params }: Props) {
         </div>
       </Panel>
       </>}
+      <EndShow userId={user.id} show={show} />
     </div>
   );
 }

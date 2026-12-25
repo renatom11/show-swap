@@ -8,10 +8,10 @@ import { plural } from "@/components/format";
 import { Badge, Button, EmptyState, Input, PageHeader, Panel, SubmitButton, Textarea } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { backWords } from "@/lib/away";
-import { MAX_NOTE, MAX_NOTES, getShowBySlug, listVendors, organizerDesk, type OrganizerTable } from "@/lib/data";
-import { showPhase } from "@/lib/format";
+import { MAX_NOTE, MAX_NOTES, getShowBySlug, listVendors, organizerDesk, tablesOff, type OrganizerTable } from "@/lib/data";
+import { formatDateRange, showPhase } from "@/lib/format";
 import { PaperList } from "./PaperList";
-import { fixBoothAction, notHereAction, noteAction } from "./actions";
+import { fixBoothAction, notHereAction, noteAction, offShowAction } from "./actions";
 
 type Props = { params: Promise<{ slug: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 const LINK = "inline-flex min-h-11 items-center font-bold underline underline-offset-4";
@@ -48,7 +48,7 @@ export default async function TablesPage({ params, searchParams }: Props) {
       </div>
     );
   }
-  const desk = organizerDesk(user.id, show.id), live = phase === "live", open = Number(one((await searchParams).table)) || 0;
+  const desk = organizerDesk(user.id, show.id), off = tablesOff(user.id, show.id), live = phase === "live", open = Number(one((await searchParams).table)) || 0;
   const tables = open ? [...desk.tables].sort((a, b) => Number(b.id === open) - Number(a.id === open)) : desk.tables;
   return (
     <div className="page-narrow">
@@ -59,6 +59,20 @@ export default async function TablesPage({ params, searchParams }: Props) {
       {desk.tables.length === 0 ? <EmptyState title="No vendor has signed up yet" action={<Button href={`${base}#invite`}>Invite vendors</Button>}>Their tables show here once they do.</EmptyState> : (
         <Panel title={plural(desk.tables.length, "table")}>
           <ul className="divide-y divide-line">{tables.map((t) => <Table key={t.id} t={t} base={base} live={live} open={t.id === open} />)}</ul>
+        </Panel>
+      )}
+
+      {off.length > 0 && (
+        <Panel title="Taken off your show" className="mt-6">
+          <p className="mb-3 text-muted">Visitors do not see these tables. Everything in them is still there for the vendor, who cannot join again until you let them back.</p>
+          <ul className="divide-y divide-line">
+            {off.map((t) => (
+              <li key={t.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3">
+                <p className="min-w-0 wrap-anywhere"><b>{t.name}</b>{t.booth && `, booth ${t.booth}`} <span className="block text-sm text-muted">Since {formatDateRange(t.day, t.day)}</span></p>
+                <ActionForm action={offShowAction.bind(null, t.id, true)}><SubmitButton variant="secondary" pendingLabel="One moment…">Let them back<span className="sr-only">: {t.name}</span></SubmitButton></ActionForm>
+              </li>
+            ))}
+          </ul>
         </Panel>
       )}
 
@@ -110,6 +124,13 @@ function Table({ t, base, live, open }: { t: OrganizerTable; base: string; live:
               <SubmitButton variant="secondary" pendingLabel="One moment…">{t.away ? "They are here after all" : "Not here today"}</SubmitButton>
             </ActionForm>
           )}
+          <details className="pb-2">
+            <summary className="flex min-h-11 w-fit cursor-pointer items-center underline underline-offset-4">Take off this show<span className="sr-only">: {t.name}</span></summary>
+            <ActionForm action={offShowAction.bind(null, t.id, false)} className="rounded-lg border border-line p-3">
+              <p className="mb-3 wrap-anywhere">{t.name}’s table and cards go off every page of this show, and people waiting in its line lose their number. {t.name} reads that you did it. Their cards, holds and messages stay with them. They cannot join again until you let them back, which you can do here.</p>
+              <SubmitButton variant="danger" pendingLabel="One moment…">Take {t.name} off this show</SubmitButton>
+            </ActionForm>
+          </details>
         </details>
       )}
     </li>

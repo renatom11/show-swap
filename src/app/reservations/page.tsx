@@ -5,6 +5,7 @@ import { Button, EmptyState, PageHeader, Tabs } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { dealCards, lotOfHolds, listForRequester, listForVendor, marketValues, myBoxes, pullAt, tradesWaitingCount, type DealCard, type BoxPull, type MarketValues, type ReservationView } from "@/lib/data";
 import { TradesButton } from "@/app/trades/_components/TradesButton";
+import { FromOne } from "./_components/FromOne";
 import { otherHolder, ReservationCard } from "./_components/ReservationCard";
 import { isGone, isOpen, tabFor, type Side } from "./_lib/state";
 
@@ -95,15 +96,22 @@ export default async function ReservationsPage({ searchParams }: PageProps<"/res
 }
 
 function Group({ title, list, all, side, values, deals, places }: { places?: ReadonlyMap<number, BoxPull["items"][number]["place"]>; deals: DealCard[]; title: string; list: ReservationView[]; all: ReservationView[]; side: Side; values: MarketValues }) {
+  const card = (r: ReservationView) => (
+    <li key={r.id} className="grid min-w-0">
+      <ReservationCard reservation={r} place={r.status === "pending" ? places?.get(r.card_id) : undefined} value={values[r.card_id]} side={side} heldFor={side === "vendor" ? otherHolder(all, r) : undefined} deals={deals.filter((d) => d.ref === r.id)} />
+    </li>
+  );
+  // One person who asks for many cards is one block, where the newest of them would stand.
+  const asks = (r: ReservationView) => side === "vendor" && r.status === "pending" && !isGone(r), many = Map.groupBy(list.filter(asks), (r) => r.requester_id);
   return (
     <section>
       <h2 className="type-title mb-3 text-xl">{title}</h2>
       <ul className="panel-grid">
-        {list.map((r) => (
-          <li key={r.id} className="grid min-w-0">
-            <ReservationCard reservation={r} place={r.status === "pending" ? places?.get(r.card_id) : undefined} value={values[r.card_id]} side={side} heldFor={side === "vendor" ? otherHolder(all, r) : undefined} deals={deals.filter((d) => d.ref === r.id)} />
-          </li>
-        ))}
+        {list.map((r) => {
+          const theirs = asks(r) ? many.get(r.requester_id)! : [];
+          if (theirs.length < 2) return card(r);
+          return theirs[0] === r && <li key={`from-${r.requester_id}`} className="col-span-full min-w-0"><FromOne requests={theirs}><ul className="panel-grid">{theirs.map(card)}</ul></FromOne></li>;
+        })}
       </ul>
     </section>
   );

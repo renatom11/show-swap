@@ -7,6 +7,7 @@ import { getDb } from "@/lib/db";
 import { DEMO_EMAIL_DOMAIN } from "@/lib/demo/site";
 import { nowIso } from "@/lib/format";
 import { leavingPhotos } from "./case-photo";
+import { SOMEBODYS, dropShow } from "./end-show";
 import { endOpen } from "./ending";
 import { NotAllowedError } from "./errors";
 import { leavingLent } from "./lent-settle";
@@ -97,16 +98,7 @@ function remove(me: number, name: string): void {
 
   // ---- Shows nobody else is part of
   const alone = ids("SELECT id FROM shows s WHERE organizer_id = ? AND NOT EXISTS (SELECT 1 FROM show_vendors sv WHERE sv.show_id = s.id AND sv.user_id <> s.organizer_id)", me);
-  for (const id of alone) {
-    // A finished sale there is the buyer's record. Then the show stays too, off every page.
-    const sold = db.prepare(`SELECT 1 FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id WHERE sv.show_id = ? AND ${SOMEBODYS} LIMIT 1`).get(id);
-    if (sold) run("UPDATE shows SET removed_at = ? WHERE id = ?", nowIso(), id);
-    else {
-      leavingCase(ids("SELECT sc.id FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE sv.show_id = ?", id), true);
-      run("UPDATE reports SET for_show = NULL WHERE for_show = ?", id);
-      run("DELETE FROM shows WHERE id = ?", id);
-    }
-  }
+  for (const id of alone) dropShow(id);
 
   // ---- Cases and cards
   leavingLent(me);
@@ -165,10 +157,3 @@ function remove(me: number, name: string): void {
   run("INSERT OR REPLACE INTO accounts_off (user_id, why, note, at) VALUES (?, 'gone', '', ?)", me, nowIso());
   run("UPDATE users SET email = ?, name = ?, bio = '', password_hash = '' WHERE id = ?", `gone-${me}-${randomBytes(8).toString("hex")}@deleted.invalid`, GONE_NAME, me);
 }
-
-/** SQL, alias sc: an entry that says what somebody else bought or got: a finished hold, trade or loop, or a handover. Or that somebody else's card was sold there. */
-const SOMEBODYS = `(EXISTS (SELECT 1 FROM reservations r WHERE r.show_card_id = sc.id AND r.status = 'completed')
-  OR EXISTS (SELECT 1 FROM trade_cards tc JOIN trades t ON t.id = tc.trade_id WHERE tc.show_card_id = sc.id AND t.status = 'completed')
-  OR EXISTS (SELECT 1 FROM loop_legs g JOIN loops l ON l.id = g.loop_id WHERE g.show_card_id = sc.id AND l.status = 'done')
-  OR EXISTS (SELECT 1 FROM handovers h WHERE h.show_card_id = sc.id AND h.status = 'done')
-  OR (sc.lent > 0 AND sc.status IN ('sold','traded')))`;

@@ -5,7 +5,7 @@ import { plural } from "@/components/format";
 import { PhasePill, ShowCard as ShowSummary } from "@/components/ShowCard";
 import { Button, EmptyState, Notice, PageHeader } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { helpingAt, listMyShows, listShows, peopleLooking, pendingCountForVendor, nowIso, type MyShow } from "@/lib/data";
+import { helpingAt, justListed, listMyShows, listShows, peopleLooking, pendingCountForVendor, nowIso, type MyShow } from "@/lib/data";
 import { formatDateRange, showPhase } from "@/lib/format";
 import { lookingLine } from "@/lib/worth/words";
 import type { RouteProps } from "../cards/_lib/options";
@@ -23,7 +23,7 @@ function MyShowRow({ show, today, looking }: { show: MyShow; today: string; look
           <h3 className="type-title min-w-0 text-lg wrap-break-word">
             <Link href={`/my-shows/${show.slug}`} className="outline-none after:absolute after:inset-0">{show.name}</Link>
           </h3>
-          <PhasePill phase={phase} />
+          <PhasePill phase={phase} off={show.called_off} />
         </div>
         <p className="mt-1 text-sm font-semibold">{formatDateRange(show.starts_on, show.ends_on)}</p>
         {place && <p className="text-sm text-muted">{place}</p>}
@@ -44,8 +44,8 @@ export default async function MyShowsPage({ searchParams }: RouteProps) {
   const current = mine.filter((s) => showPhase(s, today) !== "past");
   const past = mine.filter((s) => showPhase(s, today) === "past").reverse();
   const joined = new Set(mine.map((s) => s.id));
-  const open = listShows({ upcoming: true, today }).filter((s) => !joined.has(s.id));
-  const running = listShows({ organizerId: user.id, upcoming: true, today });
+  const all = listShows({ upcoming: true, today }).filter((s) => !joined.has(s.id)), open = [...all.filter((s) => !justListed(s)), ...all.filter(justListed)];
+  const running = listShows({ organizerId: user.id, upcoming: true, today, calledOff: true });
   const helping = helpingAt(user.id);
   const waiting = pendingCountForVendor(user.id);
   const looking = peopleLooking(user.id, [...current, ...open].map((s) => s.id));

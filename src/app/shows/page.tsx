@@ -3,9 +3,9 @@ import Link from "@/components/Link";
 import { ROUTES } from "@/components/routes";
 import { SearchForm } from "@/components/SearchForm";
 import { ShowCard } from "@/components/ShowCard";
-import { Button, EmptyState, PageHeader } from "@/components/ui";
+import { Button, EmptyState, Notice, PageHeader } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
-import { chooseShow, listMyShows, listShows, worthOf, type ShowWithStats, type Worth } from "@/lib/data";
+import { chooseShow, justListed, listMyShows, listShows, worthOf, type ShowWithStats, type Worth } from "@/lib/data";
 import { showPhase, nowIso } from "@/lib/format";
 import { one } from "../_lib/form";
 import { WhichShow } from "./_components/WhichShow";
@@ -55,21 +55,23 @@ function Shows({ shows, today, mine }: Omit<ShowListProps, "title">) {
 }
 
 export default async function ShowsPage({ searchParams }: Props) {
-  const q = one((await searchParams).q).trim().slice(0, 100);
+  const sp = await searchParams, q = one(sp.q).trim().slice(0, 100);
   const today = nowIso();
-  const coming = listShows({ upcoming: true, today }), over = listShows({ upcoming: false, today });
-  const current = coming.filter((s) => !q || matches(s, q)), past = over.filter((s) => !q || matches(s, q));
+  const coming = listShows({ upcoming: true, today, calledOff: true }), over = listShows({ upcoming: false, today });
+  const found = coming.filter((s) => !q || matches(s, q)), current = found.filter((s) => !s.called_off), off = found.filter((s) => s.called_off);
+  /** Anybody can list a show. Until others have joined it stands below those that people do come to, and it is no past show worth looking at. */
+  const past = over.filter((s) => (q ? matches(s, q) : !justListed(s)));
   /** The site has no show at all: nothing to look through. */
-  const empty = !coming.length && !over.length;
+  const empty = !coming.length && !(q ? over : past).length;
   // For a visitor who is not signed in the page ends here: nothing below asks the database anything.
   const user = await getCurrentUser();
   const mine = user && current.length ? { worth: worthOf(user.id, today), vending: new Set(listMyShows(user.id).map((s) => s.id)) } : null;
   const tooFar = current.filter((s) => mine?.worth.plans.get(s.id) === "far");
-  const near = tooFar.length ? current.filter((s) => !tooFar.includes(s)) : current;
+  const near = current.filter((s) => !tooFar.includes(s) && !justListed(s)), bare = current.filter((s) => !tooFar.includes(s) && justListed(s));
   const live = near.filter((s) => showPhase(s, today) === "live");
   const upcoming = near.filter((s) => showPhase(s, today) === "upcoming");
-  const choice = mine && !q ? chooseShow(mine.worth, current.filter((s) => !mine.vending.has(s.id)), today) : null;
-  const none = !current.length && !past.length;
+  const choice = mine && !q ? chooseShow(mine.worth, current.filter((s) => !mine.vending.has(s.id) && !justListed(s)), today) : null;
+  const none = !found.length && !past.length;
   return (
     <div className="page">
       <PageHeader
@@ -77,6 +79,7 @@ export default async function ShowsPage({ searchParams }: Props) {
         subtitle="Pick a show to see who has a table and search every case."
         actions={!empty && <Button href={ROUTES.newShow} variant="secondary">List your show</Button>}
       />
+      {one(sp.deleted) && <Notice tone="success" className="mb-4">The show is deleted. Its link opens nothing any more.</Notice>}
       {!empty && <SearchForm action={ROUTES.shows} label="Find a show" hideLabel placeholder="Show, city or venue" defaultValue={q} className="max-w-xl" />}
       {q && !none && (
         <p className="mt-3">
@@ -107,6 +110,7 @@ export default async function ShowsPage({ searchParams }: Props) {
           {choice && mine && <WhichShow choice={choice} worth={mine.worth} />}
           <ShowList title="Open now" shows={live} today={today} mine={mine} />
           <ShowList title="Coming up" shows={upcoming} today={today} mine={mine} />
+          <ShowList title={bare.some((s) => s.vendor_count) ? "Just listed, hardly any tables yet" : "Just listed, no tables yet"} shows={bare} today={today} mine={mine} />
           {tooFar.length > 0 && (
             <details className="mt-6">
               <summary className="min-h-11 cursor-pointer py-2.5 font-bold">Too far for you ({tooFar.length})</summary>
@@ -116,6 +120,7 @@ export default async function ShowsPage({ searchParams }: Props) {
           {!current.length && !q && (
             <p className="mt-6 text-muted">Nothing is on the calendar right now. Past shows are below.</p>
           )}
+          <ShowList title="Called off" shows={off} today={today} />
           <ShowList title="Past shows" shows={past} today={today} />
         </>
       )}

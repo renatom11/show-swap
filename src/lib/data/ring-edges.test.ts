@@ -11,6 +11,8 @@ import {
 import { createUser } from "./accounts";
 import { leavingLines } from "./line";
 import type { RingHost } from "./ring";
+// More in a row than ./messages lets a person write (MAX_UNANSWERED).
+import { postMessage } from "./message-post";
 import { freshDb, imported, makeUser } from "./testkit";
 
 const host = globalThis as { __showswapRingHost?: RingHost };
@@ -110,8 +112,8 @@ describe("does not ring", () => {
     const t = getOrCreateThread(casey.id, vendor.id, { showId: show.id }); sendMessage(casey.id, t.id, "Hi");
     let heard = 0;
     for (let i = 0; i < 20; i++) {
-      sendMessage(vendor.id, t.id, `${i}`); tryRing(casey.id, c.token); later(MESSAGE_WAIT_MS + 10_000); heard += (await rang()).length; later(GAP_MS / 6);
-      sendMessage(vendor.id, t.id, `${i}b`); later(GAP_MS); heard += (await rang()).length;
+      postMessage(vendor.id, t.id, `${i}`); tryRing(casey.id, c.token); later(MESSAGE_WAIT_MS + 10_000); heard += (await rang()).length; later(GAP_MS / 6);
+      postMessage(vendor.id, t.id, `${i}b`); later(GAP_MS); heard += (await rang()).length;
     }
     expect(heard).toBe(MOST_A_DAY);
   });

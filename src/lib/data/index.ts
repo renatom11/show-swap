@@ -51,7 +51,7 @@ export * from "./taste";
 export * from "./eyes";
 export { PausedError, hasBlocked, isGoneAccount, listBlocked, pauseOf, unblockPerson, whyApart, type BlockedPerson, type Pause } from "./standing";
 export { MAX_BLOCKED, blockPerson } from "./blocking";
-export { MAX_REPORTS_DAY, MAX_REPORT_WORDS, REPORT_KINDS, REMOVED_MESSAGE, myOpenReports, report, type ReportKind } from "./reports";
+export { MAX_REPORTS_DAY, MAX_REPORT_WORDS, REPORT_KINDS, REMOVED_MESSAGE, myOpenReports, mySaid, report, tellOrganizerToo, type ReportKind } from "./reports";
 export { MAX_PAUSE_NOTE, claimDesk, countWaiting, decide, getDesk, getDeskPhoto, isOwner, pausePerson, undoDecision, unpausePerson, findLockedOut, lookWayBack, makeWayBack, resetWithLink, type Desk, type DeskReport, type LockedOut } from "./desk";
 export { answerPhone, askWithPhone, changePassword, hasSpareKey, lookPhoneCode, makeSpareKey, offerSpareKey, otherDevices, phoneNow, redeemPhone, showPhoneCode, signOutOthers, resetWithKey, type PhoneNow } from "./ways-in";
 export { cardsCsv } from "./cards-csv";
@@ -101,9 +101,11 @@ export { beforeDoors, type Before, type Welcome } from "./before-state";
 export * from "./knock";
 export { offeredCard, offeredLines, offersOpen, type OfferAsk } from "./offered";
 export { BoothTakenError, MAX_BOUGHT, MAX_QUICK, assertBoothFree, boothHolder, buyingRead, openQuickTable, quickEntry, quickView, saveQuick, saveQuickBuying, setPartial, type QuickLine, type QuickResult, type QuickView } from "./quick";
+export { callOffShow, deleteShow, endingOf, putShowOn } from "./end-show";
+export { offByOrganizer } from "./util";
 export { lastVendors, myShowsToRepeat, repeatShow } from "./again";
 export {
-  MAX_NOTE, MAX_NOTES, answerFix, fixBooth, fromOrganizer, hushOrganizer, markNotHere, noteToVendors, organizerDesk, sayHere, takeBackNotHere, type FromOrganizer, type OrganizerDesk, type OrganizerTable,
+  MAX_NOTE, MAX_NOTES, answerFix, fixBooth, fromOrganizer, hushOrganizer, letBack, markNotHere, noteToVendors, organizerDesk, sayHere, takeBackNotHere, takeOff, tablesOff, type OffTable, type FromOrganizer, type OrganizerDesk, type OrganizerTable,
 } from "./organizer";
 export { MAX_PAPER_LINES, PAPER_KEPT_DAYS, deletePaper, hasPaper, paperOf, savePaper, takeLastPaper, type Paper } from "./paper-list";
 export { sweepPastShows } from "./after-show";

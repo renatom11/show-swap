@@ -3,6 +3,7 @@ import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import { getDb } from "@/lib/db";
 import type { User } from "@/lib/types";
 import { NotFoundError, ValidationError } from "./errors";
+import { assertOwnWords } from "./own-line";
 import { nowIso } from "./util";
 import { assertActive } from "./standing";
 
@@ -128,6 +129,7 @@ export function updateProfile(userId: number, patch: { name?: string; bio?: stri
   const name = patch.name !== undefined ? patch.name.trim() : current.name;
   if (!name) throw new ValidationError("Name cannot be empty");
   const bio = patch.bio !== undefined ? patch.bio.trim() : current.bio;
+  assertOwnWords(userId, { name: name !== current.name ? name : undefined, words: bio !== current.bio ? bio : "" });
   getDb().prepare("UPDATE users SET name = ?, bio = ? WHERE id = ?").run(name, bio, userId);
   return getUser(userId)!;
 }

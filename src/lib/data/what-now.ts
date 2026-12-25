@@ -19,7 +19,7 @@ import { doorsNow, getShowHours, opensOn, type Doors } from "./hours";
 import { organizerWaits } from "./organizer";
 import { FEWEST_PEOPLE } from "./small-groups";
 import { holesHere } from "./set-room";
-import { listShows } from "./shows";
+import { justListed, listShows } from "./shows";
 import { closedTo } from "./standing";
 import { floorOf } from "./knock";
 import { canWarmUp } from "./taste";
@@ -300,7 +300,7 @@ function afterwards(userId: number | null, show: Show, at: Clock, cards: number)
     const { n } = getDb().prepare("SELECT COUNT(*) AS n FROM stamps WHERE user_id = ? AND show_id = ?").get(userId, show.id) as { n: number };
     if (n) out.push({ kind: "stamps", cards: n });
   }
-  const [next] = listShows({ upcoming: true, today: typeof at === "string" ? at : at.toISOString() }).filter((s) => s.id !== show.id);
+  const others = listShows({ upcoming: true, today: typeof at === "string" ? at : at.toISOString() }).filter((s) => s.id !== show.id), next = others.find((s) => !justListed(s)) ?? others[0];
   if (next) out.push({ kind: "next", name: next.name, slug: next.slug, when: formatDateRange(next.starts_on, next.ends_on) });
   return out;
 }

@@ -8,8 +8,11 @@ import type { Show } from "@/lib/types";
 export interface PhasePillProps {
   phase: ShowPhase;
   className?: string;
+  /** Show.called_off: its organizer says that it does not take place. */
+  off?: string;
 }
-export function PhasePill({ phase, className }: PhasePillProps) {
+export function PhasePill({ phase, className, off }: PhasePillProps) {
+  if (off && phase !== "past") return <span className={cx("inline-flex shrink-0 items-center rounded-full bg-reserved-bg px-2.5 py-1 text-xs leading-none font-bold text-reserved-fg", className)}>Called off</span>;
   const style = {
     live: "bg-primary text-on-primary",
     upcoming: "bg-trade-bg text-trade-fg",
@@ -24,7 +27,7 @@ export function PhasePill({ phase, className }: PhasePillProps) {
 }
 
 export interface ShowCardProps {
-  show: Pick<Show, "name" | "venue" | "city" | "region" | "starts_on" | "ends_on">;
+  show: Pick<Show, "name" | "venue" | "city" | "region" | "starts_on" | "ends_on"> & { called_off?: string };
   /** Get it from showPhase() in @/components/format. */
   phase: ShowPhase;
   vendor_count?: number;
@@ -58,7 +61,7 @@ export function ShowCard({ show, phase, vendor_count, card_count, href, children
           <h3 className="type-title min-w-0 text-[min(1.125rem,6.6vw)] wrap-break-word md:text-lg">
             {href ? <Link href={href} className="outline-none after:absolute after:inset-0">{show.name}</Link> : show.name}
           </h3>
-          <PhasePill phase={phase} />
+          <PhasePill phase={phase} off={show.called_off} />
         </div>
         <p className="mt-1 text-sm font-semibold">{formatDateRange(show.starts_on, show.ends_on)}</p>
         {place && <p className="text-sm text-muted">{place}</p>}

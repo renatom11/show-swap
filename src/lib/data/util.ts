@@ -37,6 +37,10 @@ export function showTodaySql(at: Clock = new Date()): { sql: string; params: str
   return { sql: "(SELECT value FROM json_each(?) WHERE key = s.timezone)", params: [JSON.stringify(today)] };
 }
 
+/** show_vendors.removed_at of a table its organizer took off the show (./organizer). 'organizer-left:…': and the vendor has left since. */
+export const offByOrganizer = (removed_at: string | undefined): boolean => Boolean(removed_at?.startsWith("organizer"));
+export const LEFT_MARK = "organizer-left:";
+
 export function tx<T>(fn: () => T): T {
   return getDb().transaction(fn)();
 }

@@ -33,7 +33,7 @@ import { buyingOf, digTableAt, lineAt } from "@/lib/data";
 import { saysWords, sortWords } from "@/lib/dig/boxes";
 import { WHEN_WORDS, buyingWords, isBuying } from "@/lib/sell/kinds";
 import { BlockPerson, Report } from "@/components/Report";
-import { hasBlocked, myOpenReports } from "@/lib/data";
+import { hasBlocked, mySaid } from "@/lib/data";
 import { FromPost } from "@/components/post/FromPost";
 import { linkPreview } from "../../../../_lib/preview";
 import { boothIndex, matchBooths } from "@/lib/floormap";
@@ -177,7 +177,7 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
         <Link href={base} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">
           <span aria-hidden="true" className="mr-1.5">←</span>{show.name}
         </Link>
-        <PhasePill phase={phase} />
+        <PhasePill phase={phase} off={show.called_off} />
         <span className="text-sm text-muted max-md:hidden">{formatDateRange(show.starts_on, show.ends_on)}</span>
       </p>
 
@@ -333,8 +333,8 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
         <div className="mt-10 flex flex-wrap items-start gap-x-6 border-t border-line pt-2">
           {runs && phase !== "past" && <Link href={`${base}/edit/tables?table=${vendor.id}`} className="flex min-h-11 w-fit items-center text-sm font-bold underline underline-offset-4">You run this show: change this table</Link>}
           <Link href={`${base}/help`} className="flex min-h-11 w-fit items-center text-sm text-muted underline underline-offset-4">{LOST}</Link>
-          <Report kind="vendor" id={vendor.id} label="Report this case or profile" organizer={toldToo} signInFrom={user ? undefined : here} reported={user ? myOpenReports(user.id, "vendor").has(vendor.id) : false} />
-          {photos.map((p, i) => <Report key={p.id} kind="case_photo" id={p.id} organizer={toldToo} label={photos.length > 1 ? `Report photo ${i + 1}` : "Report the photo"} signInFrom={user ? undefined : here} reported={user ? myOpenReports(user.id, "case_photo").has(p.id) : false} />)}
+          <Report kind="vendor" id={vendor.id} label="Report this case or profile" organizer={toldToo} signInFrom={user ? undefined : here} reported={user ? mySaid(user.id, "vendor", vendor.id) : null} />
+          {photos.map((p, i) => <Report key={p.id} kind="case_photo" id={p.id} organizer={toldToo} label={photos.length > 1 ? `Report photo ${i + 1}` : "Report the photo"} signInFrom={user ? undefined : here} reported={user ? mySaid(user.id, "case_photo", p.id) : null} />)}
           {user && <BlockPerson id={vendor.user_id} name={vendor.name} blocked={hasBlocked(user.id, vendor.user_id)} />}
         </div>
       )}

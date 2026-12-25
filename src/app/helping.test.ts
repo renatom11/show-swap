@@ -71,7 +71,7 @@ denied("a table, a case or what is on it: only whose it is. A helper gets no fur
 denied("a hold, a trade, a conversation, a handover: only the two people in it", {
   "app/handover/actions.ts": "typeHandoverAction takeCardAction keepCardsAction claimDealAction putOutAction finishWantsAction giveBackAction undoHandoverAction haveItAgainAction newHandoverCodeAction nameInPassportsAction",
   "app/inbox/[threadId]/actions.ts": "sendReply noteAction",
-  "app/reservations/actions.ts": "updateReservation openReservationThread",
+  "app/reservations/actions.ts": "updateReservation openReservationThread declineAllAction",
   "app/shows/[slug]/away-actions.ts": "awayAction",
   "app/shows/[slug]/lent/actions.ts": "lentAction addLentCardAction",
   "app/shows/[slug]/vendors/[showVendorId]/table/actions.ts": "showTableAction endTableAction tableCardAction quietAction",
@@ -79,7 +79,7 @@ denied("a hold, a trade, a conversation, a handover: only the two people in it",
 });
 denied("an account, its alerts and its wants: only their own", {
   "app/account/actions.ts": "signOutAction updateProfileAction deleteAccountAction changePasswordAction spareKeyAction signOutOthersAction",
-  "app/account/people-actions.ts": "reportAction blockAction unblockAction",
+  "app/account/people-actions.ts": "reportAction tellOrganizerAction blockAction unblockAction",
   "app/alerts/actions.ts": "markSeenAction markAllReadAction",
   // Ways into one's own account. A helper is signed in as themselves, so a code they show or take is about their account and never the vendor's.
   "app/in/actions.ts": "getInAction",
@@ -99,8 +99,8 @@ denied("a show, the desk, a trade night: only who runs it", {
   "app/desk/photo/[photoId]/route.ts": "GET",
   "app/shows/[slug]/edit/map/actions.ts": "saveMapAction",
   "app/shows/[slug]/edit/missing/actions.ts": "inviteAction",
-  "app/shows/[slug]/edit/tables/actions.ts": "fixBoothAction notHereAction noteAction paperAction lastPaperAction dropPaperAction",
-  "app/shows/actions.ts": "createShowAction repeatShowAction updateShowAction",
+  "app/shows/[slug]/edit/tables/actions.ts": "fixBoothAction notHereAction offShowAction noteAction paperAction lastPaperAction dropPaperAction",
+  "app/shows/actions.ts": "createShowAction repeatShowAction updateShowAction endShowAction",
 });
 denied("what any visitor does for themselves", {
   "app/api/asks/route.ts": "POST",

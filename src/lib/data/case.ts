@@ -395,7 +395,7 @@ export function searchAllShows(q: string, opts: { limit?: number; offset?: numbe
   const today = showTodaySql(opts.today);
   return (getDb()
     .prepare(
-      `${EVERY_SHOW} WHERE sv.removed_at = '' AND s.ends_on >= ${today.sql} AND sc.status IN ('available', 'reserved') AND ${t.sql.join(" AND ")}
+      `${EVERY_SHOW} WHERE sv.removed_at = '' AND s.called_off = '' AND s.ends_on >= ${today.sql} AND sc.status IN ('available', 'reserved') AND ${t.sql.join(" AND ")}
        ORDER BY s.starts_on, s.id, c.name COLLATE NOCASE, sc.id
        LIMIT ? OFFSET ?`,
     )
@@ -409,7 +409,7 @@ export function searchEachShow(q: string, each: number, today?: Clock): { matche
   const found = db
     .prepare(
       `SELECT sc.id AS id, sv.show_id AS show_id FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id JOIN shows s ON s.id = sv.show_id JOIN cards c ON c.id = sc.card_id
-       WHERE sv.removed_at = '' AND s.ends_on >= ${on.sql} AND sc.status IN ('available', 'reserved') AND ${t.sql.join(" AND ")}
+       WHERE sv.removed_at = '' AND s.called_off = '' AND s.ends_on >= ${on.sql} AND sc.status IN ('available', 'reserved') AND ${t.sql.join(" AND ")}
        ORDER BY s.starts_on, s.id, sc.status = 'reserved', c.name COLLATE NOCASE, sc.id`,
     )
     .all(...on.params, ...t.params) as { id: number; show_id: number }[];

@@ -20,7 +20,7 @@ import { assertActive } from "./standing";
 import { dropPhotos } from "./taken-photos";
 import { nightCompanion } from "./trade-night";
 import { takeOut, type PersonRow } from "./trade-night-seat";
-import { chunks, placeholders, tx } from "./util";
+import { chunks, offByOrganizer, placeholders, tx } from "./util";
 import { getVendor } from "./vendors";
 
 /** What can be reported. The id is the row's own: an answer, a request, a message, a show_vendor, a card (twice), a show, a missing notice, somebody at a trade night, a day_shares, a case_photos. */
@@ -29,7 +29,7 @@ export type ReportKind = (typeof REPORT_KINDS)[number];
 
 export const MAX_REPORT_WORDS = 300;
 /** Reports by one person in 24 hours. */
-export const MAX_REPORTS_DAY = 10;
+export const MAX_REPORTS_DAY = 5;
 /** More people than this saying the same thing adds nothing. They are thanked like everybody else. */
 export const MAX_REPORTS_OPEN = 10;
 
@@ -158,8 +158,14 @@ export function report(userId: number, kind: ReportKind, targetId: number, words
   const db = getDb();
   const text = JSON.stringify(shown);
   const mine = row<{ shown: string; status: string }>("SELECT shown, status FROM reports WHERE reporter_id = ? AND kind = ? AND target_id = ?", userId, kind, targetId);
-  // Said already, and it has not changed since.
-  if (mine && (mine.status === "open" || mine.shown === text)) return;
+  // Somebody has looked at it, and it has not changed since.
+  if (mine && mine.status !== "open" && mine.shown === text) return;
+  // Still open: what they say now stands in place of what they said before. It is one report, so no limit counts and nobody is told of it twice.
+  if (mine?.status === "open") {
+    db.prepare("UPDATE reports SET words = ?, shown = ?, for_show = ? WHERE reporter_id = ? AND kind = ? AND target_id = ?").run(why, text, passOn?.id ?? null, userId, kind, targetId);
+    if (passOn) tellOrganizer(passOn);
+    return;
+  }
   const now = nowIso();
   const { n } = row<{ n: number }>("SELECT COUNT(*) AS n FROM reports WHERE reporter_id = ? AND created_at > ?", userId, new Date(Date.parse(now) - 86_400_000).toISOString())!;
   if (n >= MAX_REPORTS_DAY) throw new ValidationError(`You sent ${MAX_REPORTS_DAY} reports in a day, which is the most. Somebody will look at them. You can also block a person`);
@@ -172,10 +178,25 @@ export function report(userId: number, kind: ReportKind, targetId: number, words
       `INSERT INTO reports (kind, target_id, reporter_id, about_id, words, shown, created_at, for_show) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (reporter_id, kind, target_id) DO UPDATE SET about_id = excluded.about_id, words = excluded.words, shown = excluded.shown, created_at = excluded.created_at, for_show = excluded.for_show, status = 'open', decided_at = ''`,
     ).run(kind, targetId, userId, about, why, text, now, passOn?.id ?? null);
-    if (passOn) notify(passOn.organizer_id, { kind: "organizer", dedupeKey: `organizer:reports:${passOn.id}:${now.slice(0, 10)}`, href: `/shows/${passOn.slug}/edit/tables#complaints`, text: `Somebody wants you to know about something at a table of ${passOn.name}. The people who run ShowSwap have it too.` });
+    if (passOn) tellOrganizer(passOn);
   });
   // Once a day, however many come in.
   for (const id of deskOwners()) notify(id, { kind: "desk", dedupeKey: `desk:waiting:${now.slice(0, 10)}`, href: "/desk", text: "Somebody reported something on ShowSwap. It is waiting on your desk." });
+}
+
+const tellOrganizer = (show: Show) =>
+  notify(show.organizer_id, { kind: "organizer", dedupeKey: `organizer:reports:${show.id}:${nowIso().slice(0, 10)}`, href: `/shows/${show.slug}/edit/tables#complaints`, text: `Somebody wants you to know about something at a table of ${show.name}. The people who run ShowSwap have it too.` });
+/** "Tell the organizer too", after it was sent: the words they wrote then, as they are. */
+export function tellOrganizerToo(userId: number, kind: ReportKind, targetId: number): void {
+  assertActive(userId);
+  const mine = row<{ words: string; for_show: number | null }>("SELECT words, for_show FROM reports WHERE reporter_id = ? AND kind = ? AND target_id = ? AND status = 'open'", userId, kind, targetId);
+  if (!mine) throw new NotFoundError("That report is not open any more");
+  if (mine.for_show === null) report(userId, kind, targetId, mine.words, true);
+}
+/** Of the reports of this person on things of this kind that nobody has decided about: what they wrote, and whether the organizer reads it too. */
+export function mySaid(userId: number, kind: ReportKind, targetId: number): { words: string; both: boolean } | null {
+  const r = row<{ words: string; for_show: number | null }>("SELECT words, for_show FROM reports WHERE reporter_id = ? AND kind = ? AND target_id = ? AND status = 'open'", userId, kind, targetId);
+  return r ? { words: r.words, both: r.for_show !== null } : null;
 }
 
 /** Which of these this person reported and nobody has decided about yet: they do not have to look at them meanwhile. */
@@ -235,15 +256,13 @@ export function takeDown(kind: ReportKind, id: number, about: number, shown: Sho
     keep({ story: s.story });
     db.prepare("UPDATE card_stories SET story = '', updated_at = ? WHERE card_id = ?").run(now, id);
   } else if (kind === "vendor") {
-    const v = row<{ bio: string }>("SELECT u.bio FROM show_vendors sv JOIN users u ON u.id = sv.user_id WHERE sv.id = ?", id);
+    const v = row<{ bio: string; removed_at: string }>("SELECT u.bio, sv.removed_at FROM show_vendors sv JOIN users u ON u.id = sv.user_id WHERE sv.id = ?", id);
     if (!v) return false;
-    keep({ bio: v.bio, boxes: boxesOf(about) });
+    // Off the show already, by its organizer: that stays so when this is taken back.
+    keep({ bio: v.bio, boxes: boxesOf(about), off: offByOrganizer(v.removed_at) ? v.removed_at : "" });
     db.prepare("DELETE FROM dig_boxes WHERE user_id = ?").run(about);
-    leavingLine(id);
-    db.prepare("UPDATE show_vendors SET removed_at = ? WHERE id = ?").run(now, id);
+    hideTable(id, now);
     db.prepare("UPDATE users SET bio = '' WHERE id = ?").run(about);
-    endSpotsOf(id);
-    endEyesOf("SELECT r.* FROM eyes_requests r JOIN show_cards sc ON sc.id = r.show_card_id WHERE r.status = 'open' AND sc.show_vendor_id = ?", id);
   } else if (kind === "day") {
     if (!db.prepare("UPDATE day_shares SET removed_at = ? WHERE id = ?").run(now, id).changes) return false;
     keep({});
@@ -272,6 +291,13 @@ export function takeDown(kind: ReportKind, id: number, about: number, shown: Sho
   notify(about, { kind: "desk", dedupeKey: `desk:down:${kind}:${id}:${now}`, href: "/account", text: `${WHAT[kind](shown)} was taken down by the people who run ShowSwap.` });
   return true;
 }
+/** Off every page, with everything in it still there. Who waits in its line and who looks at a card there hears it. `mark`: what removed_at says. */
+export function hideTable(id: number, mark: string): void {
+  leavingLine(id);
+  getDb().prepare("UPDATE show_vendors SET removed_at = ? WHERE id = ?").run(mark, id);
+  endSpotsOf(id);
+  endEyesOf("SELECT r.* FROM eyes_requests r JOIN show_cards sc ON sc.id = r.show_card_id WHERE r.status = 'open' AND sc.show_vendor_id = ?", id);
+}
 function hideQuestion(r: EyesRow): void {
   if (r.status === "open") endEyes(r, "hidden");
   else if (r.status !== "hidden") getDb().prepare("UPDATE eyes_requests SET ended = 'reported' WHERE id = ?").run(r.id);
@@ -285,7 +311,7 @@ export function putBack(kind: ReportKind, id: number, about: number, shown: Show
   const db = getDb();
   const down = row<{ original: string }>("SELECT original FROM taken_down WHERE kind = ? AND target_id = ?", kind, id);
   db.prepare("DELETE FROM taken_down WHERE kind = ? AND target_id = ?").run(kind, id);
-  const o = JSON.parse(down?.original ?? "{}") as { ended?: string; body?: string; trade?: number; note?: string; url?: string; cards?: number[]; story?: string; bio?: string; boxes?: string };
+  const o = JSON.parse(down?.original ?? "{}") as { ended?: string; body?: string; trade?: number; note?: string; url?: string; cards?: number[]; story?: string; bio?: string; boxes?: string; off?: string };
   let back = down !== undefined;
   if (kind === "eyes_answer") db.prepare("UPDATE eyes_answers SET hidden_by = NULL WHERE id = ?").run(id);
   if (kind === "eyes_question") {
@@ -309,7 +335,7 @@ export function putBack(kind: ReportKind, id: number, about: number, shown: Show
   if (down && kind === "story") db.prepare("UPDATE card_stories SET story = ? WHERE card_id = ? AND story = ''").run(o.story!, id);
   if (down && kind === "vendor") {
     const show = row<{ removed_at: string }>("SELECT s.removed_at FROM shows s JOIN show_vendors sv ON sv.show_id = s.id WHERE sv.id = ?", id);
-    db.prepare("UPDATE show_vendors SET removed_at = ? WHERE id = ?").run(show?.removed_at ? "show" : "", id);
+    db.prepare("UPDATE show_vendors SET removed_at = ? WHERE id = ?").run(o.off || (show?.removed_at ? "show" : ""), id);
     db.prepare("UPDATE users SET bio = ? WHERE id = ? AND bio = ''").run(o.bio!, about);
     if (o.boxes) db.prepare("INSERT INTO dig_boxes (user_id, boxes, updated_at) VALUES (?, ?, ?) ON CONFLICT (user_id) DO NOTHING").run(about, o.boxes, nowIso());
   }

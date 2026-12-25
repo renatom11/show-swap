@@ -130,7 +130,7 @@ function Item({ r }: { r: DeskReport }) {
         </div>
         <div>
           <dt className="font-bold">Who reported it (only you see this)</dt>
-          {r.said.map((s, i) => <dd key={i} className="wrap-anywhere">{s.name}{s.words ? `: “${s.words}”` : ", without saying why"}</dd>)}
+          {r.said.map((s, i) => <dd key={i} className="wrap-anywhere">{s.name}{s.words ? `: “${s.words}”` : ", without saying why"}. <span className="text-muted">Here since {s.joined.slice(0, 10)}, {s.sent === 1 ? "their first report" : `${s.sent} reports in all`}</span></dd>)}
         </div>
       </dl>
 
