@@ -125,6 +125,7 @@ function remove(me: number, name: string): void {
   leavingCollection(cards);
   inChunks(cards, (m) => `DELETE FROM cards WHERE id IN (${m})`);
   run("UPDATE cards SET notes = '', market_cents = NULL, external_id = '' WHERE owner_id = ?", me);
+  run("DELETE FROM file_notes WHERE card_id IN (SELECT id FROM cards WHERE owner_id = ?)", me);
   run("DELETE FROM card_stories WHERE card_id IN (SELECT id FROM cards WHERE owner_id = ?)", me);
 
   // ---- Between two people

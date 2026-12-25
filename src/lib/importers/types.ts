@@ -21,6 +21,10 @@ export interface ImportedCard {
   intent?: Intent;              // only if the export says so
   external_id: string;
   dedupe_key: string;           // stable across re-exports of the same card
+  /** For a slab with a cert: the key it would have without one. Under it stands what was saved before the cert was known. */
+  bare_key?: string;
+  /** The note in the file, when only the owner is to see it. `notes` is what buyers read. */
+  file_note?: string;
 }
 
 /** What the vendor said to a question about the file. Without an answer the import goes on, on the safe side. */

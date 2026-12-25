@@ -1035,6 +1035,17 @@ When something in a file is unclear the preview asks **one** question, with an e
 which column is the name, are these the cards you already have from another app (`data/import-same.ts`), are these dates card numbers,
 who graded these. Everything else is a sentence under the counts. `nasty.testkit.ts` makes the broken files the tests use.
 
+**A cert is one slab.** Two certs are two cards, also when nothing else differs, and the same cert twice is one card. Collectr has no
+column for it, so for a graded card it is read out of the note (`certInNote`). A slab that was saved before under another key, or as one
+of "2 copies", is found again by `certRows` in `data/import-match.ts`. Rows that are added together are named before saving.
+
+**Notes from a file are the owner's** (`file_notes`, `data/file-notes.ts`) until they say that buyers can read them: for the whole file at
+the import, or card by card. The table is apart from `cards` because that row is read for visitors. Notes that were public before stay
+public, and My cards asks about them once.
+
+**A pasted list** needs no headings: `plain-list.ts` turns "2x greninja ex 214/167 nm" lines into a CSV on the device. A line that is no
+card is shown word for word, and a price in a line is not sent.
+
 Photos load by themselves only from the apps people import from and the sources of market values (`PHOTO_DOMAINS` in
 `src/lib/photo-hosts.ts`), so an imported file cannot make every visitor's phone call on somebody's server. A photo from anywhere
 else is a link on the card's page. A new importer or price source with photos needs its domain added there.

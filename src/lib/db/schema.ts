@@ -11,7 +11,8 @@ CREATE TABLE IF NOT EXISTS users (
   name          TEXT NOT NULL,              -- display / shop name
   password_hash TEXT NOT NULL,              -- scrypt: salt:hash (hex)
   bio           TEXT NOT NULL DEFAULT '',
-  created_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+  created_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  notes_seen    INTEGER NOT NULL DEFAULT 0  -- 1: they know which notes from their files buyers can read
 );
 
 CREATE TABLE IF NOT EXISTS sessions (
@@ -70,6 +71,13 @@ CREATE TABLE IF NOT EXISTS cards (
 );
 CREATE INDEX IF NOT EXISTS cards_owner ON cards(owner_id);
 CREATE INDEX IF NOT EXISTS cards_dedupe ON cards(owner_id, source, dedupe_key);
+
+-- What the note in an imported file says about a card, for its owner only (src/lib/data/file-notes.ts). Never a column of cards: that
+-- row is read for visitors. cards.notes is what buyers read, and only the vendor puts something there.
+CREATE TABLE IF NOT EXISTS file_notes (
+  card_id INTEGER PRIMARY KEY REFERENCES cards(id) ON DELETE CASCADE,
+  note    TEXT NOT NULL
+);
 
 -- What a search is matched against: the card's searchable fields in normal form (cardSearchText in src/lib/db/text.ts).
 -- Written with every card. Kept out of the cards table so it is not sent to pages with each card.

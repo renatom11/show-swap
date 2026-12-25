@@ -37,6 +37,9 @@ function split(text: string) {
   });
 }
 
+/** What somebody writes above a list: "My cards", "Trade binder". */
+export const isTitle = (line: string) => line.length < 60 && /^(my |our |the )?(pok[eé]mon |sports? |trade |card |show )*(cards?|collection|binder|trades?|list|inventory|stock|names?|titles?)( (list|binder|names?|for (sale|trades?)))*\s*:?$/i.test(line.trim());
+
 /** Something a card has and a heading has not: "4/102", "$12", "PSA 9". */
 const isData = (cell: string) => /^[$€£#]?\d[\d.,/]*$|^(psa|bgs|cgc|sgc) ?\d+(\.5)?$/i.test(cell.trim());
 
@@ -55,6 +58,12 @@ function findHeadings(data: string[][]): number {
   return first >= 0 && first < 10 && !early[first].some(isData) && mapColumns(early[first]).name && (width(data) > 1 || exactHeadings(early[first])) ? first : -1;
 }
 
+/** Is there a cell in this heading row that is no heading we know? */
+const strangers = (cells: string[]) => {
+  const names = cells.slice(0, MAX_COLUMNS).map(heading).filter(Boolean), known = new Set(Object.values(mapColumns(names)).flat());
+  return names.some((h) => !known.has(h) && !isCostHeader(h) && !isPriceHeader(h));
+};
+
 /** Of the sheets in a workbook, the one to read. */
 export const looksLikeCards = (rows: string[][]) => findHeadings(rows) >= 0;
 
@@ -65,7 +74,7 @@ const width = (data: string[][]) => data.slice(0, 200).reduce((w, cells) => { le
  * Headings for a file that has none we know, from what is in the columns. Which of the columns with words is the card's name cannot
  * be told, so the first one is taken and the vendor is asked. Null when no column has words in it.
  */
-function guessHeadings(data: string[][], answer?: number): { at: number; headers: string[]; question?: Question } | null {
+function guessHeadings(data: string[][], answer?: number): { at: number; headers: string[]; top?: string[]; question?: Question } | null {
   const at = data.findIndex((cells) => !isBlank(cells));
   const body = data.slice(at + 1, at + 201).filter((c) => !isBlank(c));
   const first = data[at] ?? [];
@@ -75,8 +84,8 @@ function guessHeadings(data: string[][], answer?: number): { at: number; headers
     const filled = sample.map((r) => (r[c] ?? "").trim()).filter(Boolean);
     return filled.length ? filled.filter(test).length / filled.length : 0;
   };
-  // The first row is a card when it looks like the rows under it: nobody's headings are "4/102" or "1999 Upper Deck".
-  const isCard = first.some(isData) || (columns === 1 && /\d/.test(first[0] ?? ""));
+  // The first row is a card when it looks like the rows under it: nobody's headings are "4/102". A line in a file with one column is one too, unless it is a title.
+  const isCard = first.some(isData) || (columns === 1 && !isTitle(first[0] ?? ""));
   const headers = Array.from({ length: columns }, (_, c) => (isCard ? "" : heading(first[c] ?? "")));
   const map = mapColumns(headers.filter(Boolean));
   const taken = new Set(Object.values(map).flat());
@@ -96,10 +105,11 @@ function guessHeadings(data: string[][], answer?: number): { at: number; headers
   headers[name] = "Card Name";
   const set = texts.find((c) => c !== name);
   if (set !== undefined && !map.set) put(set, "Set");
-  if (texts.length === 1) return { at: isCard ? at - 1 : at, headers };
+  const top = isCard ? undefined : first; // the row that was taken for headings
+  if (texts.length === 1) return { at: isCard ? at - 1 : at, headers, top };
   const example = (c: number) => { const v = (isCard ? first[c] : "")?.trim() || sample.map((r) => (r[c] ?? "").trim()).find(Boolean) || ""; return v.length > 40 ? `${v.slice(0, 38)}…` : v; };
   return {
-    at: isCard ? at - 1 : at, headers,
+    at: isCard ? at - 1 : at, headers, top,
     question: {
       id: "name", text: "Which of these is the name of a card?", detail: "The columns in this file have no headings that we know.",
       options: texts.slice(0, 5).map((c) => ({ value: c === texts[0] ? "" : String(c), label: example(c) })),
@@ -121,15 +131,19 @@ function readCsv(text: string, answer?: number): CsvRead {
   let headerAt = findHeadings(data);
   let question: Question | undefined;
   let headerCells = data[headerAt] ?? [];
+  let top = headerAt >= 0 && !exactHeadings(headerCells) && strangers(headerCells) ? headerCells : undefined;
   if (headerAt < 0) {
     const guess = guessHeadings(data, answer);
-    if (guess) ({ at: headerAt, headers: headerCells, question } = guess);
+    if (guess) ({ at: headerAt, headers: headerCells, top, question } = guess);
     else {
       headerAt = data.findIndex((cells) => !isBlank(cells));
       if (headerAt < 0) return { headers: [], rows: [], warnings };
       headerCells = data[headerAt];
     }
   }
+
+  // None of these words is a heading we know, so it can be a card. Never lose one without a word.
+  if (top && width(data) > 1) warnings.push(`Row ${headerAt + 1} was read as the headings, not as a card: “${top.map((c) => c.trim()).filter(Boolean).join(", ").slice(0, 200)}”`);
 
   // Spreadsheets often export empty columns on the right. Those do not count.
   let used = headerCells.length;

@@ -37,6 +37,7 @@ export const MIGRATIONS: { table: string; column: string; ddl: string }[] = [
   { table: "walks", column: "dug", ddl: "ALTER TABLE walks ADD COLUMN dug TEXT NOT NULL DEFAULT ''" },
   { table: "show_vendors", column: "kids", ddl: "ALTER TABLE show_vendors ADD COLUMN kids TEXT NOT NULL DEFAULT ''" },
   { table: "sessions", column: "via", ddl: "ALTER TABLE sessions ADD COLUMN via TEXT NOT NULL DEFAULT ''" },
+  { table: "users", column: "notes_seen", ddl: "ALTER TABLE users ADD COLUMN notes_seen INTEGER NOT NULL DEFAULT 0" },
   { table: "show_vendors", column: "covers", ddl: "ALTER TABLE show_vendors ADD COLUMN covers TEXT NOT NULL DEFAULT ''" },
 ];
 

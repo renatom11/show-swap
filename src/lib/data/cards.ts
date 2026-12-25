@@ -4,6 +4,7 @@ import type { Card, CardSource, Intent } from "@/lib/types";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { HANDED, HANDED_MESSAGE, handedKeys, isHandedOver, stillTheirs, type LeftOut } from "./handed";
 import { matchImport, rowsByKey } from "./import-match";
+import { noteKeeper } from "./file-notes";
 import { slabKey } from "@/lib/scan/missing";
 import { settleMissing } from "./missing-settle";
 import { noteDeleted } from "./case-out";
@@ -273,6 +274,7 @@ export interface SaveImportResult {
  * grade, cert, quantity, market value, image, external id), and an empty incoming value never blanks one that is
  * already there, so details filled in by hand survive. The ShowSwap-owned fields are never written on update:
  * intent and notes come from the file only when the card is first created, so a deleted note stays deleted.
+ * `file_note` is for the owner alone (./file-notes.ts) and follows the file.
  * A card they handed over on ShowSwap (./handover.ts) is left out: the other app does not know it is gone.
  * There is no asking price: ShowSwap never stores one, whatever the file holds (the price is set at the booth).
  */
@@ -302,7 +304,8 @@ export function saveImport(userId: number, source: CardSource, importedCards: re
        external_id = CASE WHEN @external_id <> '' THEN @external_id ELSE external_id END,
        year = COALESCE(@year, year),
        -- The same file again says nothing new about a traded card. One that counts fewer has caught up with the trade.
-       mine_at = CASE WHEN @quantity > 0 AND @quantity < quantity THEN @now ELSE mine_at END,
+       -- Nor does one that counts fewer because two slabs saved as one entry come apart now.
+       mine_at = CASE WHEN @quantity > 0 AND @quantity < quantity AND NOT (cert_number = '' AND @cert_number <> '') THEN @now ELSE mine_at END,
        quantity = @quantity,
        market_cents = CASE WHEN @unpriced THEN NULL ELSE COALESCE(@market_cents, market_cents) END,
        updated_at = @now
@@ -311,6 +314,7 @@ export function saveImport(userId: number, source: CardSource, importedCards: re
   // Everything the loop asks for each card is read or prepared once, up front: this runs while every other visitor waits.
   return tx(() => {
     const index = cardIndexer();
+    const keepNote = noteKeeper(userId);
     const owned = rowsByKey(userId, source);
     const gone = handedKeys(userId, source);
     let created = 0;
@@ -369,6 +373,9 @@ export function saveImport(userId: number, source: CardSource, importedCards: re
         owned.set(row.dedupe_key, { ...row, id, handed: 0, gone: 0 });
         created++;
       }
+      // The same text in both places would be one note too many.
+      const note = (c.file_note ?? "").trim();
+      if (note && note !== (existing ? existing.notes : row.notes)) keepNote(id, note);
       if (!seen.has(id)) { seen.add(id); cardIds.push(id); }
     }
     dropPhotos(userId);

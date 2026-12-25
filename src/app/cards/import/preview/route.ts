@@ -1,5 +1,5 @@
 import { detectedSource, importerLabel, json, parse, readImportRequest } from "../importing";
-import { handedOverKeys, matchImport, noticesFor, notInFile, rowsByKey, sameCards, sawMissing } from "@/lib/data";
+import { asBefore, handedOverKeys, matchImport, noticesFor, notInFile, rowsByKey, sameCards, sawMissing } from "@/lib/data";
 import type { ImportPreview } from "../types";
 
 const PREVIEW_ROWS = 25;
@@ -20,7 +20,7 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   const owned = rowsByKey(req.user.id, result.source);
-  const cards = matchImport(owned, result.cards); // as saving will
+  const cards = matchImport(owned, asBefore(req.user.id, result.source, result.cards)); // as saving will
   const isNew = (key: string) => owned.get(key)?.handed !== 0;
   const handed = handedOverKeys(req.user.id, result.source, cards);
   // From another app or by hand: those stay as they are, unless the vendor says that these are more copies.
@@ -57,6 +57,7 @@ export async function POST(request: Request): Promise<Response> {
     notInFile: notInFile(owned, cards),
     handedOverCount: handed.size,
     withNotes: cards.filter((c) => c.notes).length,
+    notes: cards.filter((c) => c.notes && isNew(c.dedupe_key) && !handed.has(c.dedupe_key) && !twins.has(c.dedupe_key)).slice(0, 1000).map((c) => ({ name: c.name, note: c.notes.slice(0, 300) })),
     withMarket: cards.filter((c) => c.market_cents !== null).length,
     withIntent: cards.filter((c) => c.intent).length,
     missing: [...noticesFor(req.user.id, cards.map((c) => ({ grader: c.grader, cert: c.cert_number }))).values()],
@@ -64,12 +65,12 @@ export async function POST(request: Request): Promise<Response> {
     warningCount: result.warnings.length,
     flagged: result.flagged,
     rows: [
-      // Lead with cards that carry a note, so the vendor sees what will be public.
+      // Lead with cards that carry a note, so the vendor sees that it was read.
       ...cards.filter((c) => c.notes).slice(0, 5),
       ...cards.filter((c) => !c.notes),
     ].slice(0, PREVIEW_ROWS).map((c) => ({
       name: c.name, category: c.category, set_name: c.set_name, card_number: c.card_number, year: c.year, variant: c.variant,
-      condition: c.condition, grader: c.grader, grade: c.grade, quantity: c.quantity,
+      condition: c.condition, grader: c.grader, grade: c.grade, cert_number: c.cert_number, quantity: c.quantity,
       market_cents: c.market_cents, notes: c.notes, intent: c.intent ?? null, isNew: isNew(c.dedupe_key), handedOver: handed.has(c.dedupe_key), same: twins.has(c.dedupe_key),
     })),
   };

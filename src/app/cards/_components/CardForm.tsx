@@ -17,11 +17,13 @@ export interface CardFormProps {
   fromCase?: string;
   /** Said with its details, e.g. where they came from. */
   about?: ReactNode;
+  /** The note in their file, which only they see. */
+  fileNote?: string;
   /** They came to fill in what is missing. */
   fill?: boolean;
 }
 
-export function CardForm({ card, slab, fromCase, about, fill }: CardFormProps) {
+export function CardForm({ card, slab, fromCase, about, fill, fileNote }: CardFormProps) {
   const [state, action] = useActionState<CardFormState, FormData>(saveCard.bind(null, card?.id ?? null), {});
   const fold = useRef<HTMLDetailsElement>(null);
   const saved: Record<string, string> = {
@@ -46,7 +48,7 @@ export function CardForm({ card, slab, fromCase, about, fill }: CardFormProps) {
             There is no price to set. ShowSwap shows what the card is going for on the market, and you name your price in person.
           </p>
         </fieldset>
-        <Textarea label="Note buyers see" name="notes" defaultValue={v.notes} optional maxLength={2000} rows={3} hint="Shown on the card’s page. Do not put what you paid here." />
+        <Textarea label="Note buyers see" name="notes" defaultValue={v.notes} optional maxLength={2000} rows={3} hint={fileNote ? `Shown on the card’s page. Your file says “${fileNote}”: only you see that, unless you write it here.` : "Shown on the card’s page. Do not put what you paid here."} />
     </>
   );
   const buttons = (
