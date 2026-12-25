@@ -168,10 +168,13 @@ function sell(t: Acting, act: "sold" | "traded", { ref, sure, say, tap }: HelpTa
   const elsewhere = one("SELECT 1 FROM booth_breaks WHERE show_vendor_id = ? AND ended_at IS NULL AND last_tap LIKE 'h:%'", t.reg.id) === undefined;
   if (held.length) completeReservation(t.owner, held[0].id, act, elsewhere);
   else setStatus(t.owner, ref, act, tapped, elsewhere);
+  markedBy(t, ref);
   write(t, act, { show_card_id: ref, title }, tapped);
   // Whoever had it on hold can have the card in their collection, as when the vendor taps it.
   if (held.length) return () => offerCards(held[0].requester_id, "reservation", held[0].id);
 }
+/** For the vendor's list of the day (./sold-list.ts). */
+const markedBy = (t: Acting, showCardId: number) => run("UPDATE show_cards SET gone_by = ? WHERE id = ?", t.helper, showCardId);
 /** One of several copies. What is on hold or promised is one copy each, and the helper sells one that is free, or says that its holder has come. */
 function sellOne(t: Acting, act: "sold" | "traded", { ref, tap, title, e, holder }: { ref: number; tap: string; title: string; e: CaseEntry; holder: boolean }, tapped: string): (() => void) | void {
   if (isGone(e.status)) throw new ValidationError(`${e.name} is marked ${e.status} already`);
@@ -179,6 +182,7 @@ function sellOne(t: Acting, act: "sold" | "traded", { ref, tap, title, e, holder
   if (holder ? held.length !== 1 || promised(ref) : e.status === "reserved" || held.length >= e.quantity) throw new NotAllowedError(`${t.vendor} has put ${e.name} aside. Ask first`);
   const elsewhere = one("SELECT 1 FROM booth_breaks WHERE show_vendor_id = ? AND ended_at IS NULL AND last_tap LIKE 'h:%'", t.reg.id) === undefined;
   const went = holder ? completeReservation(t.owner, held[0].id, act, elsewhere).show_card_id : setStatus(t.owner, ref, act, tapped, elsewhere).id;
+  markedBy(t, went);
   run("UPDATE table_helped SET tap = ? WHERE id = ?", tap, write(t, act, { show_card_id: went, title }, tapped));
   if (holder) return () => offerCards(held[0].requester_id, "reservation", held[0].id);
 }
@@ -272,6 +276,8 @@ export interface HelpCard extends Pick<CaseEntry, "name" | "category" | "set_nam
   copy?: true;
   /** Several copies, and more than one of them on hold: how many. */
   holds?: number;
+  /** Several copies: how many the vendor put aside, which only the vendor sells. */
+  aside?: number;
 }
 export interface HelpHold { id: number; card: number; title: string; name: string; /** Their own table here: ReservationView.requester_booth. */ booth: string | null; note: string; eta: string }
 export interface HelpAsked { id: number; card: number; title: string; ask: HelpAsk; reply: "" | HelpReply; time: string }
@@ -331,7 +337,7 @@ export function helpDesk(helperId: number, showId: number, at: Clock = new Date(
       // A section by price is a price.
       where: place ? placeWords(place.sort === "price" ? { ...place, part: "" } : place, true) : "",
       ...(marks.get(e.id)?.sku && { sku: marks.get(e.id)!.sku }), ...(tables && { table: e.at_table ?? "" }),
-      ...(isSoldCopy(e) && { copy: true }), ...(holds.length > 1 && { holds: holds.length }),
+      ...(isSoldCopy(e) && { copy: true }), ...(holds.length > 1 && { holds: holds.length }), ...(e.quantity > 1 && !e.lent && e.held && { aside: e.held }),
       held: held ? (apart.has(held.requester_id) ? "somebody" : held.requester_name) : "", asked: open.filter((r) => r.show_card_id === e.show_card_id && r.status === "pending").length,
     };
   });

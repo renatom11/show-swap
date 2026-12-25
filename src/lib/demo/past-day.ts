@@ -125,7 +125,7 @@ export function rollPastDay(live: Show, days: number): void {
   move("walk_cards", ["saved_at", "done_at"], `show_card_id IN (${cases})`);
   move("reservations", ["created_at", "updated_at"], `show_card_id IN (${cases})`);
   move("show_cards", ["added_at"], `id IN (${cases})`);
-  move("show_cards", ["updated_at"], `status IN ('sold','traded') AND id IN (${cases})`);
+  move("show_cards", ["updated_at", "gone_at"], `status IN ('sold','traded') AND id IN (${cases})`);
   move("eyes_answers", ["created_at"], "request_id IN (SELECT id FROM eyes_requests WHERE show_id = ?)");
   move("eyes_requests", ["created_at", "updated_at"], "show_id = ?");
   db.prepare("UPDATE eyes_requests SET day = date(day, ?) WHERE show_id = ?").run(`+${days} days`, show.id);

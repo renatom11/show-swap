@@ -13,6 +13,7 @@ import { showPhase, showToday, type Clock, type ShowPhase } from "@/lib/format";
 import { slotLabel } from "@/lib/sets/checklist";
 import type { Card, CardLocation, CaseEntry, Show, Want } from "@/lib/types";
 import { notBeforeDoors } from "./before-state";
+import { asideOf } from "./copies";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { msAt, openTable, openTables, type TableRow } from "./handshake-shown";
 import { assertLoose, lotTag } from "./lot-guard";
@@ -479,7 +480,7 @@ export function holdAtTable(userId: number, tableId: number, showCardId: number,
       return;
     }
     if (open?.status === "confirmed") return;
-    if (heldByOther(showCardId, table.visitor_id, entry.lent ? 1 : entry.quantity)) throw new ValidationError(`You are holding ${entry.name} for someone else. Release it in your case first`);
+    if (heldByOther(showCardId, table.visitor_id, entry.lent ? 1 : entry.quantity - asideOf(showCardId))) throw new ValidationError(`You are holding ${entry.name} for someone else. Release it in your case first`);
     confirmReservation(userId, (open ?? requestReservation(table.visitor_id, showCardId, "Held at the table.", "", true)).id);
   });
 }
@@ -498,7 +499,7 @@ export function sellAtTable(userId: number, tableId: number, showCardId: number,
       if (outcome === "sold") return;
       throw new ValidationError(`${entry.name} has already been ${entry.status}`);
     }
-    if (heldByOther(showCardId, table.visitor_id, entry.lent ? 1 : entry.quantity)) throw new ValidationError(`You are holding ${entry.name} for someone else. Release it in your case first`);
+    if (heldByOther(showCardId, table.visitor_id, entry.lent ? 1 : entry.quantity - asideOf(showCardId))) throw new ValidationError(`You are holding ${entry.name} for someone else. Release it in your case first`);
     const open = getMyOpenReservation(table.visitor_id, showCardId);
     let went: number;
     if (open) {

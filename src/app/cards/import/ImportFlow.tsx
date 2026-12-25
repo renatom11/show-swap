@@ -293,6 +293,7 @@ export function ImportFlow({ choices, lists: initialLists, forShow, sample }: Im
           {preview.count > 0 && (
             <>
               <ul className="list-disc space-y-2 pl-5 text-sm">
+                {preview.copies > preview.count && <li>Where you have several copies of a card, visitors read “More than one”. Only you and whoever helps at your table see how many.</li>}
                 {sent && (sent.own.length > 0 || sent.notes > 0) && (
                   <li>
                     {sent.own.length > 0 && <><strong>Your own prices stay with you: ShowSwap shows none.</strong> Left out: {sent.own.map((h) => `“${h}”`).join(", ")}. </>}

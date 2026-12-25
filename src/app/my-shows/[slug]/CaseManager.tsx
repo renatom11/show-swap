@@ -1,5 +1,6 @@
 "use client";
 
+import { SoldList } from "../_components/SoldList";
 import Link from "@/components/Link";
 import { unstable_rethrow, useRouter } from "next/navigation";
 import { useEffect, useMemo, useOptimistic, useRef, useState, useTransition } from "react";
@@ -84,6 +85,8 @@ interface Change {
   ids: number[];
   location?: CardLocation;
   status?: ShowCardStatus;
+  /** Several copies: how many are put aside. */
+  aside?: number;
   intent?: Intent;
   table?: string;
   remove?: boolean;
@@ -104,18 +107,29 @@ function applyChange(items: CaseItem[], change: Change): CaseItem[] {
   const back = change.status && !gone ? items.filter((i) => ids.has(i.show_card_id) && isCopy(i) && items.some((l) => l.card_id === i.copy_of && !isGone(l))) : [];
   if (back.length) items = items.filter((i) => !back.includes(i)).map((i) => ({ ...i, quantity: i.quantity + back.filter((b) => b.copy_of === i.card_id).length }));
   return items.map((i) =>
-    ids.has(i.show_card_id) && gone && several(i) && !isGone(i) ? { ...i, quantity: i.quantity - 1 } : ids.has(i.show_card_id)
+    ids.has(i.show_card_id) && change.aside !== undefined ? put(i, i.quantity, change.aside)
+      : ids.has(i.show_card_id) && change.status === "reserved" && several(i) && !isGone(i) ? put(i, i.quantity, (i.holds.aside ?? 0) + Number(left(i) > 0))
+      : ids.has(i.show_card_id) && gone && several(i) && !isGone(i) ? put(i, i.quantity - 1, i.holds.aside ?? 0) : ids.has(i.show_card_id)
       ? { ...i, location: change.location ?? i.location, table: change.table ?? i.table, intent: change.intent ?? i.intent, status: change.status ?? i.status, holds: holdsAfter(i.holds, change.status) }
       : i,
   );
 }
+/** Copies of a line that nobody has on hold. */
+const left = (i: Pick<CaseItem, "quantity" | "holds">) => i.quantity - i.holds.confirmed - (i.holds.aside ?? 0);
+/** So many copies, and so many of them put aside (holdsFor and putAside in src/lib/data/copies.ts). */
+function put(i: CaseItem, quantity: number, aside: number): CaseItem {
+  const n = Math.min(aside, Math.max(0, quantity - i.holds.confirmed));
+  return { ...i, quantity, status: i.holds.confirmed + n >= quantity ? "reserved" : "available", holds: quantity > 1 ? { ...i.holds, copies: quantity, aside: n } : i.holds };
+}
 /** Mirrors what the server does to reservations when the status changes. */
 function holdsAfter(holds: CardHolds, status?: ShowCardStatus): CardHolds {
   if (status === "sold" || status === "traded") return NO_HOLDS;
-  if (status === "available" && holds.confirmed) return { ...holds, confirmed: 0, heldFor: "" };
+  if (status === "available" && (holds.confirmed || holds.aside)) return { ...holds, confirmed: 0, aside: 0, heldFor: "" };
   return holds;
 }
 
+/** Whose copy went: a hold, or one put aside by hand. */
+type Hold = number | "aside";
 /** A tap that is waiting for a yes: it would close someone's reservation or take cards out. */
 interface Ask extends Change {
   bulk: boolean;
@@ -126,7 +140,7 @@ interface Ask extends Change {
   no: string;
   danger: boolean;
   /** Several copies and a hold on one of them: whose copy went. Instead of `yes`. */
-  who?: { id: number; name: string }[];
+  who?: { id: Hold; name: string }[];
   /** The trade is taken back, and this came for it: what becomes of it? */
   came?: number;
   /** Every copy is held, so somebody else's purchase ends a hold. */
@@ -135,7 +149,7 @@ interface Ask extends Change {
 
 const STATUS_WORD: Record<ShowCardStatus, string> = { available: "available", reserved: "on hold", sold: "sold", traded: "traded" };
 
-function AskPanel({ ask, onYes, onNo, disabled }: { ask: Ask; onYes: (hold?: number) => void; onNo: () => void; disabled?: boolean }) {
+function AskPanel({ ask, onYes, onNo, disabled }: { ask: Ask; onYes: (hold?: Hold) => void; onNo: () => void; disabled?: boolean }) {
   return (
     <div role="group" aria-label="Confirm this change" className="rounded-lg border-2 border-ink bg-sunken p-3">
       <p className="text-sm font-bold">{ask.question}</p>
@@ -196,7 +210,7 @@ function ownAnswer(matches: readonly CaseItem[]): string {
   const open = matches.filter((i) => !isGone(i)), copies = (list: readonly CaseItem[]) => list.reduce((n, i) => n + Math.max(1, i.quantity), 0), all = copies(open);
   if (!open.length) return `You had ${matches.length === 1 ? "one" : matches.length}, and ${matches.length === 1 ? "it is" : "they are"} gone.`;
   const where = PLACE.map(([at, words]) => [copies(open.filter((i) => i.location === at)), words] as const).filter(([n]) => n).map(([n, words], _, places) => (places.length === 1 && open.length === 1 ? words : `${n} ${words}`));
-  const held = open.reduce((n, i) => n + (i.status === "reserved" ? Math.max(1, i.quantity) : several(i) ? i.holds.confirmed : 0), 0), pc = copies(open.filter((i) => i.intent === "pc"));
+  const held = open.reduce((n, i) => n + (i.status === "reserved" ? Math.max(1, i.quantity) : several(i) ? i.holds.confirmed + (i.holds.aside ?? 0) : 0), 0), pc = copies(open.filter((i) => i.intent === "pc"));
   const but = [held && (held === all ? "on hold" : `${held} on hold`), pc && (pc === all ? "not for sale" : `${pc} not for sale`)].filter(Boolean);
   return `You have ${all === 1 ? "one" : all}: ${[where.join(where.length > 2 ? ", " : " and "), ...but].join(", ")}.`;
 }
@@ -279,22 +293,26 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
   });
   const holdsOf = (ids: number[]) => items.filter((i) => ids.includes(i.show_card_id)).map((i) => i.holds);
   /** Sends a status change. `sure` tells the server the vendor has seen what happens to the reservations. */
-  const sendStatus = (ids: number[], status: ShowCardStatus, bulk: boolean, sure: boolean, hold?: number) => {
+  const sendStatus = (ids: number[], status: ShowCardStatus, bulk: boolean, sure: boolean, hold?: Hold) => {
     const card = bulk ? undefined : items.find((i) => i.show_card_id === ids[0]);
     setTell(null);
     if (card && several(card) && !isGone(card) && (status === "sold" || status === "traded")) {
       setLast(null);
       const saw = card.quantity;
-      return act({ ids, status }, () => setCardAction(ids[0], { status }, sure, { saw, hold }), false, { id: 0, name: card.name, word: STATUS_WORD[status], from: sure ? null : "available", left: saw - 1 });
+      return act({ ids, status }, () => setCardAction(ids[0], { status }, sure, { saw, hold }), false, { id: 0, name: card.name, word: STATUS_WORD[status], from: sure && hold !== "aside" ? null : "available", left: saw - 1 });
     }
     setLast(card && (status === "sold" || status === "traded") ? { id: card.show_card_id, name: card.name, word: STATUS_WORD[status], from: sure || isGone(card) ? null : card.status } : null);
     act({ ids, status }, () => (bulk ? bulkCaseAction(ids, { status }, sure) : setCardAction(ids[0], { status }, sure)), bulk);
   };
+  /** "On hold" of several copies is one more of them, or one fewer. */
+  const sendAside = (card: CaseItem, aside: number) => { setAsk(null); setLast(null); act({ ids: [card.show_card_id], aside }, () => setCardAction(card.show_card_id, { aside })); };
   const sendBack = (id: number, status: ShowCardStatus, out?: number) => { setLast(null); act({ ids: [id], status, out }, () => tradeBackAction(id, status, out !== undefined)); };
   const sendRemove = (ids: number[], bulk: boolean) => act({ ids, remove: true }, () => removeFromCaseAction(ids), bulk);
 
   /** One tap when nobody's reservation is touched; otherwise say what will happen and wait for a yes. */
   const pickStatus = (ids: number[], status: ShowCardStatus, bulk: boolean, name?: string) => {
+    const one = bulk || status !== "reserved" ? undefined : items.find((i) => i.show_card_id === ids[0]);
+    if (one && several(one) && !isGone(one)) return sendAside(one, (one.holds.aside ?? 0) + 1);
     const effect = holdEffect(holdsOf(ids), status);
     const line = bulk ? undefined : items.find((i) => i.show_card_id === ids[0]);
     // Taken back, and a card came for it that is still here.
@@ -305,11 +323,15 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
         effect: [`Taken out, it is not in My cards any more either.`, holdEffect([came.holds], "remove")].filter(Boolean).join(" "),
       });
     }
-    const who = line && several(line) && !isGone(line) && (status === "sold" || status === "traded") ? (line.holds.holders ?? []).slice(0, 4) : [];
-    if (who.length) {
+    const sale = line && several(line) && !isGone(line) && (status === "sold" || status === "traded") ? line : undefined;
+    if (sale && (sale.holds.confirmed || sale.holds.aside)) {
+      const { confirmed, aside = 0 } = sale.holds, holders = (sale.holds.holders ?? []).slice(0, 4), tight = left(sale) <= 0, put = `You put ${aside === 1 ? "one" : aside} aside.`;
       return setAsk({
-        ids, status, bulk, danger: false, who, tight: Boolean(effect), question: `Who took this ${name}?`, yes: "Somebody else", no: "Leave as is",
-        effect: `${line!.holds.confirmed === 1 ? `${who[0].name} has one on hold.` : `${line!.holds.confirmed} are on hold.`}${effect ? " If it was somebody else, there is one too few, and the newest hold ends." : ""}`,
+        ids, status, bulk, danger: false, tight: Boolean(effect), no: "Leave as is",
+        who: [...holders, ...(aside ? [{ id: "aside" as const, name: holders.length ? "One I put aside" : aside === 1 ? "The one on hold" : "One on hold" }] : [])],
+        question: holders.length ? `Who took this ${name}?` : aside === 1 ? `The ${name} on hold, or another one?` : `A ${name} on hold, or another one?`, yes: holders.length ? "Somebody else" : "Another one",
+        effect: [holders.length > 0 && (confirmed === 1 ? `${holders[0].name} has one on hold.` : `${confirmed} are on hold.`), holders.length > 0 && aside > 0 && put,
+          tight && (aside ? "Every copy is on hold, so if it was another one, there is one fewer on hold." : "If it was somebody else, there is one too few, and the newest hold ends.")].filter(Boolean).join(" "),
       });
     }
     if (!effect) { setAsk(null); return sendStatus(ids, status, bulk, false); }
@@ -326,10 +348,10 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
       question: bulk ? `Take ${plural(ids.length, "card")} out of this show’s case?` : `Take ${name} out of this show’s case?`,
       yes: bulk ? "Take them out" : "Take it out", no: bulk ? "Keep them" : "Keep it",
     });
-  const answerYes = (hold?: number) => {
+  const answerYes = (hold?: Hold) => {
     if (!ask) return;
     setAsk(null);
-    if (ask.came && ask.status) return sendBack(ask.ids[0], ask.status, hold);
+    if (ask.came && ask.status) return sendBack(ask.ids[0], ask.status, typeof hold === "number" ? hold : undefined);
     if (ask.remove) sendRemove(ask.ids, ask.bulk);
     else if (ask.status) sendStatus(ask.ids, ask.status, ask.bulk, !ask.who || Boolean(hold || ask.tight), hold);
   };
@@ -448,6 +470,7 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
         <p className="mt-6 rounded-xl border-2 border-dashed border-line-strong px-4 py-8 text-center text-muted">No card in your case matches.</p>
       )}
 
+      {kind && <div className="mt-3"><SoldList slug={showSlug} past={!boxes} /></div>}
       {(kind ? [{ value: kind, label: kind === "sold" ? "Sold" : "Traded", hint: "" }] : LOCATION_OPTIONS).map((group) => {
         const cards = visible
           .filter((i) => kind || i.location === group.value)
@@ -502,6 +525,12 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
                     <p className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 pb-2 text-sm font-bold md:px-4">
                       {several(card) && <span data-copies>{card.quantity} copies</span>}
                       {labels.held && <span className="rounded bg-reserved-bg px-2 py-0.5 text-reserved-fg">{labels.held}</span>}
+                      {several(card) && Boolean(card.holds.aside) && !isGone(card) && !card.lot && (
+                        <>
+                          {left(card) > 0 && <button type="button" className="min-h-11 underline decoration-2 underline-offset-4" aria-label={`Hold another ${card.name}`} onClick={() => sendAside(card, card.holds.aside! + 1)}>Hold another</button>}
+                          <button type="button" className="min-h-11 underline decoration-2 underline-offset-4" aria-label={`Let one ${card.name} go`} onClick={() => sendAside(card, card.holds.aside! - 1)}>Let one go</button>
+                        </>
+                      )}
                       {labels.waiting && (
                         <Link href="/reservations?tab=requests" className="underline decoration-2 underline-offset-4">{labels.waiting}</Link>
                       )}

@@ -8,7 +8,7 @@ import { searchPocket } from "@/lib/pocket/find";
 import { applyUpdate, unpack, type Parts, type PocketUpdate } from "@/lib/pocket/format";
 import type { Show, User } from "@/lib/types";
 import {
-  addCardsToCase, addToWalk, createWant, getHunt, joinHunt, startHunt, applyListToCase, cardsBySku, cardsCsv, casePlaces, createList, createShow, finishStop, forgetPocket, getCase, getRegistration, getWalk, hasSeveralTables, helpDesk, joinHelp, listMyCards, moveToTable, myHelp, openHelp,
+  addCardsToCase, addToWalk, createWant, getHunt, joinHunt, startHunt, applyListToCase, cardsBySku, cardsCsv, casePlaces, createList, createShow, finishStop, leaveShow, setStatus, soldCsv, forgetPocket, getCase, getRegistration, getWalk, hasSeveralTables, helpDesk, joinHelp, listMyCards, moveToTable, myHelp, openHelp,
   pocketUpdate, registerForShow, saveImport, sayPlaces, searchShow, searchShowBooths, shopMarksOf, updateRegistration,
 } from ".";
 import { freshDb, imported, makeUser } from "./testkit";
@@ -160,5 +160,28 @@ describe("friends who share the tables", () => {
     expect([stops(goes).length, count(goes).mine, count(stays).all, stops(stays).length]).toEqual([1, 1, 1, 0]);
     finishStop(goes.id, show.id, stops(goes)[0].id);
     expect([stops(goes).length, stops(stays).length, count(goes).all, count(stays).all]).toEqual([0, 0, 0, 0]);
+  });
+});
+
+describe("what went at a shop with three tables", () => {
+  it("is on the list with its table and its number, before and after leaving, and is back on that table", () => {
+    addCardsToCase(sam.id, show.id, bring().cardIds);
+    sayPlaces(sam.id, reg, [{ place: "Binder 1", table: "E01" }, { place: "Case A", table: "E03" }]);
+    for (const n of ["Bulbasaur", "Bulbasaur", "Giratina"]) setStatus(sam.id, getCase(reg).find((e) => e.name.startsWith(n) && e.status === "available")!.show_card_id, "sold");
+    const list = () => soldCsv(sam.id, show)!.split("\r\n").map((l) => l.split(","));
+    const said = () => { const rows = list(), at = (h: string) => rows[0].indexOf(h); return rows.filter((r) => r[at("Card")]).map((r) => [r[at("Card")], r[at("Copies")], r[at("Booth")], r[at("SKU")]].join("|")); };
+    const want = ["Card|Copies|Booth|SKU", "Bulbasaur|2|E01|SKU-10000", "Giratina V|1|E03|SKU-10010"];
+    expect(said().slice(0, 3)).toEqual(want.slice(0, 3));
+    const gone = () => getCase(getRegistration(sam.id, show.id)!.id).filter((e) => e.status === "sold").map((e) => `${e.name} ${e.booth}`).sort();
+    const before = gone();
+    expect(before).toEqual(["Bulbasaur E01", "Bulbasaur E01", "Giratina V E03"]);
+    leaveShow(sam.id, show.id);
+    expect(said().slice(0, 3)).toEqual(want.slice(0, 3));
+    registerForShow(sam.id, show.id, "E01, E02, E03");
+    expect(gone()).toEqual(before);
+    // Undone, it is with the others on that table.
+    reg = getRegistration(sam.id, show.id)!.id;
+    setStatus(sam.id, getCase(reg).find((e) => e.name === "Bulbasaur")!.show_card_id, "available");
+    expect(getCase(reg).find((e) => e.name === "Bulbasaur" && e.status === "available")).toMatchObject({ booth: "E01" });
   });
 });

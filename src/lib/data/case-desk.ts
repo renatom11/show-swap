@@ -83,6 +83,7 @@ export function ownCards(userId: number): readonly OwnCard[] {
 export function ownCardsLeft(userId: number): OwnCard[] {
   const cases = kept<{ id: number }>("SELECT id FROM show_vendors WHERE user_id = ?", userId);
   const went = new Set(cases.flatMap(({ id }) => listedIn(id, userId).filter((l) => l.status === "sold" || l.status === "traded").map((l) => l.card_id)));
+  for (const { id } of getDb().prepare("SELECT k.card_id AS id FROM sales_kept k JOIN cards c ON c.id = k.card_id WHERE c.owner_id = ?").all(userId) as { id: number }[]) went.add(id);
   const handed = new Set((getDb().prepare("SELECT card_id AS id FROM handovers WHERE from_id = ? AND status = 'done' AND whole = 1").all(userId) as { id: number | null }[]).map((h) => h.id));
   return ownCards(userId).filter((c) => !(c.quantity <= 1 && went.has(c.card_id)) && !handed.has(c.card_id));
 }

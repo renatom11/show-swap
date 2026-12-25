@@ -3,7 +3,7 @@
 import { getDb } from "@/lib/db";
 import { nowIso } from "@/lib/format";
 import { missingWords, slabKey } from "@/lib/scan/missing";
-import { HANDED } from "./handed";
+import { HANDED, MARKED_GONE } from "./handed";
 import { notify, rowKey } from "./notifications";
 import type { Shown } from "./reports";
 import { cleanIds } from "./util";
@@ -42,7 +42,7 @@ export function endMissing(r: MissingRow, how: keyof typeof OVER): void {
 }
 
 /** SQL, alias c: somebody else has this card now, or its owner said that it went. */
-export const LET_GO = `(c.quantity < 1 OR ${HANDED("c")} OR EXISTS (SELECT 1 FROM show_cards x WHERE x.card_id = c.id AND x.status IN ('sold','traded'))
+export const LET_GO = `(c.quantity < 1 OR ${HANDED("c")} OR ${MARKED_GONE("c")}
   OR EXISTS (SELECT 1 FROM trade_cards tc JOIN trades t ON t.id = tc.trade_id WHERE tc.card_id = c.id AND t.status = 'completed')
   OR EXISTS (SELECT 1 FROM loop_legs g JOIN loops l ON l.id = g.loop_id WHERE g.card_id = c.id AND l.status = 'done'))`;
 

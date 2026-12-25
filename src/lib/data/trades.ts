@@ -143,9 +143,10 @@ export function unavailableCollectionCards(
     const soldInCase = db
       .prepare(
         `SELECT DISTINCT sc.card_id AS id, sc.status AS status FROM show_cards sc JOIN cards c ON c.id = sc.card_id
-         WHERE c.quantity <= 1 AND sc.status IN ('sold','traded') AND sc.card_id IN (${marks})`,
+         WHERE c.quantity <= 1 AND sc.status IN ('sold','traded') AND sc.card_id IN (SELECT value FROM json_each(?))
+         UNION SELECT k.card_id, k.status FROM sales_kept k JOIN cards c ON c.id = k.card_id WHERE c.quantity <= 1 AND k.card_id IN (SELECT value FROM json_each(?))`,
       )
-      .all(...ids) as { id: number; status: string }[];
+      .all(JSON.stringify(ids), JSON.stringify(ids)) as { id: number; status: string }[];
     for (const r of soldInCase) out.set(r.id, `has been ${r.status}`);
     const held = ignoreHolds ? [] : (db
       .prepare(

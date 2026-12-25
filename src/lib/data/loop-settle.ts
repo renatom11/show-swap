@@ -25,13 +25,13 @@ export interface LegRow {
   show_card_id: number | null; reservation_id: number | null; made_hold: number; title: string; answer: "" | "yes" | "no";
   /** Joined, for a card from a case. */
   sc_status: ShowCardStatus | null; location: CardLocation | null; hold_status: ReservationStatus | null;
-  intent: Intent | null; quantity: number | null; offered: number;
+  intent: Intent | null; quantity: number | null; aside: number | null; offered: number;
 }
 
 export function loopLegs(loopId: number): LegRow[] {
   return getDb()
     .prepare(
-      `SELECT g.*, sc.status AS sc_status, sc.location AS location, r.status AS hold_status, c.intent AS intent, c.quantity AS quantity,
+      `SELECT g.*, sc.held AS aside, sc.status AS sc_status, sc.location AS location, r.status AS hold_status, c.intent AS intent, c.quantity AS quantity,
               EXISTS (SELECT 1 FROM loop_offers o WHERE o.user_id = g.giver_id AND o.show_id = l.show_id AND o.card_id = g.card_id) AS offered
        FROM loop_legs g JOIN loops l ON l.id = g.loop_id
        LEFT JOIN show_cards sc ON sc.id = g.show_card_id
@@ -79,7 +79,7 @@ export function legProblem(loop: LoopRow, g: LegRow): string | null {
       db.prepare("SELECT DISTINCT requester_id AS id FROM reservations WHERE show_card_id = ? AND status = 'confirmed'").all(g.show_card_id) as { id: number }[]
     ).map((r) => r.id);
     // One hold is for one copy: somebody else's on another copy of the same line is no matter.
-    if (holders.filter((id) => id !== g.receiver_id).length >= Math.max(1, g.quantity ?? 1) || (g.sc_status === "reserved" && !holders.length)) return "is now held for someone else";
+    if (holders.filter((id) => id !== g.receiver_id).length + ((g.quantity ?? 1) > 1 ? g.aside ?? 0 : 0) >= Math.max(1, g.quantity ?? 1) || (g.sc_status === "reserved" && !holders.length)) return "is now held for someone else";
     if (agreed && g.hold_status !== "confirmed") return "is no longer held for this trade";
     if (!agreed && db.prepare(`SELECT 1 FROM show_cards sc JOIN cards c ON c.id = sc.card_id WHERE sc.id = ? AND ${HELD_ELSEWHERE}`).get(g.show_card_id, holdsToday())) {
       return "is now held at another show";

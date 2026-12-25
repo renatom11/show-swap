@@ -52,6 +52,7 @@ export const MIGRATIONS: { table: string; column: string; ddl: string }[] = [
   { table: "shows", column: "from_show", ddl: "ALTER TABLE shows ADD COLUMN from_show INTEGER" },
   { table: "booth_breaks", column: "by_organizer", ddl: "ALTER TABLE booth_breaks ADD COLUMN by_organizer INTEGER NOT NULL DEFAULT 0" },
   { table: "show_vendors", column: "hush", ddl: "ALTER TABLE show_vendors ADD COLUMN hush INTEGER NOT NULL DEFAULT 0" },
+  { table: "show_vendors", column: "show_copies", ddl: "ALTER TABLE show_vendors ADD COLUMN show_copies INTEGER NOT NULL DEFAULT 0" },
   { table: "reports", column: "for_show", ddl: "ALTER TABLE reports ADD COLUMN for_show INTEGER" },
   { table: "cards", column: "copy_of", ddl: "ALTER TABLE cards ADD COLUMN copy_of INTEGER REFERENCES cards(id) ON DELETE CASCADE" },
   { table: "table_helped", column: "tap", ddl: "ALTER TABLE table_helped ADD COLUMN tap TEXT NOT NULL DEFAULT ''" },
@@ -62,6 +63,12 @@ export const MIGRATIONS: { table: string; column: string; ddl: string }[] = [
   { table: "shows", column: "called_off", ddl: "ALTER TABLE shows ADD COLUMN called_off TEXT NOT NULL DEFAULT ''" },
   { table: "show_cards", column: "at_table", ddl: "ALTER TABLE show_cards ADD COLUMN at_table TEXT NOT NULL DEFAULT ''" },
   { table: "walk_skips", column: "stops", ddl: "ALTER TABLE walk_skips ADD COLUMN stops TEXT NOT NULL DEFAULT ''" },
+  // "On hold" used to be about every copy there is, and stays so for the lines it was tapped on.
+  { table: "show_cards", column: "held", ddl: `ALTER TABLE show_cards ADD COLUMN held INTEGER NOT NULL DEFAULT 0;
+    UPDATE show_cards SET held = MAX(0, (SELECT c.quantity FROM cards c WHERE c.id = card_id) - (SELECT COUNT(*) FROM reservations r WHERE r.show_card_id = show_cards.id AND r.status = 'confirmed'))
+    WHERE status = 'reserved' AND lent = 0 AND (SELECT c.quantity FROM cards c WHERE c.id = card_id) > 1` },
+  { table: "show_cards", column: "gone_at", ddl: "ALTER TABLE show_cards ADD COLUMN gone_at TEXT NOT NULL DEFAULT ''" },
+  { table: "show_cards", column: "gone_by", ddl: "ALTER TABLE show_cards ADD COLUMN gone_by INTEGER REFERENCES users(id) ON DELETE SET NULL" },
 ];
 
 /** Indexes on columns that an older database only gets above, so they cannot be in SCHEMA. */

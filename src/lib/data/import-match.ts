@@ -39,11 +39,12 @@ export function goneCards(userId: number): Set<number | null> {
     (getDb()
       .prepare(
         `SELECT sc.card_id AS id FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id WHERE sv.user_id = ? AND sc.status IN ('sold','traded')
+         UNION SELECT k.card_id FROM sales_kept k JOIN cards c ON c.id = k.card_id WHERE c.owner_id = ?
          UNION SELECT tc.card_id FROM trades t JOIN trade_cards tc ON tc.trade_id = t.id WHERE t.attendee_id = ? AND t.status = 'completed' AND tc.side = 'attendee'
          UNION SELECT g.card_id FROM loop_legs g JOIN loops l ON l.id = g.loop_id WHERE g.giver_id = ? AND l.status = 'done'
          UNION SELECT h.card_id FROM handovers h WHERE h.from_id = ? AND h.status = 'done'`,
       )
-      .all(userId, userId, userId, userId) as { id: number | null }[]).map((r) => r.id),
+      .all(userId, userId, userId, userId, userId) as { id: number | null }[]).map((r) => r.id),
   );
 }
 

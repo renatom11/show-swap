@@ -35,13 +35,14 @@ import { SecondEyes } from "@/components/eyes/SecondEyes";
 import { FindBooth } from "@/components/floormap/FindBooth";
 import { getCurrentUser } from "@/lib/auth";
 import { refreshPricesLater } from "@/app/_lib/prices";
-import { breakAt, buyerPlace, calledIds, cardMarket, copiesOf, copyCount, eyesOnCard, getCase, getCaseEntry, getMyOpenReservation, publicPassport, getStories, myOpenReports, getShowBySlug, getShowMap, getVendor, helpsAt, inCasePhoto, listThreads, lotTag, marketValues, onTrail, openToTrade, walkOverview, whereLent } from "@/lib/data";
+import { breakAt, buyerPlace, calledIds, cardMarket, copiesOf, copiesShown, copyCount, eyesOnCard, getCase, getCaseEntry, getMyOpenReservation, publicPassport, getStories, myOpenReports, getShowBySlug, getShowMap, getVendor, helpsAt, inCasePhoto, listThreads, lotTag, marketValues, onTrail, openToTrade, walkOverview, whereLent } from "@/lib/data";
 import { linkPreview } from "@/app/_lib/preview";
 import { pictureAlt } from "@/lib/data";
 import { cardTitle, nowIso, showPhase, type ShowPhase } from "@/lib/format";
 import { waysFrom } from "@/lib/route/say";
 import { newHere, sayCard } from "@/lib/say/card";
 import { askedOf, copyOf } from "@/lib/told/from";
+import type { CopiesShown } from "@/lib/data";
 import { INTENT_LABEL, type CaseEntry, type Intent } from "@/lib/types";
 import { ProposeTradePanel } from "@/app/trades/_components/ProposeTradePanel";
 import { BringIt } from "./_components/BringIt";
@@ -81,6 +82,9 @@ function locationText({ location, booth: written }: CaseEntry, phase: ShowPhase,
   if (location === "behind_case") return `Behind the case${at}: ask the vendor to see it`;
   return "Not at the show: available by arrangement";
 }
+
+/** For the vendor and whoever helps them: the number, and what everybody else reads. */
+const ownCopies = ({ quantity, lent }: CaseEntry, shown?: CopiesShown) => (quantity < 2 || lent ? "" : `${quantity}. ${!shown ? "Visitors read nothing about it" : `Visitors read “${shown.n ?? "More than one"}”`}`);
 
 /** What the shared screen shows of a card. Only what its page says anyway. */
 const acrossCard = ({ name, category, set_name, card_number, year, variant, condition, grader, grade, image_url, intent }: CaseEntry) => ({ name, category, set_name, card_number, year, variant, condition, grader, grade, image_url, intent });
@@ -160,10 +164,11 @@ export default async function CardPage({ params, searchParams }: PageProps<"/sho
   ].filter((o) => o !== false && o !== null);
   // Signed out, the button for it leads to an account: once on a page is enough.
   const askedAbove = !user && todo.href.startsWith("/signup");
+  const several = gone ? undefined : copiesShown([entry]).get(entry.show_card_id);
   const facts = [
     ["Condition", entry.grader ? entry.condition : ""],
     ["Cert number", entry.grader ? "" : entry.cert_number],
-    ["Copies", entry.quantity > 1 ? String(entry.quantity) : ""],
+    ["Copies", behind ? ownCopies(entry, several) : several ? several.n ?? "More than one" : ""],
   ].filter(([, value]) => value);
 
   return (

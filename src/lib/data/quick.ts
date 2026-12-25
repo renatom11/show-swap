@@ -22,7 +22,7 @@ import { myBuying, saveBuying } from "./buying";
 import { createCard, deleteCard, updateCard, type CardInput } from "./cards";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { getShowMap } from "./maps";
-import { isHandedOver } from "./handed";
+import { MARKED_GONE, isHandedOver } from "./handed";
 import { noticesFor } from "./missing";
 import { isThere, listedIn, openCases } from "./sheets";
 import { SETTLED_DAYS } from "./small-groups";
@@ -259,7 +259,7 @@ export function saveQuick(userId: number, showId: number, sent: unknown, at: Clo
             if (had && sort === "bought") {
               if (listedIn(reg.id, userId).some((c) => c.card_id === had!.id && isThere(c))) throw new ValidationError("This slab is in your case already.");
               // Sold, and bought back: a card of its own, because the old one is part of the sale.
-              if (isHandedOver(had.id) || db.prepare("SELECT 1 FROM show_cards WHERE card_id = ? AND status IN ('sold','traded') LIMIT 1").get(had.id)) had = undefined;
+              if (isHandedOver(had.id) || db.prepare(`SELECT 1 FROM cards c WHERE c.id = ? AND ${MARKED_GONE("c")}`).get(had.id)) had = undefined;
             }
             if (had && Object.values(kept).some((id) => Math.abs(id) === had.id)) throw new ValidationError("This slab is on your list already.");
             const id = had?.id ?? createCard(userId, f).id;

@@ -2,7 +2,7 @@ import { getDb, keptFor, keptWork } from "@/lib/db";
 import { CARD_BOOTH } from "@/lib/booths";
 import { intentsFor, type CardLocation, type CaseEntry, type Intent, type Show, type ShowCard, type ShowCardStatus, type ShowVendor } from "@/lib/types";
 import { assertOwnsCards } from "./cards";
-import { NotAllowedError, NotFoundError } from "./errors";
+import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { alertWants } from "./want-match";
 import { settleBring } from "./bring";
 import { settleEyes } from "./eyes-settle";
@@ -10,7 +10,7 @@ import { handedOverIds } from "./handed";
 import { noteTakenOut, wasIn } from "./case-out";
 import { leavingCase } from "./leaving";
 import { settleLoops } from "./loop-settle";
-import { assertStill } from "./copies";
+import { assertStill, putAside } from "./copies";
 import { asShown, assertOwnEntries, lentNow } from "./lent-settle";
 import { assertLoose } from "./lot-guard";
 import { alertNewLoops } from "./loops";
@@ -89,7 +89,8 @@ export function addCardsToCase(
   const inCase = db.prepare("SELECT 1 FROM show_cards WHERE show_vendor_id = ? AND card_id = ?");
   const goneElsewhere = db.prepare(
     `SELECT 1 FROM cards c JOIN show_cards sc ON sc.card_id = c.id
-     WHERE c.id = ? AND c.quantity <= 1 AND sc.show_vendor_id != ? AND sc.status IN ('sold','traded') LIMIT 1`,
+     WHERE c.id = ? AND c.quantity <= 1 AND sc.show_vendor_id != ? AND sc.status IN ('sold','traded')
+     UNION ALL SELECT 1 FROM cards c JOIN sales_kept k ON k.card_id = c.id WHERE c.id = ? AND c.quantity <= 1 LIMIT 1`,
   );
   const insert = db.prepare("INSERT OR IGNORE INTO show_cards (show_vendor_id, card_id, location, added_at) VALUES (?, ?, ?, ?)");
   const fresh: number[] = [];
@@ -99,7 +100,7 @@ export function addCardsToCase(
     const result: AddToCaseResult = { added: 0, alreadyInCase: 0, skippedSold: 0 };
     for (const id of ids) {
       if (inCase.get(reg.id, id)) result.alreadyInCase++;
-      else if (handed.has(id) || lent.get(id)?.show_id === showId || goneElsewhere.get(id, reg.id)) result.skippedSold++;
+      else if (handed.has(id) || lent.get(id)?.show_id === showId || goneElsewhere.get(id, reg.id, id)) result.skippedSold++;
       else if (insert.run(reg.id, id, location, before.get(id) ?? now).changes) {
         result.added++;
         fresh.push(id);
@@ -150,17 +151,33 @@ export function setLocation(userId: number, showCardId: number, location: CardLo
  * Vendor only: live status during the show. Reservations follow (see applyShowCardStatus):
  * sold / traded completes the confirmed hold and declines pending requests; available declines the confirmed hold;
  * a quantity-1 card sold or traded here is marked the same in your other shows' cases.
+ * One of several copies put on hold is one copy more: the rest stay on sale.
  * One of several copies sold or traded is one copy: what comes back is that copy's own entry, and the line stays on show (./copies.ts).
  * Use openReservationCounts to warn before a tap that ends someone's reservation.
  */
-export function setStatus(userId: number, showCardId: number, status: ShowCardStatus, tappedAt?: string, /** It took somebody else to do it, so it does not say that the vendor is at the table. */ elsewhere = false, /** How many copies the phone showed that was tapped (./copies.ts). */ saw?: number): ShowCard {
+export function setStatus(userId: number, showCardId: number, status: ShowCardStatus, tappedAt?: string, /** It took somebody else to do it, so it does not say that the vendor is at the table. */ elsewhere = false, /** How many copies the phone showed that was tapped (./copies.ts). */ saw?: number, /** Several copies: the one that went is one put aside by hand. */ aside = false): ShowCard {
   assertActive(userId);
   assertOneOf(status, SHOW_CARD_STATUSES, "status");
   return tx(() => {
     const sc = ownShowCard(userId, showCardId);
     assertLoose([showCardId], true);
     if (saw && saw > 1 && (status === "sold" || status === "traded")) assertStill(sc.card_id, saw);
-    return ownShowCard(userId, applyShowCardStatus(showCardId, status, { at: tappedAt, elsewhere }));
+    return ownShowCard(userId, applyShowCardStatus(showCardId, status, { at: tappedAt, elsewhere, aside }));
+  });
+}
+
+/** Vendor only: of several copies, so many are put aside by hand, whoever they are for. The rest stay on sale, and nobody else is told. */
+export function setAside(userId: number, showCardId: number, copies: number): ShowCard {
+  assertActive(userId);
+  return tx(() => {
+    const sc = ownShowCard(userId, showCardId), card = getDb().prepare("SELECT id, quantity FROM cards WHERE id = ?").get(sc.card_id) as { id: number; quantity: number };
+    if (!Number.isInteger(copies) || copies < 0) throw new ValidationError("Nothing to change");
+    if (sc.lent || card.quantity < 2) throw new ValidationError("There is only one copy left. Look at the card again");
+    if (sc.status === "sold" || sc.status === "traded") throw new ValidationError(`That card is marked ${sc.status}`);
+    assertLoose([showCardId], true);
+    putAside(showCardId, card, copies);
+    settleLoops([card.id]);
+    return ownShowCard(userId, showCardId);
   });
 }
 
@@ -240,7 +257,7 @@ export function getCase(showVendorId: number): CaseEntry[] {
     "SELECT sv.show_id AS show_id, sv.id AS show_vendor_id, u.id AS vendor_id, u.name AS vendor_name, sv.booth AS booth FROM show_vendors sv JOIN users u ON u.id = sv.user_id WHERE sv.id = ?", showVendorId);
   if (!of) return [];
   const print = cardsIn(showVendorId);
-  return inOrder(listedIn(showVendorId, of.vendor_id)).map((l) => asShown({ ...print.get(l.card_id)!, ...of, show_card_id: l.id, location: l.location, status: l.status, lent: l.lent, at_table: l.table, booth: l.table || of.booth }));
+  return inOrder(listedIn(showVendorId, of.vendor_id)).map((l) => asShown({ ...print.get(l.card_id)!, ...of, show_card_id: l.id, location: l.location, status: l.status, lent: l.lent, held: l.held, at_table: l.table, booth: l.table || of.booth }));
 }
 
 /** One case entry by show card id (public). Null when missing, or when the site's owner took the case down. */

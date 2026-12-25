@@ -11,6 +11,9 @@ export const HANDED = (alias: string) => `(${HAS_IT(alias)} OR ${alias}.copy_of 
 /** SQL: the last or only copy of this card was sold or traded, in this entry of a case. */
 export const WENT = (card: string, entry: string) => `(${card}.quantity <= 1 AND ${entry}.status IN ('sold','traded'))`;
 
+/** SQL: this card was marked sold or traded, in a case or in one that is not there any more (./kept-sales.ts). Of several copies that is the last. */
+export const MARKED_GONE = (card: string) => `(EXISTS (SELECT 1 FROM show_cards g WHERE g.card_id = ${card}.id AND g.status IN ('sold','traded')) OR EXISTS (SELECT 1 FROM sales_kept k WHERE k.card_id = ${card}.id))`;
+
 /** The same of a card that was read: the line it came from stands for it (./copies.ts). */
 export const isSoldCopy = (c: { copy_of?: number | null; quantity: number }): boolean => Boolean(c.copy_of) && c.quantity < 1;
 

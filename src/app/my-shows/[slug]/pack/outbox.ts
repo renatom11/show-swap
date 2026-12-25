@@ -4,7 +4,7 @@
 import { ourAnswer } from "@/components/answer";
 import { useSyncExternalStore } from "react";
 import type { PackDo } from "@/lib/data";
-import { MAX_BATCH, enqueue, family, type QueuedTick, type TicksAnswer } from "./ticks";
+import { MAX_BATCH, enqueue, family, type Held, type QueuedTick, type TicksAnswer } from "./ticks";
 
 export type SavedTick = QueuedTick & { saved_at: string };
 export interface OutboxState {
@@ -80,7 +80,7 @@ export class Outbox {
     };
   };
 
-  tick = (cardIds: readonly number[], what: PackDo | ((cardId: number) => PackDo), /** Of a row with several copies. */ copies?: { n?: number; held?: boolean }) => {
+  tick = (cardIds: readonly number[], what: PackDo | ((cardId: number) => PackDo), /** Of a row with several copies. */ copies?: { n?: number; held?: Held }) => {
     let queue = this.state.queue;
     for (const cardId of cardIds) {
       const clock = Math.max(Date.now(), ...queue.map((t) => t.clock + 1), ...this.state.saved.map((t) => t.clock + 1));

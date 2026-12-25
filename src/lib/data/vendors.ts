@@ -9,6 +9,7 @@ import { leavingCase, leavingTables } from "./leaving";
 import { assertNoneLent } from "./lent-settle";
 import { leavingLine } from "./line";
 import { settleLoopsOf } from "./loop-settle";
+import { backInCase } from "./kept-sales";
 import { getShow } from "./shows";
 import { getUser, updateProfile } from "./accounts";
 import { assertNameFree, assertOwnLine, assertOwnProfile } from "./own-line";
@@ -52,12 +53,16 @@ export function registerForShow(userId: number, showId: number, booth = "", blur
   else assertNameFree(show, getUser(userId)!.name, booth ?? "", userId);
   assertOwnProfile(userId, showId, booth ?? "");
   assertOwnLine(userId, showId, booth ?? "", blurb ?? "");
-  db.prepare(
-    `INSERT INTO show_vendors (show_id, user_id, booth, blurb) VALUES (?, ?, ?, ?)
-     ON CONFLICT (show_id, user_id) DO UPDATE SET booth = excluded.booth, blurb = excluded.blurb`,
-  ).run(showId, userId, (booth ?? "").trim(), (blurb ?? "").trim());
-  if (had && had.booth !== (booth ?? "").trim()) settleTables(had.id);
-  return getRegistration(userId, showId)!;
+  return tx(() => {
+    db.prepare(
+      `INSERT INTO show_vendors (show_id, user_id, booth, blurb) VALUES (?, ?, ?, ?)
+       ON CONFLICT (show_id, user_id) DO UPDATE SET booth = excluded.booth, blurb = excluded.blurb`,
+    ).run(showId, userId, (booth ?? "").trim(), (blurb ?? "").trim());
+    if (had && had.booth !== (booth ?? "").trim()) settleTables(had.id);
+    const reg = getRegistration(userId, showId)!;
+    if (!had || had.removed_at) backInCase(userId, reg.id, showId, reg.booth);
+    return reg;
+  });
 }
 
 /** Join under another name, because a table there has theirs already: the account gets it, or neither happens. */

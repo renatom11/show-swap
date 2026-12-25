@@ -36,6 +36,7 @@ export const USER_COLUMNS: Record<string, string> = {
   "missing_slabs.owner_id": "delete", "missing_told.user_id": "delete", "slabs_let_go.owner_id": "delete",
   "show_plans.user_id": "delete", "box_plans.user_id": "delete", "dig_boxes.user_id": "delete", "grade_eyes.user_id": "delete", "copy_looks.user_id": "delete", "buying_lines.user_id": "delete", "selling_lists.user_id": "delete", "sell_asks.user_id": "delete", "sighting_asks.user_id": "delete", "sighting_asks.vendor_id": "delete", "trade_night_people.user_id": "delete", "hunt_people.user_id": "delete", "hunt_looks.by_id": "delete", "trade_ups.user_id": "delete", "show_invites.vendor_id": "delete", "show_invites.organizer_id": "delete", "paper_lists.user_id": "delete", "invite_optouts.user_id": "delete", "binder_swaps.host_id": "delete", "binder_swaps.guest_id": "delete", "along_lists.from_id": "delete",
   "along_lists.to_id": "the other person's list, which knows nobody any more (partAlong)",
+  "show_cards.gone_by": "the vendor's list of what was sold at their table, without a name", "sales_kept.by_id": "the vendor's list of what was sold at their table, without a name",
   "table_helpers.helper_id": "the vendor's list of who helped, stopped and without a name", "table_helped.by_id": "the vendor's list of what was done at their table, without a name",
   "cards.owner_id": "only cards that somebody else got or was promised in a finished deal, without notes and value",
   "show_vendors.user_id": "only cases with such a card, off every public page",
@@ -125,6 +126,7 @@ function remove(me: number, name: string): void {
   leavingCollection(cards);
   inChunks(cards, (m) => `DELETE FROM cards WHERE id IN (${m})`);
   run("UPDATE cards SET notes = '', market_cents = NULL, market_from = '', external_id = '' WHERE owner_id = ?", me);
+  run("DELETE FROM sales_kept WHERE card_id IN (SELECT id FROM cards WHERE owner_id = ?)", me);
   run("DELETE FROM file_notes WHERE card_id IN (SELECT id FROM cards WHERE owner_id = ?)", me);
   run("DELETE FROM card_stories WHERE card_id IN (SELECT id FROM cards WHERE owner_id = ?)", me);
 

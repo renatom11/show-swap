@@ -21,6 +21,8 @@ export interface BestCopy extends CopyFace {
   intent: Intent;
   /** How many they have. Null: the copy on the phone does not know. */
   quantity: number | null;
+  /** More than one, and the vendor does not say how many. `quantity` is 2 then. */
+  more?: true;
   /** It goes together with others: it cannot be had alone. */
   lot: { size: number; href: string } | null;
   /** This person's own hold on it. */
@@ -65,7 +67,7 @@ export function copiesFor(round: BestRound, looks: Looks): BestCopy[] {
   const known = new Set(round.copies.map((c) => c.id));
   const left = Object.entries(looks).flatMap(([id, l]): BestCopy[] => {
     if (known.has(Number(id)) || l.key !== round.key || !isLooked(l) || !round.copies.length) return [];
-    return [{ ...round.copies[0], image_url: "", condition: "", id: Number(id), vendorId: -Number(id), vendor: l.vendor, booth: l.booth, status: "available", location: "off_site", quantity: null, lot: null, hold: "", away: null, left: true }];
+    return [{ ...round.copies[0], image_url: "", condition: "", id: Number(id), vendorId: -Number(id), vendor: l.vendor, booth: l.booth, status: "available", location: "off_site", quantity: null, more: undefined, lot: null, hold: "", away: null, left: true }];
   });
   return [...round.copies.filter((c) => isHere(c) || isLooked(looks[c.id])), ...left];
 }
@@ -131,13 +133,13 @@ export function wayBack(map: FloorMap | null, from: string | null, booth: string
 }
 
 /** "4 copies at this show, at 3 tables". Nothing under two. */
-export function countLine(copies: readonly Pick<BestCopy, "vendorId" | "quantity">[]): string {
+export function countLine(copies: readonly Pick<BestCopy, "vendorId" | "quantity" | "more">[]): string {
   const tables = new Set(copies.map((c) => c.vendorId)).size;
   const known = copies.every((c) => c.quantity !== null);
   const n = copies.reduce((sum, c) => sum + (c.quantity ?? 1), 0);
   if (!known) return tables > 1 ? `${tables} tables here have this card` : copies.length > 1 ? `${copies.length} copies of this card at one table` : "One table here has this card";
   if (n === 1) return "One copy at this show";
-  return `${n} copies at this show, ${tables > 1 ? `at ${tables} tables` : "all at one table"}`;
+  return `${n}${copies.some((c) => c.more) ? " or more" : ""} copies at this show, ${tables > 1 ? `at ${tables} tables` : "all at one table"}`;
 }
 
 /** The entry that is most of what a search found, when there are two or more copies of it to compare. Raw before slabs. */

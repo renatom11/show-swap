@@ -9,7 +9,7 @@ import type { Card, CardLocation, ShowCardStatus } from "@/lib/types";
 import { getCase } from "./case";
 import { updateCard } from "./cards";
 import { NotAllowedError, ValidationError } from "./errors";
-import { HANDED } from "./handed";
+import { HANDED, MARKED_GONE } from "./handed";
 import { tablesAt } from "./handshake";
 import { lotTags } from "./lot-guard";
 import { caseValues, marketValues, type MarketValue } from "./market";
@@ -19,7 +19,7 @@ import { assertActive } from "./standing";
 import { chunks, placeholders } from "./util";
 
 /** One of the vendor's own cards, with what a tap on it needs. A row of the packing list, but for every card with a cert number. */
-export interface ScanCard extends PackCard, HasCert, Pick<PackItem, "reasons" | "promised" | "askers" | "waiting" | "back" | "open_trade" | "last_call" | "copies" | "went"> {
+export interface ScanCard extends PackCard, HasCert, Pick<PackItem, "reasons" | "promised" | "askers" | "waiting" | "back" | "open_trade" | "last_call" | "copies" | "aside" | "went"> {
   /** Null: not in the case for this show. */
   show_card_id: number | null;
   location: CardLocation;
@@ -59,7 +59,7 @@ export function scanDesk(userId: number, showId: number, at?: Clock, read?: Pack
         getDb()
           .prepare(
             `SELECT c.id FROM cards c WHERE c.quantity <= 1 AND c.id IN (${placeholders(part.length)})
-             AND EXISTS (SELECT 1 FROM show_cards sc WHERE sc.card_id = c.id AND sc.status IN ('sold','traded'))`,
+             AND ${MARKED_GONE("c")}`,
           )
           .all(...part) as { id: number }[],
     ).map((r) => r.id),
@@ -77,7 +77,7 @@ export function scanDesk(userId: number, showId: number, at?: Clock, read?: Pack
         state: i?.state ?? "todo", group: i?.group ?? (e ? "rest" : "suggest"), reasons: i?.reasons ?? hunted.get(c.id) ?? [], promised: i?.promised ?? [],
         askers: i?.askers ?? 0, waiting: i?.waiting ?? 0, back: i?.back ?? false, open_trade: i?.open_trade ?? false, last_call: i?.last_call ?? false,
         lot: e ? (lots.get(e.show_card_id) ?? null) : null, elsewhere: sold.has(c.id), here: who?.join(" and ") ?? "",
-        ...(i?.copies && { copies: i.copies }), ...(i?.went && { went: i.went }),
+        ...(i?.copies && { copies: i.copies, aside: i.aside }), ...(i?.went && { went: i.went }),
       };
     }),
     noCert: graded.filter((c) => !normCert(c.cert_number)).map((c) => ({ card_id: c.id, title: cardTitle(c), grader: c.grader, grade: c.grade })),

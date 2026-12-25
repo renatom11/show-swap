@@ -15,7 +15,7 @@ import { recordTableAsk } from "./asks";
 import { breaksAt } from "./away";
 import { getCaseEntries, getCaseEntry } from "./case";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
-import { HANDED } from "./handed";
+import { HANDED, MARKED_GONE } from "./handed";
 import { tableVersion, type TableView } from "./handshake";
 import { lotTags } from "./lot-guard";
 import { getShowMap } from "./maps";
@@ -73,7 +73,7 @@ function atHome(userId: number, showVendorId: number, q: string): HomeCard[] {
     .prepare(
       `SELECT c.*, COALESCE((SELECT l.name FROM list_cards lc JOIN lists l ON l.id = lc.list_id WHERE lc.card_id = c.id ORDER BY l.id DESC LIMIT 1), '') AS list FROM cards c
        WHERE c.owner_id = ? AND ${t.sql.join(" AND ")} AND NOT EXISTS (SELECT 1 FROM show_cards sc WHERE sc.card_id = c.id AND sc.show_vendor_id = ?)
-         AND NOT (c.quantity <= 1 AND EXISTS (SELECT 1 FROM show_cards g WHERE g.card_id = c.id AND g.status IN ('sold','traded'))) AND NOT ${HANDED("c")}
+         AND NOT (c.quantity <= 1 AND ${MARKED_GONE("c")}) AND NOT ${HANDED("c")}
        ORDER BY c.name COLLATE NOCASE, c.id LIMIT ?`,
     )
     .all(userId, ...t.params, showVendorId, MOST_HOME) as (Card & { list: string })[];

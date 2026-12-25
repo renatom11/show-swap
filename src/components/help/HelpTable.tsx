@@ -183,9 +183,9 @@ interface RowProps {
 function Row({ card: c, several, vendor, base, open, toggle, tap, going, mine, asking, asked, lost }: RowProps) {
   const [step, setStep] = useState<"" | "ask" | "sold" | "traded">("");
   const gone = c.status === "sold" || c.status === "traded", aside = c.status === "reserved" && !c.held;
-  const state = c.status === "sold" ? "Sold" : c.status === "traded" ? "Traded" : c.held ? (several && c.status !== "reserved" ? `${c.holds ?? 1} on hold${c.holds ? "" : ` for ${c.held}`}` : `On hold for ${c.holds ? `${c.holds} people` : c.held}`) : aside ? `${vendor} has put it aside` : "";
+  const state = c.status === "sold" ? "Sold" : c.status === "traded" ? "Traded" : c.held ? (several && c.status !== "reserved" ? `${c.holds ?? 1} on hold${c.holds ? "" : ` for ${c.held}`}` : `On hold for ${c.holds ? `${c.holds} people` : c.held}`) : c.aside ? "" : aside ? `${vendor} has put it aside` : "", put = c.aside && !gone ? `${vendor} has put ${c.status === "reserved" && !c.held ? "every copy" : c.aside === 1 ? "one" : c.aside} aside` : "";
   const lies = gone ? "" : [c.table && `Table ${c.table}`, c.behind ? "Behind the case" : "", c.where].filter(Boolean).join(" · ") || (c.only ? "" : "On the floor");
-  const mark = (act: "sold" | "traded") => { if (c.held || (c.asked && !several)) setStep(act); else tap(act, c.id, several ? `${c.quantity}` : ""); };
+  const mark = (act: "sold" | "traded") => { if (c.held || c.aside || (c.asked && !several)) setStep(act); else tap(act, c.id, several ? `${c.quantity}` : ""); };
   const sellOne = (to: "sold" | "traded", held = "") => { tap(to, c.id, `${c.quantity}${held}`); setStep(""); };
   return (
     <li>
@@ -196,6 +196,7 @@ function Row({ card: c, several, vendor, base, open, toggle, tap, going, mine, a
           <span className="block text-sm text-muted">{[cardSetLine(c), cardGradeLine(c), c.quantity > 1 && `${c.quantity} copies`, c.sku].filter(Boolean).join(" · ")}</span>
           {lies && <span className="block font-semibold">{lies}</span>}
           {state && <span className="block font-bold">{state}</span>}
+          {put && <span className="block font-bold">{put}</span>}
         </span>
       </button>
       {open && (
@@ -204,13 +205,14 @@ function Row({ card: c, several, vendor, base, open, toggle, tap, going, mine, a
           {c.only && !gone && <p className="mb-2">{c.only}.</p>}
           {(step === "sold" || step === "traded") && several ? (
             <>
-              <p className="mb-2 text-lg leading-snug">Who took this one?</p>
+              <p className="mb-2 text-lg leading-snug">{c.held ? "Who took this one?" : `${put}. Is this another one?`}</p>
               <div className="flex flex-wrap gap-2">
-                {!c.holds && <Button className="wrap-anywhere" onClick={() => sellOne(step, " held")}>{c.held}</Button>}
-                {c.status !== "reserved" && <Button variant="secondary" onClick={() => sellOne(step)}>{c.holds ? "Nobody with a hold" : "Somebody else"}</Button>}
+                {c.held && !c.holds && <Button className="wrap-anywhere" onClick={() => sellOne(step, " held")}>{c.held}</Button>}
+                {c.status !== "reserved" && <Button variant="secondary" onClick={() => sellOne(step)}>{!c.held ? "Yes, another one" : c.holds ? "Nobody with a hold" : "Somebody else"}</Button>}
                 <Button variant="secondary" onClick={() => setStep("")}>Go back</Button>
               </div>
               {c.holds && <p className="mt-2">If it was one of the {c.holds} with a hold, ask {vendor} to mark it.</p>}
+              {put && <p className="mt-2">If it was one put aside, ask {vendor} to mark it.</p>}
             </>
           ) : step === "sold" || step === "traded" ? (
             <>
