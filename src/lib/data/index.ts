@@ -5,7 +5,7 @@ export * from "./sign-in-limit";
 export * from "./shows";
 export * from "./cards";
 export { asBefore, matchImport, rowsByKey } from "./import-match";
-export { FILE_LISTS, doubtsIn, fileListsOf, looksRight, noteFile, type FileList } from "./file-lists";
+export { FILE_LISTS, doubtsIn, fileListsOf, lookAgain, looksRight, noteFile, type FileList } from "./file-lists";
 export { aboutGone, casesOf, markGone, putBack, type GoneAsk } from "./gone";
 export { cardsByNote, fileNotesOf, noteSeen, notesFromFiles, ownNotes, settleNotes } from "./file-notes";
 export { fillSame, notInFile, sameCards, settled } from "./import-same";

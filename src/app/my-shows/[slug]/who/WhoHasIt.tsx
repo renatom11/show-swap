@@ -123,6 +123,8 @@ export function WhoHasIt({ slug, showVendorId, vendorName, q, exactly, inCase, m
     caption: "Scan to look for yourself. With an account you can be told when one turns up.", onClose: () => setScreen(null),
   });
 
+  /** They have one themselves, at home or in the case. */
+  const other = home.length || inCase ? " else" : "";
   const booths = answer?.booths ?? [];
   const list = (
     <>
@@ -168,6 +170,7 @@ export function WhoHasIt({ slug, showVendorId, vendorName, q, exactly, inCase, m
               </ul>
             </div>
           )}
+          {answer.own && !home.length && !inCase && <p className="leading-snug" data-none-there>None of your cards there fits. Try the name alone.</p>}
           {booths.length > 0 && (mine ? (
             <details className="rounded-xl border border-line bg-surface px-3 md:px-4">
               <summary className="flex min-h-12 items-center font-bold">{plural(booths.length, "other booth")} here {booths.length === 1 ? "has" : "have"} one too</summary>
@@ -180,8 +183,8 @@ export function WhoHasIt({ slug, showVendorId, vendorName, q, exactly, inCase, m
             </section>
           ))}
           {!booths.length && !mine && !answer.own && (
-            <section aria-label="Nobody here has it" className="rounded-xl border-2 border-line-strong bg-surface px-3 py-2.5 md:px-4" data-nobody>
-              <h3 className="type-title text-lg">{answer.apart.length ? "Nobody has one listed at the show" : answer.gone ? "It was here, and it is gone" : "Nobody here has it listed"}</h3>
+            <section aria-label={`Nobody${other} here has it`} className="rounded-xl border-2 border-line-strong bg-surface px-3 py-2.5 md:px-4" data-nobody>
+              <h3 className="type-title text-lg">{answer.apart.length ? `Nobody${other} has one listed at the show` : answer.gone ? "It was here, and it is gone" : `Nobody${other} here has it listed`}</h3>
               {answer.apart.slice(0, 2).map((b) => (
                 <div key={b.show_vendor_id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-1.5">
                   <p className="min-w-0 flex-1 basis-48 leading-snug wrap-anywhere"><b>{b.vendor}</b>{b.booth && ` (${b.booth})`} has one at home: {b.card.name}{b.card.line && `, ${b.card.line}`}</p>

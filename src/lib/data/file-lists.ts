@@ -55,16 +55,24 @@ export function noteFile(userId: number, source: CardSource, inFile: Iterable<nu
 /** "Looks right", or the card was changed: it is off the list, also when the same file comes again. Returns how many were on it. */
 export function looksRight(userId: number, cardIds: readonly number[]): number {
   assertActive(userId);
+  return move(userId, cardIds, "look", "fine");
+}
+/** Not settled after all: back on the list. Returns how many. */
+export function lookAgain(userId: number, cardIds: readonly number[]): number {
+  assertActive(userId);
+  return move(userId, cardIds, "fine", "look");
+}
+function move(userId: number, cardIds: readonly number[], from: Kind, to: Kind): number {
   const ids = new Set(cardIds.map(String)), rows = rowsOf(userId);
   return tx(() => {
     let n = 0;
     for (const r of rows) {
-      if (r.kind !== "look") continue;
+      if (r.kind !== from) continue;
       const [done, left] = [true, false].map((on) => Object.fromEntries(Object.entries(r.cards).filter(([id]) => ids.has(id) === on)));
       const many = Object.keys(done).length;
       if (!many) continue;
-      put(userId, r.source, "look", left);
-      put(userId, r.source, "fine", { ...rows.find((f) => f.source === r.source && f.kind === "fine")?.cards, ...done });
+      put(userId, r.source, from, left);
+      put(userId, r.source, to, { ...rows.find((f) => f.source === r.source && f.kind === to)?.cards, ...done });
       n += many;
     }
     return n;

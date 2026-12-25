@@ -14,9 +14,10 @@ export const SAID: ReadonlySet<string> = new Set(words("from hi hey hello guys y
 
 /** "Do you guys have the Lugia from Neo Genesis?" -> "Lugia Neo Genesis". The whole text when nothing else is left of it. */
 export function askedFor(text: string): string {
-  const kept = text.trim().split(/\s+/).filter((w) => {
+  const kept = text.trim().split(/\s+/).filter((w, i, all) => {
     const plain = normalizeText(w);
-    return plain && !POLITE.has(plain) && !SAID.has(plain);
+    // "Bins 10 to 13" is no small talk.
+    return plain && ((plain === "to" && /\d$/.test(all[i - 1] ?? "") && /^\d/.test(all[i + 1] ?? "")) || !POLITE.has(plain) && !SAID.has(plain));
   });
   return (kept.join(" ").replace(/[?!.,]+$/, "") || text.trim()).slice(0, 100);
 }

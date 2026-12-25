@@ -6,7 +6,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { tapId } from "@/lib/tap";
 import {
   INTENTS, LOCATIONS, ValidationError, addCardsToList, bulkDeleteCards, bulkSetIntent, createCard,
-  cardIdsInCase, createList, deleteCard, getShow, listMyCards, aboutGone, looksRight, markGone, putBack, notSold, once, openEntry, sellMine, unsell, noticesForCards, settleNotes, updateCard, whyNothingChecked, wentOf, withoutValue, type CardInput, type NoValue, getMyCard,
+  cardIdsInCase, createList, deleteCard, getShow, listMyCards, aboutGone, fileListsOf, lookAgain, looksRight, markGone, putBack, notSold, once, openEntry, sellMine, unsell, noticesForCards, settleNotes, updateCard, whyNothingChecked, wentOf, withoutValue, type CardInput, type NoValue, getMyCard,
 } from "@/lib/data";
 import type { Card } from "@/lib/types";
 import { refreshPrices } from "@/lib/pricing";
@@ -15,7 +15,7 @@ import { TICK_OFF } from "@/lib/tables/none";
 import { refreshPricesLater } from "../_lib/prices";
 import { plural } from "@/components/format";
 import { cardErrors, type CardErrors } from "./_lib/check";
-import { oneOf, toId, toIds, type ActionResult } from "./_lib/options";
+import { MAX_COUNT, oneOf, toId, toIds, type ActionResult } from "./_lib/options";
 import { SIGNED_OUT, failure, str } from "./_lib/server";
 import { askedToo, holdEffect } from "@/app/my-shows/_lib/holdWords";
 import { holdsForIds } from "@/app/my-shows/_lib/holds";
@@ -28,17 +28,19 @@ function refresh() {
 /** Intent and notes: the fields ShowSwap owns and an import never overwrites. There is no price to set. */
 export async function quickEditCard(
   cardId: number,
-  patch: { intent: string; notes: string },
+  /** Only the quantity: what the file could not say. */
+  patch: { intent: string; notes: string; quantity?: number } | { quantity: number },
 ): Promise<ActionResult> {
   const user = await getCurrentUser();
   if (!user) return SIGNED_OUT;
   try {
     const id = toId(cardId);
-    const intent = oneOf(patch?.intent, INTENTS);
-    if (!id || !intent) throw new ValidationError("Pick what this card is for");
+    const said = patch && "intent" in patch ? patch : null, intent = said && oneOf(said.intent, INTENTS), quantity = patch?.quantity;
+    if (!id || (!intent && (said || quantity === undefined))) throw new ValidationError("Pick what this card is for");
+    if (quantity !== undefined && !(Number.isInteger(quantity) && quantity >= 1 && quantity <= MAX_COUNT)) throw new ValidationError("Type how many you have, 1 or more");
     updateCard(user.id, id, {
-      intent,
-      notes: String(patch.notes ?? "").slice(0, 2000),
+      ...(said && intent && { intent, notes: String(said.notes ?? "").slice(0, 2000) }),
+      ...(quantity !== undefined && { quantity }),
     });
     looksRight(user.id, [id]);
   } catch (e) {
@@ -310,7 +312,12 @@ export async function putBackAction(cardIds: number[]): Promise<ActionResult> {
 }
 /** Cards with a cell that the import could not read: what was saved is right. */
 export async function looksRightAction(cardIds: number[]): Promise<ActionResult> {
-  return settled(cardIds, looksRight, () => "settled");
+  const user = await getCurrentUser(), on = user ? fileListsOf(user.id).look : null, looked = toIds(cardIds ?? []).filter((id) => on?.has(id));
+  const r = await settled(cardIds, looksRight, () => "settled");
+  return r.ok && looked.length ? { ...r, looked } : r;
+}
+export async function lookAgainAction(cardIds: number[]): Promise<ActionResult> {
+  return settled(cardIds, lookAgain, (n) => (n === 1 ? "is on the list again" : "are on the list again"));
 }
 
 /** It was marked sold in a case that is gone: the card counts again. */

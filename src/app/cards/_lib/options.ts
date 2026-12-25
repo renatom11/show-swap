@@ -9,7 +9,12 @@ export interface ActionResult {
   sold?: { id: number; n: number };
   /** "Sold or gone" for several: the cards that "Put all back" is about. */
   gone?: number[];
+  /** "Looks right": the cards that Undo puts back on the list. */
+  looked?: number[];
 }
+
+/** More of one card than that is a slip of the thumb. */
+export const MAX_COUNT = 99_999;
 
 export const INTENT_OPTIONS: { value: Intent; label: string; hint: string }[] = [
   { value: "for_sale", label: "For sale", hint: "You name the price in person, at the booth." },

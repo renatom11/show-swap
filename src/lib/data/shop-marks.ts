@@ -1,7 +1,12 @@
 // What a shop's own file says about a card and no visitor may read: its SKU, and the place it is kept in ("Case A", "Binder 2"). For the owner,
 // and for whoever helps at the owner's table. The place also tells which of several tables a card is on (./which-table).
 import { getDb } from "@/lib/db";
-import { askedPlace, askedSku, isSku, placeWays } from "@/lib/search/sku";
+import { cardSearchText } from "@/lib/db/text";
+import { lookIn } from "@/lib/search/look";
+import { askedPlace, askedSku, isSku, placeIn, placeWays } from "@/lib/search/sku";
+import { askedFor } from "@/lib/search/spoken";
+import type { Card } from "@/lib/types";
+import { ownNotes } from "./file-notes";
 import { assertActive } from "./standing";
 
 export interface ShopMark { sku: string; place: string }
@@ -25,11 +30,21 @@ export function cardsBySku(ownerId: number, q: string | undefined): number[] {
   return (getDb().prepare("SELECT card_id AS id, sku FROM shop_marks WHERE owner_id = ? AND sku <> ''").all(ownerId) as { id: number; sku: string }[]).filter((r) => isSku(r.sku, asked)).map((r) => r.id);
 }
 
-/** Their own cards that lie there, for "bin 12" and "bins 10 to 13". [] for any other search. */
+/** Their own cards that lie there, for "bin 12" and "bins 10 to 13", and for "griffey bin 12" those of that name. [] for any other search. */
 export function cardsByPlace(ownerId: number, q: string | undefined): number[] {
   const there = askedPlace(q ?? "");
-  if (!there) return [];
-  return (getDb().prepare("SELECT card_id AS id, place FROM shop_marks WHERE owner_id = ? AND place <> ''").all(ownerId) as { id: number; place: string }[]).filter((r) => there(r.place)).map((r) => r.id);
+  if (there) return lyingAt(ownerId, there);
+  const named = placeIn(q ?? ""), here = named ? lyingAt(ownerId, named.there) : [];
+  if (!here.length) return [];
+  const notes = ownNotes(ownerId, here);
+  return lookIn(getDb().prepare("SELECT * FROM cards WHERE id IN (SELECT value FROM json_each(?))").all(JSON.stringify(here)) as Card[], cardSearchText, askedFor(named!.rest), false, (c) => notes.get(c.id)).found.map((c) => c.id);
+}
+const lyingAt = (ownerId: number, there: (place: string) => boolean): number[] =>
+  (getDb().prepare("SELECT card_id AS id, place FROM shop_marks WHERE owner_id = ? AND place <> ''").all(ownerId) as { id: number; place: string }[]).filter((r) => there(r.place)).map((r) => r.id);
+/** The search names a bin or a box of theirs: nobody else is told what they looked for there. */
+export function asksPlace(ownerId: number, q: string): boolean {
+  const there = askedPlace(q) ?? placeIn(q)?.there;
+  return Boolean(there && lyingAt(ownerId, there).length);
 }
 /** What this person can type to see what lies in one place, in the words of their file. [] when no file gave a place. */
 export const waysToPlaces = (ownerId: number): string[] =>

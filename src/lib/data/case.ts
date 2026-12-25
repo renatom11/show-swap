@@ -19,7 +19,7 @@ import { assertLoose } from "./lot-guard";
 import { alertNewLoops } from "./loops";
 import { cardsIn, inOrder, isAtTable, listedAt, listedIn, openCases, sameNocase, type Listed } from "./sheets";
 import { shownWith, touchShown } from "./shown";
-import { inTurn, partsOf, searchNeedles } from "@/lib/search/match";
+import { inTurn, firstOf, searchNeedles } from "@/lib/search/match";
 import type { Clock } from "@/lib/format";
 import {
   INTENTS, LOCATIONS, SHOW_CARD_STATUSES, applyShowCardStatus, assertOneOf, chunks, clampLimit, clampOffset, cleanIds,
@@ -357,7 +357,7 @@ export function listedFor(showId: number, f: ShowSearch): readonly Listed[] {
   }
   const all = listedAt(showId);
   let fit = tests.length ? all.filter((l) => tests.every((t) => t(l))) : all;
-  const { absent } = f, parts = partsOf(f.q).map((p) => new Set(shownWith([p])));
+  const { absent } = f, parts = firstOf(f.q).map((p) => new Set(shownWith([p])));
   if (parts.length) fit = inTurn(fit, parts.map((ids) => (l) => ids.has(l.card_id)));
   return absent?.size ? [...fit.filter((l) => !absent.has(l.show_vendor_id)), ...fit.filter((l) => absent.has(l.show_vendor_id))] : fit;
 }
@@ -480,7 +480,7 @@ export function searchEachShow(q: string, each: number, today?: Clock): { matche
        ORDER BY s.starts_on, s.id, sc.status = 'reserved', c.name COLLATE NOCASE, sc.id`,
     )
     .all(...on.params, ...t.params) as (Pick<Listed, "id" | "card_id" | "status" | "location"> & { show_id: number })[];
-  const at = new Map<number, typeof found>(), parts = partsOf(q).map((p) => new Set(shownWith([p])));
+  const at = new Map<number, typeof found>(), parts = firstOf(q).map((p) => new Set(shownWith([p])));
   for (const f of found) { const g = at.get(f.show_id); if (g) g.push(f); else at.set(f.show_id, [f]); }
   const by = new Map([...at].map(([id, all]) => [id, (parts.length ? inTurn(all, parts.map((ids) => (l) => ids.has(l.card_id))) : all).map((f) => f.id)]));
   const first = JSON.stringify([...by.values()].flatMap((ids) => ids.slice(0, each)));

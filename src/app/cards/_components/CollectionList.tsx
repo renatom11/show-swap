@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "@/components/Link";
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { CardRow } from "@/components/CardTile";
 import { cx } from "@/components/cx";
 import { plural } from "@/components/format";
@@ -9,12 +9,12 @@ import type { MarketValueData } from "@/components/MarketValue";
 import { Button, Input, Notice, Panel, Select } from "@/components/ui";
 import type { NoValue, Promised, Went } from "@/lib/data";
 import type { Card } from "@/lib/types";
-import { bulkAddToList, bulkAddToShow, bulkDelete, bulkIntent, goneAction, looksRightAction, putBackAction, quickEditCard } from "../actions";
+import { bulkAddToList, bulkAddToShow, bulkDelete, bulkIntent, goneAction, lookAgainAction, looksRightAction, putBackAction, quickEditCard } from "../actions";
 import { sellPickedAction } from "@/app/shows/[slug]/sell/actions";
 import { MissingForValue } from "./MissingForValue";
 import { SoldIt, UndoSold } from "./SoldIt";
 import { promisedMark, promisedWords, wentWords } from "../_lib/went";
-import { INTENT_OPTIONS, LOCATION_OPTIONS, type ActionResult } from "../_lib/options";
+import { INTENT_OPTIONS, LOCATION_OPTIONS, MAX_COUNT, type ActionResult } from "../_lib/options";
 
 export type CollectionCard = Pick<
   Card,
@@ -37,6 +37,7 @@ export interface CollectionListProps {
   sellAt?: { id: number; name: string } | null;
 }
 
+const OFFLINE: ActionResult = { ok: false, message: "Could not reach ShowSwap. Check your connection and try again." };
 type Mode = "intent" | "list" | "show" | "delete" | null;
 
 export function CollectionList({ cards, all, more, look, values, lists, shows, sellAt }: CollectionListProps) {
@@ -50,6 +51,10 @@ export function CollectionList({ cards, all, more, look, values, lists, shows, s
   const [listName, setListName] = useState("");
   const [showChoice, setShowChoice] = useState(shows[0] ? String(shows[0].id) : "");
   const [location, setLocation] = useState("on_floor");
+
+  // The whole list went, and the page is short now: Undo is where they look.
+  const told = useRef<HTMLDivElement>(null), bare = cards.length === 0;
+  useEffect(() => { if (result && bare) told.current?.scrollIntoView({ block: "center" }); }, [result, bare]);
 
   // Cards that left the page (filter, delete) drop out of the selection.
   const ids = all ?? cards.map((c) => c.id), selected = ids.filter((id) => picked.has(id));
@@ -130,13 +135,14 @@ export function CollectionList({ cards, all, more, look, values, lists, shows, s
                       <button type="button" disabled={pending} className="inline-flex min-h-11 items-center font-bold underline decoration-line-strong decoration-2 underline-offset-4" aria-label={`${card.name} looks right`} onClick={() => run(() => looksRightAction([card.id]))}>Looks right</button>
                     </span>
                   )}
+                  {look && card.unread && COUNTED.test(card.unread) && <HowMany card={card} onDone={setResult} />}
                   {card.notes && <span className="line-clamp-2 min-w-0 basis-full pb-1 text-ink">Note: {card.notes}</span>}
                   {card.noteOff && <b className="min-w-0 basis-full pb-1 text-ink">{card.noteOff}</b>}
                   {card.fileNote && <span className="line-clamp-2 min-w-0 basis-full pb-1">Only you see: {card.fileNote}</span>}
                 </div>
               )}
               {editing === card.id && (
-                <QuickEdit card={card} onCancel={() => setEditing(null)} onDone={(r) => { setResult(r); if (r.ok) setEditing(null); }} />
+                <QuickEdit card={card} count={look} onCancel={() => setEditing(null)} onDone={(r) => { setResult(r); if (r.ok) setEditing(null); }} />
               )}
             </li>
           ))}
@@ -144,12 +150,13 @@ export function CollectionList({ cards, all, more, look, values, lists, shows, s
       </Panel>}
 
       {(selected.length > 0 || result) && (
-        <div className="sticky bottom-[calc(var(--tabs-h)+0.5rem+env(safe-area-inset-bottom))] z-30 mt-4 space-y-2 md:bottom-4">
+        <div ref={told} className="sticky bottom-[calc(var(--tabs-h)+0.5rem+env(safe-area-inset-bottom))] z-30 mt-4 space-y-2 md:bottom-4">
           {result && (
             <Notice tone={result.ok ? "success" : "error"} className="flex flex-wrap items-center justify-between gap-x-3 shadow-case">
               <span className="min-w-0 flex-1 basis-36 wrap-anywhere">{result.message}</span>
               {result.sold && <UndoSold {...result.sold} onDone={setResult} />}
               {result.gone && <button type="button" disabled={pending} className="min-h-11 shrink-0 font-bold underline decoration-2 underline-offset-4" onClick={() => run(() => putBackAction(result.gone!))}>{result.gone.length === 1 ? "Put it back" : `Put all ${result.gone.length.toLocaleString("en-US")} back`}</button>}
+              {result.looked && <button type="button" disabled={pending} className="min-h-11 shrink-0 font-bold underline decoration-2 underline-offset-4" onClick={() => run(() => lookAgainAction(result.looked!))}>Undo</button>}
               <button type="button" className="shrink-0 underline underline-offset-4" onClick={() => setResult(null)}>Dismiss</button>
             </Notice>
           )}
@@ -172,7 +179,8 @@ export function CollectionList({ cards, all, more, look, values, lists, shows, s
                 </div>
               </div>
 
-              {look && mode === null && <Button className="mt-3" block disabled={pending} onClick={() => run(() => looksRightAction(selected))}>{selected.length === 1 ? "It looks right" : `All ${selected.length.toLocaleString("en-US")} look right`}</Button>}
+              {/* What this list is for: it stays while one of the others is open. */}
+              {look && <Button className="mt-3" block variant={mode ? "secondary" : "primary"} disabled={pending} onClick={() => run(() => looksRightAction(selected))}>{selected.length === 1 ? "Looks right" : `Looks right, all ${selected.length.toLocaleString("en-US")}`}</Button>}
 
               {mode === "intent" && ask && (
                 <div role="group" aria-label={ask.question} className="mt-3 border-t border-line pt-3">
@@ -259,9 +267,34 @@ export function CollectionList({ cards, all, more, look, values, lists, shows, s
   );
 }
 
-function QuickEdit({ card, onCancel, onDone }: { card: CollectionCard; onCancel: () => void; onDone: (r: ActionResult) => void }) {
+/** What src/lib/importers/engine.ts says of a quantity that nobody can read. */
+const COUNTED = /Saved as \d+\./;
+/** The right quantity, typed where it says that the file's could not be read. */
+function HowMany({ card, onDone }: { card: CollectionCard; onDone: (r: ActionResult) => void }) {
+  const [n, setN] = useState(String(card.quantity)), [pending, start] = useTransition();
+  return (
+    <form
+      className="flex min-w-0 basis-full flex-wrap items-center gap-2 pb-2 text-ink"
+      onSubmit={(e) => {
+        e.preventDefault();
+        start(async () => {
+          const r = await quickEditCard(card.id, { quantity: Number(n) }).catch(() => OFFLINE);
+          onDone(r.ok ? { ok: true, message: `${card.name}: ${plural(Number(n), "copy", "copies")}` } : r);
+        });
+      }}
+    >
+      <label className="flex min-w-0 flex-wrap items-center gap-2 font-bold">How many?
+        <input type="number" inputMode="numeric" min={1} max={MAX_COUNT} step={1} required value={n} onChange={(e) => setN(e.target.value)} onFocus={(e) => e.target.select()} className="h-11 w-24 max-w-full rounded-lg border-2 border-line-strong bg-surface px-3 text-base" aria-label={`How many of ${card.name}?`} />
+      </label>
+      <Button type="submit" size="sm" variant="secondary" className="min-h-11!" disabled={pending} aria-label={`Save how many of ${card.name}`}>Save</Button>
+    </form>
+  );
+}
+
+function QuickEdit({ card, count, onCancel, onDone }: { card: CollectionCard; /** With how many there are: the import could not read it all. */ count?: boolean; onCancel: () => void; onDone: (r: ActionResult) => void }) {
   const [intent, setIntent] = useState<string>(card.intent);
   const [notes, setNotes] = useState(card.notes);
+  const [many, setMany] = useState(String(card.quantity));
   const [pending, start] = useTransition();
   const [error, setError] = useState(card.noteOff ?? "");
   return (
@@ -272,7 +305,7 @@ function QuickEdit({ card, onCancel, onDone }: { card: CollectionCard; onCancel:
         start(async () => {
           let r: ActionResult;
           try {
-            r = await quickEditCard(card.id, { intent, notes });
+            r = await quickEditCard(card.id, { intent, notes, ...(count && many !== String(card.quantity) && { quantity: Number(many) }) });
           } catch {
             r = { ok: false, message: "Could not reach ShowSwap. Check your connection and try again." };
           }
@@ -285,6 +318,7 @@ function QuickEdit({ card, onCancel, onDone }: { card: CollectionCard; onCancel:
         label="This card is" value={intent} onChange={(e) => setIntent(e.target.value)}
         options={INTENT_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
       />
+      {count && <Input label="How many?" type="number" inputMode="numeric" min={1} max={MAX_COUNT} step={1} required value={many} onChange={(e) => setMany(e.target.value)} />}
       <Input label="Note buyers see" optional value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={2000} error={error || undefined} />
       {card.fileNote && (
         <p className="text-sm wrap-anywhere md:col-span-3">
