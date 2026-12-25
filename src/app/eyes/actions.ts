@@ -34,7 +34,8 @@ export async function askEyesAction(showCardId: number, _prev: FormState, form: 
   return out;
 }
 export async function cancelEyesAction(id: number): Promise<FormState> {
-  return run((me) => cancelEyes(me, toId(id) ?? 0));
+  const out = await run((me) => cancelEyes(me, toId(id) ?? 0));
+  return out.error ? out : { at: "eyes-now" };
 }
 export async function thankEyesAction(answerId: number): Promise<FormState> {
   return run((me) => thankEyes(me, toId(answerId) ?? 0));

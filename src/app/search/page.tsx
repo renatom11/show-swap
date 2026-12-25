@@ -32,7 +32,7 @@ const LINK = "inline-flex min-h-11 items-center font-bold underline decoration-2
 
 /** What only one show can answer. */
 const about1 = (p: Place): string =>
-  p.child ? "Missing a child? Go to the nearest staff at once, or to the entrance. Say the child’s name, age and clothes." : p.sell ? "Found a box of cards, or selling yours? Each show has a page for that." : p.help ? "Lost something, or a problem? Each show has a page for that." : p.boxes ? "Each show has its own boxes to dig through." : p.gift ? "A present? Pick a show and say what you want to spend." : p.kids ? "Each show says which tables are glad to see kids." : p.booth ? "Booth numbers are different at every show." : "That is different at every show.";
+  p.child ? "Missing a child? Go to the nearest staff at once, or to the entrance. Say the child’s name, age and clothes." : p.sell ? "Found a box of cards, or selling yours? Each show has a page for that." : p.help ? "Lost something, or a problem? Each show has a page for that." : p.boxes ? "Each show has its own boxes to dig through." : p.gift ? "A present? Pick a show and say what you want to spend." : p.kids ? "Each show says which tables are glad to see kids." : p.hours ? "Every show has its own door times." : p.booth ? "Booth numbers are different at every show." : "That is different at every show.";
 
 export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
   const q = one((await searchParams).q).trim();

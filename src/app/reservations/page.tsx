@@ -108,7 +108,7 @@ export default async function ReservationsPage({ searchParams }: PageProps<"/res
 function Group({ title, list, all, side, values, deals, places, marks }: { marks: ReturnType<typeof shopMarksOf>; places?: ReadonlyMap<number, BoxPull["items"][number]["place"]>; deals: DealCard[]; title: string; list: ReservationView[]; all: ReservationView[]; side: Side; values: MarketValues }) {
   const card = (r: ReservationView) => (
     <li key={r.id} className="grid min-w-0">
-      <ReservationCard reservation={r} sku={marks.get(r.card_id)?.sku} place={r.status === "pending" ? places?.get(r.card_id) : undefined} value={values[r.card_id]} side={side} heldFor={side === "vendor" ? otherHolder(all, r) : undefined} deals={deals.filter((d) => d.ref === r.id)} />
+      <ReservationCard reservation={r} sku={marks.get(r.card_id)?.sku} kept={marks.get(r.card_id)?.place} place={r.status === "pending" ? places?.get(r.card_id) : undefined} value={values[r.card_id]} side={side} heldFor={side === "vendor" ? otherHolder(all, r) : undefined} deals={deals.filter((d) => d.ref === r.id)} />
     </li>
   );
   // One person who asks for many cards is one block, where the newest of them would stand.

@@ -29,6 +29,7 @@ export function FromPost({ news, entries, values, base, phase, booth, vendorName
   const there = phase === "past" ? [] : news.there.flatMap((id) => entries.find((e) => e.show_card_id === id) ?? []);
   return (
     <section aria-labelledby="from-post" className="mb-6 rounded-xl border-2 border-ink bg-surface p-4 md:p-5">
+      <p className="font-bold wrap-anywhere">{vendorName}{booth && `, booth ${booth}`}</p>
       <h2 id="from-post" className="type-title text-xl">{title(news, phase)}</h2>
       {there.length > 0 && (
         <div className="mt-2">

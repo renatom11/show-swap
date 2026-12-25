@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { lentStory, notYours, ownerWords, vendorWords, type LentLine } from "./words";
 
 const line = (over: Partial<LentLine> = {}): LentLine => ({
-  id: 1, title: "Charizard", other: "Vintage Vault", booth: "A12", state: "in", status: "available", away: false, given: false, put: "10:05", asked: "", owner: "", vendor: "", moved: "", cert: "", href: "/x", alone: false, reach: true, ...over,
+  id: 1, title: "Charizard", other: "Vintage Vault", booth: "A12", state: "in", status: "available", away: false, given: false, put: "10:05", asked: "", owner: "", vendor: "", moved: "", no: "", cert: "", href: "/x", alone: false, reach: true, ...over,
 });
 describe("what the owner reads", () => {
   it.each([

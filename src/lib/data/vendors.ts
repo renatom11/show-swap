@@ -24,6 +24,8 @@ import { settleTables } from "./which-table";
 export type VendorSummary = ShowVendor & {
   name: string;
   bio: string;
+  /** The link on their case. Only on getVendor. */
+  channel?: string;
   card_count: number;
   on_floor_count: number;
   behind_case_count: number;
@@ -142,7 +144,7 @@ export function listVendors(showId: number): VendorSummary[] {
 }
 
 export function getVendor(showVendorId: number): VendorSummary | null {
-  const reg = getDb().prepare("SELECT sv.*, u.name AS name, u.bio AS bio FROM show_vendors sv JOIN users u ON u.id = sv.user_id WHERE sv.id = ? AND sv.removed_at = ''").get(showVendorId) as Omit<OpenCase, "cards"> | undefined;
+  const reg = getDb().prepare("SELECT sv.*, u.name AS name, u.bio AS bio, u.channel AS channel FROM show_vendors sv JOIN users u ON u.id = sv.user_id WHERE sv.id = ? AND sv.removed_at = ''").get(showVendorId) as Omit<OpenCase, "cards"> | undefined;
   return reg ? summary({ ...reg, name: nameAt(reg.show_id, reg.user_id, reg.name), cards: listedIn(reg.id, reg.user_id).filter((c) => !c.copy) }) : null;
 }
 

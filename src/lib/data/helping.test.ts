@@ -8,7 +8,7 @@ import type { Show, User } from "@/lib/types";
 import {
   HELP_CODE_MIN, HELP_CODE_OFF, HELP_OVER, addCardsToCase, answerHelp, behindTables, blockPerson, changeBoxes, confirmReservation, createShow, createUser, deleteAccount, getCase, getCaseEntry, getRegistration, getReservation, handoverDesk, helpAct, helpDesk,
   helpGive, helpNews, helpingAt, helpsAt, helpingNews, isOwnHelpCode, joinHelp, leaveShow, listForRequester, listNotifications, makeLot, myAway, myHelp, openHelp, peekHelp, pocketMine, proposeTrade, acceptTrade, registerForShow, removeFromCase, requestReservation, saveImport, setLocation,
-  setStatus, stopHelp, takeByCode, tapAway, moveToTable, updateRegistration,
+  setStatus, stopHelp, takeByCode, tapAway, moveToTable, updateRegistration, getOrCreateThread, getThread, sendMessage,
 } from ".";
 import { sweepHelp } from "./helping";
 import { freshDb, imported, makeUser } from "./testkit";
@@ -164,6 +164,35 @@ describe("what a helper does", () => {
     expect(helpDesk(sam.id, show.id)!.done[0].title).toBe("Bulbasaur #166 (LP, BUL-166-LP, table A2)");
     expect(getReservation(r.id)!.at_table).toBe("A2");
     expect(JSON.stringify([listForRequester(casey.id), listNotifications(casey.id)])).not.toContain("BUL-166");
+  });
+  it("reads that a customer asks about a card, never who or what, until the vendor has answered", () => {
+    const secret = "Is there a dent on the back?", questions = (u = sam) => helpDesk(u.id, show.id)!.questions, before = helpingNews(sam.id, show.id);
+    const t = getOrCreateThread(casey.id, dana.id, { showCardId: id.Lugia });
+    expect(questions()).toEqual([]);
+    sendMessage(casey.id, t.id, secret);
+    expect(questions()).toEqual([id.Lugia]);
+    expect(helpingNews(sam.id, show.id)).not.toBe(before);
+    expect(JSON.stringify(helpDesk(sam.id, show.id))).not.toMatch(/dent|Casey/);
+    // Read is not answered. Another card and another visitor each count for themselves.
+    getThread(dana.id, t.id);
+    const two = getOrCreateThread(lee.id, dana.id, { showCardId: id.Mew });
+    sendMessage(lee.id, two.id, "Holo?");
+    expect(questions()).toEqual([id.Lugia, id.Mew]);
+    sendMessage(dana.id, t.id, "No, clean");
+    expect(questions()).toEqual([id.Mew]);
+    // Not asked from a card, asked by the helper, or from somebody the vendor has blocked.
+    sendMessage(casey.id, getOrCreateThread(casey.id, dana.id, { showId: show.id }).id, "Where are you?");
+    sendMessage(sam.id, getOrCreateThread(sam.id, dana.id, { showCardId: id.Abra }).id, "Mine?");
+    blockPerson(dana.id, lee.id);
+    expect(questions()).toEqual([]);
+    sendMessage(casey.id, t.id, "And the front?");
+    expect(questions()).toEqual([id.Lugia]);
+    // Gone from the case, or no helper any more.
+    setStatus(dana.id, id.Lugia, "sold");
+    expect(questions()).toEqual([]);
+    setStatus(dana.id, id.Lugia, "available");
+    stopHelp(dana.id, help);
+    expect([helpDesk(sam.id, show.id), helpingNews(sam.id, show.id)]).toEqual([null, ""]);
   });
   it("leaves holds to the vendor that are the helper’s own, from somebody they blocked, or of a lot", () => {
     const own = requestReservation(sam.id, id.Mew), other = requestReservation(casey.id, id.Lugia);

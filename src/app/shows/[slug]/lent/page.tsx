@@ -215,6 +215,7 @@ function Line({ l, owner, act, slug }: { l: LentLine; owner: boolean; act: Act; 
       </details>
       <div className="flex flex-wrap items-center gap-2 empty:hidden">
         {open && !mine && tap("back", owner ? (theirs ? "Yes, I have it" : "I have it back") : theirs ? "Yes, they have it" : "I gave it back", theirs || l.asked ? "primary" : "secondary")}
+        {open && !mine && theirs && !l.no && tap("no", owner ? "No, I don’t" : "No, it is still here")}
         {open && mine && tap("not", owner ? "No, I don’t have it" : "No, it is still here", "ghost")}
         {open && owner && !l.asked && !mine && !theirs && l.other && l.href && tap("ask", "Ask for it back", "ghost")}
         {!owner && !open && l.state !== "back" && !l.given && l.href && <Button size="sm" variant="secondary" className="min-h-11!" prefetch={false} href={`/my-shows/${slug}/handover/${l.href.split("/").pop()}`} aria-label={`Hand it over: ${l.title}`}>Hand it over</Button>}

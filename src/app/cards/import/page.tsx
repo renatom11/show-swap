@@ -48,7 +48,7 @@ export default async function ImportPage({ searchParams }: RouteProps) {
         title={typing ? "The long list" : "Import your collection"}
         subtitle={typing ? "Type as many cards as you like. What you typed stays on this phone until you save it." : "You do this once. After that your cards are here for every show."}
       />
-      <ImportFlow choices={choices} lists={listLists(user.id).map((l) => ({ id: l.id, name: l.name }))} forShow={forShow} sample={typing ? undefined : sampleFile()} typing={typing ? `${user.id}:${show!.slug}:list` : undefined} />
+      <ImportFlow who={user.id} choices={choices} lists={listLists(user.id).map((l) => ({ id: l.id, name: l.name }))} forShow={forShow} sample={typing ? undefined : sampleFile()} typing={typing ? `${user.id}:${show!.slug}:list` : undefined} />
     </div>
   );
 }

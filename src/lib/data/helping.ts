@@ -15,7 +15,7 @@ import { tablesOf } from "@/lib/booths";
 import { layOut } from "@/lib/boxes/layout";
 import { shortNumber } from "@/lib/boxes/number";
 import { placeWords } from "@/lib/boxes/plan";
-import { getDb, keptWork } from "@/lib/db";
+import { getDb, keptHere, keptWork } from "@/lib/db";
 import { cardTitle, showPhase, showToday, type Clock } from "@/lib/format";
 import { ASKS, ASK_FOR_MS, EMPTY_FOR, helperMay, isAsk, type HelpAct, type HelpAsk, type HelpDid, type HelpReply, type HelpTap } from "@/lib/helping/words";
 import type { TableLine } from "@/lib/line/words";
@@ -36,7 +36,7 @@ import { notify } from "./notifications";
 import { completeReservation, confirmReservation, declineReservation, getReservation } from "./reservations";
 import { shopMarksOf } from "./shop-marks";
 import { getShow } from "./shows";
-import { anyApart, assertActive } from "./standing";
+import { anyApart, assertActive, closedTo } from "./standing";
 import { nowIso, tx } from "./util";
 import type { OfferAnswer } from "@/lib/offered/match";
 import { offeredCard, type OfferAsk } from "./offered";
@@ -147,7 +147,7 @@ function answerHold(t: Acting, { ref, say }: HelpTap, tapped: string): void {
   if (say === "yes") confirmReservation(t.owner, r.id);
   else declineReservation(t.owner, r.id);
   // For the two of them, who may have a dozen lines of this card: which one it is.
-  const which = [!r.grader && r.condition, shopMarksOf(t.owner, [r.card_id]).get(r.card_id)?.sku, r.at_table && `table ${r.at_table}`].filter(Boolean).join(", ");
+  const mark = shopMarksOf(t.owner, [r.card_id]).get(r.card_id), which = [!r.grader && r.condition, mark?.sku, r.at_table && `table ${r.at_table}`, tablesOf(t.reg.booth).length > 0 && mark?.place].filter(Boolean).join(", ");
   write(t, say, { show_card_id: r.show_card_id, title: `${shortTitle(r)}${which && ` (${which})`}` }, tapped);
 }
 
@@ -269,6 +269,8 @@ export interface HelpCard extends Pick<CaseEntry, "name" | "category" | "set_nam
   sku?: string;
   /** Which of several tables it is on. "" when the vendor has not said. */
   table?: string;
+  /** What the vendor's file says it lies in, "Binder 1". Only with several tables. */
+  place?: string;
   /** Why it is the vendor's to decide. "" for everything else. */
   only: string;
   /** On hold for them; "somebody" for a person the helper is apart from. */
@@ -289,6 +291,8 @@ export interface HelpDesk {
   id: number; vendor: string; booth: string; cards: HelpCard[]; holds: HelpHold[];
   /** Requests only the vendor can answer. */
   others: number;
+  /** Cards a customer has written about and the vendor has not answered. Not who, and not what: a visitor's messages are read by the vendor alone. */
+  questions: number[];
   asked: HelpAsked[]; /** Cards they marked sold or traded themselves. */ sales: number[]; done: HelpLine[];
   /** The table is marked as empty, until about then. */
   empty: string; minutes: number[];
@@ -339,7 +343,7 @@ export function helpDesk(helperId: number, showId: number, at: Clock = new Date(
       quantity: e.lent ? 1 : e.quantity, status: e.status, behind: e.location === "behind_case", only: keptBack(t, e, lots.has(e.show_card_id)),
       // A section by price is a price.
       where: place ? placeWords(place.sort === "price" ? { ...place, part: "" } : place, true) : "",
-      ...(marks.get(e.id)?.sku && { sku: marks.get(e.id)!.sku }), ...(tables && { table: e.at_table ?? "" }),
+      ...(marks.get(e.id)?.sku && { sku: marks.get(e.id)!.sku }), ...(tables && { table: e.at_table ?? "" }), ...(tables && marks.get(e.id)?.place && { place: marks.get(e.id)!.place }),
       ...(isSoldCopy(e) && { copy: true }), ...(holds.length > 1 && { holds: holds.length }), ...(e.quantity > 1 && !e.lent && e.held && { aside: e.held }),
       held: held ? (apart.has(held.requester_id) ? "somebody" : held.requester_name) : "", asked: open.filter((r) => r.show_card_id === e.show_card_id && r.status === "pending").length,
     };
@@ -362,12 +366,21 @@ export function helpDesk(helperId: number, showId: number, at: Clock = new Date(
   const sales = [...newest].filter(([id, r]) => r.by_id === t.helper && byId.get(id)?.status === r.did && !done.some((d) => d.card === id && d.given)).map(([id]) => id);
   const away = myAway(t.owner, t.show.id, at);
   return {
-    sales, id: t.help.id, vendor: t.vendor, booth: t.reg.booth, cards, others: waiting.length - answers.length, done,
+    sales, id: t.help.id, vendor: t.vendor, booth: t.reg.booth, cards, others: waiting.length - answers.length, done, questions: openQuestions(t).filter((c) => byId.has(c)),
     holds: answers.map((r) => ({ id: r.id, card: r.show_card_id, title: shortTitle(r), name: r.requester_name, booth: r.requester_booth, not: r.requester_runs ? undefined : notWho(r.requester_name, r.requester_booth, r.show_name) || undefined, note: r.note, eta: r.eta })),
     asked: rows.filter((r) => r.did === "ask" && r.by_id === t.helper && (r.replied_at || r.at) > since && !isGone(byId.get(r.show_card_id ?? 0)?.status ?? "sold"))
       .slice(0, MAX_ASKS).map((r) => ({ id: r.id, card: r.show_card_id ?? 0, title: r.title, ask: r.ask as HelpAsk, reply: r.reply, time: timeOf(t.show, r.at) })),
     empty: away && away.state !== "here" ? away.about : "", minutes: away?.forecast?.options.map((o) => o.minutes).filter((m) => (EMPTY_FOR as readonly number[]).includes(m)) ?? [],
   };
+}
+/** The cards with a visitor's question on which the vendor has not said a word since. The conversation has to be about the card; a step of a trade is no question. */
+function openQuestions(t: Acting): number[] {
+  const closed = closedTo(t.owner);
+  return [...new Set(keptHere<{ card: number; who: number }>(
+    `SELECT th.show_card_id AS card, th.starter_id AS who FROM threads th JOIN show_cards sc ON sc.id = th.show_card_id AND sc.show_vendor_id = ? AND sc.status IN ('available','reserved')
+     WHERE th.vendor_id = ? AND th.show_id = ? AND (SELECT m.sender_id FROM messages m WHERE m.thread_id = th.id AND NOT EXISTS (SELECT 1 FROM trade_messages x WHERE x.message_id = m.id) ORDER BY m.id DESC LIMIT 1) = th.starter_id
+     ORDER BY th.updated_at, th.id`, t.reg.id, t.owner, t.show.id,
+  ).filter((r) => r.who !== t.helper && !closed.has(r.who)).map((r) => r.card))];
 }
 /** Moves with everything on a helper's screen that somebody else can change. */
 export const helpingNews = (helperId: number, showId: number, at: Clock = new Date()): string => helpingNow(helperId, showId, at).v;
@@ -381,7 +394,7 @@ export function helpingNow(helperId: number, showId: number, at: Clock = new Dat
     for (const s of [...getCase(n).map((e) => `${e.show_card_id}${e.status}${e.location}`), ...holdsIn(n).map((r) => `${r.id}${r.status}${r.updated_at}`)]) for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
     return h;
   });
-  const v = `${t.help.id}.${seen}.${latest(n).slice(0, 20).map((r) => `${r.id}${r.reply}`).join(".")}.${one<{ v: string }>("SELECT id || COALESCE(ended_at, '') || back_at AS v FROM booth_breaks WHERE show_vendor_id = ? ORDER BY id DESC LIMIT 1", n)?.v ?? ""}`;
+  const v = `${t.help.id}.${seen}.${openQuestions(t).join("-")}.${latest(n).slice(0, 20).map((r) => `${r.id}${r.reply}`).join(".")}.${one<{ v: string }>("SELECT id || COALESCE(ended_at, '') || back_at AS v FROM booth_breaks WHERE show_vendor_id = ? ORDER BY id DESC LIMIT 1", n)?.v ?? ""}`;
   return { v, line: tableLine(n, t.show, at) };
 }
 /** The tables where somebody stands behind the cards today: what a visitor writes down about a table is not for its helper. */

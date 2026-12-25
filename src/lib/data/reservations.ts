@@ -284,6 +284,28 @@ export function cancelReservation(userId: number, reservationId: number): Reserv
   });
 }
 
+/**
+ * Requester only: "That wasn't me", about a hold the vendor closed as "they came". It is as if they had taken it back, so it counts in nobody's record.
+ * `mine` true: it was them after all. A hold that a trade closed was closed by both of them, and a card they took over is theirs.
+ */
+export function notMyHold(userId: number, reservationId: number, mine = false): ReservationView {
+  return tx(() => {
+    const r = load(reservationId), db = getDb();
+    if (r.requester_id !== userId) throw new NotAllowedError("Only the person who asked for a hold can say so");
+    if (mine) {
+      if (r.not_me) db.prepare("UPDATE reservations SET status = 'completed', outcome = not_me, was = CASE not_me WHEN 'available' THEN '' ELSE 'confirmed' END, not_me = '' WHERE id = ?").run(r.id);
+      return load(r.id);
+    }
+    if (r.not_me) return r;
+    if (r.status !== "completed" || !r.outcome) throw new ValidationError("Nobody has said that you came for this one");
+    if (db.prepare("SELECT 1 FROM trade_cards WHERE reservation_id = ? UNION ALL SELECT 1 FROM loop_legs WHERE reservation_id = ?").get(r.id, r.id)) throw new ValidationError("This hold was part of a trade that you said yes to. If that is wrong, write to the vendor");
+    if (db.prepare("SELECT 1 FROM handovers WHERE status = 'done' AND to_id = ? AND (deal = ? OR (deal = '' AND show_card_id = ?))").get(userId, `r:${r.id}`, r.show_card_id)) throw new ValidationError("You have added this card to your cards. If you never had it, write to the vendor");
+    // The time stays: this is no news about the card.
+    db.prepare("UPDATE reservations SET status = 'cancelled', not_me = outcome, outcome = '', was = '' WHERE id = ?").run(r.id);
+    return load(r.id);
+  });
+}
+
 export interface ReservationFilters { showId?: number; status?: ReservationStatus }
 
 function listWhere(col: string, userId: number, f: ReservationFilters): { where: string; params: (string | number)[] } {

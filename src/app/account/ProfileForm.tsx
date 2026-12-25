@@ -4,9 +4,9 @@ import { useActionState } from "react";
 import { Button, Input, Notice, SubmitButton, Textarea } from "@/components/ui";
 import { updateProfileAction, type ProfileState } from "./actions";
 
-export function ProfileForm({ name, bio }: { name: string; bio: string }) {
+export function ProfileForm({ name, bio, channel, sites }: { name: string; bio: string; /** Null: they have no table to show it at. */ channel: string | null; /** Where a channel may be. */ sites: string }) {
   const [state, action] = useActionState<ProfileState, FormData>(updateProfileAction, {});
-  const v = state.values ?? { name, bio };
+  const v = state.values ?? { name, bio, channel: channel ?? "" };
   return (
     <form action={action} className="space-y-5">
       {state.message && <Notice tone={state.ok ? "success" : "error"}>{state.message}</Notice>}
@@ -31,6 +31,12 @@ export function ProfileForm({ name, bio }: { name: string; bio: string }) {
         hint="What you sell or collect. Vendors: this shows on your case."
         error={state.errors?.bio}
       />
+      {channel !== null && (
+        <Input
+          label="Your channel" optional name="channel" type="text" inputMode="url" defaultValue={v.channel ?? ""} maxLength={300} autoComplete="off" autoCapitalize="none" spellCheck={false}
+          placeholder="whatnot.com/user/yourname" hint={`One link on your case: ${sites}.`} error={state.errors?.channel}
+        />
+      )}
       <SubmitButton pendingLabel="Saving…">Save</SubmitButton>
     </form>
   );

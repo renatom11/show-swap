@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getDb } from "@/lib/db";
 import type { Card, Show, User } from "@/lib/types";
 import {
-  LENT_CODE_OFF, acceptTrade, addCardsToCase, applyPackTicks, askLent, blockPerson, bulkSetIntent, bulkUpdateCase, completeReservation, confirmReservation, createCard, createShow, createWant, deleteAccount, deleteCard,
+  LENT_CODE_OFF, acceptTrade, addCardsToCase, applyPackTicks, askLent, denyLent, blockPerson, bulkSetIntent, bulkUpdateCase, completeReservation, confirmReservation, createCard, createShow, createWant, deleteAccount, deleteCard,
   dropLent, getCard, getCase, getCaseEntry, gotLent, handoverDesk, haveItAgain, leaveShow, lendCards, lentHere, lentNews, lentOptions, lentPage, listMyCards, listNotifications, makeLot, notMine, offerLent, openLent, packList,
   proposeTrade, publicPassport, registerForShow, removeFromCase, removeManyFromCase, requestReservation, returnLent, saveImport, searchAllShows, searchShow, setLocation, setStatus, slabsAtShow, takeBack, takeByCode, updateCard,
   updateRegistration, whereLent, getPassport, giveBack, setNamedInPassports,
@@ -11,6 +11,7 @@ import {
 import * as data from "@/lib/data";
 import { sweepPastShows } from "./after-show";
 import { boxCards } from "./boxes";
+import { lentStory, ownerWords, vendorWords } from "@/lib/lent/words";
 import { printedIn } from "./pocket";
 import { freshDb, imported, makeUser } from "./testkit";
 import { getTrail } from "./trail";
@@ -342,6 +343,31 @@ describe("going back", () => {
     expect(getCard(card.id)!.owner_id).toBe(owner.id);
     deleteCard(owner.id, card.id);
     expect(lentPage(vendor.id, show.id).desk!.lines).toMatchObject([{ state: "back", title: expect.stringContaining("Charizard"), cert: "" }]);
+  });
+
+  it("hears “No, I don’t” when only one of them says it is back, and both read what each said", () => {
+    const sc = lend(), { id } = loan(), said = (u: typeof owner) => { const p = lentPage(u.id, show.id), mine = u.id === owner.id, l = (mine ? p.mine : p.desk!.lines)[0]; return [mine ? ownerWords(l) : vendorWords(l), ...lentStory(l, mine).slice(1)].join(" | "); };
+    // Nobody has said anything yet, so there is nothing to say no to.
+    denyLent(owner.id, id);
+    expect(said(owner)).not.toMatch(/don’t/);
+    returnLent(vendor.id, id, true);
+    expect(() => denyLent(buyer.id, id)).toThrow(/not on your list/);
+    denyLent(vendor.id, id);
+    expect(said(vendor)).toMatch(/^You gave it back/);
+    denyLent(owner.id, id); denyLent(owner.id, id);
+    expect(said(owner)).toMatch(/^They say you have it, you say you don’t \| .* that they gave it back\. \| You said at .* that you don’t have it\.$/);
+    expect(said(vendor)).toMatch(/^You say you gave it back, they say you didn’t \| You said at .* that you gave it back\. \| .* said at .* that they don’t have it\.$/);
+    expect(texts(vendor).filter((t) => /do not have/.test(t))).toHaveLength(1);
+    expect(loan().state).toBe("in");
+    expect(getCaseEntry(sc)).not.toBeNull();
+    // Taking a word back takes the no with it, and a yes still closes it.
+    returnLent(vendor.id, id, false);
+    expect(said(owner)).not.toMatch(/don’t/);
+    returnLent(owner.id, id, true);
+    denyLent(vendor.id, id);
+    expect(said(owner)).toMatch(/^You say you have it, they say you don’t/);
+    returnLent(vendor.id, id, true);
+    expect(loan().state).toBe("back");
   });
 
   it("can be asked for at any time, which moves nothing under a hold", () => {

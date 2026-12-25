@@ -15,6 +15,13 @@ const SAID: readonly (readonly [RegExp, string])[] = [
   [/\b(?:bought|sold (?:me|us)|got|paid)\b.*\b(?:damaged|broken|fake|bent|cracked|trimmed|ruined|(?:the )?wrong (?:card|one))\b/, "not happy"],
   [/\b(?:my money back|a refund|(?:is|was|its|looks) (?:a )?(?:fake|counterfeit))\b/, "not happy"],
   [/\b(?:grand(?:father|mother|pa|ma|dad|parents)|granddad)s?\b.*\b(?:box|boxes|collection|binders?|cards)\b.*\b(?:who|where|what|sell|buys?|worth)\b/, "grandfather box"],
+  // One word that says it, whatever stands around it.
+  [/\b(?:eat|hungry|thirsty|snacks?|lunch|breakfast|coffee|something to drink)\b/, "food"],
+  [/\bway out\b|\b(?:get|go|walk) (?:out|outside)\b(?! of (?:the )?(?:case|binder|box))|\bleave the (?:hall|building|show)\b/, "exit"],
+  [/^(?:so |and |hi |hello )*(?:what time|when|until when|till when|how long|how late)\b.*\b(?:clos(?:e|es|ing)|open|opens|over|ends?|finish(?:es)?)\b/, "door times"],
+  [/\b(?:i|we|he|she|they)(?: am| are| is|m|re)? (?:(?:want|wants|would like|like|need|needs|have|has|trying|try|here|came|come|going|hoping|looking|id|wed|can|could|do|should|also|just|really) )*(?:to )?sell(?:ing)?\b/, "sell my cards"],
+  [/\bwho (?:(?:here|would|will|wants? to|is|else|all|might|can|could|at this show) )*(?:buys?|buying)\b|\b(?:does|do|would|will|is) (?:anyone|anybody|someone|somebody) (?:here )?(?:want to )?(?:buy|buying)\b/, "sell my cards"],
+  [/\b(?:i am|im|we are|were|she is|he is|shes|hes|(?:my|our) \S+ is) (?:(?:all|both|very|really|totally|completely|quite|pretty|brand|so) )*(?:new(?! \S*(?:cards?|packs?|binder|slabs?)\b)|beginners?)\b|\bfirst (?:time|card show|show)\b/, "beginners"],
   [/\b(?:box|boxes|collection|binders?|cards) (?:from|of|that belonged to) (?:my|our) (?:late |old )?(?:grand(?:father|mother|pa|ma|dad|parents)|granddad|father|mother|dad|mom|uncle|aunt)\b/, "grandfather box"],
 ];
 const GO = /^(?:so |and )?where (?:do|does|can|could|should|would|will) (?:the |all the )?(.+?) (?:go|start|trade|play|sit|meet|begin)(?: to (?:trade|play|start|meet|learn|buy)\b.*)?(?: here| today| at (?:the|this) show)?$/;

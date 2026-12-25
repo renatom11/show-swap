@@ -131,7 +131,7 @@ export default async function AddToCasePage({ params, searchParams }: RouteProps
               <EmptyState title="No cards match" action={<Button href={`/my-shows/${show.slug}/add`} variant="secondary">Show all my cards</Button>}>Try fewer words.</EmptyState>
             )
           ) : (
-            <AddPicker key={`${q}|${listId ?? ""}|${graded}|${byValue}|${inCase.there}`} showId={show.id} cards={cards} total={total} q={q} listId={listId} graded={graded} byValue={byValue} locations={locations} tables={tables} />
+            <AddPicker key={`${q}|${listId ?? ""}|${graded}|${byValue}|${inCase.there}`} showId={show.id} who={user.id} cards={cards} total={total} q={q} listId={listId} graded={graded} byValue={byValue} locations={locations} tables={tables} />
           )}
         </>
       )}

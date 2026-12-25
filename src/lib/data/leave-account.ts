@@ -159,5 +159,5 @@ function remove(me: number, name: string): void {
     if (what === "delete") run(`DELETE FROM ${table} WHERE ${col} = ?`, me);
   }
   run("INSERT OR REPLACE INTO accounts_off (user_id, why, note, at) VALUES (?, 'gone', '', ?)", me, nowIso());
-  run("UPDATE users SET email = ?, name = ?, bio = '', password_hash = '' WHERE id = ?", `gone-${me}-${randomBytes(8).toString("hex")}@deleted.invalid`, GONE_NAME, me);
+  run("UPDATE users SET email = ?, name = ?, bio = '', channel = '', password_hash = '' WHERE id = ?", `gone-${me}-${randomBytes(8).toString("hex")}@deleted.invalid`, GONE_NAME, me);
 }

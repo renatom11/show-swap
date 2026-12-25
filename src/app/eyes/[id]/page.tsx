@@ -62,8 +62,8 @@ function Asker({ view: v }: { view: EyesView }) {
   return (
     <div className="space-y-5">
       {headline && (
-        <div className="rounded-xl bg-sunken p-4" role="status">
-          <p className="type-title text-xl">{headline}</p>
+        <div id="eyes-now" className="rounded-xl bg-sunken p-4" role="status">
+          <h2 className="type-title text-xl">{headline}</h2>
           <p className="mt-1">{text}</p>
         </div>
       )}

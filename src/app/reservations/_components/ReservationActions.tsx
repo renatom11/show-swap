@@ -5,7 +5,7 @@ import { Notice, SubmitButton, type ButtonVariant } from "@/components/ui";
 import { openReservationThread, updateReservation, type ActionState } from "../actions";
 
 export interface ReservationOp {
-  op: "confirm" | "decline" | "cancel" | "sold" | "traded" | "other" | "available";
+  op: "confirm" | "decline" | "cancel" | "sold" | "traded" | "other" | "available" | "not_me" | "was_me";
   label: string;
   variant?: ButtonVariant;
 }

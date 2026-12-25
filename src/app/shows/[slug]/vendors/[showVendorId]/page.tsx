@@ -25,6 +25,7 @@ import { SayAloud } from "@/components/aloud";
 import { cardSearchText } from "@/lib/db/text";
 import { lookIn } from "@/lib/search/look";
 import { getCurrentUser } from "@/lib/auth";
+import { readChannel } from "@/lib/channel";
 import { VALUE_SORTS, awayFor, calledIds, caseLots, lotTags, type LotTag, canWarmUp, tasteAtBooth, getOverlap, getShowMap, getVendorCase, caseValues, sortByValue, type MarketValues, type ValueSort } from "@/lib/data";
 import { cardTitle, formatDateRange, showPhase } from "@/lib/format";
 import { cardGradeLine, cardSetLine } from "@/components/format";
@@ -188,6 +189,8 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
   const line = lineAt(user?.id ?? null, show, vendor, readAt, away !== null), inSight = line.used || line.mine !== null;
   const lineHere = (line.can || line.ended || inSight) && <LineHere who={user?.id ?? null} slug={show.slug} table={vendor.id} vendor={vendor.name} here={line} cards={(overlap?.here ?? []).flatMap((c) => (c.show_card_id ? { id: c.show_card_id, title: cardTitle(c) } : [])).slice(0, 4)} signIn={`${ROUTES.signIn}?next=${encodeURIComponent(here)}`} />;
   const guess = away ? 0 : slabsToGuess(show, vendor, readAt);
+  // Read again: what is not on the list of sites any more is not shown.
+  const channel = readChannel(vendor.channel ?? "");
   const messageHref = `/inbox/new?vendor=${vendor.user_id}&show=${show.id}`;
 
   return (
@@ -220,6 +223,7 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
                 <summary className="list-none [&::-webkit-details-marker]:hidden"><span className={cx(ABOUT, "line-clamp-3 group-open:line-clamp-none")}>{vendor.bio}</span><span className="flex min-h-11 items-center text-sm font-bold underline decoration-2 underline-offset-4 group-open:hidden">Read all of it</span></summary>
               </details>
             ))}
+            {channel && <p><a href={channel.href} target="_blank" rel="nofollow noopener noreferrer" className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4" data-channel>Also on {channel.site}</a></p>}
             <p className="mt-3 text-sm font-bold tabular-nums">
               {cardsShown(open.length, vendor.partial)}
               {pcCount > 0 && <span className="font-semibold text-pc-fg"> · {pcCount.toLocaleString("en-US")} personal collection (not for sale, ask to see)</span>}

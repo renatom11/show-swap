@@ -1,16 +1,20 @@
 "use client";
 
-import { useActionState, useLayoutEffect, useRef, useState } from "react";
+import { useActionState, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { CardRow, type CardTileData } from "@/components/CardTile";
 import type { MarketValueData } from "@/components/MarketValue";
 import { cx } from "@/components/cx";
 import { plural } from "@/components/format";
 import { Badge, Notice, Panel, Select, SubmitButton } from "@/components/ui";
 import type { FormState } from "../../../cards/_lib/options";
+import { useTyped } from "@/components/typed";
 import { addCardsAction } from "../../actions";
+import { picksIn, picksText, readPicks, without } from "./picks";
 
 export interface AddPickerProps {
   showId: number;
+  /** Whose ticks these are, on their phone. */
+  who: number;
   /** The first of them; `total` says how many there are. None is in the case yet. */
   cards: (CardTileData & { id: number; value: MarketValueData | null; /** People whose want list matches it, where there are enough of them. */ wantedBy?: number })[];
   /** Every card that matches the search and is not in the case, shown here or not. */
@@ -28,11 +32,26 @@ export interface AddPickerProps {
 
 /** For "Which table?". */
 export const tableOptions = (tables: readonly string[]) => [{ value: "", label: "Which table? Not said" }, ...tables.map((t) => ({ value: t, label: `Table ${t}` }))];
-export function AddPicker({ showId, cards, total, q, listId, graded, byValue, locations, tables }: AddPickerProps) {
+export function AddPicker({ showId, who, cards, total, q, listId, graded, byValue, locations, tables }: AddPickerProps) {
   const [state, action] = useActionState<FormState, FormData>(addCardsAction.bind(null, showId), {});
   // With `all` on, every matching card goes in except the ones in `picked`: a big collection does not fit on one page.
-  const [all, setAll] = useState(false);
-  const [picked, setPicked] = useState<Set<number>>(new Set());
+  // The ticks stay on this phone until they are saved: somebody was called away, or the phone locked.
+  const view = `${q}|${listId ?? ""}|${graded}`, [text, setText] = useTyped(`${who}:${showId}:picked`);
+  const { all, picked } = useMemo(() => picksIn(readPicks(text), view, total, cards.map((c) => c.id)), [text, view, total, cards]);
+  const setAll = (on: boolean) => setText((was) => picksText({ on: [], ...(on ? { all: { view, total, except: [] } } : { on: readPicks(was).on.filter((id) => !cards.some((c) => c.id === id)) }) }));
+  const flip = (id: number) => setText((was) => {
+    const p = readPicks(was), toggled = (some: number[]) => (some.includes(id) ? some.filter((x) => x !== id) : [...some, id]);
+    return picksText(all && p.all ? { ...p, all: { ...p.all, except: toggled(p.all.except) } } : { on: toggled(p.on) });
+  });
+  /** On their way to the server. The next page says "added" in its address: then these ticks are done with. */
+  const sent = useRef<number[] | "all" | null>(null);
+  useEffect(() => () => {
+    const gone = sent.current;
+    if (gone) setTimeout(() => { if (/[?&]added=[1-9]/.test(window.location.search)) setText((was) => picksText(without(readPicks(was), gone))); }, 300);
+  }, [setText]);
+  // Everything there is stands here: what does not was sold, taken out or put in the case another way.
+  useEffect(() => { if (!q && !listId && !graded && cards.length === total) setText((was) => { const p = readPicks(was), on = p.on.filter((id) => cards.some((c) => c.id === id)); return on.length === p.on.length ? was : picksText({ ...p, on }); }); }, [q, listId, graded, cards, total, setText]);
+  useEffect(() => { if (state.error) sent.current = null; }, [state]);
   const isOn = (id: number) => picked.has(id) !== all;
   const count = all ? total - picked.size : picked.size;
   const [location, setLocation] = useState(locations[0]?.value ?? "");
@@ -55,7 +74,7 @@ export function AddPicker({ showId, cards, total, q, listId, graded, byValue, lo
   }, [state]);
 
   return (
-    <form ref={form} action={action}>
+    <form ref={form} action={action} onSubmit={() => { sent.current = all ? "all" : [...picked]; }}>
       {listId && <input type="hidden" name="list" value={listId} />}
       {graded && <input type="hidden" name="graded" value="1" />}
       {byValue && <input type="hidden" name="sort" value="value" />}
@@ -70,7 +89,7 @@ export function AddPicker({ showId, cards, total, q, listId, graded, byValue, lo
         padded={false}
         title={
           <label className="flex min-h-11 cursor-pointer items-center gap-3 text-base">
-            <input type="checkbox" className="size-5 accent-primary" checked={count === total} onChange={() => { setAll(count !== total); setPicked(new Set()); }} />
+            <input type="checkbox" className="size-5 accent-primary" checked={count === total} onChange={() => setAll(count !== total)} />
             <span>{total === 1 ? "Select it" : `Select all ${total.toLocaleString("en-US")}`}</span>
           </label>
         }
@@ -87,7 +106,7 @@ export function AddPicker({ showId, cards, total, q, listId, graded, byValue, lo
                       <input
                         type="checkbox" data-card name={all ? undefined : "card"} value={card.id} className="size-5 accent-primary"
                         checked={isOn(card.id)}
-                        onChange={() => setPicked((prev) => { const next = new Set(prev); if (!next.delete(card.id)) next.add(card.id); return next; })}
+                        onChange={() => flip(card.id)}
                       />
                     </span>
                   }

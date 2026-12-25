@@ -139,7 +139,7 @@ export {
   type AlongEntry, type AlongNote, type AlongView, type CarriedList, type SentCard, type SentList,
 } from "./along";
 export {
-  LENT_CODE_OFF, MAX_LENT, askLent, dropLent, gotLent, lendCards, lentHere, lentNews, lentOptions, lentPage, lentThread, lentAsks, lentWaiting, notMine, offerLent, openLent, returnLent, whereLent,
+  LENT_CODE_OFF, MAX_LENT, askLent, denyLent, dropLent, gotLent, lendCards, lentHere, lentNews, lentOptions, lentPage, lentThread, lentAsks, lentWaiting, notMine, offerLent, openLent, returnLent, whereLent,
   type LentCard, type LentOffer, type LentOption, type LentPage, type NotMine,
 } from "./lent";
 export {

@@ -260,7 +260,7 @@ export function returnLent(userId: number, id: number, yes: boolean, at: Clock =
     if (r.state === "back") return;
     if (r.state !== "in") throw new ValidationError(`It was marked ${r.state}. ${owner ? "If that is a mistake, ask the vendor to put it right" : "Put that right in My case first"}`);
     if (Boolean(my) === yes) return;
-    run(`UPDATE lent_cards SET ${owner ? "owner_at" : "vendor_at"} = ? WHERE id = ?`, yes ? when : "", r.id);
+    run(`UPDATE lent_cards SET ${owner ? "owner_at" : "vendor_at"} = ?, no_at = '' WHERE id = ?`, yes ? when : "", r.id);
     if (!yes) return;
     if (their || alone(r, userId, at)) {
       const held = r.status === "reserved";
@@ -273,6 +273,17 @@ export function returnLent(userId: number, id: number, yes: boolean, at: Clock =
       kind: "lent", dedupeKey: `lent:${r.id}:${owner ? "owner" : "vendor"}:${when}`, href: lentHref(r),
       text: owner ? `${r.owner_name} says that they have ${r.title} back. Say so too, and it goes out of your case.` : `${r.vendor_name} says that they gave ${r.title} back to you. Do you have it? Say so, and it goes out of their case.`,
     });
+  });
+}
+
+/** "No, I don't": the other one says that it has changed hands, and it has not. Nothing moves; both read what each of them said, and when. */
+export function denyLent(userId: number, id: number, at: Clock = new Date()): void {
+  const r = mine(userId, id), owner = r.owner_id === userId, when = new Date(ms(at)).toISOString();
+  if (r.state !== "in" || r.no_at || (owner ? r.owner_at || !r.vendor_at : r.vendor_at || !r.owner_at)) return;
+  run("UPDATE lent_cards SET no_at = ? WHERE id = ?", when, r.id);
+  notify(owner ? r.vendor_id : r.owner_id, {
+    kind: "lent", dedupeKey: `lent:${r.id}:no:${when}`, href: lentHref(r),
+    text: owner ? `${r.owner_name} says that they do not have ${r.title} back. It stays in your case until you both say so.` : `${r.vendor_name} says that ${r.title} is still in their case. It stays there until you both say so.`,
   });
 }
 
@@ -334,7 +345,7 @@ function lineOf(r: LentFull, userId: number, at: Clock): LentLine {
   const gone = isGoneAccount(other), c = !mine && r.state === "in" && r.card_id !== null ? one<{ cert: string }>("SELECT cert_number AS cert FROM cards WHERE id = ?", r.card_id) : undefined;
   return {
     id: r.id, title: r.title, other: gone ? "" : mine ? r.vendor_name : r.owner_name, booth: isNoBooth(r.booth) ? "" : r.booth, state: r.state, status: r.status, away: entry?.location === "off_site", given: entry?.given === 1,
-    put: time(r.at), asked: time(r.asked_at), owner: time(r.owner_at), vendor: time(r.vendor_at), moved: time(r.moved_at), cert: c?.cert ?? "",
+    put: time(r.at), asked: time(r.asked_at), owner: time(r.owner_at), vendor: time(r.vendor_at), moved: time(r.moved_at), no: time(r.no_at), cert: c?.cert ?? "",
     href: r.show_card_id !== null && r.table_id !== null ? `/shows/${r.slug}/cards/${r.show_card_id}` : "", alone: alone(r, userId, at), reach: !gone && whyApart(userId, other) === null,
   };
 }
@@ -357,7 +368,7 @@ export function lentPage(userId: number, showId: number, at: Clock = new Date())
 export function lentNews(userId: number, showId: number, at: Clock = new Date()): string {
   const offers = getDb().prepare("SELECT o.id, o.v FROM lent_offers o LEFT JOIN show_vendors sv ON sv.id = o.show_vendor_id WHERE o.show_id = ? AND (o.owner_id = ? OR sv.user_id = ?) AND o.until > ? ORDER BY o.id").all(showId, userId, userId, ms(at)) as { id: number; v: number }[];
   const rows = ["owner_id", "vendor_id"].flatMap((who) => getDb().prepare(
-    `SELECT l.id, l.state, l.asked_at || l.owner_at || l.vendor_at || l.moved_at AS said, COALESCE(sc.status, '') AS status FROM lent_cards l LEFT JOIN show_cards sc ON sc.id = l.show_card_id WHERE l.${who} = ? AND l.show_id = ? ORDER BY l.id`,
+    `SELECT l.id, l.state, l.asked_at || l.owner_at || l.vendor_at || l.moved_at || l.no_at AS said, COALESCE(sc.status, '') AS status FROM lent_cards l LEFT JOIN show_cards sc ON sc.id = l.show_card_id WHERE l.${who} = ? AND l.show_id = ? ORDER BY l.id`,
   ).all(userId, showId) as { id: number; state: string; said: string; status: string }[]);
   return [...offers.map((o) => `${o.id}.${o.v}`), ...rows.map((r) => `${r.id}${r.state}${r.said}${r.status}`)].join("|");
 }

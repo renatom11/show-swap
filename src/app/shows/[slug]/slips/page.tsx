@@ -8,22 +8,26 @@ import { PrintButton } from "@/components/signs/PrintButton";
 import { QrCode } from "@/components/signs/QrCode";
 import { Button, EmptyState, Notice, PageHeader } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { MIN_ASKERS, getShowBySlug, hallOf, knockKinds } from "@/lib/data";
+import { MIN_ASKERS, getShowBySlug, hallOf, knockKinds, paperOf } from "@/lib/data";
 import { showPhase } from "@/lib/format";
 import { isLocalHost, siteOrigin } from "@/lib/origin";
+import { inviteTo, shopOn, type PaperLine } from "@/lib/paper-list";
 import { kindCards, knockLine } from "@/lib/tables/words";
 import { one } from "../../../_lib/form";
+import { HallPaper, hallPaper } from "./HallPaper";
 
 type Props = { params: Promise<{ slug: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
+export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
   const show = getShowBySlug((await params).slug);
-  return { title: show ? `Slips for tables at ${show.name}` : "Show not found" };
+  return { title: show ? `${hallPaper(one((await searchParams).what)) ? "The hall on paper" : "Slips for tables"}, ${show.name}` : "Show not found" };
 }
 
 const PER_SHEET = 6, LINES = 4;
+/** Slips with a name on one page of the site: ten sheets. */
+const BATCH = 60;
 
-/** Slips for the tables that are not on ShowSwap, to hand out. Which tables those are is for the organizer to see in the hall: no list of them exists. */
+/** Slips for the tables that are not on ShowSwap, to hand out. Which tables those are is for the organizer to see in the hall, unless they have brought their own list: then each slip can have its booth and name. */
 export default async function SlipsPage({ params, searchParams }: Props) {
   const show = getShowBySlug((await params).slug);
   if (!show) notFound();
@@ -38,13 +42,20 @@ export default async function SlipsPage({ params, searchParams }: Props) {
       </div>
     );
   }
-  const { paper: of } = signOptions(one((await searchParams).paper), ""), paper = PAPERS[of];
+  const sp = await searchParams, own = paperOf(user.id, show.id);
+  if (hallPaper(one(sp.what))) return <HallPaper show={show} p={own} what={one(sp.what)} paper={one(sp.paper)} notes={one(sp.notes) === "1"} />;
+  const { paper: of } = signOptions(one(sp.paper), ""), paper = PAPERS[of];
+  // Only the lines nobody has joined for, and of a line only the booth and the shop: never a person, and never who has paid.
+  const waiting: PaperLine[] = own.missing.filter((l) => l.booth || shopOn(l)), named = one(sp.for) === "list" && waiting.length > 0;
+  const batches = Math.ceil(waiting.length / BATCH), part = Math.min(batches, Math.max(1, Math.floor(Number(one(sp.part))) || 1)), lines = named ? waiting.slice((part - 1) * BATCH, part * BATCH) : [];
+  const href = (o: { paper?: Paper; list?: boolean; part?: number }) => { const q = new URLSearchParams({ ...((o.list ?? named) && { for: "list" }), ...((o.paper ?? of) !== "letter" && { paper: o.paper ?? of }), ...(o.part && o.part > 1 && { part: String(o.part) }) }); return `${base}/slips${q.size ? `?${q}` : ""}`; };
   const kinds = knockKinds(show).slice(0, LINES), hall = hallOf(show), url = `${origin}/my-shows/${show.slug}/quick`;
   const today = kinds.every((k) => k.today) && phase === "live";
   const counted = new Intl.DateTimeFormat("en-US", { timeZone: show.timezone, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date());
-  const slip = (
+  const slip = (to?: PaperLine) => (
     <div className="flex h-full flex-col overflow-hidden">
       <Rail>{show.name}</Rail>
+      {to && <p className="type-title mx-[2.4cqw] mt-[1cqw] line-clamp-2 shrink-0 text-[2.4cqw] leading-tight wrap-anywhere" data-slip-to>{[to.booth && `Booth ${to.booth}`, shopOn(to)].filter(Boolean).join(", ")}</p>}
       <div className="flex min-h-0 flex-1 items-center gap-[1.5cqw] px-[2.4cqw]">
         <div className="min-w-0 flex-1">
           {kinds.length ? (
@@ -58,7 +69,7 @@ export default async function SlipsPage({ params, searchParams }: Props) {
           ) : <p className="type-title text-[2.4cqw] leading-tight">{knockLine(null, "live")}</p>}
           <p className="mt-[1cqw] text-[2cqw] leading-tight font-bold">Got some? Put ten cards up in three minutes. No import.</p>
         </div>
-        <QrCode value={url} label="QR code" className="w-[15cqw] shrink-0" />
+        <QrCode value={to ? inviteTo(url, to) : url} label="QR code" className="w-[15cqw] shrink-0" />
       </div>
       <p className="shrink-0 px-[2cqw] pb-[1cqw] text-center text-[1.15cqw] leading-tight wrap-anywhere">{kinds.length > 0 && `Counted ${counted}. `}{url.replace(/^https?:\/\//, "")}</p>
     </div>
@@ -69,7 +80,7 @@ export default async function SlipsPage({ params, searchParams }: Props) {
       <PageHeader className="no-print" title="Slips for tables" subtitle="Hand them to tables that are not on ShowSwap yet. The code opens a short way in: booth number and ten cards." />
       {!origin ? <Notice tone="error">This page can’t tell what address the site is on, so the QR code would not work. Open it from the site’s normal address and try again.</Notice> : (
         <>
-          <style>{sheetCss(of)}</style>
+          <style>{`${sheetCss(of)}${named ? "@media print { main .sheet + .sheet { break-before: page; } }" : ""}`}</style>
           <div className="no-print mb-6 space-y-4">
             {isLocalHost(new URL(url).host) && <Notice>This code points to an address that only works on this computer. Print it from the site’s public address.</Notice>}
             <p>
@@ -77,13 +88,19 @@ export default async function SlipsPage({ params, searchParams }: Props) {
               {kinds.length ? "Each line is a kind of card that people asked for here in vain, and how many people." : `Once ${MIN_ASKERS} people have asked for a kind of card that no table has, it stands here with the number.`}
             </p>
             {!show.table_count && <p><Link href={`${base}/edit`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">Say how many tables the hall has</Link></p>}
-            <ChipRow label="Paper" current={of} chips={(Object.keys(PAPERS) as Paper[]).map((p) => ({ key: p, label: PAPERS[p].label, href: p === "letter" ? `${base}/slips` : `${base}/slips?paper=${p}` }))} />
+            {waiting.length > 0 && <ChipRow label="For" current={named ? "list" : "any"} chips={[{ key: "any", label: "Any table", href: href({ list: false }) }, { key: "list", label: `With booth and name (${waiting.length})`, href: href({ list: true }) }]} />}
+            {named && batches > 1 && <ChipRow label="Tables" current={String(part)} chips={Array.from({ length: batches }, (_, i) => ({ key: String(i + 1), label: `${i * BATCH + 1} to ${Math.min(waiting.length, (i + 1) * BATCH)}`, href: href({ part: i + 1 }) }))} />}
+            <ChipRow label="Paper" current={of} chips={(Object.keys(PAPERS) as Paper[]).map((p) => ({ key: p, label: PAPERS[p].label, href: href({ paper: p, part }) }))} />
             <PrintButton>Print the slips</PrintButton>
             <p className="text-sm text-muted">{PER_SHEET} to a sheet, to cut along the lines. Keep the scale at 100%.</p>
           </div>
-          <div className="sheet mx-auto grid w-full max-w-2xl grid-cols-2 grid-rows-3 overflow-hidden border border-line-strong bg-white text-black shadow-case [container-type:inline-size]" style={{ aspectRatio: `${paper.width} / ${paper.height}` }}>
-            {Array.from({ length: PER_SHEET }, (_, i) => <div key={i} aria-hidden={i > 0} className="min-h-0 min-w-0 border-r border-b border-dashed border-[#888]">{slip}</div>)}
+          {Array.from({ length: named ? Math.ceil(lines.length / PER_SHEET) : 1 }, (_, sheet) => (
+          <div key={sheet} className="sheet mx-auto mb-6 grid w-full max-w-2xl grid-cols-2 grid-rows-3 overflow-hidden border border-line-strong bg-white text-black shadow-case [container-type:inline-size]" style={{ aspectRatio: `${paper.width} / ${paper.height}` }}>
+            {named
+              ? lines.slice(sheet * PER_SHEET, (sheet + 1) * PER_SHEET).map((l, i) => <div key={i} className="min-h-0 min-w-0 border-r border-b border-dashed border-[#888]">{slip(l)}</div>)
+              : Array.from({ length: PER_SHEET }, (_, i) => <div key={i} aria-hidden={i > 0} className="min-h-0 min-w-0 border-r border-b border-dashed border-[#888]">{slip()}</div>)}
           </div>
+          ))}
         </>
       )}
     </div>

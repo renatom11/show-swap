@@ -100,7 +100,7 @@ function find(userId: number, kind: ReportKind, id: number): Target {
     if (!v || !show) throw gone();
     return {
       about: v.user_id, show,
-      shown: { title: v.name, where: `Case and profile at ${show.name}`, text: [v.blurb, v.bio, ...boxLines(v.user_id)].filter(Boolean).join("\n"), href: `/shows/${show.slug}/vendors/${v.id}` },
+      shown: { title: v.name, where: `Case and profile at ${show.name}`, text: [v.blurb, v.bio, v.channel, ...boxLines(v.user_id)].filter(Boolean).join("\n"), href: `/shows/${show.slug}/vendors/${v.id}` },
     };
   }
   if (kind === "show") {
@@ -256,13 +256,13 @@ export function takeDown(kind: ReportKind, id: number, about: number, shown: Sho
     keep({ story: s.story });
     db.prepare("UPDATE card_stories SET story = '', updated_at = ? WHERE card_id = ?").run(now, id);
   } else if (kind === "vendor") {
-    const v = row<{ bio: string; removed_at: string }>("SELECT u.bio, sv.removed_at FROM show_vendors sv JOIN users u ON u.id = sv.user_id WHERE sv.id = ?", id);
+    const v = row<{ bio: string; channel: string; removed_at: string }>("SELECT u.bio, u.channel, sv.removed_at FROM show_vendors sv JOIN users u ON u.id = sv.user_id WHERE sv.id = ?", id);
     if (!v) return false;
     // Off the show already, by its organizer: that stays so when this is taken back.
-    keep({ bio: v.bio, boxes: boxesOf(about), off: offByOrganizer(v.removed_at) ? v.removed_at : "" });
+    keep({ bio: v.bio, channel: v.channel, boxes: boxesOf(about), off: offByOrganizer(v.removed_at) ? v.removed_at : "" });
     db.prepare("DELETE FROM dig_boxes WHERE user_id = ?").run(about);
     hideTable(id, now);
-    db.prepare("UPDATE users SET bio = '' WHERE id = ?").run(about);
+    db.prepare("UPDATE users SET bio = '', channel = '' WHERE id = ?").run(about);
   } else if (kind === "day") {
     if (!db.prepare("UPDATE day_shares SET removed_at = ? WHERE id = ?").run(now, id).changes) return false;
     keep({});
@@ -311,7 +311,7 @@ export function putBack(kind: ReportKind, id: number, about: number, shown: Show
   const db = getDb();
   const down = row<{ original: string }>("SELECT original FROM taken_down WHERE kind = ? AND target_id = ?", kind, id);
   db.prepare("DELETE FROM taken_down WHERE kind = ? AND target_id = ?").run(kind, id);
-  const o = JSON.parse(down?.original ?? "{}") as { ended?: string; body?: string; trade?: number; note?: string; url?: string; cards?: number[]; story?: string; bio?: string; boxes?: string; off?: string };
+  const o = JSON.parse(down?.original ?? "{}") as { ended?: string; body?: string; trade?: number; note?: string; url?: string; cards?: number[]; story?: string; bio?: string; channel?: string; boxes?: string; off?: string };
   let back = down !== undefined;
   if (kind === "eyes_answer") db.prepare("UPDATE eyes_answers SET hidden_by = NULL WHERE id = ?").run(id);
   if (kind === "eyes_question") {
@@ -337,6 +337,7 @@ export function putBack(kind: ReportKind, id: number, about: number, shown: Show
     const show = row<{ removed_at: string }>("SELECT s.removed_at FROM shows s JOIN show_vendors sv ON sv.show_id = s.id WHERE sv.id = ?", id);
     db.prepare("UPDATE show_vendors SET removed_at = ? WHERE id = ?").run(o.off || (show?.removed_at ? "show" : ""), id);
     db.prepare("UPDATE users SET bio = ? WHERE id = ? AND bio = ''").run(o.bio!, about);
+    if (o.channel) db.prepare("UPDATE users SET channel = ? WHERE id = ? AND channel = ''").run(o.channel, about);
     if (o.boxes) db.prepare("INSERT INTO dig_boxes (user_id, boxes, updated_at) VALUES (?, ?, ?) ON CONFLICT (user_id) DO NOTHING").run(about, o.boxes, nowIso());
   }
   if (down && kind === "case_photo") back = hideCasePhoto(id, "");

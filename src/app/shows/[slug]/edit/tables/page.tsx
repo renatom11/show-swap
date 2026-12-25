@@ -56,6 +56,7 @@ export default async function TablesPage({ params, searchParams }: Props) {
       <PageHeader title="Your tables" subtitle="Put a wrong booth number right, or say that nobody came. The vendor is told what you changed, and can put it back." />
 
       <PaperList show={show} live={live} />
+      <p className="mb-4"><Link href={`${base}/slips?what=hall`} className={LINK}>Print the plan, and who is where</Link></p>
       {desk.tables.length === 0 ? <EmptyState title="No vendor has signed up yet" action={show.called_off ? <Button href={base}>Back to the show</Button> : <Button href={`${base}#invite`}>Invite vendors</Button>}>{show.called_off ? "This show is called off, so nobody can join it now." : "Their tables show here once they do."}</EmptyState> : (
         <Panel title={plural(desk.tables.length, "table")}>
           <ul className="divide-y divide-line">{tables.map((t) => <Table key={t.id} t={t} base={base} live={live} open={t.id === open} />)}</ul>

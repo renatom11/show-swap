@@ -3,8 +3,9 @@ import { ActionForm } from "@/app/cards/_components/ActionForm";
 import { BlockPerson } from "@/components/Report";
 import { ROUTES } from "@/components/routes";
 import { Button, buttonClass, Input, PageHeader, Panel, SubmitButton } from "@/components/ui";
+import { CHANNEL_SITES } from "@/lib/channel";
 import { MIN_PASSWORD_LENGTH, atDesk, requireUser, sessionToken } from "@/lib/auth";
-import { countWaiting, hasSpareKey, otherDevices, invitesOff, isDemoAccount, isOwner, listBlocked, listMyShows, pauseOf, showsLeftBehind } from "@/lib/data";
+import { channelOf, countWaiting, hasSpareKey, otherDevices, invitesOff, isDemoAccount, isOwner, listBlocked, listMyShows, pauseOf, showsLeftBehind } from "@/lib/data";
 import { setInvitesAction } from "../my-shows/invite-actions";
 import { SignOut } from "@/components/told/Forget";
 import { deleteAccountAction, signOutAction } from "./actions";
@@ -46,7 +47,7 @@ export default async function AccountPage() {
           </Panel>
         )}
         <Panel title="Profile">
-          <ProfileForm name={user.name} bio={user.bio} />
+          <ProfileForm name={user.name} bio={user.bio} channel={channelOf(user.id)} sites={CHANNEL_SITES} />
         </Panel>
         <Panel title="Your stuff">
           <div className="flex flex-wrap gap-3">
