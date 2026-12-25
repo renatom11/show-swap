@@ -4,8 +4,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import {
-  assertBoothFree, setKidsLine, setPartial, LOCATIONS, SHOW_CARD_STATUSES, ValidationError, bulkUpdateCase, getList, getRegistration, getShow,
-  leaveShow, listMyCardIds, offerSpareKey, registerForShow, removeManyFromCase, setLocation, setStatus, updateRegistration,
+  assertBoothFree, setKidsLine, setPartial, LOCATIONS, SHOW_CARD_STATUSES, ValidationError, bulkUpdateCase, completeReservation, countMyCards, getList, getRegistration, getShow,
+  lastCase, leaveShow, listMyCardIds, offerSpareKey, registerForShow, removeManyFromCase, setLocation, setStatus, updateRegistration,
 } from "@/lib/data";
 import { plural } from "@/components/format";
 import { addUnlessMissing, noticeParam } from "../_lib/missing";
@@ -82,16 +82,44 @@ export async function addCardsAction(showId: number, _prev: FormState, form: For
     // "Select all" covers cards that were not on the page: the same search again, without the ones that were unticked.
     const except = new Set(toIds(form.getAll("except")));
     const ids = form.get("all") && show
-      ? listMyCardIds(user.id, { q: str(form.get("q"), 200), listId: toId(form.get("list")), notAtShow: show.id }).filter((id) => !except.has(id))
+      ? listMyCardIds(user.id, { q: str(form.get("q"), 200), listId: toId(form.get("list")), graded: form.get("graded") === "1", notAtShow: show.id }).filter((id) => !except.has(id))
       : toIds(form.getAll("card"));
     if (!show) throw new ValidationError("That show is no longer listed");
     if (!location) throw new ValidationError("Pick where the cards will be");
     if (!ids.length) throw new ValidationError("Tick at least one card to add");
     const r = addUnlessMissing(user.id, show.id, ids, location);
     refreshPricesLater(ids);
-    target = `/my-shows/${show.slug}?added=${r.added}&skipped=${r.alreadyInCase}&sold=${r.skippedSold}${noticeParam(r)}`;
+    // Back to picking, with the same choice of cards, while there is something left to pick. A notice about a slab is read on the case page.
+    const keep = new URLSearchParams([["list", str(form.get("list"), 12)], ["graded", form.get("graded") === "1" ? "1" : ""], ["sort", form.get("sort") === "value" ? "value" : ""]].filter(([, v]) => v));
+    const more = r.added > 0 && !r.notices.length && countMyCards(user.id, { notAtShow: show.id }) > 0;
+    target = `/my-shows/${show.slug}${more ? "/add" : ""}?added=${r.added}&skipped=${r.alreadyInCase}&sold=${r.skippedSold}${noticeParam(r)}${more && keep.size ? `&${keep}` : ""}`;
   } catch (e) {
     return { error: failure(e).message, values: typedValues(form) };
+  }
+  refresh();
+  redirect(target);
+}
+
+/** "Bring over my last case": what it holds is read here again, not taken from the page. */
+export async function lastCaseAction(showId: number): Promise<FormState> {
+  const user = await getCurrentUser();
+  if (!user) return { error: SIGNED_OUT.message };
+  let target: string;
+  try {
+    const show = getShow(toId(showId) ?? 0), last = show && lastCase(user.id, show.id);
+    if (!show) throw new ValidationError("That show is no longer listed");
+    if (!last) throw new ValidationError("Everything from your last case is here already");
+    const sum = { added: 0, skipped: 0, sold: 0, notices: [] as number[] };
+    for (const location of LOCATIONS) {
+      const ids = last.cards.filter((c) => c.location === location).map((c) => c.card_id);
+      if (!ids.length) continue;
+      const r = addUnlessMissing(user.id, show.id, ids, location);
+      sum.added += r.added; sum.skipped += r.alreadyInCase; sum.sold += r.skippedSold; sum.notices.push(...r.notices);
+    }
+    refreshPricesLater(last.cards.map((c) => c.card_id));
+    target = `/my-shows/${show.slug}?added=${sum.added}&skipped=${sum.skipped}&sold=${sum.sold}${noticeParam(sum)}`;
+  } catch (e) {
+    return { error: failure(e).message };
   }
   refresh();
   redirect(target);
@@ -129,24 +157,31 @@ function unseenHolds(userId: number, ids: number[], status: ShowCardStatus | und
   return { ok: false, message: "Someone asked for a card here since this page loaded, so nothing was changed. Check the request on the card, then tap again." };
 }
 
-/** One tap on a card's location or status switch. `sure`: the vendor confirmed what happens to open reservations. */
-export async function setCardAction(showCardId: number, patch: { location?: string; status?: string }, sure = false): Promise<ActionResult> {
+/**
+ * One tap on a card's location or status switch. `sure`: the vendor confirmed what happens to open reservations. Several copies: `saw` is how
+ * many the phone showed, `hold` the hold whose copy goes, and `went` in the answer the row of the copy that went, for Undo.
+ */
+export async function setCardAction(showCardId: number, patch: { location?: string; status?: string }, sure = false, copies?: { saw: number; hold?: number }): Promise<ActionResult & { went?: number }> {
   const user = await getCurrentUser();
   if (!user) return SIGNED_OUT;
+  let went: number | undefined;
   try {
-    const id = toId(showCardId) ?? 0;
+    const id = toId(showCardId) ?? 0, hold = toId(copies?.hold), saw = toId(copies?.saw);
     const location = oneOf(patch?.location, LOCATIONS);
     const status = oneOf(patch?.status, SHOW_CARD_STATUSES);
     if (!location && !status) throw new ValidationError("Nothing to change");
     const stop = unseenHolds(user.id, [id], status, sure === true);
     if (stop) return stop;
     if (location) setLocation(user.id, id, location);
-    if (status) setStatus(user.id, id, status);
+    if (hold && (status === "sold" || status === "traded")) went = completeReservation(user.id, hold, status).show_card_id;
+    else if (status) went = setStatus(user.id, id, status, undefined, false, saw).id;
   } catch (e) {
+    // Another phone was first: this one shows how it is now.
+    if (copies) refresh();
     return failure(e);
   }
   refresh();
-  return { ok: true, message: "Saved" };
+  return { ok: true, message: "Saved", went };
 }
 
 export async function bulkCaseAction(showCardIds: number[], patch: { location?: string; status?: string }, sure = false): Promise<ActionResult> {

@@ -14,6 +14,7 @@ import { rollDemoShows } from "@/lib/demo/seed";
 import { installDurableDb, pieces, type DurableStorage } from "./durable";
 import { checkDurableLimits } from "./limits";
 import { SCHEMA } from "./schema";
+import { AFTER_MIGRATIONS } from "./setup";
 
 const g = globalThis as unknown as { __showswapDb?: unknown };
 const parts = new Set(pieces(SCHEMA));
@@ -58,7 +59,7 @@ describe("data layer on Durable Object storage", () => {
     expect(list.join("")).toBe(SCHEMA);
     expect(list.length).toBeGreaterThan(1);
     for (const p of list) expect(Buffer.byteLength(p)).toBeLessThan(80_000);
-    whole.exec(SCHEMA);
+    whole.exec(SCHEMA + AFTER_MIGRATIONS);
     const all = (db: Database.Database) => db.prepare("SELECT type, name, sql FROM sqlite_master WHERE name NOT LIKE '%stat%' ORDER BY type, name").all();
     expect(all(raw)).toEqual(all(whole));
     whole.close();

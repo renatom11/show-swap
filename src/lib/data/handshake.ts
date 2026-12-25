@@ -462,8 +462,9 @@ function shownCard(userId: number, tableId: number, showCardId: number, at: Cloc
   assertLoose([showCardId], table.vendor_id === userId);
   return { table, entry };
 }
-const heldByOther = (showCardId: number, visitorId: number) =>
-  getDb().prepare("SELECT 1 FROM reservations WHERE show_card_id = ? AND requester_id <> ? AND status = 'confirmed'").get(showCardId, visitorId) !== undefined;
+/** Every copy there is of it. */
+const heldByOther = (showCardId: number, visitorId: number, copies: number) =>
+  (getDb().prepare("SELECT COUNT(*) AS n FROM reservations WHERE show_card_id = ? AND requester_id <> ? AND status = 'confirmed'").get(showCardId, visitorId) as { n: number }).n >= Math.max(1, copies);
 
 /** Hold a card on the list. The visitor asks, as on the card's page; the vendor, who has them in front of them, just does it. */
 export function holdAtTable(userId: number, tableId: number, showCardId: number, at: Clock = new Date()): void {
@@ -477,7 +478,7 @@ export function holdAtTable(userId: number, tableId: number, showCardId: number,
       return;
     }
     if (open?.status === "confirmed") return;
-    if (heldByOther(showCardId, table.visitor_id)) throw new ValidationError(`You are holding ${entry.name} for someone else. Release it in your case first`);
+    if (heldByOther(showCardId, table.visitor_id, entry.lent ? 1 : entry.quantity)) throw new ValidationError(`You are holding ${entry.name} for someone else. Release it in your case first`);
     confirmReservation(userId, (open ?? requestReservation(table.visitor_id, showCardId, "Held at the table.")).id);
   });
 }
@@ -486,6 +487,8 @@ export function holdAtTable(userId: number, tableId: number, showCardId: number,
 export function sellAtTable(userId: number, tableId: number, showCardId: number, at: Clock = new Date()): void {
   assertActive(userId);
   tx(() => {
+    // One of several was sold from this list already, and the list names that copy now (./copies.ts).
+    if (getDb().prepare("SELECT 1 FROM handshake_cards h JOIN cards c ON c.id = h.card_id JOIN show_cards sc ON sc.card_id = c.copy_of WHERE h.handshake_id = ? AND h.outcome = 'sold' AND sc.id = ?").get(tableId, showCardId)) return;
     const { table, entry } = shownCard(userId, tableId, showCardId, at);
     if (table.vendor_id !== userId) throw new NotAllowedError("Only the vendor can mark a card as sold");
     const db = getDb();
@@ -494,12 +497,13 @@ export function sellAtTable(userId: number, tableId: number, showCardId: number,
       if (outcome === "sold") return;
       throw new ValidationError(`${entry.name} has already been ${entry.status}`);
     }
-    if (heldByOther(showCardId, table.visitor_id)) throw new ValidationError(`You are holding ${entry.name} for someone else. Release it in your case first`);
+    if (heldByOther(showCardId, table.visitor_id, entry.lent ? 1 : entry.quantity)) throw new ValidationError(`You are holding ${entry.name} for someone else. Release it in your case first`);
     const open = getMyOpenReservation(table.visitor_id, showCardId);
+    let went: number;
     if (open) {
       if (open.status === "pending") confirmReservation(userId, open.id);
-      completeReservation(userId, open.id, "sold");
-    } else applyShowCardStatus(showCardId, "sold", { confirmedTo: "declined" });
-    db.prepare("UPDATE handshake_cards SET outcome = 'sold' WHERE handshake_id = ? AND show_card_id = ?").run(tableId, showCardId);
+      went = completeReservation(userId, open.id, "sold").show_card_id;
+    } else went = applyShowCardStatus(showCardId, "sold", { confirmedTo: "declined" });
+    db.prepare("UPDATE handshake_cards SET outcome = 'sold', show_card_id = ?, card_id = (SELECT card_id FROM show_cards WHERE id = ?) WHERE handshake_id = ? AND show_card_id = ?").run(went, went, tableId, showCardId);
   });
 }

@@ -10,6 +10,8 @@ describe("a helper's taps without signal", () => {
     expect(key({ act: "floor" })).toBe(key({ act: "behind" }));
     expect(key({ act: "away", ref: 0 })).toBe(key({ act: "here", ref: 0 }));
     expect(new Set([key({}), key({ help: 8 }), key({ ref: 3 }), key({ act: "floor" }), key({ act: "ask", say: "trade" }), key({ act: "ask", say: "out" }), key({ act: "hold" })]).size).toBe(7);
+    // Of several copies every sale counts, and the next tap does not replace the one before.
+    expect(new Set([key({ say: "5" }), key({ say: "4 held" }), key({ say: "3", act: "traded" }), key({})]).size).toBe(4);
   });
   it("wait for a show day, a question for ten minutes", () => {
     const now = 100 * 3_600_000, at = now - 11 * 60_000;

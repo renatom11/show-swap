@@ -1,0 +1,165 @@
+// Several copies of one card: a line in My cards that says "5 copies", and one of them is sold.
+//
+// The copy that goes gets a row of its own, a card and its entry in the case, marked sold or traded. The line it came from stays exactly as
+// it was, on show and with everybody's requests on it, and counts one fewer. That is the whole design. A sold copy is an ordinary sold card
+// from then on: the case, the day's recap, a trade, a lot, and handing it to its buyer with its passport need no rule for "one of several".
+//  - cards.copy_of names the line it came from. Its quantity is 0, so it is in no list of what somebody has (HANDED in ./handed.ts), and
+//    the public lists of a show leave it out (./sheets.ts): visitors see the line that is still there.
+//  - Putting it back on sale takes the row away again and the line counts one more, with what was written about the sale moved back to it.
+//    Was the last copy sold since, the one that comes back is a line of its own.
+//  - A hold is for one copy. The line is only "on hold" for others when every copy left is held.
+//  - The last copy, and every card there is only one of, is not touched by any of this: that is applyShowCardStatus in ./util.ts, as before.
+//  - A copy in somebody else's case (./lent.ts) is one card there, and is not split either.
+//  - An import does not know what was sold here. Its file goes on counting the copy until it says fewer: countedOut.
+import { getDb } from "@/lib/db";
+import type { ShowCardStatus } from "@/lib/types";
+import { ValidationError } from "./errors";
+import { isHandedOver, isSoldCopy, type LeftOut } from "./handed";
+import { anyRinger, ringHold } from "./ring";
+import { indexCard, nowIso } from "./util";
+
+/** What the last hold on a copy that is not there any more becomes. */
+type Ended = "completed" | "declined";
+
+/** Tables where a sale is written down by its entry. A trade, a loop and a handover name the card as well. */
+const ABOUT = ["trade_cards", "loop_legs", "handovers", "handshake_cards", "lot_cards", "threads"];
+const WITH_CARD = ["trade_cards", "loop_legs", "handovers", "handshake_cards"];
+
+/** One of several goes. `hold`: the buyer's, which goes with it. Returns the entry of the copy that went. Run it inside a transaction. */
+export function sellCopy(entryId: number, card: { id: number; quantity: number }, status: "sold" | "traded", { hold, ended }: { hold?: number; ended: Ended }): number {
+  const db = getDb(), now = nowIso();
+  const copy = Number(db.prepare(
+    // No cert number: nobody said which of the slabs it was.
+    `INSERT INTO cards (owner_id, name, category, set_name, card_number, year, variant, condition, grader, grade, quantity, market_cents, image_url, notes, intent, copy_of, created_at, updated_at)
+     SELECT owner_id, name, category, set_name, card_number, year, variant, condition, grader, grade, 0, CASE WHEN copy_of IS NOT NULL OR source NOT IN ('manual','generic') THEN market_cents END, image_url, notes, intent, id, created_at, ? FROM cards WHERE id = ?`).run(now, card.id).lastInsertRowid);
+  indexCard(copy);
+  // The day's recap says what it was worth.
+  db.prepare("INSERT INTO card_prices (card_id, source, cents, basis, url, fetched_at) SELECT ?, source, cents, basis, url, fetched_at FROM card_prices WHERE card_id = ?").run(copy, card.id);
+  db.prepare("INSERT INTO card_price_checks (card_id, source, outcome, lookup_key, checked_at) SELECT ?, source, outcome, lookup_key, checked_at FROM card_price_checks WHERE card_id = ?").run(copy, card.id);
+  db.prepare("UPDATE cards SET quantity = quantity - 1 WHERE id = ?").run(card.id);
+  const gone = Number(db.prepare(
+    `INSERT INTO show_cards (show_vendor_id, card_id, location, status, updated_at, added_at, moved_at) SELECT show_vendor_id, ?, location, ?, ?, added_at, moved_at FROM show_cards WHERE id = ?`,
+  ).run(copy, status, now, entryId).lastInsertRowid);
+  if (hold) {
+    db.prepare("UPDATE reservations SET show_card_id = ? WHERE id = ?").run(gone, hold);
+    for (const t of ["trade_cards", "loop_legs"]) db.prepare(`UPDATE ${t} SET show_card_id = ?, card_id = ? WHERE reservation_id = ?`).run(gone, copy, hold);
+  }
+  // Whoever has the case open on another phone sees that something happened to the line.
+  db.prepare("UPDATE show_cards SET updated_at = ? WHERE id = ?").run(now, entryId);
+  holdsFor(card.id, card.quantity, card.quantity - 1, entryId, ended);
+  return gone;
+}
+
+/** A line of a trade or a lot is about the copy that went in it, not about those that are left. `entryId`: what applyShowCardStatus returned. */
+export function wentAs(table: "trade_cards" | "lot_cards", row: number, entryId: number): void {
+  const db = getDb();
+  if (!db.prepare(`UPDATE ${table} SET show_card_id = ? WHERE id = ? AND show_card_id <> ?`).run(entryId, row, entryId).changes) return;
+  if (table === "trade_cards") db.prepare("UPDATE trade_cards SET card_id = (SELECT card_id FROM show_cards WHERE id = ?) WHERE id = ?").run(entryId, row);
+}
+
+/** The vendor marked one of several and showed its code before the trade was marked done, and they have it: that one is the trade's. */
+export function tookOne(cardId: number, toId: number, since: string, line: { id: number; show_card_id: number | null; reservation_id: number | null }): boolean {
+  const db = getDb();
+  const h = db.prepare("SELECT h.show_card_id AS id FROM cards c JOIN handovers h ON h.card_id = c.id WHERE c.copy_of = ? AND h.to_id = ? AND h.status = 'done' AND h.deal = '' AND h.done_at >= ? AND h.show_card_id IS NOT NULL ORDER BY h.id LIMIT 1").get(cardId, toId, since) as { id: number } | undefined;
+  if (!h) return false;
+  if (line.reservation_id !== null) {
+    db.prepare("UPDATE reservations SET status = 'completed', outcome = 'traded', show_card_id = ?, updated_at = ? WHERE id = ?").run(h.id, nowIso(), line.reservation_id);
+    const { quantity } = db.prepare("SELECT quantity FROM cards WHERE id = ?").get(cardId) as { quantity: number };
+    holdsFor(cardId, quantity, quantity, line.show_card_id ?? 0);
+  }
+  wentAs("trade_cards", line.id, h.id);
+  return true;
+}
+
+/**
+ * A sold copy was not sold after all: its line counts one more, and its own row goes. Returns the entry it is in now.
+ * Null: the line it came from is gone from the table itself, so this one is a line of its own from now on, and the caller goes on as with a single card.
+ */
+export function copyBack(entryId: number | null, copyId: number, from: number): number | null {
+  const db = getDb(), now = nowIso();
+  const line = db.prepare("SELECT quantity, (SELECT COUNT(*) FROM show_cards WHERE card_id = cards.id AND status IN ('sold','traded')) AS gone FROM cards WHERE id = ?").get(from) as { quantity: number; gone: number };
+  if (isHandedOver(from) || (line.quantity <= 1 && line.gone)) {
+    db.prepare("UPDATE cards SET quantity = 1, updated_at = ? WHERE id = ?").run(now, copyId);
+    // One card more in the case, although no row came: what counts them ("show_cards+", src/lib/db/kept.ts) looks for this.
+    db.prepare("UPDATE show_cards SET card_id = card_id WHERE card_id = ?").run(copyId);
+    return null;
+  }
+  db.prepare("UPDATE cards SET quantity = quantity + 1, mine_at = ? WHERE id = ?").run(now, from);
+  let to: number | null = null;
+  if (entryId !== null) {
+    // Somebody took the line out of the case meanwhile: it is on show again.
+    db.prepare(
+      `INSERT OR IGNORE INTO show_cards (show_vendor_id, card_id, location, updated_at, added_at, moved_at) SELECT show_vendor_id, ?, location, ?, added_at, moved_at FROM show_cards WHERE id = ?`,
+    ).run(from, now, entryId);
+    to = (db.prepare("SELECT o.id AS id FROM show_cards o JOIN show_cards e ON e.show_vendor_id = o.show_vendor_id WHERE e.id = ? AND o.card_id = ?").get(entryId, from) as { id: number }).id;
+    db.prepare("UPDATE show_cards SET updated_at = ? WHERE id = ?").run(now, to);
+    db.prepare("UPDATE reservations SET show_card_id = ?, outcome = CASE WHEN outcome IN ('sold','traded') THEN 'available' ELSE outcome END WHERE show_card_id = ?").run(to, entryId);
+    for (const t of ABOUT) db.prepare(`UPDATE OR IGNORE ${t} SET show_card_id = ? WHERE show_card_id = ?`).run(to, entryId);
+  }
+  for (const t of WITH_CARD) db.prepare(`UPDATE OR IGNORE ${t} SET card_id = ? WHERE card_id = ?`).run(from, copyId);
+  db.prepare("DELETE FROM cards WHERE id = ?").run(copyId);
+  holdsFor(from, line.quantity, line.quantity + 1);
+  return to;
+}
+
+/**
+ * There are more or fewer copies than there were: is every one of them held? Of a line that somebody put on hold by hand that stays so,
+ * except in the case where a copy was just sold (`sold`). With `ended`, holds on more copies than there are end, the newest first.
+ */
+export function holdsFor(cardId: number, before: number, after: number, sold = 0, ended?: Ended): void {
+  if (after < 1) return;
+  const db = getDb(), now = nowIso();
+  const lines = db.prepare(
+    `SELECT sc.id AS id, sc.status AS status, (SELECT COUNT(*) FROM reservations r WHERE r.show_card_id = sc.id AND r.status = 'confirmed') AS held
+     FROM show_cards sc WHERE sc.card_id = ? AND sc.lent = 0 AND sc.status IN ('available','reserved')`).all(cardId) as { id: number; status: ShowCardStatus; held: number }[];
+  for (const l of lines) {
+    if (ended && l.held > after) {
+      const over = db.prepare("SELECT id, requester_id FROM reservations WHERE show_card_id = ? AND status = 'confirmed' ORDER BY updated_at DESC, id DESC LIMIT ?").all(l.id, l.held - after) as { id: number; requester_id: number }[];
+      for (const r of over) {
+        // Whoever had it on hold is probably the buyer, unless somebody said who was.
+        if (ended === "declined" && anyRinger()) ringHold(r.requester_id, r.id, true);
+        db.prepare("UPDATE reservations SET status = ?, updated_at = ? WHERE id = ?").run(ended, now, r.id);
+      }
+    }
+    const as = l.held >= after ? "reserved" : l.id === sold || (l.held > 0 && l.held >= before) ? "available" : l.status;
+    if (as !== l.status) db.prepare("UPDATE show_cards SET status = ?, updated_at = ? WHERE id = ?").run(as, now, l.id);
+  }
+}
+
+/** Of the lines of a case, the copies that went from it: how many, and the entry of the last. */
+export function copiesGone(entries: readonly { copy_of?: number | null; quantity: number; show_card_id: number }[]): Map<number, { n: number; last: number }> {
+  const out = new Map<number, { n: number; last: number }>();
+  for (const e of entries) if (isSoldCopy(e)) out.set(e.copy_of!, { n: (out.get(e.copy_of!)?.n ?? 0) + 1, last: Math.max(e.show_card_id, out.get(e.copy_of!)?.last ?? 0) });
+  return out;
+}
+/** The last copy that went from this card in this case. */
+export const lastCopy = (showVendorId: number, cardId: number): number | undefined =>
+  (getDb().prepare("SELECT sc.id AS id FROM cards c JOIN show_cards sc ON sc.card_id = c.id WHERE c.copy_of = ? AND c.quantity < 1 AND sc.show_vendor_id = ? AND sc.status IN ('sold','traded') ORDER BY sc.id DESC LIMIT 1").get(cardId, showVendorId) as { id: number } | undefined)?.id;
+
+/** The tap was made on a phone that still showed another number of copies, so it may be about a copy that is marked already. */
+export function assertStill(cardId: number, saw: number): void {
+  const c = getDb().prepare("SELECT name, quantity FROM cards WHERE id = ?").get(cardId) as { name: string; quantity: number };
+  if (c.quantity !== saw) throw new ValidationError(`The copies of ${c.name} were changed on another phone just now: there ${c.quantity === 1 ? "is 1" : `are ${c.quantity}`} left. If this is one more, tap again`);
+}
+
+/** These lines are about to be deleted, and their sold copies with them. One that came back and is a line of its own is not. */
+export function standAlone(cardIds: readonly number[]): void {
+  getDb().prepare("UPDATE cards SET copy_of = NULL WHERE copy_of IN (SELECT value FROM json_each(?)) AND quantity > 0").run(JSON.stringify(cardIds));
+}
+
+/** Copies sold here that the file of their other app still counts, by line. */
+export function soldCopies(userId: number): Map<number, number> {
+  const rows = getDb().prepare("SELECT copy_of AS id, COUNT(*) AS n FROM cards WHERE copy_of IN (SELECT id FROM cards WHERE owner_id = ?) AND copy_filed = 0 GROUP BY copy_of").all(userId) as { id: number; n: number }[];
+  return new Map(rows.map((r) => [r.id, r.n]));
+}
+/** The last of a line's copies that is in its buyer's cards, for what an import tells about it. */
+export const copyHanded = (cardId: number): LeftOut | undefined =>
+  getDb().prepare("SELECT h.id AS handover_id, h.title AS title, h.show_name AS show_name, h.done_at AS done_at, COUNT(*) OVER () AS copies FROM cards c JOIN handovers h ON h.card_id = c.id WHERE c.copy_of = ? AND c.copy_filed = 0 AND h.status = 'done' ORDER BY h.id DESC LIMIT 1").get(cardId) as LeftOut | undefined;
+/** How many copies a line has by a file that says `inFile`, when `have` are left here and `sold` went. A file that says no more than are left has caught up. */
+export function countedOut(cardId: number, have: number, sold: number, inFile: number): number {
+  if (inFile <= have) {
+    getDb().prepare("UPDATE cards SET copy_filed = 1 WHERE copy_of = ?").run(cardId);
+    return inFile;
+  }
+  return Math.max(have, inFile - sold);
+}

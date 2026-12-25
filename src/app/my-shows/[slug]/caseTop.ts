@@ -144,6 +144,10 @@ export function caseTop(userId: number, show: Show, reg: { id: number; booth: st
     if (thanks) now.push({ key: "thanks", href: `${base}/stamp`, text: thanks, quiet: true });
   }
 
+  // Three are in sight (../_components/CaseTop.tsx). A hold somebody waits for is never under "more", however many stand before it.
+  const hold = now.findIndex((n) => n.key === "holds");
+  if (hold > 2) now.splice(2, 0, ...now.splice(hold, 1));
+
   // ---- Tools: places to go, most used first. The four of the moment are in sight, the rest is one tap away ----
   const tools: Tool[] = [];
   if (phase !== "past") tools.push({ group: "table", title: "Customers", note: at.length ? `${plural(at.length, "person", "people")} now` : "Who shows you their list right now", href: `${base}/table`, icon: TableIcon });

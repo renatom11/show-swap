@@ -80,11 +80,11 @@ export class Outbox {
     };
   };
 
-  tick = (cardIds: readonly number[], what: PackDo | ((cardId: number) => PackDo)) => {
+  tick = (cardIds: readonly number[], what: PackDo | ((cardId: number) => PackDo), /** Of a row with several copies. */ copies?: { n?: number; held?: boolean }) => {
     let queue = this.state.queue;
     for (const cardId of cardIds) {
       const clock = Math.max(Date.now(), ...queue.map((t) => t.clock + 1), ...this.state.saved.map((t) => t.clock + 1));
-      queue = enqueue(queue, { cardId, do: typeof what === "function" ? what(cardId) : what, clock });
+      queue = enqueue(queue, { cardId, do: typeof what === "function" ? what(cardId) : what, clock, ...(copies?.n && copies) });
     }
     this.set({ queue, error: "" });
     void this.send();
@@ -125,7 +125,7 @@ export class Outbox {
       const refused = body.results.filter((r) => r.outcome !== "saved");
       const bad = new Set(refused.map((r) => r.cardId));
       const saved = [
-        ...this.state.saved.filter((s) => !batch.some((t) => t.cardId === s.cardId && family(t.do) === family(s.do))),
+        ...this.state.saved.filter((s) => s.n || !batch.some((t) => t.cardId === s.cardId && family(t.do) === family(s.do))),
         ...batch.filter((t) => !bad.has(t.cardId)).map((t) => ({ ...t, saved_at: body.saved_at ?? "" })),
       ];
       // A tick made while this was on its way has another clock, so it stays in the queue.

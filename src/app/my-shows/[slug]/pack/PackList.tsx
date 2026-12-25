@@ -22,7 +22,7 @@ import type { PackedDesk } from "../scan/desk";
 import type { BoxDeskData } from "../boxes/desk";
 import { useWhere } from "../boxes/useWhere";
 import { useOutbox } from "./outbox";
-import { rowsNow, type PackRow } from "./ticks";
+import { copiesOf, rowsNow, type PackRow } from "./ticks";
 
 type Way = "show" | "home";
 interface Section { key: string; title: string; hint: string; bulk?: string }
@@ -52,6 +52,8 @@ const FOLD_OVER = 15;
 const FIRST = 8, STEP = 60;
 const FULL = new Set(["must", "promised"]);
 
+/** Said of one copy, when there are several. */
+const SALE = new Set<PackDo>(["sold", "traded", "unsold"]);
 const isGone = (r: PackRow) => r.status === "sold" || r.status === "traded";
 const decided = (r: PackRow, way: Way) => (way === "show" ? r.state !== "todo" : r.back || isGone(r));
 
@@ -104,11 +106,12 @@ export function PackList({ way, rows: packed, slug, showVendorId, readAt, gone, 
   const searching = find.trim() !== "";
   const { found, meant, only } = useLook(now, (r) => cardSearchText({ cert_number: "", ...r }), find);
 
+  const send = (r: PackRow, what: PackDo, held = false) => tick?.([r.card_id], what, SALE.has(what) ? { n: copiesOf(r), held } : undefined);
   const act = (r: PackRow, what: PackDo) => {
     if (what === "home" && r.promised.length && r.state !== "home") return setAsk({ cardId: r.card_id, what });
     if ((what === "sold" || what === "traded") && r.promised.length && !isGone(r)) return setAsk({ cardId: r.card_id, what });
     setAsk(null);
-    tick?.([r.card_id], what);
+    send(r, what);
   };
   const bulkDo = (r: PackRow): PackDo => (way === "home" ? "back" : r.location === "behind_case" ? "behind" : "floor");
 
@@ -192,7 +195,7 @@ export function PackList({ way, rows: packed, slug, showVendorId, readAt, gone, 
                   <Row
                     key={r.card_id} row={r} goes={(searching || r.promised.length > 0) && !isGone(r) ? where(r.card_id) : ""} notice={r.group === "suggest" ? notices[r.card_id] : undefined} way={way} slug={slug} unsent={unsent.has(r.card_id)} onDo={(what) => act(r, what)}
                     ask={ask?.cardId === r.card_id ? ask.what : null}
-                    onYes={(what) => { setAsk(null); tick?.([r.card_id], what); }}
+                    onYes={(what, held) => { setAsk(null); send(r, what, held); }}
                     onNo={() => setAsk(null)}
                   />
                 ))}
@@ -308,7 +311,8 @@ interface RowProps {
   unsent: boolean;
   onDo: (what: PackDo) => void;
   ask: PackDo | null;
-  onYes: (what: PackDo) => void;
+  /** `held`: of several copies, the one that was on hold. */
+  onYes: (what: PackDo, held?: boolean) => void;
   onNo: () => void;
 }
 function Row({ row: r, goes, notice, way, slug, unsent, onDo, ask, onYes, onNo }: RowProps) {
@@ -352,6 +356,16 @@ function Row({ row: r, goes, notice, way, slug, unsent, onDo, ask, onYes, onNo }
           {unsent && <span className="text-[0.6875rem] leading-4 font-bold text-reserved-fg">Not sent yet</span>}
         </div>
       </div>
+      {((r.copies ?? 1) > 1 || (way === "home" && r.went)) && !isGone(r) && (
+        <p className="flex min-h-11 flex-wrap items-center gap-x-4 px-3 pb-1 text-sm font-bold">
+          {(r.copies ?? 1) > 1 && <span>{r.copies} copies</span>}
+          {way === "home" && r.went && <>
+            <span>{r.went.n} gone</span>
+            <button type="button" onClick={() => onDo("unsold")} aria-label={`One ${r.name} is not gone after all`} className="min-h-11 underline decoration-2 underline-offset-4">Undo one</button>
+            {!unsent && r.went.last > 0 && <Link prefetch={false} href={`/my-shows/${slug}/handover/${r.went.last}`} aria-label={`Hand over the last ${r.name} that went`} className="inline-flex min-h-11 items-center underline decoration-2 underline-offset-4">Hand it over</Link>}
+          </>}
+        </p>
+      )}
       {goes && <p className="px-3 pb-3 text-sm leading-snug font-semibold wrap-anywhere" data-goes>Goes in {goes}</p>}
       {notice && !set && <MissingNote notice={notice} forCase={slug} className="mx-3 mb-3" />}
       <div role="group" aria-label={way === "show" ? `Where ${r.name} goes` : `What happened to ${r.name}`} className="flex border-t-2 border-line">
@@ -373,7 +387,7 @@ function Row({ row: r, goes, notice, way, slug, unsent, onDo, ask, onYes, onNo }
         })}
       </div>
       {ask && (
-        <Confirm ask={ask} names={r.promised.join(" and ")} onYes={() => onYes(ask)} onNo={onNo} />
+        <Confirm ask={ask} names={r.promised.join(" and ")} several={ask !== "home" && (r.copies ?? 1) > 1} one={r.promised.length === 1 && !r.open_trade} onYes={(held) => onYes(ask, held)} onNo={onNo} />
       )}
     </li>
   );
@@ -383,7 +397,7 @@ function Row({ row: r, goes, notice, way, slug, unsent, onDo, ask, onYes, onNo }
  * Opens under the row that was tapped. It comes into view, and "yes" wakes up, only after a moment: the second half of a
  * double tap must not answer a question nobody has read.
  */
-function Confirm({ ask, names, onYes, onNo }: { ask: PackDo; names: string; onYes: () => void; onNo: () => void }) {
+function Confirm({ ask, names, several, one, onYes, onNo }: { ask: PackDo; names: string; /** One of several copies goes. */ several: boolean; /** `names` is one person with a hold. */ one: boolean; onYes: (held?: boolean) => void; onNo: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState(false);
   useEffect(() => {
@@ -396,11 +410,12 @@ function Confirm({ ask, names, onYes, onNo }: { ask: PackDo; names: string; onYe
   return (
     <div ref={box} role="group" aria-label="Confirm" className="scroll-mb-56 border-t-2 border-ink bg-sunken p-3">
       <p className="text-sm font-bold">
-        {ask === "home" ? `You promised this to ${names}. They will be told it stays home.` : `${names} had a hold on it. That will be marked completed, as if they got the card.`}
+        {ask === "home" ? `You promised this to ${names}. They will be told it stays home.` : several ? (one ? `${names} has one on hold. Who took this one?` : `Promised to ${names}, one copy each. If it was one of them, say so in your case or in the trade.`) : `${names} had a hold on it. That will be marked completed, as if they got the card.`}
       </p>
       <div className="mt-2 grid grid-cols-2 gap-2">
+        {several && one && <Button className="col-span-2 wrap-anywhere" disabled={!ready} onClick={() => onYes(true)}>{names}</Button>}
         <Button variant="secondary" onClick={onNo}>{ask === "home" ? "Don’t leave it" : "Not yet"}</Button>
-        <Button variant={ask === "home" ? "danger" : "primary"} disabled={!ready} onClick={onYes}>{ask === "home" ? "Leave it home" : `Mark ${ask}`}</Button>
+        <Button variant={ask === "home" ? "danger" : "primary"} disabled={!ready} onClick={() => onYes()}>{ask === "home" ? "Leave it home" : several ? "Somebody else" : `Mark ${ask}`}</Button>
       </div>
     </div>
   );

@@ -117,6 +117,10 @@ still sign in to those accounts. So start a second, empty database. In `wrangler
 - Filtering a show by "For sale" or "For trade" includes cards that are both (`intentsFor` in `src/lib/types.ts`, also offline)
 - A list of a show's cards has what can be seen now first, then what is on hold, then what is not at the show, then what is gone (`inOrder` in `src/lib/data/sheets.ts`, `sortLikeCase` for the phone)
 - Whoever brings a file for a show puts all of it in the case with one button. "Pick which ones I bring" is the link below it
+- Several of the same card are "5 copies" in one row. Sold, Traded and a hold are for one copy; the row stays until the last one went (`src/lib/data/copies.ts`)
+- A hold request that waits is always among the first three of "Needs you now" (`caseTop.ts`)
+- **Bring over my last case** is offered while a case is empty and an earlier one has cards that can come, each where it was (`src/lib/data/last-case.ts`)
+- "Add cards" stays open after adding. "Graded" and "Highest value first" are there from 31 cards in a collection on
 - After "Sold" from a search on My case one line says so and has "Undo". There is none when the sale ended somebody's hold: they were told
 - Text is drawn with stand-in fonts of the same width until Archivo has loaded (`@font-face` in `globals.css`), so nothing jumps. A new font or width needs new numbers there
 

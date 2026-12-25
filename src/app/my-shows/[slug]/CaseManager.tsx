@@ -42,6 +42,8 @@ export type CaseItem = CardTileData & {
   stamp: boolean;
   /** Copies of it: they take that much room in a box. */
   quantity: number;
+  /** One of several copies, sold: the card it came from (src/lib/data/copies.ts). */
+  copy_of?: number;
   /** The lot it goes together in. It then has no status of its own to change. */
   lot?: { lot_id: number; name: string };
   /** "Guess the grade": its label is covered, or could be. */
@@ -76,11 +78,19 @@ interface Change {
   remove?: boolean;
 }
 
+/** Several copies: a sale is one of them, and the rest stay as they are. */
+const several = (i: Pick<CaseItem, "quantity" | "of">) => i.quantity > 1 && !i.of;
+const isCopy = (i: Pick<CaseItem, "copy_of">) => i.copy_of !== undefined;
+
 function applyChange(items: CaseItem[], change: Change): CaseItem[] {
   const ids = new Set(change.ids);
   if (change.remove) return items.filter((i) => !ids.has(i.show_card_id));
+  const gone = change.status === "sold" || change.status === "traded";
+  // A copy that comes back is one more in its line, if that is still there.
+  const back = change.status && !gone ? items.filter((i) => ids.has(i.show_card_id) && isCopy(i) && items.some((l) => l.card_id === i.copy_of && !isGone(l))) : [];
+  if (back.length) items = items.filter((i) => !back.includes(i)).map((i) => ({ ...i, quantity: i.quantity + back.filter((b) => b.copy_of === i.card_id).length }));
   return items.map((i) =>
-    ids.has(i.show_card_id)
+    ids.has(i.show_card_id) && gone && several(i) && !isGone(i) ? { ...i, quantity: i.quantity - 1 } : ids.has(i.show_card_id)
       ? { ...i, location: change.location ?? i.location, intent: change.intent ?? i.intent, status: change.status ?? i.status, holds: holdsAfter(i.holds, change.status) }
       : i,
   );
@@ -101,17 +111,22 @@ interface Ask extends Change {
   yes: string;
   no: string;
   danger: boolean;
+  /** Several copies and a hold on one of them: whose copy went. Instead of `yes`. */
+  who?: { id: number; name: string }[];
+  /** Every copy is held, so somebody else's purchase ends a hold. */
+  tight?: boolean;
 }
 
 const STATUS_WORD: Record<ShowCardStatus, string> = { available: "available", reserved: "on hold", sold: "sold", traded: "traded" };
 
-function AskPanel({ ask, onYes, onNo, disabled }: { ask: Ask; onYes: () => void; onNo: () => void; disabled?: boolean }) {
+function AskPanel({ ask, onYes, onNo, disabled }: { ask: Ask; onYes: (hold?: number) => void; onNo: () => void; disabled?: boolean }) {
   return (
     <div role="group" aria-label="Confirm this change" className="rounded-lg border-2 border-ink bg-sunken p-3">
       <p className="text-sm font-bold">{ask.question}</p>
       {ask.effect && <p className="mt-1 text-sm">{ask.effect}</p>}
       <div className="mt-2 flex flex-wrap gap-2">
-        <Button size="sm" variant={ask.danger ? "danger" : "primary"} disabled={disabled} onClick={onYes}>{ask.yes}</Button>
+        {ask.who?.map((w) => <Button key={w.id} size="sm" className="wrap-anywhere" disabled={disabled} onClick={() => onYes(w.id)}>{w.name}</Button>)}
+        <Button size="sm" variant={ask.danger ? "danger" : ask.who ? "secondary" : "primary"} disabled={disabled} onClick={() => onYes()}>{ask.yes}</Button>
         <Button size="sm" variant="secondary" autoFocus onClick={onNo}>{ask.no}</Button>
       </div>
     </div>
@@ -162,12 +177,12 @@ const isGone = (i: Pick<CaseItem, "status">) => i.status === "sold" || i.status 
 const PLACE: [CardLocation, string][] = [["on_floor", "in the case"], ["behind_case", "behind the case"], ["off_site", "at home"]];
 /** The first thing to say to somebody who asks: "You have 3: 2 in the case and 1 at home." */
 function ownAnswer(matches: readonly CaseItem[]): string {
-  const open = matches.filter((i) => !isGone(i));
+  const open = matches.filter((i) => !isGone(i)), copies = (list: readonly CaseItem[]) => list.reduce((n, i) => n + Math.max(1, i.quantity), 0), all = copies(open);
   if (!open.length) return `You had ${matches.length === 1 ? "one" : matches.length}, and ${matches.length === 1 ? "it is" : "they are"} gone.`;
-  const where = PLACE.map(([at, words]) => [open.filter((i) => i.location === at).length, words] as const).filter(([n]) => n).map(([n, words]) => (open.length === 1 ? words : `${n} ${words}`));
-  const held = open.filter((i) => i.status === "reserved").length, pc = open.filter((i) => i.intent === "pc").length;
-  const but = [held && (held === open.length ? "on hold" : `${held} on hold`), pc && (pc === open.length ? "not for sale" : `${pc} not for sale`)].filter(Boolean);
-  return `You have ${open.length === 1 ? "one" : open.length}: ${[where.join(where.length > 2 ? ", " : " and "), ...but].join(", ")}.`;
+  const where = PLACE.map(([at, words]) => [copies(open.filter((i) => i.location === at)), words] as const).filter(([n]) => n).map(([n, words], _, places) => (places.length === 1 && open.length === 1 ? words : `${n} ${words}`));
+  const held = open.reduce((n, i) => n + (i.status === "reserved" ? Math.max(1, i.quantity) : several(i) ? i.holds.confirmed : 0), 0), pc = copies(open.filter((i) => i.intent === "pc"));
+  const but = [held && (held === all ? "on hold" : `${held} on hold`), pc && (pc === all ? "not for sale" : `${pc} not for sale`)].filter(Boolean);
+  return `You have ${all === 1 ? "one" : all}: ${[where.join(where.length > 2 ? ", " : " and "), ...but].join(", ")}.`;
 }
 
 const NO_BOXES: Plan = { boxes: [], at: "", who: 0 };
@@ -208,7 +223,7 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
   const [sorting, setSorting] = useState(false);
   const [shown, setShown] = useState(FIRST);
   /** The card just sold here. `from`: what it was, when that can be taken back with nobody the worse for it. */
-  const [last, setLast] = useState<{ id: number; name: string; word: string; from: ShowCardStatus | null } | null>(null);
+  const [last, setLast] = useState<{ id: number; name: string; word: string; from: ShowCardStatus | null; /** One of several: how many are left. */ left?: number } | null>(null);
   /** The one row whose buttons are out. */
   const [open, setOpen] = useState<number | null>(null);
   // Back from editing a card further down than that: bring it onto the page before going to it.
@@ -222,10 +237,10 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
     return () => cancelAnimationFrame(frame);
   }, []);
 
-  const act = (change: Change, call: () => Promise<ActionResult>, bulk = false) =>
+  const act = (change: Change, call: () => Promise<ActionResult & { went?: number }>, bulk = false, sold?: NonNullable<typeof last>) =>
     startTransition(async () => {
       applyOptimistic(change);
-      let r: ActionResult;
+      let r: ActionResult & { went?: number };
       try {
         r = await call();
       } catch {
@@ -233,6 +248,7 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
       }
       setError(r.ok ? "" : r.message);
       if (!r.ok) setLast(null);
+      else if (sold && r.went) setLast({ ...sold, id: r.went });
       setDone(r.ok && bulk ? r.message : "");
       if (r.ok && bulk) { setPicked(new Set()); setSorting(false); }
     });
@@ -243,8 +259,13 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
   });
   const holdsOf = (ids: number[]) => items.filter((i) => ids.includes(i.show_card_id)).map((i) => i.holds);
   /** Sends a status change. `sure` tells the server the vendor has seen what happens to the reservations. */
-  const sendStatus = (ids: number[], status: ShowCardStatus, bulk: boolean, sure: boolean) => {
+  const sendStatus = (ids: number[], status: ShowCardStatus, bulk: boolean, sure: boolean, hold?: number) => {
     const card = bulk ? undefined : items.find((i) => i.show_card_id === ids[0]);
+    if (card && several(card) && !isGone(card) && (status === "sold" || status === "traded")) {
+      setLast(null);
+      const saw = card.quantity;
+      return act({ ids, status }, () => setCardAction(ids[0], { status }, sure, { saw, hold }), false, { id: 0, name: card.name, word: STATUS_WORD[status], from: sure ? null : "available", left: saw - 1 });
+    }
     setLast(card && (status === "sold" || status === "traded") ? { id: card.show_card_id, name: card.name, word: STATUS_WORD[status], from: sure || isGone(card) ? null : card.status } : null);
     act({ ids, status }, () => (bulk ? bulkCaseAction(ids, { status }, sure) : setCardAction(ids[0], { status }, sure)), bulk);
   };
@@ -253,6 +274,13 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
   /** One tap when nobody's reservation is touched; otherwise say what will happen and wait for a yes. */
   const pickStatus = (ids: number[], status: ShowCardStatus, bulk: boolean, name?: string) => {
     const effect = holdEffect(holdsOf(ids), status);
+    const line = bulk ? undefined : items.find((i) => i.show_card_id === ids[0]), who = line && several(line) && !isGone(line) && (status === "sold" || status === "traded") ? (line.holds.holders ?? []).slice(0, 4) : [];
+    if (who.length) {
+      return setAsk({
+        ids, status, bulk, danger: false, who, tight: Boolean(effect), question: `Who took this ${name}?`, yes: "Somebody else", no: "Leave as is",
+        effect: `${line!.holds.confirmed === 1 ? `${who[0].name} has one on hold.` : `${line!.holds.confirmed} are on hold.`}${effect ? " If it was somebody else, there is one too few, and the newest hold ends." : ""}`,
+      });
+    }
     if (!effect) { setAsk(null); return sendStatus(ids, status, bulk, false); }
     setAsk({
       ids, status, bulk, effect, danger: false,
@@ -267,11 +295,11 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
       question: bulk ? `Take ${plural(ids.length, "card")} out of this show’s case?` : `Take ${name} out of this show’s case?`,
       yes: bulk ? "Take them out" : "Take it out", no: bulk ? "Keep them" : "Keep it",
     });
-  const answerYes = () => {
+  const answerYes = (hold?: number) => {
     if (!ask) return;
     setAsk(null);
     if (ask.remove) sendRemove(ask.ids, ask.bulk);
-    else if (ask.status) sendStatus(ask.ids, ask.status, ask.bulk, true);
+    else if (ask.status) sendStatus(ask.ids, ask.status, ask.bulk, !ask.who || Boolean(hold || ask.tight), hold);
   };
 
   // In a search, or with the sold ones hidden, the row itself does not tell.
@@ -285,7 +313,7 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
   const visible = hideGone ? matches.filter((i) => !isGone(i)) : matches;
   const asking = asked.length >= MIN_LENGTH;
   // Asked for by name at the table: those rows are ready to change.
-  const few = asking && matches.length <= FEW;
+  const few = asking && matches.filter((i) => !isCopy(i)).length <= FEW;
   const { boxes, say } = useBoxes(plan ?? NO_BOXES, showSlug);
   // Only once somebody asks: most visits to this page are not about a box.
   const layout = useMemo(() => (asking && boxes.length ? layOut(boxes, items.filter((i) => !i.of).map((i) => ({ ...i, cents: i.value?.cents ?? null, lot: i.lot !== undefined }))) : null), [asking, boxes, items]);
@@ -359,7 +387,7 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
       {meant && <Instead q={asked} meant={meant} back={only} className="mt-3" />}
       {just ? (
         <div role="status" className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2" data-just>
-          <p className="min-w-0 text-lg leading-snug font-bold wrap-anywhere">{just.name} is marked {just.word}.</p>
+          <p className="min-w-0 text-lg leading-snug font-bold wrap-anywhere">{just.left === undefined ? `${just.name} is marked ${just.word}.` : `One ${just.name} is marked ${just.word}. ${just.left} left.`}</p>
           {undo(just)}
         </div>
       ) : asking && matches.length > 0 && <p className="mt-3 text-lg leading-snug font-bold" data-own>{ownAnswer(matches)}</p>}
@@ -425,8 +453,9 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
                       </label>
                     }
                   />
-                  {(labels.held || labels.waiting) && (
+                  {(labels.held || labels.waiting || several(card)) && (
                     <p className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 pb-2 text-sm font-bold md:px-4">
+                      {several(card) && <span data-copies>{card.quantity} copies</span>}
                       {labels.held && <span className="rounded bg-reserved-bg px-2 py-0.5 text-reserved-fg">{labels.held}</span>}
                       {labels.waiting && (
                         <Link href="/reservations?tab=requests" className="underline decoration-2 underline-offset-4">{labels.waiting}</Link>

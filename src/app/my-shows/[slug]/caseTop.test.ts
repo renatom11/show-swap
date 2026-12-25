@@ -110,6 +110,19 @@ describe("what needs a vendor now", () => {
     expect(keys()).not.toContain("trades");
   });
 
+  it("keeps a hold somebody waits for among the three in sight, in a list that is no longer for it", () => {
+    openHelp(vendor.id, show.id);
+    joinHelp(casey.id, show.id, myHelp(vendor.id, show.id)!.code!.code);
+    helpAct(casey.id, { help: helpDesk(casey.id, show.id)!.id, act: "ask", ref: id("Vaporeon"), say: "trade", sure: false, tap: "t", ageMs: 0 });
+    const [mew] = saveImport(casey.id, "generic", [imported({ name: "Mew", grader: "PSA", grade: "9", cert_number: "55501234" })]).cardIds;
+    offerLent(casey.id, show.id, [mew]);
+    openLent(vendor.id, show.id, (getDb().prepare("SELECT code FROM lent_offers").get() as { code: string }).code);
+    const now = () => caseTop(vendor.id, show, getRegistration(vendor.id, show.id)!, { offMap: true }, myHelp(vendor.id, show.id), [{ show_card_id: 1, owner: "Ana", title: "Mew", gone: false, says: "asked", cert: "" } as never]).now.map((n) => n.key);
+    expect(now()).toEqual(["help", "bringing", "lent-asked", "map"]);
+    requestReservation(dana.id, id("Mewtwo"));
+    expect(now()).toEqual(["help", "bringing", "holds", "lent-asked", "map"]);
+  });
+
   it("asks about a promise that is not packed before the show, and during it only when the card stayed home", () => {
     const later = openShow(5, 6);
     confirmReservation(vendor.id, requestReservation(dana.id, later.id("Mewtwo")).id);

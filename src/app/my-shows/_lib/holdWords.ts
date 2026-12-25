@@ -10,6 +10,9 @@ export interface CardHolds {
   heldFor: string;
   /** Open requests for the same single-copy card in the vendor's other shows. Selling or trading it declines them. */
   elsewhere: number;
+  /** Several copies: how many there are, and who has one on hold. A hold is for one copy (src/lib/data/copies.ts). */
+  copies?: number;
+  holders?: { id: number; name: string }[];
 }
 export const NO_HOLDS: CardHolds = { confirmed: 0, pending: 0, heldFor: "", elsewhere: 0 };
 
@@ -25,6 +28,12 @@ function total(holds: readonly CardHolds[]): CardHolds {
     heldFor: confirmed === 1 ? (holds.find((h) => h.confirmed)?.heldFor ?? "") : "",
   };
 }
+/** Of several copies only the holds change that no copy is left for. */
+function touched(h: CardHolds, change: ShowCardStatus): CardHolds {
+  if (!h.copies || h.copies < 2) return h;
+  if (h.confirmed < h.copies) return NO_HOLDS;
+  return change === "available" ? h : { ...NO_HOLDS, confirmed: 1 };
+}
 function holdsPhrase(t: CardHolds): string {
   return t.heldFor ? `${t.heldFor}’s hold` : count(t.confirmed, "hold");
 }
@@ -34,7 +43,7 @@ function holdsPhrase(t: CardHolds): string {
  * "" when nobody is affected, so the tap can go straight through.
  */
 export function holdEffect(holds: readonly CardHolds[], change: ShowCardStatus | "remove"): string {
-  const t = total(holds);
+  const t = total(change === "remove" ? holds : holds.map((h) => touched(h, change)));
   const parts: string[] = [];
   if (change === "remove") {
     if (t.confirmed) parts.push(holdsPhrase(t));
@@ -54,7 +63,7 @@ export function holdEffect(holds: readonly CardHolds[], change: ShowCardStatus |
 /** Short label for a card row: "Held for Casey", "2 requests waiting". */
 export function holdLabels(h: CardHolds): { held: string; waiting: string } {
   return {
-    held: h.confirmed ? (h.heldFor && h.confirmed === 1 ? `Held for ${h.heldFor}` : count(h.confirmed, "hold")) : "",
+    held: h.confirmed && h.copies && h.confirmed < h.copies ? `${h.confirmed} on hold${h.heldFor && h.confirmed === 1 ? ` for ${h.heldFor}` : ""}` : h.confirmed ? (h.heldFor && h.confirmed === 1 ? `Held for ${h.heldFor}` : count(h.confirmed, "hold")) : "",
     waiting: h.pending ? `${count(h.pending, "request")} waiting` : "",
   };
 }

@@ -96,6 +96,9 @@ may("about a card that is in somebody else's case already, after both said yes: 
 may("called by other functions of the data layer after their own check, about a card in somebody else's case", "lent-settle:lentIntent", "lent-settle:lentMoved", "lent-settle:endLent", "lent-settle:lentAgain", "lent-settle:lentMissing", "ring:ringCollect");
 may("called by ./ending and ./leave-account, or tidies up after a show", "lent-settle:partLent", "lent-settle:leavingLent", "lent-settle:sweepLent");
 
+may("called by other functions of the data layer after their own check: one of several copies goes, or comes back",
+  "copies:sellCopy", "copies:copyBack", "copies:holdsFor", "copies:wentAs", "copies:tookOne", "copies:standAlone", "copies:countedOut");
+
 // secrets: the site's own random keys.
 const writers = exportedWriters(DIR, ["secrets"]);
 

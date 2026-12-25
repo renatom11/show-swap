@@ -380,7 +380,8 @@ describe("a card that is also somewhere else", () => {
     setStatus(casey.id, entry.show_card_id, "sold");
     const desk = handoverDesk(casey.id, entry.show_card_id);
     swap(card);
-    expect(getCase(reg)[0].status).toBe("sold");
+    // Both copies are gone, each its own way.
+    expect(getCase(reg).map((e) => e.status).sort()).toEqual(["sold", "traded"]);
     expect(takeByCode(cy.id, desk.state === "code" ? desk.code : "")).toMatchObject({ ok: true });
     expect([cardsOf(casey), cardsOf(dee), cardsOf(cy)]).toEqual([[], ["Lugia"], ["Lugia"]]);
   });

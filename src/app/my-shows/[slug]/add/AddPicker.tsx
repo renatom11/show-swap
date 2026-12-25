@@ -18,10 +18,13 @@ export interface AddPickerProps {
   /** The search, sent along so "all of them" means the same to the server. */
   q: string;
   listId?: number;
+  /** Which cards, and in which order: for "all of them", and for the page after adding. */
+  graded: boolean;
+  byValue: boolean;
   locations: { value: string; label: string }[];
 }
 
-export function AddPicker({ showId, cards, total, q, listId, locations }: AddPickerProps) {
+export function AddPicker({ showId, cards, total, q, listId, graded, byValue, locations }: AddPickerProps) {
   const [state, action] = useActionState<FormState, FormData>(addCardsAction.bind(null, showId), {});
   // With `all` on, every matching card goes in except the ones in `picked`: a big collection does not fit on one page.
   const [all, setAll] = useState(false);
@@ -46,11 +49,13 @@ export function AddPicker({ showId, cards, total, q, listId, locations }: AddPic
 
   return (
     <form ref={form} action={action}>
+      {listId && <input type="hidden" name="list" value={listId} />}
+      {graded && <input type="hidden" name="graded" value="1" />}
+      {byValue && <input type="hidden" name="sort" value="value" />}
       {all && (
         <>
           <input type="hidden" name="all" value="1" />
           <input type="hidden" name="q" value={q} />
-          {listId && <input type="hidden" name="list" value={listId} />}
           {[...picked].map((id) => <input key={id} type="hidden" name="except" value={id} />)}
         </>
       )}

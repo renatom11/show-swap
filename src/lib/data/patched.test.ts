@@ -1,5 +1,5 @@
 // ./../db/by-row.test.ts writes cards one by one at one show. This is a whole hall: holds, sales, deals, taking a sale back, moves, two shows, a table
-// that leaves, an account that goes. After any number of them everything that is kept says what a fresh read says.
+// that leaves, an account that goes, one of several copies sold and back. After any number of them everything that is kept says what a fresh read says.
 import { beforeEach, describe, expect, it } from "vitest";
 import { getDb } from "@/lib/db";
 import type { User } from "@/lib/types";
@@ -25,7 +25,8 @@ const SEEDS = process.env.SEEDS ? Array.from({ length: Number(process.env.SEEDS)
 describe("what is kept about a hall", () => {
   it.each(SEEDS)("says what a fresh read says, after anything (%i)", (seed0) => {
     let seed = seed0 * 7919;
-    const dice = (n: number) => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) >> 8) % n;
+    // By the high bits: the low ones of this row of numbers repeat, and some kinds of change then never came up together.
+    const dice = (n: number) => Math.floor(((seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff) / 2 ** 31) * n);
     const one = <T>(list: readonly T[]) => list[dice(list.length)];
     const db = getDb(), ids = (sql: string, ...p: number[]) => (db.prepare(sql).all(...p) as { id: number }[]).map((r) => r.id);
     const boss = makeUser("Boss"), fans = ["Fan", "Fay"].map((x) => makeUser(x));
@@ -43,17 +44,18 @@ describe("what is kept about a hall", () => {
     });
     const plain = (x: unknown) => JSON.parse(JSON.stringify(x)) as unknown;
     let compared = 0, lent = 0;
+    const split = new Set<number>();
     const worked = new Set<number>();
     for (let i = 0; i < 260; i++) {
       const k = dice(3), v = vendors[k], fan = one(fans), show = one(shows), cards = ids("SELECT id FROM cards WHERE owner_id = ?", v.id);
       const mine = ids("SELECT sc.id FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE sv.user_id = ?", v.id), asked = (status: string) => ids(`SELECT r.id FROM reservations r JOIN show_cards sc ON sc.id = r.show_card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE sv.user_id = ? AND r.status = '${status}'`, v.id);
       const deals = (status: string) => ids(`SELECT id FROM trades WHERE vendor_id = ? AND status = '${status}'`, v.id);
-      const what = dice(31);
+      const what = dice(37);
       try {
-        if (what < 2 || !cards.length) createCard(v.id, { name: one(names), category: "Pokemon", set_name: "Jungle", card_number: `${1 + dice(60)}/64`, quantity: 1 + dice(2), intent: "sale_or_trade" });
+        if (what < 2 || !cards.length) createCard(v.id, { name: one(names), category: "Pokemon", set_name: "Jungle", card_number: `${1 + dice(60)}/64`, quantity: 1 + dice(4), intent: "sale_or_trade" });
         else if (what === 2) saveQuick(v.id, show, [{ key: `q-${i}abcd`, text: `${one(names)} Jungle PSA ${1 + dice(9)}` }]);
         else if (what === 3) addCardsToCase(v.id, show, [one(cards), one(cards), one(cards)]);
-        else if (what === 4) updateCard(v.id, one(cards), { name: one(names), grade: String(dice(9)), grader: "PSA", quantity: 1 + dice(2) });
+        else if (what === 4) updateCard(v.id, one(cards), { name: one(names), grade: String(dice(9)), grader: "PSA", quantity: 1 + dice(4) });
         else if (what < 7) setStatus(v.id, one(mine), one(["available", "sold", "traded", "available"] as const));
         else if (what === 7) setLocation(v.id, one(mine), one(["on_floor", "behind_case", "off_site"] as const));
         else if (what === 8) { if (dice(3) === 0) removeFromCase(v.id, one(mine)); else setStatus(v.id, one(mine), "available"); }
@@ -84,8 +86,14 @@ describe("what is kept about a hall", () => {
           const r = db.prepare("SELECT id, owner_id FROM lent_cards WHERE vendor_id = ? AND state = 'in' ORDER BY id LIMIT 1").get(v.id) as { id: number; owner_id: number };
           if (dice(2)) returnLent(r.owner_id, r.id, true); else { returnLent(v.id, r.id, true); if (dice(2)) returnLent(r.owner_id, r.id, true); }
         } else if (what === 30) { const c = one(ids("SELECT card_id AS id FROM lent_cards WHERE state = 'in'")); const by = (db.prepare("SELECT owner_id AS id FROM cards WHERE id = ?").get(c) as { id: number }).id; updateCard(by, c, dice(2) ? { intent: one(["pc", "for_sale"] as const) } : { market_cents: 100 * i }); }
+        // One of several copies goes, or comes back (./copies.ts).
+        else if (what > 30) {
+          const back = dice(3) === 0;
+          setStatus(v.id, one(ids(`SELECT sc.id FROM show_cards sc JOIN cards c ON c.id = sc.card_id WHERE c.owner_id = ? AND ${back ? "c.copy_of IS NOT NULL AND c.quantity < 1" : "c.quantity > 1 AND sc.status IN ('available', 'reserved')"}`, v.id)), back ? "available" : one(["sold", "traded"] as const));
+        }
         else if (dice(4) === 0) { deleteAccount(v.id, "password12"); vendors[k] = vendor(); }
         worked.add(what);
+        for (const id of ids("SELECT id FROM cards WHERE copy_of IS NOT NULL AND quantity < 1")) split.add(id);
       } catch { /* most of them are not allowed at some moment, and what was half written is taken back */ }
       // Asked for now and then, so that sometimes one thing has changed since and sometimes many.
       if (dice(3)) continue;
@@ -96,6 +104,7 @@ describe("what is kept about a hall", () => {
       compared++;
     }
     expect(compared).toBeGreaterThan(20);
+    expect(split.size, "copies that went while others stayed").toBeGreaterThan(1);
     expect(lent, "cards that went into somebody else's case").toBeGreaterThan(2);
     expect(worked.size, "kinds of change that went through").toBeGreaterThan(18);
   }, 120_000);

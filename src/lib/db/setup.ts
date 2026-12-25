@@ -40,7 +40,13 @@ export const MIGRATIONS: { table: string; column: string; ddl: string }[] = [
   { table: "show_vendors", column: "covers", ddl: "ALTER TABLE show_vendors ADD COLUMN covers TEXT NOT NULL DEFAULT ''" },
   { table: "show_cards", column: "lent", ddl: "ALTER TABLE show_cards ADD COLUMN lent INTEGER NOT NULL DEFAULT 0" },
   { table: "handovers", column: "desk_id", ddl: "ALTER TABLE handovers ADD COLUMN desk_id INTEGER REFERENCES users(id) ON DELETE SET NULL" },
+  { table: "cards", column: "copy_of", ddl: "ALTER TABLE cards ADD COLUMN copy_of INTEGER REFERENCES cards(id) ON DELETE CASCADE" },
+  { table: "table_helped", column: "tap", ddl: "ALTER TABLE table_helped ADD COLUMN tap TEXT NOT NULL DEFAULT ''" },
+  { table: "cards", column: "copy_filed", ddl: "ALTER TABLE cards ADD COLUMN copy_filed INTEGER NOT NULL DEFAULT 0" },
 ];
+
+/** Indexes on columns that an older database only gets above, so they cannot be in SCHEMA. */
+export const AFTER_MIGRATIONS = "CREATE INDEX IF NOT EXISTS cards_copies ON cards(copy_of) WHERE copy_of IS NOT NULL";
 
 function migrate(db: Db): void {
   for (const m of MIGRATIONS) {
@@ -53,6 +59,7 @@ function migrate(db: Db): void {
       if (!/duplicate column name/i.test(String((err as Error)?.message))) throw err;
     }
   }
+  db.exec(AFTER_MIGRATIONS);
 }
 
 /** Give cards saved before the card_search table existed their search text. Normally finds nothing to do. */

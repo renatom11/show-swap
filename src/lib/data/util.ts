@@ -1,6 +1,7 @@
 import { getDb } from "@/lib/db";
 import type { CardLocation, CardSource, Intent, ShowCardStatus } from "@/lib/types";
 import { backAtTable } from "./away-end";
+import { copyBack, sellCopy } from "./copies";
 import { settleBring } from "./bring";
 import { settleEyes } from "./eyes-settle";
 import { ValidationError } from "./errors";
@@ -166,20 +167,41 @@ const MIS_TAP_MS = 15 * 60_000;
  *  - back from sold / traded (a mis-tap): for a quantity-1 card the other cases' sold / traded entries go back to available.
  *    Whoever was the buyer of that single copy no longer is. With several copies "available" means the rest are on show,
  *    so an earlier buyer stays one. Refused once the card was handed over (./handover.ts): it is in somebody else's collection.
+ *  - one of several copies sold or traded, or back from it: that copy has a row of its own (./copies.ts), and the line stays on show.
+ * Returns the entry this is about now: of several copies, the one that went.
  */
 export function applyShowCardStatus(
   showCardId: number,
   status: ShowCardStatus,
   opts: { exceptReservationId?: number; confirmedTo?: "completed" | "declined"; /** When it was tapped, for a tap that was late. */ at?: string; /** Not at this vendor's own table. */ elsewhere?: boolean } = {},
-): void {
+): number {
   const db = getDb();
   const now = nowIso();
   const cur = db
-    .prepare("SELECT sc.status AS status, sc.updated_at AS since, sc.card_id AS card_id, sc.lent AS lent, c.quantity AS quantity FROM show_cards sc JOIN cards c ON c.id = sc.card_id WHERE sc.id = ?")
-    .get(showCardId) as { status: ShowCardStatus; since: string; card_id: number; lent: number; quantity: number } | undefined;
-  if (!cur) return;
+    .prepare("SELECT sc.status AS status, sc.updated_at AS since, sc.card_id AS card_id, sc.lent AS lent, c.quantity AS quantity, c.copy_of AS copy_of FROM show_cards sc JOIN cards c ON c.id = sc.card_id WHERE sc.id = ?")
+    .get(showCardId) as { status: ShowCardStatus; since: string; card_id: number; lent: number; quantity: number; copy_of: number | null } | undefined;
+  if (!cur) return showCardId;
   const isGone = (s: ShowCardStatus) => s === "sold" || s === "traded";
   lentAllows({ id: showCardId, ...cur }, status, cur.status);
+  if (cur.quantity > 1 && !cur.lent) {
+    if (isGone(status) && !isGone(cur.status)) {
+      if (!opts.elsewhere) backAtTable(showCardId, opts.at);
+      const went = sellCopy(showCardId, { id: cur.card_id, quantity: cur.quantity }, status as "sold" | "traded", { hold: opts.exceptReservationId, ended: opts.confirmedTo ?? "completed" });
+      settleLoops([cur.card_id]);
+      return went;
+    }
+    // It is on sale already. The holds on some of its copies stand.
+    if (status === cur.status) return showCardId;
+  }
+  if (cur.copy_of !== null && cur.quantity < 1 && !isGone(status)) {
+    saleUndone(showCardId, cur.card_id, true);
+    const line = copyBack(showCardId, cur.card_id, cur.copy_of);
+    if (line !== null) {
+      settleLoops([cur.copy_of]);
+      return line;
+    }
+    cur.quantity = 1;
+  }
   if (isGone(cur.status) && !isGone(status)) {
     saleUndone(showCardId, cur.card_id, cur.quantity <= 1);
     // A mis-tap is noticed at once. "Not sold after all" hours later does not make a card one that can be called missing (./missing.ts).
@@ -207,7 +229,7 @@ export function applyShowCardStatus(
     settleEyes([showCardId]);
     settleLoops([cur.card_id]);
     if (cur.quantity <= 1) settleMissing([cur.card_id]);
-    return;
+    return showCardId;
   }
   if (status === "available") {
     if (anyRinger()) for (const r of db.prepare("SELECT id, requester_id FROM reservations WHERE show_card_id = ? AND status = 'confirmed'").all(showCardId) as { id: number; requester_id: number }[]) ringHold(r.requester_id, r.id, true);
@@ -224,6 +246,7 @@ export function applyShowCardStatus(
     settleBring(cur.quantity <= 1 ? back.map((r) => r.id) : [showCardId]);
   }
   settleLoops([cur.card_id]);
+  return showCardId;
 }
 
 /**

@@ -8,9 +8,12 @@ import { outbox, type Unsent } from "../outbox";
 export interface Kept extends HelpTap, Unsent {}
 /** A show day. The server says no to what is older. */
 const KEEP_MS = 12 * 3_600_000;
-/** What cancels what: the last word on whether a card is gone, where it lies, one hold, one question, the table. */
+/**
+ * What cancels what: the last word on whether a card is gone (of several copies each sale stands for itself, by how many there were: `say`), where it lies, one hold, one question,
+ * the table.
+ */
 export function tapKey({ help, act, ref, say }: Pick<HelpTap, "help" | "act" | "ref" | "say">): string {
-  const about = act === "sold" || act === "traded" || act === "back" ? "gone" : act === "floor" || act === "behind" ? "place" : act === "away" || act === "here" ? "table" : act === "ask" ? `ask-${say}` : act;
+  const about = (act === "sold" || act === "traded") && say ? `gone-${say.split(" ")[0]}` : act === "sold" || act === "traded" || act === "back" ? "gone" : act === "floor" || act === "behind" ? "place" : act === "away" || act === "here" ? "table" : act === "ask" ? `ask-${say}` : act;
   return `${help}:${about}:${ref}`;
 }
 export function sortOut(kept: readonly Kept[], now: number): { send: Kept[]; stale: Kept[] } {

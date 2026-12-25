@@ -78,7 +78,8 @@ export function legProblem(loop: LoopRow, g: LegRow): string | null {
     const holders = (
       db.prepare("SELECT DISTINCT requester_id AS id FROM reservations WHERE show_card_id = ? AND status = 'confirmed'").all(g.show_card_id) as { id: number }[]
     ).map((r) => r.id);
-    if (holders.some((id) => id !== g.receiver_id) || (g.sc_status === "reserved" && !holders.length)) return "is now held for someone else";
+    // One hold is for one copy: somebody else's on another copy of the same line is no matter.
+    if (holders.filter((id) => id !== g.receiver_id).length >= Math.max(1, g.quantity ?? 1) || (g.sc_status === "reserved" && !holders.length)) return "is now held for someone else";
     if (agreed && g.hold_status !== "confirmed") return "is no longer held for this trade";
     if (!agreed && db.prepare(`SELECT 1 FROM show_cards sc JOIN cards c ON c.id = sc.card_id WHERE sc.id = ? AND ${HELD_ELSEWHERE}`).get(g.show_card_id, holdsToday())) {
       return "is now held at another show";

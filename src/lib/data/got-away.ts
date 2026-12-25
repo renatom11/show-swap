@@ -93,6 +93,8 @@ function got(userId: number, show: Show, close: readonly CaseEntry[]): (e: CaseE
     ...rows("SELECT show_card_id AS sc, card_id AS card FROM handovers WHERE to_id = ? AND status = 'done'", userId),
   ];
   const entries = new Set(deals.map((d) => d.sc)), cards = new Set(deals.map((d) => d.card));
+  // One of several copies: what they looked at is the line it came from (./copies.ts).
+  if (cards.size) for (const c of db.prepare("SELECT copy_of AS id FROM cards WHERE copy_of IS NOT NULL AND id IN (SELECT value FROM json_each(?))").all(JSON.stringify([...cards])) as { id: number }[]) cards.add(c.id);
   // Another copy of the same card, or one bought for cash and added by hand. New cards have higher numbers, so this does not go through a whole collection.
   const first = Math.min(...close.map((e) => e.id));
   // On the show's own clock: its first morning can still be the day before in Greenwich.

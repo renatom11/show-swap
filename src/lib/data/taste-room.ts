@@ -19,7 +19,7 @@ export interface RoomCard extends TasteCard, MatchableCard {
 }
 export const FIELDS = "c.name AS name, c.category AS category, c.set_name AS set_name, c.card_number AS card_number, c.year AS year, c.variant AS variant, c.grader AS grader, c.grade AS grade";
 const SELECT = `SELECT sc.id AS id, c.id AS card_id, ${FIELDS}, c.image_url AS image_url, c.condition AS condition, c.updated_at AS updated_at, t.text AS text
-  FROM show_cards sc JOIN cards c ON c.id = sc.card_id JOIN card_search t ON t.card_id = c.id WHERE sc.show_vendor_id = ?`;
+  FROM show_cards sc JOIN cards c ON c.id = sc.card_id JOIN card_search t ON t.card_id = c.id WHERE sc.show_vendor_id = ? AND (c.copy_of IS NULL OR c.quantity > 0)`;
 type Printed = Omit<RoomCard, "cents" | "intent" | "owner_id" | "vendor_id" | "show_vendor_id" | "location" | "status">;
 /** What is printed on the cards of one case. */
 const printedIn = (showVendorId: number) =>

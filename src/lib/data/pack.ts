@@ -1,6 +1,7 @@
 // The packing list: what goes in the car for one show, and afterwards what goes back home.
 // Ranked by what people are waiting for, not by name or value. show_cards.location stays the one truth about where a card
 // is, so a tick here goes through setLocation / setStatus / addCardsToCase and the public case follows.
+import { copiesGone, lastCopy } from "./copies";
 import { getDb } from "@/lib/db";
 import { cardTitle, nowIso, showPhase, showToday, type Clock, type ShowPhase } from "@/lib/format";
 import type { Card, CardLocation, CaseEntry, Show, ShowCardStatus } from "@/lib/types";
@@ -13,6 +14,7 @@ import { HANDED } from "./handed";
 import { lotTags } from "./lot-guard";
 import { caseValues, marketValues, type MarketValue } from "./market";
 import { rowKey } from "./notifications";
+import { completeReservation } from "./reservations";
 import { getShow } from "./shows";
 import { sightingAsksFor } from "./sightings";
 import { chunks, placeholders, tx } from "./util";
@@ -50,6 +52,9 @@ export interface PackItem extends PackCard {
   open_trade: boolean;
   /** Packing up: it was on last call today, and nobody has said it went. */
   last_call: boolean;
+  /** Several copies: how many are left, and those that went from here (./copies.ts). */
+  copies?: number;
+  went?: { n: number; last: number };
 }
 /** A card of yours that is not in the case, though people at this show are hunting it. */
 export interface PackSuggestion extends PackCard { reasons: string[]; people: number }
@@ -177,6 +182,8 @@ export function packList(userId: number, showId: number, at?: Clock): PackList {
   const marks = new Map(ticksIn(reg.id).packed.map((m) => [m.show_card_id, m]));
   const called = phase === "upcoming" ? new Set<number>() : calledThatDay(show, reg.id, at);
 
+  const went = copiesGone(all);
+
   const rows = all
     .filter((e) => e.status === "available" || e.status === "reserved")
     .map((e) => {
@@ -193,7 +200,7 @@ export function packList(userId: number, showId: number, at?: Clock): PackList {
         ...fields(e), show_card_id: e.show_card_id, location: e.location, status: e.status, state, group: d.group,
         reasons: lots.has(e.show_card_id) ? [...d.reasons, `Goes together in the lot “${lots.get(e.show_card_id)!.name}”`] : d.reasons,
         promised: d.promised, askers: visitors.get(e.show_card_id)?.length ?? 0, waiting: d.waiting, back, open_trade: d.trade,
-        last_call: called.has(e.show_card_id),
+        last_call: called.has(e.show_card_id), ...(e.quantity > 1 && { copies: e.quantity }), ...(went.has(e.id) && { went: went.get(e.id) }),
       };
       return { item, d };
     });
@@ -270,6 +277,10 @@ export interface PackTick {
   clock: number;
   /** How long ago the tap was, for a phone that was offline. */
   ageMs: number;
+  /** Several copies: how many the phone showed (./copies.ts). Then a tap is about one of them, and the next is about the next one. */
+  n?: number;
+  /** Several copies, and the one that went is the one somebody had on hold. */
+  held?: boolean;
 }
 /** stale: somebody ticked it later on another device, and that stands. */
 export interface PackResult { cardId: number; outcome: "saved" | "stale" | "failed"; message: string }
@@ -300,6 +311,8 @@ function applyTick(userId: number, show: Show, showVendorId: number, tick: PackT
   }
   if (sc.lent) throw new NotAllowedError("That card is not yours. Give it back to whose it is");
   const m = db.prepare("SELECT * FROM pack_marks WHERE show_card_id = ?").get(sc.id) as Mark | undefined;
+  // Sent once more because the answer got lost: that copy is marked.
+  if (tick.n && m && m.device === tick.device && m.device_clock >= tick.clock) return done("saved");
   const tapped = new Date(Date.now() - Math.min(Math.max(tick.ageMs, 0), MAX_AGE_MS)).toISOString();
   if (m && (m.device === tick.device ? m.device_clock > tick.clock : m.marked_at > tapped)) return done("stale", "Changed on another device since. That later tick stands.");
 
@@ -358,10 +371,18 @@ function applyTick(userId: number, show: Show, showVendorId: number, tick: PackT
       break;
     case "sold":
     case "traded":
-      if (sc.status !== tick.do) setStatus(userId, sc.id, tick.do, tapped);
+      if (tick.held) {
+        const holds = db.prepare("SELECT id FROM reservations WHERE show_card_id = ? AND status = 'confirmed'").all(sc.id) as { id: number }[];
+        if (holds.length !== 1) throw new ValidationError("That hold has changed. Say in your case who took the card");
+        completeReservation(userId, holds[0].id, tick.do);
+      } else if ((tick.n ?? 1) > 1 || sc.status !== tick.do) setStatus(userId, sc.id, tick.do, tapped, false, tick.n);
       break;
     case "unsold":
       if (isGone) setStatus(userId, sc.id, "available");
+      else {
+        const last = lastCopy(showVendorId, tick.cardId);
+        if (last) setStatus(userId, last, "available");
+      }
       break;
   }
   db.prepare(
