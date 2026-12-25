@@ -98,8 +98,9 @@ export function understand<V extends PlaceVendor>(q: string, found: boolean, at:
   const type = typeIn(words);
   if (type && (type.sure || at.has(type.type))) return { ...plain, spot: beside, wishes: { ...wish?.wishes, type: type.type }, words: type.q };
   if (asked) {
+    // "They back" is only shorter as a place: read again it would be itself, and again.
     const named = (asked.q && at.place(asked.q)) || (asked.spot && at.place(asked.spot)) || null;
-    const inner = named ? { ...plain, spot: named, words: asked.spot } : asked.q ? understand(asked.q, at.finds(asked.q), at) : { ...plain, words: "", lost: !asked.kids && !asked.gift };
+    const inner = named ? { ...plain, spot: named, words: asked.spot } : asked.q === q ? { ...plain, meant: at.meant(q) } : asked.q ? understand(asked.q, at.finds(asked.q), at) : { ...plain, words: "", lost: !asked.kids && !asked.gift };
     const said = asked.kids || (asked.gift && !asked.q) ? { ...LINE, ...inner.spot, ...(asked.kids && { kids: true }), ...(asked.gift && !asked.q && { gift: true }), whole: inner.spot?.whole ?? !asked.q } : inner.spot;
     const hit = !named && Boolean(inner.words) && !inner.wishes && !inner.meant && at.finds(inner.words);
     return {

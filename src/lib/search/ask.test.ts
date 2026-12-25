@@ -101,3 +101,19 @@ describe("Pokemon by type", () => {
     expect(ask("water type under $10")).toMatchObject({ words: "", wishes: { type: "water", max: 10, buy: true } });
   });
 });
+
+describe("a question comes to an end", () => {
+  /** How often the hall was asked for one search. */
+  const asked = (q: string) => {
+    let n = 0;
+    const count = <A extends unknown[], R>(f: (...a: A) => R) => (...a: A): R => { if (++n > 60) throw new Error(`does not end: ${q}`); return f(...a); };
+    understand(q, finds(q), { ...at, place: count(at.place), finds: count(at.finds), meant: count(at.meant) });
+    return n;
+  };
+  it("whatever is said around it, and in whatever order", () => {
+    const front = ["", "when are ", "where is ", "hi, ", "do you have ", "is ", "The vendor at B07 is not there, when are "], middle = ["", "they", "it", "he", "B07", "the vendor", "Charizard", "my son", "a gift", "carte", "water type"];
+    const end = ["", " back", " coming back", " back yet", " here", " please", " back please back", " for my son", ", $40", " back $40"], last = ["", "?", " ?!", ","];
+    for (const a of front) for (const b of middle) for (const c of end) for (const d of last) asked(a + b + c + d);
+    for (const q of ["The vendor at B07 is not there, when are they back?", "The man at booth B07 is not there, when is he coming back?", "when are they back?", "back", "back back back"]) expect(asked(q), q).toBeLessThan(25);
+  });
+});
