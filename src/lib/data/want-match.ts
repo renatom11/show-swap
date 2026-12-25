@@ -156,6 +156,8 @@ export function activeWantsFor(vendorId: number, showId: number): Want[] {
 
 /** One batch of cards gives a want this many alerts of its own; the rest are counted in one more. */
 export const ALERTS_PER_BATCH = 5;
+/** With a long want list one batch can meet dozens of them. After this many alerts of their own, the rest of somebody's wants are counted in one more. */
+export const WANTS_PER_BATCH = 10;
 
 /** "is at Big Show with Vintage Vault, booth A1. At the table." */
 function whereText(location: CardLocation, showName: string, live: boolean, place: string): string {
@@ -215,9 +217,18 @@ export function alertWants(showVendorId: number, cardIds: readonly number[], at:
     const whereAt = (booth: string) => [reg.vendor, booth && `booth ${booth}`].filter(Boolean).join(", "), place = whereAt(reg.booth);
     return tx(() => {
       let sent = 0;
-      for (const want of wants) {
-        const found = matches(want).filter((c) => !asked.has(`${want.user_id}:${c.show_card_id}`));
-        if (!found.length) continue;
+      const met = wants.map((want) => ({ want, found: matches(want).filter((c) => !asked.has(`${want.user_id}:${c.show_card_id}`)) })).filter((m) => m.found.length);
+      const full = new Map([...Map.groupBy(met, (m) => m.want.user_id)].filter(([, l]) => l.length > WANTS_PER_BATCH + 1));
+      const rest = new Set([...full.values()].flatMap((l) => l.slice(WANTS_PER_BATCH).map((m) => m.want)));
+      // The one that stands for the rest goes in first, and shows under what it adds to.
+      for (const [user, l] of full) {
+        sent += Number(notify(user, {
+          kind: "want", text: `Cards for ${l.length - WANTS_PER_BATCH} more of your wants are in the case of ${place}, for ${show.name}.`, href: "/wants",
+          dedupeKey: `wants:${user}:show:${show.id}:${arrived ? "more-here" : "more"}:${rowKey(l[0].found[0])}`,
+        }));
+      }
+      for (const { want, found } of met) {
+        if (rest.has(want)) continue;
         const key = `want:${rowKey(want)}:show:${show.id}`;
         if (oneByOne) {
           const hour = new Date((at instanceof Date ? at.getTime() : Date.parse(at)) - 3600_000).toISOString();

@@ -139,7 +139,7 @@ export function walkCopy(walk: Walk): WalkCopy {
     stops: walk.stops.map((s) => ({
       number: s.number, show_vendor_id: s.show_vendor_id, ...(s.id !== s.show_vendor_id && { stop: s.id }), vendor_name: s.vendor_name, booth: s.booth, directions: s.directions,
       path: s.path.map((c): [number, number] => [c.x, c.y]),
-      items: s.items.map((i) => ({ show_card_id: i.cards[0]?.show_card_id ?? null, title: i.title, ask: i.ask, eta: i.eta, ...(i.carried && { for: i.carried }) })),
+      items: s.items.map((i) => ({ show_card_id: i.cards[0]?.show_card_id ?? null, title: i.title, ask: i.ask, eta: i.eta, ...(i.carried && { for: i.carried }), ...(i.wants && { wants: i.wants.map((w) => w.id), ...(i.reason === "want" && { just: true as const }) }) })),
       ...(s.digs.length && { digs: s.digs }),
       ...(s.since && { back: whyBack(s.since, forThem(s, s.since).map((c) => c.name)) }),
     })),
@@ -159,14 +159,14 @@ export function pocketMine(userId: number, slug: string, at: Clock = new Date())
        WHERE r.requester_id = ? AND sv.show_id = ? AND sv.removed_at = '' AND r.status IN ('pending','confirmed') ORDER BY r.id`,
     )
     .all(userId, show.id) as { show_card_id: number; confirmed: number; eta: string }[];
-  const wants = getDb().prepare("SELECT query, form, min_grade, paused, note FROM wants WHERE user_id = ? ORDER BY id DESC LIMIT 100").all(userId) as Want[];
+  const wants = getDb().prepare("SELECT * FROM wants WHERE user_id = ? AND paused < 2 ORDER BY id DESC LIMIT 150").all(userId) as Want[];
   const hunt = huntOnWalk(userId, show.id, at), digs = digTables(userId, show, at).slice(0, MAX_DIG_TABLES), behind = behindTables(userId, show, at);
   return {
     ...(digs.length && { digs }),
     ...(behind.length && { behind }),
     ...(hunt?.others.length && { hunt: { others: hunt.others, meeting: hunt.meeting } }),
     v: MINE_VERSION, owner: userId, ...walkCopy(walk),
-    wants: wants.map((w) => ({ query: w.query, detail: wantDetail(w) })),
+    wants: wants.map((w) => ({ query: w.query, detail: wantDetail(w), id: w.id, copies: w.copies, note: w.note, ...(!w.paused && (w.show_id === null || w.show_id === show.id) && { on: true as const }) })),
     holds: holds.map((h) => ({ ...h, confirmed: Boolean(h.confirmed) })),
   };
 }

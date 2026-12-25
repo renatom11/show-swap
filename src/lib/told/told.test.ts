@@ -6,6 +6,7 @@ import {
   stepFor, tell, termsOf, typedFrom, type Answer, type Asked, type Book, type Copy,
 } from "./told";
 import * as empty from "./empty";
+import * as T from "./told";
 
 const MIN = 60_000, HOUR = 60 * MIN, TZ = "America/Detroit";
 const NOW = Date.parse("2026-12-20T20:00:00Z"); // 3 PM in Detroit
@@ -241,5 +242,47 @@ describe("it stays on the phone", () => {
     };
     walk("src");
     expect(who.sort()).toEqual(["src/components/AccountMenu.tsx", "src/components/pocket/PocketGuard.tsx", "src/components/pocket/store.ts"]);
+  });
+});
+
+describe("bought", () => {
+  const zard = { id: 1, key: "syl|raw#raw", name: "Sylveon", line: "Set · #1", label: "Near Mint", v: 7, vendor: "Vee", booth: "A1" }, want = { id: 5, query: "any sylveon", note: "Dana", copies: 1 };
+  const AT = Date.parse("2026-12-20T15:00:00Z"), B = "abcdefgh1234", B2 = "abcdefgh5678";
+  it("counts what was bought, what is left on the list, and the money", () => {
+    const b = T.bring(T.buy(start(), zard, { cents: 200_00, want }, B, AT), 1500_00);
+    expect(T.boughtWords(b, 59)).toBe("1 bought, 59 left, $1,300 left");
+    expect(T.paidWords(b)).toBe("1 bought, $200 paid, $1,300 left");
+    // Kept in the phone and read again.
+    expect(cleanBook(JSON.parse(JSON.stringify(b)))).toEqual(b);
+    expect(T.boughtWords(T.unbuy(b, B), 60)).toBe("0 bought, 60 left, $1,500 left");
+  });
+  it("asks once whether they look for another, only where the want names no number", () => {
+    expect(T.buy(start(), zard, { cents: 0, want }, B, AT).bought[0].any).toBe(true);
+    expect(T.buy(start(), zard, { cents: 0, want: { ...want, query: "sylveon psa 10" } }, B, AT).bought[0].any).toBe(true);
+    expect(T.buy(start(), zard, { cents: 0, want: { ...want, query: "sylveon 9/111" } }, B, AT).bought[0].any).toBeUndefined();
+    expect(T.buy(start(), zard, { cents: 0, want: { ...want, copies: 2 } }, B, AT).bought[0]).not.toHaveProperty("ends");
+    const no = T.another(T.buy(start(), zard, { cents: 0, want }, B, AT), B, false).bought[0], yes = T.another(T.buy(start(), zard, { cents: 0, want }, B, AT), B, true).bought[0];
+    expect([no.any, no.ends, yes.any, yes.ends]).toEqual([undefined, true, undefined, undefined]);
+  });
+  it("copies six columns for a spreadsheet, with what was not found for each customer", () => {
+    let b = T.buy(start(), zard, { cents: 200_00, want }, B, AT);
+    b = T.buy(b, { ...zard, id: 2, key: "p", name: "=Pika\tchu", line: "", label: "PSA 9" }, { cents: 0 }, B2, AT + 1);
+    const rows = T.listText(b.bought, [{ id: 9, query: "Lugia 9/111", note: "Dana", copies: 2 }]).split("\n").map((r) => r.split("\t"));
+    expect(rows).toEqual([
+      ["Card", "Condition", "Seller", "Booth", "Paid", "Customer"],
+      ["Sylveon Set #1", "Near Mint", "Vee", "A1", "200.00", "Dana"], ["Lugia 9/111 (2)", "", "Not found", "", "", "Dana"],
+      ["'=Pika chu", "PSA 9", "Vee", "A1", "", ""],
+    ]);
+  });
+  it("counts a purchase the account has not heard of off what is left", () => {
+    const b = T.buy(start(), zard, { cents: 0, want }, B, AT);
+    expect(T.stillWanted([want], b, [])).toEqual([]);
+    expect(T.stillWanted([{ ...want, copies: 2 }], b, [])).toMatchObject([{ copies: 1 }]);
+    expect(T.stillWanted([want], b, [B])).toEqual([want]);
+  });
+  it("hands the sender the card, the want and the tap, and no amount", () => {
+    const ticks = readFileSync("src/components/walk/ticks.ts", "utf8");
+    expect(ticks).not.toMatch(/told\/|cents|paid\b.*=/);
+    expect(ticks).toContain("body: ({ stop, say, tap, at, buy, want }) => (buy ? { bought: stop, say, tap: buy, want, ageMs: Date.now() - at }");
   });
 });

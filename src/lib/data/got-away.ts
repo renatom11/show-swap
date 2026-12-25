@@ -71,6 +71,8 @@ function signs(userId: number, showId: number): Map<number, Close> {
   // What their route showed, from their want list and their sets. It keeps only a number, which another card may have by now.
   for (const r of all(`SELECT sc.id AS id FROM walk_seen x ${HERE} JOIN cards c ON c.id = sc.card_id WHERE x.user_id = ? AND sv.show_id = ? AND sv.id = x.show_vendor_id
        AND x.title = CASE WHEN c.set_name = '' THEN c.name ELSE c.name || ' ' || c.set_name END`)) add(r.id, "walk");
+  // Theirs now: that got away from nobody.
+  for (const r of all("SELECT show_card_id AS id FROM bought WHERE user_id = ? AND show_id = ?")) out.delete(r.id);
   // "Not for me" is no card that got away, unless they did more about it than walk by.
   for (const [id, look] of Object.entries(looks)) if (look.eye === 3 && !look.off && CLOSE.indexOf(out.get(Number(id)) ?? "held") > CLOSE.indexOf("bring")) out.delete(Number(id));
   return out;

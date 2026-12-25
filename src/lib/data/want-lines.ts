@@ -1,0 +1,40 @@
+// A long want list, one line for each want: what is at one show, what is there in another condition only, and what is not. For the page of
+// somebody with twelve wants and more, where a panel for each would be ten screens. What to say of a want that matches nothing there is decided
+// in ./want-answer, as for a short list.
+import { showPhase, type Clock } from "@/lib/format";
+import { cardGradeLine } from "@/components/format";
+import type { Show, Want } from "@/lib/types";
+import type { GlobalCaseEntry } from "./case";
+import { getShow } from "./shows";
+import { wantAnswers, type WantAnswer } from "./want-answer";
+import { caseMatcher } from "./want-match";
+import { openCards, placed } from "./wants";
+
+export interface WantPlace { href: string; booth: string; vendor: string; /** "PSA 9", "LP": said where it is not the one they want. */ label: string }
+export interface WantLine { want: Want; /** Tables at this show that have it, or cards in another condition, and the first few of them. */ count: number; places: WantPlace[]; /** What to say when it matches nothing here. */ answer?: WantAnswer; /** The first other show that has one. */ elsewhere: Show | null }
+export interface WantLines { /** The show it is about. Null: no show has any of it. */ show: Show | null; live: boolean; here: WantLine[]; other: WantLine[]; none: WantLine[] }
+/** Tables of one want that are named. */
+const PLACES = 4;
+const place = (e: GlobalCaseEntry): WantPlace => ({ href: `/shows/${e.show_slug}/cards/${e.show_card_id}`, booth: e.booth, vendor: e.vendor_name, label: cardGradeLine(e) });
+
+/** `slug`: the show somebody chose. Otherwise the one that is on, or else the first that has one of these cards. */
+export function wantLines(wants: readonly Want[], at?: Clock, slug = ""): WantLines {
+  const cards = openCards(wants, at), find = caseMatcher(cards);
+  const hits = wants.map((w) => find(w).filter((c) => w.show_id === null || c.show_id === w.show_id));
+  // Soonest first, as openCards gives them. With no match anywhere, the show that has one in another condition.
+  const met = new Set(hits.flat().map((c) => c.show_id)), all = [...new Set(cards.map((c) => c.show_id))].filter((id) => met.has(id)).map((id) => getShow(id)!);
+  const near = () => { const c = [...wantAnswers(wants, at).values()].flatMap((a) => a.cards)[0]; return c ? getShow(c.show_id) : null; };
+  const show = all.find((s) => s.slug === slug) ?? all.find((s) => showPhase(s, at) === "live") ?? all[0] ?? near();
+  // One table is one place of it, however many copies lie there.
+  const here = hits.map((l) => [...new Map(l.filter((c) => c.show_id === show?.id).reverse().map((c) => [c.owner_id, c])).values()].reverse());
+  const answers = wantAnswers(wants.filter((w, i) => !here[i].length).map((w) => (show && w.show_id === null ? { ...w, show_id: show.id } : w)), at);
+  const entries = new Map(placed(here.flatMap((l) => l.slice(0, PLACES))).map((e) => [e.show_card_id, e]));
+  const out: WantLines = { show, live: show !== null && showPhase(show, at) === "live", here: [], other: [], none: [] };
+  wants.forEach((want, i) => {
+    const answer = answers.get(want.id), other = hits[i].find((c) => c.show_id !== show?.id), elsewhere = all.find((s) => s.id === other?.show_id) ?? null;
+    if (!answer) out.here.push({ want, count: here[i].length, places: here[i].slice(0, PLACES).flatMap((c) => { const e = entries.get(c.show_card_id); return e ? [place(e)] : []; }), elsewhere });
+    // A slip put right is another word, not another condition: that is a question for them.
+    else out[answer.count && !answer.slip ? "other" : "none"].push({ want, count: answer.count, places: answer.cards.map(place), answer, elsewhere });
+  });
+  return out;
+}

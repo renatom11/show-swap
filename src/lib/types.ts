@@ -112,10 +112,10 @@ export interface CaseEntry extends Card {
 
 /** any: graded or not. */
 export type WantForm = "any" | "graded" | "raw";
-/** Something a collector is hunting for. `paused` is 0 or 1. */
+/** Something a collector is hunting for. `paused` is 0, 1, or 2 once it was bought. */
 export interface Want {
   id: number; user_id: number; query: string; form: WantForm; min_grade: number | null; show_id: number | null;
-  paused: number; /** For its owner alone. */ note: string; created_at: string; updated_at: string;
+  paused: number; /** For its owner alone. */ note: string; /** How many they still need. */ copies: number; created_at: string; updated_at: string;
 }
 export interface Notification {
   id: number; user_id: number; kind: string; text: string; href: string; dedupe_key: string | null;

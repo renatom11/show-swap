@@ -326,13 +326,34 @@ CREATE TABLE IF NOT EXISTS wants (
   form       TEXT NOT NULL DEFAULT 'any' CHECK (form IN ('any','graded','raw')),
   min_grade  REAL,                              -- lowest grade that counts; NULL = no minimum. Only with form 'graded'
   show_id    INTEGER REFERENCES shows(id) ON DELETE CASCADE,  -- NULL = any show
-  paused     INTEGER NOT NULL DEFAULT 0,        -- 1 = kept on the list, but no alerts and not counted for vendors
+  paused     INTEGER NOT NULL DEFAULT 0,        -- 1 = kept on the list, but no alerts and not counted for vendors. 2 = bought: the same, and off the list
   note       TEXT NOT NULL DEFAULT '',          -- "For Tom": for its owner alone, no vendor and no friend sees it
+  copies     INTEGER NOT NULL DEFAULT 1,        -- how many of them they still need
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
 CREATE INDEX IF NOT EXISTS wants_user ON wants(user_id);
 CREATE INDEX IF NOT EXISTS wants_show ON wants(show_id);
+-- "I bought it", from the one who bought. For their eyes alone, and without an amount. The columns: src/lib/data/bought.ts.
+CREATE TABLE IF NOT EXISTS bought (
+  id             INTEGER PRIMARY KEY,
+  user_id        INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  tap            TEXT NOT NULL,
+  show_id        INTEGER NOT NULL REFERENCES shows(id) ON DELETE CASCADE,
+  show_card_id   INTEGER NOT NULL,
+  want_id        INTEGER REFERENCES wants(id) ON DELETE SET NULL,
+  took           TEXT NOT NULL DEFAULT '',
+  name           TEXT NOT NULL,
+  line           TEXT NOT NULL DEFAULT '',
+  label          TEXT NOT NULL DEFAULT '',
+  show_vendor_id INTEGER NOT NULL DEFAULT 0,
+  vendor         TEXT NOT NULL DEFAULT '',
+  booth          TEXT NOT NULL DEFAULT '',
+  whom           TEXT NOT NULL DEFAULT '',
+  at             TEXT NOT NULL,
+  UNIQUE (user_id, tap)
+);
+CREATE INDEX IF NOT EXISTS bought_show ON bought(user_id, show_id);
 
 -- Things to tell one person, shown on /alerts. Any feature may add rows: only through notify() (src/lib/data/notifications.ts).
 CREATE TABLE IF NOT EXISTS notifications (

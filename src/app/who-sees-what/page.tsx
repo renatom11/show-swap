@@ -28,6 +28,7 @@ const LINES: readonly { id: string; what: string; who: ReactNode }[] = [
   </> },
   { id: "wants", what: "Your want list", who: <>
     <p><b>Nobody can open it.</b> Vendors and organizers see numbers, never names: a vendor may read “17 people are looking for cards you own”. Fewer than {MIN_ASKERS} people are not mentioned. A note you write beside a want or a set is seen by you alone.</p>
+    <p>So is what you bought. No vendor, organizer or friend sees that you tapped “I bought it”, and what you paid is only on your phone.</p>
     <p>If you show a vendor your code at the table, look through binders with somebody, join trade night or share wants with friends, that person sees the cards that match, or the ones you ticked. With a table at a show, visitors who own a card you look for are told so. You can switch that off in My case, under Across the table.</p>
   </> },
   { id: "cards", what: "Your cards", who: <>

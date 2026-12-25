@@ -1,21 +1,24 @@
 "use client";
 // Opening the pad, and what comes of it. The pad is fetched a moment after the page, so that a tap finds it there when the hall has no signal.
 import { useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
-import { correct, putBack, remove, tell, type Asked, type Note } from "@/lib/told/told";
-import { changeTold } from "./kept";
+import { aloud } from "@/components/aloud";
+import { tickBought } from "@/components/walk/ticks";
+import { buy, correct, lastTold, putBack, remove, tell, type Asked, type Note, type Wanted } from "@/lib/told/told";
+import { changeTold, readTold } from "./kept";
 import type { PadProps } from "./Pad";
 
 /** Whose notebook, and of which show. */
-export interface Whose { /** The account, or 0 while nobody is signed in. */ who: number; slug: string; show: { name: string; timezone: string; ends_on: string } }
+export interface Whose { /** The account, or 0 while nobody is signed in. */ who: number; slug: string; show: { name: string; timezone: string; ends_on: string }; /** By card: the wants of theirs that it is one of. */ wants?: Wants }
+export type Wants = Readonly<Record<number, readonly Wanted[]>>;
 export type PadPart = ComponentType<PadProps>;
 
 const SOON_MS = 1500;
 let fetched: Promise<PadPart> | null = null;
 const fetchPad = () => (fetched ??= import("@/components/told/Pad").then((m) => m.Pad as PadPart, (e) => { fetched = null; throw e; }));
-const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8).padEnd(6, "0")}`;
 
 export interface Ask { open: (cards: readonly Asked[], note?: Note) => void; /** The pad, and a word on how it went. */ ui: ReactNode }
-export function useAsk({ who, slug, show }: Whose, brought?: PadPart): Ask {
+export function useAsk({ who, slug, show, wants }: Whose, brought?: PadPart): Ask {
   const [got, setGot] = useState<PadPart | null>(null);
   const [at, setAt] = useState<{ cards: readonly Asked[]; note?: Note } | null>(null);
   const [said, setSaid] = useState<{ text: string; back?: Note } | null>(null);
@@ -50,6 +53,15 @@ export function useAsk({ who, slug, show }: Whose, brought?: PadPart): Ask {
           <Pad
             cards={at.cards} note={note} onClose={() => close()}
             onSave={(asked, answer) => close(word(change((b) => (note ? correct(b, note.n, answer) : tell(b, asked, answer, newId(), Date.now()))), "Saved on this phone."))}
+            wantsOf={(card) => wants?.[card] ?? []} toldFor={(asked) => lastTold(readTold(who, slug), asked)}
+            onBuy={(asked, cents, want) => {
+              const b = newId(), ok = change((book) => buy(book, asked, { cents, want }, b, Date.now()));
+              // To the account goes which card it was and for which want, and nothing else that was written down here.
+              tickBought(who, `/shows/${slug}`, asked.id, "bought", b, want?.id);
+              aloud(`Bought: ${asked.name}.`);
+              // What comes of it stands above the walk, and on the card's page (./Bought): this line may go with its table.
+              close(ok ? undefined : "This phone would not keep what you paid, so write it down somewhere else.");
+            }}
             onDelete={note && (() => { change((b) => remove(b, note.n)); close("Deleted.", note); })}
           />
         )}

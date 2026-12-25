@@ -1102,13 +1102,15 @@ card in the other hand, and then the copies side by side.
 ## What they told me
 
 Vendors set no price here: a visitor asks, hears a number, and has forgotten it six tables later. "What did they tell you?" on a card's
-page and at a stop of the walk opens a number pad; `/shows/<slug>/told` has the answers together and one next step. It is a private notebook.
+page and at a stop of the walk (the button says "They told me a price, or I bought it") opens a number pad; `/shows/<slug>/told` has the answers together and one next step. It is a private notebook.
 
 - **The numbers are only in `localStorage`** (`src/components/told/kept.ts`, one entry per account and show, 200 answers and 20 shows at most). There is no table,
   route or action for them, and none may be added: no vendor, helper, message, hold, alert or link learns of one. `told.test.ts` fails when code that talks to the server reads them.
 - They stay after the show. They go when the person clears them, signs out, or somebody else signs in on that phone, and with the browser's data. A session that ran out only hides them.
 - **Nothing is judged.** The newest answer is first, never the lowest; the market value stands there with its source and no comparison. When only the vendor's own file has a number, it says so, with a link to recent sales. The pad does not show what another table said, because the vendor can see the screen.
 - `src/lib/told/told.ts` is all of the logic: what counts as the same card (raw and slabs apart), when an answer is old (two hours, or another show day), a card listed again under a new number, a table that moved, and the next step.
+- **"I bought it"** ends the want it was for, or takes one off "2x". That is in the account (`bought`, `src/lib/data/bought.ts`; the want keeps `paused = 2`, so "Undo" brings it back) and goes through the same outbox as a tick of the walk.
+  What was paid is in the notebook only. The vendor's card is not marked sold by it. "Copy the list" writes six columns with tabs, and what was not found, by customer.
 - Not offered on a vendor's own cards, nor to who helps at that table. Without signal `/pocket` draws the same (`src/app/pocket/ToldView.tsx`).
 
 ## Who here would buy this?

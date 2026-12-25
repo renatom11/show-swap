@@ -644,7 +644,7 @@ export function arrival(userId: number, cardId: number): Arrival {
   const { text } = db.prepare("SELECT text FROM card_search WHERE card_id = ?").get(cardId) as { text: string };
   // A want never matches its own owner's cards. This one was somebody else's a moment ago.
   const find = wantMatcher([{ owner_id: 0, text, grader: card.grader, grade: card.grade } satisfies MatchableCard]);
-  const wants = (db.prepare("SELECT * FROM wants WHERE user_id = ? ORDER BY id").all(userId) as Want[]).filter((w) => find(w).length > 0);
+  const wants = (db.prepare("SELECT * FROM wants WHERE user_id = ? AND paused < 2 ORDER BY id").all(userId) as Want[]).filter((w) => find(w).length > 0);
   const others = (
     db
       .prepare(
