@@ -3,7 +3,7 @@ import { CardFace, type CardFaceData } from "@/components/CardFace";
 import { cardGradeLine, cardSetLine, formatPrice, plural } from "@/components/format";
 import { MarketValue, type MarketValueData } from "@/components/MarketValue";
 import { cx } from "@/components/cx";
-import { addUp, isOwn } from "@/lib/pricing/types";
+import { PRICE_SOURCE_LABEL, addUp, isOwn } from "@/lib/pricing/types";
 
 export type TradeRowCard = CardFaceData & { condition: string };
 
@@ -15,9 +15,11 @@ export interface TradeCardRowProps {
   /** Right of the row, for example a remove button. */
   action?: ReactNode;
   faded?: boolean;
+  /** Theirs who reads this. */
+  mine?: boolean;
 }
 /** One card on a side of a trade: face, name, grade, set and market value. */
-export function TradeCardRow({ card, value, children, action, faded }: TradeCardRowProps) {
+export function TradeCardRow({ card, value, children, action, faded, mine }: TradeCardRowProps) {
   const set = cardSetLine(card);
   const grade = cardGradeLine(card);
   return (
@@ -29,16 +31,16 @@ export function TradeCardRow({ card, value, children, action, faded }: TradeCard
         {set && <span className="block text-sm leading-snug text-muted wrap-anywhere">{set}</span>}
         {children}
       </span>
-      <MarketValue value={value} layout="stack" className="shrink-0" />
+      <MarketValue value={value} layout="stack" whose={mine ? "your" : "the owner’s"} className="shrink-0" />
       {action}
     </div>
   );
 }
 
 /** Under a sum: "$88 from TCGplayer, $230 from the owner’s own file". Nothing when all of it is from outside. */
-export const sumSays = (sum: ReturnType<typeof addUp>): string => (sum.own === "all" ? "From the owner’s own file, nobody checked it." : sum.own ? `${sum.parts.map(([cents, from]) => `${formatPrice(cents)} from ${from}`).join(", ")}, which nobody checked.` : "");
+export const sumSays = (sum: ReturnType<typeof addUp>, mine = false): string => (sum.own === "all" ? `From ${mine ? "your" : "the owner’s"} own file, nobody checked it.` : sum.own ? `${sum.parts.map(([cents, from]) => `${formatPrice(cents)} from ${mine && from === PRICE_SOURCE_LABEL.import ? "your own file" : from}`).join(", ")}, which nobody checked.` : "");
 /** The values of one side added up. Says how many cards are missing from the sum, and how much of it only the owner's own file says. */
-export function SideTotal({ values }: { values: (MarketValueData | null | undefined)[] }) {
+export function SideTotal({ values, mine }: { values: (MarketValueData | null | undefined)[]; mine?: boolean }) {
   const known = values.filter((v) => !!v);
   const missing = values.length - known.length;
   if (values.length === 0) return null;
@@ -49,7 +51,7 @@ export function SideTotal({ values }: { values: (MarketValueData | null | undefi
         <span className="text-sm font-bold">{sum.own ? "Value" : "Market value"}{values.length > 1 && " together"}</span>
         <span className="type-number text-xl leading-7">{known.length ? formatPrice(sum.cents) : "None yet"}</span>
       </span>
-      {sum.own && <span className="block text-sm font-semibold" data-own>{sumSays(sum)}</span>}
+      {sum.own && <span className="block text-sm font-semibold" data-own>{sumSays(sum, mine)}</span>}
       {known.length === 0 && <span className="block text-sm text-muted">No price source has a figure for {missing === 1 ? "this card" : "these cards"} yet. Look {missing === 1 ? "it" : "them"} up together at the table.</span>}
       {missing > 0 && known.length > 0 && (
         <span className="block text-sm font-semibold">

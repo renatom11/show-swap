@@ -334,7 +334,7 @@ export function ImportFlow({ who, choices, lists: initialLists, forShow, sample,
                 <li>
                   {preview.withMarket > 0 && preview.source !== "generic"
                     ? <><strong>{preview.withMarket === preview.count ? "Every card comes" : `${plural(preview.withMarket, "card")} of ${preview.count.toLocaleString("en-US")} ${preview.withMarket === 1 ? "comes" : "come"}`} with a market value.</strong> It is shown as a reference, credited to your collection app.</>
-                    : <><strong>Market values are looked up for you</strong> at TCGplayer, eBay or Alt, where they have the card.</>}
+                    : <><strong>Market values are looked up for you</strong> at TCGplayer, eBay or Alt, where they have the card.{preview.withMarket > 0 && " The ones in your file are not used: nobody can tell who they are from."}</>}
                 </li>
                 {preview.withNotes > 0 && (
                   <li>
@@ -377,7 +377,7 @@ export function ImportFlow({ who, choices, lists: initialLists, forShow, sample,
                           </th>
                           <td className="px-3 py-2 whitespace-nowrap">{cardGradeLine(r) || "–"}{r.cert_number && <span className="block text-xs text-muted">cert {r.cert_number}</span>}</td>
                           <td className="px-3 py-2 tabular-nums">{r.quantity}</td>
-                          <td className="px-3 py-2 tabular-nums">{r.market_cents === null || preview.source === "generic" ? <span className="text-muted">{r.set_name || r.cert_number ? "Looked up" : "Looked up, but the set is missing"}</span> : formatPrice(r.market_cents)}</td>
+                          <td className="px-3 py-2 tabular-nums">{r.market_cents === null || preview.source === "generic" ? <span className="text-muted">{r.set_name || r.cert_number ? "Will be looked up" : "Will be looked up, but the set is missing"}</span> : formatPrice(r.market_cents)}</td>
                           <td className="px-3 py-2">
                             <IntentBadge intent={r.intent ?? defaultIntent} />
                             {r.intent && <span className="mt-0.5 block text-xs text-muted">from the file</span>}

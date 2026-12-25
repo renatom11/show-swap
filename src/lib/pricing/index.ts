@@ -6,7 +6,7 @@ import { alt } from "./providers/alt";
 import { ebay } from "./providers/ebay";
 import { tcgplayer } from "./providers/tcgplayer";
 import { NOT_CHECKED, fileApp, notFor } from "./types";
-import type { MarketLink, PriceableCard, PriceProvider, PriceQuote } from "./types";
+import type { MarketLink, PriceableCard, PriceProvider, PriceQuote, PriceSource } from "./types";
 
 export * from "./types";
 import { NotAskedError } from "./http";
@@ -30,6 +30,8 @@ const SHOW_FOR_HOURS: Record<LiveSource, number> = { tcgplayer: 14 * 24, ebay: 2
 const EBAY_REFRESH_HOURS = 20;
 /** A source that failed is left alone this long before it is asked about the same card again. */
 const RETRY_ERROR_HOURS = 0.25;
+/** The same when somebody asks for it with a tap. */
+const RETRY_TAP_HOURS = 1 / 60;
 const CONCURRENCY = 4;
 
 /** Platforms whose exports carry their own valuation. A typed-in or spreadsheet number is not a market source. */
@@ -60,6 +62,12 @@ export function looked(cardIds: readonly number[]): Record<number, Looked> {
     const ask = relevantProviders(c).filter((p) => p.enabled());
     return [c.id, !ask.length ? "nobody" : ask.every((p) => answered.has(`${c.id} ${p.source} ${lookupKey(c)}`)) ? "none" : "waiting"];
   }));
+}
+
+/** The sources that have not answered about this card: they did not reply, or nobody has asked them yet. */
+export function noAnswerFrom(card: PriceableCard): PriceSource[] {
+  const said = new Set(getDb().prepare("SELECT source FROM card_price_checks WHERE card_id = ? AND lookup_key = ? AND outcome <> 'error'").pluck().all(card.id, lookupKey(card)) as string[]);
+  return relevantProviders(card).filter((p) => p.enabled() && !said.has(p.source)).map((p) => p.source);
 }
 
 /** `priced`: the ones known to have a quote. Of the others only those that came with a value from a platform are read. */
@@ -206,11 +214,11 @@ function store(source: LiveSource, key: string, cardIds: readonly number[], a: A
 
 /**
  * Fetch and store values for cards whose quotes are missing or older than maxAgeHours. Safe to call often. `later`: somebody is only
- * looking, so a figure that is on show stays until the night.
+ * looking, so a figure that is on show stays until the night. `retry`: they tapped "Try again". `missed` is filled with the cards a source did not answer about.
  */
 export async function refreshPrices(
   cardIds: readonly number[],
-  opts: { force?: boolean; maxAgeHours?: number; later?: boolean } = {},
+  opts: { force?: boolean; maxAgeHours?: number; later?: boolean; retry?: boolean; missed?: Set<number> } = {},
 ): Promise<{ checked: number; updated: number; failed: number }> {
   const checked = new Set<number>();
   const updated = new Set<number>();
@@ -221,7 +229,7 @@ export async function refreshPrices(
   /** Still good? Errors are retried sooner than misses, and eBay is asked again before its quote expires. */
   const fresh = (source: LiveSource, outcome: Outcome, at: string) => {
     const wanted = opts.maxAgeHours ?? 24;
-    const hours = outcome === "error" ? Math.min(RETRY_ERROR_HOURS, wanted) : source === "ebay" ? Math.min(EBAY_REFRESH_HOURS, wanted) : wanted;
+    const hours = outcome === "error" ? Math.min(opts.retry ? RETRY_TAP_HOURS : RETRY_ERROR_HOURS, wanted) : source === "ebay" ? Math.min(EBAY_REFRESH_HOURS, wanted) : wanted;
     return !opts.force && Date.now() - Date.parse(at) < hours * HOUR_MS;
   };
 
@@ -271,6 +279,7 @@ export async function refreshPrices(
         answer = { outcome: quote ? "hit" : "miss", quote };
       } catch (err) {
         fail(err);
+        for (const cardId of ids) opts.missed?.add(cardId);
         // Nothing to write down: while a host is down every view of a page would otherwise write a row for every card on it.
         if (err instanceof NotAskedError) { inFlight.delete(id); continue; }
         answer = { outcome: "error", quote: null };

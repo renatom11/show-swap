@@ -93,9 +93,11 @@ export function CardTile({ card, value, location, status = "available", vendor_n
 export interface CardRowProps extends CardTileProps {
   /** Before the thumbnail, e.g. a checkbox. */
   leading?: ReactNode;
+  /** Theirs who reads this. */
+  mine?: boolean;
 }
 /** One line of a dense list. Use inside <Panel padded={false}><ul className="divide-y divide-line"><li>. */
-export function CardRow({ card, value, location, status = "available", vendor_name, booth, href, actions, leading, className }: CardRowProps) {
+export function CardRow({ card, value, location, status = "available", vendor_name, booth, href, actions, leading, className, mine }: CardRowProps) {
   const gone = status !== "available";
   // Intent and location no longer mean anything once the card has changed hands.
   const closed = status === "sold" || status === "traded";
@@ -108,7 +110,7 @@ export function CardRow({ card, value, location, status = "available", vendor_na
         {/* The value goes under the name when large text leaves no room beside it. */}
         <div className="flex flex-wrap items-start justify-between gap-x-3">
           <h3 className="type-title line-clamp-2 min-w-0 flex-1 basis-20 text-base wrap-break-word"><Name name={card.name} href={href} /></h3>
-          <MarketValue value={value} layout="stack" className="shrink-0" />
+          <MarketValue value={value} layout="stack" whose={mine ? "your" : undefined} className="shrink-0" />
         </div>
         {details && <p className="line-clamp-2 text-sm leading-snug text-muted">{details}</p>}
         <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5">

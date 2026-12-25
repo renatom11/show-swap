@@ -65,7 +65,7 @@ export function TradeCard({ trade: t, me, values, threadLink, deals = [] }: Trad
   const body = (
     <div className="@container space-y-4 p-4">
       <div className="grid gap-5 @xl:grid-cols-2 @xl:gap-6">
-        <Side level={level} title="You give" cards={t.give} trade={t} values={values} />
+        <Side level={level} mine title="You give" cards={t.give} trade={t} values={values} />
         <Side level={level} title="You get" cards={t.get} trade={t} values={values} />
       </div>
       {t.taken_out.length > 0 && <p className="text-sm wrap-anywhere"><b>Taken out since the last version:</b> {t.taken_out.join(", ")}</p>}
@@ -138,7 +138,7 @@ export function TradeCard({ trade: t, me, values, threadLink, deals = [] }: Trad
   );
 }
 
-function Side({ level: Heading, title, cards, trade: t, values }: { level: "h2" | "h3"; title: string; cards: TradeCardData[]; trade: TradeView; values: MarketValues }) {
+function Side({ mine, level: Heading, title, cards, trade: t, values }: { mine?: boolean; level: "h2" | "h3"; title: string; cards: TradeCardData[]; trade: TradeView; values: MarketValues }) {
   const value = (c: TradeCardData) => (c.card_id === null ? null : values[c.card_id]);
   return (
     <section className="flex min-w-0 flex-col">
@@ -146,13 +146,13 @@ function Side({ level: Heading, title, cards, trade: t, values }: { level: "h2" 
       <ul className="flex-1 space-y-3">
         {cards.map((c, i) => (
           <li key={i}>
-            <TradeCardRow card={c} value={value(c)} faded={!!c.gone}>
+            <TradeCardRow card={c} value={value(c)} mine={mine} faded={!!c.gone}>
               <Tags card={c} trade={t} />
             </TradeCardRow>
           </li>
         ))}
       </ul>
-      <SideTotal values={cards.map(value)} />
+      <SideTotal values={cards.map(value)} mine={mine} />
     </section>
   );
 }

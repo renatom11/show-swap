@@ -93,6 +93,7 @@ export function CollectionList({ cards, values, lists, shows, sellAt }: Collecti
               <CardRow
                 card={card}
                 value={values[card.id]}
+                mine
                 status={card.went?.as ?? undefined}
                 href={`/cards/${card.id}`}
                 leading={

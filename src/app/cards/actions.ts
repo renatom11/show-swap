@@ -147,10 +147,13 @@ export async function refreshMarketValues(showId?: number): Promise<ActionResult
     ids = show ? cardIdsInCase(user.id, show) : listMyCards(user.id, { limit: 2000 }).map((c) => c.id);
     if (!ids.length) return { ok: true, message: "No cards to check yet." };
     // Anything checked within the hour is left alone, so tapping twice does not ask the sources twice.
-    const r = await refreshPrices(ids, { maxAgeHours: 1 });
+    const missed = new Set<number>(), r = await refreshPrices(ids, { maxAgeHours: 1, retry: true, missed });
     if (!r.checked && !r.failed) return { ok: true, message: whyNothingChecked(ids), none: withoutValue(user.id, ids) };
     message = `${plural(r.checked, "card")} checked, ${r.updated.toLocaleString("en-US")} updated`;
-    if (r.failed) message += `, ${r.failed.toLocaleString("en-US")} could not be reached`;
+    if (missed.size) {
+      const got = r.checked - missed.size;
+      message = `${got > 0 ? `${plural(got, "card")} checked, ${r.updated.toLocaleString("en-US")} updated. ` : ""}No answer from the price sites about ${plural(missed.size, "card")}. Wait a minute and tap again`;
+    } else if (r.failed) message += `, ${r.failed.toLocaleString("en-US")} could not be reached`;
   } catch (e) {
     console.error("market value refresh failed", e);
     return { ok: false, message: "Could not reach the price sources just now. The values you see are the last ones we saved." };

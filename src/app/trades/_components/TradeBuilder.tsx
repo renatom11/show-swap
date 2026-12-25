@@ -63,7 +63,7 @@ export function TradeBuilder(p: TradeBuilderProps) {
         {get.map((id) => <input key={id} type="hidden" name="get" value={id} />)}
         <div className="grid gap-4 md:grid-cols-2">
           <Side title="You get" {...sides.get} empty={p.emptyGet} pickLabel={`Pick from ${p.iAmVendor ? "their cards" : "their case"}`} onPick={() => setPicking("get")} />
-          <Side title="You give" {...sides.give} empty={p.emptyGive} pickLabel={`Pick from ${p.iAmVendor ? "your case" : "your collection"}`} onPick={() => setPicking("give")} />
+          <Side mine title="You give" {...sides.give} empty={p.emptyGive} pickLabel={`Pick from ${p.iAmVendor ? "your case" : "your collection"}`} onPick={() => setPicking("give")} />
         </div>
         <ReferenceNote values={[...p.get.filter((c) => get.includes(c.id)), ...p.give.filter((c) => give.includes(c.id))].map((c) => c.value)} />
         <Textarea
@@ -95,6 +95,7 @@ export function TradeBuilder(p: TradeBuilderProps) {
           title={picking === "give" ? mine : theirs}
           hint={picking === "give" ? p.giveHint : p.getHint}
           max={p.maxCards}
+          mine={picking === "give"}
           {...sides[picking]}
           onClose={() => setPicking(null)}
         />
@@ -103,8 +104,8 @@ export function TradeBuilder(p: TradeBuilderProps) {
   );
 }
 
-function Side({ title, cards, selected, onToggle, empty, pickLabel, onPick }: {
-  title: string; cards: PickerCard[]; selected: number[]; onToggle: (id: number) => void; empty: ReactNode; pickLabel: string; onPick: () => void;
+function Side({ mine, title, cards, selected, onToggle, empty, pickLabel, onPick }: {
+  mine?: boolean; title: string; cards: PickerCard[]; selected: number[]; onToggle: (id: number) => void; empty: ReactNode; pickLabel: string; onPick: () => void;
 }) {
   const picked = selected.flatMap((id) => cards.find((c) => c.id === id) ?? []);
   return (
@@ -117,6 +118,7 @@ function Side({ title, cards, selected, onToggle, empty, pickLabel, onPick }: {
                 <TradeCardRow
                   card={c}
                   value={c.value}
+                  mine={mine}
                   action={
                     <button type="button" onClick={() => onToggle(c.id)} aria-label={`Remove ${c.name}`} className="-my-1 -mr-2 grid size-11 shrink-0 place-items-center rounded-lg hover:bg-sunken">
                       <svg viewBox="0 0 12 12" className="size-3.5" aria-hidden="true"><path d="m1 1 10 10M11 1 1 11" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
@@ -126,7 +128,7 @@ function Side({ title, cards, selected, onToggle, empty, pickLabel, onPick }: {
               </li>
             ))}
           </ul>
-          <SideTotal values={picked.map((c) => c.value)} />
+          <SideTotal values={picked.map((c) => c.value)} mine={mine} />
           <div className={picked.length ? "mt-4" : ""}>
             <Button variant={picked.length ? "secondary" : "primary"} block onClick={onPick}>{picked.length ? "Add or change cards" : pickLabel}</Button>
           </div>
