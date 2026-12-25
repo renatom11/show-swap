@@ -9,6 +9,7 @@ import { backWords } from "@/lib/away";
 import type { FloorMap } from "@/lib/floormap";
 import { isGone, isHere, meantInPocket, searchPocket } from "@/lib/pocket/find";
 import type { PocketCard, PocketShow } from "@/lib/pocket/format";
+import { isOnly, surnameIn } from "@/lib/search/surname";
 import { waysFrom, type Way } from "@/lib/route/say";
 import type { Card, CardLocation, Intent, ShowCardStatus } from "@/lib/types";
 
@@ -128,7 +129,10 @@ export const lineOf = (c: Parameters<typeof cardSetLine>[0] & Parameters<typeof 
 export function answerFromCopy(show: PocketShow, me: number, q: string, skip: readonly number[] = []): RoomAnswer {
   const all = searchPocket(show, { q });
   const meant = all.length ? null : meantInPocket(show, q);
-  const found: PocketCard[] = (meant?.found ? searchPocket(show, { q: meant.q }) : all).filter((c) => c.show_vendor_id !== me && !skip.includes(c.show_vendor_id));
+  const theirs = (list: readonly PocketCard[]) => list.filter((c) => c.show_vendor_id !== me && !skip.includes(c.show_vendor_id));
+  // As whoHasIt: those with the whole name, and else those that say only the surname.
+  const whole = theirs(meant?.found ? searchPocket(show, { q: meant.q }) : all), name = whole.some((c) => !isGone(c)) ? null : surnameIn(meant?.found ? meant.q : q, all, true);
+  const only = name ? theirs(searchPocket(show, { q: name.rest })).filter((c) => !isGone(c) && isOnly(c, name.surname)) : [], found = only.length ? only : whole;
   const from = show.vendors.find((v) => v.id === me)?.booth ?? "";
   const away = found.filter((c) => !isGone(c) && !isHere(c));
   return {

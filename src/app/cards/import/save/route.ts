@@ -1,5 +1,5 @@
 import { revalidatePath } from "next/cache";
-import { INTENTS, SOURCES, addCardsToList, asBefore, noteFile, notInFile, createList, fillSame, getRegistration, getShow, meantForCase, noteWaiting, listLists, listMyShows, matchImport, noTableYet, noteSeen, noticesForCards, rowsByKey, sameCards, saveImport, sawMissing } from "@/lib/data";
+import { INTENTS, SOURCES, addCardsToList, asBefore, noteFile, notInFile, createList, fillSame, getRegistration, getShow, meantForCase, noteWaiting, listLists, listMyShows, matchImport, noTableYet, noteSeen, noticesForCards, rowsByKey, sameCards, saveImport, sawMissing, settled } from "@/lib/data";
 import { addUnlessMissing } from "@/app/_lib/missing";
 import { refreshPricesLater } from "@/app/_lib/prices";
 import { showPhase } from "@/lib/format";
@@ -29,17 +29,17 @@ export async function POST(request: Request): Promise<Response> {
   let saved, filled = 0, notHere = { count: 0, part: false }, look = 0, mine: number[] = [];
   try {
     // A note in a file can be meant for nobody else ("at PSA, back jan"). Buyers read it when the vendor says so.
-    let cards = asBefore(req.user.id, result.source, result.cards).map((c) => (!c.notes || req.body.showNotes === true && !namesPrice(c.notes) ? c : { ...c, notes: "", file_note: c.notes }));
+    let cards = asBefore(req.user.id, result.source, result.cards, req.typed).map((c) => (!c.notes || req.body.showNotes === true && !namesPrice(c.notes) ? c : { ...c, notes: "", file_note: c.notes }));
     const owned = rowsByKey(req.user.id, result.source), before = new Set([...owned.values()].map((r) => r.id)), here: number[] = [];
-    const keyed = matchImport(owned, cards);
-    if (req.answers.same !== "add") {
-      const { keys, rows } = sameCards(req.user.id, result.source, owned, keyed);
-      here.push(...rows.values());
-      filled = fillSame(req.user.id, keyed, rows);
-      cards = cards.filter((_, i) => !keys.has(keyed[i].dedupe_key));
-    }
+    const keyed = matchImport(owned, cards, req.typed);
+    const { rows: twins, waits } = settled(sameCards(req.user.id, result.source, owned, keyed, req.typed), req.answers.same);
+    // A card of theirs changed, or one more came in, since they looked: the page asks, and so does this.
+    if (waits) return json({ error: "Some of these may be cards that you have here already. Go back, read it again, and say whether they are." }, 409);
+    here.push(...twins.values());
+    filled = fillSame(req.user.id, keyed, twins);
+    cards = cards.filter((_, i) => !twins.has(keyed[i].dedupe_key));
     noteSeen(req.user.id);
-    saved = saveImport(req.user.id, result.source, cards.map((c) => (c.intent ? c : { ...c, intent: defaultIntent })), result.marketFrom);
+    saved = saveImport(req.user.id, result.source, cards.map((c) => (c.intent ? c : { ...c, intent: defaultIntent })), result.marketFrom, req.typed);
     // Only noted down for whoever asks for it: nothing is marked, deleted or taken off a show here.
     const { rows, part } = notInFile(owned, keyed, here);
     look = noteFile(req.user.id, result.source, [...saved.cardIds, ...here], typed ? [] : rows.map((r) => r.id), saved.doubts);

@@ -20,7 +20,7 @@ import { tickOwned, tickSlot } from "./sets";
 import { getShow } from "./shows";
 import { nowIso, tx } from "./util";
 import { cardsIn, listedAt, openCases, type Listed } from "./sheets";
-import { boughtOnWalk } from "./walk";
+import { boughtOnWalk, unboughtOnWalk } from "./walk";
 import { caseMatcher } from "./want-match";
 
 /** `paused` of a want that was bought. */
@@ -34,7 +34,7 @@ type Took = "" | "copy" | "want" | "paused";
 /** `tap`: of the tap that said so, "Undo" names it. `want_id`: null when it was for nothing on the list. The rest is the card as it was, because it can leave the case. `whom`: the note of the want. `hold`: their hold on it that ended with this, and what it was: "12 pending". */
 export interface BoughtRow {
   id: number; user_id: number; tap: string; show_id: number; show_card_id: number; want_id: number | null; took: Took;
-  name: string; line: string; label: string; show_vendor_id: number; vendor: string; booth: string; whom: string; at: string; hold: string; /** The numbers it ticked off: "4 9" is #9 in the set 4. */ ticked: string;
+  name: string; line: string; label: string; show_vendor_id: number; vendor: string; booth: string; whom: string; at: string; hold: string; /** The numbers it ticked off: "4 9" is #9 in the set 4. */ ticked: string; /** Where they were on their walk, before and after (./walk). */ walk: string;
 }
 
 const lean = ({ id, query, note, copies }: Want): WantMet => ({ id, query, note, copies });
@@ -100,7 +100,7 @@ export function buyIt(userId: number, showCardId: number, o: { tap: string; want
   const want = o.wantId ? (db.prepare("SELECT * FROM wants WHERE id = ? AND user_id = ? AND paused <> ?").get(o.wantId, userId, WANT_BOUGHT) as Want | undefined) : undefined;
   const took: Took = !want || o.another ? "" : want.copies > 1 ? "copy" : want.paused ? "paused" : "want";
   const when = new Date(at).toISOString();
-  boughtOnWalk(userId, e, () => tx(() => {
+  const walk = boughtOnWalk(userId, e, () => tx(() => {
     const hold = endBoughtHold(userId, showCardId, when);
     db.prepare(`INSERT INTO bought (user_id, tap, show_id, show_card_id, want_id, took, name, line, label, show_vendor_id, vendor, booth, whom, at, hold, ticked) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
       .run(userId, o.tap, e.show_id, showCardId, want?.id ?? null, took, e.name, cardSetLine(e), cardGradeLine(e), e.show_vendor_id, e.vendor_name, e.booth, want?.note ?? "", when, hold, want?.note ? "" : tickOwned(userId, e.id).map((t) => t.join(" ")).join(","));
@@ -111,6 +111,7 @@ export function buyIt(userId: number, showCardId: number, o: { tap: string; want
       db.prepare("UPDATE wants SET paused = ?, updated_at = ? WHERE id = ?").run(WANT_BOUGHT, nowIso(), want!.id);
     }
   }), at);
+  if (walk) db.prepare("UPDATE bought SET walk = ? WHERE user_id = ? AND tap = ?").run(walk, userId, o.tap);
 }
 
 function lookOn(row: BoughtRow): void {
@@ -120,10 +121,10 @@ function lookOn(row: BoughtRow): void {
   getDb().prepare(`UPDATE wants SET ${set}, updated_at = ? WHERE id = ? AND user_id = ?${row.took === "copy" ? "" : ` AND paused = ${WANT_BOUGHT}`}`).run(nowIso(), row.want_id, row.user_id);
 }
 /** "Undo": as if it had never been bought. */
-export function unbuyIt(userId: number, tap: string): void {
+export function unbuyIt(userId: number, tap: string, at: Clock = new Date()): void {
   const row = byTap(userId, tap), db = getDb();
   if (!row) return;
-  tx(() => {
+  unboughtOnWalk(userId, row.show_id, row.walk, () => tx(() => {
     lookOn(row);
     if (row.hold) holdAsBefore(userId, row.hold);
     db.prepare("DELETE FROM bought WHERE id = ?").run(row.id);
@@ -134,7 +135,7 @@ export function unbuyIt(userId: number, tap: string): void {
     if (other) return;
     db.prepare("DELETE FROM walk_cards WHERE user_id = ? AND show_card_id = ? AND saved_at IS NULL").run(userId, row.show_card_id);
     db.prepare("UPDATE walk_cards SET done_at = NULL WHERE user_id = ? AND show_card_id = ?").run(userId, row.show_card_id);
-  });
+  }), at);
 }
 /** "Still looking for another?" Yes: the card is bought, and the want goes on as it was. */
 export function wantAnother(userId: number, tap: string): void {

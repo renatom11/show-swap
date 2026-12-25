@@ -3,12 +3,17 @@
 import { cx } from "@/components/cx";
 import type { Question } from "@/lib/importers";
 
-/** The one question about a file. The first answer, or none, is always safe: the import can be saved as it stands. */
-export function AskOnce({ question, answer, busy, onAnswer }: { question: Question; answer: string; busy: boolean; onAnswer: (id: string, value: string) => void }) {
+/** The one question about a file. Without an answer the import can be saved as it stands, but for a question that `must` be answered: there nothing is chosen. */
+export function AskOnce({ question, answer, busy, typed, onAnswer }: { question: Question; /** Undefined: not answered. */ answer: string | undefined; typed: boolean; busy: boolean; onAnswer: (id: string, value: string) => void }) {
   return (
     <fieldset className="rounded-xl border-2 border-ink bg-surface p-4" aria-busy={busy}>
       <legend className="type-title float-left mb-1 w-full text-lg wrap-break-word">{question.text}</legend>
-      <p className="clear-both text-sm text-muted">{question.detail}</p>
+      {question.detail && <p className="clear-both text-sm text-muted">{question.detail}</p>}
+      {question.pairs && (
+        <ul className={cx("clear-both divide-y divide-line wrap-anywhere", question.pairs.length > 5 && "max-h-80 overflow-y-auto")}>
+          {question.pairs.map((p, i) => <li key={i} className="py-1.5 leading-snug">{typed ? "You wrote" : "The file says"}: <b>{p.line}</b><br />You have: <b>{p.have}</b></li>)}
+        </ul>
+      )}
       <div className="mt-3 flex flex-wrap gap-2">
         {question.options.map((o) => (
           <button

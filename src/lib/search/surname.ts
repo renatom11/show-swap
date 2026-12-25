@@ -19,14 +19,16 @@ const nameOf = (c: Named) => { const t = tokenize(c.name); while (t.length > 1 &
 /**
  * The surname in a search, and the search without the names before it. `found`: cards that have all of it, which show where the name ends. One that
  * says more than the name, "Robin Yount (creased)", or that somebody filed under no sport, shows only that these two words are a name.
+ * `own`: somebody looks among their own cards. There any word before the surname is taken for a first name: a "Puig" in the case is worth a look
+ * for "yasiel puig", and a phone without signal has no list of names.
  */
-export function surnameIn(q: string, found: readonly Named[]): { surname: string; rest: string } | null {
+export function surnameIn(q: string, found: readonly Named[], own = false): { surname: string; rest: string } | null {
   const said = tokenize(q);
   if (said.length < 2 || said.length > 8) return null;
   const who = found.filter(sport).map(nameOf).find((n) => n.length > 1 && n.every((w) => said.includes(w)));
   // Nobody here has the whole name: a word that is a first name, or a player's, and the next one.
   const begins = new Set(who ? [] : found.map((c) => nameOf(c).slice(0, 2).join(" ")));
-  const at = who ? said.indexOf(who[who.length - 1]) : said.findIndex((w, i) => i > 0 && LETTERS.test(w) && !NO_NAME.has(w) && LETTERS.test(said[i - 1]) && !NO_NAME.has(said[i - 1]) && (found.length ? begins.has(`${said[i - 1]} ${w}`) : standing(said[i - 1]) === "known") && !JUNIOR.test(w) && spansOf(said.slice(i - 1, i + 1)).every((s) => !s.ways.length));
+  const at = who ? said.indexOf(who[who.length - 1]) : said.findIndex((w, i) => i > 0 && LETTERS.test(w) && !NO_NAME.has(w) && LETTERS.test(said[i - 1]) && !NO_NAME.has(said[i - 1]) && (found.length ? begins.has(`${said[i - 1]} ${w}`) : own || standing(said[i - 1]) === "known") && !JUNIOR.test(w) && spansOf(said.slice(i - 1, i + 1)).every((s) => !s.ways.length));
   if (at < 1 || said[at].length < 3) return null;
   const first = new Set(who ? who.slice(0, -1) : [said[at - 1]]);
   return { surname: said[at], rest: said.filter((w) => !first.has(w) && !JUNIOR.test(w)).join(" ") };

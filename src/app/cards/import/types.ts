@@ -13,6 +13,8 @@ export interface PreviewRow {
   handedOver: boolean;
   /** They have it from another app or by hand, so saving leaves it as it is. */
   same: boolean;
+  /** Nobody has said yet whether it is one they have. */
+  asked: boolean;
 }
 
 export interface ImportPreview {
@@ -28,6 +30,8 @@ export interface ImportPreview {
   updateCount: number;
   handedOverCount: number;
   sameCount: number;
+  /** Of those: cards that get a detail they lack. */
+  fillCount: number;
   /** How many would go in a case: every card, for a typed list, and only the new ones, for a file. Without the personal collection of whoever is asked "Mark the cards as". */
   forCase: { typed: number; fresh: number };
   /** The one thing worth asking about this file, or what they have just answered. */

@@ -9,8 +9,8 @@ vi.mock("next/server", async (whole) => ({ ...(await whole<object>()), after: ()
 vi.mock("@/lib/auth", async (whole) => ({ ...(await whole<object>()), getCurrentUser: async () => asks.who }));
 
 import { readAgainAction } from "@/app/my-shows/actions";
-import { createShow, getCard, listShowCategories, readAgainFor, registerForShow, saveQuick, searchShow, todayIso, updateCard } from "@/lib/data";
-import { freshDb, makeUser } from "@/lib/data/testkit";
+import { createShow, getCard, listShowCategories, readAgainFor, registerForShow, saveImport, saveQuick, searchShow, todayIso, updateCard } from "@/lib/data";
+import { freshDb, imported, makeUser } from "@/lib/data/testkit";
 import { getDb } from "@/lib/db";
 import { readAgain } from "@/lib/db/read-again";
 import { betterOf, type Read } from "@/lib/tables/better";
@@ -107,5 +107,18 @@ describe("offered", () => {
     expect(betterOf({ ...c, name: "Mickey Mantle PSA 4", grader: "PSA", grade: "5" })).toBeNull();
     expect(betterOf({ ...c, name: "Mickey Mantle", set_name: "Topps", year: 1956 })).toBeNull();
     expect(betterOf({ ...c, name: "Ernie Banks -FR", set_name: "Topps", year: 1954, condition: "PR" })).toMatchObject({ name: "Ernie Banks", set_name: "Topps", year: 1954 });
+  });
+  it("is a name that still has the sport in it too, also from the long list, once and without what was answered before", async () => {
+    await answer("no");
+    const make = (name: string, category: string) => saveImport(hal.id, "generic", [imported({ name, category, set_name: "Topps", year: 1970, card_number: "150", condition: "GD" })]).cardIds[0];
+    const bradshaw = make("Bradshaw football", "Football"), largent = make("Largent football", ""), wrong = make("Aaron football", "Baseball"), ball = make("Baseball Greats", "Baseball");
+    getDb().exec("DELETE FROM db_state WHERE key = 'read_again_sport'");
+    readAgain(getDb() as Parameters<typeof readAgain>[0]);
+    expect(readAgainFor(hal.id)!.offers.map((o) => [o.was.name, o.is.name, o.is.about])).toEqual([["Bradshaw football", "Bradshaw", "1970 Topps #150, GD"], ["Largent football", "Largent", "1970 Topps #150, GD, Football"]]);
+    expect(getCard(bradshaw)!.name).toBe("Bradshaw football");
+    expect(await answer("yes")).toEqual({ said: "2 cards changed" });
+    expect([bradshaw, largent, wrong, ball].map((id) => [getCard(id)!.name, getCard(id)!.category])).toEqual([["Bradshaw", "Football"], ["Largent", "Football"], ["Aaron football", "Baseball"], ["Baseball Greats", "Baseball"]]);
+    readAgain(getDb() as Parameters<typeof readAgain>[0]);
+    expect(readAgainFor(hal.id)).toBeNull();
   });
 });

@@ -280,7 +280,8 @@ export function saveQuick(userId: number, showId: number, sent: unknown, at: Clo
             if (sort === "bought" && made.bought >= MAX_BOUGHT) throw new ValidationError(`That is ${MAX_BOUGHT} cards at one show. Add the rest in My cards.`);
             // A slab that somebody reported missing is no card for a quick line: the notice comes first, where it can be read.
             if (f.cert_number && noticesFor(userId, [{ cert: f.cert_number, grader: f.grader }]).size) throw new ValidationError("There is a notice about a missing slab with this number. Add it in My cards, where you can read the notice.");
-            let had = f.cert_number ? (db.prepare("SELECT id FROM cards WHERE owner_id = ? AND cert_number = ? ORDER BY id LIMIT 1").get(userId, f.cert_number) as { id: number } | undefined) : undefined;
+            // The same number from another company is another slab.
+            let had = f.cert_number ? (db.prepare("SELECT id FROM cards WHERE owner_id = ? AND cert_number = ? AND (grader = '' OR ? IN ('', UPPER(grader))) ORDER BY id LIMIT 1").get(userId, f.cert_number, f.grader.toUpperCase()) as { id: number } | undefined) : undefined;
             if (had && sort === "bought") {
               if (listedIn(reg.id, userId).some((c) => c.card_id === had!.id && isThere(c))) throw new ValidationError("This slab is in your case already.");
               // Sold, and bought back: a card of its own, because the old one is part of the sale.

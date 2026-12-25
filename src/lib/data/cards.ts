@@ -4,6 +4,8 @@ import type { ImportedCard } from "@/lib/importers/types";
 import type { Card, CardSource, Intent } from "@/lib/types";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { HANDED, HANDED_MESSAGE, MARKED_GONE, handedKeys, isHandedOver, isSoldCopy, stillTheirs, type LeftOut } from "./handed";
+import { sportIn } from "@/lib/tables/line";
+import { isOnly, surnameIn } from "@/lib/search/surname";
 import { matchImport, rowsByKey } from "./import-match";
 import { fileListsOf, type FileList } from "./file-lists";
 import { cardsByNote, noteKeeper } from "./file-notes";
@@ -79,6 +81,16 @@ function quantity(v: number | undefined): number {
   return v;
 }
 
+type Named = Pick<Card, "id" | "name" | "category" | "set_name">;
+/** Cards that say "Clemente" and no more, for "roberto clemente" (src/lib/search/surname.ts). `read`: the caller's cards with these words. */
+export function onlyCalled<T extends Named>(name: NonNullable<ReturnType<typeof surnameIn>>, read: (sql: string, params: string[]) => T[]): T[] {
+  const t = tokenClauses(name.rest, "c");
+  return t.params.length ? read(`${t.sql.join(" AND ")} AND LENGTH(c.name) < ${name.surname.length + 6}`, t.params).filter((c) => isOnly(c, name.surname)) : [];
+}
+export function cardsBySurname(userId: number, q: string | null | undefined): number[] {
+  const name = surnameIn(q ?? "", [], true);
+  return name ? onlyCalled(name, (sql, params) => getDb().prepare(`SELECT c.id, c.name, c.category, c.set_name FROM cards c WHERE c.owner_id = ? AND ${sql}`).all(userId, ...params) as Named[]).map((c) => c.id) : [];
+}
 function whereFor(userId: number, f: CardFilters): { where: string; params: (string | number)[]; /** Found only by a note of their own: they come last. */ noted?: string } {
   const where = ["c.owner_id = ?", `NOT ${HANDED("c")}`];
   const params: (string | number)[] = [userId];
@@ -99,7 +111,7 @@ function whereFor(userId: number, f: CardFilters): { where: string; params: (str
   // "bin 12" is what lies there and no card besides: it can all go into the case at once.
   const there = cardsByPlace(userId, f.q);
   if (there.length) { where.push("c.id IN (SELECT value FROM json_each(?))"); params.push(JSON.stringify(there)); return { where: where.join(" AND "), params }; }
-  const t = tokenClauses(f.q, "c"), noted = t.params.length ? cardsByNote(userId, f.q) : [], also = t.sql.length ? [...cardsBySku(userId, f.q), ...noted] : [];
+  const t = tokenClauses(f.q, "c"), noted = t.params.length ? cardsByNote(userId, f.q) : [], also = t.sql.length ? [...cardsBySku(userId, f.q), ...cardsBySurname(userId, f.q), ...noted] : [];
   if (also.length) { where.push(`((${t.sql.join(" AND ")}) OR c.id IN (SELECT value FROM json_each(?)))`); params.push(...t.params, JSON.stringify(also)); }
   else { where.push(...t.sql); params.push(...t.params); }
   return { where: where.join(" AND "), params, ...(noted.length && { noted: JSON.stringify(noted) }) };
@@ -323,8 +335,8 @@ export interface SaveImportResult {
  * A card they handed over on ShowSwap (./handover.ts) is left out: the other app does not know it is gone.
  * There is no asking price: ShowSwap never stores one, whatever the file holds (the price is set at the booth).
  */
-/** `marketFrom`: whose the market values are, when the file is known to be that app's own. */
-export function saveImport(userId: number, source: CardSource, importedCards: readonly ImportedCard[], marketFrom = ""): SaveImportResult {
+/** `marketFrom`: whose the market values are, when the file is known to be that app's own. `typed`: lines of a list, matched as such (./import-match.ts). */
+export function saveImport(userId: number, source: CardSource, importedCards: readonly ImportedCard[], marketFrom = "", typed = false): SaveImportResult {
   assertActive(userId);
   assertOneOf(source, SOURCES, "source");
   const db = getDb();
@@ -371,7 +383,7 @@ export function saveImport(userId: number, source: CardSource, importedCards: re
     const leftOut: LeftOut[] = [], doubts = new Map<number, string>();
     const relabelled: number[] = [];
     const keyed = importedCards.map((c) => ({ ...c, dedupe_key: (c.dedupe_key ?? "").trim() || fallbackKey(c) }));
-    for (const c of matchImport(owned, keyed)) {
+    for (const c of matchImport(owned, keyed, typed)) {
       const name = (c.name ?? "").trim();
       if (!name) continue;
       const row = {
@@ -397,6 +409,8 @@ export function saveImport(userId: number, source: CardSource, importedCards: re
         dedupe_key: c.dedupe_key,
       };
       const existing = owned.get(row.dedupe_key), left = existing && !existing.handed ? existing : undefined;
+      // Their sheet still says "Bradshaw football", and they have said yes to "Bradshaw".
+      if (left && sportIn(name)?.name.toLowerCase() === left.name.toLowerCase()) row.name = left.name;
       // "lot" says nothing about how many, and nor does an old file about a line that went as a whole.
       const stays = left && (c.unsure && left.quantity || (left.gone && left.gone_qty)), sold = existing && !stays && copies.get(existing.id);
       if (stays) row.quantity = left.quantity!;

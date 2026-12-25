@@ -3,7 +3,7 @@ import { getDb } from "@/lib/db";
 import { showToday } from "@/lib/format";
 import type { Show, User } from "@/lib/types";
 import {
-  MAX_SENT_TO, addCardsToCase, askedAtTable, blockPerson, createShow, getCase, getRegistration, listNotifications, mySent, organizerAsks, recordAsk, recordTableAsk, registerForShow, saveImport,
+  MAX_SENT_TO, listMyCards, addCardsToCase, askedAtTable, blockPerson, createShow, getCase, getRegistration, listNotifications, mySent, organizerAsks, recordAsk, recordTableAsk, registerForShow, saveImport,
   sayTheyCame, sendOver, sentToMe, setLocation, setStatus, stillExpected, takeBackSent, takeBackTableAsk, vendorAsks, whoHasIt,
 } from ".";
 import { freshDb, imported, makeUser } from "./testkit";
@@ -164,5 +164,31 @@ describe("what is asked at a table", () => {
     recordTableAsk(me.user.id, only.id, "charizard", noon);
     for (const v of ["visit-one-aaaaaaaa", "visit-two-aaaaaaaa"]) recordAsk({ showId: only.id, visit: v, q: "charizard" }, noon);
     expect(vendorAsks(me.user.id, only.id, later(30)).people).toBe(2);
+  });
+});
+
+describe("a whole name, where the cards say only the surname", () => {
+  const sport = (v: V, name: string, at: "case" | "home" = "case") => {
+    const { cardIds } = saveImport(v.user.id, "generic", [imported({ name, set_name: "Topps", category: "Baseball" })]);
+    if (at === "case") addCardsToCase(v.user.id, show.id, cardIds, "on_floor");
+  };
+  const nobody = () => organizerAsks(organizer.id, show.id, later(30));
+  it("finds one's own at home, and those of the other tables", () => {
+    sport(me, "Clemente", "home"); sport(a, "Clemente");
+    const r = whoHasIt(me.user.id, show.id, "roberto clemente", noon);
+    expect(r.home!.map((c) => c.name)).toEqual(["Clemente"]);
+    // On My cards and on "Add cards" too.
+    expect(listMyCards(me.user.id, { q: "roberto clemente", notAtShow: show.id }).map((c) => c.name)).toEqual(["Clemente"]);
+    expect(names(me, "roberto clemente")).toEqual(["Paldea"]);
+    sport(b, "Roberto Clemente");
+    expect(names(me, "roberto clemente")).toEqual(["Slabs"]);
+  });
+  it("is not noted as asked for in vain when they have it, and is when nobody does", () => {
+    const before = JSON.stringify(nobody());
+    sport(me, "Koufax"); sport(me, "Yastrzemski", "home");
+    expect(askedAtTable(me.user.id, show.id, "sandy koufax", noon)).toBe(false);
+    expect(askedAtTable(me.user.id, show.id, "carl yastrzemski", noon)).toBe(false);
+    expect(JSON.stringify(nobody())).toBe(before);
+    expect(askedAtTable(me.user.id, show.id, "hank aaron", noon)).toBe(true);
   });
 });

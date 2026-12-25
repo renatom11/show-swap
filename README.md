@@ -483,7 +483,7 @@ For the first shows, where a few tables of many are on ShowSwap (`src/lib/tables
   is now, never as a step, so sending twice makes one card. `quick_tables` remembers which line became which card.
   "Take out" takes the card out of this case only. "Put it back" (in My case: "Undo", for two minutes) returns it as it was: the row in `show_cards` has its old id again, whichever way the card comes back to that show, so its page, posted links, walks, messages and pending trades find it (`case-out.ts`; what pointed at it waits in `out_links`). Meanwhile its page says that it is out, without naming it. Holds and requests that ended stay ended. Whatever inserts into `show_cards` takes its ids from `nextEntry()`, so that no other card gets the number of one that is out. "Typed by mistake? Delete it" leads to the card's own delete. A ticked group taken out in My case leaves its sold and traded cards in the show's list.
   Lines are read better now than when they began. `src/lib/db/read-again.ts` goes over the old ones once: a kind the site had guessed moves to Non-sport (one that was
-  tapped never does), a condition that stood only in the name is one for customers too, and My case says which moved. Better names, years and sets are only offered there, side by side.
+  tapped never does), a condition that stood only in the name is one for customers too, and My case says which moved. Better names, years and sets are only offered there, side by side; so is, once more and also for the long list, a name with the sport still in it ("Bradshaw football"). The same line typed again offers that too.
   An empty table also links to the import, for whoever has a file. The page takes `MAX_QUICK` cards that are still there (sold ones make room), says so
   from five before the end, and then leads to **the long list**: the import with a field to type in (`?list=1`), which takes along what did not fit. A line
   that became no card (`out`) stands under "Not added" and never among the others, and the line on top says so instead of "Saved".
@@ -939,6 +939,7 @@ Every search, want and question in the Ask Log reads its words in one place (`sr
 - **Whole sentences** (`sentence.ts`): "where can I get a card graded" is "grading", "where do beginners go to trade" is "beginners", "what time do you close" is the door times and "the way out" the entrance. A long sentence in which only one word is known (`isSentence`) is answered as not understood, not as a card nobody listed. "Graded Charizard" stays a search for cards.
 - **Types** (`types.ts`, `data/pokemon-types.ts`): "water type" is every Pokemon of that type in the games, 2 KB for all of them. "Water" alone finds the word first, with a line to the type and its number above the first card. "A water pokemon" is searched as "water pokemon" (`withoutArticle`). "Water or fire" shows the first and has a line to the other.
 - **Surnames** (`surname.ts`): after "roberto clemente" come the sports cards whose whole name is "Clemente", by themselves and not counted with the others. A pasted list names no sport; then the maker in the set does. Where nothing with the whole name is still for sale they come first, and no page says that nobody has listed it.
+  A vendor's search in their own cards ("Do you have it?", My cards, "Add cards", a helper's table, the copy on the phone) knows them too, with any word before the surname taken for a first name, and says "that says only “Clemente”". One's own count as found, so nothing is noted for the organizer.
 
 - **Places** (`place.ts`): on a show's page a booth number, a vendor (three letters that begin a word of the name are enough), "restroom", "food",
   "beginners", "lost", "grandfather" (the page for a found box), "gift" or "dollar box" gets one line above the cards, with signal and without. The words for a place must be the whole search. Such a search is not counted
@@ -1152,7 +1153,7 @@ page and at a stop of the walk (the button says "They told me a price, or I boug
 - `src/lib/told/told.ts` is all of the logic: what counts as the same card (raw and slabs apart), when an answer is old (two hours, or another show day), a card listed again under a new number, a table that moved, and the next step.
 - **"I bought it"** ends the want it was for, or takes one off "2x". That is in the account (`bought`, `src/lib/data/bought.ts`; the want keeps `paused = 2`, so "Undo" brings it back) and goes through the same outbox as a tick of the walk.
   Their own open hold on that copy ends with it (`endBoughtHold`; `bought.hold` keeps how it was, so "Undo" puts it back), and the vendor reads that they no longer need it held, not why.
-  The number comes off the sets they build by the same tick as "I have it" (`tickOwned`, `bought.ticked`), and so off a friend's walk; "Undo" takes back only the ticks it made. Not when the want had a note ("For Tom"). Nothing is added to My cards.
+  The number comes off the sets they build by the same tick as "I have it" (`tickOwned`, `bought.ticked`), and so off a friend's walk; "Undo" takes back only the ticks it made. It also puts them back at the stop they were at (`bought.walk`), unless they have gone on since. Not when the want had a note ("For Tom"). Nothing is added to My cards.
   The same copy again is asked about ("Is this a second one?"). A pasted list leaves a bought line off and counts it out loud, with "Look for it again".
   What was paid is in the notebook only, and can be typed again there on a phone that lost it. The vendor's card is not marked sold by it. "Copy the list" writes six columns with tabs, and by customer what is left and what is known of it (`wantsLeftAt`): not listed here, here and not bought, table not visited yet. It never says that a card was not at the show.
 - Not offered on a vendor's own cards, nor to who helps at that table. Without signal `/pocket` draws the same (`src/app/pocket/ToldView.tsx`).
@@ -1234,13 +1235,17 @@ as a source. When the headings are Collectr's own (`whose.ts`; the source somebo
 The browser reads the file (`file.ts`: old alphabets, UTF-16, .xlsx) and blanks costs, own prices and notes that say what was paid
 (`withoutPrices`) before anything is sent. The server never reads those columns either.
 
-When something in a file is unclear the preview asks **one** question, with an example from that file, and works without an answer:
+When something in a file is unclear the preview asks **one** question, with an example from that file, and works without an answer (but for the one below, about a card that would be changed):
 which column is the name, are these the cards you already have from another app (`data/import-same.ts`), are these dates card numbers,
 who graded these. Everything else is a sentence under the counts. `nasty.testkit.ts` makes the broken files the tests use.
 
 **A cert is one slab.** Two certs are two cards, also when nothing else differs, and the same cert twice is one card. Collectr has no
 column for it, so for a graded card it is read out of the note (`certInNote`). A slab that was saved before under another key, or as one
 of "2 copies", is found again by `certRows` in `data/import-match.ts`. Rows that are added together are named before saving.
+
+**What contradicts a card is another card** (`data/same-card.ts`). Year, set, number, printing, condition and grade must agree wherever both say one; a typed line that says
+exactly the same is that card, and one that differs is new, without a question. Only where nothing contradicts and one side says less is it asked, both side by side: no answer is chosen
+beforehand, there is no Save until there is one (the save route refuses too), and the button names what it does ("Save 1 card, fill in 1 card"). A row of a file with an id of its own still corrects its card.
 
 **Notes from a file are the owner's** (`file_notes`, `data/file-notes.ts`) until they say that buyers can read them: for the whole file at
 the import, or card by card. The table is apart from `cards` because that row is read for visitors. Notes that were public before stay

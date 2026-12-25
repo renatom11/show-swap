@@ -45,6 +45,10 @@ export interface Question {
   detail: string;
   /** `value` "" is what happens when nobody answers. */
   options: { value: string; label: string }[];
+  /** It has to be answered: nothing is chosen, and nothing is saved before. */
+  must?: true;
+  /** What it is about, side by side: the line or the row, and the card they have. */
+  pairs?: { line: string; have: string }[];
 }
 
 export interface ImportResult {
