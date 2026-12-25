@@ -14,6 +14,7 @@ import { Instead } from "@/components/search/Instead";
 import { useLook } from "@/components/search/useLook";
 import { Button, Checkbox, Notice, Select } from "@/components/ui";
 import { layOut } from "@/lib/boxes/layout";
+import { properLabel } from "@/lib/search/label";
 import { skuFirst } from "@/lib/search/sku";
 import { askedFor } from "@/lib/search/spoken";
 import { cardSearchText } from "@/lib/db/text";
@@ -215,7 +216,7 @@ const isGone = (i: Pick<CaseItem, "status">) => i.status === "sold" || i.status 
 const heldOf = (i: CaseItem) => (isGone(i) ? 0 : !several(i) ? Number(i.status === "reserved") : i.status === "reserved" ? i.quantity : i.holds.confirmed + (i.holds.aside ?? 0));
 const PLACE: [CardLocation, string][] = [["on_floor", "in the case"], ["behind_case", "behind the case"], ["off_site", "at home"]];
 /** The first thing to say to somebody who asks: "You have 3: 2 in the case and 1 at home." */
-function ownAnswer(matches: readonly CaseItem[]): string {
+function ownAnswer(matches: readonly CaseItem[], surname = ""): string {
   // Left the show and came back: the sold copy is listed, and the others are not in the case yet.
   const more = [...new Map(matches.map((i) => [i.copy_of, i.rest ?? 0])).values()].reduce((n, r) => n + r, 0);
   const rest = more ? ` You still have ${more === 1 ? "one" : `${more} of them`}, not in this case.` : "";
@@ -224,7 +225,7 @@ function ownAnswer(matches: readonly CaseItem[]): string {
   const where = PLACE.map(([at, words]) => [copies(open.filter((i) => i.location === at)), words] as const).filter(([n]) => n).map(([n, words], _, places) => (places.length === 1 && open.length === 1 ? words : `${n} ${words}`));
   const held = open.reduce((n, i) => n + heldOf(i), 0), pc = copies(open.filter((i) => i.intent === "pc"));
   const but = [held && (held === all ? "on hold" : `${held} on hold`), pc && (pc === all ? "not for sale" : `${pc} not for sale`)].filter(Boolean);
-  return `You have ${all === 1 ? "one" : all}: ${[where.join(where.length > 2 ? ", " : " and "), ...but].join(", ")}.${rest}`;
+  return `You have ${all === 1 ? "one" : all}${surname && ` that ${all === 1 ? "says" : "say"} only “${properLabel(surname)}”`}: ${[where.join(where.length > 2 ? ", " : " and "), ...but].join(", ")}.${rest}`;
 }
 
 const NO_BOXES: Plan = { boxes: [], at: "", who: 0 };
@@ -492,7 +493,7 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
           {undo(just)}
           {ask && !ask.bulk && ask.ids[0] === just.id ? <AskPanel ask={ask} onYes={answerYes} onNo={() => setAsk(null)} /> : inFor === just.id && <TookIn key={just.id} id={just.id} name={just.name} onSkip={() => setSkipped(just.id)} />}
         </div>
-      ) : asking && matches.length > 0 && <p className="mt-3 text-lg leading-snug font-bold" data-own>{ownAnswer(matches)}{matches.some((i) => i.rest) && <> <Link href={`/my-shows/${showSlug}/add?q=${encodeURIComponent(asked)}`} className="inline-flex min-h-11 items-center text-base underline decoration-2 underline-offset-4">Add to the case</Link></>}</p>}
+      ) : asking && matches.length > 0 && <p className="mt-3 text-lg leading-snug font-bold" data-own>{ownAnswer(matches, hits ? "" : look.surname)}{matches.some((i) => i.rest) && <> <Link href={`/my-shows/${showSlug}/add?q=${encodeURIComponent(asked)}`} className="inline-flex min-h-11 items-center text-base underline decoration-2 underline-offset-4">Add to the case</Link></>}</p>}
       {asking && !just && layout && matches.length > 0 && <InBoxes key={asked} cards={matches.filter((i) => !i.of)} layout={layout} boxes={boxes} say={say} />}
       {/* Sold it themselves a moment ago: nobody asks who else has one. */}
       {room && !just && !hits && (

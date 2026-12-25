@@ -3,11 +3,16 @@
 // to Non-sport, and a condition that stands only in the name is one. The vendor's own words are not touched: for those a row of read_again is
 // left, and My case offers it (src/lib/data/read-again.ts).
 import { betterOf, isMisfiled, shapeOf } from "@/lib/tables/better";
+import { sportIn } from "@/lib/tables/line";
 import type { Card } from "@/lib/types";
 import { slotWriter, type Db } from "./setup";
 import { cardSearchText } from "./text";
 
 export function readAgain(db: Db): void {
+  fromLines(db);
+  sportsInNames(db);
+}
+function fromLines(db: Db): void {
   if (db.prepare("SELECT 1 FROM db_state WHERE key = 'read_again'").get()) return;
   const own = new Map<number, { moved: number[]; cards: number[] }>();
   db.transaction(() => {
@@ -32,5 +37,18 @@ export function readAgain(db: Db): void {
     }
     for (const [id, o] of own) db.prepare("INSERT OR REPLACE INTO read_again (user_id, moved, cards) VALUES (?, ?, ?)").run(id, JSON.stringify(o.moved), JSON.stringify(o.cards));
     db.prepare("INSERT INTO db_state (key, value) VALUES ('read_again', '1')").run();
+  })();
+}
+/** Later, and once again: "Bradshaw football", also out of the long list. It is only offered. Whoever has answered about other cards is asked about these alone. */
+function sportsInNames(db: Db): void {
+  if (db.prepare("SELECT 1 FROM db_state WHERE key = 'read_again_sport'").get()) return;
+  db.transaction(() => {
+    const cards = db.prepare("SELECT c.* FROM cards c WHERE c.source IN ('generic', 'manual') AND c.quantity > 0 AND (c.name LIKE '%ball%' OR c.name LIKE '%hockey%' OR c.name LIKE '%soccer%') ORDER BY c.id").all() as Card[];
+    const had = db.prepare("SELECT moved, cards FROM read_again WHERE user_id = ?"), put = db.prepare("INSERT OR REPLACE INTO read_again (user_id, moved, cards) VALUES (?, ?, ?)");
+    for (const [id, list] of Map.groupBy(cards.filter((c) => sportIn(c.name) && betterOf(c)), (c) => c.owner_id)) {
+      const row = had.get(id) as { moved: string; cards: string } | undefined;
+      put.run(id, row?.moved ?? "[]", JSON.stringify([...new Set([...(JSON.parse(row?.cards ?? "[]") as number[]), ...list.map((c) => c.id)])]));
+    }
+    db.prepare("INSERT INTO db_state (key, value) VALUES ('read_again_sport', '1')").run();
   })();
 }

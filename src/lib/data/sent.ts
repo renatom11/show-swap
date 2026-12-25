@@ -9,10 +9,12 @@ import { getDb } from "@/lib/db";
 import { showPhase, showToday, type Clock } from "@/lib/format";
 import { boothsWith, inTurn, lineOf, type HomeCard, type RoomAnswer, type RoomCard, type RoomFacts } from "@/lib/not-me";
 import { askedFor } from "@/lib/search/spoken";
+import { isOnly, surnameIn } from "@/lib/search/surname";
 import type { Card, Show, ShowVendor } from "@/lib/types";
 import { sightingText } from "@/lib/worth/words";
 import { recordTableAsk } from "./asks";
 import { breaksAt } from "./away";
+import { cardsBySurname, onlyCalled } from "./cards";
 import { getCaseEntries, getCaseEntry } from "./case";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { HANDED, MARKED_GONE } from "./handed";
@@ -79,7 +81,9 @@ function atHome(userId: number, showVendorId: number, q: string, there: number[]
     )
     .all(userId, ...params, showVendorId, most) as (Card & { list: string })[];
   const these = (ids: number[], most: number) => (ids.length ? read("c.id IN (SELECT value FROM json_each(?))", [JSON.stringify(ids)], most) : []), t = tokenClauses(q, "c");
-  const noted = there.length ? [] : these(cardsByNote(userId, q), MOST_HOME), rows = there.length ? these(there, MOST_THERE) : [...read(t.sql.join(" AND "), t.params, MOST_HOME), ...noted];
+  const whole = there.length ? [] : read(t.sql.join(" AND "), t.params, MOST_HOME), name = there.length || whole.length >= MOST_HOME ? null : surnameIn(q, whole, true);
+  const alone = name ? onlyCalled(name, (sql, params) => read(sql, params, MOST_THERE)).slice(0, MOST_HOME - whole.length) : [];
+  const noted = there.length ? [] : these(cardsByNote(userId, q), MOST_HOME), rows = there.length ? these(there, MOST_THERE) : [...whole, ...alone, ...noted.filter((c) => !alone.some((a) => a.id === c.id))];
   const marks = shopMarksOf(userId, rows.map((c) => c.id));
   return rows.map((c) => ({ card_id: c.id, keep: c.intent === "pc", name: c.name, line: lineOf(c), list: c.list, ...(marks.get(c.id)?.place && { place: marks.get(c.id)!.place }), ...(noted.includes(c) && { noted: true as const }) }));
 }
@@ -111,7 +115,9 @@ export function whoHasIt(userId: number, showId: number, text: string, at: Clock
 }
 function ownInCase(userId: number, showId: number, q: string): boolean {
   const reg = getRegistration(userId, showId), ids = new Set([...shownWith([q]), ...cardsByNote(userId, q)]);
-  return Boolean(reg && ids.size && listedIn(reg.id, userId).some((l) => ids.has(l.card_id)));
+  if (!reg) return false;
+  const mine = listedIn(reg.id, userId), name = surnameIn(q, [], true), named = new Set(name ? shownWith([name.rest]) : []);
+  return mine.some((l) => ids.has(l.card_id) || (named.has(l.card_id) && isOnly(l, name!.surname)));
 }
 function answerFor(userId: number, showId: number, q: string, at: Clock): RoomAnswer {
   const { show, reg } = here(userId, showId);
@@ -125,7 +131,11 @@ function answerFor(userId: number, showId: number, q: string, at: Clock): RoomAn
 
   const closed = closedTo(userId);
   const ids = new Set(shownWith([q])), last = (l: Listed) => 2 * Number(!isThere(l)) + Number(l.location === "off_site");
-  const hits = listedAt(showId).filter((l) => l.owner_id !== userId && ids.has(l.card_id)).sort((a, b) => last(a) - last(b) || compareNocase(a.name, b.name) || a.id - b.id);
+  const all = listedAt(showId).filter((l) => ids.has(l.card_id)), whole = all.filter((l) => l.owner_id !== userId);
+  // Nobody else has one with the whole name: those that say only the surname, as on the visitors' page.
+  const name = whole.some((l) => isThere(l) && !closed.has(l.owner_id)) ? null : surnameIn(q, all, true), named = new Set(name ? shownWith([name.rest]) : []);
+  const only = name ? listedAt(showId).filter((l) => l.owner_id !== userId && !closed.has(l.owner_id) && named.has(l.card_id) && isThere(l) && isOnly(l, name.surname)) : [];
+  const hits = (only.length ? only : whole).sort((a, b) => last(a) - last(b) || compareNocase(a.name, b.name) || a.id - b.id);
   const found = getCaseEntries(hits.slice(0, MOST_CARDS).map((l) => l.id)).filter((e) => !closed.has(e.vendor_id));
   const lots = lotTags(found.map((e) => e.show_card_id));
   const cards = found.map((e): RoomCard => ({ ...e, lot: lots.get(e.show_card_id)?.size ?? 0 }));
@@ -145,7 +155,8 @@ export function askedAtTable(userId: number, showId: number, text: string, at: C
   const q = askedFor(text);
   const own = (words: string) => {
     const t = tokenClauses(words, "c");
-    return !t.params.length || Boolean(getDb().prepare(`SELECT 1 FROM cards c WHERE c.owner_id = ? AND ${t.sql.join(" AND ")} LIMIT 1`).get(userId, ...t.params));
+    if (!t.params.length || getDb().prepare(`SELECT 1 FROM cards c WHERE c.owner_id = ? AND ${t.sql.join(" AND ")} LIMIT 1`).get(userId, ...t.params)) return true;
+    return cardsBySurname(userId, words).length > 0;
   };
   if (own(q) || cardsByPlace(userId, q).length || cardsByNote(userId, q).length || meantAmongMine(userId, q)?.found) return false;
   return recordTableAsk(userId, showId, q, new Date(ms(at)));

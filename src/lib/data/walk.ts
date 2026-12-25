@@ -1225,18 +1225,35 @@ export function standsAt(userId: number, show: Show, map: FloorMap | null, at: C
 /**
  * They bought this card (./bought): it is seen to, and they are at its booth. Whatever else they want at that table stays open, and it stays the
  * stop they are at. `write`: what the purchase changes on their want list. A card that was on no walk leaves the walk alone.
+ * What it returns is for "Undo" (unboughtOnWalk): where they were and their first stop, before and after.
  */
-export function boughtOnWalk(userId: number, e: CaseEntry, write: () => void, at: Clock = new Date()): void {
+export function boughtOnWalk(userId: number, e: CaseEntry, write: () => void, at: Clock = new Date()): string {
   const show = getShow(e.show_id);
   const on = show && showPhase(show, at) === "live" && walkOverview(userId, show.id, at).cards[e.show_card_id], stop = stopAt(e.show_vendor_id, e.at_table ?? "");
-  if (!on) return write();
+  if (!on) return write(), "";
+  let was: Spot = ["", null];
   step(userId, show.id, at, (day) => {
+    was = [spotOf(userId, show.id, day)?.[0] ?? "", walkFrom(userId, show.id, at, new Read()).stops[0]?.id ?? null];
     // Where that is comes from the walk as it was: without the want the table may not be on it.
     const here = boothOf(userId, show, stop, day, at, new Read());
     write();
     getDb().prepare("INSERT INTO walk_cards (user_id, show_card_id, done_at) VALUES (?, ?, ?) ON CONFLICT (user_id, show_card_id) DO UPDATE SET done_at = excluded.done_at").run(userId, e.show_card_id, nowIso());
     return here;
   }, stop);
+  return JSON.stringify([was, spotOf(userId, show.id, showToday(show.timezone, at))]);
+}
+type Spot = [here: string, next: number | null];
+function spotOf(userId: number, showId: number, day: string): Spot | null {
+  const row = getDb().prepare("SELECT here, next_vendor, day, dug FROM walks WHERE user_id = ? AND show_id = ?").get(userId, showId) as WalkRow | undefined;
+  return row?.day === day ? [row.here, row.next_vendor] : null;
+}
+/** "Undo" of it: the same stop comes first as before, unless they have gone on since. */
+export function unboughtOnWalk(userId: number, showId: number, spots: string, write: () => void, at: Clock = new Date()): void {
+  const show = getShow(showId);
+  if (!spots || !show || showPhase(show, at) !== "live") return write();
+  const [was, then] = JSON.parse(spots) as [Spot, Spot | null], now = spotOf(userId, showId, showToday(show.timezone, at));
+  if (!now || JSON.stringify(now) !== JSON.stringify(then)) return write();
+  step(userId, showId, at, () => { write(); return was[0]; }, was[1]);
 }
 
 /** Somebody has held these copies (./best): the ones they only wanted to look at are seen to, and a walk under way goes on from there.

@@ -22,6 +22,7 @@ import type { CardSource, Intent } from "@/lib/types";
 import { normCert } from "@/lib/scan/cert";
 import { soldCopies } from "./copies";
 import { HANDED, handedKeys } from "./handed";
+import { fits, look } from "./same-card";
 
 export interface OwnedRow extends SearchableCard {
   id: number; dedupe_key: string; intent: Intent;
@@ -209,7 +210,9 @@ function certRows(owned: ReadonlyMap<string, OwnedRow>, cards: readonly Entry[])
  * Slabs that were saved as one entry, "2 copies", of which one was sold or handed over: nothing says which. They stay the one entry they were
  * until the file has caught up. Anything else would bring the slab back that is gone.
  */
-export function asBefore(userId: number, source: CardSource, cards: readonly ImportedCard[]): ImportedCard[] {
+export function asBefore(userId: number, source: CardSource, cards: readonly ImportedCard[], typed = false): ImportedCard[] {
+  // A line that says no number says nothing about how many they have.
+  if (typed) return cards.map((c) => (c.quantity === 1 ? { ...c, unsure: true } : c));
   return withYears(userId, source, withOldYears(userId, source, asOne(userId, source, cards)));
 }
 /** "87?" was no year, and the sheet says 1987 now: it is still that row, this time and the next. An app's own file knows its cards by an id. */
@@ -257,8 +260,27 @@ function asOne(userId: number, source: CardSource, cards: readonly ImportedCard[
   });
 }
 
-/** The same cards, each under the key of the row it belongs to. A card with no row yet gets a key nobody else has. */
-export function matchImport<T extends Entry>(owned: ReadonlyMap<string, OwnedRow>, cards: readonly T[]): T[] {
+/**
+ * Lines that somebody typed, and no file that is brought up to date: each is a row only where it says the very same. Anything else gets a key of
+ * its own, and whether a card that says more or less is meant is asked (sameCards). Typed again, it is that row again.
+ */
+function asTyped<T extends Entry>(owned: ReadonlyMap<string, OwnedRow>, cards: readonly T[]): T[] {
+  const taken = new Set<string>();
+  return cards.map((c) => {
+    const base = NUMBERED.exec(c.dedupe_key)?.[1] ?? c.dedupe_key, l = look(whole(c));
+    for (let n = 1; ; n++) {
+      const key = n === 1 ? base : `${base}#${n}`, row = owned.get(key);
+      if (taken.has(key) || (row && fits(l, look(whole(row))) !== 0)) continue;
+      taken.add(key);
+      return key === c.dedupe_key ? c : { ...c, dedupe_key: key };
+    }
+  });
+}
+const whole = (c: Partial<Parameters<typeof look>[0]>) => ({ name: "", category: "", set_name: "", card_number: "", year: null, variant: "", condition: "", grader: "", grade: "", cert_number: "", ...c });
+
+/** The same cards, each under the key of the row it belongs to. A card with no row yet gets a key nobody else has. `typed`: lines, and no file. */
+export function matchImport<T extends Entry>(owned: ReadonlyMap<string, OwnedRow>, cards: readonly T[], typed = false): T[] {
+  if (typed) return asTyped(owned, cards);
   // Slabs first: a row that is one of them is no choice for the others.
   const slabs = certRows(owned, cards), used = new Set(slabs.values());
   const groups = new Map<string, { cards: number[]; rows: OwnedRow[] }>();
@@ -272,7 +294,13 @@ export function matchImport<T extends Entry>(owned: ReadonlyMap<string, OwnedRow
   const kept = new Set<string>();
   for (const [key, row] of owned) if (used.has(row)) kept.add(key); else groups.get(NUMBERED.exec(key)?.[1] ?? "")?.rows.push(row);
 
-  const out = cards.map((c, i) => { const r = slabs.get(i); return r ? { ...c, dedupe_key: r.dedupe_key } : c; });
+  const out = cards.map((c, i) => {
+    const r = slabs.get(i);
+    if (r) return { ...c, dedupe_key: r.dedupe_key };
+    // The same number from another company is another slab.
+    const other = c.cert_number && c.grader && owned.get(c.dedupe_key)?.grader;
+    return other && normalizeKeyPart(other) !== normalizeKeyPart(c.grader!) ? { ...c, dedupe_key: `${c.dedupe_key}:${normalizeKeyPart(c.grader!)}` } : c;
+  });
   for (const [base, g] of groups) {
     if (!g.rows.length && g.cards.length === 1 && !kept.has(cards[g.cards[0]].dedupe_key)) continue;
     const entries = g.cards.map((i) => sideOf(cards[i], i, null));

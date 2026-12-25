@@ -30,6 +30,8 @@ export interface ImportRequest {
   source: CardSource | undefined;
   /** What the vendor said to the question about the file. */
   answers: Answers;
+  /** Lines of a list that somebody typed or pasted, and no file: none of them changes a card without being asked. */
+  typed: boolean;
 }
 
 /** Signed-in user + same-origin + a JSON body with `csv`. Returns a Response when the request must be refused. */
@@ -64,7 +66,7 @@ export async function readImportRequest(request: Request): Promise<ImportRequest
   const said = b.answers && typeof b.answers === "object" ? (b.answers as Record<string, unknown>) : {};
   const answers: Answers = {};
   for (const id of ["name", "dates", "grader", "same"] as const) if (typeof said[id] === "string") answers[id] = said[id].slice(0, 10);
-  return { user, body: b, csv, source: wanted && wanted !== "manual" ? wanted : undefined, answers };
+  return { user, body: b, csv, source: wanted && wanted !== "manual" ? wanted : undefined, answers, typed: b.lines === true };
 }
 
 

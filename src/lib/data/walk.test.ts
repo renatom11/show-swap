@@ -7,6 +7,8 @@ import {
   dismissGone, finishStop, getCase, getRegistration, getWalk, leaveShow, proposeTrade, registerForShow, rememberWalk, removeFromCase, removeFromWalk,
   reopenStop, requestReservation, restartWalk, saveImport, saveShowMap, setWalkHere, setWantPaused, skipStop, walkOverview,
 } from ".";
+import { buyIt, unbuyIt, wantsMet } from "./bought";
+import { getCaseEntries } from "./case";
 import { freshDb, imported, makeUser } from "./testkit";
 import { showToday } from "@/lib/format";
 
@@ -345,4 +347,45 @@ it("holds a full walk to a size, surest stops first, and stays quick", () => {
   expect(w.stops).toHaveLength(MAX_WALK_STOPS);
   expect(w.more).toBe(5);
   expect(w.stops.some((s) => s.items[0].reason === "saved")).toBe(true);
+});
+
+describe("Undo of a card they bought", () => {
+  const TAP = "abcdefgh1234";
+  const here = () => { const w = getWalk(fan.id, show.id); return [w.here, w.stops.map((s) => s.booth)]; };
+  function three() {
+    withMap();
+    const v = [vendor("Vault", "A8", ["Charmeleon"]), vendor("Pulls", "C5", ["Lugia"]), vendor("Slabs", "F9", ["Snorlax"])];
+    for (const q of ["charmeleon", "lugia", "snorlax"]) createWant(fan.id, { query: q });
+    return v;
+  }
+  const buy = (v: ReturnType<typeof vendor>, name: string, tap = TAP) => buyIt(fan.id, v.id[name], { tap, wantId: wantsMet(fan.id, getCaseEntries([v.id[name]])[0])[0].id });
+  it("puts them back at the stop they were at, wherever that was", () => {
+    const v = three(), name: Record<string, string> = { A8: "Charmeleon", C5: "Lugia", F9: "Snorlax" };
+    // Not a step taken yet.
+    const first = here();
+    buy(v.find((x) => getWalk(fan.id, show.id).stops[0].show_vendor_id === x.at)!, name[(first[1] as string[])[0]]);
+    expect(here()).not.toEqual(first);
+    unbuyIt(fan.id, TAP);
+    expect(here()).toEqual(first);
+    // At a stop, with every one of the others as the way that comes next.
+    for (const booth of ["A8", "C5", "F9"]) {
+      setWalkHere(fan.id, show.id, booth);
+      const before = here();
+      expect((before[1] as string[])[0]).toBe(booth);
+      buy(v[["A8", "C5", "F9"].indexOf(booth)], name[booth]);
+      expect((here()[1] as string[])).not.toContain(booth);
+      unbuyIt(fan.id, TAP);
+      expect(here()).toEqual(before);
+    }
+  });
+  it("leaves the way alone when they have gone on since", () => {
+    const [a, , c] = three();
+    setWalkHere(fan.id, show.id, "A8");
+    buy(a, "Charmeleon");
+    setWalkHere(fan.id, show.id, "F9");
+    unbuyIt(fan.id, TAP);
+    expect(here()[0]).toBe("F9");
+    expect(getWalk(fan.id, show.id).stops[0].show_vendor_id).toBe(c.at);
+    expect(booths()).toContain("A8");
+  });
 });
