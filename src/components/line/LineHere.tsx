@@ -1,8 +1,9 @@
 "use client";
 // "Take a number" on the page of a table and at a stop of the walk, and the number once somebody has one. Their call is on every page (./LineBar).
 import { useEffect, useState } from "react";
+import Link from "@/components/Link";
 import { Button } from "@/components/ui/Button";
-import { NO_HOLD, beforeWords, waitWords, type LineHere as Here, type MyNumber } from "@/lib/line/words";
+import { NO_HOLD, numberSays, type LineHere as Here, type MyNumber } from "@/lib/line/words";
 import { Ring } from "../ring/Ask";
 import { ask, show, tell, useLine } from "./kept";
 
@@ -13,6 +14,7 @@ export interface LineHereProps {
   signIn: string;
   walk?: boolean;
 }
+const BUSY = "Busy? Take a number";
 const PLAIN = "min-h-11 text-left font-bold underline decoration-2 underline-offset-4";
 
 export function LineHere({ who, slug, table, vendor, here, cards, signIn, walk }: LineHereProps) {
@@ -26,13 +28,14 @@ export function LineHere({ who, slug, table, vendor, here, cards, signIn, walk }
   const trouble = wrong && <p role="alert" className="mt-2 leading-snug font-bold text-danger-text wrap-anywhere">{wrong}</p>;
 
   if (mine?.state === "waiting") return <Waiting who={who} n={mine} walk={walk} cards={cards} busy={busy} send={send} trouble={trouble} />;
-  if (mine?.state === "called") return <p id="number" className="mb-4 flex flex-wrap items-center gap-x-4 text-lg font-bold">Number {mine.number}: it is your turn. <button type="button" className={PLAIN} onClick={() => show(mine.id)}>Show it</button></p>;
+  if (mine?.state === "called") return <p id="number" className="mb-4 flex flex-wrap items-center gap-x-4 text-lg"><span className="wrap-anywhere"><b>{numberSays(mine).how}.</b> {numberSays(mine).now}</span> <button type="button" className={PLAIN} onClick={() => show(mine.id)}>Show it</button></p>;
   if (!here.can) return null;
   const take = who ? <Button variant="secondary" disabled={busy} onClick={() => send(table, "take")}>{busy ? "One moment…" : "Take a number"}</Button> : <Button variant="secondary" href={signIn}>Sign in to take a number</Button>;
-  if (walk && !here.used) {
+  // One line: that a table is busy is only ever said by what the table does.
+  if (!here.used) {
     return (
-      <div className="mt-2" data-line-here>
-        {who && <button type="button" disabled={busy} onClick={() => send(table, "take")} className={PLAIN}>Too busy here? Take a number</button>}
+      <div className={walk ? "mt-2" : "min-w-0"} data-line-here>
+        {who ? <button type="button" disabled={busy} onClick={() => send(table, "take")} className={PLAIN}>{busy ? "One moment…" : walk ? "Too busy here? Take a number" : BUSY}</button> : !walk && <Link href={signIn} className={`${PLAIN} inline-flex items-center`}>{BUSY}</Link>}
         {trouble}
       </div>
     );
@@ -40,7 +43,7 @@ export function LineHere({ who, slug, table, vendor, here, cards, signIn, walk }
   return (
     <section aria-label="Take a number" className={walk ? "mt-4 border-t border-line pt-4" : "mb-6 max-w-3xl rounded-xl border border-line bg-surface px-4 py-3"} data-line-here>
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <p className="min-w-0 flex-1 basis-48 leading-snug wrap-anywhere"><b>{here.word ? `${here.word}.` : here.used ? "They call numbers here." : "Too busy at the table?"}</b> Look around, and ShowSwap shows when it is your turn.</p>
+        <p className="min-w-0 flex-1 basis-48 leading-snug wrap-anywhere"><b>{here.word ? `${here.word}.` : "They call numbers here."}</b> Look around, and ShowSwap shows when it is your turn.</p>
         {take}
       </div>
       <p className="mt-1 text-sm text-muted">{NO_HOLD}</p>
@@ -52,19 +55,18 @@ export function LineHere({ who, slug, table, vendor, here, cards, signIn, walk }
 
 function Waiting({ who, n, walk, cards, busy, send, trouble }: { who: number | null; n: MyNumber; walk?: boolean; cards: LineHereProps["cards"]; busy: boolean; send: (id: number, say: "leave" | "card", card?: number) => void; trouble: React.ReactNode }) {
   const chosen = cards.find((c) => c.id === n.card);
-  const how = n.away ? `Nobody is at the table until about ${n.away}. You keep your place.`
-    : n.quiet ? `Nobody was called for ${n.quiet} minutes. They may not be looking at their phone: walk over and look, or give the number up.`
-    : n.before === 0 ? "Stay close to the table." : waitWords(n) || (n.untried ? "They have not called anybody yet. We tell you if nobody does." : "");
+  const says = numberSays(n);
   return (
-    <section id="number" aria-label="Your number" className={walk ? "mt-4 border-t border-line pt-4" : "mb-6 max-w-3xl rounded-xl border-2 border-line-strong bg-surface px-4 py-3"} data-line-mine>
+    <section id="number" aria-label="Your number" className={walk ? "mt-4 border-t border-line pt-4" : "mb-6 w-full max-w-3xl rounded-xl border-2 border-line-strong bg-surface px-4 py-3"} data-line-mine>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <p className="felt min-w-20 shrink-0 rounded-lg px-3 py-2 text-center"><span className="block text-sm leading-none font-bold">Number</span><span className="type-number mt-1 block text-5xl leading-none">{n.number}</span></p>
         <div className="min-w-0 flex-1 basis-40" role="status">
-          <p className="type-title text-xl">{beforeWords(n.before)}</p>
-          {how && <p className="leading-snug">{how}</p>}
+          <p className="type-title text-xl">{says.how}</p>
+          <p className="leading-snug">{says.now}</p>
+          {says.more && <p className="leading-snug text-muted">{says.more}</p>}
         </div>
       </div>
-      <p className="mt-3 leading-snug">{n.before > 0 && (walk ? "Go on to the next stop meanwhile. " : "Go on looking around. ")}Your turn shows on every page here. {NO_HOLD}</p>
+      <p className="mt-3 leading-snug">{walk && n.before > 0 && "Go on to the next stop meanwhile. "}Your turn shows on every page here. {NO_HOLD}</p>
       {who !== null && <Ring who={who} why="line" className="mt-3" />}
       {cards.length > 0 && (chosen
         ? <p className="mt-2 leading-snug wrap-anywhere">They see that number {n.number} comes for <b>{chosen.title}</b>. <button type="button" disabled={busy} className={PLAIN} onClick={() => send(n.id, "card", 0)}>Don’t say</button></p>

@@ -24,7 +24,8 @@ export function Composer({ threadId, otherName, maxLength }: ComposerProps) {
     <form action={action}>
       <input type="hidden" name="threadId" value={threadId} />
       {state.error && <Notice tone="error" className="mb-3">{state.error}</Notice>}
-      <div className="flex items-end gap-2">
+      <p aria-hidden="true" className="mb-1 hidden font-bold wrap-anywhere @max-[17rem]:block">To {otherName}</p>
+      <div className="flex items-end gap-2 @max-[17rem]:flex-col @max-[17rem]:items-stretch">
         <Textarea
           aria-label={`Message to ${otherName}`}
           name="body"

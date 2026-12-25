@@ -137,7 +137,7 @@ export default async function CardPage({ params, searchParams }: PageProps<"/sho
   const threads = user && !own && !lot ? listThreads(user.id) : null;
   // A hold starts a conversation: one about this very card is the one they are in the middle of.
   const fresh = coached && newHere(user, Date.parse(nowIso())) && (!user || threads !== null && threads.every((t) => t.show_card_id === entry.show_card_id));
-  // After asking for a hold it stands with the last step: "You can go there now".
+  // After asking for a hold it stands with the last step: going there.
   const atHold = fresh && live && held !== null && entry.location !== "off_site";
   const base = `/shows/${show.slug}`, eyes = gone ? null : eyesOnCard(user?.id ?? null, entry.show_card_id);
   // Whoever is at the table needs none of these, so they share one line.
@@ -202,7 +202,7 @@ export default async function CardPage({ params, searchParams }: PageProps<"/sho
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2" data-act>
               <Button href={todo.href} size="lg" className="flex-1 basis-48 sm:flex-none">{todo.label}</Button>
               {entry.location !== "off_site" && user?.id !== entry.vendor_id && !yours && <ToWalk entry={entry} slug={show.slug} userId={user?.id} />}
-              {askedAbove && <p className="w-full text-sm text-muted">{entry.status === "reserved" ? "They are holding it for someone else, who may not show up. " : ""}A hold takes a free account, so the vendor knows who is coming.</p>}
+              {askedAbove && <p className="w-full text-sm text-muted">{entry.status === "reserved" ? "They are holding it for someone else, who may not show up. " : ""}A hold takes a free account, so the vendor knows who is coming. You don’t have to buy the card.</p>}
             </div>
           )}
 

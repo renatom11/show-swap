@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { cx } from "@/components/cx";
 import Link from "@/components/Link";
 import { Button } from "@/components/ui/Button";
-import { atBooth, beforeWords, type MyNumber, type Told } from "@/lib/line/words";
+import { atBooth, numberSays, type MyNumber, type Told } from "@/lib/line/words";
 import { poll } from "@/lib/poll";
 import { useAwake } from "../awake";
 import { ask, keyOf, putAway, show, tell, type Kept } from "./kept";
@@ -41,12 +41,12 @@ export function LineBar({ kept, lost, shown }: { kept: Kept; lost: boolean; show
         <>
           {list.map((n) => (n.state === "called" ? (
             <div key={n.id} role="alert" className="sticky top-(--header-h) z-30 flex items-center justify-between gap-3 bg-primary px-4 py-2.5 text-[min(1rem,20px)] text-on-primary" data-line-called>
-              <p className="min-w-0 flex-1 leading-snug wrap-anywhere"><b className="block text-[min(1.125rem,24px)]">Your turn: number {n.number}</b>{n.coming ? "They wait for you at" : "Go to"} {atBooth(n)}. Kept until {n.until}.{asOf}</p>
+              <p className="min-w-0 flex-1 leading-snug wrap-anywhere"><b className="block text-[min(1.125rem,24px)]">{numberSays(n).how}</b>{numberSays(n).now}{asOf}</p>
               <button type="button" onClick={() => show(n.id)} className="min-h-12 shrink-0 rounded-lg bg-surface px-[min(1.25rem,20px)] font-bold text-ink">Show it</button>
             </div>
           ) : n.state === "waiting" ? (
             <Link key={n.id} href={`${n.href}#number`} data-line-bar className="flex min-h-12 flex-wrap items-center gap-x-3 border-b border-line-strong bg-sunken px-4 py-2 leading-snug -outline-offset-3">
-              <b className="wrap-anywhere">Number {n.number}, {atBooth(n)}</b><span>{waits(n)}{asOf}</span>
+              <b className="wrap-anywhere">Number {n.number}, {atBooth(n)}</b><span>{numberSays(n).how}. {numberSays(n).now}{asOf}</span>
             </Link>
           ) : <Ended key={n.id} n={n} who={who} slug={slug} />))}
         </>
@@ -55,7 +55,6 @@ export function LineBar({ kept, lost, shown }: { kept: Kept; lost: boolean; show
     </>
   );
 }
-const waits = (n: MyNumber) => (n.away ? `Table empty until about ${n.away}` : n.quiet ? `Nobody called for ${n.quiet} minutes` : n.before ? beforeWords(n.before) : "You are next. Start walking");
 
 function Ended({ n, who, slug }: { n: MyNumber; who: number; slug: string }) {
   const [wrong, setWrong] = useState(""), [busy, setBusy] = useState(false);
@@ -86,8 +85,8 @@ function Screen({ n, who, slug, lost }: { n: MyNumber; who: number; slug: string
           <span className="block text-xl font-bold">Number</span>
           <span className="type-number block text-[clamp(7rem,45vw,14rem)] leading-[0.9]" translate="no">{n.number}</span>
         </h2>
-        <p className="type-title mt-4 text-2xl wrap-anywhere">It is your turn at {atBooth(n)}</p>
-        <p className="mt-1 text-lg leading-snug wrap-anywhere">{n.booth && `${n.vendor}. `}Your place is kept until <b>{n.until}</b>.</p>
+        <p className="type-title mt-4 text-2xl wrap-anywhere">{numberSays(n).how}</p>
+        <p className="mt-1 text-lg leading-snug wrap-anywhere">{numberSays(n).now}{n.booth && ` ${n.vendor}.`}</p>
         {lost && <p className="mt-1 leading-snug">No signal just now. Your place is kept all the same.</p>}
         {n.way.length > 0 && <ol className="mt-3 list-decimal space-y-1 pl-6 leading-snug">{n.way.map((w) => <li key={w}>{w}</li>)}</ol>}
         {n.map && <p><Link href={n.map} onClick={() => show(0)} className={PLAIN}>Show me on the map</Link></p>}

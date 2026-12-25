@@ -8,6 +8,7 @@ import { BoothShape, HallShape, UNIT } from "@/components/floormap/shapes";
 import { Button, Input, SubmitButton } from "@/components/ui";
 import type { FloorMap } from "@/lib/floormap";
 import type { Cell } from "@/lib/route";
+import type { FormState } from "../../../cards/_lib/options";
 import { walkHereAction } from "./actions";
 
 export interface MapStop { number: number; booth: string; path: Cell[] }
@@ -23,6 +24,8 @@ export interface WalkMapProps {
   start: { kind: "entrance" | "booth"; label: string; at: Cell } | null;
   /** The show is on, so people can say where they are. */
   live: boolean;
+  /** To the first stop, in words. Said again below the map to somebody who has just said there where they are. */
+  way?: string[];
 }
 
 /** Pixels per square up close: a booth is then big enough to tap. */
@@ -37,11 +40,23 @@ function line(path: Cell[], booth: Cell | undefined): string {
   return points.map((p, i) => `${i ? "L" : "M"}${p.x} ${p.y}`).join("");
 }
 
-export function WalkMap({ showId, map, stops, crowd, done, start, live }: WalkMapProps) {
+export function WalkMap({ showId, map, stops, crowd, done, start, live, way }: WalkMapProps) {
   const [close, setClose] = useState(false);
   const [picked, setPicked] = useState<string | null>(null);
   const frame = useRef<HTMLDivElement>(null);
   const svg = useRef<SVGSVGElement>(null);
+  const [moved, setMoved] = useState(0), answer = useRef<HTMLDivElement>(null);
+  // The words at the top of the page changed, a few screens up: they are here as well, and read out.
+  useEffect(() => {
+    if (!moved) return;
+    answer.current?.focus({ preventScroll: true });
+    answer.current?.scrollIntoView({ block: "start" });
+  }, [moved]);
+  const here = async (prev: FormState, form: FormData) => {
+    const r = await walkHereAction(showId, prev, form);
+    if (!r.error) setMoved((n) => n + 1);
+    return r;
+  };
   const at = new Map(map.booths.map((b) => [b.label, b]));
   const next = stops[0];
   const target = next && at.get(next.booth);
@@ -128,20 +143,27 @@ export function WalkMap({ showId, map, stops, crowd, done, start, live }: WalkMa
           {crowd && <CrowdKey areas={crowd} />}
         </ul>
       </div>
+      {live && moved > 0 && start && (
+        <div ref={answer} tabIndex={-1} className="scroll-mt-[calc(var(--header-h)+0.5rem)] border-t border-line px-3 py-3 leading-snug outline-none" data-you-are>
+          <p className="type-title text-lg">{start.kind === "entrance" ? "You are at the entrance." : `You are at ${start.label}.`}</p>
+          {next && way && <p className="font-bold">To booth {next.booth}:</p>}
+          {way && <ol className="mt-1 space-y-1">{way.map((w) => <li key={w}>{w}</li>)}</ol>}
+        </div>
+      )}
       {live && (
         // A new key puts the tapped booth in the box.
-        <ActionForm key={picked ?? start?.label} action={walkHereAction.bind(null, showId)} className="border-t border-line p-3">
-          <div className="flex items-end gap-2">
+        <ActionForm key={picked ?? start?.label} action={here} className="border-t border-line p-3">
+          <div className="flex flex-wrap items-end gap-2">
             <Input
               label="Somewhere else? Tap your booth, or type it" name="booth" defaultValue={picked ?? ""} placeholder="C12" maxLength={40}
-              autoComplete="off" autoCapitalize="characters" required className="min-w-0 flex-1"
+              autoComplete="off" autoCapitalize="characters" required className="min-w-0 grow-999 basis-36"
             />
-            <SubmitButton variant={picked ? "primary" : "secondary"} pendingLabel="Finding…" className="shrink-0">I’m here</SubmitButton>
+            <SubmitButton variant={picked ? "primary" : "secondary"} pendingLabel="Finding…" className="grow">I’m here</SubmitButton>
           </div>
         </ActionForm>
       )}
       {live && start?.kind === "booth" && (
-        <ActionForm action={walkHereAction.bind(null, showId)} className="px-3 pb-2">
+        <ActionForm action={here} className="px-3 pb-2">
           <SubmitButton variant="ghost" size="sm" className="-ml-3">I’m at the entrance</SubmitButton>
         </ActionForm>
       )}

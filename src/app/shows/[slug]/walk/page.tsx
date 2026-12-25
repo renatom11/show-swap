@@ -205,7 +205,7 @@ export default async function WalkPage({ params }: Props) {
               <WalkMap
                 showId={show.id} map={walk.map} start={walk.start} live={live}
                 crowd={live ? crowdOn(show, walk.map, readAt)?.areas : undefined}
-                stops={onMap.map((s) => ({ number: s.number, booth: s.booth, path: s.path }))} done={done.map((d) => d.booth)}
+                stops={onMap.map((s) => ({ number: s.number, booth: s.booth, path: s.path }))} done={done.map((d) => d.booth)} way={onMap[0].directions}
               />
             </section>
           )}

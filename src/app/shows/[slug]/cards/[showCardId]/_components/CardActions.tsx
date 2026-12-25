@@ -1,4 +1,4 @@
-import { isGone, reservationState } from "@/app/reservations/_lib/state";
+import { isGone, noAnswer, reservationState } from "@/app/reservations/_lib/state";
 import { ReservationActions } from "@/app/reservations/_components/ReservationActions";
 import { otherHolder, ReservationCard } from "@/app/reservations/_components/ReservationCard";
 import { SayLink } from "@/components/say/Say";
@@ -62,7 +62,7 @@ export function CardActions({ entry, show, user, askedAbove = false, back, threa
     return (
       <Panel as="section" title={waiting ? "You asked for a hold" : "Your hold"}>
         <Notice tone={isGone(mine) ? "error" : mine.status === "confirmed" ? "success" : "info"}>
-          {waiting ? <><b>Waiting for {entry.vendor_name} to answer.</b> The answer shows here.{live && entry.location !== "off_site" && (back ? ` They are back at the table about ${back}.` : ` You can go there now${entry.booth ? `: booth ${entry.booth}` : ""}.`)}</> : <>{state.label}. {state.detail}</>}
+          {waiting ? <><b>Not kept for you yet.</b> The answer shows here.{live && back && entry.location !== "off_site" && ` They are back at the table about ${back}.`} {noAnswer(entry)}</> : <>{state.label}. {state.detail}</>}
         </Notice>
         {waiting && live && <Ring who={user!.id} why="hold" className="mt-3" />}
         {say && <p className="mt-1"><SayLink /></p>}
@@ -106,7 +106,7 @@ export function CardActions({ entry, show, user, askedAbove = false, back, threa
           <details className="rounded-xl border border-line bg-surface px-4">
             <summary className="flex min-h-12 items-center font-bold">Ask for a hold as well</summary>
             <div className="pt-1 pb-4">
-              <p className="mb-4 text-muted">Only if you mean to deal for it. {entry.vendor_name} has to say yes, and then it is kept for you.</p>
+              <p className="mb-4 text-muted">Only if you mean to come for it. {entry.vendor_name} has to say yes, and then decides how long to keep it. It is free, and you still don’t have to buy it.</p>
               <ReserveForm live={live} showCardId={entry.show_card_id} submitLabel="Ask them to hold it" />
             </div>
           </details>
@@ -120,9 +120,8 @@ export function CardActions({ entry, show, user, askedAbove = false, back, threa
   return (
     <Panel as="section" title={entry.status === "reserved" ? "Get in line for it" : "Ask them to hold it"}>
       <p className="mb-4 text-muted">
-        {entry.status === "reserved"
-          ? `They are holding it for someone else. You can still ask, in case they don’t show up.`
-          : `Tell ${entry.vendor_name} you are on your way and ask them to hold it for you.`}
+        {entry.status === "reserved" && "They are holding it for someone else, who may not show up. "}
+        <b className="text-ink">Free, and you don’t have to {entry.intent === "for_trade" ? "trade for it" : "buy it"}.</b> If they say yes, they decide how long to keep it.
       </p>
       <div className="space-y-3">
         {user ? <ReserveForm live={live} showCardId={entry.show_card_id} submitLabel="Ask them to hold it" /> : <><Button href={join(`${here}#hold`)} block>Ask them to hold it</Button><p className="text-sm text-muted">It takes a free account, so the vendor knows who is coming.</p></>}

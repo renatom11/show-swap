@@ -2,6 +2,16 @@
 
 import { useEffect, useRef } from "react";
 
+/** With large text the field to write in is not fixed (see the page): then the last message has the whole screen, from its first line on. */
+function toEnd(end: HTMLElement | null): void {
+  const last = end?.parentElement?.querySelector("ol > li:last-child"), field = end?.parentElement?.nextElementSibling;
+  if (!last || !field || getComputedStyle(field).position !== "static") return end?.scrollIntoView({ block: "end" });
+  // How much the site's own bars cover, as this marker's margins have it.
+  const { scrollMarginTop, scrollMarginBottom } = getComputedStyle(end!), box = last.getBoundingClientRect();
+  const top = parseFloat(scrollMarginTop) + 8, bottom = window.innerHeight - parseFloat(scrollMarginBottom) - 8;
+  window.scrollBy({ top: box.height > bottom - top ? box.top - top : box.bottom - bottom, behavior: "instant" });
+}
+
 /**
  * Sits after the last message. Brings it into view when the page opens and when a message arrives,
  * unless the reader has scrolled up to read something older.
@@ -22,10 +32,10 @@ export function ScrollToLatest({ lastId, lastIsMine }: { lastId: number; lastIsM
 
   useEffect(() => {
     if (!lastId) return;
-    if (!opened.current || lastIsMine || visible.current) end.current?.scrollIntoView({ block: "end" });
+    if (!opened.current || lastIsMine || visible.current) toEnd(end.current);
     opened.current = true;
   }, [lastId, lastIsMine]);
 
   // Clears the composer, and on a phone the tab bar under it.
-  return <div ref={end} className="h-px scroll-mb-56 md:scroll-mb-36" />;
+  return <div ref={end} className="h-px scroll-mb-56 md:scroll-mb-36 @max-[17rem]:scroll-mt-(--header-h) @max-[17rem]:scroll-mb-(--tabs-h)" />;
 }

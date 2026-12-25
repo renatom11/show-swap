@@ -1,0 +1,69 @@
+import type { Metadata } from "next";
+import type { ReactNode } from "react";
+import Link from "@/components/Link";
+import { ROUTES } from "@/components/routes";
+import { PageHeader } from "@/components/ui";
+import { ASKS_KEPT_DAYS, MIN_ASKERS } from "@/lib/data";
+import { MIN_CROWD } from "@/lib/crowd";
+
+export const metadata: Metadata = { title: "Who sees what", description: "What you do on ShowSwap, and who can see it." };
+
+/**
+ * Every line here is a promise. Change one only together with the code it speaks of, and look at it with a second account. What can be
+ * tried without a browser is in ./page.test.ts.
+ */
+const LINES: readonly { id: string; what: string; who: ReactNode }[] = [
+  { id: "email", what: "Your email", who: <>
+    <p><b>No vendor, organizer or visitor sees it.</b> You sign in with it, and ShowSwap sends you no email.</p>
+    <p>Somebody who already knows it, and types it into the sign-up form, is told that it has an account. The people who run ShowSwap can look an account up by its email, to let you back in when you are locked out.</p>
+  </> },
+  { id: "name", what: "Your name", who: <p><b>The people you deal with see it:</b> those you ask, write to or trade with. With a table at a show, everybody sees it. It can be any name you like.</p> },
+  { id: "searches", what: "What you search for", who: <>
+    <p><b>Nobody sees that it was you.</b> A search at a show is kept without your name or account.</p>
+    <p>The vendors and the organizer of that show see numbers, like “4 people asked for this card”, once {MIN_ASKERS} different people did. The organizer also sees how many searches there were, when, and for what kind of card. All of it is deleted {ASKS_KEPT_DAYS} days after the show.</p>
+  </> },
+  { id: "wants", what: "Your want list", who: <>
+    <p><b>Nobody can open it.</b> Vendors and organizers see numbers, never names: a vendor may read “17 people are looking for cards you own”. Fewer than {MIN_ASKERS} people are not mentioned.</p>
+    <p>If you show a vendor your code at the table, look through binders with somebody, join trade night or share wants with friends, that person sees the cards that match, or the ones you ticked. With a table at a show, visitors who own a card you look for are told so. You can switch that off in My case, under Across the table.</p>
+  </> },
+  { id: "cards", what: "Your cards", who: <>
+    <p><b>Nobody sees them until you show them.</b> A card you put in a case at a show is public, and so is the note buyers can read. A note that came with an imported file stays with you unless you say otherwise.</p>
+    <p>If a vendor shows a card of yours in their case, that vendor knows it is yours. Everybody else reads “Shown for a collector”.</p>
+    <p>In a trade, the other person sees the cards that are in it. If you show a code, or sit down at trade night, the other person sees the few of your cards that matter to them.</p>
+  </> },
+  { id: "walk", what: "Your walk", who: <>
+    <p><b>No vendor and no organizer sees your route.</b> ShowSwap does not ask your phone where you are.</p>
+    <p>A vendor who steps away sees how many people are on their way, by name only if they agreed a time. The map shows which aisles are full, from {MIN_CROWD} people on and without a number. The organizer sees which rows walks went to. Friends you hunt together with see your next stop.</p>
+  </> },
+  { id: "hold", what: "A hold, and when you will come", who: <>
+    <p><b>The vendor sees your name, your message and your time.</b> So does somebody who helps at that table for the day. If you ask a vendor to bring a card, they see your name and the day you come.</p>
+    <p>Everybody else sees “On hold”, and not for whom. If you take a number in a line, the table sees the number, and the card if you say which. Never your name.</p>
+  </> },
+  { id: "messages", what: "Your messages", who: <p><b>You and the person you write to.</b> No helper at the table, no organizer. If one of you reports a message, the people who run ShowSwap read that message.</p> },
+  { id: "deleted", what: "If you delete your account", who: <>
+    <p><b>Your email, name, want list, walk and messages are deleted at once,</b> and your cards with them. You do it yourself, under Account.</p>
+    <p>What stays has no name on it: a hold or trade that was completed, with its cards, in the other person’s records. In a conversation they see that there were messages, not what you wrote. A show you listed stays if other vendors have a table there.</p>
+  </> },
+];
+
+/** Nothing here depends on who is looking, so it reads the same before and after signing up. */
+export default function WhoSeesWhatPage() {
+  return (
+    <div className="page-narrow">
+      <PageHeader title="Who sees what" subtitle="What you do on ShowSwap, and who can see it." />
+      <dl className="divide-y divide-line border-y border-line">
+        {LINES.map((l) => (
+          <div key={l.id} id={l.id} className="scroll-mt-20 py-5">
+            <dt className="type-title text-lg">{l.what}</dt>
+            <dd className="mt-1 space-y-2 wrap-anywhere">{l.who}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="mt-5 text-muted">
+        All of this is kept on ShowSwap’s server. The people who run it have no page that shows them your messages, your walk or your want list, but whoever looks after the server could read what is on it.
+      </p>
+      <p className="mt-3 text-muted">This page says in plain words how ShowSwap works today. It is not a contract or a legal notice.</p>
+      <p className="mt-3"><Link href={ROUTES.shows} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">See the shows</Link></p>
+    </div>
+  );
+}

@@ -85,7 +85,7 @@ export default async function MyCardsPage({ searchParams }: RouteProps) {
     <div className="page">
       <PageHeader
         title="My cards"
-        subtitle={total ? undefined : "Your whole collection, kept here between shows."}
+        subtitle={`${total ? "" : "Your whole collection, kept here between shows. "}Nobody else sees a card here until you show it.`}
         actions={total > 0 && <Button href="/cards/import">Import cards</Button>}
         className="mb-3! md:mb-4!"
       />

@@ -9,6 +9,7 @@ import { CardTile } from "@/components/CardTile";
 import { CasePhotos, type PhotoCard } from "@/components/casephoto/CasePhotos";
 import { DisplayCase } from "@/components/DisplayCase";
 import { FindBooth } from "@/components/floormap/FindBooth";
+import { HOW_TO_WALK, wayHref } from "@/components/floormap/way";
 import { plural } from "@/components/format";
 import { CallTag } from "@/components/last-call/CallTag";
 import { LotStrip } from "@/components/lots/LotStrip";
@@ -209,6 +210,12 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
         </div>
       </header>
       {inSight && lineHere}
+      {!mine && phase !== "past" && (onMap || (lineHere && !inSight)) && (
+        <div className="-mt-3 mb-4 flex flex-wrap items-start gap-x-6 leading-snug" data-get-there>
+          {onMap && <Link href={wayHref(show.slug, onMap)} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">{HOW_TO_WALK}</Link>}
+          {!inSight && lineHere}
+        </div>
+      )}
       {guess > 0 && (
         <p className="-mt-2 mb-5 leading-snug" data-guess-here>
           {guess === 1 ? "One slab on the table has a note over its label." : `${guess} slabs on the table have a note over the label.`}{" "}
@@ -228,14 +235,13 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
         <p className="mb-4 leading-relaxed wrap-anywhere"><CallTag className="mr-1.5 text-sm!" /> {invited.map((e, i) => <span key={e.show_card_id}>{i > 0 && ", "}<Link href={`${base}/cards/${e.show_card_id}`} className="font-bold underline decoration-2 underline-offset-4">{e.name}</Link></span>)}</p>
       )}
       {/* The cards come first. What else there is stands under one line, open where there are no cards. */}
-      {(buying || digs || onMap || (lineHere && !inSight)) && (
+      {(buying || digs || onMap) && (
         <details open={entries.length === 0 || undefined} className="group mb-6 max-w-3xl" data-table-more>
           <summary className="flex min-h-12 list-none items-center justify-between gap-3 rounded-xl border border-line-strong bg-surface px-4 py-2 leading-snug font-bold [&::-webkit-details-marker]:hidden">
-            <span className="min-w-0">{sentence([buying && (buying.full ? "not buying today" : "what they buy"), digs && "boxes to dig through", onMap && "where the booth is", lineHere && !inSight && "a number if they are busy"])}</span>
+            <span className="min-w-0">{sentence([buying && (buying.full ? "not buying today" : "what they buy"), digs && "boxes to dig through", onMap && "where the booth is"])}</span>
             <span aria-hidden="true" className="text-xl leading-none group-open:rotate-180">⌄</span>
           </summary>
           <div className="space-y-4 pt-4">
-            {!inSight && lineHere}
             {buying && (
               <section aria-label="What they buy" className="mb-6 max-w-3xl rounded-xl border border-line bg-surface px-4 py-3" data-buying>
                 <p className="leading-snug wrap-anywhere"><b>{buying.full ? "Not buying today." : "Buying:"}</b>{!buying.full && ` ${buyingWords(buying.says)}.${buying.says.when === "any" ? "" : ` ${WHEN_WORDS[buying.says.when]}.`}`}</p>

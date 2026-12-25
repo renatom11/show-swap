@@ -23,7 +23,10 @@ export default async function SignUpPage({ searchParams }: { searchParams: Promi
       <Panel>
         <SignUpForm next={next} minPassword={MIN_PASSWORD_LENGTH} />
       </Panel>
-      <p className="mt-5 text-center">
+      <p className="mt-4 text-center">
+        <Link href={ROUTES.whoSees} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">Who sees what</Link>
+      </p>
+      <p className="mt-1 text-center">
         Already have an account?{" "}
         <Link href={signInHref} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">
           Sign in

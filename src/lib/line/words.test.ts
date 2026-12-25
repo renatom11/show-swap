@@ -1,0 +1,22 @@
+import { describe, expect, it } from "vitest";
+import { SAID } from "@/lib/ring/words";
+import { numberSays, type MyNumber } from "./words";
+
+const mine = (over: Partial<MyNumber>): MyNumber => ({
+  id: 1, table: 1, number: 7, state: "waiting", before: 0, vendor: "Vault", booth: "C12", href: "/", until: "2:15", until_ms: 0, coming: false, back: false, about: 0, quiet: 0, untried: false, away: "", card: 0,
+  way: [], map: "", why: "", ...over,
+});
+describe("what a number says", () => {
+  it("says plainly whether to wait or to go, once for each state", () => {
+    const now = (over: Partial<MyNumber>) => numberSays(mine(over)).now;
+    expect(now({ before: 2 })).toMatch(/^Wait, /);
+    expect(now({ away: "2:30" })).toMatch(/^Wait: nobody is at the table/);
+    expect(now({})).toMatch(/^Go to the table and wait there/);
+    expect(now({ state: "called" })).toBe("Go up now: booth C12. Your place is kept until 2:15.");
+    expect(now({ quiet: 25 })).toMatch(/walk over and look/);
+  });
+  it("is the same on the locked screen as on the page", () => {
+    const n = mine({});
+    expect(SAID.next(7, "C12")).toMatchObject({ t: expect.stringContaining(numberSays(n).how), b: expect.stringContaining(numberSays(n).now) });
+  });
+});
