@@ -40,6 +40,7 @@ export * from "./loops";
 export * from "./bring";
 export * from "./pack";
 export { lastCase, type LastCase } from "./last-case";
+export { outOfCaseNow } from "./case-out";
 export { asideOf, stillOwned, wentOf, type Went } from "./copies";
 export { copiesShown, setShowCopies, type CopiesShown } from "./copies-shown";
 export { notSold, outOfCase } from "./kept-sales";

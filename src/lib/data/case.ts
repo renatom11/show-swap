@@ -8,7 +8,7 @@ import { settleBring } from "./bring";
 import { settleEyes } from "./eyes-settle";
 import { handedOverIds } from "./handed";
 import { tellHome } from "./hold-news";
-import { noteTakenOut, wasIn } from "./case-out";
+import { linksBack, nextEntry, noteTakenOut, wasIn, whereWas } from "./case-out";
 import { leavingCase } from "./leaving";
 import { settleLoops } from "./loop-settle";
 import { assertStill, putAside } from "./copies";
@@ -94,21 +94,26 @@ export function addCardsToCase(
      WHERE c.id = ? AND c.quantity <= 1 AND sc.show_vendor_id != ? AND sc.status IN ('sold','traded')
      UNION ALL SELECT 1 FROM cards c JOIN sales_kept k ON k.card_id = c.id WHERE c.id = ? AND c.quantity <= 1 LIMIT 1`,
   );
-  const insert = db.prepare("INSERT OR IGNORE INTO show_cards (show_vendor_id, card_id, location, added_at) VALUES (?, ?, ?, ?)");
-  const fresh: number[] = [];
+  const insert = db.prepare("INSERT OR IGNORE INTO show_cards (id, show_vendor_id, card_id, location, added_at) VALUES (?, ?, ?, ?, ?)");
+  const fresh: number[] = [], back: number[] = [];
   const now = nowIso(), before = wasIn(reg.id, ids);
   const handed = handedOverIds(ids), lent = lentNow(ids);
   const done = tx(() => {
     const result: AddToCaseResult = { added: 0, alreadyInCase: 0, skippedSold: 0 };
+    let next = nextEntry();
     for (const id of ids) {
       if (inCase.get(reg.id, id)) result.alreadyInCase++;
       else if (handed.has(id) || lent.get(id)?.show_id === showId || goneElsewhere.get(id, reg.id, id)) result.skippedSold++;
-      else if (insert.run(reg.id, id, location, before.get(id) ?? now).changes) {
+      else {
+        const was = before.get(id);
+        if (!insert.run(was?.entry ?? next++, reg.id, id, location, was?.at ?? now).changes) continue;
+        if (was?.entry) back.push(was.entry);
         result.added++;
         fresh.push(id);
         touchShown(id);
       }
     }
+    linksBack(back);
     placeNew(userId, reg.id, fresh, table);
     return result;
   });
@@ -263,6 +268,17 @@ export function removeManyFromCase(userId: number, showCardIds: readonly number[
   });
   settleLoops(mine.map((r) => r.card_id));
   return mine.length;
+}
+
+/** "Undo" of taking out: back where each of them was. Holds and requests that ended with it stay ended. Returns how many are in the case again. */
+export function backIntoCase(userId: number, showId: number, cardIds: readonly number[]): number {
+  assertActive(userId);
+  const reg = registration(userId, showId), at = new Map<string, { location: CardLocation; table: string; ids: number[] }>();
+  for (const id of assertOwnsCards(userId, cardIds)) {
+    const was = whereWas(reg.id, id), key = `${was.location} ${was.table}`, same = at.get(key);
+    if (same) same.ids.push(id); else at.set(key, { ...was, ids: [id] });
+  }
+  return tx(() => [...at.values()].reduce((n, g) => n + addCardsToCase(userId, showId, g.ids, g.location, false, g.table).added, 0));
 }
 
 /** Everything in one vendor's case for one show (public). */

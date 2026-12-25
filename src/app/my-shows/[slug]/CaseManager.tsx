@@ -21,7 +21,7 @@ import { unpackRows, type PackedRows } from "@/lib/rows";
 import type { CardLocation, Intent, ShowCardStatus } from "@/lib/types";
 import { RefreshValuesButton } from "../../cards/_components/RefreshValuesButton";
 import { bulkIntent } from "../../cards/actions";
-import { INTENT_OPTIONS, INTENT_SHORT, LOCATION_OPTIONS, STATUS_OPTIONS, type ActionResult } from "../../cards/_lib/options";
+import { INTENT_OPTIONS, LOCATION_OPTIONS, STATUS_OPTIONS, type ActionResult } from "../../cards/_lib/options";
 import { MakeLot } from "../_components/MakeLot";
 import { NO_HOLDS, askedToo, holdEffect, holdLabels, type CardHolds } from "../_lib/holdWords";
 import { bulkCaseAction, removeFromCaseAction, setCardAction, tradeBackAction } from "../actions";
@@ -31,6 +31,7 @@ import { useBoxes, type Plan } from "./boxes/outbox";
 import { TookIn } from "./TookIn";
 import { OfferHere, useOfferSoon } from "@/components/offered/OfferHere";
 import { HomeNote, homeUnsaid } from "./HomeNote";
+import { JustTaken, setTaken, useTaken } from "./JustTaken";
 import { placeWords } from "@/lib/boxes/plan";
 import { FIND_ID, askCase, noteAsks, onAskCase, type Asks } from "./who/AskFor";
 import { MIN_LENGTH, WhoHasIt } from "./who/WhoHasIt";
@@ -189,16 +190,15 @@ interface SegmentedProps<T extends string> {
 /** Big joined buttons: one tap, no menu. Each is at least 48px tall. */
 function Segmented<T extends string>({ label, options, value, onPick, onClass, disabled }: SegmentedProps<T>) {
   return (
-    <div role="group" aria-label={label} className="flex min-w-0 overflow-hidden rounded-lg border-2 border-line-strong bg-surface">
-      {options.map((o, i) => {
+    <div role="group" aria-label={label} className="flex min-w-0 flex-wrap overflow-hidden rounded-lg border-2 border-line-strong bg-surface">
+      {options.map((o) => {
         const on = value === o.value;
         return (
           <button
             key={o.value} type="button" aria-pressed={value === undefined ? undefined : on} disabled={disabled}
             onClick={() => { if (!on) onPick(o.value); }}
             className={cx(
-              "min-h-12 min-w-0 flex-1 touch-manipulation px-1 text-sm leading-tight font-bold -outline-offset-3 select-none disabled:opacity-55",
-              i > 0 && "border-l-2 border-line-strong",
+              "-mt-0.5 -ml-0.5 min-h-12.5 min-w-fit flex-1 touch-manipulation border-t-2 border-l-2 border-line-strong px-1 text-sm leading-tight font-bold -outline-offset-3 select-none disabled:opacity-55",
               on ? (onClass?.(o.value) ?? "bg-ink text-bg") : "text-ink hover:bg-sunken active:bg-sunken",
             )}
           >
@@ -228,7 +228,6 @@ function ownAnswer(matches: readonly CaseItem[]): string {
 }
 
 const NO_BOXES: Plan = { boxes: [], at: "", who: 0 };
-const WHAT = INTENT_OPTIONS.map((o) => ({ value: o.value, label: INTENT_SHORT[o.value] }));
 const WHERE = LOCATION_OPTIONS.map((o) => ({ value: o.value, label: o.short }));
 /** Rows a section starts with. A case of 700 would be a page 200 phone screens long. */
 const FIRST = 8, STEP = 60;
@@ -267,6 +266,9 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
   const [ask, setAsk] = useState<Ask | null>(null);
   const [lotting, setLotting] = useState(false);
   const [sorting, setSorting] = useState(false);
+  /** Everything that can be done with the ticked cards. Until it is asked for they are one low bar, so that the next card to tick is in sight. */
+  const [more, setMore] = useState(false), justTaken = useTaken(showId);
+  const unpick = () => { setPicked(new Set()); setAsk(null); setLotting(false); setSorting(false); setMore(false); };
   const [shown, setShown] = useState(FIRST);
   /** The card just sold here. `from`: what it was, when that can be taken back with nobody the worse for it. */
   const [last, setLast] = useState<{ id: number; name: string; word: string; from: ShowCardStatus | null; /** One of several: how many are left. */ left?: number } | null>(null);
@@ -288,6 +290,7 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
   const act = (change: Change, call: () => Promise<ActionResult & { went?: number }>, bulk = false, sold?: NonNullable<typeof last>) =>
     startTransition(async () => {
       applyOptimistic(change);
+      setTaken(null);
       let r: ActionResult & { went?: number };
       try {
         r = await call();
@@ -297,10 +300,19 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
       setError(r.ok ? "" : r.message);
       if (!r.ok) setLast(null);
       else if (sold && r.went) setLast({ ...sold, id: r.went });
-      setDone(r.ok && bulk ? r.message : "");
-      if (r.ok && bulk) { setPicked(new Set()); setSorting(false); }
+      setDone(r.ok && bulk && !change.remove ? r.message : "");
+      if (r.ok && change.remove) sayTaken(change.ids, r.message);
+      if (r.ok && bulk) { setPicked(new Set()); setSorting(false); setMore(false); }
     });
 
+  /** What was sold is in the show's list, and is put back from there. */
+  const sayTaken = (ids: number[], message: string) => {
+    const out = items.filter((i) => ids.includes(i.show_card_id)), asked = out.some((i) => i.holds.confirmed || i.holds.pending);
+    setTaken({
+      showId, cards: out.filter((i) => !isGone(i) && !i.of).map((i) => i.card_id), text: out.length === 1 ? `${out[0].name} is out of the case. It is still in your collection.` : message,
+      also: asked ? "Holds and requests that ended with it stay ended." : out.some((i) => i.status === "reserved" || i.holds.aside) ? "It is not marked as on hold any more." : "",
+    });
+  };
   /** Leads to the page with the code for visitors. */
   const cover = (id: number) => startTransition(async () => {
     try { setError((await coverAction(id)).error ?? ""); } catch (e) { unstable_rethrow(e); setError(OFFLINE.message); }
@@ -686,7 +698,7 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
         <RefreshValuesButton showId={showId} />
       </div>
 
-      {(selected.length > 0 || error || done || atHome.length > 0) && (
+      {(selected.length > 0 || error || done || justTaken || atHome.length > 0) && (
         <div className="sticky bottom-[calc(var(--tabs-h)+0.5rem+env(safe-area-inset-bottom))] z-30 mt-4 space-y-2 md:bottom-4">
           {(error || done) && (
             <Notice tone={error ? "error" : "success"} className="flex items-center justify-between gap-3 shadow-case">
@@ -694,6 +706,7 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
               <button type="button" className="shrink-0 underline underline-offset-4" onClick={() => { setError(""); setDone(""); }}>Dismiss</button>
             </Notice>
           )}
+          {!error && <JustTaken showId={showId} />}
           {atHome.length > 0 && !error && (
             <HomeNote
               name={atHome[0].name} many={atHome.length > 1} disabled={pending} onOk={() => setHomed([])}
@@ -702,10 +715,11 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
             />
           )}
           {selected.length > 0 && (
-            <section aria-label="Actions for selected cards" className="space-y-2 rounded-xl border-2 border-ink bg-surface p-3 shadow-case">
-              <div className="flex items-center justify-between gap-3">
-                <p className="font-bold">{plural(selected.length, "card")} selected{hidden > 0 && <span className="font-normal">, {hidden} of them not in this search</span>}</p>
-                <button type="button" className="min-h-8 text-sm underline underline-offset-4" onClick={() => { setPicked(new Set()); setAsk(null); setLotting(false); setSorting(false); }}>Clear</button>
+            <section aria-label="Actions for selected cards" className="max-h-[calc(100dvh-var(--header-h)-var(--tabs-h)-1rem)] space-y-2 overflow-y-auto rounded-xl border-2 border-ink bg-surface px-3 py-1.5 shadow-case" data-picked>
+              <div className="flex flex-wrap items-center gap-x-3">
+                <p className="min-w-0 flex-1 basis-20 text-sm leading-tight font-bold">{selected.length.toLocaleString("en-US")} ticked{hidden > 0 && <span className="font-normal">, {hidden} not in this search</span>}</p>
+                <button type="button" className="min-h-11 text-sm underline underline-offset-4" onClick={unpick}>Clear</button>
+                {!bulkAsk && <Button size="sm" variant="secondary" className="min-h-11!" aria-label={more ? "Fewer things to do with the ticked cards" : "Change the ticked cards"} aria-expanded={more} onClick={() => { setMore(!more); setLotting(false); setSorting(false); }}>{more ? "Less" : "Change"}</Button>}
               </div>
               {bulkAsk ? (
                 <AskPanel ask={bulkAsk} onYes={answerYes} onNo={() => setAsk(null)} />
@@ -714,7 +728,7 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
                   showId={showId} ids={loose} left={selected.length - loose.length} lots={lots} onBack={() => setLotting(false)}
                   onMade={(message) => { setLotting(false); setPicked(new Set()); setError(""); setDone(message); }}
                 />
-              ) : (
+              ) : more && (
                 <>
                 <div className="grid gap-2 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
                   <Segmented label="Move selected cards to" options={WHERE} onPick={(location) => { if (location === "off_site") sentHome(selected); act({ ids: selected, location }, () => bulkCaseAction(selected, { location }), true); }} />
@@ -727,17 +741,18 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
                   />
                 )}
                 {sorting && (
-                  <Segmented
-                    label="The selected cards are" options={WHAT}
-                    onPick={(intent) => act({ ids: ownIds, intent }, () => bulkIntent(own.map((i) => i.card_id), intent), true)}
-                  />
+                  <div role="group" aria-label="The selected cards are" className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] gap-2">
+                    {INTENT_OPTIONS.map((o) => (
+                      <Button key={o.value} size="sm" variant="secondary" className="min-h-11!" onClick={() => act({ ids: ownIds, intent: o.value }, () => bulkIntent(own.map((i) => i.card_id), o.value), true)}>{o.value === "pc" ? "Personal collection, not for sale" : o.label}</Button>
+                    ))}
+                  </div>
                 )}
-                {own.length > 0 && <div className="grid grid-cols-2 gap-2">
-                  <Button size="sm" variant="secondary" aria-expanded={sorting} onClick={() => setSorting(!sorting)}>Sale, trade or PC</Button>
-                  <Button size="sm" variant="secondary" disabled={!looseIds.length} onClick={() => pickRemove(looseIds, true)}>Take out</Button>
+                {own.length > 0 && <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] gap-2">
+                  <Button size="sm" variant="secondary" className="min-h-11!" aria-expanded={sorting} onClick={() => setSorting(!sorting)}>{sorting ? "Back" : "For sale or not"}</Button>
+                  <Button size="sm" variant="secondary" className="min-h-11!" disabled={!looseIds.length} onClick={() => pickRemove(looseIds, true)}>Take out</Button>
                 </div>}
                 {own.length > 0 && !looseIds.length && <p className="text-sm">{own.length === 1 ? "It is" : "They are"} {soldWord(own)}, and {own.length === 1 ? "stays" : "stay"} in the list of this show.</p>}
-                {own.length > 0 && own.length < selected.length && <p className="text-sm">Those two are for your own cards. {plural(selected.length - own.length, "card")} here {selected.length - own.length === 1 ? "is" : "are"} not yours.</p>}
+                {own.length > 0 && own.length < selected.length && <p className="text-sm">Taking out, and for sale or not, are for your own cards. {plural(selected.length - own.length, "card")} here {selected.length - own.length === 1 ? "is" : "are"} not yours.</p>}
                 {lots && loose.length > 0 && (loose.length > 1 || lots.length > 0) && <Button size="sm" variant="ghost" block onClick={() => setLotting(true)}>They go together: make a lot</Button>}
                 </>
               )}

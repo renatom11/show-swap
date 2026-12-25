@@ -1,7 +1,7 @@
 // "What they told me" on this phone: localStorage, one entry per person and show, and nowhere else. No code sends any of it anywhere, and
 // the service worker never has it. It belongs to one account, or to 0 while nobody is signed in; what was written before signing in goes to
-// the account that signs in. It goes when its owner clears it, signs out or deletes the account, and when somebody else signs in. When only
-// the session ran out it waits, out of sight, for the same person: it is the one copy there is.
+// the account that signs in. It goes when its owner clears it or deletes the account, and when somebody else signs in. When they sign out, or
+// the session ran out, it waits, out of sight, for the same person: it is the one copy there is.
 import { useSyncExternalStore } from "react";
 import { cleanBook, emptyBook, merge, onlyHere, type Book } from "@/lib/told/told";
 
@@ -81,7 +81,7 @@ export function dropToldOfOthers(who: number | null): void {
 function bookIn(key: string): Book | null {
   try { return cleanBook(JSON.parse(localStorage.getItem(key) ?? "null")); } catch { return null; }
 }
-/** Amounts they wrote down that they have not copied, at every show, and the show with the last of them. Null: signing out loses none. */
+/** Amounts they wrote down that they have not copied, at every show, and the show with the last of them. Null: none could be lost. */
 export function notCopied(): { count: number; slug: string } | null {
   const all = new Map(unsaved);
   try { for (const key of Object.keys(localStorage)) { const b = all.has(key) || !partsOf(key) ? null : bookIn(key); if (b) all.set(key, b); } } catch { /* blocked */ }
@@ -89,7 +89,7 @@ export function notCopied(): { count: number; slug: string } | null {
   return left.length ? { count: left.reduce((n, x) => n + x.count, 0), slug: left[0].slug } : null;
 }
 export const forgetShow = (who: number, slug: string): boolean => changeTold(who, slug, () => NONE);
-/** Signing out, and an account that is gone: everything, whoever's it was. */
+/** An account that is gone: everything, whoever's it was. */
 export function forgetTold(): void {
   unsaved.clear();
   try { for (const key of Object.keys(localStorage)) if (partsOf(key)) localStorage.removeItem(key); } catch { /* blocked */ }

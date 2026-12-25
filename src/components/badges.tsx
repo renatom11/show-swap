@@ -5,7 +5,7 @@ const INTENT: Record<Intent, { tone: BadgeTone; text: string }> = {
   for_sale: { tone: "sale", text: "For sale" },
   for_trade: { tone: "trade", text: "For trade" },
   sale_or_trade: { tone: "both", text: "Sale or trade" },
-  pc: { tone: "pc", text: "PC: not for sale, ask to see" },
+  pc: { tone: "pc", text: "Not for sale, ask to see" },
 };
 export interface IntentBadgeProps {
   intent: Intent;

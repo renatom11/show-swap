@@ -35,6 +35,7 @@ import { plainTime } from "@/lib/away";
 import type { LentLine } from "@/lib/lent/words";
 import type { Card, Show } from "@/lib/types";
 import { assertOwnsCards } from "./cards";
+import { nextEntry } from "./case-out";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { HANDED } from "./handed";
 import { endLent, lentHref, lentLocked, lentNow, lentWhere, sweepLent, tableWords, type LentFull } from "./lent-settle";
@@ -199,13 +200,13 @@ export function lendCards(userId: number, offerId: number, v: number, at: Clock 
   const cards = tx(() => {
     const cards = assertFree(userId, show.id, ids), db = getDb();
     const lend = db.prepare("INSERT INTO lent_cards (show_id, owner_id, vendor_id, card_id, title, booth, at) VALUES (?, ?, ?, ?, ?, ?, ?)");
-    const put = db.prepare("INSERT INTO show_cards (show_vendor_id, card_id, location, added_at, updated_at, lent) VALUES (?, ?, 'on_floor', ?, ?, ?)");
+    const put = db.prepare("INSERT INTO show_cards (id, show_vendor_id, card_id, location, added_at, updated_at, lent) VALUES (?, ?, ?, 'on_floor', ?, ?, ?)");
     const here = db.prepare("SELECT 1 FROM show_cards WHERE show_vendor_id = ? AND card_id = ?");
     for (const c of cards) {
       // One of several, and the one before it was sold here.
       if (here.get(reg.id, c.id)) throw new ValidationError(`${c.name} was in this case before and has been sold from it. Another one of it can go into another table’s case`);
       const lent = Number(lend.run(show.id, userId, reg.user_id, c.id, cardTitle(c).slice(0, 160), reg.booth, when).lastInsertRowid);
-      const entry = Number(put.run(reg.id, c.id, nowIso(), nowIso(), lent).lastInsertRowid);
+      const entry = Number(put.run(nextEntry(), reg.id, c.id, nowIso(), nowIso(), lent).lastInsertRowid);
       run("UPDATE lent_cards SET show_card_id = ? WHERE id = ?", entry, lent);
       // They had said they would trade it here themselves.
       run("DELETE FROM loop_offers WHERE card_id = ? AND user_id = ?", c.id, userId);

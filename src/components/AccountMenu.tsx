@@ -4,7 +4,7 @@ import Link from "@/components/Link";
 import { useId, useRef, useState } from "react";
 import { forgetMine } from "@/components/pocket/store";
 import { CopyFirst, type Left } from "@/components/told/Forget";
-import { forgetTold, notCopied } from "@/components/told/kept";
+import { notCopied } from "@/components/told/kept";
 import { ROUTES } from "@/components/routes";
 
 export interface AccountMenuProps {
@@ -64,8 +64,8 @@ export function AccountMenu({ name, requests = 0, signOutAction }: AccountMenuPr
               // At once, so a phone that has no signal to sign out with keeps nothing personal either.
               void forgetMine();
               setNoSignal(!navigator.onLine);
-              // What they were told is nowhere else, so it stays with somebody who is still signed in.
-              if (navigator.onLine) { forgetTold(); close(); }
+              // What they were told is nowhere else, so it waits here for them, out of sight (./told/kept.ts).
+              if (navigator.onLine) close();
               else e.preventDefault();
             }}
             className="border-t border-line"

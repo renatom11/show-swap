@@ -384,7 +384,7 @@ on Trades: the card can go out on the table from there.
   it began less than 2 hours after the first card or after such a load, or when it began before the doors. A vendor who fills a case at 10:30
   has nothing new; forty cards bought in one go for a table of three hundred are new
 - **Not new**: a card moved from the box to the floor, edited, or imported again. One that was taken out and put back keeps its time
-  (`case_out`, one row per case), and so does one that was deleted and typed again. A vendor who sets up slowly may have a real find missed: the rule prefers that to crying wolf
+  (`case_out`, one row per case) and its number, and so does one that was deleted and typed again. A vendor who sets up slowly may have a real find missed: the rule prefers that to crying wolf
 - **Only what can be had**: sold, held, not for sale ("pc") and "Home" cards are left out, and so are tables that were taken down and people
   who blocked each other
 - **When somebody was at a table** comes from what My day reads (`lastVisits` in `src/lib/data/day.ts`): done on the walk, a stamp, a card
@@ -478,7 +478,7 @@ For the first shows, where a few tables of many are on ShowSwap (`src/lib/tables
 - **The short way in** (`/my-shows/<slug>/quick`), where every invitation leads: booth, name, email, password, then cards by typing, the keyboard's microphone, a slab's code
   or a tap on what people here looked for in vain. A line waits on the phone (`src/components/quick`) until the server has it, and is sent as it
   is now, never as a step, so sending twice makes one card. `quick_tables` remembers which line became which card.
-  "Take out" takes the card out of this case only. "Put it back" returns it as it was, and "Typed by mistake? Delete it" leads to the card's own delete. A ticked group taken out in My case leaves its sold and traded cards in the show's list.
+  "Take out" takes the card out of this case only. "Put it back" (in My case: "Undo", for two minutes) returns it as it was: the row in `show_cards` has its old id again, whichever way the card comes back to that show, so its page, posted links, walks, messages and pending trades find it (`case-out.ts`; what pointed at it waits in `out_links`). Meanwhile its page says that it is out, without naming it. Holds and requests that ended stay ended. Whatever inserts into `show_cards` takes its ids from `nextEntry()`, so that no other card gets the number of one that is out. "Typed by mistake? Delete it" leads to the card's own delete. A ticked group taken out in My case leaves its sold and traded cards in the show's list.
   Lines are read better now than when they began. `src/lib/db/read-again.ts` goes over the old ones once: a kind the site had guessed moves to Non-sport (one that was
   tapped never does), a condition that stood only in the name is one for customers too, and My case says which moved. Better names, years and sets are only offered there, side by side.
   An empty table also links to the import, for whoever has a file. The page takes `MAX_QUICK` cards that are still there (sold ones make room), says so
@@ -1137,7 +1137,7 @@ page and at a stop of the walk (the button says "They told me a price, or I boug
 
 - **The numbers are only in `localStorage`** (`src/components/told/kept.ts`, one entry per account and show, 200 answers and 20 shows at most). There is no table,
   route or action for them, and none may be added: no vendor, helper, message, hold, alert or link learns of one. `told.test.ts` fails when code that talks to the server reads them.
-- They stay after the show. The first tap on "Sign out" says how many amounts of purchases were never copied (`notCopied`). They go when the person clears them, signs out, or somebody else signs in on that phone, and with the browser's data. A session that ran out only hides them.
+- They stay after the show. The first tap on "Sign out" says how many amounts of purchases were never copied (`notCopied`). They go when the person clears them or deletes the account, or somebody else signs in on that phone, and with the browser's data. Signing out, or a session that ran out, only hides them until the same person signs in there again.
 - **Nothing is judged.** The newest answer is first, never the lowest; the market value stands there with its source and no comparison. When only the vendor's own file has a number, it says so, with a link to recent sales. The pad does not show what another table said, because the vendor can see the screen.
 - `src/lib/told/told.ts` is all of the logic: what counts as the same card (raw and slabs apart), when an answer is old (two hours, or another show day), a card listed again under a new number, a table that moved, and the next step.
 - **"I bought it"** ends the want it was for, or takes one off "2x". That is in the account (`bought`, `src/lib/data/bought.ts`; the want keeps `paused = 2`, so "Undo" brings it back) and goes through the same outbox as a tick of the walk.
