@@ -101,8 +101,11 @@ export function hallDesk(userId: number, showId: number, at: Date = new Date()):
   const show = getShow(showId);
   if (!show) throw new NotFoundError("Show not found");
   if (show.organizer_id !== userId) throw new NotAllowedError("Only the organizer makes the show’s picture");
-  return hallFacts(show, at);
+  const facts = hallFacts(show, at);
+  return backOn(show, at) ? { ...facts, vendors: 0, cards: 0, sold: false, map: null, about: hallAbout(show), back: true } : facts;
 }
+/** It was called off and takes place after all: the picture and the text say so, until the organizer takes the usual ones or the show begins. */
+export const backOn = (show: Pick<Show, "starts_on" | "ends_on" | "timezone" | "called_off" | "back_on">, at: Date = new Date()): boolean => Boolean(show.back_on) && !show.called_off && showPhase(show, at) === "upcoming";
 
 // ---- One picture ----
 

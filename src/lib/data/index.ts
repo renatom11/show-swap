@@ -78,7 +78,7 @@ export * from "./missing";
 export * from "./last-known";
 export * from "./trade-night";
 export { MAX_POST_LINKS, keepPost, openPost, postDesk, postNews, type LeftPicture, type PostDesk, type PostNews } from "./post";
-export { hallDesk, linkPicture, pictureAlt, pictureVersion, type PreviewKind } from "./preview";
+export { backOn, hallDesk, linkPicture, pictureAlt, pictureVersion, type PreviewKind } from "./preview";
 export { meantAmongMine, meantAnywhere, meantAtShow } from "./meant";
 export * from "./boxes";
 export * from "./dig";
@@ -92,7 +92,7 @@ export * from "./buying";
 export * from "./selling";
 export { foundHall } from "./found";
 export {
-  HUNT_LINK_OFF, MAX_HUNT_NAME, MAX_HUNT_PEOPLE, MAX_HUNT_WANTS, answerHunt, firstName, getHunt, goMyself, huntMeeting, huntNote, huntOnWalk, huntSets, huntWants, joinHunt, leaveHunt, meetingPlaces, peekHunt, replyHunt, setHuntLink, setHuntMeeting,
+  HUNT_LINK_OFF, MAX_HUNT_NAME, MAX_HUNT_PEOPLE, MAX_HUNT_WANTS, answerHunt, firstName, getHunt, goMyself, huntMeeting, huntNote, huntOnWalk, huntSets, huntWants, isOwnHunt, joinHunt, leaveHunt, meetingPlaces, peekHunt, replyHunt, setHuntLink, setHuntMeeting,
   setHuntSolo, shareHuntWants, startHunt, sweepHunts, type HuntFound, type HuntOnWalk, type HuntReply, type HuntSet, type HuntView, type Says, type SharedNumbers,
 } from "./hunt";
 export {
@@ -105,7 +105,7 @@ export { beforeDoors, type Before, type Welcome } from "./before-state";
 export * from "./knock";
 export { offeredCard, offeredLines, offersOpen, type OfferAsk } from "./offered";
 export { BoothTakenError, MAX_BOUGHT, MAX_QUICK, assertBoothFree, boothHolder, buyingRead, openQuickTable, quickEntry, quickView, saveQuick, saveQuickBuying, setPartial, type QuickLine, type QuickResult, type QuickView } from "./quick";
-export { callOffShow, deleteShow, endingOf, putShowOn } from "./end-show";
+export { callOffShow, deleteShow, endingOf, putShowOn, usualPicture } from "./end-show";
 export { offByOrganizer } from "./util";
 export { lastVendors, myShowsToRepeat, repeatShow } from "./again";
 export {

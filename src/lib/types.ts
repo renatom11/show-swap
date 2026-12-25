@@ -45,6 +45,8 @@ export interface Show {
   from_show?: number | null;
   /** Since when its organizer says that it does not take place. '' = it does. */
   called_off: string;
+  /** Since when it takes place after all, for the picture to post. "" when it need not say so. */
+  back_on?: string;
 }
 export interface Card {
   id: number; owner_id: number; name: string; category: string; set_name: string; card_number: string;

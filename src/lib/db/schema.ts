@@ -44,7 +44,8 @@ CREATE TABLE IF NOT EXISTS shows (
   entry_child  TEXT NOT NULL DEFAULT '',     -- the same for children: 'free under 12'
   help_desk    TEXT NOT NULL DEFAULT '',     -- where the help desk is, in the organizer's words: 'Beside the entrance'. '' = they did not say
   from_show    INTEGER,                      -- the organizer's own show this one was made from ("same show, next date"); its vendors can be asked again
-  called_off   TEXT NOT NULL DEFAULT ''      -- since when its organizer says that it does not take place (src/lib/data/end-show.ts). '' = it does
+  called_off   TEXT NOT NULL DEFAULT '',     -- since when its organizer says that it does not take place (src/lib/data/end-show.ts). '' = it does
+  back_on      TEXT NOT NULL DEFAULT ''      -- since when it takes place after all: the organizer's picture to post says so until they take the usual one. '' = it need not
 );
 
 -- A user's master inventory. Imported once (Collectr / Alt / Card Ladder / Rare Candy / manual), persists across shows.

@@ -5,13 +5,13 @@ import { plainText } from "@/lib/plain-text";
 import { revalidatePath } from "next/cache";
 import { carryEye } from "@/app/_lib/eye";
 import { carryKept } from "@/app/_lib/taste";
-import { failure } from "@/app/cards/_lib/server";
+import { canHelp, failure } from "@/app/cards/_lib/server";
 import { AuthError, MIN_PASSWORD_LENGTH, getCurrentUser, signIn, signUp } from "@/lib/auth";
-import { BoothTakenError, ClosedHereError, NameTakenError, assertNameFree, joinUnder, getRegistration, getShowOnly, openQuickTable, boothHolder } from "@/lib/data";
+import { BoothTakenError, ClosedHereError, NameTakenError, OtherTableError, assertNameFree, joinUnder, getRegistration, getShowOnly, openQuickTable, boothHolder } from "@/lib/data";
 import { showPhase } from "@/lib/format";
 
 export interface Start { booth: string; name: string; email: string; password: string; /** Their name is another table's already, and `name` is the one they take instead. */ rename?: boolean }
-export interface Started { ok?: true; error?: string; field?: keyof Start; /** Another vendor has that booth: their page, where it can be reported. */ taken?: string; /** They can go on without a number. */ free?: true }
+export interface Started { ok?: true; error?: string; field?: keyof Start; /** Another vendor has that booth: their page, where it can be reported. */ taken?: string; /** They can go on without a number. */ free?: true; /** The show whose organizer can help. */ organizer?: number }
 
 const said = (v: unknown, max: number) => (typeof v === "string" ? plainText(v).trim().slice(0, max) : "");
 export async function startAction(slug: string, input: Start): Promise<Started> {
@@ -46,8 +46,10 @@ export async function startAction(slug: string, input: Start): Promise<Started> 
     }
   } catch (e) {
     if (e instanceof NameTakenError) return { field: "name", error: `${e.message}.`, taken: `/shows/${show.slug}/vendors/${e.holder.show_vendor_id}` };
-    if (e instanceof ClosedHereError) return { field: e.what, error: e.message, ...(e.what === "booth" && { free: true }) };
-    if (e instanceof BoothTakenError) return { field: "booth", error: e.message, free: true, taken: `/shows/${show.slug}/vendors/${e.holder.show_vendor_id}` };
+    if (e instanceof OtherTableError) return { field: "name", error: `${e.message}.` };
+    const organizer = canHelp(e, show, (await getCurrentUser())?.id);
+    if (e instanceof ClosedHereError) return { field: e.what, error: e.message, organizer, ...(e.what === "booth" && { free: true }) };
+    if (e instanceof BoothTakenError) return { field: "booth", error: e.message, free: true, organizer, taken: `/shows/${show.slug}/vendors/${e.holder.show_vendor_id}` };
     return { error: failure(e).message.replace(/([^.?!])$/, "$1.") };
   }
   revalidatePath("/", "layout");

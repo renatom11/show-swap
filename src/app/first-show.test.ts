@@ -31,7 +31,7 @@ import PostHallPage from "@/app/shows/[slug]/post/page";
 import SignSheetPage from "@/app/shows/[slug]/sign/page";
 import SlipsPage from "@/app/shows/[slug]/slips/page";
 import { startAction } from "@/app/my-shows/[slug]/quick/actions";
-import { addCardsToCase, callOffShow, createShow, putShowOn, recordAsk, registerForShow, saveImport } from "@/lib/data";
+import { addCardsToCase, callOffShow, createShow, hallDesk, putShowOn, recordAsk, registerForShow, saveImport, usualPicture } from "@/lib/data";
 import { getDb } from "@/lib/db";
 import { freshDb, imported, makeUser } from "@/lib/data/testkit";
 import type { Show, User } from "@/lib/types";
@@ -168,7 +168,14 @@ describe("a show that is called off", () => {
     putShowOn(org.id, show.id);
     const again = await all();
     for (const k of ["show", "sign", "slips"] as const) expect(again[k].replace(/\d+:\d+/g, ""), k).toBe(on[k].replace(/\d+:\d+/g, ""));
+    expect(again.post).toContain("It takes place after all: VFW Show");
     expect(again.post).toContain("Is your card coming?");
+    expect(hallDesk(org.id, show.id)).toMatchObject({ back: true, vendors: 0 });
+    // Until the organizer takes the normal picture.
+    expect(() => usualPicture(makeUser("Other").id, show.id)).toThrow("Only the organizer");
+    usualPicture(org.id, show.id);
+    expect((await all()).post.replace(/\d+:\d+/g, "")).toBe(on.post.replace(/\d+:\d+/g, ""));
+    expect(hallDesk(org.id, show.id).back).toBeUndefined();
     expect(again.quick).toContain("<input");
   });
 });

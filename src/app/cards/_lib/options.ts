@@ -69,6 +69,8 @@ export interface FormState {
   at?: string;
   /** With an error: another table has the name of this account, so the form asks for a new one in a field `name` that starts with this. */
   rename?: string;
+  /** With an error: the show whose organizer can help. A button to write to them. */
+  organizer?: number;
   /** With an error: what was typed, so the form can put it back. */
   values?: Record<string, string>;
   /** With an error: one tap that sends the form again with op=`op`, and what it does then. */

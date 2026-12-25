@@ -5,7 +5,7 @@ import { SearchForm } from "@/components/SearchForm";
 import { ShowCard } from "@/components/ShowCard";
 import { Button, EmptyState, Notice, PageHeader } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
-import { chooseShow, justListed, listMyShows, listShows, worthOf, type ShowWithStats, type Worth } from "@/lib/data";
+import { chooseShow, justListed, listMyShows, listShows, listedApart, sameNamed, worthOf, type ShowWithStats, type Worth } from "@/lib/data";
 import { showPhase, nowIso } from "@/lib/format";
 import { one } from "../_lib/form";
 import { WhichShow } from "./_components/WhichShow";
@@ -23,6 +23,9 @@ function matches(show: ShowWithStats, q: string): boolean {
   return q.toLowerCase().split(/\s+/).filter(Boolean).every((word) => hay.includes(word));
 }
 
+/** One with a table stands before those without any. */
+const barest = (shows: ShowWithStats[]) => [...shows].sort((a, b) => Number(b.vendor_count > 0) - Number(a.vendor_count > 0));
+
 interface ShowListProps { title: string; shows: ShowWithStats[]; today: string; /** What each has for whoever is signed in. */ mine?: { worth: Worth; vending: ReadonlySet<number> } | null }
 function ShowList({ title, shows, today, mine }: ShowListProps) {
   if (!shows.length) return null;
@@ -36,11 +39,13 @@ function ShowList({ title, shows, today, mine }: ShowListProps) {
 function Shows({ shows, today, mine }: Omit<ShowListProps, "title">) {
   return (
       <ul className="panel-grid">
-        {shows.map((s) => (
-          <li key={s.id} className="flex">
+        {shows.map((s) => {
+          const phase = showPhase(s, today), twin = phase === "past" ? null : sameNamed(s);
+          return <li key={s.id} className="flex">
             <ShowCard
               show={s}
-              phase={showPhase(s, today)}
+              phase={phase}
+              apart={twin ? listedApart(twin, s) : undefined}
               vendor_count={s.vendor_count}
               card_count={s.card_count}
               href={`/shows/${s.slug}`}
@@ -48,8 +53,8 @@ function Shows({ shows, today, mine }: Omit<ShowListProps, "title">) {
             >
               {mine && <WorthNote show={s} worth={mine.worth.shows.get(s.id)} plan={mine.worth.plans.get(s.id)} vending={mine.vending.has(s.id)} />}
             </ShowCard>
-          </li>
-        ))}
+          </li>;
+        })}
       </ul>
   );
 }
@@ -67,7 +72,7 @@ export default async function ShowsPage({ searchParams }: Props) {
   const user = await getCurrentUser();
   const mine = user && current.length ? { worth: worthOf(user.id, today), vending: new Set(listMyShows(user.id).map((s) => s.id)) } : null;
   const tooFar = current.filter((s) => mine?.worth.plans.get(s.id) === "far");
-  const near = current.filter((s) => !tooFar.includes(s) && !justListed(s)), bare = current.filter((s) => !tooFar.includes(s) && justListed(s));
+  const near = current.filter((s) => !tooFar.includes(s) && !justListed(s)), bare = barest(current.filter((s) => !tooFar.includes(s) && justListed(s)));
   const live = near.filter((s) => showPhase(s, today) === "live");
   const upcoming = near.filter((s) => showPhase(s, today) === "upcoming");
   const choice = mine && !q ? chooseShow(mine.worth, current.filter((s) => !mine.vending.has(s.id) && !justListed(s)), today) : null;

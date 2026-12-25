@@ -7,10 +7,10 @@ const all = (o: Partial<WaysInput> = {}) => waysIn({ base: "/shows/x", slug: "x"
 const titles = (o?: Partial<WaysInput>) => all(o).map((w) => w.title);
 
 describe("everything at a show", () => {
-  // The way to help comes on top of the six: it is there for everybody, always.
+  // The ways to help and to the organizer come on top of the six: they are there for everybody, always.
   it("has no group longer than a phone's screen, and no page twice", () => {
-    const ways = all();
-    for (const g of new Set(ways.map((w) => w.group))) expect(ways.filter((w) => w.group === g && w.href !== "/shows/x/help").length, g).toBeLessThanOrEqual(6);
+    const ways = all({ organizer: 7 });
+    for (const g of new Set(ways.map((w) => w.group))) expect(ways.filter((w) => w.group === g && !["/shows/x/help", "/inbox/new?organizer=7"].includes(w.href)).length, g).toBeLessThanOrEqual(6);
     expect(new Set(ways.map((w) => w.href)).size).toBe(ways.length);
   });
   it("leads to help in every phase, also with nothing on the tables, and in sight", () => {
@@ -18,6 +18,10 @@ describe("everything at a show", () => {
       const help = all(o).filter((w) => w.href === "/shows/x/help");
       expect(help.map((w) => [w.title, Boolean(w.rest)])).toEqual([["Lost something, or a problem?", false]]);
     }
+  });
+  it("leads to the organizer by itself and in sight, in every phase, and not whoever that is", () => {
+    for (const o of [{}, { closed: "over" as const }, { phase: "upcoming" as const }, { phase: "past" as const }, { off: true }]) expect(all({ ...o, organizer: 7 }).filter((w) => w.title === "Write to the organizer").map((w) => [w.href, Boolean(w.rest)])).toEqual([["/inbox/new?organizer=7", false]]);
+    expect(titles()).not.toContain("Write to the organizer");
   });
   it("has the tables page in the organizer's part before, during and after the show", () => {
     for (const p of ["upcoming", "live", "past"] as const) expect(organizerWays("/shows/x", p).filter((w) => w.href === "/shows/x/edit/tables" && !w.rest).map((w) => w.title), p).toEqual(["Your tables"]);
@@ -101,7 +105,7 @@ describe("everything at a show", () => {
     expect(inSight(first)).toEqual(["My walk", "Last call", "Sell my cards", "Across the table", "New on the tables", "Floor map", "Kids’ hunt", "Lost something, or a problem?", "Set up my case"]);
     // Folded, not gone.
     expect(see(first).flatMap((g) => g.rest.map((w) => w.title))).toEqual(["Share a lot", "Next to one in a slab", "What do I say?", "Three-way trades", "Trade up", "Two binders", "Trade night", "Hunt together", "Guess the grade", "Cards just to see"]);
-    const busy = all({ has: { ...has, loops: 1, splits: 1 }, guess: 2, beside: true, night: { note: "", mine: true } });
+    const busy = all({ organizer: 7, has: { ...has, loops: 1, splits: 1 }, guess: 2, beside: true, night: { note: "", mine: true } });
     expect(inSight(busy)).toEqual(expect.arrayContaining(["Three-way trades", "Share a lot", "Trade night", "Hunt together", "Next to one in a slab"]));
     // Somebody who has something in all of them has one line more.
     // Vendors to invite are promised only where there are some: on the page itself.

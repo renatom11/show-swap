@@ -12,7 +12,7 @@ import { settleLoopsOf } from "./loop-settle";
 import { backInCase } from "./kept-sales";
 import { getShow } from "./shows";
 import { getUser, updateProfile } from "./accounts";
-import { assertNameFree, assertOwnLine, assertOwnProfile } from "./own-line";
+import { assertNameFree, assertNameOwn, assertOwnLine, assertOwnProfile } from "./own-line";
 import { assertOpenHere } from "./stops";
 import { LEFT_MARK, offByOrganizer, tx } from "./util";
 import { assertActive } from "./standing";
@@ -49,7 +49,7 @@ export function registerForShow(userId: number, showId: number, booth = "", blur
   if (offByOrganizer(had?.removed_at)) throw new NotAllowedError(`The organizer of ${show.name} took your table off this show. Write to them on the show’s page: they can let you back`);
   if (!had && show.called_off) throw new ValidationError("The organizer has called this show off");
   // Somebody who has a table here keeps the name they came with.
-  if (had) { if ((booth ?? "").trim() !== had.booth) assertOpenHere(show, userId, { booth }, had.id); }
+  if (had) { if ((booth ?? "").trim() !== had.booth) assertOpenHere(show, userId, { booth }, had.id); assertNameOwn(userId, showId, booth ?? ""); }
   else assertNameFree(show, getUser(userId)!.name, booth ?? "", userId);
   assertOwnProfile(userId, showId, booth ?? "");
   assertOwnLine(userId, showId, booth ?? "", blurb ?? "");
@@ -82,6 +82,7 @@ export function updateRegistration(userId: number, showVendorId: number, patch: 
   if (reg.user_id !== userId) throw new NotAllowedError("That registration belongs to another vendor");
   const booth = patch.booth !== undefined ? patch.booth.trim() : reg.booth, blurb = patch.blurb !== undefined ? patch.blurb.trim() : reg.blurb;
   if (booth !== reg.booth) assertOpenHere(getShow(reg.show_id)!, userId, { booth }, reg.id);
+  if (patch.booth !== undefined || patch.blurb !== undefined) assertNameOwn(userId, reg.show_id, booth);
   if (booth !== reg.booth || blurb !== reg.blurb) assertOwnLine(userId, reg.show_id, booth, blurb);
   getDb().prepare("UPDATE show_vendors SET booth = ?, blurb = ? WHERE id = ?").run(booth, blurb, showVendorId);
   if (booth !== reg.booth) settleTables(showVendorId);

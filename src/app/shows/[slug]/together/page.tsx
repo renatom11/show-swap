@@ -16,7 +16,7 @@ import { QrCode } from "@/components/signs/QrCode";
 import { Button, Checkbox, EmptyState, Input, Notice, Panel, Select, SubmitButton } from "@/components/ui";
 import { andList } from "@/lib/along/words";
 import { getCurrentUser } from "@/lib/auth";
-import { HUNT_LINK_OFF, MAX_HUNT_NAME, MAX_HUNT_PEOPLE, MAX_HUNT_WANTS, firstName, getHunt, getShowBySlug, huntSets, huntWants, meetingPlaces, peekHunt, type HuntSet, type HuntView } from "@/lib/data";
+import { HUNT_LINK_OFF, MAX_HUNT_NAME, MAX_HUNT_PEOPLE, MAX_HUNT_WANTS, firstName, getHunt, getShowBySlug, huntSets, huntWants, isOwnHunt, meetingPlaces, peekHunt, type HuntSet, type HuntView } from "@/lib/data";
 import { LANDMARK_LABEL } from "@/lib/floormap";
 import { showPhase } from "@/lib/format";
 import { shortList, slotLabel } from "@/lib/sets/checklist";
@@ -41,11 +41,13 @@ export default async function TogetherPage({ params, searchParams }: Props) {
   const base = `/shows/${show.slug}`, here = `${base}/together`, phase = showPhase(show);
   const code = (one((await searchParams).with) ?? "").slice(0, 40);
   const hunt = user && getHunt(user.id, show.id);
+  // A friend's link asks its question also in a group. One to their own group just opens it.
+  const asked = code && phase !== "past" && user && !(hunt && isOwnHunt(user.id, show.id, code)) ? { names: peekHunt(user.id, show.id, code) } : null;
   let body: ReactNode;
   if (phase === "past") {
     body = <EmptyState title="This show is over" action={<Button href={ROUTES.shows}>Find the next one</Button>}>A group is for one show, and ends with it. Nothing of it is left.</EmptyState>;
-  } else if (hunt) {
-    body = <Group hunt={hunt} showId={show.id} base={base} link={hunt.code ? `${siteOrigin(await headers()) ?? ""}${here}?with=${hunt.code}` : null} live={phase === "live"} />;
+  } else if (hunt && !asked?.names) {
+    body = <>{asked && <Notice className="mt-4">{HUNT_LINK_OFF}. This is the group you are in.</Notice>}<Group hunt={hunt} showId={show.id} base={base} link={hunt.code ? `${siteOrigin(await headers()) ?? ""}${here}?with=${hunt.code}` : null} live={phase === "live"} /></>;
   } else if (!user) {
     body = (
       <>
@@ -57,12 +59,15 @@ export default async function TogetherPage({ params, searchParams }: Props) {
       </>
     );
   } else {
-    const names = code ? peekHunt(user.id, show.id, code) : null;
+    const names = asked?.names ?? null, me = hunt?.me, leaves = hunt?.others.map((o) => o.name) ?? [];
     body = (
       <>
         {code && !names && <Notice className="mt-4">{HUNT_LINK_OFF}, or start a group yourself.</Notice>}
         <p className="mt-3 text-lg">{names ? <><b className="wrap-anywhere">{andList(names)}</b> {names.length > 1 ? "want" : "wants"} to walk this show with you.</> : "Here with two or three friends? Each table needs only one of you. You split the hall, look for each other’s cards, and tell each other what you found."}</p>
-        <Join showId={show.id} code={names ? code : ""} name={firstName(user.name)} wants={huntWants(user.id, show.id)} sets={huntSets(user.id)} joining={names !== null} />
+        <Join
+          showId={show.id} code={names ? code : ""} name={me?.name ?? firstName(user.name)} joining={names !== null} leaves={leaves} fresh={!me} sets={me?.sets ?? huntSets(user.id)}
+          wants={me?.wants ?? huntWants(user.id, show.id).map((w, i) => ({ ...w, shared: i < MAX_HUNT_WANTS }))}
+        />
       </>
     );
   }
@@ -71,7 +76,7 @@ export default async function TogetherPage({ params, searchParams }: Props) {
       <p className="mb-1"><Link href={base} className={LINK}><span aria-hidden="true" className="mr-1.5">←</span>{show.name}</Link></p>
       <h1 className="type-display text-heading md:text-4xl">Hunt together</h1>
       {body}
-      {hunt && phase === "live" && <AutoRefresh everyMs={60_000} />}
+      {hunt && !asked?.names && phase === "live" && <AutoRefresh everyMs={60_000} />}
     </div>
   );
 }
@@ -114,15 +119,17 @@ function Sets({ sets, fresh }: { sets: HuntSet[]; fresh: boolean }) {
   );
 }
 
-function Join({ showId, code, name, wants, sets, joining }: { showId: number; code: string; name: string; wants: { id: number; query: string }[]; sets: HuntSet[]; joining: boolean }) {
-  const missing = sets.reduce((n, s) => n + s.missing.length, 0), some = wants.length > 0 || missing > 0;
-  const share = [wants.length > 0 && plural(Math.min(wants.length, MAX_HUNT_WANTS), "want"), missing > 0 && plural(missing, "missing card")].filter(Boolean).join(" and ") || "no wants yet";
+/** `leaves`: who is in the group they are in now. `fresh`: they have not chosen yet what to share; whoever comes from another group keeps their ticks. */
+function Join({ showId, code, name, wants, sets, joining, leaves, fresh }: { showId: number; code: string; name: string; wants: { id: number; query: string; shared: boolean }[]; sets: HuntSet[]; joining: boolean; leaves: string[]; fresh: boolean }) {
+  const missing = sets.reduce((n, s) => n + s.missing.filter((m) => fresh || m.shared).length, 0), some = wants.length > 0 || sets.length > 0, shares = wants.filter((w) => w.shared).length;
+  const share = [shares > 0 && plural(shares, "want"), missing > 0 && plural(missing, "missing card")].filter(Boolean).join(" and ") || (some ? "no wants" : "no wants yet");
   return (
     <Panel className="mt-5">
       <ActionForm action={joinAction.bind(null, showId, code)}>
         <p className="mb-4">
           {joining ? "They see" : "Your friends will see"} your name, the {missing > 0 ? "cards" : "wants"} you leave ticked and which stop you are going to next, and nothing else.
         </p>
+        {leaves.length > 0 && <><input type="hidden" name="leave" value="1" /><p className="mb-4 font-bold wrap-anywhere">You leave your group with {andList(leaves)}.</p></>}
         <SubmitButton size="lg" block pendingLabel="One moment…">{joining ? "Yes, hunt together" : "Start a group"}</SubmitButton>
         <details className="mt-2" open={missing > 0}>
           <summary className="flex min-h-11 cursor-pointer items-center py-1 underline underline-offset-4">
@@ -133,8 +140,8 @@ function Join({ showId, code, name, wants, sets, joining }: { showId: number; co
             {some ? (
               <>
                 <p className="font-bold">Untick what you keep to yourself</p>
-                {wants.length > 0 && <Wants wants={wants.map((w, i) => ({ ...w, shared: i < MAX_HUNT_WANTS }))} />}
-                {missing > 0 && <Sets sets={sets} fresh />}
+                {wants.length > 0 && <Wants wants={wants} />}
+                {sets.length > 0 && <Sets sets={sets} fresh={fresh} />}
               </>
             )
               : <p><Link href={ROUTES.wants} className={LINK}>Write a want list</Link> so your friends know what to look for.</p>}

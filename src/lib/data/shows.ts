@@ -1,8 +1,8 @@
 import { getDb, kept, keptWork } from "@/lib/db";
 import type { Show } from "@/lib/types";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
-import { addsToShowName, otherCity, sameShowName } from "@/lib/look-alike";
-import { DEFAULT_TIMEZONE, isValidTimeZone, showPhase, showToday, type Clock } from "@/lib/format";
+import { addsToShowName, oneShowName, otherCity, sameShowName, saysOver } from "@/lib/look-alike";
+import { DEFAULT_TIMEZONE, formatDateRange, isValidTimeZone, showPhase, showToday, type Clock } from "@/lib/format";
 import { daysText } from "@/lib/post/words";
 import { showTodaySql, todayIso } from "./util";
 import { notify } from "./notifications";
@@ -102,34 +102,61 @@ function validTimezone(tz: string | undefined, fallback: string): string {
 
 /** New shows by one person in 24 hours. */
 export const MAX_SHOWS_DAY = 5;
-/** There is a show of somebody else's with this name in the same days, or on any day under this name with more words to it. The form shows a link to it. */
+/** Another show, as the question about its name shows it. */
+export interface Twin { id: number; slug: string; name: string; city: string; region: string; starts_on: string; ends_on: string; /** Of others than its organizer. */ tables: number }
+/** "Is it one of these?" Not a no: the same again with `mine` lists the show. */
 export class SameNameError extends ValidationError {
-  constructor(readonly show: Pick<Show, "slug" | "name" | "city">, far = false) {
-    super(`${far ? `${show.name} is the name of another show on ShowSwap, on other days` : `${show.name} is already listed for these days`}. Is yours a different show? Give it another name${show.city ? ", or fill in its city" : ""}. Is it the same show? Join it on its page, or report that page if somebody listed your show as theirs`);
+  constructor(readonly shows: Twin[]) {
+    super("Another organizer has listed a show with this name");
+    this.name = "SameNameError";
+  }
+}
+/** The one name that is refused: another organizer's show, with tables, and "cancelled" or the like. */
+export class ShowOverError extends ValidationError {
+  constructor(name: string) {
+    super(`People would think you mean ${name}, which is another organizer’s show. Your own show? Write its own name`);
+    this.name = "ShowOverError";
   }
 }
 const inDays = (day: string, n: number) => new Date(Date.parse(day) + n * 86_400_000).toISOString().slice(0, 10);
+type Named = Pick<Show, "id" | "name" | "starts_on" | "ends_on" | "city" | "region">;
+const TWIN = "SELECT s.id, s.slug, s.name, s.city, s.region, s.starts_on, s.ends_on, s.organizer_id, (SELECT COUNT(*) FROM show_vendors sv WHERE sv.show_id = s.id AND sv.removed_at = '' AND sv.user_id <> s.organizer_id) AS tables FROM shows s WHERE s.removed_at = ''";
+/** The one with tables first. */
+const byTables = (a: Twin, b: Twin) => b.tables - a.tables || a.id - b.id;
 /**
- * A name that equals or contains the name of somebody else's show within a week would send people to the wrong page. Whoever of the two was here
- * first with that name can always use it, so nobody can sit on another organizer's next date.
- * On days further apart two shows may have one name, but not one the other's with more words to it ("Motor City Card Show CANCELLED"). `renamed`:
- * the name or the city is new; new dates alone ask nothing about shows far away.
+ * Somebody else's show with this name: nobody is stopped by it, only asked once. Asked about are shows within a week whose name equals or is part of this
+ * one, whether they have tables or not, and on other days only those with tables whose name got more words. Two cities tell them apart. Whoever has
+ * listed a show by this name before is asked nothing, and a show that is changed (`was`) is asked only about what the change brings.
+ * Refused is one thing, also in another city: the name of somebody else's show that has tables, with "cancelled" or the like.
  */
-function assertOwnName(userId: number, next: Pick<Show, "name" | "starts_on" | "ends_on" | "city" | "region">, renamed = true): void {
+function assertOwnName(userId: number, next: Omit<Named, "id">, mine: boolean, was?: Named): void {
   if (Number.isNaN(Date.parse(next.starts_on)) || Number.isNaN(Date.parse(next.ends_on))) return;
   const db = getDb();
-  const near = (db.prepare("SELECT id, slug, name, city, region, organizer_id FROM shows WHERE removed_at = '' AND organizer_id <> ? AND starts_on <= ? AND ends_on >= ? ORDER BY id").all(userId, inDays(next.ends_on, 7), inDays(next.starts_on, -7)) as Show[])
-    .filter((s) => sameShowName(next.name, s.name) && !otherCity(next, s));
-  const far = renamed ? (db.prepare("SELECT id, slug, name, city, region, organizer_id FROM shows WHERE removed_at = '' AND organizer_id <> ? AND ends_on >= ? ORDER BY id").all(userId, inDays(todayIso(), -365)) as Show[])
-    .filter((s) => addsToShowName(next.name, s.name) && !otherCity(next, s) && !near.some((n) => n.id === s.id)) : [];
-  for (const s of [...near, ...far]) {
-    const first = (organizer: number) => (db.prepare("SELECT id, name FROM shows WHERE organizer_id = ? ORDER BY id").all(organizer) as Pick<Show, "id" | "name">[]).find((o) => sameShowName(o.name, s.name))?.id ?? Infinity;
-    if (first(userId) > first(s.organizer_id)) throw new SameNameError(s, !near.includes(s));
+  const others = (db.prepare(`${TWIN} AND s.organizer_id <> ? AND s.ends_on >= ? ORDER BY s.id`).all(userId, [inDays(todayIso(), -365), inDays(next.starts_on, -7)].sort()[0]) as Twin[]).sort(byTables);
+  const own = db.prepare(`${TWIN} AND s.organizer_id = ? ORDER BY s.id`).all(userId) as Twin[];
+  if (next.name !== was?.name) for (const s of others) {
+    if (s.tables && saysOver(next.name, s.name) && !own.some((o) => o.tables && o.id < s.id && sameShowName(o.name, s.name))) throw new ShowOverError(s.name);
   }
+  if (mine) return;
+  const clash = (of: Omit<Named, "id">, s: Twin) => !otherCity(of, s) && (s.starts_on <= inDays(of.ends_on, 7) && s.ends_on >= inDays(of.starts_on, -7) ? sameShowName(of.name, s.name) : s.tables > 0 && addsToShowName(of.name, s.name));
+  const asked = others.filter((s) => clash(next, s) && !(was && clash(was, s)) && !own.some((o) => sameShowName(o.name, s.name) && (o.id !== was?.id || o.id < s.id)));
+  if (asked.length) throw new SameNameError(asked.slice(0, 3));
 }
 
-/** Any signed-in user can opt a show in; they become its organizer. Slug is generated from the name and made unique. */
-export function createShow(userId: number, input: ShowInput): Show {
+/** Another organizer's show under the same name, for one line on both: the one with tables first. Shows are few, and their names are kept until one changes. */
+export function sameNamed(show: Named & Pick<Show, "organizer_id">): Named | null {
+  const others = kept<Named & { organizer_id: number }>("SELECT id, name, starts_on, ends_on, city, region, organizer_id FROM shows WHERE removed_at = '' AND ends_on >= ? ORDER BY id", todayIso())
+    .filter((s) => s.organizer_id !== show.organizer_id && oneShowName(s.name, show.name));
+  return others.length < 2 ? others[0] ?? null : (getDb().prepare(`${TWIN} AND s.id IN (SELECT value FROM json_each(?))`).all(JSON.stringify(others.map((s) => s.id))) as Twin[]).sort(byTables)[0];
+}
+/** What the line says. It accuses nobody. */
+export function listedApart(other: Pick<Named, "name" | "starts_on" | "ends_on" | "city">, show: Pick<Named, "starts_on" | "ends_on">): string {
+  const same = other.starts_on === show.starts_on && other.ends_on === show.ends_on;
+  return `Listed by somebody else than the ${same ? "other " : ""}${other.name.replace(/^the /i, "")} of ${formatDateRange(other.starts_on, other.ends_on)}${same && other.city ? ` in ${other.city}` : ""}.`;
+}
+
+/** Any signed-in user can opt a show in; they become its organizer. Slug is generated from the name and made unique. `mine`: they were asked about other shows with this name, and it is none of them. */
+export function createShow(userId: number, input: ShowInput, mine = false): Show {
   assertActive(userId);
   const name = (input.name ?? "").trim();
   if (!name) throw new ValidationError("Show name is required");
@@ -137,7 +164,7 @@ export function createShow(userId: number, input: ShowInput): Show {
   const ends_on = (input.ends_on ?? "").trim() || starts_on;
   validDates(starts_on, ends_on);
   const timezone = validTimezone(input.timezone, DEFAULT_TIMEZONE);
-  assertOwnName(userId, { name, starts_on, ends_on, city: (input.city ?? "").trim(), region: (input.region ?? "").trim() });
+  assertOwnName(userId, { name, starts_on, ends_on, city: (input.city ?? "").trim(), region: (input.region ?? "").trim() }, mine);
   const { n } = getDb().prepare("SELECT COUNT(*) AS n FROM shows WHERE organizer_id = ? AND created_at > strftime('%Y-%m-%dT%H:%M:%fZ','now','-1 day')").get(userId) as { n: number };
   if (n >= MAX_SHOWS_DAY) throw new ValidationError(`You listed ${MAX_SHOWS_DAY} shows in a day, which is the most. List the next one tomorrow`);
   const info = getDb()
@@ -172,8 +199,8 @@ function tellNewDates(show: Show, next: Pick<Show, "name" | "starts_on" | "ends_
   }
 }
 
-/** Organizer only. The slug never changes. */
-export function updateShow(userId: number, showId: number, patch: Partial<ShowInput>): Show {
+/** Organizer only. The slug never changes. `mine`: as in createShow. */
+export function updateShow(userId: number, showId: number, patch: Partial<ShowInput>, mine = false): Show {
   assertActive(userId);
   const show = getShow(showId);
   if (!show) throw new NotFoundError("Show not found");
@@ -196,7 +223,7 @@ export function updateShow(userId: number, showId: number, patch: Partial<ShowIn
   };
   if (!next.name) throw new ValidationError("Show name is required");
   validDates(next.starts_on, next.ends_on);
-  if ((["name", "starts_on", "ends_on", "city", "region"] as const).some((k) => next[k] !== show[k])) assertOwnName(userId, next, (["name", "city", "region"] as const).some((k) => next[k] !== show[k]));
+  if ((["name", "starts_on", "ends_on", "city", "region"] as const).some((k) => next[k] !== show[k])) assertOwnName(userId, next, mine, show);
   getDb()
     .prepare(
       `UPDATE shows SET name = ?, venue = ?, city = ?, region = ?, starts_on = ?, ends_on = ?, description = ?, timezone = ?, table_count = ?, address = ?, entry = ?, entry_child = ?, help_desk = ? WHERE id = ?`,

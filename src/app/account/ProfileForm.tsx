@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { Input, Notice, SubmitButton, Textarea } from "@/components/ui";
+import { Button, Input, Notice, SubmitButton, Textarea } from "@/components/ui";
 import { updateProfileAction, type ProfileState } from "./actions";
 
 export function ProfileForm({ name, bio }: { name: string; bio: string }) {
@@ -10,6 +10,7 @@ export function ProfileForm({ name, bio }: { name: string; bio: string }) {
   return (
     <form action={action} className="space-y-5">
       {state.message && <Notice tone={state.ok ? "success" : "error"}>{state.message}</Notice>}
+      {state.organizer && <Button href={`/inbox/new?organizer=${state.organizer}`} variant="secondary">Write to the organizer</Button>}
       <Input
         label="Name"
         name="name"

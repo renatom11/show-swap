@@ -4,16 +4,16 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { tapId } from "@/lib/tap";
-import { MAX_ADDRESS, MAX_ENTRY, MAX_HELP_DESK, MAX_TABLES_IN_HALL, NotAllowedError, NotFoundError, SameNameError, ValidationError, callOffShow, createShow, deleteShow, getShow, movedEnd, once, putShowOn, repeatShow, setShowHours, updateShow, type ShowInput } from "@/lib/data";
-import { isValidTimeZone } from "@/lib/format";
+import { MAX_ADDRESS, MAX_ENTRY, MAX_HELP_DESK, MAX_TABLES_IN_HALL, NotAllowedError, NotFoundError, SameNameError, ValidationError, callOffShow, createShow, deleteShow, getShow, movedEnd, once, putShowOn, repeatShow, setShowHours, updateShow, usualPicture, type ShowInput, type Twin } from "@/lib/data";
+import { formatDateRange, isValidTimeZone } from "@/lib/format";
 import { readHoursField, type DayHours } from "@/lib/hours";
 import type { Show } from "@/lib/types";
 import type { FormState as Said } from "../cards/_lib/options";
 import { text, type FormState } from "../_lib/form";
 
 export type ShowField = "name" | "starts_on" | "ends_on" | "timezone" | "venue" | "city" | "region" | "description" | "tables" | "hours" | "address" | "entry" | "entry_child" | "help_desk";
-/** `like`: a show of somebody else's with this name in these days. */
-export type ShowFormState = FormState<ShowField> & { like?: { slug: string; name: string } };
+/** `asked`: shows of others with this name. op=mine sends the form again, and it is none of them. */
+export type ShowFormState = FormState<ShowField> & { asked?: Twin[] };
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -73,19 +73,20 @@ export async function createShowAction(_prev: ShowFormState, form: FormData): Pr
   let show: Show;
   try {
     show = getShow(once(user.id, await tapId(), () => {
-      const made = createShow(user.id, input);
+      const made = createShow(user.id, input, isMine(form));
       if (hours) setShowHours(user.id, made.id, hours);
       return made.id;
     }))!;
   } catch (e) {
-    if (e instanceof ValidationError) return { values, message: e.message, like: likeOf(e) };
+    if (e instanceof SameNameError) return { values, asked: e.shows };
+    if (e instanceof ValidationError) return { values, message: e.message };
     throw e;
   }
   revalidatePath("/shows");
   redirect(`/shows/${show.slug}`);
 }
-/** The show that has the name already, for a link to it. */
-const likeOf = (e: unknown) => (e instanceof SameNameError ? e.show : undefined);
+/** "No, list mine." */
+const isMine = (form: FormData) => form.get("op") === "mine";
 
 /** "Same show, next date." */
 export async function repeatShowAction(showId: number, _prev: Said, form: FormData): Promise<Said> {
@@ -96,8 +97,9 @@ export async function repeatShowAction(showId: number, _prev: Said, form: FormDa
   try {
     if (!isRealDate(starts_on)) throw new ValidationError("Pick the date");
     if (name.length > 120) throw new ValidationError("Keep the name under 120 characters");
-    show = getShow(once(user.id, await tapId(), () => repeatShow(user.id, showId, starts_on, name).id))!;
+    show = getShow(once(user.id, await tapId(), () => repeatShow(user.id, showId, starts_on, name, undefined, isMine(form)).id))!;
   } catch (e) {
+    if (e instanceof SameNameError) return { error: "Is it one of these?", values: { starts_on, name }, way: { op: "mine", label: "No, list mine", note: `${e.shows.map((s) => `${s.name}, ${formatDateRange(s.starts_on, s.ends_on)}`).join("; ")}. Listed by somebody else.` } };
     if (e instanceof ValidationError || e instanceof NotAllowedError || e instanceof NotFoundError) return { error: e.message, values: { starts_on, name } };
     throw e;
   }
@@ -118,10 +120,11 @@ export async function updateShowAction(showId: number, _prev: ShowFormState, for
   const { values, errors, input, hours } = read(form);
   if (Object.keys(errors ?? {}).length) return { values, errors };
   try {
-    updateShow(user.id, showId, input);
+    updateShow(user.id, showId, input, isMine(form));
     if (hours) setShowHours(user.id, showId, hours);
   } catch (e) {
-    if (e instanceof ValidationError || e instanceof NotAllowedError || e instanceof NotFoundError) return { values, message: e.message, like: likeOf(e) };
+    if (e instanceof SameNameError) return { values, asked: e.shows };
+    if (e instanceof ValidationError || e instanceof NotAllowedError || e instanceof NotFoundError) return { values, message: e.message };
     throw e;
   }
   revalidatePath("/shows");
@@ -129,14 +132,15 @@ export async function updateShowAction(showId: number, _prev: ShowFormState, for
   redirect(`/shows/${existing.slug}`);
 }
 
-/** Its organizer takes the show back: deleted while nobody else has a table there, else called off, and on again. */
-export async function endShowAction(showId: number, what: "delete" | "off" | "on", _prev: Said, _form: FormData): Promise<Said> {
+/** Its organizer takes the show back: deleted while nobody else has a table there, else called off, and on again. "usual": the picture need not say so any more. */
+export async function endShowAction(showId: number, what: "delete" | "off" | "on" | "usual", _prev: Said, _form: FormData): Promise<Said> {
   void _form;
   const user = await getCurrentUser();
   if (!user) redirect("/signin?next=/my-shows");
   try {
     if (what === "delete") deleteShow(user.id, Number(showId) || 0);
     else if (what === "off") callOffShow(user.id, Number(showId) || 0);
+    else if (what === "usual") usualPicture(user.id, Number(showId) || 0);
     else putShowOn(user.id, Number(showId) || 0);
   } catch (e) {
     if (e instanceof ValidationError || e instanceof NotAllowedError || e instanceof NotFoundError) return { error: e.message };
@@ -144,5 +148,6 @@ export async function endShowAction(showId: number, what: "delete" | "off" | "on
   }
   revalidatePath("/", "layout");
   if (what === "delete") redirect("/shows?deleted=1");
+  if (what === "usual") return {};
   return { message: what === "off" ? "Called off. Everybody with a table there has been told, and so has everybody who said they are going." : "It is on again, and everybody has been told." };
 }

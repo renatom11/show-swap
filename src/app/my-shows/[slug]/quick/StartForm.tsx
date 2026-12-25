@@ -43,6 +43,7 @@ export function StartForm({ slug, signedIn, minPassword, labels }: { slug: strin
           <p className="mt-1 flex flex-wrap items-center gap-x-4">
             <button type="button" className={LINK} disabled={pending} onClick={() => { const next = { ...v, booth: "" }; setV(next); void go(next); }}>Go on without a number</button>
             {told.taken && <Link href={told.taken} className={LINK}>See their table</Link>}
+            {told.organizer && <Link href={`/inbox/new?organizer=${told.organizer}`} className={LINK}>Write to the organizer</Link>}
           </p>
         )}
       </div>
@@ -50,6 +51,7 @@ export function StartForm({ slug, signedIn, minPassword, labels }: { slug: strin
         <div>
           <Input label="Your name or your shop’s" {...field("name")} autoComplete="organization" required maxLength={80} hint={signedIn ? "This becomes your name on ShowSwap. You can change it under Account." : undefined} />
           {told.field === "name" && told.taken && <Link href={told.taken} className={LINK}>See their table</Link>}
+          {told.field === "name" && told.organizer && <Link href={`/inbox/new?organizer=${told.organizer}`} className={LINK}>Write to the organizer</Link>}
         </div>
       )}
       {!signedIn && (
