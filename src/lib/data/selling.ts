@@ -15,7 +15,8 @@ import { doorsNow } from "./hours";
 import { leavingCollection } from "./leaving";
 import { settleLoopsOf } from "./loop-settle";
 import { getShowMap } from "./maps";
-import { marketValues, type MarketValue } from "./market";
+import type { MarketValue } from "./market";
+import { ownValues } from "./own-values";
 import { notify } from "./notifications";
 import { assertActive, assertReach, closedTo } from "./standing";
 import { unavailableCollectionCards } from "./trades";
@@ -28,9 +29,13 @@ import { labels } from "@/lib/best/round";
 import { getDb, kept, keptWork } from "@/lib/db";
 import { showPhase, showToday, type Clock } from "@/lib/format";
 import { clockText, planRoute } from "@/lib/route";
-import { KINDS, WHEN_WORDS, buyingWords, kindLabel, kindsOf, saysMoney, thingOfCard, thingOfLine, type Thing } from "@/lib/sell/kinds";
+import { KINDS, WHEN_WORDS, buyingWords, kindFits, kindLabel, kindsOf, saysMoney, thingOfCard, thingOfLine, type KindOf, type Thing } from "@/lib/sell/kinds";
+import { leavesOut, limitsOf } from "@/lib/sell/limits";
 import { MAX_STOPS, chooseTables, dealsLine, fitOf, type Dealer } from "@/lib/sell/match";
 import { cleanOps, type AskState, type SellCard, type SellPlan, type SellTable, type Sold } from "@/lib/sell/plan";
+import { isUnclear, readTyped } from "@/lib/sell/typed";
+import { openCases } from "./sheets";
+import { shownWith } from "./shown";
 import { getShow } from "./shows";
 import type { Card, Show, Want } from "@/lib/types";
 
@@ -43,7 +48,7 @@ interface Line { k: number; text: string; kind: string }
 /** Enough to put a card back the way it was. */
 interface Gone { id: number; n: number; name: string; /** Every column, when the card is gone. Left out when some copies stayed, or its history did. */ row?: Record<string, string | number | null>; lists?: number[]; prices?: Record<string, string | number | null>[]; checks?: Record<string, string | number | null>[] }
 interface Sale { at: number; cards: Gone[]; lines: Line[] }
-interface SellList { cards: number[]; lines: Line[]; been: number[]; sales: Sale[]; /** The number the next line gets. */ next: number }
+interface SellList { cards: number[]; lines: Line[]; been: number[]; sales: Sale[]; /** The number the next line gets. */ next: number; /** What they said a card is, when nothing on it did: key -> kind. */ said?: Record<string, string> }
 const EMPTY = (): SellList => ({ cards: [], lines: [], been: [], sales: [], next: 1 });
 
 function read(userId: number, showId: number): SellList {
@@ -55,13 +60,30 @@ function cardsOf(userId: number, ids: readonly number[]): Card[] {
   const rows = new Map(chunks(ids).flatMap((part) => getDb().prepare(`${mineSql}(${placeholders(part.length)})`).all(userId, ...part) as Card[]).map((c) => [c.id, c]));
   return ids.flatMap((id) => rows.get(id) ?? []);
 }
+/** What cards at the show with these words are, when they are all of one kind: the show's own search knows a card by it too. */
+const hallOf = (showId: number) => (words: string): KindOf | null => {
+  const ids = new Set(words.length > 2 ? shownWith([words]) : []);
+  if (!ids.size) return null;
+  const hits = openCases(showId).flatMap((c) => c.cards.filter((l) => ids.has(l.card_id))).map((l) => kindsOf({ ...l, year: null }));
+  const [k] = hits, same = (of: "era" | "set") => hits.every((h) => h[of] === k[of]);
+  return k?.kinds.length && k.kinds[0] !== "pokemon" && hits.every((h) => h.kinds[0] === k.kinds[0]) ? { ...k, year: null, ...(!same("set") && { set: "", setName: "" }), ...(!same("era") && { era: "" }) } : null;
+};
+const YEAR = /\b(1[89]\d\d|20[0-4]\d)\b/;
+/** Everything on the list as the matching reads it. A card that is only a name is read like a search. */
+function thingsOn(l: SellList, showId: number, cards: readonly Card[], cents: (id: number) => number | null = () => null): Thing[] {
+  const hall = hallOf(showId);
+  return [
+    ...cards.map((c) => readTyped(thingOfCard({ ...c, year: c.year ?? (Number(YEAR.exec(`${c.set_name} ${c.name}`)?.[0] ?? 0) || null) }, cents(c.id)), `${c.name} ${c.set_name} ${c.variant} ${c.card_number}`, hall)),
+    ...l.lines.map((x) => readTyped(thingOfLine(`l${x.k}`, x.text, x.kind), x.text, hall)),
+  ].map((t) => (l.said?.[t.key] && isUnclear(t) ? { ...t, kinds: [l.said[t.key]] } : t));
+}
 function save(userId: number, show: Show, l: SellList): void {
   const db = getDb();
   if (!l.cards.length && !l.lines.length && !l.sales.length) {
     db.prepare("DELETE FROM selling_lists WHERE user_id = ? AND show_id = ?").run(userId, show.id);
     return;
   }
-  const kinds = new Set([...cardsOf(userId, l.cards).map((c) => thingOfCard(c, null)), ...l.lines.map((x) => thingOfLine(`l${x.k}`, x.text, x.kind))].flatMap((t) => t.kinds));
+  const kinds = new Set(thingsOn(l, show.id, cardsOf(userId, l.cards)).flatMap((t) => t.kinds));
   db.prepare("INSERT INTO selling_lists (user_id, show_id, list, kinds, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (user_id, show_id) DO UPDATE SET list = excluded.list, kinds = excluded.kinds, updated_at = excluded.updated_at")
     .run(userId, show.id, JSON.stringify(l), kinds.size ? `|${[...kinds].sort().join("|")}|` : "", nowIso());
 }
@@ -137,13 +159,23 @@ export function addSellLine(userId: number, showId: number, text: string, kind =
   if (clean.length > MAX_SELL_LINE) throw new ValidationError(`Keep it under ${MAX_SELL_LINE} letters`);
   if (saysMoney(clean)) throw new ValidationError("Leave out the price. You agree that at the table.");
   const known = KINDS.some(([k]) => k === kind) ? kind : "";
-  if (!thingOfLine("l1", clean, known).kinds.length) throw new ValidationError("ShowSwap cannot tell what kind of cards those are. Choose it below the line.");
+  if (!readTyped(thingOfLine("l1", clean, known), clean, hallOf(show.id)).kinds.length) throw new ValidationError("ShowSwap cannot tell what kind of cards those are. Choose it below the line.");
   sweepSelling(at);
   tx(() => {
     const l = read(userId, showId);
     if (l.lines.some((x) => x.text.toLowerCase() === clean.toLowerCase())) return;
     if (l.lines.length >= MAX_SELL_LINES) throw new ValidationError(`${MAX_SELL_LINES} lines are the most. Take one off first.`);
     save(userId, show, { ...l, lines: [...l.lines, { k: l.next, text: clean, kind: known }], next: l.next + 1 });
+  });
+}
+/** "What kind of card is this?", answered. Kept with the list, and gone with it. */
+export function sayWhatItIs(userId: number, showId: number, answers: readonly (readonly [key: string, kind: string])[], at: Clock = new Date()): void {
+  const show = openShow(showId, at);
+  tx(() => {
+    const l = read(userId, showId), on = new Set([...l.cards.map((id) => `c${id}`), ...l.lines.map((x) => `l${x.k}`)]);
+    const good = answers.filter(([key, kind]) => on.has(key) && KINDS.some(([k]) => k === kind));
+    if (!good.length) throw new ValidationError("Choose what at least one of them is");
+    save(userId, show, { ...l, said: { ...Object.fromEntries(Object.entries(l.said ?? {}).filter(([k]) => on.has(k))), ...Object.fromEntries(good) } });
   });
 }
 /** Off the list, and still in the collection. No keys: everything. */
@@ -254,11 +286,11 @@ export function sellPlan(userId: number, showId: number, at: Clock = new Date())
   if (!show) return null;
   const phase = showPhase(show, at), live = phase === "live", l = phase === "past" ? EMPTY() : read(userId, showId);
   const sold: Sold[] = l.sales.map((s) => ({ at: s.at, names: [...s.cards.map((c) => c.name), ...s.lines.map((x) => x.text)], count: s.cards.reduce((n, c) => n + c.n, 0) + s.lines.length })).reverse();
-  const base: SellPlan = { v: 1, showId, slug: show.slug, showName: show.name, phase, cards: {}, tables: [], done: [], loose: [], bag: [], sold, map: null, start: null, crowd: [] };
+  const base: SellPlan = { v: 1, showId, slug: show.slug, showName: show.name, phase, cards: {}, tables: [], done: [], loose: [], bag: [], asks: [], sold, map: null, start: null, crowd: [] };
   if (!l.cards.length && !l.lines.length) return base;
 
-  const cards = cardsOf(userId, l.cards), values = marketValues(cards.map((c) => c.id));
-  const things = [...cards.map((c) => thingOfCard(c, values[c.id]?.cents ?? null)), ...l.lines.map((x) => thingOfLine(`l${x.k}`, x.text, x.kind))];
+  const cards = cardsOf(userId, l.cards), values = ownValues(cards.map((c) => c.id));
+  const things = thingsOn(l, showId, cards, (id) => values[id]?.cents ?? null), unsure = things.filter(isUnclear).map((t) => ({ key: t.key, years: t.kinds.length > 0 }));
   const by = new Map(things.map((t) => [t.key, t]));
   const dealers = dealersAt(userId, show, cards, at), dealer = new Map(dealers.map((d) => [d.id, d])), been = new Set(l.been);
   const choice = chooseTables(things, dealers.filter((d) => !been.has(d.id)), Math.max(3, MAX_STOPS - been.size));
@@ -288,7 +320,9 @@ export function sellPlan(userId: number, showId: number, at: Clock = new Date())
       away: gone ? { about: gone.about, until: gone.until } : null, steps: leg?.steps ?? [], path: leg?.path ?? [], onMap: Boolean(leg),
     };
   });
-  const kinds = (t: Thing) => t.kinds.map(kindLabel)[0];
+  const kinds = (t: Thing) => t.kinds.map(kindLabel)[0], asked = new Set(unsure.map((a) => a.key));
+  /** Somebody buys the kind, and their own words leave this one out. */
+  const notThis = (t: Thing) => dealers.some((d) => d.says && kindFits(d.says.kinds, t) && leavesOut(limitsOf(d.says.line), t));
   return {
     ...base, map, start: route?.start ?? null, crowd,
     cards: Object.fromEntries([
@@ -297,9 +331,10 @@ export function sellPlan(userId: number, showId: number, at: Clock = new Date())
     ]),
     tables, done: l.been.flatMap((id) => { const d = dealer.get(id); return d ? [{ id, vendor: d.name, booth: d.booth }] : []; }),
     loose: choice.loose.map((x) => { const d = dealer.get(x.id)!; return { key: x.key, vendor: d.name, booth: d.booth }; }),
-    bag: choice.none.map(({ key, full }) => {
+    asks: unsure,
+    bag: choice.none.filter((x) => !asked.has(x.key)).map(({ key, full }) => {
       const t = by.get(key)!, shut = full === null ? null : dealer.get(full)!, seen = [...been].map((id) => dealer.get(id)).find((d) => d && fitOf(d, t));
-      return { key, why: seen ? `You have shown it to everybody here who might want it` : shut ? `${shut.name} would, but is not buying today` : !t.kinds.length ? "My cards does not say what kind of card this is" : t.sealed ? `Nobody here says they buy sealed ${kinds(t)}` : t.bulk ? `Nobody here buys bulk ${kinds(t)}` : `Nobody here seems to buy ${kinds(t)}` };
+      return { key, why: seen ? `You have shown it to everybody here who might want it` : shut ? `${shut.name} would, but is not buying today` : t.sealed ? `Nobody here says they buy sealed ${kinds(t)}` : t.bulk ? `Nobody here buys bulk ${kinds(t)}` : notThis(t) ? `No table here asks for this. The ones that buy ${kinds(t)} say they want other cards` : `Nobody here seems to buy ${kinds(t)}` };
     }),
   };
 }
@@ -425,7 +460,7 @@ export function askedAhead(vendorUserId: number, show: Show, at: Clock = new Dat
   const closed = closedTo(vendorUserId);
   return rows.filter((r) => !closed.has(r.user_id)).flatMap((r) => {
     const l = read(r.user_id, show.id), keys = JSON.parse(r.things) as string[];
-    const cards = cardsOf(r.user_id, l.cards.filter((id) => keys.includes(`c${id}`))), values = marketValues(cards.map((c) => c.id));
+    const cards = cardsOf(r.user_id, l.cards.filter((id) => keys.includes(`c${id}`))), values = ownValues(cards.map((c) => c.id));
     const shown = [
       ...cards.map((c): SellCard => ({ key: `c${c.id}`, name: c.name, count: 1, value: values[c.id] ?? null, face: { name: c.name, category: c.category, set_name: c.set_name, card_number: c.card_number, year: c.year, variant: c.variant, condition: c.condition, grader: c.grader, grade: c.grade, image_url: c.image_url } })),
       ...l.lines.filter((x) => keys.includes(`l${x.k}`)).map((x): SellCard => ({ key: `l${x.k}`, name: x.text, count: 1, value: null, face: null })),

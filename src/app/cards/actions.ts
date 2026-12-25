@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import {
   INTENTS, LOCATIONS, ValidationError, addCardsToList, bulkDeleteCards, bulkSetIntent, createCard,
-  cardIdsInCase, createList, deleteCard, getShow, listMyCards, noticesForCards, updateCard, type CardInput,
+  cardIdsInCase, createList, deleteCard, getShow, listMyCards, noticesForCards, updateCard, whyNothingChecked, type CardInput,
 } from "@/lib/data";
 import type { Card } from "@/lib/types";
 import { refreshPrices } from "@/lib/pricing";
@@ -130,6 +130,7 @@ export async function refreshMarketValues(showId?: number): Promise<ActionResult
     if (!ids.length) return { ok: true, message: "No cards to check yet." };
     // Anything checked within the hour is left alone, so tapping twice does not ask the sources twice.
     const r = await refreshPrices(ids, { maxAgeHours: 1 });
+    if (!r.checked && !r.failed) return { ok: true, message: whyNothingChecked(ids) };
     message = `${plural(r.checked, "card")} checked, ${r.updated.toLocaleString("en-US")} updated`;
     if (r.failed) message += `, ${r.failed.toLocaleString("en-US")} could not be reached`;
   } catch (e) {

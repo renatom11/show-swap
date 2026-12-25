@@ -97,6 +97,8 @@ export interface FindInput {
   pool: readonly LoopCard[];
   /** Active wants of everybody taking part, the viewer included. */
   wants: readonly Want[];
+  /** Cards of the pool that the viewer is missing from a set they build. Those count like a want. */
+  holes?: readonly LoopCard[];
   /** People with a booth. A loop needs one: that is where it meets. */
   vendors: ReadonlySet<number>;
   /** passKey() of every swap somebody said no to. */
@@ -110,12 +112,11 @@ export interface FindInput {
 
 /** The best loops through the viewer, best first. */
 export function findLoops(input: FindInput): FoundLoop[] {
-  const { viewer, gives, pool, wants, vendors, passes, hidden, limit = 6 } = input;
+  const { viewer, gives, pool, wants, vendors, passes, hidden, holes = [], limit = 6 } = input;
   if (!gives.length || !pool.length) return [];
   const byUser = new Map<number, Want[]>();
   for (const w of wants) byUser.set(w.user_id, [...(byUser.get(w.user_id) ?? []), w]);
-  const mine = byUser.get(viewer);
-  if (!mine) return [];
+  if (!byUser.has(viewer) && !holes.length) return [];
 
   const inPool = wantMatcher(pool);
   /** Everything this person wants, by who has it. */
@@ -125,6 +126,7 @@ export function findLoops(input: FindInput): FoundLoop[] {
     return out;
   };
   const iWant = wantedBy(viewer);
+  group(holes.filter((c) => c.owner_id !== viewer), iWant);
   if (!iWant.size) return [];
   // Who wants what the viewer has.
   const inGives = wantMatcher(gives);

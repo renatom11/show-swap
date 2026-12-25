@@ -12,6 +12,9 @@ const card = (o: Partial<SayCard> = {}): SayCard => ({ name: "Charizard", grader
 const lines = (c: Coach | null) => c!.lines.map((l) => l.say);
 const everything = (c: Coach | null) => [...c!.first, ...c!.lines.flatMap((l) => [l.when, l.say, l.note ?? ""]), ...c!.words.map((w) => WORDS[w].join(" "))].join("\n");
 
+/** Somebody with a present to buy says what they can spend. It is the only money in any sentence, and no card's price. */
+const PRESENT = "It’s a present, and I have $40. ";
+
 /** Every kind of card at every kind of table. */
 const every: SayCard[] = [];
 for (const location of ["on_floor", "behind_case", "off_site"] as const)
@@ -33,14 +36,14 @@ describe("what to say about a card", () => {
   it("makes sense in every situation", () => {
     expect(every.length).toBeGreaterThan(2000);
     for (const live of [true, false]) for (const c of every) {
-      const got = coach(c, live), text = everything(got), at = JSON.stringify([c, live]);
+      const got = coach(c, live), text = everything(got).replace(PRESENT, ""), at = JSON.stringify([c, live]);
       expect(text, at).not.toMatch(/undefined|null|NaN|\[object|\{|\}| {2}|\?\?\?|\bthe the\b|\ba the\b|\bthe a\b| ,| \./i);
       expect(text, at).not.toMatch(PRICEY);
       expect(text.replace(/One Ring|Mantle/g, ""), at).not.toMatch(GENDER);
       // Figures belong to the card or to the clock.
       expect(text.replace(/PSA 9|10:30/g, ""), at).not.toMatch(/\d/);
       expect(got!.lines[got!.lines.length - 1].when, at).toBe("To leave");
-      expect(got!.lines.length, at).toBeLessThanOrEqual(8);
+      expect(got!.lines.length, at).toBeLessThanOrEqual(10);
       expect(new Set(lines(got)).size, at).toBe(got!.lines.length);
       for (const l of got!.lines) { expect(l.say, at).toMatch(/^[A-Z].*[.!?]$/); expect(l.say.length, at).toBeLessThanOrEqual(130); }
       expect(got!.lines.find((l) => l.when === "Say hello")!.say, at).toMatch(/^Hi!/);
@@ -79,6 +82,15 @@ describe("what to say about a card", () => {
     expect(c.lines[0]).toMatchObject({ say: "Hi! Could I take a look at a card I saw on ShowSwap, please?", note: expect.stringMatching(/^Show them the card on this page\./) });
     expect([spoken("Pikachu (Promo) #58"), spoken("Blaine’s Charizard"), spoken("x".repeat(40)), spoken("#12"), spoken("Captain Hook, Thinking a Happy Thought"), spoken("Hunger of the Ancient One - Exquisite Blood")]).toEqual(["Pikachu", "Blaine’s Charizard", "", "", "Captain Hook", "Hunger of the Ancient One"]);
   });
+  it("has the two things somebody new wants to ask: is it real, and what for a present", () => {
+    const real = "Is this a real one? How can I tell?";
+    expect(lines(coach(null))).toEqual(expect.arrayContaining([real, `${PRESENT}What would you pick?`]));
+    expect(lines(coach(card()))).toEqual(expect.arrayContaining([real, `${PRESENT}Is there something like it for that?`]));
+    expect(lines(coach(card({ name: "Topps commons" })))).toContain("Are these real? How can I tell?");
+    // One that is not for cash is still asked about, and no present is bought with it.
+    expect(lines(coach(card({ intent: "for_trade" }))).join()).toMatch(/real one/);
+    for (const o of [{ intent: "for_trade" }, { intent: "pc" }, { location: "off_site" }, { status: "reserved" }] as const) expect(lines(coach(card(o))).join()).not.toMatch(/present/);
+  });
   it("does not stumble over odd names", () => {
     const hello = (name: string, o: Partial<SayCard> = {}) => lines(coach(card({ name, ...o })))[0], back = { location: "behind_case" } as const;
     expect(["[Japanese] Pikachu", "Pikachu（日本語）", "ピカチュウ Pikachu", "Pikachu 025/165", "Charizard ★", "Umbreon ☆ Gold", "ピカチュウ", "Лугия", "Lugia $40", "Lugia 40 bucks", "💎🔥"].map(spoken))
@@ -101,7 +113,7 @@ describe("what to say about a card", () => {
   });
   it("has nothing for a card that is gone, and something for any table", () => {
     expect([coach(card({ status: "sold" })), coach(card({ status: "traded" }))]).toEqual([null, null]);
-    for (const live of [true, false]) { const t = everything(coach(null, live)); expect(t).not.toMatch(PRICEY); expect(t).toContain(LEAVE); expect(t).toContain("Do you buy or trade?"); }
+    for (const live of [true, false]) { const t = everything(coach(null, live)).replace(PRESENT, ""); expect(t).not.toMatch(PRICEY); expect(t).toContain(LEAVE); expect(t).toContain("Do you buy or trade?"); }
     expect(MANNERS).not.toMatch(PRICEY);
   });
   it("explains only words with one line each, and only where they belong", () => {
@@ -160,6 +172,15 @@ describe("the practice round", () => {
     expect(SCENES.length).toBe(8);
     expect(new Set(SCENES.flatMap((s) => ways(s).map((w) => w.end)))).toEqual(new Set(["bought", "traded", "walked", "later"]));
     for (const l of SCENES.flatMap(linesOf)) { expect(l.length, l).toBeLessThanOrEqual(100); expect(l, l).toMatch(/^[A-Z{].*[.!?]$/); }
+  });
+  it("takes nobody for somebody with cards to trade", () => {
+    for (const s of SCENES) expect(s.setup, s.id).not.toMatch(/binder|you brought|your cards?\b/i);
+    const trade = SCENES.find((s) => s.id === "a trade")!, start = trade.talk.start;
+    if (isEnd(start)) throw new Error("over before it began");
+    const [, , to] = start.replies.find(([say]) => say === "No, I didn’t bring any cards.")!;
+    const without = ways(trade, to);
+    expect(new Set(without.map((w) => w.end))).toEqual(new Set(["bought", "walked", "later"]));
+    for (const w of without) expect(w.steps.map((s) => s.say).join(" ")).not.toMatch(/trade|swap/i);
   });
   it("teaches no way to get a price down, no gender, no money but buttons, and explains each word where it comes up", () => {
     const text = [...SCENES.flatMap(linesOf), ...Object.values(ENDINGS).flat()];

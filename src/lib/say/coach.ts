@@ -1,7 +1,7 @@
 // "What do I say?": the sentences for one card at one table, in the order they are needed. Pure, and drawn on the phone alone.
 //
 // RULES, read by say.test.ts:
-// - No number, no share of one, and nothing about what a card should cost: ShowSwap tells nobody what to pay or how to get a vendor down.
+// - No number but the made-up amount of somebody with a present to buy, no share of one, and nothing about what a card should cost: ShowSwap tells nobody what to pay or how to get a vendor down.
 // - Nothing about the vendor: not a name, not a guess at what they will say.
 // - Nothing the card's page contradicts. A card for trade only is not asked a price for, one of a collection is not asked for at all, one on
 //   hold is left to whoever has it, and one that goes with others is not asked for alone.
@@ -61,6 +61,9 @@ const leave = (note = "You never have to buy, and you don’t have to say why.")
 const room = (lot: boolean, it = "it"): Line => ({ when: "If it’s more than you’d like", say: `Thanks. That’s more than I planned to spend. Is there any room on ${lot ? "the lot" : it}?`, note: "Asking once is fine. If they say it’s firm, that’s the price." });
 const take = (it: string): Line => ({ when: "If you’re happy with it", say: `I’ll take ${it}, thanks! Do you want cash, or is an app okay?`, note: "Once you’ve both said yes, that’s the price." });
 
+const real = (many = false): Line => ({ when: "If you’re not sure about it", say: many ? "Are these real? How can I tell?" : "Is this a real one? How can I tell?", note: "People ask that all day, and most are glad to show you." });
+const present = (ask: string): Line => ({ when: "If it’s a present", say: `It’s a present, and I have $40. ${ask}`, note: "Say your own amount. They know what is on their table for it." });
+
 /** Null: nothing to say, because the card has changed hands. `live`: the show is on. */
 export function coach(c: SayCard | null, live = true): Coach | null {
   if (!c) return general(live);
@@ -105,7 +108,7 @@ export function coach(c: SayCard | null, live = true): Coach | null {
   if (away) return done([hello, { when: "If they say yes", say: "Great! How should we stay in touch?", note: "You can also write to them from this page." }, { when: "To leave", say: "Thanks anyway. Have a good show!" }]);
 
   if (c.intent === "for_trade") return done([
-    hello,
+    hello, real(lot || many),
     { when: "Ask what they’d like", say: `I saw ${lot || many ? "they’re" : "it’s"} up for trade. What are you looking for?`, note: "They want cards for this one, not cash." },
     { when: "Show your cards", say: "I have a few cards with me. Want to take a look?" },
     { when: "If you’re happy with it", say: "That works for me. Let’s trade!", note: "Look both cards over before you shake on it." },
@@ -114,10 +117,11 @@ export function coach(c: SayCard | null, live = true): Coach | null {
   ], ["comps", ...kind]);
 
   return done([
-    hello,
+    hello, real(lot || many),
     { when: "Ask the price", say: lot ? "What are you asking for the whole lot?" : `What are you asking for ${them}?`, note: `${lot ? "These cards go together. " : ""}The price is theirs to name, so leave your phone out of it.` },
     take(them),
     room(lot, them),
+    present(`Is there something like ${them} for that?`),
     ...(lot ? [] : [{ when: "If you’d like two", say: `If I took ${c.other && spoken(c.other) && spoken(c.other) !== plain ? `${the(spoken(c.other))}, too` : `another one with ${them}`}, what would they be together?` }]),
     ...(c.intent === "sale_or_trade" ? [{ when: "If you’d rather trade", say: `I saw you’d trade for ${them}, too. Want to see what I have?` }] : []),
     leave(),
@@ -132,8 +136,10 @@ function general(live: boolean): Coach {
       { when: HELLO, say: "Hi! Is it okay if I look through these?", note: "Ask before you touch, at every table." },
       { when: "If you’re only looking", say: "I’m just looking around, thanks. You have great cards!" },
       { when: "If you like one", say: "Could I see that one, please? What are you asking for it?", note: "The price is theirs to name, so leave your phone out of it. At a table that only trades, ask what they’re looking for." },
+      real(),
       take("it"),
       room(false),
+      present("What would you pick?"),
       { when: "If you brought cards", say: "I have a few cards with me. Do you buy or trade?" },
       leave(),
     ],

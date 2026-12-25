@@ -4,7 +4,7 @@ import type { Intent, Show, User } from "@/lib/types";
 import { freshDb, imported, makeUser } from "./testkit";
 import { findLoops, loopKey, parseLoopKey, scoreLoop, type LoopCard } from "./loop-find";
 import {
-  MAX_ASKED, MAX_OPEN_LOOPS, acceptLoop, acceptTrade, addCardsToCase, bulkSetIntent, cancelReservation, completeReservation, confirmReservation, createShow, createWant, declineReservation,
+  MAX_ASKED, MAX_OPEN_LOOPS, acceptLoop, acceptTrade, addCardsToCase, addMissingList, bulkSetIntent, cancelReservation, completeReservation, confirmReservation, createShow, createWant, declineReservation,
   deleteCard, deleteWant, finishLoop, getCase, getCaseEntry, getLoop, getRegistration, getWalk, joinLoop, leaveLoop, leaveShow, listForRequester, listForVendor, listNotifications, loopBoard, loopOptions,
   loopsWaitingCount, packList, passOnLoop, proposeTrade, registerForShow, removeFromCase, requestReservation, saveImport, saveLoopOffers, setLocation, setLoopsPaused, setStatus, todayIso, updateCard, walkOverview,
   applyPackTicks, type LoopView, type PackDo,
@@ -64,6 +64,23 @@ describe("finding loops", () => {
     const theirs = loopBoard(a.id, show.id).found;
     expect(theirs[0].key).toBe(mine[0].key);
     expect(theirs[0].people.map((p) => p.name)).toEqual(["You", "Paldea Pulls", "Another collector"]);
+  });
+
+  it("counts what is missing from a set of theirs as something they look for", () => {
+    const give = card(fan, "Typhlosion", 100);
+    const [get, other] = saveImport(a.id, "generic", [["Blastoise", "9/165"], ["Alakazam", "65/165"]].map(([name, card_number]) => imported({ name, set_name: "151", card_number, dedupe_key: name, market_cents: 10_000 }))).cardIds;
+    getDb().prepare("UPDATE cards SET intent = 'for_trade' WHERE owner_id = ?").run(a.id);
+    addCardsToCase(a.id, show.id, [get, other]);
+    createWant(a.id, { query: "typhlosion" });
+    saveLoopOffers(fan.id, show.id, [give]);
+    expect(loopBoard(fan.id, show.id)).toMatchObject({ wants: 0, found: [] });
+    addMissingList(fan.id, { name: "151", numbers: "9, 25" });
+    const board = loopBoard(fan.id, show.id);
+    expect(board.wants).toBe(2);
+    expect(board.found.map((l) => l.people.map((p) => p.gives.name))).toEqual([["Typhlosion", "Blastoise"]]);
+    expect(joinLoop(fan.id, show.id, board.found[0].key).id).not.toBeNull();
+    // The vendor hears of the trade, and not of the set.
+    expect(JSON.stringify(loopBoard(a.id, show.id))).not.toMatch(/missing from|Fills|your 151/);
   });
 
   it("sees a straight swap", () => {

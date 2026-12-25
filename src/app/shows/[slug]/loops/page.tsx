@@ -42,7 +42,7 @@ export default async function LoopsPage({ params, searchParams }: Props) {
         <Example />
         <div className="mt-6 flex flex-wrap gap-3">
           <Button href={`${ROUTES.signIn}?next=${encodeURIComponent(`${base}/loops`)}`} size="lg">Sign in to find yours</Button>
-          <Button href={ROUTES.signUp} variant="secondary" size="lg">Create an account</Button>
+          <Button href={`${ROUTES.signUp}?next=${encodeURIComponent(`${base}/loops`)}`} variant="secondary" size="lg">Create an account</Button>
         </div>
       </div>
     );
@@ -102,7 +102,7 @@ function Nothing({ board, base }: { board: LoopBoard; base: string }) {
   if (!board.wants) {
     return (
       <EmptyState className="mt-6" title="What are you looking for?" action={<Button href={ROUTES.wants}>Write a want list</Button>}>
-        A three-way trade ends with a card on your want list, and yours is empty.
+        A three-way trade ends with a card you are looking for, and your want list is empty.
       </EmptyState>
     );
   }
@@ -110,7 +110,7 @@ function Nothing({ board, base }: { board: LoopBoard; base: string }) {
     const { give, get, size } = board.hint;
     return (
       <Panel className="mt-6 border-2! border-line-strong!">
-        <p className="type-title text-xl">Your {give} could get you {get ?? "a card on your want list"}</p>
+        <p className="type-title text-xl">Your {give} could get you {get ?? "a card you are looking for"}</p>
         <p className="mt-1">There is a {size === 2 ? "straight swap" : "three-way trade"} waiting to happen here. It needs you to say that you would trade the {give} at this show.</p>
         <div className="mt-4">{pick}</div>
       </Panel>
@@ -119,13 +119,13 @@ function Nothing({ board, base }: { board: LoopBoard; base: string }) {
   if (!board.cards && !board.vendor) {
     return (
       <EmptyState className="mt-6" title="What would you trade here?" action={pick}>
-        Mark a few cards from your collection. ShowSwap then looks for a way round that ends with a card on your want list.
+        Mark a few cards from your collection. ShowSwap then looks for a way round that ends with a card on your want list, or one missing from your sets.
       </EmptyState>
     );
   }
   return (
     <EmptyState className="mt-6" title="No way round yet" action={<Button href={ROUTES.wants} variant="secondary">Add to my want list</Button>}>
-      Nobody’s cards and want lists line up with yours right now. It is worked out again as cases change, and you get an alert when a good one turns up.
+      Nobody’s cards and lists line up with yours right now. It is worked out again as cases change, and you get an alert when a good one turns up.
     </EmptyState>
   );
 }

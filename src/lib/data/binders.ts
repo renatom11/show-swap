@@ -25,7 +25,8 @@ import type { Card } from "@/lib/types";
 import { NotFoundError, ValidationError } from "./errors";
 import { giveBack, handAcross } from "./handover";
 import { lotTags } from "./lot-guard";
-import { marketValues, type MarketValue } from "./market";
+import type { MarketValue } from "./market";
+import { ownValues } from "./own-values";
 import { builtSetsWith, type SetChase, type SlotCard } from "./sets";
 import { getShow } from "./shows";
 import { anyApart, assertActive } from "./standing";
@@ -240,7 +241,7 @@ function findCards(showId: number, a: number, b: number): Kept[] {
     return new Set(cards.filter((c) => !gone.has(c.id)).map((c) => c.id));
   }).map((k) => ({ ...k, of: owner }));
   const found = [...side(a, b), ...side(b, a)];
-  const values = marketValues(found.map((k) => k.id));
+  const values = ownValues(found.map((k) => k.id));
   const out = found.map((k): Kept => ({ ...k, value: values[k.id] ?? null, in: false }));
   const weigh = (owner: number) => out.filter((k) => k.of === owner).map((k) => ({ id: k.id, cents: k.value?.cents ?? null }));
   const start = new Set(suggestSwap(weigh(a), weigh(b)));

@@ -7,7 +7,7 @@ import { BoothTag } from "@/components/BoothTag";
 import { Button, EmptyState, PageHeader } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import {
-  draftCounter, draftTradeAtTable, draftTradeForCard, draftTradeForThread, getCaseEntry, getMyOpenTradeFor, getRegistration, marketValues, MAX_TRADE_CARDS, MAX_TRADE_NOTE,
+  draftCounter, draftTradeAtTable, draftTradeForCard, draftTradeForThread, getCaseEntry, getMyOpenTradeFor, getRegistration, ownValues, MAX_TRADE_CARDS, MAX_TRADE_NOTE,
   NotFoundError, openToTrade, type TradeDraft, type TradeOption,
 } from "@/lib/data";
 import { showPhase } from "@/lib/format";
@@ -44,7 +44,7 @@ export default async function NewTradePage({ searchParams }: PageProps<"/trades/
   const start = kind === "card" ? getCaseEntry(id) : null;
   const notOpen = start && !openToTrade(start.intent) ? start.name : null;
   const already = kind === "card" ? getMyOpenTradeFor(user.id, id) : null;
-  const values = marketValues([...d.give, ...d.get].map((o) => o.card_id));
+  const values = ownValues([...d.give, ...d.get].map((o) => o.card_id));
   const withValue = (options: TradeOption[]): PickerCard[] => options.map((o) => ({ ...o, value: values[o.card_id] ?? null }));
   refreshPricesLater(d.get.map((o) => o.card_id));
   const atTable = kind !== "table" ? null : d.i_am_vendor ? `/my-shows/${d.show.slug}/table?with=${id}` : `/shows/${d.show.slug}/vendors/${getRegistration(d.vendor_id, d.show.id)?.id}/table?on=1`;

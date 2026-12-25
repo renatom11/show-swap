@@ -10,12 +10,14 @@ import { getDb } from "@/lib/db";
 import { LANDMARK_LABEL, type LandmarkKind } from "@/lib/floormap";
 import { cardTitle, showPhase, showToday, type Clock } from "@/lib/format";
 import { clockText } from "@/lib/route";
+import { shortList } from "@/lib/sets/checklist";
 import type { CaseEntry, Show, Want } from "@/lib/types";
 import { NotFoundError, ValidationError } from "./errors";
-import { arrange, crewOf, groupIdOf, hallOf, isWaiting, sharedHits, shownNews, sweepHunts, takeOutOfHunt, type Arranged, type Crew, type GroupRow, type Hall, type HuntReply, type HuntWhy, type Person, type Says } from "./hunt-share";
+import { arrange, crewOf, groupIdOf, hallOf, isWaiting, sharedHits, sharedSets, shownNews, sweepHunts, takeOutOfHunt, type Arranged, type Crew, type GroupRow, type Hall, type HuntReply, type HuntWhy, type Person, type Says } from "./hunt-share";
 import { getShowMap } from "./maps";
 import { getCaseEntries } from "./market";
 import { requestReservation } from "./reservations";
+import { myBuiltSets, setNames } from "./sets";
 import { getShow } from "./shows";
 import { anyApart, assertActive } from "./standing";
 import { cleanIds, nowIso, tx } from "./util";
@@ -57,6 +59,23 @@ function cleanWants(userId: number, showId: number, ids: readonly number[]): str
   return JSON.stringify(wants);
 }
 
+export interface HuntSet { id: number; name: string; missing: { slot: string; name: string; shared: boolean }[] }
+/** The sets they build with the numbers they still miss, `shared` as given. For their own eyes. */
+export function huntSets(userId: number, shared: Record<string, readonly string[]> = {}): HuntSet[] {
+  const sets = myBuiltSets(userId).filter((s) => s.missing.length), names = sets.length ? setNames(sets) : {};
+  return sets.map((s) => ({ id: s.id, name: s.name, missing: s.missing.map((slot) => ({ slot, name: names[s.id]?.[slot] ?? "", shared: shared[s.id]?.includes(slot) ?? false })) }));
+}
+/** Set -> the numbers they left ticked, or "all" of those they miss. */
+export type SharedNumbers = Record<string, readonly string[] | "all">;
+function cleanSets(userId: number, ticked: SharedNumbers): string {
+  const out: Record<string, string[]> = {};
+  if (Object.keys(ticked).length) for (const s of myBuiltSets(userId)) {
+    const may = ticked[s.id], left = may === "all" ? s.missing : may ? s.missing.filter((slot) => may.includes(slot)) : [];
+    if (left.length) out[s.id] = left;
+  }
+  return JSON.stringify(out);
+}
+
 interface In { show: Show; crew: Crew; me: Person }
 function find(userId: number, showId: number, at: Clock): In | null {
   const show = getShow(showId), id = groupIdOf(userId, showId);
@@ -75,12 +94,12 @@ function resettle(userId: number, showId: number, at: Clock, hall: Hall, why: Hu
   const now = find(userId, showId, at);
   if (now) arrange(now.crew, now.show, at, hall, why);
 }
-const put = (userId: number, showId: number, column: "wants" | "self" | "replies" | "solo" | "name", value: string | number) =>
+const put = (userId: number, showId: number, column: "wants" | "sets" | "self" | "replies" | "solo" | "name", value: string | number) =>
   getDb().prepare(`UPDATE hunt_people SET ${column} = ? WHERE user_id = ? AND show_id = ?`).run(value, userId, showId);
 
 // ---------------------------------------------------------------- coming and going
 
-export interface JoinHunt { name: unknown; /** Ids of the wants they left ticked. */ wants: readonly number[] }
+export interface JoinHunt { name: unknown; /** Ids of the wants they left ticked. */ wants: readonly number[]; /** The missing numbers of their sets they left ticked. */ sets?: SharedNumbers }
 
 /** Tables they were done with before there was a group. */
 function beenTo(userId: number, showId: number): string {
@@ -88,8 +107,8 @@ function beenTo(userId: number, showId: number): string {
   return JSON.stringify(rows.map((r) => r.id));
 }
 function addPerson(userId: number, showId: number, groupId: number, input: JoinHunt): void {
-  getDb().prepare("INSERT INTO hunt_people (user_id, show_id, group_id, name, wants, been, joined_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
-    .run(userId, showId, groupId, cleanName(input.name), cleanWants(userId, showId, input.wants), beenTo(userId, showId), nowIso());
+  getDb().prepare("INSERT INTO hunt_people (user_id, show_id, group_id, name, wants, sets, been, joined_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+    .run(userId, showId, groupId, cleanName(input.name), cleanWants(userId, showId, input.wants), cleanSets(userId, input.sets ?? {}), beenTo(userId, showId), nowIso());
 }
 
 /** A group of one, with a link for the others. Tapped twice it is still one group. */
@@ -154,14 +173,16 @@ export function setHuntLink(userId: number, showId: number, on: boolean, at: Clo
 
 // ---------------------------------------------------------------- what they share, and who goes where
 
-/** The wants the others may see from now on. */
-export function shareHuntWants(userId: number, showId: number, ids: readonly number[], at: Clock = new Date()): void {
+/** The wants the others may see from now on, and the missing numbers. Without `sets` those stay as they are. */
+export function shareHuntWants(userId: number, showId: number, ids: readonly number[], at: Clock = new Date(), sets?: SharedNumbers): void {
   assertActive(userId);
   const hall = hallOf(showId);
   tx(() => {
     const { crew, me } = inGroup(userId, showId, at), next = cleanWants(userId, showId, ids);
-    if (next === JSON.stringify(me.wants)) return;
+    const had = JSON.stringify(me.sets), numbers = sets ? cleanSets(userId, sets) : had;
+    if (next === JSON.stringify(me.wants) && numbers === had) return;
     put(userId, showId, "wants", next);
+    if (numbers !== had) put(userId, showId, "sets", numbers);
     if (crew.people.length > 1) resettle(userId, showId, at, hall, "asked");
   });
 }
@@ -204,7 +225,7 @@ export function answerHunt(userId: number, showId: number, showCardId: number, s
       return;
     }
     const others = crew.people.filter((p) => p.id !== userId);
-    const hits = sharedHits(others, show, hall.find);
+    const hits = sharedHits(others, show, hall);
     if (!others.some((p) => hits.get(p.id)!.has(showCardId))) throw new ValidationError("Your friends are not looking for that card any more");
     if (crew.looks.get(showCardId)?.says === says) return;
     // What was said about a number before is about another card, or about an answer that was taken back.
@@ -222,7 +243,7 @@ export function replyHunt(userId: number, showId: number, showCardId: number, re
   const hall = hallOf(showId);
   tx(() => {
     const { crew, show, me } = inGroup(userId, showId, at), look = crew.looks.get(showCardId);
-    if (!look || look.by_id === userId || !sharedHits([me], show, hall.find).get(userId)!.has(showCardId)) throw new ValidationError("That card is not here any more");
+    if (!look || look.by_id === userId || !sharedHits([me], show, hall).get(userId)!.has(showCardId)) throw new ValidationError("That card is not here any more");
     const had = me.replies[showCardId];
     if (had?.[0] === reply && had[1] === look.says) return;
     if (look.says === "gone" && reply === "hold") throw new ValidationError("Your friend says that this card is gone");
@@ -259,8 +280,9 @@ export interface HuntView {
   /** Only while the link works. */
   code: string | null;
   full: boolean;
-  me: { name: string; solo: boolean; wants: { id: number; query: string; shared: boolean }[] };
-  others: { name: string; next: HuntTable | null; wants: string[] }[];
+  me: { name: string; solo: boolean; wants: { id: number; query: string; shared: boolean }[]; sets: HuntSet[] };
+  /** `sets`: the numbers they miss and share, "4, 17, 23-30". */
+  others: { name: string; next: HuntTable | null; wants: string[]; sets?: { name: string; count: number; numbers: string }[] }[];
   /** What friends found, and nobody has said anything to yet. */
   waiting: HuntFound[];
   /** Tables still to see: all together (their shared wants and mine), mine now, and mine without the group. */
@@ -292,7 +314,7 @@ function newsText(a: Arranged, me: Person, at: Clock): string | null {
 function waitingFor({ crew, show, me }: In, hall = () => hallOf(show.id)): HuntFound[] {
   const looks = [...crew.looks.values()].filter((l) => isWaiting(me, l));
   if (!looks.length) return [];
-  const mine = sharedHits([me], show, hall().find).get(me.id)!, name = new Map(crew.people.map((p) => [p.id, p.name]));
+  const mine = sharedHits([me], show, hall()).get(me.id)!, name = new Map(crew.people.map((p) => [p.id, p.name]));
   const entries = new Map(getCaseEntries(looks.filter((l) => mine.has(l.show_card_id)).map((l) => l.show_card_id)).map((e) => [e.show_card_id, e]));
   return looks.sort((a, b) => (a.at < b.at ? -1 : 1)).flatMap((l): HuntFound[] => {
     const entry = entries.get(l.show_card_id);
@@ -313,8 +335,8 @@ export function getHunt(userId: number, showId: number, at: Clock = new Date()):
   const shared = new Set(me.wants);
   return {
     code: group.open && people.length < MAX_HUNT_PEOPLE ? group.code : null, full: people.length >= MAX_HUNT_PEOPLE,
-    me: { name: me.name, solo: me.solo, wants: huntWants(userId, showId).map((w) => ({ ...w, shared: shared.has(w.id) })) },
-    others: people.filter((p) => p.id !== userId).map((p) => ({ name: p.name, next: p.next === null ? null : tableOf(p.next), wants: queries(p, show) })),
+    me: { name: me.name, solo: me.solo, wants: huntWants(userId, showId).map((w) => ({ ...w, shared: shared.has(w.id) })), sets: huntSets(userId, me.sets) },
+    others: people.filter((p) => p.id !== userId).map((p) => ({ name: p.name, next: p.next === null ? null : tableOf(p.next), wants: queries(p, show), ...(sharedSets(p).length && { sets: sharedSets(p).map((s) => ({ name: s.name, count: s.missing.length, numbers: shortList(s.missing) })) }) })),
     waiting: waitingFor(mine, () => hall),
     count: { all: new Set([...a.need.keys(), ...own]).size, mine: goes.length, alone: own.length },
     elsewhere: elsewhere.map((v) => ({ ...tableOf(v)!, cards: [...hits.values()].filter((h) => h.card.show_vendor_id === v && !crew.looks.has(h.card.id)).map((h) => h.card.name) })),

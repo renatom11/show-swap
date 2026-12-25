@@ -17,24 +17,24 @@ export const KINDS: readonly (readonly [key: string, label: string])[] = [
 const LABEL = new Map<string, string>([...KINDS, ["pokemon", "Pokémon"], ["marvel", "Marvel"], ["star wars", "Star Wars"], ["digimon", "Digimon"]]);
 export const kindLabel = (key: string) => LABEL.get(key) ?? (key ? key[0].toUpperCase() + key.slice(1) : "");
 
-const BIG_ERA: Record<string, string> = { wotc: "old", ex: "mid", dp: "mid", bw: "mid", xy: "mid", sm: "new", swsh: "new", sv: "new", me: "new" };
+export const BIG_ERA: Record<string, string> = { wotc: "old", ex: "mid", dp: "mid", bw: "mid", xy: "mid", sm: "new", swsh: "new", sv: "new", me: "new" };
 const eraName = (key: string) => ERAS.find((e) => e.key === key)?.name ?? "";
 
 export type KindCard = Pick<Card, "name" | "category" | "set_name" | "year"> & Partial<Pick<Card, "card_number" | "variant" | "grader" | "grade" | "condition">>;
-export interface KindOf { kinds: string[]; /** Finer than the kind: "swsh", or "new" for a sport. */ era: string; set: string; setName: string }
+export interface KindOf { kinds: string[]; /** Finer than the kind: "swsh", or "new" for a sport. */ era: string; set: string; setName: string; year: number | null }
 /** Empty `kinds`: the card does not say what it is. */
 export function kindsOf(c: KindCard, japanese = languageOf({ card_number: "", variant: "", grader: "", grade: "", ...c } as PriceableCard) === "japanese"): KindOf {
   const place = placeOfSet(c), setName = c.set_name.trim();
   const game = place.key.startsWith("pokemon:") ? "pokemon" : gameKey(c.category).replace(/^(yugioh|ygo)$/, "yu gi oh").replace(/^mtg$|^magic the gathering$/, "magic").replace(/^disney lorcana$/, "lorcana").replace(/^(nfl)$/, "football").replace(/^(nba|wnba)$/, "basketball").replace(/^mlb$/, "baseball").replace(/^nhl$/, "hockey").replace(/^(formula 1|f1|nascar)$/, "racing").replace(/^(mma)$/, "ufc").replace(/^wwe$/, "wrestling");
   const set = setName ? place.key : "";
-  if (!game) return { kinds: [], era: "", set, setName };
+  if (!game) return { kinds: [], era: "", set, setName, year: place.year };
   if (game === "pokemon") {
-    if (japanese) return { kinds: ["pokemon:jp"], era: place.era, set, setName };
-    return { kinds: [BIG_ERA[place.era] ? `pokemon:${BIG_ERA[place.era]}` : "pokemon"], era: place.era, set, setName };
+    if (japanese) return { kinds: ["pokemon:jp"], era: place.era, set, setName, year: place.year };
+    return { kinds: [BIG_ERA[place.era] ? `pokemon:${BIG_ERA[place.era]}` : "pokemon"], era: place.era, set, setName, year: place.year };
   }
-  if (!isSport(game) || !LABEL.has(game) || game === "non sport" || game === "marvel" || game === "star wars") return { kinds: [game], era: "", set, setName };
+  if (!isSport(game) || !LABEL.has(game) || game === "non sport" || game === "marvel" || game === "star wars") return { kinds: [game], era: "", set, setName, year: place.year };
   const era = eraOf(place.year, true)?.key ?? "";
-  return { kinds: era === "old" ? [game, "sport:old"] : [game], era, set, setName };
+  return { kinds: era === "old" ? [game, "sport:old"] : [game], era, set, setName, year: place.year };
 }
 
 /** A club's name says a town and a sport. Only the ones people at these shows ask for by name. */
@@ -107,7 +107,7 @@ export function thingOfLine(key: string, text: string, kind = ""): Thing {
     }
   } else if (!kinds.length && has(/\bvintage (sports?|topps)\b/)) kinds = ["sport:old"];
   return {
-    key, name: text, words, kinds, era, set, setName, towns: club ? [club[1][0]] : [], slab: has(/\b(slabs?|slabbed|graded|psa|bgs|cgc|sgc)\b/), sealed: has(/\b(sealed|booster|elite trainer|etbs?|unopened)\b/),
+    key, name: text, words, kinds, era, set, setName, year, towns: club ? [club[1][0]] : [], slab: has(/\b(slabs?|slabbed|graded|psa|bgs|cgc|sgc)\b/), sealed: has(/\b(sealed|booster|elite trainer|etbs?|unopened)\b/),
     bulk: has(/\b(bulk|commons|common|uncommons)\b/), cents: null, count: 1,
   };
 }
@@ -173,4 +173,4 @@ export function isNamed(t: Thing, name: string): boolean {
   const said = new Set(t.words.split(" ").map(bare));
   return tokens(n).every((w) => said.has(bare(w)));
 }
-export const kindFits = (kinds: readonly string[], t: Thing) => kinds.some((k) => t.kinds.includes(k) || (k.startsWith("pokemon") && t.kinds.includes("pokemon")));
+export const kindFits = (kinds: readonly string[], t: Thing) => kinds.some((k) => t.kinds.includes(k) || (k.startsWith("pokemon") && k !== "pokemon:jp" && t.kinds.includes("pokemon")));

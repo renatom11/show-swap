@@ -372,6 +372,14 @@ function collect(userId: number, show: Show, day: string, at: Clock, lastCall?: 
       if (have) { have.friends = friends; have.pulls ||= friends.says === null; }
       else if (entry) reasons.push({ ...nothing, reason: "friend", pulls: true, friends, entry });
     }
+    const listed = new Map(reasons.map((r) => [r.entry.show_card_id, r]));
+    for (const e of getCaseEntries([...shared.sets.keys()].filter((id) => !entries.has(id)))) entries.set(e.show_card_id, e);
+    for (const [id, query] of shared.sets) {
+      const entry = entries.get(id), have = listed.get(id);
+      if (!have && entry) reasons.push({ ...nothing, reason: "call", pulls: true, query, tie: "set", entry });
+      // A friend looks for it too. It is on this walk once, as their own.
+      else if (have?.reason === "friend") Object.assign(have, { reason: "call", query, tie: "set" });
+    }
   }
   if (load) {
     const listed = new Map(reasons.map((r) => [r.entry.show_card_id, r]));

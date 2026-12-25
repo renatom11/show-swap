@@ -2,6 +2,8 @@
 // hall. Loops are worked out from want lists and cards on every request (loop-find.ts); one is stored only once somebody
 // says yes to it. What breaks a loop is in loop-settle.ts.
 //
+// What somebody is missing from a set they build counts like a want of theirs when it is their own trades that are looked for.
+//
 // Who sees what. Vendors are named: their case is public. An attendee takes part only with the cards they marked for this
 // show; a card is shown to people only inside a loop with them, its owner stays "another collector" until everybody has
 // said yes. While it is open people see how many have said yes, never who, and a loop somebody turned down reads the same
@@ -9,6 +11,7 @@
 import { getDb, kept } from "@/lib/db";
 import { cardTitle, showPhase, showToday, type Clock, type ShowPhase } from "@/lib/format";
 import { NO_HOURS } from "@/lib/hours";
+import { fitsPrinting } from "@/lib/sets/identify";
 import { clockText } from "@/lib/route";
 import type { Card, Show, Want } from "@/lib/types";
 import { assertOwnsCards } from "./cards";
@@ -19,10 +22,13 @@ import {
   type LegRow, type LoopRow, type LoopStatus,
 } from "./loop-settle";
 import { marketValues, type MarketValue } from "./market";
+import { ownValues } from "./own-values";
 import { noticesForCards, type MissingNotice } from "./missing";
 import { notify, rowKey } from "./notifications";
 import { completeReservation, confirmReservation, getMyOpenReservation, requestReservation } from "./reservations";
 import { hushHold } from "./ring";
+import { myBuiltSets } from "./sets";
+import { listedAt } from "./sheets";
 import { getShow } from "./shows";
 import { holdsToday, unavailableCollectionCards } from "./trades";
 import { cleanIds, goneFromOwnCases, nowIso, placeholders, tx } from "./util";
@@ -83,7 +89,7 @@ function whenText(day: string, minute: number, today: string): string {
 
 // ---- The people and cards at a show ----
 
-interface Pool { cards: LoopCard[]; wants: Want[]; vendors: Set<number>; passes: Set<string>; hidden: Set<string> }
+interface Pool { cards: LoopCard[]; wants: Want[]; vendors: Set<number>; passes: Set<string>; hidden: Set<string>; /** What the viewer is missing from their sets: how many numbers, and the cards here that fill one. */ missing: number; holes: LoopCard[] }
 
 const CARD_COLUMNS = "c.id AS card_id, c.owner_id AS owner_id, c.grader AS grader, c.grade AS grade, t.text AS text";
 
@@ -145,15 +151,32 @@ function loadPool(show: Show, viewer: number, at?: Clock): Pool {
   // Asked once is enough, unless it was only a card that went away and came back.
   const hidden = db.prepare("SELECT key FROM loops WHERE show_id = ? AND (status IN ('open','agreed','done') OR ended IN ('declined','expired','cancelled'))").all(show.id) as { key: string }[];
   return {
-    cards, wants, vendors,
+    cards, wants, vendors, ...holesIn(cards, show.id, viewer),
     passes: new Set(passes.map((p) => passKey(p.user_id, p.give_card_id, p.get_card_id))),
     hidden: new Set(hidden.map((h) => h.key)),
   };
 }
 
+/** Their own business, like the wants above: who has such a card learns of it only in a trade with them, and never what it is for. */
+function holesIn(cards: readonly LoopCard[], showId: number, viewer: number): Pick<Pool, "missing" | "holes"> {
+  const sets = myBuiltSets(viewer).filter((s) => s.missing.length), missing = sets.reduce((n, s) => n + s.missing.length, 0);
+  if (!sets.length || !cards.length) return { missing, holes: [] };
+  type At = { id: number; set_key: string; slot: string; total: number | null; variant: string };
+  const marked = cards.filter((c) => c.show_card_id === null).map((c) => c.card_id);
+  const at = new Map<number, At>([
+    ...listedAt(showId).map((l): [number, At] => [l.card_id, { id: l.card_id, set_key: l.set_key, slot: l.slot, total: l.total, variant: l.variant }]),
+    ...(marked.length ? (getDb().prepare("SELECT c.id, k.set_key, k.slot, k.total, c.variant FROM card_slots k JOIN cards c ON c.id = k.card_id WHERE k.card_id IN (SELECT value FROM json_each(?))").all(JSON.stringify(marked)) as At[]) : []).map((r): [number, At] => [r.id, r]),
+  ]);
+  const byKey = new Map(sets.map((s) => [s.key, { set: s, slots: new Set(s.missing) }]));
+  return { missing, holes: cards.filter((c) => {
+    const k = at.get(c.card_id), hole = k && byKey.get(k.set_key);
+    return hole && c.owner_id !== viewer && hole.slots.has(k.slot) && fitsPrinting(k.variant, hole.set.printing) && (k.total === null || hole.set.total === null || k.total === hole.set.total);
+  }) };
+}
+
 function search(pool: Pool, viewer: number, gives: readonly LoopCard[], limit?: number): FoundLoop[] {
   const apart = apartCheck();
-  return findLoops({ viewer, gives, pool: pool.cards, wants: pool.wants, vendors: pool.vendors, passes: pool.passes, hidden: pool.hidden, values: marketValues, limit })
+  return findLoops({ viewer, gives, pool: pool.cards, wants: pool.wants, vendors: pool.vendors, passes: pool.passes, hidden: pool.hidden, holes: pool.holes, values: marketValues, limit })
     .filter((l) => !apart(l.cards.map((c) => c.owner_id)));
 }
 
@@ -195,7 +218,7 @@ function toPeople(show: Show, viewer: number, seats: readonly Seat[], reveal: bo
   const turned = [...seats.slice(at), ...seats.slice(0, at)];
   const ids = turned.flatMap((s) => s.card_id ?? []);
   const cards = new Map((db.prepare(`SELECT * FROM cards WHERE id IN (${placeholders(ids.length)})`).all(...ids) as Card[]).map((c) => [c.id, c]));
-  const values = marketValues(ids);
+  const values = ownValues(ids);
   let strangers = 0;
   const comes = turned[turned.length - 1].card_id;
   const missing = comes === null ? undefined : noticesForCards(viewer, [comes]).get(comes);
@@ -281,7 +304,7 @@ export interface LoopBoard {
   vendor: boolean;
   /** A vendor who asked to be left out at this show. */
   paused: boolean;
-  /** Cards of theirs that can go round right now, and how many things they are looking for. */
+  /** Cards of theirs that can go round right now, and how many things they are looking for: wants, and numbers missing from their sets. */
   cards: number;
   wants: number;
   /** Somebody said yes and it needs the viewer's answer; agreed; waiting for others; not asked yet; over. */
@@ -338,7 +361,7 @@ export function loopBoard(userId: number, showId: number, at?: Clock): LoopBoard
   const pool = loadPool(show, userId, at);
   const gives = pool.cards.filter((c) => c.owner_id === userId);
   board.cards = gives.length;
-  board.wants = pool.wants.filter((w) => w.user_id === userId).length;
+  board.wants = pool.wants.filter((w) => w.user_id === userId).length + pool.missing;
   if (paused || !board.wants) return board;
   board.found = search(pool, userId, gives).map((l) => foundView(show, userId, l));
   if (!vendor && !board.found.length && !mine.some((l) => l.status === "open" || l.status === "agreed")) {
@@ -402,7 +425,7 @@ export function loopOptions(userId: number, showId: number, at?: Clock): LoopOpt
   const people = new Map<number, Set<number>>();
   const find = wantMatcher(own);
   for (const w of pool.wants) for (const c of find(w)) people.set(c.card_id, (people.get(c.card_id) ?? new Set()).add(w.user_id));
-  const values = marketValues(cards.map((c) => c.id));
+  const values = ownValues(cards.map((c) => c.id));
   const options = cards.map((c): LoopOption & { rank: number } => {
     const wanted = people.get(c.id)?.size ?? 0;
     const get = gets.get(c.id) ?? null;
@@ -519,7 +542,7 @@ function checkKey(show: Show, userId: number, key: string, at?: Clock): LoopCard
   cards.forEach((c, i) => {
     const next = cards[(i + 1) % cards.length];
     const wanted = wantMatcher([c]);
-    if (!pool.wants.some((w) => w.user_id === next.owner_id && wanted(w).length)) throw gone;
+    if (!pool.wants.some((w) => w.user_id === next.owner_id && wanted(w).length) && !(next.owner_id === userId && pool.holes.includes(c))) throw gone;
     if (pool.passes.has(passKey(next.owner_id, next.card_id, c.card_id))) throw gone;
   });
   return cards;

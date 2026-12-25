@@ -1,0 +1,57 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { getDb } from "@/lib/db";
+import { refreshPrices, setPricingFetch } from "@/lib/pricing";
+import type { User } from "@/lib/types";
+import { addToSell, createCard, createShow, listTrades, marketValues, ownValues, sellPlan, whyNothingChecked, type CardInput } from ".";
+import { freshDb, makeUser } from "./testkit";
+
+let jin: User, vendor: User;
+const latias = { name: "Latias ex", category: "Pokemon", set_name: "Surging Sparks", card_number: "239/191", condition: "NM" };
+const card = (u: User, over: Partial<CardInput> = {}) => createCard(u.id, { ...latias, ...over }).id;
+/** A figure as a source left it. The key says what was asked, so it is taken from a real refresh. */
+async function quoted(id: number, cents: number, at = new Date()) {
+  await refreshPrices([id]);
+  const db = getDb();
+  db.prepare("INSERT OR REPLACE INTO card_prices (card_id, source, cents, basis, fetched_at) VALUES (?, 'tcgplayer', ?, 'Market price', ?)").run(id, cents, at.toISOString());
+}
+const mine = (id: number) => ownValues([id])[id];
+beforeEach(() => {
+  freshDb();
+  setPricingFetch(async () => new Response(JSON.stringify({ success: true, results: [] }), { status: 200, headers: { "content-type": "application/json" } }));
+  jin = makeUser("Jin"); vendor = makeUser("Paldea");
+  return () => setPricingFetch(null);
+});
+
+describe("a value for a card of one's own", () => {
+  it("is the one the site has for the same card and condition, with its source", async () => {
+    const theirs = card(vendor, { variant: "Special Illustration Rare", year: 2024 }), id = card(jin);
+    await quoted(theirs, 15042);
+    expect(marketValues([theirs])[theirs]).toEqual({ cents: 15042, source: "tcgplayer" });
+    expect(mine(id)).toEqual({ cents: 15042, source: "tcgplayer" });
+    const show = createShow(vendor.id, { name: "Hall", starts_on: new Date().toISOString().slice(0, 10) }).id;
+    addToSell(jin.id, show, [id]);
+    expect(sellPlan(jin.id, show)!.cards[`c${id}`].value).toEqual({ cents: 15042, source: "tcgplayer" });
+    expect(listTrades(jin.id)).toEqual([]);
+  });
+  it("is never for another condition, grade, printing, number or language", async () => {
+    await quoted(card(vendor), 15042);
+    for (const over of [{ condition: "LP" }, { condition: "" }, { grader: "PSA", grade: "10", condition: "" }, { variant: "Reverse Holo" }, { variant: "1st Edition" }, { variant: "Prerelease stamp" }, { card_number: "76/191" }, { card_number: "" }, { set_name: "" }, { variant: "Japanese" }, { name: "Milotic ex" }]) {
+      expect(mine(card(jin, over)), JSON.stringify(over)).toBeNull();
+    }
+  });
+  it("is never the number out of somebody's file, nor an old one", async () => {
+    const theirs = card(vendor);
+    getDb().prepare("UPDATE cards SET source = 'rarecandy', market_cents = 18000 WHERE id = ?").run(theirs);
+    const id = card(jin);
+    expect(marketValues([theirs])[theirs]).toEqual({ cents: 18000, source: "import" });
+    expect(mine(id)).toBeNull();
+    await quoted(theirs, 15042, new Date(Date.now() - 15 * 86_400_000));
+    expect(mine(id)).toBeNull();
+  });
+  it("says why there was nothing to check", async () => {
+    const id = card(jin);
+    expect(whyNothingChecked([id])).toMatch(/^No price source could be asked about these cards\. 1 card has no value\./);
+    await refreshPrices([id]);
+    expect(whyNothingChecked([id])).toMatch(/once an hour at most\. 1 card has no value\. A set name/);
+  });
+});

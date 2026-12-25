@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
-import { addSellLine, addToSell, askAhead, getShow, sellableIds, takeBackAsk, takeOffSell } from "@/lib/data";
+import { addSellLine, addToSell, askAhead, getShow, sayWhatItIs, sellableIds, takeBackAsk, takeOffSell } from "@/lib/data";
 import { plural } from "@/components/format";
 import { toId, toIds, type FormState } from "../../../cards/_lib/options";
 import { SIGNED_OUT, failure, str, typedValues } from "../../../cards/_lib/server";
@@ -57,6 +57,11 @@ export async function sellPickedAction(showId: number, cardIds: number[]): Promi
   });
   if (error || !slug) return { ok: false, message: error ?? "" };
   redirect(`/shows/${slug}/sell`);
+}
+/** "What are these?": a kind for each card that did not say. */
+export async function sayKindsAction(showId: number, _prev: FormState, form: FormData): Promise<FormState> {
+  const { error } = await run(showId, form, (userId) => sayWhatItIs(userId, showId, [...form.entries()].slice(0, 100).flatMap(([k, v]) => (k.startsWith("kind-") && typeof v === "string" && v ? [[k.slice(5), v] as const] : []))));
+  return error ? { error } : {};
 }
 /** `keys`: those only. Null: the whole list. */
 export async function takeOffAction(showId: number, keys: string[] | null, _prev: FormState, form: FormData): Promise<FormState> {

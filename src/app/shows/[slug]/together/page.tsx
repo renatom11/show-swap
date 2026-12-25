@@ -16,9 +16,10 @@ import { QrCode } from "@/components/signs/QrCode";
 import { Button, Checkbox, EmptyState, Input, Notice, Panel, Select, SubmitButton } from "@/components/ui";
 import { andList } from "@/lib/along/words";
 import { getCurrentUser } from "@/lib/auth";
-import { HUNT_LINK_OFF, MAX_HUNT_NAME, MAX_HUNT_PEOPLE, MAX_HUNT_WANTS, firstName, getHunt, getShowBySlug, huntWants, meetingPlaces, peekHunt, type HuntView } from "@/lib/data";
+import { HUNT_LINK_OFF, MAX_HUNT_NAME, MAX_HUNT_PEOPLE, MAX_HUNT_WANTS, firstName, getHunt, getShowBySlug, huntSets, huntWants, meetingPlaces, peekHunt, type HuntSet, type HuntView } from "@/lib/data";
 import { LANDMARK_LABEL } from "@/lib/floormap";
 import { showPhase } from "@/lib/format";
+import { shortList, slotLabel } from "@/lib/sets/checklist";
 import { siteOrigin } from "@/lib/origin";
 import { joinAction, leaveAction, linkAction, meetAction, myselfAction, soloAction, wantsAction } from "./actions";
 
@@ -52,7 +53,7 @@ export default async function TogetherPage({ params, searchParams }: Props) {
           {code ? "A friend wants to walk this show with you. " : ""}You split the tables between you, look for each other’s cards, and tell each other what you found.
         </p>
         <Button href={`${ROUTES.signIn}?next=${encodeURIComponent(code ? `${here}?with=${encodeURIComponent(code)}` : here)}`} size="lg" block className="mt-5">{code ? "Sign in to join" : "Sign in to start"}</Button>
-        <p className="mt-3 text-muted">No account yet? <Link href={ROUTES.signUp} className={LINK}>Create one</Link>{code && ", then open the link again."}</p>
+        <p className="mt-3 text-muted">No account yet? <Link href={`${ROUTES.signUp}?next=${encodeURIComponent(code ? `${here}?with=${encodeURIComponent(code)}` : here)}`} className={LINK}>Create one</Link></p>
       </>
     );
   } else {
@@ -61,7 +62,7 @@ export default async function TogetherPage({ params, searchParams }: Props) {
       <>
         {code && !names && <Notice className="mt-4">{HUNT_LINK_OFF}, or start a group yourself.</Notice>}
         <p className="mt-3 text-lg">{names ? <><b className="wrap-anywhere">{andList(names)}</b> {names.length > 1 ? "want" : "wants"} to walk this show with you.</> : "Here with two or three friends? Each table needs only one of you. You split the hall, look for each other’s cards, and tell each other what you found."}</p>
-        <Join showId={show.id} code={names ? code : ""} name={firstName(user.name)} wants={huntWants(user.id, show.id)} joining={names !== null} />
+        <Join showId={show.id} code={names ? code : ""} name={firstName(user.name)} wants={huntWants(user.id, show.id)} sets={huntSets(user.id)} joining={names !== null} />
       </>
     );
   }
@@ -86,21 +87,56 @@ function Wants({ wants }: { wants: { id: number; query: string; shared: boolean 
   );
 }
 
-function Join({ showId, code, name, wants, joining }: { showId: number; code: string; name: string; wants: { id: number; query: string }[]; joining: boolean }) {
+/** More numbers than this on one page have no tick each: they are shared set by set. */
+const MAX_TICKS = 300;
+/** Each set with a tick for all of it, and one for each missing number under it. `fresh`: nothing has been chosen yet, and all are ticked. */
+function Sets({ sets, fresh }: { sets: HuntSet[]; fresh: boolean }) {
+  return (
+    <fieldset>
+      <legend className="sr-only">Missing cards your friends may see</legend>
+      <div className="divide-y divide-line">
+        {sets.map((s, i) => {
+          const any = s.missing.some((m) => m.shared), each = sets.slice(0, i + 1).reduce((n, o) => n + o.missing.length, 0) <= MAX_TICKS;
+          return (
+            <div key={s.id}>
+              <Checkbox name="set" value={String(s.id)} defaultChecked={fresh || any} label={<span className="wrap-anywhere">{plural(s.missing.length, "missing card")} of {s.name}</span>} />
+              {each ? (
+                <details className="pl-9">
+                  <summary className="flex min-h-11 w-fit cursor-pointer items-center underline underline-offset-4">Which ones</summary>
+                  {s.missing.map((m) => <Checkbox key={m.slot} name="number" value={`${s.id}:${m.slot}`} defaultChecked={m.shared || !any} label={<span className="wrap-anywhere">#{slotLabel(m.slot)}{m.name && ` ${m.name}`}</span>} />)}
+                </details>
+              ) : <><input type="hidden" name="whole" value={s.id} /><p className="pb-2 pl-9 text-sm text-muted wrap-anywhere">{shortList(s.missing.map((m) => m.slot))}</p></>}
+            </div>
+          );
+        })}
+      </div>
+    </fieldset>
+  );
+}
+
+function Join({ showId, code, name, wants, sets, joining }: { showId: number; code: string; name: string; wants: { id: number; query: string }[]; sets: HuntSet[]; joining: boolean }) {
+  const missing = sets.reduce((n, s) => n + s.missing.length, 0), some = wants.length > 0 || missing > 0;
+  const share = [wants.length > 0 && plural(Math.min(wants.length, MAX_HUNT_WANTS), "want"), missing > 0 && plural(missing, "missing card")].filter(Boolean).join(" and ") || "no wants yet";
   return (
     <Panel className="mt-5">
       <ActionForm action={joinAction.bind(null, showId, code)}>
         <p className="mb-4">
-          {joining ? "They see" : "Your friends will see"} your name, the wants you leave ticked and which stop you are going to next, and nothing else.
+          {joining ? "They see" : "Your friends will see"} your name, the {missing > 0 ? "cards" : "wants"} you leave ticked and which stop you are going to next, and nothing else.
         </p>
         <SubmitButton size="lg" block pendingLabel="One moment…">{joining ? "Yes, hunt together" : "Start a group"}</SubmitButton>
-        <details className="mt-2">
+        <details className="mt-2" open={missing > 0}>
           <summary className="flex min-h-11 cursor-pointer items-center py-1 underline underline-offset-4">
-            <span className="min-w-0 wrap-anywhere">You go by {name} and share {wants.length ? plural(Math.min(wants.length, MAX_HUNT_WANTS), "want") : "no wants yet"}. Change that</span>
+            <span className="min-w-0 wrap-anywhere">You go by {name} and share {share}. Change that</span>
           </summary>
           <div className="space-y-3 pb-2">
             <Input name="name" label="First name" defaultValue={name} maxLength={MAX_HUNT_NAME} autoComplete="off" />
-            {wants.length > 0 ? <><p className="font-bold">Untick what you keep to yourself</p><Wants wants={wants.map((w, i) => ({ ...w, shared: i < MAX_HUNT_WANTS }))} /></>
+            {some ? (
+              <>
+                <p className="font-bold">Untick what you keep to yourself</p>
+                {wants.length > 0 && <Wants wants={wants.map((w, i) => ({ ...w, shared: i < MAX_HUNT_WANTS }))} />}
+                {missing > 0 && <Sets sets={sets} fresh />}
+              </>
+            )
               : <p><Link href={ROUTES.wants} className={LINK}>Write a want list</Link> so your friends know what to look for.</p>}
           </div>
         </details>
@@ -156,10 +192,12 @@ function Group({ hunt, showId, base, link, live }: { hunt: HuntView; showId: num
                   <b className="min-w-0 wrap-anywhere">{o.name}</b>
                   {o.next ? <span className="flex min-w-0 flex-wrap items-center gap-2 text-muted">next at <BoothTag booth={o.next.booth} /></span> : <span className="text-muted">has not set off yet</span>}
                 </p>
-                {o.wants.length > 0 && (
+                {(o.wants.length > 0 || o.sets) && (
                   <details>
-                    <summary className="flex min-h-11 w-fit cursor-pointer items-center text-sm underline underline-offset-4">Looks for {plural(o.wants.length, "card")}</summary>
-                    <ul className="pb-2">{o.wants.map((w) => <li key={w} className="wrap-anywhere">{w}</li>)}</ul>
+                    <summary className="flex min-h-11 w-fit cursor-pointer items-center text-sm underline underline-offset-4">Looks for {plural(o.wants.length + (o.sets ?? []).reduce((n, s) => n + s.count, 0), "card")}</summary>
+                    <ul className="pb-2">{o.wants.map((w) => <li key={w} className="wrap-anywhere">{w}</li>)}
+                      {o.sets?.map((s) => <li key={s.name} className="wrap-anywhere">{s.name}: {s.numbers}</li>)}
+                    </ul>
                   </details>
                 )}
               </li>
@@ -199,10 +237,11 @@ function Group({ hunt, showId, base, link, live }: { hunt: HuntView; showId: num
         <details>
           <summary className={FOLD}>What they see of you</summary>
           <div className="pb-4">
-            <p>You go by {me.name}. They see the wants ticked here, which stop you are going to next, and nothing else. A want you write from now on stays private until you tick it.</p>
-            {me.wants.length > 0 ? (
+            <p>You go by {me.name}. They see {me.sets.length > 0 ? "what is" : "the wants"} ticked here, which stop you are going to next, and nothing else. A want you write from now on{me.sets.length > 0 && ", or a new missing number,"} stays private until you tick it.</p>
+            {me.wants.length + me.sets.length > 0 ? (
               <ActionForm action={wantsAction.bind(null, showId)} className="mt-2">
-                <Wants wants={me.wants} />
+                {me.wants.length > 0 && <Wants wants={me.wants} />}
+                {me.sets.length > 0 && <Sets sets={me.sets} fresh={false} />}
                 <SubmitButton variant="secondary" className="mt-3" pendingLabel="Saving…">Save</SubmitButton>
               </ActionForm>
             ) : <p className="mt-1"><Link href={ROUTES.wants} className={LINK}>Write a want list</Link></p>}

@@ -11,6 +11,7 @@ export * from "./vendors";
 export * from "./maps";
 export * from "./case";
 export * from "./market";
+export * from "./own-values";
 export * from "./shop-window";
 export * from "./reservations";
 export * from "./messages";
@@ -80,8 +81,8 @@ export * from "./buying";
 export * from "./selling";
 export { foundHall } from "./found";
 export {
-  HUNT_LINK_OFF, MAX_HUNT_NAME, MAX_HUNT_PEOPLE, MAX_HUNT_WANTS, answerHunt, firstName, getHunt, goMyself, huntNote, huntOnWalk, huntWants, joinHunt, leaveHunt, meetingPlaces, peekHunt, replyHunt, setHuntLink, setHuntMeeting,
-  setHuntSolo, shareHuntWants, startHunt, sweepHunts, type HuntFound, type HuntOnWalk, type HuntReply, type HuntView, type Says,
+  HUNT_LINK_OFF, MAX_HUNT_NAME, MAX_HUNT_PEOPLE, MAX_HUNT_WANTS, answerHunt, firstName, getHunt, goMyself, huntNote, huntOnWalk, huntSets, huntWants, joinHunt, leaveHunt, meetingPlaces, peekHunt, replyHunt, setHuntLink, setHuntMeeting,
+  setHuntSolo, shareHuntWants, startHunt, sweepHunts, type HuntFound, type HuntOnWalk, type HuntReply, type HuntSet, type HuntView, type Says, type SharedNumbers,
 } from "./hunt";
 export {
   MAX_TICKED, getTradeUp, keepTradeUp, refusedTradeUp, startTradeUp, stopTradeUp, sweepTradeUps, tradeUpDream, tradeUpDreams, tradedUp, type TradeUpGive, type TradeUpStep, type TradeUpView,

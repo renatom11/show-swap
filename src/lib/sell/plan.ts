@@ -51,6 +51,8 @@ export interface SellPlan {
   loose: { key: string; vendor: string; booth: string }[];
   /** Nobody here seems to buy these: they can stay in the bag. */
   bag: { key: string; why: string }[];
+  /** Nothing says what these are. `years`: Pokémon, but not from when. */
+  asks?: { key: string; years: boolean }[];
   sold: Sold[];
   map: FloorMap | null;
   start: { kind: "entrance" | "booth"; label: string; at: Cell } | null;
@@ -107,7 +109,7 @@ export function applyOps(plan: SellPlan, ops: readonly SellOp[]): SellPlan {
   const has = (k: string) => k in p.cards;
   return {
     ...p, tables: p.tables.map((t) => ({ ...t, cards: t.cards.filter(has), also: t.also.filter(has) })).filter((t) => t.cards.length + t.also.length > 0),
-    loose: p.loose.filter((x) => has(x.key)), bag: p.bag.filter((x) => has(x.key)),
+    loose: p.loose.filter((x) => has(x.key)), bag: p.bag.filter((x) => has(x.key)), ...(p.asks && { asks: p.asks.filter((x) => has(x.key)) }),
   };
 }
 /** A sale and its undo that are both still waiting cancel out: nothing has to be sent. */

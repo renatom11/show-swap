@@ -3,6 +3,7 @@
 // Two things are never mixed: what a vendor says they buy, and what their case shows they deal in. A vendor who has said it is taken at
 // their word: nothing else is sent to their table. For the others their case is the only thing to go by, and the page says so.
 import { isNamed, kindFits, kindLabel, type Buying, type Thing } from "./kinds";
+import { leavesOut, limitsOf } from "./limits";
 
 export interface Dealer {
   /** Their place at this show (show_vendors). */
@@ -24,7 +25,7 @@ export interface Dealer {
   wants?: ReadonlySet<string>;
 }
 export type Why = "says" | "wants" | "deals";
-export interface Fit { f: number; why: Why }
+export interface Fit { f: number; why: Why; /** Only when no other table would look at it: they are there for piles, and this is a card. */ last?: true }
 
 /** Fewer cards of a kind than this in a case say nothing about what somebody deals in. */
 const LEAST_OF_KIND = 4;
@@ -56,7 +57,10 @@ function said(b: Buying, t: Thing, share: number): Fit | null {
   const kind = kindFits(b.kinds, t), named = b.names.some((n) => isNamed(t, n));
   // Bulk or sealed and nothing more said: any of it.
   const anything = !b.kinds.length && !b.names.length && (t.bulk || t.sealed);
-  return kind || named || anything ? { f: (named ? 1.15 : 0.95) + 0.2 * Math.min(1, share), why: "says" } : null;
+  if (!(kind || named || anything)) return null;
+  const words = limitsOf(b.line), last = words.pile && b.bulk && !t.bulk && !t.sealed;
+  if (leavesOut(words, t)) return null;
+  return { f: (named ? 1.15 : 0.95) + 0.2 * Math.min(1, share), why: "says", ...(last && { last }) };
 }
 
 export interface Stop {
@@ -90,6 +94,8 @@ export function weightOf(t: Thing): number {
 export function chooseTables(things: readonly Thing[], dealers: readonly Dealer[], most = MAX_STOPS, fit: typeof fitOf = fitOf): Choice {
   const open = dealers.filter((d) => !d.full);
   const fits = new Map(open.map((d) => [d.id, things.map((t) => fit(d, t))]));
+  // A table that is there for piles is not where a single card goes while somebody else would look at it.
+  things.forEach((_, i) => { if (open.some((d) => fits.get(d.id)![i] && !fits.get(d.id)![i]!.last)) for (const d of open) if (fits.get(d.id)![i]?.last) fits.get(d.id)![i] = null; });
   const w = things.map(weightOf), best = things.map(() => 0);
   const f = (id: number, i: number) => fits.get(id)![i]?.f ?? 0;
   const gain = (id: number) => things.reduce((sum, _, i) => sum + w[i] * Math.max(0, f(id, i) - best[i]), 0);
