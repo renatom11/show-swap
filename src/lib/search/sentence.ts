@@ -4,10 +4,12 @@ const SAID: readonly (readonly [RegExp, string])[] = [
   // A slab is something to look for, and having a card graded is a table: "graded" comes after the card, or somebody grades.
   [/\b(?:(?:can|could|do|should) (?:i|we) (?:get|have)|(?:to|where|how) get|getting|having) (?:\S+ )*?(?!(?:is|are|already|psa|bgs|beckett|cgc|sgc|not|or|and) )\S+ (?:graded|slabbed)(?: (?:here|today|now|at (?:the|this) show))?$/, "grading"],
   [/\b(?:get|have) (?:(?:my|our|a|this|these|some) )?(?:\S+ )?(?:cards?|slabs?|this|these|it|them|one) (?:graded|slabbed)\b/, "grading"],
-  [/\b(?:want|need|like|got) (?:(?:to|have|get) )*(?:my|our|this|these) (?:\S+ ){0,3}?(?:graded|slabbed)(?: (?:here|today|now|please|at (?:the|this) show))*$/, "grading"],
+  [/\b(?:wants?|needs?|like|got) (?:(?:to|have|get) )*(?:my|our|this|these|his|her|their) (?:\S+ ){0,3}?(?:graded|slabbed)(?: (?:here|today|now|please|at (?:the|this) show))*$/, "grading"],
   [/\bcan (?:my|our|a|this|these) .*\bbe (?:graded|slabbed)\b/, "grading"],
   [/\b(?:grades?|grading|slab) (?:my|our|a|the|this|these|some|your|his|her) (?:[a-z]+ )?cards?\b/, "grading"],
   [/^(?:who|does|do|can|is|will)\b.*(?<!\b(?:high|low|mid|top|better) )\b(?:grades?|grading) (?:[a-z]+ )?cards?\b/, "grading"],
+  [/\b(?:to|can i|can we|you|somebody|someone|they|anybody|anyone|please) grade (?:my|our|this|these|his|her|their) \S+/, "grading"],
+  [/^(?:is|are|will) (?:psa|bgs|beckett|cgc|sgc|(?:the |any )?grad(?:ers?|ing company)) (?:be )?(?:here|there|at|coming)\b/, "grading"],
   [/\b(?:submit|send|drop off|hand in)\b.*\b(?:psa|bgs|beckett|cgc|sgc|grading|grader)\b/, "grading"],
   [/\b(?:i|we)(?: am|m| was|re| are| were| feel| got| have| been)*(?: (?:so|very|really|just))* (?:not (?:so |very |at all |really )?happy|unhappy|ripped off|cheated|scammed)\b/, "not happy"],
   // Taken, gone, broken: what to do stands on the help page.

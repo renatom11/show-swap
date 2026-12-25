@@ -76,7 +76,7 @@ describe("a child is found, or somebody is sick", () => {
     expect(read(q)).toMatchObject({ child: true, kids: false });
     expect(read(q)!.foundChild).toBeUndefined();
   });
-  it.each(["I feel sick, is there a doctor?", "first aid", "doctor", "my dad is hurt", "somebody fainted at B07", "a man collapsed", "I need a doctor", "call an ambulance", "my mom has chest pain", "I am bleeding", "is there a medic here", "where is the first aid station", "heart attack", "My friend fell down and does not wake up", "My father has pain in his chest", "unconscious", "she can’t breathe", "a man fell over at booth E10", "my chest hurts"])("hurt: %s", (q) => {
+  it.each(["I feel sick, is there a doctor?", "first aid", "doctor", "my dad is hurt", "somebody fainted at B07", "a man collapsed", "I need a doctor", "call an ambulance", "my mom has chest pain", "I am bleeding", "is there a medic here", "where is the first aid station", "heart attack", "My friend fell down and does not wake up", "My father has pain in his chest", "unconscious", "she can’t breathe", "a man fell over at booth E10", "my chest hurts", "An old man is lying on the floor", "He is allergic and ate nuts", "My wife is pregnant and feels bad", "I smell smoke", "there is a fire", "the table is on fire", "I feel very bad"])("hurt: %s", (q) => {
     expect(read(q)).toMatchObject({ hurt: true, help: true, vendors: [] });
     expect(placeLine(read(q)!, map)).toContain("nearest staff");
   });
@@ -87,13 +87,13 @@ describe("a child is found, or somebody is sick", () => {
 });
 
 describe("somebody is bothered", () => {
-  it.each(["There is an angry man at table D09", "a vendor is angry with me", "Two people are fighting at booth E10", "The vendor at B07 shouted at me", "a man takes photos of my daughter", "somebody is filming my kids", "there is a fight at D09", "security", "call the police"])("in the hall: %s", (q) => expect(read(q)).toMatchObject({ bothered: true, vendors: [] }));
+  it.each(["There is an angry man at table D09", "a vendor is angry with me", "Two people are fighting at booth E10", "The vendor at B07 shouted at me", "a man takes photos of my daughter", "somebody is filming my kids", "there is a fight at D09", "security", "call the police", "Somebody wants to hit me", "A stranger talks to my son", "a stranger offered my daughter candy, a stranger gave my daughter candy"])("in the hall: %s", (q) => expect(read(q)).toMatchObject({ bothered: true, vendors: [] }));
   it.each(["fight", "Fighting", "Fighting energy", "fighting pokemon", "Angry Birds", "Fight Club", "Security Breach", "Mad Party", "I fell for a Charizard", "Officer Jenny", "my card fell down", "Pokemon photos", "Take Down", "the people want fighting type", "Wake-Up Slap"])("a card, or nothing: %s", (q) => expect(read(q)?.help ?? false).toBe(false));
   it.each(["Somebody is bothering me", "bothering me", "harassing", "harassment", "a man is following me", "following me", "creepy", "creepy guy", "there is a creepy man at my table", "I feel unsafe", "I don't feel safe", "he won't leave me alone", "this guy is weird", "someone keeps touching me", "a customer is threatening my daughter", "he asked how old I am", "a visitor asked for my phone number", "I am being followed", "I'm scared of that man", "quelqu'un me suit"])("%s", (q) => {
     expect(read(q)).toEqual({ booth: "", mark: null, exit: false, kids: false, help: true, bothered: true, vendors: [], whole: true });
     expect(placeLine(read(q)!, map)).toBe("Somebody bothers you? Go to the nearest staff");
   });
-  it.each(["Creepy Crawlies", "Following", "The Following", "Creepy Doll", "Marble Stalker", "Stalker", "Weird Al", "Scary Spice", "follow me on Instagram", "Doctor Strange", "Drunken Master", "Scream", "Bully Ray", "Man-Thing", "The Grabber", "is this card creepy", "touch", "following cards"])("not: %s", (q) => expect(read(q)?.bothered).toBeUndefined());
+  it.each(["Creepy Crawlies", "Following", "The Following", "Creepy Doll", "Marble Stalker", "Stalker", "Weird Al", "Scary Spice", "follow me on Instagram", "Doctor Strange", "Drunken Master", "Scream", "Bully Ray", "Man-Thing", "The Grabber", "is this card creepy", "touch", "following cards", "Stranger Things", "stranger things cards for my son", "I see fire cards", "Smoke", "Fire energy", "hit parade", "I feel bad about the trade"])("not: %s", (q) => expect(read(q)?.bothered).toBeUndefined());
   it("does not take a missing child or somebody hurt away", () => {
     expect(read("I can't find my daughter, somebody was bothering me")).toMatchObject({ child: true });
     expect(read("a man hit me, I am bleeding")).toMatchObject({ hurt: true });

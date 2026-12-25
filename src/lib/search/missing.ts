@@ -1,7 +1,7 @@
 // "I can't find my daughter": a person is missing. This comes before everything else a search can mean, so it is read before a table that is glad to
 // see kids, a card or a vendor. Better once too often than not at all; only a thing that somebody lost, or looks for on behalf of a child, is not it.
 const WHO = String.raw`(?:sons?|daughters?|kids?|child(?:ren)?|boys?|girls?|grandsons?|granddaughters?|grandchild(?:ren)?|grandkids?|nephews?|nieces?|toddlers?|bab(?:y|ies)|brothers?|sisters?|mom|mum|mommy|mother|dad|daddy|father|parents|grandma|grandpa|grandmother|grandfather|husband|wife|friend|people|person|enfants?|fils|filles?|garcon|frere|soeur|mere|pere)`;
-const WHOSE = String.raw`(?:my|our|a|an|the|his|her|their|mon|ma|mes|un|une|notre|nos)`, SMALL = String.raw`(?:(?:little|young|small|older?|younger|petite?|\d{1,2}|years?|yrs?|yo|other|two|three) )*`;
+const WHOSE = String.raw`(?:my|our|a|an|the|his|her|their|mon|ma|mes|un|une|notre|nos)`, SMALL = String.raw`(?:(?:little|young|small|old(?:er)?|younger|petite?|\d{1,2}|years?|yrs?|yo|other|two|three) )*`;
 /** What comes after it is a thing: "my son's binder", "a card for my son". */
 const THING = String.raw`(?! (?:s )?(?:an?|any|some|cards?|binders?|slabs?|phones?|wallets?|bags?|box(?:es)?|toys?|decks?|sleeves?|coat|jacket|keys?|backpack|charizard|pikachu)\b)`;
 const LOSE = String.raw`(?:(?:can ?not|cant|can t|could ?not|couldnt|dont|do not|didnt|did not) (?:find|see|know where)|(?:have |has |just |ive |weve )*lost|lost sight of|(?:is |are )?missing|(?:im |i am |we are |were )?(?:looking|searching) (?:everywhere )?for|separated from|jai perdu|ai perdu|avons perdu|perdu|(?:ne )?(?:trouve|vois|trouvons) (?:pas|plus)|cherche)`;
@@ -34,6 +34,11 @@ const HURT = [
   /\bunconscious\b|\bpains? in (?:the|my|his|her|their) (?:chest|heart|arm)\b|\b(?:chest|heart) (?:hurts|is hurting)\b/,
   /\b(?:wont|will not|doesnt|does not|didnt|did not|cant|can not|cannot|not|isnt) (?:wak(?:e|ing) up|respond(?:ing)?|mov(?:e|ing) any ?more|breath(?:e|ing))\b|\b(?:trouble|problems?|hard|difficulty) (?:to )?breath(?:e|ing)\b/,
   new RegExp(String.raw`\b(?:i|he|she|somebody|someone|${WHOSE} ${SMALL}(?:${WHO}|m[ae]n|wom[ae]n|guy|lady|vendor|visitor|customer|seller)) (?:(?:just|has|have) )*(?:fell|fallen)(?: (?:down|over|hard|and|at|here|from|off|on)\b|$)`),
+  new RegExp(String.raw`\b(?:i|he|she|somebody|someone|${WHOSE} ${SMALL}(?:${WHO}|m[ae]n|wom[ae]n|guy|lady|vendor|visitor|customer|seller)) (?:(?:is|am|was|just) )*(?:lying|laying|lies) (?:(?:down|there|still) )*(?:on|in|at|here)\b`),
+  /\ballergic\b|\b(?:ate|eaten) (?:a |some |the )?(?:pea)?nuts?\b|\bpregnant\b.*\b(?:bad|pains?|hurts?|sick|help|water|bab(?:y|ies)|well)\b/,
+  /\b(?:feels?|feeling) (?:(?:very|so|really) )*(?:bad|awful|terrible|not (?:so |very )?(?:good|well))\b(?! (?:about|for|that|trade|deal)\b)/,
+  // Smoke is no person, but the way is the same: to the nearest staff, at once.
+  /\b(?:smell|see|theres|there is) (?:(?:some|a|the|of) )?(?:smoke|gas|fire|something burning|burning)\b(?! (?:types?|energy|pokemon|cards?|red|stone)\b)|\b(?:something|table|booth|hall|building|bin) (?:is |s )?(?:burning|on fire)\b/,
 ];
 
 /** Asked for, not lost: "my son" alone and "for my son" are about what a child likes, and a "looking for" with cards in it is about cards. */
@@ -45,6 +50,9 @@ const WHOEVER = String.raw`(?:guys?|m[ae]n|dudes?|persons?|people|wom[ae]n|vendo
 const BOTHERED = [
   new RegExp(String.raw`\b(?:bother(?:s|ed|ing)?|harass(?:es|ed|ing)?|follow(?:s|ed|ing)|stalk(?:s|ed|ing)?|threaten(?:s|ed|ing)?|bull(?:y|ies|ied|ying)|touch(?:es|ed|ing)|grab(?:s|bed|bing)|scar(?:es|ing)|grop(?:es|ed|ing)|hit(?:s|ting) on|star(?:es|ing) at|(?:yell|scream|shout)(?:s|ed|ing) at|film(?:s|ed|ing)|(?:takes|taking|took) (?:(?:a|some|many) )?(?:photos?|pictures?|pics?|videos?) of|(?:angry|mad|furious) (?:at|with)) ${ME}\b(?! on (?:instagram|insta|twitter|x|tiktok|facebook|youtube|whatnot)\b)`),
   /^(?:(?:being|getting|im|i am) )?(?:creepy|creeps?|harass(?:ing|ment|ed)|stalk(?:ing|ed)|unsafe|bother(?:ed|ing)|bull(?:ied|ying)|threatened)(?: (?:here|help|please|at (?:the|this|my) (?:show|table|booth)))*$/,
+  new RegExp(String.raw`\b(?:wants?|wanted|going|gonna|tr(?:y|ies|ied|ying)|threatens|threatened) (?:to )?(?:hit|hurt|punch|beat|fight|kill|attack|rob|touch|grab) ${ME}\b`),
+  // "Stranger Things" is on cards.
+  new RegExp(String.raw`\bstrangers?(?: (?:is|are|was|keeps?|has|just|who))* (?:talk|speak|spoke|walk|came|come|ask|offer|g[ia]ve|tak|took|want)\S*(?: \S+){0,3}? ${ME}\b`),
   // "Fight" and "Security" are on cards: a fight that is going on, and somebody who is called.
   /\b(?:theres|there is|its|broke out|breaking out|big|started) (?:a |an )?(?:fist ?)?fight\b|\bfight (?:at (?:the |this |my )?(?:table|booth|entrance|door|show|\w\d+)|broke out|going on|here)\b|^(?:fist ?fight|people fighting)$/,
   /^(?:(?:please|can you|can somebody|somebody|i|we|need|want|call|get|find|where is|where are|is there|the|to|any) )*(?:security(?: guards?)?|police|cops?)(?: (?:here|please|now|help|at (?:the|this) show|desk|office))*$/,
