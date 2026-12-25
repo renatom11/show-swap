@@ -265,7 +265,7 @@ function forVendor(userId: number, show: Show, at: string): Fact[] {
     )
     .get(at, show.id, userId) as { id: number; partial: number; holds: number; visitors: number; lot: string | null } | undefined;
   if (!r) return [];
-  const { there, gone } = countCase(r.id, userId), out: Fact[] = [{ kind: "case", cards: there, ...(gone && !there && { gone }), ...(noCards(r) && { none: true }) }];
+  const { there, gone, pieces } = countCase(r.id, userId), out: Fact[] = [{ kind: "case", cards: there, ...(pieces && { pieces }), ...(gone && !there && { gone }), ...(noCards(r) && { none: true }) }];
   if (r.holds) out.push({ kind: "requests", people: r.holds });
   if (r.visitors) out.push({ kind: "visitors", people: r.visitors });
   if (r.lot) {

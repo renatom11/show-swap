@@ -19,12 +19,22 @@ export function severalWanted(userId: number, entry: Pick<CaseEntry, "id" | "own
   const find = caseMatcher([{ card_id: entry.id, owner_id: entry.owner_id, grader: entry.grader, grade: entry.grade }]), w = wants.find((x) => find(x).length > 0);
   return w ? { id: w.id, copies: w.copies } : null;
 }
+/** Of what they are said to have taken now, what "I bought it" took off this want before, and no earlier "Sold" was about: the rest of a hold goes on after that. */
+function countedByBuying(reservationId: number, r: Held): number {
+  const db = getDb(), line = (db.prepare("SELECT COALESCE(NULLIF(c.copy_of, 0), c.id) AS id FROM reservations r JOIN show_cards e ON e.id = r.show_card_id JOIN cards c ON c.id = e.card_id WHERE r.id = ?").get(reservationId) as { id: number }).id;
+  const { n } = db.prepare(`SELECT COALESCE(SUM(COALESCE(json_extract(NULLIF(b.facts, ''), '$.off'), 1)), 0) AS n FROM bought b JOIN show_cards e ON e.id = b.show_card_id JOIN cards c ON c.id = e.card_id
+    WHERE b.user_id = ? AND b.want_id = ? AND b.took <> '' AND (c.id = ? OR c.copy_of = ?)`).get(r.person, r.want, line, line) as { n: number };
+  const { had } = db.prepare(`SELECT COALESCE(SUM(o.copies - o.want_took), 0) AS had FROM reservations o JOIN show_cards e ON e.id = o.show_card_id JOIN cards c ON c.id = e.card_id
+    WHERE o.requester_id = ? AND o.want_id = ? AND o.id <> ? AND o.status = 'completed' AND o.outcome IN ('sold','traded') AND (c.id = ? OR c.copy_of = ?)`).get(r.person, r.want, reservationId, line, line) as { had: number };
+  return Math.max(0, n - had);
+}
 /** They took `n`. */
 export function takeOffWant(reservationId: number, n: number): void {
   const db = getDb(), r = heldFor(reservationId);
   const w = r?.want && !r.took ? (db.prepare("SELECT * FROM wants WHERE id = ? AND user_id = ? AND paused < 2").get(r.want, r.person) as Want | undefined) : undefined;
   if (!r || !w) return;
-  const took = Math.min(n, w.copies);
+  const took = Math.min(n - countedByBuying(reservationId, r), w.copies);
+  if (took < 1) return;
   if (took < w.copies) db.prepare("UPDATE wants SET copies = copies - ?, updated_at = ? WHERE id = ?").run(took, nowIso(), w.id);
   else {
     withdrawSightingAsks(r.person, { wantId: w.id });

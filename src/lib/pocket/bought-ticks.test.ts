@@ -38,6 +38,12 @@ describe("bought without signal", () => {
     expect(holds(tick(10, "bought", { buy: "x" }))).toEqual([20]);
     expect(holds(tick(10, "bought", { buy: "x" }), tick(10, "unbought", { buy: "x" }))).toEqual([10, 20]);
   });
+  it("fewer than are held: the hold stays for the rest", () => {
+    const hold = (...ticks: Tick[]) => withTicks(mine({ holds: [{ show_card_id: 10, confirmed: true, eta: "", asks: 4, copies: 4 }] }), null, ticks, NOW + 1000).holds.map((h) => [h.asks, h.copies]);
+    expect(hold(tick(10, "bought", { buy: "x", n: 1 }))).toEqual([[3, 3]]);
+    expect(hold(tick(10, "bought", { buy: "x", n: 1 }), tick(10, "bought", { buy: "y", n: 3 }))).toEqual([]);
+    expect(hold(tick(10, "bought", { buy: "x", n: 1 }), tick(10, "unbought", { buy: "x" }))).toEqual([[4, 4]]);
+  });
   it("still counts the day after", () => {
     expect(look(mine(), tick(10, "bought", { buy: "x", want: 5, at: NOW - 20 * 3600_000 }))).toMatchObject({ wants: ["1x lugia"] });
   });

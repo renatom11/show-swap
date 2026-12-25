@@ -200,6 +200,8 @@ export function bulkUpdateCase(
   userId: number,
   showCardIds: readonly number[],
   patch: { location?: CardLocation; status?: ShowCardStatus; /** Sold or traded: to whoever had each of them on hold, or to somebody else. */ to?: "holder" | "other" },
+  /** Is told how many pieces went, and whether any of the cards had several. */
+  went?: { pieces: number; several: boolean },
 ): number {
   assertActive(userId);
   const ids = cleanIds(showCardIds);
@@ -235,8 +237,11 @@ export function bulkUpdateCase(
       const holds = db.prepare("SELECT r.id FROM reservations r JOIN show_cards sc ON sc.id = r.show_card_id WHERE r.show_card_id = ? AND r.status = 'confirmed' AND sc.status IN ('available','reserved')");
       for (const id of free) {
         const held = patch.to === "holder" && (status === "sold" || status === "traded") ? (holds.all(id) as { id: number }[]) : [];
-        if (held.length === 1) completeReservation(userId, held[0].id, status as "sold" | "traded");
+        const line = went && (status === "sold" || status === "traded") ? getCaseEntry(id) : null, open = line && line.status !== "sold" && line.status !== "traded";
+        let n = 1;
+        if (held.length === 1) n = completeReservation(userId, held[0].id, status as "sold" | "traded").copies;
         else undoSale(id, status, false, { holdsToo: true, ...(patch.to === "other" && { confirmedTo: "declined" as const }) });
+        if (open) { went!.pieces += n; went!.several ||= n > 1 || (line.quantity > 1 && !line.lent); }
       }
       return location === undefined ? free.length : ids.length;
     }

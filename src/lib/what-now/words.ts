@@ -4,6 +4,7 @@ import { cardinal } from "./numbers";
 import { emptyWords } from "@/lib/away";
 import { spanText } from "@/lib/hours";
 import { clockText, type TimeWindow } from "@/lib/route";
+import { piecesToo } from "@/lib/several";
 
 export interface Place {
   /** The registration, so two things at one booth are known to be at one booth. */
@@ -71,7 +72,7 @@ export type Fact =
   | { kind: "requests"; people: number }
   | { kind: "groups"; lot: number; name: string }
   | { kind: "visitors"; people: number }
-  | { kind: "case"; /** Still there. */ cards: number; /** Sold or traded, when that is all of them. */ gone?: number; /** The table sells no cards. */ none?: true }
+  | { kind: "case"; /** Still there. */ cards: number; /** When a card is there twice (CaseCount). */ pieces?: number; /** Sold or traded, when that is all of them. */ gone?: number; /** The table sells no cards. */ none?: true }
   // Organizers
   /** Most of the hall is not here yet: tables with cards, and how many there are (0: not said). */
   | { kind: "invite"; joined: number; tables: number; /** The doors open tomorrow. */ soon?: boolean }
@@ -356,8 +357,8 @@ export function put(f: Fact, m: Moment): Said {
       return {
         ...quiet, key: "case", href: m.phase === "upcoming" && f.cards ? `/my-shows/${m.slug}/pack` : `/my-shows/${m.slug}`, loss: f.cards ? 0.35 : 0.6, care: 0.9, action: f.cards ? (m.phase === "upcoming" ? "Open your packing list" : "Go to your case") : "Fill your case",
         text: !f.cards ? "Your case is still empty, so nobody can find you yet. Add your cards."
-          : m.phase === "upcoming" ? `You have ${count(f.cards, "card")} for this show. Your packing list says what people are coming for.`
-          : `Nothing is waiting for you. Your case has ${count(f.cards, "card")}: mark what sells as it goes.`,
+          : m.phase === "upcoming" ? `You have ${count(f.cards, "card")}${piecesToo(f.cards, f.pieces ?? 0)} for this show. Your packing list says what people are coming for.`
+          : `Nothing is waiting for you. Your case has ${count(f.cards, "card")}${piecesToo(f.cards, f.pieces ?? 0)}: mark what sells as it goes.`,
         short: !f.cards ? "Your case is still empty" : m.phase === "upcoming" ? "Your packing list" : "Your case",
       };
     case "invite": {

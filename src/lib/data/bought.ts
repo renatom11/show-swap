@@ -115,7 +115,7 @@ export function buyIt(userId: number, showCardId: number, o: { tap: string; want
   const facts: Facts = { name: e.name, category: e.category, set_name: e.set_name, card_number: e.card_number, year: e.year, variant: e.variant, condition: e.condition, grader: e.grader, grade: e.grade, ...(off !== 1 && took && { off }), ...(sale && { sale }) };
   const when = new Date(at).toISOString();
   const walk = boughtOnWalk(userId, e, () => tx(() => {
-    const hold = endBoughtHold(userId, showCardId, when);
+    const hold = endBoughtHold(userId, showCardId, when, n);
     db.prepare(`INSERT INTO bought (user_id, tap, show_id, show_card_id, want_id, took, name, line, label, show_vendor_id, vendor, booth, whom, at, hold, ticked, copies, card_id, facts) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
       .run(userId, o.tap, e.show_id, showCardId, want?.id ?? null, took, e.name, cardSetLine(e), cardGradeLine(e), e.show_vendor_id, e.vendor_name, e.booth, want?.note ?? "", when, hold, want?.note ? "" : tickOwned(userId, e.id).map((t) => t.join(" ")).join(","),
         n, soldTo(userId, showCardId, when)?.card_id ?? null, JSON.stringify(facts));

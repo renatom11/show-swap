@@ -290,6 +290,7 @@ export async function bulkCaseAction(showCardIds: number[], patch: { location?: 
   const user = await getCurrentUser();
   if (!user) return SIGNED_OUT;
   let n: number;
+  const went = { pieces: 0, several: false };
   try {
     if (typeof patch?.table === "string") {
       const table = patch.table.slice(0, 20);
@@ -302,12 +303,13 @@ export async function bulkCaseAction(showCardIds: number[], patch: { location?: 
     if (!location && !status) throw new ValidationError("Nothing to change");
     const stop = unseenHolds(user.id, toIds(showCardIds ?? []), status, sure === true);
     if (stop) return stop;
-    n = bulkUpdateCase(user.id, toIds(showCardIds ?? []), { ...(location ? { location } : {}), ...(status ? { status, to: oneOf(patch.to, ["holder", "other"] as const) } : {}) });
+    n = bulkUpdateCase(user.id, toIds(showCardIds ?? []), { ...(location ? { location } : {}), ...(status ? { status, to: oneOf(patch.to, ["holder", "other"] as const) } : {}) }, went);
   } catch (e) {
     return failure(e);
   }
   refresh();
-  return { ok: true, message: `Updated ${plural(n, "card")}` };
+  // One of several went, or as many as somebody had on hold: then "2 cards" does not say what is gone.
+  return { ok: true, message: went.several ? `${plural(went.pieces, "piece")} marked ${patch.status}, of ${plural(n, "card")}` : `Updated ${plural(n, "card")}` };
 }
 
 export async function removeFromCaseAction(showCardIds: number[]): Promise<ActionResult> {

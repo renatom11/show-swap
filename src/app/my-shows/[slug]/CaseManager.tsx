@@ -8,6 +8,7 @@ import { LocationDot } from "@/components/badges";
 import { CardRow, type CardTileData } from "@/components/CardTile";
 import { cx } from "@/components/cx";
 import { HowMany } from "@/components/HowMany";
+import { piecesOf, piecesToo } from "@/lib/several";
 import { plural } from "@/components/format";
 import type { MarketValueData } from "@/components/MarketValue";
 import { ScanLink } from "@/components/scan/ScanLink";
@@ -171,7 +172,8 @@ interface Ask extends Change {
 
 const STATUS_WORD: Record<ShowCardStatus, string> = { available: "available", reserved: "on hold", sold: "sold", traded: "traded" };
 
-function AskPanel({ ask, onYes, onNo, disabled }: { ask: Ask; onYes: (hold?: Hold, took?: number) => void; onNo: () => void; disabled?: boolean }) {
+/** The question under a card, one step after the other. */
+export function AskPanel({ ask, onYes, onNo, disabled }: { ask: Ask; onYes: (hold?: Hold, took?: number) => void; onNo: () => void; disabled?: boolean }) {
   const [said, setN] = useState(0), n = said || (ask.many?.n ?? 1);
   if (ask.many) return (
     <div role="group" aria-label="Confirm this change" className="rounded-lg border-2 border-ink bg-sunken p-3">
@@ -554,6 +556,7 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
           .sort((a, b) => Number(numbered.has(b)) - Number(numbered.has(a)) || byName.compare(a.name, b.name) || a.show_card_id - b.show_card_id);
         if (cards.length === 0) return null;
         const ids = cards.map((c) => c.show_card_id), here = kind ? cards.length : cards.filter((c) => !isGone(c)).length;
+        const pieces = kind ? "" : piecesToo(here, piecesOf(cards.filter((c) => !isGone(c)).map((c) => ({ quantity: c.quantity, lent: c.of })))).slice(2);
         // On a busy day it is the search that finds a card. Of what does not lie in front of them, a few say what kind of cards those are.
         const most = kind ? Math.max(shown, STEP) : room && group.value !== "on_floor" && shown === FIRST && !query.trim() ? FEW_AWAY : shown;
         const allOn = ids.length > 0 && ids.every((id) => picked.has(id));
@@ -565,6 +568,7 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
                   {group.value !== "sold" && group.value !== "traded" && <LocationDot location={group.value} className="size-4" />}
                   {group.label}
                   <span className="type-number rounded bg-sunken px-1.5 text-base">{here}</span>
+                  {pieces && <span className="text-sm font-normal text-muted">{pieces}</span>}
                   {cards.length > here && <span className="text-sm font-normal text-muted">{(cards.length - here).toLocaleString("en-US")} sold or traded</span>}
                 </h2>
                 {kind ? <button type="button" className="min-h-11 text-sm font-bold underline decoration-2 underline-offset-4" onClick={() => setKind(null)}>Back to all my cards</button> : <p className="text-sm text-muted">{group.value === "off_site" && plan ? "Visitors find these and can ask you to bring them. To hide a card, take it out." : group.hint}</p>}

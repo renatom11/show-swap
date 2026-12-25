@@ -38,6 +38,7 @@ import { ReadBetter } from "../_components/ReadBetter";
 import { Invitation } from "../_components/Invitation";
 import { JoinForm } from "../_components/JoinForm";
 import { caseCount } from "../_lib/caseCount";
+import { piecesOf } from "@/lib/several";
 import { NO_HOLDS } from "../_lib/holdWords";
 import { holdsFor } from "../_lib/holds";
 import { leaveShowAction, updateBoothAction } from "../actions";
@@ -219,7 +220,7 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
       {entries.length > 0 && (
         <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <div className="min-w-0 flex-1 basis-40">
-            <h2 className="type-title text-xl">{caseCount({ there, gone: entries.length - there })}</h2>
+            <h2 className="type-title text-xl">{caseCount({ there, gone: entries.length - there, pieces: piecesOf(entries.filter((e) => e.status !== "sold" && e.status !== "traded")) })}</h2>
             {demand.cards > 0 && (
               <p className="text-sm leading-snug text-muted">
                 {demand.people.toLocaleString("en-US")} people are looking for {demand.cards === 1 ? "one of them" : `${demand.cards.toLocaleString("en-US")} of them`}.
