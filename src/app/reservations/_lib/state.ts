@@ -75,6 +75,8 @@ export function reservationState(r: ReservationView, side: Side): ReservationSta
     case "completed":
       // Closed by marking the card sold or traded in the case. Whether this person ever came is not known.
       if (!r.outcome) return { tone: "neutral", label: "Closed", detail: mine ? "This hold has ended." : `Your hold for ${r.requester_name} has ended.` };
+      // The vendor says so. In a trade the other person is asked whether it is right.
+      if (mine && r.outcome === "traded") return { tone: "trade", label: "Marked traded", detail: `${r.vendor_name} says you traded for this card.` };
       return { tone: "trade", label: "Completed", detail: mine ? "You went to see this card." : `${r.requester_name} came to see this card.` };
   }
 }

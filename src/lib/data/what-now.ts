@@ -29,6 +29,7 @@ import type { Hall } from "@/lib/tables/hall";
 import { knownSmall, needsVendors, type Floor } from "@/lib/tables/needs";
 import { turnAhead } from "./line";
 import { turnSays } from "@/lib/line/words";
+import { tradesToConfirm } from "./trades";
 import { countTrail } from "./trail";
 import { countCase } from "./vendors";
 import { tx } from "./util";
@@ -127,6 +128,7 @@ function answers(userId: number, show: Show, now: number): Fact[] {
     )
     .all({ me: userId, show: show.id }) as { id: number; thread_id: number; who: string; attendee: number; cards: string }[];
   return [
+    ...toConfirm(userId, show),
     ...loops.map((l): Fact => ({ kind: "loop", id: l.id, size: l.size, yes: l.yes, get: l.get, give: l.give, left: minutesUntil(l.expires_at, now) })),
     ...splits.map((s): Fact => ({ kind: "split", id: s.id, lot: s.lot_id, name: s.name, size: s.size, yes: s.yes, left: minutesUntil(s.expires_at, now) })),
     ...trades.map((t): Fact => {
@@ -136,6 +138,8 @@ function answers(userId: number, show: Show, now: number): Fact[] {
     }),
   ];
 }
+
+const toConfirm = (userId: number, show: Show): Fact[] => tradesToConfirm(userId, show.id).map((t) => ({ kind: "done", id: t.id, thread: t.thread_id, who: t.who, get: joined(t.get), give: joined(t.give) }));
 
 /** Second looks: one somebody took for them and they have not thanked for yet, and one they said they would take. */
 function eyes(userId: number, show: Show, now: number, place: PlaceOf): Fact[] {
@@ -289,6 +293,8 @@ function afterwards(userId: number | null, show: Show, at: Clock, cards: number)
     if (asked.n >= FEWEST_PEOPLE) out.push({ kind: "looked" });
   }
   if (userId !== null) {
+    const asked = toConfirm(userId, show), open = new Set(asked.map((f) => "id" in f && f.id));
+    out.push(...asked);
     const mine = getDb()
       .prepare(
         `SELECT DISTINCT r.id FROM reservations r JOIN show_cards sc ON sc.id = r.show_card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id
@@ -297,7 +303,7 @@ function afterwards(userId: number | null, show: Show, at: Clock, cards: number)
       .all({ me: userId, show: show.id }) as { id: number }[];
     const trades = getDb().prepare("SELECT id FROM trades WHERE (attendee_id = @me OR vendor_id = @me) AND show_id = @show AND status = 'completed'").all({ me: userId, show: show.id }) as { id: number }[];
     if (mine.length || trades.length) {
-      const refs = { reservation: new Set(mine.map((r) => r.id)), trade: new Set(trades.map((t) => t.id)) };
+      const refs = { reservation: new Set(mine.map((r) => r.id)), trade: new Set(trades.map((t) => t.id).filter((id) => !open.has(id))) };
       const waiting = dealCards(userId, at).filter((d) => d.card_id === null && (d.kind === "reservation" || d.kind === "trade") && refs[d.kind].has(d.ref));
       if (waiting.length) out.push({ kind: "add", cards: waiting.length, from: waiting.some((d) => d.kind === "reservation") ? "reservation" : "trade" });
     }

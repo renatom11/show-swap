@@ -1,9 +1,9 @@
 // Every sentence that an answer to a hold or a trade can be, read back as a sign: src/lib/hold-words.ts goes by the words of ./hold-news.ts and ./trades.ts.
-import { beforeEach, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { signsOf } from "@/lib/hold-words";
 import type { User } from "@/lib/types";
 import {
-  addCardsToCase, answerTogether, confirmReservation, createShow, declineReservation, declineTrade, getCase, getThread, leaveShow, listNotifications, markNotificationsRead, newsOf, proposeTrade, registerForShow, requestReservation,
+  acceptTrade, addCardsToCase, answerTogether, cancelTrade, completeTrade, confirmReservation, createShow, declineReservation, declineTrade, getCase, getThread, leaveShow, listNotifications, markNotificationsRead, newsOf, proposeTrade, registerForShow, requestReservation,
   requestTogether, removeFromCase, saveImport, setStatus, todayIso,
 } from "./index";
 import { freshDb, imported, makeUser } from "./testkit";
@@ -55,4 +55,42 @@ it("announces a refused trade the same way, until it is put away, and not to who
   expect(newsOf(fan.id).holds).toHaveLength(1);
   markNotificationsRead(fan.id, [last().id]);
   expect(newsOf(fan.id).holds).toEqual([]);
+});
+
+describe("a trade that is agreed", () => {
+  const offer = (name: string) => proposeTrade(fan.id, { attendeeCards: saveImport(fan.id, "generic", [imported({ name: `My ${name}`, intent: "for_trade" })]).cardIds, vendorCards: [id(name)] });
+  const about = (u: User) => listNotifications(u.id).filter((n) => /your trade/.test(n.text)).map((n) => n.text);
+  it("is told once, with its booth, in Alerts and in the line on every page, beside one that was refused", () => {
+    const yes = offer("Cade");
+    acceptTrade(vendor.id, yes.id);
+    expect(signs()).toEqual(["yes, Trade agreed: Cade PSA 10, booth C03"]);
+    expect(last()).toMatchObject({ kind: "trade", href: `/inbox/${yes.thread_id}`, read_at: null });
+    declineTrade(vendor.id, offer("Barry").id);
+    expect(newsOf(fan.id).holds.map((h) => signsOf(h.text)[0].label)).toEqual(["Trade refused", "Trade agreed"]);
+    // The hold that comes with it says nothing of its own, and whoever agreed hears nothing.
+    expect(listNotifications(fan.id).filter((n) => n.kind === "hold")).toEqual([]);
+    expect(newsOf(vendor.id).holds).toEqual([]);
+    markNotificationsRead(fan.id, listNotifications(fan.id).map((n) => n.id));
+    expect(newsOf(fan.id).holds).toEqual([]);
+  });
+  it("takes the place of an earlier no to a hold on the same card, and of no other", () => {
+    declineReservation(vendor.id, ask("Cade")); declineReservation(vendor.id, ask("Jordan"));
+    const t = offer("Cade");
+    expect(newsOf(fan.id).holds).toHaveLength(2);
+    acceptTrade(vendor.id, t.id);
+    expect(newsOf(fan.id).holds.map((h) => signsOf(h.text)[0]).map((s) => `${s.label}: ${s.card}`).sort()).toEqual(["Not held: Jordan PSA 10", "Trade agreed: Cade PSA 10, booth C03"]);
+  });
+  it("does not go on saying so when it was called off or is done", () => {
+    const off = offer("Cade");
+    acceptTrade(vendor.id, off.id); cancelTrade(vendor.id, off.id);
+    expect(about(fan)).toEqual(["Hardwood Slabs called off your trade for Cade PSA 10."]);
+    expect(signs()).toEqual(["no, Trade called off: Cade PSA 10"]);
+    const mine = offer("Barry");
+    acceptTrade(vendor.id, mine.id); cancelTrade(fan.id, mine.id);
+    expect(about(fan)).toHaveLength(1);
+    expect(newsOf(vendor.id).holds.map((h) => signsOf(h.text)[0].label)).toEqual(["Trade called off"]);
+    const done = offer("Jordan");
+    acceptTrade(vendor.id, done.id); completeTrade(vendor.id, done.id);
+    expect(listNotifications(fan.id).filter((n) => /said yes/.test(n.text))).toEqual([]);
+  });
 });

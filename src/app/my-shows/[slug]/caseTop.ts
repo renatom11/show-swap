@@ -127,7 +127,7 @@ export function caseTop(userId: number, show: Show, reg: { id: number; booth: st
   if (trades.length) {
     now.push({
       key: "trades", count: trades.length, href: trades.length === 1 ? `/inbox/${trades[0].thread_id}` : "/trades",
-      text: trades.length === 1 ? `${trades[0].other_name} offers you a trade` : "Trade offers to answer",
+      text: trades.length > 1 ? (trades.some((t) => t.done) ? "Trades to answer" : "Trade offers to answer") : trades[0].done ? `${trades[0].other_name} says your trade is done. Is that right?` : `${trades[0].other_name} offers you a trade`,
     });
   }
   // Packing up, and only a few to go. A week after the show it is no news any more.

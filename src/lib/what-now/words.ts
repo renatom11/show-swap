@@ -50,6 +50,8 @@ export type Fact =
   | { kind: "loop"; id: number; size: number; yes: number; get: string; give: string; left: number }
   | { kind: "split"; id: number; lot: number; name: string; size: number; yes: number; left: number }
   | { kind: "trade"; id: number; thread: number; who: string; get: string; give: string }
+  /** The vendor called the trade done. Is it? */
+  | { kind: "done"; id: number; thread: number; who: string; get: string; give: string }
   | { kind: "seen"; request: number; name: string }
   /** A vendor has their cards in hand (src/lib/data/lent.ts) and nothing goes on without their yes. */
   | { kind: "lent"; id: number; who: string; booth: string; cards: string[] }
@@ -259,6 +261,12 @@ export function put(f: Fact, m: Moment): Said {
         ...quiet, key: `trade:${f.id}`, about: [`trade:${f.id}`], href: `/inbox/${f.thread}#trade-${f.id}`, loss: 0.75, sure: 0.8, care: 0.9, idle: 0.5, action: "See it and answer",
         text: `${f.who} is waiting for your answer: their ${f.get} for your ${f.give}.`,
         short: `Answer ${f.who}: their ${f.get} for your ${f.give}`,
+      };
+    case "done":
+      return {
+        ...quiet, key: `done:${f.id}`, about: [`trade:${f.id}`], href: `/inbox/${f.thread}#trade-${f.id}`, loss: 0.8, idle: 0.6, action: "See it and answer",
+        text: `${f.who} says your trade is done: their ${f.get} for your ${f.give}. Is that right?`,
+        short: `Is your trade with ${f.who} done, as they say?`,
       };
     case "lent": {
       const what = f.cards.length === 1 ? f.cards[0] : count(f.cards.length, "card"), who = f.booth ? `${f.who}, booth ${f.booth},` : f.who;

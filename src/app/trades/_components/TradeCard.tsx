@@ -39,8 +39,9 @@ function opsFor(t: TradeView): TradeOp[] {
     ];
   }
   // The vendor alone said that it is done. The words are those of a hold ("That wasn’t me").
-  if (t.i_am_vendor || t.added) return [];
-  if (t.status === "completed") return [...(t.says ? [] : [{ op: "did", label: "Yes, they did" } as const]), { op: "did_not", label: "That did not happen", variant: "ghost" }];
+  if (t.i_am_vendor) return t.status === "cancelled" && t.says === "no" && !t.stands ? [{ op: "stands", label: "It did happen" }] : [];
+  if (t.added) return [];
+  if (t.status === "completed") return [...(t.unsaid ? [{ op: "did", label: "Yes, they did", variant: "primary" } as const] : []), { op: "did_not", label: "That did not happen", variant: "ghost" }];
   return t.says === "no" ? [{ op: "did", label: "It did after all", variant: "ghost" }] : [];
 }
 
@@ -103,7 +104,8 @@ export function TradeCard({ trade: t, me, values, threadLink, deals = [] }: Trad
       {t.status === "accepted" && t.i_am_vendor && (
         <p className="text-sm text-muted">Tap “Trade done” once the cards have changed hands. It marks your {t.give.length === 1 ? "card" : "cards"} as traded.</p>
       )}
-      <AddDealCard cards={deals} />
+      {/* The answer comes first: adding the card would be one that nobody gave. */}
+      {!t.unsaid && <AddDealCard cards={deals} />}
       {gone.length > 0 && (
         <p className="text-sm wrap-anywhere" data-gave-away>
           Marked traded in My cards: {gone.map((c, i) => <Fragment key={c.card_id}>{i > 0 && ", "}<Link href={`/cards/${c.card_id}`} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">{c.name}</Link></Fragment>)}. If you still have one, open it and tap “I still have it”.
@@ -122,7 +124,7 @@ export function TradeCard({ trade: t, me, values, threadLink, deals = [] }: Trad
             : <>What you gave counts as yours again in <Link href="/cards" className="font-bold underline underline-offset-4">My cards</Link>.</>}
         </p>
       )}
-      {ops[0]?.op === "did" && t.status === "completed" && <p className="font-bold wrap-anywhere">Did the cards change hands, as {t.vendor_name} says?</p>}
+      {t.unsaid && <p className="font-bold wrap-anywhere">Did the cards change hands, as {t.vendor_name} says?</p>}
       {notices.map((n) => <MissingNote key={n.id} notice={n} named />)}
       {(ops.length > 0 || canCounter || threadLink) && (
         <TradeActions
@@ -136,7 +138,7 @@ export function TradeCard({ trade: t, me, values, threadLink, deals = [] }: Trad
       )}
     </div>
   );
-  const frame = "min-w-0 scroll-mt-32 overflow-hidden rounded-xl border border-line bg-surface";
+  const frame = "min-w-0 scroll-mt-56 overflow-hidden rounded-xl border border-line bg-surface";
 
   if (t.status === "countered") {
     return (
