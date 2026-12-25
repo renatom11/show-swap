@@ -464,7 +464,7 @@ function core(d: Demo): void {
 
   VENDORS.forEach((v, vi) => {
     const user = d.user(v.user);
-    const { cardIds } = saveImport(user, v.source, v.rows.map((r, i) => toImported(v.source, r, i)));
+    const { cardIds } = saveImport(user, v.source, v.rows.map((r, i) => toImported(v.source, r, i)), v.source === "collectr" ? "collectr 2026-12-01" : "");
 
     // Reusable lists
     const bring = cardIds.filter((_, i) => v.rows[i][8] !== "-" && v.rows[i][8] !== O);

@@ -190,7 +190,7 @@ export function updateCard(userId: number, cardId: number, patch: Partial<CardIn
   if (patch.year !== undefined) { sets.push("year = ?"); params.push(yearOrNull(patch.year)); }
   // Saying how many they have is also saying that they have it: a finished trade no longer counts against the card.
   if (patch.quantity !== undefined) { sets.push("quantity = ?", "mine_at = ?"); params.push(quantity(patch.quantity), nowIso()); }
-  if (patch.market_cents !== undefined) { sets.push("market_cents = ?"); params.push(centsOrNull(patch.market_cents, "Market value")); }
+  if (patch.market_cents !== undefined) { sets.push("market_from = ''", "market_cents = ?"); params.push(centsOrNull(patch.market_cents, "Market value")); }
   if (patch.intent !== undefined) { sets.push("intent = ?"); params.push(assertOneOf(patch.intent, INTENTS, "intent")); }
   // Another slab from now on: what the old number was, and how long it was here, says nothing about this one (./missing.ts).
   const other = slabKey({ cert: patch.cert_number ?? before.cert_number, grader: patch.grader ?? before.grader }) !== slabKey({ cert: before.cert_number, grader: before.grader });
@@ -297,15 +297,16 @@ export interface SaveImportResult {
  * A card they handed over on ShowSwap (./handover.ts) is left out: the other app does not know it is gone.
  * There is no asking price: ShowSwap never stores one, whatever the file holds (the price is set at the booth).
  */
-export function saveImport(userId: number, source: CardSource, importedCards: readonly ImportedCard[]): SaveImportResult {
+/** `marketFrom`: whose the market values are, when the file is known to be that app's own. */
+export function saveImport(userId: number, source: CardSource, importedCards: readonly ImportedCard[], marketFrom = ""): SaveImportResult {
   assertActive(userId);
   assertOneOf(source, SOURCES, "source");
   const db = getDb();
   const insert = db.prepare(
     `INSERT INTO cards (owner_id, name, category, set_name, card_number, year, variant, condition, grader, grade, cert_number,
-                        quantity, market_cents, image_url, notes, intent, source, external_id, dedupe_key)
+                        quantity, market_cents, market_from, image_url, notes, intent, source, external_id, dedupe_key)
      VALUES (@owner_id, @name, @category, @set_name, @card_number, @year, @variant, @condition, @grader, @grade, @cert_number,
-             @quantity, @market_cents, @image_url, @notes, @intent, @source, @external_id, @dedupe_key)`,
+             @quantity, @market_cents, @market_from, @image_url, @notes, @intent, @source, @external_id, @dedupe_key)`,
   );
   const update = db.prepare(
     `UPDATE cards SET
@@ -327,6 +328,7 @@ export function saveImport(userId: number, source: CardSource, importedCards: re
        mine_at = CASE WHEN @quantity > 0 AND @quantity < quantity AND NOT (cert_number = '' AND @cert_number <> '') THEN @now ELSE mine_at END,
        quantity = @quantity,
        market_cents = CASE WHEN @unpriced THEN NULL ELSE COALESCE(@market_cents, market_cents) END,
+       market_from = CASE WHEN @unpriced THEN '' WHEN @market_cents IS NULL THEN market_from ELSE @market_from END,
        updated_at = @now
      WHERE id = @id`,
   );
@@ -360,6 +362,7 @@ export function saveImport(userId: number, source: CardSource, importedCards: re
         cert_number: (c.cert_number ?? "").trim(),
         quantity: Number.isInteger(c.quantity) && c.quantity >= 0 ? c.quantity : 1,
         market_cents: c.market_cents ?? null,
+        market_from: (c.market_cents ?? null) === null ? "" : marketFrom,
         image_url: (c.image_url ?? "").trim(),
         notes: (c.notes ?? "").trim(),
         intent: c.intent && INTENTS.includes(c.intent) ? c.intent : "for_sale",

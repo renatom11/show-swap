@@ -31,7 +31,7 @@ export interface PocketUpdate { token: string; parts: Parts }
 export type PocketShowInfo = Pick<Show, "slug" | "name" | "venue" | "city" | "region" | "starts_on" | "ends_on" | "timezone">;
 export interface PocketVendor { id: number; name: string; booth: string; /** There is more at the table than the case lists. */ partial?: number; /** Nobody was at the table when the copy was made: until when, in ms, and as lib/away says it. */ away?: { about: string; until: number }; /** What they say to kids. */ kids?: string }
 /** `day` is when the source gave the figure, YYYY-MM-DD. */
-export interface PocketValue { cents: number; source: PriceSource; day: string; not_for?: string }
+export interface PocketValue { cents: number; source: PriceSource; day: string; not_for?: string; from?: string }
 
 /** The card fields that are public at a show and that a search or a result needs. */
 export type PocketCardText = Pick<
@@ -124,13 +124,17 @@ export function packCards(rows: readonly (PocketCardText & { show_card_id: numbe
 const SOURCE: readonly PriceSource[] = ["tcgplayer", "ebay", "alt", "import"];
 const DAY_MS = 86_400_000;
 /** [cents or 0, one digit per card for the source, day number], in the order of the cards. */
-type ValueColumns = [number[], string, number[]];
+/** The last one only where a figure is from an app's file: each file once, and per card which (1 is the first, 0 none). */
+type ValueColumns = [number[], string, number[], Repeated?];
 export function packValues(values: readonly (PocketValue | null)[]): ValueColumns {
-  return [
+  const files = [...new Set(values.flatMap((v) => v?.from ?? []))];
+  const columns: ValueColumns = [
     values.map((v) => v?.cents ?? 0),
     values.map((v) => (v ? SOURCE.indexOf(v.source) : 0)).join(""),
     values.map((v) => (v ? Math.floor(Date.parse(v.day) / DAY_MS) : 0)),
   ];
+  if (files.length) columns.push([files, values.map((v) => files.indexOf(v?.from ?? "") + 1)]);
+  return columns;
 }
 
 const STATUS: readonly ShowCardStatus[] = ["available", "reserved", "sold", "traded"];
@@ -192,7 +196,7 @@ export function unpack(parts: Parts): PocketShow {
   const cards: PocketCard[] = [];
   for (let b = 0; b < BUCKETS; b++) {
     const c = parts[`c${b}`] as CardColumns;
-    const [cents, source, day] = parts[`v${b}`] as ValueColumns;
+    const [cents, source, day, files] = parts[`v${b}`] as ValueColumns;
     if (c.id.length !== live[b].length || c.id.length !== cents.length) throw new Error("the parts of this copy do not fit together");
     const text = ([values, which]: Repeated, i: number) => values[which[i]];
     let id = 0;
@@ -206,7 +210,7 @@ export function unpack(parts: Parts): PocketShow {
           name: c.name[i], card_number: c.num[i], cert_number: c.cert[i], year: c.year[i] || null,
           set_name: text(c.set, i), category: text(c.cat, i), variant: text(c.var, i), condition: text(c.cond, i), grader: text(c.by, i), grade: text(c.gr, i),
           ...readLive(live[b][i]),
-          value: cents[i] ? { cents: cents[i], source: SOURCE[Number(source[i])], day: new Date(day[i] * DAY_MS).toISOString().slice(0, 10), not_for: notFor(SOURCE[Number(source[i])], { condition: text(c.cond, i), grader: text(c.by, i), grade: text(c.gr, i) }) } : null,
+          value: cents[i] ? { cents: cents[i], source: SOURCE[Number(source[i])], day: new Date(day[i] * DAY_MS).toISOString().slice(0, 10), not_for: notFor(SOURCE[Number(source[i])], { condition: text(c.cond, i), grader: text(c.by, i), grade: text(c.gr, i) }), ...(files?.[1][i] && { from: files[0][files[1][i] - 1] }) } : null,
         });
       }
     }

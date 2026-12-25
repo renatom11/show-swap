@@ -45,6 +45,7 @@ export function SideTotal({ values }: { values: (MarketValueData | null | undefi
         <span className="text-sm font-bold">Market value{values.length > 1 && " together"}</span>
         <span className="type-number text-xl leading-7">{known.length ? formatPrice(known.reduce((n, v) => n + v.cents, 0)) : "None yet"}</span>
       </span>
+      {known.length === 0 && <span className="block text-sm text-muted">No price source has a figure for {missing === 1 ? "this card" : "these cards"} yet. Look {missing === 1 ? "it" : "them"} up together at the table.</span>}
       {missing > 0 && known.length > 0 && (
         <span className="block text-sm font-semibold">
           {plural(missing, "card")} {missing === 1 ? "has" : "have"} no value yet and {missing === 1 ? "is" : "are"} not counted.

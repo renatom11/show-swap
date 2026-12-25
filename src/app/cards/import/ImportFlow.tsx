@@ -111,7 +111,7 @@ export function ImportFlow({ choices, lists: initialLists, forShow, sample }: Im
     if (!input.trim()) return setError("Choose the file your app exported, or paste its text below.");
     setBusy(true);
     setError("");
-    const ready = await Promise.all([import("@/lib/importers"), import("@/lib/importers/plain-list")]).then(([m, { plainList, aboutLines }]) => {
+    const ready = await Promise.all([import("@/lib/importers"), import("@/lib/tables/whole")]).then(([m, { plainList, aboutLines }]) => {
       const list = plainList(input, input === pasted || /\.txt$/i.test(fileName)) ?? undefined;
       return { ...m.withoutPrices(list?.text ?? input), list, aboutLines };
     }).catch(() => null);

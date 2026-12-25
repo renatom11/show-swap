@@ -100,7 +100,7 @@ export {
 export { beforeDoors, type Before, type Welcome } from "./before-state";
 export * from "./knock";
 export { offeredCard, offeredLines, offersOpen, type OfferAsk } from "./offered";
-export { BoothTakenError, MAX_BOUGHT, MAX_QUICK, assertBoothFree, boothHolder, openQuickTable, quickEntry, quickView, saveQuick, saveQuickBuying, setPartial, type QuickLine, type QuickResult, type QuickView } from "./quick";
+export { BoothTakenError, MAX_BOUGHT, MAX_QUICK, assertBoothFree, boothHolder, buyingRead, openQuickTable, quickEntry, quickView, saveQuick, saveQuickBuying, setPartial, type QuickLine, type QuickResult, type QuickView } from "./quick";
 export { lastVendors, myShowsToRepeat, repeatShow } from "./again";
 export {
   MAX_NOTE, MAX_NOTES, answerFix, fixBooth, fromOrganizer, hushOrganizer, markNotHere, noteToVendors, organizerDesk, sayHere, takeBackNotHere, type FromOrganizer, type OrganizerDesk, type OrganizerTable,

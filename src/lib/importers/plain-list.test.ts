@@ -16,8 +16,8 @@ describe("a list from somebody's notes", () => {
       const r = paste([...JIN.slice(i), ...JIN.slice(0, i)].join("\n"));
       expect(r.cards, JIN[i]).toHaveLength(8);
       expect(r.list!.skipped).toEqual([]);
-      expect(r.brief).toContain("umbreon vmax alt evolving skies|||NM|1");
-      expect(r.brief).toContain("greninja ex sir||214/167||2");
+      expect(r.brief).toContain("Umbreon VMAX Alt|Evolving Skies||NM|1");
+      expect(r.brief).toContain("Greninja ex Sir||214/167||2");
       expect([r.warnings, r.question]).toEqual([[], undefined]);
     }
   });
@@ -29,11 +29,11 @@ describe("a list from somebody's notes", () => {
   });
   it("reads how many there are, and leaves the name clean", () => {
     const text = "2x greninja ex\nx3 mew\nabra x4\nabra 5x lp\nzubat (2)\n3 ditto\n1999 charizard\nmega charizard x\n151 mew\n12X onix, jungle";
-    expect(paste(text).brief).toEqual(["greninja ex||||2", "mew||||3", "abra||||4", "abra|||LP|5", "zubat||||2", "ditto||||3", "charizard||||1", "mega charizard x||||1", "151 mew||||1", "onix|jungle|||12"]);
+    expect(paste(text).brief).toEqual(["Greninja ex||||2", "Mew||||3", "Abra||||4", "Abra|||LP|5", "Zubat||||2", "Ditto||||3", "Charizard||||1", "Mega Charizard X||||1", "151 Mew||||1", "Onix|jungle|||12"]);
   });
   it("takes bullets, numbers and ticks off", () => {
-    expect(paste("- umbreon\n• 2x mew\n☐ iono\n[x] ditto\n* abra").brief.map((b) => b.split("|")[0])).toEqual(["umbreon", "mew", "iono", "ditto", "abra"]);
-    expect(paste("1. umbreon\n2. mew\n3) iono").brief.map((b) => b.split("|")[0])).toEqual(["umbreon", "mew", "iono"]);
+    expect(paste("- umbreon\n• 2x mew\n☐ iono\n[x] ditto\n* abra").brief.map((b) => b.split("|")[0])).toEqual(["Umbreon", "Mew", "Iono", "Ditto", "Abra"]);
+    expect(paste("1. umbreon\n2. mew\n3) iono").brief.map((b) => b.split("|")[0])).toEqual(["Umbreon", "Mew", "Iono"]);
   });
   it("reads what is between commas", () => {
     expect(paste("Charizard,Base Set,4/102,PSA 9\nMew, Fossil, 8/62, NM\nKen Griffey Jr., 1989 Upper Deck, #1, PSA 10").brief).toEqual(["Charizard|Base Set|4/102|PSA 9|1", "Mew|Fossil|8/62|NM|1", "Ken Griffey Jr.|1989 Upper Deck|1|PSA 10|1"]);
@@ -41,21 +41,21 @@ describe("a list from somebody's notes", () => {
   });
   it("shows every line it does not take, word for word", () => {
     const r = paste("My trade binder\n\numbreon\nPokemon:\n-----\n0x mew\nTotal 12\n215/203");
-    expect(r.brief).toEqual(["umbreon||||1"]);
+    expect(r.brief).toEqual(["Umbreon||||1"]);
     expect(r.list!.skipped).toEqual(["My trade binder", "Pokemon:", "-----", "0x mew", "Total 12", "215/203"]);
   });
   it("sends no price of theirs", () => {
     const r = paste("umbreon $1,200 obo\nmew nm asking $80\nabra paid 40\nditto 25 bucks");
-    expect(r.brief).toEqual(["umbreon||||1", "mew|||NM|1", "abra||||1", "ditto||||1"]);
+    expect(r.brief).toEqual(["Umbreon||||1", "Mew|||NM|1", "Abra||||1", "Ditto||||1"]);
     expect(r.list!.prices).toBe(4);
     expect(r.list!.text).not.toMatch(/200|80|40|25/);
   });
   it("keeps two slabs with a cert apart", () => {
-    expect(paste("luka doncic prizm #280 psa 10 cert 45880177\nluka doncic prizm #280 psa 10 cert 45880178").cards.map((c) => [c.name, c.cert_number, c.quantity])).toEqual([["luka doncic prizm", "45880177", 1], ["luka doncic prizm", "45880178", 1]]);
+    expect(paste("luka doncic prizm #280 psa 10 cert 45880177\nluka doncic prizm #280 psa 10 cert 45880178").cards.map((c) => [c.name, c.cert_number, c.quantity])).toEqual([["Luka Doncic", "45880177", 1], ["Luka Doncic", "45880178", 1]]);
   });
   it("speaks of lines, and counts them as they were pasted", () => {
     const r = paste("umbreon\n\nmew\numbreon");
-    expect(r.warnings.map(aboutLines)).toEqual(["Line 4: umbreon matches an earlier line, quantities were added together"]);
+    expect(r.warnings.map(aboutLines)).toEqual(["Line 4: Umbreon matches an earlier line, quantities were added together"]);
     expect(aboutLines("7 rows match (rows 17, 35, 71 and 4 more)")).toBe("7 rows match (lines 16, 34, 70 and 4 more)");
   });
 });
@@ -67,7 +67,7 @@ describe("a table stays a table", () => {
   ])("%j", (text) => expect(plainList(text, true)).toBeNull());
   it("a real CSV does not turn its headings into a card", () => {
     expect(paste("Name,Set,Card Number,Grade\nCharizard,Base Set,4/102,PSA 9").brief).toEqual(["Charizard|Base Set|4/102|PSA 9|1"]);
-    expect(paste("Card Name\numbreon vmax alt\n2x mew").brief).toEqual(["umbreon vmax alt||||1", "mew||||2"]);
+    expect(paste("Card Name\numbreon vmax alt\n2x mew").brief).toEqual(["Umbreon VMAX Alt||||1", "Mew||||2"]);
   });
   it("a file with columns is one without headings too, and says what it took for headings", () => {
     expect(plainList("Charizard,Base Set,4/102\nMew,Fossil,8/62", false)).toBeNull();

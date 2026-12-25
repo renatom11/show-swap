@@ -13,7 +13,7 @@ import { SORTS, sortWords, type DigSort } from "@/lib/dig/boxes";
 import { normalizeText } from "@/lib/db/text";
 import { normCert } from "@/lib/scan/cert";
 import { cardsShown, lookedForLine } from "@/lib/tables/hall";
-import { LINE_CONDITIONS, LINE_GRADERS, LINE_GRADES, LINE_MAX, isBought, isGradedLine, lineHasPrice, readLine } from "@/lib/tables/line";
+import { LINE_GRADERS, LINE_GRADES, LINE_MAX, conditionsFor, isBought, isGradedLine, lineHasPrice, readCard, readLine, withName } from "@/lib/tables/line";
 
 const GOAL = 10, FIRST_WISHES = 5;
 const LINK = "inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4";
@@ -138,25 +138,32 @@ export function QuickTable({ who, slug, booth, offMap, vendorId, partial, known,
 
 /** One card: what it is, what shape it is in, and the way out again. Only the last one asks by itself; the others wait for a tap. */
 function Line({ line, last, change, takeOut }: { line: KeptLine; last: boolean; change: (patch: Partial<KeptLine>) => void; takeOut: () => void }) {
-  const read = readLine(line.text), said = isGradedLine(read), tapped = Boolean(line.grade || line.condition);
+  const read = readCard(line.text), said = isGradedLine(read), tapped = Boolean(line.grade || line.condition);
   const [open, setOpen] = useState(false), [by, setBy] = useState("");
   const grader = by || (tapped || said ? "" : line.grader ?? "");
   const shape = tapped ? (line.grade ? `${line.grader} ${line.grade}`.trim() : line.condition) : said ? (read.grade ? `${read.grader} ${read.grade}` : read.condition) : "";
   const pick = (patch: Partial<KeptLine>) => { change(patch); setOpen(false); setBy(""); };
-  const asking = open || (last && !shape);
+  const asking = open || (last && !shape), about = [read.year, read.set_name, read.card_number && (read.card_number.includes("/") ? read.card_number : `#${read.card_number}`), read.variant].filter(Boolean).join(" ");
   return (
     <li className="px-4 py-2" data-line>
       <div className="flex flex-wrap items-center justify-end gap-x-2">
-        <span className="min-w-[7.5rem] flex-1 leading-snug font-bold wrap-anywhere">{[read.year, read.name, read.card_number].filter(Boolean).join(" ")}</span>
+        <span className="min-w-[7.5rem] flex-1 leading-snug font-bold wrap-anywhere">{read.name}{about && <span className="block text-sm font-normal text-muted">{about}</span>}</span>
         {(shape || !last) && !line.error && <button type="button" className={CHIP} aria-expanded={open} onClick={() => { setOpen(!open); setBy(""); }}>{shape || "Condition?"}{shape && <span className="sr-only">, change it</span>}</button>}
         <button type="button" className="min-h-11 shrink-0 px-2 text-sm font-bold underline underline-offset-4" onClick={takeOut}>Take out<span className="sr-only">: {read.name}</span></button>
       </div>
       {line.error && <p className="text-sm font-semibold text-danger-text">{line.error}</p>}
+      {!line.error && (line.who?.length ?? 0) > 0 && (
+        <div role="group" aria-label="Who is it?" className="flex flex-wrap items-center gap-1.5 pt-1 pb-1.5" data-who>
+          {line.who!.length > 1 && <span className="basis-full text-sm">Which one? People search by the whole name.</span>}
+          {line.who!.map((w) => <button key={w} type="button" className={CHIP} onClick={() => change({ text: withName(line.text, w) })}>{w}?</button>)}
+          <button type="button" className={LINK} onClick={() => change({ who: [] })}>Leave it<span className="sr-only">: {read.name}</span></button>
+        </div>
+      )}
       {asking && !line.error && (
         <div role="group" aria-label={grader ? `${grader} grade` : "Condition or grading company"} className="flex flex-wrap gap-1.5 pt-1 pb-1.5">
           {grader
             ? <>{LINE_GRADES.map((g) => <button key={g} type="button" className={CHIP} onClick={() => pick({ grader, grade: g, condition: "" })}><span className="sr-only">{grader} </span>{g}</button>)}<button type="button" className={LINK} onClick={() => { setBy(""); if (line.grader) change({ grader: "" }); }}>Not {grader}</button></>
-            : <>{LINE_CONDITIONS.map((c) => <button key={c} type="button" className={CHIP} onClick={() => pick({ condition: c, grade: "", grader: "" })}>{c}</button>)}{LINE_GRADERS.map((g) => <button key={g} type="button" className={CHIP} onClick={() => setBy(g)}>{g}</button>)}</>}
+            : <>{conditionsFor(line.text).map((c) => <button key={c} type="button" className={CHIP} onClick={() => pick({ condition: c, grade: "", grader: "" })}>{c}</button>)}{LINE_GRADERS.map((g) => <button key={g} type="button" className={CHIP} onClick={() => setBy(g)}>{g}</button>)}</>}
         </div>
       )}
     </li>
@@ -164,12 +171,14 @@ function Line({ line, last, change, takeOut }: { line: KeptLine; last: boolean; 
 }
 
 type Extra = { buying: string } | { dig: string; sort: DigSort };
+interface Read { /** What people are sent for, and what they are not. */ buy: string; not: string }
 /** Sends one line that is not a card. "": it is saved; otherwise why not. */
-async function sendLine(slug: string, who: number, line: Extra): Promise<string> {
+async function sendLine(slug: string, who: number, line: Extra, heard?: (read: Read) => void): Promise<string> {
   const lost = "No signal. Try again in a moment.";
   try {
     const res = await fetch(`/my-shows/${slug}/quick/cards`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ who, ...line }), signal: AbortSignal.timeout(12_000) });
-    const { error } = (await res.json()) as { error?: string };
+    const { error, read } = (await res.json()) as { error?: string; read?: Read };
+    if (read) heard?.(read);
     return error ?? (res.ok ? "" : lost);
   } catch { return lost; }
 }
@@ -201,15 +210,25 @@ function Boxes({ slug, who }: { slug: string; who: number }) {
 
 /** One line, once. Finer choices are on "What to buy" under My case. */
 function Buying({ slug, who }: { slug: string; who: number }) {
-  const [text, setText] = useState(""), [state, setState] = useState<"" | "busy" | "saved">(""), [error, setError] = useState("");
+  const [text, setText] = useState(""), [state, setState] = useState<"" | "busy" | "saved">(""), [read, setRead] = useState<Read | null>(null), [error, setError] = useState("");
   const save = async (e: SyntheticEvent) => {
     e.preventDefault();
     if (!text.trim() || state === "busy") return;
     setState("busy"); setError("");
-    const why = await sendLine(slug, who, { buying: text });
+    const why = await sendLine(slug, who, { buying: text }, setRead);
     setState(why ? "" : "saved"); setError(why);
   };
-  if (state === "saved") return <p className="mb-6 font-bold" role="status">What you buy is on your page now: “{text.trim()}”.</p>;
+  if (state === "saved") return (
+    <div className="mb-6" role="status" data-understood>
+      <p className="font-bold wrap-anywhere">What you buy is on your page now: “{text.trim()}”.</p>
+      {read && (
+        <p className="mt-1 flex flex-wrap items-center gap-x-3 text-sm">
+          <span className="min-w-0 wrap-anywhere">{read.buy ? `Understood: ${read.buy}.` : ""}{read.not && ` Not: ${read.not}.`}</span>
+          <Link href={`/my-shows/${slug}/buy#buying`} className={LINK}>Change<span className="sr-only"> what you buy</span></Link>
+        </p>
+      )}
+    </div>
+  );
   return (
     <form onSubmit={save} className="mb-6">
       <div className="flex items-end gap-2">

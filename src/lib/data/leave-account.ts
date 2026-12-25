@@ -130,7 +130,7 @@ function remove(me: number, name: string): void {
   const cards = ids("SELECT id FROM cards WHERE owner_id = ?", me).filter((id) => !keepCards.has(id));
   leavingCollection(cards);
   inChunks(cards, (m) => `DELETE FROM cards WHERE id IN (${m})`);
-  run("UPDATE cards SET notes = '', market_cents = NULL, external_id = '' WHERE owner_id = ?", me);
+  run("UPDATE cards SET notes = '', market_cents = NULL, market_from = '', external_id = '' WHERE owner_id = ?", me);
   run("DELETE FROM file_notes WHERE card_id IN (SELECT id FROM cards WHERE owner_id = ?)", me);
   run("DELETE FROM card_stories WHERE card_id IN (SELECT id FROM cards WHERE owner_id = ?)", me);
 

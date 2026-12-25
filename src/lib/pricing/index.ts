@@ -5,7 +5,7 @@ import { baseName, norm } from "./cardtext";
 import { alt } from "./providers/alt";
 import { ebay } from "./providers/ebay";
 import { tcgplayer } from "./providers/tcgplayer";
-import { notFor } from "./types";
+import { NOT_CHECKED, fileApp, notFor } from "./types";
 import type { MarketLink, PriceableCard, PriceProvider, PriceQuote } from "./types";
 
 export * from "./types";
@@ -14,7 +14,7 @@ export { OUTBOUND_HOSTS, setPricingFetch } from "./http";
 
 type LiveSource = PriceProvider["source"];
 type Outcome = "hit" | "miss" | "error";
-type CardRow = PriceableCard & { updated_at: string; copy_of?: number | null };
+type CardRow = PriceableCard & { updated_at: string; market_from?: string; copy_of?: number | null };
 
 const PROVIDERS: Record<LiveSource, PriceProvider> = { tcgplayer, ebay, alt };
 const HOUR_MS = 3600_000;
@@ -53,7 +53,7 @@ const relevantProviders = (card: PriceableCard) => ORDER.map((s) => PROVIDERS[s]
 function readCards(ids: readonly number[], priced?: readonly number[]): CardRow[] {
   const only = priced ? `AND (id IN (SELECT value FROM json_each(?)) OR (market_cents > 0 AND (source IN (${IMPORTED}) OR copy_of IS NOT NULL)))` : "";
   return getDb().prepare(
-    `SELECT id, name, category, set_name, card_number, year, variant, condition, grader, grade, source, market_cents, updated_at, copy_of
+    `SELECT id, name, category, set_name, card_number, year, variant, condition, grader, grade, source, market_cents, market_from, updated_at, copy_of
      FROM cards WHERE id IN (SELECT value FROM json_each(?)) ${only}`,
   ).all(JSON.stringify(ids), ...(priced ? [JSON.stringify(priced)] : [])) as CardRow[];
 }
@@ -114,7 +114,9 @@ export function getQuotes(cardIds: readonly number[], known?: ReadonlyMap<number
     const platform = IMPORT_NAMES[card.source] ?? (card.copy_of ? "collection app" : undefined);
     if (platform && card.market_cents !== null && card.market_cents > 0) {
       quotes.push({
-        card_id: card.id, source: "import", cents: card.market_cents, basis: `Value from the vendor's ${platform} export`,
+        card_id: card.id, source: "import", cents: card.market_cents, ...(card.market_from && { from: card.market_from }),
+        // Somebody who calls a sheet of their own a Collectr file does not make it Collectr's figure.
+        basis: fileApp(card.market_from) ? NOT_CHECKED : `Value from the vendor's ${card.source === "collectr" ? "own file" : `${platform} export`}`,
         url: "", fetched_at: card.updated_at,
       });
     }

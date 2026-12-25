@@ -85,7 +85,7 @@ function build(show: Show, old: Built | undefined, now: number): Built {
     // In the order of the cards, so these have to be made again with them.
     part(VALUE_PARTS[i], cs.flatMap((c, k) => [printed[k], c.cards, values[k]]), () => packValues(cs.flatMap((c, k) => c.cards.map((l): PocketValue | null => {
       const v = values[k].values[l.card_id];
-      return v && { cents: v.cents, source: v.source, day: values[k].days[l.card_id] };
+      return v && { cents: v.cents, source: v.source, day: values[k].days[l.card_id], ...(v.from && { from: v.from }) };
     }))));
   });
   b.token = makeToken(b.hashes);

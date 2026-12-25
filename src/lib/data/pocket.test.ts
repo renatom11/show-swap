@@ -246,3 +246,10 @@ describe("one person's own part", () => {
     expect(todayPath(null, "2026-08-01")).toBe("/shows");
   });
 });
+
+it("the copy on the phone says whose figure it is, as the page does", () => {
+  const named = saveImport(vendor.id, "collectr", [imported({ name: "Mew", market_cents: 500, dedupe_key: "m1" })], "collectr 2026-06-01").cardIds;
+  addCardsToCase(vendor.id, show.id, [...named, ...cards(vendor, { name: "Abra", market_cents: 700 }, { name: "Ditto" })]);
+  const p = phone(); p.sync();
+  expect(p.show.cards.map((c) => [c.name, c.value?.cents, c.value?.from]).sort()).toEqual([["Abra", 700, undefined], ["Ditto", undefined, undefined], ["Mew", 500, "collectr 2026-06-01"]]);
+});

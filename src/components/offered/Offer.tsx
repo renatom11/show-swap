@@ -25,7 +25,7 @@ import { agoText } from "@/lib/pocket/find";
 import { properLabel } from "@/lib/search/label";
 import type { MissingNotice } from "@/lib/scan/missing";
 import { askedFor } from "@/lib/search/spoken";
-import { LINE_CONDITIONS, LINE_GRADERS, LINE_GRADES, LINE_MAX, isBought, lineHasPrice } from "@/lib/tables/line";
+import { conditionsFor, LINE_GRADERS, LINE_GRADES, LINE_MAX, isBought, lineHasPrice } from "@/lib/tables/line";
 
 const DEBOUNCE_MS = 200, PATIENCE_MS = 1200, MIN_LENGTH = 3;
 /** Opened again after this long, the stack is another person's. */
@@ -187,7 +187,7 @@ export function Offer({ slug, who, table, skip, query, setQuery, field, onBought
               {a.own.length > 0 && <p className="font-bold wrap-anywhere">{helperOf ? ownWords(a.own, box).replace(/^You have/, `${helperOf} has`).replace("your case", "the case") : ownWords(a.own, box)}</p>}
               {now!.saved && <p className="text-sm text-muted">From the copy on this phone, saved {now!.saved}. Cards may have sold since.</p>}
             </div>
-            <ShapePick key={shapeWord(shape)} shape={shape} pick={setTapped} />
+            <ShapePick key={shapeWord(shape)} shape={shape} text={text} pick={setTapped} />
             {!helperOf && (a.market || a.links.length > 0) && <MarketQuotes key={key} fold audience="buying" about={a.market?.for || undefined} quotes={a.market?.quotes ?? []} links={a.links} now={now!.now} headingId="offer-market" className="mt-3" />}
             {helperOf ? <p className="mt-3">Only {helperOf} buys for this table. Call them, or ask the person to come back.</p> : (
               <div className="mt-3 flex flex-wrap gap-2">
@@ -243,14 +243,14 @@ function Row({ seen, first, line, offline, buyIt, undo, move }: { seen: Seen; fi
 }
 
 /** What shape it is in: read from the words, or one or two taps. Nobody has to say. */
-function ShapePick({ shape, pick }: { shape: Shape; pick: (s: Shape) => void }) {
+function ShapePick({ shape, text, pick }: { shape: Shape; /** The card, as typed: an old one has other words for its shape. */ text: string; pick: (s: Shape) => void }) {
   const said = isSaid(shape), [open, setOpen] = useState(!said), [by, setBy] = useState(shape.grade ? "" : shape.grader);
   if (!open) return <button type="button" className={cx(CHIP, "mt-1")} onClick={() => { setOpen(true); setBy(""); }}>{shapeWord(shape)}<span className="sr-only">, change it</span></button>;
   return (
     <div role="group" aria-label={by ? `${by} grade` : "Condition, or who graded it"} className="flex flex-wrap gap-1.5 pt-1.5 pb-1">
       {by
         ? <>{LINE_GRADES.map((g) => <button key={g} type="button" className={CHIP} onClick={() => pick({ grader: by, grade: g, condition: "" })}><span className="sr-only">{by} </span>{g}</button>)}<button type="button" className={LINK} onClick={() => setBy("")}>Not {by}</button></>
-        : <>{LINE_CONDITIONS.map((c) => <button key={c} type="button" className={CHIP} onClick={() => pick({ grader: "", grade: "", condition: c })}>{c}</button>)}{LINE_GRADERS.map((g) => <button key={g} type="button" className={CHIP} onClick={() => setBy(g)}>{g}</button>)}</>}
+        : <>{conditionsFor(text).map((c) => <button key={c} type="button" className={CHIP} onClick={() => pick({ grader: "", grade: "", condition: c })}>{c}</button>)}{LINE_GRADERS.map((g) => <button key={g} type="button" className={CHIP} onClick={() => setBy(g)}>{g}</button>)}</>}
     </div>
   );
 }

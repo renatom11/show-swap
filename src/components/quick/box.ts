@@ -82,8 +82,8 @@ export class Box {
     this.soon(BOUGHT_MS);
     return key;
   };
-  change = (key: string, patch: Partial<QuickLine>): void => {
-    this.set({ lines: this.state.lines.map((l) => (l.key === key ? { ...l, ...patch, error: undefined } : l)) });
+  change = (key: string, patch: Partial<QuickLine> & Pick<KeptLine, "who">): void => {
+    this.set({ lines: this.state.lines.map((l) => (l.key === key ? { ...l, ...(patch.text !== undefined && { who: undefined }), ...patch, error: undefined } : l)) });
     this.soon(isBought({ key }) ? BOUGHT_MS : SETTLE_MS);
   };
   private now = () => { this.wait = FIRST_WAIT; void this.send(); };
@@ -117,7 +117,8 @@ export class Box {
           // It cannot be taken out: it stands there again, with the reason.
           if (l.gone && r.error) return [{ ...l, gone: undefined, sent: sign({ ...l, gone: undefined }), error: r.error }];
           if (l.gone && sent === sign(l)) return [];
-          return [{ ...l, sent, error: sent === sign(l) ? r.error : undefined }];
+          const { who, ...line } = l, now = who?.length === 0 ? who : sent === sign(l) ? r.who : undefined;
+          return [{ ...line, sent, error: sent === sign(l) ? r.error : undefined, ...(now && { who: now }) }];
         }),
       });
       // Typed while that was on its way.

@@ -1,3 +1,4 @@
+import { isWorn } from "@/lib/shape";
 import type { Card } from "@/lib/types";
 
 /** Where a market value came from. "import" = the value in the vendor's own platform export. */
@@ -9,13 +10,23 @@ export const PRICE_SOURCE_LABEL: Record<PriceSource, string> = {
   alt: "Alt",
   import: "the owner’s own file",
 };
+/** A figure out of an app's own file (cards.market_from): "Collectr", and the day it is from. null: nobody can tell whose it is. */
+export function fileApp(from: string | undefined): { app: string; day: string } | null {
+  const [app, iso = ""] = (from ?? "").split(" ");
+  if (app !== "collectr") return null;
+  const [y, m, d] = iso.split("-").map(Number);
+  return { app: "Collectr", day: iso ? `${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][m - 1]} ${d}, ${y}` : "" };
+}
+/** "Collectr market price, Dec 20, 2026". */
+export const fileFigure = (f: { app: string; day: string }): string => `${f.app} market price, ${f.day || "date not in the file"}`;
+export const NOT_CHECKED = "From the file the vendor brought in, not checked by ShowSwap";
 /** "HP" for a figure that is the same for every condition, next to a played raw card. undefined: it fits, or nobody can tell. */
 export function notFor(source: PriceSource, c: Pick<Card, "condition" | "grader" | "grade">): string | undefined {
   const condition = c.condition.trim();
-  return source !== "import" && !c.grader && !c.grade && /^(lp|mp|hp|dmg|vg|poor|damaged|played)$/i.test(condition) ? condition.toUpperCase() : undefined;
+  return source !== "import" && !c.grader && !c.grade && isWorn(condition) ? condition.toUpperCase() : undefined;
 }
 /** After "from": who says so, and whether it is for this card's condition. */
-export const saidBy = (v: { source: PriceSource; not_for?: string }): string => `${PRICE_SOURCE_LABEL[v.source]}${v.not_for ? `, not for this condition (${v.not_for})` : ""}`;
+export const saidBy = (v: { source: PriceSource; not_for?: string; from?: string }): string => `${fileApp(v.from) ? `${fileApp(v.from)!.app} (the owner’s file, ${fileApp(v.from)!.day || "no date"}), not checked by ShowSwap` : PRICE_SOURCE_LABEL[v.source]}${v.not_for ? `, not for this condition (${v.not_for})` : ""}`;
 
 /** One market reference for one card. Never a vendor's asking price: ShowSwap has none. */
 export interface PriceQuote {
@@ -27,6 +38,8 @@ export interface PriceQuote {
   fetched_at: string;   // ISO-8601 UTC. For "import": when the card was last written, not how old the figure is
   /** "HP": the source has one figure for every condition, and this card is played. */
   not_for?: string;
+  /** Only "import": whose figure it is, see fileApp. */
+  from?: string;
   /** Another figure takes its place then, in ms since 1970. */
   until?: number;
 }

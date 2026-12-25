@@ -13,6 +13,7 @@ import { generic } from "./generic";
 import { rarecandy } from "./rarecandy";
 
 export type { Answers, ImportedCard, Importer, ImportResult, Question } from "./types";
+import { marketFrom } from "./whose";
 
 /** In the order the import screen should list them. */
 export const IMPORTERS: Importer[] = [collectr, alt, cardladder, rarecandy, generic];
@@ -255,8 +256,9 @@ export function importCsv(text: string, source?: CardSource, answers: Answers = 
   const app = importer === generic ? layoutOf(headers)?.app : undefined;
   // One question for a file and not more: without an answer to the others, what they are about is left out.
   const ask = [question, result.question].find((q) => q && (q.id in answers || !Object.keys(answers).length));
+  const from = marketFrom(headers);
   return {
-    source: importer.source, ...(app ? { app } : {}), cards: result.cards, warnings: [...warnings, ...result.warnings],
+    source: importer.source, ...(app ? { app } : {}), ...(from ? { marketFrom: from } : {}), cards: result.cards, warnings: [...warnings, ...result.warnings],
     flagged: warnings.length + result.flagged, ...(ask && result.cards.length ? { question: ask } : {}),
   };
 }

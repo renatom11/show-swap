@@ -5,9 +5,12 @@ import { plainText } from "@/lib/plain-text";
 import { getDb } from "@/lib/db";
 import { showPhase, type Clock } from "@/lib/format";
 import { boothIndex, isNoBooth, matchBooths } from "@/lib/floormap";
-import { norm } from "@/lib/pricing/cardtext";
-import { KINDS, MAX_LINE, MAX_NAME, MAX_NAMES, cleanBuying, isBuying, thingOfLine, type Buying } from "@/lib/sell/kinds";
-import { LINE_MAX, isBought, lineHasPrice, readLine, type CardLine } from "@/lib/tables/line";
+import { isSport } from "@/lib/boxes/sets";
+import { clausesOf } from "@/lib/sell/clauses";
+import { kindsIn, limitsOf, nameIn, type Limits, type Not } from "@/lib/sell/limits";
+import { KINDS, MAX_LINE, MAX_NAME, MAX_NAMES, buyingWords, cleanBuying, isBuying, thingOfLine, type Buying } from "@/lib/sell/kinds";
+import { readWhole } from "@/lib/tables/card";
+import { LINE_MAX, MAKERS, isBought, lineHasPrice, readLine, type CardLine } from "@/lib/tables/line";
 import type { Card, Show, ShowVendor } from "@/lib/types";
 import { getUser } from "./accounts";
 import { parseAsk } from "./ask-text";
@@ -22,6 +25,7 @@ import { noticesFor } from "./missing";
 import { isThere, listedIn, openCases } from "./sheets";
 import { SETTLED_DAYS } from "./small-groups";
 import { assertActive } from "./standing";
+import { whoIsMeant } from "./surname";
 import { getShow } from "./shows";
 import { normalizeText, tx } from "./util";
 import { alertWants } from "./want-match";
@@ -107,7 +111,7 @@ export interface QuickLine {
 }
 export interface QuickResult {
   /** By key. `error`: this line cannot be a card as it is, and why. Everything else has arrived. */
-  lines: Record<string, { error?: string }>;
+  lines: Record<string, { error?: string; /** The name is one word: who it can be (./surname.ts). */ who?: string[] }>;
   /** Cards of the case that can be seen. */
   shown: number;
   /** How many of the cards from here MIN_ASKERS people or more looked for at this show today. 0 also for fewer people. */
@@ -118,6 +122,8 @@ export interface QuickResult {
   touched: number[];
 }
 
+/** A card as a line that reads the same: for a phone that has lost its own list. */
+const lineOf = (c: Card) => [c.year, c.name, c.set_name, c.card_number && (c.card_number.includes("/") ? c.card_number : `#${c.card_number}`), c.variant].filter(Boolean).join(" ");
 const flat = (v: unknown, max: number) => (typeof v === "string" ? plainText(v.replace(/\s+/g, " ")).trim().slice(0, max) : "");
 function cleanLines(v: unknown): QuickLine[] {
   const out = new Map<string, QuickLine>();
@@ -132,7 +138,7 @@ function cleanLines(v: unknown): QuickLine[] {
 
 const CATEGORY: Record<string, string> = { pokemon: "Pokemon", magic: "Magic", "yu gi oh": "Yu-Gi-Oh!" };
 const KNOWN = new Set(KINDS.map(([k]) => k));
-/** What My cards calls it, "" when nothing says. */
+/** What My cards calls it, "" when nothing says. `line`: with the maker and the set still in the name. */
 function categoryOf(showId: number, line: CardLine): string {
   const text = [line.name, line.card_number].filter(Boolean).join(" ");
   const [kind = ""] = thingOfLine("", text).kinds, game = kind.split(":")[0];
@@ -142,33 +148,23 @@ function categoryOf(showId: number, line: CardLine): string {
   const asked = getDb().prepare("SELECT category FROM show_asks WHERE show_id = ? AND key = ? LIMIT 1").get(showId, ask.key) as { category: string } | undefined;
   return asked?.category || guessCategory(line.name, ask.key);
 }
-/** The set, where the end of the line is the name of one: "Lugia Neo Genesis". */
-function splitSet(name: string, category: string): Pick<CardLine, "name" | "set_name"> {
-  const words = name.split(" ");
-  if (category !== "Pokemon" || words.length < 2) return { name, set_name: "" };
-  if (/^base$/i.test(words[words.length - 1])) return { name: words.slice(0, -1).join(" "), set_name: "Base Set" };
-  const set = thingOfLine("", name).setName;
-  for (let i = 1; set && i < words.length; i++) if (norm(words.slice(i).join(" ")) === set) return { name: words.slice(0, i).join(" "), set_name: words.slice(i).join(" ") };
-  return { name, set_name: "" };
-}
-
 /** A listing of the same card, for what is printed on it. The number of one that is gone may be another card's by now, so the words have to agree. */
-function printOf(of: number, text: string): Pick<Fields, "name" | "category" | "set_name" | "card_number" | "year"> & { variant: string } | null {
+function printOf(of: number, text: string): Pick<Fields, "name" | "category" | "set_name" | "card_number" | "year" | "variant"> | null {
   const c = of > 0 && (getDb().prepare("SELECT c.name, c.category, c.set_name, c.card_number, c.year, c.variant FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id JOIN cards c ON c.id = sc.card_id WHERE sc.id = ? AND sv.removed_at = ''").get(of) as Card | undefined);
   const said = new Set(normalizeText(text).split(" "));
   return c && normalizeText(`${c.name} ${c.set_name}`).split(" ").every((w) => said.has(w)) ? { name: c.name, category: c.category, set_name: c.set_name, card_number: c.card_number, year: c.year, variant: c.variant } : null;
 }
-type Fields = Required<Pick<CardInput, "name" | "category" | "set_name" | "card_number" | "condition" | "grader" | "grade" | "cert_number">> & { year: number | null };
-/** What a typed line says. */
-export function cardOf(showId: number, l: QuickLine): Fields {
+type Fields = Required<Pick<CardInput, "name" | "category" | "set_name" | "card_number" | "variant" | "condition" | "grader" | "grade" | "cert_number">> & { year: number | null };
+/** `had`: the card this line made. A line that still says what is on it changes nothing but its shape, whatever was filled in by hand since. */
+export function cardOf(showId: number, l: QuickLine, had?: Card): Fields {
   // A phone sends what was tapped, but anybody can send anything.
   if ([l.text, l.grader, l.grade, l.condition, l.cert].some((x) => x && lineHasPrice(x))) throw new ValidationError("Leave out the price. You agree on it at the table.");
   const r = readLine(l.text), print = isBought(l) ? printOf(l.of ?? 0, l.text) : null;
   if (!r.name) throw new ValidationError("Say which card it is, for example: Charizard Base PSA 6");
-  const category = categoryOf(showId, r);
+  const { name, category, set_name, card_number, year, variant } = had && lineOf(had) === l.text ? had : readWhole(l.text, undefined, categoryOf(showId, r));
   const tapped = Boolean(l.grade || l.condition);
   return {
-    ...splitSet(r.name, category), category, card_number: r.card_number, year: r.year, ...print, cert_number: l.cert ?? "",
+    name, category, set_name, card_number, year, variant, ...print, cert_number: l.cert ?? "",
     grader: tapped ? (l.grade ? l.grader ?? "" : "") : r.grader || (l.cert ? l.grader ?? "" : ""), grade: tapped ? l.grade ?? "" : r.grade, condition: tapped ? (l.grade ? "" : l.condition ?? "") : r.condition,
   };
 }
@@ -218,7 +214,7 @@ export function saveQuick(userId: number, showId: number, sent: unknown, at: Clo
           }
           kept[l.key] = 0;
         } else {
-          const f = cardOf(show.id, l);
+          const f = cardOf(show.id, l, card);
           if (card && known < 0) { out.lines[l.key] = {}; continue; }
           if (card) {
             const next = Object.entries(sort === "bought" ? { condition: f.condition, grader: f.grader, grade: f.grade } : f).filter(([k, v]) => String(card[k as keyof Card] ?? "") !== String(v ?? ""));
@@ -242,6 +238,8 @@ export function saveQuick(userId: number, showId: number, sent: unknown, at: Clo
             kept[l.key] = had ? -id : id;
             made[sort]++;
           }
+          const who = sort === "quick" ? whoIsMeant(show.id, f) : [];
+          if (who.length) { out.lines[l.key] = { who }; continue; }
         }
         out.lines[l.key] = {};
       } catch (e) {
@@ -279,33 +277,53 @@ export function quickView(userId: number, show: Show, reg: ShowVendor, at: Clock
     lines: kept.flatMap(([key, id]) => {
       const c = cards.get(id);
       if (!c || !there.has(id)) return [];
-      return [{ key, text: [c.year, c.name, c.set_name, c.card_number && (c.card_number.includes("/") ? c.card_number : `#${c.card_number}`)].filter(Boolean).join(" "), grader: c.grader, grade: c.grade, condition: c.condition, cert: c.cert_number }];
+      return [{ key, text: lineOf(c), grader: c.grader, grade: c.grade, condition: c.condition, cert: c.cert_number }];
     }),
   };
 }
 
 // ---------------------------------------------------------------- "What I buy", in one line
 
-/** "Vintage Pokemon, Jordan, sealed" -> what a vendor could have tapped: kinds where the words name one, names for the rest. */
+/** Whether a plain "no" is a no to all of this kind. "No Pokemon slabs" is not. */
+const refuses = (n: Not, kind: string) => !n.name && !n.slab && !n.raw && !n.sealed && !n.bulk && !n.from && n.to === 9999 && (n.kinds.length
+  ? (n.kinds.includes(kind) || (n.kinds.includes("pokemon") && kind.startsWith("pokemon"))) && (!(n.modern || n.vintage) || kind.startsWith("pokemon"))
+  : (n.modern && kind === "pokemon:new") || (n.vintage && /:old$/.test(kind)));
+/** What they said before, without what this line turns down. */
+function without(b: Buying, l: Limits): Buying {
+  const no = (kind: string) => l.not.some((n) => refuses(n, kind)), pokemon = l.not.some((n) => !n.modern && !n.vintage && refuses(n, "pokemon:new") && refuses(n, "pokemon:old"));
+  return {
+    ...b, kinds: b.kinds.filter((k) => !no(k)), names: b.names.filter((name) => !l.not.some((n) => n.name && normalizeText(n.name) === normalizeText(name)) && !(pokemon && thingOfLine("", name).kinds[0]?.startsWith("pokemon"))),
+    sealed: b.sealed && !l.not.some((n) => n.sealed && !n.kinds.length), bulk: b.bulk && !l.not.some((n) => n.bulk && !n.kinds.length),
+  };
+}
+/** "Vintage Pokemon, Jordan, sealed" -> what a vendor could have tapped: kinds where the words name one, names for the rest. "No Pokemon" is none of it. */
 export function buyingFromLine(line: string): Buying {
-  const kinds: string[] = [], names: string[] = [];
+  const said = line.slice(0, MAX_LINE), { wants, all } = clausesOf(said), l = limitsOf(said);
+  const kinds: string[] = all ? [...KNOWN] : [], names: string[] = [];
   let sealed = false, bulk = false;
-  for (const part of line.slice(0, MAX_LINE).split(/[,;/]|\band\b|\bor\b/i).map((p) => p.trim()).filter(Boolean)) {
-    const t = thingOfLine("", part);
-    // "Charizard" and "Lions" are names, although they say what game it is. "Vintage hockey" is not one.
-    const named = t.towns.length > 0 || (t.kinds.includes("pokemon") && !/pok[eé]mon|pkmn/i.test(part));
-    const known = named ? [] : t.kinds.flatMap((k) => (k === "pokemon" ? ["pokemon:old", "pokemon:mid", "pokemon:new"] : KNOWN.has(k) ? [k] : []));
+  for (const part of wants) {
+    const t = thingOfLine("", part), many = kindsIn(part);
+    // "Pre-1980 sports" is the old ones, and "vintage" by itself is too.
+    const old = l.to < 1980 || /\bvintage\b/i.test(part), sports = many.length > 5 && many.includes("sport:old");
+    const known = (sports && old) || (l.to < 1980 && !many.length && MAKERS.test(part)) ? ["sport:old"] : many.flatMap((k) => (k === "pokemon" ? ["pokemon:old", "pokemon:mid", "pokemon:new"] : KNOWN.has(k) ? [k] : []));
     sealed ||= t.sealed;
     bulk ||= t.bulk;
     kinds.push(...known);
-    if (!known.length && !t.sealed && !t.bulk && part.length <= MAX_NAME && names.length < MAX_NAMES) names.push(part);
+    // "Raw or graded, whole collections" is how, and not what.
+    if (!known.length && !t.sealed && !t.bulk && part.length <= MAX_NAME && names.length < MAX_NAMES && nameIn(part)) names.push(part);
   }
-  return cleanBuying({ kinds, names, sealed, bulk, line });
+  const old = l.to < 1980 || wants.some((w) => /^(?:pre[- ]?war )?vintage(?: (?:only|cards?))?$/i.test(w));
+  if (old && (kinds.some((k) => isSport(k)) || !(kinds.length || names.length))) kinds.push("sport:old");
+  const form = /\braw (?:or|and|&) (?:graded|slab)|\b(?:graded|slabs?|slabbed) (?:or|and|&) raw\b/i.test(said) ? "any" : l.raw || l.not.some((n) => n.raw && !n.kinds.length) ? "slab" : l.slab || l.not.some((n) => n.slab && !n.kinds.length) ? "raw" : "any";
+  return without(cleanBuying({ kinds, names, sealed, bulk, form, line }), l);
 }
-/** Next to what they said before, never instead of it. */
+/** Next to what they said before, never instead of it. Only what the line turns down goes. */
 export function saveQuickBuying(userId: number, show: Show, line: string): Buying {
   assertActive(userId);
-  const old = myBuying(userId, show).says, says = buyingFromLine(line);
+  const { says: had, counts } = myBuying(userId, show), says = buyingFromLine(line), old = without(had, limitsOf(says.line));
   if (!isBuying(says) && !isBuying(old)) throw new ValidationError("Say what you buy in a few words, for example: vintage Pokemon, Jordan");
-  return saveBuying(userId, { says: { ...old, kinds: [...old.kinds, ...says.kinds], names: [...old.names, ...says.names], sealed: old.sealed || says.sealed, bulk: old.bulk || says.bulk, line: says.line }, counts: myBuying(userId, show).counts });
+  const form = says.form !== "any" || /\b(?:raw|graded|slabs?)\b/i.test(line) ? says.form : old.form;
+  return saveBuying(userId, { says: { ...old, form, kinds: [...old.kinds, ...says.kinds], names: [...old.names, ...says.names], sealed: old.sealed || says.sealed, bulk: old.bulk || says.bulk, line: says.line }, counts });
 }
+/** What was understood, for the moment after "Save": what they are sent, and what they are not. */
+export const buyingRead = (b: Buying): { buy: string; not: string } => ({ buy: buyingWords(b), not: clausesOf(b.line).nots.join(" · ") });

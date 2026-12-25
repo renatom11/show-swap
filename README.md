@@ -406,6 +406,9 @@ For the first shows, where a few tables of many are on ShowSwap (`src/lib/tables
 
 - **Search that finds nothing** says how many tables are here out of how many, when the organizer gave a number (`shows.table_count`) or drew a
   map. The words are in one place, `hallLine`. Nothing on a page says that nobody *has* a card, only that nobody has *listed* it.
+- **One reading of a typed line** (`src/lib/tables/line.ts`, and `card.ts` with the Pokémon sets) for the quick table, a pasted list, the form's
+  "Fill in the fields from this line" and the selling page. Vintage conditions (`src/lib/shape.ts`) stay apart from card game ones, and the words on a
+  slab are its grade. A surname alone gets a question ("Roberto Clemente?", `surname.ts`), from the cards of the show and `towns.ts`; no name changes by itself.
 - **The knock** (`/shows/<slug>/knock`): one quiet line under a search with at most two results. The visitor shows the page to a table. One
   sentence about a kind of card, from three people up, and a QR code. It takes nothing from the visitor's search. **Slips for tables**
   (`/shows/<slug>/slips`) are the same for the organizer, six to a sheet. No table that has not joined is stored or listed anywhere.
@@ -1032,7 +1035,7 @@ not say what it is, the page asks.
 
 - Vendors say what they buy once, on "What I buy" (`src/lib/data/buying.ts`). It is public and stays from show to show; "Not today, I am
   full" lasts one day. Prices, percentages and budgets are refused (`saysMoney`): a price is agreed at the table.
-- A vendor who said what they buy is taken at their word, and so is what they leave out: "vintage only", "no women's", "slabs" (`limits.ts`). Others are judged by their case, and the page says that they have not said.
+- A vendor who said what they buy is taken at their word, and so is what they leave out: "vintage only", "no women's", "slabs", "everything but Pokemon" (`clauses.ts`, `limits.ts`). The quick table says after Save what it understood. Others are judged by their case, and the page says that they have not said.
 - **What somebody carries is private.** Nobody else can read a list. A vendor sees cards only on the seller's own screen, or when the
   seller asks that table first (`askAhead`): then those cards and a name, until taken back. Alerts name no cards. Vendors who opt in get
   a count of kinds, by the rule of small groups.
@@ -1089,7 +1092,8 @@ writes, where that was seen and how sure it is: `src/lib/importers/FORMATS.md`. 
 **A market value comes only from a heading that cannot be the vendor's own price**: "Market Price", "Market Value", "FMV", an app's
 own column in that app's own file. "Price", "Value", "My value", "Est.", "Comp", "Sticker", "Asking" and Collectr's "Price Override"
 are left out, and the screen says so. A market value in a plain spreadsheet is never shown either: only the four apps are credited
-as a source. If a file has such a column and no market value, the next import of it clears the value stored from it before.
+as a source. When the headings are Collectr's own (`whose.ts`; the source somebody picks is not enough), the figure carries its name and the day out of
+"Market Price (As of …)" (`cards.market_from`). If a file has such a column and no market value, the next import of it clears the value stored from it before.
 
 The browser reads the file (`file.ts`: old alphabets, UTF-16, .xlsx) and blanks costs, own prices and notes that say what was paid
 (`withoutPrices`) before anything is sent. The server never reads those columns either.
@@ -1152,5 +1156,5 @@ in the schema for old databases; the application never reads or writes it.
   next night on (`shown_from` and `was` on `card_prices`, 09:00 UTC). A card without any figure gets its first at once, and so do an import, an
   edited card and the vendor's own button. A list, its filters and the card's page therefore say the same.
 - **What a figure is not** stands beside it: "Not for this condition (HP)" on a played raw card (`notFor` in `src/lib/pricing/types.ts`), and "Value
-  in the vendor's own file", age unknown, for one from an import. No figure is worked out for a condition.
+  in the vendor's own file", age unknown, for one from an import; "Collectr market price, Dec 20, 2026" with "not checked by ShowSwap" when the file is Collectr's own. No figure is worked out for a condition.
 - **The cert number** has a way to the grader's own check (`certCheck` in `src/lib/card-words.ts`) and never a tick. "What do these words mean?" explains only the words on that card.

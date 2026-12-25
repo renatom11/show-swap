@@ -167,8 +167,8 @@ export class Demo {
    */
   bulk(userId: number, cards: readonly BulkCard[], priced: string): number[] {
     const add = this.db.prepare(
-      `INSERT INTO cards (owner_id, name, category, set_name, card_number, year, variant, condition, grader, grade, cert_number, quantity, market_cents, image_url, intent, source, dedupe_key, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'collectr', ?, ?, ?)`,
+      `INSERT INTO cards (owner_id, name, category, set_name, card_number, year, variant, condition, grader, grade, cert_number, quantity, market_cents, market_from, image_url, intent, source, dedupe_key, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'collectr 2026-12-01', ?, ?, 'collectr', ?, ?, ?)`,
     );
     const index = cardIndexer();
     const read = `${priced}T12:00:00.000Z`;

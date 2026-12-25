@@ -30,8 +30,8 @@ export function sellCopy(entryId: number, card: { id: number; quantity: number }
   const db = getDb(), now = nowIso();
   const copy = Number(db.prepare(
     // No cert number: nobody said which of the slabs it was.
-    `INSERT INTO cards (owner_id, name, category, set_name, card_number, year, variant, condition, grader, grade, quantity, market_cents, image_url, notes, intent, copy_of, created_at, updated_at)
-     SELECT owner_id, name, category, set_name, card_number, year, variant, condition, grader, grade, 0, CASE WHEN copy_of IS NOT NULL OR source NOT IN ('manual','generic') THEN market_cents END, image_url, notes, intent, id, created_at, ? FROM cards WHERE id = ?`).run(now, card.id).lastInsertRowid);
+    `INSERT INTO cards (owner_id, name, category, set_name, card_number, year, variant, condition, grader, grade, quantity, market_cents, market_from, image_url, notes, intent, copy_of, market_from, created_at, updated_at)
+     SELECT owner_id, name, category, set_name, card_number, year, variant, condition, grader, grade, 0, CASE WHEN copy_of IS NOT NULL OR source NOT IN ('manual','generic') THEN market_cents END, market_from, image_url, notes, intent, id, market_from, created_at, ? FROM cards WHERE id = ?`).run(now, card.id).lastInsertRowid);
   indexCard(copy);
   // The day's recap says what it was worth.
   db.prepare("INSERT INTO card_prices (card_id, source, cents, basis, url, fetched_at, shown_from, was) SELECT ?, source, cents, basis, url, fetched_at, shown_from, was FROM card_prices WHERE card_id = ?").run(copy, card.id);

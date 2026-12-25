@@ -30,7 +30,7 @@ export async function POST(request: Request): Promise<Response> {
       cards = cards.filter((_, i) => !keys.has(keyed[i].dedupe_key));
     }
     noteSeen(req.user.id);
-    saved = saveImport(req.user.id, result.source, cards.map((c) => (c.intent ? c : { ...c, intent: defaultIntent })));
+    saved = saveImport(req.user.id, result.source, cards.map((c) => (c.intent ? c : { ...c, intent: defaultIntent })), result.marketFrom);
   } catch (e) {
     return json({ error: failure(e).message }, 400);
   }
