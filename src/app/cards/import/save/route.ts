@@ -1,5 +1,5 @@
 import { revalidatePath } from "next/cache";
-import { INTENTS, SOURCES, addCardsToList, createList, listLists, matchImport, noticesForCards, rowsByKey, sameCards, saveImport, sawMissing } from "@/lib/data";
+import { INTENTS, SOURCES, addCardsToList, asBefore, createList, listLists, matchImport, noteSeen, noticesForCards, rowsByKey, sameCards, saveImport, sawMissing } from "@/lib/data";
 import { refreshPricesLater } from "@/app/_lib/prices";
 import { oneOf, toId } from "../../_lib/options";
 import { failure } from "../../_lib/server";
@@ -21,13 +21,15 @@ export async function POST(request: Request): Promise<Response> {
 
   let saved;
   try {
-    let cards = result.cards;
+    // A note in a file can be meant for nobody else ("at PSA, back jan"). Buyers read it when the vendor says so.
+    let cards = asBefore(req.user.id, result.source, result.cards).map((c) => (req.body.showNotes === true || !c.notes ? c : { ...c, notes: "", file_note: c.notes }));
     if (req.answers.same !== "add") {
       const owned = rowsByKey(req.user.id, result.source);
       const keyed = matchImport(owned, cards);
       const { keys } = sameCards(req.user.id, result.source, owned, keyed);
       cards = cards.filter((_, i) => !keys.has(keyed[i].dedupe_key));
     }
+    noteSeen(req.user.id);
     saved = saveImport(req.user.id, result.source, cards.map((c) => (c.intent ? c : { ...c, intent: defaultIntent })));
   } catch (e) {
     return json({ error: failure(e).message }, 400);

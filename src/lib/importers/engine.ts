@@ -2,7 +2,7 @@ import type { Answers, ImportedCard, ImportResult } from "./types";
 import { isCostHeader, isPriceHeader, mapColumns, normalizeHeader, type Aliases, type Field } from "./columns";
 import {
   splitTitle,
-  clean, datePairs, gradeFromTitle, gradeQualifier, normalizeKeyPart, parseBool, parseCategory, parseCondition, parseGrade, parseIntent,
+  certInNote, clean, datePairs, gradeFromTitle, gradeQualifier, normalizeKeyPart, parseBool, parseCategory, parseCondition, parseGrade, parseIntent,
   parseMoney, parseQuantity, parseYear, stableHash, tellsCost,
 } from "./normalize";
 import { layoutOf, readPriceCharting } from "./layouts";
@@ -31,8 +31,8 @@ export const setRowNumber = (row: Row, n: number) => void rowNumbers.set(row, n)
  * Without either, a raw card's condition is part of the key, so an NM and an LP copy keep their own keys
  * whatever the row order and whichever of them is in the file.
  */
-export function dedupeKey(c: Omit<ImportedCard, "dedupe_key">): string {
-  if (c.cert_number) return `cert:${normalizeKeyPart(c.cert_number)}`;
+export function dedupeKey(c: Omit<ImportedCard, "dedupe_key">, withoutCert = false): string {
+  if (c.cert_number && !withoutCert) return `cert:${normalizeKeyPart(c.cert_number)}`;
   const tail = [c.variant, c.grader, c.grade];
   const parts = c.external_id
     ? ["id", c.external_id, ...tail]
@@ -43,11 +43,14 @@ export function dedupeKey(c: Omit<ImportedCard, "dedupe_key">): string {
 const list = (rows: number[]) => (rows.length > 4 ? `rows ${rows.slice(0, 3).join(", ")} and ${(rows.length - 3).toLocaleString("en-US")} more` : `rows ${rows.join(", ")}`);
 const count = (n: number) => n.toLocaleString("en-US");
 
+/** So many cards are named in one sentence. */
+const NAMED = 60;
+
 /** Warnings in the order they came up. More than three rows with the same problem are one sentence. */
 class Problems {
-  private readonly all: { kind: string; row: number; text: string }[] = [];
-  /** `kind`: the problem in words that go after "12 rows", or "" for one that always stands alone. */
-  add(row: number, kind: string, text: string) { this.all.push({ kind, row, text }); }
+  private readonly all: { kind: string; row: number; text: string; card?: string }[] = [];
+  /** `kind`: the problem in words that go after "12 rows", or "" for one that always stands alone. `card`: named one by one in that sentence too. */
+  add(row: number, kind: string, text: string, card?: string) { this.all.push({ kind, row, text, card }); }
   get flagged() { return this.all.length; }
   sentences(): string[] {
     const by = new Map<string, number[]>();
@@ -58,6 +61,8 @@ class Problems {
       if (!rows || rows.length <= 3) return `Row ${row}${text}`;
       if (said.has(kind)) return [];
       said.add(kind);
+      const names = [...new Set(this.all.flatMap((p) => (p.kind === kind && p.card ? [p.card] : [])))];
+      if (names.length) return `${count(rows.length)} rows ${kind}: ${names.slice(0, NAMED).join(", ")}${names.length > NAMED ? ` and ${count(names.length - NAMED)} more` : ""} (${list(rows)})`;
       return `${count(rows.length)} rows ${kind} (${list(rows)})`;
     });
   }
@@ -187,9 +192,11 @@ export function parseRows(rows: Row[], options: ParseOptions = {}): Omit<ImportR
 
     let notes = get("notes");
     if (tellsCost(notes)) {
-      problems.add(at, "have a note about what you paid. Notes are public, so those stay with you", `: the note for ${name} says what you paid, so it was left out`);
+      problems.add(at, "have a note about what you paid, so those stay with you", `: the note for ${name} says what you paid, so it was left out`);
       notes = "";
     }
+    // Collectr has no column for a cert, so people write it into the note. Of a raw card's note no number is taken.
+    if (!cert && grading.grader && grading.grade) ({ cert, rest: notes } = certInNote(notes));
     const forSale = parseBool(get("forSale")), forTrade = parseBool(get("forTrade")), pc = parseBool(get("pc"));
     const intent = pc ? "pc"
       : forSale && forTrade ? "sale_or_trade"
@@ -227,9 +234,11 @@ export function parseRows(rows: Row[], options: ParseOptions = {}): Omit<ImportR
 
     // Two rows can share a key (same card in two portfolios). Never lose one.
     const base = dedupeKey(card);
+    if (card.cert_number) card.bare_key = dedupeKey(card, true);
+    const said = () => `${card.name} ${`${card.grader} ${card.grade}`.trim() || card.condition}`.trim();
     const n = (copies.get(base) ?? 0) + 1;
     if (n > 1 && card.cert_number) {
-      return problems.add(at, "skipped: their cert is in this file already", ` skipped: cert ${card.cert_number} (${name}) is already in this file`);
+      return problems.add(at, "have a cert that is in this file already. A cert is one slab, so each counts once", `: cert ${card.cert_number} (${said()}) is in this file already. It is one slab, so it counts once`, `${said()}, cert ${card.cert_number}`);
     }
     // The name is in it because a platform's id can stand for more than one card.
     const identity = [base, card.intent, card.condition, ...[card.name, card.set_name, card.card_number].map(normalizeKeyPart)].join("|");
@@ -237,7 +246,7 @@ export function parseRows(rows: Row[], options: ParseOptions = {}): Omit<ImportR
     if (other) {
       other.quantity += card.quantity;
       other.market_cents ??= card.market_cents;
-      return problems.add(at, "match an earlier row, so their quantities were added together", `: ${name} matches an earlier row, quantities were added together`);
+      return problems.add(at, "match an earlier row, so their quantities were added together", `: ${name} matches an earlier row, quantities were added together`, said());
     }
     card.dedupe_key = n === 1 ? base : `${base}#${n}`;
     copies.set(base, n);

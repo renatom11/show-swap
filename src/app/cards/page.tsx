@@ -9,9 +9,10 @@ import { plural } from "@/components/format";
 import { SearchIcon } from "@/components/icons";
 import { Instead } from "@/components/search/Instead";
 import { requireUser } from "@/lib/auth";
-import { INTENTS, SOURCES, countCardsBySource, countMyCards, listLists, listMyCards, listMyShows, marketValues, meantAmongMine, nowIso, showToSellAt } from "@/lib/data";
+import { INTENTS, SOURCES, countCardsBySource, countMyCards, listLists, listMyCards, listMyShows, fileNotesOf, isDemoAccount, notesFromFiles, marketValues, meantAmongMine, nowIso, showToSellAt } from "@/lib/data";
 import { showPhase } from "@/lib/format";
 import { CollectionList, type CollectionCard } from "./_components/CollectionList";
+import { NotesFromFiles } from "./_components/NotesFromFiles";
 import { RefreshValuesButton } from "./_components/RefreshValuesButton";
 import { INTENT_OPTIONS, SOURCE_LABEL, oneOf, toId, type RouteProps } from "./_lib/options";
 
@@ -50,11 +51,12 @@ export default async function MyCardsPage({ searchParams }: RouteProps) {
   }
   const pages = Math.max(1, Math.ceil(matching / PAGE_SIZE));
   const current = Math.min(page, pages);
-  const cards: CollectionCard[] = listMyCards(user.id, { ...filters, limit: PAGE_SIZE, offset: (current - 1) * PAGE_SIZE }).map((c) => ({
+  const mine = listMyCards(user.id, { ...filters, limit: PAGE_SIZE, offset: (current - 1) * PAGE_SIZE }), fileNotes = fileNotesOf(user.id, mine.map((c) => c.id));
+  const cards: CollectionCard[] = mine.map((c) => ({
     id: c.id, name: c.name, category: c.category, set_name: c.set_name, card_number: c.card_number, year: c.year,
-    variant: c.variant, condition: c.condition, grader: c.grader, grade: c.grade, quantity: c.quantity,
+    variant: c.variant, condition: c.condition, grader: c.grader, grade: c.grade, cert_number: c.cert_number, quantity: c.quantity,
     image_url: c.image_url, notes: c.notes, intent: c.intent,
-    sourceLabel: SOURCE_LABEL[c.source],
+    sourceLabel: SOURCE_LABEL[c.source], fileNote: fileNotes.get(c.id),
   }));
   const values = marketValues(cards.map((c) => c.id));
   const today = nowIso();
@@ -62,6 +64,8 @@ export default async function MyCardsPage({ searchParams }: RouteProps) {
     .filter((s) => showPhase(s, today) !== "past")
     .map((s) => ({ id: s.id, name: s.name }));
 
+  // Once, to whoever imported before notes stayed private.
+  const open = SOURCES.some((s) => s !== "manual" && bySource[s]) && !isDemoAccount(user.email) ? notesFromFiles(user.id) : [];
   const sellAt = total > 0 ? showToSellAt(user.id) : null;
 
   const href = (patch: Record<string, string | undefined>) => {
@@ -146,6 +150,7 @@ export default async function MyCardsPage({ searchParams }: RouteProps) {
             </p>
             {filtered && <Link href="/cards" className="inline-flex min-h-11 items-center text-sm font-bold underline decoration-2 underline-offset-4">Clear</Link>}
           </div>
+          {open.length > 0 && <NotesFromFiles notes={open.slice(0, 500)} count={open.length} />}
           {meant?.found && <Instead q={q} meant={meant.q} back={href({ exact: "1" })} />}
           {cards.length === 0 ? (
             <EmptyState title="No cards match" action={<Button href="/cards" variant="secondary">Show all cards</Button>}>

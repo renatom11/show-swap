@@ -92,6 +92,19 @@ export function parseGrade(gradeText: string, graderText = ""): { grader: string
   return { grader, grade: "" };
 }
 
+const CERT_SAID = /(?:\b(?:cert(?:ificate|ification)?|slab|serial|psa|bgs|cgc|sgc|beckett)\b[\s:#.]*(?:(?:no|num|number)\b[\s:#.]*)?|#\s?)(\d{7,10})(?!\d)/gi;
+/**
+ * The cert number in a note about a slab, for apps that have no column for one: "cert 45880177", "CGC 4022187003", "same slab 48213377",
+ * or nothing but the number. "" when there is none, or when two are named. `rest` is what else the note says.
+ */
+export function certInNote(note: string): { cert: string; rest: string } {
+  const text = note.length > 300 ? "" : note.trim();
+  if (/^\d{7,10}$/.test(text) && !/^20\d\d(0[1-9]|1[0-2])([0-2]\d|3[01])$/.test(text)) return { cert: text, rest: "" }; // 20261224 is a day
+  const found = [...text.matchAll(CERT_SAID)];
+  if (new Set(found.map((m) => m[1])).size !== 1) return { cert: "", rest: note };
+  return { cert: found[0][1], rest: found[0][0].length === text.length ? "" : note };
+}
+
 /** "PSA 8 (OC)", "PSA 7 MK": a grade with a flaw named beside it, which is worth less than the plain grade. "" when there is none. */
 export function gradeQualifier(gradeText: string): string {
   return /(?:^|[\d\s(])(OC|ST|PD|OF|MK|MC|Q)\)?\s*$/.exec(clean(gradeText))?.[1] ?? "";

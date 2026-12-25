@@ -4,7 +4,7 @@ import type { CardSource, Intent } from "@/lib/types";
 
 export interface PreviewRow {
   name: string; category: string; set_name: string; card_number: string; year: number | null; variant: string;
-  condition: string; grader: string; grade: string; quantity: number;
+  condition: string; grader: string; grade: string; cert_number: string; quantity: number;
   market_cents: number | null; notes: string;
   /** null when the file does not say, so the default applies. */
   intent: Intent | null;
@@ -33,6 +33,8 @@ export interface ImportPreview {
   /** Names of cards from the last file of this app that are not in this one. */
   notInFile: string[];
   withNotes: number;
+  /** The notes of the new cards, for whoever wants buyers to read them. */
+  notes: { name: string; note: string }[];
   withMarket: number;
   withIntent: number;
   warnings: string[];

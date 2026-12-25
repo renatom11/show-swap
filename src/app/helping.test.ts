@@ -34,7 +34,7 @@ const DENIED: Record<string, string> = {};
 const denied = (_why: string, files: Record<string, string>) => Object.assign(DENIED, files);
 denied("a card, a list or an import: only who owns it", {
   "app/account/cards.csv/route.ts": "GET",
-  "app/cards/actions.ts": "quickEditCard bulkIntent bulkAddToList bulkAddToShow bulkDelete refreshMarketValues saveCard removeCard",
+  "app/cards/actions.ts": "quickEditCard settleNotesAction bulkIntent bulkAddToList bulkAddToShow bulkDelete refreshMarketValues saveCard removeCard",
   "app/cards/import/preview/route.ts": "POST",
   "app/cards/import/save/route.ts": "POST",
   "app/cards/lists/actions.ts": "createListAction renameListAction deleteListAction removeFromListAction applyListAtShowAction",

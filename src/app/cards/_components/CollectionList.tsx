@@ -15,8 +15,8 @@ import { INTENT_OPTIONS, INTENT_SHORT, LOCATION_OPTIONS, type ActionResult } fro
 export type CollectionCard = Pick<
   Card,
   | "id" | "name" | "category" | "set_name" | "card_number" | "year" | "variant" | "condition" | "grader" | "grade"
-  | "quantity" | "image_url" | "notes" | "intent"
-> & { sourceLabel: string };
+  | "cert_number" | "quantity" | "image_url" | "notes" | "intent"
+> & { sourceLabel: string; /** What their file says about it, which only they see. */ fileNote?: string };
 
 export interface CollectionListProps {
   cards: CollectionCard[];
@@ -103,8 +103,9 @@ export function CollectionList({ cards, values, lists, shows, sellAt }: Collecti
               {editing !== card.id && (
                 <div className="-mt-3 flex flex-wrap items-center gap-x-4 pr-3 pb-1 pl-3 text-sm text-muted md:-mt-2 md:pr-4 md:pl-[7.25rem]">
                   <button type="button" className="flex min-h-11 items-center font-bold text-ink underline decoration-line-strong decoration-2 underline-offset-4 hover:decoration-ink" aria-label={`Change ${card.name}`} onClick={() => setEditing(card.id)}>Change</button>
-                  <span className="min-w-0 wrap-anywhere">{[card.quantity !== 1 && `Qty ${card.quantity}`, card.sourceLabel].filter(Boolean).join(" · ")}</span>
+                  <span className="min-w-0 wrap-anywhere">{[card.quantity !== 1 && `Qty ${card.quantity}`, card.cert_number && `cert ${card.cert_number}`, card.sourceLabel].filter(Boolean).join(" · ")}</span>
                   {card.notes && <span className="line-clamp-2 min-w-0 basis-full pb-1 text-ink">Note: {card.notes}</span>}
+                  {card.fileNote && <span className="line-clamp-2 min-w-0 basis-full pb-1">Only you see: {card.fileNote}</span>}
                 </div>
               )}
               {editing === card.id && (
@@ -243,6 +244,12 @@ function QuickEdit({ card, onCancel, onDone }: { card: CollectionCard; onCancel:
         options={INTENT_OPTIONS.map((o) => ({ value: o.value, label: o.value === "pc" ? "Personal collection (PC)" : INTENT_SHORT[o.value] }))}
       />
       <Input label="Note buyers see" optional value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={2000} error={error || undefined} />
+      {card.fileNote && (
+        <p className="text-sm wrap-anywhere md:col-span-3">
+          Only you see this, from your file: “{card.fileNote}”{" "}
+          {notes !== card.fileNote && <button type="button" className="min-h-11 font-bold underline decoration-2 underline-offset-4" onClick={() => setNotes(card.fileNote!)}>Let buyers read it</button>}
+        </p>
+      )}
       <div className="flex flex-wrap items-center gap-2 md:mt-[1.625rem]">
         <Button type="submit" disabled={pending}>{pending ? "Saving…" : "Save"}</Button>
         <Button variant="secondary" onClick={onCancel}>Close</Button>

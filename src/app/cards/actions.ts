@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import {
   INTENTS, LOCATIONS, ValidationError, addCardsToList, bulkDeleteCards, bulkSetIntent, createCard,
-  cardIdsInCase, createList, deleteCard, getShow, listMyCards, noticesForCards, updateCard, type CardInput,
+  cardIdsInCase, createList, deleteCard, getShow, listMyCards, noticesForCards, settleNotes, updateCard, type CardInput,
 } from "@/lib/data";
 import type { Card } from "@/lib/types";
 import { refreshPrices } from "@/lib/pricing";
@@ -40,6 +40,19 @@ export async function quickEditCard(
   }
   refresh();
   return { ok: true, message: "Saved" };
+}
+
+/** Notes that came from a file and were public at once: they stay so, or only the vendor sees them from now on. */
+export async function settleNotesAction(stay: boolean): Promise<ActionResult> {
+  const user = await getCurrentUser();
+  if (!user) return SIGNED_OUT;
+  try {
+    settleNotes(user.id, stay === true);
+  } catch (e) {
+    return failure(e);
+  }
+  refresh();
+  return { ok: true, message: stay === true ? "Buyers can go on reading them." : "Only you see them now." };
 }
 
 export async function bulkIntent(cardIds: number[], intent: string): Promise<ActionResult> {

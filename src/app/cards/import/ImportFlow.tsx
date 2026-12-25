@@ -11,6 +11,7 @@ import type { Intent } from "@/lib/types";
 import { addCardsAction } from "../../my-shows/actions";
 import { ActionForm } from "../_components/ActionForm";
 import { INTENT_OPTIONS } from "../_lib/options";
+import type { PlainList } from "@/lib/importers/plain-list";
 import type { ImportPreview, ImportSaved } from "./types";
 import { AskOnce } from "./AskOnce";
 import { LeftOutCards } from "./LeftOutCards";
@@ -57,11 +58,12 @@ export function ImportFlow({ choices, lists: initialLists, forShow, sample }: Im
   const [error, setError] = useState("");
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   /** The file as it is sent: what was paid, and prices of their own, are taken out on this device. */
-  const [sent, setSent] = useState<{ text: string; own: string[]; notes: number; warnings: string[] } | null>(null);
+  const [sent, setSent] = useState<{ text: string; own: string[]; notes: number; warnings: string[]; /** It was a plain list, and this is what was no card. */ list?: PlainList } | null>(null);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [fileNotes, setFileNotes] = useState<string[]>([]);
   const [saved, setSaved] = useState<ImportSaved | null>(null);
   const [defaultIntent, setDefaultIntent] = useState<Intent>("for_sale");
+  const [showNotes, setShowNotes] = useState(false);
   const [listChoice, setListChoice] = useState("none");
   const [listName, setListName] = useState("Show stock");
   const heading = useRef<HTMLLegendElement & HTMLHeadingElement>(null);
@@ -109,10 +111,14 @@ export function ImportFlow({ choices, lists: initialLists, forShow, sample }: Im
     if (!input.trim()) return setError("Choose the file your app exported, or paste its text below.");
     setBusy(true);
     setError("");
-    const ready = await import("@/lib/importers").then((m) => m.withoutPrices(input)).catch(() => null);
-    const r = ready ? await post<ImportPreview>("/cards/import/preview", { csv: ready.text, source: choice === "auto" ? undefined : choice, answers: said }) : { error: OFFLINE };
+    const ready = await Promise.all([import("@/lib/importers"), import("@/lib/importers/plain-list")]).then(([m, { plainList, aboutLines }]) => {
+      const list = plainList(input, input === pasted || /\.txt$/i.test(fileName)) ?? undefined;
+      return { ...m.withoutPrices(list?.text ?? input), list, aboutLines };
+    }).catch(() => null);
+    const r = ready ? await post<ImportPreview>("/cards/import/preview", { csv: ready.text, source: ready.list ? "generic" : choice === "auto" ? undefined : choice, answers: said }) : { error: OFFLINE };
     setBusy(false);
     if (r.error || !r.data) return setError(r.error ?? OFFLINE);
+    if (ready?.list) r.data.warnings = r.data.warnings.map(ready.aboutLines);
     setSent(ready);
     setAnswers(said);
     setPreview(r.data);
@@ -129,6 +135,7 @@ export function ImportFlow({ choices, lists: initialLists, forShow, sample }: Im
       answers,
       source: preview.source,
       defaultIntent,
+      showNotes,
       listId: listChoice !== "none" && listChoice !== "new" ? Number(listChoice) : undefined,
       newListName: listChoice === "new" ? listName : undefined,
     });
@@ -141,7 +148,7 @@ export function ImportFlow({ choices, lists: initialLists, forShow, sample }: Im
   }
 
   function reset() {
-    setStep(1); setChoice("auto"); setListChoice("none"); setCsv(""); setPasted(""); setFileName(""); setPreview(null); setSent(null); setAnswers({}); setFileNotes([]); setSaved(null); setError("");
+    setStep(1); setChoice("auto"); setShowNotes(false); setListChoice("none"); setCsv(""); setPasted(""); setFileName(""); setPreview(null); setSent(null); setAnswers({}); setFileNotes([]); setSaved(null); setError("");
   }
 
   const warnings = [...fileNotes, ...(sent?.warnings ?? []), ...(preview?.warnings ?? [])];
@@ -176,11 +183,11 @@ export function ImportFlow({ choices, lists: initialLists, forShow, sample }: Im
             />
             {sample !== undefined && <Button variant="secondary" disabled={busy} onClick={() => void readSample(sample)}>Use a sample file</Button>}
             <details className="rounded-lg border border-line bg-surface px-4 py-3" open={pasted !== "" || undefined}>
-              <summary className="font-bold">Or paste the CSV text</summary>
+              <summary className="font-bold">Or paste a list from your notes</summary>
               <Textarea
-                className="mt-3" aria-label="CSV text" rows={6} value={pasted} onChange={(e) => { setPasted(e.target.value); setError(""); }}
-                placeholder={"Name,Set,Card Number,Grade\nCharizard,Base Set,4/102,PSA 9"} spellCheck={false}
-                hint="Pasted text is used instead of the file."
+                className="mt-3" aria-label="Your list" rows={6} value={pasted} onChange={(e) => { setPasted(e.target.value); setError(""); }}
+                placeholder={"umbreon vmax alt evolving skies nm\n2x greninja ex 214/167\ncharizard base set 4/102 psa 9"} spellCheck={false}
+                hint="One card on a line, the way you write it in your notes. The text of a CSV works too. It is used instead of the file."
               />
             </details>
           </div>
@@ -237,10 +244,10 @@ export function ImportFlow({ choices, lists: initialLists, forShow, sample }: Im
               {preview.count === 0 ? "We found no cards in that file" : `${plural(preview.count, "card")} ready to import`}
             </h2>
             <p className="mt-1 text-muted">
-              Read as <strong className="text-ink">{preview.sourceLabel === "Any spreadsheet" ? "a spreadsheet" : preview.sourceLabel}</strong>
+              Read as <strong className="text-ink">{sent?.list ? "a list, one card on a line" : preview.sourceLabel === "Any spreadsheet" ? "a spreadsheet" : preview.sourceLabel}</strong>
               {fileName && !pasted.trim() ? `, from ${fileName}` : ""}. Not right?{" "}
               <button type="button" className="font-bold text-ink underline underline-offset-4" onClick={() => { setStep(1); setError(""); }}>
-                Go back and pick the app yourself
+                {sent?.list ? "Go back and change it" : "Go back and pick the app yourself"}
               </button>.
             </p>
           </div>
@@ -250,6 +257,13 @@ export function ImportFlow({ choices, lists: initialLists, forShow, sample }: Im
           {preview.looksLike && (
             <Notice tone="error">
               This file looks like a {preview.looksLike} export, but you chose {preview.sourceLabel}. Reading it as the wrong app puts details in the wrong places. Go back and choose {preview.looksLike} or Auto-detect.
+            </Notice>
+          )}
+
+          {sent?.list && sent.list.skipped.length > 0 && (
+            <Notice>
+              <b>{plural(sent.list.skipped.length, "line")} left out, because {sent.list.skipped.length === 1 ? "it does" : "they do"} not look like a card:</b>
+              <ul className="mt-1 list-disc pl-5 wrap-anywhere">{sent.list.skipped.map((l, i) => <li key={i}>{l}</li>)}</ul>
             </Notice>
           )}
 
@@ -266,7 +280,7 @@ export function ImportFlow({ choices, lists: initialLists, forShow, sample }: Im
           )}
 
           {warnings.length > 0 && (
-            <details className="rounded-xl border-2 border-reserved-fg bg-reserved-bg px-4 py-3 text-reserved-fg" open={warnings.length <= 3 || preview.count === 0}>
+            <details className="rounded-xl border-2 border-reserved-fg bg-reserved-bg px-4 py-3 text-reserved-fg" open={warnings.length <= 10 || preview.count === 0}>
               <summary className="font-bold">{preview.count === 0 ? "What we found" : flagged > warnings.length ? `${plural(flagged, "row")} to know about` : "Good to know"}</summary>
               <ul className="mt-2 list-disc space-y-1 pl-5 text-sm wrap-anywhere">
                 {warnings.map((w, i) => <li key={i}>{w}</li>)}
@@ -284,6 +298,7 @@ export function ImportFlow({ choices, lists: initialLists, forShow, sample }: Im
                     {sent.notes > 0 && `${plural(sent.notes, "note")} ${sent.notes === 1 ? "says" : "say"} what you paid, so ${sent.notes === 1 ? "it stays" : "they stay"} with you too.`}
                   </li>
                 )}
+                {sent?.list && sent.list.prices > 0 && <li><strong>Prices stay with you: ShowSwap shows none.</strong> {plural(sent.list.prices, "line")} had one, and it was left out.</li>}
                 <li>
                   {preview.withMarket > 0 && preview.source !== "generic"
                     ? <><strong>{preview.withMarket === preview.count ? "Every card comes" : `${plural(preview.withMarket, "card")} of ${preview.count.toLocaleString("en-US")} ${preview.withMarket === 1 ? "comes" : "come"}`} with a market value.</strong> It is shown as a reference, credited to your collection app.</>
@@ -291,7 +306,7 @@ export function ImportFlow({ choices, lists: initialLists, forShow, sample }: Im
                 </li>
                 {preview.withNotes > 0 && (
                   <li>
-                    <strong>{plural(preview.withNotes, "card")} {preview.withNotes === 1 ? "has a note" : "have notes"} that everybody can read.</strong> Check them below. You can edit a note after the import.
+                    <strong>{plural(preview.withNotes, "card")} {preview.withNotes === 1 ? "has a note" : "have notes"} in the file.</strong> Only you see {preview.withNotes === 1 ? "it" : "them"}{preview.notes.length > 0 && ", unless you say otherwise below"}.
                   </li>
                 )}
                 {preview.handedOverCount > 0 && (
@@ -313,10 +328,10 @@ export function ImportFlow({ choices, lists: initialLists, forShow, sample }: Im
 
               <Panel padded={false} title={preview.count > preview.rows.length ? `First ${preview.rows.length} cards, as they will be saved` : "The cards, as they will be saved"}>
                 <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Preview of imported cards">
-                  <table className="w-full min-w-[42rem] text-left text-sm">
+                  <table className="w-full min-w-[34rem] text-left text-sm">
                     <thead className="bg-sunken text-xs">
                       <tr>
-                        {["Card", "Grade", "Qty", "Market value", "Marked as", "Note (public)"].map((h) => <th key={h} scope="col" className="px-3 py-2 font-bold">{h}</th>)}
+                        {["Card", "Grade", "Qty", "Market value", "Marked as"].map((h) => <th key={h} scope="col" className="px-3 py-2 font-bold">{h}</th>)}
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-line">
@@ -326,15 +341,15 @@ export function ImportFlow({ choices, lists: initialLists, forShow, sample }: Im
                             <span className="font-bold wrap-break-word">{r.name}</span>{" "}
                             {r.handedOver ? <Badge tone="sold">Handed over</Badge> : r.same ? <Badge>Already here</Badge> : !r.isNew && <Badge>Update</Badge>}
                             <span className="block text-muted">{[cardSetLine(r), r.category].filter(Boolean).join(" · ")}</span>
+                            {r.notes && <span className="mt-0.5 block wrap-break-word">Note: {r.notes}</span>}
                           </th>
-                          <td className="px-3 py-2 whitespace-nowrap">{cardGradeLine(r) || "–"}</td>
+                          <td className="px-3 py-2 whitespace-nowrap">{cardGradeLine(r) || "–"}{r.cert_number && <span className="block text-xs text-muted">cert {r.cert_number}</span>}</td>
                           <td className="px-3 py-2 tabular-nums">{r.quantity}</td>
                           <td className="px-3 py-2 tabular-nums">{r.market_cents === null || preview.source === "generic" ? <span className="text-muted">Looked up</span> : formatPrice(r.market_cents)}</td>
                           <td className="px-3 py-2">
                             <IntentBadge intent={r.intent ?? defaultIntent} />
                             {r.intent && <span className="mt-0.5 block text-xs text-muted">from the file</span>}
                           </td>
-                          <td className="max-w-56 px-3 py-2 wrap-break-word">{r.notes || <span className="text-muted">–</span>}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -366,6 +381,21 @@ export function ImportFlow({ choices, lists: initialLists, forShow, sample }: Im
                       <Input label="Name of the new list" value={listName} onChange={(e) => setListName(e.target.value)} maxLength={80} />
                     )}
                   </div>
+                  {preview.notes.length > 0 && (
+                    <div className="space-y-3">
+                      <Select
+                        label="Who reads the notes in the file" value={showNotes ? "all" : "me"} onChange={(e) => setShowNotes(e.target.value === "all")}
+                        options={[{ value: "me", label: "Only me" }, { value: "all", label: "Buyers" }]}
+                        hint="You can change this for each card later."
+                      />
+                      {showNotes && (
+                        <details open={preview.notes.length <= 10}>
+                          <summary className="font-bold">What buyers will read</summary>
+                          <ul className="mt-2 max-h-80 list-disc space-y-1 overflow-y-auto pl-5 text-sm wrap-anywhere">{preview.notes.map((n, i) => <li key={i}><b>{n.name}:</b> {n.note}</li>)}</ul>
+                        </details>
+                      )}
+                    </div>
+                  )}
                 </div>
               </Panel>
             </>

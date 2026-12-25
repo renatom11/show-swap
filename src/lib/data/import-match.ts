@@ -10,18 +10,24 @@
 // - A row that was sold, traded or handed over: never. The sale would name a card that was not sold.
 // - One says a grade and the other a raw condition: no. Both can be in the same collection, and the row keeps its history. The one
 //   exception is a single entry under the very key of a single row, where there is no second card it could be.
+//
+// A slab with a cert has its cert for a key. It can be here under another one: saved before anybody read the cert out of the note, or
+// typed in by hand. certRows finds those. Two slabs that were saved as one entry come apart: one stays that entry, with its case, holds
+// and history, and the other is new.
 import { getDb } from "@/lib/db";
 import type { SearchableCard } from "@/lib/db/text";
 import { normalizeKeyPart } from "@/lib/importers/normalize";
 import type { ImportedCard } from "@/lib/importers/types";
 import type { CardSource, Intent } from "@/lib/types";
-import { HANDED } from "./handed";
+import { normCert } from "@/lib/scan/cert";
+import { HANDED, handedKeys } from "./handed";
 
 export interface OwnedRow extends SearchableCard {
   id: number; dedupe_key: string; intent: Intent;
   /** 1: the whole row only stands for a card that somebody else has now. */
   handed: number;
   quantity?: number;
+  notes?: string;
   /** 1: a sale, a trade or a handover names this row. */
   gone: number;
 }
@@ -45,7 +51,7 @@ export function rowsByKey(userId: number, source: CardSource): Map<string, Owned
   const db = getDb();
   const rows = db
     .prepare(
-      `SELECT c.id, c.dedupe_key, c.name, c.set_name, c.card_number, c.variant, c.grader, c.grade, c.category, c.year, c.condition, c.cert_number, c.intent, c.quantity,
+      `SELECT c.id, c.dedupe_key, c.name, c.set_name, c.card_number, c.variant, c.grader, c.grade, c.category, c.year, c.condition, c.cert_number, c.intent, c.quantity, c.notes,
               ${HANDED("c")} AS handed, 0 AS gone
        FROM cards c WHERE c.owner_id = ? AND c.source = ? ORDER BY c.id`,
     )
@@ -60,7 +66,7 @@ export function rowsByKey(userId: number, source: CardSource): Map<string, Owned
   return out;
 }
 
-type Entry = Pick<ImportedCard, "name" | "set_name" | "card_number" | "condition" | "intent" | "dedupe_key"> & Partial<Pick<ImportedCard, "grader" | "grade" | "cert_number">>;
+type Entry = Pick<ImportedCard, "name" | "set_name" | "card_number" | "condition" | "intent" | "dedupe_key"> & Partial<Pick<ImportedCard, "grader" | "grade" | "cert_number" | "bare_key">>;
 /** The keys the importers make for cards that several entries can share (dedupeKey in src/lib/importers/engine.ts). */
 const NUMBERED = /^((?:id|card):[0-9a-f]+)(?:#\d+)?$/;
 
@@ -165,8 +171,59 @@ function pairUp(entries: readonly Side[], rows: readonly Side[]): Map<number, Ow
   return out;
 }
 
+/** Which slabs with a cert are rows that are here under another key: "entry -> row". See matchImport. */
+function certRows(owned: ReadonlyMap<string, OwnedRow>, cards: readonly Entry[]): Map<number, OwnedRow> {
+  const out = new Map<number, OwnedRow>();
+  if (!cards.some((c) => c.cert_number)) return out;
+  const theirs = new Map<string, OwnedRow>(), bases = new Map<string, OwnedRow[]>();
+  for (const r of owned.values()) {
+    const cert = r.cert_number && normCert(r.cert_number);
+    if (cert) { const have = theirs.get(cert); if (!have || (have.handed && !r.handed)) theirs.set(cert, r); continue; }
+    const base = NUMBERED.exec(r.dedupe_key)?.[1];
+    if (base) { const have = bases.get(base); if (have) have.push(r); else bases.set(base, [r]); }
+  }
+  const taken = new Set<OwnedRow>(), left: number[] = [], bare = new Set<string>();
+  const inFile = new Set(cards.filter((c) => c.cert_number).map((c) => c.dedupe_key));
+  cards.forEach((c, i) => {
+    if (!c.cert_number) { const base = NUMBERED.exec(c.dedupe_key)?.[1]; if (base) bare.add(base); return; }
+    if (owned.has(c.dedupe_key)) return;
+    const r = theirs.get(normCert(c.cert_number));
+    if (r && !taken.has(r) && !inFile.has(r.dedupe_key) && !differ(normalizeKeyPart(r.grader ?? ""), normalizeKeyPart(c.grader ?? ""))) { taken.add(r); out.set(i, r); } else left.push(i);
+  });
+  // Saved before anybody read its cert, or as one of several: the slab its note names, then the first in the file. A slab in the file
+  // that still has no cert is that row sooner than one with a cert that the row never heard of.
+  for (const named of [true, false]) for (const i of left) {
+    const c = cards[i];
+    if (out.has(i) || !c.bare_key || (!named && bare.has(c.bare_key))) continue;
+    const r = bases.get(c.bare_key)?.find((o) => !taken.has(o) && (!named || (o.notes ?? "").includes(c.cert_number!)));
+    if (r) { taken.add(r); out.set(i, r); }
+  }
+  return out;
+}
+
+/**
+ * Slabs that were saved as one entry, "2 copies", of which one was handed over: nothing says which. They stay the one entry they were
+ * until the file has caught up. Anything else would bring the slab back that somebody else has now.
+ */
+export function asBefore(userId: number, source: CardSource, cards: readonly ImportedCard[]): ImportedCard[] {
+  const keys = cards.some((c) => c.bare_key) ? handedKeys(userId, source) : new Set<string>();
+  if (!keys.size) return [...cards];
+  const owned = rowsByKey(userId, source), at = new Map<string, ImportedCard>();
+  return cards.flatMap((c) => {
+    const key = c.bare_key ?? c.dedupe_key, row = keys.has(key) ? owned.get(key) : undefined;
+    if (!row || row.cert_number) return [c];
+    const have = at.get(key);
+    if (have) { have.quantity += c.quantity; return []; }
+    const one = { ...c, dedupe_key: key, cert_number: "", bare_key: undefined };
+    at.set(key, one);
+    return [one];
+  });
+}
+
 /** The same cards, each under the key of the row it belongs to. A card with no row yet gets a key nobody else has. */
 export function matchImport<T extends Entry>(owned: ReadonlyMap<string, OwnedRow>, cards: readonly T[]): T[] {
+  // Slabs first: a row that is one of them is no choice for the others.
+  const slabs = certRows(owned, cards), used = new Set(slabs.values());
   const groups = new Map<string, { cards: number[]; rows: OwnedRow[] }>();
   cards.forEach((c, i) => {
     const base = NUMBERED.exec(c.dedupe_key)?.[1];
@@ -175,17 +232,18 @@ export function matchImport<T extends Entry>(owned: ReadonlyMap<string, OwnedRow
     if (g) g.cards.push(i);
     else groups.set(base, { cards: [i], rows: [] });
   });
-  for (const [key, row] of owned) groups.get(NUMBERED.exec(key)?.[1] ?? "")?.rows.push(row);
+  const kept = new Set<string>();
+  for (const [key, row] of owned) if (used.has(row)) kept.add(key); else groups.get(NUMBERED.exec(key)?.[1] ?? "")?.rows.push(row);
 
-  const out = [...cards];
+  const out = cards.map((c, i) => { const r = slabs.get(i); return r ? { ...c, dedupe_key: r.dedupe_key } : c; });
   for (const [base, g] of groups) {
-    if (!g.rows.length && g.cards.length === 1) continue;
+    if (!g.rows.length && g.cards.length === 1 && !kept.has(cards[g.cards[0]].dedupe_key)) continue;
     const entries = g.cards.map((i) => sideOf(cards[i], i, null));
     const rows = g.rows.map((r) => sideOf(r, -1, r));
     // One entry and only the row of that very key: a card that was renamed or regraded in the app stays itself, unless that row was sold.
-    if (entries.length === 1 && rows.length === 1 && entries[0].key === rows[0].key && !(rows[0].gone && anotherCopy(entries[0], rows[0]))) continue;
+    if (entries.length === 1 && rows.length === 1 && !kept.has(entries[0].key) && entries[0].key === rows[0].key && !(rows[0].gone && anotherCopy(entries[0], rows[0]))) continue;
     const found = pairUp(entries, rows);
-    const taken = new Set(g.rows.map((r) => r.dedupe_key));
+    const taken = new Set([...kept, ...g.rows.map((r) => r.dedupe_key)]);
     let n = 1;
     for (const { i } of entries) {
       let key = found.get(i)?.dedupe_key;
