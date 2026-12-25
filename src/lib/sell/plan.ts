@@ -32,6 +32,8 @@ export interface SellTable {
   away: { about: string; until: number } | null;
   cards: string[];
   also: string[];
+  /** Those of both that their own words name (asksFor). Left out: a copy on the phone from before this was said. */
+  named?: string[];
   ask: AskState;
   steps: string[];
   path: Cell[];
@@ -62,11 +64,16 @@ export interface SellPlan {
   crowd: { cells: [number, number][]; level: CrowdLevel }[];
 }
 
+/** How much of what goes there first is named by the vendor: nothing more is promised than they said. */
+export function wantedAt(t: Pick<SellTable, "why" | "cards" | "also" | "named">): "all" | "some" | "none" {
+  const shown = t.cards.length ? t.cards : t.also, n = shown.filter((k) => t.named?.includes(k)).length;
+  return t.why === "deals" || !n ? "none" : n === shown.length ? "all" : "some";
+}
 /** What somebody with cards to trade wants to know of a stop before they walk there. `later`: others come before it. */
-export function stopSays(t: Pick<SellTable, "why" | "trades" | "away">, later: boolean): { sure: boolean; want: string; trade: string; back: string } {
-  const sure = t.why !== "deals", back = t.away && t.away.about !== NOT_TODAY ? backWords(t.away.about) : "";
+export function stopSays(t: Pick<SellTable, "why" | "trades" | "away" | "cards" | "also" | "named">, later: boolean): { want: string; trade: string; back: string } {
+  const wanted = wantedAt(t), many = (t.cards.length ? t.cards : t.also).length > 1, back = t.away && t.away.about !== NOT_TODAY ? backWords(t.away.about) : "";
   return {
-    sure, want: sure ? "They said they want this." : "Maybe: they have not said if they want this.",
+    want: t.why === "deals" ? `Maybe: they have not said if they want ${many ? "these" : "this"}.` : wanted === "all" ? `They want ${many ? "these" : "this"}.` : wanted === "some" ? "They want some of these, and will have a look at the others." : "They will have a look.",
     trade: t.trades === undefined ? "" : t.trades ? "They take trades." : "No card in their case is marked for trade.",
     back: back && later ? `${back}, so later.` : "",
   };

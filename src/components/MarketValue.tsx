@@ -1,6 +1,6 @@
 import { cx } from "@/components/cx";
 import { formatPrice } from "@/components/format";
-import { NOT_CHECKED, PRICE_SOURCE_LABEL, fileApp, fileFigure, type PriceSource } from "@/lib/pricing/types";
+import { NOT_CHECKED, PRICE_SOURCE_LABEL, fileApp, fileFigure, otherSays, type Apart, type PriceSource } from "@/lib/pricing/types";
 
 /** What a card is going for and who says so. Structurally the same as MarketValue in @/lib/data. */
 export interface MarketValueData {
@@ -8,6 +8,7 @@ export interface MarketValueData {
   /** "HP": the source has one figure for every condition, and this card is played. */
   not_for?: string;
   from?: string;
+  apart?: Apart;
 }
 
 export interface MarketValueProps {
@@ -71,6 +72,7 @@ export function MarketValue({ value, layout = "strip", className }: MarketValueP
             <span className="type-number text-[min(2.25rem,11vw)] leading-[1.22]">{formatPrice(value.cents)} <span className="font-sans text-sm font-bold tracking-normal">US dollars</span></span>
             <span className="text-sm text-muted">{file ? NOT_CHECKED : own ? "Nobody checked it, age unknown" : <>from <b className="font-bold text-ink">{source}</b></>}</span>
             {unfit && <span className="text-sm font-bold">{unfit}</span>}
+            {value.apart && <span className="text-sm" data-apart>{otherSays(value.apart)} <b>{formatPrice(value.apart.cents)}</b></span>}
           </>
         ) : (
           <span className="mt-0.5 font-bold">None yet</span>

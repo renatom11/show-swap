@@ -1,18 +1,42 @@
 "use client";
 
-import { useActionState, type KeyboardEvent } from "react";
+import { useActionState, useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { withQuestion } from "@/lib/condition-ask";
 import { Notice, SubmitButton, Textarea } from "@/components/ui";
 import { sendReply, type SendState } from "../actions";
 
+/** What was typed and not sent, by reader and conversation: a look at the card and back does not lose it. Gone with the page, never stored. */
+const drafts = new Map<string, string>();
+
 export interface ComposerProps {
+  me: number;
   threadId: number;
   otherName: string;
   maxLength: number;
   /** What they came here to ask, ready to send. */
   start?: string;
 }
-export function Composer({ threadId, otherName, maxLength, start }: ComposerProps) {
+export function Composer({ me, threadId, otherName, maxLength, start }: ComposerProps) {
   const [state, action, pending] = useActionState<SendState, FormData>(sendReply, {});
+  const key = `${me}:${threadId}`, field = useRef<HTMLTextAreaElement>(null), asks = Boolean(start);
+  const [first] = useState(() => withQuestion(drafts.get(key) ?? "", start));
+
+  // They pressed "Ask about…": on from there with Enter or a tap on Send.
+  useEffect(() => {
+    const el = field.current;
+    if (!asks || !el) return;
+    el.focus({ preventScroll: true });
+    el.setSelectionRange(el.value.length, el.value.length);
+    // It is docked at the foot, except with large text.
+    const { top, bottom } = el.getBoundingClientRect();
+    if (top < 0 || bottom > innerHeight) el.scrollIntoView({ block: "center" });
+  }, [asks]);
+  // Asked once: reading on here does not put the question back.
+  useEffect(() => {
+    if (!state.sent) return;
+    drafts.delete(key);
+    if (new URLSearchParams(location.search).has("ask")) history.replaceState(null, "", location.pathname);
+  }, [state, key]);
 
   // With a real keyboard Enter sends. On a phone it stays a line break, and the button sends.
   function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
@@ -29,14 +53,16 @@ export function Composer({ threadId, otherName, maxLength, start }: ComposerProp
       <p aria-hidden="true" className="mb-1 hidden font-bold wrap-anywhere @max-[17rem]:block">To {otherName}</p>
       <div className="flex items-end gap-2 @max-[17rem]:flex-col @max-[17rem]:items-stretch">
         <Textarea
+          ref={field}
           aria-label={`Message to ${otherName}`}
           name="body"
-          rows={start ? 3 : 2}
+          rows={start && !state.sent ? 3 : 2}
           required
           maxLength={maxLength}
           readOnly={pending}
           placeholder="Write a message"
-          defaultValue={state.body ?? start}
+          defaultValue={state.body ?? (state.sent ? "" : first)}
+          onInput={(e) => void drafts.set(key, e.currentTarget.value)}
           onKeyDown={onKeyDown}
           className="flex-1"
         />

@@ -327,12 +327,16 @@ export default async function ShowPage({ params, searchParams }: Props) {
   );
   const range = total > PAGE_SIZE ? `${((page - 1) * PAGE_SIZE + 1).toLocaleString("en-US")}–${Math.min(total, page * PAGE_SIZE).toLocaleString("en-US")} of ` : "";
 
+  const whatNext = next && <WhatNow showId={show.id} slug={show.slug} who={user?.id ?? null} view={whatNowView(next)} />;
+  // A vendor stands there with their cards and waits: nobody scrolls for that.
+  const stands = next?.suggestions[0]?.key.startsWith("lent:");
   return (
     <>
       {/* Opened from a vendor's phone, the question was counted there. */}
       {phase !== "past" && <AskBeacon showId={show.id} q={one(sp.asked) || (spot && (spot.whole || !total)) || lost ? "" : words} literal={literal} />}
       <section className="felt">
         <div className="page-x py-6 md:py-10">
+          {stands && <div className="-mt-6 mb-6">{whatNext}</div>}
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <PhasePill phase={phase} off={show.called_off} className={phase === "live" ? "" : "ring-1 ring-white/30"} />
             <p className="font-bold">{formatDateRange(show.starts_on, show.ends_on)}</p>
@@ -374,7 +378,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
           </PocketSearch>
           {next && (
             <>
-              <WhatNow showId={show.id} slug={show.slug} who={user?.id ?? null} view={whatNowView(next)} />
+              {!stands && whatNext}
               <WaysIn ways={ways} about={show.description || copy.lede} />
               {phase === "live" && <Across slug={show.slug} />}
               {ways.some((w) => w.href === "#say") && <Say slug={show.slug} live={phase === "live"} />}

@@ -384,6 +384,13 @@ export function notMine(userId: number, showId: number): NotMine[] {
 /** Vendor: somebody stands at the table with cards. */
 export const lentWaiting = (showVendorId: number, at: Clock = new Date()): number =>
   one<{ n: number }>("SELECT COUNT(*) AS n FROM lent_offers WHERE show_vendor_id = ? AND got = '[]' AND until > ?", showVendorId, ms(at))!.n;
+/** The owner: a vendor has ticked cards of theirs at this show and waits for the yes. */
+export function lentAsks(userId: number, showId: number, at: Clock = new Date()): { id: number; who: string; booth: string; cards: string[] } | null {
+  const o = one<{ id: number; got: string; who: string; booth: string }>("SELECT o.id, o.got, u.name AS who, sv.booth FROM lent_offers o JOIN show_vendors sv ON sv.id = o.show_vendor_id JOIN users u ON u.id = sv.user_id WHERE o.owner_id = ? AND o.show_id = ? AND o.got <> '[]' AND o.until > ?", userId, showId, ms(at));
+  if (!o) return null;
+  const cards = (getDb().prepare("SELECT name FROM cards WHERE id IN (SELECT value FROM json_each(?)) ORDER BY name").all(o.got) as { name: string }[]).map((c) => c.name);
+  return cards.length ? { id: o.id, who: o.who, booth: isNoBooth(o.booth) ? "" : o.booth, cards } : null;
+}
 /** The owner, on the card's own page and in the public case: where it is. Null when it is with them. */
 export function whereLent(ownerId: number, cardId: number): { href: string; words: string; held: boolean } | null {
   const r = lentNow([cardId]).get(cardId), [f] = r ? lentWhere("l.id = ?", r.id) : [...lentLocked(ownerId, [cardId]).values()];

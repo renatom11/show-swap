@@ -2,7 +2,7 @@
 // Insights API, which eBay opens to approved partners. Read README.md on eBay's terms before adding keys.
 import { baseName, finishOf, gameOf, isGraded, isSealed, languageOf, norm, setKey, tokens, wornNote } from "../cardtext";
 import { HttpError, requestJson } from "../http";
-import type { PriceableCard, PriceProvider } from "../types";
+import { soldOnEbay, type PriceableCard, type PriceProvider } from "../types";
 
 const TOKEN_URL = "https://api.ebay.com/identity/v1/oauth2/token";
 const SEARCH_URL = "https://api.ebay.com/buy/browse/v1/item_summary/search";
@@ -150,8 +150,7 @@ export function ebayQuery(card: PriceableCard): string {
   return text().slice(0, MAX_QUERY).trim();
 }
 
-const siteSearch = (card: PriceableCard, extra: Record<string, string> = {}) =>
-  `https://www.ebay.com/sch/i.html?${new URLSearchParams({ _nkw: ebayQuery(card), ...extra })}`;
+const siteSearch = (card: PriceableCard) => `https://www.ebay.com/sch/i.html?${new URLSearchParams({ _nkw: ebayQuery(card) })}`;
 
 /** The middle price of the listings that really are this card, or null when there are too few. */
 export function medianOfListings(items: readonly ItemSummary[], card: PriceableCard): { cents: number; count: number } | null {
@@ -237,5 +236,5 @@ export const ebay: PriceProvider = {
     const median = medianOfListings(await search(card), card);
     return median && { cents: median.cents, basis: `Median of ${median.count} current listings${wornNote(card)}`, url: siteSearch(card) };
   },
-  link: (card) => ({ source: "ebay", label: "eBay sold listings", url: siteSearch(card, { LH_Sold: "1", LH_Complete: "1" }) }),
+  link: (card) => ({ source: "ebay", label: "eBay sold listings", url: soldOnEbay(ebayQuery(card)) }),
 };

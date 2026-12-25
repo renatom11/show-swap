@@ -1,4 +1,4 @@
-import { getQuotes, headlineQuote, marketLinks, quoteEnds, type MarketLink, type PriceQuote, type PriceSource, type PriceableCard } from "@/lib/pricing";
+import { farApart, getQuotes, headlineQuote, marketLinks, quoteEnds, type Apart, type MarketLink, type PriceQuote, type PriceSource, type PriceableCard } from "@/lib/pricing";
 import type { Card, CaseEntry } from "@/lib/types";
 import { countAbsent, countShowSearch, getCaseEntries, searchShow, searchShowIds, type ShowSearch } from "./case";
 import { listMyCardIds, type CardFilters } from "./cards";
@@ -13,6 +13,8 @@ export interface MarketValue {
   not_for?: string;
   /** Out of the file of an app that is known: whose, and from which day (fileApp in src/lib/pricing/types.ts). */
   from?: string;
+  /** Another source says more than double, or less than half. */
+  apart?: Apart;
 }
 /** Card id -> headline value; null when no source has one yet. Every id asked for is a key. */
 export type MarketValues = Record<number, MarketValue | null>;
@@ -38,8 +40,8 @@ function valuesUntil(cardIds: readonly number[], known?: Parameters<typeof getQu
     console.error("market values unavailable", err);
   }
   for (const id of ids) {
-    const q = headlineQuote(quotes[id] ?? []);
-    out[id] = q ? { cents: q.cents, source: q.source, ...(q.not_for && { not_for: q.not_for }), ...(q.from && { from: q.from }) } : null;
+    const q = headlineQuote(quotes[id] ?? []), apart = q && farApart(quotes[id]);
+    out[id] = q ? { cents: q.cents, source: q.source, ...(q.not_for && { not_for: q.not_for }), ...(q.from && { from: q.from }), ...(apart && { apart }) } : null;
     if (!q) continue;
     days[id] = q.fetched_at.slice(0, 10);
     until = Math.min(until, quoteEnds(q));

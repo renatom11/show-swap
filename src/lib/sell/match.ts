@@ -2,8 +2,12 @@
 //
 // Two things are never mixed: what a vendor says they buy, and what their case shows they deal in. A vendor who has said it is taken at
 // their word: nothing else is sent to their table. For the others their case is the only thing to go by, and the page says so.
-import { isNamed, kindFits, kindLabel, type Buying, type Thing } from "./kinds";
-import { leavesOut, limitsOf } from "./limits";
+import { isSport } from "@/lib/boxes/sets";
+import { norm } from "@/lib/pricing/cardtext";
+import { whoOf } from "@/lib/taste/traits";
+import { clausesOf } from "./clauses";
+import { isNamed, kindFits, kindLabel, thingOfLine, type Buying, type Thing } from "./kinds";
+import { kindsIn, leavesOut, limitsOf } from "./limits";
 
 export interface Dealer {
   /** Their place at this show (show_vendors). */
@@ -63,6 +67,31 @@ function said(b: Buying, t: Thing, share: number): Fit | null {
   const words = limitsOf(b.line), last = words.pile && b.bulk && !t.bulk && !t.sealed;
   if (leavesOut(words, t)) return null;
   return { f: (named ? 1.15 : 0.95) + 0.2 * Math.min(1, share), why: "says", ...(last && { last }) };
+}
+
+/** "WOTC holos", "Evolving Skies": the years or the set they name. "e-Reader" and "Neo" are part of an era, and not the whole of it. */
+function inTheirYears(part: string, of: Thing, t: Thing): boolean {
+  if (!of.era || of.era !== t.era || !of.kinds.some((k) => k.startsWith("pokemon") && t.kinds.includes(k))) return false;
+  if (of.set) return of.set === t.set;
+  const some = /\b(base set|neo|e card|e reader)\b/.exec(norm(part))?.[1];
+  return !some || new RegExp(some.startsWith("e ") ? "\\b(expedition|aquapolis|skyridge)\\b" : `\\b${some}\\b`).test(norm(t.setName));
+}
+/**
+ * Whether their words name this very thing: the card, the player or the kind. "Football" was tapped, and the sentence is "Lions and Tigers
+ * first. Anybody else, I will look": a Lion is named, a Bengal is not. Without a sentence, what they tapped is all they said.
+ */
+export function asksFor(d: Pick<Dealer, "says" | "wants">, t: Thing): boolean {
+  if (d.wants?.has(t.key)) return true;
+  const b = d.says;
+  if (!b) return false;
+  if (b.names.some((n) => isNamed(t, n))) return true;
+  if (!norm(b.line)) return kindFits(b.kinds, t) || (!b.kinds.length && !b.names.length);
+  const who = t.key.startsWith("c") ? (whoOf(t.name, isSport(t.kinds[0] ?? ""))?.key ?? "").split(" ").filter((w) => w.length > 3) : [];
+  return clausesOf(b.line).wants.some((part) => {
+    const words = new Set(norm(part).split(" ")), of = thingOfLine("", part);
+    return who.some((w) => words.has(w)) || of.towns.some((x) => t.towns.includes(x) && t.kinds.some((k) => of.kinds.includes(k))) || inTheirYears(part, of, t)
+      || (of.kinds.some((k) => k.startsWith("pokemon")) && of.era ? [] : kindsIn(part)).some((k) => t.kinds.includes(k) || (k === "pokemon" && t.kinds.some((x) => x.startsWith("pokemon")))) || (t.bulk && b.bulk && words.has("bulk")) || (t.sealed && b.sealed && words.has("sealed"));
+  });
 }
 
 export interface Stop {

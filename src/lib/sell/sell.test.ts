@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { NO_BUYING, buyingWords, cleanBuying, isNamed, kindsOf, saysMoney, thingOfCard, thingOfLine, type Buying, type Thing } from "./kinds";
-import { MAX_STOPS, chooseTables, dealsLine, fitOf, type Dealer } from "./match";
+import { MAX_STOPS, asksFor, chooseTables, dealsLine, fitOf, type Dealer } from "./match";
 import { addOp, applyOps, cleanOps, stopSays, type SellPlan } from "./plan";
 
 let id = 0;
@@ -131,11 +131,43 @@ describe("the round on a phone without signal", () => {
 });
 
 describe("what a stop says before anybody walks there", () => {
+  const one = { cards: ["c1"], also: [] };
+  it("promises no more than the vendor's words", () => {
+    const want = (cards: string[], named?: string[], also: string[] = []) => stopSays({ why: "says", away: null, cards, also, named }, false).want;
+    expect(want(["c1", "c2"], ["c1", "c2"])).toBe("They want these.");
+    expect(want(["c1", "c2"], ["c2"])).toBe("They want some of these, and will have a look at the others.");
+    expect(want(["c1"], [])).toBe("They will have a look.");
+    // What is on top decides, not what is there for a second opinion. An older copy on the phone does not know.
+    expect(want(["c1"], ["c3"], ["c3"])).toBe("They will have a look.");
+    expect(want([], ["c3"], ["c3"])).toBe("They want this.");
+    expect(want(["c1"])).toBe("They will have a look.");
+  });
+  it("finds the card, the player or the kind in their sentence, and not only in what they tapped", () => {
+    let id = 0;
+    const card = (name: string, category: string, set_name = "", year: number | null = null) => thingOfCard({ id: ++id, quantity: 1, name, category, set_name, year, grader: "PSA", grade: "10" }, 5000);
+    const says = (kinds: string[], line: string, names: string[] = []) => ({ says: cleanBuying({ kinds, names, line }) });
+    const burrow = card("Joe Burrow", "Football", "Prizm", 2020), sanders = card("Barry Sanders", "Football", "Score", 1989), cade = card("Cade Cunningham", "Basketball", "Prizm", 2021), jordan = card("Michael Jordan", "Basketball", "Fleer", 1986), vap = card("Vaporeon", "Pokemon", "Jungle", 1999), mew = card("Mew", "Pokemon", "Celebrations", 2021);
+    const lions = says(["football", "baseball"], "Lions and Tigers first. Rookies and autos of anybody else, I will look.", ["Lions", "Tigers"]);
+    expect([burrow, sanders].map((t) => asksFor(lions, t))).toEqual([false, true]);
+    const slabs = says(["basketball"], "Slabs only. If you have Cade in a 10, come see me before you see anyone else.");
+    expect([cade, jordan].map((t) => asksFor(slabs, t))).toEqual([true, false]);
+    expect([burrow, cade].map((t) => asksFor(says(["football"], "Football of all years"), t))).toEqual([true, false]);
+    expect([vap, mew].map((t) => asksFor(says(["pokemon:old"], "WOTC holos, any condition."), t))).toEqual([true, false]);
+    const crystal = card("Lugia", "Pokemon", "Aquapolis", 2003), reader = says(["pokemon:old", "pokemon:mid"], "e-Reader and EX era. The more creases, the longer the story.");
+    expect([vap, crystal].map((t) => asksFor(reader, t))).toEqual([false, true]);
+    expect([mew, card("Umbreon V", "Pokemon", "Evolving Skies", 2021)].map((t) => asksFor(says(["pokemon:new"], "Lots of Evolving Skies"), t))).toEqual([false, true]);
+    expect([vap, mew].map((t) => asksFor(says(["pokemon:old", "pokemon:new"], "All Pokemon, no Charizard"), t))).toEqual([true, true]);
+    expect(asksFor(says(["football"], "Come and see me, no Burrow please"), burrow)).toBe(false);
+    // No sentence: what they tapped is what they said. Nothing said at all: nothing is promised.
+    expect([burrow, cade].map((t) => asksFor(says(["football"], ""), t))).toEqual([true, false]);
+    expect(asksFor({ says: null }, burrow)).toBe(false);
+    expect(asksFor({ says: null, wants: new Set([burrow.key]) }, burrow)).toBe(true);
+  });
   it("tells a sure table from a maybe, whether they take trades, and who comes later because nobody is there", () => {
-    expect(stopSays({ why: "says", trades: true, away: null }, false)).toEqual({ sure: true, want: "They said they want this.", trade: "They take trades.", back: "" });
-    expect(stopSays({ why: "deals", trades: false, away: { about: "2:30", until: 870 } as never }, true)).toEqual({ sure: false, want: "Maybe: they have not said if they want this.", trade: "No card in their case is marked for trade.", back: "Back about 2:30, so later." });
+    expect(stopSays({ why: "says", trades: true, away: null, ...one, named: ["c1"] }, false)).toEqual({ want: "They want this.", trade: "They take trades.", back: "" });
+    expect(stopSays({ why: "deals", ...one, trades: false, away: { about: "2:30", until: 870 } as never }, true)).toEqual({ want: "Maybe: they have not said if they want this.", trade: "No card in their case is marked for trade.", back: "Back about 2:30, so later." });
     // The first stop is not later than anything, "not today" has its own words, and a copy from before says nothing of trades.
-    expect(stopSays({ why: "says", away: { about: "2:30" } as never }, false)).toMatchObject({ trade: "", back: "" });
-    expect(stopSays({ why: "says", away: { about: "not today" } as never }, true).back).toBe("");
+    expect(stopSays({ why: "says", ...one, away: { about: "2:30" } as never }, false)).toMatchObject({ trade: "", back: "" });
+    expect(stopSays({ why: "says", ...one, away: { about: "not today" } as never }, true).back).toBe("");
   });
 });

@@ -19,6 +19,7 @@ import { dealCards } from "./handover";
 import { doorsNow, getShowHours, opensOn, type Doors } from "./hours";
 import { organizerWaits } from "./organizer";
 import { FEWEST_PEOPLE } from "./small-groups";
+import { lentAsks } from "./lent";
 import { holesHere } from "./set-room";
 import { justListed, listShows } from "./shows";
 import { closedTo } from "./standing";
@@ -349,7 +350,8 @@ export function whatNow(show: Show, userId: number | null, input: WhatNowInput =
   const closed = doors?.state === "closed";
   const open = phase === "live" && doors?.state === "open";
 
-  const facts = [...answers(userId, show, now), ...look];
+  const facts = [...answers(userId, show, now), ...look], hands = lentAsks(userId, show.id, at);
+  if (hands) facts.push({ kind: "lent", ...hands });
   has.loops = facts.filter((f) => f.kind === "loop").length;
   has.splits = facts.filter((f) => f.kind === "split").length;
   facts.push(...eyes(userId, show, now, place).filter((f) => f.kind === "seen" || open));

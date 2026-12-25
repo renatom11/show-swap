@@ -32,6 +32,13 @@ export function LineBar({ kept, lost, shown }: { kept: Kept; lost: boolean; show
     // Once for each call.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, path]);
+  // Their call is an alert below. That they are next is said once as well, when it comes while a page is open.
+  const next = numbers.find((n) => n.state === "waiting" && !n.before && path !== n.href), was = useRef(numbers.filter((n) => n.before).map((n) => n.id));
+  useEffect(() => {
+    if (next && was.current.includes(next.id)) aloud(`Number ${next.number}, ${atBooth(next)}: ${numberSays(next).how}. ${numberSays(next).now}`);
+    was.current = numbers.filter((n) => n.before).map((n) => n.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- when their place changes
+  }, [numbers]);
   const screen = numbers.find((n) => n.id === shown && n.state === "called");
   // The page of the table says the rest itself.
   const list = numbers.filter((n) => n.state !== "waiting" || path !== n.href).sort((a, b) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state));

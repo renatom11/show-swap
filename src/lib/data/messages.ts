@@ -4,7 +4,7 @@ import type { Message, Thread } from "@/lib/types";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { nowIso, tx } from "./util";
 import { postMessage } from "./message-post";
-import { assertActive, assertReach } from "./standing";
+import { assertActive, assertReach, closedTo } from "./standing";
 
 export const MAX_MESSAGE_LENGTH = 2000;
 
@@ -192,4 +192,16 @@ export function unreadCount(userId: number): number {
      WHERE (t.starter_id = ? OR t.vendor_id = ?) AND m.sender_id <> ? AND m.read_at IS NULL`,
     userId, userId, userId,
   )[0].n;
+}
+
+/** Who wrote to a vendor about their table at a show and was not read yet, the last one first. Steps of a trade are told as trades. Reads nothing while no message is unread. */
+export function unreadAtTable(userId: number, showId: number): { thread_id: number; who_id: number; who: string; card: string }[] {
+  if (!unreadCount(userId)) return [];
+  const closed = closedTo(userId);
+  return kept<{ thread_id: number; who_id: number; who: string; card: string }>(
+    `SELECT t.id AS thread_id, u.id AS who_id, u.name AS who, COALESCE(c.name, '') AS card FROM threads t JOIN users u ON u.id = t.starter_id
+     LEFT JOIN show_cards sc ON sc.id = t.show_card_id LEFT JOIN cards c ON c.id = sc.card_id
+     WHERE t.vendor_id = ? AND t.show_id = ? AND EXISTS (SELECT 1 FROM messages m WHERE m.thread_id = t.id AND m.sender_id = t.starter_id AND m.read_at IS NULL
+       AND NOT EXISTS (SELECT 1 FROM trade_messages s WHERE s.message_id = m.id)) ORDER BY t.updated_at DESC, t.id DESC`, userId, showId,
+  ).filter((r) => !closed.has(r.who_id));
 }

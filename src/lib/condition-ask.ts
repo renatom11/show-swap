@@ -2,3 +2,5 @@
 export const conditionAsk = (name: string): string => `How are the corners, creases, centering and back of this ${name}?`;
 /** Somebody asks what shape a card is in, with our words or their own. */
 export const asksCondition = (body: string): boolean => /\b(corners?|creas(e|es|ing)|cent(er|re)(ed|ing)|condition|whitening|surface)\b/i.test(body);
+/** The question in the field, under what they had begun to write there. */
+export const withQuestion = (draft: string, question = ""): string => (question && !draft.includes(question) ? [draft.trimEnd(), question].filter(Boolean).join("\n") : draft);

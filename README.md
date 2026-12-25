@@ -150,7 +150,7 @@ A complaint about the organizer never goes to them. When the days of a show chan
 - Several of the same card are "5 copies" in one row. Sold, Traded and a hold are for one copy; the row stays until the last one went (`src/lib/data/copies.ts`)
 - "On hold" on several copies puts one aside (`show_cards.held`), and so does a yes to somebody who asked. The row reads "8 copies, 1 on hold" to the vendor, and is on hold for others only when no copy is free. Visitors are never told that one of several is held
 - How many copies there are is the vendor's business: public pages say "More than one", unless "Show how many" is on in Booth details (`src/lib/data/copies-shown.ts`)
-- Hold requests that wait are the first line of "Needs you now", in one line that names who asked last (`caseTop.ts`)
+- Hold requests that wait are the first line of "Needs you now", in one line that names who asked last (`caseTop.ts`). Unread messages about the table are one line below them
 - "Sold 2" and "Traded 1" above the cards list exactly those by name. "Pack up" names them too, My cards says Sold or Traded, or "1 sold, 3 left" (`wentOf` in `src/lib/data/copies.ts`), and "Add cards" leaves out what is gone. All of it is read from the entries, so Undo needs nothing more
 - A sale outlives its row: when the vendor leaves, takes the card out or deletes the show, `sales_kept` says that it was sold (`src/lib/data/kept-sales.ts`). Whoever asks "was this sold?" uses `MARKED_GONE` in `src/lib/data/handed.ts`, not `show_cards` alone. Joining again brings the sold rows back
 - "Download today's list" (`/my-shows/<slug>/sold.csv`, `src/lib/data/sold-list.ts`): the vendor's own sales, copies and who marked them, and no price. `tableOf` and `skuOf` are the one place for a card's table and SKU
@@ -235,6 +235,7 @@ if it can be the best next thing, a fact here. It never gets a tile.
 - `src/lib/what-now` is pure. `words.ts` says and weighs each fact, `index.ts` ranks them: what is lost by waiting × how soon × how sure × how near × how much they showed they care. Every suggestion carries those numbers. One subject is said once, and the same moment gives the same answer.
 - "Not now" is kept in `what_now_passed` for an hour. It comes back earlier only when it has become more pressing.
 - The page asks `/api/what-now/<slug>` again every two minutes while it is looked at, and when somebody comes back to it. Without signal it names the next booth of the saved walk.
+- A vendor who has somebody's cards in hand and waits for their yes (`lentAsks`) comes before everything, at the very top of the show's page.
 
 ### What a page offers, and when
 
@@ -265,6 +266,10 @@ in it; nothing is taken away. Before adding a line, find its row here.
 reservations, agreed trades and cards added with "Add to my walk". Stops are worked out on every request
 (`src/lib/data/walk.ts`); only what the person did is stored. `src/lib/route` holds the pathfinding, the turn-by-turn
 wording and the reading of free-text arrival times ("Saturday around 2"). A time that is not plain is shown, not used.
+
+- A hold for another day of the show stands under the walk as "Also asked, for another day", with "Put on this walk". One whose time cannot be read as a day is on the walk.
+- While a number of theirs is next or called, that table leads the page (`turnAhead`), and the order of the walk stays.
+- With large text nothing sticks: "Done here" comes after the numbered steps, and the focus goes to the next booth, or to "That is everything on your list".
 
 ## Hunt together
 
@@ -519,6 +524,7 @@ At a table that is three deep a visitor taps "Take a number" (the vendor's case,
 - **Who sees what:** the table sees numbers, and a card if the person chose to say one. Never a name. Someone the vendor blocked reads what everybody reads at a table without numbers.
 - **It ends by itself** when it is read (`settle`). Nothing runs in the background, except that the server looks at the right time while somebody waits whose phone rings. Doors closing, a new day, a case taken down, leaving the show, a block, a pause and a deleted account end it. `sweepLines` deletes everything two days after the show.
 - **What it costs:** a phone with a number asks every 45 seconds, every 20 once it is next, and not at all in a pocket (`LineBar.tsx`). A locked phone rings only for whoever said yes to that: see "Ring my phone". Asking costs about 9 rows. A phone without a number asks nothing, and a table without a line costs a page nothing: which tables have one is kept in memory (`withLine`).
+- An open page says "you are next" and "your turn" by itself, a screen reader too: nobody has to load it again.
 
 ## Ring my phone
 
@@ -1056,7 +1062,7 @@ page and at a stop of the walk opens a number pad; `/shows/<slug>/told` has the 
 - **The numbers are only in `localStorage`** (`src/components/told/kept.ts`, one entry per account and show, 200 answers and 20 shows at most). There is no table,
   route or action for them, and none may be added: no vendor, helper, message, hold, alert or link learns of one. `told.test.ts` fails when code that talks to the server reads them.
 - They stay after the show. They go when the person clears them, signs out, or somebody else signs in on that phone, and with the browser's data. A session that ran out only hides them.
-- **Nothing is judged.** The newest answer is first, never the lowest; the market value stands there with its source and no comparison. The pad does not show what another table said, because the vendor can see the screen.
+- **Nothing is judged.** The newest answer is first, never the lowest; the market value stands there with its source and no comparison. When only the vendor's own file has a number, it says so, with a link to recent sales. The pad does not show what another table said, because the vendor can see the screen.
 - `src/lib/told/told.ts` is all of the logic: what counts as the same card (raw and slabs apart), when an answer is old (two hours, or another show day), a card listed again under a new number, a table that moved, and the next step.
 - Not offered on a vendor's own cards, nor to who helps at that table. Without signal `/pocket` draws the same (`src/app/pocket/ToldView.tsx`).
 
@@ -1070,6 +1076,7 @@ not say what it is, the page asks.
 - Vendors say what they buy once, on "What I buy" (`src/lib/data/buying.ts`). It is public and stays from show to show; "Not today, I am
   full" lasts one day. Prices, percentages and budgets are refused (`saysMoney`): a price is agreed at the table.
 - A vendor who said what they buy is taken at their word, and so is what they leave out: "vintage only", "no women's", "slabs", "everything but Pokemon" (`clauses.ts`, `limits.ts`). The quick table says after Save what it understood. Others are judged by their case, and the page says that they have not said.
+- One statement per table. "They want this" is only for what the vendor's own words name: the card, the player or the kind (`asksFor`). Otherwise "They will have a look".
 - **What somebody carries is private.** Nobody else can read a list. A vendor sees cards only on the seller's own screen, or when the
   seller asks that table first (`askAhead`): then those cards and a name, until taken back. Alerts name no cards. Vendors who opt in get
   a count of kinds, by the rule of small groups.
@@ -1201,4 +1208,5 @@ in the schema for old databases; the application never reads or writes it.
   edited card and the vendor's own button. A list, its filters and the card's page therefore say the same.
 - **What a figure is not** stands beside it: "Not for this condition (HP)" on a played raw card (`notFor` in `src/lib/pricing/types.ts`), and "Value
   in the vendor's own file", age unknown, for one from an import; "Collectr market price, Dec 20, 2026" with "not checked by ShowSwap" when the file is Collectr's own. No figure is worked out for a condition.
+- **Two figures more than double apart** both stand on the card's page, next to what they were told, and in the copy on the phone (`farApart`; `apart` in the values). The word for the condition of a raw card says who gave it.
 - **The cert number** has a way to the grader's own check (`certCheck` in `src/lib/card-words.ts`) and never a tick. "What do these words mean?" explains only the words on that card.

@@ -242,3 +242,13 @@ describe("what a vendor says", () => {
     expect(plan().tables.map((t) => t.id)).toEqual([reg]);
   });
 });
+
+it("says of each table what the vendor's own words name, and no more", () => {
+  saveBuying(lions.id, { says: { kinds: ["football"], names: ["Lions"], line: "Lions first. Rookies of anybody else, I will look." } });
+  const [sanders, burrow] = [card(fan, "Barry Sanders", "Football", "Prizm", { year: 2021 }), card(fan, "Joe Burrow", "Football", "Prizm", { year: 2021 })];
+  const named = () => { const t = plan().tables.find((x) => x.id === regLions)!; return t.named!.map((k) => plan().cards[k].name); };
+  addToSell(fan.id, show, [sanders, burrow]);
+  expect(named()).toEqual(["Barry Sanders"]);
+  createWant(lions.id, { query: "Joe Burrow" });
+  expect(named().sort()).toEqual(["Barry Sanders", "Joe Burrow"]);
+});

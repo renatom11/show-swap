@@ -3,7 +3,7 @@
 // copy of the show that the phone has anyway (src/components/pocket), so this page asks the server nothing and works without signal.
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { BoothTag } from "@/components/BoothTag";
-import { formatPrice, plural } from "@/components/format";
+import { plural } from "@/components/format";
 import { onSaved, readMine, readShow, type Copy as Saved } from "@/components/pocket/store";
 import { Button, EmptyState } from "@/components/ui";
 import { labels, wayBack } from "@/lib/best/round";
@@ -11,11 +11,12 @@ import { spanText } from "@/lib/hours";
 import type { FloorMap } from "@/lib/floormap";
 import type { PocketMine } from "@/lib/pocket/format";
 import type { MarketValueData } from "@/components/MarketValue";
-import { saidBy } from "@/lib/pricing/types";
-import { copyOf } from "@/lib/told/from";
+import { soldOnEbay } from "@/lib/pricing/types";
+import { NO_SHAPE, copyOf } from "@/lib/told/from";
 import { cardsOf, forCard, heard, nextStep, notAsked, pick, rowsOf, saidWords, setDone, type Asked, type Book, type Copy, type Note, type Step } from "@/lib/told/told";
 import { changeTold, forgetShow, useNow, useTold } from "./kept";
 import { SMALL_LINK, ToldRow } from "@/components/told/ToldRow";
+import { MarketLine } from "./MarketLine";
 import { useAsk, type Ask, type PadPart, type Whose } from "./useAsk";
 
 export interface NotebookProps extends Whose {
@@ -95,7 +96,7 @@ export function Notebook({ phase, closes, not, pad, ...whose }: NotebookProps) {
                 </ToldRow>
               ))}
             </ul>
-            {values.map((v) => <p key={v.label} className="border-t border-line py-2 text-sm">Market value, {v.label}: <b>{formatPrice(v.cents)}</b> from {v.source}</p>)}
+            {values.map((v) => <MarketLine key={v.label} what={v.label === NO_SHAPE ? "" : ` for ${v.label}`} value={v.value} sales={soldOnEbay(`${first.name} ${first.line} ${v.label === NO_SHAPE ? "" : v.label}`.replace(/[·,#]/g, " ").replace(/\s+/g, " ").trim())} className="border-t border-line py-2 text-sm" />)}
             {there.length > 0 && !done && <p className="border-t border-line py-2 leading-snug wrap-anywhere">Not asked yet: {there.map((c) => `${c.booth || c.vendor} (${c.label})`).join(", ")}</p>}
             {live && <p className="border-t border-line"><button type="button" onClick={() => change((b) => setDone(b, key, !done))} className={SMALL_LINK}>{done ? "Look for it again" : "Done with this card"}</button></p>}
           </section>
@@ -108,9 +109,11 @@ export function Notebook({ phase, closes, not, pad, ...whose }: NotebookProps) {
 }
 
 /** What the market says of the copies here: one line for each grade or condition, since a PSA 9 is not a raw one. */
-function valuesOf(copies: readonly (Copy & { value: MarketValueData | null })[] | null) {
-  const by = new Map<string, { label: string; cents: number; source: string }>();
-  for (const c of copies ?? []) if (c.value && !by.has(c.label)) by.set(c.label, { label: c.label, cents: c.value.cents, source: saidBy(c.value) });
+export function valuesOf(copies: readonly (Copy & { value: MarketValueData | null })[] | null) {
+  const by = new Map<string, { label: string; value: MarketValueData }>();
+  // A figure that somebody independent gave comes before one out of a vendor's file, and one with another number beside it before one without.
+  const good = (v: MarketValueData) => (v.source === "import" ? 0 : v.apart ? 2 : 1);
+  for (const { label, value } of copies ?? []) if (value && (!by.has(label) || good(value) > good(by.get(label)!.value))) by.set(label, { label, value });
   return [...by.values()].slice(0, 4);
 }
 

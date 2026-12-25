@@ -121,3 +121,9 @@ export const aboutWait = (seconds: number) => Math.ceil(seconds / 300) * 5;
 export const keepMinutes = (steps: number | null) => (steps === null ? KEEP_MIN : Math.min(KEEP_MAX, Math.max(KEEP_MIN, KEEP_BASE + Math.ceil(steps / STEPS_A_MINUTE))));
 const STEPS_A_MINUTE = 80;
 export const NO_HOLD = "A number keeps your place, not a card.";
+/** On the walk, before the next stop: a number that is next comes first. */
+export function turnSays(n: MyNumber, there: boolean): { title: string; text: string } {
+  const at = n.booth || n.vendor;
+  if (n.state === "called") return { title: there ? `It is your turn at ${at}` : `It is your turn at ${at}. Go there first`, text: `Number ${n.number}. Your place is kept until ${n.until}.` };
+  return { title: there ? `Your turn is close, and you are at ${at}` : `Your turn is close at ${at}. Go there first`, text: `Number ${n.number}. ${there ? "Wait there: they call it when they are free." : "They call it when they are free."}` };
+}
