@@ -53,7 +53,9 @@ const LATE = "That was a while ago. Open ShowSwap to see how it is now.";
 
 export const SAID = {
   turn: (n: number, booth: string, until: string) => ({ t: `Your turn: number ${n}`, b: `${at(booth)}Your place is kept until ${until}.`, l: `Number ${n} was called ${near(booth)}. Open ShowSwap to see if you can get back in line.` }),
-  next: (n: number, booth: string, untried = false) => ({ t: `You are next: number ${n}`, b: `${at(booth)}${nextDoes(untried)}`, l: LATE }),
+  next: (n: number, booth: string) => ({ t: `You are next: number ${n}`, b: `${at(booth)}${nextDoes(false)}`, l: LATE }),
+  /** The same where nobody has been called yet. */
+  nextFirst: (n: number, booth: string) => ({ t: `You are next: number ${n}`, b: `${at(booth)}${nextDoes(true)}`, l: LATE }),
   lineOver: (n: number, booth: string) => ({ t: `No more waiting with number ${n}`, b: `${at(booth)}The numbers there have ended. Open ShowSwap to see why.`, l: LATE }),
   lineBack: (n: number, booth: string) => ({ t: `You still have number ${n}`, b: `${at(booth)}The table gives numbers again.`, l: LATE }),
   table: () => ({ t: "Somebody took a number at your table", b: "Tap “I’m free” on My case when you are.", l: LATE }),

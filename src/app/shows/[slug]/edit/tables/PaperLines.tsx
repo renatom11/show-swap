@@ -34,7 +34,7 @@ function useLine(showId: number, l: PaperLine & Partial<Compared>): Act {
 }
 interface OffHere { id: number; name: string; booth: string }
 /** The same for something that is done to a table. */
-function useTold(act: Act, more: Omit<Said, "text"> = {}): Act {
+function useSaysSo(act: Act, more: Omit<Said, "text"> = {}): Act {
   const tell = use(Tell);
   return async (prev, form) => {
     const r = await act(prev, form);
@@ -194,7 +194,7 @@ function Stranger({ v, showId, base, past }: About & { v: Extra }) {
 }
 /** Most of them are honest, and lists have mistakes: the list first, then a question, and the way off the show last, with its own question. */
 function Choices({ v, showId }: Pick<About, "showId" | "base"> & { v: Extra }) {
-  const [open, setOpen] = useState(false), add = useTold(addLineAction.bind(null, showId, v.id)), off = useTold(offShowAction.bind(null, v.id, false), { off: { id: v.id, name: v.name, booth: v.booth } });
+  const [open, setOpen] = useState(false), add = useSaysSo(addLineAction.bind(null, showId, v.id)), off = useSaysSo(offShowAction.bind(null, v.id, false), { off: { id: v.id, name: v.name, booth: v.booth } });
   return (
     <>
       <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1">
@@ -209,7 +209,7 @@ function Choices({ v, showId }: Pick<About, "showId" | "base"> & { v: Extra }) {
   );
 }
 function LetBack({ v }: { v: OffHere }) {
-  return <ActionForm action={useTold(offShowAction.bind(null, v.id, true))} className="mt-2"><SubmitButton variant="secondary" pendingLabel="One moment…">Let them back<span className="sr-only">: {v.name}</span></SubmitButton></ActionForm>;
+  return <ActionForm action={useSaysSo(offShowAction.bind(null, v.id, true))} className="mt-2"><SubmitButton variant="secondary" pendingLabel="One moment…">Let them back<span className="sr-only">: {v.name}</span></SubmitButton></ActionForm>;
 }
 function ItIs({ l, v, showId, same }: { l: PaperLine; v: Extra; showId: number; same: boolean }) {
   return (

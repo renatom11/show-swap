@@ -75,7 +75,7 @@ function line(r: RingRow, now: number): Had {
   // Nobody is at the table: there is nothing to walk to yet. Asked again when they said they are back, or as soon as they are (./away-end).
   const gone = breakAt(show, p.table, new Date(now));
   if (gone) return isNotToday(gone) ? null : { later: Math.max(gone.until, now + MIN) };
-  return { ref: `next${p.again}#${times}`, show, high: true, quiet: enough || now - Date.parse(p.taken_at) < SEEN_MS, words: { ...SAID.next(p.number, p.booth, one("SELECT 1 FROM table_lines WHERE show_vendor_id = ? AND calls = 0", p.table) !== undefined), u } };
+  return { ref: `next${p.again}#${times}`, show, high: true, quiet: enough || now - Date.parse(p.taken_at) < SEEN_MS, words: { ...(one("SELECT 1 FROM table_lines WHERE show_vendor_id = ? AND calls = 0", p.table) ? SAID.nextFirst : SAID.next)(p.number, p.booth), u } };
 }
 
 function table(r: RingRow, now: number): Had {

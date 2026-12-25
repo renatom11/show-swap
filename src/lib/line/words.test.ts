@@ -21,7 +21,7 @@ describe("what a number says", () => {
   it("is the same on the locked screen as on the page", () => {
     for (const untried of [false, true]) {
       const n = mine({ untried });
-      expect(SAID.next(7, "C12", untried)).toMatchObject({ t: expect.stringContaining(numberSays(n).how), b: expect.stringContaining(numberSays(n).now) });
+      expect((untried ? SAID.nextFirst : SAID.next)(7, "C12")).toMatchObject({ t: expect.stringContaining(numberSays(n).how), b: expect.stringContaining(numberSays(n).now) });
     }
   });
 });
