@@ -17,7 +17,7 @@ import { nameAt } from "./old-names";
 import { assertOpenHere } from "./stops";
 import { LEFT_MARK, offByOrganizer, tx } from "./util";
 import { assertActive } from "./standing";
-import { compareNocase, isThere, listedIn, openCases, type OpenCase } from "./sheets";
+import { compareNocase, isThere, listedIn, listedCases, type OpenCase } from "./sheets";
 import { settleTables } from "./which-table";
 
 /** A registration joined with the vendor's profile and case counts. */
@@ -140,7 +140,7 @@ export function listMyShows(userId: number): MyShow[] {
 
 /** Vendors at a show, by booth then name (public). Those without a number come after the others, and last whoever shows no cards either. */
 export function listVendors(showId: number): VendorSummary[] {
-  return openCases(showId).sort((a, b) => behind(a) - behind(b) || compareNocase(a.booth, b.booth) || compareNocase(a.name, b.name)).map(summary);
+  return listedCases(showId).sort((a, b) => behind(a) - behind(b) || compareNocase(a.booth, b.booth) || compareNocase(a.name, b.name)).map(summary);
 }
 
 export function getVendor(showVendorId: number): VendorSummary | null {

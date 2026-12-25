@@ -4,14 +4,13 @@ import { AutoRefresh } from "@/app/inbox/_components/AutoRefresh";
 import { Button, EmptyState, PageHeader, Tabs } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { dealCards, lotOfHolds, listForRequester, listForVendor, marketValues, myBoxes, pullAt, shopMarksOf, tradesWaitingCount, type DealCard, type BoxPull, type MarketValues, type ReservationView, countRequests } from "@/lib/data";
-import { notWho } from "@/lib/look-alike";
 import { HoldsSeen } from "@/components/pocket/Seen";
 import type { PocketMine } from "@/lib/pocket/format";
 import { offlineEnabled } from "@/lib/pocket/worker";
 import { TradesButton } from "@/app/trades/_components/TradesButton";
 import { FromOne } from "./_components/FromOne";
 import { Together } from "./_components/Together";
-import { otherHolder, ReservationCard } from "./_components/ReservationCard";
+import { holdNot, otherHolder, ReservationCard } from "./_components/ReservationCard";
 import { isGone, isOpen, tabFor, type Side } from "./_lib/state";
 
 export const metadata: Metadata = { title: "Holds" };
@@ -120,7 +119,7 @@ function Group({ title, list, all, side, values, deals, places, marks }: { marks
       <ul className="panel-grid">
         {list.map((r) => {
           const cards = oneRequest(r);
-          if (cards.length > 1) return cards[0] === r && <li key={`with-${r.asked_with}`} className="col-span-full min-w-0"><Together not={r.requester_runs ? undefined : notWho(r.requester_name, r.requester_booth, r.show_name) || undefined} requests={[...cards].sort((a, b) => a.id - b.id).map((c) => ({ r: c, heldFor: otherHolder(all, c), value: values[c.card_id] }))} /></li>;
+          if (cards.length > 1) return cards[0] === r && <li key={`with-${r.asked_with}`} className="col-span-full min-w-0"><Together not={r.requester_runs ? undefined : cards.map(holdNot).find(Boolean)} requests={[...cards].sort((a, b) => a.id - b.id).map((c) => ({ r: c, heldFor: otherHolder(all, c), value: values[c.card_id] }))} /></li>;
           const theirs = asks(r) ? many.get(r.requester_id)! : [];
           if (theirs.length < 2) return card(r);
           return theirs[0] === r && <li key={`from-${r.requester_id}`} className="col-span-full min-w-0"><FromOne requests={theirs}><ul className="panel-grid">{theirs.map(card)}</ul></FromOne></li>;

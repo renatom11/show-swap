@@ -39,8 +39,8 @@ describe("the name of a show", () => {
     }
     vendor("One", "A2"); vendor("Two", "A3");
     expect(createShow(bad.id, { name: "Motor City Card Show", starts_on: "2031-05-10" }, true).name).toBe("Motor City Card Show");
-    // The one with tables stands first.
-    try { list(casey, "Motor City Card Show"); expect.unreachable(); } catch (e) { expect((e as SameNameError).shows.map((s) => s.tables)).toEqual([2, 0]); }
+    // Only the one with tables, never the empty copy that came later (judge 6, A7, N3).
+    try { list(casey, "Motor City Card Show"); expect.unreachable(); } catch (e) { expect((e as SameNameError).shows.map((s) => s.tables)).toEqual([2]); }
     expect(list(bad, "Lansing Card Show").name).toBe("Lansing Card Show");
   });
   it("counts within a week, and not when both have said a city and it is another one", () => {

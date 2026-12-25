@@ -25,7 +25,7 @@ import { tradeEventText } from "@/app/trades/_lib/state";
 import { AutoRefresh } from "../_components/AutoRefresh";
 import { RunsShow } from "../_components/RunsShow";
 import { NotWho } from "@/components/NotWho";
-import { notWho } from "@/lib/look-alike";
+import { aboutFees, notOrganizer, notWho } from "@/lib/look-alike";
 import { timeAgo } from "../_lib/time";
 import { NoteLine } from "./_components/NoteLine";
 import { Composer } from "./_components/Composer";
@@ -108,7 +108,7 @@ export default async function ThreadPage({ params, searchParams }: PageProps<"/i
               );
             }
             const next = messages[i + 1];
-            return <Bubble key={m.id} message={m} mine={mine} reported={reported} otherName={thread.other_name} endsRun={next?.sender_id !== m.sender_id || !!steps[next.id]} note={notes?.get(m.id)} />;
+            return <Bubble key={m.id} message={m} mine={mine} reported={reported} otherName={thread.other_name} endsRun={next?.sender_id !== m.sender_id || !!steps[next.id]} note={notes?.get(m.id)} not={!mine && !thread.runs_show && !thread.i_run && aboutFees(m.body) ? notOrganizer(thread.show_name) : undefined} />;
           })}
         </ol>
         {left ? null : more ? (
@@ -131,12 +131,13 @@ export default async function ThreadPage({ params, searchParams }: PageProps<"/i
   );
 }
 
-function Bubble({ message: m, mine, otherName, endsRun, reported, note }: { message: Message; mine: boolean; /** An answer about a raw card: is it in the note buyers see? */ note?: boolean; /** Given: say "Report" under theirs. */ reported?: Set<number>; otherName: string; endsRun: boolean }) {
+function Bubble({ message: m, mine, otherName, endsRun, reported, note, not }: { /** It is about a fee, and they do not run the show. */ not?: string; message: Message; mine: boolean; /** An answer about a raw card: is it in the note buyers see? */ note?: boolean; /** Given: say "Report" under theirs. */ reported?: Set<number>; otherName: string; endsRun: boolean }) {
   return (
     <li className={cx("flex flex-col", mine ? "items-end" : "items-start", endsRun ? "mb-4" : "mb-1.5")}>
       <div className={cx("max-w-[85%] rounded-2xl px-3.5 py-2.5 md:max-w-[75%]", mine ? "rounded-br-sm bg-primary text-on-primary" : "rounded-bl-sm border border-line bg-surface")}>
         <span className="sr-only">{mine ? "You" : otherName}: </span>
         <p className="whitespace-pre-wrap wrap-anywhere">{m.body}</p>
+        {not && <NotWho text={not} className="mt-1.5" />}
       </div>
       {reported && !mine && m.body !== REMOVED_MESSAGE && <Report kind="message" id={m.id} reported={reported.has(m.id)} className="px-1" />}
       {note !== undefined && <NoteLine id={m.id} on={note} />}

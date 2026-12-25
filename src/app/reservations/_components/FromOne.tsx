@@ -1,12 +1,12 @@
 import type { ReactNode } from "react";
 import { senderTag } from "@/components/sender";
 import { NotWho } from "@/components/NotWho";
-import { notWho } from "@/lib/look-alike";
 import { ActionForm } from "@/app/cards/_components/ActionForm";
 import { BlockPerson } from "@/components/Report";
 import { SubmitButton } from "@/components/ui";
 import type { ReservationView } from "@/lib/data";
 import { declineAllAction } from "../actions";
+import { holdNot } from "./ReservationCard";
 
 /** Up to this many the cards are open: two requests are a customer, not a flood. */
 const FEW = 3;
@@ -14,7 +14,7 @@ const LINK = "flex min-h-11 w-fit cursor-pointer items-center underline underlin
 
 /** Several requests of one person, to answer one by one (`children`) or all at once. */
 export function FromOne({ requests, children }: { requests: readonly ReservationView[]; children: ReactNode }) {
-  const { requester_id, requester_name: name, requester_booth } = requests[0], n = requests.length, not = n > FEW && !requests[0].requester_runs && notWho(name, requester_booth, requests[0].show_name);
+  const { requester_id, requester_name: name, requester_booth } = requests[0], n = requests.length, not = n > FEW && !requests[0].requester_runs && requests.map(holdNot).find(Boolean);
   return (
     <section className="rounded-xl border-2 border-line-strong p-3 md:p-4">
       <h3 className="type-title text-lg wrap-anywhere">{name} ({senderTag(requester_booth)}) asks for {n} cards</h3>

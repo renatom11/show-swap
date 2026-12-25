@@ -356,7 +356,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
             {searching ? <Link href={base} className="underline-offset-4 hover:underline">{show.name}</Link> : show.name}
           </h1>
           {twin && <p className="mt-1 text-sm text-on-felt wrap-anywhere" data-twin>{listedApart(twin, show)}</p>}
-          {titled && <p className="mt-3 max-w-2xl rounded-lg bg-surface p-3 text-ink wrap-anywhere" data-title-ask>{titleWords(titled)}. {show.vendor_count ? "Please give your show other words." : "So your show is not in the list of shows. This page still opens."} <Link href={`${base}/edit`} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">Change the words</Link></p>}
+          {titled && <p className="mt-3 max-w-2xl rounded-lg bg-surface p-3 text-ink wrap-anywhere" data-title-ask>{titleWords(titled, true)}. {show.vendor_count ? "Please give your show other words." : "So your show is not in the list of shows. This page still opens."} <Link href={`${base}/edit`} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">Change the words</Link></p>}
           {/* Whoever searches is there already: on a phone the cards come up instead. */}
           {place && <p className={cx("mt-2 text-lg text-on-felt", searching && "max-md:hidden")}>{place}</p>}
           {phase !== "past" && (hours || entry) && (
