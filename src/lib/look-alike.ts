@@ -60,6 +60,17 @@ export function addsToShowName(name: string, other: string): boolean {
   for (const [from, to] of spans(mine.map(single), theirs.map((w) => w.replace(/(?<=..)s$/, "")))) rest.fill(false, from, to);
   return wordsOf(name).some((w) => PUFF.has(w) && !has.has(w)) || mine.some((w, i) => rest[i] && !EVERY.has(w) && !/^\d+$/.test(w));
 }
+/** Said of a show that does not take place, or not there, or of the people at it. */
+const ENDED = "cancelled canceled cancelling canceling cancels cancel cancellation|called off|postponed|rescheduled|relocated|delayed|moved|moving|moves|closed|shut down|ended|not happening|not taking place|new date|new dates|do not come|dont come|dont go|sold out|scam|scams|scammer|scammers|fake|fakes|fraud|frauds|thieves|crooks".split("|").flatMap((p) => (p.startsWith("cancelled") ? p.split(" ").map((w) => [w]) : [p.split(" ")]));
+/** The other show's name with "cancelled", "moved" or the like around it. Whoever reads it thinks that the other show is meant. */
+export function saysOver(name: string, other: string): boolean {
+  if (!sameShowName(name, other)) return false;
+  const bare = (w: string) => look(w).replace(/(?<=..)s$/, ""), words = wordsOf(name), left = words.map(look);
+  for (const [from, to] of spans(words.map(bare), showWords(other).map((w) => w.replace(/(?<=..)s$/, "")))) left.fill("\u0000", from, to);
+  return ENDED.some((p) => spans(left, p).length > 0);
+}
+/** Two shows with one name, whichever has more words around it. */
+export const oneShowName = (a: string, b: string): boolean => sameShowName(a, b) || sameShowName(b, a);
 export interface Place { city: string; region: string }
 /** Both have said a city, and it is not the same one. */
 export function otherCity(a: Place, b: Place): boolean {
@@ -95,6 +106,33 @@ export function similarVendorName(a: string, b: string): boolean {
 export function withTown(name: string): string {
   const has = new Set(wordsOf(name)), all = name.trim().split(/\s+/), less = all.filter((w) => !CLAIMS.has(wordsOf(w).join(""))), plainName = less.length === all.length || !less.length ? name.trim() : less.join(" ").replace(/^the /i, "");
   return `${plainName} ${["Toledo", "Lansing", "Flint"].find((t) => !has.has(t.toLowerCase())) ?? "Detroit"}`;
+}
+
+/** Said of a table that is not to be trusted, or not there. Alone it is a name like any other: "Not a Scam Cards". */
+const ACCUSED = new Set("scam scams scammer scammers scammed scamming fake fakes faker fraud frauds thief thieves cheat cheats cheater cheaters crook crooks liar liars robber robbers steals counterfeit counterfeits counterfeiter counterfeiters ripoff closed moved cancelled canceled".split(" ").map((w) => look(w)));
+/** What stands between a name and what is said about it: "Dave is a thief". */
+const SAID = list("is are was the a an");
+/**
+ * Does this name of a vendor point at another table of the show: by its name with an accusing word, or by its booth number? No word is refused
+ * by itself. A name of one word, or of a player or a set, is one that others need too, so there the accusing word has to stand right beside it. A number is a place
+ * after "booth", at the end, or with that table's name. In front, as in "A1 Cards", it is what half of all shops are called.
+ */
+export function pointsAt(name: string, hall: Hall, known: (name: string) => boolean): About | null {
+  const words = wordsOf(name), line = words.map(look), accused = line.map((w) => ACCUSED.has(w));
+  const own = hall.others.map((o) => { const all = wordsOf(o.name).filter((w, i) => i > 0 || w !== "the"), core = all.filter((w) => !TRADE.has(w)); return { o, core, at: core.join("").length >= 3 ? spans(line, core.map((w) => w.replace(/(?<=..)s$/, ""))) : [] }; });
+  if (accused.some(Boolean)) for (const { o, core, at } of own) for (const [from, to] of at) {
+    if (core.length > 1 && !known(core.join(" "))) return { kind: "name", what: o.name };
+    let next = to;
+    while (SAID.has(words[next]) || TRADE.has(words[next])) next++;
+    if (accused[next] || accused[from - 1]) return { kind: "name", what: o.name };
+  }
+  const mine = new Set(keysOf(hall.booth, hall.labels)), theirs = new Map(hall.others.flatMap((o) => keysOf(o.booth, hall.labels).map((k) => [k, o] as const)));
+  for (const n of numbersIn(words, name)) {
+    const o = theirs.get(n.key), before = words[n.from - 1] ?? "";
+    if (!o || mine.has(n.key) || CARD.has(before)) continue;
+    if (n.to === words.length || BOOTH.has(before) || own.some((x) => x.o === o && x.at.length)) return { kind: "booth", what: o.booth.trim().toUpperCase() };
+  }
+  return null;
 }
 
 // ---------------------------------------------------------------- a line about somebody else's table

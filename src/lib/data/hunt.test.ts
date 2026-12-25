@@ -5,7 +5,7 @@ import { EMPTY_MAP, addRows, parseFloorMap } from "@/lib/floormap";
 import { showToday } from "@/lib/format";
 import type { Show, User } from "@/lib/types";
 import {
-  HUNT_LINK_OFF, addCardsToCase, addMissingList, addToWalk, answerHunt, blockPerson, bulkUpdateCase, createShow, createWant, deleteWant, finishStop, getCase, getHunt, getRegistration, getWalk, goMyself, huntMeeting, huntNote, huntOnWalk, huntSets, joinHunt, leaveHunt,
+  HUNT_LINK_OFF, addCardsToCase, addMissingList, addToWalk, answerHunt, blockPerson, bulkUpdateCase, createShow, createWant, deleteWant, finishStop, getCase, getHunt, getRegistration, getWalk, goMyself, huntMeeting, huntNote, huntOnWalk, huntSets, isOwnHunt, joinHunt, leaveHunt,
   listNotifications, peekHunt, registerForShow, reopenStop, replyHunt, requestReservation, restartWalk, saveImport, saveShowMap, setHuntLink, setHuntMeeting, setHuntSolo, setWalkHere, shareHuntWants, skipStop, startHunt, stopSet, sweepHunts, tapAway, tickSlot,
 } from ".";
 import { minuteAt, reasonsAt } from "./walk";
@@ -358,11 +358,27 @@ describe("the link", () => {
   });
   it("takes one group for each person and show, and two different names", () => {
     const code = together(casey, sam);
-    startHunt(riley.id, show.id, { name: "Riley", wants: [] }, at);
-    expect(() => joinHunt(riley.id, show.id, code, { name: "Riley", wants: [] }, at)).toThrow("already in a group");
-    leaveHunt(riley.id, show.id);
     expect(() => joinHunt(riley.id, show.id, code, { name: " sam ", wants: [] }, at)).toThrow("goes by that name");
     expect(() => joinHunt(riley.id, show.id, code, { name: "  ", wants: [] }, at)).toThrow("first name");
+  });
+  it("a friend's link moves them out of another group: an empty one without a word, one with people only after a yes to that", () => {
+    const code = together(casey, sam), mia = makeUser("Mia"), join = (more = {}) => joinHunt(riley.id, show.id, code, { name: "Riley", wants: [], ...more }, at), names = () => getHunt(riley.id, show.id, at)!.others.map((o) => o.name);
+    startHunt(riley.id, show.id, { name: "Riley", wants: [] }, at);
+    const old = getHunt(riley.id, show.id, at)!.code!;
+    expect([isOwnHunt(riley.id, show.id, old), isOwnHunt(riley.id, show.id, code), peekHunt(riley.id, show.id, code, at)]).toEqual([true, false, ["Casey", "Sam"]]);
+    joinHunt(mia.id, show.id, old, { name: "Mia", wants: [] }, at);
+    expect(() => join()).toThrow("already in a group");
+    // What does not work out leaves everything as it was.
+    expect(() => join({ leave: true, name: " sam " })).toThrow("goes by that name");
+    expect(names()).toEqual(["Mia"]);
+    join({ leave: true });
+    expect(names()).toEqual(["Casey", "Sam"]);
+    expect(getHunt(mia.id, show.id, at)!.others).toEqual([]);
+    leaveHunt(riley.id, show.id);
+    startHunt(riley.id, show.id, { name: "Riley", wants: [] }, at);
+    const groups = () => (getDb().prepare("SELECT COUNT(*) AS n FROM hunt_groups").get() as { n: number }).n, before = groups();
+    join();
+    expect([names(), groups()]).toEqual([["Casey", "Sam"], before - 1]);
   });
   it("a block, a pause and a deleted account end it for the one who does it, without a word to the others", () => {
     six();

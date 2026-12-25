@@ -33,9 +33,16 @@ export class NameTakenError extends ValidationError {
     this.name = "NameTakenError";
   }
 }
+/** The name of a vendor points at another table of the show (pointsAt in src/lib/look-alike.ts). */
+export class OtherTableError extends ValidationError {
+  constructor(what: string, where = "") {
+    super(`This names another table ${where ? `at ${where}` : "here"} (${what}). Use your own shop’s name`);
+    this.name = "OtherTableError";
+  }
+}
 /** The organizer took a table with this name or number off their show (./stops). */
 export class ClosedHereError extends ValidationError {
-  constructor(readonly what: "name" | "booth", message: string) {
+  constructor(readonly what: "name" | "booth", message: string, /** The show. */ readonly at: number) {
     super(message);
     this.name = "ClosedHereError";
   }

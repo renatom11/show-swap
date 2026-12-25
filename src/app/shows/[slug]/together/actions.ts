@@ -36,7 +36,7 @@ function numbers(form: FormData): SharedNumbers {
 
 /** Start a group, or join the one behind this link. */
 export async function joinAction(showId: number, code: string, _prev: FormState, form: FormData): Promise<FormState> {
-  const input = { name: str(form.get("name"), 200), wants: ticked(form), sets: numbers(form) };
+  const input = { name: str(form.get("name"), 200), wants: ticked(form), sets: numbers(form), leave: form.get("leave") === "1" };
   return run(showId, form, (me, show) => (code ? joinHunt(me, show, String(code), input) : startHunt(me, show, input)));
 }
 export async function leaveAction(showId: number, _prev: FormState, form: FormData): Promise<FormState> {

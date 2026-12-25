@@ -15,7 +15,7 @@ export function HallMaker({ facts, slug, text, early }: { facts: HallFacts; slug
       <div className="min-w-0">
         <FormatChoice format={format} onChange={setFormat} />
         {failed && <Notice tone="error" className="mb-4">This browser could not draw the picture. Try another one.</Notice>}
-        <Picture canvas={canvas} format={format} label={facts.off ? `${facts.show.name}, ${facts.show.when}: called off` : facts.vendors ? `${facts.show.name}: ${facts.vendors} vendors and ${facts.cards} cards as of ${facts.asOf}` : `${facts.show.name}, ${facts.show.when}`} />
+        <Picture canvas={canvas} format={format} label={facts.off ? `${facts.show.name}, ${facts.show.when}: called off` : facts.back ? `${facts.show.name}, ${facts.show.when}: it takes place after all` : facts.vendors ? `${facts.show.name}: ${facts.vendors} vendors and ${facts.cards} cards as of ${facts.asOf}` : `${facts.show.name}, ${facts.show.when}`} />
       </div>
       <div className="min-w-0">
         <SendOut blob={file} name={`${slug}-hall-${format}.png`} text={text} />

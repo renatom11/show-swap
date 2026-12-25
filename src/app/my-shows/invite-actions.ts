@@ -16,7 +16,7 @@ async function answer(showId: number, yes: boolean, form: FormData): Promise<For
     if (yes) joinUnder(user.id, str(form.get("name"), 80), () => acceptInvite(user.id, show));
     else declineInvite(user.id, show.id);
   } catch (e) {
-    return yes ? notJoined(e, user.name, form) : { error: failure(e).message };
+    return yes ? notJoined(e, user, show, form) : { error: failure(e).message };
   }
   revalidatePath("/my-shows", "layout");
   if (yes) revalidatePath("/shows", "layout");

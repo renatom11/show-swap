@@ -74,7 +74,7 @@ export function callOffShow(userId: number, showId: number, at: Clock = new Date
     if (show.called_off) return;
     if (showPhase(show, at) === "past") throw new ValidationError("This show is over");
     const now = at instanceof Date ? at.toISOString() : new Date(at).toISOString();
-    getDb().prepare("UPDATE shows SET called_off = ? WHERE id = ?").run(now, show.id);
+    getDb().prepare("UPDATE shows SET called_off = ?, back_on = '' WHERE id = ?").run(now, show.id);
     for (const t of ids("SELECT id FROM show_vendors WHERE show_id = ?", show.id)) leavingLine(t, "off");
     tell(show, `off:${now}`, `${show.name} (${when(show)}) is called off. The organizer said so on ShowSwap.`, "Your cards, holds and messages are still there.", "Holds you have there are still open: write to the vendor if you want to see the card somewhere else.");
   });
@@ -86,9 +86,14 @@ export function putShowOn(userId: number, showId: number, at: Clock = new Date()
     const show = mine(userId, showId);
     if (!show.called_off) return;
     if (showPhase(show, at) === "past") throw new ValidationError("This show is over");
-    getDb().prepare("UPDATE shows SET called_off = '' WHERE id = ?").run(show.id);
+    getDb().prepare("UPDATE shows SET called_off = '', back_on = ? WHERE id = ?").run(nowIso(), show.id);
     tell(show, `on:${show.called_off}`, `${show.name} (${when(show)}) takes place after all. The organizer put it back on.`, "Your table is as you left it.", "Everything there is as it was.");
   });
+}
+/** Organizer only: whoever read "called off" has read by now that it takes place, so the picture to post is the usual one again. */
+export function usualPicture(userId: number, showId: number): void {
+  assertActive(userId);
+  getDb().prepare("UPDATE shows SET back_on = '' WHERE id = ?").run(mine(userId, showId).id);
 }
 function tell(show: Show, key: string, words: string, vendors: string, visitors: string): void {
   const tables = new Set(othersAt(show));

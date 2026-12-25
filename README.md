@@ -92,7 +92,8 @@ They can also take a table off the show (`takeOff`, `letBack`): `show_vendors.re
 keeps cards, holds, messages and notes, and cannot join again until let back. The name and the booth number stay closed at that show for
 every other account until the organizer frees them (`table_stops`, `stops.ts`; gone 60 days after the show). A show where nobody else has a table can be deleted; one with tables can be called off
 (`shows.called_off`, `end-show.ts`): its pages say so, vendors and visitors are told, nobody can join or ask for a hold, and it can be put back on.
-The picture, its text, the door sign, the big board and every link's picture then say "Called off", and the invitation link says it before any field.
+The picture, its text, the door sign, the big board and every link's picture then say "Called off", and the invitation link says it before any field. Put back on, the picture to post and its text say "It takes place after all" until the
+organizer takes the normal one or the show begins (`shows.back_on`).
 
 On the same page an organizer can paste their own list, a booth and a name on each line (`src/lib/data/paper-list.ts`, reading and comparing in `src/lib/paper-list`), and
 reads who has joined with cards, joined without, or not joined. The people on it were never asked, so only the organizer can read it and no other page, count or picture uses it.
@@ -280,6 +281,7 @@ Two to five friends at one show share the tables (`/shows/<slug>/together`). Who
 - **Missing numbers** of the sets they build are shared set by set or number by number (`hunt_people.sets`), and are looked for like wants. Friends read one line for each set, "151: 4, 17, 23-30". One they have by now, or in a set they stopped building, is gone from it; a new one is private until it is ticked.
 - **Answers**: one row for a card (`hunt_looks`), the latest counts. "Ask them to hold it" is an ordinary hold in the name of whoever wants the card. If a friend is done at a table without an answer (`hunt_people.quiet`), the table does not come back by itself: the page says so, with "I'll go myself". A card put out there later does bring it back.
 - **One alert, no photos, no location.** Where and when they meet, set or changed by a friend, is an alert (`meet`, a newer one takes its place) and a line on every page of the show until that time (`huntMeeting()`, in the layout of a show; an open page asks `live?of=meet` once a minute). A photo would have to be stored for other people to load, which is neither cheap nor private enough here.
+- A friend's link asks its question also in another group. An empty one is left without a word, one with people after a yes that names them; ticks and name come along.
 - A link that does not work says the same whether the group is full, over, closed, or has somebody in it the reader is apart from. Leaving, a block and a pause take out the person's row and answers. `sweepHunts` deletes groups two days after a show.
 - Without signal the saved walk (`src/lib/pocket`) has the friends' cards and the meeting point, with its age. Answers need signal.
 
@@ -1193,10 +1195,12 @@ cannot keep the owner out of it. Emails and addresses are stored only as keyed h
 
 Nobody approves a new show or vendor. What stands in the way of misuse instead:
 
-- A show may not be named like somebody else's within a week of it, unless both have a city and the cities differ (`sameShowName` in `src/lib/look-alike.ts`). One's own next date may.
-  On any other date nobody may take another person's show name and only add words to it; a different city is the way out (`addsToShowName`).
+- Whoever lists a show named like somebody else's within a week of it (`sameShowName` in `src/lib/look-alike.ts`), or like one with tables on another date and with more words, is asked once: "Is it one of these?" "No, list mine" always
+  works. Two different cities ask nothing, nor does one's own next date. Renaming a show, or changing its dates or city, asks the same. Both shows then carry "Listed by somebody else than the …" (`sameNamed`), and the one with tables stands first.
+  Refused is only the name of another organizer's show that has tables with "cancelled", "moved" or the like (`saysOver`).
 - A table may not join under a name that stands at the show already, nor take it by renaming (`own-line.ts`, `sameVendorName`): it adds what tells the two apart, such as the town. Names
   that are only similar are allowed, both tables carry a line about the other, and one tap ("That table uses my name") tells the organizer.
+- A vendor's name may not hold another table's name with an accusing word, or another table's number as a place (`pointsAt`). No word is refused by itself, and "A1 Cards" is a shop. A name from before is asked about at the next save, never changed.
 - A show stands under "Just listed, no tables yet" until two tables besides the organizer's have joined. Its link, search by name and invitations work at once.
 - A table's public words may not name another vendor of the show or another table's number (`own-line.ts`). What is only possibly about a vendor goes through.
 - Five shows a day; five waiting holds per person at one table and fifteen at one show (`reservations.ts`); five messages in a row without an answer (`messages.ts`), after which a hold goes without its note.

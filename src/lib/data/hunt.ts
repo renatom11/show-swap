@@ -104,7 +104,7 @@ const put = (userId: number, showId: number, column: "wants" | "sets" | "self" |
 
 // ---------------------------------------------------------------- coming and going
 
-export interface JoinHunt { name: unknown; /** Ids of the wants they left ticked. */ wants: readonly number[]; /** The missing numbers of their sets they left ticked. */ sets?: SharedNumbers }
+export interface JoinHunt { /** They have read whom they leave, and said yes. */ leave?: boolean; name: unknown; /** Ids of the wants they left ticked. */ wants: readonly number[]; /** The missing numbers of their sets they left ticked. */ sets?: SharedNumbers }
 
 /** Tables they were done with before there was a group. */
 function beenTo(userId: number, showId: number): string {
@@ -137,6 +137,9 @@ function behind(userId: number, showId: number, code: string): GroupRow | null {
   const ids = (db.prepare("SELECT user_id AS id FROM hunt_people WHERE group_id = ?").all(group.id) as { id: number }[]).map((r) => r.id);
   return !ids.length || ids.length >= MAX_HUNT_PEOPLE || anyApart([userId, ...ids]) ? null : group;
 }
+/** A link to the group they are in: it only opens it, also when the group is full. */
+export const isOwnHunt = (userId: number, showId: number, code: string): boolean =>
+  Boolean(getDb().prepare("SELECT 1 FROM hunt_people p JOIN hunt_groups g ON g.id = p.group_id WHERE p.user_id = ? AND p.show_id = ? AND g.code = ?").get(userId, showId, code));
 /** What the link shows before a yes: first names, and nothing else. Null: it does not work, for whatever reason. */
 export function peekHunt(userId: number, showId: number, code: string, at: Clock = new Date()): string[] | null {
   const show = getShow(showId);
@@ -152,7 +155,8 @@ export function joinHunt(userId: number, showId: number, code: string, input: Jo
     if (mine !== null) {
       // Tapped twice.
       if ((getDb().prepare("SELECT code FROM hunt_groups WHERE id = ?").get(mine) as { code: string }).code === code) return;
-      throw new ValidationError("You are already in a group at this show. Leave that one first");
+      const others = getDb().prepare("SELECT 1 FROM hunt_people WHERE group_id = ? AND user_id <> ? LIMIT 1").get(mine, userId);
+      if (others && !input.leave) throw new ValidationError("You are already in a group at this show, and somebody is in it with you. Open the link again to leave them");
     }
     const group = behind(userId, showId, code);
     if (!group) throw new NotFoundError(HUNT_LINK_OFF);
@@ -160,6 +164,7 @@ export function joinHunt(userId: number, showId: number, code: string, input: Jo
     if ((getDb().prepare("SELECT name FROM hunt_people WHERE group_id = ?").all(group.id) as { name: string }[]).some((p) => p.name.toLowerCase() === name)) {
       throw new ValidationError("Somebody in this group goes by that name already. Add a letter to yours");
     }
+    takeOutOfHunt(userId, showId);
     addPerson(userId, showId, group.id, input);
     resettle(userId, showId, at, hall, "joined");
   });

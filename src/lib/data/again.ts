@@ -14,7 +14,7 @@ export function myShowsToRepeat(userId: number, most = 3): Show[] {
   return getDb().prepare("SELECT * FROM shows WHERE organizer_id = ? AND removed_at = '' ORDER BY starts_on DESC, id DESC LIMIT ?").all(userId, most) as Show[];
 }
 
-export function repeatShow(userId: number, showId: number, starts_on: string, name = "", at: Clock = new Date()): Show {
+export function repeatShow(userId: number, showId: number, starts_on: string, name = "", at: Clock = new Date(), mine = false): Show {
   assertActive(userId);
   const show = getShow(showId);
   if (!show) throw new NotFoundError("That show is no longer listed");
@@ -27,7 +27,7 @@ export function repeatShow(userId: number, showId: number, starts_on: string, na
     const next = createShow(userId, {
       name: called, starts_on: first, ends_on: movedEnd(show, first), venue: show.venue, city: show.city, region: show.region, description: show.description, timezone: show.timezone,
       table_count: show.table_count, address: show.address, entry: show.entry, entry_child: show.entry_child, help_desk: show.help_desk,
-    });
+    }, mine);
     setShowHours(userId, next.id, getShowHours(show));
     getDb().prepare("INSERT INTO show_maps (show_id, layout, updated_at) SELECT ?, layout, ? FROM show_maps WHERE show_id = ?").run(next.id, nowIso(), show.id);
     getDb().prepare("UPDATE shows SET from_show = ? WHERE id = ?").run(show.id, next.id);

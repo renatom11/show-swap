@@ -16,6 +16,8 @@ export interface HallFacts {
   about: readonly string[];
   /** The organizer called the show off: then that is all the picture says, with the name, the day and the place. */
   off?: true;
+  /** It was called off, and takes place after all: that is what the sheet says. */
+  back?: true;
   /** The show is still to come: under a short list of names. */
   early: boolean;
   /** "Friday, Jan 15, 6 PM" */
@@ -104,11 +106,11 @@ function roll(pen: Pen, names: readonly string[], more: string, x: number, y: nu
   }
 }
 
-/** What the whole sheet says when there is no show to come to. */
-function calledOff(pen: Pen, x: number, y: number, w: number, h: number): void {
-  const { size, lines } = fit(pen, "Called off", "display", { width: w, lines: w > h * 1.6 ? 1 : 2, most: Math.min(h * 0.42, 260), least: 40 });
+/** What the whole sheet says when there is no show to come to, or when there is one after all. */
+function says(pen: Pen, words: string, most: number, fill: string, x: number, y: number, w: number, h: number): void {
+  const { size, lines } = fit(pen, words, "display", { width: w, lines: most, most: Math.min(h * 0.42, 260), least: 40 });
   const top = y + (h - lines.length * size) / 2;
-  lines.forEach((l, i) => pen.text(x + w / 2, top + size * (0.82 + i), l, { cut: "display", size, fill: "#b3421f", anchor: "middle" }));
+  lines.forEach((l, i) => pen.text(x + w / 2, top + size * (0.82 + i), l, { cut: "display", size, fill, anchor: "middle" }));
 }
 
 const number = (n: number) => n.toLocaleString("en-US");
@@ -128,7 +130,7 @@ export function drawHall(pen: Pen, f: HallFacts, format: Format): void {
   const left = f.vendors - f.names.length, more = !f.vendors ? "" : left > 0 ? `and ${left} more` : f.early ? "and more to come" : "";
   const sheet = (x: number, y: number, w: number, h: number, size: number) => paper(pen, { x, y, w, h }, -0.006, (px, py, pw, ph) => {
     const pad = size * 1.1;
-    if (f.off) { calledOff(pen, px + pad, py + pad, pw - pad * 2, ph - pad * 2); return; }
+    if (f.off || f.back) { const w = pw - pad * 2, h = ph - pad * 2, wide = w > h * 1.6; says(pen, f.off ? "Called off" : "It takes place after all", f.off ? (wide ? 1 : 2) : wide ? 2 : 3, f.off ? "#b3421f" : INK, px + pad, py + pad, w, h); return; }
     if (!f.map) { roll(pen, f.names, more, px + pad, py + pad, pw - pad * 2, ph - pad * 2); return; }
     const foot = f.vendors ? legend(pen, f, px + pad, 0, pw - pad * 2, size, false) : 0;
     if (foot) legend(pen, f, px + pad, py + ph - pad * 0.8 - foot, pw - pad * 2, size);

@@ -1,6 +1,6 @@
 // Server-only helpers for the vendor pages' actions (src/app/cards and src/app/my-shows). Imports the data layer: never import from a client component.
 import { plainText } from "@/lib/plain-text";
-import { AuthError, ClosedHereError, NameTakenError, NotAllowedError, NotFoundError, ValidationError } from "@/lib/data";
+import { AuthError, BoothTakenError, ClosedHereError, NameTakenError, NotAllowedError, NotFoundError, OtherTableError, ValidationError } from "@/lib/data";
 import type { ActionResult, FormState } from "./options";
 
 export type { ActionResult } from "./options";
@@ -14,9 +14,14 @@ export function failure(e: unknown): ActionResult {
   return { ok: false, message: "Something went wrong on our side. Try again." };
 }
 
-/** The answer of a form by which a vendor joins. When their name is another table's already, the form asks for one that tells them apart. */
-export function notJoined(e: unknown, name: string, form: FormData): FormState {
-  return { error: failure(e).message, values: typedValues(form), ...((e instanceof NameTakenError || e instanceof ClosedHereError && e.what === "name") && { rename: name }) };
+/** Refused for a number or a name at a show: who can help is its organizer, unless that is them. */
+export const canHelp = (e: unknown, show: { id: number; organizer_id: number } | null, userId: number | undefined): number | undefined =>
+  show && show.organizer_id !== userId && (e instanceof ClosedHereError || e instanceof BoothTakenError) ? show.id : undefined;
+/** The answer of a form by which a vendor joins, or changes their table. When their name is another table's already, or points at one, the form asks for another. */
+export function notJoined(e: unknown, user: { id: number; name: string }, show: { id: number; organizer_id: number } | null, form: FormData): FormState {
+  // A new name that was typed stays in its field while the number is still wrong.
+  const typed = str(form.get("name"), 80);
+  return { error: failure(e).message, values: typedValues(form), organizer: canHelp(e, show, user.id), ...((typed || e instanceof NameTakenError || e instanceof OtherTableError || e instanceof ClosedHereError && e.what === "name") && { rename: typed || user.name }) };
 }
 
 export const SIGNED_OUT: ActionResult = { ok: false, message: "You are signed out. Sign in again to continue." };

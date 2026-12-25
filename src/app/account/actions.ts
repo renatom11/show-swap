@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getCurrentUser, sessionToken, signOut } from "@/lib/auth";
-import { AuthError, ValidationError, changePassword, deleteAccount, makeSpareKey, signOutOthers, updateProfile } from "@/lib/data";
+import { AuthError, ClosedHereError, ValidationError, changePassword, deleteAccount, makeSpareKey, signOutOthers, updateProfile } from "@/lib/data";
 import type { FormState as ActionState } from "../cards/_lib/options";
 import { failure } from "../cards/_lib/server";
 import { text, type FormState } from "../_lib/form";
@@ -14,7 +14,8 @@ export async function signOutAction(): Promise<void> {
   redirect("/");
 }
 
-export type ProfileState = FormState<"name" | "bio">;
+/** `organizer`: the show whose organizer can help with a name that is closed there. */
+export type ProfileState = FormState<"name" | "bio"> & { organizer?: number };
 
 export async function updateProfileAction(_prev: ProfileState, form: FormData): Promise<ProfileState> {
   const user = await getCurrentUser();
@@ -26,7 +27,7 @@ export async function updateProfileAction(_prev: ProfileState, form: FormData): 
   try {
     updateProfile(user.id, values);
   } catch (e) {
-    if (e instanceof ValidationError) return { values, message: e.message };
+    if (e instanceof ValidationError) return { values, message: e.message, organizer: e instanceof ClosedHereError ? e.at : undefined };
     throw e;
   }
   revalidatePath("/", "layout");

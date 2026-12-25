@@ -4,7 +4,7 @@ import { getDb } from "@/lib/db";
 import type { Show, User } from "@/lib/types";
 import {
   MAX_UNANSWERED, SameNameError, addCardsToCase, callOffShow, cancelReservation, confirmReservation, createShow, declineAll, declineReservation, deleteShow, endingOf, freeTable, getCase, getOrCreateThread,
-  getRegistration, getReservation, getShow, getShowBySlug, getThread, getVendor, homeShowFor, homeShows, justListed, leaveShow, letBack, listForVendor, listMyShows, listNotifications, listShows, listVendors, myOpenReports, mySaid, organizerDesk, putShowOn, registerForShow,
+  getRegistration, getReservation, getShow, getShowBySlug, getThread, getVendor, homeShowFor, homeShows, justListed, leaveShow, letBack, listForVendor, listMyShows, listNotifications, listShows, listedApart, sameNamed, listVendors, myOpenReports, mySaid, organizerDesk, putShowOn, registerForShow,
   repeatShow, report, requestReservation, saveBuying, saveDigBox, saveImport, searchAllShows, searchShow, sendMessage, setKidsLine, planShow, tablesOff, takeOff, tellOrganizerToo, updateProfile, updateRegistration, updateShow, worthOf,
 } from ".";
 import { NO_BUYING } from "@/lib/sell/kinds";
@@ -30,29 +30,70 @@ beforeEach(() => {
 afterEach(() => { vi.useRealTimers(); });
 
 describe("the name of a show", () => {
-  it("one that equals or contains another's in the same days is refused, with that show to link to", () => {
+  it("one that equals or contains another's in the same days is asked about, with that show to link to, and \"No, list mine\" always works", () => {
     for (const name of ["Motor City Card Show OFFICIAL", "motor-city cardshow", "The Real Motor City Card Show 2031", "Mоtor City Card Show"]) {
       try { list(bad, name); expect.unreachable(name); } catch (e) {
         expect(e).toBeInstanceOf(SameNameError);
-        expect((e as SameNameError).show).toMatchObject({ slug: show.slug, name: "Motor City Card Show" });
+        expect((e as SameNameError).shows).toMatchObject([{ slug: show.slug, name: "Motor City Card Show", tables: 0 }]);
       }
     }
+    vendor("One", "A2"); vendor("Two", "A3");
+    expect(createShow(bad.id, { name: "Motor City Card Show", starts_on: "2031-05-10" }, true).name).toBe("Motor City Card Show");
+    // The one with tables stands first.
+    try { list(casey, "Motor City Card Show"); expect.unreachable(); } catch (e) { expect((e as SameNameError).shows.map((s) => s.tables)).toEqual([2, 0]); }
     expect(list(bad, "Lansing Card Show").name).toBe("Lansing Card Show");
   });
   it("counts within a week, and not when both have said a city and it is another one", () => {
     expect(() => list(bad, "Motor City Card Show", { starts_on: "2031-05-18", ends_on: "2031-05-18" })).toThrow(SameNameError);
     expect(() => list(bad, "Motor City Card Show", { starts_on: "2031-05-03", ends_on: "2031-05-03" })).toThrow(SameNameError);
-    expect(list(bad, "Motor City Card Show", { starts_on: "2031-05-19", ends_on: "2031-05-19" })).toBeTruthy();
+    expect(list(makeUser("Far"), "Motor City Card Show", { starts_on: "2031-05-19", ends_on: "2031-05-19" })).toBeTruthy();
     expect(() => list(bad, "Motor City Card Show", { city: "Lansing" })).toThrow(SameNameError);
     updateShow(priya.id, show.id, { city: "Detroit" });
     expect(() => list(bad, "Motor City Card Show", { city: "detroit" })).toThrow(SameNameError);
     expect(list(casey, "Motor City Card Show", { city: "Lansing" })).toBeTruthy();
   });
-  it("on days far away one name is free, but not the name of somebody else's show with more words to it, unless the city is another", () => {
-    const far = { starts_on: "2031-08-01", ends_on: "2031-08-01" };
-    for (const name of ["Motor City Card Show CANCELLED, do not come", "Motor City Card Show OFFICIAL", "New date: motor-city cardshow"]) {
-      expect(() => list(bad, name, far), name).toThrow("Motor City Card Show is the name of another show on ShowSwap, on other days");
+  it("Tri-County: an empty fake of an hour ago costs the honest organizer one tap, on the same day and a week later", () => {
+    list(bad, "Tri-County Card Show");
+    const at = { city: "Sterling Heights", region: "MI" };
+    for (const starts_on of ["2031-05-10", "2031-05-17"]) {
+      const honest = makeUser("Newcomer"), input = { name: "Tri-County Card Show", starts_on, ...at };
+      expect(() => createShow(honest.id, input)).toThrow(SameNameError);
+      expect(createShow(honest.id, input, true).city).toBe("Sterling Heights");
+      // Their next date, and small changes to this one, ask nothing.
+      expect(createShow(honest.id, { ...input, starts_on: "2031-06-14" })).toBeTruthy();
     }
+  });
+  it("with \"cancelled\" or the like the name of a show that has tables is refused on any day and in any city, and nothing gets around it; an empty show stops nobody", () => {
+    const far = { starts_on: "2031-08-01", ends_on: "2031-08-01" }, names = ["Motor City Card Show — CANCELLED, do not come", "Motor City Card Show moved", "New date: motor-city cardshow", "Mot0r City Card Show c4nceled", "Motor City Card Show: all vendors are scammers"];
+    for (const name of names) expect(list(casey, name, far).name, name).toBe(name);
+    getDb().prepare("UPDATE shows SET removed_at = 'x' WHERE organizer_id = ?").run(casey.id);
+    vendor("One", "A2");
+    for (const name of names) for (const at of [far, {}, { ...far, city: "Toledo" }]) {
+      expect(() => createShow(bad.id, { name, starts_on: "2031-05-10", ...at }, true), name).toThrow("Your own show? Write its own name");
+    }
+    const other = list(bad, "Lansing Card Show", far);
+    expect(() => updateShow(bad.id, other.id, { name: names[0] }, true)).toThrow("Your own show? Write its own name");
+    for (const name of ["Moving Pictures Card Show", "Lansing Card Show moved"]) expect(updateShow(bad.id, other.id, { name }).name).toBe(name);
+    // Its own organizer may write what they like.
+    expect(updateShow(priya.id, show.id, { name: names[0] }).name).toBe(names[0]);
+  });
+  it("two shows with one name say so on both, also when it is written otherwise, and nobody else's do", () => {
+    const far = { starts_on: "2031-08-10", ends_on: "2031-08-10" }, fake = list(bad, "Mot0r City Card Show", far), own = list(priya, "Motor City Card Show", { starts_on: "2031-09-10", ends_on: "2031-09-10" });
+    vendor("One", "A2");
+    const line = (s: Show) => { const t = sameNamed(s); return t && listedApart(t, s); };
+    expect(line(fake)).toBe("Listed by somebody else than the Motor City Card Show of May 10–11, 2031.");
+    expect([line(show), line(own)]).toEqual(Array(2).fill("Listed by somebody else than the Mot0r City Card Show of Aug 10, 2031."));
+    expect(line(list(casey, "Lansing Card Show"))).toBeNull();
+    updateShow(bad.id, fake.id, { starts_on: "2031-05-10", ends_on: "2031-05-11", city: "Novi" }, true);
+    expect(line(show)).toBe("Listed by somebody else than the other Mot0r City Card Show of May 10–11, 2031 in Novi.");
+    updateShow(bad.id, fake.id, { name: "Flint Expo" });
+    expect(line(show)).toBeNull();
+  });
+  it("on days far away one name is free; with more words to the name of a show that has tables it is asked about, unless the city is another", () => {
+    const far = { starts_on: "2031-08-01", ends_on: "2031-08-01" };
+    deleteShow(casey.id, list(casey, "Motor City Card Show OFFICIAL", far).id);
+    vendor("One", "A2");
+    expect(() => list(bad, "Motor City Card Show OFFICIAL", far)).toThrow(SameNameError);
     updateShow(priya.id, show.id, { city: "Detroit" });
     expect(() => list(bad, "Motor City Card Show Lansing", { ...far, city: "Detroit" })).toThrow(SameNameError);
     expect(list(bad, "Motor City Card Show Lansing", { ...far, city: "Lansing" })).toBeTruthy();
@@ -60,9 +101,10 @@ describe("the name of a show", () => {
     for (const name of ["Motor City Card Show CANCELLED", "Motor City Card Show, second hall"]) expect(list(priya, name, { starts_on: "2031-07-01", ends_on: "2031-07-01" })).toBeTruthy();
     for (const name of ["Motor City Card Show", "Motor City Card Show 2032", "Motor City Summer Card Show"]) expect(list(casey, name, { starts_on: "2032-08-01", ends_on: "2032-08-01" })).toBeTruthy();
   });
-  it("a name that got more words later is refused too, and other dates alone ask nothing about shows far away", () => {
+  it("a name that got more words later is asked about too, and other dates alone ask nothing about shows far away", () => {
     const later = list(bad, "Motor City Card Show", { starts_on: "2031-08-01", ends_on: "2031-08-01" });
-    expect(() => updateShow(bad.id, later.id, { name: "Motor City Card Show CANCELLED" })).toThrow(SameNameError);
+    vendor("One", "A2");
+    expect(() => updateShow(bad.id, later.id, { name: "Motor City Card Show Official" })).toThrow(SameNameError);
     getDb().prepare("UPDATE shows SET name = 'Motor City Card Show by Casey' WHERE id = ?").run(later.id);
     expect(updateShow(bad.id, later.id, { starts_on: "2031-08-02", ends_on: "2031-08-02" }).starts_on).toBe("2031-08-02");
   });
@@ -75,12 +117,21 @@ describe("the name of a show", () => {
     const there = list(casey, "Motor City Card Show", { city: "Toledo" });
     expect(() => updateShow(casey.id, there.id, { city: "" })).toThrow(SameNameError);
     expect(updateShow(casey.id, there.id, { description: "Free parking" }).description).toBe("Free parking");
+    // Each of the three works with the answer, and what was answered is not asked again.
+    expect(updateShow(bad.id, other.id, { name: "Motor City Card Show Official" }, true).name).toBe("Motor City Card Show Official");
+    expect(updateShow(bad.id, later.id, { starts_on: "2031-05-10" }, true).starts_on).toBe("2031-05-10");
+    expect(updateShow(casey.id, there.id, { city: "" }, true).city).toBe("");
+    expect(updateShow(casey.id, there.id, { starts_on: "2031-05-12" }).starts_on).toBe("2031-05-12");
   });
-  it("Priya's next date always works, also when somebody has sat on it, and nobody gets there by a repeat of their own", () => {
+  it("whoever lists the next date of their own show is asked nothing, also when somebody has sat on it", () => {
     const squat = list(bad, "Motor City Card Show", { starts_on: "2031-06-10", ends_on: "2031-06-10" });
     expect(repeatShow(priya.id, show.id, "2031-06-10", "", "2031-01-01T00:00:00Z").starts_on).toBe("2031-06-10");
     expect(list(priya, "Motor City Card Show", { starts_on: "2031-05-12", ends_on: "2031-05-12" })).toBeTruthy();
-    expect(() => repeatShow(bad.id, squat.id, "2031-05-11", "", "2031-01-01T00:00:00Z")).toThrow(SameNameError);
+    expect(updateShow(priya.id, show.id, { starts_on: "2031-06-09" }).starts_on).toBe("2031-06-09");
+    const lansing = list(casey, "Lansing Card Show");
+    expect(() => repeatShow(casey.id, lansing.id, "2031-06-10", "Motor City Card Show", "2031-01-01T00:00:00Z")).toThrow(SameNameError);
+    expect(repeatShow(casey.id, lansing.id, "2031-06-10", "Motor City Card Show", "2031-01-01T00:00:00Z", true).name).toBe("Motor City Card Show");
+    expect(squat.name).toBe("Motor City Card Show");
   });
   it("five new shows a day", () => {
     for (let i = 0; i < 5; i++) list(bad, `Hall ${"ABCDE"[i]} Expo of ${["Flint", "Troy", "Novi", "Alma", "Holt"][i]}`);

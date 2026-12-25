@@ -4,9 +4,9 @@
 import { getDb } from "@/lib/db";
 import { isNoBooth } from "@/lib/floormap";
 import { showPhase } from "@/lib/format";
-import { sameVendorName, similarVendorName, speaksOf, vendorKey, withTown, type About, type Hall } from "@/lib/look-alike";
+import { pointsAt, sameVendorName, similarVendorName, speaksOf, vendorKey, withTown, type About, type Hall } from "@/lib/look-alike";
 import type { Show } from "@/lib/types";
-import { NameTakenError, ValidationError } from "./errors";
+import { NameTakenError, OtherTableError, ValidationError } from "./errors";
 import { getShowMap } from "./maps";
 import { notify } from "./notifications";
 import { onPaper } from "./paper-list";
@@ -32,8 +32,16 @@ const personOf = (userId: number) => getDb().prepare("SELECT name, bio FROM user
  */
 export function assertNameFree(show: Pick<Show, "id" | "name" | "organizer_id">, name: string, booth: string, userId = 0, where?: string): void {
   assertOpenHere(show, userId, { name, booth });
-  nameFree(show, hallOf(show.id, userId, booth, name), where);
+  const hall = hallOf(show.id, userId, booth, name);
+  ownName(hall, where);
+  nameFree(show, hall, where);
 }
+function ownName(hall: Tables, where?: string): void {
+  const at = pointsAt(hall.name, hall, onCards);
+  if (at) throw new OtherTableError(at.kind === "booth" ? `booth ${at.what}` : at.what, where);
+}
+/** When a table is saved: a name from before this was asked. It stays as it is until its owner writes another. */
+export const assertNameOwn = (userId: number, showId: number, booth: string): void => ownName(hallOf(showId, userId, booth, personOf(userId).name));
 function nameFree(show: Pick<Show, "id" | "organizer_id">, hall: Tables, where?: string): void {
   const said = speaksOf(hall.name, { ...hall, name: "" }, false, onCards);
   const twins = hall.others.filter((o) => sameVendorName(o.name, hall.name) || said?.kind === "name" && o.name === said.what);
@@ -77,13 +85,14 @@ export function assertOwnProfile(userId: number, showId: number, booth: string):
 }
 /** Another table's number in the name, or anything about somebody in the profile. Another table's name in the name is a question of its own (nameFree). */
 const said = (hall: Hall, name: string, bio: string) => { const own = speaksOf(name, { ...hall, name: "" }, false, onCards); return own?.kind === "booth" ? own : speaksOf(bio, hall, false, onCards); };
-/** Words that show at every table of theirs: at the shows that are not over. */
+/** Words that show at every table of theirs: at the shows that are not over. `name`: also when it stays what it was, for one from before this was asked. */
 export function assertOwnWords(userId: number, { name, words }: { name?: string; words: string }): void {
   if (name === undefined && !words.trim()) return;
   const tables = getDb().prepare("SELECT s.id, s.name, s.starts_on, s.ends_on, s.timezone, s.organizer_id, sv.booth, sv.id AS own FROM show_vendors sv JOIN shows s ON s.id = sv.show_id WHERE sv.user_id = ? AND s.removed_at = ''").all(userId) as (Pick<Show, "id" | "name" | "starts_on" | "ends_on" | "timezone" | "organizer_id"> & { booth: string; own: number })[];
   for (const t of tables) {
     if (showPhase(t) === "past") continue;
     const was = personOf(userId).name, hall = hallOf(t.id, userId, t.booth, name ?? was);
+    if (name !== undefined) ownName(hall, t.name);
     // Written in another way, it is still the name they have.
     if (name !== undefined && vendorKey(name) !== vendorKey(was)) { assertOpenHere(t, userId, { name }, t.own); nameFree(t, hall, t.name); }
     const about = said(hall, name ?? "", words);

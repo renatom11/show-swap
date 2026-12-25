@@ -2,7 +2,7 @@
 
 import { useActionState, useState, useSyncExternalStore } from "react";
 import { Button, Input, Notice, Select, SubmitButton, Textarea } from "@/components/ui";
-import { COMMON_TIMEZONES, DEFAULT_TIMEZONE } from "@/lib/format";
+import { COMMON_TIMEZONES, DEFAULT_TIMEZONE, formatDateRange } from "@/lib/format";
 import { daysText } from "@/lib/post/words";
 import type { ShowField, ShowFormState } from "../actions";
 import { HoursFields } from "./HoursFields";
@@ -55,7 +55,6 @@ export function ShowForm({ action, initial, submitLabel, pendingLabel, cancelHre
   }
   return (
     <form action={formAction} className="space-y-5">
-      {state.message && <Notice tone="error">{state.message}{state.like && <>. <a href={`/shows/${state.like.slug}`} target="_blank" rel="noopener" className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">Open {state.like.name}</a></>}</Notice>}
       {hasErrors && !state.message && <Notice tone="error">Fix the marked fields and try again.</Notice>}
       <Input label="Show name" name="name" required maxLength={120} defaultValue={v.name} error={e.name} placeholder="Motor City Card Show" />
       <div className="grid grid-cols-1 gap-5 min-[26rem]:grid-cols-2">
@@ -107,6 +106,22 @@ export function ShowForm({ action, initial, submitLabel, pendingLabel, cancelHre
         </div>
       </details>
       {!initial && <p className="text-sm text-muted">Time zone: {zones.find((z) => z.value === timezone)?.label ?? timezone}{!picked && !v.timezone && detected && ", as on this device"}. Not right? Change it under “Door times, entry and more”.</p>}
+      {/* Beside the button that was tapped: the top of the form is two screens up on a phone. */}
+      {state.message && <Notice tone="error">{state.message}.</Notice>}
+      {state.asked && (
+        <Notice>
+          <p>Is it one of these?</p>
+          <ul>
+            {state.asked.map((s) => (
+              <li key={s.id} className="mt-2 font-normal wrap-anywhere">
+                <b>{s.name}</b>, {[formatDateRange(s.starts_on, s.ends_on), s.city, s.tables ? `${s.tables} ${s.tables === 1 ? "table" : "tables"}` : "no tables yet"].filter(Boolean).join(", ")}.{" "}
+                <a href={`/shows/${s.slug}`} target="_blank" rel="noopener" className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">Yes, open it</a>
+              </li>
+            ))}
+          </ul>
+          <SubmitButton name="op" value="mine" variant="secondary" className="mt-2" pendingLabel={pendingLabel}>{initial ? "No, save mine" : "No, list mine"}</SubmitButton>
+        </Notice>
+      )}
       <div className="flex flex-wrap gap-3">
         <SubmitButton pendingLabel={pendingLabel}>{submitLabel}</SubmitButton>
         <Button href={cancelHref} variant="ghost">Cancel</Button>

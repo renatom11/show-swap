@@ -10,7 +10,7 @@ import {
 import { plural } from "@/components/format";
 import { addUnlessMissing, noticeParam } from "../_lib/missing";
 import { refreshPricesLater } from "../_lib/prices";
-import type { ShowCardStatus } from "@/lib/types";
+import type { Show, ShowCardStatus } from "@/lib/types";
 import { oneOf, toId, toIds, type ActionResult, type FormState } from "../cards/_lib/options";
 import { SIGNED_OUT, failure, notJoined, str, typedValues } from "../cards/_lib/server";
 import { holdEffect } from "./_lib/holdWords";
@@ -26,8 +26,8 @@ export async function joinShowAction(showId: number, _prev: FormState, form: For
   const user = await getCurrentUser();
   if (!user) return { error: SIGNED_OUT.message, values: typedValues(form) };
   let slug: string;
+  const show = getShow(toId(showId) ?? 0);
   try {
-    const show = getShow(toId(showId) ?? 0);
     if (!show) throw new ValidationError("That show is no longer listed");
     if (getRegistration(user.id, show.id)) throw new ValidationError("You are already signed up for this show");
     assertBoothFree(user.id, show.id, str(form.get("booth"), 20));
@@ -35,7 +35,7 @@ export async function joinShowAction(showId: number, _prev: FormState, form: For
     offerSpareKey(user.id, show);
     slug = show.slug;
   } catch (e) {
-    return notJoined(e, user.name, form);
+    return notJoined(e, user, show, form);
   }
   refresh();
   redirect(`/my-shows/${slug}?joined=1`);
@@ -44,16 +44,19 @@ export async function joinShowAction(showId: number, _prev: FormState, form: For
 export async function updateBoothAction(showVendorId: number, _prev: FormState, form: FormData): Promise<FormState> {
   const user = await getCurrentUser();
   if (!user) return { error: SIGNED_OUT.message, values: typedValues(form) };
+  let show: Show | null = null;
   try {
     const reg = updateRegistration(user.id, toId(showVendorId) ?? 0, {}), booth = str(form.get("booth"), 20);
+    show = getShow(reg.show_id);
     if (booth !== reg.booth) assertBoothFree(user.id, reg.show_id, booth);
-    updateRegistration(user.id, reg.id, { booth, blurb: str(form.get("blurb"), 300) });
+    // With a new name when theirs points at another table.
+    joinUnder(user.id, str(form.get("name"), 80), () => updateRegistration(user.id, reg.id, { booth, blurb: str(form.get("blurb"), 300) }));
     setPartial(user.id, reg.id, form.get("partial") === "1");
     setShowCopies(user.id, reg.id, form.get("show_copies") === "1");
     const kids = form.get("kids");
     if (kids !== null) setKidsLine(user.id, reg.id, kids === "own" ? str(form.get("kids_own"), 200) : String(kids).slice(0, 200));
   } catch (e) {
-    return { error: failure(e).message, values: typedValues(form) };
+    return notJoined(e, user, show, form);
   }
   refresh();
   return { message: "Booth details saved." };

@@ -2,10 +2,10 @@
 import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it } from "vitest";
 import { senderTag } from "@/components/sender";
-import { similarVendorName } from "@/lib/look-alike";
+import { pointsAt, similarVendorName } from "@/lib/look-alike";
 import type { Show, User } from "@/lib/types";
 import {
-  ClosedHereError, NameTakenError, STOP_KEPT_DAYS, addCardsToCase, askAboutName, createCard, createShow, deleteAccount, fixBooth, freeTable, getCase, getOrCreateThread, getRegistration, joinUnder, leaveShow, letBack, listForVendor, listThreads, listNotifications, listVendors, nameTwins, openQuickTable, registerForShow, requestReservation, savePaper, sendMessage, sweepPastShows,
+  ClosedHereError, NameTakenError, STOP_KEPT_DAYS, addCardsToCase, askAboutName, assertNameFree, createCard, createShow, deleteAccount, fixBooth, freeTable, getCase, getOrCreateThread, getRegistration, joinUnder, leaveShow, letBack, listForVendor, listThreads, listNotifications, listVendors, nameTwins, openQuickTable, registerForShow, requestReservation, savePaper, sendMessage, sweepPastShows,
   tablesOff, takeOff, updateProfile, updateRegistration,
 } from ".";
 import { getDb } from "@/lib/db";
@@ -68,6 +68,51 @@ describe("the same name", () => {
     expect([heard(vault), heard(honest)]).toEqual([[], []]);
     // The one on the list came first: then the other one is asked, also at the same number.
     taken(() => registerForShow(makeUser("Vintage Vault").id, show.id, "17"));
+  });
+});
+
+describe("a name that points at another table", () => {
+  let rod: User;
+  beforeEach(() => { rod = makeUser("Old Rod Vintage"); registerForShow(rod.id, show.id, "B4"); });
+  const bad = [["Old Rod is a scammer", "Old Rod Vintage"], ["Vintage Vault A12", "booth A12"], ["Vintage Vault, booth B4", "booth B4"], ["Sc4mmer 0ld Rod", "Old Rod Vintage"], ["Vintage Vault closed", "Vintage Vault"]];
+  const good = ["Old Rod Vintage Toledo", "Penny's Cards", "Rod's Cards", "Trash Cards", "Not a Scam Cards", "Idiot's Delight", "A12 Cards", "Vintage Vault Novi"];
+  it("is refused when joining, before there is an account and when renaming, and says why and how", () => {
+    for (const [name, what] of bad) {
+      const says = `This names another table here (${what}). Use your own shop’s name`, late = makeUser("Slabs");
+      expect(() => registerForShow(makeUser(name).id, show.id, "C3"), name).toThrow(says);
+      expect(() => assertNameFree(show, name, "C3"), name).toThrow(says);
+      registerForShow(late.id, show.id);
+      expect(() => updateProfile(late.id, { name }), name).toThrow(`This names another table at Hall (${what})`);
+      leaveShow(late.id, show.id);
+    }
+  });
+  it("honest names pass, whatever words they have", () => {
+    for (const name of good) {
+      const u = makeUser(name), late = makeUser("Slabs");
+      expect(registerForShow(u.id, show.id).id, name).toBeGreaterThan(0);
+      leaveShow(u.id, show.id);
+      registerForShow(late.id, show.id);
+      expect(updateProfile(late.id, { name }).name).toBe(name);
+      leaveShow(late.id, show.id);
+    }
+  });
+  it("a table may have its own number in its name", () => {
+    expect(updateProfile(vault.id, { name: "Vintage Vault A12" }).name).toBe("Vintage Vault A12");
+    expect(updateRegistration(vault.id, reg(vault).id, { blurb: "Slabs" }).blurb).toBe("Slabs");
+    expect(registerForShow(makeUser("Slabs C3").id, show.id, "C3").booth).toBe("C3");
+  });
+  it("nobody of the demo has such a name", () => {
+    const others = PEOPLE.map((name, i) => ({ name, booth: `A${i + 1}` }));
+    expect(others.flatMap((me) => pointsAt(me.name, { ...me, others: others.filter((o) => o !== me), labels: [] }, () => false) ?? [])).toEqual([]);
+  });
+  it("one from before stays as it is until the next save, which asks for another", () => {
+    const kit = makeUser("Kit");
+    registerForShow(kit.id, show.id);
+    getDb().prepare("UPDATE users SET name = 'Old Rod is a scammer' WHERE id = ?").run(kit.id);
+    expect(() => updateRegistration(kit.id, reg(kit).id, { booth: "Z9" })).toThrow("This names another table here");
+    expect(() => updateProfile(kit.id, { bio: "Slabs" })).toThrow("This names another table at Hall");
+    expect([getUser(kit.id)!.name, updateRegistration(kit.id, reg(kit).id, {}).booth]).toEqual(["Old Rod is a scammer", ""]);
+    expect(joinUnder(kit.id, "Kit's Slabs", () => updateRegistration(kit.id, reg(kit).id, { booth: "Z9" })).booth).toBe("Z9");
   });
 });
 

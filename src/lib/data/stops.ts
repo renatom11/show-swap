@@ -31,8 +31,8 @@ export function assertOpenHere(show: { id: number; name: string; organizer_id: n
   const rows = getDb().prepare("SELECT name_hash, booth FROM table_stops WHERE show_id = ? AND show_vendor_id <> ?").all(show.id, own) as { name_hash: string; booth: string }[];
   if (!rows.length) return;
   const name = want.name === undefined ? "" : hashOf(show.id, want.name), booth = want.booth ?? "";
-  if (name && rows.some((r) => r.name_hash === name)) throw new ClosedHereError("name", `The organizer of ${show.name} has closed this name at the show. If it is yours, write to them on the show’s page: they can free it with one tap.`);
-  if (rows.some((r) => sameBooth(r.booth, booth))) throw new ClosedHereError("booth", `The organizer of ${show.name} has closed booth ${booth.trim()} for now. Leave the number empty, or write to them on the show’s page: they can free it with one tap.`);
+  if (name && rows.some((r) => r.name_hash === name)) throw new ClosedHereError("name", `The organizer of ${show.name} has closed this name at the show. If it is yours, write to them: they can free it with one tap.`, show.id);
+  if (rows.some((r) => sameBooth(r.booth, booth))) throw new ClosedHereError("booth", `The organizer of ${show.name} has closed booth ${booth.trim()} for now. Leave the number empty, or write to them: they can free it with one tap.`, show.id);
 }
 
 /** Of shows that are over for a while. */
