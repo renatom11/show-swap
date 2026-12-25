@@ -51,8 +51,8 @@ describe("A2: the organizer's name", () => {
   it("listing a copy opens no door: refused on Account, at the real show by every way in, and at sign-up", () => {
     expect(() => updateProfile(kit.id, { name: CLAIM })).toThrow("People would think that you run Motor City Card Show");
     const copy = list(kit, "Motor City Card Show", LATER);
-    expect(() => updateProfile(kit.id, { name: CLAIM })).toThrow("Somebody else has listed a show called Motor City Card Show too");
-    expect(() => joinUnder(kit.id, CLAIM, () => openQuickTable(kit.id, show.id, "A4"))).toThrow("Somebody else has listed");
+    expect(() => updateProfile(kit.id, { name: CLAIM })).toThrow("Somebody else listed a show called Motor City Card Show before you");
+    expect(() => joinUnder(kit.id, CLAIM, () => openQuickTable(kit.id, show.id, "A4"))).toThrow("Somebody else listed");
     expect(() => assertNameFree(show, CLAIM, "A4")).toThrow("People would think");
     expect(() => createUser({ email: "new@example.com", name: CLAIM, password: "password1" })).toThrow("People would think");
     // As it was when the hole was open: the name is there already.
@@ -81,12 +81,13 @@ describe("A2: the organizer's name", () => {
     getDb().prepare("UPDATE shows SET starts_on = '2020-05-10', ends_on = '2020-05-10' WHERE id = ?").run(show.id);
     expect(getVendor(reg(priya).id)!.name).toBe(CLAIM);
   });
-  it("whoever runs every show of that name may take it; another one of the name, and nobody can take it any more", () => {
+  it("whoever listed the first show of that name may take it, also after a copy came; the copy may not (Kit, 7th visit, N2)", () => {
     list(priya, "Motor City Card Show", LATER);
     expect(updateProfile(priya.id, { name: CLAIM }).name).toBe(CLAIM);
     updateProfile(priya.id, { name: "Priya" });
     list(kit, "Motor City Card Show", { starts_on: "2031-09-10" });
-    expect(() => updateProfile(priya.id, { name: CLAIM })).toThrow("could not tell who runs which");
+    expect(updateProfile(priya.id, { name: CLAIM }).name).toBe(CLAIM);
+    expect(() => updateProfile(kit.id, { name: CLAIM })).toThrow("before you");
   });
   it("all honest names are saved, and carry no mark in public", () => {
     registerForShow(kit.id, show.id, "C3"); card(kit);

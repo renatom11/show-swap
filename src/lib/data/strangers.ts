@@ -1,7 +1,8 @@
 // "Who can write to me first?" Nobody can tell a new account from the last one of the same person, so this does not try. Somebody can say that only
 // people they deal with already write to them (users.first_from): '' anybody, 'known' those people, or the moment until which it is those people.
 // - They are: whose hold they said yes to, whom they asked for a hold themselves, whom they agreed a trade or a loan with, whom they have
-//   answered, and the organizer of a show they have a table at.
+//   answered, and the organizer of a show they have a table at. The other way too: whoever has, or had, a table at a show they run themselves,
+//   until it is over. Every page sends a vendor to the organizer for a stolen booth, a closed name or a wrong number, so that door stays open.
 // - From everybody else come no free words: no message, no note on a hold or a trade, and a coming time that is a time (src/lib/strangers.ts).
 //   A hold, a trade, a card to bring and the fixed question about the shape of a raw card still arrive.
 // - What was written before stays. Whoever is new reads that the table takes no messages from new people, and not why, nor since when.
@@ -10,6 +11,7 @@ import { noNewWords, NO_NEW_ORGANIZER, type OtherWay } from "@/lib/strangers";
 import { DEFAULT_TIMEZONE, showPhase, type Clock } from "@/lib/format";
 import type { Show } from "@/lib/types";
 import { ValidationError } from "./errors";
+import { todayIso } from "./util";
 
 export type FirstFrom = "" | "known" | "today";
 /** Of users.first_from, as it counts now. */
@@ -26,8 +28,9 @@ function dealsWith(me: number, other: number): boolean {
        OR EXISTS (SELECT 1 FROM reservations r JOIN show_cards sc ON sc.id = r.show_card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE r.requester_id = @me AND sv.user_id = @other AND r.status IN ('pending','confirmed','completed'))
        OR EXISTS (SELECT 1 FROM trades WHERE ((attendee_id = @me AND vendor_id = @other) OR (attendee_id = @other AND vendor_id = @me)) AND (status IN ('accepted','completed') OR (status = 'pending' AND proposer_id = @me)))
        OR EXISTS (SELECT 1 FROM show_vendors v JOIN shows s ON s.id = v.show_id WHERE v.user_id = @me AND s.organizer_id = @other)
+       OR EXISTS (SELECT 1 FROM shows s JOIN show_vendors v ON v.show_id = s.id WHERE s.organizer_id = @me AND v.user_id = @other AND s.ends_on >= @day)
        OR EXISTS (SELECT 1 FROM lent_cards WHERE (owner_id = @me AND vendor_id = @other) OR (owner_id = @other AND vendor_id = @me))`,
-  ).get({ me, other }) !== undefined;
+  ).get({ me, other, day: todayIso() }) !== undefined;
 }
 /** No free words from `userId` to `toId`. One row is read while the other one takes messages from anybody. */
 export const isNewTo = (userId: number, toId: number): boolean => firstFrom(toId) !== "" && !dealsWith(toId, userId);

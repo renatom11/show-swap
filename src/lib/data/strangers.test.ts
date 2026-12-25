@@ -7,7 +7,7 @@ import { tapWords } from "@/lib/route/tap-hours";
 import { showToday } from "@/lib/format";
 import type { User } from "@/lib/types";
 import {
-  acceptTrade, addCardsToCase, blockPerson, canBeWrittenTo, confirmReservation, createCard, createShow, declineReservation, firstFrom, getOrCreateThread, getThread, getVendor, listForVendor,
+  acceptTrade, addCardsToCase, blockPerson, canBeWrittenTo, confirmReservation, createCard, createShow, declineReservation, firstFrom, getOrCreateThread, isNewTo, getThread, getVendor, listForVendor,
   mayRestToday, proposeTrade, registerForShow, requestReservation, sendMessage, setFirstFrom, unreadCount,
 } from "./index";
 import { freshDb, makeUser } from "./testkit";
@@ -25,6 +25,15 @@ beforeEach(() => {
 });
 
 describe("only people I already deal with", () => {
+  it("does not shut out the vendors of a show that somebody runs, also one who was taken off, until it is over", () => {
+    setFirstFrom(organizer.id, "known");
+    expect(() => getOrCreateThread(casey.id, organizer.id, { showId: show })).toThrow("no messages from new people");
+    sendMessage(zoe.id, getOrCreateThread(zoe.id, organizer.id, { showId: show }).id, "Somebody else is at F7");
+    getDb().prepare("UPDATE show_vendors SET removed_at = '2026-01-01' WHERE user_id = ?").run(zoe.id);
+    expect(isNewTo(zoe.id, organizer.id)).toBe(false);
+    getDb().prepare("UPDATE shows SET starts_on = '2020-01-01', ends_on = '2020-01-02'").run();
+    expect(isNewTo(zoe.id, organizer.id)).toBe(true);
+  });
   it("is off until somebody chooses it, and then everybody can write as before", () => {
     expect(firstFrom(zoe.id)).toBe("");
     sendMessage(casey.id, getOrCreateThread(casey.id, zoe.id, { showCardId: card }).id, "Hello");

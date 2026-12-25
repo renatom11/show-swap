@@ -22,7 +22,7 @@ export function FirstFromForm({ userId }: { userId: number }) {
           </label>
         ))}
       </fieldset>
-      <p className="text-sm text-muted">New people can still ask you to hold a card: you read the card, their name and when they come. They can also ask what shape a raw card is in. What you have already stays, and an organizer you have a table with can always write.</p>
+      <p className="text-sm text-muted">New people can still ask you to hold a card: you read the card, their name and when they come. They can also ask what shape a raw card is in. What you have already stays, and an organizer you have a table with can always write. If you run a show, so can the vendors who have a table there.</p>
       <SubmitButton variant="secondary" pendingLabel="Saving…">Save</SubmitButton>
     </ActionForm>
   );

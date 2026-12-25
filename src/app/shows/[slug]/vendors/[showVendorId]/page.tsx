@@ -301,7 +301,7 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
         >
           {mine
             ? "Add cards from your collection and visitors will see them here."
-            : `${vendor.name} has signed up but hasn’t posted any cards yet. You can still ask what they’re bringing.`}
+            : `${vendor.name} has signed up but hasn’t posted any cards yet.${shut ? "" : " You can still ask what they’re bringing."}`}
         </EmptyState>
       ) : (
         <div id="cards" className="scroll-mt-4 space-y-6 md:space-y-8">

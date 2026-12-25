@@ -22,16 +22,16 @@ type Of = Pick<Show, "id" | "name" | "organizer_id">;
 /** Whom a name poses as. `also`: this account runs a show by that name, and somebody else runs one too. */
 interface Posing { as: string; also?: boolean }
 /**
- * Does this name make people think of the organizer of a show, or of ShowSwap? Not for whoever runs EVERY current show of that name: a copy, listed in a
- * minute, opens no door. `at`: for a table at this show, where only its own organizer has such a name, whatever else they run. Whoever runs one of
- * several keeps the name they had (`had`): a copy takes nothing from the first one either.
+ * Does this name make people think of the organizer of a show, or of ShowSwap? Not for whoever listed the FIRST current show of that name: a copy, listed in a
+ * minute, opens no door, and closes none for the first one. `at`: for a table at this show, where only its own organizer has such a name, whatever else they run. Whoever runs one of
+ * several keeps the name they had (`had`).
  */
 export function posesAs(name: string, userId = 0, at?: Of, had = ""): Posing | null {
   if (!isSuspect(name)) return null;
   if (saysShowSwap(name)) return { as: "ShowSwap" };
   if (at?.organizer_id === userId && userId && posesAsShow(name, at.name)) return null;
   const shows = showsAhead().filter((s) => posesAsShow(name, s.name)), own = shows.filter((s) => s.organizer_id === userId).length;
-  if (!shows.length || !at && own && (own === shows.length || vendorKey(name) === vendorKey(had))) return null;
+  if (!shows.length || !at && own && (shows[0].organizer_id === userId || vendorKey(name) === vendorKey(had))) return null;
   // Behind their own table at a show of theirs by another name.
   if (at?.organizer_id === userId && userId && own === shows.length) return null;
   return { as: (shows.find((s) => s.id === at?.id) ?? shows[0]).name, ...(own > 0 && { also: true }) };
@@ -41,7 +41,7 @@ export function assertNotPosing(name: string, userId = 0, at?: Of, had = ""): vo
   const p = posesAs(name, userId, at, had);
   if (p) throw new PosingError(p.as === "ShowSwap" ? "“ShowSwap” in a name makes people think that you work for this site. Use your own name or your shop’s"
     : at && p.also ? `At ${at.name} only its own organizer can have a name like this. Use your own name or your shop’s`
-    : p.also ? `Somebody else has listed a show called ${p.as} too, so people could not tell who runs which. Use your own name or your shop’s`
+    : p.also ? `Somebody else listed a show called ${p.as} before you, so people would think of theirs. Use your own name or your shop’s`
     : `People would think that you run ${p.as}. Use your own name or your shop’s. If you do run it, use the account that listed it`);
 }
 

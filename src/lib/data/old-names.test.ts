@@ -127,7 +127,7 @@ describe("posing as ShowSwap or as the organizer", () => {
     expect(updateProfile(boss.id, { name: "Motor City Card Show Organizer" }).name).toBe("Motor City Card Show Organizer");
     const twin = makeUser("Twin");
     list(twin, "Motor City Card Show", { city: "Toledo", region: "OH" });
-    expect(() => updateProfile(twin.id, { name: "Motor City Card Show Staff" })).toThrow("Somebody else has listed a show called Motor City Card Show too");
+    expect(() => updateProfile(twin.id, { name: "Motor City Card Show Staff" })).toThrow("Somebody else listed a show called Motor City Card Show before you");
     expect(updateProfile(boss.id, { name: "Motor City Card Show Organizer", bio: "Hi" }).name).toBe("Motor City Card Show Organizer");
     expect(registerForShow(boss.id, show.id, "D9").booth).toBe("D9");
     expect(getVendor(reg(boss).id)!.name).toBe("Motor City Card Show Organizer");
