@@ -11,7 +11,7 @@ export function homeUnsaid(slug: string): boolean {
   return true;
 }
 
-/** Said once for a show, after the first "Home": whoever sends a card home may take it for hidden. */
+/** After "Home", for one card once in a show and for several at once every time: whoever sends a card home may take it for hidden. */
 export function HomeNote({ name, many, effect, disabled, onHide, onOk }: {
   /** Of one card. */ name: string; many: boolean;
   /** What hiding would do to people's holds. "" when nobody is affected. */ effect: string;

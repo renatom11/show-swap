@@ -9,6 +9,7 @@ import { senderTag } from "@/components/sender";
 import { MarketValue, type MarketValueData } from "@/components/MarketValue";
 import type { BadgeTone } from "@/components/ui";
 import { AddDealCard } from "@/components/passport/AddDealCard";
+import { tablesOf } from "@/lib/booths";
 import type { Place } from "@/lib/boxes/types";
 import type { DealCard, ReservationView } from "@/lib/data";
 import { isGone, isOpen, reservationState, type Side } from "../_lib/state";
@@ -54,16 +55,20 @@ export interface ReservationCardProps {
   heldFor?: string;
   /** Leave the card details out when the page is already about that card. */
   hideCard?: boolean;
+  /** Vendor only: their own number for the card. */
+  sku?: string;
   /** Vendor only: where it lies in their boxes. */
   place?: Place;
   /** The card itself, for the person who took it home. */
   deals?: readonly DealCard[];
 }
 /** One reservation: a colored band with its state, what it is about, and what you can do next. */
-export function ReservationCard({ reservation: r, value, side, heldFor, hideCard, place, deals = [] }: ReservationCardProps) {
+export function ReservationCard({ reservation: r, value, side, heldFor, hideCard, sku, place, deals = [] }: ReservationCardProps) {
   const state = reservationState(r, side);
   const open = isOpen(r);
   const other = side === "vendor" ? r.requester_name : r.vendor_name;
+  // Which of a dozen lines of this card it is: what the vendor reads on the card itself, and where to reach for it.
+  const own = side === "vendor" ? [sku, r.at_table ? `Table ${r.at_table}` : tablesOf(r.booth).length > 0 && "Table not said"].filter(Boolean).join(" · ") : "";
   const details = [cardGradeLine(r), cardSetLine(r)].filter(Boolean).join(" · ");
   return (
     <article className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-line bg-surface">
@@ -85,6 +90,7 @@ export function ReservationCard({ reservation: r, value, side, heldFor, hideCard
                 <MarketValue value={value} layout="stack" className="shrink-0" />
               </div>
               {details && <p className="line-clamp-2 text-sm leading-snug text-muted">{details}</p>}
+              {own && <p className="text-sm font-semibold wrap-anywhere">{own}</p>}
               <p className="mt-1 text-sm">{r.show_name}</p>
               <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-sm">
                 {side === "requester" && <><BoothTag card booth={r.booth} /><span className="min-w-0 truncate">{r.vendor_name}</span></>}

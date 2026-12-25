@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { getDb } from "@/lib/db";
 import type { Show, User } from "@/lib/types";
-import { PAPER_KEPT_DAYS, addCardsToCase, changeLine, sayWhoLineIs, createCard, createShow, deleteAccount, deletePaper, getRegistration, letBack, organizerDesk, paperOf, registerForShow, repeatShow, savePaper, sweepPastShows, takeLastPaper, takeOff, todayIso, updateProfile, updateShow } from ".";
+import { type LineTakenError, PAPER_KEPT_DAYS, addCardsToCase, changeLine, sayWhoLineIs, createCard, createShow, deleteAccount, deletePaper, getRegistration, letBack, organizerDesk, paperOf, registerForShow, repeatShow, savePaper, sweepPastShows, takeLastPaper, takeOff, todayIso, updateProfile, updateShow } from ".";
 import { createUser } from "./accounts";
 import { freshDb, makeUser } from "./testkit";
 
@@ -63,7 +63,7 @@ describe("the organizer's paper list", () => {
     const shops = Array.from({ length: 300 }, (_, i) => `${"ABCDEFGHIJKLMNOPQRST"[i % 20]}${Math.floor(i / 20) + 1}\tShop ${i} Hobby\tPerson ${i}\t(313) 555-0${100 + i}\t${i % 3 ? "Paid" : "Not paid"}`);
     savePaper(organizer.id, show.id, `Booth\tBusiness name\tContact name\tPhone\tPaid\n${shops.join("\n")}`);
     const all = () => paperOf(organizer.id, show.id).text.split("\n"), before = all(), seen = { booth: "A2", name: "Shop 20 Hobby, Person 20, Paid" };
-    changeLine(organizer.id, show.id, seen, { booth: "a2, a3", name: "3 Brothers, Person 20, paid at the door (313) 555-0120" });
+    changeLine(organizer.id, show.id, seen, { booth: "a2, a3", name: "3 Brothers, Person 20, paid at the door (313) 555-0120" }, "both A2, A3");
     expect(all().filter((l, i) => l !== before[i])).toEqual(["A2, A3, 3 Brothers, Person 20, paid at the door"]);
     expect(() => changeLine(organizer.id, show.id, seen, null)).toThrow("not on your list any more");
     changeLine(organizer.id, show.id, { booth: "A1", name: "Shop 0 Hobby, Person 0, Not paid" }, null);
@@ -72,6 +72,17 @@ describe("the organizer's paper list", () => {
     for (const who of [other, dot]) { expect(() => changeLine(who.id, show.id, one, null)).toThrow("Only the organizer"); expect(() => sayWhoLineIs(who.id, show.id, one, 1)).toThrow("Only the organizer"); }
     expect(() => changeLine(organizer.id, show.id, one, { booth: "by the door", name: "X" })).toThrow("Type the booth like A4");
     expect(() => changeLine(organizer.id, show.id, one, { booth: "", name: " " })).toThrow("Type a booth or a name");
+  });
+  it("swaps with a line that has no number, says of two others who they are, and offers no swap that puts a third one twice", () => {
+    savePaper(organizer.id, show.id, "1 Ann\n2 Bea\n3, 4, Cy\n1 Dee\nEve");
+    const text = () => paperOf(organizer.id, show.id).text.split("\n").sort(), taken = (seen: { booth: string; name: string }, booth: string) => { try { changeLine(organizer.id, show.id, seen, { booth, name: seen.name }); } catch (e) { return e as LineTakenError; } throw new Error("went through"); };
+    expect(taken({ booth: "", name: "Eve" }, "2").swap).toEqual({ with: "2\tBea", note: "Eve goes to 2, and Bea has no number then. This changes your list and nobody’s table on ShowSwap." });
+    expect(taken({ booth: "2", name: "Bea" }, "4").message).toBe("Cy has 3, 4 on your list. Swap the two?");
+    expect(taken({ booth: "2", name: "Bea" }, "2, 3, 1")).toMatchObject({ message: "2, 3, 1 is taken on your list, by Ann (1) and Cy (3, 4) and Dee (1)", swap: undefined });
+    // Dee would still be at Ann's old number.
+    expect(taken({ booth: "1", name: "Ann" }, "2").swap).toBeUndefined();
+    changeLine(organizer.id, show.id, { booth: "2", name: "Bea" }, { booth: "4", name: "Bea, Paid" }, "3, 4\tCy");
+    expect(text()).toEqual(["1, Ann", "1, Dee", "2, Cy", "3, 4, Bea, Paid", "Eve"]);
   });
   it("does not count a stranger on somebody's number, until the organizer says it is the same vendor", () => {
     savePaper(organizer.id, show.id, "47 Linda Garcia Cards\n12 Slabs");

@@ -91,8 +91,40 @@ describe("one tap", () => {
     asks.who = organizer;
     const first = await fixBoothAction(reg, "A4, A5", {}, form({ booth: "S6" }));
     expect(first).toMatchObject({ error: "Booth S6 is taken by Fan. Swap the two?", way: { label: "Swap the two", note: "Big Al goes to S6, and Fan to A4, A5. Both are told." } });
-    expect(await fixBoothAction(reg, "A4, A5", {}, form({ booth: "S6", op: first.way!.op }))).toEqual({ message: "Swapped. Both vendors have been told." });
+    expect(await fixBoothAction(reg, "A4, A5", {}, form({ booth: "S6", op: first.way!.op }))).toEqual({ message: "Swapped. Both vendors have been told. Slab City Hobby has S6 on your list, so Big Al stayed at A4, A5 there." });
+    // The list has no booth twice after it.
+    expect(paperOf(organizer.id, show.id).text).toBe("A4, A5, Big Al, Zelda Reed, Half paid\nS6, Slab City Hobby, Zelda Quimby, Not paid, deposit Friday");
     expect([getRegistration(big.id, show.id)!.booth, getRegistration(fan.id, show.id)!.booth]).toEqual(["S6", "A4, A5"]);
+  });
+  it("asks before a line goes to a booth another line has, swaps the two of them or keeps both, and shows which booths stand twice", async () => {
+    asks.who = organizer;
+    const slab = "Slab City Hobby, Zelda Quimby, Not paid, deposit Friday", al = "Big Al, Zelda Reed, Half paid", list = () => paperOf(organizer.id, show.id).text.split("\n"), typed = { booth: "S6", name: al };
+    const page = async () => words(await read(TablesPage, organizer));
+    const first = await lineAction(show.id, "A4, A5", al, {}, form({ ...typed, op: "save" }));
+    expect(first).toMatchObject({ error: "Slab City Hobby has S6 on your list. Swap the two?", way: { label: "Swap the two", note: "Big Al goes to S6, and Slab City Hobby to A4, A5. This changes your list and nobody’s table on ShowSwap.", or: { op: "both S6", label: "Keep both at S6" } } });
+    expect(await page()).not.toContain("Same booth twice");
+    expect(await lineAction(show.id, "A4, A5", al, {}, form({ ...typed, op: first.way!.op }))).toMatchObject({ message: expect.stringContaining("Swapped on your list") });
+    expect(list()).toEqual([`S6, ${al}`, `A4, A5, ${slab}`]);
+    await lineAction(show.id, "A4, A5", slab, {}, form({ booth: "s6", name: slab, op: "both S6" }));
+    expect(list()).toEqual([`S6, ${al}`, `S6, ${slab}`]);
+    const seen = await page();
+    expect(seen).toContain("Same booth twice: S6");
+    expect(seen).toContain("Also at this booth on your list: Slab City Hobby (S6)");
+    // A note on one of the two asks nothing.
+    expect(await lineAction(show.id, "S6", slab, {}, form({ booth: "S6", name: "Slab City Hobby, Paid", op: "save" }))).toMatchObject({ message: expect.stringContaining("Line saved") });
+  });
+  it("puts a line back that was removed by mistake, notes and all, where it stood", async () => {
+    asks.who = organizer;
+    const al = "Big Al, Zelda Reed, Half paid", before = paperOf(organizer.id, show.id).text;
+    await lineAction(show.id, "A4, A5", al, {}, form({ op: `is ${reg}` }));
+    const gone = await lineAction(show.id, "A4, A5", al, {}, form({ op: "remove" }));
+    expect(gone.way).toMatchObject({ op: "back 0", label: "Put it back" });
+    expect(paperOf(organizer.id, show.id).total).toBe(1);
+    asks.who = fan;
+    expect((await lineAction(show.id, "A4, A5", al, {}, form({ op: `${gone.way!.op} ${reg}` }))).error).toContain("Only the organizer");
+    asks.who = organizer;
+    await lineAction(show.id, "A4, A5", al, {}, form({ op: `${gone.way!.op} ${reg}` }));
+    expect(paperOf(organizer.id, show.id)).toMatchObject({ text: before, ready: [{ is: reg, by: "said" }] });
   });
   it("changes one line, says who a line is, and does neither for anybody else", async () => {
     asks.who = fan;

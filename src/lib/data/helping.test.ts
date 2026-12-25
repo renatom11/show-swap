@@ -8,7 +8,7 @@ import type { Show, User } from "@/lib/types";
 import {
   HELP_CODE_MIN, HELP_CODE_OFF, HELP_OVER, addCardsToCase, answerHelp, behindTables, blockPerson, changeBoxes, confirmReservation, createShow, createUser, deleteAccount, getCase, getCaseEntry, getRegistration, getReservation, handoverDesk, helpAct, helpDesk,
   helpGive, helpNews, helpingAt, helpsAt, helpingNews, isOwnHelpCode, joinHelp, leaveShow, listForRequester, listNotifications, makeLot, myAway, myHelp, openHelp, peekHelp, pocketMine, proposeTrade, acceptTrade, registerForShow, removeFromCase, requestReservation, saveImport, setLocation,
-  setStatus, stopHelp, takeByCode, tapAway,
+  setStatus, stopHelp, takeByCode, tapAway, moveToTable, updateRegistration,
 } from ".";
 import { sweepHelp } from "./helping";
 import { freshDb, imported, makeUser } from "./testkit";
@@ -150,6 +150,20 @@ describe("what a helper does", () => {
     expect(card("Lugia")).toMatchObject({ held: "Casey", status: "reserved" });
     expect(() => tap("hold", r.id, { say: "no" })).toThrow(/an answer already: yes/);
     expect(() => tap("hold", 999, { say: "no" })).toThrow(/not there any more/);
+  });
+  it("is noted with what tells two lines of one card apart: condition, SKU and table, for the vendor and the helper only", () => {
+    updateRegistration(dana.id, reg, { booth: "A1, A2" });
+    const twin = saveImport(dana.id, "generic", [imported({ name: "Bulbasaur", card_number: "166", condition: "LP", sku: "BUL-166-LP" })]).cardIds;
+    addCardsToCase(dana.id, show.id, twin);
+    const entry = getCase(reg).find((e) => e.name === "Bulbasaur")!;
+    moveToTable(dana.id, [entry.show_card_id], "A2");
+    const r = requestReservation(casey.id, entry.show_card_id);
+    expect(helpDesk(sam.id, show.id)!.cards.find((c) => c.id === entry.show_card_id)).toMatchObject({ condition: "LP", sku: "BUL-166-LP", table: "A2" });
+    tap("hold", r.id, { say: "yes" });
+    expect(did()).toEqual(["Sam yes Bulbasaur #166 (LP, BUL-166-LP, table A2)"]);
+    expect(helpDesk(sam.id, show.id)!.done[0].title).toBe("Bulbasaur #166 (LP, BUL-166-LP, table A2)");
+    expect(getReservation(r.id)!.at_table).toBe("A2");
+    expect(JSON.stringify([listForRequester(casey.id), listNotifications(casey.id)])).not.toContain("BUL-166");
   });
   it("leaves holds to the vendor that are the helper’s own, from somebody they blocked, or of a lot", () => {
     const own = requestReservation(sam.id, id.Mew), other = requestReservation(casey.id, id.Lugia);

@@ -145,7 +145,9 @@ function answerHold(t: Acting, { ref, say }: HelpTap, tapped: string): void {
   if (r.status !== "pending") throw new ValidationError(`${r.requester_name} has had an answer already: ${r.status === "declined" ? "no" : "yes"}`);
   if (say === "yes") confirmReservation(t.owner, r.id);
   else declineReservation(t.owner, r.id);
-  write(t, say, { show_card_id: r.show_card_id, title: shortTitle(r) }, tapped);
+  // For the two of them, who may have a dozen lines of this card: which one it is.
+  const which = [!r.grader && r.condition, shopMarksOf(t.owner, [r.card_id]).get(r.card_id)?.sku, r.at_table && `table ${r.at_table}`].filter(Boolean).join(", ");
+  write(t, say, { show_card_id: r.show_card_id, title: `${shortTitle(r)}${which && ` (${which})`}` }, tapped);
 }
 
 function sell(t: Acting, act: "sold" | "traded", { ref, sure, say, tap }: HelpTap, tapped: string): (() => void) | void {

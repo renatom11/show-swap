@@ -35,6 +35,8 @@ export type ReservationView = Reservation &
     timezone: string;
     show_vendor_id: number;
     booth: string;
+    /** The one of several tables it is on, "" when that was not said or there is only one. */
+    at_table: string;
     vendor_id: number;
     vendor_name: string;
     requester_name: string;

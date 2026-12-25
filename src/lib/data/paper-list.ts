@@ -6,7 +6,7 @@
 import { getDb } from "@/lib/db";
 import type { Clock } from "@/lib/format";
 import { sameVendorName } from "@/lib/look-alike";
-import { comparePaper, readPaper, sameBooth, writePaper, type Compared, type Extra, type OnSite, type PaperLine } from "@/lib/paper-list";
+import { comparePaper, lineOf, readPaper, sameBooth, writePaper, type Compared, type Extra, type OnSite, type PaperLine } from "@/lib/paper-list";
 import { plainText } from "@/lib/plain-text";
 import type { Show } from "@/lib/types";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
@@ -53,20 +53,48 @@ export function savePaper(userId: number, showId: number, text: string): number 
   return lines.length;
 }
 const GONE = "That line is not on your list any more. Load the page again";
-/** One line as it stood on their screen, changed or taken out (`to` null). Every other line stays as it is. */
-export function changeLine(userId: number, showId: number, seen: PaperLine, to: PaperLine | null): void {
+/** Another line is at that booth. `swap`: that line, when the two can change places, and what they have then. */
+export class LineTakenError extends ValidationError {
+  constructor(message: string, readonly booth: string, readonly swap?: { with: string; note: string }) { super(message); }
+}
+const keyOf = (l: PaperLine) => `${l.booth}\t${l.name}`;
+/**
+ * One line as it stood on their screen, changed or taken out (`to` null). Every other line stays as it is. Whoever comes to a booth of another line
+ * is told whose it is (LineTakenError). `and`: "both A8" stand there, or the key of the line that gets the old booth of this one. Returns which line it was.
+ */
+export function changeLine(userId: number, showId: number, seen: PaperLine, to: PaperLine | null, and = ""): number {
   assertActive(userId);
-  tx(() => {
+  return tx(() => {
     ownShow(userId, showId);
     const lines = linesOf(userId, showId), i = lines.findIndex((l) => same(l, seen));
     if (i < 0) throw new ValidationError(GONE);
-    if (!to) return void keep(userId, showId, lines.filter((_, k) => k !== i));
+    if (!to) { keep(userId, showId, lines.filter((_, k) => k !== i)); return i; }
     // The two fields as two columns: a shop can be called "3 Brothers".
     const flat = (s: string) => plainText(String(s ?? "")).replace(/[\s"]+/g, " ").trim(), booth = flat(to.booth), typed = flat(to.name), read = booth ? readPaper(`${booth}\t`)[0]?.booth ?? "" : "", name = readPaper(`\t${typed}`)[0]?.name ?? "";
     if (booth && !read) throw new ValidationError("Type the booth like A4, or A4, A5 for several tables");
     if (!read && !name) throw new ValidationError("Type a booth or a name. To take the line out, use “Remove this line”");
     if (name.length > MAX_NAME) throw new ValidationError(`Keep the name and your notes under ${MAX_NAME} characters`);
-    keep(userId, showId, lines.map((l, k) => (k === i ? { booth: read, name, ...(l.is && { is: l.is }) } : l)));
+    const was = lines[i].booth, at = (booth: string, not: number) => lines.flatMap((l, k) => (k !== i && k !== not && sameBooth(l.booth, booth) ? [k] : []));
+    // Whoever stood on one booth with them before does so still, and nothing new is said about that.
+    const there = and === `both ${read}` ? [] : at(read, -1).filter((k) => !sameBooth(lines[k].booth, was)), k = there.length === 1 ? there[0] : -1, other = lines[k];
+    if (there.length && !(other && and === keyOf(other))) {
+      const swap = other && !at(was, k).length && (was || other.name) ? { with: keyOf(other), note: `${name ? lineOf({ booth: read, name }) : "This line"} goes to ${other.booth}, and ${lineOf(other)} ${was ? `to ${was}` : "has no number then"}. This changes your list and nobody’s table on ShowSwap.` } : undefined;
+      throw new LineTakenError(other ? `${lineOf(other)} has ${other.booth} on your list.${swap ? " Swap the two?" : ""}` : `${read} is taken on your list, by ${there.map((x) => `${lineOf(lines[x])} (${lines[x].booth})`).join(" and ")}`, read, swap);
+    }
+    keep(userId, showId, lines.map((l, x) => (x === i ? { booth: other?.booth ?? read, name, ...(l.is && { is: l.is }) } : x === k ? { ...l, booth: was } : l)));
+    return i;
+  });
+}
+/** A line that was taken out by mistake, where it stood and with everything it said. */
+export function putLineBack(userId: number, showId: number, line: PaperLine, at: number): void {
+  assertActive(userId);
+  tx(() => {
+    ownShow(userId, showId);
+    const lines = linesOf(userId, showId), booth = readPaper(`${plainText(line.booth)}\t`)[0]?.booth ?? "", name = readPaper(`\t${plainText(line.name).replace(/[\s"]+/g, " ")}`)[0]?.name.slice(0, MAX_NAME) ?? "";
+    if (!booth && !name) throw new ValidationError(GONE);
+    if (lines.length >= MAX_PAPER_LINES) throw new ValidationError(`${MAX_PAPER_LINES} lines is the most`);
+    const is = line.is && !lines.some((l) => l.is === line.is) && openCases(showId).some((c) => c.id === line.is) ? { is: line.is } : {};
+    keep(userId, showId, lines.toSpliced(at, 0, { booth, name, ...is }));
   });
 }
 /** "It is the same vendor": this line is that table from now on, whatever name or number it has. 0 takes it back. */
@@ -80,17 +108,30 @@ export function sayWhoLineIs(userId: number, showId: number, seen: PaperLine, sh
     keep(userId, showId, lines.map(({ is, ...l }, k) => ({ ...l, ...(k === i ? showVendorId && { is: showVendorId } : is && is !== showVendorId && { is }) })));
   });
 }
-/** Called by ./organizer before it gives tables another number, after its own check: the list follows. `moves`: table -> its new number. Two that swap also swap what the list has for them. */
-export function paperFollows(show: Show, moves: ReadonlyMap<number, string>): void {
+/** Called by ./organizer before it gives tables another number, after its own check: the list follows. `moves`: table -> its new number. Two that swap also swap what the list has for them. A line stays as it was when
+ * somebody else on the list has the new number: that is for the organizer to settle. Returns the sentences that say so, or "". */
+export function paperFollows(show: Show, moves: ReadonlyMap<number, string>): string {
   const lines = linesOf(show.organizer_id, show.id);
-  if (!lines.length) return;
+  if (!lines.length) return "";
   const at = new Map(comparePaper(lines, onSite(show.id)).lines.flatMap((l, i) => (l.on && moves.has(l.on.id) ? [[l.on.id, { i, right: l.sameBooth }] as const] : [])));
   const [a, b] = [...at.values()], swap = moves.size === 2 && a?.right && b?.right, now = [...lines];
   for (const [id, { i }] of at) {
     const to = swap ? lines[i === a.i ? b.i : a.i].booth : readPaper(`${moves.get(id)!}\t`)[0]?.booth ?? moves.get(id)!;
     if (swap || !sameBooth(lines[i].booth, to)) now[i] = { ...lines[i], booth: to };
   }
+  const says: string[] = [];
+  for (let again = !swap; again;) {
+    again = false;
+    for (const { i } of at.values()) {
+      const k = now[i] === lines[i] ? -1 : now.findIndex((l, x) => x !== i && sameBooth(l.booth, now[i].booth) && !sameBooth(lines[x].booth, lines[i].booth));
+      if (k < 0) continue;
+      says.push(`${lineOf(now[k])} has ${now[k].booth} on your list, so ${lineOf(lines[i])} stayed at ${lines[i].booth || "no number"} there.`);
+      now[i] = lines[i];
+      again = true;
+    }
+  }
   if (now.some((l, i) => l !== lines[i])) keep(show.organizer_id, show.id, now);
+  return says.join(" ");
 }
 const onSite = (showId: number): OnSite[] => {
   const by = new Map((getDb().prepare("SELECT f.show_vendor_id AS id, f.now FROM show_vendors sv JOIN booth_fixes f ON f.show_vendor_id = sv.id WHERE sv.show_id = ? AND f.said <> 'back'").all(showId) as { id: number; now: string }[]).map((f) => [f.id, f.now]));

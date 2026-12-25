@@ -20,7 +20,7 @@ import { isQuestion, languageIn } from "@/lib/search/ask";
 import { properLabel } from "@/lib/search/label";
 import type { Place } from "@/lib/search/place";
 import { typeIn } from "@/lib/search/types";
-import { moneyWish, wishWords } from "@/lib/search/wishes";
+import { wishWords } from "@/lib/search/wishes";
 import { one } from "../_lib/form";
 
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
@@ -115,12 +115,12 @@ export default async function SearchPage({ searchParams }: Props) {
           <p id="found" className="mt-5 font-bold tabular-nums">
             {plural(total, "card")} for {wishes ? about : <>“{about}”</>} at {plural(found.length, "show")}
           </p>
-          {wishes ? <p className="leading-snug" data-wish>Showing <b>{wished}</b>.{moneyWish(wishes) && " The figure comes from a price site or the vendor’s own file. The vendor names the price."}{wishes.type && " By the types in the games. A card can show another one."} <Link href={`${ROUTES.search}?q=${encodeURIComponent(typed)}&exact=1`} className={LINK}>Only “{typed}”</Link></p>
+          {wishes ? <p className="leading-snug" data-wish>Showing <b>{wished}</b>.{wishes.type && " By the types in the games. A card can show another one."} <Link href={`${ROUTES.search}?q=${encodeURIComponent(typed)}&exact=1`} className={LINK}>Only “{typed}”</Link></p>
             : meant && !table && <Instead q={typed} meant={meant.q} back={`${ROUTES.search}?q=${encodeURIComponent(typed)}&exact=1`} />}
           {table && <AtTable vendor={table} what={asked.words && properLabel(q)} elsewhere={elsewhere} href={`${ROUTES.search}?q=${encodeURIComponent(asked.words ? q : about)}`} />}
           {asked.any && <EachAlone parts={asked.any} href={(one) => `${ROUTES.search}?q=${encodeURIComponent(one)}`} />}
           {typeCount > 0 && <TypeFirst type={type!.type} count={typeCount} href={`${ROUTES.search}?q=${type!.type}+type`} />}
-          {!(wishes && moneyWish(wishes)) && results.some((r) => values[r.id]) && <NotThePrice className="mt-3 mb-0!" />}
+          {results.some((r) => values[r.id]) && <NotThePrice className="mt-3 mb-0!" />}
           <div className="mt-4 space-y-10">
             {found.map(({ entries, matches }) => {
               const s = entries[0];

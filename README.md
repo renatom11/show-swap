@@ -90,7 +90,7 @@ its cards come last, and it is no booth to walk to.
 Nothing of it rings a phone.
 
 They can also take a table off the show (`takeOff`, `letBack`): `show_vendors.removed_at` hides it from visitors and nothing is deleted. The vendor reads who did it,
-keeps cards, holds, messages and notes, and cannot join again until let back. The name and the booth number stay closed at that show for
+keeps cards, holds, messages and notes, and cannot join again until let back. If the number went to somebody else meanwhile, the organizer reads who has it and that this table needs a new one (`lost`). The name and the booth number stay closed at that show for
 every other account until the organizer frees them (`table_stops`, `stops.ts`; gone 60 days after the show). A show where nobody else has a table can be deleted; one with tables can be called off
 (`shows.called_off`, `end-show.ts`): its pages say so, vendors and visitors are told, nobody can join or ask for a hold, and it can be put back on.
 The picture, its text, the door sign, the big board and every link's picture then say "Called off", and the invitation link says it before any field. Put back on, the picture to post and its text say "It takes place after all" until the
@@ -100,6 +100,8 @@ On the same page an organizer can paste their own list, a booth and a name on ea
 reads who has joined with cards, joined without, or not joined. A line can name several booths ("A4, A5", "O5–O7"), and one vendor fills one line at most: booth and name together first, then a name
 that only one line and one vendor have. A vendor at somebody else's number is "Not on your list" and not counted until the organizer says it is the same one (kept as the third part of the line).
 One field finds lines ("not paid"), and a line opens to be changed or taken out alone (`changeLine`). When the organizer moves a table, its line follows (`paperFollows`), so "They typed" is only said of a number a vendor typed.
+A line moved to a number that another line has is refused with "Swap the two?" and "Keep both" (`LineTakenError`): that swap changes the list only. When a third line has the number, `paperFollows` leaves the line as it was and says so. "Same booth twice" at the top opens the lines that share a number (`twiceOn`).
+A line taken out can be put back with one tap, until the page is left or the next change (`putLineBack`).
 Each line that has not joined has its own invitation, a link to the short way in with `?booth=` and `?name=`: the booth and the shop (`shopOn`), never the person, who has paid or a note. It fills in the form, holds nothing, and looks nothing up. The people on it were never asked, so only the organizer can read it and no other page, count or picture uses it.
 Phone numbers and emails pasted along are left out. It can be deleted at any time, and goes 60 days after the show. For a show made with "Same show, next date" the page offers the lines of
 the last one: one tap saves them here, "No thanks" is kept, and nothing is saved by itself. Deleting one of the two lists leaves the other. Tables on it without a name are counted apart from who has not joined.
@@ -153,6 +155,7 @@ A complaint about the organizer never goes to them. When the days of a show chan
 - A list of a show's cards has what can be seen now first, then what is on hold, then what is not at the show, then what is gone (`inOrder` in `src/lib/data/sheets.ts`, `sortLikeCase` for the phone)
 - Whoever brings a file for a show puts all of it in the case with one button. "Pick which ones I bring" is the link below it
 - Several of the same card are "5 copies" in one row. Sold, Traded and a hold are for one copy; the row stays until the last one went (`src/lib/data/copies.ts`)
+- After a form is sent, what came of it is seen under its button, not only said aloud (`ActionForm`).
 - "On hold" on several copies puts one aside (`show_cards.held`), and so does a yes to somebody who asked. The row reads "8 copies, 1 on hold" to the vendor, and is on hold for others only when no copy is free. Visitors are never told that one of several is held
 - How many copies there are is the vendor's business: public pages say "More than one", unless "Show how many" is on in Booth details (`src/lib/data/copies-shown.ts`)
 - Hold requests that wait are the first line of "Needs you now", in one line that names who asked last (`caseTop.ts`). Unread messages about the table are one line below them

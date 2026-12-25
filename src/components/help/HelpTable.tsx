@@ -28,6 +28,10 @@ const MAX_FOUND = 12;
 const NOBODY: readonly number[] = [];
 const questions = Object.keys(ASKS) as HelpAsk[];
 
+/** What tells one copy from the next: how it is, and the vendor's own number for it. */
+const factsOf = (c: HelpCard) => [cardSetLine(c), cardGradeLine(c), c.quantity > 1 && `${c.quantity} copies`, c.sku].filter(Boolean).join(" · ");
+const liesOf = (c: HelpCard) => [c.table && `Table ${c.table}`, c.behind ? "Behind the case" : "", c.where].filter(Boolean).join(" · ") || (c.only ? "" : "On the floor");
+
 export function HelpTable({ who, base, desk, cards: packed }: { who: number; base: string; desk: Omit<HelpDesk, "cards">; cards: PackedRows<HelpCard> }) {
   const router = useRouter(), { vendor } = desk;
   const { unsent, trouble, lost } = useHelpTaps(who, desk.id);
@@ -73,12 +77,12 @@ export function HelpTable({ who, base, desk, cards: packed }: { who: number; bas
           {desk.holds.length > 0 && (
             <ul className={LIST}>
               {desk.holds.map((h) => {
-                const sent = waits("hold", h.id);
+                const sent = waits("hold", h.id), c = byId.get(h.card);
                 return (
                   <li key={h.id} className="px-4 py-3">
                     <p className="text-lg leading-snug wrap-anywhere"><b>{h.name}</b> ({senderTag(h.booth)}) wants <b>{h.title}</b> held</p>
+                    {c && <p className="wrap-anywhere">{factsOf(c)} <b className="block">{liesOf(c)}</b></p>}
                     {(h.eta || h.note) && <p className="text-muted wrap-anywhere">{[h.eta && `Coming: ${h.eta}`, h.note && `“${h.note}”`].filter(Boolean).join(" · ")}</p>}
-                    {byId.get(h.card)?.where && <p className="wrap-anywhere">{byId.get(h.card)!.where}</p>}
                     {sent ? <p role="status" className="mt-2">{going}</p> : (
                       <div className="mt-2 flex flex-wrap gap-2">
                         <Button onClick={() => tap("hold", h.id, "yes")}>Yes, hold it</Button>
@@ -184,7 +188,7 @@ function Row({ card: c, several, vendor, base, open, toggle, tap, going, mine, a
   const [step, setStep] = useState<"" | "ask" | "sold" | "traded">("");
   const gone = c.status === "sold" || c.status === "traded", aside = c.status === "reserved" && !c.held;
   const state = c.status === "sold" ? "Sold" : c.status === "traded" ? "Traded" : c.held ? (several && c.status !== "reserved" ? `${c.holds ?? 1} on hold${c.holds ? "" : ` for ${c.held}`}` : `On hold for ${c.holds ? `${c.holds} people` : c.held}`) : c.aside ? "" : aside ? `${vendor} has put it aside` : "", put = c.aside && !gone ? `${vendor} has put ${c.status === "reserved" && !c.held ? "every copy" : c.aside === 1 ? "one" : c.aside} aside` : "";
-  const lies = gone ? "" : [c.table && `Table ${c.table}`, c.behind ? "Behind the case" : "", c.where].filter(Boolean).join(" · ") || (c.only ? "" : "On the floor");
+  const lies = gone ? "" : liesOf(c);
   const mark = (act: "sold" | "traded") => { if (c.held || c.aside || (c.asked && !several)) setStep(act); else tap(act, c.id, several ? `${c.quantity}` : ""); };
   const sellOne = (to: "sold" | "traded", held = "") => { tap(to, c.id, `${c.quantity}${held}`); setStep(""); };
   const took = (to: "sold" | "traded", say: string) => { tap(to, c.id, say, true); setStep(""); };
@@ -194,7 +198,7 @@ function Row({ card: c, several, vendor, base, open, toggle, tap, going, mine, a
         <span className="w-12 shrink-0"><CardFace card={c} compact /></span>
         <span className="min-w-0 flex-1 basis-40 leading-snug wrap-anywhere">
           <b className="block text-lg leading-tight">{c.name}</b>
-          <span className="block text-sm text-muted">{[cardSetLine(c), cardGradeLine(c), c.quantity > 1 && `${c.quantity} copies`, c.sku].filter(Boolean).join(" · ")}</span>
+          <span className="block text-sm text-muted">{factsOf(c)}</span>
           {lies && <span className="block font-semibold">{lies}</span>}
           {state && <span className="block font-bold">{state}</span>}
           {put && <span className="block font-bold">{put}</span>}

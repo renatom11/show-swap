@@ -11,15 +11,17 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/", useSearchParams: () => new URLSearchParams(), useRouter: () => ({ push() {}, replace() {}, refresh() {}, prefetch() {} }),
 }));
 vi.mock("next/server", async (whole) => ({ ...(await whole<object>()), after: () => {}, connection: async () => {} }));
-vi.mock("@/lib/auth", async (whole) => ({ ...(await whole<object>()), getCurrentUser: async () => asks.who }));
+vi.mock("@/lib/auth", async (whole) => ({ ...(await whole<object>()), getCurrentUser: async () => asks.who, requireUser: async () => asks.who }));
 vi.mock("@/components/asks/AskBeacon", () => ({ AskBeacon: (p: { q: string }) => createElement("i", null, `[counted: ${p.q}]`) }));
 
 import CardPage from "@/app/shows/[slug]/cards/[showCardId]/page";
+import CasePage from "@/app/my-shows/[slug]/page";
+import HoldsPage from "@/app/reservations/page";
 import ShowPage from "@/app/shows/[slug]/page";
 import VendorPage from "@/app/shows/[slug]/vendors/[showVendorId]/page";
 import { CardView, ShowView, VendorView, type ViewProps } from "@/app/pocket/views";
 import {
-  addCardsToCase, createShow, forgetPocket, getCase, getRegistration, keepPost, listNotifications, notify, pocketUpdate, registerForShow, removeManyFromCase, saveImport, saveShowMap, searchShow, setLocation, setShowHours, setStatus,
+  addCardsToCase, confirmReservation, createShow, forgetPocket, requestReservation, getCase, getRegistration, keepPost, listNotifications, notify, pocketUpdate, registerForShow, removeManyFromCase, saveImport, saveShowMap, searchShow, setLocation, setShowHours, setStatus,
 } from "@/lib/data";
 import { freshDb, imported, makeUser } from "@/lib/data/testkit";
 import { EMPTY_MAP, addRows } from "@/lib/floormap";
@@ -84,6 +86,12 @@ describe("at the table", () => {
     }
     for (const page of [card, kept, ...lists, await vendorPage(ortegas)]) expect(text(page)).not.toMatch(/on the floor(?! map)/i);
   });
+  it("is said in the same easy words when they ask for an amount, with signal and from the copy", async () => {
+    for (const page of [await live(ShowPage, { q: "umbreon", max: "30" }), await search("umbreon under $30"), await saved(ShowView, { q: "umbreon under $30" })]) {
+      expect(text(page).match(/The dollar number is not the price/g)).toHaveLength(1);
+      expect(text(page)).not.toMatch(/The figure comes|names the price/);
+    }
+  });
   it("is found under both words, with signal and from the copy", async () => {
     setLocation(ortegas.id, entry(ortegas, "Lugia"), "behind_case");
     for (const ask of [search, (q: string) => saved(ShowView, { q })]) {
@@ -140,5 +148,25 @@ describe("Home", () => {
     expect(searchShow(show.id, { q: "umbreon" }).map((c) => c.show_card_id)).not.toContain(id);
     expect(text(await vendorPage(ortegas))).not.toContain("Umbreon");
     expect(text(await vendorPage(ortegas))).toContain("2 cards");
+  });
+});
+
+describe("My case and the vendor's holds", () => {
+  it("counts a hold on one copy of several, and says of the cards at home that visitors find them", async () => {
+    const many = saveImport(ortegas.id, "generic", ["Bulbasaur", "Charmander"].map((name) => imported({ name, quantity: 3, condition: "LP", sku: `SKU-${name}` }))).cardIds;
+    addCardsToCase(ortegas.id, show.id, many);
+    asks.who = ortegas;
+    const mine = async () => text(await live(CasePage, {}));
+    expect(await mine()).toMatch(/On hold 0 /);
+    expect(await mine()).not.toContain("Visitors find these");
+    for (const name of ["Bulbasaur", "Charmander"]) confirmReservation(ortegas.id, requestReservation(casey.id, entry(ortegas, name)).id);
+    setLocation(ortegas.id, entry(ortegas, "Mew"), "off_site");
+    const page = await mine();
+    expect(page).toMatch(/On hold 2 /);
+    expect(page).toContain("Visitors find these and can ask you to bring them. To hide a card, take it out.");
+    const holds = async (tab: string) => text(await draw(await (HoldsPage as (p: unknown) => Promise<ReactNode>)({ searchParams: Promise.resolve({ tab }) })));
+    expect(await holds("requests")).toMatch(/LP .*SKU-Charmander/);
+    asks.who = casey;
+    expect(await holds("mine")).not.toContain("SKU-");
   });
 });
