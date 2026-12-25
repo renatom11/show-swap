@@ -1,0 +1,50 @@
+"use client";
+
+import { useState } from "react";
+import { ActionForm } from "@/app/cards/_components/ActionForm";
+import { TradeCardRow } from "@/app/trades/_components/TradeSide";
+import { LocationBadge } from "@/components/badges";
+import type { MarketValueData } from "@/components/MarketValue";
+import { BlockPerson } from "@/components/Report";
+import { senderTag } from "@/components/sender";
+import { SubmitButton } from "@/components/ui";
+import type { ReservationView } from "@/lib/data";
+import { answerTogetherAction } from "../actions";
+import { MessageButton } from "./ReservationActions";
+
+/** One person asks for several cards at once: one request with a tick for each, and one answer. After that each card is a hold like any other. */
+export function Together({ requests }: { requests: readonly { r: ReservationView; heldFor?: string; value?: MarketValueData | null }[] }) {
+  const [out, setOut] = useState<number[]>([]);
+  const [{ r: first }] = requests, name = first.requester_name, all = requests.length, on = requests.filter(({ r }) => !out.includes(r.id)).length;
+  return (
+    <section className="rounded-xl border-2 border-line-strong bg-surface p-3 md:p-4" data-together>
+      <h3 className="type-title text-lg wrap-anywhere">{name} ({senderTag(first.requester_booth)}) asks you to hold {all} cards</h3>
+      <p className="text-sm text-muted">{first.show_name}. Untick what you can’t hold.</p>
+      <ActionForm action={answerTogetherAction.bind(null, requests.map(({ r }) => r.id))}>
+        <ul className="my-2 divide-y divide-line">
+          {requests.map(({ r, heldFor, value }) => {
+            const ticked = !out.includes(r.id);
+            return (
+              <li key={r.id}>
+                <label className="flex cursor-pointer items-start gap-3 py-3 has-focus-visible:outline-3 has-focus-visible:outline-focus">
+                  <input type="checkbox" name="hold" value={r.id} checked={ticked} onChange={() => setOut(ticked ? [...out, r.id] : out.filter((x) => x !== r.id))} className="mt-2 size-6 shrink-0 accent-primary outline-none" />
+                  <span className="min-w-0 flex-1">
+                    <TradeCardRow card={r} value={value}>
+                      <span className="mt-1 block text-sm"><LocationBadge location={r.location} /></span>
+                      {heldFor && <span className="mt-1 block text-sm font-bold wrap-anywhere">You are also holding this card for {heldFor}.</span>}
+                    </TradeCardRow>
+                  </span>
+                </label>
+              </li>
+            );
+          })}
+        </ul>
+        <SubmitButton block variant={on ? "primary" : "secondary"} pendingLabel="One moment…">{on === all ? `Hold all ${all}` : on ? `Hold ${on}, say no to ${all - on}` : `Say no to all ${all}`}</SubmitButton>
+      </ActionForm>
+      <div className="mt-2 flex flex-wrap items-center gap-x-6">
+        <MessageButton reservationId={first.id} label={`Message ${name}`} />
+        <BlockPerson id={first.requester_id} name={name} blocked={false} />
+      </div>
+    </section>
+  );
+}

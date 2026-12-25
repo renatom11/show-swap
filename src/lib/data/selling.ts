@@ -32,7 +32,7 @@ import { clockText, planRoute } from "@/lib/route";
 import { KINDS, WHEN_WORDS, buyingWords, kindFits, kindLabel, kindsOf, saysMoney, thingOfCard, thingOfLine, type KindOf, type Thing } from "@/lib/sell/kinds";
 import { leavesOut, limitsOf, whichSport } from "@/lib/sell/limits";
 import { MAX_STOPS, asksFor, chooseTables, dealsLine, fitOf, type Dealer } from "@/lib/sell/match";
-import { cleanOps, type AskState, type SellCard, type SellPlan, type SellTable, type Sold } from "@/lib/sell/plan";
+import { MAX_AHEAD, cleanOps, type AskState, type SellCard, type SellPlan, type SellTable, type Sold } from "@/lib/sell/plan";
 import { isUnclear, readTyped, withSport } from "@/lib/sell/typed";
 import { openCases } from "./sheets";
 import { shownWith } from "./shown";
@@ -439,7 +439,7 @@ export function askAhead(userId: number, showVendorId: number, keys: readonly st
   const show = openShow(reg.show_id, at), plan = sellPlan(userId, reg.show_id, at)!, table = plan.tables.find((t) => t.id === showVendorId);
   if (!table) throw new ValidationError("That table is no longer on your round");
   if (table.ask) return;
-  const things = [...table.cards, ...table.also].filter((k) => keys.includes(k)).slice(0, 12);
+  const things = [...table.cards, ...table.also].filter((k) => keys.includes(k)).slice(0, MAX_AHEAD);
   if (!things.length) throw new ValidationError("Choose at least one card to ask about");
   const others = plan.tables.filter((t) => t.ask === "asked").length;
   if (others >= MAX_ASKS) throw new ValidationError(`You are waiting for ${others} answers already. Take one back first.`);

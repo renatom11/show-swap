@@ -18,12 +18,12 @@ import { closedTo } from "./standing";
 import { cleanIds, nowIso } from "./util";
 
 type Row = Pick<Card, "name" | "grader" | "grade"> & Pick<Show, "starts_on" | "ends_on" | "timezone"> &
-  { id: number; created_at: string; person: number; status: string; entry: number; location: CardLocation; vendor: string; vendor_id: number; booth: string; show_id: number; slug: string; show: string };
+  { id: number; asked_with: number; created_at: string; person: number; status: string; entry: number; location: CardLocation; vendor: string; vendor_id: number; booth: string; show_id: number; slug: string; show: string };
 export type HoldNews = "yes" | "no" | "released" | "sold" | "traded" | "out" | "left" | "again";
 
 function rowsOf(where: "r.id" | "r.show_card_id", ids: readonly number[]): Row[] {
   return getDb().prepare(
-    `SELECT c.name, c.grader, c.grade, r.id, r.created_at, r.requester_id AS person, r.status, sc.id AS entry, sc.location, v.name AS vendor, v.id AS vendor_id, ${CARD_BOOTH} AS booth,
+    `SELECT c.name, c.grader, c.grade, r.id, r.asked_with, r.created_at, r.requester_id AS person, r.status, sc.id AS entry, sc.location, v.name AS vendor, v.id AS vendor_id, ${CARD_BOOTH} AS booth,
             s.id AS show_id, s.slug, s.name AS show, s.starts_on, s.ends_on, s.timezone
      FROM json_each(?) j CROSS JOIN reservations r ON ${where} = j.value JOIN show_cards sc ON sc.id = r.show_card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id
      JOIN shows s ON s.id = sv.show_id JOIN users v ON v.id = sv.user_id JOIN cards c ON c.id = sc.card_id
@@ -61,8 +61,32 @@ function forgetKey(person: number, key: string): void {
   getDb().prepare("DELETE FROM notifications WHERE user_id = ? AND dedupe_key = ?").run(person, key);
   stir(person);
 }
+const keyTogether = (r: Pick<Row, "asked_with" | "show_id">) => `hold:with:${r.asked_with}:show:${r.show_id}:`;
+const both = (names: string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`);
+const held = (rows: Row[]) => `${rows[0].vendor} is holding ${both(rows.map(titled))} for you: ${whereWhen(rows[0].show, rows[0])}.`;
+/** One answer to a request for several cards: one alert, with what they hold and what they can't. */
+export function tellTogether(yes: readonly number[], no: readonly number[]): void {
+  const can = rowsOf("r.id", yes), not = rowsOf("r.id", no), [r] = [...can, ...not];
+  if (!r || showPhase(r) === "past") return;
+  if (!r.asked_with) return tellHold(r.id, can.length ? "yes" : "no");
+  const names = both(not.map(titled));
+  notify(r.person, {
+    kind: "hold", href: "/reservations?tab=mine", dedupeKey: keyTogether(r),
+    text: can.length ? `${held(can)}${names && ` They can’t hold ${names}.`}` : `${r.vendor} can’t hold ${names} for you: ${whereWhen(r.show, r)}.`,
+  });
+}
+/** Something has changed for one card of such an answer, which tells its own story now. The alert about all of them names what still stands. */
+function lessTogether(r: { id: number; asked_with: number; show_id: number; person: number }): void {
+  const key = r.asked_with ? keyTogether(r) : "", had = key && getDb().prepare("SELECT 1 FROM notifications WHERE user_id = ? AND dedupe_key = ?").get(r.person, key);
+  if (!had) return;
+  const ids = (getDb().prepare("SELECT id FROM reservations WHERE asked_with = ? AND requester_id = ? AND id <> ? AND status = 'confirmed'").all(r.asked_with, r.person, r.id) as { id: number }[]).map((x) => x.id), left = rowsOf("r.id", ids);
+  if (!left.length) return forgetKey(r.person, key);
+  getDb().prepare("UPDATE notifications SET text = ? WHERE user_id = ? AND dedupe_key = ?").run(held(left), r.person, key);
+  stir(r.person);
+}
 function say(r: Row, how: HoldNews): void {
   if (showPhase(r) === "past") return;
+  lessTogether(r);
   const { text, href } = words(r, how), key = keyFor(r);
   const had = getDb().prepare("SELECT text FROM notifications WHERE user_id = ? AND dedupe_key = ?").get(r.person, key) as { text: string } | undefined;
   if (had?.text === text) return;
@@ -79,7 +103,8 @@ export function tellGone(showCardIds: readonly number[], how: "sold" | "traded" 
   for (const r of rowsOf("r.show_card_id", showCardIds)) if (r.id !== except && (how !== "released" || r.status === "confirmed")) say(r, how);
 }
 /** There is nothing to say about it any more: they ended it themselves, they have the card, or a deal tells it. */
-export function forgetHold(r: Pick<Row, "id" | "created_at" | "show_id"> & { requester_id: number }): void {
+export function forgetHold(r: Pick<Row, "id" | "asked_with" | "created_at" | "show_id"> & { requester_id: number }): void {
+  lessTogether({ ...r, person: r.requester_id });
   forgetKey(r.requester_id, keyFor(r));
 }
 

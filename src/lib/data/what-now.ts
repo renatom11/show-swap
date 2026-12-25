@@ -60,8 +60,6 @@ export interface WhatNow {
     holes: number;
     /** Cards on last call that are for them. */
     called: number;
-    /** Cards that are not for sale and can be seen, and how many of those they have seen. */
-    exhibits: number; stamps: number;
     canWarmUp: boolean;
     map: boolean;
     /** New on the tables: put out today, and since they were at a table, with the booth when that is one. */
@@ -85,15 +83,15 @@ const joined = (names: readonly string[]) =>
   names.length < 3 ? names.join(" and ") : `${names[0]}, ${names[1]} and ${names.length - 2} more`;
 
 /** Small things about the person, in one query. */
-function aboutMe(userId: number, show: Show, at: string): { stamps: number; listless: boolean; table: [expires: string, id: number, name: string, booth: string] | null } {
+function aboutMe(userId: number, show: Show, at: string): { listless: boolean; table: [expires: string, id: number, name: string, booth: string] | null } {
   const r = getDb()
     .prepare(
-      `SELECT (SELECT COUNT(*) FROM stamps WHERE user_id = @me AND show_id = @show) AS stamps, EXISTS (SELECT 1 FROM wants WHERE user_id = @me) AS wants,
+      `SELECT EXISTS (SELECT 1 FROM wants WHERE user_id = @me) AS wants,
          (SELECT json_array(h.expires_at, sv.id, u.name, sv.booth) FROM handshakes h JOIN show_vendors sv ON sv.id = h.show_vendor_id JOIN users u ON u.id = sv.user_id
           WHERE h.visitor_id = @me AND sv.show_id = @show AND sv.removed_at = '' AND h.expires_at > @at) AS open`,
     )
-    .get({ me: userId, show: show.id, at }) as { stamps: number; wants: number; open: string | null };
-  return { stamps: r.stamps, listless: !r.wants, table: r.open ? JSON.parse(r.open) : null };
+    .get({ me: userId, show: show.id, at }) as { wants: number; open: string | null };
+  return { listless: !r.wants, table: r.open ? JSON.parse(r.open) : null };
 }
 
 /** What is waiting for an answer from them, whoever's trade it is. One query each. */
@@ -315,7 +313,7 @@ function afterwards(userId: number | null, show: Show, at: Clock, cards: number)
 export function whatNow(show: Show, userId: number | null, input: WhatNowInput = {}, at: Clock = new Date()): WhatNow {
   const phase = showPhase(show, at);
   const now = at instanceof Date ? at.getTime() : Date.parse(at);
-  const has: WhatNow["has"] = { booths: 0, stops: [], loops: 0, splits: 0, holes: 0, called: 0, exhibits: countTrail(show.id), stamps: 0, canWarmUp: false, map: false, fresh: { today: 0, since: 0, tables: 0, at: "", mine: 0 }, day: "" };
+  const has: WhatNow["has"] = { booths: 0, stops: [], loops: 0, splits: 0, holes: 0, called: 0, canWarmUp: false, map: false, fresh: { today: 0, since: 0, tables: 0, at: "", mine: 0 }, day: "" };
   const doors = input.doors !== undefined ? input.doors : doorsNow(show, at);
   const moment: Moment = { phase, now: phase === "live" ? minuteAt(show, at) : 0, left: doors?.state === "open" ? doors.left : null, here: "", base: `/shows/${show.slug}`, slug: show.slug };
   const passed = userId === null ? [] : (getDb().prepare("SELECT key, level, passed_at FROM what_now_passed WHERE user_id = ? AND show_id = ? AND passed_at > ?")
@@ -336,7 +334,7 @@ export function whatNow(show: Show, userId: number | null, input: WhatNowInput =
   const past = userId === null ? null : dayToShow(userId, show.id, at);
   if (past) has.day = `?${past.side === "table" ? "side=table&" : ""}day=${past.day || "all"}`;
   const look: Fact[] = past ? [{ kind: "day", ...past, when: phase === "past" ? "" : past.day === today ? "today" : new Date(`${past.day}T00:00:00Z`).toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" }) }] : [];
-  if (phase === "past") return done([...afterwards(userId, show, at, has.exhibits), ...look]);
+  if (phase === "past") return done([...afterwards(userId, show, at, countTrail(show.id)), ...look]);
   // Called off: nothing to look for and nothing to get ready. What waits for an answer still does.
   if (show.called_off) return done(userId === null ? [] : [...answers(userId, show, now), ...forVendor(userId, show, new Date(now).toISOString()).filter((f) => f.kind !== "case")]);
   // "We will find your booths" is no help where there are three.
@@ -353,7 +351,6 @@ export function whatNow(show: Show, userId: number | null, input: WhatNowInput =
   has.called = walk.called;
   has.holes = walk.holes ?? holesHere(userId, show.id);
   const me = aboutMe(userId, show, new Date(now).toISOString());
-  has.stamps = me.stamps;
   has.map = walk.map !== null;
   const place = places(walk);
   const closed = doors?.state === "closed";
@@ -391,7 +388,6 @@ export function whatNow(show: Show, userId: number | null, input: WhatNowInput =
     if (has.booths) facts.push({ kind: "plan", booths: has.booths });
   }
   if (has.holes) facts.push({ kind: "sets", cards: has.holes });
-  if (has.exhibits > has.stamps && !closed) facts.push({ kind: "exhibits", cards: has.exhibits, seen: has.stamps });
   // The warm-up is for somebody with no list. What they said there keeps standing in for one.
   if (me.listless) facts.push(...start);
   if (!has.booths && phase === "live" && !closed) facts.push(me.listless ? { kind: "search" } : { kind: "nothing" });

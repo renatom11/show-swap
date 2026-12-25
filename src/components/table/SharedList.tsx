@@ -12,15 +12,14 @@ import type { TableCard, TableState, TableView } from "@/lib/data";
 import { endsAt } from "./time";
 
 const TONE: Record<TableState, BadgeTone> = {
-  open: "neutral", asked: "reserved", offer: "trade", held: "sale", agreed: "sale", done: "sale", stamped: "pc", other: "sold", gone: "sold",
+  open: "neutral", asked: "reserved", offer: "trade", held: "sale", agreed: "sale", done: "sale", other: "sold", gone: "sold",
 };
 const link = "inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4";
 
 function Row({ card, table, picked, onPick }: { card: TableCard; table: TableView; picked: boolean; onPick: () => void }) {
   const [selling, setSelling] = useState(false);
   const { can } = card;
-  const stampHref = table.i_am_vendor ? `/my-shows/${table.show.slug}/stamp/${card.show_card_id}` : `/shows/${table.show.slug}/trail/${card.show_card_id}`;
-  const any = can.trade || can.hold || can.sell || can.stamp;
+  const any = can.trade || can.hold || can.sell;
   return (
     <li className={cx("px-4 py-3", picked && "bg-trade-bg text-trade-fg [--muted:currentColor]")}>
       <TradeCardRow card={card} value={card.value} faded={card.state === "gone" || card.state === "done"}>
@@ -50,7 +49,6 @@ function Row({ card, table, picked, onPick }: { card: TableCard; table: TableVie
               )}
             </ActionForm>
           )}
-          {can.stamp && <Button size="sm" variant="secondary" href={stampHref} prefetch={false}>{table.i_am_vendor ? "Show its stamp code" : "Get its stamp"}</Button>}
         </div>
       )}
     </li>

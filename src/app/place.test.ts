@@ -106,7 +106,7 @@ describe("the map's places", () => {
   });
   it("are led to and from by the copy too", async () => {
     expect(text(await saved(WayView, { to: "restrooms" }))).toMatch(/To the restrooms.* From the entrance, .*About \d+ steps.*The restrooms are/);
-    expect(text(await saved(WayView, { to: "D09", from: "restrooms" }))).toMatch(/To booth D09 The Ortegas You are at the restrooms\. .*D09 is/);
+    expect(text(await saved(WayView, { to: "D09", from: "restrooms" }))).toMatch(/To booth D09 The Ortegas .*You, at the restrooms To D09 You are at the restrooms\. .*D09 is/);
     expect(text(await saved(WayView, { to: "food" }))).toContain("That booth is not on the map");
   });
 });

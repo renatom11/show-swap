@@ -81,6 +81,11 @@ export function wantedFirst(t: Pick<SellTable, "cards" | "also" | "named">): str
   const all = [...t.cards, ...t.also], asked = (k: string) => Boolean(t.named?.includes(k));
   return [...all.filter(asked), ...all.filter((k) => !asked(k))];
 }
+/** What is ticked before anybody touches it, for "Ask them first" and on the screen for the table: only what they asked for in their own words. */
+export function askedFor(t: Pick<SellTable, "why" | "cards" | "also" | "named">): string[] {
+  const p = pilesOf(t);
+  return p ? [...p.wanted, ...p.wantedToo] : [];
+}
 /** What somebody with cards to trade wants to know of a stop before they walk there. `later`: others come before it. */
 export function stopSays(t: Pick<SellTable, "why" | "trades" | "away" | "cards" | "also" | "named">, later: boolean): { want: string; trade: string; back: string } {
   const wanted = wantedAt(t), many = (t.cards.length ? t.cards : t.also).length > 1, back = t.away && t.away.about !== NOT_TODAY ? backWords(t.away.about) : "";
@@ -100,6 +105,8 @@ export type SellOp =
 export const MAX_OPS = 40;
 /** On top at the table. The rest is there when they ask for more. */
 export const ON_TOP = 6;
+/** Of one person's cards, in a question sent ahead to a table. */
+export const MAX_AHEAD = 12;
 
 export function cleanOps(v: unknown): SellOp[] {
   if (!Array.isArray(v)) return [];

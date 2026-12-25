@@ -30,6 +30,8 @@ export interface WalkMapProps {
   way?: string[];
   /** Next in line, or called, at a table: that comes before the stop, unless it is the stop (`first`: it is not). */
   turn?: { title: string; text: string; steps: string[]; first: boolean } | null;
+  /** One way and no round: this name stands beside its end instead of a number on top of it. "" when the map says it there already. */
+  only?: string;
 }
 
 /** Pixels per square up close: a booth is then big enough to tap. */
@@ -44,7 +46,23 @@ function line(path: Cell[], booth: Cell | undefined): string {
   return points.map((p, i) => `${i ? "L" : "M"}${p.x} ${p.y}`).join("");
 }
 
-export function WalkMap({ showId, map, stops, crowd, done, start, live, way, turn }: WalkMapProps) {
+/** The name of a booth next to it, on the side where nobody walks up to it, and never on it or outside the map. */
+function Beside({ name, booth, from, size, map }: { name: string; booth: Cell; from: Cell | undefined; size: number; map: FloorMap }) {
+  const w = size * (0.7 * name.length + 0.7), h = size * 1.4, { x, y } = mid(booth), half = UNIT / 2 + 2, wide = map.cols * UNIT, high = map.rows * UNIT;
+  const up = -h - half, down = half, left = Math.min(Math.max(x - w / 2, 1), wide - w - 1);
+  const over = { x: left, y: y + up }, under = { x: left, y: y + down }, before = { x: x - half - w, y: y - h / 2 }, after = { x: x + half, y: y - h / 2 };
+  const dx = from ? from.x - booth.x : 0, dy = from ? from.y - booth.y : 1;
+  const sides = dy > 0 ? [over, after, before, under] : dy < 0 ? [under, after, before, over] : dx > 0 ? [before, over, under, after] : [after, over, under, before];
+  const at = sides.find((s) => s.x >= 0 && s.y >= 0 && s.x + w <= wide && s.y + h <= high) ?? sides[0];
+  return (
+    <g transform={`translate(${at.x} ${at.y})`} data-beside={name}>
+      <rect width={w} height={h} rx={size * 0.3} strokeWidth={size * 0.1} className="fill-[#171500] stroke-[#ffe23d]" />
+      <text x={w / 2} y={h / 2 + size * 0.36} textAnchor="middle" fontSize={size} className="type-number fill-[#ffe23d]">{name}</text>
+    </g>
+  );
+}
+
+export function WalkMap({ showId, map, stops, crowd, done, start, live, way, turn, only }: WalkMapProps) {
   const [close, setClose] = useState(false);
   const [picked, setPicked] = useState<string | null>(null);
   const frame = useRef<HTMLDivElement>(null);
@@ -98,7 +116,7 @@ export function WalkMap({ showId, map, stops, crowd, done, start, live, way, tur
         <svg
           ref={svg} viewBox={`0 0 ${map.cols * UNIT} ${map.rows * UNIT}`} style={{ width: close ? `max(100%, ${map.cols * CLOSE}px)` : "100%" }}
           className="mx-auto block h-auto max-w-none cursor-pointer select-none" onClick={tap} role="img"
-          aria-label={`Map of the hall with your route: ${stops.map((s) => `${s.number}, booth ${s.booth}`).join("; ") || "no stops left"}`}
+          aria-label={only !== undefined ? `Map of the hall with the way${only && ` to booth ${only}`}` : `Map of the hall with your route: ${stops.map((s) => `${s.number}, booth ${s.booth}`).join("; ") || "no stops left"}`}
         >
           <HallShape map={map} big={!close} />
           {crowd && <CrowdShape areas={crowd} cols={map.cols} />}
@@ -119,9 +137,10 @@ export function WalkMap({ showId, map, stops, crowd, done, start, live, way, tur
               <circle r={r * 0.72} className="fill-primary stroke-surface" strokeWidth={r * 0.28} />
             </g>
           )}
+          {only && target && <Beside name={only} booth={target} from={next.path.at(-1)} size={r * 1.5} map={map} />}
           {pins.map((s) => {
             const b = at.get(s.booth);
-            if (!b) return null;
+            if (!b || only !== undefined) return null;
             const now = s === next;
             const size = now ? r * 1.25 : r;
             const { x, y } = mid(b);
@@ -138,7 +157,7 @@ export function WalkMap({ showId, map, stops, crowd, done, start, live, way, tur
         <Button variant="ghost" size="sm" className="-ml-3" onClick={() => zoom(!close, target ?? start?.at)}>{close ? "Whole hall" : "Closer"}</Button>
         <ul className="ml-auto flex flex-wrap items-center gap-x-4 gap-y-1">
           {start && <li className="flex items-center gap-1.5"><span aria-hidden="true" className="size-3.5 rounded-full bg-primary" />{start.kind === "entrance" ? "Entrance" : `You, at ${start.label}`}</li>}
-          {next && <li className="flex items-center gap-1.5"><span aria-hidden="true" className="h-1 w-5 rounded-full bg-primary" />To stop {next.number}</li>}
+          {next && <li className="flex items-center gap-1.5"><span aria-hidden="true" className="h-1 w-5 rounded-full bg-primary" />{only === undefined ? `To stop ${next.number}` : only ? `To ${only}` : "The way"}</li>}
           {crowd && <CrowdKey areas={crowd} />}
         </ul>
       </div>

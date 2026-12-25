@@ -57,6 +57,7 @@ export const SAID = {
   lineOver: (n: number, booth: string) => ({ t: `No more waiting with number ${n}`, b: `${at(booth)}The numbers there have ended. Open ShowSwap to see why.`, l: LATE }),
   lineBack: (n: number, booth: string) => ({ t: `You still have number ${n}`, b: `${at(booth)}The table gives numbers again.`, l: LATE }),
   table: () => ({ t: "Somebody took a number at your table", b: "Tap “I’m free” on My case when you are.", l: LATE }),
+  asksMany: (n: number) => ({ t: `Somebody asks you to hold ${n} cards`, b: "Open to say yes or no.", l: LATE }),
   asks: (n: number) => ({ t: n === 1 ? "Somebody asks you to hold a card" : `${n} requests to hold a card`, b: "Open to say yes or no.", l: LATE }),
   yes: (booth: string) => ({ t: "Your hold is confirmed", b: `${at(booth)}The card is kept for you.`, l: LATE }),
   no: (booth: string) => ({ t: "The table can’t hold that card", b: `${at(booth)}Open to see which one.`, l: LATE }),

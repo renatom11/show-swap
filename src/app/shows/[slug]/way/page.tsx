@@ -1,4 +1,4 @@
-// The way to one booth, or to a place like the restrooms, in words, for whoever can't read a map that small: from the entrance, or from the booth they stand at. No account.
+// The way to one booth, or to a place like the restrooms, as a line on the map and in words: from the entrance, or from the booth they stand at. No account.
 import type { Metadata } from "next";
 import Form from "next/form";
 import { notFound } from "next/navigation";

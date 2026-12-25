@@ -263,7 +263,7 @@ in it; nothing is taken away. Before adding a line, find its row here.
 | Page | In sight | Folded, one tap away | Not offered |
 | --- | --- | --- | --- |
 | The show | search, one "What now?", six vendors, six cards | "Everything at this show" | the way to a table a second time at the foot |
-| "Everything at this show" | My walk, Last call, Sell my cards, Across the table, New on the tables, Floor map, Kids' hunt, Tables glad to see kids (when a table says so; called "For a child" at every show to come, also while none does), "Lost something, or a problem?" (always), My case or Set up my case, Give my cards to a vendor for the day (signed in, without a table); and any line that holds something of theirs (`mine`) | "More" at the end of each group (`rest`): Share a lot, Next to one in a slab (in sight once they compared copies), What do I say? (only for somebody without a hold, a table or cards here), Three-way trades, Trade up, Two binders, Trade night, Hunt together, Guess the grade, Cards just to see | Cards you may like, while "What now?" right above has it as its button |
+| "Everything at this show" | My walk, Last call, Sell my cards, Across the table, New on the tables, Floor map, Kids' hunt, Tables glad to see kids (when a table says so; called "For a child" at every show to come, also while none does), "Lost something, or a problem?" (always), My case or Set up my case, Give my cards to a vendor for the day (signed in, without a table); and any line that holds something of theirs (`mine`) | "More" at the end of each group (`rest`): Share a lot, What do I say? (only for somebody without a hold, a table or cards here), Three-way trades (for somebody with cards to trade), Trade night, Hunt together | Cards you may like, while "What now?" right above has it as its button; Trade up, Two binders, Guess the grade, Cards just to see, Next to one in a slab, The best copy: each is reached from the card or the table it is about, and its address works |
 | The organizer's part of it | "Your tables", details, floor map, what people ask for, what is missing; "Same show, next date" once it is over | entrance sign, the big board for a TV, slips, picture to post | the folded ones once the show is over |
 | A card | where it is, one button, My walk, What did they tell you, Show it, the vendor, the booth, a message; What do I say?, next to "Ask the vendor for their price" or in the panel of their hold, for somebody who may be new | What it's going for (its line has the range), and in it What do I say? for everybody else; trading up and a second pair of eyes ("Other ways to get to it") | more than two other cards of the table on a phone |
 | A vendor's case | "How to walk there" when the booth is on the map, "Busy? Take a number" or the number somebody has, photo, what to talk about, the cards at the show | what they buy, boxes, the way there, cards not at the show, sold or traded | a number while nobody is at the table, close to closing, or after "No numbers today" |
@@ -382,7 +382,7 @@ both collections. One shows a code (QR, or six characters to type), the other us
 them, with one fair swap to start from. Data: `src/lib/data/binders.ts`. The suggestion and its words: `src/lib/binders/suggest.ts` (pure).
 
 **Try it on the demo:** sign in as `fan@showswap.test` in one browser and `dee@showswap.test` (or, as a vendor, `vintage@showswap.test`) in
-another, and open Two binders at the Motor City show in both. What demo accounts swap goes back by itself after 15 minutes.
+another, and open Two binders at the Motor City show in both (`/binders`; its link is at the foot of "Your list at the table" and at trade night). What demo accounts swap goes back by itself after 15 minutes.
 
 - **Two yeses.** Using the code is the guest's. The host then reads the guest's name and compares a number on both phones. Nothing is looked up
   before that, and the guest is not told whose code it was. A code works once, for 5 minutes; every refusal reads the same
@@ -674,7 +674,7 @@ or hold calls `settleLoops` (`loop-settle.ts`), which ends loops that can no lon
 
 ## Cards just to see
 
-`/shows/<slug>/trail` shows the personal collection cards that are in the room as exhibits, each with a short public story by
+No menu names this page, and no list meant for a vendor has these cards. `/shows/<slug>/trail` shows the personal collection cards that are in the room as exhibits, each with a short public story by
 its owner (`src/lib/data/trail.ts`). They can't be held, only seen and asked about. A stamp means "I was there": the owner opens `/my-shows/<slug>/stamp/<card>` and the
 visitor scans the QR code or types the six characters on it (`stamps.ts`). The code is an HMAC of the card and a two-minute
 window, with a key made on first use and kept in `app_secrets`; the window before still counts and wrong guesses are limited.
@@ -720,8 +720,13 @@ from the walk, `want-match.ts` and `set-room.ts`; nothing is stored and the vend
 that list (the vendor's at `/my-shows/<slug>/table`) and ask for its version every four seconds. Only the ticked cards are stored,
 later matches are never added, and the rows are deleted when either person ends it, after `TABLE_MINUTES` (30), or when the visitor
 shows another vendor a list. What stays is a number per card of the case: how many lists it has been on. From the list either side can start a trade (the vendor only with cards they are being shown),
-hold a card or get a stamp, and the vendor can mark a card sold to that visitor. Vendors can show each other lists from the day
+hold a card, and the vendor can mark a card sold to that visitor. Cards that are only there to be seen are never on it. Vendors can show each other lists from the day
 before the show. A vendor who does not want visitors told which of their cards they are looking for can turn that off there.
+
+**Several cards, one request.** On the same page "Ask them to hold these 5" asks for the ticked cards of the case at once, at most `MAX_TOGETHER` (10), also
+before the doors open. Only cards the list itself found can go along. Each card is a row in `reservations` as ever; `asked_with` (the first row's id)
+binds them, so the vendor gets one alert and one box on Holds ("Hold 3, say no to 2"), the visitor one answer that names yes and no, and the limits
+count it as one request (`requestTogether`, `answerTogether`). A hold for one card has `asked_with` 0 and works as before.
 
 ## Last call
 
@@ -769,7 +774,7 @@ A visitor scans the code beside it, looks at the real card, taps a grade, and he
 
 The hall as a reference library: `/shows/<slug>/beside` names up to three tables that have the card in somebody's hand, or one of its set, in a
 grading company's slab, what to ask there, and three to five things to look at with both side by side. From a raw card in My cards
-(`?card=`, its owner only), or from "Find cards" by typing it. Only while the doors are open. The page has no script of its own and writes nothing.
+(`?card=`, its owner only), or by typing it there. Only while the doors are open. The page has no script of its own and writes nothing.
 
 - **Which slab** (`src/lib/beside/match.ts`): the same printing, then the same set and finish, then the same set, each with what it is good for. Never another print run, language, reprint or later release (`AGAIN`), nor another code before the number (LOB-001, LOB-EN001, SDK-001); when a run or a year is not written, on one card or on both, it says to check that first. The same card in another finish is "the same card in another version", never the same. The print run is also read from the name and the number, where many vendors write it.
 - **Which table** (`src/lib/data/beside.ts`): lying open, plain grade, not on hold, personal, or covered for "Guess the grade"; not a table that is away. Equally good tables are shared out by a number, or by the way from where the walk knows somebody stands. **A vendor opts out where they already do**: "No looks at my cards" (`/my-shows/<slug>/eyes`) covers this too.
@@ -1120,7 +1125,7 @@ not say what it is, the page asks.
 - "Vintage sports" on a line says no sport. A short list of players from before 1980, or else the cards of that name in the hall, say which it is (`withSport`), and a vendor who asks for the player by name is taken at their word. Otherwise the page asks to write the sport with it.
 - "Fifties and sixties baseball" with "Vintage sports, before 1980" tapped: a card of 1972 is one they will look at. "Sixties only" leaves it out.
 - **What somebody carries is private.** Nobody else can read a list. A vendor sees cards only on the seller's own screen, or when the
-  seller asks that table first (`askAhead`): then those cards and a name, until taken back. Alerts name no cards. Vendors who opt in get
+  seller asks that table first (`askAhead`): then the ticked cards and a name, until taken back. Only what the table asked for is ticked before anybody touches it (`askedFor`), there and on "Show them the cards". Alerts name no cards. Vendors who opt in get
   a count of kinds, by the rule of small groups.
 - Sold cards leave My cards, and undo brings them back whole. A card with a history (a case, a trade, a passport) stays with quantity 0.
 - The round works without signal: `src/components/sell/useSell.ts` keeps it in localStorage for that account and sends taps to
@@ -1162,7 +1167,7 @@ round to the vendor. The way in is the "Sell my cards" line and the top of its p
 - Left out: tables that say "not today", that say they buy other things, that take only hard cases when there are none, and those that are taken
   down, paused or blocked. Before the doors open it says when to come, and sends nobody in.
 - A table that has not said what it buys is only there for its cards, and the page says so.
-- After "Pokémon" the question about the year has one more answer, "Japanese writing". The round is then the tables that buy Japanese cards, each with its own sentence, and "Ask if they take old ones".
+- After "Pokémon" the question about the year has one more answer, "Japanese writing". The round is then the tables that buy Japanese cards, each with its own sentence, and "Ask if they take old ones". After "old" the table for Japanese cards stands below the round in one line (`alsoAsk`), and no question is added for it.
 - What it says about cards, to be checked by somebody who knows them when it is changed: English Pokémon and Magic cards have the name of the game on
   the back. Japanese Pokémon cards until 2001 say "Pocket Monsters" there. Their year is at the bottom edge of the front, the last one counts, and the oldest Magic cards may have none. Sports cards have
   it on the back near the bottom, if at all; with a list of seasons, the card is usually from the year after the last one. Yu-Gi-Oh! cards print 1996 whatever
@@ -1210,7 +1215,7 @@ else is a link on the card's page. A new importer or price source with photos ne
 The organizer lays out the hall at `/shows/<slug>/edit/map`; it is public at
 `/shows/<slug>/map` (booths by row, A1 or 101, or tables numbered straight through, 1 to 35 in 4 rows), marks the booths with matching cards during a search, and
 is left out everywhere for a show without one. "How to walk there"
-(`/shows/<slug>/way?to=A05&from=C12`, no account) says the way in words, with about how many steps each stretch is. Both ends
+(`/shows/<slug>/way?to=A05&from=C12`, no account) shows the way as a line on the map, and says it in words below, with about how many steps each stretch is. Both ends
 may be a place on the map (`?to=restrooms`), and the map page links them. Vendors print a booth sign at
 `/my-shows/<slug>/sign`, organizers an entrance poster at `/shows/<slug>/sign`.
 The QR codes use the address the page was opened at (the `Host` header). Set

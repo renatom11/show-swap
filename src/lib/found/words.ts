@@ -127,6 +127,15 @@ export const GOOD_TO_KNOW = [
   ["Keep the box with you.", "Stay with your cards while somebody looks through them."],
   ["A no is an ordinary answer.", "Most tables only take certain cards."],
 ] as const;
+/** The same for these tables: nobody is told to ask at two where there is one. `second`: a table outside the round to ask as well. */
+export function goodToKnow(stops: readonly Pick<FoundStop, "says">[], second: boolean): readonly (readonly [string, string])[] {
+  if (stops.length !== 1) return GOOD_TO_KNOW;
+  const one = second ? ["Do not sell at the first number.", "Ask the second table too, and ask each one why."] as const
+    : [stops[0].says ? "Only one table here asks for these." : "Only one table here has cards like these.", "Do not sell at the first number."] as const;
+  return GOOD_TO_KNOW.map((g, i) => (i === 1 ? one : g));
+}
+/** Before the name of one more table (alsoAsk). */
+export const ALSO = { jp: "If yours have Japanese writing:", second: "For a second opinion, ask" };
 /** With no table to go to. */
 export const ELSEWHERE = [
   ["Ask at the entrance.", "The people who run the show know who has which cards."],

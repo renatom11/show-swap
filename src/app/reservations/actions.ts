@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import {
-  cancelReservation, completeReservation, confirmReservation, declineAll, declineReservation, getOrCreateThread, getReservation, offerCards, once, setStatus, ValidationError,
+  answerTogether, cancelReservation, completeReservation, confirmReservation, declineAll, declineReservation, getOrCreateThread, getReservation, offerCards, once, setStatus, ValidationError,
 } from "@/lib/data";
 import { tapId } from "@/lib/tap";
 import type { FormState } from "../cards/_lib/options";
@@ -64,6 +64,18 @@ export async function declineAllAction(ids: number[], _prev: FormState, _form: F
   }
   revalidatePath("/", "layout");
   return {};
+}
+
+/** One request for several cards: the ticked ones are held, the others of those that stood there get a no. */
+export async function answerTogetherAction(ids: number[], _prev: FormState, form: FormData): Promise<FormState> {
+  const user = await requireUser("/reservations?tab=requests"), tap = await tapId();
+  try {
+    once(user.id, tap, () => answerTogether(user.id, Array.isArray(ids) ? ids.map(Number).slice(0, 20) : [], form.getAll("hold").map(Number).slice(0, 20)));
+  } catch (err) {
+    return { error: errorMessage(err) };
+  }
+  revalidatePath("/", "layout");
+  return { said: "Answered. They hear it now.", at: "hold" };
 }
 
 /** Opens the conversation between the two people in a reservation, about that card. */

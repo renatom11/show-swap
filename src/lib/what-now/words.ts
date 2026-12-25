@@ -60,7 +60,6 @@ export type Fact =
   | { kind: "plan"; booths: number }
   // Nothing in particular
   | { kind: "sets"; cards: number }
-  | { kind: "exhibits"; cards: number; seen: number }
   | { kind: "taste" }
   | { kind: "nothing" }
   | { kind: "closed"; again: string }
@@ -304,12 +303,6 @@ export function put(f: Fact, m: Moment): Said {
         ...quiet, key: "sets", href: `/sets?show=${m.slug}`, loss: 0.2, care: 0.7, action: "See which ones",
         text: `${cap(count(f.cards, "card"))} missing from your sets ${f.cards === 1 ? "is" : "are"} ${m.phase === "live" ? "in this room" : "coming to this show"}.`,
         short: `${cap(count(f.cards, "card"))} missing from your sets ${f.cards === 1 ? "is" : "are"} ${m.phase === "live" ? "here" : "coming"}`,
-      };
-    case "exhibits":
-      return {
-        ...quiet, key: "exhibits", href: `${m.base}/trail`, loss: 0.15, care: f.seen ? 0.6 : 0.4, action: "See what is on show",
-        text: `${f.seen ? `You have seen ${f.seen} of the ${count(f.cards, "card")}` : `${cap(count(f.cards, "card"))} here ${f.cards === 1 ? "is" : "are"}`} not for sale. The owners will show you anyway${f.seen ? "" : ", and stamp your page"}.`,
-        short: f.seen ? `See the rest of the cards that are not for sale (${f.seen} of ${f.cards})` : `${cap(count(f.cards, "card"))} to see that ${f.cards === 1 ? "is" : "are"} not for sale`,
       };
     case "taste":
       return {

@@ -63,14 +63,19 @@ export default async function TablePage({ params, searchParams }: Props) {
       </div>
     );
   }
-  const cards = [...o.here, ...o.exhibits, ...o.bag];
+  const cards = [...o.here, ...o.bag], free = o.here.filter((c) => c.hold || c.reason === "asked");
   const shown = table && new Set([...table.case_cards.map((c) => `booth:${c.show_card_id}`), ...table.bag_cards.map((c) => `bag:${c.card_id}`)]);
   const keys = cards.map((c) => (c.show_card_id === null ? `bag:${c.card_id}` : `booth:${c.show_card_id}`));
   return (
     <div className="page max-w-4xl!">
       {watch}
-      {heading(`What ${name} will see`)}
-      {o.closed || !cards.length ? (
+      {heading(o.closed && free.length ? `Ask ${name} to hold cards` : `What ${name} will see`)}
+      {o.closed && free.length ? (
+        <>
+          <p className="mb-4 max-w-2xl text-muted">These cards of theirs are on your list. {name} gets one request, with your name, <b className="text-ink">{user.name}</b>, and the cards you leave ticked.</p>
+          <PickList showVendorId={id} vendorName={name} holdOnly off={[]} sides={[{ title: "Cards in their case", cards: free }]} />
+        </>
+      ) : o.closed || !cards.length ? (
         <EmptyState title={o.closed ? "Not yet" : "Nothing to show right now"} action={<Button href={booth}>Back to the case</Button>}>
           {o.closed ? `${o.closed}.` : `Nothing in this case matches your want list, sets or walk, and there is nothing of yours to point out.`}
         </EmptyState>
@@ -80,9 +85,10 @@ export default async function TablePage({ params, searchParams }: Props) {
             Your name, <b className="text-ink">{user.name}</b>, and the cards you leave ticked, with the words under each one. Nothing else you own or look for. It ends after {TABLE_MINUTES} minutes, or as soon as one of you ends it.
           </p>
           <PickList
-            showVendorId={id} vendorName={name} off={shown ? keys.filter((k) => !shown.has(k)) : []}
-            sides={[{ title: "Your cards", cards: o.bag }, { title: "Cards in their case", cards: [...o.here, ...o.exhibits] }]}
+            showVendorId={id} vendorName={name} off={shown ? keys.filter((k) => !shown.has(k)) : o.here.filter((c) => c.reason === "call").map((c) => `booth:${c.show_card_id}`)}
+            sides={[{ title: "Your cards", cards: o.bag }, { title: "Cards in their case", cards: o.here }]}
           />
+          {o.phase === "live" && <p className="mt-4">Is it another collector with a binder? <Link href={`/shows/${slug}/binders`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">Open Two binders</Link></p>}
         </>
       )}
     </div>

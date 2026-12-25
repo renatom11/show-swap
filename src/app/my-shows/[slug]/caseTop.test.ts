@@ -56,9 +56,17 @@ describe("what needs a vendor now", () => {
   it("is empty when nobody waits, and still has every tool", () => {
     expect(top().now).toEqual([]);
     expect(top().tools.map((t) => t.href)).toEqual(expect.arrayContaining([
-      `/my-shows/${show.slug}/table`, "/reservations?tab=requests", `/my-shows/${show.slug}/pack`, `/my-shows/${show.slug}/asks`, `/shows/${show.slug}/loops`,
-      `/my-shows/${show.slug}/stamp`, `/my-shows/${show.slug}/sign`, `/shows/${show.slug}/vendors/${getRegistration(vendor.id, show.id)!.id}`,
+      `/my-shows/${show.slug}/table`, "/reservations?tab=requests", `/my-shows/${show.slug}/pack`, `/my-shows/${show.slug}/asks`,
+      `/my-shows/${show.slug}/sign`, `/shows/${show.slug}/vendors/${getRegistration(vendor.id, show.id)!.id}`,
     ]));
+  });
+
+  it("speaks of three-way trades only with a card for trade in the collection, and never of covered labels or of cards just to see that nobody came for", () => {
+    const has = (t: string) => top().tools.some((x) => x.title === t);
+    getDb().prepare("UPDATE cards SET intent = 'for_sale' WHERE owner_id = ? AND intent <> 'pc'").run(vendor.id);
+    expect(["Three-way trades", "Guess the grade", "Cards just to see"].map(has)).toEqual([false, false, false]);
+    getDb().prepare("UPDATE cards SET intent = 'for_trade' WHERE id = (SELECT card_id FROM show_cards WHERE id = ?)").run(id("Vaporeon"));
+    expect(has("Three-way trades")).toBe(true);
   });
 
   it("says that somebody wrote about the table, below the holds and until it was read", () => {
@@ -118,7 +126,7 @@ describe("what needs a vendor now", () => {
     expect(top(show).tools.find((t) => t.title === "Picture to post")).toMatchObject({ href: `/my-shows/${show.slug}/post`, daily: false });
   });
 
-  it("puts a hold request first, then the person at the table, trades and stories, each one tap from its answer", () => {
+  it("puts a hold request first, then the person at the table and trades, each one tap from its answer", () => {
     const [jolteon] = saveImport(casey.id, "generic", [imported({ name: "Jolteon", set_name: "Jungle", intent: "for_trade" })]).cardIds;
     const trade = proposeTrade(casey.id, { attendeeCards: [jolteon], vendorCards: [id("Vaporeon")] });
     requestReservation(dana.id, id("Mewtwo"));
@@ -126,10 +134,11 @@ describe("what needs a vendor now", () => {
     stampWithCode(dana.id, { showCardId: id("Lugia") }, code);
     const booth = getRegistration(vendor.id, show.id)!.id;
     const talk = getOverlap(casey.id, booth)!;
-    showTable(casey.id, booth, { booth: talk.here.concat(talk.exhibits).map((c) => c.show_card_id!), bag: talk.bag.map((c) => c.card_id) });
+    showTable(casey.id, booth, { booth: talk.here.map((c) => c.show_card_id!), bag: talk.bag.map((c) => c.card_id) });
 
     const { now } = top(show, true);
-    expect(now.map((n) => n.key)).toEqual(["holds", "table", "trades", "story", "map"]);
+    expect(JSON.stringify(now)).not.toMatch(/stamp|placard/i);
+    expect(now.map((n) => n.key)).toEqual(["holds", "table", "trades", "map"]);
     expect(now[1]).toMatchObject({ person: true, href: `/my-shows/${show.slug}/table` });
     expect(now[0].text).toBe("Dana (visitor) asks you to hold Mewtwo");
     expect(now[2]).toMatchObject({ count: 1, href: `/inbox/${trade.thread_id}`, text: "Casey offers you a trade" });
@@ -185,13 +194,14 @@ describe("what needs a vendor now", () => {
     expect(top().now).toMatchObject([{ key: `lot-${lot}`, quiet: true }]);
   });
 
-  it("thanks instead of asking once the show is over, and watches no table", () => {
+  it("asks for nothing once the show is over, and watches no table", () => {
     const { code } = stampCode(vendor.id, id("Lugia"));
     stampWithCode(dana.id, { showCardId: id("Lugia") }, code);
     getDb().prepare("UPDATE shows SET starts_on = ?, ends_on = ? WHERE id = ?").run(day(-9), day(-8), show.id);
     const over = getDb().prepare("SELECT * FROM shows WHERE id = ?").get(show.id) as Show;
     const t = top(over);
-    expect(t.now.filter((n) => !n.quiet)).toEqual([]);
+    expect(t.now).toEqual([]);
+    expect(t.tools.find((x) => x.title === "Cards just to see")!.note).toBe("1 person came");
     expect(t.tables).toBeNull();
     expect(t.tools.map((x) => x.title)).toContain("Pack up");
   });

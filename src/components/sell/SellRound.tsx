@@ -9,7 +9,7 @@ import { AwayTag } from "@/components/away/AwayTag";
 import { BoothTag } from "@/components/BoothTag";
 import { cardGradeLine, cardSetName, plural } from "@/components/format";
 import { Button, Notice, Select, SubmitButton } from "@/components/ui";
-import { ON_TOP, pilesOf, wantedFirst, stopSays, wantedAt, type SellCard, type SellPlan, type SellTable } from "@/lib/sell/plan";
+import { MAX_AHEAD, ON_TOP, askedFor, pilesOf, wantedFirst, stopSays, wantedAt, type SellCard, type SellPlan, type SellTable } from "@/lib/sell/plan";
 import { ShowCards } from "./ShowCards";
 import { useSell } from "./useSell";
 
@@ -42,6 +42,8 @@ export function SellRound({ who, slug, plan: server, acts, map, kinds = [], chil
   // The screen for the vendor is an address, so that the phone's own back button closes it.
   const hash = useSyncExternalStore(onHash, () => location.hash, () => "");
   const [ours, setOurs] = useState(false);
+  // Which cards a table may see: what they asked for, until somebody ticks otherwise. The question sent ahead and the screen for them go by the same ticks.
+  const [ticks, setTicks] = useState<Readonly<Record<number, readonly string[]>>>({});
   if (!plan) return null;
   const live = plan.phase === "live", hall = plan.map ?? map ?? null;
   const n = Object.values(plan.cards).reduce((sum, c) => sum + (c.face ? c.count : 0), 0), lines = Object.values(plan.cards).filter((c) => !c.face).length;
@@ -52,6 +54,7 @@ export function SellRound({ who, slug, plan: server, acts, map, kinds = [], chil
     history.replaceState(history.state, "", location.pathname + location.search);
     window.dispatchEvent(new Event("sell:hash"));
   };
+  const tickedAt = (t: SellTable) => { const on = ticks[t.id] ?? askedFor(t); return wantedFirst(t).filter((k) => on.includes(k)); };
   const cardsOf = (t: SellTable) => wantedFirst(t).flatMap((k) => plan.cards[k] ?? []);
   const finish = (t: SellTable, things: { key: string; n: number }[]) => {
     if (things.length) tap?.({ op: "sold", at: Date.now(), things });
@@ -87,7 +90,7 @@ export function SellRound({ who, slug, plan: server, acts, map, kinds = [], chil
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-start">
         <ol className="space-y-5 empty:hidden">
           {plan.tables.map((t, i) => (
-            <li key={t.id}><Table t={t} number={i + 1} first={i === 0} live={live} plan={plan} acts={acts} onShow={() => open(t)} onBeen={() => tap?.({ op: "been", table: t.id })} /></li>
+            <li key={t.id}><Table t={t} number={i + 1} first={i === 0} live={live} plan={plan} acts={acts} ticked={tickedAt(t)} onTick={(keys) => setTicks({ ...ticks, [t.id]: keys })} onShow={() => open(t)} onBeen={() => tap?.({ op: "been", table: t.id })} /></li>
           ))}
         </ol>
         {hall && stops.length > 0 && <div className="min-w-0 lg:sticky lg:top-20"><WalkMap showId={plan.showId} map={hall} live={false} done={plan.done.map((d) => d.booth)} start={plan.start} crowd={plan.crowd.length ? plan.crowd : undefined} stops={stops} /></div>}
@@ -123,7 +126,7 @@ export function SellRound({ who, slug, plan: server, acts, map, kinds = [], chil
         </section>
       )}
       {children}
-      {table && <ShowCards key={table.id} vendor={table.vendor} cards={cardsOf(table)} onClose={close} onNothing={() => finish(table, [])} onSold={(things) => finish(table, things)} />}
+      {table && <ShowCards key={table.id} vendor={table.vendor} cards={cardsOf(table)} first={tickedAt(table)} onClose={close} onNothing={() => finish(table, [])} onSold={(things) => finish(table, things)} />}
     </div>
   );
 }
@@ -166,9 +169,9 @@ function Pile({ title, cards }: { title: string; cards: readonly SellCard[] }) {
     </>
   );
 }
-function Table({ t, number, first, live, plan, acts, onShow, onBeen }: { t: SellTable; number: number; first: boolean; live: boolean; plan: SellPlan; acts: SellActs | null; onShow: () => void; onBeen: () => void }) {
+function Table({ t, number, first, live, plan, acts, ticked, onTick, onShow, onBeen }: { ticked: string[]; onTick: (keys: string[]) => void; t: SellTable; number: number; first: boolean; live: boolean; plan: SellPlan; acts: SellActs | null; onShow: () => void; onBeen: () => void }) {
   const of = (keys: readonly string[]) => keys.flatMap((k) => plan.cards[k] ?? []), cards = of(t.cards), also = of(t.also);
-  const says = stopSays(t, !first), asked = of(wantedFirst(t)).map((c) => c.key).slice(0, ON_TOP), piles = pilesOf(t);
+  const says = stopSays(t, !first), piles = pilesOf(t);
   const wanted = of(piles?.wanted ?? []), look = of(piles?.look ?? []), wantedToo = of(piles?.wantedToo ?? []), rest = piles ? of(piles.rest) : also;
   return (
     <section aria-label={`${number}: ${t.vendor}`} className={first ? "rounded-xl border-2 border-line-strong bg-surface shadow-case" : "rounded-xl border border-line bg-surface"} data-sell-table={t.id}>
@@ -202,21 +205,34 @@ function Table({ t, number, first, live, plan, acts, onShow, onBeen }: { t: Sell
           <Button onClick={onShow} variant={first ? "primary" : "secondary"} className="min-w-0 flex-1 basis-52" aria-label={`Show the cards to ${t.vendor}`}>Show them the cards</Button>
           {live && <Button variant="ghost" className="px-3!" onClick={onBeen}>Skip<span className="sr-only"> {t.vendor}</span></Button>}
         </div>
-        {(acts || t.ask) && <Ask t={t} keys={asked} acts={acts} />}
+        {(acts || t.ask) && <Ask t={t} cards={of(wantedFirst(t)).slice(0, MAX_AHEAD)} ticked={ticked} onTick={onTick} acts={acts} />}
       </div>
     </section>
   );
 }
-function Ask({ t, keys, acts }: { t: SellTable; keys: string[]; acts: SellActs | null }) {
+function Ask({ t, cards, ticked, onTick, acts }: { t: SellTable; cards: SellCard[]; ticked: string[]; onTick: (keys: string[]) => void; acts: SellActs | null }) {
   const back = acts && <ActionForm action={acts.takeBack.bind(null, t.id) as Act}><SubmitButton variant="ghost" size="sm" className="-ml-3 min-h-11!">Take it back</SubmitButton></ActionForm>;
   if (t.ask === "yes") return <div className="mt-3 rounded-lg bg-sale-bg px-4 py-2.5 text-sale-fg"><p className="font-bold">They say: bring it over.</p>{back}</div>;
   if (t.ask === "no") return <p className="mt-3 rounded-lg bg-sunken px-4 py-2.5 font-bold">They say: not today.</p>;
   if (t.ask === "asked") return <div className="mt-3 rounded-lg bg-sunken px-4 py-2.5"><p>You asked. No answer yet, and you can walk over anyway.</p>{back}</div>;
+  const on = cards.filter((c) => ticked.includes(c.key)), keys = on.map((c) => c.key);
   return (
-    <details className="mt-1">
+    <details className="mt-1" data-ask-ahead>
       <summary className={`flex min-h-11 w-fit items-center ${LINK}`}>Ask them first</summary>
-      <p className="leading-snug">{t.vendor} then sees your name and {keys.length === 1 ? "this card" : `the top ${keys.length} cards`}, until you take it back. Nobody else does. If you don’t ask, they know nothing until you stand there.</p>
-      <ActionForm action={acts!.ask.bind(null, t.id, keys) as Act} className="mt-2"><SubmitButton variant="secondary" size="sm" className="min-h-11!" pendingLabel="Asking…">Ask if I should bring {keys.length === 1 ? "it" : "them"} over</SubmitButton></ActionForm>
+      <ul className="divide-y divide-line rounded-lg border border-line">
+        {cards.map((c) => (
+          <li key={c.key}>
+            <label className="flex min-h-12 cursor-pointer items-center gap-3 px-3 py-2">
+              <input type="checkbox" className="size-6 shrink-0 accent-primary" checked={keys.includes(c.key)} onChange={() => onTick(keys.includes(c.key) ? ticked.filter((k) => k !== c.key) : [...ticked, c.key])} />
+              <span className="min-w-0 leading-snug wrap-anywhere"><b>{short(c)}</b>{c.face && cardSetName(c.face) && <span className="text-muted"> {cardSetName(c.face)}</span>}</span>
+            </label>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-2 leading-snug wrap-anywhere" aria-live="polite">{on.length ? <>{t.vendor} then sees your name and: <b>{on.map(short).join(", ")}</b>.</> : `Tick what ${t.vendor} may see. They then see that and your name.`}</p>
+      <p className="mt-1 leading-snug">Nobody else does, and you can take it back. If you don’t ask, they know nothing until you stand there.</p>
+      {!on.length ? <Button variant="secondary" size="sm" className="mt-2 min-h-11!" disabled>Tick a card to ask about it</Button>
+        : <ActionForm action={acts!.ask.bind(null, t.id, keys) as Act} className="mt-2"><SubmitButton variant="secondary" size="sm" className="min-h-11!" pendingLabel="Asking…">Ask if I should bring {on.length > 1 ? "them" : "it"} over</SubmitButton></ActionForm>}
     </details>
   );
 }

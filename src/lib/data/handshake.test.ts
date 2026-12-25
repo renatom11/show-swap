@@ -6,7 +6,7 @@ import { freshDb, imported, makeUser } from "./testkit";
 import {
   MAX_TABLE_CARDS, TABLE_MINUTES, acceptTrade, addCardsToCase, addToWalk, bulkSetIntent, confirmReservation, counterTrade, createShow, createWant, deleteCard, draftCounter, draftTradeAtTable,
   endTable, getCase, getCaseEntry, getMyOpenReservation, getOverlap, getRegistration, holdAtTable, leaveShow, listForRequester, listNotifications, listThreads, myTable, proposeTrade, quietAt, registerForShow,
-  removeFromCase, requestReservation, saveImport, sellAtTable, setQuiet, setStatus, showTable, stampCode, stampWithCode, startSet, tableVersion, tablesAt, todayIso, type Overlap,
+  removeFromCase, requestReservation, saveImport, sellAtTable, setQuiet, setStatus, showTable, startSet, tableVersion, tablesAt, todayIso, type Overlap,
 } from "./index";
 
 let org: User, casey: User, sam: User, vault: User, pulls: User, show: Show;
@@ -26,7 +26,7 @@ function inCase(v: User, name: string, over: Parameters<typeof card>[2] = {}, lo
 const names = (cards: readonly { name: string }[]) => cards.map((c) => c.name);
 const showAll = (who: User, v: User, at?: Date) => {
   const o = getOverlap(who.id, reg(v), at)!;
-  return showTable(who.id, reg(v), { booth: [...o.here, ...o.exhibits].map((c) => c.show_card_id!), bag: o.bag.map((c) => c.card_id) }, at);
+  return showTable(who.id, reg(v), { booth: o.here.map((c) => c.show_card_id!), bag: o.bag.map((c) => c.card_id) }, at);
 };
 
 /** Casey wants Vault's Lugia; Vault wants Casey's Jolteon. */
@@ -87,11 +87,12 @@ describe("the overlap, for the visitor", () => {
     expect(o.bag[0].why).toBe("They need it for a set");
   });
 
-  it("lists exhibits without a stamp, and drops one once it is stamped", () => {
-    const pc = inCase(vault, "Grail", { intent: "pc" });
-    expect(names(getOverlap(casey.id, reg(vault))!.exhibits)).toEqual(["Grail"]);
-    stampWithCode(casey.id, { showCardId: pc }, stampCode(vault.id, pc).code);
-    expect(getOverlap(casey.id, reg(vault))!.exhibits).toEqual([]);
+  it("never puts in a card that is not for sale and that nobody asked for, and has one from their want list, which can’t be held", () => {
+    const grail = inCase(vault, "Grail", { intent: "pc" });
+    expect(getOverlap(casey.id, reg(vault))!.here).toEqual([]);
+    expect(() => showTable(casey.id, reg(vault), { booth: [grail], bag: [] })).toThrow("at least one");
+    createWant(casey.id, { query: "grail" });
+    expect(getOverlap(casey.id, reg(vault))!.here).toMatchObject([{ name: "Grail", why: "You want “grail”", hold: false }]);
   });
 
   it("leaves out what is not in the room, gone, personal or promised", () => {
@@ -103,7 +104,7 @@ describe("the overlap, for the visitor", () => {
     const promised = card(casey, "Jolteon promised");
     const magikarp = inCase(pulls, "Magikarp");
     acceptTrade(pulls.id, proposeTrade(casey.id, { attendeeCards: [promised], vendorCards: [magikarp] }).id);
-    expect(getOverlap(casey.id, reg(vault))).toMatchObject({ here: [], bag: [], exhibits: [] });
+    expect(getOverlap(casey.id, reg(vault))).toMatchObject({ here: [], bag: [] });
   });
 
   it("never gives away the words of the vendor's want, and can be turned off", () => {
@@ -408,15 +409,13 @@ describe("agreeing on something", () => {
     expect(myTable(casey.id, reg(vault))!.case_cards).toEqual([]);
   });
 
-  it("offers a stamp for an exhibit, and nothing that would sell it", () => {
+  it("offers nothing that would sell a card that is not for sale, and speaks of no stamp", () => {
     const grail = inCase(vault, "Grail", { intent: "pc" });
+    createWant(casey.id, { query: "grail" });
     const id = showAll(casey, vault);
-    expect(tablesAt(vault.id, show.id)[0].case_cards[0].can).toEqual({ trade: false, hold: false, sell: false, stamp: true });
+    expect(tablesAt(vault.id, show.id)[0].case_cards[0].can).toEqual({ trade: false, hold: false, sell: false });
     expect(() => sellAtTable(vault.id, id, grail)).toThrow("not for sale");
-    const before = tableVersion(tablesAt(vault.id, show.id));
-    stampWithCode(casey.id, { showCardId: grail }, stampCode(vault.id, grail).code);
-    expect(tablesAt(vault.id, show.id)[0].case_cards[0]).toMatchObject({ state: "stamped", says: "They have its stamp" });
-    expect(tableVersion(tablesAt(vault.id, show.id))).not.toBe(before);
+    expect(JSON.stringify(tablesAt(vault.id, show.id))).not.toMatch(/stamp/i);
   });
 });
 

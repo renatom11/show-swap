@@ -7,8 +7,8 @@ import { AwayTag } from "@/components/away/AwayTag";
 import { BoothTag } from "@/components/BoothTag";
 import { cx } from "@/components/cx";
 import { Button } from "@/components/ui";
-import { routeFor, type Answers, type FoundHall } from "@/lib/found/box";
-import { ELSEWHERE, GOOD_TO_KNOW, hallWord, headline, intro, sayAt, slip, takeOut, whyAt } from "@/lib/found/words";
+import { alsoAsk, routeFor, type Answers, type FoundHall } from "@/lib/found/box";
+import { ALSO, ELSEWHERE, goodToKnow, hallWord, headline, intro, sayAt, slip, takeOut, whyAt } from "@/lib/found/words";
 import { YOU_COULD_SAY } from "@/lib/say/common";
 
 const H2 = "type-title text-2xl";
@@ -16,6 +16,7 @@ const H2 = "type-title text-2xl";
 export interface RouteProps { hall: FoundHall; a: Answers; draw: number; heading?: RefObject<HTMLHeadingElement | null>; onShow: () => void }
 export function Route({ hall, a, draw, heading, onShow }: RouteProps) {
   const { stops, start, full } = useMemo(() => routeFor(hall, a, draw), [hall, a, draw]);
+  const also = alsoAsk(hall, a, stops, draw);
   const onMap = stops.flatMap((s, i) => (s.label ? [{ number: i + 1, booth: s.label, path: s.path }] : [])), base = `/shows/${hall.slug}`;
   return (
     <div data-found={stops.length}>
@@ -49,7 +50,12 @@ export function Route({ hall, a, draw, heading, onShow }: RouteProps) {
               </ol>
             </section>
           </>}
-          <Points id="found-know" title={stops.length ? "At every table" : "What you can do"} list={stops.length ? GOOD_TO_KNOW : ELSEWHERE} />
+          {also && (
+            <p className="max-w-2xl rounded-xl border-2 border-line-strong bg-surface p-4 text-lg leading-snug wrap-anywhere" data-found-also={also.why}>
+              {ALSO[also.why]} <b>{also.table.name}</b>{also.table.booth.trim() ? <>, <BoothTag booth={also.table.booth} /></> : ""}. {also.why === "jp" ? `They say that they buy Japanese Pokémon cards.${also.table.line ? ` In their words: “${also.table.line}”` : ""} Ask if they take old ones.` : "They say that they buy old Pokémon cards."}{also.table.timing && ` ${also.table.timing}`}
+            </p>
+          )}
+          <Points id="found-know" title={stops.length ? "At every table" : "What you can do"} list={stops.length ? goodToKnow(stops, also?.why === "second") : ELSEWHERE} />
           <p className="max-w-2xl text-lg leading-snug">{hallWord(hall)}</p>
           {!stops.length && <p className="flex flex-wrap gap-3"><Button href="/shows" size="lg">See other shows</Button><Button variant="secondary" size="lg" onClick={onShow}>A page to show at a table</Button></p>}
         </div>

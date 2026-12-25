@@ -42,7 +42,8 @@ export function FloorMapView({ map, vendors, matches, crowd, initial, base, maxH
   const [open, setOpen] = useState<string | null>(initial ?? null);
   const scroller = useRef<HTMLDivElement>(null);
   const svg = useRef<SVGSVGElement>(null);
-  /** Brings a booth to the middle of the frame, without moving the page. */
+  const panel = useRef<HTMLDivElement>(null);
+  /** Brings a booth to the middle of the frame, or of what the panel about it leaves of the frame, without moving the page. */
   const centre = useCallback((label: string | undefined, smooth = false) => {
     const el = scroller.current;
     const booth = map.booths.find((b) => b.label === label);
@@ -51,7 +52,7 @@ export function FloorMapView({ map, vendors, matches, crowd, initial, base, maxH
     const calm = !smooth || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     el.scrollTo({
       left: (booth.x + 0.5) * cell - el.clientWidth / 2,
-      top: (booth.y + 0.5) * cell - el.clientHeight / 2,
+      top: (booth.y + 0.5) * cell - Math.max(cell, (el.clientHeight - (panel.current?.offsetHeight ?? 0)) / 2),
       behavior: calm ? "auto" : "smooth",
     });
   }, [map]);
@@ -98,7 +99,8 @@ export function FloorMapView({ map, vendors, matches, crowd, initial, base, maxH
   const shown = (label: string) => (matches ? Boolean(matches[label]) : Boolean(vendors[label]?.length));
   const pick = (label: string) => {
     setOpen((cur) => (cur === label ? null : label));
-    centre(label, true);
+    // The panel has to be there to be reckoned with.
+    requestAnimationFrame(() => centre(label, true));
   };
   const onKey = (e: KeyboardEvent, label: string) => {
     if (e.key !== "Enter" && e.key !== " ") return;
@@ -140,7 +142,7 @@ export function FloorMapView({ map, vendors, matches, crowd, initial, base, maxH
       </div>
 
       {open && (
-        <div role="status" 
+        <div role="status" ref={panel}
           // Stays in sight above the phone's tab bar while the map is taller than the screen.
           className="sticky bottom-[calc(var(--tabs-h)+env(safe-area-inset-bottom))] z-10 max-h-[calc(100dvh-var(--top-h)-var(--call-h,0px)-var(--tabs-h)-env(safe-area-inset-bottom))] overflow-y-auto border-t-2 border-line-strong bg-surface p-3 shadow-case md:bottom-0 md:p-4"
         >

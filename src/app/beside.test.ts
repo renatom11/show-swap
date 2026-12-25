@@ -11,9 +11,9 @@ it("never speaks of fakes, and says what it does not say", () => {
   for (const f of OURS) expect(read(f), f).not.toMatch(/\bfakes?\b|counterfeit|forger|scam/i);
   expect(read(PAGE)).toMatch(/It does not say whether a card is genuine\. For money that matters, have it graded\./);
 });
-it("is offered on somebody's own card and in the list of ways into a show: never beside a vendor's card, a case, a trade or a message", () => {
+it("is offered on somebody's own card, and nowhere else: never beside a vendor's card, a case, a trade or a message", () => {
   const files = [...under("app"), ...under("components")].filter((f) => /\/beside\b/.test(read(f)) && f !== PAGE);
-  expect(files.sort()).toEqual(["app/cards/[id]/page.tsx", "app/shows/[slug]/_components/WaysIn.tsx"]);
+  expect(files.sort()).toEqual(["app/cards/[id]/page.tsx"]);
 });
 it("keeps and sends nothing: no script, no action, no route, no statement that writes", () => {
   expect(under("app/shows/[slug]/beside")).toEqual([PAGE]);
