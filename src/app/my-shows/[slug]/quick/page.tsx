@@ -64,6 +64,8 @@ export default async function QuickPage({ params, searchParams }: RouteProps<"sl
         <p className="mt-2 mb-2 md:text-lg">{given.booth ? "Ten" : "Your booth number, then ten"} of your cards. {phase === "live" ? "Visitors here find you" : "Visitors can find you"} after the first one.{!given.booth && " Leave the number out if you do not have it yet."}</p>
         <p className="mb-5 text-muted">Your cards are in an app, a spreadsheet or your notes? You can bring the file in or paste the list after this step.</p>
         {as === "used" && <Notice className="mb-4">Somebody has joined with this link already. Was it you? Then sign in. If not, write to the organizer.</Notice>}
+        {/* The organizer gave the line a new link, or took it off the list. Whose it was is nobody's business who only has the old link. */}
+        {code && !as && user?.id !== show.organizer_id && <Notice className="mb-4"><b>This invitation is not good any more.</b> The organizer may have sent you a newer message: use the link in that one. Is this the newest you have? Answer it and ask for a new link.</Notice>}
         <StartForm given={given} me={user?.name} booth={booth} invite={given.booth || given.name ? code : ""} labels={getShowMap(show.id)?.booths.map((b) => b.label)} slug={show.slug} signedIn={Boolean(user)} minPassword={MIN_PASSWORD_LENGTH} />
         {!user && <p className="mt-4 text-center">Have an account? <Link href={`${ROUTES.signIn}?next=${encodeURIComponent(back)}`} className={LINK}>Sign in</Link></p>}
       </div>

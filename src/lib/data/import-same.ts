@@ -6,6 +6,7 @@ import type { PriceableCard } from "@/lib/pricing/types";
 import { gradeFromTitle, splitTitle } from "@/lib/importers/normalize";
 import { sameCondition } from "@/lib/shape";
 import { readWhole } from "@/lib/tables/card";
+import { sportIn } from "@/lib/tables/line";
 import { normCert } from "@/lib/scan/cert";
 import type { ImportedCard } from "@/lib/importers/types";
 import type { Card, CardSource } from "@/lib/types";
@@ -28,7 +29,7 @@ function look(c: Text): Look {
   const line = c.set_name ? null : readWhole(title?.name ?? c.name, 200);
   const said = c.grader || c.grade ? {} : gradeFromTitle(c.name);
   const card: PriceableCard = { ...c, ...said, id: 0, source: "generic", market_cents: null };
-  return { card, name: baseName(line?.set_name ? line.name : title?.name ?? c.name), number: numberKey(c.card_number || title?.number || ""), set: setKey(c.set_name || line?.set_name || ""), cert: c.cert_number && normCert(c.cert_number), condition: c.condition };
+  return { card, name: baseName(line?.set_name ? line.name : (c.set_name && sportIn(c.name)?.name) || (title?.name ?? c.name)), number: numberKey(c.card_number || title?.number || ""), set: setKey(c.set_name || line?.set_name || ""), cert: c.cert_number && normCert(c.cert_number), condition: c.condition };
 }
 
 const either = (a: string, b: string) => !a || !b || a === b;

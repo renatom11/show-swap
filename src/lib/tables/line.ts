@@ -26,8 +26,18 @@ const MAKER = "topps|bowman|fleer|donruss|upper deck|panini|prizm|o-?pee-?chee|o
 const NEXT = "score|leaf|select|hoops|mosaic|optic|finest|post|contenders|philadelphia|pinnacle|pacific|playoff|sp authentic|spx|sp|ultra|metal universe|flair|national chicle|cracker jack|t206|red man", LAST = "score|select|hoops|mosaic|optic|finest|contenders";
 /** What such a set can be called after its maker. */
 const MORE = "chrome|update|traded|heritage|tiffany|finest|optic|prizm|select|mosaic|hoops|score|stadium club|draft(?: picks)?|prospects|sapphire|cosmic|archives|gallery|gypsy queen|big league|sterling|platinum|premier|tradition|ultra|metal universe|flair|showcase|contenders|elite|absolute|certified|crown royale|national treasures|immaculate|flawless|spectra|phoenix|chronicles|illusions|revolution|obsidian|court kings|origins|rookies (?:and|&) stars|prestige|sp authentic|spx|black diamond|artifacts|stickers?|now|series (?:1|2|one|two)";
-export const MAKERS = new RegExp(`(?:^|\\s)(?:${MAKER})(?=\\s|$)`, "i"), SET = `((?:${MAKER}|%)(?:\\s+(?:${MAKER}|${MORE}))*)(?:\\s+(?:baseball|football|basketball|hockey))?(?=\\s|$)`;
-const ANYWHERE = new RegExp(`(?:^|\\s)${SET.replace("|%", "")}`, "i"), FIRST = new RegExp(`^${SET.replace("%", NEXT)}`, "i"), LASTLY = new RegExp(`\\s(${LAST})$`, "i");
+const SPORT = "baseball|basketball|football|hockey|soccer";
+/** After a sport these make a name of it: "Hockey Hall of Fame", "Football Champions", "Baseball Card Shop", "Dave's Football Cards". Before it: "Mr. Hockey", "Pro Football", a signed ball. */
+const NAMED = "(?:\\s+(?:and|&|or|of|hall|halls|hof|heroes|heros|champions?|championships?|greats?|stars?|superstars?|all-?stars?|legends?|legendary|immortals|kings?|royalty|classics?|warriors|thunder|night|nights|america|american|world|league|series|team|players?|coach|magazine|digest|weekly|news|draft|preview|highlights|history|cards|card (?:shop|store|show|club|co|company|collectibles)|shop|store|club|hobby|collectibles|collectors?|memorabilia|outlet|exchange|factory|complete|set|lot|wax|cello|rack|box|pack|stickers?|albums?|pins?|coins?|balls?|helmets?|jerseys?|bats?|pucks?|gloves?|sticks?)\\b)";
+const BEFORE = "(?:vintage|mr\\.?|mister|mrs\\.?|miss|the|of|and|or|&|king|father|pro|college|fantasy|street|national|world|women['’]?s|youth|signed|autographed|mini|used|official|\\S+['’]s)";
+const SPORT_SAID = new RegExp(`(?:^|\\s)(?<!(?:^|\\s)${BEFORE}\\s)(${SPORT})(?!${NAMED})(?:\\s+card(?=\\s*$))?(?=[\\s,]|$)`, "i");
+/** The sport that a name says and is no part of: "Bradshaw football". Null when there is none, or nothing else would be left. */
+export function sportIn(name: string): { sport: string; name: string } | null {
+  const m = SPORT_SAID.exec(name), rest = m ? flat(cut(name, m).replace(/\s+,|^[\s,;:-]+|[\s,;:-]+$/g, " ")) : "";
+  return m && /\p{L}{2}/u.test(rest) && !ONLY_SET.test(rest) ? { sport: m[1][0].toUpperCase() + m[1].slice(1).toLowerCase(), name: rest } : null;
+}
+export const MAKERS = new RegExp(`(?:^|\\s)(?:${MAKER})(?=\\s|$)`, "i"), SET = `((?:${MAKER}|%)(?:\\s+(?:${MAKER}|${MORE}))*)(?:\\s+(?:${SPORT})(?!${NAMED}))?(?=\\s|$)`;
+const ANYWHERE = new RegExp(`(?:^|\\s)${SET.replace("|%", "")}`, "i"), FIRST = new RegExp(`^${SET.replace("%", NEXT)}`, "i"), LASTLY = new RegExp(`\\s(${LAST})$`, "i"), ONLY_SET = new RegExp(`^(?:(?:${MAKER}|${NEXT}|${MORE})(?:\\s+|$))+$`, "i");
 /** Pokemon cards called "ex" began in 2003, and nobody makes them but one company. */
 const isOld = (t: string, year: number | null) => (year !== null && year < 2003) || (MAKERS.test(t) && !/\b(pok[e\u00e9]mon|pkmn)\b/i.test(t));
 const COMPANY = "(psa|bgs|beckett|bvg|cgc|sgc|tag|csg)";
@@ -126,18 +136,22 @@ export function readLine(text: string, max = LINE_MAX): CardLine {
   return out;
 }
 
-export interface TypedCard extends CardLine { /** "Rookie", which "rc" is short for. */ variant: string }
+export interface TypedCard extends CardLine { /** "Rookie", which "rc" is short for. */ variant: string; /** Written into the line: "Bradshaw football" is Bradshaw. */ sport?: string }
 const ROOKIE = /(?:^|\s)(rated rookie|rookie card|rookie|x?rc)(?=\s|$)(?!\s+(?:cup|ticket|patch|autos?|autograph|gallery|year|of the year|sensations?|debut|materials?|premieres?))/i;
 /**
  * The same line as the fields of a card: a sports card's maker and set, and "rookie", come out of the name as well. One reading for the
  * quick table, a pasted list and the form. The name of a Pokemon set comes out in ./card.ts, which has the lists of sets.
+ * `game`: it is no sports card, whatever else it says.
  */
-export function readCard(text: string, max = LINE_MAX): TypedCard {
+export function readCard(text: string, max = LINE_MAX, game = false): TypedCard {
   const out: TypedCard = { ...readLine(text, max), variant: "" };
   const keep = (name: string) => { const n = flat(name.replace(/^[\s,;:-]+|[\s,;:-]+$/g, "")); if (n) out.name = n; return Boolean(n); };
   const rookie = ROOKIE.exec(out.name);
   if (rookie && keep(cut(out.name, rookie))) out.variant = /^rated/i.test(rookie[1]) ? "Rated Rookie" : "Rookie";
-  if (/\b(pok[e\u00e9]mon|pkmn|yu-?gi-?oh|magic)\b/i.test(out.name)) return out;
+  const said = game || /\b(pok[e\u00e9]mon|pkmn|yu-?gi-?oh)\b/i.test(out.name) ? null : sportIn(out.name);
+  if (said) { out.name = said.name; out.sport = said.sport; }
+  // Magic Johnson played basketball.
+  else if (/\b(pok[e\u00e9]mon|pkmn|yu-?gi-?oh|magic)\b/i.test(out.name)) return out;
   // "Luka Doncic Silver Prizm" is the silver one out of Prizm.
   const silver = /(?:^|\s)((?:silver|gold|red|blue|green|purple|orange|black) prizm)(?=\s|$)/i.exec(out.name);
   if (silver && keep(cut(out.name, silver))) { out.variant = [silver[1], out.variant].filter(Boolean).join(" "); out.set_name = "Prizm"; }

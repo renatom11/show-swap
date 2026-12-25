@@ -17,7 +17,10 @@ export function betterOf(c: Read): Better | null {
   // "71 Munson", when Topps was taken out from between them.
   const short = !c.year && MAKERS.test(c.set_name) && /^['’]?(\d\d)\s+(?=\p{L})(.+)$/u.exec(name);
   if (short) name = `${short[1]} ${c.set_name} ${short[2]}`;
-  const r = again(c, name), out = {} as Record<string, unknown>;
+  const r = again(c, name);
+  // A sport that is taken out of the name has to stand in the card already.
+  if (r.sport && !same(r.sport, c.category)) return null;
+  const out = {} as Record<string, unknown>;
   if (r.copies || r.flaw || (r.grade && !(same(r.grade, c.grade) && same(r.grader, c.grader)))) return null;
   for (const f of ["set_name", "card_number", "year", "variant"] as const) {
     if (r[f] && c[f] && !same(r[f], c[f])) return null;

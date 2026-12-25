@@ -1,11 +1,11 @@
 // What stands under the cards of a search, for whoever meant something next to it. Nothing here is counted with the cards above.
 import { BoothTag } from "@/components/BoothTag";
 import { cx } from "@/components/cx";
-import { cardSetLine } from "@/components/format";
+import { cardGradeLine, cardSetLine } from "@/components/format";
 import Link from "@/components/Link";
 import { bareSay } from "@/lib/dig/boxes";
 import { properLabel } from "@/lib/search/label";
-import type { SurnameCard } from "@/lib/search/surname";
+import { MOST_ONLY, type SurnameCard } from "@/lib/search/surname";
 import { typeWords, type PokemonType } from "@/lib/search/types";
 import type { Card } from "@/lib/types";
 
@@ -24,7 +24,6 @@ export const EachAlone = ({ parts, href }: { parts: readonly string[]; href: (on
   <p className="mb-3 flex flex-wrap items-center gap-x-4 leading-snug" data-each-alone>Only one of them:{parts.map((p) => <Link key={p} href={href(p)} className={LINK}><span className="min-w-0 wrap-anywhere">{properLabel(p)}</span></Link>)}</p>
 );
 
-const MOST = 4;
 /** "Roberto Clemente" was looked for, and these cards say "Clemente". */
 export function OnlySurname({ surname, cards, base, more, className }: { surname: string; cards: readonly SurnameCard[]; base: string; /** Where all of them are. */ more: string; className?: string }) {
   const name = surname[0].toUpperCase() + surname.slice(1);
@@ -33,14 +32,14 @@ export function OnlySurname({ surname, cards, base, more, className }: { surname
       <h3 className="type-title text-xl wrap-anywhere">Listed only as “{name}”</h3>
       <p className="mb-2 text-sm text-muted">The vendor wrote no first name, so look who it is.</p>
       <ul className="divide-y divide-line rounded-xl border border-line bg-surface">
-        {cards.slice(0, MOST).map((c) => (
+        {cards.slice(0, MOST_ONLY).map((c) => (
           <li key={c.show_card_id} className="px-4 py-2">
-            <Link href={`${base}/cards/${c.show_card_id}`} className={cx(LINK, "min-w-0")}><span className="min-w-0 wrap-anywhere">{[c.name, cardSetLine(c as Pick<Card, "year" | "set_name" | "card_number" | "variant">), [c.grader, c.grade].filter(Boolean).join(" ")].filter(Boolean).join(" · ")}</span></Link>
+            <Link href={`${base}/cards/${c.show_card_id}`} className={cx(LINK, "min-w-0")}><span className="min-w-0 wrap-anywhere">{[c.name, cardSetLine(c as Pick<Card, "year" | "set_name" | "card_number" | "variant">), cardGradeLine({ ...c, condition: c.condition ?? "" })].filter(Boolean).join(" · ")}</span></Link>
             <p className="flex flex-wrap items-center gap-x-2 gap-y-1 pb-1"><BoothTag booth={c.booth} /><span className="min-w-0 wrap-anywhere">{c.vendor_name}</span></p>
           </li>
         ))}
       </ul>
-      {cards.length > MOST && <Link href={more} className={LINK}>See all {cards.length}</Link>}
+      {cards.length > MOST_ONLY && <Link href={more} className={LINK}>See all {cards.length}</Link>}
     </section>
   );
 }

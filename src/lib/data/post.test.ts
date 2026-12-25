@@ -91,6 +91,18 @@ describe("the link", () => {
     expect(JSON.stringify(news)).not.toContain(fan.name);
     expect(postNews(code, reg + 1)).toBeNull();
   });
+  it("knows a card that was taken out and put back, wherever it is now", () => {
+    const code = keep("Charizard", "Lugia"), was = sc("Charizard"), { id } = getCase(reg).find((c) => c.name === "Charizard")!;
+    const back = () => { removeFromCase(vendor.id, sc("Charizard")); addCardsToCase(vendor.id, show.id, saveImport(vendor.id, "generic", [imported({ name: `Between ${Math.random()}` })]).cardIds); addCardsToCase(vendor.id, show.id, [id], "behind_case"); };
+    back();
+    expect(sc("Charizard")).not.toBe(was);
+    expect(postNews(code, reg)).toMatchObject({ there: [sc("Charizard"), sc("Lugia")], left: [] });
+    // A picture from before the card itself was written down.
+    getDb().prepare("UPDATE post_pictures SET cards = (SELECT json_group_array(json_remove(value, '$.card')) FROM json_each(cards))").run();
+    expect(postNews(code, reg)).toMatchObject({ there: [expect.any(Number), sc("Lugia")] });
+    setStatus(vendor.id, sc("Charizard"), "sold");
+    expect(postNews(code, reg)!.there).not.toContain(sc("Charizard"));
+  });
   it("opens nothing once the case or the show is closed", () => {
     const code = keep("Lugia");
     getDb().prepare("UPDATE show_vendors SET removed_at = 'x' WHERE id = ?").run(reg);

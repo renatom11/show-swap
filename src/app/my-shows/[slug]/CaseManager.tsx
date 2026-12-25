@@ -368,13 +368,16 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
       yes: `Yes, mark ${STATUS_WORD[status]}`, no: "Leave as is",
     });
   };
-  const pickRemove = (ids: number[], bulk: boolean, name?: string) =>
+  const pickRemove = (ids: number[], bulk: boolean, name?: string) => {
+    const went = goneOf(bulk ? ownIds : ids);
     setAsk({
       ids, remove: true, bulk, danger: true,
-      effect: [holdEffect(holdsOf(ids), "remove"), items.some((i) => i.lot && ids.includes(i.show_card_id)) && "The lot goes on without it, and a group that agreed on it ends.", bulk ? "The cards stay in your collection." : "The card stays in your collection."].filter(Boolean).join(" "),
+      effect: [holdEffect(holdsOf(ids), "remove"), items.some((i) => i.lot && ids.includes(i.show_card_id)) && "The lot goes on without it, and a group that agreed on it ends.",
+        went.length > 0 && (bulk ? `${went.length} of the ${ownIds.length} ${went.length === 1 ? "is" : "are"} ${soldWord(went)} and ${went.length === 1 ? "stays" : "stay"} in the list.` : `It is marked ${soldWord(went)}, and is then not among the ${soldWord(went)} cards here any more.`), bulk ? "The cards stay in your collection." : "The card stays in your collection."].filter(Boolean).join(" "),
       question: bulk ? `Take ${plural(ids.length, "card")} out of this show’s case?` : `Take ${name} out of this show’s case?`,
       yes: bulk ? "Take them out" : "Take it out", no: bulk ? "Keep them" : "Keep it",
     });
+  };
   const answerYes = (hold?: Hold) => {
     if (!ask) return;
     setAsk(null);
@@ -412,6 +415,9 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
   const loose = items.filter((i) => picked.has(i.show_card_id) && !i.lot && !i.of && i.status === "available").map((i) => i.show_card_id);
   /** What only an owner does, taking out and for sale or not, leaves out the cards that are somebody else's. */
   const own = items.filter((i) => picked.has(i.show_card_id) && !i.of), ownIds = own.map((i) => i.show_card_id);
+  /** Taking out a group leaves these: what went stays in the list of this show. */
+  const goneOf = (ids: number[]) => items.filter((i) => ids.includes(i.show_card_id) && isGone(i)), soldWord = (of: CaseItem[]) => [...new Set(of.map((i) => i.status))].sort().join(" or ");
+  const looseIds = own.filter((i) => !isGone(i)).map((i) => i.show_card_id);
   const toggle = (ids: number[], on: boolean) =>
     setPicked((prev) => {
       const next = new Set(prev);
@@ -419,7 +425,7 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
       return next;
     });
   // A question about the selection goes stale when the selection changes.
-  const bulkAsk = ask?.bulk && ask.ids.length === (ask.remove ? ownIds : selected).length && ask.ids.every((id) => picked.has(id)) ? ask : null;
+  const bulkAsk = ask?.bulk && ask.ids.length === (ask.remove ? looseIds : selected).length && ask.ids.every((id) => picked.has(id)) ? ask : null;
 
   // Two questions, one field: what is typed stays when they change their mind.
   const questions = offer && (
@@ -724,8 +730,9 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
                 )}
                 {own.length > 0 && <div className="grid grid-cols-2 gap-2">
                   <Button size="sm" variant="secondary" aria-expanded={sorting} onClick={() => setSorting(!sorting)}>Sale, trade or PC</Button>
-                  <Button size="sm" variant="secondary" onClick={() => pickRemove(ownIds, true)}>Take out</Button>
+                  <Button size="sm" variant="secondary" disabled={!looseIds.length} onClick={() => pickRemove(looseIds, true)}>Take out</Button>
                 </div>}
+                {own.length > 0 && !looseIds.length && <p className="text-sm">{own.length === 1 ? "It is" : "They are"} {soldWord(own)}, and {own.length === 1 ? "stays" : "stay"} in the list of this show.</p>}
                 {own.length > 0 && own.length < selected.length && <p className="text-sm">Those two are for your own cards. {plural(selected.length - own.length, "card")} here {selected.length - own.length === 1 ? "is" : "are"} not yours.</p>}
                 {lots && loose.length > 0 && (loose.length > 1 || lots.length > 0) && <Button size="sm" variant="ghost" block onClick={() => setLotting(true)}>They go together: make a lot</Button>}
                 </>

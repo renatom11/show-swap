@@ -22,7 +22,7 @@ import ShowPage from "@/app/shows/[slug]/page";
 import VendorPage from "@/app/shows/[slug]/vendors/[showVendorId]/page";
 import { CardView, ShowView, VendorView, type ViewProps } from "@/app/pocket/views";
 import {
-  addCardsToCase, confirmReservation, createShow, forgetPocket, requestReservation, getCase, getRegistration, keepPost, listNotifications, notify, pocketUpdate, registerForShow, removeManyFromCase, saveImport, saveShowMap, searchShow, setLocation, setShowHours, setStatus,
+  addCardsToCase, confirmReservation, createShow, forgetPocket, requestReservation, getCase, getRegistration, keepPost, listNotifications, notify, pocketUpdate, registerForShow, removeManyFromCase, saveImport, saveShowMap, searchShow, setLocation, setNumbers, setShowHours, setStatus, tapAway,
 } from "@/lib/data";
 import { freshDb, imported, makeUser } from "@/lib/data/testkit";
 import { EMPTY_MAP, addRows } from "@/lib/floormap";
@@ -184,5 +184,25 @@ describe("a kind of Pokemon that is a word on many cards too", () => {
       expect(child).toBe(plain);
       expect(child).toContain("3 dragon-type Pokemon here");
     }
+  });
+});
+
+describe("a table that lists no cards", () => {
+  it("steps away, reads that it is away and comes back, and a visitor sees both", async () => {
+    const petra = makeUser("Harborlight");
+    registerForShow(petra.id, show.id, "B03");
+    const mine = async () => { asks.who = petra; return text(await live(CasePage, {})); }, seen = async () => { asks.who = casey; return text(await vendorPage(petra)); };
+    expect(await mine()).toContain("Stepping away");
+    expect(await mine()).toContain("No numbers today");
+    tapAway(petra.id, show.id, { op: "away", minutes: 30, tap: "a", ageMs: 0 });
+    expect(await mine()).toMatch(/You’re away\. Back about .*I’m back/);
+    expect(await seen()).toMatch(/Back (in )?about/);
+    tapAway(petra.id, show.id, { op: "back", tap: "b", ageMs: 0 });
+    expect(await mine()).not.toContain("You’re away");
+    expect(await seen()).not.toMatch(/Back (in )?about/);
+    setNumbers(petra.id, show.id, false);
+    expect(await mine()).toMatch(/No more numbers today.*Visitors can’t take a number today\./);
+    setNumbers(petra.id, show.id, true);
+    expect(await mine()).not.toContain("can’t take a number");
   });
 });

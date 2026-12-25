@@ -42,7 +42,7 @@ export interface QuickTableProps {
   spare?: ReactNode;
 }
 export function QuickTable({ who, slug, booth, invited, offMap, vendorId, partial, known, buying, boxes, wishes, spare }: QuickTableProps) {
-  const { state, add, change } = useQuickBox(who, slug, known);
+  const { state, add, change, back } = useQuickBox(who, slug, known);
   const [text, setText] = useTyped(`${who}:${slug}:card`), [cert, setCert] = useState<{ cert: string; grader: string } | null>(null), [scanning, setScanning] = useState(false);
   const [error, setError] = useState(""), [out, setOut] = useState<KeptLine | null>(null), [more, setMore] = useState(false);
   const box = useRef<HTMLInputElement>(null);
@@ -145,7 +145,15 @@ export function QuickTable({ who, slug, booth, invited, offMap, vendorId, partia
         {total === 0 && <span>Your cards are in an app or a spreadsheet? <Link href={`/cards/import?show=${slug}`} className={LINK}>Bring the file in</Link></span>}
       </p>}
 
-      {out && <p className="mb-3 flex flex-wrap items-center gap-x-3" role="status"><span className="min-w-0 wrap-anywhere">{out.text} is out.</span><button type="button" className={LINK} onClick={() => { const { text: t, grader, grade, condition, cert: c, kind } = out; add?.({ text: t, grader, grade, condition, cert: c, kind }); setOut(null); }}>Put it back</button></p>}
+      {out && !lines.some((l) => l.key === out.key) && (
+        <div className="mb-3 leading-snug" role="status" data-out>
+          <p className="wrap-anywhere"><b>{out.read?.name ?? out.text}</b> is out of this case. It stays in My cards and in your cases at other shows.</p>
+          <p className="flex flex-wrap items-center gap-x-5">
+            <button type="button" className={LINK} onClick={() => { back?.(out); setOut(null); }}>Put it back</button>
+            {state.out?.key === out.key && <Link href={`/cards/${state.out.card}#delete`} className={LINK}>Typed by mistake? Delete it</Link>}
+          </p>
+        </div>
+      )}
       {lines.length > 0 && (
         <section aria-label="Your cards" className="mb-6">
           {state.looked > 0 && <p className="mb-2 rounded-lg bg-sale-bg px-3 py-2 font-bold text-sale-fg" data-looked>{lookedForLine(state.looked, good)}</p>}
