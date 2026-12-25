@@ -1506,6 +1506,46 @@ CREATE TABLE IF NOT EXISTS grade_eyes (
   user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
   guesses TEXT NOT NULL                          -- src/lib/guess/kept.ts
 );
+
+-- "Take a number" (src/lib/data/line.ts). One row for a table where somebody has taken one today, or that wants none: a page about any other table reads nothing here.
+CREATE TABLE IF NOT EXISTS table_lines (
+  show_vendor_id INTEGER PRIMARY KEY REFERENCES show_vendors(id) ON DELETE CASCADE,
+  day      TEXT NOT NULL,
+  v        INTEGER NOT NULL DEFAULT 0,     -- goes up with every change
+  last     INTEGER NOT NULL DEFAULT 0,     -- the last number given today
+  waiting  INTEGER NOT NULL DEFAULT 0,
+  called   INTEGER NOT NULL DEFAULT 0,     -- called, and their place is still kept
+  calls    INTEGER NOT NULL DEFAULT 0,     -- today
+  gap      INTEGER NOT NULL DEFAULT 0,     -- seconds from one call to the next, roughly
+  since    TEXT NOT NULL DEFAULT '',       -- the last call, or when the first of them began to wait
+  free_at  TEXT NOT NULL DEFAULT '',       -- when somebody at the table last said that they are free
+  due_at   TEXT NOT NULL DEFAULT '',       -- the next moment something ends by itself, '' = nothing does
+  missed   TEXT NOT NULL DEFAULT '',       -- the number that was called last and did not come: '7:passed', '7:left'
+  off      TEXT NOT NULL DEFAULT '',       -- no numbers today: vendor (they said so), quiet (nobody was called for too long)
+  off_at   TEXT NOT NULL DEFAULT '',
+  last_tap TEXT NOT NULL DEFAULT '',
+  demo     TEXT NOT NULL DEFAULT '',       -- the demo's line: the people in it, JSON. Everybody else has ''
+  by_hand  INTEGER NOT NULL DEFAULT 0      -- demo: somebody at the table calls, so the clock does not
+);
+-- One number of one person. Nobody else ever learns whose it is. It goes two days after the show.
+CREATE TABLE IF NOT EXISTS line_places (
+  id             INTEGER PRIMARY KEY,
+  show_vendor_id INTEGER NOT NULL REFERENCES show_vendors(id) ON DELETE CASCADE,
+  user_id        INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  day            TEXT NOT NULL,
+  number         INTEGER NOT NULL,
+  pos            REAL NOT NULL,            -- the order: the number, or behind somebody else after coming back
+  state          TEXT NOT NULL,            -- waiting, called, served, passed (did not come), left, or ended by the table: off, quiet, closed, gone
+  taken_at       TEXT NOT NULL,
+  called_at      TEXT NOT NULL DEFAULT '',
+  keep_until     TEXT NOT NULL DEFAULT '',
+  coming         INTEGER NOT NULL DEFAULT 0,
+  again          INTEGER NOT NULL DEFAULT 0, -- they were passed over once and got back in
+  show_card_id   INTEGER,                  -- what they came for, if they said so
+  ended_at       TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS line_places_order ON line_places(show_vendor_id, state, pos);
+CREATE INDEX IF NOT EXISTS line_places_user ON line_places(user_id);
 `;
 
 /** The tables whose writes are marked. An answer made from another one is only kept in memory. */

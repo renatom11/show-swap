@@ -1,6 +1,6 @@
 // What goes when a show is over, because the screens say so: a group of friends, a list sent along with one, who helped at a table, a trade up plan, a list of cards to sell. Each of them
 // also tidies up when somebody starts another, but there may be no other for months.
-// And the one alert about the cards that got away, what the hall was missing (counted while its searches are there), old invitations, photos of cases, and how people guessed at covered slabs.
+// And the one alert about the cards that got away, what the hall was missing (counted while its searches are there), old invitations, photos of cases, how people guessed at covered slabs, and who waited where with a number.
 import type { Clock } from "@/lib/format";
 import { sweepAlong } from "./along";
 import { sweepBinders } from "./binders";
@@ -10,6 +10,7 @@ import { sweepGuesses } from "./guess";
 import { sweepHallGaps } from "./hall-gaps";
 import { sweepHelp } from "./helping";
 import { sweepInvites } from "./invites";
+import { sweepLines } from "./line";
 import { sweepHunts } from "./hunt-share";
 import { sweepSelling } from "./selling";
 import { sweepTradeUps } from "./trade-up";
@@ -26,4 +27,5 @@ export function sweepPastShows(at: Clock = new Date()): void {
   sweepInvites(at);
   sweepCasePhotos(at);
   sweepGuesses(at);
+  sweepLines(at);
 }

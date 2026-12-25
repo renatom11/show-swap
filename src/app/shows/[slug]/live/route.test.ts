@@ -103,3 +103,21 @@ it("takes a helper's tap for the table it was tapped at, moves both phones, and 
   auth.user = vendor;
   expect(await version("?of=table")).not.toBe(theirs);
 });
+it("gives a number to whoever takes one, tells only them, and shows the table numbers without names", async () => {
+  const booth = getRegistration(vendor.id, show)!.id, read = async (ask: string) => (await GET(new Request(`http://x/shows/${slug}/live${ask}`), params())).text();
+  auth.user = casey;
+  expect(JSON.parse(await read("?of=line"))).toEqual({ v: "", numbers: [] });
+  const took = await (await post({ who: casey.id, line: booth, say: "take" })).json() as { ok: boolean; v: string; numbers: { id: number; number: number }[] };
+  expect(took).toMatchObject({ ok: true, numbers: [{ number: 1, state: "waiting", before: 0 }] });
+  expect(JSON.parse(await read(`?of=line&v=${took.v}`))).toMatchObject({ same: true });
+  auth.user = dee;
+  expect(JSON.parse(await read("?of=line")).numbers).toEqual([]);
+  expect((await post({ who: dee.id, line: took.numbers[0].id, say: "leave" })).status).toBe(422);
+  expect((await post({ who: dee.id, free: 1, say: "free", tap: "x" })).status).toBe(422);
+  auth.user = vendor;
+  expect(await read("?of=table")).toMatch(/"waiting":1,"next":1/);
+  expect(await read("?of=table")).not.toMatch(/Casey/);
+  expect((await post({ who: vendor.id, free: 1, say: "free", tap: "x", ageMs: 0 })).status).toBe(200);
+  auth.user = casey;
+  expect(JSON.parse(await read("?of=line")).numbers[0].state).toBe("called");
+});

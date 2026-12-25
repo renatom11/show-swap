@@ -5,16 +5,19 @@
 //   ?of=table          a vendor: did somebody come to the table, leave, agree on something, or was sent by another vendor
 //   ?of=night[&room]   a trade night: also the time left. Every phone in it, and the big screen
 //   ?of=table&at=12    a visitor at that table: has the list on the screen changed
+//   ?of=line           the numbers somebody took at busy tables, for their own phone only; &v= what it knows already
+//   ?of=table and ?of=help also say who waits in line there, in numbers: that changes often, and the page around it does not
 //   ?of=help           somebody who helps at a table; &give=12: the code that hands over a card they marked sold; &offer=: a card somebody wants to sell
-// What a friend taps at a table for somebody at home comes here too, what a helper taps at theirs, a number found in a box, a dot in the photo of a case and the plan of what goes in it, and not to a server action, because
+// What a friend taps at a table for somebody at home comes here too, what a helper taps at theirs, a number found in a box, a dot in the photo of a case and the plan of what goes in it, everything about a number in line, and not to a server action, because
 // the phone sends a tap without signal again (src/components/outbox.ts).
 import { toId } from "@/app/cards/_lib/options";
 import { SIGNED_OUT, failure } from "@/app/cards/_lib/server";
 import type { AlongSays } from "@/lib/along/words";
 import { getCurrentUser } from "@/lib/auth";
-import { answerSpot, alongNews, binderNews, getShowBySlug, helpAct, helpNews, helpOffer, helpingNews, myTable, nightPulse, saveGlass, sentToMe, setCaseDot, setCaseDots, spotsWaiting, tableNews, tableVersion, tablesAt, tellAlong, tickSlot } from "@/lib/data";
+import { answerLine, answerSpot, alongNews, binderNews, callNumber, getShowBySlug, myLine, myTableLine, numberCame, sayLineCard, setNumbers, takeNumber, helpAct, helpNews, helpOffer, helpingNow, myTable, nightPulse, saveGlass, sentToMe, setCaseDot, setCaseDots, spotsWaiting, tableNews, tableVersion, tablesAt, tellAlong, tickSlot } from "@/lib/data";
 import type { Say } from "@/lib/casephoto/spot";
 import type { HelpAct } from "@/lib/helping/words";
+import type { Told } from "@/lib/line/words";
 import { readJson } from "@/lib/body";
 import { readAsk } from "@/lib/offered/ask";
 import { sameOrigin, siteOrigin } from "@/lib/origin";
@@ -27,6 +30,9 @@ const MAX_TAP = 12_000;
 const count = (v: unknown) => (Number.isSafeInteger(v) && (v as number) > 0 ? (v as number) : 0);
 /** A short word of the phone's own. */
 const word = (v: unknown) => (typeof v === "string" ? v.slice(0, 60) : undefined);
+
+/** "/shows/<slug>/live" */
+const showOf = (request: Request) => getShowBySlug(decodeURIComponent(new URL(request.url).pathname.split("/")[2] ?? ""));
 
 export async function GET(request: Request, { params }: Props): Promise<Response> {
   const user = await getCurrentUser(), ask = new URL(request.url).searchParams, of = ask.get("of"), at = ask.get("at");
@@ -42,7 +48,9 @@ export async function GET(request: Request, { params }: Props): Promise<Response
     try { return answer(helpOffer(user.id, show.id, readAsk(ask))); } catch (e) { return answer({ error: failure(e).message }, 422); }
   }
   if (of === "night") return answer((show && nightPulse(show.id, user.id, ask.has("room"))) || { v: "", left: 0, round: 0 });
-  return answer({ v: !show ? "" : of === "along" ? alongNews(user.id, show.id) : of === "help" ? helpingNews(user.id, show.id) : of === "table" ? tableNews(tablesAt(user.id, show.id), sentToMe(user.id, show)) + helpNews(user.id, show.id) + spotsWaiting(user.id, show.id).v : "" });
+  if (of === "line") return answer(show ? myLine(user.id, show, ask.get("v") ?? "") : { v: "", numbers: [] });
+  if (of === "help" && show) return answer(helpingNow(user.id, show.id));
+  return answer({ line: show && of === "table" ? myTableLine(user.id, show) : null, v: !show ? "" : of === "along" ? alongNews(user.id, show.id) : of === "table" ? tableNews(tablesAt(user.id, show.id), sentToMe(user.id, show)) + helpNews(user.id, show.id) + spotsWaiting(user.id, show.id).v : "" });
 }
 export async function POST(request: Request): Promise<Response> {
   if (!sameOrigin(request.headers)) return answer({ error: "That came from another site" }, 403);
@@ -59,6 +67,21 @@ export async function POST(request: Request): Promise<Response> {
     // Private to the vendor whose case it is: saveGlass looks for their own table at this show.
     else if (b.glass) saveGlass(user.id, count(b.glass), { cases: b.cases, at: b.at, not: b.not, laid: b.laid === true, of: b.of, me: word(b.me), after: word(b.after) });
     else if (b.spot) answerSpot(user.id, count(b.spot), String(b.say) as Say);
+    // A visitor's number. The answer is what their phone shows next. `take` is a table, everything else a number of their own.
+    else if (b.line) {
+      const id = count(b.line), show = showOf(request);
+      if (b.say === "take") takeNumber(user.id, id);
+      else if (b.say === "card") sayLineCard(user.id, id, count(b.card));
+      else if (["coming", "leave", "done", "again"].includes(String(b.say))) answerLine(user.id, id, b.say as Told);
+      return answer({ ok: true, ...(show && myLine(user.id, show)) });
+    }
+    // The vendor's side of it. A helper's comes in as `help`, below.
+    else if (b.free) {
+      const show = showOf(request);
+      if (show && b.say === "came") numberCame(user.id, show.id, count(b.free));
+      else if (show && (b.say === "on" || b.say === "off")) setNumbers(user.id, show.id, b.say === "on");
+      else if (show) callNumber(user.id, show.id, { n: count(b.free), tap: word(b.tap) ?? "", ageMs: Number(b.ageMs) || 0 });
+    }
     else if (b.dig) tickSlot(user.id, count(b.dig), String(b.slot ?? "").slice(0, 20), b.on === true);
     else if (b.help) helpAct(user.id, { help: count(b.help), act: String(b.act) as HelpAct, ref: count(b.ref), say: String(b.say ?? "").slice(0, 20), sure: b.sure === true, tap: String(b.tap ?? "").slice(0, 60), ageMs: Number(b.ageMs) || 0 });
     else tellAlong(user.id, { list: count(b.list), row: count(b.row), card: count(b.card), says: String(b.says) as AlongSays });

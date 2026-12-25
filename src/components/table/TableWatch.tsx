@@ -2,6 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
+import type { TableLine } from "@/lib/line/words";
+import { hearLine } from "@/components/line/heard";
 import { poll } from "@/lib/poll";
 
 /** While two people talk over the list. */
@@ -19,7 +21,9 @@ export function TableWatch({ href, version, everyMs = ASK_EVERY }: { href: strin
       const r = await fetch(href, { cache: "no-store" });
       // The address has gone with an older version of the site: the page itself is still there, and brings the new one.
       if (!stop && r.status === 404) router.refresh();
-      const { v } = (await r.json()) as { v: string };
+      const { v, line } = (await r.json()) as { v: string; line?: TableLine | null };
+      // Who waits in line changes often: that is drawn without the rest of the page.
+      if (!stop && r.ok && line !== undefined) hearLine(line);
       if (!stop && r.ok && v !== version) router.refresh();
       return r.ok;
     }, everyMs);

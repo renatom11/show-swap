@@ -9,13 +9,14 @@ import { HandoverDesk } from "@/app/my-shows/[slug]/handover/[showCardId]/Handov
 import { BoothTag } from "@/components/BoothTag";
 import { CardFace } from "@/components/CardFace";
 import Link from "@/components/Link";
+import { TableLine } from "@/components/line/TableLine";
 import { HelpTableHere } from "@/components/help/HelpTableHere";
 import { ROUTES } from "@/components/routes";
 import { QrCode } from "@/components/signs/QrCode";
 import { TableWatch } from "@/components/table/TableWatch";
 import { Button, EmptyState, Notice, SubmitButton } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
-import { HELP_CODE_OFF, NotAllowedError, NotFoundError, getRegistration, getShowBySlug, helpDesk, helpNews, helpingNews, isOwnHelpCode, myHelp, peekHelp, sentToMe, tableNews, tablesAt, type HelpQuestion, type MyHelp } from "@/lib/data";
+import { HELP_CODE_OFF, NotAllowedError, NotFoundError, getRegistration, getShowBySlug, helpDesk, helpNews, helpingNow, isOwnHelpCode, myHelp, peekHelp, sentToMe, tableNews, tablesAt, type HelpQuestion, type MyHelp } from "@/lib/data";
 import { cardTitle, showPhase } from "@/lib/format";
 import { ASKS, COMING, didWords, low, replyWords } from "@/lib/helping/words";
 import { siteOrigin } from "@/lib/origin";
@@ -34,7 +35,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 const LINK = "inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4";
 const FOLD = "flex min-h-11 w-fit cursor-pointer items-center font-bold underline underline-offset-4";
-const CAN = "They can find a card in your case, answer holds, mark a card sold, see how many people look for a card somebody wants to sell, and ask you a question.";
+const CAN = "They can find a card in your case, answer holds, call the next number, mark a card sold, see how many people look for a card somebody wants to sell, and ask you a question.";
 const NEVER = "They never see what you paid, your messages, your want list or the rest of your collection.";
 
 /** One page for both sides: the helper's, and with ?mine=1 the vendor's. A vendor may help at somebody else's table. */
@@ -98,7 +99,7 @@ export default async function HelpPage({ params, searchParams }: Props) {
     ));
   }
   if (desk) {
-    const { cards, ...rest } = desk;
+    const { cards, ...rest } = desk, now = helpingNow(user.id, show.id);
     return (
       <div className="page-narrow">
         <div className="mb-4 flex flex-wrap items-start gap-3">
@@ -109,8 +110,9 @@ export default async function HelpPage({ params, searchParams }: Props) {
           </div>
         </div>
         {offer && offer.vendor !== desk.vendor && <Notice className="mb-4">You are helping at this table. To help {offer.vendor}, stop here first.</Notice>}
+        <TableLine who={user.id} base={base} help={desk.id} first={now.line} />
         <HelpTableHere who={user.id} base={base} desk={rest} cards={packRows(cards)} />
-        <TableWatch href={`${base}/live?of=help`} version={helpingNews(user.id, show.id)} everyMs={desk.asked.some((a) => !a.reply) ? 4_000 : 10_000} />
+        <TableWatch href={`${base}/live?of=help`} version={now.v} everyMs={desk.asked.some((a) => !a.reply) ? 4_000 : 10_000} />
         <details className="mt-2">
           <summary className={FOLD}>Stop helping</summary>
           <p className="mb-2">It ends by itself when the show is over. What you marked stays marked.</p>

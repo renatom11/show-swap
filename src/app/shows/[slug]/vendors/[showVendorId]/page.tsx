@@ -20,14 +20,15 @@ import { tasteFor } from "@/app/_lib/taste";
 import { Button, EmptyState } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
 import { VALUE_SORTS, awayFor, calledIds, caseLots, lotTags, type LotTag, canWarmUp, tasteAtBooth, getOverlap, getShowMap, getVendorCase, caseValues, sortByValue, type MarketValues, type ValueSort } from "@/lib/data";
-import { formatDateRange, showPhase } from "@/lib/format";
+import { cardTitle, formatDateRange, showPhase } from "@/lib/format";
 import { cardGradeLine, cardSetLine } from "@/components/format";
 import { casePhotos, mySpots, slabsToGuess } from "@/lib/data";
 import { cardsShown } from "@/lib/tables/hall";
 import type { CardLocation, CaseEntry } from "@/lib/types";
 import { one } from "../../../../_lib/form";
 import { sweepBreaksLater } from "../../../../_lib/away";
-import { buyingOf, digTableAt } from "@/lib/data";
+import { LineHere } from "@/components/line/LineHere";
+import { buyingOf, digTableAt, lineAt } from "@/lib/data";
 import { saysWords, sortWords } from "@/lib/dig/boxes";
 import { WHEN_WORDS, buyingWords, isBuying } from "@/lib/sell/kinds";
 import { BlockPerson, Report } from "@/components/Report";
@@ -162,6 +163,8 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
   const invited = open.filter((e) => called.has(e.show_card_id)).slice(0, 3);
   const photos = casePhotos(show, vendor, readAt), dotted = new Set(photos.flatMap((p) => p.dots.map((d) => d.show_card_id)));
   const inPhoto = Object.fromEntries(found.entries.filter((e) => dotted.has(e.show_card_id)).map((e): [number, PhotoCard] => [e.show_card_id, { name: e.name, set: cardSetLine(e), grade: cardGradeLine(e), status: e.status, value: values[e.id] }]));
+  const line = lineAt(user?.id ?? null, show, vendor, readAt, away !== null), inSight = line.used || line.mine !== null;
+  const lineHere = (line.can || inSight) && <LineHere who={user?.id ?? null} slug={show.slug} table={vendor.id} vendor={vendor.name} here={line} cards={(overlap?.here ?? []).flatMap((c) => (c.show_card_id ? { id: c.show_card_id, title: cardTitle(c) } : [])).slice(0, 4)} signIn={`${ROUTES.signIn}?next=${encodeURIComponent(here)}`} />;
   const guess = away ? 0 : slabsToGuess(show, vendor, readAt);
   const messageHref = `/inbox/new?vendor=${vendor.user_id}&show=${show.id}`;
 
@@ -205,6 +208,7 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
           )}
         </div>
       </header>
+      {inSight && lineHere}
       {guess > 0 && (
         <p className="-mt-2 mb-5 leading-snug" data-guess-here>
           {guess === 1 ? "One slab on the table has a note over its label." : `${guess} slabs on the table have a note over the label.`}{" "}
@@ -224,13 +228,14 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
         <p className="mb-4 leading-relaxed wrap-anywhere"><CallTag className="mr-1.5 text-sm!" /> {invited.map((e, i) => <span key={e.show_card_id}>{i > 0 && ", "}<Link href={`${base}/cards/${e.show_card_id}`} className="font-bold underline decoration-2 underline-offset-4">{e.name}</Link></span>)}</p>
       )}
       {/* The cards come first. What else there is stands under one line, open where there are no cards. */}
-      {(buying || digs || onMap) && (
+      {(buying || digs || onMap || (lineHere && !inSight)) && (
         <details open={entries.length === 0 || undefined} className="group mb-6 max-w-3xl" data-table-more>
           <summary className="flex min-h-12 list-none items-center justify-between gap-3 rounded-xl border border-line-strong bg-surface px-4 py-2 leading-snug font-bold [&::-webkit-details-marker]:hidden">
-            <span className="min-w-0">{sentence([buying && (buying.full ? "not buying today" : "what they buy"), digs && "boxes to dig through", onMap && "where the booth is"])}</span>
+            <span className="min-w-0">{sentence([buying && (buying.full ? "not buying today" : "what they buy"), digs && "boxes to dig through", onMap && "where the booth is", lineHere && !inSight && "a number if they are busy"])}</span>
             <span aria-hidden="true" className="text-xl leading-none group-open:rotate-180">⌄</span>
           </summary>
           <div className="space-y-4 pt-4">
+            {!inSight && lineHere}
             {buying && (
               <section aria-label="What they buy" className="mb-6 max-w-3xl rounded-xl border border-line bg-surface px-4 py-3" data-buying>
                 <p className="leading-snug wrap-anywhere"><b>{buying.full ? "Not buying today." : "Buying:"}</b>{!buying.full && ` ${buyingWords(buying.says)}.${buying.says.when === "any" ? "" : ` ${WHEN_WORDS[buying.says.when]}.`}`}</p>

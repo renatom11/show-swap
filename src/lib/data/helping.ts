@@ -16,6 +16,7 @@ import { placeWords } from "@/lib/boxes/plan";
 import { getDb, keptWork } from "@/lib/db";
 import { cardTitle, showPhase, showToday, type Clock } from "@/lib/format";
 import { ASKS, ASK_FOR_MS, EMPTY_FOR, helperMay, isAsk, type HelpAct, type HelpAsk, type HelpDid, type HelpReply, type HelpTap } from "@/lib/helping/words";
+import type { TableLine } from "@/lib/line/words";
 import type { CaseEntry, Show, ShowCardStatus } from "@/lib/types";
 import { calledBy } from "./along";
 import { myAway, tapAway } from "./away";
@@ -25,6 +26,7 @@ import { holdsIn } from "./case-desk";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { isHandedOver } from "./handed";
 import { handoverDesk, offerCards, type HandoverDesk } from "./handover";
+import { callNumber, numberCame, tableLine } from "./line";
 import { lotTag, lotTags } from "./lot-guard";
 import { caseValues } from "./market";
 import { notify } from "./notifications";
@@ -119,6 +121,7 @@ export function helpAct(helperId: number, tap: HelpTap & { /** How long ago it w
       case "floor": case "behind": return move(t, tap.act, tap.ref, tapped);
       case "away": case "here": return table(t, tap, age, tapped, at);
       case "ask": return ask(t, tap, age, tapped, at);
+      case "line": return tap.say === "came" ? numberCame(t.owner, t.show.id, tap.ref, at) : callNumber(t.owner, t.show.id, { n: tap.ref, tap: `h:${tap.tap.slice(0, 40)}`, ageMs: age }, at, true);
       // Pages, not taps.
       case "look": case "offer": case "give": throw new ValidationError("Choose what happened");
       default: { const never: never = tap.act; throw new NotAllowedError(`Only the vendor can do that ${never}`); }
@@ -330,16 +333,19 @@ export function helpDesk(helperId: number, showId: number, at: Clock = new Date(
   };
 }
 /** Moves with everything on a helper's screen that somebody else can change. */
-export function helpingNews(helperId: number, showId: number, at: Clock = new Date()): string {
+export const helpingNews = (helperId: number, showId: number, at: Clock = new Date()): string => helpingNow(helperId, showId, at).v;
+/** The same with the line in front of the table: null while nobody waits, and for somebody who does not help. */
+export function helpingNow(helperId: number, showId: number, at: Clock = new Date()): { v: string; line: TableLine | null } {
   const t = lookAt(helperId, showId, at);
-  if (!t) return "";
+  if (!t) return { v: "", line: null };
   const n = t.reg.id;
   const seen = keptWork(`helped ${n}`, [`case ${n}`, `asks ${n}`, `print ${n}`, "show_vendors", "shows", "users~"], () => {
     let h = 7;
     for (const s of [...getCase(n).map((e) => `${e.show_card_id}${e.status}${e.location}`), ...holdsIn(n).map((r) => `${r.id}${r.status}${r.updated_at}`)]) for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
     return h;
   });
-  return `${t.help.id}.${seen}.${latest(n).slice(0, 20).map((r) => `${r.id}${r.reply}`).join(".")}.${one<{ v: string }>("SELECT id || COALESCE(ended_at, '') || back_at AS v FROM booth_breaks WHERE show_vendor_id = ? ORDER BY id DESC LIMIT 1", n)?.v ?? ""}`;
+  const v = `${t.help.id}.${seen}.${latest(n).slice(0, 20).map((r) => `${r.id}${r.reply}`).join(".")}.${one<{ v: string }>("SELECT id || COALESCE(ended_at, '') || back_at AS v FROM booth_breaks WHERE show_vendor_id = ? ORDER BY id DESC LIMIT 1", n)?.v ?? ""}`;
+  return { v, line: tableLine(n, t.show, at) };
 }
 /** The tables where somebody stands behind the cards today: what a visitor writes down about a table is not for its helper. */
 export const helpsAt = (helperId: number, show: Show, at: Clock = new Date()): number[] =>

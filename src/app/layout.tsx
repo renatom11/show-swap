@@ -5,6 +5,7 @@ import Link from "@/components/Link";
 import { Suspense } from "react";
 import { PocketGuard } from "@/components/pocket/PocketGuard";
 import { GoingBar } from "@/components/GoingBar";
+import { LineStrip } from "@/components/line/LineStrip";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
 import { StoryStrip } from "@/components/story/StoryStrip";
@@ -61,6 +62,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         {!shell && <PocketGuard who={user?.id ?? null} on={offlineEnabled()} />}
         {!shell && <SiteHeader user={user ? { name: user.name } : null} unread={unread} requests={requests} alerts={alerts} signOutAction={signOutAction} />}
         {!shell && <Suspense><GoingBar /></Suspense>}
+        {user && <LineStrip who={user.id} />}
         {user && pauseOf(user.id) && (
           <p className="border-b border-line bg-reserved-bg px-4 py-2 text-center text-sm text-reserved-fg">
             <strong>Your account is paused.</strong> <Link href="/account" className="font-bold underline underline-offset-4">What that means</Link>

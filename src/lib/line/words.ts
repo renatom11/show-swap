@@ -1,0 +1,106 @@
+// "Take a number": the rules in numbers and what is said. Pure, for the pages, the phone and the server (src/lib/data/line.ts).
+
+/** Numbers one person can have at the same time, at different tables. More would be holding places all over the hall. */
+export const MAX_OPEN = 2;
+/** At one table in a day, and in the whole hall. */
+export const MAX_AT_TABLE = 3, MAX_A_DAY = 10;
+/** Whoever let this many calls go by without a word gets one number at a time. */
+export const MANY_MISSED = 3;
+/** Longer than this nobody would wait, and nobody can be called in time. */
+export const MAX_WAITING = 20;
+/** No new numbers this close to closing. */
+export const LAST_MINUTES = 15;
+/** How long a called number keeps its place: these, and the way there when ShowSwap knows where they are. */
+export const KEEP_MIN = 5, KEEP_MAX = 10, KEEP_BASE = 4;
+/** "I’m on my way" gives at least this much from now, once. */
+export const COMING_MIN = 3;
+/** A place that was passed over can be had back for this long. */
+export const BACK_MIN = 30;
+/** Nobody was called for this long: the people waiting hear it, and later the line ends. Sooner where nobody at the table has called anyone yet. */
+export const quietAfter = (calls: number) => (calls ? { tell: 20, end: 45 } : { tell: 10, end: 30 });
+/** A tap on "I’m free" that waited longer than this for a signal calls nobody: the vendor is talking to somebody else by now. */
+export const LATE_FREE_MIN = 3;
+/** Somebody called says no this soon after "I’m free": then the next one is called for the same tap. */
+export const STILL_FREE_MIN = 4;
+/** What others see of a line begins with this many, so that it is never about one person. */
+export const FEWEST_SAID = 3;
+/** The table has called somebody this lately: then it uses numbers, and the button stands in sight. */
+export const IN_USE_MIN = 30;
+/** Undo for "No numbers today". */
+export const UNDO_MIN = 5;
+
+export type Told = "coming" | "leave" | "done" | "again";
+
+/** One number, for the phone of whoever has it. */
+export interface MyNumber {
+  id: number;
+  table: number;
+  number: number;
+  state: "waiting" | "called" | "passed" | /** The table ended it. */ "over";
+  before: number;
+  vendor: string;
+  booth: string;
+  href: string;
+  /** Called: the place is kept until then, as the show’s clock has it and in ms. */
+  until: string;
+  until_ms: number;
+  coming: boolean;
+  /** Passed over, and there is one way back. */
+  back: boolean;
+  /** Minutes, roughly. 0: nothing honest to say. */
+  about: number;
+  /** Minutes since anybody was called, once that is worth knowing. */
+  quiet: number;
+  /** Nobody at this table has called anybody today. */
+  untried: boolean;
+  /** The table is empty until about then. */
+  away: string;
+  card: number;
+  /** From where they said they are. */
+  way: string[];
+  map: string;
+  /** Ended by the table: why. */
+  why: string;
+}
+export interface MyLine { v: string; /** The same as the phone knows already. */ same?: true; numbers: MyNumber[] }
+
+/** What a page about a table says to a visitor. */
+export interface LineHere {
+  can: boolean;
+  /** The table calls numbers: the button is in sight. */
+  used: boolean;
+  /** "4 waiting", or "". */
+  word: string;
+  mine: MyNumber | null;
+}
+
+/** For the people behind the table: numbers, and nothing about whose they are. */
+export interface TableLine {
+  waiting: number;
+  /** Next to be called. 0: nobody waits. */
+  next: number;
+  /** What the next one came for, when they said so. */
+  card: string;
+  called: { n: number; until: string; coming: boolean; card: string }[];
+  missed: { n: number; left: boolean } | null;
+  /** Minutes nobody was called, once the people waiting have heard it. */
+  quiet: number;
+  off: "" | "vendor" | "quiet";
+  /** They said no a moment ago, and can take it back as if nothing had been. */
+  undo: boolean;
+}
+
+const COUNT = ["nobody", "one person", "two people", "three people", "four people", "five people", "six people", "seven people", "eight people", "nine people"];
+export const beforeWords = (n: number) => (n === 0 ? "You are next" : `${COUNT[n] ?? `${n} people`} before you`.replace(/^./, (c) => c.toUpperCase()));
+export const waitWords = (n: MyNumber) => (n.about ? `About ${n.about} minutes at the pace so far` : "");
+const SAID = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
+/** To say out loud. */
+export const outLoud = (n: number) => `“Number ${SAID[n] ?? n}?”`;
+export const peopleWait = (n: number) => (n === 1 ? "1 person is waiting" : `${n} people are waiting`);
+export const atBooth = (n: Pick<MyNumber, "booth" | "vendor">) => (n.booth ? `booth ${n.booth}` : `${n.vendor}’s table`);
+/** Rounded up to five, for a wait. */
+export const aboutWait = (seconds: number) => Math.ceil(seconds / 300) * 5;
+/** Minutes a called place is kept, by the steps to walk. Null: nobody knows where they are. */
+export const keepMinutes = (steps: number | null) => (steps === null ? KEEP_MIN : Math.min(KEEP_MAX, Math.max(KEEP_MIN, KEEP_BASE + Math.ceil(steps / STEPS_A_MINUTE))));
+const STEPS_A_MINUTE = 80;
+export const NO_HOLD = "A number keeps your place, not a card.";

@@ -23,6 +23,7 @@ import { FoundForYou, LookForFriend } from "@/components/hunt/HuntCards";
 import { formatDateRange, plural } from "@/components/format";
 import { ROUTES } from "@/components/routes";
 import { Say, SayLink } from "@/components/say/Say";
+import { LineHere } from "@/components/line/LineHere";
 import { ToldAtStop, ToldJustLeft, ToldLink } from "@/components/told/Told";
 import { WarmUpInvite } from "@/components/taste/WarmUpInvite";
 import { tasteFor } from "@/app/_lib/taste";
@@ -30,8 +31,8 @@ import { Button, EmptyState, Notice, Panel, SubmitButton } from "@/components/ui
 import { andList, forFriendsLine, saidOf } from "@/lib/along/words";
 import { getCurrentUser } from "@/lib/auth";
 import { NOT_KNOWN, askFor, digWords, missWords } from "@/lib/dig/boxes";
-import { alongNews, canWarmUp, copyCount, crowdOn, forThem, eyesForWalk, getCaseEntry, getShow, getShowBySlug, getWalk, guessAtStop, helpsAt, huntOnWalk, inCasePhoto, lotTag, type HuntOnWalk, type Walk, type WalkEyes, type WalkItem, type WalkStop } from "@/lib/data";
-import { showPhase } from "@/lib/format";
+import { alongNews, canWarmUp, copyCount, crowdOn, forThem, eyesForWalk, getCaseEntry, getShow, getShowBySlug, getWalk, guessAtStop, helpsAt, huntOnWalk, inCasePhoto, lineAtStop, lotTag, type HuntOnWalk, type Walk, type WalkEyes, type WalkItem, type WalkStop } from "@/lib/data";
+import { cardTitle, showPhase } from "@/lib/format";
 import { newSince, whyBack } from "@/lib/fresh/words";
 import { newHere, sayCard } from "@/lib/say/card";
 import { askedOf } from "@/lib/told/from";
@@ -323,6 +324,7 @@ function CurrentStop({ who, told, say, stop, show, live, canSkip, eyes, away }: 
           </div>
         )}
         {told && <ToldAtStop {...toldOf(who, show)} cards={stop.items.filter((i) => i.key.startsWith("card:")).flatMap((i) => i.cards.filter(askable).map((c) => askedOf(c, stop)))} />}
+        {live && <LineAtStop who={who} stop={stop} show={show} />}
         {say && <p><SayLink /><SayAtStop stop={stop} slug={show.slug} /></p>}
       </div>
       {eyes && !eyesFirst && <EyesOnStop eyes={eyes} className="border-t border-line bg-sunken px-4 py-3 md:px-5" />}
@@ -354,6 +356,14 @@ function Item({ item, timed, showId, live, who, base }: { item: WalkItem; timed:
       {item.carried && live && <ForAlong who={who} base={base} card={item.cards[0].show_card_id} carried={item.carried} />}
     </li>
   );
+}
+
+/** "Take a number", for a table with three people in front of it. */
+function LineAtStop({ who, stop, show }: { who: number; stop: WalkStop; show: Show }) {
+  const line = lineAtStop(who, show, stop.show_vendor_id, stop.away !== null);
+  if (!line || (!line.can && !line.mine)) return null;
+  const cards = stop.items.filter((i) => i.key.startsWith("card:")).flatMap((i) => i.cards.filter(askable)).slice(0, 4).map((c) => ({ id: c.show_card_id, title: cardTitle(c) }));
+  return <LineHere walk who={who} slug={show.slug} table={stop.show_vendor_id} vendor={stop.vendor_name} here={line} cards={cards} signIn="" />;
 }
 
 /** For the first card they came for; a second one is named where they could ask for both. */

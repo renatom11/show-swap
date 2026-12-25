@@ -12,6 +12,7 @@ import { deskOwners } from "./desk";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { getEyes, reportEyes } from "./eyes";
 import { endEyes, type EyesRow } from "./eyes-settle";
+import { leavingLine, leavingLines } from "./line";
 import { endMissing, missingById, missingTarget, resumeMissing } from "./missing-settle";
 import { notify } from "./notifications";
 import { getShow } from "./shows";
@@ -234,6 +235,7 @@ export function takeDown(kind: ReportKind, id: number, about: number, shown: Sho
     if (!v) return false;
     keep({ bio: v.bio, boxes: boxesOf(about) });
     db.prepare("DELETE FROM dig_boxes WHERE user_id = ?").run(about);
+    leavingLine(id);
     db.prepare("UPDATE show_vendors SET removed_at = ? WHERE id = ?").run(now, id);
     db.prepare("UPDATE users SET bio = '' WHERE id = ?").run(about);
     endSpotsOf(id);
@@ -256,6 +258,7 @@ export function takeDown(kind: ReportKind, id: number, about: number, shown: Sho
     takeOut(p, "removed");
     db.prepare("UPDATE trade_night_people SET name = 'Guest' WHERE id = ?").run(id);
   } else {
+    leavingLines(id);
     if (!db.prepare("UPDATE shows SET removed_at = ? WHERE id = ?").run(now, id).changes) return false;
     keep({});
     // Every case at it as well. Marked, so that putting the show back leaves one down that was taken down by itself.

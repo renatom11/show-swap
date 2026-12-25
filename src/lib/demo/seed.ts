@@ -18,6 +18,7 @@
 import { getDb } from "@/lib/db";
 import type { ImportedCard } from "@/lib/importers/types";
 import { addRows, type FloorMap } from "@/lib/floormap";
+import { demoLineAt } from "@/lib/data/line";
 import { getQuotes } from "@/lib/pricing";
 import { norm } from "@/lib/pricing/cardtext";
 import type { Card, CardLocation, CardSource, Intent, Show, ShowCardStatus } from "@/lib/types";
@@ -941,6 +942,14 @@ function backInTen(d: Demo): void {
   });
 }
 
+/** Three people wait at Vintage Vault with a number. They are always there, and the clock calls them while a visitor waits behind them (src/lib/data/line.ts), so one person alone can try it. */
+function inLine(d: Demo): void {
+  d.step(() => {
+    const at = getRegistration(d.user("vintage"), d.live.id), people = ["tolkien", "zamboni", "holocron"].map((u) => d.user(u));
+    if (at) demoLineAt(at.id, people);
+  });
+}
+
 const shift = "strftime('%Y-%m-%dT%H:%M:%fZ', ";
 /** One report waiting on the owner's desk (/desk): a message between two demo accounts. Only an owner ever sees it there. */
 function reported(d: Demo): void {
@@ -1120,6 +1129,7 @@ const PIECES: Piece[] = [
   { key: "case-photo", add: casePhoto },
   { key: "guess", add: guessing },
   { key: "comes-in", add: comesInThisHour },
+  { key: "in-line", add: inLine },
 ];
 
 const remember = (key: string) => getDb().prepare("INSERT OR IGNORE INTO demo_pieces (key, at) VALUES (?, ?)").run(key, new Date().toISOString());

@@ -4,6 +4,7 @@ import { getCase } from "./case";
 import { leavingPhotos } from "./case-photo";
 import { NotAllowedError, NotFoundError } from "./errors";
 import { leavingCase, leavingTables } from "./leaving";
+import { leavingLine } from "./line";
 import { settleLoopsOf } from "./loop-settle";
 import { getShow } from "./shows";
 import { tx } from "./util";
@@ -59,6 +60,7 @@ export function leaveShow(userId: number, showId: number): void {
     const reg = getRegistration(userId, showId);
     if (reg) leavingCase((getDb().prepare("SELECT id FROM show_cards WHERE show_vendor_id = ?").all(reg.id) as { id: number }[]).map((r) => r.id), true);
     if (reg) leavingPhotos(reg.id);
+    if (reg) leavingLine(reg.id);
     // A case that was taken down keeps its row, empty: leaving and registering again must not put it back up.
     if (reg?.removed_at) getDb().prepare("DELETE FROM show_cards WHERE show_vendor_id = ?").run(reg.id);
     else if (reg) {
