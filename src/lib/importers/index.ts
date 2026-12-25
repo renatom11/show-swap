@@ -1,10 +1,10 @@
 import Papa from "papaparse";
 import type { CardSource } from "@/lib/types";
 import type { Answers, Importer, ImportResult, Question } from "./types";
-import { exactHeadings, isCostHeader, isPriceHeader, mapColumns } from "./columns";
+import { exactHeadings, isCostHeader, isPriceHeader, mapColumns, repeats } from "./columns";
 import { layoutOf } from "./layouts";
 import { parseGrade, parseMoney, tellsCost } from "./normalize";
-import { setRowNumber } from "./engine";
+import { setHeadingRows, setRowNumber } from "./engine";
 import { MAX_CELLS, MAX_COLUMNS, MAX_HEADING_CHARS, MAX_ROWS } from "./limits";
 import { alt } from "./alt";
 import { cardladder } from "./cardladder";
@@ -98,7 +98,7 @@ function guessHeadings(data: string[][], answer?: number): { at: number; headers
     if (share(c, (v) => v.length < 30 && graded(v)) > 0.6) put(c, "Grade");
     else if (share(c, (v) => /^#?[a-z]{0,5}\d{1,4}[a-z]?\/[a-z]{0,4}\d{1,4}$/i.test(v)) >= 0.5) put(c, "Card Number");
     else if (share(c, (v) => /^\d{7,10}$/.test(v)) > 0.6) put(c, "Cert Number");
-    else if (share(c, (v) => /^(19|20)\d\d(-\d\d)?$/.test(v)) > 0.6) put(c, "Year");
+    else if (share(c, (v) => /^(19|20)\d\d(-\d\d)?$|^['’]\d\d$/.test(v)) > 0.6) put(c, "Year");
     else if (share(c, (v) => /\p{L}{2}/u.test(v)) > 0.6) texts.push(c);
   }
   if (!texts.length) return null;
@@ -174,6 +174,7 @@ function readCsv(text: string, answer?: number): CsvRead {
     return reject("This file has too many rows and columns together, so nothing was imported. Remove the columns you don't need, or split it into smaller files.");
   }
   const rows: CsvTable["rows"] = [];
+  const again: number[] = [];
   let places = headers; // which heading each cell belongs to; another one after a second heading row
   data.slice(headerAt + 1).forEach((cells, i) => {
     if (isBlank(cells)) return;
@@ -182,6 +183,7 @@ function readCsv(text: string, answer?: number): CsvRead {
       for (const h of places) if (!headers.includes(h) && headers.length < MAX_COLUMNS) headers.push(h);
       return;
     }
+    if (repeats(cells, places)) return void again.push(headerAt + i + 2); // the same headings, one of which we do not know word for word
     const row = Object.fromEntries(headers.map((h) => [h, ""]));
     places.forEach((h, c) => { if (h in row) row[h] = (cells[c] ?? "").trim(); });
     const rowNumber = headerAt + i + 2;
@@ -192,6 +194,7 @@ function readCsv(text: string, answer?: number): CsvRead {
     rows.push(row);
   });
   if (rows.length > MAX_ROWS) return reject(tooManyRows);
+  setHeadingRows(rows, again);
   // The headings are taken from the first row, so it has to know those of a second sheet too.
   if (rows[0]) for (const h of headers) rows[0][h] ??= "";
   return { headers, rows, warnings, ...(question ? { question } : {}) };
@@ -224,10 +227,11 @@ export function withoutPrices(text: string): { text: string; own: string[]; /** 
     money = cells.flatMap((cell, c): [number, string, string][] => { const h = heading(cell); return (cell.trim() && !h) || isCostHeader(h) ? [[c, "", h]] : isPriceHeader(h) && !map.market?.includes(h) ? [[c, h, h]] : []; });
     noteAt = names.flatMap((h, c) => (map.notes?.includes(h) ? [c] : []));
   };
-  headings(data[at]);
+  let above = data[at];
+  headings(above);
   data.forEach((cells, i) => {
-    if (i <= at) return;
-    if (exactHeadings(cells) >= 2 && !cells.some(isData)) return headings(cells);
+    if (i <= at || repeats(cells, above)) return;
+    if (exactHeadings(cells) >= 2 && !cells.some(isData)) return headings(above = cells);
     for (const [c, h, name] of money) if (cells[c]?.trim()) {
       if (h && (!app || app === "eBay") && parseMoney(cells[c]) !== null) own.add(h);
       if (name) gone.add(name);

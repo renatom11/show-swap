@@ -23,6 +23,8 @@ export interface ImportedCard {
   dedupe_key: string;           // stable across re-exports of the same card
   /** For a slab with a cert: the key it would have without one. Under it stands what was saved before the cert was known. */
   bare_key?: string;
+  /** The key it had when its year ("YR", "'89") was not read yet (asBefore in src/lib/data/import-match.ts). */
+  old_key?: string;
   /** The shop's own number for it, and where it keeps it ("Case A"). Never public (src/lib/data/shop-marks.ts). */
   sku?: string;
   place?: string;

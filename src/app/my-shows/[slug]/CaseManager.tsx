@@ -564,7 +564,7 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
                       )}
                     </p>
                   )}
-                  {(card.sku || (card.table !== undefined && !isGone(card))) && (
+                  {(card.sku || ((card.table !== undefined || card.place) && !isGone(card))) && (
                     <p className="flex flex-wrap gap-x-3 px-3 pb-2 text-sm wrap-anywhere md:px-4">
                       {card.table !== undefined && !isGone(card) && (
                         <button type="button" className="min-h-11 text-left" data-table aria-expanded={placing === card.show_card_id} onClick={() => setPlacing(placing === card.show_card_id ? null : card.show_card_id)}>

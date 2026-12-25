@@ -9,7 +9,7 @@ import { Button, EmptyState, PageHeader, Notice, Panel, Select, SubmitButton } f
 import { requireUser } from "@/lib/auth";
 import { showPhase } from "@/lib/format";
 import type { Card } from "@/lib/types";
-import { casePlaces, countCase, countMyCards, getRegistration, getShowBySlug, lastCase, listLists, listMyCards, marketValues, meantAmongMine, myCardsByValue, wantedCounts } from "@/lib/data";
+import { casePlaces, countCase, countMyCards, getRegistration, getShowBySlug, lastCase, listLists, listMyCards, marketValues, meantAmongMine, myCardsByValue, shopMarksOf, wantedCounts, waysToPlaces } from "@/lib/data";
 import { ActionForm } from "../../../cards/_components/ActionForm";
 import { LOCATION_OPTIONS, toId, type RouteProps } from "../../../cards/_lib/options";
 import { applyListAction } from "../../actions";
@@ -64,10 +64,11 @@ export default async function AddToCasePage({ params, searchParams }: RouteProps
   };
   const narrowed = Boolean(q || listId || graded);
   const wanted = wantedCounts(user.id, show.id, mine.map((c) => c.id));
+  const marks = shopMarksOf(user.id, mine.map((c) => c.id)), ways = waysToPlaces(user.id);
   const cards = mine.map((c) => ({
     id: c.id, name: c.name, category: c.category, set_name: c.set_name, card_number: c.card_number, year: c.year,
     variant: c.variant, condition: c.condition, grader: c.grader, grade: c.grade,
-    image_url: c.image_url, intent: c.intent, value: values[c.id], wantedBy: wanted[c.id] ?? 0,
+    image_url: c.image_url, intent: c.intent, value: values[c.id], wantedBy: wanted[c.id] ?? 0, place: marks.get(c.id)?.place,
   }));
   const locations = LOCATION_OPTIONS.map((o) => ({ value: o.value, label: o.label }));
 
@@ -111,6 +112,7 @@ export default async function AddToCasePage({ params, searchParams }: RouteProps
 
           <h2 className="type-title mb-3 text-xl">{lists.length > 0 ? "Or pick cards from your collection" : "Pick cards from your collection"}</h2>
           <SearchForm action={`/my-shows/${show.slug}/add`} label="Search your collection" hideLabel placeholder="Name, set, number or grade" defaultValue={typed} hidden={{ ...(listId && { list: String(listId) }), ...(graded && { graded: "1" }), ...(byValue && { sort: "value" }) }} />
+          {ways.length > 0 && <p className="mt-2 text-sm text-muted">Type {ways.map((w) => `“${w}”`).join(" or ")} to see what lies there, then “Select all”.</p>}
           {(lists.length > 0 || long) && (
             <p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-2 text-sm">
               {long && <Chip href={link({ graded: graded ? "" : "1" })} on={graded}>Graded</Chip>}

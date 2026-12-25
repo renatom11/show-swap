@@ -54,10 +54,10 @@ export function tableIn(booth: string, said: string): string {
 }
 
 const either = (tables: readonly string[]) => `${tables.slice(0, -1).join(", ")} or ${tables[tables.length - 1]}`;
-/** For a vendor only, about a card of their own: which of a dozen lines of it this is, and where to reach for it. "SKU-10027 · Table E02 · Binder 2". Their file's own place ("Binder 2") is said when they have several tables. */
+/** For a vendor only, about a card of their own: which of a dozen lines of it this is, and where to reach for it. "SKU-10027 · Table E02 · Binder 2". */
 export function whichOfMine(booth: string, table: string, mark?: { sku?: string; place?: string }): string {
   const several = Boolean(table) || tablesOf(booth).length > 0;
-  return [mark?.sku, table ? `Table ${table}` : several && "Table not said", several && mark?.place].filter(Boolean).join(" · ");
+  return [mark?.sku, table ? `Table ${table}` : several && "Table not said", mark?.place].filter(Boolean).join(" · ");
 }
 /** Where a card is, as it is written beside it: "E02", or "E01, E02 or E03, ask there" as long as its shop has not said which. */
 export function cardTable(booth: string): string {

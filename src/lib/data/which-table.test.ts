@@ -1,5 +1,7 @@
 // A shop with three tables: which card is on which (src/lib/booths.ts, ./which-table.ts), and what only the shop knows of a card (./shop-marks.ts).
+import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it } from "vitest";
+import { whichOfMine } from "@/lib/booths";
 import { getDb } from "@/lib/db";
 import { EMPTY_MAP, addRows } from "@/lib/floormap";
 import { showToday } from "@/lib/format";
@@ -9,7 +11,7 @@ import { applyUpdate, unpack, type Parts, type PocketUpdate } from "@/lib/pocket
 import { skuFirst } from "@/lib/search/sku";
 import type { Show, User } from "@/lib/types";
 import {
-  addCardsToCase, addToWalk, createWant, getHunt, joinHunt, startHunt, applyListToCase, cardsBySku, cardsCsv, casePlaces, createList, createShow, finishStop, leaveShow, setStatus, soldCsv, forgetPocket, getCase, getRegistration, getWalk, hasSeveralTables, helpAct, helpDesk, listForRequester, requestReservation, joinHelp, listMyCards, moveToTable, noPlaceNoTable, noTableYet, myHelp, openHelp,
+  addCardsToCase, asBefore, askedAtTable, whoHasIt, countMyCards, listMyCardIds, waysToPlaces, addToWalk, createWant, getHunt, joinHunt, startHunt, applyListToCase, cardsBySku, cardsCsv, casePlaces, createList, createShow, finishStop, leaveShow, setStatus, soldCsv, forgetPocket, getCase, getRegistration, getWalk, helpAct, helpDesk, listForRequester, requestReservation, joinHelp, listMyCards, moveToTable, noPlaceNoTable, noTableYet, myHelp, openHelp,
   pocketUpdate, registerForShow, saveImport, sayPlaces, searchShow, searchShowBooths, shopMarksOf, updateRegistration,
 } from ".";
 import { freshDb, imported, makeUser } from "./testkit";
@@ -137,7 +139,7 @@ describe("whose word it is", () => {
   it("a vendor with one table is asked nothing and told nothing", () => {
     updateRegistration(sam.id, reg, { booth: "E01" });
     addCardsToCase(sam.id, show.id, bring().cardIds, "on_floor", false, "E02");
-    expect([casePlaces(sam.id, reg), hasSeveralTables(sam.id), getCase(reg).some((e) => e.at_table)]).toEqual([[], false, false]);
+    expect([casePlaces(sam.id, reg), getCase(reg).some((e) => e.at_table)]).toEqual([[], false]);
     expect(() => sayPlaces(sam.id, reg, [{ place: "Case A", table: "E01" }])).toThrow();
     expect(getDb().prepare("SELECT COUNT(*) AS n FROM case_places").get()).toEqual({ n: 0 });
   });
@@ -178,11 +180,52 @@ describe("the shop's own number", () => {
     expect(helpDesk(fan.id, show.id)!.done[0].title).toContain("table E02, Binder 1");
     expect(JSON.stringify([listForRequester(organizer.id), searchShow(show.id, { q: "bulbasaur" })])).not.toContain("Binder");
   });
-  it("one table: no place, and nothing found by it", () => {
+  it("one table: the place all the same, and nothing about tables", () => {
     updateRegistration(sam.id, reg, { booth: "E01" });
     openHelp(sam.id, show.id);
     joinHelp(fan.id, show.id, myHelp(sam.id, show.id)!.code!.code);
-    expect(helpDesk(fan.id, show.id)!.cards.some((c) => c.place !== undefined || c.table !== undefined)).toBe(false);
+    const cards = helpDesk(fan.id, show.id)!.cards;
+    expect([cards.some((c) => c.table !== undefined), cards.find((c) => c.name.startsWith("Giratina"))?.place]).toEqual([false, "Case A"]);
+    expect(skuFirst(cards, "Case A", []).found.map((c) => c.name)).toEqual(["Giratina V"]);
+    expect(JSON.stringify([searchShow(show.id, {}), searchShow(show.id, { q: "case a" })])).not.toMatch(/Case A|Binder/);
+  });
+});
+
+describe("bins", () => {
+  const SHEET = readFileSync(new URL("../importers/fixtures/own-sheet.csv", import.meta.url), "utf8");
+  const names = (filters: Parameters<typeof listMyCards>[1]) => listMyCards(sam.id, filters).map((c) => c.name).sort();
+  beforeEach(() => { updateRegistration(sam.id, reg, { booth: "F7" }); });
+  it("one or a few of them go into the case without a second file", () => {
+    bring(SHEET);
+    expect(names({ q: "bin 12" })).toEqual(["MOSSCAT", "Otis Brandt", "Tor Lindqvist RC"]);
+    const ids = listMyCardIds(sam.id, { q: "bins 10 to 13", notAtShow: show.id });
+    expect([ids.length, countMyCards(sam.id, { q: "bins 10 to 13" }), waysToPlaces(sam.id)]).toEqual([6, 6, ["Bin 16", "Bin 16 to 19"]]);
+    addCardsToCase(sam.id, show.id, ids);
+    expect([names({ q: "bins 10 to 13", notAtShow: show.id }), getCase(reg).length]).toEqual([[], 6]);
+    expect(whichOfMine("F7", "", shopMarksOf(sam.id, ids).get(ids[0]))).toMatch(/^Bin 1[0-3]/);
+    // What is not in the case is found at the table too, with its bin. A bin is no card that somebody asked for.
+    expect(whoHasIt(sam.id, show.id, "bin 7")).toMatchObject({ home: [{ name: "Lindqvist, Tor", place: "Bin 7" }], booths: [], own: true });
+    expect(whoHasIt(sam.id, show.id, "halvorsen").home).toMatchObject([{ place: "Bin 16" }]);
+    expect([askedAtTable(sam.id, show.id, "bin 7"), whoHasIt(sam.id, show.id, "bin 12").booths]).toEqual([false, []]);
+    expect([names({ q: "bin 77" }), waysToPlaces(fan.id), listMyCards(fan.id, { q: "bin 12" })]).toEqual([[], [], []]);
+    expect(JSON.stringify([searchShow(show.id, {}), searchShow(show.id, { q: "bin 12" })])).not.toMatch(/Bin \d/);
+  });
+  it("a card that was saved before its year was read is that card, with its year", () => {
+    // As it was: "YR" was no year, and a line between the cards was a card.
+    const { cards } = read(SHEET), old = saveImport(sam.id, "generic", cards.map((c) => ({ ...c, year: null, dedupe_key: c.old_key ?? c.dedupe_key })));
+    addCardsToCase(sam.id, show.id, old.cardIds);
+    const again = () => saveImport(sam.id, "generic", asBefore(sam.id, "generic", read(SHEET).cards));
+    for (let i = 0; i < 2; i++) expect(again()).toMatchObject({ created: 0, updated: cards.length, cardIds: old.cardIds });
+    expect(listMyCards(sam.id).map((c) => c.year).sort()).toEqual(cards.map((c) => c.year).sort());
+    expect(names({ q: "lindqvist 1989" })).toEqual(["Lindqvist, Tor", "Tor Lindqvist RC"]);
+  });
+  it("two years of one card stay two cards, whatever the order of the file", () => {
+    const file = (rows: string[]) => `Name,Set,#,YR\n${rows.join("\n")}\n`, a = "Mew,Topps,1,'89", b = "Mew,Topps,1,'90";
+    const [first] = saveImport(sam.id, "generic", read(file([a])).cards.map((c) => ({ ...c, year: null, dedupe_key: c.old_key! }))).cardIds;
+    const save = (rows: string[]) => saveImport(sam.id, "generic", asBefore(sam.id, "generic", read(file(rows)).cards));
+    expect(save([a, b]).created).toBe(1);
+    expect(save([b, a]).created).toBe(0);
+    expect(listMyCards(sam.id).map((c) => [c.id === first, c.year]).sort()).toEqual([[false, 1990], [true, 1989]]);
   });
 });
 

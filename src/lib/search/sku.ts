@@ -10,8 +10,42 @@ export function askedSku(q: string): string {
   return s.length <= 60 && s.length > 1 && /\d/.test(s) && !s.includes("/") && s.split(/\s+/).length <= 2 ? plain(s) : "";
 }
 export const isSku = (sku: string | undefined, asked: string): boolean => Boolean(sku && asked) && skuKeys(sku!).includes(asked);
-/** Those of a list with this SKU first, then what the words found. "E02", "Binder 1" and "E02, Binder 1" are what lies there, for a vendor with several tables. */
+// Where a shop keeps a card, as its file says it: "Bin 12", "Case A", "B2", "Binder 1, Bin 4" for copies in two places.
+const KIND = "bin|box|case|binder|shelf|drawer|tray|row|location|loc|place", CODE = "[a-z]{0,2}\\d{1,4}[a-z]?|[a-z]";
+const PLACE = new RegExp(`^(?:(${KIND})(?:[\\s#-]+|(?=\\d)))?(${CODE})$`, "i"), ASKS = new RegExp(`^(${KIND})(?:e?s)?(?:[\\s#-]+|(?=\\d))(.+)$`, "i");
+const anywhere = (kind: string | undefined) => !kind || /^(loc|location|place)$/i.test(kind);
+const code = (s: string) => s.toUpperCase().replace(/^([A-Z]*)0+(?=\d)/, "$1");
+/** "12" under the heading "bin" is "Bin 12", and so is "bin 12". Words stay as they are. */
+export function placeName(heading: string, cell: string): string {
+  const said = cell.replace(/\s+/g, " ").replace(/^(\d+)\.0+$/, "$1"), m = PLACE.exec(said);
+  if (!m || (!m[1] && !/^(\d+[a-z]?|[a-z])$/i.test(m[2]))) return said;
+  const kind = (m[1] ?? new RegExp(`\\b(${KIND})\\b`).exec(heading)?.[1] ?? "location").toLowerCase().replace(/^loc$/, "location");
+  return `${kind[0].toUpperCase()}${kind.slice(1)} ${m[2].toUpperCase()}`;
+}
+/** "bin 12", "bins 10 to 13", "what's in bin 4 and 7?": whether a place is one of those. Null when nobody asks for a place. */
+export function askedPlace(q: string): ((place: string | undefined) => boolean) | null {
+  const m = ASKS.exec(q.slice(0, 200).trim().replace(/[?!.]+$/, "").replace(/^what(?:['’]?s| is) in (?:my |the )?/i, ""));
+  if (!m) return null;
+  const parts = m[2].split(/\s*(?:[,&+]|\band\b)\s*/i).filter(Boolean), one = new RegExp(`^(?:${CODE})$`, "i");
+  const tests = parts.map((p) => {
+    const r = /^(\d{1,4})\s*(?:-|–|to|through)\s*(\d{1,4})$/i.exec(p);
+    return r ? (c: string) => /^\d+$/.test(c) && Number(c) >= Number(r[1]) && Number(c) <= Number(r[2]) : one.test(p) ? (c: string) => c === code(p) : null;
+  });
+  if (!tests.length || tests.includes(null)) return null;
+  return (place) => Boolean(place) && place!.split(", ").some((p) => {
+    const at = PLACE.exec(p);
+    return at !== null && (anywhere(at[1]) || anywhere(m[1]) || at[1].toLowerCase() === m[1].toLowerCase()) && tests.some((t) => t!(code(at[2])));
+  });
+}
+/** For a place such as "Bin 12", what somebody can type to see what is there: "Bin 12" and "Bin 12 to 15". */
+export function placeWays(places: readonly string[]): string[] {
+  const all = places.flatMap((p) => p.split(", ")).filter((p) => ASKS.test(p)), n = all.map((p) => /^(\D+ )(\d+)$/.exec(p)).find(Boolean);
+  return n ? [n[0], `${n[1]}${n[2]} to ${Number(n[2]) + 3}`] : all.slice(0, 1);
+}
+/** Those of a list with this SKU first, then what the words found. "E02", "Binder 1" and "E02, Binder 1" are what lies there. Who asks for "bin 12" gets that and nothing else. */
 export function skuFirst<T extends { sku?: string; table?: string; place?: string }>(items: readonly T[], q: string, found: readonly T[]): { hits: number; found: T[] } {
+  const there = askedPlace(q), lies = there ? items.filter((i) => there(i.place)) : [];
+  if (lies.length) return { hits: lies.length, found: lies };
   const asked = askedSku(q), said = plain(q.trim().replace(/^(?:table|booth)\s+/i, "")), at = (i: T) => said.length > 1 && [i.table, i.place, i.table && i.place && i.table + i.place].some((s) => s && plain(s) === said);
   const hits = asked || said ? items.filter((i) => isSku(i.sku, asked) || at(i)) : [];
   return hits.length ? { hits: hits.length, found: [...hits, ...found.filter((f) => !hits.includes(f))] } : { hits: 0, found: [...found] };

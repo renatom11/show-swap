@@ -6,7 +6,7 @@ import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { HANDED, HANDED_MESSAGE, MARKED_GONE, handedKeys, isHandedOver, isSoldCopy, stillTheirs, type LeftOut } from "./handed";
 import { matchImport, rowsByKey } from "./import-match";
 import { noteKeeper } from "./file-notes";
-import { cardsBySku, markKeeper } from "./shop-marks";
+import { cardsByPlace, cardsBySku, markKeeper } from "./shop-marks";
 import { followPlaces } from "./which-table";
 import { slabKey } from "@/lib/scan/missing";
 import { settleMissing } from "./missing-settle";
@@ -90,6 +90,9 @@ function whereFor(userId: number, f: CardFilters): { where: string; params: (str
   }
   if (f.notAtShow !== undefined || f.went) where.push(`${f.went ? "" : "NOT "}(c.quantity <= 1 AND ${MARKED_GONE("c")})`);
   if (f.graded) where.push("c.grader <> ''");
+  // "bin 12" is what lies there and no card besides: it can all go into the case at once.
+  const there = cardsByPlace(userId, f.q);
+  if (there.length) { where.push("c.id IN (SELECT value FROM json_each(?))"); params.push(JSON.stringify(there)); return { where: where.join(" AND "), params }; }
   const t = tokenClauses(f.q, "c"), sku = t.sql.length ? cardsBySku(userId, f.q) : [];
   if (sku.length) { where.push(`((${t.sql.join(" AND ")}) OR c.id IN (SELECT value FROM json_each(?)))`); params.push(...t.params, JSON.stringify(sku)); }
   else { where.push(...t.sql); params.push(...t.params); }
