@@ -3,7 +3,7 @@
 // So only plain SQL that both accept: no custom functions, no BEGIN, at most 100 bound values per statement.
 import { DEFAULT_TIMEZONE } from "@/lib/format";
 import { readAgain } from "./read-again";
-import { SCHEMA } from "./schema";
+import { SCHEMA } from "@/lib/db/schema";
 import { cardSearchText, type SearchableCard } from "./text";
 import { identify, SLOT_VERSION } from "@/lib/sets/identify";
 

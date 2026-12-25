@@ -22,5 +22,5 @@
   "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "show-swap" }],
   "durable_objects": { "bindings": [{ "name": "APP", "class_name": "ShowSwapApp" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ShowSwapApp"] }],
-  "alias": { "better-sqlite3": "./src/lib/db/no-native.ts" }
+  "alias": { "better-sqlite3": "./src/lib/db/no-native.ts", "@/lib/db/schema": "./.open-next/schema.ts" }
 }

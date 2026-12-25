@@ -7,7 +7,7 @@
 // stored in the database, and triggers there tell whether it still holds (keptValue).
 import { createHash } from "node:crypto";
 import type { Db, DbStatement } from "./setup";
-import { MARKED_TABLES, SCHEMA } from "./schema";
+import { MARKED_TABLES, SCHEMA } from "@/lib/db/schema";
 
 /** Values kept, all answers together: rows times columns. A few MB. */
 const MAX_VALUES = 400_000;
