@@ -143,16 +143,25 @@ function assertOwnName(userId: number, next: Omit<Named, "id">, mine: boolean, w
   if (asked.length) throw new SameNameError(asked.slice(0, 3));
 }
 
-/** Another organizer's show under the same name, for one line on both: the one with tables first. Shows are few, and their names are kept until one changes. */
-export function sameNamed(show: Named & Pick<Show, "organizer_id">): Named | null {
+/**
+ * Another organizer's show under the same name, for a line on the one that came after it, and only there: a copy must not cast doubt on the show it
+ * copies. Before others stands the organizer with the most tables of others at a show by this name, then the one who listed it first; their other
+ * shows by this name, also past ones, count for them. Shows are few, and their names are kept until one changes.
+ */
+export function sameNamed(show: Named & Pick<Show, "organizer_id">): Pick<Named, "starts_on" | "ends_on"> | null {
+  type Theirs = Twin & { organizer_id: number };
   const others = kept<Named & { organizer_id: number }>("SELECT id, name, starts_on, ends_on, city, region, organizer_id FROM shows WHERE removed_at = '' AND ends_on >= ? ORDER BY id", todayIso())
     .filter((s) => s.organizer_id !== show.organizer_id && oneShowName(s.name, show.name));
-  return others.length < 2 ? others[0] ?? null : (getDb().prepare(`${TWIN} AND s.id IN (SELECT value FROM json_each(?))`).all(JSON.stringify(others.map((s) => s.id))) as Twin[]).sort(byTables)[0];
+  if (!others.length) return null;
+  const all = (getDb().prepare(`${TWIN} AND (s.organizer_id = ? OR s.id IN (SELECT value FROM json_each(?)))`).all(show.organizer_id, JSON.stringify(others.map((s) => s.id))) as Theirs[]).sort(byTables);
+  const own = all.findIndex((s) => s.organizer_id === show.organizer_id && oneShowName(s.name, show.name));
+  const far = (s: Named) => Math.abs(Date.parse(s.starts_on) - Date.parse(show.starts_on));
+  return all.slice(0, Math.max(own, 0)).filter((s) => s.organizer_id !== show.organizer_id).sort((a, b) => far(a) - far(b))[0] ?? null;
 }
-/** What the line says. It accuses nobody. */
-export function listedApart(other: Pick<Named, "name" | "starts_on" | "ends_on" | "city">, show: Pick<Named, "starts_on" | "ends_on">): string {
+/** What the line says. It accuses nobody, and repeats nothing somebody else wrote: a title can be an insult. */
+export function listedApart(other: Pick<Named, "starts_on" | "ends_on">, show: Pick<Named, "starts_on" | "ends_on">): string {
   const same = other.starts_on === show.starts_on && other.ends_on === show.ends_on;
-  return `Listed by somebody else than the ${same ? "other " : ""}${other.name.replace(/^the /i, "")} of ${formatDateRange(other.starts_on, other.ends_on)}${same && other.city ? ` in ${other.city}` : ""}.`;
+  return `Another organizer has a show by this name, ${same ? "on the same days" : formatDateRange(other.starts_on, other.ends_on)}. This is not that one.`;
 }
 
 /** Any signed-in user can opt a show in; they become its organizer. Slug is generated from the name and made unique. `mine`: they were asked about other shows with this name, and it is none of them. */

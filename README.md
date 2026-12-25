@@ -1210,7 +1210,7 @@ cannot keep the owner out of it. Emails and addresses are stored only as keyed h
 Nobody approves a new show or vendor. What stands in the way of misuse instead:
 
 - Whoever lists a show named like somebody else's within a week of it (`sameShowName` in `src/lib/look-alike.ts`), or like one with tables on another date and with more words, is asked once: "Is it one of these?" "No, list mine" always
-  works. Two different cities ask nothing, nor does one's own next date. Renaming a show, or changing its dates or city, asks the same. Both shows then carry "Listed by somebody else than the …" (`sameNamed`), and the one with tables stands first.
+  works. Two different cities ask nothing, nor does one's own next date. Renaming a show, or changing its dates or city, asks the same. The one that came after then says "Another organizer has a show by this name … This is not that one" (`sameNamed`); the first one, by tables of others and then by age, says nothing, and no line repeats a title.
   Refused is only the name of another organizer's show that has tables with "cancelled", "moved" or the like (`saysOver`).
 - A table may not join under a name that stands at the show already, nor take it by renaming (`own-line.ts`, `sameVendorName`): it adds what tells the two apart, such as the town. Names
   that are only similar are allowed, both tables carry a line about the other, and one tap ("That table uses my name") tells the organizer.

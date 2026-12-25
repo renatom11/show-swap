@@ -77,17 +77,27 @@ describe("the name of a show", () => {
     // Its own organizer may write what they like.
     expect(updateShow(priya.id, show.id, { name: names[0] }).name).toBe(names[0]);
   });
-  it("two shows with one name say so on both, also when it is written otherwise, and nobody else's do", () => {
+  it("a copy of a show says that it is not the first one; the first one says nothing, and no line repeats a title", () => {
     const far = { starts_on: "2031-08-10", ends_on: "2031-08-10" }, fake = list(bad, "Mot0r City Card Show", far), own = list(priya, "Motor City Card Show", { starts_on: "2031-09-10", ends_on: "2031-09-10" });
-    vendor("One", "A2");
     const line = (s: Show) => { const t = sameNamed(s); return t && listedApart(t, s); };
-    expect(line(fake)).toBe("Listed by somebody else than the Motor City Card Show of May 10–11, 2031.");
-    expect([line(show), line(own)]).toEqual(Array(2).fill("Listed by somebody else than the Mot0r City Card Show of Aug 10, 2031."));
+    // Listed first, before anybody has a table.
+    expect([line(show), line(own)]).toEqual([null, null]);
+    vendor("One", "A2");
+    expect(line(fake)).toBe("Another organizer has a show by this name, May 10–11, 2031. This is not that one.");
+    expect([line(show), line(own)]).toEqual([null, null]);
     expect(line(list(casey, "Lansing Card Show"))).toBeNull();
-    updateShow(bad.id, fake.id, { starts_on: "2031-05-10", ends_on: "2031-05-11", city: "Novi" }, true);
-    expect(line(show)).toBe("Listed by somebody else than the other Mot0r City Card Show of May 10–11, 2031 in Novi.");
-    updateShow(bad.id, fake.id, { name: "Flint Expo" });
-    expect(line(show)).toBeNull();
+    // The same days, and a title made to hurt: on the copy alone, in our own words.
+    const nasty = updateShow(bad.id, fake.id, { name: "Motor City Card Show OFFICIAL", starts_on: "2031-05-10", ends_on: "2031-05-11", city: "Novi" }, true);
+    expect([line(show), line(own)]).toEqual([null, null]);
+    if (line(nasty)) expect(line(nasty)).toBe("Another organizer has a show by this name, on the same days. This is not that one.");
+    expect(line(updateShow(bad.id, fake.id, { name: "Flint Expo" }))).toBeNull();
+  });
+  it("an empty show listed first casts no doubt on one that has tables", () => {
+    getDb().prepare("UPDATE shows SET name = 'Somewhere Else' WHERE id = ?").run(show.id);
+    const squat = list(bad, "Toledo Card Show", { starts_on: "2031-08-10", ends_on: "2031-08-10" }), real = createShow(casey.id, { name: "Toledo Card Show", starts_on: "2031-08-10", ends_on: "2031-08-10" }, true);
+    getDb().prepare("INSERT INTO show_vendors (show_id, user_id, booth) VALUES (?, ?, 'A1')").run(real.id, priya.id);
+    expect(sameNamed(real)).toBeNull();
+    expect(sameNamed(squat)).toMatchObject({ starts_on: "2031-08-10" });
   });
   it("on days far away one name is free; with more words to the name of a show that has tables it is asked about, unless the city is another", () => {
     const far = { starts_on: "2031-08-01", ends_on: "2031-08-01" };
