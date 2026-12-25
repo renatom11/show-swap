@@ -51,16 +51,17 @@ function setReservationStatus(id: number, status: ReservationStatus): void {
 }
 
 /**
- * Put a 'reserved' show card back to 'available' unless another confirmed reservation still holds it.
+ * Put a 'reserved' show card back to 'available' unless other confirmed reservations still hold every copy of it.
  * Call it only when a reservation that was itself confirmed ends: a pending request never held the card, so
  * ending one must not undo a hold the vendor set by hand.
  */
 function release(showCardId: number): void {
   const db = getDb();
-  const held = db.prepare("SELECT 1 FROM reservations WHERE show_card_id = ? AND status = 'confirmed' LIMIT 1").get(showCardId);
-  if (!held) {
-    db.prepare("UPDATE show_cards SET status = 'available', updated_at = ? WHERE id = ? AND status = 'reserved'").run(nowIso(), showCardId);
-  }
+  // Of several copies, the one let go of is free unless there were more to have.
+  db.prepare(
+    `UPDATE show_cards SET status = 'available', updated_at = ? WHERE id = ? AND status = 'reserved'
+       AND (SELECT COUNT(*) FROM reservations WHERE show_card_id = show_cards.id AND status = 'confirmed') = (CASE WHEN lent > 0 THEN 1 ELSE (SELECT MAX(1, quantity) FROM cards WHERE id = card_id) END) - 1`,
+  ).run(nowIso(), showCardId);
 }
 
 /**
@@ -96,7 +97,7 @@ export function requestReservation(userId: number, showCardId: number, note = ""
   return load(Number(info.lastInsertRowid));
 }
 
-/** Vendor only. pending -> confirmed; the show card becomes 'reserved'. */
+/** Vendor only. pending -> confirmed; the show card becomes 'reserved'. One hold is for one copy: of several, when all of them are held. */
 export function confirmReservation(userId: number, reservationId: number): ReservationView {
   assertActive(userId);
   return tx(() => {
@@ -109,7 +110,10 @@ export function confirmReservation(userId: number, reservationId: number): Reser
     }
     assertLoose([r.show_card_id], true);
     setReservationStatus(reservationId, "confirmed");
-    getDb().prepare("UPDATE show_cards SET status = 'reserved', updated_at = ? WHERE id = ?").run(nowIso(), r.show_card_id);
+    getDb().prepare(
+      `UPDATE show_cards SET updated_at = ?, status = CASE WHEN lent > 0 OR (SELECT quantity FROM cards WHERE id = card_id) <= 1
+         OR (SELECT COUNT(*) FROM reservations WHERE show_card_id = show_cards.id AND status = 'confirmed') >= (SELECT quantity FROM cards WHERE id = card_id) THEN 'reserved' ELSE status END WHERE id = ?`,
+    ).run(nowIso(), r.show_card_id);
     settleLoops([r.card_id]);
     ringHold(r.requester_id, reservationId);
     ringClosing(r.requester_id, r.show_id);

@@ -18,12 +18,13 @@ export function holdsFor(userId: number, entries: readonly HoldTarget[]): Map<nu
   const open = listForVendor(userId).filter((r) => r.status === "pending" || r.status === "confirmed");
   if (!open.length) return out;
   for (const e of entries) {
-    const h: CardHolds = { confirmed: 0, pending: 0, heldFor: "", elsewhere: 0 };
+    const h: CardHolds = { confirmed: 0, pending: 0, heldFor: "", elsewhere: 0, ...(e.quantity > 1 && { copies: e.quantity, holders: [] }) };
     for (const r of open) {
       if (r.show_card_id === e.show_card_id) {
         if (r.status === "confirmed") {
           h.confirmed++;
           h.heldFor ||= r.requester_name;
+          h.holders?.push({ id: r.id, name: r.requester_name });
         } else {
           h.pending++;
         }
@@ -42,7 +43,7 @@ export function holdsForIds(userId: number, showCardIds: readonly number[]): Car
   const targets: HoldTarget[] = [];
   for (const id of showCardIds) {
     const e = getCaseEntry(id);
-    if (e) targets.push({ show_card_id: e.show_card_id, card_id: e.id, quantity: e.quantity });
+    if (e) targets.push({ show_card_id: e.show_card_id, card_id: e.id, quantity: e.lent ? 1 : e.quantity });
   }
   return [...holdsFor(userId, targets).values()];
 }

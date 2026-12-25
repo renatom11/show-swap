@@ -52,7 +52,7 @@ function seenCards(wants: readonly Pick<WantCriteria, "query">[], at: Clock): Se
               s.id AS show_id, s.name AS show_name, s.slug AS slug, s.city AS city, s.starts_on AS starts_on, s.ends_on AS ends_on, s.timezone AS timezone
        FROM shows s JOIN show_vendors sv ON sv.show_id = s.id JOIN show_cards sc ON sc.show_vendor_id = sv.id JOIN cards c ON c.id = sc.card_id
        JOIN users u ON u.id = sv.user_id
-       WHERE s.removed_at = '' AND sv.removed_at = '' AND s.ends_on >= ? AND s.starts_on <= ${today.sql} AND c.intent <> 'pc'
+       WHERE s.removed_at = '' AND sv.removed_at = '' AND s.ends_on >= ? AND s.starts_on <= ${today.sql} AND c.intent <> 'pc' AND (c.copy_of IS NULL OR c.quantity > 0)
          AND ${only.sql}
          AND NOT EXISTS (SELECT 1 FROM accounts_off o WHERE o.user_id = sv.user_id)
          AND (sc.location <> 'off_site' OR EXISTS (SELECT 1 FROM pack_marks m WHERE m.show_card_id = sc.id AND m.back_day <> ''))

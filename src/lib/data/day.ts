@@ -2,6 +2,7 @@
 // only when something happened there that needs a person standing in front of it, and a card only when a deal says that it changed
 // hands. And it may only be about them: whoever else was in it (who sold it without a table, who the third person in a trade was, who
 // asked for a second look) is left out here already, not later.
+import { isSoldCopy } from "./handed";
 import { getDb, keptHere } from "@/lib/db";
 import { formatDateRange } from "@/components/format";
 import { boothIndex, matchBooths, type FloorMap } from "@/lib/floormap";
@@ -322,6 +323,7 @@ function tableFacts(userId: number, show: Show, day: string): TableFacts | null 
   const wentOn = new Map(gone.map((c) => [c.show_card_id, dayOf(show, rows.get(c.show_card_id)!.updated_at)]));
   const went = gone.filter((c) => !day || wentOn.get(c.show_card_id) === day);
   const there = entries.filter((c) => {
+    if (isSoldCopy(c)) return false;
     const r = rows.get(c.show_card_id)!;
     // Back in its box since, or in the box all along?
     const out = r.location !== "off_site" || (r.back_day >= (day || show.starts_on) && !["", "off_site"].includes(r.prev_location));

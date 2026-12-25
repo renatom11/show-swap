@@ -13,6 +13,7 @@ import { getDb } from "@/lib/db";
 import { cardTitle, type Clock } from "@/lib/format";
 import type { Card, CaseEntry, ShowCardStatus, Want } from "@/lib/types";
 import { getCaseEntry } from "./case";
+import { copyBack, lastCopy } from "./copies";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { HANDED, isHandedOver } from "./handed";
 import { notify, rowKey } from "./notifications";
@@ -106,7 +107,7 @@ function finish(h: HandoverRow, card: Card, toId: number, at: Clock): number {
     at: h.sold_at, show_id: h.show_id, show_name: h.show_name, timezone: "", booth: h.booth, from_name: h.desk_id === null ? h.from_name : "", to_name: h.to_name, from_id: h.desk_id === null ? h.from_id : null, to_id: toId,
   };
   if (h.show_id !== null) move.timezone = (db.prepare("SELECT timezone FROM shows WHERE id = ?").get(h.show_id) as { timezone: string } | undefined)?.timezone ?? "";
-  sendPassport(card.id, to, move, h.show_card_id, single);
+  sendPassport(card.id, to, move, h.show_card_id, single && !card.copy_of);
   // Two binders is no sale from the case: when the entry says sold there, that is another copy, which may be waiting for its buyer.
   if (!single && !h.deal.startsWith("b:")) {
     const entry = h.show_card_id === null ? null : getCaseEntry(h.show_card_id);
@@ -159,12 +160,15 @@ export function handoverDesk(userId: number, showCardId: number, at: Clock = new
   assertActive(userId);
   return tx(() => {
     const db = getDb();
-    const e = ownEntry(userId, showCardId);
+    let e = ownEntry(userId, showCardId);
+    // Several copies, and the line is still on show: it is about the last one that went (./copies.ts).
+    const went = isGone(e.status) || e.lent ? undefined : lastCopy(e.show_vendor_id, e.id);
+    if (went) e = ownEntry(userId, (showCardId = went));
     const now = msOf(at);
     const last = db.prepare("SELECT * FROM handovers WHERE show_card_id = ? AND status IN ('open','held','done') ORDER BY id DESC LIMIT 1").get(showCardId) as HandoverRow | undefined;
     const whole = db.prepare("SELECT * FROM handovers WHERE card_id = ? AND status = 'done' AND whole = 1").get(e.id) as HandoverRow | undefined;
     const done = whole ?? (last?.status === "done" && (e.lent || !isGone(e.status)) ? last : undefined);
-    if (done && !(again && !whole)) return { state: "done", handover_id: done.id, can_take_back: canTakeBack(done, now), left: whole || e.lent ? 0 : e.quantity };
+    if (done && !(again && !whole)) return { state: "done", handover_id: done.id, can_take_back: canTakeBack(done, now), left: whole || e.lent ? (e.copy_of ? cardById(e.copy_of)!.quantity : 0) : e.quantity };
     if (!isGone(e.status)) throw new ValidationError("Mark the card sold or traded first, then hand it over");
     const known =
       (db
@@ -510,14 +514,18 @@ function restore(h: HandoverRow, at: Clock): Card | null {
   db.prepare("UPDATE handovers SET status = 'back' WHERE id = ?").run(h.id);
   const card = cardById(h.card_id);
   if (!card) return null;
+  // One of several stays the copy that was sold, until it is put back on sale (./copies.ts).
+  if (card.copy_of) return card;
   const now = iso(msOf(at));
   db.prepare("UPDATE cards SET quantity = ?, updated_at = ?, mine_at = ? WHERE id = ?").run(h.whole ? Math.max(1, card.quantity) : card.quantity + 1, now, now, card.id);
   return cardById(card.id)!;
 }
-/** Back in their hands, so back on sale wherever it was listed. */
-function relist(card: Card): void {
+/** Back in their hands, so back on sale wherever it was listed. Returns its row: a copy is part of its line again. */
+function relist(card: Card): number {
   const entry = getDb().prepare("SELECT id FROM show_cards WHERE card_id = ? AND status IN ('sold','traded') ORDER BY updated_at DESC, id DESC LIMIT 1").get(card.id) as { id: number } | undefined;
   if (entry) applyShowCardStatus(entry.id, "available");
+  else if (card.copy_of) copyBack(null, card.id, card.copy_of);
+  return card.copy_of && !cardById(card.id) ? card.copy_of : card.id;
 }
 /** Who was at the table when it went, and can take it back there: the vendor, also when the card was somebody else's in their case. */
 const atDesk = (h: HandoverRow) => h.desk_id ?? h.from_id;
@@ -552,11 +560,11 @@ export function haveItAgain(userId: number, handoverId: number, at: Clock = new 
     if (h.status !== "done") return { card_id: h.card_id };
     const card = restore(h, at);
     if (card && h.show_card_id !== null) lentAgain(h.show_card_id);
-    if (card && h.whole) relist(card);
+    const now = card && h.whole ? relist(card) : card?.id;
     if (h.to_id !== null && h.new_card_id !== null) {
       notify(h.to_id, { kind: "handover", dedupeKey: `handover:${h.id}:again`, href: `/cards/${h.new_card_id}`, text: `${h.from_name || "The person you got it from"} says they have ${h.title} again. If you still have yours, there is nothing to do. If not, remove it from your cards.` });
     }
-    return { card_id: card?.id ?? null };
+    return { card_id: now ?? null };
   });
 }
 
@@ -574,10 +582,11 @@ export function giveBack(userId: number, cardId: number, at: Clock = new Date())
     }
     getDb().prepare("DELETE FROM cards WHERE id = ?").run(cardId);
     // From somebody else's case it goes back into that one: that is where it was bought. Its owner hears so (./lent-settle.ts).
+    let now = card.id;
     if (h.desk_id !== null && h.show_card_id !== null && cardById(h.card_id)) applyShowCardStatus(h.show_card_id, "available");
-    else if (h.whole) relist(card);
+    else if (h.whole) now = relist(card);
     if (h.desk_id !== null) notify(h.desk_id, { kind: "handover", dedupeKey: `handover:${h.id}:back`, href: "/my-shows", text: `The buyer gave ${h.title} back. It was in your case for a collector, and they have heard it too.` });
-    notify(h.from_id, { kind: "handover", dedupeKey: `handover:${h.id}:back`, href: `/cards/${card.id}`, text: `${h.title} is back in your cards. The buyer gave it back.` });
+    notify(h.from_id, { kind: "handover", dedupeKey: `handover:${h.id}:back`, href: `/cards/${now}`, text: `${h.title} is back in your cards. The buyer gave it back.` });
   });
 }
 const arrivedBy = (userId: number, cardId: number) =>

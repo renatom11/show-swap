@@ -4,15 +4,19 @@ import { getDb } from "@/lib/db";
 import { ValidationError } from "./errors";
 import { nowIso } from "@/lib/format";
 
-/** SQL: this card row is a record only. The card itself went to somebody else's collection. */
-export const HANDED = (alias: string) => `EXISTS (SELECT 1 FROM handovers ho WHERE ho.card_id = ${alias}.id AND ho.status = 'done' AND ho.whole = 1)`;
+const HAS_IT = (alias: string) => `EXISTS (SELECT 1 FROM handovers ho WHERE ho.card_id = ${alias}.id AND ho.status = 'done' AND ho.whole = 1)`;
+/** SQL: this card row is a record only. The card itself went to somebody else's collection, or it is a copy that was sold (./copies.ts). */
+export const HANDED = (alias: string) => `(${HAS_IT(alias)} OR ${alias}.copy_of IS NOT NULL AND ${alias}.quantity < 1)`;
+
+/** The same of a card that was read: the line it came from stands for it (./copies.ts). */
+export const isSoldCopy = (c: { copy_of?: number | null; quantity: number }): boolean => Boolean(c.copy_of) && c.quantity < 1;
 
 export function isHandedOver(cardId: number): boolean {
-  return getDb().prepare(`SELECT 1 FROM cards c WHERE c.id = ? AND ${HANDED("c")}`).get(cardId) !== undefined;
+  return getDb().prepare(`SELECT 1 FROM cards c WHERE c.id = ? AND ${HAS_IT("c")}`).get(cardId) !== undefined;
 }
 export function handedOverIds(cardIds: readonly number[]): Set<number> {
   if (!cardIds.length) return new Set();
-  const rows = getDb().prepare(`SELECT c.id AS id FROM cards c WHERE c.id IN (SELECT value FROM json_each(?)) AND ${HANDED("c")}`).all(JSON.stringify(cardIds)) as { id: number }[];
+  const rows = getDb().prepare(`SELECT c.id AS id FROM cards c WHERE c.id IN (SELECT value FROM json_each(?)) AND ${HAS_IT("c")}`).all(JSON.stringify(cardIds)) as { id: number }[];
   return new Set(rows.map((r) => r.id));
 }
 
@@ -62,8 +66,8 @@ export function handedKeys(userId: number, source: string): Set<string> {
 export function handedOverKeys(userId: number, source: string, cards: readonly { dedupe_key: string; quantity: number }[]): Set<string> {
   const gone = new Map(
     (getDb()
-      .prepare("SELECT from_key AS k, MAX(had) AS had, COUNT(*) AS n FROM handovers WHERE from_id = ? AND from_source = ? AND from_key <> '' AND status = 'done' AND filed = 0 GROUP BY from_key")
-      .all(userId, source) as { k: string; had: number; n: number }[]).map((g) => [g.k, g]),
+      .prepare("SELECT from_key AS k, MAX(had) AS had, COUNT(*) AS n, MAX((SELECT COUNT(*) FROM cards k WHERE k.copy_of = handovers.card_id AND k.copy_filed = 0)) AS sold FROM handovers WHERE from_id = ? AND from_source = ? AND from_key <> '' AND status = 'done' AND filed = 0 GROUP BY from_key")
+      .all(userId, source) as { k: string; had: number; n: number; sold: number }[]).map((g) => [g.k, g]),
   );
-  return new Set(cards.filter((c) => { const g = gone.get(c.dedupe_key); return g !== undefined && g.had <= g.n && c.quantity <= g.had; }).map((c) => c.dedupe_key));
+  return new Set(cards.filter((c) => { const g = gone.get(c.dedupe_key); return g !== undefined && g.had <= g.n && c.quantity - g.sold <= g.had; }).map((c) => c.dedupe_key));
 }

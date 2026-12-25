@@ -9,6 +9,7 @@
 // src/app/helping.test.ts goes through every action and address of the site with a helper: a new one fails there until somebody decides.
 //
 // ONE SET OF WORDS for a code that does not work, and one for help that has ended, whatever the reason (a block looks like a change of mind).
+import { assertStill } from "./copies";
 import { randomBytes } from "node:crypto";
 import { layOut } from "@/lib/boxes/layout";
 import { shortNumber } from "@/lib/boxes/number";
@@ -24,7 +25,7 @@ import { myBoxes } from "./boxes";
 import { getCase, getCaseEntry, setLocation, setStatus } from "./case";
 import { holdsIn } from "./case-desk";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
-import { isHandedOver } from "./handed";
+import { isHandedOver, isSoldCopy } from "./handed";
 import { handoverDesk, offerCards, type HandoverDesk } from "./handover";
 import { callNumber, numberCame, tableLine } from "./line";
 import { lotTag, lotTags } from "./lot-guard";
@@ -145,8 +146,13 @@ function answerHold(t: Acting, { ref, say }: HelpTap, tapped: string): void {
   write(t, say, { show_card_id: r.show_card_id, title: shortTitle(r) }, tapped);
 }
 
-function sell(t: Acting, act: "sold" | "traded", { ref, sure }: HelpTap, tapped: string): (() => void) | void {
-  const e = cardAt(t, ref), title = shortTitle(e), changed = changedAt(ref), last = lastOn(t.reg.id, ref);
+function sell(t: Acting, act: "sold" | "traded", { ref, sure, say, tap }: HelpTap, tapped: string): (() => void) | void {
+  // Several copies: how many their phone showed, and "held" when it is the one that was put aside (./copies.ts).
+  const [seen, whose] = say.split(" "), saw = Number(seen) || 0;
+  const e = cardAt(t, ref), title = shortTitle(e), several = e.quantity > 1 && !e.lent, changed = changedAt(ref), last = lastOn(t.reg.id, ref);
+  if ((saw || several) && one("SELECT 1 FROM table_helped WHERE show_vendor_id = ? AND by_id = ? AND tap = ?", t.reg.id, t.helper, tap)) return;
+  if (saw) assertStill(e.id, saw);
+  if (several) return sellOne(t, act, { ref, tap, title, e, holder: whose === "held" }, tapped);
   if (e.status === act) return;
   if (isGone(e.status)) throw new ValidationError(`${e.name} is marked ${e.status} already`);
   // It waited for a signal, and meanwhile somebody else did something with this card. One's own taps before it do not count.
@@ -164,6 +170,16 @@ function sell(t: Acting, act: "sold" | "traded", { ref, sure }: HelpTap, tapped:
   // Whoever had it on hold can have the card in their collection, as when the vendor taps it.
   if (held.length) return () => offerCards(held[0].requester_id, "reservation", held[0].id);
 }
+/** One of several copies. What is on hold or promised is one copy each, and the helper sells one that is free, or says that its holder has come. */
+function sellOne(t: Acting, act: "sold" | "traded", { ref, tap, title, e, holder }: { ref: number; tap: string; title: string; e: CaseEntry; holder: boolean }, tapped: string): (() => void) | void {
+  if (isGone(e.status)) throw new ValidationError(`${e.name} is marked ${e.status} already`);
+  const held = all<{ id: number; requester_id: number }>("SELECT id, requester_id FROM reservations WHERE show_card_id = ? AND status = 'confirmed' ORDER BY id", ref);
+  if (holder ? held.length !== 1 || promised(ref) : e.status === "reserved" || held.length >= e.quantity) throw new NotAllowedError(`${t.vendor} has put ${e.name} aside. Ask first`);
+  const elsewhere = one("SELECT 1 FROM booth_breaks WHERE show_vendor_id = ? AND ended_at IS NULL AND last_tap LIKE 'h:%'", t.reg.id) === undefined;
+  const went = holder ? completeReservation(t.owner, held[0].id, act, elsewhere).show_card_id : setStatus(t.owner, ref, act, tapped, elsewhere).id;
+  run("UPDATE table_helped SET tap = ? WHERE id = ?", tap, write(t, act, { show_card_id: went, title }, tapped));
+  if (holder) return () => offerCards(held[0].requester_id, "reservation", held[0].id);
+}
 const promised = (showCardId: number) => one("SELECT 1 FROM trade_cards tc JOIN trades d ON d.id = tc.trade_id WHERE tc.show_card_id = ? AND d.status = 'accepted' LIMIT 1", showCardId) !== undefined
   || one("SELECT 1 FROM loop_legs g JOIN loops l ON l.id = g.loop_id WHERE g.show_card_id = ? AND l.status = 'agreed' LIMIT 1", showCardId) !== undefined;
 
@@ -173,8 +189,7 @@ function undo(t: Acting, ref: number, tapped: string): void {
   if (!isGone(e.status)) return;
   if (isHandedOver(e.id)) throw new NotAllowedError(`The buyer has added ${e.name} to their cards already. Only ${t.vendor} can take that back`);
   if (!theirs(lastOn(t.reg.id, ref), t.helper, e.status, changedAt(ref))) throw new NotAllowedError(`${e.name} was marked on another phone. Only ${t.vendor} can put it back on sale`);
-  setStatus(t.owner, ref, "available");
-  write(t, "back", { show_card_id: ref, title: shortTitle(e) }, tapped);
+  write(t, "back", { show_card_id: setStatus(t.owner, ref, "available").id, title: shortTitle(e) }, tapped);
 }
 
 function move(t: Acting, act: "floor" | "behind", ref: number, tapped: string): void {
@@ -247,6 +262,10 @@ export interface HelpCard extends Pick<CaseEntry, "name" | "category" | "set_nam
   held: string;
   /** Requests that wait. */
   asked: number;
+  /** One of several copies that went: the line it came from is in the list too (./copies.ts). */
+  copy?: true;
+  /** Several copies, and more than one of them on hold: how many. */
+  holds?: number;
 }
 export interface HelpHold { id: number; card: number; title: string; name: string; note: string; eta: string }
 export interface HelpAsked { id: number; card: number; title: string; ask: HelpAsk; reply: "" | HelpReply; time: string }
@@ -298,12 +317,13 @@ export function helpDesk(helperId: number, showId: number, at: Clock = new Date(
   const { boxes } = myBoxes(t.owner), values = boxes.length ? caseValues(t.reg.id, inCase.map((e) => ({ card_id: e.id }))) : {};
   const layout = boxes.length ? layOut(boxes, inCase.filter((e) => !e.lent).map((e) => ({ ...e, card_id: e.id, cents: values[e.id]?.cents ?? null, lot: lots.has(e.show_card_id) }))) : null;
   const cards = inCase.map((e): HelpCard => {
-    const place = layout?.where(e.show_card_id), held = open.find((r) => r.show_card_id === e.show_card_id && r.status === "confirmed");
+    const place = layout?.where(e.show_card_id), holds = open.filter((r) => r.show_card_id === e.show_card_id && r.status === "confirmed"), held = holds.at(0);
     return {
       id: e.show_card_id, name: e.name, category: e.category, set_name: e.set_name, card_number: e.card_number, year: e.year, variant: e.variant, condition: e.condition, grader: e.grader, grade: e.grade, image_url: e.image_url,
-      quantity: e.quantity, status: e.status, behind: e.location === "behind_case", only: keptBack(t, e, lots.has(e.show_card_id)),
+      quantity: e.lent ? 1 : e.quantity, status: e.status, behind: e.location === "behind_case", only: keptBack(t, e, lots.has(e.show_card_id)),
       // A section by price is a price.
       where: place ? placeWords(place.sort === "price" ? { ...place, part: "" } : place, true) : "",
+      ...(isSoldCopy(e) && { copy: true }), ...(holds.length > 1 && { holds: holds.length }),
       held: held ? (apart.has(held.requester_id) ? "somebody" : held.requester_name) : "", asked: open.filter((r) => r.show_card_id === e.show_card_id && r.status === "pending").length,
     };
   });

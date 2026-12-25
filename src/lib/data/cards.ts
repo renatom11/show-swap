@@ -1,8 +1,9 @@
+import { copyHanded, countedOut, holdsFor, soldCopies, standAlone } from "./copies";
 import { getDb } from "@/lib/db";
 import type { ImportedCard } from "@/lib/importers/types";
 import type { Card, CardSource, Intent } from "@/lib/types";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
-import { HANDED, HANDED_MESSAGE, handedKeys, isHandedOver, stillTheirs, type LeftOut } from "./handed";
+import { HANDED, HANDED_MESSAGE, handedKeys, isHandedOver, isSoldCopy, stillTheirs, type LeftOut } from "./handed";
 import { matchImport, rowsByKey } from "./import-match";
 import { noteKeeper } from "./file-notes";
 import { slabKey } from "@/lib/scan/missing";
@@ -24,6 +25,8 @@ export interface CardFilters {
   listId?: number;
   /** Only cards that are not in the user's own case for this show yet. */
   notAtShow?: number;
+  /** Only cards in a company's slab, whichever company. */
+  graded?: boolean;
   limit?: number;  // default 500, max 2000
   offset?: number;
 }
@@ -80,6 +83,7 @@ function whereFor(userId: number, f: CardFilters): { where: string; params: (str
     where.push("c.id NOT IN (SELECT sc.card_id FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE sv.show_id = ? AND sv.user_id = ?)");
     params.push(f.notAtShow, userId);
   }
+  if (f.graded) where.push("c.grader <> ''");
   const t = tokenClauses(f.q, "c");
   where.push(...t.sql);
   params.push(...t.params);
@@ -166,6 +170,7 @@ const ON_THE_CARD = ["name", "category", "set_name", "card_number", "year", "var
 export function updateCard(userId: number, cardId: number, patch: Partial<CardInput>): Card {
   assertActive(userId);
   const before = getMyCard(userId, cardId);
+  if (isSoldCopy(before)) patch = { ...patch, quantity: undefined }; // one that went is not counted here (./copies.ts)
   if (isHandedOver(cardId)) throw new ValidationError(HANDED_MESSAGE);
   if (ON_THE_CARD.some((f) => patch[f] !== undefined && String(patch[f] ?? "").trim() !== String(before[f] ?? ""))) assertNotLent(userId, [cardId]);
   if (patch.intent !== undefined) lentIntent(userId, [cardId], patch.intent);
@@ -190,6 +195,7 @@ export function updateCard(userId: number, cardId: number, patch: Partial<CardIn
   if (sets.length) {
     getDb().prepare(`UPDATE cards SET ${sets.join(", ")}, updated_at = ? WHERE id = ?`).run(...params, nowIso(), cardId);
     if (other) settleMissing([cardId]);
+    if (patch.quantity !== undefined && patch.quantity !== before.quantity) holdsFor(cardId, before.quantity, patch.quantity);
     indexCard(cardId);
     if (patch.image_url) dropPhotos(userId);
     settleLoopsOf(userId);
@@ -204,6 +210,7 @@ export function deleteCard(userId: number, cardId: number): void {
   tx(() => {
     leavingCollection([cardId]);
     noteDeleted([cardId]);
+    standAlone([cardId]);
     getDb().prepare("DELETE FROM cards WHERE id = ?").run(cardId);
   });
   settleLoopsOf(userId);
@@ -218,6 +225,7 @@ export function bulkDeleteCards(userId: number, cardIds: readonly number[]): num
   const n = tx(() => {
     leavingCollection(ids);
     noteDeleted(ids);
+    standAlone(ids);
     return chunks(ids).reduce(
       (n, part) => n + db.prepare(`DELETE FROM cards WHERE owner_id = ? AND id IN (${placeholders(part.length)})`).run(userId, ...part).changes,
       0,
@@ -324,7 +332,7 @@ export function saveImport(userId: number, source: CardSource, importedCards: re
     const index = cardIndexer();
     const keepNote = noteKeeper(userId);
     const owned = rowsByKey(userId, source);
-    const gone = handedKeys(userId, source), lent = lentLocked(userId);
+    const gone = handedKeys(userId, source), lent = lentLocked(userId), copies = soldCopies(userId);
     let created = 0;
     let updated = 0;
     const cardIds: number[] = [];
@@ -356,13 +364,19 @@ export function saveImport(userId: number, source: CardSource, importedCards: re
         external_id: (c.external_id ?? "").trim(),
         dedupe_key: c.dedupe_key,
       };
+      const existing = owned.get(row.dedupe_key), sold = existing && copies.get(existing.id);
+      if (sold) {
+        const inFile = row.quantity;
+        row.quantity = countedOut(existing.id, existing.handed ? 1 : existing.quantity!, sold, inFile);
+        const left = inFile > row.quantity && copyHanded(existing.id);
+        if (left) leftOut.push({ ...left, copies: Math.min(left.copies, inFile - row.quantity) });
+      }
       const still = gone.has(row.dedupe_key) ? stillTheirs(userId, source, row.dedupe_key, row.quantity) : { copies: row.quantity, left: null };
       if (still.left) {
         leftOut.push(still.left);
         row.quantity = still.copies;
         if (!still.copies) continue;
       }
-      const existing = owned.get(row.dedupe_key);
       let id: number;
       if (existing && !existing.handed) {
         id = existing.id;
@@ -372,6 +386,7 @@ export function saveImport(userId: number, source: CardSource, importedCards: re
           continue;
         }
         update.run({ ...row, id, now: nowIso(), unpriced: c.unpriced ? 1 : 0 }); // the statement has no notes or intent: those stay as set
+        if (existing.quantity! > 1 || row.quantity > 1) holdsFor(id, existing.quantity!, row.quantity);
         if ((row.cert_number && row.cert_number !== existing.cert_number) || (row.grader && row.grader !== existing.grader)) relabelled.push(id);
         // Usually only the value changed. Fields the file leaves empty kept their old text, so the row is read again.
         if (INDEXED.some((f) => row[f] !== "" && row[f] !== null && row[f] !== existing[f])) {

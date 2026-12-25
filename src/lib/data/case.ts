@@ -9,6 +9,7 @@ import { handedOverIds } from "./handed";
 import { noteTakenOut, wasIn } from "./case-out";
 import { leavingCase } from "./leaving";
 import { settleLoops } from "./loop-settle";
+import { assertStill } from "./copies";
 import { asShown, assertOwnEntries, lentNow } from "./lent-settle";
 import { assertLoose } from "./lot-guard";
 import { alertNewLoops } from "./loops";
@@ -143,16 +144,17 @@ export function setLocation(userId: number, showCardId: number, location: CardLo
  * Vendor only: live status during the show. Reservations follow (see applyShowCardStatus):
  * sold / traded completes the confirmed hold and declines pending requests; available declines the confirmed hold;
  * a quantity-1 card sold or traded here is marked the same in your other shows' cases.
+ * One of several copies sold or traded is one copy: what comes back is that copy's own entry, and the line stays on show (./copies.ts).
  * Use openReservationCounts to warn before a tap that ends someone's reservation.
  */
-export function setStatus(userId: number, showCardId: number, status: ShowCardStatus, tappedAt?: string, /** It took somebody else to do it, so it does not say that the vendor is at the table. */ elsewhere = false): ShowCard {
+export function setStatus(userId: number, showCardId: number, status: ShowCardStatus, tappedAt?: string, /** It took somebody else to do it, so it does not say that the vendor is at the table. */ elsewhere = false, /** How many copies the phone showed that was tapped (./copies.ts). */ saw?: number): ShowCard {
   assertActive(userId);
   assertOneOf(status, SHOW_CARD_STATUSES, "status");
   return tx(() => {
-    ownShowCard(userId, showCardId);
+    const sc = ownShowCard(userId, showCardId);
     assertLoose([showCardId], true);
-    applyShowCardStatus(showCardId, status, { at: tappedAt, elsewhere });
-    return ownShowCard(userId, showCardId);
+    if (saw && saw > 1 && (status === "sold" || status === "traded")) assertStill(sc.card_id, saw);
+    return ownShowCard(userId, applyShowCardStatus(showCardId, status, { at: tappedAt, elsewhere }));
   });
 }
 

@@ -1,7 +1,8 @@
 import { getQuotes, headlineQuote, marketLinks, quoteEnds, type MarketLink, type PriceQuote, type PriceSource, type PriceableCard } from "@/lib/pricing";
-import type { CaseEntry } from "@/lib/types";
+import type { Card, CaseEntry } from "@/lib/types";
 import { countShowSearch, getCaseEntries, searchShow, searchShowIds, type ShowSearch } from "./case";
-import { keptWork } from "@/lib/db";
+import { listMyCardIds, type CardFilters } from "./cards";
+import { getDb, keptWork } from "@/lib/db";
 import { cardsIn, openCases, type Listed } from "./sheets";
 import { clampLimit, clampOffset } from "./util";
 
@@ -73,6 +74,14 @@ export function sortByValue<T>(items: readonly T[], cardId: (item: T) => number,
       return a.cents === b.cents ? a.i - b.i : sign * (a.cents - b.cents);
     })
     .map((x) => x.item);
+}
+
+/** The first cards of a collection by market value. Reads the quotes of every card that matches, so only for somebody who asked for that order. */
+export function myCardsByValue(userId: number, filters: CardFilters, limit: number): { cards: Card[]; values: MarketValues } {
+  const values = marketValues(listMyCardIds(userId, filters)), ids = Object.keys(values).map(Number);
+  const first = sortByValue(ids, (id) => id, values, "high").slice(0, limit);
+  const by = new Map((getDb().prepare("SELECT * FROM cards WHERE id IN (SELECT value FROM json_each(?))").all(JSON.stringify(first)) as Card[]).map((c) => [c.id, c]));
+  return { cards: first.flatMap((id) => by.get(id) ?? []), values };
 }
 
 export interface ShowPage {

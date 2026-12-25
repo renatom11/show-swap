@@ -27,6 +27,7 @@ export { askLabel, parseAsk } from "./ask-text";
 export * from "./loops";
 export * from "./bring";
 export * from "./pack";
+export { lastCase, type LastCase } from "./last-case";
 export * from "./trail";
 export * from "./stamps";
 export * from "./sets";
@@ -51,7 +52,7 @@ export { MAX_PAUSE_NOTE, claimDesk, countWaiting, decide, getDesk, getDeskPhoto,
 export { answerPhone, askWithPhone, changePassword, hasSpareKey, lookPhoneCode, makeSpareKey, offerSpareKey, otherDevices, phoneNow, redeemPhone, showPhoneCode, signOutOthers, resetWithKey, type PhoneNow } from "./ways-in";
 export { cardsCsv } from "./cards-csv";
 export { deleteAccount, isDemoAccount, showsLeftBehind } from "./leave-account";
-export { HANDED_MESSAGE, handedOverIds, handedOverKeys, isHandedOver, type LeftOut } from "./handed";
+export { HANDED_MESSAGE, handedOverIds, handedOverKeys, isHandedOver, isSoldCopy, type LeftOut } from "./handed";
 export { INTENTS, SOURCES, LOCATIONS, SHOW_CARD_STATUSES, tokenize, todayIso, nowIso, normalizeText } from "./util";
 export * from "./away";
 export * from "./what-now";

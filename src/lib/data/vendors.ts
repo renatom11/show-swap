@@ -1,4 +1,5 @@
 import { getDb } from "@/lib/db";
+import { isSoldCopy } from "./handed";
 import type { CaseEntry, Show, ShowVendor } from "@/lib/types";
 import { getCase } from "./case";
 import { leavingPhotos } from "./case-photo";
@@ -88,7 +89,7 @@ export function listMyShows(userId: number): MyShow[] {
        FROM show_vendors sv JOIN shows s ON s.id = sv.show_id
        WHERE sv.user_id = ? AND s.removed_at = '' ORDER BY s.starts_on, s.id`,
     )
-    .all(userId) as Omit<MyShow, "card_count">[]).map((s) => ({ ...s, card_count: listedIn(s.show_vendor_id, userId).length }));
+    .all(userId) as Omit<MyShow, "card_count">[]).map((s) => ({ ...s, card_count: listedIn(s.show_vendor_id, userId).filter((c) => !c.copy).length }));
 }
 
 /** Vendors at a show, by booth then name (public). */
@@ -98,7 +99,7 @@ export function listVendors(showId: number): VendorSummary[] {
 
 export function getVendor(showVendorId: number): VendorSummary | null {
   const reg = getDb().prepare("SELECT sv.*, u.name AS name, u.bio AS bio FROM show_vendors sv JOIN users u ON u.id = sv.user_id WHERE sv.id = ? AND sv.removed_at = ''").get(showVendorId) as Omit<OpenCase, "cards"> | undefined;
-  return reg ? summary({ ...reg, cards: listedIn(reg.id, reg.user_id) }) : null;
+  return reg ? summary({ ...reg, cards: listedIn(reg.id, reg.user_id).filter((c) => !c.copy) }) : null;
 }
 
 /** A vendor's public virtual display case for one show. Null when the registration does not exist. */
@@ -106,5 +107,5 @@ export function getVendorCase(showVendorId: number): { vendor: VendorSummary; sh
   const vendor = getVendor(showVendorId);
   if (!vendor) return null;
   const show = getDb().prepare("SELECT * FROM shows WHERE id = ?").get(vendor.show_id) as Show;
-  return { vendor, show, entries: getCase(showVendorId) };
+  return { vendor, show, entries: getCase(showVendorId).filter((e) => !isSoldCopy(e)) };
 }

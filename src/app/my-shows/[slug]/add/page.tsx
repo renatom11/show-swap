@@ -4,15 +4,21 @@ import { notFound, redirect } from "next/navigation";
 import { Instead } from "@/components/search/Instead";
 import { SearchForm } from "@/components/SearchForm";
 import { plural } from "@/components/format";
-import { Button, EmptyState, PageHeader, Panel, Select, SubmitButton } from "@/components/ui";
+import { Button, EmptyState, PageHeader, Notice, Panel, Select, SubmitButton } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { cardIdsInCase, countMyCards, getRegistration, getShowBySlug, listLists, listMyCards, marketValues, meantAmongMine, wantedCounts } from "@/lib/data";
+import { showPhase } from "@/lib/format";
+import type { Card } from "@/lib/types";
+import { cardIdsInCase, countMyCards, getRegistration, getShowBySlug, lastCase, listLists, listMyCards, marketValues, meantAmongMine, myCardsByValue, wantedCounts } from "@/lib/data";
 import { ActionForm } from "../../../cards/_components/ActionForm";
 import { LOCATION_OPTIONS, toId, type RouteProps } from "../../../cards/_lib/options";
 import { applyListAction } from "../../actions";
 import { AddPicker } from "./AddPicker";
+import { LastCase } from "./LastCase";
 
 const LIMIT = 100;
+/** Cards in a collection from which on there is a way to have only the slabs, or the highest value first. */
+const LONG = 30;
+const cardsAndValues = (cards: Card[]) => ({ cards, values: marketValues(cards.map((c) => c.id)) });
 
 export async function generateMetadata({ params }: RouteProps<"slug">): Promise<Metadata> {
   const { slug } = await params;
@@ -37,11 +43,20 @@ export default async function AddToCasePage({ params, searchParams }: RouteProps
   // What is in the case already is not here to be picked again: it would push the rest of a big collection off the page.
   const meant = typed && sp.exact !== "1" && !countMyCards(user.id, { q: typed, listId }) ? meantAmongMine(user.id, typed) : null;
   const q = meant?.found ? meant.q : typed;
-  const filters = { q, listId, notAtShow: show.id };
+  const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
+  // Only for a collection that is long to look through: with ten cards these would be more to read than the cards.
+  const long = owned > LONG, graded = long && one(sp.graded) === "1", byValue = long && one(sp.sort) === "value";
+  const filters = { q, listId, graded, notAtShow: show.id };
   const total = countMyCards(user.id, filters);
-  const there = countMyCards(user.id, { q, listId }) - total;
-  const mine = listMyCards(user.id, { ...filters, limit: LIMIT });
-  const values = marketValues(mine.map((c) => c.id));
+  const there = countMyCards(user.id, { q, listId, graded }) - total;
+  const { cards: mine, values } = byValue ? myCardsByValue(user.id, filters, LIMIT) : cardsAndValues(listMyCards(user.id, { ...filters, limit: LIMIT }));
+  const added = toId(one(sp.added)) ?? 0, skippedSold = toId(one(sp.sold)) ?? 0;
+  const last = inCase || showPhase(show) === "past" ? null : lastCase(user.id, show.id);
+  const link = (change: Record<string, string>) => {
+    const p = new URLSearchParams(Object.entries({ q: typed, list: listId ? String(listId) : "", graded: graded ? "1" : "", sort: byValue ? "value" : "", ...change }).filter(([, v]) => v)).toString();
+    return `/my-shows/${show.slug}/add${p ? `?${p}` : ""}`;
+  };
+  const narrowed = Boolean(q || listId || graded);
   const wanted = wantedCounts(user.id, show.id, mine.map((c) => c.id));
   const cards = mine.map((c) => ({
     id: c.id, name: c.name, category: c.category, set_name: c.set_name, card_number: c.card_number, year: c.year,
@@ -54,6 +69,13 @@ export default async function AddToCasePage({ params, searchParams }: RouteProps
     <div className="page max-w-4xl!">
       <p className="mb-1 text-sm"><Link href={`/my-shows/${show.slug}`} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">My case at {show.name}</Link></p>
       <PageHeader title="Add cards to the case" subtitle={`${plural(inCase, "card")} in your case so far.`} />
+
+      {added > 0 && (
+        <Notice tone="success" className="mb-4">
+          {plural(added, "card")} added to your case.{skippedSold > 0 && ` ${plural(skippedSold, "card")} left out: sold or traded at another show.`} Go on picking, or <Link href={`/my-shows/${show.slug}`} className="font-bold underline underline-offset-4">see your case</Link>.
+        </Notice>
+      )}
+      {last && <LastCase showId={show.id} last={last} className="mb-6" />}
 
       {owned === 0 ? (
         <EmptyState
@@ -80,39 +102,38 @@ export default async function AddToCasePage({ params, searchParams }: RouteProps
           )}
 
           <h2 className="type-title mb-3 text-xl">{lists.length > 0 ? "Or pick cards from your collection" : "Pick cards from your collection"}</h2>
-          <SearchForm action={`/my-shows/${show.slug}/add`} label="Search your collection" hideLabel placeholder="Name, set, number or grade" defaultValue={typed} hidden={listId ? { list: String(listId) } : undefined} />
-          {lists.length > 0 && (
+          <SearchForm action={`/my-shows/${show.slug}/add`} label="Search your collection" hideLabel placeholder="Name, set, number or grade" defaultValue={typed} hidden={{ ...(listId && { list: String(listId) }), ...(graded && { graded: "1" }), ...(byValue && { sort: "value" }) }} />
+          {(lists.length > 0 || long) && (
             <p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-2 text-sm">
-              <span className="text-muted">Show only:</span>
-              {lists.map((l) => {
-                const on = l.id === listId;
-                const params = new URLSearchParams({ ...(typed ? { q: typed } : {}), ...(on ? {} : { list: String(l.id) }) }).toString();
-                return (
-                  <Link
-                    key={l.id} href={`/my-shows/${show.slug}/add${params ? `?${params}` : ""}`} aria-current={on ? "true" : undefined}
-                    className={`inline-flex min-h-9 items-center rounded-full border-2 px-3 font-bold ${on ? "border-ink bg-ink text-bg" : "border-line-strong bg-surface hover:border-ink"}`}
-                  >
-                    {l.name}
-                  </Link>
-                );
-              })}
+              {long && <Chip href={link({ graded: graded ? "" : "1" })} on={graded}>Graded</Chip>}
+              {long && <Chip href={link({ sort: byValue ? "" : "value" })} on={byValue}>Highest value first</Chip>}
+              {lists.length > 0 && <span className="text-muted">Show only:</span>}
+              {lists.map((l) => <Chip key={l.id} href={link({ list: l.id === listId ? "" : String(l.id) })} on={l.id === listId}>{l.name}</Chip>)}
             </p>
           )}
-          {meant?.found && <Instead q={typed} meant={q} back={`/my-shows/${show.slug}/add?${new URLSearchParams({ q: typed, exact: "1", ...(listId ? { list: String(listId) } : {}) })}`} className="mt-3" />}
+          {meant?.found && <Instead q={typed} meant={q} back={link({ exact: "1" })} className="mt-3" />}
           <p className="mt-4 mb-2 text-sm text-muted">
-            {total > 0 && <>{plural(total, "card")} {q || listId ? "match and are" : total === 1 ? "is" : "are"} not in your case yet{there > 0 && `, ${there.toLocaleString("en-US")} already in it`}.</>}
+            {total > 0 && <>{plural(total, "card")} {narrowed ? "match and are" : total === 1 ? "is" : "are"} not in your case yet{there > 0 && `, ${there.toLocaleString("en-US")} already in it`}.</>}
           </p>
           {cards.length === 0 ? (
             there > 0 ? (
-              <EmptyState title={q || listId ? "All of these are in your case" : "Your whole collection is in your case"} action={<Button href={`/my-shows/${show.slug}`}>Go to my case</Button>}>Nothing left to add here.</EmptyState>
+              <EmptyState title={narrowed ? "All of these are in your case" : "Your whole collection is in your case"} action={narrowed && countMyCards(user.id, { notAtShow: show.id }) ? <Button href={`/my-shows/${show.slug}/add`} variant="secondary">Show all my cards</Button> : <Button href={`/my-shows/${show.slug}`}>Go to my case</Button>}>Nothing left to add here.</EmptyState>
             ) : (
               <EmptyState title="No cards match" action={<Button href={`/my-shows/${show.slug}/add`} variant="secondary">Show all my cards</Button>}>Try fewer words.</EmptyState>
             )
           ) : (
-            <AddPicker key={`${q}|${listId ?? ""}`} showId={show.id} cards={cards} total={total} q={q} listId={listId} locations={locations} />
+            <AddPicker key={`${q}|${listId ?? ""}|${graded}|${byValue}|${inCase}`} showId={show.id} cards={cards} total={total} q={q} listId={listId} graded={graded} byValue={byValue} locations={locations} />
           )}
         </>
       )}
     </div>
+  );
+}
+
+function Chip({ href, on, children }: { href: string; on: boolean; children: React.ReactNode }) {
+  return (
+    <Link href={href} scroll={false} aria-current={on ? "true" : undefined} className={`inline-flex min-h-11 items-center rounded-full border-2 px-3 font-bold wrap-anywhere ${on ? "border-ink bg-ink text-bg" : "border-line-strong bg-surface hover:border-ink"}`}>
+      {children}
+    </Link>
   );
 }

@@ -14,10 +14,12 @@ const all = <T>(sql: string, ...p: (string | number)[]) => getDb().prepare(sql).
 const count = (sql: string, ...p: (string | number)[]) => all<{ n: number }>(sql, ...p)[0].n;
 const FLOOR_CARDS = "FROM cards WHERE dedupe_key LIKE 'floor:%'";
 
-/** Rows as Cloudflare counts them: one for the row, and one for each index of its table. */
+/** Rows as Cloudflare counts them: one for the row, and one for each index of its table that has it. An index with a condition has only the rows that fit it. */
 function written(): number {
   const tables = all<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'");
-  return tables.reduce((sum, { name }) => sum + count(`SELECT COUNT(*) AS n FROM ${name}`) * (1 + count("SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'index' AND tbl_name = ?", name)), 0);
+  return tables.reduce((sum, { name }) => sum + count(`SELECT COUNT(*) AS n FROM ${name}`)
+    + all<{ sql: string | null }>("SELECT sql FROM sqlite_master WHERE type = 'index' AND tbl_name = ?", name)
+      .reduce((n, i) => n + count(`SELECT COUNT(*) AS n FROM ${name}${/\sWHERE\s[^]+$/i.exec(i.sql ?? "")?.[0] ?? ""}`), 0), 0);
 }
 
 beforeEach(() => {

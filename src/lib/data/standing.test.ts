@@ -97,6 +97,9 @@ may("called by other functions of the data layer after their own check, about a 
 may("called by ./ending and ./leave-account, or tidies up after a show", "lent-settle:partLent", "lent-settle:leavingLent", "lent-settle:sweepLent");
 may("throws away a list only they ever saw, or tidies up after a show", "paper-list:deletePaper", "paper-list:sweepPaper");
 
+may("called by other functions of the data layer after their own check: one of several copies goes, or comes back",
+  "copies:sellCopy", "copies:copyBack", "copies:holdsFor", "copies:wentAs", "copies:tookOne", "copies:standAlone", "copies:countedOut");
+
 // secrets: the site's own random keys.
 const writers = exportedWriters(DIR, ["secrets"]);
 

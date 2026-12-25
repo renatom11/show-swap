@@ -70,6 +70,8 @@ CREATE TABLE IF NOT EXISTS cards (
   cert_at       TEXT NOT NULL DEFAULT '',    -- when grader or cert number last changed on a card that was there already. '' = as it was added
   mine_at       TEXT NOT NULL DEFAULT '',    -- when the owner last said they have it (again): ends what a finished trade says about it
   dedupe_key    TEXT NOT NULL DEFAULT '',    -- stable key so re-importing updates instead of duplicating
+  copy_of       INTEGER REFERENCES cards(id) ON DELETE CASCADE, -- one of several copies, sold: the card it was one of (src/lib/data/copies.ts)
+  copy_filed    INTEGER NOT NULL DEFAULT 0,  -- 1: an import has counted that copy out since
   created_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   updated_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
@@ -1517,7 +1519,8 @@ CREATE TABLE IF NOT EXISTS table_helped (
   reply          TEXT NOT NULL DEFAULT '' CHECK (reply IN ('','yes','no','coming')),
   at             TEXT NOT NULL,
   saved_at       TEXT NOT NULL,
-  replied_at     TEXT NOT NULL DEFAULT ''
+  replied_at     TEXT NOT NULL DEFAULT '',
+  tap            TEXT NOT NULL DEFAULT ''    -- names the tap that sold one of several copies: sent twice it is still one
 );
 CREATE INDEX IF NOT EXISTS table_helped_table ON table_helped(show_vendor_id);
 CREATE INDEX IF NOT EXISTS table_helped_card ON table_helped(show_card_id);

@@ -7,6 +7,7 @@
 // Nobody names a price here. The lot's is asked at the table, and how the group shares it is settled there.
 //
 // ./lot-guard keeps the cards together, ./lot-settle ends what cannot go on, src/lib/lots/split.ts picks the group.
+import { wentAs } from "./copies";
 import { getDb } from "@/lib/db";
 import { cardTitle, showPhase, showToday, type Clock } from "@/lib/format";
 import { findSplit, MAX_LOT_CARDS } from "@/lib/lots/split";
@@ -253,8 +254,7 @@ export function sellLot(userId: number, lotId: number, to: { splitId: number } |
       const holds = new Map(to === "other" || !split ? [] : splitCards(split.id).map((c) => [c.lot_card_id, c.reservation_id]));
       for (const c of cards) {
         const hold = holds.get(c.id);
-        if (hold) completeReservation(userId, hold, "sold");
-        else applyShowCardStatus(c.show_card_id!, "sold", { confirmedTo: "declined" });
+        wentAs("lot_cards", c.id, hold ? completeReservation(userId, hold, "sold").show_card_id : applyShowCardStatus(c.show_card_id!, "sold", { confirmedTo: "declined" }));
       }
     });
     if (split && to !== "other") {

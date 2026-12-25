@@ -60,7 +60,7 @@ export type Printed = Omit<PocketRow, "show_vendor_id" | "location" | "status" |
 /** What is printed on the cards of one case, in the order they were put in. */
 export const printedIn = (showVendorId: number) => rowsOfCase<Printed>("pocket", showVendorId,
   `SELECT sc.id AS show_card_id, c.id AS card_id, c.name, c.category, c.set_name, c.card_number, c.year, c.variant, c.condition, c.grader, c.grade, CASE WHEN sc.lent > 0 THEN '' ELSE c.cert_number END AS cert_number
-   FROM show_cards sc JOIN cards c ON c.id = sc.card_id WHERE sc.show_vendor_id = ?`, (c) => c.card_id, (a, b) => a.show_card_id - b.show_card_id);
+   FROM show_cards sc JOIN cards c ON c.id = sc.card_id WHERE sc.show_vendor_id = ? AND (c.copy_of IS NULL OR c.quantity > 0)`, (c) => c.card_id, (a, b) => a.show_card_id - b.show_card_id);
 
 function build(show: Show, old: Built | undefined, now: number): Built {
   const b: Built = { show, checkedAt: now, from: new Map(), json: { ...old?.json }, hashes: { ...old?.hashes }, token: "" };

@@ -3,6 +3,7 @@
 // and only through the functions here, which check that the acting user is one of the two people in the trade.
 // Accepting holds the vendor's cards with ordinary reservations (./reservations), and finishing marks them traded with
 // the ordinary status functions: there is no second set of rules for either.
+import { tookOne, wentAs } from "./copies";
 import { getDb } from "@/lib/db";
 import { showPhase, type Clock } from "@/lib/format";
 import type { Card, CardLocation, Show, ShowCardStatus, Thread, TradeStatus } from "@/lib/types";
@@ -845,9 +846,10 @@ export function completeTrade(userId: number, tradeId: number): TradeView {
         }
         throw new ValidationError(`${r.name} is marked ${r.show_card_status} to someone else. If it went in this trade, mark it available in your case first`);
       }
+      if (r.card_id !== null && tookOne(r.card_id, t.attendee_id, t.created_at, r)) continue;
       if (r.reservation_id !== null && r.hold_status === "confirmed") completeReservation(userId, r.reservation_id, "traded");
       // The hold was ended by hand, but the trade went ahead. Whoever else had it on hold did not get it.
-      else applyShowCardStatus(r.show_card_id, "traded", { confirmedTo: "declined" });
+      else wentAs("trade_cards", r.id, applyShowCardStatus(r.show_card_id, "traded", { confirmedTo: "declined" }));
     }
     setStatus(t.id, "completed");
     for (const r of cardRows(t)) if (r.side === "attendee" && r.card_id !== null) goneFromOwnCases(r.card_id, "traded", t.vendor_id);

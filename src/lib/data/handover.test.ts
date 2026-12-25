@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { getDb } from "@/lib/db";
 import type { Card, Show, User } from "@/lib/types";
 import {
+  getCase,
   acceptLoop, finishLoop, joinLoop, loopBoard, saveLoopOffers,
   HANDOVER_CODE_MS, HANDOVER_HOLD_MS, NotAllowedError, NotFoundError, TAKE_BACK_MS, ValidationError,
   acceptTrade, addCardsToCase, addCardsToList, arrival, bulkUpdateCase, cardJourney, claimDeal, claimWithCode, completeReservation, completeTrade, confirmReservation,
@@ -284,6 +285,9 @@ describe("several copies", () => {
   it("puts one back when it is undone", () => {
     hand(buyer, entry);
     takeBack(vendor.id, lastHandover());
+    // As with a single card it stays marked sold, for a new code. Undo puts it back.
+    expect(getCard(three.id)!.quantity).toBe(2);
+    setStatus(vendor.id, getCase(getCaseEntry(entry)!.show_vendor_id).find((e) => e.status === "sold")!.show_card_id, "available");
     expect(getCard(three.id)!.quantity).toBe(3);
     giveBack(buyer.id, hand(buyer, entry));
     expect(getCard(three.id)!.quantity).toBe(3);

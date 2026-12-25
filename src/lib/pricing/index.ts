@@ -14,7 +14,7 @@ export { OUTBOUND_HOSTS, setPricingFetch } from "./http";
 
 type LiveSource = PriceProvider["source"];
 type Outcome = "hit" | "miss" | "error";
-type CardRow = PriceableCard & { updated_at: string };
+type CardRow = PriceableCard & { updated_at: string; copy_of?: number | null };
 
 const PROVIDERS: Record<LiveSource, PriceProvider> = { tcgplayer, ebay, alt };
 const HOUR_MS = 3600_000;
@@ -51,9 +51,9 @@ const relevantProviders = (card: PriceableCard) => ORDER.map((s) => PROVIDERS[s]
 
 /** `priced`: the ones known to have a quote. Of the others only those that came with a value from a platform are read. */
 function readCards(ids: readonly number[], priced?: readonly number[]): CardRow[] {
-  const only = priced ? `AND (id IN (SELECT value FROM json_each(?)) OR (market_cents > 0 AND source IN (${IMPORTED})))` : "";
+  const only = priced ? `AND (id IN (SELECT value FROM json_each(?)) OR (market_cents > 0 AND (source IN (${IMPORTED}) OR copy_of IS NOT NULL)))` : "";
   return getDb().prepare(
-    `SELECT id, name, category, set_name, card_number, year, variant, condition, grader, grade, source, market_cents, updated_at
+    `SELECT id, name, category, set_name, card_number, year, variant, condition, grader, grade, source, market_cents, updated_at, copy_of
      FROM cards WHERE id IN (SELECT value FROM json_each(?)) ${only}`,
   ).all(JSON.stringify(ids), ...(priced ? [JSON.stringify(priced)] : [])) as CardRow[];
 }
@@ -110,7 +110,8 @@ export function getQuotes(cardIds: readonly number[], known?: ReadonlyMap<number
       if (shown.until) until = Math.min(until, shown.until);
       (shown.figure ? quotes : waiting).push({ card_id: card.id, source, cents: f.cents, basis: f.basis, url: f.url, fetched_at: f.fetched_at, not_for: notFor(source, card) });
     }
-    const platform = IMPORT_NAMES[card.source];
+    // A copy that was sold has a value here only if the line it came from had one from an app (src/lib/data/copies.ts).
+    const platform = IMPORT_NAMES[card.source] ?? (card.copy_of ? "collection app" : undefined);
     if (platform && card.market_cents !== null && card.market_cents > 0) {
       quotes.push({
         card_id: card.id, source: "import", cents: card.market_cents, basis: `Value from the vendor's ${platform} export`,

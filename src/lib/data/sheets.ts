@@ -3,6 +3,7 @@
 // has its list kept (src/lib/db/kept.ts), and a hold or a sale only makes the list of that one case be read again.
 //
 // What a page prints about a card is always read from the tables, by the ids found here.
+import { isSoldCopy } from "./handed";
 import { getDb, kept, keptWork, type Changed } from "@/lib/db";
 import { cameLater, type CameLater } from "@/lib/fresh/rule";
 import type { Card, CardLocation, Intent, ShowCardStatus, ShowVendor } from "@/lib/types";
@@ -36,6 +37,8 @@ export interface Listed {
   lent: number;
   /** Of the card, or the one its set is named after. null: nobody said. */
   year: number | null;
+  /** One of several copies, sold (./copies.ts). Only the vendor's own pages list it: visitors see the line it came from. */
+  copy: boolean;
 }
 export interface OpenCase extends ShowVendor { name: string; bio: string; cards: readonly Listed[] }
 
@@ -103,7 +106,7 @@ function pack(showVendorId: number, had?: Packed, changed?: Changed): Packed {
   ).all(showVendorId, ...(ids ? [JSON.stringify([...ids])] : [])) as Pick<Listed & { added_at: string }, "id" | "card_id" | "status" | "location" | "set_key" | "slot" | "total" | "added_at" | "lent">[]).map((r) => {
     const c = print.get(r.card_id)!;
     return [
-      r.id, r.card_id, STATUSES.indexOf(r.status) * 16 + PLACES.indexOf(r.location) * 4 + INTENTS.indexOf(c.intent), word(c.name), word(c.set_name), c.card_number, word(c.variant), word(c.category), word(c.grader), word(c.grade), word(r.set_key), r.slot, r.total,
+      r.id, r.card_id, (isSoldCopy(c) ? 64 : 0) + STATUSES.indexOf(r.status) * 16 + PLACES.indexOf(r.location) * 4 + INTENTS.indexOf(c.intent), word(c.name), word(c.set_name), c.card_number, word(c.variant), word(c.category), word(c.grader), word(c.grade), word(r.set_key), r.slot, r.total,
       r.added_at ? Date.parse(r.added_at) : 0, c.year || Number(/\b(?:19|20)\d\d\b/.exec(c.set_name)?.[0]) || null, ...(r.lent ? [r.lent] : []) as [number?],
     ];
   });
@@ -121,8 +124,8 @@ function unpack(p: Packed, showVendorId: number, userId: number): Listed[] {
   if (had?.user === userId) return had.cards;
   const w = p.words;
   const cards = p.rows.map(([id, card_id, how, name, set, card_number, variant, category, grader, grade, key, slot, total, , year, lent]): Listed => ({
-    id, card_id, show_vendor_id: showVendorId, owner_id: userId, status: STATUSES[how >> 4], location: PLACES[(how >> 2) & 3], intent: INTENTS[how & 3],
-    name: w[name], set_name: w[set], card_number, variant: w[variant], category: w[category], grader: w[grader], grade: w[grade], set_key: w[key], slot, total, year, lent: lent ?? 0,
+    id, card_id, show_vendor_id: showVendorId, owner_id: userId, status: STATUSES[(how >> 4) & 3], location: PLACES[(how >> 2) & 3], intent: INTENTS[how & 3],
+    name: w[name], set_name: w[set], card_number, variant: w[variant], category: w[category], grader: w[grader], grade: w[grade], set_key: w[key], slot, total, year, lent: lent ?? 0, copy: how >= 64,
   }));
   open.set(p, { user: userId, cards });
   return cards;
@@ -132,7 +135,14 @@ function unpack(p: Packed, showVendorId: number, userId: number): Listed[] {
 export function openCases(showId: number): OpenCase[] {
   const regs = kept<ShowVendor & { name: string; bio: string }>(
     "SELECT sv.*, u.name AS name, u.bio AS bio FROM show_vendors sv JOIN users u ON u.id = sv.user_id WHERE sv.show_id = ? AND sv.removed_at = '' ORDER BY sv.id", showId);
-  return regs.map((r) => ({ ...r, cards: unpack(packed(r.id), r.id, r.user_id) }));
+  return regs.map((r) => ({ ...r, cards: withoutCopies(unpack(packed(r.id), r.id, r.user_id)) }));
+}
+// The same list for as long as it was made from the same one: see listedAt.
+const lines = new WeakMap<readonly Listed[], readonly Listed[]>();
+function withoutCopies(cards: readonly Listed[]): readonly Listed[] {
+  let had = lines.get(cards);
+  if (!had) lines.set(cards, (had = cards.some((c) => c.copy) ? cards.filter((c) => !c.copy) : cards));
+  return had;
 }
 
 /** The cards of a case that came after it had been set up, as far as that can be told without the show's doors (src/lib/fresh/rule.ts). */
@@ -140,7 +150,7 @@ export const cameLaterIn = (showVendorId: number): readonly CameLater[] => packe
 
 /** How each card of a case is, and when it was put in, in ms. 0: before that was written down. */
 export const howIn = (showVendorId: number): { card_id: number; status: ShowCardStatus; location: CardLocation; intent: Intent; at: number }[] =>
-  packed(showVendorId).rows.map((r) => ({ card_id: r[1], status: STATUSES[r[2] >> 4], location: PLACES[(r[2] >> 2) & 3], intent: INTENTS[r[2] & 3], at: r[13] }));
+  packed(showVendorId).rows.map((r) => ({ card_id: r[1], status: STATUSES[(r[2] >> 4) & 3], location: PLACES[(r[2] >> 2) & 3], intent: INTENTS[r[2] & 3], at: r[13] }));
 
 /** The cards of one case, whether or not it was taken down. */
 export function listedIn(showVendorId: number, userId: number): Listed[] {

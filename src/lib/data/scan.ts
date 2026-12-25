@@ -18,7 +18,7 @@ import { assertActive } from "./standing";
 import { chunks, placeholders } from "./util";
 
 /** One of the vendor's own cards, with what a tap on it needs. A row of the packing list, but for every card with a cert number. */
-export interface ScanCard extends PackCard, HasCert, Pick<PackItem, "reasons" | "promised" | "askers" | "waiting" | "back" | "open_trade" | "last_call"> {
+export interface ScanCard extends PackCard, HasCert, Pick<PackItem, "reasons" | "promised" | "askers" | "waiting" | "back" | "open_trade" | "last_call" | "copies" | "went"> {
   /** Null: not in the case for this show. */
   show_card_id: number | null;
   location: CardLocation;
@@ -76,6 +76,7 @@ export function scanDesk(userId: number, showId: number, at?: Clock, read?: Pack
         state: i?.state ?? "todo", group: i?.group ?? (e ? "rest" : "suggest"), reasons: i?.reasons ?? hunted.get(c.id) ?? [], promised: i?.promised ?? [],
         askers: i?.askers ?? 0, waiting: i?.waiting ?? 0, back: i?.back ?? false, open_trade: i?.open_trade ?? false, last_call: i?.last_call ?? false,
         lot: e ? (lots.get(e.show_card_id) ?? null) : null, elsewhere: sold.has(c.id), here: who?.join(" and ") ?? "",
+        ...(i?.copies && { copies: i.copies }), ...(i?.went && { went: i.went }),
       };
     }),
     noCert: graded.filter((c) => !normCert(c.cert_number)).map((c) => ({ card_id: c.id, title: cardTitle(c), grader: c.grader, grade: c.grade })),

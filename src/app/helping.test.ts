@@ -63,7 +63,7 @@ denied("a table, a case or what is on it: only whose it is. A helper gets no fur
   "app/my-shows/[slug]/stamp/[showCardId]/code/route.ts": "GET",
   "app/my-shows/[slug]/who/actions.ts": "theyCameAction",
   "app/my-shows/[slug]/who/route.ts": "GET POST",
-  "app/my-shows/actions.ts": "joinShowAction updateBoothAction leaveShowAction addCardsAction applyListAction setCardAction bulkCaseAction removeFromCaseAction",
+  "app/my-shows/actions.ts": "joinShowAction updateBoothAction leaveShowAction addCardsAction lastCaseAction applyListAction setCardAction bulkCaseAction removeFromCaseAction",
   "app/my-shows/invite-actions.ts": "acceptInviteAction declineInviteAction setInvitesAction",
   "app/shows/[slug]/loops/actions.ts": "loopAction saveOffersAction pauseLoopsAction",
   "app/shows/[slug]/lots/actions.ts": "makeLotAction seekAction splitAction lotAction",
@@ -299,7 +299,7 @@ describe("somebody who helps at a table", () => {
   }, 120_000);
   it("has one way in: only ./helping knows whose table it is, and no session or account is ever swapped", () => {
     const using = ["app", "components", "lib"].flatMap(files).filter((f) => /table_helpers|table_helped/.test(readFileSync(join(SRC, f), "utf8")));
-    expect(using.sort()).toEqual(["lib/data/helping.ts", "lib/data/leave-account.ts", "lib/db/schema.ts", "lib/demo/helped.ts"]);
+    expect(using.sort()).toEqual(["lib/data/helping.ts", "lib/data/leave-account.ts", "lib/db/schema.ts", "lib/db/setup.ts", "lib/demo/helped.ts"]);
     const text = readFileSync(join(SRC, "lib/data/helping.ts"), "utf8");
     expect(text).not.toMatch(/export (const|function) actingAt/);
     expect(text).not.toMatch(/createSession\(|getCurrentUser\(|from "@\/lib\/auth"/);

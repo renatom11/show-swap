@@ -29,6 +29,9 @@ it("any order, renames, blanks filled in by hand, edits, sales and cards that co
     // How often a card was renamed since a copy of it was last in a file. After two times nobody can say that it is the same one.
     const missed = new Map<Copy, number>();
     const forgotten = new Set<number>();
+    // One of several copies was sold here (./copies.ts): the file goes on counting it until it says no more than are left.
+    const copies = new Map<number, { have: number; sold: number }>();
+    const left = (id: number, inFile: number) => { const o = copies.get(id); return !o || inFile <= o.have ? inFile : Math.max(o.have, inFile - o.sold); };
     const says = (c: { condition: string; grader: string; grade: string }) => `${c.condition}/${`${c.grader} ${c.grade}`.trim()}`;
     for (let step = 0; step < 9; step++) {
       const at = () => `run ${run} step ${step}`;
@@ -72,12 +75,14 @@ it("any order, renames, blanks filled in by hand, edits, sales and cards that co
       for (const c of app) {
         const n = names[c.card];
         // The slow part: every row is asked whether it says what this line of the file says.
-        const hits = rows.filter((x) => !taken.has(x.id) && x.name === n.name && says(x) === `${c.cond}/${c.grade}` && x.quantity === c.q && x.market_cents === c.v * 100 && (noSet || x.set_name === n.set) && (noNumber || x.card_number === n.number));
+        const hits = rows.filter((x) => !taken.has(x.id) && x.name === n.name && says(x) === `${c.cond}/${c.grade}` && x.quantity === left(x.id, c.q) && x.market_cents === c.v * 100 && (noSet || x.set_name === n.set) && (noNumber || x.card_number === n.number));
         const was = rowOf.get(c);
         const row = was === undefined ? hits.find((h) => !known.has(h.id)) : byId.get(was);
         expect(row && hits.includes(row), `${at()}: ${JSON.stringify({ ...c, ...n, was, now: row })}`).toBe(true);
         expect(row!.notes, at()).toBe(notes.get(row!.id) ?? "");
         taken.add(row!.id);
+        const o = copies.get(row!.id);
+        if (o) copies.set(row!.id, { have: row!.quantity, sold: c.q <= o.have ? 0 : o.sold });
         forgotten.delete(row!.id);
         rowOf.set(c, row!.id);
         // Somebody who is away has lost their row for good once another copy has it.
@@ -98,7 +103,9 @@ it("any order, renames, blanks filled in by hand, edits, sales and cards that co
         if (r() < 0.05 && !sold.has(x.id)) {
           addCardsToCase(u, show.id, [x.id]);
           setStatus(u, getCase(getRegistration(u, show.id)!.id).find((c) => c.id === x.id)!.show_card_id, "sold");
-          sold.set(x.id, says(x));
+          // What is left of several copies is still there, and no sale names it.
+          if (x.quantity > 1) copies.set(x.id, { have: x.quantity - 1, sold: (copies.get(x.id)?.sold ?? 0) + 1 });
+          else sold.set(x.id, says(x));
         }
       }
     }

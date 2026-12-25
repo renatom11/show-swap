@@ -33,10 +33,16 @@ export function HelpTable({ who, base, desk, cards: packed }: { who: number; bas
   useOfferSoon(true);
   useEffect(() => onSent(() => router.refresh()), [router]);
   const cards = unpackRows(packed), byId = new Map(cards.map((c) => [c.id, c]));
-  const asked = askedFor(query), { found, meant, only } = useLook(cards, (c) => cardSearchText({ cert_number: "", ...c }), asked);
+  const asked = askedFor(query), { found, meant, only } = useLook(cards.filter((c) => !c.copy), (c) => cardSearchText({ cert_number: "", ...c }), asked);
   const looking = asked.length > 1 && !selling;
 
-  const tap = (act: HelpAct, ref = 0, say = "", sure = false) => helpTap(who, base, { help: desk.id, act, ref, say, sure });
+  /** Copies sold since this page was read. One that has been sent counts until it is read again. */
+  const [sales, setSales] = useState<{ on: unknown; ref: number; key: string }[]>([]);
+  const tap = (act: HelpAct, ref = 0, say = "", sure = false) => {
+    const t = { help: desk.id, act, ref, say, sure };
+    if (say && (act === "sold" || act === "traded")) setSales([...sales.filter((s) => s.on === packed), { on: packed, ref, key: tapKey(t) }]);
+    helpTap(who, base, t);
+  };
   const waits = (act: HelpAct, ref = 0, say = "") => unsent.find((k) => tapKey(k) === tapKey({ help: desk.id, act, ref, say }));
   const going = <span className="font-bold">{lost ? LATER : "One moment…"}</span>;
   const wrong = Object.entries(trouble).filter(([key]) => key.startsWith(`${desk.id}:`));
@@ -104,13 +110,15 @@ export function HelpTable({ who, base, desk, cards: packed }: { who: number; bas
         <ul className={`${LIST} mt-3`}>
           {found.slice(0, MAX_FOUND).map((c) => {
             const gone = waits("sold", c.id), place = waits("floor", c.id);
+            // Of several copies each sale on its way is one fewer. The last one is a single card.
+            const sent = unsent.filter((k) => k.ref === c.id && k.say && (k.act === "sold" || k.act === "traded")), left = c.quantity - new Set([...sent.map(tapKey), ...sales.filter((s) => s.on === packed && s.ref === c.id && !trouble[s.key]).map((s) => s.key)]).size;
             const now: HelpCard = {
-              ...c, status: gone?.act === "sold" || gone?.act === "traded" ? gone.act : gone?.act === "back" ? "available" : c.status, behind: place ? place.act === "behind" : c.behind, where: place ? "" : c.where,
+              ...c, quantity: left, status: c.quantity > 0 && left < 1 ? "sold" : gone?.act === "sold" || gone?.act === "traded" ? gone.act : gone?.act === "back" ? "available" : c.status, behind: place ? place.act === "behind" : c.behind, where: place ? "" : c.where,
             };
             return (
               <Row
                 key={c.id} card={now} vendor={vendor} base={base} open={found.length < 3 || open === c.id} toggle={() => setOpen(open === c.id ? 0 : c.id)} tap={tap}
-                going={gone || place ? going : null} mine={!gone && desk.sales.includes(c.id)}
+                several={c.quantity > 1} going={gone || place || sent.length ? going : null} mine={!gone && desk.sales.includes(c.id)}
                 asking={questions.filter((q) => waits("ask", c.id, q))} asked={desk.asked.filter((a) => a.card === c.id)} lost={lost}
               />
             );
@@ -164,16 +172,17 @@ function Asked({ a, vendor, drop }: { a: HelpAsked; vendor: string; drop: () => 
 }
 
 interface RowProps {
-  card: HelpCard; vendor: string; base: string; open: boolean; toggle: () => void; tap: (act: HelpAct, ref?: number, say?: string, sure?: boolean) => void;
+  card: HelpCard; /** There were several copies when this page was read, and a tap says how many it saw. */ several: boolean; vendor: string; base: string; open: boolean; toggle: () => void; tap: (act: HelpAct, ref?: number, say?: string, sure?: boolean) => void;
   /** Something about it is on its way. */
   going: React.ReactNode; mine: boolean; asking: HelpAsk[]; asked: HelpAsked[]; lost: boolean;
 }
-function Row({ card: c, vendor, base, open, toggle, tap, going, mine, asking, asked, lost }: RowProps) {
+function Row({ card: c, several, vendor, base, open, toggle, tap, going, mine, asking, asked, lost }: RowProps) {
   const [step, setStep] = useState<"" | "ask" | "sold" | "traded">("");
   const gone = c.status === "sold" || c.status === "traded", aside = c.status === "reserved" && !c.held;
-  const state = c.status === "sold" ? "Sold" : c.status === "traded" ? "Traded" : c.held ? `On hold for ${c.held}` : aside ? `${vendor} has put it aside` : "";
+  const state = c.status === "sold" ? "Sold" : c.status === "traded" ? "Traded" : c.held ? (several && c.status !== "reserved" ? `${c.holds ?? 1} on hold${c.holds ? "" : ` for ${c.held}`}` : `On hold for ${c.holds ? `${c.holds} people` : c.held}`) : aside ? `${vendor} has put it aside` : "";
   const lies = gone ? "" : [c.behind ? "Behind the case" : "", c.where].filter(Boolean).join(" · ") || (c.only ? "" : "On the floor");
-  const mark = (act: "sold" | "traded") => { if (c.held || c.asked) setStep(act); else tap(act, c.id); };
+  const mark = (act: "sold" | "traded") => { if (c.held || (c.asked && !several)) setStep(act); else tap(act, c.id, several ? `${c.quantity}` : ""); };
+  const sellOne = (to: "sold" | "traded", held = "") => { tap(to, c.id, `${c.quantity}${held}`); setStep(""); };
   return (
     <li>
       <button type="button" onClick={toggle} aria-expanded={open} className="flex w-full flex-wrap items-center gap-3 px-3 py-2.5 text-left">
@@ -189,7 +198,17 @@ function Row({ card: c, vendor, base, open, toggle, tap, going, mine, asking, as
         <div className="px-3 pb-3">
           {going && <p role="status" className="mb-2">{going}</p>}
           {c.only && !gone && <p className="mb-2">{c.only}.</p>}
-          {step === "sold" || step === "traded" ? (
+          {(step === "sold" || step === "traded") && several ? (
+            <>
+              <p className="mb-2 text-lg leading-snug">Who took this one?</p>
+              <div className="flex flex-wrap gap-2">
+                {!c.holds && <Button className="wrap-anywhere" onClick={() => sellOne(step, " held")}>{c.held}</Button>}
+                {c.status !== "reserved" && <Button variant="secondary" onClick={() => sellOne(step)}>{c.holds ? "Nobody with a hold" : "Somebody else"}</Button>}
+                <Button variant="secondary" onClick={() => setStep("")}>Go back</Button>
+              </div>
+              {c.holds && <p className="mt-2">If it was one of the {c.holds} with a hold, ask {vendor} to mark it.</p>}
+            </>
+          ) : step === "sold" || step === "traded" ? (
             <>
               <p className="mb-2 text-lg leading-snug">{c.held ? `It is on hold for ${c.held}. Is that who took it?` : `${c.asked === 1 ? "Somebody has" : `${c.asked} people have`} asked to hold it, and will hear no. Is it gone?`}</p>
               <div className="flex flex-wrap gap-2">

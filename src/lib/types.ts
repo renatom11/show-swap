@@ -47,6 +47,8 @@ export interface Card {
   year: number | null; variant: string; condition: string; grader: string; grade: string; cert_number: string;
   quantity: number; market_cents: number | null; image_url: string; notes: string;
   intent: Intent; source: CardSource; external_id: string; dedupe_key: string; created_at: string; updated_at: string;
+  /** One of several copies, sold: the card it was one of (src/lib/data/copies.ts). */
+  copy_of?: number | null;
 }
 export interface CardList { id: number; owner_id: number; name: string; created_at: string }
 export interface ShowVendor {
