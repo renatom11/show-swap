@@ -3,6 +3,8 @@
 const SAID: readonly (readonly [RegExp, string])[] = [
   // A slab is something to look for, and having a card graded is a table: "graded" comes after the card, or somebody grades.
   [/\b(?:(?:can|could|do|should) (?:i|we) (?:get|have)|(?:to|where|how) get|getting|having) (?:\S+ )*?(?!(?:is|are|already|psa|bgs|beckett|cgc|sgc|not|or|and) )\S+ (?:graded|slabbed)(?: (?:here|today|now|at (?:the|this) show))?$/, "grading"],
+  [/\b(?:get|have) (?:(?:my|our|a|this|these|some) )?(?:\S+ )?(?:cards?|slabs?|this|these|it|them|one) (?:graded|slabbed)\b/, "grading"],
+  [/\b(?:want|need|like|got) (?:(?:to|have|get) )*(?:my|our|this|these) (?:\S+ ){0,3}?(?:graded|slabbed)(?: (?:here|today|now|please|at (?:the|this) show))*$/, "grading"],
   [/\bcan (?:my|our|a|this|these) .*\bbe (?:graded|slabbed)\b/, "grading"],
   [/\b(?:grades?|grading|slab) (?:my|our|a|the|this|these|some|your|his|her) (?:[a-z]+ )?cards?\b/, "grading"],
   [/^(?:who|does|do|can|is|will)\b.*(?<!\b(?:high|low|mid|top|better) )\b(?:grades?|grading) (?:[a-z]+ )?cards?\b/, "grading"],

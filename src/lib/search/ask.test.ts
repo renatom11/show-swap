@@ -109,7 +109,7 @@ describe("what people ask", () => {
   it("answers whole sentences like the one word they mean", () => {
     for (const [long, short] of [
       ["The vendor at B07 is not there, when are they back?", "B07"], ["nobody is at booth D09", "D09"], ["Where do beginners go?", "beginners"], ["where do beginners go to trade", "beginners"], ["That vendor sold me something and I am not happy", "not happy"], ["the card I bought here is fake", "not happy"],
-      ["where can I get a card graded", "grading"], ["who grades cards here", "grading"], ["can somebody grade my card", "grading"], ["where can I send a card to PSA", "grading"], ["I have a box from my grandfather, who buys that?", "grandfather box"],
+      ["where can I get a card graded", "grading"], ["who grades cards here", "grading"], ["I want my card graded", "grading"], ["get my card graded", "grading"], ["get card graded", "grading"], ["I want my Charizard graded", "grading"], ["I need these slabbed", "grading"], ["can somebody grade my card", "grading"], ["where can I send a card to PSA", "grading"], ["I have a box from my grandfather, who buys that?", "grandfather box"],
     ]) expect({ ...ask(long), words: "" }, long).toEqual({ ...ask(short), words: "" });
     for (const q of ["graded Charizard", "where can I get a graded Charizard", "do you have Charizard graded", "who has charizard graded", "graded cards"]) expect(ask(q), q).toMatchObject({ spot: null, wishes: { graded: true } });
   });

@@ -29,7 +29,11 @@ const HURT = [
   /\b(?:an?|any|call|need(?: the)?) (?:doctor|medic|nurse|paramedic|ambulance|first aid)\b(?! (?:card|joy|doom|strange|octopus|who)\b)/,
   /\b(?:i|we|he|she|they|somebody|someone|(?:my|our|a|the|this) \S+)(?: (?:am|m|is|are|s|was|just|has|have|got|feels?|feeling|very|so|really|a bit))* (?:sick|ill|unwell|dizzy|faint(?:ed|ing)?|hurt|injured|bleeding|collapsed|unconscious|passed out|not breathing|choking|having (?:an? )?(?:heart attack|seizure|stroke|allergic reaction)|chest pains?)(?! (?:cards?|pulls?|slabs?|of|by)\b)/,
   /\bim (?:(?:very|so|really|feeling|a bit) )*(?:sick|ill|unwell|dizzy|hurt|injured|bleeding)(?! (?:of|cards?)\b)/,
-  /^(?:heart attack|seizure|emergency|medical emergency|allergic reaction|bleeding)(?: (?:here|help))?$/,
+  /^(?:heart attack|seizure|emergency|medical emergency|allergic reaction|bleeding|chest pains?|cpr|not breathing)(?: (?:here|help))?$/,
+  // A frightened person says what they see: "does not wake up", "pain in his chest". A display that fell over is nobody.
+  /\bunconscious\b|\bpains? in (?:the|my|his|her|their) (?:chest|heart|arm)\b|\b(?:chest|heart) (?:hurts|is hurting)\b/,
+  /\b(?:wont|will not|doesnt|does not|didnt|did not|cant|can not|cannot|not|isnt) (?:wak(?:e|ing) up|respond(?:ing)?|mov(?:e|ing) any ?more|breath(?:e|ing))\b|\b(?:trouble|problems?|hard|difficulty) (?:to )?breath(?:e|ing)\b/,
+  new RegExp(String.raw`\b(?:i|he|she|somebody|someone|${WHOSE} ${SMALL}(?:${WHO}|m[ae]n|wom[ae]n|guy|lady|vendor|visitor|customer|seller)) (?:(?:just|has|have) )*(?:fell|fallen)(?: (?:down|over|hard|and|at|here|from|off|on)\b|$)`),
 ];
 
 /** Asked for, not lost: "my son" alone and "for my son" are about what a child likes, and a "looking for" with cards in it is about cards. */
@@ -37,12 +41,15 @@ const NOT = /^(?:my|our|mon|ma|notre) \S+(?: \S+)?$|\bfor (?:my|our|a|the) (?:\S
 
 /** Somebody in the hall bothers them. "Creepy Crawlies", "Following" and "Stalker" are cards, and "follow me on Instagram" is on a sign. */
 const ME = String.raw`(?:me|us|(?:my|our|a|this|the) (?:little |young |\d{1,2} year old )?(?:sons?|daughters?|kids?|child(?:ren)?|boys?|girls?|friends?|sister|brother|wife|husband|mom|grandson|granddaughter|helper))`;
-const WHOEVER = String.raw`(?:guys?|m[ae]n|dudes?|persons?|people|wom[ae]n|vendors?|visitors?|customers?|sellers?|dealers?|kids?|boys?|teenagers?|somebody|someone)`, ODD = String.raw`(?:creepy|weird|drunk|aggressive)`;
+const WHOEVER = String.raw`(?:guys?|m[ae]n|dudes?|persons?|people|wom[ae]n|vendors?|visitors?|customers?|sellers?|dealers?|kids?|boys?|teenagers?|somebody|someone)`, ODD = String.raw`(?:creepy|weird|drunk|aggressive|angry|violent|furious)`;
 const BOTHERED = [
-  new RegExp(String.raw`\b(?:bother(?:s|ed|ing)?|harass(?:es|ed|ing)?|follow(?:s|ed|ing)|stalk(?:s|ed|ing)?|threaten(?:s|ed|ing)?|bull(?:y|ies|ied|ying)|touch(?:es|ed|ing)|grab(?:s|bed|bing)|scar(?:es|ing)|grop(?:es|ed|ing)|hit(?:s|ting) on|star(?:es|ing) at|yell(?:s|ed|ing) at|scream(?:s|ed|ing) at) ${ME}\b(?! on (?:instagram|insta|twitter|x|tiktok|facebook|youtube|whatnot)\b)`),
+  new RegExp(String.raw`\b(?:bother(?:s|ed|ing)?|harass(?:es|ed|ing)?|follow(?:s|ed|ing)|stalk(?:s|ed|ing)?|threaten(?:s|ed|ing)?|bull(?:y|ies|ied|ying)|touch(?:es|ed|ing)|grab(?:s|bed|bing)|scar(?:es|ing)|grop(?:es|ed|ing)|hit(?:s|ting) on|star(?:es|ing) at|(?:yell|scream|shout)(?:s|ed|ing) at|film(?:s|ed|ing)|(?:takes|taking|took) (?:(?:a|some|many) )?(?:photos?|pictures?|pics?|videos?) of|(?:angry|mad|furious) (?:at|with)) ${ME}\b(?! on (?:instagram|insta|twitter|x|tiktok|facebook|youtube|whatnot)\b)`),
   /^(?:(?:being|getting|im|i am) )?(?:creepy|creeps?|harass(?:ing|ment|ed)|stalk(?:ing|ed)|unsafe|bother(?:ed|ing)|bull(?:ied|ying)|threatened)(?: (?:here|help|please|at (?:the|this|my) (?:show|table|booth)))*$/,
+  // "Fight" and "Security" are on cards: a fight that is going on, and somebody who is called.
+  /\b(?:theres|there is|its|broke out|breaking out|big|started) (?:a |an )?(?:fist ?)?fight\b|\bfight (?:at (?:the |this |my )?(?:table|booth|entrance|door|show|\w\d+)|broke out|going on|here)\b|^(?:fist ?fight|people fighting)$/,
+  /^(?:(?:please|can you|can somebody|somebody|i|we|need|want|call|get|find|where is|where are|is there|the|to|any) )*(?:security(?: guards?)?|police|cops?)(?: (?:here|please|now|help|at (?:the|this) show|desk|office))*$/,
   new RegExp(String.raw`\b${ODD} (?:old |young |drunk )?${WHOEVER}\b(?! (?:cards?|al)\b)`),
-  new RegExp(String.raw`\b(?:${WHOEVER}|he|she|they|hes|shes|theyre)(?: (?:here|there|at \S+|is|are|was|were|being|acting|getting|so|very|really|a bit))* (?:creepy|weird|drunk|aggressive|a (?:creep|stalker)|harassing|stalking)\b(?! (?:cards?|pokemon)\b)`),
+  new RegExp(String.raw`\b(?:${WHOEVER}|he|she|they|hes|shes|theyre)(?: (?:here|there|at \S+|is|are|was|were|being|acting|getting|so|very|really|a bit))* (?:creepy|weird|drunk|aggressive|angry|violent|furious|a (?:creep|stalker)|harassing|stalking|(?:fighting|yelling|shouting|screaming)(?! (?:types?|energy|pokemon)\b))\b(?! (?:cards?|pokemon|about|birds?)\b)`),
   /\b(?:feel|feels|feeling|am|im|are|getting|being) (?:(?:so|very|really|a bit|being|getting) )*(?:unsafe|not safe|threatened|harassed|bothered|followed|stalked|bullied|uncomfortable|(?:scared|afraid) of (?:him|her|them|a|this|that|the|some) \S)/,
   /\b(?:dont|do not|not|doesnt) feel(?:ing)? (?:(?:so|very|really|at all) )*safe\b/,
   /\b(?:wont|will not|doesnt|does not|not|dont) (?:leave|leaving) (?:me|us|my \S+) alone\b/,
