@@ -1,7 +1,7 @@
 // A shop with several tables types them all in the one booth field: "E01, E02, E03". Then each of its cards can say which table it is on
 // (show_cards.at_table, src/lib/data/which-table.ts). For everybody else nothing here says anything: a booth stays what was typed.
 // Pure functions, safe to import in the browser.
-import { boothKey } from "@/lib/floormap";
+import { boothKey, isNoBooth } from "@/lib/floormap";
 
 /** Of a card in SQL: its own table when that was said, otherwise the whole booth field. Aliases as in CASE_SELECT. */
 export const CARD_BOOTH = "iif(sc.at_table = '', sv.booth, sc.at_table)";
@@ -70,3 +70,5 @@ export function stopAt(showVendorId: number, table: string): number {
 }
 /** The shop of a stop. */
 export const shopOf = (stop: number): number => stop % SHOP;
+/** Where to ask, inside a sentence: "booth B18", or "the table" when that is not one number. */
+export const askAt = (booth: string): string => (isNoBooth(booth) || tablesOf(booth).length ? "the table" : `booth ${booth}`);

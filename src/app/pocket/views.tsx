@@ -26,9 +26,11 @@ import { SayLink } from "@/components/say/Say";
 import { ScanLink } from "@/components/scan/ScanLink";
 import { ShowScan, slabsOf } from "@/components/scan/ShowScan";
 import { SearchIcon } from "@/components/icons";
+import { useLook } from "@/components/search/useLook";
+import { cardSearchText } from "@/lib/db/text";
 import { Instead } from "@/components/search/Instead";
 import { LotTagLine } from "@/components/lots/LotTagLine";
-import { MarketValue } from "@/components/MarketValue";
+import { MarketValue, NotThePrice, notThePrice } from "@/components/MarketValue";
 import { Badge, Button, EmptyState, Input, Panel } from "@/components/ui";
 import { buttonClass } from "@/components/ui/Button";
 import { AwayTag } from "@/components/away/AwayTag";
@@ -46,6 +48,7 @@ import type { TickSay } from "@/lib/pocket/names";
 import { aloud } from "@/components/aloud";
 import { tick } from "@/components/walk/ticks";
 import { stopNumber, type PocketCard, type PocketMine, type PocketShow } from "@/lib/pocket/format";
+import { askAt } from "@/lib/booths";
 import { cardsShown, hallLine } from "@/lib/tables/hall";
 import { INTENT_LABEL, LOCATION_LABEL, type CardLocation, type Intent } from "@/lib/types";
 
@@ -63,6 +66,8 @@ export interface ViewProps {
 
 const LINK = "font-bold underline decoration-2 underline-offset-4";
 const PAGE = 40;
+/** As on the live page of a vendor. */
+const SEARCH_FROM = 40;
 
 function Back({ href, children }: { href: string; children: ReactNode }) {
   return <p className="mb-3"><a href={href} className={`inline-flex min-h-11 items-center ${LINK}`}><span aria-hidden="true" className="mr-1.5">←</span>{children}</a></p>;
@@ -223,6 +228,7 @@ export function ShowView({ copy, mine, base, query, from, go }: ViewProps) {
             )}
             {map && found.some(isHere) && <p className="mt-1"><a href={mapHref} className={`inline-flex min-h-11 items-center ${LINK}`}>See them on the map</a></p>}
             <div className="mt-3">
+              {!(wish && moneyWish(wish)) && found.some((c) => c.value) && <NotThePrice at={phase === "past" ? "the vendor" : undefined} />}
               {found.length > 0
                 ? <CardList key={q} cards={found} base={base} mine={mine} vendor />
                 : named ? null : lost ? <EmptyState title={`Nothing here for “${q}”`}>This box knows the cards, the vendors, booth numbers and the places on the map. Try one word, like “restroom”, a booth number, or a name.</EmptyState>
@@ -235,7 +241,7 @@ export function ShowView({ copy, mine, base, query, from, go }: ViewProps) {
           </section>
         ) : (
           <section aria-labelledby="vendors">
-            <h2 id="vendors" className="type-title mb-3 text-xl md:text-2xl">{phase === "live" ? "Vendors on the floor" : "Who’s coming"}</h2>
+            <h2 id="vendors" className="type-title mb-3 text-xl md:text-2xl">{phase === "live" ? "Vendors at the show" : "Who’s coming"}</h2>
             <ul className="divide-y divide-line rounded-xl border border-line bg-surface">
               {[...vendors].sort((a, b) => a.booth.localeCompare(b.booth, "en", { numeric: true })).map((v) => (
                 <li key={v.id}>
@@ -336,7 +342,7 @@ function Way({ copy, booth, base, from, setFrom }: Pick<ViewProps, "copy" | "bas
 export function VendorView(props: ViewProps & { id: number }) {
   const { copy, base, mine, id } = props;
   const vendor = copy.vendors.find((v) => v.id === id);
-  const cards = useMemo(() => searchPocket(copy, { vendorId: id }), [copy, id]);
+  const [q, setQ] = useState(""), all = useMemo(() => searchPocket(copy, { vendorId: id }), [copy, id]), { found: cards, meant } = useLook(all, cardSearchText, useDeferredValue(q.trim().slice(0, 100)));
   if (!vendor) return <Missing base={base} name={copy.show.name} what="vendor" />;
   return (
     <div className="page">
@@ -344,8 +350,10 @@ export function VendorView(props: ViewProps & { id: number }) {
       <div className="flex items-center gap-4"><BoothTag booth={vendor.booth} size="lg" /><h1 className="type-display min-w-0 text-heading wrap-anywhere md:text-4xl">{vendor.name}</h1><AwayTag away={awayInPocket(copy, id)} /></div>
       <div className="mt-6 grid items-start gap-6 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div className="min-w-0 max-md:order-2">
-          <h2 className="type-title mb-3 text-xl">{cardsShown(cards.length, vendor.partial)}</h2>
-          {cards.length > 0 ? <CardList cards={cards} base={base} mine={mine} /> : <EmptyState title="Nothing in this case yet" />}
+          <h2 className="type-title mb-3 text-xl">{cardsShown(all.length, vendor.partial)}</h2>
+          {all.length >= SEARCH_FROM && <div className="mb-3"><Input label="Search this case" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Card or player" enterKeyHint="search" autoComplete="off" />{q.trim() && <p className="mt-2 font-bold" role="status">{plural(cards.length, "card")} for “{meant || q.trim()}” in this case</p>}</div>}
+          {cards.some((c) => c.value) && <NotThePrice at={showPhase(copy.show) === "past" ? "the vendor" : askAt(vendor.booth)} />}
+          {cards.length > 0 ? <CardList key={q} cards={cards} base={base} mine={mine} /> : !all.length && <EmptyState title="Nothing in this case yet" />}
         </div>
         <div className="min-w-0 space-y-4">
           <Way {...props} booth={vendor.booth} />
@@ -376,7 +384,7 @@ export function CardView(props: ViewProps & { id: number }) {
             <h1 className="type-display text-heading wrap-anywhere md:text-5xl">{card.name}</h1>
             <p className="mt-2 text-lg text-muted wrap-anywhere">{cardSetLine(card)}</p>
             {cardGradeLine(card) && <p className="text-lg font-bold">{cardGradeLine(card)}</p>}
-            <MarketValue value={card.value} layout="block" className="mt-4" />
+            <MarketValue value={card.value} layout="block" note={notThePrice(card.intent, isHere(card) && showPhase(copy.show) !== "past" ? askAt(card.booth) : "")} className="mt-4" />
             {day && <p className="mt-1 text-sm text-muted">{card.value!.source !== "import" && `As of ${day.month} ${day.day}, ${day.year}. `}The price is the vendor’s to name, in person.</p>}
           </div>
           {!gone && (

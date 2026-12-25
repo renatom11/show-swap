@@ -194,7 +194,7 @@ describe("tell me, and the answer", () => {
     answerAsk(vendor.id, live.id, id, "behind_case");
     const alerts = listNotifications(fan.id);
     expect(alerts).toHaveLength(2);
-    expect(alerts[0].text).toContain("booth A1. On the floor.");
+    expect(alerts[0].text).toContain("booth A1. At the table.");
   });
   it("wakes a paused want instead of adding another, and uses one for any show", () => {
     const fan = makeUser("Fan");

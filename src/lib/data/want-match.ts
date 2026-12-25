@@ -121,10 +121,10 @@ export function activeWantsFor(vendorId: number, showId: number): Want[] {
 /** One batch of cards gives a want this many alerts of its own; the rest are counted in one more. */
 export const ALERTS_PER_BATCH = 5;
 
-/** "is at Big Show with Vintage Vault, booth A1. On the floor." */
+/** "is at Big Show with Vintage Vault, booth A1. At the table." */
 function whereText(location: CardLocation, showName: string, live: boolean, place: string): string {
   if (location === "off_site") return `is listed for ${showName} by ${place}. The card itself stays home: ask the vendor to arrange a look.`;
-  return `${live ? "is" : "will be"} at ${showName} with ${place}. ${location === "on_floor" ? "On the floor." : "Behind the case, ask to see it."}`;
+  return `${live ? "is" : "will be"} at ${showName} with ${place}. ${location === "on_floor" ? "At the table." : "Behind the case, ask to see it."}`;
 }
 
 interface NewCard extends Card, MatchableCard { show_card_id: number; at_table: string; location: CardLocation; intent: Intent }

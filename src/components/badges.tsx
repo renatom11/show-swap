@@ -16,7 +16,7 @@ export function IntentBadge({ intent, className }: IntentBadgeProps) {
 }
 
 export const LOCATION_SHORT: Record<CardLocation, string> = {
-  on_floor: "On the floor",
+  on_floor: "At the table",
   behind_case: "Behind the case",
   off_site: "Not at the show",
 };

@@ -1,9 +1,11 @@
 // What the words on one card mean, for somebody who does not collect, and where a grader lets anybody check a number. Only what is on that
 // card: no page has a dictionary.
 import { conditionCode } from "@/lib/shape";
-import { INTENT_LABEL, type Card } from "@/lib/types";
+import { INTENT_LABEL, LOCATION_LABEL, type Card, type CardLocation } from "@/lib/types";
 
 type Worded = Pick<Card, "category" | "set_name" | "variant" | "condition" | "grader" | "grade" | "cert_number" | "intent">;
+/** What the page says about it at this show. */
+export interface AtShow { location: CardLocation; /** It can be asked for. */ hold: boolean; /** Its number comes from the vendor. */ own: boolean }
 export interface Word { word: string; means: string }
 
 const RAW = " It has no slab, so this is how the vendor sees it: look for yourself.";
@@ -32,8 +34,20 @@ const outOfTen = (grade: string): string => {
   return `${grade} is out of 10: ${n >= 10 ? "as good as they come" : n >= 9 ? "almost perfect" : n >= 7 ? "small flaws only" : n >= 5 ? "wear you can see" : "a lot of wear"}.`;
 };
 
-export function wordsOn(c: Worded): Word[] {
-  const out: Word[] = [], text = `${c.variant} ${c.set_name}`, condition = conditionCode(c.condition);
+/** The small words that stand beside every card, for somebody who has never been to a show. */
+function wordsAt(c: Worded, { location, hold, own }: AtShow): Word[] {
+  const out: Word[] = [];
+  if (location === "on_floor") out.push({ word: LOCATION_LABEL.on_floor, means: "It lies there for you to see, in the glass case or in a box. Walk up and look." });
+  if (location === "behind_case") out.push({ word: "Behind the case", means: "The vendor has it there, but not in sight. Ask to see it." });
+  if (location === "off_site") out.push({ word: LOCATION_LABEL.off_site, means: "The vendor has it somewhere else. You can ask them to bring it." });
+  if (own) out.push({ word: "Value in the vendor’s own file", means: "A number from the vendor’s own list. Nobody checked it, and it is not what you pay." });
+  if (c.intent === "sale_or_trade") out.push({ word: INTENT_LABEL.sale_or_trade, means: "You can pay for it, or give the vendor cards of yours for it." });
+  if (hold) out.push({ word: "Hold", means: "The vendor puts the card aside for you until you come. It is free, and you don’t have to buy it." });
+  return out;
+}
+
+export function wordsOn(c: Worded, at?: AtShow): Word[] {
+  const out: Word[] = at ? wordsAt(c, at) : [], text = `${c.variant} ${c.set_name}`, condition = conditionCode(c.condition);
   if (c.grader) {
     out.push({ word: `${c.grader} ${c.grade}`.trim(), means: `${GRADERS[c.grader] ?? c.grader} is a company that looks at cards, gives them a grade and seals them in hard plastic, called a slab. ${outOfTen(c.grade)}`.trim() });
     if (c.cert_number) out.push({ word: "Cert number", means: "The number on the label of the slab. The company that graded it can tell which card belongs to it." });

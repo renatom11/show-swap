@@ -53,6 +53,7 @@ export function narrowPocket(cards: readonly PocketCard[], w: Wishes): { cards: 
   const kinds = w.kinds?.map((k) => k.toLowerCase());
   const fit = cards.filter((c) => {
     if (w.type && !(isPokemon(c) && isOfType(c.name, letterOf(w.type)))) return false;
+    if (w.at && c.location !== w.at) return false;
     if (w.graded && !c.grader) return false;
     if (w.buy && (isGone(c) || c.location === "off_site" || (c.intent !== "for_sale" && c.intent !== "sale_or_trade"))) return false;
     if (kinds?.length && !kinds.includes(c.category.toLowerCase())) return false;

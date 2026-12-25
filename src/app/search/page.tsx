@@ -4,6 +4,7 @@ import { SayAloud } from "@/components/aloud";
 import { AskBeacon } from "@/components/asks/AskBeacon";
 import { TellMe } from "@/components/asks/TellMe";
 import { CardTile } from "@/components/CardTile";
+import { NotThePrice } from "@/components/MarketValue";
 import { plural } from "@/components/format";
 import { ROUTES } from "@/components/routes";
 import { BoxLines, TypeLine } from "@/components/search/Beside";
@@ -115,6 +116,7 @@ export default async function SearchPage({ searchParams }: Props) {
           </p>
           {wishes ? <p className="leading-snug" data-wish>Showing <b>{wished}</b>.{moneyWish(wishes) && " The figure comes from a price site or the vendor’s own file. The vendor names the price."}{wishes.type && " By the types in the games. A card can show another one."} <Link href={`${ROUTES.search}?q=${encodeURIComponent(typed)}&exact=1`} className={LINK}>Only “{typed}”</Link></p>
             : meant && <Instead q={typed} meant={meant.q} back={`${ROUTES.search}?q=${encodeURIComponent(typed)}&exact=1`} />}
+          {!(wishes && moneyWish(wishes)) && results.some((r) => values[r.id]) && <NotThePrice className="mt-3 mb-0!" />}
           <div className="mt-4 space-y-10">
             {found.map(({ entries, matches }) => {
               const s = entries[0];

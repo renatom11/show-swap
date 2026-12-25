@@ -37,7 +37,7 @@ const NOW = new Date();
 const hoursAgo = (h: number) => new Date(NOW.getTime() - h * 3_600_000).toISOString();
 const TABS = [
   { key: "all", label: "All cards", href: "/dev/ui", count: 212 },
-  { key: "floor", label: "On the floor", href: "/dev/ui?t=floor", count: 140 },
+  { key: "floor", label: "At the table", href: "/dev/ui?t=floor", count: 140 },
   { key: "case", label: "Behind the case", href: "/dev/ui?t=case", count: 41 },
   { key: "off", label: "Not at the show", href: "/dev/ui?t=off", count: 31 },
 ];
@@ -81,7 +81,7 @@ export default function Kitchen() {
         <div className="grid gap-4 md:grid-cols-2">
           <Input label="Card name" name="name" placeholder="Charizard" hint="As it appears on the label." />
           <Input label="Year" name="year" defaultValue="abc" error="Year: use four digits, like 1999." />
-          <Select label="Location" name="location" options={[{ value: "on_floor", label: "On the floor" }, { value: "behind_case", label: "Behind the case" }]} />
+          <Select label="Location" name="location" options={[{ value: "on_floor", label: "At the table" }, { value: "behind_case", label: "Behind the case" }]} />
           <Input label="Collection file" type="file" name="file" optional />
           <Textarea label="Note to the vendor" name="note" optional className="md:col-span-2" />
           <Checkbox label="Personal collection" hint="People can ask to see it. It is not for sale." name="pc" defaultChecked />
@@ -145,7 +145,7 @@ export default function Kitchen() {
       <Block title="Tabs and stats">
         <Tabs items={TABS} current="floor" label="Card location" />
         <dl className="grid grid-cols-2 gap-3 md:grid-cols-4">
-          <Stat label="Cards in your case" value="212" /><Stat label="On the floor" value="140" hint="41 behind the case" />
+          <Stat label="Cards in your case" value="212" /><Stat label="At the table" value="140" hint="41 behind the case" />
           <Stat label="Market value" value="$18,240" /><Stat label="Reserved" value={6} />
         </dl>
       </Block>

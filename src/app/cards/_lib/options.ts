@@ -21,7 +21,7 @@ export const INTENT_SHORT: Record<Intent, string> = {
 };
 
 export const LOCATION_OPTIONS: { value: CardLocation; label: string; short: string; hint: string }[] = [
-  { value: "on_floor", label: "On the floor", short: "Floor", hint: "In the display case at your booth." },
+  { value: "on_floor", label: "On the floor", short: "Floor", hint: "At your booth, in sight. Visitors read “At the table”." },
   { value: "behind_case", label: "Behind the case", short: "Behind", hint: "At the show but not displayed. People ask to see it." },
   { value: "off_site", label: "Not at the show", short: "Home", hint: "At home or in the vault, available by arrangement." },
 ];

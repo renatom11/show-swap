@@ -142,13 +142,13 @@ describe("a table nobody is at today", () => {
     const page = text(await search("al kaline"));
     expect(page).toMatch(/1 card for “al kaline”, but its table is not here today/);
     expect(page).toContain("Not at the table today");
-    expect(page).not.toMatch(/to walk to|On the floor|Add to my walk/);
+    expect(page).not.toMatch(/to walk to|At the table|Add to my walk/);
     const place = await search("D09");
     expect(text(place)).toMatch(/The Ortegas ?Not at the table today/);
     expect(place).not.toContain("way?to=D09");
     const phone = text(await saved(ShowView, { q: "al kaline" }));
     expect(phone).toContain("1 card, but its table is not here today");
-    expect(phone).not.toMatch(/On the floor|See them on the map/);
+    expect(phone).not.toMatch(/At the table|See them on the map/);
   });
   it("is as before once the vendor says they are here", async () => {
     asks.who = casey;
@@ -157,8 +157,8 @@ describe("a table nobody is at today", () => {
     sayHere(ortegas.id, at(ortegas));
     const page = text(await search("al kaline"));
     expect(page).toBe(text(before));
-    expect(page).toMatch(/1 booth to walk to.*On the floor.*Add to my walk/);
-    expect(text(await saved(ShowView, { q: "al kaline" }))).toMatch(/Yes: 1 card at booth D09.*On the floor/);
+    expect(page).toMatch(/1 booth to walk to.*At the table.*Add to my walk/);
+    expect(text(await saved(ShowView, { q: "al kaline" }))).toMatch(/Yes: 1 card at booth D09.*At the table/);
     expect(getCase(at(ortegas))).toHaveLength(2);
   });
 });

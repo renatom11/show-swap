@@ -78,15 +78,17 @@ export function notify(userId: number, { kind, text, href, dedupeKey }: NotifyIn
 
 /** Your alerts, newest first. For the next page pass the last id you have as `before`. */
 export function listNotifications(userId: number, opts: { limit?: number; before?: number } = {}): Notification[] {
-  const db = getDb(), rows = db
+  const db = getDb(), rows = (db
     .prepare("SELECT * FROM notifications WHERE user_id = ? AND id < ? ORDER BY id DESC LIMIT ?")
-    .all(userId, opts.before ?? Number.MAX_SAFE_INTEGER, clampLimit(opts.limit, 50, 200)) as Notification[];
+    .all(userId, opts.before ?? Number.MAX_SAFE_INTEGER, clampLimit(opts.limit, 50, 200)) as Notification[]).map((n) => ({ ...n, text: inTodaysWords(n.text) }));
   // The page of a show that was taken down or deleted since is "not found". What happened is still true, so only the link goes.
   const slugs = [...new Set(rows.flatMap((n) => slugIn(n.href) ?? []))];
   if (!slugs.length) return rows;
   const there = new Set((db.prepare("SELECT slug FROM shows WHERE removed_at = '' AND slug IN (SELECT value FROM json_each(?))").all(JSON.stringify(slugs)) as { slug: string }[]).map((s) => s.slug));
   return rows.map((n) => { const slug = slugIn(n.href); return slug && !there.has(slug) ? { ...n, href: "" } : n; });
 }
+/** Alerts written before "On the floor" became "At the table" for visitors. */
+export const inTodaysWords = (text: string): string => text.replace(". On the floor.", ". At the table.");
 const slugIn = (href: string) => /^\/(?:shows|my-shows)\/([^/?#]+)/.exec(href)?.[1];
 
 /** For the count on the bell. */

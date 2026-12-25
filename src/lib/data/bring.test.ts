@@ -180,7 +180,7 @@ describe("the packing list", () => {
     const at = ++clock;
     tick("Alpha", "floor", { clock: at }); tick("Alpha", "floor", { clock: at }); tick("Alpha", "floor");
     expect(item("Alpha")).toMatchObject({ state: "packed", location: "on_floor", waiting: 0, askers: 1 });
-    expect(texts(fan)).toEqual([expect.stringMatching(/^It’s coming: Alpha will be at Next Show with Vault, booth A1\. On the floor\./)]);
+    expect(texts(fan)).toEqual([expect.stringMatching(/^It’s coming: Alpha will be at Next Show with Vault, booth A1\. At the table\./)]);
     // Moved behind the case before Casey looked: the alert is corrected, not repeated.
     tick("Alpha", "behind");
     expect(texts(fan)).toEqual([expect.stringContaining("Behind the case")]);

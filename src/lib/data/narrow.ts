@@ -23,6 +23,7 @@ export function narrowSearch(showId: number, filters: ShowSearch, w: Wishes): Na
   if (!hasWish(w)) return { filters, noValue, noYear, held: 0 };
   let fit = listedFor(showId, filters).filter((l) =>
     (!w.type || (isPokemon(l) && isOfType(l.name, letterOf(w.type)))) &&
+    (!w.at || l.location === w.at) &&
     (!w.graded || l.grader !== "") &&
     (!w.buy || (isAtTable(l) && (l.intent === "for_sale" || l.intent === "sale_or_trade"))) &&
     (!w.kinds?.length || w.kinds.some((k) => sameNocase(k, l.category))));

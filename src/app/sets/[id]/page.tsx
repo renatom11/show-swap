@@ -22,7 +22,7 @@ import { RoomBooths, RoomSummary, ShowChips, chooseShow } from "../_components/R
 
 export const metadata: Metadata = { title: "My set" };
 
-const LOCATION = { on_floor: "On the floor", behind_case: "Behind the case, ask to see it", off_site: "Not at the show" };
+const LOCATION = { on_floor: "At the table", behind_case: "Behind the case, ask to see it", off_site: "Not at the show" };
 
 export default async function SetPage({ params, searchParams }: RouteProps<"id">) {
   const { id } = await params;

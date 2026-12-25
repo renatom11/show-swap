@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { cardTable, tablesOf } from "@/lib/booths";
+import { askAt, cardTable, tablesOf } from "@/lib/booths";
 import Link from "@/components/Link";
 import { notFound } from "next/navigation";
 import { cache, type ReactNode } from "react";
@@ -21,7 +21,7 @@ import { cardGradeLine, cardSetLine } from "@/components/format";
 import { CallTag } from "@/components/last-call/CallTag";
 import { LookBeacon } from "@/components/last-call/LookBeacon";
 import { MarketQuotes } from "@/components/MarketQuotes";
-import { MarketValue } from "@/components/MarketValue";
+import { MarketValue, notThePrice } from "@/components/MarketValue";
 import { Badge, Button, type BadgeTone } from "@/components/ui";
 import { Say, SayLink } from "@/components/say/Say";
 import { VendorCard } from "@/components/VendorCard";
@@ -70,15 +70,15 @@ export async function generateMetadata({ params }: PageProps<"/shows/[slug]/card
 function locationText({ location, booth: written }: CaseEntry, phase: ShowPhase, back?: string): string {
   // Several tables, and the vendor has not said which: "E01, E02 or E03, ask there" is the whole answer.
   const booth = cardTable(written);
-  if (booth !== written && phase !== "past" && location !== "off_site" && !back) return `${phase === "upcoming" ? "Will be " : ""}${location === "on_floor" ? "on the floor" : "behind the case"} at booth ${booth}`.replace(/^o/, "O").replace(/^b/, "B");
-  const at = booth ? ` at booth ${booth}` : "";
+  if (booth !== written && phase !== "past" && location !== "off_site" && !back) return `${phase === "upcoming" ? "Will be " : ""}${location === "on_floor" ? "at the table, booth" : "behind the case at booth"} ${booth}`.replace(/^[ab]/, (c) => c.toUpperCase());
+  const at = booth ? `${location === "on_floor" ? ", booth" : " at booth"} ${booth}` : "";
   // Nobody can walk up to a table that is not there yet, or no longer.
-  if (phase === "past") return location === "on_floor" ? `It was on the floor${at}` : location === "behind_case" ? `It was behind the case${at}` : "It was not at the show";
-  if (phase === "upcoming" && location === "on_floor") return `Will be on the floor${at}`;
+  if (phase === "past") return location === "on_floor" ? `It was at the table${at}` : location === "behind_case" ? `It was behind the case${at}` : "It was not at the show";
+  if (phase === "upcoming" && location === "on_floor") return `Will be at the table${at}`;
   if (phase === "upcoming" && location === "behind_case") return `Will be behind the case${at}: ask the vendor to see it`;
   if (back === NOT_TODAY && location !== "off_site") return `${booth ? `Booth ${booth}. ` : ""}Nobody is at the table today`;
-  if (back && location !== "off_site") return `${location === "on_floor" ? "On the floor" : "Behind the case"}${at}. The vendor is back about ${back}`;
-  if (location === "on_floor") return `On the floor${at}: walk up and take a look`;
+  if (back && location !== "off_site") return `${location === "on_floor" ? "At the table" : "Behind the case"}${at}. The vendor is back about ${back}`;
+  if (location === "on_floor") return `At the table${at}: walk up and take a look`;
   if (location === "behind_case") return `Behind the case${at}: ask the vendor to see it`;
   return "Not at the show: available by arrangement";
 }
@@ -129,7 +129,7 @@ export default async function CardPage({ params, searchParams }: PageProps<"/sho
   const held = user ? getMyOpenReservation(user.id, entry.show_card_id) : null;
   const spot = gone ? null : inCasePhoto(show, entry.show_vendor_id, [entry.show_card_id]);
   const canAct = !gone && !showIsOver(show);
-  const live = showPhase(show) === "live", own = user?.id === entry.vendor_id;
+  const phase = showPhase(show), live = phase === "live", own = user?.id === entry.vendor_id;
   /** Shown for a collector, and that is who reads this. */
   const yours = entry.lent && user && !own ? whereLent(user.id, entry.id) : null;
   const open = live && entry.intent !== "pc" && user?.id !== entry.vendor_id;
@@ -191,7 +191,7 @@ export default async function CardPage({ params, searchParams }: PageProps<"/sho
             {/* A word such as LP is all there is about the shape of a raw card, unless the vendor wrote more. */}
             {grade && (entry.grader ? <p className="font-bold md:text-lg">{grade}</p>
               : <p className="leading-snug wrap-anywhere md:text-lg" data-condition><b>Condition {grade}</b>, given by the {entry.lent ? "owner" : "vendor"}.{!entry.notes.trim() && !own && canAct && " Not described further: ask."}</p>)}
-            <MarketValue value={values[entry.id]} layout="block" className="mt-3 md:mt-4" />
+            <MarketValue value={values[entry.id]} layout="block" note={notThePrice(entry.intent, gone || phase === "past" || entry.location === "off_site" || away?.about === NOT_TODAY ? "" : askAt(entry.booth))} className="mt-3 md:mt-4" />
         </div>
         <div className="w-full min-w-0 space-y-6 md:w-auto md:col-span-1 md:col-start-2">
 
@@ -224,7 +224,7 @@ export default async function CardPage({ params, searchParams }: PageProps<"/sho
             </div>
           )}
 
-          <CardWords card={entry} />
+          <CardWords card={entry} at={{ location: entry.location, hold: /hold/.test(todo.label), own: values[entry.id]?.source === "import" }} />
 
           {/* What the vendor said out loud. Written down on this phone, and never sent here: neither the owner nor a helper has the line. */}
           {entry.intent !== "pc" && !behind && (

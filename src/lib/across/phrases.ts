@@ -77,6 +77,8 @@ export const PHRASES = {
   notSale: say("Sorry, it is not for sale", "Lo siento, no está a la venta", "申し訳ありません、これは販売していません", "不好意思，这张不卖", "不好意思，這張不賣", "죄송하지만 판매하지 않습니다", "Non, elle n’est pas à vendre"),
   glass: say("Sorry, only through the glass", "Lo siento, solo a través del vidrio", "申し訳ありません、ケース越しにご覧ください", "不好意思，只能隔着玻璃看", "不好意思，只能隔著玻璃看", "죄송하지만 유리 너머로만 봐 주세요", "Non, seulement à travers la vitre"),
   tellYou: say("Let me tell you", "Ahora se lo digo", "今お伝えします", "我告诉您", "我告訴您", "말씀드릴게요", "Je vous le dis tout de suite"),
+  // Opens a field on their side: the figure goes from one side of the screen to the other, and nowhere else.
+  writeHere: say("Write it down", "Escribirlo", "書いて見せる", "写给对方看", "寫給對方看", "적어서 보여 주기", "L’écrire"),
   offer: say("Make me an offer", "Hágame una oferta", "ご希望の金額を教えてください", "您出个价吧", "您出個價吧", "원하시는 가격을 말씀해 주세요", "Faites-moi une offre"),
   yesTrade: say("Yes, I would trade it", "Sí, la cambio", "はい、トレードできます", "可以，我愿意换", "可以，我願意換", "네, 교환 가능합니다", "Oui, je l’échange"),
   maybe: say("Maybe. What do you have?", "Tal vez. ¿Qué tiene?", "カードによります。何をお持ちですか？", "看情况，您有什么卡？", "看情況，您有什麼卡？", "카드에 따라서요. 어떤 카드가 있으세요?", "Peut-être. Qu’avez-vous ?"),

@@ -10,6 +10,7 @@ import { TellMe } from "@/components/asks/TellMe";
 import { LOCATION_SHORT } from "@/components/badges";
 import { CopiesLine } from "@/components/best/CopiesLine";
 import { CardTile } from "@/components/CardTile";
+import { NotThePrice } from "@/components/MarketValue";
 import { plural } from "@/components/format";
 import { Report } from "@/components/Report";
 import { Instead } from "@/components/search/Instead";
@@ -207,7 +208,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
   const href = (patch: Partial<Record<"q" | "category" | "intent" | "location" | "sort" | "page" | "exact" | "type" | (typeof WISH_PARAMS)[number], string>>) => {
     // Read out of the words once, a wish is a filter like the others, which can be changed and taken off.
     const literally = patch.exact !== undefined, w = literally ? chosen : wishes;
-    const next = { q: literally ? q : words, category: (w.kinds ?? kinds).join(","), intent: intent ?? "", location: location ?? "", type: w.type ?? "", ...wishParams(w), sort: byTaste ? "taste" : sort ?? "", page: "", exact: literal ? "1" : "", ...patch };
+    const next = { q: literally ? q : words, category: (w.kinds ?? kinds).join(","), intent: intent ?? "", location: location ?? w.at ?? "", type: w.type ?? "", ...wishParams(w), sort: byTaste ? "taste" : sort ?? "", page: "", exact: literal ? "1" : "", ...patch };
     const qs = new URLSearchParams(Object.entries(next).filter(([, v]) => v));
     // The first page of everything, in the ordinary order, is still the list.
     return qs.size ? `${base}?${qs}` : `${base}?all=1`;
@@ -237,7 +238,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
 
   const place = [show.venue, show.address, [show.city, show.region].filter(Boolean).join(", ")].filter(Boolean).join(" · ");
   const copy = {
-    live: { ask: "Is this card at the show?", vendors: "Vendors on the floor", cards: "What’s here right now", lede: "Search every case on the floor, including what’s behind the table." },
+    live: { ask: "Is this card at the show?", vendors: "Vendors at the show", cards: "What’s here right now", lede: "Search every case at the show, including what’s behind the table." },
     upcoming: { ask: "Will this card be at the show?", vendors: "Who’s coming", cards: "What they’re bringing", lede: "Vendors post their cases here before the doors open. See who’s coming and what they’re bringing." },
     past: { ask: "Was this card at the show?", vendors: "Who was there", cards: "What was there", lede: "This show is over. The cases are kept as they were." },
   }[phase];
@@ -248,16 +249,16 @@ export default async function ShowPage({ params, searchParams }: Props) {
   if (sort || byTaste) hiddenParams.sort = byTaste ? "taste" : sort!;
   if (chosen.type) hiddenParams.type = chosen.type;
   Object.assign(hiddenParams, Object.fromEntries(Object.entries(wishParams(chosen)).filter(([, v]) => v)));
-  const narrowed = wishWords({ ...wishes, kinds: undefined });
+  const narrowed = wishWords({ ...wishes, kinds: undefined, at: undefined });
 
   // What is on, for the closed control on a phone.
-  const isOn = [on.join(", "), ...narrowed, intent && INTENT_LABEL[intent], location && LOCATION_SHORT[location], byTaste ? "Cards you may like first" : sort && `Market value: ${sort === "high" ? "high to low" : "low to high"}`].filter(Boolean).join(", ");
+  const isOn = [on.join(", "), ...narrowed, intent && INTENT_LABEL[intent], (location ?? wishes.at) && LOCATION_SHORT[(location ?? wishes.at)!], byTaste ? "Cards you may like first" : sort && `Market value: ${sort === "high" ? "high to low" : "low to high"}`].filter(Boolean).join(", ");
   const count = total === 0 ? (spot && about ? `No card for “${about}”` : spot ? `That is what this show has for “${q}”` : "No cards match") : `${plural(total - narrow.held, "card")}${about ? ` for “${about}”` : ""}${narrow.held ? `, and ${narrow.held} on hold` : ""}${nobody ? (total === 1 ? ", but its table is not here today" : ", but their tables are not here today") : ""}`;
   const chipRows = (
     <>
       {categories.length > 1 && <ChipRow label="Category" chips={categoryChips} current={on.length ? on : ""} />}
       <ChipRow label="Buy or trade" chips={intentChips} current={intent ?? ""} />
-      <ChipRow label="Where" chips={locationChips} current={location ?? ""} />
+      <ChipRow label="Where" chips={locationChips} current={location ?? wishes.at ?? ""} />
       <ChipRow label="Sort" chips={sortChips} current={byTaste ? "taste" : sort ?? ""} />
       {byTaste && <p className="text-sm text-muted">Cards like the ones you said yes to come first. Every other card is still here, after them. <Link href="/taste" className="font-bold underline underline-offset-4">What this goes by</Link></p>}
     </>
@@ -463,6 +464,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
                   {q && phase === "live" && page === 1 && <CopiesLine count={copiesFound(entries, user?.id ?? null)} slug={show.slug} className="mb-4 max-w-xl" />}
                   {(q || filtered) && <SearchMap showId={show.id} slug={show.slug} filters={filters} away={away} />}
                   {range && <p className="mb-3 text-sm text-muted tabular-nums">Showing {range}{total.toLocaleString("en-US")}</p>}
+                  {!moneyWish(wishes) && entries.some((e) => values[e.id]) && <NotThePrice at={phase === "past" ? "the vendor" : undefined} />}
                   {grid}
                   {pager}
                   {page === 1 && <BoxLines found={digs} base={base} className="mt-6" />}

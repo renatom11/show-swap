@@ -24,9 +24,9 @@ export const TALK: Record<Ask, Question> = {
   // ---- A visitor, to the vendor ----
   sale: { answers: [["yesSale", ["see", "price", "damage"]], ["onlyTrade", ["binder", "see", "think"]], ["notSale", ["trade", "binder", "more"]]] },
   see: { answers: [["ofCourse", ["first", "tongue", "damage", "price"]], ["moment", ["price", "damage", "think"]], ["glass", ["damage", "price", "photo"]]] },
-  // No figure is asked for, offered or typed here: it is said, or written on paper.
-  price: { answers: [["tellYou", ["write", "take", "think"]], ["offer", ["binder", "write", "think"]], ["notSale", ["trade", "binder", "more"]]] },
-  write: { answers: [["ofCourse", ["take", "cash", "think"]], ["moment", ["cash", "think"]]] },
+  // It is said, or whoever is asked writes it on their side (WRITES).
+  price: { answers: [["tellYou", ["write", "take", "think"]], ["writeHere", ["take", "cash", "think"]], ["offer", ["binder", "write", "think"]], ["notSale", ["trade", "binder", "more"]]] },
+  write: { answers: [["writeHere", ["take", "cash", "think"]], ["ofCourse", ["take", "cash", "think"]], ["moment", ["cash", "think"]]] },
   trade: { answers: [["yesTrade", ["binder", "see", "damage"]], ["maybe", ["binder", "think"]], ["noTrade", ["price", "more", "think"]]] },
   binder: { answers: [["showMe", ["see", "price", "thanks"]], ["later", ["hold", "thanks"]], ["noThanks", ["price", "think"]]] },
   first: { answers: [["yes", ["damage", "price", "take"]], ["no", ["damage", "price", "think"]], ["dontKnow", ["see", "damage", "price"]]] },
@@ -61,6 +61,8 @@ export const TALK: Record<Ask, Question> = {
   else: { answers: [["yesElse", ["which", "whichSet", "leaf"]], ["nothingElse", ["bye"]]] },
   bye: { answers: [["thankYou", ANY]] },
 };
+/** The answer that is written, with the number keys: it stands large on the side of whoever asked, and is gone with the next question. */
+export const WRITES: Phrase = "writeHere";
 /** The ones that say goodbye. */
 export const ENDS: readonly Ask[] = ["think", "thanks", "bye"];
 /** Under words somebody typed, whatever they are. */
