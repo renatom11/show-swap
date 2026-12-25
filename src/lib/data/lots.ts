@@ -254,7 +254,7 @@ export function sellLot(userId: number, lotId: number, to: { splitId: number } |
       const holds = new Map(to === "other" || !split ? [] : splitCards(split.id).map((c) => [c.lot_card_id, c.reservation_id]));
       for (const c of cards) {
         const hold = holds.get(c.id);
-        wentAs("lot_cards", c.id, hold ? completeReservation(userId, hold, "sold").show_card_id : applyShowCardStatus(c.show_card_id!, "sold", { confirmedTo: "declined" }));
+        wentAs("lot_cards", c.id, hold ? completeReservation(userId, hold, "sold", false, 1).show_card_id : applyShowCardStatus(c.show_card_id!, "sold", { confirmedTo: "declined" }));
       }
     });
     if (split && to !== "other") {

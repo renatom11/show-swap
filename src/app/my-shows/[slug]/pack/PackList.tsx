@@ -5,6 +5,7 @@ import Link from "@/components/Link";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { CardFace } from "@/components/CardFace";
 import { cx } from "@/components/cx";
+import { HowMany } from "@/components/HowMany";
 import { cardGradeLine, cardSetLine, formatPrice, plural } from "@/components/format";
 import { Instead } from "@/components/search/Instead";
 import { useLook } from "@/components/search/useLook";
@@ -111,9 +112,9 @@ export function PackList({ way, rows: packed, slug, showVendorId, readAt, gone, 
   const searching = find.trim() !== "";
   const { found, meant, only } = useLook(now, (r) => cardSearchText({ cert_number: "", ...r }), find);
 
-  const send = (r: PackRow, what: PackDo, held: Held = false) => {
+  const send = (r: PackRow, what: PackDo, held: Held = false, took?: number) => {
     if (what === "home" && homeUnsaid(slug)) setHomed(r.card_id);
-    tick?.([r.card_id], what, SALE.has(what) ? { n: copiesOf(r), held } : undefined);
+    tick?.([r.card_id], what, SALE.has(what) ? { n: copiesOf(r), held, ...(took && { took }) } : undefined);
   };
   const act = (r: PackRow, what: PackDo) => {
     if (what === "home" && r.promised.length && r.state !== "home") return setAsk({ cardId: r.card_id, what });
@@ -204,7 +205,7 @@ export function PackList({ way, rows: packed, slug, showVendorId, readAt, gone, 
                     key={r.card_id} row={r} goes={(searching || r.promised.length > 0) && !isGone(r) ? where(r.card_id) : ""} notice={r.group === "suggest" ? notices[r.card_id] : undefined} way={way} slug={slug} unsent={unsent.has(r.card_id)} onDo={(what) => act(r, what)}
                     homed={homed === r.card_id && r.state === "home"}
                     ask={ask?.cardId === r.card_id ? ask.what : null}
-                    onYes={(what, held) => { setAsk(null); send(r, what, held); }}
+                    onYes={(what, held, took) => { setAsk(null); send(r, what, held, took); }}
                     onNo={() => setAsk(null)}
                   />
                 ))}
@@ -343,7 +344,7 @@ interface RowProps {
   onDo: (what: PackDo) => void;
   ask: PackDo | null;
   /** `held`: who took it, when somebody has it on hold. */
-  onYes: (what: PackDo, held?: Held) => void;
+  onYes: (what: PackDo, held?: Held, took?: number) => void;
   onNo: () => void;
 }
 function Row({ row: r, homed, goes, notice, way, slug, unsent, onDo, ask, onYes, onNo }: RowProps) {
@@ -389,7 +390,7 @@ function Row({ row: r, homed, goes, notice, way, slug, unsent, onDo, ask, onYes,
       </div>
       {((r.copies ?? 1) > 1 || (way === "home" && r.went)) && !isGone(r) && (
         <p className="flex min-h-11 flex-wrap items-center gap-x-4 px-3 pb-1 text-sm font-bold">
-          {(r.copies ?? 1) > 1 && <span>{r.copies} copies{r.aside ? `, ${r.aside + r.promised.length} on hold` : ""}</span>}
+          {(r.copies ?? 1) > 1 && <span>{r.copies} copies{r.aside || r.kept ? `, ${(r.aside ?? 0) + (r.kept ?? r.promised.length)} on hold` : ""}</span>}
           {way === "home" && r.went && <>
             <span>{r.went.n} gone</span>
             <button type="button" onClick={() => onDo("unsold")} aria-label={`One ${r.name} is not gone after all`} className="min-h-11 underline decoration-2 underline-offset-4">Undo one</button>
@@ -419,7 +420,7 @@ function Row({ row: r, homed, goes, notice, way, slug, unsent, onDo, ask, onYes,
         })}
       </div>
       {ask && (
-        <Confirm ask={ask} promised={r.promised} aside={r.aside} several={ask !== "home" && (r.copies ?? 1) > 1} one={r.promised.length === 1 && !r.open_trade} onYes={(held) => onYes(ask, held)} onNo={onNo} />
+        <Confirm ask={ask} promised={r.promised} aside={r.aside} several={ask !== "home" && (r.copies ?? 1) > 1} one={r.promised.length === 1 && !r.open_trade} kept={r.kept} onYes={(held, took) => onYes(ask, held, took)} onNo={onNo} />
       )}
     </li>
   );
@@ -429,10 +430,10 @@ function Row({ row: r, homed, goes, notice, way, slug, unsent, onDo, ask, onYes,
  * Opens under the row that was tapped. It comes into view, and "yes" wakes up, only after a moment: the second half of a
  * double tap must not answer a question nobody has read.
  */
-function Confirm({ ask, promised, aside, several, one, onYes, onNo }: { ask: PackDo; promised: string[]; aside?: number; /** One of several copies goes. */ several: boolean; /** `promised` is one person with a hold. */ one: boolean; onYes: (held?: Held) => void; onNo: () => void }) {
+function Confirm({ ask, promised, aside, several, one, kept = 1, onYes, onNo }: { /** How many are kept for them. */ kept?: number; ask: PackDo; promised: string[]; aside?: number; /** One of several copies goes. */ several: boolean; /** `promised` is one person with a hold. */ one: boolean; onYes: (held?: Held, took?: number) => void; onNo: () => void }) {
   const names = promised.join(" and ");
   const box = useRef<HTMLDivElement>(null);
-  const [ready, setReady] = useState(false);
+  const [ready, setReady] = useState(false), [many, setMany] = useState(0);
   useEffect(() => {
     const t = setTimeout(() => {
       box.current?.scrollIntoView({ block: "nearest" });
@@ -440,13 +441,23 @@ function Confirm({ ask, promised, aside, several, one, onYes, onNo }: { ask: Pac
     }, 500);
     return () => clearTimeout(t);
   }, []);
+  if (many) return (
+    <div ref={box} role="group" aria-label="Confirm" className="scroll-mb-56 border-t-2 border-ink bg-sunken p-3">
+      <HowMany autoFocus label="How many did they take?" value={String(many)} onChange={(e) => setMany(Number(e.target.value))} className="max-w-56" />
+      {many < kept && <p className="mt-1 text-sm">The rest is free again.</p>}
+      <div className="mt-2 grid grid-cols-2 gap-2">
+        <Button variant="secondary" onClick={() => setMany(0)}>Go back</Button>
+        <Button onClick={() => onYes(true, many)}>{many} {ask}</Button>
+      </div>
+    </div>
+  );
   return (
     <div ref={box} role="group" aria-label="Confirm" className="scroll-mb-56 border-t-2 border-ink bg-sunken p-3">
       <p className="text-sm font-bold">
-        {ask === "home" ? `You promised this to ${names}. They will be told it stays home.` : several ? whoTook(promised, one, aside) : whoTookIt(names)}
+        {ask === "home" ? `You promised this to ${names}. They will be told it stays home.` : several ? whoTook(promised, one, aside, kept) : whoTookIt(names)}
       </p>
       <div className="mt-2 grid grid-cols-2 gap-2">
-        {ask !== "home" && (several ? one : names) && <Button className="col-span-2 wrap-anywhere" disabled={!ready} onClick={() => onYes(one || promised.length === 1 || undefined)}>{names}</Button>}
+        {ask !== "home" && (several ? one : names) && <Button className="col-span-2 wrap-anywhere" disabled={!ready} onClick={() => (several && one && kept > 1 ? setMany(kept) : onYes(one || promised.length === 1 || undefined))}>{names}</Button>}
         {several && aside ? <Button className="col-span-2" disabled={!ready} onClick={() => onYes("aside")}>One I put aside</Button> : null}
         <Button variant="secondary" onClick={onNo}>{ask === "home" ? "Don’t leave it" : names ? "Leave it" : "Not yet"}</Button>
         <Button variant={ask === "home" ? "danger" : "primary"} disabled={!ready} onClick={() => onYes(ask !== "home" && names ? "other" : undefined)}>{ask === "home" ? "Leave it home" : names ? "Somebody else" : several ? "Another one" : `Mark ${ask}`}</Button>

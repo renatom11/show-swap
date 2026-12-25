@@ -9,7 +9,7 @@ import type { ReservationView } from "./reservations";
 import { compareNocase, listedIn } from "./sheets";
 
 export const HOLD_VIEW = `
-  SELECT r.*, c.id AS card_id, c.name AS name, c.category AS category, c.set_name AS set_name, c.card_number AS card_number,
+  SELECT r.*, 0 AS want_id, 0 AS want_took, c.id AS card_id, c.name AS name, c.category AS category, c.set_name AS set_name, c.card_number AS card_number,
          c.year AS year, c.variant AS variant, c.condition AS condition, c.grader AS grader, c.grade AS grade,
          c.image_url AS image_url, c.intent AS intent,
          sc.location AS location, sc.status AS show_card_status,

@@ -9,6 +9,7 @@ import { cardGradeLine, cardSetLine } from "@/components/format";
 import { Badge, Button, EmptyState } from "@/components/ui";
 import { agoText, isGone } from "@/lib/pocket/find";
 import { heldTogether, type MineHold, type PocketMine, type PocketShow } from "@/lib/pocket/format";
+import { keptOf } from "@/lib/several";
 import { SavedShows } from "./SavedShows";
 
 export const OWN_PAGES: ReadonlySet<string> = new Set(["/reservations", "/wants"]);
@@ -25,7 +26,7 @@ export function SavedHolds({ show, holds }: { show: PocketShow; holds: readonly 
         {card ? <a href={`/shows/${show.show.slug}/cards/${card.show_card_id}`} className={`wrap-anywhere ${LINK}`}>{card.name}</a> : <b>A card that is not in the saved copy</b>}
         {card && <span className="block text-sm text-muted">{[cardGradeLine(card), cardSetLine(card)].filter(Boolean).join(" · ")}</span>}
         {alone && where(card)}
-        <span className="mt-2 block">{card && isGone(card) ? `This card has been ${card.status}.` : h.confirmed ? <Badge tone="sale">Held for you</Badge> : "Not answered yet."}{h.eta && ` You said “${h.eta}”.`}</span>
+        <span className="mt-2 block">{card && isGone(card) ? `This card has been ${card.status}.` : h.confirmed ? <><Badge tone="sale">Held for you</Badge>{(h.asks ?? 1) > 1 && ` ${keptOf({ asks: h.asks!, copies: h.copies ?? 1 })}`}</> : (h.asks ?? 1) > 1 ? `You asked for ${h.asks}. No answer yet.` : "Not answered yet."}{h.eta && ` You said “${h.eta}”.`}</span>
       </li>
     );
   };

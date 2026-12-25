@@ -41,6 +41,8 @@ export interface CardTileProps {
   lot?: { size: number; booth?: string };
   /** Nobody is at the table right now. Only the tile shows it, next to the booth. */
   away?: Away;
+  /** "More than one", or how many where the vendor says it (copiesSay). */
+  copies?: string;
 }
 
 function Name({ name, href }: { name: string; href?: string }) {
@@ -49,7 +51,7 @@ function Name({ name, href }: { name: string; href?: string }) {
 }
 const LINKED = "has-[a:focus-visible]:outline-3 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-focus has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-surface";
 
-export function CardTile({ card, value, location, status = "available", vendor_name, booth, href, actions, className, called, lot, away, mine }: CardTileProps) {
+export function CardTile({ card, value, location, status = "available", vendor_name, booth, href, actions, className, called, lot, away, mine, copies }: CardTileProps) {
   const gone = status !== "available";
   // Intent and location no longer mean anything once the card has changed hands.
   const closed = status === "sold" || status === "traded";
@@ -78,6 +80,7 @@ export function CardTile({ card, value, location, status = "available", vendor_n
           {!closed && <IntentBadge intent={card.intent} />}
           {!closed && location && !(isNotToday(away) && location !== "off_site") && <LocationBadge location={location} />}
           {!closed && mine === "asked" && <span className="text-sm font-bold">{ASKED}</span>}
+          {!closed && copies && <span className="text-sm" data-several>{copies}</span>}
           {!gone && called && <CallTag />}
           {!closed && lot && <LotTagLine size={lot.size} booth={lot.booth} />}
         </div>
@@ -103,7 +106,7 @@ export interface CardRowProps extends CardTileProps {
   promised?: string;
 }
 /** One line of a dense list. Use inside <Panel padded={false}><ul className="divide-y divide-line"><li>. */
-export function CardRow({ card, value, location, status = "available", vendor_name, booth, href, actions, leading, className, mine, own, promised }: CardRowProps) {
+export function CardRow({ card, value, location, status = "available", vendor_name, booth, href, actions, leading, className, mine, own, promised, copies }: CardRowProps) {
   const gone = status !== "available";
   // Intent and location no longer mean anything once the card has changed hands.
   const closed = status === "sold" || status === "traded";
@@ -125,6 +128,7 @@ export function CardRow({ card, value, location, status = "available", vendor_na
           {!closed && promised && <Badge tone="reserved">{promised}</Badge>}
           {!closed && promised !== "Promised" && <IntentBadge intent={card.intent} />}
           {!closed && location && <LocationBadge location={location} />}
+          {!closed && copies && <span className="text-sm" data-several>{copies}</span>}
           {booth !== undefined && <BoothTag card booth={booth} />}
           {vendor_name && <span className="min-w-0 truncate text-sm">{vendor_name}</span>}
         </div>

@@ -33,7 +33,8 @@ import { callNumber, giveNumber, numberCame, tableLine, takeBackNumber } from ".
 import { lotTag, lotTags } from "./lot-guard";
 import { caseValues } from "./market";
 import { notify } from "./notifications";
-import { completeReservation, confirmReservation, declineReservation, getReservation } from "./reservations";
+import { groupOf } from "./playset";
+import { completeReservation, confirmReservation, declineReservation, getReservation, stockFor, type ReservationView } from "./reservations";
 import { shopMarksOf } from "./shop-marks";
 import { getShow } from "./shows";
 import { OPEN_QUESTION } from "./messages";
@@ -137,29 +138,32 @@ export function helpAct(helperId: number, tap: HelpTap & { /** How long ago it w
 }
 
 function answerHold(t: Acting, { ref, say }: HelpTap, tapped: string): void {
-  if (say !== "yes" && say !== "no") throw new ValidationError("Choose yes or no");
+  // "yes 2": two of the four they asked for (stockFor).
+  const [said, many] = say.split(" ");
+  if (said !== "yes" && said !== "no") throw new ValidationError("Choose yes or no");
   const r = getReservation(ref);
   if (!r || r.show_vendor_id !== t.reg.id) throw new NotFoundError("That hold is not there any more");
   if (r.requester_id === t.helper) throw new NotAllowedError(`This is your own hold. ${t.vendor} answers it`);
   const e = getCaseEntry(r.show_card_id);
   if (!e || anyApart([t.helper, r.requester_id]) || keptBack(t, e, lotTag(r.show_card_id) !== null)) throw new NotAllowedError(`${t.vendor} answers this one`);
-  if (r.status === (say === "yes" ? "confirmed" : "declined")) return;
+  if (r.status === (said === "yes" ? "confirmed" : "declined")) return;
   if (r.status === "cancelled") throw new ValidationError(`${r.requester_name} does not want ${r.name} held any more`);
   if (r.status !== "pending") throw new ValidationError(`${r.requester_name} has had an answer already: ${r.status === "declined" ? "no" : "yes"}`);
-  if (say === "yes") confirmReservation(t.owner, r.id);
+  if (said === "yes") confirmReservation(t.owner, r.id, false, Number(many) || undefined);
   else declineReservation(t.owner, r.id);
   // For the two of them, who may have a dozen lines of this card: which one it is.
   const mark = shopMarksOf(t.owner, [r.card_id]).get(r.card_id), which = [!r.grader && r.condition, mark?.sku, r.at_table && `table ${r.at_table}`, mark?.place].filter(Boolean).join(", ");
-  write(t, say, { show_card_id: r.show_card_id, title: `${shortTitle(r)}${which && ` (${which})`}` }, tapped);
+  const kept = said === "yes" ? getReservation(r.id)!.copies : 1;
+  write(t, said, { show_card_id: r.show_card_id, title: `${kept > 1 ? `${kept} ` : ""}${shortTitle(r)}${which && ` (${which})`}` }, tapped);
 }
 
 function sell(t: Acting, act: "sold" | "traded", { ref, sure, say, tap }: HelpTap, tapped: string): (() => void) | void {
-  // Several copies: how many their phone showed, and "held" when it is the one that was put aside (./copies.ts). "other": not to whoever had it on hold.
-  const [seen, whose] = say.split(" "), other = say.endsWith("other"), saw = Number(seen) || 0;
+  // Several copies: how many their phone showed, and "held" when it is the one that was put aside (./copies.ts). "held 4": they took four. "other": not to whoever had it on hold.
+  const [seen, whose, took] = say.split(" "), other = say.endsWith("other"), saw = Number(seen) || 0;
   const e = cardAt(t, ref), title = shortTitle(e), several = e.quantity > 1 && !e.lent, changed = changedAt(ref), last = lastOn(t.reg.id, ref);
   if ((saw || several) && one("SELECT 1 FROM table_helped WHERE show_vendor_id = ? AND by_id = ? AND tap = ?", t.reg.id, t.helper, tap)) return;
   if (saw) assertStill(e.id, saw);
-  if (several) return sellOne(t, act, { ref, tap, title, e, holder: whose === "held" }, tapped);
+  if (several) return sellOne(t, act, { ref, tap, title, e, holder: whose === "held", took: Number(took) || undefined }, tapped);
   if (e.status === act) return;
   if (isGone(e.status)) throw new ValidationError(`${e.name} is marked ${e.status} already`);
   // It waited for a signal, and meanwhile somebody else did something with this card. One's own taps before it do not count.
@@ -180,15 +184,16 @@ function sell(t: Acting, act: "sold" | "traded", { ref, sure, say, tap }: HelpTa
 }
 /** For the vendor's list of the day (./sold-list.ts). */
 const markedBy = (t: Acting, showCardId: number) => run("UPDATE show_cards SET gone_by = ? WHERE id = ?", t.helper, showCardId);
-/** One of several copies. What is on hold or promised is one copy each, and the helper sells one that is free, or says that its holder has come. */
-function sellOne(t: Acting, act: "sold" | "traded", { ref, tap, title, e, holder }: { ref: number; tap: string; title: string; e: CaseEntry; holder: boolean }, tapped: string): (() => void) | void {
+/** One of several copies, or as many as somebody with a hold takes. The helper sells one that is free, or says that its holder has come. */
+function sellOne(t: Acting, act: "sold" | "traded", { ref, tap, title, e, holder, took }: { ref: number; tap: string; title: string; e: CaseEntry; holder: boolean; took?: number }, tapped: string): (() => void) | void {
   if (isGone(e.status)) throw new ValidationError(`${e.name} is marked ${e.status} already`);
-  const held = all<{ id: number; requester_id: number }>("SELECT id, requester_id FROM reservations WHERE show_card_id = ? AND status = 'confirmed' ORDER BY id", ref);
-  if (holder ? held.length !== 1 || promised(ref) : e.status === "reserved" || held.length >= e.quantity) throw new NotAllowedError(`${t.vendor} has put ${e.name} aside. Ask first`);
+  const held = all<{ id: number; requester_id: number; copies: number }>("SELECT id, requester_id, copies FROM reservations WHERE show_card_id = ? AND status = 'confirmed' ORDER BY id", ref);
+  if (holder ? held.length !== 1 || promised(ref) : e.status === "reserved" || held.reduce((n, r) => n + r.copies, 0) >= e.quantity) throw new NotAllowedError(`${t.vendor} has put ${e.name} aside. Ask first`);
   const elsewhere = one("SELECT 1 FROM booth_breaks WHERE show_vendor_id = ? AND ended_at IS NULL AND last_tap LIKE 'h:%'", t.reg.id) === undefined;
-  const went = holder ? completeReservation(t.owner, held[0].id, act, elsewhere).show_card_id : setStatus(t.owner, ref, act, tapped, elsewhere, undefined, false, held.length > 0).id;
-  markedBy(t, went);
-  run("UPDATE table_helped SET tap = ? WHERE id = ?", tap, write(t, act, { show_card_id: went, title }, tapped));
+  const went = holder ? completeReservation(t.owner, held[0].id, act, elsewhere, took).show_card_id : setStatus(t.owner, ref, act, tapped, elsewhere, undefined, false, held.length > 0).id;
+  const others = groupOf(went)?.others ?? [];
+  for (const id of [went, ...others]) markedBy(t, id);
+  run("UPDATE table_helped SET tap = ? WHERE id = ?", tap, write(t, act, { show_card_id: went, title: others.length ? `${others.length + 1} ${title}` : title }, tapped));
   if (holder) return () => offerCards(held[0].requester_id, "reservation", held[0].id);
 }
 const promised = (showCardId: number) => one("SELECT 1 FROM trade_cards tc JOIN trades d ON d.id = tc.trade_id WHERE tc.show_card_id = ? AND d.status = 'accepted' LIMIT 1", showCardId) !== undefined
@@ -200,7 +205,7 @@ function undo(t: Acting, ref: number, tapped: string): void {
   if (!isGone(e.status)) return;
   if (isHandedOver(e.id)) throw new NotAllowedError(`The buyer has added ${e.name} to their cards already. Only ${t.vendor} can take that back`);
   if (!theirs(lastOn(t.reg.id, ref), t.helper, e.status, changedAt(ref))) throw new NotAllowedError(`${e.name} was marked on another phone. Only ${t.vendor} can put it back on sale`);
-  write(t, "back", { show_card_id: setStatus(t.owner, ref, "available").id, title: shortTitle(e) }, tapped);
+  write(t, "back", { show_card_id: setStatus(t.owner, ref, "available", undefined, undefined, undefined, false, false, true).id, title: shortTitle(e) }, tapped);
 }
 
 function move(t: Acting, act: "floor" | "behind", ref: number, tapped: string): void {
@@ -283,10 +288,12 @@ export interface HelpCard extends Pick<CaseEntry, "name" | "category" | "set_nam
   copy?: true;
   /** Several copies, and more than one of them on hold: how many. */
   holds?: number;
+  /** Several copies, and more of them on hold than there are people with a hold: how many. */
+  kept?: number;
   /** Several copies: how many the vendor put aside, which only the vendor sells. */
   aside?: number;
 }
-export interface HelpHold { id: number; card: number; title: string; name: string; /** Their own table here: ReservationView.requester_booth. */ booth: string | null; /** Not the organizer, though the name could be read so (notWho). */ not?: string; note: string; eta: string }
+export interface HelpHold { id: number; card: number; title: string; name: string; /** Their own table here: ReservationView.requester_booth. */ booth: string | null; /** Not the organizer, though the name could be read so (notWho). */ not?: string; note: string; eta: string; /** More than one, or fewer than they ask for: how many (stockFor). */ many?: { asks: number; list: number; offer: number; free: number } }
 export interface HelpAsked { id: number; card: number; title: string; ask: HelpAsk; reply: "" | HelpReply; time: string }
 export interface HelpLine { id: number; card: number; title: string; did: HelpDid; time: string; /** It can be taken back, and handed over. */ mine: boolean; /** The buyer has it. */ given: boolean }
 export interface HelpDesk {
@@ -330,6 +337,8 @@ export function helpOffer(helperId: number, showId: number, ask: OfferAsk, at: C
   const t = actingAt(helperId, h.id, "offer", at);
   return offeredCard(t.owner, t.show, ask, true, at);
 }
+const copiesIn = (holds: readonly { copies: number }[]) => holds.reduce((n, r) => n + r.copies, 0);
+const manyFor = (r: Pick<ReservationView, "id" | "show_card_id" | "asks">) => { const s = r.asks > 1 ? stockFor(r) : null; return s && !s.one ? { many: { asks: r.asks, list: s.list, offer: s.offer, free: s.free } } : {}; };
 export function helpDesk(helperId: number, showId: number, at: Clock = new Date()): HelpDesk | null {
   const t = lookAt(helperId, showId, at);
   if (!t) return null;
@@ -346,7 +355,7 @@ export function helpDesk(helperId: number, showId: number, at: Clock = new Date(
       // A section by price is a price.
       where: place ? placeWords(place.sort === "price" ? { ...place, part: "" } : place, true) : "",
       ...(marks.get(e.id)?.sku && { sku: marks.get(e.id)!.sku }), ...(tables && { table: e.at_table ?? "" }), ...(marks.get(e.id)?.place && { place: marks.get(e.id)!.place }),
-      ...(isSoldCopy(e) && { copy: true }), ...(holds.length > 1 && { holds: holds.length }), ...(e.quantity > 1 && !e.lent && e.held && { aside: e.held }),
+      ...(isSoldCopy(e) && { copy: true }), ...(holds.length > 1 && { holds: holds.length }), ...(copiesIn(holds) > holds.length && { kept: copiesIn(holds) }), ...(e.quantity > 1 && !e.lent && e.held && { aside: e.held }),
       held: held ? (apart.has(held.requester_id) ? "somebody" : held.requester_name) : "", asked: open.filter((r) => r.show_card_id === e.show_card_id && r.status === "pending").length,
     };
   });
@@ -369,7 +378,7 @@ export function helpDesk(helperId: number, showId: number, at: Clock = new Date(
   const away = myAway(t.owner, t.show.id, at);
   return {
     sales, id: t.help.id, vendor: t.vendor, booth: t.reg.booth, cards, others: waiting.length - answers.length, done, questions: openQuestions(t).filter((c) => byId.has(c)),
-    holds: answers.map((r) => ({ id: r.id, card: r.show_card_id, title: shortTitle(r), name: r.requester_name, booth: r.requester_booth, not: r.requester_runs ? undefined : notWho(r.requester_name, r.requester_booth, r.show_name) || (!r.vendor_runs && aboutFees(`${r.note} ${r.eta}`) && notOrganizer(r.show_name)) || undefined, note: r.note, eta: r.eta })),
+    holds: answers.map((r) => ({ id: r.id, card: r.show_card_id, title: shortTitle(r), name: r.requester_name, booth: r.requester_booth, not: r.requester_runs ? undefined : notWho(r.requester_name, r.requester_booth, r.show_name) || (!r.vendor_runs && aboutFees(`${r.note} ${r.eta}`) && notOrganizer(r.show_name)) || undefined, note: r.note, eta: r.eta, ...manyFor(r) })),
     asked: rows.filter((r) => r.did === "ask" && r.by_id === t.helper && (r.replied_at || r.at) > since && !isGone(byId.get(r.show_card_id ?? 0)?.status ?? "sold"))
       .slice(0, MAX_ASKS).map((r) => ({ id: r.id, card: r.show_card_id ?? 0, title: r.title, ask: r.ask as HelpAsk, reply: r.reply, time: timeOf(t.show, r.at) })),
     empty: away && away.state !== "here" ? away.about : "", minutes: away?.forecast?.options.map((o) => o.minutes).filter((m) => (EMPTY_FOR as readonly number[]).includes(m)) ?? [],

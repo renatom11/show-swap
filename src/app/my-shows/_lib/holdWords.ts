@@ -2,7 +2,7 @@
 import type { ShowCardStatus } from "@/lib/types";
 
 export interface CardHolds {
-  /** Holds the vendor said yes to. */
+  /** Holds the vendor said yes to. People, not copies. */
   confirmed: number;
   /** Requests still waiting for an answer. */
   pending: number;
@@ -11,12 +11,16 @@ export interface CardHolds {
   /** Open requests for the same single-copy card in the vendor's other shows. Selling or trading it declines them. */
   elsewhere: number;
   /** Who has it on hold. "Sold" does not say that they are the one who took it, so it is asked. */
-  holders?: { id: number; name: string }[];
-  /** Several copies: how many there are. A hold is for one copy (src/lib/data/copies.ts). */
+  holders?: { id: number; name: string; /** More than one is kept for them. */ n?: number }[];
+  /** Several copies: how many there are. */
   copies?: number;
+  /** And how many of them are kept for somebody (src/lib/data/playset.ts). */
+  kept?: number;
   /** And how many the vendor put aside by hand. Nobody is told when one of those goes. */
   aside?: number;
 }
+/** Copies that are kept for somebody. */
+export const keptFor = (h: Pick<CardHolds, "confirmed" | "kept">): number => h.kept ?? h.confirmed;
 export const NO_HOLDS: CardHolds = { confirmed: 0, pending: 0, heldFor: "", elsewhere: 0 };
 
 function count(n: number, one: string): string {
@@ -34,7 +38,7 @@ function total(holds: readonly CardHolds[]): CardHolds {
 /** Of several copies only the holds change that no copy is left for. */
 function touched(h: CardHolds, change: ShowCardStatus): CardHolds {
   if (!h.copies || h.copies < 2) return h;
-  if (h.confirmed + (h.aside ?? 0) < h.copies) return NO_HOLDS;
+  if (keptFor(h) + (h.aside ?? 0) < h.copies) return NO_HOLDS;
   return change === "available" ? h : h.aside ? NO_HOLDS : { ...NO_HOLDS, confirmed: 1 };
 }
 function holdsPhrase(t: CardHolds): string {
@@ -70,8 +74,8 @@ export function askedToo(holds: readonly CardHolds[]): string {
 
 /** Short label for a card row: "Held for Casey", "1 on hold", "2 requests waiting". */
 export function holdLabels(h: CardHolds): { held: string; waiting: string } {
-  const aside = h.copies ? h.aside ?? 0 : 0, all = h.confirmed + aside, one = h.heldFor && h.confirmed === 1 ? ` for ${h.heldFor}` : "";
-  const several = !all ? "" : `${all >= h.copies! ? "All" : all} on hold${one && (aside ? `, one${one}` : one)}`;
+  const aside = h.copies ? h.aside ?? 0 : 0, n = h.copies ? keptFor(h) : h.confirmed, all = n + aside, one = h.heldFor && h.confirmed === 1 ? ` for ${h.heldFor}` : "";
+  const several = !all ? "" : `${all >= h.copies! ? "All" : all} on hold${one && (aside ? `, ${n > 1 ? n : "one"}${one}` : one)}`;
   return {
     held: h.copies ? several : h.confirmed ? (one ? `Held${one}` : count(h.confirmed, "hold")) : "",
     waiting: h.pending ? `${count(h.pending, "request")} waiting` : "",

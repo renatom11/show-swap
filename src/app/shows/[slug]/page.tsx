@@ -24,7 +24,7 @@ import { SearchForm } from "@/components/SearchForm";
 import { PhasePill } from "@/components/ShowCard";
 import { PocketSearch } from "@/components/pocket/PocketSearch";
 import { cx } from "@/components/cx";
-import { countTrail, guessTables, hasTradeCards, isPocketable, absentAt, countAbsent, getShowMap, kindTables,
+import { copiesSay, copiesShown, countTrail, guessTables, hasTradeCards, isPocketable, absentAt, countAbsent, getShowMap, kindTables,
 } from "@/lib/data";
 import { offlineEnabled } from "@/lib/pocket/worker";
 import { WalkButton } from "@/components/walk/WalkButton";
@@ -196,6 +196,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
   const holds = phase === "past" ? myHolds(null) : myHolds(user?.id ?? null);
   const lotsHere = phase === "past" ? 0 : countLots(show.id);
   const lotOf = lotTags(lotsHere ? entries.map((e) => e.show_card_id) : []);
+  const several = copiesShown(searching ? entries : []);
   if (lotsHere) sweepLotsLater(show.id);
   if (phase === "live") sweepBreaksLater(show.id);
   if (phase === "upcoming") sweepWorthLater(show.id);
@@ -310,6 +311,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
             className="flex-1"
             called={calledHere.has(e.show_card_id)}
             lot={lotOf.get(e.show_card_id)}
+            copies={copiesSay(several.get(e.show_card_id))}
             away={away.get(e.show_vendor_id)}
             actions={walk && searching && e.location !== "off_site" && !absent.has(e.show_vendor_id) && e.status !== "sold" && e.status !== "traded" && e.vendor_id !== user?.id && (
               <WalkButton showCardId={e.show_card_id} name={e.name} slug={show.slug} on={walk.cards[e.show_card_id]} />

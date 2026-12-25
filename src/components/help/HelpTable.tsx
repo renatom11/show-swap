@@ -10,6 +10,7 @@ import Link from "@/components/Link";
 import { cardGradeLine, cardSetLine, plural } from "@/components/format";
 import { Instead } from "@/components/search/Instead";
 import { useLook } from "@/components/search/useLook";
+import { HowMany } from "@/components/HowMany";
 import { Button } from "@/components/ui/Button";
 import { isNotToday } from "@/lib/away";
 import type { HelpAsked, HelpCard, HelpDesk } from "@/lib/data";
@@ -32,6 +33,8 @@ const questions = Object.keys(ASKS) as HelpAsk[];
 
 /** What tells one copy from the next: how it is, and the vendor's own number for it. */
 const factsOf = (c: HelpCard) => [cardSetLine(c), cardGradeLine(c), c.quantity > 1 && `${c.quantity} copies`, c.sku].filter(Boolean).join(" · ");
+/** "6 held 4": how many went with that tap. */
+const tookIn = (say: string) => Number(say.split(" ")[2]) || 1;
 const liesOf = (c: HelpCard) => [c.table && `Table ${c.table}`, c.place, c.behind ? "Behind the case" : "", c.where].filter(Boolean).join(" · ") || (c.only ? "" : "On the floor");
 
 export function HelpTable({ who, base, desk, cards: packed }: { who: number; base: string; desk: Omit<HelpDesk, "cards">; cards: PackedRows<HelpCard> }) {
@@ -47,10 +50,10 @@ export function HelpTable({ who, base, desk, cards: packed }: { who: number; bas
   const looking = asked.length > 1 && !selling;
 
   /** Copies sold since this page was read. One that has been sent counts until it is read again. */
-  const [sales, setSales] = useState<{ on: unknown; ref: number; key: string }[]>([]);
+  const [sales, setSales] = useState<{ on: unknown; ref: number; key: string; n: number }[]>([]);
   const tap = (act: HelpAct, ref = 0, say = "", sure = false) => {
     const t = { help: desk.id, act, ref, say, sure };
-    if (say && (act === "sold" || act === "traded")) setSales([...sales.filter((s) => s.on === packed), { on: packed, ref, key: tapKey(t) }]);
+    if (say && (act === "sold" || act === "traded")) setSales([...sales.filter((s) => s.on === packed), { on: packed, ref, key: tapKey(t), n: tookIn(say) }]);
     helpTap(who, base, t);
   };
   const waits = (act: HelpAct, ref = 0, say = "") => unsent.find((k) => tapKey(k) === tapKey({ help: desk.id, act, ref, say }));
@@ -82,11 +85,12 @@ export function HelpTable({ who, base, desk, cards: packed }: { who: number; bas
                 const sent = waits("hold", h.id), c = byId.get(h.card);
                 return (
                   <li key={h.id} className="px-4 py-3">
-                    <p className="text-lg leading-snug wrap-anywhere"><b>{h.name}</b> ({senderTag(h.booth)}) wants <b>{h.title}</b> held</p>
+                    <p className="text-lg leading-snug wrap-anywhere"><b>{h.name}</b> ({senderTag(h.booth)}) wants <b>{h.many ? `${h.many.asks} ${h.title}` : h.title}</b> held</p>
+                    {h.many && <p className="font-bold">The list says {h.many.list}{h.many.free < h.many.list ? `, ${h.many.list - h.many.free} on hold` : ""}.</p>}
                     {h.not && <NotWho text={h.not} />}
                     {c && <p className="wrap-anywhere">{factsOf(c)} <b className="block">{liesOf(c)}</b></p>}
                     {(h.eta || h.note) && <p className="text-muted wrap-anywhere">{[h.eta && `Coming: ${h.eta}`, h.note && `“${h.note}”`].filter(Boolean).join(" · ")}</p>}
-                    {sent ? <p role="status" className="mt-2">{going}</p> : (
+                    {sent ? <p role="status" className="mt-2">{going}</p> : h.many ? <Many key={h.id} many={h.many} say={(say) => tap("hold", h.id, say)} /> : (
                       <div className="mt-2 flex flex-wrap gap-2">
                         <Button onClick={() => tap("hold", h.id, "yes")}>Yes, hold it</Button>
                         <Button variant="secondary" onClick={() => tap("hold", h.id, "no")}>No</Button>
@@ -136,7 +140,7 @@ export function HelpTable({ who, base, desk, cards: packed }: { who: number; bas
           {found.slice(0, MAX_FOUND).map((c) => {
             const gone = waits("sold", c.id), place = waits("floor", c.id);
             // Of several copies each sale on its way is one fewer. The last one is a single card.
-            const sent = unsent.filter((k) => k.ref === c.id && k.say && (k.act === "sold" || k.act === "traded")), left = c.quantity - new Set([...sent.map(tapKey), ...sales.filter((s) => s.on === packed && s.ref === c.id && !trouble[s.key]).map((s) => s.key)]).size;
+            const sent = unsent.filter((k) => k.ref === c.id && k.say && (k.act === "sold" || k.act === "traded")), left = c.quantity - [...new Map([...sent.map((k): [string, number] => [tapKey(k), tookIn(k.say)]), ...sales.filter((s) => s.on === packed && s.ref === c.id && !trouble[s.key]).map((s): [string, number] => [s.key, s.n])]).values()].reduce((n, x) => n + x, 0);
             const now: HelpCard = {
               ...c, quantity: left, status: c.quantity > 0 && left < 1 ? "sold" : gone?.act === "sold" || gone?.act === "traded" ? gone.act : gone?.act === "back" ? "available" : c.status, behind: place ? place.act === "behind" : c.behind, where: place ? "" : c.where,
             };
@@ -177,6 +181,20 @@ export function HelpTable({ who, base, desk, cards: packed }: { who: number; bas
   );
 }
 
+/** They ask for several: one tap for what the list has, or another number. */
+function Many({ many, say }: { many: NonNullable<HelpDesk["holds"][number]["many"]>; say: (say: string) => void }) {
+  const less = many.offer < many.asks, [n, setN] = useState(0);
+  return (
+    <div className="mt-2">
+      {n > 0 && <HowMany autoFocus label="How many do you hold?" value={String(n)} onChange={(e) => setN(Number(e.target.value))} className="mb-2 max-w-56" />}
+      <div className="flex flex-wrap gap-2">
+        <Button onClick={() => say(`yes ${n || many.offer}`)}>{n ? `Hold ${n}` : `Yes, hold ${many.offer}`}</Button>
+        {n ? <Button variant="secondary" onClick={() => setN(0)}>Go back</Button> : <Button variant="secondary" onClick={() => setN(less ? many.offer : Math.max(1, many.offer - 1))}>{less ? "Another number" : "Fewer"}</Button>}
+        {!n && <Button variant="secondary" onClick={() => say("no")}>No</Button>}
+      </div>
+    </div>
+  );
+}
 function After({ card, title, base, undo }: { card: number; title: string; base: string; undo: () => void }) {
   return (
     <span className="flex flex-wrap gap-x-5">
@@ -202,9 +220,9 @@ interface RowProps {
   going: React.ReactNode; mine: boolean; asking: HelpAsk[]; asked: HelpAsked[]; lost: boolean;
 }
 function Row({ card: c, several, vendor, base, open, toggle, tap, going, mine, asking, asked, lost }: RowProps) {
-  const [step, setStep] = useState<"" | "ask" | "sold" | "traded">("");
+  const [step, setStep] = useState<"" | "ask" | "sold" | "traded">(""), [many, setMany] = useState(0);
   const gone = c.status === "sold" || c.status === "traded", aside = c.status === "reserved" && !c.held;
-  const state = c.status === "sold" ? "Sold" : c.status === "traded" ? "Traded" : c.held ? (several && c.status !== "reserved" ? `${c.holds ?? 1} on hold${c.holds ? "" : ` for ${c.held}`}` : `On hold for ${c.holds ? `${c.holds} people` : c.held}`) : c.aside ? "" : aside ? `${vendor} has put it aside` : "", put = c.aside && !gone ? `${vendor} has put ${c.status === "reserved" && !c.held ? "every copy" : c.aside === 1 ? "one" : c.aside} aside` : "";
+  const state = c.status === "sold" ? "Sold" : c.status === "traded" ? "Traded" : c.held ? (several && c.status !== "reserved" ? `${c.kept ?? c.holds ?? 1} on hold${c.holds ? "" : ` for ${c.held}`}` : `On hold for ${c.holds ? `${c.holds} people` : c.held}`) : c.aside ? "" : aside ? `${vendor} has put it aside` : "", put = c.aside && !gone ? `${vendor} has put ${c.status === "reserved" && !c.held ? "every copy" : c.aside === 1 ? "one" : c.aside} aside` : "";
   const lies = gone ? "" : liesOf(c);
   const mark = (act: "sold" | "traded") => { if (c.held || c.aside || (c.asked && !several)) setStep(act); else tap(act, c.id, several ? `${c.quantity}` : ""); };
   const sellOne = (to: "sold" | "traded", held = "") => { tap(to, c.id, `${c.quantity}${held}`); setStep(""); };
@@ -225,11 +243,20 @@ function Row({ card: c, several, vendor, base, open, toggle, tap, going, mine, a
         <div className="px-3 pb-3">
           {going && <p role="status" className="mb-2">{going}</p>}
           {c.only && !gone && <p className="mb-2">{c.only}.</p>}
-          {(step === "sold" || step === "traded") && several ? (
+          {(step === "sold" || step === "traded") && several && many > 0 ? (
             <>
-              <p className="mb-2 text-lg leading-snug">{c.held ? "Who took this one?" : `${put}. Is this another one?`}</p>
+              <HowMany autoFocus label="How many did they take?" value={String(many)} onChange={(e) => setMany(Number(e.target.value))} className="mb-2 max-w-56" />
               <div className="flex flex-wrap gap-2">
-                {c.held && !c.holds && <Button className="wrap-anywhere" onClick={() => sellOne(step, " held")}>{c.held}</Button>}
+                <Button onClick={() => { sellOne(step, ` held ${many}`); setMany(0); }}>{many} {step}</Button>
+                <Button variant="secondary" onClick={() => setMany(0)}>Go back</Button>
+              </div>
+              {many < (c.kept ?? 1) && <p className="mt-2">The rest is free again.</p>}
+            </>
+          ) : (step === "sold" || step === "traded") && several ? (
+            <>
+              <p className="mb-2 text-lg leading-snug">{c.held ? (c.kept ? "Who took them?" : "Who took this one?") : `${put}. Is this another one?`}</p>
+              <div className="flex flex-wrap gap-2">
+                {c.held && !c.holds && <Button className="wrap-anywhere" onClick={() => (c.kept ? setMany(c.kept) : sellOne(step, " held"))}>{c.held}</Button>}
                 {c.status !== "reserved" && <Button variant="secondary" onClick={() => sellOne(step, c.held ? " other" : "")}>{!c.held ? "Yes, another one" : c.holds ? "Nobody with a hold" : "Somebody else"}</Button>}
                 <Button variant="secondary" onClick={() => setStep("")}>Go back</Button>
               </div>

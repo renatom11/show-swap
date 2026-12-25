@@ -14,11 +14,13 @@ export function copiesShown(entries: readonly Pick<CaseEntry, "show_card_id" | "
   const several = entries.filter((e) => e.quantity > 1 && !e.lent).map((e) => e.show_card_id);
   if (!several.length) return new Map();
   const rows = getDb().prepare(
-    `SELECT sc.id AS id, sv.show_copies AS says, c.quantity - sc.held - (SELECT COUNT(*) FROM reservations r WHERE r.show_card_id = sc.id AND r.status = 'confirmed') AS free
+    `SELECT sc.id AS id, sv.show_copies AS says, c.quantity - sc.held - (SELECT COALESCE(SUM(r.copies), 0) FROM reservations r WHERE r.show_card_id = sc.id AND r.status = 'confirmed') AS free
      FROM json_each(?) j CROSS JOIN show_cards sc ON sc.id = j.value JOIN cards c ON c.id = sc.card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id`,
   ).all(JSON.stringify(several)) as { id: number; says: number; free: number }[];
   return new Map(rows.filter((r) => r.free > 1).map((r) => [r.id, { n: r.says ? r.free : null }]));
 }
+/** What a visitor reads of it, on a card's page and in results. */
+export const copiesSay = (s: CopiesShown | undefined): string | undefined => s && (s.n === null ? "More than one" : `${s.n} copies`);
 /** The same for something that counts copies: 2 stands for "more than one", and no number of the vendor's is in it. */
 export function counted(e: Pick<CaseEntry, "show_card_id">, shown: ReadonlyMap<number, CopiesShown>): { quantity: number; more?: true } {
   const s = shown.get(e.show_card_id);

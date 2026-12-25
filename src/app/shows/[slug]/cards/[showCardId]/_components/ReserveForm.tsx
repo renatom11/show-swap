@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useAloud } from "@/components/aloud";
 import { cx } from "@/components/cx";
+import { HowMany } from "@/components/HowMany";
 import { Input, Notice, SubmitButton, Textarea } from "@/components/ui";
 import { shortTime } from "@/lib/hours";
 import { afterClosing, tapWords, type TapHours } from "@/lib/route/tap-hours";
@@ -23,8 +24,10 @@ export interface ReserveFormProps {
   quiet?: boolean;
   /** Null when the organizer has given no door times. */
   hours?: TapHours | null;
+  /** "How many?" is asked, and starts with this. Left out: it is about one, and nothing is asked. */
+  many?: number;
 }
-export function ReserveForm({ showCardId, submitLabel, live, current, noNote, quiet, hours }: ReserveFormProps) {
+export function ReserveForm({ showCardId, submitLabel, live, current, noNote, quiet, hours, many }: ReserveFormProps) {
   const [state, action] = useAloud<ReserveState, FormData>(reserveCard, {});
   const [eta, setEta] = useState(current?.eta ?? ""), late = hours && afterClosing(eta, hours);
   /** A time that the vendor still reads, and that is empty here. */
@@ -32,6 +35,7 @@ export function ReserveForm({ showCardId, submitLabel, live, current, noNote, qu
   return (
     <form action={action} data-sends="hold" className="space-y-4">
       <input type="hidden" name="showCardId" value={showCardId} />
+      {many !== undefined && <HowMany name="copies" defaultValue={String(many)} key={many} />}
       <div className="space-y-2">
       <Input
         label="When are you coming?"

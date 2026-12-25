@@ -14,6 +14,7 @@ import { cardTitle, type Clock } from "@/lib/format";
 import type { Card, CaseEntry, ShowCardStatus, Want } from "@/lib/types";
 import { getCaseEntry } from "./case";
 import { copyBack, lastCopy } from "./copies";
+import { groupOf, undoSale } from "./playset";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { tookFromTrade } from "./gave-away";
 import { HANDED, MARKED_GONE, isHandedOver } from "./handed";
@@ -74,8 +75,9 @@ const cardById = (id: number | null) => (id === null ? undefined : (getDb().prep
 
 // ---------------------------------------------------------------- the move itself
 
-/** A card row for somebody new, with only what is on the card itself. */
-function copyFor(userId: number, c: Card, origin: { source: string; key: string } = { source: "manual", key: "" }): number {
+export type OnTheCard = Pick<Card, "name" | "category" | "set_name" | "card_number" | "year" | "variant" | "condition" | "grader" | "grade" | "cert_number" | "image_url">;
+/** A card row for somebody new, with only what is on the card itself. `n`: how many of it came at once. */
+export function copyFor(userId: number, c: OnTheCard, origin: { source: string; key: string } = { source: "manual", key: "" }, n = 1): number {
   const db = getDb();
   // A collector keeps what they buy until they say otherwise. Somebody with booths has bought stock.
   const vendor = db.prepare("SELECT 1 FROM show_vendors WHERE user_id = ? LIMIT 1").get(userId) !== undefined;
@@ -84,16 +86,23 @@ function copyFor(userId: number, c: Card, origin: { source: string; key: string 
     db
       .prepare(
         `INSERT INTO cards (owner_id, name, category, set_name, card_number, year, variant, condition, grader, grade, cert_number, quantity, image_url, intent, source, dedupe_key, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
-        userId, c.name, c.category, c.set_name, c.card_number, c.year, c.variant, c.condition, c.grader, c.grade, c.cert_number, c.image_url,
+        userId, c.name, c.category, c.set_name, c.card_number, c.year, c.variant, c.condition, c.grader, c.grade, c.cert_number, n, c.image_url,
         vendor ? "for_sale" : "pc", origin.source, origin.key, now, now,
       ).lastInsertRowid,
   );
   indexCard(id);
   return id;
 }
+
+/** A purchase `b` somebody wrote down is of the card in this entry, or of the line that this copy was one of. */
+const OF_LINE = "b.show_card_id IN (SELECT o.id FROM show_cards e JOIN cards c ON c.id = e.card_id JOIN show_cards o ON o.show_vendor_id = e.show_vendor_id AND o.card_id IN (c.id, c.copy_of) WHERE e.id = ?)";
+/** The card they put in My cards themselves after buying this one, as long as nobody has handed it to them. */
+const addedOf = (userId: number, showCardId: number): number | undefined => (getDb().prepare(
+  `SELECT b.card_id AS id FROM bought b JOIN cards x ON x.id = b.card_id AND x.owner_id = b.user_id AND x.quantity > 0 WHERE b.user_id = ? AND ${OF_LINE}
+     AND NOT EXISTS (SELECT 1 FROM handovers h WHERE h.new_card_id = b.card_id OR (h.card_id = b.card_id AND h.status = 'done')) ORDER BY b.id DESC LIMIT 1`).get(userId, showCardId) as { id: number } | undefined)?.id;
 
 /**
  * The one place a card changes owner. `h` is written already and still has to be finished. Run it inside a transaction.
@@ -103,7 +112,13 @@ function copyFor(userId: number, c: Card, origin: { source: string; key: string 
 function finish(h: HandoverRow, card: Card, toId: number, at: Clock): number {
   const db = getDb();
   const single = card.quantity <= 1;
-  const to = copyFor(toId, card);
+  // Several in one sale go in one go (./playset.ts). Between two binders there is no sale.
+  const others = h.show_card_id === null || h.deal.startsWith("b:") ? [] : groupOf(h.show_card_id)?.others ?? [];
+  // They wrote it down themselves after "I bought it" (./bought.ts): it is that card, which now has its number and its passport.
+  const own = h.show_card_id === null ? undefined : addedOf(toId, h.show_card_id);
+  if (own) db.prepare("UPDATE cards SET cert_number = CASE WHEN cert_number = '' AND grader = ? THEN ? ELSE cert_number END, quantity = MAX(quantity, ?), updated_at = ? WHERE id = ?").run(card.grader, card.cert_number, 1 + others.length, iso(Date.now()), own);
+  const to = own ?? copyFor(toId, card, undefined, 1 + others.length);
+  if (own) indexCard(own);
   const move: Move = {
     at: h.sold_at, show_id: h.show_id, show_name: h.show_name, timezone: "", booth: h.booth, from_name: h.desk_id === null ? h.from_name : "", to_name: h.to_name, from_id: h.desk_id === null ? h.from_id : null, to_id: toId,
   };
@@ -127,6 +142,18 @@ function finish(h: HandoverRow, card: Card, toId: number, at: Clock): number {
     settleMissing([card.id]);
     // A card in no case can be in a three-way trade too, and goneFromOwnCases does not see that one.
     settleLoops([card.id]);
+  }
+  const done = db.prepare(`INSERT INTO handovers (from_id, desk_id, card_id, new_card_id, show_card_id, show_id, deal, status, whole, had, from_source, from_key, title, show_name, booth, from_name, to_name, to_id, sold_at, done_at, created_at)
+    SELECT h.from_id, h.desk_id, sc.card_id, h.new_card_id, sc.id, h.show_id, 'c:' || h.id || ':' || sc.id, 'done', 1, 1, '', '', h.title, h.show_name, h.booth, h.from_name, h.to_name, h.to_id, h.sold_at, h.done_at, h.created_at FROM handovers h JOIN show_cards sc ON sc.id = ? WHERE h.id = ?`);
+  for (const id of others) {
+    db.prepare("UPDATE handovers SET status = 'off', done_at = ? WHERE show_card_id = ? AND status IN ('open','held')").run(iso(msOf(at)), id);
+    done.run(id, h.id);
+  }
+  if (h.show_card_id !== null) {
+    // "I bought it" says where it is, if it was this one.
+    if (!own) db.prepare(`UPDATE bought SET card_id = ? WHERE id = (SELECT b.id FROM bought b WHERE b.user_id = ? AND b.card_id IS NULL AND ${OF_LINE} ORDER BY b.id DESC LIMIT 1)`).run(to, toId, h.show_card_id);
+    // What they still need of it, the vendor's "Sold" has counted. This card is no reason to stop looking for the rest (./have-now.ts).
+    db.prepare("UPDATE wants SET updated_at = ? WHERE user_id = ? AND paused = 0 AND id IN (SELECT want_id FROM reservations WHERE show_card_id = ? AND requester_id = ? AND want_took > 0)").run(iso(Date.now()), toId, h.show_card_id, toId);
   }
   tookFromTrade(toId, card.id, h.deal);
   return to;
@@ -166,6 +193,9 @@ export function handoverDesk(userId: number, showCardId: number, at: Clock = new
     // Several copies, and the line is still on show: it is about the last one that went (./copies.ts).
     const went = isGone(e.status) || e.lent ? undefined : lastCopy(e.show_vendor_id, e.id);
     if (went) e = ownEntry(userId, (showCardId = went));
+    // Of several in one sale, the one that stands for all: one code for the four of them.
+    const head = groupOf(showCardId)?.head;
+    if (head && head !== showCardId) e = ownEntry(userId, (showCardId = head));
     const now = msOf(at);
     const last = db.prepare("SELECT * FROM handovers WHERE show_card_id = ? AND status IN ('open','held','done') ORDER BY id DESC LIMIT 1").get(showCardId) as HandoverRow | undefined;
     const whole = db.prepare("SELECT * FROM handovers WHERE card_id = ? AND status = 'done' AND whole = 1").get(e.id) as HandoverRow | undefined;
@@ -313,6 +343,8 @@ export interface DealCard {
   name: string;
   /** Where it is in their collection. Null: not added yet. */
   card_id: number | null;
+  /** They added it themselves after "I bought it": then its number and passport can still come along. */
+  added?: number;
   /** Their own table, when they have one at the show it happened at. */
   place: PutOutPlace | null;
 }
@@ -393,7 +425,12 @@ const goneByNow = (r: { card: Card; taken: HandoverRow | undefined }) => r.taken
 /** For the reservation, trade and loop pages: cards to add with one tap, and cards added already. Newest deal first. */
 export function dealCards(userId: number, at: Clock = new Date()): DealCard[] {
   const shows = new Map<string, number | null>();
-  const all = deals(userId, at).flatMap((r): DealCard[] => {
+  const found = deals(userId, at), own = new Map<number | null, number>();
+  if (found.length && getDb().prepare("SELECT 1 FROM bought WHERE user_id = ? AND card_id IS NOT NULL LIMIT 1").get(userId)) for (const r of found) {
+    const id = r.show_card_id !== null && !r.taken ? addedOf(userId, r.show_card_id) : undefined;
+    if (id) own.set(r.show_card_id, id);
+  }
+  const all = found.flatMap((r): DealCard[] => {
     shows.set(r.deal, r.show_id);
     // Added and given back or deleted since: not offered again.
     if (r.taken && (r.taken.status !== "done" || r.taken.new_card_id === null)) return [];
@@ -402,7 +439,7 @@ export function dealCards(userId: number, at: Clock = new Date()): DealCard[] {
       if (!mine) return [];
       return [{ deal: r.deal, ref: r.ref, kind: r.kind, title: cardTitle(r.card), name: r.card.name, card_id: mine.id, place: null }];
     }
-    return [{ deal: r.deal, ref: r.ref, kind: r.kind, title: cardTitle(r.card), name: r.card.name, card_id: r.taken?.new_card_id ?? null, place: null }];
+    return [{ deal: r.deal, ref: r.ref, kind: r.kind, title: cardTitle(r.card), name: r.card.name, card_id: r.taken?.new_card_id ?? null, place: null, ...(!r.taken && own.has(r.show_card_id) && { added: own.get(r.show_card_id)! }) }];
   });
   const places = putOutPlaces(userId, all.flatMap((d) => d.card_id ?? []), all.flatMap((d) => (d.card_id === null ? [{ deal: d.deal, show_id: shows.get(d.deal)! }] : [])), at);
   for (const d of all) d.place = (d.card_id === null ? places.deals.get(d.deal) : places.cards.get(d.card_id)) ?? null;
@@ -478,6 +515,22 @@ export function handAcross(fromId: number, toId: number, cardId: number, { showI
   return got;
 }
 
+/**
+ * What a vendor has marked sold or traded to this person, of the card in this entry: where it is in My cards, or the deal that puts it there.
+ * One that belongs to another purchase they wrote down does not count twice.
+ */
+export function soldTo(userId: number, showCardId: number, at: Clock): { card_id: number | null; deal: string } | null {
+  const db = getDb(), line = db.prepare("SELECT sc.card_id AS card, sc.show_vendor_id AS reg, sv.show_id AS show FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE sc.id = ?").get(showCardId) as { card: number; reg: number; show: number } | undefined;
+  if (!line) return null;
+  const has = db.prepare(
+    `SELECT h.new_card_id AS id FROM cards c JOIN handovers h ON h.card_id = c.id JOIN cards x ON x.id = h.new_card_id AND x.owner_id = h.to_id
+     WHERE (c.id = ? OR c.copy_of = ?) AND h.to_id = ? AND h.show_id = ? AND h.status = 'done' AND NOT EXISTS (SELECT 1 FROM bought b WHERE b.user_id = h.to_id AND b.card_id = h.new_card_id) ORDER BY h.id DESC LIMIT 1`,
+  ).get(line.card, line.card, userId, line.show) as { id: number } | undefined;
+  if (has) return { card_id: has.id, deal: "" };
+  const r = deals(userId, at).find((d) => !d.taken && d.show_id === line.show && (d.card.id === line.card || d.card.copy_of === line.card) && !goneByNow(d));
+  return r ? { card_id: null, deal: r.deal } : null;
+}
+
 /** Tell the receiver of a finished reservation that the card can come along. A trade says so by itself (./trades.ts). Never throws. */
 export function offerCards(userId: number, kind: "reservation", ref: number): void {
   try {
@@ -487,7 +540,7 @@ export function offerCards(userId: number, kind: "reservation", ref: number): vo
     const more = cards.length > 1 ? ` and ${cards.length - 1} more` : "";
     notify(userId, {
       kind: "handover", dedupeKey: `handover:${kind}:${rowKey(deal)}`, href: "/reservations",
-      text: `${cards[0].title}${more} can go straight into My cards, with ${cards.length > 1 ? "their passports" : "its passport"}. One tap, nothing to type.`,
+      text: cards[0].added && !more ? `Its number and passport can go to the ${cards[0].title} in My cards now. One tap, nothing to type.` : `${cards[0].title}${more} can go straight into My cards, with ${cards.length > 1 ? "their passports" : "its passport"}. One tap, nothing to type.`,
     });
   } catch (err) {
     console.error("handover alert failed", err);
@@ -496,11 +549,15 @@ export function offerCards(userId: number, kind: "reservation", ref: number): vo
 
 // ---------------------------------------------------------------- undoing it
 
+/** The rows of the others that went in the same sale. */
+const withIt = (h: HandoverRow) => getDb().prepare("SELECT * FROM handovers WHERE deal > ? AND deal < ? ORDER BY id").all(`c:${h.id}:`, `c:${h.id};`) as HandoverRow[];
 /** Nothing has been done with the new card yet. */
-function untouched(h: HandoverRow): boolean {
-  const c = cardById(h.new_card_id);
+const untouched = (h: HandoverRow): boolean => h.to_id !== null && isAsAdded(h.to_id, h.new_card_id, 1 + withIt(h).length);
+/** It is as it was put into their cards: not changed, and nowhere else. */
+export function isAsAdded(userId: number, cardId: number | null, n: number): boolean {
+  const c = cardById(cardId);
   return Boolean(
-    c && c.owner_id === h.to_id && c.updated_at === c.created_at && c.quantity === 1 &&
+    c && c.owner_id === userId && c.updated_at === c.created_at && c.quantity === n &&
       !getDb()
         .prepare(
           `SELECT 1 FROM cards c WHERE c.id = ? AND (EXISTS (SELECT 1 FROM show_cards x WHERE x.card_id = c.id) OR EXISTS (SELECT 1 FROM trade_cards x WHERE x.card_id = c.id)
@@ -514,7 +571,7 @@ const canTakeBack = (h: HandoverRow, now: number) => now - Date.parse(h.done_at)
 /** The giver's own row counts as a card again. Returns it, or null when they had deleted it. */
 function restore(h: HandoverRow, at: Clock): Card | null {
   const db = getDb();
-  db.prepare("UPDATE handovers SET status = 'back' WHERE id = ?").run(h.id);
+  for (const o of [h, ...withIt(h)]) db.prepare("UPDATE handovers SET status = 'back' WHERE id = ?").run(o.id);
   const card = cardById(h.card_id);
   if (!card) return null;
   // One of several stays the copy that was sold, until it is put back on sale (./copies.ts).
@@ -524,11 +581,12 @@ function restore(h: HandoverRow, at: Clock): Card | null {
   return cardById(card.id)!;
 }
 /** Back in their hands, so back on sale wherever it was listed. Returns its row: a copy is part of its line again. */
-function relist(card: Card): number {
+function relist(card: Card, others: readonly HandoverRow[] = []): number {
   const entry = getDb().prepare("SELECT id FROM show_cards WHERE card_id = ? AND status IN ('sold','traded') ORDER BY updated_at DESC, id DESC LIMIT 1").get(card.id) as { id: number } | undefined;
-  if (entry) applyShowCardStatus(entry.id, "available");
+  if (entry) undoSale(entry.id, "available", true, {});
   else getDb().prepare("DELETE FROM sales_kept WHERE card_id = ?").run(card.id);
   if (!entry && card.copy_of) copyBack(null, card.id, card.copy_of);
+  if (!entry) for (const o of others) { const c = cardById(o.card_id); if (c?.copy_of && c.quantity < 1) copyBack(null, c.id, c.copy_of); }
   return card.copy_of && !cardById(card.id) ? card.copy_of : card.id;
 }
 /** Who was at the table when it went, and can take it back there: the vendor, also when the card was somebody else's in their case. */
@@ -564,7 +622,7 @@ export function haveItAgain(userId: number, handoverId: number, at: Clock = new 
     if (h.status !== "done") return { card_id: h.card_id };
     const card = restore(h, at);
     if (card && h.show_card_id !== null) lentAgain(h.show_card_id);
-    const now = card && h.whole ? relist(card) : card?.id;
+    const now = card && h.whole ? relist(card, withIt(h)) : card?.id;
     if (h.to_id !== null && h.new_card_id !== null) {
       notify(h.to_id, { kind: "handover", dedupeKey: `handover:${h.id}:again`, href: `/cards/${h.new_card_id}`, text: `${h.from_name || "The person you got it from"} says they have ${h.title} again. If you still have yours, there is nothing to do. If not, remove it from your cards.` });
     }
@@ -581,7 +639,7 @@ export function copyDenied(userId: number, handoverId: number): void {
   const h = load(handoverId)!, clean = untouched(h), db = getDb();
   if (clean) db.prepare("DELETE FROM cards WHERE id = ?").run(h.new_card_id);
   haveItAgain(userId, h.id);
-  if (clean) db.prepare("DELETE FROM handovers WHERE id = ?").run(h.id);
+  if (clean) for (const o of [h, ...withIt(h)]) db.prepare("DELETE FROM handovers WHERE id = ?").run(o.id);
   else if (h.new_card_id !== null) disputeMove(h, true);
 }
 /** "It did after all", or no again: an entry that stayed is disputed or not. */
@@ -606,13 +664,13 @@ export function giveBack(userId: number, cardId: number, at: Clock = new Date())
     // From somebody else's case it goes back into that one: that is where it was bought. Its owner hears so (./lent-settle.ts).
     let now = card.id;
     if (h.desk_id !== null && h.show_card_id !== null && cardById(h.card_id)) applyShowCardStatus(h.show_card_id, "available");
-    else if (h.whole) now = relist(card);
+    else if (h.whole) now = relist(card, withIt(h));
     if (h.desk_id !== null) notify(h.desk_id, { kind: "handover", dedupeKey: `handover:${h.id}:back`, href: "/my-shows", text: `The buyer gave ${h.title} back. It was in your case for a collector, and they have heard it too.` });
     notify(h.from_id, { kind: "handover", dedupeKey: `handover:${h.id}:back`, href: `/cards/${now}`, text: `${h.title} is back in your cards. The buyer gave it back.` });
   });
 }
 const arrivedBy = (userId: number, cardId: number) =>
-  getDb().prepare("SELECT h.* FROM handovers h JOIN cards c ON c.id = h.new_card_id WHERE h.new_card_id = ? AND c.owner_id = ? AND h.status = 'done'").get(cardId, userId) as HandoverRow | undefined;
+  getDb().prepare("SELECT h.* FROM handovers h JOIN cards c ON c.id = h.new_card_id WHERE h.new_card_id = ? AND c.owner_id = ? AND h.status = 'done' ORDER BY h.id LIMIT 1").get(cardId, userId) as HandoverRow | undefined;
 function keepsIt(h: HandoverRow, now: number): string | null {
   if (isHandedOver(h.new_card_id!)) return "You have handed this card on, so it is not yours to give back";
   if (getDb().prepare("SELECT 1 FROM show_cards WHERE card_id = ?").get(h.new_card_id)) return "This card has been in your own case. Hand it over from there instead";
@@ -665,7 +723,9 @@ export function arrival(userId: number, cardId: number): Arrival {
   const { text } = db.prepare("SELECT text FROM card_search WHERE card_id = ?").get(cardId) as { text: string };
   // A want never matches its own owner's cards. This one was somebody else's a moment ago.
   const find = wantMatcher([{ owner_id: 0, text, grader: card.grader, grade: card.grade } satisfies MatchableCard]);
-  const wants = (db.prepare("SELECT * FROM wants WHERE user_id = ? AND paused < 2 ORDER BY id").all(userId) as Want[]).filter((w) => find(w).length > 0);
+  // Two of the four they need, and the list says so already: they still look for two.
+  const counted = new Set((db.prepare("SELECT want_id AS id FROM reservations WHERE requester_id = ? AND want_took > 0").all(userId) as { id: number }[]).map((r) => r.id));
+  const wants = (db.prepare("SELECT * FROM wants WHERE user_id = ? AND paused < 2 ORDER BY id").all(userId) as Want[]).filter((w) => find(w).length > 0 && !counted.has(w.id));
   const others = (
     db
       .prepare(

@@ -24,7 +24,7 @@ function readTicks(body: unknown): PackTick[] | null {
     const cardId = toId(t?.cardId);
     const what = oneOf(t?.do, PACK_DOES);
     if (!cardId || !what) return null;
-    ticks.push({ cardId, do: what, device: String(t.device ?? "").slice(0, 40), clock: count(t.clock), ageMs: count(t.ageMs), ...(count(t.n) > 0 && { n: count(t.n) }), held: t.held === "aside" || t.held === "other" ? t.held : t.held === true });
+    ticks.push({ cardId, do: what, device: String(t.device ?? "").slice(0, 40), clock: count(t.clock), ageMs: count(t.ageMs), ...(count(t.n) > 0 && { n: count(t.n) }), held: t.held === "aside" || t.held === "other" ? t.held : t.held === true, ...(count(t.took) > 0 && { took: count(t.took) }) });
   }
   return ticks;
 }

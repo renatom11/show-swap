@@ -14,7 +14,7 @@ import { SightingNote } from "@/components/sightings/SightingNote";
 import { PhasePill, ShowCard } from "@/components/ShowCard";
 import { Button, EmptyState, PageHeader } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
-import { askEveryShow, breaksFor, countType, listShows, listShowsOnly, lotTags, marketValues, myHolds, sightingsOf, watchedAsk } from "@/lib/data";
+import { copiesSay, copiesShown, askEveryShow, breaksFor, countType, listShows, listShowsOnly, lotTags, marketValues, myHolds, sightingsOf, watchedAsk } from "@/lib/data";
 import { formatDateRange, showPhase, nowIso } from "@/lib/format";
 import { isQuestion, languageIn } from "@/lib/search/ask";
 import { properLabel } from "@/lib/search/label";
@@ -75,7 +75,7 @@ export default async function SearchPage({ searchParams }: Props) {
   const others = [...new Map([...boxes, ...only].map((x) => [x.show.id, x.show])).values()].filter((s) => !found.some((f) => f.entries[0].show_id === s.id));
   const results = found.flatMap((f) => f.entries), total = found.reduce((n, f) => n + f.matches, 0);
   const values = marketValues(results.map((r) => r.id));
-  const lots = lotTags(results.map((r) => r.show_card_id));
+  const lots = lotTags(results.map((r) => r.show_card_id)), several = copiesShown(results);
 
   const away = breaksFor(results);
   const user = q && (results.length || !noCard) ? await getCurrentUser() : null, holds = myHolds(user?.id ?? null);
@@ -156,6 +156,7 @@ export default async function SearchPage({ searchParams }: Props) {
                           booth={e.booth}
                           href={`${showHref}/cards/${e.show_card_id}`}
                           lot={lots.get(e.show_card_id)}
+                          copies={copiesSay(several.get(e.show_card_id))}
                           away={away.get(e.show_vendor_id)}
                           className="flex-1"
                         />

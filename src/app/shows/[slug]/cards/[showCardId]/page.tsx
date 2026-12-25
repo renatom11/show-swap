@@ -46,7 +46,7 @@ import { waysFrom } from "@/lib/route/say";
 import { newHere, sayCard } from "@/lib/say/card";
 import { namesPrice } from "@/lib/sell/kinds";
 import { askedOf, copyOf } from "@/lib/told/from";
-import { boughtCards, tickedBy, wantsMet, type CopiesShown } from "@/lib/data";
+import { addedBy, boughtCards, heldForMe, tickedBy, wantsMet, type CopiesShown } from "@/lib/data";
 import { INTENT_LABEL, type CaseEntry, type Intent } from "@/lib/types";
 import { ProposeTradePanel } from "@/app/trades/_components/ProposeTradePanel";
 import { BringIt } from "./_components/BringIt";
@@ -179,7 +179,7 @@ export default async function CardPage({ params, searchParams }: PageProps<"/sho
 
   return (
     <div className="page">
-      {user && offlineEnabled() && <HoldSeen who={user.id} slug={show.slug} at={new Date().getTime()} card={entry.show_card_id} hold={held && { show_card_id: entry.show_card_id, confirmed: held.status === "confirmed", eta: held.eta, ...(held.asked_with && { with: held.asked_with }) }} />}
+      {user && offlineEnabled() && <HoldSeen who={user.id} slug={show.slug} at={new Date().getTime()} card={entry.show_card_id} hold={held && { show_card_id: entry.show_card_id, confirmed: held.status === "confirmed", eta: held.eta, ...(held.asked_with && { with: held.asked_with }), ...(held.asks > 1 && { asks: held.asks, copies: held.copies }) }} />}
       <p className="mb-3">
         <Link href={`/shows/${show.slug}`} className="inline-flex min-h-11 items-center font-bold underline decoration-line-strong decoration-2 underline-offset-4 hover:decoration-ink">
           {show.name}
@@ -236,7 +236,7 @@ export default async function CardPage({ params, searchParams }: PageProps<"/sho
 
           {/* What the vendor said out loud. Written down on this phone, and never sent here: neither the owner nor a helper has the line. */}
           {entry.intent !== "pc" && !behind && (
-            <Told who={user?.id ?? 0} slug={show.slug} show={{ name: show.name, timezone: show.timezone, ends_on: show.ends_on }} had={user ? boughtCards(user.id, show.id) : undefined} ticked={user ? tickedBy(user.id, show.id) : undefined} card={askedOf(entry, entry, lot?.size)}
+            <Told who={user?.id ?? 0} slug={show.slug} show={{ name: show.name, timezone: show.timezone, ends_on: show.ends_on }} had={user ? boughtCards(user.id, show.id) : undefined} ticked={user ? tickedBy(user.id, show.id) : undefined} added={user ? addedBy(user.id, show.id) : undefined} held={user ? heldForMe(user.id, show.id) : undefined} card={askedOf(entry, entry, lot?.size)}
               copies={copies && copies.map((c) => copyOf(c, held?.status === "confirmed" && c.show_card_id === entry.show_card_id))} wants={user && open && !gone ? { [entry.show_card_id]: wantsMet(user.id, entry) } : undefined} value={values[entry.id]} sales={market.links.find((l) => l.source === "ebay")?.url} can={open && !gone} />
           )}
 
@@ -277,7 +277,7 @@ export default async function CardPage({ params, searchParams }: PageProps<"/sho
           <div id="bring" className="empty:hidden">{!gone && !yours && <BringIt entry={entry} show={show} user={user} />}</div>
           <div id="lot" className="empty:hidden">{lot && <LotPanel lot={lot} mine={user?.id === entry.vendor_id} vendorName={entry.vendor_name} />}</div>
           {entry.intent === "for_trade" && !lot && !entry.lent && <div id="trade" className="empty:hidden"><ProposeTradePanel entry={entry} show={show} user={user} /></div>}
-          <div id="hold" className="space-y-6 empty:hidden">{!lot && !yours && <CardActions entry={entry} show={show} user={user} ended={ended} threads={threads} askedAbove={askedAbove} back={away?.about} quiet={vendor?.quiet} say={atHold} look={raw ? look : ""} />}</div>
+          <div id="hold" className="space-y-6 empty:hidden">{!lot && !yours && <CardActions several={several !== undefined} entry={entry} show={show} user={user} ended={ended} threads={threads} askedAbove={askedAbove} back={away?.about} quiet={vendor?.quiet} say={atHold} look={raw ? look : ""} />}</div>
           {entry.intent !== "for_trade" && !lot && !entry.lent && <div id="trade" className="empty:hidden"><ProposeTradePanel entry={entry} show={show} user={user} /></div>}
           <SecondEyes eyes={eyes} />
 

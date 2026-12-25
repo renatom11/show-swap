@@ -19,8 +19,8 @@ export function withTicks(mine: PocketMine, map: FloorMap | null, ticks: readonl
   for (const t of news) {
     if (isBuy(t.say)) {
       holds = holds?.filter((h) => h.show_card_id !== t.stop);
-      const want = wants?.find((w) => w.id === t.want), ends = want && (want.copies ?? 1) < 2;
-      if (want) wants = ends ? wants!.filter((w) => w !== want) : wants!.map((w) => (w === want ? { ...w, copies: w.copies! - 1 } : w));
+      const want = wants?.find((w) => w.id === t.want), n = t.n ?? 1, ends = want && (want.copies ?? 1) <= n;
+      if (want) wants = ends ? wants!.filter((w) => w !== want) : wants!.map((w) => (w === want ? { ...w, copies: w.copies! - n } : w));
       const lefts = (s: MineStop) => s.items.filter((i) => i.show_card_id !== t.stop && !(ends && i.just && i.wants?.every((id) => !wants!.some((w) => w.id === id))));
       // The table they are at is behind them once nothing else there is on their list. The others were never gone to.
       for (const s of [...stops]) {

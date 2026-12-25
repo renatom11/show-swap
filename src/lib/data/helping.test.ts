@@ -498,3 +498,24 @@ describe("a helper who means harm", () => {
     expect(listNotifications(dana.id).filter((n) => n.kind === "helper")).toEqual([]);
   });
 });
+
+describe("several of one card at the table", () => {
+  it("the helper reads how many they ask for, keeps two, and three go", () => {
+    db().prepare("UPDATE cards SET quantity = 6 WHERE id = ?").run(getCaseEntry(id.Mew)!.id);
+    const r = requestReservation(casey.id, id.Mew, "", "", false, false, 4);
+    expect(helpDesk(sam.id, show.id)!.holds).toMatchObject([{ many: { asks: 4, list: 6, offer: 4, free: 6 } }]);
+    tap("hold", r.id, { say: "yes 2" });
+    expect(getReservation(r.id)).toMatchObject({ status: "confirmed", asks: 4, copies: 2 });
+    expect([did()[0], card("Mew").kept]).toEqual(["Sam yes 2 Mew", 2]);
+    tap("sold", id.Mew, { say: "6 held 3" });
+    expect([getCaseEntry(id.Mew)!.quantity, status("Mew"), did()[0]]).toEqual([3, "available", "Sam sold 3 Mew"]);
+    tap("back", getReservation(r.id)!.show_card_id);
+    expect([getCaseEntry(id.Mew)!.quantity, getReservation(r.id)!.status]).toEqual([6, "confirmed"]);
+  });
+  it("one card is answered with yes, as ever", () => {
+    const r = requestReservation(casey.id, id.Abra);
+    expect(helpDesk(sam.id, show.id)!.holds[0]).not.toHaveProperty("many");
+    tap("hold", r.id, { say: "yes" });
+    expect([getReservation(r.id)!.copies, did()[0]]).toEqual([1, "Sam yes Abra"]);
+  });
+});

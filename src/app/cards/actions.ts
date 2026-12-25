@@ -247,9 +247,9 @@ export async function soldItAction(cardId: number, n: number, saw: number, sure 
   try {
     const at = sure === true ? null : openEntry(user.id, id);
     if (at) {
-      const holds = holdsForIds(user.id, [at.show_card_id]), who = many === 1 ? holds.flatMap((h) => h.holders ?? []).slice(0, 4) : [];
+      const holds = holdsForIds(user.id, [at.show_card_id]), who = holds.flatMap((h) => h.holders ?? []).filter((h) => many === 1 || (h.n ?? 1) > 1).slice(0, 4);
       return { ok: false, message: "", ask: {
-        question: who.length ? "Who took it?" : `${many > 1 ? "They are" : "It is"} in your case at ${at.show}. Mark ${many > 1 ? `${many} of them` : "it"} sold there too?`,
+        question: who.length ? (many > 1 ? "Who took them?" : "Who took it?") : `${many > 1 ? "They are" : "It is"} in your case at ${at.show}. Mark ${many > 1 ? `${many} of them` : "it"} sold there too?`,
         effect: who.length ? askedToo(holds) : holdEffect(holds, "sold"), who,
       } };
     }

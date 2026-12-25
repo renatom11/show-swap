@@ -57,6 +57,8 @@ export interface PackItem extends PackCard {
   copies?: number;
   /** How many of them the vendor put aside by hand. */
   aside?: number;
+  /** Several copies, and more of them kept for the people in `promised` than there are of those: how many. */
+  kept?: number;
   went?: { n: number; last: number };
 }
 /** A card of yours that is not in the case, though people at this show are hunting it. */
@@ -97,7 +99,7 @@ function isBack(m: Mark | undefined, show: Show, today: string): boolean {
   return Boolean(m?.back_day) && (m!.back_day === today || m!.back_day >= show.ends_on);
 }
 
-interface Hold { show_card_id: number; person: number; name: string; eta: string; status: "pending" | "confirmed"; updated_at: string; trade: number; loop: number }
+interface Hold { show_card_id: number; person: number; name: string; eta: string; status: "pending" | "confirmed"; updated_at: string; trade: number; loop: number; copies: number }
 /** Open reservations in this case, each with whether an agreed trade stands behind it. */
 function openHolds(showVendorId: number): Map<number, Hold[]> {
   const open = holdsIn(showVendorId).filter((r) => r.status === "pending" || r.status === "confirmed");
@@ -115,7 +117,7 @@ function openHolds(showVendorId: number): Map<number, Hold[]> {
   // An agreed loop is as firm as an agreed trade.
   for (const r of open) {
     const { trade, loop } = agreed.get(r.id)!;
-    out.set(r.show_card_id, [...(out.get(r.show_card_id) ?? []), { show_card_id: r.show_card_id, person: r.requester_id, name: r.requester_name, eta: r.eta, status: r.status as Hold["status"], updated_at: r.updated_at, trade: trade || loop, loop }]);
+    out.set(r.show_card_id, [...(out.get(r.show_card_id) ?? []), { show_card_id: r.show_card_id, person: r.requester_id, name: r.requester_name, eta: r.eta, status: r.status as Hold["status"], updated_at: r.updated_at, trade: trade || loop, loop, copies: r.copies }]);
   }
   return out;
 }
@@ -132,17 +134,18 @@ const fields = (c: Card): PackCard => ({
   condition: c.condition, grader: c.grader, grade: c.grade, image_url: c.image_url, intent: c.intent, value: null,
 });
 
-interface Demand { group: PackGroup; reasons: string[]; promised: string[]; score: number; soonest: string; waiting: number; trade: boolean }
+interface Demand { group: PackGroup; reasons: string[]; promised: string[]; kept: number; score: number; soonest: string; waiting: number; trade: boolean }
 /** One person counts once per card, by the strongest thing they did. */
 function demandFor(e: CaseEntry, holds: readonly Hold[], visitors: readonly BringVisitor[], wanting: ReadonlySet<number>): Demand {
   const seen = new Set<number>();
   const reasons: string[] = [];
   const promised: string[] = [];
-  let score = 0;
+  let score = 0, kept = 0;
   for (const h of holds.filter((x) => x.status === "confirmed").sort((a, b) => b.trade - a.trade)) {
     seen.add(h.person);
     promised.push(h.name);
-    reasons.push(h.loop ? `Three-way trade: it goes to ${h.name}` : h.trade ? `Agreed trade with ${h.name}` : `Held for ${h.name}${said(h.eta)}`);
+    kept += h.copies;
+    reasons.push(h.loop ? `Three-way trade: it goes to ${h.name}` : h.trade ? `Agreed trade with ${h.name}` : `${h.copies > 1 ? `${h.copies} held` : "Held"} for ${h.name}${said(h.eta)}`);
   }
   const aside = e.quantity > 1 ? e.held ?? 0 : 0, reservedByHand = aside > 0 || (e.status === "reserved" && !promised.length);
   if (reservedByHand) reasons.push(aside ? `You put ${aside === 1 ? "one" : aside} aside` : "You marked it on hold");
@@ -165,7 +168,7 @@ function demandFor(e: CaseEntry, holds: readonly Hold[], visitors: readonly Brin
   const first = visitors.find((v) => v.visit_day);
   return {
     group: promised.length || reservedByHand ? "must" : score ? "asked" : "rest",
-    reasons, promised, score,
+    reasons, promised, kept, score,
     soonest: first ? `${first.visit_day} ${first.visit_time || "99"}` : "9",
     waiting: visitors.filter((v) => v.status === "waiting").length,
     trade: holds.some((h) => h.trade && h.status === "confirmed"),
@@ -206,7 +209,7 @@ export function packList(userId: number, showId: number, at?: Clock): PackList {
       const item: PackItem = {
         ...fields(e), show_card_id: e.show_card_id, location: e.location, status: e.status, state, group: d.group,
         reasons: lots.has(e.show_card_id) ? [...d.reasons, `Goes together in the lot “${lots.get(e.show_card_id)!.name}”`] : d.reasons,
-        promised: d.promised, askers: visitors.get(e.show_card_id)?.length ?? 0, waiting: d.waiting, back, open_trade: d.trade,
+        promised: d.promised, ...(e.quantity > 1 && d.kept > d.promised.length && { kept: d.kept }), askers: visitors.get(e.show_card_id)?.length ?? 0, waiting: d.waiting, back, open_trade: d.trade,
         last_call: called.has(e.show_card_id), ...(e.quantity > 1 && { copies: e.quantity, ...(e.held && { aside: e.held }) }), ...(went.has(e.id) && { went: went.get(e.id) }),
       };
       return { item, d };
@@ -291,6 +294,8 @@ export interface PackTick {
   n?: number;
   /** Whose went: that of whoever had it on hold, one the vendor had put aside, or "other": somebody had it on hold, and somebody else took it. */
   held?: boolean | "aside" | "other";
+  /** With `held`: how many they took. */
+  took?: number;
 }
 /** stale: somebody ticked it later on another device, and that stands. */
 export interface PackResult { cardId: number; outcome: "saved" | "stale" | "failed"; message: string }
@@ -389,14 +394,14 @@ function applyTick(userId: number, show: Show, showVendorId: number, tick: PackT
         // Promised in a deal of the vendor's own, without a hold.
         if (!holds.length && (tick.n ?? 1) <= 1) setStatus(userId, sc.id, tick.do, tapped);
         else if (holds.length !== 1) throw new ValidationError("That hold has changed. Say in your case who took the card");
-        else completeReservation(userId, holds[0].id, tick.do);
+        else completeReservation(userId, holds[0].id, tick.do, false, tick.took);
       } else if ((tick.n ?? 1) > 1 || sc.status !== tick.do) setStatus(userId, sc.id, tick.do, tapped, false, tick.n, false, tick.held === "other");
       break;
     case "unsold":
-      if (isGone) setStatus(userId, sc.id, "available");
+      if (isGone) setStatus(userId, sc.id, "available", undefined, undefined, undefined, false, false, true);
       else {
         const last = lastCopy(showVendorId, tick.cardId);
-        if (last) setStatus(userId, last, "available");
+        if (last) setStatus(userId, last, "available", undefined, undefined, undefined, false, false, true);
       }
       break;
   }

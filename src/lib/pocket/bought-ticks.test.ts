@@ -28,6 +28,11 @@ describe("bought without signal", () => {
     expect(look(mine(), tick(10, "bought", { buy: "x", want: 5 }), tick(10, "unbought", { buy: "x" }))).toEqual(look(mine()));
     expect(look(mine(), tick(10, "bought", { buy: "x", want: 5 }), tick(10, "another", { buy: "x" }))).toMatchObject({ stops: ["A1: Lugia", "B2: Sylveon", "C3: Sylveon"], wants: ["1x sylveon", "1x lugia"] });
   });
+  it("four in one go end a want for four, and two of them leave two", () => {
+    const four = mine({ wants: [{ id: 5, query: "sylveon", detail: "", copies: 4, on: true }, { id: 6, query: "lugia", detail: "", copies: 1, on: true }] });
+    expect(look(four, tick(10, "bought", { buy: "x", want: 5, n: 2 })).wants).toEqual(["2x sylveon", "1x lugia"]);
+    expect(look(four, tick(10, "bought", { buy: "x", want: 5, n: 4 }))).toMatchObject({ stops: ["A1: Lugia", "C3: Sylveon"], wants: ["1x lugia"] });
+  });
   it("takes the hold on that copy with it", () => {
     const holds = (...ticks: Tick[]) => withTicks(mine({ holds: [{ show_card_id: 10, confirmed: true, eta: "" }, { show_card_id: 20, confirmed: false, eta: "" }] }), null, ticks, NOW + 1000).holds.map((h) => h.show_card_id);
     expect(holds(tick(10, "bought", { buy: "x" }))).toEqual([20]);

@@ -7,8 +7,9 @@ import {
   answerTogether, cancelReservation, cancelThese, completeReservation, confirmReservation, declineAll, declineReservation, getOrCreateThread, getReservation, notMyHold, offerCards, once, setStatus, takeBackWaiting, ValidationError,
 } from "@/lib/data";
 import { tapId } from "@/lib/tap";
+import { cleanCopies } from "@/lib/several";
 import type { FormState } from "../cards/_lib/options";
-import { errorMessage, parseId } from "./_lib/forms";
+import { errorMessage, formText, parseId } from "./_lib/forms";
 
 export interface ActionState {
   error?: string;
@@ -27,9 +28,10 @@ function soldToOther(me: number, id: number): void {
   if (!r || r.vendor_id !== me || r.status !== "confirmed") throw new ValidationError("That hold is not there any more");
   setStatus(me, r.show_card_id, "sold", undefined, false, undefined, false, true);
 }
-const ANSWERS: Record<string, (userId: number, id: number) => unknown> = {
-  confirm: confirmReservation, decline: declineReservation, cancel: cancelReservation,
-  sold: (me, id) => completeReservation(me, id, "sold"), traded: (me, id) => completeReservation(me, id, "traded"), other: soldToOther, available: (me, id) => completeReservation(me, id, "available"),
+/** `n`: how many, where the form asks. */
+const ANSWERS: Record<string, (userId: number, id: number, n?: number) => unknown> = {
+  confirm: (me, id, n) => confirmReservation(me, id, false, n), decline: (me, id) => declineReservation(me, id), cancel: (me, id) => cancelReservation(me, id),
+  sold: (me, id, n) => completeReservation(me, id, "sold", false, n), traded: (me, id, n) => completeReservation(me, id, "traded", false, n), other: (me, id) => soldToOther(me, id), available: (me, id) => completeReservation(me, id, "available"),
   not_me: (me, id) => notMyHold(me, id), was_me: (me, id) => notMyHold(me, id, true),
 };
 
@@ -38,11 +40,11 @@ export async function updateReservation(_prev: ActionState, formData: FormData):
   const user = await requireUser("/reservations");
   const id = parseId(formData.get("reservationId"));
   if (id === null) return { error: "That hold is not there any more" };
-  const op = String(formData.get("op")), tap = await tapId();
+  const op = String(formData.get("op")), many = formText(formData, "copies"), tap = await tapId();
   if (!Object.hasOwn(ANSWERS, op)) return { error: "Choose what to do with this hold" };
   try {
     once(user.id, tap, () => {
-      ANSWERS[op](user.id, id);
+      ANSWERS[op](user.id, id, many ? cleanCopies(many) : undefined);
       // Whoever took it home can have the card in their collection too, with its passport.
       const done = getReservation(id);
       if (done?.status === "completed" && op !== "was_me") offerCards(done.requester_id, "reservation", id);
@@ -99,7 +101,8 @@ export async function takeBackAllAction(ids: number[], _prev: FormState, _form: 
 export async function answerTogetherAction(ids: number[], _prev: FormState, form: FormData): Promise<FormState> {
   const user = await requireUser("/reservations?tab=requests"), tap = await tapId();
   try {
-    once(user.id, tap, () => answerTogether(user.id, Array.isArray(ids) ? ids.map(Number).slice(0, 20) : [], form.getAll("hold").map(Number).slice(0, 20)));
+    once(user.id, tap, () => answerTogether(user.id, Array.isArray(ids) ? ids.map(Number).slice(0, 20) : [], form.getAll("hold").map(Number).slice(0, 20),
+      Object.fromEntries([...form].flatMap(([k, v]) => (/^copies-\d{1,15}$/.test(k) ? [[k.slice(7), cleanCopies(v)]] : [])))));
   } catch (err) {
     return { error: errorMessage(err) };
   }

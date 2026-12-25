@@ -5,7 +5,7 @@ import { AutoRefresh } from "@/app/inbox/_components/AutoRefresh";
 import { Button, EmptyState, PageHeader, Tabs } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { RestToday } from "@/components/FirstFrom";
-import { dealCards, lotOfHolds, listForRequester, listForVendor, marketValues, myBoxes, pullAt, shopMarksOf, tradesWaitingCount, type DealCard, type BoxPull, type MarketValues, type ReservationView, countRequests, listBlocked, myOpenReports } from "@/lib/data";
+import { dealCards, lotOfHolds, listForRequester, listForVendor, marketValues, myBoxes, pullAt, shopMarksOf, tradesWaitingCount, type DealCard, type BoxPull, type MarketValues, type ReservationView, countRequests, stockFor, listBlocked, myOpenReports } from "@/lib/data";
 import { HoldsSeen } from "@/components/pocket/Seen";
 import type { PocketMine } from "@/lib/pocket/format";
 import { offlineEnabled } from "@/lib/pocket/worker";
@@ -14,7 +14,7 @@ import { AskedTogether } from "./_components/AskedTogether";
 import { TakeBackAll } from "./_components/TakeBackAll";
 import { FromOne } from "./_components/FromOne";
 import { Together } from "./_components/Together";
-import { holdNot, otherHolder, ReservationCard } from "./_components/ReservationCard";
+import { askSays, holdNot, otherHolder, ReservationCard } from "./_components/ReservationCard";
 import { showPhase } from "@/lib/format";
 import { isNoBooth } from "@/lib/floormap";
 import { isGone, isOpen, tabFor, type Side } from "./_lib/state";
@@ -47,7 +47,7 @@ export default async function ReservationsPage({ searchParams }: PageProps<"/res
   }));
   const myLots = held(allMine);
   const kept: Record<string, PocketMine["holds"]> = {};
-  for (const r of allMine) if (r.status === "pending" || r.status === "confirmed") (kept[r.show_slug] ??= []).push({ show_card_id: r.show_card_id, confirmed: r.status === "confirmed", eta: r.eta, ...(r.asked_with && { with: r.asked_with }) });
+  for (const r of allMine) if (r.status === "pending" || r.status === "confirmed") (kept[r.show_slug] ??= []).push({ show_card_id: r.show_card_id, confirmed: r.status === "confirmed", eta: r.eta, ...(r.asked_with && { with: r.asked_with }), ...(r.asks > 1 && { asks: r.asks, copies: r.copies }) });
   const lots = tab === "requests" ? held(allRequests) : myLots;
   const deals = tab === "mine" ? dealCards(user.id).filter((d) => d.kind === "reservation") : [];
   const values = marketValues(list.map((r) => r.card_id));
@@ -116,6 +116,9 @@ export default async function ReservationsPage({ searchParams }: PageProps<"/res
   );
 }
 
+/** Several of one card in a request for several cards. */
+const manyOf = (r: ReservationView) => { const s = r.asks > 1 ? stockFor(r) : null; return s && !s.one ? { says: askSays(r, s), offer: s.offer } : undefined; };
+
 function Group({ title, list, all, side, values, deals, places, marks, people }: { people: ReadonlyMap<number, { reported: boolean; blocked: boolean }>; marks: ReturnType<typeof shopMarksOf>; places?: ReadonlyMap<number, BoxPull["items"][number]["place"]>; deals: DealCard[]; title: string; list: ReservationView[]; all: ReservationView[]; side: Side; values: MarketValues }) {
   const card = (r: ReservationView, above = false) => (
     <li key={r.id} className="grid min-w-0">
@@ -140,7 +143,7 @@ function Group({ title, list, all, side, values, deals, places, marks, people }:
           const own = mine.get(r.asked_with) ?? [];
           if (own.length > 1) return own[0] === r && <Fragment key={`with-${r.asked_with}`}><li className="col-span-full min-w-0"><AskedTogether holds={own} open={own.some((o) => deals.some((d) => d.ref === o.id))}><ul className="panel-grid">{own.map((o) => card(o))}</ul></AskedTogether></li>{back(own)}</Fragment>;
           const cards = oneRequest(r);
-          if (cards.length > 1) return cards[0] === r && <li key={`with-${r.asked_with}`} className="col-span-full min-w-0"><Together reported={people.get(Math.min(...cards.map((c) => c.id)))?.reported} not={r.requester_runs ? undefined : cards.map(holdNot).find(Boolean)} requests={[...cards].sort((a, b) => a.id - b.id).map((c) => ({ r: c, heldFor: otherHolder(all, c), value: values[c.card_id] }))} /></li>;
+          if (cards.length > 1) return cards[0] === r && <li key={`with-${r.asked_with}`} className="col-span-full min-w-0"><Together reported={people.get(Math.min(...cards.map((c) => c.id)))?.reported} not={r.requester_runs ? undefined : cards.map(holdNot).find(Boolean)} requests={[...cards].sort((a, b) => a.id - b.id).map((c) => ({ r: c, many: manyOf(c), heldFor: otherHolder(all, c), value: values[c.card_id] }))} /></li>;
           const theirs = asks(r) ? many.get(r.requester_id)! : [];
           if (theirs.length < 2) return <Fragment key={r.id}>{card(r)}{back([r])}</Fragment>;
           return theirs[0] === r && <li key={`from-${r.requester_id}`} className="col-span-full min-w-0"><FromOne requests={theirs}><ul className="panel-grid">{theirs.map((t) => card(t, true))}</ul></FromOne></li>;

@@ -3,6 +3,7 @@
 // said, because the person opposite can see it: nor does the page behind it, for as long.
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { cx } from "@/components/cx";
+import { HowMany } from "@/components/HowMany";
 import { Button } from "@/components/ui";
 import { MAX_WORDS, parseMoney, press, pressAll, saidWords, shown, typedFrom, type Answer, type Asked, type Note, type Said, type Wanted } from "@/lib/told/told";
 
@@ -12,10 +13,12 @@ export interface PadProps {
   /** Written down before, to be put right. */
   note?: Note;
   onSave: (asked: Asked, answer: Answer) => void;
-  /** They bought it: for how much, 0 when they do not write it down, and which of their wants it was for. */
-  onBuy?: (asked: Asked, cents: number, want?: Wanted) => void;
+  /** They bought it: for how much, 0 when they do not write it down, which of their wants it was for, and how many. */
+  onBuy?: (asked: Asked, cents: number, want: Wanted | undefined, n: number) => void;
   /** Of a card: the wants of theirs that it is one of, and what they were told for it last. */
   wantsOf?: (card: number) => readonly Wanted[];
+  /** How many a table keeps for them, where that is more than one. */
+  heldOf?: (card: number) => number;
   toldFor?: (asked: Asked) => number;
   /** They have written down before that they bought this very one. Then it is asked whether this is a second, and `onSame` when it is not. */
   hadOf?: (asked: Asked) => boolean;
@@ -23,10 +26,11 @@ export interface PadProps {
   onDelete?: () => void;
   onClose: () => void;
 }
+const NO_SLAB = /#raw$/;
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "<"];
 const KEY_NAME: Record<string, string> = { ".": "Point", "<": "Delete the last digit" };
 
-export function Pad({ cards, note, onSave, onBuy, wantsOf, toldFor, hadOf, onSame, onDelete, onClose }: PadProps) {
+export function Pad({ cards, note, onSave, onBuy, wantsOf, heldOf, toldFor, hadOf, onSame, onDelete, onClose }: PadProps) {
   const box = useRef<HTMLDialogElement>(null), field = useRef<HTMLInputElement>(null), id = useId();
   const [asked, setAsked] = useState<Asked | null>(cards.length === 1 ? cards[0] : null);
   const [typed, setTyped] = useState(note?.said === "number" ? typedFrom(note.cents) : "");
@@ -35,7 +39,7 @@ export function Pad({ cards, note, onSave, onBuy, wantsOf, toldFor, hadOf, onSam
   const [words, setWords] = useState(note?.words ?? "");
   const [writing, setWriting] = useState(Boolean(note?.words));
   // The second question, after "I bought it": what was paid, and for whom it is.
-  const [buying, setBuying] = useState(false), [two, setTwo] = useState(false), [forWant, setForWant] = useState(0);
+  const [buying, setBuying] = useState(false), [two, setTwo] = useState(false), [forWant, setForWant] = useState(0), [many, setMany] = useState(0);
 
   useEffect(() => { const d = box.current; if (d && !d.open) d.showModal(); return () => d?.close(); }, []);
   useEffect(() => { if (asked) field.current?.focus({ preventScroll: true }); }, [asked]);
@@ -48,6 +52,8 @@ export function Pad({ cards, note, onSave, onBuy, wantsOf, toldFor, hadOf, onSam
     onSave(asked, { said, cents: said === "number" ? cents! : 0, mood: said === "none" ? "" : mood, more: said !== "none" && more, words });
   };
   const first = asked ?? cards[0], wants = (asked && wantsOf?.(asked.id)) || [];
+  // Asked only of somebody who needs several, or for whom several are kept. A slab is one card, unless several of it are kept.
+  const held = (asked && heldOf?.(asked.id)) || 0, several = held > 1 || Boolean(asked && !NO_SLAB.test(asked.key) ? false : (wants[forWant]?.copies ?? 0) > 1), n = several ? many || held || 1 : 1;
   const bought = (another = false) => {
     if (!buying) {
       if (asked && !another && hadOf?.(asked)) return setTwo(true);
@@ -55,7 +61,7 @@ export function Pad({ cards, note, onSave, onBuy, wantsOf, toldFor, hadOf, onSam
       if (cents === null && asked) { const told = toldFor?.(asked) || (note?.cents ?? 0); setTyped(told ? typedFrom(told) : ""); }
       setBuying(true);
       field.current?.focus({ preventScroll: true });
-    } else if (asked) onBuy!(asked, cents ?? 0, wants[forWant]);
+    } else if (asked) onBuy!(asked, cents ?? 0, wants[forWant], n);
   };
   return (
     <dialog
@@ -85,8 +91,9 @@ export function Pad({ cards, note, onSave, onBuy, wantsOf, toldFor, hadOf, onSam
         </div>
       ) : (
         <form onSubmit={(e) => { e.preventDefault(); if (buying) bought(); else save("number"); }} className="px-4 pt-2">
-          <h2 id={`${id}t`} className="font-bold">{buying ? "What did you pay?" : note ? "What they told you" : "What did they tell you?"}</h2>
+          <h2 id={`${id}t`} className="font-bold">{buying ? (n > 1 ? `What did you pay for all ${n}?` : "What did you pay?") : note ? "What they told you" : "What did they tell you?"}</h2>
           <p className="text-sm leading-snug text-muted">Only on this phone. The vendor never sees it.</p>
+          {buying && several && <HowMany value={String(n)} onChange={(e) => setMany(Number(e.target.value))} className="mt-2 w-32" />}
           <label className="flex items-baseline justify-center gap-1 border-b-2 border-line-strong focus-within:border-ink">
             <span className="sr-only">{buying ? "What you paid, in dollars" : "The number they said, in dollars"}</span>
             <span aria-hidden="true" className="type-number text-3xl text-muted">$</span>
@@ -129,7 +136,7 @@ export function Pad({ cards, note, onSave, onBuy, wantsOf, toldFor, hadOf, onSam
             {onDelete && <Chip onTap={onDelete}>Delete it</Chip>}
           </div></>}
           <div className="sticky bottom-0 -mx-4 mt-2 border-t border-line bg-surface px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
-            {buying ? <Button type="submit" size="lg" block>{cents === null ? "Bought, without a price" : `Bought for ${saidWords({ said: "number", cents })}`}</Button> : (
+            {buying ? <Button type="submit" size="lg" block>{cents === null ? n > 1 ? `Bought ${n}, without a price` : "Bought, without a price" : `Bought${n > 1 ? ` ${n}` : ""} for ${saidWords({ said: "number", cents })}`}</Button> : (
               <div className="flex flex-wrap gap-2">
                 <Button type="submit" size="lg" className="flex-1 basis-36 px-2!" disabled={cents === null}>{cents === null ? "Tap in the number" : `Save ${saidWords({ said: "number", cents })}`}</Button>
                 {onBuy && <Button variant="secondary" size="lg" className="flex-1 basis-36 px-2!" onClick={() => bought()}>I bought it</Button>}

@@ -20,7 +20,7 @@ function toCookie(unsent: readonly Kept[]): void {
 }
 const box = outbox<Kept>({
   name: "showswap:walk", // Every purchase counts, and what is said about one goes after it.
-  keyOf: (k) => (k.buy ? `${k.base}:${k.buy}:${k.say}` : tickKey(k.base, k.stop)), sortOut, body: ({ stop, say, tap, at, buy, want }) => (buy ? { bought: stop, say, tap: buy, want, ageMs: Date.now() - at } : { walk: stop, say, tap, ageMs: Date.now() - at }),
+  keyOf: (k) => (k.buy ? `${k.base}:${k.buy}:${k.say}` : tickKey(k.base, k.stop)), sortOut, body: ({ stop, say, tap, at, buy, want, n }) => (buy ? { bought: stop, say, tap: buy, want, n, ageMs: Date.now() - at } : { walk: stop, say, tap, ageMs: Date.now() - at }),
   tooLate: "There was no signal for too long, so this was not sent.", onChange: toCookie,
 });
 export const onTicksSent = box.onSent, flushTicks = box.flush;
@@ -57,9 +57,9 @@ export function tick(who: number, base: string, stop: number, say: TickSay, tap?
   box.put({ who, base, stop, say, tap: id, at });
 }
 /** They bought this card, or not after all (`buy`: the purchase). Somebody who is not signed in has no list and no walk: then it is on their phone alone. */
-export function tickBought(who: number, base: string, card: number, say: BuySay, buy: string, want?: number): void {
+export function tickBought(who: number, base: string, card: number, say: BuySay, buy: string, want?: number, n = 1): void {
   if (!who) return;
-  const at = Date.now(), k = { who, base, stop: card, say, tap: `${buy}${say}`, at, buy, ...(want && { want }) };
+  const at = Date.now(), k = { who, base, stop: card, say, tap: `${buy}${say}`, at, buy, ...(want && { want }), ...(n > 1 && { n }) };
   putSent([...readSent(), { ...k, open: true }]);
   box.put(k);
 }
@@ -72,7 +72,7 @@ const NONE: Kept[] = [];
 /** What to lay over the saved walk of `who`, in the order it was tapped, and which of it nobody has heard of yet. */
 export function useTicks(who: number, base: string): { ticks: Tick[]; trouble: string } {
   const { trouble } = box.use(), all = useSyncExternalStore(listen, readSent, () => NONE);
-  const ticks = all.filter((k) => k.who === who && k.base === base).map((k) => ({ stop: k.stop, say: k.say, at: k.at, unsent: Boolean(k.open), maybe: k.maybe, came: k.came, buy: k.buy, want: k.want }));
+  const ticks = all.filter((k) => k.who === who && k.base === base).map((k) => ({ stop: k.stop, say: k.say, at: k.at, unsent: Boolean(k.open), maybe: k.maybe, came: k.came, buy: k.buy, want: k.want, n: k.n }));
   return { ticks, trouble: Object.entries(trouble).find(([k]) => k.startsWith(`${base}:`))?.[1] ?? "" };
 }
 

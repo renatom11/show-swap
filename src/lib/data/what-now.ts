@@ -305,7 +305,7 @@ function afterwards(userId: number | null, show: Show, at: Clock, cards: number)
     const trades = getDb().prepare("SELECT id FROM trades WHERE (attendee_id = @me OR vendor_id = @me) AND show_id = @show AND status = 'completed'").all({ me: userId, show: show.id }) as { id: number }[];
     if (mine.length || trades.length) {
       const refs = { reservation: new Set(mine.map((r) => r.id)), trade: new Set(trades.map((t) => t.id).filter((id) => !open.has(id))) };
-      const waiting = dealCards(userId, at).filter((d) => d.card_id === null && (d.kind === "reservation" || d.kind === "trade") && refs[d.kind].has(d.ref));
+      const waiting = dealCards(userId, at).filter((d) => d.card_id === null && !d.added && (d.kind === "reservation" || d.kind === "trade") && refs[d.kind].has(d.ref));
       if (waiting.length) out.push({ kind: "add", cards: waiting.length, from: waiting.some((d) => d.kind === "reservation") ? "reservation" : "trade" });
     }
     const { n } = getDb().prepare("SELECT COUNT(*) AS n FROM stamps WHERE user_id = ? AND show_id = ?").get(userId, show.id) as { n: number };
