@@ -25,7 +25,6 @@ import {
 } from "./reservations";
 import { applyShowCardStatus, chunks, cleanIds, nowIso, placeholders, showTodaySql, tx } from "./util";
 import { hushHold } from "./ring";
-import { notify, rowKey } from "./notifications";
 import { getShow } from "./shows";
 import { getRegistration } from "./vendors";
 import { postMessage } from "./message-post";
@@ -824,7 +823,7 @@ export function acceptTrade(userId: number, tradeId: number): TradeView {
 function tellRefused(t: TradeRow): void {
   const show = t.show_id === null ? null : getShow(t.show_id);
   if (!show || showPhase(show) === "past") return;
-  const mine = toView(load(t.proposer_id, t.id), t.proposer_id), cards = nameList((mine.get.length ? mine.get : mine.give).map((c) => [c.name, c.grader, c.grade].filter(Boolean).join(" ")));
+  const mine = toView(loadTrade(t.proposer_id, t.id), t.proposer_id), cards = nameList((mine.get.length ? mine.get : mine.give).map((c) => [c.name, c.grader, c.grade].filter(Boolean).join(" ")));
   notify(t.proposer_id, { kind: "trade", href: `/inbox/${t.thread_id}`, dedupeKey: `trade-no:${rowKey(t)}:show:${show.id}:`, text: `${mine.other_name} said no to your trade for ${cards}.` });
 }
 /** The person who received a pending proposal says no. */
