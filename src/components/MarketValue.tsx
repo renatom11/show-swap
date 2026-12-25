@@ -22,6 +22,8 @@ export interface MarketValueProps {
   layout?: "strip" | "stack" | "block" | "chip";
   /** Only the block: stands directly under the number, "Not the price. Ask at booth B18." */
   note?: string;
+  /** Only the block: what the number is for (figureIsFor in @/lib/search/worth). */
+  scope?: string;
   className?: string;
   /** Whose file it is out of, only for strip and stack. "your" next to a card of whoever reads this. */
   whose?: "your" | "the vendor’s" | "the owner’s";
@@ -33,7 +35,7 @@ const NONE = "No market value yet";
  * A market reference, never a price tag: ShowSwap has no asking prices, the vendor names one at the booth.
  * So it is drawn as a quoted figure with its source (flat, neutral, always labelled "market") and not as a sticker.
  */
-export function MarketValue({ value, layout = "strip", note, className, whose = "the vendor’s" }: MarketValueProps) {
+export function MarketValue({ value, layout = "strip", note, scope, className, whose = "the vendor’s" }: MarketValueProps) {
   const source = value ? PRICE_SOURCE_LABEL[value.source] : "";
   // What the seller's app said is not what the market says, and a figure for good copies says nothing about a played one: both stand there.
   // An app that is known by its file is named, never as if it were asked just now.
@@ -78,6 +80,7 @@ export function MarketValue({ value, layout = "strip", note, className, whose = 
             {note && <b className="leading-snug wrap-anywhere" data-not-the-price>{note}</b>}
             <span className="text-sm text-muted">{file ? NOT_CHECKED : own ? "Nobody checked it, age unknown" : <>from <b className="font-bold text-ink">{source}</b></>}</span>
             {unfit && <span className="text-sm font-bold">{unfit}</span>}
+            {scope && !unfit && <span className="max-w-prose text-sm leading-snug" data-scope>{scope}</span>}
             {value.apart && <span className="text-sm" data-apart>{otherSays(value.apart)} <b>{formatPrice(value.apart.cents)}</b></span>}
           </>
         ) : (

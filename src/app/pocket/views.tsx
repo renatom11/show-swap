@@ -38,6 +38,7 @@ import { PlaceLinks } from "@/components/floormap/PlaceLinks";
 import { WayTo } from "@/components/floormap/WayTo";
 import { PlaceAnswer } from "@/components/search/PlaceAnswer";
 import { readSpot, spotParam } from "@/lib/search/place";
+import { figureIsFor, otherGrades } from "@/lib/search/worth";
 import { boothIndex, matchBooths } from "@/lib/floormap";
 import { backWords } from "@/lib/away";
 import { showPhase } from "@/lib/format";
@@ -223,7 +224,7 @@ export function ShowView({ copy, mine, base, query, from, go }: ViewProps) {
             {asked.tables && found.length > 0 && <AtTable vendor={asked.tables[0].name} what={asked.words && properLabel(meant || asked.words)} elsewhere={elsewhere} href={`${base}?q=${encodeURIComponent(meant || asked.words || q)}`} />}
             {beside?.type && beside.typeCount > 0 && <TypeFirst type={beside.type} count={beside.typeCount} href={`${base}?type=${beside.type}`} />}
             {asked.types?.slice(1).map((t) => <TypeFirst key={t} type={t} count={askPocket(copy, { q: `${t} type` }).cards.length} href={`${base}?type=${t}`} />)}
-            {(meant || asked.named) && !wish && !asked.tables && <Instead q={q} meant={meant || asked.words} named={asked.named} back={() => setLiteral(q)} />}
+            {(meant || asked.named) && !wish && !asked.tables && <Instead q={q} meant={meant || asked.words} named={asked.named} grades={asked.grade && otherGrades(asked.grade, found, found.length)} back={() => setLiteral(q)} />}
             {filters.length > 0 && (
               <p className="mt-1">Only {filters.join(", ")}. <a href={q ? `${base}?q=${encodeURIComponent(q)}` : base} className={LINK}>Look at everything</a></p>
             )}
@@ -394,7 +395,7 @@ export function CardView(props: ViewProps & { id: number }) {
             <h1 className="type-display text-heading wrap-anywhere md:text-5xl">{card.name}</h1>
             <p className="mt-2 text-lg text-muted wrap-anywhere">{cardSetLine(card)}</p>
             {cardGradeLine(card) && <p className="text-lg font-bold">{cardGradeLine(card)}</p>}
-            <MarketValue value={card.value} layout="block" note={notThePrice(card.intent, isHere(card) && showPhase(copy.show) !== "past" ? askAt(card.booth) : "")} className="mt-4" />
+            <MarketValue value={card.value} layout="block" note={notThePrice(card.intent, isHere(card) && showPhase(copy.show) !== "past" ? askAt(card.booth) : "")} scope={figureIsFor(card)} className="mt-4" />
             {day && <p className="mt-1 text-sm text-muted">{card.value!.source !== "import" && `As of ${day.month} ${day.day}, ${day.year}. `}The price is the vendor’s to name, in person.</p>}
           </div>
           {!gone && (

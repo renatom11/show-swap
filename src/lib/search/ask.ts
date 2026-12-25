@@ -15,6 +15,7 @@ import { plainly } from "./sentence";
 import { POLITE, SAID } from "./spoken";
 import { typeIn, typesIn, type PokemonType } from "./types";
 import { wishesIn, type Wishes } from "./wishes";
+import { gradeIn } from "./worth";
 
 const FRONT: readonly RegExp[] = [
   /^(?:hi|hello|hey|excuse me|sorry|please|bonjour|salut|ok(?:ay)?|um|uh)(?=[\s,!])[\s,!]*/i,
@@ -99,6 +100,8 @@ export interface Understood<V extends PlaceVendor = PlaceVendor> {
   words: string;
   /** What is shown instead of them, or would be if somebody had it. */
   meant: Meant | null;
+  /** "PSA 8" was asked for, and `meant` is the same without it: the card is here in other grades. */
+  grade?: string;
   /** "Pikachu or Charizard": the cards of each. `words` says them in one line. */
   any?: readonly string[];
   /** "Vintage Vault gengar": what that table has of it. More than one only over several shows. */
@@ -194,6 +197,9 @@ function read<V extends PlaceVendor>(q: string, found: boolean, at: Asking<V>, /
   // "4 lightning bolt" is how many. "4x" was left out before (./match.ts), and a number that is on the card has found it by now.
   const counted = /^\s*\d{1,2}\s+(?=\p{L}{2})(.+)$/u.exec(words)?.[1];
   if (counted && at.finds(counted)) return { ...plain, wishes: wish?.wishes ?? null, meant: { q: counted, found: true } };
+  // The year and the set are not thrown away with a grade nobody has.
+  const graded = gradeIn(words);
+  if (graded && at.finds(graded.rest)) return { ...plain, wishes: wish?.wishes ?? null, meant: { q: graded.rest, found: true }, grade: graded.grade };
   if (asked) {
     // "They back" is only shorter as a place: read again it would be itself, and again.
     const named = (asked.q && at.place(asked.q)) || (asked.spot && at.place(asked.spot)) || null;

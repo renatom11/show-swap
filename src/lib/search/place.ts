@@ -29,6 +29,8 @@ export interface Place<V extends PlaceVendor = PlaceVendor> {
   bothered?: boolean;
   /** What a card is worth, or what a fair offer is: how to find out. ShowSwap names no number. */
   worth?: boolean;
+  /** Somebody has named a sum for theirs: what to do then. Comes with `worth`. */
+  sum?: boolean;
   /** Cards of their own, or a box from a grandfather: the page "Found a box of cards?". */
   sell?: boolean;
   /** A present, and no word of what it should be. */
@@ -67,6 +69,11 @@ const GIFT = /^(?:an? )?(?:(?:birthday|christmas) )?(?:gift|present|cadeau)s?(?:
 const BOXES = /^(?:(?:dollar|buck|quarter|dime|nickel|penny|cheap|bargain|discount|value|bulk|1|50 ?cents?|50c|99 ?cents?|99c) )?(?:box|boxes|bins?|boxs)$/;
 /** "What is my card worth", "fair offer". With a name in it ("what is my charizard worth") the card is looked for. */
 const WORTH = /^(?:(?:what|how much)(?: is|s| are| would)? (?:(?:my|our|this|these|a|the|some|old) )*(?:cards?|slabs?|collection)(?: (?:be|really))? worth|(?:what|whats|what is|how much is|is (?:this|that|it)) (?:a |it )?(?:fair|good) (?:offer|price|value|number|deal)|(?:a )?(?:fair|good|low) (?:offer|price|value|deal)s?|(?:card|market) (?:values?|worth)|value of (?:my|a) cards?|worth|low ?ball(?:ed|s)?|(?:the |his |her |their |this )?offer (?:is |was )?too low|is (?:this|that|the|his|her|their) offer fair)(?: (?:for (?:my|a|this) cards?|here|please))*$/;
+/** "What is it worth", said about nothing that a search could know. */
+const ITS_WORTH = /^(?:what|how much)(?: is|s| are)? (?:it|this|these|they|that|mine|everything|all (?:of )?(?:it|this))(?: all)?(?: really)? worth(?: here| please)?$/;
+/** "Somebody offered me money", "is this a fair offer", "what to say". A card has none of these words before a sum. */
+const SUM = /^(?:(?:somebody|someone|they|he|she|(?:a|the|this|one|another) (?:dealer|vendor|table|seller|buyer|man|guy|woman|person)|a dealer here) (?:has |have |just |is |are )*(?:offer(?:ed|s|ing)?|named|names) (?:me|us|a sum|a price|a number|money)\b.*|(?:i |we )?(?:was |were |got |have |had )?(?:an? )?offer(?:ed)?(?: (?:me|money|a sum|for (?:my|our|the) (?:cards?|box|collection)))+|(?:i |we )?(?:got|have|had) an offer|what (?:to|do i|do we|should i|can i) (?:say|answer)(?: (?:to (?:them|him|her|a (?:vendor|dealer|table)|the (?:vendor|dealer|table))|at (?:a|the) table|now|then|when .+|if .+))?|(?:should i|do i) (?:take|accept) (?:it|the (?:offer|money)|this offer)|how to (?:sell|negotiate|haggle))$/;
+const OFFER = /\b(?:offer|deal|price|number|low ?ball)/;
 /** These begin a word in the name of half the vendors. */
 const COMMON = new Set(["the", "and", "for", "card", "cards"]);
 const MAX_VENDORS = 3, MAX_SERVING = 6;
@@ -91,7 +98,7 @@ export function readPlace<V extends PlaceVendor>(q: string, map: FloorMap | null
   const desk = DESK.test(said), at = markOf(said), grades = at === "grading" ? vendors.filter((v) => aboutGrading(serves(v))).slice(0, MAX_SERVING) : [];
   // The hall's own corner beside the tables that grade. One that is on no map has nothing to add to them.
   const mark = (desk || grades.length) && !map?.landmarks.some((m) => m.kind === at) ? null : at;
-  const kids = KIDS.test(said), help = HELP.test(said) || (desk && !mark), sell = SELL.test(said), gift = GIFT.test(said), boxes = BOXES.test(said) || asksForBoxes(q), hours = HOURS.test(said), worth = WORTH.test(said);
+  const kids = KIDS.test(said), help = HELP.test(said) || (desk && !mark), sell = SELL.test(said), gift = GIFT.test(said), boxes = BOXES.test(said) || asksForBoxes(q), hours = HOURS.test(said), sum = SUM.test(said) || (WORTH.test(said) && OFFER.test(said)), worth = sum || WORTH.test(said) || ITS_WORTH.test(said);
   let booth = "", found: V[] = [];
   const key = /^[\p{L}\p{N}\s#.-]+$/u.test(q) && !isNoBooth(q) ? boothKey(q) : "";
   if (key) {
@@ -106,7 +113,7 @@ export function readPlace<V extends PlaceVendor>(q: string, map: FloorMap | null
     whole ||= fit[0]?.r === 0;
     found = [...grades, ...fit.slice(0, MAX_VENDORS).map((x) => x.v).filter((v) => !grades.includes(v))];
   }
-  return whole || found.length ? { booth, mark, exit: said === "exit", kids, help, ...(sell && { sell }), ...(gift && { gift }), ...(boxes && { boxes }), ...(hours && { hours }), ...(worth && { worth }), vendors: found, whole } : null;
+  return whole || found.length ? { booth, mark, exit: said === "exit", kids, help, ...(sell && { sell }), ...(gift && { gift }), ...(boxes && { boxes }), ...(hours && { hours }), ...(worth && { worth }), ...(sum && { sum }), vendors: found, whole } : null;
 }
 
 /** Said between a table's name and a card: "what does Vintage Vault have by way of Gengar", "Gengar at Vintage Vault". */

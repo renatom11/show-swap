@@ -23,7 +23,7 @@ export interface MarketQuotesProps {
   about?: string;
   headingId?: string;
   className?: string;
-  /** Closed, with the figures from lowest to highest on its line: the best one stands at the top of the page already. */
+  /** Closed, with the figures from lowest to highest on its line: the best one stands at the top of the page already. Open where a seller has no figure (`fair`). */
   fold?: boolean;
   /** Without a figure: how to find a fair number. For whoever sells the card or is asked to buy it. */
   fair?: boolean;
@@ -99,7 +99,7 @@ export function MarketQuotes({ quotes, links, now, compact, audience = "attendee
   const box = cx("rounded-xl border border-line bg-surface", className);
   if (fold) {
     return (
-      <details className={cx("group", box)} data-quotes>
+      <details open={fair && audience !== "buying" && !quotes.length} className={cx("group", box)} data-quotes>
         <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-4 py-2 leading-snug [&::-webkit-details-marker]:hidden">
           <span className="min-w-0">
             <h2 id={headingId} className="font-bold">{title}</h2>

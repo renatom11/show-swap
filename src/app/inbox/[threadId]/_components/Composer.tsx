@@ -2,6 +2,8 @@
 
 import { useActionState, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { withQuestion } from "@/lib/condition-ask";
+import { dropBoxNote, readBoxNote } from "@/lib/found/note";
+import { AFTER_ASKING } from "@/lib/say/sum";
 import { Notice, SubmitButton, Textarea } from "@/components/ui";
 import { sendReply, type SendState } from "../actions";
 
@@ -29,12 +31,21 @@ export interface ComposerProps {
   maxLength: number;
   /** What they came here to ask, ready to send. */
   start?: string;
+  /** From "Found a box of cards?": the vendor whose message is written on this phone (@/lib/found/note). */
+  box?: number;
 }
-export function Composer({ me, threadId, otherName, maxLength, start }: ComposerProps) {
+export function Composer({ me, threadId, otherName, maxLength, start, box }: ComposerProps) {
   const [state, action, pending] = useActionState<SendState, FormData>(sendReply, {});
-  const key = `${me}:${threadId}`, field = useRef<HTMLTextAreaElement>(null), asks = Boolean(start);
+  const [ahead] = useState(box), key = `${me}:${threadId}`, field = useRef<HTMLTextAreaElement>(null), asks = Boolean(start);
   const [first] = useState(() => withQuestion(drafts.get(key) ?? "", start));
 
+  // Only the phone knows it, so it comes after the page. What they had begun to write stays above it.
+  useEffect(() => {
+    const el = field.current, note = ahead ? readBoxNote(ahead) : "";
+    if (!el || !note) return;
+    el.value = withQuestion(el.value, note);
+    drafts.set(key, el.value);
+  }, [ahead, key]);
   // They pressed "Ask about…": on from there with Enter or a tap on Send.
   useEffect(() => {
     const el = field.current;
@@ -49,8 +60,9 @@ export function Composer({ me, threadId, otherName, maxLength, start }: Composer
   useEffect(() => {
     if (!state.sent) return;
     drafts.delete(key);
+    if (ahead) dropBoxNote(ahead);
     if (new URLSearchParams(location.search).has("ask")) history.replaceState(null, "", location.pathname);
-  }, [state, key]);
+  }, [state, key, ahead]);
 
   // With a real keyboard Enter sends. On a phone it stays a line break, and the button sends.
   function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
@@ -70,7 +82,7 @@ export function Composer({ me, threadId, otherName, maxLength, start }: Composer
           ref={field}
           aria-label={`Message to ${otherName}`}
           name="body"
-          rows={start && !state.sent ? 3 : 2}
+          rows={state.sent ? 2 : ahead ? 7 : start ? 3 : 2}
           required
           maxLength={maxLength}
           readOnly={pending}
@@ -82,6 +94,7 @@ export function Composer({ me, threadId, otherName, maxLength, start }: Composer
         />
         <SubmitButton pendingLabel="Sending…">Send</SubmitButton>
       </div>
+      {ahead && state.sent && <p role="status" className="mt-2 leading-snug" data-after-asking>{AFTER_ASKING}</p>}
       <p className="mt-1 hidden text-sm text-muted pointer-fine:block">Enter sends. Shift+Enter starts a new line.</p>
     </form>
   );

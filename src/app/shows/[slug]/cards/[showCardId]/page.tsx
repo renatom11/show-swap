@@ -25,6 +25,7 @@ import { LookBeacon } from "@/components/last-call/LookBeacon";
 import { MarketQuotes } from "@/components/MarketQuotes";
 import { TryPriceAgain } from "@/components/TryPriceAgain";
 import { MarketValue, notThePrice } from "@/components/MarketValue";
+import { figureIsFor } from "@/lib/search/worth";
 import { Badge, Button, EmptyState, type BadgeTone } from "@/components/ui";
 import { Say, SayLink } from "@/components/say/Say";
 import { VendorCard } from "@/components/VendorCard";
@@ -222,7 +223,7 @@ export default async function CardPage({ params, searchParams }: PageProps<"/sho
             {/* A word such as LP is all there is about the shape of a raw card, unless the vendor wrote more. */}
             {grade && (entry.grader ? <p className="font-bold md:text-lg">{grade}</p>
               : <p className="leading-snug wrap-anywhere md:text-lg" data-condition><b>Condition {grade}</b>, given by the {entry.lent ? "owner" : "vendor"}.{!entry.notes.trim() && !own && canAct && " Not described further: ask."}</p>)}
-            <MarketValue value={values[entry.id]} layout="block" note={notThePrice(entry.intent, gone || phase === "past" || entry.location === "off_site" || isNotToday(away) ? "" : askAt(entry.booth))} className="mt-3 md:mt-4" />
+            <MarketValue value={values[entry.id]} layout="block" note={notThePrice(entry.intent, gone || phase === "past" || entry.location === "off_site" || isNotToday(away) ? "" : askAt(entry.booth))} scope={figureIsFor(entry)} className="mt-3 md:mt-4" />
         </div>
         <div className="w-full min-w-0 space-y-6 md:w-auto md:col-span-1 md:col-start-2">
 

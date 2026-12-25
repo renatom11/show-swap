@@ -7,6 +7,7 @@ import Link from "@/components/Link";
 import { isNotToday } from "@/lib/away";
 import { LANDMARK_LABEL, boothIndex, boothKey, matchBooths, type FloorMap } from "@/lib/floormap";
 import { FairNumber } from "@/components/FairNumber";
+import { NamesASum } from "@/components/NamesASum";
 import type { KindTable } from "@/lib/kids/types";
 import { BOTHERED, URGENT, serves, urgentOf, type Place, type PlaceVendor } from "@/lib/search/place";
 
@@ -56,7 +57,7 @@ export function PlaceAnswer({ place: p, map, slug, away, kids, boxes, hours, sav
       )}
       {p.help && !(now && saved) && (saved ? <p className="py-2 leading-snug"><b>Lost something, or a problem?</b> Ask at the entrance.</p> : <Link href={`${base}/help${p.bothered ? `#${BOTHERED}` : ""}`} className={LINK}>{now ? "More, and where the help desk is" : "Lost something, or a problem? What to do"}</Link>)}
       {p.hours && <p className="py-2 leading-snug"><b>Door times:</b> {hours || (saved ? "not in this saved copy. Ask at the entrance." : "the organizer has not said. Ask at the entrance.")}</p>}
-      {p.worth && <div className="py-2 leading-snug"><b className="block text-lg">What is a card worth?</b><FairNumber className="mt-1" /></div>}
+      {p.worth && <div className="py-2 leading-snug">{p.sum && <NamesASum open />}<b className="block text-lg">What is a card worth?</b><FairNumber className="mt-1" />{!p.sum && <NamesASum className="mt-1" />}</div>}
       {p.gift && (
         <div className="py-1">
           <p className="leading-snug"><b>A present?</b> Add a name to your search, or what you want to spend: “Pikachu under $40”.</p>

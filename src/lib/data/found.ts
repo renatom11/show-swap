@@ -15,6 +15,7 @@ import { crowdOn } from "./crowd";
 import { doorsNow, opensOn } from "./hours";
 import { getShowMap } from "./maps";
 import { dealersAt, timingAt } from "./selling";
+import { quietFor } from "./strangers";
 
 /** "Raw only" can also stand in their sentence. */
 function formOf({ form, line }: Buying): Buying["form"] {
@@ -30,13 +31,14 @@ export function foundHall(userId: number, show: Show, at: Clock = new Date()): F
     : closed ? "The doors are closed for today. These are the tables to go to tomorrow." : open ? "" : `The doors open at ${shortTime(opens!)}. These are the tables to go to then.`;
   const map = getShowMap(show.id), away = open ? breaksAt(show, at) : null;
   const timing = timingAt(map, (open && map && crowdOn(show, map, at)?.areas) || [], closed ? null : doors);
+  const quiet = quietFor(userId, show.id);
   const tables = dealersAt(userId, show, [], at).flatMap((d): FoundTable[] => {
     if (!d.says && !d.total) return [];
     const when = timing(d), gone = away?.get(d.id);
     return [{
-      id: d.id, name: d.name, booth: d.booth, says: d.says && { ...d.says, form: formOf(d.says), line: "" }, ...(d.says?.line && d.says.kinds.includes("pokemon:jp") && { line: d.says.line }), full: d.full, total: d.total, slabs: d.slabs, kinds: [...d.kinds], eras: [...d.eras].filter(([k]) => /\/(old|80s)$/.test(k)),
+      id: d.id, name: d.name, booth: d.booth, ...(!quiet.has(d.userId) && { to: d.userId }), says: d.says && { ...d.says, form: formOf(d.says), line: "" }, ...(d.says?.line && d.says.kinds.includes("pokemon:jp") && { line: d.says.line }), full: d.full, total: d.total, slabs: d.slabs, kinds: [...d.kinds], eras: [...d.eras].filter(([k]) => /\/(old|80s)$/.test(k)),
       timing: when.text, late: when.late, away: gone ? { about: gone.about, until: gone.until, minute: gone.minute } : null,
     }];
   });
-  return { slug: show.slug, show: show.name, wait, now: open ? doors!.now : null, map, joined: tables.length, hall: show.table_count || map?.booths.length || 0, tables };
+  return { id: show.id, slug: show.slug, show: show.name, wait, now: open ? doors!.now : null, map, joined: tables.length, hall: show.table_count || map?.booths.length || 0, tables };
 }

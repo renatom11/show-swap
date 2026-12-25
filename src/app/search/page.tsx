@@ -8,6 +8,8 @@ import { NotThePrice } from "@/components/MarketValue";
 import { plural } from "@/components/format";
 import { ROUTES } from "@/components/routes";
 import { AtTable, BoxLines, EachAlone, TypeFirst } from "@/components/search/Beside";
+import { NamesASum } from "@/components/NamesASum";
+import { SoldLately } from "@/components/search/SoldLately";
 import { Instead, ONLY_NAMED } from "@/components/search/Instead";
 import { SearchForm } from "@/components/SearchForm";
 import { SightingNote } from "@/components/sightings/SightingNote";
@@ -21,6 +23,7 @@ import { properLabel } from "@/lib/search/label";
 import { URGENT, serves, urgentOf, type Place } from "@/lib/search/place";
 import { searchText, typeIn, withoutArticle, type PokemonType } from "@/lib/search/types";
 import { wishWords } from "@/lib/search/wishes";
+import { isOneCard, otherGrades } from "@/lib/search/worth";
 import { one } from "../_lib/form";
 
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
@@ -104,7 +107,8 @@ export default async function SearchPage({ searchParams }: Props) {
           )) : (
             <div className="py-2">
               <p className="leading-snug"><b>{about1(spot)}</b> Which show?</p>
-              <ul>{shows.slice(0, 6).map((s) => <li key={s.id}><Link href={`/shows/${s.slug}?q=${encodeURIComponent(typed)}`} className={LINK}><span className="min-w-0 wrap-anywhere">{s.name}</span></Link></li>)}</ul>
+              {spot.worth && <NamesASum open={spot.sum} className="mt-1" />}
+              <ul>{shows.slice(0, 6).map((s) => <li key={s.id}><Link href={`/shows/${s.slug}${spot.sell ? /\bsell/i.test(typed) ? "/sell" : "/sell/box" : `?q=${encodeURIComponent(typed)}`}`} className={LINK}><span className="min-w-0 wrap-anywhere">{s.name}</span></Link></li>)}</ul>
             </div>
           )}
         </section>
@@ -117,11 +121,12 @@ export default async function SearchPage({ searchParams }: Props) {
             {plural(total, "card")} for {wishes ? about : <>“{about}”</>} at {plural(found.length, "show")}
           </p>
           {wishes ? <p className="leading-snug" data-wish>Showing <b>{wished}</b>.{wishes.type && " By the types in the games. A card can show another one."}{asked.named && ONLY_NAMED} <Link href={`${ROUTES.search}?q=${encodeURIComponent(typed)}&exact=1`} className={LINK}>Only “{typed}”</Link></p>
-            : (meant || asked.named) && !table && <Instead q={typed} meant={meant?.q ?? asked.words} named={asked.named} back={`${ROUTES.search}?q=${encodeURIComponent(typed)}&exact=1`} />}
+            : (meant || asked.named) && !table && <Instead q={typed} meant={meant?.q ?? asked.words} named={asked.named} grades={asked.grade && otherGrades(asked.grade, results, total)} back={`${ROUTES.search}?q=${encodeURIComponent(typed)}&exact=1`} />}
           {table && <AtTable vendor={table} what={asked.words && properLabel(q)} elsewhere={elsewhere} href={`${ROUTES.search}?q=${encodeURIComponent(asked.words ? q : about)}`} />}
           {asked.any && <EachAlone parts={asked.any} href={(one) => `${ROUTES.search}?q=${encodeURIComponent(one)}`} />}
           {typeCount > 0 && <TypeFirst type={type!.type} count={typeCount} href={`${ROUTES.search}?q=${type!.type}+type`} />}
           {asked.types?.slice(1).map((t) => <TypeFirst key={t} type={t} count={countKind(t)} href={`${ROUTES.search}?q=${t}+type`} />)}
+          {!wishes && results.every((r) => r.status === "sold" || r.status === "traded") && isOneCard(typed) && <SoldLately q={typed} className="mt-3 max-w-2xl leading-snug" />}
           {results.some((r) => values[r.id]) && <NotThePrice className="mt-3 mb-0!" />}
           <div className="mt-4 space-y-10">
             {found.map(({ entries, matches }) => {
@@ -187,7 +192,7 @@ export default async function SearchPage({ searchParams }: Props) {
             </>
           }>
           {meant && <>You typed “{typed}”. </>}{lost ? "This box knows the cards and the vendors at every show. Try one word, like a name or a set. For places in the hall, open the show." : shows.length ? "Try fewer words, or just the name." : `So there is no table to look through yet. We can tell you when a vendor lists “${about}”.`}
-        </EmptyState></div>
+        </EmptyState>{!noCard && !language && isOneCard(typed) && <SoldLately q={typed} className="mt-4 max-w-2xl text-lg leading-snug" />}</div>
       )}
       {seen && <SightingNote sighting={seen} wantId={want?.id ?? null} q={q} canAsk={Boolean(user)} className="mt-4 rounded-xl border border-line bg-surface p-4" />}
 

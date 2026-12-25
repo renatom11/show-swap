@@ -151,7 +151,7 @@ export default async function ThreadPage({ params, searchParams }: PageProps<"/i
       </div>
 
       <div className="sticky bottom-[calc(var(--tabs-h)+env(safe-area-inset-bottom))] z-20 border-t border-line bg-bg px-4 py-3 md:bottom-0 @max-[17rem]:static @max-[17rem]:px-3">
-        {closed ? <p className="py-2 text-muted">{closed}.</p> : shut ? <div className="space-y-3"><NoNew why={shut} />{fixed && <AskShape threadId={thread.id} text={fixed} />}</div> : <Composer key={thread.id} me={user.id} threadId={thread.id} otherName={thread.other_name} maxLength={MAX_MESSAGE_LENGTH} start={start} />}
+        {closed ? <p className="py-2 text-muted">{closed}.</p> : shut ? <div className="space-y-3"><NoNew why={shut} />{fixed && <AskShape threadId={thread.id} text={fixed} />}</div> : <Composer key={thread.id} me={user.id} threadId={thread.id} otherName={thread.other_name} maxLength={MAX_MESSAGE_LENGTH} start={start} box={query.ask === "box" && !thread.i_am_vendor ? thread.vendor_id : undefined} />}
       </div>
       <AutoRefresh everyMs={4000} now={justRead} />
     </div>

@@ -35,6 +35,11 @@ function dealsWith(me: number, other: number): boolean {
 /** No free words from `userId` to `toId`. One row is read while the other one takes messages from anybody. */
 export const isNewTo = (userId: number, toId: number): boolean => firstFrom(toId) !== "" && !dealsWith(toId, userId);
 
+/** The tables at a show that take no first message from this person (0: without an account), in one look. */
+export const quietFor = (userId: number, showId: number, at: Clock = new Date()): Set<number> =>
+  new Set((getDb().prepare("SELECT u.id, u.first_from FROM show_vendors v JOIN users u ON u.id = v.user_id WHERE v.show_id = ? AND v.removed_at = '' AND u.first_from <> ''").all(showId) as { id: number; first_from: string }[])
+    .filter((u) => readFirst(u.first_from, at) !== "" && !dealsWith(u.id, userId)).map((u) => u.id));
+
 /** Refused, with the other way to go, and a page for it. */
 export class NewPersonError extends ValidationError {
   constructor(message: string, readonly href = "", readonly link = "") { super(message); this.name = "NewPersonError"; }

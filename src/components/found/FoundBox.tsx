@@ -3,10 +3,11 @@
 // back button work, and they are never sent anywhere. The page asks the server for the hall once, and after that it needs no signal.
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType } from "react";
 import { AutoRefresh } from "@/app/inbox/_components/AutoRefresh";
+import { cx } from "@/components/cx";
 import Link from "@/components/Link";
 import { Button, Notice } from "@/components/ui";
-import { choices, drawLot, nextStep, readPlace, stepsFor, writePlace, type FoundHall, type Place } from "@/lib/found/box";
-import { choiceWords, question } from "@/lib/found/words";
+import { choices, drawLot, nextStep, readPlace, stepsFor, toggled, writePlace, type FoundHall, type Place } from "@/lib/found/box";
+import { TICK_ONE, choiceWords, question } from "@/lib/found/words";
 import { AnswerIcon, Hint, hasIcon } from "./Drawings";
 import type { RouteProps } from "./Route";
 
@@ -21,7 +22,7 @@ const LINK = "inline-flex min-h-11 text-left items-center font-bold underline de
 
 export function FoundBox({ hall }: { hall: FoundHall }) {
   const hash = useSyncExternalStore(onHash, () => location.hash, () => ""), place = useMemo(() => readPlace(hash), [hash]);
-  const { answers: a, draw } = place, step = nextStep(a), at = `${step}${Object.keys(a).length}`;
+  const { answers: a, draw, ticks = [] } = place, step = nextStep(a), at = `${step}${Object.keys(a).length}`;
   // The half with the tables is large and only for the phone, so it comes by itself while the questions are answered.
   const [parts, setParts] = useState<Parts | null>(null), [lost, setLost] = useState(false);
   // Asked this way, the build leaves the route and its words out of the Worker: only the phone ever works it out.
@@ -46,6 +47,10 @@ export function FoundBox({ hall }: { hall: FoundHall }) {
     since.current = time;
     go({ answers: { ...a, [step!]: key }, draw: draw || drawLot(), show: false });
   };
+  // What is ticked is in the address too: "The question before" and a reload find it as it was.
+  const [none, setNone] = useState(false);
+  const tick = (key: string) => { setNone(false); go({ answers: {}, draw: draw || drawLot(), show: false, ticks: toggled(ticks, key) }, "replaceState"); };
+  const next = (time: number) => (ticks.length ? answer(ticks.join("+"), time) : setNone(true));
   const open = () => { ours.current = true; go({ ...place, show: true }); };
   const close = () => {
     if (!ours.current) return go({ ...place, show: false }, "replaceState");
@@ -55,7 +60,7 @@ export function FoundBox({ hall }: { hall: FoundHall }) {
   const before = (): Place => {
     const done = stepsFor(a).filter((s) => a[s]), less = { ...a };
     delete less[done[done.length - 1]];
-    return { answers: less, draw, show: false };
+    return { answers: less, draw, show: false, ...(done.length === 1 && { ticks: a.what!.split("+") }) };
   };
   const first = step === "what", steps = stepsFor(a);
   const nav = (
@@ -94,7 +99,25 @@ export function FoundBox({ hall }: { hall: FoundHall }) {
       <Ask ref={top} tabIndex={-1} id="found-ask" className={first ? "type-title mt-7 text-2xl outline-none" : "type-display text-heading outline-none md:text-4xl"}>{ask}</Ask>
       <Hint step={step} a={a} />
       <div id="found-look">{look.map((l) => <p key={l} className="mt-2 text-lg leading-snug">{l}</p>)}</div>
-      <ul aria-labelledby="found-ask" className="mt-5 space-y-3">
+      {first ? (
+        <form onSubmit={(e) => { e.preventDefault(); next(e.timeStamp); }}>
+          <ul role="group" aria-labelledby="found-ask" className="mt-5 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            {list.map((key) => {
+              const { label, note } = choiceWords(step, key, a), on = ticks.includes(key);
+              return (
+                <li key={key} className={cx(key === "unsure" && "sm:col-span-2")}>
+                  <label className={cx("flex min-h-14 w-full cursor-pointer items-center gap-[min(1rem,4vw)] rounded-xl border-2 bg-surface px-[min(1rem,4vw)] py-2 hover:border-ink", on ? "border-ink" : "border-line-strong")}>
+                    <input type="checkbox" name="what" value={key} checked={on} onChange={() => tick(key)} className="size-[min(1.75rem,8vw)] shrink-0 accent-primary" />
+                    <span className="min-w-0 flex-1 wrap-anywhere"><b className="block text-xl leading-tight">{label}</b>{note && <span className="block leading-snug text-muted">{note}</span>}</span>
+                  </label>
+                </li>
+              );
+            })}
+          </ul>
+          {none && <p role="alert" className="mt-3 text-lg leading-snug font-bold">{TICK_ONE}</p>}
+          <Button type="submit" size="lg" block className="mt-4">Next</Button>
+        </form>
+      ) : <ul aria-labelledby="found-ask" className="mt-5 space-y-3">
         {list.map((key) => {
           const { label, note } = choiceWords(step, key, a);
           return (
@@ -106,7 +129,7 @@ export function FoundBox({ hall }: { hall: FoundHall }) {
             </li>
           );
         })}
-      </ul>
+      </ul>}
       {first && <p className="mt-6 leading-snug">You know your cards? <Link href={`/shows/${hall.slug}/sell`} className={LINK}>Sell or trade my cards</Link></p>}
     </div>
   );
