@@ -35,6 +35,8 @@ export { lastCase, type LastCase } from "./last-case";
 export { asideOf, stillOwned, wentOf, type Went } from "./copies";
 export { copiesShown, setShowCopies, type CopiesShown } from "./copies-shown";
 export { notSold, outOfCase } from "./kept-sales";
+export { openEntry, sellMine, unsell } from "./sold-home";
+export { answerReadAgain, readAgainFor, type ReadAgain } from "./read-again";
 export { salesKept, soldCsv } from "./sold-list";
 export { answersForNote, putInNote } from "./answer-note";
 export { addFromLine, cameFor, takeIn, tradeBack, type Came } from "./took-in";
@@ -106,6 +108,8 @@ export {
 export { beforeDoors, type Before, type Welcome } from "./before-state";
 export * from "./knock";
 export { offeredCard, offeredLines, offersOpen, type OfferAsk } from "./offered";
+export { endWaiting, meantForCase, noteWaiting, waitingCards } from "./waiting";
+export { assertTableFree, invitedAs, openInvited } from "./invited";
 export { BoothTakenError, MAX_BOUGHT, MAX_QUICK, assertBoothFree, boothHolder, buyingRead, openQuickTable, quickEntry, quickView, saveQuick, saveQuickBuying, setPartial, type QuickLine, type QuickResult, type QuickView } from "./quick";
 export { callOffShow, deleteShow, endingOf, putShowOn, usualPicture } from "./end-show";
 export { offByOrganizer } from "./util";

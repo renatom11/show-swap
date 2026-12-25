@@ -10,7 +10,7 @@ import { senderTag } from "@/components/sender";
 import type { Way } from "@/components/WayList";
 import {
   type MyHelp, type NotMine, lentWaiting, asksAheadWaiting, beforeNote, doorsNow, eyesWaiting, groupsWaiting, helpNews, listForVendor, listMyShows, loopsWaitingCount, myDigBoxes, myTrailPieces, packList, packProgress, sentToMe, slabsOut, spotsWaiting, stillExpected, storyPrompt, tableNews, tablesAt, thanksLine, tradesWaitingAt, trailThanks, unreadAtTable,
-  vendorAsks,
+  vendorAsks, waitingCards,
 } from "@/lib/data";
 import { showPhase, showToday } from "@/lib/format";
 import { FEW_OUT } from "./scan/out";
@@ -33,6 +33,8 @@ export interface NowItem {
   person?: boolean;
   /** Good to know, not to do. */
   quiet?: boolean;
+  /** Answered right here, with two buttons and no page to go to: the show it is about. */
+  puts?: number;
 }
 /** `title`: short enough for a quarter of a phone's width. `note`: a few words more, where there is room for them. */
 export interface Tool extends Way {
@@ -103,6 +105,9 @@ export function caseTop(userId: number, show: Show, reg: { id: number; booth: st
       text: writers > 1 ? `${w.who} and ${writers - 1} more wrote to you` : `${w.who} wrote to you${wrote.length > 1 ? ` about ${wrote.length} cards` : w.card ? ` about ${w.card}` : ""}`,
     });
   }
+  // Saved for this show, and whoever was called away then thinks that visitors find them.
+  const typed = phase === "past" || reg.removed_at ? 0 : waitingCards(reg, userId).length;
+  if (typed) now.push({ key: "typed", puts: show.id, href: `${base}/add`, text: `${plural(typed, "card")} you typed ${typed === 1 ? "is" : "are"} not in your case yet` });
   if (opts.noTable && phase !== "past") now.push({ key: "tables", href: `${base}/tables`, text: `${plural(opts.noTable, "card")} ${opts.noTable === 1 ? "has" : "have"} no table yet. Say which one` });
   if (said.length) now.push({ key: "lent-back", count: said.length, href: lent, text: said.length === 1 ? `${said[0].owner} says that ${said[0].title} is back with them. Is it?` : "Cards that went back, as their owners say. Did they?" });
   else if (wanted.length) now.push({ key: "lent-asked", count: wanted.length, href: lent, text: wanted.length === 1 ? `${wanted[0].owner} would like ${wanted[0].title} back` : "People would like their cards back" });

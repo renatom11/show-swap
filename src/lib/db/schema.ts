@@ -205,10 +205,24 @@ CREATE TABLE IF NOT EXISTS quick_tables (
   lines          TEXT NOT NULL DEFAULT '{}'    -- JSON: the phone's key of a line -> cards.id, 0 when it was taken out again
 );
 
+-- Of the cards that were typed as a line before lines were read as they are now, by vendor, until they answered (src/lib/data/read-again.ts).
+-- Written once, when a database is first opened by the code that reads them better (src/lib/db/read-again.ts).
+CREATE TABLE IF NOT EXISTS read_again (
+  user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  moved   TEXT NOT NULL,                      -- JSON: cards.id[], went to Non-sport by themselves
+  cards   TEXT NOT NULL                       -- JSON: cards.id[], the name could be read better
+);
+
 -- Cards a vendor took out of a case: when each had been put in, so that one that is put back is not new (src/lib/fresh/rule.ts). One row per case.
 CREATE TABLE IF NOT EXISTS case_out (
   show_vendor_id INTEGER PRIMARY KEY REFERENCES show_vendors(id) ON DELETE CASCADE,
   cards          TEXT NOT NULL DEFAULT '[]'    -- JSON: [cards.id, show_cards.added_at][]
+);
+
+-- Cards typed for this show and saved, but not put in the case yet, until the vendor says so or that they stay out (src/lib/data/waiting.ts).
+CREATE TABLE IF NOT EXISTS case_waiting (
+  show_vendor_id INTEGER PRIMARY KEY REFERENCES show_vendors(id) ON DELETE CASCADE,
+  cards          TEXT NOT NULL                 -- JSON: cards.id[]
 );
 
 -- A card in a vendor's virtual display case for one show.

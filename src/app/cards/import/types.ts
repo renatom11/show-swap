@@ -28,6 +28,8 @@ export interface ImportPreview {
   updateCount: number;
   handedOverCount: number;
   sameCount: number;
+  /** How many would go in a case: every card, for a typed list, and only the new ones, for a file. Without the personal collection of whoever is asked "Mark the cards as". */
+  forCase: { typed: number; fresh: number };
   /** The one thing worth asking about this file, or what they have just answered. */
   question: Question | null;
   /** Names of cards from the last file of this app that are not in this one. */
@@ -61,8 +63,11 @@ export interface ImportSaved {
   missing: MissingNotice[];
   /** Their cases at several tables, with how many cards have none yet. */
   noTable: { slug: string; name: string; cards: number }[];
-  /** The cards that were saved, unless they are very many. */
+  /** The ones for the case of the show they came from, unless they are very many: typed, or new in the file, and not their personal collection. */
   ids?: number[];
+  /** They are in it already, with the same tap. Or why not. */
+  put?: { added: number; alreadyInCase: number; skippedSold: number; notices: number[] };
+  putError?: string;
   /** Set when the cards were saved but the list step failed. */
   listError?: string;
 }

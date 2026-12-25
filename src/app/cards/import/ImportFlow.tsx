@@ -128,7 +128,7 @@ export function ImportFlow({ choices, lists: initialLists, forShow, sample, typi
     setStep(2);
   }
 
-  async function runSave() {
+  async function runSave(put = false) {
     if (!preview || !sent) return;
     if (listChoice === "new" && !listName.trim()) return setError("Give the new list a name, or choose “Do not add to a list”.");
     setBusy(true);
@@ -141,6 +141,7 @@ export function ImportFlow({ choices, lists: initialLists, forShow, sample, typi
       showNotes,
       listId: listChoice !== "none" && listChoice !== "new" ? Number(listChoice) : undefined,
       newListName: listChoice === "new" ? listName : undefined,
+      ...(forShow && { show: forShow.id, typed, put }),
     });
     setBusy(false);
     if (r.error || !r.data) return setError(r.error ?? OFFLINE);
@@ -159,6 +160,9 @@ export function ImportFlow({ choices, lists: initialLists, forShow, sample, typi
   const unused = [...new Set([...(sent?.money ?? []), ...(preview?.unused ?? [])])];
   const flagged = Math.max(preview?.flagged ?? 0, warnings.length);
   const toSave = preview ? preview.newCount + preview.updateCount : 0;
+  /** Lines of their own: each of them is meant for the show. */
+  const typed = Boolean(typing || sent?.list), toCase = preview && forShow && defaultIntent !== "pc" ? preview.forCase[typed ? "typed" : "fresh"] : 0;
+  const both = toCase >= toSave ? `Save ${plural(toCase, "card")} and put ${toCase === 1 ? "it" : "them"} in my case` : `Save ${plural(toSave, "card")} and put ${toCase === preview?.newCount ? `the ${toCase.toLocaleString("en-US")} new` : toCase.toLocaleString("en-US")} in my case`;
 
   return (
     <div>
@@ -419,10 +423,11 @@ export function ImportFlow({ choices, lists: initialLists, forShow, sample, typi
           {error && <Notice tone="error">{error}</Notice>}
           <div className="sticky bottom-[calc(var(--tabs-h)+0.5rem+env(safe-area-inset-bottom))] z-30 flex flex-wrap gap-3 rounded-xl border-2 border-ink bg-surface p-3 shadow-case md:bottom-4">
             {preview.count > 0 && !isSample && (
-              <Button size="lg" onClick={() => void runSave()} disabled={busy} aria-busy={busy}>
-                {busy ? "Saving…" : toSave > 0 ? `Save ${plural(toSave, "card")}` : "Continue"}
+              <Button size="lg" onClick={() => void runSave(toCase > 0)} disabled={busy} aria-busy={busy} className={toCase ? "h-auto! py-2 whitespace-normal" : undefined}>
+                {busy ? "Saving…" : toCase > 0 ? both : toSave > 0 ? `Save ${plural(toSave, "card")}` : "Continue"}
               </Button>
             )}
+            {toCase > 0 && !isSample && <Button size="lg" variant="secondary" onClick={() => void runSave()} disabled={busy}>Only save</Button>}
             <Button size="lg" variant="secondary" onClick={() => { setStep(1); setError(""); }} disabled={busy}>
               {preview.count > 0 ? "Back" : "Choose another file"}
             </Button>
@@ -459,13 +464,25 @@ export function ImportFlow({ choices, lists: initialLists, forShow, sample, typi
           {saved.leftOut.length > 0 && <LeftOutCards cards={saved.leftOut} source={saved.sourceLabel} />}
           {saved.missing.map((n) => <MissingNote key={n.id} notice={n} named />)}
           {saved.listError && <Notice tone="error">Your cards were saved, but not added to a list: {saved.listError}</Notice>}
-          <Panel title={`Next: put them in ${forShow ? `your case at ${forShow.name}` : "a case at a show"}`}>
-            {typing && forShow && saved.ids?.length ? (
+          {saved.putError && <Notice tone="error">Your cards were saved, but they are not in your case: {saved.putError}</Notice>}
+          {forShow && saved.put ? (
+            <Panel title={`Your case at ${forShow.name}`}>
+              <p className="mb-4 font-bold">
+                {saved.put.added > 0 ? `${plural(saved.put.added, "card")} put in. Visitors find ${saved.put.added === 1 ? "it" : "them"} there.` : "No new cards were put in."}
+                {saved.put.alreadyInCase > 0 && ` ${plural(saved.put.alreadyInCase, "card")} ${saved.put.alreadyInCase === 1 ? "was" : "were"} in it already.`}
+                {saved.put.skippedSold > 0 && ` ${plural(saved.put.skippedSold, "card")} left out: sold or traded before.`}
+                {saved.put.notices.length > 0 && ` ${plural(saved.put.notices.length, "card")} left out: read the notice above first.`}
+              </p>
+              <Button size="lg" href={`/my-shows/${forShow.slug}`}>Go to my case</Button>
+            </Panel>
+          ) : <Panel title={`Next: put them in ${forShow ? `your case at ${forShow.name}` : "a case at a show"}`}>
+            {forShow && saved.ids?.length ? (
               <ActionForm action={addCardsAction.bind(null, forShow.id)} className="space-y-3">
                 {saved.ids.map((id) => <input key={id} type="hidden" name="card" value={id} />)}
                 <input type="hidden" name="location" value="on_floor" />
                 <p className="font-bold">Visitors do not see them yet.</p>
                 <SubmitButton size="lg" block pendingLabel="Adding…">{saved.ids.length === 1 ? "Put it in my case" : `Put all ${saved.ids.length} in my case`}</SubmitButton>
+                {!typed && <p><Link href={`/my-shows/${forShow.slug}/add`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">Pick which ones I bring</Link></p>}
               </ActionForm>
             ) : forShow?.all && saved.created > 1 ? (
               <ActionForm action={addCardsAction.bind(null, forShow.id)} className="space-y-3">
@@ -481,7 +498,7 @@ export function ImportFlow({ choices, lists: initialLists, forShow, sample, typi
                 <Button size="lg" href={forShow ? `/my-shows/${forShow.slug}/add` : "/my-shows"}>{forShow ? "Choose cards" : "Pick a show"}</Button>
               </>
             )}
-          </Panel>
+          </Panel>}
           {!forShow && <p className="flex flex-wrap gap-x-5">
             {[[saved.list ? `/cards/lists/${saved.list.id}` : "/cards", saved.list ? "Open the list" : "Look them over"], ["/sets", "See which cards my sets miss"]].map(([to, label]) => <Link key={to} href={to} className="inline-flex min-h-11 items-center font-bold underline decoration-line-strong decoration-2 underline-offset-4 hover:decoration-ink">{label}</Link>)}
           </p>}

@@ -93,7 +93,7 @@ function Line({ l, say, showId, base, past, invite }: About & { l: Listed; /** W
       </details>
       {on && (
         <div className="-mt-1 pb-2 text-sm wrap-anywhere">
-          {(l.by === "said" || !sameName(l.name, on.name) && !sameName(shopOn(l), on.name)) && <p className="text-muted">{l.by === "said" ? `You said this is ${on.name}` : `${on.name} on ShowSwap`}</p>}
+          {(l.by === "said" || !sameName(l.name, on.name) && !sameName(shopOn(l), on.name)) && <p className="text-muted">{l.used ? `${on.name} joined with your invitation` : l.by === "said" ? `You said this is ${on.name}` : `${on.name} on ShowSwap`}</p>}
           {other && <p className="font-semibold text-reserved-fg">{on.moved ? `You moved them to booth ${on.booth}.` : on.booth ? `They typed booth ${on.booth}.` : "They typed no booth number."}</p>}
           {other && !on.moved && !past && <Link href={`${base}/edit/tables?table=${on.id}#table-${on.id}`} className={LINK}>Put the number right<span className="sr-only"> of {on.name}</span></Link>}
           {l.by === "said" && !past && <ActionForm action={act}><SubmitButton variant="ghost" name="op" value="is 0" pendingLabel="One moment…">Not the same vendor</SubmitButton></ActionForm>}

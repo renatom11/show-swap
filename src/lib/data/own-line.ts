@@ -30,9 +30,10 @@ const personOf = (userId: number) => getDb().prepare("SELECT name, bio FROM user
  * One name, two tables: the second one says what tells them apart. A table that stands on the organizer's own list with this name and number
  * keeps the plain name, whoever came first. Before a table is public, before there is an account (`userId` 0), and when an account gets another name.
  */
-export function assertNameFree(show: Pick<Show, "id" | "name" | "organizer_id">, name: string, booth: string, userId = 0, where?: string): void {
+export function assertNameFree(show: Pick<Show, "id" | "name" | "organizer_id">, name: string, booth: string, userId = 0, where?: string, /** Tables that are about to lose their number (./invited). */ without: readonly number[] = []): void {
   assertOpenHere(show, userId, { name, booth });
   const hall = hallOf(show.id, userId, booth, name);
+  for (const o of hall.others) if (without.includes(o.id)) o.booth = "";
   ownName(hall, where);
   nameFree(show, hall, where);
 }

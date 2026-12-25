@@ -100,7 +100,9 @@ On the same page an organizer can paste their own list, a booth and a name on ea
 reads who has joined with cards, joined without, or not joined. A line can name several booths ("A4, A5", "O5–O7"), and one vendor fills one line at most: booth and name together first, then a name
 that only one line and one vendor have. A vendor at somebody else's number is "Not on your list" and not counted until the organizer says it is the same one (kept as the third part of the line).
 One field finds lines ("not paid"), and a line opens to be changed or taken out alone (`changeLine`). When the organizer moves a table, its line follows (`paperFollows`), so "They typed" is only said of a number a vendor typed.
-Each line that has not joined has its own invitation, a link to the short way in with `?booth=` and `?name=`: the booth and the shop (`shopOn`), never the person, who has paid or a note. It fills in the form, holds nothing, and looks nothing up. The people on it were never asked, so only the organizer can read it and no other page, count or picture uses it.
+Each line that has not joined has its own invitation (`src/lib/data/invited.ts`), a link to the short way in with a random code, `?i=`. The page reads the booth and the shop (`shopOn`) from the list, never the person, who has paid or a note, and no word from the address. The code stays with its line when the list changes and works for one account; once its table is off the show the line gets a new one.
+Whoever comes with it gets the booth, also from a table that only typed that number: that one keeps its cards, has no number, and is told, and so is the organizer. A table the organizer moved there, or has on another line with that number, stays. An older link (`?booth=&name=`) fills in the booth while it is free, and nothing else.
+The people on the list were never asked, so only the organizer can read it and no other page, count or picture uses it.
 Phone numbers and emails pasted along are left out. It can be deleted at any time, and goes 60 days after the show. For a show made with "Same show, next date" the page offers the lines of
 the last one: one tap saves them here, "No thanks" is kept, and nothing is saved by itself. Deleting one of the two lists leaves the other. Tables on it without a name are counted apart from who has not joined.
 
@@ -158,6 +160,7 @@ A complaint about the organizer never goes to them. When the days of a show chan
 - Hold requests that wait are the first line of "Needs you now", in one line that names who asked last (`caseTop.ts`). Unread messages about the table are one line below them
 - "Sold 2" and "Traded 1" above the cards list exactly those by name. "Pack up" names them too, My cards says Sold or Traded, or "1 sold, 3 left" (`wentOf` in `src/lib/data/copies.ts`), and "Add cards" leaves out what is gone. All of it is read from the entries, so Undo needs nothing more
 - A sale outlives its row: when the vendor leaves, takes the card out or deletes the show, `sales_kept` says that it was sold (`src/lib/data/kept-sales.ts`). Whoever asks "was this sold?" uses `MARKED_GONE` in `src/lib/data/handed.ts`, not `show_cards` alone. Joining again brings the sold rows back
+- "Sold it" inside "Change" in My cards is for a sale between two shows (`src/lib/data/sold-home.ts`): the same mark, with no show. A card that is in a case is asked about first, and is sold there. No buyer and no amount is kept
 - "Download today's list" (`/my-shows/<slug>/sold.csv`, `src/lib/data/sold-list.ts`): the vendor's own sales, copies and who marked them, and no price. `tableOf` and `skuOf` are the one place for a card's table and SKU
 - After "Traded" one optional line asks "What did you get?" (`src/lib/data/took-in.ts`). The answer is an ordinary card in the case and in My cards; `took_in` keeps only which card it came for, for "Clemente out, Koufax in". Undo asks if it goes too. Money is never asked
 - **Bring over my last case** is offered while nothing in a case is available or on hold and an earlier one has cards that can come, each where it was (`src/lib/data/last-case.ts`). Sold rows that came back with the vendor do not count: `countCase` says what is there and what is gone, and `caseCount` puts it in the same words everywhere
@@ -448,6 +451,8 @@ For the first shows, where a few tables of many are on ShowSwap (`src/lib/tables
 - **The short way in** (`/my-shows/<slug>/quick`), where every invitation leads: booth, name, email, password, then cards by typing, the keyboard's microphone, a slab's code
   or a tap on what people here looked for in vain. A line waits on the phone (`src/components/quick`) until the server has it, and is sent as it
   is now, never as a step, so sending twice makes one card. `quick_tables` remembers which line became which card.
+  Lines are read better now than when they began. `src/lib/db/read-again.ts` goes over the old ones once: a kind the site had guessed moves to Non-sport (one that was
+  tapped never does), a condition that stood only in the name is one for customers too, and My case says which moved. Better names, years and sets are only offered there, side by side.
   An empty table also links to the import, for whoever has a file. The page takes `MAX_QUICK` cards that are still there (sold ones make room), says so
   from five before the end, and then leads to **the long list**: the import with a field to type in (`?list=1`), which takes along what did not fit. A line
   that became no card (`out`) stands under "Not added" and never among the others, and the line on top says so instead of "Saved".
@@ -1184,6 +1189,10 @@ public, and My cards asks about them once.
 
 **A pasted list** needs no headings: `plain-list.ts` turns "2x greninja ex 214/167 nm" lines into a CSV on the device. A line that is no
 card is shown word for word, and a price in a line is not sent.
+
+**From the page of a show the save button does both**: "Save 9 cards and put them in my case", with "Only save" beside it. Of a list that is every line,
+of a file only what is new, and never what is marked personal collection. A typed list that was only saved is remembered for that table (`case_waiting`,
+`data/waiting.ts`): "Needs you now" says "9 cards you typed are not in your case yet" until they are put in or "They stay out" is tapped. Nothing else in My cards counts.
 
 Photos load by themselves only from the apps people import from and the sources of market values (`PHOTO_DOMAINS` in
 `src/lib/photo-hosts.ts`), so an imported file cannot make every visitor's phone call on somebody's server. A photo from anywhere

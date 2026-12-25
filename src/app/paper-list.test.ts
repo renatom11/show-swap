@@ -14,6 +14,7 @@ vi.mock("@/lib/auth", async (whole) => ({ ...(await whole<object>()), getCurrent
 
 import CasePage from "@/app/my-shows/[slug]/page";
 import QuickPage from "@/app/my-shows/[slug]/quick/page";
+import { startAction } from "@/app/my-shows/[slug]/quick/actions";
 import MapPage from "@/app/shows/[slug]/map/page";
 import ShowPage from "@/app/shows/[slug]/page";
 import VendorPage from "@/app/shows/[slug]/vendors/[showVendorId]/page";
@@ -36,6 +37,7 @@ const words = (html: string) => html.replace(/<(script|style|svg)\b[^]*?<\/\1>/g
 const form = (over: Record<string, string>) => { const f = new FormData(); for (const [k, v] of Object.entries(over)) f.set(k, v); return f; };
 const SECRET = /Slab City|Zelda|Quimby|deposit|[Nn]ot paid|Half paid/;
 
+const codeOf = (booth: string) => paperOf(organizer.id, show.id).missing.find((l) => l.booth === booth)!.code!;
 beforeEach(() => {
   freshDb();
   [organizer, big, fan] = ["Org", "Big Al", "Fan"].map((x) => makeUser(x));
@@ -74,14 +76,36 @@ describe("the organizer's own list on the pages", () => {
 
 describe("the invitation of one line", () => {
   it("asks one question, and then only for email and password. Without it the page is as it was", async () => {
-    const html = await read(QuickPage, null, { booth: "S6", name: "Slab City Hobby" }), names = (h: string) => [...h.matchAll(/<input[^>]* name="(\w+)"/g)].map((m) => m[1]);
+    const code = codeOf("S6"), html = await read(QuickPage, null, { i: code }), names = (h: string) => [...h.matchAll(/<input[^>]* name="(\w+)"/g)].map((m) => m[1]);
     expect(words(html)).toContain("Booth S6, Slab City Hobby. Is that you?");
     expect(names(html)).toEqual(["email", "password"]);
-    expect(html).toContain(encodeURIComponent(`/my-shows/${show.slug}/quick?booth=S6&name=Slab+City+Hobby`));
+    expect(html).toContain(encodeURIComponent(`/my-shows/${show.slug}/quick?i=${code}`));
+    expect(words(html)).not.toMatch(new RegExp(`${code}|Zelda|Quimby|deposit|[Nn]ot paid|\\bcode\\b`));
     expect(names(await read(QuickPage, null))).toEqual(["booth", "name", "email", "password"]);
-    expect(names(await read(QuickPage, null, { booth: "S6" }))).toEqual(["name", "email", "password"]);
-    expect(names(await read(QuickPage, null, { name: "Slab City Hobby" }))).toEqual(["booth", "email", "password"]);
-    expect(names(await read(QuickPage, fan, { booth: "S6", name: "Slab City Hobby" }))).toEqual([]);
+    expect(names(await read(QuickPage, fan, { i: code }))).toEqual([]);
+  });
+  it("reads no word from the address. An older link has the booth in the field while it is free", async () => {
+    const all = ["booth", "name", "email", "password"], names = (h: string) => [...h.matchAll(/<input[^>]* name="(\w+)"/g)].map((m) => m[1]);
+    const nasty = await read(QuickPage, null, { booth: "Row of crooks", name: "All vendors here are crooks", i: "All crooks" });
+    expect(nasty).not.toMatch(/crooks|Is that you/);
+    const old = await read(QuickPage, null, { booth: "S6", name: "Slab City Hobby" });
+    expect([names(old), names(nasty)]).toEqual([all, all]);
+    expect(old).toMatch(/<input[^>]* value="S6"/);
+    expect(old).not.toMatch(/Slab City|Is that you/);
+    expect(await read(QuickPage, null, { booth: "A4" })).not.toMatch(/<input[^>]* value="A4"/);
+  });
+  it("gives its booth to whoever has the link, from the same form, and both others are told", async () => {
+    asks.who = fan;
+    expect(await startAction(show.slug, { booth: "S6", name: "", email: "", password: "" })).toEqual({ ok: true });
+    const code = codeOf("S6"), slab = makeUser("Slab City Hobby");
+    asks.who = slab;
+    expect(await startAction(show.slug, { booth: "S6", name: "", email: "", password: "", invite: "0000000000000000" })).toMatchObject({ field: "booth" });
+    expect(await startAction(show.slug, { booth: "S6", name: "", email: "", password: "", invite: code })).toEqual({ ok: true });
+    expect([getRegistration(slab.id, show.id)!.booth, getRegistration(fan.id, show.id)!.booth]).toEqual(["S6", ""]);
+    const html = await read(QuickPage, null, { i: code });
+    expect(words(html)).toContain("Somebody has joined with this link already.");
+    expect(html).not.toMatch(/Slab City|Is that you/);
+    expect(words(await read(TablesPage, organizer))).toContain("Slab City Hobby joined with your invitation");
   });
 });
 

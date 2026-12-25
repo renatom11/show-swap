@@ -53,6 +53,21 @@ export function putOneAside(entryId: number, card: { id: number; quantity: numbe
   if (aside + asked < card.quantity) putAside(entryId, card, aside + 1);
 }
 
+/** A row of its own for the copy that goes, and its line counts one fewer. Run it inside a transaction. */
+export function takeCopy(cardId: number): number {
+  const db = getDb();
+  const copy = Number(db.prepare(
+    // No cert number: nobody said which of the slabs it was.
+    `INSERT INTO cards (owner_id, name, category, set_name, card_number, year, variant, condition, grader, grade, quantity, market_cents, market_from, image_url, notes, intent, copy_of, market_from, created_at, updated_at)
+     SELECT owner_id, name, category, set_name, card_number, year, variant, condition, grader, grade, 0, CASE WHEN copy_of IS NOT NULL OR source NOT IN ('manual','generic') THEN market_cents END, market_from, image_url, notes, intent, id, market_from, created_at, ? FROM cards WHERE id = ?`).run(nowIso(), cardId).lastInsertRowid);
+  indexCard(copy);
+  // The day's recap says what it was worth.
+  db.prepare("INSERT INTO card_prices (card_id, source, cents, basis, url, fetched_at, shown_from, was) SELECT ?, source, cents, basis, url, fetched_at, shown_from, was FROM card_prices WHERE card_id = ?").run(copy, cardId);
+  db.prepare("INSERT INTO card_price_checks (card_id, source, outcome, lookup_key, checked_at) SELECT ?, source, outcome, lookup_key, checked_at FROM card_price_checks WHERE card_id = ?").run(copy, cardId);
+  db.prepare("UPDATE cards SET quantity = quantity - 1 WHERE id = ?").run(cardId);
+  return copy;
+}
+
 /**
  * One of several goes. `hold`: the buyer's, which goes with it. `aside`: it is one that was put aside by hand. When nobody says so and every
  * copy is held, it is one of those too, before somebody who asked loses theirs. Returns the entry of the copy that went. Run it inside a transaction.
@@ -61,15 +76,7 @@ export function sellCopy(entryId: number, card: { id: number; quantity: number }
   const db = getDb(), now = nowIso(), held = heldOf(entryId);
   if (aside && !held.aside) throw new ValidationError("No copy is put aside any more. Look at the card again");
   const wasAside = held.aside > 0 && !hold && (aside || held.aside + held.asked >= card.quantity);
-  const copy = Number(db.prepare(
-    // No cert number: nobody said which of the slabs it was.
-    `INSERT INTO cards (owner_id, name, category, set_name, card_number, year, variant, condition, grader, grade, quantity, market_cents, market_from, image_url, notes, intent, copy_of, market_from, created_at, updated_at)
-     SELECT owner_id, name, category, set_name, card_number, year, variant, condition, grader, grade, 0, CASE WHEN copy_of IS NOT NULL OR source NOT IN ('manual','generic') THEN market_cents END, market_from, image_url, notes, intent, id, market_from, created_at, ? FROM cards WHERE id = ?`).run(now, card.id).lastInsertRowid);
-  indexCard(copy);
-  // The day's recap says what it was worth.
-  db.prepare("INSERT INTO card_prices (card_id, source, cents, basis, url, fetched_at, shown_from, was) SELECT ?, source, cents, basis, url, fetched_at, shown_from, was FROM card_prices WHERE card_id = ?").run(copy, card.id);
-  db.prepare("INSERT INTO card_price_checks (card_id, source, outcome, lookup_key, checked_at) SELECT ?, source, outcome, lookup_key, checked_at FROM card_price_checks WHERE card_id = ?").run(copy, card.id);
-  db.prepare("UPDATE cards SET quantity = quantity - 1 WHERE id = ?").run(card.id);
+  const copy = takeCopy(card.id);
   const gone = Number(db.prepare(
     `INSERT INTO show_cards (show_vendor_id, card_id, location, status, updated_at, added_at, moved_at, at_table, held, gone_at) SELECT show_vendor_id, ?, location, ?, ?, added_at, moved_at, at_table, ?, ? FROM show_cards WHERE id = ?`,
   ).run(copy, status, now, Number(wasAside), at, entryId).lastInsertRowid);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { comparePaper, finds, inviteTo, isThatYou, readPaper, shopOn, shortBooth, writePaper, type OnSite } from ".";
+import { boothIn, comparePaper, finds, inviteTo, isThatYou, readPaper, shopOn, shortBooth, writePaper, type OnSite } from ".";
 
 const read = (s: string) => readPaper(s).map((l) => [l.booth, l.name]);
 const on = (id: number, name: string, booth: string, cards = 0): OnSite => ({ id, name, booth, cards });
@@ -81,7 +81,7 @@ describe("several booths on one line", () => {
 });
 
 describe("an invitation that knows its booth", () => {
-  const says = (line: string) => { const [l] = readPaper(line), q = new URL(inviteTo("https://x.example/my-shows/s/quick", l)).searchParams; return [q.get("booth"), q.get("name"), isThatYou(shortBooth(l.booth), shopOn(l))]; };
+  const says = (line: string) => { const [l] = readPaper(line); return [shortBooth(l.booth), shopOn(l) || null, isThatYou(shortBooth(l.booth), shopOn(l))]; };
   it.each([
     ["S6\tSlab City Hobby\tJoan Peters\t(313) 555-0000\tHalf paid", "S6", "Slab City Hobby", "Booth S6, Slab City Hobby. Is that you?"],
     ["S6 Slab City Hobby (Joan Peters)", "S6", "Slab City Hobby", "Booth S6, Slab City Hobby. Is that you?"],
@@ -91,6 +91,11 @@ describe("an invitation that knows its booth", () => {
     ["A9, A10, A11, A12, A13\tGold", "A9-A13", "Gold", "Booths A9-A13, Gold. Is that you?"],
     ["A13\t\tDave Lopez\t\tNot paid", "A13", null, "Booth A13. Is that you?"],
   ])("%s", (line, booth, name, text) => expect(says(line)).toEqual([booth, name, text]));
+  it("has its code in the address and no word of the list, and of an older link only a booth is read", () => {
+    const url = "https://x.example/my-shows/s/quick", [l] = readPaper("S6\tSlab City Hobby\tJoan Peters");
+    expect(inviteTo(url, { ...l, code: "0123456789abcdef" })).toBe(`${url}?i=0123456789abcdef`);
+    expect(["B7", "a9-a13", "All vendors are crooks", "", "B7 crooks"].map(boothIn)).toEqual(["B7", "A9-A13", "", "", ""]);
+  });
   it("finds lines by words that stand together, and by one booth of several", () => {
     const l = readPaper("A9, A10, A11\tGold Label Hobby West\tSue\t\tNot paid")[0], other = readPaper("B1\tNotre Dame Cards\tAl\t\tPaid")[0];
     expect(["gold lab", "not paid", "a10", "A9", "", "sue"].map((q) => finds(l, q))).toEqual([true, true, true, true, true, true]);
