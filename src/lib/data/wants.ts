@@ -1,7 +1,8 @@
 import { getDb } from "@/lib/db";
 import { showPhase, type Clock } from "@/lib/format";
-import { properWords } from "@/lib/search/meaning";
-import type { Intent, Show, Want, WantForm } from "@/lib/types";
+import { withoutOne } from "@/lib/search/deck";
+import { codeAt, properWords } from "@/lib/search/meaning";
+import type { CardLocation, Intent, Show, Want, WantForm } from "@/lib/types";
 import type { GlobalCaseEntry } from "./case";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { unsendWant } from "./along";
@@ -56,7 +57,9 @@ const GENERIC = new Set(
  * letters to mean anything ("ch"). Short names are fine when their words add up ("Ho-Oh").
  */
 export function isVagueWant(query: string): boolean {
-  const words = tokenize(query).filter((t) => !GENERIC.has(t));
+  const all = tokenize(query), words = all.filter((t) => !GENERIC.has(t));
+  // "ST01-012" is one card, and has hardly a letter.
+  if (all.some((_, i) => codeAt(all.slice(i)))) return false;
   // A nickname can be short and still say exactly which card: "mj", "sga". "oh" alone is half of Ho-Oh, so the game goes first.
   const telling = properWords(words).join(" ").replace(/\byu gi oh\b/, " ").split(" ").filter((t) => !GENERIC.has(t) && /\p{L}/u.test(t));
   // Scripts such as Japanese say more per character.
@@ -64,7 +67,7 @@ export function isVagueWant(query: string): boolean {
   return telling.join("").replace(/[^\p{L}]/gu, "").length < 3;
 }
 
-export interface OpenCard extends Omit<MatchableCard, "text"> { show_card_id: number; card_id: number; show_id: number; intent: Intent }
+export interface OpenCard extends Omit<MatchableCard, "text"> { show_card_id: number; card_id: number; show_id: number; intent: Intent; location: CardLocation; status: string }
 
 /** Every card still to be had at a show that has not ended and that one of these wants could mean: soonest show first, then by name. */
 export function openCards(wants: readonly Pick<Want, "query">[], at?: Clock): OpenCard[] {
@@ -72,7 +75,7 @@ export function openCards(wants: readonly Pick<Want, "query">[], at?: Clock): Op
   const only = meantBy(wants);
   return getDb()
     .prepare(
-      `SELECT sc.id AS show_card_id, c.id AS card_id, s.id AS show_id, CASE WHEN sc.lent > 0 THEN sv.user_id ELSE c.owner_id END AS owner_id, c.grader AS grader, c.grade AS grade, c.year AS year, c.intent AS intent
+      `SELECT sc.id AS show_card_id, c.id AS card_id, s.id AS show_id, CASE WHEN sc.lent > 0 THEN sv.user_id ELSE c.owner_id END AS owner_id, c.grader AS grader, c.grade AS grade, c.year AS year, c.intent AS intent, sc.location AS location, sc.status AS status
        FROM shows s JOIN show_vendors sv ON sv.show_id = s.id JOIN show_cards sc ON sc.show_vendor_id = sv.id
        JOIN cards c ON c.id = sc.card_id
        WHERE sv.removed_at = '' AND s.called_off = '' AND s.ends_on >= ${today.sql} AND sc.status IN ('available','reserved') AND ${only.sql}
@@ -112,8 +115,10 @@ function crowdOf(queries: readonly string[]): Crowd {
   };
 }
 const ownWants = (userId: number) => getDb().prepare("SELECT * FROM wants WHERE user_id = ?").all(userId) as Want[];
+/** "1 Orcish Bowmasters" was once saved with its count, and is the same want without. */
+const sameLine = (query: string) => normalizeText(withoutOne(query));
 const sameWant = (a: Pick<Want, "query" | "form" | "min_grade" | "show_id">, b: Pick<Want, "query" | "form" | "min_grade" | "show_id">) =>
-  normalizeText(a.query) === normalizeText(b.query) && a.form === b.form && a.min_grade === b.min_grade && a.show_id === b.show_id;
+  sameLine(a.query) === sameLine(b.query) && a.form === b.form && a.min_grade === b.min_grade && a.show_id === b.show_id;
 const FULL = `A want list holds ${MAX_WANTS} entries. Delete one to make room.`;
 function assertRoom(own: readonly Want[]): void {
   if (own.filter((w) => w.paused < 2).length >= MAX_WANTS) throw new ValidationError(FULL);
@@ -122,7 +127,7 @@ function assertRoom(own: readonly Want[]): void {
 
 /** Checks everything about a want before it is saved. `current`: the want being edited. */
 function clean(userId: number, input: WantInput, current?: Want, own = ownWants(userId), crowd: Crowd = crowdOf([String(input.query ?? "")])): Pick<Want, "query" | "form" | "min_grade" | "show_id" | "note" | "copies"> {
-  const query = String(input.query ?? "").replace(/\s+/g, " ").trim();
+  const query = withoutOne(String(input.query ?? "").replace(/\s+/g, " ").trim());
   if (!query) throw new ValidationError("Write down the card you are looking for");
   if (query.length > MAX_WANT_LENGTH) throw new ValidationError(`Keep it under ${MAX_WANT_LENGTH} characters: a name, a set, a number`);
   if (isVagueWant(query)) {
@@ -184,7 +189,7 @@ export function createWants(userId: number, inputs: readonly WantInput[]): WantS
       try {
         const note = cleanNote(input.note ?? "");
         // For somebody else it is another want.
-        const theirs = own.filter((x) => x.note.toLowerCase() === note.toLowerCase()), line = normalizeText(String(input.query ?? "")), same = theirs.filter((x) => normalizeText(x.query) === line), had = same.find((x) => x.paused === 2);
+        const theirs = own.filter((x) => x.note.toLowerCase() === note.toLowerCase()), line = sameLine(String(input.query ?? "")), same = theirs.filter((x) => sameLine(x.query) === line), had = same.find((x) => x.paused === 2);
         if (had) {
           if (same.some((x) => x.paused < 2)) throw new ValidationError(`“${had.query}” is already on your want list`);
           const more = (input.copies ?? 1) - same.reduce((n, x) => n + purchasesFor(userId, x.id), 0);
@@ -248,6 +253,8 @@ export type WantView = Want & {
   show: Show | null;
   /** Cards it matches now at live and upcoming shows. Not your own, not sold or traded. */
   match_count: number;
+  /** How many of those are only listed there: the vendor did not bring them. */
+  home_count: number;
   /** The first MATCHES_PER_WANT of them, soonest show first. */
   matches: GlobalCaseEntry[];
 };
@@ -274,10 +281,12 @@ export function listWants(userId: number, at?: Clock, wants: readonly Want[] = p
   if (!wants.length) return [];
   const find = caseMatcher(openCards(wants, at));
   const found = wants.map((w) => find(w).filter((c) => w.show_id === null || c.show_id === w.show_id));
+  // At each show what is on a table comes before what stayed at home.
+  for (const f of found) { const order = new Map([...new Set(f.map((c) => c.show_id))].map((id, i) => [id, i])); f.sort((a, b) => order.get(a.show_id)! - order.get(b.show_id)! || Number(a.location === "off_site") - Number(b.location === "off_site")); }
   const shown = found.map((f) => f.slice(0, MATCHES_PER_WANT)), entries = new Map(placed(shown.flat()).map((e) => [e.show_card_id, e]));
   const shows = new Map([...new Set(wants.map((w) => w.show_id))].map((id) => [id, id === null ? null : getShow(id)]));
   return wants.map((w, i) => ({
-    ...w, show: shows.get(w.show_id) ?? null, match_count: found[i].length,
+    ...w, show: shows.get(w.show_id) ?? null, match_count: found[i].length, home_count: found[i].filter((c) => c.location === "off_site").length,
     matches: shown[i].flatMap((c) => entries.get(c.show_card_id) ?? []),
   }));
 }

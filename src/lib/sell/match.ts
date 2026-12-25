@@ -6,7 +6,7 @@ import { isSport } from "@/lib/boxes/sets";
 import { norm } from "@/lib/pricing/cardtext";
 import { whoOf } from "@/lib/taste/traits";
 import { clausesOf } from "./clauses";
-import { isNamed, kindFits, kindLabel, thingOfLine, type Buying, type Thing } from "./kinds";
+import { kindFits, kindLabel, nameFor, thingOfLine, type Buying, type Thing } from "./kinds";
 import { kindsIn, leavesOut, limitsOf } from "./limits";
 
 export interface Dealer {
@@ -60,7 +60,7 @@ export function fitOf(d: Dealer, t: Thing): Fit | null {
 function said(b: Buying, t: Thing, share: number): Fit | null {
   if (t.sealed ? !b.sealed : t.slab ? b.form === "raw" : b.form === "slab") return null;
   if (t.bulk && !b.bulk) return null;
-  const kind = kindFits(b.kinds, t), named = b.names.some((n) => isNamed(t, n));
+  const kind = kindFits(b.kinds, t), named = nameFor(b, t) !== undefined;
   // Bulk or sealed and nothing more said: any of it.
   const anything = !b.kinds.length && !b.names.length && (t.bulk || t.sealed);
   if (!(kind || named || anything)) return null;
@@ -85,7 +85,8 @@ export function asksFor(d: Pick<Dealer, "says" | "wants">, t: Thing): boolean {
   if (d.wants?.has(t.key)) return true;
   const b = d.says;
   if (!b) return false;
-  if (b.names.some((n) => isNamed(t, n))) return true;
+  // Umbreon of 2001 at a table for new Pokemon: worth showing, but not what they asked for.
+  if (nameFor(b, t) !== undefined && (!b.kinds.length || !t.kinds.length || kindFits(b.kinds, t) || (isSport(t.kinds[0]) && b.kinds.some((k) => k !== "sport:old")))) return true;
   // Another ten years than the ones they wrote: they will have a look.
   const words = limitsOf(b.line);
   // "Detroit baseball", and nobody knows where this one played.

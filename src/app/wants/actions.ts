@@ -33,7 +33,7 @@ export async function saveListAction(_prev: ListState, form: FormData): Promise<
     const sent: unknown = JSON.parse(str(form.get("wants"), 200_000) || "[]");
     if (!Array.isArray(sent) || !sent.length) throw new ValidationError("There is nothing to save yet");
     const text = (v: unknown) => str(typeof v === "string" ? v : null, 500);
-    const wants = sent.map((w: { q?: unknown; whom?: unknown; n?: unknown }) => ({ query: text(w?.q), note: text(w?.whom), copies: Number(w?.n) || 1 }));
+    const wants = sent.map((w: { q?: unknown; whom?: unknown; n?: unknown; form?: unknown }) => ({ query: text(w?.q), note: text(w?.whom), copies: Number(w?.n) || 1, form: oneOf(typeof w?.form === "string" ? w.form : null, WANT_FORMS) }));
     const state = once(user.id, await tapId(), (): ListState => {
       const done = createWants(user.id, wants);
       return { saved: done.filter((d) => "id" in d).length, bought: [...new Map(done.flatMap((d, i): [number, number][] => ("bought" in d ? [[d.bought, i]] : [])))], left: done.flatMap((d, i): [number, string][] => ("why" in d ? [[i, d.why]] : [])) };

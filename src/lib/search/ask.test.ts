@@ -320,3 +320,14 @@ describe("as it is said and not as it is printed", () => {
     expect(ask(searchText(longer))).toMatchObject({ words: "Charizard", wishes: { max: 40 } });
   });
 });
+
+describe("how many somebody needs, in front of the name", () => {
+  it("is left out when nothing else fits", () => {
+    expect([shownFor("4 charizard"), shownFor("do you have 4 charizard")]).toEqual(["charizard", "charizard"]);
+  });
+  it("a year, a set and a number that is on the card stay", () => {
+    expect([ask("151").meant, ask("1999 mewtwo").meant?.q, ask("151 charizard").meant?.q]).not.toContain("charizard");
+    expect(understand("4 charizard", true, at).meant).toBeNull();
+  });
+});
+function shownFor(q: string) { return searchFor(ask(q)); }

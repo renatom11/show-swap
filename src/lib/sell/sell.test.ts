@@ -186,3 +186,19 @@ describe("what a stop says before anybody walks there", () => {
     expect(stopSays({ why: "says", ...one, away: { about: "not today" } as never }, true).back).toBe("");
   });
 });
+
+describe("words for how a card is", () => {
+  const ash = card("Ash Blossom & Joyous Spring", "Yu-Gi-Oh", "Maximum Crisis", 2017, { variant: "1st Edition" }), lugia = card("Lugia", "Pokemon", "Neo Genesis", 2000, { variant: "1st Edition" });
+  const vault = dealer(1, { "pokemon:old": 200 }, { name: "Vintage Vault", says: says({ kinds: ["pokemon:old"], names: ["Neo Genesis", "1st Edition"] }) }), shelf = dealer(2, { "yu gi oh": 60 }, { name: "Millennium Shelf", booth: "B03" });
+  it("do not ask for a game that a table does not take", () => {
+    expect([asksFor(vault, ash), asksFor(vault, lugia)]).toEqual([false, true]);
+    expect(chooseTables([ash], [vault, shelf]).stops[0].id).toBe(2);
+    expect(fitOf(vault, ash)).toBeNull();
+  });
+  it("a player is asked for by name, whatever else the table buys, and a word of one game is not one of another", () => {
+    const b = dealer(3, { football: 50 }, { says: says({ kinds: ["football"], names: ["Barry Sanders", "Michael Jordan"] }) });
+    expect(asksFor(b, card("Michael Jordan", "Basketball", "Fleer", 1986))).toBe(true);
+    const lorcana = dealer(4, { lorcana: 50 }, { says: says({ kinds: ["lorcana"], names: ["Enchanted"] }) });
+    expect(asksFor(lorcana, card("Enchanted Evening", "Magic", "Shadowmoor", 2008))).toBe(false);
+  });
+});

@@ -13,7 +13,7 @@ import { labels } from "@/lib/best/round";
 import { getDb, kept } from "@/lib/db";
 import { showPhase, type Clock } from "@/lib/format";
 import { stepsFrom } from "@/lib/route/steps";
-import { WHEN_WORDS, buyingWords, isNamed, kindFits, kindLabel, thingOfCard, type Buying, type Thing } from "@/lib/sell/kinds";
+import { WHEN_WORDS, buyingWords, kindFits, kindLabel, nameFor, thingOfCard, type Buying, type Thing } from "@/lib/sell/kinds";
 import { dealsLine, fitOf, type Dealer } from "@/lib/sell/match";
 import { MAX_HAVE, findPath, refusalOf, type Grade, type Item, type Offer, type Path } from "@/lib/trade-up/find";
 import { isOwn } from "@/lib/pricing/types";
@@ -93,7 +93,7 @@ const faceOf = (c: Pick<Card, "name" | "set_name" | "card_number" | "variant" | 
 /** What somebody says they buy that this card is. 2: they named it. 1: it is of a kind they buy. */
 export function saysWhy(says: Buying | null, thing: Thing): { grade: Grade; words: string } {
   if (!says || !fitOf({ ...NOTHING, id: 0, name: "", booth: "", says, full: false }, thing)) return { grade: 0, words: "" };
-  const name = says.names.find((n) => isNamed(thing, n));
+  const name = nameFor(says, thing);
   if (name) return { grade: 2, words: name };
   const kind = thing.kinds.find((k) => kindFits(says.kinds, { ...thing, kinds: [k] }));
   return { grade: 1, words: kind ? kindLabel(kind) : thing.sealed ? "sealed" : "bulk" };

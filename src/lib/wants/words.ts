@@ -1,4 +1,6 @@
 // What the paste page and the reader of a list (./paste.ts) both know. Pure.
+import type { WantForm } from "@/lib/types";
+
 export interface PastedWant {
   /** Their own words for the card, without marks, price, how many and for whom. */
   query: string;
@@ -6,6 +8,8 @@ export interface PastedWant {
   copies: number;
   /** "NM", "PSA 10": read out of the words, which keep it. */
   shape: string;
+  /** Said in the line itself: "raw" takes it out of what is chosen for the whole list, and so does "PSA 9", which stays in the words. */
+  form?: WantForm;
   /** The line as it was, for what stays in the field. */
   raw: string;
 }

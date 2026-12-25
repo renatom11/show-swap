@@ -1,10 +1,12 @@
 // Matching wants against cards in memory, both ways round: one vendor's new cards against everyone's wants, and one
 // person's wants against every card on show. Kept apart from wants.ts so case.ts can import it without a cycle.
 import { getDb, kept } from "@/lib/db";
+import { normalizeText } from "@/lib/db/text";
 import { cardTitle, showPhase, type Clock } from "@/lib/format";
 import type { Card, CardLocation, Intent, Show, Want } from "@/lib/types";
+import { codeIn, deckSearches } from "@/lib/search/deck";
 import { gradeIn, partsOfLine, saysRookie, saysWhich, withoutRookie } from "@/lib/search/line";
-import { searchNeedles } from "@/lib/search/match";
+import { matchesNeedles, searchNeedles } from "@/lib/search/match";
 import type { Way } from "@/lib/search/meaning";
 import { notify, rowKey } from "./notifications";
 import { nameAt } from "./old-names";
@@ -48,10 +50,12 @@ const yearsShown = (query: string): number[] => {
  *   - "PSA 10" is the grade. In a search the 10 may also be the number of the card.
  *   - "Rookie" need not be on the card, because few vendors write it, when the line says which card it is: "Luka Doncic Prizm rookie". A player's
  *     rookie cards are from one year: the one of the cards here that do say it, or else the first there is of that card here.
+ *   - The code of a set, "(LTR) 103", need not be on the card (src/lib/search/deck.ts). At each show the cards that have it come alone; where none has, it is
+ *     the card with that name, and whoever shows it says so (setUnsaid).
  * `look`: the places in `cards` of those with all words of a search.
  */
 function meaning<C extends Omit<MatchableCard, "text">>(cards: readonly C[], look: (query: string) => Iterable<number>, year = (i: number) => yearOf(cards[i])): (want: WantCriteria) => C[] {
-  return (want) => {
+  const exact = (want: WantCriteria): Set<number> => {
     const grade = gradeIn(want.query), fits = (i: number) => rightKind(want, cards[i]) && (grade === null || gradeNumber(cards[i].grade) === grade);
     const [q, bare, plain] = wordings(want.query), found = new Set([...look(q)].filter(fits));
     const more = bare ? [...look(bare)].filter(fits) : [];
@@ -60,9 +64,40 @@ function meaning<C extends Omit<MatchableCard, "text">>(cards: readonly C[], loo
       const rookie = said.size ? said : new Set([Math.min(...yearsOf(look(plain), plain))]);
       for (const i of more) { const y = year(i); if (y ? rookie.has(y) : !labelled) found.add(i); }
     }
+    return found;
+  };
+  return (want) => {
+    const [first, ...others] = deckSearches(want.query), found = exact({ ...want, query: first[0] });
+    if (others.length) {
+      const had = new Set([...found].map((i) => standing(cards[i])));
+      for (const queries of others) {
+        const more = queries.flatMap((query) => [...exact({ ...want, query })]).filter((i) => !had.has(standing(cards[i])));
+        for (const i of more) { found.add(i); had.add(standing(cards[i])); }
+      }
+    }
     return [...found].sort((a, b) => a - b).map((i) => cards[i]);
   };
 }
+/** A card that is at the table, for sale and free is not passed over for a better one that stayed at home, is only shown or is gone. */
+const standing = (c: object): string => {
+  const { show_id, location, intent, status } = c as Partial<{ show_id: number; location: CardLocation; intent: Intent; status: string }>;
+  return [show_id, location === "off_site", intent === "pc", status].join();
+};
+/** What of the set in a want is on none of these cards, for the words next to them: its code, or only the number. "" when one has it all. */
+export function setUnsaid(query: string, cards: readonly string[]): "" | "set" | "number" {
+  const c = codeIn(query);
+  if (!c || !cards.length) return "";
+  const texts = cards.map((t) => ` ${normalizeText(t)} `), has = (text: string, word: string) => matchesNeedles(text, searchNeedles(word));
+  const inSet = texts.filter((t) => has(t, c.code));
+  return !inSet.length ? "set" : c.number && !inSet.some((t) => has(t, c.number)) ? "number" : "";
+}
+/** The same in a sentence, next to these cards. */
+export const setWords = (query: string, ...cards: readonly (string | Pick<Card, "name" | "set_name" | "variant" | "card_number">)[]): string => {
+  const un = setUnsaid(query, cards.map((c) => (typeof c === "string" ? c : [c.name, c.set_name, c.variant, c.card_number].join(" ")))), c = un && codeIn(query);
+  const [only] = cards, other = un === "number" && cards.length === 1 && typeof only !== "string" && only.card_number;
+  if (c && other) return `This one is number ${other}, not ${c.number}.`;
+  return c ? `The ${un} is not confirmed: ${cards.length === 1 ? "the card does" : "these cards do"} not say “${un === "set" ? c.code : c.number}”. Ask the vendor.` : "";
+};
 /** The cards say no "rookie", and the want does. For the words next to them. */
 export const rookieUnsaid = (query: string, cards: readonly string[]): boolean => withoutRookie(query) !== "" && cards.length > 0 && !cards.some(saysRookie);
 
@@ -146,7 +181,7 @@ export function caseMatcher<C extends Omit<MatchableCard, "text"> & { card_id: n
 
 /** SQL, for cards `c` that are in a case: only those one of these wants means by its words. caseMatcher says which. */
 export function meantBy(wants: readonly Pick<WantCriteria, "query">[]): { sql: string; params: string[] } {
-  return isOneOf("c", shownWith(wants.flatMap((w) => wordings(w.query))));
+  return isOneOf("c", shownWith(wants.flatMap((w) => deckSearches(w.query).flat().flatMap(wordings))));
 }
 
 /** Everyone else's active wants that count at this show. */
@@ -159,6 +194,7 @@ export const ALERTS_PER_BATCH = 5;
 /** With a long want list one batch can meet dozens of them. After this many alerts of their own, the rest of somebody's wants are counted in one more. */
 export const WANTS_PER_BATCH = 10;
 
+const withSpace = (s: string) => s && ` ${s}`;
 /** "is at Big Show with Vintage Vault, booth A1. At the table." */
 function whereText(location: CardLocation, showName: string, live: boolean, place: string): string {
   if (location === "off_site") return `is listed for ${showName} by ${place}. The card itself stays home: ask the vendor to arrange a look.`;
@@ -258,7 +294,7 @@ export function alertWants(showVendorId: number, cardIds: readonly number[], at:
             kind: "want",
             text:
               `${cardTitle(c)} ${whereText(c.location, show.name, live, c.at_table ? whereAt(c.at_table) : place)}` +
-              `${c.intent === "pc" ? " Personal collection, not for sale." : ""}${reg.partial ? " They list only some of what is on their table." : ""} You want “${want.query}”${rookieUnsaid(want.query, [c.text]) ? ", and the card does not say rookie" : ""}.`,
+              `${c.intent === "pc" ? " Personal collection, not for sale." : ""}${reg.partial ? " They list only some of what is on their table." : ""} You want “${want.query}”${rookieUnsaid(want.query, [c.text]) ? ", and the card does not say rookie" : ""}.${withSpace(setWords(want.query, c))}`,
             href: `/shows/${show.slug}/cards/${c.show_card_id}`,
             dedupeKey: `${key}:${arrived ? "here" : "card"}:${rowKey(c)}`,
           }));

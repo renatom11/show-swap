@@ -107,3 +107,24 @@ describe("a pasted want list", () => {
     expect(["", "up to 200 dollars", "the one from page 3", "x".repeat(31)].some(isWhom)).toBe(false);
   });
 });
+
+describe("a deck list", () => {
+  const read = (t: string) => readWants(t).wants.map((w) => [w.query, w.copies]);
+  it("as Moxfield, Arena and the One Piece sites write it", () => {
+    const r = readWants("About\nName My Deck\n\nDeck\n1 Orcish Bowmasters (LTR) 103\n4 Counterspell (MMQ) 69\n1x Iono PAL 185\nx1 Sol Ring\n4x Nami\n4xOP01-016\n1xOP01-001\n2 Allosaurus Shepherd (2X2)\n\nSideboard\nSB: 1 Duress");
+    expect(r.wants.map((w) => [w.query, w.copies])).toEqual([["Orcish Bowmasters (LTR) 103", 1], ["Counterspell (MMQ) 69", 4], ["Iono PAL 185", 1], ["Sol Ring", 1], ["Nami", 4], ["OP01-016", 4], ["OP01-001", 1], ["Allosaurus Shepherd (2X2)", 2], ["Duress", 1]]);
+    expect([r.lines, r.skipped]).toEqual([9, []]);
+  });
+  it("a number that belongs to the name stays", () => expect(read("1st Edition Lugia\n1986 Fleer Jordan\n10 Cloverfield\n1 1986 Fleer Jordan")).toEqual([["1st Edition Lugia", 1], ["1986 Fleer Jordan", 1], ["10 Cloverfield", 1], ["1986 Fleer Jordan", 1]]));
+  it("a set in brackets is nobody's name", () => expect(readWants("1 Orcish Bowmasters (LTR)\n1 The One Ring (LTR)\nMew (Dana)\nAbra (Dana)").wants.map((w) => w.whom)).toEqual(["", "", "Dana", "Dana"]));
+});
+
+describe("slabs or not, at the end of a line", () => {
+  const read = (t: string) => { const [w] = readWants(t).wants; return [w.query, w.form]; };
+  it("is said for that line, and is no part of the name", () => {
+    expect(["Roronoa Zoro OP01-001 raw", "Zoro OP01-001, no slabs", "2x Zoro OP01-001 (raw)", "Zoro OP01-001 only slabs"].map(read)).toEqual([["Roronoa Zoro OP01-001", "raw"], ["Zoro OP01-001", "raw"], ["Zoro OP01-001", "raw"], ["Zoro OP01-001", "graded"]]);
+  });
+  it("a grade wins over the choice for the list too, and still means that grade", () => expect(read("Zoro OP01-001 PSA 9")).toEqual(["Zoro OP01-001 PSA 9", "any"]));
+  it("a line that says nothing leaves it to the choice", () => expect(read("Zoro OP01-001")).toEqual(["Zoro OP01-001", undefined]));
+  it.each(["Monday Night Raw", "WWE Raw", "The Rock Smackdown vs Raw", "Raw Deal", "Raw"])("%s stays whole", (n) => expect(read(n)[0]).toBe(n));
+});

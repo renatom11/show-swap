@@ -91,18 +91,37 @@ function oneWord(tokens: readonly string[], i: number): Omit<Span, "typed"> | nu
   // "Pikachus". "Gyarados" is one.
   const one = t.endsWith("s") ? t.slice(0, -1) : "";
   if (one && speciesNames().includes(one)) return { ways: [[` ${one}`]], proper: [one] };
-  // "evs215"
-  const glued = /^([a-z]{3})(\d{1,3})$/.exec(t);
-  const set = glued && table.get(glued[1]);
-  if (set && (glued[1] in SETS || set.numbered)) return { ways: set.ways.map((w) => [...w, ` ${glued[2]} `]), proper: [...set.proper!, glued[2]] };
+  // "evs215", "mmq69". "PSA10" is a grade.
+  const glued = /^(?!psa|bgs|bvg|cgc|sgc|csg|hga|tag)([a-z]{3,4})(\d{1,3})$/.exec(t);
+  if (glued) {
+    const [, code, n] = glued, set = table.get(code), apart = [` ${code} `, ` ${n} `];
+    return set && (code in SETS || set.numbered) ? { ways: [...set.ways.map((w) => [...w, ` ${n} `]), apart], proper: [...set.proper!, n] } : { ways: [apart] };
+  }
   return ASIAN.test(t) ? asianWord(t) : null;
 }
+
+/**
+ * "OP01-025" is two words here, "op01" and "025", on a card and in a search. The dash is on the second keyboard of a phone, so it is also typed
+ * "OP01025", "OP01 025" or "op 01 025", and some vendors write it without. A year, a sum and a cert number have no letters, or more digits.
+ */
+const CODE = /^(?:(op|st|eb|prb|bt) (\d\d) ?|(?!psa|bgs|bvg|cgc|sgc|csg|hga|tag)([a-z]{2,4}\d{1,2}) ?)(\d{3})(?= |$)/;
+/** The code of a card at the front of these words. */
+export function codeAt(tokens: readonly string[]): Span | null {
+  const m = CODE.exec(tokens.slice(0, 3).join(" "));
+  if (!m) return null;
+  const code = m[3] ?? m[1] + m[2], n = m[4], set = table.get(code), typed = tokens.slice(0, m[0].split(" ").length), ways: Way[] = [[` ${code} `, ` ${n} `], [` ${code}${n} `], ...(set?.ways ?? []).map((w) => [...w, ` ${n} `])];
+  return { typed, ways, proper: [...(set?.proper ?? [code]), n] };
+}
+
+/** "ltr", "evs", "pal": the code of a set in ./words.ts. */
+export const isSetCode = (t: string): boolean => t in SETS || t in SETS_WITH_NUMBER || t === "ltr";
 
 /** A search cut into words and set phrases, each with what it can also be. `tokens` are in normal form. */
 export function spansOf(tokens: readonly string[]): Span[] {
   const out: Span[] = [];
   for (let i = 0; i < tokens.length; ) {
-    const t = tokens[i];
+    const t = tokens[i], code = codeAt(tokens.slice(i, i + 3));
+    if (code) { out.push(code); i += code.typed.length; continue; }
     let taken = 0;
     const foreign = startsName(t) || startsName(nameKey(t));
     if (starts.has(t) || foreign) {

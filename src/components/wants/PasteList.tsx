@@ -7,9 +7,10 @@ import { aloud } from "@/components/aloud";
 import { ourAnswer } from "@/components/answer";
 import { cx } from "@/components/cx";
 import { plural } from "@/components/format";
-import { Button, Input, Notice, SubmitButton, Textarea } from "@/components/ui";
+import { Button, Input, Notice, Select, SubmitButton, Textarea } from "@/components/ui";
 import { properLabel } from "@/lib/search/label";
 import { readWants } from "@/lib/wants/paste";
+import type { WantForm } from "@/lib/types";
 import type { PastedWant } from "@/lib/wants/words";
 
 export interface PasteListProps { text: string; /** Names that are on the list already. */ whoms: readonly string[]; /** Wants that still fit, of how many. */ room: number; limit: number; /** Characters of one want. */ longest: number; onClose: () => void }
@@ -25,6 +26,8 @@ export function PasteList({ text: given, whoms, room, limit, longest, onClose }:
   const [text, setText] = useState(given), [rows, setRows] = useState(() => rowsOf(begun.wants)), [skipped, setSkipped] = useState(begun.skipped), [lines, setLines] = useState(begun.lines);
   const [picked, setPicked] = useState<ReadonlySet<number>>(new Set()), [change, setChange] = useState<number | null>(null), [name, setName] = useState("");
   const [why, setWhy] = useState<{ saved: number; had: { id: number; row: Row }[]; left: { raw: string; why: string }[] } | null>(null), [none, setNone] = useState(given.trim() !== "" && !begun.wants.length);
+  /** "Slabs too?", once for every line that does not say it itself. */
+  const [slabs, setSlabs] = useState<WantForm>("any");
   const sent = useRef<Row[]>([]), seen = useRef<ListState | null>(null), head = useRef<HTMLHeadingElement>(null);
   /** By what is written in a line, so that changing it takes the question away. */
   const [slips, setSlips] = useState<Readonly<Record<string, string>>>({});
@@ -102,6 +105,7 @@ export function PasteList({ text: given, whoms, room, limit, longest, onClose }:
           <ul className="list-disc space-y-1 pl-5">{skipped.map((s, i) => <li key={i} className="wrap-anywhere">{s}</li>)}</ul>
         </details>
       )}
+      <Select label="Slabs too?" hint="A slab is a graded card in its hard case. What a line says itself comes first." value={slabs} onChange={(e) => setSlabs(e.target.value as WantForm)} className="mt-3" options={[{ value: "any", label: "Either" }, { value: "raw", label: "No slabs" }, { value: "graded", label: "Only slabs" }]} />
       <ul className="mt-3 divide-y divide-line border-y border-line">
         {rows.map((r) => (
           <li key={r.id} className="py-1.5" data-paste-row>
@@ -119,7 +123,7 @@ export function PasteList({ text: given, whoms, room, limit, longest, onClose }:
                   <input type="checkbox" checked={picked.has(r.id)} onChange={() => setPicked((p) => { const n = new Set(p); if (!n.delete(r.id)) n.add(r.id); return n; })} className="mt-0.5 size-6 shrink-0 accent-ink" />
                   <span className="min-w-0 leading-snug wrap-anywhere">
                     <b className={cx(r.query.length > longest && "text-danger-text")}>{r.query}</b>
-                    <span className="block text-sm text-muted">{[r.copies > 1 && `${r.copies} copies`, r.shape, r.whom ? `for ${r.whom}` : names.some(([, n]) => n) && "no name"].filter(Boolean).join(" · ")}</span>
+                    <span className="block text-sm text-muted">{[r.copies > 1 && `${r.copies} copies`, r.shape, r.form === "raw" ? "no slabs" : r.form === "graded" && "only slabs", r.whom ? `for ${r.whom}` : names.some(([, n]) => n) && "no name"].filter(Boolean).join(" · ")}</span>
                   </span>
                 </label>
                 <button type="button" className={cx(LINK, "shrink-0 text-sm")} onClick={() => setChange(r.id)}>Change<span className="sr-only"> {r.query}</span></button>
@@ -147,7 +151,7 @@ export function PasteList({ text: given, whoms, room, limit, longest, onClose }:
         ) : (
           <form action={save} onSubmit={() => { sent.current = rows; }} className="flex flex-wrap items-center gap-3">
             {state.error && <Notice tone="error" className="w-full">{state.error}</Notice>}
-            <input type="hidden" name="wants" value={JSON.stringify(rows.map((r) => ({ q: r.query, whom: r.whom, n: r.copies })))} />
+            <input type="hidden" name="wants" value={JSON.stringify(rows.map((r) => ({ q: r.query, whom: r.whom, n: r.copies, form: r.form ?? slabs })))} />
             <SubmitButton pendingLabel="Saving…">Save {plural(rows.length, "want")}</SubmitButton>
             <button type="button" className={LINK} onClick={() => setRows(null)}>Back to the text</button>
           </form>

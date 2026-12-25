@@ -25,6 +25,10 @@ describe("what the phone says", () => {
     for (const q of ["pikachu", "a pikachu", "the pikachus"]) expect(askPocket(show, { q }).cards.map((c) => c.show_card_id), q).toEqual([1, 2]);
     expect(askPocket(show, { q: "dragons" }).cards).toHaveLength(1);
   });
+  it("finds a number without its dash, and leaves out how many somebody needs when nothing else fits", () => {
+    const show = { cards: [card({ show_card_id: 7, name: "Nami", variant: "", category: "One Piece", set_name: "Romance Dawn", card_number: "OP01-016", grader: "", grade: "", condition: "", cert_number: "" } as Partial<PocketCard>)], vendors: [], map: null } as unknown as PocketShow;
+    for (const q of ["OP01-016", "op01016", "OP01 016", "4 nami"]) expect(askPocket(show, { q }).cards.map((c) => c.show_card_id), q).toEqual([7]);
+  });
   it("tells no search from a search that can match nothing", () => {
     expect(searchNeedles("  ")).toBeNull();
     expect(matchesNeedles("anything", null)).toBe(true);

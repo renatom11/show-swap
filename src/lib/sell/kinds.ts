@@ -188,4 +188,15 @@ export function isNamed(t: Thing, name: string): boolean {
   const said = new Set(t.words.split(" ").map(bare));
   return tokens(n).every((w) => said.has(bare(w)));
 }
+/** Words for how a card is, or which printing. Half the cards in a hall have one of them, in every game. */
+const HOW = new Set("1st 2nd first second edition ed unlimited shadowless holo holofoil foil nonholo reverse rare ultra secret common uncommon promo rookie rc auto autograph autographed signed patch numbered refractor parallel insert variant error misprint alt alternate art full gold silver psa bgs bvg beckett cgc sgc csg tag gem mint near nm lp mp hp played graded raw slab slabbed grade ten vintage modern old new low pop card sealed base set japanese english case hit color colour".split(" "));
+const saysHow = (name: string) => norm(name).split(" ").every((w) => HOW.has(w) || HOW.has(w.replace(/s$/, "")) || /^(10|\d(\.5)?)$/.test(w));
+/**
+ * The name they ask for that this thing has. A player or a club counts for whoever plays ("Pistons" at a table for football), a name in a game only in
+ * that game: "Enchanted" is something else in Magic than in Lorcana. "1st Edition" is only said about the kinds that they buy.
+ */
+export const nameFor = (b: Pick<Buying, "kinds" | "names">, t: Thing): string | undefined => {
+  const kind = kindFits(b.kinds, t), other = !t.kinds.length || !b.kinds.length || isSport(t.kinds[0]) || (t.kinds[0].startsWith("pokemon") && b.kinds.some((k) => k.startsWith("pokemon")));
+  return b.names.find((n) => isNamed(t, n) && (kind || (other && !saysHow(n))));
+};
 export const kindFits = (kinds: readonly string[], t: Thing) => kinds.some((k) => t.kinds.includes(k) || (k.startsWith("pokemon") && k !== "pokemon:jp" && t.kinds.includes("pokemon")));

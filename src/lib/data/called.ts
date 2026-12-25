@@ -9,7 +9,7 @@ import { ticksIn } from "./case-desk";
 import { doorsNow } from "./hours";
 import { IN_LOT } from "./lot-guard";
 import { builtSetsOf, type SetChase } from "./sets";
-import { wantMatcher, type MatchableCard } from "./want-match";
+import { setWords, wantMatcher, type MatchableCard } from "./want-match";
 
 /**
  * Somebody is counting on this card, so it is never on last call: asked for or held, in an agreed trade, or in an agreed
@@ -83,7 +83,7 @@ export function matchCalled(show: Show, called: readonly CalledCard[], people: r
   const find = wantMatcher(called);
   // +show_id: by the index on the person. The one on the show would go through everybody's wants.
   const wants = keptHere<Want>("SELECT * FROM wants WHERE paused = 0 AND (show_id IS NULL OR +show_id = ?) AND user_id IN (SELECT value FROM json_each(?)) ORDER BY id DESC", show.id, who);
-  for (const w of wants) for (const c of find(w)) add(w.user_id, c, "want", `You want “${w.query}”.`);
+  for (const w of wants) for (const c of find(w)) add(w.user_id, c, "want", `You want “${w.query}”. ${setWords(w.query, c.text)}`.trim());
 
   const keys = [...new Set(called.map((c) => c.set_key).filter(Boolean))];
   const chases = keys.length

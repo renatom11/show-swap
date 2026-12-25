@@ -186,3 +186,24 @@ describe("small things that are said", () => {
     expect(hallWord({ joined: 8, hall: 0 })).not.toMatch(/\d/);
   });
 });
+
+describe("only tables that can buy what was answered", () => {
+  const says = (kinds: string[], over: Partial<Buying> = {}) => ({ says: { kinds, ...over } as Partial<Buying> });
+  const show = hallOf([table(0, { ufc: 90 }, says(["ufc"])), table(1, { magic: 90 }, says(["magic"])), table(2, { racing: 90 }, says(["racing"])), table(3, { football: 60, basketball: 60 }, says(["football", "basketball"], { form: "raw", bulk: true })), table(4, { basketball: 40 }, says(["basketball"], { form: "slab" })), table(5, { hockey: 90 }, says(["hockey"])), table(6, { baseball: 90, football: 90 }, says(["baseball", "football"]))]);
+  const several: Answers = { what: "sports", which: "several", year: "mid", cases: "yes", many: "lots", plan: "sell" };
+  it("several sports: none that buys only fights, races or Magic, and one that takes boxes and one that takes hard cases", () => {
+    for (const draw of [1, 5, 77, 300]) for (const a of [several, { ...several, which: undefined, what: "mix", year: "mixed" } as Answers]) {
+      const got = ids(show, a, draw);
+      expect(got.some((id) => id < 3)).toBe(false);
+      expect(got).toContain(3); expect(got).toContain(4);
+      expect(got.length).toBeLessThanOrEqual(MOST_TABLES);
+    }
+  });
+  it("Magic is asked when nobody buys the rest", () => expect(ids(hallOf([table(1, { magic: 90 }, says(["magic"]))]), { what: "mix", year: "mixed", cases: "no", many: "few", plan: "sell" })).toEqual([1]));
+  it("says in plain words who takes only loose cards", () => {
+    const at = (id: number, a: Answers) => whyAt(routeFor(show, a, 5).stops.find((s) => s.table.id === id)!, a);
+    expect(at(3, several)).toContain("Only loose cards: keep the ones in a hard case for another table.");
+    expect(at(3, { ...several, cases: "no" })).not.toContain("hard case");
+    expect(at(4, several)).toContain("Only the ones in a hard case");
+  });
+});

@@ -177,6 +177,9 @@ function read<V extends PlaceVendor>(q: string, found: boolean, at: Asking<V>, /
   if (spot || found) return plain;
   const type = typeIn(words);
   if (type && (type.sure || at.has(type.type))) return { ...plain, spot: beside, wishes: { ...wish?.wishes, type: type.type }, words: type.q };
+  // "4 lightning bolt" is how many. "4x" was left out before (./match.ts), and a number that is on the card has found it by now.
+  const counted = /^\s*\d{1,2}\s+(?=\p{L}{2})(.+)$/u.exec(words)?.[1];
+  if (counted && at.finds(counted)) return { ...plain, wishes: wish?.wishes ?? null, meant: { q: counted, found: true } };
   if (asked) {
     // "They back" is only shorter as a place: read again it would be itself, and again.
     const named = (asked.q && at.place(asked.q)) || (asked.spot && at.place(asked.spot)) || null;
