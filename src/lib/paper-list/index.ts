@@ -3,8 +3,8 @@
 import { tablesOf } from "@/lib/booths";
 import { boothIndex, isNoBooth, matchBooths } from "@/lib/floormap";
 
-/** `booth`: every table of the line, "A4, A5". `name`: the shop first, then what else stood there: a person, "Not paid". `is`: the vendor it is (show_vendors.id), said by the organizer or by its invitation. `code`: of that invitation. `used`: the account that joined with it. */
-export interface PaperLine { booth: string; name: string; is?: number; code?: string; used?: number }
+/** `booth`: every table of the line, "A4, A5". `name`: the shop first, then what else stood there: a person, "Not paid". `is`: the vendor it is (show_vendors.id), said by the organizer or by its invitation. `code`: of that invitation. `used`: the account that joined with it, and `ok`: the organizer said that it is that vendor. `not`: the vendor they said it is not. */
+export interface PaperLine { booth: string; name: string; is?: number; code?: string; used?: number; ok?: number; not?: number }
 export interface OnSite { id: number; name: string; booth: string; cards: number; /** The organizer gave them the number they have now. */ moved?: boolean }
 /** One line, and the vendor it stands for, if one has signed up. `by`: what told so. "booth" only for a line without a name. */
 export interface Compared extends PaperLine { on: OnSite | null; by: "said" | "name" | "booth" | ""; sameBooth: boolean }
@@ -131,6 +131,10 @@ export function finds(l: PaperLine, typed: string): boolean {
   return !q.trim() || plain(`${l.booth} ${l.name}`).includes(q) || (/\d/.test(q) && sameBooth(l.booth, typed));
 }
 
+/** Somebody joined with the invitation of this line under a name that is not on it, and the organizer has not said yet who that is. */
+export const asksWho = (l: PaperLine, joinedAs: string): boolean =>
+  Boolean(l.used) && !l.ok && shopOn(l) !== "" && ![shopOn(l), l.name, ...l.name.split(/[,/()]/)].some((n) => sameName(n, joinedAs));
+
 /** Words that half the hall has in its name. */
 const COMMON = new Set("the and of a an card cards sportscards trading collectibles collectables collectible sports shop store llc inc co".split(" "));
 const wordsOf = (s: string) => s.normalize("NFKD").replace(/[\u0300-\u036f'’.]/g, "").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
@@ -174,8 +178,8 @@ export function comparePaper(lines: readonly PaperLine[], vendors: readonly OnSi
   type Known = (typeof known)[number];
   const found = new Map<number, { v: OnSite; by: "said" | "name" | "booth" }>(), used = new Set<number>(), like = new Map<number, number[]>();
   const put = (i: number, v: OnSite, by: "said" | "name" | "booth") => { if (!found.has(i) && !used.has(v.id)) { found.set(i, { v, by }); used.add(v.id); } };
-  const whole = (i: number, k: Known) => said[i].whole.has(k.whole);
-  const part = (i: number, k: Known) => said[i].parts.some((w) => within(w, k.part) || (k.part.length > 0 && within(k.part, w)));
+  const whole = (i: number, k: Known) => lines[i].not !== k.v.id && said[i].whole.has(k.whole);
+  const part = (i: number, k: Known) => lines[i].not !== k.v.id && said[i].parts.some((w) => within(w, k.part) || (k.part.length > 0 && within(k.part, w)));
   const own = new Map<string, number[]>(), asks = new Map<string, number[]>(), add = (to: Map<string, number[]>, key: string, i: number) => void (to.get(key)?.push(i) ?? to.set(key, [i]));
   lines.forEach((l, i) => { const at = spotOf(l.booth); for (const k of at.own) add(own, k, i); for (const k of at.asks) add(asks, k, i); });
   const near = new Map(known.map((k) => { const at = spotOf(k.v.booth); return [k.v.id, new Set([...[...at.asks].flatMap((x) => own.get(x) ?? []), ...[...at.own].flatMap((x) => asks.get(x) ?? [])].sort((a, b) => a - b))]; }));
@@ -189,7 +193,7 @@ export function comparePaper(lines: readonly PaperLine[], vendors: readonly OnSi
       else if (of[n].length) like.set(k.v.id, of[n]);
     });
   }
-  for (const k of known) for (const i of near.get(k.v.id)!) if (!lines[i].name) put(i, k.v, "booth");
+  for (const k of known) for (const i of near.get(k.v.id)!) if (!lines[i].name && lines[i].not !== k.v.id) put(i, k.v, "booth");
   const out = lines.map((l, i): Compared => { const f = found.get(i); return { ...l, on: f?.v ?? null, by: f?.by ?? "", sameBooth: f !== undefined && near.get(f.v.id)!.has(i) }; });
   return { lines: out, extra: vendors.filter((v) => !used.has(v.id)).map((v) => { const at = [...near.get(v.id)!].find((i) => !found.has(i)); return { ...v, at: at === undefined ? null : lines[at], like: (like.get(v.id) ?? []).filter((i) => !found.has(i)).map((i) => lines[i]) }; }) };
 }

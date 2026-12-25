@@ -40,7 +40,7 @@ may("a page that is read, and tidies up on the way",
   "eyes:eyesOnCard", "eyes:getEyes", "eyes:myEyes", "eyes:vendorEyes", "eyes:eyesWaiting", "eyes:tidyEyes", "handshake:tablesAt", "loops:loopBoard", "loops:getLoop", "lots:getLotPage", "messages:getThread", "scan:scanDesk");
 may("signing in and out, leaving, and keeping somebody away",
   "accounts:createUser", "accounts:createSession", "accounts:userFromToken", "accounts:deleteSession", "accounts:vouchForSession", "sign-in-limit:signInFrom", "sign-in-limit:signUpFrom", "sign-in-limit:spareKeyFrom",
-  "leave-account:deleteAccount", "blocking:blockPerson", "standing:unblockPerson", "standing:writeBlock");
+  "leave-account:deleteAccount", "blocking:blockPerson", "standing:unblockPerson", "strangers:setFirstFrom", "standing:writeBlock");
 may("nobody else reads it, or it only ends something: their own missing notice", "missing:foundMissing", "missing:saveMissingPolice", "missing:saveMissingPhoto", "missing:sawMissing");
 may("only an owner can, and an owner cannot be paused", "desk:claimDesk", "desk:decide", "desk:undoDecision", "desk:pausePerson", "desk:unpausePerson", "desk:makeWayBack");
 may("the ways into their own account: a paused person may sign in, and stays paused (ways-in.test.ts)",
@@ -54,7 +54,7 @@ may("called by other functions of the data layer, after their own check",
   "missing-settle:endMissing", "missing-settle:settleMissing", "missing-settle:missingLeaves", "missing-settle:rememberLetGo", "missing-settle:resumeMissing", "loop-settle:endLoop", "loop-settle:settleLoop", "loop-settle:settleLoops", "loop-settle:settleLoopsOf", "loop-settle:settleLoopsAt", "loops:alertNewLoops",
   "lot-settle:setSeeker", "lot-settle:dropSeeker", "lot-settle:endSplit", "lot-settle:closeLot", "lot-settle:takeOutOf", "lot-settle:settleLot", "lot-settle:settleLots", "lot-settle:settleLotsAt",
   "lot-settle:leavingLots", "message-post:postMessage", "notifications:notify", "passport:sendPassport", "passport:returnPassport", "show-size:freezeShowSizes", "reports:takeDown", "reports:hideTable", "end-show:dropShow", "reports:putBack",
-  "taken-photos:dropPhotos", "tries:countTry", "which-table:settleTables", "which-table:moveTables", "paper-list:paperFollows", "paper-list:lineJoined", "util:indexCard", "util:cardIndexer", "util:closeOpenReservations", "util:applyShowCardStatus", "util:goneFromOwnCases", "want-match:alertWants");
+  "taken-photos:dropPhotos", "tries:countTry", "which-table:settleTables", "which-table:moveTables", "paper-list:paperFollows", "paper-list:lineJoined", "stops:openBooth", "util:indexCard", "util:cardIndexer", "util:closeOpenReservations", "util:applyShowCardStatus", "util:goneFromOwnCases", "want-match:alertWants");
 may("housekeeping by the site itself",
   "case-photo:sweepCasePhotos", "guess:sweepGuesses",
   "selling:sweepSelling", "got-away:sweepAway", "after-show:sweepPastShows",

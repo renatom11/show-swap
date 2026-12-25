@@ -88,7 +88,7 @@ export async function openReservationThread(_prev: ActionState, formData: FormDa
   if (!r || (r.requester_id !== user.id && r.vendor_id !== user.id)) return { error: "That hold is not there any more" };
   let threadId: number;
   try {
-    threadId = getOrCreateThread(r.requester_id, r.vendor_id, { showCardId: r.show_card_id }).id;
+    threadId = getOrCreateThread(r.requester_id, r.vendor_id, { showCardId: r.show_card_id, wordless: r.vendor_id === user.id }).id;
   } catch (err) {
     return { error: errorMessage(err) };
   }

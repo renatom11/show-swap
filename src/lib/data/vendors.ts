@@ -18,6 +18,7 @@ import { assertOpenHere } from "./stops";
 import { LEFT_MARK, offByOrganizer, tx } from "./util";
 import { assertActive } from "./standing";
 import { compareNocase, isThere, listedIn, openCases, type OpenCase } from "./sheets";
+import { readFirst } from "./strangers";
 import { settleTables } from "./which-table";
 
 /** A registration joined with the vendor's profile and case counts. */
@@ -26,6 +27,8 @@ export type VendorSummary = ShowVendor & {
   bio: string;
   /** The link on their case. Only on getVendor. */
   channel?: string;
+  /** They take no messages from new people (./strangers). Only on getVendor. */
+  quiet?: boolean;
   card_count: number;
   on_floor_count: number;
   behind_case_count: number;
@@ -144,8 +147,10 @@ export function listVendors(showId: number): VendorSummary[] {
 }
 
 export function getVendor(showVendorId: number): VendorSummary | null {
-  const reg = getDb().prepare("SELECT sv.*, u.name AS name, u.bio AS bio, u.channel AS channel FROM show_vendors sv JOIN users u ON u.id = sv.user_id WHERE sv.id = ? AND sv.removed_at = ''").get(showVendorId) as Omit<OpenCase, "cards"> | undefined;
-  return reg ? summary({ ...reg, name: nameAt(reg.show_id, reg.user_id, reg.name), cards: listedIn(reg.id, reg.user_id).filter((c) => !c.copy) }) : null;
+  const reg = getDb().prepare("SELECT sv.*, u.name AS name, u.bio AS bio, u.channel AS channel, u.first_from FROM show_vendors sv JOIN users u ON u.id = sv.user_id WHERE sv.id = ? AND sv.removed_at = ''").get(showVendorId) as (Omit<OpenCase, "cards"> & { first_from: string }) | undefined;
+  if (!reg) return null;
+  const { first_from, ...rest } = reg;
+  return { ...summary({ ...rest, name: nameAt(reg.show_id, reg.user_id, reg.name), cards: listedIn(reg.id, reg.user_id).filter((c) => !c.copy) }), ...(readFirst(first_from) && { quiet: true }) };
 }
 
 /** A vendor's public virtual display case for one show. Null when the registration does not exist. */

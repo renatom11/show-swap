@@ -16,6 +16,7 @@ import { lentNow } from "./lent-settle";
 import { settleLoops } from "./loop-settle";
 import { assertLoose, lotReason, lotTags } from "./lot-guard";
 import { getOrCreateThread } from "./messages";
+import { isNewTo } from "./strangers";
 import {
   cancelReservation, completeReservation, confirmReservation, declineReservation, getMyOpenReservation, requestReservation,
 } from "./reservations";
@@ -359,6 +360,7 @@ export interface TradeDraft {
   thread_id: number | null;
   show: Show;
   vendor_id: number;
+  other_id: number;
   other_name: string;
   i_am_vendor: boolean;
   booth: string;
@@ -487,7 +489,7 @@ function draft(
   const other = getDb().prepare("SELECT name FROM users WHERE id = ?").get(iAmVendor ? attendeeId : t.vendorId) as { name: string };
   return {
     countering: t.countering && toView(t.countering, userId),
-    thread_id: t.threadId, show, vendor_id: t.vendorId, other_name: other.name, i_am_vendor: iAmVendor,
+    thread_id: t.threadId, show, vendor_id: t.vendorId, other_id: iAmVendor ? attendeeId : t.vendorId, other_name: other.name, i_am_vendor: iAmVendor,
     booth: getRegistration(t.vendorId, t.showId)?.booth ?? "",
     give: iAmVendor ? vendorSide : attendeeSide,
     get: iAmVendor ? attendeeSide : vendorSide,
@@ -702,7 +704,7 @@ export function proposeTrade(userId: number, input: TradeInput & { threadId?: nu
       const entry = getCaseEntry(ids.vendor[0]);
       if (!entry) throw new NotFoundError("That card is no longer in the case");
       if (entry.vendor_id === userId) throw new NotAllowedError("You cannot trade with yourself");
-      thread = getOrCreateThread(userId, entry.vendor_id, { showCardId: entry.show_card_id });
+      thread = getOrCreateThread(userId, entry.vendor_id, { showCardId: entry.show_card_id, wordless: true });
     }
     assertShowOpen(showOf(thread));
     const base = { attendee_id: userId, vendor_id: thread.starter_id === userId ? thread.vendor_id : thread.starter_id, show_id: thread.show_id! };
@@ -711,9 +713,11 @@ export function proposeTrade(userId: number, input: TradeInput & { threadId?: nu
       throw new ValidationError("There is already a proposal waiting in this conversation. Answer or withdraw it first");
     }
     const cards = checkCards(userId, base, ids, null);
-    return toView(insertTrade(userId, { ...base, thread_id: thread.id, root_id: null, parent_id: null }, ids.note, cards), userId);
+    return toView(insertTrade(userId, { ...base, thread_id: thread.id, root_id: null, parent_id: null }, noteFor(userId, base.vendor_id, ids.note), cards), userId);
   });
 }
+/** The cards arrive, but no words of somebody new (./strangers). */
+const noteFor = (userId: number, to: number, note: string): string => (note && isNewTo(userId, to) ? "" : note);
 
 function proposeAsVendor(userId: number, visitorId: number, showId: number, input: TradeInput, inThread?: Thread): TradeView {
   const ids = cleanInput(input, true);
@@ -721,11 +725,11 @@ function proposeAsVendor(userId: number, visitorId: number, showId: number, inpu
   return tx(() => {
     const base = { attendee_id: visitorId, vendor_id: userId, show_id: showId };
     const cards = checkCards(userId, base, ids, null);
-    const thread = inThread ?? getOrCreateThread(visitorId, userId, { showCardId: ids.vendor[0] });
+    const thread = inThread ?? getOrCreateThread(visitorId, userId, { showCardId: ids.vendor[0], wordless: true });
     if (pendingInThread(thread.id)) {
       throw new ValidationError("There is already a proposal waiting in this conversation. Answer or withdraw it first");
     }
-    return toView(insertTrade(userId, { ...base, thread_id: thread.id, root_id: null, parent_id: null }, ids.note, cards), userId);
+    return toView(insertTrade(userId, { ...base, thread_id: thread.id, root_id: null, parent_id: null }, noteFor(userId, visitorId, ids.note), cards), userId);
   });
 }
 
@@ -746,10 +750,10 @@ export function counterTrade(userId: number, tradeId: number, input: TradeInput)
     if (unchanged("attendee", "card_id", ids.attendee) && unchanged("vendor", "show_card_id", ids.vendor)) {
       throw new ValidationError("Nothing is different yet. Change the cards, or go back and accept");
     }
-    const cards = checkCards(userId, { ...t, show_id: t.show_id! }, ids, t);
+    const cards = checkCards(userId, { ...t, show_id: t.show_id! }, ids, t), note = noteFor(userId, t.proposer_id, ids.note);
     setStatus(t.id, "countered");
     return toView(
-      insertTrade(userId, { thread_id: t.thread_id, show_id: t.show_id!, attendee_id: t.attendee_id, vendor_id: t.vendor_id, root_id: t.root_id ?? t.id, parent_id: t.id }, ids.note, cards),
+      insertTrade(userId, { thread_id: t.thread_id, show_id: t.show_id!, attendee_id: t.attendee_id, vendor_id: t.vendor_id, root_id: t.root_id ?? t.id, parent_id: t.id }, note, cards),
       userId,
     );
   });

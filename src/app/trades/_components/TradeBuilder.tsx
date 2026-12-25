@@ -18,6 +18,7 @@ export interface TradeBuilderProps {
   otherName: string;
   iAmVendor: boolean;
   maxCards: number;
+  /** 0: they take no words from new people. */
   maxNote: number;
   /** Shown in place of an empty "You give" / "You get" side with nothing to pick from. */
   emptyGive: ReactNode;
@@ -66,7 +67,7 @@ export function TradeBuilder(p: TradeBuilderProps) {
           <Side title="You give" {...sides.give} empty={p.emptyGive} pickLabel={`Pick from ${p.iAmVendor ? "your case" : "your collection"}`} onPick={() => setPicking("give")} />
         </div>
         <ReferenceNote values={[...p.get.filter((c) => get.includes(c.id)), ...p.give.filter((c) => give.includes(c.id))].map((c) => c.value)} />
-        <Textarea
+        {p.maxNote > 0 && <Textarea
           label={`Note to ${p.otherName}`}
           name="note"
           optional
@@ -75,7 +76,7 @@ export function TradeBuilder(p: TradeBuilderProps) {
           placeholder="Condition, or when you can come by"
           value={note}
           onChange={(e) => setNote(e.target.value)}
-        />
+        />}
         {state.error && <Notice tone="error">{state.error}.</Notice>}
         {missing ? (
           <div className="space-y-2">

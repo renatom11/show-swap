@@ -3,7 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { errorMessage, parseId } from "@/app/reservations/_lib/forms";
 import { Button, EmptyState } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { getOrCreateThread, getShow, listMyShows, NotFoundError } from "@/lib/data";
+import { getCaseEntry, getOrCreateThread, getShow, listMyShows, NewPersonError, NotFoundError } from "@/lib/data";
 
 export const metadata: Metadata = { title: "New message", robots: { index: false } };
 
@@ -19,7 +19,7 @@ export default async function NewThreadPage({ searchParams }: PageProps<"/inbox/
     if (run.organizer_id === me.id) redirect(`/shows/${run.slug}/edit`);
     let id: number;
     try { id = getOrCreateThread(me.id, run.organizer_id, { showId: run.id }).id; } catch (err) {
-      return <div className="page-narrow"><EmptyState title="That message can’t be started" action={<Button href={`/shows/${run.slug}`}>Back to the show</Button>}>{errorMessage(err)}.</EmptyState></div>;
+      return <div className="page-narrow"><EmptyState title="That message can’t be started" action={<Button href={`/shows/${run.slug}`}>Back to the show</Button>}>{errorMessage(err).replace(/\.$/, "")}.</EmptyState></div>;
     }
     redirect(`/inbox/${id}`);
   }
@@ -39,12 +39,12 @@ export default async function NewThreadPage({ searchParams }: PageProps<"/inbox/
 
   let threadId: number;
   try {
-    threadId = getOrCreateThread(user.id, vendor, { showId: show, showCardId: card }).id;
+    threadId = getOrCreateThread(user.id, vendor, { showId: show, showCardId: card, wordless: next.has("ask") && card !== null && !getCaseEntry(card)?.grader }).id;
   } catch (err) {
     if (err instanceof NotFoundError) notFound();
     return (
       <div className="page-narrow">
-        <EmptyState title="That message can’t be started" action={<Button href="/inbox">Go to your inbox</Button>}>{errorMessage(err)}.</EmptyState>
+        <EmptyState title="That message can’t be started" action={err instanceof NewPersonError && err.href ? <Button href={err.href}>{err.link}</Button> : <Button href="/inbox">Go to your inbox</Button>}>{errorMessage(err).replace(/\.$/, "")}.</EmptyState>
       </div>
     );
   }

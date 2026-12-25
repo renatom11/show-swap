@@ -81,7 +81,7 @@ denied("a hold, a trade, a conversation, a handover: only the two people in it",
 denied("an account, its alerts and its wants: only their own", {
   "app/_home/actions.ts": "passSpareLineAction",
   "app/account/actions.ts": "signOutAction updateProfileAction deleteAccountAction changePasswordAction spareKeyAction signOutOthersAction",
-  "app/account/people-actions.ts": "reportAction tellOrganizerAction blockAction unblockAction",
+  "app/account/people-actions.ts": "reportAction tellOrganizerAction blockAction unblockAction firstFromAction restTodayAction",
   "app/alerts/actions.ts": "markSeenAction markAllReadAction",
   // Ways into one's own account. A helper is signed in as themselves, so a code they show or take is about their account and never the vendor's.
   "app/in/actions.ts": "getInAction",

@@ -107,6 +107,33 @@ describe("the invitation of one line", () => {
     expect(html).not.toMatch(/Slab City|Is that you/);
     expect(words(await read(TablesPage, organizer))).toContain("Slab City Hobby joined with your invitation");
   });
+  it("asks above every fold who came under another name, and after “No” has the new invitation there", async () => {
+    const king = makeUser("Swap King"), code = codeOf("S6"), before = words(await read(QuickPage, king, { i: code })), line = ["S6", "Slab City Hobby, Zelda Quimby, Not paid, deposit Friday"] as const;
+    expect(before).toContain("This invitation is for Slab City Hobby. The organizer sees that you used it.");
+    expect(words(await read(QuickPage, makeUser("Slab City Hobby"), { i: code }))).not.toContain("The organizer sees");
+    asks.who = king;
+    expect(await startAction(show.slug, { booth: "S6", name: "", email: "", password: "", invite: code })).toEqual({ ok: true });
+    expect(words(await read(QuickPage, king, { i: code }))).toContain("Booth S6 is yours");
+    const page = await read(TablesPage, organizer), ask = "Swap King used the invitation for Slab City Hobby, S6. Same vendor?";
+    expect(words(page)).toContain(ask);
+    expect(page.indexOf("data-who-joined")).toBeGreaterThan(0);
+    expect(page.indexOf("data-who-joined")).toBeLessThan(page.indexOf("<details"));
+    asks.who = fan;
+    expect((await lineAction(show.id, ...line, {}, form({ op: "no" }))).error).toContain("Only the organizer");
+    asks.who = organizer;
+    expect(await lineAction(show.id, ...line, {}, form({ op: "no" }))).toMatchObject({ message: "Swap King does not have booth S6 any more, and has been told. The old invitation does not work any more.", way: { op: "new" } });
+    expect(words(await read(TablesPage, organizer))).not.toContain("Same vendor?");
+    expect(getRegistration(king.id, show.id)!.booth).toBe("");
+    expect(codeOf("S6")).not.toBe(code);
+    // An honest one: one tap, and the booth was theirs all the time.
+    const honest = makeUser("Slab City Hobby LLC");
+    asks.who = honest;
+    await startAction(show.slug, { booth: "S6", name: "", email: "", password: "", invite: codeOf("S6") });
+    asks.who = organizer;
+    expect(await lineAction(show.id, ...line, {}, form({ op: "yes" }))).toMatchObject({ message: "Then it is the same vendor. They keep the booth." });
+    expect(words(await read(TablesPage, organizer))).not.toContain("Same vendor?");
+    expect(getRegistration(honest.id, show.id)!.booth).toBe("S6");
+  });
 });
 
 describe("one tap", () => {

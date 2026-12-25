@@ -17,7 +17,9 @@ import {
   answersForNote, dealCards, hasBlocked, isGoneAccount, myOpenReports, pauseOf, REMOVED_MESSAGE, whyApart,
   canProposeIn, getCaseEntry, getRegistration, getThread, listForRequester, listForVendor, MAX_MESSAGE_LENGTH, NotAllowedError, NotFoundError,
   threadTrades, unreadCount, type ThreadSummary, marketValues, ownValues,
+  fixedAsk, whyNoWords,
 } from "@/lib/data";
+import { NoNew, RestToday } from "@/components/FirstFrom";
 import { conditionAsk } from "@/lib/condition-ask";
 import type { Message } from "@/lib/types";
 import { TradeCard } from "@/app/trades/_components/TradeCard";
@@ -28,7 +30,7 @@ import { NotWho } from "@/components/NotWho";
 import { notWho } from "@/lib/look-alike";
 import { timeAgo } from "../_lib/time";
 import { NoteLine } from "./_components/NoteLine";
-import { Composer } from "./_components/Composer";
+import { AskShape, Composer } from "./_components/Composer";
 import { ScrollToLatest } from "./_components/ScrollToLatest";
 
 /** Null when the thread does not exist or is not yours: the page must not tell the two apart. Marks it read. */
@@ -66,6 +68,8 @@ export default async function ThreadPage({ params, searchParams }: PageProps<"/i
   const otherId = thread.vendor_id === user.id ? thread.starter_id : thread.vendor_id;
   const left = isGoneAccount(otherId);
   const closed = left ? "This account was deleted" : pauseOf(user.id) ? "Your account is paused, so you can’t write messages. Your account page says what still works" : whyApart(user.id, otherId);
+  // Somebody new, and the other one takes no messages from new people: at most our own question about a raw card.
+  const shut = closed ? null : whyNoWords(user.id, otherId, { showId: thread.show_id, showCardId: thread.show_card_id }), fixed = shut ? fixedAsk(user.id, thread) : null;
   const reported = more ? myOpenReports(user.id, "message") : undefined;
   // Messages that stand for a step of a trade. Read on every refresh, so an answer shows up on the other side by itself.
   const steps = threadTrades(user.id, thread.id);
@@ -92,7 +96,7 @@ export default async function ThreadPage({ params, searchParams }: PageProps<"/i
       <div role="log" aria-label={`Messages with ${thread.other_name}`} className="px-4 pt-5 pb-2 @max-[17rem]:px-3">
         {messages.length === 0 && (
           <p className="py-10 text-center text-muted">
-            No messages yet. Ask about the card, a trade, or a good time to come by.
+            {shut ? "No messages yet." : "No messages yet. Ask about the card, a trade, or a good time to come by."}
           </p>
         )}
         <ol>
@@ -115,6 +119,7 @@ export default async function ThreadPage({ params, searchParams }: PageProps<"/i
           <section aria-label="Report or block" className="mb-4 rounded-xl border border-line bg-surface p-4">
             <p className="text-sm">To report something {thread.other_name} wrote, use “Report” under that message. Only that one message is shown to the people who run ShowSwap.</p>
             <BlockPerson id={otherId} name={thread.other_name} blocked={hasBlocked(user.id, otherId)} className="mt-2" />
+            {hasBlocked(user.id, otherId) && <RestToday userId={user.id} className="mt-2" />}
             <Link href={`/inbox/${thread.id}`} className="flex min-h-11 w-fit items-center text-sm font-bold underline underline-offset-4">Close this</Link>
           </section>
         ) : (
@@ -124,7 +129,7 @@ export default async function ThreadPage({ params, searchParams }: PageProps<"/i
       </div>
 
       <div className="sticky bottom-[calc(var(--tabs-h)+env(safe-area-inset-bottom))] z-20 border-t border-line bg-bg px-4 py-3 md:bottom-0 @max-[17rem]:static @max-[17rem]:px-3">
-        {closed ? <p className="py-2 text-muted">{closed}.</p> : <Composer key={thread.id} me={user.id} threadId={thread.id} otherName={thread.other_name} maxLength={MAX_MESSAGE_LENGTH} start={start} />}
+        {closed ? <p className="py-2 text-muted">{closed}.</p> : shut ? <div className="space-y-3"><NoNew why={shut} />{fixed && <AskShape threadId={thread.id} text={fixed} />}</div> : <Composer key={thread.id} me={user.id} threadId={thread.id} otherName={thread.other_name} maxLength={MAX_MESSAGE_LENGTH} start={start} />}
       </div>
       <AutoRefresh everyMs={4000} now={justRead} />
     </div>

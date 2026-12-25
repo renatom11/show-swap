@@ -274,7 +274,7 @@ export default async function CardPage({ params, searchParams }: PageProps<"/sho
           <div id="bring" className="empty:hidden">{!gone && !yours && <BringIt entry={entry} show={show} user={user} />}</div>
           <div id="lot" className="empty:hidden">{lot && <LotPanel lot={lot} mine={user?.id === entry.vendor_id} vendorName={entry.vendor_name} />}</div>
           {entry.intent === "for_trade" && !lot && !entry.lent && <div id="trade" className="empty:hidden"><ProposeTradePanel entry={entry} show={show} user={user} /></div>}
-          <div id="hold" className="space-y-6 empty:hidden">{!lot && !yours && <CardActions entry={entry} show={show} user={user} ended={ended} threads={threads} askedAbove={askedAbove} back={away?.about} say={atHold} look={raw ? look : ""} />}</div>
+          <div id="hold" className="space-y-6 empty:hidden">{!lot && !yours && <CardActions entry={entry} show={show} user={user} ended={ended} threads={threads} askedAbove={askedAbove} back={away?.about} quiet={vendor?.quiet} say={atHold} look={raw ? look : ""} />}</div>
           {entry.intent !== "for_trade" && !lot && !entry.lent && <div id="trade" className="empty:hidden"><ProposeTradePanel entry={entry} show={show} user={user} /></div>}
           <SecondEyes eyes={eyes} />
 

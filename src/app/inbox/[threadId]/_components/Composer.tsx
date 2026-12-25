@@ -8,6 +8,20 @@ import { sendReply, type SendState } from "../actions";
 /** What was typed and not sent, by reader and conversation: a look at the card and back does not lose it. Gone with the page, never stored. */
 const drafts = new Map<string, string>();
 
+/** Our question about a raw card, for somebody who can write nothing else here. */
+export function AskShape({ threadId, text }: { threadId: number; text: string }) {
+  const [state, action] = useActionState<SendState, FormData>(sendReply, {});
+  return (
+    <form data-sends="message" action={action} className="space-y-2 border-t border-line pt-3">
+      <input type="hidden" name="threadId" value={threadId} />
+      <input type="hidden" name="body" value={text} />
+      <p className="wrap-anywhere">You can ask this one question: <b>{text}</b></p>
+      {state.error && <Notice tone="error">{state.error}</Notice>}
+      <SubmitButton pendingLabel="Sending…">Ask it</SubmitButton>
+    </form>
+  );
+}
+
 export interface ComposerProps {
   me: number;
   threadId: number;

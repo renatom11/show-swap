@@ -16,6 +16,7 @@ import { PocketKeeper } from "@/components/pocket/PocketKeeper";
 import { Ring } from "@/components/ring/Ask";
 import { TableWatch } from "@/components/table/TableWatch";
 import { Button, EmptyState, Notice, Panel, SubmitButton, Textarea } from "@/components/ui";
+import { FirstFromForm } from "@/components/FirstFrom";
 import { requireUser } from "@/lib/auth";
 import { cameFor, nameAsk, NO_AGAIN_DAYS, kidsHuntsPast, beforeDoors, caseDemand, caseLots, casePlaces, shopMarksOf, countMyCards, getCase, inviteFor, isPocketable, listBlocked, listVendors, lotTags, myHelp, offersOpen, caseValues, getRegistration, nameTwins, getShowBySlug, getShowMap, fromOrganizer, lastCase, myAway, myBoxes, tableLine, readMissing, sawMissing, canCover, coveredCards, notMine, isSoldCopy, stillOwned, offByOrganizer, readAgainFor, salesKept } from "@/lib/data";
 import { boothIndex, isNoBooth, matchBooths } from "@/lib/floormap";
@@ -264,6 +265,12 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
           </ActionForm>
           {line && <div className="mt-4 border-t border-line pt-4"><TableLine {...line} only="switch" /></div>}
           {said && <OrganizerNotes id={reg.id} said={said} />}
+        </Panel>
+        <Panel title="Messages">
+          <details>
+            <summary className="font-bold">Who can write to me first?</summary>
+            <div className="mt-3"><FirstFromForm userId={user.id} /></div>
+          </details>
         </Panel>
         <Panel title="Leave this show">
           <details>

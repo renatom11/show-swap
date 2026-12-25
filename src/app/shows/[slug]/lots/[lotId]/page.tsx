@@ -13,7 +13,8 @@ import { cardGradeLine, cardSetLine, plural } from "@/components/format";
 import { MarketValue } from "@/components/MarketValue";
 import { Button, Notice, SubmitButton } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
-import { getLotPage, getShowBySlug, marketValues, meetingChoices, myBoxes, pullAt, type LotCard, type LotPage, type MarketValues } from "@/lib/data";
+import { NoNew } from "@/components/FirstFrom";
+import { whyNoWords, getLotPage, getShowBySlug, marketValues, meetingChoices, myBoxes, pullAt, type LotCard, type LotPage, type MarketValues } from "@/lib/data";
 import { seekAction } from "../actions";
 import { ShareValue } from "./ShareValue";
 import { SplitPanel } from "./SplitPanel";
@@ -49,6 +50,7 @@ export default async function LotDetailPage({ params }: Props) {
   // Until the vendor bundles it, a lot is cards in several places.
   const pull = user && i_am_vendor && standing ? pullAt(user.id, show.id, lot.cards.flatMap((c) => c.show_card_id ?? [])) : null;
   const inGroup = split !== null && !i_am_vendor && ["asking", "agreed", "held", "done"].includes(split.status);
+  const shut = user && !i_am_vendor && !past ? whyNoWords(user.id, lot.vendor_id, { showId: show.id }) : null;
   const messageHref = `/inbox/new?vendor=${lot.vendor_id}&show=${show.id}`;
 
   return (
@@ -84,7 +86,7 @@ export default async function LotDetailPage({ params }: Props) {
           </section>
         )}
         {!i_am_vendor && !past && (
-          <Button href={user ? messageHref : `/signin?next=${encodeURIComponent(messageHref)}`} prefetch={false} variant="secondary">Message {lot.vendor_name}</Button>
+          shut ? <NoNew why={shut} /> : <Button href={user ? messageHref : `/signin?next=${encodeURIComponent(messageHref)}`} prefetch={false} variant="secondary">Message {lot.vendor_name}</Button>
         )}
       </div>
       {user && <AutoRefresh everyMs={20_000} />}

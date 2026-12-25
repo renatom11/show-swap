@@ -12,7 +12,8 @@ import { Report } from "@/components/Report";
 import { ReportCard } from "@/components/eyes/ReportCard";
 import { Button, Notice, SubmitButton } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { eyesCount, getEyes, type EyesView } from "@/lib/data";
+import { NoNew } from "@/components/FirstFrom";
+import { whyNoWords, eyesCount, getEyes, type EyesView } from "@/lib/data";
 import { itemsText } from "@/lib/eyes/items";
 import { cancelEyesAction, giveBackAction } from "../actions";
 import { LookForm } from "./LookForm";
@@ -47,16 +48,17 @@ export default async function EyesPage({ params }: RouteProps<"id">) {
           ) : <p className="font-bold wrap-anywhere">{view.title}</p>}
         </div>
       </div>
-      {role === "asker" ? <Asker view={view} /> : <Looker view={view} times={role === "looker" ? eyesCount(user.id) : 0} />}
+      {role === "asker" ? <Asker view={view} me={user.id} /> : <Looker view={view} times={role === "looker" ? eyesCount(user.id) : 0} />}
       {role === "asker" && <AutoRefresh everyMs={20_000} />}
     </div>
   );
 }
 
-function Asker({ view: v }: { view: EyesView }) {
+function Asker({ view: v, me }: { view: EyesView; me: number }) {
   const open = v.status === "open";
   const shown = v.answers.filter((a) => !a.hidden);
-  const message = <Button href={messageHref(v)} prefetch={false} variant="secondary">Message {v.vendor_name}</Button>;
+  const shut = whyNoWords(me, v.vendor_id, { showId: v.show.id, showCardId: v.card?.show_card_id });
+  const message = shut ? <NoNew why={shut} /> : <Button href={messageHref(v)} prefetch={false} variant="secondary">Message {v.vendor_name}</Button>;
   const canHold = v.card && v.card.status === "available" && v.card.intent !== "pc" && v.card.location !== "off_site";
   const [headline, text] = waiting(v);
   return (

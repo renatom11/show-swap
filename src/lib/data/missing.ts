@@ -16,6 +16,7 @@ import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { isHandedOver } from "./handed";
 import { lentMissing } from "./lent-settle";
 import { getOrCreateThread, sendMessage } from "./messages";
+import { isNewTo } from "./strangers";
 import { LET_GO, endMissing, holds, knowsOf, missingById, missingShown, othersWith, slabName, type MissingRow, type MissingStatus } from "./missing-settle";
 import { notify, rowKey } from "./notifications";
 import { report } from "./reports";
@@ -308,7 +309,7 @@ export function readMissing(userId: number, id: number): MissingView | null {
     : undefined;
   const show = r.show_id === null ? undefined : (getDb().prepare("SELECT name, slug FROM shows WHERE id = ? AND removed_at = ''").get(r.show_id) as { name: string; slug: string } | undefined);
   // The reason would have the owner's name in it.
-  return { ...notice(r), status: r.status, holding: card ? { card_id: card.card_id, name: card.name } : null, no_contact: whyApart(userId, r.owner_id) ? "The owner can’t be written to here at the moment." : null, show: show ?? null };
+  return { ...notice(r), status: r.status, holding: card ? { card_id: card.card_id, name: card.name } : null, no_contact: whyApart(userId, r.owner_id) || isNewTo(userId, r.owner_id) ? "The owner can’t be written to here at the moment." : null, show: show ?? null };
 }
 
 /** The holder's own choice: a conversation like any other, in which both see each other's names. Returns the thread. */
@@ -316,7 +317,7 @@ export function writeToMissingOwner(userId: number, id: number, words: string): 
   assertActive(userId);
   const r = missingById(id);
   if (!r || !readMissing(userId, id)) throw new NotFoundError("That notice is over");
-  if (whyApart(userId, r.owner_id)) throw new ValidationError("The owner can’t be written to here at the moment");
+  if (whyApart(userId, r.owner_id) || isNewTo(userId, r.owner_id)) throw new ValidationError("The owner can’t be written to here at the moment");
   const body = String(words ?? "").trim();
   if (!body) throw new ValidationError("Write a line to them first");
   return tx(() => {

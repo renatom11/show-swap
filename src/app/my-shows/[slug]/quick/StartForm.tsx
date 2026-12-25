@@ -5,13 +5,13 @@ import { useRouter } from "next/navigation";
 import { useRef, useState, type SyntheticEvent } from "react";
 import { Button, Input, Notice } from "@/components/ui";
 import { OffMap, offMap } from "../../_components/BoothField";
-import { isThatYou } from "@/lib/paper-list";
+import { isThatYou, sameName } from "@/lib/paper-list";
 import { startAction, type Start, type Started } from "./actions";
 
 const LINK = "inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4";
 
 /** Booth number, and for somebody without an account the three things an account needs. Nothing typed here is lost when the signal goes. */
-export function StartForm({ slug, signedIn, minPassword, labels, given = { booth: "", name: "" }, booth = "", invite = "" }: { slug: string; signedIn: boolean; minPassword: number; /** On the show's map. */ labels?: string[]; /** What the invitation says: asked with one question, and to be changed. */ given?: { booth: string; name: string }; /** What the field for the number starts with. */ booth?: string; /** The code of that invitation. */ invite?: string }) {
+export function StartForm({ slug, signedIn, minPassword, labels, given = { booth: "", name: "" }, booth = "", invite = "", me }: { /** The name of the account they are signed in with. */ me?: string; slug: string; signedIn: boolean; minPassword: number; /** On the show's map. */ labels?: string[]; /** What the invitation says: asked with one question, and to be changed. */ given?: { booth: string; name: string }; /** What the field for the number starts with. */ booth?: string; /** The code of that invitation. */ invite?: string }) {
   const router = useRouter();
   const [v, setV] = useState<Start>({ ...given, booth: given.booth || booth, invite, email: "", password: "" });
   const [told, setTold] = useState<Started>({}), [pending, setPending] = useState(false);
@@ -25,7 +25,7 @@ export function StartForm({ slug, signedIn, minPassword, labels, given = { booth
     setTold({});
     try {
       const r = await startAction(slug, renames ? { ...input, rename: true } : input);
-      if (r.ok) return router.refresh();
+      if (r.ok) { scrollTo(0, 0); return router.refresh(); }
       setTold(r);
       if (r.field === "name") setRenames(true);
     } catch {
@@ -36,6 +36,7 @@ export function StartForm({ slug, signedIn, minPassword, labels, given = { booth
   };
   // What the invitation did not say, what they want to change, and what was refused.
   const showBooth = other || !given.booth || told.field === "booth" || v.booth !== given.booth, showName = signedIn ? renames : other || !given.name || renames || told.field === "name";
+  const as = signedIn && !renames ? me ?? "" : v.name;
   return (
     <form onSubmit={(e: SyntheticEvent) => { e.preventDefault(); void go(v); }} className="space-y-4">
       {told.error && !told.field && <Notice tone="error">{told.error}</Notice>}
@@ -69,6 +70,7 @@ export function StartForm({ slug, signedIn, minPassword, labels, given = { booth
           <Input label="Password" {...field("password")} type="password" autoComplete="new-password" required minLength={minPassword} hint={`At least ${minPassword} characters. ShowSwap sends no email, so nobody can mail you a new password. You can write down a spare key afterwards.`} />
         </>
       )}
+      {invite && given.name && as.trim() && !sameName(given.name, as) && <p className="font-semibold wrap-anywhere" data-other-name>This invitation is for {given.name}. The organizer sees that you used it.</p>}
       <Button type="submit" block size="lg" disabled={pending} aria-busy={pending}>{pending ? "One moment…" : "Next: your cards"}</Button>
     </form>
   );

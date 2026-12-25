@@ -9,6 +9,7 @@ import { requireUser } from "@/lib/auth";
 import {
   draftCounter, draftTradeAtTable, draftTradeForCard, draftTradeForThread, getCaseEntry, getMyOpenTradeFor, getRegistration, ownValues, MAX_TRADE_CARDS, MAX_TRADE_NOTE,
   NotFoundError, openToTrade, type TradeDraft, type TradeOption,
+  isNewTo,
 } from "@/lib/data";
 import { showPhase } from "@/lib/format";
 import type { PickerCard } from "../_components/CardPicker";
@@ -91,7 +92,7 @@ export default async function NewTradePage({ searchParams }: PageProps<"/trades/
         otherName={d.other_name}
         iAmVendor={d.i_am_vendor}
         maxCards={MAX_TRADE_CARDS}
-        maxNote={MAX_TRADE_NOTE}
+        maxNote={isNewTo(user.id, d.other_id) ? 0 : MAX_TRADE_NOTE}
         giveHint={
           d.collection_size !== null && d.collection_size > d.give.length
             ? `Showing ${d.give.length.toLocaleString("en-US")} of your ${d.collection_size.toLocaleString("en-US")} cards. Cards you marked for trade come first.`
