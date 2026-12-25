@@ -26,6 +26,6 @@ export async function helpAction(what: "code" | "join" | "stop" | "answer", show
   revalidatePath(base, "layout");
   revalidatePath(`/my-shows/${show!.slug}`);
   if (what === "code") redirect(`${base}/help?mine=1`);
-  if (what === "join") redirect(`${base}/help`);
+  if (what === "join") redirect(`${base}/help?table=1`);
   return {};
 }

@@ -21,6 +21,8 @@ const CHIP = "min-h-11 min-w-11 shrink-0 rounded-full border-2 border-line-stron
 
 export interface QuickTableProps {
   who: number; slug: string; booth: string; vendorId: number;
+  /** That number is not on the map of the show. Nobody is stopped by it. */
+  offMap?: boolean;
   /** The case says that there is more at the table. */
   partial: boolean;
   known: Known;
@@ -31,7 +33,7 @@ export interface QuickTableProps {
   /** What at least three people here looked for and no table has. */
   wishes: { label: string; people: number }[];
 }
-export function QuickTable({ who, slug, booth, vendorId, partial, known, buying, boxes, wishes }: QuickTableProps) {
+export function QuickTable({ who, slug, booth, offMap, vendorId, partial, known, buying, boxes, wishes }: QuickTableProps) {
   const { state, add, change } = useQuickBox(who, slug, known);
   const [text, setText] = useState(""), [cert, setCert] = useState<{ cert: string; grader: string } | null>(null), [scanning, setScanning] = useState(false);
   const [error, setError] = useState(""), [out, setOut] = useState<KeptLine | null>(null), [more, setMore] = useState(false);
@@ -73,6 +75,11 @@ export function QuickTable({ who, slug, booth, vendorId, partial, known, buying,
           <p className={cx("min-h-6 text-sm", state.trouble ? "font-bold text-danger-text" : "text-muted")} role="status" data-status>{status}</p>
         </div>
       </header>
+      {offMap && (
+        <p className="mb-4 rounded-lg bg-reserved-bg px-3 py-2 leading-snug font-semibold text-reserved-fg wrap-anywhere" data-off-map>
+          Booth “{booth}” is not on the map of this show. Check the number with the organizer. You can add your cards meanwhile. <Link href={`/my-shows/${slug}#booth`} className="underline underline-offset-4">Change the number</Link>
+        </p>
+      )}
 
       <form onSubmit={put} className="mb-3">
         {cert && <p className="mb-2 rounded-lg bg-sale-bg px-3 py-2 font-bold text-sale-fg wrap-anywhere" data-cert>{cert.grader || "Slab"} {cert.cert}. Which card is it?</p>}

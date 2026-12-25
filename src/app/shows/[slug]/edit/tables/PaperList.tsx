@@ -5,7 +5,7 @@ import { Panel, SubmitButton, Textarea } from "@/components/ui";
 import { PAPER_KEPT_DAYS, paperOf, type Paper } from "@/lib/data";
 import { sameName, type Compared } from "@/lib/paper-list";
 import type { Show } from "@/lib/types";
-import { dropPaperAction, paperAction } from "./actions";
+import { dropPaperAction, lastPaperAction, paperAction } from "./actions";
 
 const LINK = "inline-flex min-h-11 items-center font-bold underline underline-offset-4";
 const FOLD = "flex min-h-11 w-fit cursor-pointer items-center font-bold underline underline-offset-4";
@@ -14,7 +14,19 @@ const FOLD = "flex min-h-11 w-fit cursor-pointer items-center font-bold underlin
 export function PaperList({ show, live, past = false }: { show: Show; live: boolean; past?: boolean }) {
   const p = paperOf(show.organizer_id, show.id), base = `/shows/${show.slug}`;
   if (!p.total) {
-    return past ? null : (
+    return past ? null : p.offer ? (
+      <Panel title="Your own list" className="mb-6">
+        <p className="wrap-anywhere">Start with your list of last time? It has {plural(p.offer, "line")}, from {p.from}. Only you see it.</p>
+        <div className="mt-3 flex flex-wrap gap-3">
+          <ActionForm action={lastPaperAction.bind(null, show.id, true)}><SubmitButton pendingLabel="Saving…">Use last time’s list</SubmitButton></ActionForm>
+          <ActionForm action={lastPaperAction.bind(null, show.id, false)}><SubmitButton variant="secondary" pendingLabel="One moment…">No thanks</SubmitButton></ActionForm>
+        </div>
+        <details>
+          <summary className={FOLD}>Look at it and change it first</summary>
+          <Write show={show} p={p} />
+        </details>
+      </Panel>
+    ) : (
       <details className="mb-4">
         <summary className={FOLD}>Compare with your own list</summary>
         <Panel><Write show={show} p={p} /></Panel>
@@ -27,6 +39,12 @@ export function PaperList({ show, live, past = false }: { show: Show; live: bool
       <Group title="Not joined" lines={p.missing} base={base} open={!live && !past}>
         {!past && <p><Link href={`${base}#invite`} className={LINK}>The message with the link to send them</Link></p>}
       </Group>
+      {p.nameless.length > 0 && (
+        <details className="border-t border-line">
+          <summary className={FOLD}>{plural(p.nameless.length, "table")} without a name</summary>
+          <p className="pb-3 wrap-anywhere">On your list with only a number: {p.nameless.join(", ")}.</p>
+        </details>
+      )}
       <Group title="Joined, without cards" lines={p.bare} base={base} fix={!past} />
       <Group title="Joined, with cards" lines={p.ready} base={base} fix={!past} />
       {p.extra.length > 0 && (

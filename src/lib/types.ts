@@ -39,6 +39,8 @@ export interface Show {
   /** What the door costs, as the organizer wrote it: "$5", and for children "free under 12". */
   entry?: string;
   entry_child?: string;
+  /** Where the help desk is, in the organizer's words. "" when they did not say. */
+  help_desk?: string;
   /** The organizer's show this one was made from (src/lib/data/again.ts). */
   from_show?: number | null;
 }

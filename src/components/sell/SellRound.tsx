@@ -10,7 +10,7 @@ import { BoothTag } from "@/components/BoothTag";
 import { cardGradeLine, cardSetName, plural } from "@/components/format";
 import { Badge, Button, Notice, Select, SubmitButton, type BadgeTone } from "@/components/ui";
 import type { Why } from "@/lib/sell/match";
-import { ON_TOP, type SellCard, type SellPlan, type SellTable } from "@/lib/sell/plan";
+import { ON_TOP, stopSays, type SellCard, type SellPlan, type SellTable } from "@/lib/sell/plan";
 import { ShowCards } from "./ShowCards";
 import { useSell } from "./useSell";
 
@@ -63,6 +63,7 @@ export function SellRound({ who, slug, plan: server, acts, map, kinds = [], chil
     close();
   };
   const all = n + lines, asks = plan.asks ?? [];
+  const sure = plan.tables.filter((t) => t.why !== "deals");
   const stops = plan.tables.flatMap((t, i) => (t.onMap ? [{ number: i + 1, booth: t.booth, path: t.path }] : []));
   return (
     <div className="space-y-6" data-sell>
@@ -71,6 +72,9 @@ export function SellRound({ who, slug, plan: server, acts, map, kinds = [], chil
           {plan.tables.length === 0 ? (asks.length ? "One question first, then your tables." : plan.done.length ? "You have been to every table that might want these." : "No table here stands out for these.")
             : `${plural(plan.tables.length, "table")} to go to${plan.done.length ? " still" : ""} with ${[n ? plural(n, "card") : "", lines ? `${plural(lines, "line")} you wrote` : ""].filter(Boolean).join(" and ")}.`}
         </p>
+      )}
+      {sure.length > 0 && sure.length < plan.tables.length && plan.tables[0].why === "deals" && (
+        <p className="-mt-4 leading-snug wrap-anywhere" data-sure>{sure.map((t) => `${t.vendor} (stop ${plan.tables.indexOf(t) + 1})`).join(" and ")} said they want yours. The stops are in walking order.</p>
       )}
       {asks.length > 0 && <What asks={asks} cards={plan.cards} kinds={kinds} say={acts?.say} />}
       {trouble && <Notice tone="error" className="flex flex-wrap items-center justify-between gap-x-4"><span className="min-w-0 wrap-anywhere">{trouble}</span><button type="button" className="min-h-11 underline underline-offset-4" onClick={calm}>Got it</button></Notice>}
@@ -156,7 +160,7 @@ const some = (cards: (SellCard | undefined)[]) => { const c = cards.filter((x) =
 
 function Table({ t, number, first, live, plan, acts, onShow, onBeen }: { t: SellTable; number: number; first: boolean; live: boolean; plan: SellPlan; acts: SellActs | null; onShow: () => void; onBeen: () => void }) {
   const cards = t.cards.flatMap((k) => plan.cards[k] ?? []), also = t.also.flatMap((k) => plan.cards[k] ?? []);
-  const top = (cards.length ? cards : also).slice(0, ON_TOP), rest = (cards.length ? cards : also).slice(ON_TOP), why = WHY[t.why];
+  const top = (cards.length ? cards : also).slice(0, ON_TOP), rest = (cards.length ? cards : also).slice(ON_TOP), why = WHY[t.why], says = stopSays(t, !first);
   const asked = [...t.cards, ...t.also].slice(0, ON_TOP);
   return (
     <section aria-label={`${number}: ${t.vendor}`} className={first ? "rounded-xl border-2 border-line-strong bg-surface shadow-case" : "rounded-xl border border-line bg-surface"} data-sell-table={t.id}>
@@ -168,8 +172,9 @@ function Table({ t, number, first, live, plan, acts, onShow, onBeen }: { t: Sell
             <p className="mt-1 flex flex-wrap items-center gap-2"><BoothTag booth={t.booth} /><Badge tone={why.tone} className="whitespace-normal!">{why.label}</Badge><AwayTag away={t.away} /></p>
           </div>
         </div>
+        <p className="mt-3 leading-snug wrap-anywhere" data-stop-says><b>{says.want}</b>{says.trade && ` ${says.trade}`}{says.back && ` ${says.back}`}</p>
         {t.quote && <p className="mt-3 text-lg leading-snug wrap-anywhere">“{t.quote}”</p>}
-        {t.reason && <p className={t.quote ? "mt-1 text-sm text-muted wrap-anywhere" : "mt-3 leading-snug wrap-anywhere"}>{t.reason}.{t.why === "deals" && " They have not said if they are buying."}</p>}
+        {t.reason && <p className={t.quote ? "mt-1 text-sm text-muted wrap-anywhere" : "mt-3 leading-snug wrap-anywhere"}>{t.reason}.</p>}
         {t.timing && <p className="mt-1.5 font-bold">{t.timing}</p>}
         {live && t.steps.length > 0 && (first
           ? <ol className="mt-3 space-y-1 rounded-lg bg-sunken px-3 py-2.5 font-semibold">{t.steps.map((s) => <li key={s}>{s}</li>)}</ol>

@@ -7,10 +7,20 @@ const all = (o: Partial<WaysInput> = {}) => waysIn({ base: "/shows/x", slug: "x"
 const titles = (o?: Partial<WaysInput>) => all(o).map((w) => w.title);
 
 describe("everything at a show", () => {
+  // The way to help comes on top of the six: it is there for everybody, always.
   it("has no group longer than a phone's screen, and no page twice", () => {
     const ways = all();
-    for (const g of new Set(ways.map((w) => w.group))) expect(ways.filter((w) => w.group === g).length, g).toBeLessThanOrEqual(6);
+    for (const g of new Set(ways.map((w) => w.group))) expect(ways.filter((w) => w.group === g && w.href !== "/shows/x/help").length, g).toBeLessThanOrEqual(6);
     expect(new Set(ways.map((w) => w.href)).size).toBe(ways.length);
+  });
+  it("leads to help in every phase, also with nothing on the tables, and in sight", () => {
+    for (const o of [{}, { closed: "today" as const }, { closed: "over" as const }, { phase: "upcoming" as const }, { phase: "past" as const }, { guest: true }]) {
+      const help = all(o).filter((w) => w.href === "/shows/x/help");
+      expect(help.map((w) => [w.title, Boolean(w.rest)])).toEqual([["Lost something, or a problem?", false]]);
+    }
+  });
+  it("has the tables page in the organizer's part before, during and after the show", () => {
+    for (const p of ["upcoming", "live", "past"] as const) expect(organizerWays("/shows/x", p).filter((w) => w.href === "/shows/x/edit/tables" && !w.rest).map((w) => w.title), p).toEqual(["Your tables"]);
   });
   it("sends nobody to the tables on the evening of the last day", () => {
     const evening = titles({ closed: "over", called: 0, left: 0 });
@@ -69,7 +79,7 @@ describe("everything at a show", () => {
     const inSight = (ways: ReturnType<typeof waysIn>) => see(ways).flatMap((g) => g.main.map((w) => w.title));
     const nobody = { ...has, booths: 0, holes: 0, stamps: 0, day: "" as WaysInput["has"]["day"] };
     const first = all({ has: nobody, hasTaste: false, asked: true, copies: null, selling: null, hunt: null, guest: true, guess: 2, beside: true });
-    expect(inSight(first)).toEqual(["My walk", "Last call", "Sell my cards", "Across the table", "New on the tables", "Floor map", "Kids’ hunt", "Set up my case"]);
+    expect(inSight(first)).toEqual(["My walk", "Last call", "Sell my cards", "Across the table", "New on the tables", "Floor map", "Kids’ hunt", "Lost something, or a problem?", "Set up my case"]);
     // Folded, not gone.
     expect(see(first).flatMap((g) => g.rest.map((w) => w.title))).toEqual(["Share a lot", "Next to one in a slab", "What do I say?", "Three-way trades", "Trade up", "Two binders", "Trade night", "Hunt together", "Guess the grade", "Cards just to see"]);
     const busy = all({ has: { ...has, loops: 1, splits: 1 }, guess: 2, beside: true, night: { note: "", mine: true } });

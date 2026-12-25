@@ -172,7 +172,7 @@ export default async function MyCardsPage({ searchParams }: RouteProps) {
             </nav>
           )}
           <div className="mt-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-            <p className="min-w-0 flex-1 basis-64 text-sm text-muted">The dollar figure by each card is its market value, with the source it comes from. Visitors see the same figure. You set your price in person.</p>
+            <p className="min-w-0 flex-1 basis-64 text-sm text-muted">The dollar figure by each card is its market value, with the source it comes from. Visitors see it only for a card in your case at a show. You set your price in person.</p>
             <RefreshValuesButton />
           </div>
         </>

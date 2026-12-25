@@ -99,7 +99,7 @@ denied("a show, the desk, a trade night: only who runs it", {
   "app/desk/photo/[photoId]/route.ts": "GET",
   "app/shows/[slug]/edit/map/actions.ts": "saveMapAction",
   "app/shows/[slug]/edit/missing/actions.ts": "inviteAction",
-  "app/shows/[slug]/edit/tables/actions.ts": "fixBoothAction notHereAction noteAction paperAction dropPaperAction",
+  "app/shows/[slug]/edit/tables/actions.ts": "fixBoothAction notHereAction noteAction paperAction lastPaperAction dropPaperAction",
   "app/shows/actions.ts": "createShowAction repeatShowAction updateShowAction",
 });
 denied("what any visitor does for themselves", {

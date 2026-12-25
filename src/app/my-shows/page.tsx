@@ -55,7 +55,7 @@ export default async function MyShowsPage({ searchParams }: RouteProps) {
       <PageHeader title="My table" subtitle={current.length ? undefined : "Bring your collection in once, and people at the show find your cards and your booth."} />
       {left && <Notice tone="success" className="mb-4">You left the show. Your cards are still in your collection.</Notice>}
       {helping && (
-        <p className="mb-6"><Button href={`/shows/${helping.slug}/help`} size="lg" className="w-full md:w-auto">You help at {helping.vendor}’s table: open it</Button></p>
+        <p className="mb-6"><Button href={`/shows/${helping.slug}/help?table=1`} size="lg" className="w-full md:w-auto">You help at {helping.vendor}’s table: open it</Button></p>
       )}
       {waiting > 0 && (
         <p className="mb-6"><Button href="/reservations?tab=requests" size="lg" className="w-full md:w-auto">{waiting === 1 ? "Answer 1 hold request" : `Answer ${waiting} hold requests`}</Button></p>

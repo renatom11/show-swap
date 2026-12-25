@@ -1,11 +1,11 @@
 // "What do I say?": the sentences for one card at one table, in the order they are needed. Pure, and drawn on the phone alone.
 //
 // RULES, read by say.test.ts:
-// - No number but the made-up amount of somebody with a present to buy, no share of one, and nothing about what a card should cost: ShowSwap tells nobody what to pay or how to get a vendor down.
+// - No number but the two made-up amounts, of somebody with a present to buy and of somebody who saw another figure elsewhere, no share of one, and nothing about what a card should cost: ShowSwap tells nobody what to pay or how to get a vendor down.
 // - Nothing about the vendor: not a name, not a guess at what they will say.
 // - Nothing the card's page contradicts. A card for trade only is not asked a price for, one of a collection is not asked for at all, one on
 //   hold is left to whoever has it, and one that goes with others is not asked for alone.
-// - One polite question about the price, never two, and none after a yes.
+// - One polite question about room on the price, never two, and none after a yes. What to say when one saw another figure elsewhere is a question too, not a claim.
 import { a, LEAVE, the } from "./common";
 import { NOT_TODAY } from "@/lib/away";
 import { lineHasPrice } from "@/lib/tables/line";
@@ -60,6 +60,7 @@ const HELLO = "Say hello";
 const SHOW_IT = "Show them the card on this page.";
 const leave = (note = "You never have to buy, and you don’t have to say why."): Line => ({ when: "To leave", say: `${LEAVE} Have a good show!`, note });
 const room = (lot: boolean, it = "it"): Line => ({ when: "If it’s more than you’d like", say: `Thanks. That’s more than I planned to spend. Is there any room on ${lot ? "the lot" : it}?`, note: "Asking once is fine. If they say it’s firm, that’s the price." });
+const elsewhere = (many: boolean): Line => ({ when: "If you saw another number", say: many ? "I saw they go for about $5 elsewhere. Are yours different?" : "I saw it goes for about $5 elsewhere. Is yours different?", note: "Say the number you saw. A better corner or a rarer version can be the reason." });
 const take = (it: string): Line => ({ when: "If you’re happy with it", say: `I’ll take ${it}, thanks! Do you want cash, or is an app okay?`, note: "Once you’ve both said yes, that’s the price." });
 
 const real = (many = false): Line => ({ when: "If you’re not sure about it", say: many ? "Are these real? How can I tell?" : "Is this a real one? How can I tell?", note: "People ask that all day, and most are glad to show you." });
@@ -119,11 +120,13 @@ export function coach(c: SayCard | null, live = true): Coach | null {
 
   return done([
     hello, real(lot || many),
-    { when: "Ask the price", say: lot ? "What are you asking for the whole lot?" : `What are you asking for ${them}?`, note: `${lot ? "These cards go together. " : ""}The price is theirs to name, so leave your phone out of it.` },
+    { when: "Ask the price", say: lot ? "What are you asking for the whole lot?" : `What are you asking for ${them}?`, note: `${lot ? "These cards go together. " : ""}The price is theirs to name.` },
     take(them),
+    ...(lot ? [] : [elsewhere(many)]),
     room(lot, them),
     present(`Is there something like ${them} for that?`),
-    ...(lot ? [] : [{ when: "If you’d like two", say: `If I took ${c.other && spoken(c.other) && spoken(c.other) !== plain ? `${the(spoken(c.other))}, too` : `another one with ${them}`}, what would they be together?` }]),
+    // Ten lines are the most: with nobody at the table yet, two of something can wait.
+    ...(lot || (watch.length && c.intent === "sale_or_trade") ? [] : [{ when: "If you’d like two", say: `If I took ${c.other && spoken(c.other) && spoken(c.other) !== plain ? `${the(spoken(c.other))}, too` : `another one with ${them}`}, what would they be together?` }]),
     ...(c.intent === "sale_or_trade" ? [{ when: "If you’d rather trade", say: `I saw you’d trade for ${them}, too. Want to see what I have?` }] : []),
     leave(),
   ], ["room", "firm", "best", "comps", ...kind]);
@@ -136,9 +139,10 @@ function general(live: boolean): Coach {
     lines: [
       { when: HELLO, say: "Hi! Is it okay if I look through these?", note: "Ask before you touch, at every table." },
       { when: "If you’re only looking", say: "I’m just looking around, thanks. You have great cards!" },
-      { when: "If you like one", say: "Could I see that one, please? What are you asking for it?", note: "The price is theirs to name, so leave your phone out of it. At a table that only trades, ask what they’re looking for." },
+      { when: "If you like one", say: "Could I see that one, please? What are you asking for it?", note: "The price is theirs to name. At a table that only trades, ask what they’re looking for." },
       real(),
       take("it"),
+      elsewhere(false),
       room(false),
       present("What would you pick?"),
       { when: "If you brought cards", say: "I have a few cards with me. Do you buy or trade?" },

@@ -2,7 +2,7 @@
 // The database side is in src/lib/data/maps.ts.
 import { ValidationError } from "@/lib/data/errors";
 
-export type LandmarkKind = "entrance" | "food" | "grading" | "restrooms" | "stage";
+export type LandmarkKind = "entrance" | "food" | "grading" | "restrooms" | "stage" | "help";
 /** One table or booth: always one cell. `label` is unique on the map (see boothKey). */
 export interface Booth { label: string; x: number; y: number }
 export interface Landmark { kind: LandmarkKind; x: number; y: number; w: number; h: number }
@@ -18,6 +18,7 @@ export const LANDMARKS: readonly { kind: LandmarkKind; label: string; w: number;
   { kind: "grading", label: "Grading", w: 3, h: 2 },
   { kind: "restrooms", label: "Restrooms", w: 4, h: 1 },
   { kind: "stage", label: "Stage", w: 5, h: 2 },
+  { kind: "help", label: "Help desk", w: 4, h: 1 },
 ];
 export const LANDMARK_LABEL = Object.fromEntries(LANDMARKS.map((l) => [l.kind, l.label])) as Record<LandmarkKind, string>;
 

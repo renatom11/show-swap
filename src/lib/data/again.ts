@@ -26,7 +26,7 @@ export function repeatShow(userId: number, showId: number, starts_on: string, na
     if (getDb().prepare("SELECT 1 FROM shows WHERE organizer_id = ? AND name = ? AND starts_on = ? AND removed_at = ''").get(userId, called, first)) throw new ValidationError(`You have listed ${called} for that day already`);
     const next = createShow(userId, {
       name: called, starts_on: first, ends_on: movedEnd(show, first), venue: show.venue, city: show.city, region: show.region, description: show.description, timezone: show.timezone,
-      table_count: show.table_count, address: show.address, entry: show.entry, entry_child: show.entry_child,
+      table_count: show.table_count, address: show.address, entry: show.entry, entry_child: show.entry_child, help_desk: show.help_desk,
     });
     setShowHours(userId, next.id, getShowHours(show));
     getDb().prepare("INSERT INTO show_maps (show_id, layout, updated_at) SELECT ?, layout, ? FROM show_maps WHERE show_id = ?").run(next.id, nowIso(), show.id);

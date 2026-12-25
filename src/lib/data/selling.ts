@@ -200,19 +200,20 @@ export function sellNote(userId: number, showId: number): number | null {
 
 // ---------------------------------------------------------------- the round
 
-interface Group { category: string; set_name: string; year: number | null; slab: number; jp: number; n: number }
-type Profile = Pick<Dealer, "total" | "slabs" | "kinds" | "eras" | "sets">;
+interface Group { category: string; set_name: string; year: number | null; slab: number; jp: number; n: number; trades: number }
+type Profile = Pick<Dealer, "total" | "slabs" | "trades" | "kinds" | "eras" | "sets">;
 type Cases = Map<number, Profile>;
 /** One case, as it is stored: read again when a card comes in or goes out or is written over, and not for a hold or a sale. */
 const profileOf = (showVendorId: number) => keptWork(`profile ${showVendorId}`, [`print ${showVendorId}`], () => {
   const rows = getDb().prepare(
-    `SELECT c.category AS category, c.set_name AS set_name, c.year AS year, c.grader <> '' AS slab, instr(lower(c.variant || ' ' || c.set_name || ' ' || c.name), 'japan') > 0 AS jp, COUNT(*) AS n
+    `SELECT c.category AS category, c.set_name AS set_name, c.year AS year, c.grader <> '' AS slab, instr(lower(c.variant || ' ' || c.set_name || ' ' || c.name), 'japan') > 0 AS jp, COUNT(*) AS n, SUM(c.intent IN ('for_trade', 'sale_or_trade')) AS trades
      FROM show_cards sc JOIN cards c ON c.id = sc.card_id WHERE sc.show_vendor_id = ? AND c.intent <> 'pc' GROUP BY 1, 2, 3, 4, 5`,
   ).all(showVendorId) as Group[];
-  const d = { total: 0, slabs: 0, kinds: new Map<string, number>(), eras: new Map<string, number>(), sets: new Map<string, number>() };
+  const d = { total: 0, slabs: 0, trades: 0, kinds: new Map<string, number>(), eras: new Map<string, number>(), sets: new Map<string, number>() };
   const more = (m: Map<string, number>, k: string, n: number) => m.set(k, (m.get(k) ?? 0) + n);
   for (const r of rows) {
     d.total += r.n;
+    d.trades += r.trades;
     if (r.slab) d.slabs += r.n;
     const k = kindsOf({ name: "", ...r }, r.jp === 1);
     for (const kind of k.kinds) { more(d.kinds, kind, r.n); if (k.era) more(d.eras, `${kind}/${k.era}`, r.n); }
@@ -317,7 +318,7 @@ export function sellPlan(userId: number, showId: number, at: Clock = new Date())
     return {
       id, vendor: d.name, booth: d.booth, why: s.why, cards: s.cards, also: s.also, ask: asks.get(id) ?? "", quote: s.why === "deals" ? "" : d.says?.line ?? "", timing: times.get(id)!.text,
       reason: [listed.length ? `${names(listed)} ${listed.length === 1 ? "is" : "are"} on their want list` : "", s.why === "says" || (s.why === "wants" && d.says) ? buyingWords(d.says!) : s.why === "deals" ? dealsLine(d, own) : ""].filter(Boolean).join(". "),
-      away: gone ? { about: gone.about, until: gone.until } : null, steps: leg?.steps ?? [], path: leg?.path ?? [], onMap: Boolean(leg),
+      away: gone ? { about: gone.about, until: gone.until } : null, steps: leg?.steps ?? [], path: leg?.path ?? [], onMap: Boolean(leg), trades: (d.trades ?? 0) > 0,
     };
   });
   const kinds = (t: Thing) => t.kinds.map(kindLabel)[0], asked = new Set(unsure.map((a) => a.key));

@@ -164,7 +164,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
   const doors = doorsNow(show);
   // What somebody who drives there has to know, and in one line what the organizer has not said.
   const hours = hoursLine(show.starts_on, getShowHours(show)), entry = entryLine(show.entry, show.entry_child);
-  const unsaid = [!hours && "door times", !entry && "entry", !show.address && "street address"].filter((s) => s !== false);
+  const unsaid = [!hours && "door times", !entry && "entry price", !show.address && "street address"].filter((s) => s !== false);
   const called = calledCards(show);
   const calledHere = new Set(called.map((c) => c.show_card_id));
   if (called.length) sweepLastCallLater(show.id);
@@ -330,9 +330,9 @@ export default async function ShowPage({ params, searchParams }: Props) {
             </p>
           )}
           {phase !== "past" && !searching && unsaid.length > 0 && (
-            <p className="mt-1 text-sm text-on-felt-muted" data-unsaid>
+            <p className="mt-1 text-sm text-on-felt" data-unsaid>
               {isOrganizer ? <>Visitors can’t read the {joinNames(unsaid)} here yet. <Link href={`${base}/edit`} className="font-bold underline underline-offset-4">Add {unsaid.length > 1 ? "them" : "it"}</Link></>
-                : <>No {joinNames(unsaid)} given yet. <Link href={`/inbox/new?organizer=${show.id}`} prefetch={false} className="font-bold underline underline-offset-4">Ask the organizer</Link></>}
+                : <>Not given yet: {joinNames(unsaid)}. <Link href={`/inbox/new?organizer=${show.id}`} prefetch={false} className="font-bold underline underline-offset-4">Ask the organizer</Link></>}
             </p>
           )}
           <p className={cx("type-number mt-1 text-lg text-on-felt-muted", searching && "max-md:hidden")} data-standing>

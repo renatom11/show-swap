@@ -27,8 +27,10 @@ export interface ShowInput {
   /** What the door costs, for grown-ups and for children: "$5", "free under 12". A bare number is dollars. */
   entry?: string;
   entry_child?: string;
+  /** Where lost things and problems go: "Beside the entrance". */
+  help_desk?: string;
 }
-export const MAX_ADDRESS = 120, MAX_ENTRY = 40;
+export const MAX_ADDRESS = 120, MAX_ENTRY = 40, MAX_HELP_DESK = 100;
 const oneLine = (said: string | undefined, max: number, what: string): string => {
   const s = (said ?? "").replace(/\s+/g, " ").trim();
   if (s.length > max) throw new ValidationError(`Keep the ${what} under ${max} characters`);
@@ -39,6 +41,7 @@ export function entryText(said: string | undefined): string {
   const s = oneLine(said, MAX_ENTRY, "entry");
   return /^\$?0+(\.0+)?$/.test(s) ? "free" : /^\d+(\.\d\d)?$/.test(s) ? `$${s}` : s;
 }
+const helpText = (said: string | undefined) => oneLine(said, MAX_HELP_DESK, "help desk line");
 const addressText = (said: string | undefined) => oneLine(said, MAX_ADDRESS, "address");
 export const MAX_TABLES_IN_HALL = 5000;
 function tableCount(n: number): number {
@@ -104,13 +107,13 @@ export function createShow(userId: number, input: ShowInput): Show {
   const timezone = validTimezone(input.timezone, DEFAULT_TIMEZONE);
   const info = getDb()
     .prepare(
-      `INSERT INTO shows (slug, name, venue, city, region, starts_on, ends_on, description, timezone, organizer_id, table_count, address, entry, entry_child)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO shows (slug, name, venue, city, region, starts_on, ends_on, description, timezone, organizer_id, table_count, address, entry, entry_child, help_desk)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(
       uniqueSlug(name), name, (input.venue ?? "").trim(), (input.city ?? "").trim(), (input.region ?? "").trim(),
       starts_on, ends_on, (input.description ?? "").trim(), timezone, userId, tableCount(input.table_count ?? 0),
-      addressText(input.address), entryText(input.entry), entryText(input.entry_child),
+      addressText(input.address), entryText(input.entry), entryText(input.entry_child), helpText(input.help_desk),
     );
   return getShow(Number(info.lastInsertRowid))!;
 }
@@ -154,14 +157,15 @@ export function updateShow(userId: number, showId: number, patch: Partial<ShowIn
     address: patch.address !== undefined ? addressText(patch.address) : show.address ?? "",
     entry: patch.entry !== undefined ? entryText(patch.entry) : show.entry ?? "",
     entry_child: patch.entry_child !== undefined ? entryText(patch.entry_child) : show.entry_child ?? "",
+    help_desk: patch.help_desk !== undefined ? helpText(patch.help_desk) : show.help_desk ?? "",
   };
   if (!next.name) throw new ValidationError("Show name is required");
   validDates(next.starts_on, next.ends_on);
   getDb()
     .prepare(
-      `UPDATE shows SET name = ?, venue = ?, city = ?, region = ?, starts_on = ?, ends_on = ?, description = ?, timezone = ?, table_count = ?, address = ?, entry = ?, entry_child = ? WHERE id = ?`,
+      `UPDATE shows SET name = ?, venue = ?, city = ?, region = ?, starts_on = ?, ends_on = ?, description = ?, timezone = ?, table_count = ?, address = ?, entry = ?, entry_child = ?, help_desk = ? WHERE id = ?`,
     )
-    .run(next.name, next.venue, next.city, next.region, next.starts_on, next.ends_on, next.description, next.timezone, next.table_count, next.address, next.entry, next.entry_child, showId);
+    .run(next.name, next.venue, next.city, next.region, next.starts_on, next.ends_on, next.description, next.timezone, next.table_count, next.address, next.entry, next.entry_child, next.help_desk, showId);
   if (next.starts_on !== show.starts_on || next.ends_on !== show.ends_on) tellNewDates(show, next);
   return getShow(showId)!;
 }

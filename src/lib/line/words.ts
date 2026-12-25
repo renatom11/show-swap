@@ -70,6 +70,8 @@ export interface LineHere {
   can: boolean;
   /** The table calls numbers: the button is in sight. */
   used: boolean;
+  /** There were numbers here today, or the vendor said "no numbers today", and none are to be had now. Said only where people can walk up. */
+  ended?: boolean;
   /** "4 waiting", or "". */
   word: string;
   mine: MyNumber | null;

@@ -29,7 +29,7 @@ export function LineHere({ who, slug, table, vendor, here, cards, signIn, walk }
 
   if (mine?.state === "waiting") return <Waiting who={who} n={mine} walk={walk} cards={cards} busy={busy} send={send} trouble={trouble} />;
   if (mine?.state === "called") return <p id="number" className="mb-4 flex flex-wrap items-center gap-x-4 text-lg"><span className="wrap-anywhere"><b>{numberSays(mine).how}.</b> {numberSays(mine).now}</span> <button type="button" className={PLAIN} onClick={() => show(mine.id)}>Show it</button></p>;
-  if (!here.can) return null;
+  if (!here.can) return here.ended ? <p className={walk ? "mt-2 leading-snug" : "flex min-h-11 items-center leading-snug"} data-no-numbers>No numbers here now. Walk up and ask.</p> : null;
   const take = who ? <Button variant="secondary" disabled={busy} onClick={() => send(table, "take")}>{busy ? "One moment…" : "Take a number"}</Button> : <Button variant="secondary" href={signIn}>Sign in to take a number</Button>;
   // One line: that a table is busy is only ever said by what the table does.
   if (!here.used) {

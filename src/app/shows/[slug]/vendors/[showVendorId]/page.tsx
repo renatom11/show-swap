@@ -39,6 +39,7 @@ import { linkPreview } from "../../../../_lib/preview";
 import { boothIndex, matchBooths } from "@/lib/floormap";
 import { pictureAlt, postNews } from "@/lib/data";
 import { refreshPricesLater } from "../../../../_lib/prices";
+import { LOST } from "../../help/words";
 import { ChipRow } from "../../../_components/Chips";
 
 type Props = {
@@ -166,7 +167,7 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
   const photos = casePhotos(show, vendor, readAt), dotted = new Set(photos.flatMap((p) => p.dots.map((d) => d.show_card_id)));
   const inPhoto = Object.fromEntries(found.entries.filter((e) => dotted.has(e.show_card_id)).map((e): [number, PhotoCard] => [e.show_card_id, { name: e.name, set: cardSetLine(e), grade: cardGradeLine(e), status: e.status, value: values[e.id] }]));
   const line = lineAt(user?.id ?? null, show, vendor, readAt, away !== null), inSight = line.used || line.mine !== null;
-  const lineHere = (line.can || inSight) && <LineHere who={user?.id ?? null} slug={show.slug} table={vendor.id} vendor={vendor.name} here={line} cards={(overlap?.here ?? []).flatMap((c) => (c.show_card_id ? { id: c.show_card_id, title: cardTitle(c) } : [])).slice(0, 4)} signIn={`${ROUTES.signIn}?next=${encodeURIComponent(here)}`} />;
+  const lineHere = (line.can || line.ended || inSight) && <LineHere who={user?.id ?? null} slug={show.slug} table={vendor.id} vendor={vendor.name} here={line} cards={(overlap?.here ?? []).flatMap((c) => (c.show_card_id ? { id: c.show_card_id, title: cardTitle(c) } : [])).slice(0, 4)} signIn={`${ROUTES.signIn}?next=${encodeURIComponent(here)}`} />;
   const guess = away ? 0 : slabsToGuess(show, vendor, readAt);
   const messageHref = `/inbox/new?vendor=${vendor.user_id}&show=${show.id}`;
 
@@ -331,6 +332,7 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
       {!mine && (
         <div className="mt-10 flex flex-wrap items-start gap-x-6 border-t border-line pt-2">
           {runs && phase !== "past" && <Link href={`${base}/edit/tables?table=${vendor.id}`} className="flex min-h-11 w-fit items-center text-sm font-bold underline underline-offset-4">You run this show: change this table</Link>}
+          <Link href={`${base}/help`} className="flex min-h-11 w-fit items-center text-sm text-muted underline underline-offset-4">{LOST}</Link>
           <Report kind="vendor" id={vendor.id} label="Report this case or profile" organizer={toldToo} signInFrom={user ? undefined : here} reported={user ? myOpenReports(user.id, "vendor").has(vendor.id) : false} />
           {photos.map((p, i) => <Report key={p.id} kind="case_photo" id={p.id} organizer={toldToo} label={photos.length > 1 ? `Report photo ${i + 1}` : "Report the photo"} signInFrom={user ? undefined : here} reported={user ? myOpenReports(user.id, "case_photo").has(p.id) : false} />)}
           {user && <BlockPerson id={vendor.user_id} name={vendor.name} blocked={hasBlocked(user.id, vendor.user_id)} />}

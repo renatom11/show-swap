@@ -8,7 +8,7 @@ import { plural } from "@/components/format";
 import { Badge, Button, EmptyState, Input, PageHeader, Panel, SubmitButton, Textarea } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { backWords } from "@/lib/away";
-import { MAX_NOTE, MAX_NOTES, getShowBySlug, organizerDesk, type OrganizerTable } from "@/lib/data";
+import { MAX_NOTE, MAX_NOTES, getShowBySlug, listVendors, organizerDesk, type OrganizerTable } from "@/lib/data";
 import { showPhase } from "@/lib/format";
 import { PaperList } from "./PaperList";
 import { fixBoothAction, notHereAction, noteAction } from "./actions";
@@ -25,14 +25,26 @@ export default async function TablesPage({ params, searchParams }: Props) {
   const show = getShowBySlug((await params).slug);
   if (!show) notFound();
   const base = `/shows/${show.slug}`, user = await requireUser(`${base}/edit/tables`), phase = showPhase(show);
-  if (show.organizer_id !== user.id || phase === "past") {
+  if (show.organizer_id !== user.id) {
     return (
       <div className="page-narrow">
         <h1 className="sr-only">The tables of {show.name}</h1>
-        <EmptyState title={phase === "past" ? "This show is over" : "Only the organizer can see this"} action={<Button href={base}>Back to the show</Button>}>
-          {phase === "past" ? "There is nothing left to put right at its tables." : "It is for whoever runs the show."}
-        </EmptyState>
-        {show.organizer_id === user.id && <div className="mt-6"><PaperList show={show} live={false} past /></div>}
+        <EmptyState title="Only the organizer can see this" action={<Button href={base}>Back to the show</Button>}>It is for whoever runs the show.</EmptyState>
+      </div>
+    );
+  }
+  if (phase === "past") {
+    const order = new Intl.Collator("en", { numeric: true }).compare, were = listVendors(show.id).sort((a, b) => order(a.booth, b.booth));
+    return (
+      <div className="page-narrow">
+        <p className="mb-1 text-sm"><Link href={base} className={LINK}>{show.name}</Link></p>
+        <PageHeader title="Your tables" subtitle="This show is over. There is nothing left to put right at its tables." />
+        <PaperList show={show} live={false} past />
+        {were.length > 0 && (
+          <Panel title={`${plural(were.length, "table")} on ShowSwap`}>
+            <ul className="divide-y divide-line">{were.map((v) => <li key={v.id} className="flex flex-wrap items-center gap-x-3 py-2"><BoothTag booth={v.booth} /><Link href={`${base}/vendors/${v.id}`} className="inline-flex min-h-11 min-w-0 items-center font-bold wrap-anywhere underline-offset-4 hover:underline">{v.name}</Link></li>)}</ul>
+          </Panel>
+        )}
       </div>
     );
   }
@@ -41,7 +53,7 @@ export default async function TablesPage({ params, searchParams }: Props) {
   return (
     <div className="page-narrow">
       <p className="mb-1 text-sm"><Link href={base} className={LINK}>{show.name}</Link></p>
-      <PageHeader title={live ? "Tables today" : "Your tables"} subtitle="Put a wrong booth number right, or say that nobody came. The vendor is told what you changed, and can put it back." />
+      <PageHeader title="Your tables" subtitle="Put a wrong booth number right, or say that nobody came. The vendor is told what you changed, and can put it back." />
 
       <PaperList show={show} live={live} />
       {desk.tables.length === 0 ? <EmptyState title="No vendor has signed up yet" action={<Button href={`${base}#invite`}>Invite vendors</Button>}>Their tables show here once they do.</EmptyState> : (

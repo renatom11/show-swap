@@ -12,7 +12,9 @@ const card = (o: Partial<SayCard> = {}): SayCard => ({ name: "Charizard", grader
 const lines = (c: Coach | null) => c!.lines.map((l) => l.say);
 const everything = (c: Coach | null) => [...c!.first, ...c!.lines.flatMap((l) => [l.when, l.say, l.note ?? ""]), ...c!.words.map((w) => WORDS[w].join(" "))].join("\n");
 
-/** Somebody with a present to buy says what they can spend. It is the only money in any sentence, and no card's price. */
+/** The other money in any sentence: what somebody saw elsewhere, asked as a question. */
+const ELSEWHERE = /I saw (it goes|they go) for about \$5 elsewhere\. (Is yours|Are yours) different\?/;
+/** Somebody with a present to buy says what they can spend. It is no card's price. */
 const PRESENT = "It’s a present, and I have $40. ";
 
 /** Every kind of card at every kind of table. */
@@ -36,7 +38,7 @@ describe("what to say about a card", () => {
   it("makes sense in every situation", () => {
     expect(every.length).toBeGreaterThan(2000);
     for (const live of [true, false]) for (const c of every) {
-      const got = coach(c, live), text = everything(got).replace(PRESENT, ""), at = JSON.stringify([c, live]);
+      const got = coach(c, live), text = everything(got).replace(PRESENT, "").replace(ELSEWHERE, ""), at = JSON.stringify([c, live]);
       expect(text, at).not.toMatch(/undefined|null|NaN|\[object|\{|\}| {2}|\?\?\?|\bthe the\b|\ba the\b|\bthe a\b| ,| \./i);
       expect(text, at).not.toMatch(PRICEY);
       expect(text.replace(/One Ring|Mantle/g, ""), at).not.toMatch(GENDER);
@@ -113,8 +115,17 @@ describe("what to say about a card", () => {
   });
   it("has nothing for a card that is gone, and something for any table", () => {
     expect([coach(card({ status: "sold" })), coach(card({ status: "traded" }))]).toEqual([null, null]);
-    for (const live of [true, false]) { const t = everything(coach(null, live)).replace(PRESENT, ""); expect(t).not.toMatch(PRICEY); expect(t).toContain(LEAVE); expect(t).toContain("Do you buy or trade?"); }
+    for (const live of [true, false]) { const t = everything(coach(null, live)).replace(PRESENT, "").replace(ELSEWHERE, ""); expect(t).not.toMatch(PRICEY); expect(t).toContain(LEAVE); expect(t).toContain("Do you buy or trade?"); }
     expect(MANNERS).not.toMatch(PRICEY);
+  });
+  it("has a polite sentence for whoever saw another number, and nobody is told to put the phone away", () => {
+    for (const live of [true, false]) for (const c of [coach(card(), live), coach(null, live)]) expect(lines(c)).toContain("I saw it goes for about $5 elsewhere. Is yours different?");
+    for (const c of every) {
+      const got = coach(c, true);
+      expect(everything(got), JSON.stringify(c)).not.toMatch(/\bphone\b/);
+      if (c.intent === "pc" || c.intent === "for_trade" || c.location === "off_site") expect(everything(got), JSON.stringify(c)).not.toMatch(ELSEWHERE);
+    }
+    expect(everything(coach(null, true))).not.toMatch(/\bphone\b|\bfair\b/);
   });
   it("explains only words with one line each, and only where they belong", () => {
     for (const [word, means] of Object.values(WORDS)) { expect(means.length, word).toBeLessThan(80); expect(means).toMatch(/\.$/); }

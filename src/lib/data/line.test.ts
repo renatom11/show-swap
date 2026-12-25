@@ -289,6 +289,12 @@ describe("what others see", () => {
     setNumbers(vault.user.id, show.id, false); expect(seen()).toMatchObject({ can: false, used: false });
     expect(seen(vault.user).can).toBe(false);
   });
+  it("says that there are none any more where there were some or they were switched off, and nothing at a table that never had any", () => {
+    expect(seen().ended).toBeUndefined();
+    setNumbers(vault.user.id, show.id, false); expect([seen().ended, seen(null).ended]).toEqual([true, true]);
+    tapAway(vault.user.id, show.id, { op: "away", minutes: 10, tap: "a", ageMs: 0 }); expect(seen().ended).toBeUndefined();
+    later(11); setNumbers(vault.user.id, show.id, true); expect(seen()).toMatchObject({ can: true }); expect(seen().ended).toBeUndefined();
+  });
 });
 
 it("the card somebody comes for is not named to the vendor once it is gone", () => {
@@ -318,7 +324,7 @@ describe("what ends it from outside", () => {
     expect(mine(casey)).toMatchObject({ state: "over", why: expect.stringMatching(/gives no more numbers today/) });
     expect(line()).toMatchObject({ waiting: 1, next: 2 });
     expect(() => take(casey)).toThrow("Vault gives no numbers today. You can still walk up to the table");
-    expect(lineAt(casey.id, show, getRegistration(vault.user.id, show.id)!).can).toBe(false);
+    expect(lineAt(casey.id, show, getRegistration(vault.user.id, show.id)!)).toMatchObject({ can: false, ended: true });
   });
   it("a visitor who blocks the vendor just goes", () => {
     take(casey); take(dana); blockPerson(casey.id, vault.user.id);

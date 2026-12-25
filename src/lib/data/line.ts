@@ -381,10 +381,14 @@ export function lineAt(userId: number | null, show: Show, reg: Reg, at: Clock = 
   if (userId === reg.user_id || showPhase(show, at) !== "live") return none;
   const row = lineRow(reg.id, show, at), now = ms(at);
   const mine = row && userId ? myLine(userId, show, "", at).numbers.find((n) => n.table === reg.id) ?? null : null;
-  if (userId && closedTo(userId).has(reg.user_id)) return { ...none, mine };
+  // Somebody the vendor has blocked reads what everybody reads at a table that has stopped, never less.
+  const blocked = userId !== null && closedTo(userId).has(reg.user_id), doors = doorsNow(show, at);
+  const over = row !== null && (row.off !== "" || (row.last > 0 && (blocked || (doors?.left ?? DAY) < LAST_MINUTES))) && doors?.state !== "closed" && doors?.state !== "before" && !(empty ?? breakAt(show, reg.id, at) !== null);
+  const ended = over && { ended: true };
+  if (blocked) return { ...none, mine, ...ended };
   // Said by what the table does, never by who takes numbers: a quiet table can't be made to look busy.
   const used = row !== null && !row.off && row.calls > 0 && since(row.free_at, now) < IN_USE_MIN;
-  return { can: whyNot({ show, reg, row }, at, empty === undefined ? undefined : () => empty) === "", used, word: used && row.waiting >= FEWEST_SAID ? `${row.waiting} waiting` : "", mine };
+  return { can: whyNot({ show, reg, row }, at, empty === undefined ? undefined : () => empty) === "", used, word: used && row.waiting >= FEWEST_SAID ? `${row.waiting} waiting` : "", mine, ...ended };
 }
 /** The same for a stop of the walk, which knows the table only by its number. */
 export function lineAtStop(userId: number, show: Show, table: number, empty: boolean, at: Clock = new Date()): LineHere | null {

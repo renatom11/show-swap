@@ -17,7 +17,7 @@ export interface Way {
   paces: number | null;
 }
 
-const PLACE: Partial<Record<LandmarkKind, string>> = { food: "the food", grading: "the grading table", restrooms: "the restrooms", stage: "the stage" };
+const PLACE: Partial<Record<LandmarkKind, string>> = { food: "the food", grading: "the grading table", restrooms: "the restrooms", stage: "the stage", help: "the help desk" };
 const NUMBER = ["", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
 const tables = (n: number) => (n === 1 ? "one table" : n <= 5 ? `${NUMBER[n]} tables` : `about ${Math.round(n / 5) * 5} tables`);
 

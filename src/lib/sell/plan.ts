@@ -1,5 +1,6 @@
 // The round somebody walks with cards to sell, as the page and the phone draw it. Made on the server (src/lib/data/selling.ts); a phone
 // without signal keeps the last one and crosses off on it.
+import { NOT_TODAY, backWords } from "@/lib/away";
 import type { CrowdLevel } from "@/lib/crowd";
 import type { FloorMap } from "@/lib/floormap";
 import type { PriceSource } from "@/lib/pricing/types";
@@ -35,6 +36,8 @@ export interface SellTable {
   steps: string[];
   path: Cell[];
   onMap: boolean;
+  /** They have cards in their case that they would trade. Left out: a copy on the phone from before this was said. */
+  trades?: boolean;
 }
 export interface Sold { at: number; names: string[]; /** Copies. */ count: number }
 export interface SellPlan {
@@ -57,6 +60,16 @@ export interface SellPlan {
   map: FloorMap | null;
   start: { kind: "entrance" | "booth"; label: string; at: Cell } | null;
   crowd: { cells: [number, number][]; level: CrowdLevel }[];
+}
+
+/** What somebody with cards to trade wants to know of a stop before they walk there. `later`: others come before it. */
+export function stopSays(t: Pick<SellTable, "why" | "trades" | "away">, later: boolean): { sure: boolean; want: string; trade: string; back: string } {
+  const sure = t.why !== "deals", back = t.away && t.away.about !== NOT_TODAY ? backWords(t.away.about) : "";
+  return {
+    sure, want: sure ? "They said they want this." : "Maybe: they have not said if they want this.",
+    trade: t.trades === undefined ? "" : t.trades ? "They take trades." : "No card in their case is marked for trade.",
+    back: back && later ? `${back}, so later.` : "",
+  };
 }
 
 /** What a tap on the round says. Each can arrive twice, late, or out of turn, and does its work once. */

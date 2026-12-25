@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { plural } from "@/components/format";
 import { getCurrentUser } from "@/lib/auth";
-import { deletePaper, fixBooth, markNotHere, noteToVendors, savePaper, takeBackNotHere } from "@/lib/data";
+import { deletePaper, fixBooth, markNotHere, noteToVendors, savePaper, takeBackNotHere, takeLastPaper } from "@/lib/data";
 import { toId, type FormState } from "../../../../cards/_lib/options";
 import { SIGNED_OUT, failure, str, typedValues } from "../../../../cards/_lib/server";
 
@@ -43,6 +43,9 @@ export async function paperAction(showId: number, _prev: FormState, form: FormDa
   const done = await run(form, (me) => `${plural(savePaper(me, toId(showId) ?? 0, list), "line")} saved. Only you see them.`);
   // All of what was pasted comes back with an error: typedValues() would cut a long list short.
   return done.error ? { ...done, values: { list } } : done;
+}
+export async function lastPaperAction(showId: number, yes: boolean, _prev: FormState, form: FormData): Promise<FormState> {
+  return run(form, (me) => { const n = takeLastPaper(me, toId(showId) ?? 0, yes === true); return n ? `${plural(n, "line")} saved. Only you see them.` : "Then not. You can paste a new list any time."; });
 }
 export async function dropPaperAction(showId: number, _prev: FormState, form: FormData): Promise<FormState> {
   return run(form, (me) => (deletePaper(me, toId(showId) ?? 0), "Your list is deleted."));

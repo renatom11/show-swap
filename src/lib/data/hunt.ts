@@ -260,7 +260,7 @@ export function meetingPlaces(showId: number): LandmarkKind[] {
   const kinds = new Set((getShowMap(showId)?.landmarks ?? []).map((l) => l.kind));
   return kinds.size ? [...kinds].sort() : ["entrance"];
 }
-const AT: Record<LandmarkKind, string> = { entrance: "at the entrance", food: "at the food court", grading: "at the grading desk", restrooms: "at the restrooms", stage: "at the stage" };
+const AT: Record<LandmarkKind, string> = { entrance: "at the entrance", food: "at the food court", grading: "at the grading desk", restrooms: "at the restrooms", stage: "at the stage", help: "at the help desk" };
 /** `minute` after midnight, on the day of the show it is, or its first. Null: no meeting. */
 export function setHuntMeeting(userId: number, showId: number, meeting: { where: string; minute: number } | null, at: Clock = new Date()): void {
   assertActive(userId);

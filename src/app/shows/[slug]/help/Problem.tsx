@@ -1,0 +1,62 @@
+// "Lost something, or a problem?": where to go with it, for anybody, without an account. No list of what was lost, and no promise that somebody answers.
+import Link from "@/components/Link";
+import { Button, Panel } from "@/components/ui";
+import { getShowMap, helpingAt } from "@/lib/data";
+import type { FloorMap } from "@/lib/floormap";
+import { showPhase } from "@/lib/format";
+import type { Show, User } from "@/lib/types";
+import { LOST } from "./words";
+
+const LINK = "inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4";
+
+/** The booth closest to the help desk on the map. "": the map has no help desk. */
+function boothBy(map: FloorMap | null): { drawn: boolean; booth: string } {
+  const desk = map?.landmarks.find((l) => l.kind === "help");
+  if (!map || !desk) return { drawn: false, booth: "" };
+  const far = (b: { x: number; y: number }) => Math.max(desk.x - b.x, 0, b.x - (desk.x + desk.w - 1)) + Math.max(desk.y - b.y, 0, b.y - (desk.y + desk.h - 1));
+  return { drawn: true, booth: [...map.booths].sort((a, b) => far(a) - far(b))[0]?.label ?? "" };
+}
+
+export function Problem({ show, user }: { show: Show; user: User | null }) {
+  const base = `/shows/${show.slug}`, runs = user?.id === show.organizer_id, past = showPhase(show) === "past";
+  const desk = boothBy(getShowMap(show.id)), helping = user && helpingAt(user.id, show.id);
+  return (
+    <div className="page-narrow">
+      <p className="mb-1"><Link href={base} className={LINK}><span aria-hidden="true" className="mr-1.5">←</span>{show.name}</Link></p>
+      <h1 className="type-display text-heading wrap-anywhere md:text-4xl">{LOST}</h1>
+      {helping && <p className="mt-2"><Link href={`${base}/help?table=1`} className={LINK}>You help at {helping.vendor}’s table: open it</Link></p>}
+      <div className="mt-5 space-y-5 text-lg leading-snug">
+        <Panel as="section">
+          <h2 className="type-title text-xl">Lost or found something</h2>
+          {past ? <p className="mt-2">This show is over. Write to the organizer and say what it is and where you had it last.</p> : (
+            <>
+              <div className="mt-2" data-help-desk>
+                {show.help_desk ? <p className="wrap-anywhere">Go to the help desk: <b>{show.help_desk}</b></p>
+                  : desk.drawn ? <p>Go to the <b>help desk</b>. It is on the floor map{desk.booth && <>, near booth <b>{desk.booth}</b></>}.</p>
+                  : <p>This show has not named a help desk. <b>Ask at the entrance.</b></p>}
+              </div>
+              {desk.drawn && <p><Link href={`${base}/map`} className={LINK}>Open the floor map</Link></p>}
+              <p className="mt-2">Lost a card? Ask at the last table you were at, too.</p>
+            </>
+          )}
+        </Panel>
+        <Panel as="section">
+          <h2 className="type-title text-xl">Not happy with something you bought</h2>
+          <ol className="mt-2 list-decimal space-y-2 pl-[1.4em]">
+            <li>Speak to the vendor first. Have the booth number, the card and the time you bought it ready.</li>
+            <li>{past ? "No answer? Write to the organizer." : `Still not settled? Speak to the show’s staff${show.help_desk || desk.drawn ? " at the help desk" : " at the entrance"}.`}</li>
+          </ol>
+          <p className="mt-3 text-base text-muted">You paid the vendor, not ShowSwap. ShowSwap takes no payments, so it cannot give money back.</p>
+        </Panel>
+        {runs ? (
+          <p data-write>You run this show. <Link href={`${base}/edit`} className={LINK}>{show.help_desk ? "Change where your help desk is" : "Say where your help desk is"}</Link></p>
+        ) : (
+          <div data-write>
+            <Button href={`/inbox/new?organizer=${show.id}`} variant="secondary" size="lg" block>Write to the organizer</Button>
+            <p className="mt-2 text-base text-muted">{user ? "" : "This needs a free account. "}It can take a while until they read it.{!past && " For something urgent, walk over."}</p>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

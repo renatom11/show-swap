@@ -23,27 +23,31 @@ import { siteOrigin } from "@/lib/origin";
 import { packRows } from "@/lib/rows";
 import type { Show } from "@/lib/types";
 import { helpAction } from "./actions";
+import { Problem } from "./Problem";
 import { giveScreen } from "./give";
 
 type Props = { params: Promise<{ slug: string }>; searchParams: SearchParams };
 
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
+export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
   const show = getShowBySlug((await params).slug);
   // The address may have a code in it: nobody lists it, and no other site is told.
-  return { title: show ? `Helping at a table, ${show.name}` : "Show not found", robots: { index: false, follow: false }, referrer: "no-referrer" };
+  return { title: show ? `${atTable(await searchParams) ? "Helping at a table" : "Lost something, or a problem"}, ${show.name}` : "Show not found", robots: { index: false, follow: false }, referrer: "no-referrer" };
 }
 
+/** Whoever helps at a table, and whose table it is, come with one of these in the address. Everybody else reads where to go with a problem. */
+const atTable = (sp: Awaited<SearchParams>) => ["table", "mine", "code", "give"].some((k) => one(sp[k]) !== "");
 const LINK = "inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4";
 const FOLD = "flex min-h-11 w-fit cursor-pointer items-center font-bold underline underline-offset-4";
 const CAN = "They can find a card in your case, answer holds, call the next number, mark a card sold, see how many people look for a card somebody wants to sell, and ask you a question.";
 const NEVER = "They never see what you paid, your messages, your want list or the rest of your collection.";
 
-/** One page for both sides: the helper's, and with ?mine=1 the vendor's. A vendor may help at somebody else's table. */
+/** Two pages at one address: ./Problem, and with something after the "?" the help at a table. That is one page for both sides: the helper's, and with ?mine=1 the vendor's. A vendor may help at somebody else's table. */
 export default async function HelpPage({ params, searchParams }: Props) {
   const show = getShowBySlug((await params).slug);
   if (!show) notFound();
   const user = await getCurrentUser(), sp = await searchParams, live = showPhase(show) === "live";
-  const base = `/shows/${show.slug}`, here = `${base}/help`, code = one(sp.code).slice(0, 40);
+  const base = `/shows/${show.slug}`, here = `${base}/help?table=1`, code = one(sp.code).slice(0, 40);
+  if (!atTable(sp)) return <Problem show={show} user={user} />;
   const frame = (title: string, body: ReactNode, back = { href: base, label: show.name }) => (
     <div className="page-narrow">
       <p className="mb-1"><Link href={back.href} className={LINK}><span aria-hidden="true" className="mr-1.5">←</span>{back.label}</Link></p>
@@ -52,7 +56,7 @@ export default async function HelpPage({ params, searchParams }: Props) {
     </div>
   );
   if (!user) {
-    const next = `?next=${encodeURIComponent(code ? `${here}?code=${encodeURIComponent(code)}` : here)}`;
+    const next = `?next=${encodeURIComponent(code ? `${base}/help?code=${encodeURIComponent(code)}` : here)}`;
     return frame("Help at a table", (
       <>
         <p className="mt-3 text-lg">{code ? `Somebody with a table at ${show.name} asks you to help for the day. It works with your own account, so nobody has to share a password.` : "Somebody with a table can let your phone help for the day."}</p>

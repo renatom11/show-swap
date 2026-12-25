@@ -17,6 +17,8 @@ export interface Dealer {
   /** Everything in their case, today's sales included. */
   total: number;
   slabs: number;
+  /** Cards in their case that they would trade. */
+  trades?: number;
   /** Per kind, per `${kind}/${era}`, per set. */
   kinds: ReadonlyMap<string, number>;
   eras: ReadonlyMap<string, number>;

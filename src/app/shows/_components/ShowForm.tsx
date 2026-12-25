@@ -75,7 +75,7 @@ export function ShowForm({ action, initial, submitLabel, pendingLabel, cancelHre
         hint="About how many. While only some are on ShowSwap, a search that finds nothing says so."
       />
       {/* A new show needs none of this to be on the calendar. What is wrong in here has to be seen. */}
-      <details open={Boolean(initial) || Boolean(e.hours || e.timezone || e.description || e.entry || e.entry_child || e.address) || undefined} className="rounded-lg border border-line-strong px-4">
+      <details open={Boolean(initial) || Boolean(e.hours || e.timezone || e.description || e.entry || e.entry_child || e.help_desk || e.address) || undefined} className="rounded-lg border border-line-strong px-4">
         <summary className="py-3 leading-snug font-bold">Door times, entry and more <span className="font-normal text-muted">(can come later)</span></summary>
         <div className="space-y-5 pt-1 pb-4">
           <HoursFields first={dates.first} last={dates.last} initial={v.hours} error={e.hours} />
@@ -83,6 +83,7 @@ export function ShowForm({ action, initial, submitLabel, pendingLabel, cancelHre
             <Input label="Entry" name="entry" optional maxLength={40} defaultValue={v.entry} error={e.entry} autoComplete="off" placeholder="$5" hint="What the door costs, or “free”." />
             <Input label="Entry for children" name="entry_child" optional maxLength={40} defaultValue={v.entry_child} error={e.entry_child} autoComplete="off" placeholder="Free under 12" />
           </div>
+          <Input label="Where is your help desk?" name="help_desk" optional maxLength={100} defaultValue={v.help_desk} error={e.help_desk} autoComplete="off" placeholder="Beside the entrance" hint="For somebody who lost something, or has a problem." />
           {!initial && <Input label="Street address" name="address" optional maxLength={120} defaultValue={v.address} error={e.address} autoComplete="off" />}
           <Select
             label="Time zone"

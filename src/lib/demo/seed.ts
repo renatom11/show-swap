@@ -24,7 +24,7 @@ import { norm } from "@/lib/pricing/cardtext";
 import type { Card, CardLocation, CardSource, Intent, Show, ShowCardStatus } from "@/lib/types";
 import {
   addCardsToCase, applyListToCase, bulkUpdateCase, cancelReservation, completeReservation, confirmReservation, createList,
-  createShow, declineReservation, getCase, getOrCreateThread, registerForShow, requestReservation, saveImport, saveShowMap,
+  createShow, declineReservation, getCase, getOrCreateThread, getShowMap, registerForShow, requestReservation, saveImport, saveShowMap,
   sendMessage, startMissing,
   acceptTrade, counterTrade, proposeTrade,
   addToWalk,
@@ -1133,6 +1133,7 @@ const PIECES: Piece[] = [
   { key: "in-line", add: inLine },
   { key: "lent", add: shownForCasey },
   { key: "at-the-door", add: atTheDoor },
+  { key: "help-desk", add: helpDesk },
 ];
 
 /** Where the halls are and what the door costs. 3 written rows. */
@@ -1140,6 +1141,14 @@ function atTheDoor(d: Demo): void {
   for (const [show, address, entry, child] of [[d.live, "46100 Grand River Ave", "$10", "free under 12"], [d.upcoming, "303 Monroe Ave NW", "$8", "$4"]] as const) {
     d.db.prepare("UPDATE shows SET address = ?, entry = ?, entry_child = ? WHERE id = ? AND address = '' AND entry = ''").run(address, entry, child, show.id);
   }
+}
+
+/** Where the live show's help desk is, in words and on its map, where there is still room for it. 2 written rows. */
+function helpDesk(d: Demo): void {
+  d.db.prepare("UPDATE shows SET help_desk = 'Beside the entrance' WHERE id = ? AND help_desk = ''").run(d.live.id);
+  const map = getShowMap(d.live.id), at = { kind: "help" as const, x: 17, y: 15, w: 4, h: 1 };
+  const free = map && map.cols >= 21 && map.rows >= 16 && !map.booths.some((b) => b.y === at.y && b.x >= at.x && b.x < at.x + at.w) && !map.landmarks.some((l) => l.kind === "help" || (l.y <= at.y && l.y + l.h > at.y && l.x < at.x + at.w && l.x + l.w > at.x));
+  if (free) saveShowMap(d.user("organizer"), d.live.id, { ...map, landmarks: [...map.landmarks, at] });
 }
 
 const remember = (key: string) => getDb().prepare("INSERT OR IGNORE INTO demo_pieces (key, at) VALUES (?, ?)").run(key, new Date().toISOString());

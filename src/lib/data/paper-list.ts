@@ -23,9 +23,11 @@ function ownShow(userId: number, showId: number): Show {
   if (show.organizer_id !== userId) throw new NotAllowedError("Only the organizer of this show can do that");
   return show;
 }
-const linesOf = (userId: number, showId: number): PaperLine[] => {
+const linesOf = (userId: number, showId: number): PaperLine[] => rowOf(userId, showId) ?? [];
+/** Null: there is no row. An empty list: they did not want the one of last time. */
+const rowOf = (userId: number, showId: number): PaperLine[] | null => {
   const row = getDb().prepare("SELECT lines FROM paper_lists WHERE show_id = ? AND user_id = ?").get(showId, userId) as { lines: string } | undefined;
-  return row ? (JSON.parse(row.lines) as [string, string][]).map(([booth, name]) => ({ booth, name })) : [];
+  return row ? (JSON.parse(row.lines) as [string, string][]).map(([booth, name]) => ({ booth, name })) : null;
 };
 
 /** The whole list at once, in place of the one that was there. Returns how many lines it has. */
@@ -42,6 +44,16 @@ export function savePaper(userId: number, showId: number, text: string): number 
   getDb().prepare("INSERT OR REPLACE INTO paper_lists (show_id, user_id, lines, at) VALUES (?, ?, ?, ?)").run(showId, userId, JSON.stringify(lines.map((l) => [l.booth, l.name])), nowIso());
   return lines.length;
 }
+/** "Use last time's list", in one tap, or "No thanks". The list of the show before stays as it is. */
+export function takeLastPaper(userId: number, showId: number, yes: boolean): number {
+  assertActive(userId);
+  const show = ownShow(userId, showId);
+  if (rowOf(userId, showId)?.length) throw new ValidationError("There is a list here already");
+  if (!yes) { getDb().prepare("INSERT OR REPLACE INTO paper_lists (show_id, user_id, lines, at) VALUES (?, ?, '[]', ?)").run(showId, userId, nowIso()); return 0; }
+  const before = show.from_show ? linesOf(userId, show.from_show) : [];
+  if (!before.length) throw new ValidationError("The list of last time is not there any more");
+  return savePaper(userId, showId, writePaper(before));
+}
 /** Also when the account is paused, and when the show is off the site. */
 export function deletePaper(userId: number, showId: number): void {
   getDb().prepare("DELETE FROM paper_lists WHERE show_id = ? AND user_id = ?").run(showId, userId);
@@ -52,21 +64,25 @@ export const hasPaper = (userId: number, showId: number): boolean => linesOf(use
 export interface Paper {
   /** What the field starts with. Without a list here: the one of the show this one was made from, not saved. */
   text: string; from: string;
+  /** How many lines that one has, while it is offered: until they have a list here, or said no. */
+  offer: number;
+  /** Tables on the list that nobody has yet: a number without a name. */
+  nameless: string[];
   total: number;
   missing: Compared[]; bare: Compared[]; ready: Compared[];
   /** Signed up, and on no line. */
   extra: OnSite[];
 }
 export function paperOf(userId: number, showId: number): Paper {
-  const show = ownShow(userId, showId), own = linesOf(userId, showId);
-  const before = !own.length && show.from_show ? linesOf(userId, show.from_show) : [];
+  const show = ownShow(userId, showId), kept = rowOf(userId, showId), own = kept ?? [];
+  const before = !kept && show.from_show ? linesOf(userId, show.from_show) : [];
   const order = new Intl.Collator("en", { numeric: true }).compare;
   const cases = own.length ? openCases(showId) : [], mine = cases.find((c) => c.user_id === userId)?.id;
   const { lines, extra } = comparePaper(own, cases.map((c) => ({ id: c.id, name: c.name, booth: c.booth, cards: c.cards.length })));
   lines.sort((a, b) => Number(!a.booth) - Number(!b.booth) || order(a.booth, b.booth));
   return {
-    text: writePaper(own.length ? own : before), from: before.length ? getShow(show.from_show!)?.name ?? "" : "", total: own.length,
-    missing: lines.filter((l) => !l.on), bare: lines.filter((l) => l.on?.cards === 0), ready: lines.filter((l) => l.on && l.on.cards > 0), extra: extra.filter((v) => v.id !== mine),
+    text: writePaper(own.length ? own : before), from: before.length ? getShow(show.from_show!)?.name ?? "" : "", offer: before.length, total: own.length,
+    missing: lines.filter((l) => !l.on && l.name), nameless: lines.filter((l) => !l.on && !l.name).map((l) => l.booth), bare: lines.filter((l) => l.on?.cards === 0), ready: lines.filter((l) => l.on && l.on.cards > 0), extra: extra.filter((v) => v.id !== mine),
   };
 }
 

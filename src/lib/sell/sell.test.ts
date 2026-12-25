@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { NO_BUYING, buyingWords, cleanBuying, isNamed, kindsOf, saysMoney, thingOfCard, thingOfLine, type Buying, type Thing } from "./kinds";
 import { MAX_STOPS, chooseTables, dealsLine, fitOf, type Dealer } from "./match";
-import { addOp, applyOps, cleanOps, type SellPlan } from "./plan";
+import { addOp, applyOps, cleanOps, stopSays, type SellPlan } from "./plan";
 
 let id = 0;
 const card = (name: string, category: string, set_name: string, year: number | null, over: { grader?: string; variant?: string; cents?: number | null; quantity?: number } = {}) =>
@@ -127,5 +127,15 @@ describe("the round on a phone without signal", () => {
     expect(addOp([sold], { op: "undo", at: 5 })).toEqual([]);
     expect(addOp([{ op: "been", table: 1 }], { op: "back", table: 1 })).toEqual([{ op: "back", table: 1 }]);
     expect(cleanOps([{ op: "sold", at: "x" }, { op: "sold", at: 5, things: [{ key: "x1", n: 1 }, { key: "c1", n: -1 }] }, null, { op: "been", table: 2 }])).toEqual([{ op: "been", table: 2 }]);
+  });
+});
+
+describe("what a stop says before anybody walks there", () => {
+  it("tells a sure table from a maybe, whether they take trades, and who comes later because nobody is there", () => {
+    expect(stopSays({ why: "says", trades: true, away: null }, false)).toEqual({ sure: true, want: "They said they want this.", trade: "They take trades.", back: "" });
+    expect(stopSays({ why: "deals", trades: false, away: { about: "2:30", until: 870 } as never }, true)).toEqual({ sure: false, want: "Maybe: they have not said if they want this.", trade: "No card in their case is marked for trade.", back: "Back about 2:30, so later." });
+    // The first stop is not later than anything, "not today" has its own words, and a copy from before says nothing of trades.
+    expect(stopSays({ why: "says", away: { about: "2:30" } as never }, false)).toMatchObject({ trade: "", back: "" });
+    expect(stopSays({ why: "says", away: { about: "not today" } as never }, true).back).toBe("");
   });
 });

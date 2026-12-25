@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { getDb } from "@/lib/db";
 import type { Show, User } from "@/lib/types";
-import { PAPER_KEPT_DAYS, addCardsToCase, createCard, createShow, deleteAccount, deletePaper, organizerDesk, paperOf, registerForShow, repeatShow, savePaper, sweepPastShows, todayIso, updateShow } from ".";
+import { PAPER_KEPT_DAYS, addCardsToCase, createCard, createShow, deleteAccount, deletePaper, organizerDesk, paperOf, registerForShow, repeatShow, savePaper, sweepPastShows, takeLastPaper, todayIso, updateShow } from ".";
 import { createUser } from "./accounts";
 import { freshDb, makeUser } from "./testkit";
 
@@ -67,6 +67,33 @@ describe("the organizer's paper list", () => {
     const next = repeatShow(organizer.id, show.id, "2099-02-01");
     expect(paperOf(organizer.id, next.id)).toMatchObject({ text: "17, Dot", from: "Hall", total: 0, missing: [] });
     expect(rows()).toBe(1);
+  });
+  it("keeps the tables without a name apart from who has not joined", () => {
+    savePaper(organizer.id, show.id, ["12 Slabs", "47 Dot", ...Array.from({ length: 27 }, (_, i) => `${60 + i} Zebra ${"abcdefghijklmnopqrstuvwxyz"[i % 26]}${i > 25 ? "x" : ""}`), "1", "2", "3", "4", "5", "6"].join("\n"));
+    const p = paperOf(organizer.id, show.id);
+    expect([p.total, p.missing.length, p.nameless]).toEqual([35, 27, ["1", "2", "3", "4", "5", "6"]]);
+  });
+  it("gives the next show last time's list in one tap, only to its organizer, and each list is deleted by itself", () => {
+    savePaper(organizer.id, show.id, "17 Dot\n12 Slabs");
+    const next = repeatShow(organizer.id, show.id, "2099-02-01");
+    expect(paperOf(organizer.id, next.id)).toMatchObject({ offer: 2, total: 0 });
+    expect(() => takeLastPaper(other.id, next.id, true)).toThrow("Only the organizer");
+    expect([takeLastPaper(organizer.id, next.id, true), rows()]).toEqual([2, 2]);
+    expect(paperOf(organizer.id, next.id)).toMatchObject({ offer: 0, total: 2, text: "17, Dot\n12, Slabs" });
+    expect(() => takeLastPaper(organizer.id, next.id, false)).toThrow("already");
+    deletePaper(organizer.id, next.id);
+    expect([paperOf(organizer.id, next.id).total, paperOf(organizer.id, show.id).total]).toEqual([0, 2]);
+    takeLastPaper(organizer.id, next.id, true);
+    deletePaper(organizer.id, show.id);
+    expect([paperOf(organizer.id, next.id).total, paperOf(organizer.id, show.id).total]).toEqual([2, 0]);
+  });
+  it("takes no for an answer, and a list can still be pasted", () => {
+    savePaper(organizer.id, show.id, "17 Dot");
+    const next = repeatShow(organizer.id, show.id, "2099-02-01");
+    takeLastPaper(organizer.id, next.id, false);
+    expect(paperOf(organizer.id, next.id)).toMatchObject({ offer: 0, total: 0, text: "", from: "" });
+    expect(paperOf(organizer.id, show.id).total).toBe(1);
+    expect(savePaper(organizer.id, next.id, "3 Ann")).toBe(1);
   });
   it("says what is wrong with an empty or a far too long one, and keeps the old one", () => {
     savePaper(organizer.id, show.id, "17 Dot");

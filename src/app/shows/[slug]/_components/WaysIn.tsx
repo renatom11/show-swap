@@ -9,6 +9,7 @@ import {
 import { WayList, type Way } from "@/components/WayList";
 import type { WhatNow } from "@/lib/data";
 import { spanText } from "@/lib/hours";
+import { LOST } from "../help/words";
 import { works, type Feature, type Floor } from "@/lib/tables/needs";
 
 export interface WaysInput {
@@ -96,6 +97,8 @@ export function waysIn({ base, slug, phase, closed, has, hasTaste, called, left,
     ways.push({ group: "hall", title: "Cards just to see", note: has.stamps ? `You have seen ${has.stamps} of ${has.exhibits}` : `${has.exhibits} not for sale${phase === "past" ? "" : ", and their owners will show you"}`, rest: true, href: `${base}/trail`, icon: StampIcon });
   }
   if (has.day) ways.push({ group: "hall", title: "Your day, as a picture", note: "Where you went and what came of it, to keep or to share", href: `${base}/day${has.day}`, icon: PictureIcon, mine: phase === "past" });
+  // For everybody, also the day after. src/app/shows/[slug]/help.
+  ways.push({ group: "hall", title: LOST, note: "Where to go, and whom to ask first", href: `${base}/help`, icon: SignIcon, outside: "Lost something?" });
   // ---- At my table ----
   if (registered) ways.push({ group: "table", title: "My case", note: phase === "past" ? "How it went" : "Your cards at this show, and what people ask", href: `/my-shows/${slug}`, icon: BoothIcon, mine: true });
   else if (open) ways.push({ group: "table", title: "Set up my case", note: "Have a table here? Bring your collection in and give your booth number", href: `/my-shows/${slug}${guest ? "/quick" : ""}`, icon: BoothIcon });
@@ -114,7 +117,7 @@ export function waysIn({ base, slug, phase, closed, has, hasTaste, called, left,
 export function organizerWays(base: string, phase: WaysInput["phase"] = "upcoming"): Way[] {
   const past = phase === "past";
   const ways: (Omit<Way, "group"> & { before?: boolean })[] = [
-    ...(phase === "live" ? [{ title: "Tables today", note: "Put a booth number right, or say who did not come", href: `${base}/edit/tables`, icon: BoothIcon }] : []),
+    { title: "Your tables", note: past ? "Who was there, and your own list" : phase === "live" ? "Put a booth number right, or say who did not come" : "Who has joined, your own list, and a word to all vendors", href: `${base}/edit/tables`, icon: BoothIcon },
     { title: "Edit the details", note: "Dates, door times, place", href: `${base}/edit`, icon: BoxIcon },
     { title: "Lay out the floor map", note: "Booths, aisles, entrance", href: `${base}/edit/map`, icon: MapIcon, before: true },
     ...(past ? [{ title: "Same show, next date", note: "With this hall, its map, its times and your text", href: `${base}/edit/again`, icon: BoxIcon }] : []),

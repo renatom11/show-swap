@@ -15,10 +15,11 @@ vi.mock("@/lib/auth", async (whole) => ({ ...(await whole<object>()), getCurrent
 import { offMap } from "@/app/my-shows/_components/BoothField";
 import CasePage from "@/app/my-shows/[slug]/page";
 import TablesPage from "@/app/shows/[slug]/edit/tables/page";
+import HelpPage from "@/app/shows/[slug]/help/page";
 import ShowPage from "@/app/shows/[slug]/page";
 import VendorPage from "@/app/shows/[slug]/vendors/[showVendorId]/page";
 import { createShowAction, updateShowAction } from "@/app/shows/actions";
-import { addCardsToCase, answerFix, createShow, fixBooth, getRegistration, getShow, getShowBySlug, markNotHere, registerForShow, saveImport, setShowHours, updateShow, whatNow } from "@/lib/data";
+import { addCardsToCase, answerFix, createShow, fixBooth, getRegistration, getShow, getShowBySlug, markNotHere, registerForShow, saveImport, saveShowMap, setShowHours, updateShow, whatNow } from "@/lib/data";
 import { freshDb, imported, makeUser } from "@/lib/data/testkit";
 import type { Show, User } from "@/lib/types";
 
@@ -44,6 +45,24 @@ beforeEach(() => {
   reg = getRegistration(vault.id, show.id)!.id;
 });
 afterEach(() => { vi.useRealTimers(); });
+
+describe("lost something, or a problem?", () => {
+  it("says where to go to somebody without an account: the entrance, until the organizer has said more", async () => {
+    const none = await read(HelpPage, null);
+    expect(none).toContain("This show has not named a help desk. Ask at the entrance.");
+    expect(none).toContain("Speak to the vendor first");
+    expect(none).toContain("cannot give money back");
+    saveShowMap(organizer.id, show.id, { cols: 12, rows: 8, booths: [{ label: "47", x: 2, y: 2 }, { label: "48", x: 9, y: 2 }], landmarks: [{ kind: "help", x: 1, y: 4, w: 4, h: 1 }] });
+    expect(await read(HelpPage, null)).toMatch(/It is on the floor map , near booth 47|It is on the floor map, near booth 47/);
+    updateShow(organizer.id, show.id, { help_desk: "Beside the entrance", address: "1 Main St", entry: "$5" });
+    setShowHours(organizer.id, show.id, [{ opens: 540, closes: 1020 }]);
+    const full = await read(HelpPage, null);
+    expect(full).toContain("Go to the help desk: Beside the entrance");
+    expect(full).not.toContain("has not named");
+    for (const t of [none, full, await read(HelpPage, fan)]) expect(t).toContain("Write to the organizer");
+    expect(await read(VendorPage, null, { showVendorId: String(reg) })).toMatch(/Lost something, or a problem\? .*Report/);
+  });
+});
 
 describe("when, where and how much", () => {
   it("is on the show page, and what was not given is said once, with whom to ask", async () => {

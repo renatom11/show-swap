@@ -42,6 +42,7 @@ CREATE TABLE IF NOT EXISTS shows (
   address      TEXT NOT NULL DEFAULT '',     -- street and number, for whoever drives there
   entry        TEXT NOT NULL DEFAULT '',     -- what the door costs, in the organizer's words: '$5'. Never the price of a card
   entry_child  TEXT NOT NULL DEFAULT '',     -- the same for children: 'free under 12'
+  help_desk    TEXT NOT NULL DEFAULT '',     -- where the help desk is, in the organizer's words: 'Beside the entrance'. '' = they did not say
   from_show    INTEGER                       -- the organizer's own show this one was made from ("same show, next date"); its vendors can be asked again
 );
 
