@@ -7,7 +7,7 @@ import {
   MAX_ASKED, MAX_OPEN_LOOPS, acceptLoop, acceptTrade, addCardsToCase, addMissingList, bulkSetIntent, cancelReservation, completeReservation, confirmReservation, createShow, createWant, declineReservation,
   deleteCard, deleteWant, finishLoop, getCase, getCaseEntry, getLoop, getRegistration, getWalk, joinLoop, leaveLoop, leaveShow, listForRequester, listForVendor, listNotifications, loopBoard, loopOptions,
   loopsWaitingCount, packList, passOnLoop, proposeTrade, registerForShow, removeFromCase, requestReservation, saveImport, saveLoopOffers, setLocation, setLoopsPaused, setStatus, todayIso, updateCard, walkOverview,
-  applyPackTicks, type LoopView, type PackDo,
+  applyPackTicks, dealCards, newsOf, notSold, unavailableCollectionCards, wentOf, type LoopView, type PackDo,
 } from "./index";
 
 let org: User, fan: User, a: User, b: User, show: Show;
@@ -465,6 +465,7 @@ describe("at the table", () => {
     tick("unback", 2);
     expect([getCaseEntry(showCard(b, umbreon))!.location, status()]).toEqual(["on_floor", "agreed"]);
     tick("back", 3);
+    for (const who of [fan, a]) finishLoop(who.id, l.id!);
     expect(finishLoop(b.id, l.id!).status).toBe("done");
   });
   it("but leaving the card at home still ends it", () => {
@@ -485,25 +486,62 @@ describe("at the table", () => {
     confirmReservation(fan.id, requestReservation(org.id, sc).id);
     expect(getLoop(fan.id, l.id!).status).toBe("agreed");
     finishLoop(a.id, l.id!);
+    expect(getCaseEntry(sc)!.status).toBe("reserved"); // only another person has said so
+    finishLoop(fan.id, l.id!);
     expect(getCaseEntry(sc)!.status).toBe("traded");
     expect(listNotifications(org.id)[0].text).toMatch(/It has been traded, so your hold has ended/);
   });
 
-  it("marks the case cards traded once, by a vendor in the loop", () => {
+  it("marks each card traded once, when its own giver says so", () => {
     threeWay();
     const l = start();
     expect(() => finishLoop(a.id, l.id!)).toThrow(/said yes/);
     acceptLoop(a.id, l.id!);
     acceptLoop(b.id, l.id!);
-    expect(() => finishLoop(fan.id, l.id!)).toThrow(/vendor/);
-    expect(finishLoop(a.id, l.id!).status).toBe("done");
-    expect(finishLoop(b.id, l.id!).status).toBe("done");
+    expect([finishLoop(a.id, l.id!).status, finishLoop(a.id, l.id!).status]).toEqual(["agreed", "agreed"]);
+    // One has said it: nobody else's card has moved, and both are asked.
+    expect([gengar, umbreon].map((c, i) => getCaseEntry(showCard([a, b][i], c))!.status)).toEqual(["traded", "reserved"]);
+    expect(unavailableCollectionCards([typhlosion]).get(typhlosion)).toBe("is promised in a three-way trade");
+    expect(wentOf(fan.id, [typhlosion]).get(typhlosion)?.as ?? null).toBeNull();
+    expect([fan, a, b].map((p) => dealCards(p.id).map((d) => d.name))).toEqual([[], [], ["Gengar"]]);
+    expect([fan, b].map((p) => newsOf(p.id).holds[0]?.text)).toEqual(Array(2).fill("Vintage Vault says the cards of your three-way trade at Big Show changed hands. Is that right?"));
+    expect(getLoop(a.id, l.id!)).toMatchObject({ can_finish: false, says: "", left: expect.arrayContaining(["Casey", "Paldea Pulls"]) });
+    expect(getLoop(fan.id, l.id!)).toMatchObject({ can_finish: true, says: "Vintage Vault" });
+    expect([loopsWaitingCount(fan.id, show.id), loopsWaitingCount(a.id, show.id)]).toEqual([1, 0]);
+    expect(() => leaveLoop(a.id, l.id!)).toThrow(/You have said/);
+    expect([finishLoop(b.id, l.id!).status, finishLoop(fan.id, l.id!).status]).toEqual(["agreed", "done"]);
+    expect([fan, a, b].map((p) => dealCards(p.id).map((d) => d.name))).toEqual([["Umbreon"], ["Typhlosion"], ["Gengar"]]);
+    expect(newsOf(fan.id).holds.filter((h) => /Is that right/.test(h.text))).toEqual([]);
     for (const [v, c] of [[a, gengar], [b, umbreon]] as const) expect(getCaseEntry(showCard(v, c))!.status).toBe("traded");
     expect(listForRequester(fan.id)[0].status).toBe("completed");
-    expect(alerts(fan)[0]).toMatch(/you got Umbreon\. Your Typhlosion is marked traded/);
+    expect(alerts(a)[0]).toMatch(/you got Typhlosion\. Your Gengar is marked traded/);
     expect(() => leaveLoop(fan.id, l.id!)).toThrow(/already done/);
     // The card went, so it cannot be offered again until its owner touches it.
-    expect(loopOptions(fan.id, show.id)[0]).toMatchObject({ marked: false, unavailable: "has already been traded" });
+    expect(loopOptions(fan.id, show.id)[0]).toMatchObject({ marked: false, unavailable: "has been traded" });
+  });
+  it("ends when somebody says that it did not happen: their card never moved, and whoever had said yes is told how to have theirs back", () => {
+    threeWay();
+    const l = agreed();
+    finishLoop(fan.id, l.id!);
+    expect(dealCards(a.id).map((d) => d.name)).toEqual(["Typhlosion"]);
+    expect(leaveLoop(b.id, l.id!).status).toBe("off");
+    expect([gengar, umbreon].map((c, i) => getCaseEntry(showCard([a, b][i], c))!.status)).toEqual(["available", "available"]);
+    expect(alerts(fan)[0]).toBe("Paldea Pulls says that your three-way trade at Big Show did not happen. If you still have your Typhlosion, open it in My cards and tap “I still have it”.");
+    expect(alerts(a)[0]).toMatch(/did not happen\. Your Gengar is no longer promised/);
+    // What they said about their own card stands until they take it back, and then nobody can take the card.
+    notSold(fan.id, typhlosion);
+    expect([dealCards(a.id), unavailableCollectionCards([typhlosion]).size, newsOf(a.id).holds]).toEqual([[], 0, []]);
+  });
+  it("stays as it is for whoever does not answer, and takes no one back to the table who has", () => {
+    threeWay();
+    const l = agreed();
+    finishLoop(fan.id, l.id!);
+    const walk = getWalk(fan.id, show.id);
+    expect([...walk.stops.flatMap((s) => s.items.map((i) => i.reason)), ...walk.aside.map((x) => x.title)].filter((x) => /loop|held|three-way/i.test(x))).toEqual([]);
+    getDb().prepare("UPDATE loops SET updated_at = '2020-01-01T00:00:00.000Z'").run();
+    getDb().prepare("UPDATE shows SET starts_on = ?, ends_on = ? WHERE id = ?").run(day(-9), day(-8), show.id);
+    expect(getLoop(b.id, l.id!)).toMatchObject({ status: "agreed", can_finish: true });
+    expect(getCaseEntry(showCard(b, umbreon))!.status).not.toBe("traded");
   });
 
   it("accepts a card already marked traded on the reservations page", () => {
@@ -511,7 +549,8 @@ describe("at the table", () => {
     const l = agreed();
     completeReservation(a.id, listForVendor(a.id)[0].id, "traded");
     expect(getLoop(fan.id, l.id!).status).toBe("agreed");
-    expect(finishLoop(b.id, l.id!).status).toBe("done");
+    expect(finishLoop(b.id, l.id!).status).toBe("agreed");
+    expect(finishLoop(fan.id, l.id!).status).toBe("done");
     expect(getCaseEntry(showCard(b, umbreon))!.status).toBe("traded");
   });
 

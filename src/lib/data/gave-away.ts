@@ -44,14 +44,14 @@ export const askKey = (t: { id: number; created_at: string; show_id: number | nu
 export const cameKey = (t: { id: number; created_at: string }): string => `handover:trade:${rowKey(t)}`;
 /**
  * Whoever traded with the vendor says that it took place: with "Yes, they did", or by taking the vendor's card. From now on what they gave is
- * not theirs, and the vendor can add it to their own cards, and hears so. Run it inside a transaction.
+ * not theirs, and the vendor can add it to their own cards, and hears so unless it was their own answer. Run it inside a transaction.
  */
-export function saidYes(t: { id: number; attendee_id: number; vendor_id: number; thread_id: number; show_id: number | null; created_at: string }): void {
+export function saidYes(t: { id: number; attendee_id: number; vendor_id: number; thread_id: number; show_id: number | null; created_at: string }, tell = true): void {
   const db = getDb(), gave = db.prepare("SELECT id, name, card_id FROM trade_cards WHERE trade_id = ? AND side = 'attendee' AND card_id IS NOT NULL ORDER BY id").all(t.id) as { id: number; name: string; card_id: number }[];
   db.prepare("UPDATE trades SET says = 'yes' WHERE id = ?").run(t.id);
   for (const r of gave) db.prepare("UPDATE trade_cards SET card_id = ? WHERE id = ?").run(gaveAway(r.card_id, t.vendor_id), r.id);
   forgetKey(t.attendee_id, askKey(t));
-  if (!gave.length) return;
+  if (!gave.length || !tell) return;
   const { name } = db.prepare("SELECT name FROM users WHERE id = ?").get(t.attendee_id) as { name: string };
   notify(t.vendor_id, {
     kind: "handover", dedupeKey: cameKey(t), href: `/inbox/${t.thread_id}#trade-${t.id}`,

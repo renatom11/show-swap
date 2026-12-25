@@ -6,7 +6,7 @@ import { Button, Notice, SubmitButton, type ButtonVariant } from "@/components/u
 import { answerTrade, type TradeActionState } from "../actions";
 
 export interface TradeOp {
-  op: "accept" | "decline" | "withdraw" | "cancel" | "complete" | "did" | "did_not" | "stands";
+  op: "accept" | "decline" | "withdraw" | "cancel" | "complete" | "did" | "did_not" | "stands" | "swapped" | "unsay" | "not_yet";
   label: string;
   variant?: ButtonVariant;
   /** It ends something, and one tap can be a slip: asked once, in the place of the buttons. The other person hears nothing before the yes. */

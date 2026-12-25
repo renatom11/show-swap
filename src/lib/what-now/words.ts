@@ -51,7 +51,7 @@ export type Fact =
   | { kind: "split"; id: number; lot: number; name: string; size: number; yes: number; left: number }
   | { kind: "trade"; id: number; thread: number; who: string; get: string; give: string }
   /** The vendor called the trade done. Is it? */
-  | { kind: "done"; id: number; thread: number; who: string; get: string; give: string }
+  | { kind: "done"; id: number; /** 0: a three-way trade. */ thread: number; who: string; get: string; give: string }
   | { kind: "seen"; request: number; name: string }
   /** A vendor has their cards in hand (src/lib/data/lent.ts) and nothing goes on without their yes. */
   | { kind: "lent"; id: number; who: string; booth: string; cards: string[] }
@@ -264,8 +264,8 @@ export function put(f: Fact, m: Moment): Said {
       };
     case "done":
       return {
-        ...quiet, key: `done:${f.id}`, about: [`trade:${f.id}`], href: `/inbox/${f.thread}#trade-${f.id}`, loss: 0.8, idle: 0.6, action: "See it and answer",
-        text: `${f.who} says your trade is done: their ${f.get} for your ${f.give}. Is that right?`,
+        ...quiet, key: `done:${f.thread ? "" : "loop:"}${f.id}`, about: [`${f.thread ? "trade" : "loop"}:${f.id}`], href: f.thread ? `/inbox/${f.thread}#trade-${f.id}` : `${m.base}/loops#loop-${f.id}`, loss: 0.8, idle: 0.6, action: "See it and answer",
+        text: `${f.who} says your trade is done: ${f.thread ? "their " : ""}${f.get} for your ${f.give}. Is that right?`,
         short: `Is your trade with ${f.who} done, as they say?`,
       };
     case "lent": {

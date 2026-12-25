@@ -279,6 +279,11 @@ function collect(userId: number, show: Show, day: string, at: Clock, lastCall?: 
 
   // A trade loop meets at one booth. The holds behind it are at others, and nobody has to walk to those.
   const loops = read.once("loops", () => loopStops(userId, show.id));
+  // They say that these have changed hands: nothing takes them back there while the other side has not answered.
+  const swapped = read.once("swapped", () => db.prepare(
+    `SELECT tc.show_card_id AS id FROM trades t JOIN trade_cards tc ON tc.trade_id = t.id WHERE t.attendee_id = @me AND t.show_id = @show AND t.status = 'accepted' AND t.says = 'yes' AND tc.show_card_id IS NOT NULL
+     UNION SELECT g.show_card_id FROM loop_legs m JOIN loops l ON l.id = m.loop_id JOIN loop_legs g ON g.loop_id = l.id AND g.receiver_id = m.giver_id WHERE m.giver_id = @me AND l.show_id = @show AND l.status = 'agreed' AND m.says = 'yes' AND g.show_card_id IS NOT NULL`,
+  ).all({ me: userId, show: show.id }) as { id: number }[]);
   const loopHolds = new Set(loops.map((l) => l.gets_card));
 
   // A lot is one stop too, however many of its cards are held in this person's name.
@@ -335,6 +340,7 @@ function collect(userId: number, show: Show, day: string, at: Clock, lastCall?: 
   for (const m of matches) {
     if (m.kind === "set" || m.kind === "looked") add(m.show_card_id, { reason: "call", pulls: m.kind === "set", since: m.called_at, query: m.why, tie: m.kind });
   }
+  for (const { id } of swapped) if (!found.get(id)?.loop) found.delete(id);
   for (const c of called) { const r = found.get(c.show_card_id); if (r) r.called = true; }
 
   const aside: WalkAside[] = [];

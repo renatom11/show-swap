@@ -18,7 +18,7 @@ export default async function TradesPage() {
   const mine = (t: TradeView) => (t.status === "pending" && !t.i_proposed) || (t.unsaid && !t.show_over);
   const groups: [string, TradeView[]][] = [
     ["Waiting for your answer", trades.filter(mine)],
-    ["Agreed", trades.filter((t) => t.status === "accepted")],
+    ["Agreed", trades.filter((t) => t.status === "accepted" && !mine(t))],
     ["Waiting for the other side", trades.filter((t) => t.status === "pending" && t.i_proposed)],
     ["Earlier", trades.filter((t) => t.status !== "pending" && t.status !== "accepted" && !mine(t))],
   ];

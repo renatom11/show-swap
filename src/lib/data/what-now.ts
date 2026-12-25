@@ -30,6 +30,7 @@ import { knownSmall, needsVendors, type Floor } from "@/lib/tables/needs";
 import { turnAhead } from "./line";
 import { turnSays } from "@/lib/line/words";
 import { noCards } from "@/lib/tables/none";
+import { loopsToConfirm } from "./loops";
 import { tradesToConfirm } from "./trades";
 import { countTrail } from "./trail";
 import { countCase } from "./vendors";
@@ -140,7 +141,8 @@ function answers(userId: number, show: Show, now: number): Fact[] {
   ];
 }
 
-const toConfirm = (userId: number, show: Show): Fact[] => tradesToConfirm(userId, show.id).map((t) => ({ kind: "done", id: t.id, thread: t.thread_id, who: t.who, get: joined(t.get), give: joined(t.give) }));
+const toConfirm = (userId: number, show: Show): Fact[] => [...tradesToConfirm(userId, show.id), ...loopsToConfirm(userId, show.id).map((l) => ({ ...l, thread_id: 0 }))]
+  .map((t) => ({ kind: "done", id: t.id, thread: t.thread_id, who: t.who, get: joined(t.get), give: joined(t.give) }));
 
 /** Second looks: one somebody took for them and they have not thanked for yet, and one they said they would take. */
 function eyes(userId: number, show: Show, now: number, place: PlaceOf): Fact[] {
@@ -294,7 +296,7 @@ function afterwards(userId: number | null, show: Show, at: Clock, cards: number)
     if (asked.n >= FEWEST_PEOPLE) out.push({ kind: "looked" });
   }
   if (userId !== null) {
-    const asked = toConfirm(userId, show), open = new Set(asked.map((f) => "id" in f && f.id));
+    const asked = toConfirm(userId, show), open = new Set(asked.map((f) => "thread" in f && f.thread && f.id));
     out.push(...asked);
     const mine = getDb()
       .prepare(

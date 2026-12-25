@@ -119,7 +119,7 @@ function remove(me: number, name: string): void {
   const keepCards = new Set(ids(
     `SELECT c.id FROM cards c WHERE c.owner_id = ? AND (EXISTS (SELECT 1 FROM show_cards sc WHERE sc.card_id = c.id)
        OR EXISTS (SELECT 1 FROM trade_cards tc JOIN trades t ON t.id = tc.trade_id WHERE tc.card_id = c.id AND t.status = 'completed')
-       OR EXISTS (SELECT 1 FROM loop_legs g JOIN loops l ON l.id = g.loop_id WHERE g.card_id = c.id AND g.giver_id = ? AND l.status = 'done')
+       OR EXISTS (SELECT 1 FROM loop_legs g JOIN loops l ON l.id = g.loop_id WHERE g.card_id = c.id AND g.giver_id = ? AND (l.status = 'done' OR g.says = 'yes'))
        OR EXISTS (SELECT 1 FROM handovers h WHERE h.card_id = c.id AND h.from_id = ? AND h.status = 'done'))`, me, me, me,
   ));
   const cards = ids("SELECT id FROM cards WHERE owner_id = ?", me).filter((id) => !keepCards.has(id));

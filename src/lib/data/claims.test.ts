@@ -211,13 +211,13 @@ describe("a card given away at somebody else's table", () => {
     D.claimDeal(vendor.id, D.dealCards(vendor.id)[0].deal);
     expect([D.getCard(mine.id)!.quantity, D.getCaseEntry(mineSc)!.status, D.unavailableCollectionCards([mine.id]).size]).toEqual([1, "available", 0]);
   });
-  it("covers a case it was put in after the trade", () => {
+  it("is not taken from them once they say that they still have it, and put it in a case again", () => {
     D.removeFromCase(x.id, mineSc);
     traded();
     D.notSold(x.id, mine.id); // marked traded: no case takes it before its owner says that they have it
     mineSc = put(x, mine);
-    D.claimDeal(vendor.id, D.dealCards(vendor.id)[0].deal);
-    expect(D.getCaseEntry(mineSc)!.status).toBe("traded");
+    expect(D.dealCards(vendor.id)).toEqual([]);
+    expect(D.getCaseEntry(mineSc)!.status).toBe("available");
   });
 });
 

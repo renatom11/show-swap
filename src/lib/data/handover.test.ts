@@ -380,6 +380,8 @@ describe("a trade loop", () => {
     acceptLoop(second.id, id!);
     expect(dealCards(buyer.id)).toEqual([]);
     finishLoop(vendor.id, id!);
+    expect([buyer, vendor, second].map((who) => dealCards(who.id).map((d) => d.name))).toEqual([[], [], ["Gengar"]]); // each gives their own
+    finishLoop(buyer.id, id!); finishLoop(second.id, id!);
     for (const [who, name] of [[buyer, "Umbreon"], [vendor, "Typhlosion"], [second, "Gengar"]] as const) {
       const offers = dealCards(who.id);
       expect(offers).toMatchObject([{ kind: "loop", ref: id, name, card_id: null }]);

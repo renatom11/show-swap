@@ -414,7 +414,7 @@ CREATE TABLE IF NOT EXISTS trades (
               CHECK (status IN ('pending','accepted','declined','withdrawn','countered','cancelled','completed')),
   created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   updated_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
-  says        TEXT NOT NULL DEFAULT ''        -- attendee_id, after the vendor's "Trade done": 'yes', or 'no' (the trade is 'cancelled' then, and counts for nobody)
+  says        TEXT NOT NULL DEFAULT ''        -- attendee_id, after the vendor's "Trade done": 'yes', or 'no' (the trade is 'cancelled' then, and counts for nobody). 'yes' while it is 'accepted': they said it first, and the vendor has not answered
 );
 CREATE INDEX IF NOT EXISTS trades_thread ON trades(thread_id);
 CREATE INDEX IF NOT EXISTS trades_attendee ON trades(attendee_id);
@@ -669,6 +669,7 @@ CREATE TABLE IF NOT EXISTS loop_legs (
   made_hold      INTEGER NOT NULL DEFAULT 0,  -- 1: the loop made that hold, so ending the loop ends it
   title          TEXT NOT NULL,               -- kept, so an ended loop still says what it was
   answer         TEXT NOT NULL DEFAULT '' CHECK (answer IN ('','yes','no')),
+  says           TEXT NOT NULL DEFAULT '',    -- 'yes': the giver says that the cards went round. Only then does theirs count as traded
   PRIMARY KEY (loop_id, pos)
 );
 CREATE INDEX IF NOT EXISTS loop_legs_giver ON loop_legs(giver_id);
