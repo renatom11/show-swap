@@ -1,0 +1,59 @@
+"use client";
+// What the server last said about somebody's holds and messages (src/lib/data/news.ts), for whatever page is open. It comes with the page, and
+// then with the answers to questions that this phone asks anyway. Kept in memory only: a page that is opened anew brings its own.
+import { useSyncExternalStore } from "react";
+import type { HoldLine, News } from "@/lib/data";
+import { aloud } from "../aloud";
+import { ourAnswer } from "../answer";
+
+/** `came`: it arrived while this page was open, so it shows on every page until it was opened or put away. */
+export type Hold = HoldLine & { came?: string };
+export interface Heard extends Omit<News, "holds"> { who: number; holds: Hold[] }
+let now: Heard | null = null, at = 0;
+const listeners = new Set<() => void>();
+function set(next: Heard): void {
+  now = next;
+  for (const l of listeners) l();
+}
+const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
+/** Null until this page has heard anything: then the page's own numbers stand. */
+export function useNews(who?: number): Heard | null {
+  const s = useSyncExternalStore(subscribe, () => now, () => null);
+  return s && (who === undefined || s.who === who) ? s : null;
+}
+
+const older = (a: string, b: string) => { const [boot, n] = a.split("."), [other, m] = b.split("."); return boot === other && Number(n) <= Number(m); };
+/** What the page that is open brought with it. */
+export function pageNews(who: number, news: News): void {
+  if (now?.who === who) return hearNews(news);
+  at = Date.now();
+  set({ ...news, who });
+}
+/** An answer to a question that said what this phone knows. Null: nothing has changed. */
+export function hearNews(news: News | null | undefined): void {
+  if (news === undefined || !now) return;
+  at = Date.now();
+  if (!news || older(news.v, now.v)) return;
+  const had = new Map(now.holds.map((h) => [h.key, h])), came = news.holds.filter((h) => !had.has(h.key)), wrote = news.wrote && news.wrote.id > (now.wrote?.id ?? 0) ? news.wrote : null;
+  set({ ...news, wrote: news.wrote ?? now.wrote, who: now.who, holds: news.holds.map((h) => had.get(h.key) ?? { ...h, came: location.pathname }) });
+  const say = [...came.map((h) => h.text).reverse(), wrote && location.pathname !== `/inbox/${wrote.thread}` ? `${wrote.who} wrote to you.` : ""].filter(Boolean).join(" ");
+  if (say) aloud(say);
+}
+/** The address of a question, with what this phone knows already. */
+export const withNews = (href: string) => (now ? `${href}&n=${encodeURIComponent(now.v)}` : href);
+
+/** For a phone that asks nothing else. Whatever brought the news a moment ago, a page or another question, will do. */
+export async function askNews(again = 40_000): Promise<boolean> {
+  if (!now || Date.now() - at < again) return true;
+  const r = await ourAnswer<{ numbers: unknown; news?: News | null }>(await fetch(withNews("/shows/-/live?of=line"), { cache: "no-store", signal: AbortSignal.timeout(8000) }), "numbers");
+  hearNews(r?.news);
+  return r !== null;
+}
+/** It stood on the page it is about, and they have gone on. */
+export const leftPage = (path: string) => readHolds((now?.holds ?? []).filter((h) => h.href === path).map((h) => h.id));
+/** Opened, or put away. */
+export function readHolds(ids: readonly number[]): void {
+  if (!now || !ids.length) return;
+  set({ ...now, alerts: Math.max(0, now.alerts - ids.length), holds: now.holds.filter((h) => !ids.includes(h.id)) });
+  void fetch("/shows/-/live", { method: "POST", keepalive: true, headers: { "content-type": "application/json" }, body: JSON.stringify({ who: now.who, seen: ids }) }).catch(() => { /* then it is there again next time */ });
+}

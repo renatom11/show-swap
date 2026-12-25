@@ -23,7 +23,7 @@ import { setCardAction } from "../../actions";
 import type { BoxDeskData } from "../boxes/desk";
 import { useWhere } from "../boxes/useWhere";
 import { useOutbox } from "../pack/outbox";
-import { copiesOf, isHeld, rowsNow, whoTook, type Held } from "../pack/ticks";
+import { copiesOf, isHeld, rowsNow, whoTook, whoTookIt, type Held } from "../pack/ticks";
 import { missingByCodeAction, sawMissingAction, setCertAction, whoseSlabAction, type Elsewhere } from "./actions";
 import { unpackDesk, type PackedDesk } from "./desk";
 import { inCase, isGone, modesFor, onScan, progressOf, undoOf, type Dest, type Mode } from "./moment";
@@ -278,7 +278,7 @@ interface ResultProps {
   ask: PackDo | null;
   addNew: boolean;
   onAddNew: (on: boolean) => void;
-  /** `held`: of several copies, the one that was on hold. */
+  /** `held`: who took it, when somebody has it on hold. */
   onDo: (what: PackDo, sure?: boolean, held?: Held) => void;
   onHold: (status: "reserved" | "available", /** Several copies: how many are to be put aside. */ aside?: number) => void;
   onNo: () => void;
@@ -363,12 +363,12 @@ function Result({ card: c, goes, notice, mode, live, slug, unsent, saving, text,
       {notice && <MissingNote notice={notice} forCase={inside ? undefined : slug} className="mx-3 mb-3" />}
       {ask ? (
         <div role="group" aria-label="Confirm" className="border-t-2 border-ink bg-sunken p-3">
-          <p className="text-sm font-bold">{!several ? `${c.promised.join(" and ")} had a hold on it. That will be marked completed, as if they got the card.` : whoTook(c.promised, one, c.aside)}</p>
+          <p className="text-sm font-bold">{!several ? whoTookIt(c.promised.join(" and ")) : whoTook(c.promised, one, c.aside)}</p>
           <div className="mt-2 grid grid-cols-2 gap-2">
-            {several && one && <Button className="col-span-2 wrap-anywhere" onClick={() => onDo(ask, true, true)}>{c.promised[0]}</Button>}
+            {(several ? one : c.promised.length > 0) && <Button className="col-span-2 wrap-anywhere" onClick={() => onDo(ask, true, one || c.promised.length === 1 || undefined)}>{c.promised.join(" and ")}</Button>}
             {several && c.aside ? <Button className="col-span-2" onClick={() => onDo(ask, true, "aside")}>One I put aside</Button> : null}
-            <Button variant="secondary" onClick={onNo}>Not yet</Button>
-            <Button onClick={() => onDo(ask, true)}>{several ? (c.promised.length ? "Somebody else" : "Another one") : `Mark ${ask}`}</Button>
+            <Button variant="secondary" onClick={onNo}>{c.promised.length ? "Leave it" : "Not yet"}</Button>
+            <Button onClick={() => onDo(ask, true, c.promised.length ? "other" : undefined)}>{c.promised.length ? "Somebody else" : several ? "Another one" : `Mark ${ask}`}</Button>
           </div>
         </div>
       ) : buttons && <div className="grid grid-cols-2 gap-2 border-t-2 border-line p-2.5">{buttons}</div>}

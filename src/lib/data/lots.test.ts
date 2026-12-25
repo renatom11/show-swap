@@ -85,6 +85,8 @@ describe("a lot", () => {
     setStatus(vendor.id, sc[0], "sold");
     expect(make).toThrow("Alakazam has been sold");
     setStatus(vendor.id, sc[0], "available");
+    expect(make).toThrow("Alakazam is on hold. Release it first"); // Undo brings the hold back
+    setStatus(vendor.id, sc[0], "available");
     setLocation(vendor.id, sc[1], "off_site");
     expect(make).toThrow(/Blastoise is not at the show/);
   });

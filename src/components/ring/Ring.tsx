@@ -13,7 +13,7 @@ const SAYS = {
   table: { ask: "Your phone can ring for holds, messages and numbers.", on: "" },
   inbox: { ask: "At a show, your phone can ring when somebody writes to you.", on: "" },
 } as const;
-const LOOK = "so look now and then.";
+const LOOK = "but any page of ShowSwap that is open tells you.";
 
 export function Ring({ who, why, className }: { who: number; why: keyof typeof SAYS; className?: string }) {
   const way = useWay(who), no = useSaidNo(), [busy, setBusy] = useState(false), [wrong, setWrong] = useState(""), [asked, setAsked] = useState(false);

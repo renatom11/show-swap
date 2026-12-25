@@ -10,11 +10,12 @@ export interface CardHolds {
   heldFor: string;
   /** Open requests for the same single-copy card in the vendor's other shows. Selling or trading it declines them. */
   elsewhere: number;
-  /** Several copies: how many there are, and who has one on hold. A hold is for one copy (src/lib/data/copies.ts). */
+  /** Who has it on hold. "Sold" does not say that they are the one who took it, so it is asked. */
+  holders?: { id: number; name: string }[];
+  /** Several copies: how many there are. A hold is for one copy (src/lib/data/copies.ts). */
   copies?: number;
   /** And how many the vendor put aside by hand. Nobody is told when one of those goes. */
   aside?: number;
-  holders?: { id: number; name: string }[];
 }
 export const NO_HOLDS: CardHolds = { confirmed: 0, pending: 0, heldFor: "", elsewhere: 0 };
 
@@ -60,6 +61,11 @@ export function holdEffect(holds: readonly CardHolds[], change: ShowCardStatus |
     if (t.confirmed) parts.push(`${holdsPhrase(t)} will be released (${t.confirmed === 1 ? "they see" : "those buyers see"} it as declined)`);
   }
   return parts.length ? `${parts.join(" and ")}.` : "";
+}
+
+/** What else a sale does, once somebody has said who took it: `others` are those who only asked. */
+export function askedToo(holds: readonly CardHolds[]): string {
+  return holdEffect(holds.map((h) => ({ ...h, confirmed: 0, heldFor: "" })), "sold");
 }
 
 /** Short label for a card row: "Held for Casey", "1 on hold", "2 requests waiting". */

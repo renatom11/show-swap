@@ -143,14 +143,14 @@ describe("a hold is for one copy", () => {
     D.setStatus(vendor.id, line, "sold");
     expect([statusOf(a), statusOf(b), status()]).toEqual(["confirmed", "completed", "reserved"]);
   });
-  it("whoever had it on hold bought it: their copy goes, and Undo ends that", () => {
+  it("whoever had it on hold bought it: their copy goes, and Undo makes it a hold again", () => {
     const r = hold(fan), theirs = hold(other);
     const done = D.completeReservation(vendor.id, r, "sold");
     expect(done).toMatchObject({ show_card_id: copies()[0].show_card_id, status: "completed", outcome: "sold" });
     expect([left(), statusOf(theirs)]).toEqual([4, "confirmed"]);
     expect(D.dealCards(fan.id)).toMatchObject([{ kind: "reservation", card_id: null }]);
     D.setStatus(vendor.id, done.show_card_id, "available");
-    expect(D.getReservation(r)).toMatchObject({ show_card_id: line, outcome: "available" });
+    expect(D.getReservation(r)).toMatchObject({ show_card_id: line, status: "confirmed", outcome: "" });
     expect([left(), D.dealCards(fan.id)]).toEqual([5, []]);
   });
   it("came and did not buy: free again", () => {

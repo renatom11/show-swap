@@ -104,7 +104,7 @@ export function endLoop(loop: LoopRow, legs: readonly LegRow[], ended: Exclude<L
     .prepare("UPDATE loops SET status = 'off', ended = ?, ended_text = ?, updated_at = ? WHERE id = ? AND status IN ('open','agreed')")
     .run(ended, text, nowIso(), loop.id).changes;
   if (!n) return;
-  for (const g of legs) if (g.made_hold && g.reservation_id !== null && g.hold_status === "confirmed") declineReservation(g.giver_id, g.reservation_id);
+  for (const g of legs) if (g.made_hold && g.reservation_id !== null && g.hold_status === "confirmed") declineReservation(g.giver_id, g.reservation_id, true);
   const href = loopHref(showById(loop.show_id), loop.id);
   for (const g of legs) {
     if (g.giver_id === actor) continue;

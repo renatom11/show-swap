@@ -84,7 +84,7 @@ export class Outbox {
     let queue = this.state.queue;
     for (const cardId of cardIds) {
       const clock = Math.max(Date.now(), ...queue.map((t) => t.clock + 1), ...this.state.saved.map((t) => t.clock + 1));
-      queue = enqueue(queue, { cardId, do: typeof what === "function" ? what(cardId) : what, clock, ...(copies?.n && copies) });
+      queue = enqueue(queue, { cardId, do: typeof what === "function" ? what(cardId) : what, clock, ...(copies?.n ? copies : copies?.held && { held: copies.held }) });
     }
     this.set({ queue, error: "" });
     void this.send();

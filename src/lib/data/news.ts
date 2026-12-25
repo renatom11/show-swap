@@ -1,0 +1,78 @@
+// What reaches somebody on whatever page they have open: a hold that was answered or has ended, a message, and how much is unread. It rides
+// on the questions their phone asks anyway (?of=line, ?of=table and ?of=meet of src/app/shows/[slug]/live), and a phone that asks nothing asks
+// only while its owner waits for somebody.
+// Every phone asks all day, so an answer without news must cost nothing: each person has a number in memory that goes up when something is
+// written for them, and only a phone that has another number is read anything. After a restart every number is new, and each phone gets one full answer.
+import { randomBytes } from "node:crypto";
+import { getDb } from "@/lib/db";
+import { showPhase, showToday } from "@/lib/format";
+import { unreadCount } from "./messages";
+import { unreadNotificationCount } from "./notifications";
+import { getShow } from "./shows";
+import { closedTo } from "./standing";
+
+/** A hold of theirs, as its alert tells it (./hold-news.ts). `at`: the page of its show. */
+export interface HoldLine { id: number; key: string; text: string; href: string; at: string }
+export interface News {
+  v: string;
+  alerts: number;
+  unread: number;
+  holds: HoldLine[];
+  /** They wait for somebody, so their phone asks. */
+  waits: boolean;
+  /** Who wrote last. */
+  wrote: { id: number; who: string; thread: number } | null;
+}
+interface Seen { n: number; wrote?: { id: number; by: number; thread: number }; own?: { n: number; at: number; db: object; holds: HoldLine[]; waits: boolean } }
+const HOUR_MS = 3_600_000, DAY_MS = 24 * HOUR_MS, TALK_DAYS = 7, MOST = 5, MOST_PEOPLE = 20_000;
+// Pages and addresses are bundles of their own, and this is one memory for both.
+const memory = ((globalThis as { __showswapNews?: { boot: string; people: Map<number, Seen> } }).__showswapNews ??= { boot: "", people: new Map() });
+/** Made at the first question: Cloudflare gives no random numbers while a program is being read in. */
+const boot = (): string => (memory.boot ||= randomBytes(4).toString("hex"));
+function seen(userId: number): Seen {
+  let s = memory.people.get(userId);
+  if (!s) {
+    if (memory.people.size >= MOST_PEOPLE) { memory.people.clear(); memory.boot = ""; }
+    memory.people.set(userId, (s = { n: 0 }));
+  }
+  return s;
+}
+
+/** Something was written for this person, or they have read it. */
+export function stir(userId: number, wrote?: Seen["wrote"]): void {
+  const s = seen(userId);
+  s.n++;
+  if (wrote) s.wrote = wrote;
+}
+/** Alerts lead somewhere else now. */
+export function stirLinks(): void {
+  for (const s of memory.people.values()) delete s.own;
+}
+
+function own(userId: number, s: Seen, alerts: number, now: number): { holds: HoldLine[]; waits: boolean } {
+  const db = getDb();
+  if (s.own && s.own.n === s.n && s.own.db === db && now - s.own.at < HOUR_MS) return s.own;
+  const rows = !alerts ? [] : db.prepare("SELECT id, text, href, created_at, dedupe_key AS topic FROM notifications WHERE user_id = ? AND read_at IS NULL AND substr(dedupe_key, 1, 4) = 'hold' ORDER BY id DESC LIMIT ?")
+    .all(userId, MOST) as { id: number; text: string; href: string; created_at: string; topic: string }[];
+  const holds = rows.flatMap((r): HoldLine[] => {
+    const id = Number(/:show:(\d+):/.exec(r.topic)?.[1] ?? 0), show = id ? getShow(id) : null, slug = show?.slug ?? /^\/shows\/([^/?#]+)/.exec(r.href)?.[1];
+    return show && showPhase(show, new Date(now)) === "past" ? [] : [{ id: r.id, key: `${r.id}@${r.created_at}`, text: r.text, href: r.href, at: slug ? `/shows/${slug}` : "" }];
+  });
+  const day = (ms: number) => showToday(null, new Date(now + ms));
+  const { waits } = db.prepare(
+    `SELECT EXISTS (SELECT 1 FROM reservations r JOIN show_cards sc ON sc.id = r.show_card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id JOIN shows s ON s.id = sv.show_id
+                    WHERE r.requester_id = ? AND r.status IN ('pending','confirmed') AND s.ends_on >= ?)
+         OR EXISTS (SELECT 1 FROM threads WHERE starter_id = ? AND updated_at > ?) OR EXISTS (SELECT 1 FROM threads WHERE vendor_id = ? AND updated_at > ?)
+         OR EXISTS (SELECT 1 FROM show_vendors sv JOIN shows s ON s.id = sv.show_id WHERE sv.user_id = ? AND s.starts_on <= ? AND s.ends_on >= ?) AS waits`,
+  ).get(userId, day(-DAY_MS), userId, new Date(now - TALK_DAYS * DAY_MS).toISOString(), userId, new Date(now - TALK_DAYS * DAY_MS).toISOString(), userId, day(0), day(0)) as { waits: number };
+  s.own = { n: s.n, at: now, db, holds, waits: waits > 0 };
+  return s.own;
+}
+
+export function newsOf(userId: number, now: number = Date.now()): News {
+  const s = seen(userId), alerts = unreadNotificationCount(userId), unread = unreadCount(userId), { holds, waits } = own(userId, s, alerts, now);
+  const by = unread && s.wrote && !closedTo(userId).has(s.wrote.by) ? (getDb().prepare("SELECT name FROM users WHERE id = ?").get(s.wrote.by) as { name: string } | undefined) : undefined;
+  return { v: `${boot()}.${s.n}`, alerts, unread, holds, waits, wrote: by ? { id: s.wrote!.id, who: by.name, thread: s.wrote!.thread } : null };
+}
+/** For a phone that says what it knows. Null: that is still so, and nothing was read. */
+export const newsSince = (userId: number, known: string, now?: number): News | null => (known === `${boot()}.${seen(userId).n}` ? null : newsOf(userId, now));

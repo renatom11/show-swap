@@ -33,10 +33,11 @@ function opsFor(r: ReservationView, side: Side): { ops: ReservationOp[]; legend?
   }
   if (isGone(r)) return { ops: [{ op: "available", label: "Close as completed" }, { op: "decline", label: "Decline" }] };
   return {
-    legend: "Completed? Say what happened to the card:",
+    legend: `Did ${r.requester_name} come? Say what happened to the card:`,
     ops: [
       { op: "sold", label: "Sold", variant: "primary" },
       { op: "traded", label: "Traded", variant: "primary" },
+      { op: "other", label: "Somebody else took it" },
       { op: "available", label: "Still available" },
       { op: "decline", label: "Let it go", variant: "ghost" },
     ],

@@ -13,7 +13,7 @@ export const HOLD_VIEW = `
          c.year AS year, c.variant AS variant, c.condition AS condition, c.grader AS grader, c.grade AS grade,
          c.image_url AS image_url, c.intent AS intent,
          sc.location AS location, sc.status AS show_card_status,
-         s.id AS show_id, s.slug AS show_slug, s.name AS show_name,
+         s.id AS show_id, s.slug AS show_slug, s.name AS show_name, s.starts_on, s.ends_on, s.timezone,
          sv.id AS show_vendor_id, ${CARD_BOOTH} AS booth, v.id AS vendor_id, v.name AS vendor_name, q.name AS requester_name,
          (SELECT w.booth FROM show_vendors w WHERE w.show_id = sv.show_id AND w.user_id = r.requester_id AND w.removed_at = '') AS requester_booth
   FROM reservations r

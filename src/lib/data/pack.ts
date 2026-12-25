@@ -3,18 +3,18 @@
 // is, so a tick here goes through setLocation / setStatus / addCardsToCase and the public case follows.
 import { copiesGone, lastCopy } from "./copies";
 import { getDb } from "@/lib/db";
-import { cardTitle, nowIso, showPhase, showToday, type Clock, type ShowPhase } from "@/lib/format";
+import { nowIso, showPhase, showToday, type Clock, type ShowPhase } from "@/lib/format";
 import type { Card, CardLocation, CaseEntry, Show, ShowCardStatus } from "@/lib/types";
 import { calledThatDay } from "./called";
-import { answerBring, bringVisitors, settleBring, tellLatest, visitText, type BringVisitor } from "./bring";
+import { answerBring, bringVisitors, settleBring, visitText, type BringVisitor } from "./bring";
 import { addCardsToCase, getCase, setLocation, setStatus } from "./case";
 import { holdsIn, ownCards, ticksIn, type PackMark as Mark } from "./case-desk";
 import { cameFor } from "./took-in";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { HANDED, MARKED_GONE } from "./handed";
+import { tellHome } from "./hold-news";
 import { lotTags } from "./lot-guard";
 import { caseValues, marketValues, type MarketValue } from "./market";
-import { rowKey } from "./notifications";
 import { completeReservation } from "./reservations";
 import { getShow } from "./shows";
 import { sightingAsksFor } from "./sightings";
@@ -289,8 +289,8 @@ export interface PackTick {
   ageMs: number;
   /** Several copies: how many the phone showed (./copies.ts). Then a tap is about one of them, and the next is about the next one. */
   n?: number;
-  /** Several copies, and the one that went is the one somebody had on hold, or one the vendor had put aside. */
-  held?: boolean | "aside";
+  /** Whose went: that of whoever had it on hold, one the vendor had put aside, or "other": somebody had it on hold, and somebody else took it. */
+  held?: boolean | "aside" | "other";
 }
 /** stale: somebody ticked it later on another device, and that stands. */
 export interface PackResult { cardId: number; outcome: "saved" | "stale" | "failed"; message: string }
@@ -322,7 +322,7 @@ function applyTick(userId: number, show: Show, showVendorId: number, tick: PackT
   if (sc.lent) throw new NotAllowedError("That card is not yours. Give it back to whose it is");
   const m = db.prepare("SELECT * FROM pack_marks WHERE show_card_id = ?").get(sc.id) as Mark | undefined;
   // Sent once more because the answer got lost: that copy is marked.
-  if (tick.n && m && m.device === tick.device && m.device_clock >= tick.clock) return done("saved");
+  if ((tick.n || tick.held) && m && m.device === tick.device && m.device_clock >= tick.clock) return done("saved");
   const tapped = new Date(Date.now() - Math.min(Math.max(tick.ageMs, 0), MAX_AGE_MS)).toISOString();
   if (m && (m.device === tick.device ? m.device_clock > tick.clock : m.marked_at > tapped)) return done("stale", "Changed on another device since. That later tick stands.");
 
@@ -339,14 +339,14 @@ function applyTick(userId: number, show: Show, showVendorId: number, tick: PackT
       backDay = "";
       if (sc.location !== to) setLocation(userId, sc.id, to);
       else settleBring([sc.id]);
-      tellHolders(show, sc.id, true);
+      tellHome([sc.id], true);
       break;
     case "home":
       decision = "home";
       backDay = "";
       if (sc.location !== "off_site") setLocation(userId, sc.id, "off_site");
       answerBring(sc.id, "staying", at);
-      tellHolders(show, sc.id, false);
+      tellHome([sc.id], false);
       break;
     case "undo": {
       const home = decision === "home";
@@ -356,7 +356,7 @@ function applyTick(userId: number, show: Show, showVendorId: number, tick: PackT
       prev = "";
       if (was === "off_site") answerBring(sc.id, "waiting", at);
       if (sc.location !== was) setLocation(userId, sc.id, was);
-      if (home) tellHolders(show, sc.id, true);
+      if (home) tellHome([sc.id], true);
       break;
     }
     case "back":
@@ -368,7 +368,7 @@ function applyTick(userId: number, show: Show, showVendorId: number, tick: PackT
         db.prepare("UPDATE bring_requests SET status = 'closed' WHERE show_card_id = ? AND status = 'coming'").run(sc.id);
         // First, because it is what tells an agreed loop that the card is packed up and not left at home.
         db.prepare("INSERT INTO pack_marks (show_card_id, back_day, marked_at) VALUES (?, ?, ?) ON CONFLICT (show_card_id) DO UPDATE SET back_day = excluded.back_day").run(sc.id, backDay, tapped);
-        setLocation(userId, sc.id, "off_site");
+        setLocation(userId, sc.id, "off_site", true);
       }
       break;
     case "unback":
@@ -382,11 +382,15 @@ function applyTick(userId: number, show: Show, showVendorId: number, tick: PackT
     case "sold":
     case "traded":
       if (tick.held === "aside") setStatus(userId, sc.id, tick.do, tapped, false, tick.n, true);
-      else if (tick.held) {
+      // Marked on another phone as well.
+      else if (tick.held === true && (tick.n ?? 1) <= 1 && isGone) break;
+      else if (tick.held === true) {
         const holds = db.prepare("SELECT id FROM reservations WHERE show_card_id = ? AND status = 'confirmed'").all(sc.id) as { id: number }[];
-        if (holds.length !== 1) throw new ValidationError("That hold has changed. Say in your case who took the card");
-        completeReservation(userId, holds[0].id, tick.do);
-      } else if ((tick.n ?? 1) > 1 || sc.status !== tick.do) setStatus(userId, sc.id, tick.do, tapped, false, tick.n);
+        // Promised in a deal of the vendor's own, without a hold.
+        if (!holds.length && (tick.n ?? 1) <= 1) setStatus(userId, sc.id, tick.do, tapped);
+        else if (holds.length !== 1) throw new ValidationError("That hold has changed. Say in your case who took the card");
+        else completeReservation(userId, holds[0].id, tick.do);
+      } else if ((tick.n ?? 1) > 1 || sc.status !== tick.do) setStatus(userId, sc.id, tick.do, tapped, false, tick.n, false, tick.held === "other");
       break;
     case "unsold":
       if (isGone) setStatus(userId, sc.id, "available");
@@ -402,27 +406,6 @@ function applyTick(userId: number, show: Show, showVendorId: number, tick: PackT
        marked_at = excluded.marked_at, device = excluded.device, device_clock = excluded.device_clock`,
   ).run(sc.id, decision, backDay, prev, tapped, tick.device, tick.clock);
   return done("saved");
-}
-
-/** Someone with a confirmed hold hears when their card stays home, and when that changes. Their hold itself stands. */
-function tellHolders(show: Show, showCardId: number, coming: boolean): void {
-  const rows = getDb()
-    .prepare(
-      `SELECT r.id AS hold, r.created_at AS asked_at, r.requester_id AS person, v.name AS vendor, c.* FROM reservations r JOIN show_cards sc ON sc.id = r.show_card_id
-       JOIN show_vendors sv ON sv.id = sc.show_vendor_id JOIN users v ON v.id = sv.user_id JOIN cards c ON c.id = sc.card_id
-       WHERE r.show_card_id = ? AND r.status = 'confirmed'`,
-    )
-    .all(showCardId) as (Card & { hold: number; asked_at: string; person: number; vendor: string })[];
-  for (const r of rows) {
-    tellLatest(
-      r.person, `hold-home:${rowKey({ id: r.hold, created_at: r.asked_at })}`,
-      coming
-        ? `${r.vendor} is bringing ${cardTitle(r)} to ${show.name} after all. It is still held for you.`
-        : `${r.vendor} is leaving ${cardTitle(r)} at home, not bringing it to ${show.name}. You had it on hold, so message them before you make the trip.`,
-      `/shows/${show.slug}/cards/${showCardId}`,
-      { onlyIfTold: coming },
-    );
-  }
 }
 
 /**

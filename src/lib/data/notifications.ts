@@ -1,5 +1,6 @@
 import { getDb, keptHere } from "@/lib/db";
 import type { Notification } from "@/lib/types";
+import { stir } from "./news";
 import { chunks, clampLimit, cleanIds, nowIso, placeholders } from "./util";
 
 export interface NotifyInput {
@@ -65,6 +66,7 @@ export function notify(userId: number, { kind, text, href, dedupeKey }: NotifyIn
       )
       .run(userId, kind, body, link, key, nowIso()).changes;
     if (!made) db.prepare("UPDATE notifications SET text = ?, href = ? WHERE user_id = ? AND dedupe_key = ?").run(body, link, userId, key);
+    stir(userId);
     if (made && Date.now() - prunedAt > DAY_MS) {
       prunedAt = Date.now();
       pruneNotifications();
@@ -98,6 +100,7 @@ export function unreadNotificationCount(userId: number): number {
 export function markNotificationsRead(userId: number, ids?: readonly number[]): number {
   const db = getDb();
   const now = nowIso();
+  stir(userId);
   if (!ids) return db.prepare("UPDATE notifications SET read_at = ? WHERE user_id = ? AND read_at IS NULL").run(now, userId).changes;
   let n = 0;
   for (const part of chunks(cleanIds(ids))) {

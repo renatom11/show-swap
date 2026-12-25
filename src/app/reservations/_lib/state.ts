@@ -1,6 +1,7 @@
 import type { BadgeTone } from "@/components/ui";
-import { cardTable } from "@/lib/booths";
+import { cardTable, whereWhen } from "@/lib/booths";
 import type { ReservationView } from "@/lib/data";
+import { showPhase } from "@/lib/format";
 
 export type Side = "requester" | "vendor";
 export interface ReservationState {
@@ -36,6 +37,12 @@ export function reservationState(r: ReservationView, side: Side): ReservationSta
       detail: mine ? "It is no longer available." : `${r.requester_name}’s request is still open.`,
     };
   }
+  // A sale ended it. Who has the card is the vendor's business.
+  if (!isOpen(r) && r.was && isGone(r) && !r.outcome) {
+    const gone = `It has been ${r.show_card_status}`;
+    return { tone: "sold", label: "Gone", detail: mine ? `${gone}, so ${r.was === "confirmed" ? "your hold has ended" : "nobody is holding it for you"}.` : `${gone}, and ${r.requester_name} has been told.` };
+  }
+  const phase = showPhase(r);
   switch (r.status) {
     case "pending":
       return mine
@@ -47,7 +54,11 @@ export function reservationState(r: ReservationView, side: Side): ReservationSta
         tone: "sale",
         label: "On hold for you",
         detail:
-          r.location === "off_site"
+          // Nobody can walk to a table that is not there yet.
+          phase === "upcoming"
+            ? `${r.vendor_name} is holding it for you: ${whereWhen(r.show_name, r)}.`
+            : phase === "past" ? `${r.vendor_name} was holding it for you. The show is over.`
+          : r.location === "off_site"
             ? "The card is not at the show. Message the vendor to arrange seeing it."
             : r.booth
               ? `Go to booth ${cardTable(r.booth)}. ${r.vendor_name} is holding it for you.`

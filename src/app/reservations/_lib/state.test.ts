@@ -14,11 +14,20 @@ describe("which holds the page opens on", () => {
   });
 });
 
+const today = new Date().toISOString().slice(0, 10);
 it("says that a card is not kept before the vendor said yes, and what to do without an answer", () => {
-  const r = { status: "pending", show_card_status: "available", vendor_name: "Corner Lot Wax", requester_name: "Rosa", booth: "A05", location: "on_floor" } as ReservationView;
+  const r = { status: "pending", show_card_status: "available", vendor_name: "Corner Lot Wax", requester_name: "Rosa", booth: "A05", location: "on_floor", starts_on: today, ends_on: today, timezone: "UTC", was: "", outcome: "", show_name: "Great Lakes" } as ReservationView;
   expect(reservationState(r, "requester").detail).toBe("Not kept for you yet. No answer? Send a message, or ask at booth A05.");
   expect(reservationState({ ...r, booth: "" }, "requester").detail).toContain("ask at the table");
   expect(reservationState({ ...r, location: "off_site" }, "requester").detail).toBe("Not kept for you yet. No answer? Send a message.");
   const yes = reservationState({ ...r, status: "confirmed" }, "requester");
   expect(`${yes.label} ${yes.detail}`).toBe("On hold for you Go to booth A05. Corner Lot Wax is holding it for you.");
+});
+it("names the day while the show is not open, and says that a card is gone", () => {
+  const r = { status: "confirmed", show_card_status: "reserved", vendor_name: "Vault", requester_name: "Jay", booth: "A04", location: "on_floor", starts_on: "2099-01-18", ends_on: "2099-01-19", timezone: "UTC", was: "", outcome: "", show_name: "Great Lakes" } as ReservationView;
+  expect(reservationState(r, "requester").detail).toBe("Vault is holding it for you: Great Lakes, Jan 18, booth A04.");
+  expect(reservationState({ ...r, starts_on: "2020-01-18", ends_on: "2020-01-19" }, "requester").detail).not.toContain("Go to");
+  const gone = { ...r, status: "declined", show_card_status: "sold" } as ReservationView;
+  expect(reservationState({ ...gone, was: "confirmed" }, "requester")).toMatchObject({ label: "Gone", detail: "It has been sold, so your hold has ended." });
+  expect(reservationState({ ...gone, was: "pending" }, "requester").detail).toBe("It has been sold, and nobody is holding it for you.".replace("and", "so"));
 });

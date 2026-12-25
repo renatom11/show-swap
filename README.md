@@ -157,7 +157,8 @@ A complaint about the organizer never goes to them. When the days of a show chan
 - After "Traded" one optional line asks "What did you get?" (`src/lib/data/took-in.ts`). The answer is an ordinary card in the case and in My cards; `took_in` keeps only which card it came for, for "Clemente out, Koufax in". Undo asks if it goes too. Money is never asked
 - **Bring over my last case** is offered while a case is empty and an earlier one has cards that can come, each where it was (`src/lib/data/last-case.ts`)
 - "Add cards" stays open after adding. "Graded" and "Highest value first" are there from 31 cards in a collection on
-- After "Sold" from a search on My case one line says so and has "Undo". There is none when the sale ended somebody's hold: they were told
+- After "Sold" from a search on My case one line says so and has "Undo". Undo of a sale brings back the holds that it ended, and says so to whoever had them (`reservations.was`, `holdsBack`)
+- "Sold" never says by itself that whoever had the card on hold is the one who took it. For a held card one question comes, on My case, the pack list, the camera and a helper's phone: "Who took it?", their name or "Somebody else"
 - Text is drawn with stand-in fonts of the same width until Archivo has loaded (`@font-face` in `globals.css`), so nothing jumps. A new font or width needs new numbers there
 
 ## Get back in
@@ -189,6 +190,12 @@ on screen (`AskBeacon`, `POST /api/asks`), so searching never waits for it. Vend
 nobody has, next to what they own; the organizer sees the totals at `/shows/<slug>/edit/asks`. No account is stored with a
 search, nobody sees one until `MIN_ASKERS` (3) different people made it, and all of it goes 60 days after the show. What stays
 is which kinds of card were missing, in steps and without words (see "What this hall is missing").
+
+## What becomes of a hold
+
+- **Every ending is told once** (`src/lib/data/hold-news.ts`): yes, no, let go, sold or traded to somebody else, out of the case, left at home, the vendor left the show. Also to somebody who had asked and got no answer. One alert per hold; when things change, the old one goes and the new one is unread. Never who got the card. "2 other copies here" when there are any.
+- **Where:** in Alerts, as one line on the start page and on the page of that show until it was opened or put away, and on any open page as soon as that phone hears of it, read out loud. The page of the card says "Vintage Vault can't hold this one".
+- **How an open page hears it** (`src/lib/data/news.ts`, `src/components/line/news.ts`): it rides on the questions that phones ask anyway (`?of=line`, `?of=table`, `?of=meet`), with `&n=` what the phone knows. Each person has a counter in memory; while it is the same, nothing is read. A phone without a number asks every 45 seconds, and only while its owner waits for something: an open hold, a conversation of the last seven days, or a table at a show today. New messages and the count at Inbox come the same way.
 
 ## Bring it, and the packing list
 
@@ -530,7 +537,7 @@ At a table that is three deep a visitor taps "Take a number" (the vendor's case,
 
 A locked phone in a pocket can ring for the few things that can't wait, with standard Web Push and nothing installed. Nobody is asked when a page opens: the button stands where somebody waits (table above), the browser asks only after a tap on it, and "No thanks" ends it on that device. On and off, and "Try it", are on `/alerts`.
 
-- **What rings:** you are next, it is your turn, the numbers of a table have ended or are back (`line`); for a vendor the first number of the day and requests for a hold; the answer to a hold and its end; an unread message about a show; and doors that close for good in 45 minutes while a card is still kept for you. Holds and messages have no alert under the bell, so they ring by themselves. Every kind that has one is listed in `src/lib/ring/bell.ts` with the reason why it rings or not; a test fails for one that is missing.
+- **What rings:** you are next, it is your turn, the numbers of a table have ended or are back (`line`); for a vendor the first number of the day and requests for a hold; the answer to a hold and its end; an unread message about a show; and doors that close for good in 45 minutes while a card is still kept for you. It also rings when somebody else in your group sets, changes or calls off where you meet (`meet`). Holds and messages ring by themselves. Every kind that has one is listed in `src/lib/ring/bell.ts` with the reason why it rings or not; a test fails for one that is missing.
 - **The locked screen is public.** No name, no card, no value and no message on it: only what happened, a number, a time and the booth. The words are in `src/lib/ring/words.ts`, and what makes them is given nothing else.
 - **Only what is true.** The code that changes something only leaves a row that says "look" (`ring()` in `src/lib/data/ring.ts`), inside its own transaction: rolled back, it is gone. After the answer `ring-send.ts` reads how it is now (`ring-now.ts`). Somebody on their way, a message that was read, a request that was answered or a place that is gone rings nobody. A turn is worth delivering until the place is gone (`TTL`), and a phone that gets one later says that it was a while ago, without a sound. If a page of ShowSwap is in sight, that page says the turn.
 - **How often:** a newer ring replaces the one before (same `tag`). Messages from one sender, and requests for holds, at most every three minutes, all in one, and the end or the answer of several holds rings once. A table that switches its numbers off and on rings a person at most three times. 30 a day per phone without counting turns; the last one says so. Not from ten at night to seven by the show's own clock, unless the doors are open: then it waits for the morning and looks again. Only from the day before a show to its last day.

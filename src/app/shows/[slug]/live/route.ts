@@ -6,6 +6,7 @@
 //   ?of=night[&room]   a trade night: also the time left. Every phone in it, and the big screen
 //   ?of=table&at=12    a visitor at that table: has the list on the screen changed
 //   ?of=line           the numbers somebody took at busy tables, for their own phone only; &v= what it knows already
+//   &n=                on ?of=line, ?of=table and ?of=meet: what the phone knows about its owner's holds and messages. `news` is null while that is so (src/lib/data/news.ts)
 //   ?of=table and ?of=help also say who waits in line there, in numbers: that changes often, and the page around it does not
 //   ?of=lent           two people and the cards one of them puts in the other's case: has either said something
 //   ?of=meet           friends who hunt together: where and when they meet, in words, or ""
@@ -18,7 +19,7 @@ import { toId } from "@/app/cards/_lib/options";
 import { SIGNED_OUT, failure } from "@/app/cards/_lib/server";
 import type { AlongSays } from "@/lib/along/words";
 import { getCurrentUser, sessionToken } from "@/lib/auth";
-import { finishStop, once, reopenStop, skipStop, tapState, answerLine, answerSpot, alongNews, binderNews, callNumber, getShowBySlug, huntMeeting, lentNews, myLine, myTableLine, numberCame, sayLineCard, setNumbers, takeNumber, deviceOn, dropDevice, ringKey, saveDevice, tryRing, helpAct, helpNews, helpOffer, helpingNow, myTable, nightPulse, saveGlass, sentToMe, setCaseDot, setCaseDots, spotsWaiting, tableNews, tableVersion, tablesAt, tellAlong, tickSlot } from "@/lib/data";
+import { finishStop, once, reopenStop, skipStop, tapState, answerLine, answerSpot, alongNews, binderNews, callNumber, getShowBySlug, huntMeeting, lentNews, myLine, myTableLine, markNotificationsRead, newsSince, numberCame, sayLineCard, setNumbers, takeNumber, deviceOn, dropDevice, ringKey, saveDevice, tryRing, helpAct, helpNews, helpOffer, helpingNow, myTable, nightPulse, saveGlass, sentToMe, setCaseDot, setCaseDots, spotsWaiting, tableNews, tableVersion, tablesAt, tellAlong, tickSlot } from "@/lib/data";
 import type { Say } from "@/lib/casephoto/spot";
 import type { HelpAct } from "@/lib/helping/words";
 import type { Told } from "@/lib/line/words";
@@ -56,11 +57,13 @@ export async function GET(request: Request, { params }: Props): Promise<Response
     try { return answer(helpOffer(user.id, show.id, readAsk(ask))); } catch (e) { return answer({ error: failure(e).message }, 422); }
   }
   if (of === "night") return answer((show && nightPulse(show.id, user.id, ask.has("room"))) || { v: "", left: 0, round: 0 });
-  if (of === "meet") return answer({ meet: show ? huntMeeting(user.id, show).text : "" });
+  // Rides on what is asked anyway, and reads nothing while nothing has changed.
+  const known = ask.get("n"), news = known === null ? {} : { news: newsSince(user.id, known) };
+  if (of === "meet") return answer({ ...news, meet: show ? huntMeeting(user.id, show).text : "" });
   if (of === "lent") return answer({ v: show ? lentNews(user.id, show.id) : "" });
-  if (of === "line") return answer(show ? myLine(user.id, show, ask.get("v") ?? "") : { v: "", numbers: [] });
+  if (of === "line") return answer({ ...news, ...(show ? myLine(user.id, show, ask.get("v") ?? "") : { v: "", numbers: [] }) });
   if (of === "help" && show) return answer(helpingNow(user.id, show.id));
-  return answer({ line: show && of === "table" ? myTableLine(user.id, show) : null, v: !show ? "" : of === "along" ? alongNews(user.id, show.id) : of === "table" ? tableNews(tablesAt(user.id, show.id), sentToMe(user.id, show)) + helpNews(user.id, show.id) + spotsWaiting(user.id, show.id).v : "" });
+  return answer({ ...news, line: show && of === "table" ? myTableLine(user.id, show) : null, v: !show ? "" : of === "along" ? alongNews(user.id, show.id) : of === "table" ? tableNews(tablesAt(user.id, show.id), sentToMe(user.id, show)) + helpNews(user.id, show.id) + spotsWaiting(user.id, show.id).v : "" });
 }
 export async function POST(request: Request): Promise<Response> {
   if (!sameOrigin(request.headers)) return answer({ error: "That came from another site" }, 403);
@@ -85,6 +88,8 @@ export async function POST(request: Request): Promise<Response> {
       else if (["coming", "leave", "done", "again", "back"].includes(String(b.say))) answerLine(user.id, id, b.say as Told);
       return answer({ ok: true, ...(show && myLine(user.id, show)) });
     }
+    // Their own alerts about holds, opened or put away on the page they came to.
+    else if (Array.isArray(b.seen)) markNotificationsRead(user.id, b.seen.slice(0, 20).map(count));
     // The vendor's side of it. A helper's comes in as `help`, below.
     else if (b.free) {
       const show = showOf(request), ageMs = Number(b.ageMs) || 0;

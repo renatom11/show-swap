@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import {
-  cancelReservation, completeReservation, confirmReservation, declineAll, declineReservation, getOrCreateThread, getReservation, offerCards, once,
+  cancelReservation, completeReservation, confirmReservation, declineAll, declineReservation, getOrCreateThread, getReservation, offerCards, once, setStatus, ValidationError,
 } from "@/lib/data";
 import { tapId } from "@/lib/tap";
 import type { FormState } from "../cards/_lib/options";
@@ -17,12 +17,18 @@ export interface ActionState {
 }
 /** What was done, for whoever only hears it. */
 const SAID: Record<string, string> = {
-  confirm: "Held for them. They hear it now.", decline: "You said no. They hear it now.", cancel: "Hold taken back.", sold: "Marked sold.", traded: "Marked traded.", available: "Back on sale.",
+  confirm: "Held for them. They hear it now.", decline: "You said no. They hear it now.", cancel: "Hold taken back.", sold: "Marked sold.", traded: "Marked traded.", other: "Marked sold. They hear that it is gone.", available: "Back on sale.",
 };
 
+/** Sold, and not to whoever had it on hold. */
+function soldToOther(me: number, id: number): void {
+  const r = getReservation(id);
+  if (!r || r.vendor_id !== me || r.status !== "confirmed") throw new ValidationError("That hold is not there any more");
+  setStatus(me, r.show_card_id, "sold", undefined, false, undefined, false, true);
+}
 const ANSWERS: Record<string, (userId: number, id: number) => unknown> = {
   confirm: confirmReservation, decline: declineReservation, cancel: cancelReservation,
-  sold: (me, id) => completeReservation(me, id, "sold"), traded: (me, id) => completeReservation(me, id, "traded"), available: (me, id) => completeReservation(me, id, "available"),
+  sold: (me, id) => completeReservation(me, id, "sold"), traded: (me, id) => completeReservation(me, id, "traded"), other: soldToOther, available: (me, id) => completeReservation(me, id, "available"),
 };
 
 /** One form, several buttons: `op` says which was pressed. The data layer checks who may do what. */

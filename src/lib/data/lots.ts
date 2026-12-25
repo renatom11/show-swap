@@ -134,7 +134,7 @@ function putIn(lot: LotRow, show: Show, entries: readonly CaseEntry[]): void {
   const waiting = db.prepare("SELECT id, created_at, requester_id AS person FROM reservations WHERE show_card_id = ? AND status = 'pending'");
   for (const e of entries) {
     for (const r of waiting.all(e.show_card_id) as { id: number; created_at: string; person: number }[]) {
-      declineReservation(lot.vendor_id, r.id);
+      declineReservation(lot.vendor_id, r.id, true);
       notify(r.person, {
         kind: "lot", dedupeKey: `lot:hold:${rowKey(r)}`, href: lotHref(show, lot.id),
         text: `${cardTitle(e)}, which you asked ${lot.vendor_name} to hold at ${show.name}, now goes together with others in the lot “${lot.name}”. You can look for somebody to take the rest.`,
@@ -541,7 +541,7 @@ function give(lot: LotRow, show: Show, split: SplitRow, lotCardId: number, to: n
     const card = lotCards(lot.id).find((c) => c.id === lotCardId)!;
     const now = splitCards(split.id).find((c) => c.lot_card_id === lotCardId)!;
     asLot(() => {
-      if (now.reservation_id !== null) declineReservation(lot.vendor_id, now.reservation_id);
+      if (now.reservation_id !== null) declineReservation(lot.vendor_id, now.reservation_id, true);
       else applyShowCardStatus(card.show_card_id!, "available");
       hold(lot, show, split, card, to);
     });
@@ -669,7 +669,7 @@ function hold(lot: LotRow, show: Show, split: SplitRow, card: LotCardRow, person
   let id: number | null = null;
   if (person === null) applyShowCardStatus(card.show_card_id!, "reserved");
   else {
-    id = confirmReservation(lot.vendor_id, requestReservation(person, card.show_card_id!, `Part of the lot “${lot.name}”`, eta(split), true).id).id;
+    id = confirmReservation(lot.vendor_id, requestReservation(person, card.show_card_id!, `Part of the lot “${lot.name}”`, eta(split), true).id, true).id;
     db.prepare("INSERT OR IGNORE INTO lot_holds (reservation_id, split_id) VALUES (?, ?)").run(id, split.id);
   }
   db.prepare("UPDATE lot_split_cards SET reservation_id = ? WHERE split_id = ? AND lot_card_id = ?").run(id, split.id, card.id);

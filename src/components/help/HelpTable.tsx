@@ -187,6 +187,7 @@ function Row({ card: c, several, vendor, base, open, toggle, tap, going, mine, a
   const lies = gone ? "" : [c.table && `Table ${c.table}`, c.behind ? "Behind the case" : "", c.where].filter(Boolean).join(" · ") || (c.only ? "" : "On the floor");
   const mark = (act: "sold" | "traded") => { if (c.held || c.aside || (c.asked && !several)) setStep(act); else tap(act, c.id, several ? `${c.quantity}` : ""); };
   const sellOne = (to: "sold" | "traded", held = "") => { tap(to, c.id, `${c.quantity}${held}`); setStep(""); };
+  const took = (to: "sold" | "traded", say: string) => { tap(to, c.id, say, true); setStep(""); };
   return (
     <li>
       <button type="button" onClick={toggle} aria-expanded={open} className="flex w-full flex-wrap items-center gap-3 px-3 py-2.5 text-left">
@@ -208,7 +209,7 @@ function Row({ card: c, several, vendor, base, open, toggle, tap, going, mine, a
               <p className="mb-2 text-lg leading-snug">{c.held ? "Who took this one?" : `${put}. Is this another one?`}</p>
               <div className="flex flex-wrap gap-2">
                 {c.held && !c.holds && <Button className="wrap-anywhere" onClick={() => sellOne(step, " held")}>{c.held}</Button>}
-                {c.status !== "reserved" && <Button variant="secondary" onClick={() => sellOne(step)}>{!c.held ? "Yes, another one" : c.holds ? "Nobody with a hold" : "Somebody else"}</Button>}
+                {c.status !== "reserved" && <Button variant="secondary" onClick={() => sellOne(step, c.held ? " other" : "")}>{!c.held ? "Yes, another one" : c.holds ? "Nobody with a hold" : "Somebody else"}</Button>}
                 <Button variant="secondary" onClick={() => setStep("")}>Go back</Button>
               </div>
               {c.holds && <p className="mt-2">If it was one of the {c.holds} with a hold, ask {vendor} to mark it.</p>}
@@ -216,11 +217,13 @@ function Row({ card: c, several, vendor, base, open, toggle, tap, going, mine, a
             </>
           ) : step === "sold" || step === "traded" ? (
             <>
-              <p className="mb-2 text-lg leading-snug">{c.held ? `It is on hold for ${c.held}. Is that who took it?` : `${c.asked === 1 ? "Somebody has" : `${c.asked} people have`} asked to hold it, and will hear no. Is it gone?`}</p>
+              <p className="mb-2 text-lg leading-snug">{c.held ? `It is on hold for ${c.held}. Who took it?` : `${c.asked === 1 ? "Somebody has" : `${c.asked} people have`} asked to hold it, and will hear no. Is it gone?`}</p>
               <div className="flex flex-wrap gap-2">
-                <Button onClick={() => { tap(step, c.id, "", true); setStep(""); }}>Yes, mark it {step}</Button>
-                <Button variant="secondary" onClick={() => setStep("")}>No, go back</Button>
+                <Button className="wrap-anywhere" onClick={() => took(step, "")}>{c.held || `Yes, mark it ${step}`}</Button>
+                {c.held && <Button variant="secondary" onClick={() => took(step, "other")}>Somebody else</Button>}
+                <Button variant="secondary" onClick={() => setStep("")}>{c.held ? "Leave it" : "No, go back"}</Button>
               </div>
+              {c.held && <p className="mt-2">If it was somebody else, {c.held} hears that it is gone.</p>}
             </>
           ) : step === "ask" ? (
             <>

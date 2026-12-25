@@ -16,6 +16,7 @@ import { getDb } from "@/lib/db";
 import type { ShowCardStatus } from "@/lib/types";
 import { ValidationError } from "./errors";
 import { MARKED_GONE, WENT, isHandedOver, isSoldCopy, type LeftOut } from "./handed";
+import { tellHold } from "./hold-news";
 import { anyRinger, ringHold } from "./ring";
 import { indexCard, nowIso } from "./util";
 
@@ -70,7 +71,7 @@ export function sellCopy(entryId: number, card: { id: number; quantity: number }
   }
   // Whoever has the case open on another phone sees that something happened to the line.
   db.prepare("UPDATE show_cards SET updated_at = ?, held = held - ? WHERE id = ?").run(now, Number(wasAside), entryId);
-  holdsFor(card.id, card.quantity, card.quantity - 1, ended);
+  holdsFor(card.id, card.quantity, card.quantity - 1, ended, status);
   return gone;
 }
 
@@ -133,7 +134,7 @@ export function copyBack(entryId: number | null, copyId: number, from: number): 
  * There are more or fewer copies than there were: is every one of them held? Holds on more copies than there are end: those by hand first, and
  * with `ended` those of people who asked, the newest first. What was put aside by hand stays so whatever else comes and goes.
  */
-export function holdsFor(cardId: number, before: number, after: number, ended?: Ended): void {
+export function holdsFor(cardId: number, before: number, after: number, ended?: Ended, gone?: "sold" | "traded"): void {
   if (after < 1) return;
   const db = getDb(), now = nowIso();
   const lines = db.prepare(
@@ -145,7 +146,8 @@ export function holdsFor(cardId: number, before: number, after: number, ended?: 
       for (const r of over) {
         // Whoever had it on hold is probably the buyer, unless somebody said who was.
         if (ended === "declined" && anyRinger()) ringHold(r.requester_id, r.id, true);
-        db.prepare("UPDATE reservations SET status = ?, updated_at = ? WHERE id = ?").run(ended, now, r.id);
+        tellHold(r.id, gone ?? "released");
+        db.prepare("UPDATE reservations SET was = status, status = ?, updated_at = ? WHERE id = ?").run(ended, now, r.id);
       }
     }
     // A single card that is on hold, and nobody asked: that was by hand.

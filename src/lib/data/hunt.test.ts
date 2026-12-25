@@ -428,14 +428,14 @@ describe("what the others may know", () => {
   it("tells the others where they meet, once for each change, and nobody else", () => {
     together(casey, sam);
     const alerts = (u: User) => listNotifications(u.id).filter((n) => n.kind === "meet"), says = (u: User, when = at) => huntMeeting(u.id, show, when);
-    expect(says(casey)).toEqual({ with: true, text: "" });
+    expect(says(casey)).toEqual({ with: true, text: "", time: "" });
     setHuntMeeting(sam.id, show.id, { where: "food", minute: 13 * 60 }, at);
     setHuntMeeting(sam.id, show.id, { where: "food", minute: 13 * 60 }, at);
     expect(alerts(casey)).toMatchObject([{ href: `/shows/${show.slug}/together`, read_at: null }]);
     expect(alerts(casey)[0].text).toMatch(/^Sam: Meet at the food court at 1:00 PM\. /);
     expect([alerts(sam), alerts(riley)]).toEqual([[], []]);
-    expect([says(casey), says(sam)]).toEqual([{ with: true, text: "Meet at the food court at 1:00 PM" }, { with: true, text: "Meet at the food court at 1:00 PM" }]);
-    expect(says(riley)).toEqual({ with: false, text: "" });
+    expect([says(casey), says(sam)]).toEqual([{ with: true, text: "Meet at the food court at 1:00 PM", time: "1:00 PM" }, { with: true, text: "Meet at the food court at 1:00 PM", time: "1:00 PM" }]);
+    expect(says(riley)).toEqual({ with: false, text: "", time: "" });
     // A change takes the place of what was said before.
     setHuntMeeting(sam.id, show.id, { where: "food", minute: 13 * 60 + 30 }, at);
     expect(alerts(casey).map((n) => n.text)).toEqual([expect.stringContaining("at 1:30 PM")]);

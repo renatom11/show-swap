@@ -1,0 +1,46 @@
+import { beforeEach, expect, it, vi } from "vitest";
+import type { News } from "@/lib/data";
+
+const heard = vi.hoisted(() => [] as string[]);
+vi.mock("../aloud", () => ({ aloud: (t: string) => { heard.push(t); } }));
+const hold = (id: number, text: string) => ({ id, key: `${id}@x`, text, href: `/shows/a/cards/${id}`, at: "/shows/a" });
+const news = (n: number, more: Partial<News> = {}): News => ({ v: `b.${n}`, alerts: 0, unread: 0, holds: [], waits: true, wrote: null, ...more });
+let N: typeof import("./news"), sent: { url: string; body?: string }[];
+beforeEach(async () => {
+  vi.resetModules();
+  heard.length = 0; sent = [];
+  vi.stubGlobal("location", { pathname: "/shows" });
+  vi.stubGlobal("fetch", async (url: string, init?: { body?: string }) => { sent.push({ url, body: init?.body }); return Response.json({ numbers: [], news: null }); });
+  N = await import("./news");
+});
+
+it("says once, out loud, what came while a page was open, and nothing that the page had", () => {
+  N.pageNews(7, news(1, { holds: [hold(1, "Vault is holding Mew for you.")] }));
+  expect(heard).toEqual([]);
+  const next = news(2, { holds: [hold(2, "Vault can’t hold Abra for you."), hold(1, "Vault is holding Mew for you.")], unread: 1, wrote: { id: 5, who: "Vault", thread: 3 } });
+  N.hearNews(next); N.hearNews(next); N.hearNews(null);
+  // The next page brings the same.
+  N.pageNews(7, next);
+  expect(heard).toEqual(["Vault can’t hold Abra for you. Vault wrote to you."]);
+});
+it("does not say that somebody wrote in the very conversation that is open", () => {
+  N.pageNews(7, news(1));
+  vi.stubGlobal("location", { pathname: "/inbox/3" });
+  N.hearNews(news(2, { unread: 1, wrote: { id: 5, who: "Vault", thread: 3 } }));
+  expect(heard).toEqual([]);
+});
+it("an older answer that comes late takes nothing back, and one from after a restart counts", () => {
+  N.pageNews(7, news(5));
+  N.hearNews(news(4, { holds: [hold(1, "old")] }));
+  expect(heard).toEqual([]);
+  N.hearNews({ ...news(1, { holds: [hold(2, "new")] }), v: "c.1" });
+  expect(heard).toEqual(["new"]);
+});
+it("asks nothing when a page or another question has just brought the news", async () => {
+  expect(N.withNews("/x?of=line")).toBe("/x?of=line");
+  N.pageNews(7, news(1));
+  await N.askNews();
+  expect(sent).toEqual([]);
+  await N.askNews(0);
+  expect(sent).toEqual([{ url: "/shows/-/live?of=line&n=b.1", body: undefined }]);
+});

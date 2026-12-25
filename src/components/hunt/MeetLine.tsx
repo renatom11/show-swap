@@ -4,14 +4,17 @@
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import Link from "@/components/Link";
+import { hearNews, withNews } from "@/components/line/news";
+import type { News } from "@/lib/data";
 import { poll } from "@/lib/poll";
 
 export function MeetLine({ slug, first }: { slug: string; first: string }) {
   const [text, setText] = useState(first), at = usePathname(), base = `/shows/${slug}`;
   useEffect(() => poll(async () => {
-    const res = await fetch(`${base}/live?of=meet`, { signal: AbortSignal.timeout(12_000) });
+    const res = await fetch(withNews(`${base}/live?of=meet`), { signal: AbortSignal.timeout(12_000) });
     if (!res.ok) return false;
-    const { meet } = (await res.json()) as { meet?: string };
+    const { meet, news } = (await res.json()) as { meet?: string; news?: News | null };
+    hearNews(news);
     setText(meet ?? "");
   }, 60_000), [base]);
   // Those two pages say it themselves, as it was when they were opened.

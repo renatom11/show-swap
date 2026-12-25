@@ -7,10 +7,12 @@ import { alertWants } from "./want-match";
 import { settleBring } from "./bring";
 import { settleEyes } from "./eyes-settle";
 import { handedOverIds } from "./handed";
+import { tellHome } from "./hold-news";
 import { noteTakenOut, wasIn } from "./case-out";
 import { leavingCase } from "./leaving";
 import { settleLoops } from "./loop-settle";
 import { assertStill, putAside } from "./copies";
+import { completeReservation } from "./reservations";
 import { asShown, assertOwnEntries, lentNow } from "./lent-settle";
 import { assertLoose } from "./lot-guard";
 import { alertNewLoops } from "./loops";
@@ -134,13 +136,14 @@ export function applyListToCase(
 }
 
 /** Vendor only. Bringing a card that was listed as not at the show alerts the people who want it. */
-export function setLocation(userId: number, showCardId: number, location: CardLocation): ShowCard {
+export function setLocation(userId: number, showCardId: number, location: CardLocation, /** Packed up on the last day: nobody has to hear that. */ quiet = false): ShowCard {
   assertActive(userId);
   assertOneOf(location, LOCATIONS, "location");
   const before = ownShowCard(userId, showCardId);
   const now = nowIso();
   getDb().prepare("UPDATE show_cards SET moved_at = CASE WHEN location <> ? THEN ? ELSE moved_at END, location = ?, updated_at = ? WHERE id = ?").run(location, now, location, now, showCardId);
   if (before.location === "off_site" && location !== "off_site") alertWants(before.show_vendor_id, [before.card_id], undefined, true);
+  if (!quiet && (before.location === "off_site") !== (location === "off_site")) tellHome([showCardId], location !== "off_site");
   settleBring([showCardId]); // whoever asked for it to be brought hears the answer
   settleEyes([showCardId]);
   settleLoops([before.card_id]);
@@ -149,20 +152,21 @@ export function setLocation(userId: number, showCardId: number, location: CardLo
 
 /**
  * Vendor only: live status during the show. Reservations follow (see applyShowCardStatus):
- * sold / traded completes the confirmed hold and declines pending requests; available declines the confirmed hold;
+ * sold / traded completes the confirmed hold and declines pending requests; available declines the confirmed hold, and after a sale brings back
+ * the holds it ended;
  * a quantity-1 card sold or traded here is marked the same in your other shows' cases.
  * One of several copies put on hold is one copy more: the rest stay on sale.
  * One of several copies sold or traded is one copy: what comes back is that copy's own entry, and the line stays on show (./copies.ts).
  * Use openReservationCounts to warn before a tap that ends someone's reservation.
  */
-export function setStatus(userId: number, showCardId: number, status: ShowCardStatus, tappedAt?: string, /** It took somebody else to do it, so it does not say that the vendor is at the table. */ elsewhere = false, /** How many copies the phone showed that was tapped (./copies.ts). */ saw?: number, /** Several copies: the one that went is one put aside by hand. */ aside = false): ShowCard {
+export function setStatus(userId: number, showCardId: number, status: ShowCardStatus, tappedAt?: string, /** It took somebody else to do it, so it does not say that the vendor is at the table. */ elsewhere = false, /** How many copies the phone showed that was tapped (./copies.ts). */ saw?: number, /** Several copies: the one that went is one put aside by hand. */ aside = false, /** Somebody else took it, not whoever had it on hold. */ other = false): ShowCard {
   assertActive(userId);
   assertOneOf(status, SHOW_CARD_STATUSES, "status");
   return tx(() => {
     const sc = ownShowCard(userId, showCardId);
     assertLoose([showCardId], true);
     if (saw && saw > 1 && (status === "sold" || status === "traded")) assertStill(sc.card_id, saw);
-    return ownShowCard(userId, applyShowCardStatus(showCardId, status, { at: tappedAt, elsewhere, aside }));
+    return ownShowCard(userId, applyShowCardStatus(showCardId, status, { at: tappedAt, elsewhere, aside, holdsToo: true, ...(other && { confirmedTo: "declined" as const }) }));
   });
 }
 
@@ -185,7 +189,7 @@ export function setAside(userId: number, showCardId: number, copies: number): Sh
 export function bulkUpdateCase(
   userId: number,
   showCardIds: readonly number[],
-  patch: { location?: CardLocation; status?: ShowCardStatus },
+  patch: { location?: CardLocation; status?: ShowCardStatus; /** Sold or traded: to whoever had each of them on hold, or to somebody else. */ to?: "holder" | "other" },
 ): number {
   assertActive(userId);
   const ids = cleanIds(showCardIds);
@@ -194,11 +198,12 @@ export function bulkUpdateCase(
   if (!ids.length || (location === undefined && status === undefined)) return 0;
   const db = getDb();
   const arrived = new Map<number, number[]>();
-  const moved: number[] = [];
+  const moved: number[] = [], home: number[] = [], came: number[] = [];
   const n = tx(() => {
     for (const id of ids) {
       const sc = ownShowCard(userId, id);
       moved.push(sc.card_id);
+      if (location && (location === "off_site") !== (sc.location === "off_site")) (location === "off_site" ? home : came).push(id);
       if (location && location !== "off_site" && sc.location === "off_site") arrived.set(sc.show_vendor_id, [...(arrived.get(sc.show_vendor_id) ?? []), sc.card_id]);
     }
     if (location !== undefined) {
@@ -206,6 +211,8 @@ export function bulkUpdateCase(
       for (const part of chunks(ids)) {
         db.prepare(`UPDATE show_cards SET moved_at = CASE WHEN location <> ? THEN ? ELSE moved_at END, location = ?, updated_at = ? WHERE id IN (${placeholders(part.length)})`).run(location, now, location, now, ...part);
       }
+      if (home.length) tellHome(home, false);
+      if (came.length) tellHome(came, true);
       settleBring(ids);
       settleEyes(ids);
       settleLoops(moved);
@@ -215,7 +222,12 @@ export function bulkUpdateCase(
       // One that is in a buyer's collection by now does not hold up the rest.
       const kept = status === "sold" || status === "traded" ? new Set<number>() : handedOverIds(moved);
       const free = ids.filter((_, i) => !kept.has(moved[i]));
-      for (const id of free) applyShowCardStatus(id, status);
+      const holds = db.prepare("SELECT r.id FROM reservations r JOIN show_cards sc ON sc.id = r.show_card_id WHERE r.show_card_id = ? AND r.status = 'confirmed' AND sc.status IN ('available','reserved')");
+      for (const id of free) {
+        const held = patch.to === "holder" && (status === "sold" || status === "traded") ? (holds.all(id) as { id: number }[]) : [];
+        if (held.length === 1) completeReservation(userId, held[0].id, status as "sold" | "traded");
+        else applyShowCardStatus(id, status, { holdsToo: true, ...(patch.to === "other" && { confirmedTo: "declined" as const }) });
+      }
       return location === undefined ? free.length : ids.length;
     }
     return ids.length;

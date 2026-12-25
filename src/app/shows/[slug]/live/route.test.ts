@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from "vitest";
-import { addCardsToCase, carryAlong, getCaseEntry, helpDesk, helpNews, joinHelp, myHelp, openHelp, createShow, createWant, getAlong, getCase, getRegistration, myTable, sentToMe, showTable, tableNews, tableVersion, tablesAt, registerForShow, saveImport, sendAlong, todayIso } from "@/lib/data";
+import { confirmReservation, newsOf, requestReservation, type News, addCardsToCase, carryAlong, getCaseEntry, helpDesk, helpNews, joinHelp, myHelp, openHelp, createShow, createWant, getAlong, getCase, getRegistration, myTable, sentToMe, showTable, tableNews, tableVersion, tablesAt, registerForShow, saveImport, sendAlong, todayIso } from "@/lib/data";
 import { freshDb, imported, makeUser } from "@/lib/data/testkit";
 import type { User } from "@/lib/types";
 
@@ -120,4 +120,24 @@ it("gives a number to whoever takes one, tells only them, and shows the table nu
   expect((await post({ who: vendor.id, free: 1, say: "free", tap: "x", ageMs: 0 })).status).toBe(200);
   auth.user = casey;
   expect(JSON.parse(await read("?of=line")).numbers[0].state).toBe("called");
+});
+it("tells a phone what is new for its owner with what it asks anyway, nothing while nothing is, and nobody else", async () => {
+  const news = async (ask: string) => ((await (await GET(new Request(`http://x/shows/${slug}/live${ask}`), params())).json()) as { news?: News | null }).news;
+  const r = requestReservation(casey.id, card).id, v = encodeURIComponent(newsOf(casey.id).v);
+  auth.user = casey;
+  for (const of of ["line", "table", "meet"]) expect(await news(`?of=${of}&n=${v}`), of).toBeNull();
+  // A page from before this was there does not ask.
+  expect(await news("?of=line")).toBeUndefined();
+  confirmReservation(vendor.id, r);
+  for (const of of ["line", "table", "meet"]) expect((await news(`?of=${of}&n=${v}`))!.holds.map((h) => h.text), of).toEqual([expect.stringMatching(/^V is holding Lugia/)]);
+  auth.user = dee;
+  expect((await news(`?of=line&n=${v}`))!.holds).toEqual([]);
+  // Somebody else can't put it away.
+  const id = newsOf(casey.id).holds[0].id;
+  expect((await post({ who: dee.id, seen: [id] })).status).toBe(200);
+  expect(newsOf(casey.id).holds).toHaveLength(1);
+  auth.user = casey;
+  expect((await post({ who: dee.id, seen: [id] })).status).not.toBe(200);
+  expect((await post({ who: casey.id, seen: [id, "x", -1] })).status).toBe(200);
+  expect(newsOf(casey.id)).toMatchObject({ holds: [], alerts: 0 });
 });

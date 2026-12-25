@@ -12,7 +12,7 @@ import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
 import { StoryStrip } from "@/components/story/StoryStrip";
 import { getCurrentUser } from "@/lib/auth";
-import { pauseOf, pendingCountForVendor, unreadCount, unreadNotificationCount } from "@/lib/data";
+import { newsOf, pauseOf, pendingCountForVendor } from "@/lib/data";
 import { isDemoSite, usableDemoPassword } from "@/lib/demo/site";
 import { storyFor } from "@/lib/demo/story";
 import { SHELL_HEADER } from "@/lib/pocket/names";
@@ -53,9 +53,8 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   // The service worker is fetching the page it shows when there is no signal: nobody's name, and no links that need a network.
   const shell = (await headers()).has(SHELL_HEADER);
   const user = shell ? null : await getCurrentUser();
-  const unread = user ? unreadCount(user.id) : 0;
+  const news = user && newsOf(user.id), unread = news?.unread ?? 0, alerts = news?.alerts ?? 0;
   const requests = user ? pendingCountForVendor(user.id) : 0;
-  const alerts = user ? unreadNotificationCount(user.id) : 0;
   const story = storyFor(user?.email), told = story && { story: story.key, who: story.who, steps: story.steps };
   return (
     <html lang="en" className={`${archivo.variable} antialiased`}>
@@ -65,7 +64,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         {!shell && <PocketGuard who={user?.id ?? null} on={offlineEnabled()} />}
         {!shell && <SiteHeader user={user ? { name: user.name } : null} unread={unread} requests={requests} alerts={alerts} signOutAction={signOutAction} />}
         {!shell && <Suspense><GoingBar /></Suspense>}
-        {user && <LineStrip who={user.id} />}
+        {user && news && <LineStrip who={user.id} news={news} />}
         {user && pauseOf(user.id) && (
           <p className="border-b border-line bg-reserved-bg px-4 py-2 text-center text-sm text-reserved-fg">
             <strong>Your account is paused.</strong> <Link href="/account" className="font-bold underline underline-offset-4">What that means</Link>

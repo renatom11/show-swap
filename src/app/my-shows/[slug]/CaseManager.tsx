@@ -23,7 +23,7 @@ import { RefreshValuesButton } from "../../cards/_components/RefreshValuesButton
 import { bulkIntent } from "../../cards/actions";
 import { INTENT_OPTIONS, INTENT_SHORT, LOCATION_OPTIONS, STATUS_OPTIONS, type ActionResult } from "../../cards/_lib/options";
 import { MakeLot } from "../_components/MakeLot";
-import { NO_HOLDS, holdEffect, holdLabels, type CardHolds } from "../_lib/holdWords";
+import { NO_HOLDS, askedToo, holdEffect, holdLabels, type CardHolds } from "../_lib/holdWords";
 import { bulkCaseAction, removeFromCaseAction, setCardAction, tradeBackAction } from "../actions";
 import { coverAction } from "./guess/actions";
 import { InBoxes } from "./boxes/InBoxes";
@@ -128,8 +128,8 @@ function holdsAfter(holds: CardHolds, status?: ShowCardStatus): CardHolds {
   return holds;
 }
 
-/** Whose copy went: a hold, or one put aside by hand. */
-type Hold = number | "aside";
+/** Whose card went, or whose copy: that of a hold, one put aside by hand, or somebody else took it. */
+type Hold = number | "aside" | "other";
 /** A tap that is waiting for a yes: it would close someone's reservation or take cards out. */
 interface Ask extends Change {
   bulk: boolean;
@@ -139,7 +139,7 @@ interface Ask extends Change {
   yes: string;
   no: string;
   danger: boolean;
-  /** Several copies and a hold on one of them: whose copy went. Instead of `yes`. */
+  /** Somebody has it on hold: who took it. Instead of `yes`, which is then somebody else. */
   who?: { id: Hold; name: string }[];
   /** The trade is taken back, and this came for it: what becomes of it? */
   came?: number;
@@ -299,10 +299,10 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
     if (card && several(card) && !isGone(card) && (status === "sold" || status === "traded")) {
       setLast(null);
       const saw = card.quantity;
-      return act({ ids, status }, () => setCardAction(ids[0], { status }, sure, { saw, hold }), false, { id: 0, name: card.name, word: STATUS_WORD[status], from: sure && hold !== "aside" ? null : "available", left: saw - 1 });
+      return act({ ids, status }, () => setCardAction(ids[0], { status }, sure, { saw, hold }), false, { id: 0, name: card.name, word: STATUS_WORD[status], from: "available", left: saw - 1 });
     }
-    setLast(card && (status === "sold" || status === "traded") ? { id: card.show_card_id, name: card.name, word: STATUS_WORD[status], from: sure || isGone(card) ? null : card.status } : null);
-    act({ ids, status }, () => (bulk ? bulkCaseAction(ids, { status }, sure) : setCardAction(ids[0], { status }, sure)), bulk);
+    setLast(card && (status === "sold" || status === "traded") ? { id: card.show_card_id, name: card.name, word: STATUS_WORD[status], from: isGone(card) ? null : card.holds.confirmed ? "available" : card.status } : null);
+    act({ ids, status }, () => (bulk ? bulkCaseAction(ids, { status, ...(hold !== undefined && { to: hold === "other" ? "other" : "holder" }) }, sure) : setCardAction(ids[0], { status }, sure, hold === undefined ? undefined : { saw: 1, hold })), bulk);
   };
   /** "On hold" of several copies is one more of them, or one fewer. */
   const sendAside = (card: CaseItem, aside: number) => { setAsk(null); setLast(null); act({ ids: [card.show_card_id], aside }, () => setCardAction(card.show_card_id, { aside })); };
@@ -334,6 +334,15 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
           tight && (aside ? "Every copy is on hold, so if it was another one, there is one fewer on hold." : "If it was somebody else, there is one too few, and the newest hold ends.")].filter(Boolean).join(" "),
       });
     }
+    const held = status === "sold" || status === "traded" ? items.filter((i) => ids.includes(i.show_card_id) && !isGone(i) && !several(i)).flatMap((i) => i.holds.holders ?? []) : [];
+    if (held.length) {
+      const names = [...new Set(held.map((h) => h.name))], who = names.length === 1 ? names[0] : "whoever had it on hold";
+      return setAsk({
+        ids, status, bulk, danger: false, tight: true, yes: "Somebody else", no: "Leave it", question: bulk ? "Who took them?" : "Who took it?",
+        who: bulk ? [{ id: held[0].id, name: names.length === 1 ? names[0] : "Whoever had each on hold" }] : held.slice(0, 4),
+        effect: [`If it was somebody else, ${who} hears that it is gone, not who has it.`, askedToo(holdsOf(ids))].filter(Boolean).join(" "),
+      });
+    }
     if (!effect) { setAsk(null); return sendStatus(ids, status, bulk, false); }
     setAsk({
       ids, status, bulk, effect, danger: false,
@@ -353,7 +362,7 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
     setAsk(null);
     if (ask.came && ask.status) return sendBack(ask.ids[0], ask.status, typeof hold === "number" ? hold : undefined);
     if (ask.remove) sendRemove(ask.ids, ask.bulk);
-    else if (ask.status) sendStatus(ask.ids, ask.status, ask.bulk, !ask.who || Boolean(hold || ask.tight), hold);
+    else if (ask.status) sendStatus(ask.ids, ask.status, ask.bulk, !ask.who || Boolean(hold || ask.tight), hold ?? (ask.who ? "other" : undefined));
   };
 
   // In a search, or with the sold ones hidden, the row itself does not tell.

@@ -7,7 +7,7 @@ export const MAX_BATCH = 100;
 export interface TicksAnswer { results?: PackResult[]; saved_at?: string; error?: string }
 
 /** A tick waiting on this phone. `clock` is this phone's time at the tap and never repeats. */
-/** `n`: of several copies, how many there were at the tap, and then each tap is about one of them. `held`: the one that was on hold, or put aside (src/lib/data/pack.ts). */
+/** `n`: of several copies, how many there were at the tap, and then each tap is about one of them. `held`: it is the one that was on hold, or put aside, or somebody had a hold and somebody else took it (src/lib/data/pack.ts). */
 export interface QueuedTick { cardId: number; do: PackDo; clock: number; n?: number; held?: Held }
 export type Held = PackTick["held"];
 
@@ -42,6 +42,8 @@ export function whoTook(names: readonly string[], one: boolean, aside = 0): stri
   if (!names.length) return `Y${put.slice(1)}. Which one went?`;
   return one ? `${names[0]} has one on hold${put && `, and ${put}`}. Who took this one?` : `Promised to ${names.join(" and ")}, one copy each${put && `, and ${put}`}. If it was one of them, say so in your case or in the trade.`;
 }
+/** The same when there is only this one. */
+export const whoTookIt = (names: string): string => (names ? `${names} had it on hold. Who took it? If it was somebody else, they hear that it is gone.` : "You put it aside. Is it gone?");
 /** Something has to be asked before it is marked sold. */
 export const isHeld = (r: Pick<PackRow, "promised" | "aside">): boolean => r.promised.length > 0 || Boolean(r.aside);
 

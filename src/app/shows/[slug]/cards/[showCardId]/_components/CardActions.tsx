@@ -5,8 +5,9 @@ import { SayLink } from "@/components/say/Say";
 import { Ring } from "@/components/ring/Ask";
 import Link from "@/components/Link";
 import { Button, Notice, Panel } from "@/components/ui";
-import { getMyOpenReservation, getReservation, listForVendor, noNoteTo, type listThreads } from "@/lib/data";
+import { copiesLeft, getMyOpenReservation, getReservation, listForVendor, noNoteTo, type listThreads, type ReservationView } from "@/lib/data";
 import { NOT_TODAY } from "@/lib/away";
+import { cardTable } from "@/lib/booths";
 import { showPhase } from "@/lib/format";
 import type { CaseEntry, Show, User } from "@/lib/types";
 import { showIsOver } from "../show-over";
@@ -16,6 +17,8 @@ export interface CardActionsProps {
   entry: CaseEntry;
   show: Show;
   user: User | null;
+  /** The vendor said no, or it ended. */
+  ended?: ReservationView | null;
   /** The button for a hold is further up on the page. */
   askedAbove?: boolean;
   /** Nobody is at the table until about then. */
@@ -29,7 +32,7 @@ export interface CardActionsProps {
 }
 
 /** What the person looking at the card can do about it: reserve and message, or manage it when it is theirs. */
-export function CardActions({ entry, show, user, askedAbove = false, back, threads, say, look }: CardActionsProps) {
+export function CardActions({ entry, show, user, ended = null, askedAbove = false, back, threads, say, look }: CardActionsProps) {
   if (user?.id === entry.vendor_id) return <OwnerActions entry={entry} show={show} user={user} />;
 
   const here = `/shows/${show.slug}/cards/${entry.show_card_id}`;
@@ -99,6 +102,31 @@ export function CardActions({ entry, show, user, askedAbove = false, back, threa
           {message}
           {!waiting && <ReservationActions reservationId={mine.id} ops={[{ op: "cancel", label: "Cancel hold", variant: "ghost" }]} />}
         </div>
+      </Panel>
+    );
+  }
+
+  if (ended && user) {
+    const left = gone && !over ? copiesLeft(entry, user.id) : [], before = ended.was === "" && ended.status === "declined";
+    return (
+      <Panel as="section" title={gone ? "It is gone" : `${entry.vendor_name} can’t hold this one`}>
+        <p id="my-hold" tabIndex={-1} className="mb-4 outline-none">
+          {gone && !before ? reservationState(ended, "requester").detail : gone ? `This card has been ${entry.status}.` : <b>Nobody is holding it for you.</b>}
+          {gone && left.length > 0 && <b> {left.length} other {left.length === 1 ? "copy" : "copies"} here.</b>}
+          {!gone && !over && live && entry.location !== "off_site" && ` You can still walk over${entry.booth ? ` to booth ${cardTable(entry.booth)}` : ""} and see it.`}
+        </p>
+        {left.length > 0 && (
+          <ul className="mb-4">
+            {left.slice(0, 4).map((c) => <li key={c.show_card_id}><Link href={`/shows/${show.slug}/cards/${c.show_card_id}`} className="flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4 wrap-anywhere">{[c.vendor_name, c.booth && `booth ${cardTable(c.booth)}`, c.grader ? `${c.grader} ${c.grade}` : c.condition].filter(Boolean).join(", ")}</Link></li>)}
+          </ul>
+        )}
+        {message}
+        {!gone && !over && entry.intent !== "pc" && (
+          <details className="mt-3">
+            <summary className="flex min-h-11 w-fit items-center font-bold underline decoration-line-strong decoration-2 underline-offset-4">Ask again</summary>
+            <div className="pt-2 pb-3"><ReserveForm noNote={noNote} live={live} showCardId={entry.show_card_id} submitLabel="Ask them to hold it" /></div>
+          </details>
+        )}
       </Panel>
     );
   }

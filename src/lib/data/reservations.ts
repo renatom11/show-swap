@@ -6,6 +6,8 @@ import { HOLD_VIEW, holdsIn } from "./case-desk";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { isNoBooth } from "@/lib/floormap";
 import { noNoteTo } from "./messages";
+import { stir } from "./news";
+import { forgetHold, tellHold } from "./hold-news";
 import { settleLoops } from "./loop-settle";
 import { assertLoose } from "./lot-guard";
 import { isRinger, ringAsked, ringClosing, ringHold } from "./ring";
@@ -28,6 +30,9 @@ export type ReservationView = Reservation &
     show_id: number;
     show_slug: string;
     show_name: string;
+    starts_on: string;
+    ends_on: string;
+    timezone: string;
     show_vendor_id: number;
     booth: string;
     vendor_id: number;
@@ -120,12 +125,13 @@ export function requestReservation(userId: number, showCardId: number, note = ""
   const info = db
     .prepare("INSERT INTO reservations (show_card_id, requester_id, note, eta) VALUES (?, ?, ?, ?)")
     .run(showCardId, userId, (note ?? "").trim(), (eta ?? "").trim());
+  stir(userId);
   if (isRinger(sc.vendor_id)) ringAsked(sc.vendor_id, sc.show_id, Number(info.lastInsertRowid));
   return load(Number(info.lastInsertRowid));
 }
 
-/** Vendor only. pending -> confirmed; the show card becomes 'reserved'. One hold is for one copy: of several, when all of them are held. */
-export function confirmReservation(userId: number, reservationId: number): ReservationView {
+/** Vendor only. pending -> confirmed; the show card becomes 'reserved'. One hold is for one copy: of several, when all of them are held. `quiet`: a deal made the hold, and tells it. */
+export function confirmReservation(userId: number, reservationId: number, quiet = false): ReservationView {
   assertActive(userId);
   return tx(() => {
     const r = load(reservationId);
@@ -145,6 +151,7 @@ export function confirmReservation(userId: number, reservationId: number): Reser
     settleLoops([r.card_id]);
     ringHold(r.requester_id, reservationId);
     ringClosing(r.requester_id, r.show_id);
+    if (!quiet) tellHold(reservationId, "yes");
     return load(reservationId);
   });
 }
@@ -158,13 +165,15 @@ export function declineAll(userId: number, reservationIds: readonly number[]): n
   });
 }
 
-/** Vendor only. pending | confirmed -> declined. Declining a confirmed hold releases the card if nobody else holds it. */
-export function declineReservation(userId: number, reservationId: number): ReservationView {
+/** Vendor only. pending | confirmed -> declined. Declining a confirmed hold releases the card if nobody else holds it. `quiet`: a deal ended it, and tells why. */
+export function declineReservation(userId: number, reservationId: number, quiet = false): ReservationView {
   return tx(() => {
     const r = load(reservationId);
     if (r.vendor_id !== userId) throw new NotAllowedError("Only the vendor can decline a reservation");
     if (r.status !== "pending" && r.status !== "confirmed") throw new ValidationError(`A ${r.status} reservation cannot be declined`);
     if (r.status === "confirmed") assertLoose([r.show_card_id], true);
+    if (quiet) forgetHold(r);
+    else tellHold(reservationId, r.status === "confirmed" ? "released" : "no");
     setReservationStatus(reservationId, "declined");
     ringHold(r.requester_id, reservationId, r.status === "confirmed");
     if (r.status === "confirmed") release(r.show_card_id);
@@ -192,7 +201,8 @@ export function completeReservation(
     if (r.status !== "confirmed") throw new ValidationError(`A ${r.status} reservation cannot be completed`);
     assertLoose([r.show_card_id], true);
     setReservationStatus(reservationId, "completed");
-    getDb().prepare("UPDATE reservations SET outcome = ? WHERE id = ?").run(outcome, reservationId);
+    getDb().prepare("UPDATE reservations SET outcome = ?, was = ? WHERE id = ?").run(outcome, outcome === "available" ? "" : "confirmed", reservationId);
+    forgetHold(r);
     if (outcome === "available") {
       release(r.show_card_id);
       backAtTable(r.show_card_id); // they came by, so the vendor is there
@@ -213,6 +223,7 @@ export function cancelReservation(userId: number, reservationId: number): Reserv
     if (r.status !== "pending" && r.status !== "confirmed") throw new ValidationError(`A ${r.status} reservation cannot be cancelled`);
     if (r.status === "confirmed") assertLoose([r.show_card_id]);
     setReservationStatus(reservationId, "cancelled");
+    forgetHold(r);
     if (r.status === "confirmed") release(r.show_card_id);
     settleLoops([r.card_id]);
     return load(reservationId);
@@ -252,6 +263,12 @@ export function getMyOpenReservation(userId: number, showCardId: number): Reserv
       .prepare("SELECT * FROM reservations WHERE show_card_id = ? AND requester_id = ? AND status IN ('pending', 'confirmed')")
       .get(showCardId, userId) as Reservation | undefined) ?? null
   );
+}
+
+/** What became of the last hold they asked for on this card, when it ended and they did not end it themselves. Null while one is open. */
+export function myEndedHold(userId: number, showCardId: number): ReservationView | null {
+  const last = getDb().prepare("SELECT id, status, outcome FROM reservations WHERE show_card_id = ? AND requester_id = ? ORDER BY id DESC LIMIT 1").get(showCardId, userId) as { id: number; status: string; outcome: string } | undefined;
+  return last && (last.status === "declined" || (last.status === "completed" && !last.outcome)) ? getReservation(last.id) : null;
 }
 
 /** How many reservations are waiting for my answer as a vendor (nav badge). */

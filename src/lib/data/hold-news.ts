@@ -1,0 +1,136 @@
+// What whoever asked for a hold hears about it: a yes, a no, and every way it can end. One alert for each hold, which always says how it is
+// now: when that changes, the old one goes and the new one is unread and on top. The pages they have open say it too (./news.ts).
+//  - Never who got the card. "It has been sold" is all there is to know, also when the vendor was asked and said who.
+//  - What they did themselves is no news: taking the hold back, or coming for the card.
+//  - Not after the show: nobody is waiting then.
+//  - A deal that made the hold (a trade, a loop, a lot) tells its own story: `quiet` in ./reservations.ts.
+import { CARD_BOOTH, whereWhen } from "@/lib/booths";
+import { getDb } from "@/lib/db";
+import { showPhase } from "@/lib/format";
+import type { Card, CardLocation, CaseEntry, Show } from "@/lib/types";
+import { copiesOf } from "./best";
+import { tellLatest } from "./bring";
+import { getCaseEntry } from "./case";
+import { stir } from "./news";
+import { notify, rowKey } from "./notifications";
+import { ringHold } from "./ring";
+import { closedTo } from "./standing";
+import { cleanIds, nowIso } from "./util";
+
+type Row = Pick<Card, "name" | "grader" | "grade"> & Pick<Show, "starts_on" | "ends_on" | "timezone"> &
+  { id: number; created_at: string; person: number; status: string; entry: number; location: CardLocation; vendor: string; vendor_id: number; booth: string; show_id: number; slug: string; show: string };
+export type HoldNews = "yes" | "no" | "released" | "sold" | "traded" | "out" | "left" | "again";
+
+function rowsOf(where: "r.id" | "r.show_card_id", ids: readonly number[]): Row[] {
+  return getDb().prepare(
+    `SELECT c.name, c.grader, c.grade, r.id, r.created_at, r.requester_id AS person, r.status, sc.id AS entry, sc.location, v.name AS vendor, v.id AS vendor_id, ${CARD_BOOTH} AS booth,
+            s.id AS show_id, s.slug, s.name AS show, s.starts_on, s.ends_on, s.timezone
+     FROM json_each(?) j CROSS JOIN reservations r ON ${where} = j.value JOIN show_cards sc ON sc.id = r.show_card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id
+     JOIN shows s ON s.id = sv.show_id JOIN users v ON v.id = sv.user_id JOIN cards c ON c.id = sc.card_id
+     ${where === "r.id" ? "" : "WHERE r.status IN ('pending','confirmed')"} ORDER BY r.id`,
+  ).all(JSON.stringify(cleanIds(ids))) as Row[];
+}
+const titled = (r: Row) => [r.name.trim(), r.grader, r.grade].filter(Boolean).join(" ");
+const keyFor = (r: Pick<Row, "id" | "created_at" | "show_id">) => `hold:${rowKey(r)}:show:${r.show_id}:`;
+
+/** Copies of the same card at the show that this person could have instead. */
+export const copiesLeft = (e: CaseEntry, userId: number): CaseEntry[] => copiesOf(e, userId).filter((c) => c.show_card_id !== e.show_card_id && c.status === "available" && c.location !== "off_site");
+function others(r: Row): number {
+  const e = getCaseEntry(r.entry);
+  return e ? copiesLeft(e, r.person).length : 0;
+}
+
+function words(r: Row, how: HoldNews): { text: string; href: string } {
+  const it = titled(r), had = r.status === "confirmed", card = `/shows/${r.slug}/cards/${r.entry}`;
+  const was = had ? `${r.vendor} was holding ${it} for you at ${r.show}.` : `You asked ${r.vendor} to hold ${it} at ${r.show}.`, so = had ? "so your hold has ended." : "so nobody is holding it for you.";
+  switch (how) {
+    case "yes": return { text: `${r.vendor} is holding ${it} for you: ${whereWhen(r.show, r)}.${r.location === "off_site" && showPhase(r) === "live" ? " It is not at the show now, so message them before you walk over." : ""}`, href: card };
+    case "again": return { text: had ? `${r.vendor} is holding ${it} for you after all: ${whereWhen(r.show, r)}.` : `${it} is not gone after all. ${r.vendor} has your question about it again: ${whereWhen(r.show, r)}.`, href: card };
+    case "no": return { text: `${r.vendor} can’t hold ${it} for you: ${whereWhen(r.show, r)}.`, href: card };
+    case "released": return { text: `${was} They have let it go, ${so}`, href: card };
+    case "out": return { text: `${was} It is no longer in their case, ${so}`, href: "/reservations" };
+    case "left": return { text: `${was} They do not have a table there any more, ${so}`, href: "/reservations" };
+    case "sold": case "traded": {
+      const n = others(r);
+      return { text: `${was} It has been ${how}, ${so}${n ? ` ${n} other ${n === 1 ? "copy" : "copies"} here.` : ""}`, href: n ? card : "/reservations" };
+    }
+  }
+}
+
+function forgetKey(person: number, key: string): void {
+  getDb().prepare("DELETE FROM notifications WHERE user_id = ? AND dedupe_key = ?").run(person, key);
+  stir(person);
+}
+function say(r: Row, how: HoldNews): void {
+  if (showPhase(r) === "past") return;
+  const { text, href } = words(r, how), key = keyFor(r);
+  const had = getDb().prepare("SELECT text FROM notifications WHERE user_id = ? AND dedupe_key = ?").get(r.person, key) as { text: string } | undefined;
+  if (had?.text === text) return;
+  if (had) forgetKey(r.person, key);
+  notify(r.person, { kind: "hold", text, href, dedupeKey: key });
+}
+
+/** It was answered. */
+export function tellHold(reservationId: number, how: HoldNews): void {
+  for (const r of rowsOf("r.id", [reservationId])) say(r, how);
+}
+/** These cards are about to go: everybody with an open hold or question on them, but not whoever got one. Call it before the holds are ended. */
+export function tellGone(showCardIds: readonly number[], how: "sold" | "traded" | "released" | "out" | "left", except = 0): void {
+  for (const r of rowsOf("r.show_card_id", showCardIds)) if (r.id !== except && (how !== "released" || r.status === "confirmed")) say(r, how);
+}
+/** There is nothing to say about it any more: they ended it themselves, they have the card, or a deal tells it. */
+export function forgetHold(r: Pick<Row, "id" | "created_at" | "show_id"> & { requester_id: number }): void {
+  forgetKey(r.requester_id, keyFor(r));
+}
+
+/** The card stays at home, or comes after all. The hold itself stands. Before and during a show, and only when that changes something. */
+export function tellHome(showCardIds: readonly number[], coming: boolean): void {
+  for (const r of rowsOf("r.show_card_id", showCardIds)) {
+    const phase = showPhase(r), it = titled(r), had = r.status === "confirmed";
+    if (phase === "past") continue;
+    tellLatest(
+      r.person, `hold-home:${rowKey(r)}`,
+      coming
+        ? `${phase === "live" ? `${it} is at ${r.show} after all.` : `${r.vendor} is bringing ${it} to ${r.show} after all.`}${had ? " It is still held for you." : ""}`
+        : `${phase === "live" ? `${r.vendor} has ${it} at home. It is not at ${r.show}.` : `${r.vendor} is leaving ${it} at home, not bringing it to ${r.show}.`} You ${had ? "had it on hold" : "asked them to hold it"}, so message them before you ${phase === "live" ? "walk over" : "make the trip"}.`,
+      `/shows/${r.slug}/cards/${r.entry}`,
+      { onlyIfTold: coming },
+    );
+  }
+}
+
+/**
+ * "Undo" of a sale: whoever had the card on hold, or had asked, has that again, and hears it. Not when they have asked anew since, not for more
+ * copies than there are, and not a hold that belongs to a deal which is over. `first`: the one that went with this copy. Run it inside a transaction.
+ */
+export function holdsBack(showCardIds: readonly number[], first = 0): void {
+  const db = getDb(), now = nowIso();
+  for (const entry of showCardIds) {
+    const rows = db.prepare(
+      `SELECT r.id, r.was, r.status, r.outcome, r.requester_id AS person, sv.user_id AS vendor, s.starts_on, s.ends_on, s.timezone, MAX(c.quantity, 1) AS copies, sc.lent, sc.held
+       FROM reservations r JOIN show_cards sc ON sc.id = r.show_card_id JOIN cards c ON c.id = sc.card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id JOIN shows s ON s.id = sv.show_id
+       WHERE r.show_card_id = ? AND r.was <> '' AND r.status IN ('completed','declined') AND sc.status IN ('available','reserved')
+         AND NOT EXISTS (SELECT 1 FROM reservations o WHERE o.show_card_id = r.show_card_id AND o.requester_id = r.requester_id AND o.status IN ('pending','confirmed'))
+         AND NOT EXISTS (SELECT 1 FROM lot_holds h WHERE h.reservation_id = r.id)
+         AND NOT EXISTS (SELECT 1 FROM trade_cards tc JOIN trades t ON t.id = tc.trade_id WHERE tc.reservation_id = r.id AND t.status <> 'accepted')
+         AND NOT EXISTS (SELECT 1 FROM loop_legs g JOIN loops l ON l.id = g.loop_id WHERE g.reservation_id = r.id AND l.status <> 'agreed')
+       ORDER BY r.id = ? DESC, r.updated_at DESC, r.was = 'confirmed' DESC, r.id`,
+    ).all(entry, first) as (Pick<Show, "starts_on" | "ends_on" | "timezone"> & { id: number; was: "pending" | "confirmed"; status: string; outcome: string; person: number; vendor: number; copies: number; lent: number; held: number })[];
+    if (!rows.length) continue;
+    const several = rows[0].copies > 1 && !rows[0].lent, most = several ? rows[0].copies - rows[0].held : 1, back = new Set<number>();
+    let holds = (db.prepare("SELECT COUNT(*) AS n FROM reservations WHERE show_card_id = ? AND status = 'confirmed'").get(entry) as { n: number }).n;
+    for (const r of rows) {
+      if (showPhase(r) === "past" || back.has(r.person) || closedTo(r.person).has(r.vendor) || closedTo(r.vendor).has(r.person)) continue;
+      if (r.was === "confirmed" && holds >= most) continue;
+      if (r.was === "confirmed") holds++;
+      back.add(r.person);
+      db.prepare("UPDATE reservations SET status = ?, was = '', outcome = '', updated_at = ? WHERE id = ?").run(r.was, now, r.id);
+      if (r.was === "confirmed") ringHold(r.person, r.id);
+      // Whoever was marked as the buyer was told nothing, so there is nothing to put right.
+      if (!r.outcome) tellHold(r.id, "again");
+    }
+    // Of several copies another may be undone next, and then the others get theirs.
+    if (!several) db.prepare("UPDATE reservations SET was = '' WHERE show_card_id = ? AND was <> ''").run(entry);
+    if (holds >= most) db.prepare("UPDATE show_cards SET status = 'reserved', updated_at = ? WHERE id = ? AND status = 'available'").run(now, entry);
+  }
+}
