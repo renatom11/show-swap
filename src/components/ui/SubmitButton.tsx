@@ -16,6 +16,9 @@ export interface SubmitButtonProps {
   /** Sent with the form, for forms with more than one submit button. */
   name?: string;
   value?: string;
+  /** For the notice when the signal goes (components/signal/wire.ts): what this button is about, and what it sends. */
+  "data-about"?: string;
+  "data-sends"?: "hold" | "message";
 }
 
 /** While it waits it can’t be pressed again, but it keeps the focus: a disabled button would lose it. */

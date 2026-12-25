@@ -42,7 +42,7 @@ export function Together({ requests, not }: { /** Their name sounds like the org
             );
           })}
         </ul>
-        <SubmitButton block variant={on ? "primary" : "secondary"} pendingLabel="One moment…">{on === all ? `Hold all ${all}` : on ? `Hold ${on}, say no to ${all - on}` : `Say no to all ${all}`}</SubmitButton>
+        <SubmitButton block data-about={name} variant={on ? "primary" : "secondary"} pendingLabel="One moment…">{on === all ? `Hold all ${all}` : on ? `Hold ${on}, say no to ${all - on}` : `Say no to all ${all}`}</SubmitButton>
       </ActionForm>
       <div className="mt-2 flex flex-wrap items-center gap-x-6">
         <MessageButton reservationId={first.id} label={`Message ${name}`} />

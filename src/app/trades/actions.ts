@@ -6,16 +6,16 @@ import { refreshPricesLater } from "@/app/_lib/prices";
 import { errorMessage, formText, parseId } from "@/app/reservations/_lib/forms";
 import { requireUser, safeNext } from "@/lib/auth";
 import {
-  acceptTrade, cancelTrade, completeTrade, counterTrade, declineTrade, getTrade, once, proposeTrade, tradeHappened, withdrawTrade, type TradeView,
+  acceptTrade, cancelTrade, completeTrade, counterTrade, declineTrade, getTrade, once, proposeTrade, tradeHappened, tradeStands, withdrawTrade, type TradeView,
 } from "@/lib/data";
 import { tapId } from "@/lib/tap";
 
 export interface TradeActionState { error?: string; said?: string }
-const SAID: Record<string, string> = { accept: "Trade agreed.", decline: "You said no to the trade.", withdraw: "You took the trade back.", cancel: "The trade is off.", complete: "Marked as traded.", did: "Written down: the cards changed hands.", did_not: "Written down: that did not happen." };
+const SAID: Record<string, string> = { accept: "Trade agreed.", decline: "You said no to the trade.", withdraw: "You took the trade back.", cancel: "The trade is off.", complete: "Marked as traded.", did: "Written down: the cards changed hands.", did_not: "Written down: that did not happen.", stands: "Written down: you say that it did happen." };
 
 const ANSWERS: Record<string, (userId: number, tradeId: number) => TradeView> = {
   accept: acceptTrade, decline: declineTrade, withdraw: withdrawTrade, cancel: cancelTrade, complete: completeTrade,
-  did: (me, id) => tradeHappened(me, id, true), did_not: (me, id) => tradeHappened(me, id, false),
+  did: (me, id) => tradeHappened(me, id, true), did_not: (me, id) => tradeHappened(me, id, false), stands: tradeStands,
 };
 
 /** One form, several buttons: `op` says which was pressed. The data layer checks who may do what. */

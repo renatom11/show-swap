@@ -10,8 +10,10 @@ vi.mock("@/lib/auth", async (whole) => ({ ...(await whole<object>()), getCurrent
 
 import ReservationsPage from "@/app/reservations/page";
 import TablePage from "@/app/shows/[slug]/vendors/[showVendorId]/table/page";
-import { addCardsToCase, answerTogether, cancelReservation, createShow, createWant, getCase, getRegistration, registerForShow, requestReservation, requestTogether, saveImport, todayIso } from "@/lib/data";
+import { addCardsToCase, answerTogether, cancelReservation, confirmReservation, createShow, createWant, getCase, getRegistration, pocketMine, registerForShow, requestReservation, requestTogether, saveImport, todayIso } from "@/lib/data";
+import { getDb } from "@/lib/db";
 import { freshDb, imported, makeUser } from "@/lib/data/testkit";
+import { heldTogether } from "@/lib/pocket/format";
 import type { Show, User } from "@/lib/types";
 
 let ines: User, vault: User, show: Show, reg: number;
@@ -40,6 +42,25 @@ describe("picking from all matching cards", () => {
     expect(plain(html)).toContain("Show 9 more");
     expect(plain(html)).toContain("Cheapest first");
     expect(plain(html)).toContain("Ask them to hold these 10");
+  });
+  it("ticks no more than may be asked for, and says why before anything is sent", async () => {
+    const other = makeUser("Pete"), there = registerForShow(other.id, show.id, "B07").id;
+    addCardsToCase(other.id, show.id, saveImport(other.id, "collectr", Array.from({ length: 13 }, (_, i) => imported({ name: `Mew ${i}`, intent: "for_sale", dedupe_key: `mew${i}` }))).cardIds, "on_floor");
+    const mews = getCase(there).map((e) => e.show_card_id);
+    requestTogether(ines.id, mews.slice(0, 10)); requestTogether(ines.id, mews.slice(10));
+    for (let i = 0; i < 6; i++) inCase(`Gengar ${i}`);
+    createWant(ines.id, { query: "gengar" });
+    // The list to show stands as it was: only asking has a limit, and it waits for fewer ticks.
+    const live = await page();
+    expect(boxes(live)).toEqual(Array(6).fill(true));
+    expect(plain(live)).toContain("13 of your cards wait for an answer at this show, and 15 is the most. Untick 4 to ask.");
+    expect(live).not.toContain('value="hold"');
+    // Before the day there is only the asking.
+    getDb().prepare("UPDATE shows SET starts_on = '2999-01-01', ends_on = '2999-01-02'").run();
+    const early = await page();
+    expect(boxes(early)).toEqual([true, true, false, false, false, false]);
+    expect(plain(early)).toContain("13 of your cards wait for an answer at this show, and 15 is the most. Ask them to hold these 2");
+    expect(early).toMatch(/data-sends="hold" data-about="2 cards at Vintage Vault"/);
   });
   it("looks as before with ten or fewer", async () => {
     for (let i = 0; i < 10; i++) inCase(`Gengar ${i}`);
@@ -72,6 +93,16 @@ describe("cards asked for together, under Holds", () => {
     const over = await page();
     expect(over).toContain(">Earlier<");
     expect(closed(over)).toHaveLength(1);
+  });
+  it("stands in the copy for a phone without signal in the same order and the same blocks", async () => {
+    const day = new Date(), at = () => getDb().prepare("UPDATE reservations SET updated_at = ? WHERE id = ?");
+    const one = requestReservation(ines.id, inCase("Gengar")), [a, b] = requestTogether(ines.id, ["Mew", "Lugia"].map(inCase)), last = requestReservation(ines.id, inCase("Umbreon")), yes = requestReservation(ines.id, inCase("Celebi"));
+    confirmReservation(vault.id, yes.id);
+    [one, a, last, b, yes].forEach((r, i) => at().run(new Date(day.getTime() + i * 1000).toISOString(), r.id));
+    const saved = heldTogether(pocketMine(ines.id, show.slug)!.holds).map((g) => g.map((h) => h.show_card_id));
+    expect(saved).toEqual([[b, a], [last], [one], [yes]].map((g) => g.map((r) => r.show_card_id)));
+    const html = await page(), names = ["Lugia", "Mew", "Umbreon", "Gengar", "Celebi"].map((n) => html.indexOf(n, html.indexOf(">Open<")));
+    expect(names).toEqual([...names].sort((x, y) => x - y));
   });
   it("tells two of one name apart", async () => {
     const ids = ["Mew", "Mew"].map((n, i) => {

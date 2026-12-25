@@ -5,13 +5,15 @@ import { AwayTag, type Away } from "@/components/away/AwayTag";
 import { FloorMapView } from "@/components/floormap/FloorMapView";
 import { PlaceLinks } from "@/components/floormap/PlaceLinks";
 import { mapVendors } from "@/components/floormap/vendors";
+import { TurnWatch } from "@/components/line/TurnWatch";
 import { SearchForm } from "@/components/SearchForm";
 import { Button, EmptyState, PageHeader } from "@/components/ui";
 import { AutoRefresh } from "@/app/inbox/_components/AutoRefresh";
 import { getCurrentUser } from "@/lib/auth";
 import { MIN_CROWD } from "@/lib/crowd";
 import { showPhase } from "@/lib/format";
-import { breaksAt, casesSay, crowdOn, getShowBySlug, getShowMap, getWalk, listVendors } from "@/lib/data";
+import { breaksAt, casesSay, crowdOn, getShowBySlug, getShowMap, getWalk, listVendors, turnAhead } from "@/lib/data";
+import { turnSays } from "@/lib/line/words";
 import { cardsShown, tablesLine } from "@/lib/tables/hall";
 import { boothIndex, isNoBooth, matchBooths } from "@/lib/floormap";
 import { sweepBreaksLater } from "../../../_lib/away";
@@ -62,20 +64,25 @@ export default async function ShowMapPage({ params, searchParams }: Props) {
   const { byBooth, offMap } = mapVendors(map, listVendors(show.id), away, past);
   const crowd = crowdOn(show, map);
   // Only on the day: before it there is no next one.
-  const next = user && showPhase(show) === "live" ? getWalk(user.id, show.id).stops[0] : undefined;
+  const walk = user && showPhase(show) === "live" ? getWalk(user.id, show.id) : null;
+  // Next in line, or called: that table comes before the walk, as on the walk itself.
+  const turn = user && walk && turnAhead(user.id, show, walk.start?.kind === "booth" ? walk.start.label : ""), says = turn && turnSays(turn.n, turn.there);
+  const [stop] = walk?.stops ?? [], next = stop?.show_vendor_id === turn?.n.table ? undefined : stop;
   const asked = one((await searchParams).booth).slice(0, 40);
   const [initial] = asked ? matchBooths(asked, boothIndex(map.booths.map((b) => b.label))) : [];
   const filled = map.booths.filter((b) => byBooth[b.label]?.length), listed = filled.filter((b) => byBooth[b.label].some((v) => v.cards > 0)).length;
+  const way = <Link href={`${base}/walk`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">Show me the way</Link>;
   const tools = (
     <>
       <SearchForm action={base} label="Which booths have your card?" placeholder="Card or player" className="mb-3 max-w-2xl" />
       <PlaceLinks map={map} slug={show.slug} title="How to walk to" className="mb-3" />
+      {says && <p className="mb-1 leading-snug wrap-anywhere" data-turn><b>{says.title}.</b> {says.text}</p>}
       {next && (
-        <p className="mb-3 leading-snug wrap-anywhere" data-next-stop>
-          Next on your walk: <b>{isNoBooth(next.booth) ? "" : `${next.booth}, `}{next.vendor_name}</b>. <AwayTag away={next.away && { about: next.away.about, until: next.away.until }} />{" "}
-          <Link href={`${base}/walk`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">Show me the way</Link>
+        <p className={turn ? "leading-snug wrap-anywhere" : "mb-3 leading-snug wrap-anywhere"} data-next-stop>
+          {turn ? "After that, on your walk" : "Next on your walk"}: <b>{isNoBooth(next.booth) ? "" : `${next.booth}, `}{next.vendor_name}</b>. <AwayTag away={next.away && { about: next.away.about, until: next.away.until }} />{!turn && <> {way}</>}
         </p>
       )}
+      {turn && (next || !turn.there) && <p className="mb-3">{way}</p>}
     </>
   );
   return (
@@ -87,8 +94,9 @@ export default async function ShowMapPage({ params, searchParams }: Props) {
         actions={isOrganizer && <Button href={`${base}/edit/map`} variant="secondary">Edit the map</Button>}
       />
       {!initial && tools}
+      {user && walk && <TurnWatch who={user.id} slug={show.slug} drawn={turn ? `${turn.n.id}.${turn.n.state}` : ""} />}
       {/* A new ?booth= starts the map over at that booth. */}
-      <FloorMapView key={initial ?? ""} map={map} vendors={byBooth} crowd={crowd?.areas} next={next?.on_map ? next.booth : undefined} initial={initial} base={base} />
+      <FloorMapView key={initial ?? ""} map={map} vendors={byBooth} crowd={crowd?.areas} turn={turn && says ? { booth: turn.spot, says: says.title } : undefined} next={next?.on_map ? next.booth : undefined} initial={initial} base={base} />
       {/* Whoever asked for one booth sees the map first. */}
       {initial && <div className="mt-5">{tools}</div>}
       {crowd && (

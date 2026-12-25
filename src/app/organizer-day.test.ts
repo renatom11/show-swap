@@ -128,6 +128,15 @@ describe("on the day", () => {
     expect(runs).toContain("change this table");
     expect(runs).not.toContain("Also tell the show’s organizer");
   });
+  it("offers no tap back to a number that is not on the map, but the field to type one", async () => {
+    saveShowMap(organizer.id, show.id, { cols: 12, rows: 8, booths: [{ label: "17", x: 2, y: 2 }, { label: "18", x: 9, y: 2 }], landmarks: [] });
+    fixBooth(organizer.id, reg, "17", "47");
+    const mine = await read(CasePage, vault);
+    for (const words of ["It was 47, which is not on the show’s map.", "17 is right", "Type another number"]) expect(mine).toContain(words);
+    expect(mine).not.toContain("Put 47 back");
+    fixBooth(organizer.id, reg, "18", "17");
+    expect(await read(CasePage, vault)).toContain("Put 17 back");
+  });
   it("warns about a booth that is not on the map, in both forms, and stops nobody", () => {
     expect(offMap("47", ["1", "17"])).toBe("47");
     expect([offMap("17", ["1", "17"]), offMap("Table 17", ["17"]), offMap("", ["17"]), offMap("47", undefined)]).toEqual(["", "", "", ""]);

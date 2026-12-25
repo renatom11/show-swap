@@ -10,11 +10,12 @@ import { ScanMine } from "@/components/sell/ScanMine";
 import { SellRound } from "@/components/sell/SellRound";
 import { Button, EmptyState, Input, Panel, Select, SubmitButton } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
-import { countMyCards, getShowBySlug, listMyCards, ownValues, mySlabs, sellPlan, sellableIds } from "@/lib/data";
+import { countMyCards, getShowBySlug, listMyCards, ownValues, mySlabs, promisedBy, sellPlan, sellableIds } from "@/lib/data";
 import { showPhase } from "@/lib/format";
 import { KINDS } from "@/lib/sell/kinds";
 import type { SellPlan } from "@/lib/sell/plan";
 import type { Show } from "@/lib/types";
+import { promisedMark } from "../../../cards/_lib/went";
 import { one } from "../../../_lib/form";
 import { refreshPricesLater } from "../../../_lib/prices";
 import { addCardsAction, addLineAction, addSlabAction, askAheadAction, sayKindsAction, takeBackAskAction, takeOffAction } from "./actions";
@@ -52,6 +53,7 @@ export default async function SellPage({ params, searchParams }: Props) {
           </div>
         ) : (
           <>
+            {(plan?.promised?.length ?? 0) > 0 && <p className="mt-3 max-w-2xl leading-snug wrap-anywhere" data-promised><b>Promised in a trade, so not on your round:</b> {plan!.promised!.join(", ")}. If the trade is called off, {plan!.promised!.length > 1 ? "they are" : "it is"} back here. <Link href={ROUTES.trades} className={link}>My trades</Link></p>}
             {!listed && <><Unknown here={here} /><Intro show={show} /></>}
             {adding && <Add show={show} userId={user.id} how={how} q={one(sp.q).trim().slice(0, 100)} plan={plan!} here={here} />}
             {/* Also with nothing on the list: then the copy on this phone goes, and a sale can still be undone. */}
@@ -107,6 +109,7 @@ function Add({ show, userId, how, q, plan, here }: { show: Show; userId: number;
   }
   const cards = total ? listMyCards(userId, { q, limit: 2000 }).filter((c) => c.quantity > 0).sort((a, b) => Number(a.intent === "pc") - Number(b.intent === "pc")) : [], shown = cards.slice(0, LISTED), values = ownValues(shown.map((c) => c.id));
   refreshPricesLater(shown.map((c) => c.id));
+  const promised = promisedBy(userId), kept = (c: (typeof cards)[number]) => (promised.get(c.id)?.n ?? 0) >= c.quantity;
   const forSale = total ? sellableIds(userId).filter((id) => !on.has(`c${id}`)).length : 0;
   return (
     <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] lg:items-start">
@@ -130,9 +133,9 @@ function Add({ show, userId, how, q, plan, here }: { show: Show; userId: number;
               <ul className="mt-3 divide-y divide-line">
                 {shown.map((c) => (
                   <li key={c.id}>
-                    <CardRow card={c} value={values[c.id]} className="px-0! md:px-0!" leading={on.has(`c${c.id}`)
+                    <CardRow card={c} value={values[c.id]} promised={promisedMark(promised.get(c.id), c.quantity)} className="px-0! md:px-0!" leading={on.has(`c${c.id}`)
                       ? <span className="flex size-11 items-center justify-center text-xs font-bold text-muted">On it</span>
-                      : <label className="-m-2 flex size-11 cursor-pointer items-center justify-center"><input type="checkbox" name="card" value={c.id} className="size-6 accent-primary" aria-label={`Sell ${c.name}`} /></label>} />
+                      : kept(c) ? <span className="block size-7" /> : <label className="-m-2 flex size-11 cursor-pointer items-center justify-center"><input type="checkbox" name="card" value={c.id} className="size-6 accent-primary" aria-label={`Sell ${c.name}`} /></label>} />
                   </li>
                 ))}
               </ul>

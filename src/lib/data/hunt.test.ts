@@ -8,6 +8,7 @@ import {
   HUNT_LINK_OFF, addCardsToCase, addMissingList, addToWalk, answerHunt, blockPerson, bulkUpdateCase, createShow, createWant, deleteWant, finishStop, getCase, getHunt, getRegistration, getWalk, goMyself, huntMeeting, huntNote, huntOnWalk, huntSets, isOwnHunt, joinHunt, leaveHunt,
   listNotifications, peekHunt, registerForShow, reopenStop, replyHunt, requestReservation, restartWalk, saveImport, saveShowMap, setHuntLink, setHuntMeeting, setHuntSolo, setWalkHere, shareHuntWants, skipStop, startHunt, stopSet, sweepHunts, tapAway, tickSlot,
 } from ".";
+import { buyIt, tickedBy, unbuyIt } from "./bought";
 import { minuteAt, reasonsAt } from "./walk";
 import { freshDb, imported, makeUser } from "./testkit";
 
@@ -487,6 +488,33 @@ describe("missing numbers of a set", () => {
   };
   const all = () => [...stops(casey), ...stops(sam)].flatMap((s) => s.items.map((i) => i.cards[0].name)).sort();
 
+  it("one that was bought is off the list, off the friend's walk and off the tables that are left, and Undo brings it back", () => {
+    const { set, at: tables } = builds("6, 9", [["A1", ["9"]], ["F2", ["9"]], ["D3", ["6"]]]);
+    start({ [set.id]: "all" });
+    const missing = () => huntSets(casey.id).flatMap((s) => s.missing.map((m) => m.slot)), left = () => getHunt(sam.id, show.id, at)!.count.all;
+    const card = getCase(tables[0].at)[0].show_card_id, own = rows("cards"), before = all();
+    expect([missing(), before, left()]).toEqual([["6", "9"], ["Card 6", "Card 9", "Card 9"], 3]);
+    buyIt(casey.id, card, { tap: "buynine00001" }, at);
+    expect([missing(), all(), left()]).toEqual([["6"], ["Card 6"], 1]);
+    expect(tickedBy(casey.id, show.id)).toEqual({ "buynine00001": "#9 is off your missing list for 151" });
+    expect(rows("cards")).toBe(own);
+    // A second copy, and the first taken back: they still have one.
+    buyIt(casey.id, card, { tap: "buynine00002" }, at);
+    unbuyIt(casey.id, "buynine00001");
+    expect([missing(), all()]).toEqual([["6"], ["Card 6"]]);
+    unbuyIt(casey.id, "buynine00002");
+    expect([missing(), all(), left()]).toEqual([["6", "9"], before, 3]);
+    // For somebody else: Casey still needs it.
+    const tom = createWant(casey.id, { query: "Charizard", note: "For Tom" }).id;
+    buyIt(casey.id, card, { tap: "buynine00003", wantId: tom }, at);
+    expect(missing()).toEqual(["6", "9"]);
+    unbuyIt(casey.id, "buynine00003");
+    // One they had ticked themselves stays ticked.
+    tickSlot(casey.id, set.id, "9", true);
+    buyIt(casey.id, card, { tap: "buynine00004" }, at);
+    unbuyIt(casey.id, "buynine00004");
+    expect(missing()).toEqual(["6"]);
+  });
   it("shares the ticked ones, keeps the others to themselves, and somebody looks for each", () => {
     const { set } = builds("6, 9, 150, 151", [["A1", ["6", "9"]], ["F2", ["150"]], ["D3", ["25"]]]);
     // Theirs to look at before anything is shared.

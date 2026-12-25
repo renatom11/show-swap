@@ -15,11 +15,12 @@ export default async function TradesPage() {
   const values = ownValues(trades.flatMap((t) => [...t.give, ...t.get]).flatMap((c) => c.card_id ?? []));
   const deals = dealCards(user.id).filter((d) => d.kind === "trade");
   const next = trades.length ? null : listShows({ upcoming: true }).find((s) => s.card_count > 0);
+  const mine = (t: TradeView) => (t.status === "pending" && !t.i_proposed) || (t.unsaid && !t.show_over);
   const groups: [string, TradeView[]][] = [
-    ["Waiting for your answer", trades.filter((t) => t.status === "pending" && !t.i_proposed)],
+    ["Waiting for your answer", trades.filter(mine)],
     ["Agreed", trades.filter((t) => t.status === "accepted")],
     ["Waiting for the other side", trades.filter((t) => t.status === "pending" && t.i_proposed)],
-    ["Earlier", trades.filter((t) => t.status !== "pending" && t.status !== "accepted")],
+    ["Earlier", trades.filter((t) => t.status !== "pending" && t.status !== "accepted" && !mine(t))],
   ];
   return (
     <div className="page">

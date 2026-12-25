@@ -25,7 +25,7 @@ may("nobody else ever sees it",
   "sets:addMissingList", "sets:startSet", "sets:waveAwaySet", "sets:stopSet", "sets:updateSet", "sets:tickSlot", "shopping:walkToBuy",
   "taste:saveRound", "taste:carryTaste", "taste:forgetAnswer", "taste:forgetTaste", "trail:declineStory", "trail:walkTrail",
   "walk:addToWalk", "walk:addManyToWalk", "walk:removeFromWalk", "walk:goNext", "walk:finishStop", "walk:lateTick", "walk:reopenStop", "walk:skipStop", "walk:seenOnWalk", "walk:setWalkHere", "walk:lookedOnWalk", "best:saveLooks", "selling:addToSell", "selling:sayWhatItIs", "selling:addSellLine", "selling:takeOffSell", "selling:sellOps",
-  "walk:restartWalk", "walk:rememberWalk", "walk:dismissGone", "wants:createWant", "wants:createWants", "bought:buyIt", "bought:unbuyIt", "bought:wantAnother", "walk:boughtOnWalk", "wants:updateWant", "wants:setWantPaused", "wants:deleteWant",
+  "walk:restartWalk", "walk:rememberWalk", "walk:dismissGone", "wants:createWant", "wants:createWants", "bought:buyIt", "bought:unbuyIt", "bought:wantAnother", "sets:tickOwned", "walk:boughtOnWalk", "wants:updateWant", "wants:setWantPaused", "wants:deleteWant",
   "worth:planShow", "what-now:passWhatNow", "what-now:unpassWhatNow", "stamps:stampWithCode", "stamps:claimWithCode", "stamps:redeemClaims");
 may("takes something back, or says no, in words of ours",
   "selling:takeBackAsk",
@@ -51,7 +51,7 @@ may("records nothing for a paused person (tested below)", "asks:recordAsk");
 may("only that somebody who was expected stood at the table", "away:noteCame");
 may("called by other functions of the data layer, after their own check",
   "case-photo:hideCasePhoto", "case-photo:endSpotsOf", "case-photo:partSpots", "case-photo:leavingPhotos", "away-end:tellWaiting", "away-end:endRow", "away-end:backAtTable", "line:lineAtNobody", "bring:tellLatest", "bring:answerBring", "bring:settleBring", "bring:endBring", "ending:endOpen",
-  "hold-news:tellHold", "hold-news:tellTogether", "hold-news:tellGone", "hold-news:forgetHold", "hold-news:tellHome", "hold-news:holdsBack", "eyes-settle:endEyes", "eyes-settle:settleEyes", "handed:saleUndone", "handed:stillTheirs", "leaving:tellHolders", "leaving:leavingCase", "leaving:leavingCollection", "leaving:leavingTables",
+  "hold-news:tellHold", "hold-news:tellTogether", "hold-news:tellGone", "hold-news:forgetHold", "hold-news:forgetKey", "hold-news:tellHome", "hold-news:holdsBack", "eyes-settle:endEyes", "eyes-settle:settleEyes", "handed:saleUndone", "handed:stillTheirs", "leaving:tellHolders", "leaving:leavingCase", "leaving:leavingCollection", "leaving:leavingTables",
   "missing-settle:endMissing", "missing-settle:settleMissing", "missing-settle:missingLeaves", "missing-settle:rememberLetGo", "missing-settle:resumeMissing", "loop-settle:endLoop", "loop-settle:settleLoop", "loop-settle:settleLoops", "loop-settle:settleLoopsOf", "loop-settle:settleLoopsAt", "loops:alertNewLoops",
   "lot-settle:setSeeker", "lot-settle:dropSeeker", "lot-settle:endSplit", "lot-settle:closeLot", "lot-settle:takeOutOf", "lot-settle:settleLot", "lot-settle:settleLots", "lot-settle:settleLotsAt",
   "lot-settle:leavingLots", "message-post:postMessage", "notifications:notify", "passport:sendPassport", "passport:returnPassport", "show-size:freezeShowSizes", "reports:takeDown", "reports:hideTable", "end-show:dropShow", "reports:putBack",

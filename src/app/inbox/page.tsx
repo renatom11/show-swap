@@ -5,7 +5,7 @@ import { cx } from "@/components/cx";
 import { Ring } from "@/components/ring/Ask";
 import { Button, EmptyState, PageHeader, Panel } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { getShow, listThreads, offersOpen, shopMarksOf, tradesWaitingCount, type ThreadSummary } from "@/lib/data";
+import { closedTo, getShow, listThreads, offersOpen, shopMarksOf, tradesWaitingCount, type ThreadSummary } from "@/lib/data";
 import { PendingRequestsBanner } from "@/app/reservations/_components/PendingRequestsBanner";
 import { TradesButton } from "@/app/trades/_components/TradesButton";
 import { AutoRefresh } from "./_components/AutoRefresh";
@@ -24,8 +24,8 @@ export default async function InboxPage() {
   const threads = listThreads(user.id).filter((t) => t.last_at !== null);
   const fresh = threads.find((t) => t.unread > 0 && t.show_id !== null), at = fresh ? getShow(fresh.show_id!) : null;
   const mine = threads.filter((t) => t.i_am_vendor), marks = shopMarksOf(user.id, mine.flatMap((t) => t.card_id ?? []));
-  // Read is not answered. Only as long as the show is not over.
-  const open = mine.filter((t) => !t.unread && t.show_id !== null && (t.asks ?? (t.last_sender_id === t.starter_id ? 1 : 0)) > 0), on = new Set([...new Set(open.map((t) => t.show_id!))].filter((id) => { const s = getShow(id); return s && showPhase(s) !== "past"; }));
+  // Read is not answered. Only as long as the show is not over, and not to somebody they can’t answer: the conversation says the same.
+  const closed = closedTo(user.id), open = mine.filter((t) => !t.unread && !closed.has(t.other_id) && t.show_id !== null && (t.asks ?? (t.last_sender_id === t.starter_id ? 1 : 0)) > 0), on = new Set([...new Set(open.map((t) => t.show_id!))].filter((id) => { const s = getShow(id); return s && showPhase(s) !== "past"; }));
   const late = new Set(open.filter((t) => on.has(t.show_id!)).map((t) => t.id));
   return (
     <div className="page">

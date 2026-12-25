@@ -247,12 +247,14 @@ export function removeFromCase(userId: number, showCardId: number): void {
   });
   settleLoops([card_id]);
 }
-/** The same for many at once, in one go. Ids that are not in a case of theirs (any more), and cards that are not theirs, are passed over. Returns how many went. */
-export function removeManyFromCase(userId: number, showCardIds: readonly number[]): number {
+/** The same for many at once, in one go. Ids that are not in a case of theirs (any more), and cards that are not theirs, are passed over. `soldStay`: sold and traded ones as well, because the show's list of what went is read from the case. Returns how many went. */
+export function removeManyFromCase(userId: number, showCardIds: readonly number[], soldStay = false): number {
   const db = getDb();
-  const mine = db
-    .prepare("SELECT sc.id AS id, sc.card_id AS card_id FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE sv.user_id = ? AND sc.lent = 0 AND sc.id IN (SELECT value FROM json_each(?)) ORDER BY sc.id")
-    .all(userId, JSON.stringify(cleanIds(showCardIds))) as { id: number; card_id: number }[];
+  const found = db
+    .prepare("SELECT sc.id AS id, sc.card_id AS card_id, sc.status AS status FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE sv.user_id = ? AND sc.lent = 0 AND sc.id IN (SELECT value FROM json_each(?)) ORDER BY sc.id")
+    .all(userId, JSON.stringify(cleanIds(showCardIds))) as { id: number; card_id: number; status: ShowCardStatus }[];
+  const mine = soldStay ? found.filter((r) => r.status !== "sold" && r.status !== "traded") : found;
+  if (!mine.length && found.length) throw new ValidationError("Those are sold or traded, and stay in the list of this show");
   if (!mine.length) throw new NotFoundError("Those cards are not in your case any more");
   tx(() => {
     leavingCase(mine.map((r) => r.id));

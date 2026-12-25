@@ -5,7 +5,7 @@ import { Button, Notice, SubmitButton, type ButtonVariant } from "@/components/u
 import { answerTrade, type TradeActionState } from "../actions";
 
 export interface TradeOp {
-  op: "accept" | "decline" | "withdraw" | "cancel" | "complete" | "did" | "did_not";
+  op: "accept" | "decline" | "withdraw" | "cancel" | "complete" | "did" | "did_not" | "stands";
   label: string;
   variant?: ButtonVariant;
 }

@@ -20,10 +20,11 @@ export function FromOrganizer({ id, said }: { id: number; said: Said }) {
       {said.fix && (
         <section aria-label="Your booth number was changed" className={BOX}>
           <p className="type-title text-lg wrap-anywhere">Your booth number is {said.fix.now} now</p>
-          <p className="leading-snug wrap-anywhere">The organizer changed it at {said.fix.when}. It was {said.fix.was}.</p>
+          <p className="leading-snug wrap-anywhere">The organizer changed it at {said.fix.when}. It was {said.fix.was}{!said.fix.back && ", which is not on the show’s map"}.</p>
           <ActionForm action={act} className="mt-2 flex flex-wrap gap-2">
             <SubmitButton name="op" value="right" pendingLabel="One moment…">{said.fix.now} is right</SubmitButton>
-            <SubmitButton name="op" value="back" variant="secondary" className="border-2 border-line-strong bg-surface text-ink" pendingLabel="One moment…">Put {said.fix.was} back</SubmitButton>
+            {said.fix.back ? <SubmitButton name="op" value="back" variant="secondary" className="border-2 border-line-strong bg-surface text-ink" pendingLabel="One moment…">Put {said.fix.was} back</SubmitButton>
+              : <a href="#booth" className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">Type another number</a>}
           </ActionForm>
         </section>
       )}

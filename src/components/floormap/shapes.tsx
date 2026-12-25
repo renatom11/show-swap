@@ -4,7 +4,7 @@ import { LANDMARK_LABEL, type FloorMap, type Landmark } from "@/lib/floormap";
 /** Drawing units per square of the hall. */
 export const UNIT = 20;
 
-export type BoothTone = "plain" | "vendor" | "hit" | "away" | "next";
+export type BoothTone = "plain" | "vendor" | "hit" | "away" | "next" | "after";
 
 const TONE: Record<BoothTone, { box: string; text: string }> = {
   plain: { box: "fill-surface stroke-line-strong", text: "fill-muted" },
@@ -14,9 +14,11 @@ const TONE: Record<BoothTone, { box: string; text: string }> = {
   // Told apart without any colour: an outline with nothing in it, and a thick edge.
   away: { box: "fill-transparent stroke-ink", text: "fill-ink" },
   next: { box: "fill-[#ffe23d] stroke-[#171500]", text: "fill-[#171500]" },
+  // Not the first to go to: the other way round, as the later stops on the map of the walk.
+  after: { box: "fill-[#171500] stroke-[#ffe23d]", text: "fill-[#ffe23d]" },
 };
 
-const WIDTH: Partial<Record<BoothTone, number>> = { hit: 2, away: 1.5, next: 3 };
+const WIDTH: Partial<Record<BoothTone, number>> = { hit: 2, away: 1.5, next: 3, after: 2 };
 /** One booth square, drawn at the origin of the group it is put in. */
 export function BoothShape({ label, tone, count, dashed }: { label: string; tone: BoothTone; count?: number; dashed?: boolean }) {
   const t = TONE[tone];

@@ -10,6 +10,7 @@ import { CallTag } from "@/components/last-call/CallTag";
 import { cardGradeLine, cardSetLine } from "@/components/format";
 import { LotTagLine } from "@/components/lots/LotTagLine";
 import { MarketValue, type MarketValueData } from "@/components/MarketValue";
+import { Badge } from "@/components/ui";
 import type { Card, CardLocation, ShowCardStatus } from "@/lib/types";
 
 /** Card and CaseEntry rows both fit this. */
@@ -98,9 +99,11 @@ export interface CardRowProps extends CardTileProps {
   leading?: ReactNode;
   /** Theirs who reads this. */
   own?: boolean;
+  /** Theirs, and in an agreed trade: "Promised", or how many of them. */
+  promised?: string;
 }
 /** One line of a dense list. Use inside <Panel padded={false}><ul className="divide-y divide-line"><li>. */
-export function CardRow({ card, value, location, status = "available", vendor_name, booth, href, actions, leading, className, mine, own }: CardRowProps) {
+export function CardRow({ card, value, location, status = "available", vendor_name, booth, href, actions, leading, className, mine, own, promised }: CardRowProps) {
   const gone = status !== "available";
   // Intent and location no longer mean anything once the card has changed hands.
   const closed = status === "sold" || status === "traded";
@@ -119,7 +122,8 @@ export function CardRow({ card, value, location, status = "available", vendor_na
         <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
           {gone && <StatusBadge status={status} mine={mine} />}
           {!closed && mine === "asked" && <span className="text-sm font-bold">{ASKED}</span>}
-          {!closed && <IntentBadge intent={card.intent} />}
+          {!closed && promised && <Badge tone="reserved">{promised}</Badge>}
+          {!closed && promised !== "Promised" && <IntentBadge intent={card.intent} />}
           {!closed && location && <LocationBadge location={location} />}
           {booth !== undefined && <BoothTag card booth={booth} />}
           {vendor_name && <span className="min-w-0 truncate text-sm">{vendor_name}</span>}

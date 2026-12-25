@@ -5,45 +5,53 @@ import { useState } from "react";
 import { aloud } from "@/components/aloud";
 import { BoothTag } from "@/components/BoothTag";
 import { Button, Input, Textarea } from "@/components/ui";
-import { bring, copiedNow, listText, paid, paidWords, parseMoney, saidWords, shown, stillWanted, typedFrom, type Book, type Buy, type Wanted } from "@/lib/told/told";
+import { beenAt, bring, copiedNow, LEFT_WORDS, leftSays, listText, paidWords, parseMoney, saidWords, shown, stillWanted, typedFrom, writePaid, type Book, type Buy, type Wanted } from "@/lib/told/told";
 import { changeTold } from "./kept";
 import { SMALL_LINK } from "@/components/told/ToldRow";
 import { takeBack } from "./Bought";
+import type { Whose } from "./useAsk";
 
 type Row = Omit<Buy, "key">;
 /** A list of what is missing that is longer than this waits behind a tap. */
 const SHOWN = 8;
 
-export function BoughtList({ who, slug, book, wants, heard }: { who: number; slug: string; book: Book; wants: readonly Wanted[]; heard: readonly Row[] | null }) {
+export function BoughtList({ who, slug, show, book, wants, heard }: Pick<Whose, "who" | "slug" | "show"> & { book: Book; wants: readonly Wanted[]; heard: readonly Row[] | null }) {
   // Taken back here a moment ago: the page was drawn before that.
   const [gone, setGone] = useState<readonly string[]>([]), [copied, setCopied] = useState<"" | "yes" | "no">("");
   const rows: Row[] = [...book.bought, ...(heard ?? []).filter((h) => !gone.includes(h.b) && !book.bought.some((x) => x.b === h.b))].sort((a, b) => b.at - a.at);
   const left = heard ? stillWanted(wants, book, heard.map((h) => h.b)) : wants;
   if (!rows.length) return null;
   const whoms = [...new Set([...rows.map((r) => r.whom), ...left.map((w) => w.note)])].sort((a, b) => Number(!a) - Number(!b) || a.localeCompare(b)), named = whoms.some(Boolean);
-  const text = () => listText(rows, left), missing = rows.filter((r) => !r.cents).length;
-  const keep = () => changeTold(who, slug, copiedNow);
+  const been = beenAt(book, rows), text = () => listText(rows, left, been), missing = rows.filter((r) => !r.cents).length;
+  // After signing out this phone has no book of the show, and one that is begun here says which show it is.
+  const change = (f: (b: Book) => Book) => changeTold(who, slug, (b) => f({ ...b, show: show.name, tz: show.timezone, ends: show.ends_on }));
+  const keep = () => change(copiedNow);
   const copy = async () => { try { await navigator.clipboard.writeText(text()); setCopied("yes"); keep(); aloud("Copied."); } catch { setCopied("no"); } };
   return (
     <section aria-labelledby="bought-title" className="rounded-xl border-2 border-line-strong bg-surface px-4 py-3" data-bought>
       <h2 id="bought-title" className="type-title text-xl">Bought</h2>
       <p className="text-lg font-bold" translate="no" data-bought-sum>{paidWords(book, rows.length)}</p>
       {missing > 0 && missing < rows.length && <p className="text-sm text-muted">{missing} of them without a price.</p>}
-      <Amount key={book.brought} label="Money I brought" optional cents={book.brought} onSave={(c) => changeTold(who, slug, (b) => bring(b, c))} />
+      <Amount key={book.brought} label="Money I brought" optional cents={book.brought} onSave={(c) => change((b) => bring(b, c))} />
       {whoms.map((w) => {
-        const have = rows.filter((r) => r.whom === w), not = left.filter((x) => x.note === w), list = not.map((x) => <li key={x.id} className="wrap-anywhere">{x.query}{x.copies > 1 && ` (${x.copies})`}</li>);
+        const have = rows.filter((r) => r.whom === w), not = left.filter((x) => x.note === w).map((x) => ({ x, ...leftSays(x, been) }));
+        const list = LEFT_WORDS.flatMap((say) => {
+          const of = not.filter((n) => n.say === say);
+          return of.length ? [<div key={say} className="mt-1" data-left={say}><p className="font-bold">{say}</p><ul className="list-disc pl-5">{of.map(({ x, booths }) => <li key={x.id} className="wrap-anywhere">{x.query}{x.copies > 1 && ` (${x.copies})`}{booths && <span className="text-muted">, booth {booths}</span>}</li>)}</ul></div>] : [];
+        });
         return (
           <section key={w} aria-label={w || (named ? "Without a name" : "Bought")} className="mt-3 border-t border-line pt-3" data-bought-for={w}>
             {named && <h3 className="type-title text-lg wrap-anywhere">{w || "Without a name"}</h3>}
-            <ul className="divide-y divide-line">{have.map((r) => <Bought key={r.b} row={r} who={who} slug={slug} here={book.bought.some((x) => x.b === r.b)} onGone={() => setGone((g) => [...g, r.b])} />)}</ul>
+            <ul className="divide-y divide-line">{have.map((r) => <Bought key={r.b} row={r} who={who} slug={slug} onPaid={(c) => change((b) => writePaid(b, r, c))} here={book.bought.some((x) => x.b === r.b)} onGone={() => setGone((g) => [...g, r.b])} />)}</ul>
             {not.length > 0 && (
-              <div className="mt-2 text-sm" data-not-found>
-                {not.length > SHOWN ? <details><summary className="flex min-h-11 w-fit cursor-pointer items-center font-bold underline decoration-2 underline-offset-4">Not found: {not.length}</summary><ul className="list-disc pl-5">{list}</ul></details> : <><p className="font-bold">Not found</p><ul className="list-disc pl-5">{list}</ul></>}
+              <div className="mt-2 text-sm" data-still-left>
+                {not.length > SHOWN ? <details><summary className="flex min-h-11 w-fit cursor-pointer items-center font-bold underline decoration-2 underline-offset-4">Still looking for: {not.length}</summary>{list}</details> : list}
               </div>
             )}
           </section>
         );
       })}
+      {left.some((w) => w.is === "none") && <p className="mt-3 text-sm text-muted">“Not listed here” is about what the tables list. One can lie there all the same.</p>}
       <div className="mt-3 border-t border-line pt-3">
         <Button variant="secondary" onClick={() => void copy()}>Copy the list</Button>
         <p className="mt-1 text-sm text-muted" role="status">{copied === "yes" ? "Copied. Paste it into a spreadsheet or a message." : copied === "no" ? "This phone would not copy it. Hold the text below, and copy it yourself." : "For a spreadsheet: card, condition, seller, booth, paid, customer."}</p>
@@ -53,7 +61,7 @@ export function BoughtList({ who, slug, book, wants, heard }: { who: number; slu
   );
 }
 
-function Bought({ row: r, who, slug, here, onGone }: { row: Row; who: number; slug: string; /** This phone has it, and so what was paid. */ here: boolean; onGone: () => void }) {
+function Bought({ row: r, who, slug, here, onPaid, onGone }: { row: Row; who: number; slug: string; onPaid: (cents: number) => void; /** This phone has it, and so what was paid. */ here: boolean; onGone: () => void }) {
   const [open, setOpen] = useState(false);
   return (
     <li className="py-2" data-bought-row={r.id}>
@@ -61,9 +69,9 @@ function Bought({ row: r, who, slug, here, onGone }: { row: Row; who: number; sl
       <p className="text-sm text-muted wrap-anywhere">{[r.line, r.label].filter(Boolean).join(" · ")}</p>
       <p className="mt-1 flex flex-wrap items-center gap-x-2 text-sm"><BoothTag booth={r.booth} /><span className="min-w-0 wrap-anywhere">{r.vendor}</span></p>
       {!here && <p className="text-sm">What you paid is not on this phone.</p>}
-      {open && <Amount label="What you paid" cents={r.cents} onSave={(c) => { changeTold(who, slug, (b) => paid(b, r.b, c)); setOpen(false); }} />}
+      {open && <Amount label="What you paid" cents={r.cents} onSave={(c) => { onPaid(c); setOpen(false); }} />}
       <p className="flex flex-wrap gap-x-5 text-sm">
-        {here && !open && <button type="button" onClick={() => setOpen(true)} className={SMALL_LINK}>{r.cents ? "Change the amount" : "Write down what you paid"}<span className="sr-only"> for {r.name}</span></button>}
+        {!open && <button type="button" onClick={() => setOpen(true)} className={SMALL_LINK}>{r.cents ? "Change the amount" : "Write down what you paid"}<span className="sr-only"> for {r.name}</span></button>}
         <button type="button" onClick={() => { onGone(); takeBack(who, slug, r); }} className={SMALL_LINK}>Not bought after all<span className="sr-only">: {r.name}</span></button>
       </p>
     </li>

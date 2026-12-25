@@ -31,7 +31,7 @@ export function FromOne({ requests, children }: { requests: readonly Reservation
           <summary className={LINK}>No to all {n}</summary>
           <ActionForm action={declineAllAction.bind(null, requests.map((r) => r.id))} className="pb-3">
             <p className="mb-3 wrap-anywhere">{name} reads that you can’t hold these {n} cards. What you hold for them already stays on hold.</p>
-            <SubmitButton variant="danger" size="sm" pendingLabel="One moment…">Say no to all {n}</SubmitButton>
+            <SubmitButton variant="danger" size="sm" data-about={name} pendingLabel="One moment…">Say no to all {n}</SubmitButton>
           </ActionForm>
         </details>
         <BlockPerson id={requester_id} name={name} blocked={false} hall={hallHelp({ ...requests[0], slug: requests[0].show_slug })} />

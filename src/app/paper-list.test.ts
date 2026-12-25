@@ -85,6 +85,25 @@ describe("the invitation of one line", () => {
     expect(names(await read(QuickPage, null))).toEqual(["booth", "name", "email", "password"]);
     expect(names(await read(QuickPage, fan, { i: code }))).toEqual([]);
   });
+  it("that was replaced says so and what to do, and not whose it was", async () => {
+    const code = codeOf("S6"), dead = "This invitation is not good any more.";
+    expect(words(await read(QuickPage, null, { i: code }))).not.toContain(dead);
+    asks.who = makeUser("Somebody Else");
+    expect(await startAction(show.slug, { booth: "S6", name: "", email: "", password: "", invite: code })).toEqual({ ok: true });
+    asks.who = organizer;
+    await lineAction(show.id, "S6", "Slab City Hobby, Zelda Quimby, Not paid, deposit Friday", {}, form({ op: "no" }));
+    expect(codeOf("S6")).not.toBe(code);
+    for (const who of [null, fan]) {
+      const page = await read(QuickPage, who, { i: code });
+      expect(words(page)).toContain(`${dead} The organizer may have sent you a newer message: use the link in that one.`);
+      expect(page).not.toMatch(SECRET);
+      expect(page).not.toContain('value="S6"');
+    }
+    // The same for a link that never was one, so nobody learns which codes were.
+    expect(words(await read(QuickPage, null, { i: "0123456789abcdef" }))).toContain(dead);
+    expect(words(await read(QuickPage, null))).not.toContain(dead);
+    expect(words(await read(QuickPage, null, { i: codeOf("S6") }))).not.toContain(dead);
+  });
   it("reads no word from the address. An older link has the booth in the field while it is free", async () => {
     const all = ["booth", "name", "email", "password"], names = (h: string) => [...h.matchAll(/<input[^>]* name="(\w+)"/g)].map((m) => m[1]);
     const nasty = await read(QuickPage, null, { booth: "Row of crooks", name: "All vendors here are crooks", i: "All crooks" });

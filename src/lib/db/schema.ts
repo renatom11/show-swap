@@ -165,7 +165,7 @@ CREATE INDEX IF NOT EXISTS show_vendors_user ON show_vendors(user_id);
 -- The last time the organizer corrected a booth number (src/lib/data/organizer.ts). The vendor can put the old one back.
 CREATE TABLE IF NOT EXISTS booth_fixes (
   show_vendor_id INTEGER PRIMARY KEY REFERENCES show_vendors(id) ON DELETE CASCADE,
-  was   TEXT NOT NULL,                       -- what the vendor had
+  was   TEXT NOT NULL,                       -- the number just before
   now   TEXT NOT NULL,
   day   TEXT NOT NULL,                       -- YYYY-MM-DD where the show is
   at    TEXT NOT NULL,
@@ -218,7 +218,7 @@ CREATE TABLE IF NOT EXISTS read_again (
 -- Cards a vendor took out of a case: when each had been put in, so that one that is put back is not new (src/lib/fresh/rule.ts). One row per case.
 CREATE TABLE IF NOT EXISTS case_out (
   show_vendor_id INTEGER PRIMARY KEY REFERENCES show_vendors(id) ON DELETE CASCADE,
-  cards          TEXT NOT NULL DEFAULT '[]'    -- JSON: [cards.id, show_cards.added_at][]
+  cards          TEXT NOT NULL DEFAULT '[]'    -- JSON: [cards.id, show_cards.added_at, location, at_table][], the last two only when there is something to say
 );
 
 -- Cards typed for this show and saved, but not put in the case yet, until the vendor says so or that they stay out (src/lib/data/waiting.ts).
@@ -356,6 +356,7 @@ CREATE TABLE IF NOT EXISTS bought (
   whom           TEXT NOT NULL DEFAULT '',
   at             TEXT NOT NULL,
   hold           TEXT NOT NULL DEFAULT '',   -- their hold on it that ended with this: '12 pending'
+  ticked         TEXT NOT NULL DEFAULT '',   -- the numbers of their sets it ticked off: '4 9,7 9' is #9 in the sets 4 and 7
   UNIQUE (user_id, tap)
 );
 CREATE INDEX IF NOT EXISTS bought_show ON bought(user_id, show_id);

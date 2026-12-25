@@ -22,7 +22,7 @@ export async function tryPriceAgain(cardId: number, showCardId: number): Promise
     console.error("market value refresh failed", e);
   }
   const { quotes, silent } = cardMarket(card);
-  if (!quotes.length && silent.length) return { error: "Still no answer. Wait a minute and try again, or look it up below." };
+  if (!quotes.length && silent.length) return { error: "Still no answer. Wait a minute and try again." };
   revalidatePath("/", "layout");
   return { said: quotes.length ? `Market value ${formatPrice(quotes[0].cents)}` : "They have no price for this card" };
 }

@@ -16,6 +16,7 @@ import { showLots } from "./lots";
 import { getShowMap } from "./maps";
 import { caseValuesAndDays } from "./market";
 import { openCases, rowsOfCase, type OpenCase } from "./sheets";
+import { VIEW_ORDER } from "./reservations";
 import { getShowBySlug, listShows } from "./shows";
 import { behindTables } from "./helping";
 import { huntOnWalk } from "./hunt";
@@ -154,11 +155,11 @@ export function pocketMine(userId: number, slug: string, at: Clock = new Date())
   const walk = getWalk(userId, show.id, at);
   const holds = getDb()
     .prepare(
-      `SELECT r.show_card_id, r.status = 'confirmed' AS confirmed, r.eta FROM reservations r JOIN show_cards sc ON sc.id = r.show_card_id
+      `SELECT r.show_card_id, r.status = 'confirmed' AS confirmed, r.eta, r.asked_with FROM reservations r JOIN show_cards sc ON sc.id = r.show_card_id
        JOIN show_vendors sv ON sv.id = sc.show_vendor_id
-       WHERE r.requester_id = ? AND sv.show_id = ? AND sv.removed_at = '' AND r.status IN ('pending','confirmed') ORDER BY r.id`,
+       WHERE r.requester_id = ? AND sv.show_id = ? AND sv.removed_at = '' AND r.status IN ('pending','confirmed') ${VIEW_ORDER}`,
     )
-    .all(userId, show.id) as { show_card_id: number; confirmed: number; eta: string }[];
+    .all(userId, show.id) as { show_card_id: number; confirmed: number; eta: string; asked_with: number }[];
   const wants = getDb().prepare("SELECT * FROM wants WHERE user_id = ? AND paused < 2 ORDER BY id DESC LIMIT 150").all(userId) as Want[];
   const hunt = huntOnWalk(userId, show.id, at), digs = digTables(userId, show, at).slice(0, MAX_DIG_TABLES), behind = behindTables(userId, show, at);
   return {
@@ -167,7 +168,7 @@ export function pocketMine(userId: number, slug: string, at: Clock = new Date())
     ...(hunt?.others.length && { hunt: { others: hunt.others, meeting: hunt.meeting } }),
     v: MINE_VERSION, owner: userId, ...walkCopy(walk),
     wants: wants.map((w) => ({ query: w.query, detail: wantDetail(w), id: w.id, copies: w.copies, note: w.note, ...(!w.paused && (w.show_id === null || w.show_id === show.id) && { on: true as const }) })),
-    holds: holds.map((h) => ({ ...h, confirmed: Boolean(h.confirmed) })),
+    holds: holds.map(({ asked_with, ...h }) => ({ ...h, confirmed: Boolean(h.confirmed), ...(asked_with && { with: asked_with }) })),
   };
 }
 

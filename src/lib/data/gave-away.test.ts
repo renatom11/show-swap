@@ -4,7 +4,7 @@ import { getDb } from "@/lib/db";
 import { showToday } from "@/lib/format";
 import type { User } from "@/lib/types";
 import {
-  acceptTrade, addCardsToCase, addToSell, askAhead, askedAhead, asksAheadWaiting, claimDeal, completeTrade, countMyCards, createCard, createShow, dealCards, getCard, getShow, getTrade, giveBack,
+  acceptTrade, addCardsToCase, cancelTrade, promisedBy, sellOps, tradeHappened, getCase, addToSell, askAhead, askedAhead, asksAheadWaiting, claimDeal, completeTrade, countMyCards, createCard, createShow, dealCards, getCard, getShow, getTrade, giveBack,
   listMyCards, notSold, outOfCase, proposeTrade, registerForShow, saveBuying, sellNote, sellPlan, sellableIds, unavailableCollectionCards, updateCard, wentOf,
 } from ".";
 import { freshDb, makeUser } from "./testkit";
@@ -112,5 +112,52 @@ describe("a card given in a finished trade", () => {
       giveBack(vault.id, got[0].id);
       expect([getCard(mine)!.quantity, as(mine), no(mine)]).toEqual([quantity, null, undefined]);
     }
+  });
+});
+
+describe("a card that is promised", () => {
+  const agree = (...give: number[]) => { const t = proposeTrade(fan.id, { attendeeCards: give, vendorCards: [theirs], note: "" }).id; acceptTrade(vault.id, t); return t; };
+  const sold = () => [sellNote(fan.id, show), Object.values(sellPlan(fan.id, show)?.cards ?? {}).map((c) => c.name), sellPlan(fan.id, show)?.promised ?? []];
+  it("is marked for both from the agreement on, and offered to nobody else, until the trade is called off", () => {
+    const mine = card(fan, "Typhlosion"), other = card(fan, "Vaporeon");
+    addToSell(fan.id, show, [mine, other]);
+    askAhead(fan.id, reg, [`c${mine}`, `c${other}`]);
+    const t = agree(mine), { thread_id } = getTrade(fan.id, t);
+    expect([...promisedBy(fan.id)]).toEqual([[mine, { n: 1, who: "Vault", href: `/inbox/${thread_id}#trade-${t}` }]]);
+    expect([...promisedBy(vault.id).values()].map((p) => p.who)).toEqual(["Casey"]);
+    expect(sold()).toEqual([1, ["Vaporeon"], ["Typhlosion"]]);
+    expect(askedAhead(vault.id, getShow(show)!)[0].cards.map((c) => c.name)).toEqual(["Vaporeon"]);
+    expect(sellableIds(fan.id)).toEqual([other]);
+    cancelTrade(vault.id, t);
+    expect([promisedBy(fan.id).size, promisedBy(vault.id).size, sold(), sellableIds(fan.id)]).toEqual([0, 0, [2, ["Typhlosion", "Vaporeon"], []], [mine, other]]);
+    expect(askedAhead(vault.id, getShow(show)!)[0].cards.map((c) => c.name)).toEqual(["Typhlosion", "Vaporeon"]);
+  });
+  it("is not promised in an offer nobody has answered, and is back after “That did not happen”", () => {
+    const mine = card(fan, "Typhlosion");
+    addToSell(fan.id, show, [mine]);
+    const t = proposeTrade(fan.id, { attendeeCards: [mine], vendorCards: [theirs], note: "" }).id;
+    expect([promisedBy(fan.id).size, sold()]).toEqual([0, [1, ["Typhlosion"], []]]);
+    acceptTrade(vault.id, t);
+    expect(sold()).toEqual([null, [], ["Typhlosion"]]);
+    completeTrade(vault.id, t);
+    expect([promisedBy(fan.id).size, sold()]).toEqual([0, [null, [], []]]);
+    tradeHappened(fan.id, t, false);
+    expect(sold()).toEqual([1, ["Typhlosion"], []]);
+  });
+  it("leaves the other copies on the list, and no more than those can be sold off it", () => {
+    const mine = card(fan, "Typhlosion", { quantity: 3 });
+    addToSell(fan.id, show, [mine]);
+    agree(mine);
+    expect([promisedBy(fan.id).get(mine)?.n, sellPlan(fan.id, show)!.cards[`c${mine}`].count]).toEqual([1, 2]);
+    sellOps(fan.id, show, [{ op: "sold", at: Date.now(), things: [{ key: `c${mine}`, n: 3 }] }]);
+    expect([getCard(mine)!.quantity, sold()]).toEqual([1, [null, [], ["Typhlosion"]]]);
+  });
+  it("stays in their own case for everybody to see", () => {
+    registerForShow(fan.id, show, "C1");
+    const mine = card(fan, "Typhlosion");
+    addCardsToCase(fan.id, show, [mine]);
+    agree(mine);
+    const theirCase = (getDb().prepare("SELECT id FROM show_vendors WHERE user_id = ?").get(fan.id) as { id: number }).id;
+    expect(getCase(theirCase).map((c) => [c.name, c.status])).toEqual([["Typhlosion", "available"]]);
   });
 });

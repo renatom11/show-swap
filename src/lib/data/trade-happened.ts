@@ -3,6 +3,7 @@
 //  - "That did not happen": the trade is 'cancelled' with trades.says = 'no', as a hold is after "That wasn't me" (notMyHold in ./reservations.ts).
 //    So everything that counts finished trades and holds leaves it out by itself. What they gave is theirs again, as after "I still have it".
 //    The vendor's own cards stay as the vendor marked them: that is what the vendor says about their own case, and they can put them back there.
+//    The vendor hears it once, can answer "It did happen" once, and can still add what they got: a new entry of their own (claimDeal).
 //  - "It did after all" makes it what it was, unless the vendor has put a card of it back on sale.
 //  - Whoever has added a card of the trade to theirs has it, so they give it back first.
 import { getDb } from "@/lib/db";
@@ -10,9 +11,11 @@ import { setStatus } from "./case";
 import { NotAllowedError, ValidationError } from "./errors";
 import { gaveAway } from "./gave-away";
 import { haveItAgain } from "./handover";
+import { forgetKey } from "./hold-news";
 import { notSold } from "./kept-sales";
+import { notify, rowKey } from "./notifications";
 import { assertActive } from "./standing";
-import { cardRows, loadTrade, sayTrade, setTradeStatus, toView, tookIt, type TradeRow, type TradeView } from "./trades";
+import { cardRows, getTrade, loadTrade, sayTrade, setTradeStatus, toView, tookIt, type TradeRow, type TradeView } from "./trades";
 import { tx } from "./util";
 
 /** Only the person who traded with the vendor. `yes` false: it did not happen. */
@@ -31,6 +34,7 @@ export function tradeHappened(userId: number, tradeId: number, yes: boolean): Tr
       for (const id of holds) db.prepare("UPDATE reservations SET status = 'completed', outcome = 'traded', was = 'confirmed', not_me = '' WHERE id = ? AND not_me = 'trade'").run(id);
       setTradeStatus(t.id, "completed");
       for (const r of rows) if (r.side === "attendee" && r.card_id !== null) db.prepare("UPDATE trade_cards SET card_id = ? WHERE id = ?").run(gaveAway(r.card_id, t.vendor_id), r.id);
+      forgetKey(t.vendor_id, `trade:${rowKey(t)}:denied`);
       sayTrade(userId, t, "did", "The cards did change hands after all.");
     }
     if (yes) write("yes");
@@ -41,10 +45,37 @@ export function tradeHappened(userId: number, tradeId: number, yes: boolean): Tr
       for (const id of holds) db.prepare("UPDATE reservations SET status = 'cancelled', outcome = '', was = '', not_me = 'trade' WHERE id = ? AND status = 'completed'").run(id);
       setTradeStatus(t.id, "cancelled");
       write("no");
+      // Told once, however often they change their mind.
+      if (!wasSaid(t.id, "did_not")) {
+        const { name } = db.prepare("SELECT name FROM users WHERE id = ?").get(userId) as { name: string };
+        notify(t.vendor_id, {
+          kind: "trade", dedupeKey: `trade:${rowKey(t)}:denied`, href: `/inbox/${t.thread_id}#trade-${t.id}`,
+          text: `${name} says that your trade did not happen, so it counts for nobody. You can answer that it did, and still add what you got to My cards.`,
+        });
+      }
       sayTrade(userId, t, "did_not", "This trade did not happen.");
     }
     return toView(loadTrade(userId, tradeId), userId);
   });
+}
+
+const wasSaid = (tradeId: number, event: string) => getDb().prepare("SELECT 1 FROM trade_messages WHERE trade_id = ? AND event = ?").get(tradeId, event) !== undefined;
+/** The vendor, once, after "That did not happen": it did. Both sentences stay on the trade, and it still counts for nobody. */
+export function tradeStands(userId: number, tradeId: number): TradeView {
+  assertActive(userId);
+  return tx(() => {
+    const t = loadTrade(userId, tradeId);
+    if (t.vendor_id !== userId) throw new NotAllowedError("Only the vendor can answer that");
+    if (t.status !== "cancelled" || t.says !== "no") throw new ValidationError("Nobody says that this trade did not happen");
+    if (!wasSaid(t.id, "stands")) sayTrade(userId, t, "stands", "This trade did happen.");
+    return toView(loadTrade(userId, tradeId), userId);
+  });
+}
+
+/** Taking the card is no answer that nobody gave: whoever adds one from a trade that only the vendor called done says first whether it took place. */
+export function assertSaid(userId: number, deal: string): void {
+  const t = getDb().prepare("SELECT trade_id AS id FROM trade_cards WHERE id = ?").get(deal.startsWith("t:") ? Number(deal.slice(2)) : 0) as { id: number } | undefined;
+  if (t && getTrade(userId, t.id).unsaid) throw new ValidationError("Say first whether the cards changed hands. The question is on the trade");
 }
 
 /** Takes away the mark that this trade put on a card of theirs (./gave-away.ts), wherever it is. One they have marked otherwise since stays so. */

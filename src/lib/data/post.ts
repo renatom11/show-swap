@@ -153,7 +153,7 @@ export function keepPost(userId: number, showId: number, showCardIds: readonly n
     return had.code;
   }
   const code = newCode();
-  const cards: PictureCard[] = ids.map((id) => { const c = open.get(id)!; return { id, name: c.name, set_name: c.set_name, card_number: c.card_number, year: c.year, variant: c.variant, grader: c.grader, grade: c.grade, category: c.category }; });
+  const cards: PictureCard[] = ids.map((id) => { const c = open.get(id)!; return { id, card: c.card_id, name: c.name, set_name: c.set_name, card_number: c.card_number, year: c.year, variant: c.variant, grader: c.grader, grade: c.grade, category: c.category }; });
   db.prepare("INSERT INTO post_pictures (code, show_vendor_id, picked, cards, shared, created_at) VALUES (?, ?, ?, ?, ?, ?)").run(code, reg.id, picked, JSON.stringify(cards), shared ? 1 : 0, nowIso());
   const tidy = db.prepare("DELETE FROM post_pictures WHERE show_vendor_id = @at AND shared = @shared AND id NOT IN (SELECT id FROM post_pictures WHERE show_vendor_id = @at AND shared = @shared ORDER BY id DESC LIMIT @keep)");
   tidy.run({ at: reg.id, shared: 0, keep: TRIED });
@@ -168,7 +168,9 @@ export function openPost(code: string): { slug: string; show_vendor_id: number }
     .get(code) as { slug: string; show_vendor_id: number } | undefined) ?? null;
 }
 
-type PictureCard = LikeCard & { id: number };
+/** `card`: cards.id, which stays when the card is taken out and put back. Pictures from before that was written down have none. */
+type PictureCard = LikeCard & { id: number; card?: number };
+const printed = (c: LikeCard) => JSON.stringify([c.name, c.set_name, c.card_number, c.year, c.variant, c.grader, c.grade].map((v) => normalizeText(String(v ?? ""))));
 export interface LeftPicture {
   title: string;
   /** gone: sold, traded or taken out. home: it stays at home after all. held: somebody has it on hold. */
@@ -194,20 +196,24 @@ export function postNews(code: string, showVendorId: number, at: Clock = new Dat
     .get(code, showVendorId) as { cards: string; user_id: number; show_id: number } | undefined;
   if (!row) return null;
   const cards = JSON.parse(row.cards) as PictureCard[];
-  const now = new Map((db
-    .prepare("SELECT id, status, location FROM show_cards WHERE show_vendor_id = ? AND id IN (SELECT value FROM json_each(?))")
-    .all(showVendorId, JSON.stringify(cards.map((c) => c.id))) as { id: number; status: string; location: CardLocation }[]).map((r) => [r.id, r]));
+  const entry = (by: "id" | "card_id") => db.prepare(`SELECT id, status, location FROM show_cards WHERE show_vendor_id = ? AND ${by} = ?`);
+  const byCard = entry("card_id"), byId = entry("id");
+  const nowOf = (c: PictureCard) => (c.card ? byCard.get(showVendorId, c.card) : byId.get(showVendorId, c.id)) as { id: number; status: string; location: CardLocation } | undefined;
   const left: LeftPicture[] = [], there: number[] = [];
   const show = db.prepare("SELECT * FROM shows WHERE id = ?").get(row.show_id) as Show;
   const past = showPhase(show, at) === "past";
-  let have: Row[] | null = null;
-  const offered = new Set<number>();
-  for (const c of cards) {
-    const is = now.get(c.id);
+  let open: Row[] | null = null;
+  const offered = new Set<number>(), nows = cards.map(nowOf), shown = new Set(nows.map((n) => n?.id));
+  for (const [i, c] of cards.entries()) {
+    let is = nows[i];
+    if (!is && !past) {
+      // Out and back as a new entry, or typed again: a card that reads the same is the one in the picture.
+      const back = (open ??= showable(showVendorId)).find((r) => !shown.has(r.id) && printed(r) === printed(c));
+      if (back) { shown.add(back.id); is = { id: back.id, status: "available", location: back.location }; }
+    }
     const how = !is || is.status === "sold" || is.status === "traded" ? "gone" : is.location === "off_site" ? "home" : is.status === "reserved" ? "held" : null;
-    if (!how) { there.push(c.id); continue; }
-    have ??= showable(showVendorId).filter((r) => r.intent !== "pc");
-    const near = past ? null : nearest(c, have.filter((r) => !offered.has(r.id)));
+    if (!how) { there.push(is!.id); continue; }
+    const near = past ? null : nearest(c, (open ??= showable(showVendorId)).filter((r) => r.intent !== "pc" && !offered.has(r.id)));
     if (near) offered.add(near.card.id);
     left.push({ title: cardTitle(c), how, nearest: near && { show_card_id: near.card.id, how: near.how } });
   }

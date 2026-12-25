@@ -30,7 +30,7 @@ describe("the end of a trade", () => {
   it("is what the vendor says, told once, and stays so without an answer", () => {
     const t = done(card(fan, "Typhlosion")), mine = D.getTrade(fan.id, t);
     expect(tradeState(mine)).toMatchObject({ label: "Vault says the cards changed hands" });
-    expect(tradeState(D.getTrade(vault.id, t))).toMatchObject({ label: "Traded", detail: "You said the cards changed hands." });
+    expect(tradeState(D.getTrade(vault.id, t))).toMatchObject({ label: "Traded", detail: "You said the cards changed hands. Casey has not answered yet." });
     const alerts = D.listNotifications(fan.id).filter((n) => /changed hands|My cards/.test(n.text));
     expect(alerts.map((n) => [n.kind, n.href])).toEqual([["trade", `/inbox/${mine.thread_id}#trade-${t}`]]);
   });
@@ -47,7 +47,7 @@ describe("the end of a trade", () => {
     expect(D.dealCards(fan.id)).toHaveLength(1);
     D.tradeHappened(fan.id, t, false); D.tradeHappened(fan.id, t, false);
     expect([as(mine), taken(mine), D.sellableIds(fan.id)]).toEqual([null, undefined, [mine]]);
-    expect([D.dealCards(fan.id), D.dealCards(vault.id)]).toEqual([[], []]);
+    expect([D.dealCards(fan.id), D.dealCards(vault.id).map((d) => d.name)]).toEqual([[], ["Typhlosion"]]);
     expect(hold()).toEqual({ status: "cancelled", outcome: "", not_me: "trade" });
     expect((getDb().prepare("SELECT COUNT(*) AS n FROM trades WHERE status = 'completed'").get() as { n: number }).n).toBe(0);
     expect(tradeState(D.getTrade(fan.id, t))).toMatchObject({ label: "Not counted", detail: expect.stringMatching(/Vault says .* You said that did not happen/) });
@@ -110,6 +110,69 @@ describe("the end of a trade", () => {
     expect(() => D.notMyHold(fan.id, id)).toThrow(/page of that trade/);
     D.tradeHappened(fan.id, u, false);
     expect(() => D.notMyHold(fan.id, id, true)).toThrow(/page of that trade/);
+  });
+});
+
+describe("two people who say two things", () => {
+  const alerts = () => D.listNotifications(vault.id).filter((n) => /did not happen/.test(n.text));
+  it("tells the vendor once, who can answer once, and both sentences stay for both while it counts for nobody", () => {
+    const t = done(card(fan, "Typhlosion"));
+    expect(() => D.tradeStands(vault.id, t)).toThrow(/Nobody says/);
+    D.tradeHappened(fan.id, t, false);
+    expect(alerts().map((n) => [n.kind, n.href])).toEqual([["trade", `/inbox/${D.getTrade(vault.id, t).thread_id}#trade-${t}`]]);
+    expect(() => D.tradeStands(fan.id, t)).toThrow(/Only the vendor/);
+    expect(() => D.tradeStands(makeUser("Eve").id, t)).toThrow(/not found/);
+    D.tradeStands(vault.id, t); D.tradeStands(vault.id, t);
+    expect((getDb().prepare("SELECT COUNT(*) AS n FROM trade_messages WHERE trade_id = ? AND event = 'stands'").get(t) as { n: number }).n).toBe(1);
+    expect(tradeState(D.getTrade(vault.id, t))).toMatchObject({ label: "Not counted", detail: "You said the cards changed hands. Casey says that did not happen. You answered: it did happen. This counts for nobody." });
+    expect(tradeState(D.getTrade(fan.id, t)).detail).toBe("Vault says the cards changed hands. You said that did not happen. Vault answered: it did happen. This counts for nobody.");
+    expect((getDb().prepare("SELECT COUNT(*) AS n FROM trades WHERE status = 'completed'").get() as { n: number }).n).toBe(0);
+    // Taken back, the alert is no longer so. Saying no again rings nobody a second time.
+    D.tradeHappened(fan.id, t, true);
+    expect(alerts()).toEqual([]);
+    D.tradeHappened(fan.id, t, false);
+    expect(alerts()).toEqual([]);
+  });
+  it("lets the vendor add what they got, and leaves the other person's card theirs", () => {
+    const mine = card(fan, "Typhlosion"), several = card(fan, "Eevee", { quantity: 3 }), t = done(mine, several);
+    D.tradeHappened(fan.id, t, false);
+    for (const d of D.dealCards(vault.id)) {
+      const got = D.claimDeal(vault.id, d.deal);
+      expect(D.getCard(got.card_id)).toMatchObject({ owner_id: vault.id, name: d.name, quantity: 1 });
+    }
+    expect(D.dealCards(vault.id)).toEqual([]);
+    expect([as(mine), taken(mine), D.getCard(mine)!.quantity, D.getCard(several)!.quantity, D.sellableIds(fan.id)]).toEqual([null, undefined, 1, 3, [mine, several]]);
+    expect(D.dealCards(fan.id)).toEqual([]);
+    // After all: theirs goes, and the vendor has it once.
+    D.tradeHappened(fan.id, t, true);
+    expect([as(mine), D.getCard(several)!.quantity, D.dealCards(vault.id)]).toEqual(["traded", 2, []]);
+  });
+});
+
+describe("a trade that waits for their word", () => {
+  const facts = () => D.whatNow(D.getShow(show)!, fan.id).suggestions.map((s) => [s.key, s.text, s.href]);
+  const waits = () => [D.tradesWaitingCount(fan.id), D.tradesWaitingAt(fan.id, show).length, facts().filter(([k]) => k.startsWith("done:")).length];
+  it("is asked about in What now?, on My table and at Trades until they answer, and only them", () => {
+    const t = agree(card(fan, "Typhlosion"));
+    expect(waits()).toEqual([0, 0, 0]);
+    D.completeTrade(vault.id, t);
+    const { thread_id, unsaid } = D.getTrade(fan.id, t);
+    expect([unsaid, D.getTrade(vault.id, t).unsaid, waits()]).toEqual([true, false, [1, 1, 1]]);
+    expect(facts()[0]).toEqual([`done:${t}`, "Vault says your trade is done: their Lugia for your Typhlosion. Is that right?", `/inbox/${thread_id}#trade-${t}`]);
+    expect(D.tradesWaitingAt(fan.id, show)).toEqual([{ thread_id, other_name: "Vault", done: true }]);
+    expect([D.tradesWaitingCount(vault.id), D.tradesWaitingAt(vault.id, show), D.tradesWaitingAt(fan.id, show + 1)]).toEqual([0, [], []]);
+    D.tradeHappened(fan.id, t, false);
+    expect(waits()).toEqual([0, 0, 0]);
+    D.tradeHappened(fan.id, t, true);
+    expect(waits()).toEqual([0, 0, 0]);
+  });
+  it("gives them no card before they have said so: adding it is not an answer", () => {
+    const t = done(card(fan, "Typhlosion")), [{ deal }] = D.dealCards(fan.id);
+    expect(() => D.assertSaid(fan.id, deal)).toThrow(/Say first whether the cards changed hands/);
+    // The vendor has said it already, and other deals ask nothing.
+    for (const d of [D.dealCards(vault.id)[0].deal, "r:1", "l:1:0"]) expect(() => D.assertSaid(vault.id, d)).not.toThrow();
+    D.tradeHappened(fan.id, t, true);
+    expect(() => D.assertSaid(fan.id, deal)).not.toThrow();
   });
 });
 

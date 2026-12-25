@@ -14,7 +14,7 @@ export function takeBack(who: number, slug: string, it: Pick<Buy, "b" | "id">): 
   tickBought(who, `/shows/${slug}`, it.id, "unbought", it.b);
 }
 /** `card`: only when it was this one. */
-export function Bought({ who, slug, card }: Whose & { card?: number }) {
+export function Bought({ who, slug, card, ticked }: Whose & { card?: number }) {
   const book = useTold(who, slug), now = useNow(), [it] = book.bought;
   const show = it && now > 0 && now - it.at < JUST_MS && (card === undefined || it.id === card);
   const say = (yes: boolean) => { changeTold(who, slug, (b) => another(b, it.b, yes)); if (yes) tickBought(who, `/shows/${slug}`, it.id, "another", it.b); };
@@ -23,6 +23,7 @@ export function Bought({ who, slug, card }: Whose & { card?: number }) {
       {show && (
         <div className="rounded-xl border border-line bg-surface px-4 py-2 leading-snug">
           <p className="flex flex-wrap items-center gap-x-4"><span className="min-w-0 wrap-anywhere"><b>Bought: {it.name}</b>{it.whom && `, for ${it.whom}`}</span><button type="button" onClick={() => takeBack(who, slug, it)} className={SMALL_LINK}>Undo</button></p>
+          {ticked?.[it.b] && <p className="pb-1" data-ticked>{ticked[it.b]}.</p>}
           {it.any && <p className="flex flex-wrap items-center gap-x-4"><span>Still looking for another?</span><button type="button" onClick={() => say(true)} className={SMALL_LINK}>Yes, keep it on my list</button><button type="button" onClick={() => say(false)} className={SMALL_LINK}>No</button></p>}
           {book.bought.length === 1 && it.cents > 0 && <p className="pb-1">Copy the list tonight. The amounts are only on this phone. <a href={`/shows/${slug}/told`} className={SMALL_LINK}>What they told me</a></p>}
         </div>

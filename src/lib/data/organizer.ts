@@ -1,6 +1,6 @@
 // What the organizer of a show can do about its tables, and nothing more: put a wrong booth number right, say that nobody is at a table today,
 // take a table off the show and let it back, and send a short word to every vendor. Only at a show that is theirs (shows.organizer_id).
-// - The vendor always reads what was changed and when, and has the last word: one tap puts it back. After that the organizer reads that the
+// - The vendor always reads what was changed and when, and has the last word: one tap puts it back, or they type another. After that the organizer reads that the
 //   two do not agree, and cannot change it again that day. That is settled at the table.
 // - Cards, holds, messages and names of people who wait stay with the vendor. Nothing here deletes anything.
 // - Visitors never read who said it: a table says "Not at the table today" (an absence in ./away), and its numbers and holds stand still.
@@ -49,6 +49,11 @@ interface Reg { id: number; show_id: number; user_id: number; booth: string; rem
 interface Fix { show_vendor_id: number; was: string; now: string; day: string; at: string; times: number; said: "" | "ok" | "back" }
 const regOf = (id: number) => one<Reg>("SELECT sv.id, sv.show_id, sv.user_id, sv.booth, sv.removed_at, u.name FROM show_vendors sv JOIN users u ON u.id = sv.user_id WHERE sv.id = ?", id);
 const fixOf = (id: number) => one<Fix>("SELECT * FROM booth_fixes WHERE show_vendor_id = ?", id);
+/** One tap never leads to a booth that the show's map does not have. The vendor can still type it. */
+function mayPutBack(showId: number, was: string): boolean {
+  const map = isNoBooth(was) ? null : getShowMap(showId);
+  return !map || matchBooths(was, boothIndex(map.booths.map((b) => b.label))).length > 0;
+}
 /** What the organizer last said about this table today: not here. */
 const goneOf = (id: number, day: string) => one<BreakRow>("SELECT * FROM booth_breaks WHERE show_vendor_id = ? AND day = ? AND by_organizer > 0 ORDER BY id DESC LIMIT 1", id, day);
 
@@ -117,13 +122,11 @@ export function fixBooth(userId: number, showVendorId: number, booth: string, se
       if (isNoBooth(reg.booth)) throw new TakenError(`Booth ${holder.booth} is taken by ${holder.name}, and ${reg.name} has no number to swap. Put that one right first`);
       throw new TakenError(`Booth ${holder.booth} is taken by ${holder.name}. Swap the two?`, { id: holder.show_vendor_id, booth: holder.booth, note: `${reg.name} goes to ${holder.booth}, and ${holder.name} to ${reg.booth}. Both are told.` });
     }
-    // What the vendor themselves had is what they can put back, also after a second correction they have not answered.
-    const was = today && today.said === "" ? today.was : reg.booth;
     const list = paperFollows(show, new Map([[reg.id, next]]));
     getDb().prepare("UPDATE show_vendors SET booth = ? WHERE id = ?").run(next, reg.id);
     settleTables(reg.id);
-    noteFix(reg, was, next, day, at, (today?.times ?? 0) + 1, "");
-    tellVendor(reg, show, `booth:${iso(at)}`, `The organizer of ${show.name} changed your booth number from ${named(reg.booth)} to ${next} at ${clock(show, iso(at))}. Not right? Put it back with one tap on My case.`);
+    noteFix(reg, reg.booth, next, day, at, (today?.times ?? 0) + 1, "");
+    tellVendor(reg, show, `booth:${iso(at)}`, `The organizer of ${show.name} changed your booth number from ${named(reg.booth)} to ${next} at ${clock(show, iso(at))}. Not right? ${mayPutBack(show.id, reg.booth) ? "Put it back with one tap" : "Type the right one"} on My case.`);
     return { same: false, list };
   });
 }
@@ -391,8 +394,8 @@ export function organizerWaits(show: Show, at: Clock): { apart: number; reports:
 }
 
 export interface FromOrganizer {
-  /** A corrected number they have not answered. */
-  fix: { was: string; now: string; when: string } | null;
+  /** A corrected number they have not answered. `was`: the one just before, as in their alert. `back`: one tap puts it back. */
+  fix: { was: string; now: string; when: string; back: boolean } | null;
   /** Visitors read that nobody is here today. Since when. */
   gone: string | null;
   /** The notes to all vendors are off. */
@@ -404,7 +407,7 @@ export interface FromOrganizer {
 export function fromOrganizer(reg: { id: number; user_id: number; booth: string; hush?: number }, show: Show, at: Clock = new Date()): FromOrganizer {
   const fix = fixOf(reg.id), b = breaksAt(show, at).get(reg.id), row = b?.about === NOT_TODAY ? one<BreakRow>("SELECT * FROM booth_breaks WHERE id = ?", b.id) : undefined;
   return {
-    fix: fix && !fix.said && fix.now === reg.booth ? { was: named(fix.was), now: fix.now, when: clock(show, fix.at) } : null,
+    fix: fix && !fix.said && fix.now === reg.booth ? { was: named(fix.was), now: fix.now, when: clock(show, fix.at), back: mayPutBack(show.id, fix.was) } : null,
     gone: row ? clock(show, row.started_at) : null,
     hush: Boolean(reg.hush), notes: show.organizer_id !== reg.user_id && one("SELECT 1 FROM organizer_notes WHERE show_id = ? LIMIT 1", show.id) !== undefined,
   };

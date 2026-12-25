@@ -1,5 +1,7 @@
-import type { Went } from "@/lib/data";
+import type { Promised, Went } from "@/lib/data";
 
+export const promisedMark = (p: Promised | undefined, quantity: number) => p && (p.n < quantity ? `${p.n} promised` : "Promised");
+export const promisedWords = (p: Promised) => (p.who ? `Promised to ${p.who}` : "Promised in a three-way trade");
 /** "1 sold, 3 left". Nothing for a single card: its mark says it. */
 export function wentWords(w: Went | undefined, quantity: number): string {
   if (!w || (w.as && w.sold + w.traded < 2)) return "";

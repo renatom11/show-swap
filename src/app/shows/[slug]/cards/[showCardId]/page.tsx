@@ -45,7 +45,7 @@ import { cardTitle, nowIso, showPhase, type ShowPhase } from "@/lib/format";
 import { waysFrom } from "@/lib/route/say";
 import { newHere, sayCard } from "@/lib/say/card";
 import { askedOf, copyOf } from "@/lib/told/from";
-import { wantsMet, type CopiesShown } from "@/lib/data";
+import { boughtCards, tickedBy, wantsMet, type CopiesShown } from "@/lib/data";
 import { INTENT_LABEL, type CaseEntry, type Intent } from "@/lib/types";
 import { ProposeTradePanel } from "@/app/trades/_components/ProposeTradePanel";
 import { BringIt } from "./_components/BringIt";
@@ -178,7 +178,7 @@ export default async function CardPage({ params, searchParams }: PageProps<"/sho
 
   return (
     <div className="page">
-      {user && offlineEnabled() && <HoldSeen who={user.id} slug={show.slug} at={new Date().getTime()} card={entry.show_card_id} hold={held && { show_card_id: entry.show_card_id, confirmed: held.status === "confirmed", eta: held.eta }} />}
+      {user && offlineEnabled() && <HoldSeen who={user.id} slug={show.slug} at={new Date().getTime()} card={entry.show_card_id} hold={held && { show_card_id: entry.show_card_id, confirmed: held.status === "confirmed", eta: held.eta, ...(held.asked_with && { with: held.asked_with }) }} />}
       <p className="mb-3">
         <Link href={`/shows/${show.slug}`} className="inline-flex min-h-11 items-center font-bold underline decoration-line-strong decoration-2 underline-offset-4 hover:decoration-ink">
           {show.name}
@@ -235,7 +235,7 @@ export default async function CardPage({ params, searchParams }: PageProps<"/sho
 
           {/* What the vendor said out loud. Written down on this phone, and never sent here: neither the owner nor a helper has the line. */}
           {entry.intent !== "pc" && !behind && (
-            <Told who={user?.id ?? 0} slug={show.slug} show={{ name: show.name, timezone: show.timezone, ends_on: show.ends_on }} card={askedOf(entry, entry, lot?.size)}
+            <Told who={user?.id ?? 0} slug={show.slug} show={{ name: show.name, timezone: show.timezone, ends_on: show.ends_on }} had={user ? boughtCards(user.id, show.id) : undefined} ticked={user ? tickedBy(user.id, show.id) : undefined} card={askedOf(entry, entry, lot?.size)}
               copies={copies && copies.map((c) => copyOf(c, held?.status === "confirmed" && c.show_card_id === entry.show_card_id))} wants={user && open && !gone ? { [entry.show_card_id]: wantsMet(user.id, entry) } : undefined} value={values[entry.id]} sales={market.links.find((l) => l.source === "ebay")?.url} can={open && !gone} />
           )}
 

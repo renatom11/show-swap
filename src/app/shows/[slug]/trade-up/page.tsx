@@ -150,8 +150,8 @@ function Plan({ show, view, here }: { show: Show; view: TradeUpView; here: strin
       {view.claim.length > 0 ? (
         <section className="mt-5 rounded-xl border-2 border-line-strong bg-surface p-4 shadow-case md:p-5">
           <h2 className="type-title text-xl wrap-anywhere">You traded for {and(view.claim.map((c) => c.name))}</h2>
-          <p className="mt-1">Put {view.claim.length === 1 ? "it" : "them"} in My cards, and ShowSwap works out what comes next.</p>
-          <ActionForm action={tradedAction.bind(null, show.id, 0)} className="mt-4"><SubmitButton block size="lg">Add to My cards</SubmitButton></ActionForm>
+          <p className="mt-1">The table says the cards changed hands. If that is right, put {view.claim.length === 1 ? "it" : "them"} in My cards, and ShowSwap works out what comes next.</p>
+          <ActionForm action={tradedAction.bind(null, show.id, 0)} className="mt-4"><SubmitButton block size="lg">Yes, add to My cards</SubmitButton></ActionForm>
         </section>
       ) : view.none ? (
         <section className="mt-5 rounded-xl border border-line bg-surface p-4 md:p-5" data-none>

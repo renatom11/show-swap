@@ -30,7 +30,7 @@ beforeEach(() => {
     if (typeof signal === "number") return Response.json({ error: "No" }, { status: signal });
     for (const l of lines) if (l.gone) server.delete(l.key); else if (l.text !== refuse) server.set(l.key, l.text);
     if (signal === "answer lost") throw new TypeError("network changed");
-    return Response.json({ lines: Object.fromEntries(lines.map((l) => [l.key, refuse && l.text === refuse ? { error: "Full", out: true } : asks && !(l as { same?: boolean }).same ? { kinds: asks } : {}])), shown: server.size, looked: 0, ...(refuse && { room: 0 }) });
+    return Response.json({ lines: Object.fromEntries(lines.map((l) => [l.key, refuse && l.text === refuse ? { error: "Full", out: true } : asks && !(l as { same?: boolean }).same ? { kinds: asks } : l.gone ? { card: 7 } : {}])), shown: server.size, looked: 0, ...(refuse && { room: 0 }) });
   });
 });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
@@ -101,6 +101,29 @@ describe("cards on their way", () => {
     dropQuickOfOthers(8);
     expect(readQuick(7, "show").map((l) => l.text)).toEqual(["mew"]);
     expect(readQuick(8, "show")).toEqual([]);
+  });
+});
+
+describe("Take out", () => {
+  it("says at once that it is out, and puts the same line back without writing on the card", async () => {
+    const box = open(); box.add({ text: "lugia" }); await later();
+    const [line] = box.get().lines;
+    box.change(line.key, { gone: true }); await later(200);
+    expect(box.get()).toMatchObject({ lines: [], shown: 0, out: { key: line.key, card: 7 } });
+    box.back(line); await later(200);
+    expect(sent.at(-1)).toEqual([{ key: line.key, text: "", back: true }]);
+    expect(box.get().lines.map((l) => [l.key, l.text, l.back])).toEqual([[line.key, "lugia", undefined]]);
+    await later(60_000);
+    expect(sent).toHaveLength(3);
+  });
+  it("is put back in time without signal, also through a reload", async () => {
+    const box = open(); box.add({ text: "lugia" }); await later();
+    const [line] = box.get().lines;
+    signal = "none"; box.change(line.key, { gone: true }); await later(200);
+    box.back(line); vi.clearAllTimers(); signal = "good";
+    const again = open(); await later(200);
+    expect(sent.at(-1)).toMatchObject([{ key: line.key, back: true }]);
+    expect(again.get().lines.map((l) => l.text)).toEqual(["lugia"]);
   });
 });
 

@@ -31,6 +31,8 @@ export function surnameIn(q: string, found: readonly Named[]): { surname: string
   const first = new Set(who ? who.slice(0, -1) : [said[at - 1]]);
   return { surname: said[at], rest: said.filter((w) => !first.has(w) && !JUNIOR.test(w)).join(" ") };
 }
-export interface SurnameCard { show_card_id: number; name: string; set_name: string; year: number | null; card_number: string; variant: string; grader: string; grade: string; vendor_name: string; booth: string }
+/** Shown on one page; the rest behind "See all". */
+export const MOST_ONLY = 4;
+export interface SurnameCard { show_card_id: number; name: string; set_name: string; year: number | null; card_number: string; variant: string; grader: string; grade: string; /** Of a raw card. */ condition?: string; vendor_name: string; booth: string }
 /** The card says that name and no more. */
 export const isOnly = (c: Named, surname: string): boolean => sport(c) && nameOf(c).join(" ") === surname;

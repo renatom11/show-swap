@@ -149,9 +149,11 @@ export function field(body: unknown, name: string): string {
 const hasFile = (body: unknown) => body instanceof FormData && [...body.values()].some((v) => typeof v !== "string" && v.size > 50_000);
 
 const plain = (el: Element | null | undefined) => (el?.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 60);
-/** The name on the row of a list that the button stands in, or else on the page. */
+/** Pages whose heading is the name of a card, a person, a show, a lot or a set. Any other heading is the title of a page, and nobody asked for that. */
+const NAMED = /^\/(shows\/[^/]+(\/(cards|vendors|lots)\/\d+)?|inbox\/\d+|sets\/\d+|cards\/lists\/\d+|handover\/[^/]+|my-shows\/[^/]+\/(handover|stamp)\/\d+)$/;
+/** What the button is about: what it says itself (data-about), the name on the row of a list that it stands in, or else on the page. */
 function aboutOf(el: Element, label: string): string {
-  const name = plain(el.closest("li,article")?.querySelector("h2,h3,h4,a[href*='/cards/']")) || (el.closest("main") ? plain(document.querySelector("main h1")) : "");
+  const name = el.closest<HTMLElement>("[data-about]")?.dataset.about ?? (plain(el.closest("li,article")?.querySelector("h2,h3,h4,a[href*='/cards/']")) || (el.closest("main") && NAMED.test(location.pathname) ? plain(document.querySelector("main h1")) : ""));
   return label.includes(name) ? "" : name;
 }
 let press: { label: string; at: number; about: string; kind?: Tap["kind"] } | null = null;

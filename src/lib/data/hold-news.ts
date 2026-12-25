@@ -57,7 +57,8 @@ function words(r: Row, how: HoldNews): { text: string; href: string } {
   }
 }
 
-function forgetKey(person: number, key: string): void {
+/** What an alert said is no longer so. */
+export function forgetKey(person: number, key: string): void {
   getDb().prepare("DELETE FROM notifications WHERE user_id = ? AND dedupe_key = ?").run(person, key);
   stir(person);
 }

@@ -11,11 +11,11 @@ import { MarketQuotes } from "@/components/MarketQuotes";
 import { TryPriceAgain } from "@/components/TryPriceAgain";
 import { rawCardWords } from "@/lib/guess/eye";
 import { myGuesses } from "../../_lib/eye";
-import { besideKind, showToSellAt, wentOf, outOfCase, cardMarket, fileNotesOf, getCard, getPassport, getStories, isHandedOver, myMissing, noticesForCards, sawMissing, whereLent } from "@/lib/data";
+import { besideKind, showToSellAt, wentOf, outOfCase, cardMarket, fileNotesOf, getCard, getPassport, getStories, isHandedOver, myMissing, noticesForCards, promisedBy, sawMissing, whereLent } from "@/lib/data";
 import { plural } from "@/components/format";
 import { cardTitle, nowIso } from "@/lib/format";
 import { CardForm, DeleteCardForm, NotSoldForm } from "../_components/CardForm";
-import { wentWords } from "../_lib/went";
+import { promisedWords, wentWords } from "../_lib/went";
 import { HandedOver, PassportPanel } from "../_components/PassportPanel";
 import { SOURCE_LABEL, toId, type RouteProps } from "../_lib/options";
 
@@ -55,7 +55,7 @@ export default async function EditCardPage({ params, searchParams }: RouteProps<
   const eye = card.grader ? "" : rawCardWords(await myGuesses(user));
   // The raw card in their hand, while they stand in a hall with one like it in a slab.
   const hall = card.grader ? null : showToSellAt(user.id), like = hall && besideKind(hall, card, user.id);
-  const gone = wentOf(user.id, [card.id]).get(card.id);
+  const gone = wentOf(user.id, [card.id]).get(card.id), promised = gone?.as ? undefined : promisedBy(user.id).get(card.id);
   const travelled = passport && passport.shows > 0 && `Its passport: ${plural(passport.shows, "show")}${passport.moves ? `, changed hands ${passport.moves === 1 ? "once" : `${passport.moves} times`}` : ""}`;
   return (
     <div className="page-narrow">
@@ -63,6 +63,7 @@ export default async function EditCardPage({ params, searchParams }: RouteProps<
       <PageHeader title="Edit card" subtitle={cardTitle(card)} />
       {sp.found && <Notice tone="success" className="mb-5">Good to hear. The notice is over, and everybody who was told knows. If the card is in a case, check where it says the card is.</Notice>}
       {gone && <Notice className="mb-5">{wentWords(gone, card.quantity) || `${gone.as === "traded" ? "It is marked traded" : `You marked it ${gone.as}`}`}. {outOfCase(user.id, card.id) === null ? "If that was a mistake, put it back on sale in the case it went from." : <NotSoldForm cardId={card.id} one={!gone.as || gone.sold + gone.traded > 1} />}</Notice>}
+      {promised && <Notice className="mb-5">{promisedWords(promised)}. If nothing comes of the trade, call it off, and you can offer the card again. <Link href={promised.href} className="font-bold underline underline-offset-4">Open the trade</Link></Notice>}
       {notice && <MissingNote notice={notice} className="mb-5" />}
       {lent && <Notice className="mb-5">{lent.words} <Link href={lent.href} className="font-bold underline underline-offset-4">How it stands</Link>. Until it is back you can only change your note, its value, its photo and whether it is for sale.</Notice>}
       {mine && mine.status !== "removed" && (

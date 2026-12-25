@@ -34,7 +34,7 @@ export function CardForm({ card, slab, fromCase, about, fill, fileNote }: CardFo
   const readName = async (text: string) => {
     if (card || text.trim().split(/\s+/).length < 2) return setWhole(null);
     const { readWhole } = await import("@/lib/tables/whole"), r = readWhole(text, 200);
-    setWhole(r.set_name || r.card_number || r.year || r.condition || r.grade || r.variant || r.copies ? r : null);
+    setWhole(r.set_name || r.card_number || r.year || r.condition || r.grade || r.variant || r.copies || r.sport ? r : null);
   };
   const fillIn = () => {
     const fields = form.current?.elements;
@@ -85,7 +85,7 @@ export function CardForm({ card, slab, fromCase, about, fill, fileNote }: CardFo
         {whole && (
           <button type="button" onClick={fillIn} data-whole className="min-h-11 w-full rounded-lg border border-line-strong bg-surface px-3 py-2 text-left leading-snug wrap-anywhere">
             <span className="font-bold underline underline-offset-4">Fill in the fields from this line</span>
-            <span className="block text-sm">{[whole.name, whole.set_name, whole.year, whole.card_number && `#${whole.card_number}`, whole.variant, whole.grade ? `${whole.grader} ${whole.grade}` : whole.condition].filter(Boolean).join(" · ")}</span>
+            <span className="block text-sm">{[whole.name, whole.sport, whole.set_name, whole.year, whole.card_number && `#${whole.card_number}`, whole.variant, whole.grade ? `${whole.grader} ${whole.grade}` : whole.condition].filter(Boolean).join(" · ")}</span>
           </button>
         )}
         <div className="grid grid-cols-2 gap-4">
@@ -151,7 +151,7 @@ export function NotSoldForm({ cardId, one }: { cardId: number; one: boolean }) {
 export function DeleteCardForm({ card }: { card: Pick<Card, "id" | "name"> }) {
   const [state, action] = useActionState<CardFormState, FormData>(removeCard.bind(null, card.id), {});
   return (
-    <details className="rounded-xl border border-line bg-surface p-4">
+    <details id="delete" className="rounded-xl border border-line bg-surface p-4">
       <summary className="font-bold text-danger-text">Delete this card</summary>
       <form action={action} className="mt-3 space-y-3">
         {state.error && <Notice tone="error">{state.error}</Notice>}

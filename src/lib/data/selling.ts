@@ -20,7 +20,7 @@ import { ownValues } from "./own-values";
 import { notify } from "./notifications";
 import { nameAt } from "./old-names";
 import { assertActive, assertReach, closedTo } from "./standing";
-import { unavailableCollectionCards } from "./trades";
+import { promisedBy, unavailableCollectionCards } from "./trades";
 import { cardIndexer, chunks, cleanIds, nowIso, placeholders, tx } from "./util";
 import { getRegistration } from "./vendors";
 import { minuteAt, standsAt } from "./walk";
@@ -62,6 +62,11 @@ const mineSql = `SELECT c.* FROM cards c WHERE ${STILL} AND c.id IN `;
 function cardsOf(userId: number, ids: readonly number[]): Card[] {
   const rows = new Map(chunks(ids).flatMap((part) => getDb().prepare(`${mineSql}(${placeholders(part.length)})`).all(userId, ...part) as Card[]).map((c) => [c.id, c]));
   return ids.flatMap((id) => rows.get(id) ?? []);
+}
+/** Without the copies that are promised in an agreed trade: nobody else is to be offered those. They stay written on the list, and are back when it is called off. */
+function free(userId: number, cards: readonly Card[]): Card[] {
+  const away = cards.length ? promisedBy(userId) : null;
+  return cards.map((c) => ({ ...c, quantity: c.quantity - (away!.get(c.id)?.n ?? 0) })).filter((c) => c.quantity > 0);
 }
 /** What cards at the show with these words are, when they are all of one kind: the show's own search knows a card by it too. */
 const hallOf = (showId: number) => (words: string): KindOf | null => {
@@ -140,7 +145,7 @@ export function addToSell(userId: number, showId: number, cardIds: readonly numb
 }
 /** Every card they have marked for sale or trade. */
 export function sellableIds(userId: number): number[] {
-  return (getDb().prepare(`SELECT c.id FROM cards c WHERE c.owner_id = ? AND c.intent <> 'pc' AND c.quantity > 0 AND NOT ${HANDED("c")} AND NOT EXISTS (SELECT 1 FROM show_cards sc WHERE sc.card_id = c.id AND sc.status <> 'available') AND NOT (c.quantity <= 1 AND ${MARKED_GONE("c")}) ORDER BY c.id`).all(userId) as { id: number }[]).map((r) => r.id);
+  return free(userId, getDb().prepare(`SELECT c.id, c.quantity FROM cards c WHERE c.owner_id = ? AND c.intent <> 'pc' AND c.quantity > 0 AND NOT ${HANDED("c")} AND NOT EXISTS (SELECT 1 FROM show_cards sc WHERE sc.card_id = c.id AND sc.status <> 'available') AND NOT (c.quantity <= 1 AND ${MARKED_GONE("c")}) ORDER BY c.id`).all(userId) as Card[]).map((r) => r.id);
 }
 export type MySlabRow = Pick<Card, "id" | "name" | "set_name" | "year" | "variant" | "grader" | "grade" | "condition"> & { cert: string };
 /** Their own slabs with a number on the label, to scan one onto the list. */
@@ -197,9 +202,8 @@ export function takeOffSell(userId: number, showId: number, keys: readonly strin
 }
 /** For the ways into a show: how much is on the list. Null when there is nothing. One row read, and the cards of whoever has a list. */
 export function sellNote(userId: number, showId: number): number | null {
-  const l = read(userId, showId), cards = l.cards.length ? (getDb().prepare(`SELECT COUNT(*) AS n FROM json_each(?) j CROSS JOIN cards c ON c.id = j.value WHERE ${STILL}`).get(JSON.stringify(l.cards), userId) as { n: number }).n : 0;
-  const n = cards + l.lines.length;
-  return n || null;
+  const l = read(userId, showId);
+  return free(userId, cardsOf(userId, l.cards)).length + l.lines.length || null;
 }
 
 // ---------------------------------------------------------------- the round
@@ -294,7 +298,7 @@ export function sellPlan(userId: number, showId: number, at: Clock = new Date())
   const base: SellPlan = { v: 1, showId, slug: show.slug, showName: show.name, phase, cards: {}, tables: [], done: [], loose: [], bag: [], asks: [], sold, map: null, start: null, crowd: [] };
   if (!l.cards.length && !l.lines.length) return base;
 
-  const cards = cardsOf(userId, l.cards), values = ownValues(cards.map((c) => c.id));
+  const still = cardsOf(userId, l.cards), cards = free(userId, still), left = new Set(cards.map((c) => c.id)), values = ownValues(cards.map((c) => c.id));
   const things = thingsOn(l, showId, cards, (id) => values[id]?.cents ?? null), unsure = things.filter(isUnclear).map((t) => ({ key: t.key, years: t.kinds.length > 0 }));
   const by = new Map(things.map((t) => [t.key, t]));
   const dealers = dealersAt(userId, show, cards, at), dealer = new Map(dealers.map((d) => [d.id, d])), been = new Set(l.been);
@@ -331,7 +335,7 @@ export function sellPlan(userId: number, showId: number, at: Clock = new Date())
   /** Somebody buys the kind, and their own words leave this one out. */
   const notThis = (t: Thing) => dealers.some((d) => d.says && kindFits(d.says.kinds, t) && leavesOut(limitsOf(d.says.line), t, false, d.says.kinds.includes("sport:old")));
   return {
-    ...base, map, start: route?.start ?? null, crowd,
+    ...base, promised: still.flatMap((c) => (left.has(c.id) ? [] : [c.name])), map, start: route?.start ?? null, crowd,
     cards: Object.fromEntries([
       ...cards.map((c): [string, SellCard] => [`c${c.id}`, { key: `c${c.id}`, name: c.name, count: c.quantity, value: values[c.id] as MarketValue | null ?? null, face: { name: c.name, category: c.category, set_name: c.set_name, card_number: c.card_number, year: c.year, variant: c.variant, condition: c.condition, grader: c.grader, grade: c.grade, image_url: c.image_url } }]),
       ...l.lines.map((x): [string, SellCard] => [`l${x.k}`, { key: `l${x.k}`, name: x.text, count: 1, value: null, face: null }]),
@@ -376,10 +380,10 @@ export function sellOps(userId: number, showId: number, sent: unknown, at: Clock
 const HISTORY = ["show_cards", "trade_cards", "stamps", "loop_offers", "loop_legs", "handovers", "passport_pages", "card_stories", "missing_slabs", "trade_night_cards"];
 function sell(userId: number, show: Show, l: SellList, at: number, things: { key: string; n: number }[]): string {
   const db = getDb(), n = new Map(things.map((t) => [t.key, t.n]));
-  const mine = cardsOf(userId, l.cards.filter((id) => n.has(`c${id}`))), no = promised(userId, mine.map((c) => c.id), show), sale: Sale = { at, cards: [], lines: l.lines.filter((x) => n.has(`l${x.k}`)) };
+  const mine = cardsOf(userId, l.cards.filter((id) => n.has(`c${id}`))), no = promised(userId, mine.map((c) => c.id), show), left = new Map(free(userId, mine).map((c) => [c.id, c.quantity])), sale: Sale = { at, cards: [], lines: l.lines.filter((x) => n.has(`l${x.k}`)) };
   for (const c of mine) {
-    if (no.has(c.id)) continue;
-    const some = Math.min(n.get(`c${c.id}`)!, c.quantity), gone: Gone = { id: c.id, n: some, name: c.name };
+    if (no.has(c.id) || !left.has(c.id)) continue;
+    const some = Math.min(n.get(`c${c.id}`)!, left.get(c.id) ?? 0), gone: Gone = { id: c.id, n: some, name: c.name };
     const history = some < c.quantity || HISTORY.some((t) => db.prepare(`SELECT 1 FROM ${t} WHERE card_id = ? LIMIT 1`).get(c.id) !== undefined);
     if (history) db.prepare("UPDATE cards SET quantity = quantity - ?, updated_at = ? WHERE id = ?").run(some, nowIso(), c.id);
     else {
@@ -467,7 +471,7 @@ export function askedAhead(vendorUserId: number, show: Show, at: Clock = new Dat
   const closed = closedTo(vendorUserId);
   return rows.filter((r) => !closed.has(r.user_id)).flatMap((r) => {
     const l = read(r.user_id, show.id), keys = JSON.parse(r.things) as string[];
-    const cards = cardsOf(r.user_id, l.cards.filter((id) => keys.includes(`c${id}`))), values = ownValues(cards.map((c) => c.id));
+    const cards = free(r.user_id, cardsOf(r.user_id, l.cards.filter((id) => keys.includes(`c${id}`)))), values = ownValues(cards.map((c) => c.id));
     const shown = [
       ...cards.map((c): SellCard => ({ key: `c${c.id}`, name: c.name, count: 1, value: values[c.id] ?? null, face: { name: c.name, category: c.category, set_name: c.set_name, card_number: c.card_number, year: c.year, variant: c.variant, condition: c.condition, grader: c.grader, grade: c.grade, image_url: c.image_url } })),
       ...l.lines.filter((x) => keys.includes(`l${x.k}`)).map((x): SellCard => ({ key: `l${x.k}`, name: x.text, count: 1, value: null, face: null })),

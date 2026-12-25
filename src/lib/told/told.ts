@@ -44,8 +44,12 @@ export interface Note extends Asked {
   /** What the same table said before that. */
   was?: { said: Said; cents: number; at: number };
 }
-/** One of their wants that a card is. `note`: for whom. */
-export interface Wanted { id: number; query: string; note: string; copies: number }
+/** What a show knows of a want that is left. here: a table lists one to be had. look: only ones that are not for sale. home: only ones that stayed home. sold: only ones that are gone. none: no table lists one, and that says nothing about what lies there unlisted. */
+export type LeftIs = "here" | "look" | "home" | "sold" | "none";
+/** A table that lists it. `been`: they were there, or the show is over. */
+export interface LeftAt { v: number; booth: string; been?: true }
+/** One of their wants that a card is. `note`: for whom. `is`: missing where nobody looked. */
+export interface Wanted { id: number; query: string; note: string; copies: number; is?: LeftIs; at?: LeftAt[] }
 /** A card they bought. The account knows that they did (src/lib/data/bought.ts); what they paid is written down here and nowhere else. */
 export interface Buy extends Asked {
   /** The tap that said so: the account has it under the same one. */
@@ -234,6 +238,9 @@ export const another = (book: Book, b: string, yes: boolean): Book => ({
   ...book, bought: book.bought.map((x) => (x.b === b ? { ...x, any: undefined, ...(yes && { ends: undefined, want: undefined }) } : x)), ...(yes && { done: book.done.filter((k) => k !== book.bought.find((x) => x.b === b)?.key) }),
 });
 export const paid = (book: Book, b: string, cents: number): Book => ({ ...book, bought: book.bought.map((x) => (x.b === b ? { ...x, cents } : x)) });
+/** What they paid for something the account knows and this phone does not, because they signed out or bought it with another phone. The same tap, so it counts once. */
+export const writePaid = (book: Book, it: Omit<Buy, "key">, cents: number): Book =>
+  book.bought.some((x) => x.b === it.b) ? paid(book, it.b, cents) : cents ? cleanBook({ ...book, bought: [...book.bought, { ...it, key: keyFor(null, it.id, it.name), cents }].sort((a, b) => b.at - a.at) })! : book;
 /** They copied the list. */
 export const copiedNow = (book: Book): Book => ({ ...book, bought: book.bought.map((x) => (x.cents ? { ...x, copied: x.cents } : x)) });
 /** Amounts that are on this phone and nowhere else. */
@@ -253,12 +260,23 @@ export function stillWanted(wants: readonly Wanted[], book: Book, heard: readonl
   return wants.flatMap((w) => { const n = w.copies - news.filter((x) => x.want === w.id).length; return n > 0 ? [{ ...w, copies: n }] : []; });
 }
 const cell = (s: string) => { const t = s.replace(/\s+/g, " ").trim(); return /^[=+\-@]/.test(t) ? `'${t}` : t; };
-/** For a spreadsheet: six columns with a tab between them, by customer, and under each what was not found. */
-export function listText(bought: readonly Omit<Buy, "key">[], wants: readonly Wanted[]): string {
+/** In this order on the page. */
+export const LEFT_WORDS = ["Here, table not visited yet", "Here, not bought", "Here, not for sale", "Listed, but left at home", "Was here, sold", "Not listed here", "Not bought"] as const;
+const MOST_BOOTHS = 4;
+/** What to say of a want that is left, and at which tables: those they have not been to come first. `been`: tables this phone knows they were at. Never that a card was not at the show. */
+export function leftSays(w: Wanted, been: ReadonlySet<number>): { say: (typeof LEFT_WORDS)[number]; booths: string } {
+  const [yet, seen, look, home, sold, none, open] = LEFT_WORDS, at = w.at ?? [], ahead = at.filter((t) => !t.been && !been.has(t.v)), names = [...new Set((ahead.length ? ahead : at).map((t) => t.booth))];
+  const say = !w.is ? (ahead.length ? yet : open) : w.is === "here" ? (ahead.length ? yet : seen) : { look, home, sold, none }[w.is];
+  return { say, booths: `${names.slice(0, MOST_BOOTHS).join(", ")}${names.length > MOST_BOOTHS ? ` and ${names.length - MOST_BOOTHS} more` : ""}` };
+}
+/** Tables where they were told something or bought something. */
+export const beenAt = (book: Book, bought: readonly Pick<Buy, "v">[] = []): Set<number> => new Set([...book.notes, ...book.bought, ...bought].map((x) => x.v));
+/** For a spreadsheet: six columns with a tab between them, by customer, and under each what is left, with what is known of it. */
+export function listText(bought: readonly Omit<Buy, "key">[], wants: readonly Wanted[], been: ReadonlySet<number> = new Set()): string {
   const whoms = [...new Set([...bought.map((x) => x.whom), ...wants.map((w) => w.note)])].sort((a, b) => Number(!a) - Number(!b) || a.localeCompare(b));
   const rows = whoms.flatMap((who) => [
     ...bought.filter((x) => x.whom === who).map((x) => [[x.name, x.line.replace(/ · /g, " ")].filter(Boolean).join(" "), x.label, x.vendor, x.booth, x.cents ? (x.cents / 100).toFixed(2) : "", who]),
-    ...wants.filter((w) => w.note === who).map((w) => [w.copies > 1 ? `${w.query} (${w.copies})` : w.query, "", "Not found", "", "", who]),
+    ...wants.filter((w) => w.note === who).map((w) => { const { say, booths } = leftSays(w, been); return [w.copies > 1 ? `${w.query} (${w.copies})` : w.query, "", say, booths, "", who]; }),
   ]);
   return [["Card", "Condition", "Seller", "Booth", "Paid", "Customer"], ...rows].map((r) => r.map(cell).join("\t")).join("\n");
 }

@@ -83,7 +83,7 @@ still sign in to those accounts. So start a second, empty database. In `wrangler
 
 At `/shows/<slug>/edit/tables` (`src/lib/data/organizer.ts`), at their own show only: put a wrong booth number right, mark a table "not here today", and send a
 note to all vendors (two a day, alerts only, each vendor can mute it). They cannot touch cards, or read holds or messages. The vendor is told who changed what
-and when, and puts it back with one tap on My case; the organizer then reads that the two disagree. A number is changed at most three times a day at one table, and never to
+and when, and puts the number they had just before back with one tap on My case (one that is not on the map they have to type); the organizer then reads that the two disagree. A number is changed at most three times a day at one table, and never to
 one another table has: that asks "Swap the two?", and one tap exchanges both booth fields in one transaction (`swapBooths`). Each vendor gets one alert with the booth they have now, and
 nobody can put half of a swap back. `moveTables` keeps which card is on which table when both have as many tables, otherwise it is "Not said" again. "Not here" ends when the vendor says they are here, when their table does anything, and at midnight. Visitors only read "Not at the table today". In a search
 its cards come last, and it is no booth to walk to.
@@ -104,6 +104,7 @@ A line moved to a number that another line has is refused with "Swap the two?" a
 **The hall on paper** (`/shows/<slug>/slips?what=hall`, `HallPaper.tsx`, `src/lib/paper-list/print.ts`): the plan with booth numbers, on as many sheets as it takes to read them, and the tables by booth and by name. Only booth and shop; a person or "Paid" is printed only when the organizer picks "My own notes too". Booths with several names are listed before printing and marked on the paper (`doubles`); "Not on your list" is printed with the notes only.
 A line taken out can be put back with one tap, until the page is left or the next change (`putLineBack`).
 Each line that has not joined has its own invitation (`src/lib/data/invited.ts`), a link to the short way in with a random code, `?i=`. The page reads the booth and the shop (`shopOn`) from the list, never the person, who has paid or a note, and no word from the address. The code stays with its line when the list changes and works for one account; once its table is off the show the line gets a new one.
+A link whose code is not in the list any more says so above the form, in the same words for every such code and without the shop's name.
 Whoever comes with it gets the booth, however the table that has it came there: that one keeps its cards, has no number, and is told, and so is the organizer. Only the organizer's own table, one they said is that vendor, and another line of the list with that number stay: then the second one joins without a number, and the organizer is told.
 Under another name than the list has (`asksWho`), the vendor reads who the invitation is for, and the organizer is asked above the list "Same vendor?". "No, not them" (`notThem`) takes the booth back and gives the line a new invitation. An older link (`?booth=&name=`) fills in the booth while it is free, and nothing else.
 The people on the list were never asked, so only the organizer can read it and no other page, count or picture uses it.
@@ -199,7 +200,9 @@ pages under `src/app/trades`). Proposals, counter-offers and answers live in the
 private: the vendor sees only the cards put into a proposal. Accepting makes ordinary confirmed reservations, and "Trade
 done" marks the vendor's cards traded. There is no money field: any difference is settled at the table.
 
-- **"Trade done" is the vendor's word** (`trades.says`). The other person reads "Vintage Vault says the cards changed hands", with "Yes, they did" and "That did not happen" (`src/lib/data/trade-happened.ts`), and gets one alert. After a no the trade counts for nobody, their own cards are theirs again, and both read what each one said. ShowSwap does not decide who is right.
+- **"Trade done" is the vendor's word** (`trades.says`). The other person reads "Vintage Vault says the cards changed hands", with "Yes, they did" and "That did not happen" (`src/lib/data/trade-happened.ts`), and gets one alert. Until they answer, nothing says "Completed", nobody can add the card (`assertSaid`), and "What now?", My table and Trades ask. After a no the trade counts for nobody, their own cards are theirs again, and both read what each one said. ShowSwap does not decide who is right. The vendor gets one alert, can answer "It did happen" once (`tradeStands`), and can still add what they got: a new entry of their own, while the other person's card stays as it is.
+- **The state of the newest trade** stands at the top of its conversation, for both. A hold is named there only when it is still open beside it, or was asked for later.
+- **A promised card** (`promisedBy`) is marked in My cards from the agreement on, and is off the round, the questions sent ahead and the counts of the selling list. It stays written there and is back when the trade is called off or did not happen. In a vendor's own case it stays in sight.
 - **Cert numbers** of the slabs are on the page once both have agreed, as they were at that moment (`trade_cards.cert_number`), never before.
 - **"Who gives more"** (`givesMore`) names a sum only when every card in the trade has a value.
 
@@ -220,7 +223,7 @@ is which kinds of card were missing, in steps and without words (see "What this 
 - **Every ending is told once** (`src/lib/data/hold-news.ts`): yes, no, let go, sold or traded to somebody else, out of the case, left at home, the vendor left the show. Also to somebody who had asked and got no answer. One alert per hold; when things change, the old one goes and the new one is unread. Never who got the card. "2 other copies here" when there are any.
 - **Where:** one line under the header of every page, below a number that still runs and above one that has ended (`LineStrip.tsx`), and "New" in Alerts, until they press OK or open the card (`holdWaits` in `news.ts`): having had Alerts open is not enough. An open page has it as soon as that phone hears of it, read out loud once. The page of the card says "Vintage Vault can't hold this one".
 - **How an open page hears it** (`src/lib/data/news.ts`, `src/components/line/news.ts`): it rides on the questions that phones ask anyway (`?of=line`, `?of=table`, `?of=meet`), with `&n=` what the phone knows. Each person has a counter in memory; while it is the same, nothing is read. A phone without a number asks every 45 seconds, and only while its owner waits for something: an open hold, a conversation of the last seven days, or a table at a show today. New messages and the count at Inbox come the same way.
-- **Yes, no and wrong** each have a sign of their own shape (`YesNo` in `icons.tsx`; "!" on every error, `globals.css`), so nothing hangs on color. The line on top of every page names up to three answers at once, a refused trade among them (`signsOf` in `src/lib/hold-words.ts`).
+- **Yes, no and wrong** each have a sign of their own shape (`YesNo` in `icons.tsx`; "!" on every error, `globals.css`), so nothing hangs on color. The line on top of every page names up to three answers at once (`signsOf` in `src/lib/hold-words.ts`), and what became of a trade: "Trade agreed" with the tick and the booth, refused, called off. An agreed trade takes away an earlier no to a hold on its cards.
 - **A question about a card** stays under "Needs you now" and in the inbox until the vendor writes back or taps "No answer needed" (`threads.asks`). Having read it is not enough.
 
 ## Bring it, and the packing list
@@ -466,7 +469,8 @@ For the first shows, where a few tables of many are on ShowSwap (`src/lib/tables
   map. The words are in one place, `hallLine`. Nothing on a page says that nobody *has* a card, only that nobody has *listed* it.
 - **One reading of a typed line** (`src/lib/tables/line.ts`, and `card.ts` with the Pokémon sets) for the quick table, a pasted list, the form's
   "Fill in the fields from this line" and the selling page. Vintage conditions (`src/lib/shape.ts`) stay apart from card game ones, and the words on a
-  slab are its grade. A surname alone gets a question ("Roberto Clemente?", `surname.ts`), from the cards of the show and `towns.ts`; no name changes by itself. Mars Attacks and the like are Non-sport by themselves (`nonsport.ts`). Where one word in common is all that says what kind of card it is, the quick table asks "What kind?" once.
+  slab are its grade. A surname alone gets a question ("Roberto Clemente?", `surname.ts`), from the cards of the show and `towns.ts`; no name changes by itself. Mars Attacks and the like are Non-sport by themselves (`nonsport.ts`).
+  A sport in the line is the category and leaves the name (`sportIn`: "Bradshaw football"), unless the words around it make a name of it ("Hockey Hall of Fame", "Dave's Football Cards"). Where one word in common is all that says what kind of card it is, the quick table asks "What kind?" once.
 - **The knock** (`/shows/<slug>/knock`): one quiet line under a search with at most two results. The visitor shows the page to a table. One
   sentence about a kind of card, from three people up, and a QR code. It takes nothing from the visitor's search. **Slips for tables**
   (`/shows/<slug>/slips`) are the same for the organizer, six to a sheet. With their own list (`paper-list`) each slip can have its booth and
@@ -474,6 +478,7 @@ For the first shows, where a few tables of many are on ShowSwap (`src/lib/tables
 - **The short way in** (`/my-shows/<slug>/quick`), where every invitation leads: booth, name, email, password, then cards by typing, the keyboard's microphone, a slab's code
   or a tap on what people here looked for in vain. A line waits on the phone (`src/components/quick`) until the server has it, and is sent as it
   is now, never as a step, so sending twice makes one card. `quick_tables` remembers which line became which card.
+  "Take out" takes the card out of this case only. "Put it back" returns it as it was, and "Typed by mistake? Delete it" leads to the card's own delete. A ticked group taken out in My case leaves its sold and traded cards in the show's list.
   Lines are read better now than when they began. `src/lib/db/read-again.ts` goes over the old ones once: a kind the site had guessed moves to Non-sport (one that was
   tapped never does), a condition that stood only in the name is one for customers too, and My case says which moved. Better names, years and sets are only offered there, side by side.
   An empty table also links to the import, for whoever has a file. The page takes `MAX_QUICK` cards that are still there (sold ones make room), says so
@@ -748,8 +753,8 @@ before the show. A vendor who does not want visitors told which of their cards t
 
 **Several cards, one request.** On the same page "Ask them to hold these 5" asks for the ticked cards of the case at once, at most `MAX_TOGETHER` (10), also
 before the doors open. Only cards the list itself found can go along. Each card is a row in `reservations` as ever; `asked_with` (the first row's id)
-binds them, so the vendor gets one alert and one box on Holds ("Hold 3, say no to 2"), the visitor one answer that names yes and no, and the limits
-count it as one request (`requestTogether`, `answerTogether`). A hold for one card has `asked_with` 0 and works as before.
+binds them, so the vendor gets one alert and one box on Holds ("Hold 3, say no to 2"), the visitor one answer that names yes and no, and the limit
+at one table counts it as one request, the limit at the show each card (`requestTogether`, `answerTogether`; `roomToAsk` says it before anything is sent). A hold for one card has `asked_with` 0 and works as before.
 All matching cards (up to 100 of a side) are there to pick from: ten open and ticked, the others under "Show 9 more", any ten to ask for, and "Cheapest first" by market value. Whoever asked sees
 them under Holds as one block that says what became of each (`AskedTogether`), until the last of them is over.
 
@@ -1087,7 +1092,7 @@ something that was done on ShowSwap, in those words: not a claim that anybody sa
 - **Which cards** (`src/lib/post/choose.ts`, pure): not the dearest, but a mix of what the case is about, what at least three people look for at this show, and what no other case there has. Held cards, lots, missing slabs and cards staying home are never in it. At most one personal-collection card is, marked "just to see". The vendor reads why each one was picked, and a tap swaps it for the next best.
 - **The text** (`src/lib/post/words.ts`) says only what can be counted in the case.
 - **The drawing** (`src/lib/post-art`) works through a small `Pen`. The phone draws on a canvas; the server draws link pictures with the same code and a pen in plain JavaScript (`raster.ts`, `png.ts`), its letters from `type.ts` (made by `scripts/post-type.py`). No photo from another site is ever in one. A vendor's own photo stays on their phone.
-- **The link** `/p/<code>` remembers which cards were in the picture (`post_pictures`). It opens the case with those cards first, says which of them are gone, held or staying home, and shows the nearest the vendor still has. After the show it leads to the vendor's next one. In the demo: `/p/vaultpic`.
+- **The link** `/p/<code>` remembers which cards were in the picture (`post_pictures`), also after one was taken out and put back. It opens the case with those cards first, says which of them are gone, held or staying home, and shows the nearest the vendor still has. After the show it leads to the vendor's next one. In the demo: `/p/vaultpic`.
 - **Link previews** for a show, a case and a card come from `/preview/<kind>/<id>.png`. Nothing is uploaded: the server draws one when it is first asked for, keeps it in `link_pictures` (200 at most) and draws again when something on it changed. At most 40 are drawn in a minute. Past that, and for a case that was closed or taken down, the answer is `public/og.png`. Raise `LOOK` in `src/lib/data/preview.ts` when the drawing changes.
 
 ## Find it in the box
@@ -1138,7 +1143,9 @@ page and at a stop of the walk (the button says "They told me a price, or I boug
 - `src/lib/told/told.ts` is all of the logic: what counts as the same card (raw and slabs apart), when an answer is old (two hours, or another show day), a card listed again under a new number, a table that moved, and the next step.
 - **"I bought it"** ends the want it was for, or takes one off "2x". That is in the account (`bought`, `src/lib/data/bought.ts`; the want keeps `paused = 2`, so "Undo" brings it back) and goes through the same outbox as a tick of the walk.
   Their own open hold on that copy ends with it (`endBoughtHold`; `bought.hold` keeps how it was, so "Undo" puts it back), and the vendor reads that they no longer need it held, not why.
-  What was paid is in the notebook only. The vendor's card is not marked sold by it. "Copy the list" writes six columns with tabs, and what was not found, by customer.
+  The number comes off the sets they build by the same tick as "I have it" (`tickOwned`, `bought.ticked`), and so off a friend's walk; "Undo" takes back only the ticks it made. Not when the want had a note ("For Tom"). Nothing is added to My cards.
+  The same copy again is asked about ("Is this a second one?"). A pasted list leaves a bought line off and counts it out loud, with "Look for it again".
+  What was paid is in the notebook only, and can be typed again there on a phone that lost it. The vendor's card is not marked sold by it. "Copy the list" writes six columns with tabs, and by customer what is left and what is known of it (`wantsLeftAt`): not listed here, here and not bought, table not visited yet. It never says that a card was not at the show.
 - Not offered on a vendor's own cards, nor to who helps at that table. Without signal `/pocket` draws the same (`src/app/pocket/ToldView.tsx`).
 
 ## Who here would buy this?
@@ -1252,7 +1259,7 @@ The QR codes use the address the page was opened at (the `Host` header). Set
 `SHOWSWAP_ORIGIN`, e.g. `https://showswap.example`, behind a proxy that
 rewrites it.
 
-On `/shows/<slug>/map` a dashed outline is a table nobody is at right now, and the yellow box with a thick edge is the next stop of the reader's own walk, on the day only. No other stop or hold is marked: that is My walk. The key names a sign only while it is on the map.
+On `/shows/<slug>/map` a dashed outline is a table nobody is at right now, and the yellow box with a thick edge is the next stop of the reader's own walk, on the day only. While their number is next or called somewhere (`turnAhead`), that booth is the yellow one and is named first; the next stop is the dark box with a yellow edge. No other stop or hold is marked: that is My walk. The key names a sign only while it is on the map.
 
 ## Limits on signing in, and the content policy
 

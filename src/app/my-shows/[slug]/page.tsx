@@ -153,7 +153,8 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
   // To put something new on this page, add a line to ./caseTop.ts.
   const help = phase === "live" && !reg.removed_at ? myHelp(user.id, show.id, readAt) : null;
   const top = caseTop(user.id, show, reg, { offMap, noTable: tables.length ? entries.filter((e) => !e.table && (e.status === "available" || e.status === "reserved")).length : 0 }, help, others);
-  const away = phase === "live" && entries.length > 0 ? myAway(user.id, show.id, readAt) : null;
+  // A table that lists no cards has people in front of it as well.
+  const away = phase === "live" && (entries.length > 0 || !reg.removed_at) ? myAway(user.id, show.id, readAt) : null;
   const line = phase === "live" && !reg.removed_at ? { who: user.id, base: `/shows/${show.slug}`, help: 0, first: tableLine(reg.id, show, readAt) } : null;
   const said = phase !== "past" && !reg.removed_at ? fromOrganizer(reg, show, readAt) : null, twins = said ? nameTwins(show.id, { id: reg.id, name: user.name }) : [], asked = said && nameAsk(show, user.id);
   if (phase === "live") sweepBreaksLater(show.id);

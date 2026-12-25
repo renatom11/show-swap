@@ -11,9 +11,9 @@ vi.mock("@/lib/auth", async (whole) => ({ ...(await whole<object>()), getCurrent
 import { POST as preview } from "@/app/cards/import/preview/route";
 import { POST as save } from "@/app/cards/import/save/route";
 import type { ImportPreview, ImportSaved } from "@/app/cards/import/types";
-import { waitingAction } from "@/app/my-shows/actions";
+import { removeFromCaseAction, waitingAction } from "@/app/my-shows/actions";
 import { caseTop } from "@/app/my-shows/[slug]/caseTop";
-import { addCardsToCase, createShow, getCase, getRegistration, registerForShow, removeManyFromCase, saveImport, searchShow, todayIso, updateCard } from "@/lib/data";
+import { addCardsToCase, createShow, getCase, getRegistration, registerForShow, removeManyFromCase, saveImport, searchShow, setStatus, todayIso, updateCard } from "@/lib/data";
 import { freshDb, imported, makeUser } from "@/lib/data/testkit";
 import { plainList } from "@/lib/importers/plain-list";
 import type { Show, User } from "@/lib/types";
@@ -35,6 +35,17 @@ beforeEach(() => {
   // At home: never meant for this show.
   saveImport(dwayne.id, "generic", Array.from({ length: 300 }, (_, i) => imported({ name: `Home ${i}` })));
   asks.who = dwayne;
+});
+
+describe("taking a ticked group out", () => {
+  it("leaves what was sold or traded in the list of the show", async () => {
+    await typed(LEDGER, true);
+    const ids = getCase(reg().id).map((c) => c.show_card_id);
+    setStatus(dwayne.id, ids[0], "sold"); setStatus(dwayne.id, ids[1], "traded");
+    expect(await removeFromCaseAction(ids)).toMatchObject({ ok: true, message: expect.stringMatching(/^Took 7 cards/) });
+    expect(getCase(reg().id).map((c) => c.status).sort()).toEqual(["sold", "traded"]);
+    expect(await removeFromCaseAction(ids.slice(0, 2))).toMatchObject({ ok: false, message: expect.stringMatching(/stay in the list/) });
+  });
 });
 
 describe("a typed list", () => {

@@ -63,7 +63,7 @@ describe("the section on the help page", () => {
     expect(at[0]).toBeGreaterThan(0);
     expect(page).toContain('id="bothered"');
     expect(said).toContain("Go to the help desk: Beside the entrance . Or to the nearest staff, or the table next to you.");
-    for (const t of ["“This person is bothering me. Please stay with me.”", "You never have to say your age, your phone number, where you live, or whether you are alone.", "Under 18? Tell the grown-up you came with, too. In danger, call the emergency number.", "Blocking stops messages. It does not stop somebody in the hall.", "Nothing is sent to anybody when you open this page."]) expect(said).toContain(t);
+    for (const t of ["“This person is bothering me. Please stay with me.”", "You never have to say your age, your phone number, where you live, or whether you are alone.", "Under 18? Tell an adult you trust, too. In danger, call the emergency number.", "Blocking stops messages. It does not stop somebody in the hall.", "Nothing is sent to anybody when you open this page."]) expect(said).toContain(t);
   });
   it("names the staff and the entrance at a show without a help desk, and the desk on a map", async () => {
     expect(text(await html(HelpPage, null))).toContain("Go to the nearest staff, or the entrance. Or to the table next to you.");
