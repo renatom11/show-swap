@@ -3,8 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getDb } from "@/lib/db";
 import type { Show, User } from "@/lib/types";
 import {
-  addCardsToCase, addToWalk, breakAt, completeReservation, confirmReservation, createShow, getCase, getRegistration, getVendorCase, getWalk, giveNumber, lineAt, listNotifications, markNotHere,
-  myAway, organizerDesk, registerForShow, remindWhenBack, requestReservation, saveImport, setNumbers, setShowHours, setStatus, sweepBreaks, tableLine, takeNumber, tapAway,
+  addCardsToCase, addToWalk, breakAt, callNumber, completeReservation, confirmReservation, createShow, getCase, getRegistration, getVendorCase, getWalk, giveNumber, lineAt, listNotifications, markNotHere,
+  numberCame,   myAway, organizerDesk, registerForShow, remindWhenBack, requestReservation, saveImport, setNumbers, setShowHours, setStatus, sweepBreaks, tableLine, takeNumber, tapAway,
 } from ".";
 import { freshDb, imported, makeUser } from "./testkit";
 
@@ -35,7 +35,7 @@ const saturday = (clock: string) => { vi.setSystemTime(new Date(`2030-06-01T${cl
 
 describe("done for today", () => {
   it("is one tap on Friday evening, and on Saturday the table is there again without one", () => {
-    expect(myAway(vault.id, show.id)!.done).toEqual({ says: "Gone for today. Back Saturday, 10 AM", waiting: 0, called: 0 });
+    expect(myAway(vault.id, show.id)!.done).toEqual({ says: "Gone for today. Back Saturday, 10 AM" });
     done();
     expect(about()).toBe("Gone for today. Back Saturday, 10 AM");
     expect(myAway(vault.id, show.id)).toMatchObject({ state: "gone", about: "Gone for today. Back Saturday, 10 AM" });
@@ -119,7 +119,7 @@ describe("done for today", () => {
 describe("with people in the line", () => {
   beforeEach(() => { takeNumber(casey.id, table); giveNumber(vault.id, show.id, "foot"); });
   it("asks first what becomes of them", () => {
-    expect(myAway(vault.id, show.id)!.done).toMatchObject({ waiting: 2, called: 0 });
+    expect(tableLine(table, show)).toMatchObject({ waiting: 2, called: [] });
     expect(() => done()).toThrow("2 people have a number at your table. Say first what happens with them");
     expect(about()).toBeUndefined();
   });
@@ -128,6 +128,18 @@ describe("with people in the line", () => {
     expect(about()).toBeUndefined();
     expect(tableLine(table, show)).toMatchObject({ off: "last", waiting: 2 });
     expect(() => takeNumber(dana.id, table)).toThrow(/no numbers today/);
+    // Nobody is asked to walk up while others wait, whoever they are, signed in or not: they read when the table is back.
+    for (const who of [dana.id, null]) expect(lineAt(who, show, reg())).toMatchObject({ can: false, ended: true, last: "Saturday, 10 AM" });
+    saturday("10:30"); takeNumber(casey.id, table); done("last");
+    expect(lineAt(dana.id, show, reg())).toMatchObject({ ended: true, last: "" });
+    callNumber(vault.id, show.id, { n: 1, tap: "c", ageMs: 0 });
+    expect(lineAt(dana.id, show, reg()).last).toBe("");
+    numberCame(vault.id, show.id, 1);
+    // The last one was served: from here on it is like "No numbers today".
+    const after = lineAt(dana.id, show, reg());
+    expect([after.ended, after.last]).toEqual([true, undefined]);
+    done();
+    expect(about()).toBe("Gone home");
   });
   it("can send them away, and says why", () => {
     done("off");

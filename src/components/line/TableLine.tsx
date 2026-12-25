@@ -3,7 +3,7 @@
 // whoever helps at the table. Taps wait on the phone for a signal, but not for long: nobody is called for a moment that has passed.
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { LATE_FREE_MIN, outLoud, peopleWait, type TableLine as Line } from "@/lib/line/words";
+import { LATE_FREE_MIN, inLine, outLoud, peopleWait, type TableLine as Line } from "@/lib/line/words";
 import { aloud } from "../aloud";
 import { ourAnswer } from "../answer";
 import { outbox, type Unsent } from "../outbox";
@@ -67,6 +67,13 @@ function OnFoot({ who, base, help, line }: Omit<TableLineProps, "first" | "only"
   );
 }
 
+/** How many wait and how many were called, as this page shows it now, for what else on it asks about them. */
+export function useInLine({ who, base, help, first }: Omit<TableLineProps, "only">): { waiting: number; called: number } {
+  const line = useHeard(first), mine = box.use().unsent.filter((t) => t.who === who && t.base === base && t.help === help);
+  return counted(line, mine);
+}
+const counted = (line: Line | null, mine: readonly Tap[]) => inLine(line, mine.find((t) => t.say === "free")?.n, mine.flatMap((t) => (t.say === "came" ? t.n : [])));
+
 export function TableLine({ who, base, help, first, only }: TableLineProps) {
   const line = useHeard(first), { unsent, trouble, lost } = box.use(), [justNow, setJustNow] = useState(false);
   const mine = unsent.filter((t) => t.who === who && t.base === base && t.help === help), free = mine.find((t) => t.say === "free"), turning = mine.find((t) => t.say === "on" || t.say === "off" || t.say === "last");
@@ -83,12 +90,13 @@ export function TableLine({ who, base, help, first, only }: TableLineProps) {
   // The last ones have been called: then it is off like after "No numbers today".
   const off = turning ? turning.say === "off" : Boolean(line?.off) && !(ending && open);
   // Whoever waits is not sent away by one tap. Is only somebody on the way who was called, they are waited for.
-  const stop = () => { if (line?.waiting) setAsks(true); else send(open ? "last" : "off"); };
+  const there = counted(line, mine);
+  const stop = () => { if (there.waiting) setAsks(true); else send(there.called ? "last" : "off"); };
   const answer = (say: "last" | "off") => { setAsks(false); send(say); };
-  const question = asks && line && line.waiting > 0 && !off && (
+  const question = asks && there.waiting > 0 && !off && (
     <div role="group" aria-label="No numbers today" className="mt-3 grid gap-2 border-t border-line pt-3" data-stop>
-      <p className="font-bold">{line.waiting === 1 ? "One person is" : `${line.waiting} people are`} waiting.</p>
-      <Button variant="secondary" onClick={() => answer("last")}>No new numbers, I still call {line.waiting === 1 ? "this one" : `these ${line.waiting}`}</Button>
+      <p className="font-bold">{there.waiting === 1 ? "One person is" : `${there.waiting} people are`} waiting.</p>
+      <Button variant="secondary" onClick={() => answer("last")}>No new numbers, I still call {there.waiting === 1 ? "this one" : `these ${there.waiting}`}</Button>
       <Button variant="secondary" onClick={() => answer("off")}>Send everybody away</Button>
       <button type="button" onClick={() => setAsks(false)} className={`${PLAIN} w-fit`}>Never mind</button>
     </div>

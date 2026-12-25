@@ -27,6 +27,9 @@ export const backWords = (about: string) => (about === NOT_TODAY ? "Not at the t
 /** The same as a sentence about the table. */
 export const emptyWords = (about: string) => (about === NOT_TODAY ? "Nobody is at the table today" : isGoneToday(about) ? about : `Nobody is at the table until about ${about}`);
 
+/** After "Done for today" with "I still call these 2". True for as long as somebody is left. */
+export const LAST_ONES = "Nobody new gets a number. Call the last ones, then tap “Done for today” again.";
+
 /** One tap on the vendor's phone. `tap` names it, so that sending it twice is the same as once. */
 export type AwayTap =
   | { op: "away"; minutes: number; tap: string; ageMs: number }
@@ -57,6 +60,8 @@ export interface Forecast {
   /** Now is a good time. */
   good: boolean;
   line: string;
+  /** Who is due, without any advice, or "". */
+  who: string;
   options: AwayOption[];
 }
 
@@ -69,6 +74,17 @@ const GAP = 10;
 /** People on one route within this many minutes of each other are named in one breath. */
 const TOGETHER = 5;
 
+/**
+ * The same with people in the line at the table (src/lib/line): whoever stands there comes before whoever may come, so it is never a good time.
+ * On the page, because the line moves on without the rest of it.
+ */
+export function withLine(f: Forecast, { waiting, called }: { waiting: number; called: number }): Forecast {
+  if (!waiting && !called) return f;
+  const line = waiting ? `${cap(people(waiting))} ${waiting === 1 ? "is" : "are"} waiting at your table.` : `${cap(people(called))} ${called === 1 ? "was" : "were"} called and should be here soon.`;
+  const here = waiting ? `${waiting} waiting` : `${called} called`;
+  return { ...f, good: false, line: f.who ? `${line} ${f.who}.` : line, options: f.options.map((o) => ({ ...o, clear: false, cost: o.clear ? here : `${here}, ${o.cost}` })) };
+}
+
 /** When to go. `max`: the longest absence that is still possible, by the doors and by what was used up today. */
 export function forecast(all: readonly Due[], now: number, max: number): Forecast {
   // Somebody whose time has just passed is about to turn up.
@@ -80,7 +96,7 @@ export function forecast(all: readonly Due[], now: number, max: number): Forecas
     const cost = names.length ? `${names[0]}${names.length + others > 1 ? ` + ${names.length + others - 1}` : ""}` : others ? `${others} on the way` : "nobody due";
     return { minutes, clear: !missed.length, cost };
   });
-  if (!dues.length) return { good: true, line: "Good time: nobody is due for the next hour.", options };
+  if (!dues.length) return { good: true, line: "Good time: nobody is due for the next hour.", who: "", options };
 
   const gap = Math.floor((dues[0].minute - now) / 5) * 5;
   const named = dues.find((d) => d.name);
@@ -100,11 +116,11 @@ export function forecast(all: readonly Due[], now: number, max: number): Forecas
   const close = says.filter((s) => s.minute <= dues[0].minute + 30);
   const who = cap(close.map((s) => s.text).join(", and "));
 
-  if (gap >= 25) return { good: true, line: `Good time: nobody is due for ${gap} minutes.`, options };
-  if (gap >= GAP) return { good: true, line: `You have about ${gap} minutes. ${who}.`, options };
+  if (gap >= 25) return { good: true, line: `Good time: nobody is due for ${gap} minutes.`, who: "", options };
+  if (gap >= GAP) return { good: true, line: `You have about ${gap} minutes. ${who}.`, who, options };
   for (let t = Math.ceil((now + 5) / 5) * 5; t < now + AHEAD; t += 5) {
     if (dues.some((d) => d.minute > t - TALK && d.minute < t + GAP)) continue;
-    return { good: false, line: `${who}. ${plainTime(t)} looks clear.`, options };
+    return { good: false, line: `${who}. ${plainTime(t)} looks clear.`, who, options };
   }
-  return { good: false, line: `${who}. The next hour is busy, so a short one is best.`, options };
+  return { good: false, line: `${who}. The next hour is busy, so a short one is best.`, who, options };
 }

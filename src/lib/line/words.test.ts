@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SAID } from "@/lib/ring/words";
-import { numberSays, type MyNumber } from "./words";
+import { inLine, lastWords, numberSays, type MyNumber, type TableLine } from "./words";
 
 const mine = (over: Partial<MyNumber>): MyNumber => ({
   id: 1, table: 1, number: 7, state: "waiting", before: 0, vendor: "Vault", booth: "C12", href: "/", until: "2:15", until_ms: 0, coming: false, back: false, about: 0, quiet: 0, untried: false, away: "", card: 0,
@@ -24,4 +24,22 @@ describe("what a number says", () => {
       expect((untried ? SAID.nextFirst : SAID.next)(7, "C12")).toMatchObject({ t: expect.stringContaining(numberSays(n).how), b: expect.stringContaining(numberSays(n).now) });
     }
   });
+});
+
+describe("how many are in the line", () => {
+  const call = (n: number) => ({ n, until: "2:15", coming: false, card: "" });
+  const line = (over: Partial<TableLine>): TableLine => ({ waiting: 0, next: 0, card: "", called: [], missed: null, quiet: 0, off: "", feet: [], undo: false, ...over });
+  it("is nobody as soon as the last one is marked as here, before the server has answered", () => {
+    expect(inLine(line({ called: [call(3)] }))).toEqual({ waiting: 0, called: 1 });
+    expect(inLine(line({ called: [call(3)] }), 0, [3])).toEqual({ waiting: 0, called: 0 });
+    expect(inLine(null)).toEqual({ waiting: 0, called: 0 });
+  });
+  it("counts a call that is on its way once", () => {
+    expect(inLine(line({ waiting: 2, next: 2 }), 2)).toEqual({ waiting: 1, called: 1 });
+    expect(inLine(line({ waiting: 1, next: 3, called: [call(2)] }), 2)).toEqual({ waiting: 1, called: 1 });
+  });
+});
+it("sends nobody to the table while the last numbers are called", () => {
+  expect(lastWords("Saturday, 10 AM")).toBe("They call the last numbers now and take nobody new today. Back Saturday, 10 AM.");
+  expect(lastWords("")).toBe("They call the last numbers now and take nobody new today.");
 });
