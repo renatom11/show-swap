@@ -8,6 +8,8 @@ import { showToday } from "@/lib/format";
 import { importCsv, withoutPrices } from "@/lib/importers";
 import { searchPocket } from "@/lib/pocket/find";
 import { applyUpdate, unpack, type Parts, type PocketUpdate } from "@/lib/pocket/format";
+import { cardSearchText } from "@/lib/db/text";
+import { lookIn } from "@/lib/search/look";
 import { skuFirst } from "@/lib/search/sku";
 import type { Show, User } from "@/lib/types";
 import {
@@ -209,6 +211,27 @@ describe("bins", () => {
     expect([askedAtTable(sam.id, show.id, "bin 7"), whoHasIt(sam.id, show.id, "bin 12").booths]).toEqual([false, []]);
     expect([names({ q: "bin 77" }), waysToPlaces(fan.id), listMyCards(fan.id, { q: "bin 12" })]).toEqual([[], [], []]);
     expect(JSON.stringify([searchShow(show.id, {}), searchShow(show.id, { q: "bin 12" })])).not.toMatch(/Bin \d/);
+  });
+  it("a name and a bin are the cards of that name in that bin, for the vendor and who helps, and nothing for anybody else", () => {
+    bring(SHEET);
+    const mine = ["lindqvist bin 12", "Lindqvist in bin 12", "bin 12 lindqvist", "lindqvist bins 10 to 13"];
+    for (const q of mine) expect(names({ q }), q).toEqual(["Tor Lindqvist RC"]);
+    expect([names({ q: "lindqvist '89 bin 7" }), names({ q: "pennington bin 12" }), names({ q: "pennington bin 77" })]).toEqual([["Lindqvist, Tor"], [], []]);
+    expect(whoHasIt(sam.id, show.id, "lindqvist bin 12")).toMatchObject({ own: true, home: [{ name: "Tor Lindqvist RC", place: "Bin 12" }], booths: [] });
+    addCardsToCase(sam.id, show.id, listMyCardIds(sam.id));
+    openHelp(sam.id, show.id);
+    joinHelp(fan.id, show.id, myHelp(sam.id, show.id)!.code!.code);
+    const cards = helpDesk(fan.id, show.id)!.cards, text = (c: (typeof cards)[number]) => cardSearchText({ cert_number: "", ...c });
+    for (const q of mine) expect(skuFirst(cards, q, [], (these, words) => lookIn(these, text, words, false).found).found.map((c) => c.name), q).toEqual(["Tor Lindqvist RC"]);
+    // Nothing of it leaves the table: not to a visitor, nor to a vendor beside it, nor to the organizer.
+    const guest = makeUser("Guest");
+    registerForShow(guest.id, show.id, "G1");
+    for (const q of [...mine, "bin 12"]) {
+      expect([searchShow(show.id, { q }), whoHasIt(guest.id, show.id, q).booths, listMyCards(guest.id, { q }), askedAtTable(sam.id, show.id, q)], q).toEqual([[], [], [], false]);
+      expect(JSON.stringify(whoHasIt(guest.id, show.id, q)), q).not.toMatch(/"place"|"own"/);
+    }
+    // A bin of theirs, and no such card in it: nobody is asked for one, and the organizer reads nothing.
+    expect([whoHasIt(sam.id, show.id, "mewtwo bin 12").own, askedAtTable(sam.id, show.id, "mewtwo bin 12"), askedAtTable(sam.id, show.id, "mewtwo")]).toEqual([true, false, true]);
   });
   it("a card that was saved before its year was read is that card, with its year", () => {
     // As it was: "YR" was no year, and a line between the cards was a card.

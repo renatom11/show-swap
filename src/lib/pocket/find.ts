@@ -5,7 +5,7 @@ import { forTrade, type KindTable } from "@/lib/kids/types";
 import { planRoute } from "@/lib/route";
 import { searchFor, understand, type Asking, type Understood } from "@/lib/search/ask";
 import { meantAmong, scopeAmong, type Meant } from "@/lib/search/correct";
-import { inTurn, matchesNeedles, partsOf, searchNeedles, sortLikeCase } from "@/lib/search/match";
+import { inTurn, matchesNeedles, firstOf, searchNeedles, sortLikeCase } from "@/lib/search/match";
 import { isOfType } from "@/lib/search/names";
 import { readPlace } from "@/lib/search/place";
 import { letterOf } from "@/lib/search/types";
@@ -34,7 +34,7 @@ export function searchPocket(show: PocketShow, f: PocketFilters = {}): PocketCar
       (!f.intent || intentsFor(f.intent).includes(card.intent)) &&
       (!f.location || card.location === f.location) &&
       (f.vendorId === undefined || card.show_vendor_id === f.vendorId));
-  const parts = partsOf(f.q).map((p) => { const n = searchNeedles(p); return new Set(fit.filter((x) => matchesNeedles(x.text, n)).map((x) => x.card)); });
+  const parts = firstOf(f.q).map((p) => { const n = searchNeedles(p); return new Set(fit.filter((x) => matchesNeedles(x.text, n)).map((x) => x.card)); });
   const found = parts.length ? inTurn(fit.map((x) => x.card), parts.map((of) => (c) => of.has(c))) : fit.map((x) => x.card);
   // The cards of a table nobody is at today come last, as on the live pages.
   return found.some(isAbsent) ? [...found.filter((c) => !isAbsent(c)), ...found.filter(isAbsent)] : found;

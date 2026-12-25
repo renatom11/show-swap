@@ -15,6 +15,8 @@ import { useLook } from "@/components/search/useLook";
 import { Button, Checkbox, Notice, Select } from "@/components/ui";
 import { layOut } from "@/lib/boxes/layout";
 import { properLabel } from "@/lib/search/label";
+import { lookIn } from "@/lib/search/look";
+import { asNumber } from "@/lib/search/match";
 import { skuFirst } from "@/lib/search/sku";
 import { askedFor } from "@/lib/search/spoken";
 import { cardSearchText } from "@/lib/db/text";
@@ -414,7 +416,9 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
   // The rules of every other search here: "psa 9" is grade 9, not a PSA 10 numbered 9/102.
   const asked = askedFor(query);
   const look = useLook(items, (i) => cardSearchText({ cert_number: "", ...i }), asked, (i) => i.note), { only, exactly, noted } = look;
-  const { hits, found: matches } = skuFirst(items, query, look.found), meant = hits ? "" : look.meant;
+  const { hits, found: matches } = skuFirst(items, query, look.found, (these, words) => lookIn(these, (i) => cardSearchText({ cert_number: "", ...i }), words, false, (i) => i.note).found), meant = hits ? "" : look.meant;
+  // "Griffey 89": number 89, and then those of 1989.
+  const number = asNumber(asked), numbered = new Set(number ? lookIn(matches, (i) => cardSearchText({ cert_number: "", ...i }), number, false).found : []);
   // The last one was put back: this is the whole case again.
   if (kind && !pending && !items.some((i) => i.status === kind)) setKind(null);
   const visible = kind ? items.filter((i) => i.status === kind) : hideGone ? matches.filter((i) => !isGone(i)) : matches;
@@ -522,7 +526,7 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
       {(kind ? [{ value: kind, label: kind === "sold" ? "Sold" : "Traded", hint: "" }] : LOCATION_OPTIONS).map((group) => {
         const cards = visible
           .filter((i) => kind || i.location === group.value)
-          .sort((a, b) => byName.compare(a.name, b.name) || a.show_card_id - b.show_card_id);
+          .sort((a, b) => Number(numbered.has(b)) - Number(numbered.has(a)) || byName.compare(a.name, b.name) || a.show_card_id - b.show_card_id);
         if (cards.length === 0) return null;
         const ids = cards.map((c) => c.show_card_id), here = kind ? cards.length : cards.filter((c) => !isGone(c)).length;
         // On a busy day it is the search that finds a card. Of what does not lie in front of them, a few say what kind of cards those are.

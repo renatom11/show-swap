@@ -495,6 +495,7 @@ For the first shows, where a few tables of many are on ShowSwap (`src/lib/tables
   (`stopAt`), and `shopOf` leads back to the vendor. `case_places` remembers "Case A is at E01" for the next file.
   The place itself (`shop_marks.place`, "Bin 12") needs no second table: its vendor and whoever helps read it on every card, and "bin 12" or "bins 10 to 13"
   (`askedPlace`, `src/lib/search/sku.ts`) brings what lies there and nothing else, in My cards, at the table and on the page that fills the case.
+  "griffey bin 12" (`placeIn`) is the cards of that name in that bin. Nobody else finds anything by a bin, and the organizer is never told of such a search.
   Cards without a table are counted at the top of My case and after an import (`noTableYet`); both lead to `/tables`, which also asks about cards that no file gives a place.
 - **A booth that a table has is taken** for the short way, and on every form for accounts younger than three days. There is no proof who stands
   at a booth: the site owner takes a false table down from its report.
@@ -940,6 +941,8 @@ Every search, want and question in the Ask Log reads its words in one place (`sr
 - **"Slab City Hobby"**: when nothing is found for the rest, "slab", "graded" and "vintage" were part of a name.
 - **Whole sentences** (`sentence.ts`): "where can I get a card graded" is "grading", "where do beginners go to trade" is "beginners", "what time do you close" is the door times and "the way out" the entrance. A long sentence in which only one word is known (`isSentence`) is answered as not understood, not as a card nobody listed. "Graded Charizard" stays a search for cards.
 - **Types** (`types.ts`, `data/pokemon-types.ts`): "water type" is every Pokemon of that type in the games, 2 KB for all of them. "Water" alone finds the word first, with a line to the type and its number above the first card. "A water pokemon" is searched as "water pokemon" (`withoutArticle`). "Water or fire" shows the first and has a line to the other.
+- **Short years** (`isShortYear` in `meaning.ts`): "griffey 89" is a card with that number and also one of 1989, in every search and for wants; the number comes first (`firstOf`).
+  Not after a grader, a set code, "bin" or "no.", nor beside another number, and with a Pokemon only from 96 on. "'89" is only the year, "#89" only the number.
 - **Surnames** (`surname.ts`): after "roberto clemente" come the sports cards whose whole name is "Clemente", by themselves and not counted with the others. A pasted list names no sport; then the maker in the set does. Where nothing with the whole name is still for sale they come first, and no page says that nobody has listed it.
   A vendor's search in their own cards ("Do you have it?", My cards, "Add cards", a helper's table, the copy on the phone) knows them too, with any word before the surname taken for a first name, and says "that says only “Clemente”". One's own count as found, so nothing is noted for the organizer.
 
@@ -1257,7 +1260,7 @@ public, and My cards asks about them once.
 cards with something in the file that could not be read ("Your file: Qty “lot”. Saved as 1."). My cards shows both under Show only some, "After an import". The import
 marks, deletes and ticks nothing, and a file that covers only a part leaves the list as it was. "Sold or gone" (`data/gone.ts`) is the owner's own choice there. It asks
 first when cards lie in a case, leaves out those on hold or in an agreed trade and names them, and "Put all back" restores each with its number of copies
-(`cards.gone_qty`). Visitors never read "Sold" on such a card: it is in no list of the show.
+(`cards.gone_qty`). "Looks right" settles every ticked card over all pages, with Undo (`lookAgain`), and a quantity is typed right there. Visitors never read "Sold" on such a card: it is in no list of the show.
 
 **The owner's own search reads their own notes too** (`cardsByNote`): in My cards after the cards with the word on them, and in their case and at the table with "in your note".
 Visitors and helpers find nothing by a private note.

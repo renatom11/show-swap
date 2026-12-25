@@ -5,6 +5,7 @@ import type { Card, CardSource, Intent } from "@/lib/types";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { HANDED, HANDED_MESSAGE, MARKED_GONE, handedKeys, isHandedOver, isSoldCopy, stillTheirs, type LeftOut } from "./handed";
 import { sportIn } from "@/lib/tables/line";
+import { asNumber } from "@/lib/search/match";
 import { isOnly, surnameIn } from "@/lib/search/surname";
 import { matchImport, rowsByKey } from "./import-match";
 import { fileListsOf, type FileList } from "./file-lists";
@@ -91,7 +92,7 @@ export function cardsBySurname(userId: number, q: string | null | undefined): nu
   const name = surnameIn(q ?? "", [], true);
   return name ? onlyCalled(name, (sql, params) => getDb().prepare(`SELECT c.id, c.name, c.category, c.set_name FROM cards c WHERE c.owner_id = ? AND ${sql}`).all(userId, ...params) as Named[]).map((c) => c.id) : [];
 }
-function whereFor(userId: number, f: CardFilters): { where: string; params: (string | number)[]; /** Found only by a note of their own: they come last. */ noted?: string } {
+function whereFor(userId: number, f: CardFilters): { where: string; params: (string | number)[]; /** Found only by a note of their own: they come last. */ noted?: string; /** "Griffey 89" as a number: those come first. */ number?: ReturnType<typeof tokenClauses> } {
   const where = ["c.owner_id = ?", `NOT ${HANDED("c")}`];
   const params: (string | number)[] = [userId];
   if (f.intent) { where.push("c.intent = ?"); params.push(assertOneOf(f.intent, INTENTS, "intent")); }
@@ -111,10 +112,10 @@ function whereFor(userId: number, f: CardFilters): { where: string; params: (str
   // "bin 12" is what lies there and no card besides: it can all go into the case at once.
   const there = cardsByPlace(userId, f.q);
   if (there.length) { where.push("c.id IN (SELECT value FROM json_each(?))"); params.push(JSON.stringify(there)); return { where: where.join(" AND "), params }; }
-  const t = tokenClauses(f.q, "c"), noted = t.params.length ? cardsByNote(userId, f.q) : [], also = t.sql.length ? [...cardsBySku(userId, f.q), ...cardsBySurname(userId, f.q), ...noted] : [];
+  const number = asNumber(f.q ?? ""), t = tokenClauses(f.q, "c"), noted = t.params.length ? cardsByNote(userId, f.q) : [], also = t.sql.length ? [...cardsBySku(userId, f.q), ...cardsBySurname(userId, f.q), ...noted] : [];
   if (also.length) { where.push(`((${t.sql.join(" AND ")}) OR c.id IN (SELECT value FROM json_each(?)))`); params.push(...t.params, JSON.stringify(also)); }
   else { where.push(...t.sql); params.push(...t.params); }
-  return { where: where.join(" AND "), params, ...(noted.length && { noted: JSON.stringify(noted) }) };
+  return { where: where.join(" AND "), params, ...(noted.length && { noted: JSON.stringify(noted) }), ...(number && { number: tokenClauses(number, "c") }) };
 }
 
 /** SQL: card `c` lies in a case of its owner's at a show that is not over. Binds the day it is at each show. */
@@ -122,9 +123,10 @@ const IN_A_CASE = `EXISTS (SELECT 1 FROM show_cards sc JOIN show_vendors sv ON s
   AND sc.status IN ('available','reserved') AND s.ends_on >= (SELECT value FROM json_each(?) WHERE key = s.timezone))`;
 /** The user's master inventory, name order. */
 export function listMyCards(userId: number, filters: CardFilters = {}): Card[] {
-  const { where, params, noted } = whereFor(userId, filters), first = `${filters.only ? `${IN_A_CASE} DESC, ` : ""}${noted ? "c.id IN (SELECT value FROM json_each(?)), " : ""}`;
+  const { where, params, noted, number } = whereFor(userId, filters), first = `${filters.only ? `${IN_A_CASE} DESC, ` : ""}${noted ? "c.id IN (SELECT value FROM json_each(?)), " : ""}${number ? `${number.sql.join(" AND ")} DESC, ` : ""}`;
   if (filters.only) params.push(showTodaySql().params[0]);
   if (noted) params.push(noted);
+  if (number) params.push(...number.params);
   return getDb()
     .prepare(`SELECT c.* FROM cards c WHERE ${where} ORDER BY ${first}c.name COLLATE NOCASE, c.set_name COLLATE NOCASE, c.id LIMIT ? OFFSET ?`)
     .all(...params, clampLimit(filters.limit, 500, 2000), clampOffset(filters.offset)) as Card[];

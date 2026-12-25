@@ -8,7 +8,7 @@ vi.mock("next/navigation", () => ({ redirect: (to: string) => { throw new Error(
 vi.mock("next/server", async (whole) => ({ ...(await whole<object>()), after: () => {} }));
 vi.mock("@/lib/auth", async (whole) => ({ ...(await whole<object>()), getCurrentUser: async () => asks.who }));
 
-import { goneAction, looksRightAction, putBackAction, quickEditCard, soldItAction, undoSoldAction } from "@/app/cards/actions";
+import { goneAction, lookAgainAction, looksRightAction, putBackAction, quickEditCard, soldItAction, undoSoldAction } from "@/app/cards/actions";
 import { POST as preview } from "@/app/cards/import/preview/route";
 import { POST as save } from "@/app/cards/import/save/route";
 import type { ImportPreview, ImportSaved } from "@/app/cards/import/types";
@@ -190,8 +190,15 @@ describe("cells that nobody could read", () => {
     await load([...sheet(0, 20), ...lots(300)]);
     const ids = listMyCardIds(andre.id, { only: "look" });
     expect(ids).toHaveLength(300);
-    expect(await looksRightAction(ids)).toMatchObject({ ok: true, message: "300 cards settled." });
+    expect(await looksRightAction(ids)).toMatchObject({ ok: true, message: "300 cards settled.", looked: ids });
     expect(look()).toEqual([]);
+    // Undo, once and twice.
+    for (const n of [300, 0]) expect(await lookAgainAction(ids)).toMatchObject({ ok: true, message: `${n} cards are on the list again.` });
+    expect([look().length, fileListsOf(andre.id).look.get(ids[0])]).toEqual([300, "Your file: Qty “lot”. Saved as 1."]);
+    asks.who = fan;
+    expect([await looksRightAction(ids), await lookAgainAction(ids)]).toMatchObject([{ message: "0 cards settled." }, { message: "0 cards are on the list again." }]);
+    asks.who = andre;
+    await looksRightAction(ids);
     const again = [...sheet(0, 20), ...lots(300)];
     expect([(await check(again)).look, (await load(again)).look, look().length]).toEqual([0, 0, 0]);
     expect((await check([...sheet(0, 20), ...lots(300, "a few")])).look).toBe(300); // another word is another question
@@ -208,6 +215,23 @@ describe("cells that nobody could read", () => {
     expect(listMyCards(andre.id, { q: "common" }).map((c) => c.quantity)).toEqual([40, 12, 1]);
     expect(listMyCards(andre.id, { q: "yount" }).map((c) => c.year)).toEqual([1987]);
     expect(await load(better)).toMatchObject({ created: 0, notInFile: { count: 0 } });
+  });
+  it("the right quantity is typed in the list, and the same file does not change it back", async () => {
+    const file = [...sheet(0, 20), ...lots(3)];
+    await load(file);
+    getDb().prepare("UPDATE cards SET notes = 'nice', intent = 'pc' WHERE name = 'Common 0'").run();
+    for (const quantity of [0, -1, 1.5, NaN, 1e9]) expect(await quickEditCard(id("Common 0"), { quantity })).toMatchObject({ ok: false, message: "Type how many you have, 1 or more" });
+    expect(await quickEditCard(id("Common 0"), { quantity: 40 })).toMatchObject({ ok: true });
+    expect(await quickEditCard(id("Common 1"), { intent: "pc", notes: "", quantity: 7 })).toMatchObject({ ok: true });
+    asks.who = fan;
+    const other = listMyCards(andre.id, { q: "common" }).find((c) => c.name === "Common 2")!.id;
+    expect((await quickEditCard(other, { quantity: 5 })).ok).toBe(false);
+    asks.who = andre;
+    for (let i = 0; i < 2; i++) {
+      expect(look().map((c) => c.name)).toEqual(["Common 2"]);
+      expect(listMyCards(andre.id, { q: "common" }).map((c) => [c.quantity, c.intent, c.notes])).toEqual([[40, "pc", "nice"], [7, "pc", ""], [1, "for_sale", ""]]);
+      await load(file);
+    }
   });
   it("without any there is no list", async () => {
     await load(sheet(0, 20));

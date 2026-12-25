@@ -18,6 +18,7 @@ import type { HelpAsked, HelpCard, HelpDesk } from "@/lib/data";
 import { cardSearchText } from "@/lib/db/text";
 import { ASKS, didWords, low, replyWords, type HelpAct, type HelpAsk } from "@/lib/helping/words";
 import { unpackRows, type PackedRows } from "@/lib/rows";
+import { lookIn } from "@/lib/search/look";
 import { skuFirst } from "@/lib/search/sku";
 import { askedFor } from "@/lib/search/spoken";
 import { OfferHere, useOfferSoon } from "@/components/offered/OfferHere";
@@ -45,7 +46,7 @@ export function HelpTable({ who, base, desk, cards: packed, line }: { who: numbe
   const cards = unpackRows(packed), byId = new Map(cards.map((c) => [c.id, c]));
   const asked = askedFor(query), lines = cards.filter((c) => !c.copy), look = useLook(lines, (c) => cardSearchText({ cert_number: "", ...c }), asked);
   // The vendor's own number, read off the back of the card.
-  const { hits, found } = skuFirst(lines, query, look.found), only = look.only, meant = hits ? "" : look.meant;
+  const { hits, found } = skuFirst(lines, query, look.found, (these, words) => lookIn(these, (c) => cardSearchText({ cert_number: "", ...c }), words, false).found), only = look.only, meant = hits ? "" : look.meant;
   const looking = asked.length > 1 && !selling;
 
   /** Copies sold since this page was read. One that has been sent counts until it is read again. */

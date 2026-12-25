@@ -1,6 +1,8 @@
 // A shop's own number for a card: "SKU-10003" is found by all of it, and by the number at its end. Never by a piece, so that "psa 10" stays a
 // search for a grade. Only the vendor and whoever helps at the table search this way (src/lib/data/shop-marks.ts).
 
+import { askedFor } from "./spoken";
+
 const plain = (s: string) => s.normalize("NFKC").toUpperCase().replace(/[^\p{L}\p{N}]+/gu, "");
 /** The two ways to say a SKU, in capitals and without dashes. The second is "" when it has no number of its own at the end. */
 export const skuKeys = (sku: string): [whole: string, tail: string] => [plain(sku), /(?:^|[^\d])(\d{3,})\D?$/.exec(sku)?.[1] ?? ""];
@@ -37,14 +39,23 @@ export function askedPlace(q: string): ((place: string | undefined) => boolean) 
     return at !== null && (anywhere(at[1]) || anywhere(m[1]) || at[1].toLowerCase() === m[1].toLowerCase()) && tests.some((t) => t!(code(at[2])));
   });
 }
+const PUT = `(?:${KIND})(?:e?s)?(?:[\\s#-]+|(?=\\d))(?:\\d{1,4}\\s*(?:-|–|to|through)\\s*\\d{1,4}|${CODE})`;
+const NAMED = [new RegExp(`^(.*\\p{L}{2}.*?)[\\s,]+(?:(?:in|from)\\s+)?(?:(?:my|the)\\s+)?(${PUT})$`, "iu"), new RegExp(`^(${PUT})[\\s,:]+(.*\\p{L}{2}.*)$`, "iu")];
+/** "griffey bin 12", "griffey in bins 10 to 13", "bin 12 griffey": the words, and the place. Null without both. */
+export function placeIn(q: string): { rest: string; there: (place: string | undefined) => boolean } | null {
+  const said = q.slice(0, 200).trim().replace(/[?!.]+$/, "");
+  if (askedPlace(said)) return null;
+  const end = NAMED[0].exec(said), front = end ? null : NAMED[1].exec(said), there = askedPlace(end?.[2] ?? front?.[1] ?? "");
+  return there && { rest: end?.[1] ?? front![2], there };
+}
 /** For a place such as "Bin 12", what somebody can type to see what is there: "Bin 12" and "Bin 12 to 15". */
 export function placeWays(places: readonly string[]): string[] {
   const all = places.flatMap((p) => p.split(", ")).filter((p) => ASKS.test(p)), n = all.map((p) => /^(\D+ )(\d+)$/.exec(p)).find(Boolean);
   return n ? [n[0], `${n[1]}${n[2]} to ${Number(n[2]) + 3}`] : all.slice(0, 1);
 }
-/** Those of a list with this SKU first, then what the words found. "E02", "Binder 1" and "E02, Binder 1" are what lies there. Who asks for "bin 12" gets that and nothing else. */
-export function skuFirst<T extends { sku?: string; table?: string; place?: string }>(items: readonly T[], q: string, found: readonly T[]): { hits: number; found: T[] } {
-  const there = askedPlace(q), lies = there ? items.filter((i) => there(i.place)) : [];
+/** Those of a list with this SKU first, then what the words found. "E02", "Binder 1" and "E02, Binder 1" are what lies there. Who asks for "bin 12" gets that and nothing else. `look`: the search by words, for "griffey bin 12". */
+export function skuFirst<T extends { sku?: string; table?: string; place?: string }>(items: readonly T[], q: string, found: readonly T[], look?: (these: T[], words: string) => readonly T[]): { hits: number; found: T[] } {
+  const there = askedPlace(q), named = there || !look ? null : placeIn(q), at1 = there ?? named?.there, here = at1 ? items.filter((i) => at1(i.place)) : [], lies = named && here.length ? [...look!(here, askedFor(named.rest))] : here;
   if (lies.length) return { hits: lies.length, found: lies };
   const asked = askedSku(q), said = plain(q.trim().replace(/^(?:table|booth)\s+/i, "")), at = (i: T) => said.length > 1 && [i.table, i.place, i.table && i.place && i.table + i.place].some((s) => s && plain(s) === said);
   const hits = asked || said ? items.filter((i) => isSku(i.sku, asked) || at(i)) : [];

@@ -14,6 +14,8 @@ export interface Span {
   ways: readonly Way[];
   /** The proper name, for people to read and for counting two questions as one. */
   proper?: string[];
+  /** "Griffey 89": `ways` are the years it can be, and the number of a card comes first. */
+  year?: true;
 }
 
 const NUMBER = /^\d+(\.\d+)?$/;
@@ -70,6 +72,18 @@ function asianWord(token: string): Omit<Span, "typed"> | null {
   return ways.length ? { ways, ...(names?.length === 1 && { proper: [...names[0].split(" "), ...(rest ? [rest] : [])] }) } : null;
 }
 
+/** "10" is 2010, or a tobacco card of 1910. */
+export const yearWays = (t: string): Way[] => (Number(t) <= 30 ? [[` 20${t} `], [` 19${t} `]] : [[` 19${t} `]]);
+/** Before two digits these say that they are a number, a grade or a place. */
+const NO_YEAR_AFTER = new Set("psa bgs bvg cgc sgc csg hga tag gem mint grade graded gma pristine auth no num number pop lot of x set series vol volume part level lv promo promos swsh svp sm xy bw dp hgss bin box case binder shelf drawer tray row booth table page".split(" "));
+/** "Griffey 89", as it is said. Never where a number of the card, a grade or another year is meant; a Pokemon is said with its number, but "Charizard 99" is the first one. */
+function isShortYear(tokens: readonly string[], i: number): boolean {
+  const t = tokens[i], before = tokens[i - 1] ?? "", next = tokens[i + 1] ?? "";
+  if (!/^\d\d$/.test(t) || /^\d/.test(before) || /^\d/.test(next) || NO_YEAR_AFTER.has(before) || /^(?:psa|bgs|bvg|cgc|sgc|csg|hga|tag)$/.test(next) || isSetCode(before)) return false;
+  if (!tokens.some((w) => /^\p{L}{3,}$/u.test(w) && !NO_YEAR_AFTER.has(w)) || tokens.some((w) => /^(?:1[89]|20)\d\d$/.test(w))) return false;
+  return Number(t) >= 96 || !tokens.some((w) => speciesNames().includes(w));
+}
+
 function oneWord(tokens: readonly string[], i: number): Omit<Span, "typed"> | null {
   const t = tokens[i];
   const at = table.get(t);
@@ -84,6 +98,7 @@ function oneWord(tokens: readonly string[], i: number): Omit<Span, "typed"> | nu
       const other = [n, n.padStart(2, "0"), n.padStart(3, "0")].filter((x, at, all) => x !== t && all.indexOf(x) === at);
       return { ways: other.map((x) => [` ${x} `]) };
     }
+    if (isShortYear(tokens, i)) return { ways: yearWays(t), year: true };
     return null;
   }
   const names = inEnglish(t);
@@ -142,7 +157,7 @@ export function spansOf(tokens: readonly string[]): Span[] {
     }
     if (!taken) {
       const hit = oneWord(tokens, i);
-      out.push(hit ? { typed: [t], ways: hit.ways, ...(hit.proper && { proper: hit.proper }) } : { typed: [t], ways: [] });
+      out.push(hit ? { typed: [t], ways: hit.ways, ...(hit.proper && { proper: hit.proper }), ...(hit.year && { year: hit.year }) } : { typed: [t], ways: [] });
       taken = 1;
     }
     i += taken;

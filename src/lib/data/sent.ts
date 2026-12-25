@@ -25,7 +25,7 @@ import { meantAmongMine, meantAtShow } from "./meant";
 import { notify } from "./notifications";
 import { getShow } from "./shows";
 import { cardsByNote } from "./file-notes";
-import { cardsByPlace, shopMarksOf } from "./shop-marks";
+import { asksPlace, cardsByPlace, shopMarksOf } from "./shop-marks";
 import { sightingsOf } from "./sightings";
 import { assertActive, assertReach, closedTo } from "./standing";
 import { tokenClauses, tx } from "./util";
@@ -106,7 +106,7 @@ function turns(reg: ShowVendor, show: Show, day: string): Pick<RoomFacts, "mine"
 export function whoHasIt(userId: number, showId: number, text: string, at: Clock = new Date()): RoomAnswer {
   const typed = askedFor(text);
   const answer = answerFor(userId, showId, typed, at);
-  if (!typed || answer.home?.length || answer.booths.length || answer.apart.length || answer.gone || ownInCase(userId, showId, typed)) return answer;
+  if (!typed || answer.own || answer.home?.length || answer.booths.length || answer.apart.length || answer.gone || ownInCase(userId, showId, typed)) return answer;
   // Nothing at all: a slip of the thumb, perhaps. Whoever is asked is told what was looked up instead.
   const meant = meantAtShow(showId, typed) ?? meantAmongMine(userId, typed);
   if (!meant?.found) return answer;
@@ -127,7 +127,7 @@ function answerFor(userId: number, showId: number, q: string, at: Clock): RoomAn
   // "bin 12" asks about their own bins, and nobody else in the hall.
   const there = cardsByPlace(userId, q), home = atHome(userId, reg.id, q, there);
   if (there.length) return { ...none, home, own: true };
-  if (showPhase(show, at) !== "live") return { ...none, home };
+  if (showPhase(show, at) !== "live") return { ...none, home, ...(asksPlace(userId, q) && { own: true }) };
 
   const closed = closedTo(userId);
   const ids = new Set(shownWith([q])), last = (l: Listed) => 2 * Number(!isThere(l)) + Number(l.location === "off_site");
@@ -143,6 +143,8 @@ function answerFor(userId: number, showId: number, q: string, at: Clock): RoomAn
   const facts: RoomFacts = { away: breaksAt(show, at), ...turns(reg, show, showToday(show.timezone, at)) };
   const booths = boothsWith(open.filter((c) => c.location !== "off_site"), getShowMap(showId), reg.booth, facts);
   const apart = inTurn(boothsWith(open.filter((c) => c.location === "off_site" && c.intent !== "pc"), null, reg.booth));
+  // "pikachu bin 12" with no Pikachu in that bin: nobody else is asked for one.
+  if (!cards.length && asksPlace(userId, q)) return { ...none, home, own: true };
   const want = { user_id: userId, query: q, form: "any" as const, min_grade: null };
   const seen = booths.length ? undefined : sightingsOf(userId, [want], at).get(want);
   return { q, home, booths, apart, gone: cards.length > open.length, sighting: seen ? sightingText(seen, at) : "" };
@@ -158,7 +160,7 @@ export function askedAtTable(userId: number, showId: number, text: string, at: C
     if (!t.params.length || getDb().prepare(`SELECT 1 FROM cards c WHERE c.owner_id = ? AND ${t.sql.join(" AND ")} LIMIT 1`).get(userId, ...t.params)) return true;
     return cardsBySurname(userId, words).length > 0;
   };
-  if (own(q) || cardsByPlace(userId, q).length || cardsByNote(userId, q).length || meantAmongMine(userId, q)?.found) return false;
+  if (own(q) || asksPlace(userId, q) || cardsByNote(userId, q).length || meantAmongMine(userId, q)?.found) return false;
   return recordTableAsk(userId, showId, q, new Date(ms(at)));
 }
 

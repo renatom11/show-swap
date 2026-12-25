@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { askedFor } from "@/lib/search/spoken";
-import { NO_FACTS, boothsWith, chanceText, whyFirst, type RoomCard, type RoomFacts } from "./index";
+import type { PocketCard, PocketShow } from "@/lib/pocket/format";
+import { NO_FACTS, answerFromCopy, boothsWith, chanceText, whyFirst, type RoomCard, type RoomFacts } from "./index";
 
 let id = 0;
 const card = (vendor: number, over: Partial<RoomCard> = {}): RoomCard => ({
@@ -43,4 +44,19 @@ it("hears the card in a sentence", () => {
   expect(askedFor("Do you guys have the Lugia from Neo Genesis?")).toBe("Lugia Neo Genesis");
   expect(askedFor("one piece nami")).toBe("one piece nami");
   expect(askedFor("have you got any")).toBe("have you got any");
+});
+
+describe("the copy on a phone, asked for a whole name", () => {
+  const listed = (vendor: number, name: string, over: Partial<RoomCard> = {}) => ({ ...card(vendor, { name, set_name: "Topps", card_number: "50", year: 1955, ...over }), category: "Baseball", cert_number: "" }) as unknown as PocketCard;
+  const at = (cards: PocketCard[], q = "roberto clemente", skip: number[] = []) => answerFromCopy({ cards, vendors: [], map: null } as unknown as PocketShow, 9, q, skip);
+  it("names who wrote only the surname, when nobody wrote all of it", () => {
+    const got = at([listed(1, "Clemente"), listed(2, "Alex Clemente"), listed(3, "Sandy Koufax")]);
+    expect([got.booths.map((b) => b.vendor), got.meant]).toEqual([["V1"], undefined]);
+    expect(at([listed(1, "Clemente"), listed(2, "Clemente", { year: 1960 })], "roberto clemente 1955").booths.map((b) => b.vendor)).toEqual(["V1"]);
+  });
+  it("and not when somebody has the whole name, or it is sold, their own, or of somebody they do not deal with", () => {
+    expect(at([listed(1, "Clemente"), listed(2, "Roberto Clemente")]).booths.map((b) => b.vendor)).toEqual(["V2"]);
+    expect(at([listed(1, "Clemente"), listed(2, "Roberto Clemente", { status: "sold" })])).toMatchObject({ booths: [{ vendor: "V1" }] });
+    expect(at([listed(1, "Clemente", { status: "sold" }), listed(9, "Clemente"), listed(4, "Clemente")], undefined, [4]).booths).toEqual([]);
+  });
 });
