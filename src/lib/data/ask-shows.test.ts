@@ -3,10 +3,10 @@ import { getDb } from "@/lib/db";
 import type { ImportedCard } from "@/lib/importers/types";
 import { askPocket } from "@/lib/pocket/find";
 import { unpack, type PocketShow, type PocketUpdate } from "@/lib/pocket/format";
-import { boxWords, understand } from "@/lib/search/ask";
+import { boxWords, searchFor, understand } from "@/lib/search/ask";
 import type { Show, User } from "@/lib/types";
 import {
-  addCardsToCase, askEveryShow, askingAt, boxesFor, countShowSearch, createShow, forgetPocket, languageAt, narrowSearch, pocketUpdate, registerForShow, saveDigBox, saveImport, saveShowMap, searchEachShow, searchShow, setKidsLine, surnameOnly,
+  addCardsToCase, askEveryShow, askingAt, boxesFor, countShowSearch, countType, createShow, forgetPocket, languageAt, narrowSearch, pocketUpdate, registerForShow, saveDigBox, saveImport, saveShowMap, searchEachShow, searchShow, setKidsLine, surnameOnly,
   tablesWithBoxes,
 } from "./index";
 import { EMPTY_MAP, addRows } from "@/lib/floormap";
@@ -18,7 +18,7 @@ const put = (who: User, at: Show, ...rows: (Partial<ImportedCard> & { name: stri
   addCardsToCase(who.id, at.id, saveImport(who.id, "collectr", rows.map((r) => imported({ dedupe_key: JSON.stringify([at.id, r]), intent: "for_sale", ...r }))).cardIds);
 /** What the page of a show lists for these words. */
 function here(q: string, at = show) {
-  const u = understand(q, countShowSearch(at.id, { q }) > 0, askingAt(at.id)), words = u.meant?.found ? u.meant.q : u.words;
+  const u = understand(q, countShowSearch(at.id, { q }) > 0, askingAt(at.id)), words = searchFor(u);
   const cards = words || u.wishes ? searchShow(at.id, u.wishes ? narrowSearch(at.id, { q: words }, u.wishes).filters : { q: words }) : [];
   return { ...u, cards: cards.map((c) => c.name) };
 }
@@ -62,6 +62,36 @@ describe("a search at a show", () => {
     expect(here("dollar box").spot).toMatchObject({ boxes: true });
     expect(tablesWithBoxes(show.id)).toMatchObject([{ name: "Hal & Bev", booth: "D09" }]);
   });
+  it("shows both of two names, a card of each in turn, with the wish around them", () => {
+    expect(here("Vulpix or Gyarados").cards).toEqual(["Vulpix", "Gyarados"]);
+    expect(here("Gyarados and Al Kaline").cards).toEqual(["Gyarados", "Al Kaline"]);
+    expect(here("Topps or Blastoise").cards.slice(0, 3)).toEqual(["Al Kaline", "Blastoise", "Bird Magic"]);
+    expect(here("Gyarados, Blastoise or Pikachu under 40 dollars")).toMatchObject({ cards: ["Gyarados", "Pikachu"], wishes: { max: 40, buy: true } });
+    expect(here("gift for my grandson who loves Gyarados")).toMatchObject({ cards: ["Gyarados"], spot: { kids: true } });
+    expect(here("where can I get a card graded")).toMatchObject({ cards: [], spot: { mark: "grading" } });
+  });
+  it("lists what one table has when its name stands beside a card", () => {
+    const table = (q: string) => { const e = every(q); return { names: e.found.map((f) => f.entries.map((c) => `${c.name}/${c.vendor_name}`)), elsewhere: e.elsewhere }; };
+    put(hal, show, { name: "Pikachu", set_name: "Base Set", market_cents: 900 });
+    expect(table("Lucille’s Attic pikachu")).toEqual({ names: [["Pikachu/Lucille’s Attic"]], elsewhere: false });
+    expect(table("hal & bev pikachu under $40")).toEqual({ names: [["Pikachu/Hal & Bev"]], elsewhere: false });
+    // They have none, and somebody else does.
+    expect(table("hal & bev gyarados")).toEqual({ names: [["Gyarados/Lucille’s Attic"]], elsewhere: true });
+    const phone = copy(), asked = (q: string) => { const a = askPocket(phone, { q }); return [a.cards.map((c) => `${c.name}/${c.vendor_name}`), a.elsewhere]; };
+    expect([asked("Lucille’s Attic pikachu"), asked("hal & bev pikachu under $40"), asked("hal & bev gyarados")]).toEqual([[["Pikachu/Lucille’s Attic"], false], [["Pikachu/Hal & Bev"], false], [["Gyarados/Lucille’s Attic"], true]]);
+    expect(countShowSearch(show.id, { q: "pikachu", table: here("Lucille’s Attic pikachu").tables![0].id })).toBe(1);
+  });
+  it("names a table that begins with the word above the cards that have it too", () => {
+    const vixen = makeUser("Vulpix Pulls");
+    registerForShow(vixen.id, show.id, "A03");
+    expect(every("vulpix")).toMatchObject({ asked: { spot: { vendors: [{ name: "Vulpix Pulls", booth: "A03" }], whole: false } }, found: [{ matches: 1 }] });
+    for (const q of ["vulp", "gyarados"]) expect(every(q).asked.spot, q).toBeNull();
+    expect(here("vulpix").spot?.vendors).toMatchObject([{ name: "Vulpix Pulls" }]);
+  });
+  it("counts a type the way the filter for it lists it", () => {
+    expect(countType(show.id, "water")).toBe(countShowSearch(show.id, narrowSearch(show.id, {}, { type: "water" }).filters));
+    expect(countType(show.id, "water")).toBe(2);
+  });
   it("puts a card that says only the surname in a group of its own, and guesses nobody", () => {
     const only = (q: string) => surnameOnly(show.id, q, searchShow(show.id, { q }))?.cards.map((c) => c.name);
     expect(searchShow(show.id, { q: "roberto clemente" }).map((c) => c.name)).toEqual(["Roberto Clemente"]);
@@ -84,7 +114,7 @@ describe("a search at a show", () => {
 
 describe("the search over all shows", () => {
   it("reads the words like the page of a show", () => {
-    for (const q of ["1950s baseball", "vintage baseball", "pokemon under 40 dollars", "water type", "fifties baseball", "japonais", "roberto clemente", "do you have gyarados", "blastiose"]) {
+    for (const q of ["1950s baseball", "vintage baseball", "pokemon under 40 dollars", "water type", "fifties baseball", "japonais", "roberto clemente", "do you have gyarados", "blastiose", "Gyarados or Mew", "Gyarados and Topps under 40 dollars", "my son loves Gyarados and Topps"]) {
       for (const at of [show, later]) expect([...names(q, at)].sort(), q).toEqual([...here(q, at).cards].sort());
       expect(every(q).found.length, q).toBeGreaterThan(0);
     }
@@ -112,9 +142,9 @@ describe("the copy on a phone", () => {
     try {
       const kept = copy();
       for (const q of ["gyarados", "1950s baseball", "vintage baseball", "pokemon under 40 dollars", "Pokemon present for 9 year old, $40", "water", "water type", "fire", "japonais", "where is D09", "where is the bathroom", "B07 back", "not happy", "grandfather",
-        "my son wants to trade", "dollar box", "Pikachu français", "where is the parking", "blastiose", "do you have blastiose", "1958 topps", "lucille"]) {
+        "my son wants to trade", "dollar box", "Lucille’s Attic gyarados", "Slab City Hobby", "Vulpix or Topps", "gyarados and pikachu under $40", "gift for a boy who likes Pikachu, $40", "Where do beginners go?", "where can I get a card graded", "The vendor at B07 is not there, when are they back?", "graded gyarados", "Pikachu français", "where is the parking", "blastiose", "do you have blastiose", "1958 topps", "lucille"]) {
         const a = askPocket(kept, { q }), b = here(q);
-        expect({ ...a.asked, spot: null, cards: a.cards.map((c) => c.name) }, q).toEqual({ ...b, spot: null });
+        expect({ ...a.asked, spot: null, tables: a.asked.tables?.map((v) => v.id), cards: a.cards.map((c) => c.name) }, q).toEqual({ ...b, spot: null, tables: b.tables?.map((v) => v.id) });
         expect(a.asked.spot && { ...a.asked.spot, vendors: a.asked.spot.vendors.map((v) => v.id) }, q).toEqual(b.spot && { ...b.spot, vendors: b.spot.vendors.map((v) => v.id) });
       }
       expect(kept.vendors.find((v) => v.booth === "D09")?.boxes).toEqual([{ kind: "box", says: ["Loose cards", "about 4000: 1950s Topps", "1960s Topps", "Mars Attacks"] }]);

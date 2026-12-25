@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { NO_BUYING, buyingWords, cleanBuying, isNamed, kindsOf, saysMoney, thingOfCard, thingOfLine, type Buying, type Thing } from "./kinds";
 import { MAX_STOPS, asksFor, chooseTables, dealsLine, fitOf, type Dealer } from "./match";
-import { addOp, applyOps, cleanOps, stopSays, type SellPlan } from "./plan";
+import { addOp, applyOps, cleanOps, pilesOf, stopSays, wantedFirst, type SellPlan } from "./plan";
 
 let id = 0;
 const card = (name: string, category: string, set_name: string, year: number | null, over: { grader?: string; variant?: string; cents?: number | null; quantity?: number } = {}) =>
@@ -127,6 +127,21 @@ describe("the round on a phone without signal", () => {
     expect(addOp([sold], { op: "undo", at: 5 })).toEqual([]);
     expect(addOp([{ op: "been", table: 1 }], { op: "back", table: 1 })).toEqual([{ op: "back", table: 1 }]);
     expect(cleanOps([{ op: "sold", at: "x" }, { op: "sold", at: 5, things: [{ key: "x1", n: 1 }, { key: "c1", n: -1 }] }, null, { op: "been", table: 2 }])).toEqual([{ op: "been", table: 2 }]);
+  });
+});
+
+describe("which cards a vendor asked for", () => {
+  const t = (cards: string[], also: string[], named?: string[], why: "says" | "deals" = "says") => ({ why, cards, also, named });
+  it("keeps them apart from what they will only look at", () => {
+    expect(pilesOf(t(["c1", "c2", "c3"], ["c4", "c5"], ["c2", "c5"]))).toEqual({ wanted: ["c2"], look: ["c1", "c3"], wantedToo: ["c5"], rest: ["c4"] });
+    // Everything goes to another table first: a card they name is still one they asked for.
+    expect(pilesOf(t([], ["c1", "c2"], ["c2"]))).toEqual({ wanted: ["c2"], look: ["c1"], wantedToo: [], rest: [] });
+    expect(wantedFirst(t(["c1", "c2"], ["c3", "c4"], ["c2", "c4"]))).toEqual(["c2", "c4", "c1", "c3"]);
+  });
+  it("promises nothing where nothing was said", () => {
+    expect(pilesOf(t(["c1"], [], [], "deals"))).toBeNull();
+    expect(pilesOf(t(["c1"], ["c2"]))).toBeNull();
+    expect(wantedFirst(t(["c1"], ["c2"]))).toEqual(["c1", "c2"]);
   });
 });
 

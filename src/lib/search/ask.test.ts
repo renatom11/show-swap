@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { EMPTY_MAP, addRows, parseFloorMap } from "@/lib/floormap";
 import "./all";
-import { askedIn, isQuestion, languageIn, understand, type Asking } from "./ask";
+import { askedIn, isQuestion, languageIn, searchFor, understand, type Asking } from "./ask";
 import { cardSearchText } from "@/lib/db/text";
 import { meantAmong } from "./correct";
 import { EN } from "./data/species";
 import { TYPES, typesOf } from "./data/pokemon-types";
-import { matchesNeedles, searchNeedles } from "./match";
+import { EITHER, matchesNeedles, searchNeedles } from "./match";
 import { isOfType } from "./names";
 import { readPlace } from "./place";
 import { letterOf, typeIn, type PokemonType } from "./types";
@@ -20,7 +20,7 @@ const vendors = [["The Ortegas", "D09"], ["Old Rod Vintage", "B07"], ["Vintage V
 const card = (name: string, category = "Pokemon", set_name = "Base Set", variant = "") => ({ name, category, set_name, variant, card_number: "", year: 1999, grader: "", grade: "", condition: "", cert_number: "" });
 const cards = [card("Charizard"), card("Gyarados"), card("Pikachu", "Pokemon", "Jungle", "Japanese"), card("Pikachu", "Pokemon", "Jungle", "1st Edition"), card("Son Goku", "Dragon Ball"), card("Connor Bedard", "Hockey"), card("Fire Energy")];
 const texts = cards.map(cardSearchText), finds = (q: string) => { const n = searchNeedles(q); return Boolean(n?.length) && texts.some((t) => matchesNeedles(t, n)); };
-const at: Asking = { place: (q) => readPlace(q, map, vendors), finds, meant: (q) => meantAmong(q, cards, texts), has: (t) => cards.some((c) => isOfType(c.name, letterOf(t))), kinds: ["Pokemon", "Hockey"] };
+const at: Asking = { place: (q) => readPlace(q, map, vendors), finds, meant: (q) => meantAmong(q, cards, texts), has: (t) => cards.some((c) => isOfType(c.name, letterOf(t))), kinds: ["Pokemon", "Hockey"], vendors };
 const ask = (q: string) => understand(q, finds(q), at);
 /** What a person gets, without the words it came from. */
 const shown = (q: string) => { const u = ask(q); return { spot: u.spot, words: u.spot ? "" : u.meant?.found ? u.meant.q.toLowerCase() : u.words.toLowerCase(), wishes: u.wishes, lost: u.lost }; };
@@ -45,6 +45,73 @@ describe("what people ask", () => {
     expect(ask("Charizard for a child under 40 dollars")).toMatchObject({ words: "Charizard", wishes: { max: 40, buy: true }, spot: { kids: true } });
     expect(ask("present for a 9 year old").spot).toMatchObject({ kids: true, gift: true, whole: true });
     expect(ask("pikachu for my grandson")).toMatchObject({ meant: { q: "pikachu", found: true }, spot: { kids: true } });
+  });
+  it("hears what a child loves, however it is said", () => {
+    for (const q of ["birthday gift for my grandson who loves Charizard", "my grandson loves Charizard", "for a girl who is really into Charizard", "he is crazy about Charizard", "my son's favorite is Charizard", "my grandson is 9 and loves Charizard", "I love charizard", "present for my niece, she collects Charizard"])
+      expect(ask(q), q).toMatchObject({ meant: { q: expect.stringMatching(/^charizard$/i), found: true }, lost: false });
+    expect(ask("birthday gift for my grandson who loves Charizard").spot).toMatchObject({ kids: true });
+    expect(ask("gift for a boy who likes Pikachu, $40")).toMatchObject({ words: "Pikachu", wishes: { max: 40, buy: true }, spot: { kids: true } });
+  });
+  it("looks for a name before anything is read out of it", () => {
+    const loves = [...vendors, { id: 7, name: "Rosa Loves", booth: "A01" }, { id: 8, name: "Loves Baseball", booth: "A02" }, { id: 9, name: "Charizard and Pikachu", booth: "A03" }], both = card("Charizard and Pikachu");
+    const there = (q: string, more: typeof cards = []) => {
+      const all = [...cards, ...more], text = all.map(cardSearchText), finds = (s: string) => { const n = searchNeedles(s); return Boolean(n?.length) && text.some((t) => matchesNeedles(t, n)); };
+      return understand(q, finds(q), { ...at, vendors: more.length ? vendors : loves, place: (s) => readPlace(s, map, more.length ? vendors : loves), finds, meant: (s) => meantAmong(s, all, text) });
+    };
+    expect(there("Rosa Loves").spot).toMatchObject({ vendors: [{ name: "Rosa Loves" }], whole: true });
+    expect(there("where is Rosa Loves").spot).toMatchObject({ vendors: [{ name: "Rosa Loves" }] });
+    expect(there("who is Loves Baseball").spot).toMatchObject({ vendors: [{ name: "Loves Baseball" }] });
+    expect(there("Charizard and Pikachu")).toMatchObject({ spot: { vendors: [{ name: "Charizard and Pikachu" }] }, words: "Charizard and Pikachu" });
+    expect(there("Charizard and Pikachu", [both])).toEqual({ spot: null, wishes: null, words: "Charizard and Pikachu", meant: null, lost: false });
+    expect(there("Charizard and Pikachu under $40", [both])).toMatchObject({ wishes: { max: 40 }, words: "Charizard Pikachu" });
+    expect(there("Charizard and Pikachu under $40", [both]).any).toBeUndefined();
+    // The one card with both names is there, and "or" asks for either.
+    expect(there("Charizard or Pikachu", [both]).any).toEqual(["Charizard", "Pikachu"]);
+  });
+  it("shows both when each of two things is here", () => {
+    const any = (q: string) => ask(q).any;
+    for (const q of ["Pikachu or Charizard", "pikachu and charizard", "Pikachu & Charizard", "a Pikachu or a Charizard", "where are Pikachu and Charizard", "my son loves Pikachu and Charizard", "do you have pikachu or charizard cards"]) expect(any(q)?.map((x) => x.toLowerCase()), q).toEqual(["pikachu", "charizard"]);
+    expect(ask("Pikachu or Charizard under 40 dollars")).toMatchObject({ any: ["Pikachu", "Charizard"], words: "Pikachu or Charizard", wishes: { max: 40, buy: true } });
+    expect(any("Pikachu, Gyarados or Charizard")).toHaveLength(3);
+    expect(any("pikachu or charzard")).toEqual(["pikachu", "charizard"]);
+    expect(searchFor(ask("Pikachu or Charizard"))).toBe(`Pikachu${EITHER}Charizard`);
+    expect(cards.filter((_, i) => matchesNeedles(texts[i], searchNeedles(searchFor(ask("Pikachu or Charizard"))))).map((c) => c.name)).toEqual(["Charizard", "Pikachu", "Pikachu"]);
+    expect(ask("The Ortegas and Vintage Vault").spot?.vendors.map((v) => v.name)).toEqual(["The Ortegas", "Vintage Vault"]);
+    expect(ask("Charizard and the Ortegas")).toMatchObject({ meant: null, words: "Charizard", spot: { vendors: [{ name: "The Ortegas" }] } });
+    // Of two only one is here.
+    expect(ask("Pikachu or Blastoise")).toMatchObject({ meant: { q: "Pikachu", found: true } });
+    expect(ask("Pikachu and Blastoise")).toMatchObject({ meant: { q: "Pikachu", found: true } });
+    for (const q of ["Bonnie and Pikachu", "Sword and Shield", "psa 9 or 10", "charizard or holo", "Pikachu and", "or", "and or and"]) expect(any(q), q).toBeUndefined();
+  });
+  it("takes a comma, or nothing at all between two Pokemon, for two things", () => {
+    for (const q of ["Pikachu, Charizard", "Pikachu Charizard", "pikachu charizard cards", "Pikachu Charizard under $40"]) expect(ask(q).any?.map((x) => x.toLowerCase()), q).toEqual(["pikachu", "charizard"]);
+    expect(ask("Pikachu Charizard under $40").wishes).toMatchObject({ max: 40 });
+    for (const q of ["Charizard holo", "charizard base set", "Charizard, holo", "Pikachu something"]) expect(ask(q).any, q).toBeUndefined();
+  });
+  it("shows what a table has when its name stands beside a card", () => {
+    for (const q of ["vintage vault charizard", "Charizard at Vintage Vault", "does Vintage Vault have a Charizard?", "Vintage Vault’s charizard", "Charizard and the Vintage Vault"]) {
+      const u = ask(q);
+      expect(u.tables?.map((v) => v.name), q).toEqual(["Vintage Vault"]);
+      expect(u.wishes, q).toBeNull();
+      expect(searchFor(u).toLowerCase(), q).toBe("charizard");
+      expect(u.spot, q).toMatchObject({ vendors: [{ name: "Vintage Vault" }], whole: false });
+    }
+    expect(ask("ortegas pikachu or charizard under $40")).toMatchObject({ tables: [{ name: "The Ortegas" }], any: ["pikachu", "charizard"], wishes: { max: 40 } });
+    expect(ask("graded charizard vintage vault")).toMatchObject({ tables: [{ name: "Vintage Vault" }], wishes: { graded: true } });
+    for (const q of ["Vintage Vault", "where is Vintage Vault", "vintage charizard", "vault charizard", "Vintage Vault nonsense"]) expect(ask(q).tables, q).toBeUndefined();
+  });
+  it("takes graded and vintage for part of a name when nothing is called the rest", () => {
+    expect(ask("Slab City Hobby")).toMatchObject({ words: "Slab City Hobby", wishes: null, spot: null });
+    expect(ask("Vintage Corner")).toMatchObject({ words: "Vintage Corner", wishes: null });
+    for (const q of ["slab", "graded charizard", "graded charzard", "graded Raichu"]) expect(ask(q).wishes, q).toEqual({ graded: true });
+    expect(ask("City Hobby under $40").wishes).toMatchObject({ max: 40 });
+  });
+  it("answers whole sentences like the one word they mean", () => {
+    for (const [long, short] of [
+      ["The vendor at B07 is not there, when are they back?", "B07"], ["nobody is at booth D09", "D09"], ["Where do beginners go?", "beginners"], ["where do beginners go to trade", "beginners"], ["That vendor sold me something and I am not happy", "not happy"], ["the card I bought here is fake", "not happy"],
+      ["where can I get a card graded", "grading"], ["who grades cards here", "grading"], ["can somebody grade my card", "grading"], ["where can I send a card to PSA", "grading"], ["I have a box from my grandfather, who buys that?", "grandfather box"],
+    ]) expect({ ...ask(long), words: "" }, long).toEqual({ ...ask(short), words: "" });
+    for (const q of ["graded Charizard", "where can I get a graded Charizard", "do you have Charizard graded", "who has charizard graded", "graded cards"]) expect(ask(q), q).toMatchObject({ spot: null, wishes: { graded: true } });
   });
   it("changes nothing where the words as typed find a card or name a place", () => {
     for (const q of ["charizard", "Son Goku", "fire", "base set", "gyarados jungle".split(" ")[0]]) expect(ask(q), q).toEqual({ spot: null, wishes: null, words: q, meant: null, lost: false });
@@ -111,9 +178,11 @@ describe("a question comes to an end", () => {
     return n;
   };
   it("whatever is said around it, and in whatever order", () => {
-    const front = ["", "when are ", "where is ", "hi, ", "do you have ", "is ", "The vendor at B07 is not there, when are "], middle = ["", "they", "it", "he", "B07", "the vendor", "Charizard", "my son", "a gift", "carte", "water type"];
+    const front = ["", "when are ", "where is ", "hi, ", "do you have ", "is ", "The vendor at B07 is not there, when are ", "who loves ", "Pikachu or "], middle = ["", "they", "it", "he", "B07", "the vendor", "Charizard", "my son", "a gift", "carte", "water type", "Charizard and Pikachu", "is 9 and loves", "Vintage Vault"];
     const end = ["", " back", " coming back", " back yet", " here", " please", " back please back", " for my son", ", $40", " back $40"], last = ["", "?", " ?!", ","];
     for (const a of front) for (const b of middle) for (const c of end) for (const d of last) asked(a + b + c + d);
     for (const q of ["The vendor at B07 is not there, when are they back?", "The man at booth B07 is not there, when is he coming back?", "when are they back?", "back", "back back back"]) expect(asked(q), q).toBeLessThan(25);
+    // Two things are each looked up. The hall is in memory: this is no read of the database.
+    for (const q of ["birthday gift for my grandson who loves Charizard and Pikachu", "or or or or", "a or b or c or d or e or f and g"]) expect(asked(q), q).toBeLessThan(45);
   });
 });

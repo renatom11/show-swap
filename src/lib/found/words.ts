@@ -5,7 +5,7 @@
 // README has the list of these facts, so that somebody can check them.
 import { LEAVE } from "@/lib/say/common";
 import { cardinal } from "@/lib/what-now/numbers";
-import { isGameYear, isGuess, type Answers, type FoundHall, type FoundStop, type Step } from "./box";
+import { isGameYear, isGuess, isJapanese, type Answers, type FoundHall, type FoundStop, type Step } from "./box";
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const and = (l: readonly string[]) => (l.length < 2 ? l.join("") : `${l.slice(0, -1).join(", ")} and ${l[l.length - 1]}`);
@@ -15,7 +15,7 @@ const and = (l: readonly string[]) => (l.length < 2 ? l.join("") : `${l.slice(0,
 const UNSURE = "I’m not sure";
 const LABEL: Record<Exclude<Step, "year">, Record<string, [label: string, note?: string]>> = {
   what: {
-    sports: ["Sports players"], pokemon: ["Pokémon", "The word Pokémon is on the back"], magic: ["Magic", "Wizards, monsters and lands. The word Magic is on the back"],
+    sports: ["Sports players"], pokemon: ["Pokémon", "The word Pokémon is on the back. On old Japanese ones it is Pocket Monsters"], magic: ["Magic", "Wizards, monsters and lands. The word Magic is on the back"],
     other: ["Something else", "Another game, or film and TV stars"], mix: ["Several of these"], unsure: [UNSURE],
   },
   which: {
@@ -29,6 +29,7 @@ const LABEL: Record<Exclude<Step, "year">, Record<string, [label: string, note?:
 const YEARS = { game: { old: "2003 or earlier", mid: "2004 to 2016", new: "2017 or later" }, sport: { old: "Before 1980", mid: "1980 to 1999", new: "2000 or later" } };
 
 export function choiceWords(step: Step, key: string, a: Answers): { label: string; note: string } {
+  if (step === "year" && key === "jp") return { label: "Japanese writing", note: "Then the year does not matter here" };
   if (step === "year") return { label: key === "mixed" ? "All sorts of years" : key === "unsure" ? "I can’t find one, or I’m not sure" : YEARS[isGameYear(a) ? "game" : "sport"][key as "old"], note: "" };
   const [label, note = ""] = LABEL[step][key];
   return { label, note };
@@ -67,7 +68,7 @@ export function kindsWord(kinds: readonly string[]): string {
 const NAME: Record<string, string> = { baseball: "baseball cards", football: "football cards", basketball: "basketball cards", hockey: "hockey cards", yugioh: "Yu-Gi-Oh! cards", onepiece: "One Piece cards", lorcana: "Lorcana cards", screen: "film, TV and comic cards" };
 /** "old baseball cards", as somebody would say it at a table. */
 export function boxWord(a: Answers): string {
-  const name = a.what === "pokemon" ? "Pokémon cards" : a.what === "magic" ? "Magic cards" : NAME[a.which ?? ""] ?? (a.what === "sports" ? "sports cards" : a.what === "mix" ? "cards of different kinds" : "cards");
+  const name = a.what === "pokemon" ? `${isJapanese(a) ? "Japanese " : ""}Pokémon cards` : a.what === "magic" ? "Magic cards" : NAME[a.which ?? ""] ?? (a.what === "sports" ? "sports cards" : a.what === "mix" ? "cards of different kinds" : "cards");
   return a.year === "old" ? `old ${name}` : name;
 }
 
@@ -83,7 +84,7 @@ export function sayAt(stop: FoundStop, a: Answers): string {
 export function whyAt({ table, says, kinds, has }: FoundStop, a: Answers): string {
   if (says) {
     const big = (a.many === "box" || a.many === "lots") && table.says!.bulk;
-    return `They say that they buy ${kinds.length ? kindsWord(kinds.slice(0, 3)) : "cards by the box"}.${table.says!.form === "slab" ? " Only the ones in a hard case with a label, so show those." : ""}${big && kinds.length ? " They take whole boxes too." : ""}`;
+    return `They say that they buy ${kinds.length ? kindsWord(kinds.slice(0, 3)) : "cards by the box"}.${table.says!.form === "slab" ? " Only the ones in a hard case with a label, so show those." : ""}${big && kinds.length ? " They take whole boxes too." : ""}${isJapanese(a) ? `${table.line ? ` In their words: “${table.line}”` : ""} Ask if they take old ones.` : ""}`;
   }
   const top = has.slice(0, 2), all = `${table.total.toLocaleString("en-US")} cards they have listed here`;
   return `${top[0][1] === table.total ? `All ${all} are ${kindWord(top[0][0])}` : `Of the ${all}, ${and(top.map(([k, n]) => `${n.toLocaleString("en-US")} are ${kindWord(k)}`))}`}. They have not said if they buy, so ask that first.`;
@@ -143,7 +144,7 @@ export function slip(a: Answers): { title: string; rows: [string, string][]; wis
     title: cap(boxWord(a)),
     rows: [
       ...(isGuess(a) ? [["What they are", "Not known yet"] as [string, string]] : a.which === "several" || (a.what === "sports" && open("which")) ? [["Sport", a.which === "several" ? "Several, or another one" : "Not known yet"] as [string, string]] : []),
-      ...(a.year ? [["Year in the small print", open("year") ? "None found" : said("year")] as [string, string]] : []),
+      ...(isJapanese(a) ? [["Writing", "Japanese"] as [string, string]] : a.year ? [["Year in the small print", open("year") ? "None found" : said("year")] as [string, string]] : []),
       ["In a hard case with a label", a.cases === "yes" ? "At least one" : open("cases") ? "Not sure" : "None"],
       ["How many", open("many") ? "Not counted" : said("many")],
     ],

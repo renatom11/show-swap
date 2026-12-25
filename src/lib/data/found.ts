@@ -27,7 +27,7 @@ export function foundHall(userId: number, show: Show, at: Clock = new Date()): F
     if (!d.says && !d.total) return [];
     const when = timing(d), gone = away?.get(d.id);
     return [{
-      id: d.id, name: d.name, booth: d.booth, says: d.says && { ...d.says, line: "" }, full: d.full, total: d.total, slabs: d.slabs, kinds: [...d.kinds], eras: [...d.eras].filter(([k]) => /\/(old|80s)$/.test(k)),
+      id: d.id, name: d.name, booth: d.booth, says: d.says && { ...d.says, line: "" }, ...(d.says?.line && d.says.kinds.includes("pokemon:jp") && { line: d.says.line }), full: d.full, total: d.total, slabs: d.slabs, kinds: [...d.kinds], eras: [...d.eras].filter(([k]) => /\/(old|80s)$/.test(k)),
       timing: when.text, late: when.late, away: gone ? { about: gone.about, until: gone.until, minute: gone.minute } : null,
     }];
   });

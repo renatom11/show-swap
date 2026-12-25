@@ -30,10 +30,10 @@ import { getDb, kept, keptWork } from "@/lib/db";
 import { showPhase, showToday, type Clock } from "@/lib/format";
 import { clockText, planRoute } from "@/lib/route";
 import { KINDS, WHEN_WORDS, buyingWords, kindFits, kindLabel, kindsOf, saysMoney, thingOfCard, thingOfLine, type KindOf, type Thing } from "@/lib/sell/kinds";
-import { leavesOut, limitsOf } from "@/lib/sell/limits";
+import { leavesOut, limitsOf, whichSport } from "@/lib/sell/limits";
 import { MAX_STOPS, asksFor, chooseTables, dealsLine, fitOf, type Dealer } from "@/lib/sell/match";
 import { cleanOps, type AskState, type SellCard, type SellPlan, type SellTable, type Sold } from "@/lib/sell/plan";
-import { isUnclear, readTyped } from "@/lib/sell/typed";
+import { isUnclear, readTyped, withSport } from "@/lib/sell/typed";
 import { openCases } from "./sheets";
 import { shownWith } from "./shown";
 import { getShow } from "./shows";
@@ -75,7 +75,7 @@ function thingsOn(l: SellList, showId: number, cards: readonly Card[], cents: (i
   return [
     ...cards.map((c) => readTyped(thingOfCard({ ...c, year: c.year ?? (Number(YEAR.exec(`${c.set_name} ${c.name}`)?.[0] ?? 0) || null) }, cents(c.id)), `${c.name} ${c.set_name} ${c.variant} ${c.card_number}`, hall)),
     ...l.lines.map((x) => readTyped(thingOfLine(`l${x.k}`, x.text, x.kind), x.text, hall)),
-  ].map((t) => (l.said?.[t.key] && isUnclear(t) ? { ...t, kinds: [l.said[t.key]] } : t));
+  ].map((t) => (l.said?.[t.key] && isUnclear(t) ? { ...t, kinds: [l.said[t.key]] } : t)).map((t) => withSport(t, t.name, hall));
 }
 function save(userId: number, show: Show, l: SellList): void {
   const db = getDb();
@@ -323,7 +323,7 @@ export function sellPlan(userId: number, showId: number, at: Clock = new Date())
   });
   const kinds = (t: Thing) => t.kinds.map(kindLabel)[0], asked = new Set(unsure.map((a) => a.key));
   /** Somebody buys the kind, and their own words leave this one out. */
-  const notThis = (t: Thing) => dealers.some((d) => d.says && kindFits(d.says.kinds, t) && leavesOut(limitsOf(d.says.line), t));
+  const notThis = (t: Thing) => dealers.some((d) => d.says && kindFits(d.says.kinds, t) && leavesOut(limitsOf(d.says.line), t, false, d.says.kinds.includes("sport:old")));
   return {
     ...base, map, start: route?.start ?? null, crowd,
     cards: Object.fromEntries([
@@ -335,7 +335,7 @@ export function sellPlan(userId: number, showId: number, at: Clock = new Date())
     asks: unsure,
     bag: choice.none.filter((x) => !asked.has(x.key)).map(({ key, full }) => {
       const t = by.get(key)!, shut = full === null ? null : dealer.get(full)!, seen = [...been].map((id) => dealer.get(id)).find((d) => d && fitOf(d, t));
-      return { key, why: seen ? `You have shown it to everybody here who might want it` : shut ? `${shut.name} would, but is not buying today` : t.sealed ? `Nobody here says they buy sealed ${kinds(t)}` : t.bulk ? `Nobody here buys bulk ${kinds(t)}` : notThis(t) ? `No table here asks for this. The ones that buy ${kinds(t)} say they want other cards` : `Nobody here seems to buy ${kinds(t)}` };
+      return { key, why: seen ? `You have shown it to everybody here who might want it` : shut ? `${shut.name} would, but is not buying today` : t.sealed ? `Nobody here says they buy sealed ${kinds(t)}` : t.bulk ? `Nobody here buys bulk ${kinds(t)}` : whichSport(t) && notThis(t) ? "Write the sport with it. The tables that buy old cards here want only one sport" : notThis(t) ? `No table here asks for this. The ones that buy ${kinds(t)} say they want other cards` : `Nobody here seems to buy ${kinds(t)}` };
     }),
   };
 }

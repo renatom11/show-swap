@@ -111,7 +111,18 @@ describe("which tables", () => {
     // Their tables are full of it, and they say that they buy football.
     expect(ids(hallOf([table(1, { baseball: 200 }, { says: { kinds: ["football"] } })]), old)).toEqual([]);
     // Japanese cards only.
-    for (const a of every.filter((x) => x.what === "pokemon" || x.what === "mix" || x.what === "unsure")) expect(ids(busy, a)).not.toContain(10);
+    for (const a of every.filter((x) => (x.what === "pokemon" && x.year !== "jp") || x.what === "mix" || x.what === "unsure")) expect(ids(busy, a)).not.toContain(10);
+  });
+  it("are the ones for Japanese cards when that is what is written on them, with their own words", () => {
+    const linh: Answers = { what: "pokemon", year: "jp", cases: "no", many: "few", plan: "sell" }, line = "Japanese Pokemon only: art rares, shinies.";
+    const hall = hallOf(busy.tables.map((t) => (t.id === 10 ? { ...t, line } : t))), stops = routeFor(hall, linh, 5).stops;
+    expect(stops.map((s) => s.table.id)).toEqual([10]);
+    expect(whyAt(stops[0], linh)).toBe(`They say that they buy Japanese Pokémon cards. In their words: “${line}” Ask if they take old ones.`);
+    expect(page(hall, linh)).toMatch(/I found a few Japanese Pokémon cards\. .*Do you buy cards like these\?/);
+    expect(shown(linh)).toMatch(/Japanese Pokémon cards .*Writing Japanese/);
+    // Nobody else is asked anything more, and only Pokemon has the answer.
+    for (const a of every) expect(stepsFor(a).length).toBe(stepsFor({ ...a, year: a.year && "old" }).length);
+    for (const what of ["sports", "magic", "other", "mix", "unsure"]) expect(choices("year", { what }), what).not.toContain("jp");
   });
   it("send cards in hard cases, and nothing else, to a table that takes only those", () => {
     const ball: Answers = { ...old, which: "basketball", year: "new" };

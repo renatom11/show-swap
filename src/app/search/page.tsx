@@ -6,14 +6,14 @@ import { TellMe } from "@/components/asks/TellMe";
 import { CardTile } from "@/components/CardTile";
 import { plural } from "@/components/format";
 import { ROUTES } from "@/components/routes";
-import { BoxLines, TypeLine } from "@/components/search/Beside";
+import { AtTable, BoxLines, EachAlone, FEW_OF_WORD, TypeFirst, TypeLine } from "@/components/search/Beside";
 import { Instead } from "@/components/search/Instead";
 import { SearchForm } from "@/components/SearchForm";
 import { SightingNote } from "@/components/sightings/SightingNote";
 import { PhasePill, ShowCard } from "@/components/ShowCard";
 import { Button, EmptyState, PageHeader } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
-import { askEveryShow, breaksFor, listShows, lotTags, marketValues, sightingsOf, watchedAsk } from "@/lib/data";
+import { askEveryShow, breaksFor, countType, listShows, listShowsOnly, lotTags, marketValues, sightingsOf, watchedAsk } from "@/lib/data";
 import { formatDateRange, showPhase, nowIso } from "@/lib/format";
 import { isQuestion, languageIn } from "@/lib/search/ask";
 import { properLabel } from "@/lib/search/label";
@@ -47,7 +47,7 @@ export default async function SearchPage({ searchParams }: Props) {
   const literal = one(sp.exact) === "1";
   const today = nowIso();
   // The words are read as the page of a show reads them (src/lib/search/ask.ts).
-  const { found, boxes, only, asked } = askEveryShow(typed, EACH, today, literal), { spot, meant, wishes } = asked;
+  const { found, boxes, only, asked, elsewhere } = askEveryShow(typed, EACH, today, literal), { spot, meant, wishes } = asked, table = asked.tables?.[0].name;
   const q = meant?.q ?? (asked.words || typed);
   const wished = wishes ? [asked.words && properLabel(q), ...wishWords(wishes)].filter(Boolean).join(", ") : "";
   /** For reading. */
@@ -58,6 +58,7 @@ export default async function SearchPage({ searchParams }: Props) {
   const language = found.length || noCard ? null : languageIn(asked.words);
   const noLanguage = language && (language.rest ? `No “${language.rest}” at an upcoming show is marked as ${language.name}` : `No vendor at an upcoming show has marked a card as ${language.name}`);
   const type = found.length && !wishes && typed ? typeIn(typed) : null;
+  const typeCount = type && !type.q && found.reduce((n, f) => n + f.matches, 0) <= FEW_OF_WORD ? listShowsOnly({ upcoming: true, today }).reduce((n, s) => n + countType(s.id, type.type, true), 0) : 0;
   const boxesAt = new Map(boxes.map((b) => [b.show.id, b])), onlyAt = new Map(only.map((o) => [o.show.id, o]));
   const beside = (show: { id: number; slug: string }) => {
     const b = boxesAt.get(show.id), o = onlyAt.get(show.id), base = `/shows/${show.slug}`;
@@ -78,11 +79,11 @@ export default async function SearchPage({ searchParams }: Props) {
   const user = q && !results.length && !noCard ? await getCurrentUser() : null;
   const want = q && !results.length && !noCard ? { user_id: user?.id ?? 0, query: q, form: "any" as const, min_grade: null, id: user ? watchedAsk(user.id, q, null)?.id : undefined } : null;
   const seen = want && sightingsOf(user?.id ?? null, [want], today).get(want);
-  const shows = q && results.length && !spot ? [] : listShows({ upcoming: true, today });
+  const shows = q && results.length && !(spot && (spot.booth || !spot.vendors.length)) ? [] : listShows({ upcoming: true, today });
 
   return (
     <div className="page">
-      <AskBeacon q={lost || spot?.whole || (spot && !found.length) ? "" : asked.words} literal={literal} />
+      <AskBeacon q={asked.any || lost || spot?.whole || (spot && !found.length) ? "" : asked.words} literal={literal} />
       <PageHeader title="Is this card at a show?" subtitle="Search every case at every show that’s open now or coming up." />
       <SearchForm
         key={typed}
@@ -114,7 +115,10 @@ export default async function SearchPage({ searchParams }: Props) {
             {plural(total, "card")} for {wishes ? about : <>“{about}”</>} at {plural(found.length, "show")}
           </p>
           {wishes ? <p className="leading-snug" data-wish>Showing <b>{wished}</b>.{moneyWish(wishes) && " The figure comes from a price site or the vendor’s own file. The vendor names the price."}{wishes.type && " By the types in the games. A card can show another one."} <Link href={`${ROUTES.search}?q=${encodeURIComponent(typed)}&exact=1`} className={LINK}>Only “{typed}”</Link></p>
-            : meant && <Instead q={typed} meant={meant.q} back={`${ROUTES.search}?q=${encodeURIComponent(typed)}&exact=1`} />}
+            : meant && !table && <Instead q={typed} meant={meant.q} back={`${ROUTES.search}?q=${encodeURIComponent(typed)}&exact=1`} />}
+          {table && <AtTable vendor={table} what={asked.words && properLabel(q)} elsewhere={elsewhere} href={`${ROUTES.search}?q=${encodeURIComponent(asked.words ? q : about)}`} />}
+          {asked.any && <EachAlone parts={asked.any} href={(one) => `${ROUTES.search}?q=${encodeURIComponent(one)}`} />}
+          {typeCount > 0 && <TypeFirst type={type!.type} count={typeCount} href={`${ROUTES.search}?q=${type!.type}+type`} />}
           <div className="mt-4 space-y-10">
             {found.map(({ entries, matches }) => {
               const s = entries[0];
@@ -153,13 +157,13 @@ export default async function SearchPage({ searchParams }: Props) {
                       </li>
                     ))}
                   </ul>
-                  {matches > entries.length && <Button href={`${showHref}?q=${encodeURIComponent(wishes ? typed : q)}`} variant="secondary" size="lg" block className="mt-4">See all {matches.toLocaleString("en-US")} at this show</Button>}
+                  {matches > entries.length && <Button href={`${showHref}?q=${encodeURIComponent(wishes || (table && !elsewhere) ? typed : q)}`} variant="secondary" size="lg" block className="mt-4">See all {matches.toLocaleString("en-US")} at this show</Button>}
                   {beside({ id: s.show_id, slug: s.show_slug })}
                 </section>
               );
             })}
           </div>
-          {type && !type.q && <TypeLine type={type.type} href={`${ROUTES.search}?q=${type.type}+type`} />}
+          {type && !type.q && !typeCount && <TypeLine type={type.type} href={`${ROUTES.search}?q=${type.type}+type`} />}
         </>
       )}
       {others.length > 0 && (

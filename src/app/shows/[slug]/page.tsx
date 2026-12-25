@@ -14,8 +14,8 @@ import { plural } from "@/components/format";
 import { Report } from "@/components/Report";
 import { Instead } from "@/components/search/Instead";
 import { PlaceAnswer, placeSays } from "@/components/search/PlaceAnswer";
-import { BoxLines, OnlySurname, TypeLine } from "@/components/search/Beside";
-import { boxWords, isQuestion, languageIn, understand } from "@/lib/search/ask";
+import { AtTable, BoxLines, EachAlone, FEW_OF_WORD, OnlySurname, TypeFirst, TypeLine } from "@/components/search/Beside";
+import { boxWords, isQuestion, languageIn, searchFor, understand } from "@/lib/search/ask";
 import { typeIn } from "@/lib/search/types";
 import { SearchForm } from "@/components/SearchForm";
 import { PhasePill } from "@/components/ShowCard";
@@ -31,7 +31,7 @@ import {
   INTENTS, LOCATIONS, VALUE_SORTS, boothsLiked, breaksAt, calledCards, copiesFound, countAway, countShowSearch, doorsNow, getRegistration, getShowBySlug, getShowHours, lastLook, myOpenReports, nightLine, listShowCategories, listVendors, narrowSearch, countLots, lotTags, searchShowByTaste, searchShowPage, huntNote, sellNote, shopWindow, walkOverview, whatNow, type ShowSearch, type ValueSort,
 } from "@/lib/data";
 import { linkPreview } from "@/app/_lib/preview";
-import { askingAt, boxesFor, hallOf, languageAt, pictureAlt, lentHere, surnameOnly, tablesWithBoxes, typeAtShow } from "@/lib/data";
+import { askingAt, boxesFor, countType, hallOf, languageAt, pictureAlt, lentHere, surnameOnly, tablesWithBoxes, typeAtShow } from "@/lib/data";
 import { formatDateRange, showPhase, showToday } from "@/lib/format";
 import { properLabel } from "@/lib/search/label";
 import { standingLine, hallLine, isFull } from "@/lib/tables/hall";
@@ -146,8 +146,13 @@ export default async function ShowPage({ params, searchParams }: Props) {
   const at = askingAt(show.id);
   const u = literal ? { spot: at.place(q), wishes: null, words: q, meant: null, lost: false } : understand(q, found.total > 0 || (filtered && at.finds(q)), at), { spot, meant, wishes: wish, words } = u;
   const wishes: Wishes = wish ? { ...chosen, ...wish, kinds: wish.kinds ?? chosen.kinds, type: wish.type ?? chosen.type } : chosen;
-  if (meant?.found || wish || (words && words !== q)) {
-    narrow = narrowSearch(show.id, { ...typed, q: meant?.found ? meant.q : words }, wishes);
+  // "Vintage Vault gengar": that table's, or everybody's when it has none.
+  const table = u.tables?.[0], what = u.any ? words : meant ? properLabel(meant.q) : words;
+  let elsewhere = false;
+  if (meant?.found || wish || u.any || table || (words && words !== q)) {
+    const read = (of?: number) => narrowSearch(show.id, { ...typed, q: searchFor(u), table: of }, wishes);
+    narrow = read(table?.id);
+    if (table && !countShowSearch(show.id, narrow.filters)) { elsewhere = true; narrow = read(); }
     filters = narrow.filters;
     filtered ||= wish !== null;
     found = load((wanted - 1) * PAGE_SIZE);
@@ -158,8 +163,8 @@ export default async function ShowPage({ params, searchParams }: Props) {
   const lost = !found.total && !spot && (u.lost || (literal && isQuestion(q)));
   const language = q && !spot && !found.total && phase !== "past" ? languageIn(words) : null;
   // "Water" can be a word on a card, and is a kind of Pokemon.
-  const kindOf = q && found.total > 0 && !wish && !filtered ? typeIn(q) : null, type = kindOf && !kindOf.q && typeAtShow(show.id, kindOf.type) ? kindOf.type : null;
-  const only = q && !spot && !wish && !filtered && !lost && wanted === 1 && phase !== "past" ? surnameOnly(show.id, meant?.found ? meant.q : words, found.entries, absent) : null;
+  const kindOf = q && found.total > 0 && !wish && !filtered ? typeIn(q) : null, type = kindOf && !kindOf.q && typeAtShow(show.id, kindOf.type) ? kindOf.type : null, typeCount = type && found.total <= FEW_OF_WORD ? countType(show.id, type) : 0;
+  const only = q && !spot && !wish && !u.any && !table && !filtered && !lost && wanted === 1 && phase !== "past" ? surnameOnly(show.id, meant?.found ? meant.q : words, found.entries, absent) : null;
   /** What the page is about: as typed, or what is shown instead. */
   const about = meant ? properLabel(meant.q) : words;
   const total = found.total;
@@ -207,7 +212,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
   const href = (patch: Partial<Record<"q" | "category" | "intent" | "location" | "sort" | "page" | "exact" | "type" | (typeof WISH_PARAMS)[number], string>>) => {
     // Read out of the words once, a wish is a filter like the others, which can be changed and taken off.
     const literally = patch.exact !== undefined, w = literally ? chosen : wishes;
-    const next = { q: literally ? q : words, category: (w.kinds ?? kinds).join(","), intent: intent ?? "", location: location ?? "", type: w.type ?? "", ...wishParams(w), sort: byTaste ? "taste" : sort ?? "", page: "", exact: literal ? "1" : "", ...patch };
+    const next = { q: literally ? q : table ? `${table.name} ${what}`.trim() : words, category: (w.kinds ?? kinds).join(","), intent: intent ?? "", location: location ?? "", type: w.type ?? "", ...wishParams(w), sort: byTaste ? "taste" : sort ?? "", page: "", exact: literal ? "1" : "", ...patch };
     const qs = new URLSearchParams(Object.entries(next).filter(([, v]) => v));
     // The first page of everything, in the ordinary order, is still the list.
     return qs.size ? `${base}?${qs}` : `${base}?all=1`;
@@ -333,7 +338,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
   return (
     <>
       {/* Opened from a vendor's phone, the question was counted there. */}
-      {phase !== "past" && <AskBeacon showId={show.id} q={one(sp.asked) || (spot && (spot.whole || !total)) || lost ? "" : words} literal={literal} />}
+      {phase !== "past" && <AskBeacon showId={show.id} q={one(sp.asked) || u.any || (spot && (spot.whole || !total)) || lost ? "" : words} literal={literal} />}
       <section className="felt">
         <div className="page-x py-6 md:py-10">
           {stands && <div className="-mt-6 mb-6">{whatNext}</div>}
@@ -418,7 +423,10 @@ export default async function ShowPage({ params, searchParams }: Props) {
                 <span className="min-w-0 wrap-anywhere">Showing <b>{[about, ...wishWords(wishes)].filter(Boolean).join(", ")}</b>.</span>
                 <Link href={href({ exact: "1" })} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">Only “{q}”</Link>
               </p>
-            ) : meant?.found && <Instead q={q} meant={meant.q} back={href({ exact: "1" })} className="-mt-2 mb-3" />}
+            ) : meant?.found && !table && <Instead q={q} meant={meant.q} back={href({ exact: "1" })} className="-mt-2 mb-3" />}
+            {table && total > 0 && <AtTable vendor={table.name} what={what} elsewhere={elsewhere} href={href({ q: what })} />}
+            {u.any && total > 0 && <EachAlone parts={u.any} href={(one) => href({ q: table && !elsewhere ? `${table.name} ${one}` : one })} />}
+            {type && typeCount > 0 && <TypeFirst type={type} count={typeCount} href={`${base}?type=${type}`} />}
             {total === 0 && <DigFound found={digs} base={base} none={about} live={phase === "live"} className="mb-4 max-w-2xl" />}
             {(total > FEW_CARDS || filtered || sort || byTaste) && filterBar}
             {(moneyWish(wishes) || wishes.type || narrow.noYear > 0) && (
@@ -457,7 +465,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
                   {q && !spot && !filtered && !sort && !byTaste && phase !== "past" && page === 1 && (entries[0].status === "sold" || entries[0].status === "traded") && (
                     <Panel className="mb-5 flex flex-wrap items-center justify-between gap-3">
                       <p className="font-bold">{total === 1 ? "This one is gone." : "These are all gone."}</p>
-                      <TellMe q={filters.q ?? ""} user={user} showId={show.id} here={here} />
+                      {!u.any && <TellMe q={filters.q ?? ""} user={user} showId={show.id} here={here} />}
                     </Panel>
                   )}
                   {q && phase === "live" && page === 1 && <CopiesLine count={copiesFound(entries, user?.id ?? null)} slug={show.slug} className="mb-4 max-w-xl" />}
@@ -466,7 +474,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
                   {grid}
                   {pager}
                   {page === 1 && <BoxLines found={digs} base={base} className="mt-6" />}
-                  {type && <TypeLine type={type} href={`${base}?type=${type}`} />}
+                  {type && !typeCount && <TypeLine type={type} href={`${base}?type=${type}`} />}
                 </>
               )}
               {total > 0 && surnames}

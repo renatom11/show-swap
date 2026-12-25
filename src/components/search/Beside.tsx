@@ -4,6 +4,7 @@ import { cx } from "@/components/cx";
 import { cardSetLine } from "@/components/format";
 import Link from "@/components/Link";
 import { bareSay } from "@/lib/dig/boxes";
+import { properLabel } from "@/lib/search/label";
 import type { SurnameCard } from "@/lib/search/surname";
 import { typeWords, type PokemonType } from "@/lib/search/types";
 import type { Card } from "@/lib/types";
@@ -12,6 +13,21 @@ const LINK = "inline-flex min-h-11 items-center font-bold underline decoration-2
 
 /** "Fire" is a word on a card, and a kind of Pokemon. */
 export const TypeLine = ({ type, href }: { type: PokemonType; href: string }) => <p className="mt-6" data-type-line><Link href={href} className={LINK}>Show {typeWords(type)}</Link></p>;
+
+/** "Water" found three cards that say so, and 256 Pokemon are what most people mean: above the first card. */
+export const TypeFirst = ({ type, count, href }: { type: PokemonType; count: number; href: string }) => <p className="mb-3" data-type-first><Link href={href} className={LINK}>{count.toLocaleString("en-US")} {typeWords(type)} here</Link></p>;
+/** So few cards found that a kind of Pokemon goes above them. */
+export const FEW_OF_WORD = 6;
+
+/** "Vintage Vault gengar" shows that table's cards, or says that it has none and others do. */
+export const AtTable = ({ vendor, what, elsewhere, href }: { vendor: string; what: string; elsewhere: boolean; href: string }) => (
+  <p className="mb-3 leading-snug wrap-anywhere" data-at-table>{elsewhere ? <><b>{vendor}</b> has not listed {what ? <>“{what}”</> : "that"}. These are at other tables.</> : <>Only what <b>{vendor}</b> has listed. <Link href={href} className={LINK}>{what ? `“${what}”` : "The same"} at every table</Link></>}</p>
+);
+
+/** "Pikachu or Charizard" shows the cards of both. */
+export const EachAlone = ({ parts, href }: { parts: readonly string[]; href: (one: string) => string }) => (
+  <p className="mb-3 flex flex-wrap items-center gap-x-4 leading-snug" data-each-alone>Only one of them:{parts.map((p) => <Link key={p} href={href(p)} className={LINK}><span className="min-w-0 wrap-anywhere">{properLabel(p)}</span></Link>)}</p>
+);
 
 const MOST = 4;
 /** "Roberto Clemente" was looked for, and these cards say "Clemente". */

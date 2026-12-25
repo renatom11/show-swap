@@ -16,7 +16,7 @@ import { assertLoose } from "./lot-guard";
 import { alertNewLoops } from "./loops";
 import { cardsIn, inOrder, isAtTable, listedAt, listedIn, openCases, sameNocase, type Listed } from "./sheets";
 import { shownWith, touchShown } from "./shown";
-import { searchNeedles } from "@/lib/search/match";
+import { inTurn, partsOf, searchNeedles } from "@/lib/search/match";
 import type { Clock } from "@/lib/format";
 import {
   INTENTS, LOCATIONS, SHOW_CARD_STATUSES, applyShowCardStatus, assertOneOf, chunks, clampLimit, clampOffset, cleanIds,
@@ -292,6 +292,8 @@ export interface ShowSearch {
   status?: ShowCardStatus;
   /** The vendor's user id. */
   vendorId?: number;
+  /** One case, by its registration. */
+  table?: number;
   /** Only these show cards (./narrow.ts). */
   among?: ReadonlySet<number>;
   /** Tables nobody is at today, by registration (absentAt in ./away). Nothing is left out: their cards come last, and are none to walk to. */
@@ -311,6 +313,7 @@ export function listedFor(showId: number, f: ShowSearch): readonly Listed[] {
   if (f.status) { const as = assertOneOf(f.status, SHOW_CARD_STATUSES, "status"); tests.push((l) => l.status === as); }
   if (f.among) { const these = f.among; tests.push((l) => these.has(l.id)); }
   if (f.vendorId !== undefined) tests.push((l) => l.owner_id === f.vendorId);
+  if (f.table !== undefined) tests.push((l) => l.show_vendor_id === f.table);
   const needles = searchNeedles(f.q);
   if (needles) {
     if (!needles.length) return [];
@@ -319,7 +322,9 @@ export function listedFor(showId: number, f: ShowSearch): readonly Listed[] {
     tests.push((l) => found.has(l.card_id));
   }
   const all = listedAt(showId);
-  const fit = tests.length ? all.filter((l) => tests.every((t) => t(l))) : all, { absent } = f;
+  let fit = tests.length ? all.filter((l) => tests.every((t) => t(l))) : all;
+  const { absent } = f, parts = partsOf(f.q).map((p) => new Set(shownWith([p])));
+  if (parts.length) fit = inTurn(fit, parts.map((ids) => (l) => ids.has(l.card_id)));
   return absent?.size ? [...fit.filter((l) => !absent.has(l.show_vendor_id)), ...fit.filter((l) => absent.has(l.show_vendor_id))] : fit;
 }
 /** How many of the matches lie at a table nobody is at today. They are the last ones of the list. */
@@ -436,13 +441,14 @@ export function searchEachShow(q: string, each: number, today?: Clock): { matche
   const on = showTodaySql(today), db = getDb();
   const found = db
     .prepare(
-      `SELECT sc.id AS id, sv.show_id AS show_id FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id JOIN shows s ON s.id = sv.show_id JOIN cards c ON c.id = sc.card_id
+      `SELECT sc.id AS id, sv.show_id AS show_id, sc.card_id AS card_id, sc.status AS status, sc.location AS location FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id JOIN shows s ON s.id = sv.show_id JOIN cards c ON c.id = sc.card_id
        WHERE sv.removed_at = '' AND s.called_off = '' AND s.ends_on >= ${on.sql} AND sc.status IN ('available', 'reserved') AND ${t.sql.join(" AND ")}
        ORDER BY s.starts_on, s.id, sc.status = 'reserved', c.name COLLATE NOCASE, sc.id`,
     )
-    .all(...on.params, ...t.params) as { id: number; show_id: number }[];
-  const by = new Map<number, number[]>();
-  for (const f of found) { const g = by.get(f.show_id); if (g) g.push(f.id); else by.set(f.show_id, [f.id]); }
+    .all(...on.params, ...t.params) as (Pick<Listed, "id" | "card_id" | "status" | "location"> & { show_id: number })[];
+  const at = new Map<number, typeof found>(), parts = partsOf(q).map((p) => new Set(shownWith([p])));
+  for (const f of found) { const g = at.get(f.show_id); if (g) g.push(f); else at.set(f.show_id, [f]); }
+  const by = new Map([...at].map(([id, all]) => [id, (parts.length ? inTurn(all, parts.map((ids) => (l) => ids.has(l.card_id))) : all).map((f) => f.id)]));
   const first = JSON.stringify([...by.values()].flatMap((ids) => ids.slice(0, each)));
   const entries = new Map((db.prepare(`${EVERY_SHOW} WHERE sc.id IN (SELECT value FROM json_each(?))`).all(first) as GlobalCaseEntry[]).map((e) => [e.show_card_id, asShown(e)]));
   return [...by.values()].map((ids) => ({ matches: ids.length, entries: ids.slice(0, each).flatMap((id) => entries.get(id) ?? []) }));

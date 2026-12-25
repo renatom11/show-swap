@@ -74,6 +74,32 @@ export function readPlace<V extends PlaceVendor>(q: string, map: FloorMap | null
   return whole || found.length ? { booth, mark, exit: said === "exit", kids, help, ...(sell && { sell }), ...(gift && { gift }), ...(boxes && { boxes }), vendors: found, whole } : null;
 }
 
+/** Said between a table's name and a card: "what does Vintage Vault have by way of Gengar", "Gengar at Vintage Vault". */
+const GLUE = new Set("the at from by of in for any does do did is are what has have had got sell sells selling and or with s table booth".split(" "));
+/** "Vintage Vault gengar": a whole name of a vendor, and what is left. The longest name counts. Null: there is none, or nothing is left. */
+export function tableIn<V extends PlaceVendor>(q: string, vendors: readonly V[]): { vendors: V[]; rest: string } | null {
+  const typed = [...q.matchAll(/[\p{L}\p{N}\p{M}'’]+/gu)].map((m) => ({ w: words(m[0]).join(""), /** "Vintage Vault’s". */ bare: words(m[0].replace(/['’]s$/i, "")).join(""), from: m.index, to: m.index + m[0].length })).filter((t) => t.w);
+  const sayable = (all: string[]) => all.length < typed.length && (all.length > 1 || all[0]?.length > 3) && !all.every((w) => COMMON.has(w));
+  let best: { at: number; n: number; vendors: V[] } | null = null;
+  for (const v of vendors) {
+    const full = words(v.name), all = full[0] === "the" && full.length > 1 ? full.slice(1) : full;
+    if (!sayable(all) || (best && all.length < best.n)) continue;
+    const at = typed.findIndex((_, i) => all.every((w, k) => typed[i + k]?.w === w || (k === all.length - 1 && typed[i + k]?.bare === w)));
+    if (at < 0) continue;
+    if (best && best.n === all.length && best.at === at) best.vendors.push(v);
+    else if (!best || all.length > best.n) best = { at, n: all.length, vendors: [v] };
+  }
+  if (!best) return null;
+  const trim = (some: typeof typed) => {
+    while (some.length && GLUE.has(some[0].w)) some = some.slice(1);
+    while (some.length && GLUE.has(some[some.length - 1].w)) some = some.slice(0, -1);
+    // "$40" keeps its sign.
+    return some.length ? q.slice(some[0].from - Number(q[some[0].from - 1] === "$"), some[some.length - 1].to) : "";
+  };
+  const rest = [trim(typed.slice(0, best.at)), trim(typed.slice(best.at + best.n))].filter(Boolean).join(" ");
+  return rest ? { vendors: best.vendors, rest } : null;
+}
+
 /** One line for somebody who is still typing. `about`: what to say of a table that is empty right now. */
 export function placeLine<V extends PlaceVendor>(p: Place<V>, map: FloorMap | null, about: (v: V) => string = () => ""): string {
   if (p.mark) return map?.landmarks.some((m) => m.kind === p.mark) ? `${upperFirst(spotName(spotOf(p.mark)))}: on the map` : `This show’s map does not show ${spotName(spotOf(p.mark))}`;

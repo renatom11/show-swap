@@ -26,6 +26,7 @@ const MOST = 48;
  * Null: nothing was asked, everything matches. Empty: only punctuation was typed, nothing matches.
  */
 export function searchNeedles(q: string | null | undefined): Needle[] | null {
+  if (q?.includes(EITHER)) return [eitherOf(partsOf(q))];
   const tokens = tokenize(q);
   if (!tokens.length) return (q ?? "").trim() ? [] : null;
   let room = MOST - tokens.length;
@@ -38,11 +39,34 @@ export function searchNeedles(q: string | null | undefined): Needle[] | null {
   });
 }
 
+/** Between two searches that are one: the cards of any of them. Nobody can type it into a box. Made in ./either.ts. */
+export const EITHER = "\n";
+export const partsOf = (q: string | undefined): string[] => (q?.includes(EITHER) ? q.split(EITHER) : []);
+function eitherOf(parts: readonly string[]): Way[] {
+  return parts.flatMap((part): Way[] => {
+    const all = searchNeedles(part) ?? [], typed = tokenize(part).map(asTyped);
+    if (!all.length) return [];
+    const ways = all.reduce<Way[]>((sofar, n) => (sofar.length > MOST ? sofar : sofar.flatMap((w) => (typeof n === "string" ? [[...w, n]] : n.map((x) => [...w, ...x])))), [[]]);
+    return ways.reduce((n, w) => n + w.length, 0) > MOST / parts.length ? [typed] : ways;
+  });
+}
+
 export function matchesNeedles(text: string, needles: readonly Needle[] | null): boolean {
   return needles === null || (needles.length > 0 && needles.every((n) => (typeof n === "string" ? text.includes(n) : n.some((way) => way.every((w) => text.includes(w))))));
 }
 
 const RANK: Record<ShowCardStatus, number> = { available: 0, reserved: 1, sold: 3, traded: 3 };
+const rankOf = (c: { status: ShowCardStatus; location: CardLocation }) => (c.location === "off_site" ? Math.max(RANK[c.status], 2) : RANK[c.status]);
+/** For somebody who asked for two things: a card of each in turn, so that both are on the first page. A card of both comes first, and what is gone still after what is there. */
+export function inTurn<T extends { status: ShowCardStatus; location: CardLocation }>(cards: readonly T[], parts: readonly ((c: T) => boolean)[]): T[] {
+  const piles = new Map<number, T[][]>();
+  for (const c of cards) {
+    const r = rankOf(c) * 2 + Number(!parts.every((is) => is(c))), at = Math.max(0, parts.findIndex((is) => is(c)));
+    if (!piles.has(r)) piles.set(r, parts.map(() => []));
+    piles.get(r)![at].push(c);
+  }
+  return [...piles.keys()].sort((a, b) => a - b).flatMap((r) => { const p = piles.get(r)!; return Array.from({ length: Math.max(...p.map((x) => x.length)) }, (_, i) => p.flatMap((x) => x.slice(i, i + 1))).flat(); });
+}
 /** SQLite's NOCASE folds A to Z only and compares what is left character by character. */
 const fold = (s: string) => s.replace(/[A-Z]/g, (c) => c.toLowerCase());
 const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
@@ -50,7 +74,7 @@ const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 /** The order of inOrder() in src/lib/data/sheets.ts: available first, then reserved, then not at the show, then gone; by name inside each group. */
 export function sortLikeCase<T extends { show_card_id: number; name: string; set_name: string; status: ShowCardStatus; location: CardLocation }>(cards: readonly T[]): T[] {
   return cards
-    .map((card) => ({ card, rank: card.location === "off_site" ? Math.max(RANK[card.status], 2) : RANK[card.status], name: fold(card.name), set: fold(card.set_name) }))
+    .map((card) => ({ card, rank: rankOf(card), name: fold(card.name), set: fold(card.set_name) }))
     .sort((a, b) => a.rank - b.rank || compare(a.name, b.name) || compare(a.set, b.set) || a.card.show_card_id - b.card.show_card_id)
     .map((x) => x.card);
 }

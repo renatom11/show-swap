@@ -9,7 +9,7 @@ import { AwayTag } from "@/components/away/AwayTag";
 import { BoothTag } from "@/components/BoothTag";
 import { cardGradeLine, cardSetName, plural } from "@/components/format";
 import { Button, Notice, Select, SubmitButton } from "@/components/ui";
-import { ON_TOP, stopSays, wantedAt, type SellCard, type SellPlan, type SellTable } from "@/lib/sell/plan";
+import { ON_TOP, pilesOf, wantedFirst, stopSays, wantedAt, type SellCard, type SellPlan, type SellTable } from "@/lib/sell/plan";
 import { ShowCards } from "./ShowCards";
 import { useSell } from "./useSell";
 
@@ -52,7 +52,7 @@ export function SellRound({ who, slug, plan: server, acts, map, kinds = [], chil
     history.replaceState(history.state, "", location.pathname + location.search);
     window.dispatchEvent(new Event("sell:hash"));
   };
-  const cardsOf = (t: SellTable) => [...t.cards, ...t.also].flatMap((k) => plan.cards[k] ?? []);
+  const cardsOf = (t: SellTable) => wantedFirst(t).flatMap((k) => plan.cards[k] ?? []);
   const finish = (t: SellTable, things: { key: string; n: number }[]) => {
     if (things.length) tap?.({ op: "sold", at: Date.now(), things });
     tap?.({ op: "been", table: t.id });
@@ -154,10 +154,22 @@ function grouped<T>(list: readonly T[], key: (x: T) => string): [string, T[]][] 
 const SOME = 6;
 const some = (cards: (SellCard | undefined)[]) => { const c = cards.filter((x) => x !== undefined); return `${c.slice(0, SOME).map(short).join(", ")}${c.length > SOME ? ` and ${c.length - SOME} more` : ""}`; };
 
+/** Cards for one table, best first. */
+function Pile({ title, cards }: { title: string; cards: readonly SellCard[] }) {
+  const top = cards.slice(0, ON_TOP), rest = cards.slice(ON_TOP);
+  if (!top.length) return null;
+  return (
+    <>
+      <h3 className="mt-3 font-bold">{title}</h3>
+      <ul className="mt-1 leading-snug">{top.map((c) => <li key={c.key} className="py-0.5 wrap-anywhere">{c.count > 1 && `${c.count} × `}<b>{short(c)}</b>{c.face && cardSetName(c.face) && <span className="text-muted"> {cardSetName(c.face)}</span>}</li>)}</ul>
+      {rest.length > 0 && <details><summary className={`flex min-h-11 w-fit items-center ${LINK}`}>And {rest.length} more</summary><ul className="leading-snug">{rest.map((c) => <li key={c.key} className="py-0.5 wrap-anywhere">{c.count > 1 && `${c.count} × `}{short(c)}{c.face && <span className="text-muted"> {cardSetName(c.face)}</span>}</li>)}</ul></details>}
+    </>
+  );
+}
 function Table({ t, number, first, live, plan, acts, onShow, onBeen }: { t: SellTable; number: number; first: boolean; live: boolean; plan: SellPlan; acts: SellActs | null; onShow: () => void; onBeen: () => void }) {
-  const cards = t.cards.flatMap((k) => plan.cards[k] ?? []), also = t.also.flatMap((k) => plan.cards[k] ?? []);
-  const top = (cards.length ? cards : also).slice(0, ON_TOP), rest = (cards.length ? cards : also).slice(ON_TOP), says = stopSays(t, !first);
-  const asked = [...t.cards, ...t.also].slice(0, ON_TOP);
+  const of = (keys: readonly string[]) => keys.flatMap((k) => plan.cards[k] ?? []), cards = of(t.cards), also = of(t.also);
+  const says = stopSays(t, !first), asked = of(wantedFirst(t)).map((c) => c.key).slice(0, ON_TOP), piles = pilesOf(t);
+  const wanted = of(piles?.wanted ?? []), look = of(piles?.look ?? []), wantedToo = of(piles?.wantedToo ?? []), rest = piles ? of(piles.rest) : also;
   return (
     <section aria-label={`${number}: ${t.vendor}`} className={first ? "rounded-xl border-2 border-line-strong bg-surface shadow-case" : "rounded-xl border border-line bg-surface"} data-sell-table={t.id}>
       <div className="p-4 md:p-5">
@@ -176,10 +188,15 @@ function Table({ t, number, first, live, plan, acts, onShow, onBeen }: { t: Sell
           ? <ol className="mt-3 space-y-1 rounded-lg bg-sunken px-3 py-2.5 font-semibold">{t.steps.map((s, i) => <li key={i}>{s}</li>)}</ol>
           : <details className="mt-1"><summary className={`flex min-h-11 w-fit items-center ${LINK}`}>How to get there</summary><ol className="space-y-1">{t.steps.map((s, i) => <li key={i}>{s}</li>)}</ol></details>)}
 
-        <h3 className="mt-3 font-bold">{cards.length === 0 ? "A second opinion on what is left:" : top.length === 1 ? "Have this one on top:" : `Have these ${top.length} on top:`}</h3>
-        <ul className="mt-1 leading-snug">{top.map((c) => <li key={c.key} className="py-0.5 wrap-anywhere">{c.count > 1 && `${c.count} × `}<b>{short(c)}</b>{c.face && cardSetName(c.face) && <span className="text-muted"> {cardSetName(c.face)}</span>}</li>)}</ul>
-        {rest.length > 0 && <details><summary className={`flex min-h-11 w-fit items-center ${LINK}`}>And {rest.length} more</summary><ul className="leading-snug">{rest.map((c) => <li key={c.key} className="py-0.5 wrap-anywhere">{c.count > 1 && `${c.count} × `}{short(c)}{c.face && <span className="text-muted"> {cardSetName(c.face)}</span>}</li>)}</ul></details>}
-        {cards.length > 0 && also.length > 0 && <p className="mt-2 text-sm text-muted wrap-anywhere">If another table did not take {also.length === 1 ? "it" : "them"}, show {also.length === 1 ? short(also[0]) : `${also.length} more`} here too.</p>}
+        {!piles ? <Pile title={cards.length === 0 ? "A second opinion on what is left:" : cards.length === 1 ? "Have this one on top:" : `Have these ${Math.min(cards.length, ON_TOP)} on top:`} cards={cards.length ? cards : also} />
+          : (
+            <>
+              <Pile title={wanted.length === 1 ? "They asked for this one. Have it on top:" : `They asked for these ${wanted.length}. Have them on top:`} cards={wanted} />
+              <Pile title={`${cards.length ? "They will only have a look at" : "For a second opinion, they will only have a look at"} ${look.length === 1 ? "this one" : `these ${look.length}`}:`} cards={look} />
+            </>
+          )}
+        {cards.length > 0 && wantedToo.length > 0 && <p className="mt-2 leading-snug wrap-anywhere">They asked for <b>{some(wantedToo)}</b> too. Show {wantedToo.length === 1 ? "it" : "them"} here if another table did not take {wantedToo.length === 1 ? "it" : "them"}.</p>}
+        {cards.length > 0 && rest.length > 0 && <p className="mt-2 text-sm text-muted wrap-anywhere">{piles ? `They will only have a look at ${rest.length === 1 ? short(rest[0]) : `${rest.length} more`}, if another table did not take ${rest.length === 1 ? "it" : "them"}.` : `If another table did not take ${rest.length === 1 ? "it" : "them"}, show ${rest.length === 1 ? short(rest[0]) : `${rest.length} more`} here too.`}</p>}
 
         <div className="mt-4 flex flex-wrap items-center gap-2">
           <Button onClick={onShow} variant={first ? "primary" : "secondary"} className="min-w-0 flex-1 basis-52" aria-label={`Show the cards to ${t.vendor}`}>Show them the cards</Button>

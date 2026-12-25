@@ -69,6 +69,18 @@ export function wantedAt(t: Pick<SellTable, "why" | "cards" | "also" | "named">)
   const shown = t.cards.length ? t.cards : t.also, n = shown.filter((k) => t.named?.includes(k)).length;
   return t.why === "deals" || !n ? "none" : n === shown.length ? "all" : "some";
 }
+/** The cards of one table by what the vendor said. `wanted`: asked for, and theirs to see first. `look`: the others that go there first.
+ *  `wantedToo` and `rest`: the same two of what goes to another table before. Null: they said nothing, or an old copy does not know. */
+export function pilesOf(t: Pick<SellTable, "why" | "cards" | "also" | "named">): { wanted: string[]; look: string[]; wantedToo: string[]; rest: string[] } | null {
+  if (t.why === "deals" || !t.named) return null;
+  const asked = (k: string) => t.named!.includes(k), not = (k: string) => !asked(k), shown = t.cards.length ? t.cards : t.also, later = t.cards.length ? t.also : [];
+  return { wanted: shown.filter(asked), look: shown.filter(not), wantedToo: later.filter(asked), rest: later.filter(not) };
+}
+/** Every card of a table, what they asked for on top. */
+export function wantedFirst(t: Pick<SellTable, "cards" | "also" | "named">): string[] {
+  const all = [...t.cards, ...t.also], asked = (k: string) => Boolean(t.named?.includes(k));
+  return [...all.filter(asked), ...all.filter((k) => !asked(k))];
+}
 /** What somebody with cards to trade wants to know of a stop before they walk there. `later`: others come before it. */
 export function stopSays(t: Pick<SellTable, "why" | "trades" | "away" | "cards" | "also" | "named">, later: boolean): { want: string; trade: string; back: string } {
   const wanted = wantedAt(t), many = (t.cards.length ? t.cards : t.also).length > 1, back = t.away && t.away.about !== NOT_TODAY ? backWords(t.away.about) : "";

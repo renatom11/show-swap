@@ -65,8 +65,9 @@ function said(b: Buying, t: Thing, share: number): Fit | null {
   const anything = !b.kinds.length && !b.names.length && (t.bulk || t.sealed);
   if (!(kind || named || anything)) return null;
   const words = limitsOf(b.line), last = words.pile && b.bulk && !t.bulk && !t.sealed;
-  if (leavesOut(words, t)) return null;
-  return { f: (named ? 1.15 : 0.95) + 0.2 * Math.min(1, share), why: "says", ...(last && { last }) };
+  if (leavesOut(words, t, named, b.kinds.includes("sport:old"))) return null;
+  const near = !named && leavesOut(words, t);
+  return { f: (named ? 1.15 : near ? 0.5 : 0.95) + 0.2 * Math.min(1, share), why: "says", ...(last && { last }) };
 }
 
 /** "WOTC holos", "Evolving Skies": the years or the set they name. "e-Reader" and "Neo" are part of an era, and not the whole of it. */
@@ -85,6 +86,10 @@ export function asksFor(d: Pick<Dealer, "says" | "wants">, t: Thing): boolean {
   const b = d.says;
   if (!b) return false;
   if (b.names.some((n) => isNamed(t, n))) return true;
+  // Another ten years than the ones they wrote: they will have a look.
+  const words = limitsOf(b.line);
+  // "Detroit baseball", and nobody knows where this one played.
+  if (leavesOut(words, t) || (words.town && !t.towns.length)) return false;
   if (!norm(b.line)) return kindFits(b.kinds, t) || (!b.kinds.length && !b.names.length);
   const who = t.key.startsWith("c") ? (whoOf(t.name, isSport(t.kinds[0] ?? ""))?.key ?? "").split(" ").filter((w) => w.length > 3) : [];
   return clausesOf(b.line).wants.some((part) => {
