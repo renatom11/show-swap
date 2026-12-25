@@ -8,6 +8,7 @@ import Link from "@/components/Link";
 import { Button, Input, Notice, Radio } from "@/components/ui";
 import type { Hunt, HuntStop, HuntTask, KindTable } from "@/lib/kids/types";
 import { Certificate } from "./Certificate";
+import { KindList } from "./KindList";
 import { begin, find, keepHunt, next, useHunt, type KeptHunt } from "./kept";
 
 /** `saved`: opened without signal on a phone that has no copy of the show. */
@@ -93,9 +94,7 @@ function Setup({ slug, not, welcome, onHunt }: { slug: string; not: string; welc
       {welcome.length > 0 && (
         <details className="mt-6">
           <summary className="min-h-11 py-2 font-bold">Tables that are glad to see kids</summary>
-          <ul className="mt-1 divide-y divide-line">
-            {welcome.map((t) => <li key={t.id} className="py-3"><Link href={`/shows/${slug}/vendors/${t.id}`} className="font-bold underline underline-offset-4">{t.name}</Link>{t.booth && <span className="type-number"> · {t.booth}</span>}<br />{t.line}</li>)}
-          </ul>
+          <KindList slug={slug} tables={welcome} />
         </details>
       )}
     </>

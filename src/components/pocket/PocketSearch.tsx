@@ -2,10 +2,12 @@
 
 import Link from "@/components/Link";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { agoText, askPocket, quickAnswer } from "@/lib/pocket/find";
+import { agoText, askPocket, awayInPocket, quickAnswer, searchPocket } from "@/lib/pocket/find";
 import { SHELL_PATH } from "@/lib/pocket/names";
 import { fetchFor } from "@/lib/search/load";
 import { properLabel } from "@/lib/search/label";
+import { backWords } from "@/lib/away";
+import { placeLine, readPlace } from "@/lib/search/place";
 import { onSaved, readShow, type Copy } from "./store";
 
 /** Two letters match half the hall. */
@@ -45,8 +47,16 @@ export function PocketSearch({ slug, live, room, children }: { slug: string; liv
   const type = (text: string) => {
     clearTimeout(timer.current);
     turn.current++;
-    if (!copy || text.trim().length < MIN_LENGTH) return setAnswer("");
+    // A booth may be two signs long: "D9".
+    const place = copy && text.trim().length > 1 ? readPlace(text, copy.show.map, copy.show.vendors) : null;
+    if (!copy || (text.trim().length < MIN_LENGTH && !place)) return setAnswer("");
     const answerFor = () => {
+      if (place) {
+        const { map } = copy.show, line = placeLine(place, map, (v) => { const a = awayInPocket(copy.show, v.id); return a ? backWords(a.about) : ""; });
+        const cards = text.trim().length < MIN_LENGTH ? [] : searchPocket(copy.show, { q: text });
+        setAnswer(cards.length ? `${line}. ${quickAnswer(cards, live).text}` : line);
+        return false;
+      }
       const { cards, meant } = askPocket(copy.show, { q: text });
       const says = quickAnswer(cards, live).text;
       setAnswer(meant ? `Nothing for “${text.trim()}”. ${properLabel(meant)}? ${says}` : says);

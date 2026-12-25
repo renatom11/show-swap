@@ -70,6 +70,8 @@ export function breaksAt(show: Dated, at: Clock = new Date()): Map<number, Booth
   for (const row of rows.map((r) => real(r, show, now))) if (running(row, now)) out.set(row.show_vendor_id, asBreak(row, show));
   return out;
 }
+/** The tables nobody is at today, for ShowSearch.absent. */
+export const absentAt = (away: ReadonlyMap<number, BoothBreak>): Set<number> => new Set([...away].flatMap(([id, b]) => (b.about === NOT_TODAY ? [id] : [])));
 export function breakAt(show: Dated, showVendorId: number, at: Clock = new Date()): BoothBreak | null {
   return breaksAt(show, at).get(showVendorId) ?? null;
 }

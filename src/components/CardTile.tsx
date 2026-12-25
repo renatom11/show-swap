@@ -1,6 +1,7 @@
 import Link from "@/components/Link";
 import type { ReactNode } from "react";
 import { AwayTag, type Away } from "@/components/away/AwayTag";
+import { isNotToday } from "@/lib/away";
 import { IntentBadge, LocationBadge, StatusBadge } from "@/components/badges";
 import { BoothTag } from "@/components/BoothTag";
 import { CardFace } from "@/components/CardFace";
@@ -72,7 +73,7 @@ export function CardTile({ card, value, location, status = "available", vendor_n
         </div>
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
           {!closed && <IntentBadge intent={card.intent} />}
-          {!closed && location && <LocationBadge location={location} />}
+          {!closed && location && !(isNotToday(away) && location !== "off_site") && <LocationBadge location={location} />}
           {!gone && called && <CallTag />}
           {!closed && lot && <LotTagLine size={lot.size} booth={lot.booth} />}
         </div>

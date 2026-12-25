@@ -1,0 +1,82 @@
+// When the words in a show's search box name a booth, a vendor or a place in the hall. Read once, here, for the box on the show page and for the
+// one in the copy on a phone. Only the whole search counts: "lost origin" and "stage 1" are cards, and cards are searched as ever.
+import { LANDMARKS, boothIndex, boothKey, isNoBooth, matchBooths, type FloorMap, type LandmarkKind } from "@/lib/floormap";
+import { kindOf, spotName, spotOf, upperFirst } from "@/lib/route/spot";
+
+export interface PlaceVendor { id: number; name: string; booth: string }
+export interface Place<V extends PlaceVendor = PlaceVendor> {
+  /** The booth that was typed, as the map or the vendor writes it. "" when it was no booth. */
+  booth: string;
+  mark: LandmarkKind | null;
+  /** They asked for the way out. No map says which door that is. */
+  exit: boolean;
+  /** The tables that are glad to see kids. */
+  kids: boolean;
+  /** Something lost, or trouble with a purchase: the help page. */
+  help: boolean;
+  /** Who is at that booth, or whose name it is. */
+  vendors: V[];
+  /** It is the whole name of what it found, and not the beginning of a word that a card may have too. */
+  whole: boolean;
+}
+
+/** Asked for at the help desk, or on the help page at a show whose map has no such desk. */
+const DESK = /^(?:help(?: desk)?|lost and found)$/;
+const MARK_WORDS: Partial<Record<string, RegExp>> = { help: DESK, restrooms: /^(?:restroom|bathroom|toilet|washroom)s?$/, entrance: /^(?:entrance|exit)$/ };
+const KIDS = /^(?:beginners?|kids?)$/;
+const HELP = /^(?:(?:i )?lost(?:(?: (?:my|a))? (?:slab|card|binder|wallet|phone)s?)?|refunds?|complaints?)$/;
+/** These begin a word in the name of half the vendors. */
+const COMMON = new Set(["the", "and", "for", "card", "cards"]);
+const MAX_VENDORS = 3;
+
+const words = (s: string) => s.normalize("NFKD").replace(/[\p{M}'’]/gu, "").toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+const markOf = (said: string): LandmarkKind | null => LANDMARKS.find((l) => said === l.label.toLowerCase() || MARK_WORDS[l.kind]?.test(said))?.kind ?? null;
+
+/** Where the typed words stand in a name: 0 it is the name, 1 they begin it, 2 they begin a later word of it, 3 nowhere. */
+function rank(typed: readonly string[], name: string): number {
+  const all = words(name);
+  if (typed.join() === all.join()) return 0;
+  if (typed.length === 1 && COMMON.has(typed[0]) || typed.join("").replace(/\P{L}/gu, "").length < 3) return 3;
+  const at = all.findIndex((_, i) => typed.every((w, k) => (k === typed.length - 1 ? all[i + k]?.startsWith(w) : all[i + k] === w)));
+  return at < 0 ? 3 : at ? 2 : 1;
+}
+
+export function readPlace<V extends PlaceVendor>(q: string, map: FloorMap | null, vendors: readonly V[]): Place<V> | null {
+  const typed = words(q), said = typed.join(" ");
+  if (!said) return null;
+  const desk = DESK.test(said), at = markOf(said), mark = desk && !map?.landmarks.some((m) => m.kind === at) ? null : at;
+  const kids = KIDS.test(said), help = HELP.test(said) || (desk && !mark);
+  let booth = "", found: V[] = [];
+  const key = /^[\p{L}\p{N}\s#.-]+$/u.test(q) && !isNoBooth(q) ? boothKey(q) : "";
+  if (key) {
+    const label = map && boothIndex(map.booths.map((b) => b.label)).get(key), own = new Map([[key, label ?? key]]);
+    // "Booth 12 / 13" is at both. Without a number it has to be on the map.
+    if (label || /\d/.test(key)) found = vendors.filter((v) => matchBooths(v.booth, own).length > 0);
+    if (label || found.length) booth = label ?? key;
+  }
+  let whole = Boolean(booth || mark || kids || help);
+  if (!booth) {
+    const fit = vendors.map((v) => ({ v, r: rank(typed, v.name) })).filter((x) => x.r < 3).sort((a, b) => a.r - b.r || a.v.booth.localeCompare(b.v.booth, "en", { numeric: true }));
+    whole ||= fit[0]?.r === 0;
+    found = fit.slice(0, MAX_VENDORS).map((x) => x.v);
+  }
+  return whole || found.length ? { booth, mark, exit: said === "exit", kids, help, vendors: found, whole } : null;
+}
+
+/** One line for somebody who is still typing. `about`: what to say of a table that is empty right now. */
+export function placeLine<V extends PlaceVendor>(p: Place<V>, map: FloorMap | null, about: (v: V) => string = () => ""): string {
+  if (p.mark) return map?.landmarks.some((m) => m.kind === p.mark) ? `${upperFirst(spotName(spotOf(p.mark)))}: on the map` : `This show’s map does not show ${spotName(spotOf(p.mark))}`;
+  if (p.kids) return "The tables that are glad to see kids";
+  if (p.help) return "Lost something, or a problem? Here is what to do";
+  if (!p.vendors.length) return `Booth ${p.booth} is on the map, and not on ShowSwap yet`;
+  return p.vendors.map((v) => `${v.booth ? `Booth ${v.booth}: ` : ""}${v.name}${about(v) && `. ${about(v)}`}`).join(" · ");
+}
+
+/** A booth or a place that somebody typed as where they are or want to go, as routes write it (src/lib/route/spot.ts). "" when the map has no such thing. */
+export function readSpot(text: string, map: FloorMap): string {
+  const [booth] = matchBooths(text, boothIndex(map.booths.map((b) => b.label)));
+  const mark = booth ? null : markOf(words(text).filter((w) => w !== "the").join(" "));
+  return booth ?? (mark && map.landmarks.some((m) => m.kind === mark) ? spotOf(mark) : "");
+}
+/** The way there, for the address of a page. */
+export const spotParam = (spot: string) => kindOf(spot) ?? spot;

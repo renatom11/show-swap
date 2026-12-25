@@ -1,6 +1,7 @@
 // Asking a saved copy of a show the questions the live pages answer. Pure functions.
 import { cardSearchText } from "@/lib/db/text";
 import { boothIndex, isNoBooth, matchBooths, type FloorMap } from "@/lib/floormap";
+import { forTrade, type KindTable } from "@/lib/kids/types";
 import { planRoute } from "@/lib/route";
 import { meantAmong, type Meant } from "@/lib/search/correct";
 import { matchesNeedles, searchNeedles, sortLikeCase } from "@/lib/search/match";
@@ -21,7 +22,7 @@ function searchable(show: PocketShow) {
 export function searchPocket(show: PocketShow, f: PocketFilters = {}): PocketCard[] {
   const needles = searchNeedles(f.q);
   const category = f.category?.trim().toLowerCase();
-  return searchable(show)
+  const found = searchable(show)
     .filter(({ card, text }) =>
       matchesNeedles(text, needles) &&
       (!category || card.category.toLowerCase() === category) &&
@@ -29,7 +30,11 @@ export function searchPocket(show: PocketShow, f: PocketFilters = {}): PocketCar
       (!f.location || card.location === f.location) &&
       (f.vendorId === undefined || card.show_vendor_id === f.vendorId))
     .map((x) => x.card);
+  // The cards of a table nobody is at today come last, as on the live pages.
+  return found.some(isAbsent) ? [...found.filter((c) => !isAbsent(c)), ...found.filter(isAbsent)] : found;
 }
+/** Nobody is at its table today. */
+export const isAbsent = (c: Pick<PocketCard, "absent">) => c.absent !== undefined && c.absent > Date.now();
 
 /** What a search of this copy that found nothing was probably after, as the live pages say it (src/lib/data/meant.ts). */
 export function meantInPocket(show: PocketShow, q: string): Meant | null {
@@ -43,8 +48,8 @@ export function askPocket(show: PocketShow, f: PocketFilters): { cards: PocketCa
 }
 
 export const isGone = (c: Pick<PocketCard, "status">) => c.status === "sold" || c.status === "traded";
-/** Still to be had, and in the building. */
-export const isHere = (c: Pick<PocketCard, "status" | "location">) => !isGone(c) && c.location !== "off_site";
+/** Still to be had, in the building, and with somebody at the table. */
+export const isHere = (c: Pick<PocketCard, "status" | "location" | "absent">) => !isGone(c) && c.location !== "off_site" && !isAbsent(c);
 
 /** Booth on the map -> how many of these cards you can walk up to there. The same rule as searchShowBooths. */
 export function boothCounts(map: FloorMap, cards: readonly PocketCard[]): Record<string, number> {
@@ -72,6 +77,8 @@ export function quickAnswer(found: readonly PocketCard[], live: boolean): Answer
     const all = here.every((c) => c.status === "reserved") ? (here.length === 1 ? ", held for someone" : ", all held for someone") : "";
     return { kind: "yes", text: `${live ? "Yes" : "Coming"}: ${here.length.toLocaleString("en-US")} ${here.length === 1 ? "card" : "cards"}${where}${all}` };
   }
+  const empty = found.filter((c) => !isGone(c) && c.location !== "off_site").length;
+  if (empty) return { kind: "away", text: empty === 1 ? "1 card, but its table is not here today" : `${empty} cards, but their tables are not here today` };
   if (found.some((c) => !isGone(c))) return { kind: "away", text: "Not at the show, but a vendor here has it at home" };
   if (found.length) return { kind: "gone", text: `It was here: ${found.every((c) => c.status === "traded") ? "traded" : "sold"}` };
   return { kind: "no", text: "Nobody has listed that" };
@@ -106,3 +113,13 @@ export function walkOrder(map: FloorMap | null, cards: readonly PocketCard[], fr
 }
 
 export { agoText } from "@/lib/ago";
+
+/** The tables that are glad to see kids, as kindTables() has them (src/lib/data/kids.ts). */
+export function kindInPocket(show: PocketShow): KindTable[] {
+  const now = Date.now();
+  return show.vendors.filter((v) => v.kids && !(v.away && v.away.until > now))
+    .map((v) => ({ id: v.id, name: v.name, booth: v.booth, line: v.kids!, trade: show.cards.filter((c) => c.show_vendor_id === v.id && forTrade(c)).length }))
+    .sort((a, b) => a.booth.localeCompare(b.booth, "en", { numeric: true }));
+}
+/** Why nobody is at a table right now, as the copy knows it. */
+export const awayInPocket = (show: PocketShow, id: number) => { const a = show.vendors.find((v) => v.id === id)?.away; return a && a.until > Date.now() ? a : undefined; };

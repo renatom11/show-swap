@@ -14,6 +14,8 @@ export const MAX_STAND_IN = 30;
 /** What `about` says instead of a time when the organizer has said that nobody is at this table today (src/lib/data/organizer.ts). */
 export const NOT_TODAY = "not today";
 /** The only words there are for an empty table: never who said so, or why. */
+/** Not a break: there is nobody to walk to, all day. */
+export const isNotToday = (away: { about: string } | null | undefined): boolean => away?.about === NOT_TODAY;
 export const backWords = (about: string) => (about === NOT_TODAY ? "Not at the table today" : `Back about ${about}`);
 
 /** One tap on the vendor's phone. `tap` names it, so that sending it twice is the same as once. */

@@ -35,9 +35,9 @@ describe("planRoute", () => {
     expect(plan.start).toMatchObject({ kind: "entrance" });
     expect(plan.legs[0].path[0]).toEqual({ x: 13, y: 14 });
     expect(plan.legs[0].steps).toEqual([
-      "From the entrance, go straight ahead past rows H to C.",
-      "Turn left down the aisle between rows B and C.",
-      "C03 is on your left, between C02 and C04.",
+      "From the entrance, go straight. About 45 steps, past rows H to C.",
+      "Turn left at the third opening. About 40 steps, between rows B and C.",
+      "C03 is the tenth booth on your left. Between C02 and C04.",
     ]);
   });
   it("starts at the booth they are standing at, and faces it", () => {
@@ -47,20 +47,20 @@ describe("planRoute", () => {
     expect(plan.start).toMatchObject({ kind: "booth", label: "C03" });
     expect(plan.legs.map((l) => l.steps)).toEqual([
       ["Turn around: B03 is right across from C03."],
-      ["Facing B03, go right down the aisle between rows B and C.", "B06 is the third booth on your left, between B05 and B07."],
+      ["Facing B03, go right. About 10 steps, between rows B and C.", "B06 is the third booth on your left. Between B05 and B07."],
     ]);
   });
   it("tells a step along a row from a step past it", () => {
     const steps = planRoute({ map: hall(), here: "G14", stops: [stop(1, "H02")] }).legs[0].steps;
     expect(steps).toEqual([
-      "Facing G14, go right down the aisle between rows F and G.",
-      "Turn left past rows G and H.",
-      "Turn right along row H.",
-      "H02 is on your right, between H01 and H03.",
+      "Facing G14, go right. About 10 steps, between rows F and G.",
+      "Turn left at the first opening. About 10 steps, past rows G and H.",
+      "Turn right at the first opening. About 45 steps, along row H.",
+      "H02 is the 11th booth on your right. Between H01 and H03.",
     ]);
   });
   it("does not count row ends as booths", () => {
-    expect(planRoute({ map: hall(), here: "E05", stops: [stop(1, "A12")] }).legs[0].steps.at(-1)).toBe("A12 is on your left, next to A11.");
+    expect(planRoute({ map: hall(), here: "E05", stops: [stop(1, "A12")] }).legs[0].steps.at(-1)).toBe("A12 is on your left. Next to A11.");
   });
   it("handles one stop, no stops and being there already", () => {
     const map = hall();

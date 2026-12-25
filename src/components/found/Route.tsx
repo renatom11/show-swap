@@ -38,7 +38,7 @@ export function Route({ hall, a, draw, heading, onShow }: RouteProps) {
                         <p className="mt-1 flex flex-wrap items-center gap-2">{s.table.booth.trim() ? <BoothTag booth={s.table.booth} /> : <span className="font-semibold">Ask at the entrance where they are</span>}<AwayTag away={s.table.away} /></p>
                       </div>
                     </div>
-                    {s.steps.length > 0 && <ol className="mt-3 space-y-1 rounded-lg bg-sunken px-3 py-2.5 font-semibold">{s.steps.map((x) => <li key={x}>{x}</li>)}</ol>}
+                    {s.steps.length > 0 && <ol className="mt-3 space-y-1 rounded-lg bg-sunken px-3 py-2.5 font-semibold">{s.steps.map((x, i) => <li key={i}>{x}</li>)}</ol>}
                     <p className="mt-3 text-lg leading-snug">{whyAt(s, a)}</p>
                     {s.table.timing && <p className="mt-1.5 text-lg leading-snug font-bold">{s.table.timing}</p>}
                     <p className="mt-4 text-muted">{YOU_COULD_SAY}:</p>

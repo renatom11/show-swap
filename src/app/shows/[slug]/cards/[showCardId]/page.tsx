@@ -71,7 +71,8 @@ function locationText({ location, booth }: CaseEntry, phase: ShowPhase, back?: s
   if (phase === "past") return location === "on_floor" ? `It was on the floor${at}` : location === "behind_case" ? `It was behind the case${at}` : "It was not at the show";
   if (phase === "upcoming" && location === "on_floor") return `Will be on the floor${at}`;
   if (phase === "upcoming" && location === "behind_case") return `Will be behind the case${at}: ask the vendor to see it`;
-  if (back && location !== "off_site") return `${location === "on_floor" ? "On the floor" : "Behind the case"}${at}. ${back === NOT_TODAY ? "Nobody is at the table today" : `The vendor is back about ${back}`}`;
+  if (back === NOT_TODAY && location !== "off_site") return `${booth ? `Booth ${booth}. ` : ""}Nobody is at the table today`;
+  if (back && location !== "off_site") return `${location === "on_floor" ? "On the floor" : "Behind the case"}${at}. The vendor is back about ${back}`;
   if (location === "on_floor") return `On the floor${at}: walk up and take a look`;
   if (location === "behind_case") return `Behind the case${at}: ask the vendor to see it`;
   return "Not at the show: available by arrangement";
@@ -204,7 +205,7 @@ export default async function CardPage({ params, searchParams }: PageProps<"/sho
           {canAct && (
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2" data-act>
               <Button href={todo.href} size="lg" className="flex-1 basis-48 sm:flex-none">{todo.label}</Button>
-              {entry.location !== "off_site" && user?.id !== entry.vendor_id && !yours && <ToWalk entry={entry} slug={show.slug} userId={user?.id} />}
+              {entry.location !== "off_site" && user?.id !== entry.vendor_id && !yours && away?.about !== NOT_TODAY && <ToWalk entry={entry} slug={show.slug} userId={user?.id} />}
               {askedAbove && <p className="w-full text-sm text-muted">{entry.status === "reserved" ? "They are holding it for someone else, who may not show up. " : ""}A hold takes a free account, so the vendor knows who is coming. You don’t have to buy the card.</p>}
             </div>
           )}

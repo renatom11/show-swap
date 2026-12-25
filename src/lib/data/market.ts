@@ -1,6 +1,6 @@
 import { getQuotes, headlineQuote, marketLinks, quoteEnds, type MarketLink, type PriceQuote, type PriceSource, type PriceableCard } from "@/lib/pricing";
 import type { Card, CaseEntry } from "@/lib/types";
-import { countShowSearch, getCaseEntries, searchShow, searchShowIds, type ShowSearch } from "./case";
+import { countAbsent, countShowSearch, getCaseEntries, searchShow, searchShowIds, type ShowSearch } from "./case";
 import { listMyCardIds, type CardFilters } from "./cards";
 import { getDb, keptWork } from "@/lib/db";
 import { cardsIn, openCases, type Listed } from "./sheets";
@@ -123,7 +123,9 @@ export function searchShowPage(
   const all = searchShowIds(showId, filters);
   const values = !loadValues && all.length > MANY ? valuesAt(showId) : (loadValues ?? marketValues)(all.map((r) => r.card_id));
   const offset = clampOffset(filters.offset);
-  const page = sortByValue(all, (r) => r.card_id, values, sort).slice(offset, offset + clampLimit(filters.limit, 60));
+  // An empty table comes last in this order too.
+  const cut = all.length - countAbsent(showId, filters), sorted = (part: typeof all) => sortByValue(part, (r) => r.card_id, values, sort);
+  const page = [...sorted(all.slice(0, cut)), ...sorted(all.slice(cut))].slice(offset, offset + clampLimit(filters.limit, 60));
   const entries = getCaseEntries(page.map((r) => r.show_card_id));
   return { entries, values: Object.fromEntries(entries.map((e) => [e.id, values[e.id] ?? null])), total: all.length };
 }

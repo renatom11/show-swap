@@ -1,12 +1,13 @@
-// The way to one booth in words, for whoever can't read a map that small: from the entrance, or from the booth they stand at. No account.
+// The way to one booth, or to a place like the restrooms, in words, for whoever can't read a map that small: from the entrance, or from the booth they stand at. No account.
 import type { Metadata } from "next";
 import Form from "next/form";
 import { notFound } from "next/navigation";
 import Link from "@/components/Link";
 import { Button, EmptyState, Input } from "@/components/ui";
 import { getShowBySlug, getShowMap, listVendors } from "@/lib/data";
-import { boothIndex, describeBooth, matchBooths } from "@/lib/floormap";
-import { waysFrom } from "@/lib/route/say";
+import { WayTo } from "@/components/floormap/WayTo";
+import { boothIndex, matchBooths } from "@/lib/floormap";
+import { readSpot, spotParam } from "@/lib/search/place";
 import { one } from "../../../_lib/form";
 
 export const metadata: Metadata = { title: "How to walk there", robots: { index: false } };
@@ -16,7 +17,7 @@ export default async function WayPage({ params, searchParams }: PageProps<"/show
   const show = getShowBySlug((await params).slug);
   if (!show) notFound();
   const base = `/shows/${show.slug}`, sp = await searchParams, map = getShowMap(show.id), top = <p className="mb-3"><Link href={base} className={LINK}><span aria-hidden="true" className="mr-1.5">←</span>{show.name}</Link></p>;
-  const index = boothIndex(map?.booths.map((b) => b.label) ?? []), [to] = matchBooths(one(sp.to).slice(0, 40), index);
+  const to = map ? readSpot(one(sp.to).slice(0, 40), map) : "";
   if (!map || !to) {
     return (
       <div className="page-narrow">
@@ -25,30 +26,19 @@ export default async function WayPage({ params, searchParams }: PageProps<"/show
       </div>
     );
   }
-  const asked = one(sp.from).trim().slice(0, 40), [from] = asked ? matchBooths(asked, index) : [], there = from === to;
-  const way = waysFrom(map, from ?? "", [to])[0];
+  const index = boothIndex(map.booths.map((b) => b.label));
   const who = listVendors(show.id).filter((v) => matchBooths(v.booth, index).includes(to)).map((v) => v.name).join(" and ");
   return (
     <div className="page-narrow">
       {top}
-      <h1 className="type-display text-heading wrap-anywhere">To booth {to}</h1>
-      {who && <p className="mt-1 text-lg leading-snug wrap-anywhere">{who}</p>}
-      <div role="status" className="mt-4 text-lg leading-snug" data-way>
-        {from && <p className="font-bold">You are at {from}.</p>}
-        {asked && !from && <p className="font-bold text-danger-text wrap-anywhere">There is no booth “{asked}” on the map. This is the way from the entrance:</p>}
-        {there ? <p>This is the table.</p>
-          : way?.steps.length ? <ol className="mt-2 list-decimal space-y-2 pl-[1.4em]">{way.steps.map((s) => <li key={s} className="wrap-anywhere">{s}</li>)}</ol>
-          : <p>{from ? "The map shows no way to walk there from here." : "The map does not show where people come in. Type a booth you stand at."}</p>}
-        {!there && way?.paces ? <p className="mt-2 text-muted">About {way.paces} steps.</p> : null}
-      </div>
-      {/* A new key empties the field once it has been answered. */}
-      <Form key={from ?? asked} action={`${base}/way`} className="mt-6 flex flex-wrap items-end gap-2 border-t border-line pt-4">
-        <input type="hidden" name="to" value={to} />
-        <Input label={`${from ? "Somewhere else now" : "Already inside"}? Type the number on a table near you`} name="from" defaultValue={from ? "" : asked} placeholder="C12" maxLength={40} autoComplete="off" autoCapitalize="characters" enterKeyHint="go" required className="grow basis-40" />
-        <Button type="submit" className="grow">Start from there</Button>
-      </Form>
-      <p className="mt-4 text-muted">{describeBooth(map, to)}</p>
-      <p><Link href={`${base}/map?booth=${encodeURIComponent(to)}`} className={LINK}>Open the floor map</Link></p>
+      <WayTo map={map} slug={show.slug} to={to} asked={one(sp.from).trim().slice(0, 40)} who={who} form={(label, value) => (
+        // A new key empties the field once it has been answered.
+        <Form key={one(sp.from)} action={`${base}/way`} className="mt-6 flex flex-wrap items-end gap-2 border-t border-line pt-4">
+          <input type="hidden" name="to" value={spotParam(to)} />
+          <Input label={label} name="from" defaultValue={value} placeholder="C12" maxLength={40} autoComplete="off" autoCapitalize="characters" enterKeyHint="go" required className="grow basis-40" />
+          <Button type="submit" className="grow">Start from there</Button>
+        </Form>
+      )} />
     </div>
   );
 }

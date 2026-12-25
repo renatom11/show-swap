@@ -4,7 +4,8 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { Logo } from "@/components/Logo";
 import { Button, EmptyState } from "@/components/ui";
 import { onSaved, readMine, readShow, savedShows, syncShow, type Copy } from "@/components/pocket/store";
-import { agoText } from "@/lib/pocket/find";
+import { agoText, kindInPocket } from "@/lib/pocket/find";
+import { KindPage } from "@/components/kids/KindList";
 import type { PocketMine } from "@/lib/pocket/format";
 import { POCKET_PATH, liveUrl } from "@/lib/pocket/names";
 import { isQuiet } from "@/lib/poll";
@@ -24,7 +25,7 @@ import { NotebookView } from "./ToldView";
 import { CopiesView } from "./CopiesView";
 import { SavedShows } from "./SavedShows";
 import { SellView } from "./SellView";
-import { CardView, DigView, MapView, ScanView, ShowView, VendorView, WalkView, type ViewProps } from "./views";
+import { CardView, DigView, MapView, ScanView, ShowView, VendorView, WalkView, WayView, type ViewProps } from "./views";
 
 const RETRY_MS = 20_000;
 const moved = "pocket:moved";
@@ -174,10 +175,12 @@ export function PocketApp() {
         </div>
       </div>
       {kind === "map" ? <MapView {...props} />
+        : kind === "way" ? <WayView {...props} />
+        : kind === "kids" && props.query.get("tables") ? <div className="page max-w-2xl!"><KindPage slug={path![1]} tables={kindInPocket(copy.show)} /></div>
         : kind === "scan" ? <ScanView {...props} />
         : kind === "walk" || kind === "together" ? <WalkView {...props} />
         : kind === "told" ? <NotebookView {...props} />
-        : kind === "kids" ? <div className="page max-w-2xl!"><KidsHunt slug={path![1]} show={copy.show.show.name} welcome={[]} /></div>
+        : kind === "kids" ? <div className="page max-w-2xl!"><KidsHunt slug={path![1]} show={copy.show.show.name} welcome={kindInPocket(copy.show)} /></div>
         : kind === "sell" ? <SellView {...props} />
         : kind === "dig" ? <DigView {...props} id={Number(id)} />
         : kind === "vendors" ? <VendorView {...props} id={Number(id)} />

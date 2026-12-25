@@ -19,8 +19,8 @@ function chance(text: string): number {
  * Up to `n` cards that are out on a table and for sale, half of them of the kind the show has most of. Names that many tables have
  * and cards worth something come first, each name and each vendor once, and other ones every `day`, so that every table gets a turn.
  */
-export function shopWindow(showId: number, day: string, n: number): { entries: CaseEntry[]; values: MarketValues } {
-  const cards = listedAt(showId).filter((c) => c.status === "available" && c.location === "on_floor" && c.intent !== "pc");
+export function shopWindow(showId: number, day: string, n: number, absent?: ReadonlySet<number>): { entries: CaseEntry[]; values: MarketValues } {
+  const cards = listedAt(showId).filter((c) => c.status === "available" && c.location === "on_floor" && c.intent !== "pc" && !absent?.has(c.show_vendor_id));
   const values = cards.length ? valuesAt(showId) : {};
   const tables = new Map<string, Set<number>>(), kinds = new Map<string, number>();
   for (const c of cards) {

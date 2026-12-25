@@ -51,7 +51,7 @@ export interface Hunt {
   map: FloorMap | null;
   start: { kind: "entrance" | "booth"; label: string; at: Cell } | null;
 }
-export interface KindTable { id: number; name: string; booth: string; line: string }
+export interface KindTable { id: number; name: string; booth: string; line: string; /** Cards there that are open to a trade. Not known in a hunt from before. */ trade?: number }
 
 // ---- What a table can say ----
 
@@ -59,3 +59,7 @@ export const KIDS_LINES = ["A free card for every kid", "Dollar box for kids", "
 export const MAX_KIDS_LINE = 60;
 /** Stored in place of a line: this table wants to be left out. */
 export const NO_KIDS = "-";
+/** What a table says to kids, "" when it says nothing. */
+export const kidsLine = (kids: string | null | undefined): string => (kids && kids !== NO_KIDS ? kids : "");
+/** Open to a trade, and there to be traded. */
+export const forTrade = (c: { status: string; location: string; intent: string }): boolean => c.status === "available" && c.location !== "off_site" && (c.intent === "for_trade" || c.intent === "sale_or_trade");
