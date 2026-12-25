@@ -47,7 +47,7 @@ export function Composer({ me, threadId, otherName, maxLength, start }: Composer
   }
 
   return (
-    <form action={action}>
+    <form data-sends="message" action={action}>
       <input type="hidden" name="threadId" value={threadId} />
       {state.error && <Notice tone="error" className="mb-3">{state.error}</Notice>}
       <p aria-hidden="true" className="mb-1 hidden font-bold wrap-anywhere @max-[17rem]:block">To {otherName}</p>

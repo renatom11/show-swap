@@ -58,7 +58,7 @@ export function TradeBuilder(p: TradeBuilderProps) {
           <Side title="You get" {...sides.get} empty={p.emptyGet} pickLabel={`Pick from ${p.iAmVendor ? "their cards" : "their case"}`} onPick={() => setPicking("get")} />
           <Side title="You give" {...sides.give} empty={p.emptyGive} pickLabel={`Pick from ${p.iAmVendor ? "your case" : "your collection"}`} onPick={() => setPicking("give")} />
         </div>
-        <ReferenceNote />
+        <ReferenceNote values={[...p.get.filter((c) => get.includes(c.id)), ...p.give.filter((c) => give.includes(c.id))].map((c) => c.value)} />
         <Textarea
           label={`Note to ${p.otherName}`}
           name="note"

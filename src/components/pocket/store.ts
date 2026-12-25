@@ -138,6 +138,17 @@ export async function syncMine(slug: string, who: number): Promise<void> {
   }
 }
 
+/** Something of it was seen live. Without a copy of `who` there is nothing to change: the first one comes whole. `change` gives null to leave it. */
+export async function changeMine(slug: string, who: number, change: (mine: PocketMine) => PocketMine | null): Promise<void> {
+  const own = session, mine = await readMine(slug), next = mine?.owner === who ? change(mine) : null;
+  if (!next || session !== own) return;
+  try {
+    await (await caches.open(MINE_CACHE)).put(mineUrl(slug), json(next));
+    if (session !== own) await caches.delete(MINE_CACHE);
+    else news.dispatchEvent(new Event("saved"));
+  } catch {}
+}
+
 /** What this phone keeps of its owner at every show, for the pages that belong to no show. */
 export async function readAllMine(): Promise<{ copy: Copy; mine: PocketMine }[]> {
   const out: { copy: Copy; mine: PocketMine }[] = [];

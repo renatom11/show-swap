@@ -12,6 +12,7 @@ import { cardGradeLine, cardSetLine, plural } from "@/components/format";
 import { CallTag } from "@/components/last-call/CallTag";
 import { MarketValue } from "@/components/MarketValue";
 import { WarmUpInvite } from "@/components/taste/WarmUpInvite";
+import { Steps } from "@/components/route/Steps";
 import { ROUTES } from "@/components/routes";
 import { Button, EmptyState, Panel } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
@@ -139,13 +140,13 @@ function Booth({ level: Heading, booth: b, base, showId, values, signedIn, away 
     <li className={cx("rounded-xl border-2 bg-surface p-4", b.pulls ? "border-line-strong" : "border-line")}>
       <div className="flex items-start gap-3">
         {b.number !== null && <span className="type-number grid size-8 shrink-0 place-items-center rounded-full bg-[#171500] text-lg text-[#ffe23d] ring-1 ring-line-strong"><span className="sr-only">Stop </span>{b.number}</span>}
-        <div className="min-w-0 flex-1">
+        <div className="@container min-w-0 flex-1">
           <Heading className="flex flex-wrap items-center gap-x-2 gap-y-1 text-lg">
             <BoothTag booth={b.booth} />
             <Link href={`${base}/vendors/${b.show_vendor_id}`} className="type-title min-w-0 wrap-anywhere underline-offset-4 hover:underline">{b.vendor_name}</Link>
             <AwayTag away={away} />
           </Heading>
-          {b.directions.length > 0 && <p className="mt-1 text-sm leading-snug text-muted">{b.directions.join(" ")}</p>}
+          <Steps steps={b.directions} className="mt-2" />
         </div>
       </div>
       {b.promises.length > 0 && (

@@ -162,7 +162,7 @@ export function SplitPanel({ page, split: s, values, times }: { page: LotPage; s
           </ul>
         </div>
       )}
-      <p className="mt-5 border-t border-line pt-4 text-sm text-muted">Market values are for reference. What the lot costs is asked at the table, and what each of you pays is settled there.</p>
+      <p className="mt-5 border-t border-line pt-4 text-sm text-muted">These values are for reference. What the lot costs is asked at the table, and what each of you pays is settled there.</p>
 
       {!done && (
         <>

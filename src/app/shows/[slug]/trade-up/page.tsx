@@ -169,7 +169,7 @@ function Plan({ show, view, here }: { show: Show; view: TradeUpView; here: strin
           <ol className="space-y-4 pb-4">
             {steps.slice(1).map((s) => (
               <li key={s.get.show_card_id} className="leading-snug wrap-anywhere">
-                <p><b>{and(s.give.map((g) => g.card.name))}</b> to {s.vendor} <BoothTag booth={s.booth} /> for <b>{s.get.name}</b>{s.value && `, ${s.compare[0].toLowerCase()}${s.compare.slice(1)}`}.</p>
+                <p><b>{and(s.give.map((g) => g.card.name))}</b> to {s.vendor} <BoothTag booth={s.booth} /> for <b>{s.get.name}</b>{s.value && `, ${s.compare[0].toLowerCase()}${s.compare.slice(1)}`}.{s.value && s.own && ` ${s.own}.`}</p>
                 <p className="text-sm text-muted">{reasons(s)}.</p>
               </li>
             ))}
@@ -211,6 +211,7 @@ function Now({ show, step, number, of, open }: { show: Show; step: TradeUpStep; 
       <h3 className="mt-3 font-bold">For their</h3>
       <div className="-mx-3 md:-mx-4"><CardRow card={get} value={step.value} location={get.location} href={`${base}/cards/${get.show_card_id}`} /></div>
       <p className="mt-2 font-bold" data-compare>{step.compare}.</p>
+      {step.own && <p className="text-sm" data-own>{step.own}.</p>}
       <p className="mt-3 rounded-lg bg-sunken px-4 py-3 leading-snug wrap-anywhere"><span className="block text-sm font-bold text-muted">{YOU_COULD_SAY}</span>“{sayThis(step.give.map((g) => g.card.name), get.name)}”</p>
 
       <Notice className="mt-4">Make this trade only if you would be happy to stop here.</Notice>

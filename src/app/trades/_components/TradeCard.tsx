@@ -74,7 +74,7 @@ export function TradeCard({ trade: t, me, values, threadLink, deals = [] }: Trad
           <p className="whitespace-pre-line wrap-anywhere">{t.note}</p>
         </div>
       )}
-      {!threadLink && <ReferenceNote />}
+      {!threadLink && <ReferenceNote values={[...t.give, ...t.get].map((c) => (c.card_id === null ? null : values[c.card_id]))} />}
       {t.blocker && (
         <p className="rounded-lg bg-sold-bg px-3 py-2 text-sm font-semibold text-sold-fg wrap-anywhere">
           {t.blocker}.{" "}

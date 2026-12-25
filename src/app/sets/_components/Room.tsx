@@ -12,6 +12,8 @@ import { PhasePill } from "@/components/ShowCard";
 import { Panel, SubmitButton } from "@/components/ui";
 import type { HoleOffer, Room, RoomBooth, ShowHoles } from "@/lib/data";
 import { showPhase } from "@/lib/format";
+import { sumSays } from "@/app/trades/_components/TradeSide";
+import { addUp } from "@/lib/pricing/types";
 import { slotLabel } from "@/lib/sets/checklist";
 import type { Show } from "@/lib/types";
 import { tickAction, walkHolesAction } from "../actions";
@@ -46,7 +48,7 @@ export function RoomSummary({ room, show, missing, onWalk, className }: RoomSumm
   const live = showPhase(show) === "live";
   const left = room.picks.filter((p) => !onWalk.has(p.entry.show_card_id));
   const known = room.picks.flatMap((p) => p.value ?? []);
-  const none = room.picks.length - known.length;
+  const none = room.picks.length - known.length, sum = addUp(known);
   return (
     <section className={cx("felt rounded-xl p-5 md:p-6", className)}>
       <p className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -60,7 +62,7 @@ export function RoomSummary({ room, show, missing, onWalk, className }: RoomSumm
           </h2>
           <p className="mt-2 text-lg">
             {room.enough === 1 ? `One booth has ${room.holes === 1 ? "it" : "all of them"}.` : `${room.enough} booths have all of them between them.`}
-            {known.length > 0 && <span className="text-on-felt-muted"> Market value for one of each: {formatPrice(known.reduce((n, v) => n + v.cents, 0))}{none > 0 && `, and ${none} without a value yet`}.</span>}
+            {known.length > 0 && <span className="text-on-felt-muted"> {sum.own ? "Value" : "Market value"} for one of each: {formatPrice(sum.cents)}{none > 0 && `, and ${none} without a value yet`}.{sum.own && ` ${sumSays(sum)}`}</span>}
           </p>
           <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2">
             {left.length > 0 && (

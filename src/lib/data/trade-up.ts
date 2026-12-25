@@ -16,7 +16,8 @@ import { stepsFrom } from "@/lib/route/steps";
 import { WHEN_WORDS, buyingWords, isNamed, kindFits, kindLabel, thingOfCard, type Buying, type Thing } from "@/lib/sell/kinds";
 import { dealsLine, fitOf, type Dealer } from "@/lib/sell/match";
 import { MAX_HAVE, findPath, refusalOf, type Grade, type Item, type Offer, type Path } from "@/lib/trade-up/find";
-import { and, gapWords } from "@/lib/trade-up/words";
+import { isOwn } from "@/lib/pricing/types";
+import { and, gapWords, ownWords } from "@/lib/trade-up/words";
 import type { Card, CaseEntry, Show } from "@/lib/types";
 import { breaksAt } from "./away";
 import { buyingAt } from "./buying";
@@ -282,6 +283,8 @@ export interface TradeUpStep {
   give: TradeUpGive[];
   get: CaseEntry; value: MarketValue | null;
   compare: string;
+  /** Which of the numbers only the file of the card's owner has. */
+  own: string;
   /** "Buys when it is quiet" */ when: string;
   away: { about: string; until: number } | null;
 }
@@ -344,9 +347,9 @@ function work(userId: number, show: Show, plan: Plan, at: Clock): Work {
       const tick = by.get(g.k), id = Number(g.k.slice(1)), l = tick ? null : hall.listed(id), card = tick?.card ?? entries.get(id);
       return card ? [{ card, value: tick ? values[tick.card.id] : hall.value(l!.card_id), why: hall.why(s.sv, tick ?? hall.won(l!)).words, won: !tick }] : [];
     });
-    const value = hall.value(get.id), unknown = [...give.filter((g) => !g.value).map((g) => g.card.name), ...(value ? [] : [get.name])], b = away?.get(s.sv);
+    const value = hall.value(get.id), unknown = [...give.filter((g) => !g.value).map((g) => g.card.name), ...(value ? [] : [get.name])], own = [...give.map((g) => ({ v: g.value, name: g.card.name })), { v: value, name: get.name }].filter((x) => isOwn(x.v)).map((x) => x.name), b = away?.get(s.sv);
     return [{
-      show_vendor_id: s.sv, vendor: t.name, booth: get.booth, give, get, value, compare: gapWords(give.reduce((n, g) => n + (g.value?.cents ?? 0), 0), value?.cents ?? 0, unknown),
+      show_vendor_id: s.sv, vendor: t.name, booth: get.booth, give, get, value, compare: gapWords(give.reduce((n, g) => n + (g.value?.cents ?? 0), 0), value?.cents ?? 0, unknown, own.length > 0), own: unknown.length ? "" : ownWords(own),
       when: WHEN_WORDS[t.says?.when ?? "any"], away: b ? { about: b.about, until: b.until } : null,
     }];
   });
@@ -374,7 +377,7 @@ function noPath(hall: Hall, dream: Listed, ticks: readonly Tick[], held: number,
   if (wanted.length) {
     const cents = hall.value(dream.card_id)?.cents, sum = wanted.reduce((n, x) => n + (x.cents ?? 0), 0);
     if (refused && cents && sum >= cents * 0.6) return { why: "Nothing is left after the tables that said no", tip };
-    return { why: `${t.name} looks for ${and(wanted.slice(0, 3).map((x) => x.card.name))}, but by market value that is too far from ${dream.name} to call it a trade`, tip: "Tick more cards, or a better one." };
+    return { why: `${t.name} looks for ${and(wanted.slice(0, 3).map((x) => x.card.name))}, but by the numbers here that is too far from ${dream.name} to call it a trade`, tip: "Tick more cards, or a better one." };
   }
   const anybody = [...hall.tables.keys()].some((id) => ticks.some((x) => hall.why(id, x).grade > 0));
   return { why: refused ? "Nothing is left after the tables that said no" : anybody ? `No way of up to three trades leads from your cards to ${dream.name}` : `No table here says it looks for ${ticks.length === 1 ? ticks[0].card.name : "any of the cards you ticked"}`, tip };

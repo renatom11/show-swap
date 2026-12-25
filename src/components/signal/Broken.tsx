@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { carryOver } from "./wire";
 
 const KEY = "showswap:reloaded", AGAIN_MS = 30_000;
 /** The signal went while a page was coming in, or its scripts belong to a version of the site from before. The next full load is right. */
@@ -15,6 +16,7 @@ export function Broken({ error }: { error: unknown }) {
       if (Date.now() - Number(sessionStorage.getItem(KEY)) < AGAIN_MS) return;
       sessionStorage.setItem(KEY, String(Date.now()));
     } catch { return; } // it could go round and round
+    carryOver();
     location.reload();
   }, [error]);
   return (

@@ -231,8 +231,8 @@ export default async function ShowPage({ params, searchParams }: Props) {
   const sortChips: Chip[] = [
     ...(likes ? [{ key: "taste", label: "Cards you may like first", href: href({ sort: "taste" }) }] : []),
     { key: "", label: "Available first, A to Z", href: href({ sort: "" }) },
-    { key: "high", label: "Market value: high to low", href: href({ sort: "high" }) },
-    { key: "low", label: "Market value: low to high", href: href({ sort: "low" }) },
+    { key: "high", label: "Value: high to low", href: href({ sort: "high" }) },
+    { key: "low", label: "Value: low to high", href: href({ sort: "low" }) },
   ];
 
   const place = [show.venue, show.address, [show.city, show.region].filter(Boolean).join(", ")].filter(Boolean).join(" · ");
@@ -251,7 +251,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
   const narrowed = wishWords({ ...wishes, kinds: undefined });
 
   // What is on, for the closed control on a phone.
-  const isOn = [on.join(", "), ...narrowed, intent && INTENT_LABEL[intent], location && LOCATION_SHORT[location], byTaste ? "Cards you may like first" : sort && `Market value: ${sort === "high" ? "high to low" : "low to high"}`].filter(Boolean).join(", ");
+  const isOn = [on.join(", "), ...narrowed, intent && INTENT_LABEL[intent], location && LOCATION_SHORT[location], byTaste ? "Cards you may like first" : sort && `Value: ${sort === "high" ? "high to low" : "low to high"}`].filter(Boolean).join(", ");
   const count = total === 0 ? (spot && about ? `No card for “${about}”` : spot ? `That is what this show has for “${q}”` : "No cards match") : `${plural(total - narrow.held, "card")}${about ? ` for “${about}”` : ""}${narrow.held ? `, and ${narrow.held} on hold` : ""}${nobody ? (total === 1 ? ", but its table is not here today" : ", but their tables are not here today") : ""}`;
   const chipRows = (
     <>

@@ -25,6 +25,8 @@ import { formatDateRange, plural } from "@/components/format";
 import { ROUTES } from "@/components/routes";
 import { Say, SayLink } from "@/components/say/Say";
 import { LineHere } from "@/components/line/LineHere";
+import { Steps } from "@/components/route/Steps";
+import { WalkSeen } from "@/components/pocket/Seen";
 import { TurnWatch } from "@/components/line/TurnWatch";
 import { ToldAtStop, ToldJustLeft, ToldLink } from "@/components/told/Told";
 import { WarmUpInvite } from "@/components/taste/WarmUpInvite";
@@ -33,15 +35,17 @@ import { Button, EmptyState, Notice, Panel, SubmitButton } from "@/components/ui
 import { andList, forFriendsLine, saidOf } from "@/lib/along/words";
 import { getCurrentUser } from "@/lib/auth";
 import { NOT_KNOWN, askFor, digWords, missWords } from "@/lib/dig/boxes";
-import { alongNews, canWarmUp, copyCount, crowdOn, forThem, eyesForWalk, getCaseEntry, getShow, getShowBySlug, getWalk, guessAtStop, helpsAt, huntOnWalk, inCasePhoto, lineAtStop, lotTag, turnAhead, type HuntOnWalk, type Walk, type WalkEyes, type WalkItem, type WalkStop } from "@/lib/data";
+import { alongNews, canWarmUp, copyCount, crowdOn, forThem, eyesForWalk, getCaseEntry, getShow, getShowBySlug, getWalk, guessAtStop, helpsAt, huntOnWalk, inCasePhoto, lineAtStop, lotTag, turnAhead, walkCopy, type HuntOnWalk, type Walk, type WalkEyes, type WalkItem, type WalkStop } from "@/lib/data";
 import { cardTitle, showPhase } from "@/lib/format";
 import { newSince, whyBack } from "@/lib/fresh/words";
 import { turnSays } from "@/lib/line/words";
 import { newHere, sayCard } from "@/lib/say/card";
 import { askedOf } from "@/lib/told/from";
+import { offlineEnabled } from "@/lib/pocket/worker";
 import type { Show } from "@/lib/types";
-import { dismissGoneAction, restartWalkAction, saveToWalkAction, walkHereAction, walkStopAction } from "./actions";
+import { dismissGoneAction, restartWalkAction, walkHereAction, walkStopAction } from "./actions";
 import { WalkOn } from "@/components/walk/ticks";
+import { JustAdded, PutOnWalk } from "./JustAdded";
 import { RememberWalk, ScrollToStop } from "./RememberWalk";
 import { WalkMap } from "./WalkMap";
 
@@ -147,6 +151,7 @@ export default async function WalkPage({ params }: Props) {
         )}
         {live && <SayAloud text={`${before ? `${turnSays(before.n, before.there).title}. ` : ""}${current ? `Stop ${current.number} of ${walk.total}: ${current.booth && `booth ${current.booth}, `}${current.vendor_name}.` : done.length ? "That is everything on your list." : ""}`} />}
       </div>
+      <JustAdded stops={stops.map((s) => ({ number: s.number, booth: s.booth, name: s.vendor_name, cards: s.items.flatMap((i) => i.cards.map((c) => c.show_card_id)) }))} />
       {hunt && <Friends hunt={hunt} base={base} />}
       {walk.along && (
         <div className="-mt-2 mb-4 leading-snug">
@@ -215,6 +220,7 @@ export default async function WalkPage({ params }: Props) {
                 showId={show.id} map={walk.map} start={walk.start} live={live}
                 crowd={live ? crowdOn(show, walk.map, readAt)?.areas : undefined}
                 stops={onMap.map((s) => ({ number: s.number, booth: s.booth, path: s.path }))} done={done.map((d) => d.booth)} way={onMap[0].directions}
+                turn={turn && { ...turnSays(turn.n, turn.there), steps: turn.steps, first: before !== null }}
               />
             </section>
           )}
@@ -229,8 +235,9 @@ export default async function WalkPage({ params }: Props) {
       <ToldLink who={user.id} slug={show.slug} className="mt-4" />
       {eyes && <LookerSwitch showId={show.id} on={eyes.on} />}
       <WalkOn who={user.id} base={`/shows/${show.slug}`} next={current?.id ?? 0} />
+      {offlineEnabled() && <WalkSeen who={user.id} slug={show.slug} at={readAt.getTime()} walk={walkCopy(walk)} />}
       <RememberWalk showId={show.id} cards={stops.flatMap((s) => s.items.map((i) => i.key)).sort().join()} route={stops.map((s) => `${s.id}${s.away ? `-${s.away.until}` : ""}`).join()} />
-      {current && live && <ScrollToStop stop={current.id} />}
+      {current && live && <ScrollToStop turn={before !== null} stop={current.id} />}
       <AutoRefresh everyMs={60_000} />
       <SendDug />
     </div>
@@ -284,12 +291,6 @@ function Turn({ turn: { n, steps, spot, there }, showId }: { turn: NonNullable<R
     </section>
   );
 }
-/** Turn by turn. Numbered, so that whoever scrolls knows which one they were on. */
-function Steps({ steps, className }: { steps: string[]; className?: string }) {
-  if (!steps.length) return null;
-  return <ol className={cx("space-y-1.5 text-lg leading-snug font-semibold", steps.length > 1 && "list-decimal pl-[1.4em] @max-[17rem]:list-inside @max-[17rem]:pl-0", className)}>{steps.map((d, i) => <li key={i} className="wrap-anywhere">{d}</li>)}</ol>;
-}
-
 function CurrentStop({ who, told, say, stop, leads, show, live, canSkip, eyes, away }: { /** Nothing comes before it. */ leads: boolean; who: number; told: boolean; /** They are new, and this is their first table. */ say: boolean; stop: WalkStop; show: Show; live: boolean; canSkip: boolean; eyes: WalkEyes | null; away: ReactNode }) {
   const act = walkStopAction.bind(null, show.id, stop.id);
   // On the way there, or under a list long enough to hide it: then it stands before the cards.
@@ -492,7 +493,7 @@ function Rest({ walk, show, live }: { walk: Walk; show: Show; live: boolean }) {
                 <p className="font-bold wrap-anywhere">{a.hold!.at}, {weekday(a.hold!.day)}</p>
                 <Link href={a.href} className="wrap-anywhere underline underline-offset-4">{a.title}</Link>
                 <p className="mt-0.5 text-sm text-muted wrap-anywhere">{a.text}</p>
-                <ActionForm action={saveToWalkAction.bind(null, a.hold!.card, true)}><SubmitButton variant="ghost" size="sm" className="-ml-3 min-h-11!" pendingLabel="Adding…">Put on this walk<span className="sr-only">: {a.title}</span></SubmitButton></ActionForm>
+                <PutOnWalk card={a.hold!.card} title={a.title} />
               </li>
             ))}
           </ul>

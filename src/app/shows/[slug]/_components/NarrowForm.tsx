@@ -24,7 +24,7 @@ export function NarrowForm({ action, w, hidden }: { action: string; w: Wishes; h
     <Form key={JSON.stringify([w, hidden])} action={action} prefetch={false} scroll={false} className="max-w-2xl space-y-3 pt-3" data-narrow>
       {Object.entries(hidden).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
       <div className="flex flex-wrap gap-x-6 gap-y-3">
-        {range("Market value in dollars", ["min", "At least", w.min], ["max", "At most", w.max])}
+        {range("Value in dollars", ["min", "At least", w.min], ["max", "At most", w.max])}
         {range("Year of the card", ["from", "From", w.from], ["to", "To", w.to])}
       </div>
       <div className="flex flex-wrap gap-x-6">

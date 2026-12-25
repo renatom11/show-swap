@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { PARTS, joinUpdate, makeToken, packCards, packHall, packLive, packValues, type PocketMine } from "@/lib/pocket/format";
 import { AGE_HEADER, MINE_CACHE, SHOWS_CACHE, mineUrl, showUrl } from "@/lib/pocket/names";
 import { fakeCaches, type FakeCaches } from "@/lib/pocket/testkit";
-import { forgetMine, readAllMine, readMine, readShow, savedShows, syncMine, syncShow, syncedAt, tidy } from "./store";
+import { changeMine, forgetMine, readAllMine, readMine, readShow, savedShows, syncMine, syncShow, syncedAt, tidy } from "./store";
 
 const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
 const show = (slug: string, ends = 1) => ({ slug, name: slug, venue: "", city: "", region: "", starts_on: day(ends - 1), ends_on: day(ends), timezone: "UTC" });
@@ -50,6 +50,20 @@ describe("what is theirs", () => {
     expect([...kept.values()].join()).toContain('"stop":5');
     await forgetMine();
     expect([await readAllMine(), [...kept.keys()].filter((k) => k.includes("walk"))]).toEqual([[], []]);
+  });
+});
+
+describe("what they saw live", () => {
+  it("is written into their own copy, and into nobody else's or one that is not there", async () => {
+    answer = () => new Response(JSON.stringify(mine(7)));
+    await changeMine("one", 7, (m) => ({ ...m, more: 9 }));
+    expect(await readMine("one")).toBeNull();
+    await syncMine("one", 7);
+    const holds = [{ show_card_id: 3, confirmed: false, eta: "" }];
+    await changeMine("one", 7, (m) => ({ ...m, holds, at: { holds: 123 } }));
+    await changeMine("one", 8, (m) => ({ ...m, holds: [] }));
+    await changeMine("one", 7, () => null);
+    expect(await readMine("one")).toMatchObject({ owner: 7, holds, at: { holds: 123 } });
   });
 });
 

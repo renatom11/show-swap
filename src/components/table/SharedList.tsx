@@ -96,7 +96,7 @@ export function SharedList({ table: t }: { table: TableView }) {
         ))}
       </div>
       {t.case_cards.length + t.bag_cards.length === 0 && <p className="rounded-xl border border-line bg-surface p-4">None of these cards can be seen any more.</p>}
-      <ReferenceNote className="mt-4" />
+      <ReferenceNote values={[...t.case_cards, ...t.bag_cards].map((c) => c.value)} className="mt-4" />
       <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line pt-4">
         <ActionForm action={endTableAction.bind(null, t.id)}>
           <SubmitButton variant="secondary" pendingLabel="Ending…">{t.i_am_vendor ? `Done with ${t.other_name}` : "Stop showing"}</SubmitButton>

@@ -243,10 +243,14 @@ export interface MineDone { show_vendor_id: number; /** As `stop` of a MineStop.
 /** What a tick names: the vendor, or one of their several tables. */
 export const stopNumber = (s: MineStop | MineDone): number => ("items" in s ? s.stop : s.id) ?? s.show_vendor_id;
 /** A person's walk, holds and want list at one show. Private: it has its own address, its own cache and never goes near the public copy. */
+/** What the live page of the walk shows, as the copy keeps it. */
+export type WalkCopy = Pick<PocketMine, "start" | "more" | "stops" | "done" | "bring">;
 export interface PocketMine {
   v: typeof MINE_VERSION;
   /** When the server said all this, on this phone's clock. The phone writes it down. */
   savedAt?: number;
+  /** The same for the holds and the wants alone, where the walk was seen without them, or they without the walk. */
+  at?: { holds?: number; wants?: number };
   /** Seen to. Missing in copies from before. */
   done?: MineDone[];
   /** What they look for, in their own words. */

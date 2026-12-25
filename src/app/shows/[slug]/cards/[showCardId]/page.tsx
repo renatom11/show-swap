@@ -17,6 +17,8 @@ import { CardTile } from "@/components/CardTile";
 import { CardWords } from "@/components/CardWords";
 import { CertNumber } from "@/components/CertNumber";
 import { cx } from "@/components/cx";
+import { HoldSeen } from "@/components/pocket/Seen";
+import { offlineEnabled } from "@/lib/pocket/worker";
 import { cardGradeLine, cardSetLine } from "@/components/format";
 import { CallTag } from "@/components/last-call/CallTag";
 import { LookBeacon } from "@/components/last-call/LookBeacon";
@@ -173,6 +175,7 @@ export default async function CardPage({ params, searchParams }: PageProps<"/sho
 
   return (
     <div className="page">
+      {user && offlineEnabled() && <HoldSeen who={user.id} slug={show.slug} at={new Date().getTime()} card={entry.show_card_id} hold={held && { show_card_id: entry.show_card_id, confirmed: held.status === "confirmed", eta: held.eta }} />}
       <p className="mb-3">
         <Link href={`/shows/${show.slug}`} className="inline-flex min-h-11 items-center font-bold underline decoration-line-strong decoration-2 underline-offset-4 hover:decoration-ink">
           {show.name}

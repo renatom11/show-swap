@@ -7,7 +7,7 @@ import { createHash } from "node:crypto";
 import { tablesOf } from "@/lib/booths";
 import { getDb } from "@/lib/db";
 import { showPhase, showToday, type Clock } from "@/lib/format";
-import { CARD_PARTS, MINE_VERSION, VALUE_PARTS, bucketOf, joinUpdate, makeToken, packCards, packHall, packLive, packValues, partsToSend, type PocketMine, type PocketRow, type PocketValue } from "@/lib/pocket/format";
+import { CARD_PARTS, MINE_VERSION, VALUE_PARTS, bucketOf, joinUpdate, makeToken, packCards, packHall, packLive, packValues, partsToSend, type PocketMine, type PocketRow, type PocketValue, type WalkCopy } from "@/lib/pocket/format";
 import { kidsLine } from "@/lib/kids/types";
 import type { Show, Want } from "@/lib/types";
 import { breaksAt } from "./away";
@@ -20,7 +20,7 @@ import { getShowBySlug, listShows } from "./shows";
 import { behindTables } from "./helping";
 import { huntOnWalk } from "./hunt";
 import { whyBack } from "@/lib/fresh/words";
-import { forThem, getWalk } from "./walk";
+import { forThem, getWalk, type Walk } from "./walk";
 
 /** A show is worth keeping from this many days before it opens: people look at home, on Wi-Fi. */
 export const POCKET_DAYS_AHEAD = 7;
@@ -132,6 +132,21 @@ const wantDetail = (w: Pick<Want, "form" | "min_grade" | "paused" | "note">) => 
 ].filter(Boolean).join(" · ");
 /** Tables with a box for this person, on their phone. */
 const MAX_DIG_TABLES = 8;
+/** The walk as a phone keeps it: in its whole copy, and on the live page, so that what was last seen there is what the copy says. */
+export function walkCopy(walk: Walk): WalkCopy {
+  return {
+    start: walk.start, more: walk.more,
+    stops: walk.stops.map((s) => ({
+      number: s.number, show_vendor_id: s.show_vendor_id, ...(s.id !== s.show_vendor_id && { stop: s.id }), vendor_name: s.vendor_name, booth: s.booth, directions: s.directions,
+      path: s.path.map((c): [number, number] => [c.x, c.y]),
+      items: s.items.map((i) => ({ show_card_id: i.cards[0]?.show_card_id ?? null, title: i.title, ask: i.ask, eta: i.eta, ...(i.carried && { for: i.carried }) })),
+      ...(s.digs.length && { digs: s.digs }),
+      ...(s.since && { back: whyBack(s.since, forThem(s, s.since).map((c) => c.name)) }),
+    })),
+    done: walk.done.map(({ id, show_vendor_id, vendor_name, booth, number }) => ({ show_vendor_id, ...(id !== show_vendor_id && { id }), vendor_name, booth, number })),
+    bring: walk.bring.map(({ name, vendor_name, booth }) => ({ name, vendor_name, booth })),
+  };
+}
 /** One person's own walk and holds, to be kept on their phone. Only ever for the acting user. */
 export function pocketMine(userId: number, slug: string, at: Clock = new Date()): PocketMine | null {
   const show = getShowBySlug(slug);
@@ -150,17 +165,8 @@ export function pocketMine(userId: number, slug: string, at: Clock = new Date())
     ...(digs.length && { digs }),
     ...(behind.length && { behind }),
     ...(hunt?.others.length && { hunt: { others: hunt.others, meeting: hunt.meeting } }),
-    v: MINE_VERSION, owner: userId, start: walk.start, more: walk.more,
-    stops: walk.stops.map((s) => ({
-      number: s.number, show_vendor_id: s.show_vendor_id, ...(s.id !== s.show_vendor_id && { stop: s.id }), vendor_name: s.vendor_name, booth: s.booth, directions: s.directions,
-      path: s.path.map((c): [number, number] => [c.x, c.y]),
-      items: s.items.map((i) => ({ show_card_id: i.cards[0]?.show_card_id ?? null, title: i.title, ask: i.ask, eta: i.eta, ...(i.carried && { for: i.carried }) })),
-      ...(s.digs.length && { digs: s.digs }),
-      ...(s.since && { back: whyBack(s.since, forThem(s, s.since).map((c) => c.name)) }),
-    })),
-    done: walk.done.map(({ id, show_vendor_id, vendor_name, booth, number }) => ({ show_vendor_id, ...(id !== show_vendor_id && { id }), vendor_name, booth, number })),
+    v: MINE_VERSION, owner: userId, ...walkCopy(walk),
     wants: wants.map((w) => ({ query: w.query, detail: wantDetail(w) })),
-    bring: walk.bring.map(({ name, vendor_name, booth }) => ({ name, vendor_name, booth })),
     holds: holds.map((h) => ({ ...h, confirmed: Boolean(h.confirmed) })),
   };
 }

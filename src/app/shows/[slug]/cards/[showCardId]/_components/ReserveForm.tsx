@@ -18,7 +18,7 @@ export interface ReserveFormProps {
 export function ReserveForm({ showCardId, submitLabel, live, current, noNote }: ReserveFormProps) {
   const [state, action] = useAloud<ReserveState, FormData>(reserveCard, {});
   return (
-    <form action={action} className="space-y-4">
+    <form action={action} data-sends="hold" className="space-y-4">
       <input type="hidden" name="showCardId" value={showCardId} />
       <Input
         label="When are you coming?"
