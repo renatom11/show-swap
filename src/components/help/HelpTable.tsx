@@ -10,7 +10,9 @@ import Link from "@/components/Link";
 import { cardGradeLine, cardSetLine, plural } from "@/components/format";
 import { Instead } from "@/components/search/Instead";
 import { useLook } from "@/components/search/useLook";
+import { useInLine } from "@/components/line/TableLine";
 import { Button } from "@/components/ui/Button";
+import type { TableLine } from "@/lib/line/words";
 import { isNotToday } from "@/lib/away";
 import type { HelpAsked, HelpCard, HelpDesk } from "@/lib/data";
 import { cardSearchText } from "@/lib/db/text";
@@ -34,7 +36,7 @@ const questions = Object.keys(ASKS) as HelpAsk[];
 const factsOf = (c: HelpCard) => [cardSetLine(c), cardGradeLine(c), c.quantity > 1 && `${c.quantity} copies`, c.sku].filter(Boolean).join(" · ");
 const liesOf = (c: HelpCard) => [c.table && `Table ${c.table}`, c.place, c.behind ? "Behind the case" : "", c.where].filter(Boolean).join(" · ") || (c.only ? "" : "On the floor");
 
-export function HelpTable({ who, base, desk, cards: packed }: { who: number; base: string; desk: Omit<HelpDesk, "cards">; cards: PackedRows<HelpCard> }) {
+export function HelpTable({ who, base, desk, cards: packed, line }: { who: number; base: string; desk: Omit<HelpDesk, "cards">; cards: PackedRows<HelpCard>; line: TableLine | null }) {
   const router = useRouter(), { vendor } = desk;
   const { unsent, trouble, lost } = useHelpTaps(who, desk.id);
   const [query, setQuery] = useState(""), [open, setOpen] = useState(0), [selling, setSelling] = useState(false);
@@ -58,7 +60,7 @@ export function HelpTable({ who, base, desk, cards: packed }: { who: number; bas
   const wrong = Object.entries(trouble).filter(([key]) => key.startsWith(`${desk.id}:`));
   const nameOf = (key: string) => { const [, about, ref] = key.split(":"), id = Number(ref); return (about === "hold" ? desk.holds.find((h) => h.id === id)?.title : byId.get(id)?.name) ?? ""; };
 
-  const empty = waits("away");
+  const empty = waits("away"), there = useInLine({ who, base, help: desk.id, first: line });
   return (
     <>
       {wrong.map(([key, text]) => (
@@ -169,7 +171,7 @@ export function HelpTable({ who, base, desk, cards: packed }: { who: number; bas
       {!desk.empty && empty?.act !== "away" && desk.minutes.length > 0 && (
         <details className="mt-4">
           <summary className={FOLD}>Nobody at the table for a moment?</summary>
-          <p className="mb-2">Visitors then read when somebody is back.</p>
+          <p className="mb-2">{there.waiting > 0 && <b>{there.waiting === 1 ? "One person is" : `${there.waiting} people are`} waiting. </b>}Visitors then read when somebody is back.</p>
           <div className="flex flex-wrap gap-2">{desk.minutes.map((m) => <Button key={m} variant="secondary" onClick={() => tap("away", 0, String(m))}>{m} minutes</Button>)}</div>
         </details>
       )}

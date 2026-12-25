@@ -2,16 +2,16 @@
 
 import { useEffect, useRef, useState } from "react";
 import { cx } from "@/components/cx";
-import { refreshLine } from "@/components/line/TableLine";
+import { refreshLine, useInLine, type TableLineProps } from "@/components/line/TableLine";
 import { Button } from "@/components/ui";
-import { MAX_STAND_IN } from "@/lib/away";
+import { LAST_ONES, MAX_STAND_IN, withLine } from "@/lib/away";
 import type { MyAway } from "@/lib/data";
 import { useAwayBox, type Tapped } from "./outbox";
 
-/** In the header of the vendor's case page: when to go, going, and coming back. `now`: when the server read `view`. */
-export function AwayControl({ showVendorId, slug, view: given, now }: { showVendorId: number; slug: string; view: MyAway; now: number }) {
+/** In the header of the vendor's case page: when to go, going, and coming back. `now`: when the server read `view`. `line`: what the page says about the people waiting (TableLine). */
+export function AwayControl({ showVendorId, slug, view: given, now, line }: { showVendorId: number; slug: string; view: MyAway; now: number; line: Omit<TableLineProps, "only"> }) {
   const { state, tap } = useAwayBox(showVendorId, slug);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(false), there = useInLine(line);
   const newer = state.answer && state.answer.now > now ? state.answer : null;
   const view = newer ? newer.view : given;
   const waiting = state.queue.at(-1);
@@ -24,7 +24,7 @@ export function AwayControl({ showVendorId, slug, view: given, now }: { showVend
     tap?.(t);
     setOpen(false);
   };
-  const away = view.state !== "here";
+  const away = view.state !== "here", forecast = view.forecast && withLine(view.forecast, there);
 
   return (
     <section aria-label="Stepping away from your table" className={cx("mb-4 rounded-xl border-2 px-3 py-2.5 md:px-4", away ? "border-reserved-fg/40 bg-reserved-bg text-reserved-fg" : "border-line bg-surface")}>
@@ -37,7 +37,7 @@ export function AwayControl({ showVendorId, slug, view: given, now }: { showVend
               : "No signal. Not sent yet. It goes out by itself when there is signal."}
           </p>
         )}
-        {state.says && <p className="mb-2 font-bold">{state.says}</p>}
+        {state.says && (state.says !== LAST_ONES || there.waiting + there.called > 0) && <p className="mb-2 font-bold">{state.says}</p>}
         {view.missed && (
           <div className="mb-2 flex items-start justify-between gap-3 border-b border-line pb-2">
             <p className="min-w-0 leading-snug wrap-anywhere">
@@ -69,12 +69,12 @@ export function AwayControl({ showVendorId, slug, view: given, now }: { showVend
       ) : view.forecast ? (
         <>
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="min-w-0 flex-1 basis-36 text-sm leading-snug wrap-anywhere md:text-base">{view.forecast.line}</p>
+            <p className="min-w-0 flex-1 basis-36 text-sm leading-snug wrap-anywhere md:text-base">{forecast!.line}</p>
             <Button size="sm" variant="secondary" aria-expanded={open} onClick={() => setOpen(!open)} disabled={Boolean(waiting)} className="h-auto! min-h-11! max-w-full whitespace-normal py-1.5">{waiting ? "Sending…" : "Stepping away"}</Button>
           </div>
           {open && (
             <div className="mt-2.5 grid grid-cols-[repeat(auto-fit,minmax(min(4rem,100%),1fr))] gap-1.5 md:max-w-xl md:gap-2" role="group" aria-label="For how long?">
-              {view.forecast.options.map((o) => (
+              {forecast!.options.map((o) => (
                 <button
                   key={o.minutes} type="button" onClick={() => send({ op: "away", minutes: o.minutes })}
                   className="flex min-h-16 min-w-0 flex-col items-center justify-center rounded-lg border-2 border-line-strong bg-surface px-1 py-1.5 text-center leading-tight hover:border-ink"
@@ -85,16 +85,16 @@ export function AwayControl({ showVendorId, slug, view: given, now }: { showVend
               ))}
             </div>
           )}
-          {open && <Done done={view.done} busy={Boolean(waiting)} go={(line) => send({ op: "done", line })} />}
+          {open && <Done says={view.done.says} there={there} busy={Boolean(waiting)} go={(line) => send({ op: "done", line })} />}
         </>
-      ) : <><p className="text-sm text-muted">{view.closed}</p><Done done={view.done} busy={Boolean(waiting)} go={(line) => send({ op: "done", line })} /></>}
+      ) : <><p className="text-sm text-muted">{view.closed}</p><Done says={view.done.says} there={there} busy={Boolean(waiting)} go={(line) => send({ op: "done", line })} /></>}
     </section>
   );
 }
 
 /** Leaving for good, until the doors open next. One tap, unless somebody has a number here. */
-function Done({ done, busy, go }: { done: MyAway["done"]; busy: boolean; go: (line: "" | "last" | "off") => void }) {
-  const [asks, setAsks] = useState(false), { waiting, called } = done, plain = "min-h-11 w-fit text-left font-bold underline decoration-2 underline-offset-4";
+function Done({ says, there: { waiting, called }, busy, go }: { says: string; there: { waiting: number; called: number }; busy: boolean; go: (line: "" | "last" | "off") => void }) {
+  const [asks, setAsks] = useState(false), plain = "min-h-11 w-fit text-left font-bold underline decoration-2 underline-offset-4";
   if (asks && waiting + called > 0) {
     return (
       <div role="group" aria-label="Done for today" className="mt-3 grid gap-2 border-t border-line pt-3" data-done-asks>
@@ -108,7 +108,7 @@ function Done({ done, busy, go }: { done: MyAway["done"]; busy: boolean; go: (li
   return (
     <p className="mt-2 flex flex-wrap items-center gap-x-3 leading-snug" data-done>
       <button type="button" disabled={busy} onClick={() => (waiting + called ? setAsks(true) : go(""))} className={plain}>Done for today</button>
-      <span className="text-sm">Visitors read “{done.says}”.</span>
+      <span className="text-sm">Visitors read “{says}”.</span>
     </p>
   );
 }

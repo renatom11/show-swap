@@ -4,7 +4,7 @@
 // - An absence ends by itself when its time is up, when the doors close, and when the vendor does something at the table (./away-end).
 //   That is worked out when it is read, so nothing has to run for it. sweepBreaks only writes it down and tells people.
 // - Vendors see numbers. A name only of people they have an agreement with: a confirmed hold, a loop or a lot that meets at their table.
-import { aboutTime, backWords, forecast, goneWords, hasReturn, joinNames, MAX_AWAY, MAX_AWAYS_DAY, MAX_AWAY_DAY, MAX_STAND_IN, NOT_TODAY, OVERDUE_MIN, AWAY_CHOICES, isAwayChoice, isNotToday, plainTime, type AwayTap, type Due, type Forecast } from "@/lib/away";
+import { LAST_ONES, aboutTime, backWords, forecast, goneWords, hasReturn, joinNames, MAX_AWAY, MAX_AWAYS_DAY, MAX_AWAY_DAY, MAX_STAND_IN, NOT_TODAY, OVERDUE_MIN, AWAY_CHOICES, isAwayChoice, isNotToday, plainTime, type AwayTap, type Due, type Forecast } from "@/lib/away";
 import { getDb, kept } from "@/lib/db";
 import { isNoBooth } from "@/lib/floormap";
 import { showPhase, showToday, type Clock } from "@/lib/format";
@@ -90,6 +90,8 @@ function nextDay(show: Dated, day: string): { words: string; minutes: number } |
   const opens = opensOn(show, next), weekday = new Date(`${next}T00:00:00Z`).toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" });
   return { words: opens === null ? weekday : `${weekday}, ${shortTime(opens)}`, minutes: opens ?? 0 };
 }
+/** Data-layer use (./line): when a table is there again after today, or "" on the last day. */
+export const backOn = (show: Dated, at: Clock): string => nextDay(show, showToday(show.timezone, at))?.words ?? "";
 function asBreak(row: BreakRow, show: Dated): BoothBreak {
   const until = Date.parse(row.back_at);
   if (row.by_organizer === DONE) return { id: row.id, show_vendor_id: row.show_vendor_id, about: goneWords(nextDay(show, row.day)?.words ?? ""), minute: 24 * 60, until, stand_in: "" };
@@ -184,8 +186,8 @@ export interface MyAway {
   more: number[];
   /** What the people with a time during it have said: "Casey waits for you". */
   answers: string[];
-  /** What visitors would read after "Done for today", and who is in the line at the table. */
-  done: { says: string; waiting: number; called: number };
+  /** What visitors would read after "Done for today", without the line at the table: the page knows that better (TableLine). */
+  done: { says: string };
   /** "While you were away", until it has been read. Null: nothing to read. */
   missed: string[] | null;
 }
@@ -224,7 +226,7 @@ export function myAway(userId: number, showId: number, at: Clock = new Date()): 
   const show = getShow(showId);
   if (!show || showPhase(show, at) !== "live" || !getRegistration(userId, showId)) return null;
   const d = dayOf(userId, showId, at);
-  const out: MyAway = { state: "here", forecast: null, closed: "", about: "", until: 0, stand_in: "", more: [], answers: [], missed: null, done: { says: goneWords(nextDay(show, d.day)?.words ?? ""), waiting: 0, called: 0 } };
+  const out: MyAway = { state: "here", forecast: null, closed: "", about: "", until: 0, stand_in: "", more: [], answers: [], missed: null, done: { says: goneWords(nextDay(show, d.day)?.words ?? "") } };
   const row = latest(d);
   if (!d.open) return null;
   if (row?.by_organizer === DONE && running(row, d.now)) return { ...out, state: "gone", about: asBreak(row, show).about, until: Date.parse(row.back_at) };
@@ -236,7 +238,6 @@ export function myAway(userId: number, showId: number, at: Clock = new Date()): 
     const from = isOver ? d.now : b.until;
     return { ...out, state: isOver ? "overdue" : "away", about: b.about, until: b.until, stand_in: row.stand_in, more: [5, 10, 20].filter((m) => m <= room(d, row, from)), answers: answersTo(d, row) };
   }
-  out.done = { ...out.done, ...waitsAt(d.reg.id, show, at) };
   const end = row ? row.ended_at ?? row.back_at : "";
   if (row && !row.read_at && d.now - Date.parse(end) < 60 * MIN) out.missed = missedDuring(d, row, end);
   // They may have been there all the time.
@@ -354,7 +355,7 @@ function goHome(d: Day, tap: Extract<AwayTap, { op: "done" }>, at: Clock, name: 
   if (waiting + called) {
     if (tap.line === "last") {
       setNumbers(reg.user_id, show.id, "last", at, age);
-      return { ok: true, note: "Nobody new gets a number. Call the last ones, then tap “Done for today” again." };
+      return { ok: true, note: LAST_ONES };
     }
     if (tap.line !== "off") throw new ValidationError(waiting + called === 1 ? "Somebody has a number at your table. Say first what happens with it" : `${waiting + called} people have a number at your table. Say first what happens with them`);
     setNumbers(reg.user_id, show.id, false, at, age, "home");

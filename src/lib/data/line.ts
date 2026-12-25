@@ -17,7 +17,7 @@ import { SAID } from "@/lib/ring/words";
 import { waysFrom } from "@/lib/route/say";
 import { stepsFrom } from "@/lib/route/steps";
 import type { Show, ShowVendor } from "@/lib/types";
-import { breakAt, tapAway } from "./away";
+import { backOn, breakAt, tapAway } from "./away";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { helpsAt } from "./helping";
 import { isDemoAccount } from "./leave-account";
@@ -242,12 +242,15 @@ function tableAt(table: number, at: Clock): At {
 }
 const openHere = (userId: number, table: number, day: string) => one<Place>("SELECT * FROM line_places WHERE user_id = ? AND show_vendor_id = ? AND day = ? AND state IN ('waiting','called')", userId, table, day);
 
+/** Nobody new, and whoever has a number is still called. */
+const lastOnes = (row: LineRow) => row.off === "last" && row.waiting + row.called > 0;
 /** Why a table gives no number now, or "". Without what it takes a look at the person to know. */
 function whyNot({ show, reg, row }: At, at: Clock, empty = () => breakAt(show, reg.id, at) !== null): string {
   const doors = doorsNow(show, at);
   if (!doors) return "Numbers are for while the show is on";
   if (doors.state === "before") return "The doors are not open yet";
   if (doors.state === "closed" || (doors.left ?? DAY) < LAST_MINUTES) return "The doors are about to close, so there are no new numbers. Walk up to the table now";
+  if (row && lastOnes(row)) return `${nameOf(reg.user_id)} gives no numbers today any more. They only call the last ones now`;
   if (row?.off) return noNumbers(nameOf(reg.user_id));
   if ((row?.waiting ?? 0) >= MAX_WAITING) return `${MAX_WAITING} people are waiting there already. Come by later`;
   return empty() ? "Nobody is at that table just now. Its page can remind you when they are back" : "";
@@ -467,7 +470,7 @@ export function lineAt(userId: number | null, show: Show, reg: Reg, at: Clock = 
   // Somebody the vendor has blocked reads what everybody reads at a table that has stopped, never less.
   const blocked = userId !== null && closedTo(userId).has(reg.user_id), doors = doorsNow(show, at);
   const over = row !== null && (row.off !== "" || (row.last > 0 && (blocked || (doors?.left ?? DAY) < LAST_MINUTES))) && doors?.state !== "closed" && doors?.state !== "before" && !(empty ?? breakAt(show, reg.id, at) !== null);
-  const ended = over && { ended: true };
+  const ended = over && { ended: true, ...(lastOnes(row) && { last: backOn(show, at) }) };
   if (blocked) return { ...none, mine, ...ended };
   // The button is in sight by what the table does, never by who takes numbers.
   const used = row !== null && !row.off && row.calls > 0 && since(row.free_at, now) < IN_USE_MIN;

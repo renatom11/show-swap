@@ -70,6 +70,8 @@ export interface LineHere {
   used: boolean;
   /** There were numbers here today, or the vendor said "no numbers today", and none are to be had now. Said only where people can walk up. */
   ended?: boolean;
+  /** With `ended`: people who have a number are still called, so nobody is asked to walk up. When the table is there again: "Saturday, 10 AM", or "". */
+  last?: string;
   /** "2 are waiting", or "". */
   word: string;
   mine: MyNumber | null;
@@ -119,6 +121,17 @@ const SAID = ["zero", "one", "two", "three", "four", "five", "six", "seven", "ei
 /** To say out loud. */
 export const outLoud = (n: number) => `“Number ${SAID[n] ?? n}?”`;
 export const peopleWait = (n: number, next: number) => (n === 1 ? `Number ${next} is waiting` : `${n} people are waiting. Next: number ${next}`);
+/** To whoever comes while the last numbers are called ("No new numbers, I still call these 2"). `back`: LineHere.last. */
+export const lastWords = (back: string) => `They call the last numbers now and take nobody new today.${back && ` Back ${back}.`}`;
+/**
+ * How many are in the line by what the screen shows now: what was tapped on this phone counts at once, before the server has answered.
+ * `free`: the number that was just called, `came`: those who were just marked as here.
+ */
+export function inLine(line: TableLine | null, free = 0, came: readonly number[] = []): { waiting: number; called: number } {
+  if (!line) return { waiting: 0, called: 0 };
+  const calling = free > 0 && free === line.next && !line.called.some((c) => c.n === free);
+  return { waiting: line.waiting - (calling ? 1 : 0), called: line.called.filter((c) => !came.includes(c.n)).length + (calling ? 1 : 0) };
+}
 /** For everybody, before they take one: how many, and never who. */
 export const waitingWords = (n: number) => (n ? `${n} ${n === 1 ? "is" : "are"} waiting` : "");
 export const atBooth = (n: Pick<MyNumber, "booth" | "vendor">) => (n.booth ? `booth ${n.booth}` : `${n.vendor}’s table`);

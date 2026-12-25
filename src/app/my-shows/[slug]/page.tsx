@@ -211,7 +211,7 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
         {(phase === "live" || open) && entries.length > 0 && <AskFor have={phase === "live"} buy={open} />}
         {(entries.length > 0 || top.now.length > 0) && <NowList items={top.now} />}
         {rings && <Ring who={user.id} why="table" className="mb-5" />}
-        {away && <div className={away.state === "here" ? undefined : "order-first"}><AwayControl showVendorId={reg.id} slug={show.slug} view={away} now={readAt.getTime()} /></div>}
+        {away && <div className={away.state === "here" ? undefined : "order-first"}><AwayControl showVendorId={reg.id} slug={show.slug} view={away} now={readAt.getTime()} line={line ?? { who: user.id, base: `/shows/${show.slug}`, help: 0, first: null }} /></div>}
         {entries.length > 0 && <><ToolRow tools={top.tools} /><MoreTools tools={top.tools.filter((t) => !t.daily)} /></>}
         {phase === "live" && entries.length > 0 && !reg.removed_at && <Helping help={help} showId={show.id} slug={show.slug} />}
       </div>

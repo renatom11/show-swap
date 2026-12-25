@@ -115,7 +115,7 @@ export default async function HelpPage({ params, searchParams }: Props) {
         </div>
         {offer && offer.vendor !== desk.vendor && <Notice className="mb-4">You are helping at this table. To help {offer.vendor}, stop here first.</Notice>}
         <TableLine who={user.id} base={base} help={desk.id} first={now.line} />
-        <HelpTableHere who={user.id} base={base} desk={rest} cards={packRows(cards)} />
+        <HelpTableHere who={user.id} base={base} desk={rest} cards={packRows(cards)} line={now.line} />
         <TableWatch href={`${base}/live?of=help`} version={now.v} everyMs={desk.asked.some((a) => !a.reply) ? 4_000 : 10_000} />
         <details className="mt-2">
           <summary className={FOLD}>Stop helping</summary>
