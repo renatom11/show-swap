@@ -45,7 +45,7 @@ export async function GET(request: Request, { params }: Props): Promise<Response
   if (!user) return answer({ v: "", tap: "no", left: 0, round: 0 });
   if (!of) return answer({ v: binderNews(user.id) });
   if (of === "table" && at !== null) return answer({ v: tableVersion([myTable(user.id, toId(at) ?? 0)]) });
-  if (of === "tap") return answer({ tap: tapState(user.id, ask.get("id") ?? "") });
+  if (of === "tap") return answer({ tap: tapState(user.id, ask.get("id") ?? ""), who: user.id });
   if (of === "ring") return answer({ key: await ringKey(), on: deviceOn(await sessionToken()) });
   const show = getShowBySlug((await params).slug);
   const give = of === "help" && show && toId(ask.get("give"));

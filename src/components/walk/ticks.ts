@@ -6,7 +6,7 @@ import { keepTaps } from "@/components/signal/wire";
 import { SHOWS_CACHE, TICK_FOR_MS, showUrl, type Tick, type TickSay } from "@/lib/pocket/names";
 import { outbox, type Unsent } from "../outbox";
 
-interface Kept extends Tick, Unsent { /** It waits in the outbox. */ open?: true; /** The id of the tap: sent twice, it counts once. */ tap: string }
+interface Kept extends Tick, Unsent { /** It waits in the outbox. */ open?: true; maybe?: true; came?: true; /** The id of the tap: sent twice, it counts once. */ tap: string }
 export const tickKey = (base: string, stop: number) => `${base}:${stop}`;
 export function sortOut(kept: readonly Kept[], now: number): { send: Kept[]; stale: Kept[] } {
   const stale = kept.filter((k) => now - k.at > TICK_FOR_MS);
@@ -34,14 +34,14 @@ function putSent(next: Kept[]): void {
   for (const l of listeners) l();
 }
 // Before anybody else hears that something was sent: a copy that is older than this does not know of it.
-box.onSent(() => putSent(readSent().map((k) => (k.open && !box.waiting().some((u) => u.tap === k.tap) ? { ...k, open: undefined, at: Date.now() } : k))));
+box.onSent(() => putSent(readSent().map((k) => (k.open && !box.waiting().some((u) => u.tap === k.tap) ? { ...k, open: undefined, came: true, at: Date.now() } : k))));
 
 const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, "0")).join("");
-export function tick(who: number, base: string, stop: number, say: TickSay, tap = newId()): void {
-  const at = Date.now();
+export function tick(who: number, base: string, stop: number, say: TickSay, tap?: string): void {
+  const at = Date.now(), id = tap ?? newId();
   // Both: as unsent it is said to wait, and it stays laid over the walk once it has gone.
-  putSent([...readSent(), { who, base, stop, say, tap, at, open: true }]);
-  box.put({ who, base, stop, say, tap, at });
+  putSent([...readSent(), { who, base, stop, say, tap: id, at, open: true, ...(tap && { maybe: true as const }) }]);
+  box.put({ who, base, stop, say, tap: id, at });
 }
 export function dropTicksOfOthers(who: number | null): void {
   box.dropOthers(who);
@@ -52,7 +52,7 @@ const NONE: Kept[] = [];
 /** What to lay over the saved walk of `who`, in the order it was tapped, and which of it nobody has heard of yet. */
 export function useTicks(who: number, base: string): { ticks: Tick[]; trouble: string } {
   const { trouble } = box.use(), all = useSyncExternalStore(listen, readSent, () => NONE);
-  const ticks = all.filter((k) => k.who === who && k.base === base).map((k) => ({ stop: k.stop, say: k.say, at: k.at, unsent: Boolean(k.open) }));
+  const ticks = all.filter((k) => k.who === who && k.base === base).map((k) => ({ stop: k.stop, say: k.say, at: k.at, unsent: Boolean(k.open), maybe: k.maybe, came: k.came }));
   return { ticks, trouble: Object.entries(trouble).find(([k]) => k.startsWith(`${base}:`))?.[1] ?? "" };
 }
 

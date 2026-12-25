@@ -40,7 +40,7 @@ export default async function TradesPage() {
         </EmptyState>
       ) : (
         <>
-          <ReferenceNote className="mb-6" />
+          <ReferenceNote values={Object.values(values)} className="mb-6" />
           <div className="space-y-10">
             {groups.map(([title, list]) => list.length > 0 && <Group key={title} title={title} list={list} me={user.id} values={values} deals={deals} />)}
           </div>

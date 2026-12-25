@@ -8,7 +8,7 @@ const INTENT_WORDS: Record<Intent, string> = { for_sale: "For sale", for_trade: 
 const COLUMNS: [heading: string, value: (c: Card & { file_note: string }) => string | number | null][] = [
   ["Name", (c) => c.name], ["Category", (c) => c.category], ["Set", (c) => c.set_name], ["Card Number", (c) => c.card_number], ["Year", (c) => c.year],
   ["Variant", (c) => c.variant], ["Condition", (c) => c.condition], ["Grader", (c) => c.grader], ["Grade", (c) => c.grade], ["Cert Number", (c) => c.cert_number],
-  ["Quantity", (c) => c.quantity], ["Market Value", (c) => (c.market_cents === null ? "" : (c.market_cents / 100).toFixed(2))], ["Intent", (c) => INTENT_WORDS[c.intent]],
+  ["Quantity", (c) => c.quantity], ["Market Value (from your file)", (c) => (c.market_cents === null ? "" : (c.market_cents / 100).toFixed(2))], ["Intent", (c) => INTENT_WORDS[c.intent]],
   ["Notes", (c) => c.notes], ["Image URL", (c) => c.image_url], ["External ID", (c) => c.external_id],
   ["Private note", (c) => c.file_note],
 ];

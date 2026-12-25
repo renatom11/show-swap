@@ -172,7 +172,7 @@ function Ended({ loops, deals }: { loops: LoopView[]; deals: DealCard[] }) {
 
 const example = (name: string, booth: string | null, card: string, set_name: string, grade: string, dollars: number): RingPerson => ({
   me: name === "You", name, booth,
-  gives: { name: card, set_name, grade, grader: "PSA", condition: "", card_number: "", year: null, variant: "Holo", category: "Pokemon", image_url: "", value: { cents: dollars * 100 } },
+  gives: { name: card, set_name, grade, grader: "PSA", condition: "", card_number: "", year: null, variant: "Holo", category: "Pokemon", image_url: "", value: { cents: dollars * 100, source: "tcgplayer" } },
 });
 /** For somebody who has not signed in: made-up people, and it says so. */
 function Example() {

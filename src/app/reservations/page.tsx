@@ -4,6 +4,9 @@ import { AutoRefresh } from "@/app/inbox/_components/AutoRefresh";
 import { Button, EmptyState, PageHeader, Tabs } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { dealCards, lotOfHolds, listForRequester, listForVendor, marketValues, myBoxes, pullAt, tradesWaitingCount, type DealCard, type BoxPull, type MarketValues, type ReservationView } from "@/lib/data";
+import { HoldsSeen } from "@/components/pocket/Seen";
+import type { PocketMine } from "@/lib/pocket/format";
+import { offlineEnabled } from "@/lib/pocket/worker";
 import { TradesButton } from "@/app/trades/_components/TradesButton";
 import { FromOne } from "./_components/FromOne";
 import { otherHolder, ReservationCard } from "./_components/ReservationCard";
@@ -14,6 +17,7 @@ export const metadata: Metadata = { title: "Holds" };
 export default async function ReservationsPage({ searchParams }: PageProps<"/reservations">) {
   const asked = (await searchParams).tab;
   const user = await requireUser(asked === "requests" ? "/reservations?tab=requests" : "/reservations");
+  const readAt = new Date().getTime();
   const allMine = listForRequester(user.id);
   const allRequests = listForVendor(user.id);
   // A lot is held as a whole and has its own page: one line here instead of a reservation for every card in it.
@@ -33,6 +37,8 @@ export default async function ReservationsPage({ searchParams }: PageProps<"/res
     return lot?.status === "held" ? [[lot.lot_id, lot] as const] : [];
   }));
   const myLots = held(allMine);
+  const kept: Record<string, PocketMine["holds"]> = {};
+  for (const r of [...allMine].sort((a, b) => a.id - b.id)) if (r.status === "pending" || r.status === "confirmed") (kept[r.show_slug] ??= []).push({ show_card_id: r.show_card_id, confirmed: r.status === "confirmed", eta: r.eta });
   const lots = tab === "requests" ? held(allRequests) : myLots;
   const deals = tab === "mine" ? dealCards(user.id).filter((d) => d.kind === "reservation") : [];
   const values = marketValues(list.map((r) => r.card_id));
@@ -90,6 +96,7 @@ export default async function ReservationsPage({ searchParams }: PageProps<"/res
         {list.length > 0 && open.length === 0 && <p className="text-muted">Nothing open right now.</p>}
         {closed.length > 0 && <Group title="Earlier" list={closed} all={list} side={side} values={values} deals={deals} />}
       </div>
+      {offlineEnabled() && <HoldsSeen who={user.id} at={readAt} holds={kept} />}
       <AutoRefresh />
     </div>
   );

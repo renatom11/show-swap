@@ -10,7 +10,7 @@ const PASSWORD = "a-demo-password";
 beforeEach(() => { freshDb(); vi.spyOn(console, "log").mockImplementation(() => {}); });
 const changes = () => (getDb().prepare("SELECT total_changes() AS n").get() as { n: number }).n;
 const ladder = (fan: number, show: number) => getTradeUp(fan, show)!.steps.map((s) => [s.give.map((g) => g.card.name).sort(), s.vendor, s.get.name, s.compare]);
-const EVEN = "About even by market value";
+const EVEN = "About even by the numbers here";
 const PATH = [
   [["Ampharos", "Feraligatr", "Jolteon"], "Vintage Vault", "Umbreon", EVEN],
   [["Umbreon"], "Paldea Pulls", "Charizard ex", EVEN],

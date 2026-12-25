@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { CardFace } from "@/components/CardFace";
 import { cardGradeLine, cardSetLine, formatPrice, plural } from "@/components/format";
 import { Button } from "@/components/ui";
-import { saidBy } from "@/lib/pricing/types";
+import { figureSays } from "@/lib/pricing/types";
 import { ON_TOP, type SellCard } from "@/lib/sell/plan";
 
 export interface ShowCardsProps {
@@ -42,14 +42,14 @@ export function ShowCards({ vendor, cards, onClose, onSold, onNothing }: ShowCar
                   {c.face && cardSetLine(c.face) && <p className="mt-1 text-lg leading-snug wrap-anywhere">{cardSetLine(c.face)}</p>}
                   {c.face && cardGradeLine(c.face) && <p className="type-number mt-1 text-xl">{cardGradeLine(c.face)}</p>}
                   {c.face && (c.value
-                    ? <p className="mt-1.5 text-lg leading-snug"><b className="type-number text-2xl">{formatPrice(c.value.cents)}</b> market value, from {saidBy(c.value)}</p>
+                    ? <p className="mt-1.5 text-lg leading-snug"><b className="type-number text-2xl">{formatPrice(c.value.cents)}</b> {figureSays(c.value)}</p>
                     : <p className="mt-1.5 text-muted">No market value yet</p>)}
                 </div>
               </li>
             ))}
           </ul>
           {cards.length > shown.length && <Button variant="secondary" className="mt-4 self-start" onClick={() => setAll(true)}>{cards.length - shown.length} more</Button>}
-          <p className="mt-4 text-sm text-muted">Market values are a reference, not an asking price. Agree a price between you.</p>
+          <p className="mt-4 text-sm text-muted">These values are a reference, not an asking price. Agree a price between you.</p>
           <div className="sticky bottom-0 mt-auto -mx-4 border-t border-line bg-bg px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] md:-mx-6 md:px-6">
             <Button block size="lg" onClick={() => setPart("sold")}>Done</Button>
           </div>

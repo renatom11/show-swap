@@ -8,6 +8,7 @@ import { DigHereList } from "@/components/dig/DigTables";
 import { Button, Checkbox, Input, Panel, Select, SubmitButton, Textarea } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { MAX_NOTE, NotAllowedError, NotFoundError, noteSaid, digsFor, getBinder, getMyBring, getRoom, showsForSets, walkOverview, type Binder, type HoleOffer } from "@/lib/data";
+import { isOwn } from "@/lib/pricing/types";
 import { missingText, shortList, slotLabel } from "@/lib/sets/checklist";
 import { PRINTING_LABEL } from "@/lib/sets/identify";
 import { one } from "../../_lib/form";
@@ -152,7 +153,7 @@ function pocketInfo({ set, names }: Binder, offers: readonly HoleOffer[]): Recor
     bySlot.set(slot, [...(bySlot.get(slot) ?? []), {
       id: e.show_card_id, vendor: e.vendor_name, booth: e.booth, away: e.location === "off_site",
       detail: [cardGradeLine(e), e.variant, LOCATION[e.location]].filter(Boolean).join(" · "),
-      value: value ? `Market ${formatPrice(value.cents)}` : "",
+      value: value ? `${isOwn(value) ? "Vendor’s own file:" : "Market"} ${formatPrice(value.cents)}` : "",
     }]);
   }
   return Object.fromEntries((set.slots ?? []).map((slot): [string, PocketInfo] => {

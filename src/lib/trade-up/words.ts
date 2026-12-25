@@ -8,13 +8,17 @@ export const and = (names: readonly string[]) => (names.length < 3 ? names.join(
 /** Nobody can say what a card is worth to the dollar. */
 const about = (cents: number) => { const by = cents < 10_000 ? 500 : cents < 100_000 ? 1_000 : 5_000; return formatPrice(Math.max(by, Math.round(cents / by) * by)); };
 
-/** How two sides of a trade compare. `unknown`: names of cards without a value. */
-export function gapWords(give: number, get: number, unknown: readonly string[] = []): string {
+/** How two sides of a trade compare. `unknown`: names of cards without a value. `own`: one of the numbers is only from the file of its owner. */
+export function gapWords(give: number, get: number, unknown: readonly string[] = [], own = false): string {
+  const by = own ? "by the numbers here" : "by market value", By = `B${by.slice(1)}`;
   if (unknown.length) return `There is no market value for ${and(unknown)}, so ShowSwap cannot compare this one. Look up recent sales before you agree`;
   const off = get - give;
-  if (Math.abs(off) <= Math.max(get * EVEN, 200)) return "About even by market value";
-  return off > 0 ? `By market value you would be about ${about(off)} short: bring cash or another card` : `By market value you would give about ${about(-off)} more than you get`;
+  if (Math.abs(off) <= Math.max(get * EVEN, 200)) return `About even ${by}`;
+  return off > 0 ? `${By} you would be about ${about(off)} short: bring cash or another card` : `${By} you would give about ${about(-off)} more than you get`;
 }
+
+/** Which of the numbers nobody but the owner of the card gave. */
+export const ownWords = (names: readonly string[]): string => (!names.length ? "" : names.length > 1 ? `The numbers for ${and(names)} are only from their owners’ own files. Nobody checked them` : `The number for ${names[0]} is only from the owner’s own file. Nobody checked it`);
 
 /** "Three trades: from an Umbreon V to a Charizard." No values, no names of tables. */
 export function ladderLine(from: readonly string[], to: string, trades: number): string {

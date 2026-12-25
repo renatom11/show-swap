@@ -6,6 +6,7 @@ import { SayAloud } from "@/components/aloud";
 import { cx } from "@/components/cx";
 import { CrowdKey, CrowdShape, type CrowdSpot } from "@/components/floormap/CrowdShape";
 import { BoothShape, HallShape, UNIT } from "@/components/floormap/shapes";
+import { Steps } from "@/components/route/Steps";
 import { Button, Input, SubmitButton } from "@/components/ui";
 import type { FloorMap } from "@/lib/floormap";
 import type { Cell } from "@/lib/route";
@@ -27,6 +28,8 @@ export interface WalkMapProps {
   live: boolean;
   /** To the first stop, in words. Said again below the map to somebody who has just said there where they are. */
   way?: string[];
+  /** Next in line, or called, at a table: that comes before the stop, unless it is the stop (`first`: it is not). */
+  turn?: { title: string; text: string; steps: string[]; first: boolean } | null;
 }
 
 /** Pixels per square up close: a booth is then big enough to tap. */
@@ -41,7 +44,7 @@ function line(path: Cell[], booth: Cell | undefined): string {
   return points.map((p, i) => `${i ? "L" : "M"}${p.x} ${p.y}`).join("");
 }
 
-export function WalkMap({ showId, map, stops, crowd, done, start, live, way }: WalkMapProps) {
+export function WalkMap({ showId, map, stops, crowd, done, start, live, way, turn }: WalkMapProps) {
   const [close, setClose] = useState(false);
   const [picked, setPicked] = useState<string | null>(null);
   const frame = useRef<HTMLDivElement>(null);
@@ -140,11 +143,16 @@ export function WalkMap({ showId, map, stops, crowd, done, start, live, way }: W
         </ul>
       </div>
       {live && moved && start && (
-        <div id="you-are" className="border-t border-line px-3 py-3 leading-snug" data-you-are>
-          <SayAloud text={`You are at ${start.kind === "entrance" ? "the entrance" : start.label}.${next ? ` To booth ${next.booth}: ${way?.join(" ") ?? ""}` : ""}`} at="you-are" />
+        <div id="you-are" className="@container border-t border-line px-3 py-3 leading-snug" data-you-are>
+          <SayAloud text={`${turn ? `${turn.title}. ${turn.steps.join(" ")} ` : ""}You are at ${start.kind === "entrance" ? "the entrance" : start.label}.${turn?.first ? next ? ` After that: booth ${next.booth}.` : "" : next ? ` To booth ${next.booth}: ${way?.join(" ") ?? ""}` : ""}`} at="you-are" />
+          {turn && <div className="mb-3" data-turn-first><p className="type-title text-lg wrap-anywhere">{turn.title}</p><p>{turn.text}</p>{turn.first && <Steps steps={turn.steps} className="mt-1" />}</div>}
           <p className="type-title text-lg">{start.kind === "entrance" ? "You are at the entrance." : `You are at ${start.label}.`}</p>
-          {next && way && <p className="font-bold">To booth {next.booth}:</p>}
-          {way && <ol className="mt-1 space-y-1">{way.map((w, i) => <li key={i}>{w}</li>)}</ol>}
+          {turn?.first ? next && <p className="font-bold">After that: booth {next.booth}.</p> : (
+            <>
+              {next && way && <p className="font-bold">To booth {next.booth}:</p>}
+              {way && <Steps steps={way} className="mt-1" />}
+            </>
+          )}
         </div>
       )}
       {live && (

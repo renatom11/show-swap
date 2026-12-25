@@ -28,6 +28,18 @@ export function notFor(source: PriceSource, c: Pick<Card, "condition" | "grader"
 /** After "from": who says so, and whether it is for this card's condition. */
 export const saidBy = (v: { source: PriceSource; not_for?: string; from?: string }): string => `${fileApp(v.from) ? `${fileApp(v.from)!.app} (the owner’s file, ${fileApp(v.from)!.day || "no date"}), not checked by ShowSwap` : PRICE_SOURCE_LABEL[v.source]}${v.not_for ? `, not for this condition (${v.not_for})` : ""}`;
 
+/** Only the file of whoever owns the card says so: their number, and never called a market value. */
+export const isOwn = (v: { source: PriceSource } | null | undefined): boolean => v?.source === "import";
+/** After the figure, in a line of text. */
+export const figureSays = (v: { source: PriceSource; not_for?: string; from?: string }): string => (!isOwn(v) ? `market value, from ${saidBy(v)}` : fileApp(v.from) ? `from ${saidBy(v)}` : "only from the owner’s own file, not checked by anybody");
+/** Figures added up. `own`: some are only out of a file: "all" of them, or "some", and then every part says where it is from. */
+export function addUp(values: readonly ({ cents: number; source: PriceSource } | null | undefined)[]): { cents: number; own: "" | "some" | "all"; parts: [cents: number, from: string][] } {
+  const by = new Map<PriceSource, number>(), known = values.filter((v) => !!v);
+  for (const v of known) by.set(v.source, (by.get(v.source) ?? 0) + v.cents);
+  const sum = (l: Iterable<number>) => [...l].reduce((a, b) => a + b, 0);
+  return { cents: sum(by.values()), own: !by.has("import") ? "" : by.size > 1 ? "some" : "all", parts: [...by].sort(([a], [b]) => Number(a === "import") - Number(b === "import")).map(([s, cents]) => [cents, PRICE_SOURCE_LABEL[s]]) };
+}
+
 /** Another number for the same card, more than double or less than half of the one that is shown: both have to be seen. */
 export interface Apart { cents: number; source: PriceSource; from?: string }
 /** Out of all figures of a card, best first: the one that is furthest from the best. undefined: none is more than double apart. */

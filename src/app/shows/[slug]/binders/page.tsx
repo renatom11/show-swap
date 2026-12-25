@@ -17,6 +17,7 @@ import { QrCode } from "@/components/signs/QrCode";
 import { Button, EmptyState, Input, Notice, Panel, SubmitButton } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
 import { balanceWords } from "@/lib/binders/suggest";
+import { isOwn } from "@/lib/pricing/types";
 import { CODE_MINUTES, MAX_SHOWN, binderNews, getBinders, getShowBySlug, noticesForCards, putOutPlaces, sawMissing, type BinderCard, type BinderView } from "@/lib/data";
 import { showPhase } from "@/lib/format";
 import { siteOrigin } from "@/lib/origin";
@@ -159,7 +160,7 @@ function Asked({ view, showId }: { view: Extract<BinderView, { state: "asked" }>
   );
 }
 
-const weigh = (cards: readonly BinderCard[]) => cards.map((c) => ({ id: c.card.id, cents: c.value?.cents ?? null }));
+const weigh = (cards: readonly BinderCard[]) => cards.map((c) => ({ id: c.card.id, cents: c.value?.cents ?? null, own: isOwn(c.value) }));
 
 function Swap({ view, showId, userId }: { view: Extract<BinderView, { state: "open" }>; showId: number; userId: number }) {
   const { mine, theirs, other } = view;
@@ -187,7 +188,7 @@ function Swap({ view, showId, userId }: { view: Extract<BinderView, { state: "op
       <section aria-live="polite" className="felt mt-4 rounded-2xl p-5 md:p-6">
         <p className="text-xl leading-snug font-bold wrap-anywhere">{line}</p>
         {note && <p className="mt-1">{note}</p>}
-        <p className="mt-1 text-on-felt-muted">{view.rev === 1 && picked > 0 ? "A swap to start from. " : ""}Tap cards in or out, and both phones follow. Market values are a reference, you decide.</p>
+        <p className="mt-1 text-on-felt-muted">{view.rev === 1 && picked > 0 ? "A swap to start from. " : ""}Tap cards in or out, and both phones follow. The values are a reference, you decide.</p>
       </section>
       <Side title="Yours" cards={mine} showId={showId} id={view.id} />
       <Side title={`${other}’s`} cards={theirs} showId={showId} id={view.id} />

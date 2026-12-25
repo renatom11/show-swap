@@ -11,6 +11,7 @@ import { useLook } from "@/components/search/useLook";
 import { Button } from "@/components/ui";
 import { ScanButton } from "@/components/scan/ScanLink";
 import type { Gone, PackDo } from "@/lib/data";
+import { isOwn } from "@/lib/pricing/types";
 import { unpackRows, type PackedRows } from "@/lib/rows";
 import { cardSearchText } from "@/lib/db/text";
 import type { ShowPhase } from "@/lib/format";
@@ -381,7 +382,7 @@ function Row({ row: r, homed, goes, notice, way, slug, unsent, onDo, ask, onYes,
           {set ? (
             <button type="button" onClick={() => onDo(undo)} aria-label={`Undo ${r.name}`} className="-mt-2 -mr-1 min-h-11 px-1 text-sm font-bold underline decoration-2 underline-offset-4">Undo</button>
           ) : r.value ? (
-            <><span className="type-number text-base leading-6">{formatPrice(r.value.cents)}</span><span className="text-[0.6875rem] leading-4 text-muted">Market</span></>
+            <><span className="type-number text-base leading-6">{formatPrice(r.value.cents)}</span><span className="text-[0.6875rem] leading-4 text-muted">{isOwn(r.value) ? "Own file" : "Market"}</span></>
           ) : null}
           {unsent && <span className="text-[0.6875rem] leading-4 font-bold text-reserved-fg">Not sent yet</span>}
         </div>

@@ -77,7 +77,27 @@ describe("a tap", () => {
     await expect(p.send()).rejects.toThrow("Failed to fetch");
     net = () => Response.json({ tap: "no" }); p = await page(); await vi.advanceTimersByTimeAsync(200);
     expect(p.wire.signalNow().taps).toMatchObject([{ is: "no", old: true, label: "Send", path: "/shows/x/cards/1" }]);
-    p.wire.forgetTaps(); expect(session.size).toBe(0);
+    p.wire.tapsOf(null); expect(session.size).toBe(0);
+  });
+  it("can be sent again from another page, with what was typed and the same id, and goes when somebody else signs in", async () => {
+    let p = await page(); net = down; p.wire.tapsOf(7);
+    const form = new FormData(); form.set("1_eta", "around 3"); form.set("1_note", "For my brother");
+    click("Ask them to hold it"); void p.send(form); await vi.advanceTimersByTimeAsync(100);
+    const id = posts()[0].tap;
+    net = () => Response.json({ tap: "no", who: 7 }); p = await page(); p.wire.tapsOf(7); await vi.advanceTimersByTimeAsync(200);
+    expect(p.wire.signalNow().taps).toMatchObject([{ is: "no", old: true }]);
+    const out: string[] = [];
+    net = async (url, init) => { if (url.includes("of=tap")) return Response.json({ tap: "done", who: 7 }); out.push([...(init!.body as FormData).values()].join()); return new Response("0:{}", RSC); };
+    calls = []; p.wire.again(id); await vi.advanceTimersByTimeAsync(200);
+    expect([posts().map((c) => c.tap), p.is()]).toEqual([[id], ["yes"]]);
+    expect(out[0]).toContain("around 3"); expect(out[0]).toContain("For my brother");
+    p.wire.tapsOf(8); expect([p.is(), session.get("showswap:taps") ?? "[]"]).toEqual([[], "[]"]);
+  });
+  it("with a password in it is never kept", async () => {
+    const p = await page(); net = down;
+    const form = new FormData(); form.set("1_password", "hunter2");
+    click("Save"); void p.send(form); await vi.advanceTimersByTimeAsync(100);
+    expect(session.size).toBe(1); expect([...session.values()].join()).not.toContain("hunter2");
   });
   it("of a kind that the phone keeps is handed over, with its button and its id", async () => {
     const p = await page(); net = down; const lost = vi.fn(() => true), sent = vi.fn();

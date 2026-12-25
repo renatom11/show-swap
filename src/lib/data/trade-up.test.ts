@@ -40,7 +40,7 @@ describe("what counts as a table wanting a card", () => {
     start([umbreon]);
     expect(path()).toEqual(PATH);
     expect(view().steps.map((s) => [s.booth, s.compare, s.give[0].why, s.give[0].won, s.value])).toEqual([
-      ["A1", "About even by market value", "on their want list", false, { cents: 10500, source: "import" }], ["B1", "About even by market value", "on their want list", true, { cents: 11000, source: "import" }],
+      ["A1", "About even by the numbers here", "on their want list", false, { cents: 10500, source: "import" }], ["B1", "About even by the numbers here", "on their want list", true, { cents: 11000, source: "import" }],
     ]);
   });
   it("is not a want list that the vendor keeps to themselves, and nothing gives away that there is one", () => {
@@ -136,9 +136,9 @@ describe("values", () => {
   it("says how much they would be short, and that a card is too far off", () => {
     const small = card(fan, "Umbreon", 70, { variant: "Holo" }), tiny = card(fan, "Umbreon", 9, { variant: "Reverse" });
     start([small], lugia);
-    expect(view().steps[0].compare).toBe("By market value you would be about $35 short: bring cash or another card");
+    expect(view().steps[0].compare).toBe("By the numbers here you would be about $35 short: bring cash or another card");
     start([tiny], lugia);
-    expect(view().none).toEqual({ why: "Vault looks for Umbreon, but by market value that is too far from Lugia to call it a trade", tip: "Tick more cards, or a better one." });
+    expect(view().none).toEqual({ why: "Vault looks for Umbreon, but by the numbers here that is too far from Lugia to call it a trade", tip: "Tick more cards, or a better one." });
   });
 });
 
@@ -256,7 +256,7 @@ describe("one trade at a time", () => {
     const all = ["Umbreon > Vault: Lugia", "Lugia > Third: Ho-Oh", "Ho-Oh > Slab: Charizard"];
     for (const [i, [who, get]] of ([[vault, lugia], [third, hooh], [slab, charizard]] as const).entries()) {
       expect(path()).toEqual(all.slice(i));
-      expect(view().steps[0].compare).toBe("About even by market value");
+      expect(view().steps[0].compare).toBe("About even by the numbers here");
       tradedUp(fan.id, show, get); table(who); tradedUp(fan.id, show, get);
       expect(view().changed).toBe("");
     }

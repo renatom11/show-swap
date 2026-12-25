@@ -8,11 +8,13 @@ import { onSaved, readAllMine } from "@/components/pocket/store";
 import { cardGradeLine, cardSetLine } from "@/components/format";
 import { Badge, Button, EmptyState } from "@/components/ui";
 import { agoText, isGone } from "@/lib/pocket/find";
+import type { PocketMine } from "@/lib/pocket/format";
 import { SavedShows } from "./SavedShows";
 
 export const OWN_PAGES: ReadonlySet<string> = new Set(["/reservations", "/wants"]);
 const LINK = "font-bold underline decoration-2 underline-offset-4";
 
+const wantsAt = (m: PocketMine) => m.at?.wants ?? m.savedAt;
 export function OwnView({ page }: { page: string }) {
   const [all, setAll] = useState<{ at: number; own: Awaited<ReturnType<typeof readAllMine>> } | null>(null);
   useEffect(() => {
@@ -25,16 +27,16 @@ export function OwnView({ page }: { page: string }) {
   if (!all) return <div className="page"><Logo className="text-xl" /></div>;
   const holds = page === "/reservations", saved = (at?: number) => (at ? `Saved ${agoText(all.at - at)}` : "Saved earlier");
   // The same list for every show: the newest copy of it.
-  const wants = [...all.own].sort((a, b) => (b.mine.savedAt ?? 0) - (a.mine.savedAt ?? 0)).find(({ mine }) => mine.wants)?.mine;
+  const wants = [...all.own].sort((a, b) => (wantsAt(b.mine) ?? 0) - (wantsAt(a.mine) ?? 0)).find(({ mine }) => mine.wants)?.mine;
   return (
     <div className="page max-w-3xl!">
       <Logo className="text-xl" />
       <h1 className="type-display mt-5 mb-2 text-heading md:text-4xl">{holds ? "Holds" : "Want list"}</h1>
-      <p className="mb-5 rounded-lg bg-sunken px-4 py-2.5" role="status"><b>No signal.</b> {!all.own.length ? "Nothing of yours is on this phone." : holds ? "These are the holds you asked for at the shows on this phone. An answer may have come since." : `${saved(wants?.savedAt)}. To change it you need signal.`} <Button variant="ghost" size="sm" onClick={() => location.reload()}>Try again</Button></p>
+      <p className="mb-5 rounded-lg bg-sunken px-4 py-2.5" role="status"><b>No signal.</b> {!all.own.length ? "Nothing of yours is on this phone." : holds ? "These are the holds you asked for at the shows on this phone. An answer may have come since." : `${saved(wants && wantsAt(wants))}. To change it you need signal.`} <Button variant="ghost" size="sm" onClick={() => location.reload()}>Try again</Button></p>
       {holds ? all.own.map(({ copy, mine }) => (
         <section key={copy.show.show.slug} className="mb-6">
           <h2 className="type-title text-xl wrap-anywhere">{copy.show.show.name}</h2>
-          <p className="mb-3 text-muted">{saved(mine.savedAt)}</p>
+          <p className="mb-3 text-muted">{saved(mine.at?.holds ?? mine.savedAt)}</p>
           {!mine.holds.length && <p>No holds.</p>}
           <ul className="space-y-3">{mine.holds.map((h) => {
             const card = copy.show.cards.find((c) => c.show_card_id === h.show_card_id);

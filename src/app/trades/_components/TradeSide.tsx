@@ -3,6 +3,7 @@ import { CardFace, type CardFaceData } from "@/components/CardFace";
 import { cardGradeLine, cardSetLine, formatPrice, plural } from "@/components/format";
 import { MarketValue, type MarketValueData } from "@/components/MarketValue";
 import { cx } from "@/components/cx";
+import { addUp, isOwn } from "@/lib/pricing/types";
 
 export type TradeRowCard = CardFaceData & { condition: string };
 
@@ -34,17 +35,21 @@ export function TradeCardRow({ card, value, children, action, faded }: TradeCard
   );
 }
 
-/** The market values of one side added up. Says how many cards are missing from the sum instead of hiding them. */
+/** Under a sum: "$88 from TCGplayer, $230 from the owner’s own file". Nothing when all of it is from outside. */
+export const sumSays = (sum: ReturnType<typeof addUp>): string => (sum.own === "all" ? "From the owner’s own file, nobody checked it." : sum.own ? `${sum.parts.map(([cents, from]) => `${formatPrice(cents)} from ${from}`).join(", ")}, which nobody checked.` : "");
+/** The values of one side added up. Says how many cards are missing from the sum, and how much of it only the owner's own file says. */
 export function SideTotal({ values }: { values: (MarketValueData | null | undefined)[] }) {
   const known = values.filter((v) => !!v);
   const missing = values.length - known.length;
   if (values.length === 0) return null;
+  const sum = addUp(known);
   return (
     <p className="mt-3 border-t border-line pt-2">
       <span className="flex items-baseline justify-between gap-3">
-        <span className="text-sm font-bold">Market value{values.length > 1 && " together"}</span>
-        <span className="type-number text-xl leading-7">{known.length ? formatPrice(known.reduce((n, v) => n + v.cents, 0)) : "None yet"}</span>
+        <span className="text-sm font-bold">{sum.own ? "Value" : "Market value"}{values.length > 1 && " together"}</span>
+        <span className="type-number text-xl leading-7">{known.length ? formatPrice(sum.cents) : "None yet"}</span>
       </span>
+      {sum.own && <span className="block text-sm font-semibold" data-own>{sumSays(sum)}</span>}
       {known.length === 0 && <span className="block text-sm text-muted">No price source has a figure for {missing === 1 ? "this card" : "these cards"} yet. Look {missing === 1 ? "it" : "them"} up together at the table.</span>}
       {missing > 0 && known.length > 0 && (
         <span className="block text-sm font-semibold">
@@ -55,10 +60,14 @@ export function SideTotal({ values }: { values: (MarketValueData | null | undefi
   );
 }
 
-export function ReferenceNote({ className }: { className?: string }) {
+/** `values`: those on the page, for whether they come from outside at all. */
+export function ReferenceNote({ values, className }: { values: readonly (MarketValueData | null | undefined)[]; className?: string }) {
+  const own = values.some(isOwn), outside = values.some((v) => v && !isOwn(v));
   return (
     <p className={cx("text-sm text-muted", className)}>
-      Market values come from outside sources and are only a reference. Any cash difference is settled at the table.
+      {!own ? "Market values come from outside sources and are only a reference."
+        : outside ? "What is from the owner’s own file was checked by nobody. Market values come from outside sources. All of it is only a reference."
+        : "What is from the owner’s own file was checked by nobody, and is only a reference."} Any cash difference is settled at the table.
     </p>
   );
 }

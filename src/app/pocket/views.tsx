@@ -44,7 +44,7 @@ import { showPhase } from "@/lib/format";
 import { agoText, askPocket, awayInPocket, boothCounts, directionsTo, isAbsent, isGone, isHere, kindInPocket, quickAnswer, searchPocket, walkOrder } from "@/lib/pocket/find";
 // All of it, and not when it is needed: this page is stored with its scripts for when there is no signal to fetch more.
 import "@/lib/search/all";
-import type { TickSay } from "@/lib/pocket/names";
+import type { Tick, TickSay } from "@/lib/pocket/names";
 import { aloud } from "@/components/aloud";
 import { tick } from "@/components/walk/ticks";
 import { stopNumber, type PocketCard, type PocketMine, type PocketShow } from "@/lib/pocket/format";
@@ -422,7 +422,7 @@ export function ScanView({ copy, base, go }: ViewProps) {
   );
 }
 
-export function WalkView({ copy, base, mine, unsent = 0, trouble, now }: ViewProps & { unsent?: number; trouble?: string; now: number }) {
+export function WalkView({ copy, base, mine, unsent = 0, last, trouble, now }: ViewProps & { unsent?: number; last?: Tick; trouble?: string; now: number }) {
   if (!mine) {
     return (
       <div className="page"><Back href={base}>{copy.show.name}</Back>
@@ -431,6 +431,7 @@ export function WalkView({ copy, base, mine, unsent = 0, trouble, now }: ViewPro
     );
   }
   const done = mine.done ?? [], live = showPhase(copy.show) === "live", tap = (stop: number, say: TickSay) => tick(mine.owner, base, stop, say);
+  const booth = last && [...mine.stops, ...done].find((s) => stopNumber(s) === last.stop), tapped = last && `your “${{ done: "Done here", skip: "Skip for now", reopen: "Put back", next: "" }[last.say]}”${booth ? ` at ${booth.booth || booth.vendor_name}` : ""}`;
   const cells = mine.stops.map((s) => ({ ...s, path: s.path.map(([x, y]) => ({ x, y })) }));
   return (
     <div className="page">
@@ -439,7 +440,7 @@ export function WalkView({ copy, base, mine, unsent = 0, trouble, now }: ViewPro
       <p className="mt-2 mb-5 text-muted">{mine.stops.length ? `${plural(mine.stops.length + mine.more, "booth")}${done.length ? " left" : ""}, in the order to walk them.` : done.length ? "That is everything on your list." : "No booths on your walk when this copy was saved."}{mine.savedAt ? ` Your walk was saved ${agoText(now - mine.savedAt)}.` : ""}</p>
       {mine.hunt && <p className="mb-3 wrap-anywhere">You walk with {mine.hunt.others.join(", ")}. {mine.hunt.meeting && <b>{mine.hunt.meeting}</b>}</p>}
       {trouble && <p role="alert" className="mb-3 font-bold text-danger-text">{trouble}</p>}
-      {(mine.stops.length > 0 || unsent > 0) && live && <p className="rounded-lg border border-line-strong px-4 py-3" role="status" data-ticks>{unsent ? <><b>{unsent === 1 ? "1 tap is" : `${unsent} taps are`} not sent yet.</b> {unsent === 1 ? "It waits" : "They wait"} on this phone and {unsent === 1 ? "goes" : "go"} out as soon as there is signal.</> : "You can go on without signal. What you tap here is sent once there is some."}</p>}
+      {(mine.stops.length > 0 || unsent > 0) && live && <p className="rounded-lg border border-line-strong px-4 py-3" role="status" data-ticks>{unsent === 1 && last?.maybe && last.unsent ? <><b>We don’t know yet if {tapped} arrived.</b> We look as soon as there is signal.</> : unsent ? <><b>{unsent === 1 ? "1 tap is" : `${unsent} taps are`} not sent yet.</b> {unsent === 1 ? "It waits" : "They wait"} on this phone and {unsent === 1 ? "goes" : "go"} out as soon as there is signal.</> : last?.came ? <><b>It arrived:</b> {tapped}.</> : "You can go on without signal. What you tap here is sent once there is some."}</p>}
       <div className="mt-5 grid items-start gap-6 md:grid-cols-2">
         {copy.map && cells.some((s) => s.path.length) && (
           <WalkMap showId={0} map={copy.map} stops={cells.filter((s) => s.path.length)} done={done.map((d) => d.booth)} start={mine.start} live={false} />

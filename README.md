@@ -273,7 +273,8 @@ reservations, agreed trades and cards added with "Add to my walk". Stops are wor
 wording and the reading of free-text arrival times ("Saturday around 2"). A time that is not plain is shown, not used.
 
 - A hold for another day of the show stands under the walk as "Also asked, for another day", with "Put on this walk". One whose time cannot be read as a day is on the walk.
-- While a number of theirs is next or called, that table leads the page (`turnAhead`), and the order of the walk stays.
+- While a number of theirs is next or called, that table leads the page and the answer to "I'm here" (`turnAhead`), and the order of the walk stays.
+- The way to the next stop is the numbered `Steps` (`src/components/route/Steps.tsx`), the same after "I'm here" and on Last call.
 - With large text nothing sticks: "Done here" comes after the numbered steps, and the focus goes to the next booth, or to "That is everything on your list".
 
 ## Hunt together
@@ -895,15 +896,17 @@ page and stores only `/pocket`, fetched without cookies, which draws the address
 is `on`. `/today` is where the installed app starts.
 
 Without signal `/reservations` and `/wants` show the holds and wants that came with the walk (`src/app/pocket/OwnView.tsx`), with their age. Messages are not kept.
+`src/components/pocket/Seen.tsx`: what My walk, Holds or a card said live is written into that copy at once, out of what the page has in hand, so without signal nobody reads less than they saw last.
 
 ### When the signal goes in the middle of a tap
 
 `src/components/signal/wire.ts` stands between every page and the network (`src/instrumentation-client.ts`), so no button needs an answer of its own to this:
-- **A tap** (any server action somebody pressed a button for) carries an id, `x-tap`. When no answer comes, the page stays as it is, with what was typed, and a strip says "We don't know yet if it arrived". Once there is signal the phone asks `/shows/-/live?of=tap`. It arrived: the same request goes out again with the same id, brings the answer, and the strip says "Sent". It did not: "Not sent", with "Send again".
+- **A tap** (any server action somebody pressed a button for) carries an id, `x-tap`. When no answer comes, the page stays as it is, with what was typed, and a strip says "We don't know yet if your hold for Lucas Raymond arrived" (`data-sends` on a form gives it the word). The strip is in the saved copy too, and goes at sign-out. Once there is signal the phone asks `/shows/-/live?of=tap`. It arrived: the same request goes out again with the same id, brings the answer, and the strip says "Sent". It did not: "Not sent", with "Send again", also from another page: the form, without files, sign-in or anything secret, waits in `sessionStorage`.
 - **Sent twice is done once:** an action that makes something new, or whose second try would be refused, does it inside `once(userId, await tapId(), …)` (`src/lib/data/once.ts`). The deed and its id are one transaction in `taps`, kept for two days. An action that only sets how something is does not need it. A new action that creates something does.
 - **A page that refreshes itself** waits for the signal instead of being thrown away. **A link** opens the saved copy; where there is none it says so and opens by itself later.
 - **The walk goes on:** ticks wait on the phone (`src/components/walk/ticks.ts`) and are laid over the saved walk (`src/lib/pocket/ticks.ts`), marked "Not sent yet". A tick on the live page without an answer goes there as well. The personal part of the copy is renewed after every other tap on a page of the show (about 560 rows read for a visitor with a full walk), and otherwise every nine minutes instead of five.
 - `src/app/error.tsx` and `global-error.tsx` stand in for the framework's own page. A page that came halfway is loaded again once by itself.
+- An answer whose scripts are not on the phone yet waits for them. What a page loads later without being asked stands in `orNothing()` (`src/components/or-nothing.ts`), so that a missing extra never breaks it.
 - We don't use Next's `experimental.useOffline`: it sends an action again on the word that one without an answer never arrived.
 
 ## Point at the slab
@@ -1231,5 +1234,6 @@ in the schema for old databases; the application never reads or writes it.
   edited card and the vendor's own button. A list, its filters and the card's page therefore say the same.
 - **What a figure is not** stands beside it: "Not for this condition (HP)" on a played raw card (`notFor` in `src/lib/pricing/types.ts`), and "Value
   in the vendor's own file", age unknown, for one from an import; "Collectr market price, Dec 20, 2026" with "not checked by ShowSwap" when the file is Collectr's own. No figure is worked out for a condition.
+- **A sum** says where it is from as soon as part of it is only in somebody's own file: "$88 from TCGplayer, $230 from the owner's own file" (`addUp` in `src/lib/pricing/types.ts`, `sumSays` in `TradeSide.tsx`). It is then a "Value", never a "Market value".
 - **Two figures more than double apart** both stand on the card's page, next to what they were told, and in the copy on the phone (`farApart`; `apart` in the values). The word for the condition of a raw card says who gave it.
 - **The cert number** has a way to the grader's own check (`certCheck` in `src/lib/card-words.ts`) and never a tick. "What do these words mean?" explains only the words on that card.

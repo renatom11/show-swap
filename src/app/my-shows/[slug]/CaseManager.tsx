@@ -656,7 +656,7 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
 
       <div className="mt-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <p className="min-w-0 flex-1 basis-64 text-sm text-muted">
-          The dollar figure by each card is its market value and where it comes from. There is no price to set: you name yours at the booth.
+          The dollar figure by each card is a market value or the number from your own file, and says which. There is no price to set: you name yours at the booth.
         </p>
         <RefreshValuesButton showId={showId} />
       </div>

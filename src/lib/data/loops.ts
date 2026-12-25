@@ -22,6 +22,8 @@ import {
   type LegRow, type LoopRow, type LoopStatus,
 } from "./loop-settle";
 import { marketValues, type MarketValue } from "./market";
+import { isOwn } from "@/lib/pricing/types";
+import { ownWords } from "@/lib/trade-up/words";
 import { ownValues } from "./own-values";
 import { noticesForCards, type MissingNotice } from "./missing";
 import { notify, rowKey } from "./notifications";
@@ -189,7 +191,7 @@ function balanceOf(people: LoopView["people"]): LoopView["balance"] {
   const values = people.map((p) => p.gives.value?.cents ?? null);
   const lines: string[] = [];
   let even = true;
-  const none = people.filter((p) => !p.gives.value);
+  const none = people.filter((p) => !p.gives.value), own = people.filter((p) => isOwn(p.gives.value)), market = own.length ? "by the numbers here" : "on the market";
   people.forEach((p, i) => {
     const give = values[i];
     const get = values[(i + people.length - 1) % people.length];
@@ -197,7 +199,7 @@ function balanceOf(people: LoopView["people"]): LoopView["balance"] {
     if (s === null || s >= EVEN_SHARE) return;
     even = false;
     const lighter = give! < get!;
-    if (p.me) lines.push(lighter ? "Your side is lighter: your card is worth less on the market than the one you get." : "You give the heavier card: it is worth more on the market than the one you get.");
+    if (p.me) lines.push(lighter ? `Your side is lighter: your card is worth less ${market} than the one you get.` : `You give the heavier card: it is worth more ${market} than the one you get.`);
     // In a straight swap that would be the same thing said twice.
     else if (people.length > 2) lines.push(lighter ? `${p.name} has the lighter side.` : `${p.name} gives a heavier card than they get.`);
   });
@@ -205,7 +207,8 @@ function balanceOf(people: LoopView["people"]): LoopView["balance"] {
     even = false;
     lines.push(`${list(none.map((p) => p.gives.name))} ${hasHave(none.map((p) => p.gives.name))} no market value yet, so check ${none.length > 1 ? "those" : "that one"} yourself.`);
   }
-  if (even) lines.push("About even on market value, all the way round.");
+  if (even) lines.push(`About even ${own.length ? "by the numbers here" : "on market value"}, all the way round.`);
+  if (own.length && !none.length) lines.push(`${ownWords(own.map((p) => p.gives.name))}.`);
   return { even, lines };
 }
 

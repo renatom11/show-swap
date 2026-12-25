@@ -82,7 +82,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         </main>
         {told && <Suspense><StoryStrip {...told} foot /></Suspense>}
         {!shell && <SiteFooter />}
-        {!shell && <SignalStrip who={user?.id ?? null} />}
+        <SignalStrip who={shell ? undefined : user?.id ?? null} />
       </body>
     </html>
   );

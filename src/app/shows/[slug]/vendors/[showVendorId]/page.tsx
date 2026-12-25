@@ -38,11 +38,13 @@ import { buyingOf, digTableAt, lineAt } from "@/lib/data";
 import { saysWords, sortWords } from "@/lib/dig/boxes";
 import { WHEN_WORDS, buyingWords, isBuying } from "@/lib/sell/kinds";
 import { BlockPerson, Report } from "@/components/Report";
+import { cx } from "@/components/cx";
 import { SameName } from "@/components/SameName";
 import { hasBlocked, mySaid, nameTwins } from "@/lib/data";
 import { FromPost } from "@/components/post/FromPost";
 import { linkPreview } from "../../../../_lib/preview";
 import { boothIndex, matchBooths } from "@/lib/floormap";
+import { isOwn } from "@/lib/pricing/types";
 import { pictureAlt, postNews } from "@/lib/data";
 import { refreshPricesLater } from "../../../../_lib/prices";
 import { LOST } from "../../help/words";
@@ -74,6 +76,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const description = `${show.called_off ? "This show is called off. " : ""}${plural(vendor.card_count, "card")}${vendor.partial ? " shown" : ""} in ${vendor.name}’s case at ${show.name}, ${formatDateRange(show.starts_on, show.ends_on)}. ${vendor.blurb || vendor.bio}`.trim();
   return { title, description, ...(await linkPreview("case", vendor.id, { title, description, url: `/shows/${show.slug}/vendors/${vendor.id}`, alt: pictureAlt("case", { title: vendor.name, booth: vendor.booth, show: show.name, off: show.called_off !== "" }) })) };
 }
+
+/** "About you" of the vendor's account, under the line for this show. */
+const ABOUT = "mt-1 max-w-2xl text-sm whitespace-pre-line text-muted wrap-anywhere", ABOUT_SHORT = 160;
 
 function Tiles({ entries, base, values, called, lots }: { entries: CaseEntry[]; base: string; values: MarketValues; called: ReadonlySet<number>; lots: ReadonlyMap<number, LotTag> }) {
   // Several tables, and the vendor has said for some of the cards which one: then it stands on each.
@@ -209,7 +214,12 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
             <h1 className="type-display text-heading wrap-break-word md:text-4xl">{vendor.name}</h1>
             {mine && <AwayTag away={away} className="mt-2 text-sm!" />}
             {(vendor.blurb || vendor.bio) && <p className="mt-2 max-w-2xl text-muted md:text-lg">{vendor.blurb || vendor.bio}</p>}
-            {vendor.blurb && vendor.bio && vendor.bio !== vendor.blurb && <p className="mt-1 max-w-2xl text-sm text-muted max-md:hidden">{vendor.bio}</p>}
+            {/* "About you" says that it shows here: also on a phone, where a long one has its rest under one tap. */}
+            {vendor.blurb && vendor.bio && vendor.bio !== vendor.blurb && (vendor.bio.length <= ABOUT_SHORT ? <p className={ABOUT}>{vendor.bio}</p> : (
+              <details className="group">
+                <summary className="list-none [&::-webkit-details-marker]:hidden"><span className={cx(ABOUT, "line-clamp-3 group-open:line-clamp-none")}>{vendor.bio}</span><span className="flex min-h-11 items-center text-sm font-bold underline decoration-2 underline-offset-4 group-open:hidden">Read all of it</span></summary>
+              </details>
+            ))}
             <p className="mt-3 text-sm font-bold tabular-nums">
               {cardsShown(open.length, vendor.partial)}
               {pcCount > 0 && <span className="font-semibold text-pc-fg"> · {pcCount.toLocaleString("en-US")} personal collection (not for sale, ask to see)</span>}
@@ -307,12 +317,12 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
               current={sort ?? ""}
               chips={[
                 { key: "", label: "A to Z", href: sortHref("") },
-                { key: "high", label: "Market value: high to low", href: sortHref("high") },
-                { key: "low", label: "Market value: low to high", href: sortHref("low") },
+                { key: "high", label: "Value: high to low", href: sortHref("high") },
+                { key: "low", label: "Value: low to high", href: sortHref("low") },
               ]}
             />}
             <p className="mt-2 text-sm text-muted">
-              The dollar figure is a market value, not {vendor.name}’s price{past ? "." : `: ask at ${boothText}.`}
+              {entries.some((e) => isOwn(values[e.id])) ? "The dollar figure is a market value, or a number from the vendor’s own file where it says so. It is" : "The dollar figure is a market value,"} not {vendor.name}’s price{past ? "." : `: ask at ${boothText}.`}
             </p>
           </div>
           {page === 1 && !q && lots.length > 0 && (

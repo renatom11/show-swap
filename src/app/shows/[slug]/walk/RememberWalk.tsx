@@ -12,8 +12,8 @@ export function RememberWalk({ showId, cards, route }: { showId: number; cards: 
   return null;
 }
 
-/** Back to the top when the next stop comes up: the button that brought it is at the bottom. */
-export function ScrollToStop({ stop }: { stop: number }) {
+/** Back to the top when the next stop comes up: the button that brought it is at the bottom. `turn`: a table where it is their turn comes first, and what was tapped says so where it is. */
+export function ScrollToStop({ stop, turn }: { stop: number; turn: boolean }) {
   useEffect(() => {
     const key = "showswap:walk-stop";
     let before: string | null = null;
@@ -21,9 +21,10 @@ export function ScrollToStop({ stop }: { stop: number }) {
       before = sessionStorage.getItem(key);
       sessionStorage.setItem(key, String(stop));
     } catch {} // storage switched off
-    if (before === null || before === String(stop)) return;
+    if (before === null || before === String(stop) || turn) return;
     const el = document.getElementById("current-stop");
     if (el && el.getBoundingClientRect().top < 60) el.scrollIntoView({ block: "start" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the stop changes
   }, [stop]);
   return null;
 }
