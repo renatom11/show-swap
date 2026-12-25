@@ -426,6 +426,14 @@ CREATE TABLE IF NOT EXISTS walk_cards (
   PRIMARY KEY (user_id, show_card_id)
 );
 CREATE INDEX IF NOT EXISTS walk_cards_show_card ON walk_cards(show_card_id);
+-- Taps that have done what they were for, so that one sent again after a lost signal does nothing (src/lib/data/once.ts). Two days.
+CREATE TABLE IF NOT EXISTS taps (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  id      TEXT NOT NULL,
+  at      TEXT NOT NULL,
+  answer  TEXT NOT NULL,
+  PRIMARY KEY (user_id, id)
+);
 -- Vendors put off with "Skip for now".
 CREATE TABLE IF NOT EXISTS walk_skips (
   user_id        INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

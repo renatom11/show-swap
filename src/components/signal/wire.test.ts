@@ -1,0 +1,115 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { PATIENCE_MS } from "./wire";
+
+const RSC = { headers: { "content-type": "text/x-component" } };
+type Net = (url: string, init?: RequestInit) => Response | Promise<Response>;
+let net: Net, calls: { url: string; tap: string }[], on: Record<string, ((e: unknown) => void)[]>, session: Map<string, string>, goes: string[], controller: object | null, saved: boolean;
+const click = (label: string) => { for (const f of on.click) f({ type: "click", target: { closest: (s: string) => (s === "button" ? { textContent: label, closest: () => null } : null) } }); };
+const down: Net = () => { throw new TypeError("Failed to fetch"); };
+async function page() {
+  vi.resetModules();
+  on = {};
+  const window = { addEventListener: (n: string, f: (e: unknown) => void) => (on[n] ??= []).push(f), removeEventListener: (n: string, f: (e: unknown) => void) => { on[n] = (on[n] ?? []).filter((x) => x !== f); }, dispatchEvent: (e: Event) => { for (const f of on[e.type] ?? []) f(e); return true; },
+    fetch: async (url: string, init?: RequestInit) => { calls.push({ url: String(url), tap: (init?.headers as Record<string, string>)?.["x-tap"] ?? "" }); return net(String(url), init); } };
+  vi.stubGlobal("window", window);
+  const wire = await import("./wire");
+  wire.install();
+  const send = (body: BodyInit = "[]") => (window.fetch as unknown as typeof fetch)("/x", { method: "POST", headers: { "next-action": "abc" }, body });
+  const load = (url: string) => (window.fetch as unknown as typeof fetch)(url, { headers: { rsc: "1" } });
+  return { wire, window, send, load, is: () => wire.signalNow().taps.map((t) => t.is) };
+}
+const posts = () => calls.filter((c) => c.tap), asks = () => calls.filter((c) => c.url.includes("of=tap"));
+beforeEach(() => {
+  vi.useFakeTimers(); calls = []; session = new Map(); goes = []; controller = null; saved = false;
+  vi.stubGlobal("location", { pathname: "/shows/x/cards/1", search: "", href: "https://s.test/shows/x/cards/1", assign: (u: unknown) => goes.push(String(u)) });
+  vi.stubGlobal("document", { visibilityState: "visible" });
+  vi.stubGlobal("navigator", { serviceWorker: { get controller() { return controller; } } });
+  vi.stubGlobal("caches", { open: async () => ({ match: async () => (saved ? new Response("{}") : undefined) }) });
+  vi.stubGlobal("sessionStorage", { getItem: (k: string) => session.get(k) ?? null, setItem: (k: string, v: string) => session.set(k, v), removeItem: (k: string) => session.delete(k) });
+});
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+describe("a tap", () => {
+  it("with an answer goes out once with an id, and nothing is shown or asked", async () => {
+    const p = await page(); net = () => new Response("0:{}", RSC);
+    let told = 0; p.window.addEventListener("showswap:tapped", () => { told++; });
+    click("Hold it"); expect(await (await p.send()).text()).toBe("0:{}");
+    expect([calls.length, posts().length, told, p.is(), session.size]).toEqual([1, 1, 1, [], 0]);
+    expect(posts()[0].tap).toMatch(/^[0-9a-f]{24}$/);
+  });
+  it("that did not arrive waits, says so, and is sent again with the same id only when asked for, once for two taps", async () => {
+    const p = await page(); net = down;
+    let got = ""; click("Hold it"); void p.send().then(async (r) => { got = await r.text(); });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect([p.is(), p.wire.signalNow().taps[0].label, posts().length, got]).toEqual([["wait"], "Hold it", 1, ""]);
+    const done = new Set<string>();
+    net = (url, init) => { if (url.includes("of=tap")) return Response.json({ tap: done.has(url.split("id=")[1]) ? "done" : "no" }); done.add((init!.headers as Record<string, string>)["x-tap"]); return new Response("yes", RSC); };
+    await vi.advanceTimersByTimeAsync(11_000);
+    expect([p.is(), posts().length]).toEqual([["no"], 1]);
+    const id = p.wire.signalNow().taps[0].id; p.wire.again(id); p.wire.again(id);
+    await vi.advanceTimersByTimeAsync(10);
+    expect([p.is(), got, posts().map((c) => c.tap)]).toEqual([["yes"], "yes", [id, id]]);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(p.is()).toEqual([]);
+  });
+  it("that arrived without an answer fetches it by itself: also behind the Wi-Fi's own page, and when the answer broke off", async () => {
+    for (const lost of [down, () => new Response("<html>Sign in to HallNet</html>", { headers: { "content-type": "text/html" } }), () => new Response(new ReadableStream({ start: (c) => c.error(new TypeError("network error")) }), RSC)] as Net[]) {
+      calls = [];
+      const p = await page(); let first = true;
+      net = (url, init) => { if (url.includes("of=tap")) return Response.json({ tap: "done" }); if (first) { first = false; return lost(url, init); } return new Response("yes", RSC); };
+      let got = ""; click("Send"); void p.send().then(async (r) => { got = await r.text(); });
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect([got, posts().length, p.is()]).toEqual(["yes", 2, ["yes"]]);
+    }
+  });
+  it("that is only slow is not sent twice", async () => {
+    const p = await page(); let arrive: (r: Response) => void = () => {};
+    net = (url) => (url.includes("of=tap") ? Response.json({ tap: "heard" }) : new Promise((r) => { arrive = r; }));
+    let got = ""; click("Send"); void p.send().then(async (r) => { got = await r.text(); });
+    await vi.advanceTimersByTimeAsync(PATIENCE_MS + 5_000);
+    expect(p.is()).toEqual(["wait"]);
+    arrive(new Response("late", RSC)); await vi.advanceTimersByTimeAsync(10);
+    expect([got, posts().length, p.is()]).toEqual(["late", 1, []]);
+  });
+  it("whose page is gone is known to the next one, and what a page does by itself is nobody's", async () => {
+    let p = await page(); net = down;
+    click("Send"); void p.send(); await vi.advanceTimersByTimeAsync(100);
+    await expect(p.send()).rejects.toThrow("Failed to fetch");
+    net = () => Response.json({ tap: "no" }); p = await page(); await vi.advanceTimersByTimeAsync(200);
+    expect(p.wire.signalNow().taps).toMatchObject([{ is: "no", old: true, label: "Send", path: "/shows/x/cards/1" }]);
+    p.wire.forgetTaps(); expect(session.size).toBe(0);
+  });
+  it("of a kind that the phone keeps is handed over, with its button and its id", async () => {
+    const p = await page(); net = down; const lost = vi.fn(() => true), sent = vi.fn();
+    p.wire.keepTaps("tick", lost, sent);
+    const form = () => { const f = new FormData(); f.set("1_tick", "12"); f.set("1_op", "done"); return f; };
+    click("Done here"); void p.send(form()); await vi.advanceTimersByTimeAsync(20);
+    expect([lost.mock.calls, p.is()]).toEqual([[["12", "done", posts()[0].tap]], []]);
+    net = () => new Response("ok", RSC); click("Done here"); await p.send(form());
+    expect(sent).toHaveBeenCalledWith("12", "done");
+  });
+});
+
+describe("a page", () => {
+  it("that refreshes itself without signal waits, and is not thrown away", async () => {
+    const p = await page(); controller = {}; net = down; let got = "";
+    void p.load("/shows/x/cards/1?_rsc=1").then(async (r) => { got = await r.text(); });
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect([got, p.wire.signalNow().page]).toEqual(["", false]);
+    net = (url) => (url.includes("of=tap") ? Response.json({ tap: "no" }) : new Response("new", RSC));
+    await vi.advanceTimersByTimeAsync(11_000);
+    expect(got).toBe("new");
+  });
+  it("somebody taps is left to the saved copy, and waits where there is none", async () => {
+    const p = await page(); net = down; controller = {};
+    await expect(p.load("/shows/x/vendors/2?_rsc=1")).rejects.toThrow();
+    controller = null; void p.load("/shows/x/vendors/2?_rsc=1"); await vi.advanceTimersByTimeAsync(50);
+    expect(p.wire.signalNow().page).toBe(true);
+  });
+  it("of a saved show is not waited for longer than eight seconds", async () => {
+    const p = await page(); controller = {}; saved = true; net = () => new Promise(() => {});
+    void p.load("/shows/x/vendors/2?_rsc=1"); await vi.advanceTimersByTimeAsync(7_900); expect(goes).toEqual([]);
+    await vi.advanceTimersByTimeAsync(200); expect(goes).toEqual(["https://s.test/shows/x/vendors/2?saved=1"]);
+    expect(asks()).toEqual([]);
+  });
+});

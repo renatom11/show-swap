@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
-import { addSellLine, addToSell, askAhead, getShow, sayWhatItIs, sellableIds, takeBackAsk, takeOffSell } from "@/lib/data";
+import { addSellLine, addToSell, askAhead, getShow, sayWhatItIs, sellableIds, takeBackAsk, takeOffSell, once } from "@/lib/data";
+import { tapId } from "@/lib/tap";
 import { plural } from "@/components/format";
 import { toId, toIds, type FormState } from "../../../cards/_lib/options";
 import { SIGNED_OUT, failure, str, typedValues } from "../../../cards/_lib/server";
@@ -15,7 +16,7 @@ async function run(showId: number, form: FormData | null, act: (userId: number) 
   if (!show) return { error: "That show is no longer listed" };
   let out: FormState | void;
   try {
-    out = act(user.id);
+    out = once(user.id, await tapId(), () => act(user.id));
   } catch (e) {
     return { error: failure(e).message, ...(form && { values: typedValues(form) }) };
   }

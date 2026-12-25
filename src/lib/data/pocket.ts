@@ -9,7 +9,7 @@ import { getDb } from "@/lib/db";
 import { showPhase, showToday, type Clock } from "@/lib/format";
 import { CARD_PARTS, MINE_VERSION, VALUE_PARTS, bucketOf, joinUpdate, makeToken, packCards, packHall, packLive, packValues, partsToSend, type PocketMine, type PocketRow, type PocketValue } from "@/lib/pocket/format";
 import { kidsLine } from "@/lib/kids/types";
-import type { Show } from "@/lib/types";
+import type { Show, Want } from "@/lib/types";
 import { breaksAt } from "./away";
 import { digTables } from "./dig";
 import { showLots } from "./lots";
@@ -127,6 +127,9 @@ export function pocketUpdate(slug: string, have?: string | null, at: number = Da
   return { body: send.length ? joinUpdate(b.token, send, b.json) : null, token: b.token, age: Math.round((at - b.checkedAt) / 1000) };
 }
 
+const wantDetail = (w: Pick<Want, "form" | "min_grade" | "paused" | "note">) => [
+  w.min_grade ? `Graded ${w.min_grade}${w.min_grade < 10 ? " or better" : ""}` : { any: "", graded: "Graded only", raw: "Raw only" }[w.form], w.paused ? "Paused" : "", w.note,
+].filter(Boolean).join(" · ");
 /** Tables with a box for this person, on their phone. */
 const MAX_DIG_TABLES = 8;
 /** One person's own walk and holds, to be kept on their phone. Only ever for the acting user. */
@@ -141,6 +144,7 @@ export function pocketMine(userId: number, slug: string, at: Clock = new Date())
        WHERE r.requester_id = ? AND sv.show_id = ? AND sv.removed_at = '' AND r.status IN ('pending','confirmed') ORDER BY r.id`,
     )
     .all(userId, show.id) as { show_card_id: number; confirmed: number; eta: string }[];
+  const wants = getDb().prepare("SELECT query, form, min_grade, paused, note FROM wants WHERE user_id = ? ORDER BY id DESC LIMIT 100").all(userId) as Want[];
   const hunt = huntOnWalk(userId, show.id, at), digs = digTables(userId, show, at).slice(0, MAX_DIG_TABLES), behind = behindTables(userId, show, at);
   return {
     ...(digs.length && { digs }),
@@ -154,6 +158,8 @@ export function pocketMine(userId: number, slug: string, at: Clock = new Date())
       ...(s.digs.length && { digs: s.digs }),
       ...(s.since && { back: whyBack(s.since, forThem(s, s.since).map((c) => c.name)) }),
     })),
+    done: walk.done.map(({ id, show_vendor_id, vendor_name, booth, number }) => ({ show_vendor_id, ...(id !== show_vendor_id && { id }), vendor_name, booth, number })),
+    wants: wants.map((w) => ({ query: w.query, detail: wantDetail(w) })),
     bring: walk.bring.map(({ name, vendor_name, booth }) => ({ name, vendor_name, booth })),
     holds: holds.map((h) => ({ ...h, confirmed: Boolean(h.confirmed) })),
   };

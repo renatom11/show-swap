@@ -2,8 +2,9 @@
 
 import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/auth";
+import { tapId } from "@/lib/tap";
 import {
-  addToLot, answerSplit, answerSwap, breakUpLot, claimShare, holdLot, leaveSplit, letGroupGo, makeLot, offerSwap, passLotCard, renameLot, seekSplit, sellLot, setMeeting, stopSeeking, takeBackSwap, takeFromLot,
+  addToLot, answerSplit, answerSwap, breakUpLot, claimShare, holdLot, leaveSplit, letGroupGo, makeLot, once, offerSwap, passLotCard, renameLot, seekSplit, sellLot, setMeeting, stopSeeking, takeBackSwap, takeFromLot,
 } from "@/lib/data";
 import { plural } from "@/components/format";
 import { toId, toIds, type ActionResult, type FormState } from "../../../cards/_lib/options";
@@ -32,7 +33,7 @@ export async function makeLotAction(showId: number, showCardIds: number[], input
   const ids = toIds(Array.isArray(showCardIds) ? showCardIds : []);
   try {
     if (id(input?.lotId)) addToLot(user.id, id(input.lotId), ids);
-    else makeLot(user.id, id(showId), { name: String(input?.name ?? "").slice(0, 200), note: String(input?.note ?? "").slice(0, 500), showCardIds: ids });
+    else once(user.id, await tapId(), () => { makeLot(user.id, id(showId), { name: String(input?.name ?? "").slice(0, 200), note: String(input?.note ?? "").slice(0, 500), showCardIds: ids }); });
   } catch (e) {
     return failure(e);
   }

@@ -849,7 +849,7 @@ Every search, want and question in the Ask Log reads its words in one place (`sr
 ## The pocket show
 
 Opening a show that is on, or starts within a week, saves it on the phone: every case, the floor map and, signed in, the
-person's walk and holds. `src/lib/pocket/format.ts` describes the format: fixed parts with a hash each, so a phone sends the token
+person's walk, holds and wants. `src/lib/pocket/format.ts` describes the format: fixed parts with a hash each, so a phone sends the token
 it has and gets only what changed (`GET /api/pocket/<slug>?have=<token>`, 204 when nothing did). `src/lib/data/pocket.ts` keeps
 the finished parts in memory and looks at the database at most once a minute. The matching rules are in
 `src/lib/search/match.ts`, used by the server's SQL and by the phone.
@@ -859,6 +859,18 @@ in (`src/components/pocket`). The service worker (`src/lib/pocket/worker.ts`, se
 page and stores only `/pocket`, fetched without cookies, which draws the address it was opened at from the saved copy. Set
 `SHOWSWAP_OFFLINE=off` to remove the worker and all saved data from phones as they come back; `next dev` has it off unless it
 is `on`. `/today` is where the installed app starts.
+
+Without signal `/reservations` and `/wants` show the holds and wants that came with the walk (`src/app/pocket/OwnView.tsx`), with their age. Messages are not kept.
+
+### When the signal goes in the middle of a tap
+
+`src/components/signal/wire.ts` stands between every page and the network (`src/instrumentation-client.ts`), so no button needs an answer of its own to this:
+- **A tap** (any server action somebody pressed a button for) carries an id, `x-tap`. When no answer comes, the page stays as it is, with what was typed, and a strip says "We don't know yet if it arrived". Once there is signal the phone asks `/shows/-/live?of=tap`. It arrived: the same request goes out again with the same id, brings the answer, and the strip says "Sent". It did not: "Not sent", with "Send again".
+- **Sent twice is done once:** an action that makes something new, or whose second try would be refused, does it inside `once(userId, await tapId(), …)` (`src/lib/data/once.ts`). The deed and its id are one transaction in `taps`, kept for two days. An action that only sets how something is does not need it. A new action that creates something does.
+- **A page that refreshes itself** waits for the signal instead of being thrown away. **A link** opens the saved copy; where there is none it says so and opens by itself later.
+- **The walk goes on:** ticks wait on the phone (`src/components/walk/ticks.ts`) and are laid over the saved walk (`src/lib/pocket/ticks.ts`), marked "Not sent yet". A tick on the live page without an answer goes there as well. The personal part of the copy is renewed after every other tap on a page of the show (about 560 rows read for a visitor with a full walk), and otherwise every nine minutes instead of five.
+- `src/app/error.tsx` and `global-error.tsx` stand in for the framework's own page. A page that came halfway is loaded again once by itself.
+- We don't use Next's `experimental.useOffline`: it sends an action again on the word that one without an answer never arrived.
 
 ## Point at the slab
 

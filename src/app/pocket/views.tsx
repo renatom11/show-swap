@@ -33,10 +33,13 @@ import { readPlace, readSpot, spotParam } from "@/lib/search/place";
 import { boothIndex, matchBooths } from "@/lib/floormap";
 import { NOT_TODAY, backWords } from "@/lib/away";
 import { showPhase } from "@/lib/format";
-import { askPocket, awayInPocket, boothCounts, directionsTo, isAbsent, isGone, isHere, kindInPocket, quickAnswer, searchPocket, walkOrder } from "@/lib/pocket/find";
+import { agoText, askPocket, awayInPocket, boothCounts, directionsTo, isAbsent, isGone, isHere, kindInPocket, quickAnswer, searchPocket, walkOrder } from "@/lib/pocket/find";
 // All of it, and not when it is needed: this page is stored with its scripts for when there is no signal to fetch more.
 import "@/lib/search/all";
-import type { PocketCard, PocketMine, PocketShow } from "@/lib/pocket/format";
+import type { TickSay } from "@/lib/pocket/names";
+import { aloud } from "@/components/aloud";
+import { tick } from "@/components/walk/ticks";
+import { stopNumber, type PocketCard, type PocketMine, type PocketShow } from "@/lib/pocket/format";
 import { cardsShown, hallLine } from "@/lib/tables/hall";
 import { INTENT_LABEL, LOCATION_LABEL, type CardLocation, type Intent } from "@/lib/types";
 
@@ -380,7 +383,7 @@ export function ScanView({ copy, base, go }: ViewProps) {
   );
 }
 
-export function WalkView({ copy, base, mine }: ViewProps) {
+export function WalkView({ copy, base, mine, unsent = 0, trouble, now }: ViewProps & { unsent?: number; trouble?: string; now: number }) {
   if (!mine) {
     return (
       <div className="page"><Back href={base}>{copy.show.name}</Back>
@@ -388,21 +391,23 @@ export function WalkView({ copy, base, mine }: ViewProps) {
       </div>
     );
   }
+  const done = mine.done ?? [], live = showPhase(copy.show) === "live", tap = (stop: number, say: TickSay) => tick(mine.owner, base, stop, say);
   const cells = mine.stops.map((s) => ({ ...s, path: s.path.map(([x, y]) => ({ x, y })) }));
   return (
     <div className="page">
       <Back href={base}>{copy.show.name}</Back>
       <h1 className="type-display text-heading md:text-4xl">My walk</h1>
-      <p className="mt-2 mb-5 text-muted">{mine.stops.length ? `${plural(mine.stops.length + mine.more, "booth")}, in the order to walk them.` : "No booths on your walk when this copy was saved."}</p>
+      <p className="mt-2 mb-5 text-muted">{mine.stops.length ? `${plural(mine.stops.length + mine.more, "booth")}${done.length ? " left" : ""}, in the order to walk them.` : done.length ? "That is everything on your list." : "No booths on your walk when this copy was saved."}{mine.savedAt ? ` Your walk was saved ${agoText(now - mine.savedAt)}.` : ""}</p>
       {mine.hunt && <p className="mb-3 wrap-anywhere">You walk with {mine.hunt.others.join(", ")}. {mine.hunt.meeting && <b>{mine.hunt.meeting}</b>}</p>}
-      <NeedsSignal>Ticking off a stop needs signal. Your list stays as it was saved until then.{mine.stops.some((s) => s.items.some((i) => i.for)) && " What you tap for a friend at home is sent once there is some."}</NeedsSignal>
+      {trouble && <p role="alert" className="mb-3 font-bold text-danger-text">{trouble}</p>}
+      {(mine.stops.length > 0 || unsent > 0) && live && <p className="rounded-lg border border-line-strong px-4 py-3" role="status" data-ticks>{unsent ? <><b>{unsent === 1 ? "1 tap is" : `${unsent} taps are`} not sent yet.</b> {unsent === 1 ? "It waits" : "They wait"} on this phone and {unsent === 1 ? "goes" : "go"} out as soon as there is signal.</> : "You can go on without signal. What you tap here is sent once there is some."}</p>}
       <div className="mt-5 grid items-start gap-6 md:grid-cols-2">
         {copy.map && cells.some((s) => s.path.length) && (
-          <WalkMap showId={0} map={copy.map} stops={cells.filter((s) => s.path.length)} done={[]} start={mine.start} live={false} />
+          <WalkMap showId={0} map={copy.map} stops={cells.filter((s) => s.path.length)} done={done.map((d) => d.booth)} start={mine.start} live={false} />
         )}
         <ol className="space-y-3">
-          {mine.stops.map((s) => (
-            <li key={s.show_vendor_id} className="rounded-xl border border-line bg-surface p-4" data-walk-stop>
+          {mine.stops.map((s, at) => (
+            <li key={stopNumber(s)} className="rounded-xl border border-line bg-surface p-4" data-walk-stop>
               <div className="flex items-center gap-3">
                 <span className="type-number grid size-9 shrink-0 place-items-center rounded-full bg-ink text-lg text-bg">{s.number}</span>
                 <BoothTag booth={s.booth} />
@@ -429,10 +434,29 @@ export function WalkView({ copy, base, mine }: ViewProps) {
                   <a href={`${base}/dig/${s.show_vendor_id}`} className={LINK}>My numbers, to dig with</a>
                 </div>
               )}
+              {live && at === 0 && (
+                <p className="mt-4 flex flex-wrap gap-2 border-t border-line pt-3">
+                  <Button onClick={() => { tap(stopNumber(s), "done"); aloud("Done here. Not sent yet."); scrollTo(0, 0); }} className="grow">{mine.stops.length > 1 ? "Done here, next stop" : "Done here"}</Button>
+                  {mine.stops.length > 1 && <Button variant="ghost" onClick={() => { tap(stopNumber(s), "skip"); scrollTo(0, 0); }}>Skip for now</Button>}
+                </p>
+              )}
             </li>
           ))}
         </ol>
       </div>
+      {done.length > 0 && (
+        <section aria-labelledby="done-title" className="mt-6">
+          <h2 id="done-title" className="type-title mb-2 text-xl">Done</h2>
+          <ul className="divide-y divide-line rounded-xl border border-line bg-surface">
+            {done.map((d) => (
+              <li key={stopNumber(d)} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2" data-done>
+                <BoothTag booth={d.booth} /><span className="min-w-0 flex-1 basis-24 font-bold wrap-anywhere">{d.vendor_name}{d.unsent && <span className="block text-sm font-normal text-muted">Not sent yet</span>}</span>
+                {live && <Button variant="ghost" size="sm" className="-mr-3" onClick={() => tap(stopNumber(d), "reopen")}>Put back<span className="sr-only"> booth {d.booth}, {d.vendor_name}</span></Button>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {mine.bring.length > 0 && (
         <Panel title="Have with you" className="mt-6">
           <ul className="space-y-1">{mine.bring.map((b) => <li key={b.name}><b>{b.name}</b> for {b.vendor_name}{b.booth && `, booth ${b.booth}`}</li>)}</ul>

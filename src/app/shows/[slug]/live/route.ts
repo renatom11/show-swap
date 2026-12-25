@@ -10,14 +10,15 @@
 //   ?of=lent           two people and the cards one of them puts in the other's case: has either said something
 //   ?of=meet           friends who hunt together: where and when they meet, in words, or ""
 //   ?of=ring           a phone that wants to ring when it is locked: the key its browser asks for, and whether it is on. No show: /shows/-/live
+//   ?of=tap&id=        whether a tap whose answer got lost has arrived (src/components/signal/wire.ts)
 //   ?of=help           somebody who helps at a table; &give=12: the code that hands over a card they marked sold; &offer=: a card somebody wants to sell
-// What a friend taps at a table for somebody at home comes here too, what a helper taps at theirs, a number found in a box, a dot in the photo of a case and the plan of what goes in it, everything about a number in line, and not to a server action, because
+// What a friend taps at a table for somebody at home comes here too, what a helper taps at theirs, a number found in a box, a dot in the photo of a case and the plan of what goes in it, a stop of the walk ticked without signal, everything about a number in line, and not to a server action, because
 // the phone sends a tap without signal again (src/components/outbox.ts).
 import { toId } from "@/app/cards/_lib/options";
 import { SIGNED_OUT, failure } from "@/app/cards/_lib/server";
 import type { AlongSays } from "@/lib/along/words";
 import { getCurrentUser, sessionToken } from "@/lib/auth";
-import { answerLine, answerSpot, alongNews, binderNews, callNumber, getShowBySlug, huntMeeting, lentNews, myLine, myTableLine, numberCame, sayLineCard, setNumbers, takeNumber, deviceOn, dropDevice, ringKey, saveDevice, tryRing, helpAct, helpNews, helpOffer, helpingNow, myTable, nightPulse, saveGlass, sentToMe, setCaseDot, setCaseDots, spotsWaiting, tableNews, tableVersion, tablesAt, tellAlong, tickSlot } from "@/lib/data";
+import { finishStop, once, reopenStop, skipStop, tapState, answerLine, answerSpot, alongNews, binderNews, callNumber, getShowBySlug, huntMeeting, lentNews, myLine, myTableLine, numberCame, sayLineCard, setNumbers, takeNumber, deviceOn, dropDevice, ringKey, saveDevice, tryRing, helpAct, helpNews, helpOffer, helpingNow, myTable, nightPulse, saveGlass, sentToMe, setCaseDot, setCaseDots, spotsWaiting, tableNews, tableVersion, tablesAt, tellAlong, tickSlot } from "@/lib/data";
 import type { Say } from "@/lib/casephoto/spot";
 import type { HelpAct } from "@/lib/helping/words";
 import type { Told } from "@/lib/line/words";
@@ -30,6 +31,8 @@ type Props = { params: Promise<{ slug: string }> };
 const answer = (body: object, status = 200) => Response.json(body, { status, headers: { "cache-control": "private, no-store" } });
 /** Bytes. A tap is a few numbers and a word; a plan of a case, or every mark of a photo, some hundred numbers. */
 const MAX_TAP = 12_000;
+/** A tick from longer ago than this is not kept on the phone either (src/components/walk/ticks.ts). */
+const LATE_MS = 12 * 3600_000;
 const count = (v: unknown) => (Number.isSafeInteger(v) && (v as number) > 0 ? (v as number) : 0);
 /** A short word of the phone's own. */
 const word = (v: unknown) => (typeof v === "string" ? v.slice(0, 60) : undefined);
@@ -39,9 +42,10 @@ const showOf = (request: Request) => getShowBySlug(decodeURIComponent(new URL(re
 
 export async function GET(request: Request, { params }: Props): Promise<Response> {
   const user = await getCurrentUser(), ask = new URL(request.url).searchParams, of = ask.get("of"), at = ask.get("at");
-  if (!user) return answer({ v: "", left: 0, round: 0 });
+  if (!user) return answer({ v: "", tap: "no", left: 0, round: 0 });
   if (!of) return answer({ v: binderNews(user.id) });
   if (of === "table" && at !== null) return answer({ v: tableVersion([myTable(user.id, toId(at) ?? 0)]) });
+  if (of === "tap") return answer({ tap: tapState(user.id, ask.get("id") ?? "") });
   if (of === "ring") return answer({ key: await ringKey(), on: deviceOn(await sessionToken()) });
   const show = getShowBySlug((await params).slug);
   const give = of === "help" && show && toId(ask.get("give"));
@@ -92,6 +96,12 @@ export async function POST(request: Request): Promise<Response> {
     else if (b.ring === "off") dropDevice(await sessionToken());
     else if (b.ring === "try") tryRing(user.id, await sessionToken());
     else if (b.ring && typeof b.ring === "object") return answer({ ok: true, ...await saveDevice(user.id, await sessionToken(), b.ring, siteOrigin(request.headers) ?? new URL(request.url).origin) });
+    // Ticked in the saved copy of the walk, or on the live page as the signal went: then the id is that of the first try.
+    else if (b.walk) {
+      const show = showOf(request), act = { done: finishStop, skip: skipStop, reopen: reopenStop }[String(b.say)];
+      const at = new Date(Date.now() - Math.min(Math.max(Number(b.ageMs) || 0, 0), LATE_MS));
+      if (show && act) once(user.id, word(b.tap) ?? "", () => { act(user.id, show.id, count(b.walk), at); });
+    }
     else if (b.dig) tickSlot(user.id, count(b.dig), String(b.slot ?? "").slice(0, 20), b.on === true);
     else if (b.help) helpAct(user.id, { help: count(b.help), act: String(b.act) as HelpAct, ref: count(b.ref), say: String(b.say ?? "").slice(0, 20), sure: b.sure === true, tap: String(b.tap ?? "").slice(0, 60), ageMs: Number(b.ageMs) || 0 });
     else tellAlong(user.id, { list: count(b.list), row: count(b.row), card: count(b.card), says: String(b.says) as AlongSays });

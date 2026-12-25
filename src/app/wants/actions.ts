@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
-import { WANT_FORMS, ValidationError, createWant, deleteWant, setWantPaused, updateWant, type WantInput } from "@/lib/data";
+import { tapId } from "@/lib/tap";
+import { WANT_FORMS, ValidationError, createWant, deleteWant, once, setWantPaused, updateWant, type WantInput } from "@/lib/data";
 import { oneOf, toId, type FormState } from "../cards/_lib/options";
 import { SIGNED_OUT, failure, str, typedValues } from "../cards/_lib/server";
 
@@ -28,7 +29,7 @@ export async function saveWantAction(wantId: number | null, _prev: FormState, fo
   let id: number;
   try {
     const input = wantInput(form);
-    id = (wantId === null ? createWant(user.id, input) : updateWant(user.id, toId(wantId) ?? 0, input)).id;
+    id = wantId === null ? once(user.id, await tapId(), () => createWant(user.id, input).id) : updateWant(user.id, toId(wantId) ?? 0, input).id;
   } catch (e) {
     return { error: failure(e).message, values: typedValues(form) };
   }

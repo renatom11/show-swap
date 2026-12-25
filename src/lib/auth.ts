@@ -12,7 +12,8 @@ import {
   type SignUpInput,
   type Via,
 } from "@/lib/data/accounts";
-import { isOwner, newSession, redeemPhone, resetWithKey, resetWithLink } from "@/lib/data";
+import { tapId } from "@/lib/tap";
+import { heardTap, isOwner, newSession, redeemPhone, resetWithKey, resetWithLink } from "@/lib/data";
 import { knownBrowser, signInFrom, signUpFrom } from "@/lib/data/sign-in-limit";
 
 export {
@@ -110,7 +111,9 @@ export const sessionToken = async (): Promise<string> => (await cookies()).get(S
 
 /** Safe anywhere on the server, including server components (read only). */
 export async function getCurrentUser(): Promise<User | null> {
-  return userFromToken((await cookies()).get(SESSION_COOKIE)?.value);
+  const user = userFromToken((await cookies()).get(SESSION_COOKIE)?.value);
+  if (user) heardTap(user.id, await tapId());
+  return user;
 }
 
 /**

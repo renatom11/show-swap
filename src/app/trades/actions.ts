@@ -6,8 +6,9 @@ import { refreshPricesLater } from "@/app/_lib/prices";
 import { errorMessage, formText, parseId } from "@/app/reservations/_lib/forms";
 import { requireUser, safeNext } from "@/lib/auth";
 import {
-  acceptTrade, cancelTrade, completeTrade, counterTrade, declineTrade, getTrade, offerCards, proposeTrade, withdrawTrade, type TradeView,
+  acceptTrade, cancelTrade, completeTrade, counterTrade, declineTrade, getTrade, offerCards, once, proposeTrade, withdrawTrade, type TradeView,
 } from "@/lib/data";
+import { tapId } from "@/lib/tap";
 
 export interface TradeActionState { error?: string; said?: string }
 const SAID: Record<string, string> = { accept: "Trade agreed.", decline: "You said no to the trade.", withdraw: "You took the trade back.", cancel: "The trade is off.", complete: "Marked as traded." };
@@ -24,9 +25,12 @@ export async function answerTrade(_prev: TradeActionState, formData: FormData): 
   const op = String(formData.get("op"));
   if (!Object.hasOwn(ANSWERS, op)) return { error: "Choose what to do with this trade" };
   let error: string | undefined;
+  const tap = await tapId();
   try {
-    const t = ANSWERS[op](user.id, id);
-    if (t.status === "completed") offerCards(t.attendee_id, "trade", id);
+    once(user.id, tap, () => {
+      const t = ANSWERS[op](user.id, id);
+      if (t.status === "completed") offerCards(t.attendee_id, "trade", id);
+    });
   } catch (err) {
     error = errorMessage(err);
   }
@@ -42,17 +46,18 @@ export async function sendTrade(_prev: TradeActionState, formData: FormData): Pr
   const [give, get] = [ids("give"), ids("get")];
   const note = formText(formData, "note");
   let trade: TradeView;
+  const tap = await tapId();
   const tableId = parseId(formData.get("table"));
   const asVendor = formData.get("vendor") === "1";
   try {
     const counter = parseId(formData.get("counter"));
     if (counter !== null) {
       const iAmVendor = getTrade(user.id, counter).i_am_vendor;
-      trade = counterTrade(user.id, counter, { note, attendeeCards: iAmVendor ? get : give, vendorCards: iAmVendor ? give : get });
+      trade = getTrade(user.id, once(user.id, tap, () => counterTrade(user.id, counter, { note, attendeeCards: iAmVendor ? get : give, vendorCards: iAmVendor ? give : get }).id));
     } else {
-      trade = proposeTrade(user.id, {
+      trade = getTrade(user.id, once(user.id, tap, () => proposeTrade(user.id, {
         note, attendeeCards: asVendor ? get : give, vendorCards: asVendor ? give : get, threadId: parseId(formData.get("thread")), tableId, asVendor,
-      });
+      }).id));
     }
   } catch (err) {
     return { error: errorMessage(err) };

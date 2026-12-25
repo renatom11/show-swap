@@ -5,7 +5,8 @@ import { redirect } from "next/navigation";
 import { toId, type FormState } from "@/app/cards/_lib/options";
 import { SIGNED_OUT, failure } from "@/app/cards/_lib/server";
 import { getCurrentUser } from "@/lib/auth";
-import { addManyToWalk, addToWalk, getCaseEntry, getMyOpenReservation, getShow, goNext, requestReservation } from "@/lib/data";
+import { addManyToWalk, addToWalk, getCaseEntry, getMyOpenReservation, getShow, goNext, requestReservation, once } from "@/lib/data";
+import { tapId } from "@/lib/tap";
 import { showIsOver } from "../show-over";
 
 const GONE = "That card is no longer in a case";
@@ -19,7 +20,7 @@ export async function holdCopyAction(showCardId: number, _prev: FormState, _form
   if (!entry || !show) return { error: GONE };
   if (showIsOver(show)) return { error: "This show has ended" };
   try {
-    if (!getMyOpenReservation(user.id, entry.show_card_id)) requestReservation(user.id, entry.show_card_id);
+    once(user.id, await tapId(), () => { if (!getMyOpenReservation(user.id, entry.show_card_id)) requestReservation(user.id, entry.show_card_id); });
   } catch (e) {
     return { error: failure(e).message };
   }

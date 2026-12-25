@@ -77,6 +77,14 @@ export function outbox<T extends Unsent>({ name, keyOf, body, sortOut, tooLate }
       set({ unsent: [...state.unsent.filter((k) => keyOf(k) !== key), item], trouble });
       now();
     },
+    waiting: (): readonly T[] => state.unsent,
+    /** For a page that shows none of them: sends what is left over. */
+    flush(): () => void { return subscribe(() => {}); },
+    /** Somebody else has this phone now, or nobody. */
+    dropOthers(who: number | null): void {
+      if (!loaded) load();
+      if (state.unsent.some((k) => k.who !== who)) set({ unsent: state.unsent.filter((k) => k.who === who) });
+    },
     /** They have read what went wrong. */
     forget(key: string): void {
       set({ trouble: Object.fromEntries(Object.entries(state.trouble).filter(([k]) => k !== key)) });

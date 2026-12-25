@@ -5,13 +5,14 @@ import { SIGNED_OUT, failure, str, typedValues } from "@/app/cards/_lib/server";
 import { toId, type FormState } from "@/app/cards/_lib/options";
 import { getCurrentUser } from "@/lib/auth";
 import { NO_PRICE, saveWithout, withoutPrice } from "@/lib/dig/boxes";
-import { dropDigBox, saveDigBox, sayBox } from "@/lib/data";
+import { dropDigBox, saveDigBox, sayBox, once } from "@/lib/data";
+import { tapId } from "@/lib/tap";
 
 async function run(act: (userId: number) => string, form?: FormData): Promise<FormState> {
   const user = await getCurrentUser();
   if (!user) return { error: SIGNED_OUT.message };
   try {
-    const message = act(user.id);
+    const message = once(user.id, await tapId(), () => act(user.id));
     revalidatePath("/", "layout");
     return { message };
   } catch (e) {

@@ -4,8 +4,9 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import {
-  cancelReservation, completeReservation, confirmReservation, declineAll, declineReservation, getOrCreateThread, getReservation, offerCards,
+  cancelReservation, completeReservation, confirmReservation, declineAll, declineReservation, getOrCreateThread, getReservation, offerCards, once,
 } from "@/lib/data";
+import { tapId } from "@/lib/tap";
 import type { FormState } from "../cards/_lib/options";
 import { errorMessage, parseId } from "./_lib/forms";
 
@@ -19,30 +20,31 @@ const SAID: Record<string, string> = {
   confirm: "Held for them. They hear it now.", decline: "You said no. They hear it now.", cancel: "Hold taken back.", sold: "Marked sold.", traded: "Marked traded.", available: "Back on sale.",
 };
 
+const ANSWERS: Record<string, (userId: number, id: number) => unknown> = {
+  confirm: confirmReservation, decline: declineReservation, cancel: cancelReservation,
+  sold: (me, id) => completeReservation(me, id, "sold"), traded: (me, id) => completeReservation(me, id, "traded"), available: (me, id) => completeReservation(me, id, "available"),
+};
+
 /** One form, several buttons: `op` says which was pressed. The data layer checks who may do what. */
 export async function updateReservation(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const user = await requireUser("/reservations");
   const id = parseId(formData.get("reservationId"));
   if (id === null) return { error: "That hold is not there any more" };
+  const op = String(formData.get("op")), tap = await tapId();
+  if (!Object.hasOwn(ANSWERS, op)) return { error: "Choose what to do with this hold" };
   try {
-    switch (formData.get("op")) {
-      case "confirm": confirmReservation(user.id, id); break;
-      case "decline": declineReservation(user.id, id); break;
-      case "cancel": cancelReservation(user.id, id); break;
-      case "sold": completeReservation(user.id, id, "sold"); break;
-      case "traded": completeReservation(user.id, id, "traded"); break;
-      case "available": completeReservation(user.id, id, "available"); break;
-      default: return { error: "Choose what to do with this hold" };
-    }
-    // Whoever took it home can have the card in their collection too, with its passport.
-    const done = getReservation(id);
-    if (done?.status === "completed") offerCards(done.requester_id, "reservation", id);
+    once(user.id, tap, () => {
+      ANSWERS[op](user.id, id);
+      // Whoever took it home can have the card in their collection too, with its passport.
+      const done = getReservation(id);
+      if (done?.status === "completed") offerCards(done.requester_id, "reservation", id);
+    });
   } catch (err) {
     return { error: errorMessage(err) };
   }
   // The card's status shows on the case, search, card and dashboard pages too.
   revalidatePath("/", "layout");
-  return { said: SAID[String(formData.get("op"))], at: "hold" };
+  return { said: SAID[op], at: "hold" };
 }
 
 /** "No to all": the requests of one person that this page showed. */

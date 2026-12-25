@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
-import { MAX_ADDRESS, MAX_ENTRY, MAX_HELP_DESK, MAX_TABLES_IN_HALL, NotAllowedError, NotFoundError, SameNameError, ValidationError, callOffShow, createShow, deleteShow, getShow, movedEnd, putShowOn, repeatShow, setShowHours, updateShow, type ShowInput } from "@/lib/data";
+import { tapId } from "@/lib/tap";
+import { MAX_ADDRESS, MAX_ENTRY, MAX_HELP_DESK, MAX_TABLES_IN_HALL, NotAllowedError, NotFoundError, SameNameError, ValidationError, callOffShow, createShow, deleteShow, getShow, movedEnd, once, putShowOn, repeatShow, setShowHours, updateShow, type ShowInput } from "@/lib/data";
 import { isValidTimeZone } from "@/lib/format";
 import { readHoursField, type DayHours } from "@/lib/hours";
 import type { Show } from "@/lib/types";
@@ -71,8 +72,11 @@ export async function createShowAction(_prev: ShowFormState, form: FormData): Pr
   if (Object.keys(errors ?? {}).length) return { values, errors };
   let show: Show;
   try {
-    show = createShow(user.id, input);
-    if (hours) setShowHours(user.id, show.id, hours);
+    show = getShow(once(user.id, await tapId(), () => {
+      const made = createShow(user.id, input);
+      if (hours) setShowHours(user.id, made.id, hours);
+      return made.id;
+    }))!;
   } catch (e) {
     if (e instanceof ValidationError) return { values, message: e.message, like: likeOf(e) };
     throw e;
@@ -92,7 +96,7 @@ export async function repeatShowAction(showId: number, _prev: Said, form: FormDa
   try {
     if (!isRealDate(starts_on)) throw new ValidationError("Pick the date");
     if (name.length > 120) throw new ValidationError("Keep the name under 120 characters");
-    show = repeatShow(user.id, showId, starts_on, name);
+    show = getShow(once(user.id, await tapId(), () => repeatShow(user.id, showId, starts_on, name).id))!;
   } catch (e) {
     if (e instanceof ValidationError || e instanceof NotAllowedError || e instanceof NotFoundError) return { error: e.message, values: { starts_on, name } };
     throw e;

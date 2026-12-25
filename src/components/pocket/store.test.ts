@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { PARTS, joinUpdate, makeToken, packCards, packHall, packLive, packValues, type PocketMine } from "@/lib/pocket/format";
 import { AGE_HEADER, MINE_CACHE, SHOWS_CACHE, mineUrl, showUrl } from "@/lib/pocket/names";
 import { fakeCaches, type FakeCaches } from "@/lib/pocket/testkit";
-import { forgetMine, readMine, readShow, savedShows, syncMine, syncShow, syncedAt, tidy } from "./store";
+import { forgetMine, readAllMine, readMine, readShow, savedShows, syncMine, syncShow, syncedAt, tidy } from "./store";
 
 const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
 const show = (slug: string, ends = 1) => ({ slug, name: slug, venue: "", city: "", region: "", starts_on: day(ends - 1), ends_on: day(ends), timezone: "UTC" });
@@ -32,6 +32,24 @@ describe("when the copy was made", () => {
     await syncMine("big-show", 7);
     expect(await syncedAt("big-show", 7)).toBeGreaterThan(0);
     expect(await syncedAt("big-show", 8)).toBe(0);
+  });
+});
+
+describe("what is theirs", () => {
+  it("knows when it was saved, is there for every show, and goes with the session, ticks and all", async () => {
+    const kept = new Map<string, string>();
+    vi.stubGlobal("localStorage", { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => kept.set(k, v), removeItem: (k: string) => kept.delete(k) });
+    const own = { ...mine(7), holds: [{ show_card_id: 3, confirmed: true, eta: "at 3" }], wants: [{ query: "mew", detail: "" }] };
+    for (const slug of ["one", "two"]) { answer = (url) => (url === showUrl(slug) ? new Response(wire(slug).body) : new Response(JSON.stringify(own))); await syncShow(slug); await syncMine(slug, 7); }
+    const all = await readAllMine();
+    expect(all.map(({ copy, mine: m }) => [copy.show.show.slug, m.holds.length, m.wants?.[0].query]).sort()).toEqual([["one", 1, "mew"], ["two", 1, "mew"]]);
+    expect(Date.now() - all[0].mine.savedAt!).toBeLessThan(5_000);
+    answer = () => { throw new TypeError("offline"); };
+    const { tick } = await import("@/components/walk/ticks");
+    tick(7, "/shows/one", 5, "done");
+    expect([...kept.values()].join()).toContain('"stop":5');
+    await forgetMine();
+    expect([await readAllMine(), [...kept.keys()].filter((k) => k.includes("walk"))]).toEqual([[], []]);
   });
 });
 
