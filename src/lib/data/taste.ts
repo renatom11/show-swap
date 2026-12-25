@@ -230,7 +230,7 @@ export function warmUpResult(answers: readonly Answer[], showId: number, viewerI
   }
   booths.sort((a, b) => (a.number ?? 99) - (b.number ?? 99));
 
-  const have = viewerId === null ? [] : (getDb().prepare("SELECT * FROM wants WHERE user_id = ?").all(viewerId) as Want[]);
+  const have = viewerId === null ? [] : (getDb().prepare("SELECT * FROM wants WHERE user_id = ? AND paused < 2").all(viewerId) as Want[]);
   const listed = (query: string, form: Want["form"]) => have.some((w) => w.query.trim().toLowerCase() === query.toLowerCase() && w.form === form);
   const count = (query: string, form: Want["form"]) => {
     if (isVagueWant(query)) return 0;

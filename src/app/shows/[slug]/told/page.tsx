@@ -4,12 +4,12 @@ import type { RouteProps } from "@/app/cards/_lib/options";
 import Link from "@/components/Link";
 import { NotebookHere } from "@/components/told/NotebookHere";
 import { getCurrentUser } from "@/lib/auth";
-import { behindTables, doorsNow, getShowBySlug } from "@/lib/data";
+import { behindTables, boughtAt, doorsNow, getShowBySlug, wantsLeft } from "@/lib/data";
 import { showPhase } from "@/lib/format";
 
 export const metadata: Metadata = { title: "What they told me", robots: { index: false } };
 
-/** The server only says whose page it is and when the doors close. The numbers are on the phone, and are not sent here. */
+/** The server says whose page it is, when the doors close, what they bought and what is left on their list. The numbers are on the phone, and are not sent here. */
 export default async function ToldPage({ params }: RouteProps<"slug">) {
   const show = getShowBySlug((await params).slug);
   if (!show) notFound();
@@ -19,7 +19,8 @@ export default async function ToldPage({ params }: RouteProps<"slug">) {
       <p className="mb-1"><Link href={`/shows/${show.slug}`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4"><span aria-hidden="true" className="mr-1.5">←</span>{show.name}</Link></p>
       <h1 className="type-display mb-4 text-heading md:text-4xl">What they told me</h1>
       <NotebookHere who={user?.id ?? 0} slug={show.slug} show={{ name: show.name, timezone: show.timezone, ends_on: show.ends_on }} phase={phase}
-        closes={phase === "live" ? doorsNow(show)?.closes_at ?? null : null} not={user ? behindTables(user.id, show) : []} />
+        closes={phase === "live" ? doorsNow(show)?.closes_at ?? null : null} not={user ? behindTables(user.id, show) : []}
+        left={user ? wantsLeft(user.id, show.id) : []} heard={user ? boughtAt(user.id, show.id).map((b) => ({ b: b.tap, id: b.show_card_id, name: b.name, line: b.line, label: b.label, v: b.show_vendor_id, vendor: b.vendor, booth: b.booth, whom: b.whom, cents: 0, at: Date.parse(b.at) })) : []} />
     </div>
   );
 }

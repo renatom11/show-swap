@@ -1,0 +1,141 @@
+"use client";
+// "Have a list? Paste it": the text, then what we read, one line for each want, and only then on the want list. What cannot be saved stays
+// in the field, named, with the reason. The reading is that of the import (src/lib/wants/paste.ts).
+import { useActionState, useEffect, useMemo, useRef, useState } from "react";
+import { saveListAction, type ListState } from "@/app/wants/actions";
+import { aloud } from "@/components/aloud";
+import { cx } from "@/components/cx";
+import { plural } from "@/components/format";
+import { Button, Input, Notice, SubmitButton, Textarea } from "@/components/ui";
+import { readWants } from "@/lib/wants/paste";
+import type { PastedWant } from "@/lib/wants/words";
+
+export interface PasteListProps { text: string; /** Names that are on the list already. */ whoms: readonly string[]; /** Wants that still fit, of how many. */ room: number; limit: number; /** Characters of one want. */ longest: number; onClose: () => void }
+interface Row extends PastedWant { id: number }
+const LINK = "inline-flex min-h-11 items-center text-left font-bold underline decoration-2 underline-offset-4";
+const CHIP = "min-h-11 rounded-lg border-2 border-line-strong bg-surface px-3 text-sm font-bold hover:border-ink wrap-anywhere";
+
+const rowsOf = (wants: readonly PastedWant[]): Row[] | null => (wants.length ? wants.map((w, id) => ({ ...w, id })) : null);
+
+export function PasteList({ text: given, whoms, room, limit, longest, onClose }: PasteListProps) {
+  // Pasted into the one field: that was the paste already.
+  const [begun] = useState(() => readWants(given));
+  const [text, setText] = useState(given), [rows, setRows] = useState(() => rowsOf(begun.wants)), [skipped, setSkipped] = useState(begun.skipped), [lines, setLines] = useState(begun.lines);
+  const [picked, setPicked] = useState<ReadonlySet<number>>(new Set()), [change, setChange] = useState<number | null>(null), [name, setName] = useState("");
+  const [why, setWhy] = useState<{ saved: number; left: { raw: string; why: string }[] } | null>(null), [none, setNone] = useState(given.trim() !== "" && !begun.wants.length);
+  const sent = useRef<Row[]>([]), seen = useRef<ListState | null>(null), head = useRef<HTMLHeadingElement>(null);
+  const [state, save] = useActionState(saveListAction, {});
+
+  const read = (t: string) => {
+    const r = readWants(t);
+    setNone(!r.wants.length);
+    setSkipped(r.skipped); setLines(r.lines); setPicked(new Set()); setChange(null); setWhy(null);
+    setRows(rowsOf(r.wants));
+    aloud(r.wants.length ? `${r.wants.length} of ${r.lines} read. Look through them, then save.` : "");
+  };
+  useEffect(() => { head.current?.focus({ preventScroll: true }); }, [rows === null]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // An answer: what was saved is gone from here, the rest goes back in the field as it was.
+  useEffect(() => {
+    if (state === seen.current || state.saved === undefined) return;
+    seen.current = state;
+    const left = [...(state.left ?? []).map(([i, w]) => ({ raw: sent.current[i]?.raw ?? "", why: w }))];
+    setWhy({ saved: state.saved, left: [...left, ...skipped.map((raw) => ({ raw, why: "We could not read a card in this line." }))] });
+    setText([...left.map((l) => l.raw), ...skipped].join("\n"));
+    setRows(null); setSkipped([]);
+    aloud(`${plural(state.saved, "want")} saved.${left.length ? ` ${left.length} not.` : ""}`);
+  }, [state, skipped]);
+
+  const names = useMemo(() => {
+    const by = new Map<string, number>(whoms.map((w) => [w, 0]));
+    for (const r of rows ?? []) if (r.whom) by.set(r.whom, (by.get(r.whom) ?? 0) + 1);
+    return [...by];
+  }, [rows, whoms]);
+  const put = (id: number, to: Partial<Row>) => setRows((l) => l?.map((r) => (r.id === id ? { ...r, ...to } : r)) ?? null);
+  const setWhom = (whom: string) => { setRows((l) => l?.map((r) => (picked.has(r.id) ? { ...r, whom } : r)) ?? null); setPicked(new Set()); setName(""); aloud(whom ? `Set to ${whom}.` : "Name taken off."); };
+  const tooLong = rows?.filter((r) => r.query.length > longest).length ?? 0, unnamed = rows?.filter((r) => !r.whom).length ?? 0;
+
+  if (!rows) {
+    const done = why && !why.left.length;
+    return (
+      <div data-paste-list-open>
+        <h3 ref={head} tabIndex={-1} className="type-title text-xl outline-none">{done ? `${plural(why.saved, "want")} saved` : why ? `${plural(why.saved, "want")} saved, ${why.left.length} not` : "Paste your list"}</h3>
+        {done ? <div className="mt-3 flex flex-wrap gap-3"><Button onClick={onClose}>Done</Button><Button variant="secondary" onClick={() => setWhy(null)}>Paste more</Button></div> : (
+          <>
+            {why ? (
+              <Notice tone="error" className="mt-2">
+                {why.left.length === 1 ? "This is" : "These are"} still in the field below:
+                <ul className="mt-1 list-disc space-y-1 pl-5">{why.left.slice(0, 40).map((l, i) => <li key={i} className="wrap-anywhere"><b>{l.raw}</b>: {l.why}</li>)}{why.left.length > 40 && <li>{why.left.length - 40} more</li>}</ul>
+              </Notice>
+            ) : <p className="mt-1">One card on a line. For whom can stand at the end (“Lugia 9/111 - Dana”) or above (“Dana:”). A want list holds {limit}, and {room < limit ? `you have room for ${room} more` : "yours is empty"}.</p>}
+            <Textarea aria-label="Your list" value={text} onChange={(e) => { setText(e.target.value); setNone(false); }} rows={8} autoComplete="off" spellCheck={false} className="mt-3" placeholder={"2x Pikachu 58/102\nLugia 9/111 Neo Genesis - Dana"} />
+            {none && <p role="alert" className="mt-2 font-bold text-danger-text">We could not read a card in that. Write one card on a line.</p>}
+            <div className="mt-3 flex flex-wrap gap-3"><Button onClick={() => read(text)} disabled={!text.trim()}>See what we read</Button><Button variant="secondary" onClick={onClose}>{why ? "Done" : "Back"}</Button></div>
+          </>
+        )}
+      </div>
+    );
+  }
+  return (
+    <div data-paste-list-open>
+      <h3 ref={head} tabIndex={-1} className="type-title text-xl outline-none">{rows.length} of {lines} read</h3>
+      <p className="mt-1">Nothing is saved yet. {names.some(([, n]) => n) ? `Only you ever see a name.${unnamed ? ` ${plural(unnamed, "line")} without one.` : ""}` : "For somebody else? Tick their lines and write a name."}</p>
+      {rows.length > room && <Notice tone="error" className="mt-2">A want list holds {limit}, and you have room for {room}. The last {rows.length - room} will stay in the field.</Notice>}
+      {tooLong > 0 && <Notice tone="error" className="mt-2">{tooLong === 1 ? "One line is" : `${tooLong} lines are`} longer than {longest} characters. Nothing is cut: tap “Change” and make it shorter, or it stays in the field.</Notice>}
+      {skipped.length > 0 && (
+        <details className="mt-2" open={skipped.length < 4}>
+          <summary className="flex min-h-11 w-fit items-center font-bold underline decoration-2 underline-offset-4">{plural(skipped.length, "line")} we could not read</summary>
+          <ul className="list-disc space-y-1 pl-5">{skipped.map((s, i) => <li key={i} className="wrap-anywhere">{s}</li>)}</ul>
+        </details>
+      )}
+      <ul className="mt-3 divide-y divide-line border-y border-line">
+        {rows.map((r) => (
+          <li key={r.id} className="py-1.5" data-paste-row>
+            {change === r.id ? (
+              <div className="grid gap-3 py-2">
+                <Input label="Card" value={r.query} onChange={(e) => put(r.id, { query: e.target.value })} autoComplete="off" error={r.query.length > longest && `${r.query.length} characters: ${longest} fit`} />
+                <Input label="How many" type="number" min={1} max={99} inputMode="numeric" value={String(r.copies)} onChange={(e) => put(r.id, { copies: Math.min(99, Math.max(1, Math.round(Number(e.target.value)) || 1)) })} />
+                <Input label="For whom" optional value={r.whom} maxLength={100} onChange={(e) => put(r.id, { whom: e.target.value })} autoComplete="off" />
+                <p className="flex flex-wrap gap-x-5"><button type="button" className={LINK} onClick={() => setChange(null)}>Done</button><button type="button" className={LINK} onClick={() => { setRows((l) => l!.filter((x) => x.id !== r.id)); setLines((n) => n - 1); setChange(null); }}>Leave it out</button></p>
+              </div>
+            ) : (
+              <div className="flex items-start gap-1">
+                <label className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-start gap-3 py-1.5">
+                  <input type="checkbox" checked={picked.has(r.id)} onChange={() => setPicked((p) => { const n = new Set(p); if (!n.delete(r.id)) n.add(r.id); return n; })} className="mt-0.5 size-6 shrink-0 accent-ink" />
+                  <span className="min-w-0 leading-snug wrap-anywhere">
+                    <b className={cx(r.query.length > longest && "text-danger-text")}>{r.query}</b>
+                    <span className="block text-sm text-muted">{[r.copies > 1 && `${r.copies} copies`, r.shape, r.whom ? `for ${r.whom}` : names.some(([, n]) => n) && "no name"].filter(Boolean).join(" · ")}</span>
+                  </span>
+                </label>
+                <button type="button" className={cx(LINK, "shrink-0 text-sm")} onClick={() => setChange(r.id)}>Change<span className="sr-only"> {r.query}</span></button>
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+      <div className="sticky bottom-[calc(var(--tabs-h)+env(safe-area-inset-bottom))] z-10 -mx-1 max-h-[50dvh] overflow-y-auto border-t border-line bg-surface px-1 py-3 md:bottom-0" data-paste-bar>
+        {picked.size > 0 ? (
+          <div role="group" aria-label={`For whom are these ${picked.size}?`}>
+            <p className="mb-2 font-bold">For whom {picked.size === 1 ? "is this one" : `are these ${picked.size}`}?</p>
+            <div className="flex flex-wrap gap-2">
+              {names.map(([n]) => <button key={n} type="button" className={CHIP} onClick={() => setWhom(n)}>{n}</button>)}
+              <button type="button" className={CHIP} onClick={() => setWhom("")}>No name</button>
+            </div>
+            <div className="mt-2 flex items-end gap-2">
+              <Input aria-label="Another name" placeholder="Another name" value={name} maxLength={100} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && name.trim()) { e.preventDefault(); setWhom(name.trim()); } }} autoComplete="off" className="flex-1" />
+              <Button variant="secondary" onClick={() => setWhom(name.trim())} disabled={!name.trim()}>Set</Button>
+            </div>
+            <button type="button" className={LINK} onClick={() => setPicked(new Set())}>Untick them</button>
+          </div>
+        ) : (
+          <form action={save} onSubmit={() => { sent.current = rows; }} className="flex flex-wrap items-center gap-3">
+            {state.error && <Notice tone="error" className="w-full">{state.error}</Notice>}
+            <input type="hidden" name="wants" value={JSON.stringify(rows.map((r) => ({ q: r.query, whom: r.whom, n: r.copies })))} />
+            <SubmitButton pendingLabel="Saving…">Save {plural(rows.length, "want")}</SubmitButton>
+            <button type="button" className={LINK} onClick={() => setRows(null)}>Back to the text</button>
+          </form>
+        )}
+      </div>
+    </div>
+  );
+}

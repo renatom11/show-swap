@@ -31,6 +31,16 @@ const FINISH = /^(non[- ]?holo|holo(foil)?|reverse( holo(foil)?)?|rev holo|foil|
 const PRICE = /(?:\b(?:asking|ask|for|at)\s+|@\s*)?(?:[$€£]\s?\d[\d.,]*\s?k?|\b\d[\d.,]*\s?(?:usd|dollars?|bucks)\b)(?:\s*(?:obo|each|ea|firm|mv|market|value|comps?)\b)*/gi;
 const PAID = /\b(paid|cost( me)?|bought( it)? (for|at))\b.*\d.*$/i;
 
+/** Without the marks in front of a line of a list, and without its number when the lines are numbered. */
+const unmarked = (line: string, numbered: boolean) => {
+  const s = line.replace(/^"(.*)"$/, "$1").replaceAll('""', '"').replace(/^(?:(?:[-*+•◦▪‣·–—]|\[[ xX]?\]|[☐☑☒✓✔])\s*)+(?=[^\s\d]|\d+\S*\s)/u, "");
+  return numbered ? s.replace(/^\d{1,4}[.)]\s+/, "") : s;
+};
+/** Most lines begin with "1." or "2)". */
+export const isNumbered = (lines: readonly string[]) => lines.filter((l) => /^\s*\d{1,4}[.)]\s+\S/.test(l)).length > lines.length / 2;
+/** A line in the words it was written in, without marks, price and how many: what somebody looks for goes on their want list as they say it. */
+export const ownWords = (line: string, numbered: boolean): string => howMany(tidy(unmarked(line, numbered).replace(PAID, "").replace(PRICE, " ")), true)[1];
+
 function cardOf(line: string): { row: string[]; priced: boolean } | null {
   let s = line.replace(PAID, "").replace(PRICE, " ");
   const priced = s !== line;
@@ -74,13 +84,12 @@ export function plainList(text: string, loose: boolean): PlainList | null {
 
   const lines = text.replace(/^\uFEFF/, "").split(/\r\n?|\n/).map((l) => l.replace(/\u00a0/g, " ").trim());
   while (lines.length && !lines.at(-1)) lines.pop();
-  const full = lines.filter(Boolean), numbered = full.filter((l) => /^\d{1,4}[.)]\s+\S/.test(l)).length > full.length / 2;
+  const full = lines.filter(Boolean), numbered = isNumbered(full);
   const skipped: string[] = [];
   let prices = 0, first = true;
   const rows = lines.map((line) => {
     if (!line) return [""];
-    let s = line.replace(/^"(.*)"$/, "$1").replaceAll('""', '"').replace(/^(?:(?:[-*+•◦▪‣·–—]|\[[ xX]?\]|[☐☑☒✓✔])\s*)+(?=[^\s\d]|\d+\S*\s)/u, "");
-    if (numbered) s = s.replace(/^\d{1,4}[.)]\s+/, "");
+    const s = unmarked(line, numbered);
     const title = first && isTitle(s);
     first = false;
     const card = title || s.length > 300 || /:$/.test(s) || !/\p{L}/u.test(s) || /^(grand |sub ?)?totals?\b[^a-z]*(\d+ (cards?|items?))?$/i.test(s) ? null : cardOf(s);

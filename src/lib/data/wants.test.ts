@@ -8,7 +8,8 @@ import {
   setWantPaused, unreadNotificationCount, updateWant, wantedCounts, type CardInput,
 } from "@/lib/data";
 import { freshDb, imported, makeUser } from "./testkit";
-import { alertWants, caseMatcher, gradeNumber, meantBy, wantMatcher, type MatchableCard } from "./want-match";
+import { createWants, getRegistration as regOf } from ".";
+import { WANTS_PER_BATCH, alertWants, caseMatcher, gradeNumber, meantBy, wantMatcher, type MatchableCard } from "./want-match";
 
 let vendor: User, fan: User, other: User, show: Show, past: Show, later: Show;
 const card = (over: Partial<CardInput> & { name: string }, owner = vendor) => createCard(owner.id, over).id;
@@ -205,7 +206,9 @@ describe("alerts for wants", () => {
   it("handles 500 new cards against 5,000 wants quickly", () => {
     const ids = saveImport(vendor.id, "collectr", Array.from({ length: 500 }, (_, i) => imported({ name: `Name${i} Star`, set_name: `Set${i % 20}`, card_number: `${i}/500`, dedupe_key: `k${i}` }))).cardIds;
     const add = getDb().prepare("INSERT INTO wants (user_id, query) VALUES (?, ?)");
-    getDb().transaction(() => { for (let i = 0; i < 5000; i++) add.run(i % 2 ? fan.id : other.id, `name${i} star`); })();
+    // Of a hundred people: one person gets no more than a few alerts for one case (below).
+    const people = Array.from({ length: 100 }, (_, i) => Number(getDb().prepare("INSERT INTO users (email, password_hash, name) VALUES (?, '', ?)").run(`p${i}@example.com`, `P${i}`).lastInsertRowid));
+    getDb().transaction(() => { for (let i = 0; i < 5000; i++) add.run(people[i % 100], `name${i} star`); })();
     const db = getDb();
     db.prepare("INSERT INTO show_cards (show_vendor_id, card_id) SELECT (SELECT id FROM show_vendors WHERE show_id = ?), id FROM cards").run(show.id);
     const reg = (db.prepare("SELECT id FROM show_vendors WHERE show_id = ?").get(show.id) as { id: number }).id;
@@ -214,6 +217,16 @@ describe("alerts for wants", () => {
     const ms = performance.now() - t;
     expect(sent).toBeGreaterThanOrEqual(500);
     expect(ms).toBeLessThan(5000);
+  });
+  it("tells somebody with a long list about ten wants, and counts the others in one line", () => {
+    const ids = Array.from({ length: 14 }, (_, i) => card({ name: `Name${i}x` }));
+    createWants(fan.id, ids.map((_, i) => ({ query: `name${i}x` })));
+    const reg = regOf(vendor.id, show.id)!.id;
+    for (const id of ids) getDb().prepare("INSERT OR IGNORE INTO show_cards (show_vendor_id, card_id) VALUES (?, ?)").run(reg, id);
+    alertWants(reg, ids);
+    const texts = (getDb().prepare("SELECT text FROM notifications WHERE user_id = ? AND kind = 'want' ORDER BY id").all(fan.id) as { text: string }[]).map((n) => n.text);
+    expect(texts).toHaveLength(WANTS_PER_BATCH + 1);
+    expect(texts[0]).toContain("Cards for 4 more of your wants are in the case of ");
   });
 });
 

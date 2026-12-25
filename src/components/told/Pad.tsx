@@ -4,7 +4,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { cx } from "@/components/cx";
 import { Button } from "@/components/ui";
-import { MAX_WORDS, parseMoney, press, pressAll, saidWords, shown, typedFrom, type Answer, type Asked, type Note, type Said } from "@/lib/told/told";
+import { MAX_WORDS, parseMoney, press, pressAll, saidWords, shown, typedFrom, type Answer, type Asked, type Note, type Said, type Wanted } from "@/lib/told/told";
 
 export interface PadProps {
   /** Of one table. More than one: the first question is which. */
@@ -12,13 +12,18 @@ export interface PadProps {
   /** Written down before, to be put right. */
   note?: Note;
   onSave: (asked: Asked, answer: Answer) => void;
+  /** They bought it: for how much, 0 when they do not write it down, and which of their wants it was for. */
+  onBuy?: (asked: Asked, cents: number, want?: Wanted) => void;
+  /** Of a card: the wants of theirs that it is one of, and what they were told for it last. */
+  wantsOf?: (card: number) => readonly Wanted[];
+  toldFor?: (asked: Asked) => number;
   onDelete?: () => void;
   onClose: () => void;
 }
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "<"];
 const KEY_NAME: Record<string, string> = { ".": "Point", "<": "Delete the last digit" };
 
-export function Pad({ cards, note, onSave, onDelete, onClose }: PadProps) {
+export function Pad({ cards, note, onSave, onBuy, wantsOf, toldFor, onDelete, onClose }: PadProps) {
   const box = useRef<HTMLDialogElement>(null), field = useRef<HTMLInputElement>(null), id = useId();
   const [asked, setAsked] = useState<Asked | null>(cards.length === 1 ? cards[0] : null);
   const [typed, setTyped] = useState(note?.said === "number" ? typedFrom(note.cents) : "");
@@ -26,6 +31,8 @@ export function Pad({ cards, note, onSave, onDelete, onClose }: PadProps) {
   const [more, setMore] = useState(note?.more ?? false);
   const [words, setWords] = useState(note?.words ?? "");
   const [writing, setWriting] = useState(Boolean(note?.words));
+  // The second question, after "I bought it": what was paid, and for whom it is.
+  const [buying, setBuying] = useState(false), [forWant, setForWant] = useState(0);
 
   useEffect(() => { const d = box.current; if (d && !d.open) d.showModal(); return () => d?.close(); }, []);
   useEffect(() => { if (asked) field.current?.focus({ preventScroll: true }); }, [asked]);
@@ -37,7 +44,14 @@ export function Pad({ cards, note, onSave, onDelete, onClose }: PadProps) {
     if (!asked || (said === "number" && cents === null)) return;
     onSave(asked, { said, cents: said === "number" ? cents! : 0, mood: said === "none" ? "" : mood, more: said !== "none" && more, words });
   };
-  const first = asked ?? cards[0];
+  const first = asked ?? cards[0], wants = (asked && wantsOf?.(asked.id)) || [];
+  const bought = () => {
+    if (!buying) {
+      if (cents === null && asked) { const told = toldFor?.(asked) || (note?.cents ?? 0); setTyped(told ? typedFrom(told) : ""); }
+      setBuying(true);
+      field.current?.focus({ preventScroll: true });
+    } else if (asked) onBuy!(asked, cents ?? 0, wants[forWant]);
+  };
   return (
     <dialog
       ref={box} aria-labelledby={`${id}t`} onCancel={(e) => { e.preventDefault(); onClose(); }}
@@ -58,11 +72,11 @@ export function Pad({ cards, note, onSave, onDelete, onClose }: PadProps) {
           ))}
         </div>
       ) : (
-        <form onSubmit={(e) => { e.preventDefault(); save("number"); }} className="px-4 pt-2">
-          <h2 id={`${id}t`} className="font-bold">{note ? "What they told you" : "What did they tell you?"}</h2>
+        <form onSubmit={(e) => { e.preventDefault(); if (buying) bought(); else save("number"); }} className="px-4 pt-2">
+          <h2 id={`${id}t`} className="font-bold">{buying ? "What did you pay?" : note ? "What they told you" : "What did they tell you?"}</h2>
           <p className="text-sm leading-snug text-muted">Only on this phone. The vendor never sees it.</p>
           <label className="flex items-baseline justify-center gap-1 border-b-2 border-line-strong focus-within:border-ink">
-            <span className="sr-only">The number they said, in dollars</span>
+            <span className="sr-only">{buying ? "What you paid, in dollars" : "The number they said, in dollars"}</span>
             <span aria-hidden="true" className="type-number text-3xl text-muted">$</span>
             {/* No keyboard of the phone's over the keys below. A real one still types here, and a number can be pasted. */}
             <input
@@ -76,7 +90,15 @@ export function Pad({ cards, note, onSave, onDelete, onClose }: PadProps) {
               <button key={k} type="button" aria-label={KEY_NAME[k]} onClick={() => setTyped((t) => press(t, k))} className="type-number min-h-13 touch-manipulation rounded-lg border-2 border-line-strong bg-surface text-2xl hover:border-ink active:bg-sunken">{k === "<" ? "⌫" : k}</button>
             ))}
           </div>
-          <div role="group" aria-label="What else they said" className="mt-2 flex flex-wrap gap-1.5">
+          {buying && wants.length > 1 && (
+            <div role="group" aria-label="For whom is it?" className="mt-2 flex flex-wrap items-center gap-1.5">
+              <span className="w-full text-sm font-bold">{wants.some((w) => w.note) ? "For whom is it?" : "Which one on your list is it?"}</span>
+              {wants.map((w, i) => <Chip key={w.id} on={forWant === i} onTap={() => setForWant(i)}>{w.note || w.query}</Chip>)}
+              <Chip on={forWant < 0} onTap={() => setForWant(-1)}>None of them</Chip>
+            </div>
+          )}
+          {buying && wants.length === 1 && wants[0].note && <p className="mt-2 font-bold wrap-anywhere">For {wants[0].note}</p>}
+          {!buying && <><div role="group" aria-label="What else they said" className="mt-2 flex flex-wrap gap-1.5">
             <Chip on={mood === "firm"} onTap={() => setMood(mood === "firm" ? "" : "firm")}>Firm</Chip>
             <Chip on={mood === "might"} onTap={() => setMood(mood === "might" ? "" : "might")}>Might move</Chip>
             <Chip on={more} onTap={() => setMore(!more)}>If I take more than one</Chip>
@@ -93,9 +115,14 @@ export function Pad({ cards, note, onSave, onDelete, onClose }: PadProps) {
             <Chip on={note?.said === "offer"} onTap={() => save("offer")}>“Make me an offer”</Chip>
             <Chip on={note?.said === "none"} onTap={() => save("none")}>They wouldn’t say</Chip>
             {onDelete && <Chip onTap={onDelete}>Delete it</Chip>}
-          </div>
+          </div></>}
           <div className="sticky bottom-0 -mx-4 mt-2 border-t border-line bg-surface px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
-            <Button type="submit" size="lg" block disabled={cents === null}>{cents === null ? "Tap in the number" : `Save ${saidWords({ said: "number", cents })}`}</Button>
+            {buying ? <Button type="submit" size="lg" block>{cents === null ? "Bought, without a price" : `Bought for ${saidWords({ said: "number", cents })}`}</Button> : (
+              <div className="flex flex-wrap gap-2">
+                <Button type="submit" size="lg" className="flex-1 basis-36 px-2!" disabled={cents === null}>{cents === null ? "Tap in the number" : `Save ${saidWords({ said: "number", cents })}`}</Button>
+                {onBuy && <Button variant="secondary" size="lg" className="flex-1 basis-36 px-2!" onClick={bought}>I bought it</Button>}
+              </div>
+            )}
           </div>
         </form>
       )}

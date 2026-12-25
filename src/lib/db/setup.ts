@@ -71,6 +71,7 @@ export const MIGRATIONS: { table: string; column: string; ddl: string }[] = [
   { table: "show_cards", column: "gone_at", ddl: "ALTER TABLE show_cards ADD COLUMN gone_at TEXT NOT NULL DEFAULT ''" },
   { table: "show_cards", column: "gone_by", ddl: "ALTER TABLE show_cards ADD COLUMN gone_by INTEGER REFERENCES users(id) ON DELETE SET NULL" },
   { table: "reservations", column: "was", ddl: "ALTER TABLE reservations ADD COLUMN was TEXT NOT NULL DEFAULT ''" },
+  { table: "wants", column: "copies", ddl: "ALTER TABLE wants ADD COLUMN copies INTEGER NOT NULL DEFAULT 1" },
 ];
 
 /** Indexes on columns that an older database only gets above, so they cannot be in SCHEMA. */

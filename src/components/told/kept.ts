@@ -30,7 +30,7 @@ export function readTold(who: number, slug: string): Book {
   read.set(key, { text, book: book ?? NONE });
   return book ?? NONE;
 }
-const isEmpty = (b: Book) => !b.notes.length;
+const isEmpty = (b: Book) => !b.notes.length && !b.bought.length;
 /** Read, changed and written in one go, so that a second tab does not lose what this one wrote. False: this phone keeps nothing. */
 export function changeTold(who: number, slug: string, change: (b: Book) => Book): boolean {
   const key = keyOf(who, slug), next = change(readTold(who, slug));
@@ -50,7 +50,7 @@ export function changeTold(who: number, slug: string, change: (b: Book) => Book)
   return ok;
 }
 function forgetOldest(now: string): void {
-  const last = (k: string) => { try { return cleanBook(JSON.parse(localStorage.getItem(k) ?? ""))?.notes[0]?.at ?? 0; } catch { return 0; } };
+  const last = (k: string) => { try { const b = cleanBook(JSON.parse(localStorage.getItem(k) ?? "")); return Math.max(b?.notes[0]?.at ?? 0, b?.bought[0]?.at ?? 0); } catch { return 0; } };
   const all = Object.keys(localStorage).filter((k) => partsOf(k) && k !== now);
   if (all.length >= MAX_SHOWS) for (const { k } of all.map((k) => ({ k, at: last(k) })).sort((a, b) => b.at - a.at).slice(MAX_SHOWS - 1)) localStorage.removeItem(k);
 }

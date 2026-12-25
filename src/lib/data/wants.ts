@@ -11,13 +11,16 @@ import { isThere, listedIn } from "./sheets";
 import { cleanNote } from "./note";
 import { getShow } from "./shows";
 import { withdrawSightingAsks } from "./sightings";
-import { assertOneOf, chunks, cleanIds, normalizeText, nowIso, placeholders, showTodaySql, tokenize } from "./util";
+import { assertOneOf, chunks, cleanIds, normalizeText, nowIso, placeholders, showTodaySql, tokenize, tx } from "./util";
 import { counted, enough } from "./small-groups";
 import { activeWantsFor, caseMatcher, meantBy, wantMatcher, type MatchableCard, type WantCriteria } from "./want-match";
 
 export const WANT_FORMS: readonly WantForm[] = ["any", "graded", "raw"];
 export const MAX_WANT_LENGTH = 80;
-export const MAX_WANTS = 50;
+/** A shop that buys for its customers comes with sixty and more. Every place that goes through somebody's wants takes this many. */
+export const MAX_WANTS = 150;
+/** With the ones they bought, which are kept so that a purchase can be taken back. */
+const MAX_KEPT = 600;
 /** Matches listed per want; match_count has the real total. */
 export const MATCHES_PER_WANT = 40;
 
@@ -30,7 +33,10 @@ export interface WantInput {
   show_id?: number | null;
   /** "For whom, or a note": nobody but its owner ever sees it. Left out: as it was. */
   note?: string;
+  /** How many they need. Left out: as it was, or one. */
+  copies?: number;
 }
+export const MAX_COPIES = 99;
 
 /** Words that describe half the cards at a show. A want needs something besides these. */
 const GENERIC = new Set(
@@ -92,8 +98,30 @@ function ownWant(userId: number, wantId: number): Want {
   return w;
 }
 
+/** How many of the cards on show a want would match, or null when it is no more than a third of them. */
+type Crowd = (query: string) => { n: number; all: number } | null;
+/** For these wants, with everything they need read once. */
+function crowdOf(queries: readonly string[]): Crowd {
+  let all: number | null = null, find: ReturnType<typeof caseMatcher<OpenCard>> | null = null;
+  return (query) => {
+    all ??= countOpenCards();
+    if (all < 30) return null;
+    find ??= caseMatcher(openCards(queries.map((q) => ({ query: q }))));
+    const n = find({ user_id: 0, query, form: "any", min_grade: null }).length;
+    return n > all / 3 ? { n, all } : null;
+  };
+}
+const ownWants = (userId: number) => getDb().prepare("SELECT * FROM wants WHERE user_id = ?").all(userId) as Want[];
+const sameWant = (a: Pick<Want, "query" | "form" | "min_grade" | "show_id">, b: Pick<Want, "query" | "form" | "min_grade" | "show_id">) =>
+  normalizeText(a.query) === normalizeText(b.query) && a.form === b.form && a.min_grade === b.min_grade && a.show_id === b.show_id;
+const FULL = `A want list holds ${MAX_WANTS} entries. Delete one to make room.`;
+function assertRoom(own: readonly Want[]): void {
+  if (own.filter((w) => w.paused < 2).length >= MAX_WANTS) throw new ValidationError(FULL);
+  if (own.length >= MAX_KEPT) throw new ValidationError("There are too many cards under “Bought” on your want list. Delete some to make room.");
+}
+
 /** Checks everything about a want before it is saved. `current`: the want being edited. */
-function clean(userId: number, input: WantInput, current?: Want): Pick<Want, "query" | "form" | "min_grade" | "show_id" | "note"> {
+function clean(userId: number, input: WantInput, current?: Want, own = ownWants(userId), crowd: Crowd = crowdOf([String(input.query ?? "")])): Pick<Want, "query" | "form" | "min_grade" | "show_id" | "note" | "copies"> {
   const query = String(input.query ?? "").replace(/\s+/g, " ").trim();
   if (!query) throw new ValidationError("Write down the card you are looking for");
   if (query.length > MAX_WANT_LENGTH) throw new ValidationError(`Keep it under ${MAX_WANT_LENGTH} characters: a name, a set, a number`);
@@ -108,6 +136,8 @@ function clean(userId: number, input: WantInput, current?: Want): Pick<Want, "qu
     form = "graded";
   }
   const note = input.note === undefined ? current?.note ?? "" : cleanNote(input.note);
+  const copies = input.copies ?? current?.copies ?? 1;
+  if (!Number.isInteger(copies) || copies < 1 || copies > MAX_COPIES) throw new ValidationError(`How many? A number from 1 to ${MAX_COPIES}`);
   const show_id = input.show_id ?? null;
   if (show_id !== null && show_id !== current?.show_id) {
     const show = getShow(show_id);
@@ -115,31 +145,53 @@ function clean(userId: number, input: WantInput, current?: Want): Pick<Want, "qu
     if (showPhase(show) === "past") throw new ValidationError("That show is over. Pick one that is still to come, or any show.");
   }
 
-  const same = (getDb().prepare("SELECT * FROM wants WHERE user_id = ?").all(userId) as Want[]).some(
-    (w) => w.id !== current?.id && normalizeText(w.query) === normalizeText(query) && w.form === form && w.min_grade === min_grade && w.show_id === show_id,
-  );
-  if (same) throw new ValidationError(`“${query}” is already on your want list`);
+  if (own.some((w) => w.id !== current?.id && w.paused < 2 && sameWant(w, { query, form, min_grade, show_id }))) throw new ValidationError(`“${query}” is already on your want list`);
 
   // The word list cannot know every set or brand, so also look at what is really on show.
   if (query !== current?.query) {
-    const all = countOpenCards();
-    const n = all < 30 ? 0 : caseMatcher(openCards([{ query }]))({ user_id: 0, query, form: "any", min_grade: null }).length;
-    if (n > all / 3) throw new ValidationError(`“${query}” matches ${n} of the ${all} cards on show right now. Add a word, like a name or a number.`);
+    const many = crowd(query);
+    if (many) throw new ValidationError(`“${query}” matches ${many.n} of the ${many.all} cards on show right now. Add a word, like a name or a number.`);
   }
-  return { query, form, min_grade, show_id, note };
+  return { query, form, min_grade, show_id, note, copies };
 }
 
 /** Put something on your want list. Sends no alerts: what is already on show is listed with the want. */
 export function createWant(userId: number, input: WantInput): Want {
-  const db = getDb();
-  const w = clean(userId, input);
-  const { n } = db.prepare("SELECT COUNT(*) AS n FROM wants WHERE user_id = ?").get(userId) as { n: number };
-  if (n >= MAX_WANTS) throw new ValidationError(`A want list holds ${MAX_WANTS} entries. Delete one to make room.`);
+  const own = ownWants(userId), w = clean(userId, input, undefined, own);
+  assertRoom(own);
+  return ownWant(userId, insertWant(userId, w));
+}
+function insertWant(userId: number, w: ReturnType<typeof clean>): number {
   const now = nowIso();
-  const { lastInsertRowid } = db
-    .prepare("INSERT INTO wants (user_id, query, form, min_grade, show_id, note, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
-    .run(userId, w.query, w.form, w.min_grade, w.show_id, w.note, now, now);
-  return ownWant(userId, Number(lastInsertRowid));
+  return Number(getDb()
+    .prepare("INSERT INTO wants (user_id, query, form, min_grade, show_id, note, copies, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    .run(userId, w.query, w.form, w.min_grade, w.show_id, w.note, w.copies, now, now).lastInsertRowid);
+}
+
+/** What became of each line of a list: the id of its want, or why it is not on the list. */
+export type WantSaved = { id: number } | { why: string };
+/**
+ * A whole list at once ("Have a list? Paste it"). Every line stands for itself: one that cannot be saved comes back with the reason and stops
+ * no other. The same card for two customers is one line each. What is on show is read once for all of them.
+ */
+export function createWants(userId: number, inputs: readonly WantInput[]): WantSaved[] {
+  return tx(() => {
+    const own = ownWants(userId), crowd = crowdOf(inputs.map((i) => String(i.query ?? "")));
+    return inputs.slice(0, MAX_WANTS * 2).map((input): WantSaved => {
+      try {
+        const note = cleanNote(input.note ?? "");
+        // For somebody else it is another want.
+        const w = clean(userId, input, undefined, own.filter((x) => x.note.toLowerCase() === note.toLowerCase()), crowd);
+        assertRoom(own);
+        const id = insertWant(userId, w);
+        own.push({ ...w, id, user_id: userId, paused: 0, created_at: "", updated_at: "" });
+        return { id };
+      } catch (e) {
+        if (!(e instanceof ValidationError)) throw e;
+        return { why: e.message };
+      }
+    });
+  });
 }
 
 /** Replaces every field of the want. Owner only. Sends no alerts, like createWant. */
@@ -149,14 +201,20 @@ export function updateWant(userId: number, wantId: number, input: WantInput): Wa
   // A vendor who was asked for the card they wanted before must not go on looking for it.
   if ((["query", "form", "min_grade", "show_id"] as const).some((k) => w[k] !== old[k])) withdrawSightingAsks(userId, { wantId });
   getDb()
-    .prepare("UPDATE wants SET query = ?, form = ?, min_grade = ?, show_id = ?, note = ?, updated_at = ? WHERE id = ?")
-    .run(w.query, w.form, w.min_grade, w.show_id, w.note, nowIso(), wantId);
+    .prepare("UPDATE wants SET query = ?, form = ?, min_grade = ?, show_id = ?, note = ?, copies = ?, updated_at = ? WHERE id = ?")
+    .run(w.query, w.form, w.min_grade, w.show_id, w.note, w.copies, nowIso(), wantId);
   return ownWant(userId, wantId);
 }
 
-/** Paused wants stay on the list but send no alerts. Owner only. */
+/** Paused wants stay on the list but send no alerts. One that was bought is looked for again. Owner only. */
 export function setWantPaused(userId: number, wantId: number, paused: boolean): Want {
-  ownWant(userId, wantId);
+  const old = ownWant(userId, wantId);
+  if (old.paused === 2) {
+    const own = ownWants(userId);
+    if (paused) throw new ValidationError("You have bought that one");
+    if (own.some((w) => w.paused < 2 && w.note === old.note && sameWant(w, old))) throw new ValidationError(`“${old.query}” is already on your want list`);
+    if (own.filter((w) => w.paused < 2).length >= MAX_WANTS) throw new ValidationError(FULL);
+  }
   // The vendor was told that they hear when it is in the case, and now they would not.
   if (paused) withdrawSightingAsks(userId, { wantId });
   getDb().prepare("UPDATE wants SET paused = ?, updated_at = ? WHERE id = ?").run(paused ? 1 : 0, nowIso(), wantId);
@@ -181,9 +239,11 @@ export type WantView = Want & {
   matches: GlobalCaseEntry[];
 };
 
-/** Your want list, newest first, each with what it matches right now. */
-export function listWants(userId: number, at?: Clock): WantView[] {
-  const wants = getDb().prepare("SELECT * FROM wants WHERE user_id = ? ORDER BY id DESC").all(userId) as Want[];
+/** The want list as it is written down, newest first: without what was bought, or only that. */
+export const plainWants = (userId: number, bought = false): Want[] => getDb().prepare(`SELECT * FROM wants WHERE user_id = ? AND paused ${bought ? "= 2" : "< 2"} ORDER BY id DESC`).all(userId) as Want[];
+
+/** Your want list, newest first, each with what it matches right now. `wants`: only these of it. */
+export function listWants(userId: number, at?: Clock, wants: readonly Want[] = plainWants(userId)): WantView[] {
   if (!wants.length) return [];
   const find = caseMatcher(openCards(wants, at));
   const found = wants.map((w) => find(w).filter((c) => w.show_id === null || c.show_id === w.show_id));

@@ -3,13 +3,16 @@
 import { AskIcon } from "@/components/icons";
 import { plural } from "@/components/format";
 import type { MarketValueData } from "@/components/MarketValue";
-import { forCard, heard, isFor, rowsOf, saidWords, termsOf, type Asked, type Copy } from "@/lib/told/told";
+import { boughtWords, forCard, heard, isFor, rowsOf, saidWords, termsOf, type Asked, type Copy } from "@/lib/told/told";
 import { NO_SHAPE } from "@/lib/told/from";
 import { useNow, useTold } from "./kept";
 import { MarketLine } from "./MarketLine";
 import { SMALL_LINK, ToldRow } from "@/components/told/ToldRow";
-import { useAsk, type PadPart, type Whose } from "./useAsk";
+import { Bought } from "@/components/told/Bought";
+import { useAsk, type PadPart, type Whose } from "@/components/told/useAsk";
 
+/** Before anything is written down about it. */
+export const ASK_LINE = "They told me a price, or I bought it";
 const LINE = "inline-flex min-h-11 items-center gap-2 text-left leading-snug font-bold underline decoration-2 underline-offset-4";
 
 export interface ToldProps extends Whose {
@@ -28,13 +31,14 @@ export function Told({ card, copies, value, sales, can, pad, ...whose }: ToldPro
   const book = useTold(whose.who, whose.slug), now = useNow(), ask = useAsk(whose, pad);
   const { same, other } = forCard(book, card.key);
   const any = same.length + other.length > 0;
-  if (!can && !any) return null;
+  const have = book.bought.some((x) => isFor(x, card));
+  if (!can && !any && !have) return null;
   const rows = (notes: typeof same) => (
     <ul className="divide-y divide-line">
       {rowsOf(notes, copies).map((r) => <ToldRow key={r.note.n} row={r} now={now} tz={whose.show.timezone} here={isFor(r.note, card)}><button type="button" onClick={() => ask.open([r.note], r.note)} className={SMALL_LINK}>Change<span className="sr-only"> what {r.note.vendor} said</span></button></ToldRow>)}
     </ul>
   );
-  const line = can && <button type="button" onClick={() => ask.open([card])} className={LINE} data-told-ask><AskIcon className="shrink-0 text-muted" />{same.some((n) => isFor(n, card)) ? "Did they say something new?" : "What did they tell you?"}</button>;
+  const line = can && <button type="button" onClick={() => ask.open([card])} className={LINE} data-told-ask><AskIcon className="shrink-0 text-muted" />{have ? "I bought another one here" : same.some((n) => isFor(n, card)) ? "Did they say something new, or did you buy it?" : ASK_LINE}</button>;
   return (
     <div data-told-card>
       {any && (
@@ -47,6 +51,7 @@ export function Told({ card, copies, value, sales, can, pad, ...whose }: ToldPro
           <p className="border-t border-line"><a href={`/shows/${whose.slug}/told`} className={SMALL_LINK}>Before you decide</a></p>
         </section>
       )}
+      <JustBought {...whose} card={card.id} />
       {line}
       {ask.ui}
     </div>
@@ -68,7 +73,7 @@ export function ToldAtStop({ cards, pad, ...whose }: Whose & { cards: readonly A
           <button type="button" onClick={() => ask.open([n], n)} className={SMALL_LINK}>Change<span className="sr-only"> what they said about {n.name}</span></button>
         </p>
       ))}
-      <button type="button" onClick={() => ask.open(cards)} className={LINE} data-told-ask><AskIcon className="shrink-0 text-muted" />{here.length ? "Did they say something new?" : "What did they tell you?"}</button>
+      <button type="button" onClick={() => ask.open(cards)} className={LINE} data-told-ask><AskIcon className="shrink-0 text-muted" />{here.length ? "Did they say something new, or did you buy it?" : ASK_LINE}</button>
       {others > 0 && <p><a href={`/shows/${whose.slug}/told`} className={SMALL_LINK}>You have numbers from {plural(others, "other table")}</a></p>}
       {ask.ui}
     </div>
@@ -79,17 +84,23 @@ const JUST_MS = 30 * 60_000;
 /** After "Done here": the table is behind them, and nobody looks at the phone any more. Goes once something is written down. */
 export function ToldJustLeft({ cards, at, ...whose }: Whose & { cards: readonly Asked[]; at: number }) {
   const book = useTold(whose.who, whose.slug), now = useNow(), ask = useAsk(whose);
-  const show = now > 0 && now - at < JUST_MS && !book.notes.some((n) => n.v === cards[0].v && n.at > at - JUST_MS);
+  const show = now > 0 && now - at < JUST_MS && cards.length > 0 && ![...book.notes, ...book.bought].some((n) => n.v === cards[0].v && n.at > at - JUST_MS);
   return (
     <div className="empty:hidden" data-told-left>
-      {show && <button type="button" onClick={() => ask.open(cards)} className={LINE} data-told-ask><AskIcon className="shrink-0 text-muted" /><span className="min-w-0 wrap-anywhere">You were at booth {cards[0].booth || cards[0].vendor}. What did they tell you?</span></button>}
+      {show && <button type="button" onClick={() => ask.open(cards)} className={LINE} data-told-ask><AskIcon className="shrink-0 text-muted" /><span className="min-w-0 wrap-anywhere">You were at booth {cards[0].booth || cards[0].vendor}. Did they tell you a price, or did you buy something?</span></button>}
       {ask.ui}
     </div>
   );
 }
 
-/** The way to the notebook, for a phone that has something in it. */
-export function ToldLink({ who, slug, className }: { who: number; slug: string; className?: string }) {
-  const n = useTold(who, slug).notes.length;
-  return n ? <p className={className}><a href={`/shows/${slug}/told`} className={SMALL_LINK} data-told-link>What they told you: {plural(n, "answer")}</a></p> : null;
+/** After "I bought it", above the walk or on the card's page (./Bought). */
+export function JustBought(p: Whose & { card?: number }) { return <Bought {...p} />; }
+/** The way to the notebook, for a phone that has something in it. `top`: above the walk, where only purchases are said; then the one at the foot is silent about them. `left`: the wants that are left, and the purchases that are off them already. */
+export function ToldLink({ who, slug, left, top, className }: { who: number; slug: string; top?: boolean; left?: { n: number; /** Null: all of them. */ heard: readonly string[] | null }; className?: string }) {
+  const book = useTold(who, slug), n = book.notes.length;
+  // Bought with another phone of theirs counts as well; what was paid there is not here.
+  const have = book.bought.length + (left?.heard?.filter((b) => !book.bought.some((x) => x.b === b)).length ?? 0);
+  if (top === undefined ? !n && !have : top ? !have : !n || have > 0) return null;
+  const words = have ? boughtWords(book, left ? Math.max(0, left.n - (left.heard ? book.bought.filter((x) => x.ends && !left.heard!.includes(x.b)).length : 0)) : null, have) : `What they told you: ${plural(n, "answer")}`;
+  return <p className={className}><a href={`/shows/${slug}/told`} className={SMALL_LINK} data-told-link>{words}</a></p>;
 }

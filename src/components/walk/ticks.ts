@@ -3,17 +3,18 @@
 // of them (src/lib/pocket/ticks.ts). They come from the saved copy, and from the live walk when no answer came (../signal/wire).
 import { useEffect, useSyncExternalStore } from "react";
 import { keepTaps } from "@/components/signal/wire";
-import { SHOWS_CACHE, TICK_FOR_MS, showUrl, type Tick, type TickSay } from "@/lib/pocket/names";
+import { SHOWS_CACHE, keptFor, showUrl, type BuySay, type Tick, type TickSay } from "@/lib/pocket/names";
 import { outbox, type Unsent } from "../outbox";
 
 interface Kept extends Tick, Unsent { /** It waits in the outbox. */ open?: true; maybe?: true; came?: true; /** The id of the tap: sent twice, it counts once. */ tap: string }
 export const tickKey = (base: string, stop: number) => `${base}:${stop}`;
 export function sortOut(kept: readonly Kept[], now: number): { send: Kept[]; stale: Kept[] } {
-  const stale = kept.filter((k) => now - k.at > TICK_FOR_MS);
+  const stale = kept.filter((k) => now - k.at > keptFor(k.say));
   return { stale, send: kept.filter((k) => !stale.includes(k)) };
 }
 const box = outbox<Kept>({
-  name: "showswap:walk", keyOf: (k) => tickKey(k.base, k.stop), sortOut, body: ({ stop, say, tap, at }) => ({ walk: stop, say, tap, ageMs: Date.now() - at }),
+  name: "showswap:walk", // Every purchase counts, and what is said about one goes after it.
+  keyOf: (k) => (k.buy ? `${k.base}:${k.buy}:${k.say}` : tickKey(k.base, k.stop)), sortOut, body: ({ stop, say, tap, at, buy, want }) => (buy ? { bought: stop, say, tap: buy, want, ageMs: Date.now() - at } : { walk: stop, say, tap, ageMs: Date.now() - at }),
   tooLate: "There was no signal for too long, so this was not sent.",
 });
 export const onTicksSent = box.onSent, flushTicks = box.flush;
@@ -29,7 +30,7 @@ function readSent(): Kept[] {
   return sent;
 }
 function putSent(next: Kept[]): void {
-  sent = next.filter((k) => Date.now() - k.at < TICK_FOR_MS).slice(-50);
+  sent = next.filter((k) => Date.now() - k.at < keptFor(k.say)).slice(-200);
   try { if (sent.length) localStorage.setItem(NEWS, JSON.stringify(sent)); else localStorage.removeItem(NEWS); } catch {}
   for (const l of listeners) l();
 }
@@ -43,6 +44,13 @@ export function tick(who: number, base: string, stop: number, say: TickSay, tap?
   putSent([...readSent(), { who, base, stop, say, tap: id, at, open: true, ...(tap && { maybe: true as const }) }]);
   box.put({ who, base, stop, say, tap: id, at });
 }
+/** They bought this card, or not after all (`buy`: the purchase). Somebody who is not signed in has no list and no walk: then it is on their phone alone. */
+export function tickBought(who: number, base: string, card: number, say: BuySay, buy: string, want?: number): void {
+  if (!who) return;
+  const at = Date.now(), k = { who, base, stop: card, say, tap: `${buy}${say}`, at, buy, ...(want && { want }) };
+  putSent([...readSent(), { ...k, open: true }]);
+  box.put(k);
+}
 export function dropTicksOfOthers(who: number | null): void {
   box.dropOthers(who);
   if (readSent().some((k) => k.who !== who)) putSent(readSent().filter((k) => k.who === who));
@@ -52,7 +60,7 @@ const NONE: Kept[] = [];
 /** What to lay over the saved walk of `who`, in the order it was tapped, and which of it nobody has heard of yet. */
 export function useTicks(who: number, base: string): { ticks: Tick[]; trouble: string } {
   const { trouble } = box.use(), all = useSyncExternalStore(listen, readSent, () => NONE);
-  const ticks = all.filter((k) => k.who === who && k.base === base).map((k) => ({ stop: k.stop, say: k.say, at: k.at, unsent: Boolean(k.open), maybe: k.maybe, came: k.came }));
+  const ticks = all.filter((k) => k.who === who && k.base === base).map((k) => ({ stop: k.stop, say: k.say, at: k.at, unsent: Boolean(k.open), maybe: k.maybe, came: k.came, buy: k.buy, want: k.want }));
   return { ticks, trouble: Object.entries(trouble).find(([k]) => k.startsWith(`${base}:`))?.[1] ?? "" };
 }
 

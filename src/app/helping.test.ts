@@ -92,7 +92,7 @@ denied("an account, its alerts and its wants: only their own", {
   "app/signin/actions.ts": "signInAction",
   "app/signup/actions.ts": "signUpAction",
   "app/today/route.ts": "GET",
-  "app/wants/actions.ts": "saveWantAction changeWantAction",
+  "app/wants/actions.ts": "saveWantAction saveListAction changeWantAction",
   "app/wants/tell.ts": "tellMeAction",
   "components/sightings/actions.ts": "askSightingAction withdrawSightingAction",
 });

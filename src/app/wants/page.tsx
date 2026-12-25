@@ -9,10 +9,12 @@ import { CopiesLine } from "@/components/best/CopiesLine";
 import { PhasePill } from "@/components/ShowCard";
 import { Badge, Button, Checkbox, EmptyState, Input, Notice, PageHeader, Panel, Select, SubmitButton } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { MAX_ALONG, MAX_NOTE, MAX_WANT_LENGTH, alongNotes, copiesFound, listShowsOnly, listWants, marketValues, meantAnywhere, noteSaid, sightingsOf, warmUpShow, type GlobalCaseEntry, type MarketValues, type Sighting, type WantView } from "@/lib/data";
+import { MAX_ALONG, MAX_COPIES, MAX_NOTE, MAX_WANTS, MAX_WANT_LENGTH, alongNotes, copiesFound, getShow, listShowsOnly, listWants, marketValues, meantAnywhere, noteSaid, plainWants, sightingsOf, wantLines, warmUpShow, type GlobalCaseEntry, type MarketValues, type Sighting, type WantView } from "@/lib/data";
 import { formatDateRange, nowIso, showPhase } from "@/lib/format";
 import { properLabel } from "@/lib/search/label";
-import type { Show } from "@/lib/types";
+import type { Show, Want } from "@/lib/types";
+import { LONG_LIST, isWhom } from "@/lib/wants/words";
+import { Paste } from "@/components/wants/Paste";
 import { SightingNote } from "@/components/sightings/SightingNote";
 import { WarmUpInvite } from "@/components/taste/WarmUpInvite";
 import { one } from "../_lib/form";
@@ -21,6 +23,7 @@ import { ActionForm } from "../cards/_components/ActionForm";
 import { toId, type RouteProps } from "../cards/_lib/options";
 import { alongAction } from "../shows/[slug]/along/actions";
 import { changeWantAction, saveWantAction } from "./actions";
+import { LongList, WhomChips } from "./LongList";
 
 export const metadata: Metadata = { title: "Want list" };
 
@@ -34,19 +37,23 @@ const GRADES = Array.from({ length: 19 }, (_, i) => String(10 - i / 2));
 
 export default async function WantsPage({ searchParams }: RouteProps) {
   const sp = await searchParams;
-  const q = one(sp.q).trim().slice(0, MAX_WANT_LENGTH);
+  // Never cut inside of a word: what is left would be another card.
+  const asked = one(sp.q).replace(/\s+/g, " ").trim(), q = asked.length > MAX_WANT_LENGTH ? asked.slice(0, MAX_WANT_LENGTH + 1).replace(/\s?\S*$/, "") : asked;
   const user = await requireUser(q ? `/wants?q=${encodeURIComponent(q)}` : "/wants");
   const now = nowIso();
-  const wants = listWants(user.id, now);
+  const all = plainWants(user.id), bought = plainWants(user.id, true), long = all.length >= LONG_LIST;
+  const editing = toId(one(sp.edit)), savedId = toId(one(sp.saved));
+  // On a long list only the want that is open is looked at closely.
+  const open = long ? editing ?? savedId ?? toId(one(sp.open)) : undefined, whom = long ? one(sp.for).slice(0, MAX_NOTE) : "";
+  const wants = listWants(user.id, now, long ? all.filter((w) => w.id === open) : all);
   const shows = listShowsOnly({ upcoming: true, today: now });
   const values = marketValues(wants.flatMap((w) => w.matches.map((m) => m.id)));
-  const warmUp = wants.length ? null : warmUpShow();
+  const warmUp = all.length ? null : warmUpShow();
   // Nobody has it: then where did it turn up before?
   const seen = sightingsOf(user.id, wants.filter((w) => !w.match_count), now);
   // A want waits for exactly what it says, so one with a slip of the thumb would wait for ever.
   const slips = new Map(wants.filter((w) => !w.match_count).slice(0, MOST_CHECKED).map((w) => [w.id, meantAnywhere(w.query, now)?.q]));
-  const editing = toId(one(sp.edit));
-  const saved = wants.find((w) => w.id === toId(one(sp.saved)));
+  const saved = wants.find((w) => w.id === savedId);
   const matters = (w: WantView) => w.match_count > 0 || w.id === editing || w.id === saved?.id || Boolean(slips.get(w.id));
   // What can be had now comes first.
   const listed = [...wants].sort((a, b) => Number(matters(b)) - Number(matters(a)));
@@ -81,11 +88,13 @@ export default async function WantsPage({ searchParams }: RouteProps) {
       />
       {!editing && (
         <Panel title="Add a want" className="mb-8">
-          <WantForm key={q} shows={shows} query={q} />
+          <Paste max={MAX_WANT_LENGTH} longest={MAX_WANT_LENGTH} limit={MAX_WANTS} room={Math.max(0, MAX_WANTS - all.length)} whoms={[...new Set(all.map((w) => w.note).filter(isWhom))]}>
+            <WantForm key={q} shows={shows} query={q} />
+          </Paste>
         </Panel>
       )}
 
-      {wants.length === 0 ? (
+      {all.length === 0 ? (
         <>
           <EmptyState title="Nothing on your list yet">
             Start with the card you always look for first. The name and the set are usually enough.
@@ -96,17 +105,40 @@ export default async function WantsPage({ searchParams }: RouteProps) {
         </>
       ) : (
         <div className="space-y-6">
-          {!editing && <SendAlong wants={wants} shows={shows} userId={user.id} now={now} />}
-          <ul className="space-y-6">{listed.slice(0, out).map(row)}</ul>
+          {!editing && <SendAlong wants={long ? all.map((w) => ({ ...w, show: w.show_id === null ? null : getShow(w.show_id) })) : wants} shows={shows} userId={user.id} now={now} />}
+          {long && <WhomChips wants={all} whom={whom} />}
+          <ul className="space-y-6 empty:hidden">{listed.slice(0, out).map(row)}</ul>
+          {long && <LongList lines={wantLines(whom ? all.filter((w) => w.note === whom) : all, now, one(sp.at))} open={open} whom={whom} />}
           {out < listed.length && <More label={`Show the ${listed.length - out} with no match right now`}><ul className="space-y-6">{listed.slice(out).map(row)}</ul></More>}
         </div>
       )}
+      {bought.length > 0 && <Bought wants={bought} />}
     </div>
   );
 }
 
+/** What they have by now, out of the way: a tap brings one back on the list. */
+function Bought({ wants }: { wants: Want[] }) {
+  return (
+    <details className="mt-6 rounded-xl border border-line bg-surface px-4 py-1" data-bought-wants>
+      <summary className="flex min-h-12 cursor-pointer items-center py-2 font-bold">Bought: {wants.length}</summary>
+      <ul className="divide-y divide-line border-t border-line">
+        {wants.map((w) => (
+          <li key={w.id} className="flex flex-wrap items-center justify-between gap-x-4 py-2">
+            <span className="min-w-0 wrap-anywhere"><b>{w.query}</b>{w.note && <span className="block text-sm text-muted">{w.note}</span>}</span>
+            <ActionForm action={changeWantAction.bind(null, w.id)} className="flex flex-wrap gap-2">
+              <SubmitButton name="op" value="resume" variant="secondary" size="sm">Look for it again<span className="sr-only">: {w.query}</span></SubmitButton>
+              <SubmitButton name="op" value="delete" variant="ghost" size="sm">Delete<span className="sr-only"> {w.query}</span></SubmitButton>
+            </ActionForm>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
 /** "Can't go? Send this along": what is out, and a few wants for a friend who goes. */
-function SendAlong({ wants, shows, userId, now }: { wants: WantView[]; shows: Show[]; userId: number; now: string }) {
+function SendAlong({ wants, shows, userId, now }: { wants: (Want & Pick<WantView, "show">)[]; shows: Show[]; userId: number; now: string }) {
   const out = alongNotes(userId, now), can = shows.length ? wants.filter((w) => !w.paused && !(w.show && showPhase(w.show, now) === "past")) : [];
   if (!out.length && !can.length) return null;
   return (
@@ -147,7 +179,8 @@ function WantForm({ shows, query, want }: { shows: Show[]; query: string; want?:
         label="What are you looking for?" name="query" defaultValue={query} required maxLength={MAX_WANT_LENGTH} autoComplete="off"
         placeholder="charizard base set" hint="Works like search: every word has to be on the card, and nicknames count. Fewer words find more." className="md:col-span-3"
       />
-      <details className="md:col-span-3" open={Boolean(want && (want.form !== "any" || want.min_grade || want.show_id || want.note)) || undefined}>
+      {!want && <p className="-my-2 md:col-span-3"><button type="button" data-paste-list="" className="inline-flex min-h-11 items-center text-left font-bold underline decoration-2 underline-offset-4">Have a list? Paste it</button></p>}
+      <details className="md:col-span-3" open={Boolean(want && (want.form !== "any" || want.min_grade || want.show_id || want.note || want.copies > 1)) || undefined}>
         <summary className="flex min-h-11 w-fit items-center font-bold underline decoration-2 underline-offset-4">Only graded, only raw, only one show, or a note</summary>
         <div className="grid gap-4 pt-2 md:grid-cols-3">
           <Select
@@ -162,6 +195,7 @@ function WantForm({ shows, query, want }: { shows: Show[]; query: string; want?:
             label="Show" optional name="show" defaultValue={want?.show_id ? String(want.show_id) : ""}
             options={[{ value: "", label: "Any show" }, ...options.map((s) => ({ value: String(s.id), label: s.name }))]}
           />
+          {want && want.copies > 1 && <Input label="How many you still need" name="copies" type="number" min={1} max={MAX_COPIES} inputMode="numeric" defaultValue={String(want.copies)} className="md:col-span-3" />}
           <Input label="For whom, or a note" optional name="note" defaultValue={want?.note} maxLength={MAX_NOTE} autoComplete="off" hint="Only you see it, here and on your walk." className="md:col-span-3" />
         </div>
       </details>
@@ -189,6 +223,7 @@ function WantBody({ want, values, now, seen, slip }: { want: WantView; values: M
             <span>{[kind, want.show ? `Only at ${want.show.name}` : "Any show"].filter(Boolean).join(" · ")}</span>
           </p>
           {want.note && <p className="mt-1 wrap-anywhere">{noteSaid(want.note)}</p>}
+          {want.copies > 1 && <p className="mt-1">You need {want.copies} of them.</p>}
           <p className="mt-2 font-bold">
             {over ? "That show is over. Edit this to look at other shows." : want.match_count ? `${plural(want.match_count, "match", "matches")} right now` : "No matches right now"}
           </p>

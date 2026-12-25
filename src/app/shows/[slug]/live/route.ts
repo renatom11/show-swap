@@ -13,13 +13,13 @@
 //   ?of=ring           a phone that wants to ring when it is locked: the key its browser asks for, and whether it is on. No show: /shows/-/live
 //   ?of=tap&id=        whether a tap whose answer got lost has arrived (src/components/signal/wire.ts)
 //   ?of=help           somebody who helps at a table; &give=12: the code that hands over a card they marked sold; &offer=: a card somebody wants to sell
-// What a friend taps at a table for somebody at home comes here too, what a helper taps at theirs, a number found in a box, a dot in the photo of a case and the plan of what goes in it, a stop of the walk ticked without signal, everything about a number in line, and not to a server action, because
+// What a friend taps at a table for somebody at home comes here too, what a helper taps at theirs, a number found in a box, a dot in the photo of a case and the plan of what goes in it, a stop of the walk ticked without signal, what somebody bought, everything about a number in line, and not to a server action, because
 // the phone sends a tap without signal again (src/components/outbox.ts).
 import { toId } from "@/app/cards/_lib/options";
 import { SIGNED_OUT, failure } from "@/app/cards/_lib/server";
 import type { AlongSays } from "@/lib/along/words";
 import { getCurrentUser, sessionToken } from "@/lib/auth";
-import { finishStop, once, reopenStop, skipStop, tapState, answerLine, answerSpot, alongNews, binderNews, callNumber, getShowBySlug, huntMeeting, lentNews, myLine, myTableLine, markNotificationsRead, newsSince, numberCame, sayLineCard, setNumbers, takeNumber, deviceOn, dropDevice, ringKey, saveDevice, tryRing, helpAct, helpNews, helpOffer, helpingNow, myTable, nightPulse, saveGlass, sentToMe, setCaseDot, setCaseDots, spotsWaiting, tableNews, tableVersion, tablesAt, tellAlong, tickSlot } from "@/lib/data";
+import { finishStop, once, reopenStop, skipStop, tapState, answerLine, answerSpot, alongNews, binderNews, callNumber, getShowBySlug, huntMeeting, lentNews, myLine, myTableLine, markNotificationsRead, newsSince, numberCame, sayLineCard, setNumbers, takeNumber, deviceOn, dropDevice, ringKey, saveDevice, tryRing, helpAct, helpNews, helpOffer, helpingNow, myTable, nightPulse, saveGlass, sentToMe, setCaseDot, setCaseDots, spotsWaiting, buyIt, unbuyIt, wantAnother, tableNews, tableVersion, tablesAt, tellAlong, tickSlot } from "@/lib/data";
 import type { Say } from "@/lib/casephoto/spot";
 import type { HelpAct } from "@/lib/helping/words";
 import type { Told } from "@/lib/line/words";
@@ -106,6 +106,13 @@ export async function POST(request: Request): Promise<Response> {
       const show = showOf(request), act = { done: finishStop, skip: skipStop, reopen: reopenStop }[String(b.say)];
       const at = new Date(Date.now() - Math.min(Math.max(Number(b.ageMs) || 0, 0), LATE_MS));
       if (show && act) once(user.id, word(b.tap) ?? "", () => { act(user.id, show.id, count(b.walk), at); });
+    }
+    // Their own purchase: which card, for which want. An amount is never sent, and would go nowhere (src/lib/data/bought.ts).
+    else if (b.bought) {
+      const tap = word(b.tap) ?? "";
+      if (b.say === "bought") buyIt(user.id, count(b.bought), { tap, wantId: count(b.want) }, new Date(Date.now() - Math.min(Math.max(Number(b.ageMs) || 0, 0), 28 * LATE_MS)));
+      else if (b.say === "unbought") unbuyIt(user.id, tap);
+      else if (b.say === "another") wantAnother(user.id, tap);
     }
     else if (b.dig) tickSlot(user.id, count(b.dig), String(b.slot ?? "").slice(0, 20), b.on === true);
     else if (b.help) helpAct(user.id, { help: count(b.help), act: String(b.act) as HelpAct, ref: count(b.ref), say: String(b.say ?? "").slice(0, 20), sure: b.sure === true, tap: String(b.tap ?? "").slice(0, 60), ageMs: Number(b.ageMs) || 0 });

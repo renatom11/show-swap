@@ -13,9 +13,10 @@ import type { PocketMine } from "@/lib/pocket/format";
 import type { MarketValueData } from "@/components/MarketValue";
 import { soldOnEbay } from "@/lib/pricing/types";
 import { NO_SHAPE, copyOf } from "@/lib/told/from";
-import { cardsOf, forCard, heard, nextStep, notAsked, pick, rowsOf, saidWords, setDone, type Asked, type Book, type Copy, type Note, type Step } from "@/lib/told/told";
+import { cardsOf, forCard, heard, nextStep, notAsked, pick, rowsOf, saidWords, setDone, type Asked, type Book, type Buy, type Copy, type Note, type Step, type Wanted } from "@/lib/told/told";
 import { changeTold, forgetShow, useNow, useTold } from "./kept";
 import { SMALL_LINK, ToldRow } from "@/components/told/ToldRow";
+import { BoughtList } from "./BoughtList";
 import { MarketLine } from "./MarketLine";
 import { useAsk, type Ask, type PadPart, type Whose } from "./useAsk";
 
@@ -25,6 +26,9 @@ export interface NotebookProps extends Whose {
   closes: number | null;
   /** Tables that are their own, or where they help. */
   not: readonly number[];
+  /** What is left on their want list, and what the account knows they bought: on another phone too, without an amount. Null: `left` counts every purchase already. */
+  left: readonly Wanted[];
+  heard: readonly Omit<Buy, "key">[] | null;
   pad?: PadPart;
 }
 const HERE_MS = 45 * 60_000;
@@ -52,7 +56,7 @@ function useCopies(slug: string, book: Book, live: boolean) {
   return { copies, map: saved?.show.map ?? null, start: mine?.start?.kind === "booth" ? mine.start.label : null, savedAt: saved?.savedAt ?? 0 };
 }
 
-export function Notebook({ phase, closes, not, pad, ...whose }: NotebookProps) {
+export function Notebook({ phase, closes, not, left: wants, heard: known, pad, ...whose }: NotebookProps) {
   const { who, slug } = whose, book = useTold(who, slug), now = useNow(), ask = useAsk(whose, pad), live = phase === "live";
   const { copies, map, start, savedAt } = useCopies(slug, book, live);
   const base = `/shows/${slug}`;
@@ -63,11 +67,13 @@ export function Notebook({ phase, closes, not, pad, ...whose }: NotebookProps) {
   const left = closes !== null && now ? Math.max(0, Math.round((closes - now) / 60_000)) : null;
   const next = live && now > 0 ? nextStep(book, of, { now, left, not }) : null;
   const change = (f: (b: Book) => Book) => changeTold(who, slug, f);
+  const bought = <BoughtList who={who} slug={slug} book={book} wants={wants} heard={known} />;
+  if (!book.notes.length && (book.bought.length > 0 || known?.length)) return <div className="space-y-6" data-told-book>{bought}<Stay whose={whose} buys={Boolean(known?.length || (who && book.bought.length))} /></div>;
   if (!book.notes.length) {
     return (
       <>
         <EmptyState title="Nothing written down" action={live && <Button href={`${base}/walk`}>My walk</Button>}>
-          Vendors never set a price on ShowSwap: you go to the table and ask. {phase === "past" ? "What you write down at a show is kept here." : "When they have told you, tap “What did they tell you?” on the card’s page or on your walk, and it is here when you decide."}
+          Vendors never set a price on ShowSwap: you go to the table and ask. {phase === "past" ? "What you write down at a show is kept here." : "When they have told you, tap “They told me a price, or I bought it” on the card’s page or on your walk, and it is here when you decide."}
         </EmptyState>
         {ask.ui}
       </>
@@ -75,6 +81,7 @@ export function Notebook({ phase, closes, not, pad, ...whose }: NotebookProps) {
   }
   return (
     <div className="space-y-6" data-told-book>
+      {bought}
       {next && <NextStep key={next.key} at={next} book={book} map={map} from={from} left={left} now={now} base={base} ask={ask} />}
       {ask.ui}
       {cardsOf(book).map(({ key, notes }) => {
@@ -103,7 +110,7 @@ export function Notebook({ phase, closes, not, pad, ...whose }: NotebookProps) {
         );
       })}
       {live && copies && now > 0 && <p className="text-sm text-muted">What is still in the case was checked {heard(Math.min(savedAt, now), now, book.tz)}.</p>}
-      <Stay whose={whose} />
+      <Stay whose={whose} buys={Boolean(known?.length || (who && book.bought.length))} />
     </div>
   );
 }
@@ -140,7 +147,7 @@ function NextStep({ at, book, map, from, left, now, base, ask }: { at: { key: st
   ) : step.kind === "ask" ? <p>They have one too, {way!.copy!.label}, and you have not asked there.{step.copies.length > 1 && ` ${plural(step.copies.length - 1, "more table")} after that.`}</p>
     : step.kind === "choose" ? <p>{step.closing ? "There is little time for another table." : "You have asked every table that lists it."} Tap “Go back here” at the one you want.</p>
     : <p>No other table lists this card right now.</p>;
-  const write = place && <Button variant={spot ? "secondary" : "primary"} size="lg" className="flex-1 basis-40 px-3! text-base!" onClick={() => ask.open([asked(step.kind === "back" ? { ...step.row.note, booth: place.booth } : way!.copy!)])}>What did they tell you?</Button>;
+  const write = place && <Button variant={spot ? "secondary" : "primary"} size="lg" className="flex-1 basis-40 px-3! text-base!" onClick={() => ask.open([asked(step.kind === "back" ? { ...step.row.note, booth: place.booth } : way!.copy!)])}>They told me a price, or I bought it</Button>;
   return (
     <section aria-labelledby="told-next" className="rounded-xl border-2 border-line-strong bg-surface p-4 shadow-case" data-told-next={step.kind}>
       <h2 id="told-next" className="text-sm font-bold text-muted">Before you decide</h2>
@@ -164,11 +171,11 @@ function NextStep({ at, book, map, from, left, now, base, ask }: { at: { key: st
 const LOST: Partial<Record<string, string>> = { sold: "sold", traded: "traded", home: "not at the show now", left: "no longer in the case" };
 
 /** Where it lives and for how long, and the way to be rid of it. */
-function Stay({ whose }: { whose: Whose }) {
+function Stay({ whose, buys }: { whose: Whose; buys: boolean }) {
   const [sure, setSure] = useState(false);
   return (
     <section aria-label="Where this is kept" className="border-t border-line pt-4 text-sm leading-snug">
-      <p>Only on this phone. No vendor ever sees it, and ShowSwap doesn’t have it either.</p>
+      <p>{buys ? "What you were told and what you paid is only on this phone: ShowSwap doesn’t have it. That you bought a card is kept with your account. No vendor ever sees any of it." : "Only on this phone. No vendor ever sees it, and ShowSwap doesn’t have it either."}</p>
       <p className="mt-1 text-muted">It stays after the show, until you clear it, sign out, or somebody else signs in here. Clearing your browser’s data loses it for good, and an iPhone may do that by itself when you haven’t opened ShowSwap for a week.</p>
       {sure ? (
         <div className="mt-2 flex flex-wrap items-center gap-2" role="group" aria-label="Clear everything?">

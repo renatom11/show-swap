@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { tapId } from "@/lib/tap";
-import { WANT_FORMS, ValidationError, createWant, deleteWant, once, setWantPaused, updateWant, type WantInput } from "@/lib/data";
+import { WANT_FORMS, ValidationError, createWant, createWants, deleteWant, once, setWantPaused, updateWant, type WantInput } from "@/lib/data";
 import { oneOf, toId, type FormState } from "../cards/_lib/options";
 import { SIGNED_OUT, failure, str, typedValues } from "../cards/_lib/server";
 
@@ -19,7 +19,30 @@ function wantInput(form: FormData): WantInput {
     min_grade: grade ? Number(grade) : null,
     show_id,
     note: str(form.get("note"), 500),
+    ...(form.has("copies") && { copies: Number(str(form.get("copies"), 5)) || 1 }),
   };
+}
+
+/** What became of a pasted list: how many are on the list now, and why each of the others is not, by its place in what was sent. */
+export interface ListState { error?: string; saved?: number; left?: [at: number, why: string][] }
+/** A list that somebody pasted and looked through ("Have a list? Paste it"). */
+export async function saveListAction(_prev: ListState, form: FormData): Promise<ListState> {
+  const user = await getCurrentUser();
+  if (!user) return { error: SIGNED_OUT.message };
+  try {
+    const sent: unknown = JSON.parse(str(form.get("wants"), 200_000) || "[]");
+    if (!Array.isArray(sent) || !sent.length) throw new ValidationError("There is nothing to save yet");
+    const text = (v: unknown) => str(typeof v === "string" ? v : null, 500);
+    const wants = sent.map((w: { q?: unknown; whom?: unknown; n?: unknown }) => ({ query: text(w?.q), note: text(w?.whom), copies: Number(w?.n) || 1 }));
+    const state = once(user.id, await tapId(), (): ListState => {
+      const done = createWants(user.id, wants);
+      return { saved: done.filter((d) => "id" in d).length, left: done.flatMap((d, i): [number, string][] => ("why" in d ? [[i, d.why]] : [])) };
+    });
+    revalidatePath("/wants");
+    return state;
+  } catch (e) {
+    return { error: e instanceof SyntaxError ? "That list did not arrive whole. Send it again" : failure(e).message };
+  }
 }
 
 /** Add a want, or save the one with this id. */

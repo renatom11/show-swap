@@ -237,7 +237,7 @@ export function unpack(parts: Parts): PocketShow {
 // ---- One person's own part ----
 
 export const MINE_VERSION = 1;
-export interface MineItem { show_card_id: number | null; title: string; ask: string; eta: string; /** Friends at home it is for ("Send your list along"). */ for?: Carried[] }
+export interface MineItem { show_card_id: number | null; title: string; ask: string; eta: string; /** Friends at home it is for ("Send your list along"). */ for?: Carried[]; /** The wants it is one of, by their id, and whether it is here for nothing else. */ wants?: number[]; just?: true }
 export interface MineStop { number: number; show_vendor_id: number; /** One of the vendor's several tables, for what is done here (finishStop). Missing: the vendor. */ stop?: number; vendor_name: string; booth: string; items: MineItem[]; directions: string[]; path: [number, number][]; /** Why they go back to a booth they have been at. */ back?: string; /** Boxes to dig through there. */ digs?: WalkDig[] }
 export interface MineDone { show_vendor_id: number; /** As `stop` of a MineStop. */ id?: number; vendor_name: string; booth: string; number: number; /** Ticked on this phone, and nobody has heard of it yet. */ unsent?: true; /** The stop as it was, to put it back. */ stop?: MineStop }
 /** What a tick names: the vendor, or one of their several tables. */
@@ -254,7 +254,7 @@ export interface PocketMine {
   /** Seen to. Missing in copies from before. */
   done?: MineDone[];
   /** What they look for, in their own words. */
-  wants?: { query: string; detail: string }[];
+  wants?: { query: string; detail: string; /** Missing in copies from before. */ id?: number; copies?: number; note?: string; /** Counts at this show: not paused, and not for another one. */ on?: true }[];
   /** Whose it is. A phone only keeps it for the person who is signed in. */
   owner: number;
   start: { kind: "entrance" | "booth"; label: string; at: { x: number; y: number } } | null;

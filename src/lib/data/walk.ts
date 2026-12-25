@@ -62,6 +62,10 @@ export type WalkCard = Pick<
   Card, "name" | "category" | "set_name" | "card_number" | "year" | "variant" | "condition" | "grader" | "grade" | "image_url"
 > & { show_card_id: number; location: CardLocation; intent: Intent; status: ShowCardStatus };
 
+/** A want as somebody chooses it when they have bought the card. */
+type WantOn = Pick<Want, "id" | "query" | "note" | "copies">;
+const wantOn = ({ id, query, note, copies }: Want): WantOn => ({ id, query, note, copies });
+
 export interface WalkItem {
   /** "loop:5", "lot:3", "trade:12" or "card:34". */
   key: string;
@@ -90,6 +94,8 @@ export interface WalkItem {
   friends?: ForFriends;
   /** Friends who stayed home sent this want along (./along). Alone or on top of a reason of their own. */
   carried?: Carried[];
+  /** The wants of theirs it is one of, whatever else it is here for: one of them ends when they buy it (./bought). */
+  wants?: WantOn[];
 }
 
 export interface WalkStop {
@@ -124,7 +130,7 @@ export interface WalkStop {
 }
 /** Another booth to see while somebody is away. */
 export interface WalkInstead { show_vendor_id: number; vendor_name: string; booth: string; /** On foot, when the map knows. */ steps: number | null }
-export interface WalkDone { /** As in WalkStop. */ id: number; show_vendor_id: number; vendor_name: string; booth: string; number: number; cards: string[]; /** Its cards, and when the last of them was ticked, in ms. */ seen?: { at: number; cards: WalkCard[] }; /** New here since, though nothing of it is on their list. */ since?: Since }
+export interface WalkDone { /** As in WalkStop. */ id: number; show_vendor_id: number; vendor_name: string; booth: string; number: number; cards: string[]; /** Its cards, and when the last of them was ticked, in ms. */ seen?: { at: number; cards: WalkCard[]; /** By card: the wants it is one of. */ wants: Record<number, WantOn[]> }; /** New here since, though nothing of it is on their list. */ since?: Since }
 /** Something the route showed before that is no longer to be had. */
 export interface WalkGone { show_card_id: number; text: string }
 /** Something on the person's list that is no reason to walk anywhere today. */
@@ -191,8 +197,9 @@ interface Reason {
   only?: boolean;
   friends?: ForFriends;
   carried?: Carried[];
-  /** What they wrote beside the want it is for. */
+  /** What they wrote beside the wants it is for. */
   note?: string;
+  wants?: Want[];
 }
 
 const isGone = (s: ShowCardStatus) => s === "sold" || s === "traded";
@@ -222,16 +229,13 @@ function marksFor(userId: number, showId: number): Map<number, CardMark> {
   return new Map(rows.map((r) => [r.show_card_id, r]));
 }
 
-/** What the person's active wants match at this show: show card id -> the want. Newest want wins. */
-function wantHits(userId: number, showId: number, finder: () => ReturnType<typeof caseMatcher<Listed>>): Map<number, Want> {
-  const db = getDb();
-  const wants = db
-    .prepare("SELECT * FROM wants WHERE user_id = ? AND paused = 0 AND (show_id IS NULL OR show_id = ?) ORDER BY id")
-    .all(userId, showId) as Want[];
-  const out = new Map<number, Want>();
+/** What the person's active wants match at this show: show card id -> the wants, newest first. */
+function wantHits(userId: number, showId: number, finder: () => ReturnType<typeof caseMatcher<Listed>>): Map<number, Want[]> {
+  const wants = keptHere<Want>("SELECT * FROM wants WHERE user_id = ? AND paused = 0 AND (show_id IS NULL OR show_id = ?) ORDER BY id DESC", userId, showId);
+  const out = new Map<number, Want[]>();
   if (!wants.length) return out;
   const find = finder();
-  for (const w of wants) for (const c of find(w)) out.set(c.id, w);
+  for (const w of wants) for (const c of find(w)) { const had = out.get(c.id); if (had) had.push(w); else out.set(c.id, [w]); }
   return out;
 }
 
@@ -283,8 +287,8 @@ function collect(userId: number, show: Show, day: string, at: Clock, lastCall?: 
     if (!have || RANK[r.reason] < RANK[have.reason]) found.set(id, { ...nothing, ...r });
   };
   const alike = new Map<string, number>();
-  for (const { query } of wants.values()) alike.set(query, (alike.get(query) ?? 0) + 1);
-  for (const [id, { query }] of wants) add(id, { reason: "want", pulls: true, query, only: alike.get(query) === 1 });
+  for (const [{ query }] of wants.values()) alike.set(query, (alike.get(query) ?? 0) + 1);
+  for (const [id, [{ query }]] of wants) add(id, { reason: "want", pulls: true, query, only: alike.get(query) === 1 });
   const saved = [...marks.values()].filter((m) => m.saved_at);
   // A card added from "Finish my set" says which hole it is for.
   const holes = saved.length ? read.once("holes", () => holesAt(userId, show.id)) : null;
@@ -324,7 +328,8 @@ function collect(userId: number, show: Show, day: string, at: Clock, lastCall?: 
   const entries = read.once("entries", () => new Map<number, CaseEntry>());
   for (const e of getCaseEntries([...found.keys()].filter((id) => !entries.has(id)))) entries.set(e.show_card_id, e);
   for (const entry of [...found.keys()].flatMap((id) => entries.get(id) ?? [])) {
-    const r: Reason = { ...found.get(entry.show_card_id)!, entry, note: wants.get(entry.show_card_id)?.note };
+    const met = wants.get(entry.show_card_id);
+    const r: Reason = { ...found.get(entry.show_card_id)!, entry, wants: met, note: met && [...new Set(met.map((w) => w.note).filter(Boolean))].join(", ") };
     if (entry.vendor_id === userId || isGone(entry.status) && r.reason !== "trade") continue;
     const href = `/shows/${show.slug}/cards/${entry.show_card_id}`;
     if (entry.location === "off_site" && !r.loop && !r.lot) {
@@ -479,6 +484,7 @@ function itemOf(r: Reason, show: Show, day: string, lots: ReadonlyMap<number, Lo
   const base = {
     key: `card:${e.show_card_id}`, reason: r.reason, cards: [e as WalkCard], title: cardTitle(e), bring: [] as string[], eta: r.eta,
     href: `/shows/${show.slug}/cards/${e.show_card_id}`, ...facts([r], day), ...(r.friends && { friends: r.friends }), ...(r.carried && { carried: r.carried }),
+    ...(r.wants && { wants: r.wants.map(wantOn) }),
   };
   const where = WHERE[e.location], home = [...new Set(r.carried?.map((c) => c.name))];
   switch (r.reason) {
@@ -784,9 +790,10 @@ function walkFrom(userId: number, showId: number, at: Clock, read: Read, lastCal
       return entry ? [{ entry, at: m.done_at! }] : [];
     }).sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0)),
   );
+  const met = read.once("wants", () => new Map<number, Want[]>());
   const done = [...finished].filter(([id]) => !byId.has(id)).map(([id, cards], i): WalkDone => ({
     id, show_vendor_id: shopOf(id), vendor_name: cards[0].entry.vendor_name, booth: (cards.find((c) => c.entry.at_table) ?? cards[0]).entry.booth, number: i + 1, cards: cards.map((c) => cardTitle(c.entry)),
-    seen: { at: Date.parse(cards[cards.length - 1].at), cards: cards.map((c) => c.entry as WalkCard) },
+    seen: { at: Date.parse(cards[cards.length - 1].at), cards: cards.map((c) => c.entry as WalkCard), wants: Object.fromEntries(cards.flatMap((c) => { const w = met.get(c.entry.show_card_id); return w ? [[c.entry.show_card_id, w.map(wantOn)]] : []; })) },
   }));
 
   for (const d of digs) {
@@ -1187,6 +1194,23 @@ export function standsAt(userId: number, show: Show, map: FloorMap | null, at: C
   const row = getDb().prepare("SELECT here, next_vendor, day, dug FROM walks WHERE user_id = ? AND show_id = ?").get(userId, show.id) as WalkRow | undefined;
   return startsAt(userId, show.id, row?.day === showToday(show.timezone, at) ? row : null, map).from;
 }
+/**
+ * They bought this card (./bought): it is seen to, and they are at its booth. Whatever else they want at that table stays open, and it stays the
+ * stop they are at. `write`: what the purchase changes on their want list. A card that was on no walk leaves the walk alone.
+ */
+export function boughtOnWalk(userId: number, e: CaseEntry, write: () => void, at: Clock = new Date()): void {
+  const show = getShow(e.show_id);
+  const on = show && showPhase(show, at) === "live" && walkOverview(userId, show.id, at).cards[e.show_card_id], stop = stopAt(e.show_vendor_id, e.at_table ?? "");
+  if (!on) return write();
+  step(userId, show.id, at, (day) => {
+    // Where that is comes from the walk as it was: without the want the table may not be on it.
+    const here = boothOf(userId, show, stop, day, at, new Read());
+    write();
+    getDb().prepare("INSERT INTO walk_cards (user_id, show_card_id, done_at) VALUES (?, ?, ?) ON CONFLICT (user_id, show_card_id) DO UPDATE SET done_at = excluded.done_at").run(userId, e.show_card_id, nowIso());
+    return here;
+  }, stop);
+}
+
 /** Somebody has held these copies (./best): the ones they only wanted to look at are seen to, and a walk under way goes on from there.
  *  A hold or an agreed trade stays on the walk: that is still to be picked up. */
 export function lookedOnWalk(userId: number, show: Show, looks: readonly { show_card_id: number; at: number }[], at: Date): void {
