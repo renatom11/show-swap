@@ -1,10 +1,11 @@
 // What is said about a hall where only some of the tables are on ShowSwap, wherever a search finds nothing or a case is counted. Pure text
 // and light: the pages, the alerts and the copy of a show on the phone all say it the same way.
 import { cardinal } from "@/lib/what-now/numbers";
+import { NO_CARDS, NO_CARDS_LINE } from "./none";
 
 const num = (n: number) => n.toLocaleString("en-US");
-/** "10 cards", or for a case that says it lists only part: "10 cards shown, more at the table". */
-export const cardsShown = (n: number, partial: unknown): string => `${num(n)} ${n === 1 ? "card" : "cards"}${partial && n > 0 ? " shown, more at the table" : ""}`;
+/** "10 cards", or for a case that says it lists only part: "10 cards shown, more at the table". A table that has none says that, and never a zero. */
+export const cardsShown = (n: number, partial: unknown): string => !n && partial === NO_CARDS ? NO_CARDS_LINE : `${num(n)} ${n === 1 ? "card" : "cards"}${partial && n > 0 ? " shown, more at the table" : ""}`;
 
 /** `joined`: tables with at least one card in their case. `tables`: in the hall, 0 when nobody said. */
 export interface Hall { joined: number; tables: number }
@@ -13,7 +14,7 @@ type Phase = "upcoming" | "live" | "past";
 export function countsLine(vendors: number, cards: number, past = false): string {
   if (!vendors) return past ? "No table listed its cards" : "No table has listed its cards yet";
   const n = `${num(vendors)} ${vendors === 1 ? "vendor" : "vendors"}`;
-  return cards ? `${n} · ${num(cards)} ${cards === 1 ? "card" : "cards"}` : `${n}, no cards ${past ? "listed" : "yet"}`;
+  return cards ? `${n} · ${num(cards)} ${cards === 1 ? "card" : "cards"}` : `${n}, no cards listed`;
 }
 /** Under the name of a show. Where most of the hall is missing, and its organizer has said how large it is, it says so. `tables`: that number, 0 when not said. */
 export function standingLine(joined: number, tables: number, vendors: number, cards: number, phase: Phase): string {

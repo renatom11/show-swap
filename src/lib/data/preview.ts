@@ -5,7 +5,8 @@ import { createHash } from "node:crypto";
 import { CARD_BOOTH } from "@/lib/booths";
 import { getDb } from "@/lib/db";
 import { placeVendors } from "@/lib/floormap";
-import { MAX_KINDS, drawHall, type HallFacts } from "@/lib/post-art/hall";
+import { noCards } from "@/lib/tables/none";
+import { MAX_KINDS, NO_CARDS_KIND, drawHall, type HallFacts } from "@/lib/post-art/hall";
 import { png } from "@/lib/post-art/png";
 import { Raster } from "@/lib/post-art/raster";
 import { SIZES, drawCardLink, drawSheet, type SheetFacts } from "@/lib/post-art/sheet";
@@ -47,7 +48,7 @@ const pretty = (category: string) => (/pok[eé]mon/i.test(category) ? "Pokémon"
 /** What is true of a show at this moment, for its picture. Counts what is open to anybody: cards that are still there, of open cases. */
 export function hallFacts(show: Pick<Show, "id" | "name" | "starts_on" | "ends_on" | "city" | "region" | "slug" | "timezone" | "venue" | "entry" | "entry_child"> & { called_off?: string }, at: Date = new Date()): HallFacts {
   if (show.called_off) return { show: showOf(show), vendors: 0, cards: 0, kinds: [], names: [], sold: false, about: ["It does not take place"], early: false, asOf: "", map: null, off: true };
-  const vendors = listedCases(show.id).map(({ id, booth, name }) => ({ id, booth, name }));
+  const vendors = listedCases(show.id).map(({ id, booth, name }) => ({ id, booth, name })), none = new Set(listedCases(show.id).filter(noCards).map((c) => c.id));
   const counts = new Map<string, { id: number; category: string; n: number }>();
   let sold = false;
   for (const l of listedAt(show.id)) {
@@ -72,7 +73,7 @@ export function hallFacts(show: Pick<Show, "id" | "name" | "starts_on" | "ends_o
   const kinds = own.map(([, t]) => t);
   if (own.length < sorted.length) kinds.push({ label: "Other", tables: sorted.slice(own.length).reduce((n, [, t]) => n + t.tables, 0) });
   const plan = getShowMap(show.id), map = plan && vendors.length && vendors.length < FEW_VENDORS && vendors.length * 4 < plan.booths.length ? null : plan;
-  const kindOf = (id: number) => (main.has(id) ? place.get(normalizeText(main.get(id)!)) ?? kinds.length - 1 : -1);
+  const kindOf = (id: number) => (main.has(id) ? place.get(normalizeText(main.get(id)!)) ?? kinds.length - 1 : none.has(id) ? NO_CARDS_KIND : -1);
   const { at: placed } = map ? placeVendors(map, vendors) : { at: {} as Record<string, { id: number }[]> };
   // The ones with the most in their case first.
   const size = new Map<number, number>();

@@ -495,6 +495,9 @@ For the first shows, where a few tables of many are on ShowSwap (`src/lib/tables
   at a booth: the site owner takes a false table down from its report.
 - **`show_vendors.partial`**: the case lists only some of the cards. Set by the first quick card in an empty case, changed under "Booth
   details". Search, the vendor page, the map, alerts and the pocket show say so.
+  2 is "We have no cards here" (`src/lib/tables/none.ts`): one tick when joining or under "Booth details", for a table that grades or sells
+  sleeves. It is no other kind of account. No page calls such a table empty, and the first card put in takes the tick away and says so.
+  The organizer is asked once, "… says it takes cards in for grading. Do you know them?" Visitors never read "official" or "checked".
 
 - **A case of 40 cards or more has "Search this case"** on the vendor's page (`?q=`), also in the pocket show. It looks through the cards the page has read anyway.
 - **"Home" is not hidden.** The first time a card is sent home from a show's case, My case says that visitors still find it, with "Hide it instead", which takes it out of the case (`HomeNote.tsx`; remembered on the phone, per show).
@@ -925,6 +928,7 @@ Every search, want and question in the Ask Log reads its words in one place (`sr
 - **Two things** (`either.ts`): "Pikachu or Charizard under $40" shows the cards of both, one of each in turn, when each is here by itself; two vendors work too. A name with "and" in it is looked for first, and "Sword and Shield" is one name.
   Inside, such a search is its parts with `EITHER` between them (`match.ts`), and the same index answers it. Each part is counted as asked for. "Pikachu, Charizard" is read alike, and so are two names of Pokemon side by side.
 - **A table and a card** (`tableIn` in `place.ts`): "vintage vault gengar" lists what that table has of it. When it has none, the page says so and lists the others. The whole name has to be there.
+- **A table without cards** is found by its own line, if it has a booth number (`serves` in `place.ts`): first for "grading", for other words only when no card fits. Nobody else's line is searched.
 - **"Slab City Hobby"**: when nothing is found for the rest, "slab", "graded" and "vintage" were part of a name.
 - **Whole sentences** (`sentence.ts`): "where can I get a card graded" is "grading", "where do beginners go to trade" is "beginners", "what time do you close" is the door times and "the way out" the entrance. A long sentence in which only one word is known (`isSentence`) is answered as not understood, not as a card nobody listed. "Graded Charizard" stays a search for cards.
 - **Types** (`types.ts`, `data/pokemon-types.ts`): "water type" is every Pokemon of that type in the games, 2 KB for all of them. "Water" alone finds the word first, with a line to the type and its number above the first card. "A water pokemon" is searched as "water pokemon" (`withoutArticle`). "Water or fire" shows the first and has a line to the other.

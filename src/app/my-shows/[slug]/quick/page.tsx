@@ -14,6 +14,8 @@ import type { RouteProps } from "../../../cards/_lib/options";
 import { SpareLine } from "../../../_home/SpareLine";
 import { QuickTable } from "./QuickTable";
 import { StartForm } from "./StartForm";
+import { TickNote } from "../../_components/TickNote";
+import { noCards } from "@/lib/tables/none";
 
 export async function generateMetadata({ params }: RouteProps<"slug">): Promise<Metadata> {
   const show = getShowOnly((await params).slug);
@@ -82,9 +84,12 @@ export default async function QuickPage({ params, searchParams }: RouteProps<"sl
   const map = getShowMap(show.id), offMap = map !== null && !isNoBooth(reg.booth) && !matchBooths(reg.booth, boothIndex(map.booths.map((b) => b.label))).length;
   const view = quickView(user.id, show, reg), code = one((await searchParams).i).slice(0, 16), invited = code !== "" && joinedBy(show, code, user.id);
   return (
+    <>
+    {noCards(reg) && <div className="page-narrow pb-0!"><TickNote reg={reg} /></div>}
     <QuickTable
       who={user.id} slug={show.slug} booth={reg.booth} invited={invited} offMap={offMap} vendorId={reg.id} partial={Boolean(reg.partial) || view.shown === 0} known={{ lines: view.lines, shown: view.shown, looked: view.looked, room: view.room }} buying={view.buying} spare={<SpareLine userId={user.id} email={user.email} boxed />} boxes={myDigBoxes(user.id).length > 0}
       wishes={wishedHere(user.id, show).slice(0, WISHES).map((w) => ({ label: w.label, people: w.people }))}
     />
+    </>
   );
 }

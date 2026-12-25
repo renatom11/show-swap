@@ -9,7 +9,8 @@ import { properLabel } from "./label";
 import { EITHER, plainName } from "./match";
 import { isSentence, namesIn } from "./named";
 import { speciesNames } from "./names";
-import { tableIn, type Place, type PlaceVendor } from "./place";
+import { saysAll } from "@/lib/tables/none";
+import { serves, tableIn, type Place, type PlaceVendor } from "./place";
 import { plainly } from "./sentence";
 import { POLITE, SAID } from "./spoken";
 import { typeIn, typesIn, type PokemonType } from "./types";
@@ -134,6 +135,19 @@ const isNameWish = (w: Wishes) => Object.entries(w).every(([k, v]) => v === unde
 
 /** `found`: the words as typed find a card. Then only a "$" is read, and a booth, a vendor or a place named beside it. */
 export function understand<V extends PlaceVendor>(q: string, found: boolean, at: Asking<V>): Understood<V> {
+  const u = asCards(q, found, at);
+  // No card, no place and no name: "raw cards", "penny sleeves". The tables that sell no cards have written what they do.
+  if (!q || found || u.spot || u.wishes || u.any || u.types || u.tables || u.meant?.found || (u.words && at.finds(u.words))) return u;
+  const tables = whoDoes(q, at.vendors);
+  return tables.length ? { ...u, spot: { ...LINE, vendors: tables, whole: true }, words: "", meant: null, maybe: undefined, lost: false } : u;
+}
+const MOST_TABLES = 6;
+/** Every word that says something stands in the line of the table. */
+function whoDoes<V extends PlaceVendor>(q: string, vendors: readonly V[]): V[] {
+  const said = normalizeText(q).split(" ").filter((w) => w.length > 2 && !TALKED.has(w) && !POLITE.has(w) && !SAID.has(w));
+  return said.length ? vendors.filter((v) => { const line = serves(v); return line !== "" && saysAll(line, said); }).slice(0, MOST_TABLES) : [];
+}
+function asCards<V extends PlaceVendor>(q: string, found: boolean, at: Asking<V>): Understood<V> {
   const u = read(q, found, at);
   if (!q || found || u.any || u.types || u.tables || u.meant?.found || (u.spot && (u.spot.whole || !u.spot.kids)) || (u.wishes && !u.words) || (u.words && at.finds(u.words))) return u;
   const { sure, maybe } = namesIn(q, u.words || q, at.names), here = sure.filter((n) => at.finds(n)).map(properLabel), perhaps = maybe.filter((n) => at.finds(n));

@@ -55,7 +55,7 @@ const CLOSING_MIN = 90;
 const whoseAll = (list: readonly NotMine[]) => and([...new Set(list.map((o) => o.owner))].slice(0, 3));
 
 /** `tables` is the version of the list of people at the table, for the watcher that refreshes the page (null: not watched). */
-export function caseTop(userId: number, show: Show, reg: { id: number; booth: string; removed_at?: string }, opts: { offMap: boolean; /** Cards that are on none of the vendor's several tables yet. */ noTable?: number }, help: MyHelp | null = null, others: readonly NotMine[] = []): { now: NowItem[]; tools: Tool[]; tables: string | null } {
+export function caseTop(userId: number, show: Show, reg: { id: number; booth: string; removed_at?: string }, opts: { offMap: boolean; /** Cards that are on none of the vendor's several tables yet. */ noTable?: number; /** The table sells no cards (src/lib/tables/none.ts). */ none?: boolean }, help: MyHelp | null = null, others: readonly NotMine[] = []): { now: NowItem[]; tools: Tool[]; tables: string | null } {
   const phase = showPhase(show);
   const base = `/my-shows/${show.slug}`;
   const at = phase === "past" ? [] : tablesAt(userId, show.id);
@@ -145,7 +145,7 @@ export function caseTop(userId: number, show: Show, reg: { id: number; booth: st
     const left = packing.items.filter((i) => i.group === "must" && i.state === "todo" && (phase === "upcoming" || i.location === "off_site"));
     if (left.length) now.push({ key: "promises", count: left.length, href: `${base}/pack`, text: left.length === 1 ? `You promised ${left[0].name}, and it is not packed` : "Promised cards not packed" });
     if (progress.waiting) now.push({ key: "bring", count: progress.waiting, href: `${base}/pack`, text: progress.waiting === 1 ? "Somebody is waiting to hear if you bring a card" : "People waiting to hear if you bring a card" });
-    if (asks.canAnswer.length) {
+    if (asks.canAnswer.length && !opts.none) {
       const [most] = asks.canAnswer;
       now.push({ key: "asks", count: asks.canAnswer.length, href: `${base}/asks`, text: asks.canAnswer.length === 1 ? `${plural(most.people, "person asks", "people ask")} for ${most.label}. You own it, and no case here has it` : "Cards people ask for: you own them, and no case here has them" });
     }
@@ -213,5 +213,8 @@ export function caseTop(userId: number, show: Show, reg: { id: number; booth: st
     t.rest = !t.daily && rest.includes(t.title);
   }
 
-  return { now, tools, tables: phase === "past" ? null : tableNews(at, sent) + helpNews(userId, show.id) + spots.v };
+  // Nothing about a case, where there is none to speak of.
+  const own: Record<string, string | undefined> = { "Ask a customer": undefined, "What I buy": undefined, "Booth sign": undefined, "What visitors see": "Your table on the show page", [LOST]: undefined, "Booth details": "Your number, your line, or leave the show" };
+  const listed = opts.none ? tools.filter((t) => t.title in own).map((t) => ({ ...t, daily: false, rest: false, note: own[t.title] ?? t.note })) : tools;
+  return { now, tools: listed, tables: phase === "past" ? null : tableNews(at, sent) + helpNews(userId, show.id) + spots.v };
 }

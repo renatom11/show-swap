@@ -32,9 +32,11 @@ export interface HallFacts {
 
 /** Told apart by lightness too, for those who do not see the hues. */
 const COLORS = [oklch(0.55, 0.19, 27), oklch(0.48, 0.13, 255), oklch(0.8, 0.16, 88), oklch(0.6, 0.12, 165), oklch(0.42, 0.14, 310)] as const;
-/** Joined, no cards yet. And a table nobody has said anything about: solid like the others, only quiet. */
-const JOINED = "#7d755d", QUIET = "#d3cab0";
-const colorOf = (kind: number) => (kind < 0 ? JOINED : COLORS[kind % COLORS.length]);
+/** Joined, no cards yet. One that sells none. And a table nobody has said anything about: solid like the others, only quiet. */
+const JOINED = "#7d755d", NONE = "#a4987a", QUIET = "#d3cab0";
+/** Of a booth whose table sells no cards. */
+export const NO_CARDS_KIND = -2;
+const colorOf = (kind: number) => (kind < 0 ? (kind === NO_CARDS_KIND ? NONE : JOINED) : COLORS[kind % COLORS.length]);
 export const MAX_KINDS = COLORS.length;
 
 function plan(pen: Pen, map: NonNullable<HallFacts["map"]>, x: number, y: number, w: number, h: number): void {
@@ -50,7 +52,7 @@ function plan(pen: Pen, map: NonNullable<HallFacts["map"]>, x: number, y: number
   const g = k * 0.07;
   const box = (b: { x: number; y: number }, by: number) => round(left + b.x * k + by, top + b.y * k + by, k - by * 2, k - by * 2, k * 0.1)[0];
   pen.fill(map.booths.filter((b) => b.kind === null).map((b) => box(b, g * 0.6)), QUIET);
-  for (let kind = -1; kind < MAX_KINDS; kind++) {
+  for (let kind = NO_CARDS_KIND; kind < MAX_KINDS; kind++) {
     const own = map.booths.filter((b) => b.kind === kind);
     if (own.length) pen.fill(own.map((b) => box(b, g * 0.6)), colorOf(kind));
   }
@@ -64,7 +66,7 @@ function legend(pen: Pen, f: HallFacts, x: number, y: number, w: number, size: n
   const has = (kind: number | null) => f.map?.booths.some((b) => b.kind === kind);
   const items = [
     ...f.kinds.map((k, i) => ({ label: `${short(pen, writable(pen, k.label) || "Other", "body", size, w * 0.5)} ${k.tables}`, color: colorOf(i) })),
-    ...(has(-1) ? [{ label: "Cards to come", color: JOINED }] : []), ...(has(null) ? [{ label: "Not on ShowSwap yet", color: QUIET }] : []),
+    ...(has(-1) ? [{ label: "Cards to come", color: JOINED }] : []), ...(has(NO_CARDS_KIND) ? [{ label: "No cards for sale", color: NONE }] : []), ...(has(null) ? [{ label: "Not on ShowSwap yet", color: QUIET }] : []),
   ];
   let at = x, row = y + size * 0.8;
   for (const i of items) {

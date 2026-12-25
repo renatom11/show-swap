@@ -18,7 +18,7 @@ import { askEveryShow, breaksFor, countType, listShows, listShowsOnly, lotTags, 
 import { formatDateRange, showPhase, nowIso } from "@/lib/format";
 import { isQuestion, languageIn } from "@/lib/search/ask";
 import { properLabel } from "@/lib/search/label";
-import { URGENT, urgentOf, type Place } from "@/lib/search/place";
+import { URGENT, serves, urgentOf, type Place } from "@/lib/search/place";
 import { searchText, typeIn, withoutArticle, type PokemonType } from "@/lib/search/types";
 import { wishWords } from "@/lib/search/wishes";
 import { one } from "../_lib/form";
@@ -100,7 +100,7 @@ export default async function SearchPage({ searchParams }: Props) {
       {spot && (
         <section id="in-the-hall" aria-label="At the shows" className="mt-5 max-w-2xl divide-y divide-line rounded-xl border-2 border-line-strong bg-surface px-4 py-1" data-place>
           {spot.vendors.length > 0 && !spot.booth ? spot.vendors.map((v) => (
-            <p key={v.id} className="py-1 leading-snug"><Link href={`/shows/${v.show.slug}/vendors/${v.id}`} className={`${LINK} text-lg`}><span className="min-w-0 wrap-anywhere">{v.name}</span></Link><span className="block pb-1 wrap-anywhere">{[v.booth && `Booth ${v.booth}`, v.show.name, formatDateRange(v.show.starts_on, v.show.ends_on)].filter(Boolean).join(" · ")}</span></p>
+            <p key={v.id} className="py-1 leading-snug"><Link href={`/shows/${v.show.slug}/vendors/${v.id}`} className={`${LINK} text-lg`}><span className="min-w-0 wrap-anywhere">{v.name}</span></Link><span className="block pb-1 wrap-anywhere">{[v.booth && `Booth ${v.booth}`, v.show.name, formatDateRange(v.show.starts_on, v.show.ends_on)].filter(Boolean).join(" · ")}</span>{serves(v) && <span className="block pb-1 wrap-anywhere">“{serves(v)}”</span>}</p>
           )) : (
             <div className="py-2">
               <p className="leading-snug"><b>{about1(spot)}</b> Which show?</p>

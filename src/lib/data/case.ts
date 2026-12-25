@@ -11,6 +11,7 @@ import { tellHome } from "./hold-news";
 import { noteTakenOut, wasIn } from "./case-out";
 import { leavingCase } from "./leaving";
 import { settleLoops } from "./loop-settle";
+import { cardsAfterAll } from "./no-cards";
 import { assertStill, putAside } from "./copies";
 import { completeReservation } from "./reservations";
 import { asShown, assertOwnEntries, lentNow } from "./lent-settle";
@@ -41,6 +42,8 @@ export interface AddToCaseResult {
   alreadyInCase: number;
   /** Left out because the card (quantity 1) is already sold or traded in another of your cases, or was handed over. Or it is in somebody else's case at this show. */
   skippedSold: number;
+  /** The table said "We have no cards here", and does not any more (./no-cards.ts). */
+  tickOff?: true;
 }
 
 function registration(userId: number, showId: number): ShowVendor {
@@ -110,6 +113,7 @@ export function addCardsToCase(
       }
     }
     placeNew(userId, reg.id, fresh, table);
+    if (fresh.length && cardsAfterAll(reg.id)) result.tickOff = true;
     return result;
   });
   alertWants(reg.id, fresh, undefined, false, undefined, oneByOne);

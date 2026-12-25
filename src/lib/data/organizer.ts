@@ -10,6 +10,7 @@ import { NOT_TODAY, plainTime } from "@/lib/away";
 import { boothIndex, isNoBooth, matchBooths } from "@/lib/floormap";
 import { showPhase, showToday, type Clock } from "@/lib/format";
 import { plainText } from "@/lib/plain-text";
+import { noCards } from "@/lib/tables/none";
 import type { Show } from "@/lib/types";
 import { breaksAt } from "./away";
 import { endRow, type BreakRow } from "./away-end";
@@ -339,6 +340,8 @@ export function hushOrganizer(userId: number, showVendorId: number, on: boolean)
 
 export interface OrganizerTable {
   id: number; name: string; booth: string; mine: boolean;
+  /** Only for a table that sells no cards (@/lib/tables/none): its line, "" when it wrote none. */
+  line?: string;
   /** The number is not on the show's map. */
   off_map: boolean;
   /** "" as usual. "today": not at the table today. "break": back soon. */
@@ -372,7 +375,7 @@ export function organizerDesk(userId: number, showId: number, at: Clock = new Da
   const tables = openCases(showId).map((c): OrganizerTable => {
     const b = away.get(c.id), fix = fixes.get(c.id), apart = fix && disagree(fix, c) ? fix : null;
     return {
-      id: c.id, name: c.typed ?? c.name, booth: c.booth, mine: c.user_id === userId, off_map: Boolean(labels) && !isNoBooth(c.booth) && !matchBooths(c.booth, labels!).length,
+      id: c.id, name: c.typed ?? c.name, booth: c.booth, mine: c.user_id === userId, ...(noCards(c) && { line: c.blurb }), off_map: Boolean(labels) && !isNoBooth(c.booth) && !matchBooths(c.booth, labels!).length,
       away: b ? (b.about === NOT_TODAY ? "today" : "break") : "", about: b?.about ?? "", number: apart !== null, apart: APART(c, apart, gone.get(c.id), c.booth, show), lost: LOST(c, fixes.get(c.id), showId),
     };
   }).sort((a, b) => b.apart.length - a.apart.length || Number(b.lost !== "") - Number(a.lost !== "") || Number(b.off_map) - Number(a.off_map) || byNumber(a.booth, b.booth) || a.id - b.id);

@@ -47,6 +47,7 @@ import { Learner, traitsOf } from "@/lib/taste";
 import { aisles } from "./aisles";
 import { boxed } from "./boxes";
 import { digging } from "./dig";
+import { gradingTable } from "./grading";
 import { casePhoto } from "./case-photo";
 import { guessing } from "./guess";
 import { compared } from "./best";
@@ -1134,6 +1135,7 @@ const PIECES: Piece[] = [
   { key: "lent", add: shownForCasey },
   { key: "at-the-door", add: atTheDoor },
   { key: "help-desk", add: helpDesk },
+  { key: "grading-table", add: gradingTable },
 ];
 
 /** Where the halls are and what the door costs. 3 written rows. */

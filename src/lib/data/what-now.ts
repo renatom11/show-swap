@@ -29,6 +29,7 @@ import type { Hall } from "@/lib/tables/hall";
 import { knownSmall, needsVendors, type Floor } from "@/lib/tables/needs";
 import { turnAhead } from "./line";
 import { turnSays } from "@/lib/line/words";
+import { noCards } from "@/lib/tables/none";
 import { tradesToConfirm } from "./trades";
 import { countTrail } from "./trail";
 import { countCase } from "./vendors";
@@ -254,15 +255,15 @@ function fromWalk(walk: Walk, open: boolean, now: number, place: PlaceOf, news: 
 function forVendor(userId: number, show: Show, at: string): Fact[] {
   const r = getDb()
     .prepare(
-      `SELECT sv.id,
+      `SELECT sv.id, sv.partial,
          (SELECT COUNT(*) FROM reservations h JOIN show_cards c ON c.id = h.show_card_id WHERE c.show_vendor_id = sv.id AND h.status = 'pending') AS holds,
          (SELECT COUNT(*) FROM handshakes h WHERE h.show_vendor_id = sv.id AND h.expires_at > ?) AS visitors,
          (SELECT json_array(l.id, l.name) FROM lot_splits s JOIN lots l ON l.id = s.lot_id WHERE l.show_vendor_id = sv.id AND s.status = 'agreed' ORDER BY s.id LIMIT 1) AS lot
        FROM show_vendors sv WHERE sv.show_id = ? AND sv.user_id = ?`,
     )
-    .get(at, show.id, userId) as { id: number; holds: number; visitors: number; lot: string | null } | undefined;
+    .get(at, show.id, userId) as { id: number; partial: number; holds: number; visitors: number; lot: string | null } | undefined;
   if (!r) return [];
-  const { there, gone } = countCase(r.id, userId), out: Fact[] = [{ kind: "case", cards: there, ...(gone && !there && { gone }) }];
+  const { there, gone } = countCase(r.id, userId), out: Fact[] = [{ kind: "case", cards: there, ...(gone && !there && { gone }), ...(noCards(r) && { none: true }) }];
   if (r.holds) out.push({ kind: "requests", people: r.holds });
   if (r.visitors) out.push({ kind: "visitors", people: r.visitors });
   if (r.lot) {

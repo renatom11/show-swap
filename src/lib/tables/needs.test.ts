@@ -56,7 +56,7 @@ describe("how much of a hall is said to be here", () => {
   });
   it("never boasts of a zero", () => {
     expect([standingLine(0, 30, 0, 0, "upcoming"), standingLine(0, 0, 0, 0, "upcoming"), countsLine(2, 0), countsLine(0, 0, true)]).toEqual([
-      "None of about 30 tables has cards on ShowSwap yet", "No table has listed its cards yet", "2 vendors, no cards yet", "No table listed its cards",
+      "None of about 30 tables has cards on ShowSwap yet", "No table has listed its cards yet", "2 vendors, no cards listed", "No table listed its cards",
     ]);
   });
 });

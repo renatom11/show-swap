@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "@/components/Link";
 import { notFound, redirect } from "next/navigation";
+import { noCards } from "@/lib/tables/none";
 import { one } from "@/app/_lib/form";
 import type { RouteProps } from "@/app/cards/_lib/options";
 import { Button, EmptyState, Notice, Tabs } from "@/components/ui";
@@ -27,7 +28,8 @@ export default async function PackPage({ params, searchParams }: RouteProps<"slu
   const show = getShowBySlug(slug);
   if (!show) notFound();
   // The case page has the sign-up form.
-  if (!getRegistration(user.id, show.id)) redirect(`/my-shows/${slug}`);
+  const reg = getRegistration(user.id, show.id);
+  if (!reg || noCards(reg)) redirect(`/my-shows/${slug}`);
 
   const list = packList(user.id, show.id);
   const over = list.phase === "past";

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+import { noCards } from "@/lib/tables/none";
 import Link from "@/components/Link";
 import { Button, EmptyState } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
@@ -21,6 +22,7 @@ export default async function GlassPage({ params }: Props) {
   const show = getShowBySlug((await params).slug);
   if (!show) notFound();
   const base = `/my-shows/${show.slug}`, user = await requireUser(`${base}/glass`), reg = getRegistration(user.id, show.id), past = showPhase(show) === "past";
+  if (noCards(reg)) redirect(base);
   const desk = reg && !past ? glassDesk(user.id, show) : null;
   return (
     <div className="page max-w-4xl!">

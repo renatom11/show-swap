@@ -33,6 +33,7 @@ import { nowIso, cardTitle, showPhase, showToday, type Clock } from "@/lib/forma
 import { isNoBooth } from "@/lib/floormap";
 import { plainTime } from "@/lib/away";
 import type { LentLine } from "@/lib/lent/words";
+import { TICK_OFF } from "@/lib/tables/none";
 import type { Card, Show } from "@/lib/types";
 import { assertOwnsCards } from "./cards";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
@@ -41,6 +42,7 @@ import { endLent, lentHref, lentLocked, lentNow, lentWhere, sweepLent, tableWord
 import { marketValues, type MarketValue } from "./market";
 import { settleLoops } from "./loop-settle";
 import { getOrCreateThread } from "./messages";
+import { cardsAfterAll } from "./no-cards";
 import { stir } from "./news";
 import { notify } from "./notifications";
 import { offersOpen } from "./offered";
@@ -196,6 +198,7 @@ export function lendCards(userId: number, offerId: number, v: number, at: Clock 
   if (!reg || reg.removed_at || whyApart(userId, reg.user_id)) throw new ValidationError(OVER);
   assertOwnsCards(userId, ids);
   const when = new Date(now).toISOString();
+  let tickOff = false;
   const cards = tx(() => {
     const cards = assertFree(userId, show.id, ids), db = getDb();
     const lend = db.prepare("INSERT INTO lent_cards (show_id, owner_id, vendor_id, card_id, title, booth, at) VALUES (?, ?, ?, ?, ?, ?, ?)");
@@ -213,12 +216,13 @@ export function lendCards(userId: number, offerId: number, v: number, at: Clock 
     }
     run("DELETE FROM lent_offers WHERE id = ?", o.id);
     dropAsk(userId, o.id);
+    tickOff = cardsAfterAll(reg.id);
     settleLoops(cards.map((c) => c.id));
     return cards;
   });
   notify(reg.user_id, {
     kind: "lent", dedupeKey: `lent:offer:${o.id}`, href: `/shows/${show.slug}/lent`,
-    text: `${nameOf(userId)} said yes: ${cards.length === 1 ? cardTitle(cards[0]) : `${cards.length} cards`} ${cards.length === 1 ? "is" : "are"} in your case at ${show.name} now, and ${cards.length === 1 ? "is" : "are"} not yours.`,
+    text: `${nameOf(userId)} said yes: ${cards.length === 1 ? cardTitle(cards[0]) : `${cards.length} cards`} ${cards.length === 1 ? "is" : "are"} in your case at ${show.name} now, and ${cards.length === 1 ? "is" : "are"} not yours.${tickOff ? ` ${TICK_OFF}` : ""}`,
   });
   alertWants(reg.id, cards.map((c) => c.id), at);
   ringCollect(userId, show.id);

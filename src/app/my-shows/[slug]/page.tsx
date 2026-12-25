@@ -15,7 +15,7 @@ import { OfferAlone } from "@/components/offered/OfferAlone";
 import { PocketKeeper } from "@/components/pocket/PocketKeeper";
 import { Ring } from "@/components/ring/Ask";
 import { TableWatch } from "@/components/table/TableWatch";
-import { Button, EmptyState, Notice, Panel, SubmitButton, Textarea } from "@/components/ui";
+import { Button, EmptyState, Notice, Panel, SubmitButton } from "@/components/ui";
 import { FirstFromForm } from "@/components/FirstFrom";
 import { requireUser } from "@/lib/auth";
 import { cameFor, nameAsk, NO_AGAIN_DAYS, kidsHuntsPast, beforeDoors, caseDemand, caseLots, casePlaces, shopMarksOf, countMyCards, getCase, inviteFor, isPocketable, listBlocked, listVendors, lotTags, myHelp, offersOpen, caseValues, getRegistration, nameTwins, getShowBySlug, getShowMap, fromOrganizer, lastCase, myAway, myBoxes, tableLine, readMissing, sawMissing, canCover, coveredCards, notMine, isSoldCopy, stillOwned, offByOrganizer, readAgainFor, salesKept } from "@/lib/data";
@@ -51,6 +51,8 @@ import { Helping } from "../_components/Helping";
 import { SendKept } from "@/components/quick/SendKept";
 import { SpareLine } from "../../_home/SpareLine";
 import { AskFor } from "./who/AskFor";
+import { TICK_OFF, noCards } from "@/lib/tables/none";
+import { LineField, NONE_GROUP, UNLESS_NONE } from "../_components/LineField";
 
 export async function generateMetadata({ params }: RouteProps<"slug">): Promise<Metadata> {
   const { slug } = await params;
@@ -80,7 +82,7 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
   const reg = getRegistration(user.id, show.id);
 
   const hall = hallHelp(show), QUIET = "inline-flex min-h-11 items-center text-muted underline underline-offset-4";
-  const several = !!reg && tablesOf(reg.booth).length > 0;
+  const several = !!reg && tablesOf(reg.booth).length > 0, none = noCards(reg);
   const heading = (
     <header className="mb-4">
       <p className="text-sm"><Link href="/my-shows" className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">My table</Link></p>
@@ -88,7 +90,7 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
         {reg && <BoothTag booth={reg.booth} size="lg" />}
         <div className={cx("flex-1", several ? "min-w-[min(100%,9rem)]" : "min-w-[min(100%,7.5rem)]")}>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <h1 className="type-display min-w-0 text-2xl wrap-break-word md:text-4xl">{reg ? "My case" : "Join this show with a table"}</h1>
+            <h1 className="type-display min-w-0 text-2xl wrap-break-word md:text-4xl">{none ? "Your table" : reg ? "My case" : "Join this show with a table"}</h1>
             {!dealing && <PhasePill phase={phase} off={show.called_off} />}
           </div>
           <p className="mt-1.5 font-semibold">
@@ -113,12 +115,12 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
         ) : phase === "past" ? (
           <EmptyState title="This show is over" action={<Button href="/my-shows">See open shows</Button>}>You were not signed up as a vendor for it.</EmptyState>
         ) : (
-          <Panel title={invite ? "Or join with your booth number" : "Your table"}>
-            <p className="mb-4 text-muted">
+          <Panel title={invite ? "Or join with your booth number" : "Your table"} className={NONE_GROUP}>
+            <p className={`mb-4 text-muted ${UNLESS_NONE}`}>
               You get a case on the show’s page. Next you bring your collection in and pick what comes along.
             </p>
             <JoinForm showId={show.id} />
-            <p className="mt-4 text-sm">No file of your collection? <Link href={`/my-shows/${show.slug}/quick`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">Type in some cards</Link></p>
+            <p className={`mt-4 text-sm ${UNLESS_NONE}`}>No file of your collection? <Link href={`/my-shows/${show.slug}/quick`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">Type in some cards</Link></p>
           </Panel>
         )}
       </div>
@@ -147,11 +149,11 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
   }));
   // What was sold stays listed, also for a vendor who left and is back. The case is as good as empty then.
   const there = entries.filter((e) => e.status === "available" || e.status === "reserved").length;
-  const owned = entries.length ? 0 : countMyCards(user.id), lastOne = !there && (entries.length || owned) && phase !== "past" ? lastCase(user.id, show.id) : null;
+  const owned = entries.length ? 0 : countMyCards(user.id), lastOne = !there && (entries.length || owned) && phase !== "past" && !none ? lastCase(user.id, show.id) : null;
   const demand = caseDemand(user.id, show.id);
   // To put something new on this page, add a line to ./caseTop.ts.
   const help = phase === "live" && !reg.removed_at ? myHelp(user.id, show.id, readAt) : null;
-  const top = caseTop(user.id, show, reg, { offMap, noTable: tables.length ? entries.filter((e) => !e.table && (e.status === "available" || e.status === "reserved")).length : 0 }, help, others);
+  const top = caseTop(user.id, show, reg, { offMap, noTable: tables.length ? entries.filter((e) => !e.table && (e.status === "available" || e.status === "reserved")).length : 0, none }, help, others);
   // A table that lists no cards has people in front of it as well.
   const away = phase === "live" && (entries.length > 0 || !reg.removed_at) ? myAway(user.id, show.id, readAt) : null;
   const line = phase === "live" && !reg.removed_at ? { who: user.id, base: `/shows/${show.slug}`, help: 0, first: tableLine(reg.id, show, readAt) } : null;
@@ -163,12 +165,14 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
   const noticed = first(sp.notice) ? first(sp.notice).split(".").slice(0, 5).flatMap((n) => readMissing(user.id, toId(n) ?? 0) ?? []).filter((n) => n.status === "open" && !inCase.some((e) => e.id === n.holding?.card_id)) : [];
   sawMissing(user.id, noticed.map((n) => n.id));
   const added = toId(first(sp.added)) ?? (first(sp.added) === "0" ? 0 : undefined);
-  const skipped = toId(first(sp.skipped)) ?? 0;
+  const skipped = toId(first(sp.skipped)) ?? 0, tickOff = first(sp.tick) === "off" && !none;
   const soldElsewhere = toId(first(sp.sold)) ?? 0;
 
   /** Something can be bought into this case now. */
   const open = offersOpen(show, readAt) && !reg.removed_at, skip = open || phase === "live" ? blockedHere(user.id, show.id) : [];
   /** Somebody waits for an answer: now a phone that rings is worth something. */
+  // A table without cards has its numbers to look after, and nothing that comes before them.
+  const numbersFirst = none && line !== null && !line.first?.waiting;
   const rings = open && (top.now.some((n) => n.key === "holds") || (line?.first?.waiting ?? 0) > 0);
   return (
     <div className="page">
@@ -176,11 +180,12 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
       {offByOrganizer(reg.removed_at) && <Notice tone="error" className="mb-5">The organizer of {show.name} took your table off this show, so visitors do not see it. Your cards, holds, messages and notes are all still here. Only the organizer can let it back. <Link href={`/inbox/new?organizer=${show.id}`} prefetch={false} className="font-bold underline underline-offset-4">Write to the organizer</Link></Notice>}
       {show.called_off && phase !== "past" && <CalledOff className="mb-5">Your cards, holds and messages are still here. If the organizer puts it back on, your table is as you left it.</CalledOff>}
       {reg.removed_at && !offByOrganizer(reg.removed_at) && <Notice tone="error" className="mb-5">Your case is not on this show’s pages: the people who run ShowSwap took it down. Everything in it is still here, and holds you gave still stand.</Notice>}
-      {first(sp.joined) && <Notice tone="success" className="mb-4">You are in. Now put some cards in your case.</Notice>}
+      {first(sp.joined) && <Notice tone="success" className="mb-4">{none ? "You are in. People find you by your name, your booth and your line." : "You are in. Now put some cards in your case."}</Notice>}
       {first(sp.doors) && early?.state === "open" && <Notice className="mb-4">The doors are open, so the round before them is over. This is your table as usual.</Notice>}
       {added !== undefined && (
         <Notice tone={added > 0 ? "success" : "info"} className="mb-4">
           {added > 0 ? `${plural(added, "card")} added to your case.${phase === "past" ? "" : ` Visitors find them now${reg.booth ? `, at booth ${reg.booth}` : ""}.`}` : "No new cards were added."}
+          {tickOff && ` ${TICK_OFF}`}
           {skipped > 0 && ` ${plural(skipped, "card")} ${skipped === 1 ? "was" : "were"} already in it and ${skipped === 1 ? "was" : "were"} left alone.`}
           {soldElsewhere > 0 && ` ${plural(soldElsewhere, "card")} ${soldElsewhere === 1 ? "was" : "were"} left out because you already sold or traded ${soldElsewhere === 1 ? "it" : "them"} at another show.`}
           {added > 0 && phase !== "past" && <> <Link href={`/shows/${show.slug}/vendors/${reg.id}`} className="font-bold underline underline-offset-4">See it as they do</Link></>}
@@ -195,6 +200,7 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
       {top.tables !== null && <TableWatch href={`/shows/${show.slug}/live?of=table`} version={top.tables} everyMs={help?.helpers.length ? 5_000 : 15_000} />}
       {/* Somebody is standing there with a question: that comes first. An empty table only says so above it while it is empty. */}
       {line && <TableLine {...line} />}
+      {numbersFirst && <div className="mb-4 rounded-xl border border-line bg-surface p-3"><TableLine {...line!} only="switch" /></div>}
       {said && <FromOrganizer id={reg.id} said={said} />}
       {asked && <NewName ask={asked} name={user.name} />}
       {twins.length > 0 && <SameName twins={twins} base={`/shows/${show.slug}`} ask={(t) => (show.organizer_id === user.id || t.user_id === show.organizer_id ? 0 : t.id)} className="mb-4 rounded-xl border border-line px-4 py-2" />}
@@ -223,7 +229,7 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
 
       {Boolean(added) && <SpareLine userId={user.id} email={user.email} boxed />}
       {lastOne && <LastCase showId={show.id} last={lastOne} className="mb-4" />}
-      {entries.length === 0 ? (
+      {entries.length === 0 ? !none && (
         <EmptyState
           title="Your case is empty"
           action={
@@ -242,33 +248,33 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
         <CaseManager dealing={dealing} tables={tables} entries={packRows(entries)} showId={show.id} showSlug={show.slug} boxes={phase === "past" ? null : { ...myBoxes(user.id), who: user.id }} lots={phase === "past" ? null : lots.map((l) => ({ id: l.id, name: l.name, size: l.size }))} offer={open ? { who: user.id, first: typeof sp.offer === "string" ? sp.offer.slice(0, 120) : null, table: reg.id, skip } : null} room={phase === "live" ? { showVendorId: reg.id, vendorName: user.name, skip } : null} />
       )}
 
-      {open && !entries.length && <OfferAlone slug={show.slug} who={user.id} table={reg.id} skip={skip} first={first(sp.offer).slice(0, 120)} />}
+      {open && !entries.length && !none && <OfferAlone slug={show.slug} who={user.id} table={reg.id} skip={skip} first={first(sp.offer).slice(0, 120)} />}
       {phase === "live" && <Across slug={show.slug} />}
       {/* The search says who else has a card, also when the signal goes. */}
       {offlineEnabled() && isPocketable(show) && <PocketKeeper slug={show.slug} who={user.id} />}
 
-      {entries.length === 0 && <div className="mt-8"><MoreTools tools={top.tools} /></div>}
+      {entries.length === 0 && <div className={none ? undefined : "mt-8"}><MoreTools tools={top.tools} /></div>}
 
       <div className="mt-10 grid gap-4 md:grid-cols-2">
         <Panel title={<span id="booth">Booth details</span>}>
           <ActionForm action={updateBoothAction.bind(null, reg.id)} className="space-y-4">
             <BoothField labels={boothLabels} defaultValue={reg.booth} key={`b-${reg.booth}`} hint="Empty shows as “TBA”." />
             {tables.length > 0 && casePlaces(user.id, reg.id).length > 0 && <Link href={`/my-shows/${show.slug}/tables`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">Which table is what on?</Link>}
-            <label className="flex min-h-11 items-center gap-3">
+            {!none && <label className="flex min-h-11 items-center gap-3">
               <input type="checkbox" name="partial" value="1" defaultChecked={Boolean(reg.partial)} key={`p-${reg.partial}`} className="size-6 shrink-0 accent-primary" />
               <span className="leading-snug">There is more at my table than this case lists</span>
-            </label>
+            </label>}
             {(reg.show_copies === 1 || entries.some((e) => e.quantity > 1)) && (
               <label className="flex min-h-11 items-center gap-3">
                 <input type="checkbox" name="show_copies" value="1" defaultChecked={reg.show_copies === 1} key={`c-${reg.show_copies}`} className="size-6 shrink-0 accent-primary" />
                 <span className="leading-snug">Show how many copies I have <span className="block text-sm text-muted">Without it, visitors read “More than one”.</span></span>
               </label>
             )}
-            <Textarea label="What you are bringing" name="blurb" defaultValue={reg.blurb} key={`t-${reg.blurb}`} optional maxLength={300} rows={2} hint="One or two lines people see next to your name." />
+            <LineField line={reg.blurb} none={none} tick={!there} hint="One or two lines people see next to your name." />
             {phase !== "past" && <KidsField said={reg.kids ?? ""} hunts={kidsHuntsPast(user.id, reg.id)} />}
             <SubmitButton variant="secondary" pendingLabel="Saving…">Save booth details</SubmitButton>
           </ActionForm>
-          {line && <div className="mt-4 border-t border-line pt-4"><TableLine {...line} only="switch" /></div>}
+          {line && !numbersFirst && <div className="mt-4 border-t border-line pt-4"><TableLine {...line} only="switch" /></div>}
           {said && <OrganizerNotes id={reg.id} said={said} />}
         </Panel>
         <Panel title="Messages">
@@ -282,7 +288,7 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
             <summary className="font-bold text-danger-text">I have no table at this show any more</summary>
             <ActionForm action={leaveShowAction.bind(null, show.id)} className="mt-3 space-y-3">
               <p>
-                Leaving takes down your case for {show.name}{entries.length > 0 ? ` (${plural(entries.length, "card")})` : ""} and drops any holds people have on those cards. Your collection and lists are not touched.{entries.some((e) => e.status === "sold" || e.status === "traded") && " What you marked sold or traded stays so."}
+                {none ? <>Leaving takes your table off {show.name}.</> : <>Leaving takes down your case for {show.name}{entries.length > 0 ? ` (${plural(entries.length, "card")})` : ""} and drops any holds people have on those cards.</>} Your collection and lists are not touched.{entries.some((e) => e.status === "sold" || e.status === "traded") && " What you marked sold or traded stays so."}
               </p>
               <SubmitButton variant="danger" pendingLabel="Leaving…">Yes, leave the show</SubmitButton>
             </ActionForm>

@@ -31,6 +31,7 @@ import { cardTitle, formatDateRange, showPhase } from "@/lib/format";
 import { cardGradeLine, cardSetLine } from "@/components/format";
 import { casePhotos, mySpots, slabsToGuess } from "@/lib/data";
 import { cardsShown } from "@/lib/tables/hall";
+import { NO_CARDS_TABLE, noCards } from "@/lib/tables/none";
 import type { CardLocation, CaseEntry } from "@/lib/types";
 import { one } from "../../../../_lib/form";
 import { sweepBreaksLater } from "../../../../_lib/away";
@@ -76,7 +77,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (!found) return { title: "Vendor not found" };
   const { vendor, show } = found;
   const title = `${vendor.name}${vendor.booth ? `, booth ${vendor.booth}` : ""} at ${show.name}`;
-  const description = `${show.called_off ? "This show is called off. " : ""}${plural(casesSay(vendor, showPhase(show) === "past"), "card")}${vendor.partial ? " shown" : ""} in ${vendor.name}’s case at ${show.name}, ${formatDateRange(show.starts_on, show.ends_on)}. ${vendor.blurb || vendor.bio}`.trim();
+  const n = casesSay(vendor, showPhase(show) === "past"), has = !n && noCards(vendor) ? `${vendor.name} at` : `${plural(n, "card")}${vendor.partial ? " shown" : ""} in ${vendor.name}’s case at`;
+  const description = `${show.called_off ? "This show is called off. " : ""}${has} ${show.name}, ${formatDateRange(show.starts_on, show.ends_on)}. ${vendor.blurb || vendor.bio}`.trim();
   return { title, description, ...(await linkPreview("case", vendor.id, { title, description, url: `/shows/${show.slug}/vendors/${vendor.id}`, alt: pictureAlt("case", { title: vendor.name, booth: vendor.booth, show: show.name, off: show.called_off !== "" }) })) };
 }
 
@@ -139,6 +141,8 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
   const listless = !mine && canWarmUp(show) && (!overlap || (!overlap.known && !overlap.sharing));
   const taste = listless ? await tasteFor(user?.id ?? null) : [];
 
+  // They sell no cards, and nothing here says that some are to come.
+  const none = noCards(vendor);
   const gone = entries.filter((e) => e.status === "sold" || e.status === "traded");
   const open = entries.filter((e) => e.status !== "sold" && e.status !== "traded");
   const at = (location: CardLocation) => open.filter((e) => e.location === location && (!hits || hits.has(e))), left = hits ? gone.filter((e) => hits.has(e)) : gone;
@@ -228,7 +232,7 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
             ))}
             {channel && <p><a href={channel.href} target="_blank" rel="nofollow noopener noreferrer" className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4" data-channel>Also on {channel.site}</a></p>}
             <p className="mt-3 text-sm font-bold tabular-nums">
-              {cardsShown(open.length, vendor.partial)}
+              {none && !open.length ? NO_CARDS_TABLE : cardsShown(open.length, vendor.partial)}
               {pcCount > 0 && <span className="font-semibold text-pc-fg"> · {pcCount.toLocaleString("en-US")} personal collection (not for sale, ask to see)</span>}
               {gone.length > 0 && <span className="font-semibold text-muted"> · {gone.length.toLocaleString("en-US")} sold or traded</span>}
             </p>
@@ -236,7 +240,7 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
         </div>
         <div className="flex shrink-0 flex-wrap gap-3">
           {mine ? (
-            <Button href={`/my-shows/${show.slug}`} size="lg">Manage your case</Button>
+            <Button href={`/my-shows/${show.slug}`} size="lg">{none ? "Manage your table" : "Manage your case"}</Button>
           ) : (
             shut ? <p className="max-w-md font-semibold wrap-anywhere" data-no-new>{shut}</p> : <Button href={messageHref} variant="secondary" className="w-full md:w-auto">Message vendor</Button>
           )}
@@ -262,7 +266,7 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
           signIn={user ? undefined : `${ROUTES.signUp}?next=${encodeURIComponent(here)}`} mine={mine ? `/my-shows/${show.slug}/photo` : undefined}
         />
       )}
-      {!q && !mine && phase !== "past" && (listless
+      {!q && !mine && !none && phase !== "past" && (listless
         ? <TasteTalk base={base} here={here} cards={tasteAtBooth(taste, show.id, vendor.id, user?.id ?? null)} played={taste.some((a) => a.liked)} signedIn={Boolean(user)} vendorName={vendor.name} />
         : <TalkPanel overlap={overlap} here={here} vendorName={vendor.name} />)}
       {!q && invited.length > 0 && (
@@ -294,7 +298,7 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
         </details>
       )}
 
-      {entries.length === 0 ? (
+      {entries.length === 0 ? !none && (
         <EmptyState
           title={mine ? "Your case is empty" : "This case is empty"}
           action={mine ? <Button href={`/my-shows/${show.slug}`}>Add cards</Button> : shut ? undefined : <Button href={messageHref} variant="secondary">Message vendor</Button>}
@@ -344,7 +348,7 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
               <Tiles holds={holds} called={called} lots={lotOf} entries={part(g.entries)} base={base} values={values} />
             </DisplayCase>
           ))}
-          {!q && open.length === 0 && (
+          {!q && open.length === 0 && !none && (
             <EmptyState title="Everything in this case is gone">Every card {vendor.name} posted has been sold or traded.</EmptyState>
           )}
           {putAway.length > 0 && (
@@ -378,7 +382,7 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
         <div className="mt-10 flex flex-wrap items-start gap-x-6 border-t border-line pt-2">
           {runs && phase !== "past" && <Link href={`${base}/edit/tables?table=${vendor.id}`} className="flex min-h-11 w-fit items-center text-sm font-bold underline underline-offset-4">You run this show: change this table</Link>}
           <Link href={`${base}/help`} className="flex min-h-11 w-fit items-center text-sm text-muted underline underline-offset-4">{LOST}</Link>
-          <Report kind="vendor" id={vendor.id} label="Report this case or profile" organizer={toldToo} signInFrom={user ? undefined : here} reported={user ? mySaid(user.id, "vendor", vendor.id) : null} />
+          <Report kind="vendor" id={vendor.id} label={none ? "Report this table" : "Report this case or profile"} organizer={toldToo} signInFrom={user ? undefined : here} reported={user ? mySaid(user.id, "vendor", vendor.id) : null} />
           {photos.map((p, i) => <Report key={p.id} kind="case_photo" id={p.id} organizer={toldToo} label={photos.length > 1 ? `Report photo ${i + 1}` : "Report the photo"} signInFrom={user ? undefined : here} reported={user ? mySaid(user.id, "case_photo", p.id) : null} />)}
           {user && <BlockPerson id={vendor.user_id} name={vendor.name} blocked={hasBlocked(user.id, vendor.user_id)} hall={hallHelp(show)} />}
           {user && hasBlocked(user.id, vendor.user_id) && <RestToday userId={user.id} className="py-2" />}

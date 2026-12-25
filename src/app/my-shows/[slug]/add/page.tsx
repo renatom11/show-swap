@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { tablesOf } from "@/lib/booths";
 import Link from "@/components/Link";
 import { notFound, redirect } from "next/navigation";
+import { TickNote } from "../../_components/TickNote";
+import { TICK_OFF, noCards } from "@/lib/tables/none";
 import { Instead } from "@/components/search/Instead";
 import { SearchForm } from "@/components/SearchForm";
 import { plural } from "@/components/format";
@@ -74,20 +76,21 @@ export default async function AddToCasePage({ params, searchParams }: RouteProps
 
   return (
     <div className="page max-w-4xl!">
-      <p className="mb-1 text-sm"><Link href={`/my-shows/${show.slug}`} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">My case at {show.name}</Link></p>
-      <PageHeader title="Add cards to the case" subtitle={`${caseCount(inCase)}.`} />
+      <p className="mb-1 text-sm"><Link href={`/my-shows/${show.slug}`} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">{noCards(reg) ? "My table" : "My case"} at {show.name}</Link></p>
+      <PageHeader title="Add cards to the case" subtitle={`${caseCount(inCase, noCards(reg))}.`} />
+      <TickNote reg={reg} />
       {places && <p className="-mt-2 mb-4"><Link href={`/my-shows/${show.slug}/tables`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">Which table is what on?</Link></p>}
 
       {added > 0 && (
         <Notice tone="success" className="mb-4">
-          {plural(added, "card")} added to your case.{skippedSold > 0 && ` ${plural(skippedSold, "card")} left out: sold or traded at another show.`} Go on picking, or <Link href={`/my-shows/${show.slug}`} className="font-bold underline underline-offset-4">see your case</Link>.
+          {plural(added, "card")} added to your case.{one(sp.tick) === "off" && !noCards(reg) && ` ${TICK_OFF}`}{skippedSold > 0 && ` ${plural(skippedSold, "card")} left out: sold or traded at another show.`} Go on picking, or <Link href={`/my-shows/${show.slug}`} className="font-bold underline underline-offset-4">see your case</Link>.
         </Notice>
       )}
       {last && <LastCase showId={show.id} last={last} className="mb-6" />}
 
       {owned === 0 ? (
         <EmptyState
-          title="Your collection is empty"
+          title={noCards(reg) ? "No cards in your collection" : "Your collection is empty"}
           action={
             <>
               <Button href="/cards/import">Import your collection</Button>

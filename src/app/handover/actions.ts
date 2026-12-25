@@ -108,7 +108,7 @@ export async function putOutAction(of: number | string, _prev: FormState, form: 
     if (!place) throw new ValidationError("You have no table at the show where you got this card, or that show is over");
     const r = addUnlessMissing(user.id, place.show_id, [id], location);
     if (r.skippedSold) throw new ValidationError("This card is marked as sold, so it did not go in your case");
-    if (r.notices.length) notice = `/my-shows/${place.slug}?added=0&skipped=0&sold=0${noticeParam(r)}`;
+    if (r.notices.length || r.tickOff) notice = `/my-shows/${place.slug}?added=${r.added}&skipped=0&sold=0${noticeParam(r)}`;
     everywhere();
   } catch (e) {
     return { error: failure(e).message };

@@ -13,6 +13,7 @@ import { ActionForm } from "../_components/ActionForm";
 import { INTENT_OPTIONS } from "../_lib/options";
 import { useTyped } from "@/components/typed";
 import type { PlainList } from "@/lib/importers/plain-list";
+import { TICK_OFF } from "@/lib/tables/none";
 import type { ImportPreview, ImportSaved } from "./types";
 import { AskOnce } from "./AskOnce";
 import { LeftOutCards } from "./LeftOutCards";
@@ -488,6 +489,7 @@ export function ImportFlow({ who, choices, lists: initialLists, forShow, sample,
                 {saved.put.alreadyInCase > 0 && ` ${plural(saved.put.alreadyInCase, "card")} ${saved.put.alreadyInCase === 1 ? "was" : "were"} in it already.`}
                 {saved.put.skippedSold > 0 && ` ${plural(saved.put.skippedSold, "card")} left out: sold or traded before.`}
                 {saved.put.notices.length > 0 && ` ${plural(saved.put.notices.length, "card")} left out: read the notice above first.`}
+                {saved.put.tickOff && ` ${TICK_OFF}`}
               </p>
               <Button size="lg" href={`/my-shows/${forShow.slug}`}>Go to my case</Button>
             </Panel>

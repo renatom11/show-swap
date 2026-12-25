@@ -13,6 +13,7 @@ import { KINDS, MAX_LINE, MAX_NAME, MAX_NAMES, buyingWords, cleanBuying, isBuyin
 import { speciesIn } from "@/lib/kids/species";
 import { readWhole } from "@/lib/tables/card";
 import { isNonSport } from "@/lib/tables/nonsport";
+import { NO_CARDS } from "@/lib/tables/none";
 import { LINE_MAX, MAKERS, isBought, lineAbout, lineHasPrice, readLine, type CardLine } from "@/lib/tables/line";
 import type { Card, Show, ShowVendor } from "@/lib/types";
 import { getUser } from "./accounts";
@@ -33,7 +34,7 @@ import { whoIsMeant } from "./surname";
 import { getShow } from "./shows";
 import { normalizeText, tx } from "./util";
 import { alertWants } from "./want-match";
-import { getRegistration, registerForShow, updateRegistration } from "./vendors";
+import { countCase, getRegistration, registerForShow, tellGrading, updateRegistration } from "./vendors";
 
 /** What somebody types behind a table: so many cards that are still there. The rest goes in the long list, which is the import with a field to type in. */
 export const MAX_QUICK = 40;
@@ -88,12 +89,14 @@ export function openQuickTable(userId: number, showId: number, booth: string, at
   assertBoothFree(userId, showId, label, true);
   return registerForShow(userId, showId, label);
 }
-/** "There is more at my table than I list here." */
-export function setPartial(userId: number, showVendorId: number, partial: boolean): void {
+/** "There is more at my table than I list here", or 2: "We have no cards here". */
+export function setPartial(userId: number, showVendorId: number, partial: boolean | 2): void {
   assertActive(userId);
   // Checks whose it is.
   updateRegistration(userId, showVendorId, {});
+  if (partial === NO_CARDS && countCase(showVendorId, userId).there) throw new ValidationError("There are cards in your case here. Take them out first, then say that you have none");
   getDb().prepare("UPDATE show_vendors SET partial = ? WHERE id = ? AND partial <> ?").run(Number(partial), showVendorId, Number(partial));
+  if (partial === NO_CARDS) tellGrading(showVendorId);
 }
 
 // ---------------------------------------------------------------- the cards

@@ -13,6 +13,7 @@ import type { DigTable, WalkDig } from "@/lib/dig/boxes";
 import { isNotToday } from "@/lib/away";
 import { notFor, type PriceSource, type Apart } from "@/lib/pricing/types";
 import type { FloorMap, LandmarkKind } from "@/lib/floormap";
+import { NO_CARDS, noCards } from "@/lib/tables/none";
 import type { Card, CardLocation, Intent, Show, ShowCardStatus } from "@/lib/types";
 
 export const POCKET_VERSION = 1;
@@ -29,7 +30,7 @@ export type Parts = Record<string, unknown>;
 export interface PocketUpdate { token: string; parts: Parts }
 
 export type PocketShowInfo = Pick<Show, "slug" | "name" | "venue" | "city" | "region" | "starts_on" | "ends_on" | "timezone">;
-export interface PocketVendor { id: number; name: string; booth: string; /** There is more at the table than the case lists. */ partial?: number; /** Nobody was at the table when the copy was made: until when, in ms, and as lib/away says it. */ away?: { about: string; until: number }; /** What they say to kids. */ kids?: string; /** Boxes whose cards are not listed: what stands on the dividers. */ boxes?: PocketBox[] }
+export interface PocketVendor { id: number; name: string; booth: string; /** 1: there is more at the table than the case lists. 2: the table sells no cards (lib/tables/none.ts), and `blurb` is its line. */ partial?: number; blurb?: string; /** Nobody was at the table when the copy was made: until when, in ms, and as lib/away says it. */ away?: { about: string; until: number }; /** What they say to kids. */ kids?: string; /** Boxes whose cards are not listed: what stands on the dividers. */ boxes?: PocketBox[] }
 export interface PocketBox { kind: "box" | "binder"; says: string[] }
 /** `day` is when the source gave the figure, YYYY-MM-DD. */
 export interface PocketValue { cents: number; source: PriceSource; day: string; not_for?: string; from?: string; apart?: Apart }
@@ -168,6 +169,8 @@ type Hall = {
   /** Tables in the hall, and the vendors who list only part of what they have. Both missing when there is nothing to say, and in older copies. */
   tables?: number;
   part?: number[];
+  /** Tables that sell no cards, each with its line. */
+  none?: [id: number, line: string][];
   /** The same: who is away, who is glad to see kids, and who says what is in a box. */
   away?: [id: number, about: string, until: number][];
   kids?: [id: number, line: string][];
@@ -176,7 +179,7 @@ type Hall = {
   boxes?: [id: number, kind: PocketBox["kind"], says: string[]][];
 };
 export function packHall(show: PocketShowInfo, vendors: readonly PocketVendor[], map: FloorMap | null, lots: readonly (readonly number[])[] = [], tables = 0, at: Readonly<Record<string, readonly number[]>> = {}): Hall {
-  const part = vendors.filter((v) => v.partial).map((v) => v.id);
+  const part = vendors.filter((v) => v.partial && !noCards(v)).map((v) => v.id), none = vendors.filter(noCards).map((v): [number, string] => [v.id, v.blurb ?? ""]);
   const away = vendors.flatMap((v): [number, string, number][] => (v.away ? [[v.id, v.away.about, v.away.until]] : [])), kids = vendors.flatMap((v): [number, string][] => (v.kids ? [[v.id, v.kids]] : []));
   const boxes = vendors.flatMap((v) => (v.boxes ?? []).map((b): [number, PocketBox["kind"], string[]] => [v.id, b.kind, b.says]));
   const { slug, name, venue, city, region, starts_on, ends_on, timezone } = show;
@@ -188,7 +191,7 @@ export function packHall(show: PocketShowInfo, vendors: readonly PocketVendor[],
       booths: map.booths.map((b) => [b.label, b.x, b.y]),
       marks: map.landmarks.map((m) => [m.kind, m.x, m.y, m.w, m.h]),
     },
-    ...(lots.length && { lots: lots.map((l) => [...l]) }), ...(tables && { tables }), ...(part.length && { part }), ...(away.length && { away }), ...(kids.length && { kids }), ...(boxes.length && { boxes }), ...(Object.keys(at).length && { at: at as Record<string, number[]> }),
+    ...(lots.length && { lots: lots.map((l) => [...l]) }), ...(tables && { tables }), ...(part.length && { part }), ...(none.length && { none }), ...(away.length && { away }), ...(kids.length && { kids }), ...(boxes.length && { boxes }), ...(Object.keys(at).length && { at: at as Record<string, number[]> }),
   };
 }
 
@@ -198,6 +201,7 @@ export function unpack(parts: Parts): PocketShow {
   const live = parts.live as string[];
   const vendors = hall.vendors.map(([id, name, booth]): PocketVendor => ({ id, name, booth, ...(hall.part?.includes(id) && { partial: 1 }) }));
   for (const [id, about, until] of hall.away ?? []) { const v = vendors.find((x) => x.id === id); if (v) v.away = { about, until }; }
+  for (const [id, line] of hall.none ?? []) { const v = vendors.find((x) => x.id === id); if (v) { v.partial = NO_CARDS; v.blurb = line; } }
   for (const [id, line] of hall.kids ?? []) { const v = vendors.find((x) => x.id === id); if (v) v.kids = line; }
   for (const [id, kind, says] of hall.boxes ?? []) { const v = vendors.find((x) => x.id === id); if (v) (v.boxes ??= []).push({ kind, says }); }
   const byId = new Map(vendors.map((v) => [v.id, v]));

@@ -8,6 +8,7 @@ import {
   lastCase, leaveShow, listMyCardIds, moveToTable, offerSpareKey, registerForShow, removeManyFromCase, sayPlaces, setAside, setLocation, setStatus, takeIn, tradeBack, updateRegistration,
 } from "@/lib/data";
 import { plural } from "@/components/format";
+import { NO_CARDS } from "@/lib/tables/none";
 import { addUnlessMissing, noticeParam } from "../_lib/missing";
 import { refreshPricesLater } from "../_lib/prices";
 import type { Show, ShowCardStatus } from "@/lib/types";
@@ -31,7 +32,10 @@ export async function joinShowAction(showId: number, _prev: FormState, form: For
     if (!show) throw new ValidationError("That show is no longer listed");
     if (getRegistration(user.id, show.id)) throw new ValidationError("You are already signed up for this show");
     assertBoothFree(user.id, show.id, str(form.get("booth"), 20));
-    joinUnder(user.id, str(form.get("name"), 80), () => registerForShow(user.id, show.id, str(form.get("booth"), 20), str(form.get("blurb"), 300)));
+    joinUnder(user.id, str(form.get("name"), 80), () => {
+      const reg = registerForShow(user.id, show.id, str(form.get("booth"), 20), str(form.get("blurb"), 300));
+      if (form.get("none") === "1") setPartial(user.id, reg.id, NO_CARDS);
+    });
     offerSpareKey(user.id, show);
     slug = show.slug;
   } catch (e) {
@@ -51,7 +55,7 @@ export async function updateBoothAction(showVendorId: number, _prev: FormState, 
     if (booth !== reg.booth) assertBoothFree(user.id, reg.show_id, booth);
     // With a new name when theirs points at another table.
     joinUnder(user.id, str(form.get("name"), 80), () => updateRegistration(user.id, reg.id, { booth, blurb: str(form.get("blurb"), 300) }));
-    setPartial(user.id, reg.id, form.get("partial") === "1");
+    setPartial(user.id, reg.id, form.get("none") === "1" && form.get("cards") !== "1" ? NO_CARDS : form.get("partial") === "1");
     setShowCopies(user.id, reg.id, form.get("show_copies") === "1");
     const kids = form.get("kids");
     if (kids !== null) setKidsLine(user.id, reg.id, kids === "own" ? str(form.get("kids_own"), 200) : String(kids).slice(0, 200));
@@ -178,12 +182,12 @@ export async function lastCaseAction(showId: number): Promise<FormState> {
     const show = getShow(toId(showId) ?? 0), last = show && lastCase(user.id, show.id);
     if (!show) throw new ValidationError("That show is no longer listed");
     if (!last) throw new ValidationError("Everything from your last case is here already");
-    const sum = { added: 0, skipped: 0, sold: 0, notices: [] as number[] };
+    const sum: { added: number; skipped: number; sold: number; notices: number[]; tickOff?: true } = { added: 0, skipped: 0, sold: 0, notices: [] };
     for (const location of LOCATIONS) {
       const ids = last.cards.filter((c) => c.location === location).map((c) => c.card_id);
       if (!ids.length) continue;
       const r = addUnlessMissing(user.id, show.id, ids, location);
-      sum.added += r.added; sum.skipped += r.alreadyInCase; sum.sold += r.skippedSold; sum.notices.push(...r.notices);
+      sum.added += r.added; sum.skipped += r.alreadyInCase; sum.sold += r.skippedSold; sum.notices.push(...r.notices); sum.tickOff ??= r.tickOff;
     }
     refreshPricesLater(last.cards.map((c) => c.card_id));
     target = `/my-shows/${show.slug}?added=${sum.added}&skipped=${sum.skipped}&sold=${sum.sold}${noticeParam(sum)}`;
