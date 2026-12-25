@@ -17,6 +17,7 @@ vi.mock("@/components/asks/AskBeacon", () => ({ AskBeacon: (p: { q: string }) =>
 import CardPage from "@/app/shows/[slug]/cards/[showCardId]/page";
 import CasePage from "@/app/my-shows/[slug]/page";
 import HoldsPage from "@/app/reservations/page";
+import SearchPage from "@/app/search/page";
 import ShowPage from "@/app/shows/[slug]/page";
 import VendorPage from "@/app/shows/[slug]/vendors/[showVendorId]/page";
 import { CardView, ShowView, VendorView, type ViewProps } from "@/app/pocket/views";
@@ -168,5 +169,20 @@ describe("My case and the vendor's holds", () => {
     expect(await holds("requests")).toMatch(/LP .*SKU-Charmander/);
     asks.who = casey;
     expect(await holds("mine")).not.toContain("SKU-");
+  });
+});
+
+describe("a kind of Pokemon that is a word on many cards too", () => {
+  it("stands with its number above the first card, however many say the word, and an “a” before it changes nothing", async () => {
+    const pokemon = (name: string) => imported({ name, category: "Pokemon", dedupe_key: name });
+    addCardsToCase(ortegas.id, show.id, saveImport(ortegas.id, "generic", [...Array.from({ length: 9 }, (_, i) => imported({ name: `Dragon Shield ${i + 10}`, category: "Yu-Gi-Oh!", dedupe_key: `s${i}` })), pokemon("Dragonite"), pokemon("Salamence"), pokemon("Rayquaza")]).cardIds);
+    for (const see of [search, (q: string) => live(SearchPage, { q }), (q: string) => saved(ShowView, { q })]) {
+      const page = await see("dragon");
+      expect(text(page)).toContain("3 dragon-type Pokemon here");
+      expect(page.indexOf("data-type-first")).toBeLessThan(page.indexOf("Dragon Shield 1"));
+      const [plain, child] = [text(await see("dragon pokemon")), text(await see("a dragon pokemon"))];
+      expect(child).toBe(plain);
+      expect(child).toContain("3 dragon-type Pokemon here");
+    }
   });
 });

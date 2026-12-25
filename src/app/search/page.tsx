@@ -7,7 +7,7 @@ import { CardTile } from "@/components/CardTile";
 import { NotThePrice } from "@/components/MarketValue";
 import { plural } from "@/components/format";
 import { ROUTES } from "@/components/routes";
-import { AtTable, BoxLines, EachAlone, typeOnTop, TypeFirst, TypeLine } from "@/components/search/Beside";
+import { AtTable, BoxLines, EachAlone, TypeFirst } from "@/components/search/Beside";
 import { Instead, ONLY_NAMED } from "@/components/search/Instead";
 import { SearchForm } from "@/components/SearchForm";
 import { SightingNote } from "@/components/sightings/SightingNote";
@@ -19,7 +19,7 @@ import { formatDateRange, showPhase, nowIso } from "@/lib/format";
 import { isQuestion, languageIn } from "@/lib/search/ask";
 import { properLabel } from "@/lib/search/label";
 import { URGENT, urgentOf, type Place } from "@/lib/search/place";
-import { typeIn, type PokemonType } from "@/lib/search/types";
+import { typeIn, withoutArticle, type PokemonType } from "@/lib/search/types";
 import { wishWords } from "@/lib/search/wishes";
 import { one } from "../_lib/form";
 
@@ -44,8 +44,8 @@ export async function generateMetadata({ searchParams }: Props): Promise<Metadat
 
 export default async function SearchPage({ searchParams }: Props) {
   const sp = await searchParams;
-  const typed = one(sp.q).trim().slice(0, 100);
   const literal = one(sp.exact) === "1";
+  const typed = literal ? one(sp.q).trim().slice(0, 100) : withoutArticle(one(sp.q).trim().slice(0, 100));
   const today = nowIso();
   // The words are read as the page of a show reads them (src/lib/search/ask.ts).
   const { found, boxes, only, asked, elsewhere } = askEveryShow(typed, EACH, today, literal), { spot, meant, wishes } = asked, table = asked.tables?.[0].name;
@@ -60,7 +60,7 @@ export default async function SearchPage({ searchParams }: Props) {
   const noLanguage = language && (language.rest ? `No “${language.rest}” at an upcoming show is marked as ${language.name}` : `No vendor at an upcoming show has marked a card as ${language.name}`);
   const type = found.length && !wishes && typed ? typeIn(typed) : null;
   const countKind = (t: PokemonType) => listShowsOnly({ upcoming: true, today }).reduce((n, s) => n + countType(s.id, t, true), 0);
-  const kindCount = type && !type.q ? countKind(type.type) : 0, typeCount = typeOnTop(found.reduce((n, f) => n + f.matches, 0), kindCount) ? kindCount : 0;
+  const typeCount = type && !type.q ? countKind(type.type) : 0;
   const boxesAt = new Map(boxes.map((b) => [b.show.id, b])), onlyAt = new Map(only.map((o) => [o.show.id, o]));
   const beside = (show: { id: number; slug: string }) => {
     const b = boxesAt.get(show.id), o = onlyAt.get(show.id), base = `/shows/${show.slug}`;
@@ -167,7 +167,6 @@ export default async function SearchPage({ searchParams }: Props) {
               );
             })}
           </div>
-          {type && !type.q && !typeCount && <TypeLine type={type.type} href={`${ROUTES.search}?q=${type.type}+type`} />}
         </>
       )}
       {others.length > 0 && (

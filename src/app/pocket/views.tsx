@@ -6,9 +6,9 @@ import { readDig } from "@/components/dig/kept";
 import { digWords, missWords, saysFor } from "@/lib/dig/boxes";
 import { boxWords, isQuestion, languageIn } from "@/lib/search/ask";
 import { isOnly, surnameIn } from "@/lib/search/surname";
-import { typeIn } from "@/lib/search/types";
+import { typeIn, withoutArticle } from "@/lib/search/types";
 import { wishWords } from "@/lib/search/wishes";
-import { AtTable, BoxLine, EachAlone, typeOnTop, OnlySurname, TypeFirst, TypeLine } from "@/components/search/Beside";
+import { AtTable, BoxLine, EachAlone, OnlySurname, TypeFirst } from "@/components/search/Beside";
 import { properLabel } from "@/lib/search/label";
 import { useDeferredValue, useMemo, useState, type ReactNode } from "react";
 import { WalkMap } from "@/app/shows/[slug]/walk/WalkMap";
@@ -141,7 +141,7 @@ export function ShowView({ copy, mine, base, query, from, go }: ViewProps) {
   const inAddress = query.get("q") ?? "", [was, setWas] = useState(inAddress);
   if (inAddress !== was) { setWas(inAddress); if (inAddress !== text.trim()) setText(inAddress); }
   // The box never waits for the list.
-  const q = useDeferredValue(text.trim().slice(0, 100));
+  const q = useDeferredValue(withoutArticle(text.trim().slice(0, 100)));
   const intent = INTENTS.includes(query.get("intent") ?? "") ? (query.get("intent") as Intent) : undefined;
   const location = PLACES.includes(query.get("location") ?? "") ? (query.get("location") as CardLocation) : undefined;
   const category = query.get("category") ?? "";
@@ -218,7 +218,7 @@ export function ShowView({ copy, mine, base, query, from, go }: ViewProps) {
             {wish ? <p className="mt-1 leading-snug" data-wish>Showing <b>{wished}</b>.{wish.type && " By the types in the games. A card can show another one."}{noValue > 0 && ` ${plural(noValue, "more card")} ${noValue === 1 ? "has" : "have"} no market value yet.`}{noYear > 0 && ` ${plural(noYear, "more card")} ${noYear === 1 ? "has" : "have"} no year on the list.`}{asked.named && ONLY_NAMED} {q && <button type="button" onClick={() => setLiteral(q)} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">Only “{q}”</button>}</p> : null}
             {asked.any && found.length > 0 && <EachAlone parts={asked.any} href={(one) => `${base}?q=${encodeURIComponent(one)}`} />}
             {asked.tables && found.length > 0 && <AtTable vendor={asked.tables[0].name} what={asked.words && properLabel(meant || asked.words)} elsewhere={elsewhere} href={`${base}?q=${encodeURIComponent(meant || asked.words || q)}`} />}
-            {beside?.type && beside.typeCount > 0 && typeOnTop(found.length, beside.typeCount) && <TypeFirst type={beside.type} count={beside.typeCount} href={`${base}?type=${beside.type}`} />}
+            {beside?.type && beside.typeCount > 0 && <TypeFirst type={beside.type} count={beside.typeCount} href={`${base}?type=${beside.type}`} />}
             {asked.types?.slice(1).map((t) => <TypeFirst key={t} type={t} count={askPocket(copy, { q: `${t} type` }).cards.length} href={`${base}?type=${t}`} />)}
             {(meant || asked.named) && !wish && !asked.tables && <Instead q={q} meant={meant || asked.words} named={asked.named} back={() => setLiteral(q)} />}
             {filters.length > 0 && (
@@ -239,7 +239,6 @@ export function ShowView({ copy, mine, base, query, from, go }: ViewProps) {
                 : lost ? <EmptyState title={`Nothing here for “${q}”`}>This box knows the cards, the vendors, booth numbers and the places on the map. Try one word, like “restroom”, a booth number, or a name.</EmptyState>
                 : language ? <EmptyState title={noLanguage} action={language.rest && <a href={`${base}?q=${encodeURIComponent(language.rest)}`} className={buttonClass()}>Search “{language.rest}”</a>}>A vendor may have one all the same: few of them write down the language. Ask at the table.</EmptyState>
                 : beside?.boxes.length ? null : <EmptyState title={wish ? "Nothing in the saved copy fits all of that" : q ? `“${q}” is not in the saved copy` : "No cards match"} action={asked.maybe && !beside?.only && <>{asked.maybe.map((n) => <a key={n} href={`${base}?q=${encodeURIComponent(n)}`} className={buttonClass()}>Show {properLabel(n)}</a>)}</>}>{hallLine({ joined: vendors.filter((v) => v.card_count > 0).length, tables: copy.tables || map?.booths.length || 0 }, phase)} Or try fewer words, just the name.</EmptyState>}
-              {beside?.type && beside.typeCount > 0 && !typeOnTop(found.length, beside.typeCount) && <TypeLine type={beside.type} href={`${base}?type=${beside.type}`} />}
               {beside && beside.boxes.length > 0 && <div className="mt-4 max-w-2xl">{beside.boxes.slice(0, 4).map((b, i) => <BoxLine key={i} vendor={b.v.name} booth={b.v.booth} say={b.say} kind={b.kind} href={`${base}/vendors/${b.v.id}`} />)}</div>}
               {beside?.only && <OnlySurname {...beside.only} base={base} more={`${base}?q=${encodeURIComponent(beside.only.surname)}`} className="mt-8" />}
             </div>

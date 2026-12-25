@@ -12,7 +12,6 @@ import { fakeNetwork } from "@/lib/pricing/testkit";
 import { refreshMarketValues } from "../cards/actions";
 import { tryPriceAgain } from "./price-again";
 
-const form = new FormData();
 let up = false;
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -34,12 +33,12 @@ it("a card says that a price site has not answered, and asks again on a tap, for
   expect(page()).not.toContain("None of the sources");
   // Somebody without an account, at the card in the case. Not with the number of a card that is only in a collection.
   at.me = null;
-  expect((await tryPriceAgain(card.id, 0, {}, form)).error).toBe("We could not find this card.");
+  expect((await tryPriceAgain(card.id, 0)).error).toBe("We could not find this card.");
   vi.setSystemTime(Date.now() + 61_000);
-  expect((await tryPriceAgain(0, entry, {}, form)).error).toMatch(/^Still no answer/);
+  expect((await tryPriceAgain(0, entry)).error).toMatch(/^Still no answer/);
   up = true;
   vi.setSystemTime(Date.now() + 20 * 60_000);
-  expect(await tryPriceAgain(0, entry, {}, form)).toEqual({ said: "They have no price for this card" });
+  expect(await tryPriceAgain(0, entry)).toEqual({ said: "They have no price for this card" });
   expect(page()).toContain("None of the sources has a figure");
   expect(page()).not.toContain("TRY");
 });

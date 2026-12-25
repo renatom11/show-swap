@@ -16,9 +16,9 @@ import { plural } from "@/components/format";
 import { Report } from "@/components/Report";
 import { Instead, ONLY_NAMED } from "@/components/search/Instead";
 import { PlaceAnswer, placeSays } from "@/components/search/PlaceAnswer";
-import { AtTable, BoxLines, EachAlone, OnlySurname, TypeFirst, TypeLine, typeOnTop } from "@/components/search/Beside";
+import { AtTable, BoxLines, EachAlone, OnlySurname, TypeFirst } from "@/components/search/Beside";
 import { boxWords, isQuestion, languageIn, searchFor, understand } from "@/lib/search/ask";
-import { typeIn } from "@/lib/search/types";
+import { typeIn, withoutArticle } from "@/lib/search/types";
 import { SearchForm } from "@/components/SearchForm";
 import { PhasePill } from "@/components/ShowCard";
 import { PocketSearch } from "@/components/pocket/PocketSearch";
@@ -116,14 +116,13 @@ export default async function ShowPage({ params, searchParams }: Props) {
 
   // Filters come from the URL; anything unknown is ignored.
   const categories = listShowCategories(show.id);
-  const q = one(sp.q).trim().slice(0, 100);
+  /** "Only what I typed", after something else was shown for it. */
+  const literal = one(sp.exact) === "1" && one(sp.q).trim() !== "", q = literal ? one(sp.q).trim().slice(0, 100) : withoutArticle(one(sp.q).trim().slice(0, 100));
   const asked = one(sp.category).toLowerCase().split(",").map((c) => c.trim());
   const kinds = categories.map((c) => c.category).filter((c) => asked.includes(c.toLowerCase()));
   const intent = (INTENTS as readonly string[]).includes(one(sp.intent)) ? (one(sp.intent) as Intent) : undefined;
   const location = (LOCATIONS as readonly string[]).includes(one(sp.location)) ? (one(sp.location) as CardLocation) : undefined;
   const sort = (VALUE_SORTS as readonly string[]).includes(one(sp.sort)) ? (one(sp.sort) as ValueSort) : undefined;
-  /** "Only what I typed", after something else was shown for it. */
-  const literal = q !== "" && one(sp.exact) === "1";
   // Who is not at their table. The cards of somebody who did not come are found last, and are none to walk to.
   const away = breaksAt(show), absent = absentAt(away);
   const typed: ShowSearch = { absent, q, category: kinds.length === 1 ? kinds[0] : "", intent, location };
@@ -167,7 +166,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
   const lost = !found.total && !spot && (u.lost || (literal && isQuestion(q)));
   const language = q && !spot && !found.total && phase !== "past" ? languageIn(words) : null;
   // "Water" can be a word on a card, and is a kind of Pokemon.
-  const kindOf = q && found.total > 0 && !wish && !filtered ? typeIn(q) : null, type = kindOf && !kindOf.q && typeAtShow(show.id, kindOf.type) ? kindOf.type : null, kindCount = type ? countType(show.id, type) : 0, typeCount = typeOnTop(found.total, kindCount) ? kindCount : 0;
+  const kindOf = q && found.total > 0 && !wish && !filtered ? typeIn(q) : null, type = kindOf && !kindOf.q && typeAtShow(show.id, kindOf.type) ? kindOf.type : null, typeCount = type ? countType(show.id, type) : 0;
   const only = q && !spot && !wish && !u.any && !table && !filtered && !lost && wanted === 1 && phase !== "past" ? surnameOnly(show.id, meant?.found ? meant.q : words, found.entries, absent) : null;
   /** What the page is about: as typed, or what is shown instead. */
   const about = meant ? properLabel(meant.q) : words;
@@ -485,7 +484,6 @@ export default async function ShowPage({ params, searchParams }: Props) {
                   {grid}
                   {pager}
                   {page === 1 && <BoxLines found={digs} base={base} className="mt-6" />}
-                  {type && !typeCount && <TypeLine type={type} href={`${base}?type=${type}`} />}
                 </>
               )}
               {total > 0 && surnames}

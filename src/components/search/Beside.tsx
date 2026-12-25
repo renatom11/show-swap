@@ -11,15 +11,8 @@ import type { Card } from "@/lib/types";
 
 const LINK = "inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4";
 
-/** "Fire" is a word on a card, and a kind of Pokemon. */
-export const TypeLine = ({ type, href }: { type: PokemonType; href: string }) => <p className="mt-6" data-type-line><Link href={href} className={LINK}>Show {typeWords(type)}</Link></p>;
-
-/** "Water" found three cards that say so, and 256 Pokemon are what most people mean: above the first card. */
+/** "Dragon" is a word on 84 cards, and 187 Pokemon are what a child means: a line above the first card. */
 export const TypeFirst = ({ type, count, href }: { type: PokemonType; count: number; href: string }) => <p className="mb-3" data-type-first><Link href={href} className={LINK}>{count.toLocaleString("en-US")} {typeWords(type)} here</Link></p>;
-/** So few cards found that a kind of Pokemon goes above them. */
-const FEW_OF_WORD = 6;
-/** "Fire" is on nine cards, most of them from a set called FireRed, and 214 Pokemon are of that type. */
-export const typeOnTop = (cards: number, ofType: number): boolean => cards <= FEW_OF_WORD || cards * 4 <= ofType;
 
 /** "Vintage Vault gengar" shows that table's cards, or says that it has none and others do. */
 export const AtTable = ({ vendor, what, elsewhere, href }: { vendor: string; what: string; elsewhere: boolean; href: string }) => (

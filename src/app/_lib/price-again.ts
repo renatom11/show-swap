@@ -11,7 +11,7 @@ import { toId, type FormState } from "../cards/_lib/options";
  * "Try again" on a card that no price site has answered about. Opening the page asks them too, so this is for everybody who can open it.
  * A site that failed is asked about a card once a minute at most.
  */
-export async function tryPriceAgain(cardId: number, showCardId: number, _prev: FormState, _form: FormData): Promise<FormState> {
+export async function tryPriceAgain(cardId: number, showCardId: number): Promise<FormState> {
   const user = await getCurrentUser(), own = getCard(toId(cardId) ?? 0);
   const card = own && user && own.owner_id === user.id ? own : getCaseEntry(toId(showCardId) ?? 0);
   if (!card) return { error: "We could not find this card." };
