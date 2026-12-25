@@ -1,0 +1,116 @@
+// What somebody gave in a finished trade is not theirs any more from that moment, and nothing about it is lost.
+import { beforeEach, describe, expect, it } from "vitest";
+import { getDb } from "@/lib/db";
+import { showToday } from "@/lib/format";
+import type { User } from "@/lib/types";
+import {
+  acceptTrade, addCardsToCase, addToSell, askAhead, askedAhead, asksAheadWaiting, claimDeal, completeTrade, countMyCards, createCard, createShow, dealCards, getCard, getShow, getTrade, giveBack,
+  listMyCards, notSold, outOfCase, proposeTrade, registerForShow, saveBuying, sellNote, sellPlan, sellableIds, unavailableCollectionCards, updateCard, wentOf,
+} from ".";
+import { freshDb, makeUser } from "./testkit";
+
+let fan: User, vault: User, show: number, reg: number, theirs: number;
+const card = (u: User, name: string, over = {}) => createCard(u.id, { name, category: "Pokemon", set_name: "Jungle", intent: "for_trade", ...over }).id;
+const trade = (...give: number[]) => {
+  const t = proposeTrade(fan.id, { attendeeCards: give, vendorCards: [theirs], note: "" }).id;
+  acceptTrade(vault.id, t); completeTrade(vault.id, t);
+  return t;
+};
+const as = (id: number) => wentOf(fan.id, [id]).get(id)?.as ?? null;
+const no = (id: number) => unavailableCollectionCards([id]).get(id);
+beforeEach(() => {
+  freshDb();
+  vault = makeUser("Vault"); fan = makeUser("Casey");
+  show = createShow(vault.id, { name: "Hall", starts_on: showToday(null) }).id;
+  reg = registerForShow(vault.id, show, "A1").id;
+  const lugia = card(vault, "Lugia");
+  addCardsToCase(vault.id, show, [lugia]);
+  theirs = (getDb().prepare("SELECT id FROM show_cards WHERE card_id = ?").get(lugia) as { id: number }).id;
+  saveBuying(vault.id, { says: { kinds: ["pokemon:old"], line: "" } });
+});
+
+describe("a card given in a finished trade", () => {
+  it("is marked traded, still in My cards, and not to be offered or sold again", () => {
+    const mine = card(fan, "Typhlosion"), kept = card(fan, "Vaporeon");
+    trade(mine);
+    expect([as(mine), as(kept)]).toEqual(["traded", null]);
+    expect(listMyCards(fan.id).map((c) => c.id).sort()).toEqual([mine, kept].sort());
+    expect(no(mine)).toMatch(/has .*been traded/);
+    expect(sellableIds(fan.id)).toEqual([kept]);
+    expect(addToSell(fan.id, show, [mine]).added).toBe(0);
+  });
+  it("leaves their selling list, and a question about it alone ends", () => {
+    const mine = card(fan, "Typhlosion");
+    addToSell(fan.id, show, [mine]);
+    askAhead(fan.id, reg, [`c${mine}`]);
+    expect([sellNote(fan.id, show), asksAheadWaiting(vault.id, getShow(show)!)]).toEqual([1, 1]);
+    trade(mine);
+    expect(sellNote(fan.id, show)).toBeNull();
+    expect(Object.keys(sellPlan(fan.id, show)?.cards ?? {})).toEqual([]);
+    expect([askedAhead(vault.id, getShow(show)!), asksAheadWaiting(vault.id, getShow(show)!)]).toEqual([[], 0]);
+    // Another card, another question.
+    const next = card(fan, "Vaporeon");
+    addToSell(fan.id, show, [next]);
+    expect(sellPlan(fan.id, show)!.tables.map((t) => t.ask)).toEqual([""]);
+    askAhead(fan.id, reg, [`c${next}`]);
+    expect(askedAhead(vault.id, getShow(show)!)[0].cards.map((c) => c.name)).toEqual(["Vaporeon"]);
+  });
+  it("keeps the question when it was about another card as well", () => {
+    const a = card(fan, "Typhlosion"), b = card(fan, "Vaporeon");
+    addToSell(fan.id, show, [a, b]);
+    askAhead(fan.id, reg, [`c${a}`, `c${b}`]);
+    trade(a);
+    expect(sellPlan(fan.id, show)!.tables.map((t) => t.ask)).toEqual(["asked"]);
+    expect(askedAhead(vault.id, getShow(show)!)[0].cards.map((c) => c.name)).toEqual(["Vaporeon"]);
+  });
+  it("comes back whole with “I still have it”, and by saying how many there are", () => {
+    const mine = card(fan, "Typhlosion");
+    addToSell(fan.id, show, [mine]);
+    askAhead(fan.id, reg, [`c${mine}`]);
+    trade(mine);
+    expect(outOfCase(fan.id, mine)).toBe(mine);
+    notSold(fan.id, mine);
+    expect([as(mine), no(mine), sellNote(fan.id, show), asksAheadWaiting(vault.id, getShow(show)!)]).toEqual([null, undefined, 1, 1]);
+  });
+  it("stays marked when only its note is changed, and is theirs again when they say how many", () => {
+    const mine = card(fan, "Typhlosion");
+    trade(mine);
+    updateCard(fan.id, mine, { notes: "went at the show" });
+    expect(as(mine)).toBe("traded");
+    updateCard(fan.id, mine, { quantity: 1 });
+    expect([as(mine), no(mine)]).toEqual([null, undefined]);
+  });
+  it("takes one of several copies, and gives that one back", () => {
+    const mine = card(fan, "Typhlosion", { quantity: 3 }), t = trade(mine);
+    expect(getCard(mine)!.quantity).toBe(2);
+    expect(wentOf(fan.id, [mine]).get(mine)).toMatchObject({ as: null, traded: 1 });
+    expect([no(mine), countMyCards(fan.id)]).toEqual([undefined, 1]);
+    expect(getTrade(fan.id, t).give.map((c) => c.name)).toEqual(["Typhlosion"]);
+    notSold(fan.id, mine);
+    expect([getCard(mine)!.quantity, wentOf(fan.id, [mine]).size]).toEqual([3, 0]);
+  });
+  it("is marked in their own case, where they have one", () => {
+    registerForShow(fan.id, show, "C1");
+    for (const quantity of [1, 2]) {
+      const mine = card(fan, `Typhlosion ${quantity}`, { quantity });
+      addCardsToCase(fan.id, show, [mine]);
+      if (quantity === 2) { const more = card(vault, "Ho-Oh"); addCardsToCase(vault.id, show, [more]); theirs = (getDb().prepare("SELECT id FROM show_cards WHERE card_id = ?").get(more) as { id: number }).id; }
+      trade(mine);
+      expect(wentOf(fan.id, [mine]).get(mine)).toMatchObject({ as: quantity === 1 ? "traded" : null, traded: 1 });
+    }
+    expect((getDb().prepare("SELECT COUNT(*) AS n FROM sales_kept").get() as { n: number }).n).toBe(0);
+  });
+  it("can still be added to theirs by whoever got it, one card and one of several", () => {
+    for (const quantity of [1, 2]) {
+      const mine = card(fan, `Typhlosion ${quantity}`, { quantity });
+      if (quantity === 2) { const more = card(vault, "Ho-Oh"); addCardsToCase(vault.id, show, [more]); theirs = (getDb().prepare("SELECT id FROM show_cards WHERE card_id = ?").get(more) as { id: number }).id; }
+      trade(mine);
+      claimDeal(vault.id, dealCards(vault.id)[0].deal);
+      const got = listMyCards(vault.id).filter((c) => c.name === `Typhlosion ${quantity}`);
+      // The row of a card that went to somebody counts nothing, as after any handover. Of two, one is left.
+      expect([got.length, getCard(mine)!.quantity, no(mine) !== undefined]).toEqual([1, quantity - 1, quantity === 1]);
+      giveBack(vault.id, got[0].id);
+      expect([getCard(mine)!.quantity, as(mine), no(mine)]).toEqual([quantity, null, undefined]);
+    }
+  });
+});

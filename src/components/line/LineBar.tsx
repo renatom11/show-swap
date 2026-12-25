@@ -14,9 +14,12 @@ import { ask, gaveUp, keyOf, mineAt, putAway, show, tell, type Gave, type Kept }
 /** Between two questions, for as long as somebody is looking: next in line or called, and further back. */
 const SOON_MS = 20_000, LATER_MS = 45_000;
 const PLAIN = "inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4";
-const ORDER = ["called", "passed", "over", "waiting"];
+/** Their number comes before everything else, and what has ended after the news about their holds (./LineStrip.tsx). */
+const ORDER = ["called", "waiting", "passed", "over"], LIVE = 2;
+const inOrder = (a: MyNumber, b: MyNumber) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state);
+const ended = (n: MyNumber) => ORDER.indexOf(n.state) >= LIVE;
 
-export function LineBar({ kept, lost, shown }: { kept: Kept; lost: boolean; shown: number }) {
+export function LineBar({ kept, lost, shown, news }: { kept: Kept; lost: boolean; shown: number; /** Something about a hold stands below. */ news: boolean }) {
   const { who, slug, numbers } = kept, path = usePathname();
   const called = numbers.find((n) => n.state === "called"), close = Boolean(called) || numbers.some((n) => n.state === "waiting" && n.before <= 1), key = called ? keyOf(called) : "";
   const bar = useRef<HTMLDivElement>(null);
@@ -43,8 +46,8 @@ export function LineBar({ kept, lost, shown }: { kept: Kept; lost: boolean; show
     // eslint-disable-next-line react-hooks/exhaustive-deps -- when their place changes
   }, [numbers]);
   const screen = numbers.find((n) => n.id === shown && n.state === "called");
-  // The page of the table says the rest itself.
-  const list = numbers.filter((n) => n.state !== "waiting" || path !== n.href).sort((a, b) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state));
+  // The page of the table says the rest itself, unless other notices would stand above it.
+  const list = numbers.filter((n) => !ended(n) && (n.state === "called" || path !== n.href || news || numbers.some(ended))).sort(inOrder);
   const asOf = lost && <span className="block text-sm">No signal. This was at {new Date(kept.at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }).replace(/ [AP]M$/, "")}.</span>;
   return (
     <>
@@ -55,16 +58,21 @@ export function LineBar({ kept, lost, shown }: { kept: Kept; lost: boolean; show
               <p className="min-w-0 flex-1 leading-snug wrap-anywhere"><b className="block text-[min(1.125rem,24px)]">{numberSays(n).how}</b>{numberSays(n).now}{asOf}</p>
               <button type="button" onClick={() => show(n.id)} className="min-h-12 shrink-0 rounded-lg bg-surface px-[min(1.25rem,20px)] font-bold text-ink">Show it</button>
             </div>
-          ) : n.state === "waiting" ? (
+          ) : (
             <Link key={n.id} id="number-bar" href={`${n.href}#number`} data-line-bar className="flex min-h-12 flex-wrap items-center gap-x-3 border-b border-line-strong bg-sunken px-4 py-2 leading-snug -outline-offset-3">
               <b className="wrap-anywhere">Number {n.number}, {atBooth(n)}</b><span>{numberSays(n).how}. {numberSays(n).now}{asOf}</span>
             </Link>
-          ) : <Ended key={n.id} n={n} who={who} slug={slug} />))}
+          )))}
         </>
       )}
       {screen && <Screen key={screen.id} n={screen} who={who} slug={slug} lost={lost} />}
     </>
   );
+}
+
+/** Called and gone by, or closed: below all that still runs. */
+export function EndedOnes({ kept }: { kept: Kept }) {
+  return <>{kept.numbers.filter(ended).sort(inOrder).map((n) => <Ended key={n.id} n={n} who={kept.who} slug={kept.slug} />)}</>;
 }
 
 /** The page of the table shows it by itself. */

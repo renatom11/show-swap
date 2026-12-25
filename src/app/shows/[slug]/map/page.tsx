@@ -10,7 +10,8 @@ import { Button, EmptyState, PageHeader } from "@/components/ui";
 import { AutoRefresh } from "@/app/inbox/_components/AutoRefresh";
 import { getCurrentUser } from "@/lib/auth";
 import { MIN_CROWD } from "@/lib/crowd";
-import { breaksAt, crowdOn, getShowBySlug, getShowMap, listVendors } from "@/lib/data";
+import { showPhase } from "@/lib/format";
+import { breaksAt, casesSay, crowdOn, getShowBySlug, getShowMap, listVendors } from "@/lib/data";
 import { cardsShown, tablesLine } from "@/lib/tables/hall";
 import { boothIndex, isNoBooth, matchBooths } from "@/lib/floormap";
 import { sweepBreaksLater } from "../../../_lib/away";
@@ -56,9 +57,9 @@ export default async function ShowMapPage({ params, searchParams }: Props) {
     );
   }
 
-  const away = breaksAt(show);
+  const away = breaksAt(show), past = showPhase(show) === "past";
   if (away.size) sweepBreaksLater(show.id);
-  const { byBooth, offMap } = mapVendors(map, listVendors(show.id), away);
+  const { byBooth, offMap } = mapVendors(map, listVendors(show.id), away, past);
   const crowd = crowdOn(show, map);
   const asked = one((await searchParams).booth).slice(0, 40);
   const [initial] = asked ? matchBooths(asked, boothIndex(map.booths.map((b) => b.label))) : [];
@@ -105,7 +106,7 @@ export default async function ShowMapPage({ params, searchParams }: Props) {
           <p className="mt-1 text-muted">These vendors have no booth number yet, or one that isn’t on the map.</p>
           <ul className="mt-3 divide-y divide-line rounded-xl border border-line bg-surface">
             {offMap.map((v) => (
-              <VendorLine key={v.id} href={`${base}/vendors/${v.id}`} booth={isNoBooth(v.booth) ? "TBA" : v.booth} name={v.name} cards={v.card_count} partial={v.partial} away={away.get(v.id)} />
+              <VendorLine key={v.id} href={`${base}/vendors/${v.id}`} booth={isNoBooth(v.booth) ? "TBA" : v.booth} name={v.name} cards={casesSay(v, past)} partial={v.partial} away={away.get(v.id)} />
             ))}
           </ul>
         </section>

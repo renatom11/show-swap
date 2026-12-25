@@ -56,7 +56,9 @@ function read(userId: number, showId: number): SellList {
   const row = getDb().prepare("SELECT list FROM selling_lists WHERE user_id = ? AND show_id = ?").get(userId, showId) as { list: string } | undefined;
   try { return row ? { ...EMPTY(), ...(JSON.parse(row.list) as SellList) } : EMPTY(); } catch { return EMPTY(); }
 }
-const mineSql = `SELECT c.* FROM cards c WHERE c.owner_id = ? AND c.quantity > 0 AND NOT ${HANDED("c")} AND c.id IN `;
+const STILL = `c.owner_id = ? AND c.quantity > 0 AND NOT ${HANDED("c")} AND NOT (c.quantity <= 1 AND ${MARKED_GONE("c")})`;
+/** Those of these cards that they still have. One that was sold or traded since stays written on the list, so that Undo puts it back there too. */
+const mineSql = `SELECT c.* FROM cards c WHERE ${STILL} AND c.id IN `;
 function cardsOf(userId: number, ids: readonly number[]): Card[] {
   const rows = new Map(chunks(ids).flatMap((part) => getDb().prepare(`${mineSql}(${placeholders(part.length)})`).all(userId, ...part) as Card[]).map((c) => [c.id, c]));
   return ids.flatMap((id) => rows.get(id) ?? []);
@@ -193,9 +195,10 @@ export function takeOffSell(userId: number, showId: number, keys: readonly strin
     if (next.cards.length !== l.cards.length || next.lines.length !== l.lines.length) save(userId, show, next);
   });
 }
-/** For the ways into a show: how much is on the list. Null when there is nothing. One row read. */
+/** For the ways into a show: how much is on the list. Null when there is nothing. One row read, and the cards of whoever has a list. */
 export function sellNote(userId: number, showId: number): number | null {
-  const l = read(userId, showId), n = l.cards.length + l.lines.length;
+  const l = read(userId, showId), cards = l.cards.length ? (getDb().prepare(`SELECT COUNT(*) AS n FROM json_each(?) j CROSS JOIN cards c ON c.id = j.value WHERE ${STILL}`).get(JSON.stringify(l.cards), userId) as { n: number }).n : 0;
+  const n = cards + l.lines.length;
   return n || null;
 }
 
@@ -311,7 +314,9 @@ export function sellPlan(userId: number, showId: number, at: Clock = new Date())
   const legs = new Map(route?.legs.map((x) => [x.id, x]));
   const order = route ? [...route.legs.map((x) => x.id), ...route.unreachable] : choice.stops.map((s) => s.id);
 
-  const asks = new Map((getDb().prepare("SELECT a.show_vendor_id AS id, a.status AS status FROM sell_asks a JOIN show_vendors sv ON sv.id = a.show_vendor_id WHERE a.user_id = ? AND sv.show_id = ?").all(userId, showId) as { id: number; status: AskState }[]).map((a) => [a.id, a.status]));
+  // A question ends with the last card it was about. A "not today" stands: it was about the table.
+  const asks = new Map((getDb().prepare("SELECT a.show_vendor_id AS id, a.status AS status, a.things AS things FROM sell_asks a JOIN show_vendors sv ON sv.id = a.show_vendor_id WHERE a.user_id = ? AND sv.show_id = ?").all(userId, showId) as { id: number; status: AskState; things: string }[])
+    .filter((a) => a.status === "no" || (JSON.parse(a.things) as string[]).some((k) => by.has(k))).map((a) => [a.id, a.status]));
   const tables = order.map((id): SellTable => {
     const s = choice.stops.find((x) => x.id === id)!, d = dealer.get(id)!, leg = legs.get(id), gone = away.get(id);
     const own = [...s.cards, ...s.also].map((k) => by.get(k)!);
@@ -444,7 +449,7 @@ export function askAhead(userId: number, showVendorId: number, keys: readonly st
   if (!things.length) throw new ValidationError("Choose at least one card to ask about");
   const others = plan.tables.filter((t) => t.ask === "asked").length;
   if (others >= MAX_ASKS) throw new ValidationError(`You are waiting for ${others} answers already. Take one back first.`);
-  getDb().prepare("INSERT OR IGNORE INTO sell_asks (show_vendor_id, user_id, things, created_at) VALUES (?, ?, ?, ?)").run(showVendorId, userId, JSON.stringify(things), nowIso());
+  getDb().prepare("INSERT OR REPLACE INTO sell_asks (show_vendor_id, user_id, things, created_at) VALUES (?, ?, ?, ?)").run(showVendorId, userId, JSON.stringify(things), nowIso());
   // No names and no value: an alert can be read over somebody's shoulder. One for a person and a table, however often it is taken back.
   notify(reg.user_id, { kind: "sell", dedupeKey: `sell-ask:${showVendorId}:${userId}`, href: `/my-shows/${show.slug}/buy#asked`, text: `Somebody at ${show.name} has ${things.length === 1 ? "a card" : `${things.length} cards`} to sell and asks if they should bring ${things.length === 1 ? "it" : "them"} over.` });
 }

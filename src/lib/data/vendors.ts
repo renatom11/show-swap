@@ -27,6 +27,8 @@ export type VendorSummary = ShowVendor & {
   /** The link on their case. Only on getVendor. */
   channel?: string;
   card_count: number;
+  /** Of those, what is still there: not sold and not traded. */
+  open_count: number;
   on_floor_count: number;
   behind_case_count: number;
   off_site_count: number;
@@ -46,8 +48,9 @@ const behind = (c: OpenCase) => (isNoBooth(c.booth) ? (c.cards.length ? 1 : 2) :
 function summary({ cards, typed: _typed, ...reg }: OpenCase): VendorSummary {
   void _typed;
   const at = { on_floor: 0, behind_case: 0, off_site: 0 };
-  for (const c of cards) at[c.location]++;
-  return { ...reg, card_count: cards.length, on_floor_count: at.on_floor, behind_case_count: at.behind_case, off_site_count: at.off_site };
+  const open = cards.filter(isThere);
+  for (const c of open) at[c.location]++;
+  return { ...reg, card_count: cards.length, open_count: open.length, on_floor_count: at.on_floor, behind_case_count: at.behind_case, off_site_count: at.off_site };
 }
 
 /** Register as a vendor for a show. Registering again just updates the booth and blurb (the case is kept). */
@@ -137,6 +140,9 @@ export function listMyShows(userId: number): MyShow[] {
     )
     .all(userId) as Omit<MyShow, "card_count" | "case">[]).map((s) => ({ ...s, card_count: listedIn(s.show_vendor_id, userId).filter((c) => !c.copy).length, case: countCase(s.show_vendor_id, userId) }));
 }
+
+/** The number that stands by a vendor's name, the same on every page: what is still there, and after the show what was. */
+export const casesSay = (v: Pick<VendorSummary, "card_count" | "open_count">, past: boolean): number => (past ? v.card_count : v.open_count);
 
 /** Vendors at a show, by booth then name (public). Those without a number come after the others, and last whoever shows no cards either. */
 export function listVendors(showId: number): VendorSummary[] {

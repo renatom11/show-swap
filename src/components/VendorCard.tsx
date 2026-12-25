@@ -10,6 +10,8 @@ export interface VendorCardProps {
   booth: string;
   blurb?: string;
   card_count?: number;
+  /** The cards it had are all sold or traded. */
+  all_gone?: boolean;
   /** There is more at the table than the case lists. */
   partial?: number;
   /** How many of those are at the table, in sight. */
@@ -20,7 +22,7 @@ export interface VendorCardProps {
   away?: Away;
   className?: string;
 }
-export function VendorCard({ name, booth, blurb, card_count, partial, floor_count, href, actions, away, className }: VendorCardProps) {
+export function VendorCard({ name, booth, blurb, card_count, all_gone, partial, floor_count, href, actions, away, className }: VendorCardProps) {
   return (
     <article
       className={cx(
@@ -38,7 +40,7 @@ export function VendorCard({ name, booth, blurb, card_count, partial, floor_coun
         {blurb && <p className="mt-0.5 line-clamp-2 text-sm text-muted">{blurb}</p>}
         {card_count !== undefined && (
           <p className="mt-2 text-sm font-bold tabular-nums">
-            {card_count === 0 ? "No cards listed" : cardsShown(card_count, partial)}
+            {card_count === 0 ? all_gone ? "All sold or traded" : "No cards listed" : cardsShown(card_count, partial)}
             {card_count > 0 && floor_count !== undefined && !partial && `, ${floor_count === card_count && card_count > 1 ? "all" : floor_count.toLocaleString("en-US")} at the table`}
           </p>
         )}

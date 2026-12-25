@@ -172,13 +172,13 @@ export default async function SearchPage({ searchParams }: Props) {
       )}
       {others.length > 0 && (
         <section aria-labelledby="also" className="mt-6 max-w-2xl" data-also>
-          <h2 id="also" className="type-title text-xl">{results.length ? "At other shows" : `No card for “${about}”, but look here`}</h2>
+          <h2 id="also" className="type-title text-xl">{results.length ? "At other shows" : only.length ? `Look here for “${about}”` : `No card for “${about}”, but look here`}</h2>
           {others.map((s) => <div key={s.id} className="mt-3"><Link href={`/shows/${s.slug}`} className={LINK}><span className="min-w-0 wrap-anywhere">{s.name}</span></Link>{beside(s)}</div>)}
         </section>
       )}
 
       {q && results.length === 0 && !spot && (
-        <div id="found"><SayAloud at="found" text={lost ? `Nothing here for “${typed}”.` : noLanguage ? `${noLanguage}.` : `Nobody has listed “${about}” at an upcoming show.`} /><EmptyState className="mt-6" title={lost ? `Nothing here for “${typed}”` : noLanguage ? noLanguage : wishes && shows.length ? `No card at an upcoming show fits: ${about}` : shows.length ? `No one has listed “${about}” at an upcoming show` : "No show is coming up on ShowSwap right now"} action={
+        <div id="found"><SayAloud at="found" text={lost ? `Nothing here for “${typed}”.` : noLanguage ? `${noLanguage}.` : only.length ? `${plural(only.reduce((n, o) => n + o.cards, 0), "card")} listed only as “${properLabel(only[0].surname)}”.` : `Nobody has listed “${about}” at an upcoming show.`} /><EmptyState className="mt-6" title={lost ? `Nothing here for “${typed}”` : noLanguage ? noLanguage : wishes && shows.length ? `No card at an upcoming show fits: ${about}` : only.length ? "Or be told if a table lists it" : shows.length ? `No one has listed “${about}” at an upcoming show` : "No show is coming up on ShowSwap right now"} action={
             <>
               {!only.length && asked.maybe?.map((n) => <Button key={n} href={`${ROUTES.search}?q=${encodeURIComponent(n)}`}>Show {properLabel(n)}</Button>)}
               {language?.rest && <Button href={`${ROUTES.search}?q=${encodeURIComponent(language.rest)}`}>Search “{language.rest}”</Button>}

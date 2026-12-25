@@ -15,8 +15,9 @@ const NEWS_MS = 45_000;
 
 const Given = dynamic(orNothing(() => import("@/components/line/LineBar").then((m) => m.Given)), { ssr: false });
 const Bar = dynamic(orNothing(() => import("@/components/line/LineBar").then((m) => m.LineBar)), { ssr: false });
+const EndedOnes = dynamic(orNothing(() => import("@/components/line/LineBar").then((m) => m.EndedOnes)), { ssr: false });
 export function LineStrip({ who, news }: { who: number; news: News }) {
-  const s = useLine(who), waits = useNews(who)?.waits ?? news.waits, number = s.kept !== null;
+  const s = useLine(who), heard = useNews(who), waits = heard?.waits ?? news.waits, number = s.kept !== null;
   // Each time the page is read again, also after a tap.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { pageNews(who, news); }, [who, news.v]);
@@ -27,5 +28,13 @@ export function LineStrip({ who, news }: { who: number; news: News }) {
     navigator.serviceWorker?.addEventListener("message", hear);
     return () => navigator.serviceWorker?.removeEventListener("message", hear);
   }, [who]);
-  return <><Suspense><NewsStrip who={who} first={news} /></Suspense>{s.gave?.strip && <Given gave={s.gave} />}{s.kept && <Bar kept={s.kept} lost={s.lost} shown={s.shown} />}</>;
+  // The number that still runs first, what is over last.
+  return (
+    <>
+      {s.kept && <Bar kept={s.kept} lost={s.lost} shown={s.shown} news={(heard?.holds ?? news.holds).length > 0} />}
+      {s.gave?.strip && <Given gave={s.gave} />}
+      <Suspense><NewsStrip who={who} first={news} /></Suspense>
+      {s.kept && <EndedOnes kept={s.kept} />}
+    </>
+  );
 }

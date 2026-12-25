@@ -304,7 +304,7 @@ export function saveQuick(userId: number, showId: number, sent: unknown, at: Clo
 function counts(userId: number, show: Show, reg: ShowVendor, at: Clock): Pick<QuickResult, "shown" | "looked" | "mine" | "room"> {
   const kept = readKept(reg.id) ?? {}, mine = new Set(Object.values(kept).map(Math.abs)), cards = listedIn(reg.id, userId);
   const here = cards.filter((c) => mine.has(c.card_id)).map((c) => c.card_id);
-  return { shown: cards.length, mine: here.length, room: Math.max(0, MAX_QUICK - typedOf(kept, cards)), looked: showPhase(show, at) === "live" ? lookedForToday(userId, show, here, at).size : 0 };
+  return { shown: cards.filter(isThere).length, mine: here.length, room: Math.max(0, MAX_QUICK - typedOf(kept, cards)), looked: showPhase(show, at) === "live" ? lookedForToday(userId, show, here, at).size : 0 };
 }
 
 export interface QuickView extends Omit<QuickResult, "lines" | "touched"> { /** What came in this way and is still there: for a phone that has lost its own list, or a second one. */ lines: QuickLine[]; /** They have said what they buy. */ buying: boolean }

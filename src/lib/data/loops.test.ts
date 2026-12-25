@@ -500,7 +500,7 @@ describe("at the table", () => {
     expect(finishLoop(b.id, l.id!).status).toBe("done");
     for (const [v, c] of [[a, gengar], [b, umbreon]] as const) expect(getCaseEntry(showCard(v, c))!.status).toBe("traded");
     expect(listForRequester(fan.id)[0].status).toBe("completed");
-    expect(alerts(fan)[0]).toMatch(/you got Umbreon\. Your Typhlosion is still listed in My cards/);
+    expect(alerts(fan)[0]).toMatch(/you got Umbreon\. Your Typhlosion is marked traded/);
     expect(() => leaveLoop(fan.id, l.id!)).toThrow(/already done/);
     // The card went, so it cannot be offered again until its owner touches it.
     expect(loopOptions(fan.id, show.id)[0]).toMatchObject({ marked: false, unavailable: "has already been traded" });

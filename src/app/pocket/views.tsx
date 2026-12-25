@@ -79,9 +79,9 @@ function NeedsSignal({ children }: { children: ReactNode }) {
 
 function useVendorCards(copy: PocketShow) {
   return useMemo(() => {
-    const count = new Map<number, number>();
-    for (const c of copy.cards) count.set(c.show_vendor_id, (count.get(c.show_vendor_id) ?? 0) + 1);
-    return copy.vendors.map((v) => ({ ...v, card_count: count.get(v.id) ?? 0 }));
+    const count = new Map<number, number>(), listed = new Set(copy.cards.map((c) => c.show_vendor_id)), past = showPhase(copy.show) === "past";
+    for (const c of copy.cards) if (past || !isGone(c)) count.set(c.show_vendor_id, (count.get(c.show_vendor_id) ?? 0) + 1);
+    return copy.vendors.map((v) => ({ ...v, card_count: count.get(v.id) ?? 0, listed: listed.has(v.id) }));
   }, [copy]);
 }
 
@@ -161,6 +161,8 @@ export function ShowView({ copy, mine, base, query, from, go }: ViewProps) {
       type: type && !type.q ? type.type : null, typeCount: type && !type.q ? askPocket(copy, { q: `${type.type} type` }).cards.length : 0,
     };
   }, [copy, q, asked, meant, found, filters.length]);
+  /** None with the whole name is still to be had: those with only the surname come first. */
+  const onlyFirst = found.every(isGone), surnames = beside?.only && <OnlySurname {...beside.only} base={base} more={`${base}?q=${encodeURIComponent(beside.only.surname)}`} className={onlyFirst ? "mb-6" : "mt-8"} />;
   const named = asked.spot, wish = asked.wishes, wished = wish ? [asked.words && properLabel(meant || asked.words), ...wishWords(wish)].filter(Boolean).join(", ") : "";
   const lost = Boolean(q) && !found.length && !named && (asked.lost || (q === literal && isQuestion(q)));
   const language = q && !named && !found.length ? languageIn(asked.words) : null;
@@ -214,7 +216,7 @@ export function ShowView({ copy, mine, base, query, from, go }: ViewProps) {
         {searching ? (
           <section aria-labelledby="found">
             {named && <PlaceAnswer place={named} map={map} slug={show.slug} away={(v) => awayInPocket(copy, v.id)} kids={() => kindInPocket(copy)} boxes={() => copy.vendors.filter((v) => v.boxes?.length)} saved className="mb-4" />}
-            <h2 id="found" className="type-title text-xl md:text-2xl" role="status">{named?.help && !found.length ? "Looking for a card instead?" : named && !found.length ? (asked.words ? <>No card for “{asked.words}”</> : <>That is what this show has for “{q}”</>) : !found.length && beside?.boxes.length ? "No card, but a box to dig through" : !found.length && (lost || language || wish) ? "No card for that" : quickAnswer(found, phase === "live").text}</h2>
+            <h2 id="found" className="type-title text-xl md:text-2xl" role="status">{named?.help && !found.length ? "Looking for a card instead?" : named && !found.length ? (asked.words ? <>No card for “{asked.words}”</> : <>That is what this show has for “{q}”</>) : !found.length && beside?.boxes.length ? "No card, but a box to dig through" : !found.length && (lost || language || wish) ? "No card for that" : !found.length && beside?.only ? `${plural(beside.only.cards.length, "card")} listed only as “${properLabel(beside.only.surname)}”` : quickAnswer(found, phase === "live").text}</h2>
             {wish ? <p className="mt-1 leading-snug" data-wish>Showing <b>{wished}</b>.{wish.type && " By the types in the games. A card can show another one."}{noValue > 0 && ` ${plural(noValue, "more card")} ${noValue === 1 ? "has" : "have"} no market value yet.`}{noYear > 0 && ` ${plural(noYear, "more card")} ${noYear === 1 ? "has" : "have"} no year on the list.`}{asked.named && ONLY_NAMED} {q && <button type="button" onClick={() => setLiteral(q)} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">Only “{q}”</button>}</p> : null}
             {asked.any && found.length > 0 && <EachAlone parts={asked.any} href={(one) => `${base}?q=${encodeURIComponent(one)}`} />}
             {asked.tables && found.length > 0 && <AtTable vendor={asked.tables[0].name} what={asked.words && properLabel(meant || asked.words)} elsewhere={elsewhere} href={`${base}?q=${encodeURIComponent(meant || asked.words || q)}`} />}
@@ -232,16 +234,17 @@ export function ShowView({ copy, mine, base, query, from, go }: ViewProps) {
             )}
             {map && found.some(isHere) && <p className="mt-1"><a href={mapHref} className={`inline-flex min-h-11 items-center ${LINK}`}>See them on the map</a></p>}
             <div className="mt-3">
+              {onlyFirst && surnames}
               {found.some((c) => c.value) && <NotThePrice at={phase === "past" ? "the vendor" : undefined} />}
               {found.length > 0
                 ? <CardList key={q} cards={found} base={base} mine={mine} vendor />
-                : named ? null : isShopName(q) ? <EmptyState title={`“${q}” is not in the saved copy`}>{notHereLine({ joined: vendors.filter((v) => v.card_count > 0).length, tables: copy.tables || map?.booths.length || 0 }, phase)}</EmptyState>
+                : named ? null : isShopName(q) ? <EmptyState title={`“${q}” is not in the saved copy`}>{notHereLine({ joined: vendors.filter((v) => v.listed).length, tables: copy.tables || map?.booths.length || 0 }, phase)}</EmptyState>
                 : lost ? <EmptyState title={`Nothing here for “${q}”`}>This box knows the cards, the vendors, booth numbers and the places on the map. Try one word, like “restroom”, a booth number, or a name.</EmptyState>
                 : language ? <EmptyState title={noLanguage} action={language.rest && <a href={`${base}?q=${encodeURIComponent(language.rest)}`} className={buttonClass()}>Search “{language.rest}”</a>}>A vendor may have one all the same: few of them write down the language. Ask at the table.</EmptyState>
-                : beside?.boxes.length ? null : <EmptyState title={wish ? "Nothing in the saved copy fits all of that" : q ? `“${q}” is not in the saved copy` : "No cards match"} action={asked.maybe && !beside?.only && <>{asked.maybe.map((n) => <a key={n} href={`${base}?q=${encodeURIComponent(n)}`} className={buttonClass()}>Show {properLabel(n)}</a>)}</>}>{hallLine({ joined: vendors.filter((v) => v.card_count > 0).length, tables: copy.tables || map?.booths.length || 0 }, phase)} Or try fewer words, just the name.</EmptyState>}
+                : beside?.boxes.length || beside?.only ? null : <EmptyState title={wish ? "Nothing in the saved copy fits all of that" : q ? `“${q}” is not in the saved copy` : "No cards match"} action={asked.maybe && <>{asked.maybe.map((n) => <a key={n} href={`${base}?q=${encodeURIComponent(n)}`} className={buttonClass()}>Show {properLabel(n)}</a>)}</>}>{hallLine({ joined: vendors.filter((v) => v.listed).length, tables: copy.tables || map?.booths.length || 0 }, phase)} Or try fewer words, just the name.</EmptyState>}
               {beside?.type && beside.typeCount > 0 && !typeOnTop(found.length, beside.typeCount) && <TypeLine type={beside.type} href={`${base}?type=${beside.type}`} />}
               {beside && beside.boxes.length > 0 && <div className="mt-4 max-w-2xl">{beside.boxes.slice(0, 4).map((b, i) => <BoxLine key={i} vendor={b.v.name} booth={b.v.booth} say={b.say} kind={b.kind} href={`${base}/vendors/${b.v.id}`} />)}</div>}
-              {beside?.only && <OnlySurname {...beside.only} base={base} more={`${base}?q=${encodeURIComponent(beside.only.surname)}`} className="mt-8" />}
+              {!onlyFirst && surnames}
             </div>
           </section>
         ) : (
@@ -355,7 +358,7 @@ export function VendorView(props: ViewProps & { id: number }) {
       <div className="flex items-center gap-4"><BoothTag booth={vendor.booth} size="lg" /><h1 className="type-display min-w-0 text-heading wrap-anywhere md:text-4xl">{vendor.name}</h1><AwayTag away={awayInPocket(copy, id)} /></div>
       <div className="mt-6 grid items-start gap-6 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div className="min-w-0 max-md:order-2">
-          <h2 className="type-title mb-3 text-xl">{cardsShown(all.length, vendor.partial)}</h2>
+          <h2 className="type-title mb-3 text-xl">{cardsShown(showPhase(copy.show) === "past" ? all.length : all.filter((c) => !isGone(c)).length, vendor.partial)}</h2>
           {all.length >= SEARCH_FROM && <div className="mb-3"><Input label="Search this case" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Card or player" enterKeyHint="search" autoComplete="off" />{q.trim() && <p className="mt-2 font-bold" role="status">{plural(cards.length, "card")} for “{meant || q.trim()}” in this case</p>}</div>}
           {cards.some((c) => c.value) && <NotThePrice at={showPhase(copy.show) === "past" ? "the vendor" : askAt(vendor.booth)} />}
           {cards.length > 0 ? <CardList key={q} cards={cards} base={base} mine={mine} /> : !all.length && <EmptyState title="Nothing in this case yet" />}

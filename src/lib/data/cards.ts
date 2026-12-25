@@ -200,6 +200,7 @@ export function updateCard(userId: number, cardId: number, patch: Partial<CardIn
   if (sets.length) {
     getDb().prepare(`UPDATE cards SET ${sets.join(", ")}, updated_at = ? WHERE id = ?`).run(...params, nowIso(), cardId);
     if (other) settleMissing([cardId]);
+    if (patch.quantity !== undefined) getDb().prepare("DELETE FROM sales_kept WHERE card_id = ? AND show_id IS NULL AND status = 'traded'").run(cardId); // ./gave-away.ts
     if (patch.quantity !== undefined && patch.quantity !== before.quantity) holdsFor(cardId, before.quantity, patch.quantity);
     indexCard(cardId);
     if (patch.image_url) dropPhotos(userId);

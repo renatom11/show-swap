@@ -6,7 +6,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { tapId } from "@/lib/tap";
 import {
   INTENTS, LOCATIONS, ValidationError, addCardsToList, bulkDeleteCards, bulkSetIntent, createCard,
-  cardIdsInCase, createList, deleteCard, getShow, listMyCards, notSold, once, openEntry, sellMine, unsell, noticesForCards, settleNotes, updateCard, whyNothingChecked, withoutValue, type CardInput, type NoValue,
+  cardIdsInCase, createList, deleteCard, getShow, listMyCards, notSold, once, openEntry, sellMine, unsell, noticesForCards, settleNotes, updateCard, whyNothingChecked, wentOf, withoutValue, type CardInput, type NoValue,
 } from "@/lib/data";
 import type { Card } from "@/lib/types";
 import { refreshPrices } from "@/lib/pricing";
@@ -205,7 +205,9 @@ export async function saveCard(cardId: number | null, _prev: CardFormState, form
   if (!user) return { error: SIGNED_OUT.message, values: typed(form) };
   let card: Card;
   try {
-    const input = readCard(form);
+    const input: Partial<CardInput> & Pick<CardInput, "name"> = readCard(form);
+    // The form always says how many. Unchanged on a card that is marked traded, that is no word that it is theirs again: "I still have it" is.
+    if (cardId !== null && input.quantity === 1 && wentOf(user.id, [cardId]).get(cardId)?.as === "traded") delete input.quantity;
     card = cardId === null ? once(user.id, await tapId(), () => createCard(user.id, input)) : updateCard(user.id, toId(cardId) ?? 0, input);
     // New details can change what the sources say the card goes for.
     refreshPricesLater([card.id], true);

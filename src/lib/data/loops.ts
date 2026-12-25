@@ -24,6 +24,7 @@ import {
 import { marketValues, type MarketValue } from "./market";
 import { isOwn } from "@/lib/pricing/types";
 import { ownWords } from "@/lib/trade-up/words";
+import { gaveAway } from "./gave-away";
 import { ownValues } from "./own-values";
 import { noticesForCards, type MissingNotice } from "./missing";
 import { notify, rowKey } from "./notifications";
@@ -33,7 +34,7 @@ import { myBuiltSets } from "./sets";
 import { listedAt } from "./sheets";
 import { getShow } from "./shows";
 import { holdsToday, unavailableCollectionCards } from "./trades";
-import { cleanIds, goneFromOwnCases, nowIso, placeholders, tx } from "./util";
+import { cleanIds, nowIso, placeholders, tx } from "./util";
 import { getRegistration } from "./vendors";
 import { doorsNow, getShowHours } from "./hours";
 import { IN_LOT } from "./lot-guard";
@@ -723,7 +724,7 @@ export function leaveLoop(userId: number, loopId: number, at?: Clock): LoopView 
 
 /**
  * Any vendor in the loop: the cards have gone round. The vendors' cards become traded through their reservations, as on the
- * reservations page, and an attendee's card stops being offered. Twice is the same as once.
+ * reservations page, and an attendee's card stops being offered and is marked traded (./gave-away.ts). Twice is the same as once.
  */
 export function finishLoop(userId: number, loopId: number, at?: Clock): LoopView {
   loadLoop(userId, loopId);
@@ -743,8 +744,7 @@ export function finishLoop(userId: number, loopId: number, at?: Clock): LoopView
         if (g.reservation_id !== null) db.prepare("UPDATE reservations SET outcome = 'traded' WHERE id = ? AND status = 'completed' AND outcome NOT IN ('sold','traded')").run(g.reservation_id);
       } else {
         db.prepare("DELETE FROM loop_offers WHERE user_id = ? AND card_id = ?").run(g.giver_id, g.card_id);
-        // Somebody without a case at this show can have one at another.
-        if (g.card_id !== null) goneFromOwnCases(g.card_id, "traded", g.receiver_id);
+        if (g.card_id !== null) db.prepare("UPDATE loop_legs SET card_id = ? WHERE loop_id = ? AND pos = ?").run(gaveAway(g.card_id, g.receiver_id), loopId, g.pos);
       }
     }
     for (const g of before) {
@@ -752,7 +752,7 @@ export function finishLoop(userId: number, loopId: number, at?: Clock): LoopView
       const gets = before.find((o) => o.receiver_id === g.giver_id)!;
       notify(g.giver_id, {
         kind: "loop", dedupeKey: `loop:${rowKey(loop)}:done`, href: g.from_case || g.card_id === null ? loopHref(show, loopId) : `/cards/${g.card_id}`,
-        text: `Trade done: you got ${gets.title}.${g.from_case ? ` Your ${g.title} is marked traded.` : ` Your ${g.title} is still listed in My cards until they add it to theirs or you remove it.`}`,
+        text: `Trade done: you got ${gets.title}. Your ${g.title} is marked traded.`,
       });
     }
     return toView(reload(loopId), userId, at);

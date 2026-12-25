@@ -33,7 +33,7 @@ import {
   INTENTS, LOCATIONS, VALUE_SORTS, boothsLiked, breaksAt, calledCards, copiesFound, countAway, countShowSearch, doorsNow, getRegistration, getShowBySlug, getShowHours, lastLook, myOpenReports, nightLine, listShowCategories, listVendors, narrowSearch, countLots, lotTags, searchShowByTaste, searchShowPage, huntNote, sellNote, shopWindow, walkOverview, whatNow, type ShowSearch, type ValueSort,
 } from "@/lib/data";
 import { linkPreview } from "@/app/_lib/preview";
-import { askingAt, boxesFor, countType, hallOf, languageAt, pictureAlt, lentHere, listedApart, sameNamed, surnameOnly, tablesWithBoxes, titleAsk, titleWords, typeAtShow } from "@/lib/data";
+import { askingAt, boxesFor, casesSay, countType, hallOf, languageAt, pictureAlt, lentHere, listedApart, sameNamed, surnameOnly, tablesWithBoxes, titleAsk, titleWords, typeAtShow } from "@/lib/data";
 import { formatDateRange, showPhase, showToday } from "@/lib/format";
 import { properLabel } from "@/lib/search/label";
 import { standingLine, hallLine, isFull, isShopName, notHereLine } from "@/lib/tables/hall";
@@ -263,7 +263,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
 
   // What is on, for the closed control on a phone.
   const isOn = [on.join(", "), ...narrowed, intent && INTENT_LABEL[intent], (location ?? wishes.at) && LOCATION_SHORT[(location ?? wishes.at)!], byTaste ? "Cards you may like first" : sort && `Value: ${sort === "high" ? "high to low" : "low to high"}`].filter(Boolean).join(", ");
-  const count = total === 0 ? (spot?.help ? "Looking for a card instead?" : spot && about ? `No card for “${about}”` : spot ? `That is what this show has for “${q}”` : "No cards match") : `${plural(total - narrow.held, "card")}${about ? ` for “${about}”` : ""}${narrow.held ? `, and ${narrow.held} on hold` : ""}${nobody ? (total === 1 ? ", but its table is not here today" : ", but their tables are not here today") : ""}`;
+  const count = total === 0 ? (only ? `${plural(only.cards.length, "card")} listed only as “${properLabel(only.surname)}”` : spot?.help ? "Looking for a card instead?" : spot && about ? `No card for “${about}”` : spot ? `That is what this show has for “${q}”` : "No cards match") : `${plural(total - narrow.held, "card")}${about ? ` for “${about}”` : ""}${narrow.held ? `, and ${narrow.held} on hold` : ""}${nobody ? (total === 1 ? ", but its table is not here today" : ", but their tables are not here today") : ""}`;
   const chipRows = (
     <>
       {categories.length > 1 && <ChipRow label="Category" chips={categoryChips} current={on.length ? on : ""} />}
@@ -316,7 +316,9 @@ export default async function ShowPage({ params, searchParams }: Props) {
       ))}
     </ul>
   );
-  const surnames = only && <OnlySurname {...only} base={base} more={`${base}?q=${encodeURIComponent(only.surname)}`} className={total ? "mt-8" : "mb-6"} />;
+  /** Available cards come first, so a first card that is gone means they all are. Then one with only the surname comes before them. */
+  const goneAll = total > 0 && page === 1 && !sort && !byTaste && (entries[0].status === "sold" || entries[0].status === "traded");
+  const surnames = only && <OnlySurname {...only} base={base} more={`${base}?q=${encodeURIComponent(only.surname)}`} className={total && !goneAll ? "mt-8" : "mb-6"} />;
   const pager = pages > 1 && (
     <nav aria-label="Pages" className="mt-6 flex items-center justify-between gap-3">
       {page > 1 ? (
@@ -421,7 +423,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
                 {/* On a phone the closed control right below says it. */}
                 {isOn && <span className="block text-base font-bold max-md:sr-only"> {isOn}</span>}
               </h2>
-              <SayAloud at={spot && page === 1 ? "in-the-hall" : "results-title"} text={`${spot && page === 1 ? `${placeSays(spot)}. ` : ""}${total === 0 && q && !spot ? (shop ? `“${q}” is not on ShowSwap` : lost ? `Nothing here for “${q}”` : language ? noLanguage : `Nobody has listed “${about}” here`) : count}${isOn && `: ${isOn}`}.${page > 1 ? ` Page ${page} of ${pages}.` : ""}`} />
+              <SayAloud at={spot && page === 1 ? "in-the-hall" : "results-title"} text={`${spot && page === 1 ? `${placeSays(spot)}. ` : ""}${total === 0 && q && !spot && !only ? (shop ? `“${q}” is not on ShowSwap` : lost ? `Nothing here for “${q}”` : language ? noLanguage : `Nobody has listed “${about}” here`) : count}${isOn && `: ${isOn}`}.${page > 1 ? ` Page ${page} of ${pages}.` : ""}`} />
               <Link href={base} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">
                 {q || filtered ? `Clear ${q && filtered ? "search and filters" : q ? "search" : "filters"}` : `Back to ${phase === "live" ? "the show" : show.name}`}
               </Link>
@@ -447,10 +449,10 @@ export default async function ShowPage({ params, searchParams }: Props) {
               </p>
             )}
             <div className="mt-5">
-              {total === 0 && surnames}
+              {(total === 0 || goneAll) && surnames}
               {total === 0 && spot ? null : total === 0 ? (
                 <EmptyState
-                  title={shop ? `“${q}” is not on ShowSwap` : lost ? `Nothing here for “${q}”` : language ? noLanguage : narrowed.length ? "Nothing listed here fits all of that" : q && digs.length ? "Or be told if a table lists it" : q ? `Nobody has listed “${about}” at this show` : "No cards match these filters"}
+                  title={shop ? `“${q}” is not on ShowSwap` : lost ? `Nothing here for “${q}”` : language ? noLanguage : narrowed.length ? "Nothing listed here fits all of that" : q && (digs.length || only) ? "Or be told if a table lists it" : q ? `Nobody has listed “${about}” at this show` : "No cards match these filters"}
                   action={
                     <>
                       {!only && u.maybe?.map((n) => <Button key={n} href={`${base}?q=${encodeURIComponent(n)}`}>Show {properLabel(n)}</Button>)}
@@ -474,7 +476,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
                   {/* Available cards come first, so a first card that is gone means they all are. */}
                   {q && !spot && !filtered && !sort && !byTaste && phase !== "past" && page === 1 && (entries[0].status === "sold" || entries[0].status === "traded") && (
                     <Panel className="mb-5 flex flex-wrap items-center justify-between gap-3">
-                      <p className="font-bold">{total === 1 ? "This one is gone." : "These are all gone."}</p>
+                      <p className="font-bold">{goneAll && only ? `With the full name: ${total === 1 ? "this one is" : "these are all"} gone.` : total === 1 ? "This one is gone." : "These are all gone."}</p>
                       {!u.any && <TellMe q={filters.q ?? ""} user={user} showId={show.id} here={here} />}
                     </Panel>
                   )}
@@ -488,7 +490,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
                   {type && !typeCount && <TypeLine type={type} href={`${base}?type=${type}`} />}
                 </>
               )}
-              {total > 0 && surnames}
+              {total > 0 && !goneAll && surnames}
               {!lost && knock}
             </div>
           </section>
@@ -505,7 +507,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
               <h2 id="vendors-title" className="type-title mb-3 text-xl md:text-2xl">{copy.vendors}</h2>
               <VendorList
                 slug={show.slug}
-                vendors={vendors.map((v) => ({ id: v.id, name: v.name, booth: v.booth, blurb: v.blurb || v.bio, card_count: v.card_count, partial: v.partial, floor_count: phase === "past" ? undefined : v.on_floor_count, away: away.get(v.id) }))}
+                vendors={vendors.map((v) => ({ id: v.id, name: v.name, booth: v.booth, blurb: v.blurb || v.bio, card_count: casesSay(v, phase === "past"), all_gone: v.card_count > 0, partial: v.partial, floor_count: phase === "past" ? undefined : v.on_floor_count, away: away.get(v.id) }))}
                 first={first}
                 why={walkTo.length ? "The booths on your walk come first." : "Vendors whose cards you said yes to come first."}
               />

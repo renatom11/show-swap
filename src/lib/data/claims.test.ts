@@ -211,6 +211,7 @@ describe("a card given away at somebody else's table", () => {
   it("covers a case it was put in after the trade", () => {
     D.removeFromCase(x.id, mineSc);
     D.completeTrade(vendor.id, trade());
+    D.notSold(x.id, mine.id); // marked traded: no case takes it before its owner says that they have it
     mineSc = put(x, mine);
     D.claimDeal(vendor.id, D.dealCards(vendor.id)[0].deal);
     expect(D.getCaseEntry(mineSc)!.status).toBe("traded");

@@ -1,10 +1,11 @@
+import { Fragment } from "react";
 import Link from "@/components/Link";
 import { cx } from "@/components/cx";
 import { plural } from "@/components/format";
 import { Badge, type BadgeTone } from "@/components/ui";
 import { AddDealCard } from "@/components/passport/AddDealCard";
 import { MissingNote } from "@/components/missing/MissingNote";
-import { handedOverIds, noticesForCards, sawMissing, type DealCard, type MarketValues, type TradeCard as TradeCardData, type TradeView } from "@/lib/data";
+import { handedOverIds, noticesForCards, sawMissing, wentOf, type DealCard, type MarketValues, type TradeCard as TradeCardData, type TradeView } from "@/lib/data";
 import { timeAgo } from "@/app/inbox/_lib/time";
 import { tradeState } from "../_lib/state";
 import { TradeActions, type TradeOp } from "./TradeActions";
@@ -55,7 +56,9 @@ export function TradeCard({ trade: t, me, values, threadLink, deals = [] }: Trad
   const ops = opsFor(t);
   const canCounter = t.status === "pending" && !t.i_proposed && !t.show_over;
   const given = t.status === "completed" && !t.i_am_vendor ? t.give.flatMap((c) => c.card_id ?? []) : [];
-  const stillListed = given.length - handedOverIds(given).size;
+  // What went is marked at once. Trades from before that was so left the cards listed.
+  const went = wentOf(me, given), gone = t.give.filter((c) => c.card_id !== null && went.get(c.card_id)?.as);
+  const stillListed = given.length - handedOverIds(given).size - gone.length;
   const open = t.status === "pending" || t.status === "accepted";
   const coming = open ? t.get.flatMap((c) => c.card_id ?? []) : [];
   const notices = [...noticesForCards(me, coming).values()];
@@ -92,6 +95,11 @@ export function TradeCard({ trade: t, me, values, threadLink, deals = [] }: Trad
         <p className="text-sm text-muted">Tap “Trade done” once the cards have changed hands. It marks your {t.give.length === 1 ? "card" : "cards"} as traded.</p>
       )}
       <AddDealCard cards={deals} />
+      {gone.length > 0 && (
+        <p className="text-sm wrap-anywhere" data-gave-away>
+          Marked traded in My cards: {gone.map((c, i) => <Fragment key={c.card_id}>{i > 0 && ", "}<Link href={`/cards/${c.card_id}`} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">{c.name}</Link></Fragment>)}. If you still have one, open it and tap “I still have it”.
+        </p>
+      )}
       {stillListed > 0 && (
         <p className="text-sm">
           {stillListed === 1 ? "A card" : `${stillListed} cards`} you gave {stillListed === 1 ? "is" : "are"} still listed in{" "}

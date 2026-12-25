@@ -61,7 +61,7 @@ export default async function EditCardPage({ params, searchParams }: RouteProps<
       <p className="mb-1 text-sm"><Link href={fromCase ? `/my-shows/${fromCase}` : "/cards"} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">{fromCase ? "My case" : "My cards"}</Link></p>
       <PageHeader title="Edit card" subtitle={cardTitle(card)} />
       {sp.found && <Notice tone="success" className="mb-5">Good to hear. The notice is over, and everybody who was told knows. If the card is in a case, check where it says the card is.</Notice>}
-      {gone && <Notice className="mb-5">{wentWords(gone, card.quantity) || `You marked it ${gone.as}`}. {outOfCase(user.id, card.id) === null ? "If that was a mistake, put it back on sale in the case it went from." : <NotSoldForm cardId={card.id} one={!gone.as || gone.sold + gone.traded > 1} />}</Notice>}
+      {gone && <Notice className="mb-5">{wentWords(gone, card.quantity) || `${gone.as === "traded" ? "It is marked traded" : `You marked it ${gone.as}`}`}. {outOfCase(user.id, card.id) === null ? "If that was a mistake, put it back on sale in the case it went from." : <NotSoldForm cardId={card.id} one={!gone.as || gone.sold + gone.traded > 1} />}</Notice>}
       {notice && <MissingNote notice={notice} className="mb-5" />}
       {lent && <Notice className="mb-5">{lent.words} <Link href={lent.href} className="font-bold underline underline-offset-4">How it stands</Link>. Until it is back you can only change your note, its value, its photo and whether it is for sale.</Notice>}
       {mine && mine.status !== "removed" && (

@@ -69,7 +69,7 @@ export type Fact =
   | { kind: "requests"; people: number }
   | { kind: "groups"; lot: number; name: string }
   | { kind: "visitors"; people: number }
-  | { kind: "case"; cards: number }
+  | { kind: "case"; /** Still there. */ cards: number; /** Sold or traded, when that is all of them. */ gone?: number }
   // Organizers
   /** Most of the hall is not here yet: tables with cards, and how many there are (0: not said). */
   | { kind: "invite"; joined: number; tables: number; /** The doors open tomorrow. */ soon?: boolean }
@@ -343,6 +343,7 @@ export function put(f: Fact, m: Moment): Said {
         short: "Somebody at your table has their list open",
       };
     case "case":
+      if (f.gone && !f.cards) return { ...quiet, key: "case", href: `/my-shows/${m.slug}`, loss: 0.35, care: 0.9, action: "Go to your case", text: "Everything in your case is sold or traded. Add more cards if you have them.", short: "Everything in your case is gone" };
       return {
         ...quiet, key: "case", href: m.phase === "upcoming" && f.cards ? `/my-shows/${m.slug}/pack` : `/my-shows/${m.slug}`, loss: f.cards ? 0.35 : 0.6, care: 0.9, action: f.cards ? (m.phase === "upcoming" ? "Open your packing list" : "Go to your case") : "Fill your case",
         text: !f.cards ? "Your case is still empty, so nobody can find you yet. Add your cards."

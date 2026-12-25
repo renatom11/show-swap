@@ -11,6 +11,7 @@ import { assertOwnsCards } from "./cards";
 import { getCase, getCaseEntry } from "./case";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { cardsShownTo, openTable } from "./handshake-shown";
+import { gaveAway } from "./gave-away";
 import { HANDED, handedOverIds } from "./handed";
 import { lentNow } from "./lent-settle";
 import { settleLoops } from "./loop-settle";
@@ -19,7 +20,7 @@ import { getOrCreateThread } from "./messages";
 import {
   cancelReservation, completeReservation, confirmReservation, declineReservation, getMyOpenReservation, requestReservation,
 } from "./reservations";
-import { applyShowCardStatus, chunks, cleanIds, goneFromOwnCases, nowIso, placeholders, showTodaySql, tx } from "./util";
+import { applyShowCardStatus, chunks, cleanIds, nowIso, placeholders, showTodaySql, tx } from "./util";
 import { hushHold } from "./ring";
 import { getRegistration } from "./vendors";
 import { postMessage } from "./message-post";
@@ -833,7 +834,7 @@ export function cancelTrade(userId: number, tradeId: number): TradeView {
 /**
  * Vendor only: the cards changed hands at the table. The vendor's cards become 'traded' by the same functions as on the
  * reservations page and in their case. A card already marked sold or traded for this person is left as it is. The attendee's
- * cards leave the attendee's own cases, when they have any.
+ * cards are marked traded too, in their own cases and in My cards (./gave-away.ts).
  */
 export function completeTrade(userId: number, tradeId: number): TradeView {
   return tx(() => {
@@ -856,7 +857,7 @@ export function completeTrade(userId: number, tradeId: number): TradeView {
       else wentAs("trade_cards", r.id, applyShowCardStatus(r.show_card_id, "traded", { confirmedTo: "declined" }));
     }
     setStatus(t.id, "completed");
-    for (const r of cardRows(t)) if (r.side === "attendee" && r.card_id !== null) goneFromOwnCases(r.card_id, "traded", t.vendor_id);
+    for (const r of cardRows(t)) if (r.side === "attendee" && r.card_id !== null) getDb().prepare("UPDATE trade_cards SET card_id = ? WHERE id = ?").run(gaveAway(r.card_id, t.vendor_id), r.id);
     say(userId, t, "completed", "Marked the trade as done.");
     return toView(load(userId, tradeId), userId);
   });

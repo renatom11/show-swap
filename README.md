@@ -162,7 +162,7 @@ A complaint about the organizer never goes to them. When the days of a show chan
 - "On hold" on several copies puts one aside (`show_cards.held`), and so does a yes to somebody who asked. The row reads "8 copies, 1 on hold" to the vendor, and is on hold for others only when no copy is free. Visitors are never told that one of several is held
 - How many copies there are is the vendor's business: public pages say "More than one", unless "Show how many" is on in Booth details (`src/lib/data/copies-shown.ts`)
 - Hold requests that wait are the first line of "Needs you now", in one line that names who asked last (`caseTop.ts`). Unread messages about the table are one line below them
-- "Sold 2" and "Traded 1" above the cards list exactly those by name. "Pack up" names them too, My cards says Sold or Traded, or "1 sold, 3 left" (`wentOf` in `src/lib/data/copies.ts`), and "Add cards" leaves out what is gone. All of it is read from the entries, so Undo needs nothing more
+- "Sold 2" and "Traded 1" above the cards list exactly those by name. "Pack up" names them too, My cards says Sold or Traded, or "1 sold, 3 left" (`wentOf` in `src/lib/data/copies.ts`), and "Add cards" leaves out what is gone. The number by a vendor's name is what is still there, on every page (`casesSay` in `src/lib/data/vendors.ts`); after the show it is what was in the case. All of it is read from the entries, so Undo needs nothing more
 - A sale outlives its row: when the vendor leaves, takes the card out or deletes the show, `sales_kept` says that it was sold (`src/lib/data/kept-sales.ts`). Whoever asks "was this sold?" uses `MARKED_GONE` in `src/lib/data/handed.ts`, not `show_cards` alone. Joining again brings the sold rows back
 - "Sold it" inside "Change" in My cards is for a sale between two shows (`src/lib/data/sold-home.ts`): the same mark, with no show. A card that is in a case is asked about first, and is sold there. No buyer and no amount is kept
 - "Download today's list" (`/my-shows/<slug>/sold.csv`, `src/lib/data/sold-list.ts`): the vendor's own sales, copies and who marked them, and no price. `tableOf` and `skuOf` are the one place for a card's table and SKU
@@ -198,6 +198,10 @@ pages under `src/app/trades`). Proposals, counter-offers and answers live in the
 private: the vendor sees only the cards put into a proposal. Accepting makes ordinary confirmed reservations, and "Trade
 done" marks the vendor's cards traded. There is no money field: any difference is settled at the table.
 
+It marks what the attendee gave as well (`src/lib/data/gave-away.ts`, three-way trades too): from then on no card counts as theirs for a
+selling list, an offer, a hold or a question they sent ahead. Nothing is deleted. "I still have it" on the card's page undoes the mark, and the
+other side can add the card to theirs as before.
+
 ## The ask log
 
 Searches at a show are counted by person (`src/lib/data/asks.ts`): the browser reports a search once its results have been
@@ -209,7 +213,7 @@ is which kinds of card were missing, in steps and without words (see "What this 
 ## What becomes of a hold
 
 - **Every ending is told once** (`src/lib/data/hold-news.ts`): yes, no, let go, sold or traded to somebody else, out of the case, left at home, the vendor left the show. Also to somebody who had asked and got no answer. One alert per hold; when things change, the old one goes and the new one is unread. Never who got the card. "2 other copies here" when there are any.
-- **Where:** one line under the header of every page, and "New" in Alerts, until they press OK or open the card (`holdWaits` in `news.ts`): having had Alerts open is not enough. An open page has it as soon as that phone hears of it, read out loud once. The page of the card says "Vintage Vault can't hold this one".
+- **Where:** one line under the header of every page, below a number that still runs and above one that has ended (`LineStrip.tsx`), and "New" in Alerts, until they press OK or open the card (`holdWaits` in `news.ts`): having had Alerts open is not enough. An open page has it as soon as that phone hears of it, read out loud once. The page of the card says "Vintage Vault can't hold this one".
 - **How an open page hears it** (`src/lib/data/news.ts`, `src/components/line/news.ts`): it rides on the questions that phones ask anyway (`?of=line`, `?of=table`, `?of=meet`), with `&n=` what the phone knows. Each person has a counter in memory; while it is the same, nothing is read. A phone without a number asks every 45 seconds, and only while its owner waits for something: an open hold, a conversation of the last seven days, or a table at a show today. New messages and the count at Inbox come the same way.
 
 ## Bring it, and the packing list
@@ -904,7 +908,7 @@ Every search, want and question in the Ask Log reads its words in one place (`sr
 - **"Slab City Hobby"**: when nothing is found for the rest, "slab", "graded" and "vintage" were part of a name.
 - **Whole sentences** (`sentence.ts`): "where can I get a card graded" is "grading", "where do beginners go to trade" is "beginners", "what time do you close" is the door times and "the way out" the entrance. A long sentence in which only one word is known (`isSentence`) is answered as not understood, not as a card nobody listed. "Graded Charizard" stays a search for cards.
 - **Types** (`types.ts`, `data/pokemon-types.ts`): "water type" is every Pokemon of that type in the games, 2 KB for all of them. "Water" alone finds the word first, with a line to the type under it, or above it with the number when six cards or fewer say the word, or four times as many are of the type (`typeOnTop`). "Water or fire" shows the first and has a line to the other.
-- **Surnames** (`surname.ts`): after "roberto clemente" come the sports cards whose whole name is "Clemente", by themselves and not counted with the others. A pasted list names no sport; then the maker in the set does.
+- **Surnames** (`surname.ts`): after "roberto clemente" come the sports cards whose whole name is "Clemente", by themselves and not counted with the others. A pasted list names no sport; then the maker in the set does. Where nothing with the whole name is still for sale they come first, and no page says that nobody has listed it.
 
 - **Places** (`place.ts`): on a show's page a booth number, a vendor (three letters that begin a word of the name are enough), "restroom", "food",
   "beginners", "lost", "grandfather" (the page for a found box), "gift" or "dollar box" gets one line above the cards, with signal and without. The words for a place must be the whole search. Such a search is not counted

@@ -26,7 +26,7 @@ import { cardSearchText } from "@/lib/db/text";
 import { lookIn } from "@/lib/search/look";
 import { getCurrentUser } from "@/lib/auth";
 import { readChannel } from "@/lib/channel";
-import { VALUE_SORTS, awayFor, calledIds, caseLots, lotTags, type LotTag, canWarmUp, tasteAtBooth, getOverlap, getShowMap, getVendorCase, caseValues, sortByValue, type MarketValues, type ValueSort } from "@/lib/data";
+import { VALUE_SORTS, awayFor, calledIds, casesSay, caseLots, lotTags, type LotTag, canWarmUp, tasteAtBooth, getOverlap, getShowMap, getVendorCase, caseValues, sortByValue, type MarketValues, type ValueSort } from "@/lib/data";
 import { cardTitle, formatDateRange, showPhase } from "@/lib/format";
 import { cardGradeLine, cardSetLine } from "@/components/format";
 import { casePhotos, mySpots, slabsToGuess } from "@/lib/data";
@@ -74,7 +74,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (!found) return { title: "Vendor not found" };
   const { vendor, show } = found;
   const title = `${vendor.name}${vendor.booth ? `, booth ${vendor.booth}` : ""} at ${show.name}`;
-  const description = `${show.called_off ? "This show is called off. " : ""}${plural(vendor.card_count, "card")}${vendor.partial ? " shown" : ""} in ${vendor.name}’s case at ${show.name}, ${formatDateRange(show.starts_on, show.ends_on)}. ${vendor.blurb || vendor.bio}`.trim();
+  const description = `${show.called_off ? "This show is called off. " : ""}${plural(casesSay(vendor, showPhase(show) === "past"), "card")}${vendor.partial ? " shown" : ""} in ${vendor.name}’s case at ${show.name}, ${formatDateRange(show.starts_on, show.ends_on)}. ${vendor.blurb || vendor.bio}`.trim();
   return { title, description, ...(await linkPreview("case", vendor.id, { title, description, url: `/shows/${show.slug}/vendors/${vendor.id}`, alt: pictureAlt("case", { title: vendor.name, booth: vendor.booth, show: show.name, off: show.called_off !== "" }) })) };
 }
 

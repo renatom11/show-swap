@@ -131,6 +131,9 @@ describe("the search over all shows", () => {
     expect(surnameOnly(show.id, "jose canseco", [])).toMatchObject({ surname: "canseco", cards: [{ name: "Canseco" }] });
     expect(surnameOnly(show.id, "joe montana", [])).toBeNull();
     expect(every("sandy koufax")).toMatchObject({ found: [], only: [{ show: { id: show.id }, surname: "koufax", cards: 1 }] });
+    // Cards with the whole name that say more than the name, or are filed under no sport, hide nobody's "Yount".
+    put(hal, show, { name: "Robin Yount (creased)", category: "Baseball", set_name: "Topps" }, { name: "Yount", category: "", set_name: "Topps" }, { name: "Steve Largent", category: "Non-sport", set_name: "" }, { name: "Largent", category: "", set_name: "Topps" });
+    for (const [q, name] of [["robin yount", "Yount"], ["steve largent", "Largent"]]) expect(surnameOnly(show.id, q, searchShow(show.id, { q })), q).toMatchObject({ cards: [{ name }] });
     expect(every("where is the parking")).toMatchObject({ found: [], asked: { lost: true, spot: null } });
   });
   it("costs a search that finds a card nothing more", () => {
