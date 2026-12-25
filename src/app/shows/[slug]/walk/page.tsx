@@ -285,7 +285,7 @@ function StillHeld({ at, holds }: { at: Walk["done"][number]; holds: ReturnType<
   return (
     <ActionForm action={cancelTheseAction.bind(null, holds.map((h) => h.id))} className="flex flex-wrap items-center gap-x-4 leading-snug">
       <p className="min-w-0 wrap-anywhere" data-still-held>{held ? `${where} is still holding ${names} for you.` : `${where} still has your question to hold ${names}.`} Not going back for {holds.length > 1 ? "them" : "it"}?</p>
-      <button type="submit" className={cx("inline-flex min-h-11 items-center text-left", link)}>{held ? "Tell them you don’t need it held" : "Take it back"}</button>
+      <button type="submit" data-about={names} className={cx("inline-flex min-h-11 items-center text-left", link)}>{held ? "Tell them you don’t need it held" : "Take it back"}</button>
     </ActionForm>
   );
 }

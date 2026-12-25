@@ -86,7 +86,7 @@ export function TradeBuilder(p: TradeBuilderProps) {
             <p className="text-center text-sm text-muted">{missing}</p>
           </div>
         ) : (
-          <SubmitButton block pendingLabel="Sending…">{p.counterId === null ? "Send proposal" : "Send counter-offer"}</SubmitButton>
+          <SubmitButton block data-about={p.otherName} pendingLabel="Sending…">{p.counterId === null ? "Send proposal" : "Send counter-offer"}</SubmitButton>
         )}
         {!p.iAmVendor && (
           <p className="text-sm text-muted">{p.otherName} sees only the cards you put in this proposal. The rest of your collection stays private.</p>

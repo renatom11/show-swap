@@ -165,7 +165,7 @@ CREATE INDEX IF NOT EXISTS show_vendors_user ON show_vendors(user_id);
 -- The last time the organizer corrected a booth number (src/lib/data/organizer.ts). The vendor can put the old one back.
 CREATE TABLE IF NOT EXISTS booth_fixes (
   show_vendor_id INTEGER PRIMARY KEY REFERENCES show_vendors(id) ON DELETE CASCADE,
-  was   TEXT NOT NULL,                       -- what the vendor had
+  was   TEXT NOT NULL,                       -- the number just before
   now   TEXT NOT NULL,
   day   TEXT NOT NULL,                       -- YYYY-MM-DD where the show is
   at    TEXT NOT NULL,

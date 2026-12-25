@@ -54,23 +54,43 @@ describe("a wrong booth number", () => {
     expect(getShowMap(show.id)!.booths.some((b) => b.label === "17")).toBe(true);
   });
   it("tells the vendor who changed what and when, and is put back with one tap; then the organizer reads that they do not agree", () => {
-    fixBooth(organizer.id, vault.at, "17", "47");
-    expect(heard(vault.user)[0]).toBe("The organizer of Big Show changed your booth number from 47 to 17 at 10:00am. Not right? Put it back with one tap on My case.");
-    expect(said().fix).toEqual({ was: "47", now: "17", when: "10:00am" });
+    updateRegistration(vault.user.id, vault.at, { booth: "27" });
+    fixBooth(organizer.id, vault.at, "17", "27");
+    expect(heard(vault.user)[0]).toBe("The organizer of Big Show changed your booth number from 27 to 17 at 10:00am. Not right? Put it back with one tap on My case.");
+    expect(said().fix).toEqual({ was: "27", now: "17", when: "10:00am", back: true });
     go("10:05");
     answerFix(vault.user.id, vault.at, false);
-    expect([booth(), said().fix, desk().apart]).toEqual(["47", null, ["You changed the number to 17. Vault says 47."]]);
-    expect(heard(organizer)[0]).toContain("Vault put their booth number back to 47 at 10:05am");
-    expect(() => fixBooth(organizer.id, vault.at, "17", "47")).toThrow("Settle this one at the table");
+    expect([booth(), said().fix, desk().apart]).toEqual(["27", null, ["You changed the number to 17. Vault says 27."]]);
+    expect(heard(organizer)[0]).toContain("Vault put their booth number back to 27 at 10:05am");
+    expect(() => fixBooth(organizer.id, vault.at, "17", "27")).toThrow("Settle this one at the table");
     // The next day is another day.
     go("10:00", 2);
-    fixBooth(organizer.id, vault.at, "17", "47");
+    fixBooth(organizer.id, vault.at, "17", "27");
     expect(booth()).toBe("17");
+  });
+  it("names the number just before the change on My case as in the alert, also when the vendor had typed one in between", () => {
+    fixBooth(organizer.id, vault.at, "17", "47");
+    updateRegistration(vault.user.id, vault.at, { booth: "30" });
+    vendor("Bob", "17");
+    fixBooth(organizer.id, vault.at, "32", "30");
+    expect(heard(vault.user)[0]).toContain("from 30 to 32");
+    expect(said().fix).toMatchObject({ was: "30", now: "32", back: true });
+    answerFix(vault.user.id, vault.at, false);
+    expect(booth()).toBe("30");
+  });
+  it("offers no tap to a number that is not on the map, and does where there is no map", () => {
+    fixBooth(organizer.id, vault.at, "17", "47");
+    expect(said().fix).toMatchObject({ was: "47", back: false });
+    expect(heard(vault.user)[0]).toContain("from 47 to 17 at 10:00am. Not right? Type the right one on My case.");
+    getDb().prepare("DELETE FROM show_maps").run();
+    expect(said().fix).toMatchObject({ was: "47", back: true });
+    fixBooth(organizer.id, vault.at, "18", "17");
+    expect(heard(vault.user)[0]).toContain("from 17 to 18 at 10:00am. Not right? Put it back with one tap");
   });
   it("is not changed again and again: not after the vendor typed another one, and three times a day at most", () => {
     fixBooth(organizer.id, vault.at, "17", "47"); fixBooth(organizer.id, vault.at, "18", "17"); fixBooth(organizer.id, vault.at, "19", "18");
-    // What they had themselves is what they get back.
-    expect(said().fix).toMatchObject({ was: "47", now: "19" });
+    // The page says what the last alert says.
+    expect(said().fix).toMatchObject({ was: "18", now: "19" });
     expect(() => fixBooth(organizer.id, vault.at, "20", "19")).toThrow("3 times today");
     updateRegistration(vault.user.id, vault.at, { booth: "47" });
     expect(said().fix).toBeNull();

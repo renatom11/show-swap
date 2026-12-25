@@ -30,6 +30,12 @@ describe("the signs on the floor map", () => {
     // Away and next: both signs.
     expect(booth(draw({ next: "A2" }), "A2")).toMatch(/fill-\[#ffe23d\].*stroke-dasharray/);
   });
+  it("draws a turn before the next stop, and in the way of no other sign", () => {
+    const html = draw({ next: "A1", turn: { booth: "A3", says: "It is your turn at A3. Go there first" } });
+    expect([booth(html, "A3").includes("fill-[#ffe23d] stroke-"), booth(html, "A1").includes("fill-[#ffe23d] stroke-")]).toEqual([true, false]);
+    expect(key(html)).toEqual(["Case on ShowSwap", "Nobody there now", "Your turn, first", "After that on your walk", "No case posted"]);
+    expect(key(draw({ next: "A1", turn: { booth: "", says: "x" } }))).toEqual(["Case on ShowSwap", "Nobody there now", "After that on your walk", "No case posted"]);
+  });
   it("names a sign in the key only when it is on the map", () => {
     expect(key(draw({ vendors: { A1: [who(1)] } }))).toEqual(["Case on ShowSwap", "No case posted"]);
     expect(key(draw({ next: "Z9" }))).toEqual(["Case on ShowSwap", "Nobody there now", "No case posted"]);

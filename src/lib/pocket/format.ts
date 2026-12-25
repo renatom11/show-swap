@@ -243,6 +243,12 @@ export interface MineDone { show_vendor_id: number; /** As `stop` of a MineStop.
 /** What a tick names: the vendor, or one of their several tables. */
 export const stopNumber = (s: MineStop | MineDone): number => ("items" in s ? s.stop : s.id) ?? s.show_vendor_id;
 /** A person's walk, holds and want list at one show. Private: it has its own address, its own cache and never goes near the public copy. */
+/** `with`: the request it came with, where several cards were asked for together. Missing in copies from before. */
+export interface MineHold { show_card_id: number; confirmed: boolean; eta: string; with?: number }
+/** Cards asked for together stand together, where the first of them does, as on the page Holds. */
+export function heldTogether(holds: readonly MineHold[]): MineHold[][] {
+  return [...Map.groupBy(holds, (h) => h.with || `card ${h.show_card_id}`).values()];
+}
 /** What the live page of the walk shows, as the copy keeps it. */
 export type WalkCopy = Pick<PocketMine, "start" | "more" | "stops" | "done" | "bring">;
 export interface PocketMine {
@@ -262,7 +268,8 @@ export interface PocketMine {
   /** Booths left out because the walk is full. */
   more: number;
   bring: { name: string; vendor_name: string; booth: string }[];
-  holds: { show_card_id: number; confirmed: boolean; eta: string }[];
+  /** In the order of the page Holds. */
+  holds: MineHold[];
   /** The friends they walk with, and where they meet ("Hunt together"). */
   hunt?: { others: string[]; meeting: string | null };
   /** What they are missing from the boxes here ("Dig here"): a box is dug through where there is no signal. */
