@@ -64,7 +64,7 @@ export function PlaceAnswer({ place: p, map, slug, away, kids, boxes, hours, sav
       {p.sell && (saved ? <p className="py-2 leading-snug"><b>Found a box of cards, or selling yours?</b> The page that says who to show them to needs signal.</p> : (
         <div className="py-1">
           <p className="leading-snug"><b>Found a box of cards, or selling yours?</b> A few plain questions, and the tables to show them to. No account needed.</p>
-          <p className="flex flex-wrap gap-x-4"><Link href={`${base}/sell/box`} className={LINK}>I found a box</Link><Link href={`${base}/sell`} className={LINK}>Sell my cards</Link></p>
+          <p className="flex flex-wrap gap-x-4"><Link href={`${base}/sell/box`} className={LINK}>I found a box</Link><Link href={`${base}/sell`} className={LINK}>Sell or trade my cards</Link></p>
         </div>
       ))}
       {p.boxes && (

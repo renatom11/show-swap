@@ -29,10 +29,10 @@ describe("the list of ways into a thin show", () => {
   const titles = (f: Floor, o: Partial<WaysInput> = {}) => waysIn({ base: "/shows/x", slug: "x", phase: "live", has, hasTaste: false, called: 0, left: null, lots: 0, registered: false, night: null, floor: f, ...o }).map((w) => w.title);
   it("holds only what leads somewhere", () => {
     expect(titles(floor(0))).toEqual(["Across the table", "Lost something, or a problem?", "Set up my case"]);
-    expect(titles(floor(3))).toEqual(["My walk", "What do I say?", "Sell my cards", "Across the table", "Lost something, or a problem?", "Set up my case", "Give my cards to a vendor for the day"]);
+    expect(titles(floor(3))).toEqual(["My walk", "What do I say?", "Sell or trade my cards", "Across the table", "Lost something, or a problem?", "Set up my case", "Give my cards to a vendor for the day"]);
   });
   it("keeps what somebody already has something in", () => {
-    expect(titles(floor(1), { has: { ...has, booths: 1, loops: 1 }, hunt: { others: ["Sam"], waiting: 0 }, selling: 2 })).toEqual(expect.arrayContaining(["My walk", "Three-way trades", "Hunt together", "Sell my cards"]));
+    expect(titles(floor(1), { has: { ...has, booths: 1, loops: 1 }, hunt: { others: ["Sam"], waiting: 0 }, selling: 2 })).toEqual(expect.arrayContaining(["My walk", "Three-way trades", "Hunt together", "Sell or trade my cards"]));
   });
   it("sends somebody without an account to the short form", () => {
     const table = (guest: boolean) => waysIn({ base: "/shows/x", slug: "x", phase: "upcoming", has, hasTaste: false, called: 0, left: null, lots: 0, registered: false, night: null, guest }).find((w) => w.group === "table")!.href;

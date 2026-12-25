@@ -7,6 +7,7 @@ import { getRegistration, getShowBySlug, glassDesk, myCasePhotos } from "@/lib/d
 import { showPhase } from "@/lib/format";
 import { packRows } from "@/lib/rows";
 import { boxDesk } from "../boxes/desk";
+import { CasePictures } from "../CasePictures";
 import { GlassHere } from "./GlassHere";
 
 type Props = { params: Promise<{ slug: string }> };
@@ -24,6 +25,7 @@ export default async function GlassPage({ params }: Props) {
   return (
     <div className="page max-w-4xl!">
       <p className="mb-2 text-sm"><Link href={base} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">My case</Link></p>
+      {reg && !past && <CasePictures slug={show.slug} at="glass" />}
       <h1 className="type-display text-heading md:text-4xl">Lay out my case</h1>
       {!desk || !desk.cards.length ? (
         <EmptyState className="mt-5" title={!reg ? "You are not a vendor at this show" : past ? "This show is over" : "Your case is empty"} action={<Button href={reg ? base : `/shows/${show.slug}`}>{reg ? "My case" : "To the show"}</Button>}>

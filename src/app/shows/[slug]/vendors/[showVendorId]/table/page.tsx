@@ -9,7 +9,7 @@ import { TableWatch } from "@/components/table/TableWatch";
 import { BoothTag } from "@/components/BoothTag";
 import { Button, EmptyState } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { TABLE_MINUTES, getOverlap, getVendorCase, myTable, tableVersion } from "@/lib/data";
+import { MAX_TOGETHER, TABLE_MINUTES, getOverlap, getVendorCase, myTable, tableVersion } from "@/lib/data";
 
 type Props = { params: Promise<{ slug: string; showVendorId: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 
@@ -24,7 +24,7 @@ export default async function TablePage({ params, searchParams }: Props) {
   const booth = `/shows/${slug}/vendors/${id}`;
   const user = await requireUser(`${booth}/table`);
   if (found.vendor.user_id === user.id) redirect(`/my-shows/${slug}/table`);
-  const o = getOverlap(user.id, id);
+  const o = getOverlap(user.id, id, undefined, true);
   if (!o) redirect(booth);
   const table = myTable(user.id, id);
   const sp = await searchParams;
@@ -63,9 +63,9 @@ export default async function TablePage({ params, searchParams }: Props) {
       </div>
     );
   }
-  const cards = [...o.here, ...o.bag], free = o.here.filter((c) => c.hold || c.reason === "asked");
+  // What they have asked for already comes last: it is there to be seen, not to be picked.
+  const cards = [...o.here, ...o.bag], free = [...o.here.filter((c) => c.hold), ...o.here.filter((c) => c.reason === "asked")];
   const shown = table && new Set([...table.case_cards.map((c) => `booth:${c.show_card_id}`), ...table.bag_cards.map((c) => `bag:${c.card_id}`)]);
-  const keys = cards.map((c) => (c.show_card_id === null ? `bag:${c.card_id}` : `booth:${c.show_card_id}`));
   return (
     <div className="page max-w-4xl!">
       {watch}
@@ -73,7 +73,7 @@ export default async function TablePage({ params, searchParams }: Props) {
       {o.closed && free.length ? (
         <>
           <p className="mb-4 max-w-2xl text-muted">These cards of theirs are on your list. {name} gets one request, with your name, <b className="text-ink">{user.name}</b>, and the cards you leave ticked.</p>
-          <PickList showVendorId={id} vendorName={name} holdOnly off={[]} sides={[{ title: "Cards in their case", cards: free }]} />
+          <PickList showVendorId={id} vendorName={name} most={MAX_TOGETHER} holdOnly sides={[{ title: "Cards in their case", cards: free }]} />
         </>
       ) : o.closed || !cards.length ? (
         <EmptyState title={o.closed ? "Not yet" : "Nothing to show right now"} action={<Button href={booth}>Back to the case</Button>}>
@@ -85,7 +85,7 @@ export default async function TablePage({ params, searchParams }: Props) {
             Your name, <b className="text-ink">{user.name}</b>, and the cards you leave ticked, with the words under each one. Nothing else you own or look for. It ends after {TABLE_MINUTES} minutes, or as soon as one of you ends it.
           </p>
           <PickList
-            showVendorId={id} vendorName={name} off={shown ? keys.filter((k) => !shown.has(k)) : o.here.filter((c) => c.reason === "call").map((c) => `booth:${c.show_card_id}`)}
+            showVendorId={id} vendorName={name} most={MAX_TOGETHER} on={shown ? [...shown] : undefined}
             sides={[{ title: "Your cards", cards: o.bag }, { title: "Cards in their case", cards: o.here }]}
           />
           {o.phase === "live" && <p className="mt-4">Is it another collector with a binder? <Link href={`/shows/${slug}/binders`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">Open Two binders</Link></p>}

@@ -11,7 +11,7 @@ import { AutoRefresh } from "@/app/inbox/_components/AutoRefresh";
 import { getCurrentUser } from "@/lib/auth";
 import { MIN_CROWD } from "@/lib/crowd";
 import { showPhase } from "@/lib/format";
-import { breaksAt, casesSay, crowdOn, getShowBySlug, getShowMap, listVendors } from "@/lib/data";
+import { breaksAt, casesSay, crowdOn, getShowBySlug, getShowMap, getWalk, listVendors } from "@/lib/data";
 import { cardsShown, tablesLine } from "@/lib/tables/hall";
 import { boothIndex, isNoBooth, matchBooths } from "@/lib/floormap";
 import { sweepBreaksLater } from "../../../_lib/away";
@@ -61,6 +61,8 @@ export default async function ShowMapPage({ params, searchParams }: Props) {
   if (away.size) sweepBreaksLater(show.id);
   const { byBooth, offMap } = mapVendors(map, listVendors(show.id), away, past);
   const crowd = crowdOn(show, map);
+  // Only on the day: before it there is no next one.
+  const next = user && showPhase(show) === "live" ? getWalk(user.id, show.id).stops[0] : undefined;
   const asked = one((await searchParams).booth).slice(0, 40);
   const [initial] = asked ? matchBooths(asked, boothIndex(map.booths.map((b) => b.label))) : [];
   const filled = map.booths.filter((b) => byBooth[b.label]?.length), listed = filled.filter((b) => byBooth[b.label].some((v) => v.cards > 0)).length;
@@ -69,13 +71,19 @@ export default async function ShowMapPage({ params, searchParams }: Props) {
       {back}
       <PageHeader
         title="Floor map"
-        subtitle={`${tablesLine(map.booths.length, listed)}${filled.length ? " Tap a filled booth to see who is there." : ""}`}
+        subtitle={`${tablesLine(map.booths.length, listed)}${filled.length ? ` Tap a filled${away.size ? " or a dashed" : ""} booth to see who is there.` : ""}`}
         actions={isOrganizer && <Button href={`${base}/edit/map`} variant="secondary">Edit the map</Button>}
       />
       <SearchForm action={base} label="Which booths have your card?" placeholder="Card or player" className="mb-3 max-w-2xl" />
       <PlaceLinks map={map} slug={show.slug} title="How to walk to" className="mb-3" />
+      {next && (
+        <p className="mb-3 leading-snug wrap-anywhere" data-next-stop>
+          Next on your walk: <b>{isNoBooth(next.booth) ? "" : `${next.booth}, `}{next.vendor_name}</b>. <AwayTag away={next.away && { about: next.away.about, until: next.away.until }} />{" "}
+          <Link href={`${base}/walk`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">Show me the way</Link>
+        </p>
+      )}
       {/* A new ?booth= starts the map over at that booth. */}
-      <FloorMapView key={initial ?? ""} map={map} vendors={byBooth} crowd={crowd?.areas} initial={initial} base={base} />
+      <FloorMapView key={initial ?? ""} map={map} vendors={byBooth} crowd={crowd?.areas} next={next?.on_map ? next.booth : undefined} initial={initial} base={base} />
       {crowd && (
         <section aria-labelledby="crowd-title" className="mt-4">
           <h2 id="crowd-title" className="type-title text-lg">{crowd.lines.length ? "Where it is full" : "Room in every aisle"}</h2>

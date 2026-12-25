@@ -1,0 +1,92 @@
+// The pile at one table: all matching cards to pick from, and one block under Holds for what was asked together.
+import { renderToStaticMarkup } from "react-dom/server";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const asks = vi.hoisted(() => ({ who: null as unknown }));
+vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined, set: () => {}, delete: () => {} }), headers: async () => new Headers({ host: "x" }) }));
+vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {}, push: () => {} }), usePathname: () => "/reservations", useSearchParams: () => new URLSearchParams(), redirect: (to: string) => { throw new Error(`sent to ${to}`); }, notFound: () => { throw new Error("not found"); } }));
+vi.mock("@/lib/auth", async (whole) => ({ ...(await whole<object>()), getCurrentUser: async () => asks.who, requireUser: async () => asks.who }));
+
+import ReservationsPage from "@/app/reservations/page";
+import TablePage from "@/app/shows/[slug]/vendors/[showVendorId]/table/page";
+import { addCardsToCase, answerTogether, cancelReservation, createShow, createWant, getCase, getRegistration, registerForShow, requestReservation, requestTogether, saveImport, todayIso } from "@/lib/data";
+import { freshDb, imported, makeUser } from "@/lib/data/testkit";
+import type { Show, User } from "@/lib/types";
+
+let ines: User, vault: User, show: Show, reg: number;
+const inCase = (name: string) => {
+  const id = saveImport(vault.id, "collectr", [imported({ name, intent: "for_sale", dedupe_key: `${name}-${Math.random()}` })]).cardIds[0];
+  addCardsToCase(vault.id, show.id, [id], "on_floor");
+  return getCase(reg).find((e) => e.id === id)!.show_card_id;
+};
+beforeEach(() => {
+  freshDb();
+  [ines, vault] = ["Ines", "Vintage Vault"].map(makeUser);
+  show = createShow(makeUser("Org").id, { name: "Big Show", starts_on: todayIso(), timezone: "UTC" });
+  reg = registerForShow(vault.id, show.id, "A12").id;
+  asks.who = ines;
+});
+const plain = (html: string) => html.replace(/<!-- -->/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+
+describe("picking from all matching cards", () => {
+  const page = async () => renderToStaticMarkup(await TablePage({ params: Promise.resolve({ slug: show.slug, showVendorId: String(reg) }), searchParams: Promise.resolve({}) }));
+  const boxes = (html: string) => (html.match(/<input type="checkbox"[^>]*>/g) ?? []).map((b) => b.includes("checked"));
+  it("has ten open and ticked, the others one tap away, and the cheapest first with one more", async () => {
+    for (let i = 0; i < 19; i++) inCase(`Gengar ${i}`);
+    createWant(ines.id, { query: "gengar" });
+    const html = await page();
+    expect(boxes(html)).toEqual(Array(10).fill(true));
+    expect(plain(html)).toContain("Show 9 more");
+    expect(plain(html)).toContain("Cheapest first");
+    expect(plain(html)).toContain("Ask them to hold these 10");
+  });
+  it("looks as before with ten or fewer", async () => {
+    for (let i = 0; i < 10; i++) inCase(`Gengar ${i}`);
+    createWant(ines.id, { query: "gengar" });
+    const html = await page();
+    expect(boxes(html)).toEqual(Array(10).fill(true));
+    expect(plain(html)).not.toMatch(/Show \d+ more|Cheapest first|Untick all/);
+  });
+});
+
+describe("cards asked for together, under Holds", () => {
+  const page = async () => renderToStaticMarkup(await ReservationsPage({ params: Promise.resolve({}), searchParams: Promise.resolve({ tab: "mine" }) }));
+  const closed = (html: string) => (html.match(/<summary[\s\S]*?<\/summary>/g) ?? []).map(plain).filter((s) => /\d cards/.test(s));
+  it("is one block that says the booth, how many and that they wait, with each hold in it", async () => {
+    requestTogether(ines.id, ["Gengar", "Mew", "Lugia", "Umbreon"].map(inCase));
+    const html = await page();
+    expect(closed(html)).toHaveLength(1);
+    expect(closed(html)[0]).toMatch(/A12 .*4 cards, waiting for an answer .*Vintage Vault.*Gengar, Mew, Lugia, Umbreon|A12 .*4 cards, waiting for an answer .*Vintage Vault.*Umbreon, Lugia, Mew, Gengar/);
+    expect(html.match(/Cancel hold/g)).toHaveLength(4);
+  });
+  it("says yes and no without being opened, and stays one block until all is over", async () => {
+    const [a, b] = requestTogether(ines.id, ["Gengar", "Mew"].map(inCase));
+    answerTogether(vault.id, [a.id, b.id], [a.id]);
+    const html = await page();
+    expect(closed(html)).toHaveLength(1);
+    expect(closed(html)[0]).toMatch(/✓ On hold for you: Gengar/);
+    expect(closed(html)[0]).toMatch(/✕ Declined: Mew/);
+    expect(html).not.toContain(">Earlier<");
+    cancelReservation(ines.id, a.id);
+    const over = await page();
+    expect(over).toContain(">Earlier<");
+    expect(closed(over)).toHaveLength(1);
+  });
+  it("tells two of one name apart", async () => {
+    const ids = ["Mew", "Mew"].map((n, i) => {
+      const id = saveImport(vault.id, "collectr", [imported({ name: n, grader: "PSA", grade: String(8 + i), intent: "for_sale", dedupe_key: `m${i}` })]).cardIds[0];
+      addCardsToCase(vault.id, show.id, [id], "on_floor");
+      return getCase(getRegistration(vault.id, show.id)!.id).find((e) => e.id === id)!.show_card_id;
+    });
+    const [a, b] = requestTogether(ines.id, ids);
+    answerTogether(vault.id, [a.id, b.id], [b.id]);
+    expect(closed(await page())[0]).toMatch(/On hold for you: Mew PSA 9.*Declined: Mew PSA 8/);
+  });
+  it("leaves holds asked for one by one as they were", async () => {
+    for (const n of ["Gengar", "Mew"]) requestReservation(ines.id, inCase(n));
+    const html = await page();
+    expect(html).not.toContain("data-asked-together");
+    expect(html.match(/<article/g)).toHaveLength(2);
+  });
+});

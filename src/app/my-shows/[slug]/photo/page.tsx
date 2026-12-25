@@ -7,6 +7,7 @@ import { cardGradeLine, cardSetLine } from "@/components/format";
 import { requireUser } from "@/lib/auth";
 import { caseValues, getCase, getRegistration, getShowBySlug, glassRows, helpNews, myCasePhotos, sentToMe, spotsWaiting, tableNews, tablesAt } from "@/lib/data";
 import { showPhase } from "@/lib/format";
+import { CasePictures } from "../CasePictures";
 import type { DeskCard } from "./PhotoDesk";
 import { PhotoDeskHere } from "./PhotoDeskHere";
 
@@ -28,6 +29,7 @@ export default async function CasePhotoPage({ params }: Props) {
   return (
     <div className="page max-w-3xl!">
       <p className="mb-2 text-sm"><Link href={base} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">My case</Link></p>
+      {reg && phase !== "past" && <CasePictures slug={show.slug} at="photo" />}
       <h1 className="type-display text-heading md:text-4xl">Photo of your case</h1>
       {!reg || reg.removed_at || phase === "past" ? (
         <EmptyState className="mt-5" title={!reg ? "You are not a vendor at this show" : phase === "past" ? "This show is over" : "Your case was taken down"} action={<Button href={reg ? base : `/shows/${show.slug}`}>{reg ? "My case" : "To the show"}</Button>}>

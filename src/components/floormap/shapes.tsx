@@ -4,15 +4,19 @@ import { LANDMARK_LABEL, type FloorMap, type Landmark } from "@/lib/floormap";
 /** Drawing units per square of the hall. */
 export const UNIT = 20;
 
-export type BoothTone = "plain" | "vendor" | "hit";
+export type BoothTone = "plain" | "vendor" | "hit" | "away" | "next";
 
 const TONE: Record<BoothTone, { box: string; text: string }> = {
   plain: { box: "fill-surface stroke-line-strong", text: "fill-muted" },
   vendor: { box: "fill-primary stroke-primary", text: "fill-on-primary" },
   // The same yellow in both themes, always with a dark edge.
   hit: { box: "fill-[#ffe23d] stroke-[#171500]", text: "fill-[#171500]" },
+  // Told apart without any colour: an outline with nothing in it, and a thick edge.
+  away: { box: "fill-transparent stroke-ink", text: "fill-ink" },
+  next: { box: "fill-[#ffe23d] stroke-[#171500]", text: "fill-[#171500]" },
 };
 
+const WIDTH: Partial<Record<BoothTone, number>> = { hit: 2, away: 1.5, next: 3 };
 /** One booth square, drawn at the origin of the group it is put in. */
 export function BoothShape({ label, tone, count, dashed }: { label: string; tone: BoothTone; count?: number; dashed?: boolean }) {
   const t = TONE[tone];
@@ -22,7 +26,7 @@ export function BoothShape({ label, tone, count, dashed }: { label: string; tone
     <>
       <rect
         x={1} y={1} width={UNIT - 2} height={UNIT - 2} rx={2.5}
-        className={t.box} strokeWidth={tone === "hit" ? 2 : 1} strokeDasharray={dashed ? "2.5 2" : undefined}
+        className={t.box} strokeWidth={WIDTH[tone] ?? 1} strokeDasharray={dashed ? "2.5 2" : undefined}
       />
       <text x={UNIT / 2} y={UNIT / 2 + size * 0.36 + (counted ? 2.5 : 0)} textAnchor="middle" fontSize={size} className={cx("type-number", t.text)}>
         {label}
