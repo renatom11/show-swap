@@ -13,7 +13,7 @@ import { assertOwnsCards } from "./cards";
 import { getCase, getCaseEntry } from "./case";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { cardsShownTo, openTable } from "./handshake-shown";
-import { gaveAway } from "./gave-away";
+import { askKey, saidYes } from "./gave-away";
 import { HANDED, handedOverIds } from "./handed";
 import { lentNow } from "./lent-settle";
 import { settleLoops } from "./loop-settle";
@@ -147,8 +147,8 @@ export const holdsToday = (at?: Clock): string => showTodaySql(at).params[0];
 
 /**
  * Which of these cards their owner no longer has to give, and why. A single copy is gone once it is sold or traded in
- * one of the owner's own cases, on hold there for somebody else, or promised in another agreed trade. A finished trade
- * counts until the owner says that they have the card (cards.mine_at): by saving the entry in "My cards" or putting it back
+ * one of the owner's own cases, on hold there for somebody else, or promised in another agreed trade, or in one that only the vendor
+ * has called done. A finished trade counts until the owner says that they have the card (cards.mine_at): by saving the entry in "My cards" or putting it back
  * on sale. An import or a bulk edit says no such thing.
  * `receiverId` is who would get the card: a hold of theirs is no obstacle. With `ignoreHolds` no hold is.
  */
@@ -179,7 +179,7 @@ export function unavailableCollectionCards(
     // A copy that was added to the other collection is counted out of the quantity already.
     const promised = db
       .prepare(
-        `SELECT tc.card_id AS id, MAX(t.status = 'accepted') AS open FROM trade_cards tc
+        `SELECT tc.card_id AS id, MAX(t.status = 'accepted' OR t.says = '') AS open FROM trade_cards tc
          JOIN trades t ON t.id = tc.trade_id JOIN cards c ON c.id = tc.card_id
          WHERE tc.side = 'attendee' AND t.id != ? AND tc.card_id IN (${marks})
            AND (t.status = 'accepted' OR (t.status = 'completed' AND c.mine_at < t.updated_at
@@ -207,15 +207,16 @@ export function unavailableCollectionCards(
   return out;
 }
 
-export interface Promised { /** How many copies. */ n: number; /** To whom. "": in a three-way trade. */ who: string; href: string }
-/** Their cards that are promised in an agreed trade right now, until the cards change hands or it is called off. Only ever for them. */
+export interface Promised { /** How many copies. */ n: number; /** To whom. "": in a three-way trade. */ who: string; href: string; /** 1: the vendor says that it changed hands, and they have not answered. */ asks: number }
+/** Their cards that are promised in an agreed trade right now, until they have said that the cards changed hands or it is called off. Only ever for them. */
 export function promisedBy(userId: number): Map<number, Promised> {
   const rows = getDb().prepare(
-    `SELECT tc.card_id AS id, u.name AS who, '/inbox/' || t.thread_id || '#trade-' || t.id AS href FROM trades t JOIN trade_cards tc ON tc.trade_id = t.id JOIN users u ON u.id = t.attendee_id + t.vendor_id - @me
-     WHERE (t.attendee_id = @me OR t.vendor_id = @me) AND t.status = 'accepted' AND tc.side = CASE t.attendee_id WHEN @me THEN 'attendee' ELSE 'vendor' END AND tc.card_id IS NOT NULL
-     UNION ALL SELECT g.card_id, '', '/shows/' || s.slug || '/loops' FROM loop_legs g JOIN loops l ON l.id = g.loop_id JOIN shows s ON s.id = l.show_id WHERE g.giver_id = @me AND l.status = 'agreed' AND g.card_id IS NOT NULL`,
+    `SELECT tc.card_id AS id, u.name AS who, '/inbox/' || t.thread_id || '#trade-' || t.id AS href, t.status = 'completed' AS asks
+     FROM trades t JOIN trade_cards tc ON tc.trade_id = t.id JOIN users u ON u.id = t.attendee_id + t.vendor_id - @me LEFT JOIN cards c ON c.id = tc.card_id
+     WHERE (t.attendee_id = @me OR t.vendor_id = @me) AND (t.status = 'accepted' OR t.status = 'completed' AND t.says = '' AND t.attendee_id = @me AND c.mine_at < t.updated_at) AND tc.side = CASE t.attendee_id WHEN @me THEN 'attendee' ELSE 'vendor' END AND tc.card_id IS NOT NULL
+     UNION ALL SELECT g.card_id, '', '/shows/' || s.slug || '/loops', 0 FROM loop_legs g JOIN loops l ON l.id = g.loop_id JOIN shows s ON s.id = l.show_id WHERE g.giver_id = @me AND l.status = 'agreed' AND g.card_id IS NOT NULL`,
   ).all({ me: userId }) as (Omit<Promised, "n"> & { id: number })[], out = new Map<number, Promised>();
-  for (const { id, who, href } of rows) out.set(id, { n: (out.get(id)?.n ?? 0) + 1, who, href });
+  for (const { id, ...p } of rows) out.set(id, { n: (out.get(id)?.n ?? 0) + 1, ...p });
   return out;
 }
 
@@ -616,14 +617,14 @@ export function draftCounter(userId: number, tradeId: number): TradeDraft {
 }
 
 const STATUS_WORD: Record<TradeStatus, string> = {
-  pending: "still waiting for an answer", accepted: "already agreed", declined: "already declined", withdrawn: "withdrawn",
+  pending: "still waiting for an answer", accepted: "already agreed", declined: "already declined", withdrawn: "taken back",
   countered: "already answered with a counter-offer", cancelled: "called off", completed: "already done",
 };
 function assertPending(t: TradeRow): void {
   if (t.status !== "pending") throw new ValidationError(`This trade is ${STATUS_WORD[t.status]}`);
 }
 function assertCanAnswer(t: TradeRow, userId: number, verb: string): void {
-  if (t.proposer_id === userId) throw new NotAllowedError(`Your own proposal can’t be ${verb} by you. You can withdraw it`);
+  if (t.proposer_id === userId) throw new NotAllowedError(`Your own proposal can’t be ${verb} by you. You can take it back`);
   assertPending(t);
 }
 
@@ -881,10 +882,10 @@ export function declineTrade(userId: number, tradeId: number): TradeView {
 export function withdrawTrade(userId: number, tradeId: number): TradeView {
   return tx(() => {
     const t = loadTrade(userId, tradeId);
-    if (t.proposer_id !== userId) throw new NotAllowedError("Only the person who sent a proposal can withdraw it");
+    if (t.proposer_id !== userId) throw new NotAllowedError("Only the person who sent a proposal can take it back");
     assertPending(t);
     setTradeStatus(t.id, "withdrawn");
-    sayTrade(userId, t, "withdrawn", "Withdrew the trade proposal.");
+    sayTrade(userId, t, "withdrawn", "Took the trade back.");
     return toView(loadTrade(userId, tradeId), userId);
   });
 }
@@ -910,8 +911,7 @@ export function cancelTrade(userId: number, tradeId: number): TradeView {
 /**
  * Vendor only: the cards changed hands at the table. The vendor's cards become 'traded' by the same functions as on the
  * reservations page and in their case. A card already marked sold or traded for this person is left as it is. The attendee's
- * cards are marked traded too, in their own cases and in My cards (./gave-away.ts). That is what the vendor says: the attendee hears it once,
- * and can say that it did not happen (./trade-happened.ts).
+ * cards stay theirs: this is what the vendor says. The attendee hears it once, and says whether it is right (./trade-happened.ts).
  */
 export function completeTrade(userId: number, tradeId: number): TradeView {
   return tx(() => {
@@ -935,13 +935,14 @@ export function completeTrade(userId: number, tradeId: number): TradeView {
     }
     setTradeStatus(t.id, "completed");
     forgetKey(t.proposer_id, okKey(t));
-    for (const r of cardRows(t)) if (r.side === "attendee" && r.card_id !== null) getDb().prepare("UPDATE trade_cards SET card_id = ? WHERE id = ?").run(gaveAway(r.card_id, t.vendor_id), r.id);
     sayTrade(userId, t, "completed", "Marked the trade as done.");
     const { name } = getDb().prepare("SELECT name FROM users WHERE id = ?").get(userId) as { name: string };
     notify(t.attendee_id, {
-      kind: "trade", dedupeKey: `trade:${rowKey(t)}:done`, href: `/inbox/${t.thread_id}#trade-${t.id}`,
-      text: `${name} says the cards of your trade changed hands. Is that right? What you got can go into My cards with one tap.`,
+      kind: "trade", dedupeKey: askKey(t), href: `/inbox/${t.thread_id}#trade-${t.id}`,
+      text: `${name} says the cards of your trade changed hands. Is that right?`,
     });
+    // They have the vendor's card already, by a code at the table.
+    if (cardRows(t).some((r) => tookIt(t, r))) saidYes(t);
     return toView(loadTrade(userId, tradeId), userId);
   });
 }

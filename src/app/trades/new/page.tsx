@@ -82,6 +82,7 @@ export default async function NewTradePage({ searchParams }: PageProps<"/trades/
         </p>
       )}
       <TradeBuilder
+        showId={d.show.id}
         threadId={kind === "thread" ? d.thread_id : null}
         counterId={kind === "counter" ? id : null}
         table={atTable ? { id, back: atTable } : undefined}
@@ -101,13 +102,7 @@ export default async function NewTradePage({ searchParams }: PageProps<"/trades/
         getHint={d.i_am_vendor ? (kind !== "counter" ? "You see only the cards they are showing you." : "You see only the cards they put in a proposal.") : "Only cards marked for trade."}
         emptyGive={
           d.i_am_vendor ? <p className="text-muted">Your case for this show has no cards left to offer.</p> : (
-            <div className="space-y-4">
-              <p className="text-muted">Your collection is empty. Add the card you want to trade, or import your collection from an app or a spreadsheet, then come back here.</p>
-              <div className="flex flex-wrap gap-3">
-                <Button href="/cards/new">Add a card</Button>
-                <Button href="/cards/import" variant="secondary">Import a collection</Button>
-              </div>
-            </div>
+            <p className="mt-3 text-sm text-muted">Do you have a list of your cards already? <Link href="/cards/import" className="inline-flex min-h-11 items-center font-bold text-ink underline underline-offset-4">Import it</Link></p>
           )
         }
         emptyGet={

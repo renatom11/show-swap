@@ -13,7 +13,7 @@ let fan: User, vault: User, show: number, reg: number, theirs: number;
 const card = (u: User, name: string, over = {}) => createCard(u.id, { name, category: "Pokemon", set_name: "Jungle", intent: "for_trade", ...over }).id;
 const trade = (...give: number[]) => {
   const t = proposeTrade(fan.id, { attendeeCards: give, vendorCards: [theirs], note: "" }).id;
-  acceptTrade(vault.id, t); completeTrade(vault.id, t);
+  acceptTrade(vault.id, t); completeTrade(vault.id, t); tradeHappened(fan.id, t, true);
   return t;
 };
 const as = (id: number) => wentOf(fan.id, [id]).get(id)?.as ?? null;
@@ -123,7 +123,7 @@ describe("a card that is promised", () => {
     addToSell(fan.id, show, [mine, other]);
     askAhead(fan.id, reg, [`c${mine}`, `c${other}`]);
     const t = agree(mine), { thread_id } = getTrade(fan.id, t);
-    expect([...promisedBy(fan.id)]).toEqual([[mine, { n: 1, who: "Vault", href: `/inbox/${thread_id}#trade-${t}` }]]);
+    expect([...promisedBy(fan.id)]).toEqual([[mine, { n: 1, who: "Vault", href: `/inbox/${thread_id}#trade-${t}`, asks: 0 }]]);
     expect([...promisedBy(vault.id).values()].map((p) => p.who)).toEqual(["Casey"]);
     expect(sold()).toEqual([1, ["Vaporeon"], ["Typhlosion"]]);
     expect(askedAhead(vault.id, getShow(show)!)[0].cards.map((c) => c.name)).toEqual(["Vaporeon"]);
@@ -140,6 +140,8 @@ describe("a card that is promised", () => {
     acceptTrade(vault.id, t);
     expect(sold()).toEqual([null, [], ["Typhlosion"]]);
     completeTrade(vault.id, t);
+    expect([promisedBy(fan.id).get(mine)?.asks, as(mine), sold()]).toEqual([1, null, [null, [], ["Typhlosion"]]]);
+    tradeHappened(fan.id, t, true);
     expect([promisedBy(fan.id).size, sold()]).toEqual([0, [null, [], []]]);
     tradeHappened(fan.id, t, false);
     expect(sold()).toEqual([1, ["Typhlosion"], []]);

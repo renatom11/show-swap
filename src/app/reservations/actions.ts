@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import {
-  answerTogether, cancelReservation, cancelThese, completeReservation, confirmReservation, declineAll, declineReservation, getOrCreateThread, getReservation, notMyHold, offerCards, once, setStatus, ValidationError,
+  answerTogether, cancelReservation, cancelThese, completeReservation, confirmReservation, declineAll, declineReservation, getOrCreateThread, getReservation, notMyHold, offerCards, once, setStatus, takeBackWaiting, ValidationError,
 } from "@/lib/data";
 import { tapId } from "@/lib/tap";
 import type { FormState } from "../cards/_lib/options";
@@ -79,6 +79,20 @@ export async function cancelTheseAction(ids: number[], _prev: FormState, _form: 
   }
   revalidatePath("/", "layout");
   return { said: "Taken back. They no longer hold it for you.", at: "stop-title" };
+}
+
+/** "Take back all 10", under Holds: what they asked one table for and it has not answered. */
+export async function takeBackAllAction(ids: number[], _prev: FormState, _form: FormData): Promise<FormState> {
+  void _form;
+  const user = await requireUser("/reservations?tab=mine"), tap = await tapId();
+  let n: number;
+  try {
+    n = once(user.id, tap, () => takeBackWaiting(user.id, Array.isArray(ids) ? ids.map(Number) : []));
+  } catch (err) {
+    return { error: errorMessage(err) };
+  }
+  revalidatePath("/", "layout");
+  return n ? { said: `Taken back: ${n} ${n === 1 ? "card" : "cards"}.` } : { error: "They have been answered in the meantime" };
 }
 
 /** One request for several cards: the ticked ones are held, the others of those that stood there get a no. */

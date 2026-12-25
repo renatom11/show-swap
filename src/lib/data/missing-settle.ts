@@ -43,7 +43,7 @@ export function endMissing(r: MissingRow, how: keyof typeof OVER): void {
 
 /** SQL, alias c: somebody else has this card now, or its owner said that it went. */
 export const LET_GO = `(c.quantity < 1 OR ${HANDED("c")} OR ${MARKED_GONE("c")}
-  OR EXISTS (SELECT 1 FROM trade_cards tc JOIN trades t ON t.id = tc.trade_id WHERE tc.card_id = c.id AND t.status = 'completed')
+  OR EXISTS (SELECT 1 FROM trade_cards tc JOIN trades t ON t.id = tc.trade_id WHERE tc.card_id = c.id AND t.status = 'completed' AND (tc.side = 'vendor' OR t.says = 'yes'))
   OR EXISTS (SELECT 1 FROM loop_legs g JOIN loops l ON l.id = g.loop_id WHERE g.card_id = c.id AND l.status = 'done'))`;
 
 /** Something happened to these cards. A notice about one that was sold, given away, or is another slab by now, ends. */

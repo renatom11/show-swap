@@ -67,8 +67,8 @@ function Pages({ pages }: { pages: readonly PassportPage[] }) {
             <li key={i} className="col-span-full flex items-center gap-3 border-y border-dashed border-current/35 py-2 text-sm">
               <svg viewBox="0 0 24 24" aria-hidden="true" className="size-6 shrink-0" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><path d="M4 8h14l-4-4M20 16H6l4 4" /></svg>
               <p className="min-w-0 wrap-anywhere">
-                <b>Changed hands</b> {x.show_name && `at ${x.show_name}, `}{day}, {year}
-                <span className="block">From {x.from} to {x.to}</span>
+                <b>{x.disputed ? "Disputed" : "Changed hands"}</b> {x.show_name && `at ${x.show_name}, `}{day}, {year}
+                <span className="block">From {x.from} to {x.to}{x.disputed && ". Whoever had it before says that this never happened."}</span>
               </p>
             </li>
           );

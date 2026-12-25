@@ -31,7 +31,7 @@ may("takes something back, or says no, in words of ours",
   "selling:takeBackAsk",
   "case-photo:dropCasePhoto", "asks:takeBackTableAsk", "sent:takeBackSent",
   "bring:withdrawBring", "day-share:stopSharingDay", "sightings:withdrawSightingAsks", "case:removeFromCase", "case:removeManyFromCase", "eyes:cancelEyes", "eyes:passEyes", "handshake:endTable", "loops:passOnLoop", "loops:leaveLoop", "lots:takeFromLot", "lots:breakUpLot",
-  "lots:stopSeeking", "lots:leaveSplit", "lots:takeBackSwap", "lots:letGroupGo", "reservations:declineReservation", "reservations:declineAll", "reservations:cancelReservation", "reservations:cancelThese", "reservations:endBoughtHold", "reservations:notMyHold",
+  "lots:stopSeeking", "lots:leaveSplit", "lots:takeBackSwap", "lots:letGroupGo", "reservations:declineReservation", "reservations:declineAll", "reservations:cancelReservation", "reservations:cancelThese", "reservations:takeBackWaiting", "reservations:endBoughtHold", "reservations:notMyHold",
   "trades:declineTrade", "trades:withdrawTrade", "trades:cancelTrade", "vendors:leaveShow");
 may("puts back what they took back a moment ago, and looks whether their account is paused", "reservations:holdAsBefore");
 may("finishes what two people had agreed before", "reservations:completeReservation", "trades:completeTrade", "trades:sayTrade", "trades:setTradeStatus", "loops:finishLoop");
@@ -104,7 +104,7 @@ may("called by ./organizer after its own check: a name and a number are closed a
 
 may("called by other functions of the data layer after their own check: one of several copies goes, or comes back",
   "copies:sellCopy", "copies:takeCopy", "copies:putAside", "copies:putOneAside", "kept-sales:keepSales", "kept-sales:backInCase", "copies:copyBack", "copies:holdsFor", "copies:wentAs", "copies:tookOne", "copies:standAlone", "copies:countedOut");
-may("called by a finished trade after its own check: what somebody gave is marked traded", "gave-away:gaveAway");
+may("called by a finished trade after its own check: what somebody gave is marked traded, or is theirs again", "gave-away:gaveAway", "gave-away:saidYes", "gave-away:tookFromTrade", "handover:copyDenied", "handover:copyStands", "passport:disputeMove");
 
 // secrets: the site's own random keys.
 const writers = exportedWriters(DIR, ["secrets"]);

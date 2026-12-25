@@ -10,7 +10,7 @@ vi.mock("@/lib/auth", async (whole) => ({ ...(await whole<object>()), getCurrent
 
 import ReservationsPage from "@/app/reservations/page";
 import TablePage from "@/app/shows/[slug]/vendors/[showVendorId]/table/page";
-import { addCardsToCase, answerTogether, cancelReservation, confirmReservation, createShow, createWant, getCase, getRegistration, pocketMine, registerForShow, requestReservation, requestTogether, saveImport, todayIso } from "@/lib/data";
+import { addCardsToCase, answerTogether, cancelReservation, confirmReservation, createShow, createWant, getCase, getRegistration, getReservation, pocketMine, registerForShow, requestReservation, requestTogether, saveImport, takeBackWaiting, todayIso } from "@/lib/data";
 import { getDb } from "@/lib/db";
 import { freshDb, imported, makeUser } from "@/lib/data/testkit";
 import { heldTogether } from "@/lib/pocket/format";
@@ -59,7 +59,9 @@ describe("picking from all matching cards", () => {
     getDb().prepare("UPDATE shows SET starts_on = '2999-01-01', ends_on = '2999-01-02'").run();
     const early = await page();
     expect(boxes(early)).toEqual([true, true, false, false, false, false]);
-    expect(plain(early)).toContain("13 of your cards wait for an answer at this show, and 15 is the most. Ask them to hold these 2");
+    // How many are left stands above the cards, and once.
+    expect(plain(early)).toMatch(/You can ask for 2 more cards at this show\. 13 are still waiting for an answer\. Your holds .*Gengar 0.*Ask them to hold these 2/);
+    expect(plain(early)).not.toContain("15 is the most");
     expect(early).toMatch(/data-sends="hold" data-about="2 cards at Vintage Vault"/);
   });
   it("looks as before with ten or fewer", async () => {
@@ -67,7 +69,7 @@ describe("picking from all matching cards", () => {
     createWant(ines.id, { query: "gengar" });
     const html = await page();
     expect(boxes(html)).toEqual(Array(10).fill(true));
-    expect(plain(html)).not.toMatch(/Show \d+ more|Cheapest first|Untick all/);
+    expect(plain(html)).not.toMatch(/Show \d+ more|Cheapest first|Untick all|You can ask for/);
   });
 });
 
@@ -80,6 +82,20 @@ describe("cards asked for together, under Holds", () => {
     expect(closed(html)).toHaveLength(1);
     expect(closed(html)[0]).toMatch(/A12 .*4 cards, waiting for an answer .*Vintage Vault.*Gengar, Mew, Lugia, Umbreon|A12 .*4 cards, waiting for an answer .*Vintage Vault.*Umbreon, Lugia, Mew, Gengar/);
     expect(html.match(/Cancel hold/g)).toHaveLength(4);
+  });
+  it("has one way to take back everything that one table has not answered, and only that", async () => {
+    const other = makeUser("Pete");
+    registerForShow(other.id, show.id, "B07");
+    const [a, b, c] = requestTogether(ines.id, ["Gengar", "Mew", "Lugia"].map(inCase)), alone = requestReservation(ines.id, inCase("Umbreon"));
+    expect(plain(await page()).match(/Take back all \d+ waiting at [^<]*?booth \S+/g)).toEqual(["Take back all 4 waiting at booth A12"]);
+    confirmReservation(vault.id, a.id);
+    const html = await page(), ids = [a.id, b.id, c.id, alone.id];
+    expect(plain(html)).toContain("Take back all 3 waiting at booth A12");
+    expect(takeBackWaiting(other.id, ids)).toBe(0);
+    // Answered while the question stood there: what they hold stays.
+    expect([takeBackWaiting(ines.id, ids), takeBackWaiting(ines.id, ids)]).toEqual([3, 0]);
+    expect(ids.map((id) => getReservation(id)!.status)).toEqual(["confirmed", "cancelled", "cancelled", "cancelled"]);
+    expect(plain(await page())).not.toContain("Take back all");
   });
   it("says yes and no without being opened, and stays one block until all is over", async () => {
     const [a, b] = requestTogether(ines.id, ["Gengar", "Mew"].map(inCase));

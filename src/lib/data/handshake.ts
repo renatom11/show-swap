@@ -157,12 +157,12 @@ function carried(userId: number, showId: number): Carried[] {
   ) as Carried[];
 }
 
-interface PairTrade { id: number; thread_id: number; status: "pending" | "accepted" | "completed"; proposer_id: number; side: string; card_id: number | null; show_card_id: number | null }
+interface PairTrade { /** What the visitor said of "Trade done". */ says: string; id: number; thread_id: number; status: "pending" | "accepted" | "completed"; proposer_id: number; side: string; card_id: number | null; show_card_id: number | null }
 /** The cards in trades between these two at this show, with the visitor as the attendee. */
 function pairTrades(visitorId: number, vendorId: number, showId: number): PairTrade[] {
   return getDb()
     .prepare(
-      `SELECT t.id, t.thread_id, t.status, t.proposer_id, tc.side, tc.card_id, tc.show_card_id FROM trades t JOIN trade_cards tc ON tc.trade_id = t.id
+      `SELECT t.id, t.thread_id, t.status, t.says, t.proposer_id, tc.side, tc.card_id, tc.show_card_id FROM trades t JOIN trade_cards tc ON tc.trade_id = t.id
        WHERE t.attendee_id = ? AND t.vendor_id = ? AND t.show_id = ? AND t.status IN ('pending','accepted','completed') ORDER BY t.id, tc.id`,
     )
     .all(visitorId, vendorId, showId) as PairTrade[];
@@ -408,8 +408,9 @@ function toView(t: TableRow, viewerId: number): TableView {
   const wanted = iAmVendor ? lookingFor(t.vendor_id, t.show_id, own.map((c) => ({ ...c, card_id: c.id }))) : null;
   const unavailable = unavailableCollectionCards(own.map((c) => c.id), { receiverId: t.vendor_id });
   const bag_cards = own.map((c): TableCard => {
-    const trades = pair.filter((p) => p.side === "attendee" && p.card_id === c.id).map((p) => p.status);
+    const trades = pair.filter((p) => p.side === "attendee" && p.card_id === c.id).map((p) => (p.status === "completed" && !p.says ? "accepted" : p.status));
     let state: TableState = "open", says = "";
+    // Called done by the vendor alone, it is still in the trade.
     if (trades.includes("accepted")) [state, says] = ["agreed", "In your agreed trade"];
     else if (trades.includes("completed") && unavailable.has(c.id)) [state, says] = ["done", `Traded to ${iAmVendor ? "you" : them}`];
     // Their other deals are not the vendor's business.

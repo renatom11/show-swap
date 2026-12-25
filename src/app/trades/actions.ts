@@ -6,7 +6,7 @@ import { refreshPricesLater } from "@/app/_lib/prices";
 import { errorMessage, formText, parseId } from "@/app/reservations/_lib/forms";
 import { requireUser, safeNext } from "@/lib/auth";
 import {
-  acceptTrade, cancelTrade, completeTrade, counterTrade, declineTrade, getTrade, once, proposeTrade, tradeHappened, tradeStands, withdrawTrade, type TradeView,
+  acceptTrade, addFromLine, cancelTrade, completeTrade, counterTrade, declineTrade, getTrade, once, proposeTrade, tradeHappened, tradeStands, withdrawTrade, type TradeView,
 } from "@/lib/data";
 import { tapId } from "@/lib/tap";
 
@@ -35,6 +35,22 @@ export async function answerTrade(_prev: TradeActionState, formData: FormData): 
   // Also after a refusal: the page then shows what changed in the meantime. Holds show on the case and card pages too.
   revalidatePath("/", "layout");
   return error ? { error } : { said: SAID[op] };
+}
+
+/** `card`: the one that was made, to be picked at once. */
+export interface AddedCard { error?: string; said?: string; card?: number }
+/** A line is enough for a card they want to give: it is read like a line typed at the table. The page stays, with what was picked and written. */
+export async function addTradeCard(_prev: AddedCard, formData: FormData): Promise<AddedCard> {
+  const user = await requireUser("/trades"), text = formText(formData, "card").slice(0, 200), tap = await tapId();
+  if (!text) return { error: "Write the name of your card first" };
+  try {
+    const card = once(user.id, tap, () => addFromLine(user.id, parseId(formData.get("show")) ?? 0, text, "for_trade").id);
+    refreshPricesLater([card], true);
+    revalidatePath("/", "layout");
+    return { card, said: "Added to My cards, and picked for this trade." };
+  } catch (err) {
+    return { error: errorMessage(err) };
+  }
 }
 
 /** Sends a new proposal, or a counter-offer when `counter` is set, and goes to the conversation. */

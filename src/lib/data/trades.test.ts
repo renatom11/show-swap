@@ -3,7 +3,7 @@ import { getDb } from "@/lib/db";
 import type { Card, CaseEntry, Intent, Show, User } from "@/lib/types";
 import {
   NotAllowedError, NotFoundError, ValidationError,
-  acceptTrade, addCardsToCase, canProposeIn, cancelReservation, cancelTrade, completeReservation, completeTrade, confirmReservation,
+  acceptTrade, tradeHappened, addCardsToCase, canProposeIn, cancelReservation, cancelTrade, completeReservation, completeTrade, confirmReservation,
   counterTrade, createCard, createShow, declineTrade, deleteCard, draftCounter, draftTradeForCard, draftTradeForThread, getCase,
   getCaseEntry, getMyOpenReservation, getMyOpenTradeFor, getOrCreateThread, getReservation, getThread, getTrade, listForVendor,
   listThreads, listTrades, proposeTrade, registerForShow, removeFromCase, requestReservation, sendMessage, setStatus, threadTrades,
@@ -260,6 +260,9 @@ describe("after the handshake", () => {
     expect(getReservation(mine.id)!.status).toBe("completed");
     expect(getReservation(other.id)!.status).toBe("declined");
     expect(() => cancelTrade(fan.id, t.id)).toThrow(/already done/);
+    // The vendor alone has said so: it is promised, and still theirs.
+    expect(draftTradeForCard(fan.id, ids.Lugia).give.find((o) => o.id === typhlosion.id)!.unavailable).toBe("is promised in another trade");
+    tradeHappened(fan.id, t.id, true);
     // The card left the collection, until its owner says otherwise. An import or bulk edit (updated_at) says nothing.
     const option = () => draftTradeForCard(fan.id, ids.Lugia).give.find((o) => o.id === typhlosion.id)!;
     expect(option().unavailable).toBe("has already been traded");

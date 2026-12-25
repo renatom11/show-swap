@@ -21,9 +21,9 @@ export function cameFor(userId: number, cardIds: readonly number[]): Map<number,
 }
 
 /** A card from one typed line, for somebody in the middle of something else. In My cards, and nowhere else. */
-export function addFromLine(userId: number, showId: number, line: string): Card {
+export function addFromLine(userId: number, showId: number, line: string, intent?: Card["intent"]): Card {
   assertActive(userId);
-  return createCard(userId, cardOf(showId, { key: "", text: line }));
+  return createCard(userId, { ...cardOf(showId, { key: "", text: line }), ...(intent && { intent }) });
 }
 
 /** Vendor only: what they got for this card. Said twice, the first one stands. */

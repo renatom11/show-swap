@@ -49,11 +49,11 @@ export function stirLinks(): void {
   for (const s of memory.people.values()) delete s.own;
 }
 
-/** The answers that wait: about a hold, and yes or no to a trade. */
-const ANSWER = "(substr(dedupe_key, 1, 4) = 'hold' OR substr(dedupe_key, 1, 9) IN ('trade-no:', 'trade-ok:'))";
+/** The answers that wait: about a hold, and yes or no to a trade. And one question, which comes first: whether a trade that the vendor calls done took place. */
+const ANSWER = "(substr(dedupe_key, 1, 4) = 'hold' OR substr(dedupe_key, 1, 6) = 'trade-')", ASKS = "substr(dedupe_key, 1, 11) = 'trade-done:'";
 /** An unread alert about a hold they asked for, or a trade they offered, waits until they press OK or open the card: to have had it on the screen is not enough. Not once the show is over. */
 export function holdWaits(n: { href: string; dedupe_key: string | null }, now: number = Date.now()): boolean {
-  if (!/^(?:hold|trade-(?:no|ok):)/.test(n.dedupe_key ?? "")) return false;
+  if (!/^(?:hold|trade-(?:no|ok|done):)/.test(n.dedupe_key ?? "")) return false;
   const id = Number(/:show:(\d+):/.exec(n.dedupe_key!)?.[1] ?? 0), show = id ? getShow(id) : getShowOnly(/^\/shows\/([^/?#]+)/.exec(n.href)?.[1] ?? "");
   return show !== null && showPhase(show, new Date(now)) !== "past";
 }
@@ -61,7 +61,7 @@ export function holdWaits(n: { href: string; dedupe_key: string | null }, now: n
 function own(userId: number, s: Seen, alerts: number, now: number): { holds: HoldLine[]; waits: boolean } {
   const db = getDb();
   if (s.own && s.own.n === s.n && s.own.db === db && now - s.own.at < HOUR_MS) return s.own;
-  const rows = !alerts ? [] : db.prepare(`SELECT id, text, href, created_at, dedupe_key FROM notifications WHERE user_id = ? AND read_at IS NULL AND ${ANSWER} ORDER BY id DESC LIMIT ?`)
+  const rows = !alerts ? [] : db.prepare(`SELECT id, text, href, created_at, dedupe_key FROM notifications WHERE user_id = ? AND read_at IS NULL AND ${ANSWER} ORDER BY ${ASKS} DESC, id DESC LIMIT ?`)
     .all(userId, MOST) as { id: number; text: string; href: string; created_at: string; dedupe_key: string }[];
   const holds = rows.filter((r) => holdWaits(r, now)).map((r): HoldLine => ({ id: r.id, key: `${r.id}@${r.created_at}`, text: r.text, href: r.href }));
   const day = (ms: number) => showToday(null, new Date(now + ms));

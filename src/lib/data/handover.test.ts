@@ -5,7 +5,7 @@ import {
   getCase,
   acceptLoop, finishLoop, joinLoop, loopBoard, saveLoopOffers,
   HANDOVER_CODE_MS, HANDOVER_HOLD_MS, NotAllowedError, NotFoundError, TAKE_BACK_MS, ValidationError,
-  acceptTrade, addCardsToCase, addCardsToList, arrival, bulkUpdateCase, cardJourney, claimDeal, claimWithCode, completeReservation, completeTrade, confirmReservation,
+  acceptTrade, tradeHappened, addCardsToCase, addCardsToList, arrival, bulkUpdateCase, cardJourney, claimDeal, claimWithCode, completeReservation, completeTrade, confirmReservation,
   countMyCards, createCard, createList, createShow, createWant, dealCards, deleteCard, finishWants, getCard, getCaseEntry, getList, getPassport, getStories, giveBack,
   handoverDesk, haveItAgain, holdByCode, listLists, listMyCards, listNotifications, listWants, passportLine, proposeTrade, publicPassport, readHandover, readHolds, redeemHolds,
   registerForShow, removeFromCase, requestReservation, saveImport, setNamedInPassports, setStatus, setStory, stampCode, stampWithCode, takeBack, takeByCode,
@@ -346,6 +346,8 @@ describe("straight from a deal", () => {
     const t = proposeTrade(buyer.id, { attendeeCards: [mine.id], vendorCards: [sc], note: "" });
     acceptTrade(vendor.id, t.id);
     completeTrade(vendor.id, t.id);
+    expect([dealCards(vendor.id), countMyCards(buyer.id)]).toEqual([[], 1]);
+    tradeHappened(buyer.id, t.id, true);
     const [toBuyer] = dealCards(buyer.id);
     const [toVendor] = dealCards(vendor.id);
     expect(toBuyer).toMatchObject({ kind: "trade", ref: t.id, name: "Charizard" });

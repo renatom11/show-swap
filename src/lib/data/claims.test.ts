@@ -69,12 +69,14 @@ describe("a dealer trades a card with another dealer", () => {
     t = D.proposeTrade(x.id, { attendeeCards: [mine.id], vendorCards: [sc], note: "" }).id;
     D.acceptTrade(vendor.id, t);
   });
-  it("completed: the card they gave is not for sale in their public case", () => {
+  it("completed: the card they gave is not for sale in their public case, once they have said so too", () => {
     D.completeTrade(vendor.id, t);
+    expect(D.getCaseEntry(mineSc)!.status).toBe("available");
+    D.tradeHappened(x.id, t, true);
     expect(D.getCaseEntry(mineSc)!.status).toBe("traded");
   });
   it("completed and in the other collection: nobody can still have it held at the old booth", () => {
-    D.completeTrade(vendor.id, t);
+    D.completeTrade(vendor.id, t); D.tradeHappened(x.id, t, true);
     D.claimDeal(vendor.id, D.dealCards(vendor.id)[0].deal);
     expect(D.getCard(mine.id)!.quantity).toBe(0);
     let held = "refused";
@@ -190,27 +192,28 @@ describe("several copies and one person", () => {
 
 describe("a card given away at somebody else's table", () => {
   let mine: Card, mineSc: number;
+  const traded = () => { const t = trade(); D.completeTrade(vendor.id, t); D.tradeHappened(x.id, t, true); };
   const trade = () => { const t = D.proposeTrade(x.id, { attendeeCards: [mine.id], vendorCards: [sc], note: "" }).id; D.acceptTrade(vendor.id, t); return t; };
   beforeEach(() => { D.registerForShow(x.id, show.id, "B2"); mine = mk(x, "Typhlosion"); mineSc = put(x, mine); });
   it("tells whoever has it on hold, and closes a hold of the person who got it", () => {
     const theirs = D.confirmReservation(x.id, D.requestReservation(vendor.id, mineSc).id).id;
     const t = trade();
     const held = D.confirmReservation(x.id, D.requestReservation(y.id, mineSc).id).id;
-    D.completeTrade(vendor.id, t);
+    D.completeTrade(vendor.id, t); D.tradeHappened(x.id, t, true);
     expect([D.getReservation(held)!.status, D.getReservation(theirs)!.status]).toEqual(["declined", "completed"]);
     expect(D.listNotifications(y.id)).toMatchObject([{ kind: "hold", href: "/reservations", text: "Xan was holding Typhlosion for you at Big. It has been traded, so your hold has ended." }]);
     expect(D.listNotifications(vendor.id).filter((n) => n.kind === "hold")).toEqual([]);
   });
   it("leaves several copies on show, until the last one goes", () => {
     D.updateCard(x.id, mine.id, { quantity: 2 });
-    D.completeTrade(vendor.id, trade());
+    traded();
     expect(D.getCaseEntry(mineSc)!.status).toBe("available");
     D.claimDeal(vendor.id, D.dealCards(vendor.id)[0].deal);
     expect([D.getCard(mine.id)!.quantity, D.getCaseEntry(mineSc)!.status, D.unavailableCollectionCards([mine.id]).size]).toEqual([1, "available", 0]);
   });
   it("covers a case it was put in after the trade", () => {
     D.removeFromCase(x.id, mineSc);
-    D.completeTrade(vendor.id, trade());
+    traded();
     D.notSold(x.id, mine.id); // marked traded: no case takes it before its owner says that they have it
     mineSc = put(x, mine);
     D.claimDeal(vendor.id, D.dealCards(vendor.id)[0].deal);
@@ -221,7 +224,7 @@ describe("a card given away at somebody else's table", () => {
 describe("a finished trade and the card nobody has added yet", () => {
   const gone = (id: number) => D.unavailableCollectionCards([id]).get(id);
   const file = (quantity: number) => D.saveImport(x.id, "collectr", [imported({ name: "Typhlosion", dedupe_key: "typhlosion", quantity })]).cardIds[0];
-  const tradeAway = (id: number) => { const t = D.proposeTrade(x.id, { attendeeCards: [id], vendorCards: [sc], note: "" }).id; D.acceptTrade(vendor.id, t); D.completeTrade(vendor.id, t); };
+  const tradeAway = (id: number) => { const t = D.proposeTrade(x.id, { attendeeCards: [id], vendorCards: [sc], note: "" }).id; D.acceptTrade(vendor.id, t); D.completeTrade(vendor.id, t); D.tradeHappened(x.id, t, true); };
   it("still counts after the same import again and a bulk edit, until its owner says how many they have", () => {
     const id = file(1);
     tradeAway(id);

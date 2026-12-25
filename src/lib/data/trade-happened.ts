@@ -3,14 +3,16 @@
 //  - "That did not happen": the trade is 'cancelled' with trades.says = 'no', as a hold is after "That wasn't me" (notMyHold in ./reservations.ts).
 //    So everything that counts finished trades and holds leaves it out by itself. What they gave is theirs again, as after "I still have it".
 //    The vendor's own cards stay as the vendor marked them: that is what the vendor says about their own case, and they can put them back there.
-//    The vendor hears it once, can answer "It did happen" once, and can still add what they got: a new entry of their own (claimDeal).
+//    The vendor hears it once and can answer "It did happen" once. What they had added from it leaves their cards, or is marked as disputed
+//    when they have done something with it since (copyDenied in ./handover.ts): one card never counts in two collections.
 //  - "It did after all" makes it what it was, unless the vendor has put a card of it back on sale.
+//  - Until they have said yes, their cards stay in My cards, and the vendor cannot add them (deals in ./handover.ts). Taking the vendor's card is a yes.
 //  - Whoever has added a card of the trade to theirs has it, so they give it back first.
 import { getDb } from "@/lib/db";
 import { setStatus } from "./case";
 import { NotAllowedError, ValidationError } from "./errors";
-import { gaveAway } from "./gave-away";
-import { haveItAgain } from "./handover";
+import { askKey, cameKey, saidYes } from "./gave-away";
+import { copyDenied, copyStands } from "./handover";
 import { forgetKey } from "./hold-news";
 import { notSold } from "./kept-sales";
 import { notify, rowKey } from "./notifications";
@@ -26,31 +28,32 @@ export function tradeHappened(userId: number, tradeId: number, yes: boolean): Tr
     if (t.attendee_id !== userId) throw new NotAllowedError("The other person says whether it is right");
     const off = t.status === "cancelled" && t.says === "no";
     if (!off && t.status !== "completed") throw new ValidationError("Nobody has said that this trade is done");
-    const write = (says: "yes" | "no") => db.prepare("UPDATE trades SET says = ? WHERE id = ?").run(says, t.id);
     const holds = rows.flatMap((r) => r.reservation_id ?? []);
     if (yes && off) {
       const back = rows.find((r) => r.side === "vendor" && r.show_card_id !== null && r.show_card_status !== "sold" && r.show_card_status !== "traded");
       if (back) throw new ValidationError(`${back.name} is back in the vendor’s case since. Write to them, or propose the trade again`);
       for (const id of holds) db.prepare("UPDATE reservations SET status = 'completed', outcome = 'traded', was = 'confirmed', not_me = '' WHERE id = ? AND not_me = 'trade'").run(id);
       setTradeStatus(t.id, "completed");
-      for (const r of rows) if (r.side === "attendee" && r.card_id !== null) db.prepare("UPDATE trade_cards SET card_id = ? WHERE id = ?").run(gaveAway(r.card_id, t.vendor_id), r.id);
+      for (const r of rows) if (r.side === "attendee") copyStands(`t:${r.id}`, false);
       forgetKey(t.vendor_id, `trade:${rowKey(t)}:denied`);
       sayTrade(userId, t, "did", "The cards did change hands after all.");
     }
-    if (yes) write("yes");
+    if (yes) { if (t.says !== "yes") saidYes(t); }
     else if (!off) {
       const got = rows.find((r) => tookIt(t, r));
       if (got) throw new ValidationError(`You have added ${got.name} to your cards. If you do not have it, open it in My cards and tap “Give it back” first`);
       for (const r of rows) if (r.side === "attendee" && r.card_id !== null) mineAgain(t, r.id, r.card_id);
       for (const id of holds) db.prepare("UPDATE reservations SET status = 'cancelled', outcome = '', was = '', not_me = 'trade' WHERE id = ? AND status = 'completed'").run(id);
       setTradeStatus(t.id, "cancelled");
-      write("no");
+      db.prepare("UPDATE trades SET says = 'no' WHERE id = ?").run(t.id);
+      forgetKey(t.vendor_id, cameKey(t));
+      forgetKey(userId, askKey(t));
       // Told once, however often they change their mind.
       if (!wasSaid(t.id, "did_not")) {
         const { name } = db.prepare("SELECT name FROM users WHERE id = ?").get(userId) as { name: string };
         notify(t.vendor_id, {
           kind: "trade", dedupeKey: `trade:${rowKey(t)}:denied`, href: `/inbox/${t.thread_id}#trade-${t.id}`,
-          text: `${name} says that your trade did not happen, so it counts for nobody. You can answer that it did, and still add what you got to My cards.`,
+          text: `${name} says that your trade did not happen, so it counts for nobody. You can answer that it did.`,
         });
       }
       sayTrade(userId, t, "did_not", "This trade did not happen.");
@@ -83,9 +86,10 @@ function mineAgain(t: TradeRow, line: number, cardId: number): void {
   const db = getDb();
   const later = "SELECT 1 FROM trade_cards x JOIN trades o ON o.id = x.trade_id WHERE x.card_id = ? AND x.side = 'attendee' AND o.status = 'completed' AND o.id <> ? AND o.updated_at >= ?";
   if (db.prepare(later).get(cardId, t.id, t.updated_at)) return;
-  // The vendor has it among their cards already: that row stays theirs, and they hear about it.
+  // The vendor has it among their cards already.
   const h = db.prepare("SELECT id FROM handovers WHERE from_id = ? AND to_id = ? AND status = 'done' AND (deal = ? OR deal = '' AND card_id = ? AND done_at >= ?)").get(t.attendee_id, t.vendor_id, `t:${line}`, cardId, t.created_at) as { id: number } | undefined;
-  if (h) haveItAgain(t.attendee_id, h.id);
+  if (h) copyDenied(t.attendee_id, h.id);
+  else copyStands(`t:${line}`, true);
   const at = db.prepare("SELECT id FROM show_cards WHERE card_id = ? AND status = 'traded' AND lent = 0 ORDER BY id DESC LIMIT 1").get(cardId) as { id: number } | undefined;
   if (at) setStatus(t.attendee_id, at.id, "available");
   else if (db.prepare("SELECT 1 FROM sales_kept WHERE card_id = ? AND status = 'traded'").get(cardId)) notSold(t.attendee_id, cardId);
