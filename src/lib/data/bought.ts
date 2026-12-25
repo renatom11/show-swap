@@ -2,17 +2,24 @@
 // walk and in the alerts, or takes one off when they need several. What they paid is on their phone only (src/lib/told/told.ts): nothing here
 // has a place for an amount. And it is nobody else's business: the vendor's card is not marked sold by it, and no vendor, organizer or friend
 // reads any of this. Their own hold on that copy ends with it, and its vendor reads only that they no longer need it held. A want that was bought stays as it is with paused = 2, so that "Undo" brings it back: everything that looks for a want
-// looks for paused = 0.
+// looks for paused = 0. The number comes off the sets they build like one ticked by hand (./sets), so friends who hunt along are not sent for it
+// either. One bought for a want with a note ("For Tom") is not for their own set. Nothing is added to My cards.
 import { getDb, keptHere } from "@/lib/db";
 import { cardGradeLine, cardSetLine } from "@/components/format";
-import type { Clock } from "@/lib/format";
+import { showPhase, type Clock } from "@/lib/format";
+import { stopAt } from "@/lib/booths";
+import { slotLabel } from "@/lib/sets/checklist";
+import type { LeftAt, LeftIs } from "@/lib/told/told";
 import type { CaseEntry, Want } from "@/lib/types";
 import { getCaseEntry } from "./case";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { isTapId } from "./once";
 import { endBoughtHold, holdAsBefore } from "./reservations";
 import { withdrawSightingAsks } from "./sightings";
+import { tickOwned, tickSlot } from "./sets";
+import { getShow } from "./shows";
 import { nowIso, tx } from "./util";
+import { cardsIn, listedAt, openCases, type Listed } from "./sheets";
 import { boughtOnWalk } from "./walk";
 import { caseMatcher } from "./want-match";
 
@@ -27,19 +34,51 @@ type Took = "" | "copy" | "want" | "paused";
 /** `tap`: of the tap that said so, "Undo" names it. `want_id`: null when it was for nothing on the list. The rest is the card as it was, because it can leave the case. `whom`: the note of the want. `hold`: their hold on it that ended with this, and what it was: "12 pending". */
 export interface BoughtRow {
   id: number; user_id: number; tap: string; show_id: number; show_card_id: number; want_id: number | null; took: Took;
-  name: string; line: string; label: string; show_vendor_id: number; vendor: string; booth: string; whom: string; at: string; hold: string;
+  name: string; line: string; label: string; show_vendor_id: number; vendor: string; booth: string; whom: string; at: string; hold: string; /** The numbers it ticked off: "4 9" is #9 in the set 4. */ ticked: string;
 }
 
 const lean = ({ id, query, note, copies }: Want): WantMet => ({ id, query, note, copies });
 /** What this person still looks for at this show, newest first. */
 export const wantsLeft = (userId: number, showId: number): WantMet[] =>
   keptHere<Want>("SELECT * FROM wants WHERE user_id = ? AND paused = 0 AND (show_id IS NULL OR show_id = ?) ORDER BY id DESC", userId, showId).map(lean);
+/**
+ * The same with what the site knows of each: which tables list one, and whether they have been there. That is so where a card of the table is ticked
+ * on their walk, or bought. Once the show is over nobody is still on the way. A sold card is known too, so nothing here says that one was not at the show.
+ */
+export function wantsLeftAt(userId: number, showId: number, at: Clock = new Date()): (WantMet & { is: LeftIs; at: LeftAt[] })[] {
+  const wants = keptHere<Want>("SELECT * FROM wants WHERE user_id = ? AND paused = 0 AND (show_id IS NULL OR show_id = ?) ORDER BY id DESC", userId, showId), show = getShow(showId);
+  if (!wants.length || !show) return [];
+  const cards = listedAt(showId), find = caseMatcher(cards), over = showPhase(show, at) === "past", tables = new Map(openCases(showId).map((c) => [c.id, c]));
+  const seen = new Set((getDb().prepare(`SELECT w.show_card_id AS id FROM walk_cards w JOIN show_cards sc ON sc.id = w.show_card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE w.user_id = ? AND w.done_at IS NOT NULL AND sv.show_id = ?
+    UNION SELECT show_card_id FROM bought WHERE user_id = ? AND show_id = ?`).all(userId, showId, userId, showId) as { id: number }[]).map((r) => r.id));
+  // The one they bought themselves is not there to be had again, whatever its vendor has marked.
+  const have = new Set(boughtCards(userId, showId));
+  const tableOf = (c: Listed) => stopAt(c.show_vendor_id, c.table), been = new Set(cards.filter((c) => seen.has(c.id)).map(tableOf));
+  return wants.map((w) => {
+    const all = find(w), open = all.filter((c) => (c.status === "available" || c.status === "reserved") && !(have.has(c.id) && (cardsIn(c.show_vendor_id).get(c.card_id)?.quantity ?? 1) < 2)), there = open.filter((c) => c.location !== "off_site"), sale = there.filter((c) => c.intent !== "pc");
+    const at = new Map(sale.map((c): [number, LeftAt] => { const t = tableOf(c), of = tables.get(c.show_vendor_id)!; return [t, { v: c.show_vendor_id, booth: c.table || of.booth || of.name, ...((over || been.has(t)) && { been: true }) }]; }));
+    return { ...lean(w), is: sale.length ? "here" : there.length ? "look" : open.length ? "home" : all.length ? "sold" : "none", at: [...at.values()].sort((a, b) => a.booth.localeCompare(b.booth, "en", { numeric: true })) };
+  });
+}
 /** Which of their wants this card is one of. */
 export function wantsMet(userId: number, entry: Pick<CaseEntry, "id" | "owner_id" | "grader" | "grade" | "show_id">): WantMet[] {
   const wants = keptHere<Want>("SELECT * FROM wants WHERE user_id = ? AND paused = 0 AND (show_id IS NULL OR show_id = ?) ORDER BY id DESC", userId, entry.show_id);
   if (!wants.length) return [];
   const find = caseMatcher([{ card_id: entry.id, owner_id: entry.owner_id, grader: entry.grader, grade: entry.grade }]);
   return wants.filter((w) => find(w).length > 0).map(lean);
+}
+/** The cards here that they have by now, so that one is not written down twice. */
+export const boughtCards = (userId: number, showId: number): number[] => keptHere<{ id: number }>("SELECT DISTINCT show_card_id AS id FROM bought WHERE user_id = ? AND show_id = ?", userId, showId).map((r) => r.id);
+const ticksOf = (ticked: string) => ticked.split(",").filter(Boolean).map((t): [number, string] => [Number(t.slice(0, t.indexOf(" "))), t.slice(t.indexOf(" ") + 1)]);
+/** What a purchase took off their missing lists, by its tap: "#9 is off your missing list for 151". */
+export function tickedBy(userId: number, showId: number): Record<string, string> {
+  const rows = keptHere<{ tap: string; ticked: string }>("SELECT tap, ticked FROM bought WHERE user_id = ? AND show_id = ? AND ticked <> ''", userId, showId), out: Record<string, string> = {};
+  const name = rows.length ? getDb().prepare("SELECT name FROM set_chases WHERE id = ? AND user_id = ?") : null;
+  for (const r of rows) {
+    const all = ticksOf(r.ticked), names = all.flatMap(([id]) => (name!.get(id, userId) as { name: string } | undefined)?.name ?? []);
+    if (names.length) out[r.tap] = `#${slotLabel(all[0][1])} is off your missing list for ${names.join(" and ")}`;
+  }
+  return out;
 }
 /** What they bought at a show, the last first. */
 export const boughtAt = (userId: number, showId: number): BoughtRow[] => getDb().prepare("SELECT * FROM bought WHERE user_id = ? AND show_id = ? ORDER BY at DESC, id DESC").all(userId, showId) as BoughtRow[];
@@ -63,8 +102,8 @@ export function buyIt(userId: number, showCardId: number, o: { tap: string; want
   const when = new Date(at).toISOString();
   boughtOnWalk(userId, e, () => tx(() => {
     const hold = endBoughtHold(userId, showCardId, when);
-    db.prepare(`INSERT INTO bought (user_id, tap, show_id, show_card_id, want_id, took, name, line, label, show_vendor_id, vendor, booth, whom, at, hold) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-      .run(userId, o.tap, e.show_id, showCardId, want?.id ?? null, took, e.name, cardSetLine(e), cardGradeLine(e), e.show_vendor_id, e.vendor_name, e.booth, want?.note ?? "", when, hold);
+    db.prepare(`INSERT INTO bought (user_id, tap, show_id, show_card_id, want_id, took, name, line, label, show_vendor_id, vendor, booth, whom, at, hold, ticked) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(userId, o.tap, e.show_id, showCardId, want?.id ?? null, took, e.name, cardSetLine(e), cardGradeLine(e), e.show_vendor_id, e.vendor_name, e.booth, want?.note ?? "", when, hold, want?.note ? "" : tickOwned(userId, e.id).map((t) => t.join(" ")).join(","));
     if (took === "copy") db.prepare("UPDATE wants SET copies = copies - 1, updated_at = ? WHERE id = ?").run(nowIso(), want!.id);
     else if (took) {
       // Nobody has to bring one any more.
@@ -88,8 +127,11 @@ export function unbuyIt(userId: number, tap: string): void {
     lookOn(row);
     if (row.hold) holdAsBefore(userId, row.hold);
     db.prepare("DELETE FROM bought WHERE id = ?").run(row.id);
-    // Another copy of it may have been bought as well.
-    if (db.prepare("SELECT 1 FROM bought WHERE user_id = ? AND show_card_id = ?").get(userId, row.show_card_id)) return;
+    // Another copy of it may have been bought as well: then they still have the number.
+    const other = db.prepare("SELECT id, whom FROM bought WHERE user_id = ? AND show_card_id = ? ORDER BY whom <> '' LIMIT 1").get(userId, row.show_card_id) as { id: number; whom: string } | undefined;
+    if (other && !other.whom && row.ticked) db.prepare("UPDATE bought SET ticked = ? WHERE id = ?").run(row.ticked, other.id);
+    else for (const [set, slot] of ticksOf(row.ticked)) if (db.prepare("SELECT 1 FROM set_chases WHERE id = ? AND user_id = ?").get(set, userId)) tickSlot(userId, set, slot, false);
+    if (other) return;
     db.prepare("DELETE FROM walk_cards WHERE user_id = ? AND show_card_id = ? AND saved_at IS NULL").run(userId, row.show_card_id);
     db.prepare("UPDATE walk_cards SET done_at = NULL WHERE user_id = ? AND show_card_id = ?").run(userId, row.show_card_id);
   });

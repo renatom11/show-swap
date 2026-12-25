@@ -1139,7 +1139,9 @@ page and at a stop of the walk (the button says "They told me a price, or I boug
 - `src/lib/told/told.ts` is all of the logic: what counts as the same card (raw and slabs apart), when an answer is old (two hours, or another show day), a card listed again under a new number, a table that moved, and the next step.
 - **"I bought it"** ends the want it was for, or takes one off "2x". That is in the account (`bought`, `src/lib/data/bought.ts`; the want keeps `paused = 2`, so "Undo" brings it back) and goes through the same outbox as a tick of the walk.
   Their own open hold on that copy ends with it (`endBoughtHold`; `bought.hold` keeps how it was, so "Undo" puts it back), and the vendor reads that they no longer need it held, not why.
-  What was paid is in the notebook only. The vendor's card is not marked sold by it. "Copy the list" writes six columns with tabs, and what was not found, by customer.
+  The number comes off the sets they build by the same tick as "I have it" (`tickOwned`, `bought.ticked`), and so off a friend's walk; "Undo" takes back only the ticks it made. Not when the want had a note ("For Tom"). Nothing is added to My cards.
+  The same copy again is asked about ("Is this a second one?"). A pasted list leaves a bought line off and counts it out loud, with "Look for it again".
+  What was paid is in the notebook only, and can be typed again there on a phone that lost it. The vendor's card is not marked sold by it. "Copy the list" writes six columns with tabs, and by customer what is left and what is known of it (`wantsLeftAt`): not listed here, here and not bought, table not visited yet. It never says that a card was not at the show.
 - Not offered on a vendor's own cards, nor to who helps at that table. Without signal `/pocket` draws the same (`src/app/pocket/ToldView.tsx`).
 
 ## Who here would buy this?

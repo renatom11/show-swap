@@ -47,7 +47,7 @@ export function Problem({ show, user }: { show: Show; user: User | null }) {
                 <p>{show.help_desk || desk.drawn ? <><b>Go to</b> {where}. Or to the nearest staff, or the table next to you.</> : <><b>Go to the nearest staff, or the entrance.</b> Or to the table next to you.</>}</p>
                 <p>Say: <b>“This person is bothering me. Please stay with me.”</b></p>
                 <p>{URGENT.bothered.more}</p>
-                <p>Under 18? Tell the grown-up you came with, too. In danger, call the emergency number.</p>
+                <p>Under 18? Tell an adult you trust, too. In danger, call the emergency number.</p>
                 <p>Blocking stops messages. It does not stop somebody in the hall.</p>
                 <p className="text-base text-muted">Nothing is sent to anybody when you open this page.</p>
               </div>

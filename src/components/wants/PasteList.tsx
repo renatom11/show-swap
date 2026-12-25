@@ -2,7 +2,7 @@
 // "Have a list? Paste it": the text, then what we read, one line for each want, and only then on the want list. What cannot be saved stays
 // in the field, named, with the reason. The reading is that of the import (src/lib/wants/paste.ts).
 import { useActionState, useEffect, useMemo, useRef, useState } from "react";
-import { saveListAction, type ListState } from "@/app/wants/actions";
+import { changeWantAction, saveListAction, type ListState } from "@/app/wants/actions";
 import { aloud } from "@/components/aloud";
 import { ourAnswer } from "@/components/answer";
 import { cx } from "@/components/cx";
@@ -24,7 +24,7 @@ export function PasteList({ text: given, whoms, room, limit, longest, onClose }:
   const [begun] = useState(() => readWants(given));
   const [text, setText] = useState(given), [rows, setRows] = useState(() => rowsOf(begun.wants)), [skipped, setSkipped] = useState(begun.skipped), [lines, setLines] = useState(begun.lines);
   const [picked, setPicked] = useState<ReadonlySet<number>>(new Set()), [change, setChange] = useState<number | null>(null), [name, setName] = useState("");
-  const [why, setWhy] = useState<{ saved: number; left: { raw: string; why: string }[] } | null>(null), [none, setNone] = useState(given.trim() !== "" && !begun.wants.length);
+  const [why, setWhy] = useState<{ saved: number; had: { id: number; row: Row }[]; left: { raw: string; why: string }[] } | null>(null), [none, setNone] = useState(given.trim() !== "" && !begun.wants.length);
   const sent = useRef<Row[]>([]), seen = useRef<ListState | null>(null), head = useRef<HTMLHeadingElement>(null);
   /** By what is written in a line, so that changing it takes the question away. */
   const [slips, setSlips] = useState<Readonly<Record<string, string>>>({});
@@ -52,10 +52,11 @@ export function PasteList({ text: given, whoms, room, limit, longest, onClose }:
     if (state === seen.current || state.saved === undefined) return;
     seen.current = state;
     const left = [...(state.left ?? []).map(([i, w]) => ({ raw: sent.current[i]?.raw ?? "", why: w }))];
-    setWhy({ saved: state.saved, left: [...left, ...skipped.map((raw) => ({ raw, why: "We could not read a card in this line." }))] });
+    const had = (state.bought ?? []).flatMap(([id, i]) => (sent.current[i] ? [{ id, row: sent.current[i] }] : []));
+    setWhy({ saved: state.saved, had, left: [...left, ...skipped.map((raw) => ({ raw, why: "We could not read a card in this line." }))] });
     setText([...left.map((l) => l.raw), ...skipped].join("\n"));
     setRows(null); setSkipped([]);
-    aloud(`${plural(state.saved, "want")} saved.${left.length ? ` ${left.length} not.` : ""}`);
+    aloud(`${plural(state.saved, "want")} saved.${had.length ? ` ${had.length} already bought.` : ""}${left.length ? ` ${left.length} not.` : ""}`);
   }, [state, skipped]);
 
   const names = useMemo(() => {
@@ -71,7 +72,8 @@ export function PasteList({ text: given, whoms, room, limit, longest, onClose }:
     const done = why && !why.left.length;
     return (
       <div data-paste-list-open>
-        <h3 ref={head} tabIndex={-1} className="type-title text-xl outline-none">{done ? `${plural(why.saved, "want")} saved` : why ? `${plural(why.saved, "want")} saved, ${why.left.length} not` : "Paste your list"}</h3>
+        <h3 ref={head} tabIndex={-1} className="type-title text-xl outline-none">{why ? [`${plural(why.saved, "want")} saved`, why.had.length > 0 && `${why.had.length} already bought`, !done && `${why.left.length} not`].filter(Boolean).join(", ") : "Paste your list"}</h3>
+        {why && why.had.length > 0 && <Had list={why.had} />}
         {done ? <div className="mt-3 flex flex-wrap gap-3"><Button onClick={onClose}>Done</Button><Button variant="secondary" onClick={() => setWhy(null)}>Paste more</Button></div> : (
           <>
             {why ? (
@@ -152,5 +154,29 @@ export function PasteList({ text: given, whoms, room, limit, longest, onClose }:
         )}
       </div>
     </div>
+  );
+}
+
+/** Lines of a card they have already. It stays bought, and is looked for again only when they say so. */
+function Had({ list }: { list: readonly { id: number; row: Row }[] }) {
+  const rows = <ul className="divide-y divide-line">{list.map(({ id, row }) => <Again key={id} id={id} row={row} />)}</ul>;
+  return (
+    <div className="mt-2" data-had>
+      <p>{list.length === 1 ? "You bought this one, so it stays" : "You bought these, so they stay"} off your list. Need another copy? Tap “Look for it again”.</p>
+      {list.length > 8 ? <details><summary className="flex min-h-11 w-fit cursor-pointer items-center font-bold underline decoration-2 underline-offset-4">Show the {list.length}</summary>{rows}</details> : rows}
+    </div>
+  );
+}
+function Again({ id, row }: { id: number; row: Row }) {
+  const [state, act] = useActionState(changeWantAction.bind(null, id), {});
+  useEffect(() => { if (state.said) aloud(`On your list again: ${row.query}.`); }, [state, row]);
+  return (
+    <li className="flex flex-wrap items-center justify-between gap-x-4 py-1.5" data-had-row>
+      <span className="min-w-0 wrap-anywhere"><b>{row.query}</b>{row.whom && <span className="block text-sm text-muted">for {row.whom}</span>}</span>
+      {state.said ? <b className="flex min-h-11 items-center">✓ On your list again</b> : (
+        <form action={act}><SubmitButton name="op" value="resume" variant="secondary" size="sm" pendingLabel="One moment…">Look for it again<span className="sr-only">: {row.query}</span></SubmitButton></form>
+      )}
+      {state.error && <p role="alert" className="w-full font-bold text-danger-text">{state.error}</p>}
+    </li>
   );
 }

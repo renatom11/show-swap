@@ -30,7 +30,8 @@ export function readTold(who: number, slug: string): Book {
   read.set(key, { text, book: book ?? NONE });
   return book ?? NONE;
 }
-const isEmpty = (b: Book) => !b.notes.length && !b.bought.length;
+/** What they came with is worth keeping before there is a purchase: they may be typing it all in again after signing out. */
+const isEmpty = (b: Book) => !b.notes.length && !b.bought.length && !b.brought;
 /** Read, changed and written in one go, so that a second tab does not lose what this one wrote. False: this phone keeps nothing. */
 export function changeTold(who: number, slug: string, change: (b: Book) => Book): boolean {
   const key = keyOf(who, slug), next = change(readTold(who, slug));

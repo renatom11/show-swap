@@ -264,15 +264,41 @@ describe("bought", () => {
     const no = T.another(T.buy(start(), zard, { cents: 0, want }, B, AT), B, false).bought[0], yes = T.another(T.buy(start(), zard, { cents: 0, want }, B, AT), B, true).bought[0];
     expect([no.any, no.ends, yes.any, yes.ends]).toEqual([undefined, true, undefined, undefined]);
   });
-  it("copies six columns for a spreadsheet, with what was not found for each customer", () => {
+  it("copies six columns for a spreadsheet, with what is left for each customer", () => {
     let b = T.buy(start(), zard, { cents: 200_00, want }, B, AT);
     b = T.buy(b, { ...zard, id: 2, key: "p", name: "=Pika\tchu", line: "", label: "PSA 9" }, { cents: 0 }, B2, AT + 1);
-    const rows = T.listText(b.bought, [{ id: 9, query: "Lugia 9/111", note: "Dana", copies: 2 }]).split("\n").map((r) => r.split("\t"));
+    const rows = T.listText(b.bought, [{ id: 9, query: "Lugia 9/111", note: "Dana", copies: 2, is: "none" }]).split("\n").map((r) => r.split("\t"));
     expect(rows).toEqual([
       ["Card", "Condition", "Seller", "Booth", "Paid", "Customer"],
-      ["Sylveon Set #1", "Near Mint", "Vee", "A1", "200.00", "Dana"], ["Lugia 9/111 (2)", "", "Not found", "", "", "Dana"],
+      ["Sylveon Set #1", "Near Mint", "Vee", "A1", "200.00", "Dana"], ["Lugia 9/111 (2)", "", "Not listed here", "", "", "Dana"],
       ["'=Pika chu", "PSA 9", "Vee", "A1", "", ""],
     ]);
+  });
+  it("says of what is left only what is known, and never that it was not at the show", () => {
+    const w = (o: Partial<T.Wanted>): T.Wanted => ({ id: 1, query: "Iono", note: "Priscilla", copies: 1, ...o }), at = [{ v: 7, booth: "A1", been: true as const }, { v: 8, booth: "B07" }];
+    const says = (o: Partial<T.Wanted>, been: number[] = []) => Object.values(T.leftSays(w(o), new Set(been)));
+    expect(says({ is: "here", at })).toEqual(["Here, table not visited yet", "B07"]);
+    // A price was told there, or something bought, which only this phone knows.
+    expect(says({ is: "here", at }, [8])).toEqual(["Here, not bought", "A1, B07"]);
+    expect([says({ is: "look" }), says({ is: "home" }), says({ is: "sold" }), says({ is: "none" })].map(([s]) => s)).toEqual(["Here, not for sale", "Listed, but left at home", "Was here, sold", "Not listed here"]);
+    // Without signal: only what is still on the saved walk is known.
+    expect([says({ at: [at[1]] }), says({ at: [] }), says({})]).toEqual([["Here, table not visited yet", "B07"], ["Not bought", ""], ["Not bought", ""]]);
+    expect(says({ is: "here", at: [1, 2, 3, 4, 5, 6].map((v) => ({ v, booth: `A${v}` })) })[1]).toBe("A1, A2, A3, A4 and 2 more");
+    expect(T.listText([], [w({ is: "here", at })]).split("\n")[1].split("\t")).toEqual(["Iono", "", "Here, table not visited yet", "B07", "", "Priscilla"]);
+    expect(T.LEFT_WORDS.join()).not.toMatch(/not found|not at the show/i);
+  });
+  it("takes an amount for a purchase this phone does not have, and total and money left are right again", () => {
+    const b = T.buy(start(), zard, { cents: 200_00, want }, B, AT), row = { ...b.bought[0], cents: 0 }, other = { ...row, b: B2, name: "Mew", at: AT + 5 };
+    let now = T.bring(start(), 1500_00);
+    now = T.writePaid(T.writePaid(now, row, 200_00), other, 40_00);
+    expect(now.bought.map((x) => [x.name, x.cents])).toEqual([["Mew", 40_00], ["Sylveon", 200_00]]);
+    expect(T.paidWords(now)).toBe("2 bought, $240 paid, $1,260 left");
+    // Again is a change of the same one.
+    expect(T.paidWords(T.writePaid(now, row, 180_00))).toBe("2 bought, $220 paid, $1,280 left");
+    expect(T.stillWanted([want], now, [B, B2])).toEqual([want]);
+    expect(cleanBook(JSON.parse(JSON.stringify(now)))).toEqual(now);
+    expect(T.onlyHere(now)).toBe(2);
+    expect(T.writePaid(start(), row, 0).bought).toEqual([]);
   });
   it("counts a purchase the account has not heard of off what is left", () => {
     const b = T.buy(start(), zard, { cents: 0, want }, B, AT);

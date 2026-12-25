@@ -31,14 +31,14 @@ export function Told({ card, copies, value, sales, can, pad, ...whose }: ToldPro
   const book = useTold(whose.who, whose.slug), now = useNow(), ask = useAsk(whose, pad);
   const { same, other } = forCard(book, card.key);
   const any = same.length + other.length > 0;
-  const have = book.bought.some((x) => isFor(x, card));
+  const have = whose.had?.includes(card.id) || book.bought.some((x) => isFor(x, card));
   if (!can && !any && !have) return null;
   const rows = (notes: typeof same) => (
     <ul className="divide-y divide-line">
       {rowsOf(notes, copies).map((r) => <ToldRow key={r.note.n} row={r} now={now} tz={whose.show.timezone} here={isFor(r.note, card)}><button type="button" onClick={() => ask.open([r.note], r.note)} className={SMALL_LINK}>Change<span className="sr-only"> what {r.note.vendor} said</span></button></ToldRow>)}
     </ul>
   );
-  const line = can && <button type="button" onClick={() => ask.open([card])} className={LINE} data-told-ask><AskIcon className="shrink-0 text-muted" />{have ? "I bought another one here" : same.some((n) => isFor(n, card)) ? "Did they say something new, or did you buy it?" : ASK_LINE}</button>;
+  const line = can && <button type="button" onClick={() => ask.open([card], undefined, have)} className={LINE} data-told-ask><AskIcon className="shrink-0 text-muted" />{have ? "I bought another one here" : same.some((n) => isFor(n, card)) ? "Did they say something new, or did you buy it?" : ASK_LINE}</button>;
   return (
     <div data-told-card>
       {any && (

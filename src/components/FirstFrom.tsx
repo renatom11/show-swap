@@ -3,19 +3,27 @@ import { ActionForm } from "@/app/cards/_components/ActionForm";
 import { Button, SubmitButton } from "@/components/ui";
 import { firstFrom, mayRestToday, type FirstFrom, type NewPersonError } from "@/lib/data";
 
-const WAYS: { to: Exclude<FirstFrom, "today">; label: string; note?: string }[] = [
+type Way = { to: FirstFrom; label: string; note?: string };
+const WAYS: Way[] = [
   { to: "", label: "Anybody" },
   { to: "known", label: "Only people I already deal with", note: "Those with a hold you said yes to, a trade you agreed, or a conversation you answered." },
 ];
+/** Chosen with a button after a block, and in this list for as long as it lasts, so that the list always shows what is on. */
+const TODAY: Way = { to: "today", label: "For today, only people I already deal with", note: "It ends by itself at midnight. Then it is anybody again." };
 /** "Who can write to me first?" (src/lib/data/strangers.ts), on My case and on Account. */
 export function FirstFromForm({ userId }: { userId: number }) {
   const now = firstFrom(userId);
   return (
     <ActionForm action={firstFromAction} className="space-y-3">
-      {now === "today" && <p className="font-bold">For today, no messages from new people. It ends by itself at midnight.</p>}
+      {now === "today" && (
+        <div className="space-y-2 rounded-lg bg-sunken p-3" data-rests>
+          <p className="font-bold">On now: no messages from new people today.</p>
+          <SubmitButton name="end" value="1" variant="secondary" className="h-auto! min-h-11 py-2 whitespace-normal!" pendingLabel="One moment…">Allow messages from new people again</SubmitButton>
+        </div>
+      )}
       <fieldset key={now}>
         <legend className="sr-only">Who can write to me first?</legend>
-        {WAYS.map((w) => (
+        {[...WAYS, ...(now === "today" ? [TODAY] : [])].map((w) => (
           <label key={w.to} className="flex min-h-11 items-start gap-3 py-2">
             <input type="radio" name="first" value={w.to || "anybody"} defaultChecked={now === w.to} required className="size-6 shrink-0 accent-primary" />
             <span className="min-w-0 leading-snug"><b>{w.label}</b>{w.note && <span className="block text-sm text-muted">{w.note}</span>}</span>

@@ -356,6 +356,7 @@ CREATE TABLE IF NOT EXISTS bought (
   whom           TEXT NOT NULL DEFAULT '',
   at             TEXT NOT NULL,
   hold           TEXT NOT NULL DEFAULT '',   -- their hold on it that ended with this: '12 pending'
+  ticked         TEXT NOT NULL DEFAULT '',   -- the numbers of their sets it ticked off: '4 9,7 9' is #9 in the sets 4 and 7
   UNIQUE (user_id, tap)
 );
 CREATE INDEX IF NOT EXISTS bought_show ON bought(user_id, show_id);

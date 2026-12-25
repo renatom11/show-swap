@@ -17,13 +17,16 @@ export interface PadProps {
   /** Of a card: the wants of theirs that it is one of, and what they were told for it last. */
   wantsOf?: (card: number) => readonly Wanted[];
   toldFor?: (asked: Asked) => number;
+  /** They have written down before that they bought this very one. Then it is asked whether this is a second, and `onSame` when it is not. */
+  hadOf?: (asked: Asked) => boolean;
+  onSame?: (asked: Asked) => void;
   onDelete?: () => void;
   onClose: () => void;
 }
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "<"];
 const KEY_NAME: Record<string, string> = { ".": "Point", "<": "Delete the last digit" };
 
-export function Pad({ cards, note, onSave, onBuy, wantsOf, toldFor, onDelete, onClose }: PadProps) {
+export function Pad({ cards, note, onSave, onBuy, wantsOf, toldFor, hadOf, onSame, onDelete, onClose }: PadProps) {
   const box = useRef<HTMLDialogElement>(null), field = useRef<HTMLInputElement>(null), id = useId();
   const [asked, setAsked] = useState<Asked | null>(cards.length === 1 ? cards[0] : null);
   const [typed, setTyped] = useState(note?.said === "number" ? typedFrom(note.cents) : "");
@@ -32,7 +35,7 @@ export function Pad({ cards, note, onSave, onBuy, wantsOf, toldFor, onDelete, on
   const [words, setWords] = useState(note?.words ?? "");
   const [writing, setWriting] = useState(Boolean(note?.words));
   // The second question, after "I bought it": what was paid, and for whom it is.
-  const [buying, setBuying] = useState(false), [forWant, setForWant] = useState(0);
+  const [buying, setBuying] = useState(false), [two, setTwo] = useState(false), [forWant, setForWant] = useState(0);
 
   useEffect(() => { const d = box.current; if (d && !d.open) d.showModal(); return () => d?.close(); }, []);
   useEffect(() => { if (asked) field.current?.focus({ preventScroll: true }); }, [asked]);
@@ -45,8 +48,10 @@ export function Pad({ cards, note, onSave, onBuy, wantsOf, toldFor, onDelete, on
     onSave(asked, { said, cents: said === "number" ? cents! : 0, mood: said === "none" ? "" : mood, more: said !== "none" && more, words });
   };
   const first = asked ?? cards[0], wants = (asked && wantsOf?.(asked.id)) || [];
-  const bought = () => {
+  const bought = (another = false) => {
     if (!buying) {
+      if (asked && !another && hadOf?.(asked)) return setTwo(true);
+      setTwo(false);
       if (cents === null && asked) { const told = toldFor?.(asked) || (note?.cents ?? 0); setTyped(told ? typedFrom(told) : ""); }
       setBuying(true);
       field.current?.focus({ preventScroll: true });
@@ -70,6 +75,13 @@ export function Pad({ cards, note, onSave, onBuy, wantsOf, toldFor, onDelete, on
               <b className="wrap-anywhere">{c.name}, {c.label}</b><span className="block text-sm text-muted wrap-anywhere">{c.line}</span>
             </button>
           ))}
+        </div>
+      ) : two ? (
+        <div className="space-y-2 px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]" data-bought-before>
+          <h2 id={`${id}t`} className="type-title text-xl">You bought this one already</h2>
+          <p>Is this a second one?</p>
+          <Button size="lg" block onClick={() => onSame!(asked)}>No, it is the same one</Button>
+          <Button size="lg" block variant="secondary" onClick={() => bought(true)}>Yes, I bought another</Button>
         </div>
       ) : (
         <form onSubmit={(e) => { e.preventDefault(); if (buying) bought(); else save("number"); }} className="px-4 pt-2">
@@ -120,7 +132,7 @@ export function Pad({ cards, note, onSave, onBuy, wantsOf, toldFor, onDelete, on
             {buying ? <Button type="submit" size="lg" block>{cents === null ? "Bought, without a price" : `Bought for ${saidWords({ said: "number", cents })}`}</Button> : (
               <div className="flex flex-wrap gap-2">
                 <Button type="submit" size="lg" className="flex-1 basis-36 px-2!" disabled={cents === null}>{cents === null ? "Tap in the number" : `Save ${saidWords({ said: "number", cents })}`}</Button>
-                {onBuy && <Button variant="secondary" size="lg" className="flex-1 basis-36 px-2!" onClick={bought}>I bought it</Button>}
+                {onBuy && <Button variant="secondary" size="lg" className="flex-1 basis-36 px-2!" onClick={() => bought()}>I bought it</Button>}
               </div>
             )}
           </div>

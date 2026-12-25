@@ -20,6 +20,12 @@ const cents = (who: number, slug = "s") => readTold(who, slug).notes.map((x) => 
 beforeEach(() => { full = false; vi.stubGlobal("localStorage", fakeStorage()); });
 afterEach(() => { forgetTold(); vi.unstubAllGlobals(); });
 
+it("keeps the money they brought before there is anything else, after signing in again", () => {
+  changeTold(1, "s", (b) => bring(b, 1500_00));
+  expect(readTold(1, "s").brought).toBe(1500_00);
+  changeTold(1, "s", (b) => bring(b, 0));
+  expect(Object.keys(localStorage)).toEqual([]);
+});
 describe("whose it is", () => {
   it("is kept per person and show", () => {
     expect(changeTold(1, "s", write(1, 400))).toBe(true);

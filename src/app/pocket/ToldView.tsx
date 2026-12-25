@@ -15,6 +15,8 @@ import { askedOf, copyOf } from "@/lib/told/from";
 const NOBODY: number[] = [];
 /** What they still look for here, without what was ticked on this phone: withTicks has taken that off. */
 const wantsOf = (mine: PocketMine | null): Wanted[] => (mine?.wants ?? []).flatMap((w) => (w.id && w.on ? [{ id: w.id, query: w.query, note: w.note ?? "", copies: w.copies ?? 1 }] : []));
+/** What is still ahead on the saved walk. Of the rest this phone only knows that it is not bought. */
+const aheadOf = (mine: PocketMine | null): Wanted[] => wantsOf(mine).map((w) => ({ ...w, at: mine!.stops.filter((s) => s.items.some((i) => i.wants?.includes(w.id))).map((s) => ({ v: s.show_vendor_id, booth: s.booth || s.vendor_name })) }));
 /** By card, as far as the saved walk says: a card that is on no walk is one of none of them. */
 function wantsBy(mine: PocketMine | null, items: readonly MineItem[]): Wants {
   const all = wantsOf(mine);
@@ -45,7 +47,7 @@ export function NotebookView({ copy, mine, base }: { copy: PocketShow; mine: Poc
     <div className="page max-w-2xl!">
       <p className="mb-1"><a href={base} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4"><span aria-hidden="true" className="mr-1.5">←</span>{copy.show.name}</a></p>
       <h1 className="type-display mb-4 text-heading md:text-4xl">What they told me</h1>
-      <Notebook {...whose(copy, mine)} phase={showPhase(copy.show)} closes={null} not={mine?.behind ?? NOBODY} left={wantsOf(mine)} heard={null} />
+      <Notebook {...whose(copy, mine)} phase={showPhase(copy.show)} closes={null} not={mine?.behind ?? NOBODY} left={aheadOf(mine)} heard={null} />
     </div>
   );
 }

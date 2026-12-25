@@ -36,7 +36,7 @@ import { Button, EmptyState, Notice, Panel, SubmitButton } from "@/components/ui
 import { andList, forFriendsLine, saidOf } from "@/lib/along/words";
 import { getCurrentUser } from "@/lib/auth";
 import { NOT_KNOWN, askFor, digWords, missWords } from "@/lib/dig/boxes";
-import { alongNews, boughtAt, canWarmUp, copyCount, crowdOn, forThem, eyesForWalk, getCaseEntry, getShow, getShowBySlug, getWalk, helpsAt, huntOnWalk, inCasePhoto, lineAtStop, lotTag, openHoldsOn, turnAhead, walkCopy, wantsLeft, type HuntOnWalk, type Walk, type WalkEyes, type WalkItem, type WalkStop } from "@/lib/data";
+import { alongNews, boughtAt, boughtCards, tickedBy, canWarmUp, copyCount, crowdOn, forThem, eyesForWalk, getCaseEntry, getShow, getShowBySlug, getWalk, helpsAt, huntOnWalk, inCasePhoto, lineAtStop, lotTag, openHoldsOn, turnAhead, walkCopy, wantsLeft, type HuntOnWalk, type Walk, type WalkEyes, type WalkItem, type WalkStop } from "@/lib/data";
 import { cardTitle, showPhase, showToday } from "@/lib/format";
 import { newSince, whyBack } from "@/lib/fresh/words";
 import { turnSays } from "@/lib/line/words";
@@ -291,7 +291,7 @@ function StillHeld({ at, holds }: { at: Walk["done"][number]; holds: ReturnType<
 }
 
 /** Whose notebook a number goes in. */
-const toldOf = (who: number, show: Show) => ({ who, slug: show.slug, show: { name: show.name, timezone: show.timezone, ends_on: show.ends_on } });
+const toldOf = (who: number, show: Show) => ({ who, slug: show.slug, show: { name: show.name, timezone: show.timezone, ends_on: show.ends_on }, had: boughtCards(who, show.id), ticked: tickedBy(who, show.id) });
 const askable = (c: { intent: string }) => c.intent !== "pc";
 
 /** A table where they are next or called, before the stop they were on their way to. */
