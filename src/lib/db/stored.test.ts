@@ -52,6 +52,13 @@ beforeEach(() => {
 afterEach(() => { raw.close(); vi.useRealTimers(); vi.restoreAllMocks(); });
 const later = (minutes = 6) => vi.setSystemTime(Date.now() + minutes * 60_000);
 
+it("an answer for one open page is only in memory, and is read again once its table was written", () => {
+  const here = () => keptValue(db, "mine", ["cards"], () => { worked++; for (let i = 0; i < 400; i++) db.prepare("SELECT id FROM cards").all(); return (db.prepare("SELECT COUNT(*) AS n FROM cards").get() as { n: number }).n; }, { here: true });
+  expect([here(), here(), worked]).toEqual([2, 2, 1]);
+  run("INSERT INTO cards (id, owner_id, name) VALUES (3, 1, 'Zubat')");
+  expect([here(), here(), worked]).toEqual([3, 3, 2]);
+  expect(stored()).toBe(0);
+});
 describe("an answer that grows", () => {
   const list = () => keptValue(db, "seen 1", ["case 1", "print 1", "users~"], () => { worked++; return new Map<number, string>(); }, { grows: true });
   it("holds until its case is written, not another table or case, and is never stored", () => {

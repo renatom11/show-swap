@@ -23,11 +23,22 @@ export const HOLD_VIEW = `
   JOIN users q ON q.id = r.requester_id`;
 
 const WORTH = { worth: 100 };
+/** For what says nothing about a card but which one: a sale, a new card or a name written anew changes nothing in it. A card that left the case is no such change. */
+const same = <T,>() => ({ ...WORTH, patch: (had: T): T => had });
 const asksScopes = (id: number) => [`asks ${id}`, `case ${id}`, `print ${id}`, "show_vendors", "shows", "users~"];
 
 /** Every hold ever asked for in this case, oldest first. */
 export function holdsIn(showVendorId: number): readonly ReservationView[] {
-  return keptWork(`holds ${showVendorId}`, asksScopes(showVendorId), () => getDb().prepare(`${HOLD_VIEW} WHERE sc.show_vendor_id = ? ORDER BY r.id`).all(showVendorId) as ReservationView[], WORTH);
+  return keptWork(`holds ${showVendorId}`, asksScopes(showVendorId), () => getDb().prepare(`${HOLD_VIEW} WHERE sc.show_vendor_id = ? ORDER BY r.id`).all(showVendorId) as ReservationView[], {
+    ...WORTH,
+    // Cards were put in, sold, moved or written on, and no hold was touched: a new card has none yet.
+    patch: (had, { cards, entries }) => {
+      const [c, e] = [new Set(cards), new Set(entries)], ids = had.filter((r) => c.has(r.card_id) || e.has(r.show_card_id)).map((r) => r.id);
+      if (!ids.length) return had;
+      const now = new Map((getDb().prepare(`${HOLD_VIEW} WHERE r.id IN (SELECT value FROM json_each(?))`).all(JSON.stringify(ids)) as ReservationView[]).map((r) => [r.id, r]));
+      return had.map((r) => now.get(r.id) ?? r);
+    },
+  });
 }
 /** People who want to see a card of this case, those still waiting for it: by when they come. */
 export function visitsIn(showVendorId: number): readonly (BringRequest & { name: string })[] {
@@ -35,7 +46,7 @@ export function visitsIn(showVendorId: number): readonly (BringRequest & { name:
     `SELECT b.*, u.name AS name FROM bring_requests b JOIN show_cards sc ON sc.id = b.show_card_id JOIN users u ON u.id = b.user_id
      WHERE sc.show_vendor_id = ? AND b.status IN ('waiting','coming','staying')
      ORDER BY CASE b.visit_day WHEN '' THEN '9' ELSE b.visit_day END, CASE b.visit_time WHEN '' THEN '9' ELSE b.visit_time END, b.id`,
-  ).all(showVendorId) as (BringRequest & { name: string })[], WORTH);
+  ).all(showVendorId) as (BringRequest & { name: string })[], same());
 }
 
 export interface PackMark { show_card_id: number; decision: "" | "packed" | "home"; back_day: string; prev_location: "" | CardLocation; marked_at: string; device: string; device_clock: number }
@@ -45,7 +56,7 @@ export function ticksIn(showVendorId: number): Readonly<Ticks> {
   return keptWork(`ticks ${showVendorId}`, [`ticks ${showVendorId}`, `print ${showVendorId}`], () => ({
     packed: getDb().prepare("SELECT m.* FROM pack_marks m JOIN show_cards sc ON sc.id = m.show_card_id WHERE sc.show_vendor_id = ?").all(showVendorId) as PackMark[],
     called: getDb().prepare("SELECT l.show_card_id AS id, l.day AS day FROM last_calls l JOIN show_cards sc ON sc.id = l.show_card_id WHERE sc.show_vendor_id = ?").all(showVendorId) as Ticks["called"],
-  }), WORTH);
+  }), same());
 }
 
 /** A card somebody owns, with what a search needs to know. */

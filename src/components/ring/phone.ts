@@ -3,10 +3,10 @@
 // asks for permission from inside a tap on the button (./Ring.tsx, ./RingSwitch.tsx); nothing here runs by itself except letting go.
 import { useSyncExternalStore } from "react";
 import { mustShow } from "@/lib/ring/push";
-import { RING_CACHE, RING_HELLO, RING_MARK } from "@/lib/pocket/names";
+import { RING_CACHE, RING_HELLO, RING_LIVE as LIVE, RING_MARK } from "@/lib/pocket/names";
 import { ourAnswer } from "../answer";
 
-const ON = "showswap:ring", NO = "showswap:ring-no", LIVE = "/shows/-/live";
+const ON = "showswap:ring", NO = "showswap:ring-no";
 /** What this browser remembers. Not a secret: the address is only compared, and the server believes none of it. */
 interface Note { who: number; endpoint: string; /** The demo's accounts: over at this time. 0: never. */ until: number }
 export type Way =
@@ -66,13 +66,13 @@ async function worker(): Promise<ServiceWorkerRegistration | null> {
   }
   return null;
 }
-async function keepMark(mark: string, endpoint: string): Promise<void> {
-  await (await caches.open(RING_CACHE)).put(RING_MARK, new Response(JSON.stringify({ m: mark, must: mustShow(endpoint) })));
+async function keepMark(who: number, mark: string, endpoint: string): Promise<void> {
+  await (await caches.open(RING_CACHE)).put(RING_MARK, new Response(JSON.stringify({ w: who, m: mark, must: mustShow(endpoint) })));
 }
 async function give(who: number, sub: PushSubscription): Promise<string> {
   const { endpoint, keys } = sub.toJSON(), got = await post(who, { endpoint, p256dh: keys?.p256dh, auth: keys?.auth });
   if (!got?.mark) return got?.error ? `${got.error}.` : LOST;
-  await keepMark(got.mark, endpoint!);
+  await keepMark(who, got.mark, endpoint!);
   write(ON, { who, endpoint: endpoint!, until: got.until ?? 0 } satisfies Note);
   return "";
 }

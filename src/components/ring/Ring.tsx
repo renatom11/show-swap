@@ -8,9 +8,9 @@ import { cx } from "../cx";
 import { sayNo, turnOn, useSaidNo, useWay } from "./phone";
 
 const SAYS = {
-  line: { ask: "Phone in your pocket? It can ring when it is your turn.", on: "Your phone rings when it is your turn, also when it is locked." },
+  line: { ask: "Phone in your pocket? It rings only if you say so.", on: "Your phone rings when it is your turn, also when it is locked." },
   hold: { ask: "Phone in your pocket? It can ring when they answer.", on: "Your phone rings when they answer, also when it is locked." },
-  table: { ask: "Your phone can ring when somebody asks for a hold, writes to you or takes a number.", on: "" },
+  table: { ask: "Your phone can ring for holds, messages and numbers.", on: "" },
   inbox: { ask: "At a show, your phone can ring when somebody writes to you.", on: "" },
 } as const;
 const LOOK = "so look now and then.";
@@ -39,7 +39,7 @@ export function Ring({ who, why, className }: { who: number; why: keyof typeof S
   const on = async () => { setBusy(true); setAsked(true); setWrong(await turnOn(who)); setBusy(false); };
   return (
     <div className={cx("leading-snug", className)} data-ring="ask">
-      <p>{SAYS[why].ask}{why === "line" && " Without that, look now and then."}</p>
+      <p>{SAYS[why].ask}</p>
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <Button size="sm" variant="secondary" className="min-h-11!" disabled={busy} onClick={on}>{busy ? "One moment…" : "Ring my phone"}</Button>
         {!busy && never}

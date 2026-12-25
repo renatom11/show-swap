@@ -12,6 +12,8 @@ export const SHELL_CACHE = `${CACHE_PREFIX}shell-`;
 export const RING_CACHE = `${CACHE_PREFIX}ring-v1`, RING_MARK = "/ring-mark";
 /** Said to a service worker, which answers on the port it comes with if it knows how to ring. One from before says nothing. */
 export const RING_HELLO = "ring?";
+/** Where a phone says that it wants to ring. No show has this name. */
+export const RING_LIVE = "/shows/-/live";
 export const SHELL_PATH = "/pocket";
 /** Sent by the service worker when it fetches that page: leave out the header, the footer and anybody's name. */
 export const SHELL_HEADER = "x-pocket-shell";

@@ -421,11 +421,13 @@ export function sweepLastCall(showId: number, at: Clock = new Date()): number {
   db.prepare("INSERT INTO last_call_sweeps (show_id, day, swept_at) VALUES (?, ?, ?) ON CONFLICT (show_id) DO UPDATE SET day = excluded.day, swept_at = excluded.swept_at").run(showId, doors.day, now);
 
   const key = `last-call:${rowKey(show)}:${doors.day}`;
-  const told = new Set((db.prepare("SELECT user_id FROM notifications WHERE dedupe_key = ?").all(key) as { user_id: number }[]).map((r) => r.user_id));
   const looked = db
     .prepare(`SELECT DISTINCT x.user_id AS id FROM ${atShow("card_looks")} WHERE sv.show_id = ?`)
     .all(showId) as { id: number }[];
-  const people = [...new Set([...comingTo(showId), ...looked.map((r) => r.id)])].filter((id) => !told.has(id));
+  const maybe = [...new Set([...comingTo(showId), ...looked.map((r) => r.id)])];
+  // By person, for which there is an index. Asked by the key alone it goes through every alert of the site.
+  const told = new Set((db.prepare("SELECT user_id FROM notifications WHERE user_id IN (SELECT value FROM json_each(?)) AND dedupe_key = ?").all(JSON.stringify(maybe), key) as { user_id: number }[]).map((r) => r.user_id));
+  const people = maybe.filter((id) => !told.has(id));
   const best = [...matchCalled(show, calledCards(show, at), people)].flatMap(([user, found]) => (found[0].kind === "looked" ? [] : [[user, found[0]] as const]));
   const entries = new Map(getCaseEntries([...new Set(best.map(([, m]) => m.show_card_id))]).map((e) => [e.show_card_id, e]));
   // The demo's doors never close, so its alert does not name a time that will be wrong by the time it is read.

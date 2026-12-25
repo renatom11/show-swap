@@ -84,7 +84,7 @@ export function TableLine({ who, base, help, first, only }: TableLineProps) {
       )}
       {line.waiting > 0 && !calling && (
         <>
-          <p role="status" className={now ? "mt-3 border-t border-line pt-3 leading-snug" : "type-title text-xl"}>{peopleWait(line.waiting)}. Next: number {line.next}</p>
+          <p role="status" className={now ? "mt-3 border-t border-line pt-3 leading-snug" : "type-title text-xl"}>{peopleWait(line.waiting, line.next)}</p>
           {line.card && <p className="leading-snug wrap-anywhere">Number {line.next} comes for {line.card}.</p>}
           {line.quiet > 0 && <p className="mt-1 leading-snug font-bold">Nobody was called for {line.quiet} minutes, and they know. If this goes on, their numbers end.</p>}
           {justNow

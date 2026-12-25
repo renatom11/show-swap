@@ -84,6 +84,43 @@ it("says that it knows how to ring, which one from before does not", () => {
   start().say(RING_HELLO, [port]); start().say("something", [port]); start().say(RING_HELLO, []);
   expect(port.postMessage).toHaveBeenCalledTimes(1);
 });
+describe("a new address, which the browser gives by itself", () => {
+  type Asked = { path: string; body?: unknown };
+  function phone({ next, answers }: { next?: boolean; answers: unknown[] }) {
+    const on: Record<string, (e: unknown) => void> = {}, asked: Asked[] = [], subscribe = vi.fn(async () => sub("made"));
+    const sub = (id: string) => ({ toJSON: () => ({ endpoint: `https://fcm.googleapis.com/${id}`, keys: { p256dh: "P", auth: "A" } }) });
+    const self = { addEventListener: (n: string, f: (e: unknown) => void) => { on[n] = f; }, clients: {}, registration: { pushManager: { getSubscription: async () => null, subscribe } } };
+    const fetch = async (path: string, init: { body?: string }) => { asked.push({ path, body: init.body && JSON.parse(init.body) }); const a = answers.shift(); if (!a) throw new TypeError("no signal"); return { json: async () => a }; };
+    vm.runInNewContext(workerScript("one"), { self, caches, fetch, location: { origin: HOST }, URL, Response, Date, Promise, Set });
+    const change = async () => { let done: Promise<unknown> = Promise.resolve(); on.pushsubscriptionchange({ newSubscription: next ? sub("given") : null, waitUntil: (p: Promise<unknown>) => { done = p; } }); await done; };
+    return { change, asked, subscribe };
+  }
+  const own = async (o: object) => (await caches.open(RING_CACHE)).put(RING_MARK, new Response(JSON.stringify(o)));
+  const kept = async () => (await (await caches.open(RING_CACHE)).match(RING_MARK))!.json();
+
+  it("is told to the server without anybody opening a page, and what comes there is shown", async () => {
+    await own({ w: 7, m: "old", must: true });
+    const p = phone({ next: true, answers: [{ ok: true, mark: "new", until: 0 }] });
+    await p.change();
+    expect(p.asked).toEqual([{ path: "/shows/-/live", body: { who: 7, ring: { endpoint: "https://fcm.googleapis.com/given", p256dh: "P", auth: "A" } } }]);
+    expect(await kept()).toEqual({ w: 7, m: "new", must: true });
+  });
+  it("is asked for when the browser only took the old one away", async () => {
+    await own({ w: 7, m: "old" });
+    const p = phone({ answers: [{ key: "K", on: true }, { ok: true, mark: "new" }] });
+    await p.change();
+    expect(p.subscribe).toHaveBeenCalledWith({ userVisibleOnly: true, applicationServerKey: "K" });
+    expect(await kept()).toEqual({ w: 7, m: "new" });
+  });
+  it("changes nothing for somebody who signed out, or without a signal", async () => {
+    await own({ w: 7, m: "old" });
+    for (const answers of [[{ error: "Sign in" }], [], [{ v: "" }]]) await phone({ next: true, answers }).change();
+    expect(await kept()).toEqual({ w: 7, m: "old" });
+    await caches.delete(RING_CACHE);
+    const p = phone({ next: true, answers: [{ mark: "x" }] }); await p.change();
+    expect(p.asked).toEqual([]);
+  });
+});
 it("is taken off with everything else by the kill switch", () => {
   expect(RING_CACHE.startsWith("showswap-")).toBe(true);
   expect(removalScript()).not.toContain('"push"');

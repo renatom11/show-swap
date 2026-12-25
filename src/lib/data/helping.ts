@@ -121,7 +121,7 @@ export function helpAct(helperId: number, tap: HelpTap & { /** How long ago it w
       case "floor": case "behind": return move(t, tap.act, tap.ref, tapped);
       case "away": case "here": return table(t, tap, age, tapped, at);
       case "ask": return ask(t, tap, age, tapped, at);
-      case "line": return tap.say === "came" ? numberCame(t.owner, t.show.id, tap.ref, at) : callNumber(t.owner, t.show.id, { n: tap.ref, tap: `h:${tap.tap.slice(0, 40)}`, ageMs: age }, at, true);
+      case "line": return tap.say === "came" ? numberCame(t.owner, t.show.id, tap.ref, at, age) : callNumber(t.owner, t.show.id, { n: tap.ref, tap: `h:${tap.tap.slice(0, 40)}`, ageMs: age }, at, true);
       // Pages, not taps.
       case "look": case "offer": case "give": throw new ValidationError("Choose what happened");
       default: { const never: never = tap.act; throw new NotAllowedError(`Only the vendor can do that ${never}`); }

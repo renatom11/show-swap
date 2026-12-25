@@ -56,6 +56,10 @@ export function kept<T>(sql: string, ...params: (string | number | null)[]): T[]
 export function keptFor<T>(scopes: readonly Scope[], sql: string, ...params: (string | number | null)[]): T[] {
   return keptRows(getDb() as unknown as Db, sql, params, scopes) as T[];
 }
+/** What one person's open page asks again and again, about themselves: kept in memory only, until one of its tables is written. */
+export function keptHere<T>(sql: string, ...params: (string | number | null)[]): T[] {
+  return keptRows(getDb() as unknown as Db, sql, params, undefined, { here: true }) as T[];
+}
 /** For what is worked out from many rows by more than a query. */
 export function keptWork<T>(name: string, scopes: readonly Scope[], work: () => T, options?: KeptOptions<T>): T {
   return keptValue(getDb() as unknown as Db, name, scopes, work, options);

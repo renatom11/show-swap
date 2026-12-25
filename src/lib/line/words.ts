@@ -96,7 +96,7 @@ export const waitWords = (n: MyNumber) => (n.about ? `About ${n.about} minutes a
 const SAID = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
 /** To say out loud. */
 export const outLoud = (n: number) => `“Number ${SAID[n] ?? n}?”`;
-export const peopleWait = (n: number) => (n === 1 ? "1 person is waiting" : `${n} people are waiting`);
+export const peopleWait = (n: number, next: number) => (n === 1 ? `Number ${next} is waiting` : `${n} people are waiting. Next: number ${next}`);
 export const atBooth = (n: Pick<MyNumber, "booth" | "vendor">) => (n.booth ? `booth ${n.booth}` : `${n.vendor}’s table`);
 /** Rounded up to five, for a wait. */
 export const aboutWait = (seconds: number) => Math.ceil(seconds / 300) * 5;

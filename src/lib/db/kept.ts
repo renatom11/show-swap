@@ -188,6 +188,8 @@ function pruneStored(w: Watch, build: string): void {
 export interface KeptOptions<T> {
   /** false: the caller keeps the answer in memory itself. */
   memory?: boolean;
+  /** true: only in memory. For what somebody's own page asks every few seconds: a row or two for each of their cards, which is not worth storing. */
+  here?: boolean;
   /** For an answer that also ends by itself, at a time that is part of it. */
   still?: (value: T) => boolean;
   /** From this many rows read on it is stored. */
@@ -224,7 +226,7 @@ function changedSince(w: Watch, had: Answer, tables: readonly string[]): Changed
  * in the database, next to where the marks of its scopes stood. Whoever writes to a table moves its mark, with triggers: so also when a
  * transaction is taken back, rows go with the one they belong to, or an older version of this code is put back for a while.
  */
-export function keptValue<T>(db: Db, name: string, scopes: readonly Scope[], work: () => T, { memory = true, still = () => true, worth = WORTH_STORING, grows = false, patch }: KeptOptions<T> = {}): T {
+export function keptValue<T>(db: Db, name: string, scopes: readonly Scope[], work: () => T, { memory = true, still = () => true, worth = WORTH_STORING, grows = false, here = false, patch }: KeptOptions<T> = {}): T {
   const w = watches.get(db);
   if (!w) return work();
   const now = () => `${w.any}|${scopes.map((s) => Math.max(...tablesIn(s).map((t) => w.written.get(t) ?? 0))).join()}|${w.outside()}`;
@@ -253,7 +255,7 @@ export function keptValue<T>(db: Db, name: string, scopes: readonly Scope[], wor
     return had.value as T;
   }
   const size = (v: T) => grows ? GROWN : (typeof v === "string" ? v.length : 20 * valuesIn(v));
-  if (!w.keep || !scopes.every(isMarked)) {
+  if (!w.keep || here || !scopes.every(isMarked)) {
     const { value } = patched() ?? { value: work() };
     return hold(value, "", size(value));
   }
@@ -300,6 +302,6 @@ function valuesIn(v: unknown): number {
  * Like db.prepare(sql).all(...params), for a query that reads much and answers little. It must depend on nothing but its tables and its
  * values: no date('now'), no random(). The rows are the caller's own to change. `scopes`: when less than its tables is enough.
  */
-export function keptRows(db: Db, sql: string, params: readonly (string | number | null)[], scopes: readonly Scope[] = tablesOf(sql)): Record<string, unknown>[] {
-  return keptValue(db, `${sql}\n${JSON.stringify(params)}`, scopes, () => db.prepare(sql).all(...params) as Record<string, unknown>[]).map((r) => ({ ...r }));
+export function keptRows(db: Db, sql: string, params: readonly (string | number | null)[], scopes: readonly Scope[] = tablesOf(sql), options?: { here?: boolean }): Record<string, unknown>[] {
+  return keptValue(db, `${sql}\n${JSON.stringify(params)}`, scopes, () => db.prepare(sql).all(...params) as Record<string, unknown>[], options).map((r) => ({ ...r }));
 }

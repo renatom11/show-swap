@@ -22,7 +22,7 @@ export function LineBar({ kept, lost, shown }: { kept: Kept; lost: boolean; show
   useEffect(() => poll(() => ask(who, slug), close ? SOON_MS : LATER_MS, { display: true, fresh: 5000 }), [who, slug, close]);
   useEffect(() => {
     if (!key) return;
-    navigator.vibrate?.([300, 150, 300, 150, 300]);
+    if (navigator.userActivation?.hasBeenActive ?? true) navigator.vibrate?.([300, 150, 300, 150, 300]);
     const title = document.title, words = `Your turn: number ${called!.number}`;
     const say = () => { if (document.title !== words) document.title = words; };
     say();

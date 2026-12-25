@@ -57,14 +57,14 @@ function Waiting({ who, n, walk, cards, busy, send, trouble }: { who: number | n
     : n.before === 0 ? "Stay close to the table." : waitWords(n) || (n.untried ? "They have not called anybody yet. We tell you if nobody does." : "");
   return (
     <section id="number" aria-label="Your number" className={walk ? "mt-4 border-t border-line pt-4" : "mb-6 max-w-3xl rounded-xl border-2 border-line-strong bg-surface px-4 py-3"} data-line-mine>
-      <div className="flex items-center gap-4">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <p className="felt min-w-20 shrink-0 rounded-lg px-3 py-2 text-center"><span className="block text-sm leading-none font-bold">Number</span><span className="type-number mt-1 block text-5xl leading-none">{n.number}</span></p>
-        <div className="min-w-0" role="status">
+        <div className="min-w-0 flex-1 basis-40" role="status">
           <p className="type-title text-xl">{beforeWords(n.before)}</p>
           {how && <p className="leading-snug">{how}</p>}
         </div>
       </div>
-      <p className="mt-3 leading-snug">{n.before > 0 && (walk ? "Go on to the next stop meanwhile. " : "Go on looking around. ")}Your turn shows on every page here. {NO_HOLD}{!chosen && cards.length > 0 && " For that, ask them to hold it."}</p>
+      <p className="mt-3 leading-snug">{n.before > 0 && (walk ? "Go on to the next stop meanwhile. " : "Go on looking around. ")}Your turn shows on every page here. {NO_HOLD}</p>
       {who !== null && <Ring who={who} why="line" className="mt-3" />}
       {cards.length > 0 && (chosen
         ? <p className="mt-2 leading-snug wrap-anywhere">They see that number {n.number} comes for <b>{chosen.title}</b>. <button type="button" disabled={busy} className={PLAIN} onClick={() => send(n.id, "card", 0)}>Don’t say</button></p>

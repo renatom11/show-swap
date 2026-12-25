@@ -2,7 +2,7 @@
 // only when something happened there that needs a person standing in front of it, and a card only when a deal says that it changed
 // hands. And it may only be about them: whoever else was in it (who sold it without a table, who the third person in a trade was, who
 // asked for a second look) is left out here already, not later.
-import { getDb } from "@/lib/db";
+import { getDb, keptHere } from "@/lib/db";
 import { formatDateRange } from "@/components/format";
 import { boothIndex, matchBooths, type FloorMap } from "@/lib/floormap";
 import { showPhase, showToday, type Clock } from "@/lib/format";
@@ -123,8 +123,8 @@ function visits(userId: number, show: Show, cards: readonly Taken[]): Visit[] {
   const all = <T>(sql: string) => db.prepare(sql).all(userId, show.id) as T[];
   return [
     ...all<Visit>("SELECT seen_at AS at, vendor_id AS host, 1 AS sure FROM stamps WHERE user_id = ? AND show_id = ? AND vendor_id IS NOT NULL"),
-    ...all<Visit>(`SELECT w.done_at AS at, sv.user_id AS host, 1 AS sure FROM walk_cards w JOIN show_cards sc ON sc.id = w.show_card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id
-                   WHERE w.user_id = ? AND sv.show_id = ? AND w.done_at IS NOT NULL GROUP BY sv.user_id, w.done_at`),
+    ...keptHere<Visit>(`SELECT w.done_at AS at, sv.user_id AS host, 1 AS sure FROM walk_cards w JOIN show_cards sc ON sc.id = w.show_card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id
+                   WHERE w.user_id = ? AND sv.show_id = ? AND w.done_at IS NOT NULL GROUP BY sv.user_id, w.done_at`, userId, show.id),
     ...all<Visit>("SELECT a.created_at AS at, q.vendor_id AS host, 1 AS sure FROM eyes_answers a JOIN eyes_requests q ON q.id = a.request_id WHERE a.by_id = ? AND a.role = 'looker' AND q.show_id = ?"),
     ...all<Visit>(`SELECT p.came_at AS at, sv.user_id AS host, 1 AS sure FROM booth_break_people p JOIN booth_breaks b ON b.id = p.break_id JOIN show_vendors sv ON sv.id = b.show_vendor_id
                    WHERE p.user_id = ? AND sv.show_id = ? AND p.came_at IS NOT NULL`),

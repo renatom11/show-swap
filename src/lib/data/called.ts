@@ -1,6 +1,6 @@
 // Which cards are on last call right now, and for whom each one is a real match. Everything else about the last call is in
 // ./last-call. This part stands on its own so the walk and the packing list can ask without going through each other.
-import { getDb, kept } from "@/lib/db";
+import { kept, keptHere } from "@/lib/db";
 import { showPhase, showToday, type Clock } from "@/lib/format";
 import { slotLabel } from "@/lib/sets/checklist";
 import { fitsPrinting } from "@/lib/sets/identify";
@@ -68,7 +68,6 @@ export interface CalledMatch { show_card_id: number; kind: MatchKind; /** To the
 export function matchCalled(show: Show, called: readonly CalledCard[], people: readonly number[]): Map<number, CalledMatch[]> {
   const out = new Map<number, CalledMatch[]>();
   if (!called.length || !people.length) return out;
-  const db = getDb();
   const who = JSON.stringify(people);
   const ids = JSON.stringify(called.map((c) => c.show_card_id));
   const byId = new Map(called.map((c) => [c.show_card_id, c]));
@@ -83,16 +82,12 @@ export function matchCalled(show: Show, called: readonly CalledCard[], people: r
 
   const find = wantMatcher(called);
   // +show_id: by the index on the person. The one on the show would go through everybody's wants.
-  const wants = db
-    .prepare("SELECT * FROM wants WHERE paused = 0 AND (show_id IS NULL OR +show_id = ?) AND user_id IN (SELECT value FROM json_each(?)) ORDER BY id DESC")
-    .all(show.id, who) as Want[];
+  const wants = keptHere<Want>("SELECT * FROM wants WHERE paused = 0 AND (show_id IS NULL OR +show_id = ?) AND user_id IN (SELECT value FROM json_each(?)) ORDER BY id DESC", show.id, who);
   for (const w of wants) for (const c of find(w)) add(w.user_id, c, "want", `You want “${w.query}”.`);
 
   const keys = [...new Set(called.map((c) => c.set_key).filter(Boolean))];
   const chases = keys.length
-    ? (db
-        .prepare("SELECT * FROM set_chases WHERE status = 'on' AND set_key IN (SELECT value FROM json_each(?)) AND user_id IN (SELECT value FROM json_each(?)) ORDER BY id")
-        .all(JSON.stringify(keys), who) as SetChase[])
+    ? keptHere<SetChase>("SELECT * FROM set_chases WHERE status = 'on' AND set_key IN (SELECT value FROM json_each(?)) AND user_id IN (SELECT value FROM json_each(?)) ORDER BY id", JSON.stringify(keys), who)
     : [];
   for (const set of builtSetsOf(chases)) {
     const missing = new Set(set.missing);
@@ -104,13 +99,11 @@ export function matchCalled(show: Show, called: readonly CalledCard[], people: r
     }
   }
 
-  const marks = db
-    .prepare("SELECT user_id, show_card_id, saved_at, done_at FROM walk_cards WHERE user_id IN (SELECT value FROM json_each(?)) AND show_card_id IN (SELECT value FROM json_each(?))")
-    .all(who, ids) as { user_id: number; show_card_id: number; saved_at: string | null; done_at: string | null }[];
+  const marks = keptHere<{ user_id: number; show_card_id: number; saved_at: string | null; done_at: string | null }>(
+    "SELECT user_id, show_card_id, saved_at, done_at FROM walk_cards WHERE user_id IN (SELECT value FROM json_each(?)) AND show_card_id IN (SELECT value FROM json_each(?))", who, ids);
   for (const m of marks) if (m.saved_at) add(m.user_id, byId.get(m.show_card_id)!, "saved", "You saved it for your walk.");
-  const looks = db
-    .prepare("SELECT user_id, show_card_id FROM card_looks WHERE user_id IN (SELECT value FROM json_each(?)) AND show_card_id IN (SELECT value FROM json_each(?))")
-    .all(who, ids) as { user_id: number; show_card_id: number }[];
+  const looks = keptHere<{ user_id: number; show_card_id: number }>(
+    "SELECT user_id, show_card_id FROM card_looks WHERE user_id IN (SELECT value FROM json_each(?)) AND show_card_id IN (SELECT value FROM json_each(?))", who, ids);
   for (const l of looks) add(l.user_id, byId.get(l.show_card_id)!, "looked", "You had a look at it here.");
 
   for (const m of marks) if (m.done_at && m.done_at >= byId.get(m.show_card_id)!.called_at) found.get(m.user_id)?.delete(m.show_card_id);

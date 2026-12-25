@@ -1,4 +1,4 @@
-import { getDb } from "@/lib/db";
+import { getDb, keptHere } from "@/lib/db";
 import type { Notification } from "@/lib/types";
 import { chunks, clampLimit, cleanIds, nowIso, placeholders } from "./util";
 
@@ -85,7 +85,7 @@ export function listNotifications(userId: number, opts: { limit?: number; before
 
 /** For the count on the bell. */
 export function unreadNotificationCount(userId: number): number {
-  return (getDb().prepare("SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND read_at IS NULL").get(userId) as { n: number }).n;
+  return keptHere<{ n: number }>("SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND read_at IS NULL", userId)[0].n;
 }
 
 /** Mark these alerts read, or all of them when no ids are given. Other people's ids are ignored. Returns how many changed. */

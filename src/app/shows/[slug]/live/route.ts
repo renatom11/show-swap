@@ -79,10 +79,10 @@ export async function POST(request: Request): Promise<Response> {
     }
     // The vendor's side of it. A helper's comes in as `help`, below.
     else if (b.free) {
-      const show = showOf(request);
-      if (show && b.say === "came") numberCame(user.id, show.id, count(b.free));
-      else if (show && (b.say === "on" || b.say === "off")) setNumbers(user.id, show.id, b.say === "on");
-      else if (show) callNumber(user.id, show.id, { n: count(b.free), tap: word(b.tap) ?? "", ageMs: Number(b.ageMs) || 0 });
+      const show = showOf(request), ageMs = Number(b.ageMs) || 0;
+      if (show && b.say === "came") numberCame(user.id, show.id, count(b.free), new Date(), ageMs);
+      else if (show && (b.say === "on" || b.say === "off")) setNumbers(user.id, show.id, b.say === "on", new Date(), ageMs);
+      else if (show) callNumber(user.id, show.id, { n: count(b.free), tap: word(b.tap) ?? "", ageMs });
     }
     // This browser and nothing else: which one it is comes from its own session, never from what it says.
     else if (b.ring === "off") dropDevice(await sessionToken());

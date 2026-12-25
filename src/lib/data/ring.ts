@@ -13,7 +13,10 @@ interface State {
   db: unknown;
   /** Everybody with a phone that rings. Read once. */
   people: Set<number>;
-  busy: boolean;
+  /** What each person was told last about a hold, and when: five that end together are one ring. */
+  told: Map<number, { what: string; at: number }>;
+  /** How often in a row nothing could be looked up or written down. */
+  failed: number;
   send?: () => Promise<void>;
 }
 /** On globalThis, like the database: pages and routes have copies of this file. */
@@ -22,14 +25,14 @@ export function ringState(): State {
   const db = getDb();
   if (g.__showswapRing?.db !== db) {
     const people = new Set((db.prepare("SELECT DISTINCT user_id AS id FROM push_devices").all() as { id: number }[]).map((r) => r.id));
-    g.__showswapRing = { db, people, busy: false, send: g.__showswapRing?.send };
+    g.__showswapRing = { db, people, told: new Map(), failed: 0, send: g.__showswapRing?.send };
     // The server has just started: what was to go in the seconds before it stopped.
     if (people.size) sendAt(Date.now());
   }
   return g.__showswapRing!;
 }
 /** ./ring-send says so when it is loaded: it needs what calls this file. */
-export const sendWith = (send: () => Promise<void>) => { g.__showswapRing = { ...(g.__showswapRing ?? { db: null, people: new Set(), busy: false }), send }; };
+export const sendWith = (send: () => Promise<void>) => { g.__showswapRing = { ...(g.__showswapRing ?? { db: null, people: new Set(), told: new Map(), failed: 0 }), send }; };
 const go = () => void g.__showswapRing?.send?.();
 let timer: ReturnType<typeof setTimeout> | undefined;
 /** A server of one's own. */

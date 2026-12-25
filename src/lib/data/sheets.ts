@@ -61,6 +61,19 @@ export function rowsOfCase<T>(name: string, showVendorId: number, sql: string, c
   });
 }
 
+/** Cards by the sets they are from, first made first: `sql` joins card_slots (k) and cards (c) and ends in its WHERE. One card more or less and only that one is read again. */
+export function slotRows<T extends { id: number }>(name: string, sql: string, ...params: string[]): readonly T[] {
+  return keptWork(`${name} ${params.join(" ")}`, ["cards", "card_slots", "show_cards"], () => getDb().prepare(`${sql} ORDER BY c.id`).all(...params) as T[], {
+    patch: (had, changed) => {
+      const ids = new Set(cardsOf(changed));
+      if (!ids.size) return had;
+      // +: by the card, not by the set.
+      const now = getDb().prepare(`${sql.replace(/\bk\.set_key (?==|IN)|\bc\.owner_id (?==|IN)/g, "+$&")} AND c.id IN (SELECT value FROM json_each(?))`).all(...params, JSON.stringify([...ids])) as T[];
+      return now.length || had.some((c) => ids.has(c.id)) ? [...had.filter((c) => !ids.has(c.id)), ...now].sort((a, b) => a.id - b.id) : had;
+    },
+  });
+}
+
 /** Everything written on the cards of a case, by card id. A hold, a move or a sale does not change it, and a day has hundreds of those. */
 export const cardsIn = (showVendorId: number): ReadonlyMap<number, Card> => {
   const rows = rowsOfCase<Card>("cards", showVendorId, "SELECT c.* FROM show_cards sc JOIN cards c ON c.id = sc.card_id WHERE sc.show_vendor_id = ?", (c) => c.id);

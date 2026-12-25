@@ -11,7 +11,7 @@
 // with SHOWSWAP_OFFLINE=off the same address serves it, and a browser that checks for updates takes the worker and its data off.
 import { SCAN_CACHE, SCAN_DIR } from "@/lib/scan/files";
 import type { Ring } from "@/lib/ring/words";
-import { CACHE_PREFIX, POCKET_PATH, RING_CACHE, RING_HELLO, RING_MARK, SHELL_CACHE, SHELL_HEADER, SHELL_PATH, SHOWS_CACHE, showUrl } from "./names";
+import { CACHE_PREFIX, POCKET_PATH, RING_CACHE, RING_HELLO, RING_LIVE, RING_MARK, SHELL_CACHE, SHELL_HEADER, SHELL_PATH, SHOWS_CACHE, showUrl } from "./names";
 
 /** With a copy on the phone, a page that has not begun to answer after this long is not waited for. */
 export const SLOW_MS = 6000;
@@ -123,6 +123,24 @@ async function ring(data) {
   });
 }
 self.addEventListener("push", (event) => { if (event.data) event.waitUntil(ring(event.data)); });
+// The browser gave this phone a new address by itself. Nobody may open a page before the next turn, so it is told from here.
+async function renew(event) {
+  const cache = await caches.open(${JSON.stringify(RING_CACHE)}), kept = await cache.match(${JSON.stringify(RING_MARK)}), own = kept && await kept.json();
+  if (!own || !own.w) return;
+  let sub = event.newSubscription || await self.registration.pushManager.getSubscription();
+  if (!sub) {
+    const { key } = await (await fetch(${JSON.stringify(RING_LIVE)} + "?of=ring", { cache: "no-store" })).json();
+    // Signed out since.
+    if (!key) return;
+    sub = await self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+  }
+  const { endpoint, keys } = sub.toJSON();
+  const res = await fetch(${JSON.stringify(RING_LIVE)}, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ who: own.w, ring: { endpoint, p256dh: keys.p256dh, auth: keys.auth } }) });
+  const { mark } = await res.json();
+  // Unless somebody turned it off meanwhile.
+  if (mark && await cache.match(${JSON.stringify(RING_MARK)})) await cache.put(${JSON.stringify(RING_MARK)}, new Response(JSON.stringify({ ...own, m: mark })));
+}
+self.addEventListener("pushsubscriptionchange", (event) => { event.waitUntil(renew(event).catch(() => {})); });
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   event.waitUntil((async () => {

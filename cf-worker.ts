@@ -64,7 +64,7 @@ export class ShowSwapApp extends DurableObject<Env> {
       wake: (at) => {
         if (this.alarmAt === at) return;
         this.alarmAt = at;
-        this.ctx.waitUntil(this.ctx.storage.setAlarm(at));
+        this.ctx.waitUntil(this.ctx.storage.setAlarm(at).catch(() => { this.alarmAt = 0; }));
       },
     };
   }

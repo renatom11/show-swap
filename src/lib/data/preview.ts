@@ -2,7 +2,7 @@
 // nothing is uploaded, so there is no file from a stranger to check, and none can go out of date. One is drawn when somebody first asks
 // for it, kept, and drawn again when something on it has changed. The address has a version in it, because chat apps keep what they saw.
 import { createHash } from "node:crypto";
-import { getDb, keptFor } from "@/lib/db";
+import { getDb } from "@/lib/db";
 import { placeVendors } from "@/lib/floormap";
 import { MAX_KINDS, drawHall, type HallFacts } from "@/lib/post-art/hall";
 import { png } from "@/lib/post-art/png";
@@ -18,7 +18,7 @@ import { boothText, casePicks } from "./post";
 import { getShow } from "./shows";
 import { getVendor } from "./vendors";
 import { normalizeText, nowIso } from "./util";
-import { isThere, listedAt, openCases } from "./sheets";
+import { isThere, listedAt, listedIn, openCases } from "./sheets";
 
 export type PreviewKind = "show" | "case" | "card";
 /** Kept pictures, all together. About 40 MB at the most. */
@@ -177,7 +177,8 @@ export function pictureVersion(kind: PreviewKind, id: number): string {
     : kind === "case"
       ? {
           ...(getDb().prepare(`SELECT ${cols}, (SELECT MAX(id) FROM post_pictures p WHERE p.show_vendor_id = sv.id AND p.shared = 1) AS post FROM ${from} WHERE sv.id = ?`).get(id) as object),
-          ...keptFor([`case ${id}`], "SELECT COUNT(*) || MAX(updated_at) || MAX(added_at) AS cards FROM show_cards WHERE show_vendor_id = ?", id)[0] as object,
+          // From the list that the page has read already: asked of the table, it costs a row for each card after every sale.
+          cards: listedIn(id, 0),
         }
       : getDb().prepare(
           `SELECT ${cols}, sc.status, sc.location, c.updated_at AS card FROM show_cards sc JOIN cards c ON c.id = sc.card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id

@@ -20,6 +20,7 @@ import type { Show, ShowVendor } from "@/lib/types";
 import { breakAt, tapAway } from "./away";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { helpsAt } from "./helping";
+import { isDemoAccount } from "./leave-account";
 import { doorsNow } from "./hours";
 import { getShowMap } from "./maps";
 import { notify } from "./notifications";
@@ -39,6 +40,8 @@ interface Place {
   id: number; show_vendor_id: number; user_id: number; day: string; number: number; pos: number; state: "waiting" | "called" | "served" | "passed" | "left" | End;
   taken_at: string; called_at: string; keep_until: string; coming: number; again: number; show_card_id: number | null; ended_at: string;
 }
+/** So many times the limits of a day for the demo's shared accounts. */
+const DEMO_TIMES = 10;
 type Reg = Pick<ShowVendor, "id" | "user_id" | "booth">;
 
 const MIN = 60_000, DAY = 24 * 60 * MIN;
@@ -141,6 +144,9 @@ function settle(was: LineRow, show: Show, at: Clock): LineRow {
   return save(row, show, at);
 }
 
+/** A tap that waited for a signal overnight was about yesterday's line. */
+const ofToday = (show: Show, at: Clock, ageMs: number) => showToday(show.timezone, at) === showToday(show.timezone, new Date(ms(at) - Math.max(0, ageMs || 0)));
+
 const WHY: Record<End, string> = {
   off: "{vendor} gives no more numbers today. You can still walk up to the table",
   quiet: "Nobody was called at {vendor} for a long time, so the numbers there have ended. Walk over and look: it may be quiet by now",
@@ -160,7 +166,7 @@ function tell(p: Place, show: Show, words: string, about: "called" | "over", hre
   const reg = regOf(p.show_vendor_id);
   if (reg) notify(p.user_id, { kind: "line", dedupeKey: `line:${p.id}@${p.taken_at}:${about}${about === "called" ? p.again : ""}`, href: href ?? `/shows/${show.slug}/vendors/${reg.id}#number`, text: said(words, reg) });
   // The row of this place goes with the table, so what the phone says is written now.
-  if (reg && href) ring(p.user_id, `line:${p.id}`, "said", p.id, { hint: JSON.stringify({ show: show.id, ...SAID.lineOver(p.number, reg.booth), u: href }) });
+  if (reg && href) ring(p.user_id, `line:${p.id}`, "said", p.id, { hint: JSON.stringify({ show: show.id, line: true, ...SAID.lineOver(p.number, reg.booth), u: href }) });
   else if (reg) ring(p.user_id, `line:${p.id}`, "line", p.id);
 }
 const timeOf = (show: Show, at: string) => plainTime(minuteAt(show, at));
@@ -223,10 +229,13 @@ export function takeNumber(userId: number, table: number, at: Clock = new Date()
     if (why) throw new ValidationError(why);
     if (closedTo(userId).has(reg.user_id)) throw new ValidationError(noNumbers(nameOf(reg.user_id)));
     if (helpsAt(userId, show, at).includes(table)) throw new NotAllowedError("You help at this table");
+    settleOthers(userId, at);
+    // The demo's accounts are everybody's: what one visitor took must not be the end of it for the next.
+    const times = isDemoAccount(one<{ email: string }>("SELECT email FROM users WHERE id = ?", userId)!.email) ? DEMO_TIMES : 1;
     const mine = all<Place>("SELECT * FROM line_places WHERE user_id = ? AND day = ?", userId, day), open = mine.filter((p) => p.state === "waiting" || p.state === "called").length;
-    if (mine.filter((p) => p.show_vendor_id === table).length >= MAX_AT_TABLE) throw new ValidationError(`You had ${MAX_AT_TABLE} numbers here today. Walk up to the table instead`);
-    if (mine.length >= MAX_A_DAY) throw new ValidationError(`You had ${MAX_A_DAY} numbers today, and there are no more. You can still walk up to any table`);
-    if (mine.filter((p) => p.state === "passed" && !p.coming).length >= MANY_MISSED && open) throw new ValidationError("You missed a few calls today, so it is one number at a time. Give the other one up first");
+    if (mine.filter((p) => p.show_vendor_id === table).length >= MAX_AT_TABLE * times) throw new ValidationError(`You had ${MAX_AT_TABLE} numbers here today. Walk up to the table instead`);
+    if (mine.length >= MAX_A_DAY * times) throw new ValidationError(`You had ${MAX_A_DAY} numbers today, and there are no more. You can still walk up to any table`);
+    if (mine.filter((p) => p.state === "passed" && !p.coming).length >= MANY_MISSED * times && open) throw new ValidationError("You missed a few calls today, so it is one number at a time. Give the other one up first");
     if (open >= MAX_OPEN) throw new ValidationError(`You have ${MAX_OPEN} numbers already. Give one up to take this one`);
     const row = t.row ?? newDay(table, day), n = row.last + 1;
     run("INSERT INTO line_places (show_vendor_id, user_id, day, number, pos, state, taken_at) VALUES (?, ?, ?, ?, ?, 'waiting', ?)", table, userId, day, n, n, iso(now));
@@ -235,6 +244,13 @@ export function takeNumber(userId: number, table: number, at: Clock = new Date()
     if (n === 1) notify(reg.user_id, { kind: "line", dedupeKey: `line:${table}:${day}@${iso(now)}`, href: `/my-shows/${show.slug}#line`, text: "Somebody took a number at your table, because it is busy. When you are free, tap “I’m free” on My case and say the number out loud." });
     if (n === 1) ring(reg.user_id, `table:${table}`, "table", table);
   });
+}
+/** Their numbers at other tables, as far as the clock has ended them and nobody has looked since: those are not held against a new one. */
+function settleOthers(userId: number, at: Clock): void {
+  for (const o of all<{ id: number; show: number }>("SELECT DISTINCT l.show_vendor_id AS id, sv.show_id AS show FROM line_places p JOIN table_lines l ON l.show_vendor_id = p.show_vendor_id JOIN show_vendors sv ON sv.id = l.show_vendor_id WHERE p.user_id = ? AND p.state IN ('waiting','called') AND l.due_at <> '' AND l.due_at <= ?", userId, iso(ms(at)))) {
+    const show = getShow(o.show);
+    if (show) lineRow(o.id, show, at);
+  }
 }
 /** What is left of an earlier day is over, whatever it was. */
 function newDay(table: number, day: string): LineRow {
@@ -303,12 +319,12 @@ function cardHere(showCardId: number | null, table: number): string {
   return e && e.show_vendor_id === table && e.intent !== "pc" && e.location !== "off_site" ? cardTitle(e) : "";
 }
 
-type Mine = Place & { v: number; due_at: string; since: string; calls: number; gap: number };
+type Mine = Place & { booth: string; v: number; due_at: string; since: string; calls: number; gap: number };
 const OVER = ["off", "quiet", "gone", "closed"];
 /** Every number of one person at a show today. `known`: the version the phone has. Then it costs a few rows and says so. */
 export function myLine(userId: number, show: Show, known = "", at: Clock = new Date()): MyLine {
   const now = ms(at), day = showToday(show.timezone, at);
-  const read = () => all<Mine>("SELECT p.*, l.v, l.due_at, l.since, l.calls, l.gap FROM line_places p JOIN table_lines l ON l.show_vendor_id = p.show_vendor_id WHERE p.user_id = ? AND p.day = ? ORDER BY p.id", userId, day)
+  const read = () => all<Mine>("SELECT p.*, l.v, l.due_at, l.since, l.calls, l.gap, sv.booth FROM line_places p JOIN table_lines l ON l.show_vendor_id = p.show_vendor_id JOIN show_vendors sv ON sv.id = p.show_vendor_id WHERE p.user_id = ? AND p.day = ? AND sv.show_id = ? ORDER BY p.id", userId, day, show.id)
     .filter((p) => p.state === "waiting" || p.state === "called" || ((p.state === "passed" || OVER.includes(p.state)) && since(p.ended_at, now) < BACK_MIN));
   let rows = showPhase(show, at) === "live" ? read() : [];
   if (rows.some((p) => p.due_at && p.due_at <= iso(now))) {
@@ -317,7 +333,7 @@ export function myLine(userId: number, show: Show, known = "", at: Clock = new D
   }
   // A number taken again at the same table says all there is to say about it.
   rows = rows.filter((p) => !rows.some((o) => o.id > p.id && o.show_vendor_id === p.show_vendor_id));
-  const v = rows.map((p) => `${p.id}.${p.state}.${p.v}.${p.state === "waiting" ? `${since(p.since, now) >= quietAfter(p.calls).tell ? "q" : ""}${breakAt(show, p.show_vendor_id, at)?.about ?? ""}` : ""}`).join("-");
+  const v = rows.map((p) => `${p.id}.${p.state}.${p.v}.${p.booth}.${p.state === "waiting" ? `${since(p.since, now) >= quietAfter(p.calls).tell ? "q" : ""}${breakAt(show, p.show_vendor_id, at)?.about ?? ""}` : ""}`).join("-");
   if (v && v === known) return { v, same: true, numbers: [] };
   return { v, numbers: rows.flatMap((p) => numberOf(p, show, at) ?? []) };
 }
@@ -407,21 +423,22 @@ export function callNumber(userId: number, showId: number, { n, tap, ageMs }: Li
   });
 }
 /** "Number 7 is here." Nobody has to: it only spares them a message that their call has run out. */
-export function numberCame(userId: number, showId: number, n: number, at: Clock = new Date()): void {
+export function numberCame(userId: number, showId: number, n: number, at: Clock = new Date(), ageMs = 0): void {
   assertActive(userId);
   tx(() => {
     const { show, row } = ownTable(userId, showId, at), p = row && placesIn(row.show_vendor_id, "called").find((x) => x.number === n);
-    if (!row || !p) return;
+    if (!row || !p || !ofToday(show, at, ageMs)) return;
     finish(p, "served", at);
     save(row, show, at);
   });
 }
 /** "No numbers today", and back. The vendor’s alone: a helper calls, but does not decide this. */
-export function setNumbers(userId: number, showId: number, on: boolean, at: Clock = new Date()): void {
+export function setNumbers(userId: number, showId: number, on: boolean, at: Clock = new Date(), ageMs = 0): void {
   assertActive(userId);
   tx(() => {
     const { show, reg, row: had } = ownTable(userId, showId, at), now = ms(at), day = showToday(show.timezone, at);
     if (showPhase(show, at) !== "live") throw new ValidationError("Numbers are for while the show is on");
+    if (!ofToday(show, at, ageMs)) return;
     const row = had ?? newDay(reg.id, day);
     if (!on) {
       if (row.off !== "vendor") end({ ...row, off: "vendor", off_at: iso(now), missed: "" }, show, "off", at);
@@ -432,7 +449,9 @@ export function setNumbers(userId: number, showId: number, on: boolean, at: Cloc
     if (row.off === "vendor" && since(row.off_at, now) < UNDO_MIN) {
       for (const p of all<Place>("SELECT * FROM line_places WHERE show_vendor_id = ? AND state = 'off' AND day = ? AND ended_at >= ?", reg.id, day, row.off_at)) {
         if (openHere(p.user_id, reg.id, day) || closedTo(p.user_id).has(userId)) continue;
-        run("UPDATE line_places SET state = ?, ended_at = '' WHERE id = ?", p.called_at ? "called" : "waiting", p.id);
+        // They heard that it was over, and may have walked off: time to turn round.
+        if (p.called_at) run("UPDATE line_places SET state = 'called', ended_at = '', keep_until = MAX(keep_until, ?) WHERE id = ?", iso(now + COMING_MIN * MIN), p.id);
+        else run("UPDATE line_places SET state = 'waiting', ended_at = '' WHERE id = ?", p.id);
         tell(p, show, `{vendor} gives numbers again. You still have number ${p.number}.`, "over");
       }
     }
@@ -469,12 +488,12 @@ export function leavingLine(table: number, why: "gone" | "off" = "gone", at: Clo
 export function leavingLines(showId: number, at: Clock = new Date()): void {
   for (const t of all<{ id: number }>("SELECT l.show_vendor_id AS id FROM show_vendors sv CROSS JOIN table_lines l ON l.show_vendor_id = sv.id WHERE sv.show_id = ? AND l.waiting + l.called > 0", showId)) leavingLine(t.id, "gone", at);
 }
-/** Two people who are apart now, or somebody whose account is paused or goes (./ending). The other side reads what everybody reads. */
-export function partLine(userId: number, withId?: number, at: Clock = new Date()): void {
+/** Two people who are apart now, or somebody whose account is paused or `goes` for good (./ending). The other side reads what everybody reads. */
+export function partLine(userId: number, withId?: number, goes = false, at: Clock = new Date()): void {
   type Open = Place & { owner: number; show_id: number };
   const rows = all<Open>("SELECT p.*, sv.user_id AS owner, sv.show_id FROM line_places p JOIN show_vendors sv ON sv.id = p.show_vendor_id WHERE p.user_id = ? AND p.state IN ('waiting','called')", userId).filter((p) => !withId || p.owner === withId);
   if (withId) rows.push(...all<Open>("SELECT p.*, sv.user_id AS owner, sv.show_id FROM line_places p JOIN show_vendors sv ON sv.id = p.show_vendor_id WHERE p.user_id = ? AND p.state IN ('waiting','called')", withId).filter((p) => p.owner === userId));
-  else for (const t of all<{ id: number }>("SELECT l.show_vendor_id AS id FROM show_vendors sv CROSS JOIN table_lines l ON l.show_vendor_id = sv.id WHERE sv.user_id = ? AND l.waiting + l.called > 0", userId)) leavingLine(t.id, "off", at);
+  else for (const t of all<{ id: number }>("SELECT l.show_vendor_id AS id FROM show_vendors sv CROSS JOIN table_lines l ON l.show_vendor_id = sv.id WHERE sv.user_id = ? AND l.waiting + l.called > 0", userId)) leavingLine(t.id, goes ? "gone" : "off", at);
   for (const p of rows) tx(() => {
     const show = getShow(p.show_id), row = rowOf(p.show_vendor_id);
     finish(p, p.user_id === userId ? "left" : "off", at);

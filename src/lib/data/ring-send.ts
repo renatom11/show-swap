@@ -14,15 +14,19 @@ import { assertActive } from "./standing";
 import { tx } from "./util";
 
 interface Device extends Browser { session: string; user_id: number; mark: string; site: string; until: string; day: string; rung: number; fails: number }
-interface Push { to: Device; what: string; ttl: number; high: boolean; topic: string }
+interface Push { to: Device; what: string; until: number; high: boolean; topic: string }
 
 const HOUR = 3600_000, DAY = 24 * HOUR;
 /** Phones and computers of one person. The oldest goes. */
 const MOST_DEVICES = 5;
 /** The demo's accounts are everybody's: a phone that tried it must not ring for the next visitor all day. */
 const DEMO_MS = HOUR;
-/** Things looked at in one go, how many of them are sent at the same time, and when the rest follows. */
-const AT_ONCE = 10, SIDE_BY_SIDE = 5, REST_MS = 5000, AGAIN_MS = 2000;
+/** Things looked at in one go, how many are sent at the same time, how many of those to one push service, and when the rest follows. */
+const AT_ONCE = 10, SIDE_BY_SIDE = 5, TO_ONE = 3, REST_MS = 5000, AGAIN_MS = 2000;
+/** The longest it waits before it looks again when the database takes nothing: the free plan stops writing until the next day. */
+const MOST_REST_MS = 15 * 60_000;
+/** The same words about another hold so soon after are the same news. Later than this, and sooner than GAP_MS, they wait. */
+const TOGETHER_MS = 15_000;
 /** This often in a row a push service wanted nothing for a phone: it is gone, whatever the service calls it. */
 const MOST_FAILS = 8;
 const iso = (t: number) => new Date(t).toISOString();
@@ -89,16 +93,17 @@ export function tryRing(userId: number, session: string): void {
   if (!d) throw new ValidationError("This phone does not ring yet. Turn it on first");
   ring(userId, "try", "try", 0, { hint: `${d.mark} ${Date.now()}`, at: Date.now() + TRY_MS });
 }
-/** Nobody asks about these any more. */
+/** Nobody asks about these any more, and the hour of a demo account is over. */
 export function sweepRings(now = Date.now()): void {
   run("DELETE FROM rings WHERE due_at = '' AND rang_at < ?", iso(now - 2 * DAY));
+  if (run("DELETE FROM push_devices WHERE until <> '' AND until <= ?", iso(now)).changes) ringState().people = new Set(all<{ id: number }>("SELECT DISTINCT user_id AS id FROM push_devices").map((r) => r.id));
 }
 
 // ---------------------------------------------------------------- what is due, and sending it
 
 /** Everything that is due, looked at again in this moment and written down as said, so that no second run says it once more. */
 function claim(now: number): { pushes: Push[]; more: boolean } {
-  const rows = all<RingRow>("SELECT * FROM rings WHERE due_at <> '' AND due_at <= ? ORDER BY due_at LIMIT ?", iso(now), AT_ONCE), pushes: Push[] = [];
+  const rows = all<RingRow>("SELECT * FROM rings WHERE due_at <> '' AND due_at <= ? ORDER BY due_at LIMIT ?", iso(now), AT_ONCE), pushes: Push[] = [], { told } = ringState();
   const done = (r: RingRow, due = "", ref = r.ref, rang = iso(now)) => run("UPDATE rings SET ref = ?, due_at = ?, rang_at = ? WHERE user_id = ? AND key = ?", ref, due, rang, r.user_id, r.key);
   const phones = new Map<number, Device[]>();
   const of = (id: number) => {
@@ -117,7 +122,9 @@ function claim(now: number): { pushes: Push[]; more: boolean } {
       }
       if (!of(r.user_id).length) {
         run("DELETE FROM rings WHERE user_id = ? AND key = ?", r.user_id, r.key);
-        if (!one("SELECT 1 FROM push_devices WHERE user_id = ? LIMIT 1", r.user_id)) ringState().people.delete(r.user_id);
+        // What is left of theirs has run out, and nothing brings it back.
+        run("DELETE FROM push_devices WHERE user_id = ?", r.user_id);
+        ringState().people.delete(r.user_id);
         continue;
       }
       const it = howIsIt(r, now);
@@ -128,15 +135,23 @@ function claim(now: number): { pushes: Push[]; more: boolean } {
       // Several from one sender, or several people who ask: one ring, and one more later that has the rest of them in it.
       const again = Date.parse(r.rang_at) + GAP_MS;
       if ((r.kind === "msg" || r.kind === "ask") && r.ref && again > now) { done(r, iso(again), r.ref, r.rang_at); continue; }
+      if (r.key.startsWith("hold:")) {
+        const what = it.words.t + it.words.b, had = told.get(r.user_id), ago = had?.what === what ? now - had.at : Infinity;
+        if (ago >= TOGETHER_MS && ago < GAP_MS) { done(r, iso(had!.at + GAP_MS), r.ref, r.rang_at); continue; }
+        if (ago < TOGETHER_MS) { done(r, "", it.ref); continue; }
+        if (told.size > 500) told.clear();
+        told.set(r.user_id, { what, at: now });
+      }
       done(r, "", it.ref);
       for (const d of of(r.user_id)) {
         if (r.kind === "try" && !r.hint.startsWith(`${d.mark} `)) continue;
-        const counts = r.kind !== "line", rung = d.day === it.day ? d.rung : 0;
+        // A day only ever moves on: a show where it is still yesterday, or a try, does not begin a new one.
+        const counts = r.kind !== "line", day = it.day > d.day ? it.day : d.day, rung = d.day === day ? d.rung : 0;
         if (counts && rung >= MOST_A_DAY) continue;
-        if (counts) { [d.day, d.rung] = [it.day, rung + 1]; run("UPDATE push_devices SET day = ?, rung = ? WHERE session = ?", d.day, d.rung, d.session); }
+        if (counts) { [d.day, d.rung] = [day, rung + 1]; run("UPDATE push_devices SET day = ?, rung = ? WHERE session = ?", d.day, d.rung, d.session); }
         const says: Ring = { m: d.mark, k: r.key, ...it.words, b: it.words.b + (counts && rung + 1 === MOST_A_DAY ? LAST_TODAY : ""), e: it.until };
         // The topic is the one thing the push service can read. It says that two messages belong together, and not what they are about.
-        pushes.push({ to: d, what: JSON.stringify(says), ttl: Math.max(1, Math.floor((it.until - now) / 1000)), high: it.high === true, topic: createHash("sha256").update(`${d.mark}|${r.key}`).digest("base64url").slice(0, 24) });
+        pushes.push({ to: d, what: JSON.stringify(says), until: it.until, high: it.high === true, topic: createHash("sha256").update(`${d.mark}|${r.key}`).digest("base64url").slice(0, 24) });
       }
     } catch (err) {
       // One that can't be worked out does not hold up the others, and is not tried for ever.
@@ -157,13 +172,20 @@ async function signature(to: Device, now: number): Promise<string> {
   signed.set(key, { until: now + 6 * HOUR, header });
   return header;
 }
+/** By topic, what was asked for last: an older one that is still on its way out is not worth sending, and must not come after it. */
+const newest = new Map<string, Push>();
 async function deliver(p: Push): Promise<void> {
-  const how = { ttl: p.ttl, urgency: p.high ? "high" : "normal", topic: p.topic } as const;
-  let got = await send(p.to, p.what, how, await signature(p.to, Date.now()));
+  const go = async () => {
+    const left = Math.floor((p.until - Date.now()) / 1000);
+    if (left < 1 || newest.get(p.topic) !== p) return "late" as const;
+    return send(p.to, p.what, { ttl: left, urgency: p.high ? "high" : "normal", topic: p.topic }, await signature(p.to, Date.now()));
+  };
+  let got = await go();
   if (got === "again") {
     await new Promise((r) => setTimeout(r, AGAIN_MS));
-    got = await send(p.to, p.what, how, await signature(p.to, Date.now()));
+    got = await go();
   }
+  if (got === "late") return;
   // By its address as well: the same session may have a new one by now.
   if (got === "ok") { if (p.to.fails) run("UPDATE push_devices SET fails = 0 WHERE session = ? AND endpoint = ?", p.to.session, p.to.endpoint); }
   else if (got === "gone" || p.to.fails + 1 >= MOST_FAILS) run("DELETE FROM push_devices WHERE session = ? AND endpoint = ?", p.to.session, p.to.endpoint);
@@ -173,24 +195,54 @@ async function deliver(p: Push): Promise<void> {
   }
 }
 
-/** Everything that is due now. Called after an answer, by the clock (sendAt), and when the server starts. One at a time. Never throws. */
+// Each push service has places of its own, so one that does not answer holds up its own phones and nobody else's. Turns go first.
+const waiting: { p: Push; to: string; done: () => void }[] = [], going = new Map<string, number>();
+let busy = 0;
+/** "fcm.googleapis.com" and "updates.push.services.mozilla.com" by their last two words: one service has many names. */
+const service = (endpoint: string) => new URL(endpoint).hostname.split(".").slice(-2).join(".");
+function post(p: Push): Promise<void> {
+  newest.set(p.topic, p);
+  return new Promise((done) => {
+    const at = p.high ? waiting.findIndex((w) => !w.p.high) : -1;
+    waiting.splice(at < 0 ? waiting.length : at, 0, { p, to: service(p.to.endpoint), done });
+    next();
+  });
+}
+function next(): void {
+  for (let i = 0; i < waiting.length && busy < SIDE_BY_SIDE; ) {
+    const w = waiting[i], n = going.get(w.to) ?? 0;
+    if (n >= TO_ONE) { i++; continue; }
+    waiting.splice(i, 1);
+    going.set(w.to, n + 1); busy++;
+    void deliver(w.p).catch((err: unknown) => { console.error("ring", err instanceof Error ? err.name : ""); }).then(() => {
+      going.set(w.to, going.get(w.to)! - 1); busy--;
+      if (newest.get(w.p.topic) === w.p) newest.delete(w.p.topic);
+      w.done();
+      next();
+    });
+  }
+}
+
+/** Everything that is due now. Called after an answer, by the clock (sendAt), and when the server starts. Two at once share the work. Never throws. */
 export async function sendRings(): Promise<void> {
-  const state = ringState();
-  if (state.busy || !offlineEnabled()) return;
-  state.busy = true;
-  let more = false;
+  if (!offlineEnabled()) return;
+  let pushes: Push[] = [], rest = 0;
   try {
-    const found = tx(() => claim(Date.now()));
-    more = found.more;
-    for (let i = 0; i < found.pushes.length; i += SIDE_BY_SIDE) await Promise.all(found.pushes.slice(i, i + SIDE_BY_SIDE).map((p) => deliver(p).catch((err: unknown) => { console.error("ring", err instanceof Error ? err.name : ""); })));
-  } catch (err) {
-    console.error("ring", err instanceof Error ? err.message : "");
-    more = true;
-  } finally { state.busy = false; }
-  try {
-    const next = one<{ due_at: string }>("SELECT due_at FROM rings WHERE due_at <> '' ORDER BY due_at LIMIT 1");
-    // What came in while it was sending goes at once; more than fits in one go, or trouble, waits a little.
-    if (next) sendAt(Math.max(Date.parse(next.due_at), Date.now() + (more ? REST_MS : 0)));
+    const state = ringState();
+    try {
+      // Looked at and written down in one go, so nothing is said twice.
+      const found = tx(() => claim(Date.now()));
+      pushes = found.pushes;
+      // More than fits in one go waits a little.
+      if (found.more) rest = REST_MS;
+      state.failed = 0;
+    } catch (err) {
+      console.error("ring", err instanceof Error ? err.message : "");
+      rest = Math.min(MOST_REST_MS, REST_MS * 2 ** state.failed++);
+    }
+    const first = one<{ due_at: string }>("SELECT due_at FROM rings WHERE due_at <> '' ORDER BY due_at LIMIT 1");
+    if (first) sendAt(Math.max(Date.parse(first.due_at), Date.now() + rest));
   } catch { /* The next one that is due starts it again. */ }
+  await Promise.all(pushes.map(post));
 }
 sendWith(sendRings);

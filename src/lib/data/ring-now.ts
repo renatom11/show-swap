@@ -11,6 +11,7 @@ import { breakAt } from "./away";
 import { doorsNow, rowOn } from "./hours";
 import { offersOpen } from "./offered";
 import { getShow } from "./shows";
+import { closedTo } from "./standing";
 import { minuteAt } from "./walk";
 
 export interface RingRow { user_id: number; key: string; kind: RingKind; about: number; hint: string; ref: string; due_at: string; rang_at: string }
@@ -21,14 +22,18 @@ export type Now = Rings | { later: number } | null;
 const MIN = 60_000;
 /** They stood there and saw it on the screen when they took the number. */
 const SEEN_MS = 60_000;
+/** A table may end its numbers and give them back this often before a phone stops saying so. */
+const MOST_TURNS = 3;
 const one = <T>(sql: string, ...params: (string | number)[]) => getDb().prepare(sql).get(...params) as T | undefined;
 const all = <T>(sql: string, ...params: (string | number)[]) => getDb().prepare(sql).all(...params) as T[];
 
 export function howIsIt(r: RingRow, now: number): Now {
   const at = new Date(now), until = now + WORTH_MIN[r.kind as "line"] * MIN;
-  if (r.kind === "try") return { ref: r.hint, words: { ...SAID.trying(), u: "/alerts" }, until, high: true, day: at.toISOString().slice(0, 10) };
+  if (r.kind === "try") return { ref: r.hint, words: { ...SAID.trying(), u: "/alerts" }, until, high: true, day: "" };
   if (r.kind === "said") {
-    const said = JSON.parse(r.hint) as Words & { show: number }, show = getShow(said.show);
+    const said = JSON.parse(r.hint) as Words & { show: number; line?: boolean }, show = getShow(said.show);
+    // The show itself is gone, and they stand in a line at it: what is known about it is under the bell.
+    if (!show && said.line) return { ref: "said", words: { t: said.t, b: said.b, u: "/alerts", l: said.l }, until, day: "" };
     return show && offersOpen(show, at) ? { ref: "said", words: { t: said.t, b: said.b, u: said.u, l: said.l }, until, day: showToday(show.timezone, at) } : null;
   }
   const had = r.kind === "line" ? line(r, now) : r.kind === "table" ? table(r, now) : r.kind === "ask" ? asked(r) : r.kind === "hold" ? hold(r) : r.kind === "msg" ? message(r) : r.kind === "close" ? closing(r, now) : null;
@@ -50,17 +55,22 @@ function line(r: RingRow, now: number): Had {
   const show = p && getShow(p.show);
   if (!p || !show) return null;
   const u = `/shows/${show.slug}/vendors/${p.table}#number`, keep = Date.parse(p.keep_until);
+  // How often this number was ended and given back. A table that goes on switching does not go on ringing: after that only a real call does.
+  const times = Number(/#(\d)$/.exec(r.ref)?.[1] ?? 0), wasOver = r.ref.startsWith("over"), enough = times >= MOST_TURNS;
   if (p.state === "called") {
     // On their way: they have seen it.
-    return p.coming || keep <= now ? null : { ref: `called${p.again}`, show, until: keep, high: true, words: { ...SAID.turn(p.number, p.booth, plainTime(minuteAt(show, p.keep_until))), u } };
+    return p.coming || keep <= now ? null : { ref: `called${p.again}#${times}`, quiet: wasOver && enough, show, until: keep, high: true, words: { ...SAID.turn(p.number, p.booth, plainTime(minuteAt(show, p.keep_until))), u } };
   }
-  if (p.state === "off" || p.state === "quiet") return now - Date.parse(p.ended_at) > 30 * MIN ? null : { ref: `over${p.ended_at}`, show, high: true, words: { ...SAID.lineOver(p.number, p.booth), u } };
+  if (p.state === "off" || p.state === "quiet") {
+    if (now - Date.parse(p.ended_at) > 30 * MIN || r.ref.startsWith(`over${p.ended_at}#`)) return null;
+    return { ref: `over${p.ended_at}#${Math.min(MOST_TURNS, times + 1)}`, quiet: enough, show, high: true, words: { ...SAID.lineOver(p.number, p.booth), u } };
+  }
   if (p.state !== "waiting") return null;
-  if (r.ref.startsWith("over")) return { ref: "back", show, high: true, words: { ...SAID.lineBack(p.number, p.booth), u } };
+  if (wasOver) return { ref: `back#${times}`, quiet: enough, show, high: true, words: { ...SAID.lineBack(p.number, p.booth), u } };
   const first = !one("SELECT 1 FROM line_places WHERE show_vendor_id = ? AND state = 'waiting' AND pos < ? LIMIT 1", p.table, p.pos);
   // Nobody is at the table: there is nothing to walk to yet.
   if (!first || breakAt(show, p.table, new Date(now))) return null;
-  return { ref: `next${p.again}`, show, high: true, quiet: now - Date.parse(p.taken_at) < SEEN_MS, words: { ...SAID.next(p.number, p.booth), u } };
+  return { ref: `next${p.again}#${times}`, show, high: true, quiet: enough || now - Date.parse(p.taken_at) < SEEN_MS, words: { ...SAID.next(p.number, p.booth), u } };
 }
 
 function table(r: RingRow, now: number): Had {
@@ -90,6 +100,8 @@ function message(r: RingRow): Had {
   const show = m?.show ? getShow(m.show) : null;
   // They have answered, or read it on another screen.
   if (!m || !show || m.read_at || m.sender_id === r.user_id || m.id <= Number(r.ref)) return null;
+  // Blocked, paused or gone since they wrote it.
+  if (closedTo(r.user_id).has(m.sender_id)) return null;
   return { ref: String(m.id), show, words: { ...SAID.message(m.card !== null), u: `/inbox/${r.about}` } };
 }
 

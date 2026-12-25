@@ -2,7 +2,7 @@
 // The stops are never stored. They are worked out from the want list, reservations, agreed trades and saved cards each
 // time, so a card that sells, a new match or a confirmed hold changes the route by itself. What is stored is only what
 // the person did: cards seen to, booths put off, where they are standing, and what they have been shown so far.
-import { getDb } from "@/lib/db";
+import { getDb, keptHere } from "@/lib/db";
 import { boothIndex, isNoBooth, matchBooths, type BoothIndex, type FloorMap } from "@/lib/floormap";
 import { cardTitle, showPhase, showToday, type Clock, type ShowPhase } from "@/lib/format";
 import { LAST_CALL_PHRASE } from "@/lib/last-call";
@@ -209,12 +209,9 @@ export function minuteAt(show: Pick<Show, "timezone">, at: Clock): number {
 }
 
 function marksFor(userId: number, showId: number): Map<number, CardMark> {
-  const rows = getDb()
-    .prepare(
+  const rows = keptHere<CardMark>(
       `SELECT w.show_card_id, w.saved_at, w.done_at, f.name AS for_show FROM walk_cards w JOIN show_cards sc ON sc.id = w.show_card_id
-       JOIN show_vendors sv ON sv.id = sc.show_vendor_id LEFT JOIN shows f ON f.id = w.for_show WHERE w.user_id = ? AND sv.show_id = ? AND sv.removed_at = ''`,
-    )
-    .all(userId, showId) as CardMark[];
+       JOIN show_vendors sv ON sv.id = sc.show_vendor_id LEFT JOIN shows f ON f.id = w.for_show WHERE w.user_id = ? AND sv.show_id = ? AND sv.removed_at = ''`, userId, showId);
   return new Map(rows.map((r) => [r.show_card_id, r]));
 }
 
@@ -703,9 +700,7 @@ function walkFrom(userId: number, showId: number, at: Clock, read: Read, lastCal
   };
   // The order they have been given stays as it is while they walk: what they said last (writeDues), or before that what they were shown.
   const given = !traffic ? [] : state
-    ? (db
-        .prepare("SELECT d.show_vendor_id AS id FROM walk_dues d JOIN show_vendors sv ON sv.id = d.show_vendor_id WHERE d.user_id = ? AND sv.show_id = ? AND d.left_at <> 'demo' ORDER BY d.due_at")
-        .all(userId, showId) as { id: number }[]).map((r) => r.id)
+    ? keptHere<{ id: number }>("SELECT d.show_vendor_id AS id FROM walk_dues d JOIN show_vendors sv ON sv.id = d.show_vendor_id WHERE d.user_id = ? AND sv.show_id = ? AND d.left_at <> 'demo' ORDER BY d.due_at", userId, showId).map((r) => r.id)
     : traffic.order ?? [];
   // Shown a route and not tapped anything: on the way to its first stop, unless nobody is there or a time has come up since.
   const sent = !state && traffic?.first != null && byId.has(traffic.first) && !breaks.has(traffic.first) && !drafts.some((d) => d.time && !given.includes(d.id)) ? traffic.first : null;

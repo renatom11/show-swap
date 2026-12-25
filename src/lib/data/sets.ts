@@ -1,7 +1,7 @@
 // "Finish my set": the sets a person is building and what is still missing, worked out from the collection they already
 // have here. A card says which pocket it fills by itself ("4/102" = pocket 4 of 102), so the only things stored are which
 // sets they chase, numbers they typed for sets whose cards do not say a count, and pockets ticked by hand.
-import { getDb, kept } from "@/lib/db";
+import { getDb } from "@/lib/db";
 import type { Card } from "@/lib/types";
 import { MAX_CHECKLIST, compareSlots, parseChecklist, plainNumber, range, shortList } from "@/lib/sets/checklist";
 import { baseName } from "@/lib/pricing/cardtext";
@@ -10,6 +10,7 @@ import { placeOfSet } from "@/lib/boxes/sets";
 import { PRINTINGS, fitsPrinting, identify, printingOf, setLabel, splitKey, type Printing } from "@/lib/sets/identify";
 import { canLookUp, fetchSetList, type SetList } from "@/lib/sets/tcgdex";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
+import { slotRows } from "./sheets";
 import { assertOneOf, nowIso, tx } from "./util";
 
 export const MAX_CHASES = 50;
@@ -54,11 +55,11 @@ function ownedCards(userId: number): SlotCard[] {
 }
 /** The same for many people, only from these sets. */
 export function ownedInSets(userIds: readonly number[], keys: readonly string[]): SlotCard[] {
-  return kept<SlotCard>(
+  return slotRows<SlotCard>("owned in sets",
     `SELECT c.*, k.set_key AS set_key, k.slot AS slot, k.total AS total FROM card_slots k JOIN cards c ON c.id = k.card_id
-     WHERE k.set_key IN (SELECT value FROM json_each(?)) AND c.owner_id IN (SELECT value FROM json_each(?)) AND ${STILL_OWNED} ORDER BY c.id`,
+     WHERE k.set_key IN (SELECT value FROM json_each(?)) AND c.owner_id IN (SELECT value FROM json_each(?)) AND ${STILL_OWNED}`,
     JSON.stringify(keys), JSON.stringify(userIds),
-  );
+  ).map((c) => ({ ...c }));
 }
 
 function groupBy<T, K>(items: readonly T[], key: (t: T) => K): Map<K, T[]> {
@@ -190,9 +191,9 @@ function myChase(userId: number, chaseId: number): SetChase {
 
 /** Cards of this set anybody can see: the ones in a show case. */
 const publicCards = (key: string) =>
-  kept<Pick<SlotCard, "set_name" | "year" | "category" | "total" | "slot" | "name" | "variant">>(
-    `SELECT c.set_name AS set_name, c.year AS year, c.category AS category, k.total AS total, k.slot AS slot, c.name AS name, c.variant AS variant
-     FROM card_slots k JOIN cards c ON c.id = k.card_id WHERE k.set_key = ? AND EXISTS (SELECT 1 FROM show_cards sc WHERE sc.card_id = c.id) ORDER BY c.id`, key,
+  slotRows<Pick<SlotCard, "id" | "set_name" | "year" | "category" | "total" | "slot" | "name" | "variant">>("set in cases",
+    `SELECT c.id AS id, c.set_name AS set_name, c.year AS year, c.category AS category, k.total AS total, k.slot AS slot, c.name AS name, c.variant AS variant
+     FROM card_slots k JOIN cards c ON c.id = k.card_id WHERE k.set_key = ? AND EXISTS (SELECT 1 FROM show_cards sc WHERE sc.card_id = c.id)`, key,
   );
 
 /** "I'm building this." Any set they own a card from, or one that is in a case somewhere. */

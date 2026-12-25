@@ -201,32 +201,31 @@ stored in the database and used until something it was made from changes
 a search and a card costs 7,000 to 9,000 with everything their browser asks for
 besides (17,000 when signed in), which leaves room for some 500 of those a day.
 
-A whole show day was measured on the local Worker with the demo data: 12 vendors
-(4 of them with a helper) and 100 visitors, 7 hours, some of them with the number pad, "Guess the grade" and "Next to one in a
-slab". It took 4.53 million rows read, 23,000 written and 35,500 requests; the same
-day simulated at another time took 4.75 million. So that is about what the free
-plan carries, with 5 to 9% to spare, and rows read run out first. Out of these numbers:
+A whole show day was simulated on the local Worker with the demo data: 12 vendors
+(4 of them with a helper) and 100 visitors, 7 hours. Next to pages, walks, holds and
+sales it has 240 cards bought at the tables ("Want to buy it?", 20 for each vendor), 78 numbers taken at six busy
+tables and 36 phones that may ring.
 
-| Who | Rows read in the day | What they did |
-|---|---|---|
-| A visitor | about 31,000 | 25 or so pages, among them the walk 4 times for 5 minutes and 6 cards for a minute and a half |
-| A vendor | about 100,000 | My case 24 times for 5 minutes, 10 people at the table, 20 sales, 6 moves |
-| A helper | about 58,000 | their page 24 times for 5 minutes, 15 sales |
+| | In the day | Free plan | To spare |
+|---|---|---|---|
+| Rows read | 4.29 million | 5 million | 14% |
+| Rows written | 52,000 | 100,000 | 48% |
+| Requests | 37,400 | 100,000 | 63% |
 
-That day was before "Want to buy it?", and before the lists of the cases were brought up to date line by line. Measured since on the local
-Worker, one at a time, with a case of 250 cards and one of 75:
+So that is about what the free plan carries, and rows read run out first. The same day without purchases, numbers and
+ringing took 3.19 million, where it was 4.53 million before. How often people tap, look and buy is assumed; the rows are counted. The server stays awake all
+day in it: at a quiet show it sleeps between visitors, and each visitor then costs more.
 
-| What | Rows read before | Now |
-|---|---|---|
-| Looking at a card somebody holds out | 1,650 to 1,920 | 200 to 480 |
-| "I bought it" | 1,430 to 1,470 | 185 to 210 |
-| A sale | not measured | 39, and about 400 for the next search in the hall |
-| A hold, asked and confirmed | not measured | about 60, and about 400 for the next search |
+| What | Rows read each |
+|---|---|
+| My case opened | about 900 |
+| A card held out to a vendor, looked up | about 1,080, in two questions |
+| "I bought it" | about 410, and 87 written |
+| A step of the walk | about 300 to 360 |
+| "Take a number" | 28; "I'm free" 38; asking whether it is their turn 9 |
+| A phone that rings | about 9 |
 
-So a purchase costs 400 to 700 with the look. The first look at a name whose set nobody has asked about since the server woke
-up costs 3,000 to 6,000, once. Twelve vendors who buy 60 cards each read about 0.35 to 0.5 million rows for it, where it was over 2 million. The whole
-day has not been simulated again: the 4.5 million above and these purchases together are still about the limit of the free plan. A
-show where vendors buy that much needs the paid plan to be safe.
+The first look at a name whose set nobody has asked about since the server woke up costs 3,000 to 6,000, once.
 
 A page in a pocket or in another tab asks for nothing. A bigger show, or a day
 on which many keep the walk open, needs the paid plan.
