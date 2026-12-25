@@ -49,7 +49,7 @@ export default async function TradeUpPage({ params, searchParams }: Props) {
         <Intro />
         <div className="mt-6 flex flex-wrap gap-3">
           <Button href={`${ROUTES.signIn}?next=${encodeURIComponent(card ? `${here}?card=${card}` : here)}`} size="lg">Sign in to start</Button>
-          <Button href={ROUTES.signUp} variant="secondary" size="lg">Create an account</Button>
+          <Button href={`${ROUTES.signUp}?next=${encodeURIComponent(card ? `${here}?card=${card}` : here)}`} variant="secondary" size="lg">Create an account</Button>
         </div>
       </>
     );

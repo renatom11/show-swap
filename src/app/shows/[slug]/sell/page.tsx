@@ -10,14 +10,14 @@ import { ScanMine } from "@/components/sell/ScanMine";
 import { SellRound } from "@/components/sell/SellRound";
 import { Button, EmptyState, Input, Panel, Select, SubmitButton } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
-import { countMyCards, getShowBySlug, listMyCards, marketValues, mySlabs, sellPlan, sellableIds } from "@/lib/data";
+import { countMyCards, getShowBySlug, listMyCards, ownValues, mySlabs, sellPlan, sellableIds } from "@/lib/data";
 import { showPhase } from "@/lib/format";
 import { KINDS } from "@/lib/sell/kinds";
 import type { SellPlan } from "@/lib/sell/plan";
 import type { Show } from "@/lib/types";
 import { one } from "../../../_lib/form";
 import { refreshPricesLater } from "../../../_lib/prices";
-import { addCardsAction, addLineAction, addSlabAction, askAheadAction, takeBackAskAction, takeOffAction } from "./actions";
+import { addCardsAction, addLineAction, addSlabAction, askAheadAction, sayKindsAction, takeBackAskAction, takeOffAction } from "./actions";
 
 type Props = { params: Promise<{ slug: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 const LISTED = 60;
@@ -25,7 +25,7 @@ const link = "inline-flex min-h-11 items-center font-bold underline decoration-2
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const show = getShowBySlug((await params).slug);
-  return { title: show ? `Sell your cards at ${show.name}` : "Show not found" };
+  return { title: show ? `Sell or trade your cards at ${show.name}` : "Show not found" };
 }
 
 export default async function SellPage({ params, searchParams }: Props) {
@@ -39,7 +39,7 @@ export default async function SellPage({ params, searchParams }: Props) {
   return (
     <div className="page max-w-5xl!">
       <p className="mb-1"><Link href={adding && listed ? here : base} className={link}><span aria-hidden="true" className="mr-1.5">←</span>{adding && listed ? "Your round" : show.name}</Link></p>
-      <h1 className="type-display text-heading md:text-4xl">{adding && listed ? "Add to what you sell" : "Sell my cards"}</h1>
+      <h1 className="type-display text-heading md:text-4xl">{adding && listed ? "Add to what you sell" : "Sell or trade my cards"}</h1>
       {phase === "past" ? <EmptyState className="mt-6" title="This show is over" action={<Button href={ROUTES.shows}>Find the next one</Button>}>What you had with you is no longer kept.</EmptyState>
         : !user ? (
           <div className="max-w-2xl">
@@ -47,7 +47,7 @@ export default async function SellPage({ params, searchParams }: Props) {
             <Intro show={show} />
             <div className="mt-6 flex flex-wrap gap-3">
               <Button href={`${ROUTES.signIn}?next=${encodeURIComponent(here)}`} size="lg">Sign in to start</Button>
-              <Button href={ROUTES.signUp} variant="secondary" size="lg">Create an account</Button>
+              <Button href={`${ROUTES.signUp}?next=${encodeURIComponent(here)}`} variant="secondary" size="lg">Create an account</Button>
             </div>
           </div>
         ) : (
@@ -56,7 +56,7 @@ export default async function SellPage({ params, searchParams }: Props) {
             {adding && <Add show={show} userId={user.id} how={how} q={one(sp.q).trim().slice(0, 100)} plan={plan!} here={here} />}
             {/* Also with nothing on the list: then the copy on this phone goes, and a sale can still be undone. */}
             {!(adding && listed) && <div className="mt-4">
-              <SellRound who={user.id} slug={show.slug} plan={plan} acts={{ ask: askAheadAction.bind(null, show.id), takeBack: takeBackAskAction.bind(null, show.id) }}>
+              <SellRound who={user.id} slug={show.slug} plan={plan} kinds={KINDS} acts={{ ask: askAheadAction.bind(null, show.id), takeBack: takeBackAskAction.bind(null, show.id), say: sayKindsAction.bind(null, show.id) }}>
                 {!adding && <YourList show={show} plan={plan!} here={here} />}
               </SellRound>
             </div>}
@@ -87,7 +87,7 @@ function Private() {
 function Intro({ show }: { show: Show }) {
   return (
     <div className="mt-3 space-y-4">
-      <p className="max-w-2xl text-lg leading-snug">Know your cards? Say what you brought to {show.name}. You get the few tables that are likely to want it, in walking order, and which cards to have on top at each.</p>
+      <p className="max-w-2xl text-lg leading-snug">Know your cards? Say what you brought to {show.name}, to sell or to trade. You get the few tables that are likely to want it, in walking order, and which cards to have on top at each.</p>
       <Private />
       <p className="max-w-2xl text-muted">You agree a price at the table. ShowSwap does not record offers.</p>
     </div>
@@ -105,7 +105,7 @@ function Add({ show, userId, how, q, plan, here }: { show: Show; userId: number;
       </Panel>
     );
   }
-  const cards = total ? listMyCards(userId, { q, limit: 2000 }).filter((c) => c.quantity > 0).sort((a, b) => Number(a.intent === "pc") - Number(b.intent === "pc")) : [], shown = cards.slice(0, LISTED), values = marketValues(shown.map((c) => c.id));
+  const cards = total ? listMyCards(userId, { q, limit: 2000 }).filter((c) => c.quantity > 0).sort((a, b) => Number(a.intent === "pc") - Number(b.intent === "pc")) : [], shown = cards.slice(0, LISTED), values = ownValues(shown.map((c) => c.id));
   refreshPricesLater(shown.map((c) => c.id));
   const forSale = total ? sellableIds(userId).filter((id) => !on.has(`c${id}`)).length : 0;
   return (

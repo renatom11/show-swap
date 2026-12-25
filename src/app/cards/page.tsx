@@ -9,7 +9,7 @@ import { plural } from "@/components/format";
 import { SearchIcon } from "@/components/icons";
 import { Instead } from "@/components/search/Instead";
 import { requireUser } from "@/lib/auth";
-import { INTENTS, SOURCES, countCardsBySource, countMyCards, listLists, listMyCards, listMyShows, fileNotesOf, isDemoAccount, notesFromFiles, marketValues, meantAmongMine, nowIso, showToSellAt } from "@/lib/data";
+import { INTENTS, SOURCES, countCardsBySource, countMyCards, listLists, listMyCards, listMyShows, fileNotesOf, isDemoAccount, notesFromFiles, ownValues, meantAmongMine, nowIso, showToSellAt } from "@/lib/data";
 import { showPhase } from "@/lib/format";
 import { CollectionList, type CollectionCard } from "./_components/CollectionList";
 import { NotesFromFiles } from "./_components/NotesFromFiles";
@@ -58,7 +58,7 @@ export default async function MyCardsPage({ searchParams }: RouteProps) {
     image_url: c.image_url, notes: c.notes, intent: c.intent,
     sourceLabel: SOURCE_LABEL[c.source], fileNote: fileNotes.get(c.id),
   }));
-  const values = marketValues(cards.map((c) => c.id));
+  const values = ownValues(cards.map((c) => c.id));
   const today = nowIso();
   const shows = listMyShows(user.id)
     .filter((s) => showPhase(s, today) !== "past")

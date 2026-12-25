@@ -221,22 +221,37 @@ export const SCENES: readonly Scene[] = [
     },
   },
   {
-    id: "a trade", setup: "You have a small binder with you. On the table you see {a}.",
+    id: "a trade", setup: "Somebody at a table waves you over. They have {a}.",
     talk: {
-      start: { they: "Hi! Nice binder. Did you bring cards to trade?", replies: [
+      start: { they: "Hi! Did you bring cards to trade?", replies: [
         ["I did! Want to take a look?", "Now they’re the visitor. Let them turn the pages.", "pages"],
-        ["Yes! I’d love to trade for {the}.", "Now they know what you’re after.", "after"],
         ["I did. It’s my first trade, though.", "Say so! Everybody had a first one, and they’ll go slow.", "slow"],
+        ["No, I didn’t bring any cards.", "Plenty of people come without one. Just say so.", "none"],
+      ] },
+      none: { they: "No problem at all! Do you see anything you like?", replies: [
+        ["{The}! What are you asking for it?", "You don’t need a card to ask about one.", "cash"],
+        ["{The}. Is it a real one? How can I tell?", "People ask that all day, and most are glad to show you.", "real"],
+        ["I’m only looking, but I like {the}.", "Looking is fine, and a kind word is always welcome.", "fan"],
+      ] },
+      real: { they: "Good question! Feel it, and hold it next to this one. See? Same print, same back.", replies: [
+        ["I do! What are you asking for it?", "You looked first, so now the price is a good next question.", "cash"],
+        ["Oh, now I see it. Thanks for showing me!", "You learned something, and you owe them nothing for it.", "glad"],
+        ["Thanks! I’ll look around first.", "Now you know what to look for at every table.", "back"],
+      ] },
+      fan: { they: "Me, too! It’s one of my favorites. Would you like to hold it?", replies: [
+        ["Yes, please! What are you asking for it?", "They offered, so you can ask.", "cash"],
+        ["Thanks, but I’ll leave it where it’s safe.", "Nobody minds a no when it’s a friendly one.", "glad"],
+        ["Maybe later. I’ll look around first.", "You can always come back.", "back"],
+      ] },
+      cash: { they: "I’m asking {n} for that one.", replies: [
+        ["That works for me. I’ll take it!", "You asked, they answered, and you’re happy with it.", "sold"],
+        ["It’s a present, and I have less with me. What would you pick?", "Say what it’s for, and they can help you look.", "gift"],
+        ["Thanks for telling me! I’ll think about it.", "A price is only an answer. You can take your time with yours.", "back"],
       ] },
       pages: { they: "Sure! Ooh, I’d love this one. Do you see anything you like here?", replies: [
         ["{The}! Would you swap the two?", "A clear question gets a clear answer.", "even"],
         ["{The}. Do you think they’re about even?", "Working it out together beats guessing alone.", "close"],
         ["That one’s not for trade, sorry. Is there another one you like?", "Your cards, your call. They ask because they like it.", "other"],
-      ] },
-      after: { they: "Good taste! I like this one of yours. Would you part with it?", replies: [
-        ["I would! One for the other?", "Simple trades are the easiest ones to feel good about.", "even"],
-        ["Maybe. How do the two compare?", "Nobody should have to guess, so talk about it.", "close"],
-        ["I’m keeping that one, sorry. Any others you like?", "You said no and kept the talk going.", "other"],
       ] },
       slow: { they: "Then we’ll go slow. I like this one of yours. What do you like of mine?", replies: [
         ["{The}! Would you trade it for that one?", "You said just what you’d give and what you’d get.", "even"],
@@ -257,6 +272,10 @@ export const SCENES: readonly Scene[] = [
       ] },
       traded: { they: "Deal! Take good care of it.", end: "traded" },
       checked: { they: "Please do. All good? Then we have a deal!", end: "traded" },
+      sold: { they: "Great! I’ll put it in a sleeve for you.", end: "bought" },
+      gift: { they: "How nice! Then I’d pick this one. I’ll wrap it up for you.", end: "bought" },
+      glad: { they: "My pleasure. Enjoy the show!", end: "walked" },
+      back: { they: "Sure thing. I’m here all day.", end: "later" },
       walked: { they: "You have some great cards there. Have fun!", end: "walked" },
       later: { they: "Take all the time you need. You know where I am.", end: "later" },
     },

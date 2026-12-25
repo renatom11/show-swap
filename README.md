@@ -236,10 +236,11 @@ wording and the reading of free-text arrival times ("Saturday around 2"). A time
 
 ## Hunt together
 
-Two to five friends at one show share the tables (`/shows/<slug>/together`). Whoever starts gets a link and a QR code; joining needs an account and a yes to one sentence: the others see a first name, the wants left ticked and the next stop, nothing else.
+Two to five friends at one show share the tables (`/shows/<slug>/together`). Whoever starts gets a link and a QR code; joining needs an account and a yes to one sentence: the others see a first name, the wants and the missing numbers left ticked and the next stop, nothing else.
 
 - **The split** is `src/lib/hunt/split.ts`, pure. Every table goes to one person so that all are done at about the same time, with the walking distances of the route planner. A table with a hold, a trade, a card added by hand, a private want or "I'll go myself" stays with that person, and nobody else is told why. People remember what is theirs, so an arrangement only changes when somebody joins, a table has nobody, or the last one is done ten minutes sooner. The table somebody is on their way to is never taken from them.
 - **The walk** asks `src/lib/data/hunt-share.ts` at the end of `collect()`. Without a group that is one row. A table a friend goes to stops pulling, and a friend's card becomes a reason of its own (`friend`), which vendors, table lists and "What now?" never see.
+- **Missing numbers** of the sets they build are shared set by set or number by number (`hunt_people.sets`), and are looked for like wants. Friends read one line for each set, "151: 4, 17, 23-30". One they have by now, or in a set they stopped building, is gone from it; a new one is private until it is ticked.
 - **Answers**: one row for a card (`hunt_looks`), the latest counts. "Ask them to hold it" is an ordinary hold in the name of whoever wants the card. If a friend is done at a table without an answer, it goes back to whoever wants the card.
 - **No alerts, no photos, no location.** A photo would have to be stored for other people to load, which is neither cheap nor private enough here.
 - A link that does not work says the same whether the group is full, over, closed, or has somebody in it the reader is apart from. Leaving, a block and a pause take out the person's row and answers. `sweepHunts` deletes groups two days after a show.
@@ -355,11 +356,11 @@ for this show" on My case, or from a card of their own. In the demo: any card of
 ## What do I say?
 
 For somebody who has never talked to a vendor. On a card's page it lists what one could say at this table, in order: hello and asking to see
-it, the price, a yes, a price that is too high, two cards, a trade, leaving. "Try it once first" is one minute with a made-up vendor.
+it, whether it is a real one, the price, a yes, a price that is too high, a present, two cards, a trade, leaving. "Try it once first" is one minute with a made-up vendor.
 
 - **The sentences** are in `src/lib/say/coach.ts`, all written by hand, and depend on what the page knows: raw or slab, behind the case, not at the show, trade only, personal collection, a lot, on hold for them or for somebody else, nobody at the table until 10:30, a show that is not open yet. A name nobody could say out loud (another script, symbols, a price) becomes "a card I saw on ShowSwap", what stands in brackets is left out, sealed boxes have no edges to look at, and "Packs" are "them".
 - **The practice round** is `practice.ts`: eight situations, three replies to choose from each time, an ending after three to five of them, and every ending is a good one. The cards are made up and the money is buttons. `say.test.ts` walks every way through.
-- **No price, no percentage, no tip on getting one down**, and nothing about what this vendor might say. There is a number in the practice round only.
+- **No price, no percentage, no tip on getting one down**, and nothing about what this vendor might say. There is a number in the practice round, and the $40 of somebody who looks for a present.
 - **Who sees the link.** Somebody signed out, or an account of up to two weeks with no other conversation; for everybody else it is in the fold "What it's going for". The page says nowhere that it takes them for new. There is none on one's own card or once the show is over.
 - Nothing is stored or sent. The page carries only `Say.tsx`; the list and the round come in on the phone, and the Worker has stubs (`next.config.ts`). The page that opens without signal brings both along, and shows the link to everybody. It opens with a link to `#say`, so the back button closes it; what it shares with "Across the table" is `src/components/over.tsx`.
 
@@ -588,7 +589,8 @@ One process answers everybody, so a slow page holds up the whole room. It is mea
 ## Three-way trades
 
 `/shows/<slug>/loops` finds straight swaps and three-way trades between people at one live or upcoming show: your card goes to
-one person, theirs to a second, and the one you want comes back. It uses want lists and cards marked for trade in cases.
+one person, theirs to a second, and the one you want comes back. It uses want lists and cards marked for trade in cases, and for whoever looks also what they are missing
+from their sets.
 Attendees take part only with the cards they tick at `/shows/<slug>/loops/cards`, and stay "another collector" until everyone
 has said yes; vendors can opt out per show. `src/lib/data/loop-find.ts` is the search (only through the viewer, at most three
 people, a cap on steps) and ranks by how even the market values are. Suggestions are never stored: a row in `loops` starts with
@@ -997,11 +999,12 @@ page and at a stop of the walk opens a number pad; `/shows/<slug>/told` has the 
 
 `/shows/<slug>/sell`, for people who carry a box in. They pick from My cards, scan slabs or write a line ("A binder of Sword and Shield
 holos") and get one short round: which tables, why, and which cards to have on top. Matching is pure and in `src/lib/sell` (`kinds.ts`
-reads a card or a line, `match.ts` chooses the tables, at most six, `plan.ts` is what the page and the phone share).
+reads a card or a line, `match.ts` chooses the tables, at most six, `plan.ts` is what the page and the phone share). A card typed in My cards is read like a search (`typed.ts`); when that does
+not say what it is, the page asks.
 
 - Vendors say what they buy once, on "What I buy" (`src/lib/data/buying.ts`). It is public and stays from show to show; "Not today, I am
   full" lasts one day. Prices, percentages and budgets are refused (`saysMoney`): a price is agreed at the table.
-- A vendor who said what they buy is taken at their word. Others are judged by their case, and the page says that they have not said.
+- A vendor who said what they buy is taken at their word, and so is what they leave out: "vintage only", "no women's", "slabs" (`limits.ts`). Others are judged by their case, and the page says that they have not said.
 - **What somebody carries is private.** Nobody else can read a list. A vendor sees cards only on the seller's own screen, or when the
   seller asks that table first (`askAhead`): then those cards and a name, until taken back. Alerts name no cards. Vendors who opt in get
   a count of kinds, by the rule of small groups.
@@ -1112,7 +1115,8 @@ the background after the response (`refreshPricesLater` in
 `src/app/_lib/prices.ts`, built on `after()`): after an import, after cards
 go into a case, after a card is added or edited, and when a show, a vendor's
 case or a card page is viewed. Vendors also have a "Refresh market values"
-button on My cards and on their case. The `cards.price_cents` column is left
+button on My cards and on their case. A card of one's own without a stored quote takes the newest one of the same card in the same
+condition from anybody's copy, never a value out of somebody's file (`own-values.ts`). The `cards.price_cents` column is left
 in the schema for old databases; the application never reads or writes it.
 
 - **A figure does not change under somebody who looks at it.** A view is what makes us ask the sources, so what it brings in is shown from the

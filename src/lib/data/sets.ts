@@ -223,7 +223,10 @@ export function waveAwaySet(userId: number, key: string): void {
 }
 /** Stop building it. What was ticked is kept, in case they pick it up again. */
 export function stopSet(userId: number, chaseId: number): void {
-  getDb().prepare("UPDATE set_chases SET status = 'off' WHERE id = ?").run(myChase(userId, chaseId).id);
+  const { id } = myChase(userId, chaseId);
+  getDb().prepare("UPDATE set_chases SET status = 'off' WHERE id = ?").run(id);
+  // Friends they walk a show with (./hunt) stop seeing its numbers, also if it is built again one day.
+  getDb().prepare("UPDATE hunt_people SET sets = json_remove(sets, ?) WHERE user_id = ? AND sets <> '{}'").run(`$."${id}"`, userId);
 }
 
 /**

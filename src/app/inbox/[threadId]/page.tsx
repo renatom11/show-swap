@@ -15,7 +15,7 @@ import { getCurrentUser, requireUser } from "@/lib/auth";
 import {
   dealCards, hasBlocked, isGoneAccount, myOpenReports, pauseOf, REMOVED_MESSAGE, whyApart,
   canProposeIn, getCaseEntry, getRegistration, getThread, listForRequester, listForVendor, MAX_MESSAGE_LENGTH, NotAllowedError, NotFoundError,
-  threadTrades, unreadCount, type ThreadSummary, marketValues,
+  threadTrades, unreadCount, type ThreadSummary, marketValues, ownValues,
 } from "@/lib/data";
 import type { Message } from "@/lib/types";
 import { TradeCard } from "@/app/trades/_components/TradeCard";
@@ -65,7 +65,7 @@ export default async function ThreadPage({ params, searchParams }: PageProps<"/i
   // Messages that stand for a step of a trade. Read on every refresh, so an answer shows up on the other side by itself.
   const steps = threadTrades(user.id, thread.id);
   const deals = dealCards(user.id).filter((d) => d.kind === "trade");
-  const tradeValues = marketValues(Object.values(steps).flatMap(({ trade }) => [...trade.give, ...trade.get]).flatMap((c) => c.card_id ?? []));
+  const tradeValues = ownValues(Object.values(steps).flatMap(({ trade }) => [...trade.give, ...trade.get]).flatMap((c) => c.card_id ?? []));
 
   // With large text (the width holds fewer than 17rem) nothing stays put but the site's own two bars: the messages need the screen.
   return (

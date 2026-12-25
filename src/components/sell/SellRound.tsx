@@ -8,20 +8,22 @@ import { WalkMap } from "@/app/shows/[slug]/walk/WalkMap";
 import { AwayTag } from "@/components/away/AwayTag";
 import { BoothTag } from "@/components/BoothTag";
 import { cardGradeLine, cardSetName, plural } from "@/components/format";
-import { Badge, Button, Notice, SubmitButton, type BadgeTone } from "@/components/ui";
+import { Badge, Button, Notice, Select, SubmitButton, type BadgeTone } from "@/components/ui";
 import type { Why } from "@/lib/sell/match";
 import { ON_TOP, type SellCard, type SellPlan, type SellTable } from "@/lib/sell/plan";
 import { ShowCards } from "./ShowCards";
 import { useSell } from "./useSell";
 
 type Act = (prev: FormState, form: FormData) => Promise<FormState>;
-export interface SellActs { ask: (showVendorId: number, keys: string[], prev: FormState, form: FormData) => Promise<FormState>; takeBack: (showVendorId: number, prev: FormState, form: FormData) => Promise<FormState> }
+export interface SellActs { ask: (showVendorId: number, keys: string[], prev: FormState, form: FormData) => Promise<FormState>; takeBack: (showVendorId: number, prev: FormState, form: FormData) => Promise<FormState>; say: Act }
 export interface SellRoundProps {
   who: number;
   slug: string;
   /** Null without signal: then the last one on this phone. */
   plan: SellPlan | null;
   acts: SellActs | null;
+  /** What a vendor can say they buy, to choose from when a card does not say what it is. */
+  kinds?: readonly (readonly [key: string, label: string])[];
   /** The map in the saved copy of the show. */
   map?: SellPlan["map"];
   /** Under the round: what else there is to do with the list. */
@@ -39,7 +41,7 @@ function onHash(f: () => void) {
 
 const goTo = (id: string) => { location.hash = id; };
 
-export function SellRound({ who, slug, plan: server, acts, map, children }: SellRoundProps) {
+export function SellRound({ who, slug, plan: server, acts, map, kinds = [], children }: SellRoundProps) {
   const { plan, undoing, tap, calm, waiting, offline, trouble, unsafe } = useSell(who, slug, server);
   // The screen for the vendor is an address, so that the phone's own back button closes it.
   const hash = useSyncExternalStore(onHash, () => location.hash, () => "");
@@ -60,16 +62,17 @@ export function SellRound({ who, slug, plan: server, acts, map, children }: Sell
     tap?.({ op: "been", table: t.id });
     close();
   };
-  const all = n + lines;
+  const all = n + lines, asks = plan.asks ?? [];
   const stops = plan.tables.flatMap((t, i) => (t.onMap ? [{ number: i + 1, booth: t.booth, path: t.path }] : []));
   return (
     <div className="space-y-6" data-sell>
       {all > 0 && (
         <p className="text-lg leading-snug font-bold" aria-live="polite">
-          {plan.tables.length === 0 ? (plan.done.length ? "You have been to every table that might want these." : "No table here stands out for these.")
+          {plan.tables.length === 0 ? (asks.length ? "One question first, then your tables." : plan.done.length ? "You have been to every table that might want these." : "No table here stands out for these.")
             : `${plural(plan.tables.length, "table")} to go to${plan.done.length ? " still" : ""} with ${[n ? plural(n, "card") : "", lines ? `${plural(lines, "line")} you wrote` : ""].filter(Boolean).join(" and ")}.`}
         </p>
       )}
+      {asks.length > 0 && <What asks={asks} cards={plan.cards} kinds={kinds} say={acts?.say} />}
       {trouble && <Notice tone="error" className="flex flex-wrap items-center justify-between gap-x-4"><span className="min-w-0 wrap-anywhere">{trouble}</span><button type="button" className="min-h-11 underline underline-offset-4" onClick={calm}>Got it</button></Notice>}
       {waiting > 0 && offline && <Notice>No signal. What you tapped is on this phone and is sent when there is some.</Notice>}
       {unsafe && <Notice tone="error">This phone does not let ShowSwap keep anything, so the round is gone when you leave this page without signal.</Notice>}
@@ -122,6 +125,25 @@ export function SellRound({ who, slug, plan: server, acts, map, children }: Sell
       {children}
       {table && <ShowCards key={table.id} vendor={table.vendor} cards={cardsOf(table)} onClose={close} onNothing={() => finish(table, [])} onSold={(things) => finish(table, things)} />}
     </div>
+  );
+}
+const ASK_AT_ONCE = 5;
+/** Cards that say too little to know who wants them. A few at a time, and never "leave it in the bag". */
+function What({ asks, cards, kinds, say }: { kinds: NonNullable<SellRoundProps["kinds"]>; asks: NonNullable<SellPlan["asks"]>; cards: SellPlan["cards"]; say?: Act }) {
+  const all = kinds.map(([value, label]) => ({ value, label })), years = all.filter((o) => o.value.startsWith("pokemon"));
+  const now = [...asks].sort((a, b) => Number(a.years) - Number(b.years)).slice(0, ASK_AT_ONCE), more = asks.length - now.length;
+  return (
+    <section aria-labelledby="sell-what" className="max-w-2xl rounded-xl border border-line bg-surface p-4" data-sell-what>
+      <h2 id="sell-what" className="type-title text-xl">{asks.length === 1 ? "What is this one?" : "What are these?"}</h2>
+      <p className="mt-1 leading-snug">{asks.length === 1 ? "The name alone does not say who would want it." : "The names alone do not say who would want them."}</p>
+      {say ? (
+        <ActionForm key={now.map((a) => a.key).join()} action={say} className="mt-3 space-y-3">
+          {now.map((a) => <Select key={a.key} label={<span className="wrap-anywhere">{cards[a.key]?.name}</span>} name={`kind-${a.key}`} defaultValue="" options={[{ value: "", label: a.years ? "From which years?" : "Choose what it is" }, ...(a.years ? years : all)]} />)}
+          <SubmitButton block pendingLabel="Finding tables…">Find the tables</SubmitButton>
+          {more > 0 && <p className="text-sm text-muted">Then {more} more.</p>}
+        </ActionForm>
+      ) : <p className="mt-2 wrap-anywhere">{now.map((a) => cards[a.key]?.name).join(", ")}. You can say it when there is signal.</p>}
+    </section>
   );
 }
 function grouped<T>(list: readonly T[], key: (x: T) => string): [string, T[]][] {

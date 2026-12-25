@@ -16,7 +16,8 @@ import { notBeforeDoors } from "./before-state";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { msAt, openTable, openTables, type TableRow } from "./handshake-shown";
 import { assertLoose, lotTag } from "./lot-guard";
-import { getCaseEntries, marketValues, type MarketValue } from "./market";
+import { getCaseEntries, type MarketValue } from "./market";
+import { ownValues } from "./own-values";
 import { completeReservation, confirmReservation, getMyOpenReservation, requestReservation } from "./reservations";
 import { cardsFilling, getRoom } from "./set-room";
 import { myBuiltSets } from "./sets";
@@ -204,7 +205,7 @@ function findAll(userId: number, show: Show, vendor: VendorSummary, at: Clock): 
   const own = chunks([...inBag.keys()]).flatMap(
     (ids) => db.prepare(`SELECT * FROM cards WHERE owner_id = ? AND id IN (${placeholders(ids.length)})`).all(userId, ...ids) as Card[],
   );
-  const values = marketValues([...[...atBooth.values()].map((b) => b.entry.id), ...own.map((c) => c.id)]);
+  const values = ownValues([...[...atBooth.values()].map((b) => b.entry.id), ...own.map((c) => c.id)]);
   const booth = [...atBooth.values()].map(({ entry: e, reason, why }): TalkCard => ({
     ...fieldsOf(e), card_id: e.id, show_card_id: e.show_card_id, location: e.location, value: values[e.id] ?? null, reason, why, tells: words("booth", reason)[1],
   })).sort(strongest);
@@ -348,7 +349,7 @@ function toView(t: TableRow, viewerId: number, at: Clock): TableView {
   }[];
   const why = (side: Side, reason: string) => words(side, reason)[iAmVendor ? 1 : 0];
   const pair = pairTrades(t.visitor_id, t.vendor_id, t.show_id);
-  const values = marketValues(rows.map((r) => r.card_id));
+  const values = ownValues(rows.map((r) => r.card_id));
 
   // A conversation holds one waiting proposal, and a trade goes to the conversation about its first card from the case. These
   // cards can only join by answering the proposal that is already there.

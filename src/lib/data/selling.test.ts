@@ -4,7 +4,7 @@ import { getDb } from "@/lib/db";
 import type { User } from "@/lib/types";
 import {
   addCardsToCase, addCardsToList, addSellLine, addToSell, answerAhead, askAhead, askedAhead, asksAheadWaiting, blockPerson, buyingIdeas, buyingOf, countMyCards, createCard, createList, createShow, createWant, getMyCard, getShow, listMyCards, listNotifications, myBuying, peopleSelling,
-  registerForShow, saveBuying, sellNote, sellOps, sellPlan, sellableIds, setBuyingFull, showToSellAt, sweepSelling, takeBackAsk, takeOffSell,
+  registerForShow, saveBuying, sayWhatItIs, sellNote, sellOps, sellPlan, sellableIds, setBuyingFull, showToSellAt, sweepSelling, takeBackAsk, takeOffSell,
 } from ".";
 import { freshDb, makeNewcomer, makeUser } from "./testkit";
 
@@ -53,6 +53,25 @@ describe("the list", () => {
     expect(() => addSellLine(fan.id, show, "things")).toThrow(/cannot tell/);
     addSellLine(fan.id, show, "things", "football");
     expect(() => addSellLine(fan.id, show, "Pokemon holos, $40 each")).toThrow(/price/);
+  });
+  it("reads a card that is only a name as the show's search would, and asks about the rest", () => {
+    addToSell(fan.id, show, [card(fan, "vaporeon jungle", "", ""), card(fan, "qb 3 prizm", "", ""), card(fan, "charizard", "", ""), card(fan, "my best one", "", "")]);
+    const p = plan(), name = (k: string) => p.cards[k].name, at = (id: number) => p.tables.find((t) => t.id === id)?.cards.map(name);
+    expect(at(regLions)).toEqual(["qb 3 prizm"]);
+    expect(at(reg)).toContain("vaporeon jungle");
+    expect(p.asks!.map((a) => [name(a.key), a.years])).toEqual([["charizard", true], ["my best one", false]]);
+    expect(p.bag).toEqual([]);
+    const best = p.asks![1].key;
+    expect(() => sayWhatItIs(vault.id, show, [[best, "football"]])).toThrow(/Choose/);
+    expect(() => sayWhatItIs(fan.id, show, [[best, "gold bars"]])).toThrow(/Choose/);
+    sayWhatItIs(fan.id, show, [[best, "football"]]);
+    expect(plan().asks!.map((a) => name(a.key))).toEqual(["charizard"]);
+    expect(plan().tables.find((t) => t.id === regLions)!.cards).toContain(best);
+  });
+  it("says so when no table asks for a card", () => {
+    saveBuying(lions.id, { says: { kinds: ["football"], line: "Football before 2000." } });
+    addToSell(fan.id, show, [card(fan, "Joe Burrow", "Football", "2020 Panini Prizm", { grader: "PSA", grade: "10" })]);
+    expect(plan()).toMatchObject({ tables: [], bag: [{ why: "No table here asks for this. The ones that buy Football say they want other cards" }] });
   });
   it("is gone after the show, with what was sent ahead", () => {
     addToSell(fan.id, show, [card(fan, "Vaporeon")]);

@@ -3,7 +3,7 @@ import Link from "@/components/Link";
 import { AutoRefresh } from "@/app/inbox/_components/AutoRefresh";
 import { Button, EmptyState, Notice, PageHeader } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { dealCards, listShows, listTrades, loopShows, marketValues, type DealCard, type MarketValues, type TradeView } from "@/lib/data";
+import { dealCards, listShows, listTrades, loopShows, ownValues, type DealCard, type MarketValues, type TradeView } from "@/lib/data";
 import { TradeCard } from "./_components/TradeCard";
 import { ReferenceNote } from "./_components/TradeSide";
 
@@ -12,7 +12,7 @@ export const metadata: Metadata = { title: "Trades" };
 export default async function TradesPage() {
   const user = await requireUser("/trades");
   const trades = listTrades(user.id);
-  const values = marketValues(trades.flatMap((t) => [...t.give, ...t.get]).flatMap((c) => c.card_id ?? []));
+  const values = ownValues(trades.flatMap((t) => [...t.give, ...t.get]).flatMap((c) => c.card_id ?? []));
   const deals = dealCards(user.id).filter((d) => d.kind === "trade");
   const next = trades.length ? null : listShows({ upcoming: true }).find((s) => s.card_count > 0);
   const groups: [string, TradeView[]][] = [

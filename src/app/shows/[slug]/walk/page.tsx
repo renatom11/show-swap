@@ -83,7 +83,7 @@ export default async function WalkPage({ params }: Props) {
         <p className="mt-3 text-muted">It tells you which way to walk, what to ask for at each table and which of your own cards to bring. When something sells, your walk changes with it.</p>
         <div className="mt-6 flex flex-wrap gap-3">
           <Button href={`${ROUTES.signIn}?next=${encodeURIComponent(`${base}/walk`)}`} size="lg">Sign in to see your walk</Button>
-          <Button href={ROUTES.signUp} variant="secondary" size="lg">Create an account</Button>
+          <Button href={`${ROUTES.signUp}?next=${encodeURIComponent(`${base}/walk`)}`} variant="secondary" size="lg">Create an account</Button>
         </div>
         {invite}
       </div>

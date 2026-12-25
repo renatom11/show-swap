@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/auth";
 import {
-  answerHunt, getShow, goMyself, joinHunt, leaveHunt, replyHunt, setHuntLink, setHuntMeeting, setHuntSolo, shareHuntWants, startHunt, type HuntReply, type Says,
+  answerHunt, getShow, goMyself, joinHunt, leaveHunt, replyHunt, setHuntLink, setHuntMeeting, setHuntSolo, shareHuntWants, startHunt, type HuntReply, type Says, type SharedNumbers,
 } from "@/lib/data";
 import { toId, type FormState } from "../../../cards/_lib/options";
 import { SIGNED_OUT, failure, str, typedValues } from "../../../cards/_lib/server";
@@ -23,9 +23,20 @@ async function run(showId: number, form: FormData, act: (userId: number, showId:
 }
 const ticked = (form: FormData) => form.getAll("want").slice(0, 200).flatMap((v) => toId(Number(v)) ?? []);
 
+/** The sets left ticked, and of each the numbers left ticked. A long one has no ticks of its own: it is all of them. */
+function numbers(form: FormData): SharedNumbers {
+  const out: Record<string, string[] | "all"> = {}, whole = new Set(form.getAll("whole").map(String));
+  for (const v of form.getAll("set").slice(0, 50)) { const id = toId(Number(v)); if (id) out[id] = whole.has(String(id)) ? "all" : []; }
+  for (const v of form.getAll("number").slice(0, 2000)) {
+    const [, id, slot] = /^(\d+):(.{1,20})$/.exec(String(v)) ?? [], list = id && out[id];
+    if (Array.isArray(list)) list.push(slot);
+  }
+  return out;
+}
+
 /** Start a group, or join the one behind this link. */
 export async function joinAction(showId: number, code: string, _prev: FormState, form: FormData): Promise<FormState> {
-  const input = { name: str(form.get("name"), 200), wants: ticked(form) };
+  const input = { name: str(form.get("name"), 200), wants: ticked(form), sets: numbers(form) };
   return run(showId, form, (me, show) => (code ? joinHunt(me, show, String(code), input) : startHunt(me, show, input)));
 }
 export async function leaveAction(showId: number, _prev: FormState, form: FormData): Promise<FormState> {
@@ -35,7 +46,7 @@ export async function linkAction(showId: number, on: boolean, _prev: FormState, 
   return run(showId, form, (me, show) => setHuntLink(me, show, on === true));
 }
 export async function wantsAction(showId: number, _prev: FormState, form: FormData): Promise<FormState> {
-  return run(showId, form, (me, show) => shareHuntWants(me, show, ticked(form)), "Saved");
+  return run(showId, form, (me, show) => shareHuntWants(me, show, ticked(form), undefined, numbers(form)), "Saved");
 }
 export async function myselfAction(showId: number, showVendorId: number, on: boolean, _prev: FormState, form: FormData): Promise<FormState> {
   return run(showId, form, (me, show) => goMyself(me, show, toId(showVendorId) ?? 0, on === true));

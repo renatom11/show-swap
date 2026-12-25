@@ -60,7 +60,7 @@ export default async function AlongPage({ params, searchParams }: Props) {
       <>
         <p className="mt-3 text-lg">{code && phase !== "past" ? `A friend can’t make it to ${show.name} and hopes you will keep an eye open for a few cards.` : "Can’t make it to a show? A friend who goes can look for a few cards on your want list."}</p>
         <Button href={`${ROUTES.signIn}?next=${encodeURIComponent(code ? `${here}?with=${encodeURIComponent(code)}` : here)}`} size="lg" block className="mt-5">{code ? "Sign in to see which" : "Sign in"}</Button>
-        <p className="mt-3 text-muted">No account yet? <Link href={ROUTES.signUp} className={LINK}>Create one</Link>{code && ", then open the link again."}</p>
+        <p className="mt-3 text-muted">No account yet? <Link href={`${ROUTES.signUp}?next=${encodeURIComponent(code ? `${here}?with=${encodeURIComponent(code)}` : here)}`} className={LINK}>Create one</Link></p>
       </>
     );
   } else {

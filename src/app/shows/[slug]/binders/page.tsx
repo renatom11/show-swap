@@ -51,7 +51,7 @@ export default async function BindersPage({ params, searchParams }: Props) {
       <>
         <p className="mt-3 text-lg">{code ? "The person next to you wants to compare binders." : "Sitting down with another collector?"} Your phones look through both collections at once and show only the cards that matter to you two.</p>
         <Button href={`${ROUTES.signIn}?next=${encodeURIComponent(code ? `${here}?code=${code}` : here)}`} size="lg" block className="mt-5">Sign in to start</Button>
-        <p className="mt-3 text-muted">No account yet? <Link href={ROUTES.signUp} className={LINK}>Create one</Link>{code && ", then scan the code again."}</p>
+        <p className="mt-3 text-muted">No account yet? <Link href={`${ROUTES.signUp}?next=${encodeURIComponent(code ? `${here}?code=${code}` : here)}`} className={LINK}>Create one</Link></p>
       </>
     );
   } else if (code) body = <Scanned showId={show.id} code={code} here={here} />;

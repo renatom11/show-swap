@@ -1319,6 +1319,7 @@ CREATE TABLE IF NOT EXISTS hunt_people (
   group_id  INTEGER NOT NULL REFERENCES hunt_groups(id) ON DELETE CASCADE,
   name      TEXT NOT NULL,                     -- what the others call them
   wants     TEXT NOT NULL DEFAULT '[]',        -- JSON: the wants the others may see. One that is not in here is private
+  sets      TEXT NOT NULL DEFAULT '{}',        -- JSON: set_chases.id -> the missing numbers the others may see. The same goes for those
   fixed     TEXT NOT NULL DEFAULT '[]',        -- JSON: tables they go to themselves whatever the group does. Never shown to the others
   self      TEXT NOT NULL DEFAULT '[]',        -- JSON: tables where they said "I'll go myself"
   been      TEXT NOT NULL DEFAULT '[]',        -- JSON: tables they are done with

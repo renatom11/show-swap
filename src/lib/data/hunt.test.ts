@@ -5,8 +5,8 @@ import { EMPTY_MAP, addRows, parseFloorMap } from "@/lib/floormap";
 import { showToday } from "@/lib/format";
 import type { Show, User } from "@/lib/types";
 import {
-  HUNT_LINK_OFF, addCardsToCase, addToWalk, answerHunt, blockPerson, bulkUpdateCase, createShow, createWant, deleteWant, finishStop, getCase, getHunt, getRegistration, getWalk, goMyself, huntNote, huntOnWalk, joinHunt, leaveHunt,
-  listNotifications, peekHunt, registerForShow, reopenStop, replyHunt, requestReservation, restartWalk, saveImport, saveShowMap, setHuntLink, setHuntMeeting, setHuntSolo, setWalkHere, shareHuntWants, skipStop, startHunt, sweepHunts, tapAway,
+  HUNT_LINK_OFF, addCardsToCase, addMissingList, addToWalk, answerHunt, blockPerson, bulkUpdateCase, createShow, createWant, deleteWant, finishStop, getCase, getHunt, getRegistration, getWalk, goMyself, huntNote, huntOnWalk, huntSets, joinHunt, leaveHunt,
+  listNotifications, peekHunt, registerForShow, reopenStop, replyHunt, requestReservation, restartWalk, saveImport, saveShowMap, setHuntLink, setHuntMeeting, setHuntSolo, setWalkHere, shareHuntWants, skipStop, startHunt, stopSet, sweepHunts, tapAway, tickSlot,
 } from ".";
 import { reasonsAt } from "./walk";
 import { freshDb, imported, makeUser } from "./testkit";
@@ -383,5 +383,75 @@ describe("what the others may know", () => {
     expect(() => setHuntMeeting(sam.id, show.id, { where: "food", minute: 1.5 }, at)).toThrow("Give a time");
     setHuntMeeting(casey.id, show.id, null, at);
     expect(getHunt(sam.id, show.id, at)!.meeting).toBeNull();
+  });
+});
+
+describe("missing numbers of a set", () => {
+  /** Casey builds the 151 of these numbers, and tables have some of them. */
+  function builds(numbers: string, tables: [string, string[]][]) {
+    const set = addMissingList(casey.id, { name: "151", numbers });
+    const at = tables.map(([booth, cards]) => {
+      const user = makeUser(`Table ${booth}`);
+      registerForShow(user.id, show.id, booth);
+      const ids = saveImport(user.id, "generic", cards.map((n) => imported({ name: `Card ${n}`, set_name: "151", card_number: `${n}/165`, dedupe_key: `${booth}-${n}` }))).cardIds;
+      addCardsToCase(user.id, show.id, ids, "on_floor");
+      return { user, at: getRegistration(user.id, show.id)!.id };
+    });
+    return { set, at };
+  }
+  const start = (sets?: Record<string, string[] | "all">) => {
+    startHunt(casey.id, show.id, { name: "Casey", wants: [], sets }, at);
+    joinHunt(sam.id, show.id, getHunt(casey.id, show.id, at)!.code!, { name: "Sam", wants: [] }, at);
+  };
+  const all = () => [...stops(casey), ...stops(sam)].flatMap((s) => s.items.map((i) => i.cards[0].name)).sort();
+
+  it("shares the ticked ones, keeps the others to themselves, and somebody looks for each", () => {
+    const { set } = builds("6, 9, 150, 151", [["A1", ["6", "9"]], ["F2", ["150"]], ["D3", ["25"]]]);
+    // Theirs to look at before anything is shared.
+    expect(huntSets(casey.id)).toMatchObject([{ id: set.id, name: "151", missing: [{ slot: "6" }, { slot: "9" }, { slot: "150" }, { slot: "151" }] }]);
+    expect([stops(casey), stops(sam)]).toEqual([[], []]);
+    start({ [set.id]: ["6", "150", "25"] });
+    expect(getHunt(sam.id, show.id, at)!.others).toEqual([{ name: "Casey", next: null, wants: [], sets: [{ name: "151", count: 2, numbers: "6, 150" }] }]);
+    expect(all()).toEqual(["Card 150", "Card 6"]);
+    expect(JSON.stringify([getHunt(sam.id, show.id, at), getWalk(sam.id, show.id, at)])).not.toContain("Card 9");
+    expect(getHunt(casey.id, show.id, at)!.me.sets[0].missing.filter((m) => m.shared).map((m) => m.slot)).toEqual(["6", "150"]);
+    const own = stops(casey).flatMap((s) => s.items), theirs = stops(sam).flatMap((s) => s.items);
+    expect(own.map((i) => i.reason)).toEqual(["call"]);
+    expect(own[0].ask).toMatch(/Fills #(6|150) in your 151\./);
+    expect(theirs[0]).toMatchObject({ reason: "friend", friends: { names: ["Casey"] } });
+    // What a friend finds is told, and a number they have by now is looked for no more.
+    const card = theirs[0].cards[0].show_card_id;
+    answerHunt(sam.id, show.id, card, "good", at);
+    expect(getHunt(casey.id, show.id, at)!.waiting.map((w) => w.entry.show_card_id)).toEqual([card]);
+    replyHunt(casey.id, show.id, card, "coming", at);
+    expect(stops(casey).flatMap((s) => s.items.map((i) => i.cards[0].name)).sort()).toEqual(["Card 150", "Card 6"]);
+    tickSlot(casey.id, set.id, "6", true);
+    expect(getHunt(sam.id, show.id, at)!.others[0].sets).toEqual([{ name: "151", count: 1, numbers: "150" }]);
+  });
+  it("shares nothing that was not ticked, and stops when they say so or stop building", () => {
+    const { set } = builds("6, 9", [["A1", ["6", "9"]]]);
+    start();
+    expect(getHunt(sam.id, show.id, at)!.others[0]).not.toHaveProperty("sets");
+    expect(all()).toEqual([]);
+    shareHuntWants(casey.id, show.id, [], at, { [set.id]: "all" });
+    expect(all()).toEqual(["Card 6", "Card 9"]);
+    shareHuntWants(casey.id, show.id, [], at, {});
+    expect(all()).toEqual([]);
+    shareHuntWants(casey.id, show.id, [], at, { [set.id]: "all" });
+    shareHuntWants(casey.id, show.id, [], at); // wants alone: the numbers stay
+    expect(all()).toHaveLength(2);
+    // Somebody else's set, or one of nobody's.
+    shareHuntWants(sam.id, show.id, [], at, { [set.id]: "all", 99: "all" });
+    expect(getHunt(casey.id, show.id, at)!.others[0]).not.toHaveProperty("sets");
+    stopSet(casey.id, set.id);
+    addMissingList(casey.id, { name: "151", numbers: "6, 9" });
+    expect(getHunt(sam.id, show.id, at)!.others[0]).not.toHaveProperty("sets");
+    expect(all()).toEqual([]);
+  });
+  it("is one line for a friend, and one copy at each table, however many are missing", () => {
+    const { set } = builds("1-150", [["A1", ["6", "9", "10"]]]);
+    start({ [set.id]: "all" });
+    expect(getHunt(sam.id, show.id, at)!.others[0].sets).toEqual([{ name: "151", count: 150, numbers: "1-150" }]);
+    expect(all()).toHaveLength(3);
   });
 });
