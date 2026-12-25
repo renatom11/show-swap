@@ -89,8 +89,10 @@ its cards come last, and it is no booth to walk to.
 Nothing of it rings a phone.
 
 They can also take a table off the show (`takeOff`, `letBack`): `show_vendors.removed_at` hides it from visitors and nothing is deleted. The vendor reads who did it,
-keeps cards, holds, messages and notes, and cannot join again until let back. A show where nobody else has a table can be deleted; one with tables can be called off
+keeps cards, holds, messages and notes, and cannot join again until let back. The name and the booth number stay closed at that show for
+every other account until the organizer frees them (`table_stops`, `stops.ts`; gone 60 days after the show). A show where nobody else has a table can be deleted; one with tables can be called off
 (`shows.called_off`, `end-show.ts`): its pages say so, vendors and visitors are told, nobody can join or ask for a hold, and it can be put back on.
+The picture, its text, the door sign, the big board and every link's picture then say "Called off", and the invitation link says it before any field.
 
 On the same page an organizer can paste their own list, a booth and a name on each line (`src/lib/data/paper-list.ts`, reading and comparing in `src/lib/paper-list`), and
 reads who has joined with cards, joined without, or not joined. The people on it were never asked, so only the organizer can read it and no other page, count or picture uses it.
@@ -1167,9 +1169,12 @@ cannot keep the owner out of it. Emails and addresses are stored only as keyed h
 Nobody approves a new show or vendor. What stands in the way of misuse instead:
 
 - A show may not be named like somebody else's within a week of it, unless both have a city and the cities differ (`sameShowName` in `src/lib/look-alike.ts`). One's own next date may.
+  On any other date nobody may take another person's show name and only add words to it; a different city is the way out (`addsToShowName`).
+- A table may not join under a name that stands at the show already, nor take it by renaming (`own-line.ts`, `sameVendorName`): it adds what tells the two apart, such as the town. Names
+  that are only similar are allowed, both tables carry a line about the other, and one tap ("That table uses my name") tells the organizer.
 - A show stands under "Just listed, no tables yet" until two tables besides the organizer's have joined. Its link, search by name and invitations work at once.
 - A table's public words may not name another vendor of the show or another table's number (`own-line.ts`). What is only possibly about a vendor goes through.
-- Five shows a day; five waiting holds per person at one table and fifteen at one show (`reservations.ts`); five messages in a row without an answer (`messages.ts`).
+- Five shows a day; five waiting holds per person at one table and fifteen at one show (`reservations.ts`); five messages in a row without an answer (`messages.ts`), after which a hold goes without its note.
 
 `next.config.ts` sends a Content-Security-Policy with every page, built in `src/lib/photo-hosts.ts`. Scripts, styles, fonts and
 requests come from the site only. Inline scripts are allowed: Next needs them, and the stricter way (a nonce from `proxy.ts`) runs

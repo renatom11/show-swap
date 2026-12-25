@@ -14,17 +14,19 @@ export function StartForm({ slug, signedIn, minPassword, labels }: { slug: strin
   const router = useRouter();
   const [v, setV] = useState<Start>({ booth: "", name: "", email: "", password: "" });
   const [told, setTold] = useState<Started>({}), [pending, setPending] = useState(false);
-  const busy = useRef(false);
-  const field = (name: keyof Start) => ({ name, value: v[name], onChange: (e: { target: { value: string } }) => setV((was) => ({ ...was, [name]: e.target.value })), error: told.field === name ? told.error : undefined });
+  // Another table has their name: from then on what stands in the field is the name they take.
+  const [renames, setRenames] = useState(false), busy = useRef(false);
+  const field = (name: Exclude<keyof Start, "rename">) => ({ name, value: v[name], onChange: (e: { target: { value: string } }) => setV((was) => ({ ...was, [name]: e.target.value })), error: told.field === name ? told.error : undefined });
   const go = async (input: Start) => {
     if (busy.current) return;
     busy.current = true;
     setPending(true);
     setTold({});
     try {
-      const r = await startAction(slug, input);
+      const r = await startAction(slug, renames ? { ...input, rename: true } : input);
       if (r.ok) return router.refresh();
       setTold(r);
+      if (r.field === "name") setRenames(true);
     } catch {
       setTold({ error: "No signal. What you typed is still here: try again in a moment." });
     }
@@ -37,16 +39,21 @@ export function StartForm({ slug, signedIn, minPassword, labels }: { slug: strin
       <div>
         <Input label="Booth or table number" {...field("booth")} maxLength={20} placeholder="B14" autoCapitalize="characters" autoComplete="off" />
         <OffMap typed={offMap(v.booth, labels)} go="You can go on anyway." />
-        {told.taken && (
+        {told.field === "booth" && (told.taken || told.free) && (
           <p className="mt-1 flex flex-wrap items-center gap-x-4">
             <button type="button" className={LINK} disabled={pending} onClick={() => { const next = { ...v, booth: "" }; setV(next); void go(next); }}>Go on without a number</button>
-            <Link href={told.taken} className={LINK}>See their table</Link>
+            {told.taken && <Link href={told.taken} className={LINK}>See their table</Link>}
           </p>
         )}
       </div>
+      {(!signedIn || renames) && (
+        <div>
+          <Input label="Your name or your shop’s" {...field("name")} autoComplete="organization" required maxLength={80} hint={signedIn ? "This becomes your name on ShowSwap. You can change it under Account." : undefined} />
+          {told.field === "name" && told.taken && <Link href={told.taken} className={LINK}>See their table</Link>}
+        </div>
+      )}
       {!signedIn && (
         <>
-          <Input label="Your name or your shop’s" {...field("name")} autoComplete="organization" required maxLength={80} />
           <Input label="Email" {...field("email")} type="email" inputMode="email" autoComplete="email" autoCapitalize="none" required />
           <Input label="Password" {...field("password")} type="password" autoComplete="new-password" required minLength={minPassword} hint={`At least ${minPassword} characters. ShowSwap sends no email, so nobody can mail you a new password.`} />
         </>

@@ -6,6 +6,8 @@ type Sent = { key: string; text: string; gone?: boolean };
 let sent: Sent[][], signal: "good" | "none" | "answer lost" | number, server: Map<string, string>;
 const listeners = new Map<string, () => void>();
 
+/** "What kind?", as the server asks when it does not know. */
+let asks: string[] | null = null;
 beforeEach(() => {
   vi.useFakeTimers();
   // As in a browser: the keys of what is kept are the object's own.
@@ -18,7 +20,7 @@ beforeEach(() => {
   const on = { addEventListener: (n: string, f: () => void) => listeners.set(n, f), removeEventListener: (n: string) => listeners.delete(n) };
   vi.stubGlobal("window", on);
   vi.stubGlobal("document", { ...on, visibilityState: "visible" });
-  sent = []; signal = "good"; server = new Map();
+  sent = []; signal = "good"; asks = null; server = new Map();
   vi.stubGlobal("fetch", async (_: string, init: { body: string }) => {
     if (signal === "none") throw new TypeError("Failed to fetch");
     const { lines } = JSON.parse(init.body) as { lines: Sent[] };
@@ -26,7 +28,7 @@ beforeEach(() => {
     if (typeof signal === "number") return Response.json({ error: "No" }, { status: signal });
     for (const l of lines) if (l.gone) server.delete(l.key); else server.set(l.key, l.text);
     if (signal === "answer lost") throw new TypeError("network changed");
-    return Response.json({ lines: Object.fromEntries(lines.map((l) => [l.key, {}])), shown: server.size, looked: 0 });
+    return Response.json({ lines: Object.fromEntries(lines.map((l) => [l.key, asks && !(l as { same?: boolean }).same ? { kinds: asks } : {}])), shown: server.size, looked: 0 });
   });
 });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
@@ -122,5 +124,17 @@ describe("I bought it", () => {
     box.change(key, { condition: "VG" }); await later();
     box.change(key, { text: "Roberto Clemente" }); await later();
     expect(sent.map(([l]) => (l as { same?: boolean }).same ?? false)).toEqual([false, true, false]);
+  });
+  it("asks what kind it is until that is answered, and says the answer once", async () => {
+    asks = ["Baseball", "Pokemon"];
+    const box = open();
+    box.add({ text: "clemente" }); await later();
+    const { key } = box.get().lines[0], kinds = () => box.get().lines[0].kinds;
+    box.change(key, { condition: "VG" }); await later();
+    expect(kinds()).toEqual(asks);
+    box.change(key, { kind: "Baseball" }); await later();
+    expect(kinds()).toBeUndefined();
+    box.change(key, { condition: "EX" }); await later();
+    expect(sent.map(([l]) => (l as { kind?: string }).kind ?? "")).toEqual(["", "", "Baseball", ""]);
   });
 });

@@ -3,9 +3,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getDb } from "@/lib/db";
 import type { Show, User } from "@/lib/types";
 import {
-  addCardsToCase, boardAnswer, boardOf, coverSlab, createCard, createShow, createWant, deleteCard, getCase, getRegistration, recordAsk, registerForShow, removeFromCase, requestReservation, saveBuying, saveImport, saveShowMap,
+  addCardsToCase, boardAnswer, boardOf, callOffShow, coverSlab, createCard, createShow, createWant, deleteCard, getCase, getRegistration, recordAsk, registerForShow, removeFromCase, requestReservation, saveBuying, saveImport, saveShowMap,
   setLocation, setNight, setShowHours, setStatus, updateRegistration,
 } from ".";
+import { getShow } from "./shows";
 import { freshDb, imported, makeUser } from "./testkit";
 
 let organizer: User, fan: User, show: Show;
@@ -31,6 +32,14 @@ function table(name: string, booth: string, more: [time: string, ...cards: (stri
 const board = (time = "15:00", day = D1, s = show) => boardOf(s, at(time, day));
 const names = (time?: string) => board(time).fresh.map((r) => r.name);
 const ask = (q: string, people: number, tag = q) => { for (let i = 0; i < people; i++) recordAsk({ showId: show.id, visit: `${tag}${i}`, q }); getDb().prepare("UPDATE show_asks SET asked_at = ?").run(at("12:00")); };
+
+it("a show that is called off says only that", () => {
+  table("Vault", "A1", [["14:30", "Mew"]]);
+  vi.useFakeTimers({ now: Date.parse(at("08:00")), toFake: ["Date"] });
+  callOffShow(organizer.id, show.id);
+  vi.useRealTimers();
+  expect(board("15:00", D1, getShow(show.id)!)).toMatchObject({ state: "over", off: true, cards: 0, tables: 0, fresh: [], wants: [], kinds: [], after: { title: "Called off", line: "Big Show does not take place" } });
+});
 
 beforeEach(() => {
   freshDb();

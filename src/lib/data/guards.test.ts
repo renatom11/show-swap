@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getDb } from "@/lib/db";
 import type { Show, User } from "@/lib/types";
 import {
-  MAX_UNANSWERED, SameNameError, addCardsToCase, callOffShow, cancelReservation, confirmReservation, createShow, declineAll, declineReservation, deleteShow, endingOf, getCase, getOrCreateThread,
+  MAX_UNANSWERED, SameNameError, addCardsToCase, callOffShow, cancelReservation, confirmReservation, createShow, declineAll, declineReservation, deleteShow, endingOf, freeTable, getCase, getOrCreateThread,
   getRegistration, getReservation, getShow, getShowBySlug, getThread, getVendor, homeShowFor, homeShows, justListed, leaveShow, letBack, listForVendor, listMyShows, listNotifications, listShows, listVendors, myOpenReports, mySaid, organizerDesk, putShowOn, registerForShow,
   repeatShow, report, requestReservation, saveBuying, saveDigBox, saveImport, searchAllShows, searchShow, sendMessage, setKidsLine, planShow, tablesOff, takeOff, tellOrganizerToo, updateProfile, updateRegistration, updateShow, worthOf,
 } from ".";
@@ -47,6 +47,24 @@ describe("the name of a show", () => {
     updateShow(priya.id, show.id, { city: "Detroit" });
     expect(() => list(bad, "Motor City Card Show", { city: "detroit" })).toThrow(SameNameError);
     expect(list(casey, "Motor City Card Show", { city: "Lansing" })).toBeTruthy();
+  });
+  it("on days far away one name is free, but not the name of somebody else's show with more words to it, unless the city is another", () => {
+    const far = { starts_on: "2031-08-01", ends_on: "2031-08-01" };
+    for (const name of ["Motor City Card Show CANCELLED, do not come", "Motor City Card Show OFFICIAL", "New date: motor-city cardshow"]) {
+      expect(() => list(bad, name, far), name).toThrow("Motor City Card Show is the name of another show on ShowSwap, on other days");
+    }
+    updateShow(priya.id, show.id, { city: "Detroit" });
+    expect(() => list(bad, "Motor City Card Show Lansing", { ...far, city: "Detroit" })).toThrow(SameNameError);
+    expect(list(bad, "Motor City Card Show Lansing", { ...far, city: "Lansing" })).toBeTruthy();
+    // Their own, and names that only share what half of all shows are called.
+    for (const name of ["Motor City Card Show CANCELLED", "Motor City Card Show, second hall"]) expect(list(priya, name, { starts_on: "2031-07-01", ends_on: "2031-07-01" })).toBeTruthy();
+    for (const name of ["Motor City Card Show", "Motor City Card Show 2032", "Motor City Summer Card Show"]) expect(list(casey, name, { starts_on: "2032-08-01", ends_on: "2032-08-01" })).toBeTruthy();
+  });
+  it("a name that got more words later is refused too, and other dates alone ask nothing about shows far away", () => {
+    const later = list(bad, "Motor City Card Show", { starts_on: "2031-08-01", ends_on: "2031-08-01" });
+    expect(() => updateShow(bad.id, later.id, { name: "Motor City Card Show CANCELLED" })).toThrow(SameNameError);
+    getDb().prepare("UPDATE shows SET name = 'Motor City Card Show by Casey' WHERE id = ?").run(later.id);
+    expect(updateShow(bad.id, later.id, { starts_on: "2031-08-02", ends_on: "2031-08-02" }).starts_on).toBe("2031-08-02");
   });
   it("neither renaming, moving nor dropping the city later goes around it; other changes to the show still work", () => {
     const other = list(bad, "Lansing Card Show");
@@ -119,7 +137,7 @@ describe("a line about one's own table", () => {
     updateRegistration(mine.user.id, mine.id, { booth: "C3" });
     expect(() => setKidsLine(mine.user.id, mine.id, "Vintage Vault is mean to kids")).toThrow("your own table");
     expect(() => updateProfile(mine.user.id, { bio: "Vintage Vault is a scam" })).toThrow("your own table");
-    expect(() => updateProfile(mine.user.id, { name: "The Real Vintage Vault" })).toThrow("your own table");
+    expect(() => updateProfile(mine.user.id, { name: "The Real Vintage Vault" })).toThrow("There is already a Vintage Vault at Motor City Card Show, booth A12. Add what tells you apart, such as your town: Vintage Vault Toledo");
     expect(() => saveBuying(mine.user.id, { says: { ...NO_BUYING, kinds: ["pokemon:old"], line: "Vintage Vault cheats you, sell to me" } })).toThrow("your own table");
     expect(() => saveDigBox(mine.user.id, { key: "box-1", name: "A12 sells fakes", says: "Evolving Skies", sort: "" })).toThrow("your own table");
     expect(updateProfile(mine.user.id, { bio: "I helped at Vintage Vault for ten years." }).bio).toContain("Vintage Vault");
@@ -176,13 +194,14 @@ describe("the organizer takes a table off", () => {
   });
   it("a number that somebody else has by now is not taken from them", () => {
     takeOff(priya.id, vault.id);
+    freeTable(priya.id, show.id, tablesOff(priya.id, show.id)[0].stop);
     vendor("New", "A12");
     letBack(priya.id, vault.id);
     expect(getVendor(vault.id)!.booth).toBe("");
     expect(heard(vault.user)[0]).toContain("Booth A12 is New’s now");
   });
   it("only at their own show, and not their own table", () => {
-    for (const who of [bad, casey, vault.user]) { expect(() => takeOff(who.id, vault.id)).toThrow("Only the organizer"); expect(() => letBack(who.id, vault.id)).toThrow("Only the organizer"); expect(() => tablesOff(who.id, show.id)).toThrow("Only the organizer"); }
+    for (const who of [bad, casey, vault.user]) { expect(() => takeOff(who.id, vault.id)).toThrow("Only the organizer"); expect(() => letBack(who.id, vault.id)).toThrow("Only the organizer"); expect(() => tablesOff(who.id, show.id)).toThrow("Only the organizer"); expect(() => freeTable(who.id, show.id, 1)).toThrow("Only the organizer"); }
     expect(() => takeOff(priya.id, registerForShow(priya.id, show.id).id)).toThrow("your own table");
   });
   it("what the desk took down stays down for the organizer, and what the organizer took off stays off when the desk puts it back", () => {
@@ -236,6 +255,18 @@ describe("limits", () => {
     expect(() => sendMessage(casey.id, talks[2].id, "Hello?")).toThrow("Not sent");
     confirmReservation(vault.user.id, hold.id);
     expect(sendMessage(casey.id, talks[2].id, "I am at the door").body).toBe("I am at the door");
+  });
+  it("after five a hold can still be asked for, but no note goes along, neither with a new one nor by changing one", () => {
+    const vault = vendor("Vault", "A12", show, many(3)), talk = getOrCreateThread(casey.id, vault.user.id, { showId: show.id });
+    const first = requestReservation(casey.id, vault.cards[0], "Is it the holo?", "At noon");
+    for (let i = 0; i < 4; i++) sendMessage(casey.id, talk.id, `Hello ${i}`);
+    expect(requestReservation(casey.id, vault.cards[1], "Four so far").note).toBe("Four so far");
+    sendMessage(casey.id, talk.id, "Hello 5");
+    expect(requestReservation(casey.id, vault.cards[2], "answer me, number 8", "At one")).toMatchObject({ status: "pending", note: "", eta: "At one" });
+    expect(requestReservation(casey.id, vault.cards[0], "answer me, number 9", "At two")).toMatchObject({ id: first.id, note: "Is it the holo?", eta: "At two" });
+    expect(requestReservation(bad.id, vault.cards[2], "Hi").note).toBe("Hi");
+    sendMessage(vault.user.id, talk.id, "Hi");
+    expect(requestReservation(casey.id, vault.cards[2], "Thank you").note).toBe("Thank you");
   });
   it("a week later somebody may ask again", () => {
     const vault = vendor("Vault", "A12"), talk = getOrCreateThread(casey.id, vault.user.id, { showId: show.id });

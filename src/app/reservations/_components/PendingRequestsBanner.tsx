@@ -1,4 +1,5 @@
 import { plural } from "@/components/format";
+import { senderTag } from "@/components/sender";
 import { Button } from "@/components/ui";
 import { listForVendor } from "@/lib/data";
 import { isGone } from "../_lib/state";
@@ -25,7 +26,7 @@ export function PendingRequestsBanner({ userId, showId, className }: PendingRequ
           {waiting.length === 1 ? "1 request is waiting" : `${plural(waiting.length, "request")} are waiting`} for your answer
         </p>
         <p className="mt-0.5 text-sm wrap-anywhere">
-          Latest: {first.requester_name} wants to see {first.name}{first.eta && ` (${first.eta})`}
+          Latest: {first.requester_name} ({senderTag(first.requester_booth)}) wants to see {first.name}{first.eta && ` (${first.eta})`}
         </p>
       </div>
       <Button href="/reservations?tab=requests" size="sm">Answer requests</Button>

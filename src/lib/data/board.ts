@@ -149,6 +149,14 @@ function afterOf(show: Show, today: string): Board["after"] {
 // ---------------------------------------------------------------- all of it
 
 export function boardOf(show: Show, at: Clock = new Date()): Board {
+  if (show.called_off && showPhase(show, at) !== "past") {
+    const minute = minuteAt(show, at);
+    return {
+      v: process.env.SHOWSWAP_BUILD ?? "dev", now: ms(at), day: minute * 60_000 + (ms(at) % 60_000), state: "over", opens: null, closes: null, when: "", cards: 0, tables: 0, came: 0,
+      fresh: [], wants: [], last: [], lastAll: 0, lastTables: 0, guess: [], map: null, lit: {}, kinds: [], night: null, off: true,
+      after: { title: "Called off", line: `${show.name} does not take place` },
+    };
+  }
   const now = ms(at), phase = showPhase(show, at), doors = doorsNow(show, at), cases = openCases(show.id), closed = closedTo(0);
   const minute = minuteAt(show, at), open = cases.filter((c) => !closed.has(c.user_id)), hall = hallWords(show, cases);
   const state: BoardState = phase === "past" ? "over" : phase === "upcoming" ? "soon" : doors!.state === "closed" && doors!.day === show.ends_on ? "over" : doors!.state;

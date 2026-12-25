@@ -44,7 +44,8 @@ const hashed = (x: unknown) => createHash("sha256").update(JSON.stringify([LOOK,
 
 const pretty = (category: string) => (/pok[eé]mon/i.test(category) ? "Pokémon" : category);
 /** What is true of a show at this moment, for its picture. Counts what is open to anybody: cards that are still there, of open cases. */
-export function hallFacts(show: Pick<Show, "id" | "name" | "starts_on" | "ends_on" | "city" | "region" | "slug" | "timezone" | "venue" | "entry" | "entry_child">, at: Date = new Date()): HallFacts {
+export function hallFacts(show: Pick<Show, "id" | "name" | "starts_on" | "ends_on" | "city" | "region" | "slug" | "timezone" | "venue" | "entry" | "entry_child"> & { called_off?: string }, at: Date = new Date()): HallFacts {
+  if (show.called_off) return { show: showOf(show), vendors: 0, cards: 0, kinds: [], names: [], sold: false, about: ["It does not take place"], early: false, asOf: "", map: null, off: true };
   const vendors = getDb()
     .prepare("SELECT sv.id AS id, sv.booth AS booth, u.name AS name FROM show_vendors sv JOIN users u ON u.id = sv.user_id WHERE sv.show_id = ? AND sv.removed_at = '' ORDER BY sv.id")
     .all(show.id) as { id: number; booth: string; name: string }[];
@@ -120,6 +121,11 @@ function picture(kind: PreviewKind, id: number): Picture | null {
   const vendor = getVendor(kind === "card" ? entry?.show_vendor_id ?? 0 : id);
   const show = vendor && getShow(vendor.show_id);
   if (!vendor || !show) return null;
+  // A case or a card at a show that is called off brings nobody there: its link shows what the show's own link does.
+  if (show.called_off) {
+    const facts = hallFacts(show);
+    return { show_id: show.id, show_vendor_id: vendor.id, show_card_id: kind === "card" ? id : null, facts: { ...facts, asOf: undefined }, draw: (pen) => drawHall(pen, facts, "link") };
+  }
   const at = { show_id: show.id, show_vendor_id: vendor.id }, booth = boothText(entry?.booth ?? vendor.booth);
   if (kind === "card") {
     if (!entry) return null;
@@ -183,10 +189,10 @@ export function linkPicture(kind: PreviewKind, id: number): { png: Uint8Array<Ar
 /** For the address of the picture: changes when the picture may have. Cheap, because every view of the page asks for it. */
 export function pictureVersion(kind: PreviewKind, id: number): string {
   const from = "show_vendors sv JOIN shows s ON s.id = sv.show_id JOIN users u ON u.id = sv.user_id";
-  const cols = "sv.booth, u.name AS vendor, s.name AS show, s.starts_on, s.ends_on, s.city, s.region";
+  const cols = "sv.booth, u.name AS vendor, s.name AS show, s.starts_on, s.ends_on, s.city, s.region, s.called_off";
   const row = kind === "show"
     ? {
-        ...(getDb().prepare("SELECT s.name, s.starts_on, s.ends_on, s.city, s.region, s.venue, s.entry, s.entry_child, (SELECT updated_at FROM show_maps m WHERE m.show_id = s.id) AS map FROM shows s WHERE s.id = ?").get(id) as object),
+        ...(getDb().prepare("SELECT s.name, s.starts_on, s.ends_on, s.city, s.region, s.venue, s.entry, s.entry_child, s.called_off, (SELECT updated_at FROM show_maps m WHERE m.show_id = s.id) AS map FROM shows s WHERE s.id = ?").get(id) as object),
         vendors: openCases(id).length, cards: listedAt(id).filter(isThere).length,
       }
     : kind === "case"
@@ -201,7 +207,8 @@ export function pictureVersion(kind: PreviewKind, id: number): string {
   return hashed(row).slice(0, 8);
 }
 /** In words, for those who cannot see it. */
-export function pictureAlt(kind: PreviewKind, what: { title: string; booth?: string; show: string }): string {
+export function pictureAlt(kind: PreviewKind, what: { title: string; booth?: string; show: string; off?: boolean }): string {
+  if (what.off) return `${what.show}: called off`;
   if (kind === "show") return `${what.show}: the tables that are on ShowSwap`;
   return kind === "case" ? `Cards of ${what.title} laid out on a hall carpet${what.booth ? `, booth ${what.booth}` : ""}` : `${what.title}, drawn on a hall carpet${what.booth ? `, booth ${what.booth}` : ""}`;
 }

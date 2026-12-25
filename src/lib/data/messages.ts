@@ -15,6 +15,8 @@ export type ThreadSummary = Thread & {
   other_name: string;
   /** 1: the other one is the organizer of the show the thread is about. The show's own row says so, never a name. */
   runs_show: number;
+  /** The booth of the other one's own table at that show, '' without a number. Null: they have none there, whatever they call themselves. */
+  other_booth: string | null;
   /** True when the viewer is the vendor side of the thread. */
   i_am_vendor: boolean;
   show_slug: string | null;
@@ -40,7 +42,8 @@ const SUMMARY_SELECT = `
   SELECT t.*, o.id AS other_id, CASE WHEN s.organizer_id = o.id THEN 1 ELSE 0 END AS runs_show,
          -- Asked through the show's page, and has neither a table there nor answered: their name is still their own.
          CASE WHEN s.organizer_id = o.id AND t.starter_id = @me AND t.show_card_id IS NULL AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.thread_id = t.id AND m.sender_id = o.id)
-           AND NOT EXISTS (SELECT 1 FROM show_vendors sv WHERE sv.show_id = s.id AND sv.user_id = o.id) THEN 'The organizer' ELSE o.name END AS other_name, s.slug AS show_slug, s.name AS show_name,
+           AND NOT EXISTS (SELECT 1 FROM show_vendors sv WHERE sv.show_id = s.id AND sv.user_id = o.id) THEN 'The organizer' ELSE o.name END AS other_name,
+         (SELECT w.booth FROM show_vendors w WHERE w.show_id = t.show_id AND w.user_id = o.id AND w.removed_at = '') AS other_booth, s.slug AS show_slug, s.name AS show_name,
          c.id AS card_id, c.name AS card_name, c.set_name AS c_set_name, c.card_number AS c_card_number, c.year AS c_year,
          c.variant AS c_variant, c.grader AS c_grader, c.grade AS c_grade,
          lm.body AS last_body, lm.created_at AS last_at, lm.sender_id AS last_sender_id,
@@ -124,20 +127,28 @@ export function getOrCreateThread(
 export const MAX_UNANSWERED = 5, MAX_UNANSWERED_PERSON = 10;
 /** After this long somebody may ask again. */
 const QUIET_DAYS = 7;
-function assertAnswered(me: number, t: Thread): void {
-  const other = t.starter_id === me ? t.vendor_id : t.starter_id, db = getDb();
+/** What `me` wrote to `other` since they last answered, in this conversation and in all. Zero while the two have something to arrange. */
+function unanswered(me: number, other: number, threadId: number): { here: number; all: number } {
+  const db = getDb();
   const between = "FROM messages m JOIN threads t ON t.id = m.thread_id WHERE ((t.starter_id = @me AND t.vendor_id = @other) OR (t.starter_id = @other AND t.vendor_id = @me))";
-  const { here, all } = db.prepare(
+  const n = db.prepare(
     `SELECT COALESCE(SUM(m.thread_id = @thread), 0) AS here, COUNT(*) AS "all" ${between} AND m.sender_id = @me AND m.created_at > @since AND NOT EXISTS (SELECT 1 FROM trade_messages tm WHERE tm.message_id = m.id)
        AND m.id > COALESCE((SELECT MAX(m.id) ${between} AND m.sender_id = @other), 0)`,
-  ).get({ me, other, thread: t.id, since: new Date(Date.now() - QUIET_DAYS * 86_400_000).toISOString() }) as { here: number; all: number };
-  if (here < MAX_UNANSWERED && all < MAX_UNANSWERED_PERSON) return;
+  ).get({ me, other, thread: threadId, since: new Date(Date.now() - QUIET_DAYS * 86_400_000).toISOString() }) as { here: number; all: number };
+  if (n.all < MAX_UNANSWERED) return n;
   // The two have something to arrange: "I am at the door", "back in ten".
   if (db.prepare(
     `SELECT 1 FROM reservations r JOIN show_cards sc ON sc.id = r.show_card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id
      WHERE r.status = 'confirmed' AND ((r.requester_id = @me AND sv.user_id = @other) OR (r.requester_id = @other AND sv.user_id = @me)) LIMIT 1`,
-  ).get({ me, other })) return;
-  const { name } = db.prepare("SELECT name FROM users WHERE id = ?").get(other) as { name: string };
+  ).get({ me, other })) return { here: 0, all: 0 };
+  return n;
+}
+/** A hold can still be asked for then, but without a note: it would be the sixth message (./reservations). */
+export const noNoteTo = (me: number, other: number): boolean => unanswered(me, other, 0).all >= MAX_UNANSWERED;
+function assertAnswered(me: number, t: Thread): void {
+  const other = t.starter_id === me ? t.vendor_id : t.starter_id, { here, all } = unanswered(me, other, t.id);
+  if (here < MAX_UNANSWERED && all < MAX_UNANSWERED_PERSON) return;
+  const { name } = getDb().prepare("SELECT name FROM users WHERE id = ?").get(other) as { name: string };
   throw new ValidationError(`Not sent. ${name} has ${here < MAX_UNANSWERED ? MAX_UNANSWERED_PERSON : MAX_UNANSWERED} messages in a row from you and has not answered yet. You can write again when they do. At the show, their table is the quickest way`);
 }
 

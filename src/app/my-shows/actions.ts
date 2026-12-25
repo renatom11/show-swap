@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import {
-  assertBoothFree, setKidsLine, setPartial, LOCATIONS, SHOW_CARD_STATUSES, ValidationError, bulkUpdateCase, casePlaces, completeReservation, countMyCards, getList, getRegistration, getShow,
+  assertBoothFree, setKidsLine, setPartial, LOCATIONS, SHOW_CARD_STATUSES, ValidationError, bulkUpdateCase, casePlaces, completeReservation, countMyCards, getList, getRegistration, joinUnder, getShow,
   lastCase, leaveShow, listMyCardIds, moveToTable, offerSpareKey, registerForShow, removeManyFromCase, sayPlaces, setLocation, setStatus, takeIn, tradeBack, updateRegistration,
 } from "@/lib/data";
 import { plural } from "@/components/format";
@@ -12,7 +12,7 @@ import { addUnlessMissing, noticeParam } from "../_lib/missing";
 import { refreshPricesLater } from "../_lib/prices";
 import type { ShowCardStatus } from "@/lib/types";
 import { oneOf, toId, toIds, type ActionResult, type FormState } from "../cards/_lib/options";
-import { SIGNED_OUT, failure, str, typedValues } from "../cards/_lib/server";
+import { SIGNED_OUT, failure, notJoined, str, typedValues } from "../cards/_lib/server";
 import { holdEffect } from "./_lib/holdWords";
 import { holdsForIds } from "./_lib/holds";
 
@@ -31,11 +31,11 @@ export async function joinShowAction(showId: number, _prev: FormState, form: For
     if (!show) throw new ValidationError("That show is no longer listed");
     if (getRegistration(user.id, show.id)) throw new ValidationError("You are already signed up for this show");
     assertBoothFree(user.id, show.id, str(form.get("booth"), 20));
-    registerForShow(user.id, show.id, str(form.get("booth"), 20), str(form.get("blurb"), 300));
+    joinUnder(user.id, str(form.get("name"), 80), () => registerForShow(user.id, show.id, str(form.get("booth"), 20), str(form.get("blurb"), 300)));
     offerSpareKey(user.id, show);
     slug = show.slug;
   } catch (e) {
-    return { error: failure(e).message, values: typedValues(form) };
+    return notJoined(e, user.name, form);
   }
   refresh();
   redirect(`/my-shows/${slug}?joined=1`);

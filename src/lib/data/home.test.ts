@@ -16,7 +16,7 @@ let organizer: User;
 let n = 0;
 const mkShow = (name: string, starts_on = "2026-06-06", owner = organizer) => createShow(owner.id, { name, starts_on, ends_on: starts_on, timezone: "UTC" });
 function vendor(show: Show, booth: string, names: string[], location: CardLocation = "on_floor"): User {
-  const user = makeUser(`Table ${booth}`);
+  const user = makeUser(`Table ${booth} ${++n}`);
   registerForShow(user.id, show.id, booth, "");
   const { cardIds } = saveImport(user.id, "collectr", names.map((name) => imported({ name, category: name, dedupe_key: `h${n++}` })));
   addCardsToCase(user.id, show.id, cardIds, location);
@@ -104,7 +104,7 @@ describe("homeShowFor", () => {
 
   it("goes by what they have at a show: their own live one, else their next one", () => {
     const first = mkShow("Now A");
-    for (const booth of ["1", "2"]) registerForShow(makeUser().id, first.id, booth, ""); // Without tables it would stand last.
+    for (const booth of ["1", "2"]) registerForShow(makeUser(`Shop ${booth}`).id, first.id, booth, ""); // Without tables it would stand last.
     const second = openShow();
     const later = mkShow("Later", "2026-07-01");
     const seller = makeUser();

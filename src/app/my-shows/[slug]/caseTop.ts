@@ -6,6 +6,7 @@
 // Nothing else goes above the cards: a vendor opens this page fifty times a day to get to a card.
 import { AcrossIcon, AskIcon, BinderIcon, BoothIcon, BoxIcon, ClockIcon, CartIcon, EyeIcon, HoldIcon, LoopIcon, PeopleIcon, PictureIcon, PostIcon, SignIcon, StampIcon, TableIcon } from "@/components/icons";
 import { plural } from "@/components/format";
+import { senderTag } from "@/components/sender";
 import type { Way } from "@/components/WayList";
 import {
   type MyHelp, type NotMine, lentWaiting, asksAheadWaiting, beforeNote, doorsNow, eyesWaiting, groupsWaiting, helpNews, listForVendor, listMyShows, loopsWaitingCount, myTrailPieces, packList, packProgress, sentToMe, slabsOut, spotsWaiting, stillExpected, storyPrompt, tableNews, tablesAt, thanksLine, tradesWaitingAt, trailThanks,
@@ -73,7 +74,7 @@ export function caseTop(userId: number, show: Show, reg: { id: number; booth: st
     const [last] = holds, people = new Set(holds.map((r) => r.requester_id)).size;
     now.push({
       key: "holds", count: people, href: "/reservations?tab=requests",
-      text: people > 1 ? `${last.requester_name} and ${people - 1} more ask you to hold cards` : `${last.requester_name} asks you to hold ${holds.length === 1 ? last.name : `${holds.length} cards`}`,
+      text: people > 1 ? `${last.requester_name} and ${people - 1} more ask you to hold cards` : `${last.requester_name} (${senderTag(last.requester_booth)}) asks you to hold ${holds.length === 1 ? last.name : `${holds.length} cards`}`,
     });
   }
   if (at.length) {

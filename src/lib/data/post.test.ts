@@ -2,8 +2,8 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { getDb } from "@/lib/db";
 import type { Show, User } from "@/lib/types";
 import {
-  addCardsToCase, confirmReservation, createShow, createWant, getCase, getRegistration, hallDesk, keepPost, linkPicture, makeLot, openPost, pictureVersion, postDesk, postNews,
-  recordAsk, registerForShow, removeFromCase, requestReservation, saveImport, setLocation, setStatus, startMissing, todayIso, updateRegistration,
+  addCardsToCase, callOffShow, confirmReservation, createShow, createWant, getCase, getRegistration, hallDesk, keepPost, linkPicture, makeLot, openPost, pictureVersion, postDesk, postNews,
+  putShowOn, recordAsk, registerForShow, removeFromCase, requestReservation, saveImport, setLocation, setStatus, startMissing, todayIso, updateRegistration,
 } from "./index";
 import { MAX_POST_LINKS } from "./post";
 import { MAX_LINK_PICTURES } from "./preview";
@@ -123,6 +123,19 @@ describe("pictures for links", () => {
     expect(linkPicture("case", reg)!.tag).not.toBe(first.tag);
     expect(pictureVersion("case", reg)).not.toBe(v);
     expect(rows()).toBe(1);
+  });
+  it("of a show that is called off say so, for its cases and cards too, until it is put back on", () => {
+    const kinds = [["show", show.id], ["case", reg], ["card", sc("Lugia")]] as const;
+    const look = () => kinds.map(([k, id]) => [linkPicture(k, id)!.tag, pictureVersion(k, id)]);
+    const before = look();
+    callOffShow(org.id, show.id);
+    const off = look();
+    off.flat().forEach((t, i) => expect(t).not.toBe(before.flat()[i]));
+    expect(new Set(off.map(([tag]) => tag)).size).toBe(1);
+    expect(hallDesk(org.id, show.id)).toMatchObject({ off: true, vendors: 0, cards: 0, names: [], map: null });
+    putShowOn(org.id, show.id);
+    expect(look()).toEqual(before);
+    expect(hallDesk(org.id, show.id)).not.toHaveProperty("off");
   });
   it("are gone, stored ones too, when the case is closed or the card has left it", () => {
     const lugia = sc("Lugia"), muk = sc("Raichu");

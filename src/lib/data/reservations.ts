@@ -5,6 +5,7 @@ import { backAtTable } from "./away-end";
 import { HOLD_VIEW, holdsIn } from "./case-desk";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { isNoBooth } from "@/lib/floormap";
+import { noNoteTo } from "./messages";
 import { settleLoops } from "./loop-settle";
 import { assertLoose } from "./lot-guard";
 import { isRinger, ringAsked, ringClosing, ringHold } from "./ring";
@@ -32,6 +33,8 @@ export type ReservationView = Reservation &
     vendor_id: number;
     vendor_name: string;
     requester_name: string;
+    /** Of their own table at this show, '' without a number. Null: a visitor, whatever they call themselves. */
+    requester_booth: string | null;
   };
 
 /** Pending first, then confirmed, then the rest; newest first inside each group. */
@@ -80,6 +83,7 @@ function assertRoom(userId: number, sc: { show_id: number; reg: number; vendor: 
  * "Hold this, I'm coming to see it." Starts as pending until the vendor confirms.
  * You cannot hold your own card for yourself or one that is sold/traded. If you already have an open (pending or confirmed)
  * reservation on the card, that one is returned with its note and eta updated instead of creating a second. A card that is not for sale has none.
+ * After MAX_UNANSWERED messages without an answer it goes without a note.
  * `agreed`: both sides have said yes already (a trade, a loop, a lot, at the table), so nobody is asked and no limit counts.
  */
 export function requestReservation(userId: number, showCardId: number, note = "", eta = "", agreed = false): ReservationView {
@@ -97,8 +101,10 @@ export function requestReservation(userId: number, showCardId: number, note = ""
   if (sc.status === "sold" || sc.status === "traded") throw new ValidationError("That card is no longer available");
   assertLoose([showCardId]);
   const open = db
-    .prepare("SELECT id FROM reservations WHERE show_card_id = ? AND requester_id = ? AND status IN ('pending', 'confirmed')")
-    .get(showCardId, userId) as { id: number } | undefined;
+    .prepare("SELECT id, note FROM reservations WHERE show_card_id = ? AND requester_id = ? AND status IN ('pending', 'confirmed')")
+    .get(showCardId, userId) as { id: number; note: string } | undefined;
+  // Who has five messages waiting there gets no further one through as a note. One that stands stays as it is.
+  if (!agreed && (note ?? "").trim() && noNoteTo(userId, sc.vendor_id)) note = open?.note ?? "";
   if (open) {
     db.prepare("UPDATE reservations SET note = ?, eta = ?, updated_at = ? WHERE id = ?").run(note.trim(), eta.trim(), nowIso(), open.id);
     return load(open.id);

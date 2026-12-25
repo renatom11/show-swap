@@ -35,17 +35,17 @@ export async function reserveCard(prev: ReserveState, formData: FormData): Promi
   if (showIsOver(show)) return { ...typed, error: "This show has ended" };
   if (eta.length > MAX_ETA_LENGTH) return { ...typed, etaError: `Keep this under ${MAX_ETA_LENGTH} characters` };
   if (note.length > MAX_NOTE_LENGTH) return { ...typed, noteError: `Keep this under ${MAX_NOTE_LENGTH} characters` };
-  let had: boolean;
+  let had: boolean, left: boolean;
   const tap = await tapId();
   try {
-    had = once(user.id, tap, () => {
+    // `left`: the vendor has several messages waiting, so what was typed as a note stayed behind.
+    ({ had, left } = once(user.id, tap, () => {
       const open = getMyOpenReservation(user.id, entry.show_card_id) !== null;
-      requestReservation(user.id, entry.show_card_id, note, eta);
-      return open;
-    });
+      return { had: open, left: requestReservation(user.id, entry.show_card_id, note, eta).note !== note };
+    }));
   } catch (err) {
     return { ...typed, error: errorMessage(err) };
   }
   revalidatePath("/", "layout");
-  return { ...typed, saved: (prev.saved ?? 0) + 1, ...(had ? { said: "Saved. The vendor sees the new details." } : { said: "Hold asked, not answered yet.", at: "my-hold" }) };
+  return { ...typed, saved: (prev.saved ?? 0) + 1, ...(left ? { said: "It went without your note: the vendor has several messages from you and has not answered yet.", at: "my-hold" } : had ? { said: "Saved. The vendor sees the new details." } : { said: "Hold asked, not answered yet.", at: "my-hold" }) };
 }

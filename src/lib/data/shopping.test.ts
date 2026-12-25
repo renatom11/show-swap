@@ -122,7 +122,7 @@ describe("what to buy", () => {
 
   it("counts only people with something to do at that show, and not me or paused wants", () => {
     vendor("Pulls", room, "B7", [["Umbreon"]]);
-    const far = Array.from({ length: 3 }, () => makeUser());
+    const far = Array.from({ length: 3 }, (_, i) => makeUser(`Far ${i}`));
     for (const u of far) createWant(u.id, { query: "umbreon" });
     createWant(me.id, { query: "umbreon", show_id: next.id });
     expect(names()).toEqual([]);

@@ -8,6 +8,7 @@ import { LocationBadge, StatusBadge } from "@/components/badges";
 import { BoothTag } from "@/components/BoothTag";
 import { CardFace } from "@/components/CardFace";
 import { cx } from "@/components/cx";
+import { senderTag } from "@/components/sender";
 import { MarketValue } from "@/components/MarketValue";
 import { BlockPerson, Report } from "@/components/Report";
 import { Badge, Button } from "@/components/ui";
@@ -82,7 +83,7 @@ export default async function ThreadPage({ params, searchParams }: PageProps<"/i
           <h1 className="type-title min-w-0 flex-1 truncate text-xl @max-[17rem]:w-full @max-[17rem]:flex-none @max-[17rem]:whitespace-normal @max-[17rem]:wrap-anywhere">{thread.other_name}</h1>
           {canProposeIn(user.id, thread) && <Button href={`/trades/new?thread=${thread.id}`} variant="secondary" size="sm" className="shrink-0">Propose a trade</Button>}
         </div>
-        {thread.runs_show === 1 && <p className="-mt-1 mb-1"><RunsShow /></p>}
+        {thread.runs_show === 1 ? <p className="-mt-1 mb-1"><RunsShow /></p> : thread.i_am_vendor && thread.show_id !== null && <p className="-mt-1 mb-1 text-sm font-semibold first-letter:uppercase">{senderTag(thread.other_booth)}</p>}
         <Context thread={thread} me={user.id} />
       </header>
 

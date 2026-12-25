@@ -12,8 +12,10 @@ export interface ReserveFormProps {
   live?: boolean;
   /** The open reservation being changed, if any. */
   current?: { eta: string; note: string };
+  /** That vendor has not answered several messages, so no note goes along. */
+  noNote?: string;
 }
-export function ReserveForm({ showCardId, submitLabel, live, current }: ReserveFormProps) {
+export function ReserveForm({ showCardId, submitLabel, live, current, noNote }: ReserveFormProps) {
   const [state, action] = useAloud<ReserveState, FormData>(reserveCard, {});
   return (
     <form action={action} className="space-y-4">
@@ -28,7 +30,7 @@ export function ReserveForm({ showCardId, submitLabel, live, current }: ReserveF
         defaultValue={state.eta ?? current?.eta}
         error={state.etaError}
       />
-      <Textarea
+      {noNote ? <><input type="hidden" name="note" value={current?.note ?? ""} /><p className="text-sm text-muted wrap-anywhere">{noNote} has several messages from you and has not answered yet, so a hold goes without a note.</p></> : <Textarea
         label="Note to the vendor"
         name="note"
         optional
@@ -36,7 +38,7 @@ export function ReserveForm({ showCardId, submitLabel, live, current }: ReserveF
         maxLength={MAX_NOTE_LENGTH}
         defaultValue={state.note ?? current?.note}
         error={state.noteError}
-      />
+      />}
       {state.error && <Notice tone="error">{state.error}</Notice>}
       {!!state.saved && current && <Notice tone="success" quiet>Saved. The vendor sees the new details.</Notice>}
       <SubmitButton block pendingLabel="Sending…">{submitLabel}</SubmitButton>

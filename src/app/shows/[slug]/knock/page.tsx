@@ -23,12 +23,12 @@ export default async function KnockPage({ params }: Props) {
   if (!show) notFound();
   const base = `/shows/${show.slug}`, origin = siteOrigin(await headers());
   const back = <p className="text-sm"><Link href={base} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">{show.name}</Link></p>;
-  if (showPhase(show) !== "live" || !origin) {
+  if (showPhase(show) !== "live" || !origin || show.called_off) {
     return (
       <div className="page-narrow">
         {back}
         <h1 className="sr-only">For a table at {show.name}</h1>
-        <EmptyState title="This is for the days of the show" action={<Button href={base}>Back to the show</Button>}>While the show is on, you can show this page to a table that is not on ShowSwap yet.</EmptyState>
+        <EmptyState title={show.called_off ? "This show is called off" : "This is for the days of the show"} action={<Button href={base}>Back to the show</Button>}>{show.called_off ? "No table can join it now." : "While the show is on, you can show this page to a table that is not on ShowSwap yet."}</EmptyState>
       </div>
     );
   }

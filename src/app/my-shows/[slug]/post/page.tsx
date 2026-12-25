@@ -25,6 +25,8 @@ export default async function PostPage({ params }: RouteProps<"slug">) {
   const desk = postDesk(user.id, show.id);
   const nothing = phase === "past"
     ? { title: "This show is over", says: "Make the next picture when you have a case at your next show.", action: <Button href="/my-shows">My table</Button> }
+    : show.called_off
+      ? { title: "This show is called off", says: "A picture of your case would bring people to a show that does not take place. If the organizer puts it back on, it is here again.", action: <Button href={base}>Back to my case</Button> }
     : desk.closed
       ? { title: "Your case is closed", says: "It is not on the show’s pages, so a link to it would open nothing.", action: <Button href={base}>Back to my case</Button> }
       : desk.cards.length === 0

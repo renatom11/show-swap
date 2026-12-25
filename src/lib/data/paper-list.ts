@@ -4,12 +4,14 @@
 // - It can be deleted at any time, goes with the account, and goes by itself PAPER_KEPT_DAYS after the show.
 import { getDb } from "@/lib/db";
 import type { Clock } from "@/lib/format";
-import { comparePaper, readPaper, writePaper, type Compared, type OnSite, type PaperLine } from "@/lib/paper-list";
+import { sameVendorName } from "@/lib/look-alike";
+import { comparePaper, readPaper, sameBooth, writePaper, type Compared, type OnSite, type PaperLine } from "@/lib/paper-list";
 import { plainText } from "@/lib/plain-text";
 import type { Show } from "@/lib/types";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { openCases } from "./sheets";
 import { getShow } from "./shows";
+import { stopsAt } from "./stops";
 import { assertActive } from "./standing";
 import { nowIso } from "./util";
 
@@ -69,10 +71,18 @@ export interface Paper {
   /** Tables on the list that nobody has yet: a number without a name. */
   nameless: string[];
   total: number;
+  /** The organizer took that table off the show. */
+  off: Compared[];
   missing: Compared[]; bare: Compared[]; ready: Compared[];
   /** Signed up, and on no line. */
   extra: OnSite[];
 }
+/** Off by the organizer, with the name they had then: the account may have another one since. */
+const offTables = (showId: number): OnSite[] => {
+  const rows = getDb().prepare("SELECT sv.id, u.name, sv.booth FROM show_vendors sv JOIN users u ON u.id = sv.user_id WHERE sv.show_id = ? AND sv.removed_at LIKE 'organizer%'").all(showId) as { id: number; name: string; booth: string }[];
+  const kept = stopsAt(showId).filter((s) => s.name).map((s) => ({ id: s.show_vendor_id, name: s.name, booth: s.booth }));
+  return [...kept, ...rows.filter((r) => !kept.some((k) => k.id === r.id))].map((t) => ({ ...t, cards: 0 }));
+};
 export function paperOf(userId: number, showId: number): Paper {
   const show = ownShow(userId, showId), kept = rowOf(userId, showId), own = kept ?? [];
   const before = !kept && show.from_show ? linesOf(userId, show.from_show) : [];
@@ -80,10 +90,18 @@ export function paperOf(userId: number, showId: number): Paper {
   const cases = own.length ? openCases(showId) : [], mine = cases.find((c) => c.user_id === userId)?.id;
   const { lines, extra } = comparePaper(own, cases.map((c) => ({ id: c.id, name: c.name, booth: c.booth, cards: c.cards.length })));
   lines.sort((a, b) => Number(!a.booth) - Number(!b.booth) || order(a.booth, b.booth));
+  // A table that was taken off is not one that has not joined. Only by its name: whoever stands on the list at the number it had may still come.
+  const gone = own.length ? offTables(showId) : [], waits = lines.filter((l) => !l.on);
+  const off = gone.length ? comparePaper(waits, gone).lines.flatMap((l, i) => (l.by === "name" || l.by === "booth" && !l.name ? [waits[i]] : [])) : [], still = (l: Compared) => !l.on && !off.includes(l);
   return {
     text: writePaper(own.length ? own : before), from: before.length ? getShow(show.from_show!)?.name ?? "" : "", offer: before.length, total: own.length,
-    missing: lines.filter((l) => !l.on && l.name), nameless: lines.filter((l) => !l.on && !l.name).map((l) => l.booth), bare: lines.filter((l) => l.on?.cards === 0), ready: lines.filter((l) => l.on && l.on.cards > 0), extra: extra.filter((v) => v.id !== mine),
+    off, missing: lines.filter((l) => still(l) && l.name), nameless: lines.filter((l) => still(l) && !l.name).map((l) => l.booth), bare: lines.filter((l) => l.on?.cards === 0), ready: lines.filter((l) => l.on && l.on.cards > 0), extra: extra.filter((v) => v.id !== mine),
   };
+}
+
+/** Is a table with this name and this number on the organizer's own list? Only for two tables with one name (./own-line), and nobody is told. */
+export function onPaper(show: { id: number; organizer_id: number }, table: { name: string; booth: string }): boolean {
+  return linesOf(show.organizer_id, show.id).some((l) => sameBooth(l.booth, table.booth) && l.name !== "" && [l.name, ...l.name.split(/[,/()]/)].some((n) => sameVendorName(n, table.name)));
 }
 
 /** Of shows that are over for a while. */

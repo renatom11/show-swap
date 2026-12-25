@@ -29,11 +29,12 @@ export default async function SlipsPage({ params, searchParams }: Props) {
   if (!show) notFound();
   const base = `/shows/${show.slug}`, user = await requireUser(`${base}/slips`);
   const phase = showPhase(show), origin = siteOrigin(await headers());
-  if (show.organizer_id !== user.id || phase === "past") {
+  if (show.organizer_id !== user.id || phase === "past" || show.called_off) {
+    const off = phase !== "past" && show.organizer_id === user.id;
     return (
       <div className="page-narrow">
         <h1 className="sr-only">Slips for tables at {show.name}</h1>
-        <EmptyState title={phase === "past" ? "This show is over" : "Only the organizer can print these"} action={<Button href={base}>Back to the show</Button>}>{phase === "past" ? "The slips are for tables that join while it is on." : "Behind a table yourself? Your own case is under My table."}</EmptyState>
+        <EmptyState title={off ? "This show is called off" : phase === "past" ? "This show is over" : "Only the organizer can print these"} action={<Button href={base}>Back to the show</Button>}>{off ? "There is no table to invite. When the show takes place after all, the slips are here again." : phase === "past" ? "The slips are for tables that join while it is on." : "Behind a table yourself? Your own case is under My table."}</EmptyState>
       </div>
     );
   }

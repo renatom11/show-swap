@@ -142,7 +142,7 @@ describe("the code", () => {
 describe("what a helper does", () => {
   it("answers a hold as the vendor would, once, and it is noted", () => {
     const r = requestReservation(casey.id, id.Lugia, "Is it the holo?", "2pm");
-    expect(helpDesk(sam.id, show.id)!.holds).toEqual([{ id: r.id, card: id.Lugia, title: "Lugia", name: "Casey", note: "Is it the holo?", eta: "2pm" }]);
+    expect(helpDesk(sam.id, show.id)!.holds).toEqual([{ id: r.id, card: id.Lugia, title: "Lugia", name: "Casey", booth: null, note: "Is it the holo?", eta: "2pm" }]);
     tap("hold", r.id, { say: "yes" });
     tap("hold", r.id, { say: "yes" });
     expect(listForRequester(casey.id)[0]).toMatchObject({ status: "confirmed", vendor_id: dana.id });

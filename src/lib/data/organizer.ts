@@ -25,6 +25,7 @@ import { openCases } from "./sheets";
 import { getShow } from "./shows";
 import { assertActive, assertOwnAccount, closedTo } from "./standing";
 import { leavingTables } from "./leaving";
+import { closeName, openName, stopsAt } from "./stops";
 import { LEFT_MARK, offByOrganizer, tx } from "./util";
 import { minuteAt } from "./walk";
 import { settleTables } from "./which-table";
@@ -178,7 +179,7 @@ export function takeBackNotHere(userId: number, showVendorId: number, at: Clock 
 
 /**
  * Organizer only: this table is not on any page of the show any more. Nothing is deleted: cards, holds, messages and notes stay with the vendor,
- * who reads who did it. They cannot join again by themselves. Whoever has a hold there is told that much and no reason.
+ * who reads who did it. They cannot join again by themselves, and until they are let back or freeTable, nobody else has a table there with that name or number. Whoever has a hold there is told that much and no reason.
  */
 export function takeOff(userId: number, showVendorId: number, at: Clock = new Date()): void {
   assertActive(userId);
@@ -187,6 +188,7 @@ export function takeOff(userId: number, showVendorId: number, at: Clock = new Da
     const { show, reg } = tableOf(userId, showVendorId, at), when = iso(at);
     const holds = new Set(holdsIn(reg.id).filter((h) => h.status === "pending" || h.status === "confirmed").map((h) => h.requester_id));
     hideTable(reg.id, `organizer:${when}`);
+    closeName(reg, when);
     const boss = one<{ name: string }>("SELECT name FROM users WHERE id = ?", userId)!.name;
     tellVendor(reg, show, `off:${when}`, `${boss}, the organizer of ${show.name}, took your table off this show. Visitors do not see it any more. Your cards, holds, messages and notes are all still there. Only the organizer can let your table back: you can write to them from My case.`);
     for (const id of holds) notify(id, { kind: "hold", dedupeKey: `off:${reg.id}:${when}:${id}`, href: "/reservations", text: `${reg.name}’s table is not on the pages of ${show.name} any more. Your hold there is between you and them: write to them before you go for it.` });
@@ -198,6 +200,7 @@ export function letBack(userId: number, showVendorId: number, at: Clock = new Da
   tx(() => {
     const reg = regOf(showVendorId), show = assertRuns(userId, reg?.show_id ?? 0, at), when = iso(at);
     if (!reg || !offByOrganizer(reg.removed_at)) return;
+    openName(reg.id);
     const back = `The organizer of ${show.name} let your table back.`;
     if (reg.removed_at.startsWith(LEFT_MARK)) {
       leavingTables([reg.id]);
@@ -211,13 +214,27 @@ export function letBack(userId: number, showVendorId: number, at: Clock = new Da
     tellVendor(reg, show, `back:${when}`, `${back} Visitors see it again, with every card.${holder ? ` Booth ${reg.booth} is ${holder.name}’s now, so your table has no number: write the new one on My case.` : ""}`);
   });
 }
-export interface OffTable { id: number; user_id: number; name: string; booth: string; day: string }
+/** Organizer only: somebody else may have that name and number now. The table itself stays off. `stopId`: OffTable.stop. */
+export function freeTable(userId: number, showId: number, stopId: number, at: Clock = new Date()): void {
+  assertActive(userId);
+  assertRuns(userId, showId, at);
+  getDb().prepare("DELETE FROM table_stops WHERE id = ? AND show_id = ?").run(stopId, showId);
+}
+export interface OffTable {
+  /** 0: that account is not here any more, and only its name and number are still closed. */
+  id: number; user_id: number; name: string; booth: string; day: string;
+  /** Its name and number are closed to others: a row of table_stops, or 0 once they are free. */
+  stop: number;
+}
 /** For the organizer's page about tables. */
 export function tablesOff(userId: number, showId: number): OffTable[] {
   const show = getShow(showId);
   if (!show || show.organizer_id !== userId) throw new NotAllowedError("Only the organizer of this show can see this");
-  return all<OffTable & { removed_at: string }>("SELECT sv.id, sv.user_id, u.name, sv.booth, sv.removed_at FROM show_vendors sv JOIN users u ON u.id = sv.user_id WHERE sv.show_id = ? AND sv.removed_at LIKE 'organizer%' ORDER BY sv.removed_at DESC", showId)
-    .map(({ removed_at, ...t }) => ({ ...t, day: removed_at.slice(removed_at.indexOf(":") + 1, removed_at.indexOf(":") + 11) }));
+  const stops = stopsAt(showId), rows = all<OffTable & { removed_at: string }>("SELECT sv.id, sv.user_id, u.name, sv.booth, sv.removed_at FROM show_vendors sv JOIN users u ON u.id = sv.user_id WHERE sv.show_id = ? AND sv.removed_at LIKE 'organizer%' ORDER BY sv.removed_at DESC", showId);
+  return [
+    ...rows.map(({ removed_at, ...t }) => ({ ...t, day: removed_at.slice(removed_at.indexOf(":") + 1, removed_at.indexOf(":") + 11), stop: stops.find((s) => s.show_vendor_id === t.id)?.id ?? 0 })),
+    ...stops.filter((s) => !rows.some((r) => r.id === s.show_vendor_id)).map((s) => ({ id: 0, user_id: 0, name: s.name || "An account that was deleted", booth: s.booth, day: s.at.slice(0, 10), stop: s.id })),
+  ];
 }
 
 // ---------------------------------------------------------------- a word to everybody

@@ -1,4 +1,5 @@
 import { getDb } from "@/lib/db";
+import { isNoBooth } from "@/lib/floormap";
 import { isSoldCopy } from "./handed";
 import type { CaseEntry, Show, ShowVendor } from "@/lib/types";
 import { getCase } from "./case";
@@ -9,7 +10,9 @@ import { assertNoneLent } from "./lent-settle";
 import { leavingLine } from "./line";
 import { settleLoopsOf } from "./loop-settle";
 import { getShow } from "./shows";
-import { assertOwnLine, assertOwnProfile } from "./own-line";
+import { getUser, updateProfile } from "./accounts";
+import { assertNameFree, assertOwnLine, assertOwnProfile } from "./own-line";
+import { assertOpenHere } from "./stops";
 import { LEFT_MARK, offByOrganizer, tx } from "./util";
 import { assertActive } from "./standing";
 import { compareNocase, listedIn, openCases, type OpenCase } from "./sheets";
@@ -28,6 +31,7 @@ export type VendorSummary = ShowVendor & {
 /** One of my registrations joined with its show. */
 export type MyShow = Show & { show_vendor_id: number; booth: string; blurb: string; card_count: number };
 
+const behind = (c: OpenCase) => (isNoBooth(c.booth) ? (c.cards.length ? 1 : 2) : 0);
 function summary({ cards, ...reg }: OpenCase): VendorSummary {
   const at = { on_floor: 0, behind_case: 0, off_site: 0 };
   for (const c of cards) at[c.location]++;
@@ -43,6 +47,9 @@ export function registerForShow(userId: number, showId: number, booth = "", blur
   const had = getRegistration(userId, showId);
   if (offByOrganizer(had?.removed_at)) throw new NotAllowedError(`The organizer of ${show.name} took your table off this show. Write to them on the show’s page: they can let you back`);
   if (!had && show.called_off) throw new ValidationError("The organizer has called this show off");
+  // Somebody who has a table here keeps the name they came with.
+  if (had) { if ((booth ?? "").trim() !== had.booth) assertOpenHere(show, userId, { booth }, had.id); }
+  else assertNameFree(show, getUser(userId)!.name, booth ?? "", userId);
   assertOwnProfile(userId, showId, booth ?? "");
   assertOwnLine(userId, showId, booth ?? "", blurb ?? "");
   db.prepare(
@@ -53,6 +60,15 @@ export function registerForShow(userId: number, showId: number, booth = "", blur
   return getRegistration(userId, showId)!;
 }
 
+/** Join under another name, because a table there has theirs already: the account gets it, or neither happens. */
+export function joinUnder<T>(userId: number, name: string, join: () => T): T {
+  assertActive(userId);
+  return tx(() => {
+    if (name.trim() && name.trim() !== getUser(userId)?.name) updateProfile(userId, { name });
+    return join();
+  });
+}
+
 /** Vendor only (the registration must be yours). */
 export function updateRegistration(userId: number, showVendorId: number, patch: { booth?: string; blurb?: string }): ShowVendor {
   assertActive(userId);
@@ -60,6 +76,7 @@ export function updateRegistration(userId: number, showVendorId: number, patch: 
   if (!reg) throw new NotFoundError("Registration not found");
   if (reg.user_id !== userId) throw new NotAllowedError("That registration belongs to another vendor");
   const booth = patch.booth !== undefined ? patch.booth.trim() : reg.booth, blurb = patch.blurb !== undefined ? patch.blurb.trim() : reg.blurb;
+  if (booth !== reg.booth) assertOpenHere(getShow(reg.show_id)!, userId, { booth }, reg.id);
   if (booth !== reg.booth || blurb !== reg.blurb) assertOwnLine(userId, reg.show_id, booth, blurb);
   getDb().prepare("UPDATE show_vendors SET booth = ?, blurb = ? WHERE id = ?").run(booth, blurb, showVendorId);
   if (booth !== reg.booth) settleTables(showVendorId);
@@ -104,9 +121,9 @@ export function listMyShows(userId: number): MyShow[] {
     .all(userId) as Omit<MyShow, "card_count">[]).map((s) => ({ ...s, card_count: listedIn(s.show_vendor_id, userId).filter((c) => !c.copy).length }));
 }
 
-/** Vendors at a show, by booth then name (public). */
+/** Vendors at a show, by booth then name (public). Those without a number come after the others, and last whoever shows no cards either. */
 export function listVendors(showId: number): VendorSummary[] {
-  return openCases(showId).sort((a, b) => compareNocase(a.booth, b.booth) || compareNocase(a.name, b.name)).map(summary);
+  return openCases(showId).sort((a, b) => behind(a) - behind(b) || compareNocase(a.booth, b.booth) || compareNocase(a.name, b.name)).map(summary);
 }
 
 export function getVendor(showVendorId: number): VendorSummary | null {

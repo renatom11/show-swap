@@ -7,7 +7,7 @@ import { SignPage, signOptions } from "@/components/signs/Sign";
 import { Button, EmptyState, Notice, PageHeader } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { countTrail, getShowBySlug } from "@/lib/data";
-import { formatDateRange } from "@/lib/format";
+import { formatDateRange, showPhase } from "@/lib/format";
 import { siteOrigin } from "@/lib/origin";
 
 type Props = { params: Promise<{ slug: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
@@ -27,6 +27,14 @@ export default async function TrailPosterPage({ params, searchParams }: Props) {
       <div className="page-narrow">
         <h1 className="sr-only">Cards just to see: poster for {show.name}</h1>
         <EmptyState title="Only the organizer can print this poster" action={<Button href={trail}>See the cards</Button>} />
+      </div>
+    );
+  }
+  if (show.called_off && showPhase(show) !== "past") {
+    return (
+      <div className="page-narrow">
+        <h1 className="sr-only">Cards just to see: poster for {show.name}</h1>
+        <EmptyState title="This show is called off" action={<Button href={`/shows/${show.slug}`}>Back to the show</Button>}>There is nothing to go and see. When the show takes place after all, the poster is here again.</EmptyState>
       </div>
     );
   }

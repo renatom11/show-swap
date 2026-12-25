@@ -37,6 +37,16 @@ export default async function QuickPage({ params }: RouteProps<"slug">) {
       </div>
     );
   }
+  // Before any field, and before there is an account for it.
+  if (show.called_off && !reg) {
+    return (
+      <div className="page-narrow">
+        <p className="text-sm"><Link href={`/shows/${show.slug}`} className={LINK}>{show.name}</Link></p>
+        <h1 className="sr-only">Your table at {show.name}</h1>
+        <EmptyState title="This show is called off" action={<Button href={ROUTES.shows}>See open shows</Button>}>Its organizer said so, and nobody can join it now.</EmptyState>
+      </div>
+    );
+  }
   if (!user || !reg) {
     return (
       <div className="page-narrow">

@@ -61,8 +61,8 @@ export async function generateMetadata({ params }: PageProps<"/shows/[slug]/card
   if (!found) return { title: "Card not found" };
   const { entry, show } = found;
   const title = `${cardTitle(entry)} at ${show.name}`;
-  const description = `${entry.vendor_name}${entry.booth && !tablesOf(entry.booth).length ? `, booth ${entry.booth}` : ""}. ${locationText(entry, showPhase(show))}.`;
-  const alt = pictureAlt("card", { title: cardTitle(entry), booth: entry.booth, show: show.name });
+  const description = `${show.called_off ? "This show is called off. " : ""}${entry.vendor_name}${entry.booth && !tablesOf(entry.booth).length ? `, booth ${entry.booth}` : ""}. ${locationText(entry, showPhase(show))}.`;
+  const alt = pictureAlt("card", { title: cardTitle(entry), booth: entry.booth, show: show.name, off: show.called_off !== "" });
   return { title, description, ...(await linkPreview("card", entry.show_card_id, { title, description, url: `/shows/${show.slug}/cards/${entry.show_card_id}`, alt })) };
 }
 

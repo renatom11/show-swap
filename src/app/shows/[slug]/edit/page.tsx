@@ -53,7 +53,7 @@ export default async function EditShowPage({ params }: Props) {
           cancelHref={`/shows/${show.slug}`}
         />
       </Panel>
-      {!past && <Panel title="Invite vendors" className="mt-6">
+      {!past && !show.called_off && <Panel title="Invite vendors" className="mt-6">
         <p className="mb-4 text-muted">A short message with the link that signs a vendor up for this show. Paste it into a text, an email or your vendor group.</p>
         <InviteVendors show={show} />
         <LastVendors show={show} />

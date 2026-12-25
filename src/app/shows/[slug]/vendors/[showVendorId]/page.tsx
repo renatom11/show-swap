@@ -33,7 +33,8 @@ import { buyingOf, digTableAt, lineAt } from "@/lib/data";
 import { saysWords, sortWords } from "@/lib/dig/boxes";
 import { WHEN_WORDS, buyingWords, isBuying } from "@/lib/sell/kinds";
 import { BlockPerson, Report } from "@/components/Report";
-import { hasBlocked, mySaid } from "@/lib/data";
+import { SameName } from "@/components/SameName";
+import { hasBlocked, mySaid, nameTwins } from "@/lib/data";
 import { FromPost } from "@/components/post/FromPost";
 import { linkPreview } from "../../../../_lib/preview";
 import { boothIndex, matchBooths } from "@/lib/floormap";
@@ -63,8 +64,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (!found) return { title: "Vendor not found" };
   const { vendor, show } = found;
   const title = `${vendor.name}${vendor.booth ? `, booth ${vendor.booth}` : ""} at ${show.name}`;
-  const description = `${plural(vendor.card_count, "card")}${vendor.partial ? " shown" : ""} in ${vendor.name}’s case at ${show.name}, ${formatDateRange(show.starts_on, show.ends_on)}. ${vendor.blurb || vendor.bio}`.trim();
-  return { title, description, ...(await linkPreview("case", vendor.id, { title, description, url: `/shows/${show.slug}/vendors/${vendor.id}`, alt: pictureAlt("case", { title: vendor.name, booth: vendor.booth, show: show.name }) })) };
+  const description = `${show.called_off ? "This show is called off. " : ""}${plural(vendor.card_count, "card")}${vendor.partial ? " shown" : ""} in ${vendor.name}’s case at ${show.name}, ${formatDateRange(show.starts_on, show.ends_on)}. ${vendor.blurb || vendor.bio}`.trim();
+  return { title, description, ...(await linkPreview("case", vendor.id, { title, description, url: `/shows/${show.slug}/vendors/${vendor.id}`, alt: pictureAlt("case", { title: vendor.name, booth: vendor.booth, show: show.name, off: show.called_off !== "" }) })) };
 }
 
 function Tiles({ entries, base, values, called, lots }: { entries: CaseEntry[]; base: string; values: MarketValues; called: ReadonlySet<number>; lots: ReadonlyMap<number, LotTag> }) {
@@ -103,6 +104,8 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
   const user = await getCurrentUser();
   const mine = user?.id === vendor.user_id;
   const runs = Boolean(user) && user!.id === show.organizer_id, toldToo = Boolean(user) && !runs && show.organizer_id !== vendor.user_id;
+
+  const twins = nameTwins(show.id, vendor);
 
   // They came by the link in the vendor's post.
   const news = postNews(one(sp.post), vendor.id);
@@ -213,6 +216,7 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
           )}
         </div>
       </header>
+      {twins.length > 0 && <SameName twins={twins} base={base} ask={runs || toldToo === false ? undefined : (t) => (t.user_id === user?.id ? vendor.id : 0)} className="-mt-2 mb-4" />}
       {inSight && lineHere}
       {!mine && phase !== "past" && (onMap || (lineHere && !inSight)) && (
         <div className="-mt-3 mb-4 flex flex-wrap items-start gap-x-6 leading-snug" data-get-there>

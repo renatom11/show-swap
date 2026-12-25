@@ -9,6 +9,7 @@ import { SendInvite } from "./SendInvite";
 
 /** For the organizer: the words to send a vendor, with what people already looked for here and the address of the short way in. */
 export async function InviteVendors({ show }: { show: Show }) {
+  if (show.called_off) return null;
   const origin = siteOrigin(await headers()), phase = showPhase(show);
   if (!origin || phase === "past") return null;
   const text = inviteText({ show: show.name, when: formatDateRange(show.starts_on, show.ends_on), most: wantedHere(show.organizer_id, show), phase, url: `${origin}/my-shows/${show.slug}/quick` });

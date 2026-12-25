@@ -2,7 +2,7 @@
 // brings, and the numbers are the ones of that moment, which it says. A table that is not on ShowSwap is a table all the same: nothing here
 // knows whether one is free, so none is drawn or called that. While only a few have joined it is their names, not a hall that looks empty.
 import { LANDMARK_LABEL, type LandmarkKind } from "@/lib/floormap";
-import { circle, oklch, pair, round, short, writable, type Pen } from "./pen";
+import { circle, fit, oklch, pair, round, short, writable, type Pen } from "./pen";
 import { INK, PAPER, SIZES, banner, ground, paper, type Format, type SheetFacts } from "./sheet";
 
 export interface HallKind { label: string; tables: number }
@@ -14,6 +14,8 @@ export interface HallFacts {
   sold: boolean;
   /** Before the first vendor: the doors and the entry, in place of the numbers. */
   about: readonly string[];
+  /** The organizer called the show off: then that is all the picture says, with the name, the day and the place. */
+  off?: true;
   /** The show is still to come: under a short list of names. */
   early: boolean;
   /** "Friday, Jan 15, 6 PM" */
@@ -102,6 +104,13 @@ function roll(pen: Pen, names: readonly string[], more: string, x: number, y: nu
   }
 }
 
+/** What the whole sheet says when there is no show to come to. */
+function calledOff(pen: Pen, x: number, y: number, w: number, h: number): void {
+  const { size, lines } = fit(pen, "Called off", "display", { width: w, lines: w > h * 1.6 ? 1 : 2, most: Math.min(h * 0.42, 260), least: 40 });
+  const top = y + (h - lines.length * size) / 2;
+  lines.forEach((l, i) => pen.text(x + w / 2, top + size * (0.82 + i), l, { cut: "display", size, fill: "#b3421f", anchor: "middle" }));
+}
+
 const number = (n: number) => n.toLocaleString("en-US");
 /** "41 vendors", large, with the word under the number. */
 function count(pen: Pen, n: number, word: string, x: number, y: number, size: number, w: number): void {
@@ -119,6 +128,7 @@ export function drawHall(pen: Pen, f: HallFacts, format: Format): void {
   const left = f.vendors - f.names.length, more = !f.vendors ? "" : left > 0 ? `and ${left} more` : f.early ? "and more to come" : "";
   const sheet = (x: number, y: number, w: number, h: number, size: number) => paper(pen, { x, y, w, h }, -0.006, (px, py, pw, ph) => {
     const pad = size * 1.1;
+    if (f.off) { calledOff(pen, px + pad, py + pad, pw - pad * 2, ph - pad * 2); return; }
     if (!f.map) { roll(pen, f.names, more, px + pad, py + pad, pw - pad * 2, ph - pad * 2); return; }
     const foot = f.vendors ? legend(pen, f, px + pad, 0, pw - pad * 2, size, false) : 0;
     if (foot) legend(pen, f, px + pad, py + ph - pad * 0.8 - foot, pw - pad * 2, size);

@@ -1,7 +1,7 @@
 // Server-only helpers for the vendor pages' actions (src/app/cards and src/app/my-shows). Imports the data layer: never import from a client component.
 import { plainText } from "@/lib/plain-text";
-import { AuthError, NotAllowedError, NotFoundError, ValidationError } from "@/lib/data";
-import type { ActionResult } from "./options";
+import { AuthError, ClosedHereError, NameTakenError, NotAllowedError, NotFoundError, ValidationError } from "@/lib/data";
+import type { ActionResult, FormState } from "./options";
 
 export type { ActionResult } from "./options";
 
@@ -12,6 +12,11 @@ export function failure(e: unknown): ActionResult {
   }
   console.error(e);
   return { ok: false, message: "Something went wrong on our side. Try again." };
+}
+
+/** The answer of a form by which a vendor joins. When their name is another table's already, the form asks for one that tells them apart. */
+export function notJoined(e: unknown, name: string, form: FormData): FormState {
+  return { error: failure(e).message, values: typedValues(form), ...((e instanceof NameTakenError || e instanceof ClosedHereError && e.what === "name") && { rename: name }) };
 }
 
 export const SIGNED_OUT: ActionResult = { ok: false, message: "You are signed out. Sign in again to continue." };

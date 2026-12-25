@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { plural } from "@/components/format";
 import { getCurrentUser } from "@/lib/auth";
-import { deletePaper, fixBooth, letBack, markNotHere, noteToVendors, savePaper, takeBackNotHere, takeLastPaper, takeOff } from "@/lib/data";
+import { deletePaper, fixBooth, freeTable, letBack, markNotHere, noteToVendors, savePaper, takeBackNotHere, takeLastPaper, takeOff } from "@/lib/data";
 import { toId, type FormState } from "../../../../cards/_lib/options";
 import { SIGNED_OUT, failure, str, typedValues } from "../../../../cards/_lib/server";
 
@@ -36,6 +36,10 @@ export async function offShowAction(tableId: number, back: boolean, _prev: FormS
     if (back) return letBack(me, toId(tableId) ?? 0), "Their table is back. The vendor has been told.";
     return takeOff(me, toId(tableId) ?? 0), "Off your show. The vendor has been told.";
   });
+}
+/** Somebody else may join with the name and the number of a table that was taken off. The table stays off. */
+export async function freeTableAction(showId: number, stopId: number, _prev: FormState, form: FormData): Promise<FormState> {
+  return run(form, (me) => (freeTable(me, toId(showId) ?? 0, toId(stopId) ?? 0), "Free. Somebody else can join with that name and number now."));
 }
 export async function noteAction(showId: number, _prev: FormState, form: FormData): Promise<FormState> {
   return run(form, (me) => {

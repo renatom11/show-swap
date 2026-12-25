@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import Link from "@/components/Link";
 import { ROUTES } from "@/components/routes";
 import { PageHeader } from "@/components/ui";
-import { ASKS_KEPT_DAYS, MIN_ASKERS, PAPER_KEPT_DAYS } from "@/lib/data";
+import { ASKS_KEPT_DAYS, MIN_ASKERS, PAPER_KEPT_DAYS, STOP_KEPT_DAYS } from "@/lib/data";
 import { MIN_CROWD } from "@/lib/crowd";
 
 export const metadata: Metadata = { title: "Who sees what", description: "What you do on ShowSwap, and who can see it." };
@@ -20,6 +20,7 @@ const LINES: readonly { id: string; what: string; who: ReactNode }[] = [
   { id: "name", what: "Your name", who: <>
     <p><b>The people you deal with see it:</b> those you ask, write to or trade with. With a table at a show, everybody sees it. It can be any name you like.</p>
     <p>An organizer can keep their own list of booths and names, also of vendors who have no account. Only that organizer reads it here, and it shows on no other page. It is deleted {PAPER_KEPT_DAYS} days after the show.</p>
+    <p>If an organizer takes a table off a show, its name and booth number stay closed at that show until the organizer frees them. Only that organizer reads the note, and it is deleted {STOP_KEPT_DAYS} days after the show.</p>
   </> },
   { id: "searches", what: "What you search for", who: <>
     <p><b>Nobody sees that it was you.</b> A search at a show is kept without your name or account.</p>

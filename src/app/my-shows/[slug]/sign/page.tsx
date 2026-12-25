@@ -3,11 +3,11 @@ import { headers } from "next/headers";
 import Link from "@/components/Link";
 import { notFound, redirect } from "next/navigation";
 import { SignPage, signOptions } from "@/components/signs/Sign";
-import { Notice, PageHeader } from "@/components/ui";
+import { Button, EmptyState, Notice, PageHeader } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { getRegistration, getShowBySlug } from "@/lib/data";
 import { isNoBooth } from "@/lib/floormap";
-import { formatDateRange } from "@/lib/format";
+import { formatDateRange, showPhase } from "@/lib/format";
 import { siteOrigin } from "@/lib/origin";
 import { one } from "../../../_lib/form";
 import type { RouteProps } from "../../../cards/_lib/options";
@@ -24,6 +24,14 @@ export default async function BoothSignPage({ params, searchParams }: RouteProps
   if (!show) notFound();
   const reg = getRegistration(user.id, show.id);
   if (!reg) redirect(`/my-shows/${show.slug}`);
+  if (show.called_off && showPhase(show) !== "past") {
+    return (
+      <div className="page-narrow">
+        <h1 className="sr-only">Booth sign for {show.name}</h1>
+        <EmptyState title="This show is called off" action={<Button href={`/my-shows/${show.slug}`}>Back to my case</Button>}>There is no table to put a sign on. If the organizer puts the show back on, the sign is here again.</EmptyState>
+      </div>
+    );
+  }
   const sp = await searchParams;
   const guess = one(sp.for) === "guess";
   const origin = siteOrigin(await headers());

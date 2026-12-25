@@ -168,6 +168,17 @@ CREATE TABLE IF NOT EXISTS booth_fixes (
   times INTEGER NOT NULL DEFAULT 1,          -- on that day
   said  TEXT NOT NULL DEFAULT '' CHECK (said IN ('','ok','back'))  -- the vendor's answer
 );
+-- The name and the number of a table that the organizer took off: closed at that show until they free them (src/lib/data/stops.ts).
+CREATE TABLE IF NOT EXISTS table_stops (
+  id             INTEGER PRIMARY KEY AUTOINCREMENT,
+  show_id        INTEGER NOT NULL REFERENCES shows(id) ON DELETE CASCADE,
+  show_vendor_id INTEGER NOT NULL,             -- no reference: it stays when that account is deleted
+  name           TEXT NOT NULL,                -- for the organizer's page. '' = the account was deleted
+  name_hash      TEXT NOT NULL,                -- of the name as it looks (vendorKey in src/lib/look-alike.ts)
+  booth          TEXT NOT NULL,                -- '' = none
+  at             TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS table_stops_show ON table_stops(show_id);
 -- A short word of the organizer to every vendor of the show. It goes to their alerts.
 CREATE TABLE IF NOT EXISTS organizer_notes (
   id      INTEGER PRIMARY KEY AUTOINCREMENT,
