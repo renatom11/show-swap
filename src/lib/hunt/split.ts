@@ -212,7 +212,9 @@ export function splitHall({ map, tables, walkers, now, before = new Map(), fresh
   const better = Math.max(0, ...other.map((w) => was[w])) - Math.max(0, ...other.map((w) => is[w])) >= WORTH_CHANGING;
   // Nor does somebody stand there without a table while another has several.
   const idle = had.some((h, w) => !h && routes[w].length > 0) && Math.max(...had) > 2;
-  const final = known && !fresh && !better && !idle ? kept : owner;
+  // Nor does one go on with two too many while another has two too few: somebody's own stops can come in after the hall was split.
+  const lopsided = (n: readonly number[]) => Math.max(...n.map((x, w) => x - share[w])) >= 2 && Math.min(...n.map((x, w) => x - share[w])) <= -2;
+  const final = known && !fresh && !better && !idle && !(lopsided(had) && !lopsided(routes.map((r) => r.length))) ? kept : owner;
   tables.forEach((t, i) => { if (final[i] >= 0) out.set(t.id, walkers[final[i]].id); });
   return out;
 }

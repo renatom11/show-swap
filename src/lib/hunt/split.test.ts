@@ -51,6 +51,12 @@ describe("splitting a hall", () => {
     // Of two, the other one stays where it is.
     expect(counts(splitHall({ map, tables: tables.slice(0, 2), walkers: [walker(1), walker(2)], now: 600, before }), [1, 2])).toEqual([2, 0]);
   });
+  it("shares out again when somebody's own stops have come in and another has next to nothing", () => {
+    const ids = [1, 2, 3], tables = many(16, ids).map((t) => (t.id <= 7 ? { ...t, must: [1] } : t)), before = new Map(tables.map((t) => [t.id, t.id <= 9 ? 1 : t.id <= 14 ? 2 : 3]));
+    const n = counts(splitHall({ map, tables, walkers: ids.map((id) => walker(id)), now: 600, before }), ids);
+    expect(n[0]).toBeLessThanOrEqual(8);
+    expect(Math.min(n[1], n[2])).toBeGreaterThanOrEqual(4);
+  });
   it("sends nobody where they may not go, and leaves out what nobody may see to", () => {
     const of = splitHall({ map, tables: [table(1, "A1", [2]), table(2, "A2", [])], walkers: [walker(1), walker(2)], now: 600 });
     expect([...of]).toEqual([[1, 2]]);
