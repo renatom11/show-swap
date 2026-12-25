@@ -1,7 +1,7 @@
 // "I bought it", from the one who bought: a visitor with a want list, at a table or on the way home. It ends that want on the list, on the
 // walk and in the alerts, or takes one off when they need several. What they paid is on their phone only (src/lib/told/told.ts): nothing here
 // has a place for an amount. And it is nobody else's business: the vendor's card is not marked sold by it, and no vendor, organizer or friend
-// reads any of this. Their own hold on that copy ends with it, and its vendor reads only that they no longer need it held. A want that was bought stays as it is with paused = 2, so that "Undo" brings it back: everything that looks for a want
+// reads any of this. Their own hold on that copy ends with it, and its vendor reads only that they are not coming for it any more, as after "I can’t come". A want that was bought stays as it is with paused = 2, so that "Undo" brings it back: everything that looks for a want
 // looks for paused = 0. The number comes off the sets they build like one ticked by hand (./sets), so friends who hunt along are not sent for it
 // either. One bought for a want with a note ("For Tom") is not for their own set.
 // Nothing goes into My cards by itself. "Add Lightning Bolt to my cards" puts it there (addBought), without a cert number and without a passport: only

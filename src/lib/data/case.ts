@@ -7,6 +7,7 @@ import { alertWants } from "./want-match";
 import { settleBring } from "./bring";
 import { settleEyes } from "./eyes-settle";
 import { handedOverIds } from "./handed";
+import { holdsAgain, noteHolds, takeHolds, type LostHold } from "./hold-back";
 import { tellHome } from "./hold-news";
 import { linksBack, nextEntry, noteTakenOut, wasIn, whereWas } from "./case-out";
 import { leavingCase } from "./leaving";
@@ -256,6 +257,7 @@ export function removeFromCase(userId: number, showCardId: number): void {
   const { card_id, lent } = ownShowCard(userId, showCardId);
   if (lent) assertOwnEntries([{ lent, name: getCaseEntry(showCardId)?.name ?? "This" }], "Give it back instead: whose it is says so too");
   tx(() => {
+    noteHolds([showCardId]);
     leavingCase([showCardId]);
     noteTakenOut([showCardId]);
     getDb().prepare("DELETE FROM show_cards WHERE id = ?").run(showCardId);
@@ -272,6 +274,7 @@ export function removeManyFromCase(userId: number, showCardIds: readonly number[
   if (!mine.length && found.length) throw new ValidationError("Those are sold or traded, and stay in the list of this show");
   if (!mine.length) throw new NotFoundError("Those cards are not in your case any more");
   tx(() => {
+    noteHolds(mine.map((r) => r.id));
     leavingCase(mine.map((r) => r.id));
     noteTakenOut(mine.map((r) => r.id));
     for (const part of chunks(mine.map((r) => r.id))) db.prepare(`DELETE FROM show_cards WHERE id IN (${placeholders(part.length)})`).run(...part);
@@ -280,15 +283,22 @@ export function removeManyFromCase(userId: number, showCardIds: readonly number[
   return mine.length;
 }
 
-/** "Undo" of taking out: back where each of them was. Holds and requests that ended with it stay ended. Returns how many are in the case again. */
-export function backIntoCase(userId: number, showId: number, cardIds: readonly number[]): number {
+/** "Undo" of taking out: back where each of them was, with the holds and requests that ended with it. Returns how many are in the case again. */
+export function backIntoCase(userId: number, showId: number, cardIds: readonly number[], /** Is told how many holds and requests are back, and whose hold is not. */ said?: { back: number; lost: LostHold[] }): number {
   assertActive(userId);
   const reg = registration(userId, showId), at = new Map<string, { location: CardLocation; table: string; ids: number[] }>();
-  for (const id of assertOwnsCards(userId, cardIds)) {
+  const own = assertOwnsCards(userId, cardIds);
+  for (const id of own) {
     const was = whereWas(reg.id, id), key = `${was.location} ${was.table}`, same = at.get(key);
     if (same) same.ids.push(id); else at.set(key, { ...was, ids: [id] });
   }
-  return tx(() => [...at.values()].reduce((n, g) => n + addCardsToCase(userId, showId, g.ids, g.location, false, g.table).added, 0));
+  return tx(() => {
+    const holds = takeHolds([...wasIn(reg.id, own).values()].flatMap((w) => w.entry ?? []));
+    const n = [...at.values()].reduce((n, g) => n + addCardsToCase(userId, showId, g.ids, g.location, false, g.table).added, 0);
+    const got = holdsAgain(holds, userId, reg.id);
+    if (said) Object.assign(said, got);
+    return n;
+  });
 }
 
 /** Everything in one vendor's case for one show (public). */

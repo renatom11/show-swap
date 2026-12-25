@@ -13,6 +13,7 @@ import { TradesButton } from "@/app/trades/_components/TradesButton";
 import { AskedTogether } from "./_components/AskedTogether";
 import { TakeBackAll } from "./_components/TakeBackAll";
 import { FromOne } from "./_components/FromOne";
+import { SayBooth } from "./_components/SayBooth";
 import { Together } from "./_components/Together";
 import { askSays, holdNot, otherHolder, ReservationCard } from "./_components/ReservationCard";
 import { showPhase } from "@/lib/format";
@@ -133,6 +134,9 @@ function Group({ title, list, all, side, values, deals, places, marks, people }:
     const all = unheard.get(r.show_vendor_id) ?? [];
     return all.length > 1 && all[0] === r && <li key={`back-${r.show_vendor_id}`} className="col-span-full -mt-2"><TakeBackAll ids={all.map((o) => o.id)} vendor={r.vendor_name} place={isNoBooth(r.booth) ? `${r.vendor_name}’s table` : `booth ${r.booth}`} /></li>;
   });
+  // The first of them at a show that is open, where their table has no number: it is asked for right below.
+  const lost = new Map<number, ReservationView>();
+  if (side === "vendor") for (const r of list) if (isOpen(r) && !isGone(r) && isNoBooth(r.booth) && showPhase(r) === "live" && !lost.has(r.show_id)) lost.set(r.show_id, r);
   const asks = (r: ReservationView) => side === "vendor" && r.status === "pending" && !isGone(r), together = Map.groupBy(list.filter((r) => asks(r) && r.asked_with), (r) => r.asked_with);
   const oneRequest = (r: ReservationView) => (asks(r) && r.asked_with ? together.get(r.asked_with)! : []), many = Map.groupBy(list.filter((r) => asks(r) && oneRequest(r).length < 2), (r) => r.requester_id);
   return (
@@ -140,13 +144,14 @@ function Group({ title, list, all, side, values, deals, places, marks, people }:
       <h2 className="type-title mb-3 text-xl">{title}</h2>
       <ul className="panel-grid">
         {list.map((r) => {
+          const say = lost.get(r.show_id) === r && <li key={`booth-${r.show_id}`} className="col-span-full"><SayBooth reg={r.show_vendor_id} show={{ id: r.show_id, name: r.show_name }} /></li>;
           const own = mine.get(r.asked_with) ?? [];
           if (own.length > 1) return own[0] === r && <Fragment key={`with-${r.asked_with}`}><li className="col-span-full min-w-0"><AskedTogether holds={own} open={own.some((o) => deals.some((d) => d.ref === o.id))}><ul className="panel-grid">{own.map((o) => card(o))}</ul></AskedTogether></li>{back(own)}</Fragment>;
           const cards = oneRequest(r);
-          if (cards.length > 1) return cards[0] === r && <li key={`with-${r.asked_with}`} className="col-span-full min-w-0"><Together reported={people.get(Math.min(...cards.map((c) => c.id)))?.reported} not={r.requester_runs ? undefined : cards.map(holdNot).find(Boolean)} requests={[...cards].sort((a, b) => a.id - b.id).map((c) => ({ r: c, many: manyOf(c), heldFor: otherHolder(all, c), value: values[c.card_id] }))} /></li>;
+          if (cards.length > 1) return cards[0] === r && <Fragment key={`with-${r.asked_with}`}><li className="col-span-full min-w-0"><Together reported={people.get(Math.min(...cards.map((c) => c.id)))?.reported} not={r.requester_runs ? undefined : cards.map(holdNot).find(Boolean)} requests={[...cards].sort((a, b) => a.id - b.id).map((c) => ({ r: c, many: manyOf(c), heldFor: otherHolder(all, c), value: values[c.card_id] }))} /></li>{say}</Fragment>;
           const theirs = asks(r) ? many.get(r.requester_id)! : [];
-          if (theirs.length < 2) return <Fragment key={r.id}>{card(r)}{back([r])}</Fragment>;
-          return theirs[0] === r && <li key={`from-${r.requester_id}`} className="col-span-full min-w-0"><FromOne requests={theirs}><ul className="panel-grid">{theirs.map((t) => card(t, true))}</ul></FromOne></li>;
+          if (theirs.length < 2) return <Fragment key={r.id}>{card(r)}{back([r])}{say}</Fragment>;
+          return theirs[0] === r && <Fragment key={`from-${r.requester_id}`}><li className="col-span-full min-w-0"><FromOne requests={theirs}><ul className="panel-grid">{theirs.map((t) => card(t, true))}</ul></FromOne></li>{say}</Fragment>;
         })}
       </ul>
     </section>

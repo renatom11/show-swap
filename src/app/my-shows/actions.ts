@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import {
-  answerReadAgain, assertBoothFree, backIntoCase, endWaiting, waitingCards, setKidsLine, setPartial, setShowCopies, LOCATIONS, SHOW_CARD_STATUSES, ValidationError, bulkUpdateCase, casePlaces, completeReservation, countMyCards, getList, getRegistration, joinUnder, getShow,
+  answerReadAgain, assertBoothFree, backIntoCase, getOrCreateThread, lostHold, type LostHold, endWaiting, waitingCards, setKidsLine, setPartial, setShowCopies, LOCATIONS, SHOW_CARD_STATUSES, ValidationError, bulkUpdateCase, casePlaces, completeReservation, countMyCards, getList, getRegistration, joinUnder, getShow,
   lastCase, leaveShow, listMyCardIds, moveToTable, offerSpareKey, registerForShow, removeManyFromCase, sayPlaces, setAside, setLocation, setStatus, takeIn, tradeBack, updateRegistration,
 } from "@/lib/data";
 import { plural } from "@/components/format";
@@ -326,16 +326,33 @@ export async function removeFromCaseAction(showCardIds: number[]): Promise<Actio
   return { ok: true, message: `Took ${plural(n, "card")} out of the case. ${n === 1 ? "It is" : "They are"} still in your collection.` };
 }
 /** "Undo", right after that. */
-export async function backIntoCaseAction(showId: number, cardIds: number[]): Promise<ActionResult> {
+export async function backIntoCaseAction(showId: number, cardIds: number[]): Promise<ActionResult & { /** Whose hold could not be brought back. */ lost?: LostHold[] }> {
   const user = await getCurrentUser();
   if (!user) return SIGNED_OUT;
   let n: number;
+  const got = { back: 0, lost: [] as LostHold[] };
   try {
-    n = backIntoCase(user.id, toId(showId) ?? 0, toIds(cardIds ?? []));
-    if (!n) throw new ValidationError("Nothing was put back. It is in your case already, or it was sold or lent somewhere else.");
+    n = backIntoCase(user.id, toId(showId) ?? 0, toIds(cardIds ?? []), got);
+    if (!n && !got.lost.length) throw new ValidationError("Nothing was put back. It is in your case already, or it was sold or lent somewhere else.");
   } catch (e) {
     return failure(e);
   }
   refresh();
-  return { ok: true, message: `${n === 1 ? "It is" : `${plural(n, "card")} are`} back in your case.` };
+  if (!n) return { ok: false, message: "It is not in your case, because it was sold or lent somewhere else.", lost: got.lost };
+  const holds = got.back ? `, with ${n === 1 ? "its" : "their"} holds` : "";
+  return { ok: true, message: `${n === 1 ? "It is" : `${plural(n, "card")} are`} back in your case${holds}.`, ...(got.lost.length && { lost: got.lost }) };
+}
+/** "Message Drew", whose hold could not be brought back. */
+export async function writeToLostAction(entry: number, person: number): Promise<ActionResult> {
+  const user = await getCurrentUser();
+  if (!user) return SIGNED_OUT;
+  let thread: number;
+  try {
+    const at = lostHold(user.id, toId(entry) ?? 0, toId(person) ?? 0);
+    if (!at) throw new ValidationError("That hold is not there any more");
+    thread = getOrCreateThread(person, user.id, { showId: at.show_id, wordless: true }).id;
+  } catch (e) {
+    return failure(e);
+  }
+  redirect(`/inbox/${thread}`);
 }

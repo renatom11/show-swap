@@ -4,11 +4,14 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import {
-  answerTogether, cancelReservation, cancelThese, completeReservation, confirmReservation, declineAll, declineReservation, getOrCreateThread, getReservation, notMyHold, offerCards, once, setStatus, takeBackWaiting, ValidationError,
+  answerTogether, assertBoothFree, cancelReservation, cancelThese, completeReservation, confirmReservation, declineAll, declineReservation, getOrCreateThread, getReservation, getShow, joinUnder, notMyHold, offerCards, once, setStatus, takeBackWaiting, undoHoldSale, updateRegistration, ValidationError,
 } from "@/lib/data";
+import { isNoBooth } from "@/lib/floormap";
 import { tapId } from "@/lib/tap";
 import { cleanCopies } from "@/lib/several";
+import type { Show } from "@/lib/types";
 import type { FormState } from "../cards/_lib/options";
+import { notJoined } from "../cards/_lib/server";
 import { errorMessage, formText, parseId } from "./_lib/forms";
 
 export interface ActionState {
@@ -19,7 +22,7 @@ export interface ActionState {
 /** What was done, for whoever only hears it. */
 const SAID: Record<string, string> = {
   confirm: "Held for them. They hear it now.", decline: "You said no. They hear it now.", cancel: "Hold taken back.", sold: "Marked sold.", traded: "Marked traded.", other: "Marked sold. They hear that it is gone.", available: "Back on sale.",
-  not_me: "Written down: it wasn’t you.", was_me: "Written down: it was you.",
+  undo: "Back on the table, and on hold for them as before.", not_me: "Written down: it wasn’t you.", was_me: "Written down: it was you.",
 };
 
 /** Sold, and not to whoever had it on hold. */
@@ -31,7 +34,7 @@ function soldToOther(me: number, id: number): void {
 /** `n`: how many, where the form asks. */
 const ANSWERS: Record<string, (userId: number, id: number, n?: number) => unknown> = {
   confirm: (me, id, n) => confirmReservation(me, id, false, n), decline: (me, id) => declineReservation(me, id), cancel: (me, id) => cancelReservation(me, id),
-  sold: (me, id, n) => completeReservation(me, id, "sold", false, n), traded: (me, id, n) => completeReservation(me, id, "traded", false, n), other: (me, id) => soldToOther(me, id), available: (me, id) => completeReservation(me, id, "available"),
+  sold: (me, id, n) => completeReservation(me, id, "sold", false, n), traded: (me, id, n) => completeReservation(me, id, "traded", false, n), other: (me, id) => soldToOther(me, id), available: (me, id) => completeReservation(me, id, "available"), undo: (me, id) => undoHoldSale(me, id),
   not_me: (me, id) => notMyHold(me, id), was_me: (me, id) => notMyHold(me, id, true),
 };
 
@@ -55,6 +58,24 @@ export async function updateReservation(_prev: ActionState, formData: FormData):
   // The card's status shows on the case, search, card and dashboard pages too.
   revalidatePath("/", "layout");
   return { said: SAID[op], at: "hold" };
+}
+
+/** Their number at a show that is open, said beside the holds they answer. */
+export async function sayBoothAction(reg: number, _prev: FormState, form: FormData): Promise<FormState> {
+  const user = await requireUser("/reservations?tab=requests"), booth = formText(form, "booth").trim().slice(0, 20);
+  if (isNoBooth(booth)) return { error: "Type the number on your table, like B14" };
+  let show: Show | null = null;
+  try {
+    const { show_id } = updateRegistration(user.id, Number(reg) || 0, {});
+    show = getShow(show_id);
+    assertBoothFree(user.id, show_id, booth);
+    // With a new name when theirs points at another table, as in My case.
+    joinUnder(user.id, formText(form, "name").slice(0, 80), () => updateRegistration(user.id, reg, { booth }));
+  } catch (err) {
+    return notJoined(err, user, show, form);
+  }
+  revalidatePath("/", "layout");
+  return { said: `Saved. Visitors read booth ${booth} now.` };
 }
 
 /** "No to all": the requests of one person that this page showed. */

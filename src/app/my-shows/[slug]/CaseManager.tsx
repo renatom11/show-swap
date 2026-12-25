@@ -334,10 +334,9 @@ export function CaseManager({ entries: packed, showId, showSlug, boxes: plan, lo
 
   /** What was sold is in the show's list, and is put back from there. */
   const sayTaken = (ids: number[], message: string) => {
-    const out = items.filter((i) => ids.includes(i.show_card_id)), asked = out.some((i) => i.holds.confirmed || i.holds.pending);
+    const out = items.filter((i) => ids.includes(i.show_card_id));
     setTaken({
       showId, cards: out.filter((i) => !isGone(i) && !i.of).map((i) => i.card_id), text: out.length === 1 ? `${out[0].name} is out of the case. It is still in your collection.` : message,
-      also: asked ? "Holds and requests that ended with it stay ended." : out.some((i) => i.status === "reserved" || i.holds.aside) ? "It is not marked as on hold any more." : "",
     });
   };
   /** Leads to the page with the code for visitors. */

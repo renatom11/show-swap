@@ -34,7 +34,9 @@ export function saySwapped(userId: number, tradeId: number, yes: boolean): Trade
     if (yes && t.status === "completed") return tradeHappened(userId, tradeId, true);
     if (t.status !== "accepted") throw new ValidationError(yes ? "Only an agreed trade can be done. Look at it again" : "The vendor has answered already");
     if ((t.says === "yes") !== yes) {
+      if (yes && saidEnough(t.id)) throw new ValidationError("They have said no to that already. Go over and talk");
       getDb().prepare(swappedYes).run(yes ? "yes" : "", t.id);
+      sayTrade(userId, t, yes ? "swapped" : "unsay", yes ? "We swapped the cards." : "Took back that we swapped the cards.");
       if (yes) notify(t.vendor_id, { kind: "trade", dedupeKey: askKey(t), href: `/inbox/${t.thread_id}#trade-${t.id}`, text: `${nameOf(userId)} says the cards of your trade changed hands. Is that right?` });
       else forgetKey(t.vendor_id, askKey(t));
     }
@@ -50,6 +52,7 @@ export function answerSwapped(userId: number, tradeId: number, yes: boolean): Tr
     if (yes) return completeTrade(userId, tradeId);
     if (t.status !== "accepted" || t.says !== "yes") throw new ValidationError("They have taken that back. The trade is as you agreed it");
     getDb().prepare(swappedYes).run("", t.id);
+    sayTrade(userId, t, "not_yet", "We did not swap.");
     forgetKey(userId, askKey(t));
     const dedupeKey = `trade:${rowKey(t)}:not-yet`;
     forgetKey(t.attendee_id, dedupeKey);
@@ -100,6 +103,8 @@ export function tradeHappened(userId: number, tradeId: number, yes: boolean): Tr
   });
 }
 
+/** After a no, they may say once more that you swapped. The vendor is asked no third time. */
+export const saidEnough = (tradeId: number): boolean => (getDb().prepare("SELECT COUNT(*) AS n FROM trade_messages WHERE trade_id = @id AND event = 'swapped' AND message_id > (SELECT MIN(message_id) FROM trade_messages WHERE trade_id = @id AND event = 'not_yet')").get({ id: tradeId }) as { n: number }).n > 0;
 const wasSaid = (tradeId: number, event: string) => getDb().prepare("SELECT 1 FROM trade_messages WHERE trade_id = ? AND event = ?").get(tradeId, event) !== undefined;
 /** The vendor, once, after "That did not happen": it did. Both sentences stay on the trade, and it still counts for nobody. */
 export function tradeStands(userId: number, tradeId: number): TradeView {

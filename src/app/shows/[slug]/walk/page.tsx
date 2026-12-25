@@ -45,6 +45,7 @@ import { askedOf } from "@/lib/told/from";
 import { offlineEnabled } from "@/lib/pocket/worker";
 import type { Show } from "@/lib/types";
 import { cancelTheseAction } from "@/app/reservations/actions";
+import { KeptForYou } from "@/app/reservations/_components/KeptForYou";
 import { dismissGoneAction, restartWalkAction, walkHereAction, walkStopAction } from "./actions";
 import { WalkOn } from "@/components/walk/ticks";
 import { JustAdded, PutOnWalk } from "./JustAdded";
@@ -394,6 +395,7 @@ function CurrentStop({ who, told, behind, say, stop, leads, show, live, canSkip,
 }
 
 function Item({ item, timed, showId, live, who, base }: { item: WalkItem; timed: boolean; showId: number; live: boolean; who: number; base: string }) {
+  const hold = item.reason === "held" ? openHoldsOn(who, [item.cards[0].show_card_id]).find((h) => h.status === "confirmed") : undefined;
   return (
     <li>
       <div className="flex gap-3">
@@ -402,6 +404,7 @@ function Item({ item, timed, showId, live, who, base }: { item: WalkItem; timed:
           <p className="type-title text-base wrap-anywhere"><Link href={item.href} className="underline-offset-4 hover:underline">{item.title}</Link></p>
           <p className="mt-0.5 leading-snug">{item.ask}</p>
           {item.key.startsWith("card:") && item.reason !== "friend" && <CheckCopy id={Number(item.key.slice(5))} href={item.href} />}
+          {hold && <KeptForYou hold={hold} />}
           {item.eta && !timed && <p className="mt-0.5 text-sm text-muted">When you said you would come: “{item.eta}”</p>}
         </div>
       </div>

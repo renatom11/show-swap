@@ -293,6 +293,17 @@ describe("“We swapped the cards”, said by the visitor first", () => {
     expect([vendors(), D.newsOf(vault.id).holds, D.getTrade(fan.id, t).says]).toEqual([before, [], ""]);
     expect(() => D.answerSwapped(vault.id, t, false)).toThrow(/taken that back/);
   });
+  it("is asked once more after a no, and then no more", () => {
+    D.saySwapped(fan.id, t, true); D.saySwapped(fan.id, t, false); D.saySwapped(fan.id, t, true);
+    D.answerSwapped(vault.id, t, false);
+    expect(D.saidEnough(t)).toBe(false);
+    D.saySwapped(fan.id, t, true); D.answerSwapped(vault.id, t, false);
+    expect(D.saidEnough(t)).toBe(true);
+    expect(() => D.saySwapped(fan.id, t, true)).toThrow(/no to that already/);
+    expect([D.newsOf(vault.id).holds, D.getTrade(vault.id, t).status]).toEqual([[], "accepted"]);
+    // The vendor can still say that it is done.
+    expect(D.completeTrade(vault.id, t).status).toBe("completed");
+  });
   it("is done once, whoever is first when both tap", () => {
     D.saySwapped(fan.id, t, true); D.completeTrade(vault.id, t);
     expect([D.getTrade(fan.id, t).says, as(mine), D.dealCards(fan.id).length, D.dealCards(vault.id).length]).toEqual(["yes", "traded", 1, 1]);

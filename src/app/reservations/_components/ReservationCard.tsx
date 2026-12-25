@@ -15,9 +15,11 @@ import { MarketValue, type MarketValueData } from "@/components/MarketValue";
 import type { BadgeTone } from "@/components/ui";
 import { AddDealCard } from "@/components/passport/AddDealCard";
 import { whichOfMine } from "@/lib/booths";
+import { showPhase } from "@/lib/format";
 import type { Place } from "@/lib/boxes/types";
-import { stockFor, type DealCard, type ReservationView, type Stock } from "@/lib/data";
+import { canUndoSale, stockFor, type DealCard, type ReservationView, type Stock } from "@/lib/data";
 import { isGone, isOpen, reservationState, type Held, type Side } from "../_lib/state";
+import { KeptForYou } from "./KeptForYou";
 import { MessageButton, ReservationActions, type ReservationOp } from "./ReservationActions";
 
 const BAND: Record<BadgeTone, string> = {
@@ -35,6 +37,7 @@ export const askSays = (r: Pick<ReservationView, "requester_name" | "asks">, s: 
 function opsFor(r: ReservationView, side: Side, /** The card is in their cards, so it was them. */ added = false, /** They ask for several. */ offer?: number): { ops: ReservationOp[]; legend?: string } {
   if (side === "requester" && r.not_me) return r.not_me === "trade" ? { ops: [] } : { ops: [{ op: "was_me", label: "It was me after all", variant: "ghost" }] };
   if (side === "requester" && r.status === "completed" && r.outcome && !added) return { ops: [{ op: "not_me", label: "That wasn’t me", variant: "ghost" }] };
+  if (side === "vendor" && canUndoSale(r)) return { ops: [{ op: "undo", label: "Undo" }] };
   if (!isOpen(r)) return { ops: [] };
   if (side === "requester") return { ops: [{ op: "cancel", label: "Cancel hold" }] };
   if (r.status === "pending") {
@@ -84,6 +87,8 @@ export function ReservationCard({ reservation: r, value, side, heldFor, hideCard
   const other = side === "vendor" ? r.requester_name : r.vendor_name;
   const own = side === "vendor" ? whichOfMine(r.booth, r.at_table, { sku, place: kept }) : "";
   const stock = side === "vendor" && r.status === "pending" && !isGone(r) && r.asks > 1 ? stockFor(r) : null, asks = stock && !stock.one ? stock : null;
+  /** Theirs to come for, or to let go. */
+  const coming = side === "requester" && r.status === "confirmed" && !isGone(r) && showPhase(r) !== "past";
   const details = [cardGradeLine(r), cardSetLine(r)].filter(Boolean).join(" · ");
   return (
     <article className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-line bg-surface">
@@ -128,8 +133,10 @@ export function ReservationCard({ reservation: r, value, side, heldFor, hideCard
         {side === "vendor" && place && <PlaceText place={place} className="rounded-lg bg-sunken p-3 text-sm" />}
         {asks && <p className="font-bold wrap-anywhere" data-asks>{askSays(r, asks)}</p>}
         <AddDealCard cards={deals} />
+        {coming && <KeptForYou hold={r} />}
+        {side === "vendor" && r.status === "confirmed" && !isGone(r) && showPhase(r) !== "past" && <p className="text-sm font-bold" data-you-decide>You decide how long you keep it. Let it go whenever you need to.</p>}
         <div className="mt-auto flex flex-wrap items-end gap-2">
-          <ReservationActions key={r.status} reservationId={r.id} {...opsFor(r, side, deals.some((d) => d.card_id !== null), asks?.offer)} offer={asks ? { copies: asks.offer, less: asks.offer < r.asks } : undefined} kept={side === "vendor" && r.status === "confirmed" && !isGone(r) ? r.copies : undefined} />
+          {!coming && <ReservationActions key={r.status} reservationId={r.id} {...opsFor(r, side, deals.some((d) => d.card_id !== null), asks?.offer)} offer={asks ? { copies: asks.offer, less: asks.offer < r.asks } : undefined} kept={side === "vendor" && r.status === "confirmed" && !isGone(r) ? r.copies : undefined} />}
           <MessageButton reservationId={r.id} label={`Message ${other}`} />
         </div>
         {side === "vendor" && person && <Person r={r} {...person} />}

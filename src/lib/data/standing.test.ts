@@ -34,6 +34,7 @@ may("takes something back, or says no, in words of ours",
   "bring:withdrawBring", "day-share:stopSharingDay", "sightings:withdrawSightingAsks", "case:removeFromCase", "case:removeManyFromCase", "eyes:cancelEyes", "eyes:passEyes", "handshake:endTable", "loops:passOnLoop", "loops:leaveLoop", "lots:takeFromLot", "lots:breakUpLot",
   "lots:stopSeeking", "lots:leaveSplit", "lots:takeBackSwap", "lots:letGroupGo", "reservations:declineReservation", "reservations:declineAll", "reservations:cancelReservation", "reservations:cancelThese", "reservations:takeBackWaiting", "reservations:endBoughtHold", "reservations:notMyHold",
   "trades:declineTrade", "trades:withdrawTrade", "trades:cancelTrade", "vendors:leaveShow");
+may("goes with \"Take out\", and with \"Undo\", which looks itself", "hold-back:noteHolds", "hold-back:takeHolds", "hold-back:holdsOver", "hold-back:holdsAgain", "hold-news:newsAsItWas", "hold-news:backToAsk");
 may("puts back what they took back a moment ago, and looks whether their account is paused", "reservations:holdAsBefore");
 may("finishes what two people had agreed before", "reservations:completeReservation", "trades:completeTrade", "trades:sayTrade", "trades:setTradeStatus", "loops:finishLoop");
 may("puts a card somebody bought where it belongs",

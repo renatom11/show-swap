@@ -17,7 +17,7 @@ import { Badge, Button, SubmitButton } from "@/components/ui";
 import { getCurrentUser, requireUser } from "@/lib/auth";
 import {
   answersForNote, dealCards, hasBlocked, isGoneAccount, myOpenReports, pauseOf, REMOVED_MESSAGE, whyApart,
-  canProposeIn, getCaseEntry, getRegistration, getShow, getThread, getVendor, shopMarksOf, listForRequester, listForVendor, MAX_MESSAGE_LENGTH, NotAllowedError, NotFoundError,
+  canProposeIn, getCaseEntry, getMyOpenReservation, getRegistration, getShow, getThread, getVendor, shopMarksOf, listForRequester, listForVendor, MAX_MESSAGE_LENGTH, NotAllowedError, NotFoundError,
   threadTrades, unreadCount, type ThreadSummary, type TradeView, marketValues, ownValues,
   fixedAsk, whyNoWords,
   noneToday,
@@ -25,7 +25,7 @@ import {
 import { NoNew, RestToday } from "@/components/FirstFrom";
 import { whichOfMine } from "@/lib/booths";
 import { showPhase } from "@/lib/format";
-import { conditionAsk } from "@/lib/condition-ask";
+import { conditionAsk, lateAsk } from "@/lib/condition-ask";
 import { noCards } from "@/lib/tables/none";
 import type { Message } from "@/lib/types";
 import { TradeCard } from "@/app/trades/_components/TradeCard";
@@ -84,8 +84,9 @@ export default async function ThreadPage({ params, searchParams }: PageProps<"/i
   const steps = threadTrades(user.id, thread.id);
   const trade = Object.values(steps).map((s) => s.trade).sort((a, b) => b.id - a.id)[0];
   const entry = thread.show_card_id === null ? null : getCaseEntry(thread.show_card_id);
-  // "Ask about corners…" on a raw card: the question is in the field every time, also in a conversation that has messages.
-  const start = query.ask === "condition" && entry && !entry.grader && !thread.i_am_vendor ? conditionAsk(entry.name) : undefined;
+  const kept = query.ask === "late" && entry && !thread.i_am_vendor ? getMyOpenReservation(user.id, entry.show_card_id) : null;
+  // "Ask about corners…" on a raw card, or "I’ll be late": the question is in the field every time, also in a conversation that has messages.
+  const start = query.ask === "condition" && entry && !entry.grader && !thread.i_am_vendor ? conditionAsk(entry.name) : query.ask === "late" && entry && kept?.status === "confirmed" ? lateAsk(entry.name, kept.copies) : undefined;
   const notes = thread.i_am_vendor ? answersForNote(user.id, entry, messages.filter((m) => !steps[m.id])) : undefined;
   const at = thread.i_am_vendor && thread.show_id !== null && !closed && (!entry || entry.status === "available" || entry.status === "reserved") ? getShow(thread.show_id) : null;
   const waits = at !== null && showPhase(at) !== "past" && thread.asks !== 0 && messages.findLast((m) => !steps[m.id])?.sender_id === otherId;

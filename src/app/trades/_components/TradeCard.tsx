@@ -7,7 +7,7 @@ import { Badge, type BadgeTone } from "@/components/ui";
 import { NotWho } from "@/components/NotWho";
 import { AddDealCard } from "@/components/passport/AddDealCard";
 import { MissingNote } from "@/components/missing/MissingNote";
-import { handedOverIds, noticesForCards, sawMissing, wentOf, type DealCard, type MarketValues, type TradeCard as TradeCardData, type TradeView } from "@/lib/data";
+import { handedOverIds, noticesForCards, saidEnough, sawMissing, wentOf, type DealCard, type MarketValues, type TradeCard as TradeCardData, type TradeView } from "@/lib/data";
 import { certCheck } from "@/lib/card-words";
 import { timeAgo } from "@/app/inbox/_lib/time";
 import { tradeState } from "../_lib/state";
@@ -35,7 +35,8 @@ function opsFor(t: TradeView): TradeOp[] {
   if (t.status === "accepted") {
     if (t.says === "yes") return t.i_am_vendor ? [{ op: "complete", label: "Yes, they did", variant: "primary" }, { op: "not_yet", label: "That did not happen", variant: "ghost" }] : [{ op: "unsay", label: "Take that back" }];
     return [
-      t.i_am_vendor ? { op: "complete", label: "Trade done", variant: "primary" } : { op: "swapped", label: "We swapped the cards" },
+      // After the vendor's second no nobody is asked again.
+      ...(t.i_am_vendor ? [{ op: "complete", label: "Trade done", variant: "primary" } as const] : saidEnough(t.id) ? [] : [{ op: "swapped", label: "We swapped the cards" } as const]),
       { op: "cancel", label: "Call it off", variant: "ghost", ask: { text: `Call off this trade? ${t.other_name} hears it at once, and the cards are no longer held.`, yes: "Yes, call it off", no: "No, keep the trade" } },
     ];
   }

@@ -113,7 +113,7 @@ describe("their own hold on what they bought", () => {
     buy();
     expect(getCaseEntry(a.id.Sylveon)!.status).toBe("available");
     const says = reservationState(listForVendor(a.user.id).find((x) => x.id === r.id)!, "vendor");
-    expect(says.detail).toBe(`${fan.name} no longer needs it held.`);
+    expect(says.detail).toBe(`${fan.name} is not coming for it any more.`);
     // For the buyer it is bought, and no more than cancelled where they took it back themselves.
     const mine = () => reservationState(listForRequester(fan.id).find((x) => x.id === r.id)!, "requester");
     expect(mine()).toMatchObject({ label: "Bought", detail: "You have it, so nobody holds it for you any more." });

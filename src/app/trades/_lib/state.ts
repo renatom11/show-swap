@@ -41,6 +41,9 @@ const EVENT_TEXT: Record<string, string> = {
   did_not: "said that the trade did not happen",
   stands: "answered that the trade did happen",
   did: "said that the trade did happen after all",
+  swapped: "said that you swapped the cards",
+  not_yet: "said that you did not swap",
+  unsay: "took back that you swapped",
 };
 export function tradeEventText(event: string, who: string): string {
   return `${who} ${EVENT_TEXT[event] ?? "changed the trade"}.`;
