@@ -35,11 +35,13 @@ export async function reserveCard(prev: ReserveState, formData: FormData): Promi
   if (eta.length > MAX_ETA_LENGTH) return { ...typed, etaError: `Keep this under ${MAX_ETA_LENGTH} characters` };
   if (note.length > MAX_NOTE_LENGTH) return { ...typed, noteError: `Keep this under ${MAX_NOTE_LENGTH} characters` };
   const had = getMyOpenReservation(user.id, entry.show_card_id) !== null;
+  let left: boolean;
   try {
-    requestReservation(user.id, entry.show_card_id, note, eta);
+    // The vendor has several messages waiting, so what was typed as a note stayed behind.
+    left = requestReservation(user.id, entry.show_card_id, note, eta).note !== note;
   } catch (err) {
     return { ...typed, error: errorMessage(err) };
   }
   revalidatePath("/", "layout");
-  return { ...typed, saved: (prev.saved ?? 0) + 1, ...(had ? { said: "Saved. The vendor sees the new details." } : { said: "Hold asked, not answered yet.", at: "my-hold" }) };
+  return { ...typed, saved: (prev.saved ?? 0) + 1, ...(left ? { said: "It went without your note: the vendor has several messages from you and has not answered yet.", at: "my-hold" } : had ? { said: "Saved. The vendor sees the new details." } : { said: "Hold asked, not answered yet.", at: "my-hold" }) };
 }

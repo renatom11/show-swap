@@ -37,7 +37,7 @@ export function PaperList({ show, live, past = false }: { show: Show; live: bool
     <Panel title="Your own list" className="mb-6">
       <p className="mb-3 text-muted">Only you see this. {plural(p.total, "line")}.</p>
       <Group title="Not joined" lines={p.missing} base={base} open={!live && !past}>
-        {!past && <p><Link href={`${base}#invite`} className={LINK}>The message with the link to send them</Link></p>}
+        {!past && !show.called_off && <p><Link href={`${base}#invite`} className={LINK}>The message with the link to send them</Link></p>}
       </Group>
       {p.nameless.length > 0 && (
         <details className="border-t border-line">
@@ -45,6 +45,7 @@ export function PaperList({ show, live, past = false }: { show: Show; live: bool
           <p className="pb-3 wrap-anywhere">On your list with only a number: {p.nameless.join(", ")}.</p>
         </details>
       )}
+      {p.off.length > 0 && <Group title="Taken off your show" lines={p.off} base={base} />}
       <Group title="Joined, without cards" lines={p.bare} base={base} fix={!past} />
       <Group title="Joined, with cards" lines={p.ready} base={base} fix={!past} />
       {p.extra.length > 0 && (

@@ -13,7 +13,8 @@ export const HOLD_VIEW = `
          c.image_url AS image_url, c.intent AS intent,
          sc.location AS location, sc.status AS show_card_status,
          s.id AS show_id, s.slug AS show_slug, s.name AS show_name,
-         sv.id AS show_vendor_id, sv.booth AS booth, v.id AS vendor_id, v.name AS vendor_name, q.name AS requester_name
+         sv.id AS show_vendor_id, sv.booth AS booth, v.id AS vendor_id, v.name AS vendor_name, q.name AS requester_name,
+         (SELECT w.booth FROM show_vendors w WHERE w.show_id = sv.show_id AND w.user_id = r.requester_id AND w.removed_at = '') AS requester_booth
   FROM reservations r
   JOIN show_cards sc ON sc.id = r.show_card_id
   JOIN show_vendors sv ON sv.id = sc.show_vendor_id

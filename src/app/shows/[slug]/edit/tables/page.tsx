@@ -11,7 +11,7 @@ import { backWords } from "@/lib/away";
 import { MAX_NOTE, MAX_NOTES, getShowBySlug, listVendors, organizerDesk, tablesOff, type OrganizerTable } from "@/lib/data";
 import { formatDateRange, showPhase } from "@/lib/format";
 import { PaperList } from "./PaperList";
-import { fixBoothAction, notHereAction, noteAction, offShowAction } from "./actions";
+import { fixBoothAction, freeTableAction, notHereAction, noteAction, offShowAction } from "./actions";
 
 type Props = { params: Promise<{ slug: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 const LINK = "inline-flex min-h-11 items-center font-bold underline underline-offset-4";
@@ -56,7 +56,7 @@ export default async function TablesPage({ params, searchParams }: Props) {
       <PageHeader title="Your tables" subtitle="Put a wrong booth number right, or say that nobody came. The vendor is told what you changed, and can put it back." />
 
       <PaperList show={show} live={live} />
-      {desk.tables.length === 0 ? <EmptyState title="No vendor has signed up yet" action={<Button href={`${base}#invite`}>Invite vendors</Button>}>Their tables show here once they do.</EmptyState> : (
+      {desk.tables.length === 0 ? <EmptyState title="No vendor has signed up yet" action={show.called_off ? <Button href={base}>Back to the show</Button> : <Button href={`${base}#invite`}>Invite vendors</Button>}>{show.called_off ? "This show is called off, so nobody can join it now." : "Their tables show here once they do."}</EmptyState> : (
         <Panel title={plural(desk.tables.length, "table")}>
           <ul className="divide-y divide-line">{tables.map((t) => <Table key={t.id} t={t} base={base} live={live} open={t.id === open} />)}</ul>
         </Panel>
@@ -64,12 +64,17 @@ export default async function TablesPage({ params, searchParams }: Props) {
 
       {off.length > 0 && (
         <Panel title="Taken off your show" className="mt-6">
-          <p className="mb-3 text-muted">Visitors do not see these tables. Everything in them is still there for the vendor, who cannot join again until you let them back.</p>
+          <p className="mb-3 text-muted">Visitors do not see these tables. Everything in them is still there for the vendor, who cannot join again until you let them back. Nobody else can join with that name or number until you free it.</p>
           <ul className="divide-y divide-line">
             {off.map((t) => (
-              <li key={t.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3">
+              <li key={`${t.id}:${t.stop}`} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3">
                 <p className="min-w-0 wrap-anywhere"><b>{t.name}</b>{t.booth && `, booth ${t.booth}`} <span className="block text-sm text-muted">Since {formatDateRange(t.day, t.day)}</span></p>
-                <ActionForm action={offShowAction.bind(null, t.id, true)}><SubmitButton variant="secondary" pendingLabel="One moment…">Let them back<span className="sr-only">: {t.name}</span></SubmitButton></ActionForm>
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                  {t.id > 0 && <ActionForm action={offShowAction.bind(null, t.id, true)}><SubmitButton variant="secondary" pendingLabel="One moment…">Let them back<span className="sr-only">: {t.name}</span></SubmitButton></ActionForm>}
+                  {t.stop > 0 ? (
+                    <ActionForm action={freeTableAction.bind(null, show.id, t.stop)}><SubmitButton variant="ghost" pendingLabel="One moment…">{t.booth ? "Free the name and number" : "Free the name"}<span className="sr-only">: {t.name}</span></SubmitButton></ActionForm>
+                  ) : <p className="text-sm text-muted">{t.booth ? "Name and number are free" : "The name is free"}</p>}
+                </div>
               </li>
             ))}
           </ul>
@@ -127,7 +132,7 @@ function Table({ t, base, live, open }: { t: OrganizerTable; base: string; live:
           <details className="pb-2">
             <summary className="flex min-h-11 w-fit cursor-pointer items-center underline underline-offset-4">Take off this show<span className="sr-only">: {t.name}</span></summary>
             <ActionForm action={offShowAction.bind(null, t.id, false)} className="rounded-lg border border-line p-3">
-              <p className="mb-3 wrap-anywhere">{t.name}’s table and cards go off every page of this show, and people waiting in its line lose their number. {t.name} reads that you did it. Their cards, holds and messages stay with them. They cannot join again until you let them back, which you can do here.</p>
+              <p className="mb-3 wrap-anywhere">{t.name}’s table and cards go off every page of this show, and people waiting in its line lose their number. {t.name} reads that you did it. Their cards, holds and messages stay with them. They cannot join again until you let them back, and nobody else can use this name or number until you free it. You can do both here.</p>
               <SubmitButton variant="danger" pendingLabel="One moment…">Take {t.name} off this show</SubmitButton>
             </ActionForm>
           </details>

@@ -40,4 +40,6 @@ export interface Board {
   night: { state: "soon" | "on" | "paused"; round: number; rounds: number; /** Until the round ends, or until the first one begins. */ ends: number; when: string; place: string } | null;
   /** For when the doors have closed. Always there, so that a screen without a network can say it too. */
   after: { title: string; line: string };
+  /** The organizer called the show off: `after` says so, and nothing else is shown. */
+  off?: true;
 }

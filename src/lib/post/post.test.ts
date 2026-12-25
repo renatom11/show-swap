@@ -76,6 +76,10 @@ describe("the text", () => {
       "Plano Show, Sun, Jan 17, Plano Centre, 2000 E Spring Creek Pkwy, Plano, TX.\nDoors: 9 AM to 3 PM. Entry: $5, children free under 12.\nSee which cards are coming, as the vendors list them: https://x.example/shows/plano");
     expect(hallText({ ...p, venue: "", address: "" })).toBe("Plano Show, Sun, Jan 17, Plano, TX.\nSee which cards are coming, as the vendors list them: https://x.example/shows/plano");
   });
+  it("says that a show is called off, and asks nobody to come", () => {
+    const text = hallText({ vendors: 33, cards: 4011, show: "Expo", place: "Novi, MI", hours: "9 AM to 3 PM", from: "2027-01-16", to: "2027-01-16", live: false, off: true, url: "u" });
+    expect(text).toBe("Called off: Expo, Sat, Jan 16, Novi, MI.\nThe show does not take place, so please do not come. u");
+  });
   it("says that sold cards are left out, where some are sold", () => {
     const p = { vendors: 33, cards: 4011, show: "Expo", place: "", from: "2027-01-16", to: "2027-01-16", live: true, url: "u" };
     expect(hallText({ ...p, sold: 1 })).toMatch(/^33 vendors and 4,011 cards still there right now \(sold ones left out\)\./);

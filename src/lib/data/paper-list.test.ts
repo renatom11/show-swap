@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { getDb } from "@/lib/db";
 import type { Show, User } from "@/lib/types";
-import { PAPER_KEPT_DAYS, addCardsToCase, createCard, createShow, deleteAccount, deletePaper, organizerDesk, paperOf, registerForShow, repeatShow, savePaper, sweepPastShows, takeLastPaper, todayIso, updateShow } from ".";
+import { PAPER_KEPT_DAYS, addCardsToCase, createCard, createShow, deleteAccount, deletePaper, getRegistration, letBack, organizerDesk, paperOf, registerForShow, repeatShow, savePaper, sweepPastShows, takeLastPaper, takeOff, todayIso, updateProfile, updateShow } from ".";
 import { createUser } from "./accounts";
 import { freshDb, makeUser } from "./testkit";
 
@@ -39,6 +39,17 @@ describe("the organizer's paper list", () => {
       deletePaper(who.id, show.id);
     }
     expect(paperOf(organizer.id, show.id).total).toBe(35);
+  });
+  it("does not call a table that was taken off \"not joined\", also under another name since, and somebody else at its number still is", () => {
+    savePaper(organizer.id, show.id, "47 Dot\n12 Slabs\n12 Zebra");
+    const at = (u: User) => getRegistration(u.id, show.id)!.id, seen = () => { const p = paperOf(organizer.id, show.id); return [p.missing.map((l) => l.name), p.nameless, p.off.map((l) => l.name || l.booth), p.extra.length]; };
+    expect(seen()).toEqual([["Zebra"], [], [], 0]);
+    takeOff(organizer.id, at(dot)); takeOff(organizer.id, at(slabs));
+    expect(seen()).toEqual([["Zebra"], [], ["Slabs", "Dot"], 0]);
+    updateProfile(slabs.id, { name: "Somebody" });
+    expect(seen()[2]).toEqual(["Slabs", "Dot"]);
+    letBack(organizer.id, at(dot));
+    expect(seen()).toEqual([["Zebra"], [], ["Slabs"], 0]);
   });
   it("is read by no other part of the site, and signs nobody up", () => {
     const src = join(__dirname, "../.."), users = [] as string[];

@@ -7,11 +7,11 @@ import { carryEye } from "@/app/_lib/eye";
 import { carryKept } from "@/app/_lib/taste";
 import { failure } from "@/app/cards/_lib/server";
 import { AuthError, MIN_PASSWORD_LENGTH, getCurrentUser, signIn, signUp } from "@/lib/auth";
-import { BoothTakenError, getRegistration, getShowOnly, openQuickTable, boothHolder } from "@/lib/data";
+import { BoothTakenError, ClosedHereError, NameTakenError, assertNameFree, joinUnder, getRegistration, getShowOnly, openQuickTable, boothHolder } from "@/lib/data";
 import { showPhase } from "@/lib/format";
 
-export interface Start { booth: string; name: string; email: string; password: string }
-export interface Started { ok?: true; error?: string; field?: keyof Start; /** Another vendor has that booth: their page, where it can be reported. */ taken?: string }
+export interface Start { booth: string; name: string; email: string; password: string; /** Their name is another table's already, and `name` is the one they take instead. */ rename?: boolean }
+export interface Started { ok?: true; error?: string; field?: keyof Start; /** Another vendor has that booth: their page, where it can be reported. */ taken?: string; /** They can go on without a number. */ free?: true }
 
 const said = (v: unknown, max: number) => (typeof v === "string" ? plainText(v).trim().slice(0, max) : "");
 export async function startAction(slug: string, input: Start): Promise<Started> {
@@ -21,6 +21,7 @@ export async function startAction(slug: string, input: Start): Promise<Started> 
   const booth = said(input?.booth, 20), name = said(input?.name, 81), email = said(input?.email, 200), password = typeof input?.password === "string" ? input.password : "";
   try {
     let user = await getCurrentUser();
+    if (show.called_off && !(user && getRegistration(user.id, show.id))) return { error: "The organizer has called this show off, so nobody can join it now." };
     if (!user) {
       if (!name || name.length > 80) return { field: "name", error: "Enter your name or your shop’s name." };
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { field: "email", error: "Enter a valid email address." };
@@ -28,6 +29,7 @@ export async function startAction(slug: string, input: Start): Promise<Started> 
       // Before there is an account: a wrong number is quickly put right.
       const holder = boothHolder(show.id, booth);
       if (holder) throw new BoothTakenError(holder);
+      assertNameFree(show, name, booth);
       try {
         user = await signUp({ name, email, password });
       } catch (e) {
@@ -38,9 +40,14 @@ export async function startAction(slug: string, input: Start): Promise<Started> 
       await carryKept(user.id);
       await carryEye(user);
     }
-    if (!getRegistration(user.id, show.id)) openQuickTable(user.id, show.id, booth);
+    if (!getRegistration(user.id, show.id)) {
+      const me = user.id;
+      joinUnder(me, input?.rename === true ? name.slice(0, 80) : "", () => openQuickTable(me, show.id, booth));
+    }
   } catch (e) {
-    if (e instanceof BoothTakenError) return { field: "booth", error: e.message, taken: `/shows/${show.slug}/vendors/${e.holder.show_vendor_id}` };
+    if (e instanceof NameTakenError) return { field: "name", error: `${e.message}.`, taken: `/shows/${show.slug}/vendors/${e.holder.show_vendor_id}` };
+    if (e instanceof ClosedHereError) return { field: e.what, error: e.message, ...(e.what === "booth" && { free: true }) };
+    if (e instanceof BoothTakenError) return { field: "booth", error: e.message, free: true, taken: `/shows/${show.slug}/vendors/${e.holder.show_vendor_id}` };
     return { error: failure(e).message.replace(/([^.?!])$/, "$1.") };
   }
   revalidatePath("/", "layout");

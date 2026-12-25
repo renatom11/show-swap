@@ -5,6 +5,7 @@ import { CardFace } from "@/components/CardFace";
 import { cx } from "@/components/cx";
 import { PlaceText } from "@/components/boxes/PlaceText";
 import { cardGradeLine, cardSetLine } from "@/components/format";
+import { senderTag } from "@/components/sender";
 import { MarketValue, type MarketValueData } from "@/components/MarketValue";
 import type { BadgeTone } from "@/components/ui";
 import { AddDealCard } from "@/components/passport/AddDealCard";
@@ -93,7 +94,7 @@ export function ReservationCard({ reservation: r, value, side, heldFor, hideCard
         )}
         {(side === "vendor" || r.eta || r.note) && (
           <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
-            {side === "vendor" && <><dt className="text-muted">Who</dt><dd className="font-bold wrap-anywhere">{r.requester_name}</dd></>}
+            {side === "vendor" && <><dt className="text-muted">Who</dt><dd className="wrap-anywhere"><b>{r.requester_name}</b>, {senderTag(r.requester_booth)}</dd></>}
             {r.eta && <><dt className="text-muted">Coming</dt><dd className="font-bold wrap-anywhere">{r.eta}</dd></>}
             {r.note && <><dt className="text-muted">Note</dt><dd className="whitespace-pre-line wrap-anywhere">{r.note}</dd></>}
           </dl>

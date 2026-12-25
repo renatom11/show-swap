@@ -22,6 +22,13 @@ describe("everything at a show", () => {
   it("has the tables page in the organizer's part before, during and after the show", () => {
     for (const p of ["upcoming", "live", "past"] as const) expect(organizerWays("/shows/x", p).filter((w) => w.href === "/shows/x/edit/tables" && !w.rest).map((w) => w.title), p).toEqual(["Your tables"]);
   });
+  it("brings nobody to a show that is called off: no table can join, and the sign and the picture say so", () => {
+    expect(titles({ phase: "upcoming" })).toContain("Set up my case");
+    expect(titles({ phase: "upcoming", off: true })).not.toContain("Set up my case");
+    const run = organizerWays("/shows/x", "upcoming", true);
+    expect(run.map((w) => w.href.replace("/shows/x", ""))).toEqual(["/edit/tables", "/edit", "/edit/asks", "/sign", "/post"]);
+    for (const w of run.slice(-2)) expect(w.note).toContain("It says that the show is called off");
+  });
   it("sends nobody to the tables on the evening of the last day", () => {
     const evening = titles({ closed: "over", called: 0, left: 0 });
     for (const t of ["My walk", "Hunt together", "Kids’ hunt", "Sell my cards", "Three-way trades", "Trade up", "Set up my case"]) {

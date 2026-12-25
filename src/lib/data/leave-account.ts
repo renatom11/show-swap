@@ -108,6 +108,7 @@ function remove(me: number, name: string): void {
   inChunks(entries, (m) => `DELETE FROM show_cards WHERE id IN (${m})`);
   for (const id of ids("SELECT id FROM show_vendors WHERE user_id = ?", me)) leavingPhotos(id);
   leavingTables(ids("SELECT id FROM show_vendors WHERE user_id = ?", me));
+  run("UPDATE table_stops SET name = '' WHERE show_vendor_id IN (SELECT id FROM show_vendors WHERE user_id = ?)", me);
   run("DELETE FROM show_vendors WHERE user_id = ? AND NOT EXISTS (SELECT 1 FROM show_cards sc WHERE sc.show_vendor_id = show_vendors.id)", me);
   run("UPDATE show_vendors SET removed_at = ?, booth = '', blurb = '', covers = '' WHERE user_id = ?", nowIso(), me);
   run("DELETE FROM booth_breaks WHERE show_vendor_id IN (SELECT id FROM show_vendors WHERE user_id = ?)", me);

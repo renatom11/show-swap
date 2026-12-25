@@ -52,6 +52,14 @@ export function sameShowName(name: string, other: string): boolean {
   const single = (w: string) => look(w).replace(/(?<=..)s$/, "");
   return spans(mine.map(single), theirs.map((w) => w.replace(/(?<=..)s$/, ""))).length > 0;
 }
+/** The other show's name with words of one's own around it: "Motor City Card Show CANCELLED". A year, or what half of all shows are called, says nothing. */
+export function addsToShowName(name: string, other: string): boolean {
+  if (!sameShowName(name, other)) return false;
+  const single = (w: string) => look(w).replace(/(?<=..)s$/, ""), mine = showWords(name), theirs = showWords(other), has = new Set(wordsOf(other));
+  const rest = mine.map((): boolean => true);
+  for (const [from, to] of spans(mine.map(single), theirs.map((w) => w.replace(/(?<=..)s$/, "")))) rest.fill(false, from, to);
+  return wordsOf(name).some((w) => PUFF.has(w) && !has.has(w)) || mine.some((w, i) => rest[i] && !EVERY.has(w) && !/^\d+$/.test(w));
+}
 export interface Place { city: string; region: string }
 /** Both have said a city, and it is not the same one. */
 export function otherCity(a: Place, b: Place): boolean {
@@ -59,6 +67,34 @@ export function otherCity(a: Place, b: Place): boolean {
   if (!city(a) || !city(b)) return false;
   if (!` ${city(a)} `.includes(` ${city(b)} `) && !` ${city(b)} `.includes(` ${city(a)} `)) return true;
   return Boolean(region(a) && region(b)) && region(a).length === region(b).length && region(a) !== region(b);
+}
+
+// ---------------------------------------------------------------- the name of a vendor
+
+/** Said by whoever wants to be taken for the right one, and so no difference between two names. "Big Dave" and "Dave" are two people. */
+const CLAIMS = list("official officially real original originals true actual only verified authentic genuine legit");
+/** The words of a vendor's name. "V11" is not "V1", nor "Table A11" "Table A1": the figures of a short word are a number, kept as signs that look like no letter. */
+const vendorWords = (name: string) => wordsOf(name).map((w) => w.replace(/(?<=^[a-z]{1,2})\d+$/, (n) => [...n].map((d, i) => String.fromCharCode(0xe000 + i * 10 + Number(d))).join("")));
+/**
+ * A vendor's name as it looks: two names with the same key are the same name. Capitals, spaces, dots, "the" and letters that look alike do not
+ * count. Empty for a name of signs only, which is nobody's.
+ */
+export function vendorKey(name: string): string {
+  const all = vendorWords(name).filter((w, i) => i > 0 || w !== "the"), less = all.filter((w) => !CLAIMS.has(w));
+  return once((less.length ? less : all).map(look).join("")).replace(/(?<=..)s$/, "");
+}
+export const sameVendorName = (a: string, b: string): boolean => vendorKey(a) !== "" && vendorKey(a) === vendorKey(b);
+/** The same name, or one that stands whole inside the other: "Vintage Vault" and "Vintage Vault Toledo". "Vintage Cards" is what half of them are called. */
+export function similarVendorName(a: string, b: string): boolean {
+  if (sameVendorName(a, b)) return true;
+  const [one, two] = [a, b].map((n) => vendorWords(n).filter((w) => !SMALL.has(w)));
+  const holds = (big: string[], small: string[]) => small.join("").length >= 4 && !small.every((w) => TRADE.has(w)) && spans(big.map(look), small).length > 0;
+  return holds(one, two) || holds(two, one);
+}
+/** What to call themselves instead, as an example. */
+export function withTown(name: string): string {
+  const has = new Set(wordsOf(name)), all = name.trim().split(/\s+/), less = all.filter((w) => !CLAIMS.has(wordsOf(w).join(""))), plainName = less.length === all.length || !less.length ? name.trim() : less.join(" ").replace(/^the /i, "");
+  return `${plainName} ${["Toledo", "Lansing", "Flint"].find((t) => !has.has(t.toLowerCase())) ?? "Detroit"}`;
 }
 
 // ---------------------------------------------------------------- a line about somebody else's table

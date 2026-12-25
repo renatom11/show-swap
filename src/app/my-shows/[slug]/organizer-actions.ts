@@ -2,9 +2,22 @@
 // The vendor's answer to what the organizer changed about their table (src/lib/data/organizer.ts).
 import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/auth";
-import { answerFix, hushOrganizer, sayHere } from "@/lib/data";
+import { answerFix, askAboutName, hushOrganizer, sayHere } from "@/lib/data";
 import { oneOf, toId, type FormState } from "../../cards/_lib/options";
 import { SIGNED_OUT, failure } from "../../cards/_lib/server";
+
+/** "That table uses my name": to the organizer, who can settle it. */
+export async function nameAction(tableId: number, _prev: FormState, _form: FormData): Promise<FormState> {
+  void _form;
+  const user = await getCurrentUser();
+  if (!user) return { error: SIGNED_OUT.message };
+  try {
+    askAboutName(user.id, toId(tableId) ?? 0);
+  } catch (e) {
+    return { error: failure(e).message };
+  }
+  return { message: "The organizer has it, with your name and booth. Nothing changes at that table until they decide." };
+}
 
 const OPS = ["back", "right", "here", "hush", "hear"] as const;
 export async function organizerAction(tableId: number, _prev: FormState, form: FormData): Promise<FormState> {

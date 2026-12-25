@@ -70,7 +70,7 @@ const sent = (showId: number) => (getDb().prepare("SELECT COUNT(*) AS n FROM sho
 /** Next to each gap: who could be asked, and who was. Only before the show; afterwards who was asked no longer matters. */
 export function whoToInvite(userId: number, showId: number, at: Clock = new Date()): { left: number; gaps: Map<string, Invitee[]>; invited: Invited[] } {
   const show = ownShow(userId, showId);
-  if (showPhase(show, at) !== "upcoming") return { left: 0, gaps: new Map(), invited: [] };
+  if (showPhase(show, at) !== "upcoming" || show.called_off) return { left: 0, gaps: new Map(), invited: [] };
   const found = candidates(show, gapsAt(show, at).counted.gaps, at), taken = new Set<number>();
   // A vendor with two of the kinds stands with the first.
   const gaps = new Map([...found].map(([g, all]): [string, Invitee[]] => {
@@ -92,6 +92,7 @@ export function whoToInvite(userId: number, showId: number, at: Clock = new Date
 export function inviteVendor(userId: number, showId: number, kind: string, showVendorId: number, at: Clock = new Date()): void {
   assertActive(userId);
   const show = ownShow(userId, showId), db = getDb();
+  if (show.called_off) throw new ValidationError("You have called this show off, so nobody can join it");
   if (showPhase(show, at) !== "upcoming") throw new ValidationError("Invitations go out before a show, not once it has begun");
   const { created_at } = db.prepare("SELECT created_at FROM users WHERE id = ?").get(userId) as { created_at: string };
   if (created_at > daysAgo(at, SETTLED_DAYS)) throw new ValidationError(`You can send invitations once your account is ${SETTLED_DAYS} days old`);

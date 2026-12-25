@@ -217,6 +217,14 @@ describe("other people and other times", () => {
     expect(keys(organizer)).not.toContain("org:hours");
     expect(keys(fan).filter((k) => k.startsWith("org:"))).toEqual([]);
   });
+  it("of a show that is called off, only what waits for an answer", () => {
+    const v = vendor("Pulls", "B07", ["Magikarp"]);
+    requestReservation(fan.id, v.id.Magikarp, "", "");
+    const off = { ...show, called_off: "2027-01-01T00:00:00.000Z" };
+    expect(keys(organizer, "18:00", off)).toEqual([]);
+    expect(keys(null, "18:00", off)).toEqual([]);
+    expect(keys(v.user, "18:00", off)).toEqual(["requests"]);
+  });
   it("on the evening before, the organizer hears of the sign and the slips, not of another invitation", () => {
     const s = createShow(organizer.id, { name: "Hall Show", starts_on: day(1), ends_on: day(1), timezone: "UTC", table_count: 60 });
     vendor("Pulls", "B07", ["Mew"], s);

@@ -105,9 +105,11 @@ export { callOffShow, deleteShow, endingOf, putShowOn } from "./end-show";
 export { offByOrganizer } from "./util";
 export { lastVendors, myShowsToRepeat, repeatShow } from "./again";
 export {
-  MAX_NOTE, MAX_NOTES, answerFix, fixBooth, fromOrganizer, hushOrganizer, letBack, markNotHere, noteToVendors, organizerDesk, sayHere, takeBackNotHere, takeOff, tablesOff, type OffTable, type FromOrganizer, type OrganizerDesk, type OrganizerTable,
+  MAX_NOTE, MAX_NOTES, answerFix, fixBooth, fromOrganizer, hushOrganizer, letBack, markNotHere, noteToVendors, organizerDesk, freeTable, sayHere, takeBackNotHere, takeOff, tablesOff, type OffTable, type FromOrganizer, type OrganizerDesk, type OrganizerTable,
 } from "./organizer";
 export { MAX_PAPER_LINES, PAPER_KEPT_DAYS, deletePaper, hasPaper, paperOf, savePaper, takeLastPaper, type Paper } from "./paper-list";
+export { STOP_KEPT_DAYS } from "./stops";
+export { assertNameFree, askAboutName, nameTwins, type NameTwins } from "./own-line";
 export { sweepPastShows } from "./after-show";
 export { answerLine, callNumber, lineAt, lineAtStop, myLine, myTableLine, numberCame, sayLineCard, setNumbers, sweepLines, tableLine, takeNumber } from "./line";
 export { deviceOn, dropDevice, newSession, ringKey, saveDevice, sendRings, sweepRings, tryRing } from "./ring-send";

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { onCards } from "./data/vouch";
-import { otherCity, sameShowName, speaksOf, type Hall } from "./look-alike";
+import { otherCity, sameShowName, sameVendorName, similarVendorName, speaksOf, type Hall } from "./look-alike";
 
 describe("the name of a show", () => {
   const real = "Motor City Card Show";
@@ -77,5 +77,16 @@ describe("a line about somebody else's table", () => {
     expect(about("K9 Cards", false)).toBeNull();
     expect(about("Vintage Vault Detroit", false)).toBeNull();
     expect(about("A12 is a counterfeiter", false)).toBe("A12");
+  });
+});
+
+describe("the name of a vendor", () => {
+  it.each(["vintage vault", "The Vintage Vault", "Vintage-Vault", "V1ntage Vau1t", "Official Vintage Vault"])("%s is Vintage Vault", (name) => expect(sameVendorName(name, "Vintage Vault")).toBe(true));
+  it.each([["V1", "V11"], ["Table A1", "Table A11"], ["Shop 1", "Shop 2"], ["Vintage Vault", "Vintage Vault Toledo"], ["Dave", "Big Dave"]])("%s and %s are two", (a, b) => expect(sameVendorName(a, b)).toBe(false));
+  it("says which are similar, and never for a number", () => {
+    expect(similarVendorName("Vintage Vault", "Vintage Vault Toledo")).toBe(true);
+    expect(similarVendorName("Table A1", "Table A1 Toledo")).toBe(true);
+    expect(similarVendorName("Table A1", "Table A11")).toBe(false);
+    expect(similarVendorName("Vintage Cards", "Vintage Cards of Ohio")).toBe(false);
   });
 });

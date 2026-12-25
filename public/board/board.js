@@ -233,7 +233,7 @@
       };
     },
     after: function (b) {
-      return { title: b.state === "over" ? "That was the show" : "The doors are closed", body: h("div", "hero", [h("div", "big display", b.after.title.replace(". ", ".\n").split("\n").map(function (x) { return h("div", "", x); })), h("p", "under title", b.after.line), b.night && h("p", "less", "Trade night: " + b.night.when)]) };
+      return { title: b.off ? "" : b.state === "over" ? "That was the show" : "The doors are closed", body: h("div", "hero", [h("div", "big display", b.after.title.replace(". ", ".\n").split("\n").map(function (x) { return h("div", "", x); })), h("p", "under title", b.after.line), b.night && h("p", "less", "Trade night: " + b.night.when)]) };
     },
     how: function () {
       return {
@@ -333,7 +333,9 @@
         fill($("say"), [h("span", "num", count(b.cards)), " cards on ", h("span", "num", count(b.tables)), b.tables === 1 ? " table. Ask the hall." : " tables. Ask the hall."]);
       }
     }
-    if (b && b.state === "over" && $("ask").textContent !== "Look back at it") { $("ask").textContent = "Look back at it"; $("say").textContent = "The show’s page stays."; }
+    if (b && b.off) { if ($("ask").textContent !== "Read it here") { $("ask").textContent = "Read it here"; $("say").textContent = "Its organizer has called it off."; } }
+    else if (b && b.state !== "over" && $("ask").textContent === "Read it here") { $("ask").textContent = "Is your card here?"; $("say").textContent = "Ask the hall: which table has it?"; $("say").removeAttribute("data-n"); }
+    else if (b && b.state === "over" && $("ask").textContent !== "Look back at it") { $("ask").textContent = "Look back at it"; $("say").textContent = "The show’s page stays."; }
     if (b && doc.body.clientWidth && !el.classList.contains("leaving")) {
       // The scene on the wall is not true any more: on to the next one. Countdowns move by themselves.
       var all = plan(b, size()), here = all.some(function (s) { return s[0] === current[0] && s[1] === current[1]; });

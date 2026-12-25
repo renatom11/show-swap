@@ -102,7 +102,7 @@ describe("what needs a vendor now", () => {
     const { now } = top(show, true);
     expect(now.map((n) => n.key)).toEqual(["holds", "table", "trades", "story", "map"]);
     expect(now[1]).toMatchObject({ person: true, href: `/my-shows/${show.slug}/table` });
-    expect(now[0].text).toBe("Dana asks you to hold Mewtwo");
+    expect(now[0].text).toBe("Dana (visitor) asks you to hold Mewtwo");
     expect(now[2]).toMatchObject({ count: 1, href: `/inbox/${trade.thread_id}`, text: "Casey offers you a trade" });
     expect(tradesWaitingAt(vendor.id, show.id)).toHaveLength(1);
     // Not for the one who sent it, nor at another show.
@@ -126,7 +126,7 @@ describe("what needs a vendor now", () => {
     // One person with several is one line, and with more people the one who asked last is named.
     const line = () => top().now[0];
     requestReservation(dana.id, id("Vaporeon"));
-    expect(line()).toMatchObject({ key: "holds", count: 1, text: "Dana asks you to hold 2 cards" });
+    expect(line()).toMatchObject({ key: "holds", count: 1, text: "Dana (visitor) asks you to hold 2 cards" });
     for (const n of ["Kit", "Lou"]) requestReservation(makeUser(n).id, id("Mewtwo"));
     expect(line()).toMatchObject({ key: "holds", count: 3, text: "Lou and 2 more ask you to hold cards" });
     expect(top().now.filter((n) => n.key === "holds")).toHaveLength(1);

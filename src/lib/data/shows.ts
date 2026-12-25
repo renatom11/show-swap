@@ -1,10 +1,10 @@
 import { getDb, kept, keptWork } from "@/lib/db";
 import type { Show } from "@/lib/types";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
-import { otherCity, sameShowName } from "@/lib/look-alike";
+import { addsToShowName, otherCity, sameShowName } from "@/lib/look-alike";
 import { DEFAULT_TIMEZONE, isValidTimeZone, showPhase, showToday, type Clock } from "@/lib/format";
 import { daysText } from "@/lib/post/words";
-import { showTodaySql } from "./util";
+import { showTodaySql, todayIso } from "./util";
 import { notify } from "./notifications";
 import { openCases } from "./sheets";
 import { assertActive } from "./standing";
@@ -102,25 +102,29 @@ function validTimezone(tz: string | undefined, fallback: string): string {
 
 /** New shows by one person in 24 hours. */
 export const MAX_SHOWS_DAY = 5;
-/** There is a show of somebody else's with this name in the same days. The form shows a link to it. */
+/** There is a show of somebody else's with this name in the same days, or on any day under this name with more words to it. The form shows a link to it. */
 export class SameNameError extends ValidationError {
-  constructor(readonly show: Pick<Show, "slug" | "name" | "city">) {
-    super(`${show.name} is already listed for these days. Is yours a different show? Give it another name${show.city ? ", or fill in its city" : ""}. Is it the same show? Join it on its page, or report that page if somebody listed your show as theirs`);
+  constructor(readonly show: Pick<Show, "slug" | "name" | "city">, far = false) {
+    super(`${far ? `${show.name} is the name of another show on ShowSwap, on other days` : `${show.name} is already listed for these days`}. Is yours a different show? Give it another name${show.city ? ", or fill in its city" : ""}. Is it the same show? Join it on its page, or report that page if somebody listed your show as theirs`);
   }
 }
 const inDays = (day: string, n: number) => new Date(Date.parse(day) + n * 86_400_000).toISOString().slice(0, 10);
 /**
  * A name that equals or contains the name of somebody else's show within a week would send people to the wrong page. Whoever of the two was here
  * first with that name can always use it, so nobody can sit on another organizer's next date.
+ * On days further apart two shows may have one name, but not one the other's with more words to it ("Motor City Card Show CANCELLED"). `renamed`:
+ * the name or the city is new; new dates alone ask nothing about shows far away.
  */
-function assertOwnName(userId: number, next: Pick<Show, "name" | "starts_on" | "ends_on" | "city" | "region">): void {
+function assertOwnName(userId: number, next: Pick<Show, "name" | "starts_on" | "ends_on" | "city" | "region">, renamed = true): void {
   if (Number.isNaN(Date.parse(next.starts_on)) || Number.isNaN(Date.parse(next.ends_on))) return;
   const db = getDb();
   const near = (db.prepare("SELECT id, slug, name, city, region, organizer_id FROM shows WHERE removed_at = '' AND organizer_id <> ? AND starts_on <= ? AND ends_on >= ? ORDER BY id").all(userId, inDays(next.ends_on, 7), inDays(next.starts_on, -7)) as Show[])
     .filter((s) => sameShowName(next.name, s.name) && !otherCity(next, s));
-  for (const s of near) {
+  const far = renamed ? (db.prepare("SELECT id, slug, name, city, region, organizer_id FROM shows WHERE removed_at = '' AND organizer_id <> ? AND ends_on >= ? ORDER BY id").all(userId, inDays(todayIso(), -365)) as Show[])
+    .filter((s) => addsToShowName(next.name, s.name) && !otherCity(next, s) && !near.some((n) => n.id === s.id)) : [];
+  for (const s of [...near, ...far]) {
     const first = (organizer: number) => (db.prepare("SELECT id, name FROM shows WHERE organizer_id = ? ORDER BY id").all(organizer) as Pick<Show, "id" | "name">[]).find((o) => sameShowName(o.name, s.name))?.id ?? Infinity;
-    if (first(userId) > first(s.organizer_id)) throw new SameNameError(s);
+    if (first(userId) > first(s.organizer_id)) throw new SameNameError(s, !near.includes(s));
   }
 }
 
@@ -192,7 +196,7 @@ export function updateShow(userId: number, showId: number, patch: Partial<ShowIn
   };
   if (!next.name) throw new ValidationError("Show name is required");
   validDates(next.starts_on, next.ends_on);
-  if ((["name", "starts_on", "ends_on", "city", "region"] as const).some((k) => next[k] !== show[k])) assertOwnName(userId, next);
+  if ((["name", "starts_on", "ends_on", "city", "region"] as const).some((k) => next[k] !== show[k])) assertOwnName(userId, next, (["name", "city", "region"] as const).some((k) => next[k] !== show[k]));
   getDb()
     .prepare(
       `UPDATE shows SET name = ?, venue = ?, city = ?, region = ?, starts_on = ?, ends_on = ?, description = ?, timezone = ?, table_count = ?, address = ?, entry = ?, entry_child = ?, help_desk = ? WHERE id = ?`,

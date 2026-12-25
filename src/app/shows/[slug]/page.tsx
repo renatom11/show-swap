@@ -91,11 +91,11 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   if (!show) return { title: "Show not found" };
   const q = one((await searchParams).q).trim();
   const where = [show.venue, [show.city, show.region].filter(Boolean).join(", ")].filter(Boolean).join(", ");
-  const description = `${formatDateRange(show.starts_on, show.ends_on)}${where ? ` at ${where}` : ""}. ${show.card_count ? `${plural(show.vendor_count, "vendor")} and ${plural(show.card_count, "card")} on ShowSwap. ` : ""}Search every case and get the booth number.`;
+  const description = show.called_off ? `Called off: this show, ${formatDateRange(show.starts_on, show.ends_on)}${where ? ` at ${where}` : ""}, does not take place.` : `${formatDateRange(show.starts_on, show.ends_on)}${where ? ` at ${where}` : ""}. ${show.card_count ? `${plural(show.vendor_count, "vendor")} and ${plural(show.card_count, "card")} on ShowSwap. ` : ""}Search every case and get the booth number.`, off = show.called_off !== "";
   return {
     title: q ? `“${q}” at ${show.name}` : show.name,
     description,
-    ...(await linkPreview("show", show.id, { title: show.name, description, url: `/shows/${show.slug}`, alt: pictureAlt("show", { title: show.name, show: show.name }) })),
+    ...(await linkPreview("show", show.id, { title: show.name, description, url: `/shows/${show.slug}`, alt: pictureAlt("show", { title: show.name, show: show.name, off }) })),
   };
 }
 
@@ -189,9 +189,9 @@ export default async function ShowPage({ params, searchParams }: Props) {
 
   // The best next thing for this person, and what the other ways into the show hold for them.
   const next = searching ? null : whatNow(show, user?.id ?? null, { hasTaste: likes, called, doors });
-  const ways = next ? waysIn({ base, slug: show.slug, phase, closed: doors?.state !== "closed" ? null : doors.day < show.ends_on ? "today" : "over", has: next.has, guess: guessTables(show, new Date(), doors?.state === "open").length, beside: hasSlabs(show, doors?.state === "open"), hasTaste: likes, called: called.length, left: doors?.left ?? null, lots: lotsHere, registered: Boolean(registration), night: nightLine(show, user?.id ?? null), copies: user && lastLook(user.id, show.id), selling: user && sellNote(user.id, show.id), lent: user && lentHere(user.id, show.id), hunt: user && phase !== "past" ? huntNote(user.id, show.id) : null, away: user ? countAway(user.id, show) : 0, floor: next.floor, guest: !user, asked: next.suggestions[0]?.href === `${base}/warm-up`, kind: phase === "past" ? 0 : kindTables(show).length }) : [];
-  if (next && isOrganizer) ways.push(...organizerWays(base, phase));
-  const inviting = next !== null && isOrganizer && phase !== "past" && needsVendors(next.floor.hall);
+  const ways = next ? waysIn({ base, slug: show.slug, phase, closed: doors?.state !== "closed" ? null : doors.day < show.ends_on ? "today" : "over", has: next.has, guess: guessTables(show, new Date(), doors?.state === "open").length, beside: hasSlabs(show, doors?.state === "open"), hasTaste: likes, called: called.length, left: doors?.left ?? null, lots: lotsHere, registered: Boolean(registration), night: nightLine(show, user?.id ?? null), copies: user && lastLook(user.id, show.id), selling: user && sellNote(user.id, show.id), lent: user && lentHere(user.id, show.id), hunt: user && phase !== "past" ? huntNote(user.id, show.id) : null, away: user ? countAway(user.id, show) : 0, floor: next.floor, guest: !user, off: show.called_off !== "", asked: next.suggestions[0]?.href === `${base}/warm-up`, kind: phase === "past" ? 0 : kindTables(show).length }) : [];
+  if (next && isOrganizer) ways.push(...organizerWays(base, phase, show.called_off !== ""));
+  const inviting = next !== null && isOrganizer && phase !== "past" && !show.called_off && needsVendors(next.floor.hall);
   /** The short form takes a visitor without an account through both. */
   const setUp = `/my-shows/${show.slug}${user ? "" : "/quick"}`;
   const standing = standingLine(show.table_count ? hallOf(show).joined : 0, show.table_count ?? 0, show.vendor_count, show.card_count, phase);
@@ -458,9 +458,9 @@ export default async function ShowPage({ params, searchParams }: Props) {
         ) : vendors.length === 0 ? !inviting && (
           <EmptyState
             title={phase === "past" ? "No vendors posted a case for this show" : "No vendors have signed up yet"}
-            action={phase !== "past" && <Button href={setUp}>Set up your case</Button>}
+            action={phase !== "past" && !show.called_off && <Button href={setUp}>Set up your case</Button>}
           >
-            {phase === "past" ? "There’s nothing to browse here." : "Have a table here? Be the first to post your case. Visitors will see it on this page."}
+            {phase === "past" || show.called_off ? "There’s nothing to browse here." : "Have a table here? Be the first to post your case. Visitors will see it on this page."}
           </EmptyState>
         ) : (
           <>

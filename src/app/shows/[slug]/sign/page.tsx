@@ -36,20 +36,20 @@ export default async function EntranceSignPage({ params, searchParams }: Props) 
       </div>
     );
   }
-  const sp = await searchParams;
+  const sp = await searchParams, off = show.called_off !== "";
   const origin = siteOrigin(await headers());
   return (
     <div className="page">
       <p className="no-print mb-3 text-sm"><Link href={base} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">{show.name}</Link></p>
-      <PageHeader className="no-print" title="Entrance sign" subtitle="A poster for the door and the ticket table. The code opens the show’s page, where people search every booth." />
-      <p className="no-print -mt-3 mb-6"><Link href={`${base}/post`} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">Post a picture of the hall</Link></p>
+      <PageHeader className="no-print" title="Entrance sign" subtitle={off ? "A sheet for the door: whoever comes reads that the show is called off." : "A poster for the door and the ticket table. The code opens the show’s page, where people search every booth."} />
+      <p className="no-print -mt-3 mb-6"><Link href={`${base}/post`} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">{off ? "Post that it is called off" : "Post a picture of the hall"}</Link></p>
       <SignPage
         options={signOptions(one(sp.paper), one(sp.style))}
         here={`${base}/sign`}
         content={origin ? {
           rail: `${show.name} · ${formatDateRange(show.starts_on, show.ends_on)}`,
-          title: "Is that card at the show?",
-          invite: "Search every booth. Scan to look up a card and get the booth number.",
+          title: off ? "Called off" : "Is that card at the show?",
+          invite: off ? "This show does not take place. Scan to read it on the show’s page." : "Search every booth. Scan to look up a card and get the booth number.",
           url: `${origin}${base}`,
         } : null}
       />

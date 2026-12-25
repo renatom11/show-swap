@@ -28,14 +28,17 @@ import QuickPage from "@/app/my-shows/[slug]/quick/page";
 import MissingPage from "@/app/shows/[slug]/edit/missing/page";
 import ShowPage from "@/app/shows/[slug]/page";
 import PostHallPage from "@/app/shows/[slug]/post/page";
+import SignSheetPage from "@/app/shows/[slug]/sign/page";
 import SlipsPage from "@/app/shows/[slug]/slips/page";
-import { addCardsToCase, createShow, recordAsk, registerForShow, saveImport } from "@/lib/data";
+import { startAction } from "@/app/my-shows/[slug]/quick/actions";
+import { addCardsToCase, callOffShow, createShow, putShowOn, recordAsk, registerForShow, saveImport } from "@/lib/data";
+import { getDb } from "@/lib/db";
 import { freshDb, imported, makeUser } from "@/lib/data/testkit";
 import type { Show, User } from "@/lib/types";
 
 type Page = (props: never) => Promise<ReactNode>;
 const PAGES: Record<string, Page> = {
-  "/": Home, "/search": SearchPage, "/shows": ShowsPage, "/my-shows/*/quick": QuickPage, "/shows/*": ShowPage, "/shows/*/edit/missing": MissingPage, "/shows/*/post": PostHallPage, "/shows/*/slips": SlipsPage,
+  "/": Home, "/search": SearchPage, "/shows": ShowsPage, "/my-shows/*/quick": QuickPage, "/shows/*": ShowPage, "/shows/*/edit/missing": MissingPage, "/shows/*/post": PostHallPage, "/shows/*/sign": SignSheetPage, "/shows/*/slips": SlipsPage,
 };
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', "#x27": "'" };
 async function html(href: string, who: User | null = null): Promise<string> {
@@ -130,5 +133,42 @@ describe("a site with nothing on it", () => {
     expect(after).toContain("3 of about 30 tables were on ShowSwap · 6 cards");
     expect(after).toContain("What this hall was missing");
     expect(after).not.toMatch(/Print an entrance sign|Slips for tables|Copy the invitation|Picture to post/);
+  });
+});
+
+describe("a show that is called off", () => {
+  it("hands out no advertisement, says so before any field, and everything returns when it takes place after all", async () => {
+    freshDb();
+    const org = makeUser("Org"), show = createShow(org.id, { name: "VFW Show", starts_on: iso(14), timezone: "UTC", table_count: 30 });
+    registerForShow(makeUser("Vault").id, show.id, "1");
+    const base = `/shows/${show.slug}`, invited = `/my-shows/${show.slug}/quick`;
+    const all = async () => ({ show: await read(base, org), post: await read(`${base}/post`, org), sign: await read(`${base}/sign`, org), slips: await read(`${base}/slips`, org), quick: await html(invited) });
+    const on = await all();
+    expect(on.show).toContain("Bring the next vendor");
+    expect(on.show).toContain("Slips for tables");
+    expect(on.sign).toContain("Is that card at the show?");
+    expect(on.quick).toContain("<input");
+
+    callOffShow(org.id, show.id);
+    const off = await all();
+    expect(off.show).not.toMatch(/Bring the next vendor|Invite vendors|Slips for tables|The big board|Set up my case/);
+    expect(off.post).toContain("Called off: VFW Show");
+    expect(off.post).not.toMatch(/Is your card coming|so far/);
+    expect(off.sign).toContain("Called off");
+    expect(off.sign).not.toMatch(/Is that card at the show|Search every booth/);
+    expect(off.slips).toContain("This show is called off");
+    expect(off.quick).toContain("This show is called off");
+    expect(off.quick).not.toMatch(/<input|three minutes/);
+    // Also from a page that was open before.
+    const people = () => (getDb().prepare("SELECT COUNT(*) AS n FROM users").get() as { n: number }).n, before = people();
+    asks.who = null;
+    expect(await startAction(show.slug, { booth: "2", name: "Late Cards", email: "late@example.com", password: "a long password" })).toEqual({ error: "The organizer has called this show off, so nobody can join it now." });
+    expect(people()).toBe(before);
+
+    putShowOn(org.id, show.id);
+    const again = await all();
+    for (const k of ["show", "sign", "slips"] as const) expect(again[k].replace(/\d+:\d+/g, ""), k).toBe(on[k].replace(/\d+:\d+/g, ""));
+    expect(again.post).toContain("Is your card coming?");
+    expect(again.quick).toContain("<input");
   });
 });

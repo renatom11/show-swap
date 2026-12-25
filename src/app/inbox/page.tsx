@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "@/components/Link";
+import { senderTag } from "@/components/sender";
 import { cx } from "@/components/cx";
 import { Ring } from "@/components/ring/Ask";
 import { Button, EmptyState, PageHeader, Panel } from "@/components/ui";
@@ -50,7 +51,7 @@ function ThreadRow({ thread: t, me }: { thread: ThreadSummary; me: number }) {
       className="grid grid-cols-[0.75rem_minmax(0,1fr)_auto] items-baseline gap-x-3 px-4 py-4 -outline-offset-3 hover:bg-sunken"
     >
       <span aria-hidden="true" className={cx("size-3 self-center rounded-full", unread && "bg-danger")} />
-      <span className="flex min-w-0 flex-wrap items-baseline gap-x-2"><span className="type-title truncate text-lg">{t.other_name}</span>{t.runs_show === 1 && <RunsShow />}</span>
+      <span className="flex min-w-0 flex-wrap items-baseline gap-x-2"><span className="type-title truncate text-lg">{t.other_name}</span>{t.runs_show === 1 ? <RunsShow /> : t.i_am_vendor && t.show_id !== null && <span className="text-sm text-muted">{senderTag(t.other_booth)}</span>}</span>
       <time dateTime={t.last_at!} className="text-sm text-muted">{timeAgo(t.last_at!)}</time>
       <span className="col-span-2 col-start-2 truncate text-sm text-muted">{[about, t.show_name].filter(Boolean).join(" · ") || "General"}</span>
       <span className={cx("col-start-2 mt-1 truncate", unread ? "font-bold" : "text-muted")}>

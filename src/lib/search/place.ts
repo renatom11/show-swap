@@ -56,7 +56,7 @@ export function readPlace<V extends PlaceVendor>(q: string, map: FloorMap | null
   }
   let whole = Boolean(booth || mark || kids || help);
   if (!booth) {
-    const fit = vendors.map((v) => ({ v, r: rank(typed, v.name) })).filter((x) => x.r < 3).sort((a, b) => a.r - b.r || a.v.booth.localeCompare(b.v.booth, "en", { numeric: true }));
+    const fit = vendors.map((v) => ({ v, r: rank(typed, v.name) })).filter((x) => x.r < 3).sort((a, b) => a.r - b.r || Number(isNoBooth(a.v.booth)) - Number(isNoBooth(b.v.booth)) || a.v.booth.localeCompare(b.v.booth, "en", { numeric: true }));
     whole ||= fit[0]?.r === 0;
     found = fit.slice(0, MAX_VENDORS).map((x) => x.v);
   }

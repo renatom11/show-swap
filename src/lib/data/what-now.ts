@@ -318,7 +318,7 @@ export function whatNow(show: Show, userId: number | null, input: WhatNowInput =
   const floor = floorOf(show, at);
   const done = (facts: readonly Fact[]): WhatNow => ({ ...rank(facts, moment, passed), has, floor });
 
-  if (phase === "past" || userId === null) has.map = getDb().prepare("SELECT 1 FROM show_maps WHERE show_id = ?").get(show.id) !== undefined;
+  if (phase === "past" || userId === null || show.called_off) has.map = getDb().prepare("SELECT 1 FROM show_maps WHERE show_id = ?").get(show.id) !== undefined;
   const today = phase === "live" ? showToday(show.timezone, at) : "";
   const news = cameIn(show, userId, at, doors), back = [...news.since.values()];
   has.fresh = { today: news.fresh.filter((f) => f.today).length, since: back.reduce((n, b) => n + b.cards.length, 0), tables: back.length, at: back.length === 1 ? (isNoBooth(back[0].booth) ? back[0].vendor_name : back[0].booth) : "", mine: 0 };
@@ -326,6 +326,8 @@ export function whatNow(show: Show, userId: number | null, input: WhatNowInput =
   if (past) has.day = `?${past.side === "table" ? "side=table&" : ""}day=${past.day || "all"}`;
   const look: Fact[] = past ? [{ kind: "day", ...past, when: phase === "past" ? "" : past.day === today ? "today" : new Date(`${past.day}T00:00:00Z`).toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" }) }] : [];
   if (phase === "past") return done([...afterwards(userId, show, at, has.exhibits), ...look]);
+  // Called off: nothing to look for and nothing to get ready. What waits for an answer still does.
+  if (show.called_off) return done(userId === null ? [] : [...answers(userId, show, now), ...forVendor(userId, show, new Date(now).toISOString()).filter((f) => f.kind !== "case")]);
   // "We will find your booths" is no help where there are three.
   has.canWarmUp = !knownSmall(floor.hall) && canWarmUp(show, at);
   const start: Fact[] = input.hasTaste ? [{ kind: "taste" }] : has.canWarmUp ? [{ kind: "warmup", signedIn: userId !== null }] : [];

@@ -51,11 +51,13 @@ export interface WaysInput {
   asked?: boolean;
   /** Not signed in: a table starts with the short form, not with the page to sign in. */
   guest?: boolean;
+  /** The show is called off: nobody can join it. */
+  off?: boolean;
 }
 
 const answers = (n: number) => `${n} ${n === 1 ? "needs" : "need"} your answer`;
 
-export function waysIn({ base, slug, phase, closed, has, hasTaste, called, left, lots, registered, night, copies, selling, hunt, away, guess, beside, floor, guest, asked, lent, kind }: WaysInput): Way[] {
+export function waysIn({ base, slug, phase, closed, has, hasTaste, called, left, lots, registered, night, copies, selling, hunt, away, guess, beside, floor, guest, asked, lent, kind, off }: WaysInput): Way[] {
   const ways: Way[] = [], can = (what: Feature) => !floor || works(what, floor);
   // On the evening of the last day nobody can walk to a table any more, though the show is not in the past until midnight.
   const open = phase !== "past" && closed !== "over";
@@ -104,7 +106,7 @@ export function waysIn({ base, slug, phase, closed, has, hasTaste, called, left,
   ways.push({ group: "hall", title: LOST, note: "Where to go, and whom to ask first", href: `${base}/help`, icon: SignIcon, outside: "Lost something?" });
   // ---- At my table ----
   if (registered) ways.push({ group: "table", title: "My case", note: phase === "past" ? "How it went" : "Your cards at this show, and what people ask", href: `/my-shows/${slug}`, icon: BoothIcon, mine: true });
-  else if (open) ways.push({ group: "table", title: "Set up my case", note: "Have a table here? Bring your collection in and give your booth number", href: `/my-shows/${slug}${guest ? "/quick" : ""}`, icon: BoothIcon });
+  else if (open && !off) ways.push({ group: "table", title: "Set up my case", note: "Have a table here? Bring your collection in and give your booth number", href: `/my-shows/${slug}${guest ? "/quick" : ""}`, icon: BoothIcon });
   // For whoever has no table: a vendor they know has one. Once a card of theirs is in a case the line stays until it is back, not only as long as the doors are open.
   if (lent?.n || lent?.sold || (open && !registered && !guest && can("walk"))) {
     const at = lent?.booths.length ? ` at ${lent.booths.slice(0, 3).join(", ")}` : "", many = lent?.n !== 1;
@@ -117,21 +119,21 @@ export function waysIn({ base, slug, phase, closed, has, hasTaste, called, left,
 }
 
 /** After the show: what it taught. The sign, the slips and the picture are for the weeks before. */
-export function organizerWays(base: string, phase: WaysInput["phase"] = "upcoming"): Way[] {
+export function organizerWays(base: string, phase: WaysInput["phase"] = "upcoming", /** Called off: nothing that brings people or tables to it, and the sign and the picture say so. */ off = false): Way[] {
   const past = phase === "past";
-  const ways: (Omit<Way, "group"> & { before?: boolean })[] = [
+  const ways: (Omit<Way, "group"> & { before?: boolean; draws?: boolean })[] = [
     { title: "Your tables", note: past ? "Who was there, and your own list" : phase === "live" ? "Put a booth number right, or say who did not come" : "Who has joined, your own list, and a word to all vendors", href: `${base}/edit/tables`, icon: BoothIcon },
     { title: "Edit the details", note: "Dates, door times, place", href: `${base}/edit`, icon: BoxIcon },
-    { title: "Lay out the floor map", note: "Booths, aisles, entrance", href: `${base}/edit/map`, icon: MapIcon, before: true },
+    { title: "Lay out the floor map", note: "Booths, aisles, entrance", href: `${base}/edit/map`, icon: MapIcon, before: true, draws: true },
     ...(past ? [{ title: "Same show, next date", note: "With this hall, its map, its times and your text", href: `${base}/edit/again`, icon: BoxIcon }] : []),
     { title: "What people ask for", note: "Searches at your show", href: `${base}/edit/asks`, icon: AskIcon },
-    { title: past ? "What this hall was missing" : "What this hall is missing", note: past ? "For the tables of your next show" : "What people want and no table has listed", href: `${base}/edit/missing`, icon: PeopleIcon },
-    { title: "Print an entrance sign", note: "With a code to scan", rest: true, href: `${base}/sign`, icon: SignIcon, before: true },
-    { title: "The big board", note: "The show, live on a TV at the entrance", rest: true, href: `${base}/board`, icon: PictureIcon, before: true },
-    { title: "Slips for tables", note: "For the ones that are not on ShowSwap yet", rest: true, href: `${base}/slips`, icon: BoothIcon, before: true },
-    { title: "Picture to post", note: "And the text to go with it: when, where and the link", rest: true, href: `${base}/post`, icon: PostIcon, before: true },
+    { title: past ? "What this hall was missing" : "What this hall is missing", note: past ? "For the tables of your next show" : "What people want and no table has listed", href: `${base}/edit/missing`, icon: PeopleIcon, draws: true },
+    { title: off ? "Print a sign for the door" : "Print an entrance sign", note: off ? "It says that the show is called off" : "With a code to scan", rest: true, href: `${base}/sign`, icon: SignIcon, before: true },
+    { title: "The big board", note: "The show, live on a TV at the entrance", rest: true, href: `${base}/board`, icon: PictureIcon, before: true, draws: true },
+    { title: "Slips for tables", note: "For the ones that are not on ShowSwap yet", rest: true, href: `${base}/slips`, icon: BoothIcon, before: true, draws: true },
+    { title: "Picture to post", note: off ? "It says that the show is called off, and so does the text" : "And the text to go with it: when, where and the link", rest: true, href: `${base}/post`, icon: PostIcon, before: true },
   ];
-  return ways.filter((w) => !past || !w.before).map(({ title, note, href, icon, rest }) => ({ title, note, href, icon, rest, group: "run" }));
+  return ways.filter((w) => !(past && w.before) && !(off && !past && w.draws)).map(({ title, note, href, icon, rest }) => ({ title, note, href, icon, rest, group: "run" }));
 }
 
 export function WaysIn({ ways, about }: { ways: readonly Way[]; /** On a phone only. */ about?: string }) {

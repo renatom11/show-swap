@@ -267,7 +267,7 @@ export interface HelpCard extends Pick<CaseEntry, "name" | "category" | "set_nam
   /** Several copies, and more than one of them on hold: how many. */
   holds?: number;
 }
-export interface HelpHold { id: number; card: number; title: string; name: string; note: string; eta: string }
+export interface HelpHold { id: number; card: number; title: string; name: string; /** Their own table here: ReservationView.requester_booth. */ booth: string | null; note: string; eta: string }
 export interface HelpAsked { id: number; card: number; title: string; ask: HelpAsk; reply: "" | HelpReply; time: string }
 export interface HelpLine { id: number; card: number; title: string; did: HelpDid; time: string; /** It can be taken back, and handed over. */ mine: boolean; /** The buyer has it. */ given: boolean }
 export interface HelpDesk {
@@ -346,7 +346,7 @@ export function helpDesk(helperId: number, showId: number, at: Clock = new Date(
   const away = myAway(t.owner, t.show.id, at);
   return {
     sales, id: t.help.id, vendor: t.vendor, booth: t.reg.booth, cards, others: waiting.length - answers.length, done,
-    holds: answers.map((r) => ({ id: r.id, card: r.show_card_id, title: shortTitle(r), name: r.requester_name, note: r.note, eta: r.eta })),
+    holds: answers.map((r) => ({ id: r.id, card: r.show_card_id, title: shortTitle(r), name: r.requester_name, booth: r.requester_booth, note: r.note, eta: r.eta })),
     asked: rows.filter((r) => r.did === "ask" && r.by_id === t.helper && (r.replied_at || r.at) > since && !isGone(byId.get(r.show_card_id ?? 0)?.status ?? "sold"))
       .slice(0, MAX_ASKS).map((r) => ({ id: r.id, card: r.show_card_id ?? 0, title: r.title, ask: r.ask as HelpAsk, reply: r.reply, time: timeOf(t.show, r.at) })),
     empty: away && away.state !== "here" ? away.about : "", minutes: away?.forecast?.options.map((o) => o.minutes).filter((m) => (EMPTY_FOR as readonly number[]).includes(m)) ?? [],

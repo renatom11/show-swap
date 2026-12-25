@@ -50,10 +50,10 @@ export default async function MissingPage({ params }: Props) {
             No kind of card {past ? "was" : "is"} missing for {MIN_ASKERS} or more people{past ? "" : `, as counted on ${counted}. It is counted once a day`}.
           </EmptyState>
         ) : (
-          <EmptyState title={past ? "Not enough to go by" : "Not enough to go by yet"} action={!past && (g.hall.joined ? <Button href={`${base}/post`}>Picture to post</Button> : <Button href={`${base}#invite`}>Invite vendors</Button>)}>
+          <EmptyState title={past ? "Not enough to go by" : "Not enough to go by yet"} action={!past && !show.called_off && (g.hall.joined ? <Button href={`${base}/post`}>Picture to post</Button> : <Button href={`${base}#invite`}>Invite vendors</Button>)}>
             {past
               ? `Fewer than ${MIN_ASKERS} people told ShowSwap what they were after${g.madeAt ? "" : `, or it is more than ${ASKS_KEPT_DAYS} days ago and was not counted`}.`
-              : `A gap shows here once ${MIN_ASKERS} people ${phase === "live" ? "at the show" : "who are coming"} want the same kind of card and no table has listed it. ${g.hall.joined ? "Post the show, so that people come and look" : "The first tables are what people come and look at"}.`}
+              : `A gap shows here once ${MIN_ASKERS} people ${phase === "live" ? "at the show" : "who are coming"} want the same kind of card and no table has listed it.${show.called_off ? "" : ` ${g.hall.joined ? "Post the show, so that people come and look" : "The first tables are what people come and look at"}.`}`}
           </EmptyState>
         )
       ) : (
@@ -95,7 +95,7 @@ export default async function MissingPage({ params }: Props) {
               );
             })}
           </ol>
-          {!past && !some && (
+          {!past && !some && !show.called_off && (
             <section aria-labelledby="send">
               <h2 id="send" className="type-title mb-1 text-xl">Know somebody who has them?</h2>
               <p className="mb-4 text-muted">There is no vendor to suggest right now. Send this to one you know.</p>

@@ -2,7 +2,7 @@
 
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { useAloud } from "@/components/aloud";
-import { Notice } from "@/components/ui";
+import { Input, Notice } from "@/components/ui";
 import type { FormState } from "../_lib/options";
 
 export interface ActionFormProps {
@@ -46,6 +46,7 @@ export function ActionForm({ action, className, children }: ActionFormProps) {
     <form ref={ref} action={formAction} className={className}>
       {state.error && <Notice tone="error" className="mb-3 [grid-column:1/-1]">{state.error}</Notice>}
       {state.message && <Notice tone="success" quiet className="mb-3 [grid-column:1/-1]">{state.message}</Notice>}
+      {state.rename !== undefined && <Input label="Your name or your shop’s" name="name" defaultValue={state.rename} required maxLength={80} autoComplete="off" hint="This becomes your name on ShowSwap. You can change it under Account." />}
       {children}
     </form>
   );
