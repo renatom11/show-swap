@@ -312,3 +312,10 @@ describe("bought", () => {
     expect(ticks).toContain("body: ({ stop, say, tap, at, buy, want }) => (buy ? { bought: stop, say, tap: buy, want, ageMs: Date.now() - at }");
   });
 });
+
+test("each customer has a sum of their own, once more than one card was paid for", () => {
+  expect(sumOf([{ cents: 280_00 }, { cents: 80_00 }, { cents: 40_00 }])).toBe("$400 in all");
+  expect(sumOf([{ cents: 50_50 }, { cents: 8_00 }, { cents: 0 }])).toBe("$58.50 in all");
+  expect(sumOf([{ cents: 50_50 }, { cents: 0 }])).toBe("");
+  expect(sumOf([])).toBe("");
+});

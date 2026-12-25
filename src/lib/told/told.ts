@@ -254,6 +254,11 @@ const money = (cents: number) => (cents < 0 ? `${formatMoney(-cents)} more than 
 export const boughtWords = (book: Book, wants: number | null, n = book.bought.length): string => [`${n} bought`, wants === null ? "" : `${wants} left`, book.brought ? money(book.brought - spent(book)) : ""].filter(Boolean).join(", ");
 /** "3 bought, $410 paid, $1,090 left" */
 export const paidWords = (book: Book, n = book.bought.length): string => [`${n} bought`, spent(book) ? `${formatMoney(spent(book))} paid` : "", book.brought ? money(book.brought - spent(book)) : ""].filter(Boolean).join(", ");
+/** What the purchases for one person came to, "$400 in all": what each of them owes. "" where there is no amount, or only one, which stands beside its card. */
+export function sumOf(rows: readonly { cents: number }[]): string {
+  const priced = rows.filter((r) => r.cents);
+  return priced.length > 1 ? `${formatMoney(priced.reduce((n, r) => n + r.cents, 0))} in all` : "";
+}
 /** The wants that are left once the account has heard of every purchase. `heard`: the ones it knows of. */
 export function stillWanted(wants: readonly Wanted[], book: Book, heard: readonly string[]): Wanted[] {
   const news = book.bought.filter((x) => x.want && !heard.includes(x.b));

@@ -5,7 +5,7 @@ import { useState } from "react";
 import { aloud } from "@/components/aloud";
 import { BoothTag } from "@/components/BoothTag";
 import { Button, Input, Textarea } from "@/components/ui";
-import { beenAt, bring, copiedNow, LEFT_WORDS, leftSays, listText, paidWords, parseMoney, saidWords, shown, stillWanted, typedFrom, writePaid, type Book, type Buy, type Wanted } from "@/lib/told/told";
+import { beenAt, bring, copiedNow, LEFT_WORDS, leftSays, listText, paidWords, parseMoney, saidWords, shown, stillWanted, sumOf, typedFrom, writePaid, type Book, type Buy, type Wanted } from "@/lib/told/told";
 import { changeTold } from "./kept";
 import { SMALL_LINK } from "@/components/told/ToldRow";
 import { takeBack } from "./Bought";
@@ -41,7 +41,7 @@ export function BoughtList({ who, slug, show, book, wants, heard }: Pick<Whose, 
         });
         return (
           <section key={w} aria-label={w || (named ? "Without a name" : "Bought")} className="mt-3 border-t border-line pt-3" data-bought-for={w}>
-            {named && <h3 className="type-title text-lg wrap-anywhere">{w || "Without a name"}</h3>}
+            {named && <h3 className="type-title flex flex-wrap items-baseline justify-between gap-x-3 text-lg"><span className="min-w-0 wrap-anywhere">{w || "Without a name"}</span>{sumOf(have) && <span className="text-base" translate="no" data-paid-for>{sumOf(have)}</span>}</h3>}
             <ul className="divide-y divide-line">{have.map((r) => <Bought key={r.b} row={r} who={who} slug={slug} onPaid={(c) => change((b) => writePaid(b, r, c))} here={book.bought.some((x) => x.b === r.b)} onGone={() => setGone((g) => [...g, r.b])} />)}</ul>
             {not.length > 0 && (
               <div className="mt-2 text-sm" data-still-left>
