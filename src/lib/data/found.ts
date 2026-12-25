@@ -7,6 +7,8 @@
 import type { FoundHall, FoundTable } from "@/lib/found/box";
 import { formatDateRange, showPhase, type Clock } from "@/lib/format";
 import { shortTime } from "@/lib/hours";
+import type { Buying } from "@/lib/sell/kinds";
+import { limitsOf } from "@/lib/sell/limits";
 import type { Show } from "@/lib/types";
 import { breaksAt } from "./away";
 import { crowdOn } from "./crowd";
@@ -14,6 +16,11 @@ import { doorsNow, opensOn } from "./hours";
 import { getShowMap } from "./maps";
 import { dealersAt, timingAt } from "./selling";
 
+/** "Raw only" can also stand in their sentence. */
+function formOf({ form, line }: Buying): Buying["form"] {
+  const said = limitsOf(line);
+  return form !== "any" || said.raw === said.slab ? form : said.slab ? "raw" : "slab";
+}
 /** Null once nobody can walk to a table any more: after the show, and when the doors have closed on its last day. `userId`: 0 without an account. */
 export function foundHall(userId: number, show: Show, at: Clock = new Date()): FoundHall | null {
   const phase = showPhase(show, at), doors = doorsNow(show, at), closed = doors?.state === "closed";
@@ -27,7 +34,7 @@ export function foundHall(userId: number, show: Show, at: Clock = new Date()): F
     if (!d.says && !d.total) return [];
     const when = timing(d), gone = away?.get(d.id);
     return [{
-      id: d.id, name: d.name, booth: d.booth, says: d.says && { ...d.says, line: "" }, ...(d.says?.line && d.says.kinds.includes("pokemon:jp") && { line: d.says.line }), full: d.full, total: d.total, slabs: d.slabs, kinds: [...d.kinds], eras: [...d.eras].filter(([k]) => /\/(old|80s)$/.test(k)),
+      id: d.id, name: d.name, booth: d.booth, says: d.says && { ...d.says, form: formOf(d.says), line: "" }, ...(d.says?.line && d.says.kinds.includes("pokemon:jp") && { line: d.says.line }), full: d.full, total: d.total, slabs: d.slabs, kinds: [...d.kinds], eras: [...d.eras].filter(([k]) => /\/(old|80s)$/.test(k)),
       timing: when.text, late: when.late, away: gone ? { about: gone.about, until: gone.until, minute: gone.minute } : null,
     }];
   });

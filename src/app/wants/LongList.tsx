@@ -28,11 +28,11 @@ export function WhomChips({ wants, whom }: { wants: readonly Want[]; whom: strin
   );
 }
 
-export function LongList({ lines: { show, live, here, look, other, none }, open, whom }: { lines: WantLines; open?: number; whom: string }) {
+export function LongList({ lines: { show, live, here, look, home, other, none }, open, whom }: { lines: WantLines; open?: number; whom: string }) {
   const parts: [string, string, readonly WantLine[]][] = [
-    [live ? "Here" : show ? `At ${show.name}` : "", "here", here], ["Here, but not for sale", "look", look], ["Here, but in another condition", "other", other], [show ? "Not here" : "Not listed at any show right now", "none", none],
+    [live ? "Here" : show ? `At ${show.name}` : "", "here", here], ["Here, but not for sale", "look", look], ["Listed, but not brought", "home", home], ["Here, but in another condition", "other", other], [show ? "Not here" : "Not listed at any show right now", "none", none],
   ];
-  const elsewhere = new Map([...here, ...look, ...other, ...none].flatMap((l) => (l.elsewhere ? [[l.elsewhere.id, l.elsewhere] as const] : [])));
+  const elsewhere = new Map([...here, ...look, ...home, ...other, ...none].flatMap((l) => (l.elsewhere ? [[l.elsewhere.id, l.elsewhere] as const] : [])));
   return (
     <div id="list" className="scroll-mt-20 space-y-6">
       {show && (
@@ -51,7 +51,7 @@ export function LongList({ lines: { show, live, here, look, other, none }, open,
   );
 }
 
-function Line({ line: { want: w, count, places, answer, elsewhere }, kind, open, whom, at }: { line: WantLine; kind: string; open?: number; whom: string; at?: string }) {
+function Line({ line: { want: w, count, places, answer, elsewhere, unsaid }, kind, open, whom, at }: { line: WantLine; kind: string; open?: number; whom: string; at?: string }) {
   const about = [w.copies > 1 && `${w.copies} copies`, w.min_grade ? `graded ${w.min_grade}${w.min_grade < 10 ? " or better" : ""}` : w.form !== "any" && w.form, !whom && w.note, w.paused === 1 && "paused, no alerts"].filter(Boolean).join(" · ");
   return (
     <li className="flex flex-wrap items-center gap-x-4 px-4 py-1.5" data-want-line>
@@ -64,6 +64,7 @@ function Line({ line: { want: w, count, places, answer, elsewhere }, kind, open,
           {count > places.length && <span className="text-sm text-muted">{count - places.length} more</span>}
         </p>
       )}
+      {unsaid && <p className="w-full pb-2 text-sm wrap-anywhere" data-set-unsaid>{unsaid}</p>}
       {answer?.slip && <p className="w-full text-sm">Did you mean <Link href={`/wants?edit=${w.id}&q=${encodeURIComponent(answer.slip)}#want-${w.id}`} className={cx(LINK, "inline-flex min-h-11 items-center")}>{properLabel(answer.slip)}</Link>?</p>}
       {kind === "none" && elsewhere && <p className="text-sm text-muted wrap-anywhere">Listed for {elsewhere.name}</p>}
     </li>

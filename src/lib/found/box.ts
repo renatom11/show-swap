@@ -59,7 +59,8 @@ export const writePlace = ({ answers, draw, show }: Place): string => !draw ? ""
 
 // ---- What the tables are asked for ----
 
-const MAIN = ["baseball", "football", "basketball", "hockey"], MORE = ["soccer", "racing", "wrestling", "ufc"];
+/** "Several, or another sport" is asked as these four too: nobody is sent to a table for fights or races because the answer leaves room for it. */
+const MAIN = ["baseball", "football", "basketball", "hockey"];
 const GAMES: Record<string, string[]> = { yugioh: ["yu gi oh"], onepiece: ["one piece"], lorcana: ["lorcana"], screen: ["non sport"] };
 /** They cannot say what it is, so tables that know many kinds are asked. */
 export const isGuess = (a: Answers) => a.what === "unsure" || (a.what === "other" && (a.which === "none" || a.which === "unsure"));
@@ -74,7 +75,7 @@ export function thingsOf(a: Answers): Thing[] {
     kinds: a.year === "old" || a.year === "mixed" || a.year === "unsure" ? [k, "sport:old"] : [k], era: a.year === "old" ? "old" : a.year === "mid" ? "80s" : "",
   });
   const plain = (kinds: string[]) => ({ kinds, era: "" }), pokemon = plain([isJapanese(a) ? "pokemon:jp" : isGameYear(a) && ["old", "mid", "new"].includes(a.year ?? "") ? `pokemon:${a.year}` : "pokemon"]);
-  const kinds = a.what === "sports" ? (MAIN.includes(a.which ?? "") ? [a.which!] : a.which === "several" ? [...MAIN, ...MORE] : MAIN).map(sport)
+  const kinds = a.what === "sports" ? (MAIN.includes(a.which ?? "") ? [a.which!] : MAIN).map(sport)
     : a.what === "pokemon" ? [pokemon] : a.what === "magic" ? [plain(["magic"])]
     : a.what === "other" && GAMES[a.which ?? ""] ? GAMES[a.which!].map((k) => plain(k === "non sport" ? [k, "marvel", "star wars"] : [k]))
     : [...MAIN.map(sport), pokemon, plain(["magic"])];
@@ -134,11 +135,36 @@ export interface FoundRoute {
   /** With no table at all: somebody here buys these, but no more today. */
   full: boolean;
 }
+/**
+ * Two things a round must not miss: a table that takes whole boxes for whoever has one, and for cards in hard cases a table that buys those, one that
+ * buys nothing else before one that buys both. The least useful of the others makes room.
+ */
+function withNeeded(chosen: readonly number[], things: readonly Thing[], dealers: readonly Dealer[]): number[] {
+  const out = [...chosen], keep = new Set<number>(), open = dealers.filter((d) => !d.full);
+  const sum = (d: Dealer, of = things) => of.reduce((n, t) => n + (fit(d, t)?.f ?? 0), 0);
+  const need = (of: Thing[], ...tests: ((d: Dealer) => boolean)[]) => {
+    const can = open.filter((d) => sum(d, of) > 0), all = tests.map((is) => can.filter(is)).find((l) => l.length);
+    if (!all) return;
+    let id = out.find((x) => all.some((d) => d.id === x));
+    if (id === undefined) {
+      id = all.sort((x, y) => sum(y) - sum(x) || x.id - y.id)[0].id;
+      if (out.length >= MOST_TABLES) out.splice(out.indexOf(out.filter((x) => !keep.has(x)).sort((x, y) => sum(dealers[x]) - sum(dealers[y]))[0]), 1);
+      out.push(id);
+    }
+    keep.add(id);
+  };
+  need(things.filter((t) => t.bulk), (d) => d.says?.bulk === true);
+  need(things.filter((t) => t.slab), (d) => d.says?.form === "slab", (d) => d.says !== null, (d) => d.slabs > 0);
+  return out;
+}
 export function routeFor(hall: FoundHall, a: Answers, draw: number): FoundRoute {
-  const things = thingsOf(a), sorted = [...hall.tables].sort((x, y) => lotOf(x.id, draw) - lotOf(y.id, draw) || x.id - y.id);
+  const all = thingsOf(a), sorted = [...hall.tables].sort((x, y) => lotOf(x.id, draw) - lotOf(y.id, draw) || x.id - y.id);
   // The matching gives the lower number the first go, so the numbers are the lots.
   const dealers = sorted.map((t, i): Dealer => ({ id: i, name: t.name, booth: t.booth, says: t.says, full: t.full, total: t.total, slabs: t.slabs, kinds: new Map(t.kinds), eras: new Map(t.eras), sets: new Map() }));
-  const choice = chooseTables(things, dealers, MOST_TABLES, fit), chosen = choice.stops.map((s) => sorted[s.id]);
+  // "Several of these" may have no Magic in it, so a table that buys nothing else is asked only when there is nobody for the rest.
+  const most = a.what === "mix" ? all.filter((t) => !t.kinds.includes("magic")) : all, first = chooseTables(most, dealers, MOST_TABLES, fit);
+  const things = first.stops.length ? most : all, choice = things === all && most !== all ? chooseTables(all, dealers, MOST_TABLES, fit) : first;
+  const chosen = withNeeded(choice.stops.map((s) => s.id), things, dealers).map((id) => sorted[id]);
   const { map } = hall, route = map && chosen.length ? planRoute({
     map, here: null, now: hall.now, last: chosen.filter((t) => t.late).map((t) => t.id), stops: chosen.map((t) => ({ id: t.id, booths: labels(map, t.booth), back: t.away?.minute ?? null })),
   }) : null;

@@ -41,7 +41,7 @@ import { once } from "./once";
 import { digWords, type WalkDig } from "@/lib/dig/boxes";
 import { MINUTES_PER_TALK } from "@/lib/route/loop";
 import { getRegistration } from "./vendors";
-import type { caseMatcher } from "./want-match";
+import { setWords, type caseMatcher } from "./want-match";
 import { listedAt, type Listed } from "./sheets";
 
 /** Booths on one route. The rest come in as the first ones are done. */
@@ -527,7 +527,7 @@ function itemOf(r: Reason, show: Show, day: string, lots: ReadonlyMap<number, Lo
     default: {
       if (e.status === "reserved") return { ...base, ask: "Held for someone else right now. Ask what happens if they do not come." };
       const pc = e.intent === "pc";
-      const why = [r.reason === "want" ? `You want “${r.query}”.` : r.query, r.friends ? `${list(r.friends.names)} ${r.friends.names.length > 1 ? "are" : "is"} looking for it too.` : "", home.length ? `${list(home)} ${home.length > 1 ? "want" : "wants"} it too.` : ""].filter(Boolean).join(" ");
+      const why = [r.reason === "want" ? `You want “${r.query}”. ${setWords(r.query, e)}`.trim() : r.query, r.friends ? `${list(r.friends.names)} ${r.friends.names.length > 1 ? "are" : "is"} looking for it too.` : "", home.length ? `${list(home)} ${home.length > 1 ? "want" : "wants"} it too.` : ""].filter(Boolean).join(" ");
       const lot = lots.get(e.show_card_id);
       if (lot) return { ...base, href: `/shows/${show.slug}/lots/${lot.lot_id}`, ask: `${why} It goes together with others in a lot of ${lot.size}: ask about the lot, or look for somebody to split it with.`.trim() };
       return { ...base, ask: [pc ? (e.location === "behind_case" ? "Behind the case." : "") : where, TERMS[e.intent], why, r.called ? `They say: ${LAST_CALL_PHRASE}.` : ""].filter(Boolean).join(" ") };

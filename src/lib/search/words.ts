@@ -79,7 +79,7 @@ export const SETS: Record<string, string> = {
   // Yu-Gi-Oh!
   lob: "legend blue eyes", mrd: "metal raiders", psv: "pharaohs servant", lon: "labyrinth nightmare", lod: "legacy darkness", ioc: "invasion chaos", sdy: "starter deck yugi", sdk: "starter deck kaiba",
   // Magic
-  mh2: "modern horizons 2", mh3: "modern horizons 3", "2xm": "double masters",
+  mh2: "modern horizons 2", mh3: "modern horizons 3", "2xm": "double masters", "2x2": "double masters 2022", mmq: "mercadian masques",
 };
 
 /**

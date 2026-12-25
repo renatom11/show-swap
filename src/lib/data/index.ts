@@ -30,7 +30,7 @@ export * from "./note";
 export * from "./wants";
 export * from "./want-lines";
 export { listSlips, wantAnswers, type WantAnswer } from "./want-answer";
-export { rookieUnsaid } from "./want-match";
+export { rookieUnsaid, setUnsaid, setWords } from "./want-match";
 export * from "./walk";
 export { boughtAt, boughtCards, tickedBy, buyIt, unbuyIt, wantAnother, wantsLeft, wantsLeftAt, wantsMet, type BoughtRow, type WantMet } from "./bought";
 export * from "./crowd";

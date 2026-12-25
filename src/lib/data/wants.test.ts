@@ -9,8 +9,10 @@ import {
 } from "@/lib/data";
 import { freshDb, imported, makeUser } from "./testkit";
 import { createWants, getRegistration as regOf } from ".";
-import { WANTS_PER_BATCH, alertWants, caseMatcher, gradeNumber, meantBy, rookieUnsaid, wantMatcher, type MatchableCard } from "./want-match";
+import { WANTS_PER_BATCH, alertWants, caseMatcher, gradeNumber, meantBy, rookieUnsaid, setWords, wantMatcher, type MatchableCard } from "./want-match";
 import { listSlips, wantAnswers } from "./want-answer";
+import { getWalk } from "./walk";
+import { wantLines } from "./want-lines";
 
 let vendor: User, fan: User, other: User, show: Show, past: Show, later: Show;
 const card = (over: Partial<CardInput> & { name: string }, owner = vendor) => createCard(owner.id, over).id;
@@ -369,4 +371,71 @@ it("asks about a slip in a pasted list before it is saved, and only about a line
   expect(listSlips(["Pikachu 60/64", "Charzard ex 199/165", "", "pokemon", "Lugia 9/111"])).toEqual({ 1: expect.stringMatching(/^charizard ex/i) });
   expect(listSlips([])).toEqual({});
   expect(listWants(fan.id)).toEqual([]);
+});
+
+describe("a want out of a deck list", () => {
+  const put = (over: Partial<CardInput> & { name: string }, at = show, location?: "off_site") => { const id = card(over); addCardsToCase(vendor.id, at.id, [id]); if (location) getDb().prepare("UPDATE show_cards SET location = ? WHERE card_id = ?").run(location, id); return id; };
+  const got = (query: string) => listWants(fan.id).find((w) => w.query === query)!;
+  it("is found without the code of the set, and says that the set is not confirmed", () => {
+    put({ name: "Counterspell", category: "Magic" });
+    put({ name: "Allosaurus Shepherd", category: "Magic", set_name: "Jumpstart" });
+    createWant(fan.id, { query: "Counterspell (MMQ) 69" }); createWant(fan.id, { query: "1 Allosaurus Shepherd (2X2)" });
+    expect(got("Counterspell (MMQ) 69").match_count).toBe(1);
+    // The count is not part of the name.
+    expect(got("Allosaurus Shepherd (2X2)").matches.map((m) => m.name)).toEqual(["Allosaurus Shepherd"]);
+    expect(setWords("Counterspell (MMQ) 69", ...got("Counterspell (MMQ) 69").matches)).toBe("The set is not confirmed: the card does not say “MMQ”. Ask the vendor.");
+    const lines = wantLines(listWants(fan.id));
+    expect([lines.here.length, lines.none.length, lines.here.every((l) => l.unsaid)]).toEqual([2, 0, true]);
+  });
+  it("means the one with the set where there is one, at each show for itself", () => {
+    const right = put({ name: "Counterspell", set_name: "Mercadian Masques", card_number: "69" });
+    put({ name: "Counterspell", set_name: "Ice Age" }); const far = put({ name: "Counterspell" }, later);
+    createWant(fan.id, { query: "Counterspell (MMQ) 69" });
+    expect(got("Counterspell (MMQ) 69").matches.map((m) => m.id)).toEqual([right, far]);
+    expect(setWords("Counterspell (MMQ) 69", got("Counterspell (MMQ) 69").matches[0])).toBe("");
+    expect(setWords("Counterspell (MMQ) 12", got("Counterspell (MMQ) 69").matches[0])).toBe("This one is number 69, not 12.");
+  });
+  it("finds with a 1 that was saved long ago, and is not put on the list twice", () => {
+    put({ name: "Orcish Bowmasters", set_name: "The Lord of the Rings", card_number: "103" });
+    getDb().prepare("INSERT INTO wants (user_id, query, form, created_at, updated_at) VALUES (?, '1 Orcish Bowmasters LTR 103', 'any', '2026-01-01', '2026-01-01')").run(fan.id);
+    expect(got("1 Orcish Bowmasters LTR 103").match_count).toBe(1);
+    expect(createWants(fan.id, [{ query: "Orcish Bowmasters LTR 103" }])).toEqual([{ why: expect.stringContaining("already on your want list") }]);
+  });
+  it("sends an alert that says what is not confirmed", () => {
+    createWant(fan.id, { query: "Orcish Bowmasters (LTR) 103" });
+    put({ name: "Orcish Bowmasters" });
+    expect(alerts(fan)[0].text).toContain("You want “Orcish Bowmasters (LTR) 103”. The set is not confirmed: the card does not say “LTR”. Ask the vendor.");
+  });
+  it("a number of a card is a want, with or without its dash", () => {
+    put({ name: "Monkey.D.Luffy", card_number: "ST01-012" });
+    for (const q of ["ST01-012", "ST01012"]) { createWant(fan.id, { query: q }); expect(got(q).match_count, q).toBe(1); }
+  });
+  it("a card that stayed at home is never here", () => {
+    put({ name: "Monkey.D.Luffy", card_number: "ST01-012" }, show, "off_site");
+    createWant(fan.id, { query: "Luffy ST01-012" });
+    let l = wantLines(listWants(fan.id));
+    expect([l.here.length, l.look.length, l.home.length, l.none.length]).toEqual([0, 0, 1, 0]);
+    expect(got("Luffy ST01-012")).toMatchObject({ match_count: 1, home_count: 1 });
+    expect(getWalk(fan.id, show.id).stops).toEqual([]);
+    // One that is on a table comes first, and alone.
+    const here = put({ name: "Monkey.D.Luffy", card_number: "ST01-012" });
+    l = wantLines(listWants(fan.id));
+    expect(l.here.map((x) => x.places.length)).toEqual([1]);
+    expect(got("Luffy ST01-012").matches[0].id).toBe(here);
+  });
+  it("one in another condition that stayed at home is not here either", () => {
+    put({ name: "Monkey.D.Luffy", card_number: "ST01-012", grader: "PSA", grade: "10" }, show, "off_site");
+    createWant(fan.id, { query: "Luffy ST01-012", form: "raw" });
+    const l = wantLines(listWants(fan.id));
+    expect([l.home.length, l.other.length]).toEqual([1, 0]);
+    put({ name: "Monkey.D.Luffy", card_number: "ST01-012", grader: "PSA", grade: "9" });
+    expect(wantLines(listWants(fan.id)).other.map((x) => x.places.map((p) => p.label))).toEqual([["PSA 9"]]);
+  });
+  it("without slabs, no slab is a match, an alert or a stop", () => {
+    createWants(fan.id, [{ query: "Luffy ST01-012", form: "raw" }]);
+    put({ name: "Monkey.D.Luffy", card_number: "ST01-012", grader: "PSA", grade: "10" });
+    expect([got("Luffy ST01-012").match_count, alerts(fan).length, getWalk(fan.id, show.id).stops.length]).toEqual([0, 0, 0]);
+    put({ name: "Monkey.D.Luffy", card_number: "ST01-012" });
+    expect([got("Luffy ST01-012").match_count, alerts(fan).length, getWalk(fan.id, show.id).stops.length]).toEqual([1, 1, 1]);
+  });
 });

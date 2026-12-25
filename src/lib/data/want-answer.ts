@@ -2,13 +2,14 @@
 // somebody who reads "no match" for "Charzard ex 199/165" goes home without the Charizard that lay in B07. Only words on the want list: such a card
 // is no match, it sends no alert and is on no walk. Nothing is asked of the database but the cards that come out.
 import type { Clock } from "@/lib/format";
+import { codeIn } from "@/lib/search/deck";
 import { partsOfLine, saysRookie } from "@/lib/search/line";
 import { spansOf } from "@/lib/search/meaning";
 import type { Want } from "@/lib/types";
 import type { GlobalCaseEntry } from "./case";
 import { meantAnywhere } from "./meant";
 import { shownWith } from "./shown";
-import { tokenize } from "./util";
+import { normalizeText, tokenize } from "./util";
 import { caseMatcher } from "./want-match";
 import { isVagueWant, openCards, placed } from "./wants";
 
@@ -19,6 +20,8 @@ export interface WantAnswer {
   cards: GlobalCaseEntry[]; count: number;
   /** What those cards are not: "PSA 10", "LP", "graded 9 or better". "" for a slip that is right in everything else. */
   not: string;
+  /** None of those cards was brought to the show. */
+  home: boolean;
   /** Words that are on no card at any show. */
   unknown: string[];
 }
@@ -45,24 +48,29 @@ export function listSlips(queries: readonly string[], at?: Clock): Record<number
 
 /** For wants of one person that match nothing. */
 export function wantAnswers(wants: readonly Want[], at?: Clock): Map<number, WantAnswer> {
-  const out = new Map<number, WantAnswer>(wants.map((w) => [w.id, { slip: "", cards: [], count: 0, not: "", unknown: [] }]));
+  const out = new Map<number, WantAnswer>(wants.map((w) => [w.id, { slip: "", cards: [], count: 0, not: "", home: false, unknown: [] }]));
   if (!wants.length) return out;
   const fill = (tries: readonly { id: number; want: Want; not: string }[]) => {
     const find = tries.length ? caseMatcher(openCards(tries.map((t) => t.want), at)) : null;
     for (const { id, want, not } of tries) {
       const a = out.get(id)!, hits = a.count ? [] : find!(want).filter((c) => want.show_id === null || c.show_id === want.show_id);
-      if (hits.length) Object.assign(a, { cards: placed(hits.slice(0, MOST_CARDS)), count: hits.length, not });
+      // What is on a table comes first, and alone where there is some.
+      const there = hits.filter((c) => c.location !== "off_site"), cards = there.length ? there : hits;
+      if (hits.length) Object.assign(a, { cards: placed(cards.slice(0, MOST_CARDS)), count: cards.length, not, home: !there.length });
     }
   };
   fill(wants.flatMap((w) => { const x = anyOf(w); return x ? [{ id: w.id, ...x }] : []; }));
 
   const none = wants.filter((w) => !out.get(w.id)!.count);
   for (const w of none) {
-    out.get(w.id)!.unknown = spansOf(tokenize(w.query)).flatMap((s) => (s.ways.length || s.typed.length > 1 || !/^\p{L}{3,}$/u.test(s.typed[0]) || saysRookie(s.typed[0]) || shownWith(s.typed).length ? [] : (w.query.split(/\s+/).find((x) => tokenize(x)[0] === s.typed[0]) ?? s.typed[0])));
+    // The code of a set is on few cards, and is not spelled wrong.
+    const code = codeIn(w.query)?.code.toLowerCase();
+    out.get(w.id)!.unknown = spansOf(tokenize(w.query)).flatMap((s) => (s.typed[0] === code || s.ways.length || s.typed.length > 1 || !/^\p{L}{3,}$/u.test(s.typed[0]) || saysRookie(s.typed[0]) || shownWith(s.typed).length ? [] : (w.query.split(/\s+/).find((x) => tokenize(x)[0] === s.typed[0]) ?? s.typed[0])));
   }
   const slips = [...none].sort((a, b) => Number(out.get(b.id)!.unknown.length > 0) - Number(out.get(a.id)!.unknown.length > 0)).slice(0, MOST_CHECKED).flatMap((w) => {
     const slip = meantAnywhere(w.query, at)?.q ?? "";
-    if (!slip) return [];
+    // "Counter spell" for "Counterspell" is no other word.
+    if (!slip || normalizeText(slip).replaceAll(" ", "") === normalizeText(w.query).replaceAll(" ", "")) return [];
     out.get(w.id)!.slip = slip;
     const other = anyOf(w, slip);
     return [{ id: w.id, want: { ...w, query: slip }, not: "" }, ...(other ? [{ id: w.id, ...other }] : [])];

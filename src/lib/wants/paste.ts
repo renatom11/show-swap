@@ -7,6 +7,9 @@ import { isNumbered, ownWords, plainList } from "@/lib/importers/plain-list";
 import { thingOfLine } from "@/lib/sell/kinds";
 import { conditionCode } from "@/lib/shape";
 import { MAKERS } from "@/lib/tables/line";
+import { codeIn, withoutOne } from "@/lib/search/deck";
+import { gradeIn } from "@/lib/search/line";
+import type { WantForm } from "@/lib/types";
 import type { PastedWant } from "./words";
 
 const NAME = /^(?=.{2,40}$)\p{L}[\p{L}.'’&-]*(?: (?:&|and|\p{L}[\p{L}.'’&-]*)){0,3}$/u;
@@ -34,14 +37,30 @@ function tailOf(line: string): Tail | null {
   const m = line.length > 300 ? null : TAIL.exec(line);
   if (!m || !/\p{L}/u.test(m[1])) return null;
   const name = m[6].trim();
+  // "(LTR)" is a set.
+  if (m[5] && name === name.toUpperCase() && codeIn(line)) return null;
   return canBeName(name) ? { rest: m[1].trim(), name, weak: m[2] === "," || Boolean(m[4]) || Boolean(m[5]) } : null;
 }
 const HEADING = /^(?:for\s+)?(.{2,40}?)\s*:$/i;
 const TITLES = /^\s*(?:card|cards|item|want)s?\b[\s,;|\t].*\b(?:customer|name|who|whom|for)\s*$/i;
 
+/** What stands between the cards of a deck. */
+const DECK = /^(?:(?:deck|main ?deck|main ?board|sideboard|commander|companion|maybeboard|about)(?:\s*[:(]?\s*\d+\)?)?:?|(?:pok[eé]mon|trainers?|energy|total cards)\s*[:(]\s*\d+\)?)$/i;
+/** "SB: 1 Duress", and "4xOP01-016" without a space. */
+const plainLine = (l: string) => l.replace(/^SB:\s*/, "").replace(/^(\d{1,2})[x×](?=[a-z]{2,4}\d)/i, "$1x ");
+const RAW = /[\s,(]+(?:raw(?: only)?|only raw|no slabs?|ungraded)\)?$/i, SLABS = /[\s,(]+(?:slabs only|only slabs|slabbed|graded(?: only)?|only graded)\)?$/i;
+/** On a wrestling card it is the show: "Monday Night Raw", "Smackdown vs. Raw". */
+const RAW_SHOW = /\b(?:wwe|wwf|wrestling|wrestlemania|smackdown|monday|night|is|vs\.?|the|&|and)\b[^,]*\sraw$/i;
+/** What the end of a line says about slabs, and the line without it. */
+function formAt(line: string): { query: string; form?: WantForm } {
+  const re = RAW.test(line) && !RAW_SHOW.test(line) ? RAW : SLABS.test(line) ? SLABS : null, rest = re ? line.replace(re, "").trim() : "";
+  if (rest) return { query: rest, form: re === RAW ? "raw" : "graded" };
+  return { query: line, ...(gradeIn(line) !== null && { form: "any" as const }) };
+}
+
 /** The text as lines, and every line as a want or as what it was. */
 export function readWants(text: string): { wants: PastedWant[]; skipped: string[]; /** Lines with something on them, without headings that are names. */ lines: number } {
-  const all = text.slice(0, 200_000).replace(/^\uFEFF/, "").replace(/\u00a0/g, " ").split(/\r\n?|\n/).map((l) => l.replace(/^"(.*)"$/, "$1").replace(/^ +| +$/g, "")).filter((l) => l.trim());
+  const all = text.slice(0, 200_000).replace(/^\uFEFF/, "").replace(/\u00a0/g, " ").split(/\r\n?|\n/).map((l) => l.replace(/^"(.*)"$/, "$1").replace(/^ +| +$/g, "")).filter((l) => l.trim()).flatMap((l, i, list) => (DECK.test(l) || (/^about$/i.test(list[i - 1] ?? "") && /^name /i.test(l)) ? [] : [plainLine(l)]));
   const numbered = isNumbered(all), tails = all.map((l) => (HEADING.test(l) ? null : tailOf(l)));
   const seen = new Map<string, number>();
   const key = (s: string) => s.toLowerCase();
@@ -64,9 +83,9 @@ export function readWants(text: string): { wants: PastedWant[]; skipped: string[
   const [, ...rows] = list ? Papa.parse<string[]>(list.text, { delimiter: "," }).data : [];
   const wants: PastedWant[] = [];
   lines.forEach((l, i) => {
-    const row = rows[i], query = ownWords(l.text, numbered);
+    const row = rows[i], { query, form } = formAt(withoutOne(ownWords(l.text, numbered)));
     if (!row?.[0] || !query) { skipped.push(l.raw); return; }
-    wants.push({ query, whom: l.whom, copies: Math.min(99, Math.max(1, Number(row[9]) || 1)), shape: row[7] || row[6], raw: l.raw });
+    wants.push({ query, whom: l.whom, copies: Math.min(99, Math.max(1, Number(row[9]) || 1)), shape: row[7] || row[6], raw: l.raw, ...(form && { form }) });
   });
   return { wants, skipped, lines: lines.length + skipped.filter((s) => TITLES.test(s)).length };
 }

@@ -80,11 +80,13 @@ export function sayAt(stop: FoundStop, a: Answers): string {
   if (a.plan !== "sell") return `${have} I am asking at a few tables before I decide anything. Would you look at some of them?`;
   return `${have} I am asking at a few tables today. Do you buy cards like these?`;
 }
+/** Somebody who has never bought a card meets the word only in a sentence of a table. */
+const LOOSE = /\braw\b/i;
 /** Why this table, from what they say or from what they have out, and which of the two it is. */
 export function whyAt({ table, says, kinds, has }: FoundStop, a: Answers): string {
   if (says) {
     const big = (a.many === "box" || a.many === "lots") && table.says!.bulk;
-    return `They say that they buy ${kinds.length ? kindsWord(kinds.slice(0, 3)) : "cards by the box"}.${table.says!.form === "slab" ? " Only the ones in a hard case with a label, so show those." : ""}${big && kinds.length ? " They take whole boxes too." : ""}${isJapanese(a) ? `${table.line ? ` In their words: “${table.line}”` : ""} Ask if they take old ones.` : ""}`;
+    return `They say that they buy ${kinds.length ? kindsWord(kinds.slice(0, 3)) : "cards by the box"}.${table.says!.form === "slab" ? " Only the ones in a hard case with a label, so show those." : a.cases === "no" ? "" : table.says!.form === "raw" ? " Only loose cards: keep the ones in a hard case for another table." : a.cases === "yes" ? " Loose, or in a hard case." : ""}${big && kinds.length ? " They take whole boxes too." : ""}${isJapanese(a) ? `${table.line ? ` In their words: “${table.line}”${LOOSE.test(table.line) ? " (“Raw” means loose, not in a hard case.)" : ""}` : ""} Ask if they take old ones.` : ""}`;
   }
   const top = has.slice(0, 2), all = `${table.total.toLocaleString("en-US")} cards they have listed here`;
   return `${top[0][1] === table.total ? `All ${all} are ${kindWord(top[0][0])}` : `Of the ${all}, ${and(top.map(([k, n]) => `${n.toLocaleString("en-US")} are ${kindWord(k)}`))}`}. They have not said if they buy, so ask that first.`;

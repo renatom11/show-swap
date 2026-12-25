@@ -9,7 +9,7 @@ import { CopiesLine } from "@/components/best/CopiesLine";
 import { PhasePill } from "@/components/ShowCard";
 import { Badge, Button, Checkbox, EmptyState, Input, Notice, PageHeader, Panel, Select, SubmitButton } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { MAX_ALONG, MAX_COPIES, MAX_NOTE, MAX_WANTS, MAX_WANT_LENGTH, alongNotes, copiesFound, getShow, listShowsOnly, listWants, marketValues, myHolds, type MyHold, noteSaid, plainWants, rookieUnsaid, sightingsOf, wantAnswers, wantLines, warmUpShow, type GlobalCaseEntry, type MarketValues, type Sighting, type WantAnswer, type WantView } from "@/lib/data";
+import { MAX_ALONG, MAX_COPIES, MAX_NOTE, MAX_WANTS, MAX_WANT_LENGTH, alongNotes, copiesFound, getShow, listShowsOnly, listWants, marketValues, myHolds, type MyHold, noteSaid, plainWants, rookieUnsaid, setWords, sightingsOf, wantAnswers, wantLines, warmUpShow, type GlobalCaseEntry, type MarketValues, type Sighting, type WantAnswer, type WantView } from "@/lib/data";
 import { formatDateRange, nowIso, showPhase } from "@/lib/format";
 import { properLabel } from "@/lib/search/label";
 import type { Show, Want } from "@/lib/types";
@@ -208,9 +208,11 @@ function WantForm({ shows, query, want }: { shows: Show[]; query: string; want?:
 
 /** Where a want stands, in a line. "Not listed" is said only when that is so. */
 function standing(want: WantView, answer?: WantAnswer): string {
-  if (want.match_count) return `${plural(want.match_count, "match", "matches")} right now${want.matches.length === want.match_count && want.matches.every((m) => m.intent === "pc") ? ", not for sale" : ""}`;
+  const here = want.match_count - want.home_count;
+  if (want.match_count && !here) return "Listed, but not brought to the show";
+  if (here) return `${plural(here, "match", "matches")} right now${want.matches.length === want.match_count && want.matches.every((m) => m.intent === "pc" || m.location === "off_site") ? ", not for sale" : ""}${want.home_count ? `. ${want.home_count} more listed, but not brought` : ""}`;
   if (answer?.slip) return "One word may be a slip";
-  if (answer?.count) return `Listed, but not as “${answer.not}”`;
+  if (answer?.count) return `Listed, but not as “${answer.not}”${answer.home ? ", and not brought to the show" : ""}`;
   return want.show ? "Not listed at this show right now" : "Not listed at any show right now";
 }
 
@@ -261,6 +263,7 @@ function WantBody({ want, values, now, seen, answer }: { want: WantView; values:
               <PhasePill phase={showPhase(s, now)} />
               <span className="text-muted">{formatDateRange(s.starts_on, s.ends_on)}</span>
             </div>
+            {setWords(want.query, ...entries) && <p className="px-4 pt-3 wrap-anywhere" data-set-unsaid>{setWords(want.query, ...entries)}</p>}
             {showPhase(s, now) === "live" && !over && <CopiesLine count={copiesFound(entries, want.user_id)} slug={s.show_slug} className="m-3" />}
             {first > 0 && <Matches holds={holds} entries={entries.slice(0, first)} values={values} />}
             {rest > 0 && (

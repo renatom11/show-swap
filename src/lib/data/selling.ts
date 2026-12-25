@@ -24,7 +24,7 @@ import { promisedBy, unavailableCollectionCards } from "./trades";
 import { cardIndexer, chunks, cleanIds, nowIso, placeholders, tx } from "./util";
 import { getRegistration } from "./vendors";
 import { minuteAt, standsAt } from "./walk";
-import { wantMatcher } from "./want-match";
+import { setUnsaid, wantMatcher } from "./want-match";
 import { buyingAt } from "./buying";
 import { labels } from "@/lib/best/round";
 import { getDb, kept, keptWork } from "@/lib/db";
@@ -261,7 +261,7 @@ export function wantedAt(show: Show, cards: readonly Card[]): Map<number, Set<st
   if (!wants.length) return out;
   const text = new Map(chunks(cards.map((c) => c.id)).flatMap((p) => getDb().prepare(`SELECT card_id, text FROM card_search WHERE card_id IN (${placeholders(p.length)})`).all(...p) as { card_id: number; text: string }[]).map((r) => [r.card_id, r.text]));
   const find = wantMatcher(cards.map((c) => ({ owner_id: c.owner_id, card_id: c.id, text: text.get(c.id) ?? "", grader: c.grader, grade: c.grade })));
-  for (const w of wants) for (const c of find(w)) out.set(w.reg, (out.get(w.reg) ?? new Set()).add(`c${c.card_id}`));
+  for (const w of wants) for (const c of find(w)) if (!setUnsaid(w.query, [text.get(c.card_id) ?? ""])) out.set(w.reg, (out.get(w.reg) ?? new Set()).add(`c${c.card_id}`));
   return out;
 }
 interface Place extends Record<string, unknown> { id: number; user_id: number; name: string; booth: string }
