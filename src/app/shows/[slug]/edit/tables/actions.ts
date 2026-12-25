@@ -31,7 +31,10 @@ export async function fixBoothAction(tableId: number, seen: string, _prev: FormS
   const swap = /^swap (\d{1,15}) (.{1,60})$/.exec(str(form.get("op"), 90));
   const told = (done: string, list: string) => [done, list].filter(Boolean).join(" ");
   if (swap) return run(form, (me) => told("Swapped. Both vendors have been told.", swapBooths(me, toId(tableId) ?? 0, toId(swap[1]) ?? 0, [String(seen).slice(0, 60), swap[2]])));
-  return run(form, (me) => told("Changed everywhere. The vendor has been told.", fixBooth(me, toId(tableId) ?? 0, str(form.get("booth"), 60), String(seen).slice(0, 60))));
+  return run(form, (me) => {
+    const { same, list } = fixBooth(me, toId(tableId) ?? 0, str(form.get("booth"), 60), String(seen).slice(0, 60));
+    return told(same ? "You and the vendor have the same number." : list ? "Changed on the show. The vendor has been told." : "Changed everywhere. The vendor has been told.", list);
+  });
 }
 export async function notHereAction(tableId: number, here: boolean, _prev: FormState, form: FormData): Promise<FormState> {
   return run(form, (me) => {

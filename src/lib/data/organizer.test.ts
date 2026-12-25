@@ -85,6 +85,33 @@ describe("a wrong booth number", () => {
     expect(() => answerFix(vault.user.id, vault.at, false)).toThrow("Slabs says they are at booth 47 now");
     expect(booth()).toBe("17");
   });
+  it.each(["put it back", "typed another one"])("is settled once both have the same number, after the vendor %s", (how) => {
+    savePaper(organizer.id, show.id, "47, Vault");
+    fixBooth(organizer.id, vault.at, "17", "47");
+    if (how === "put it back") answerFix(vault.user.id, vault.at, false); else updateRegistration(vault.user.id, vault.at, { booth: "47" });
+    expect(desk()).toMatchObject({ number: true, apart: [expect.stringContaining("Vault says 47")] });
+    const told = heard(vault.user).length;
+    // Also on another day.
+    if (how === "typed another one") go("09:30", 2);
+    expect(fixBooth(organizer.id, vault.at, "47", "47")).toEqual({ same: true, list: "" });
+    expect(desk()).toMatchObject({ booth: "47", number: false, apart: [] });
+    expect([paperOf(organizer.id, show.id).text, heard(vault.user).length, said().fix]).toEqual(["47, Vault", told, null]);
+    // The vendor had the last word: agreeing is no way around that.
+    expect(() => fixBooth(organizer.id, vault.at, "17", "47")).toThrow("settled on 47 today");
+    // They come round by themselves: no line either.
+    updateRegistration(vault.user.id, vault.at, { booth: "17" });
+    expect(desk().booth).toBe("17");
+  });
+  it("is no quarrel any more when the vendor types the organizer's number, or when that one is somebody else's by now", () => {
+    fixBooth(organizer.id, vault.at, "17", "47");
+    answerFix(vault.user.id, vault.at, false);
+    updateRegistration(vault.user.id, vault.at, { booth: "17" });
+    expect(desk()).toMatchObject({ number: false, apart: [] });
+    updateRegistration(vault.user.id, vault.at, { booth: "30" });
+    expect(desk().apart).toHaveLength(1);
+    vendor("Bob", "17");
+    expect(desk()).toMatchObject({ booth: "30", number: false, apart: [] });
+  });
   it("does not overwrite what the vendor has just put right", () => {
     updateRegistration(vault.user.id, vault.at, { booth: "16" });
     expect(() => fixBooth(organizer.id, vault.at, "17", "47")).toThrow("Vault has changed it meanwhile. It is 16 now");
@@ -172,8 +199,21 @@ describe("a list that does not agree with the site", () => {
     const said = swapBooths(organizer.id, vault.at, slabs.at, ["47", "12"]);
     expect(said).toBe("Zebra has 47 on your list, so Slabs stayed at 12 there. Slabs has 12 on your list, so Vault stayed at 30 there.");
     expect(paperOf(organizer.id, show.id).text).toBe("30, Vault\n12, Slabs\n47, Zebra");
-    expect(fixBooth(organizer.id, vault.at, "13", "12")).toBe("");
+    expect(fixBooth(organizer.id, vault.at, "13", "12").list).toBe("");
     expect(paperOf(organizer.id, show.id).text).toBe("13, Vault\n12, Slabs\n47, Zebra");
+  });
+  it("gives a vendor the line with their new number and no name, and that line the number they had", () => {
+    const text = () => paperOf(organizer.id, show.id).text;
+    savePaper(organizer.id, show.id, "47, Vault\n12, Slabs\n31\n32, Zebra");
+    expect(fixBooth(organizer.id, vault.at, "31", "47").list).toBe("");
+    expect(text()).toBe("31, Vault\n12, Slabs\n47\n32, Zebra");
+    // A name is somebody, and nothing moves.
+    expect(fixBooth(organizer.id, slabs.at, "32", "12").list).toBe("Zebra has 32 on your list, so Slabs stayed at 12 there.");
+    expect(text()).toBe("31, Vault\n12, Slabs\n47\n32, Zebra");
+    // Their old number stands on another line as well: no second line for it.
+    savePaper(organizer.id, show.id, "31, Vault\n31, Ann\n33");
+    fixBooth(organizer.id, vault.at, "33", "31");
+    expect(text()).toBe("33, Vault\n31, Ann");
   });
 });
 

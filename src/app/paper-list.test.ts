@@ -20,7 +20,8 @@ import ShowPage from "@/app/shows/[slug]/page";
 import VendorPage from "@/app/shows/[slug]/vendors/[showVendorId]/page";
 import { fixBoothAction, lineAction } from "@/app/shows/[slug]/edit/tables/actions";
 import TablesPage from "@/app/shows/[slug]/edit/tables/page";
-import { addCardsToCase, createShow, getRegistration, listNotifications, paperOf, registerForShow, saveImport, savePaper, saveShowMap, todayIso } from "@/lib/data";
+import SlipsPage from "@/app/shows/[slug]/slips/page";
+import { addCardsToCase, createShow, getRegistration, listNotifications, paperOf, registerForShow, saveImport, savePaper, saveShowMap, todayIso, updateRegistration } from "@/lib/data";
 import { freshDb, imported, makeUser } from "@/lib/data/testkit";
 import type { Show, User } from "@/lib/types";
 
@@ -119,6 +120,26 @@ describe("one tap", () => {
     // The list has no booth twice after it.
     expect(paperOf(organizer.id, show.id).text).toBe("A4, A5, Big Al, Zelda Reed, Half paid\nS6, Slab City Hobby, Zelda Quimby, Not paid, deposit Friday");
     expect([getRegistration(big.id, show.id)!.booth, getRegistration(fan.id, show.id)!.booth]).toEqual(["S6", "A4, A5"]);
+  });
+  it("says that the number of the vendor is right, and that both have the same one", async () => {
+    asks.who = organizer;
+    // Slab City Hobby is somebody on the list: the answer says what did not change.
+    const moved = await fixBoothAction(reg, "A4, A5", {}, form({ booth: "S6" }));
+    expect(moved).toEqual({ message: "Changed on the show. The vendor has been told. Slab City Hobby has S6 on your list, so Big Al stayed at A4, A5 there." });
+    updateRegistration(big.id, reg, { booth: "A4, A5" });
+    const page = async () => words(await read(TablesPage, organizer));
+    expect(await page()).toMatch(/You changed the number to S6\. Big Al says A4, A5\..*A4, A5 is right/);
+    expect(await fixBoothAction(reg, "A4, A5", {}, form({ booth: "A4, A5" }))).toEqual({ message: "You and the vendor have the same number." });
+    expect(await page()).not.toMatch(/You changed the number|is right/);
+  });
+  it("prints a booth with two names as that, and who is not on the list only with the organizer's own notes", async () => {
+    registerForShow(fan.id, show.id, "S6");
+    const print = async (o: Record<string, string>) => words(await read(SlipsPage, organizer, { what: "booth", ...o })), wall = await print({}), desk = await print({ notes: "1" });
+    expect(wall).toContain("One booth has more than one name. Put that right before you print. S6: Fan (not on your list) and Slab City Hobby");
+    const paper = (s: string) => s.slice(s.indexOf("tables by booth"));
+    expect(paper(wall)).toMatch(/S6 Fan more than one name.*S6 Slab City Hobby more than one name/);
+    expect(paper(wall)).not.toMatch(/Not on your list|Not paid|Zelda/);
+    expect(paper(desk)).toContain("S6 Fan more than one name Not on your list");
   });
   it("asks before a line goes to a booth another line has, swaps the two of them or keeps both, and shows which booths stand twice", async () => {
     asks.who = organizer;

@@ -48,7 +48,7 @@ export interface BuiltSet {
 const withNotes = (chases: readonly SetChase[], sets: readonly BuiltSet[]): BuiltSet[] => sets.map((s, i) => (chases[i].note ? { ...s, note: chases[i].note } : s));
 
 /** A card of somebody's that is still theirs. */
-const STILL_OWNED = `c.quantity > 0 AND NOT (c.quantity <= 1 AND ${MARKED_GONE("c")})`;
+export const STILL_OWNED = `c.quantity > 0 AND NOT (c.quantity <= 1 AND ${MARKED_GONE("c")})`;
 
 function ownedCards(userId: number): SlotCard[] {
   return getDb()

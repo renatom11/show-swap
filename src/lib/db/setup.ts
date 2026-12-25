@@ -24,6 +24,7 @@ export const MIGRATIONS: { table: string; column: string; ddl: string }[] = [
   { table: "shows", column: "timezone", ddl: `ALTER TABLE shows ADD COLUMN timezone TEXT NOT NULL DEFAULT '${DEFAULT_TIMEZONE}'` },
   { table: "show_cards", column: "added_at", ddl: "ALTER TABLE show_cards ADD COLUMN added_at TEXT NOT NULL DEFAULT ''" },
   { table: "walk_cards", column: "for_show", ddl: "ALTER TABLE walk_cards ADD COLUMN for_show INTEGER" },
+  { table: "walk_cards", column: "hole", ddl: "ALTER TABLE walk_cards ADD COLUMN hole INTEGER NOT NULL DEFAULT 0" },
   { table: "reservations", column: "outcome", ddl: "ALTER TABLE reservations ADD COLUMN outcome TEXT NOT NULL DEFAULT ''" },
   { table: "cards", column: "mine_at", ddl: "ALTER TABLE cards ADD COLUMN mine_at TEXT NOT NULL DEFAULT ''" },
   { table: "passport_pages", column: "vendors", ddl: "ALTER TABLE passport_pages ADD COLUMN vendors INTEGER NOT NULL DEFAULT -1" },

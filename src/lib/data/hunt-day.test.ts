@@ -5,8 +5,8 @@ import { EMPTY_MAP, addRows, parseFloorMap } from "@/lib/floormap";
 import { showToday } from "@/lib/format";
 import type { Show, User } from "@/lib/types";
 import {
-  addCardsToCase, addManyToWalk, addMissingList, answerHunt, createShow, createWant, finishStop, getCase, getHunt, getRegistration, getWalk, goMyself, huntOnWalk, joinHunt, leaveHunt,
-  registerForShow, reopenStop, replyHunt, requestReservation, saveImport, saveShowMap, startHunt, tapAway, type Says,
+  addCardsToCase, addManyToWalk, addMissingList, addToWalk, answerHunt, createShow, createWant, finishStop, getCase, getHunt, getRegistration, getWalk, goMyself, huntOnWalk, joinHunt, leaveHunt,
+  registerForShow, reopenStop, replyHunt, requestReservation, saveImport, saveShowMap, startHunt, tapAway, tickSlot, walkOverview, rememberWalk, updateSet, type Says,
 } from ".";
 import { freshDb, imported, makeUser } from "./testkit";
 
@@ -183,5 +183,93 @@ describe("on the way", () => {
     look([jin, mia]);
     leaveHunt(mia.id, show.id);
     expect(booths(jin).sort()).toEqual(["A8", "B11", "C2", "E4"]);
+  });
+});
+
+describe("a card they have now", () => {
+  /** Jin gets one like it from somebody in the hall, and pastes it into My cards. */
+  const paste = (n: string, more: object = {}) => { pass(1); saveImport(jin.id, "generic", [imported({ name: `Card ${n}`, set_name: "151", card_number: `${n}/165`, dedupe_key: `own-${n}`, ...more })]); };
+  /** Two more tables with a card that has a name to look for. */
+  const named = () => {
+    for (const [b, name, n] of [["F2", "Umbreon", "200"], ["F10", "Lugia", "205"]]) {
+      table(b, []);
+      addCardsToCase(tables.get(b)!.user.id, show.id, saveImport(tables.get(b)!.user.id, "generic", [imported({ name, set_name: "151", card_number: `${n}/165` })]).cardIds, "on_floor");
+    }
+  };
+  const cardsOf = (u: User) => walkOf(u).flatMap((s) => s.items.map((i) => i.cards[0].name));
+  beforeEach(() => {
+    hall("16:00");
+    for (const [b, n] of [["B11", ["9", "173"]], ["A8", ["169", "173"]], ["E4", ["6", "205"]], ["C2", ["200", "9", "150"]]] as const) table(b, [...n]);
+  });
+  it.each([1, 0])("leaves the walk, and a friend's table stays the friend's on both phones, before and after they were there (hole %i)", (hole) => {
+    together(builds("6, 9, 150, 169, 173, 200, 205"), leo);
+    // 0: put on the walk before that was written down.
+    getDb().prepare("UPDATE walk_cards SET hole = ?").run(hole);
+    look([jin, leo]);
+    done(leo, "poor");
+    const [heads] = booths(leo), id = tables.get(heads)!, n = Object.keys(id.id)[0];
+    expect(nextOf(leo)).toBe(id.at);
+    paste(n, { variant: "Reverse Holo" });
+    const now = look([jin, leo]);
+    expect(now.Leo[0]).toBe(heads);
+    expect(now.Jin).not.toContain(heads);
+    for (const u of [jin, leo]) expect(cardsOf(u)).not.toContain(`Card ${n}`);
+    done(leo, null);
+    expect(look([jin, leo]).Jin).not.toContain(heads);
+    // Every number one after the other, wherever it is.
+    for (const x of ["6", "9", "150", "169", "173", "200", "205"].filter((o) => o !== n)) {
+      const before = booths(jin);
+      paste(x);
+      expect(before).toEqual(expect.arrayContaining(booths(jin)));
+      for (const u of [jin, leo]) expect(cardsOf(u)).not.toContain(`Card ${x}`);
+    }
+    expect([booths(jin), booths(leo)]).toEqual([[], []]);
+  });
+  it("leaves it without a group too, however it came there, and is not told as gone", () => {
+    named();
+    createWant(jin.id, { query: "umbreon" });
+    addManyToWalk(jin.id, show.id, [tables.get("E4")!.id["6"], tables.get("E4")!.id["205"]], clock);
+    expect(cardsOf(jin).sort()).toEqual(["Card 205", "Card 6", "Umbreon"]);
+    rememberWalk(jin.id, show.id, clock);
+    paste("200"); paste("6", { variant: "Reverse Holo" });
+    // The 6 is another printing than the one on the walk.
+    expect(cardsOf(jin).sort()).toEqual(["Card 205", "Card 6"]);
+    paste("6", { dedupe_key: "own-6-plain" });
+    expect(cardsOf(jin)).toEqual(["Card 205"]);
+    expect(getWalk(jin.id, show.id, clock).gone).toEqual([]);
+    expect(walkOverview(jin.id, show.id, clock).cards).toEqual({ [tables.get("E4")!.id["205"]]: "saved" });
+  });
+  it("stays when they had one before they put it there, when they put it there again, and when they need several", () => {
+    paste("6"); pass(1);
+    const six = tables.get("E4")!.id["6"], nine = tables.get("B11")!.id["9"];
+    addToWalk(jin.id, six, clock);
+    addToWalk(jin.id, nine, clock);
+    named();
+    createWant(jin.id, { query: "umbreon", copies: 2 });
+    paste("9"); paste("200");
+    expect(cardsOf(jin).sort()).toEqual(["Card 6", "Umbreon"]);
+    pass(1);
+    addManyToWalk(jin.id, show.id, [nine], clock);
+    expect(cardsOf(jin).sort()).toEqual(["Card 6", "Card 9", "Umbreon"]);
+  });
+  it("a number they took off the missing list, or was ticked, is off the walk, and no table comes to them for it", () => {
+    const set = builds("6, 9, 150, 169, 173, 200, 205");
+    together(set, leo);
+    const start = look([jin, leo]);
+    pass(1);
+    tickSlot(jin.id, set, "173", true);
+    updateSet(jin.id, set, { checklist: "6, 9, 150" });
+    const now = look([jin, leo]);
+    expect([...cardsOf(jin), ...cardsOf(leo)].filter((c) => !["Card 6", "Card 9", "Card 150"].includes(c))).toEqual([]);
+    expect(start.Jin).toEqual(expect.arrayContaining(now.Jin));
+  });
+  it("a friend does not look for a want of theirs that they have now", () => {
+    named();
+    createWant(jin.id, { query: "umbreon" }); createWant(jin.id, { query: "lugia" });
+    startHunt(jin.id, show.id, { name: "Jin", wants: (getDb().prepare("SELECT id FROM wants").all() as { id: number }[]).map((w) => w.id) }, clock);
+    joinHunt(leo.id, show.id, getHunt(jin.id, show.id, clock)!.code!, { name: "Leo", wants: [] }, clock);
+    expect([...cardsOf(jin), ...cardsOf(leo)].sort()).toEqual(["Lugia", "Umbreon"]);
+    paste("200"); paste("205");
+    expect(look([jin, leo])).toEqual({ Jin: [], Leo: [] });
   });
 });

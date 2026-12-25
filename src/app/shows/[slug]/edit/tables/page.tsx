@@ -117,6 +117,7 @@ function Table({ t, base, live, open }: { t: OrganizerTable; base: string; live:
         {t.off_map && <span className="text-sm font-bold text-reserved-fg">Not on your map</span>}
       </div>
       {t.apart.map((a) => <p key={a} className="mt-1.5 rounded-lg bg-reserved-bg px-3 py-2 font-semibold text-reserved-fg wrap-anywhere">{a} Settle it at the table.</p>)}
+      {t.number && <ActionForm action={fixBoothAction.bind(null, t.id, t.booth)} className="mt-1.5"><input type="hidden" name="booth" value={t.booth} /><SubmitButton variant="secondary" pendingLabel="One moment…">{t.booth} is right<span className="sr-only">: {t.name}</span></SubmitButton></ActionForm>}
       {t.lost && <p className="mt-1.5 rounded-lg bg-reserved-bg px-3 py-2 font-semibold text-reserved-fg wrap-anywhere">{t.lost}</p>}
       {t.mine ? <p className="mt-1 text-sm text-muted">Your own table</p> : (
         <details open={open}>

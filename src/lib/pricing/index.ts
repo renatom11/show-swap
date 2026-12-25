@@ -2,6 +2,7 @@
 // (client components import ./types). Signatures of the four main functions are fixed; see README.md.
 import { getDb } from "@/lib/db";
 import { baseName, norm } from "./cardtext";
+import { categoryOf } from "@/lib/sets/kind";
 import { alt } from "./providers/alt";
 import { ebay } from "./providers/ebay";
 import { tcgplayer } from "./providers/tcgplayer";
@@ -42,7 +43,7 @@ const IMPORTED = Object.keys(IMPORT_NAMES).map((s) => `'${s}'`).join(",");
 /** What a lookup depends on. Two copies of the same card share one key; editing the card changes it. */
 function lookupKey(c: PriceableCard): string {
   return JSON.stringify([
-    norm(c.name), norm(c.category), norm(c.set_name), c.card_number.trim().toLowerCase(), c.year,
+    norm(c.name), norm(categoryOf(c)), norm(c.set_name), c.card_number.trim().toLowerCase(), c.year,
     c.variant.trim().toLowerCase(), norm(c.condition), norm(c.grader), norm(c.grade),
   ]);
 }
@@ -65,10 +66,13 @@ export function looked(cardIds: readonly number[]): Record<number, Looked> {
 /** `priced`: the ones known to have a quote. Of the others only those that came with a value from a platform are read. */
 function readCards(ids: readonly number[], priced?: readonly number[]): CardRow[] {
   const only = priced ? `AND (id IN (SELECT value FROM json_each(?)) OR (market_cents > 0 AND (source IN (${IMPORTED}) OR copy_of IS NOT NULL)))` : "";
-  return getDb().prepare(
+  const rows = getDb().prepare(
     `SELECT id, name, category, set_name, card_number, year, variant, condition, grader, grade, source, market_cents, market_from, updated_at, copy_of
      FROM cards WHERE id IN (SELECT value FROM json_each(?)) ${only}`,
   ).all(JSON.stringify(ids), ...(priced ? [JSON.stringify(priced)] : [])) as CardRow[];
+  // A card from before its set filled this in.
+  for (const c of rows) c.category ||= categoryOf(c);
+  return rows;
 }
 
 type Figure = Pick<PriceQuote, "cents" | "basis" | "url" | "fetched_at">;

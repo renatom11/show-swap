@@ -17,6 +17,7 @@ import { splitHall, type SplitTable, type Walker } from "@/lib/hunt/split";
 import { fitsPrinting, type Printing } from "@/lib/sets/identify";
 import type { Show, Want } from "@/lib/types";
 import { breaksAt } from "./away";
+import { gotSince, stillWanted } from "./have-now";
 import { getShowMap } from "./maps";
 import { builtSetsOf, type SetChase } from "./sets";
 import { isAtTable, openCases, type Listed } from "./sheets";
@@ -139,11 +140,12 @@ export function sharedHits(people: readonly Person[], show: Show, { find, pocket
     }
     for (const card of at.values()) out.get(p.id)!.set(card.id, { card, query: `Fills #${slotLabel(slot)} in your ${set.name}.`, set: true, copies: copies.get(card.show_vendor_id) });
   }
+  const got = new Map(people.map((p) => [p.id, gotSince(p.id)]));
   const whose = new Map(people.flatMap((p) => p.wants.map((w) => [w, p.id] as const)));
   if (!whose.size) return out;
   for (const ids of chunks([...whose.keys()].sort((a, b) => a - b))) {
     const wants = getDb().prepare(`SELECT * FROM wants WHERE id IN (${placeholders(ids.length)}) AND paused = 0 AND (show_id IS NULL OR show_id = ?) ORDER BY id`).all(...ids, show.id) as Want[];
-    for (const w of wants) if (whose.get(w.id) === w.user_id) for (const card of find(w)) { const mine = out.get(w.user_id)!; mine.set(card.id, { card, query: w.query, copies: mine.get(card.id)?.copies }); }
+    for (const w of wants) if (whose.get(w.id) === w.user_id) for (const card of find(w)) if (stillWanted([w], card, got.get(w.user_id)!).length) { const mine = out.get(w.user_id)!; mine.set(card.id, { card, query: w.query, copies: mine.get(card.id)?.copies }); }
   }
   return out;
 }

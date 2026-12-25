@@ -1,17 +1,36 @@
 // The hall on paper: who is at which booth, and the plan in as many sheets as it takes to read the numbers. Pure.
 import type { FloorMap } from "@/lib/floormap";
-import { shopOn, type PaperLine } from "./index";
+import { shopOn, twiceOn, type PaperLine } from "./index";
 
 /** `note`: what else stands on the organizer's line, a person or "Not paid". Printed only when they ask for it. */
-export interface HallRow { booth: string; name: string; note: string }
+export interface HallRow { booth: string; name: string; note: string; /** On ShowSwap, and on no line of the organizer's own list. */ extra?: true; /** Another name stands at this booth too. */ twice?: true }
 
 const compare = new Intl.Collator("en", { numeric: true, sensitivity: "base" }).compare;
-/** The organizer's own lines, and every table on ShowSwap that is on none of them. */
-export function hallRows(lines: readonly PaperLine[], others: readonly { name: string; booth: string }[]): HallRow[] {
-  return [
+/** The booths with several names, each once: those rows, in order. */
+export function doubles(rows: readonly HallRow[]): HallRow[][] {
+  const near = twiceOn(rows), seen = new Set<number>(), out: HallRow[][] = [];
+  rows.forEach((_, i) => {
+    if (seen.has(i) || !near[i].length) return;
+    const group = new Set([i]);
+    for (const k of group) for (const o of near[k]) group.add(o);
+    for (const k of group) seen.add(k);
+    out.push([...group].sort((a, b) => a - b).map((k) => rows[k]));
+  });
+  return out;
+}
+/** "C5: Al’s and Fly By Night (not on your list)", with each booth where they are not the same. */
+export function doubleWords(group: readonly HallRow[]): string {
+  const one = group.every((r) => r.booth === group[0].booth), names = group.map((r) => { const more = [one ? "" : r.booth, r.extra ? "not on your list" : ""].filter(Boolean).join(", "); return `${r.name || "a line without a name"}${more && ` (${more})`}`; });
+  return `${one ? `${group[0].booth}: ` : ""}${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+}
+/** The organizer's own lines, and every table on ShowSwap that is on none of them. `own`: the table of the organizer, who is no stranger. */
+export function hallRows(lines: readonly PaperLine[], others: readonly { id?: number; name: string; booth: string }[], own?: number): HallRow[] {
+  const rows = [
     ...lines.map((l) => { const name = shopOn(l); return { booth: l.booth, name, note: l.name.slice(name.length).replace(/^[\s,;/–—:-]+/, "").trim() }; }),
-    ...others.map((v) => ({ booth: v.booth, name: v.name, note: "" })),
+    ...others.map((v) => ({ booth: v.booth, name: v.name, note: "", ...(lines.length > 0 && v.id !== own && { extra: true as const }) })),
   ].sort((a, b) => Number(!a.booth) - Number(!b.booth) || compare(a.booth, b.booth) || compare(a.name, b.name));
+  const near = twiceOn(rows);
+  return rows.map((r, i): HallRow => (near[i].length ? { ...r, twice: true } : r));
 }
 /** By name, those without one last. */
 export const byName = (rows: readonly HallRow[]): HallRow[] => [...rows].sort((a, b) => Number(!a.name) - Number(!b.name) || compare(a.name, b.name) || compare(a.booth, b.booth));

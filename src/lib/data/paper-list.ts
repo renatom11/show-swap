@@ -116,7 +116,7 @@ export function sayWhoLineIs(userId: number, showId: number, seen: PaperLine, sh
   });
 }
 /** Called by ./organizer before it gives tables another number, after its own check: the list follows. `moves`: table -> its new number. Two that swap also swap what the list has for them. A line stays as it was when
- * somebody else on the list has the new number: that is for the organizer to settle. Returns the sentences that say so, or "". */
+ * somebody else on the list has the new number: that is for the organizer to settle. A line with a number and no name is nobody: it gets the number that is free now. Returns the sentences that say so, or "". */
 export function paperFollows(show: Show, moves: ReadonlyMap<number, string>): string {
   const lines = linesOf(show.organizer_id, show.id);
   if (!lines.length) return "";
@@ -126,18 +126,26 @@ export function paperFollows(show: Show, moves: ReadonlyMap<number, string>): st
     const to = swap ? lines[i === a.i ? b.i : a.i].booth : readPaper(`${moves.get(id)!}\t`)[0]?.booth ?? moves.get(id)!;
     if (swap || !sameBooth(lines[i].booth, to)) now[i] = { ...lines[i], booth: to };
   }
+  // A number that nobody on the list has stood there as a line of its own. When another line has the old number as well, that one is not needed.
+  const nobody = (l: PaperLine) => !l.name && !l.is && !l.used, dropped = new Set<number>();
+  if (!swap) for (const { i } of at.values()) if (now[i] !== lines[i]) {
+    const there = lines.flatMap((l, x) => (x !== i && sameBooth(l.booth, now[i].booth) && !sameBooth(l.booth, lines[i].booth) ? [x] : []));
+    if (!there.length || !there.every((x) => nobody(lines[x]))) continue;
+    const free = lines[i].booth && !lines.some((l, x) => x !== i && sameBooth(l.booth, lines[i].booth));
+    there.forEach((x, n) => { if (free && !n) now[x] = { ...lines[x], booth: lines[i].booth }; else dropped.add(x); });
+  }
   const says: string[] = [];
   for (let again = !swap; again;) {
     again = false;
     for (const { i } of at.values()) {
-      const k = now[i] === lines[i] ? -1 : now.findIndex((l, x) => x !== i && sameBooth(l.booth, now[i].booth) && !sameBooth(lines[x].booth, lines[i].booth));
+      const k = now[i] === lines[i] ? -1 : now.findIndex((l, x) => x !== i && !dropped.has(x) && sameBooth(l.booth, now[i].booth) && !sameBooth(lines[x].booth, lines[i].booth));
       if (k < 0) continue;
       says.push(`${lineOf(now[k])} has ${now[k].booth} on your list, so ${lineOf(lines[i])} stayed at ${lines[i].booth || "no number"} there.`);
       now[i] = lines[i];
       again = true;
     }
   }
-  if (now.some((l, i) => l !== lines[i])) keep(show.organizer_id, show.id, now);
+  if (now.some((l, i) => l !== lines[i])) keep(show.organizer_id, show.id, now.filter((_, x) => !dropped.has(x)));
   return says.join(" ");
 }
 const onSite = (showId: number): OnSite[] => {
