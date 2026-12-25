@@ -499,7 +499,7 @@ function core(d: Demo): void {
   completeReservation(gridiron, griffey.id, "sold");
   cancelReservation(fan, requestReservation(fan, id("1:Pikachu ex:Special Illustration Rare"), "", "This afternoon").id);
   confirmReservation(hoops, requestReservation(gridiron, id("2:Victor Wembanyama:Silver"), "Trade for the Ohtani refractor?", "After lunch").id);
-  requestReservation(modern, id("0:Lugia:Holo 1st Edition"), "Not trying to buy it, just want to see a 1st Ed Lugia in person!", "Whenever you have a minute");
+  requestReservation(modern, id("0:Espeon:Holo 1st Edition"), "Not sure yet, I would love to see it in person first.", "Whenever you have a minute");
 
   // Two message threads
   const t1 = getOrCreateThread(fan, vintage, { showCardId: zard });

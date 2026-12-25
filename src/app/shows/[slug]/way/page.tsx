@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Form from "next/form";
 import { notFound } from "next/navigation";
 import Link from "@/components/Link";
+import { SayAloud } from "@/components/aloud";
 import { Button, EmptyState, Input } from "@/components/ui";
 import { getShowBySlug, getShowMap, listVendors } from "@/lib/data";
 import { boothIndex, describeBooth, matchBooths } from "@/lib/floormap";
@@ -33,7 +34,8 @@ export default async function WayPage({ params, searchParams }: PageProps<"/show
       {top}
       <h1 className="type-display text-heading wrap-anywhere">To booth {to}</h1>
       {who && <p className="mt-1 text-lg leading-snug wrap-anywhere">{who}</p>}
-      <div role="status" className="mt-4 text-lg leading-snug" data-way>
+      {asked && <SayAloud at="way-answer" text={`${from ? `You are at ${from}.` : `There is no booth “${asked}” on the map. This is the way from the entrance:`} ${there ? "This is the table." : way?.steps[0] ?? ""}`.trim()} />}
+      <div id="way-answer" className="mt-4 text-lg leading-snug" data-way>
         {from && <p className="font-bold">You are at {from}.</p>}
         {asked && !from && <p className="font-bold text-danger-text wrap-anywhere">There is no booth “{asked}” on the map. This is the way from the entrance:</p>}
         {there ? <p>This is the table.</p>

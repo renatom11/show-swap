@@ -7,7 +7,8 @@ import { Button } from "@/components/ui/Button";
 import { atBooth, numberSays, type MyNumber, type Told } from "@/lib/line/words";
 import { poll } from "@/lib/poll";
 import { useAwake } from "../awake";
-import { ask, keyOf, putAway, show, tell, type Kept } from "./kept";
+import { aloud } from "../aloud";
+import { ask, gaveUp, keyOf, mineAt, putAway, show, tell, type Gave, type Kept } from "./kept";
 
 /** Between two questions, for as long as somebody is looking: next in line or called, and further back. */
 const SOON_MS = 20_000, LATER_MS = 45_000;
@@ -45,7 +46,7 @@ export function LineBar({ kept, lost, shown }: { kept: Kept; lost: boolean; show
               <button type="button" onClick={() => show(n.id)} className="min-h-12 shrink-0 rounded-lg bg-surface px-[min(1.25rem,20px)] font-bold text-ink">Show it</button>
             </div>
           ) : n.state === "waiting" ? (
-            <Link key={n.id} href={`${n.href}#number`} data-line-bar className="flex min-h-12 flex-wrap items-center gap-x-3 border-b border-line-strong bg-sunken px-4 py-2 leading-snug -outline-offset-3">
+            <Link key={n.id} id="number-bar" href={`${n.href}#number`} data-line-bar className="flex min-h-12 flex-wrap items-center gap-x-3 border-b border-line-strong bg-sunken px-4 py-2 leading-snug -outline-offset-3">
               <b className="wrap-anywhere">Number {n.number}, {atBooth(n)}</b><span>{numberSays(n).how}. {numberSays(n).now}{asOf}</span>
             </Link>
           ) : <Ended key={n.id} n={n} who={who} slug={slug} />))}
@@ -56,17 +57,32 @@ export function LineBar({ kept, lost, shown }: { kept: Kept; lost: boolean; show
   );
 }
 
+/** The page of the table shows it by itself. */
+const whereItIs = (n: MyNumber) => (location.pathname === n.href ? "number" : "number-bar");
+
 function Ended({ n, who, slug }: { n: MyNumber; who: number; slug: string }) {
   const [wrong, setWrong] = useState(""), [busy, setBusy] = useState(false);
-  const back = async () => { setBusy(true); setWrong(await tell(who, slug, n.id, "again")); setBusy(false); };
+  const back = async () => { setBusy(true); const w = await tell(who, slug, n.id, "again"), now = mineAt(n.table); setWrong(w); setBusy(false); if (!w && now) aloud(`You are back in line with number ${now.number}. ${numberSays(now).how}.`, whereItIs(now)); };
   return (
     <div role="status" className="border-b border-line-strong bg-sunken px-4 py-3" data-line-ended={n.state}>
       <p className="leading-snug wrap-anywhere">{n.state === "over" ? n.why : <><b>Number {n.number} was called</b> at {atBooth(n)}. Been there? Then all is well.{n.back && " Missed it? Your place is not lost."}</>}</p>
       {wrong && <p role="alert" className="mt-1 font-bold text-danger-text">{wrong}</p>}
       <div className="mt-1 flex flex-wrap gap-x-5">
         {n.back && <button type="button" disabled={busy} onClick={back} className={PLAIN}>Get back near the front</button>}
-        <button type="button" onClick={() => { if (n.state === "passed" && n.back) void tell(who, slug, n.id, "done"); putAway(n); }} className={PLAIN}>{n.back ? "I was there" : "OK"}</button>
+        <button type="button" onClick={() => { if (n.state === "passed" && n.back) void tell(who, slug, n.id, "done"); putAway(n); aloud("Put away."); }} className={PLAIN}>{n.back ? "I was there" : "OK"}</button>
       </div>
+    </div>
+  );
+}
+
+/** "Go ahead without me" was tapped a moment ago, perhaps in a pocket. */
+export function Given({ gave }: { gave: Gave }) {
+  const [wrong, setWrong] = useState("");
+  const undo = async () => { const w = await tell(gave.who, gave.slug, gave.id, "back"), now = mineAt(gave.table); setWrong(w); if (!w && now) aloud(`You have number ${now.number} again. ${numberSays(now).how}.`, whereItIs(now)); };
+  return (
+    <div id="number-given" className="border-b border-line-strong bg-sunken px-4 py-2 leading-snug" data-line-given>
+      <p className="flex flex-wrap items-center gap-x-5"><b className="wrap-anywhere">You gave number {gave.number} up at {gave.at}.</b><span className="flex gap-x-5"><button type="button" onClick={undo} className={PLAIN}>Undo</button><button type="button" onClick={() => { gaveUp(null); aloud("Put away."); }} className={PLAIN}>OK</button></span></p>
+      {wrong && <p role="alert" className="font-bold text-danger-text">{wrong}</p>}
     </div>
   );
 }
@@ -76,7 +92,13 @@ function Screen({ n, who, slug, lost }: { n: MyNumber; who: number; slug: string
   const box = useRef<HTMLDialogElement>(null), [wrong, setWrong] = useState(""), [busy, setBusy] = useState(false);
   useAwake();
   useEffect(() => { const d = box.current; if (d && !d.open) d.showModal(); return () => d?.close(); }, []);
-  const say = async (what: Told) => { setBusy(true); setWrong(await tell(who, slug, n.id, what)); setBusy(false); };
+  const say = async (what: Told) => {
+    setBusy(true);
+    const w = await tell(who, slug, n.id, what);
+    setWrong(w);
+    setBusy(false);
+    if (!w) aloud(what === "coming" ? "They know that you are coming." : what === "leave" ? `You gave number ${n.number} up. You can undo that.` : `Number ${n.number} is done.`, what === "leave" ? "number-given" : what === "coming" ? "line-number" : undefined);
+  };
   return (
     <dialog ref={box} aria-labelledby="line-number" onCancel={(e) => { e.preventDefault(); show(0); }} className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none overflow-x-hidden overflow-y-auto overscroll-contain bg-bg p-0 text-ink" data-line-screen>
       <div className="mx-auto flex min-h-full max-w-lg flex-col px-4 pt-[max(0.5rem,env(safe-area-inset-top))] pb-[calc(1rem+env(safe-area-inset-bottom))]">
@@ -94,7 +116,7 @@ function Screen({ n, who, slug, lost }: { n: MyNumber; who: number; slug: string
         <div className="mt-auto pt-4">
           {n.coming ? (
             <>
-              <p role="status" className="mb-2 leading-snug">They know that you are coming.</p>
+              <p className="mb-2 leading-snug">They know that you are coming.</p>
               <Button size="lg" block disabled={busy} onClick={() => say("done")}>I’m at the table</Button>
             </>
           ) : <Button size="lg" block disabled={busy} onClick={() => say("coming")}>I’m on my way</Button>}

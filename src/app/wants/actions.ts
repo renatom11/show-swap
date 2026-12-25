@@ -17,6 +17,7 @@ function wantInput(form: FormData): WantInput {
     form: oneOf(form.get("form"), WANT_FORMS),
     min_grade: grade ? Number(grade) : null,
     show_id,
+    note: str(form.get("note"), 500),
   };
 }
 
@@ -40,8 +41,8 @@ export async function changeWantAction(wantId: number, _prev: FormState, form: F
   const user = await getCurrentUser();
   if (!user) return { error: SIGNED_OUT.message };
   const id = toId(wantId) ?? 0;
+  const op = form.get("op");
   try {
-    const op = form.get("op");
     if (op === "delete") deleteWant(user.id, id);
     else if (op === "pause" || op === "resume") setWantPaused(user.id, id, op === "pause");
     else throw new ValidationError("Choose what to do with this want");
@@ -49,5 +50,5 @@ export async function changeWantAction(wantId: number, _prev: FormState, form: F
     return { error: failure(e).message };
   }
   revalidatePath("/wants");
-  return {};
+  return { said: op === "delete" ? "Off your want list." : op === "pause" ? "Paused. It sends no alerts." : "On again. It sends alerts." };
 }

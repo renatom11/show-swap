@@ -47,12 +47,14 @@ export interface NoticeProps {
   tone?: "info" | "success" | "error";
   children: ReactNode;
   className?: string;
+  /** Said by the live region of the site already (../aloud). */
+  quiet?: boolean;
 }
 /** Form-level and page-level messages. Errors are announced at once. */
-export function Notice({ tone = "info", children, className }: NoticeProps) {
+export function Notice({ tone = "info", children, className, quiet }: NoticeProps) {
   const color = { info: "bg-trade-bg text-trade-fg", success: "bg-sale-bg text-sale-fg", error: "bg-sold-bg text-sold-fg" }[tone];
   return (
-    <div role={tone === "error" ? "alert" : "status"} className={cx("rounded-lg px-4 py-3 font-semibold", color, className)}>
+    <div role={quiet ? undefined : tone === "error" ? "alert" : "status"} className={cx("rounded-lg px-4 py-3 font-semibold", color, className)}>
       {children}
     </div>
   );

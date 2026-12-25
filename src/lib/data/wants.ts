@@ -8,6 +8,7 @@ import { unsendWant } from "./along";
 import { unshareWant } from "./hunt-share";
 import { getCaseEntries } from "./market";
 import { isThere, listedIn } from "./sheets";
+import { cleanNote } from "./note";
 import { getShow } from "./shows";
 import { withdrawSightingAsks } from "./sightings";
 import { assertOneOf, chunks, cleanIds, normalizeText, nowIso, placeholders, showTodaySql, tokenize } from "./util";
@@ -27,6 +28,8 @@ export interface WantInput {
   min_grade?: number | null;
   /** Only this show. Left out or null: every show. */
   show_id?: number | null;
+  /** "For whom, or a note": nobody but its owner ever sees it. Left out: as it was. */
+  note?: string;
 }
 
 /** Words that describe half the cards at a show. A want needs something besides these. */
@@ -90,7 +93,7 @@ function ownWant(userId: number, wantId: number): Want {
 }
 
 /** Checks everything about a want before it is saved. `current`: the want being edited. */
-function clean(userId: number, input: WantInput, current?: Want): Pick<Want, "query" | "form" | "min_grade" | "show_id"> {
+function clean(userId: number, input: WantInput, current?: Want): Pick<Want, "query" | "form" | "min_grade" | "show_id" | "note"> {
   const query = String(input.query ?? "").replace(/\s+/g, " ").trim();
   if (!query) throw new ValidationError("Write down the card you are looking for");
   if (query.length > MAX_WANT_LENGTH) throw new ValidationError(`Keep it under ${MAX_WANT_LENGTH} characters: a name, a set, a number`);
@@ -104,6 +107,7 @@ function clean(userId: number, input: WantInput, current?: Want): Pick<Want, "qu
     if (form === "raw") throw new ValidationError("Raw cards have no grade. Take off the minimum grade, or look for graded cards.");
     form = "graded";
   }
+  const note = input.note === undefined ? current?.note ?? "" : cleanNote(input.note);
   const show_id = input.show_id ?? null;
   if (show_id !== null && show_id !== current?.show_id) {
     const show = getShow(show_id);
@@ -122,7 +126,7 @@ function clean(userId: number, input: WantInput, current?: Want): Pick<Want, "qu
     const n = all < 30 ? 0 : caseMatcher(openCards([{ query }]))({ user_id: 0, query, form: "any", min_grade: null }).length;
     if (n > all / 3) throw new ValidationError(`“${query}” matches ${n} of the ${all} cards on show right now. Add a word, like a name or a number.`);
   }
-  return { query, form, min_grade, show_id };
+  return { query, form, min_grade, show_id, note };
 }
 
 /** Put something on your want list. Sends no alerts: what is already on show is listed with the want. */
@@ -133,8 +137,8 @@ export function createWant(userId: number, input: WantInput): Want {
   if (n >= MAX_WANTS) throw new ValidationError(`A want list holds ${MAX_WANTS} entries. Delete one to make room.`);
   const now = nowIso();
   const { lastInsertRowid } = db
-    .prepare("INSERT INTO wants (user_id, query, form, min_grade, show_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
-    .run(userId, w.query, w.form, w.min_grade, w.show_id, now, now);
+    .prepare("INSERT INTO wants (user_id, query, form, min_grade, show_id, note, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+    .run(userId, w.query, w.form, w.min_grade, w.show_id, w.note, now, now);
   return ownWant(userId, Number(lastInsertRowid));
 }
 
@@ -145,8 +149,8 @@ export function updateWant(userId: number, wantId: number, input: WantInput): Wa
   // A vendor who was asked for the card they wanted before must not go on looking for it.
   if ((["query", "form", "min_grade", "show_id"] as const).some((k) => w[k] !== old[k])) withdrawSightingAsks(userId, { wantId });
   getDb()
-    .prepare("UPDATE wants SET query = ?, form = ?, min_grade = ?, show_id = ?, updated_at = ? WHERE id = ?")
-    .run(w.query, w.form, w.min_grade, w.show_id, nowIso(), wantId);
+    .prepare("UPDATE wants SET query = ?, form = ?, min_grade = ?, show_id = ?, note = ?, updated_at = ? WHERE id = ?")
+    .run(w.query, w.form, w.min_grade, w.show_id, w.note, nowIso(), wantId);
   return ownWant(userId, wantId);
 }
 

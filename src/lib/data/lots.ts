@@ -669,7 +669,7 @@ function hold(lot: LotRow, show: Show, split: SplitRow, card: LotCardRow, person
   let id: number | null = null;
   if (person === null) applyShowCardStatus(card.show_card_id!, "reserved");
   else {
-    id = confirmReservation(lot.vendor_id, requestReservation(person, card.show_card_id!, `Part of the lot “${lot.name}”`, eta(split)).id).id;
+    id = confirmReservation(lot.vendor_id, requestReservation(person, card.show_card_id!, `Part of the lot “${lot.name}”`, eta(split), true).id).id;
     db.prepare("INSERT OR IGNORE INTO lot_holds (reservation_id, split_id) VALUES (?, ?)").run(id, split.id);
   }
   db.prepare("UPDATE lot_split_cards SET reservation_id = ? WHERE split_id = ? AND lot_card_id = ?").run(id, split.id, card.id);

@@ -167,18 +167,18 @@ function places(walk: Walk | null): PlaceOf {
 function brought(userId: number, show: Show, live: boolean, place: PlaceOf): Fact[] {
   const rows = getDb()
     .prepare(
-      `SELECT sc.id AS card, c.name, sc.location, b.status, sv.id AS vendor, u.name AS vendor_name, sv.booth
+      `SELECT sc.id AS card, c.name, c.intent, sc.location, b.status, sv.id AS vendor, u.name AS vendor_name, sv.booth
        FROM bring_requests b JOIN show_cards sc ON sc.id = b.show_card_id JOIN cards c ON c.id = sc.card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id
        JOIN users u ON u.id = sv.user_id LEFT JOIN walk_cards w ON w.show_card_id = sc.id AND w.user_id = b.user_id
        WHERE b.user_id = ? AND sv.show_id = ? AND sv.removed_at = '' AND b.status IN ('waiting','coming') AND sc.status = 'available' AND w.done_at IS NULL
          AND NOT EXISTS (SELECT 1 FROM reservations r WHERE r.show_card_id = sc.id AND r.requester_id = b.user_id AND r.status IN ('pending','confirmed'))
        ORDER BY b.id`,
     )
-    .all(userId, show.id) as { card: number; name: string; location: string; status: string; vendor: number; vendor_name: string; booth: string }[];
+    .all(userId, show.id) as { card: number; name: string; intent: string; location: string; status: string; vendor: number; vendor_name: string; booth: string }[];
   return rows.flatMap((r): Fact[] =>
     live
       ? r.location === "off_site" ? [] : [{ kind: "brought", card: r.card, name: r.name, at: place(r.vendor, r.vendor_name, r.booth), more: 0 }]
-      : r.status === "coming" ? [{ kind: "coming", card: r.card, name: r.name, who: r.vendor_name }] : []);
+      : r.status === "coming" && r.intent !== "pc" ? [{ kind: "coming", card: r.card, name: r.name, who: r.vendor_name }] : []);
 }
 
 /** Cards on their want list that a vendor owns and is not bringing, and that nobody told the vendor about yet. */

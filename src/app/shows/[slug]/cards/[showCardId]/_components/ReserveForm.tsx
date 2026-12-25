@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useAloud } from "@/components/aloud";
 import { Input, Notice, SubmitButton, Textarea } from "@/components/ui";
 import { reserveCard, type ReserveState } from "../actions";
 import { MAX_ETA_LENGTH, MAX_NOTE_LENGTH } from "../limits";
@@ -14,7 +14,7 @@ export interface ReserveFormProps {
   current?: { eta: string; note: string };
 }
 export function ReserveForm({ showCardId, submitLabel, live, current }: ReserveFormProps) {
-  const [state, action] = useActionState<ReserveState, FormData>(reserveCard, {});
+  const [state, action] = useAloud<ReserveState, FormData>(reserveCard, {});
   return (
     <form action={action} className="space-y-4">
       <input type="hidden" name="showCardId" value={showCardId} />
@@ -38,7 +38,7 @@ export function ReserveForm({ showCardId, submitLabel, live, current }: ReserveF
         error={state.noteError}
       />
       {state.error && <Notice tone="error">{state.error}</Notice>}
-      {!!state.saved && current && <Notice tone="success">Saved. The vendor sees the new details.</Notice>}
+      {!!state.saved && current && <Notice tone="success" quiet>Saved. The vendor sees the new details.</Notice>}
       <SubmitButton block pendingLabel="Sending…">{submitLabel}</SubmitButton>
     </form>
   );

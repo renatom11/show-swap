@@ -2,6 +2,7 @@
 
 import Link from "@/components/Link";
 import { useRef, useState, useTransition, type MouseEvent, type ReactNode } from "react";
+import { aloud } from "@/components/aloud";
 import { Button, Notice } from "@/components/ui";
 import { slotLabel } from "@/lib/sets/checklist";
 import type { FormState } from "../../cards/_lib/options";
@@ -42,9 +43,10 @@ export function PocketSheet({ setId, setName, pockets, show, onWalk, children }:
     ref.current?.showModal();
   };
   const act = (run: () => Promise<FormState>, close: boolean) => start(async () => {
-    const { error: failed } = await run();
+    const { error: failed, said } = await run();
     setError(failed ?? "");
     if (!failed && close) ref.current?.close();
+    if (!failed) aloud(said ?? "");
   });
 
   return (

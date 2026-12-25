@@ -271,6 +271,8 @@ export interface ShowSearch {
   vendorId?: number;
   /** Only these show cards (./narrow.ts). */
   among?: ReadonlySet<number>;
+  /** Of these the ones on hold, which come after the others in every order. */
+  held?: ReadonlySet<number>;
   limit?: number;  // default 60, max 500
   offset?: number;
 }

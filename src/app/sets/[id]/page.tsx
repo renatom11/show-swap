@@ -5,9 +5,9 @@ import { ActionForm } from "@/app/cards/_components/ActionForm";
 import { cardGradeLine, formatPrice, plural } from "@/components/format";
 import { SendDug } from "@/components/dig/SendDug";
 import { DigHereList } from "@/components/dig/DigTables";
-import { Button, Checkbox, Panel, Select, SubmitButton, Textarea } from "@/components/ui";
+import { Button, Checkbox, Input, Panel, Select, SubmitButton, Textarea } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { NotAllowedError, NotFoundError, digsFor, getBinder, getMyBring, getRoom, showsForSets, walkOverview, type Binder, type HoleOffer } from "@/lib/data";
+import { MAX_NOTE, NotAllowedError, NotFoundError, noteSaid, digsFor, getBinder, getMyBring, getRoom, showsForSets, walkOverview, type Binder, type HoleOffer } from "@/lib/data";
 import { missingText, shortList, slotLabel } from "@/lib/sets/checklist";
 import { PRINTING_LABEL } from "@/lib/sets/identify";
 import { one } from "../../_lib/form";
@@ -49,6 +49,7 @@ export default async function SetPage({ params, searchParams }: RouteProps<"id">
         <h1 className="type-display min-w-0 text-heading wrap-anywhere md:text-4xl">{set.name}</h1>
         {set.slots && <p className="type-number text-4xl leading-none">{set.have.size}<span className="text-xl text-muted"> of {set.slots.length}</span></p>}
       </header>
+      {set.note && <p className="-mt-2 mb-4 wrap-anywhere">{noteSaid(set.note)}</p>}
 
       {!set.slots ? (
         <Panel title="Which numbers are in this set?" className="max-w-2xl">
@@ -100,7 +101,7 @@ export default async function SetPage({ params, searchParams }: RouteProps<"id">
       )}
 
       <details className="mt-10 max-w-2xl rounded-xl border border-line bg-surface">
-        <summary className="min-h-12 px-4 py-3 font-bold">What counts for this set</summary>
+        <summary className="min-h-12 px-4 py-3 font-bold">What counts for this set, and a note</summary>
         <div className="space-y-6 border-t border-line p-4">
           {set.slots && <ChecklistForm binder={binder} />}
           <form action={async () => { "use server"; await stopSetAction(set.id); }}>
@@ -139,6 +140,7 @@ function ChecklistForm({ binder: { set, printings } }: { binder: Binder }) {
           <Checkbox name="secrets" value="1" defaultChecked={set.secrets} label={`Count the ${plural(set.secretCount, "card")} numbered past ${set.total} too`} hint="Secret rares and alternate arts." />
         </>
       )}
+      {set.slots && <Input label="For whom, or a note" optional name="note" defaultValue={set.note} maxLength={MAX_NOTE} autoComplete="off" hint="Only you see it, here and on your walk." />}
       <SubmitButton pendingLabel="Saving…">{set.slots ? "Save" : "Show what is missing"}</SubmitButton>
     </ActionForm>
   );

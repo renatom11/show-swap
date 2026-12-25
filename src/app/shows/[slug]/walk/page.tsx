@@ -3,6 +3,7 @@ import Link from "@/components/Link";
 import { More } from "@/components/More";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
+import { SayAloud } from "@/components/aloud";
 import { ActionForm } from "@/app/cards/_components/ActionForm";
 import { tidyEyesLater } from "@/app/_lib/eyes";
 import { sweepBreaksLater } from "@/app/_lib/away";
@@ -134,11 +135,12 @@ export default async function WalkPage({ params }: Props) {
       <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h1 className="type-display text-heading md:text-4xl">My walk</h1>
         {current && (
-          <p className="type-number text-xl" aria-live="polite">
+          <p className="type-number text-xl">
             {live ? `Stop ${current.number} of ${walk.total}` : `${plural(walk.total, "booth")}, ${formatDateRange(walk.day, walk.day)}`}
             <span className="sr-only">: {current.booth && `booth ${current.booth}, `}{current.vendor_name}</span>
           </p>
         )}
+        {live && <SayAloud text={current ? `Stop ${current.number} of ${walk.total}: ${current.booth && `booth ${current.booth}, `}${current.vendor_name}.` : done.length ? "That is everything on your list." : ""} />}
       </div>
       {hunt && <Friends hunt={hunt} base={base} />}
       {walk.along && (

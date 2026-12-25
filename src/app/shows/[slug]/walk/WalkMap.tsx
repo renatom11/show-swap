@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { ActionForm } from "@/app/cards/_components/ActionForm";
+import { SayAloud } from "@/components/aloud";
 import { cx } from "@/components/cx";
 import { CrowdKey, CrowdShape, type CrowdSpot } from "@/components/floormap/CrowdShape";
 import { BoothShape, HallShape, UNIT } from "@/components/floormap/shapes";
@@ -45,16 +46,11 @@ export function WalkMap({ showId, map, stops, crowd, done, start, live, way }: W
   const [picked, setPicked] = useState<string | null>(null);
   const frame = useRef<HTMLDivElement>(null);
   const svg = useRef<SVGSVGElement>(null);
-  const [moved, setMoved] = useState(0), answer = useRef<HTMLDivElement>(null);
   // The words at the top of the page changed, a few screens up: they are here as well, and read out.
-  useEffect(() => {
-    if (!moved) return;
-    answer.current?.focus({ preventScroll: true });
-    answer.current?.scrollIntoView({ block: "start" });
-  }, [moved]);
+  const [moved, setMoved] = useState(false);
   const here = async (prev: FormState, form: FormData) => {
     const r = await walkHereAction(showId, prev, form);
-    if (!r.error) setMoved((n) => n + 1);
+    if (!r.error) setMoved(true);
     return r;
   };
   const at = new Map(map.booths.map((b) => [b.label, b]));
@@ -143,8 +139,9 @@ export function WalkMap({ showId, map, stops, crowd, done, start, live, way }: W
           {crowd && <CrowdKey areas={crowd} />}
         </ul>
       </div>
-      {live && moved > 0 && start && (
-        <div ref={answer} tabIndex={-1} className="scroll-mt-[calc(var(--header-h)+0.5rem)] border-t border-line px-3 py-3 leading-snug outline-none" data-you-are>
+      {live && moved && start && (
+        <div id="you-are" className="border-t border-line px-3 py-3 leading-snug" data-you-are>
+          <SayAloud text={`You are at ${start.kind === "entrance" ? "the entrance" : start.label}.${next ? ` To booth ${next.booth}: ${way?.join(" ") ?? ""}` : ""}`} at="you-are" />
           <p className="type-title text-lg">{start.kind === "entrance" ? "You are at the entrance." : `You are at ${start.label}.`}</p>
           {next && way && <p className="font-bold">To booth {next.booth}:</p>}
           {way && <ol className="mt-1 space-y-1">{way.map((w) => <li key={w}>{w}</li>)}</ol>}

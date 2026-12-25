@@ -123,7 +123,8 @@ export function searchShowPage(
   const all = searchShowIds(showId, filters);
   const values = !loadValues && all.length > MANY ? valuesAt(showId) : (loadValues ?? marketValues)(all.map((r) => r.card_id));
   const offset = clampOffset(filters.offset);
-  const page = sortByValue(all, (r) => r.card_id, values, sort).slice(offset, offset + clampLimit(filters.limit, 60));
+  const by = sortByValue(all, (r) => r.card_id, values, sort), held = filters.held;
+  const page = (held ? [...by.filter((r) => !held.has(r.show_card_id)), ...by.filter((r) => held.has(r.show_card_id))] : by).slice(offset, offset + clampLimit(filters.limit, 60));
   const entries = getCaseEntries(page.map((r) => r.show_card_id));
   return { entries, values: Object.fromEntries(entries.map((e) => [e.id, values[e.id] ?? null])), total: all.length };
 }

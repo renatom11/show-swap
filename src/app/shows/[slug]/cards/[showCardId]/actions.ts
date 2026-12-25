@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { errorMessage, formText, parseId } from "@/app/reservations/_lib/forms";
 import { requireUser } from "@/lib/auth";
-import { getCaseEntry, getShow, requestReservation } from "@/lib/data";
+import { getCaseEntry, getMyOpenReservation, getShow, requestReservation } from "@/lib/data";
 import { MAX_ETA_LENGTH, MAX_NOTE_LENGTH } from "./limits";
 import { showIsOver } from "./show-over";
 
@@ -16,6 +16,8 @@ export interface ReserveState {
   note?: string;
   /** Counts successful saves, so the form can tell a new one from the last. */
   saved?: number;
+  said?: string;
+  at?: string;
 }
 
 /** Makes a reservation, or updates the time and note of the one you already have open on this card. */
@@ -32,11 +34,12 @@ export async function reserveCard(prev: ReserveState, formData: FormData): Promi
   if (showIsOver(show)) return { ...typed, error: "This show has ended" };
   if (eta.length > MAX_ETA_LENGTH) return { ...typed, etaError: `Keep this under ${MAX_ETA_LENGTH} characters` };
   if (note.length > MAX_NOTE_LENGTH) return { ...typed, noteError: `Keep this under ${MAX_NOTE_LENGTH} characters` };
+  const had = getMyOpenReservation(user.id, entry.show_card_id) !== null;
   try {
     requestReservation(user.id, entry.show_card_id, note, eta);
   } catch (err) {
     return { ...typed, error: errorMessage(err) };
   }
   revalidatePath("/", "layout");
-  return { ...typed, saved: (prev.saved ?? 0) + 1 };
+  return { ...typed, saved: (prev.saved ?? 0) + 1, ...(had ? { said: "Saved. The vendor sees the new details." } : { said: "Hold asked, not answered yet.", at: "my-hold" }) };
 }

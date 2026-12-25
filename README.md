@@ -132,6 +132,7 @@ A complaint about the organizer never goes to them. When the days of a show chan
 - **The glass** is what lies under it, for the vendor alone: a card is "in the glass" or "behind the case". The plan of it is **Lay out my case**, a place in it is "Back row, 3rd from the left", a card in the photo is "marked"
 - Everything that is not the next step is in one folded list per page (`src/components/WayList.tsx`), grouped by what people want to do: "Find cards", "Sell or trade mine", "Around the hall", "At my table". Never by feature
 - A red mark is for something waiting: hold requests on "My table", unread messages on "Inbox", a plain dot on the bell. Numbers elsewhere are said in words or in grey
+- What an action did is said in one sentence, and the focus is never on nothing after it: `src/components/aloud.tsx`, the only place for either. A form uses `useAloud` instead of `useActionState` and its action answers with `said` (or `message`) and, where something else is next, `at` (an id); a page that shows an answer has `<SayAloud>`. Nobody who sees the page notices, except that an answer out of sight comes into view
 - Links use `src/components/Link.tsx`, not `next/link`: it does not fetch ahead, which on pages drawn per person costs a request per row and saves nothing
 - Filtering a show by "For sale" or "For trade" includes cards that are both (`intentsFor` in `src/lib/types.ts`, also offline)
 - A list of a show's cards has what can be seen now first, then what is on hold, then what is not at the show, then what is gone (`inOrder` in `src/lib/data/sheets.ts`, `sortLikeCase` for the phone)
@@ -189,6 +190,7 @@ a pocket from the set name and number; the answer is stored with every card in `
 changes and every card is read again on the next start). `src/lib/data/set-room.ts` matches missing cards to booths. Names of missing
 cards come from cards in cases and from TCGdex, which is asked after the response and cached in `set_lists`; nothing waits for
 it. Vendors see which of their cards at least 3 different builders coming to the show are missing, never who or how many.
+A set and a want can have one note, "For whom, or a note" (`src/lib/data/note.ts`): it is in the list and said at the stop of the walk, to its owner alone. `builtSetsOf` leaves it out.
 
 ## Dig here
 
@@ -482,6 +484,7 @@ At a table that is three deep a visitor taps "Take a number" (the vendor's case,
 
 - **Nobody can make a table look busy.** Anybody with an account may take a number, busy or not, because nothing can check that. What others see ("4 waiting", from three people on, and the bigger button in place of the line "Busy? Take a number") appears only after the table itself has called somebody in the last half hour. It is on the table's own page and stop, sorts nothing and is counted nowhere.
 - **Limits:** two numbers at a time, three a day at one table, ten a day in the hall; one at a time after three calls that passed without a word; 20 people in a line. A demo account, which many visitors share, has ten times the limits of a day. No numbers before the doors open, in the last 15 minutes, while the table is empty, at one's own table or one where one helps.
+- **Given up by accident:** "Undo" is there for five minutes and gives the same place back. Whoever was called in the meantime stays called; a number that had been called comes back once, as the next one.
 - **One free moment calls one person.** "I'm free" carries the number that stood on the screen. Once that number was called, or anybody was called after the tap, it does nothing. A tap that waited more than three minutes for a signal calls nobody and says so; until then the screen says whose number to say out loud. If somebody says "Go ahead without me" within four minutes, the next one is called for the same tap.
 - **A called place is kept** for 5 minutes, up to 10 when the walk knows from the last half hour that they stand further away. "I'm on my way" makes sure of three more, once. Then they are passed over, in words that also fit somebody who was served and tapped nothing, and can get back behind the next one, once, for half an hour.
 - **A vendor who does not look:** they get one alert for the first number of the day. The people waiting read after 20 minutes that nobody was called (10 where nobody was called all day). After 45 (30) the line ends, everybody is told, and the table gives no numbers until the vendor says "Give numbers again". "No numbers today" does the same with one tap; taken back within five minutes, everybody has their old place, and whoever was called has at least three minutes more. A tap from another show day changes nothing. A helper can call, but not switch it off.
@@ -611,7 +614,7 @@ or hold calls `settleLoops` (`loop-settle.ts`), which ends loops that can no lon
 ## Cards just to see
 
 `/shows/<slug>/trail` shows the personal collection cards that are in the room as exhibits, each with a short public story by
-its owner (`src/lib/data/trail.ts`). A stamp means "I was there": the owner opens `/my-shows/<slug>/stamp/<card>` and the
+its owner (`src/lib/data/trail.ts`). They can't be held, only seen and asked about. A stamp means "I was there": the owner opens `/my-shows/<slug>/stamp/<card>` and the
 visitor scans the QR code or types the six characters on it (`stamps.ts`). The code is an HMAC of the card and a two-minute
 window, with a key made on first use and kept in `app_secrets`; the window before still counts and wrong guesses are limited.
 Whoever scans signed out gets a signed claim in a cookie, good for a day, which becomes a stamp once they sign in. Stamps are
@@ -804,7 +807,7 @@ Every search, want and question in the Ask Log reads its words in one place (`sr
 
 - "Legend of Blue Eyes White Dragon" is written short on both sides (`shortSet` in `src/lib/db/text.ts`), or every card of that set answers to "bewd".
 - **Wishes** (`wishes.ts`): "under 40 dollars", "1950s", "vintage", "graded", two kinds at once. Read only where the words as typed find nothing (or have a "$"),
-  and then they are the same filters as under "Filter and sort" (`src/lib/data/narrow.ts`, on the lists that are kept). Whoever says what they want to spend sees what is for sale here. The page says how many cards have no value or no year. The copy on the phone without a signal does not know them.
+  and then they are the same filters as under "Filter and sort" (`src/lib/data/narrow.ts`, on the lists that are kept). Whoever says what they want to spend sees what is for sale here; with "Can buy here" what is on hold comes last in every order and is counted by itself. A tap on a sport, a kind or an order takes along what was typed and ticked (`KeepTyped.tsx`). The page says how many cards have no value or no year. The copy on the phone without a signal does not know them.
 - **What collectors say** (`words.ts`): nicknames, set abbreviations, shorthand, each as another way to write what is on the card. This is the
   file to add a word to, one line each; `words.test.ts` checks the form. A nickname for one printing has that printing's number or art in it.
 - **Names in other languages** (`data/species*.ts`): Pokemon in Japanese, Korean, Chinese, French, German, Spanish and Italian, from

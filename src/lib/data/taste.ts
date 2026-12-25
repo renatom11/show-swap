@@ -270,7 +270,7 @@ export function searchShowByTaste(answers: readonly Answer[], showId: number, fi
     if (!c) return -2;
     const yes = said(c);
     const p = yes !== null ? Number(yes) : learner.score(c);
-    return p - (c.status === "sold" || c.status === "traded" ? 2 : 0);
+    return p - (c.status === "sold" || c.status === "traded" || filters.held?.has(id) ? 2 : 0);
   };
   const offset = clampOffset(filters.offset);
   const page = all.map((r, i) => ({ id: r.show_card_id, i, p: Math.round(rank(r.show_card_id) * 1000) })).sort((a, b) => b.p - a.p || a.i - b.i).slice(offset, offset + clampLimit(filters.limit, 60));

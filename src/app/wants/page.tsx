@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "@/components/Link";
+import { SayAloud } from "@/components/aloud";
 import { CardRow } from "@/components/CardTile";
 import { plural } from "@/components/format";
 import { ROUTES } from "@/components/routes";
@@ -8,7 +9,7 @@ import { CopiesLine } from "@/components/best/CopiesLine";
 import { PhasePill } from "@/components/ShowCard";
 import { Badge, Button, Checkbox, EmptyState, Input, Notice, PageHeader, Panel, Select, SubmitButton } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { MAX_ALONG, MAX_WANT_LENGTH, alongNotes, copiesFound, listShowsOnly, listWants, marketValues, meantAnywhere, sightingsOf, warmUpShow, type GlobalCaseEntry, type MarketValues, type Sighting, type WantView } from "@/lib/data";
+import { MAX_ALONG, MAX_NOTE, MAX_WANT_LENGTH, alongNotes, copiesFound, listShowsOnly, listWants, marketValues, meantAnywhere, noteSaid, sightingsOf, warmUpShow, type GlobalCaseEntry, type MarketValues, type Sighting, type WantView } from "@/lib/data";
 import { formatDateRange, nowIso, showPhase } from "@/lib/format";
 import { properLabel } from "@/lib/search/label";
 import type { Show } from "@/lib/types";
@@ -54,7 +55,8 @@ export default async function WantsPage({ searchParams }: RouteProps) {
     <li key={w.id} id={`want-${w.id}`}>
       <Panel padded={false} className="overflow-hidden">
         {w.id === saved?.id && (
-          <Notice tone="success" className="m-4 mb-0">
+          <Notice tone="success" quiet className="m-4 mb-0">
+            <SayAloud at={`want-${w.id}`} text={`Saved: ${w.query}. ${w.match_count ? plural(w.match_count, "match", "matches") : "No matches"} right now.`} />
             Saved. {w.paused ? "It is paused, so it sends no alerts." : "You will get an alert when a vendor adds another match."}
           </Notice>
         )}
@@ -145,8 +147,8 @@ function WantForm({ shows, query, want }: { shows: Show[]; query: string; want?:
         label="What are you looking for?" name="query" defaultValue={query} required maxLength={MAX_WANT_LENGTH} autoComplete="off"
         placeholder="charizard base set" hint="Works like search: every word has to be on the card, and nicknames count. Fewer words find more." className="md:col-span-3"
       />
-      <details className="md:col-span-3" open={Boolean(want && (want.form !== "any" || want.min_grade || want.show_id)) || undefined}>
-        <summary className="flex min-h-11 w-fit items-center font-bold underline decoration-2 underline-offset-4">Only graded, only raw, or only one show</summary>
+      <details className="md:col-span-3" open={Boolean(want && (want.form !== "any" || want.min_grade || want.show_id || want.note)) || undefined}>
+        <summary className="flex min-h-11 w-fit items-center font-bold underline decoration-2 underline-offset-4">Only graded, only raw, only one show, or a note</summary>
         <div className="grid gap-4 pt-2 md:grid-cols-3">
           <Select
             label="Graded or raw" name="form" defaultValue={want?.form ?? "any"}
@@ -160,6 +162,7 @@ function WantForm({ shows, query, want }: { shows: Show[]; query: string; want?:
             label="Show" optional name="show" defaultValue={want?.show_id ? String(want.show_id) : ""}
             options={[{ value: "", label: "Any show" }, ...options.map((s) => ({ value: String(s.id), label: s.name }))]}
           />
+          <Input label="For whom, or a note" optional name="note" defaultValue={want?.note} maxLength={MAX_NOTE} autoComplete="off" hint="Only you see it, here and on your walk." className="md:col-span-3" />
         </div>
       </details>
       <div className="flex flex-wrap gap-3 md:col-span-3">
@@ -185,6 +188,7 @@ function WantBody({ want, values, now, seen, slip }: { want: WantView; values: M
             {want.paused === 1 && <Badge tone="reserved">Paused, no alerts</Badge>}
             <span>{[kind, want.show ? `Only at ${want.show.name}` : "Any show"].filter(Boolean).join(" · ")}</span>
           </p>
+          {want.note && <p className="mt-1 wrap-anywhere">{noteSaid(want.note)}</p>}
           <p className="mt-2 font-bold">
             {over ? "That show is over. Edit this to look at other shows." : want.match_count ? `${plural(want.match_count, "match", "matches")} right now` : "No matches right now"}
           </p>

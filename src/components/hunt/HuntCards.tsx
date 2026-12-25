@@ -51,7 +51,7 @@ export function FoundForYou({ found, showId, base }: { found: HuntFound; showId:
       <ActionForm action={replyAction.bind(null, showId, entry.show_card_id)} className="mt-3 flex flex-wrap gap-2">
         {found.says === "gone" ? <SubmitButton name="reply" value="pass" variant="secondary" pendingLabel="One moment…">Got it</SubmitButton> : (
           <>
-            {!held && <SubmitButton name="reply" value="hold" pendingLabel="Asking…">Ask them to hold it</SubmitButton>}
+            {!held && entry.intent !== "pc" && <SubmitButton name="reply" value="hold" pendingLabel="Asking…">Ask them to hold it</SubmitButton>}
             <SubmitButton name="reply" value="coming" variant="secondary" pendingLabel="One moment…">I’m coming</SubmitButton>
             <SubmitButton name="reply" value="pass" variant="ghost" pendingLabel="One moment…">Pass</SubmitButton>
           </>

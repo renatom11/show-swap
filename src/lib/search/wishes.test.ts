@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readWishes, wishParams, wishWords, wishesIn } from "./wishes";
+import { readWishes, wishParams, wishWords, wishesIn, withTyped } from "./wishes";
 
 const KINDS = ["Pokemon", "Basketball", "Football", "Baseball", "Star Wars", "Star Wars Unlimited"];
 const say = (q: string) => { const r = wishesIn(q, KINDS); return r && [r.q, ...wishWords(r.wishes)].filter(Boolean).join(" | "); };
@@ -32,4 +32,15 @@ it("reads the address of the page and passes over nonsense", () => {
   expect(read("max=$1,200&from=1950&to=1959&graded=1")).toMatchObject({ max: 1200, from: 1950, to: 1959, graded: true, buy: false });
   expect(read("min=500&max=40")).toMatchObject({ min: 40, max: 500 });
   expect(Object.values(wishParams(read("min=abc&max=-3&from=12&to=99999&graded=yes"))).join("")).toBe("");
+});
+
+describe("withTyped", () => {
+  const form = (o: Record<string, string>) => { const f = new FormData(); for (const [k, v] of Object.entries(o)) f.set(k, v); return f; };
+  const at = "http://x/shows/expo?q=mew&category=Pokemon";
+  it("takes along what was typed and ticked and not sent, and nothing else", () => {
+    expect(withTyped(`${at}&min=10`, form({ min: " 50 ", max: "", buy: "1", q: "other" }))).toBe(`${at}&min=50&buy=1`);
+  });
+  it("leaves an address alone when nothing differs", () => {
+    expect(withTyped(at, form({ min: "", max: "" }))).toBe(at);
+  });
 });
