@@ -55,7 +55,7 @@ export function ShowForm({ action, initial, submitLabel, pendingLabel, cancelHre
   }
   return (
     <form action={formAction} className="space-y-5">
-      {state.message && <Notice tone="error">{state.message}</Notice>}
+      {state.message && <Notice tone="error">{state.message}{state.like && <>. <a href={`/shows/${state.like.slug}`} target="_blank" rel="noopener" className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">Open {state.like.name}</a></>}</Notice>}
       {hasErrors && !state.message && <Notice tone="error">Fix the marked fields and try again.</Notice>}
       <Input label="Show name" name="name" required maxLength={120} defaultValue={v.name} error={e.name} placeholder="Motor City Card Show" />
       <div className="grid grid-cols-1 gap-5 min-[26rem]:grid-cols-2">

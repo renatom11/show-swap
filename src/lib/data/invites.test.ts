@@ -242,9 +242,10 @@ describe("an invitation", () => {
     expect(() => inviteVendor(organizer.id, show.id, "hockey", reg, at(20.5))).toThrow(/before a show/);
   });
   it("has a cap for a show, for an organizer and for a vendor", () => {
+    let made = 0;
     const reg = hockeyGap(), fake = (n: number, over: { show?: number; vendor?: number; organizer?: number }) => {
-      for (let i = 0; i < n; i++) getDb().prepare("INSERT INTO show_invites (show_id, vendor_id, organizer_id, why, made_at) VALUES (?, ?, ?, '{\"kind\":\"hockey\",\"form\":\"\"}', ?)")
-        .run(over.show ?? mkShow(makeUser(), `S${i}`, 9).id, over.vendor ?? makeUser().id, over.organizer ?? makeUser().id, new Date().toISOString());
+      for (let i = 0; i < n; i++, made++) getDb().prepare("INSERT INTO show_invites (show_id, vendor_id, organizer_id, why, made_at) VALUES (?, ?, ?, '{\"kind\":\"hockey\",\"form\":\"\"}', ?)")
+        .run(over.show ?? mkShow(makeUser(), `Hall ${made}`, 9).id, over.vendor ?? makeUser().id, over.organizer ?? makeUser().id, new Date().toISOString());
     };
     const clear = () => getDb().prepare("DELETE FROM show_invites").run();
     fake(10, { show: show.id }); expect(() => send(reg)).toThrow(/sent 10 invitations/); expect(whoToInvite(organizer.id, show.id).left).toBe(0); clear();

@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
-import { MAX_ADDRESS, MAX_ENTRY, MAX_TABLES_IN_HALL, NotAllowedError, NotFoundError, ValidationError, createShow, getShow, movedEnd, repeatShow, setShowHours, updateShow, type ShowInput } from "@/lib/data";
+import { MAX_ADDRESS, MAX_ENTRY, MAX_TABLES_IN_HALL, NotAllowedError, NotFoundError, SameNameError, ValidationError, callOffShow, createShow, deleteShow, getShow, movedEnd, putShowOn, repeatShow, setShowHours, updateShow, type ShowInput } from "@/lib/data";
 import { isValidTimeZone } from "@/lib/format";
 import { readHoursField, type DayHours } from "@/lib/hours";
 import type { Show } from "@/lib/types";
@@ -11,7 +11,8 @@ import type { FormState as Said } from "../cards/_lib/options";
 import { text, type FormState } from "../_lib/form";
 
 export type ShowField = "name" | "starts_on" | "ends_on" | "timezone" | "venue" | "city" | "region" | "description" | "tables" | "hours" | "address" | "entry" | "entry_child";
-export type ShowFormState = FormState<ShowField>;
+/** `like`: a show of somebody else's with this name in these days. */
+export type ShowFormState = FormState<ShowField> & { like?: { slug: string; name: string } };
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -71,12 +72,14 @@ export async function createShowAction(_prev: ShowFormState, form: FormData): Pr
     show = createShow(user.id, input);
     if (hours) setShowHours(user.id, show.id, hours);
   } catch (e) {
-    if (e instanceof ValidationError) return { values, message: e.message };
+    if (e instanceof ValidationError) return { values, message: e.message, like: likeOf(e) };
     throw e;
   }
   revalidatePath("/shows");
   redirect(`/shows/${show.slug}`);
 }
+/** The show that has the name already, for a link to it. */
+const likeOf = (e: unknown) => (e instanceof SameNameError ? e.show : undefined);
 
 /** "Same show, next date." */
 export async function repeatShowAction(showId: number, _prev: Said, form: FormData): Promise<Said> {
@@ -112,10 +115,28 @@ export async function updateShowAction(showId: number, _prev: ShowFormState, for
     updateShow(user.id, showId, input);
     if (hours) setShowHours(user.id, showId, hours);
   } catch (e) {
-    if (e instanceof ValidationError || e instanceof NotAllowedError || e instanceof NotFoundError) return { values, message: e.message };
+    if (e instanceof ValidationError || e instanceof NotAllowedError || e instanceof NotFoundError) return { values, message: e.message, like: likeOf(e) };
     throw e;
   }
   revalidatePath("/shows");
   revalidatePath(`/shows/${existing.slug}`);
   redirect(`/shows/${existing.slug}`);
+}
+
+/** Its organizer takes the show back: deleted while nobody else has a table there, else called off, and on again. */
+export async function endShowAction(showId: number, what: "delete" | "off" | "on", _prev: Said, _form: FormData): Promise<Said> {
+  void _form;
+  const user = await getCurrentUser();
+  if (!user) redirect("/signin?next=/my-shows");
+  try {
+    if (what === "delete") deleteShow(user.id, Number(showId) || 0);
+    else if (what === "off") callOffShow(user.id, Number(showId) || 0);
+    else putShowOn(user.id, Number(showId) || 0);
+  } catch (e) {
+    if (e instanceof ValidationError || e instanceof NotAllowedError || e instanceof NotFoundError) return { error: e.message };
+    throw e;
+  }
+  revalidatePath("/", "layout");
+  if (what === "delete") redirect("/shows?deleted=1");
+  return { message: what === "off" ? "Called off. Everybody with a table there has been told, and so has everybody who said they are going." : "It is on again, and everybody has been told." };
 }

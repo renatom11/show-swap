@@ -5,6 +5,7 @@ import { showPhase, showToday, type Clock } from "@/lib/format";
 import { KINDS, NO_BUYING, cleanBuying, isBuying, kindLabel, kindsOf, saysMoney, type Buying } from "@/lib/sell/kinds";
 import type { Show } from "@/lib/types";
 import { ValidationError } from "./errors";
+import { assertOwnWords } from "./own-line";
 import { counted, enough } from "./small-groups";
 import { assertActive } from "./standing";
 import { nowIso } from "./util";
@@ -39,6 +40,7 @@ export function saveBuying(userId: number, input: { says: unknown; counts?: bool
   const json = JSON.stringify(says), counts = input.counts ? 1 : 0;
   const old = getDb().prepare("SELECT says, counts FROM buying_lines WHERE user_id = ?").get(userId) as Row | undefined;
   if (old?.says === json && old.counts === counts) return says;
+  assertOwnWords(userId, { words: says.line });
   getDb().prepare("INSERT INTO buying_lines (user_id, says, counts, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT (user_id) DO UPDATE SET says = excluded.says, counts = excluded.counts, updated_at = excluded.updated_at").run(userId, json, counts, nowIso());
   return says;
 }

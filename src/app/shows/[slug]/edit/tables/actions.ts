@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { plural } from "@/components/format";
 import { getCurrentUser } from "@/lib/auth";
-import { deletePaper, fixBooth, markNotHere, noteToVendors, savePaper, takeBackNotHere } from "@/lib/data";
+import { deletePaper, fixBooth, letBack, markNotHere, noteToVendors, savePaper, takeBackNotHere, takeOff } from "@/lib/data";
 import { toId, type FormState } from "../../../../cards/_lib/options";
 import { SIGNED_OUT, failure, str, typedValues } from "../../../../cards/_lib/server";
 
@@ -29,6 +29,12 @@ export async function notHereAction(tableId: number, here: boolean, _prev: FormS
   return run(form, (me) => {
     if (here) return takeBackNotHere(me, toId(tableId) ?? 0), "Visitors see them at the table again.";
     return markNotHere(me, toId(tableId) ?? 0), "Visitors read “Not at the table today”. The vendor has been told.";
+  });
+}
+export async function offShowAction(tableId: number, back: boolean, _prev: FormState, form: FormData): Promise<FormState> {
+  return run(form, (me) => {
+    if (back) return letBack(me, toId(tableId) ?? 0), "Their table is back. The vendor has been told.";
+    return takeOff(me, toId(tableId) ?? 0), "Off your show. The vendor has been told.";
   });
 }
 export async function noteAction(showId: number, _prev: FormState, form: FormData): Promise<FormState> {

@@ -96,7 +96,7 @@ export interface DeskReport {
   since: string;
   about: { id: number; name: string; paused: boolean; /** They deleted their account since. */ gone: boolean; /** Things of theirs that were taken down before. */ removed: number; joined: string };
   /** What people said. Their names are for the owner alone: one person who reports everything is worth knowing about. */
-  said: { name: string; words: string; at: string }[];
+  said: { name: string; words: string; at: string; /** Since when they have an account, and how many reports they have sent in all. */ joined: string; sent: number }[];
   /** Pictures of a reported answer. */
   photos: number[];
   /** Addresses of the photo of a case, or of all of a reported case. */
@@ -106,7 +106,7 @@ export interface DeskReport {
   status: "open" | "left" | "removed";
   decided_at: string;
 }
-interface Row { kind: ReportKind; target_id: number; about_id: number; reporter: string; words: string; shown: string; status: DeskReport["status"]; created_at: string; decided_at: string }
+interface Row { kind: ReportKind; target_id: number; about_id: number; reporter: string; reporter_joined: string; reporter_sent: number; words: string; shown: string; status: DeskReport["status"]; created_at: string; decided_at: string }
 
 function reportsOf(rows: readonly Row[]): DeskReport[] {
   const db = getDb();
@@ -129,7 +129,7 @@ function reportsOf(rows: readonly Row[]): DeskReport[] {
       };
       out.set(key, d);
     }
-    d.said.push({ name: r.reporter, words: r.words, at: r.created_at });
+    d.said.push({ name: r.reporter, words: r.words, at: r.created_at, joined: r.reporter_joined, sent: r.reporter_sent });
   }
   return [...out.values()];
 }
@@ -139,7 +139,7 @@ function isHidden(kind: ReportKind, id: number): boolean {
   if (kind === "missing") return missingHidden(id);
   return getDb().prepare("SELECT 1 FROM taken_down WHERE kind = ? AND target_id = ?").get(kind, id) !== undefined;
 }
-const ROWS = "SELECT r.kind, r.target_id, r.about_id, CASE WHEN r.reporter_id = r.about_id THEN 'ShowSwap itself' ELSE u.name END AS reporter, r.words, r.shown, r.status, r.created_at, r.decided_at FROM reports r JOIN users u ON u.id = r.reporter_id";
+const ROWS = "SELECT r.kind, r.target_id, r.about_id, CASE WHEN r.reporter_id = r.about_id THEN 'ShowSwap itself' ELSE u.name END AS reporter, u.created_at AS reporter_joined, (SELECT COUNT(*) FROM reports m WHERE m.reporter_id = u.id) AS reporter_sent, r.words, r.shown, r.status, r.created_at, r.decided_at FROM reports r JOIN users u ON u.id = r.reporter_id";
 
 export interface PausedPerson { id: number; name: string; note: string; at: string }
 export interface LogLine { id: number; at: string; owner: string; action: string; kind: string; about: string }

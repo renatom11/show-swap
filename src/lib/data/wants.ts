@@ -66,7 +66,7 @@ export function openCards(wants: readonly Pick<Want, "query">[], at?: Clock): Op
       `SELECT sc.id AS show_card_id, c.id AS card_id, s.id AS show_id, CASE WHEN sc.lent > 0 THEN sv.user_id ELSE c.owner_id END AS owner_id, c.grader AS grader, c.grade AS grade
        FROM shows s JOIN show_vendors sv ON sv.show_id = s.id JOIN show_cards sc ON sc.show_vendor_id = sv.id
        JOIN cards c ON c.id = sc.card_id
-       WHERE sv.removed_at = '' AND s.ends_on >= ${today.sql} AND sc.status IN ('available','reserved') AND ${only.sql}
+       WHERE sv.removed_at = '' AND s.called_off = '' AND s.ends_on >= ${today.sql} AND sc.status IN ('available','reserved') AND ${only.sql}
        ORDER BY s.starts_on, s.id, c.name COLLATE NOCASE, sc.id`,
     )
     .all(...today.params, ...only.params) as OpenCard[];
@@ -77,7 +77,7 @@ function countOpenCards(): number {
   return (getDb()
     .prepare(
       `SELECT COUNT(*) AS n FROM shows s JOIN show_vendors sv ON sv.show_id = s.id JOIN show_cards sc ON sc.show_vendor_id = sv.id
-       WHERE sv.removed_at = '' AND s.ends_on >= ${today.sql} AND sc.status IN ('available','reserved')`,
+       WHERE sv.removed_at = '' AND s.called_off = '' AND s.ends_on >= ${today.sql} AND sc.status IN ('available','reserved')`,
     )
     .get(...today.params) as { n: number }).n;
 }

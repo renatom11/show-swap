@@ -363,7 +363,8 @@ describe("pictures", () => {
     // Shows nobody goes to: each gets a tenth of what is left, so there is always something for the next.
     const free = () => PHOTO_CAPS.all - (db.prepare("SELECT COUNT(*) AS n FROM eyes_photos").get() as { n: number }).n;
     db.prepare("DELETE FROM eyes_photos").run();
-    for (let i = 0; i < 12; i++) pile(fresh.id, createShow(fresh.id, { name: `Fake ${i}`, starts_on: day }).id, Math.floor(Math.min(PHOTO_CAPS.show, free() / 10)));
+    // Listed over some days: five a day is the most (./shows).
+    for (let i = 0; i < 12; i++) db.prepare("UPDATE shows SET created_at = '2020-01-01T00:00:00.000Z'").run(), pile(fresh.id, createShow(fresh.id, { name: `Fake ${i}`, starts_on: day }).id, Math.floor(Math.min(PHOTO_CAPS.show, free() / 10)));
     expect(free()).toBeGreaterThan(700);
     send(3);
   });

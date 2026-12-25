@@ -139,6 +139,7 @@ describe("what is kept in memory", () => {
   it("is for a few shows only", () => {
     const first = roomOf(show.id);
     expect(roomOf(show.id)).toBe(first);
+    getDb().prepare("UPDATE shows SET created_at = '2020-01-01T00:00:00.000Z'").run(); // Five new ones a day is the most.
     for (let i = 0; i < 5; i++) { const s = makeShow(`Other ${i}`, 3); fill(makeUser(`V${i}`), s, "1", [holo("Zapdos")]); roomOf(s.id); }
     expect(roomOf(show.id)).not.toBe(first);
   });

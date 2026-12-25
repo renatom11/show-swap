@@ -104,6 +104,7 @@ describe("homeShowFor", () => {
 
   it("goes by what they have at a show: their own live one, else their next one", () => {
     const first = mkShow("Now A");
+    for (const booth of ["1", "2"]) registerForShow(makeUser().id, first.id, booth, ""); // Without tables it would stand last.
     const second = openShow();
     const later = mkShow("Later", "2026-07-01");
     const seller = makeUser();

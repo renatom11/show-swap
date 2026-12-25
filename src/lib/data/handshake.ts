@@ -475,12 +475,12 @@ export function holdAtTable(userId: number, tableId: number, showCardId: number,
     const open = getMyOpenReservation(table.visitor_id, showCardId);
     if (table.visitor_id === userId) {
       // Asking again would wipe what they wrote the first time.
-      if (!open) requestReservation(userId, showCardId, "Asked at the table.");
+      if (!open) requestReservation(userId, showCardId, "Asked at the table.", "", true);
       return;
     }
     if (open?.status === "confirmed") return;
     if (heldByOther(showCardId, table.visitor_id, entry.lent ? 1 : entry.quantity)) throw new ValidationError(`You are holding ${entry.name} for someone else. Release it in your case first`);
-    confirmReservation(userId, (open ?? requestReservation(table.visitor_id, showCardId, "Held at the table.")).id);
+    confirmReservation(userId, (open ?? requestReservation(table.visitor_id, showCardId, "Held at the table.", "", true)).id);
   });
 }
 

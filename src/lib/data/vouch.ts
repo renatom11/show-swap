@@ -87,6 +87,11 @@ function lists(): Known {
   const long = [...[...species].filter((s) => s.includes(" ")).map((s) => [s, "@"]), ...[...sets].filter((s) => s.includes(" ")).map((s) => [s, " "])].sort((a, b) => b[0].length - a[0].length);
   return (all = { names, species, sets, phrases: new RegExp(`(?<= )(?:${long.map(([s]) => s).join("|")})(?= )`, "g") });
 }
+/** The name of a set, a player, a Pokemon or a brand: words that are on many tables, also when a vendor is called so. */
+export function onCards(name: string): boolean {
+  const { names, species, sets } = lists(), n = norm(name);
+  return names.has(n) || species.has(n) || sets.has(n) || townsOf(n).length > 0;
+}
 const without = (words: string, less: ReadonlySet<string>) => words.split(" ").filter((w) => w && !less.has(w)).join(" ");
 
 /** Card numbers, a year in front and a grade: figures that say what they are. */

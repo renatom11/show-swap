@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { ROUTES } from "@/components/routes";
 import { Button, EmptyState, Notice } from "@/components/ui";
 import { MIN_PASSWORD_LENGTH, getCurrentUser } from "@/lib/auth";
-import { getRegistration, getShowMap, getShowOnly, quickView, wishedHere, myDigBoxes } from "@/lib/data";
+import { getRegistration, getShowMap, getShowOnly, quickView, wishedHere, myDigBoxes, offByOrganizer } from "@/lib/data";
 import { showPhase } from "@/lib/format";
 import type { RouteProps } from "../../../cards/_lib/options";
 import { QuickTable } from "./QuickTable";
@@ -52,7 +52,7 @@ export default async function QuickPage({ params }: RouteProps<"slug">) {
     return (
       <div className="page-narrow">
         <h1 className="type-display mb-4 text-2xl md:text-4xl">Your table</h1>
-        <Notice tone="error">Your case is not on this show’s pages: the people who run ShowSwap took it down. <Link href={`/my-shows/${show.slug}`} className="font-bold underline underline-offset-4">My case</Link></Notice>
+        <Notice tone="error">Your case is not on this show’s pages: {offByOrganizer(reg.removed_at) ? "the organizer took your table off this show" : "the people who run ShowSwap took it down"}. <Link href={`/my-shows/${show.slug}`} className="font-bold underline underline-offset-4">My case</Link></Notice>
       </div>
     );
   }

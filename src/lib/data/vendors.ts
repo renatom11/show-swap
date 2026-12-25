@@ -3,13 +3,14 @@ import { isSoldCopy } from "./handed";
 import type { CaseEntry, Show, ShowVendor } from "@/lib/types";
 import { getCase } from "./case";
 import { leavingPhotos } from "./case-photo";
-import { NotAllowedError, NotFoundError } from "./errors";
+import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { leavingCase, leavingTables } from "./leaving";
 import { assertNoneLent } from "./lent-settle";
 import { leavingLine } from "./line";
 import { settleLoopsOf } from "./loop-settle";
 import { getShow } from "./shows";
-import { tx } from "./util";
+import { assertOwnLine, assertOwnProfile } from "./own-line";
+import { LEFT_MARK, offByOrganizer, tx } from "./util";
 import { assertActive } from "./standing";
 import { compareNocase, listedIn, openCases, type OpenCase } from "./sheets";
 
@@ -36,7 +37,13 @@ function summary({ cards, ...reg }: OpenCase): VendorSummary {
 export function registerForShow(userId: number, showId: number, booth = "", blurb = ""): ShowVendor {
   assertActive(userId);
   const db = getDb();
-  if (!getShow(showId)) throw new NotFoundError("Show not found");
+  const show = getShow(showId);
+  if (!show) throw new NotFoundError("Show not found");
+  const had = getRegistration(userId, showId);
+  if (offByOrganizer(had?.removed_at)) throw new NotAllowedError(`The organizer of ${show.name} took your table off this show. Write to them on the show’s page: they can let you back`);
+  if (!had && show.called_off) throw new ValidationError("The organizer has called this show off");
+  assertOwnProfile(userId, showId, booth ?? "");
+  assertOwnLine(userId, showId, booth ?? "", blurb ?? "");
   db.prepare(
     `INSERT INTO show_vendors (show_id, user_id, booth, blurb) VALUES (?, ?, ?, ?)
      ON CONFLICT (show_id, user_id) DO UPDATE SET booth = excluded.booth, blurb = excluded.blurb`,
@@ -50,9 +57,9 @@ export function updateRegistration(userId: number, showVendorId: number, patch: 
   const reg = getDb().prepare("SELECT * FROM show_vendors WHERE id = ?").get(showVendorId) as ShowVendor | undefined;
   if (!reg) throw new NotFoundError("Registration not found");
   if (reg.user_id !== userId) throw new NotAllowedError("That registration belongs to another vendor");
-  getDb()
-    .prepare("UPDATE show_vendors SET booth = ?, blurb = ? WHERE id = ?")
-    .run(patch.booth !== undefined ? patch.booth.trim() : reg.booth, patch.blurb !== undefined ? patch.blurb.trim() : reg.blurb, showVendorId);
+  const booth = patch.booth !== undefined ? patch.booth.trim() : reg.booth, blurb = patch.blurb !== undefined ? patch.blurb.trim() : reg.blurb;
+  if (booth !== reg.booth || blurb !== reg.blurb) assertOwnLine(userId, reg.show_id, booth, blurb);
+  getDb().prepare("UPDATE show_vendors SET booth = ?, blurb = ? WHERE id = ?").run(booth, blurb, showVendorId);
   return getDb().prepare("SELECT * FROM show_vendors WHERE id = ?").get(showVendorId) as ShowVendor;
 }
 
@@ -65,8 +72,10 @@ export function leaveShow(userId: number, showId: number): void {
     if (reg) leavingPhotos(reg.id);
     if (reg) leavingLine(reg.id);
     // A case that was taken down keeps its row, empty: leaving and registering again must not put it back up.
-    if (reg?.removed_at) getDb().prepare("DELETE FROM show_cards WHERE show_vendor_id = ?").run(reg.id);
-    else if (reg) {
+    if (reg?.removed_at) {
+      getDb().prepare("DELETE FROM show_cards WHERE show_vendor_id = ?").run(reg.id);
+      if (offByOrganizer(reg.removed_at)) getDb().prepare("UPDATE show_vendors SET removed_at = ?, blurb = '' WHERE id = ?").run(`${LEFT_MARK}${reg.removed_at.split(":").slice(1).join(":")}`, reg.id);
+    } else if (reg) {
       leavingTables([reg.id]);
       getDb().prepare("DELETE FROM show_vendors WHERE show_id = ? AND user_id = ?").run(showId, userId);
     }
@@ -87,7 +96,7 @@ export function listMyShows(userId: number): MyShow[] {
     .prepare(
       `SELECT s.*, sv.id AS show_vendor_id, sv.booth AS booth, sv.blurb AS blurb
        FROM show_vendors sv JOIN shows s ON s.id = sv.show_id
-       WHERE sv.user_id = ? AND s.removed_at = '' ORDER BY s.starts_on, s.id`,
+       WHERE sv.user_id = ? AND s.removed_at = '' AND sv.removed_at NOT LIKE '${LEFT_MARK}%' ORDER BY s.starts_on, s.id`,
     )
     .all(userId) as Omit<MyShow, "card_count">[]).map((s) => ({ ...s, card_count: listedIn(s.show_vendor_id, userId).filter((c) => !c.copy).length }));
 }

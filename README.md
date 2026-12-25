@@ -87,6 +87,10 @@ and when, and puts it back with one tap on My case; the organizer then reads tha
 one another table has. "Not here" ends when the vendor says they are here, when their table does anything, and at midnight. Visitors only read "Not at the table today".
 Nothing of it rings a phone.
 
+They can also take a table off the show (`takeOff`, `letBack`): `show_vendors.removed_at` hides it from visitors and nothing is deleted. The vendor reads who did it,
+keeps cards, holds, messages and notes, and cannot join again until let back. A show where nobody else has a table can be deleted; one with tables can be called off
+(`shows.called_off`, `end-show.ts`): its pages say so, vendors and visitors are told, nobody can join or ask for a hold, and it can be put back on.
+
 On the same page an organizer can paste their own list, a booth and a name on each line (`src/lib/data/paper-list.ts`, reading and comparing in `src/lib/paper-list`), and
 reads who has joined with cards, joined without, or not joined. The people on it were never asked, so only the organizer can read it and no other page, count or picture uses it.
 Phone numbers and emails pasted along are left out. It can be deleted at any time, and goes 60 days after the show. For a show made with "Same show, next date" the field starts with the lines of
@@ -744,7 +748,7 @@ Only a keyed hash of the key is stored, and the key is never logged or sent back
 whatever the setting says.
 
 - **Reports** (`src/lib/data/reports.ts`): messages, a case with its profile, the photo of a case, a card's photo or story, a show, and second looks. One
-  table and one function, `report()`; ten a day and ten open per person. Wants and sets are private and cannot be reported. Whoever a
+  table and one function, `report()`; five a day and ten open per person. A second report on the same thing replaces the open one. By itself a report on a table changes nothing visitors see. Wants and sets are private and cannot be reported. Whoever a
   report is about is told what happened to their thing, never who reported it.
 - **Decisions** (`desk.ts`): leave it, take it down, or pause the account. Each can be undone, and each is written down in `desk_log`.
 - **A paused account** can sign in, read, say no, and download its cards. `assertActive(userId)` in `standing.ts` is the one check.
@@ -1113,6 +1117,13 @@ rewrites it.
 The visitor's address is read only there, from `CF-Connecting-IP`; anywhere else that header could be made up, so only the count
 per email applies. A browser that has signed in to an account before keeps its own count, so a stranger typing wrong passwords
 cannot keep the owner out of it. Emails and addresses are stored only as keyed hashes, and old rows are removed.
+
+Nobody approves a new show or vendor. What stands in the way of misuse instead:
+
+- A show may not be named like somebody else's within a week of it, unless both have a city and the cities differ (`sameShowName` in `src/lib/look-alike.ts`). One's own next date may.
+- A show stands under "Just listed, no tables yet" until two tables besides the organizer's have joined. Its link, search by name and invitations work at once.
+- A table's public words may not name another vendor of the show or another table's number (`own-line.ts`). What is only possibly about a vendor goes through.
+- Five shows a day; five waiting holds per person at one table and fifteen at one show (`reservations.ts`); five messages in a row without an answer (`messages.ts`).
 
 `next.config.ts` sends a Content-Security-Policy with every page, built in `src/lib/photo-hosts.ts`. Scripts, styles, fonts and
 requests come from the site only. Inline scripts are allowed: Next needs them, and the stricter way (a nonce from `proxy.ts`) runs

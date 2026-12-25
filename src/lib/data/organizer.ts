@@ -1,5 +1,5 @@
-// What the organizer of a show can do about its tables on the day, and nothing more: put a wrong booth number right, say that nobody is at a
-// table today, and send a short word to every vendor. Only at a show that is theirs (shows.organizer_id).
+// What the organizer of a show can do about its tables, and nothing more: put a wrong booth number right, say that nobody is at a table today,
+// take a table off the show and let it back, and send a short word to every vendor. Only at a show that is theirs (shows.organizer_id).
 // - The vendor always reads what was changed and when, and has the last word: one tap puts it back. After that the organizer reads that the
 //   two do not agree, and cannot change it again that day. That is settled at the table.
 // - Cards, holds, messages and names of people who wait stay with the vendor. Nothing here deletes anything.
@@ -20,11 +20,12 @@ import { lineAtNobody } from "./line";
 import { getShowMap } from "./maps";
 import { notify } from "./notifications";
 import { boothHolder } from "./quick";
-import type { ReportKind, Shown } from "./reports";
+import { hideTable, type ReportKind, type Shown } from "./reports";
 import { openCases } from "./sheets";
 import { getShow } from "./shows";
 import { assertActive, closedTo } from "./standing";
-import { tx } from "./util";
+import { leavingTables } from "./leaving";
+import { LEFT_MARK, offByOrganizer, tx } from "./util";
 import { minuteAt } from "./walk";
 
 /** The same table, on one day. More than that is a quarrel, not a correction. */
@@ -168,6 +169,50 @@ export function takeBackNotHere(userId: number, showVendorId: number, at: Clock 
     endRow(row, "tap", iso(at));
     tellVendor(reg, show, `here:${row.id}`, `The organizer of ${show.name} took it back at ${clock(show, iso(at))}: visitors see you at your table again.`);
   });
+}
+
+// ---------------------------------------------------------------- off the show, and back
+
+/**
+ * Organizer only: this table is not on any page of the show any more. Nothing is deleted: cards, holds, messages and notes stay with the vendor,
+ * who reads who did it. They cannot join again by themselves. Whoever has a hold there is told that much and no reason.
+ */
+export function takeOff(userId: number, showVendorId: number, at: Clock = new Date()): void {
+  assertActive(userId);
+  tx(() => {
+    const { show, reg } = tableOf(userId, showVendorId, at), when = iso(at);
+    const holds = new Set(holdsIn(reg.id).filter((h) => h.status === "pending" || h.status === "confirmed").map((h) => h.requester_id));
+    hideTable(reg.id, `organizer:${when}`);
+    const boss = one<{ name: string }>("SELECT name FROM users WHERE id = ?", userId)!.name;
+    tellVendor(reg, show, `off:${when}`, `${boss}, the organizer of ${show.name}, took your table off this show. Visitors do not see it any more. Your cards, holds, messages and notes are all still there. Only the organizer can let your table back: you can write to them from My case.`);
+    for (const id of holds) notify(id, { kind: "hold", dedupeKey: `off:${reg.id}:${when}:${id}`, href: "/reservations", text: `${reg.name}’s table is not on the pages of ${show.name} any more. Your hold there is between you and them: write to them before you go for it.` });
+  });
+}
+/** Organizer only: as it was. Whoever left the show meanwhile has nothing there: they can join again like anybody else. */
+export function letBack(userId: number, showVendorId: number, at: Clock = new Date()): void {
+  assertActive(userId);
+  tx(() => {
+    const reg = regOf(showVendorId), show = assertRuns(userId, reg?.show_id ?? 0, at), when = iso(at);
+    if (!reg || !offByOrganizer(reg.removed_at)) return;
+    const back = `The organizer of ${show.name} let your table back.`;
+    if (reg.removed_at.startsWith(LEFT_MARK)) {
+      leavingTables([reg.id]);
+      getDb().prepare("DELETE FROM show_vendors WHERE id = ?").run(reg.id);
+      return void tellVendor(reg, show, `back:${when}`, `${back} You had left the show meanwhile. You can join again whenever you like.`);
+    }
+    // Somebody else may stand there by now.
+    const holder = boothHolder(show.id, reg.booth, reg.user_id);
+    getDb().prepare("UPDATE show_vendors SET removed_at = '', booth = ? WHERE id = ?").run(holder ? "" : reg.booth, reg.id);
+    tellVendor(reg, show, `back:${when}`, `${back} Visitors see it again, with every card.${holder ? ` Booth ${reg.booth} is ${holder.name}’s now, so your table has no number: write the new one on My case.` : ""}`);
+  });
+}
+export interface OffTable { id: number; user_id: number; name: string; booth: string; day: string }
+/** For the organizer's page about tables. */
+export function tablesOff(userId: number, showId: number): OffTable[] {
+  const show = getShow(showId);
+  if (!show || show.organizer_id !== userId) throw new NotAllowedError("Only the organizer of this show can see this");
+  return all<OffTable & { removed_at: string }>("SELECT sv.id, sv.user_id, u.name, sv.booth, sv.removed_at FROM show_vendors sv JOIN users u ON u.id = sv.user_id WHERE sv.show_id = ? AND sv.removed_at LIKE 'organizer%' ORDER BY sv.removed_at DESC", showId)
+    .map(({ removed_at, ...t }) => ({ ...t, day: removed_at.slice(removed_at.indexOf(":") + 1, removed_at.indexOf(":") + 11) }));
 }
 
 // ---------------------------------------------------------------- a word to everybody

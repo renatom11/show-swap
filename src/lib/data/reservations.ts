@@ -3,6 +3,7 @@ import type { Card, CardLocation, Reservation, ReservationStatus, ShowCardStatus
 import { backAtTable } from "./away-end";
 import { HOLD_VIEW, holdsIn } from "./case-desk";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
+import { isNoBooth } from "@/lib/floormap";
 import { settleLoops } from "./loop-settle";
 import { assertLoose } from "./lot-guard";
 import { isRinger, ringAsked, ringClosing, ringHold } from "./ring";
@@ -64,20 +65,31 @@ function release(showCardId: number): void {
   ).run(nowIso(), showCardId);
 }
 
+/** Requests that nobody has answered, by one person: at one table, and at one show. */
+export const MAX_WAITING_TABLE = 5, MAX_WAITING_SHOW = 15;
+function assertRoom(userId: number, sc: { show_id: number; reg: number; vendor: string; booth: string }): void {
+  const rows = getDb().prepare("SELECT sc.show_vendor_id AS reg, COUNT(*) AS n FROM reservations r JOIN show_cards sc ON sc.id = r.show_card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE r.requester_id = ? AND r.status = 'pending' AND sv.show_id = ? GROUP BY sc.show_vendor_id")
+    .all(userId, sc.show_id) as { reg: number; n: number }[];
+  const where = isNoBooth(sc.booth) ? "their table" : `booth ${sc.booth}`;
+  if ((rows.find((r) => r.reg === sc.reg)?.n ?? 0) >= MAX_WAITING_TABLE) throw new ValidationError(`Not sent. ${sc.vendor} has ${MAX_WAITING_TABLE} requests from you that they have not answered, and that is the most for one table. Go to ${where} and ask there, or take one back under Holds`);
+  if (rows.reduce((n, r) => n + r.n, 0) >= MAX_WAITING_SHOW) throw new ValidationError(`Not sent. You have ${MAX_WAITING_SHOW} requests at this show that nobody has answered yet, and that is the most. Go to ${where} and ask there, or take one back under Holds`);
+}
+
 /**
  * "Hold this, I'm coming to see it." Starts as pending until the vendor confirms.
  * You cannot hold your own card for yourself or one that is sold/traded. If you already have an open (pending or confirmed)
  * reservation on the card, that one is returned with its note and eta updated instead of creating a second.
+ * `agreed`: both sides have said yes already (a trade, a loop, a lot, at the table), so nobody is asked and no limit counts.
  */
-export function requestReservation(userId: number, showCardId: number, note = "", eta = ""): ReservationView {
+export function requestReservation(userId: number, showCardId: number, note = "", eta = "", agreed = false): ReservationView {
   assertActive(userId);
   const db = getDb();
   const sc = db
     .prepare(
-      `SELECT sc.status AS status, sv.user_id AS vendor_id, sv.show_id, sc.lent > 0 AND (SELECT owner_id FROM cards WHERE id = sc.card_id) = ? AS own FROM show_cards sc
+      `SELECT sc.status AS status, sv.user_id AS vendor_id, sv.show_id, sv.id AS reg, sv.booth, (SELECT name FROM users WHERE id = sv.user_id) AS vendor, (SELECT called_off FROM shows WHERE id = sv.show_id) AS called_off, sc.lent > 0 AND (SELECT owner_id FROM cards WHERE id = sc.card_id) = ? AS own FROM show_cards sc
        JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE sc.id = ? AND sv.removed_at = ''`,
     )
-    .get(userId, showCardId) as { status: ShowCardStatus; vendor_id: number; show_id: number; own: number } | undefined;
+    .get(userId, showCardId) as { status: ShowCardStatus; vendor_id: number; show_id: number; own: number; reg: number; booth: string; vendor: string; called_off: string } | undefined;
   if (!sc) throw new NotFoundError("That card is not in a case");
   if (sc.vendor_id === userId || sc.own) throw new NotAllowedError("You cannot hold your own card for yourself");
   assertReach(userId, sc.vendor_id);
@@ -89,6 +101,10 @@ export function requestReservation(userId: number, showCardId: number, note = ""
   if (open) {
     db.prepare("UPDATE reservations SET note = ?, eta = ?, updated_at = ? WHERE id = ?").run(note.trim(), eta.trim(), nowIso(), open.id);
     return load(open.id);
+  }
+  if (!agreed) {
+    if (sc.called_off) throw new ValidationError("The organizer has called this show off, so nothing can be held there");
+    assertRoom(userId, sc);
   }
   const info = db
     .prepare("INSERT INTO reservations (show_card_id, requester_id, note, eta) VALUES (?, ?, ?, ?)")
@@ -118,6 +134,15 @@ export function confirmReservation(userId: number, reservationId: number): Reser
     ringHold(r.requester_id, reservationId);
     ringClosing(r.requester_id, r.show_id);
     return load(reservationId);
+  });
+}
+
+/** Vendor only: "No to all". These requests, as they stood on the screen. One that was answered or taken back meanwhile stays as it is. Returns how many got a no. */
+export function declineAll(userId: number, reservationIds: readonly number[]): number {
+  return tx(() => {
+    const waiting = cleanIds(reservationIds).map((id) => getReservation(id)).filter((r) => r?.status === "pending" && r.vendor_id === userId);
+    for (const r of waiting) declineReservation(userId, r!.id);
+    return waiting.length;
   });
 }
 

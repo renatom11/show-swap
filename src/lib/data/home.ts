@@ -8,7 +8,7 @@ import type { Scene } from "@/lib/home/scene";
 import { getCaseEntries } from "./case";
 import { getShowMap } from "./maps";
 import { listedAt, type Listed } from "./sheets";
-import { listShows, type ShowWithStats } from "./shows";
+import { justListed, listShows, type ShowWithStats } from "./shows";
 
 /** Shows and counts. Also how long a show that was taken down can stay on the home page. */
 export const HOME_SHOWS_MS = 30_000;
@@ -31,10 +31,10 @@ function mine(): Kept {
 const time = (at: Clock) => (at instanceof Date ? at.getTime() : Date.parse(at));
 const fresh = (kept: { at: number } | undefined, now: number, ms: number) => kept !== undefined && now >= kept.at && now - kept.at < ms;
 
-/** Shows that are on or coming up, soonest first. At most HOME_SHOWS_MS old. */
+/** Shows that are on or coming up, soonest first, and after them those that hardly anybody has joined (justListed). At most HOME_SHOWS_MS old. */
 export function homeShows(at: Clock = new Date()): ShowWithStats[] {
   const k = mine(), now = time(at);
-  if (!fresh(k.shows, now, HOME_SHOWS_MS)) k.shows = { at: now, list: listShows({ upcoming: true, today: at }) };
+  if (!fresh(k.shows, now, HOME_SHOWS_MS)) k.shows = { at: now, list: bareLast(listShows({ upcoming: true, today: at })) };
   return k.shows!.list;
 }
 
@@ -81,6 +81,8 @@ function hallOf(live: readonly ShowWithStats[]): Scene {
   return exampleScene();
 }
 
+const bareLast = (list: ShowWithStats[]) => { const bare = new Set(list.filter(justListed)); return [...list.filter((s) => !bare.has(s)), ...bare]; };
+
 /** The first of these that they did not call too far. */
 function nearest(userId: number, shows: readonly ShowWithStats[]): ShowWithStats | undefined {
   if (!shows.length) return undefined;
@@ -106,6 +108,6 @@ export function homeShowFor(userId: number, at: Clock = new Date()): { show: Sho
     )
     .all({ me: userId }) as { id: number }[]).map((r) => r.id));
   const live = shows.filter((s) => showPhase(s, at) === "live");
-  const show = live.find((s) => theirs.has(s.id)) ?? shows.find((s) => theirs.has(s.id)) ?? nearest(userId, live) ?? nearest(userId, shows) ?? shows[0];
+  const show = live.find((s) => theirs.has(s.id)) ?? shows.find((s) => theirs.has(s.id)) ?? nearest(userId, live.filter((s) => !justListed(s))) ?? nearest(userId, shows) ?? shows[0];
   return { show, others: shows.filter((s) => s !== show) };
 }
