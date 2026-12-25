@@ -268,3 +268,54 @@ describe("cert numbers in a trade", () => {
     expect(certs(fan, t)).toEqual(["48123456", "49430966"]);
   });
 });
+
+describe("“We swapped the cards”, said by the visitor first", () => {
+  /** Everything of the vendor's that must not move on somebody else's word. */
+  const vendors = () => [D.getCaseEntry(theirs)!.status, D.dealCards(vault.id), D.dealCards(fan.id), (getDb().prepare("SELECT COUNT(*) AS n FROM passport_pages WHERE kind = 'move'").get() as { n: number }).n,
+    (getDb().prepare("SELECT COUNT(*) AS n FROM show_cards WHERE status IN ('sold','traded')").get() as { n: number }).n, D.getTrade(vault.id, t).status];
+  const stops = () => D.getWalk(fan.id, show).stops.map((s) => s.booth);
+  let t: number, mine: number, before: unknown[];
+  beforeEach(() => { mine = card(fan, "Typhlosion"); t = agree(mine); before = vendors(); });
+
+  it("is a question to the vendor and changes nothing of theirs, and with “That did not happen” all is as it was agreed", () => {
+    const was = [stops(), taken(mine), D.getTrade(fan.id, t).says];
+    D.saySwapped(fan.id, t, true); D.saySwapped(fan.id, t, true);
+    expect([vendors(), as(mine), taken(mine)]).toEqual([before, null, "is promised in another trade"]);
+    expect(D.newsOf(vault.id).holds.map((h) => h.text)).toEqual(["Casey says the cards of your trade changed hands. Is that right?"]);
+    expect([D.getTrade(vault.id, t).unsaid, D.tradesWaitingAt(vault.id, show)]).toEqual([true, [expect.objectContaining({ other_name: "Casey", done: true })]]);
+    expect(() => D.answerSwapped(fan.id, t, false)).toThrow(/vendor/);
+    D.answerSwapped(vault.id, t, false);
+    expect([vendors(), [stops(), taken(mine), D.getTrade(fan.id, t).says], D.newsOf(vault.id).holds, D.tradesWaitingAt(vault.id, show)]).toEqual([before, was, [], []]);
+    expect(D.listNotifications(fan.id)[0].text).toBe("Vault says that the cards of your trade have not changed hands. It stands as you agreed it.");
+  });
+  it("can be taken back, and then the vendor is not asked any more", () => {
+    D.saySwapped(fan.id, t, true); D.saySwapped(fan.id, t, false);
+    expect([vendors(), D.newsOf(vault.id).holds, D.getTrade(fan.id, t).says]).toEqual([before, [], ""]);
+    expect(() => D.answerSwapped(vault.id, t, false)).toThrow(/taken that back/);
+  });
+  it("is done once, whoever is first when both tap", () => {
+    D.saySwapped(fan.id, t, true); D.completeTrade(vault.id, t);
+    expect([D.getTrade(fan.id, t).says, as(mine), D.dealCards(fan.id).length, D.dealCards(vault.id).length]).toEqual(["yes", "traded", 1, 1]);
+    expect(() => D.completeTrade(vault.id, t)).toThrow();
+    expect(D.newsOf(fan.id).holds.concat(D.newsOf(vault.id).holds).filter((h) => /Is that right/.test(h.text))).toEqual([]);
+    expect(D.listNotifications(fan.id)[0].text).toMatch(/^Vault says too that the cards of your trade changed hands\. .* can go into My cards now\.$/);
+    // The other way round: the vendor was faster.
+    const more = card(vault, "Lugia"), other = card(fan, "Vaporeon");
+    D.addCardsToCase(vault.id, show, [more]);
+    const u = D.proposeTrade(fan.id, { attendeeCards: [other], vendorCards: [entry(more)], note: "" }).id;
+    D.acceptTrade(vault.id, u); D.completeTrade(vault.id, u);
+    expect([D.saySwapped(fan.id, u, true).says, as(other)]).toEqual(["yes", "traded"]);
+  });
+  it("does not send them back to the table, and never confirms itself", () => {
+    expect(stops()).toEqual(["A1"]);
+    D.saySwapped(fan.id, t, true);
+    expect(stops()).toEqual([]);
+    getDb().prepare("UPDATE trades SET updated_at = '2020-01-01T00:00:00.000Z'").run();
+    getDb().prepare("UPDATE shows SET starts_on = '2020-01-01', ends_on = '2020-01-02'").run();
+    expect([D.getTrade(vault.id, t).status, D.getCaseEntry(theirs)!.status === "traded", as(mine), D.dealCards(vault.id)]).toEqual(["accepted", false, null, []]);
+  });
+  it("is forgotten when the trade is called off", () => {
+    D.saySwapped(fan.id, t, true); D.cancelTrade(vault.id, t);
+    expect([D.getTrade(fan.id, t).says, D.getTrade(fan.id, t).status, taken(mine)]).toEqual(["", "cancelled", undefined]);
+  });
+});

@@ -33,8 +33,9 @@ function opsFor(t: TradeView): TradeOp[] {
     ];
   }
   if (t.status === "accepted") {
+    if (t.says === "yes") return t.i_am_vendor ? [{ op: "complete", label: "Yes, they did", variant: "primary" }, { op: "not_yet", label: "That did not happen", variant: "ghost" }] : [{ op: "unsay", label: "Take that back" }];
     return [
-      ...(t.i_am_vendor ? [{ op: "complete", label: "Trade done", variant: "primary" } as const] : []),
+      t.i_am_vendor ? { op: "complete", label: "Trade done", variant: "primary" } : { op: "swapped", label: "We swapped the cards" },
       { op: "cancel", label: "Call it off", variant: "ghost", ask: { text: `Call off this trade? ${t.other_name} hears it at once, and the cards are no longer held.`, yes: "Yes, call it off", no: "No, keep the trade" } },
     ];
   }
@@ -101,7 +102,7 @@ export function TradeCard({ trade: t, me, values, threadLink, deals = [] }: Trad
           {t.i_am_vendor ? `Accepting holds your ${t.give.length === 1 ? "card" : "cards"} for ${t.other_name}.` : `Accepting holds ${t.vendor_name}’s ${t.get.length === 1 ? "card" : "cards"} for you.`}
         </p>
       )}
-      {t.status === "accepted" && t.i_am_vendor && (
+      {t.status === "accepted" && t.i_am_vendor && !t.unsaid && (
         <p className="text-sm text-muted">Tap “Trade done” once the cards have changed hands. It marks your {t.give.length === 1 ? "card" : "cards"} as traded.</p>
       )}
       {/* The answer comes first: adding the card would be one that nobody gave. */}
@@ -126,8 +127,8 @@ export function TradeCard({ trade: t, me, values, threadLink, deals = [] }: Trad
       )}
       {t.unsaid && (
         <div className="wrap-anywhere">
-          <p className="font-bold">Did the cards change hands, as {t.vendor_name} says?</p>
-          {t.give.length > 0 && <p className="text-sm">What you gave stays yours in My cards until you say yes.</p>}
+          <p className="font-bold">Did the cards change hands, as {t.other_name} says?</p>
+          {t.give.length > 0 && <p className="text-sm">{t.i_am_vendor ? `Your ${t.give.length === 1 ? "card stays" : "cards stay"} on hold until you say yes.` : "What you gave stays yours in My cards until you say yes."}</p>}
         </div>
       )}
       {t.i_am_vendor && t.status === "completed" && !t.says && !t.added && t.get.length > 0 && <p className="text-sm wrap-anywhere">You can add {t.get.length === 1 ? t.get[0].name : "what you got"} to My cards once {t.other_name} has said so too.</p>}

@@ -6,6 +6,7 @@ import { showPhase, type Clock } from "@/lib/format";
 import type { CardLocation, Intent, ReservationStatus, Show, ShowCardStatus } from "@/lib/types";
 import { lotReason, lotTag } from "./lot-guard";
 import { settleLots } from "./lot-settle";
+import { forgetKey } from "./hold-news";
 import { notify, rowKey } from "./notifications";
 import { declineReservation } from "./reservations";
 import { HOLDS_CARD, holdsToday, openToTrade, unavailableCollectionCards } from "./trades";
@@ -22,7 +23,7 @@ export interface LoopRow {
 export const tradeName = (size: number) => (size === 2 ? "swap" : "three-way trade");
 export interface LegRow {
   loop_id: number; pos: number; giver_id: number; receiver_id: number; card_id: number | null; from_case: number;
-  show_card_id: number | null; reservation_id: number | null; made_hold: number; title: string; answer: "" | "yes" | "no";
+  show_card_id: number | null; reservation_id: number | null; made_hold: number; title: string; answer: "" | "yes" | "no"; says: "" | "yes";
   /** Joined, for a card from a case. */
   sc_status: ShowCardStatus | null; location: CardLocation | null; hold_status: ReservationStatus | null;
   intent: Intent | null; quantity: number | null; aside: number | null; offered: number;
@@ -48,6 +49,10 @@ export function showById(showId: number): Show {
 
 /** The vendor marked it traded on the reservations page for the very person who gets it in the loop. */
 export const handedOver = (g: LegRow): boolean => g.from_case === 1 && g.sc_status === "traded" && g.hold_status === "completed";
+/** Its giver says that it went: on the page of the loop, or as above. Nobody can say it for them. */
+export const hasGone = (g: LegRow): boolean => g.says === "yes" || handedOver(g);
+/** The question to everybody who has not said so, first in the line on every page (./news.ts). */
+export const loopAskKey = (l: LoopRow): string => `trade-done:loop:${rowKey(l)}:show:${l.show_id}:`;
 
 /** "Back in the box" on the last day (./pack.ts): off the public case, but still in the vendor's hands for what was agreed. */
 const packedUp = (loop: LoopRow, g: LegRow): boolean =>
@@ -66,10 +71,10 @@ export function legProblem(loop: LoopRow, g: LegRow): string | null {
   const db = getDb();
   const agreed = loop.status === "agreed";
   const PRIVATE = "is no longer available";
+  if (agreed && hasGone(g)) return null;
   if (g.card_id === null) return PRIVATE;
   if (g.from_case) {
     if (g.show_card_id === null) return "is no longer in the case";
-    if (agreed && handedOver(g)) return null;
     if (g.sc_status === "sold" || g.sc_status === "traded") return `has been ${g.sc_status}`;
     if (g.location === "off_site" && !(agreed && packedUp(loop, g))) return "is not at the show";
     if (!agreed && !openToTrade(g.intent!)) return "is no longer up for trade";
@@ -107,9 +112,11 @@ export function endLoop(loop: LoopRow, legs: readonly LegRow[], ended: Exclude<L
   for (const g of legs) if (g.made_hold && g.reservation_id !== null && g.hold_status === "confirmed") declineReservation(g.giver_id, g.reservation_id, true);
   const href = loopHref(showById(loop.show_id), loop.id);
   for (const g of legs) {
+    forgetKey(g.giver_id, loopAskKey(loop));
     if (g.giver_id === actor) continue;
     if (g.answer === "yes") {
-      const free = loop.status === "agreed" ? ` Your ${g.title} is no longer promised.` : "";
+      const free = loop.status !== "agreed" ? "" : !hasGone(g) ? ` Your ${g.title} is no longer promised.`
+        : ` If you still have your ${g.title}, ${g.from_case ? "put it back on sale in your case" : "open it in My cards and tap “I still have it”"}.`;
       notify(g.giver_id, { kind: "loop", text: `${text}${free}`, href, dedupeKey: `loop:${rowKey(loop)}:off` });
     } else {
       // They were only asked. Their question is answered by the same line changing, not by one more alert.
@@ -124,6 +131,12 @@ export function settleLoop(loop: LoopRow, at?: Clock): boolean {
   const show = showById(loop.show_id);
   const legs = loopLegs(loop.id);
   const past = showPhase(show, at) === "past";
+  // The last one said it with their own hold, on the page of holds.
+  if (loop.status === "agreed" && legs.length === loop.size && legs.every(hasGone)) {
+    getDb().prepare("UPDATE loops SET status = 'done', updated_at = ? WHERE id = ?").run(nowIso(), loop.id);
+    for (const g of legs) forgetKey(g.giver_id, loopAskKey(loop));
+    return false;
+  }
   // After the show an agreed loop stays, so that it can still be marked done.
   if (past && loop.status === "agreed") return true;
   if (legs.length !== loop.size) {

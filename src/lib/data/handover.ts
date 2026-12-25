@@ -324,6 +324,8 @@ interface DealRow {
   since: string;
 }
 
+/** SQL: its owner said that it went, and has not said "I still have it" since. */
+const WENT_BY = (id: string) => `EXISTS (SELECT 1 FROM cards c WHERE c.id = ${id} AND (c.quantity < 1 OR ${MARKED_GONE("c")}))`;
 /** Every card a finished deal brought this person in the last weeks, whether they have added it or not. */
 function deals(userId: number, at: Clock): (DealRow & { taken: HandoverRow | undefined; card: Card })[] {
   const db = getDb();
@@ -336,7 +338,7 @@ function deals(userId: number, at: Clock): (DealRow & { taken: HandoverRow | und
                 tc.card_id AS card_id, tc.show_card_id AS show_card_id, t.show_id AS show_id, t.updated_at AS at, t.created_at AS since, t.vendor_id AS host_id
          FROM trades t JOIN trade_cards tc ON tc.trade_id = t.id
          -- What the vendor got is theirs to add once the other person has said that it changed hands (./trade-happened.ts).
-         WHERE t.status = 'completed' AND (tc.side = 'vendor' OR t.says = 'yes') AND t.updated_at >= ? AND tc.card_id IS NOT NULL
+         WHERE t.status = 'completed' AND (tc.side = 'vendor' OR t.says = 'yes' AND ${WENT_BY("tc.card_id")}) AND t.updated_at >= ? AND tc.card_id IS NOT NULL
            AND ((tc.side = 'vendor' AND t.attendee_id = ?) OR (tc.side = 'attendee' AND t.vendor_id = ?))
            -- 'available' on a finished deal: the vendor put the card back on sale afterwards.
            AND NOT EXISTS (SELECT 1 FROM reservations r WHERE r.id = tc.reservation_id AND r.outcome = 'available') ORDER BY t.updated_at DESC, tc.id`,
@@ -347,7 +349,8 @@ function deals(userId: number, at: Clock): (DealRow & { taken: HandoverRow | und
         `SELECT 'l:' || l.id || ':' || g.pos AS deal, l.id AS ref, 'loop' AS kind, g.giver_id AS from_id, g.receiver_id AS to_id, g.card_id AS card_id,
                 g.show_card_id AS show_card_id, l.show_id AS show_id, l.updated_at AS at, l.created_at AS since, CASE g.from_case WHEN 1 THEN g.giver_id END AS host_id
          FROM loop_legs g JOIN loops l ON l.id = g.loop_id
-         WHERE g.receiver_id = ? AND l.status = 'done' AND l.updated_at >= ? AND g.card_id IS NOT NULL
+         -- Each giver speaks for their own card (finishLoop in ./loops.ts), also when the others have not answered.
+         WHERE g.receiver_id = ? AND (l.status = 'done' AND g.says = '' OR g.says = 'yes' AND (g.from_case = 1 OR ${WENT_BY("g.card_id")})) AND l.updated_at >= ? AND g.card_id IS NOT NULL
            AND NOT EXISTS (SELECT 1 FROM reservations r WHERE r.id = g.reservation_id AND r.outcome = 'available') ORDER BY l.updated_at DESC`,
       )
       .all(userId, since) as DealRow[]),
@@ -360,7 +363,7 @@ function deals(userId: number, at: Clock): (DealRow & { taken: HandoverRow | und
            -- The vendor said that this person bought it. Closed any other way, or before outcomes were kept, a hold gives no claim: the code still works.
            AND r.outcome IN ('sold','traded')
            AND NOT EXISTS (SELECT 1 FROM trade_cards tc JOIN trades t ON t.id = tc.trade_id WHERE tc.show_card_id = sc.id AND t.attendee_id = r.requester_id AND t.status = 'completed')
-           AND NOT EXISTS (SELECT 1 FROM loop_legs g JOIN loops l ON l.id = g.loop_id WHERE g.show_card_id = sc.id AND g.receiver_id = r.requester_id AND l.status = 'done')
+           AND NOT EXISTS (SELECT 1 FROM loop_legs g JOIN loops l ON l.id = g.loop_id WHERE g.show_card_id = sc.id AND g.receiver_id = r.requester_id AND (l.status = 'done' OR g.says = 'yes'))
          ORDER BY r.updated_at DESC, r.id DESC`,
       )
       .all(userId, since) as DealRow[]),

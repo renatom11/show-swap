@@ -51,14 +51,15 @@ export default async function LoopsPage({ params, searchParams }: Props) {
   const board = loopBoard(user.id, show.id);
   sawMissing(user.id, [...board.asked, ...board.agreed, ...board.waiting, ...board.found].flatMap((l) => l.people[l.people.length - 1].gives.missing?.id ?? []));
   const busy = board.asked.length + board.agreed.length + board.waiting.length > 0;
+  const deals = dealCards(user.id).filter((d) => d.kind === "loop");
   const part = <Part board={board} show={show} />;
-  const over = board.ended.length > 0 && <Ended loops={board.ended} deals={dealCards(user.id).filter((d) => d.kind === "loop")} />;
+  const over = board.ended.length > 0 && <Ended loops={board.ended} deals={deals} />;
   if (board.phase === "past") {
     return (
       <div className="page max-w-3xl!">
         {top}
         <Notice className="mt-5">This show is over.</Notice>
-        <Group title="Agreed" loops={board.agreed} show={show} />
+        <Group title="Agreed" loops={board.agreed} show={show} deals={deals} />
         {over}
       </div>
     );
@@ -68,7 +69,7 @@ export default async function LoopsPage({ params, searchParams }: Props) {
       {top}
       {(await searchParams).gone && <Notice className="mt-5">That trade fell through just before your yes: a card in it went, or somebody changed their mind. Nothing is held.</Notice>}
       <Group title="Needs your answer" loops={board.asked} show={show} />
-      <Group title="Agreed" loops={board.agreed} show={show} />
+      <Group title="Agreed" loops={board.agreed} show={show} deals={deals} />
       <Group title="Waiting for the others" loops={board.waiting} show={show} />
       {board.found.length > 0 ? (
         <Group title={busy ? "More trades for you" : "Trades for you"} loops={board.found} show={show} note="Nobody has been asked yet. Your yes asks the others. The cards are held only when everyone is in." />
@@ -82,14 +83,14 @@ export default async function LoopsPage({ params, searchParams }: Props) {
   );
 }
 
-function Group({ title, note, loops, show }: { title: string; note?: string; loops: LoopView[]; show: Show }) {
+function Group({ title, note, loops, show, deals = [] }: { title: string; note?: string; loops: LoopView[]; show: Show; deals?: DealCard[] }) {
   if (!loops.length) return null;
   return (
     <section className="mt-7">
       <h2 className="type-title text-xl">{title}</h2>
       {note && <p className="mt-1 max-w-2xl text-sm text-muted">{note}</p>}
       <ul className="mt-3 grid gap-5 lg:grid-cols-2 lg:items-start">
-        {loops.map((l) => <li key={l.id ?? l.key} className="min-w-0"><LoopPanel loop={l} showId={show.id} slug={show.slug} /></li>)}
+        {loops.map((l) => <li key={l.id ?? l.key} className="min-w-0"><LoopPanel loop={l} showId={show.id} slug={show.slug} deals={deals.filter((d) => d.ref === l.id)} /></li>)}
       </ul>
     </section>
   );

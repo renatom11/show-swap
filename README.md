@@ -201,6 +201,7 @@ private: the vendor sees only the cards put into a proposal. Accepting makes ord
 done" marks the vendor's cards traded. There is no money field: any difference is settled at the table.
 
 - **"Trade done" is the vendor's word** (`trades.says`). The other person reads "Vintage Vault says the cards changed hands", with "Yes, they did" and "That did not happen" (`src/lib/data/trade-happened.ts`), and gets one alert, first in the line on every page. Until they answer, nothing says "Completed", what they gave stays theirs in My cards (marked promised), the vendor cannot add it (`deals` in `handover.ts`), no passport says it moved, and "What now?", My table and Trades ask. Taking the vendor's card is a yes as well (`saidYes`). Without any answer it stays like that: the trade counts as the vendor says, and the question stays on the trade. After a no the trade counts for nobody, their own cards are theirs again, and both read what each one said. ShowSwap does not decide who is right. The vendor gets one alert, can answer "It did happen" once (`tradeStands`), and can add nothing. If they had added the card after an earlier yes, that entry goes, with its passport; one they have worked on since (a note, a case, sold on) stays and says "Disputed", on its page and in the passport, also at its next owner (`copyDenied`, `passport_pages.disputed`). "It did after all" clears that.
+- **"We swapped the cards"** lets the other person say it first (`saySwapped`). It is a question to the vendor and moves nothing: the trade stays agreed, the cards stay on hold, and only that person's own walk leaves the table out. They can take it back; the vendor answers "Yes, they did" or "That did not happen", and without an answer it never becomes a yes.
 - **Two buttons ask once, in place** ("Take this back" on a trade of your own, "Call it off" on an agreed one; `ask` in `TradeActions.tsx`). The other side hears nothing before the yes. Without JavaScript they act at once.
 - **No card to give yet?** One line in the trade itself adds it to My cards and picks it (`addTradeCard`), read like the vendor's quick line.
 - **Many holds at once:** with some still waiting, the pick list says how many more you may ask for at the show (15 is the most). Under Holds one button takes back all unanswered ones at a table, and leaves what they already hold for you (`takeBackWaiting`).
@@ -209,9 +210,10 @@ done" marks the vendor's cards traded. There is no money field: any difference i
 - **Cert numbers** of the slabs are on the page once both have agreed, as they were at that moment (`trade_cards.cert_number`), never before.
 - **"Who gives more"** (`givesMore`) names a sum only when every card in the trade has a value.
 
-It marks what the attendee gave as well (`src/lib/data/gave-away.ts`), once they have said yes; in three-way trades at once: from then on no card counts as theirs for a
+It marks what the attendee gave as well (`src/lib/data/gave-away.ts`), once they have said yes: from then on no card counts as theirs for a
 selling list, an offer, a hold or a question they sent ahead. Nothing is deleted. "I still have it" on the card's page undoes the mark, and the
-other side can add the card to theirs as before.
+other side cannot add the card any more unless they have already. In a three-way trade each speaks for their own card only (`finishLoop`, `loop_legs.says`): it is marked traded and can be
+added by whoever got it, the others are asked, and it is done once all have said so. "That did not happen" ends it for those who have not.
 
 ## The ask log
 

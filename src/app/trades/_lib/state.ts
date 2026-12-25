@@ -12,6 +12,8 @@ export function tradeState(t: TradeView): TradeState {
         ? { tone: "reserved", label: "Waiting for an answer", detail: `${t.other_name} has your ${t.version > 1 ? "counter-offer" : "proposal"}.` }
         : { tone: "reserved", label: "Needs your answer", detail: `${t.other_name} ${t.version > 1 ? "sent back different cards" : "wants to trade"}.` };
     case "accepted":
+      // They said it first. It stays agreed until the vendor has answered.
+      if (t.says === "yes") return t.i_am_vendor ? { tone: "reserved", label: `${t.other_name} says the cards changed hands`, short: "Needs your answer", detail: "Is that right? You can answer below." } : { tone: "reserved", label: "You say it is done", detail: `${t.vendor_name} has not answered yet.` };
       return { tone: "sale", yes: true, label: `Agreed: meet at ${place}`, detail: t.i_am_vendor ? `You are holding your side for ${t.other_name}.` : `${t.vendor_name} is holding their side for you.` };
     case "declined":
       return { tone: "sold", yes: false, label: "Declined", detail: t.i_proposed ? `${t.other_name} said no to this one.` : "You said no to this one." };

@@ -7,6 +7,8 @@
 //    when they have done something with it since (copyDenied in ./handover.ts): one card never counts in two collections.
 //  - "It did after all" makes it what it was, unless the vendor has put a card of it back on sale.
 //  - Until they have said yes, their cards stay in My cards, and the vendor cannot add them (deals in ./handover.ts). Taking the vendor's card is a yes.
+//  - The other person can say it first ("We swapped the cards"). That is a question to the vendor and changes nothing else: the trade stays agreed,
+//    the cards stay on hold and promised, and only their own walk leaves the table out. No answer never becomes a yes.
 //  - Whoever has added a card of the trade to theirs has it, so they give it back first.
 import { getDb } from "@/lib/db";
 import { setStatus } from "./case";
@@ -17,8 +19,44 @@ import { forgetKey } from "./hold-news";
 import { notSold } from "./kept-sales";
 import { notify, rowKey } from "./notifications";
 import { assertActive } from "./standing";
-import { cardRows, getTrade, loadTrade, sayTrade, setTradeStatus, toView, tookIt, type TradeRow, type TradeView } from "./trades";
+import { cardRows, completeTrade, getTrade, loadTrade, sayTrade, setTradeStatus, toView, tookIt, type TradeRow, type TradeView } from "./trades";
 import { tx } from "./util";
+
+const swappedYes = "UPDATE trades SET says = ? WHERE id = ?";
+const nameOf = (id: number) => (getDb().prepare("SELECT name FROM users WHERE id = ?").get(id) as { name: string }).name;
+/** The person who traded with the vendor says it first, or takes that back (`yes` false) while the vendor has not answered. */
+export function saySwapped(userId: number, tradeId: number, yes: boolean): TradeView {
+  assertActive(userId);
+  return tx(() => {
+    const t = loadTrade(userId, tradeId);
+    if (t.attendee_id !== userId) throw new NotAllowedError("The vendor taps “Trade done”");
+    // The vendor was a moment faster: then this is the answer to theirs.
+    if (yes && t.status === "completed") return tradeHappened(userId, tradeId, true);
+    if (t.status !== "accepted") throw new ValidationError(yes ? "Only an agreed trade can be done. Look at it again" : "The vendor has answered already");
+    if ((t.says === "yes") !== yes) {
+      getDb().prepare(swappedYes).run(yes ? "yes" : "", t.id);
+      if (yes) notify(t.vendor_id, { kind: "trade", dedupeKey: askKey(t), href: `/inbox/${t.thread_id}#trade-${t.id}`, text: `${nameOf(userId)} says the cards of your trade changed hands. Is that right?` });
+      else forgetKey(t.vendor_id, askKey(t));
+    }
+    return toView(loadTrade(userId, tradeId), userId);
+  });
+}
+/** The vendor's answer to that. A yes is their "Trade done"; after a no everything is as it was agreed, and the other person hears so. */
+export function answerSwapped(userId: number, tradeId: number, yes: boolean): TradeView {
+  assertActive(userId);
+  return tx(() => {
+    const t = loadTrade(userId, tradeId);
+    if (t.vendor_id !== userId) throw new NotAllowedError("Only the vendor can answer that");
+    if (yes) return completeTrade(userId, tradeId);
+    if (t.status !== "accepted" || t.says !== "yes") throw new ValidationError("They have taken that back. The trade is as you agreed it");
+    getDb().prepare(swappedYes).run("", t.id);
+    forgetKey(userId, askKey(t));
+    const dedupeKey = `trade:${rowKey(t)}:not-yet`;
+    forgetKey(t.attendee_id, dedupeKey);
+    notify(t.attendee_id, { kind: "trade", dedupeKey, href: `/inbox/${t.thread_id}#trade-${t.id}`, text: `${nameOf(userId)} says that the cards of your trade have not changed hands. It stands as you agreed it.` });
+    return toView(loadTrade(userId, tradeId), userId);
+  });
+}
 
 /** Only the person who traded with the vendor. `yes` false: it did not happen. */
 export function tradeHappened(userId: number, tradeId: number, yes: boolean): TradeView {

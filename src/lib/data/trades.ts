@@ -14,7 +14,7 @@ import { assertOwnsCards } from "./cards";
 import { getCase, getCaseEntry } from "./case";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { cardsShownTo, openTable } from "./handshake-shown";
-import { askKey, saidYes } from "./gave-away";
+import { askKey, cameKey, saidYes } from "./gave-away";
 import { HANDED, handedOverIds } from "./handed";
 import { lentNow } from "./lent-settle";
 import { settleLoops } from "./loop-settle";
@@ -96,7 +96,7 @@ export interface TradeView {
   says: "" | "yes" | "no";
   /** The attendee has added a card of this trade to theirs, which is a yes as well. */
   added: boolean;
-  /** The vendor called it done, and whoever looks has not said yet whether that is right. */
+  /** The other side called it done, and whoever looks has not said yet whether that is right. */
   unsaid: boolean;
   /** After that "no" the vendor has answered: it did happen. */
   stands: boolean;
@@ -194,7 +194,7 @@ export function unavailableCollectionCards(
       .prepare(
         `SELECT g.card_id AS id, MAX(l.status = 'agreed') AS open FROM loop_legs g
          JOIN loops l ON l.id = g.loop_id JOIN cards c ON c.id = g.card_id
-         WHERE g.from_case = 0 AND l.id != ? AND g.card_id IN (${marks})
+         WHERE g.from_case = 0 AND g.says = '' AND l.id != ? AND g.card_id IN (${marks}) -- says 'yes': it is marked traded, or they have it again
            AND (l.status = 'agreed' OR (l.status = 'done' AND c.mine_at < l.updated_at
              AND NOT EXISTS (SELECT 1 FROM handovers h WHERE h.deal = 'l:' || l.id || ':' || g.pos AND h.status = 'done')))
          GROUP BY g.card_id HAVING COUNT(*) >= MAX(c.quantity, 1)`,
@@ -208,14 +208,15 @@ export function unavailableCollectionCards(
   return out;
 }
 
-export interface Promised { /** How many copies. */ n: number; /** To whom. "": in a three-way trade. */ who: string; href: string; /** 1: the vendor says that it changed hands, and they have not answered. */ asks: number }
+export interface Promised { /** How many copies. */ n: number; /** To whom. "": in a three-way trade. */ who: string; href: string; /** 1: "who" says that it changed hands, and they have not answered. */ asks: number }
 /** Their cards that are promised in an agreed trade right now, until they have said that the cards changed hands or it is called off. Only ever for them. */
 export function promisedBy(userId: number): Map<number, Promised> {
   const rows = getDb().prepare(
     `SELECT tc.card_id AS id, u.name AS who, '/inbox/' || t.thread_id || '#trade-' || t.id AS href, t.status = 'completed' AS asks
      FROM trades t JOIN trade_cards tc ON tc.trade_id = t.id JOIN users u ON u.id = t.attendee_id + t.vendor_id - @me LEFT JOIN cards c ON c.id = tc.card_id
      WHERE (t.attendee_id = @me OR t.vendor_id = @me) AND (t.status = 'accepted' OR t.status = 'completed' AND t.says = '' AND t.attendee_id = @me AND c.mine_at < t.updated_at) AND tc.side = CASE t.attendee_id WHEN @me THEN 'attendee' ELSE 'vendor' END AND tc.card_id IS NOT NULL
-     UNION ALL SELECT g.card_id, '', '/shows/' || s.slug || '/loops', 0 FROM loop_legs g JOIN loops l ON l.id = g.loop_id JOIN shows s ON s.id = l.show_id WHERE g.giver_id = @me AND l.status = 'agreed' AND g.card_id IS NOT NULL`,
+     UNION ALL SELECT g.card_id, COALESCE((SELECT o.name FROM loop_legs x JOIN users o ON o.id = x.giver_id WHERE x.loop_id = l.id AND x.says = 'yes' LIMIT 1), ''), '/shows/' || s.slug || '/loops#loop-' || l.id,
+       EXISTS (SELECT 1 FROM loop_legs x WHERE x.loop_id = l.id AND x.says = 'yes') FROM loop_legs g JOIN loops l ON l.id = g.loop_id JOIN shows s ON s.id = l.show_id WHERE g.giver_id = @me AND g.says = '' AND l.status = 'agreed' AND g.card_id IS NOT NULL`,
   ).all({ me: userId }) as (Omit<Promised, "n"> & { id: number })[], out = new Map<number, Promised>();
   for (const { id, ...p } of rows) out.set(id, { n: (out.get(id)?.n ?? 0) + 1, ...p });
   return out;
@@ -318,7 +319,7 @@ export function toView(trade: TradeRow, userId: number): TradeView {
     taken_out: before.filter((b) => !rows.some((r) => same(b, r))).map((b) => b.name),
     says: trade.says,
     added,
-    unsaid: !iAmVendor && trade.status === "completed" && !trade.says && !added,
+    unsaid: iAmVendor ? trade.status === "accepted" && trade.says === "yes" : trade.status === "completed" && !trade.says && !added,
     stands: trade.says === "no" && db.prepare("SELECT 1 FROM trade_messages WHERE trade_id = ? AND event = 'stands'").get(trade.id) !== undefined,
     blocker: trade.status === "pending" ? blockerFor(trade, rows, show, userId, gone) : null,
   };
@@ -337,14 +338,15 @@ export function listTrades(userId: number): TradeView[] {
   return rows.map((t) => toView(t, userId));
 }
 
-/** Trades that the vendor called done, where they have not said yet whether that is right (./trade-happened.ts). Without a show: at those that are not over. */
+/** Trades that the other side called done, where they have not said yet whether that is right (./trade-happened.ts). Without a show: at those that are not over. */
 export function tradesToConfirm(userId: number, showId?: number): { id: number; thread_id: number; who: string; give: string[]; get: string[] }[] {
-  const rows = getDb().prepare("SELECT t.*, u.name AS who FROM trades t JOIN users u ON u.id = t.vendor_id WHERE t.attendee_id = ? AND t.status = 'completed' AND t.says = '' ORDER BY t.updated_at, t.id").all(userId) as (TradeRow & { who: string })[];
+  const rows = getDb().prepare("SELECT t.*, u.name AS who FROM trades t JOIN users u ON u.id = t.attendee_id + t.vendor_id - @me WHERE t.attendee_id = @me AND t.status = 'completed' AND t.says = '' OR t.vendor_id = @me AND t.status = 'accepted' AND t.says = 'yes' ORDER BY t.updated_at, t.id").all({ me: userId }) as (TradeRow & { who: string })[];
   return rows.flatMap((t) => {
     const show = showId === undefined ? showOf(t) : null;
     if (showId === undefined ? !show || showPhase(show) === "past" : t.show_id !== showId) return [];
     const cards = cardRows(t), of = (side: TradeSide) => cards.filter((c) => c.side === side).map((c) => c.name);
-    return cards.some((c) => tookIt(t, c)) ? [] : [{ id: t.id, thread_id: t.thread_id, who: t.who, give: of("attendee"), get: of("vendor") }];
+    const [give, get] = t.vendor_id === userId ? [of("vendor"), of("attendee")] : [of("attendee"), of("vendor")];
+    return t.status === "completed" && cards.some((c) => tookIt(t, c)) ? [] : [{ id: t.id, thread_id: t.thread_id, who: t.who, give, get }];
   });
 }
 /** How many proposals are waiting for my answer, and trades for my word that they took place. */
@@ -903,6 +905,8 @@ export function cancelTrade(userId: number, tradeId: number): TradeView {
       else cancelReservation(userId, r.reservation_id);
     }
     setTradeStatus(t.id, "cancelled");
+    getDb().prepare("UPDATE trades SET says = '' WHERE id = ?").run(t.id);
+    forgetKey(t.vendor_id, askKey(t));
     sayTrade(userId, t, "cancelled", "Called off the trade.");
     forgetKey(t.proposer_id, okKey(t));
     tell(t, t.attendee_id + t.vendor_id - userId, "off");
@@ -939,6 +943,17 @@ export function completeTrade(userId: number, tradeId: number): TradeView {
     forgetKey(t.proposer_id, okKey(t));
     sayTrade(userId, t, "completed", "Marked the trade as done.");
     const { name } = getDb().prepare("SELECT name FROM users WHERE id = ?").get(userId) as { name: string };
+    // They said so first (saySwapped in ./trade-happened.ts), so this is the answer and no question.
+    if (t.says === "yes") {
+      const rows = cardRows(t), [first, ...more] = rows.filter((r) => r.side === "vendor");
+      forgetKey(userId, askKey(t));
+      saidYes(t, false);
+      notify(t.attendee_id, {
+        kind: "handover", dedupeKey: cameKey(t), href: `/inbox/${t.thread_id}#trade-${t.id}`,
+        text: `${name} says too that the cards of your trade changed hands. ${first.name}${more.length ? ` and ${more.length} more` : ""} can go into My cards now.`,
+      });
+      return toView(loadTrade(userId, tradeId), userId);
+    }
     notify(t.attendee_id, {
       kind: "trade", dedupeKey: askKey(t), href: `/inbox/${t.thread_id}#trade-${t.id}`,
       text: `${name} says the cards of your trade changed hands. Is that right?`,
