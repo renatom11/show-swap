@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
-import { addManyToWalk, addMissingList, removeFromWalk, startSet, stopSet, tickSlot, updateSet, waveAwaySet } from "@/lib/data";
+import { addManyToWalk, addMissingList, readSet, removeFromWalk, startSet, stopSet, tickSlot, updateSet, waveAwaySet } from "@/lib/data";
 import { refreshSetListsLater } from "../_lib/sets";
 import { PRINTINGS } from "@/lib/sets/identify";
 import { oneOf, toId, toIds, type FormState } from "../cards/_lib/options";
@@ -37,10 +37,14 @@ export async function pickSetAction(key: string, _prev: FormState, form: FormDat
 
 /** "4, 17, 23-30" of a set they may have no card from. */
 export async function missingListAction(_prev: FormState, form: FormData): Promise<FormState> {
+  const name = str(form.get("name"), 200);
   return run((userId) => {
-    const set = addMissingList(userId, { name: str(form.get("name"), 200), numbers: str(form.get("numbers"), 20_000), note: str(form.get("note"), 500) });
+    // Said before it is saved, and never a no.
+    const { ask, known } = readSet(userId, name);
+    if (ask && form.get("op") !== "as-is") return { error: ask, values: typedValues(form), way: { op: "as-is", label: "Save it as it is", note: "" } };
+    const set = addMissingList(userId, { name, numbers: str(form.get("numbers"), 20_000), note: str(form.get("note"), 500) });
     refreshSetListsLater([{ key: set.set_key, total: null }]);
-    return { message: `Saved. ${set.name} is under My sets now.` };
+    return { message: `Saved. ${set.name} is under My sets now.${known ? "" : " No card of it is in a case here yet."}` };
   }, form);
 }
 

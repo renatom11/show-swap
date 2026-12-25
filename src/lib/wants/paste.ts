@@ -8,6 +8,7 @@ import { thingOfLine } from "@/lib/sell/kinds";
 import { conditionCode } from "@/lib/shape";
 import { MAKERS } from "@/lib/tables/line";
 import { codeIn, withoutOne } from "@/lib/search/deck";
+import { setRows, type SetRow } from "@/lib/sets/said";
 import { gradeIn } from "@/lib/search/line";
 import type { WantForm } from "@/lib/types";
 import type { PastedWant } from "./words";
@@ -60,8 +61,10 @@ function formAt(line: string): { query: string; form?: WantForm } {
 
 /** The text as lines, and every line as a want or as what it was. */
 export function readWants(text: string): { wants: PastedWant[]; skipped: string[]; /** Lines with something on them, without headings that are names. */ lines: number } {
-  const all = text.slice(0, 200_000).replace(/^\uFEFF/, "").replace(/\u00a0/g, " ").split(/\r\n?|\n/).map((l) => l.replace(/^"(.*)"$/, "$1").replace(/^ +| +$/g, "")).filter((l) => l.trim()).flatMap((l, i, list) => (DECK.test(l) || (/^about$/i.test(list[i - 1] ?? "") && /^name /i.test(l)) ? [] : [plainLine(l)]));
-  const numbered = isNumbered(all), tails = all.map((l) => (HEADING.test(l) ? null : tailOf(l)));
+  const read = setRows(text.slice(0, 200_000).replace(/^\uFEFF/, "").replace(/\u00a0/g, " ").split(/\r\n?|\n/).map((l) => l.replace(/^"(.*)"$/, "$1").replace(/^ +| +$/g, "")).filter((l) => l.trim()).flatMap((l, i, list) => (DECK.test(l) || (/^about$/i.test(list[i - 1] ?? "") && /^name /i.test(l)) ? [] : [plainLine(l)])));
+  // A set with its numbers below it is one card for each number.
+  const row = (r: SetRow) => `${r.set} #${r.number}`, all = read.map((l) => (typeof l === "string" ? l : row(l)));
+  const numbered = isNumbered(all), tails = all.map((l, i) => (HEADING.test(l) || typeof read[i] !== "string" ? null : tailOf(l)));
   const seen = new Map<string, number>();
   const key = (s: string) => s.toLowerCase();
   for (const t of tails) if (t) seen.set(key(t.name), (seen.get(key(t.name)) ?? 0) + 1);
@@ -70,8 +73,10 @@ export function readWants(text: string): { wants: PastedWant[]; skipped: string[
   // Where most lines end in a name, one that comes once is a customer with one card.
   const usual = tails.filter(Boolean).length > all.length / 2;
   let over = "";
-  const lines: { text: string; whom: string; raw: string }[] = [], skipped: string[] = [];
+  const lines: { text: string; whom: string; raw: string; set?: SetRow }[] = [], skipped: string[] = [];
   all.forEach((raw, i) => {
+    const set = read[i];
+    if (typeof set !== "string") { lines.push({ text: raw, whom: over, raw, set }); return; }
     if (headed[i]) { over = headed[i]; return; }
     // Another heading ("Sports:") ends what was under a name.
     if (HEADING.test(raw)) over = "";
@@ -83,6 +88,7 @@ export function readWants(text: string): { wants: PastedWant[]; skipped: string[
   const [, ...rows] = list ? Papa.parse<string[]>(list.text, { delimiter: "," }).data : [];
   const wants: PastedWant[] = [];
   lines.forEach((l, i) => {
+    if (l.set) { wants.push({ query: l.raw, whom: l.whom, copies: 1, shape: l.set.about, raw: l.raw, ofSet: true }); return; }
     const row = rows[i], { query, form } = formAt(withoutOne(ownWords(l.text, numbered)));
     if (!row?.[0] || !query) { skipped.push(l.raw); return; }
     wants.push({ query, whom: l.whom, copies: Math.min(99, Math.max(1, Number(row[9]) || 1)), shape: row[7] || row[6], raw: l.raw, ...(form && { form }) });

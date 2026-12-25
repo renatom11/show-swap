@@ -8,6 +8,9 @@ import { codeIn, deckSearches } from "@/lib/search/deck";
 import { gradeIn, partsOfLine, saysRookie, saysWhich, withoutRookie } from "@/lib/search/line";
 import { matchesNeedles, searchNeedles } from "@/lib/search/match";
 import type { Way } from "@/lib/search/meaning";
+import { SPORTS_SAID } from "@/lib/search/words";
+import { sameNumber } from "@/lib/pricing/cardtext";
+import { saidSet } from "@/lib/sets/said";
 import { notify, rowKey } from "./notifications";
 import { nameAt } from "./old-names";
 import { isOneOf, shownLookup, shownWith } from "./shown";
@@ -39,6 +42,12 @@ function wordings(query: string): string[] {
   const bare = withoutRookie(query);
   return bare && saysWhich(bare) ? [query, bare, partsOfLine(bare).card] : [query];
 }
+/** "1971 Topps baseball #5" is the number of the card, and not a grade 5: how a row of a notebook is kept (src/lib/sets/said.ts). */
+const NUMBERED = /^(?:19|20)\d\d\b.*\s#([a-z]{0,3}\d{1,4}[a-z]?)$/i;
+const isNumber = (query: string, c: object): boolean => { const n = NUMBERED.exec(query.trim())?.[1]; return !n || !("card_number" in c) || !c.card_number || sameNumber(String(c.card_number), n); };
+/** "1976 Topps football" without the sport, for a card that does not say any. */
+const withoutSport = (query: string): string => (SPORT.test(query) && saidSet(query).sports ? query.replace(SPORT, " ").trim() : "");
+const SPORT = new RegExp(`\\b(?:football|baseball|basketball|hockey|${Object.keys(SPORTS_SAID).join("|")})\\b`, "i");
 /** The years of the cards in any case with all words of a search. Some callers hold one new card, and that is always the first of its kind. */
 const yearsShown = (query: string): number[] => {
   const ids = [...shownLookup()(query)];
@@ -56,8 +65,9 @@ const yearsShown = (query: string): number[] => {
  */
 function meaning<C extends Omit<MatchableCard, "text">>(cards: readonly C[], look: (query: string) => Iterable<number>, year = (i: number) => yearOf(cards[i])): (want: WantCriteria) => C[] {
   const exact = (want: WantCriteria): Set<number> => {
-    const grade = gradeIn(want.query), fits = (i: number) => rightKind(want, cards[i]) && (grade === null || gradeNumber(cards[i].grade) === grade);
-    const [q, bare, plain] = wordings(want.query), found = new Set([...look(q)].filter(fits));
+    const grade = gradeIn(want.query), fits = (i: number) => rightKind(want, cards[i]) && isNumber(want.query, cards[i]) && (grade === null || gradeNumber(cards[i].grade) === grade);
+    const [q, bare, plain] = wordings(want.query), found = new Set([...look(q)].filter(fits)), unsaid = withoutSport(want.query);
+    if (unsaid) for (const i of look(unsaid)) { const c = cards[i]; if ("category" in c && /^(?:sports?(?: cards?)?)?$/i.test(String(c.category).trim()) && fits(i)) found.add(i); }
     const more = bare ? [...look(bare)].filter(fits) : [];
     if (more.some((i) => !found.has(i))) {
       const yearsOf = (at: Iterable<number>, query: string) => new Set([...[...at].flatMap((i) => year(i) || []), ...yearsShown(query)]), said = yearsOf(look(q), q), labelled = found.size > 0 || said.size > 0;
@@ -181,7 +191,7 @@ export function caseMatcher<C extends Omit<MatchableCard, "text"> & { card_id: n
 
 /** SQL, for cards `c` that are in a case: only those one of these wants means by its words. caseMatcher says which. */
 export function meantBy(wants: readonly Pick<WantCriteria, "query">[]): { sql: string; params: string[] } {
-  return isOneOf("c", shownWith(wants.flatMap((w) => deckSearches(w.query).flat().flatMap(wordings))));
+  return isOneOf("c", shownWith(wants.flatMap((w) => deckSearches(w.query).flat().flatMap((q) => [...wordings(q), ...[withoutSport(q)].filter(Boolean)]))));
 }
 
 /** Everyone else's active wants that count at this show. */

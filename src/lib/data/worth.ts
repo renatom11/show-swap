@@ -7,7 +7,8 @@ import { getDb, kept } from "@/lib/db";
 import { formatDateRange, showPhase, showToday, type Clock } from "@/lib/format";
 import { portrait, traitsOf, type TasteCard } from "@/lib/taste";
 import type { Show, Want } from "@/lib/types";
-import { isThin, isWorthIt, scoreOf, verdict, worthAlert, type ShowFacts, type Verdict } from "@/lib/worth/words";
+import { untilMorning } from "@/lib/ring/words";
+import { isThin, isWorthIt, lessAlert, noLonger, scoreOf, verdict, WORTH_IT, worthAlert, type ShowFacts, type Verdict } from "@/lib/worth/words";
 import { slotLabel } from "@/lib/sets/checklist";
 import { sameCardKey } from "./demand";
 import { NotFoundError, ValidationError } from "./errors";
@@ -17,6 +18,7 @@ import { builtSetsOf, myBuiltSets, type BuiltSet, type SetChase } from "./sets";
 import { getShow, listShows } from "./shows";
 import { getTaste } from "./taste";
 import { nowIso } from "./util";
+import { minuteAt } from "./walk";
 import { caseMatcher, meantBy, type MatchableCard } from "./want-match";
 
 // ---------------------------------------------------------------- "I'm going" and "too far"
@@ -43,12 +45,17 @@ export function planShow(userId: number, showId: number, plan: ShowPlan | null, 
 
 /** Something at a show that they are after. Two copies of one card are one find. */
 export interface WorthFind { key: string; title: string; show_card_id: number }
+type Counted = [show_card_id: number, what: string];
+/** A want that was changed is another one. */
+const wantKey = (w: Want) => `w${w.id}:${[w.query, w.form, w.min_grade ?? "", w.show_id ?? ""].join("|")}`;
 export interface ShowWorth extends Verdict {
   show_id: number;
   facts: ShowFacts;
   score: number;
   thin: boolean;
   finds: Map<string, WorthFind>;
+  /** Every card and every hole that is counted, with what it is for. */
+  counted: Counted[];
 }
 export interface Worth {
   /** Nothing to go by: no active want, no set with a hole, no clear taste. */
@@ -140,7 +147,7 @@ function worthFor({ id: userId, plans, wants, sets, taste }: Seeker, at: Clock, 
   if (out.blank || !ids.length) return out;
 
   // Show -> what is there for them.
-  const answered = new Map<number, Set<number>>(), found = new Map<number, Map<number, RoomCard>>(), showsWith = new Map<string, Set<number>>();
+  const answered = new Map<number, Set<number>>(), found = new Map<number, Map<number, RoomCard>>(), showsWith = new Map<string, Set<number>>(), whose = new Map<number, string>();
   const rooms = known ?? readRooms(ids, wants, sets);
   const here = new Set(ids), theirs = canHave(rooms, userId);
   for (const w of wants) {
@@ -148,6 +155,7 @@ function worthFor({ id: userId, plans, wants, sets, taste }: Seeker, at: Clock, 
       if (!here.has(c.show_id) || (w.show_id !== null && w.show_id !== c.show_id) || !theirs(c)) continue;
       answered.set(c.show_id, (answered.get(c.show_id) ?? new Set()).add(w.id));
       found.set(c.show_id, (found.get(c.show_id) ?? new Map()).set(c.show_card_id, c));
+      if (!whose.has(c.show_card_id)) whose.set(c.show_card_id, wantKey(w));
       const key = rooms.key(c);
       showsWith.set(key, (showsWith.get(key) ?? new Set()).add(c.show_id));
     }
@@ -162,9 +170,11 @@ function worthFor({ id: userId, plans, wants, sets, taste }: Seeker, at: Clock, 
     const mine = [...(found.get(show.id)?.values() ?? [])];
     const finds = new Map<string, WorthFind>();
     for (const c of mine) if (!finds.has(rooms.key(c))) finds.set(rooms.key(c), { key: rooms.key(c), title: [c.name, c.set_name].filter(Boolean).join(", "), show_card_id: c.show_card_id });
+    const counted: Counted[] = mine.map((c) => [c.show_card_id, whose.get(c.show_card_id)!]);
     const perSet = new Map<number, { name: string; slots: Set<string> }>();
     for (const h of holes.get(show.id) ?? []) {
       const s = perSet.get(h.set_id) ?? { name: h.set_name, slots: new Set() };
+      if (!s.slots.has(h.slot)) counted.push([h.show_card_id, `s${h.hole}`]);
       s.slots.add(h.slot);
       perSet.set(h.set_id, s);
       if (!finds.has(h.hole)) finds.set(h.hole, { key: h.hole, title: `#${slotLabel(h.slot)} for your ${h.set_name}`, show_card_id: h.show_card_id });
@@ -175,7 +185,7 @@ function worthFor({ id: userId, plans, wants, sets, taste }: Seeker, at: Clock, 
       sets: [...perSet.values()].map((s) => ({ name: s.name, holes: s.slots.size })).sort((a, b) => b.holes - a.holes),
       liked: taste && { cards: liked.get(show.id) ?? 0, things: taste.things },
     };
-    out.shows.set(show.id, { ...verdict(facts, limited), show_id: show.id, facts, score: scoreOf(facts), thin: isThin(facts), finds });
+    out.shows.set(show.id, { ...verdict(facts, limited), show_id: show.id, facts, score: scoreOf(facts), thin: isThin(facts), finds, counted });
   }
   return out;
 }
@@ -262,6 +272,55 @@ function beginRound(after: number, showId: number, looks: string, skip: Readonly
 }
 const worthKey = (show: Show) => `worth:show:${show.id}:${show.created_at}`;
 
+const placed = (show: Show) => ({ name: show.name, city: show.city, when: formatDateRange(show.starts_on, show.ends_on) });
+const remember = (userId: number, showId: number, was: readonly Counted[], now: readonly Counted[], day: string) =>
+  void getDb().prepare("INSERT INTO worth_told (user_id, show_id, was, now, day) VALUES (?, ?, ?, ?, ?) ON CONFLICT (user_id, show_id) DO UPDATE SET was = excluded.was, now = excluded.now, day = excluded.day").run(userId, showId, JSON.stringify(was), JSON.stringify(now), day);
+
+/** When the cases of a show were gone through last for people whose cards are gone. */
+const checked = new Map<string, string>();
+/**
+ * Whoever was told that a show is worth the drive hears when it is not any more because cards went: one alert a day and show, and the first one stops
+ * saying so. Not about a show they marked as too far, and not when they stopped looking themselves. `only`: this person, who is looking at their alerts.
+ */
+function correctWorth(show: Show, at: Clock, only?: number): { told: number; done: boolean } {
+  const db = getDb(), key = worthKey(show), day = showToday(show.timezone, at), until = Date.now() + SWEEP_MS;
+  const rows = db.prepare(
+    `SELECT n.user_id AS id, t.was AS was, t.now AS now, COALESCE(t.day, '') AS day FROM notifications n LEFT JOIN worth_told t ON t.user_id = n.user_id AND t.show_id = @show
+     WHERE n.dedupe_key = @key ${only === undefined ? "" : "AND n.user_id = @only"}
+       AND NOT EXISTS (SELECT 1 FROM show_plans p WHERE p.user_id = n.user_id AND p.show_id = @show AND p.plan = 'far') AND NOT EXISTS (SELECT 1 FROM accounts_off f WHERE f.user_id = n.user_id)
+       AND (t.now IS NULL OR EXISTS (SELECT 1 FROM json_each(t.now) j WHERE NOT EXISTS (
+         SELECT 1 FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id JOIN cards c ON c.id = sc.card_id
+         WHERE sc.id = json_extract(j.value, '$[0]') AND sc.status = 'available' AND sc.location <> 'off_site' AND c.intent <> 'pc' AND sv.removed_at = '')))
+     ORDER BY n.user_id`,
+  ).all({ key, show: show.id, ...(only !== undefined && { only }) }) as { id: number; was: string | null; now: string | null; day: string }[];
+  let told = 0;
+  for (const [i, r] of rows.entries()) {
+    if (i && Date.now() > until) return { told, done: false };
+    const wants = db.prepare("SELECT * FROM wants WHERE user_id = ? AND paused = 0 ORDER BY id").all(r.id) as Want[], sets = myBuiltSets(r.id).filter((s) => s.missing.length);
+    const w = worthFor({ id: r.id, plans: new Map(), wants, sets, taste: null }, at, [show]).shows.get(show.id), now = w?.counted ?? [];
+    // Told before this was remembered: nobody knows how many it was.
+    if (r.was === null || r.now === null) {
+      remember(r.id, show.id, now, now, "");
+      if (!w || scoreOf(w.facts) < WORTH_IT) db.prepare("UPDATE notifications SET text = ? WHERE user_id = ? AND dedupe_key = ?").run(noLonger(show.name), r.id, key);
+      continue;
+    }
+    // Later the same day today's alert gets the new number; another day is another alert.
+    const same = r.day === day, had = JSON.parse(r.day && !same ? r.now : r.was) as Counted[], still = new Set([...wants.map(wantKey), ...sets.flatMap((s) => s.missing.map((slot) => `s${s.id}:${slot}`))]);
+    // One card can be on their want list and missing from a set.
+    const cards = (c: readonly Counted[]) => new Set(c.map(([id]) => id)).size, was = cards(had.filter(([, what]) => still.has(what))), are = cards(now), less = are < was && (!w || scoreOf(w.facts) < WORTH_IT);
+    remember(r.id, show.id, had, now, less ? day : same ? day : "");
+    if (!less) continue;
+    if (notify(r.id, { kind: "worth", text: lessAlert(placed(show), are, was), href: `/shows/${show.slug}`, dedupeKey: `${key}:less:${day}` })) told++;
+    db.prepare("UPDATE notifications SET text = ? WHERE user_id = ? AND dedupe_key = ?").run(noLonger(show.name), r.id, key);
+  }
+  return { told, done: true };
+}
+/** For somebody who opens their alerts: what stands there is true now. */
+export function correctMyWorth(userId: number, at: Clock = new Date()): void {
+  const shows = getDb().prepare("SELECT s.* FROM worth_told t JOIN shows s ON s.id = t.show_id WHERE t.user_id = ? AND s.removed_at = ''").all(userId) as Show[];
+  for (const show of shows) if (showPhase(show, at) === "upcoming") correctWorth(show, at, userId);
+}
+
 /**
  * Tell people that a show has become clearly worth the drive: once per person and show, and never about one they marked as going or
  * too far, vend at, or whose cases are too few to judge. Safe to call on every view of the show: without new cards it is one query, and at a big show it does a part each time.
@@ -274,13 +333,21 @@ export function sweepWorth(showId: number, at: Clock = new Date()): number {
   if (began < (rest.get(key) ?? 0)) return 0;
   const [cases] = kept<{ posted: number; cards: number; newest: number; changed: string }>("SELECT COUNT(DISTINCT sv.id) AS posted, COUNT(*) AS cards, COALESCE(MAX(sc.id), 0) AS newest, COALESCE(MAX(sc.updated_at), '') AS changed FROM show_vendors sv JOIN show_cards sc ON sc.show_vendor_id = sv.id WHERE sv.show_id = ? AND sv.removed_at = ''", showId);
   const looks = Object.values(cases).join("|");
+  let fewer = 0;
+  const seen = `${looks}|${showToday(show.timezone, at)}`;
+  // Not at night: in the morning it is still true, or put right.
+  if (checked.get(key) !== seen && !untilMorning(minuteAt(show, at))) {
+    const { told, done } = correctWorth(show, at);
+    fewer = told;
+    if (done) checked.set(key, seen);
+  }
   if (swept.get(key) === looks) {
     if (cases.cards > MANY) rest.set(key, began + CHECK_MS);
-    return 0;
+    return fewer;
   }
   swept.set(key, looks);
   const { vendors, posted } = postedAt([showId]).get(showId) ?? { vendors: 0, posted: 0 };
-  if (isThin({ vendors, posted })) return 0;
+  if (isThin({ vendors, posted })) return fewer;
 
   const skip = new Set((db
     .prepare("SELECT user_id AS id FROM notifications WHERE dedupe_key = ? UNION SELECT user_id FROM show_plans WHERE show_id = ? UNION SELECT user_id FROM show_vendors WHERE show_id = ? UNION SELECT user_id FROM accounts_off")
@@ -288,7 +355,7 @@ export function sweepWorth(showId: number, at: Clock = new Date()): number {
   const left = rounds.get(key);
   const round = left && began - left.began < ROUND_MS ? left : beginRound(left?.after ?? 0, showId, left?.looks ?? looks, skip, at, began);
   const { shows, rooms } = round;
-  let told = 0;
+  let told = fewer;
   rounds.delete(key);
   // Cards that came after the round began were not there for the first people in it.
   if (round.looks !== looks) swept.delete(key);
@@ -307,8 +374,8 @@ export function sweepWorth(showId: number, at: Clock = new Date()): number {
     last = id;
     const worth = worthFor(round === left ? { ...person, wants: wantsNow.all(id) as Want[] } : person, at, shows, rooms), w = worth.shows.get(showId);
     if (!w || !isWorthIt(w.facts)) continue;
-    const text = worthAlert({ name: show.name, city: show.city, when: formatDateRange(show.starts_on, show.ends_on) }, w.facts, worth.shows.size < shows.length);
-    if (notify(id, { kind: "worth", text, href: `/shows/${show.slug}`, dedupeKey: key })) told++;
+    const text = worthAlert(placed(show), w.facts, worth.shows.size < shows.length);
+    if (notify(id, { kind: "worth", text, href: `/shows/${show.slug}`, dedupeKey: key })) { remember(id, showId, w.counted, w.counted, ""); told++; }
   }
   const took = Date.now() - began;
   if (took >= SLOW_MS) rest.set(key, Date.now() + took * 20);

@@ -1213,6 +1213,16 @@ CREATE TABLE IF NOT EXISTS show_plans (
   PRIMARY KEY (user_id, show_id)
 );
 CREATE INDEX IF NOT EXISTS show_plans_show ON show_plans(show_id, plan);
+-- What made a show "worth the drive" when somebody was told so, to say when it is gone (src/lib/data/worth.ts). Private.
+CREATE TABLE IF NOT EXISTS worth_told (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  show_id INTEGER NOT NULL REFERENCES shows(id) ON DELETE CASCADE,
+  was     TEXT NOT NULL,                      -- JSON: [show_cards.id, what it is for][], as they were told
+  now     TEXT NOT NULL,                      -- JSON: the same, as it was when we looked last
+  day     TEXT NOT NULL DEFAULT '',           -- they were told that it is less, on this day at the show. '': never
+  PRIMARY KEY (user_id, show_id)
+);
+CREATE INDEX IF NOT EXISTS worth_told_show ON worth_told(show_id);
 -- "Bring one like the card you showed in Novi" (src/lib/data/sightings.ts). The vendor is never told who asks.
 CREATE TABLE IF NOT EXISTS sighting_asks (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,

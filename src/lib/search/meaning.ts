@@ -3,7 +3,7 @@
 // ask log. Nothing here is a guess: guesses about slips of the thumb are in ./correct.ts.
 import { normalizeText } from "@/lib/db/text";
 import { ASIAN, beginning, inEnglish, nameKey, speciesNames, startsName } from "./names";
-import { BRANDS, GROUPS, INITIALS, JAPANESE_FORMS, NICKNAMES, SETS, SETS_WITH_NUMBER, SHORTHAND } from "./words";
+import { BRANDS, GROUPS, INITIALS, JAPANESE_FORMS, NICKNAMES, SETS, SETS_WITH_NUMBER, SHORTHAND, SPORTS_SAID } from "./words";
 
 /** Pieces of a card's search text, spaces included, that must all be there. */
 export type Way = readonly string[];
@@ -73,6 +73,7 @@ function asianWord(token: string): Omit<Span, "typed"> | null {
 function oneWord(tokens: readonly string[], i: number): Omit<Span, "typed"> | null {
   const t = tokens[i];
   const at = table.get(t);
+  if (t in SPORTS_SAID && tokens.some((w) => brands.has(w))) return { ways: SPORTS_SAID[t].split("|").map(way) };
   if (at && (!at.numbered || isCardNumber(tokens[i + 1]) || isCardNumber(tokens[i - 1]))) return at;
   if (/^\d/.test(t)) {
     const next = tokens[i + 1];

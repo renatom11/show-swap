@@ -79,6 +79,12 @@ export function worthAlert(show: { name: string; city: string; when: string }, f
   return `${show.name} looks worth the drive. ${verdict(f, limited).text} ${[show.when, show.city].filter(Boolean).join(", ")}.`;
 }
 
+/** After cards behind that alert have gone. `was`: what they had been told of, without what they stopped looking for themselves. */
+export const lessAlert = (show: { name: string; city: string; when: string }, now: number, was: number): string =>
+  `${show.name}: ${now ? `now ${count(now, "card")} for you in the cases there, it was ${n(was)}` : `${was === 1 ? "the card for you is" : `the ${n(was)} cards for you are`} not in the cases there any more`}. ${[show.when, show.city].filter(Boolean).join(", ")}. Look again before you drive.`;
+/** What the first alert says from then on. */
+export const noLonger = (name: string): string => `${name} had enough for you to be worth the drive. That is no longer so.`;
+
 /** For a vendor choosing shows. The caller keeps to the minimum of people (demand.ts). */
 export const lookingLine = (people: number, inCase: boolean) => `${count(people, "person is", "people are")} looking for cards you own${inCase ? " and have not put in your case" : ""}.`;
 
