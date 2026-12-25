@@ -13,6 +13,8 @@ import { CopiesLine } from "@/components/best/CopiesLine";
 import { Told } from "@/components/told/Told";
 import { PhotoLink } from "@/components/PhotoLink";
 import { CardTile } from "@/components/CardTile";
+import { CardWords } from "@/components/CardWords";
+import { CertNumber } from "@/components/CertNumber";
 import { cx } from "@/components/cx";
 import { cardGradeLine, cardSetLine } from "@/components/format";
 import { CallTag } from "@/components/last-call/CallTag";
@@ -151,7 +153,7 @@ export default async function CardPage({ params, searchParams }: PageProps<"/sho
   const askedAbove = !user && todo.href.startsWith("/signup");
   const facts = [
     ["Condition", entry.grader ? entry.condition : ""],
-    ["Cert number", entry.cert_number],
+    ["Cert number", entry.grader ? "" : entry.cert_number],
     ["Copies", entry.quantity > 1 ? String(entry.quantity) : ""],
   ].filter(([, value]) => value);
 
@@ -206,6 +208,8 @@ export default async function CardPage({ params, searchParams }: PageProps<"/sho
             </div>
           )}
 
+          <CardWords card={entry} />
+
           {/* What the vendor said out loud. Written down on this phone, and never sent here: neither the owner nor a helper has the line. */}
           {entry.intent !== "pc" && !behind && (
             <Told who={user?.id ?? 0} slug={show.slug} show={{ name: show.name, timezone: show.timezone, ends_on: show.ends_on }} card={askedOf(entry, entry, lot?.size)}
@@ -226,6 +230,7 @@ export default async function CardPage({ params, searchParams }: PageProps<"/sho
               <p className="mt-1 whitespace-pre-line wrap-anywhere">{entry.notes}</p>
             </div>
           )}
+          {entry.grader && entry.cert_number && <CertNumber grader={entry.grader} cert={entry.cert_number} />}
           {facts.length > 0 && (
             <dl className="flex flex-wrap gap-x-8 gap-y-3">
               {facts.map(([label, value]) => (

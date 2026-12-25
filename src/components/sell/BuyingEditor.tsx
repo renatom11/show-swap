@@ -8,7 +8,7 @@ import Link from "@/components/Link";
 import { ownWords, sumUp } from "@/lib/offered/words";
 import { askedAhead, buyingIdeas, myBuying, offeredLines, peopleSelling } from "@/lib/data";
 import { showPhase } from "@/lib/format";
-import { PRICE_SOURCE_LABEL } from "@/lib/pricing/types";
+import { saidBy } from "@/lib/pricing/types";
 import { KINDS, MAX_LINE, WHEN_WORDS, buyingWords, isBuying, kindLabel } from "@/lib/sell/kinds";
 import type { Show } from "@/lib/types";
 
@@ -102,7 +102,7 @@ export function AskedAhead({ userId, show }: { userId: number; show: Show }) {
               {a.cards.map((c) => (
                 <li key={c.key} className="flex gap-3">
                   {c.face && <div className="w-12 shrink-0"><CardFace card={c.face} compact /></div>}
-                  <p className="min-w-0 leading-snug wrap-anywhere"><b>{c.name}</b>{c.face && ` ${cardGradeLine(c.face)}`}{c.face && <span className="block text-sm text-muted">{cardSetName(c.face)}</span>}{c.value && <span className="block text-sm">{formatPrice(c.value.cents)} market value, {PRICE_SOURCE_LABEL[c.value.source]}</span>}
+                  <p className="min-w-0 leading-snug wrap-anywhere"><b>{c.name}</b>{c.face && ` ${cardGradeLine(c.face)}`}{c.face && <span className="block text-sm text-muted">{cardSetName(c.face)}</span>}{c.value && <span className="block text-sm">{formatPrice(c.value.cents)} market value, from {saidBy(c.value)}</span>}
                     {says.has(c) && <span className="mt-1 block">{says.get(c)}</span>}
                     {live && <Link href={`/my-shows/${show.slug}?offer=${encodeURIComponent([c.name, c.face?.set_name, c.face && cardGradeLine(c.face)].filter(Boolean).join(" "))}#case-find`} prefetch={false} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">They are here with it<span className="sr-only">: {c.name}</span></Link>}
                   </p>

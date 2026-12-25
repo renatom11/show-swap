@@ -6,7 +6,11 @@ import { cardsIn, openCases, type Listed } from "./sheets";
 import { clampLimit, clampOffset } from "./util";
 
 /** The one market reference printed next to a card: what it goes for and who says so. Never a vendor's price. */
-export interface MarketValue { cents: number; source: PriceSource }
+export interface MarketValue {
+  cents: number; source: PriceSource;
+  /** "HP": the figure is one for all conditions, and this card is played. */
+  not_for?: string;
+}
 /** Card id -> headline value; null when no source has one yet. Every id asked for is a key. */
 export type MarketValues = Record<number, MarketValue | null>;
 
@@ -32,7 +36,7 @@ function valuesUntil(cardIds: readonly number[], known?: Parameters<typeof getQu
   }
   for (const id of ids) {
     const q = headlineQuote(quotes[id] ?? []);
-    out[id] = q ? { cents: q.cents, source: q.source } : null;
+    out[id] = q ? { cents: q.cents, source: q.source, ...(q.not_for && { not_for: q.not_for }) } : null;
     if (!q) continue;
     days[id] = q.fetched_at.slice(0, 10);
     until = Math.min(until, quoteEnds(q));
@@ -79,7 +83,7 @@ export interface ShowPage {
 }
 
 /** From this many cards on, the values of the whole show are kept instead of being worked out for every page somebody asks for. */
-const MANY = 300;
+export const MANY = 300;
 /** marketValues for all cards of one case. Kept until one of the cards or quotes changes, or a quote runs out. */
 export const caseValues = (showVendorId: number, cards: readonly Pick<Listed, "card_id">[]): MarketValues => caseValuesAndDays(showVendorId, cards).values;
 export function caseValuesAndDays(showVendorId: number, cards: readonly Pick<Listed, "card_id">[]): ValuesUntil {

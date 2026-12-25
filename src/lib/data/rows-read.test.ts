@@ -6,7 +6,7 @@ import { getDb, resetDb } from "@/lib/db";
 import { durableDb } from "@/lib/db/durable";
 import { setUpDb, type Db } from "@/lib/db/setup";
 import type { Show, User } from "@/lib/types";
-import { addCardsToCase, addToWalk, createShow, getRegistration, getShowBySlug, recordAsk, registerForShow, saveImport, searchShow, updateCard } from "./index";
+import { narrowSearch, searchShowPage, addCardsToCase, addToWalk, createShow, getRegistration, getShowBySlug, recordAsk, registerForShow, saveImport, searchShow, updateCard } from "./index";
 import { comingTo } from "./set-room";
 import { imported, makeUser } from "./testkit";
 
@@ -75,6 +75,20 @@ describe("one more card at a show", () => {
     start();
     expect(searchShow(show.id, { q: "snorlax" }).map((e) => e.name)).toEqual(["Snorlax"]);
     expect(searchShow(show.id, { q: "ann card 0" })).toEqual([]);
+  });
+});
+
+describe("filters at a show", () => {
+  it("work on the lists that are kept: another limit, year or kind reads no case again", () => {
+    // More cards than are looked up one by one, so the values are those kept with each case.
+    for (const v of vendors) addCardsToCase(v.id, show.id, saveImport(v.id, "collectr", Array.from({ length: 80 }, (_, k) => imported({ name: `Slab ${k}`, year: 1950 + k, category: k % 2 ? "Football" : "Basketball", market_cents: 100 * (k + 1), dedupe_key: `s${k}` }))).cardIds);
+    const find = (w: Parameters<typeof narrowSearch>[2]) => searchShowPage(show.id, { ...narrowSearch(show.id, {}, w).filters, limit: 24 }).total;
+    expect(find({ max: 40 })).toBe(120);
+    asked = [];
+    expect([find({ max: 40 }), find({ min: 60 }), find({ from: 1950, to: 1959 }), find({ kinds: ["Football", "Basketball"], min: 80 })]).toEqual([120, 63, 30, 3]);
+    expect(readCases()).toEqual({ cases: [], all: [] });
+    // Up to 300 figures are read by their cards; more come from what is kept with each case.
+    expect(Math.max(...asked.filter((a) => /card_prices/.test(a.sql)).map((a) => JSON.parse(a.values[0] as string).length))).toBeLessThanOrEqual(300);
   });
 });
 

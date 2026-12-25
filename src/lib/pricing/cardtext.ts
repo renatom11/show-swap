@@ -1,6 +1,6 @@
 // Reading a vendor's free-text card fields well enough to find the same card elsewhere. Pure functions.
 import { normalizeText } from "@/lib/db/text";
-import type { PriceableCard } from "./types";
+import { notFor, type PriceableCard } from "./types";
 
 export interface Game {
   /** TCGplayer category ids, as listed by tcgcsv.com. */
@@ -115,8 +115,8 @@ export function baseName(name: string): string {
 
 /** For a played raw card: no source prices by condition, so the value says it was not adjusted. */
 export function wornNote(c: PriceableCard): string {
-  const condition = c.condition.trim();
-  return !isGraded(c) && /^(lp|mp|hp|dmg|poor|damaged|played)$/i.test(condition) ? `, not adjusted for ${condition.toUpperCase()}` : "";
+  const worn = notFor("tcgplayer", c);
+  return worn ? `, not adjusted for ${worn}` : "";
 }
 
 /** Same card name, allowing one side to say more ("Charizard ex" and "Charizard ex - 199/165"). */

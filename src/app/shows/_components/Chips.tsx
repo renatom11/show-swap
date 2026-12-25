@@ -10,14 +10,14 @@ export interface Chip {
 }
 
 /** One row of filter links. It scrolls sideways on a phone and wraps on a wide screen. */
-export function ChipRow({ label, chips, current }: { label: string; chips: Chip[]; current: string }) {
+export function ChipRow({ label, chips, current }: { label: string; chips: Chip[]; /** Several, where more than one can be on. */ current: string | readonly string[] }) {
   return (
     <nav aria-label={label} className="md:flex md:items-start md:gap-3">
       <p className="mb-1 text-sm font-bold text-muted md:mb-0 md:w-20 md:shrink-0 md:pt-3">{label}</p>
       <div className="-mx-4 overflow-x-auto px-4 md:mx-0 md:overflow-visible md:px-0">
         <ul className="flex w-max gap-2 py-1 md:w-auto md:flex-wrap">
           {chips.map((c) => {
-            const on = c.key === current;
+            const on = typeof current === "string" ? c.key === current : current.includes(c.key);
             return (
               <li key={c.key} className="shrink-0">
                 <Link

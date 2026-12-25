@@ -12,6 +12,7 @@ export * from "./vendors";
 export * from "./maps";
 export * from "./case";
 export * from "./market";
+export * from "./narrow";
 export * from "./shop-window";
 export * from "./reservations";
 export * from "./messages";

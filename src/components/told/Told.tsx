@@ -2,7 +2,7 @@
 // Where somebody stands at a table: one quiet line on a card's page and at a stop of the walk. What it writes down is on this phone only.
 import { AskIcon } from "@/components/icons";
 import { formatPrice, plural } from "@/components/format";
-import { PRICE_SOURCE_LABEL } from "@/lib/pricing/types";
+import { saidBy } from "@/lib/pricing/types";
 import type { MarketValueData } from "@/components/MarketValue";
 import { forCard, heard, isFor, rowsOf, saidWords, termsOf, type Asked, type Copy } from "@/lib/told/told";
 import { useNow, useTold } from "./kept";
@@ -40,7 +40,7 @@ export function Told({ card, copies, value, can, pad, ...whose }: ToldProps) {
           <p className="text-sm text-muted">Only on this phone. The vendor never sees it.</p>
           {same.length > 0 && rows(same)}
           {other.length > 0 && <><h3 className="mt-2 border-t border-line pt-3 font-bold">Not the same thing: {card.key.endsWith("#raw") ? "in a slab" : "without a slab"}</h3>{rows(other)}</>}
-          {value && <p className="border-t border-line py-2 leading-snug">Market value of the {card.label} on this page: <b>{formatPrice(value.cents)}</b> from {PRICE_SOURCE_LABEL[value.source]}</p>}
+          {value && <p className="border-t border-line py-2 leading-snug">Market value of the {card.label} on this page: <b>{formatPrice(value.cents)}</b> from {saidBy(value)}</p>}
           <p className="border-t border-line"><a href={`/shows/${whose.slug}/told`} className={SMALL_LINK}>Before you decide</a></p>
         </section>
       )}

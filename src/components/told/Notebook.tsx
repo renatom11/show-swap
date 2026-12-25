@@ -10,7 +10,8 @@ import { labels, wayBack } from "@/lib/best/round";
 import { spanText } from "@/lib/hours";
 import type { FloorMap } from "@/lib/floormap";
 import type { PocketMine } from "@/lib/pocket/format";
-import { PRICE_SOURCE_LABEL } from "@/lib/pricing/types";
+import type { MarketValueData } from "@/components/MarketValue";
+import { saidBy } from "@/lib/pricing/types";
 import { copyOf } from "@/lib/told/from";
 import { cardsOf, forCard, heard, nextStep, notAsked, pick, rowsOf, saidWords, setDone, type Asked, type Book, type Copy, type Note, type Step } from "@/lib/told/told";
 import { changeTold, forgetShow, useNow, useTold } from "./kept";
@@ -107,9 +108,9 @@ export function Notebook({ phase, closes, not, pad, ...whose }: NotebookProps) {
 }
 
 /** What the market says of the copies here: one line for each grade or condition, since a PSA 9 is not a raw one. */
-function valuesOf(copies: readonly (Copy & { value: { cents: number; source: keyof typeof PRICE_SOURCE_LABEL } | null })[] | null) {
+function valuesOf(copies: readonly (Copy & { value: MarketValueData | null })[] | null) {
   const by = new Map<string, { label: string; cents: number; source: string }>();
-  for (const c of copies ?? []) if (c.value && !by.has(c.label)) by.set(c.label, { label: c.label, cents: c.value.cents, source: PRICE_SOURCE_LABEL[c.value.source] });
+  for (const c of copies ?? []) if (c.value && !by.has(c.label)) by.set(c.label, { label: c.label, cents: c.value.cents, source: saidBy(c.value) });
   return [...by.values()].slice(0, 4);
 }
 

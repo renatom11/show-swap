@@ -50,10 +50,10 @@ export function MarketQuotes({ quotes, links, now, compact, audience = "attendee
                       <a href={q.url} target="_blank" rel="noopener noreferrer" className={OUT}>
                         {PRICE_SOURCE_LABEL[q.source]}<span className="sr-only"> (opens in a new tab)</span>
                       </a>
-                    ) : PRICE_SOURCE_LABEL[q.source]}
+                    ) : q.source === "import" ? "The vendor’s own file" : PRICE_SOURCE_LABEL[q.source]}
                   </p>
                   <p className="text-sm text-muted wrap-anywhere">
-                    {[q.basis, checked && `checked ${checked}`].filter(Boolean).join(" · ")}
+                    {[q.basis, q.source === "import" ? "age unknown, nobody checked it" : checked && `checked ${checked}`].filter(Boolean).join(" · ")}
                   </p>
                 </div>
                 <p className={cx("type-number shrink-0", compact ? "text-xl" : "text-2xl")}>{formatPrice(q.cents)}</p>
@@ -91,7 +91,7 @@ export function MarketQuotes({ quotes, links, now, compact, audience = "attendee
         <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-4 py-2 leading-snug [&::-webkit-details-marker]:hidden">
           <span className="min-w-0">
             <h2 id={headingId} className="font-bold">{title}</h2>
-            <span className="block text-sm text-muted">{!cents.length ? "No figure yet, and where to look it up" : cents.length === 1 ? `${low} on ${PRICE_SOURCE_LABEL[quotes[0].source]}, and where to check it` : `${low === high ? low : `${low} to ${high}`} in ${cents.length} places, and where to check it`}</span>
+            <span className="block text-sm text-muted">{!cents.length ? "No figure yet, and where to look it up" : cents.length === 1 ? `${low} ${quotes[0].source === "import" ? "in the vendor’s own file" : `on ${PRICE_SOURCE_LABEL[quotes[0].source]}`}, and where to check it` : `${low === high ? low : `${low} to ${high}`} in ${cents.length} places, and where to check it`}</span>
           </span>
           <span aria-hidden="true" className="text-xl leading-none transition-transform group-open:rotate-180">⌄</span>
         </summary>

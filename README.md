@@ -778,6 +778,8 @@ show, walk and lot pages have gone out.
 Every search, want and question in the Ask Log reads its words in one place (`src/lib/search`), on the server and on the phone.
 
 - "Legend of Blue Eyes White Dragon" is written short on both sides (`shortSet` in `src/lib/db/text.ts`), or every card of that set answers to "bewd".
+- **Wishes** (`wishes.ts`): "under 40 dollars", "1950s", "vintage", "graded", two kinds at once. Read only where the words as typed find nothing (or have a "$"),
+  and then they are the same filters as under "Filter and sort" (`src/lib/data/narrow.ts`, on the lists that are kept). Whoever says what they want to spend sees what is for sale here. The page says how many cards have no value or no year. The copy on the phone without a signal does not know them.
 - **What collectors say** (`words.ts`): nicknames, set abbreviations, shorthand, each as another way to write what is on the card. This is the
   file to add a word to, one line each; `words.test.ts` checks the form. A nickname for one printing has that printing's number or art in it.
 - **Names in other languages** (`data/species*.ts`): Pokemon in Japanese, Korean, Chinese, French, German, Spanish and Italian, from
@@ -1100,3 +1102,10 @@ go into a case, after a card is added or edited, and when a show, a vendor's
 case or a card page is viewed. Vendors also have a "Refresh market values"
 button on My cards and on their case. The `cards.price_cents` column is left
 in the schema for old databases; the application never reads or writes it.
+
+- **A figure does not change under somebody who looks at it.** A view is what makes us ask the sources, so what it brings in is shown from the
+  next night on (`shown_from` and `was` on `card_prices`, 09:00 UTC). A card without any figure gets its first at once, and so do an import, an
+  edited card and the vendor's own button. A list, its filters and the card's page therefore say the same.
+- **What a figure is not** stands beside it: "Not for this condition (HP)" on a played raw card (`notFor` in `src/lib/pricing/types.ts`), and "Value
+  in the vendor's own file", age unknown, for one from an import. No figure is worked out for a condition.
+- **The cert number** has a way to the grader's own check (`certCheck` in `src/lib/card-words.ts`) and never a tick. "What do these words mean?" explains only the words on that card.

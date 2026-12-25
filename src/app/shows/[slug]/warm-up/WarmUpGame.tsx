@@ -6,6 +6,7 @@ import { CardFace } from "@/components/CardFace";
 import { cx } from "@/components/cx";
 import { cardGradeLine, cardSetLine } from "@/components/format";
 import { MarketValue } from "@/components/MarketValue";
+import { notFor } from "@/lib/pricing/types";
 import { Button } from "@/components/ui";
 import type { DeckCard } from "@/lib/data";
 import { Learner, portrait, type Answer } from "@/lib/taste";
@@ -183,7 +184,7 @@ export function WarmUpGame({ showId, slug, who, deck, least, most, known }: Warm
       <div aria-live="polite" className="mt-3 flex min-h-26 w-full max-w-md flex-col items-center text-center">
         <p className="type-title line-clamp-2 text-xl wrap-anywhere">{card.name}</p>
         <p className="line-clamp-2 leading-snug text-on-felt">{[grade, cardSetLine(card)].filter(Boolean).join(" · ")}</p>
-        <MarketValue layout="chip" className="mt-1.5" value={card.cents !== null && card.source ? { cents: card.cents, source: card.source } : null} />
+        <MarketValue layout="chip" className="mt-1.5" value={card.cents !== null && card.source ? { cents: card.cents, source: card.source, not_for: notFor(card.source, card) } : null} />
       </div>
 
       <div className="mt-3 grid w-full max-w-md grid-cols-2 gap-3">

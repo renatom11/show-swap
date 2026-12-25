@@ -374,7 +374,7 @@ function seedSourceQuotes(): void {
   if (hasTables.n < 2) return void console.log("Source quotes not seeded: the card_prices tables are not in this database.");
   type Demo = [name: string, variant: string, source: "tcgplayer" | "ebay" | "alt", dollars: number, basis: string, url: string];
   const DEMO: Demo[] = [
-    ["Alakazam", "Holo Unlimited", "tcgplayer", 42, "Market price, lightly played", "https://www.tcgplayer.com/search/pokemon/product?q=Alakazam%20Base%20Set"],
+    ["Alakazam", "Holo Unlimited", "tcgplayer", 42, "Market price, not adjusted for LP", "https://www.tcgplayer.com/search/pokemon/product?q=Alakazam%20Base%20Set"],
     ["Alakazam", "Holo Unlimited", "ebay", 38, "Median of 14 listings", "https://www.ebay.com/sch/i.html?_nkw=Alakazam+Base+Set+1%2F102"],
     ["Mewtwo", "Holo Unlimited", "tcgplayer", 88, "Market price, near mint", "https://www.tcgplayer.com/search/pokemon/product?q=Mewtwo%20Base%20Set"],
     ["Mewtwo", "Holo Unlimited", "ebay", 81, "Median of 9 listings", "https://www.ebay.com/sch/i.html?_nkw=Mewtwo+Base+Set+10%2F102"],

@@ -5,6 +5,7 @@ import { baseName, norm } from "./cardtext";
 import { alt } from "./providers/alt";
 import { ebay } from "./providers/ebay";
 import { tcgplayer } from "./providers/tcgplayer";
+import { notFor } from "./types";
 import type { MarketLink, PriceableCard, PriceProvider, PriceQuote } from "./types";
 
 export * from "./types";
@@ -57,16 +58,39 @@ function readCards(ids: readonly number[], priced?: readonly number[]): CardRow[
   ).all(JSON.stringify(ids), ...(priced ? [JSON.stringify(priced)] : [])) as CardRow[];
 }
 
+type Figure = Pick<PriceQuote, "cents" | "basis" | "url" | "fetched_at">;
+type Row = PriceQuote & { lookup_key: string; shown_from: string; was: string };
+/**
+ * Looking at a card is what makes us ask the sources about it, so the figure in a list was another one by the time the card's own page opened,
+ * and "$40 or less" let cards in and out. So what a look brings in is shown from the next night on, when nobody stands in a hall. A card
+ * that had no figure at all gets it at once.
+ */
+const NIGHT_UTC = 9; // 1 AM in Los Angeles, 5 AM in New York
+function nextNight(now: number): string {
+  const d = new Date(now);
+  d.setUTCHours(NIGHT_UTC, 0, 0, 0);
+  if (d.getTime() <= now) d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString();
+}
+/** Which figure of a row counts now: the new one, the one before it, or none until the night (null). */
+function figureOf(r: Omit<Row, "card_id" | "lookup_key">, now: number): { figure: Figure | null; until?: number } {
+  const from = r.shown_from ? Date.parse(r.shown_from) : 0;
+  if (now >= from) return { figure: r };
+  if (!r.was) return { figure: null, until: from };
+  const was = JSON.parse(r.was) as Figure, ends = quoteEnds({ source: r.source, fetched_at: was.fetched_at });
+  return now > ends ? { figure: r } : { figure: was, until: Math.min(from, ends) };
+}
+
 /** Stored quotes per card id (every id is a key), best first. Synchronous DB read; never fetches. `known`: the cards, if they have been read. */
 export function getQuotes(cardIds: readonly number[], known?: ReadonlyMap<number, CardRow>): Record<number, PriceQuote[]> {
   const ids = [...new Set(cardIds)];
   const out: Record<number, PriceQuote[]> = Object.fromEntries(ids.map((id) => [id, []]));
-  const stored = new Map<number, (PriceQuote & { lookup_key: string })[]>();
+  const stored = new Map<number, Row[]>();
   const rows = getDb().prepare(
-    `SELECT p.card_id, p.source, p.cents, p.basis, p.url, p.fetched_at, k.lookup_key
+    `SELECT p.card_id, p.source, p.cents, p.basis, p.url, p.fetched_at, p.shown_from, p.was, k.lookup_key
      FROM card_prices p JOIN card_price_checks k ON k.card_id = p.card_id AND k.source = p.source
      WHERE p.card_id IN (SELECT value FROM json_each(?))`,
-  ).all(JSON.stringify(ids)) as (PriceQuote & { lookup_key: string })[];
+  ).all(JSON.stringify(ids)) as Row[];
   for (const r of rows) {
     const at = stored.get(r.card_id);
     if (at) at.push(r);
@@ -76,12 +100,15 @@ export function getQuotes(cardIds: readonly number[], known?: ReadonlyMap<number
   for (const card of known ? ids.flatMap((id) => known.get(id) ?? []) : readCards(ids, [...stored.keys()])) {
     const quotes = out[card.id];
     const mine = stored.get(card.id);
-    const key = mine ? lookupKey(card) : "";
+    const key = mine ? lookupKey(card) : "", waiting: PriceQuote[] = [];
+    let until = Infinity;
     if (mine) for (const { source } of relevantProviders(card)) {
       const row = mine.find((r) => r.source === source);
       if (!row || row.lookup_key !== key) continue; // the card was edited since: that quote is for another card
-      if (now > quoteEnds(row)) continue;
-      quotes.push({ card_id: card.id, source, cents: row.cents, basis: row.basis, url: row.url, fetched_at: row.fetched_at });
+      const shown = figureOf(row, now), f = shown.figure ?? row;
+      if (now > quoteEnds({ source, fetched_at: f.fetched_at })) continue;
+      if (shown.until) until = Math.min(until, shown.until);
+      (shown.figure ? quotes : waiting).push({ card_id: card.id, source, cents: f.cents, basis: f.basis, url: f.url, fetched_at: f.fetched_at, not_for: notFor(source, card) });
     }
     const platform = IMPORT_NAMES[card.source];
     if (platform && card.market_cents !== null && card.market_cents > 0) {
@@ -90,13 +117,15 @@ export function getQuotes(cardIds: readonly number[], known?: ReadonlyMap<number
         url: "", fetched_at: card.updated_at,
       });
     }
+    if (!quotes.length) quotes.push(...waiting);
+    else if (until < Infinity) quotes[0].until = until;
   }
   return out;
 }
 
 /** When a stored quote may not be shown any more, in ms since 1970. */
-export const quoteEnds = (q: Pick<PriceQuote, "source" | "fetched_at">): number =>
-  (q.source === "import" ? Infinity : Date.parse(q.fetched_at) + SHOW_FOR_HOURS[q.source] * HOUR_MS);
+export const quoteEnds = (q: Pick<PriceQuote, "source" | "fetched_at" | "until">): number =>
+  Math.min(q.until ?? Infinity, q.source === "import" ? Infinity : Date.parse(q.fetched_at) + SHOW_FOR_HOURS[q.source] * HOUR_MS);
 
 /** The one value to print next to a card, or null. Picks the most relevant fresh source. */
 export function headlineQuote(quotes: readonly PriceQuote[]): PriceQuote | null {
@@ -122,8 +151,11 @@ function validQuote(q: Answer["quote"]): Answer["quote"] {
   return { cents: q.cents, basis: q.basis.slice(0, 200), url: /^https:\/\//.test(q.url) ? q.url : "" };
 }
 
-/** One short transaction per answer. An error keeps the last good quote; a miss removes it. */
-function store(source: LiveSource, key: string, cardIds: readonly number[], a: Answer, at: string): void {
+/** What a card shows instead of its newest figure until the night: `was` is "" for one that has another source's figure. */
+interface Held { shown_from: string; was: string }
+const AT_ONCE: Held = { shown_from: "", was: "" };
+/** One short transaction per answer. An error keeps the last good quote; a miss removes it. `later`: the figure on show stays until the night. `twin`: how the copy it is taken from holds it. */
+function store(source: LiveSource, key: string, cardIds: readonly number[], a: Answer, at: string, later = false, twin = AT_ONCE): void {
   const db = getDb();
   const check = db.prepare(
     `INSERT INTO card_price_checks (card_id, source, outcome, lookup_key, checked_at)
@@ -131,25 +163,38 @@ function store(source: LiveSource, key: string, cardIds: readonly number[], a: A
      ON CONFLICT (card_id, source) DO UPDATE SET outcome = excluded.outcome, lookup_key = excluded.lookup_key, checked_at = excluded.checked_at`,
   );
   const price = db.prepare(
-    `INSERT INTO card_prices (card_id, source, cents, basis, url, fetched_at)
-     SELECT id, ?, ?, ?, ?, ? FROM cards WHERE id = ?
-     ON CONFLICT (card_id, source) DO UPDATE SET cents = excluded.cents, basis = excluded.basis, url = excluded.url, fetched_at = excluded.fetched_at`,
+    `INSERT INTO card_prices (card_id, source, cents, basis, url, fetched_at, shown_from, was)
+     SELECT id, ?, ?, ?, ?, ?, ?, ? FROM cards WHERE id = ?
+     ON CONFLICT (card_id, source) DO UPDATE SET cents = excluded.cents, basis = excluded.basis, url = excluded.url, fetched_at = excluded.fetched_at,
+       shown_from = excluded.shown_from, was = excluded.was`,
   );
+  const now = Date.now();
+  const held = (id: number, cents: number): Held => {
+    if (!later) return AT_ONCE;
+    const on = getQuotes([id])[id], mine = on.find((q) => q.source === source);
+    if (!on.length) return twin;
+    if (mine) return mine.cents === cents ? AT_ONCE : { shown_from: nextNight(now), was: JSON.stringify({ cents: mine.cents, basis: mine.basis, url: mine.url, fetched_at: mine.fetched_at }) };
+    return { shown_from: nextNight(now), was: "" };
+  };
   const drop = db.prepare("DELETE FROM card_prices WHERE card_id = ? AND source = ?");
   const previousKey = db.prepare("SELECT lookup_key FROM card_price_checks WHERE card_id = ? AND source = ?").pluck();
   db.transaction(() => {
     for (const id of cardIds) {
       if (a.outcome === "miss" || (a.outcome === "error" && previousKey.get(id, source) !== key)) drop.run(id, source);
+      const h = a.outcome === "hit" && a.quote ? held(id, a.quote.cents) : AT_ONCE;
       check.run(source, a.outcome, key, at, id);
-      if (a.outcome === "hit" && a.quote) price.run(source, a.quote.cents, a.quote.basis, a.quote.url, at, id);
+      if (a.outcome === "hit" && a.quote) price.run(source, a.quote.cents, a.quote.basis, a.quote.url, at, h.shown_from, h.was, id);
     }
   })();
 }
 
-/** Fetch and store values for cards whose quotes are missing or older than maxAgeHours. Safe to call often. */
+/**
+ * Fetch and store values for cards whose quotes are missing or older than maxAgeHours. Safe to call often. `later`: somebody is only
+ * looking, so a figure that is on show stays until the night.
+ */
 export async function refreshPrices(
   cardIds: readonly number[],
-  opts: { force?: boolean; maxAgeHours?: number } = {},
+  opts: { force?: boolean; maxAgeHours?: number; later?: boolean } = {},
 ): Promise<{ checked: number; updated: number; failed: number }> {
   const checked = new Set<number>();
   const updated = new Set<number>();
@@ -170,7 +215,7 @@ export async function refreshPrices(
     const lastCheck = db.prepare("SELECT outcome, lookup_key, checked_at FROM card_price_checks WHERE card_id = ? AND source = ?");
     // Another vendor's copy of the same card may already have an answer.
     const twin = db.prepare(
-      `SELECT k.outcome, k.checked_at, p.cents, p.basis, p.url FROM card_price_checks k
+      `SELECT k.outcome, k.checked_at, p.cents, p.basis, p.url, p.shown_from, p.was FROM card_price_checks k
        LEFT JOIN card_prices p ON p.card_id = k.card_id AND p.source = k.source
        WHERE k.lookup_key = ? AND k.source = ? AND k.outcome <> 'error' ORDER BY k.checked_at DESC LIMIT 1`,
     );
@@ -182,10 +227,10 @@ export async function refreshPrices(
         const last = lastCheck.get(card.id, source) as { outcome: Outcome; lookup_key: string; checked_at: string } | undefined;
         if (last && last.lookup_key === key && fresh(source, last.outcome, last.checked_at)) continue;
         checked.add(card.id);
-        const t = twin.get(key, source) as { outcome: Outcome; checked_at: string; cents: number | null; basis: string; url: string } | undefined;
+        const t = twin.get(key, source) as { outcome: Outcome; checked_at: string; cents: number | null; basis: string; url: string } & Held | undefined;
         if (t && fresh(source, t.outcome, t.checked_at) && (t.outcome === "miss" || t.cents !== null)) {
           const quote = t.cents === null ? null : { cents: t.cents, basis: t.basis, url: t.url };
-          store(source, key, [card.id], { outcome: quote ? "hit" : "miss", quote }, t.checked_at);
+          store(source, key, [card.id], { outcome: quote ? "hit" : "miss", quote }, t.checked_at, opts.later, quote ? { shown_from: t.shown_from, was: t.was } : AT_ONCE);
           if (quote) updated.add(card.id);
           continue;
         }
@@ -215,7 +260,7 @@ export async function refreshPrices(
         answer = { outcome: "error", quote: null };
       }
       try {
-        store(provider.source, key, ids, answer, new Date().toISOString());
+        store(provider.source, key, ids, answer, new Date().toISOString(), opts.later);
         if (answer.outcome === "hit") for (const cardId of ids) updated.add(cardId);
       } catch (err) {
         fail(err);
