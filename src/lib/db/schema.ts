@@ -1546,6 +1546,36 @@ CREATE TABLE IF NOT EXISTS line_places (
 );
 CREATE INDEX IF NOT EXISTS line_places_order ON line_places(show_vendor_id, state, pos);
 CREATE INDEX IF NOT EXISTS line_places_user ON line_places(user_id);
+
+-- "Ring my phone" (src/lib/data/ring.ts). One browser that said yes: it goes with the session it belongs to, so signing out ends it.
+CREATE TABLE IF NOT EXISTS push_devices (
+  session    TEXT PRIMARY KEY REFERENCES sessions(token) ON DELETE CASCADE,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  endpoint   TEXT NOT NULL UNIQUE,        -- where its push service takes messages for it. Personal, like the two keys: never on a page
+  p256dh     TEXT NOT NULL,
+  auth       TEXT NOT NULL,
+  mark       TEXT NOT NULL,               -- a random word the phone knows as well: a message with another one is for somebody before
+  site       TEXT NOT NULL,               -- this site's own address, which the push service is told
+  until      TEXT NOT NULL DEFAULT '',    -- the demo's accounts are everybody's, so there it ends after an hour
+  day        TEXT NOT NULL DEFAULT '',    -- how often it rang on this day
+  rung       INTEGER NOT NULL DEFAULT 0,
+  fails      INTEGER NOT NULL DEFAULT 0,  -- in a row
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS push_devices_user ON push_devices(user_id);
+-- What such a phone may have to ring for. Only that something moved: how it is and what is said is read when it is sent.
+CREATE TABLE IF NOT EXISTS rings (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  key     TEXT NOT NULL,                  -- what a newer one replaces: 'line:7', 'msg:3'
+  kind    TEXT NOT NULL,                  -- src/lib/ring/words.ts
+  about   INTEGER NOT NULL DEFAULT 0,     -- the place in line, the hold, the conversation, the show
+  hint    TEXT NOT NULL DEFAULT '',
+  ref     TEXT NOT NULL DEFAULT '',       -- the last thing it rang for, which it does not ring for again
+  due_at  TEXT NOT NULL DEFAULT '',       -- '': nothing to do
+  rang_at TEXT NOT NULL DEFAULT '',
+  PRIMARY KEY (user_id, key)
+);
+CREATE INDEX IF NOT EXISTS rings_due ON rings(due_at) WHERE due_at <> '';
 `;
 
 /** The tables whose writes are marked. An answer made from another one is only kept in memory. */

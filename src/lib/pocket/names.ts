@@ -8,6 +8,10 @@ export const SHOWS_CACHE = `${CACHE_PREFIX}shows-v1`;
 export const MINE_CACHE = `${CACHE_PREFIX}mine-v1`;
 /** The page that opens without signal, one cache per build. */
 export const SHELL_CACHE = `${CACHE_PREFIX}shell-`;
+/** "Ring my phone": what the service worker needs to know that a message is for whoever has the phone now. Gone when they sign out. */
+export const RING_CACHE = `${CACHE_PREFIX}ring-v1`, RING_MARK = "/ring-mark";
+/** Said to a service worker, which answers on the port it comes with if it knows how to ring. One from before says nothing. */
+export const RING_HELLO = "ring?";
 export const SHELL_PATH = "/pocket";
 /** Sent by the service worker when it fetches that page: leave out the header, the footer and anybody's name. */
 export const SHELL_HEADER = "x-pocket-shell";

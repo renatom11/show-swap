@@ -137,6 +137,32 @@ What keeps it small:
 - `turbopackChunking` in `next.config.ts` keeps Next from repeating small
   modules in many files.
 
+## Phones that ring
+
+Nothing to set up. The key pair that signs the messages is made by the site the
+first time somebody taps "Ring my phone", and stays in the database. It costs
+nothing extra: a message is one outgoing request, and the alarm that wakes the
+server is one request and one written row each time.
+
+Check it on your own phone in one or two minutes:
+
+1. Android: open the site in Chrome. iPhone (iOS 16.4 or newer): open it in
+   Safari, tap Share (it may be behind "..."), "Add to Home Screen", and open it
+   from there.
+2. Sign in, tap the bell at the top, tap "Ring my phone" and allow it.
+3. Tap "Try it" and lock the phone. It rings after about ten seconds.
+
+On the demo you can also see the real thing alone: sign in as
+`fan@showswap.test`, take a number at Vintage Vault, booth A12, tap "Ring my
+phone" and lock the phone. It rings when you are next and again about two
+minutes after you took the number.
+
+If nothing comes: sound on, no "Do not disturb", notifications allowed for the
+browser itself in the phone's settings. `npx wrangler tail` shows "ring:
+refused by ..." when a push service does not accept the site. `wrangler.jsonc`
+with `SHOWSWAP_OFFLINE` set to `off` turns it all off, together with the saved
+copies.
+
 ## See the logs
 
 ```bash

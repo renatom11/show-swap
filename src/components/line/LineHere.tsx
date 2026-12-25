@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { NO_HOLD, beforeWords, waitWords, type LineHere as Here, type MyNumber } from "@/lib/line/words";
+import { Ring } from "../ring/Ask";
 import { ask, show, tell, useLine } from "./kept";
 
 export interface LineHereProps {
@@ -24,7 +25,7 @@ export function LineHere({ who, slug, table, vendor, here, cards, signIn, walk }
   const send = async (id: number, say: "take" | "leave" | "card", card = 0) => { setBusy(true); const w = await tell(who!, slug, id, say, card); setWrong(w); setBusy(false); if (!w) setHad(true); };
   const trouble = wrong && <p role="alert" className="mt-2 leading-snug font-bold text-danger-text wrap-anywhere">{wrong}</p>;
 
-  if (mine?.state === "waiting") return <Waiting n={mine} walk={walk} cards={cards} busy={busy} send={send} trouble={trouble} />;
+  if (mine?.state === "waiting") return <Waiting who={who} n={mine} walk={walk} cards={cards} busy={busy} send={send} trouble={trouble} />;
   if (mine?.state === "called") return <p id="number" className="mb-4 flex flex-wrap items-center gap-x-4 text-lg font-bold">Number {mine.number}: it is your turn. <button type="button" className={PLAIN} onClick={() => show(mine.id)}>Show it</button></p>;
   if (!here.can) return null;
   const take = who ? <Button variant="secondary" disabled={busy} onClick={() => send(table, "take")}>{busy ? "One moment…" : "Take a number"}</Button> : <Button variant="secondary" href={signIn}>Sign in to take a number</Button>;
@@ -39,7 +40,7 @@ export function LineHere({ who, slug, table, vendor, here, cards, signIn, walk }
   return (
     <section aria-label="Take a number" className={walk ? "mt-4 border-t border-line pt-4" : "mb-6 max-w-3xl rounded-xl border border-line bg-surface px-4 py-3"} data-line-here>
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <p className="min-w-0 flex-1 basis-48 leading-snug wrap-anywhere"><b>{here.word ? `${here.word}.` : here.used ? "They call numbers here." : "Too busy at the table?"}</b> Look around, and your phone says when it is your turn.</p>
+        <p className="min-w-0 flex-1 basis-48 leading-snug wrap-anywhere"><b>{here.word ? `${here.word}.` : here.used ? "They call numbers here." : "Too busy at the table?"}</b> Look around, and ShowSwap shows when it is your turn.</p>
         {take}
       </div>
       <p className="mt-1 text-sm text-muted">{NO_HOLD}</p>
@@ -49,7 +50,7 @@ export function LineHere({ who, slug, table, vendor, here, cards, signIn, walk }
   );
 }
 
-function Waiting({ n, walk, cards, busy, send, trouble }: { n: MyNumber; walk?: boolean; cards: LineHereProps["cards"]; busy: boolean; send: (id: number, say: "leave" | "card", card?: number) => void; trouble: React.ReactNode }) {
+function Waiting({ who, n, walk, cards, busy, send, trouble }: { who: number | null; n: MyNumber; walk?: boolean; cards: LineHereProps["cards"]; busy: boolean; send: (id: number, say: "leave" | "card", card?: number) => void; trouble: React.ReactNode }) {
   const chosen = cards.find((c) => c.id === n.card);
   const how = n.away ? `Nobody is at the table until about ${n.away}. You keep your place.`
     : n.quiet ? `Nobody was called for ${n.quiet} minutes. They may not be looking at their phone: walk over and look, or give the number up.`
@@ -63,7 +64,8 @@ function Waiting({ n, walk, cards, busy, send, trouble }: { n: MyNumber; walk?: 
           {how && <p className="leading-snug">{how}</p>}
         </div>
       </div>
-      <p className="mt-3 leading-snug">{n.before > 0 && (walk ? "Go on to the next stop meanwhile. " : "Go on looking around. ")}Your turn shows on every page here. A locked phone can’t ring, so look now and then. {NO_HOLD}{!chosen && cards.length > 0 && " For that, ask them to hold it."}</p>
+      <p className="mt-3 leading-snug">{n.before > 0 && (walk ? "Go on to the next stop meanwhile. " : "Go on looking around. ")}Your turn shows on every page here. {NO_HOLD}{!chosen && cards.length > 0 && " For that, ask them to hold it."}</p>
+      {who !== null && <Ring who={who} why="line" className="mt-3" />}
       {cards.length > 0 && (chosen
         ? <p className="mt-2 leading-snug wrap-anywhere">They see that number {n.number} comes for <b>{chosen.title}</b>. <button type="button" disabled={busy} className={PLAIN} onClick={() => send(n.id, "card", 0)}>Don’t say</button></p>
         : (

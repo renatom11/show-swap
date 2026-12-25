@@ -1,15 +1,17 @@
-// The service worker, as text, served by src/app/sw.js/route.ts. What it may do is kept to three things:
+// The service worker, as text, served by src/app/sw.js/route.ts. What it may do is kept to four things:
 //   1. When a page cannot be loaded, show the saved-copy page (src/app/pocket) instead of the browser's error.
 //   2. Serve that page's own scripts and styles, which have a hash of their content in their name.
 //      The same for the QR reader of the scanning screens, which those screens keep after its first use (src/components/scan/reader.ts).
 //   3. Remove what older builds left behind.
+//   4. "Ring my phone": show what the server sent, for whoever said yes on this phone and nobody after them, and open its page after a tap.
 // It never stores a page somebody visited, an answer to a POST or a server action, an RSC payload, or anything from /api. The only page
 // it stores is fetched without cookies, so there is nobody's name in it. Every page goes to the network first.
 //
 // A deploy changes BUILD, so browsers see a new script, install it at once and drop the old page. removalScript is the kill switch:
 // with SHOWSWAP_OFFLINE=off the same address serves it, and a browser that checks for updates takes the worker and its data off.
 import { SCAN_CACHE, SCAN_DIR } from "@/lib/scan/files";
-import { CACHE_PREFIX, POCKET_PATH, SHELL_CACHE, SHELL_HEADER, SHELL_PATH, SHOWS_CACHE, showUrl } from "./names";
+import type { Ring } from "@/lib/ring/words";
+import { CACHE_PREFIX, POCKET_PATH, RING_CACHE, RING_HELLO, RING_MARK, SHELL_CACHE, SHELL_HEADER, SHELL_PATH, SHOWS_CACHE, showUrl } from "./names";
 
 /** With a copy on the phone, a page that has not begun to answer after this long is not waited for. */
 export const SLOW_MS = 6000;
@@ -101,6 +103,38 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(caches.open(${JSON.stringify(SCAN_CACHE)}).then((cache) => cache.match(url.pathname)).catch(() => undefined).then((hit) => hit || fetch(request)));
   }
 });
+
+const windows = () => self.clients.matchAll({ type: "window", includeUncontrolled: true });
+async function ring(data) {
+  let r;
+  try { r = data.json(); } catch { return; }
+  // For somebody who had this phone before: nothing is shown.
+  const own = await caches.open(${JSON.stringify(RING_CACHE)}).then((cache) => cache.match(${JSON.stringify(RING_MARK)})).then((kept) => kept && kept.json()).catch(() => null);
+  if (!own || !r || own.m !== r.${"m" satisfies keyof Ring}) return;
+  const to = new URL(r.u, location.origin), turn = String(r.k).startsWith("line:"), late = Date.now() > r.e;
+  // Somebody is looking at it: the page says it, and every page of ShowSwap says a turn. Safari wants to see something each time.
+  const looking = (await windows()).filter((w) => w.visibilityState === "visible" && (turn || new URL(w.url).pathname === to.pathname) && r.k !== "try");
+  for (const w of looking) w.postMessage({ ring: to.pathname });
+  if (looking.length && !own.must) return;
+  const quiet = late || looking.length > 0;
+  await self.registration.showNotification(late ? "ShowSwap" : r.t, {
+    body: late ? r.l : r.b, tag: r.k, renotify: !quiet, silent: quiet, icon: "/icons/192.png", badge: "/icons/badge.png", data: { u: r.u },
+    ...(turn && !quiet && { vibrate: [300, 150, 300, 150, 300], requireInteraction: true }),
+  });
+}
+self.addEventListener("push", (event) => { if (event.data) event.waitUntil(ring(event.data)); });
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  event.waitUntil((async () => {
+    let to = new URL("/", location.origin);
+    try { const asked = new URL(event.notification.data.u || "/", location.origin); if (asked.origin === location.origin) to = asked; } catch {}
+    // A page that is open already comes to the front. Any other is left alone: somebody may be typing in it.
+    const open = (await windows()).find((w) => { const at = new URL(w.url); return at.pathname + at.search === to.pathname + to.search; });
+    if (open) { open.postMessage({ ring: to.pathname }); await open.focus(); }
+    else await self.clients.openWindow(to.href);
+  })());
+});
+self.addEventListener("message", (event) => { if (event.data === ${JSON.stringify(RING_HELLO)} && event.ports[0]) event.ports[0].postMessage(1); });
 `;
 }
 

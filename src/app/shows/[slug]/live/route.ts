@@ -7,14 +7,15 @@
 //   ?of=table&at=12    a visitor at that table: has the list on the screen changed
 //   ?of=line           the numbers somebody took at busy tables, for their own phone only; &v= what it knows already
 //   ?of=table and ?of=help also say who waits in line there, in numbers: that changes often, and the page around it does not
+//   ?of=ring           a phone that wants to ring when it is locked: the key its browser asks for, and whether it is on. No show: /shows/-/live
 //   ?of=help           somebody who helps at a table; &give=12: the code that hands over a card they marked sold; &offer=: a card somebody wants to sell
 // What a friend taps at a table for somebody at home comes here too, what a helper taps at theirs, a number found in a box, a dot in the photo of a case and the plan of what goes in it, everything about a number in line, and not to a server action, because
 // the phone sends a tap without signal again (src/components/outbox.ts).
 import { toId } from "@/app/cards/_lib/options";
 import { SIGNED_OUT, failure } from "@/app/cards/_lib/server";
 import type { AlongSays } from "@/lib/along/words";
-import { getCurrentUser } from "@/lib/auth";
-import { answerLine, answerSpot, alongNews, binderNews, callNumber, getShowBySlug, myLine, myTableLine, numberCame, sayLineCard, setNumbers, takeNumber, helpAct, helpNews, helpOffer, helpingNow, myTable, nightPulse, saveGlass, sentToMe, setCaseDot, setCaseDots, spotsWaiting, tableNews, tableVersion, tablesAt, tellAlong, tickSlot } from "@/lib/data";
+import { getCurrentUser, sessionToken } from "@/lib/auth";
+import { answerLine, answerSpot, alongNews, binderNews, callNumber, getShowBySlug, myLine, myTableLine, numberCame, sayLineCard, setNumbers, takeNumber, deviceOn, dropDevice, ringKey, saveDevice, tryRing, helpAct, helpNews, helpOffer, helpingNow, myTable, nightPulse, saveGlass, sentToMe, setCaseDot, setCaseDots, spotsWaiting, tableNews, tableVersion, tablesAt, tellAlong, tickSlot } from "@/lib/data";
 import type { Say } from "@/lib/casephoto/spot";
 import type { HelpAct } from "@/lib/helping/words";
 import type { Told } from "@/lib/line/words";
@@ -39,6 +40,7 @@ export async function GET(request: Request, { params }: Props): Promise<Response
   if (!user) return answer({ v: "", left: 0, round: 0 });
   if (!of) return answer({ v: binderNews(user.id) });
   if (of === "table" && at !== null) return answer({ v: tableVersion([myTable(user.id, toId(at) ?? 0)]) });
+  if (of === "ring") return answer({ key: await ringKey(), on: deviceOn(await sessionToken()) });
   const show = getShowBySlug((await params).slug);
   const give = of === "help" && show && toId(ask.get("give"));
   if (give) {
@@ -82,6 +84,10 @@ export async function POST(request: Request): Promise<Response> {
       else if (show && (b.say === "on" || b.say === "off")) setNumbers(user.id, show.id, b.say === "on");
       else if (show) callNumber(user.id, show.id, { n: count(b.free), tap: word(b.tap) ?? "", ageMs: Number(b.ageMs) || 0 });
     }
+    // This browser and nothing else: which one it is comes from its own session, never from what it says.
+    else if (b.ring === "off") dropDevice(await sessionToken());
+    else if (b.ring === "try") tryRing(user.id, await sessionToken());
+    else if (b.ring && typeof b.ring === "object") return answer({ ok: true, ...await saveDevice(user.id, await sessionToken(), b.ring, siteOrigin(request.headers) ?? new URL(request.url).origin) });
     else if (b.dig) tickSlot(user.id, count(b.dig), String(b.slot ?? "").slice(0, 20), b.on === true);
     else if (b.help) helpAct(user.id, { help: count(b.help), act: String(b.act) as HelpAct, ref: count(b.ref), say: String(b.say ?? "").slice(0, 20), sure: b.sure === true, tap: String(b.tap ?? "").slice(0, 60), ageMs: Number(b.ageMs) || 0 });
     else tellAlong(user.id, { list: count(b.list), row: count(b.row), card: count(b.card), says: String(b.says) as AlongSays });

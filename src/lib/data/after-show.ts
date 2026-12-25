@@ -11,6 +11,7 @@ import { sweepHallGaps } from "./hall-gaps";
 import { sweepHelp } from "./helping";
 import { sweepInvites } from "./invites";
 import { sweepLines } from "./line";
+import { sweepRings } from "./ring-send";
 import { sweepHunts } from "./hunt-share";
 import { sweepSelling } from "./selling";
 import { sweepTradeUps } from "./trade-up";
@@ -28,4 +29,5 @@ export function sweepPastShows(at: Clock = new Date()): void {
   sweepCasePhotos(at);
   sweepGuesses(at);
   sweepLines(at);
+  sweepRings(at instanceof Date ? at.getTime() : Date.parse(at));
 }

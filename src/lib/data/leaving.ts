@@ -9,6 +9,7 @@ import { settleEyes } from "./eyes-settle";
 import { leavingLots } from "./lot-settle";
 import { missingLeaves, rememberLetGo } from "./missing-settle";
 import { notify, rowKey } from "./notifications";
+import { ringLost } from "./ring";
 import { freezeShowSizes } from "./show-size";
 import { chunks, cleanIds, placeholders } from "./util";
 
@@ -22,18 +23,20 @@ export function tellHolders(showCardIds: readonly number[], why: keyof typeof JU
   for (const ids of chunks(cleanIds(showCardIds))) {
     const rows = getDb()
       .prepare(
-        `SELECT c.*, r.id AS hold, r.created_at AS asked_at, r.requester_id AS person, r.status AS hold_status, v.name AS vendor, s.name AS show_name, s.starts_on AS starts_on, s.ends_on AS ends_on, s.timezone AS timezone
+        `SELECT c.*, r.id AS hold, r.created_at AS asked_at, r.requester_id AS person, r.status AS hold_status, v.name AS vendor, s.name AS show_name, s.id AS at_show, sv.booth, s.starts_on AS starts_on, s.ends_on AS ends_on, s.timezone AS timezone
          FROM reservations r JOIN show_cards sc ON sc.id = r.show_card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id
          JOIN shows s ON s.id = sv.show_id JOIN users v ON v.id = sv.user_id JOIN cards c ON c.id = sc.card_id
          WHERE (r.status = 'confirmed' OR (r.status = 'pending' AND ?)) AND r.show_card_id IN (${placeholders(ids.length)}) ORDER BY r.id`,
       )
-      .all(Number(why === "out"), ...ids) as (Card & Pick<Show, "starts_on" | "ends_on" | "timezone"> & { hold: number; asked_at: string; person: number; hold_status: string; vendor: string; show_name: string })[];
+      .all(Number(why === "out"), ...ids) as (Card & Pick<Show, "starts_on" | "ends_on" | "timezone"> & { hold: number; asked_at: string; person: number; hold_status: string; vendor: string; show_name: string; at_show: number; booth: string })[];
     for (const r of rows) {
       if (showPhase(r) === "past") continue;
       notify(r.person, {
         kind: "hold", dedupeKey: `hold-end:${rowKey({ id: r.hold, created_at: r.asked_at })}`, href: "/reservations",
         text: r.hold_status === "pending" ? `You asked ${r.vendor} to hold ${cardTitle(r)} at ${r.show_name}. It ${JUST[why]}, so nobody is holding it for you.` : `${r.vendor} was holding ${cardTitle(r)} for you at ${r.show_name}. It ${JUST[why]}, so your hold has ended.`,
       });
+      // The hold goes with the card, so what the phone says is written now. Sold or traded, the hold stays and says it itself.
+      if (why === "out") ringLost(r.person, r.hold, r.at_show, r.booth);
     }
   }
 }

@@ -2,6 +2,7 @@ import { isGone, reservationState } from "@/app/reservations/_lib/state";
 import { ReservationActions } from "@/app/reservations/_components/ReservationActions";
 import { otherHolder, ReservationCard } from "@/app/reservations/_components/ReservationCard";
 import { SayLink } from "@/components/say/Say";
+import { Ring } from "@/components/ring/Ask";
 import { Button, Notice, Panel } from "@/components/ui";
 import { getMyOpenReservation, getReservation, listForVendor, type listThreads } from "@/lib/data";
 import { showPhase } from "@/lib/format";
@@ -61,8 +62,9 @@ export function CardActions({ entry, show, user, askedAbove = false, back, threa
     return (
       <Panel as="section" title={waiting ? "You asked for a hold" : "Your hold"}>
         <Notice tone={isGone(mine) ? "error" : mine.status === "confirmed" ? "success" : "info"}>
-          {waiting ? <><b>Waiting for {entry.vendor_name} to answer.</b> The answer shows here and under the bell.{live && entry.location !== "off_site" && (back ? ` They are back at the table about ${back}.` : ` You can go there now${entry.booth ? `: booth ${entry.booth}` : ""}.`)}</> : <>{state.label}. {state.detail}</>}
+          {waiting ? <><b>Waiting for {entry.vendor_name} to answer.</b> The answer shows here.{live && entry.location !== "off_site" && (back ? ` They are back at the table about ${back}.` : ` You can go there now${entry.booth ? `: booth ${entry.booth}` : ""}.`)}</> : <>{state.label}. {state.detail}</>}
         </Notice>
+        {waiting && live && <Ring who={user!.id} why="hold" className="mt-3" />}
         {say && <p className="mt-1"><SayLink /></p>}
         {(mine.eta || mine.note) && (
           <dl className="mt-4 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">

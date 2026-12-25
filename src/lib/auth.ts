@@ -10,6 +10,7 @@ import {
   userFromToken,
   type SignUpInput,
 } from "@/lib/data/accounts";
+import { newSession } from "@/lib/data";
 import { knownBrowser, signInFrom, signUpFrom } from "@/lib/data/sign-in-limit";
 
 export {
@@ -34,6 +35,8 @@ export const KNOWN_COOKIE = "showswap_known";
 async function startSession(userId: number): Promise<void> {
   const { token } = createSession(userId);
   const jar = await cookies();
+  // A phone that rings goes on ringing for the same person, and never for the one before.
+  newSession(userId, jar.get(SESSION_COOKIE)?.value, token);
   const options = { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/" } as const;
   jar.set(SESSION_COOKIE, token, { ...options, maxAge: SESSION_DAYS * 24 * 60 * 60 });
   jar.set(KNOWN_COOKIE, knownBrowser(userId, jar.get(KNOWN_COOKIE)?.value), { ...options, maxAge: 400 * 24 * 60 * 60 });
@@ -69,6 +72,9 @@ export async function signOut(): Promise<void> {
   deleteSession(store.get(SESSION_COOKIE)?.value);
   store.delete(SESSION_COOKIE);
 }
+
+/** The secret of this browser's session. Only for what belongs to one browser: never put it in an answer. */
+export const sessionToken = async (): Promise<string> => (await cookies()).get(SESSION_COOKIE)?.value ?? "";
 
 /** Safe anywhere on the server, including server components (read only). */
 export async function getCurrentUser(): Promise<User | null> {

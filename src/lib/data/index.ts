@@ -94,6 +94,7 @@ export { offeredCard, offeredLines, offersOpen, type OfferAsk } from "./offered"
 export { BoothTakenError, MAX_BOUGHT, MAX_QUICK, assertBoothFree, boothHolder, openQuickTable, quickEntry, quickView, saveQuick, saveQuickBuying, setPartial, type QuickLine, type QuickResult, type QuickView } from "./quick";
 export { sweepPastShows } from "./after-show";
 export { answerLine, callNumber, lineAt, lineAtStop, myLine, myTableLine, numberCame, sayLineCard, setNumbers, sweepLines, tableLine, takeNumber } from "./line";
+export { deviceOn, dropDevice, newSession, ringKey, saveDevice, sendRings, sweepRings, tryRing } from "./ring-send";
 export { hallGaps, type HallGaps } from "./hall-gaps";
 export { MAX_INVITES, NO_AGAIN_DAYS, acceptInvite, declineInvite, inviteFor, inviteVendor, invitesOff, setInvites, whoToInvite, type Invited, type Invitee } from "./invites";
 export { kidsHunt, kidsHuntsPast, kidsState, kindTables, setKidsLine, type KidsState } from "./kids";

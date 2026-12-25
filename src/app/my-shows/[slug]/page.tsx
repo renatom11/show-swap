@@ -9,6 +9,7 @@ import { KidsField } from "@/components/kids/KidsField";
 import { TableLine } from "@/components/line/TableLine";
 import { OfferAlone } from "@/components/offered/OfferAlone";
 import { PocketKeeper } from "@/components/pocket/PocketKeeper";
+import { Ring } from "@/components/ring/Ask";
 import { TableWatch } from "@/components/table/TableWatch";
 import { Button, EmptyState, Notice, Panel, SubmitButton, Textarea } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
@@ -139,6 +140,8 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
 
   /** Something can be bought into this case now. */
   const open = offersOpen(show, readAt) && !reg.removed_at, skip = open || phase === "live" ? blockedHere(user.id, show.id) : [];
+  /** Somebody waits for an answer: now a phone that rings is worth something. */
+  const rings = open && (top.now.some((n) => n.key === "holds") || (line?.first?.waiting ?? 0) > 0);
   return (
     <div className="page">
       {heading}
@@ -163,6 +166,7 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
       <div className="mb-6 flex flex-col">
         {(phase === "live" || open) && entries.length > 0 && <AskFor have={phase === "live"} buy={open} />}
         {(entries.length > 0 || top.now.length > 0) && <NowList items={top.now} />}
+        {rings && <Ring who={user.id} why="table" className="mb-5" />}
         {away && <div className={away.state === "here" ? undefined : "order-first"}><AwayControl showVendorId={reg.id} slug={show.slug} view={away} now={readAt.getTime()} /></div>}
         {entries.length > 0 && <><ToolRow tools={top.tools} /><MoreTools tools={top.tools.filter((t) => !t.daily)} /></>}
         {phase === "live" && entries.length > 0 && !reg.removed_at && <Helping help={help} showId={show.id} slug={show.slug} />}

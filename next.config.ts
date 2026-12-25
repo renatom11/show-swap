@@ -51,6 +51,7 @@ const nextConfig: NextConfig = {
       // The same for "Want to buy it?": fetched and drawn on the phone only.
       "@/components/offered/Offer": { browser: "./src/components/offered/Offer.tsx", default: "./src/components/offered/none.ts" },
       "@/components/line/LineBar": { browser: "./src/components/line/LineBar.tsx", default: "./src/components/line/none.ts" },
+      ...Object.fromEntries(["Ring", "RingSwitch"].map((file) => [`@/components/ring/${file}`, { browser: `./src/components/ring/${file}.tsx`, default: "./src/components/ring/none.ts" }])),
       "@/lib/told/told": { browser: "./src/lib/told/told.ts", default: "./src/lib/told/empty.ts" },
       ...Object.fromEntries(Object.entries(SHARED).map(([file, once]) => [importOf(file), { browser: `./src/lib/${file}`, default: `./src/lib/${once}` }])),
     } : {},

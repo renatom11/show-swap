@@ -8,6 +8,7 @@ import { saleUndone } from "./handed";
 import { tellHolders } from "./leaving";
 import { rememberLetGo, settleMissing } from "./missing-settle";
 import { settleLoops } from "./loop-settle";
+import { anyRinger, ringHold } from "./ring";
 import { isOneOf, shownWith, touchShown } from "./shown";
 
 export const INTENTS: readonly Intent[] = ["for_sale", "for_trade", "sale_or_trade", "pc"];
@@ -137,11 +138,20 @@ export function closeOpenReservations(
   const db = getDb();
   const now = nowIso();
   for (const ids of chunks(showCardIds)) {
+    ringEnding(ids, opts.exceptReservationId, opts.confirmedTo === "completed");
     db.prepare(
       `UPDATE reservations SET status = CASE status WHEN 'confirmed' THEN ? ELSE 'declined' END, updated_at = ?
        WHERE status IN ('pending','confirmed') AND id != ? AND show_card_id IN (${placeholders(ids.length)})`,
     ).run(opts.confirmedTo ?? "declined", now, opts.exceptReservationId ?? 0, ...ids);
   }
+}
+
+/** Whoever has a phone that rings and an open hold on these: it is about to end. `pendingOnly`: whoever had it on hold is probably the buyer. */
+function ringEnding(showCardIds: readonly number[], except = 0, pendingOnly = false): void {
+  if (!anyRinger()) return;
+  const rows = getDb().prepare(`SELECT id, requester_id, status FROM reservations WHERE status IN ('pending','confirmed') AND id != ? AND show_card_id IN (${placeholders(showCardIds.length)})`)
+    .all(except, ...showCardIds) as { id: number; requester_id: number; status: string }[];
+  for (const r of rows) if (r.status === "confirmed" ? !pendingOnly : true) ringHold(r.requester_id, r.id, r.status === "confirmed");
 }
 
 const MIS_TAP_MS = 15 * 60_000;
@@ -197,6 +207,7 @@ export function applyShowCardStatus(
     return;
   }
   if (status === "available") {
+    if (anyRinger()) for (const r of db.prepare("SELECT id, requester_id FROM reservations WHERE show_card_id = ? AND status = 'confirmed'").all(showCardId) as { id: number; requester_id: number }[]) ringHold(r.requester_id, r.id, true);
     db.prepare("UPDATE reservations SET status = 'declined', updated_at = ? WHERE show_card_id = ? AND status = 'confirmed'").run(now, showCardId);
   }
   if (isGone(cur.status) && cur.quantity <= 1) {

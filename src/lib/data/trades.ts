@@ -18,6 +18,7 @@ import {
   cancelReservation, completeReservation, confirmReservation, declineReservation, getMyOpenReservation, requestReservation,
 } from "./reservations";
 import { applyShowCardStatus, chunks, cleanIds, goneFromOwnCases, nowIso, placeholders, showTodaySql, tx } from "./util";
+import { hushHold } from "./ring";
 import { getRegistration } from "./vendors";
 import { postMessage } from "./message-post";
 import { assertActive, assertReach, pauseOf, whyApart } from "./standing";
@@ -766,6 +767,8 @@ export function acceptTrade(userId: number, tradeId: number): TradeView {
       const wasConfirmed = open.status === "confirmed";
       // The vendor agreed to this trade, either now or by sending it, so the hold is confirmed in their name.
       if (!wasConfirmed) confirmReservation(t.vendor_id, open.id);
+      // Whoever did not press the button gets the message below, and one ring is enough.
+      hushHold(t.attendee_id, open.id);
       link.run(open.id, wasConfirmed ? 0 : 1, r.id);
     }
     setStatus(t.id, "accepted");

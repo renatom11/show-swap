@@ -84,6 +84,10 @@ may("a page that is read, and writes down what has ended by the clock", "helping
 may("called by ./ending, ./vendors and ./reports after their own check, or tidies up after a show", "line:leavingLine", "line:leavingLines", "line:partLine", "line:sweepLines", "line:demoLineAt");
 may("ends it for either of the two; called by ./ending, or tidies up after a show", "helping:stopHelp", "helping:partHelp", "helping:sweepHelp");
 
+may("only their own phone, or it only ends something: the words are ours, and nobody else is rung", "ring-send:tryRing", "ring-send:dropDevice", "ring-send:newSession");
+may("called by other functions of the data layer, after their own check: whether a phone should ring for what they did", "ring:ring", "ring:hush", "ring:ringAsked", "ring:ringHold", "ring:ringLost", "ring:ringClosing", "ring:hushHold");
+may("housekeeping by the site itself: its key, what is due by the clock, and tidying up", "ring-send:ringKey", "ring-send:sendRings", "ring-send:sweepRings", "line:lineByClock");
+
 // secrets: the site's own random keys.
 const writers = exportedWriters(DIR, ["secrets"]);
 

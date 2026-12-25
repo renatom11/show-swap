@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { ringOnlyFor } from "@/components/ring/phone";
 import { dropToldOfOthers } from "@/components/told/kept";
 import { removeEverything, tidy } from "./store";
 
@@ -14,6 +15,7 @@ export function PocketGuard({ who, on }: { who: number | null; on: boolean }) {
   useEffect(() => {
     if (!on) dropToldOfOthers(who);
     void (on ? tidy(who) : removeEverything());
+    void ringOnlyFor(who, on);
   }, [who, on]);
   useEffect(() => {
     if (!on || !("serviceWorker" in navigator)) return;

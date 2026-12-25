@@ -22,6 +22,7 @@ import { marketValues, type MarketValue } from "./market";
 import { noticesForCards, type MissingNotice } from "./missing";
 import { notify, rowKey } from "./notifications";
 import { completeReservation, confirmReservation, getMyOpenReservation, requestReservation } from "./reservations";
+import { hushHold } from "./ring";
 import { getShow } from "./shows";
 import { holdsToday, unavailableCollectionCards } from "./trades";
 import { cleanIds, goneFromOwnCases, nowIso, placeholders, tx } from "./util";
@@ -635,6 +636,7 @@ function agree(loop: LoopRow, last: number, at?: Clock): void {
     const open = getMyOpenReservation(g.receiver_id, g.show_card_id!) ?? requestReservation(g.receiver_id, g.show_card_id!, `Agreed ${tradeName(legs.length)}. See “Three-way trades” on the show page.`);
     const wasConfirmed = open.status === "confirmed";
     if (!wasConfirmed) confirmReservation(g.giver_id, open.id);
+    if (g.receiver_id === last) hushHold(last, open.id);
     link.run(open.id, wasConfirmed ? 0 : 1, loop.id, g.pos);
   }
   const host = pickHost(show, legSeats(legs));

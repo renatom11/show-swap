@@ -1,8 +1,9 @@
 // "Take a number". A visitor takes one at a busy table and goes on looking; whoever is behind the table says "I'm free", and the next one
 // is called. The phones only see numbers: no name ever leaves this file, not even toward the vendor.
 // - One row for each table with a line (table_lines). A table without one costs a page nothing.
-// - Nothing runs by itself. What ends by the clock (a call nobody came for, a line nobody calls, closing time) is written down by settle()
-//   whenever anybody looks at the line, and each row says when that is due.
+// - What ends by the clock (a call nobody came for, a line nobody calls, closing time) is written down by settle() whenever anybody looks at
+//   the line, and each row says when that is due. Nothing runs by itself, with one exception: while somebody waits whose phone rings
+//   (./ring.ts), the server looks at that time.
 // - Two people pressing at once: every change is one transaction, and a call names the number it is meant for.
 import { plainTime } from "@/lib/away";
 import { getDb, kept } from "@/lib/db";
@@ -12,6 +13,7 @@ import {
   BACK_MIN, COMING_MIN, FEWEST_SAID, IN_USE_MIN, KEEP_MIN, LAST_MINUTES, LATE_FREE_MIN, MANY_MISSED, MAX_AT_TABLE, MAX_A_DAY, MAX_OPEN, MAX_WAITING, STILL_FREE_MIN, UNDO_MIN, aboutWait, keepMinutes, quietAfter,
   type LineHere, type MyLine, type MyNumber, type TableLine, type Told,
 } from "@/lib/line/words";
+import { SAID } from "@/lib/ring/words";
 import { waysFrom } from "@/lib/route/say";
 import { stepsFrom } from "@/lib/route/steps";
 import type { Show, ShowVendor } from "@/lib/types";
@@ -22,6 +24,7 @@ import { doorsNow } from "./hours";
 import { getShowMap } from "./maps";
 import { notify } from "./notifications";
 import { getCaseEntry } from "./case";
+import { anyRinger, isRinger, ring } from "./ring";
 import { getShow } from "./shows";
 import { assertActive, closedTo } from "./standing";
 import { tx } from "./util";
@@ -90,7 +93,23 @@ function save(row: LineRow, show: Show, at: Clock): LineRow {
   const keys = Object.keys(next) as (keyof LineRow)[], rest = keys.filter((k) => k !== "show_vendor_id");
   run(`INSERT INTO table_lines (${keys.join(", ")}) VALUES (${keys.map(() => "?").join(", ")}) ON CONFLICT (show_vendor_id) DO UPDATE SET ${rest.map((k) => `${k} = excluded.${k}`).join(", ")}`, ...keys.map((k) => next[k]));
   withLine().add(row.show_vendor_id);
+  ringNext(next);
   return next;
+}
+/** For the phones that ring: whoever is first now, and when this line moves on by the clock. */
+function ringNext(row: LineRow): void {
+  if (!row.waiting && !row.called || !anyRinger()) return;
+  const open = all<Pick<Place, "id" | "user_id" | "state">>("SELECT id, user_id, state FROM line_places WHERE show_vendor_id = ? AND state IN ('waiting','called') ORDER BY state, pos", row.show_vendor_id), first = open.find((p) => p.state === "waiting");
+  if (first) ring(first.user_id, `line:${first.id}`, "line", first.id);
+  const who = row.due_at && open.find((p) => isRinger(p.user_id));
+  if (who) ring(who.user_id, `due:${row.show_vendor_id}`, "due", row.show_vendor_id, { at: Date.parse(row.due_at) });
+}
+/** That time has come (./ring-send.ts). */
+export function lineByClock(table: number, at: Clock): void {
+  const reg = regOf(table), show = reg && getShow(reg.show_id), row = show && rowOf(table);
+  if (!row) return;
+  if (row.due_at > iso(ms(at))) ringNext(row);
+  else lineRow(table, show, at);
 }
 
 /** The break at a table now, or when the last one ended. Somebody who waits is not made to pay for it. */
@@ -140,6 +159,9 @@ const said = (words: string, reg: Reg) => words.replace("{vendor}", () => `${nam
 function tell(p: Place, show: Show, words: string, about: "called" | "over", href?: string): void {
   const reg = regOf(p.show_vendor_id);
   if (reg) notify(p.user_id, { kind: "line", dedupeKey: `line:${p.id}@${p.taken_at}:${about}${about === "called" ? p.again : ""}`, href: href ?? `/shows/${show.slug}/vendors/${reg.id}#number`, text: said(words, reg) });
+  // The row of this place goes with the table, so what the phone says is written now.
+  if (reg && href) ring(p.user_id, `line:${p.id}`, "said", p.id, { hint: JSON.stringify({ show: show.id, ...SAID.lineOver(p.number, reg.booth), u: href }) });
+  else if (reg) ring(p.user_id, `line:${p.id}`, "line", p.id);
 }
 const timeOf = (show: Show, at: string) => plainTime(minuteAt(show, at));
 
@@ -211,6 +233,7 @@ export function takeNumber(userId: number, table: number, at: Clock = new Date()
     // The clock of a line begins with the first who waits in it, not with the last call an hour ago.
     save({ ...row, last: n, since: row.waiting && row.since ? row.since : iso(now), missed: row.waiting ? row.missed : "" }, show, at);
     if (n === 1) notify(reg.user_id, { kind: "line", dedupeKey: `line:${table}:${day}@${iso(now)}`, href: `/my-shows/${show.slug}#line`, text: "Somebody took a number at your table, because it is busy. When you are free, tap “I’m free” on My case and say the number out loud." });
+    if (n === 1) ring(reg.user_id, `table:${table}`, "table", table);
   });
 }
 /** What is left of an earlier day is over, whatever it was. */

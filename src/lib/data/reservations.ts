@@ -5,6 +5,7 @@ import { HOLD_VIEW, holdsIn } from "./case-desk";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { settleLoops } from "./loop-settle";
 import { assertLoose } from "./lot-guard";
+import { isRinger, ringAsked, ringClosing, ringHold } from "./ring";
 import { applyShowCardStatus, chunks, cleanIds, nowIso, placeholders, tx } from "./util";
 import { assertActive, assertReach } from "./standing";
 
@@ -72,10 +73,10 @@ export function requestReservation(userId: number, showCardId: number, note = ""
   const db = getDb();
   const sc = db
     .prepare(
-      `SELECT sc.status AS status, sv.user_id AS vendor_id FROM show_cards sc
+      `SELECT sc.status AS status, sv.user_id AS vendor_id, sv.show_id FROM show_cards sc
        JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE sc.id = ? AND sv.removed_at = ''`,
     )
-    .get(showCardId) as { status: ShowCardStatus; vendor_id: number } | undefined;
+    .get(showCardId) as { status: ShowCardStatus; vendor_id: number; show_id: number } | undefined;
   if (!sc) throw new NotFoundError("That card is not in a case");
   if (sc.vendor_id === userId) throw new NotAllowedError("You cannot hold your own card for yourself");
   assertReach(userId, sc.vendor_id);
@@ -91,6 +92,7 @@ export function requestReservation(userId: number, showCardId: number, note = ""
   const info = db
     .prepare("INSERT INTO reservations (show_card_id, requester_id, note, eta) VALUES (?, ?, ?, ?)")
     .run(showCardId, userId, (note ?? "").trim(), (eta ?? "").trim());
+  if (isRinger(sc.vendor_id)) ringAsked(sc.vendor_id, sc.show_id, Number(info.lastInsertRowid));
   return load(Number(info.lastInsertRowid));
 }
 
@@ -109,6 +111,8 @@ export function confirmReservation(userId: number, reservationId: number): Reser
     setReservationStatus(reservationId, "confirmed");
     getDb().prepare("UPDATE show_cards SET status = 'reserved', updated_at = ? WHERE id = ?").run(nowIso(), r.show_card_id);
     settleLoops([r.card_id]);
+    ringHold(r.requester_id, reservationId);
+    ringClosing(r.requester_id, r.show_id);
     return load(reservationId);
   });
 }
@@ -121,6 +125,7 @@ export function declineReservation(userId: number, reservationId: number): Reser
     if (r.status !== "pending" && r.status !== "confirmed") throw new ValidationError(`A ${r.status} reservation cannot be declined`);
     if (r.status === "confirmed") assertLoose([r.show_card_id], true);
     setReservationStatus(reservationId, "declined");
+    ringHold(r.requester_id, reservationId, r.status === "confirmed");
     if (r.status === "confirmed") release(r.show_card_id);
     settleLoops([r.card_id]);
     return load(reservationId);

@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import Link from "@/components/Link";
 import { cx } from "@/components/cx";
+import { Ring } from "@/components/ring/Ask";
 import { Button, EmptyState, PageHeader, Panel } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { listThreads, tradesWaitingCount, type ThreadSummary } from "@/lib/data";
+import { getShow, listThreads, offersOpen, tradesWaitingCount, type ThreadSummary } from "@/lib/data";
 import { PendingRequestsBanner } from "@/app/reservations/_components/PendingRequestsBanner";
 import { TradesButton } from "@/app/trades/_components/TradesButton";
 import { AutoRefresh } from "./_components/AutoRefresh";
@@ -15,10 +16,12 @@ export default async function InboxPage() {
   const user = await requireUser("/inbox");
   // A conversation starts with its first message. One that was only opened is not worth a line.
   const threads = listThreads(user.id).filter((t) => t.last_at !== null);
+  const fresh = threads.find((t) => t.unread > 0 && t.show_id !== null), at = fresh ? getShow(fresh.show_id!) : null;
   return (
     <div className="page">
       <PageHeader title="Inbox" actions={<><TradesButton waiting={tradesWaitingCount(user.id)} /><Button href="/reservations" variant="secondary" size="sm">Holds</Button></>} />
       <PendingRequestsBanner userId={user.id} className="mb-6" />
+      {at && offersOpen(at) && <Ring who={user.id} why="inbox" className="mb-6" />}
       {threads.length === 0 ? (
         <EmptyState title="No messages yet" action={<Button href="/shows">Browse shows</Button>}>
           Open a card at a show and message the vendor about a price, a trade or a time to meet.

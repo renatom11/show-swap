@@ -25,7 +25,7 @@ export const isDemoAccount = (email: string) => email.toLowerCase().endsWith(DEM
 
 /** table.column -> "delete": those rows go. Anything else says why they stay, and the code below empties what is personal in them. */
 export const USER_COLUMNS: Record<string, string> = {
-  "sessions.user_id": "delete", "lists.owner_id": "delete", "wants.user_id": "delete", "notifications.user_id": "delete", "bring_requests.user_id": "delete", "case_spot_asks.user_id": "delete", "line_places.user_id": "delete",
+  "sessions.user_id": "delete", "lists.owner_id": "delete", "wants.user_id": "delete", "notifications.user_id": "delete", "bring_requests.user_id": "delete", "case_spot_asks.user_id": "delete", "line_places.user_id": "delete", "push_devices.user_id": "delete", "rings.user_id": "delete",
   "walks.user_id": "delete", "walk_cards.user_id": "delete", "walk_skips.user_id": "delete", "walk_seen.user_id": "delete", "walk_dues.user_id": "delete",
   "what_now_passed.user_id": "delete", "day_shares.user_id": "delete", "stamps.user_id": "delete", "loop_offers.user_id": "delete", "loop_optouts.user_id": "delete", "loop_passes.user_id": "delete",
   "set_chases.user_id": "delete", "handshakes.visitor_id": "delete", "passport_names.user_id": "delete", "card_looks.user_id": "delete", "eyes_photos.by_id": "delete",
