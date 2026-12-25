@@ -9,12 +9,14 @@ import { isSport } from "@/lib/boxes/sets";
 import { clausesOf } from "@/lib/sell/clauses";
 import { kindsIn, limitsOf, nameIn, type Limits, type Not } from "@/lib/sell/limits";
 import { KINDS, MAX_LINE, MAX_NAME, MAX_NAMES, buyingWords, cleanBuying, isBuying, thingOfLine, type Buying } from "@/lib/sell/kinds";
+import { speciesIn } from "@/lib/kids/species";
 import { readWhole } from "@/lib/tables/card";
+import { isNonSport } from "@/lib/tables/nonsport";
 import { LINE_MAX, MAKERS, isBought, lineAbout, lineHasPrice, readLine, type CardLine } from "@/lib/tables/line";
 import type { Card, Show, ShowVendor } from "@/lib/types";
 import { getUser } from "./accounts";
 import { parseAsk } from "./ask-text";
-import { guessCategory, lookedForToday } from "./asks";
+import { guessOf, lookedForToday } from "./asks";
 import { addCardsToCase, removeManyFromCase, setLocation } from "./case";
 import { myBuying, saveBuying } from "./buying";
 import { createCard, deleteCard, updateCard, type CardInput } from "./cards";
@@ -112,11 +114,13 @@ export interface QuickLine {
   read?: LineRead;
   /** Bought: where it lies. Only once that was tapped, so that a line that is sent again does not move a card. */
   behind?: boolean;
+  /** Tapped below the line: one of the answers to "What kind?". */
+  kind?: string;
 }
 export interface LineRead { name: string; about: string }
 export interface QuickResult {
   /** By key. `error`: this line cannot be a card as it is, and why. Everything else has arrived. */
-  lines: Record<string, { error?: string; /** The name is one word: who it can be (./surname.ts). */ who?: string[]; read?: LineRead }>;
+  lines: Record<string, { error?: string; /** The name is one word: who it can be (./surname.ts). */ who?: string[]; read?: LineRead; /** Nothing says what kind of card it is: what it can be, the best guess first. */ kinds?: string[] }>;
   /** Cards of the case that can be seen. */
   shown: number;
   /** How many of the cards from here MIN_ASKERS people or more looked for at this show today. 0 also for fewer people. */
@@ -137,22 +141,39 @@ function cleanLines(v: unknown): QuickLine[] {
     const l = (x && typeof x === "object" ? x : {}) as Record<string, unknown>, key = flat(l.key, 40);
     // A plain object keeps them.
     if (!/^[a-z0-9-]{4,40}$/.test(key)) continue;
-    out.set(key, { key, text: flat(l.text, LINE_MAX), grader: flat(l.grader, 12), grade: flat(l.grade, 8), condition: flat(l.condition, 20), cert: flat(l.cert, 20), gone: l.gone === true, same: l.same === true, of: Number.isSafeInteger(l.of) ? Number(l.of) : 0, ...(typeof l.behind === "boolean" && { behind: l.behind }) });
+    out.set(key, { key, text: flat(l.text, LINE_MAX), grader: flat(l.grader, 12), grade: flat(l.grade, 8), condition: flat(l.condition, 20), cert: flat(l.cert, 20), gone: l.gone === true, same: l.same === true, of: Number.isSafeInteger(l.of) ? Number(l.of) : 0, ...(typeof l.behind === "boolean" && { behind: l.behind }), ...(CHOICES.has(flat(l.kind, 20)) && { kind: flat(l.kind, 20) }) });
   }
   return [...out.values()];
 }
 
 const CATEGORY: Record<string, string> = { pokemon: "Pokemon", magic: "Magic", "yu gi oh": "Yu-Gi-Oh!" };
 const KNOWN = new Set(KINDS.map(([k]) => k));
-/** What My cards calls it, "" when nothing says. `line`: with the maker and the set still in the name. */
-function categoryOf(showId: number, line: CardLine): string {
+const SPORTS = ["Baseball", "Basketball", "Football", "Hockey", "Non-sport"], CHOICES = new Set(["Pokemon", "Magic", "Yu-Gi-Oh!", ...SPORTS, "Soccer"]);
+/** Before this year there was no such game. */
+const GAMES_FROM = 1993;
+/** What My cards calls it, "" when nothing says. `line`: with the maker and the set still in the name. `kinds`: what to ask, when that is only a guess. */
+function categoryOf(showId: number, text: string, line: CardLine): { category: string; kinds: string[] } {
+  if (isNonSport(text)) return { category: "Non-sport", kinds: [] };
+  const old = MAKERS.test(text) || (readWhole(text).year ?? GAMES_FROM) < GAMES_FROM, said = saidOf(line);
+  if (said) return { category: said, kinds: [] };
+  const ask = parseAsk(line.name), name = parseAsk(readWhole(text).name);
+  if (!ask) return { category: "", kinds: [] };
+  if (!old && speciesIn(line.name)) return { category: "Pokemon", kinds: [] };
+  // The name by itself first: "1980 Topps Rickey Henderson" is on no card word for word, and Rickey Henderson is on many.
+  let g = guessOf(line.name, ask.key);
+  if (!g.sure && name && name.key !== ask.key && name.key.includes(" ")) { const own = guessOf(name.words, name.key); if (own.sure) g = own; }
+  if (!g.sure && !g.category) g.category = (getDb().prepare("SELECT category FROM show_asks WHERE show_id = ? AND key = ? LIMIT 1").get(showId, ask.key) as { category: string } | undefined)?.category ?? "";
+  // A Topps card is no Magic card, and one from 1962 is of no game.
+  if (old && g.category && !isSport(g.category)) g = { category: "", sure: false };
+  if (g.sure) return { category: g.category, kinds: [] };
+  return { category: g.category, kinds: [...new Set([...(CHOICES.has(g.category) ? [g.category] : []), ...(old ? [] : ["Pokemon", "Magic", "Yu-Gi-Oh!"]), ...SPORTS])] };
+}
+/** What the words of the line say by themselves. */
+function saidOf(line: CardLine): string {
   const text = [line.name, line.card_number].filter(Boolean).join(" ");
   const [kind = ""] = thingOfLine("", text).kinds, game = kind.split(":")[0];
   if (kind && kind !== "sport:old") return CATEGORY[game] ?? (KNOWN.has(game) ? game.replace(/\b[a-z]/g, (c) => c.toUpperCase()) : "");
-  const ask = parseAsk(line.name);
-  if (!ask) return "";
-  const asked = getDb().prepare("SELECT category FROM show_asks WHERE show_id = ? AND key = ? LIMIT 1").get(showId, ask.key) as { category: string } | undefined;
-  return asked?.category || guessCategory(line.name, ask.key);
+  return "";
 }
 /** A listing of the same card, for what is printed on it. The number of one that is gone may be another card's by now, so the words have to agree. */
 function printOf(of: number, text: string): Pick<Fields, "name" | "category" | "set_name" | "card_number" | "year" | "variant"> | null {
@@ -162,18 +183,19 @@ function printOf(of: number, text: string): Pick<Fields, "name" | "category" | "
 }
 type Fields = Required<Pick<CardInput, "name" | "category" | "set_name" | "card_number" | "variant" | "condition" | "grader" | "grade" | "cert_number" | "quantity" | "notes">> & { year: number | null };
 /** `had`: the card this line made. A line that still says what is on it changes nothing but its shape, whatever was filled in by hand since. */
-export function cardOf(showId: number, l: QuickLine, had?: Card): Fields {
+export function cardOf(showId: number, l: QuickLine, had?: Card): Fields { return readQuickLine(showId, l, had).fields; }
+function readQuickLine(showId: number, l: QuickLine, had?: Card): { fields: Fields; kinds: string[] } {
   // A phone sends what was tapped, but anybody can send anything.
   if ([l.text, l.grader, l.grade, l.condition, l.cert].some((x) => x && lineHasPrice(x))) throw new ValidationError("Leave out the price. You agree on it at the table.");
   const r = readLine(l.text), print = isBought(l) ? printOf(l.of ?? 0, l.text) : null;
   if (!r.name) throw new ValidationError("Say which card it is, for example: Charizard Base PSA 6");
-  const asIs = had && (l.same || lineOf(had) === l.text) ? had : undefined;
-  const { name, category, set_name, card_number, year, variant } = asIs ?? readWhole(l.text, undefined, categoryOf(showId, r));
+  const asIs = had && (l.same || lineOf(had) === l.text) && !(l.kind && l.kind !== had.category) ? had : undefined, kind = asIs ? null : l.kind ? { category: l.kind, kinds: [] } : categoryOf(showId, l.text, r);
+  const { name, category, set_name, card_number, year, variant } = asIs ?? readWhole(l.text, undefined, kind!.category);
   const tapped = Boolean(l.grade || l.condition);
-  return {
+  return { kinds: print ? [] : kind?.kinds ?? [], fields: {
     name, category, set_name, card_number, year, variant, quantity: asIs?.quantity ?? r.copies ?? had?.quantity ?? 1, notes: had?.notes ?? r.flaw ?? "", ...print, cert_number: l.cert ?? "",
     grader: tapped ? (l.grade ? l.grader ?? "" : "") : r.grader || (l.cert ? l.grader ?? "" : ""), grade: tapped ? l.grade ?? "" : r.grade, condition: tapped ? (l.grade ? "" : l.condition ?? "") : r.condition,
-  };
+  } };
 }
 
 /** Key -> cards.id. 0: taken out again. Below 0: a card that was in My cards before, so taking it out here leaves it there. */
@@ -221,7 +243,7 @@ export function saveQuick(userId: number, showId: number, sent: unknown, at: Clo
           }
           kept[l.key] = 0;
         } else {
-          const f = cardOf(show.id, l, card);
+          const { fields: f, kinds } = readQuickLine(show.id, l, card);
           if (card && known < 0) { out.lines[l.key] = { read: readOf(card) }; continue; }
           if (card) {
             const next = Object.entries(sort === "bought" ? { condition: f.condition, grader: f.grader, grade: f.grade } : f).filter(([k, v]) => String(card[k as keyof Card] ?? "") !== String(v ?? ""));
@@ -246,7 +268,8 @@ export function saveQuick(userId: number, showId: number, sent: unknown, at: Clo
             made[sort]++;
           }
           const who = sort === "quick" ? whoIsMeant(show.id, f) : [];
-          out.lines[l.key] = { ...(who.length && { who }), ...(sort === "quick" && { read: readOf(f) }) };
+          // One question at a time: who it is comes first.
+          out.lines[l.key] = { ...(who.length ? { who } : kinds.length && sort === "quick" && { kinds }), ...(sort === "quick" && { read: readOf(f) }) };
           continue;
         }
         out.lines[l.key] = {};

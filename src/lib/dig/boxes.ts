@@ -152,23 +152,29 @@ export function boxFits(b: Pick<DigBox, "says">, set: { key: string; name: strin
   return kind < 0 ? { fit: "", say: "", at: -1 } : { fit: "kind", say: b.says[kind], at: kind };
 }
 
-/** Dividers a search names: "rattata evolving skies" names Evolving Skies, "1996 topps basketball" the 90s basketball. A sport or a game alone is no answer. */
+/** "About 4000: 1950s Topps": what stands behind the colon. */
+export const bareSay = (say: string) => say.replace(/^.*:\s*(?=\S)/, "");
+/** Dividers a search names: "rattata evolving skies" names Evolving Skies, "1996 topps basketball" the 90s basketball. "1958 Topps" the box of 1950s Topps. A sport or a game alone is no answer. */
 export function saysFor(says: readonly string[], q: string): string[] {
   const raw = ` ${norm(q)} `, asked = yearsOf(q), sport = sportIn(raw);
   if (!raw.trim()) return [];
   const numbers = /\d+\s*\/\s*\d+/.test(q);
-  return says.filter((say) => {
-    const n = norm(say), words = without(n);
+  return says.filter((whole) => {
+    const say = bareSay(whole), n = norm(say), words = without(n), years = yearsOf(say);
+    // One lies inside the other: 1958 in the fifties, and a box of the fifties in "vintage".
+    const inside = asked !== null && years !== null && (asked[0] >= years[0] && asked[1] <= years[1] || years[0] >= asked[0] && years[1] <= asked[1]);
     if (sportIn(n)) {
-      const years = yearsOf(say), left = without(tidy(n.replace(new RegExp(SPORT.source, "g"), " ").replace(YEARS, " ")));
-      if (sport && sport !== sportIn(n) || !asked && years || asked && years && (asked[0] < years[0] || asked[1] > years[1])) return false;
+      const left = without(tidy(n.replace(new RegExp(SPORT.source, "g"), " ").replace(YEARS, " ")));
+      if (sport && sport !== sportIn(n) || years && !inside) return false;
       return left ? raw.includes(` ${left} `) : Boolean(sport && asked && years);
     }
     if (JAPANESE.test(n) !== JAPANESE.test(raw)) return false;
     // In "165/151" it is the size of the set or the card's own number.
     if (/^\d+$/.test(words) && numbers) return false;
     if (words.length < 2 || /^(?:vintage|modern|stars?|promos?|inserts?|rookies?)$/.test(words)) return false;
-    return raw.includes(` ${words} `) || raw.includes(` ${n} `);
+    if (raw.includes(` ${words} `) || raw.includes(` ${n} `)) return true;
+    const made = inside ? without(tidy(n.replace(YEARS, " "))) : "";
+    return made.length > 2 && raw.includes(` ${made} `);
   });
 }
 

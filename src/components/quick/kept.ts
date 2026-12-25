@@ -6,15 +6,17 @@ import type { QuickLine } from "@/lib/data";
 import { isBought } from "@/lib/tables/line";
 
 /** `sent`: the line as the server last took it (sign), "" = never. `error`: why it cannot be a card as it is. */
-/** `who`: people it can be, when the line has one word of a name. Empty: they said to leave it. */
-export type KeptLine = QuickLine & { sent: string; error?: string; who?: string[] };
+/** `who`: people it can be, when the line has one word of a name. Empty: they said to leave it. `kinds`: the same for what kind of card it is. */
+export type KeptLine = QuickLine & { sent: string; error?: string; who?: string[]; kinds?: string[] };
 interface Kept { v: 1; who: number; slug: string; lines: KeptLine[] }
 
 const KEY = "showswap:quick:";
 const keyOf = (who: number, slug: string) => `${KEY}${who}:${slug}`;
-export const sign = (l: QuickLine): string => JSON.stringify([l.text, l.grader ?? "", l.grade ?? "", l.condition ?? "", l.cert ?? "", l.gone === true, ...(isBought(l) ? [l.behind ?? null] : [])]);
+export const sign = (l: QuickLine): string => JSON.stringify([l.text, l.grader ?? "", l.grade ?? "", l.condition ?? "", l.cert ?? "", l.gone === true, ...(isBought(l) ? [l.behind ?? null] : []), ...(l.kind ? [l.kind] : [])]);
 /** The words that the server last took. */
 export const textOf = (sent: string): string | null => { try { return (JSON.parse(sent || "[]") as string[])[0] ?? null; } catch { return null; } };
+/** The kind that the server last took, "" for none. What was put right by hand since is not undone by saying it again. */
+export const kindOf = (sent: string): string => { try { const k = (JSON.parse(sent || "[]") as unknown[]).slice(6).at(-1); return typeof k === "string" ? k : ""; } catch { return ""; } };
 export const isSent = (l: KeptLine) => l.sent === sign(l);
 
 export function readQuick(who: number, slug: string): KeptLine[] {

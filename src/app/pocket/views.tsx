@@ -3,7 +3,13 @@
 import { AcrossLine } from "@/components/across/Across";
 import { Digging } from "@/components/dig/Digging";
 import { readDig } from "@/components/dig/kept";
-import { digWords, missWords } from "@/lib/dig/boxes";
+import { digWords, missWords, saysFor } from "@/lib/dig/boxes";
+import { boxWords, isQuestion, languageIn } from "@/lib/search/ask";
+import { isOnly, surnameIn } from "@/lib/search/surname";
+import { typeIn } from "@/lib/search/types";
+import { moneyWish, wishWords } from "@/lib/search/wishes";
+import { BoxLine, OnlySurname, TypeLine } from "@/components/search/Beside";
+import { properLabel } from "@/lib/search/label";
 import { useDeferredValue, useMemo, useState, type ReactNode } from "react";
 import { WalkMap } from "@/app/shows/[slug]/walk/WalkMap";
 import { IntentBadge, LOCATION_SHORT, LocationBadge, StatusBadge } from "@/components/badges";
@@ -29,7 +35,7 @@ import { AwayTag } from "@/components/away/AwayTag";
 import { PlaceLinks } from "@/components/floormap/PlaceLinks";
 import { WayTo } from "@/components/floormap/WayTo";
 import { PlaceAnswer } from "@/components/search/PlaceAnswer";
-import { readPlace, readSpot, spotParam } from "@/lib/search/place";
+import { readSpot, spotParam } from "@/lib/search/place";
 import { boothIndex, matchBooths } from "@/lib/floormap";
 import { NOT_TODAY, backWords } from "@/lib/away";
 import { showPhase } from "@/lib/format";
@@ -126,19 +132,34 @@ export function ShowView({ copy, mine, base, query, from, go }: ViewProps) {
   const { show, map } = copy;
   const phase = showPhase(show);
   const [text, setText] = useState(query.get("q") ?? "");
+  // A link in the results can bring another search.
+  const inAddress = query.get("q") ?? "", [was, setWas] = useState(inAddress);
+  if (inAddress !== was) { setWas(inAddress); if (inAddress !== text.trim()) setText(inAddress); }
   // The box never waits for the list.
   const q = useDeferredValue(text.trim().slice(0, 100));
   const intent = INTENTS.includes(query.get("intent") ?? "") ? (query.get("intent") as Intent) : undefined;
   const location = PLACES.includes(query.get("location") ?? "") ? (query.get("location") as CardLocation) : undefined;
   const category = query.get("category") ?? "";
   const filters = [category, intent && INTENT_LABEL[intent], location && LOCATION_SHORT[location]].filter(Boolean);
-  const searching = Boolean(q) || filters.length > 0;
+  const searching = Boolean(q) || filters.length > 0 || query.has("type");
   const [literal, setLiteral] = useState("");
-  const named = useMemo(() => (q ? readPlace(q, map, copy.vendors) : null), [q, map, copy]);
-  const { cards: found, meant } = useMemo(() => {
-    const filters = { q, category, intent, location };
-    return !searching ? { cards: [], meant: "" } : q === literal || named ? { cards: searchPocket(copy, filters), meant: "" } : askPocket(copy, filters);
-  }, [copy, searching, q, literal, named, category, intent, location]);
+  const kind = typeIn(query.get("type") ?? "")?.type;
+  const { cards: found, meant, asked, noValue, noYear } = useMemo(() => (kind && !q ? askPocket(copy, { q: `${kind} type` }) : askPocket(copy, { q, category, intent, location }, q === literal)), [copy, kind, q, literal, category, intent, location]);
+  const beside = useMemo(() => {
+    if (!q || asked.spot) return null;
+    const said = asked.wishes ? null : surnameIn(meant || asked.words, found);
+    const only = !said || filters.length ? [] : searchPocket(copy, { q: said.rest }).filter((c) => !isGone(c) && isOnly(c, said.surname));
+    const type = found.length && !asked.wishes && !filters.length ? typeIn(q) : null;
+    return {
+      boxes: copy.vendors.flatMap((v) => (v.boxes ?? []).flatMap((b) => saysFor(b.says, boxWords(asked)).slice(0, 1).map((say) => ({ v, kind: b.kind, say })))),
+      only: said && only.length ? { surname: said.surname, cards: only } : null,
+      type: type && !type.q && askPocket(copy, { q: `${type.type} type` }).cards.length ? type.type : null,
+    };
+  }, [copy, q, asked, meant, found, filters.length]);
+  const named = asked.spot, wish = asked.wishes, wished = wish ? [asked.words && properLabel(meant || asked.words), ...wishWords(wish)].filter(Boolean).join(", ") : "";
+  const lost = Boolean(q) && !found.length && !named && (asked.lost || (q === literal && isQuestion(q)));
+  const language = q && !named && !found.length ? languageIn(asked.words) : null;
+  const noLanguage = !language ? "" : searchPocket(copy, { q: language.word }).length ? `No “${language.rest}” in the saved copy is marked as ${language.name}` : `No vendor here has marked a card as ${language.name}`;
   const round = useMemo(() => walkOrder(map, found, from), [map, found, from]);
   const vendors = useVendorCards(copy);
   const place = [show.venue, [show.city, show.region].filter(Boolean).join(", ")].filter(Boolean).join(" · ");
@@ -187,9 +208,10 @@ export function ShowView({ copy, mine, base, query, from, go }: ViewProps) {
       <div className="page">
         {searching ? (
           <section aria-labelledby="found">
-            {named && <PlaceAnswer place={named} map={map} slug={show.slug} away={(v) => awayInPocket(copy, v.id)} kids={() => kindInPocket(copy)} saved className="mb-4" />}
-            <h2 id="found" className="type-title text-xl md:text-2xl" role="status">{named && !found.length ? <>No card for “{q}”</> : quickAnswer(found, phase === "live").text}</h2>
-            {meant && <Instead q={q} meant={meant} back={() => setLiteral(q)} />}
+            {named && <PlaceAnswer place={named} map={map} slug={show.slug} away={(v) => awayInPocket(copy, v.id)} kids={() => kindInPocket(copy)} boxes={() => copy.vendors.filter((v) => v.boxes?.length)} saved className="mb-4" />}
+            <h2 id="found" className="type-title text-xl md:text-2xl" role="status">{named && !found.length ? (asked.words ? <>No card for “{asked.words}”</> : <>That is what this show has for “{q}”</>) : !found.length && beside?.boxes.length ? "No card, but a box to dig through" : !found.length && (lost || language || wish) ? "No card for that" : quickAnswer(found, phase === "live").text}</h2>
+            {wish ? <p className="mt-1 leading-snug" data-wish>Showing <b>{wished}</b>.{moneyWish(wish) && " The figure comes from a price site or the vendor’s own file. The vendor names the price."}{wish.type && " By the types in the games. A card can show another one."}{noValue > 0 && ` ${plural(noValue, "more card")} ${noValue === 1 ? "has" : "have"} no market value yet.`}{noYear > 0 && ` ${plural(noYear, "more card")} ${noYear === 1 ? "has" : "have"} no year on the list.`} {q && <button type="button" onClick={() => setLiteral(q)} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">Only “{q}”</button>}</p> : null}
+            {meant && !wish && <Instead q={q} meant={meant} back={() => setLiteral(q)} />}
             {filters.length > 0 && (
               <p className="mt-1">Only {filters.join(", ")}. <a href={q ? `${base}?q=${encodeURIComponent(q)}` : base} className={LINK}>Look at everything</a></p>
             )}
@@ -203,7 +225,12 @@ export function ShowView({ copy, mine, base, query, from, go }: ViewProps) {
             <div className="mt-3">
               {found.length > 0
                 ? <CardList key={q} cards={found} base={base} mine={mine} vendor />
-                : named ? null : <EmptyState title={q ? `“${q}” is not in the saved copy` : "No cards match"}>{hallLine({ joined: vendors.filter((v) => v.card_count > 0).length, tables: copy.tables || map?.booths.length || 0 }, phase)} Or try fewer words, just the name.</EmptyState>}
+                : named ? null : lost ? <EmptyState title={`Nothing here for “${q}”`}>This box knows the cards, the vendors, booth numbers and the places on the map. Try one word, like “restroom”, a booth number, or a name.</EmptyState>
+                : language ? <EmptyState title={noLanguage} action={language.rest && <a href={`${base}?q=${encodeURIComponent(language.rest)}`} className={buttonClass()}>Search “{language.rest}”</a>}>A vendor may have one all the same: few of them write down the language. Ask at the table.</EmptyState>
+                : beside?.boxes.length ? null : <EmptyState title={wish ? "Nothing in the saved copy fits all of that" : q ? `“${q}” is not in the saved copy` : "No cards match"}>{hallLine({ joined: vendors.filter((v) => v.card_count > 0).length, tables: copy.tables || map?.booths.length || 0 }, phase)} Or try fewer words, just the name.</EmptyState>}
+              {beside?.type && <TypeLine type={beside.type} href={`${base}?type=${beside.type}`} />}
+              {beside && beside.boxes.length > 0 && <div className="mt-4 max-w-2xl">{beside.boxes.slice(0, 4).map((b, i) => <BoxLine key={i} vendor={b.v.name} booth={b.v.booth} say={b.say} kind={b.kind} href={`${base}/vendors/${b.v.id}`} />)}</div>}
+              {beside?.only && <OnlySurname {...beside.only} base={base} more={`${base}?q=${encodeURIComponent(beside.only.surname)}`} className="mt-8" />}
             </div>
           </section>
         ) : (

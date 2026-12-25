@@ -1,7 +1,7 @@
 // "Dig here": boxes whose cards nobody will ever list, and the people who are missing numbers from the sets on their dividers. A vendor says
 // what a box is (one row in dig_boxes, public like what they buy, never a price). Somebody building one of those sets gets the table as a
 // stop on their walk (./walk) and a list to dig with. Found is a tick in their own set (./sets); the vendor learns nothing about anybody.
-import { cleanDigBox, cleanDigBoxes, boxFits, publicBox, readSays, saysFor, saysPrice, NO_PRICE, asksForBoxes, MAX_DIG_BOXES, MAX_SAYS, MAX_SAY, type DigBox, type DigSet, type DigTable, type WalkDig } from "@/lib/dig/boxes";
+import { cleanDigBox, cleanDigBoxes, boxFits, publicBox, readSays, saysFor, saysPrice, NO_PRICE, MAX_DIG_BOXES, MAX_SAYS, MAX_SAY, type DigBox, type DigSet, type DigTable, type WalkDig } from "@/lib/dig/boxes";
 import { layOut } from "@/lib/boxes/layout";
 import { getDb, kept } from "@/lib/db";
 import { showPhase, showToday, type Clock } from "@/lib/format";
@@ -88,10 +88,9 @@ export function digBoxesAt(showId: number): DigHere[] {
   return openCases(showId).flatMap((c) => { const boxes = by.get(c.user_id); return boxes?.length ? [{ show_vendor_id: c.id, user_id: c.user_id, vendor: c.name, booth: c.booth, boxes }] : []; });
 }
 
-/** For a search: the boxes with a divider the words name, "2 tables have a box with Evolving Skies". For "dollar box" all of them, with `says` empty: what a box costs is not on here. */
+/** For a search: the boxes with a divider the words name, "2 tables have a box with Evolving Skies". "Dollar box" is answered by src/lib/search/place.ts. */
 export function boxesFor(showId: number, q: string): { table: DigHere; box: DigBox; says: string[] }[] {
   if (!q.trim()) return [];
-  if (asksForBoxes(q)) return digBoxesAt(showId).flatMap((table) => table.boxes.map((box) => ({ table, box, says: [] })));
   return digBoxesAt(showId).flatMap((table) => table.boxes.flatMap((box) => { const says = saysFor(box.says, q); return says.length ? [{ table, box, says }] : []; }));
 }
 

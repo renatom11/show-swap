@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getDb } from "@/lib/db";
+import { readPlace } from "@/lib/search/place";
 import type { Show, User } from "@/lib/types";
 import {
   NotAllowedError, ValidationError, addCardsToCase, addFound, addMissingList, addToWalk, boxesFor, boxesToSay, changeBoxes, createShow, digBoxesAt, digTables, dropDigBox, finishStop, getWalk, listMyCards, myBuiltSets,
@@ -54,8 +55,9 @@ describe("a box nobody lists", () => {
     saveDigBox(vendor.id, box("Evolving Skies, Jungle"));
     expect(boxesFor(show.id, "rattata evolving skies")).toMatchObject([{ table: { booth: "C04" }, says: ["Evolving Skies"] }]);
     expect(boxesFor(show.id, "rattata")).toEqual([]);
-    // Somebody who asks for a dollar box is told of every box here, and of no price.
-    expect(boxesFor(show.id, "dollar box")).toMatchObject([{ table: { booth: "C04" }, box: { says: ["Evolving Skies", "Jungle"] }, says: [] }]);
+    // Somebody who asks for a dollar box is told of every table with boxes (src/lib/search/place.ts), and of no price.
+    expect(boxesFor(show.id, "dollar box")).toEqual([]);
+    for (const q of ["dollar box", "5 dollar box", "boxes to dig through"]) expect(readPlace(q, null, []), q).toMatchObject({ boxes: true });
     getDb().prepare("UPDATE show_vendors SET removed_at = 'now' WHERE id = ?").run(table);
     expect(boxesFor(show.id, "rattata evolving skies")).toEqual([]);
   });

@@ -1,6 +1,7 @@
 // "Charizard for a child under 40 dollars", "1950s baseball": what somebody wants besides a name. Pure text, no database: the page tries it
 // only where the words as typed find nothing on any card (or say "$", which no card does), so a plain search is never read this way.
 import { normalizeText } from "@/lib/db/text";
+import { isType, typeWords, type PokemonType } from "./types";
 
 export interface Wishes {
   /** Market value in whole dollars, both ends included. */
@@ -12,6 +13,8 @@ export interface Wishes {
   buy?: boolean;
   /** Any of these categories. */
   kinds?: string[];
+  /** Pokemon of this type. */
+  type?: PokemonType;
 }
 const MOST = 10_000_000;
 /** What sports collectors call vintage; the page says the year, so nobody has to know. */
@@ -21,7 +24,7 @@ const VINTAGE_TO = 1979;
 export function readWishes(get: (name: string) => string): Wishes {
   const dollars = (s: string) => { const n = Number(s.replace(/[$,\s]/g, "")); return s.trim() && Number.isFinite(n) && n >= 0 && n <= MOST ? n : undefined; };
   const year = (s: string) => (/^\s*(1[89]|20)\d\d\s*$/.test(s) ? Number(s) : undefined);
-  const w: Wishes = { min: dollars(get("min")) || undefined, max: dollars(get("max")), from: year(get("from")), to: year(get("to")), graded: get("graded") === "1", buy: get("buy") === "1" };
+  const w: Wishes = { min: dollars(get("min")) || undefined, max: dollars(get("max")), from: year(get("from")), to: year(get("to")), graded: get("graded") === "1", buy: get("buy") === "1", ...(isType(get("type")) && { type: get("type") as PokemonType }) };
   // Filled in the wrong way round.
   if (w.min !== undefined && w.max !== undefined && w.min > w.max) [w.min, w.max] = [w.max, w.min];
   if (w.from !== undefined && w.to !== undefined && w.from > w.to) [w.from, w.to] = [w.to, w.from];
@@ -41,14 +44,14 @@ export function withTyped(href: string, typed: FormData): string {
 export const wishParams = (w: Wishes): Record<(typeof WISH_PARAMS)[number], string> => ({
   min: w.min?.toString() ?? "", max: w.max?.toString() ?? "", from: w.from?.toString() ?? "", to: w.to?.toString() ?? "", graded: w.graded ? "1" : "", buy: w.buy ? "1" : "",
 });
-export const hasWish = (w: Wishes): boolean => Boolean(w.min !== undefined || w.max !== undefined || w.from || w.to || w.graded || w.buy || w.kinds?.length);
+export const hasWish = (w: Wishes): boolean => Boolean(w.min !== undefined || w.max !== undefined || w.from || w.to || w.graded || w.buy || w.kinds?.length || w.type);
 
 const money = (n: number) => `$${n.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
 export const moneyWish = ({ min, max }: Wishes): string =>
   min !== undefined && max !== undefined ? `${money(min)} to ${money(max)}` : max !== undefined ? `${money(max)} or less` : min !== undefined ? `${money(min)} or more` : "";
 export const yearWish = ({ from, to }: Wishes): string => (from && to ? (from === to ? `from ${from}` : `from ${from} to ${to}`) : to ? `from ${to} or before` : from ? `from ${from} or later` : "");
 /** ["Basketball, Football", "graded", "$500 or more", "for sale here"] */
-export const wishWords = (w: Wishes): string[] => [(w.kinds ?? []).join(" or "), w.graded ? "graded" : "", yearWish(w), moneyWish(w), w.buy ? "for sale here" : ""].filter(Boolean);
+export const wishWords = (w: Wishes): string[] => [w.type ? typeWords(w.type) : "", (w.kinds ?? []).join(" or "), w.graded ? "graded" : "", yearWish(w), moneyWish(w), w.buy ? "for sale here" : ""].filter(Boolean);
 
 const SUM = String.raw`(\$?)\s?(\d[\d,]*(?:\.\d{1,2})?)(k?)(?![\d/])\s*(dollars?|bucks|usd)?`;
 const re = (s: string) => new RegExp(s, "i");

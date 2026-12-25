@@ -19,13 +19,15 @@ export interface PlaceAnswerProps {
   away: (v: PlaceVendor) => Away | undefined;
   /** Asked for when the words were about kids. */
   kids: () => readonly KindTable[];
+  /** Tables with boxes, when the words were about those. */
+  boxes: () => readonly PlaceVendor[];
   /** There is no signal: the help page cannot be opened. */
   saved?: boolean;
   className?: string;
 }
-export function PlaceAnswer({ place: p, map, slug, away, kids, saved, className }: PlaceAnswerProps) {
+export function PlaceAnswer({ place: p, map, slug, away, kids, boxes, saved, className }: PlaceAnswerProps) {
   const base = `/shows/${slug}`, index = boothIndex(map?.booths.map((b) => b.label) ?? []);
-  const has = p.mark && map?.landmarks.some((m) => m.kind === p.mark), glad = p.kids ? kids() : [];
+  const has = p.mark && map?.landmarks.some((m) => m.kind === p.mark), glad = p.kids ? kids() : [], dig = p.boxes ? boxes() : [];
   const walk = (to: string) => <Link href={wayHref(slug, to)} className={LINK}>{HOW_TO_WALK}</Link>;
   return (
     <section id="in-the-hall" aria-label="In the hall" className={cx("max-w-2xl divide-y divide-line rounded-xl border-2 border-line-strong bg-surface px-4 py-1", className)} data-place>
@@ -42,6 +44,24 @@ export function PlaceAnswer({ place: p, map, slug, away, kids, saved, className 
         </div>
       )}
       {p.help && (saved ? <p className="py-2 leading-snug"><b>Lost something, or a problem?</b> Ask at the entrance.</p> : <Link href={`${base}/help`} className={LINK}>Lost something, or a problem? What to do</Link>)}
+      {p.gift && (
+        <div className="py-1">
+          <p className="leading-snug"><b>A present?</b> Add a name to your search, or what you want to spend: “Pikachu under $40”.</p>
+          <Link href={`${base}?q=under+40+dollars`} className={LINK}>See what goes for $40 or less</Link>
+        </div>
+      )}
+      {p.sell && (saved ? <p className="py-2 leading-snug"><b>Found a box of cards, or selling yours?</b> The page that says who to show them to needs signal.</p> : (
+        <div className="py-1">
+          <p className="leading-snug"><b>Found a box of cards?</b> A few plain questions, and the tables to show them to. No account needed.</p>
+          <p className="flex flex-wrap gap-x-4"><Link href={`${base}/sell/box`} className={LINK}>I found a box</Link><Link href={`${base}/sell`} className={LINK}>Sell my cards</Link></p>
+        </div>
+      ))}
+      {p.boxes && (
+        <div className="py-1">
+          <p className="leading-snug">{dig.length ? <><b>Boxes to dig through.</b> These tables say what is in theirs. Prices are not on ShowSwap: ask at the table.</> : <><b>No table here has said yet what is in its boxes.</b> Many bring some all the same: ask when you walk past.</>}</p>
+          {dig.length > 0 && <ul>{dig.slice(0, NAMED).map((t) => <li key={t.id}><Link href={saved ? `${base}/vendors/${t.id}` : `${base}/dig/${t.id}`} className={LINK}><span className="min-w-0 wrap-anywhere">{t.booth && `${t.booth}: `}{t.name}</span></Link></li>)}</ul>}
+        </div>
+      )}
       {p.booth && !p.vendors.length && (
         <div className="flex flex-wrap items-center gap-x-4 py-1"><p><b className="type-number mr-2 text-xl"><span className="sr-only">Booth </span>{p.booth}</b> Not on ShowSwap yet</p>{walk(p.booth)}</div>
       )}
@@ -65,4 +85,4 @@ export function PlaceAnswer({ place: p, map, slug, away, kids, saved, className 
 
 /** The same in one sentence, for whoever hears the page. */
 export const placeSays = (p: Place): string =>
-  p.vendors.length ? p.vendors.map((v) => `${v.name}, booth ${p.booth || v.booth || "to be announced"}`).join("; ") : p.booth ? `Booth ${p.booth}` : p.mark ? (p.exit ? "Exit" : LANDMARK_LABEL[p.mark]) : p.kids ? "Tables glad to see kids" : "Lost something, or a problem?";
+  p.vendors.length ? p.vendors.map((v) => `${v.name}, booth ${p.booth || v.booth || "to be announced"}`).join("; ") : p.booth ? `Booth ${p.booth}` : p.mark ? (p.exit ? "Exit" : LANDMARK_LABEL[p.mark]) : p.kids ? "Tables glad to see kids" : p.gift ? "A present? Add a name, or what you want to spend" : p.sell ? "Found a box of cards, or selling yours?" : p.boxes ? "Boxes to dig through" : "Lost something, or a problem?";

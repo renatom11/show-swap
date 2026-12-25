@@ -98,7 +98,7 @@ export function QuickTable({ who, slug, booth, offMap, vendorId, partial, known,
       ) : <Button variant="secondary" block className="mb-4" onClick={() => setScanning(true)}><ScanIcon className="size-5" />Scan a slab</Button>}
       {total === 0 && <p className="mb-4 flex flex-wrap items-center gap-x-2">Your cards are in an app or a spreadsheet? <Link href={`/cards/import?show=${slug}`} className={LINK}>Bring the file in</Link></p>}
 
-      {out && <p className="mb-3 flex flex-wrap items-center gap-x-3" role="status"><span className="min-w-0 wrap-anywhere">{out.text} is out.</span><button type="button" className={LINK} onClick={() => { const { text: t, grader, grade, condition, cert: c } = out; add?.({ text: t, grader, grade, condition, cert: c }); setOut(null); }}>Put it back</button></p>}
+      {out && <p className="mb-3 flex flex-wrap items-center gap-x-3" role="status"><span className="min-w-0 wrap-anywhere">{out.text} is out.</span><button type="button" className={LINK} onClick={() => { const { text: t, grader, grade, condition, cert: c, kind } = out; add?.({ text: t, grader, grade, condition, cert: c, kind }); setOut(null); }}>Put it back</button></p>}
       {lines.length > 0 && (
         <section aria-label="Your cards" className="mb-6">
           {state.looked > 0 && <p className="mb-2 rounded-lg bg-sale-bg px-3 py-2 font-bold text-sale-fg" data-looked>{lookedForLine(state.looked, good)}</p>}
@@ -161,6 +161,13 @@ function Line({ line, last, change, takeOut }: { line: KeptLine; last: boolean; 
           {line.who!.length > 1 && <span className="basis-full text-sm">Which one? People search by the whole name.</span>}
           {line.who!.map((w) => <button key={w} type="button" className={CHIP} onClick={() => change({ text: withName(line.text, w) })}>{w}?</button>)}
           <button type="button" className={LINK} onClick={() => change({ who: [] })}>Leave it<span className="sr-only">: {name}</span></button>
+        </div>
+      )}
+      {!line.error && !line.who?.length && (line.kinds?.length ?? 0) > 0 && (
+        <div role="group" aria-label="What kind?" className="flex flex-wrap items-center gap-1.5 pt-1 pb-1.5" data-kind>
+          <span className="basis-full text-sm">What kind?</span>
+          {line.kinds!.map((k) => <button key={k} type="button" className={CHIP} onClick={() => change({ kind: k, kinds: [] })}>{k}</button>)}
+          <button type="button" className={LINK} onClick={() => change({ kinds: [] })}>Leave it<span className="sr-only">: {read.name}</span></button>
         </div>
       )}
       {asking && !line.error && (

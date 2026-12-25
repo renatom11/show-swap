@@ -216,7 +216,7 @@ says that nobody has listed what is in the box.
 - Missing numbers come from a set on `/sets`, or are typed ("4, 17, 23-30") or pasted. A typed list is the whole set as far as ShowSwap knows: it claims no checklist.
 - On the walk a box is a line at a stop that is there anyway, or a stop of its own: at most three (`MAX_DIGS`), after the stops with cards. `walks.dug` has the ones that are done.
 - `/shows/<slug>/dig/<showVendorId>` is the list to dig with. Taps are ticks of the set (`set_ticks`), kept on the phone until there is signal, and the page opens without it (`src/components/dig/kept.ts`, `src/lib/pocket`). "Add to my cards" turns this show's ticks into cards.
-- A search that finds no card names the boxes with that set (`boxesFor`). The search over all shows and the one without signal do not know boxes.
+- A search names the boxes with that set (`boxesFor`): a line under the cards, or the first answer when there are none. Years cover each other, so "1958 Topps" finds "1950s Topps". The search over all shows and the copy without signal do the same.
 
 ## What now?
 
@@ -415,7 +415,7 @@ For the first shows, where a few tables of many are on ShowSwap (`src/lib/tables
   map. The words are in one place, `hallLine`. Nothing on a page says that nobody *has* a card, only that nobody has *listed* it.
 - **One reading of a typed line** (`src/lib/tables/line.ts`, and `card.ts` with the Pokémon sets) for the quick table, a pasted list, the form's
   "Fill in the fields from this line" and the selling page. Vintage conditions (`src/lib/shape.ts`) stay apart from card game ones, and the words on a
-  slab are its grade. A surname alone gets a question ("Roberto Clemente?", `surname.ts`), from the cards of the show and `towns.ts`; no name changes by itself.
+  slab are its grade. A surname alone gets a question ("Roberto Clemente?", `surname.ts`), from the cards of the show and `towns.ts`; no name changes by itself. Mars Attacks and the like are Non-sport by themselves (`nonsport.ts`). Where one word in common is all that says what kind of card it is, the quick table asks "What kind?" once.
 - **The knock** (`/shows/<slug>/knock`): one quiet line under a search with at most two results. The visitor shows the page to a table. One
   sentence about a kind of card, from three people up, and a QR code. It takes nothing from the visitor's search. **Slips for tables**
   (`/shows/<slug>/slips`) are the same for the organizer, six to a sheet. No table that has not joined is stored or listed anywhere.
@@ -831,7 +831,7 @@ Every search, want and question in the Ask Log reads its words in one place (`sr
 
 - "Legend of Blue Eyes White Dragon" is written short on both sides (`shortSet` in `src/lib/db/text.ts`), or every card of that set answers to "bewd".
 - **Wishes** (`wishes.ts`): "under 40 dollars", "1950s", "vintage", "graded", two kinds at once. Read only where the words as typed find nothing (or have a "$"),
-  and then they are the same filters as under "Filter and sort" (`src/lib/data/narrow.ts`, on the lists that are kept). Whoever says what they want to spend sees what is for sale here; with "Can buy here" what is on hold comes last in every order and is counted by itself. A tap on a sport, a kind or an order takes along what was typed and ticked (`KeepTyped.tsx`). The page says how many cards have no value or no year. The copy on the phone without a signal does not know them.
+  and then they are the same filters as under "Filter and sort" (`src/lib/data/narrow.ts`, on the lists that are kept). Whoever says what they want to spend sees what is for sale here; with "Can buy here" what is on hold comes last in every order and is counted by itself. A tap on a sport, a kind or an order takes along what was typed and ticked (`KeepTyped.tsx`). The page says how many cards have no value or no year. The copy on the phone knows them too (`narrowPocket`).
 - **What collectors say** (`words.ts`): nicknames, set abbreviations, shorthand, each as another way to write what is on the card. This is the
   file to add a word to, one line each; `words.test.ts` checks the form. A nickname for one printing has that printing's number or art in it.
 - **Names in other languages** (`data/species*.ts`): Pokemon in Japanese, Korean, Chinese, French, German, Spanish and Italian, from
@@ -840,8 +840,13 @@ Every search, want and question in the Ask Log reads its words in one place (`sr
   "Nothing for “charzard”. Showing Charizard." and a way back. Numbers are never changed, nor real names: Jordon does not become Jordan.
   Wants are never corrected on their own; the want list asks "Did you mean Charizard?".
 
+- **Questions** (`ask.ts`): one order for the show's page, the search over all shows (`src/lib/data/ask-shows.ts`) and the copy on a phone, and only where the words as typed find nothing: wishes, a type of Pokemon,
+  the same without what is said around it ("where is", "do you have", "for a 9 year old", "carte"), then a slip. A question that nothing here answers says so; it is never "Nobody has listed" and never counted as something people ask for.
+- **Types** (`types.ts`, `data/pokemon-types.ts`): "water type" is every Pokemon of that type in the games, 2 KB for all of them. "Water" alone finds the word first, with a line to the type under it.
+- **Surnames** (`surname.ts`): after "roberto clemente" come the sports cards whose whole name is "Clemente", by themselves and not counted with the others.
+
 - **Places** (`place.ts`): on a show's page a booth number, a vendor (three letters that begin a word of the name are enough), "restroom", "food",
-  "beginners" or "lost" gets one line above the cards, with signal and without. The words for a place must be the whole search. Such a search is not counted
+  "beginners", "lost", "grandfather" (the page for a found box), "gift" or "dollar box" gets one line above the cards, with signal and without. The words for a place must be the whole search. Such a search is not counted
   as something people ask for, unless part of a vendor's name also found cards.
 
 `queries.fixture.ts` has 360 searches with the right answers. Add one there when a search goes wrong.

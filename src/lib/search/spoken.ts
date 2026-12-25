@@ -10,7 +10,7 @@ export const POLITE: ReadonlySet<string> = new Set(words(
     "wants find buy buying sell selling trade trading some please pls thanks card cards",
 ));
 /** More of the same, from talking instead of typing. Not "one": One Piece is a game. */
-const SAID: ReadonlySet<string> = new Set(words("from hi hey hello guys yall can could would by chance happen to it that this maybe um uh here today booth table"));
+export const SAID: ReadonlySet<string> = new Set(words("from hi hey hello guys yall can could would by chance happen to it that this maybe um uh here today booth table"));
 
 /** "Do you guys have the Lugia from Neo Genesis?" -> "Lugia Neo Genesis". The whole text when nothing else is left of it. */
 export function askedFor(text: string): string {
