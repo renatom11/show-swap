@@ -4,17 +4,18 @@
 // - An absence ends by itself when its time is up, when the doors close, and when the vendor does something at the table (./away-end).
 //   That is worked out when it is read, so nothing has to run for it. sweepBreaks only writes it down and tells people.
 // - Vendors see numbers. A name only of people they have an agreement with: a confirmed hold, a loop or a lot that meets at their table.
-import { aboutTime, forecast, joinNames, MAX_AWAY, MAX_AWAYS_DAY, MAX_AWAY_DAY, MAX_STAND_IN, NOT_TODAY, OVERDUE_MIN, AWAY_CHOICES, isAwayChoice, plainTime, type AwayTap, type Due, type Forecast } from "@/lib/away";
+import { aboutTime, backWords, forecast, goneWords, hasReturn, joinNames, MAX_AWAY, MAX_AWAYS_DAY, MAX_AWAY_DAY, MAX_STAND_IN, NOT_TODAY, OVERDUE_MIN, AWAY_CHOICES, isAwayChoice, isNotToday, plainTime, type AwayTap, type Due, type Forecast } from "@/lib/away";
 import { getDb, kept } from "@/lib/db";
 import { isNoBooth } from "@/lib/floormap";
 import { showPhase, showToday, type Clock } from "@/lib/format";
-import { spanText } from "@/lib/hours";
+import { shortTime, spanText } from "@/lib/hours";
 import { parseEta, type TimeWindow } from "@/lib/route";
 import type { Show, ShowVendor } from "@/lib/types";
-import { backAtTable, endRow, tellWaiting, type BreakRow } from "./away-end";
+import { DONE, backAtTable, endRow, tellWaiting, type BreakRow } from "./away-end";
 import { holdsIn } from "./case-desk";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
-import { doorsNow } from "./hours";
+import { doorsNow, opensOn } from "./hours";
+import { setNumbers, waitsAt } from "./line";
 import { notify } from "./notifications";
 import { getShow } from "./shows";
 import { assertActive } from "./standing";
@@ -67,11 +68,13 @@ export function breaksAt(show: Dated, at: Clock = new Date()): Map<number, Booth
     "SELECT b.* FROM show_vendors sv JOIN booth_breaks b ON b.show_vendor_id = sv.id WHERE sv.show_id = ? AND sv.removed_at = '' AND (b.ended_at IS NULL OR b.demo = 1) ORDER BY b.demo DESC, b.id", show.id);
   if (!rows.length || doorsNow(show, at)?.state === "closed") return out;
   const now = Number.isNaN(ms(at)) ? Date.now() : ms(at);
-  for (const row of rows.map((r) => real(r, show, now))) if (running(row, now)) out.set(row.show_vendor_id, asBreak(row, show));
+  const day = showToday(show.timezone, at);
+  // "Gone for today" is about that day. In the morning the table is like every other one before the doors open.
+  for (const row of rows.map((r) => real(r, show, now))) if (running(row, now) && (row.by_organizer !== DONE || row.day === day)) out.set(row.show_vendor_id, asBreak(row, show));
   return out;
 }
 /** The tables nobody is at today, for ShowSearch.absent. */
-export const absentAt = (away: ReadonlyMap<number, BoothBreak>): Set<number> => new Set([...away].flatMap(([id, b]) => (b.about === NOT_TODAY ? [id] : [])));
+export const absentAt = (away: ReadonlyMap<number, BoothBreak>): Set<number> => new Set([...away].flatMap(([id, b]) => (isNotToday(b) ? [id] : [])));
 export function breakAt(show: Dated, showVendorId: number, at: Clock = new Date()): BoothBreak | null {
   return breaksAt(show, at).get(showVendorId) ?? null;
 }
@@ -80,8 +83,16 @@ export function breaksFor(entries: readonly { show_id: number; starts_on: string
   const shows = new Map(entries.map((e) => [e.show_id, { id: e.show_id, starts_on: e.starts_on, ends_on: e.ends_on, timezone: e.timezone }]));
   return new Map([...shows.values()].flatMap((s) => [...breaksAt(s, at)]));
 }
+/** When a table is there again after this day: the doors of the next one. `minutes`: from the midnight that ends this day. Null: there is no next one. */
+function nextDay(show: Dated, day: string): { words: string; minutes: number } | null {
+  const next = new Date(Date.parse(day) + 24 * 60 * MIN).toISOString().slice(0, 10);
+  if (next > show.ends_on) return null;
+  const opens = opensOn(show, next), weekday = new Date(`${next}T00:00:00Z`).toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" });
+  return { words: opens === null ? weekday : `${weekday}, ${shortTime(opens)}`, minutes: opens ?? 0 };
+}
 function asBreak(row: BreakRow, show: Dated): BoothBreak {
   const until = Date.parse(row.back_at);
+  if (row.by_organizer === DONE) return { id: row.id, show_vendor_id: row.show_vendor_id, about: goneWords(nextDay(show, row.day)?.words ?? ""), minute: 24 * 60, until, stand_in: "" };
   // Seconds count as a whole minute: nobody is told a time at which the table is still empty.
   const minute = minuteAt(show, iso(until - 1)) + 1;
   return { id: row.id, show_vendor_id: row.show_vendor_id, about: row.by_organizer ? NOT_TODAY : aboutTime(minute), minute, until, stand_in: row.stand_in };
@@ -161,7 +172,7 @@ function duesAt(reg: ShowVendor, show: Show, day: string, at: number): Due[] {
 
 /** What the vendor's own page shows. */
 export interface MyAway {
-  state: "here" | "away" | /** The time ran out a moment ago and nobody said they are back. */ "overdue";
+  state: "here" | "away" | /** Done for today. `about` is what visitors read. */ "gone" | /** The time ran out a moment ago and nobody said they are back. */ "overdue";
   /** state "here": when to go. Null when there is no going any more today; `closed` says why. */
   forecast: Forecast | null;
   closed: string;
@@ -173,6 +184,8 @@ export interface MyAway {
   more: number[];
   /** What the people with a time during it have said: "Casey waits for you". */
   answers: string[];
+  /** What visitors would read after "Done for today", and who is in the line at the table. */
+  done: { says: string; waiting: number; called: number };
   /** "While you were away", until it has been read. Null: nothing to read. */
   missed: string[] | null;
 }
@@ -211,9 +224,10 @@ export function myAway(userId: number, showId: number, at: Clock = new Date()): 
   const show = getShow(showId);
   if (!show || showPhase(show, at) !== "live" || !getRegistration(userId, showId)) return null;
   const d = dayOf(userId, showId, at);
-  const out: MyAway = { state: "here", forecast: null, closed: "", about: "", until: 0, stand_in: "", more: [], answers: [], missed: null };
+  const out: MyAway = { state: "here", forecast: null, closed: "", about: "", until: 0, stand_in: "", more: [], answers: [], missed: null, done: { says: goneWords(nextDay(show, d.day)?.words ?? ""), waiting: 0, called: 0 } };
   const row = latest(d);
   if (!d.open) return null;
+  if (row?.by_organizer === DONE && running(row, d.now)) return { ...out, state: "gone", about: asBreak(row, show).about, until: Date.parse(row.back_at) };
   // "Not here today", said by the organizer: My case has its own words for that (./organizer.ts).
   if (row?.by_organizer && running(row, d.now)) return null;
   if (row && (running(row, d.now) || overdue(row, d.now))) {
@@ -222,10 +236,11 @@ export function myAway(userId: number, showId: number, at: Clock = new Date()): 
     const from = isOver ? d.now : b.until;
     return { ...out, state: isOver ? "overdue" : "away", about: b.about, until: b.until, stand_in: row.stand_in, more: [5, 10, 20].filter((m) => m <= room(d, row, from)), answers: answersTo(d, row) };
   }
+  out.done = { ...out.done, ...waitsAt(d.reg.id, show, at) };
   const end = row ? row.ended_at ?? row.back_at : "";
   if (row && !row.read_at && d.now - Date.parse(end) < 60 * MIN) out.missed = missedDuring(d, row, end);
   // They may have been there all the time.
-  if (row?.by_organizer && !out.missed?.length) out.missed = null;
+  if (row?.by_organizer && (row.by_organizer === DONE || !out.missed?.length)) out.missed = null;
   const spare = Math.floor(MAX_AWAY_DAY - used(d));
   if (ownBreaks(d).length >= MAX_AWAYS_DAY || spare < AWAY_CHOICES[0]) {
     out.closed = "You have been away a lot today, so your booth stays open on ShowSwap until tomorrow. Put a note on the table if you have to go.";
@@ -250,6 +265,10 @@ export function tapAway(userId: number, showId: number, tap: AwayTap, at: Clock 
     const name = tap.tap.slice(0, 60);
     let row = latest(d);
     if (row && name && row.last_tap === name) return { ok: true };
+    if (row?.by_organizer === DONE && running(row, now) && tap.op !== "read" && tap.op !== "back") {
+      return tap.op === "done" ? { ok: true } : { ok: true, note: "You are done for today. Tap “I’m back” first." };
+    }
+    if (tap.op === "done") return goHome(d, tap, at, name);
     if (row?.by_organizer && running(row, now) && tap.op !== "read" && tap.op !== "back") {
       // Whoever steps away from the table is at the table.
       if (when < Date.parse(row.started_at)) return { ok: true, note: "The organizer said after that tap that you are not here today, so it changed nothing." };
@@ -268,6 +287,7 @@ export function tapAway(userId: number, showId: number, tap: AwayTap, at: Clock 
       if (!row || (!on && !over) || when < Date.parse(row.started_at)) return { ok: true };
       write(row);
       if (row.ended_at === null) endRow(row, "tap", iso(Math.min(when, Date.parse(row.back_at))));
+      if (row.by_organizer === DONE) for (const id of holdersAt(reg.id).keys()) db.prepare("DELETE FROM notifications WHERE user_id = ? AND dedupe_key = ?").run(id, `away:${row.id}:gone`);
       // It ended by itself; now it has been said as well, and nobody is asked again.
       db.prepare("UPDATE booth_breaks SET ended_by = 'tap', last_tap = ? WHERE id = ?").run(name, row.id);
       return { ok: true };
@@ -295,7 +315,7 @@ export function tapAway(userId: number, showId: number, tap: AwayTap, at: Clock 
 
     if (!isAwayChoice(tap.minutes)) throw new ValidationError("Choose how long you will be away");
     if (showPhase(show, at) !== "live" || !d.open) throw new ValidationError("You can step away while the doors are open");
-    if (row && on) throw new ValidationError(`You are already marked as away, back about ${asBreak(row, show).about}. Add time if you need longer`);
+    if (row && on) throw new ValidationError(`You are already marked as away, ${backWords(asBreak(row, show).about).toLowerCase()}. Add time if you need longer`);
     if (row?.ended_at && when < Date.parse(row.ended_at)) return { ok: true, note: "You have been back at your table since you tapped that, so nothing was changed." };
     const back = when + tap.minutes * MIN;
     if (back <= now) return { ok: true, note: "That tap arrived after your break was over, so nobody saw it." };
@@ -312,6 +332,49 @@ export function tapAway(userId: number, showId: number, tap: AwayTap, at: Clock 
     return { ok: true };
   });
 }
+/** Everybody who has asked for a card here or has one on hold, and which. */
+function holdersAt(table: number): Map<number, string> {
+  const out = new Map<number, string>();
+  for (const h of holdsIn(table)) if (h.status === "pending" || h.status === "confirmed") out.set(h.requester_id, out.has(h.requester_id) ? "the cards you asked for" : `the ${h.name}`);
+  return out;
+}
+/**
+ * "Done for today". The table stays on the show with its cards, holds and number; nobody is sent there until the doors open on the next day.
+ * It takes nothing from the breaks of the day. Whoever waits in the line is not left standing: the vendor says first what becomes of them.
+ */
+function goHome(d: Day, tap: Extract<AwayTap, { op: "done" }>, at: Clock, name: string): TapResult {
+  const { show, reg, now, day } = d, db = getDb(), age = Math.max(0, tap.ageMs || 0), when = iso(now - Math.min(age, MAX_LATE_MS));
+  // Kept on a phone without signal overnight, it was about yesterday.
+  if (showToday(show.timezone, iso(now - age)) !== day) return { ok: true, note: "That tap was from yesterday, so it changed nothing today." };
+  if (showPhase(show, at) !== "live" || doorsNow(show, at)?.state === "before") throw new ValidationError("You can say this once the doors are open");
+  const last = latest(d);
+  if (last?.ended_at && when < last.ended_at && !last.demo) return { ok: true, note: "You have been back at your table since you tapped that, so nothing was changed." };
+  if (d.rows.filter((r) => r.by_organizer === DONE).length >= MAX_AWAYS_DAY) throw new ValidationError("You have changed this a lot today. Put a note on the table instead");
+  const { waiting, called } = waitsAt(reg.id, show, at);
+  if (waiting + called) {
+    if (tap.line === "last") {
+      setNumbers(reg.user_id, show.id, "last", at, age);
+      return { ok: true, note: "Nobody new gets a number. Call the last ones, then tap “Done for today” again." };
+    }
+    if (tap.line !== "off") throw new ValidationError(waiting + called === 1 ? "Somebody has a number at your table. Say first what happens with it" : `${waiting + called} people have a number at your table. Say first what happens with them`);
+    setNumbers(reg.user_id, show.id, false, at, age, "home");
+  }
+  for (const r of db.prepare("SELECT * FROM booth_breaks WHERE show_vendor_id = ? AND ended_at IS NULL AND demo = 0").all(reg.id) as BreakRow[]) endRow(r, "time", r.back_at < when ? r.back_at : when, true);
+  db.prepare("UPDATE booth_breaks SET ended_at = ?, ended_by = 'time', day = ? WHERE show_vendor_id = ? AND ended_at IS NULL").run(when, day, reg.id);
+  const next = nextDay(show, day), back = iso(now + (24 * 60 - d.minute + (next?.minutes ?? 0)) * MIN - (now % MIN));
+  const id = Number(db.prepare("INSERT INTO booth_breaks (show_vendor_id, day, started_at, back_at, last_tap, by_organizer) VALUES (?, ?, ?, ?, ?, ?)").run(reg.id, day, when, back, name, DONE).lastInsertRowid);
+  const vendor = (db.prepare("SELECT name FROM users WHERE id = ?").get(reg.user_id) as { name: string }).name, who = `${vendor}${isNoBooth(reg.booth) ? "" : ` (booth ${reg.booth})`}`;
+  const gone = next ? `is gone for today. Back ${next.words}` : "has gone home", holds = holdersAt(reg.id);
+  const meets = new Map(expectedAt(reg, show, day).flatMap((e) => (!e.holds.length && e.minute >= d.minute ? [[e.user_id, ` You wanted to meet there at ${plainTime(e.minute)}: write to them.`] as const] : [])));
+  for (const user of new Set([...holds.keys(), ...meets.keys()])) {
+    notify(user, {
+      kind: "away", dedupeKey: `away:${id}:gone`, href: `/shows/${show.slug}/vendors/${reg.id}#away`,
+      text: `${who} ${gone}.${holds.has(user) ? ` Nothing changes about ${holds.get(user)}: what is on hold stays on hold.${next ? "" : " Write to them about it."}` : ""}${meets.get(user) ?? ""}`,
+    });
+  }
+  return { ok: true };
+}
+
 /** The demo's absence gets its times written down the moment somebody touches it. */
 function write(row: BreakRow): void {
   if (row.demo) getDb().prepare("UPDATE booth_breaks SET day = ?, started_at = ?, back_at = ?, ended_at = NULL WHERE id = ?").run(row.day, row.started_at, row.back_at, row.id);
@@ -436,6 +499,7 @@ export function remindWhenBack(userId: number, showId: number, showVendorId: num
   const show = getShow(showId);
   const b = show && breakAt(show, showVendorId, at);
   if (!b) throw new ValidationError(NOT_AWAY);
+  if (on && !hasReturn(b.about)) throw new ValidationError("The show is over for them. Write to them instead");
   if (load(b.id).reg.user_id === userId) throw new NotAllowedError("This is your own table");
   getDb()
     .prepare("INSERT INTO booth_break_people (break_id, user_id, remind_at) VALUES (?, ?, ?) ON CONFLICT (break_id, user_id) DO UPDATE SET remind_at = excluded.remind_at")
@@ -486,7 +550,7 @@ export function sweepBreaks(showId: number, at: Clock = new Date()): void {
   tx(() => {
     for (const row of rows) {
       if (row.demo) tellWaiting(row, false, iso(ms(at)));
-      else endRow(row, "time", row.back_at, hush || row.day !== doors.day);
+      else endRow(row, "time", row.back_at, hush || (row.day !== doors.day && (row.by_organizer !== DONE || doors.state === "before" || doors.opens === null)));
     }
   });
 }

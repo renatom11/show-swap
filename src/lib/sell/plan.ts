@@ -1,6 +1,6 @@
 // The round somebody walks with cards to sell, as the page and the phone draw it. Made on the server (src/lib/data/selling.ts); a phone
 // without signal keeps the last one and crosses off on it.
-import { NOT_TODAY, backWords } from "@/lib/away";
+import { backWords, isNotToday } from "@/lib/away";
 import type { CrowdLevel } from "@/lib/crowd";
 import type { FloorMap } from "@/lib/floormap";
 import type { PriceSource } from "@/lib/pricing/types";
@@ -90,7 +90,7 @@ export function askedFor(t: Pick<SellTable, "why" | "cards" | "also" | "named">)
 }
 /** What somebody with cards to trade wants to know of a stop before they walk there. `later`: others come before it. */
 export function stopSays(t: Pick<SellTable, "why" | "trades" | "away" | "cards" | "also" | "named">, later: boolean): { want: string; trade: string; back: string } {
-  const wanted = wantedAt(t), many = (t.cards.length ? t.cards : t.also).length > 1, back = t.away && t.away.about !== NOT_TODAY ? backWords(t.away.about) : "";
+  const wanted = wantedAt(t), many = (t.cards.length ? t.cards : t.also).length > 1, back = t.away && !isNotToday(t.away) ? backWords(t.away.about) : "";
   return {
     want: t.why === "deals" ? `Maybe: they have not said if they want ${many ? "these" : "this"}.` : wanted === "all" ? `They want ${many ? "these" : "this"}.` : wanted === "some" ? "They want some of these, and will have a look at the others." : "They will have a look.",
     trade: t.trades === undefined ? "" : t.trades ? "They take trades." : "No card in their case is marked for trade.",

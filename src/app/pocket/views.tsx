@@ -39,7 +39,7 @@ import { WayTo } from "@/components/floormap/WayTo";
 import { PlaceAnswer } from "@/components/search/PlaceAnswer";
 import { readSpot, spotParam } from "@/lib/search/place";
 import { boothIndex, matchBooths } from "@/lib/floormap";
-import { NOT_TODAY, backWords } from "@/lib/away";
+import { backWords } from "@/lib/away";
 import { showPhase } from "@/lib/format";
 import { agoText, askPocket, awayInPocket, boothCounts, directionsTo, isAbsent, isGone, isHere, kindInPocket, quickAnswer, searchPocket, walkOrder } from "@/lib/pocket/find";
 // All of it, and not when it is needed: this page is stored with its scripts for when there is no signal to fetch more.
@@ -102,7 +102,7 @@ function CardLine({ card, base, held, vendor }: { card: PocketCard; base: string
           <span className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
             {(held || gone) && <StatusBadge status={held ? "reserved" : card.status} mine={held ? "held" : undefined} />}
             {!closed && <IntentBadge intent={card.intent} />}
-            {!closed && (isAbsent(card) && card.location !== "off_site" ? <AwayTag away={{ about: NOT_TODAY, until: card.absent! }} /> : <LocationBadge location={card.location} />)}
+            {!closed && (isAbsent(card) && card.location !== "off_site" ? <AwayTag away={{ about: card.absent_says!, until: card.absent! }} /> : <LocationBadge location={card.location} />)}
             {!closed && card.lot > 0 && <LotTagLine size={card.lot} />}
             {vendor && <BoothTag card booth={card.booth} />}
             {vendor && <span className="min-w-0 truncate text-sm">{card.vendor_name}</span>}
@@ -395,7 +395,7 @@ export function CardView(props: ViewProps & { id: number }) {
             {day && <p className="mt-1 text-sm text-muted">{card.value!.source !== "import" && `As of ${day.month} ${day.day}, ${day.year}. `}The price is the vendor’s to name, in person.</p>}
           </div>
           {!gone && (
-            <p className="flex flex-wrap items-center gap-x-4 gap-y-2 text-lg">{isAbsent(card) && card.location !== "off_site" ? <b>{backWords(NOT_TODAY)}</b> : <LocationBadge location={card.location} className="text-base!" />}<IntentBadge intent={card.intent} /></p>
+            <p className="flex flex-wrap items-center gap-x-4 gap-y-2 text-lg">{isAbsent(card) && card.location !== "off_site" ? <b>{backWords(card.absent_says!)}</b> : <LocationBadge location={card.location} className="text-base!" />}<IntentBadge intent={card.intent} /></p>
           )}
           {!gone && card.lot > 0 && <p><LotTagLine size={card.lot} className="text-base! leading-6!" /> The vendor sells them together.</p>}
           {!gone && card.location === "off_site" && <p>{LOCATION_LABEL.off_site}: available by arrangement.</p>}

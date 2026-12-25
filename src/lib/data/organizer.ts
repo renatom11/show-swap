@@ -6,7 +6,7 @@
 // - Visitors never read who said it: a table says "Not at the table today" (an absence in ./away), and its numbers and holds stand still.
 // Nothing here rings anybody's phone: these are alerts on the site.
 import { getDb } from "@/lib/db";
-import { NOT_TODAY, plainTime } from "@/lib/away";
+import { NOT_TODAY, isNotToday, plainTime } from "@/lib/away";
 import { boothIndex, isNoBooth, matchBooths } from "@/lib/floormap";
 import { showPhase, showToday, type Clock } from "@/lib/format";
 import { plainText } from "@/lib/plain-text";
@@ -191,7 +191,7 @@ export function markNotHere(userId: number, showVendorId: number, at: Clock = ne
     if (showPhase(show, at) !== "live" || doorsNow(show, at)?.state === "closed") throw new ValidationError("You can say this on the day of the show, until the doors close");
     const now = breaksAt(show, at).get(reg.id), had = goneOf(reg.id, day);
     if (now?.about === NOT_TODAY) return;
-    if (now) throw new ValidationError(`${reg.name} has stepped away and says they are back about ${now.about}`);
+    if (now) throw new ValidationError(isNotToday(now) ? `${reg.name} says: ${now.about}` : `${reg.name} has stepped away and says they are back about ${now.about}`);
     if (had && had.by_organizer === 1) throw new ValidationError(`${reg.name} said at ${clock(show, had.ended_at ?? iso(at))} that they are here. Settle this one at the table`);
     if (one<{ n: number }>("SELECT COUNT(*) AS n FROM booth_breaks WHERE show_vendor_id = ? AND day = ? AND by_organizer > 0", reg.id, day)!.n >= MAX_FIXES) throw new ValidationError("You have changed this a few times today. Settle this one at the table");
     // A break whose time has run out, only nobody has written that down.

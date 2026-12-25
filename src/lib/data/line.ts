@@ -5,7 +5,7 @@
 //   the line, and each row says when that is due. Nothing runs by itself, with one exception: while somebody waits whose phone rings
 //   (./ring.ts), the server looks at that time.
 // - Two people pressing at once: every change is one transaction, and a call names the number it is meant for.
-import { NOT_TODAY, plainTime } from "@/lib/away";
+import { NOT_TODAY, isNotToday, plainTime } from "@/lib/away";
 import { getDb, kept } from "@/lib/db";
 import { isNoBooth, boothIndex, matchBooths } from "@/lib/floormap";
 import { cardTitle, showPhase, showToday, type Clock } from "@/lib/format";
@@ -128,7 +128,7 @@ export function lineByClock(table: number, at: Clock): void {
 /** The break at a table now, or when the last one ended. Somebody who waits is not made to pay for it. */
 function absence(table: number, show: Show, at: Clock): { until: number; ended: number; today?: boolean } {
   const b = breakAt(show, table, at);
-  if (b) return { until: b.until, ended: 0, today: b.about === NOT_TODAY };
+  if (b) return { until: b.until, ended: 0, today: isNotToday(b) };
   const last = one<{ t: string }>("SELECT COALESCE(ended_at, back_at) AS t FROM booth_breaks WHERE show_vendor_id = ? AND day = ? AND demo = 0 ORDER BY id DESC LIMIT 1", table, showToday(show.timezone, at));
   return { until: 0, ended: last ? Date.parse(last.t) : 0 };
 }
@@ -179,6 +179,8 @@ export function lineAtNobody(table: number, show: Show, at: Clock): number[] {
 /** A tap that waited for a signal overnight was about yesterday's line. */
 const ofToday = (show: Show, at: Clock, ageMs: number) => showToday(show.timezone, at) === showToday(show.timezone, new Date(ms(at) - Math.max(0, ageMs || 0)));
 
+/** The vendor went home ("Done for today"). In the table it is `off`, like "No numbers today". */
+const HOME = "{vendor} is done for today, so the numbers there have ended";
 const WHY: Record<End, string> = {
   off: "{vendor} gives no more numbers today. You can still walk up to the table",
   quiet: "Nobody was called at {vendor} for a long time, so the numbers there have ended. Walk over and look: it may be quiet by now",
@@ -186,10 +188,10 @@ const WHY: Record<End, string> = {
   gone: "{vendor} is not at this show any more, so the numbers there have ended",
 };
 /** Everybody who still waits hears that it is over, and why. */
-function end(row: LineRow, show: Show, why: End, at: Clock): LineRow {
+function end(row: LineRow, show: Show, why: End, at: Clock, words = WHY[why]): LineRow {
   const open = [...placesIn(row.show_vendor_id, "waiting"), ...placesIn(row.show_vendor_id, "called")];
   for (const p of open) finish(p, why, at);
-  for (const p of open) if (why !== "closed") tell(p, show, `${WHY[why]}.`, "over", why === "gone" ? `/shows/${show.slug}` : undefined);
+  for (const p of open) if (why !== "closed") tell(p, show, `${words}.`, "over", why === "gone" ? `/shows/${show.slug}` : undefined);
   // Nobody can tell the others but the vendor, who reads which numbers those are.
   return save(row.off === "vendor" || row.off === "quiet" || !row.feet ? row : setFeet(row, []), show, at);
 }
@@ -288,10 +290,21 @@ export function giveNumber(userId: number, showId: number, tap: string, at: Cloc
     const why = whyNot(t, at, () => false);
     // What a visitor is told to do instead is not for the table.
     if (why) throw new ValidationError(why.split(". ")[0]);
+    assertThere(t, at);
     const row = t.row ?? newDay(reg.id, day), n = row.last + 1;
     save(setFeet({ ...row, last: n, by_hand: 1, since: row.waiting && row.since ? row.since : iso(now), missed: row.waiting ? row.missed : "" }, [...footOf(row), { n, t: name }]), show, at);
     return n;
   });
+}
+/** Whoever has said that they are done for today gives no numbers until they are back. */
+function assertThere({ show, reg }: At, at: Clock): void {
+  const b = breakAt(show, reg.id, at);
+  if (b && b.about !== NOT_TODAY && isNotToday(b)) throw new ValidationError("You are done for today. Tap “I’m back” first");
+}
+/** Data-layer use (./away): how many people are in the line now. */
+export function waitsAt(table: number, show: Show, at: Clock): { waiting: number; called: number } {
+  const row = lineRow(table, show, at);
+  return { waiting: row?.waiting ?? 0, called: row?.called ?? 0 };
 }
 /** Given by mistake, or they went away: the last one given at the table, as long as it was not called. */
 export function takeBackNumber(userId: number, showId: number, n: number, at: Clock = new Date()): void {
@@ -424,7 +437,7 @@ function numberOf(p: Mine, show: Show, at: Clock): MyNumber | null {
     until: p.state === "called" ? timeOf(show, p.keep_until) : "", until_ms: p.state === "called" ? Date.parse(p.keep_until) : 0, coming: p.coming === 1, back: p.state === "passed" && !p.again,
     about: waits && p.calls >= 3 && p.gap && quiet < quietAfter(p.calls).tell ? aboutWait(p.gap * (before + 1)) : 0, quiet: quiet >= quietAfter(p.calls).tell ? quiet : 0, untried: p.calls === 0,
     away: waits ? breakAt(show, reg.id, at)?.about ?? "" : "", card: p.show_card_id ?? 0, way: way?.steps ?? [], map: spot ? `/shows/${show.slug}/map?booth=${encodeURIComponent(spot)}` : "",
-    why: over ? said(`${WHY[p.state as End]}.`, reg) : "",
+    why: over ? said(`${p.state === "off" && breakAt(show, reg.id, at)?.about.startsWith("Gone ") ? HOME : WHY[p.state as End]}.`, reg) : "",
   };
 }
 /**
@@ -510,7 +523,7 @@ export function callNumber(userId: number, showId: number, { n, tap, ageMs }: Li
     if (age > LATE_FREE_MIN * MIN) throw new ValidationError(`There was no signal for ${Math.round(age / MIN)} minutes after you tapped “I’m free”, so nobody was called. Free now? Tap it again`);
     if (!row.waiting) return;
     const away = breakAt(show, reg.id, at);
-    if (away && (!helper || away.about === NOT_TODAY)) tapAway(userId, showId, { op: "back", tap: `line:${name}`, ageMs: 0 }, at);
+    if (away && (!helper || isNotToday(away))) tapAway(userId, showId, { op: "back", tap: `line:${name}`, ageMs: 0 }, at);
     save({ ...callFirst({ ...row, by_hand: 1 }, show, now), last_tap: name }, show, at);
   });
 }
@@ -525,7 +538,7 @@ export function numberCame(userId: number, showId: number, n: number, at: Clock 
   });
 }
 /** "No numbers today", and back. The vendor’s alone: a helper calls, but does not decide this. "last": nobody new, and whoever has one is still called. */
-export function setNumbers(userId: number, showId: number, on: boolean | "last", at: Clock = new Date(), ageMs = 0): void {
+export function setNumbers(userId: number, showId: number, on: boolean | "last", at: Clock = new Date(), ageMs = 0, home?: "home"): void {
   assertActive(userId);
   tx(() => {
     const { show, reg, row: had } = ownTable(userId, showId, at), now = ms(at), day = showToday(show.timezone, at);
@@ -537,10 +550,11 @@ export function setNumbers(userId: number, showId: number, on: boolean | "last",
       return;
     }
     if (on !== true) {
-      if (row.off !== "vendor") end({ ...row, off: "vendor", off_at: iso(now), missed: "" }, show, "off", at);
+      if (row.off !== "vendor") end({ ...row, off: "vendor", off_at: iso(now), missed: "" }, show, "off", at, home && HOME);
       return;
     }
     if (!row.off) return;
+    assertThere({ show, reg, row }, at);
     // Tapped by mistake: everybody has the place they had.
     const undo = row.off === "vendor" && since(row.off_at, now) < UNDO_MIN;
     if (undo) {

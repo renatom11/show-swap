@@ -6,7 +6,7 @@ import { Ring } from "@/components/ring/Ask";
 import Link from "@/components/Link";
 import { Button, Notice, Panel } from "@/components/ui";
 import { copiesLeft, getMyOpenReservation, getReservation, getShowHours, isNewTo, listForVendor, otherWay, minuteAt, noNoteTo, type listThreads, type ReservationView, listBlocked, myOpenReports } from "@/lib/data";
-import { NOT_TODAY } from "@/lib/away";
+import { emptyWords, isNotToday } from "@/lib/away";
 import { cardTable } from "@/lib/booths";
 import { showPhase, showToday } from "@/lib/format";
 import { tapHours } from "@/lib/route/tap-hours";
@@ -90,7 +90,7 @@ export function CardActions({ entry, show, user, ended = null, askedAbove = fals
         <div id="my-hold"><Notice tone={isGone(mine) ? "error" : mine.status === "confirmed" ? "success" : "info"}>
           {/* Whoever sent it by accident has the way back right here. */}
           {waiting && <div className="mb-1 flex flex-wrap items-center justify-between gap-x-4"><p>Hold asked, not answered yet.</p><ReservationActions reservationId={mine.id} ops={[{ op: "cancel", label: "Cancel", variant: "ghost" }]} /></div>}
-          {waiting ? <><b>Not kept for you yet.</b> The answer shows here.{live && back && entry.location !== "off_site" && (back === NOT_TODAY ? " They are not at the table today." : ` They are back at the table about ${back}.`)} {!shut && noAnswer(entry)}</> : <>{state.label}. {state.detail}</>}
+          {waiting ? <><b>Not kept for you yet.</b> The answer shows here.{live && back && entry.location !== "off_site" && (isNotToday({ about: back }) ? ` ${emptyWords(back)}.` : ` They are back at the table about ${back}.`)} {!shut && noAnswer(entry)}</> : <>{state.label}. {state.detail}</>}
         </Notice></div>
         {waiting && live && <Ring who={user!.id} why="hold" className="mt-3" />}
         {say && <p className="mt-1"><SayLink /></p>}

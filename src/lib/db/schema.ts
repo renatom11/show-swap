@@ -1054,7 +1054,7 @@ CREATE TABLE IF NOT EXISTS booth_breaks (
   last_tap       TEXT NOT NULL DEFAULT '',     -- a phone without signal sends the same tap again
   read_at        TEXT,                         -- "While you were away" has been read
   demo           INTEGER NOT NULL DEFAULT 0,   -- 1: worked out from the clock, for the demo show
-  by_organizer   INTEGER NOT NULL DEFAULT 0    -- 1: "not here today", said by the show's organizer (src/lib/data/organizer.ts). 2: and taken back by them
+  by_organizer   INTEGER NOT NULL DEFAULT 0    -- 1: "not here today", said by the show's organizer (src/lib/data/organizer.ts). 2: and taken back by them. 3: "done for today", said by the vendor
 );
 CREATE INDEX IF NOT EXISTS booth_breaks_vendor ON booth_breaks(show_vendor_id, day);
 CREATE UNIQUE INDEX IF NOT EXISTS booth_breaks_open ON booth_breaks(show_vendor_id) WHERE ended_at IS NULL;

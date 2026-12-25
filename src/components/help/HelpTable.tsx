@@ -67,7 +67,7 @@ export function HelpTable({ who, base, desk, cards: packed }: { who: number; bas
       ))}
       {(desk.empty || empty?.act === "away") && empty?.act !== "here" && (
         <div className="mb-4 rounded-xl border-2 border-reserved-fg/40 bg-reserved-bg px-4 py-3 text-reserved-fg">
-          <p className="font-bold">{desk.empty ? `Visitors read: away, back about ${desk.empty}.` : going}</p>
+          <p className="font-bold">{desk.empty ? `Visitors read: ${desk.empty}.` : going}</p>
           <Button className="mt-2" onClick={() => tap("here")}>Somebody is here again</Button>
         </div>
       )}

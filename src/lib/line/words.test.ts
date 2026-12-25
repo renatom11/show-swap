@@ -12,11 +12,16 @@ describe("what a number says", () => {
     expect(now({ before: 2 })).toMatch(/^Wait, /);
     expect(now({ away: "2:30" })).toMatch(/^Wait: nobody is at the table/);
     expect(now({})).toMatch(/^Go to the table and wait there/);
+    // Nobody was called there yet: one thing to do, and no second one next to it.
+    expect(numberSays(mine({ untried: true }))).toEqual({ how: "You are next", now: "Go to the table and show them your number.", more: "" });
+    expect(numberSays(mine({ untried: true, before: 2 })).more).toBe("");
     expect(now({ state: "called" })).toBe("Go up now: booth C12. Your place is kept until 2:15.");
     expect(now({ quiet: 25 })).toMatch(/walk over and look/);
   });
   it("is the same on the locked screen as on the page", () => {
-    const n = mine({});
-    expect(SAID.next(7, "C12")).toMatchObject({ t: expect.stringContaining(numberSays(n).how), b: expect.stringContaining(numberSays(n).now) });
+    for (const untried of [false, true]) {
+      const n = mine({ untried });
+      expect(SAID.next(7, "C12", untried)).toMatchObject({ t: expect.stringContaining(numberSays(n).how), b: expect.stringContaining(numberSays(n).now) });
+    }
   });
 });

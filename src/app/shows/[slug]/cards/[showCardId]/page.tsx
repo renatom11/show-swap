@@ -29,7 +29,7 @@ import { Badge, Button, type BadgeTone } from "@/components/ui";
 import { Say, SayLink } from "@/components/say/Say";
 import { VendorCard } from "@/components/VendorCard";
 import { WalkButton } from "@/components/walk/WalkButton";
-import { NOT_TODAY } from "@/lib/away";
+import { emptyWords, isNotToday } from "@/lib/away";
 import { LotPanel } from "@/components/lots/LotPanel";
 import { Report } from "@/components/Report";
 import { OnTrail } from "@/components/trail/OnTrail";
@@ -79,7 +79,7 @@ function locationText({ location, booth: written }: CaseEntry, phase: ShowPhase,
   if (phase === "past") return location === "on_floor" ? `It was at the table${at}` : location === "behind_case" ? `It was behind the case${at}` : "It was not at the show";
   if (phase === "upcoming" && location === "on_floor") return `Will be at the table${at}`;
   if (phase === "upcoming" && location === "behind_case") return `Will be behind the case${at}: ask the vendor to see it`;
-  if (back === NOT_TODAY && location !== "off_site") return `${booth ? `Booth ${booth}. ` : ""}Nobody is at the table today`;
+  if (back && isNotToday({ about: back }) && location !== "off_site") return `${booth ? `Booth ${booth}. ` : ""}${emptyWords(back)}`;
   if (back && location !== "off_site") return `${location === "on_floor" ? "At the table" : "Behind the case"}${at}. The vendor is back about ${back}`;
   if (location === "on_floor") return `At the table${at}: walk up and take a look`;
   if (location === "behind_case") return `Behind the case${at}: ask the vendor to see it`;
@@ -198,7 +198,7 @@ export default async function CardPage({ params, searchParams }: PageProps<"/sho
             {/* A word such as LP is all there is about the shape of a raw card, unless the vendor wrote more. */}
             {grade && (entry.grader ? <p className="font-bold md:text-lg">{grade}</p>
               : <p className="leading-snug wrap-anywhere md:text-lg" data-condition><b>Condition {grade}</b>, given by the {entry.lent ? "owner" : "vendor"}.{!entry.notes.trim() && !own && canAct && " Not described further: ask."}</p>)}
-            <MarketValue value={values[entry.id]} layout="block" note={notThePrice(entry.intent, gone || phase === "past" || entry.location === "off_site" || away?.about === NOT_TODAY ? "" : askAt(entry.booth))} className="mt-3 md:mt-4" />
+            <MarketValue value={values[entry.id]} layout="block" note={notThePrice(entry.intent, gone || phase === "past" || entry.location === "off_site" || isNotToday(away) ? "" : askAt(entry.booth))} className="mt-3 md:mt-4" />
         </div>
         <div className="w-full min-w-0 space-y-6 md:w-auto md:col-span-1 md:col-start-2">
 
@@ -226,7 +226,7 @@ export default async function CardPage({ params, searchParams }: PageProps<"/sho
           {canAct && (
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2" data-act>
               <Button href={todo.href} size="lg" className="flex-1 basis-48 sm:flex-none">{todo.label}</Button>
-              {entry.location !== "off_site" && user?.id !== entry.vendor_id && !yours && away?.about !== NOT_TODAY && <ToWalk entry={entry} slug={show.slug} userId={user?.id} />}
+              {entry.location !== "off_site" && user?.id !== entry.vendor_id && !yours && !isNotToday(away) && <ToWalk entry={entry} slug={show.slug} userId={user?.id} />}
               {askedAbove && <p className="w-full text-sm text-muted">{entry.status === "reserved" ? "They are holding it for someone else, who may not show up. " : ""}A hold takes a free account, so the vendor knows who is coming. You don’t have to buy the card.</p>}
             </div>
           )}

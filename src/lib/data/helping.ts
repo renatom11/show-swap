@@ -42,7 +42,7 @@ import { nowIso, tx } from "./util";
 import type { OfferAnswer } from "@/lib/offered/match";
 import { offeredCard, type OfferAsk } from "./offered";
 import { getRegistration } from "./vendors";
-import { isAwayChoice, plainTime } from "@/lib/away";
+import { backWords, isAwayChoice, plainTime } from "@/lib/away";
 import { minuteAt } from "./walk";
 
 export const MAX_HELPERS = 2;
@@ -222,7 +222,7 @@ function table(t: Acting, tap: HelpTap, ageMs: number, tapped: string, at: Clock
   const minutes = Number(tap.say);
   if (!isAwayChoice(minutes) || minutes > EMPTY_FOR[2]) throw new ValidationError("Choose for how long the table is empty");
   if (one("SELECT 1 FROM booth_breaks WHERE show_vendor_id = ? AND last_tap = ?", t.reg.id, name)) return;
-  if (now && now.state !== "here") throw new ValidationError(`People read already that the table is empty, until about ${now.about}`);
+  if (now && now.state !== "here") throw new ValidationError(`People read already that the table is empty, “${backWords(now.about)}”`);
   // The doors are closed or about to, or it was empty a lot today.
   if (!now?.forecast?.options.some((o) => o.minutes >= minutes)) throw new ValidationError(`The table can’t be marked empty for ${minutes} minutes now`);
   tapAway(t.owner, t.show.id, { op: "away", minutes, tap: name, ageMs }, at);
@@ -372,7 +372,7 @@ export function helpDesk(helperId: number, showId: number, at: Clock = new Date(
     holds: answers.map((r) => ({ id: r.id, card: r.show_card_id, title: shortTitle(r), name: r.requester_name, booth: r.requester_booth, not: r.requester_runs ? undefined : notWho(r.requester_name, r.requester_booth, r.show_name) || (!r.vendor_runs && aboutFees(`${r.note} ${r.eta}`) && notOrganizer(r.show_name)) || undefined, note: r.note, eta: r.eta })),
     asked: rows.filter((r) => r.did === "ask" && r.by_id === t.helper && (r.replied_at || r.at) > since && !isGone(byId.get(r.show_card_id ?? 0)?.status ?? "sold"))
       .slice(0, MAX_ASKS).map((r) => ({ id: r.id, card: r.show_card_id ?? 0, title: r.title, ask: r.ask as HelpAsk, reply: r.reply, time: timeOf(t.show, r.at) })),
-    empty: away && away.state !== "here" ? away.about : "", minutes: away?.forecast?.options.map((o) => o.minutes).filter((m) => (EMPTY_FOR as readonly number[]).includes(m)) ?? [],
+    empty: away && away.state !== "here" ? backWords(away.about) : "", minutes: away?.forecast?.options.map((o) => o.minutes).filter((m) => (EMPTY_FOR as readonly number[]).includes(m)) ?? [],
   };
 }
 /** The cards with a visitor's question that their vendor has not answered (OPEN_QUESTION). The conversation has to be about the card. */

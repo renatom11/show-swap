@@ -26,6 +26,8 @@ const PLAIN = "min-h-11 text-left font-bold underline decoration-2 underline-off
 /** So long the button is not there after a tap: a second tap in the same movement is not a second free moment. */
 const PAUSE_MS = 2500;
 const newTap = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
+/** Also after "Done for today" (my-shows/[slug]/away), which ends the line or closes it to new people. */
+export const refreshLine = (base: string) => refresh(base, 0);
 const refresh = (base: string, help: number) => {
   fetch(`${base}/live?of=${help ? "help" : "table"}`, { cache: "no-store" }).then((r) => r.json()).then((a: { line?: Line | null }) => { if (a.line !== undefined) hearLine(a.line); }, () => {});
 };
@@ -113,7 +115,7 @@ export function TableLine({ who, base, help, first, only }: TableLineProps) {
       <section id="line" aria-label="Numbers" className="mb-4 rounded-xl border border-line-strong bg-surface px-4 py-3" data-line="off">
         {troubles}
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          <p role="status" className="min-w-0 flex-1 basis-48 leading-snug">{line.off === "quiet" ? "Nobody was called for a long time, so the numbers have ended. Everybody who waited was told." : "No more numbers today. Whoever waited hears that they can just walk up."}{line.off && line.feet.length > 0 && <b> {line.feet.length > 1 ? `Numbers ${list(line.feet)} have` : `Number ${line.feet[0]} has`} no phone: tell them yourself.</b>}</p>
+          <p role="status" className="min-w-0 flex-1 basis-48 leading-snug">{line.off === "quiet" ? "Nobody was called for a long time, so the numbers have ended. Everybody who waited was told." : "No more numbers today. Everybody who waited was told."}{line.off && line.feet.length > 0 && <b> {line.feet.length > 1 ? `Numbers ${list(line.feet)} have` : `Number ${line.feet[0]} has`} no phone: tell them yourself.</b>}</p>
           {again}
         </div>
       </section>

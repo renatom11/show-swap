@@ -1,7 +1,7 @@
 import { awayAction } from "@/app/shows/[slug]/away-actions";
 import { cx } from "@/components/cx";
 import { SubmitButton } from "@/components/ui";
-import { NOT_TODAY, backWords } from "@/lib/away";
+import { NOT_TODAY, backWords, hasReturn, isNotToday } from "@/lib/away";
 import type { BoothBreak, MyTime, WalkInstead } from "@/lib/data";
 import { AwayForm } from "./AwayForm";
 import { BackIn } from "./AwayTag";
@@ -29,13 +29,13 @@ export interface EmptyTableProps {
 }
 /** At a table nobody is at: how long, who is there instead, what else is close, and a reminder. */
 export function EmptyTable({ showId, vendorName, away, now, reminded, instead, mine, arrive, signInHref, id, className }: EmptyTableProps) {
-  const act = awayAction.bind(null, showId, away.show_vendor_id), today = away.about !== NOT_TODAY;
+  const act = awayAction.bind(null, showId, away.show_vendor_id), today = !isNotToday(away);
   return (
     <section id={id} aria-label={`${vendorName} is away from the table`} className={cx(" px-4 py-3.5 md:px-5", strip, className)}>
       <p className="type-title text-xl">{today ? <BackIn until={away.until} now={now} /> : backWords(away.about)}</p>
       {today
         ? <p className="mt-0.5 leading-snug wrap-anywhere">{vendorName} stepped away and said about {away.about}.{away.stand_in && <b> {away.stand_in} is watching the table.</b>}</p>
-        : <p className="mt-0.5 leading-snug wrap-anywhere">Holds and numbers here stay as they are. You can still message {vendorName}.</p>}
+        : <p className="mt-0.5 leading-snug wrap-anywhere">{away.about === NOT_TODAY ? "Holds and numbers" : "Holds"} here stay as they are. You can still message {vendorName}.</p>}
       {mine && <p className="mt-2 leading-snug font-bold wrap-anywhere">{mine.text}{mine.answer === "wait" && " They know that you wait."}</p>}
       {mine && today && mine.answer !== "later" && (mine.later || mine.answer === "") && (
         <AwayForm action={act} className="mt-2.5 flex flex-wrap gap-2">
@@ -55,7 +55,7 @@ export function EmptyTable({ showId, vendorName, away, now, reminded, instead, m
           )}
         </div>
       )}
-      {reminded === null ? signInHref && <p className="mt-2"><a href={signInHref} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">Sign in to hear when they’re back</a></p> : (
+      {!hasReturn(away.about) ? null : reminded === null ? signInHref && <p className="mt-2"><a href={signInHref} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">Sign in to hear when they’re back</a></p> : (
         <AwayForm action={act} className="mt-2.5 flex flex-wrap items-center gap-2">
           {reminded
             ? <><p className="font-bold">We’ll tell you when they’re back.</p><SubmitButton name="op" value="forget" variant="ghost" size="md" className="px-2! text-inherit! hover:bg-transparent!">Never mind</SubmitButton></>

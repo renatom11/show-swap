@@ -4,7 +4,7 @@ import { getDb } from "@/lib/db";
 import { CARD_BOOTH } from "@/lib/booths";
 import { showToday } from "@/lib/format";
 import { shortTime } from "@/lib/hours";
-import { NOT_TODAY, plainTime } from "@/lib/away";
+import { isNotToday, plainTime } from "@/lib/away";
 import { CLOSING_LAST, CLOSING_MIN, SAID, WORTH_MIN, untilMorning, type RingKind, type Words } from "@/lib/ring/words";
 import { instantOf } from "@/lib/trade-night/clock";
 import type { Show } from "@/lib/types";
@@ -74,8 +74,8 @@ function line(r: RingRow, now: number): Had {
   if (!first || one("SELECT 1 FROM table_lines l, json_each(NULLIF(l.feet, '')) f WHERE l.show_vendor_id = ? AND json_extract(f.value, '$.at') IS NULL AND json_extract(f.value, '$.n') < ? LIMIT 1", p.table, p.pos)) return null;
   // Nobody is at the table: there is nothing to walk to yet. Asked again when they said they are back, or as soon as they are (./away-end).
   const gone = breakAt(show, p.table, new Date(now));
-  if (gone) return gone.about === NOT_TODAY ? null : { later: Math.max(gone.until, now + MIN) };
-  return { ref: `next${p.again}#${times}`, show, high: true, quiet: enough || now - Date.parse(p.taken_at) < SEEN_MS, words: { ...SAID.next(p.number, p.booth), u } };
+  if (gone) return isNotToday(gone) ? null : { later: Math.max(gone.until, now + MIN) };
+  return { ref: `next${p.again}#${times}`, show, high: true, quiet: enough || now - Date.parse(p.taken_at) < SEEN_MS, words: { ...SAID.next(p.number, p.booth, one("SELECT 1 FROM table_lines WHERE show_vendor_id = ? AND calls = 0", p.table) !== undefined), u } };
 }
 
 function table(r: RingRow, now: number): Had {

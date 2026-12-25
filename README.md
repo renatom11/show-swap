@@ -563,6 +563,8 @@ A vendor who works alone taps "Stepping away" at the top of their case page and 
 
 A break ends when the vendor says so, when its time is up, when the doors close, and when something happens at the table (a sale, a completed hold, a stamp). One break is at most 60 minutes, a day 120 minutes and 8 breaks (`src/lib/away.ts`). The rules are in `src/lib/data/away.ts`, the routing in `src/lib/route`.
 
+"Done for today" under the same button is no break and takes nothing from that budget (`booth_breaks.by_organizer` = 3). Visitors read "Gone for today. Back Saturday, 10 AM", or "Gone home" on the last day; walks leave the table out and it gives no numbers. Table, booth, cards and holds stay, and whoever has a hold there is told once. If somebody has a number, the vendor first says whether they are still called or sent away. It ends with "I'm back" or by itself the next day; a sale written down in the evening does not end it. `isNotToday` in `src/lib/away.ts` asks whether nobody comes any more today, whoever said it.
+
 ## Take a number
 
 At a table that is three deep a visitor taps "Take a number" (the vendor's case, a stop of the walk), reads how many are before them and goes on looking around. Whoever is behind the table taps "I'm free" on My case or on the helper's page and says the number out loud; the visitor's phone says so on every page, with the booth, the way there and a screen to hold up. Rules and words: `src/lib/line/words.ts`; everything else: `src/lib/data/line.ts`; the phone: `src/components/line`.

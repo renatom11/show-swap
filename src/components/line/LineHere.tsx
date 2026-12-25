@@ -83,8 +83,6 @@ function Waiting({ who, n, walk, cards, busy, send, trouble }: { who: number | n
           {says.more && <p className="leading-snug text-muted">{says.more}</p>}
         </div>
       </div>
-      <p className="mt-3 leading-snug">{walk && n.before > 0 && "Go on to the next stop meanwhile. "}Leave a page of ShowSwap open: within a minute your turn shows on it by itself, and a screen reader says it. {NO_HOLD}</p>
-      {who !== null && <Ring who={who} why="line" className="mt-3" />}
       {cards.length > 0 && (chosen
         ? <p className="mt-2 leading-snug wrap-anywhere">They see that number {n.number} comes for <b>{chosen.title}</b>. <button type="button" disabled={busy} className={PLAIN} onClick={() => send(n.id, "card", 0)}>Don’t say</button></p>
         : (
@@ -94,6 +92,11 @@ function Waiting({ who, n, walk, cards, busy, send, trouble }: { who: number | n
             <ul className="mt-2 flex flex-wrap gap-2 pb-1">{cards.map((c) => <li key={c.id} className="min-w-0"><button type="button" disabled={busy} onClick={() => send(n.id, "card", c.id)} className="min-h-11 rounded-lg border-2 border-line-strong px-3 py-1.5 text-left font-bold wrap-anywhere hover:border-ink">{c.title}</button></li>)}</ul>
           </details>
         ))}
+      <details className="mt-1" data-line-how>
+        <summary className="flex min-h-11 w-fit cursor-pointer items-center font-bold underline decoration-2 underline-offset-4">How it works</summary>
+        <p className="leading-snug">Leave a page of ShowSwap open: within a minute your turn shows on it by itself, and a screen reader says it. If nobody is called for a long time, we tell you. {walk && n.before > 0 && "You can go on to the next stop meanwhile. "}{NO_HOLD}</p>
+        {who !== null && <Ring who={who} why="line" className="mt-3 pb-1" />}
+      </details>
       <button type="button" disabled={busy} onClick={() => send(n.id, "leave")} className={PLAIN}>Give the number up</button>
       {trouble}
     </section>

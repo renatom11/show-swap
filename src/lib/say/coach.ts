@@ -7,7 +7,7 @@
 //   hold is left to whoever has it, and one that goes with others is not asked for alone.
 // - One polite question about room on the price, never two, and none after a yes. What to say when one saw another figure elsewhere is a question too, not a claim.
 import { a, LEAVE, the } from "./common";
-import { NOT_TODAY } from "@/lib/away";
+import { emptyWords, isNotToday } from "@/lib/away";
 import { lineHasPrice } from "@/lib/tables/line";
 import type { SayCard } from "./card";
 
@@ -76,9 +76,9 @@ export function coach(c: SayCard | null, live = true): Coach | null {
   const have = !name ? (lot ? "this lot" : "this card") : lot ? `a lot with ${one(name)} in it` : one(name);
   const first = [
     ...(live ? [] : ["The show isn’t open yet. This is for when you’re at the table."]),
-    ...(live && c.away && !away ? [c.away === NOT_TODAY ? "Nobody is at this table today." : `Nobody may be at the table until about ${c.away}.`] : []),
+    ...(live && c.away && !away ? [isNotToday({ about: c.away }) ? `${emptyWords(c.away)}.` : `Nobody may be at the table until about ${c.away}.`] : []),
   ];
-  const watch: Line[] = live && c.away && c.away !== NOT_TODAY && !away ? [{ when: "If somebody is watching the table", say: `Hi! I’ll come back when they’re here. Around ${c.away}, right?` }] : [];
+  const watch: Line[] = live && c.away && !isNotToday({ about: c.away }) && !away ? [{ when: "If somebody is watching the table", say: `Hi! I’ll come back when they’re here. Around ${c.away}, right?` }] : [];
   const kind: WordKey[] = slab ? ["slab"] : sealed ? [] : ["raw"];
   const touch = slab || lot || many ? "Wait for a yes before you pick anything up." : sealed ? "Wait for a yes before you pick it up." : "Wait for a yes before you pick it up. Hold it by the edges.";
   const hidden = many ? "They aren’t on display, so they have to get them out." : "It isn’t on display, so they have to get it out.";

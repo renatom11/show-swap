@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { cx } from "@/components/cx";
+import { refreshLine } from "@/components/line/TableLine";
 import { Button } from "@/components/ui";
 import { MAX_STAND_IN } from "@/lib/away";
 import type { MyAway } from "@/lib/data";
@@ -14,8 +15,12 @@ export function AwayControl({ showVendorId, slug, view: given, now }: { showVend
   const newer = state.answer && state.answer.now > now ? state.answer : null;
   const view = newer ? newer.view : given;
   const waiting = state.queue.at(-1);
+  // The line at the table is another part of this page: it hears of it once the tap is through.
+  const ended = useRef(false), sending = waiting !== undefined;
+  useEffect(() => { if (ended.current && !sending) { ended.current = false; refreshLine(`/shows/${slug}`); } }, [sending, slug]);
   if (!view) return null;
   const send = (t: Tapped) => {
+    ended.current ||= t.op === "done";
     tap?.(t);
     setOpen(false);
   };
@@ -28,7 +33,7 @@ export function AwayControl({ showVendorId, slug, view: given, now }: { showVend
           <p className="mb-2 rounded-lg bg-danger px-3 py-2 font-bold text-on-danger">
             {state.trouble === "signed_out" ? "You are signed out, so that did not go through. Sign in again and it will."
               : waiting.op === "back" ? "No signal. Not sent yet: people still see you as away. It goes out by itself when there is signal."
-              : waiting.op === "away" ? "No signal. Not sent yet: people still see you at the table. It goes out by itself when there is signal."
+              : waiting.op === "away" || waiting.op === "done" ? "No signal. Not sent yet: people still see you at the table. It goes out by itself when there is signal."
               : "No signal. Not sent yet. It goes out by itself when there is signal."}
           </p>
         )}
@@ -43,7 +48,8 @@ export function AwayControl({ showVendorId, slug, view: given, now }: { showVend
         )}
         {away && (
           <>
-            <p className="type-title text-lg">{view.state === "away" ? `You’re away. Back about ${view.about}` : `It is past ${view.about}. Are you back?`}</p>
+            <p className="type-title text-lg">{view.state === "gone" ? "You’re done for today" : view.state === "away" ? `You’re away. Back about ${view.about}` : `It is past ${view.about}. Are you back?`}</p>
+            {view.state === "gone" && <p className="leading-snug">Visitors read “{view.about}”. Your cards, holds and booth stay as they are.{/\d/.test(view.about) && " When the doors open, your table is there again by itself."}</p>}
             {view.state === "overdue" && <p className="leading-snug">People see you at your table again.</p>}
             {view.answers.length > 0 && <p className="mt-0.5 leading-snug font-semibold wrap-anywhere">{view.answers.join(" ")}</p>}
           </>
@@ -64,7 +70,7 @@ export function AwayControl({ showVendorId, slug, view: given, now }: { showVend
         <>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="min-w-0 flex-1 basis-36 text-sm leading-snug wrap-anywhere md:text-base">{view.forecast.line}</p>
-            <Button size="sm" variant="secondary" aria-expanded={open} onClick={() => setOpen(!open)} disabled={Boolean(waiting)} className="min-h-11! shrink-0">{waiting ? "Sending…" : "Stepping away"}</Button>
+            <Button size="sm" variant="secondary" aria-expanded={open} onClick={() => setOpen(!open)} disabled={Boolean(waiting)} className="h-auto! min-h-11! max-w-full whitespace-normal py-1.5">{waiting ? "Sending…" : "Stepping away"}</Button>
           </div>
           {open && (
             <div className="mt-2.5 grid grid-cols-[repeat(auto-fit,minmax(min(4rem,100%),1fr))] gap-1.5 md:max-w-xl md:gap-2" role="group" aria-label="For how long?">
@@ -79,9 +85,31 @@ export function AwayControl({ showVendorId, slug, view: given, now }: { showVend
               ))}
             </div>
           )}
+          {open && <Done done={view.done} busy={Boolean(waiting)} go={(line) => send({ op: "done", line })} />}
         </>
-      ) : <p className="text-sm text-muted">{view.closed}</p>}
+      ) : <><p className="text-sm text-muted">{view.closed}</p><Done done={view.done} busy={Boolean(waiting)} go={(line) => send({ op: "done", line })} /></>}
     </section>
+  );
+}
+
+/** Leaving for good, until the doors open next. One tap, unless somebody has a number here. */
+function Done({ done, busy, go }: { done: MyAway["done"]; busy: boolean; go: (line: "" | "last" | "off") => void }) {
+  const [asks, setAsks] = useState(false), { waiting, called } = done, plain = "min-h-11 w-fit text-left font-bold underline decoration-2 underline-offset-4";
+  if (asks && waiting + called > 0) {
+    return (
+      <div role="group" aria-label="Done for today" className="mt-3 grid gap-2 border-t border-line pt-3" data-done-asks>
+        <p className="font-bold">{waiting ? (waiting === 1 ? "One person is waiting." : `${waiting} people are waiting.`) : called === 1 ? "One person is on the way to you." : `${called} people are on the way to you.`}</p>
+        <Button variant="secondary" disabled={busy} onClick={() => go("last")}>{waiting ? `No new numbers, I still call ${waiting === 1 ? "this one" : `these ${waiting}`}` : "No new numbers, I wait for them"}</Button>
+        <Button variant="secondary" disabled={busy} onClick={() => go("off")}>Send everybody away, I’m done</Button>
+        <button type="button" onClick={() => setAsks(false)} className={plain}>Never mind</button>
+      </div>
+    );
+  }
+  return (
+    <p className="mt-2 flex flex-wrap items-center gap-x-3 leading-snug" data-done>
+      <button type="button" disabled={busy} onClick={() => (waiting + called ? setAsks(true) : go(""))} className={plain}>Done for today</button>
+      <span className="text-sm">Visitors read “{done.says}”.</span>
+    </p>
   );
 }
 
