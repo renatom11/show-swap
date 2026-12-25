@@ -223,7 +223,7 @@ describe("a sale by mistake", () => {
   it("not later, and not once the buyer has done something with it", () => {
     const id = hand();
     const h = lastHandover();
-    expect(() => takeBack(vendor.id, h, later(TAKE_BACK_MS + 5000))).toThrow(/a while/);
+    expect(() => takeBack(vendor.id, h, new Date(Date.now() + TAKE_BACK_MS + 5000))).toThrow(/a while/);
     addCardsToList(buyer.id, createList(buyer.id, "Mine").id, [id]);
     expect(() => takeBack(vendor.id, h)).toThrow(ValidationError);
     expect(getCard(id)).not.toBeNull();
