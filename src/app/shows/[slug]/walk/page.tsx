@@ -197,7 +197,7 @@ export default async function WalkPage({ params }: Props) {
             <CurrentStop
               who={user.id} told={live && !helps.includes(current.show_vendor_id)}
               say={live && !done.length && !helps.includes(current.show_vendor_id) && newHere(user, readAt.getTime())}
-              key={current.show_vendor_id} stop={current} show={show} live={live} canSkip={stops.length > 1} eyes={eyes}
+              key={current.id} stop={current} show={show} live={live} canSkip={stops.length > 1} eyes={eyes}
               away={empty?.stop === current ? atEmpty : walk.left && <JustLeft showId={show.id} vendorName={current.vendor_name} away={walk.left.away} instead={walk.left.instead} onMap={current.on_map} />}
             />
             {hunt && <Found hunt={hunt} showId={show.id} base={base} />}
@@ -221,8 +221,8 @@ export default async function WalkPage({ params }: Props) {
       <Rest walk={walk} show={show} live={live} />
       <ToldLink who={user.id} slug={show.slug} className="mt-4" />
       {eyes && <LookerSwitch showId={show.id} on={eyes.on} />}
-      <RememberWalk showId={show.id} cards={stops.flatMap((s) => s.items.map((i) => i.key)).sort().join()} route={stops.map((s) => `${s.show_vendor_id}${s.away ? `-${s.away.until}` : ""}`).join()} />
-      {current && live && <ScrollToStop stop={current.show_vendor_id} />}
+      <RememberWalk showId={show.id} cards={stops.flatMap((s) => s.items.map((i) => i.key)).sort().join()} route={stops.map((s) => `${s.id}${s.away ? `-${s.away.until}` : ""}`).join()} />
+      {current && live && <ScrollToStop stop={current.id} />}
       <AutoRefresh everyMs={60_000} />
       <SendDug />
     </div>
@@ -259,7 +259,7 @@ const toldOf = (who: number, show: Show) => ({ who, slug: show.slug, show: { nam
 const askable = (c: { intent: string }) => c.intent !== "pc";
 
 function CurrentStop({ who, told, say, stop, show, live, canSkip, eyes, away }: { who: number; told: boolean; /** They are new, and this is their first table. */ say: boolean; stop: WalkStop; show: Show; live: boolean; canSkip: boolean; eyes: WalkEyes | null; away: ReactNode }) {
-  const act = walkStopAction.bind(null, show.id, stop.show_vendor_id);
+  const act = walkStopAction.bind(null, show.id, stop.id);
   // On the way there, or under a list long enough to hide it: then it stands before the cards.
   const eyesFirst = eyes?.offer && (eyes.offer.how === "past" || stop.items.length > 2);
   const own = stop.items.filter((i) => i.reason !== "friend"), theirs = stop.items.filter((i) => i.reason === "friend");
@@ -390,8 +390,8 @@ function Later({ stops, more, base }: { stops: WalkStop[]; more: number; base: s
   return (
     <section aria-labelledby="later-title">
       <h2 id="later-title" className="type-title mb-2 text-xl">After that</h2>
-      <ol className={list}>{stops.slice(0, stops.length - rest.length).map((s) => <LaterStop key={s.show_vendor_id} stop={s} base={base} />)}</ol>
-      {rest.length > 0 && <div className="mt-2"><More label={`${rest.length} more stops`}><ol start={AHEAD + 1} className={list}>{rest.map((s) => <LaterStop key={s.show_vendor_id} stop={s} base={base} />)}</ol></More></div>}
+      <ol className={list}>{stops.slice(0, stops.length - rest.length).map((s) => <LaterStop key={s.id} stop={s} base={base} />)}</ol>
+      {rest.length > 0 && <div className="mt-2"><More label={`${rest.length} more stops`}><ol start={AHEAD + 1} className={list}>{rest.map((s) => <LaterStop key={s.id} stop={s} base={base} />)}</ol></More></div>}
       {more > 0 && <p className="mt-2 text-sm text-muted">{plural(more, "more booth")} on your list. They come in as you finish these.</p>}
     </section>
   );
@@ -457,14 +457,14 @@ function Rest({ walk, show, live }: { walk: Walk; show: Show; live: boolean }) {
           <h2 id="done-title" className="type-title mb-2 text-xl">Done</h2>
           <ul className="divide-y divide-line rounded-xl border border-line bg-surface">
             {done.map((d) => (
-              <li key={d.show_vendor_id} className="flex items-center gap-3 px-4 py-2">
+              <li key={d.id} className="flex items-center gap-3 px-4 py-2">
                 <div className="min-w-0 flex-1">
                   <p className="flex flex-wrap items-center gap-x-2 gap-y-1"><BoothTag booth={d.booth} /><span className="min-w-0 font-bold wrap-anywhere">{d.vendor_name}</span></p>
                   <p className="mt-1 line-clamp-2 text-sm text-muted wrap-anywhere">{d.cards.join(", ")}</p>
                   {d.since && <Link href={`/shows/${show.slug}/new#t${d.show_vendor_id}`} className={cx("inline-flex min-h-11 items-center", link)}>{newSince(d.since)}</Link>}
                 </div>
                 {live && (
-                  <ActionForm action={walkStopAction.bind(null, show.id, d.show_vendor_id)} className="shrink-0">
+                  <ActionForm action={walkStopAction.bind(null, show.id, d.id)} className="shrink-0">
                     <SubmitButton name="op" value="reopen" variant="ghost" size="sm" className="-mr-3">Put back<span className="sr-only"> booth {d.booth}, {d.vendor_name}</span></SubmitButton>
                   </ActionForm>
                 )}

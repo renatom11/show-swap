@@ -1,6 +1,7 @@
 // The low half of "Give my cards to a vendor for the day" (./lent.ts has its rules): what every other file has to ask or say about a card that is in
 // somebody else's case. Nothing here checks who is acting, except where it says so.
 import { getDb } from "@/lib/db";
+import { CARD_BOOTH } from "@/lib/booths";
 import { nowIso, showToday, type Clock } from "@/lib/format";
 import { isNoBooth } from "@/lib/floormap";
 import { SAID } from "@/lib/ring/words";
@@ -21,7 +22,7 @@ export interface LentRow {
 export interface LentFull extends LentRow {
   slug: string; show_name: string; starts_on: string; ends_on: string; timezone: string; owner_name: string; vendor_name: string; table_id: number | null; status: ShowCardStatus | null;
 }
-const FULL = `SELECT l.id, l.show_id, l.owner_id, l.vendor_id, l.card_id, l.show_card_id, l.title, l.state, l.at, l.asked_at, l.owner_at, l.vendor_at, l.moved_at, COALESCE(sv.booth, l.booth) AS booth,
+const FULL = `SELECT l.id, l.show_id, l.owner_id, l.vendor_id, l.card_id, l.show_card_id, l.title, l.state, l.at, l.asked_at, l.owner_at, l.vendor_at, l.moved_at, COALESCE(${CARD_BOOTH}, l.booth) AS booth,
     s.slug AS slug, s.name AS show_name, s.starts_on AS starts_on, s.ends_on AS ends_on, s.timezone AS timezone,
     o.name AS owner_name, v.name AS vendor_name, sv.id AS table_id, sc.status AS status
   FROM lent_cards l JOIN shows s ON s.id = l.show_id JOIN users o ON o.id = l.owner_id JOIN users v ON v.id = l.vendor_id

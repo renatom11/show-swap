@@ -26,7 +26,7 @@ export const isDemoAccount = (email: string) => email.toLowerCase().endsWith(DEM
 
 /** table.column -> "delete": those rows go. Anything else says why they stay, and the code below empties what is personal in them. */
 export const USER_COLUMNS: Record<string, string> = {
-  "sessions.user_id": "delete", "account_keys.user_id": "delete", "account_keys.by_id": "delete", "phone_codes.user_id": "delete", "lists.owner_id": "delete", "wants.user_id": "delete", "notifications.user_id": "delete", "bring_requests.user_id": "delete", "case_spot_asks.user_id": "delete", "line_places.user_id": "delete", "push_devices.user_id": "delete", "rings.user_id": "delete",
+  "sessions.user_id": "delete", "account_keys.user_id": "delete", "account_keys.by_id": "delete", "phone_codes.user_id": "delete", "lists.owner_id": "delete", "shop_marks.owner_id": "delete", "wants.user_id": "delete", "notifications.user_id": "delete", "bring_requests.user_id": "delete", "case_spot_asks.user_id": "delete", "line_places.user_id": "delete", "push_devices.user_id": "delete", "rings.user_id": "delete",
   "walks.user_id": "delete", "walk_cards.user_id": "delete", "walk_skips.user_id": "delete", "walk_seen.user_id": "delete", "walk_dues.user_id": "delete",
   "what_now_passed.user_id": "delete", "day_shares.user_id": "delete", "stamps.user_id": "delete", "loop_offers.user_id": "delete", "loop_optouts.user_id": "delete", "loop_passes.user_id": "delete",
   "set_chases.user_id": "delete", "handshakes.visitor_id": "delete", "passport_names.user_id": "delete", "card_looks.user_id": "delete", "eyes_photos.by_id": "delete",
@@ -110,8 +110,9 @@ function remove(me: number, name: string): void {
   leavingTables(ids("SELECT id FROM show_vendors WHERE user_id = ?", me));
   run("DELETE FROM show_vendors WHERE user_id = ? AND NOT EXISTS (SELECT 1 FROM show_cards sc WHERE sc.show_vendor_id = show_vendors.id)", me);
   run("UPDATE show_vendors SET removed_at = ?, booth = '', blurb = '', covers = '' WHERE user_id = ?", nowIso(), me);
+  run("UPDATE show_cards SET at_table = '' WHERE at_table <> '' AND show_vendor_id IN (SELECT id FROM show_vendors WHERE user_id = ?)", me);
   run("DELETE FROM booth_breaks WHERE show_vendor_id IN (SELECT id FROM show_vendors WHERE user_id = ?)", me);
-  for (const t of ["table_helpers", "table_helped", "guess_tables"]) run(`DELETE FROM ${t} WHERE show_vendor_id IN (SELECT id FROM show_vendors WHERE user_id = ?)`, me);
+  for (const t of ["table_helpers", "table_helped", "guess_tables", "case_places"]) run(`DELETE FROM ${t} WHERE show_vendor_id IN (SELECT id FROM show_vendors WHERE user_id = ?)`, me);
   run("UPDATE lots SET name = 'A lot', note = '' WHERE show_vendor_id IN (SELECT id FROM show_vendors WHERE user_id = ?)", me);
   const keepCards = new Set(ids(
     `SELECT c.id FROM cards c WHERE c.owner_id = ? AND (EXISTS (SELECT 1 FROM show_cards sc WHERE sc.card_id = c.id)

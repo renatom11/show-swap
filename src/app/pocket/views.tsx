@@ -90,7 +90,7 @@ function CardLine({ card, base, held, vendor }: { card: PocketCard; base: string
             {!closed && <IntentBadge intent={card.intent} />}
             {!closed && (isAbsent(card) && card.location !== "off_site" ? <AwayTag away={{ about: NOT_TODAY, until: card.absent! }} /> : <LocationBadge location={card.location} />)}
             {!closed && card.lot > 0 && <LotTagLine size={card.lot} />}
-            {vendor && <BoothTag booth={card.booth} />}
+            {vendor && <BoothTag card booth={card.booth} />}
             {vendor && <span className="min-w-0 truncate text-sm">{card.vendor_name}</span>}
           </span>
         </span>
@@ -355,7 +355,7 @@ export function CardView(props: ViewProps & { id: number }) {
           {!gone && card.lot > 0 && <p><LotTagLine size={card.lot} className="text-base! leading-6!" /> The vendor sells them together.</p>}
           {!gone && card.location === "off_site" && <p>{LOCATION_LABEL.off_site}: available by arrangement.</p>}
           <a href={`${base}/vendors/${card.show_vendor_id}`} className="flex min-h-14 items-center gap-3 rounded-xl border border-line bg-surface p-4 font-bold hover:border-line-strong">
-            <BoothTag booth={card.booth} /><span className="min-w-0 wrap-anywhere underline decoration-2 underline-offset-4">{card.vendor_name}</span>
+            <BoothTag card booth={card.booth} /><span className="min-w-0 wrap-anywhere underline decoration-2 underline-offset-4">{card.vendor_name}</span>
           </a>
           {isHere(card) && <Way {...props} booth={card.booth} />}
           <ToldHere copy={copy} mine={mine} card={card} />

@@ -3,6 +3,7 @@
 // time, so a card that sells, a new match or a confirmed hold changes the route by itself. What is stored is only what
 // the person did: cards seen to, booths put off, where they are standing, and what they have been shown so far.
 import { NOT_TODAY, backWords } from "@/lib/away";
+import { cardTable, shopOf, stopAt } from "@/lib/booths";
 import { getDb, keptHere } from "@/lib/db";
 import { boothIndex, isNoBooth, matchBooths, type BoothIndex, type FloorMap } from "@/lib/floormap";
 import { cardTitle, showPhase, showToday, type Clock, type ShowPhase } from "@/lib/format";
@@ -92,6 +93,8 @@ export interface WalkItem {
 }
 
 export interface WalkStop {
+  /** The number of this stop: the vendor's, or of one table when they have several (stopAt in src/lib/booths.ts). What finishStop, skipStop, reopenStop and goNext take. */
+  id: number;
   show_vendor_id: number;
   vendor_name: string;
   /** As the vendor typed it, or the booth on the map the route goes to. */
@@ -121,7 +124,7 @@ export interface WalkStop {
 }
 /** Another booth to see while somebody is away. */
 export interface WalkInstead { show_vendor_id: number; vendor_name: string; booth: string; /** On foot, when the map knows. */ steps: number | null }
-export interface WalkDone { show_vendor_id: number; vendor_name: string; booth: string; number: number; cards: string[]; /** Its cards, and when the last of them was ticked, in ms. */ seen?: { at: number; cards: WalkCard[] }; /** New here since, though nothing of it is on their list. */ since?: Since }
+export interface WalkDone { /** As in WalkStop. */ id: number; show_vendor_id: number; vendor_name: string; booth: string; number: number; cards: string[]; /** Its cards, and when the last of them was ticked, in ms. */ seen?: { at: number; cards: WalkCard[] }; /** New here since, though nothing of it is on their list. */ since?: Since }
 /** Something the route showed before that is no longer to be had. */
 export interface WalkGone { show_card_id: number; text: string }
 /** Something on the person's list that is no reason to walk anywhere today. */
@@ -403,11 +406,18 @@ function isDone(r: Reason, marks: Map<number, CardMark>): boolean {
   return Boolean(done && done >= r.since);
 }
 
-function groupByVendor<T>(items: readonly T[], vendor: (t: T) => number): Map<number, T[]> {
-  const out = new Map<number, T[]>();
-  for (const i of items) out.set(vendor(i), [...(out.get(vendor(i)) ?? []), i]);
+/** Stops: one for each vendor, or for each table of a vendor who said what is on which. What is not said goes with the first of those. */
+function groupByStop<T extends { entry: CaseEntry }>(items: readonly T[]): Map<number, T[]> {
+  const first = new Map<number, number>(), out = new Map<number, T[]>();
+  for (const { entry: e } of items) if (e.at_table && !first.has(e.show_vendor_id)) first.set(e.show_vendor_id, stopAt(e.show_vendor_id, e.at_table));
+  for (const i of items) {
+    const id = i.entry.at_table ? stopAt(i.entry.show_vendor_id, i.entry.at_table) : first.get(i.entry.show_vendor_id) ?? i.entry.show_vendor_id, had = out.get(id);
+    if (had) had.push(i); else out.set(id, [i]);
+  }
   return out;
 }
+/** Is this stop meant? By its own number, or by its vendor's, which stands for all of their tables. */
+const isStop = (id: number, asked: number) => id === asked || shopOf(id) === asked;
 
 const WHERE: Record<CardLocation, string> = {
   on_floor: "In the case: take a look.",
@@ -429,7 +439,9 @@ function facts(rs: readonly Reason[], day: string): Pick<WalkItem, "window" | "t
 
 function toItem(r: Reason, show: Show, day: string, lots: ReadonlyMap<number, LotTag>): WalkItem {
   const item = itemOf(r, show, day, lots);
-  return r.note ? { ...item, ask: `${item.ask} ${noteSaid(r.note)}`.trim() } : item;
+  // Their tables are named, and not which of them this card is on.
+  const where = cardTable(r.entry.booth), more = [where !== r.entry.booth && r.entry.location !== "off_site" ? `Booth ${where}.` : "", r.note ? noteSaid(r.note) : ""].filter(Boolean).join(" ");
+  return more ? { ...item, ask: `${item.ask} ${more}`.trim() } : item;
 }
 function itemOf(r: Reason, show: Show, day: string, lots: ReadonlyMap<number, LotTag>): WalkItem {
   const e = r.entry;
@@ -580,25 +592,26 @@ function openShow(showId: number, at: Clock): Show {
 const byBooth = (a: { booth: string; id: number }, b: { booth: string; id: number }) =>
   Number(isNoBooth(a.booth)) - Number(isNoBooth(b.booth)) || a.booth.localeCompare(b.booth, "en", { numeric: true, sensitivity: "base" }) || a.id - b.id;
 
-interface Draft { id: number; vendor: string; digs: WalkDig[]; reasons: Reason[]; booth: string; labels: string[]; time: ReturnType<typeof timeAt>; weight: number }
+interface Draft { id: number; /** show_vendors.id */ shop: number; vendor: string; digs: WalkDig[]; reasons: Reason[]; booth: string; labels: string[]; time: ReturnType<typeof timeAt>; weight: number }
 /** The booths of one walk, before they are put in order. */
 function draftStops(reasons: readonly Reason[], marks: Map<number, CardMark>, day: string, now: number | null, map: FloorMap | null, digs: readonly DigStop[], dug: ReadonlySet<number>): { drafts: Draft[]; more: number } {
-  const todo = groupByVendor(reasons.filter((r) => !isDone(r, marks)), (r) => r.entry.show_vendor_id);
+  const todo = groupByStop(reasons.filter((r) => !isDone(r, marks)));
   const index = map && indexOf(map);
   const boxes = new Map(digs.filter((d) => !dug.has(d.show_vendor_id)).map((d) => [d.show_vendor_id, d]));
   let drafts = [...todo].filter(([, rs]) => rs.some((r) => r.pulls)).map(([id, rs]): Draft => {
-    const { booth, vendor_name: vendor } = rs[0].entry;
+    const { booth, vendor_name: vendor, show_vendor_id: shop } = (rs.find((r) => r.entry.at_table) ?? rs[0]).entry, dig = boxes.get(shop);
+    boxes.delete(shop); // with the first of their tables
     // A hold for tomorrow is listed at the booth, and does not set a time for today.
     return {
-      id, vendor, digs: boxes.get(id)?.boxes ?? [], reasons: rs, booth, labels: index ? matchBooths(booth, index) : [], time: timeAt(rs, day, now),
+      id, shop, vendor, digs: dig?.boxes ?? [], reasons: rs, booth, labels: index ? matchBooths(booth, index) : [], time: timeAt(rs, day, now),
       weight: Math.min(...rs.filter((r) => r.pulls).map((r) => RANK[r.reason])) - rs.length / 1000,
     };
   });
   // A table done for its box alone still counts, or the next box would come up for as long as there is one.
-  const own = new Set(drafts.map((d) => d.id)), visited = new Set(reasons.map((r) => r.entry.show_vendor_id));
+  const own = new Set(drafts.map((d) => d.shop)), visited = new Set(reasons.map((r) => r.entry.show_vendor_id));
   const room = MAX_DIGS - digs.filter((d) => dug.has(d.show_vendor_id) && !visited.has(d.show_vendor_id)).length;
   for (const d of [...boxes.values()].filter((b) => !own.has(b.show_vendor_id)).slice(0, Math.max(0, room))) {
-    drafts.push({ id: d.show_vendor_id, vendor: d.vendor, digs: d.boxes, reasons: [], booth: d.booth, labels: index ? matchBooths(d.booth, index) : [], time: null, weight: RANK.call + 1 });
+    drafts.push({ id: d.show_vendor_id, shop: d.show_vendor_id, vendor: d.vendor, digs: d.boxes, reasons: [], booth: d.booth, labels: index ? matchBooths(d.booth, index) : [], time: null, weight: RANK.call + 1 });
   }
   const more = Math.max(0, drafts.length - MAX_WALK_STOPS);
   if (more) drafts = drafts.sort((a, b) => a.weight - b.weight || a.id - b.id).slice(0, MAX_WALK_STOPS);
@@ -671,16 +684,17 @@ function walkFrom(userId: number, showId: number, at: Clock, read: Read, lastCal
   // Where somebody stood yesterday says nothing about today.
   const state = row && phase === "live" && row.day === today ? row : null;
 
-  const skips = state
-    ? (db
-        .prepare("SELECT k.show_vendor_id AS id FROM walk_skips k JOIN show_vendors sv ON sv.id = k.show_vendor_id WHERE k.user_id = ? AND sv.show_id = ? AND sv.removed_at = '' ORDER BY k.skipped_at, k.show_vendor_id")
-        .all(userId, showId) as { id: number }[]).map((r) => r.id)
+  const put = state
+    ? db
+        .prepare("SELECT k.show_vendor_id AS id, k.stops FROM walk_skips k JOIN show_vendors sv ON sv.id = k.show_vendor_id WHERE k.user_id = ? AND sv.show_id = ? AND sv.removed_at = '' ORDER BY k.skipped_at, k.show_vendor_id")
+        .all(userId, showId) as { id: number; stops: string }[]
     : [];
   const digs = read.once("digs", () => digStops(userId, showId)), dug = dugAt(row);
   const breaks = phase === "live" ? breaksAt(show, at) : new Map<number, BoothBreak>();
   // Nobody comes to that table today: no stop, and nobody else's stop is pushed off the list by it.
   const notToday = (id: number) => breaks.get(id)?.about === NOT_TODAY;
   const { drafts, more } = draftStops(reasons.filter((r) => !notToday(r.entry.show_vendor_id)), marks, day, now, map, digs.filter((d) => !notToday(d.show_vendor_id)), dug);
+  const skips = put.flatMap((r) => (r.stops ? r.stops.split(",").map(Number) : drafts.some((d) => d.shop === r.id) ? drafts.filter((d) => d.shop === r.id).map((d) => d.id) : [r.id]));
   for (const [id, r] of new Map(reasons.filter((x) => x.pulls && !isDone(x, marks) && notToday(x.entry.show_vendor_id)).reverse().map((x) => [x.entry.show_vendor_id, x]))) {
     const kept = reasons.some((x) => x.entry.show_vendor_id === id && x.reason === "held");
     aside.push({ key: `today:${id}`, title: r.entry.vendor_name, text: `${backWords(NOT_TODAY)}.${kept ? " What they hold for you stays on hold." : ""}`, href: `/shows/${show.slug}/vendors/${id}` });
@@ -688,9 +702,11 @@ function walkFrom(userId: number, showId: number, at: Clock, read: Read, lastCal
   const { here, from } = startsAt(userId, showId, state, map);
   const opens = (phase === "live" ? doorsNow(show, at)?.opens : opensOn(show, day)) ?? DOORS;
   const start = now === null ? opens : Math.max(now, opens);
-  const first = state?.next_vendor;
   const byId = new Map(drafts.map((d) => [d.id, d]));
-  const isAway = drafts.some((d) => breaks.has(d.id));
+  const next = state?.next_vendor, first = next == null || byId.has(next) ? next : drafts.find((d) => isStop(d.id, next))?.id ?? next;
+  /** Who is away, by stop. */
+  const awayFrom = new Map(drafts.flatMap((d) => { const b = breaks.get(d.shop); return b ? [[d.id, b] as const] : []; }));
+  const isAway = awayFrom.size > 0;
   const traffic = phase === "live" && drafts.length > 1 ? crowdFor(userId, show, map, at) : null;
   let crowdNote: string | null = null;
   const theirs = drafts.filter((d) => d.reasons.some((r) => r.carried) && !d.digs.length && d.reasons.every((r) => !r.pulls || r.reason === "friend")), onlyFor = theirs.map((d) => d.id);
@@ -703,12 +719,12 @@ function walkFrom(userId: number, showId: number, at: Clock, read: Read, lastCal
   const route = (wait: boolean, pin: number | null, round = false) => {
     const plan = map && planRoute({
       map, here: from, now: start, first: pin, last: [...late.filter((id) => id !== pin), ...skips],
-      stops: drafts.map((d) => ({ id: d.id, booths: d.labels, window: d.time?.window, back: wait ? breaks.get(d.id)?.minute : null })),
+      stops: drafts.map((d) => ({ id: d.id, booths: d.labels, window: d.time?.window, back: wait ? awayFrom.get(d.id)?.minute : null })),
       crowd: round && traffic ? traffic.crowd(drafts.map((d) => ({ id: d.id, booths: d.labels })), given, start, (line) => { crowdNote = line; }) : null,
     });
     let rest = plan ? plan.unreachable : drafts.map((d) => d.id);
-    if (wait && rest.some((id) => breaks.has(id))) {
-      rest = putOff(rest, new Map([...breaks].map(([id, b]) => [id, b.minute])), start + (plan?.legs.length ?? 0) * MINUTES_PER_TALK);
+    if (wait && rest.some((id) => awayFrom.has(id))) {
+      rest = putOff(rest, new Map([...awayFrom].map(([id, b]) => [id, b.minute])), start + (plan?.legs.length ?? 0) * MINUTES_PER_TALK);
     }
     const planned = [...(plan?.legs.map((l) => l.id) ?? []), ...rest];
     const order = [
@@ -722,32 +738,31 @@ function walkFrom(userId: number, showId: number, at: Clock, read: Read, lastCal
   };
   // The order they have been given stays as it is while they walk: what they said last (writeDues), or before that what they were shown.
   const given = !traffic ? [] : state
-    ? keptHere<{ id: number }>("SELECT d.show_vendor_id AS id FROM walk_dues d JOIN show_vendors sv ON sv.id = d.show_vendor_id WHERE d.user_id = ? AND sv.show_id = ? AND d.left_at <> 'demo' ORDER BY d.due_at", userId, showId).map((r) => r.id)
+    ? keptHere<{ id: number }>("SELECT d.show_vendor_id AS id FROM walk_dues d JOIN show_vendors sv ON sv.id = d.show_vendor_id WHERE d.user_id = ? AND sv.show_id = ? AND d.left_at <> 'demo' ORDER BY d.due_at", userId, showId).flatMap((r) => { const of = drafts.filter((d) => d.shop === r.id); return of.length ? of.map((d) => d.id) : [r.id]; })
     : traffic.order ?? [];
   // Shown a route and not tapped anything: on the way to its first stop, unless nobody is there or a time has come up since.
-  const sent = !state && traffic?.first != null && byId.has(traffic.first) && !breaks.has(traffic.first) && !drafts.some((d) => d.time && !given.includes(d.id)) ? traffic.first : null;
+  const sent = !state && traffic?.first != null && byId.has(traffic.first) && !awayFrom.has(traffic.first) && !drafts.some((d) => d.time && !given.includes(d.id)) ? traffic.first : null;
   const { plan, order } = route(true, first ?? sent, true);
   const legs = new Map(plan?.legs.map((l) => [l.id, l]));
 
-  const doneBy = groupByVendor([...marks.values()].filter((m) => m.done_at), () => 0).get(0) ?? [];
+  const doneBy = [...marks.values()].filter((m) => m.done_at);
   const doneEntries = new Map(getCaseEntries(doneBy.map((m) => m.show_card_id)).map((e) => [e.show_card_id, e]));
-  const finished = groupByVendor(
+  const finished = groupByStop(
     doneBy.flatMap((m) => {
       const entry = doneEntries.get(m.show_card_id);
       return entry ? [{ entry, at: m.done_at! }] : [];
     }).sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0)),
-    (d) => d.entry.show_vendor_id,
   );
   const done = [...finished].filter(([id]) => !byId.has(id)).map(([id, cards], i): WalkDone => ({
-    show_vendor_id: id, vendor_name: cards[0].entry.vendor_name, booth: cards[0].entry.booth, number: i + 1, cards: cards.map((c) => cardTitle(c.entry)),
+    id, show_vendor_id: shopOf(id), vendor_name: cards[0].entry.vendor_name, booth: (cards.find((c) => c.entry.at_table) ?? cards[0]).entry.booth, number: i + 1, cards: cards.map((c) => cardTitle(c.entry)),
     seen: { at: Date.parse(cards[cards.length - 1].at), cards: cards.map((c) => c.entry as WalkCard) },
   }));
 
   for (const d of digs) {
-    if (!dug.has(d.show_vendor_id) || byId.has(d.show_vendor_id)) continue;
+    if (!dug.has(d.show_vendor_id) || drafts.some((x) => x.shop === d.show_vendor_id)) continue;
     const words = d.boxes.map((b) => digWords(b)), had = done.find((x) => x.show_vendor_id === d.show_vendor_id);
     if (had) had.cards.push(...words);
-    else done.push({ show_vendor_id: d.show_vendor_id, vendor_name: d.vendor, booth: d.booth, number: done.length + 1, cards: words });
+    else done.push({ id: d.show_vendor_id, show_vendor_id: d.show_vendor_id, vendor_name: d.vendor, booth: d.booth, number: done.length + 1, cards: words });
   }
 
   const lots = lotTags(drafts.flatMap((d) => d.reasons.map((r) => r.entry.show_card_id)));
@@ -757,10 +772,10 @@ function walkFrom(userId: number, showId: number, at: Clock, read: Read, lastCal
     const off = isNoBooth(d.booth) ? `${d.vendor} has not given a booth number. Ask at the entrance, or message them.`
       : !map ? "" : d.labels.length ? `There is no open way to ${d.booth} on the map. Follow the booth numbers.` : `Booth ${d.booth} is not on the map. Follow the booth numbers, or ask at the entrance.`;
     return {
-      show_vendor_id: id, vendor_name: d.vendor, booth: leg?.booth ?? d.booth, number: done.length + i + 1,
+      id, show_vendor_id: d.shop, vendor_name: d.vendor, booth: leg?.booth ?? d.booth, number: done.length + i + 1,
       items: toItems(d.reasons, show, day, lots), digs: d.digs, timing: d.time?.text ?? null, due: d.time?.due ?? false, skipped: skips.includes(id),
       path: leg?.path ?? [], directions: leg?.steps ?? (off ? [off] : []), on_map: Boolean(leg),
-      away: breaks.get(id) ?? null, not_before: Math.max(breaks.get(id)?.minute ?? 0, d.time?.window.from ?? 0) || null,
+      away: awayFrom.get(id) ?? null, not_before: Math.max(awayFrom.get(id)?.minute ?? 0, d.time?.window.from ?? 0) || null,
     };
   });
 
@@ -782,7 +797,7 @@ function walkFrom(userId: number, showId: number, at: Clock, read: Read, lastCal
     const what = whatHappened(userId, s);
     if (!what) return [];
     const place = isNoBooth(s.booth) ? s.vendor : `${s.vendor} (${s.booth})`;
-    return [{ show_card_id: s.show_card_id, text: `${s.title} ${what}. ${byId.has(s.show_vendor_id) ? `${place} is still on your route for the rest.` : `${place} is off your route.`}` }];
+    return [{ show_card_id: s.show_card_id, text: `${s.title} ${what}. ${drafts.some((d) => d.shop === s.show_vendor_id) ? `${place} is still on your route for the rest.` : `${place} is off your route.`}` }];
   });
 
   const bring = stops.flatMap((s) => s.items.flatMap((i) => i.bring.map((name) => ({ name, vendor_name: s.vendor_name, booth: s.booth, sure: i.reason === "trade" || i.reason === "loop" }))));
@@ -792,7 +807,7 @@ function walkFrom(userId: number, showId: number, at: Clock, read: Read, lastCal
   function detours(): Pick<Walk, "note" | "empty" | "left"> {
     const out: Pick<Walk, "note" | "empty" | "left"> = { note: null, empty: null, left: null };
     if (!isAway) return out;
-    const stopOf = new Map(stops.map((s) => [s.show_vendor_id, s]));
+    const stopOf = new Map(stops.map((s) => [s.id, s]));
     const nameOf = (id: number) => stopOf.get(id)!.vendor_name;
     const steps = map ? stepsFrom(map, here ? [here] : null) : null;
     const instead = (id: number): WalkInstead => ({ show_vendor_id: id, vendor_name: nameOf(id), booth: stopOf.get(id)!.booth, steps: steps?.(byId.get(id)!.labels) ?? null });
@@ -801,22 +816,22 @@ function walkFrom(userId: number, showId: number, at: Clock, read: Read, lastCal
     // What a full aisle moved is not the break's doing.
     const waited = plan?.plain ?? order;
     for (const id of plain) {
-      if (!breaks.has(id) || skips.includes(id)) continue;
+      if (!awayFrom.has(id) || skips.includes(id)) continue;
       const sooner = order.slice(0, order.indexOf(id)).find((o) => plain.indexOf(o) > plain.indexOf(id) && waited.indexOf(o) < waited.indexOf(id));
       if (sooner === undefined) continue;
-      out.note = `${nameOf(id)} is back about ${breaks.get(id)!.about}, ${sooner === order[0] ? `so you’ll see ${nameOf(sooner)} first` : `so ${nameOf(sooner)} comes before them`}.`;
+      out.note = `${nameOf(id)} is back about ${awayFrom.get(id)!.about}, ${sooner === order[0] ? `so you’ll see ${nameOf(sooner)} first` : `so ${nameOf(sooner)} comes before them`}.`;
       break;
     }
-    const atStop = here ? stops.find((s) => s.away && byId.get(s.show_vendor_id)!.labels.includes(here)) : undefined;
+    const atStop = here ? stops.find((s) => s.away && byId.get(s.id)!.labels.includes(here)) : undefined;
     if (atStop) {
-      const others = stops.filter((s) => !s.away && !s.skipped).map((s) => instead(s.show_vendor_id));
+      const others = stops.filter((s) => !s.away && !s.skipped).map((s) => instead(s.id));
       const near = others.length ? others.reduce((a, b) => ((b.steps ?? Infinity) < (a.steps ?? Infinity) ? b : a)) : null;
       out.empty = { stop: atStop, away: atStop.away!, reminded: reminded(userId, atStop.away!.id), instead: near };
     }
     const next = stops[0];
     if (next?.away && next !== atStop) {
-      const free = next.show_vendor_id === first ? route(true, null).order[0] : next.show_vendor_id;
-      out.left = { stop: next, away: next.away, instead: free === next.show_vendor_id ? null : instead(free) };
+      const free = next.id === first ? route(true, null).order[0] : next.id;
+      out.left = { stop: next, away: next.away, instead: free === next.id ? null : instead(free) };
     }
     return out;
   }
@@ -840,13 +855,11 @@ export function walkOverview(userId: number, showId: number, at: Clock = new Dat
   if (!show || showPhase(show, at) === "past") return { booths: 0, cards: {} };
   const { reasons, marks } = collect(userId, show, showPhase(show, at) === "live" ? showToday(show.timezone, at) : show.starts_on, at);
   const cards: WalkOverview["cards"] = {};
-  const booths = new Set<number>();
   for (const r of reasons) {
     const saved = marks.get(r.entry.show_card_id)?.saved_at;
     if (saved || (r.pulls && r.reason !== "friend")) cards[r.entry.show_card_id] = saved ? "saved" : "listed";
-    if (r.pulls && !isDone(r, marks)) booths.add(r.entry.show_vendor_id);
   }
-  return { booths: booths.size, cards };
+  return { booths: groupByStop(reasons.filter((r) => r.pulls && !isDone(r, marks))).size, cards };
 }
 
 /** The booths somebody still has to walk to today, and the one they are at, without working out a route. For ./eyes. */
@@ -854,8 +867,8 @@ export function boothsAhead(userId: number, show: Show, at: Clock = new Date()):
   const today = showToday(show.timezone, at);
   const { reasons, marks } = collect(userId, show, today, at);
   const row = getDb().prepare("SELECT here, day FROM walks WHERE user_id = ? AND show_id = ?").get(userId, show.id) as Pick<WalkRow, "here" | "day"> | undefined;
-  const stops = new Map(reasons.filter((r) => r.pulls && !isDone(r, marks)).map((r) => [r.entry.show_vendor_id, r.entry.booth]));
-  return { stops: [...stops].map(([show_vendor_id, booth]) => ({ show_vendor_id, booth })), here: row?.day === today && row.here !== ENTRANCE ? row.here : "", day: row?.day ?? "" };
+  const stops = groupByStop(reasons.filter((r) => r.pulls && !isDone(r, marks)));
+  return { stops: [...stops].map(([id, rs]) => ({ show_vendor_id: shopOf(id), booth: (rs.find((r) => r.entry.at_table) ?? rs[0]).entry.booth })), here: row?.day === today && row.here !== ENTRANCE ? row.here : "", day: row?.day ?? "" };
 }
 
 /** One card at one booth that is on somebody's list for a reason, as the walk sees it. For ./handshake. */
@@ -943,7 +956,7 @@ function step(userId: number, showId: number, at: Clock, act: (day: string, read
     setState(userId, showId, day, { here, next_vendor: pin });
     if (here && here !== ENTRANCE) cameTo(userId, show, here, day, at, read);
     const walk = walkFrom(userId, showId, at, read);
-    setState(userId, showId, day, { next_vendor: walk.stops[0]?.show_vendor_id ?? null });
+    setState(userId, showId, day, { next_vendor: walk.stops[0]?.id ?? null });
     writeDues(userId, walk, showId, show, new Date(at));
     return walk;
   });
@@ -978,12 +991,12 @@ export function atEmptyTable(userId: number, showId: number, showVendorId: numbe
   else noteCame(userId, away.id, cameFor(userId, show, showVendorId, showToday(show.timezone, at), at), at);
 }
 /** "See Paldea Pulls first": this booth comes next. */
-export function goNext(userId: number, showId: number, showVendorId: number, at: Clock = new Date()): Walk {
-  assertAtShow(showId, showVendorId);
+export function goNext(userId: number, showId: number, stop: number, at: Clock = new Date()): Walk {
+  assertAtShow(showId, shopOf(stop));
   return step(userId, showId, at, () => {
-    getDb().prepare("DELETE FROM walk_skips WHERE user_id = ? AND show_vendor_id = ?").run(userId, showVendorId);
+    unskip(userId, stop);
     return undefined;
-  }, showVendorId);
+  }, stop);
 }
 
 /** Squares between two booths when the map does not say. */
@@ -996,20 +1009,33 @@ function writeDues(userId: number, walk: Walk, showId: number, show: Show, left:
   const put = db.prepare("INSERT INTO walk_dues (user_id, show_vendor_id, left_at, due_at) VALUES (?, ?, ?, ?) ON CONFLICT (user_id, show_vendor_id) DO UPDATE SET left_at = excluded.left_at, due_at = excluded.due_at");
   const from = minuteAt(show, left);
   const due = (minute: number) => left.getTime() + (minute - from) * 60_000;
-  const ahead = walk.stops.filter((s) => !s.skipped).map((s) => ({ id: s.show_vendor_id, squares: s.on_map ? Math.max(0, s.path.length - 1) : SOME_WAY, from: s.not_before }));
+  const ahead = walk.stops.filter((s) => !s.skipped).map((s) => ({ id: s.id, squares: s.on_map ? Math.max(0, s.path.length - 1) : SOME_WAY, from: s.not_before }));
   const times = arrivals(ahead, from);
   const [set, none] = [left.toISOString(), db.prepare("DELETE FROM walk_dues WHERE user_id = ? AND show_vendor_id = ?")];
   // The walk is opened again and again, and mostly nothing about it has changed: only what has is written.
-  for (const { id, minute } of times) {
+  // A vendor with two tables on it hears when somebody gets to the first.
+  const told = new Set<number>();
+  for (const { id: stop, minute } of times) {
+    const id = shopOf(stop);
+    if (told.has(id)) continue;
+    told.add(id);
     const to = new Date(due(minute)).toISOString();
     if (had.get(id) !== `${set} ${to}`) put.run(userId, id, set, to);
     had.delete(id);
   }
   for (const id of had.keys()) none.run(userId, id);
-  const booths = new Map(walk.stops.map((s) => [s.show_vendor_id, s.booth]));
+  const booths = new Map(walk.stops.map((s) => [s.id, s.booth]));
   noteRoute(showId, userId, walk.here, times.map((t) => ({ booths: booths.get(t.id)!, at: due(t.minute) })), at.getTime());
 }
 
+const skippedStops = (userId: number, showVendorId: number): string | undefined =>
+  (getDb().prepare("SELECT stops FROM walk_skips WHERE user_id = ? AND show_vendor_id = ?").get(userId, showVendorId) as { stops: string } | undefined)?.stops;
+/** This stop is not put off any more. Another table of the same vendor may still be. */
+function unskip(userId: number, stop: number): void {
+  const shop = shopOf(stop), left = stop === shop ? [] : (skippedStops(userId, shop) ?? "").split(",").filter((s) => s && Number(s) !== stop);
+  if (left.length) getDb().prepare("UPDATE walk_skips SET stops = ? WHERE user_id = ? AND show_vendor_id = ?").run(left.join(","), userId, shop);
+  else getDb().prepare("DELETE FROM walk_skips WHERE user_id = ? AND show_vendor_id = ?").run(userId, shop);
+}
 function clearSkips(userId: number, showId: number): void {
   getDb().prepare("DELETE FROM walk_skips WHERE user_id = ? AND show_vendor_id IN (SELECT id FROM show_vendors WHERE show_id = ?)").run(userId, showId);
 }
@@ -1022,7 +1048,7 @@ function assertAtShow(showId: number, showVendorId: number): void {
  * The booth on the map one stop of the route goes to, as getWalk would have it: what somebody who is done there now stands at. The
  * order of the route does not matter for that unless the vendor has two booths, so a route is not worked out only to be thrown away.
  */
-function boothOf(userId: number, show: Show, showVendorId: number, day: string, at: Clock, read: Read): string | undefined {
+function boothOf(userId: number, show: Show, stopId: number, day: string, at: Clock, read: Read): string | undefined {
   const map = getShowMap(show.id);
   if (!map) return undefined;
   const row = getDb().prepare("SELECT here, next_vendor, day, dug FROM walks WHERE user_id = ? AND show_id = ?").get(userId, show.id) as WalkRow | undefined;
@@ -1030,14 +1056,14 @@ function boothOf(userId: number, show: Show, showVendorId: number, day: string, 
   if (row?.day === day) {
     const { reasons, marks } = collect(userId, show, day, at, undefined, read);
     const { drafts } = draftStops(reasons, marks, day, minuteAt(show, at), map, read.once("digs", () => digStops(userId, show.id)), dugAt(row));
-    const labels = drafts.find((d) => d.id === showVendorId)?.labels ?? [];
+    const of = drafts.find((d) => isStop(d.id, stopId)), labels = of?.labels ?? [];
     if (!labels.length) return undefined;
     if (labels.length === 1) {
       const stops = drafts.map((d) => ({ id: d.id, booths: d.labels }));
-      return reachable({ map, here: startsAt(userId, show.id, row, map).from, stops }).has(showVendorId) ? labels[0] : undefined;
+      return reachable({ map, here: startsAt(userId, show.id, row, map).from, stops }).has(of!.id) ? labels[0] : undefined;
     }
   }
-  const stop = walkFrom(userId, show.id, at, read).stops.find((s) => s.show_vendor_id === showVendorId);
+  const stop = walkFrom(userId, show.id, at, read).stops.find((s) => isStop(s.id, stopId));
   return stop?.on_map ? stop.booth : undefined;
 }
 
@@ -1049,35 +1075,44 @@ function setDug(userId: number, showId: number, showVendorId: number, on: boolea
   db.prepare("INSERT INTO walks (user_id, show_id, updated_at, dug) VALUES (?, ?, ?, ?) ON CONFLICT (user_id, show_id) DO UPDATE SET dug = excluded.dug").run(userId, showId, nowIso(), [...dug].join(","));
 }
 /** "Done here": everything the walk lists at this booth is seen to, and the person is now standing there. */
-export function finishStop(userId: number, showId: number, showVendorId: number, at: Clock = new Date()): Walk {
+export function finishStop(userId: number, showId: number, stop: number, at: Clock = new Date()): Walk {
+  const showVendorId = shopOf(stop);
   assertAtShow(showId, showVendorId);
   return step(userId, showId, at, (day, read) => {
     const db = getDb();
     const show = getShow(showId)!;
     const { reasons, marks } = collect(userId, show, day, at, undefined, read);
-    const here = boothOf(userId, show, showVendorId, day, at, read);
+    const here = boothOf(userId, show, stop, day, at, read);
     const now = nowIso();
     const mark = db.prepare("INSERT INTO walk_cards (user_id, show_card_id, done_at) VALUES (?, ?, ?) ON CONFLICT (user_id, show_card_id) DO UPDATE SET done_at = excluded.done_at");
-    for (const r of reasons) {
-      if (r.entry.show_vendor_id !== showVendorId || isDone(r, marks)) continue;
+    const theirs = [...groupByStop(reasons.filter((r) => r.entry.show_vendor_id === showVendorId && !isDone(r, marks)))];
+    const seen = theirs.filter(([id]) => isStop(id, stop));
+    for (const r of seen.flatMap(([, rs]) => rs)) {
       // "Tomorrow morning" is still to come after a visit today.
       if (r.when.day && r.when.day > day) continue;
       mark.run(userId, r.entry.show_card_id, now);
     }
-    if (read.once("digs", () => digStops(userId, showId)).some((d) => d.show_vendor_id === showVendorId)) setDug(userId, showId, showVendorId, true);
-    huntWalked(userId, showId, showVendorId, true);
+    // The boxes are on the first of a vendor's tables, and the group hears of the vendor when nothing of theirs is left to see.
+    if ((!theirs.length || seen.includes(theirs[0])) && read.once("digs", () => digStops(userId, showId)).some((d) => d.show_vendor_id === showVendorId)) setDug(userId, showId, showVendorId, true);
+    if (seen.length === theirs.length) huntWalked(userId, showId, showVendorId, true);
     db.prepare("DELETE FROM walk_seen WHERE user_id = ? AND show_id = ? AND show_vendor_id = ?").run(userId, showId, showVendorId);
-    db.prepare("DELETE FROM walk_skips WHERE user_id = ? AND show_vendor_id = ?").run(userId, showVendorId);
+    unskip(userId, stop);
     return here;
   });
 }
 
 /** Undo "Done here". */
-export function reopenStop(userId: number, showId: number, showVendorId: number, at: Clock = new Date()): Walk {
+export function reopenStop(userId: number, showId: number, stop: number, at: Clock = new Date()): Walk {
+  const showVendorId = shopOf(stop);
   assertAtShow(showId, showVendorId);
   return step(userId, showId, at, () => {
     const db = getDb();
-    db.prepare("UPDATE walk_cards SET done_at = NULL WHERE user_id = ? AND show_card_id IN (SELECT id FROM show_cards WHERE show_vendor_id = ?)").run(userId, showVendorId);
+    if (stop === showVendorId) db.prepare("UPDATE walk_cards SET done_at = NULL WHERE user_id = ? AND show_card_id IN (SELECT id FROM show_cards WHERE show_vendor_id = ?)").run(userId, showVendorId);
+    else {
+      const seen = [...marksFor(userId, showId).values()].filter((m) => m.done_at).map((m) => m.show_card_id);
+      const these = groupByStop(getCaseEntries(seen).filter((e) => e.show_vendor_id === showVendorId).map((entry) => ({ entry }))).get(stop) ?? [];
+      db.prepare("UPDATE walk_cards SET done_at = NULL WHERE user_id = ? AND show_card_id IN (SELECT value FROM json_each(?))").run(userId, JSON.stringify(these.map((x) => x.entry.show_card_id)));
+    }
     db.prepare("DELETE FROM walk_cards WHERE user_id = ? AND saved_at IS NULL AND done_at IS NULL").run(userId);
     setDug(userId, showId, showVendorId, false);
     huntWalked(userId, showId, showVendorId, false);
@@ -1086,7 +1121,8 @@ export function reopenStop(userId: number, showId: number, showVendorId: number,
 }
 
 /** "Skip for now": this booth goes to the end of the route. */
-export function skipStop(userId: number, showId: number, showVendorId: number, at: Clock = new Date()): Walk {
+export function skipStop(userId: number, showId: number, stop: number, at: Clock = new Date()): Walk {
+  const showVendorId = shopOf(stop);
   assertAtShow(showId, showVendorId);
   return step(userId, showId, at, () => {
     const db = getDb();
@@ -1094,7 +1130,9 @@ export function skipStop(userId: number, showId: number, showVendorId: number, a
     const last = db.prepare("SELECT MAX(skipped_at) AS at FROM walk_skips WHERE user_id = ?").get(userId) as { at: string | null };
     const now = nowIso();
     const when = last.at && last.at >= now ? new Date(Date.parse(last.at) + 1).toISOString() : now;
-    db.prepare("INSERT OR REPLACE INTO walk_skips (user_id, show_vendor_id, skipped_at) VALUES (?, ?, ?)").run(userId, showVendorId, when);
+    const had = skippedStops(userId, showVendorId);
+    const stops = stop === showVendorId || had === "" ? "" : [...new Set([...(had ?? "").split(",").filter(Boolean), String(stop)])].join(",");
+    db.prepare("INSERT OR REPLACE INTO walk_skips (user_id, show_vendor_id, skipped_at, stops) VALUES (?, ?, ?, ?)").run(userId, showVendorId, when, stops);
     return undefined;
   });
 }
@@ -1105,7 +1143,7 @@ export function seenOnWalk(userId: number, showCardId: number, at: Clock = new D
   const show = e && getShow(e.show_id);
   if (!e || !show || showPhase(show, at) !== "live" || !walkOverview(userId, show.id, at).cards[showCardId]) return;
   step(userId, show.id, at, (day, read) => {
-    const here = boothOf(userId, show, e.show_vendor_id, day, at, read);
+    const here = boothOf(userId, show, stopAt(e.show_vendor_id, e.at_table ?? ""), day, at, read);
     getDb()
       .prepare("INSERT INTO walk_cards (user_id, show_card_id, done_at) VALUES (?, ?, ?) ON CONFLICT (user_id, show_card_id) DO UPDATE SET done_at = excluded.done_at")
       .run(userId, showCardId, nowIso());

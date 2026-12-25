@@ -30,7 +30,7 @@ const LINES: readonly { id: string; what: string; who: ReactNode }[] = [
     <p>If you show a vendor your code at the table, look through binders with somebody, join trade night or share wants with friends, that person sees the cards that match, or the ones you ticked. With a table at a show, visitors who own a card you look for are told so. You can switch that off in My case, under Across the table.</p>
   </> },
   { id: "cards", what: "Your cards", who: <>
-    <p><b>Nobody sees them until you show them.</b> A card you put in a case at a show is public, and so is the note buyers can read. A note that came with an imported file stays with you unless you say otherwise.</p>
+    <p><b>Nobody sees them until you show them.</b> A card you put in a case at a show is public, and so is the note buyers can read. A note that came with an imported file stays with you unless you say otherwise. The SKU in your file and the place you keep a card in are seen by you and whoever helps at your table, and by nobody else.</p>
     <p>If a vendor shows a card of yours in their case, that vendor knows it is yours. Everybody else reads “Shown for a collector”.</p>
     <p>In a trade, the other person sees the cards that are in it. If you show a code, or sit down at trade night, the other person sees the few of your cards that matter to them.</p>
   </> },

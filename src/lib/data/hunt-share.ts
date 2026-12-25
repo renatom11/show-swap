@@ -7,6 +7,7 @@
 //
 // The arrangement is kept (hunt_groups.plan), because people remember "B07 is mine". It is looked at again on every read, and written
 // only when a table goes to somebody else.
+import { shopOf } from "@/lib/booths";
 import { NOT_TODAY } from "@/lib/away";
 import { getDb } from "@/lib/db";
 import { boothIndex, matchBooths, type BoothIndex, type FloorMap } from "@/lib/floormap";
@@ -87,7 +88,7 @@ export function crewOf(groupId: number, day: string): Crew | null {
     const on = r.day === day;
     return {
       id: r.user_id, name: r.name, wants: JSON.parse(r.wants), sets: JSON.parse(r.sets), fixed: JSON.parse(r.fixed), self: JSON.parse(r.self), been: JSON.parse(r.been), replies: JSON.parse(r.replies), solo: r.solo === 1,
-      next: on ? r.next_vendor : null, here: on ? r.here ?? "" : "", tapped: on ? r.updated_at : null,
+      next: on && r.next_vendor ? shopOf(r.next_vendor) : null, here: on ? r.here ?? "" : "", tapped: on ? r.updated_at : null,
     };
   });
   return { group, people, looks: new Map(looks.map((l) => [l.show_card_id, l])) };

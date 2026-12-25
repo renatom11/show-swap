@@ -1,4 +1,5 @@
 import { getDb, kept } from "@/lib/db";
+import { CARD_BOOTH } from "@/lib/booths";
 import type { Card, CardLocation, Intent, Reservation, ReservationStatus, ShowCardStatus } from "@/lib/types";
 import { backAtTable } from "./away-end";
 import { HOLD_VIEW, holdsIn } from "./case-desk";
@@ -86,7 +87,7 @@ export function requestReservation(userId: number, showCardId: number, note = ""
   const db = getDb();
   const sc = db
     .prepare(
-      `SELECT sc.status AS status, sv.user_id AS vendor_id, sv.show_id, (SELECT intent FROM cards WHERE id = sc.card_id) AS intent, sv.id AS reg, sv.booth, (SELECT name FROM users WHERE id = sv.user_id) AS vendor, (SELECT called_off FROM shows WHERE id = sv.show_id) AS called_off, sc.lent > 0 AND (SELECT owner_id FROM cards WHERE id = sc.card_id) = ? AS own FROM show_cards sc
+      `SELECT sc.status AS status, sv.user_id AS vendor_id, sv.show_id, (SELECT intent FROM cards WHERE id = sc.card_id) AS intent, sv.id AS reg, ${CARD_BOOTH} AS booth, (SELECT name FROM users WHERE id = sv.user_id) AS vendor, (SELECT called_off FROM shows WHERE id = sv.show_id) AS called_off, sc.lent > 0 AND (SELECT owner_id FROM cards WHERE id = sc.card_id) = ? AS own FROM show_cards sc
        JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE sc.id = ? AND sv.removed_at = ''`,
     )
     .get(userId, showCardId) as { status: ShowCardStatus; vendor_id: number; show_id: number; intent: Intent; own: number; reg: number; booth: string; vendor: string; called_off: string } | undefined;

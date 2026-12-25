@@ -115,4 +115,12 @@ describe("I bought it", () => {
     vi.setSystemTime(Date.now() + 13 * 3600_000);
     expect(open().get().lines).toEqual([]);
   });
+  it("a tap says that the words are the ones it sent before, and other words do not", async () => {
+    const box = open();
+    box.add({ text: "clemente" }); await later();
+    const { key } = box.get().lines[0];
+    box.change(key, { condition: "VG" }); await later();
+    box.change(key, { text: "Roberto Clemente" }); await later();
+    expect(sent.map(([l]) => (l as { same?: boolean }).same ?? false)).toEqual([false, true, false]);
+  });
 });

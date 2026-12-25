@@ -4,8 +4,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import {
-  assertBoothFree, setKidsLine, setPartial, LOCATIONS, SHOW_CARD_STATUSES, ValidationError, bulkUpdateCase, completeReservation, countMyCards, getList, getRegistration, getShow,
-  lastCase, leaveShow, listMyCardIds, offerSpareKey, registerForShow, removeManyFromCase, setLocation, setStatus, takeIn, tradeBack, updateRegistration,
+  assertBoothFree, setKidsLine, setPartial, LOCATIONS, SHOW_CARD_STATUSES, ValidationError, bulkUpdateCase, casePlaces, completeReservation, countMyCards, getList, getRegistration, getShow,
+  lastCase, leaveShow, listMyCardIds, moveToTable, offerSpareKey, registerForShow, removeManyFromCase, sayPlaces, setLocation, setStatus, takeIn, tradeBack, updateRegistration,
 } from "@/lib/data";
 import { plural } from "@/components/format";
 import { addUnlessMissing, noticeParam } from "../_lib/missing";
@@ -71,6 +71,27 @@ export async function leaveShowAction(showId: number, _prev: FormState, _form: F
   redirect("/my-shows?left=1");
 }
 
+/** Cards that came in with a place from the file, at a vendor with several tables who has not said yet which table that place is at: that is asked next. */
+function asksPlaces(userId: number, showId: number, added: number): boolean {
+  const reg = added > 0 ? getRegistration(userId, showId) : null;
+  return Boolean(reg && casePlaces(userId, reg.id).some((p) => !p.table));
+}
+/** "Case A, 40 cards: E01." One pick for each place, all saved at once. */
+export async function sayPlacesAction(showVendorId: number, _prev: FormState, form: FormData): Promise<FormState> {
+  const user = await getCurrentUser();
+  if (!user) return { error: SIGNED_OUT.message, values: typedValues(form) };
+  let target: string;
+  try {
+    const reg = updateRegistration(user.id, toId(showVendorId) ?? 0, {});
+    const places = form.getAll("place").map(String), n = sayPlaces(user.id, reg.id, places.map((place, i) => ({ place, table: str(form.get(`table-${i}`), 20) })));
+    target = `/my-shows/${getShow(reg.show_id)!.slug}?moved=${n}`;
+  } catch (e) {
+    return { error: failure(e).message, values: typedValues(form) };
+  }
+  refresh();
+  redirect(target);
+}
+
 /** From the add-cards picker: the ticked cards go into the case. */
 export async function addCardsAction(showId: number, _prev: FormState, form: FormData): Promise<FormState> {
   const user = await getCurrentUser();
@@ -87,12 +108,12 @@ export async function addCardsAction(showId: number, _prev: FormState, form: For
     if (!show) throw new ValidationError("That show is no longer listed");
     if (!location) throw new ValidationError("Pick where the cards will be");
     if (!ids.length) throw new ValidationError("Tick at least one card to add");
-    const r = addUnlessMissing(user.id, show.id, ids, location);
+    const r = addUnlessMissing(user.id, show.id, ids, location, str(form.get("table"), 20));
     refreshPricesLater(ids);
     // Back to picking, with the same choice of cards, while there is something left to pick. A notice about a slab is read on the case page.
     const keep = new URLSearchParams([["list", str(form.get("list"), 12)], ["graded", form.get("graded") === "1" ? "1" : ""], ["sort", form.get("sort") === "value" ? "value" : ""]].filter(([, v]) => v));
     const more = r.added > 0 && !r.notices.length && countMyCards(user.id, { notAtShow: show.id }) > 0;
-    target = `/my-shows/${show.slug}${more ? "/add" : ""}?added=${r.added}&skipped=${r.alreadyInCase}&sold=${r.skippedSold}${noticeParam(r)}${more && keep.size ? `&${keep}` : ""}`;
+    target = `/my-shows/${show.slug}${!r.notices.length && asksPlaces(user.id, show.id, r.added) ? "/tables" : more ? "/add" : ""}?added=${r.added}&skipped=${r.alreadyInCase}&sold=${r.skippedSold}${noticeParam(r)}${more && keep.size ? `&${keep}` : ""}`;
   } catch (e) {
     return { error: failure(e).message, values: typedValues(form) };
   }
@@ -136,9 +157,9 @@ export async function applyListAction(showId: number, _prev: FormState, form: Fo
     if (!show) throw new ValidationError("That show is no longer listed");
     if (!location || !listId) throw new ValidationError("Pick a list and where the cards will be");
     const ids = getList(user.id, listId).cards.map((c) => c.id);
-    const r = addUnlessMissing(user.id, show.id, ids, location);
+    const r = addUnlessMissing(user.id, show.id, ids, location, str(form.get("table"), 20));
     refreshPricesLater(ids);
-    target = `/my-shows/${show.slug}?added=${r.added}&skipped=${r.alreadyInCase}&sold=${r.skippedSold}${noticeParam(r)}`;
+    target = `/my-shows/${show.slug}${!r.notices.length && asksPlaces(user.id, show.id, r.added) ? "/tables" : ""}?added=${r.added}&skipped=${r.alreadyInCase}&sold=${r.skippedSold}${noticeParam(r)}`;
   } catch (e) {
     return { error: failure(e).message, values: typedValues(form) };
   }
@@ -212,11 +233,17 @@ export async function tradeBackAction(showCardId: number, status: string, out: b
   return { ok: true, message: "Saved" };
 }
 
-export async function bulkCaseAction(showCardIds: number[], patch: { location?: string; status?: string }, sure = false): Promise<ActionResult> {
+export async function bulkCaseAction(showCardIds: number[], patch: { location?: string; status?: string; /** One of several tables, "" for not said. */ table?: string }, sure = false): Promise<ActionResult> {
   const user = await getCurrentUser();
   if (!user) return SIGNED_OUT;
   let n: number;
   try {
+    if (typeof patch?.table === "string") {
+      const table = patch.table.slice(0, 20);
+      moveToTable(user.id, toIds(showCardIds ?? []), table);
+      refresh();
+      return { ok: true, message: table ? `${plural(showCardIds.length, "card")} at ${table} now` : `Which table: not said, for ${plural(showCardIds.length, "card")}` };
+    }
     const location = oneOf(patch?.location, LOCATIONS);
     const status = oneOf(patch?.status, SHOW_CARD_STATUSES);
     if (!location && !status) throw new ValidationError("Nothing to change");

@@ -83,7 +83,7 @@ function Rows({ cards, at, base, walk, clock, booth }: { cards: CaseEntry[]; at:
       <div className="min-w-0 flex-1">
         <h3 className="font-bold wrap-anywhere"><Link href={`${base}/cards/${c.show_card_id}`} className="inline-flex min-h-11 items-center underline underline-offset-4">{c.name}</Link></h3>
         <p className="text-sm text-muted wrap-anywhere">{[cardGradeLine(c), cardSetLine(c)].filter(Boolean).join(" · ")}</p>
-        {booth && <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1"><BoothTag booth={c.booth} /><span className="min-w-0 wrap-anywhere">{c.vendor_name}</span></p>}
+        {booth && <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1"><BoothTag card booth={c.booth} /><span className="min-w-0 wrap-anywhere">{c.vendor_name}</span></p>}
         <p className="mt-1">Put out {clock(at.get(c.show_card_id)!)}{c.location === "behind_case" && ", behind the case: ask for it"}{walk[c.show_card_id] && <>. <b>It is on your walk</b></>}</p>
       </div>
     </li>

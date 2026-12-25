@@ -73,7 +73,7 @@ export function CardFace({ card, compact, className }: CardFaceProps) {
           <div className="slab" style={{ "--grader": GRADERS[card.grader.toUpperCase()] } as CSSProperties}>
             <div className="slab-label type-number">
               <span>{card.grader}</span>
-              <b>{card.grade}</b>
+              <b>{card.grade === "Authentic" ? "Auth" : card.grade}</b>
             </div>
             {stock ? (
               <div className="relative">

@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { cx } from "@/components/cx";
+import { tablesOf } from "@/lib/booths";
 import Link from "@/components/Link";
 import { notFound } from "next/navigation";
 import { Across } from "@/components/across/Across";
@@ -14,7 +16,7 @@ import { Ring } from "@/components/ring/Ask";
 import { TableWatch } from "@/components/table/TableWatch";
 import { Button, EmptyState, Notice, Panel, SubmitButton, Textarea } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { cameFor, NO_AGAIN_DAYS, kidsHuntsPast, beforeDoors, caseDemand, caseLots, countMyCards, getCase, inviteFor, isPocketable, listBlocked, listVendors, lotTags, myHelp, offersOpen, caseValues, getRegistration, getShowBySlug, getShowMap, fromOrganizer, lastCase, myAway, myBoxes, tableLine, readMissing, sawMissing, canCover, coveredCards, notMine, isSoldCopy, offByOrganizer } from "@/lib/data";
+import { cameFor, NO_AGAIN_DAYS, kidsHuntsPast, beforeDoors, caseDemand, caseLots, casePlaces, shopMarksOf, countMyCards, getCase, inviteFor, isPocketable, listBlocked, listVendors, lotTags, myHelp, offersOpen, caseValues, getRegistration, getShowBySlug, getShowMap, fromOrganizer, lastCase, myAway, myBoxes, tableLine, readMissing, sawMissing, canCover, coveredCards, notMine, isSoldCopy, offByOrganizer } from "@/lib/data";
 import { boothIndex, isNoBooth, matchBooths } from "@/lib/floormap";
 import { formatDateRange, showPhase } from "@/lib/format";
 import { offlineEnabled } from "@/lib/pocket/worker";
@@ -68,12 +70,13 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
   const place = [show.venue, [show.city, show.region].filter(Boolean).join(", ")].filter(Boolean).join(" · ");
   const reg = getRegistration(user.id, show.id);
 
+  const several = !!reg && tablesOf(reg.booth).length > 0;
   const heading = (
     <header className="mb-4">
       <p className="text-sm"><Link href="/my-shows" className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">My table</Link></p>
-      <div className="flex items-start gap-4">
+      <div className={cx("flex items-start gap-4", several && "flex-wrap")}>
         {reg && <BoothTag booth={reg.booth} size="lg" />}
-        <div className="min-w-0 flex-1">
+        <div className={cx("flex-1", several ? "min-w-[min(100%,9rem)]" : "min-w-0")}>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <h1 className="type-display min-w-0 text-2xl wrap-break-word md:text-4xl">{reg ? "My case" : "Join this show with a table"}</h1>
             {!dealing && <PhasePill phase={phase} off={show.called_off} />}
@@ -113,7 +116,7 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
 
   const boothLabels = getShowMap(show.id)?.booths.map((b) => b.label);
   const offMap = boothLabels !== undefined && !isNoBooth(reg.booth) && matchBooths(reg.booth, boothIndex(boothLabels)).length === 0;
-  const inCase = getCase(reg.id);
+  const inCase = getCase(reg.id), tables = tablesOf(reg.booth), marks = shopMarksOf(user.id, inCase.map((e) => e.id));
   const holds = holdsFor(user.id, inCase.map((e) => ({ show_card_id: e.show_card_id, card_id: e.id, quantity: e.lent ? 1 : e.quantity })));
   const lots = phase === "past" ? [] : caseLots(reg.id);
   const lotOf = lotTags(lots.length ? inCase.map((e) => e.show_card_id) : []);
@@ -125,6 +128,7 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
     show_card_id: e.show_card_id, card_id: e.id, name: e.name, category: e.category, set_name: e.set_name, card_number: e.card_number,
     year: e.year, variant: e.variant, condition: e.condition, grader: e.grader, grade: e.grade,
     image_url: e.image_url, intent: e.intent, location: e.location, status: e.status, holds: holds.get(e.show_card_id) ?? NO_HOLDS,
+    ...(marks.get(e.id)?.sku && { sku: marks.get(e.id)!.sku }), table: tables.length ? e.at_table ?? "" : undefined,
     of: whose.get(e.show_card_id), came: came.get(e.id),
     stamp: phase === "live" && e.intent === "pc" && !e.lent, lot: lotOf.get(e.show_card_id), value: values[e.id] ?? null, quantity: e.quantity, copy_of: isSoldCopy(e) ? e.copy_of! : undefined,
     cover: covered?.has(e.show_card_id) ? "on" : covered && canCover(e) ? "can" : undefined,
@@ -168,6 +172,7 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
         </Notice>
       )}
 
+      {toId(first(sp.moved)) && <Notice tone="success" className="mb-4">{plural(toId(first(sp.moved))!, "card")} at the right table now.</Notice>}
       <SendKept who={user.id} slug={show.slug} />
       {noticed.map((n) => <MissingNote key={n.id} notice={n} named forCase={show.slug} className="mb-4" />)}
 
@@ -214,7 +219,7 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
             : "Your collection is empty too. Bring it over from Collectr, Alt, Card Ladder, Rare Candy or a spreadsheet, then put cards in this case."}
         </EmptyState>
       ) : (
-        <CaseManager dealing={dealing} entries={packRows(entries)} showId={show.id} showSlug={show.slug} boxes={phase === "past" ? null : { ...myBoxes(user.id), who: user.id }} lots={phase === "past" ? null : lots.map((l) => ({ id: l.id, name: l.name, size: l.size }))} offer={open ? { who: user.id, first: typeof sp.offer === "string" ? sp.offer.slice(0, 120) : null, table: reg.id, skip } : null} room={phase === "live" ? { showVendorId: reg.id, vendorName: user.name, skip } : null} />
+        <CaseManager dealing={dealing} tables={tables} entries={packRows(entries)} showId={show.id} showSlug={show.slug} boxes={phase === "past" ? null : { ...myBoxes(user.id), who: user.id }} lots={phase === "past" ? null : lots.map((l) => ({ id: l.id, name: l.name, size: l.size }))} offer={open ? { who: user.id, first: typeof sp.offer === "string" ? sp.offer.slice(0, 120) : null, table: reg.id, skip } : null} room={phase === "live" ? { showVendorId: reg.id, vendorName: user.name, skip } : null} />
       )}
 
       {open && !entries.length && <OfferAlone slug={show.slug} who={user.id} table={reg.id} skip={skip} first={first(sp.offer).slice(0, 120)} />}
@@ -228,6 +233,7 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
         <Panel title={<span id="booth">Booth details</span>}>
           <ActionForm action={updateBoothAction.bind(null, reg.id)} className="space-y-4">
             <BoothField labels={boothLabels} defaultValue={reg.booth} key={`b-${reg.booth}`} hint="Empty shows as “TBA”." />
+            {tables.length > 0 && casePlaces(user.id, reg.id).length > 0 && <Link href={`/my-shows/${show.slug}/tables`} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">Which table is what on?</Link>}
             <label className="flex min-h-11 items-center gap-3">
               <input type="checkbox" name="partial" value="1" defaultChecked={Boolean(reg.partial)} key={`p-${reg.partial}`} className="size-6 shrink-0 accent-primary" />
               <span className="leading-snug">There is more at my table than this case lists</span>

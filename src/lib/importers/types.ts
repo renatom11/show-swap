@@ -23,6 +23,9 @@ export interface ImportedCard {
   dedupe_key: string;           // stable across re-exports of the same card
   /** For a slab with a cert: the key it would have without one. Under it stands what was saved before the cert was known. */
   bare_key?: string;
+  /** The shop's own number for it, and where it keeps it ("Case A"). Never public (src/lib/data/shop-marks.ts). */
+  sku?: string;
+  place?: string;
   /** The note in the file, when only the owner is to see it. `notes` is what buyers read. */
   file_note?: string;
 }
@@ -49,6 +52,10 @@ export interface ImportResult {
   /** How many rows the warnings are about: many rows with one problem are one warning. */
   flagged: number;
   question?: Question;
+  /** Headings of the columns that hold something and were used for nothing. Money is not in it: withoutPrices names that. */
+  unused?: string[];
+  /** Headings of the shop's own marks: SKU, and the place it is kept in. */
+  marks?: { sku: string[]; place: string[] };
 }
 
 export interface Importer {

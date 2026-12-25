@@ -2,6 +2,7 @@
 // tables behind them say which card and not whose, so asking them costs a row or two for every card in the case. They are kept like the lists
 // of the cases (./sheets), each until something is written for a card of that case.
 import { getDb, kept, keptWork } from "@/lib/db";
+import { CARD_BOOTH } from "@/lib/booths";
 import type { CardLocation } from "@/lib/types";
 import type { BringRequest } from "./bring";
 import type { ReservationView } from "./reservations";
@@ -13,7 +14,7 @@ export const HOLD_VIEW = `
          c.image_url AS image_url, c.intent AS intent,
          sc.location AS location, sc.status AS show_card_status,
          s.id AS show_id, s.slug AS show_slug, s.name AS show_name,
-         sv.id AS show_vendor_id, sv.booth AS booth, v.id AS vendor_id, v.name AS vendor_name, q.name AS requester_name
+         sv.id AS show_vendor_id, ${CARD_BOOTH} AS booth, v.id AS vendor_id, v.name AS vendor_name, q.name AS requester_name
   FROM reservations r
   JOIN show_cards sc ON sc.id = r.show_card_id
   JOIN show_vendors sv ON sv.id = sc.show_vendor_id

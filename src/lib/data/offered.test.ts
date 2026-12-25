@@ -230,7 +230,7 @@ describe("I bought it", () => {
     expect(alerts(fan).length - before).toBeLessThanOrEqual(6);
     expect(alerts(fan)[0]).toContain("More cards that match");
     expect(alerts(exact)).toHaveLength(1);
-    expect(saveQuick(me.id, show.id, [{ key: "line-1", text: "Lugia" }]).lines["line-1"]).toEqual({});
+    expect(saveQuick(me.id, show.id, [{ key: "line-1", text: "Lugia" }]).lines["line-1"]).toEqual({ read: { name: "Lugia", about: "" } });
     expect(quickView(me.id, show, getRegistration(me.id, show.id)!).lines.map((l) => l.key)).toEqual(["line-1"]);
     expect(MAX_BOUGHT).toBeGreaterThan(300);
   });

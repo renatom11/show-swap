@@ -6,7 +6,7 @@ export * from "./shows";
 export * from "./cards";
 export { asBefore, matchImport, rowsByKey } from "./import-match";
 export { fileNotesOf, noteSeen, notesFromFiles, settleNotes } from "./file-notes";
-export { notInFile, sameCards } from "./import-same";
+export { fillSame, notInFile, sameCards } from "./import-same";
 export * from "./lists";
 export * from "./vendors";
 export * from "./maps";
@@ -135,3 +135,5 @@ export {
 } from "./guess";
 export { besideAt, besideKind, besidePicks, besideSubject, hasSlabs, subjectWords, type Beside, type BesideTable, type Pick, type Subject } from "./beside";
 export { FRESH_MINUTES, boardAnswer, boardOf } from "./board";
+export { cardsBySku, hasShopMarks, shopMarksOf, type ShopMark } from "./shop-marks";
+export { casePlaces, followPlaces, hasSeveralTables, moveToTable, sayPlaces, type CasePlace } from "./which-table";

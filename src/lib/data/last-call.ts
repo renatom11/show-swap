@@ -29,7 +29,7 @@ import { counted, enough } from "./small-groups";
 import { getShow } from "./shows";
 import { atShow, cleanIds, nowIso, tx } from "./util";
 import { getRegistration } from "./vendors";
-import { finishStop, getWalk, setWalkHere, type WalkItem } from "./walk";
+import { finishStop, getWalk, setWalkHere, type WalkItem, type WalkStop } from "./walk";
 import { listedIn } from "./sheets";
 import { activeWantsFor, caseMatcher } from "./want-match";
 import { assertActive } from "./standing";
@@ -310,8 +310,12 @@ export function getLastCall(userId: number | null, showId: number, at: Clock = n
   const promised = new Map(
     (walk?.stops ?? []).flatMap((s) => {
       const items = s.items.filter((i) => i.reason === "held" || i.reason === "trade" || i.reason === "loop" || i.reason === "lot");
-      return items.length ? [[s.show_vendor_id, { stop: s, items }] as const] : [];
-    }),
+      return items.length ? [{ stop: s, items }] : [];
+    }).reduce((of, w) => {
+      // A vendor with several tables may be two stops of the walk, and is one here.
+      const had = of.get(w.stop.show_vendor_id);
+      return of.set(w.stop.show_vendor_id, had ? { stop: { ...had.stop, booth: `${had.stop.booth}, ${w.stop.booth}` }, items: [...had.items, ...w.items] } : w);
+    }, new Map<number, { stop: WalkStop; items: WalkItem[] }>()),
   );
   const visited = new Map(
     (userId === null ? [] : getDb().prepare("SELECT show_card_id, done_at FROM walk_cards WHERE user_id = ? AND done_at IS NOT NULL").all(userId) as { show_card_id: number; done_at: string }[])
@@ -330,7 +334,7 @@ export function getLastCall(userId: number | null, showId: number, at: Clock = n
     const first = cards[0] && entries.get(cards[0].show_card_id)!;
     const name = first?.vendor_name ?? waiting?.stop.vendor_name;
     if (name === undefined) continue;
-    const where = first?.booth ?? waiting!.stop.booth;
+    const where = [...new Set(cards.map((c) => entries.get(c.show_card_id)!.booth))].join(", ") || waiting!.stop.booth;
     // Been to this booth since these cards were called.
     if (!waiting && cards.every((c) => (visited.get(c.show_card_id) ?? "") >= c.called_at)) {
       out.done.push({ show_vendor_id: id, vendor_name: name, booth: where });

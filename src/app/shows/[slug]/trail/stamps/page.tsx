@@ -100,7 +100,7 @@ export default async function StampCardPage({ params }: Props) {
                 <Link href={`${trail}/${e.show_card_id}`} className="flex min-h-14 items-center gap-3 px-4 py-2 -outline-offset-3 hover:bg-sunken">
                   <span className="type-number w-7 shrink-0 text-xl">{e.number}</span>
                   <span className="min-w-0 flex-1"><b className="block truncate">{e.name}</b><span className="block truncate text-sm text-muted">{e.vendor_name}</span></span>
-                  <BoothTag booth={e.booth} />
+                  <BoothTag card booth={e.booth} />
                 </Link>
               </li>
             ))}

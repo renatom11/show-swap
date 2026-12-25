@@ -22,9 +22,13 @@ export interface AddPickerProps {
   graded: boolean;
   byValue: boolean;
   locations: { value: string; label: string }[];
+  /** The vendor's tables, when there are several. */
+  tables: readonly string[];
 }
 
-export function AddPicker({ showId, cards, total, q, listId, graded, byValue, locations }: AddPickerProps) {
+/** For "Which table?". */
+export const tableOptions = (tables: readonly string[]) => [{ value: "", label: "Which table? Not said" }, ...tables.map((t) => ({ value: t, label: `Table ${t}` }))];
+export function AddPicker({ showId, cards, total, q, listId, graded, byValue, locations, tables }: AddPickerProps) {
   const [state, action] = useActionState<FormState, FormData>(addCardsAction.bind(null, showId), {});
   // With `all` on, every matching card goes in except the ones in `picked`: a big collection does not fit on one page.
   const [all, setAll] = useState(false);
@@ -32,16 +36,19 @@ export function AddPicker({ showId, cards, total, q, listId, graded, byValue, lo
   const isOn = (id: number) => picked.has(id) !== all;
   const count = all ? total - picked.size : picked.size;
   const [location, setLocation] = useState(locations[0]?.value ?? "");
+  const [table, setTable] = useState("");
   const form = useRef<HTMLFormElement>(null);
   // React resets the form's fields once the action has run, without telling the state behind them. When the action
   // comes back with an error, write the chosen location and the ticks into the fields again before the browser
   // paints, so the retry sends what the vendor picked and not "On the floor" with nothing ticked.
-  const chosen = useRef({ location, all, picked });
-  useLayoutEffect(() => { chosen.current = { location, all, picked }; }, [location, all, picked]);
+  const chosen = useRef({ location, table, all, picked });
+  useLayoutEffect(() => { chosen.current = { location, table, all, picked }; }, [location, table, all, picked]);
   useLayoutEffect(() => {
     if (!state.error || !form.current) return;
     const where = form.current.elements.namedItem("location");
     if (where instanceof HTMLSelectElement) where.value = chosen.current.location;
+    const which = form.current.elements.namedItem("table");
+    if (which instanceof HTMLSelectElement) which.value = chosen.current.table;
     for (const box of form.current.querySelectorAll<HTMLInputElement>('input[data-card]')) {
       box.checked = chosen.current.picked.has(Number(box.value)) !== chosen.current.all;
     }
@@ -103,6 +110,7 @@ export function AddPicker({ showId, cards, total, q, listId, graded, byValue, lo
         {state.error && <Notice tone="error" className="shadow-case">{state.error}</Notice>}
         <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-xl border-2 border-ink bg-surface p-2.5 shadow-case md:gap-3 md:p-3">
           <Select aria-label="Where will these cards be?" name="location" options={locations} value={location} onChange={(e) => setLocation(e.target.value)} />
+          {tables.length > 0 && <Select aria-label="Which table?" name="table" options={tableOptions(tables)} value={table} onChange={(e) => setTable(e.target.value)} className="order-last col-span-2" />}
           <SubmitButton pendingLabel="Adding…" className="px-4!">{count ? `Add ${plural(count, "card")}` : "Add cards"}</SubmitButton>
         </div>
       </div>

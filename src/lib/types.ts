@@ -93,7 +93,8 @@ export interface CaseEntry extends Card {
   location: CardLocation; status: ShowCardStatus;
   /** Not 0: shown for a collector. Then owner_id is the vendor's too, and what is only the owner's is left out (asShown in src/lib/data/lent-settle.ts). */
   lent: number;
-  vendor_id: number; vendor_name: string; booth: string;
+  vendor_id: number; vendor_name: string; /** Where this card is: its own table, or all that the vendor wrote (src/lib/booths.ts). */ booth: string;
+  /** One of the vendor's several tables. "" or missing: not said. */ at_table?: string;
 }
 
 /** any: graded or not. */

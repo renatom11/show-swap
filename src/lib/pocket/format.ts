@@ -167,8 +167,10 @@ type Hall = {
   /** The same: who is away, and who is glad to see kids. */
   away?: [id: number, about: string, until: number][];
   kids?: [id: number, line: string][];
+  /** Which cards are on which table of a vendor who has several. */
+  at?: Record<string, number[]>;
 };
-export function packHall(show: PocketShowInfo, vendors: readonly PocketVendor[], map: FloorMap | null, lots: readonly (readonly number[])[] = [], tables = 0): Hall {
+export function packHall(show: PocketShowInfo, vendors: readonly PocketVendor[], map: FloorMap | null, lots: readonly (readonly number[])[] = [], tables = 0, at: Readonly<Record<string, readonly number[]>> = {}): Hall {
   const part = vendors.filter((v) => v.partial).map((v) => v.id);
   const away = vendors.flatMap((v): [number, string, number][] => (v.away ? [[v.id, v.away.about, v.away.until]] : [])), kids = vendors.flatMap((v): [number, string][] => (v.kids ? [[v.id, v.kids]] : []));
   const { slug, name, venue, city, region, starts_on, ends_on, timezone } = show;
@@ -180,7 +182,7 @@ export function packHall(show: PocketShowInfo, vendors: readonly PocketVendor[],
       booths: map.booths.map((b) => [b.label, b.x, b.y]),
       marks: map.landmarks.map((m) => [m.kind, m.x, m.y, m.w, m.h]),
     },
-    ...(lots.length && { lots: lots.map((l) => [...l]) }), ...(tables && { tables }), ...(part.length && { part }), ...(away.length && { away }), ...(kids.length && { kids }),
+    ...(lots.length && { lots: lots.map((l) => [...l]) }), ...(tables && { tables }), ...(part.length && { part }), ...(away.length && { away }), ...(kids.length && { kids }), ...(Object.keys(at).length && { at: at as Record<string, number[]> }),
   };
 }
 
@@ -193,6 +195,7 @@ export function unpack(parts: Parts): PocketShow {
   for (const [id, line] of hall.kids ?? []) { const v = vendors.find((x) => x.id === id); if (v) v.kids = line; }
   const byId = new Map(vendors.map((v) => [v.id, v]));
   const lotOf = new Map((hall.lots ?? []).flatMap((ids) => ids.map((id) => [id, ids.length] as const)));
+  const tableOf = new Map(Object.entries(hall.at ?? {}).flatMap(([table, ids]) => ids.map((id) => [id, table] as const)));
   const cards: PocketCard[] = [];
   for (let b = 0; b < BUCKETS; b++) {
     const c = parts[`c${b}`] as CardColumns;
@@ -206,7 +209,7 @@ export function unpack(parts: Parts): PocketShow {
       for (const end = i + count; i < end; i++) {
         id += c.id[i];
         cards.push({
-          show_card_id: id, show_vendor_id: vendorId, vendor_name: vendor?.name ?? "", booth: vendor?.booth ?? "", lot: lotOf.get(id) ?? 0, ...(isNotToday(vendor?.away) && { absent: vendor!.away!.until }),
+          show_card_id: id, show_vendor_id: vendorId, vendor_name: vendor?.name ?? "", booth: tableOf.get(id) ?? vendor?.booth ?? "", lot: lotOf.get(id) ?? 0, ...(isNotToday(vendor?.away) && { absent: vendor!.away!.until }),
           name: c.name[i], card_number: c.num[i], cert_number: c.cert[i], year: c.year[i] || null,
           set_name: text(c.set, i), category: text(c.cat, i), variant: text(c.var, i), condition: text(c.cond, i), grader: text(c.by, i), grade: text(c.gr, i),
           ...readLive(live[b][i]),
@@ -227,7 +230,7 @@ export function unpack(parts: Parts): PocketShow {
 
 export const MINE_VERSION = 1;
 export interface MineItem { show_card_id: number | null; title: string; ask: string; eta: string; /** Friends at home it is for ("Send your list along"). */ for?: Carried[] }
-export interface MineStop { number: number; show_vendor_id: number; vendor_name: string; booth: string; items: MineItem[]; directions: string[]; path: [number, number][]; /** Why they go back to a booth they have been at. */ back?: string; /** Boxes to dig through there. */ digs?: WalkDig[] }
+export interface MineStop { number: number; show_vendor_id: number; /** One of the vendor's several tables, for what is done here (finishStop). Missing: the vendor. */ stop?: number; vendor_name: string; booth: string; items: MineItem[]; directions: string[]; path: [number, number][]; /** Why they go back to a booth they have been at. */ back?: string; /** Boxes to dig through there. */ digs?: WalkDig[] }
 /** A person's walk and holds at one show. Private: it has its own address, its own cache and never goes near the public copy. */
 export interface PocketMine {
   v: typeof MINE_VERSION;

@@ -13,6 +13,8 @@ interface Kept { v: 1; who: number; slug: string; lines: KeptLine[] }
 const KEY = "showswap:quick:";
 const keyOf = (who: number, slug: string) => `${KEY}${who}:${slug}`;
 export const sign = (l: QuickLine): string => JSON.stringify([l.text, l.grader ?? "", l.grade ?? "", l.condition ?? "", l.cert ?? "", l.gone === true, ...(isBought(l) ? [l.behind ?? null] : [])]);
+/** The words that the server last took. */
+export const textOf = (sent: string): string | null => { try { return (JSON.parse(sent || "[]") as string[])[0] ?? null; } catch { return null; } };
 export const isSent = (l: KeptLine) => l.sent === sign(l);
 
 export function readQuick(who: number, slug: string): KeptLine[] {

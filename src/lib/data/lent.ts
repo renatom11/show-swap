@@ -27,6 +27,7 @@
 //
 // HOW LONG. A closed record goes two months after the show. An open one stays: somebody still has to say something.
 import { randomInt } from "node:crypto";
+import { CARD_BOOTH } from "@/lib/booths";
 import { getDb } from "@/lib/db";
 import { nowIso, cardTitle, showPhase, showToday, type Clock } from "@/lib/format";
 import { isNoBooth } from "@/lib/floormap";
@@ -366,7 +367,7 @@ export function lentOptions(userId: number, showId: number): LentOption[] {
 /** The owner, on the show's page: how many of theirs are in a case here, and where. Null when there never was one. */
 export function lentHere(userId: number, showId: number): { n: number; booths: string[]; sold: number } | null {
   const rows = getDb().prepare(
-    "SELECT l.state, l.owner_at, COALESCE(sv.booth, l.booth) AS booth FROM lent_cards l LEFT JOIN show_cards sc ON sc.id = l.show_card_id LEFT JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE l.owner_id = ? AND l.show_id = ?",
+    `SELECT l.state, l.owner_at, COALESCE(${CARD_BOOTH}, l.booth) AS booth FROM lent_cards l LEFT JOIN show_cards sc ON sc.id = l.show_card_id LEFT JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE l.owner_id = ? AND l.show_id = ?`,
   ).all(userId, showId) as { state: string; owner_at: string; booth: string }[];
   if (!rows.length) return null;
   const out = rows.filter((r) => r.state === "in" && !r.owner_at);

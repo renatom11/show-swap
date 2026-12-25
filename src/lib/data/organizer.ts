@@ -27,6 +27,7 @@ import { assertActive, assertOwnAccount, closedTo } from "./standing";
 import { leavingTables } from "./leaving";
 import { LEFT_MARK, offByOrganizer, tx } from "./util";
 import { minuteAt } from "./walk";
+import { settleTables } from "./which-table";
 
 /** The same table, on one day. More than that is a quarrel, not a correction. */
 export const MAX_FIXES = 3;
@@ -89,6 +90,7 @@ export function fixBooth(userId: number, showVendorId: number, booth: string, se
     // What the vendor themselves had is what they can put back, also after a second correction they have not answered.
     const was = today && today.said === "" ? today.was : reg.booth;
     getDb().prepare("UPDATE show_vendors SET booth = ? WHERE id = ?").run(next, reg.id);
+    settleTables(reg.id);
     getDb().prepare("INSERT OR REPLACE INTO booth_fixes (show_vendor_id, was, now, day, at, times, said) VALUES (?, ?, ?, ?, ?, ?, '')").run(reg.id, was, next, day, iso(at), (today?.times ?? 0) + 1);
     tellVendor(reg, show, `booth:${iso(at)}`, `The organizer of ${show.name} changed your booth number from ${named(reg.booth)} to ${next} at ${clock(show, iso(at))}. Not right? Put it back with one tap on My case.`);
   });
@@ -106,6 +108,7 @@ export function answerFix(userId: number, showVendorId: number, right: boolean, 
     const holder = boothHolder(show.id, fix.was, userId);
     if (holder) throw new ValidationError(`${holder.name} says they are at booth ${holder.booth} now. Talk to the organizer`);
     getDb().prepare("UPDATE show_vendors SET booth = ? WHERE id = ?").run(fix.was, reg.id);
+    settleTables(reg.id);
     said("back");
     tellOrganizer(reg, show, `booth:${fix.at}`, `${reg.name} put their booth number back to ${named(fix.was)} at ${clock(show, iso(at))}. You had changed it to ${fix.now}. Settle it at the table.`);
   });
@@ -204,6 +207,7 @@ export function letBack(userId: number, showVendorId: number, at: Clock = new Da
     // Somebody else may stand there by now.
     const holder = boothHolder(show.id, reg.booth, reg.user_id);
     getDb().prepare("UPDATE show_vendors SET removed_at = '', booth = ? WHERE id = ?").run(holder ? "" : reg.booth, reg.id);
+    if (holder) settleTables(reg.id);
     tellVendor(reg, show, `back:${when}`, `${back} Visitors see it again, with every card.${holder ? ` Booth ${reg.booth} is ${holder.name}’s now, so your table has no number: write the new one on My case.` : ""}`);
   });
 }

@@ -1,5 +1,5 @@
 import { plainText } from "@/lib/plain-text";
-import { LABEL } from "@/lib/shape";
+import { LABEL, conditionCode } from "@/lib/shape";
 import type { Intent } from "@/lib/types";
 
 // Value-level parsing shared by every importer. Pure functions, safe on server or client.
@@ -130,6 +130,12 @@ export function parseCondition(value: string): string {
   return CONDITIONS[s.toLowerCase()] ?? (/^(m|nm|lp|mp|hp|ex|vg|gd|fr|pr)\+?$/i.test(s) ? s.toUpperCase() : /^(vg)[-/ ](ex)$|^(ex)[-/ ](mt)$/i.test(s) ? s.toUpperCase().replace(/[/ ]/, "-") : s);
 }
 
+/** "NM", "LP", "Near Mint", "Raw NM": what somebody writes under "Grade" for a card in no slab. "" when it is no condition we know. */
+export function rawCondition(gradeText: string): string {
+  const s = clean(gradeText).replace(/^(raw|ungraded)[\s:,/-]+/i, "");
+  return conditionCode(s) ? parseCondition(s.replace(/\+$/, "")) : "";
+}
+
 export function parseCategory(value: string): string {
   const s = clean(value);
   if (/^pok[eé]mon( tcg)?$/i.test(s)) return "Pokemon";
@@ -194,6 +200,12 @@ export function stableHash(text: string): string {
   h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
   h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
   return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(16).padStart(14, "0");
+}
+
+/** "Mew ex 151" with the number 205/165: that is the set called 151. With another number, or none, the words stay as they are. Null: it is not said. */
+export function set151(name: string, number: string): string | null {
+  const m = /\/165$/.test(number) ? /(?:^|\s)(?:(?:sv|scarlet (?:& |and )?violet)[ :-]*)?151(?=\s|$)/i.exec(name) : null;
+  return (m && `${name.slice(0, m.index)} ${name.slice(m.index + m[0].length)}`.replace(/\s+/g, " ").trim()) || null;
 }
 
 /** "1999 Pokemon Base Set Charizard #4 PSA 9" in a file that has nothing but titles: the number and the grade come out of the name. */

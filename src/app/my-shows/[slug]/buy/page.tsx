@@ -192,7 +192,7 @@ function Line({ find, list, on }: { find: Find<CaseEntry>; list: ShoppingList; o
                   <div className="min-w-0 flex-1">
                     <Link href={`/shows/${room.slug}/cards/${o.card.show_card_id}`} className="font-bold underline-offset-4 wrap-anywhere hover:underline">{o.card.name}</Link>
                     <p className="text-sm text-muted">{[cardGradeLine(o.card), cardSetLine(o.card)].filter(Boolean).join(" · ")}</p>
-                    <p className="mt-1 flex flex-wrap items-center gap-2 text-sm"><BoothTag booth={o.card.booth} /> {o.card.vendor_name} {o.people < find.people && <span className="text-muted">{o.people} of the {find.people}</span>}</p>
+                    <p className="mt-1 flex flex-wrap items-center gap-2 text-sm"><BoothTag card booth={o.card.booth} /> {o.card.vendor_name} {o.people < find.people && <span className="text-muted">{o.people} of the {find.people}</span>}</p>
                   </div>
                   <MarketValue value={o.value} layout="stack" />
                   {add(o.card, true)}

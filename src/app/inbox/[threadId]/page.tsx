@@ -159,7 +159,7 @@ function Context({ thread, me }: { thread: ThreadSummary; me: number }) {
             <span className="line-clamp-2 leading-snug font-bold @max-[17rem]:line-clamp-none @max-[17rem]:wrap-anywhere">{thread.card_title}</span>
             <span className="block truncate text-sm text-muted @max-[17rem]:whitespace-normal">{thread.show_name}</span>
             <span className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1">
-              <BoothTag booth={entry.booth} />
+              <BoothTag card booth={entry.booth} />
               {gone ? <StatusBadge status={entry.status} /> : <LocationBadge location={entry.location} />}
             </span>
           </span>

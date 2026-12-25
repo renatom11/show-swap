@@ -1,5 +1,6 @@
 // A typed line as a whole card, with the name of a Pokemon set taken out of it too: "greninja ex twilight masquerade 198/167 nm". Used by the
 // quick table, a pasted list, the form's one line, and by the import when it looks for a card that was saved before lines were read this way.
+import { set151 } from "@/lib/importers/normalize";
 import { norm } from "@/lib/pricing/cardtext";
 import { thingOfLine } from "@/lib/sell/kinds";
 import { readCard, type CardLine, type TypedCard } from "./line";
@@ -18,7 +19,8 @@ export function splitSet(name: string, pokemon: boolean): Pick<CardLine, "name" 
 
 /** `category`: what the show knows about the card, for a caller that can ask. Without it, what the words themselves say: "" or "Pokemon". */
 export function readWhole(text: string, max?: number, category = ""): TypedCard & { category: string } {
-  const card = readCard(text, max);
+  const card = readCard(text, max), rest = !card.set_name && (!category || category === "Pokemon") ? set151(card.name, card.card_number) : null;
+  if (rest) return { ...card, name: rest, set_name: "151", category: "Pokemon" };
   const pokemon = category ? category === "Pokemon" : !card.set_name && Boolean(thingOfLine("", card.name).kinds[0]?.startsWith("pokemon"));
   return { ...card, ...(card.set_name ? {} : splitSet(card.name, pokemon)), category: category || (pokemon ? "Pokemon" : "") };
 }

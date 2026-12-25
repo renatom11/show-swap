@@ -8,6 +8,7 @@
 // who asked, whoever took them and the vendor, and are deleted after PHOTO_DAYS. Nothing runs on a timer: a request that is over is
 // treated as over whenever it is read, and tidyEyes() does the writing and deleting when somebody opens a page.
 import { getDb } from "@/lib/db";
+import { CARD_BOOTH } from "@/lib/booths";
 import {
   ITEMS, MAX_ITEMS, MAX_NOTE, MAX_PHOTOS, MAX_QUESTION, PHOTO_DAYS, itemsFor, itemsText, readItems, readVerdicts, writeVerdicts, type EyesItem, type Verdict, type Verdicts,
 } from "@/lib/eyes/items";
@@ -210,7 +211,7 @@ function onTheWay(userId: number, show: Show, to: Place, h: Hall, at: Clock): { 
   return { yes: [here, ...stops.map((s) => s.booth)].some((b) => b && h.near!.close(matchBooths(b, h.index), labels)), day };
 }
 const placeOf = (r: Pick<EyesRow, "show_card_id">) =>
-  one<Place>("SELECT sv.id AS show_vendor_id, sv.booth AS booth FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE sc.id = ?", r.show_card_id);
+  one<Place>(`SELECT sv.id AS show_vendor_id, ${CARD_BOOTH} AS booth FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE sc.id = ?`, r.show_card_id);
 
 /** Does anybody who offered have this booth on their way? What the asker is told, so it is only ever yes or no. Kept for a minute. */
 function somebodyPassing(r: EyesRow, show: Show, doors: Doors, at: Clock): boolean {
@@ -275,7 +276,7 @@ export function eyesForWalk(userId: number, show: Show, walk: Walk, at: Clock = 
   // "Not this time" is about that booth, for the day.
   const rows = getDb()
     .prepare(
-      `SELECT r.*, sv.id AS show_vendor_id, sv.booth AS booth FROM eyes_requests r JOIN show_cards sc ON sc.id = r.show_card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id
+      `SELECT r.*, sv.id AS show_vendor_id, ${CARD_BOOTH} AS booth FROM eyes_requests r JOIN show_cards sc ON sc.id = r.show_card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id
        WHERE r.show_id = ? AND r.status = 'open' AND r.asker_id <> ? AND r.vendor_id <> ?
          AND NOT EXISTS (SELECT 1 FROM eyes_passes p JOIN eyes_requests o ON o.id = p.request_id WHERE p.user_id = ? AND o.show_id = r.show_id AND o.vendor_id = r.vendor_id AND (o.day = r.day OR o.id = r.id))
        ORDER BY r.id LIMIT 200`,

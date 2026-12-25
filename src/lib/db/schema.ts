@@ -87,6 +87,15 @@ CREATE TABLE IF NOT EXISTS file_notes (
   card_id INTEGER PRIMARY KEY REFERENCES cards(id) ON DELETE CASCADE,
   note    TEXT NOT NULL
 );
+-- What a shop's own file calls a card (SKU) and where it keeps it ("Case A"), for its owner and who helps at the table (src/lib/data/shop-marks.ts).
+-- Never a column of cards, for the same reason. Only cards from a file that says so have a row.
+CREATE TABLE IF NOT EXISTS shop_marks (
+  card_id  INTEGER PRIMARY KEY REFERENCES cards(id) ON DELETE CASCADE,
+  owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  sku      TEXT NOT NULL DEFAULT '',
+  place    TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS shop_marks_owner ON shop_marks(owner_id);
 
 -- What a search is matched against: the card's searchable fields in normal form (cardSearchText in src/lib/db/text.ts).
 -- Written with every card. Kept out of the cards table so it is not sent to pages with each card.
@@ -205,9 +214,17 @@ CREATE TABLE IF NOT EXISTS show_cards (
   added_at       TEXT NOT NULL DEFAULT '',   -- '' = before this was written down
   moved_at       TEXT NOT NULL DEFAULT '',   -- when the vendor last said that it is somewhere else. '' = never, or before this was written down
   lent           INTEGER NOT NULL DEFAULT 0, -- a row of lent_cards: the card is not the vendor's. For as long as the entry is there
+  at_table       TEXT NOT NULL DEFAULT '',   -- one of the tables show_vendors.booth names. '' = not said, and always for a vendor with one table
   UNIQUE (show_vendor_id, card_id)
 );
 CREATE INDEX IF NOT EXISTS show_cards_card ON show_cards(card_id);
+-- "Case A is at E01": what a vendor with several tables said about a place in their file (shop_marks.place), for the cards that come next.
+CREATE TABLE IF NOT EXISTS case_places (
+  show_vendor_id INTEGER NOT NULL REFERENCES show_vendors(id) ON DELETE CASCADE,
+  place          TEXT NOT NULL,
+  at_table       TEXT NOT NULL,
+  PRIMARY KEY (show_vendor_id, place)
+);
 
 -- "Clemente out, Koufax in": which card came for one that was traded at the table (src/lib/data/took-in.ts). Only its owner sees that.
 CREATE TABLE IF NOT EXISTS took_in (
@@ -414,6 +431,7 @@ CREATE TABLE IF NOT EXISTS walk_skips (
   user_id        INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   show_vendor_id INTEGER NOT NULL REFERENCES show_vendors(id) ON DELETE CASCADE,
   skipped_at     TEXT NOT NULL,
+  stops          TEXT NOT NULL DEFAULT '',   -- which stops of a shop with several tables (stopAt in src/lib/booths.ts): "4294967301,8589934597". '' = all
   PRIMARY KEY (user_id, show_vendor_id)
 );
 CREATE INDEX IF NOT EXISTS walk_skips_vendor ON walk_skips(show_vendor_id);

@@ -2,6 +2,7 @@
 // runs on the phone, so that it takes no signal. ShowSwap knows a slab only by the number somebody typed or imported. It asks no grading
 // company and says nothing about whether a slab is genuine.
 import { getDb } from "@/lib/db";
+import { CARD_BOOTH } from "@/lib/booths";
 import { cardTitle, type Clock } from "@/lib/format";
 import { normCert, type HasCert } from "@/lib/scan/cert";
 import type { Card, CardLocation, ShowCardStatus } from "@/lib/types";
@@ -111,7 +112,7 @@ export function slabsAtShow(showId: number): ShowSlab[] {
     .prepare(
       `SELECT sc.id AS show_card_id, c.cert_number AS cert, c.grader AS grader, c.grade AS grade, c.name AS name, c.set_name AS set_name,
               c.year AS year, c.variant AS variant, c.condition AS condition,
-              sc.status AS status, sc.location AS location, u.id AS vendor_id, u.name AS vendor_name, sv.booth AS booth
+              sc.status AS status, sc.location AS location, u.id AS vendor_id, u.name AS vendor_name, ${CARD_BOOTH} AS booth
        FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id JOIN cards c ON c.id = sc.card_id JOIN users u ON u.id = sv.user_id
        WHERE sv.show_id = ? AND sv.removed_at = '' AND sc.lent = 0 AND c.cert_number <> '' ORDER BY sc.id`,
     )

@@ -3,7 +3,7 @@
 export type Field =
   | "name" | "category" | "set" | "number" | "year" | "variant" | "condition"
   | "grade" | "grader" | "cert" | "quantity" | "market" | "image" | "notes"
-  | "externalId" | "language" | "intent" | "forSale" | "forTrade" | "pc" | "sold" | "status" | "watchlist";
+  | "externalId" | "language" | "intent" | "forSale" | "forTrade" | "pc" | "sold" | "status" | "watchlist" | "sku" | "place";
 
 export type Aliases = Partial<Record<Field, string[]>>;
 
@@ -36,6 +36,9 @@ export const ALIASES: Record<Field, string[]> = {
   sold: ["sold price", "date sold", "sold date", "sold for", "sold", "sold on"],
   status: ["status", "listing status"],
   watchlist: ["watchlist", "watch list", "wishlist"],
+  // A shop's own marks. Kept for the vendor and their helpers, never shown to visitors (src/lib/data/shop-marks.ts).
+  sku: ["sku", "sku number", "stock number", "stock no", "inventory number", "custom label"],
+  place: ["loc", "location", "bin", "case"],
 };
 
 /** Each "(" up to the next ")" becomes a space. Scans once: a regex is quadratic on a run of "(". */

@@ -23,10 +23,10 @@ export interface AddedToCase { added: number; alreadyInCase: number; skippedSold
  * Cards into a case, except those with a notice about the very slab. Nobody is stopped: the notice says what it says, and its page has
  * the button that puts the card in (see src/app/missing/[id]/page.tsx).
  */
-export function addUnlessMissing(userId: number, showId: number, cardIds: readonly number[], location: CardLocation): AddedToCase {
+export function addUnlessMissing(userId: number, showId: number, cardIds: readonly number[], location: CardLocation, /** Which of several tables. */ table = ""): AddedToCase {
   const { clear, held } = splitByNotice(userId, cardIds);
-  if (!held.length) return { ...addCardsToCase(userId, showId, cardIds, location), notices: [] };
-  const r = clear.length ? addCardsToCase(userId, showId, clear, location) : { added: 0, alreadyInCase: 0, skippedSold: 0 };
+  if (!held.length) return { ...addCardsToCase(userId, showId, cardIds, location, false, table), notices: [] };
+  const r = clear.length ? addCardsToCase(userId, showId, clear, location, false, table) : { added: 0, alreadyInCase: 0, skippedSold: 0 };
   return { added: r.added, alreadyInCase: r.alreadyInCase, skippedSold: r.skippedSold, notices: held.map((h) => h.notice.id) };
 }
 export const noticeParam = (r: Pick<AddedToCase, "notices">) => (r.notices.length ? `&notice=${r.notices.slice(0, 5).join(".")}` : "");

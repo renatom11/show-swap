@@ -58,7 +58,7 @@ export function ImportFlow({ choices, lists: initialLists, forShow, sample }: Im
   const [error, setError] = useState("");
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   /** The file as it is sent: what was paid, and prices of their own, are taken out on this device. */
-  const [sent, setSent] = useState<{ text: string; own: string[]; notes: number; warnings: string[]; /** It was a plain list, and this is what was no card. */ list?: PlainList } | null>(null);
+  const [sent, setSent] = useState<{ text: string; own: string[]; money: string[]; notes: number; warnings: string[]; /** It was a plain list, and this is what was no card. */ list?: PlainList } | null>(null);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [fileNotes, setFileNotes] = useState<string[]>([]);
   const [saved, setSaved] = useState<ImportSaved | null>(null);
@@ -152,6 +152,7 @@ export function ImportFlow({ choices, lists: initialLists, forShow, sample }: Im
   }
 
   const warnings = [...fileNotes, ...(sent?.warnings ?? []), ...(preview?.warnings ?? [])];
+  const unused = [...new Set([...(sent?.money ?? []), ...(preview?.unused ?? [])])];
   const flagged = Math.max(preview?.flagged ?? 0, warnings.length);
   const toSave = preview ? preview.newCount + preview.updateCount : 0;
 
@@ -294,10 +295,12 @@ export function ImportFlow({ choices, lists: initialLists, forShow, sample }: Im
               <ul className="list-disc space-y-2 pl-5 text-sm">
                 {sent && (sent.own.length > 0 || sent.notes > 0) && (
                   <li>
-                    {sent.own.length > 0 && <><strong>Your own prices stay with you: ShowSwap shows none.</strong> Left out: {sent.own.slice(0, 5).map((h) => `“${h}”`).join(", ")}. </>}
+                    {sent.own.length > 0 && <><strong>Your own prices stay with you: ShowSwap shows none.</strong> Left out: {sent.own.map((h) => `“${h}”`).join(", ")}. </>}
                     {sent.notes > 0 && `${plural(sent.notes, "note")} ${sent.notes === 1 ? "says" : "say"} what you paid, so ${sent.notes === 1 ? "it stays" : "they stay"} with you too.`}
                   </li>
                 )}
+                {preview.kept.length > 0 && <li><strong>Only you and whoever helps at your table see {preview.kept.map((h) => `“${h}”`).join(" and ")}.</strong></li>}
+                {unused.length > 0 && <li className="wrap-anywhere">Not used: {unused.map((h) => `“${h}”`).join(", ")}.</li>}
                 {sent?.list && sent.list.prices > 0 && <li><strong>Prices stay with you: ShowSwap shows none.</strong> {plural(sent.list.prices, "line")} had one, and it was left out.</li>}
                 <li>
                   {preview.withMarket > 0 && preview.source !== "generic"
@@ -419,7 +422,7 @@ export function ImportFlow({ choices, lists: initialLists, forShow, sample }: Im
         <div className="space-y-6">
           <div>
             <h2 ref={heading} tabIndex={-1} className="type-title scroll-mt-4 text-2xl outline-none">
-              {plural(saved.created, "card")} added{saved.updated > 0 && `, ${saved.updated.toLocaleString("en-US")} updated`}
+              {plural(saved.created, "card")} added{saved.updated > 0 && `, ${saved.updated.toLocaleString("en-US")} updated`}{saved.filled > 0 && `, ${saved.filled.toLocaleString("en-US")} filled in`}
             </h2>
             <p className={cx("mt-2 max-w-2xl text-muted", forShow && "hidden")}>
               Re-import any time. When you export a fresh file from {saved.sourceLabel === "Any spreadsheet" ? "your spreadsheet" : saved.sourceLabel}, we update what changed and keep your notes and for-sale or PC choices.

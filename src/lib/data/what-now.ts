@@ -2,6 +2,7 @@
 // collected here, each with one query or from the walk, which has worked most of them out already. Nothing is stored but what
 // they said "Not now" to.
 import { getDb } from "@/lib/db";
+import { CARD_BOOTH } from "@/lib/booths";
 import { LOOK_MINUTES } from "@/lib/eyes/items";
 import { boothIndex, isNoBooth, matchBooths } from "@/lib/floormap";
 import { formatDateRange, showPhase, showToday, type Clock } from "@/lib/format";
@@ -136,7 +137,7 @@ function answers(userId: number, show: Show, now: number): Fact[] {
 function eyes(userId: number, show: Show, now: number, place: PlaceOf): Fact[] {
   const rows = getDb()
     .prepare(
-      `SELECT r.id, r.name, r.status, r.taken_at, sv.id AS vendor, u.name AS vendor_name, sv.booth FROM eyes_requests r
+      `SELECT r.id, r.name, r.status, r.taken_at, sv.id AS vendor, u.name AS vendor_name, ${CARD_BOOTH} AS booth FROM eyes_requests r
        LEFT JOIN show_cards sc ON sc.id = r.show_card_id LEFT JOIN show_vendors sv ON sv.id = sc.show_vendor_id LEFT JOIN users u ON u.id = sv.user_id
        WHERE r.show_id = @show AND ((r.looker_id = @me AND r.status = 'open') OR (r.asker_id = @me AND r.status = 'answered'
          AND EXISTS (SELECT 1 FROM eyes_answers a WHERE a.request_id = r.id AND a.role = 'looker' AND a.thanked_at IS NULL AND ${READABLE})))
@@ -167,7 +168,7 @@ function places(walk: Walk | null): PlaceOf {
 function brought(userId: number, show: Show, live: boolean, place: PlaceOf): Fact[] {
   const rows = getDb()
     .prepare(
-      `SELECT sc.id AS card, c.name, c.intent, sc.location, b.status, sv.id AS vendor, u.name AS vendor_name, sv.booth
+      `SELECT sc.id AS card, c.name, c.intent, sc.location, b.status, sv.id AS vendor, u.name AS vendor_name, ${CARD_BOOTH} AS booth
        FROM bring_requests b JOIN show_cards sc ON sc.id = b.show_card_id JOIN cards c ON c.id = sc.card_id JOIN show_vendors sv ON sv.id = sc.show_vendor_id
        JOIN users u ON u.id = sv.user_id LEFT JOIN walk_cards w ON w.show_card_id = sc.id AND w.user_id = b.user_id
        WHERE b.user_id = ? AND sv.show_id = ? AND sv.removed_at = '' AND b.status IN ('waiting','coming') AND sc.status = 'available' AND w.done_at IS NULL

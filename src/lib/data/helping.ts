@@ -11,6 +11,7 @@
 // ONE SET OF WORDS for a code that does not work, and one for help that has ended, whatever the reason (a block looks like a change of mind).
 import { assertStill } from "./copies";
 import { randomBytes } from "node:crypto";
+import { tablesOf } from "@/lib/booths";
 import { layOut } from "@/lib/boxes/layout";
 import { shortNumber } from "@/lib/boxes/number";
 import { placeWords } from "@/lib/boxes/plan";
@@ -32,6 +33,7 @@ import { lotTag, lotTags } from "./lot-guard";
 import { caseValues } from "./market";
 import { notify } from "./notifications";
 import { completeReservation, confirmReservation, declineReservation, getReservation } from "./reservations";
+import { shopMarksOf } from "./shop-marks";
 import { getShow } from "./shows";
 import { anyApart, assertActive } from "./standing";
 import { nowIso, tx } from "./util";
@@ -256,6 +258,10 @@ export interface HelpCard extends Pick<CaseEntry, "name" | "category" | "set_nam
   id: number; quantity: number; behind: boolean;
   /** "White box: row 2, about a third in". "" when the vendor has not said. */
   where: string;
+  /** The vendor's own number for it, for whoever reads it off the card. */
+  sku?: string;
+  /** Which of several tables it is on. "" when the vendor has not said. */
+  table?: string;
   /** Why it is the vendor's to decide. "" for everything else. */
   only: string;
   /** On hold for them; "somebody" for a person the helper is apart from. */
@@ -316,6 +322,7 @@ export function helpDesk(helperId: number, showId: number, at: Clock = new Date(
   const apart = new Set([...new Set(open.map((r) => r.requester_id))].filter((id) => id !== t.helper && anyApart([t.helper, id])));
   const { boxes } = myBoxes(t.owner), values = boxes.length ? caseValues(t.reg.id, inCase.map((e) => ({ card_id: e.id }))) : {};
   const layout = boxes.length ? layOut(boxes, inCase.filter((e) => !e.lent).map((e) => ({ ...e, card_id: e.id, cents: values[e.id]?.cents ?? null, lot: lots.has(e.show_card_id) }))) : null;
+  const marks = shopMarksOf(t.owner, inCase.filter((e) => !e.lent).map((e) => e.id)), tables = tablesOf(t.reg.booth).length > 0;
   const cards = inCase.map((e): HelpCard => {
     const place = layout?.where(e.show_card_id), holds = open.filter((r) => r.show_card_id === e.show_card_id && r.status === "confirmed"), held = holds.at(0);
     return {
@@ -323,6 +330,7 @@ export function helpDesk(helperId: number, showId: number, at: Clock = new Date(
       quantity: e.lent ? 1 : e.quantity, status: e.status, behind: e.location === "behind_case", only: keptBack(t, e, lots.has(e.show_card_id)),
       // A section by price is a price.
       where: place ? placeWords(place.sort === "price" ? { ...place, part: "" } : place, true) : "",
+      ...(marks.get(e.id)?.sku && { sku: marks.get(e.id)!.sku }), ...(tables && { table: e.at_table ?? "" }),
       ...(isSoldCopy(e) && { copy: true }), ...(holds.length > 1 && { holds: holds.length }),
       held: held ? (apart.has(held.requester_id) ? "somebody" : held.requester_name) : "", asked: open.filter((r) => r.show_card_id === e.show_card_id && r.status === "pending").length,
     };

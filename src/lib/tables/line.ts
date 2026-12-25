@@ -3,7 +3,7 @@
 import { properLabel } from "@/lib/search/label";
 import { LABEL, VINTAGE_CONDITIONS, conditionCode, isLabel } from "@/lib/shape";
 
-export interface CardLine { name: string; set_name: string; card_number: string; year: number | null; grader: string; grade: string; condition: string }
+export interface CardLine { name: string; set_name: string; card_number: string; year: number | null; grader: string; grade: string; condition: string; /** "4x": only when there are several. */ copies?: number; /** "MC" on the label beside the grade, in words. */ flaw?: string }
 export const LINE_MAX = 120;
 /** What a tap offers. The four companies nearly every slab is from. */
 export const LINE_GRADERS = ["PSA", "BGS", "CGC", "SGC"] as const;
@@ -20,7 +20,7 @@ const CONDITION: [RegExp, string][] = [
 /** "ex" is part of a Pokemon's name, "good" and "fair" are ordinary words, and "pr" can be anything: a condition only after "raw", before "condition", or on an old card. */
 const LOOSE = "(ex[ -]?mt|very good|excellent|good|gd|fair|fr|poor|pr|ex)";
 const AFTER_RAW = new RegExp(`\\b(?:raw|condition|cond)[:,]?\\s+${LOOSE}(?![\\w'])|\\b${LOOSE}\\s+(?:condition|cond|raw)\\b`, "i");
-const AT_END = new RegExp(`(?:^|[\\s,(])${LOOSE}(?=\\)?\\s*$)`, "i"), OLD_EX = /(?:^|[\s,(])(ex)(?=\)?(?:[\s,]|$))(?!\s*(?:19|20)\d\d)/i;
+const AT_END = new RegExp(`(?:^|[\\s,(])${LOOSE}(?=\\+?\\)?\\s*$)`, "i"), OLD_EX = /(?:^|[\s,(])(ex)(?=\+?\)?(?:[\s,]|$))(?!\s*(?:19|20)\d\d)/i;
 /** Who made cards of athletes. A word among them that is also a name or a verb counts only next to the year, or as the last word (LAST). */
 const MAKER = "topps|bowman|fleer|donruss|upper deck|panini|prizm|o-?pee-?chee|opc|goudey|parkhurst|skybox|pro set|play ball|kellogg'?s|hostess|stadium club|national treasures|allen (?:and|&) ginter";
 const NEXT = "score|leaf|select|hoops|mosaic|optic|finest|post|contenders|philadelphia|pinnacle|pacific|playoff|sp authentic|spx|sp|ultra|metal universe|flair|national chicle|cracker jack|t206|red man", LAST = "score|select|hoops|mosaic|optic|finest|contenders";
@@ -34,6 +34,13 @@ const COMPANY = "(psa|bgs|beckett|bvg|cgc|sgc|tag|csg)";
 const GRADE = new RegExp(`\\b${COMPANY}\\s*(?:${LABEL}\\+?\\s*)?(10|[1-9](?:\\.5)?)(?!\\d|[./]\\d)`, "i");
 /** Somebody means a slab, and has not said its number. "PSA ready" is raw. */
 const SLAB = new RegExp(`\\b${COMPANY}\\b(?!\\s*(?:ready|worthy|candidate|contender))`, "i");
+/** "SGC Authentic": in a slab, and with no number on it. An authentic autograph is another thing. */
+const AUTHENTIC = new RegExp(`\\b${COMPANY}\\s+(authentic|auth)\\b\\.?(?!\\s+(?:auto|sig))`, "i");
+/** What PSA prints beside a grade. "ST" and "OF" in small letters are anything. */
+const FLAWS: Record<string, string> = { OC: "off center", MC: "miscut", MK: "marks", PD: "print defect", ST: "stain", OF: "out of focus" };
+const FLAW = /^[\s,(]*([OM]C|MK|PD|[om]c|mk|pd|ST|OF)\)?(?=[\s,]|$)(?!\s+hammer\b)/;
+/** "71 Topps", "'86 Fleer", "18-19 Prizm": two digits right before who made it. "Luka 10 Prizm" is more likely a grade. */
+const SHORT_YEAR = new RegExp(`(?:^|\\s)(?<!\\b(?:no\\.?|number)\\s)(?:['’]?(\\d\\d)(?:-\\d\\d)?)(?=\\s+(?:${MAKER})(?:\\s|$))`, "i");
 const YEAR = /(?:^|\s)((?:19[0-9]|20[0-4])\d)(?:-\d\d)?(?=\s|$)/;
 const flat = (s: string) => s.replace(/[\u0000-\u001f\u007f\u2028\u2029\u202a-\u202e\u2066-\u2069]+/g, " ").replace(/\s+/g, " ").trim();
 
@@ -57,12 +64,21 @@ function readCondition(t: string): { condition: string; rest: string } | null {
   const grade = /^\+?\s*(10|[1-9](?:\.5)?)(?![\w./])/.exec(after)?.[1];
   return grade && isLabel(word, grade) ? null : taken(t, at, word.length + Number(after.startsWith("+")), conditionCode(word));
 }
-/** Takes the condition out, with the "raw" or "condition" that stands beside it. */
+/** Takes the condition out ("EX+" is EX: there is no box for a plus), with the "raw" or "condition" that stands beside it. */
 function taken(t: string, at: number, length: number, code: string): { condition: string; rest: string } {
-  const plus = t[at + length - 1] === "+" ? "+" : "";
   const before = t.slice(0, at).replace(/\b(?:raw|condition|cond)[:,]?\s*$/i, "").replace(/\(\s*$/, ""), after = t.slice(at + length).replace(/^\s*\)/, "").replace(/^[,\s]*(?:raw|condition|cond)\b(?!\s+is\b)/i, "");
-  return { condition: code + plus, rest: flat(`${before} ${after}`) };
+  return { condition: code, rest: flat(`${before} ${after}`) };
 }
+
+/** How many, and the line without it: "2x mew", "x2 mew", "mew x2", "mew (2)". `bare`: "2 mew" too, as in a list of many. */
+export function howMany(line: string, bare = false): [number, string] {
+  for (const re of [/^\(?(\d{1,3})\s?[x×]\)?\s+(?=\S)/i, /^\(?[x×]\s?(\d{1,3})\)?\s+/i, ...(bare ? [/^([2-9])\s+(?=\p{L})/u] : []), /[\s,]+\(?[x×](\d{1,3})\)?$/i, /[\s,]+\(?(\d{1,3})[x×]\)?$/i, /\s\((\d{1,2})\)$/, /[\s,]+qty:?\s?(\d{1,3})$/i]) {
+    const m = re.exec(line);
+    if (m && m[0].length < line.length) return [Number(m[1]), tidy(line.replace(re, " "))];
+  }
+  return [1, line];
+}
+export const tidy = (s: string) => s.replace(/\(\s*\)/g, " ").replace(/\s+/g, " ").replace(/^[\s,;:–—-]+|[\s,;:–—-]+$/g, "");
 
 /** `max`: a pasted list can have longer lines. */
 export function readLine(text: string, max = LINE_MAX): CardLine {
@@ -71,14 +87,22 @@ export function readLine(text: string, max = LINE_MAX): CardLine {
   t = t.replace(/\b([pbcs])[. ]+([sg])[. ]+([asc])\b\.?/gi, (all, a: string, b: string, c: string) => (/^(psa|bgs|cgc|sgc)$/i.test(a + b + c) ? a + b + c : all));
   t = t.replace(new RegExp(`\\b${COMPANY}\\s+(${NUMBERS.join("|")})(\\s+point five|\\s+and a half)?\\b`, "gi"), (_, g: string, n: string, half?: string) => `${g} ${NUMBERS.indexOf(n.toLowerCase()) + 1}${half ? ".5" : ""}`);
   const out: CardLine = { name: "", set_name: "", card_number: "", year: null, grader: "", grade: "", condition: "" };
-  const g = GRADE.exec(t);
-  if (g) {
+  const count = () => { const [n, rest] = howMany(t); if (n > 0) { t = rest; if (n > 1) out.copies ??= n; } };
+  count();
+  const g = GRADE.exec(t), auth = g ? null : AUTHENTIC.exec(t);
+  if (auth) {
+    out.grader = auth[1].toLowerCase() === "beckett" ? "BGS" : auth[1].toUpperCase();
+    out.grade = "Authentic";
+    t = cut(t, auth);
+  } else if (g) {
     out.grader = g[1].toLowerCase() === "beckett" ? "BGS" : g[1].toUpperCase();
     out.grade = g[2];
     // "PSA 4 VG-EX": the words of the label again, after the number.
     const after = t.slice(g.index + g[0].length), label = new RegExp(`^[\\s,(]*(${LABEL})\\+?\\)?(?=\\s|$)`, "i").exec(after);
     const again = label && isLabel(label[1], out.grade) && (!/^ex$/i.test(label[1]) || !after.slice(label[0].length).trim() || isOld(t, null)) ? label[0].length : 0;
-    t = flat(`${t.slice(0, g.index)} ${after.slice(again)}`);
+    const flaw = FLAW.exec(after.slice(again));
+    if (flaw) out.flaw = `${flaw[1].toUpperCase()} (${FLAWS[flaw[1].toUpperCase()]})`;
+    t = flat(`${t.slice(0, g.index)} ${after.slice(again + (flaw?.[0].length ?? 0))}`);
   } else {
     const c = readCondition(t);
     if (c) { out.condition = c.condition; t = c.rest; }
@@ -87,9 +111,15 @@ export function readLine(text: string, max = LINE_MAX): CardLine {
   }
   const no = /(?:^|\s)#\s?(?=\S*[\d-]|[a-z]{1,4}(?:\s|$))([a-z\d][a-z\d/-]{0,14})(?=[\s,]|$)/i.exec(t) ?? /(?:^|\s)(?:(?:number|no\.?)\s+)([a-z]{0,4}-?\d{1,4}[a-z]?(?:\/[a-z]{0,3}\d{1,4})?)(?=\s|$)/i.exec(t) ?? /(?:^|\s)([a-z]{0,3}\d{1,3}\/[a-z]{0,3}\d{2,3})(?=\s|$)/i.exec(t);
   if (no) { out.card_number = no[1].toUpperCase(); t = cut(t, no); }
-  const year = YEAR.exec(t);
+  const year = YEAR.exec(t), short = year ? null : SHORT_YEAR.exec(t);
+  if (short && (short.index === 0 || short[1] !== "10")) {
+    const yy = Number(short[1]);
+    out.year = yy > (new Date().getFullYear() + 1) % 100 ? 1900 + yy : 2000 + yy;
+    t = cut(t, short);
+  }
   // "1999 psa 9" is no card without its year.
   if (year && cut(t, year)) { out.year = Number(year[1]); t = cut(t, year); }
+  count();
   t = flat(t.replace(/\s*,(?:\s*,)+/g, ",").replace(/^[\s,.;:-]+|\s+[.,;:-]+$|[\s,;:-]+$/g, ""));
   // Typed in small letters, or in capitals all through.
   out.name = t === t.toLowerCase() || (t === t.toUpperCase() && t.length > 5) ? properLabel(t.toLowerCase()) : t;
@@ -117,6 +147,9 @@ export function readCard(text: string, max = LINE_MAX): TypedCard {
   return out;
 }
 const cut = (t: string, m: RegExpExecArray) => flat(`${t.slice(0, m.index)} ${t.slice(m.index + m[0].length)}`);
+/** What stands under a card's name on the quick table: "1955 Topps #164 Rookie, 2 copies". */
+export const lineAbout = (c: Pick<TypedCard, "year" | "set_name" | "card_number" | "variant" | "copies">) =>
+  [[c.year, c.set_name, c.card_number && (c.card_number.includes("/") ? c.card_number : `#${c.card_number}`), c.variant].filter(Boolean).join(" "), (c.copies ?? 1) > 1 && `${c.copies} copies`].filter(Boolean).join(", ");
 /** The line with the whole name, once somebody has tapped who it is. The rest stays as they typed it. */
 export function withName(text: string, whole: string): string {
   const said = readCard(text).name.split(" ")[0], at = said ? text.toLowerCase().search(new RegExp(`(?<![a-z])${said.toLowerCase().replace(/[^a-z]/g, "")}(?![a-z])`)) : -1;

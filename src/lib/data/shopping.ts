@@ -90,7 +90,7 @@ function buyable(userId: number, showId: number): RoomCard[] {
   const holds = holdsAt([showId]), booths = new Map(openCases(showId).map((c) => [c.id, c.booth]));
   return listedById(showId)
     .filter((l) => l.owner_id !== userId && l.location !== "off_site" && l.intent !== "pc" && (l.status === "available" || (l.status === "reserved" && holds.has(`${l.id}:${userId}`))))
-    .map((l) => ({ ...l, show_card_id: l.id, booth: booths.get(l.show_vendor_id)! }));
+    .map((l) => ({ ...l, show_card_id: l.id, booth: l.table || booths.get(l.show_vendor_id)! }));
 }
 
 /** Everything this vendor still has, and where it stands for the next show. */

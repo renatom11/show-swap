@@ -26,3 +26,7 @@ says so: do not fill a gap with a guess. Order of the columns does not matter to
 
 Traps in the real files: PriceCharting counts in pennies and its condition is always "Normal wear"; TCGplayer's "Price" is for all the
 copies together; TCG Collector's "region" is a language, not a category; Collectr's market price can have four decimals, and its heading says the day.
+
+A shop's own spreadsheet: a condition under "Grade" ("NM", "LP", "Raw NM") is the condition, "SGC 9" stays a grade. `sku` and `place` (Loc,
+Location, Bin, Case) go to `shop_marks`, which only the owner and whoever helps at their table read. An amount under "Bin" is no place. Columns
+nothing was done with are in `ImportResult.unused`, and the check names them with the money that was left out.

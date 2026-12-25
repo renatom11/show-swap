@@ -3,6 +3,7 @@
 // Public by design, so it holds only what was public already: shows where the card was in a case and whose booth that was,
 // how many people collected its stamp, and that it changed hands. Never an amount, a note, or a private owner's name.
 import { getDb } from "@/lib/db";
+import { CARD_BOOTH } from "@/lib/booths";
 import { showPhase, showToday, type Clock } from "@/lib/format";
 import type { Card } from "@/lib/types";
 import { vendorsAt } from "./show-size";
@@ -54,7 +55,7 @@ function shown(card: PassportCard, at: Clock, onlyShowCard?: number): Raw[] {
   const db = getDb();
   const rows = db
     .prepare(
-      `SELECT sc.id AS sc_id, sc.status AS status, sc.updated_at AS updated_at, sc.added_at AS added_at, sv.booth AS booth, u.name AS vendor, u.id AS vendor_id,
+      `SELECT sc.id AS sc_id, sc.status AS status, sc.updated_at AS updated_at, sc.added_at AS added_at, ${CARD_BOOTH} AS booth, u.name AS vendor, u.id AS vendor_id,
               s.id AS show_id, s.name AS show_name, s.starts_on AS starts_on, s.ends_on AS ends_on, s.timezone AS timezone,
               (sc.location <> 'off_site' OR EXISTS (SELECT 1 FROM pack_marks m WHERE m.show_card_id = sc.id AND m.back_day <> '')
                 OR EXISTS (SELECT 1 FROM stamps st WHERE st.card_id = sc.card_id AND st.show_id = s.id)) AS there,
