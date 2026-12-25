@@ -19,6 +19,7 @@ import { settleLoops } from "./loop-settle";
 import { assertLoose, lotReason, lotTags } from "./lot-guard";
 import { getOrCreateThread } from "./messages";
 import { isNewTo } from "./strangers";
+import { notify, rowKey } from "./notifications";
 import {
   cancelReservation, completeReservation, confirmReservation, declineReservation, getMyOpenReservation, requestReservation,
 } from "./reservations";
@@ -55,6 +56,8 @@ export type TradeCard = TradeCardFields & {
   hold: "held" | "other" | "done" | "none";
   /** In a counter-offer: this card was not in the version it answers. */
   added: boolean;
+  /** Graded cards, once both have agreed: the number on the slab, "" when the owner gave none. Null: there is nothing to say, or not yet. */
+  cert: string | null;
 };
 
 /** One version of a trade as seen by one of its two people. */
@@ -88,17 +91,21 @@ export interface TradeView {
   get: TradeCard[];
   /** Names of cards in the previous version that are not in this one. */
   taken_out: string[];
+  /** What the attendee says about the vendor's "Trade done". "no": it did not happen, and the trade is 'cancelled'. */
+  says: "" | "yes" | "no";
+  /** The attendee has added a card of this trade to theirs, which is a yes as well. */
+  added: boolean;
   /** Why it cannot be accepted as it stands. Only for pending trades. Safe to show to both people. */
   blocker: string | null;
 }
 
-interface TradeRow {
+export interface TradeRow {
   id: number; thread_id: number; show_id: number | null; attendee_id: number; vendor_id: number; proposer_id: number;
-  root_id: number | null; parent_id: number | null; note: string; status: TradeStatus; created_at: string; updated_at: string;
+  root_id: number | null; parent_id: number | null; note: string; status: TradeStatus; created_at: string; updated_at: string; says: "" | "yes" | "no";
 }
 interface CardRow extends TradeCardFields {
   id: number; trade_id: number; side: TradeSide; card_id: number | null; show_card_id: number | null;
-  reservation_id: number | null; made_hold: number;
+  reservation_id: number | null; made_hold: number; cert_number: string; cert_now: string | null;
   location: CardLocation | null; show_card_status: ShowCardStatus | null;
   hold_status: string | null; held: number;
 }
@@ -106,21 +113,22 @@ interface CardRow extends TradeCardFields {
 const isGone = (s: ShowCardStatus | null) => s === "sold" || s === "traded";
 
 /** The trade if userId is one of its two people. Anyone else is told the same as for a trade that does not exist. */
-function load(userId: number, tradeId: number): TradeRow {
+export function loadTrade(userId: number, tradeId: number): TradeRow {
   const t = getDb().prepare("SELECT * FROM trades WHERE id = ?").get(tradeId) as TradeRow | undefined;
   if (!t || (t.attendee_id !== userId && t.vendor_id !== userId)) throw new NotFoundError("Trade not found");
   return t;
 }
 
 /** `held`: the attendee has a confirmed reservation on the vendor's card, from this trade or an earlier one. */
-function cardRows(trade: Pick<TradeRow, "id" | "attendee_id">): CardRow[] {
+export function cardRows(trade: Pick<TradeRow, "id" | "attendee_id">): CardRow[] {
   return getDb()
     .prepare(
-      `SELECT tc.*, sc.location AS location, sc.status AS show_card_status, r.status AS hold_status,
+      `SELECT tc.*, sc.location AS location, sc.status AS show_card_status, r.status AS hold_status, c.cert_number AS cert_now,
               EXISTS (SELECT 1 FROM reservations h WHERE h.show_card_id = tc.show_card_id AND h.requester_id = ? AND h.status = 'confirmed') AS held
        FROM trade_cards tc
        LEFT JOIN show_cards sc ON sc.id = tc.show_card_id
        LEFT JOIN reservations r ON r.id = tc.reservation_id
+       LEFT JOIN cards c ON c.id = tc.card_id
        WHERE tc.trade_id = ? ORDER BY tc.id`,
     )
     .all(trade.attendee_id, trade.id) as CardRow[];
@@ -240,7 +248,11 @@ function blockerFor(trade: TradeRow, rows: readonly CardRow[], show: Show | null
   return null;
 }
 
-function toView(trade: TradeRow, userId: number): TradeView {
+/** The vendor's card of this line is in the attendee's cards: by the button on the trade, or by a code at the table. */
+export const tookIt = (t: TradeRow, r: CardRow): boolean => r.side === "vendor" && r.card_id !== null && getDb()
+  .prepare("SELECT 1 FROM handovers WHERE to_id = ? AND status = 'done' AND (deal = ? OR deal = '' AND card_id = ? AND done_at >= ?)").get(t.attendee_id, `t:${r.id}`, r.card_id, t.created_at) !== undefined;
+
+export function toView(trade: TradeRow, userId: number): TradeView {
   const db = getDb();
   const rows = cardRows(trade);
   const show = showOf(trade);
@@ -253,6 +265,8 @@ function toView(trade: TradeRow, userId: number): TradeView {
   const version = trade.root_id === null ? 1 : 1 + (db.prepare("SELECT COUNT(*) AS n FROM trades WHERE id < ? AND (id = ? OR root_id = ?)").get(trade.id, trade.root_id, trade.root_id) as { n: number }).n;
   const iAmVendor = trade.vendor_id === userId;
   const open = trade.status === "pending" || trade.status === "accepted";
+  // The numbers are for the two of them at the table, and for their record of it. A trade that was called off shows none.
+  const agreed = trade.status === "accepted" || trade.status === "completed" || trade.says === "no";
   const cards = (side: TradeSide): TradeCard[] =>
     rows.filter((r) => r.side === side).map((r) => ({
       ...(Object.fromEntries(CARD_FIELDS.map((f) => [f, r[f]])) as unknown as TradeCardFields),
@@ -263,6 +277,7 @@ function toView(trade: TradeRow, userId: number): TradeView {
       gone: open && !wentToThem(r) ? (gone.get(r.id) ?? null) : null,
       hold: wentToThem(r) ? "done" : r.held ? "held" : heldForSomeoneElse(r) ? "other" : "none",
       added: trade.parent_id !== null && !before.some((b) => same(b, r)),
+      cert: agreed && r.grader ? r.cert_number || r.cert_now || "" : null,
     }));
   return {
     id: trade.id, thread_id: trade.thread_id, status: trade.status, note: trade.note,
@@ -282,13 +297,15 @@ function toView(trade: TradeRow, userId: number): TradeView {
     give: cards(iAmVendor ? "vendor" : "attendee"),
     get: cards(iAmVendor ? "attendee" : "vendor"),
     taken_out: before.filter((b) => !rows.some((r) => same(b, r))).map((b) => b.name),
+    says: trade.says,
+    added: trade.status === "completed" && rows.some((r) => tookIt(trade, r)),
     blocker: trade.status === "pending" ? blockerFor(trade, rows, show, userId, gone) : null,
   };
 }
 
 /** One of the two people only; NotFoundError for anyone else. */
 export function getTrade(userId: number, tradeId: number): TradeView {
-  return toView(load(userId, tradeId), userId);
+  return toView(loadTrade(userId, tradeId), userId);
 }
 
 /** My trades, most recently changed first. Only the latest version of each: answered versions are read in the thread. */
@@ -563,7 +580,7 @@ export function draftTradeAtTable(userId: number, tableId: number, picked: { vis
 
 /** The form for answering a pending proposal with different cards. */
 export function draftCounter(userId: number, tradeId: number): TradeDraft {
-  const t = load(userId, tradeId);
+  const t = loadTrade(userId, tradeId);
   assertCanAnswer(t, userId, "countered");
   if (t.show_id === null) throw new ValidationError("This show has ended");
   return draft(userId, { threadId: t.thread_id, showId: t.show_id, vendorId: t.vendor_id, countering: t });
@@ -581,12 +598,12 @@ function assertCanAnswer(t: TradeRow, userId: number, verb: string): void {
   assertPending(t);
 }
 
-function setStatus(tradeId: number, status: TradeStatus): void {
+export function setTradeStatus(tradeId: number, status: TradeStatus): void {
   getDb().prepare("UPDATE trades SET status = ?, updated_at = ? WHERE id = ?").run(status, nowIso(), tradeId);
 }
 
 /** Every step is a message from whoever took it, so unread counts, previews and live refresh work as for any message. */
-function say(userId: number, trade: Pick<TradeRow, "id" | "thread_id">, event: string, body: string): void {
+export function sayTrade(userId: number, trade: Pick<TradeRow, "id" | "thread_id">, event: string, body: string): void {
   const m = postMessage(userId, trade.thread_id, body, true);
   getDb().prepare("INSERT INTO trade_messages (message_id, trade_id, event) VALUES (?, ?, ?)").run(m.id, trade.id, event);
 }
@@ -675,8 +692,8 @@ function insertTrade(
   for (const c of cards) add.run(id, c.side, c.card.id, c.showCardId, ...CARD_FIELDS.map((f) => c.card[f]));
   const names = (side: TradeSide) => nameList(cards.filter((c) => c.side === side).map((c) => c.card.name));
   const [give, get] = userId === t.vendor_id ? ["vendor", "attendee"] as const : ["attendee", "vendor"] as const;
-  say(userId, { id, thread_id: t.thread_id }, "proposed", `${t.parent_id === null ? "Trade proposal" : "Counter-offer"}: my ${names(give)} for your ${names(get)}`);
-  return load(userId, id);
+  sayTrade(userId, { id, thread_id: t.thread_id }, "proposed", `${t.parent_id === null ? "Trade proposal" : "Counter-offer"}: my ${names(give)} for your ${names(get)}`);
+  return loadTrade(userId, id);
 }
 
 /**
@@ -744,7 +761,7 @@ function proposeAsVendor(userId: number, visitorId: number, showId: number, inpu
 export function counterTrade(userId: number, tradeId: number, input: TradeInput): TradeView {
   assertActive(userId);
   return tx(() => {
-    const t = load(userId, tradeId);
+    const t = loadTrade(userId, tradeId);
     assertCanAnswer(t, userId, "countered");
     assertReach(userId, t.proposer_id);
     assertShowOpen(showOf(t));
@@ -758,7 +775,7 @@ export function counterTrade(userId: number, tradeId: number, input: TradeInput)
       throw new ValidationError("Nothing is different yet. Change the cards, or go back and accept");
     }
     const cards = checkCards(userId, { ...t, show_id: t.show_id! }, ids, t), note = noteFor(userId, t.proposer_id, ids.note);
-    setStatus(t.id, "countered");
+    setTradeStatus(t.id, "countered");
     return toView(
       insertTrade(userId, { thread_id: t.thread_id, show_id: t.show_id!, attendee_id: t.attendee_id, vendor_id: t.vendor_id, root_id: t.root_id ?? t.id, parent_id: t.id }, note, cards),
       userId,
@@ -774,7 +791,7 @@ export function counterTrade(userId: number, tradeId: number, input: TradeInput)
 export function acceptTrade(userId: number, tradeId: number): TradeView {
   assertActive(userId);
   return tx(() => {
-    const t = load(userId, tradeId);
+    const t = loadTrade(userId, tradeId);
     assertCanAnswer(t, userId, "accepted");
     assertReach(userId, t.proposer_id);
     const rows = cardRows(t);
@@ -782,8 +799,9 @@ export function acceptTrade(userId: number, tradeId: number): TradeView {
     const blocker = blockerFor(t, rows, show, userId);
     if (blocker) throw new ValidationError(show && showPhase(show) === "past" ? blocker : `${blocker}. Send back different cards, or decline`);
     const names = (side: TradeSide) => nameList(rows.filter((r) => r.side === side).map((r) => r.name));
-    const link = getDb().prepare("UPDATE trade_cards SET reservation_id = ?, made_hold = ? WHERE id = ?");
+    const link = getDb().prepare("UPDATE trade_cards SET reservation_id = ?, made_hold = ? WHERE id = ?"), cert = getDb().prepare("UPDATE trade_cards SET cert_number = ? WHERE id = ?");
     for (const r of rows) {
+      if (r.cert_now) cert.run(r.cert_now, r.id);
       if (r.side !== "vendor") continue;
       const open = getMyOpenReservation(t.attendee_id, r.show_card_id!) ??
         requestReservation(t.attendee_id, r.show_card_id!, `Agreed trade: ${names("attendee")} for ${names("vendor")}`, "", true);
@@ -794,11 +812,11 @@ export function acceptTrade(userId: number, tradeId: number): TradeView {
       hushHold(t.attendee_id, open.id);
       link.run(open.id, wasConfirmed ? 0 : 1, r.id);
     }
-    setStatus(t.id, "accepted");
+    setTradeStatus(t.id, "accepted");
     settleLoops(rows.flatMap((r) => (r.side === "attendee" && r.card_id !== null ? [r.card_id] : [])));
     const booth = getRegistration(t.vendor_id, show!.id)?.booth;
-    say(userId, t, "accepted", `Agreed to the trade. ${booth ? `Meet at booth ${booth}.` : "Meet at the vendor’s table."}`);
-    return toView(load(userId, tradeId), userId);
+    sayTrade(userId, t, "accepted", `Agreed to the trade. ${booth ? `Meet at booth ${booth}.` : "Meet at the vendor’s table."}`);
+    return toView(loadTrade(userId, tradeId), userId);
   });
 }
 
@@ -812,51 +830,52 @@ function tellRefused(t: TradeRow): void {
 /** The person who received a pending proposal says no. */
 export function declineTrade(userId: number, tradeId: number): TradeView {
   return tx(() => {
-    const t = load(userId, tradeId);
+    const t = loadTrade(userId, tradeId);
     assertCanAnswer(t, userId, "declined");
-    setStatus(t.id, "declined");
-    say(userId, t, "declined", "Declined the trade.");
+    setTradeStatus(t.id, "declined");
+    sayTrade(userId, t, "declined", "Declined the trade.");
     tellRefused(t);
-    return toView(load(userId, tradeId), userId);
+    return toView(loadTrade(userId, tradeId), userId);
   });
 }
 
 /** The person who sent a pending proposal takes it back. */
 export function withdrawTrade(userId: number, tradeId: number): TradeView {
   return tx(() => {
-    const t = load(userId, tradeId);
+    const t = loadTrade(userId, tradeId);
     if (t.proposer_id !== userId) throw new NotAllowedError("Only the person who sent a proposal can withdraw it");
     assertPending(t);
-    setStatus(t.id, "withdrawn");
-    say(userId, t, "withdrawn", "Withdrew the trade proposal.");
-    return toView(load(userId, tradeId), userId);
+    setTradeStatus(t.id, "withdrawn");
+    sayTrade(userId, t, "withdrawn", "Withdrew the trade proposal.");
+    return toView(loadTrade(userId, tradeId), userId);
   });
 }
 
 /** Either person calls off an agreed trade. Holds that the trade made are ended; a hold confirmed before it stays. */
 export function cancelTrade(userId: number, tradeId: number): TradeView {
   return tx(() => {
-    const t = load(userId, tradeId);
+    const t = loadTrade(userId, tradeId);
     if (t.status !== "accepted") throw new ValidationError(`Only an agreed trade can be called off. This one is ${STATUS_WORD[t.status]}`);
     for (const r of cardRows(t)) {
       if (!r.made_hold || r.reservation_id === null || r.hold_status !== "confirmed") continue;
       if (userId === t.vendor_id) declineReservation(userId, r.reservation_id, true);
       else cancelReservation(userId, r.reservation_id);
     }
-    setStatus(t.id, "cancelled");
-    say(userId, t, "cancelled", "Called off the trade.");
-    return toView(load(userId, tradeId), userId);
+    setTradeStatus(t.id, "cancelled");
+    sayTrade(userId, t, "cancelled", "Called off the trade.");
+    return toView(loadTrade(userId, tradeId), userId);
   });
 }
 
 /**
  * Vendor only: the cards changed hands at the table. The vendor's cards become 'traded' by the same functions as on the
  * reservations page and in their case. A card already marked sold or traded for this person is left as it is. The attendee's
- * cards are marked traded too, in their own cases and in My cards (./gave-away.ts).
+ * cards are marked traded too, in their own cases and in My cards (./gave-away.ts). That is what the vendor says: the attendee hears it once,
+ * and can say that it did not happen (./trade-happened.ts).
  */
 export function completeTrade(userId: number, tradeId: number): TradeView {
   return tx(() => {
-    const t = load(userId, tradeId);
+    const t = loadTrade(userId, tradeId);
     if (t.vendor_id !== userId) throw new NotAllowedError("Only the vendor can mark a trade as done");
     if (t.status !== "accepted") throw new ValidationError(`Only an agreed trade can be marked as done. This one is ${STATUS_WORD[t.status]}`);
     for (const r of cardRows(t)) {
@@ -874,9 +893,14 @@ export function completeTrade(userId: number, tradeId: number): TradeView {
       // The hold was ended by hand, but the trade went ahead. Whoever else had it on hold did not get it.
       else wentAs("trade_cards", r.id, applyShowCardStatus(r.show_card_id, "traded", { confirmedTo: "declined" }));
     }
-    setStatus(t.id, "completed");
+    setTradeStatus(t.id, "completed");
     for (const r of cardRows(t)) if (r.side === "attendee" && r.card_id !== null) getDb().prepare("UPDATE trade_cards SET card_id = ? WHERE id = ?").run(gaveAway(r.card_id, t.vendor_id), r.id);
-    say(userId, t, "completed", "Marked the trade as done.");
-    return toView(load(userId, tradeId), userId);
+    sayTrade(userId, t, "completed", "Marked the trade as done.");
+    const { name } = getDb().prepare("SELECT name FROM users WHERE id = ?").get(userId) as { name: string };
+    notify(t.attendee_id, {
+      kind: "trade", dedupeKey: `trade:${rowKey(t)}:done`, href: `/inbox/${t.thread_id}#trade-${t.id}`,
+      text: `${name} says the cards of your trade changed hands. Is that right? What you got can go into My cards with one tap.`,
+    });
+    return toView(loadTrade(userId, tradeId), userId);
   });
 }

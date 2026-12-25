@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { emptyBook, tell, type Asked, type Book } from "@/lib/told/told";
-import { changeTold, dropToldOfOthers, forgetShow, forgetTold, readTold, watchTold } from "./kept";
+import { bring, buy, copiedNow, emptyBook, paid, tell, type Asked, type Book } from "@/lib/told/told";
+import { changeTold, dropToldOfOthers, forgetShow, forgetTold, notCopied, readTold, watchTold } from "./kept";
 
 let full = false;
 /** With its entries as properties, as in a browser: Object.keys(localStorage) lists them. */
@@ -107,4 +107,17 @@ describe("the phone", () => {
     expect(Object.keys(localStorage)).toHaveLength(20);
     expect([cents(1, "show-2"), cents(1, "show-3"), cents(1, "show-22")]).toEqual([[], [3], [22]]);
   });
+});
+
+it("knows how many amounts are on this phone and nowhere else", () => {
+  const bought = (id: number, dollars: number) => (b: Book) => buy(b, asked(id), { cents: dollars * 100 }, `tap000000000${id}`, 1_000_000 + id);
+  changeTold(1, "s", write(1, 400)); changeTold(1, "s", (b) => bring(b, 500));
+  // Told, not paid; and one without an amount.
+  changeTold(1, "s", bought(2, 0)); expect(notCopied()).toBeNull();
+  changeTold(1, "s", bought(3, 20)); changeTold(1, "s", bought(4, 30)); changeTold(1, "t", bought(5, 5));
+  expect(notCopied()).toEqual({ count: 3, slug: "t" });
+  changeTold(1, "t", copiedNow); changeTold(1, "s", copiedNow); expect(notCopied()).toBeNull();
+  // Another amount after that is on this phone alone again.
+  changeTold(1, "s", (b) => paid(b, "tap0000000004", 35_00)); expect(notCopied()).toEqual({ count: 1, slug: "s" });
+  forgetTold(); expect(notCopied()).toBeNull();
 });

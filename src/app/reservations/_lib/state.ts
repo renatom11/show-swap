@@ -39,6 +39,7 @@ export function reservationState(r: ReservationView, side: Side): ReservationSta
       detail: mine ? "It is no longer available." : `${r.requester_name}’s request is still open.`,
     };
   }
+  if (r.not_me === "trade") return { tone: "neutral", label: "Not counted", detail: `Part of a trade that ${mine ? "you say" : `${r.requester_name} says`} did not happen.` };
   if (r.not_me) return { tone: "neutral", label: "Not counted", detail: mine ? "You said that it wasn’t you who came. This counts for nobody." : `${r.requester_name} says it wasn’t them.` };
   // A sale ended it. Who has the card is the vendor's business.
   if (!isOpen(r) && r.was && isGone(r) && !r.outcome) {

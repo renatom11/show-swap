@@ -150,7 +150,8 @@ export function slip(a: Answers): { title: string; rows: [string, string][]; wis
   const said = (step: Step) => (a[step] ? choiceWords(step, a[step]!, a).label : "");
   const open = (step: Step) => a[step] === "unsure";
   return {
-    title: cap(boxWord(a)),
+    // Somebody who found a year in the small print has perhaps not seen that the writing is Japanese. The vendor should look for it.
+    title: `${cap(boxWord(a))}${a.what === "pokemon" && a.year === "old" ? ", maybe Japanese" : ""}`,
     rows: [
       ...(isGuess(a) ? [["What they are", "Not known yet"] as [string, string]] : a.which === "several" || (a.what === "sports" && open("which")) ? [["Sport", a.which === "several" ? "Several, or another one" : "Not known yet"] as [string, string]] : []),
       ...(isJapanese(a) ? [["Writing", "Japanese"] as [string, string]] : a.year ? [["Year in the small print", open("year") ? "None found" : said("year")] as [string, string]] : []),

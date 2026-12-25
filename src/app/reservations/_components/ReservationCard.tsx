@@ -30,7 +30,7 @@ const BAND: Record<BadgeTone, string> = {
 };
 
 function opsFor(r: ReservationView, side: Side, /** The card is in their cards, so it was them. */ added = false): { ops: ReservationOp[]; legend?: string } {
-  if (side === "requester" && r.not_me) return { ops: [{ op: "was_me", label: "It was me after all", variant: "ghost" }] };
+  if (side === "requester" && r.not_me) return r.not_me === "trade" ? { ops: [] } : { ops: [{ op: "was_me", label: "It was me after all", variant: "ghost" }] };
   if (side === "requester" && r.status === "completed" && r.outcome && !added) return { ops: [{ op: "not_me", label: "That wasn’t me", variant: "ghost" }] };
   if (!isOpen(r)) return { ops: [] };
   if (side === "requester") return { ops: [{ op: "cancel", label: "Cancel hold" }] };

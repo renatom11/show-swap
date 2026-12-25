@@ -14,7 +14,7 @@ import { SightingNote } from "@/components/sightings/SightingNote";
 import { PhasePill, ShowCard } from "@/components/ShowCard";
 import { Button, EmptyState, PageHeader } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
-import { askEveryShow, breaksFor, countType, listShows, listShowsOnly, lotTags, marketValues, sightingsOf, watchedAsk } from "@/lib/data";
+import { askEveryShow, breaksFor, countType, listShows, listShowsOnly, lotTags, marketValues, myHolds, sightingsOf, watchedAsk } from "@/lib/data";
 import { formatDateRange, showPhase, nowIso } from "@/lib/format";
 import { isQuestion, languageIn } from "@/lib/search/ask";
 import { properLabel } from "@/lib/search/label";
@@ -78,7 +78,7 @@ export default async function SearchPage({ searchParams }: Props) {
   const lots = lotTags(results.map((r) => r.show_card_id));
 
   const away = breaksFor(results);
-  const user = q && !results.length && !noCard ? await getCurrentUser() : null;
+  const user = q && (results.length || !noCard) ? await getCurrentUser() : null, holds = myHolds(user?.id ?? null);
   const want = q && !results.length && !noCard ? { user_id: user?.id ?? 0, query: q, form: "any" as const, min_grade: null, id: user ? watchedAsk(user.id, q, null)?.id : undefined } : null;
   const seen = want && sightingsOf(user?.id ?? null, [want], today).get(want);
   const shows = q && results.length && !(spot && (spot.booth || !spot.vendors.length)) ? [] : listShows({ upcoming: true, today });
@@ -151,6 +151,7 @@ export default async function SearchPage({ searchParams }: Props) {
                           value={values[e.id]}
                           location={e.location}
                           status={e.status}
+                          mine={holds.get(e.show_card_id)}
                           vendor_name={e.vendor_name}
                           booth={e.booth}
                           href={`${showHref}/cards/${e.show_card_id}`}

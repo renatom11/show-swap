@@ -265,3 +265,14 @@ describe("at the help desk: people, things and ways", () => {
     for (const q of ["mewtwo at D09", "psa 10 snorlax D09"]) expect(ask(q).spot?.whole, q).not.toBe(true);
   });
 });
+
+it("finds a shop or a card with a number word in its name before it reads a budget", () => {
+  const hall = [...vendors, { id: 9, name: "Forty Dollar Slabs", booth: "C03" }, { id: 10, name: "Twenty Bucks Cards", booth: "C04" }], bill = [...cards, card("Ten Dollar Bill", "Non-sport")], lines = bill.map(cardSearchText);
+  const has = (q: string) => { const n = searchNeedles(q); return Boolean(n?.length) && lines.some((t) => matchesNeedles(t, n)); };
+  const here: Asking = { ...at, place: (q) => readPlace(q, map, hall), finds: has, vendors: hall }, read = (q: string) => understand(q, has(q), here);
+  expect(read("Forty Dollar Slabs")).toMatchObject({ spot: { vendors: [{ id: 9 }] }, wishes: null });
+  expect(read("twenty bucks cards")).toMatchObject({ spot: { vendors: [{ id: 10 }] }, wishes: null });
+  expect(read("ten dollar bill")).toMatchObject({ words: "ten dollar bill", wishes: null });
+  expect(read("pikachu forty dollars")).toMatchObject({ words: "pikachu", wishes: { max: 40 } });
+  expect(read("what can I get for forty dollars")).toMatchObject({ words: "", wishes: { max: 40 } });
+});

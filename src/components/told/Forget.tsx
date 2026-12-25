@@ -1,13 +1,34 @@
 "use client";
 // The two ways out of an account that are not in the menu: what they were told goes with them.
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { plural } from "@/components/format";
+import Link from "@/components/Link";
 import { SubmitButton } from "@/components/ui";
-import { forgetTold } from "./kept";
+import { forgetTold, notCopied } from "./kept";
 
-export function SignOut({ action }: { action: () => Promise<void> }) {
+export type Left = ReturnType<typeof notCopied>;
+/** After the first tap on "Sign out", while amounts are on this phone and nowhere else. The second tap signs out. */
+export function CopyFirst({ left, onClick, className }: { left: NonNullable<Left>; onClick?: () => void; className?: string }) {
   return (
-    <form action={action} onSubmit={() => { if (navigator.onLine) forgetTold(); }}>
-      <SubmitButton variant="secondary" pendingLabel="Signing out…">Sign out</SubmitButton>
+    <p role="alert" className={className} data-copy-first>
+      <b>{plural(left.count, "amount")} {left.count === 1 ? "is" : "are"} only on this phone.</b>{" "}
+      <Link href={`/shows/${left.slug}/told`} onClick={onClick} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">Copy the list</Link> first.
+    </p>
+  );
+}
+export function SignOut({ action }: { action: () => Promise<void> }) {
+  const [left, setLeft] = useState<Left>(null);
+  return (
+    <form
+      action={action}
+      onSubmit={(e) => {
+        const now = left ? null : notCopied();
+        if (now) { e.preventDefault(); setLeft(now); return; }
+        if (navigator.onLine) forgetTold();
+      }}
+    >
+      {left && <CopyFirst left={left} className="mb-3" />}
+      <SubmitButton variant="secondary" pendingLabel="Signing out…">{left ? "Sign out anyway" : "Sign out"}</SubmitButton>
     </form>
   );
 }

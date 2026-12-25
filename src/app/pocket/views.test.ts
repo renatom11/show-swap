@@ -8,7 +8,7 @@ import { freshDb, makeUser } from "@/lib/data/testkit";
 import { unpack, type PocketShow, type PocketUpdate } from "@/lib/pocket/format";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/", useSearchParams: () => new URLSearchParams(), useRouter: () => ({ refresh: () => {}, push: () => {}, replace: () => {} }) }));
-const { ShowView, VendorView } = await import("./views");
+const { ShowView, VendorView, WalkView } = await import("./views");
 
 it("leads to the surname and never says nobody, and counts only what is still there", () => {
   freshDb(); forgetPocket();
@@ -25,4 +25,13 @@ it("leads to the surname and never says nobody, and counts only what is still th
   expect(steve.indexOf("Listed only as “Largent”")).toBeGreaterThan(0);
   expect(steve.indexOf("Listed only as “Largent”")).toBeLessThan(steve.indexOf("Steve Largent"));
   expect([look(""), words(renderToStaticMarkup(createElement(VendorView, { ...props(""), id: reg })))].map((t) => /Dwayne.*?(\d+) cards?\b/.exec(t)?.[1])).toEqual(["2", "2"]);
+});
+
+it("says once, and soon, that a tick arrived", () => {
+  freshDb(); forgetPocket();
+  const me = makeUser("Luc"), show = createShow(makeUser("Org").id, { name: "Hall", starts_on: showToday(null) }).id, reg = registerForShow(me.id, show, "A12").id;
+  const copy: PocketShow = unpack((JSON.parse(pocketUpdate(getShow(show)!.slug, "", Date.now())!.body!) as PocketUpdate).parts), now = Date.now();
+  const stop = { number: 1, show_vendor_id: reg, vendor_name: "Luc", booth: "A12", items: [], directions: [], path: [] };
+  const said = (ago: number, came = true) => renderToStaticMarkup(createElement(WalkView, { copy, mine: { owner: 1, holds: [], bring: [], start: null, more: 0, stops: [stop] }, base: "/shows/hall", query: new URLSearchParams(), from: "", go: () => {}, now, last: { stop: reg, say: "done", at: now - ago, came } } as unknown as Parameters<typeof WalkView>[0])).includes("It arrived:");
+  expect([said(5_000), said(5_000, false), said(10 * 60_000)]).toEqual([true, false, false]);
 });

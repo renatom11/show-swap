@@ -35,6 +35,14 @@ function anyOf<W extends Want>(want: W, query = want.query): { want: W; not: str
   return not && !isVagueWant(card) ? { want: { ...want, query: card, form: "any", min_grade: null }, not } : null;
 }
 
+/** A pasted list before it is saved: by its place in the list, what a line that finds nothing was probably meant to say. */
+export function listSlips(queries: readonly string[], at?: Clock): Record<number, string> {
+  const wants = queries.flatMap((query, i) => (query.trim() && !isVagueWant(query) ? [{ id: i + 1, user_id: 0, query, form: "any", min_grade: null, show_id: null, paused: 0, note: "", copies: 1, created_at: "", updated_at: "" } as Want] : []));
+  if (!wants.length) return {};
+  const find = caseMatcher(openCards(wants, at)), answers = wantAnswers(wants.filter((w) => !find(w).length), at);
+  return Object.fromEntries([...answers].flatMap(([id, a]) => (a.slip ? [[id - 1, a.slip]] : [])));
+}
+
 /** For wants of one person that match nothing. */
 export function wantAnswers(wants: readonly Want[], at?: Clock): Map<number, WantAnswer> {
   const out = new Map<number, WantAnswer>(wants.map((w) => [w.id, { slip: "", cards: [], count: 0, not: "", unknown: [] }]));

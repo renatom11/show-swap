@@ -5,7 +5,7 @@ import { useState } from "react";
 import { aloud } from "@/components/aloud";
 import { BoothTag } from "@/components/BoothTag";
 import { Button, Input, Textarea } from "@/components/ui";
-import { bring, listText, paid, paidWords, parseMoney, saidWords, shown, stillWanted, typedFrom, type Book, type Buy, type Wanted } from "@/lib/told/told";
+import { bring, copiedNow, listText, paid, paidWords, parseMoney, saidWords, shown, stillWanted, typedFrom, type Book, type Buy, type Wanted } from "@/lib/told/told";
 import { changeTold } from "./kept";
 import { SMALL_LINK } from "@/components/told/ToldRow";
 import { takeBack } from "./Bought";
@@ -22,7 +22,8 @@ export function BoughtList({ who, slug, book, wants, heard }: { who: number; slu
   if (!rows.length) return null;
   const whoms = [...new Set([...rows.map((r) => r.whom), ...left.map((w) => w.note)])].sort((a, b) => Number(!a) - Number(!b) || a.localeCompare(b)), named = whoms.some(Boolean);
   const text = () => listText(rows, left), missing = rows.filter((r) => !r.cents).length;
-  const copy = async () => { try { await navigator.clipboard.writeText(text()); setCopied("yes"); aloud("Copied."); } catch { setCopied("no"); } };
+  const keep = () => changeTold(who, slug, copiedNow);
+  const copy = async () => { try { await navigator.clipboard.writeText(text()); setCopied("yes"); keep(); aloud("Copied."); } catch { setCopied("no"); } };
   return (
     <section aria-labelledby="bought-title" className="rounded-xl border-2 border-line-strong bg-surface px-4 py-3" data-bought>
       <h2 id="bought-title" className="type-title text-xl">Bought</h2>
@@ -46,7 +47,7 @@ export function BoughtList({ who, slug, book, wants, heard }: { who: number; slu
       <div className="mt-3 border-t border-line pt-3">
         <Button variant="secondary" onClick={() => void copy()}>Copy the list</Button>
         <p className="mt-1 text-sm text-muted" role="status">{copied === "yes" ? "Copied. Paste it into a spreadsheet or a message." : copied === "no" ? "This phone would not copy it. Hold the text below, and copy it yourself." : "For a spreadsheet: card, condition, seller, booth, paid, customer."}</p>
-        {copied === "no" && <Textarea aria-label="The list" readOnly rows={6} value={text()} onFocus={(e) => e.target.select()} className="mt-2" />}
+        {copied === "no" && <Textarea aria-label="The list" readOnly rows={6} value={text()} onCopy={keep} onFocus={(e) => e.target.select()} className="mt-2" />}
       </div>
     </section>
   );

@@ -8,10 +8,11 @@ import { NotWho } from "@/components/NotWho";
 import { AddDealCard } from "@/components/passport/AddDealCard";
 import { MissingNote } from "@/components/missing/MissingNote";
 import { handedOverIds, noticesForCards, sawMissing, wentOf, type DealCard, type MarketValues, type TradeCard as TradeCardData, type TradeView } from "@/lib/data";
+import { certCheck } from "@/lib/card-words";
 import { timeAgo } from "@/app/inbox/_lib/time";
 import { tradeState } from "../_lib/state";
 import { TradeActions, type TradeOp } from "./TradeActions";
-import { ReferenceNote, SideTotal, TradeCardRow } from "./TradeSide";
+import { GivesMore, ReferenceNote, SideTotal, TradeCardRow } from "./TradeSide";
 
 const BAND: Record<BadgeTone, string> = {
   neutral: "bg-neutral-bg text-neutral-fg",
@@ -37,7 +38,10 @@ function opsFor(t: TradeView): TradeOp[] {
       { op: "cancel", label: "Call it off", variant: "ghost" },
     ];
   }
-  return [];
+  // The vendor alone said that it is done. The words are those of a hold ("That wasn’t me").
+  if (t.i_am_vendor || t.added) return [];
+  if (t.status === "completed") return [...(t.says ? [] : [{ op: "did", label: "Yes, they did" } as const]), { op: "did_not", label: "That did not happen", variant: "ghost" }];
+  return t.says === "no" ? [{ op: "did", label: "It did after all", variant: "ghost" }] : [];
 }
 
 export interface TradeCardProps {
@@ -65,6 +69,7 @@ export function TradeCard({ trade: t, me, values, threadLink, deals = [] }: Trad
   const coming = open ? t.get.flatMap((c) => c.card_id ?? []) : [];
   const notices = [...noticesForCards(me, coming).values()];
   sawMissing(me, notices.map((n) => n.id));
+  const valueOf = (c: TradeCardData) => (c.card_id === null ? null : values[c.card_id]);
   const kind = t.version > 1 ? "Counter-offer" : "Trade proposal";
   const body = (
     <div className="@container space-y-4 p-4">
@@ -80,7 +85,8 @@ export function TradeCard({ trade: t, me, values, threadLink, deals = [] }: Trad
           {t.not && <NotWho text={t.not} className="mt-1 w-fit" />}
         </div>
       )}
-      {!threadLink && <ReferenceNote values={[...t.give, ...t.get].map((c) => (c.card_id === null ? null : values[c.card_id]))} />}
+      {open && <GivesMore give={t.give.map(valueOf)} get={t.get.map(valueOf)} />}
+      {!threadLink && !open && <ReferenceNote values={[...t.give, ...t.get].map(valueOf)} />}
       {t.blocker && (
         <p className="rounded-lg bg-sold-bg px-3 py-2 text-sm font-semibold text-sold-fg wrap-anywhere">
           {t.blocker}.{" "}
@@ -109,6 +115,14 @@ export function TradeCard({ trade: t, me, values, threadLink, deals = [] }: Trad
           <Link href="/cards" className="font-bold underline underline-offset-4">My cards</Link>, until {t.vendor_name} adds {stillListed === 1 ? "it" : "them"} to theirs or you remove {stillListed === 1 ? "it" : "them"}.
         </p>
       )}
+      {t.says === "no" && t.status === "cancelled" && (
+        <p className="text-sm">
+          {t.i_am_vendor
+            ? <>Your {t.give.length === 1 ? "card is" : "cards are"} still marked traded in {t.show ? <Link href={`/my-shows/${t.show.slug}`} className="font-bold underline underline-offset-4">your case</Link> : "your case"}. If you have {t.give.length === 1 ? "it" : "them"}, put {t.give.length === 1 ? "it" : "them"} back on sale there.</>
+            : <>What you gave counts as yours again in <Link href="/cards" className="font-bold underline underline-offset-4">My cards</Link>.</>}
+        </p>
+      )}
+      {ops[0]?.op === "did" && t.status === "completed" && <p className="font-bold wrap-anywhere">Did the cards change hands, as {t.vendor_name} says?</p>}
       {notices.map((n) => <MissingNote key={n.id} notice={n} named />)}
       {(ops.length > 0 || canCounter || threadLink) && (
         <TradeActions
@@ -157,6 +171,7 @@ function Side({ mine, level: Heading, title, cards, trade: t, values }: { mine?:
         {cards.map((c, i) => (
           <li key={i}>
             <TradeCardRow card={c} value={value(c)} mine={mine} faded={!!c.gone}>
+              {c.cert !== null && <Cert grader={c.grader} cert={c.cert} />}
               <Tags card={c} trade={t} />
             </TradeCardRow>
           </li>
@@ -164,6 +179,17 @@ function Side({ mine, level: Heading, title, cards, trade: t, values }: { mine?:
       </ul>
       <SideTotal values={cards.map(value)} mine={mine} />
     </section>
+  );
+}
+
+/** At the table, slab in hand: the number to compare, and where. */
+function Cert({ grader, cert }: { grader: string; cert: string }) {
+  const check = cert ? certCheck(grader, cert) : null, them = grader === "BGS" ? "Beckett" : grader;
+  return (
+    <span className="block text-sm" data-cert>
+      {cert ? <>Cert number <b className="wrap-anywhere">{cert}</b></> : "No cert number given. Read it off the slab."}
+      {check && <a href={check.href} target="_blank" rel="noopener noreferrer" className="flex min-h-11 w-fit items-center font-bold underline underline-offset-4">{check.exact ? `Check it at ${them}` : `Open ${them}’s check page`}<span className="sr-only"> (opens in a new tab)</span></a>}
+    </span>
   );
 }
 

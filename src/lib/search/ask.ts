@@ -157,7 +157,7 @@ function read<V extends PlaceVendor>(q: string, found: boolean, at: Asking<V>, /
   }
   // A booth, a vendor or a place is not read as "vintage" and a name.
   let wish = wishesIn(q, at.kinds);
-  if (spot && wish?.q) wish = null;
+  if (spot && (wish?.q || (spot.whole && spot.vendors.length > 0))) wish = null;
   // "What can I get for 20 dollars": nothing is left but talk.
   const words = !wish || onlyTalk(wish.q) ? (wish ? "" : q) : wish.q, asked = askedIn(q);
   const beside = !spot && asked?.kids ? { ...LINE, kids: true } : spot;

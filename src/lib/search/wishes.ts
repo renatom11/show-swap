@@ -65,6 +65,17 @@ const FROM = re(String.raw`\b(?:over|above|more than|at least|min(?:imum)?|no le
 const FROM_AFTER = re(String.raw`${SUM}\s*(?:or more|or over|or up|and up|and over|and above|plus\b|\+)`);
 const BETWEEN = re(String.raw`(?:\bbetween\s+)?${SUM}\s*(?:-|–|to|and)\s*${SUM}`);
 const ABOUT = re(String.raw`(?:\b(?:for|about|around|roughly)\s+)*${SUM}`);
+// "Forty dollars", "twenty-five to thirty bucks", "a hundred dollars". Only right before the word for money: "Forty Niners" is a team, and "Ten Dollar Bill" a card.
+const ONES = "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(" "), TENS = "twenty thirty forty fifty sixty seventy eighty ninety".split(" ");
+const UPTO99 = String.raw`(?:(?:${TENS.join("|")})(?:[\s-]+(?:${ONES.slice(0, 9).join("|")}))?|${[...ONES].reverse().join("|")})`;
+const NUMBER = String.raw`(?:(?:(?:an?|${UPTO99})\s+)?hundred(?:\s+(?:and\s+)?${UPTO99})?|${UPTO99})`;
+const IN_WORDS = new RegExp(String.raw`(?<![\p{L}\d])(?:(${NUMBER})(\s*(?:-|–|to|or)\s*|(?<!hundred)\s+and\s+))?(${NUMBER})(?=\s+(?:dollars|bucks)(?![\p{L}\d]))`, "giu");
+const small = (s: string): number => s.toLowerCase().split(/[\s-]+/).reduce((n, w) => n + (ONES.indexOf(w) + 1 || (TENS.indexOf(w) + 2) * 10), 0);
+function digits(s: string): string {
+  const [over, rest] = /hundred/i.test(s) ? s.split(/\s*hundred\s*(?:and\s+)?/i) : ["", s];
+  return String((/hundred/i.test(s) ? (/^(?:an?)?$/i.test(over) ? 1 : small(over)) * 100 : 0) + (rest ? small(rest) : 0));
+}
+const inDigits = (q: string) => q.replace(IN_WORDS, (_, a: string | undefined, between: string, b: string) => `${a ? `${digits(a)}${between}` : ""}${digits(b)}`);
 const DECADES: Record<string, number> = { thirties: 1930, forties: 1940, fifties: 1950, sixties: 1960, seventies: 1970, eighties: 1980, nineties: 1990 };
 const YEAR = String.raw`((?:19|20)\d\d)`;
 const FILLER = /(?<![\p{L}\d])(?:cards?|for|an?|the|my|me|our|child|children|kids?|son|daughter|grandson|granddaughter|nephew|niece|any|some|something|from|of|with|and|or|in|that|are|is|i|can|to|buy|want|looking|please|show|only|early|mid|late|worth|value|valued|about|around)(?![\p{L}\d])/giu;
@@ -72,7 +83,7 @@ const FILLER = /(?<![\p{L}\d])(?:cards?|for|an?|the|my|me|our|child|children|kid
 /** What was typed, as a search for the rest of the words and wishes. `kinds`: the categories at this show. Null: there is no wish in it. */
 export function wishesIn(typed: string, kinds: readonly string[] = []): { q: string; /** The same with "or" and "and" still in it. */ said: string; wishes: Wishes } | null {
   const w: Wishes = {};
-  let q = ` ${typed.replace(/[’‘]/g, "'")} `;
+  let q = inDigits(` ${typed.replace(/[’‘]/g, "'")} `);
   /** Takes the first match that `does` can do something with out of the words. */
   const take = (r: RegExp, does: (m: RegExpExecArray) => boolean | void) => {
     for (const m of q.matchAll(new RegExp(r, "gi"))) {

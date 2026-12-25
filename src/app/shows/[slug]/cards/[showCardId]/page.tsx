@@ -6,7 +6,7 @@ import { cache, type ReactNode } from "react";
 import { AutoRefresh } from "@/app/inbox/_components/AutoRefresh";
 import { one } from "@/app/_lib/form";
 import { parseId } from "@/app/reservations/_lib/forms";
-import { LocationDot, StatusBadge } from "@/components/badges";
+import { ASKED, LocationDot, StatusBadge } from "@/components/badges";
 import { CardFace } from "@/components/CardFace";
 import { Crop } from "@/components/casephoto/Crop";
 import { Across } from "@/components/across/Across";
@@ -38,7 +38,7 @@ import { SecondEyes } from "@/components/eyes/SecondEyes";
 import { FindBooth } from "@/components/floormap/FindBooth";
 import { getCurrentUser } from "@/lib/auth";
 import { refreshPricesLater } from "@/app/_lib/prices";
-import { breakAt, buyerPlace, calledIds, cardMarket, copiesOf, copiesShown, copyCount, eyesOnCard, getCase, getCaseEntry, getMyOpenReservation, myEndedHold, publicPassport, getStories, myOpenReports, getShowBySlug, getShowMap, getVendor, helpsAt, inCasePhoto, listThreads, lotTag, marketValues, onTrail, openToTrade, walkOverview, whereLent } from "@/lib/data";
+import { breakAt, buyerPlace, calledIds, cardMarket, copiesOf, copiesShown, copyCount, eyesOnCard, getCase, getCaseEntry, getMyOpenReservation, myEndedHold, myHolds, publicPassport, getStories, myOpenReports, getShowBySlug, getShowMap, getVendor, helpsAt, inCasePhoto, listThreads, lotTag, marketValues, onTrail, openToTrade, walkOverview, whereLent } from "@/lib/data";
 import { linkPreview } from "@/app/_lib/preview";
 import { pictureAlt } from "@/lib/data";
 import { cardTitle, nowIso, showPhase, type ShowPhase } from "@/lib/format";
@@ -125,7 +125,7 @@ export default async function CardPage({ params, searchParams }: PageProps<"/sho
   // A card at its first show has no story to tell yet.
   const passport = publicPassport(entry.id, undefined, entry.lent > 0);
   const travelled = passport && (passport.shows > 1 || passport.moves > 0) ? passport : null;
-  const called = calledIds(show);
+  const called = calledIds(show), holds = myHolds(user?.id ?? null);
   // A card in a lot is neither held nor traded on its own: one panel says so instead.
   const lot = gone || showIsOver(show) ? null : lotTag(entry.show_card_id);
   // The one big button on the first screen: it goes to the form further down.
@@ -145,7 +145,7 @@ export default async function CardPage({ params, searchParams }: PageProps<"/sho
     : lot ? { label: "See the lot it is in", href: "#lot" }
     : entry.location === "off_site" ? { label: "Ask for it to be brought", href: "#bring" }
     : entry.intent === "for_trade" && !entry.lent ? { label: "Offer a trade", href: "#trade" }
-    : held ? { label: "See your hold", href: "#hold" }
+    : held ? { label: held.status === "confirmed" ? "See your hold" : "See your request", href: "#hold" }
     : ended && canAct ? { label: "See their answer", href: "#hold" }
     : onTrail(entry) ? { label: "Go and see it", href: `/shows/${show.slug}/trail/${entry.show_card_id}` }
     : { label: entry.status === "reserved" ? "Get in line for it" : "Ask them to hold it", href: user ? "#hold" : `/signup?next=${encodeURIComponent(`/shows/${show.slug}/cards/${entry.show_card_id}#hold`)}` };
@@ -191,7 +191,8 @@ export default async function CardPage({ params, searchParams }: PageProps<"/sho
           <PhotoLink url={entry.image_url} className="mt-3 text-center text-white" />
         </div>
         <div className="words-beside">
-            {entry.status !== "available" && <StatusBadge status={entry.status} className="mb-3 px-3! py-1! text-base! leading-6!" />}
+            {entry.status !== "available" && <StatusBadge status={entry.status} mine={held?.status === "confirmed" ? "held" : undefined} className="mb-3 px-3! py-1! text-base! leading-6!" />}
+            {held?.status === "pending" && !gone && <p className="mb-2 font-bold" data-asked>{ASKED}</p>}
             <h1 className="type-display text-2xl wrap-break-word md:text-5xl">{entry.name}</h1>
             <p className="mt-1.5 text-muted wrap-anywhere md:text-lg">{cardSetLine(entry)}</p>
             {/* A word such as LP is all there is about the shape of a raw card, unless the vendor wrote more. */}
@@ -319,6 +320,7 @@ export default async function CardPage({ params, searchParams }: PageProps<"/sho
                 value={values[e.id]}
                 location={e.location}
                 status={e.status}
+                mine={holds.get(e.show_card_id)}
                 href={`/shows/${show.slug}/cards/${e.show_card_id}`}
                 called={called.has(e.show_card_id)}
                 // One row on a phone: the whole case is one tap away.

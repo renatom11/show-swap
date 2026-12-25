@@ -140,7 +140,7 @@ function remove(me: number, name: string): void {
   );
   run("UPDATE messages SET body = ? WHERE sender_id = ?", GONE_MESSAGE, me);
   run("UPDATE trades SET note = '' WHERE proposer_id = ?", me);
-  run("UPDATE trade_cards SET image_url = '' WHERE trade_id IN (SELECT id FROM trades WHERE attendee_id = ? AND status <> 'completed') AND side = 'attendee'", me);
+  run("UPDATE trade_cards SET image_url = '', cert_number = '' WHERE trade_id IN (SELECT id FROM trades WHERE attendee_id = ? AND status <> 'completed') AND side = 'attendee'", me);
 
   // ---- Second looks
   run("DELETE FROM eyes_requests WHERE asker_id = ? AND NOT EXISTS (SELECT 1 FROM eyes_answers a WHERE a.request_id = eyes_requests.id AND a.by_id <> ?)", me, me);

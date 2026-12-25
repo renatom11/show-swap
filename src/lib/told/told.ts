@@ -52,6 +52,8 @@ export interface Buy extends Asked {
   b: string;
   /** 0: not written down. */
   cents: number;
+  /** The amount as it was when they copied the list: it is somewhere else too. */
+  copied?: number;
   at: number;
   whom: string;
   /** The want it was for, and whether that is done with it. */
@@ -159,7 +161,7 @@ function cleanNote(x: unknown): Note | null {
 function cleanBuy(x: unknown): Buy | null {
   const r = x as Partial<Buy> | null;
   if (!r || typeof r !== "object" || typeof r.b !== "string" || !/^[a-z0-9]{12,40}$/.test(r.b) || !whole(r.id) || !whole(r.v) || !moment(r.at) || typeof r.key !== "string" || r.key.length > MAX_KEY) return null;
-  return { ...cleanAsked(r), b: r.b, cents: whole(r.cents) && r.cents <= MAX_CENTS ? r.cents : 0, at: r.at, whom: plain(r.whom, 100), ...(whole(r.want) && { want: r.want }), ...(r.ends === true && { ends: true }), ...(r.any === true && { any: true }) };
+  return { ...cleanAsked(r), b: r.b, cents: whole(r.cents) && r.cents <= MAX_CENTS ? r.cents : 0, at: r.at, whom: plain(r.whom, 100), ...(whole(r.want) && { want: r.want }), ...(whole(r.copied) && { copied: r.copied }), ...(r.ends === true && { ends: true }), ...(r.any === true && { any: true }) };
 }
 /** What the phone has, without anything that is not ours. */
 export function cleanBook(x: unknown): Book | null {
@@ -232,6 +234,10 @@ export const another = (book: Book, b: string, yes: boolean): Book => ({
   ...book, bought: book.bought.map((x) => (x.b === b ? { ...x, any: undefined, ...(yes && { ends: undefined, want: undefined }) } : x)), ...(yes && { done: book.done.filter((k) => k !== book.bought.find((x) => x.b === b)?.key) }),
 });
 export const paid = (book: Book, b: string, cents: number): Book => ({ ...book, bought: book.bought.map((x) => (x.b === b ? { ...x, cents } : x)) });
+/** They copied the list. */
+export const copiedNow = (book: Book): Book => ({ ...book, bought: book.bought.map((x) => (x.cents ? { ...x, copied: x.cents } : x)) });
+/** Amounts that are on this phone and nowhere else. */
+export const onlyHere = (book: Book): number => book.bought.filter((x) => x.cents > 0 && x.copied !== x.cents).length;
 export const bring = (book: Book, cents: number): Book => ({ ...book, brought: cents });
 /** What they were told last for this very copy: most likely what they paid. */
 export const lastTold = (book: Book, a: Asked): number => book.notes.find((n) => n.said === "number" && isFor(n, a))?.cents ?? 0;

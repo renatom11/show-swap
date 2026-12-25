@@ -14,6 +14,12 @@ describe("wishes in what somebody typed", () => {
     ["pikachu between 20 and 40", "pikachu | $20 to $40 | for sale here"],
     ["$20-$50 eevee", "eevee | $20 to $50 | for sale here"],
     ["umbreon over $1.5k", "umbreon | $1,500 or more"],
+    ["charizard under forty dollars", "charizard | $40 or less | for sale here"],
+    ["what can I get for forty dollars", "what get | $40 or less | for sale here"],
+    ["pikachu twenty-five to thirty bucks", "pikachu | $25 to $30 | for sale here"],
+    ["charizard between twenty and forty dollars", "charizard | $20 to $40 | for sale here"],
+    ["over a hundred dollars mantle", "mantle | $100 or more"],
+    ["two hundred and fifty dollars eevee", "eevee | $250 or less | for sale here"],
     ["1950s baseball", "baseball | from 1950 to 1959"],
     ["1960s", "from 1960 to 1969"],
     ["50’s baseball", "baseball | from 1950 to 1959"],
@@ -47,4 +53,8 @@ describe("withTyped", () => {
   it("leaves an address alone when nothing differs", () => {
     expect(withTyped(at, form({ min: "", max: "" }))).toBe(at);
   });
+});
+
+it("reads no budget out of a name with a number word in it", () => {
+  for (const q of ["Forty Niners", "Twenty Twenty Baseball", "Three Rivers Cards", "Six Million Dollar Man", "Million Dollar Baby", "Hundred Acre Wood", "One Piece", "Ten Pokemon", "Seven Dollarhide"]) expect(wishesIn(q, KINDS)?.wishes.max, q).toBeUndefined();
 });

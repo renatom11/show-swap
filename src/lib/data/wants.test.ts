@@ -10,7 +10,7 @@ import {
 import { freshDb, imported, makeUser } from "./testkit";
 import { createWants, getRegistration as regOf } from ".";
 import { WANTS_PER_BATCH, alertWants, caseMatcher, gradeNumber, meantBy, rookieUnsaid, wantMatcher, type MatchableCard } from "./want-match";
-import { wantAnswers } from "./want-answer";
+import { listSlips, wantAnswers } from "./want-answer";
 
 let vendor: User, fan: User, other: User, show: Show, past: Show, later: Show;
 const card = (over: Partial<CardInput> & { name: string }, owner = vendor) => createCard(owner.id, over).id;
@@ -351,4 +351,11 @@ describe("a line is read as the search reads it", () => {
     expect(answer("Pikachu Zorbaxian PSA 10")).toMatchObject({ slip: "", unknown: ["Zorbaxian"], count: 0 });
     expect(answer("Pikachu 58/130")).toMatchObject({ unknown: [], count: 0 });
   });
+});
+
+it("asks about a slip in a pasted list before it is saved, and only about a line that finds nothing", () => {
+  addCardsToCase(vendor.id, show.id, [card({ name: "Charizard ex", set_name: "151", card_number: "199/165" }), card({ name: "Pikachu", set_name: "Jungle", card_number: "60/64" })]);
+  expect(listSlips(["Pikachu 60/64", "Charzard ex 199/165", "", "pokemon", "Lugia 9/111"])).toEqual({ 1: expect.stringMatching(/^charizard ex/i) });
+  expect(listSlips([])).toEqual({});
+  expect(listWants(fan.id)).toEqual([]);
 });

@@ -283,7 +283,7 @@ function Acts({ c, t, big }: { c: BestCopy; t: Tools; big?: boolean }) {
     <div className={big ? "grid grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] gap-2" : "grid gap-2"}>
       {c.lot ? <Button href={c.lot.href} prefetch={false} variant={big ? "primary" : "secondary"} size={size} className={wide}>See the lot it is in</Button>
         : c.intent === "for_trade" ? <Button href={t.acts ? `/trades/new?card=${c.id}` : card} prefetch={false} variant={big ? "primary" : "secondary"} size={size} className={wide}>Offer a trade</Button>
-        : c.hold ? <Button href={`${card}#hold`} prefetch={false} variant="secondary" size={size} className={wide}>See your hold</Button>
+        : c.hold ? <Button href={`${card}#hold`} prefetch={false} variant="secondary" size={size} className={wide}>{c.hold === "held" ? "See your hold" : "See your request"}</Button>
         : t.acts && <ActionForm action={t.acts.hold.bind(null, c.id)}><SubmitButton variant={big ? "primary" : "secondary"} size={size} className={wide} pendingLabel="Asking…">Ask for a hold</SubmitButton></ActionForm>}
       {back && c.booth.trim() && <ActionForm action={back}><SubmitButton variant="secondary" size={size} className={wide} pendingLabel="Planning…">Go back there</SubmitButton></ActionForm>}
     </div>

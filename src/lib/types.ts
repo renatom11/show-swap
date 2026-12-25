@@ -92,7 +92,7 @@ export interface Reservation {
   /** Asked for with other cards in one request: the id of the first of them. 0 = alone. */
   asked_with: number;
   /** "That wasn't me": the outcome they say was not theirs. */
-  not_me: "" | "available" | "sold" | "traded";
+  not_me: "" | "available" | "sold" | "traded" | "trade";
 }
 export interface Thread {
   id: number; show_id: number | null; show_card_id: number | null; starter_id: number; vendor_id: number; asks: number | null;

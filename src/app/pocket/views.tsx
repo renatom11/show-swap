@@ -10,7 +10,7 @@ import { typeIn, withoutArticle } from "@/lib/search/types";
 import { wishWords } from "@/lib/search/wishes";
 import { AtTable, BoxLine, EachAlone, OnlySurname, TypeFirst } from "@/components/search/Beside";
 import { properLabel } from "@/lib/search/label";
-import { useDeferredValue, useMemo, useState, type ReactNode } from "react";
+import { useDeferredValue, useEffect, useMemo, useState, type ReactNode } from "react";
 import { WalkMap } from "@/app/shows/[slug]/walk/WalkMap";
 import { IntentBadge, LOCATION_SHORT, LocationBadge, StatusBadge } from "@/components/badges";
 import { BoothTag } from "@/components/BoothTag";
@@ -31,7 +31,7 @@ import { cardSearchText } from "@/lib/db/text";
 import { Instead, ONLY_NAMED } from "@/components/search/Instead";
 import { LotTagLine } from "@/components/lots/LotTagLine";
 import { MarketValue, NotThePrice, notThePrice } from "@/components/MarketValue";
-import { Badge, Button, EmptyState, Input, Panel } from "@/components/ui";
+import { Button, EmptyState, Input, Panel } from "@/components/ui";
 import { buttonClass } from "@/components/ui/Button";
 import { AwayTag } from "@/components/away/AwayTag";
 import { PlaceLinks } from "@/components/floormap/PlaceLinks";
@@ -46,7 +46,7 @@ import { agoText, askPocket, awayInPocket, boothCounts, directionsTo, isAbsent, 
 import "@/lib/search/all";
 import type { Tick, TickSay } from "@/lib/pocket/names";
 import { aloud } from "@/components/aloud";
-import { tick } from "@/components/walk/ticks";
+import { CAME_MS, tick, toldCame } from "@/components/walk/ticks";
 import { stopNumber, type PocketCard, type PocketMine, type PocketShow } from "@/lib/pocket/format";
 import { askAt } from "@/lib/booths";
 import { cardsShown, hallLine, isShopName, notHereLine } from "@/lib/tables/hall";
@@ -100,7 +100,7 @@ function CardLine({ card, base, held, vendor }: { card: PocketCard; base: string
           </span>
           {details && <span className="line-clamp-2 text-sm leading-snug text-muted">{details}</span>}
           <span className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
-            {held ? <Badge tone="sale">Held for you</Badge> : gone && <StatusBadge status={card.status} />}
+            {(held || gone) && <StatusBadge status={held ? "reserved" : card.status} mine={held ? "held" : undefined} />}
             {!closed && <IntentBadge intent={card.intent} />}
             {!closed && (isAbsent(card) && card.location !== "off_site" ? <AwayTag away={{ about: NOT_TODAY, until: card.absent! }} /> : <LocationBadge location={card.location} />)}
             {!closed && card.lot > 0 && <LotTagLine size={card.lot} />}
@@ -387,7 +387,7 @@ export function CardView(props: ViewProps & { id: number }) {
         </div>
         <div className="min-w-0 space-y-5">
           <div>
-            {hold?.confirmed ? <Badge tone="sale" className="mb-3 text-base!">Held for you</Badge> : card.status !== "available" && <StatusBadge status={card.status} className="mb-3 text-base!" />}
+            {(hold?.confirmed || card.status !== "available") && <StatusBadge status={hold?.confirmed ? "reserved" : card.status} mine={hold?.confirmed ? "held" : undefined} className="mb-3 text-base!" />}
             <h1 className="type-display text-heading wrap-anywhere md:text-5xl">{card.name}</h1>
             <p className="mt-2 text-lg text-muted wrap-anywhere">{cardSetLine(card)}</p>
             {cardGradeLine(card) && <p className="text-lg font-bold">{cardGradeLine(card)}</p>}
@@ -426,6 +426,12 @@ export function ScanView({ copy, base, go }: ViewProps) {
 }
 
 export function WalkView({ copy, base, mine, unsent = 0, last, trouble, now }: ViewProps & { unsent?: number; last?: Tick; trouble?: string; now: number }) {
+  const came = Boolean(last?.came && now - last.at < CAME_MS);
+  useEffect(() => {
+    if (!came) return;
+    const t = setTimeout(toldCame, 15_000);
+    return () => clearTimeout(t);
+  }, [came]);
   if (!mine) {
     return (
       <div className="page"><Back href={base}>{copy.show.name}</Back>
@@ -444,7 +450,7 @@ export function WalkView({ copy, base, mine, unsent = 0, last, trouble, now }: V
       {mine.hunt && <p className="mb-3 wrap-anywhere">You walk with {mine.hunt.others.join(", ")}. {mine.hunt.meeting && <b>{mine.hunt.meeting}</b>}</p>}
       {trouble && <p role="alert" className="mb-3 font-bold text-danger-text">{trouble}</p>}
       <BoughtHere copy={copy} mine={mine} />
-      {(mine.stops.length > 0 || unsent > 0) && live && <p className="rounded-lg border border-line-strong px-4 py-3" role="status" data-ticks>{unsent === 1 && last?.maybe && last.unsent ? <><b>We don’t know yet if {tapped} arrived.</b> We look as soon as there is signal.</> : unsent ? <><b>{unsent === 1 ? "1 tap is" : `${unsent} taps are`} not sent yet.</b> {unsent === 1 ? "It waits" : "They wait"} on this phone and {unsent === 1 ? "goes" : "go"} out as soon as there is signal.</> : last?.came ? <><b>It arrived:</b> {tapped}.</> : "You can go on without signal. What you tap here is sent once there is some."}</p>}
+      {(mine.stops.length > 0 || unsent > 0) && live && <p className="rounded-lg border border-line-strong px-4 py-3" role="status" data-ticks>{unsent === 1 && last?.maybe && last.unsent ? <><b>We don’t know yet if {tapped} arrived.</b> We look as soon as there is signal.</> : unsent ? <><b>{unsent === 1 ? "1 tap is" : `${unsent} taps are`} not sent yet.</b> {unsent === 1 ? "It waits" : "They wait"} on this phone and {unsent === 1 ? "goes" : "go"} out as soon as there is signal.</> : came ? <><b>It arrived:</b> {tapped}.</> : "You can go on without signal. What you tap here is sent once there is some."}</p>}
       <div className="mt-5 grid items-start gap-6 md:grid-cols-2">
         {copy.map && cells.some((s) => s.path.length) && (
           <WalkMap showId={0} map={copy.map} stops={cells.filter((s) => s.path.length)} done={done.map((d) => d.booth)} start={mine.start} live={false} />

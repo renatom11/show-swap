@@ -292,7 +292,7 @@ CREATE TABLE IF NOT EXISTS reservations (
   outcome      TEXT NOT NULL DEFAULT '',     -- completed: 'sold'/'traded' to this person, or 'available' (they came, no sale). '' = the vendor did not say
   was          TEXT NOT NULL DEFAULT '',     -- a sale ended it: 'pending' or 'confirmed' before that, for "Undo" (src/lib/data/hold-news.ts)
   asked_with   INTEGER NOT NULL DEFAULT 0,   -- several cards in one request: the id of its first hold, on every one of them. 0 = asked for alone
-  not_me       TEXT NOT NULL DEFAULT '',     -- "That wasn't me": the outcome the vendor had said. The hold is 'cancelled' then, and counts for nobody
+  not_me       TEXT NOT NULL DEFAULT '',     -- "That wasn't me": the outcome the vendor had said, or 'trade' when it is trades.says. The hold is 'cancelled' then, and counts for nobody
   created_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   updated_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
@@ -391,7 +391,8 @@ CREATE TABLE IF NOT EXISTS trades (
   status      TEXT NOT NULL DEFAULT 'pending'
               CHECK (status IN ('pending','accepted','declined','withdrawn','countered','cancelled','completed')),
   created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
-  updated_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+  updated_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  says        TEXT NOT NULL DEFAULT ''        -- attendee_id, after the vendor's "Trade done": 'yes', or 'no' (the trade is 'cancelled' then, and counts for nobody)
 );
 CREATE INDEX IF NOT EXISTS trades_thread ON trades(thread_id);
 CREATE INDEX IF NOT EXISTS trades_attendee ON trades(attendee_id);
@@ -406,6 +407,7 @@ CREATE TABLE IF NOT EXISTS trade_cards (
   show_card_id   INTEGER REFERENCES show_cards(id) ON DELETE SET NULL,  -- vendor side only
   reservation_id INTEGER REFERENCES reservations(id) ON DELETE SET NULL, -- the hold, once accepted
   made_hold      INTEGER NOT NULL DEFAULT 0,  -- 1: accepting the trade confirmed that hold, so calling the trade off ends it
+  cert_number    TEXT NOT NULL DEFAULT '',    -- copied when both agreed. Before that nobody is shown one
   name           TEXT NOT NULL,
   category       TEXT NOT NULL DEFAULT '',
   set_name       TEXT NOT NULL DEFAULT '',
