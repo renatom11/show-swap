@@ -27,6 +27,17 @@ beforeEach(() => {
   for (const s of [show, later, past]) registerForShow(vendor.id, s.id, "A1", "");
 });
 
+describe("a want as it is said", () => {
+  it("means the same with an article or as several, in a case and at the first look", () => {
+    const ids = [card({ name: "Pikachu", set_name: "Jungle" }), card({ name: "Pikachu", set_name: "Promo", variant: "Alternate Art" }), card({ name: "Raichu" })];
+    addCardsToCase(vendor.id, show.id, ids);
+    for (const query of ["pikachu", "a pikachu", "the Pikachu", "pikachus"]) createWant(fan.id, { query });
+    expect(listWants(fan.id).map((w) => w.match_count)).toEqual([2, 2, 2, 2]);
+    const all: MatchableCard[] = ["Pikachu", "Pikachu Alternate Art"].map((name) => ({ owner_id: vendor.id, text: ` ${name.toLowerCase()} `, grader: "", grade: "" }));
+    expect(wantMatcher(all)({ user_id: fan.id, query: "a pikachu", form: "any", min_grade: null })).toHaveLength(2);
+  });
+});
+
 describe("notify", () => {
   it("sends one alert per person and key, and refreshes the one they have", () => {
     expect(notify(fan.id, { kind: "x", text: "One", href: "/a", dedupeKey: "k" })).toBe(true);

@@ -16,6 +16,12 @@ export function useOver<T extends string>(read: (hash: string | null) => T | nul
   const at = useSyncExternalStore(subscribe, () => read(location.hash), () => null);
   const mine = useRef(false);
   useEffect(() => {
+    // Another part of this page typed into the address line. Next.js does not hear of it, and would put the address from before back after the next save.
+    const typed = () => { if (history.state !== null) return; mine.current = false; history.replaceState(null, "", location.href); };
+    addEventListener("hashchange", typed);
+    return () => removeEventListener("hashchange", typed);
+  }, []);
+  useEffect(() => {
     const click = (e: MouseEvent) => {
       const hash = e.target instanceof Element ? e.target.closest("a")?.getAttribute("href") ?? null : null;
       if (!read(hash) || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;

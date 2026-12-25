@@ -5,7 +5,7 @@ import { errorMessage, formText, parseId } from "@/app/reservations/_lib/forms";
 import { requireUser } from "@/lib/auth";
 import { getCaseEntry, getMyOpenReservation, getShow, isNewTo, once, requestReservation } from "@/lib/data";
 import { tapId } from "@/lib/tap";
-import { MAX_ETA_LENGTH, MAX_NOTE_LENGTH } from "./limits";
+import { MAX_ETA_LENGTH, MAX_NOTE_LENGTH, TIME_GONE } from "./limits";
 import { showIsOver } from "./show-over";
 
 export interface ReserveState {
@@ -17,6 +17,8 @@ export interface ReserveState {
   note?: string;
   /** Counts successful saves, so the form can tell a new one from the last. */
   saved?: number;
+  /** The vendor had a time, and has none now. */
+  timeGone?: boolean;
   said?: string;
   at?: string;
 }
@@ -35,17 +37,17 @@ export async function reserveCard(prev: ReserveState, formData: FormData): Promi
   if (showIsOver(show)) return { ...typed, error: "This show has ended" };
   if (eta.length > MAX_ETA_LENGTH) return { ...typed, etaError: `Keep this under ${MAX_ETA_LENGTH} characters` };
   if (note.length > MAX_NOTE_LENGTH) return { ...typed, noteError: `Keep this under ${MAX_NOTE_LENGTH} characters` };
-  let had: boolean, left: boolean;
+  let had: boolean, left: boolean, timeGone: boolean;
   const tap = await tapId();
   try {
     // `left`: the vendor has several messages waiting, or takes no words from new people, so what was typed as a note stayed behind.
-    ({ had, left } = once(user.id, tap, () => {
-      const open = getMyOpenReservation(user.id, entry.show_card_id) !== null;
-      return { had: open, left: requestReservation(user.id, entry.show_card_id, note, eta).note !== note };
+    ({ had, left, timeGone } = once(user.id, tap, () => {
+      const open = getMyOpenReservation(user.id, entry.show_card_id);
+      return { had: open !== null, timeGone: Boolean(open?.eta) && !eta, left: requestReservation(user.id, entry.show_card_id, note, eta).note !== note };
     }));
   } catch (err) {
     return { ...typed, error: errorMessage(err) };
   }
   revalidatePath("/", "layout");
-  return { ...typed, saved: (prev.saved ?? 0) + 1, ...(left ? { said: isNewTo(user.id, entry.vendor_id) ? "It went without your note: this table takes no notes from new people." : "It went without your note: the vendor has several messages from you and has not answered yet.", at: "my-hold" } : had ? { said: "Saved. The vendor sees the new details." } : { said: "Hold asked, not answered yet.", at: "my-hold" }) };
+  return { ...typed, saved: (prev.saved ?? 0) + 1, timeGone, ...(left ? { said: isNewTo(user.id, entry.vendor_id) ? "It went without your note: this table takes no notes from new people." : "It went without your note: the vendor has several messages from you and has not answered yet.", at: "my-hold" } : had ? { said: timeGone ? TIME_GONE : "Saved. The vendor sees the new details." } : { said: "Hold asked, not answered yet.", at: "my-hold" }) };
 }

@@ -69,6 +69,11 @@ describe("a form that is sent again after a lost signal", () => {
     for (let i = 0; i < 3; i++) expect(await sendReply({}, form({ threadId: String(thread), body: "Hello" }))).toEqual({ sent: true });
     expect(count("SELECT COUNT(*) n FROM messages") - before).toBe(1);
   });
+  it("says that the time is gone when it is, and only then", async () => {
+    const { card } = hall(), { reserveCard } = await import("@/app/shows/[slug]/cards/[showCardId]/actions");
+    const save = async (eta: string) => (await reserveCard({}, form({ showCardId: String(card.show_card_id), eta }))).said;
+    expect([await save("Today, 3:00 PM"), await save("Today, 3:00 PM"), await save(""), await save("")]).toEqual(["Hold asked, not answered yet.", "Saved. The vendor sees the new details.", expect.stringMatching(/Your time is taken away/), "Saved. The vendor sees the new details."]);
+  });
   it("is one line to sell and one card, also in the forms that share a helper", async () => {
     const { show, card } = hall(), { addLineAction } = await import("@/app/shows/[slug]/sell/actions"), { holdCopyAction } = await import("@/app/shows/[slug]/cards/[showCardId]/copies/actions");
     auth.tap = TAP;

@@ -6,7 +6,7 @@ import { normalizeText } from "@/lib/db/text";
 import type { Meant } from "./correct";
 import { eitherIn, type Either } from "./either";
 import { properLabel } from "./label";
-import { EITHER } from "./match";
+import { EITHER, plainName } from "./match";
 import { isSentence, namesIn } from "./named";
 import { speciesNames } from "./names";
 import { tableIn, type Place, type PlaceVendor } from "./place";
@@ -150,7 +150,7 @@ function read<V extends PlaceVendor>(q: string, found: boolean, at: Asking<V>, /
     // "Vintage" in the name of a table is no year.
     const table = tables ? tableIn(q, at.vendors) : null;
     if (table) {
-      const inner = read(table.rest, at.finds(table.rest), at, false);
+      const rest = plainName(table.rest), inner = read(rest, at.finds(rest), at, false);
       tables = false;
       if (!inner.lost && (inner.any || inner.wishes || inner.meant?.found || (inner.words && at.finds(inner.words)))) return { ...inner, spot: { ...LINE, kids: inner.spot?.kids ?? false, vendors: table.vendors }, tables: table.vendors };
     }

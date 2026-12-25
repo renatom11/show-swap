@@ -2,7 +2,8 @@
 // and a phone with no signal (src/lib/pocket) give the same answer.
 import { normalizeText, shortSet } from "@/lib/db/text";
 import type { CardLocation, ShowCardStatus } from "@/lib/types";
-import { asTyped, spansOf, type Way } from "./meaning";
+import { asTyped, spansOf, type Span, type Way } from "./meaning";
+import { speciesNames } from "./names";
 
 /**
  * Split a free text query into search tokens in the shared normal form
@@ -25,6 +26,26 @@ export type Needle = string | readonly Way[];
 /** A search binds each text as a value, and Cloudflare allows 100. Past this many, words count only as typed. */
 const MOST = 48;
 
+/** "A pikachu", as a child says it. "A.J. Brown" and "A-Rod" have no space there. */
+const ARTICLE = /^\s*(?:an?|the|une?)\s+\p{L}/iu;
+/**
+ * Without the article, which would have to begin a word on the card like any other: "a pikachu" was the one Pikachu with "Alternate" on it. "A Rod" and
+ * "The Great One" are names (./words.ts), and "A J Brown" has initials. What comes after it is a whole word then, or stands on a card that has the article
+ * too: "The Rock" is not every Rocket.
+ */
+function bare(q: string, spans: Span[]): { spans: Span[]; first?: Way[] } {
+  const [article, next] = spans;
+  if (!next || !ARTICLE.test(q) || article.typed.length > 1 || article.ways.length || !/^\p{L}{2}/u.test(next.typed[0])) return { spans };
+  const [w] = next.typed, rest = spans.slice(1);
+  return next.ways.length || speciesNames().includes(w) ? { spans: rest } : { spans: rest, first: [[` ${w} `], [` ${w}s `], [` ${article.typed[0]} `, ` ${w}`]] };
+}
+
+/** "A Charizard" as it is said back: "Charizard". */
+export function plainName(q: string): string {
+  const all = spansOf(tokenize(q)), { spans, first } = bare(q, all);
+  return first || spans === all ? q : q.replace(/^\s*\S+\s+/, "");
+}
+
 /**
  * What a card's search text (cardSearchText) must contain, all of it, to match. Words match by prefix ("char" finds
  * Charizard); pure numbers must match a whole word, so "9" finds grade 9 but not 1999 or #95. A nickname, an abbreviation or a name
@@ -36,7 +57,9 @@ export function searchNeedles(q: string | null | undefined): Needle[] | null {
   const tokens = uncounted(tokenize(q));
   if (!tokens.length) return (q ?? "").trim() ? [] : null;
   let room = MOST - tokens.length;
-  return spansOf(tokens).flatMap((s): Needle[] => {
+  const { spans, first } = bare(q ?? "", spansOf(tokens));
+  return spans.flatMap((s, i): Needle[] => {
+    if (first && i === 0) return [first];
     const typed = s.typed.map(asTyped);
     const size = s.ways.reduce((n, w) => n + w.length, 0);
     if (!size || size > room) return typed;

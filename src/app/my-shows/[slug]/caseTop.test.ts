@@ -99,6 +99,11 @@ describe("what needs a vendor now", () => {
     const lines = (at = show) => top(at).now.filter((n) => n.key === "messages").map((n) => [n.text, n.href]), hers = () => helpDesk(lena.id, show.id)!.questions;
     const vap = ask("Vaporeon"), mew = ask("Mewtwo");
     expect([lines(), hers()]).toEqual([[["Casey waits for your answer about 2 cards", "/inbox"]], [id("Vaporeon"), id("Mewtwo")]]);
+    // One that is about no card is no third card.
+    const plain = getOrCreateThread(casey.id, vendor.id, { showId: show.id }).id;
+    sendMessage(casey.id, plain, "Do you buy?"); getThread(vendor.id, plain);
+    expect(lines()).toEqual([["Casey waits for your answer about 2 cards, and one more question", "/inbox"]]);
+    sendMessage(vendor.id, plain, "Yes");
     sendMessage(vendor.id, vap, "None");
     expect([lines(), hers()]).toEqual([[["Casey waits for your answer about Mewtwo", `/inbox/${mew}`]], [id("Mewtwo")]]);
     needsNoAnswer(vendor.id, mew);

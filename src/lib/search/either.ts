@@ -2,6 +2,7 @@
 // both, has been looked for before, and each of the two has to be here by itself. Pure text.
 import { normalizeText } from "@/lib/db/text";
 import type { Asking } from "./ask";
+import { plainName } from "./match";
 import type { PlaceVendor } from "./place";
 import { speciesNames } from "./names";
 import { askedFor } from "./spoken";
@@ -39,7 +40,7 @@ export function eitherIn<V extends PlaceVendor>(said: string, at: Pick<Asking<V>
   const optional = (p: string) => !all && (or || speciesNames().includes(normalizeText(p)));
   let missing = false;
   for (const p of parts) {
-    const bare = askedFor(p), card = at.finds(p) ? p : at.finds(bare) ? bare : "";
+    const bare = askedFor(p), card = at.finds(p) ? plainName(p) : at.finds(bare) ? bare : "";
     if (card) { any.push(card); continue; }
     const who = at.place(p)?.vendors ?? [], slip = who.length ? null : at.meant(p);
     if (who.length) for (const v of who) vendors.set(v.id, v);

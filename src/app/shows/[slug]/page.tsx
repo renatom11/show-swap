@@ -18,7 +18,7 @@ import { Instead, ONLY_NAMED } from "@/components/search/Instead";
 import { PlaceAnswer, placeSays } from "@/components/search/PlaceAnswer";
 import { AtTable, BoxLines, EachAlone, OnlySurname, TypeFirst } from "@/components/search/Beside";
 import { boxWords, isQuestion, languageIn, searchFor, understand } from "@/lib/search/ask";
-import { typeIn, withoutArticle } from "@/lib/search/types";
+import { searchText, typeIn, withoutArticle } from "@/lib/search/types";
 import { SearchForm } from "@/components/SearchForm";
 import { PhasePill } from "@/components/ShowCard";
 import { PocketSearch } from "@/components/pocket/PocketSearch";
@@ -117,7 +117,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
   // Filters come from the URL; anything unknown is ignored.
   const categories = listShowCategories(show.id);
   /** "Only what I typed", after something else was shown for it. */
-  const literal = one(sp.exact) === "1" && one(sp.q).trim() !== "", q = literal ? one(sp.q).trim().slice(0, 100) : withoutArticle(one(sp.q).trim().slice(0, 100));
+  const literal = one(sp.exact) === "1" && one(sp.q).trim() !== "", q = literal ? searchText(one(sp.q)) : withoutArticle(searchText(one(sp.q)));
   const asked = one(sp.category).toLowerCase().split(",").map((c) => c.trim());
   const kinds = categories.map((c) => c.category).filter((c) => asked.includes(c.toLowerCase()));
   const intent = (INTENTS as readonly string[]).includes(one(sp.intent)) ? (one(sp.intent) as Intent) : undefined;

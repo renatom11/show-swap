@@ -6,7 +6,7 @@ import { readDig } from "@/components/dig/kept";
 import { digWords, missWords, saysFor } from "@/lib/dig/boxes";
 import { boxWords, isQuestion, languageIn } from "@/lib/search/ask";
 import { isOnly, surnameIn } from "@/lib/search/surname";
-import { typeIn, withoutArticle } from "@/lib/search/types";
+import { searchText, typeIn, withoutArticle } from "@/lib/search/types";
 import { wishWords } from "@/lib/search/wishes";
 import { AtTable, BoxLine, EachAlone, OnlySurname, TypeFirst } from "@/components/search/Beside";
 import { properLabel } from "@/lib/search/label";
@@ -141,7 +141,7 @@ export function ShowView({ copy, mine, base, query, from, go }: ViewProps) {
   const inAddress = query.get("q") ?? "", [was, setWas] = useState(inAddress);
   if (inAddress !== was) { setWas(inAddress); if (inAddress !== text.trim()) setText(inAddress); }
   // The box never waits for the list.
-  const q = useDeferredValue(withoutArticle(text.trim().slice(0, 100)));
+  const q = useDeferredValue(withoutArticle(searchText(text)));
   const intent = INTENTS.includes(query.get("intent") ?? "") ? (query.get("intent") as Intent) : undefined;
   const location = PLACES.includes(query.get("location") ?? "") ? (query.get("location") as CardLocation) : undefined;
   const category = query.get("category") ?? "";
