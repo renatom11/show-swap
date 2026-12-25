@@ -98,6 +98,7 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
   const phase = showPhase(show);
   const user = await getCurrentUser();
   const mine = user?.id === vendor.user_id;
+  const runs = Boolean(user) && user!.id === show.organizer_id, toldToo = Boolean(user) && !runs && show.organizer_id !== vendor.user_id;
 
   // They came by the link in the vendor's post.
   const news = postNews(one(sp.post), vendor.id);
@@ -323,8 +324,9 @@ export default async function VendorCasePage({ params, searchParams }: Props) {
       )}
       {!mine && (
         <div className="mt-10 flex flex-wrap items-start gap-x-6 border-t border-line pt-2">
-          <Report kind="vendor" id={vendor.id} label="Report this case or profile" signInFrom={user ? undefined : here} reported={user ? myOpenReports(user.id, "vendor").has(vendor.id) : false} />
-          {photos.map((p, i) => <Report key={p.id} kind="case_photo" id={p.id} label={photos.length > 1 ? `Report photo ${i + 1}` : "Report the photo"} signInFrom={user ? undefined : here} reported={user ? myOpenReports(user.id, "case_photo").has(p.id) : false} />)}
+          {runs && phase !== "past" && <Link href={`${base}/edit/tables?table=${vendor.id}`} className="flex min-h-11 w-fit items-center text-sm font-bold underline underline-offset-4">You run this show: change this table</Link>}
+          <Report kind="vendor" id={vendor.id} label="Report this case or profile" organizer={toldToo} signInFrom={user ? undefined : here} reported={user ? myOpenReports(user.id, "vendor").has(vendor.id) : false} />
+          {photos.map((p, i) => <Report key={p.id} kind="case_photo" id={p.id} organizer={toldToo} label={photos.length > 1 ? `Report photo ${i + 1}` : "Report the photo"} signInFrom={user ? undefined : here} reported={user ? myOpenReports(user.id, "case_photo").has(p.id) : false} />)}
           {user && <BlockPerson id={vendor.user_id} name={vendor.name} blocked={hasBlocked(user.id, vendor.user_id)} />}
         </div>
       )}

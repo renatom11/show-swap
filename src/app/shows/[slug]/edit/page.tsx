@@ -8,6 +8,7 @@ import { hoursField } from "@/lib/hours";
 import { showPhase } from "@/lib/format";
 import { plural } from "@/components/format";
 import { InviteVendors } from "../_components/InviteVendors";
+import { LastVendors } from "../_components/LastVendors";
 import { ShowForm } from "../../_components/ShowForm";
 import { updateShowAction } from "../../actions";
 
@@ -44,7 +45,7 @@ export default async function EditShowPage({ params }: Props) {
           action={updateShowAction.bind(null, show.id)}
           initial={{
             name: show.name, starts_on: show.starts_on, ends_on: show.ends_on, timezone: show.timezone, venue: show.venue,
-            city: show.city, region: show.region, description: show.description, tables: show.table_count ? String(show.table_count) : "", hours: hoursField(getShowHours(show)),
+            city: show.city, region: show.region, description: show.description, tables: show.table_count ? String(show.table_count) : "", hours: hoursField(getShowHours(show)), address: show.address ?? "", entry: show.entry ?? "", entry_child: show.entry_child ?? "",
           }}
           submitLabel="Save changes"
           pendingLabel="Saving…"
@@ -54,9 +55,18 @@ export default async function EditShowPage({ params }: Props) {
       {!past && <Panel title="Invite vendors" className="mt-6">
         <p className="mb-4 text-muted">A short message with the link that signs a vendor up for this show. Paste it into a text, an email or your vendor group.</p>
         <InviteVendors show={show} />
+        <LastVendors show={show} />
         <p className="mt-4 text-muted">Not sure whom to ask? <Link href={`/shows/${show.slug}/edit/missing`} className="font-bold text-ink underline underline-offset-4">What this hall is missing</Link> names vendors who could fill the gaps.</p>
         {dealing !== null && <p className="mt-4 text-muted">{dealing} vendors deal with each other before the doors open.</p>}
       </Panel>}
+      {!past && <Panel title="Your tables" className="mt-6">
+        <p className="mb-4 text-muted">A wrong booth number, a table where nobody came, or a word to all vendors.</p>
+        <Button href={`/shows/${show.slug}/edit/tables`} variant="secondary">Look after the tables</Button>
+      </Panel>}
+      <Panel title="Same show, next date" className="mt-6">
+        <p className="mb-4 text-muted">Give a date, and the next show is there with this hall, its map, its times and your text.</p>
+        <Button href={`/shows/${show.slug}/edit/again`} variant="secondary">List the next one</Button>
+      </Panel>
       <Panel title="What people ask for" className="mt-6">
         <p className="mb-4 text-muted">{past ? "Every card search at your show: what the room was after, and what no case had. For the tables of your next show." : "Every card search at your show: what the room is after and what no case has. And where the crowd goes: the rows it misses and the aisles that jam."}</p>
         <Button href={`/shows/${show.slug}/edit/asks`} variant="secondary">See what people ask for</Button>

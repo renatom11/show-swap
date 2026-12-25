@@ -5,7 +5,7 @@
 //   the line, and each row says when that is due. Nothing runs by itself, with one exception: while somebody waits whose phone rings
 //   (./ring.ts), the server looks at that time.
 // - Two people pressing at once: every change is one transaction, and a call names the number it is meant for.
-import { plainTime } from "@/lib/away";
+import { NOT_TODAY, plainTime } from "@/lib/away";
 import { getDb, kept } from "@/lib/db";
 import { isNoBooth, boothIndex, matchBooths } from "@/lib/floormap";
 import { cardTitle, showPhase, showToday, type Clock } from "@/lib/format";
@@ -116,9 +116,9 @@ export function lineByClock(table: number, at: Clock): void {
 }
 
 /** The break at a table now, or when the last one ended. Somebody who waits is not made to pay for it. */
-function absence(table: number, show: Show, at: Clock): { until: number; ended: number } {
+function absence(table: number, show: Show, at: Clock): { until: number; ended: number; today?: boolean } {
   const b = breakAt(show, table, at);
-  if (b) return { until: b.until, ended: 0 };
+  if (b) return { until: b.until, ended: 0, today: b.about === NOT_TODAY };
   const last = one<{ t: string }>("SELECT COALESCE(ended_at, back_at) AS t FROM booth_breaks WHERE show_vendor_id = ? AND day = ? AND demo = 0 ORDER BY id DESC LIMIT 1", table, showToday(show.timezone, at));
   return { until: 0, ended: last ? Date.parse(last.t) : 0 };
 }
@@ -127,8 +127,8 @@ function settle(was: LineRow, show: Show, at: Clock): LineRow {
   const now = ms(at), table = was.show_vendor_id;
   let row = was;
   if (doorsNow(show, at)?.state === "closed") return end(row, show, "closed", at);
-  if (demoWaits(row)) row = demoSteps(row, show, now);
   const gone = absence(table, show, at);
+  if (demoWaits(row) && !gone.today) row = demoSteps(row, show, now);
   for (const p of placesIn(table, "called")) {
     const keep = Math.max(Date.parse(p.keep_until), gone.until ? gone.until + COMING_MIN * MIN : gone.ended > Date.parse(p.called_at) ? gone.ended + COMING_MIN * MIN : 0);
     if (keep > now) { if (iso(keep) !== p.keep_until) run("UPDATE line_places SET keep_until = ? WHERE id = ?", iso(keep), p.id); continue; }
@@ -142,6 +142,22 @@ function settle(was: LineRow, show: Show, at: Clock): LineRow {
   if (gone.until) row = { ...row, since: iso(now) };
   else if (row.waiting && !demoWaits(row) && since(row.since, now) >= quietAfter(row.calls).end) return end({ ...row, off: "quiet", off_at: iso(now) }, show, "quiet", at);
   return save(row, show, at);
+}
+
+/**
+ * The organizer says that nobody is at this table today (./organizer.ts). Whoever was just called has nobody to go to: they are first
+ * again, and the line stands still like in any break. Returns everybody who waits.
+ */
+export function lineAtNobody(table: number, show: Show, at: Clock): number[] {
+  const row = lineRow(table, show, at);
+  if (!row || !row.waiting && !row.called) return [];
+  if (row.called) {
+    // The next call of theirs is news again.
+    for (const p of placesIn(table, "called")) run("DELETE FROM notifications WHERE user_id = ? AND dedupe_key = ?", p.user_id, `line:${p.id}@${p.taken_at}:called${p.again}`);
+    run("UPDATE line_places SET state = 'waiting', coming = 0, called_at = '', keep_until = '' WHERE show_vendor_id = ? AND state = 'called'", table);
+    save({ ...row, missed: "" }, show, at);
+  }
+  return placesIn(table, "waiting").map((p) => p.user_id);
 }
 
 /** A tap that waited for a signal overnight was about yesterday's line. */
@@ -418,7 +434,8 @@ export function callNumber(userId: number, showId: number, { n, tap, ageMs }: Li
     if (row.free_at && Date.parse(tapped) < Date.parse(row.free_at) + DOUBLE_TAP_MS) return;
     if (age > LATE_FREE_MIN * MIN) throw new ValidationError(`There was no signal for ${Math.round(age / MIN)} minutes after you tapped “I’m free”, so nobody was called. Free now? Tap it again`);
     if (!row.waiting) return;
-    if (!helper && breakAt(show, reg.id, at)) tapAway(userId, showId, { op: "back", tap: `line:${name}`, ageMs: 0 }, at);
+    const away = breakAt(show, reg.id, at);
+    if (away && (!helper || away.about === NOT_TODAY)) tapAway(userId, showId, { op: "back", tap: `line:${name}`, ageMs: 0 }, at);
     save({ ...callFirst({ ...row, by_hand: 1 }, show, now), last_tap: name }, show, at);
   });
 }

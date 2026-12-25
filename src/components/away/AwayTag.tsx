@@ -2,9 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { cx } from "@/components/cx";
+import { backWords } from "@/lib/away";
 
 /** Nobody is at this table right now. A BoothBreak from the data layer fits. */
-export interface Away { /** "2:15" */ about: string; /** The same in ms. */ until: number }
+export interface Away { /** "2:15", or NOT_TODAY */ about: string; /** The same in ms. */ until: number }
 
 /** True once this moment has passed, on a page that has been open since before it. */
 export function usePast(until: number): boolean {
@@ -16,13 +17,13 @@ export function usePast(until: number): boolean {
   return past === until;
 }
 
-/** The only wording there is for it on a booth: "Back about 2:15". It goes by itself when the time is up. */
+/** The only wording there is for it on a booth: "Back about 2:15", or "Not at the table today". It goes by itself when the time is up. */
 export function AwayTag({ away, className }: { away: Away | null | undefined; className?: string }) {
   return away ? <Tag away={away} className={className} /> : null;
 }
 function Tag({ away, className }: { away: Away; className?: string }) {
   if (usePast(away.until)) return null;
-  return <span className={cx("inline-block w-fit rounded bg-reserved-bg px-1.5 py-0.5 text-xs leading-4 font-bold text-reserved-fg", className)}>Back about {away.about}</span>;
+  return <span className={cx("inline-block w-fit rounded bg-reserved-bg px-1.5 py-0.5 text-xs leading-4 font-bold text-reserved-fg", className)}>{backWords(away.about)}</span>;
 }
 
 /** "Back in about 6 minutes", counting down. `now`: when the server wrote it. */

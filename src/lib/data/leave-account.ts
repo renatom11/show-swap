@@ -99,6 +99,7 @@ function remove(me: number, name: string): void {
     if (sold) run("UPDATE shows SET removed_at = ? WHERE id = ?", nowIso(), id);
     else {
       leavingCase(ids("SELECT sc.id FROM show_cards sc JOIN show_vendors sv ON sv.id = sc.show_vendor_id WHERE sv.show_id = ?", id), true);
+      run("UPDATE reports SET for_show = NULL WHERE for_show = ?", id);
       run("DELETE FROM shows WHERE id = ?", id);
     }
   }

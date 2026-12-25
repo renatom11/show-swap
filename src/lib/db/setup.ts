@@ -38,6 +38,13 @@ export const MIGRATIONS: { table: string; column: string; ddl: string }[] = [
   { table: "show_vendors", column: "kids", ddl: "ALTER TABLE show_vendors ADD COLUMN kids TEXT NOT NULL DEFAULT ''" },
   { table: "sessions", column: "via", ddl: "ALTER TABLE sessions ADD COLUMN via TEXT NOT NULL DEFAULT ''" },
   { table: "show_vendors", column: "covers", ddl: "ALTER TABLE show_vendors ADD COLUMN covers TEXT NOT NULL DEFAULT ''" },
+  { table: "shows", column: "address", ddl: "ALTER TABLE shows ADD COLUMN address TEXT NOT NULL DEFAULT ''" },
+  { table: "shows", column: "entry", ddl: "ALTER TABLE shows ADD COLUMN entry TEXT NOT NULL DEFAULT ''" },
+  { table: "shows", column: "entry_child", ddl: "ALTER TABLE shows ADD COLUMN entry_child TEXT NOT NULL DEFAULT ''" },
+  { table: "shows", column: "from_show", ddl: "ALTER TABLE shows ADD COLUMN from_show INTEGER" },
+  { table: "booth_breaks", column: "by_organizer", ddl: "ALTER TABLE booth_breaks ADD COLUMN by_organizer INTEGER NOT NULL DEFAULT 0" },
+  { table: "show_vendors", column: "hush", ddl: "ALTER TABLE show_vendors ADD COLUMN hush INTEGER NOT NULL DEFAULT 0" },
+  { table: "reports", column: "for_show", ddl: "ALTER TABLE reports ADD COLUMN for_show INTEGER" },
 ];
 
 function migrate(db: Db): void {

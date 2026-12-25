@@ -228,13 +228,36 @@ function rowNames(from: string, to: string): { names: string[]; numeric: boolean
 
 /** Adds whole rows of booths under (or, for rows running down, beside) what is on the map, growing the hall if needed. */
 export function addRows(map: FloorMap, input: RowsInput): FloorMap {
-  const L = MAP_LIMITS;
   const { names, numeric } = rowNames(input.from, input.to);
-  const perRow = int(input.perRow, 1, L.maxCols, `Put 1 to ${L.maxCols} booths in a row`);
+  const perRow = int(input.perRow, 1, MAP_LIMITS.maxCols, `Put 1 to ${MAP_LIMITS.maxCols} booths in a row`);
+  return addLines(map, names.length * perRow, input, () => names.map((name) => Array.from({ length: perRow }, (_, i) => {
+    const n = String(i + 1);
+    return name + (numeric || input.twoDigits ? n.padStart(2, "0") : n);
+  })));
+}
+
+export interface NumbersInput extends Pick<RowsInput, "aisleEvery" | "gapEvery" | "direction"> { first: number; last: number; rows: number }
+/** Tables numbered straight through, 1 to 35 in 4 rows: 9, 9, 9 and 8. The same in every other way. */
+export function addNumbers(map: FloorMap, input: NumbersInput): FloorMap {
+  const first = int(input.first, 1, 9999, "Start with a number from 1 to 9999"), last = int(input.last, 1, 9999, "End with a number from 1 to 9999");
+  if (last < first) throw new ValidationError("The first number has to come before the last one");
+  const total = last - first + 1, rows = int(input.rows, 1, MAP_LIMITS.maxRows, `Use 1 to ${MAP_LIMITS.maxRows} rows`);
+  if (rows > total) throw new ValidationError(`${total === 1 ? "One table fits" : `${total} tables fit`} in ${total} ${total === 1 ? "row" : "rows"} at most`);
+  const each = Math.ceil(total / rows);
+  if (each > MAP_LIMITS.maxCols) throw new ValidationError(`That is ${each} tables in a row, and ${MAP_LIMITS.maxCols} fit. Use more rows`);
+  // The rows that are one shorter come last.
+  const short = each * rows - total;
+  let n = first;
+  return addLines(map, total, input, () => Array.from({ length: rows }, (_, r) => Array.from({ length: each - (r >= rows - short ? 1 : 0) }, () => String(n++))));
+}
+
+/** `lines`: the labels of each new row, in order. */
+function addLines(map: FloorMap, count: number, input: Pick<RowsInput, "aisleEvery" | "gapEvery" | "direction">, lines: () => string[][]): FloorMap {
+  const L = MAP_LIMITS;
   const aisleEvery = int(input.aisleEvery, 0, 99, "Aisle: use a whole number, or 0 for none");
   const gapEvery = int(input.gapEvery, 0, 99, "Gap: use a whole number, or 0 for none");
-  if (map.booths.length + names.length * perRow > L.maxBooths) {
-    throw new ValidationError(`That would make ${(map.booths.length + names.length * perRow).toLocaleString("en-US")} booths. A map can have up to ${L.maxBooths}`);
+  if (map.booths.length + count > L.maxBooths) {
+    throw new ValidationError(`That would make ${(map.booths.length + count).toLocaleString("en-US")} booths. A map can have up to ${L.maxBooths}`);
   }
   const down = input.direction === "down";
   const things = [...map.booths.map(boxOf), ...map.landmarks];
@@ -242,13 +265,12 @@ export function addRows(map: FloorMap, input: RowsInput): FloorMap {
   const used = Math.max(-1, ...things.map((t) => (down ? t.x + t.w - 1 : t.y + t.h - 1)));
   const across0 = used < 0 ? 1 : used + 2;
   const booths: Booth[] = [];
-  names.forEach((name, r) => {
+  lines().forEach((labels, r) => {
     const line = across0 + r + (aisleEvery ? Math.floor(r / aisleEvery) : 0);
-    for (let i = 0; i < perRow; i++) {
+    labels.forEach((label, i) => {
       const along = 1 + i + (gapEvery ? Math.floor(i / gapEvery) : 0);
-      const n = String(i + 1);
-      booths.push({ label: name + (numeric || input.twoDigits ? n.padStart(2, "0") : n), x: down ? line : along, y: down ? along : line });
-    }
+      booths.push({ label, x: down ? line : along, y: down ? along : line });
+    });
   });
   const cols = Math.max(map.cols, ...booths.map((b) => b.x + 2));
   const rows = Math.max(map.rows, ...booths.map((b) => b.y + 2));

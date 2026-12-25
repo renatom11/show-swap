@@ -18,10 +18,12 @@ export interface ReportProps {
   signInFrom?: string;
   /** They reported it already, and nobody has decided yet. */
   reported?: boolean;
+  /** At a table of a show: they can choose that its organizer reads it too. Not offered when it is the organizer's own table, or they are the organizer. */
+  organizer?: boolean;
   className?: string;
 }
 /** A quiet "Report", with room for a few words. What happens then: src/lib/data/reports.ts. */
-export function Report({ kind, id, label = "Report", hides, signInFrom, reported, className }: ReportProps) {
+export function Report({ kind, id, label = "Report", hides, signInFrom, reported, organizer, className }: ReportProps) {
   if (signInFrom) return <Link href={`/signin?next=${encodeURIComponent(signInFrom)}`} rel="nofollow" className={cx(QUIET, className)}>{label}</Link>;
   if (reported) return <p role="status" className={cx("flex min-h-11 items-center text-sm text-muted", className)}>You reported this. Somebody will look at it.</p>;
   return (
@@ -32,6 +34,12 @@ export function Report({ kind, id, label = "Report", hides, signInFrom, reported
         <p className="text-muted">
           {hides === "words" ? "What they wrote and their photos are hidden until the people who run ShowSwap have looked at it. What they ticked stays: it is about your own card, so you cannot take it away yourself." : hides ? "It is hidden from everybody until the people who run ShowSwap have looked at it. If they already did, it stays as it is until they look again." : "The people who run ShowSwap will look at it."} Whoever it belongs to is not told who reported it.
         </p>
+        {organizer && (
+          <label className="flex min-h-11 items-start gap-3">
+            <input type="checkbox" name="organizer" value="1" className="mt-0.5 size-6 shrink-0 accent-primary" />
+            <span className="leading-snug">Also tell the show’s organizer. They read your words and which table it is, not your name. If you write who you are, they read that too.</span>
+          </label>
+        )}
         <SubmitButton variant="secondary" size="sm" pendingLabel="Sending…">Send the report</SubmitButton>
       </ActionForm>
     </details>

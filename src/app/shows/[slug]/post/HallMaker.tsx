@@ -15,11 +15,13 @@ export function HallMaker({ facts, slug, text, early }: { facts: HallFacts; slug
       <div className="min-w-0">
         <FormatChoice format={format} onChange={setFormat} />
         {failed && <Notice tone="error" className="mb-4">This browser could not draw the picture. Try another one.</Notice>}
-        <Picture canvas={canvas} format={format} label={`${facts.show.name}: ${facts.vendors} vendors and ${facts.cards} cards as of ${facts.asOf}`} />
+        <Picture canvas={canvas} format={format} label={facts.vendors ? `${facts.show.name}: ${facts.vendors} vendors and ${facts.cards} cards as of ${facts.asOf}` : `${facts.show.name}, ${facts.show.when}`} />
       </div>
       <div className="min-w-0">
         <SendOut blob={file} name={`${slug}-hall-${format}.png`} text={text} />
-        <p className="mt-1 text-muted">The numbers are the ones of this moment, and the picture says when that was.{early && " Open this page again when more tables have joined."}</p>
+        <p className="mt-1 text-muted">
+          {facts.vendors > 0 && "The numbers are the ones of this moment, and the picture says when that was."}{facts.sold && " Sold and traded cards are left out here; the show page counts them too."}{early && " Open this page again when more tables have joined."}
+        </p>
       </div>
     </div>
   );

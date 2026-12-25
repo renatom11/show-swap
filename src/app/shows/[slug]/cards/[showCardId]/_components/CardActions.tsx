@@ -5,6 +5,7 @@ import { SayLink } from "@/components/say/Say";
 import { Ring } from "@/components/ring/Ask";
 import { Button, Notice, Panel } from "@/components/ui";
 import { getMyOpenReservation, getReservation, listForVendor, type listThreads } from "@/lib/data";
+import { NOT_TODAY } from "@/lib/away";
 import { showPhase } from "@/lib/format";
 import type { CaseEntry, Show, User } from "@/lib/types";
 import { showIsOver } from "../show-over";
@@ -62,7 +63,7 @@ export function CardActions({ entry, show, user, askedAbove = false, back, threa
     return (
       <Panel as="section" title={waiting ? "You asked for a hold" : "Your hold"}>
         <Notice tone={isGone(mine) ? "error" : mine.status === "confirmed" ? "success" : "info"}>
-          {waiting ? <><b>Waiting for {entry.vendor_name} to answer.</b> The answer shows here.{live && entry.location !== "off_site" && (back ? ` They are back at the table about ${back}.` : ` You can go there now${entry.booth ? `: booth ${entry.booth}` : ""}.`)}</> : <>{state.label}. {state.detail}</>}
+          {waiting ? <><b>Waiting for {entry.vendor_name} to answer.</b> The answer shows here.{live && entry.location !== "off_site" && (back === NOT_TODAY ? " They are not at the table today." : back ? ` They are back at the table about ${back}.` : ` You can go there now${entry.booth ? `: booth ${entry.booth}` : ""}.`)}</> : <>{state.label}. {state.detail}</>}
         </Notice>
         {waiting && live && <Ring who={user!.id} why="hold" className="mt-3" />}
         {say && <p className="mt-1"><SayLink /></p>}

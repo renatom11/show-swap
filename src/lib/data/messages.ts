@@ -13,6 +13,8 @@ export type ThreadSummary = Thread & {
   /** The other participant. */
   other_id: number;
   other_name: string;
+  /** 1: the other one is the organizer of the show the thread is about. The show's own row says so, never a name. */
+  runs_show: number;
   /** True when the viewer is the vendor side of the thread. */
   i_am_vendor: boolean;
   show_slug: string | null;
@@ -35,7 +37,10 @@ type SummaryRow = Omit<ThreadSummary, "i_am_vendor" | "card_title"> & {
 };
 
 const SUMMARY_SELECT = `
-  SELECT t.*, o.id AS other_id, o.name AS other_name, s.slug AS show_slug, s.name AS show_name,
+  SELECT t.*, o.id AS other_id, CASE WHEN s.organizer_id = o.id THEN 1 ELSE 0 END AS runs_show,
+         -- Asked through the show's page, and has neither a table there nor answered: their name is still their own.
+         CASE WHEN s.organizer_id = o.id AND t.starter_id = @me AND t.show_card_id IS NULL AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.thread_id = t.id AND m.sender_id = o.id)
+           AND NOT EXISTS (SELECT 1 FROM show_vendors sv WHERE sv.show_id = s.id AND sv.user_id = o.id) THEN 'The organizer' ELSE o.name END AS other_name, s.slug AS show_slug, s.name AS show_name,
          c.id AS card_id, c.name AS card_name, c.set_name AS c_set_name, c.card_number AS c_card_number, c.year AS c_year,
          c.variant AS c_variant, c.grader AS c_grader, c.grade AS c_grade,
          lm.body AS last_body, lm.created_at AS last_at, lm.sender_id AS last_sender_id,

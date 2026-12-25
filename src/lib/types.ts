@@ -34,6 +34,13 @@ export interface Show {
   organizer_id: number; created_at: string;
   /** How many tables the hall has, as the organizer said. 0 or missing: they did not. */
   table_count?: number;
+  /** Street and number. "" when not given. */
+  address?: string;
+  /** What the door costs, as the organizer wrote it: "$5", and for children "free under 12". */
+  entry?: string;
+  entry_child?: string;
+  /** The organizer's show this one was made from (src/lib/data/again.ts). */
+  from_show?: number | null;
 }
 export interface Card {
   id: number; owner_id: number; name: string; category: string; set_name: string; card_number: string;
@@ -48,6 +55,8 @@ export interface ShowVendor {
   removed_at?: string;
   /** 1: there is more at the table than the case lists. */
   partial?: number;
+  /** 1: no notes of the organizer to all vendors, please (src/lib/data/organizer.ts). */
+  hush?: number;
   /** What the table says to families, "-" to be left out of their hunts (src/lib/data/kids.ts). */
   kids?: string;
   /** Slabs with a covered label, for "Guess the grade" (src/lib/data/guess.ts). Names cards of the case: for the server alone. */

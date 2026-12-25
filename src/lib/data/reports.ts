@@ -3,7 +3,7 @@
 // has to open a conversation or a collection. Wants, sets and lists cannot be reported: nobody else can see them.
 import { getDb } from "@/lib/db";
 import { cardTitle, nowIso } from "@/lib/format";
-import type { Card } from "@/lib/types";
+import type { Card, Show } from "@/lib/types";
 import { dayWords } from "@/lib/day/words";
 import { cleanDigBoxes } from "@/lib/dig/boxes";
 import { casePhotoOf, endSpotsOf, hideCasePhoto } from "./case-photo";
@@ -46,7 +46,7 @@ export interface Shown {
   /** For putting it back: how the question had ended before. */
   ended?: string;
 }
-interface Target { about: number; shown: Shown }
+interface Target { about: number; shown: Shown; /** The show at whose tables it is. */ show?: Show }
 
 const gone = () => new NotFoundError("That is not here any more");
 const row = <T>(sql: string, ...params: (string | number)[]) => getDb().prepare(sql).get(...params) as T | undefined;
@@ -99,7 +99,7 @@ function find(userId: number, kind: ReportKind, id: number): Target {
     const show = v && getShow(v.show_id);
     if (!v || !show) throw gone();
     return {
-      about: v.user_id,
+      about: v.user_id, show,
       shown: { title: v.name, where: `Case and profile at ${show.name}`, text: [v.blurb, v.bio, ...boxLines(v.user_id)].filter(Boolean).join("\n"), href: `/shows/${show.slug}/vendors/${v.id}` },
     };
   }
@@ -121,7 +121,7 @@ function find(userId: number, kind: ReportKind, id: number): Target {
   if (kind === "case_photo") {
     const p = casePhotoOf(id);
     if (!p) throw gone();
-    return { about: p.user_id, shown: { title: p.name, where: `A photo of their case at ${p.show.name}`, text: "", href: `/shows/${p.show.slug}/vendors/${p.reg}` } };
+    return { about: p.user_id, show: p.show, shown: { title: p.name, where: `A photo of their case at ${p.show.name}`, text: "", href: `/shows/${p.show.slug}/vendors/${p.reg}` } };
   }
   if (kind === "missing") {
     const t = missingTarget(userId, id);
@@ -144,14 +144,17 @@ function find(userId: number, kind: ReportKind, id: number): Target {
 /**
  * Tell the site's owner that something is wrong with this. Whoever it belongs to is never told that, or by whom. An answer or a
  * question in "Be my eyes" also disappears for everybody at once, unless an owner has looked at it before and left it.
+ * `organizer`: the show's organizer may read it too, because this person said so. They read the words and the table, never who wrote it, and
+ * never one that is about themselves.
  */
-export function report(userId: number, kind: ReportKind, targetId: number, words = ""): void {
+export function report(userId: number, kind: ReportKind, targetId: number, words = "", organizer = false): void {
   assertActive(userId);
   if (!REPORT_KINDS.includes(kind)) throw new ValidationError("That cannot be reported");
   const why = String(words ?? "").replace(/\s+/g, " ").trim();
   if (why.length > MAX_REPORT_WORDS) throw new ValidationError(`Keep it under ${MAX_REPORT_WORDS} characters`);
-  const { about, shown } = find(userId, kind, targetId);
+  const { about, shown, show } = find(userId, kind, targetId);
   if (about === userId) throw new NotAllowedError("That is your own");
+  const passOn = organizer && show && show.organizer_id !== about && show.organizer_id !== userId ? show : null;
   const db = getDb();
   const text = JSON.stringify(shown);
   const mine = row<{ shown: string; status: string }>("SELECT shown, status FROM reports WHERE reporter_id = ? AND kind = ? AND target_id = ?", userId, kind, targetId);
@@ -166,9 +169,10 @@ export function report(userId: number, kind: ReportKind, targetId: number, words
     if (kind === "eyes_question" && !before.kept) reportEyes(userId, targetId, null);
     if (before.open >= MAX_REPORTS_OPEN) return;
     db.prepare(
-      `INSERT INTO reports (kind, target_id, reporter_id, about_id, words, shown, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT (reporter_id, kind, target_id) DO UPDATE SET about_id = excluded.about_id, words = excluded.words, shown = excluded.shown, created_at = excluded.created_at, status = 'open', decided_at = ''`,
-    ).run(kind, targetId, userId, about, why, text, now);
+      `INSERT INTO reports (kind, target_id, reporter_id, about_id, words, shown, created_at, for_show) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (reporter_id, kind, target_id) DO UPDATE SET about_id = excluded.about_id, words = excluded.words, shown = excluded.shown, created_at = excluded.created_at, for_show = excluded.for_show, status = 'open', decided_at = ''`,
+    ).run(kind, targetId, userId, about, why, text, now, passOn?.id ?? null);
+    if (passOn) notify(passOn.organizer_id, { kind: "organizer", dedupeKey: `organizer:reports:${passOn.id}:${now.slice(0, 10)}`, href: `/shows/${passOn.slug}/edit/tables#complaints`, text: `Somebody wants you to know about something at a table of ${passOn.name}. The people who run ShowSwap have it too.` });
   });
   // Once a day, however many come in.
   for (const id of deskOwners()) notify(id, { kind: "desk", dedupeKey: `desk:waiting:${now.slice(0, 10)}`, href: "/desk", text: "Somebody reported something on ShowSwap. It is waiting on your desk." });

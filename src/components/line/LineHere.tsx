@@ -2,6 +2,7 @@
 // "Take a number" on the page of a table and at a stop of the walk, and the number once somebody has one. Their call is on every page (./LineBar).
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { NOT_TODAY } from "@/lib/away";
 import { NO_HOLD, beforeWords, waitWords, type LineHere as Here, type MyNumber } from "@/lib/line/words";
 import { Ring } from "../ring/Ask";
 import { ask, show, tell, useLine } from "./kept";
@@ -52,7 +53,7 @@ export function LineHere({ who, slug, table, vendor, here, cards, signIn, walk }
 
 function Waiting({ who, n, walk, cards, busy, send, trouble }: { who: number | null; n: MyNumber; walk?: boolean; cards: LineHereProps["cards"]; busy: boolean; send: (id: number, say: "leave" | "card", card?: number) => void; trouble: React.ReactNode }) {
   const chosen = cards.find((c) => c.id === n.card);
-  const how = n.away ? `Nobody is at the table until about ${n.away}. You keep your place.`
+  const how = n.away === NOT_TODAY ? "Nobody is at the table today. You keep your place, in case they come." : n.away ? `Nobody is at the table until about ${n.away}. You keep your place.`
     : n.quiet ? `Nobody was called for ${n.quiet} minutes. They may not be looking at their phone: walk over and look, or give the number up.`
     : n.before === 0 ? "Stay close to the table." : waitWords(n) || (n.untried ? "They have not called anybody yet. We tell you if nobody does." : "");
   return (

@@ -3,7 +3,7 @@
 import { getDb } from "@/lib/db";
 import { showToday } from "@/lib/format";
 import { shortTime } from "@/lib/hours";
-import { plainTime } from "@/lib/away";
+import { NOT_TODAY, plainTime } from "@/lib/away";
 import { CLOSING_LAST, CLOSING_MIN, SAID, WORTH_MIN, untilMorning, type RingKind, type Words } from "@/lib/ring/words";
 import { instantOf } from "@/lib/trade-night/clock";
 import type { Show } from "@/lib/types";
@@ -71,7 +71,7 @@ function line(r: RingRow, now: number): Had {
   if (!first) return null;
   // Nobody is at the table: there is nothing to walk to yet. Asked again when they said they are back, or as soon as they are (./away-end).
   const gone = breakAt(show, p.table, new Date(now));
-  if (gone) return { later: Math.max(gone.until, now + MIN) };
+  if (gone) return gone.about === NOT_TODAY ? null : { later: Math.max(gone.until, now + MIN) };
   return { ref: `next${p.again}#${times}`, show, high: true, quiet: enough || now - Date.parse(p.taken_at) < SEEN_MS, words: { ...SAID.next(p.number, p.booth), u } };
 }
 

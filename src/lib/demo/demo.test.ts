@@ -70,13 +70,15 @@ function visitors(): { vera: number } {
 }
 /**
  * The demo's own rows that new content moves along with: a card that is now on hold, a conversation with a newer message, an alert
- * to a demo vendor that now counts one more person, a slab at a demo vendor's table whose label is covered.
+ * to a demo vendor that now counts one more person, a slab at a demo vendor's table whose label is covered, the address and the entry of a demo show.
  */
 function expected(key: string): boolean {
   const alert = /^notifications:(\d+)\.text$/.exec(key);
   if (alert) return [...demoUsers().values()].includes(count("SELECT user_id FROM notifications WHERE id = ?", Number(alert[1])));
   const covers = /^show_vendors:(\d+)\.covers$/.exec(key);
   if (covers) return [...demoUsers().values()].includes(count("SELECT user_id FROM show_vendors WHERE id = ?", Number(covers[1])));
+  const door = /^shows:(\d+)\.(address|entry|entry_child)$/.exec(key);
+  if (door) return count("SELECT COUNT(*) FROM shows WHERE id = ? AND slug IN ('motor-city-card-show', 'great-lakes-collectors-expo')", Number(door[1])) === 1;
   return /^(show_cards:\d+\.(status|location|moved_at|updated_at)|threads:\d+\.updated_at)$/.test(key);
 }
 

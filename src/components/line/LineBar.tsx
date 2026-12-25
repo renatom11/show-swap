@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { cx } from "@/components/cx";
 import Link from "@/components/Link";
 import { Button } from "@/components/ui/Button";
+import { NOT_TODAY, backWords } from "@/lib/away";
 import { atBooth, beforeWords, type MyNumber, type Told } from "@/lib/line/words";
 import { poll } from "@/lib/poll";
 import { useAwake } from "../awake";
@@ -55,7 +56,7 @@ export function LineBar({ kept, lost, shown }: { kept: Kept; lost: boolean; show
     </>
   );
 }
-const waits = (n: MyNumber) => (n.away ? `Table empty until about ${n.away}` : n.quiet ? `Nobody called for ${n.quiet} minutes` : n.before ? beforeWords(n.before) : "You are next. Start walking");
+const waits = (n: MyNumber) => (n.away === NOT_TODAY ? backWords(n.away) : n.away ? `Table empty until about ${n.away}` : n.quiet ? `Nobody called for ${n.quiet} minutes` : n.before ? beforeWords(n.before) : "You are next. Start walking");
 
 function Ended({ n, who, slug }: { n: MyNumber; who: number; slug: string }) {
   const [wrong, setWrong] = useState(""), [busy, setBusy] = useState(false);

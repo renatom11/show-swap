@@ -1,6 +1,7 @@
 // The facts "What now?" chooses from, and how each one is said: one or two plain sentences with the reason in them. What each
 // is worth stands next to its words, so the two can be read together.
 import { cardinal } from "./numbers";
+import { NOT_TODAY } from "@/lib/away";
 import { spanText } from "@/lib/hours";
 import { clockText, type TimeWindow } from "@/lib/route";
 
@@ -70,6 +71,7 @@ export type Fact =
   /** Most of the hall is not here yet: tables with cards, and how many there are (0: not said). */
   | { kind: "invite"; joined: number; tables: number; /** The doors open tomorrow. */ soon?: boolean }
   | { kind: "map" }
+  | { kind: "tables"; /** The organizer and a vendor say different things. */ apart: number; reports: number; off_map: number }
   | { kind: "hours" }
   | { kind: "sign"; /** The doors open tomorrow. */ soon?: boolean }
   // Afterwards
@@ -116,7 +118,7 @@ const said = (eta: string) => `You said “${eta}”`;
 
 /** " It is about 120 steps from B07." Only from a booth they told us they are at: nothing here follows anybody around. */
 function away(p: Place, m: Moment): string {
-  if (p.back) return ` Nobody is at the table until about ${p.back}.`;
+  if (p.back) return p.back === NOT_TODAY ? " Nobody is at the table today." : ` Nobody is at the table until about ${p.back}.`;
   if (!m.here) return "";
   if (p.booth === m.here) return " You are standing there.";
   return p.steps === null ? "" : ` It is about ${p.steps} steps from ${m.here}.`;
@@ -350,6 +352,13 @@ export function put(f: Fact, m: Moment): Said {
     }
     case "map":
       return { ...quiet, key: "org:map", href: `${m.base}/edit/map`, loss: 0.6, care: 0.7, action: "Lay out the map", text: "Your show has no floor map yet. With one, everybody gets a route to the right booth.", short: "Lay out the floor map for your show" };
+    case "tables": {
+      const said = f.apart ? { loss: 1, text: `You and ${count(f.apart, "vendor")} say different things about a table. Settle it there.`, short: "Settle a table with its vendor" }
+        : f.reports ? { loss: 0.95, text: "Somebody wants you to know about something at a table.", short: "Read what somebody says about a table" }
+        : f.off_map ? { loss: 0.9, text: `${cap(count(f.off_map, "table"))} ${f.off_map === 1 ? "has a number that is" : "have numbers that are"} not on your map, so nobody gets a way there.`, short: "Put a booth number right" }
+        : { loss: 0.7, text: "Is everybody at their table? Say who did not come, and nobody walks there for nothing.", short: "See if everybody is at their table" };
+      return { ...quiet, key: "org:tables", href: `${m.base}/edit/tables`, care: 0.9, action: "Look after the tables", ...said };
+    }
     case "hours":
       return { ...quiet, key: "org:hours", href: `${m.base}/edit`, loss: 0.5, care: 0.7, action: "Add the times", text: "Nobody knows yet when your doors open and close. Add the times, and people can plan around them.", short: "Say when your doors open and close" };
     case "sign":

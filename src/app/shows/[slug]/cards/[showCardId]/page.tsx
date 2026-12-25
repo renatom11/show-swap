@@ -23,6 +23,7 @@ import { Badge, Button, type BadgeTone } from "@/components/ui";
 import { Say, SayLink } from "@/components/say/Say";
 import { VendorCard } from "@/components/VendorCard";
 import { WalkButton } from "@/components/walk/WalkButton";
+import { NOT_TODAY } from "@/lib/away";
 import { LotPanel } from "@/components/lots/LotPanel";
 import { Report } from "@/components/Report";
 import { OnTrail } from "@/components/trail/OnTrail";
@@ -68,7 +69,7 @@ function locationText({ location, booth }: CaseEntry, phase: ShowPhase, back?: s
   if (phase === "past") return location === "on_floor" ? `It was on the floor${at}` : location === "behind_case" ? `It was behind the case${at}` : "It was not at the show";
   if (phase === "upcoming" && location === "on_floor") return `Will be on the floor${at}`;
   if (phase === "upcoming" && location === "behind_case") return `Will be behind the case${at}: ask the vendor to see it`;
-  if (back && location !== "off_site") return `${location === "on_floor" ? "On the floor" : "Behind the case"}${at}. The vendor is back about ${back}`;
+  if (back && location !== "off_site") return `${location === "on_floor" ? "On the floor" : "Behind the case"}${at}. ${back === NOT_TODAY ? "Nobody is at the table today" : `The vendor is back about ${back}`}`;
   if (location === "on_floor") return `On the floor${at}: walk up and take a look`;
   if (location === "behind_case") return `Behind the case${at}: ask the vendor to see it`;
   return "Not at the show: available by arrangement";

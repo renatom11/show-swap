@@ -1,8 +1,10 @@
 import { getDb, kept, keptWork } from "@/lib/db";
 import type { Show } from "@/lib/types";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
-import { DEFAULT_TIMEZONE, isValidTimeZone, type Clock } from "@/lib/format";
+import { DEFAULT_TIMEZONE, isValidTimeZone, showPhase, showToday, type Clock } from "@/lib/format";
+import { daysText } from "@/lib/post/words";
 import { showTodaySql } from "./util";
+import { notify } from "./notifications";
 import { openCases } from "./sheets";
 import { assertActive } from "./standing";
 
@@ -21,7 +23,23 @@ export interface ShowInput {
   timezone?: string;
   /** How many tables the hall has. 0: not said. */
   table_count?: number;
+  address?: string;
+  /** What the door costs, for grown-ups and for children: "$5", "free under 12". A bare number is dollars. */
+  entry?: string;
+  entry_child?: string;
 }
+export const MAX_ADDRESS = 120, MAX_ENTRY = 40;
+const oneLine = (said: string | undefined, max: number, what: string): string => {
+  const s = (said ?? "").replace(/\s+/g, " ").trim();
+  if (s.length > max) throw new ValidationError(`Keep the ${what} under ${max} characters`);
+  return s;
+};
+/** "5" is "$5", "0" is "free". Anything else stays as it was written. */
+export function entryText(said: string | undefined): string {
+  const s = oneLine(said, MAX_ENTRY, "entry");
+  return /^\$?0+(\.0+)?$/.test(s) ? "free" : /^\d+(\.\d\d)?$/.test(s) ? `$${s}` : s;
+}
+const addressText = (said: string | undefined) => oneLine(said, MAX_ADDRESS, "address");
 export const MAX_TABLES_IN_HALL = 5000;
 function tableCount(n: number): number {
   if (!Number.isInteger(n) || n < 0 || n > MAX_TABLES_IN_HALL) throw new ValidationError("Enter the number of tables as a whole number");
@@ -86,14 +104,34 @@ export function createShow(userId: number, input: ShowInput): Show {
   const timezone = validTimezone(input.timezone, DEFAULT_TIMEZONE);
   const info = getDb()
     .prepare(
-      `INSERT INTO shows (slug, name, venue, city, region, starts_on, ends_on, description, timezone, organizer_id, table_count)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO shows (slug, name, venue, city, region, starts_on, ends_on, description, timezone, organizer_id, table_count, address, entry, entry_child)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(
       uniqueSlug(name), name, (input.venue ?? "").trim(), (input.city ?? "").trim(), (input.region ?? "").trim(),
       starts_on, ends_on, (input.description ?? "").trim(), timezone, userId, tableCount(input.table_count ?? 0),
+      addressText(input.address), entryText(input.entry), entryText(input.entry_child),
     );
   return getShow(Number(info.lastInsertRowid))!;
+}
+
+/** The last day of a show that begins on another day and lasts as long as before. */
+export const movedEnd = (show: Pick<Show, "starts_on" | "ends_on">, starts_on: string): string =>
+  new Date(Date.parse(starts_on) + Date.parse(show.ends_on) - Date.parse(show.starts_on)).toISOString().slice(0, 10);
+
+/** Everybody with a table hears of new dates, on the site. Moved again on the same day it is still one alert, new and with the latest dates. */
+function tellNewDates(show: Show, next: Pick<Show, "name" | "starts_on" | "ends_on" | "timezone">): void {
+  if (showPhase(next) === "past") return;
+  const dates = (s: Pick<Show, "starts_on" | "ends_on">) => daysText(s.starts_on, s.ends_on).replace(/\u00a0/g, " ");
+  const vendors = getDb().prepare("SELECT user_id AS id FROM show_vendors WHERE show_id = ? AND user_id <> ?").all(show.id, show.organizer_id) as { id: number }[];
+  const dedupeKey = `dates:show:${show.id}:${showToday(show.timezone)}`, old = getDb().prepare("DELETE FROM notifications WHERE user_id = ? AND dedupe_key = ?");
+  for (const v of vendors) {
+    old.run(v.id, dedupeKey);
+    notify(v.id, {
+      kind: "organizer", dedupeKey, href: `/my-shows/${show.slug}`,
+      text: `New dates for ${next.name}: ${dates(next)}. Before, it was ${dates(show)}. The organizer changed them. Your table and your cards are still there. If you can’t come, you can leave the show on My case.`,
+    });
+  }
 }
 
 /** Organizer only. The slug never changes. */
@@ -108,18 +146,23 @@ export function updateShow(userId: number, showId: number, patch: Partial<ShowIn
     city: patch.city !== undefined ? patch.city.trim() : show.city,
     region: patch.region !== undefined ? patch.region.trim() : show.region,
     starts_on: patch.starts_on !== undefined ? patch.starts_on.trim() : show.starts_on,
-    ends_on: patch.ends_on !== undefined ? patch.ends_on.trim() : show.ends_on,
+    // Another first day alone moves the whole show: it stays as long as it was.
+    ends_on: patch.ends_on !== undefined ? patch.ends_on.trim() : patch.starts_on !== undefined && DATE_RE.test(patch.starts_on.trim()) ? movedEnd(show, patch.starts_on.trim()) : show.ends_on,
     description: patch.description !== undefined ? patch.description.trim() : show.description,
     timezone: validTimezone(patch.timezone, show.timezone),
     table_count: tableCount(patch.table_count ?? show.table_count ?? 0),
+    address: patch.address !== undefined ? addressText(patch.address) : show.address ?? "",
+    entry: patch.entry !== undefined ? entryText(patch.entry) : show.entry ?? "",
+    entry_child: patch.entry_child !== undefined ? entryText(patch.entry_child) : show.entry_child ?? "",
   };
   if (!next.name) throw new ValidationError("Show name is required");
   validDates(next.starts_on, next.ends_on);
   getDb()
     .prepare(
-      `UPDATE shows SET name = ?, venue = ?, city = ?, region = ?, starts_on = ?, ends_on = ?, description = ?, timezone = ?, table_count = ? WHERE id = ?`,
+      `UPDATE shows SET name = ?, venue = ?, city = ?, region = ?, starts_on = ?, ends_on = ?, description = ?, timezone = ?, table_count = ?, address = ?, entry = ?, entry_child = ? WHERE id = ?`,
     )
-    .run(next.name, next.venue, next.city, next.region, next.starts_on, next.ends_on, next.description, next.timezone, next.table_count, showId);
+    .run(next.name, next.venue, next.city, next.region, next.starts_on, next.ends_on, next.description, next.timezone, next.table_count, next.address, next.entry, next.entry_child, showId);
+  if (next.starts_on !== show.starts_on || next.ends_on !== show.ends_on) tellNewDates(show, next);
   return getShow(showId)!;
 }
 

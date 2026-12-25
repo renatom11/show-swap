@@ -58,6 +58,7 @@ denied("a table, a case or what is on it: only whose it is. A helper gets no fur
   "app/my-shows/[slug]/quick/actions.ts": "startAction",
   "app/my-shows/[slug]/quick/cards/route.ts": "POST",
   "app/my-shows/[slug]/guess/actions.ts": "coverAction uncoverAction",
+  "app/my-shows/[slug]/organizer-actions.ts": "organizerAction",
   "app/my-shows/[slug]/scan/actions.ts": "setCertAction whoseSlabAction missingByCodeAction sawMissingAction",
   "app/my-shows/[slug]/stamp/[showCardId]/code/route.ts": "GET",
   "app/my-shows/[slug]/who/actions.ts": "theyCameAction",
@@ -97,7 +98,8 @@ denied("a show, the desk, a trade night: only who runs it", {
   "app/desk/photo/[photoId]/route.ts": "GET",
   "app/shows/[slug]/edit/map/actions.ts": "saveMapAction",
   "app/shows/[slug]/edit/missing/actions.ts": "inviteAction",
-  "app/shows/actions.ts": "createShowAction updateShowAction",
+  "app/shows/[slug]/edit/tables/actions.ts": "fixBoothAction notHereAction noteAction",
+  "app/shows/actions.ts": "createShowAction repeatShowAction updateShowAction",
 });
 denied("what any visitor does for themselves", {
   "app/api/asks/route.ts": "POST",
