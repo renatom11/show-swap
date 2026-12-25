@@ -19,6 +19,8 @@ export type ThreadSummary = Thread & {
   other_name: string;
   /** 1: the other one is the organizer of the show the thread is about. The show's own row says so, never a name. */
   runs_show: number;
+  /** 1: the viewer is. */
+  i_run: number;
   /** The booth of the other one's own table at that show, '' without a number. Null: they have none there, whatever they call themselves. */
   other_booth: string | null;
   /** True when the viewer is the vendor side of the thread. */
@@ -43,7 +45,7 @@ type SummaryRow = Omit<ThreadSummary, "i_am_vendor" | "card_title"> & {
 };
 
 const SUMMARY_SELECT = `
-  SELECT t.*, o.id AS other_id, CASE WHEN s.organizer_id = o.id THEN 1 ELSE 0 END AS runs_show,
+  SELECT t.*, o.id AS other_id, CASE WHEN s.organizer_id = o.id THEN 1 ELSE 0 END AS runs_show, CASE WHEN s.organizer_id = @me THEN 1 ELSE 0 END AS i_run,
          -- Asked through the show's page, and has neither a table there nor answered: their name is still their own.
          CASE WHEN s.organizer_id = o.id AND t.starter_id = @me AND t.show_card_id IS NULL AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.thread_id = t.id AND m.sender_id = o.id)
            AND NOT EXISTS (SELECT 1 FROM show_vendors sv WHERE sv.show_id = s.id AND sv.user_id = o.id) THEN 'The organizer' ELSE o.name END AS other_name,

@@ -6,6 +6,7 @@
 import { tookOne, wentAs } from "./copies";
 import { getDb, kept } from "@/lib/db";
 import { showPhase, type Clock } from "@/lib/format";
+import { aboutFees, notOrganizer } from "@/lib/look-alike";
 import type { Card, CardLocation, Show, ShowCardStatus, Thread, TradeStatus } from "@/lib/types";
 import { assertOwnsCards } from "./cards";
 import { getCase, getCaseEntry } from "./case";
@@ -64,6 +65,8 @@ export interface TradeView {
   updated_at: string;
   show: Pick<Show, "id" | "slug" | "name"> | null;
   show_over: boolean;
+  /** Beside a note about a fee: whoever wrote it does not run the show. */
+  not?: string;
   booth: string;
   attendee_id: number;
   attendee_name: string;
@@ -264,6 +267,7 @@ function toView(trade: TradeRow, userId: number): TradeView {
     created_at: trade.created_at, updated_at: trade.updated_at,
     show: show && { id: show.id, slug: show.slug, name: show.name },
     show_over: !show || showPhase(show) === "past",
+    ...(show && trade.note && trade.proposer_id !== userId && ![userId, trade.proposer_id].includes(show.organizer_id) && aboutFees(trade.note) && { not: notOrganizer(show.name) }),
     booth: (show && getRegistration(trade.vendor_id, show.id)?.booth) || "",
     attendee_id: trade.attendee_id, attendee_name: names.attendee,
     vendor_id: trade.vendor_id, vendor_name: names.vendor,

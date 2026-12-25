@@ -7,7 +7,7 @@ import { daysText } from "@/lib/post/words";
 import { showTodaySql, todayIso } from "./util";
 import { notify } from "./notifications";
 import { leftOut, showsAhead, titleAsk, titleWords, type ShowWords } from "./old-names";
-import { openCases } from "./sheets";
+import { listedCases, openCases } from "./sheets";
 import { assertActive } from "./standing";
 
 export interface ShowStats { vendor_count: number; card_count: number }
@@ -56,8 +56,8 @@ function tableCount(n: number): number {
  * the show again, after every single card that went into a case.
  */
 function statsOf(showId: number): ShowStats {
-  return keptWork(`stats ${showId}`, ["show_vendors", "show_cards+"], () => {
-    const cases = openCases(showId);
+  return keptWork(`stats ${showId}`, ["show_vendors", "show_cards+", "users~"], () => {
+    const cases = listedCases(showId);
     return { vendor_count: cases.length, card_count: cases.reduce((n, c) => n + c.cards.length, 0) };
   }, { worth: 50 });
 }
@@ -123,7 +123,8 @@ export class ShowOverError extends ValidationError {
 function assertFairWords(userId: number, next: ShowWords, was?: Show): void {
   const ask = titleAsk(userId, next, was, was?.id);
   if (ask?.over) throw new ShowOverError(ask.over);
-  if (ask) throw new ValidationError(`${titleWords(ask)}. Write about your own show. If something is wrong at a table, use “Report” on its page: the people who run ShowSwap read it`);
+  if (ask?.off) throw new ValidationError(titleWords(ask));
+  if (ask) throw new ValidationError(`${titleWords(ask, true)}. Write about your own show. If something is wrong at a table, use “Report” on its page: the people who run ShowSwap read it`);
 }
 /** Whoever was first with this name hears that there is another on their days, once for each show, and never how it is called: a title can be an insult. */
 function tellTwins(show: Show): void {
@@ -140,8 +141,12 @@ function tellTwins(show: Show): void {
 const inDays = (day: string, n: number) => new Date(Date.parse(day) + n * 86_400_000).toISOString().slice(0, 10);
 type Named = Pick<Show, "id" | "name" | "starts_on" | "ends_on" | "city" | "region">;
 const TWIN = "SELECT s.id, s.slug, s.name, s.city, s.region, s.starts_on, s.ends_on, s.organizer_id, (SELECT COUNT(*) FROM show_vendors sv WHERE sv.show_id = s.id AND sv.removed_at = '' AND sv.user_id <> s.organizer_id) AS tables FROM shows s WHERE s.removed_at = ''";
+type Theirs = Twin & { organizer_id: number };
 /** The one with tables first. */
 const byTables = (a: Twin, b: Twin) => b.tables - a.tables || a.id - b.id;
+/** Worth naming beside another show of its name: it has tables, or its organizer comes first among all with that name. An empty copy that came later is not. */
+const isKnown = (s: Theirs, all: readonly Theirs[]): boolean =>
+  s.tables > 0 || all.filter((o) => oneShowName(o.name, s.name) && !otherCity(o, s)).sort(byTables)[0]?.organizer_id === s.organizer_id;
 /**
  * Somebody else's show with this name: nobody is stopped by it, only asked once. Asked about are shows within a week whose name equals or is part of this
  * one, whether they have tables or not, and on other days only those with tables whose name got more words. Two cities tell them apart. Whoever has
@@ -151,31 +156,30 @@ const byTables = (a: Twin, b: Twin) => b.tables - a.tables || a.id - b.id;
 function assertOwnName(userId: number, next: Omit<Named, "id">, mine: boolean, was?: Named): void {
   if (Number.isNaN(Date.parse(next.starts_on)) || Number.isNaN(Date.parse(next.ends_on))) return;
   const db = getDb();
-  const others = (db.prepare(`${TWIN} AND s.organizer_id <> ? AND s.ends_on >= ? ORDER BY s.id`).all(userId, [inDays(todayIso(), -365), inDays(next.starts_on, -7)].sort()[0]) as Twin[]).sort(byTables);
-  const own = db.prepare(`${TWIN} AND s.organizer_id = ? ORDER BY s.id`).all(userId) as Twin[];
+  const others = (db.prepare(`${TWIN} AND s.organizer_id <> ? AND s.ends_on >= ? ORDER BY s.id`).all(userId, [inDays(todayIso(), -365), inDays(next.starts_on, -7)].sort()[0]) as Theirs[]).sort(byTables);
+  const own = db.prepare(`${TWIN} AND s.organizer_id = ? ORDER BY s.id`).all(userId) as Theirs[];
   if (next.name !== was?.name) for (const s of others) {
     if (s.tables && saysOver(next.name, s.name) && !own.some((o) => o.tables && o.id < s.id && sameShowName(o.name, s.name))) throw new ShowOverError(s.name);
   }
   if (mine) return;
-  const clash = (of: Omit<Named, "id">, s: Twin) => !otherCity(of, s) && (s.starts_on <= inDays(of.ends_on, 7) && s.ends_on >= inDays(of.starts_on, -7) ? sameShowName(of.name, s.name) : s.tables > 0 && addsToShowName(of.name, s.name));
-  const asked = others.filter((s) => clash(next, s) && !(was && clash(was, s)) && !own.some((o) => sameShowName(o.name, s.name) && (o.id !== was?.id || o.id < s.id)));
+  const clash = (of: Omit<Named, "id">, s: Theirs) => !otherCity(of, s) && (s.starts_on <= inDays(of.ends_on, 7) && s.ends_on >= inDays(of.starts_on, -7) ? sameShowName(of.name, s.name) : s.tables > 0 && addsToShowName(of.name, s.name));
+  const asked = others.filter((s) => clash(next, s) && !(was && clash(was, s)) && !own.some((o) => sameShowName(o.name, s.name) && (o.id !== was?.id || o.id < s.id)) && isKnown(s, others));
   if (asked.length) throw new SameNameError(asked.slice(0, 3));
 }
 
 /**
  * Another organizer's show under the same name, for a line on the one that came after it, and only there: a copy must not cast doubt on the show it
  * copies. Before others stands the organizer with the most tables of others at a show by this name, then the one who listed it first; their other
- * shows by this name, also past ones, count for them. Shows are few, and their names are kept until one changes.
+ * shows by this name, also past ones, count for them. An empty copy that came later is never named (isKnown). Shows are few, and their names are kept until one changes.
  */
 export function sameNamed(show: Named & Pick<Show, "organizer_id">): Pick<Named, "starts_on" | "ends_on"> | null {
-  type Theirs = Twin & { organizer_id: number };
   const others = showsAhead()
     .filter((s) => s.organizer_id !== show.organizer_id && oneShowName(s.name, show.name));
   if (!others.length) return null;
-  const all = (getDb().prepare(`${TWIN} AND (s.organizer_id = ? OR s.id IN (SELECT value FROM json_each(?)))`).all(show.organizer_id, JSON.stringify(others.map((s) => s.id))) as Theirs[]).sort(byTables);
-  const own = all.findIndex((s) => s.organizer_id === show.organizer_id && oneShowName(s.name, show.name));
+  const all = (getDb().prepare(`${TWIN} AND (s.organizer_id = ? OR s.id IN (SELECT value FROM json_each(?)))`).all(show.organizer_id, JSON.stringify(others.map((s) => s.id))) as Theirs[]).filter((s) => oneShowName(s.name, show.name)).sort(byTables);
+  const own = all.findIndex((s) => s.organizer_id === show.organizer_id);
   const far = (s: Named) => Math.abs(Date.parse(s.starts_on) - Date.parse(show.starts_on));
-  return all.slice(0, Math.max(own, 0)).filter((s) => s.organizer_id !== show.organizer_id).sort((a, b) => far(a) - far(b))[0] ?? null;
+  return all.slice(0, Math.max(own, 0)).filter((s) => s.organizer_id !== show.organizer_id && isKnown(s, all)).sort((a, b) => far(a) - far(b))[0] ?? null;
 }
 /** What the line says. It accuses nobody, and repeats nothing somebody else wrote: a title can be an insult. */
 export function listedApart(other: Pick<Named, "starts_on" | "ends_on">, show: Pick<Named, "starts_on" | "ends_on">): string {

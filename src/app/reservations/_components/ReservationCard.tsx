@@ -7,7 +7,7 @@ import { PlaceText } from "@/components/boxes/PlaceText";
 import { cardGradeLine, cardSetLine } from "@/components/format";
 import { senderTag } from "@/components/sender";
 import { NotWho } from "@/components/NotWho";
-import { notWho } from "@/lib/look-alike";
+import { aboutFees, notOrganizer, notWho } from "@/lib/look-alike";
 import { MarketValue, type MarketValueData } from "@/components/MarketValue";
 import type { BadgeTone } from "@/components/ui";
 import { AddDealCard } from "@/components/passport/AddDealCard";
@@ -68,10 +68,12 @@ export interface ReservationCardProps {
   /** The card itself, for the person who took it home. */
   deals?: readonly DealCard[];
 }
+/** Who asks for this hold, where the name or the note sounds like the organizer's. */
+export const holdNot = (r: ReservationView): string => notWho(r.requester_name, r.requester_booth, r.show_name) || (!r.vendor_runs && aboutFees(`${r.note} ${r.eta}`) ? notOrganizer(r.show_name) : "");
 /** One reservation: a colored band with its state, what it is about, and what you can do next. */
 export function ReservationCard({ reservation: r, value, side, heldFor, hideCard, sku, kept, place, deals = [] }: ReservationCardProps) {
   const state = reservationState(r, side);
-  const open = isOpen(r), not = side === "vendor" && !r.requester_runs && notWho(r.requester_name, r.requester_booth, r.show_name);
+  const open = isOpen(r), not = side === "vendor" && !r.requester_runs && holdNot(r);
   const other = side === "vendor" ? r.requester_name : r.vendor_name;
   // Which of a dozen lines of this card it is: what the vendor reads on the card itself, and where to reach for it.
   const own = side === "vendor" ? [sku, r.at_table ? `Table ${r.at_table}` : tablesOf(r.booth).length > 0 && "Table not said", (r.at_table || tablesOf(r.booth).length > 0) && kept].filter(Boolean).join(" · ") : "";

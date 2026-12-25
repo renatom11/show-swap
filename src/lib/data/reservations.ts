@@ -45,6 +45,8 @@ export type ReservationView = Reservation &
     requester_name: string;
     /** 1: they run this show. */
     requester_runs: number;
+    /** 1: the vendor does. */
+    vendor_runs: number;
     /** Of their own table at this show, '' without a number. Null: a visitor, whatever they call themselves. */
     requester_booth: string | null;
   };

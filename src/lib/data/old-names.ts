@@ -5,7 +5,7 @@
 import { getDb, kept } from "@/lib/db";
 import { isNoBooth } from "@/lib/floormap";
 import type { Clock } from "@/lib/format";
-import { accuses, blamesAll, blamesOne, isSuspect, mayBlame, pointsAt, posesAsShow, sameShowName, saysOver, saysOverShort, saysShowSwap, vendorKey } from "@/lib/look-alike";
+import { accuses, blamesAll, blamesIn, blamesOne, isSuspect, mayBlame, pointsAt, posesAsShow, sameShopName, sameShowName, saysOff, saysOver, saysOverShort, saysShowSwap, shopKey, similarVendorName, vendorKey } from "@/lib/look-alike";
 import type { Show } from "@/lib/types";
 import { PosingError } from "./errors";
 import { notify } from "./notifications";
@@ -18,36 +18,83 @@ type Listed = Pick<Show, "id" | "name" | "starts_on" | "ends_on" | "city" | "reg
 /** Shows that are not over, however they are called. Few, and kept until one changes. */
 export const showsAhead = (): readonly Listed[] => kept<Listed>("SELECT id, name, starts_on, ends_on, city, region, organizer_id FROM shows WHERE removed_at = '' AND ends_on >= ? ORDER BY id", todayIso());
 
-/** Whom this name poses as: "ShowSwap", or the show whose organizer it could be. "" for everybody else, and for the organizer of a show by that name. */
-export function posesAs(name: string, userId = 0): string {
-  if (!isSuspect(name)) return "";
-  if (saysShowSwap(name)) return "ShowSwap";
-  const shows = showsAhead().filter((s) => posesAsShow(name, s.name));
-  return shows.some((s) => s.organizer_id === userId) ? "" : shows[0]?.name ?? "";
+type Of = Pick<Show, "id" | "name" | "organizer_id">;
+/** Whom a name poses as. `also`: this account runs a show by that name, and somebody else runs one too. */
+interface Posing { as: string; also?: boolean }
+/**
+ * Does this name make people think of the organizer of a show, or of ShowSwap? Not for whoever runs EVERY current show of that name: a copy, listed in a
+ * minute, opens no door. `at`: for a table at this show, where only its own organizer has such a name, whatever else they run. Whoever runs one of
+ * several keeps the name they had (`had`): a copy takes nothing from the first one either.
+ */
+export function posesAs(name: string, userId = 0, at?: Of, had = ""): Posing | null {
+  if (!isSuspect(name)) return null;
+  if (saysShowSwap(name)) return { as: "ShowSwap" };
+  if (at?.organizer_id === userId && userId && posesAsShow(name, at.name)) return null;
+  const shows = showsAhead().filter((s) => posesAsShow(name, s.name)), own = shows.filter((s) => s.organizer_id === userId).length;
+  if (!shows.length || !at && own && (own === shows.length || vendorKey(name) === vendorKey(had))) return null;
+  // Behind their own table at a show of theirs by another name.
+  if (at?.organizer_id === userId && userId && own === shows.length) return null;
+  return { as: (shows.find((s) => s.id === at?.id) ?? shows[0]).name, ...(own > 0 && { also: true }) };
 }
-/** For an account, and for a table. `userId` 0: before there is an account. */
-export function assertNotPosing(name: string, userId = 0): void {
-  const as = posesAs(name, userId);
-  if (as) throw new PosingError(as === "ShowSwap" ? "“ShowSwap” in a name makes people think that you work for this site. Use your own name or your shop’s"
-    : `People would think that you run ${as}. Use your own name or your shop’s. If you do run it, use the account that listed it`);
+/** For an account (`had`: its name until now), and with `at` for a table. `userId` 0: before there is an account. */
+export function assertNotPosing(name: string, userId = 0, at?: Of, had = ""): void {
+  const p = posesAs(name, userId, at, had);
+  if (p) throw new PosingError(p.as === "ShowSwap" ? "“ShowSwap” in a name makes people think that you work for this site. Use your own name or your shop’s"
+    : at && p.also ? `At ${at.name} only its own organizer can have a name like this. Use your own name or your shop’s`
+    : p.also ? `Somebody else has listed a show called ${p.as} too, so people could not tell who runs which. Use your own name or your shop’s`
+    : `People would think that you run ${p.as}. Use your own name or your shop’s. If you do run it, use the account that listed it`);
 }
 
 // ---------------------------------------------------------------- tables
 
 /** Why visitors do not read the name of this table. */
-const whyOff = (name: string, userId: number, booth: string, others: () => { name: string; booth: string }[]): string => {
-  const as = posesAs(name, userId);
-  if (as) return as === "ShowSwap" ? "it has “ShowSwap” in it, and you do not work for this site" : `people would think that you run ${as}`;
+const whyOff = (name: string, userId: number, booth: string, showId: number, others: () => { name: string; booth: string }[]): string => {
+  const p = isSuspect(name) ? posesAs(name, userId, showOf(showId)) : null;
+  if (p) return p.as === "ShowSwap" ? "it has “ShowSwap” in it, and you do not work for this site" : p.also ? "only the organizer of this show can have a name like that here" : `people would think that you run ${p.as}`;
   const whom = mayBlame(name) && accuses(name, { name, booth, labels: [], others: others() }, onCards);
   return whom ? `it speaks badly of others at the show (${whom})` : "";
 };
-type Row = Pick<OpenCase, "user_id" | "name" | "booth">;
+type Row = Pick<OpenCase, "id" | "show_id" | "user_id" | "name" | "booth">;
+type Its = Of & Pick<Show, "city" | "region">;
+/** Also of a show that is over. Kept, and asked only for a name with such a word, or a table that could be a copy. */
+const showOf = (showId: number): Its | undefined => kept<Its>("SELECT id, name, organizer_id, city, region FROM shows WHERE id = ?", showId)[0];
 const suspects = new WeakMap<readonly Row[], Row[]>();
 /** Of the tables of a show, those whose name visitors do not read, and why. Looks only at names with a word that could be one of these: nearly always none. */
 export function namesOff(rows: readonly Row[]): ReadonlyMap<number, string> {
   let some = suspects.get(rows);
   if (!some) suspects.set(rows, (some = rows.filter((r) => isSuspect(r.name))));
-  return new Map(some.flatMap((r) => { const why = whyOff(r.name, r.user_id, r.booth, () => rows.filter((o) => o !== r)); return why ? [[r.user_id, why] as const] : []; }));
+  return new Map(some.flatMap((r) => { const why = whyOff(r.name, r.user_id, r.booth, r.show_id, () => rows.filter((o) => o !== r)); return why ? [[r.user_id, why] as const] : []; }));
+}
+const firsts = new WeakMap<readonly Row[], Map<string, Row[]>>();
+/**
+ * The table that had this name first, or undefined: the same name, also with "Cards" or "Shop" behind it, or that table's own number in a name like its. What everybody
+ * at a show may be called by, its own name and its town, is nobody's: "Motor City Cards" and "Motor City Slabs" are two shops.
+ */
+export function firstWith(rows: readonly Row[], me: Row): Row | undefined {
+  let by = firsts.get(rows);
+  if (!by) {
+    firsts.set(rows, (by = new Map()));
+    for (const r of rows) for (const k of new Set([vendorKey(r.name), shopKey(r.name).key])) if (k) { const l = by.get(k); if (l) l.push(r); else by.set(k, [r]); }
+  }
+  const older = [...new Set([vendorKey(me.name), shopKey(me.name).key].flatMap((k) => by.get(k) ?? []))].filter((o) => o.id < me.id).sort((a, b) => a.id - b.id);
+  const same = older.find((o) => sameShop(o.name, me.name, me.show_id));
+  if (same || !/\d/.test(me.name)) return same;
+  const at = pointsAt(me.name, { name: me.name, booth: me.booth, labels: [], others: rows.filter((r) => r !== me) }, onCards);
+  return at?.kind === "booth" ? rows.find((r) => r.id < me.id && r.booth.trim().toUpperCase() === at.what && similarVendorName(r.name, me.name)) : undefined;
+}
+const copies = new WeakMap<readonly Row[], ReadonlySet<number>>();
+/** Tables without a number whose name somebody else had first. */
+export function copiesIn(rows: readonly Row[]): ReadonlySet<number> {
+  let had = copies.get(rows);
+  if (!had) copies.set(rows, (had = new Set(rows.filter((r) => isNoBooth(r.booth) && firstWith(rows, r)).map((r) => r.id))));
+  return had;
+}
+/** Two names of vendors that are one, at this show. */
+export function sameShop(a: string, b: string, showId: number): boolean {
+  if (vendorKey(a) && vendorKey(a) === vendorKey(b)) return true;
+  if (!sameShopName(a, b)) return false;
+  const { rest } = [shopKey(a), shopKey(b)].sort((x, y) => y.words - x.words)[0], show = showOf(showId), known = new Set(`${show?.name ?? ""} ${show?.city ?? ""} ${show?.region ?? ""}`.split(/\s+/).map(vendorKey));
+  return !onCards(rest) && !rest.split(" ").every((w) => known.has(vendorKey(w)));
 }
 /** What stands in its place. */
 export const boothName = (booth: string): string => (isNoBooth(booth) ? "A table without a number" : `Booth ${booth.trim()}`);
@@ -56,7 +103,7 @@ export function nameAt(showId: number | null, userId: number, name: string): str
   return showId === null || !isSuspect(name) ? name : openCases(showId).find((c) => c.user_id === userId)?.name ?? name;
 }
 
-export interface NameAsk { /** Visitors do not read it now. */ off: boolean; text: string }
+export interface NameAsk { /** Visitors do not read it now. */ off: boolean; /** The table is not in the list: a copy without a number and without cards. */ hidden?: boolean; text: string }
 /** What the owner of a table is asked about a name from before the rules. Of two with one name it is the one who came second, unless the organizer's list has them. */
 export function nameAsk(show: Pick<Show, "id" | "organizer_id">, userId: number): NameAsk | null {
   const cases = openCases(show.id), me = cases.find((c) => c.user_id === userId);
@@ -64,34 +111,45 @@ export function nameAsk(show: Pick<Show, "id" | "organizer_id">, userId: number)
 }
 function askOf(show: Pick<Show, "id" | "organizer_id">, me: OpenCase, cases: readonly OpenCase[]): NameAsk | null {
   if (me.typed) return { off: true, text: `Visitors read “${me.name}” and not your name, because ${namesOff(cases.map((c) => ({ ...c, name: c.typed ?? c.name }))).get(me.user_id)}` };
-  const others = cases.filter((c) => c.id !== me.id), at = /\d/.test(me.name) ? pointsAt(me.name, { name: me.name, booth: me.booth, labels: [], others }, onCards) : null;
-  if (at?.kind === "booth") return { off: false, text: `Your name has the number of another table in it (booth ${at.what}). Visitors go by it` };
-  const key = vendorKey(me.name), twin = key && others.find((o) => o.id < me.id && !o.typed && vendorKey(o.name) === key);
-  return twin && !onPaper(show, me) ? { off: false, text: `Another table here had this name first${isNoBooth(twin.booth) ? "" : ` (booth ${twin.booth})`}. Add what tells you apart, such as your town` } : null;
+  const hidden = me.unlisted && { hidden: true }, others = cases.filter((c) => c.id !== me.id), at = /\d/.test(me.name) ? pointsAt(me.name, { name: me.name, booth: me.booth, labels: [], others }, onCards) : null;
+  if (at?.kind === "booth") return { off: false, ...hidden, text: `Your name has the number of another table in it (booth ${at.what}). Visitors go by it` };
+  const twin = others.filter((o) => o.id < me.id && !o.typed).find((o) => sameShop(o.name, me.name, show.id));
+  return twin && !onPaper(show, me) ? { off: false, ...hidden, text: `Another table here had this name first${isNoBooth(twin.booth) ? "" : ` (booth ${twin.booth})`}. Add what tells you apart, such as your town` } : null;
 }
 
 // ---------------------------------------------------------------- shows
 
 export type ShowWords = Pick<Show, "name" | "venue" | "city" | "description">;
-/** What is wrong with the words of a show, or null. `over`: another organizer's show with tables, said to be cancelled or the like. `whom`: tables that are accused. */
-export interface TitleAsk { over?: string; whom?: string }
+/** Where it stands, as the form calls it. */
+const FIELDS = { name: "name", venue: "venue line", city: "city line", description: "text under “About the show”" } as const;
+/**
+ * What is wrong with the words of a show, or null. `over`: another organizer's show with tables, said to be cancelled or the like. `whom`: tables that are accused.
+ * `off`: a title that says that the show is off, `says`: one that accuses somebody (saysOff, blamesIn).
+ */
+export interface TitleAsk { at: keyof typeof FIELDS; over?: string; whom?: string; off?: true; says?: string }
 export function titleAsk(organizerId: number, next: ShowWords, was?: ShowWords, own = 0): TitleAsk | null {
-  const said = [next.name, next.venue, next.city, next.description], now = said.filter((s, i) => s && s !== [was?.name, was?.venue, was?.city, was?.description][i]);
-  if (!now.some(mayBlame)) return null;
+  const now = (Object.keys(FIELDS) as TitleAsk["at"][]).filter((f) => next[f] && next[f] !== was?.[f]).map((at) => ({ at, text: next[at] }));
+  if (!now.some((t) => mayBlame(t.text))) return null;
   const shows = showsAhead(), withTables = shows.filter((s) => s.organizer_id !== organizerId && openCases(s.id).some((c) => c.user_id !== s.organizer_id));
   // Their own show by that name, with tables and there before the other one, may be called off.
   const mine = shows.filter((s) => s.organizer_id === organizerId && s.id !== own && openCases(s.id).length > 0);
   for (const s of withTables) {
     if (mine.some((o) => o.id < s.id && sameShowName(o.name, s.name))) continue;
-    if (now.some((t) => t !== next.description && (saysOver(t, s.name) || saysOverShort(t, s)))) return { over: s.name };
+    const t = now.find((t) => t.at !== "description" && (saysOver(t.text, s.name) || saysOverShort(t.text, s) || t.at !== "name" && saysOff(t.text) && sameShowName(t.text, s.name)));
+    if (t) return { at: t.at, over: s.name };
   }
-  const all = now.map(blamesAll).find(Boolean);
-  if (all) return { whom: all };
+  const title = now.find((t) => t.at === "name")?.text ?? "";
+  if (saysOff(title)) return { at: "name", off: true };
+  for (const t of now) { const whom = blamesAll(t.text); if (whom) return { at: t.at, whom }; }
   const tables = kept<{ name: string }>("SELECT DISTINCT u.name FROM show_vendors sv JOIN users u ON u.id = sv.user_id JOIN shows s ON s.id = sv.show_id WHERE sv.removed_at = '' AND s.removed_at = '' AND s.ends_on >= ? AND sv.user_id <> ?", todayIso(), organizerId);
-  const names = [...tables.map((t) => t.name).filter((n) => !isSuspect(n)), ...withTables.map((s) => s.name)], whom = now.map((t) => blamesOne(t, names, onCards)).find(Boolean);
-  return whom ? { whom } : null;
+  const names = [...tables.map((t) => t.name).filter((n) => !isSuspect(n)), ...withTables.map((s) => s.name)];
+  for (const t of now) { const whom = blamesOne(t.text, names, onCards); if (whom) return { at: t.at, whom }; }
+  const says = blamesIn(title);
+  return says ? { at: "name", says } : null;
 }
-export const titleWords = (a: TitleAsk): string => (a.over ? `People would think you mean ${a.over}, which is another organizer’s show` : `This speaks badly of others (${a.whom})`);
+/** Whole sentences but for the last stop. `where`: also say which field it is, when nobody has just typed into one. */
+export const titleWords = (a: TitleAsk, where = false): string => (a.off ? "Is your show off? Use the button for it. A title is only a name"
+  : `${a.over ? `People would think you mean ${a.over}, which is another organizer’s show` : `This speaks badly of others (${a.whom ?? `“${a.says}”`})`}${where && a.at !== "name" ? `. It is the ${FIELDS[a.at]}` : ""}`);
 /** Not in the lists: a show without a single table whose words would be refused today. Its own page stays. */
 export const leftOut = (show: Show): boolean => [show.name, show.venue, show.city, show.description].some(mayBlame) && !openCases(show.id).length && titleAsk(show.organizer_id, show, undefined, show.id) !== null;
 
@@ -104,7 +162,7 @@ export function sweepOldNames(at: Clock = new Date()): void {
     const show = getDb().prepare("SELECT * FROM shows WHERE id = ?").get(s.id) as Show, title = titleAsk(show.organizer_id, show, undefined, show.id), cases = openCases(show.id);
     if (title) notify(show.organizer_id, {
       kind: "desk", dedupeKey: `words:show:${show.id}`, href: `/shows/${show.slug}/edit`,
-      text: `Please give your show other words. ${titleWords(title)}.${cases.length ? "" : " Until then it is not in the list of shows. Its own page still opens."}`,
+      text: `Please give your show other words. ${titleWords(title, true)}.${cases.length ? "" : " Until then it is not in the list of shows. Its own page still opens."}`,
     });
     for (const c of cases) {
       const ask = c.user_id === show.organizer_id ? null : askOf(show, c, cases);

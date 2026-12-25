@@ -23,7 +23,7 @@ import { getShow } from "./shows";
 import { getVendor } from "./vendors";
 import { normalizeText, nowIso } from "./util";
 import { nameAt } from "./old-names";
-import { isThere, listedAt, listedIn, openCases } from "./sheets";
+import { isThere, listedAt, listedIn, listedCases } from "./sheets";
 
 export type PreviewKind = "show" | "case" | "card";
 /** Kept pictures, all together. About 40 MB at the most. */
@@ -47,7 +47,7 @@ const pretty = (category: string) => (/pok[eé]mon/i.test(category) ? "Pokémon"
 /** What is true of a show at this moment, for its picture. Counts what is open to anybody: cards that are still there, of open cases. */
 export function hallFacts(show: Pick<Show, "id" | "name" | "starts_on" | "ends_on" | "city" | "region" | "slug" | "timezone" | "venue" | "entry" | "entry_child"> & { called_off?: string }, at: Date = new Date()): HallFacts {
   if (show.called_off) return { show: showOf(show), vendors: 0, cards: 0, kinds: [], names: [], sold: false, about: ["It does not take place"], early: false, asOf: "", map: null, off: true };
-  const vendors = openCases(show.id).map(({ id, booth, name }) => ({ id, booth, name }));
+  const vendors = listedCases(show.id).map(({ id, booth, name }) => ({ id, booth, name }));
   const counts = new Map<string, { id: number; category: string; n: number }>();
   let sold = false;
   for (const l of listedAt(show.id)) {
@@ -195,7 +195,7 @@ export function pictureVersion(kind: PreviewKind, id: number): string {
   const row = kind === "show"
     ? {
         ...(getDb().prepare("SELECT s.name, s.starts_on, s.ends_on, s.city, s.region, s.venue, s.entry, s.entry_child, s.called_off, (SELECT updated_at FROM show_maps m WHERE m.show_id = s.id) AS map FROM shows s WHERE s.id = ?").get(id) as object),
-        vendors: openCases(id).length, cards: listedAt(id).filter(isThere).length,
+        vendors: listedCases(id).length, cards: listedAt(id).filter(isThere).length,
       }
     : kind === "case"
       ? {

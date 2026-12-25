@@ -146,7 +146,7 @@ export function updateProfile(userId: number, patch: { name?: string; bio?: stri
   const name = patch.name !== undefined ? patch.name.trim() : current.name;
   if (!name) throw new ValidationError("Name cannot be empty");
   const bio = patch.bio !== undefined ? patch.bio.trim() : current.bio;
-  assertNotPosing(name, userId);
+  assertNotPosing(name, userId, undefined, current.name);
   assertOwnWords(userId, { name, words: bio !== current.bio ? bio : "" });
   getDb().prepare("UPDATE users SET name = ?, bio = ? WHERE id = ?").run(name, bio, userId);
   return getUser(userId)!;

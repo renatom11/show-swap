@@ -11,7 +11,7 @@ import { TradesButton } from "@/app/trades/_components/TradesButton";
 import { AutoRefresh } from "./_components/AutoRefresh";
 import { RunsShow } from "./_components/RunsShow";
 import { NotWho } from "@/components/NotWho";
-import { notWho } from "@/lib/look-alike";
+import { aboutFees, notOrganizer, notWho } from "@/lib/look-alike";
 import { timeAgo } from "./_lib/time";
 
 export const metadata: Metadata = { title: "Inbox" };
@@ -44,7 +44,7 @@ export default async function InboxPage() {
 
 function ThreadRow({ thread: t, me }: { thread: ThreadSummary; me: number }) {
   const unread = t.unread > 0;
-  const not = t.runs_show ? "" : notWho(t.other_name, t.other_booth, t.show_name), about = t.card_title && (t.i_am_vendor ? `Your ${t.card_title}` : t.card_title);
+  const not = t.runs_show ? "" : notWho(t.other_name, t.other_booth, t.show_name) || (!t.i_run && t.last_sender_id !== me && aboutFees(t.last_body ?? "") ? notOrganizer(t.show_name) : ""), about = t.card_title && (t.i_am_vendor ? `Your ${t.card_title}` : t.card_title);
   return (
     <Link
       href={`/inbox/${t.id}`}
@@ -53,10 +53,14 @@ function ThreadRow({ thread: t, me }: { thread: ThreadSummary; me: number }) {
       className="grid grid-cols-[0.75rem_minmax(0,1fr)_auto] items-baseline gap-x-3 px-4 py-4 -outline-offset-3 hover:bg-sunken"
     >
       <span aria-hidden="true" className={cx("size-3 self-center rounded-full", unread && "bg-danger")} />
-      <span className="flex min-w-0 flex-wrap items-baseline gap-x-2"><span className="type-title truncate text-lg">{t.other_name}</span>{t.runs_show === 1 ? <RunsShow /> : not ? <NotWho text={not} /> : t.i_am_vendor && t.show_id !== null && <span className="text-sm text-muted">{senderTag(t.other_booth)}</span>}</span>
-      <time dateTime={t.last_at!} className="text-sm text-muted">{timeAgo(t.last_at!)}</time>
+      {/* With large text the time goes below the name, so that the name is never cut to a letter. */}
+      <span className="col-span-2 flex min-w-0 flex-wrap items-baseline gap-x-3">
+        <span className="flex min-w-[min(100%,7rem)] flex-1 flex-wrap items-baseline gap-x-2"><span className="type-title min-w-0 text-lg wrap-break-word">{t.other_name}</span>{t.runs_show === 1 ? <RunsShow /> : !not && t.i_am_vendor && t.show_id !== null && <span className="text-sm text-muted">{senderTag(t.other_booth)}</span>}</span>
+        <time dateTime={t.last_at!} className="text-sm text-muted">{timeAgo(t.last_at!)}</time>
+      </span>
+            {not && <NotWho text={not} className="col-span-2 col-start-2 w-fit" />}
       <span className="col-span-2 col-start-2 truncate text-sm text-muted">{[about, t.show_name].filter(Boolean).join(" · ") || "General"}</span>
-      <span className={cx("col-start-2 mt-1 truncate", unread ? "font-bold" : "text-muted")}>
+      <span className={cx("col-start-2 mt-1 line-clamp-2 min-w-0 wrap-break-word", unread ? "font-bold" : "text-muted")}>
         {t.last_sender_id === me && "You: "}{t.last_body}
       </span>
       {unread && (

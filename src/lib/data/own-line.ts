@@ -4,17 +4,24 @@
 import { getDb } from "@/lib/db";
 import { isNoBooth } from "@/lib/floormap";
 import { showPhase } from "@/lib/format";
-import { blamesAll, pointsAt, sameVendorName, similarVendorName, speaksOf, vendorKey, withTown, type About, type Hall } from "@/lib/look-alike";
+import { blamesAll, claimsShow, pointsAt, saysThisOff, similarVendorName, speaksOf, vendorKey, withTown, type About, type Hall } from "@/lib/look-alike";
 import type { Show } from "@/lib/types";
 import { NameTakenError, OtherTableError, ValidationError } from "./errors";
 import { getShowMap } from "./maps";
 import { notify } from "./notifications";
-import { assertNotPosing } from "./old-names";
+import { assertNotPosing, sameShop } from "./old-names";
 import { onPaper } from "./paper-list";
-import { openCases } from "./sheets";
+import { listedCases, openCases } from "./sheets";
 import { assertActive } from "./standing";
 import { assertOpenHere } from "./stops";
 import { onCards } from "./vouch";
+
+type At = Pick<Show, "id" | "name" | "organizer_id">;
+const showAt = (id: number) => getDb().prepare("SELECT id, name, organizer_id FROM shows WHERE id = ?").get(id) as At;
+/** What only the organizer may write where visitors read it: that they run the show, that its fees are paid here, that it is off. */
+function assertNoClaim(show: At, userId: number, ...lines: string[]): void {
+  if (show.organizer_id !== userId && lines.some((l) => l && (claimsShow(l) || saysThisOff(l, show.name)))) throw new ValidationError("Only the organizer of this show can write that. Write about your own table");
+}
 
 type Other = { id: number; name: string; booth: string };
 type Tables = Omit<Hall, "others"> & { others: Other[] };
@@ -32,7 +39,7 @@ const personOf = (userId: number) => getDb().prepare("SELECT name, bio FROM user
  * keeps the plain name, whoever came first. Before a table is public, before there is an account (`userId` 0), and when an account gets another name.
  */
 export function assertNameFree(show: Pick<Show, "id" | "name" | "organizer_id">, name: string, booth: string, userId = 0, where?: string, /** Tables that are about to lose their number (./invited). */ without: readonly number[] = []): void {
-  assertNotPosing(name, userId);
+  assertNotPosing(name, userId, show);
   assertOpenHere(show, userId, { name, booth });
   const hall = hallOf(show.id, userId, booth, name);
   for (const o of hall.others) if (without.includes(o.id)) o.booth = "";
@@ -48,12 +55,13 @@ function ownName(hall: Tables, where?: string): void {
 /** When a table is saved: a name from before this was asked. It stays as it is until its owner writes another. */
 export function assertNameOwn(userId: number, showId: number, booth: string): void {
   const { name } = personOf(userId);
-  assertNotPosing(name, userId);
+  assertNotPosing(name, userId, showAt(showId));
   ownName(hallOf(showId, userId, booth, name));
 }
-function nameFree(show: Pick<Show, "id" | "organizer_id">, hall: Tables, where?: string): void {
+/** `own`: their table there, when it is an account that gets another name, and `was`, the name until now. Whoever had it first may write it in another way. */
+function nameFree(show: Pick<Show, "id" | "organizer_id">, hall: Tables, where?: string, own?: { id: number; was: string }): void {
   const said = speaksOf(hall.name, { ...hall, name: "" }, false, onCards);
-  const twins = hall.others.filter((o) => sameVendorName(o.name, hall.name) || said?.kind === "name" && o.name === said.what);
+  const twins = hall.others.filter((o) => sameShop(o.name, hall.name, show.id) && !(own && o.id > own.id && sameShop(own.was, hall.name, show.id)) || said?.kind === "name" && o.name === said.what);
   const twin = twins.length && onPaper(show, hall) ? twins.find((t) => onPaper(show, t)) : twins[0];
   if (!twin) return;
   throw new NameTakenError({ show_vendor_id: twin.id, name: twin.name, booth: isNoBooth(twin.booth) ? "" : twin.booth }, withTown(hall.name), where);
@@ -62,7 +70,7 @@ function nameFree(show: Pick<Show, "id" | "organizer_id">, hall: Tables, where?:
 export interface NameTwins { id: number; user_id: number; name: string; booth: string }
 /** Other tables of this show with the same name or a similar one. It stands on the pages of both, in the same words, and says nothing about either. */
 export function nameTwins(showId: number, of: { id: number; name: string }): NameTwins[] {
-  return openCases(showId).filter((c) => c.id !== of.id && similarVendorName(c.name, of.name)).slice(0, 3).map((c) => ({ id: c.id, user_id: c.user_id, name: c.name, booth: isNoBooth(c.booth) ? "" : c.booth }));
+  return listedCases(showId).filter((c) => c.id !== of.id && similarVendorName(c.name, of.name)).slice(0, 3).map((c) => ({ id: c.id, user_id: c.user_id, name: c.name, booth: isNoBooth(c.booth) ? "" : c.booth }));
 }
 /** "That table uses my name": the organizer hears it, once for each table. Only from somebody who has a table there with such a name. */
 export function askAboutName(userId: number, showVendorId: number): void {
@@ -81,6 +89,7 @@ export function askAboutName(userId: number, showVendorId: number): void {
 /** A line of their table at one show. `booth`: the number they have, or are about to have. */
 export function assertOwnLine(userId: number, showId: number, booth: string, line: string): void {
   if (!line.trim() && booth.trim().length < 4) return;
+  assertNoClaim(showAt(showId), userId, line, booth);
   const all = blamesAll(line);
   if (all) throw new ValidationError(`Write about your own table. This speaks badly of others (${all})`);
   const hall = hallOf(showId, userId, booth, personOf(userId).name);
@@ -91,6 +100,7 @@ export function assertOwnLine(userId: number, showId: number, booth: string, lin
 /** Before a table is public: the name and the profile that come with it. */
 export function assertOwnProfile(userId: number, showId: number, booth: string): void {
   const { name, bio } = personOf(userId);
+  assertNoClaim(showAt(showId), userId, bio);
   const about = said(hallOf(showId, userId, booth, name), name, bio);
   if (about) throw new ValidationError(`${why(about, "this show")}. It is in your name or your profile. Change it under Account, then join`);
 }
@@ -105,7 +115,8 @@ export function assertOwnWords(userId: number, { name, words }: { name?: string;
     const was = personOf(userId).name, hall = hallOf(t.id, userId, t.booth, name ?? was);
     if (name !== undefined) ownName(hall, t.name);
     // Written in another way, it is still the name they have.
-    if (name !== undefined && vendorKey(name) !== vendorKey(was)) { assertOpenHere(t, userId, { name }, t.own); nameFree(t, hall, t.name); }
+    if (name !== undefined && vendorKey(name) !== vendorKey(was)) { assertNotPosing(name, userId, t); assertOpenHere(t, userId, { name }, t.own); nameFree(t, hall, t.name, { id: t.own, was }); }
+    assertNoClaim(t, userId, words);
     const about = said(hall, name ?? "", words);
     if (about) throw new ValidationError(why(about, t.name));
   }

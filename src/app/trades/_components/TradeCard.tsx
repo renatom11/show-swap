@@ -3,6 +3,7 @@ import Link from "@/components/Link";
 import { cx } from "@/components/cx";
 import { plural } from "@/components/format";
 import { Badge, type BadgeTone } from "@/components/ui";
+import { NotWho } from "@/components/NotWho";
 import { AddDealCard } from "@/components/passport/AddDealCard";
 import { MissingNote } from "@/components/missing/MissingNote";
 import { handedOverIds, noticesForCards, sawMissing, wentOf, type DealCard, type MarketValues, type TradeCard as TradeCardData, type TradeView } from "@/lib/data";
@@ -75,6 +76,7 @@ export function TradeCard({ trade: t, me, values, threadLink, deals = [] }: Trad
         <div className="text-sm">
           <p className="font-bold">{t.i_proposed ? "Your note" : `Note from ${t.other_name}`}</p>
           <p className="whitespace-pre-line wrap-anywhere">{t.note}</p>
+          {t.not && <NotWho text={t.not} className="mt-1 w-fit" />}
         </div>
       )}
       {!threadLink && <ReferenceNote values={[...t.give, ...t.get].map((c) => (c.card_id === null ? null : values[c.card_id]))} />}

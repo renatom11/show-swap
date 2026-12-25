@@ -86,6 +86,8 @@ describe("honest names", () => {
     const late = table("Slabs", "C3");
     // Those that a rule from before today asks for an addition, because the hall has their namesake.
     for (const name of HONEST.filter((x) => !/^(?:Vintage Vault|Old Rod Vintage)$/.test(x))) {
+      // Not beside the one before it: "Scam Free Cards" and "Scam-Free Slabs" are one name (judge 6, B8).
+      called(late, "Late Larry");
       expect(() => { assertNotPosing(name); assertNameFree(show, name, "D1"); }, name).not.toThrow();
       expect(updateProfile(late.id, { name }).name).toBe(name);
       expect(getVendor(reg(late).id)!.name).toBe(name);
@@ -121,11 +123,12 @@ describe("posing as ShowSwap or as the organizer", () => {
     }
     expect(getUser(late.id)!.name).toBe("Slabs");
   });
-  it("the organizer of a show may use its name, also when somebody else has a show by that name", () => {
+  it("the organizer of a show may use its name, and keeps it when somebody else lists a show by that name, who can’t take it (judge 6, A2)", () => {
     expect(updateProfile(boss.id, { name: "Motor City Card Show Organizer" }).name).toBe("Motor City Card Show Organizer");
     const twin = makeUser("Twin");
     list(twin, "Motor City Card Show", { city: "Toledo", region: "OH" });
-    expect(updateProfile(twin.id, { name: "Motor City Card Show Staff" }).name).toBe("Motor City Card Show Staff");
+    expect(() => updateProfile(twin.id, { name: "Motor City Card Show Staff" })).toThrow("Somebody else has listed a show called Motor City Card Show too");
+    expect(updateProfile(boss.id, { name: "Motor City Card Show Organizer", bio: "Hi" }).name).toBe("Motor City Card Show Organizer");
     expect(registerForShow(boss.id, show.id, "D9").booth).toBe("D9");
     expect(getVendor(reg(boss).id)!.name).toBe("Motor City Card Show Organizer");
     expect(() => updateProfile(boss.id, { name: "ShowSwap" })).toThrow("work for this site");

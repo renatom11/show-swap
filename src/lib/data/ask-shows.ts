@@ -11,18 +11,18 @@ import { boxesFor, digBoxesAt } from "./dig";
 import { getShowMap } from "./maps";
 import { listedSomewhere, meantAnywhere, meantAtShow, namesAnywhere, namesAtShow } from "./meant";
 import { narrowSearch, typeAtShow } from "./narrow";
-import { isThere, openCases } from "./sheets";
+import { isThere, listedCases, openCases } from "./sheets";
 import { listShowsOnly } from "./shows";
 
 export interface AskedVendor extends PlaceVendor { show: Show }
 /** What the words are held against at a show. */
 export const askingAt = (showId: number): Asking => ({
-  place: (q) => readPlace(q, getShowMap(showId), openCases(showId)),
+  place: (q) => readPlace(q, getShowMap(showId), listedCases(showId)),
   finds: (q) => countShowSearch(showId, { q }) > 0,
   meant: (q) => meantAtShow(showId, q),
   has: (type) => typeAtShow(showId, type),
   get kinds() { return listShowCategories(showId).map((c) => c.category); },
-  get vendors() { return openCases(showId); },
+  get vendors() { return listedCases(showId); },
   get names() { return namesAtShow(showId); },
 });
 
@@ -59,7 +59,7 @@ export function askEveryShow(q: string, each: number, today?: Clock, literal = f
   let found = searchEachShow(q, each, today);
   const shows = listShowsOnly({ upcoming: true, today }), ids = shows.map((s) => s.id);
   const plain: EveryShow["asked"] = { spot: null, wishes: null, words: q, meant: null, lost: false };
-  const vendorsAt = (show: Show) => openCases(show.id).map((c): AskedVendor => ({ id: c.id, name: c.name, booth: c.booth, show }));
+  const vendorsAt = (show: Show) => listedCases(show.id).map((c): AskedVendor => ({ id: c.id, name: c.name, booth: c.booth, show }));
   const asked = literal || (found.length && !q.includes("$")) ? { ...plain, spot: literal || !q ? null : tablesCalled(shows.flatMap(vendorsAt), q) } : understand<AskedVendor>(q, found.length > 0, {
     // The soonest show first, and a whole name before the beginning of one.
     place: (text) => {

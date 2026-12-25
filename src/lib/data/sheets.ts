@@ -5,7 +5,7 @@
 // What a page prints about a card is always read from the tables, by the ids found here.
 import { isSoldCopy } from "./handed";
 import { getDb, kept, keptWork, type Changed } from "@/lib/db";
-import { boothName, namesOff } from "./old-names";
+import { boothName, copiesIn, namesOff } from "./old-names";
 import { cameLater, type CameLater } from "@/lib/fresh/rule";
 import type { Card, CardLocation, Intent, ShowCardStatus, ShowVendor } from "@/lib/types";
 
@@ -45,7 +45,7 @@ export interface Listed {
   /** Several copies: put aside by hand (./copies.ts). For the vendor's own pages. */
   held: number;
 }
-export interface OpenCase extends ShowVendor { name: string; /** What its owner calls it, where visitors read something else (./old-names.ts). */ typed?: string; bio: string; cards: readonly Listed[] }
+export interface OpenCase extends ShowVendor { name: string; /** What its owner calls it, where visitors read something else (./old-names.ts). */ typed?: string; /** Another table had this name first, and this one has neither a number nor cards: in no list that visitors read (listedCases). */ unlisted?: true; bio: string; cards: readonly Listed[] }
 
 /** As it is stored: names of sets and the like once, and the three words as one number. */
 interface Packed { words: string[]; rows: [id: number, card: number, how: number, name: number, set: number, number: string, variant: number, category: number, grader: number, grade: number, key: number, slot: string, total: number | null, /** Put in, in ms. */ at: number, year: number | null, /** 0 is left out, unless there is a table after it. */ lent?: number, table?: string][]; /** Cards that were no part of setting the case up, for ./fresh. */ late: CameLater[] }
@@ -140,9 +140,14 @@ function unpack(p: Packed, showVendorId: number, userId: number): Listed[] {
 export function openCases(showId: number): OpenCase[] {
   const regs = kept<ShowVendor & { name: string; bio: string }>(
     "SELECT sv.*, u.name AS name, u.bio AS bio FROM show_vendors sv JOIN users u ON u.id = sv.user_id WHERE sv.show_id = ? AND sv.removed_at = '' ORDER BY sv.id", showId);
-  const off = namesOff(regs);
-  return regs.map((r) => ({ ...r, ...(off.has(r.user_id) && { name: boothName(r.booth), typed: r.name }), cards: withoutCopies(unpack(packed(r.id), r.id, r.user_id)) }));
+  const off = namesOff(regs), copies = copiesIn(regs);
+  return regs.map((r) => {
+    const cards = withoutCopies(unpack(packed(r.id), r.id, r.user_id));
+    return { ...r, ...(off.has(r.user_id) && { name: boothName(r.booth), typed: r.name }), ...(!cards.length && copies.has(r.id) && { unlisted: true as const }), cards };
+  });
 }
+/** Those that visitors find in a list, on the map or by name. */
+export const listedCases = (showId: number): OpenCase[] => openCases(showId).filter((c) => !c.unlisted);
 // The same list for as long as it was made from the same one: see listedAt.
 const lines = new WeakMap<readonly Listed[], readonly Listed[]>();
 function withoutCopies(cards: readonly Listed[]): readonly Listed[] {

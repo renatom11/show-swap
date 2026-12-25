@@ -17,7 +17,7 @@ import { nameAt } from "./old-names";
 import { assertOpenHere } from "./stops";
 import { LEFT_MARK, offByOrganizer, tx } from "./util";
 import { assertActive } from "./standing";
-import { compareNocase, isThere, listedIn, openCases, type OpenCase } from "./sheets";
+import { compareNocase, isThere, listedCases, listedIn, type OpenCase } from "./sheets";
 import { readFirst } from "./strangers";
 import { settleTables } from "./which-table";
 
@@ -149,7 +149,7 @@ export const casesSay = (v: Pick<VendorSummary, "card_count" | "open_count">, pa
 
 /** Vendors at a show, by booth then name (public). Those without a number come after the others, and last whoever shows no cards either. */
 export function listVendors(showId: number): VendorSummary[] {
-  return openCases(showId).sort((a, b) => behind(a) - behind(b) || compareNocase(a.booth, b.booth) || compareNocase(a.name, b.name)).map(summary);
+  return listedCases(showId).sort((a, b) => behind(a) - behind(b) || compareNocase(a.booth, b.booth) || compareNocase(a.name, b.name)).map(summary);
 }
 
 export function getVendor(showVendorId: number): VendorSummary | null {
