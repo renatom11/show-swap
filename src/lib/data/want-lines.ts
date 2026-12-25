@@ -3,7 +3,7 @@
 // in ./want-answer, as for a short list.
 import { showPhase, type Clock } from "@/lib/format";
 import { cardGradeLine } from "@/components/format";
-import type { Show, Want } from "@/lib/types";
+import type { Intent, Show, Want } from "@/lib/types";
 import type { GlobalCaseEntry } from "./case";
 import { getShow } from "./shows";
 import { wantAnswers, type WantAnswer } from "./want-answer";
@@ -12,10 +12,11 @@ import { openCards, placed } from "./wants";
 
 export interface WantPlace { href: string; booth: string; vendor: string; /** "PSA 9", "LP": said where it is not the one they want. */ label: string }
 export interface WantLine { want: Want; /** Tables at this show that have it, or cards in another condition, and the first few of them. */ count: number; places: WantPlace[]; /** What to say when it matches nothing here. */ answer?: WantAnswer; /** The first other show that has one. */ elsewhere: Show | null }
-export interface WantLines { /** The show it is about. Null: no show has any of it. */ show: Show | null; live: boolean; here: WantLine[]; other: WantLine[]; none: WantLine[] }
+export interface WantLines { /** The show it is about. Null: no show has any of it. */ show: Show | null; live: boolean; here: WantLine[]; /** At a table here, and none of them is for sale. */ look: WantLine[]; other: WantLine[]; none: WantLine[] }
 /** Tables of one want that are named. */
 const PLACES = 4;
-const place = (e: GlobalCaseEntry): WantPlace => ({ href: `/shows/${e.show_slug}/cards/${e.show_card_id}`, booth: e.booth, vendor: e.vendor_name, label: cardGradeLine(e) });
+const place = (e: GlobalCaseEntry): WantPlace => ({ href: `/shows/${e.show_slug}/cards/${e.show_card_id}`, booth: e.booth, vendor: e.vendor_name, label: [cardGradeLine(e), e.intent === "pc" && "not for sale"].filter(Boolean).join(", ") });
+const forSale = (c: { intent: Intent }) => c.intent !== "pc";
 
 /** `slug`: the show somebody chose. Otherwise the one that is on, or else the first that has one of these cards. */
 export function wantLines(wants: readonly Want[], at?: Clock, slug = ""): WantLines {
@@ -25,14 +26,15 @@ export function wantLines(wants: readonly Want[], at?: Clock, slug = ""): WantLi
   const met = new Set(hits.flat().map((c) => c.show_id)), all = [...new Set(cards.map((c) => c.show_id))].filter((id) => met.has(id)).map((id) => getShow(id)!);
   const near = () => { const c = [...wantAnswers(wants, at).values()].flatMap((a) => a.cards)[0]; return c ? getShow(c.show_id) : null; };
   const show = all.find((s) => s.slug === slug) ?? all.find((s) => showPhase(s, at) === "live") ?? all[0] ?? near();
-  // One table is one place of it, however many copies lie there.
-  const here = hits.map((l) => [...new Map(l.filter((c) => c.show_id === show?.id).reverse().map((c) => [c.owner_id, c])).values()].reverse());
+  // One table is one place of it, however many copies lie there. One that is only there to be seen is named where there is no other.
+  const some = hits.map((l) => { const at = l.filter((c) => c.show_id === show?.id), sale = at.filter(forSale); return sale.length ? sale : at; });
+  const here = some.map((l) => [...new Map(l.reverse().map((c) => [c.owner_id, c])).values()].reverse());
   const answers = wantAnswers(wants.filter((w, i) => !here[i].length).map((w) => (show && w.show_id === null ? { ...w, show_id: show.id } : w)), at);
   const entries = new Map(placed(here.flatMap((l) => l.slice(0, PLACES))).map((e) => [e.show_card_id, e]));
-  const out: WantLines = { show, live: show !== null && showPhase(show, at) === "live", here: [], other: [], none: [] };
+  const out: WantLines = { show, live: show !== null && showPhase(show, at) === "live", here: [], look: [], other: [], none: [] };
   wants.forEach((want, i) => {
     const answer = answers.get(want.id), other = hits[i].find((c) => c.show_id !== show?.id), elsewhere = all.find((s) => s.id === other?.show_id) ?? null;
-    if (!answer) out.here.push({ want, count: here[i].length, places: here[i].slice(0, PLACES).flatMap((c) => { const e = entries.get(c.show_card_id); return e ? [place(e)] : []; }), elsewhere });
+    if (!answer) out[here[i].some(forSale) ? "here" : "look"].push({ want, count: here[i].length, places: here[i].slice(0, PLACES).flatMap((c) => { const e = entries.get(c.show_card_id); return e ? [place(e)] : []; }), elsewhere });
     // A slip put right is another word, not another condition: that is a question for them.
     else out[answer.count && !answer.slip ? "other" : "none"].push({ want, count: answer.count, places: answer.cards.map(place), answer, elsewhere });
   });

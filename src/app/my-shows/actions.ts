@@ -106,9 +106,13 @@ export async function addCardsAction(showId: number, _prev: FormState, form: For
     const location = oneOf(form.get("location"), LOCATIONS);
     // "Select all" covers cards that were not on the page: the same search again, without the ones that were unticked.
     const except = new Set(toIds(form.getAll("except")));
-    const ids = form.get("all") && show
+    // Ticked in another search, which the page did not show again: one that was sold or deleted since is passed over.
+    const also = new Set(toIds(form.getAll("also")));
+    const others = also.size && show ? listMyCardIds(user.id, { notAtShow: show.id }).filter((id) => also.has(id)) : [];
+    const picked = form.get("all") && show
       ? listMyCardIds(user.id, { q: str(form.get("q"), 200), listId: toId(form.get("list")), graded: form.get("graded") === "1", notAtShow: show.id }).filter((id) => !except.has(id))
       : toIds(form.getAll("card"));
+    const ids = [...new Set([...picked, ...others])];
     if (!show) throw new ValidationError("That show is no longer listed");
     if (!location) throw new ValidationError("Pick where the cards will be");
     if (!ids.length) throw new ValidationError("Tick at least one card to add");

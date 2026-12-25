@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "@/components/Link";
+import { cardTable } from "@/lib/booths";
 import { More } from "@/components/More";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
@@ -35,14 +36,15 @@ import { Button, EmptyState, Notice, Panel, SubmitButton } from "@/components/ui
 import { andList, forFriendsLine, saidOf } from "@/lib/along/words";
 import { getCurrentUser } from "@/lib/auth";
 import { NOT_KNOWN, askFor, digWords, missWords } from "@/lib/dig/boxes";
-import { alongNews, boughtAt, canWarmUp, copyCount, crowdOn, forThem, eyesForWalk, getCaseEntry, getShow, getShowBySlug, getWalk, helpsAt, huntOnWalk, inCasePhoto, lineAtStop, lotTag, turnAhead, walkCopy, wantsLeft, type HuntOnWalk, type Walk, type WalkEyes, type WalkItem, type WalkStop } from "@/lib/data";
-import { cardTitle, showPhase } from "@/lib/format";
+import { alongNews, boughtAt, canWarmUp, copyCount, crowdOn, forThem, eyesForWalk, getCaseEntry, getShow, getShowBySlug, getWalk, helpsAt, huntOnWalk, inCasePhoto, lineAtStop, lotTag, openHoldsOn, turnAhead, walkCopy, wantsLeft, type HuntOnWalk, type Walk, type WalkEyes, type WalkItem, type WalkStop } from "@/lib/data";
+import { cardTitle, showPhase, showToday } from "@/lib/format";
 import { newSince, whyBack } from "@/lib/fresh/words";
 import { turnSays } from "@/lib/line/words";
 import { newHere, sayCard } from "@/lib/say/card";
 import { askedOf } from "@/lib/told/from";
 import { offlineEnabled } from "@/lib/pocket/worker";
 import type { Show } from "@/lib/types";
+import { cancelTheseAction } from "@/app/reservations/actions";
 import { dismissGoneAction, restartWalkAction, walkHereAction, walkStopAction } from "./actions";
 import { WalkOn } from "@/components/walk/ticks";
 import { JustAdded, PutOnWalk } from "./JustAdded";
@@ -124,6 +126,7 @@ export default async function WalkPage({ params }: Props) {
   const helps = live ? helpsAt(user.id, show) : [];
   const last = live ? done.filter((d) => d.seen && !helps.includes(d.show_vendor_id)).sort((a, b) => b.seen!.at - a.seen!.at)[0] : undefined;
   const left = last && <ToldJustLeft key={last.show_vendor_id} {...toldOf(user.id, show)} at={last.seen!.at} cards={last.seen!.cards.filter(askable).map((c) => askedOf(c, last))} wants={last.seen!.wants} />;
+  const open = last && showToday(show.timezone, new Date(last.seen!.at)) === walk.day ? openHoldsOn(user.id, last.seen!.cards.map((c) => c.show_card_id)) : [];
   const counts = { n: wantsLeft(user.id, show.id).length, heard: boughtAt(user.id, show.id).map((b) => b.tap) };
   const bought = <><ToldLink who={user.id} slug={show.slug} top left={counts} />{live && <JustBought {...toldOf(user.id, show)} />}</>;
   const onMap = stops.filter((s) => s.on_map);
@@ -181,6 +184,7 @@ export default async function WalkPage({ params }: Props) {
       {live && <TurnWatch who={user.id} slug={show.slug} drawn={turn ? `${turn.n.id}.${turn.n.state}` : ""} />}
       {!current && bought}
       {!current && left}
+      {!current && last && <StillHeld at={last} holds={open} />}
       {!current && hunt && <div className="mb-5"><Found hunt={hunt} showId={show.id} base={base} /></div>}
       {!current ? (
         done.length > 0 ? (
@@ -213,7 +217,7 @@ export default async function WalkPage({ params }: Props) {
             <CurrentStop
               who={user.id} told={live && !helps.includes(current.show_vendor_id)}
               say={live && !done.length && !helps.includes(current.show_vendor_id) && newHere(user, readAt.getTime())}
-              key={current.id} stop={current} leads={!before} show={show} live={live} canSkip={stops.length > 1} eyes={eyes}
+              key={current.id} stop={current} behind={last && open.length > 0 && <div className="border-b border-line bg-sunken px-4 py-2 md:px-5"><StillHeld at={last} holds={open} /></div>} leads={!before} show={show} live={live} canSkip={stops.length > 1} eyes={eyes}
               away={empty?.stop === current ? atEmpty : walk.left && <JustLeft showId={show.id} vendorName={current.vendor_name} away={walk.left.away} instead={walk.left.instead} onMap={current.on_map} />}
             />
             {hunt && <Found hunt={hunt} showId={show.id} base={base} />}
@@ -274,6 +278,18 @@ function Found({ hunt, showId, base }: { hunt: HuntOnWalk; showId: number; base:
   );
 }
 
+/** After "Done here": what they had asked for at that table and may not need any more. Nobody has to do anything, and the next stop is still what the page is about. */
+function StillHeld({ at, holds }: { at: Walk["done"][number]; holds: ReturnType<typeof openHoldsOn> }) {
+  if (!holds.length) return null;
+  const where = at.booth ? `Booth ${cardTable(at.booth)}` : at.vendor_name, names = andList(holds.map((h) => h.name)), held = holds.every((h) => h.status === "confirmed");
+  return (
+    <ActionForm action={cancelTheseAction.bind(null, holds.map((h) => h.id))} className="flex flex-wrap items-center gap-x-4 leading-snug">
+      <p className="min-w-0 wrap-anywhere" data-still-held>{held ? `${where} is still holding ${names} for you.` : `${where} still has your question to hold ${names}.`} Not going back for {holds.length > 1 ? "them" : "it"}?</p>
+      <button type="submit" className={cx("inline-flex min-h-11 items-center text-left", link)}>{held ? "Tell them you don’t need it held" : "Take it back"}</button>
+    </ActionForm>
+  );
+}
+
 /** Whose notebook a number goes in. */
 const toldOf = (who: number, show: Show) => ({ who, slug: show.slug, show: { name: show.name, timezone: show.timezone, ends_on: show.ends_on } });
 const askable = (c: { intent: string }) => c.intent !== "pc";
@@ -295,7 +311,7 @@ function Turn({ turn: { n, steps, spot, there }, showId }: { turn: NonNullable<R
     </section>
   );
 }
-function CurrentStop({ who, told, say, stop, leads, show, live, canSkip, eyes, away }: { /** Nothing comes before it. */ leads: boolean; who: number; told: boolean; /** They are new, and this is their first table. */ say: boolean; stop: WalkStop; show: Show; live: boolean; canSkip: boolean; eyes: WalkEyes | null; away: ReactNode }) {
+function CurrentStop({ who, told, behind, say, stop, leads, show, live, canSkip, eyes, away }: { /** Nothing comes before it. */ leads: boolean; who: number; told: boolean; /** They are new, and this is their first table. */ say: boolean; stop: WalkStop; show: Show; live: boolean; canSkip: boolean; eyes: WalkEyes | null; away: ReactNode; /** What is still open at the table they come from: under the way to this one, where the page stands after "Done here". */ behind: ReactNode }) {
   const act = walkStopAction.bind(null, show.id, stop.id);
   // On the way there, or under a list long enough to hide it: then it stands before the cards.
   const eyesFirst = eyes?.offer && (eyes.offer.how === "past" || stop.items.length > 2);
@@ -303,24 +319,25 @@ function CurrentStop({ who, told, say, stop, leads, show, live, canSkip, eyes, a
   const bring = [...new Set(stop.items.filter((i) => i.reason === "trade" || i.reason === "loop").flatMap((i) => i.bring))];
   const lies = live ? inCasePhoto(show, stop.show_vendor_id, stop.items.flatMap((i) => i.cards.map((c) => c.show_card_id))) : null;
   return (
-    // With large text (fewer than 17rem on a line) nothing stays put over the steps: "Done here" stands where the stop ends.
+    // With large text (fewer than 19rem on a line) nothing stays put over the steps: "Done here" stands where the stop ends.
     <section id="current-stop" aria-labelledby={leads ? "stop-title" : "stop-name"} className="@container rounded-xl border-2 border-line-strong bg-surface shadow-case">
-      <div className="felt rounded-t-[0.6rem] p-4 md:p-5 @max-[17rem]:p-3">
-        <div className="flex flex-wrap items-center gap-4 @max-[17rem]:gap-2">
-          <span className="flex min-w-20 shrink-0 flex-col items-center rounded-lg bg-[#ffe23d] px-3 py-2.5 text-[#171500] @max-[17rem]:flex-row @max-[17rem]:gap-2 @max-[17rem]:py-1">
+      <div className="felt rounded-t-[0.6rem] p-4 md:p-5 @max-[19rem]:p-3">
+        <div className="flex flex-wrap items-center gap-4 @max-[19rem]:gap-2">
+          <span className="flex min-w-20 shrink-0 flex-col items-center rounded-lg bg-[#ffe23d] px-3 py-2.5 text-[#171500] @max-[19rem]:flex-row @max-[19rem]:gap-2 @max-[19rem]:py-1">
             <span className="text-sm leading-none font-bold">Booth</span>
-            <span className={cx("type-number mt-1 leading-none wrap-anywhere @max-[17rem]:mt-0", stop.booth.length > 5 ? "text-2xl" : "text-5xl @max-[17rem]:text-4xl")}>{stop.booth || "TBA"}</span>
+            <span className={cx("type-number mt-1 leading-none wrap-anywhere @max-[19rem]:mt-0", stop.booth.length > 5 ? "text-2xl" : "text-5xl @max-[19rem]:text-4xl")}>{stop.booth || "TBA"}</span>
           </span>
           <div className="min-w-0 flex-1 basis-32">
-            <p className={cx("text-sm font-bold text-on-felt-muted", live && leads && !stop.skipped && "@max-[17rem]:hidden")}>{!live ? "First stop" : !leads ? "After that" : stop.skipped ? "You put this one off" : "Go to"}</p>
-            <h2 id={leads ? "stop-title" : "stop-name"} className="type-title text-2xl wrap-anywhere @max-[17rem]:scroll-mt-14 @max-[17rem]:text-xl">
+            <p className={cx("text-sm font-bold text-on-felt-muted", live && leads && !stop.skipped && "@max-[19rem]:hidden")}>{!live ? "First stop" : !leads ? "After that" : stop.skipped ? "You put this one off" : "Go to"}</p>
+            <h2 id={leads ? "stop-title" : "stop-name"} className="type-title text-2xl wrap-anywhere @max-[19rem]:scroll-mt-14 @max-[19rem]:text-xl">
               <Link href={`/shows/${show.slug}/vendors/${stop.show_vendor_id}`} className="underline-offset-4 hover:underline">{stop.vendor_name}</Link>
             </h2>
           </div>
         </div>
-        <Steps steps={stop.directions} className="mt-4 @max-[17rem]:mt-2" />
+        <Steps steps={stop.directions} className="mt-4 @max-[19rem]:mt-2" />
       </div>
       {away}
+      {behind}
       {stop.timing && <p className={cx("px-4 py-2.5 font-bold md:px-5", stop.due ? "bg-reserved-bg text-reserved-fg" : "bg-sunken")}>{stop.timing}</p>}
       {stop.since && <p className="bg-sunken px-4 py-2.5 font-bold wrap-anywhere md:px-5">{back(stop)}</p>}
       {bring.length > 0 && <p className="bg-trade-bg px-4 py-2.5 font-bold text-trade-fg md:px-5">Have ready: {bring.join(", ")}</p>}
@@ -364,7 +381,7 @@ function CurrentStop({ who, told, say, stop, leads, show, live, canSkip, eyes, a
       </div>
       {eyes && !eyesFirst && <EyesOnStop eyes={eyes} className="border-t border-line bg-sunken px-4 py-3 md:px-5" />}
       {live && (
-        <ActionForm action={act} className={cx("z-10 rounded-b-[0.6rem] border-t border-line bg-surface p-3 md:p-4", /* "Here" is not this table while another one comes first. */ leads && "sticky bottom-[calc(var(--tabs-h)+env(safe-area-inset-bottom))] @max-[17rem]:static md:bottom-0")}>
+        <ActionForm action={act} className={cx("z-10 rounded-b-[0.6rem] border-t border-line bg-surface p-3 md:p-4", /* "Here" is not this table while another one comes first. */ leads && "sticky bottom-[calc(var(--tabs-h)+env(safe-area-inset-bottom))] @max-[19rem]:static md:bottom-0")}>
           <input type="hidden" name="tick" value={stop.id} />
           <div className="flex flex-wrap items-center gap-2">
             <SubmitButton name="op" value="done" size="lg" className="min-w-0 flex-1 basis-40 px-3!" pendingLabel="Finding the next one…">{canSkip ? "Done here, next stop" : "Done here"}</SubmitButton>

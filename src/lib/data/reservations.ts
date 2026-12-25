@@ -12,10 +12,11 @@ import { isNewTo } from "./strangers";
 import { onlyTime } from "@/lib/strangers";
 import { forgetHold, tellHold, tellTogether } from "./hold-news";
 import { settleLoops } from "./loop-settle";
-import { assertLoose } from "./lot-guard";
+import { assertLoose, lotTags } from "./lot-guard";
 import { isRinger, ringAsked, ringClosing, ringHold } from "./ring";
 import { applyShowCardStatus, chunks, cleanIds, nowIso, placeholders, tx } from "./util";
-import { assertActive, assertReach } from "./standing";
+import { assertActive, assertReach, closedTo } from "./standing";
+import { showPhase } from "@/lib/format";
 
 /**
  * A reservation joined with its card, show and both parties.
@@ -288,6 +289,45 @@ export function cancelReservation(userId: number, reservationId: number): Reserv
     settleLoops([r.card_id]);
     return load(reservationId);
   });
+}
+
+/** One hold, that of a deal: a trade, a loop or a lot has its own way out. */
+const OF_A_DEAL = "SELECT 1 FROM trade_cards WHERE reservation_id = ? UNION ALL SELECT 1 FROM loop_legs WHERE reservation_id = ? UNION ALL SELECT 1 FROM lot_holds WHERE reservation_id = ?";
+/**
+ * "I bought it" (./bought): their own open hold on that copy has done its work, and the vendor reads that nobody needs it held any more, no
+ * more than that. One they asked for after they had bought it stays, and so does one that is part of a deal. Returns what "Undo" needs, "" for none.
+ */
+export function endBoughtHold(userId: number, showCardId: number, at: string): string {
+  const r = getMyOpenReservation(userId, showCardId);
+  if (!r || r.created_at > at || getDb().prepare(OF_A_DEAL).get(r.id, r.id, r.id)) return "";
+  if (r.status === "confirmed" && lotTags([showCardId]).size) return "";
+  cancelReservation(userId, r.id);
+  return `${r.id} ${r.status}`;
+}
+/** Not bought after all: the hold is back as it was. One that was held is only asked for again when somebody else has the card on hold by now. */
+export function holdAsBefore(userId: number, was: string): void {
+  const [id, status] = was.split(" "), r = getReservation(Number(id) || 0);
+  if (!r || r.requester_id !== userId || r.status !== "cancelled" || r.not_me || r.show_card_status === "sold" || r.show_card_status === "traded" || showPhase(r) === "past") return;
+  const closed = closedTo(userId); // themselves too, while their account is paused
+  if (getMyOpenReservation(userId, r.show_card_id) || closed.has(userId) || closed.has(r.vendor_id) || lotTags([r.show_card_id]).size) return;
+  const db = getDb(), full = db.prepare(`SELECT 1 FROM show_cards WHERE id = ? AND (status = 'reserved' OR ${HELD_NOW} >= ${COPIES})`);
+  const back = status === "confirmed" && !full.get(r.show_card_id);
+  setReservationStatus(r.id, back ? "confirmed" : "pending");
+  if (back && full.get(r.show_card_id)) db.prepare("UPDATE show_cards SET status = 'reserved', updated_at = ? WHERE id = ?").run(nowIso(), r.show_card_id);
+  stir(userId);
+  settleLoops([r.card_id]);
+}
+/** The open holds of theirs on these cards that they can take back alone: for "Done here", when one is still open at that table. */
+export function openHoldsOn(userId: number, showCardIds: readonly number[]): Pick<ReservationView, "id" | "status" | "name">[] {
+  const ids = cleanIds(showCardIds);
+  return ids.length ? getDb().prepare(
+    `SELECT r.id, r.status, c.name FROM json_each(?) j CROSS JOIN reservations r ON r.show_card_id = j.value JOIN show_cards sc ON sc.id = r.show_card_id JOIN cards c ON c.id = sc.card_id
+     WHERE r.requester_id = ? AND r.status IN ('pending','confirmed') AND sc.status IN ('available','reserved') AND NOT EXISTS (${OF_A_DEAL.replaceAll("?", "r.id")}) ORDER BY r.id`,
+  ).all(JSON.stringify(ids), userId) as Pick<ReservationView, "id" | "status" | "name">[] : [];
+}
+/** "Take it back", for those of these that are still open. */
+export function cancelThese(userId: number, reservationIds: readonly number[]): void {
+  tx(() => { for (const id of cleanIds(reservationIds).slice(0, 50)) { const r = getReservation(id); if (r?.requester_id === userId && (r.status === "pending" || r.status === "confirmed")) cancelReservation(userId, id); } });
 }
 
 /**

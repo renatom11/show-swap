@@ -354,6 +354,7 @@ CREATE TABLE IF NOT EXISTS bought (
   booth          TEXT NOT NULL DEFAULT '',
   whom           TEXT NOT NULL DEFAULT '',
   at             TEXT NOT NULL,
+  hold           TEXT NOT NULL DEFAULT '',   -- their hold on it that ended with this: '12 pending'
   UNIQUE (user_id, tap)
 );
 CREATE INDEX IF NOT EXISTS bought_show ON bought(user_id, show_id);

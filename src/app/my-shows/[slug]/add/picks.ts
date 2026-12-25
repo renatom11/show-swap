@@ -16,11 +16,19 @@ export function readPicks(text: string): Picks {
   }
 }
 export const picksText = (p: Picks): string => (p.on.length || p.all ? JSON.stringify(p) : "");
-/** What stands ticked in this view: with `all` on, everything but `picked`. More cards than when "Select all" was tapped: nobody has seen those, so it is off. */
-export function picksIn(p: Picks, view: string, total: number, shown: readonly number[]): { all: boolean; picked: Set<number> } {
-  if (p.all?.view === view && p.all.total === total) return { all: true, picked: new Set(p.all.except) };
-  const here = new Set(shown);
-  return { all: false, picked: new Set(p.on.filter((id) => here.has(id))) };
+/** The view of the whole collection. */
+const WHOLE = "||false";
+/** What stands ticked in this view: with `all` on, everything but `picked`. `others`: ticked in another search, and added with them; in a view that shows every card there is, a tick without its card is over. More cards than when "Select all" was tapped: nobody has seen those, so it is off. */
+export function picksIn(p: Picks, view: string, total: number, shown: readonly number[]): { all: boolean; picked: Set<number>; others: number[] } {
+  const here = new Set(shown), all = p.all?.view === view && p.all.total === total;
+  const others = view === WHOLE && (all || shown.length === total) ? [] : p.on.filter((id) => !here.has(id));
+  return { all, picked: new Set(all ? p.all!.except : p.on.filter((id) => here.has(id))), others };
 }
-/** They were added: those ticks are over, and the ones made in another search stay. */
-export const without = (p: Picks, sent: readonly number[] | "all"): Picks => (sent === "all" ? { on: p.on } : { on: p.on.filter((id) => !sent.includes(id)) });
+/** "Select all", on or off: with every card of the view on the page they are ticked one by one, so that they are still ticked in the next search. Ticks from other searches stay. */
+export function tickAll(p: Picks, on: boolean, view: string, total: number, shown: readonly number[]): Picks {
+  const all = { view, total, except: [] }, long = on && shown.length < total;
+  const { others } = picksIn({ on: p.on, ...(long && { all }) }, view, total, shown);
+  return !on ? { on: others } : long ? { on: others, all } : { on: [...others, ...shown] };
+}
+/** They were added: those ticks are over. */
+export const without = (p: Picks, sent: readonly number[] | "all"): Picks => (sent === "all" ? { on: [] } : { on: p.on.filter((id) => !sent.includes(id)) });

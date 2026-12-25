@@ -4,8 +4,8 @@ import { revalidatePath } from "next/cache";
 import { SIGNED_OUT, failure, str, typedValues } from "@/app/cards/_lib/server";
 import { toId, type FormState } from "@/app/cards/_lib/options";
 import { getCurrentUser } from "@/lib/auth";
-import { NO_PRICE, saveWithout, withoutPrice } from "@/lib/dig/boxes";
-import { dropDigBox, saveDigBox, sayBox, once } from "@/lib/data";
+import { MAX_DIG_BOXES, NO_PRICE, cleanDigBox, saveWithout, withoutPrice } from "@/lib/dig/boxes";
+import { ValidationError, dropDigBox, saveDigBox, sayBox, once } from "@/lib/data";
 import { tapId } from "@/lib/tap";
 
 async function run(act: (userId: number) => string, form?: FormData): Promise<FormState> {
@@ -23,6 +23,12 @@ async function run(act: (userId: number) => string, form?: FormData): Promise<Fo
 export async function digBoxAction(key: string, _prev: FormState, form: FormData): Promise<FormState> {
   const state = await run((userId) => {
     if (form.get("op") === "drop") { dropDigBox(userId, String(key).slice(0, 20)); return "That box is off your page."; }
+    if (form.get("op") === "back") {
+      const was = cleanDigBox(JSON.parse(str(form.get("box"), 5_000) || "null")), at = Math.min(Math.max(Math.trunc(Number(str(form.get("at"), 3))) || 0, 0), MAX_DIG_BOXES);
+      if (!was) throw new ValidationError("That box could not be put back. Write it again below.");
+      saveDigBox(userId, { ...was, at });
+      return "It is on your page again.";
+    }
     const words = (name: string, max: number) => (form.get("op") === "plain" ? withoutPrice(str(form.get(name), max)) : str(form.get(name), max));
     const box = saveDigBox(userId, { key: String(key).slice(0, 20), name: words("name", 60), kind: form.get("binder") === "1" ? "binder" : "box", says: words("says", 2_000), sort: str(form.get("sort"), 10) });
     return `Saved. People missing cards from ${box.says[0]}${box.says.length > 1 ? " and the others" : ""} are sent to your table.`;

@@ -244,7 +244,7 @@ says that nobody has listed what is in the box.
 - `src/lib/dig/boxes.ts` is pure: it reads the dividers, decides whether a box fits a set and puts missing numbers in the order of the box. A set by name makes a stop. A sport with its years only makes the table worth asking, on the set's page.
 - `dig_boxes` has one row for each vendor and stays from show to show. A box from "Find it in the box" is offered to be said with one tap; nothing of it is public before that.
 - "Dollar box" is a price and is refused, with one tap that saves the rest (`withoutPrice()`); a search for it lists the tables with boxes (`asksForBoxes()`). How a box is sorted may be left open.
-- What was typed and not saved stays on the phone, for that account only, and "Not saved yet" stands beside it (`src/components/typed.tsx`).
+- What was typed and not saved stays on the phone, for that account only, and "Not saved yet" stands beside it (`src/components/typed.tsx`). A box taken off the page stays there too, for "Put it back" (`TakenOff.tsx`).
 - No price anywhere. "Dollar box" is one, so it is refused as a name, and left out when a private box is said with one tap.
 - Missing numbers come from a set on `/sets`, or are typed ("4, 17, 23-30") or pasted. A typed list is the whole set as far as ShowSwap knows: it claims no checklist.
 - On the walk a box is a line at a stop that is there anyway, or a stop of its own: at most three (`MAX_DIGS`), after the stops with cards. `walks.dug` has the ones that are done.
@@ -299,7 +299,8 @@ wording and the reading of free-text arrival times ("Saturday around 2"). A time
 - A hold for another day of the show stands under the walk as "Also asked, for another day", with "Put on this walk". One whose time cannot be read as a day is on the walk.
 - While a number of theirs is next or called, that table leads the page and the answer to "I'm here" (`turnAhead`), and the order of the walk stays.
 - The way to the next stop is the numbered `Steps` (`src/components/route/Steps.tsx`), the same after "I'm here" and on Last call.
-- With large text nothing sticks: "Done here" comes after the numbered steps, and the focus goes to the next booth, or to "That is everything on your list".
+- "Done here" with a hold still open at that table: one line at the next stop says so, with one tap to take it back (`StillHeld`).
+- With large text (from about 115% on a 390 px phone) nothing sticks: "Done here" comes after the numbered steps, and the focus goes to the next booth, or to "That is everything on your list".
 
 ## Hunt together
 
@@ -1123,6 +1124,7 @@ page and at a stop of the walk (the button says "They told me a price, or I boug
 - **Nothing is judged.** The newest answer is first, never the lowest; the market value stands there with its source and no comparison. When only the vendor's own file has a number, it says so, with a link to recent sales. The pad does not show what another table said, because the vendor can see the screen.
 - `src/lib/told/told.ts` is all of the logic: what counts as the same card (raw and slabs apart), when an answer is old (two hours, or another show day), a card listed again under a new number, a table that moved, and the next step.
 - **"I bought it"** ends the want it was for, or takes one off "2x". That is in the account (`bought`, `src/lib/data/bought.ts`; the want keeps `paused = 2`, so "Undo" brings it back) and goes through the same outbox as a tick of the walk.
+  Their own open hold on that copy ends with it (`endBoughtHold`; `bought.hold` keeps how it was, so "Undo" puts it back), and the vendor reads that they no longer need it held, not why.
   What was paid is in the notebook only. The vendor's card is not marked sold by it. "Copy the list" writes six columns with tabs, and what was not found, by customer.
 - Not offered on a vendor's own cards, nor to who helps at that table. Without signal `/pocket` draws the same (`src/app/pocket/ToldView.tsx`).
 
