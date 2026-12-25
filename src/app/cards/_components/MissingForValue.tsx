@@ -2,7 +2,7 @@ import Link from "@/components/Link";
 import type { NoValue } from "@/lib/data";
 
 /** No price at a source that was asked is an answer. A source that did not answer is none, and somebody across the table would use it as one. */
-export const LOOKED = { none: "No price found, nothing to add", waiting: "Couldn’t check the price yet. Try later.", nobody: "No price site for this card" };
+export const LOOKED = { none: "No price found, nothing to add", waiting: "No answer from the price sites yet. Open the card to try again", nobody: "No price site for this card" };
 
 /** For a card without a value: one tap to the field that is empty, or that there is nothing for them to do. */
 export function MissingForValue({ id, name, gap, looked = "none" }: Pick<NoValue, "id" | "name" | "gap" | "looked">) {

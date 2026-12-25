@@ -23,6 +23,8 @@ export interface MarketValueProps {
   /** Only the block: stands directly under the number, "Not the price. Ask at booth B18." */
   note?: string;
   className?: string;
+  /** Whose file it is out of, only for strip and stack. "your" next to a card of whoever reads this. */
+  whose?: "your" | "the vendor’s" | "the owner’s";
 }
 
 const NONE = "No market value yet";
@@ -31,7 +33,7 @@ const NONE = "No market value yet";
  * A market reference, never a price tag: ShowSwap has no asking prices, the vendor names one at the booth.
  * So it is drawn as a quoted figure with its source (flat, neutral, always labelled "market") and not as a sticker.
  */
-export function MarketValue({ value, layout = "strip", note, className }: MarketValueProps) {
+export function MarketValue({ value, layout = "strip", note, className, whose = "the vendor’s" }: MarketValueProps) {
   const source = value ? PRICE_SOURCE_LABEL[value.source] : "";
   // What the seller's app said is not what the market says, and a figure for good copies says nothing about a played one: both stand there.
   // An app that is known by its file is named, never as if it were asked just now.
@@ -43,7 +45,7 @@ export function MarketValue({ value, layout = "strip", note, className }: Market
         {value ? (
           <>
             <span className="type-number text-lg leading-6">{formatPrice(value.cents)}</span>
-            <span className="text-[0.6875rem] leading-4 text-muted">{file ? <><b className="font-bold">{file.app}</b>, from the vendor’s file</> : <>{own ? "From" : "Market ·"} <b className="font-bold">{source}</b></>}</span>
+            <span className="text-[0.6875rem] leading-4 text-muted">{file ? <><b className="font-bold">{file.app}</b>, from {whose} file</> : <>{own ? "From" : "Market ·"} <b className="font-bold">{own && whose === "your" ? "your own file" : source}</b></>}</span>
             {unfit && <span className="text-[0.6875rem] leading-4 font-bold">{unfit}</span>}
           </>
         ) : (

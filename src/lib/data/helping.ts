@@ -36,6 +36,7 @@ import { notify } from "./notifications";
 import { completeReservation, confirmReservation, declineReservation, getReservation } from "./reservations";
 import { shopMarksOf } from "./shop-marks";
 import { getShow } from "./shows";
+import { OPEN_QUESTION } from "./messages";
 import { anyApart, assertActive, closedTo } from "./standing";
 import { nowIso, tx } from "./util";
 import type { OfferAnswer } from "@/lib/offered/match";
@@ -373,13 +374,13 @@ export function helpDesk(helperId: number, showId: number, at: Clock = new Date(
     empty: away && away.state !== "here" ? away.about : "", minutes: away?.forecast?.options.map((o) => o.minutes).filter((m) => (EMPTY_FOR as readonly number[]).includes(m)) ?? [],
   };
 }
-/** The cards with a visitor's question on which the vendor has not said a word since. The conversation has to be about the card; a step of a trade is no question. */
+/** The cards with a visitor's question that their vendor has not answered (OPEN_QUESTION). The conversation has to be about the card. */
 function openQuestions(t: Acting): number[] {
   const closed = closedTo(t.owner);
   return [...new Set(keptHere<{ card: number; who: number }>(
-    `SELECT th.show_card_id AS card, th.starter_id AS who FROM threads th JOIN show_cards sc ON sc.id = th.show_card_id AND sc.show_vendor_id = ? AND sc.status IN ('available','reserved')
-     WHERE th.vendor_id = ? AND th.show_id = ? AND (SELECT m.sender_id FROM messages m WHERE m.thread_id = th.id AND NOT EXISTS (SELECT 1 FROM trade_messages x WHERE x.message_id = m.id) ORDER BY m.id DESC LIMIT 1) = th.starter_id
-     ORDER BY th.updated_at, th.id`, t.reg.id, t.owner, t.show.id,
+    `SELECT t.show_card_id AS card, t.starter_id AS who FROM threads t JOIN show_cards sc ON sc.id = t.show_card_id AND sc.show_vendor_id = ? AND sc.status IN ('available','reserved')
+     WHERE t.vendor_id = ? AND t.show_id = ? AND ${OPEN_QUESTION}
+     ORDER BY t.updated_at, t.id`, t.reg.id, t.owner, t.show.id,
   ).filter((r) => r.who !== t.helper && !closed.has(r.who)).map((r) => r.card))];
 }
 /** Moves with everything on a helper's screen that somebody else can change. */

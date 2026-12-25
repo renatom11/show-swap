@@ -406,6 +406,23 @@
   line-height: 1.15;
   flex-shrink: 0;
 }
+/* What went wrong has a sign of its own, so that it is no "saved" to somebody who sees no red, and in a black-and-white print. */
+[role="alert"]:is(.bg-sold-bg, .text-danger-text)::before,
+[data-wrong]::before {
+  content: "!";
+  content: "!" / "";
+  display: inline-block;
+  flex: none;
+  box-sizing: content-box;
+  width: 1.1em;
+  margin-right: 0.5em;
+  border: 0.13em solid currentColor;
+  border-radius: 0.25em;
+  text-align: center;
+  font-weight: 900;
+  line-height: 1.1;
+}
+
 .face-foil::after {
   content: "";
   position: absolute;

@@ -2,6 +2,8 @@ import Link from "@/components/Link";
 import { blockAction, reportAction, tellOrganizerAction, unblockAction } from "@/app/account/people-actions";
 import { ActionForm } from "@/app/cards/_components/ActionForm";
 import { cx } from "@/components/cx";
+import { OpensInView } from "@/components/OpensInView";
+import { blockedAt } from "@/components/sender";
 import { SubmitButton, Textarea } from "@/components/ui";
 import type { ReportKind } from "@/lib/data";
 
@@ -45,7 +47,7 @@ export function Report({ kind, id, label = "Report", hides, signInFrom, reported
 }
 function Form({ kind, id, label, hides, organizer, said, className }: Pick<ReportProps, "kind" | "id" | "label" | "hides" | "organizer" | "className"> & { said?: { words: string; both: boolean } }) {
   return (
-    <details key={said ? `${said.both}${said.words}` : ""} className={cx("max-w-md text-sm", className)}>
+    <OpensInView key={said ? `${said.both}${said.words}` : ""} className={cx("max-w-md text-sm", className)}>
       <summary className={QUIET}>{label}</summary>
       <ActionForm action={reportAction.bind(null, kind, id)} className="space-y-3 pb-3">
         <Textarea name="why" rows={2} maxLength={300} label="What is wrong with it?" optional defaultValue={said?.words} />
@@ -60,7 +62,7 @@ function Form({ kind, id, label, hides, organizer, said, className }: Pick<Repor
         )}
         <SubmitButton variant="secondary" size="sm" pendingLabel="Sending…">{said ? "Send this instead" : "Send the report"}</SubmitButton>
       </ActionForm>
-    </details>
+    </OpensInView>
   );
 }
 
@@ -69,19 +71,20 @@ export function BlockPerson({ id, name, blocked, className }: { id: number; name
   if (blocked) {
     return (
       <ActionForm action={unblockAction.bind(null, id)} className={className}>
+        <p id={blockedAt(id)} className="mb-2 max-w-md font-bold wrap-anywhere">You blocked {name}. They are not told.</p>
         <SubmitButton variant="secondary" size="sm" pendingLabel="One moment…">Unblock {name}</SubmitButton>
       </ActionForm>
     );
   }
   return (
-    <details className={cx("max-w-md text-sm", className)}>
+    <OpensInView className={cx("max-w-md text-sm", className)}>
       <summary className={QUIET}>Block {name}</summary>
       <p className="mb-3">
         Neither of you can message the other, ask for a hold or propose a trade, and ShowSwap will not bring you together in a trade loop or a split lot. Holds and trades that are open between you end now. {name} is not told.
       </p>
       <ActionForm action={blockAction.bind(null, id)} className="pb-3">
-        <SubmitButton variant="danger" size="sm" pendingLabel="Blocking…">Block {name}</SubmitButton>
+        <SubmitButton variant="danger" size="sm" pendingLabel="Blocking…">Yes, block {name}</SubmitButton>
       </ActionForm>
-    </details>
+    </OpensInView>
   );
 }

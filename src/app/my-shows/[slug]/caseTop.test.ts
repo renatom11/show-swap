@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  blockPerson, getOrCreateThread, getThread, sendMessage,
+  blockPerson, getOrCreateThread, getThread, needsNoAnswer, sendMessage,
   askLent, gotLent, lendCards, notMine, offerLent, openLent, returnLent,
   helpAct, helpDesk, joinHelp, myHelp, openHelp, answerSplit, getLotPage, holdLot, makeLot, seekSplit,
   acceptTrade, addCardsToCase, confirmReservation, createShow, getCase, getOverlap, getRegistration, proposeTrade, registerForShow, requestReservation,
@@ -69,7 +69,7 @@ describe("what needs a vendor now", () => {
     expect(has()).toBe(true);
   });
 
-  it("says that somebody wrote about the table, below the holds and until it was read", () => {
+  it("says that somebody wrote about the table, below the holds, also after it was read", () => {
     const ask = (u: User, card?: string, words = "Is it near mint?") => { const t = getOrCreateThread(u.id, vendor.id, { showId: show.id, showCardId: card ? id(card) : null }).id; sendMessage(u.id, t, words); return t; };
     const lines = () => top().now.map((n) => [n.key, n.text, n.href]);
     const about = ask(casey, "Vaporeon");
@@ -80,8 +80,10 @@ describe("what needs a vendor now", () => {
     const plain = ask(dana);
     requestReservation(casey.id, id("Mewtwo"), "", "");
     expect(lines()).toEqual([["holds", "Casey (visitor) asks you to hold Mewtwo", "/reservations?tab=requests"], ["messages", "Dana and 1 more wrote to you", "/inbox"]]);
-    // Read, or from somebody they blocked, or about no table of theirs.
+    // Needs no answer, or from somebody they blocked, or about no table of theirs.
     getThread(vendor.id, plain);
+    expect(() => needsNoAnswer(dana.id, plain)).toThrow(/Only the vendor/);
+    needsNoAnswer(vendor.id, plain);
     blockPerson(vendor.id, casey.id);
     expect(keys()).not.toContain("messages");
     const own = getOrCreateThread(vendor.id, registerElsewhere().id, {}).id;
@@ -89,6 +91,31 @@ describe("what needs a vendor now", () => {
     expect(keys()).not.toContain("messages");
   });
 
+  it("keeps a question they have read until they answer it, and says the same as the page of whoever helps", () => {
+    const lena = makeUser("Lena");
+    openHelp(vendor.id, show.id);
+    joinHelp(lena.id, show.id, myHelp(vendor.id, show.id)!.code!.code);
+    const ask = (card: string) => { const t = getOrCreateThread(casey.id, vendor.id, { showId: show.id, showCardId: id(card) }).id; sendMessage(casey.id, t, "Whitening?"); getThread(vendor.id, t); return t; };
+    const lines = (at = show) => top(at).now.filter((n) => n.key === "messages").map((n) => [n.text, n.href]), hers = () => helpDesk(lena.id, show.id)!.questions;
+    const vap = ask("Vaporeon"), mew = ask("Mewtwo");
+    expect([lines(), hers()]).toEqual([[["Casey waits for your answer about 2 cards", "/inbox"]], [id("Vaporeon"), id("Mewtwo")]]);
+    sendMessage(vendor.id, vap, "None");
+    expect([lines(), hers()]).toEqual([[["Casey waits for your answer about Mewtwo", `/inbox/${mew}`]], [id("Mewtwo")]]);
+    needsNoAnswer(vendor.id, mew);
+    expect([lines(), hers()]).toEqual([[], []]);
+    sendMessage(casey.id, mew, "And the back?");
+    expect([lines(), hers()]).toEqual([[["Casey wrote to you about Mewtwo", `/inbox/${mew}`]], [id("Mewtwo")]]);
+    getThread(vendor.id, mew);
+    // From before it was written down whether a question is open.
+    getDb().prepare("UPDATE threads SET asks = NULL").run();
+    expect([lines(), hers()]).toEqual([[["Casey waits for your answer about Mewtwo", `/inbox/${mew}`]], [id("Mewtwo")]]);
+    // Sold since: nobody has to answer. And once the show is over.
+    getDb().prepare("UPDATE show_cards SET status = 'sold' WHERE id = ?").run(id("Mewtwo"));
+    expect([lines(), hers()]).toEqual([[], []]);
+    getDb().prepare("UPDATE show_cards SET status = 'available' WHERE id = ?").run(id("Mewtwo"));
+    vi.setSystemTime(Date.now() + 9 * 86_400_000);
+    expect(lines()).toEqual([]);
+  });
   it("says that a card is not theirs when somebody wants it back, and for all of them before the doors close", () => {
     const [mew] = saveImport(casey.id, "generic", [imported({ name: "Mew", grader: "PSA", grade: "9", cert_number: "55501234" })]).cardIds, at = () => { const others = notMine(vendor.id, show.id); return caseTop(vendor.id, show, getRegistration(vendor.id, show.id)!, { offMap: false }, null, others); };
     // The code of a collector is asked for without opening "More".

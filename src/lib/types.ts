@@ -95,7 +95,7 @@ export interface Reservation {
   not_me: "" | "available" | "sold" | "traded";
 }
 export interface Thread {
-  id: number; show_id: number | null; show_card_id: number | null; starter_id: number; vendor_id: number;
+  id: number; show_id: number | null; show_card_id: number | null; starter_id: number; vendor_id: number; asks: number | null;
   created_at: string; updated_at: string;
 }
 export interface Message { id: number; thread_id: number; sender_id: number; body: string; created_at: string; read_at: string | null }

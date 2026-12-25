@@ -49,8 +49,8 @@ export async function askNews(again = 40_000): Promise<boolean> {
   hearNews(r?.news);
   return r !== null;
 }
-/** Where an answer about a card leads. The others lead to the list of holds. */
-export const isCard = (path: string) => path.includes("/cards/");
+/** Where an answer about a card leads, or one to a trade. The others lead to the list of holds. */
+export const isCard = (path: string) => path.includes("/cards/") || path.startsWith("/inbox/");
 /** The card was open, and they have gone on. */
 export const leftPage = (path: string) => readHolds((now?.holds ?? []).filter((h) => h.href === path && isCard(path)).map((h) => h.id));
 const read = new Set<number>();

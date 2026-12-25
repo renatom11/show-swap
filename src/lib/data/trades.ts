@@ -24,6 +24,8 @@ import {
 } from "./reservations";
 import { applyShowCardStatus, chunks, cleanIds, nowIso, placeholders, showTodaySql, tx } from "./util";
 import { hushHold } from "./ring";
+import { notify, rowKey } from "./notifications";
+import { getShow } from "./shows";
 import { getRegistration } from "./vendors";
 import { postMessage } from "./message-post";
 import { assertActive, assertReach, pauseOf, whyApart } from "./standing";
@@ -585,7 +587,7 @@ function setStatus(tradeId: number, status: TradeStatus): void {
 
 /** Every step is a message from whoever took it, so unread counts, previews and live refresh work as for any message. */
 function say(userId: number, trade: Pick<TradeRow, "id" | "thread_id">, event: string, body: string): void {
-  const m = postMessage(userId, trade.thread_id, body);
+  const m = postMessage(userId, trade.thread_id, body, true);
   getDb().prepare("INSERT INTO trade_messages (message_id, trade_id, event) VALUES (?, ?, ?)").run(m.id, trade.id, event);
 }
 
@@ -800,6 +802,13 @@ export function acceptTrade(userId: number, tradeId: number): TradeView {
   });
 }
 
+/** A no is told like the answer to a hold (./news): in the line on every page, until they press OK or open the conversation. */
+function tellRefused(t: TradeRow): void {
+  const show = t.show_id === null ? null : getShow(t.show_id);
+  if (!show || showPhase(show) === "past") return;
+  const mine = toView(load(t.proposer_id, t.id), t.proposer_id), cards = nameList((mine.get.length ? mine.get : mine.give).map((c) => [c.name, c.grader, c.grade].filter(Boolean).join(" ")));
+  notify(t.proposer_id, { kind: "trade", href: `/inbox/${t.thread_id}`, dedupeKey: `trade-no:${rowKey(t)}:show:${show.id}:`, text: `${mine.other_name} said no to your trade for ${cards}.` });
+}
 /** The person who received a pending proposal says no. */
 export function declineTrade(userId: number, tradeId: number): TradeView {
   return tx(() => {
@@ -807,6 +816,7 @@ export function declineTrade(userId: number, tradeId: number): TradeView {
     assertCanAnswer(t, userId, "declined");
     setStatus(t.id, "declined");
     say(userId, t, "declined", "Declined the trade.");
+    tellRefused(t);
     return toView(load(userId, tradeId), userId);
   });
 }

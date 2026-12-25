@@ -6,9 +6,10 @@ import { toId, type FormState } from "@/app/cards/_lib/options";
 import { SIGNED_OUT, failure, str, typedValues } from "@/app/cards/_lib/server";
 import { getCurrentUser } from "@/lib/auth";
 import { blockPerson, mySaid, report, tellOrganizerToo, unblockPerson, type ReportKind, once, setFirstFrom } from "@/lib/data";
+import { blockedAt } from "@/components/sender";
 import { tapId } from "@/lib/tap";
 
-async function run(work: (userId: number) => string, form?: FormData): Promise<FormState> {
+async function run(work: (userId: number) => string, form?: FormData, at?: string): Promise<FormState> {
   const values = form && typedValues(form);
   const user = await getCurrentUser();
   if (!user) return { error: SIGNED_OUT.message, values };
@@ -19,7 +20,7 @@ async function run(work: (userId: number) => string, form?: FormData): Promise<F
     return { error: failure(e).message, values };
   }
   revalidatePath("/", "layout");
-  return { message: done };
+  return { message: done, at };
 }
 
 export async function reportAction(kind: ReportKind, targetId: number, _prev: FormState, form: FormData): Promise<FormState> {
@@ -38,7 +39,7 @@ const whoReads = (me: number, kind: ReportKind, id: number) =>
   ({ none: "Thank you. The people who run ShowSwap know about this already.", site: "Thank you. Only the people who run ShowSwap read this.", both: "Thank you. The people who run ShowSwap and the show’s organizer read this. The organizer does not read your name." })[mySaidKey(mySaid(me, kind, id))];
 const mySaidKey = (said: { both: boolean } | null) => (!said ? "none" : said.both ? "both" : "site");
 export async function blockAction(personId: number): Promise<FormState> {
-  return run((me) => (blockPerson(me, toId(personId) ?? 0), "Blocked. They are not told."));
+  return run((me) => (blockPerson(me, toId(personId) ?? 0), "Blocked. They are not told."), undefined, blockedAt(toId(personId) ?? 0));
 }
 /** "Who can write to me first?" */
 export async function firstFromAction(_prev: FormState, form: FormData): Promise<FormState> {

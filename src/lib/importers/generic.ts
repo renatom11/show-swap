@@ -1,6 +1,6 @@
 // Any other spreadsheet: columns are matched by synonym (see columns.ts), then by partial header.
 import type { Importer } from "./types";
-import { mapColumns } from "./columns";
+import { isMarketHeader, mapColumns } from "./columns";
 import { parseRows } from "./engine";
 
 export const generic: Importer = {
@@ -14,5 +14,9 @@ export const generic: Importer = {
   ],
   // Always loses to a platform match, which needs 0.5 (see detectSource).
   detect: (headers) => (mapColumns(headers).name ? 0.1 : 0),
-  parse: (rows, answers) => parseRows(rows, { readTitle: true, answers }),
+  // Its market values are for nobody (README, "Collections"), so the check names the column with everything else that is not used.
+  parse: (rows, answers) => {
+    const read = parseRows(rows, { readTitle: true, answers }), market = Object.keys(rows[0] ?? {}).filter((h) => isMarketHeader(h) && rows.some((r) => r[h]?.trim()));
+    return market.length ? { ...read, unused: [...market, ...(read.unused ?? [])] } : read;
+  },
 };

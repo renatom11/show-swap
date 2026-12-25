@@ -216,6 +216,8 @@ is which kinds of card were missing, in steps and without words (see "What this 
 - **Every ending is told once** (`src/lib/data/hold-news.ts`): yes, no, let go, sold or traded to somebody else, out of the case, left at home, the vendor left the show. Also to somebody who had asked and got no answer. One alert per hold; when things change, the old one goes and the new one is unread. Never who got the card. "2 other copies here" when there are any.
 - **Where:** one line under the header of every page, below a number that still runs and above one that has ended (`LineStrip.tsx`), and "New" in Alerts, until they press OK or open the card (`holdWaits` in `news.ts`): having had Alerts open is not enough. An open page has it as soon as that phone hears of it, read out loud once. The page of the card says "Vintage Vault can't hold this one".
 - **How an open page hears it** (`src/lib/data/news.ts`, `src/components/line/news.ts`): it rides on the questions that phones ask anyway (`?of=line`, `?of=table`, `?of=meet`), with `&n=` what the phone knows. Each person has a counter in memory; while it is the same, nothing is read. A phone without a number asks every 45 seconds, and only while its owner waits for something: an open hold, a conversation of the last seven days, or a table at a show today. New messages and the count at Inbox come the same way.
+- **Yes, no and wrong** each have a sign of their own shape (`YesNo` in `icons.tsx`; "!" on every error, `globals.css`), so nothing hangs on color. The line on top of every page names up to three answers at once, a refused trade among them (`signsOf` in `src/lib/hold-words.ts`).
+- **A question about a card** stays under "Needs you now" and in the inbox until the vendor writes back or taps "No answer needed" (`threads.asks`). Having read it is not enough.
 
 ## Bring it, and the packing list
 
@@ -826,7 +828,7 @@ changing or removing the entry ends it at once, for everybody who used the old k
 Only a keyed hash of the key is stored, and the key is never logged or sent back. Demo accounts (`@showswap.test`) are refused
 whatever the setting says.
 
-- **Reports** (`src/lib/data/reports.ts`): messages, a case with its profile, the photo of a case, a card's photo or story, a show, and second looks. One
+- **Reports** (`src/lib/data/reports.ts`): messages, the words with a hold, a case with its profile, the photo of a case, a card's photo or story, a show, and second looks. One
   table and one function, `report()`; five a day and ten open per person. A second report on the same thing replaces the open one. By itself a report on a table changes nothing visitors see. Wants and sets are private and cannot be reported. Whoever a
   report is about is told what happened to their thing, never who reported it.
 - **Decisions** (`desk.ts`): leave it, take it down, or pause the account. Each can be undone, and each is written down in `desk_log`.
@@ -911,7 +913,7 @@ Every search, want and question in the Ask Log reads its words in one place (`sr
 - **A table and a card** (`tableIn` in `place.ts`): "vintage vault gengar" lists what that table has of it. When it has none, the page says so and lists the others. The whole name has to be there.
 - **"Slab City Hobby"**: when nothing is found for the rest, "slab", "graded" and "vintage" were part of a name.
 - **Whole sentences** (`sentence.ts`): "where can I get a card graded" is "grading", "where do beginners go to trade" is "beginners", "what time do you close" is the door times and "the way out" the entrance. A long sentence in which only one word is known (`isSentence`) is answered as not understood, not as a card nobody listed. "Graded Charizard" stays a search for cards.
-- **Types** (`types.ts`, `data/pokemon-types.ts`): "water type" is every Pokemon of that type in the games, 2 KB for all of them. "Water" alone finds the word first, with a line to the type under it, or above it with the number when six cards or fewer say the word, or four times as many are of the type (`typeOnTop`). "Water or fire" shows the first and has a line to the other.
+- **Types** (`types.ts`, `data/pokemon-types.ts`): "water type" is every Pokemon of that type in the games, 2 KB for all of them. "Water" alone finds the word first, with a line to the type and its number above the first card. "A water pokemon" is searched as "water pokemon" (`withoutArticle`). "Water or fire" shows the first and has a line to the other.
 - **Surnames** (`surname.ts`): after "roberto clemente" come the sports cards whose whole name is "Clemente", by themselves and not counted with the others. A pasted list names no sport; then the maker in the set does. Where nothing with the whole name is still for sale they come first, and no page says that nobody has listed it.
 
 - **Places** (`place.ts`): on a show's page a booth number, a vendor (three letters that begin a word of the name are enough), "restroom", "food",
@@ -1197,7 +1199,7 @@ writes, where that was seen and how sure it is: `src/lib/importers/FORMATS.md`. 
 
 **A market value comes only from a heading that cannot be the vendor's own price**: "Market Price", "Market Value", "FMV", an app's
 own column in that app's own file. "Price", "Value", "My value", "Est.", "Comp", "Sticker", "Asking" and Collectr's "Price Override"
-are left out, and the screen says so. A market value in a plain spreadsheet is never shown either: only the four apps are credited
+are left out, and the screen says so. A market value in a plain spreadsheet is never shown either, and its column is named as not used: only the four apps are credited
 as a source. When the headings are Collectr's own (`whose.ts`; the source somebody picks is not enough), the figure carries its name and the day out of
 "Market Price (As of …)" (`cards.market_from`). If a file has such a column and no market value, the next import of it clears the value stored from it before.
 
@@ -1280,7 +1282,7 @@ the background after the response (`refreshPricesLater` in
 go into a case, after a card is added or edited, and when a show, a vendor's
 case or a card page is viewed. Vendors also have a "Refresh market values"
 button on My cards and on their case, and "14 cards have no value" below it opens them, each with a link to the field that is empty (`valueGap`), or that
-there is nothing to add. "No price found" is said only when every source that can be asked has answered (`looked`); otherwise it says "Couldn’t check the price yet". A card of one's own without a stored quote takes the newest one of the same card in the same
+there is nothing to add. "No price found" is said only when every source that can be asked has answered (`looked`); otherwise it says that a price site has not answered, on the card's page with "Try again" (`tryPriceAgain`; a site that failed is asked about a card once a minute at most). A card of one's own without a stored quote takes the newest one of the same card in the same
 condition from anybody's copy, never a value out of somebody's file (`own-values.ts`). A card without a category gets it from a set that only Pokemon has (`src/lib/sets/kind.ts`). The `cards.price_cents` column is left
 in the schema for old databases; the application never reads or writes it.
 

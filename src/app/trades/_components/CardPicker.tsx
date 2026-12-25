@@ -27,12 +27,14 @@ export interface CardPickerProps {
   onClose: () => void;
   /** Said under the title, for example why a card is not in the list. */
   hint?: string;
+  /** The cards are theirs who picks. */
+  mine?: boolean;
 }
 /**
  * A sheet with one big row per card. On a phone the search box and Done sit at the bottom, under the thumb, and a short
  * list of results rests right above them so the keyboard does not cover it.
  */
-export function CardPicker({ title, cards, selected, max, onToggle, onClose, hint }: CardPickerProps) {
+export function CardPicker({ title, cards, selected, max, onToggle, onClose, hint, mine }: CardPickerProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [q, setQ] = useState("");
   const [shown, setShown] = useState(PAGE);
@@ -77,7 +79,7 @@ export function CardPicker({ title, cards, selected, max, onToggle, onClose, hin
                       className="size-6 shrink-0 accent-primary outline-none"
                     />
                     <span className="min-w-0 flex-1">
-                      <TradeCardRow card={c} value={c.value} faded={!!c.unavailable}>
+                      <TradeCardRow card={c} value={c.value} mine={mine} faded={!!c.unavailable}>
                         {(c.unavailable || c.tag) && (
                           <span className="mt-1 block"><Badge tone={c.unavailable ? "sold" : "neutral"}>{c.unavailable ? `This card ${c.unavailable}` : c.tag}</Badge></span>
                         )}

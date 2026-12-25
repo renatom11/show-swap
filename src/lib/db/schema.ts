@@ -306,6 +306,7 @@ CREATE TABLE IF NOT EXISTS threads (
   show_card_id INTEGER REFERENCES show_cards(id) ON DELETE SET NULL,
   starter_id   INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,   -- attendee who opened it
   vendor_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  asks         INTEGER,                      -- the starter's message that the vendor has not answered. 0 = none, or "No answer needed". NULL = from before this column, see OPEN_QUESTION
   created_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   updated_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );

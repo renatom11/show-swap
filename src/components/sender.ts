@@ -4,3 +4,6 @@ import { isNoBooth } from "@/lib/floormap";
 export function senderTag(booth: string | null): string {
   return booth === null ? "visitor" : isNoBooth(booth) ? "vendor, no booth number" : `booth ${booth}`;
 }
+
+/** The id of where it says that somebody is blocked: what blocking them leads to, wherever on the page that then is. */
+export const blockedAt = (id: number) => `blocked-${id}`;

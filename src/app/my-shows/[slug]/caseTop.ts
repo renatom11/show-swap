@@ -9,7 +9,7 @@ import { plural } from "@/components/format";
 import { senderTag } from "@/components/sender";
 import type { Way } from "@/components/WayList";
 import {
-  type MyHelp, type NotMine, lentWaiting, asksAheadWaiting, beforeNote, doorsNow, eyesWaiting, groupsWaiting, helpNews, listForVendor, listMyShows, loopsWaitingCount, myDigBoxes, packList, packProgress, sentToMe, slabsOut, spotsWaiting, stillExpected, tableNews, tablesAt, tradesWaitingAt, trailThanks, unreadAtTable, vendorAsks, waitingCards, hasTradeCards, myTrailPieces, storyPrompt, thanksLine,
+  type MyHelp, type NotMine, lentWaiting, asksAheadWaiting, beforeNote, doorsNow, eyesWaiting, groupsWaiting, helpNews, listForVendor, listMyShows, loopsWaitingCount, myDigBoxes, packList, packProgress, sentToMe, slabsOut, spotsWaiting, stillExpected, tableNews, tablesAt, tradesWaitingAt, trailThanks, unansweredAtTable, unreadAtTable, vendorAsks, waitingCards, hasTradeCards, myTrailPieces, storyPrompt, thanksLine,
 } from "@/lib/data";
 import { showPhase, showToday } from "@/lib/format";
 import { FEW_OUT } from "./scan/out";
@@ -96,12 +96,12 @@ export function caseTop(userId: number, show: Show, reg: { id: number; booth: st
   const bringing = phase === "past" || reg.removed_at ? 0 : lentWaiting(reg.id), theirs = others.filter((o) => !o.gone), said = theirs.filter((o) => o.says === "back"), wanted = theirs.filter((o) => o.says === "asked");
   const lent = `/shows/${show.slug}/lent`, hours = doorsNow(show), closing = phase === "past" || (hours !== null && hours.day === show.ends_on && (hours.state === "closed" || (hours.left !== null && hours.left <= CLOSING_MIN)));
   if (bringing) now.push({ key: "bringing", count: bringing, person: true, href: lent, text: "Somebody has cards for your case. Tick the ones you have in your hand" });
-  const wrote = unreadAtTable(userId, show.id), writers = new Set(wrote.map((w) => w.who_id)).size;
+  const wrote = (phase === "past" ? unreadAtTable : unansweredAtTable)(userId, show.id), late = wrote.every((w) => w.read), writers = new Set(wrote.map((w) => w.who_id)).size;
   if (wrote.length) {
     const [w] = wrote;
     now.push({
       key: "messages", count: writers, href: wrote.length === 1 ? `/inbox/${w.thread_id}` : "/inbox",
-      text: writers > 1 ? `${w.who} and ${writers - 1} more wrote to you` : `${w.who} wrote to you${wrote.length > 1 ? ` about ${wrote.length} cards` : w.card ? ` about ${w.card}` : ""}`,
+      text: writers > 1 ? `${w.who} and ${writers - 1} more ${late ? "wait for your answer" : "wrote to you"}` : `${w.who} ${late ? "waits for your answer" : "wrote to you"}${wrote.length > 1 ? ` about ${wrote.length} cards` : w.card ? ` about ${w.card}` : ""}`,
     });
   }
   // Saved for this show, and whoever was called away then thinks that visitors find them.

@@ -2,13 +2,16 @@ import { timeAgo } from "@/app/inbox/_lib/time";
 import type { ReactNode } from "react";
 import { cx } from "@/components/cx";
 import { formatPrice } from "@/components/format";
-import { PRICE_SOURCE_LABEL, fileApp, fileFigure, type MarketLink, type PriceQuote } from "@/lib/pricing/types";
+import { PRICE_SOURCE_LABEL, fileApp, fileFigure, type MarketLink, type PriceQuote, type PriceSource } from "@/lib/pricing/types";
 
 export interface MarketQuotesProps {
   /** Every stored quote for the card, best first (getQuotes). */
   quotes: readonly PriceQuote[];
   /** Look-up links on each relevant source (marketLinks). Shown even when there are no quotes. */
   links: readonly MarketLink[];
+  /** For a card without a quote: who has not answered, and the button that asks again (TryPriceAgain). */
+  silent?: readonly PriceSource[];
+  again?: ReactNode;
   /** The time of this request (nowIso()), for "checked 2 hr ago". Passed in because a component must not read the clock. */
   now: string;
   /** Tighter, for the vendor's own edit page. */
@@ -28,13 +31,18 @@ export interface MarketQuotesProps {
 const OUT = "font-bold underline decoration-line-strong decoration-2 underline-offset-4 hover:decoration-ink";
 
 /** "What it's going for": each source's value with how it was worked out, then links to check it yourself. */
-export function MarketQuotes({ quotes, links, now, compact, audience = "attendee", about, headingId = "market-title", className, fold, children }: MarketQuotesProps) {
+export function MarketQuotes({ quotes, links, now, compact, audience = "attendee", about, headingId = "market-title", className, fold, children, silent = [], again }: MarketQuotesProps) {
   const at = Date.parse(now);
   const cents = quotes.map((q) => q.cents), low = formatPrice(Math.min(...cents)), high = formatPrice(Math.max(...cents));
   const title = about ? `What it’s going for as ${about}` : "What it’s going for";
   const inside = (
     <>
-      {quotes.length === 0 ? (
+      {quotes.length === 0 && silent.length > 0 ? (
+        <div className="mt-2" data-silent>
+          <p><b>{silent.map((s) => PRICE_SOURCE_LABEL[s]).join(" and ")} {silent.length === 1 ? "has" : "have"} not answered yet.</b> This says nothing about what the card goes for.</p>
+          {again}
+        </div>
+      ) : quotes.length === 0 ? (
         <p className="mt-2 text-muted">
           No market value yet. {links.length > 0 ? "None of the sources has a figure for this card so far. You can look it up below." : "None of the sources has a figure for this card so far."}
         </p>
@@ -91,7 +99,7 @@ export function MarketQuotes({ quotes, links, now, compact, audience = "attendee
         <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-4 py-2 leading-snug [&::-webkit-details-marker]:hidden">
           <span className="min-w-0">
             <h2 id={headingId} className="font-bold">{title}</h2>
-            <span className="block text-sm text-muted">{!cents.length ? "No figure yet, and where to look it up" : cents.length === 1 ? `${low} ${quotes[0].source === "import" ? fileApp(quotes[0].from) ? "from Collectr, in the vendor’s file" : "in the vendor’s own file" : `on ${PRICE_SOURCE_LABEL[quotes[0].source]}`}, and where to check it` : `${low === high ? low : `${low} to ${high}`} in ${cents.length} places, and where to check it`}</span>
+            <span className="block text-sm text-muted">{!cents.length ? silent.length ? "No answer from the price sites yet. Try again" : "No figure yet, and where to look it up" : cents.length === 1 ? `${low} ${quotes[0].source === "import" ? fileApp(quotes[0].from) ? "from Collectr, in the vendor’s file" : "in the vendor’s own file" : `on ${PRICE_SOURCE_LABEL[quotes[0].source]}`}, and where to check it` : `${low === high ? low : `${low} to ${high}`} in ${cents.length} places, and where to check it`}</span>
           </span>
           <span aria-hidden="true" className="text-xl leading-none transition-transform group-open:rotate-180">⌄</span>
         </summary>

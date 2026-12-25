@@ -9,7 +9,7 @@ import { TYPES, typesOf } from "./data/pokemon-types";
 import { EITHER, matchesNeedles, searchNeedles } from "./match";
 import { isOfType } from "./names";
 import { readPlace } from "./place";
-import { letterOf, typeIn, type PokemonType } from "./types";
+import { letterOf, typeIn, withoutArticle, type PokemonType } from "./types";
 import { wishWords } from "./wishes";
 
 const map = parseFloorMap({
@@ -173,6 +173,10 @@ describe("Pokemon by type", () => {
 describe("the kinds of Pokemon, said another way", () => {
   it("in whatever order", () => {
     for (const q of ["pokemon water", "water pokemon", "cards water", "pokemon cards water"]) expect(ask(q), q).toMatchObject({ words: "", wishes: { type: "water" } });
+  });
+  it("with an article, as a child says it", () => {
+    expect(["a water pokemon", "A Dragon", "some fire type cards", "une water pokemon"].map(withoutArticle)).toEqual(["water pokemon", "Dragon", "fire type cards", "water pokemon"]);
+    for (const q of ["a water energy", "The Ortegas", "a", "a ", "Dark Charizard", "a dark type charizard", "water"]) expect(withoutArticle(q)).toBe(q);
   });
   it("and two of them", () => {
     for (const q of ["water or fire", "water, fire pokemon", "pokemon water and fire"]) expect(ask(q), q).toMatchObject({ words: "", wishes: { type: "water" }, types: ["water", "fire"], lost: false });

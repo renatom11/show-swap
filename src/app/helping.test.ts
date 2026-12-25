@@ -71,7 +71,7 @@ denied("a table, a case or what is on it: only whose it is. A helper gets no fur
 });
 denied("a hold, a trade, a conversation, a handover: only the two people in it", {
   "app/handover/actions.ts": "typeHandoverAction takeCardAction keepCardsAction claimDealAction putOutAction finishWantsAction giveBackAction undoHandoverAction haveItAgainAction newHandoverCodeAction nameInPassportsAction",
-  "app/inbox/[threadId]/actions.ts": "sendReply noteAction",
+  "app/inbox/[threadId]/actions.ts": "sendReply noteAction noAnswerAction",
   "app/reservations/actions.ts": "updateReservation openReservationThread declineAllAction answerTogetherAction cancelTheseAction",
   "app/shows/[slug]/away-actions.ts": "awayAction",
   "app/shows/[slug]/lent/actions.ts": "lentAction addLentCardAction",
@@ -106,6 +106,7 @@ denied("a show, the desk, a trade night: only who runs it", {
 });
 denied("what any visitor does for themselves", {
   "app/api/asks/route.ts": "POST",
+  "app/_lib/price-again.ts": "tryPriceAgain",
   "app/api/copies/[slug]/route.ts": "POST",
   "app/api/guess/[slug]/route.ts": "POST",
   "app/api/kids/[slug]/route.ts": "POST",

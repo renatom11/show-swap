@@ -113,3 +113,12 @@ export const TorchIcon = (p: IconProps) => (
 export const PictureIcon = (p: IconProps) => (
   <Icon {...p}><rect x="4.5" y="3" width="15" height="18" rx="1.5" /><path d="M8 17v-4h8V9h-4V6.5" /></Icon>
 );
+
+/** Yes and no, each a shape of its own: they read without color, and on paper. What went wrong has "!" (globals.css). */
+const mark = (shape: string, inside: string) => function Mark(p: IconProps) {
+  return <Icon width="1.25em" height="1.25em" {...p}><path d={shape} fill="currentColor" /><path d={inside} stroke="var(--surface)" strokeWidth="2.5" /></Icon>;
+};
+const YesMark = mark("M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20Z", "m7.5 12.5 3 3 6-7");
+const NoMark = mark("M3 3h18v18H3Z", "m8 8 8 8M16 8l-8 8");
+/** Nothing while it is neither. */
+export const YesNo = ({ yes, ...p }: IconProps & { yes: boolean | undefined }) => (yes === undefined ? null : yes ? <YesMark {...p} /> : <NoMark {...p} />);

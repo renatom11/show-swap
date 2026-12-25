@@ -80,7 +80,7 @@ export function OfferPicker({ options: given, max, action, words, add }: OfferPi
               <label className={cx("flex cursor-pointer items-center gap-3 px-4 py-3 has-focus-visible:outline-3 has-focus-visible:-outline-offset-3 has-focus-visible:outline-focus", ticked ? "bg-sunken" : "hover:bg-sunken", o.unavailable && "cursor-not-allowed opacity-70")}>
                 <input type="checkbox" checked={ticked} disabled={(Boolean(o.unavailable) || on.size >= max) && !ticked} onChange={() => toggle(o.id)} className="size-6 shrink-0 accent-primary outline-none" />
                 <span className="min-w-0 flex-1">
-                  <TradeCardRow card={o} value={o.value} faded={Boolean(o.unavailable)}>
+                  <TradeCardRow card={o} value={o.value} mine faded={Boolean(o.unavailable)}>
                     {o.note && <span className="block text-sm">{o.note}</span>}
                     {(o.unavailable || useful(o)) && (
                       <span className="mt-1 flex flex-wrap gap-1.5">

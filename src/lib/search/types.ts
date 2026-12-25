@@ -18,6 +18,11 @@ export function typeIn(typed: string): TypeAsked | null {
   if (!word) return null;
   return { type: ON_CARDS[word] ?? (word as PokemonType), q: said ? text.replace(said[0], " ").replace(/(?<= |^)(?:pokemons?|cards?)(?= |$)/g, " ").replace(/\s+/g, " ").trim() : "", sure: Boolean(said) };
 }
+/** "A water pokemon" is what a child says. The words without the "a" when nothing else but a kind of Pokemon is named, for every search as it is typed. */
+export function withoutArticle(typed: string): string {
+  const bare = typed.replace(/^\s*(?:an?|the|some|any|une?|des)\s+(?=\S)/i, "");
+  return bare !== typed && typeIn(bare)?.q === "" ? bare : typed;
+}
 /** "Water or fire", "pokemon water, fire": the kinds, when nothing but two or more of them was named. */
 export function typesIn(typed: string): PokemonType[] {
   const said = normalizeText(typed).split(" ").filter((w) => !/^(?:pokemons?|cards?|types?|or|and|ou|et)$/.test(w)), one = new RegExp(`^(?:${ANY})$`);

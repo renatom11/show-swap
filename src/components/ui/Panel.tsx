@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { cx } from "@/components/cx";
+import { YesNo } from "@/components/icons";
 
 export interface PanelProps {
   as?: "div" | "section" | "article" | "aside" | "li";
@@ -55,6 +56,7 @@ export function Notice({ tone = "info", children, className, quiet }: NoticeProp
   const color = { info: "bg-trade-bg text-trade-fg", success: "bg-sale-bg text-sale-fg", error: "bg-sold-bg text-sold-fg" }[tone];
   return (
     <div role={quiet ? undefined : tone === "error" ? "alert" : "status"} className={cx("rounded-lg px-4 py-3 font-semibold", color, className)}>
+      {tone === "success" && <YesNo yes className="mr-2 inline-block align-text-bottom" />}
       {children}
     </div>
   );

@@ -8,6 +8,8 @@ export interface ReservationState {
   tone: BadgeTone;
   label: string;
   detail: string;
+  /** Is it kept, or refused or gone? Shown as a sign too. Left out while neither is so. */
+  yes?: boolean;
 }
 
 export function isOpen(r: Pick<ReservationView, "status">): boolean {
@@ -32,7 +34,7 @@ export function reservationState(r: ReservationView, side: Side): ReservationSta
   const mine = side === "requester";
   if (isOpen(r) && isGone(r)) {
     return {
-      tone: "sold",
+      tone: "sold", yes: false,
       label: r.show_card_status === "sold" ? "Card sold" : "Card traded",
       detail: mine ? "It is no longer available." : `${r.requester_name}’s request is still open.`,
     };
@@ -41,7 +43,7 @@ export function reservationState(r: ReservationView, side: Side): ReservationSta
   // A sale ended it. Who has the card is the vendor's business.
   if (!isOpen(r) && r.was && isGone(r) && !r.outcome) {
     const gone = `It has been ${r.show_card_status}`;
-    return { tone: "sold", label: "Gone", detail: mine ? `${gone}, so ${r.was === "confirmed" ? "your hold has ended" : "nobody is holding it for you"}.` : `${gone}, and ${r.requester_name} has been told.` };
+    return { tone: "sold", yes: false, label: "Gone", detail: mine ? `${gone}, so ${r.was === "confirmed" ? "your hold has ended" : "nobody is holding it for you"}.` : `${gone}, and ${r.requester_name} has been told.` };
   }
   const phase = showPhase(r);
   switch (r.status) {
@@ -50,9 +52,9 @@ export function reservationState(r: ReservationView, side: Side): ReservationSta
         ? { tone: "reserved", label: "Waiting for an answer", detail: `Not kept for you yet. ${noAnswer(r)}` }
         : { tone: "reserved", label: "Needs your answer", detail: `${r.requester_name} wants to see this card.` };
     case "confirmed":
-      if (!mine) return { tone: "sale", label: "On hold", detail: `You are holding this for ${r.requester_name}.` };
+      if (!mine) return { tone: "sale", yes: true, label: "On hold", detail: `You are holding this for ${r.requester_name}.` };
       return {
-        tone: "sale",
+        tone: "sale", yes: true,
         label: "On hold for you",
         detail:
           // Nobody can walk to a table that is not there yet.
@@ -66,7 +68,7 @@ export function reservationState(r: ReservationView, side: Side): ReservationSta
               : `${r.vendor_name} is holding it for you.`,
       };
     case "declined":
-      return { tone: "sold", label: "Declined", detail: mine ? `${r.vendor_name} can’t hold this one.` : "You declined this request." };
+      return { tone: "sold", yes: false, label: "Declined", detail: mine ? `${r.vendor_name} can’t hold this one.` : "You declined this request." };
     case "cancelled":
       return { tone: "neutral", label: "Cancelled", detail: mine ? "You no longer need it held." : `${r.requester_name} no longer needs it held.` };
     case "completed":

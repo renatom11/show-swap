@@ -6,13 +6,14 @@ import { getCurrentUser } from "@/lib/auth";
 import { tapId } from "@/lib/tap";
 import {
   INTENTS, LOCATIONS, ValidationError, addCardsToList, bulkDeleteCards, bulkSetIntent, createCard,
-  cardIdsInCase, createList, deleteCard, getShow, listMyCards, notSold, once, openEntry, sellMine, unsell, noticesForCards, settleNotes, updateCard, whyNothingChecked, wentOf, withoutValue, type CardInput, type NoValue,
+  cardIdsInCase, createList, deleteCard, getShow, listMyCards, notSold, once, openEntry, sellMine, unsell, noticesForCards, settleNotes, updateCard, whyNothingChecked, wentOf, withoutValue, type CardInput, type NoValue, getMyCard,
 } from "@/lib/data";
 import type { Card } from "@/lib/types";
 import { refreshPrices } from "@/lib/pricing";
 import { addUnlessMissing } from "../_lib/missing";
 import { refreshPricesLater } from "../_lib/prices";
 import { plural } from "@/components/format";
+import { cardErrors, type CardErrors } from "./_lib/check";
 import { oneOf, toId, toIds, type ActionResult } from "./_lib/options";
 import { SIGNED_OUT, failure, str } from "./_lib/server";
 import { askedToo, holdEffect } from "@/app/my-shows/_lib/holdWords";
@@ -146,10 +147,13 @@ export async function refreshMarketValues(showId?: number): Promise<ActionResult
     ids = show ? cardIdsInCase(user.id, show) : listMyCards(user.id, { limit: 2000 }).map((c) => c.id);
     if (!ids.length) return { ok: true, message: "No cards to check yet." };
     // Anything checked within the hour is left alone, so tapping twice does not ask the sources twice.
-    const r = await refreshPrices(ids, { maxAgeHours: 1 });
+    const missed = new Set<number>(), r = await refreshPrices(ids, { maxAgeHours: 1, retry: true, missed });
     if (!r.checked && !r.failed) return { ok: true, message: whyNothingChecked(ids), none: withoutValue(user.id, ids) };
     message = `${plural(r.checked, "card")} checked, ${r.updated.toLocaleString("en-US")} updated`;
-    if (r.failed) message += `, ${r.failed.toLocaleString("en-US")} could not be reached`;
+    if (missed.size) {
+      const got = r.checked - missed.size;
+      message = `${got > 0 ? `${plural(got, "card")} checked, ${r.updated.toLocaleString("en-US")} updated. ` : ""}No answer from the price sites about ${plural(missed.size, "card")}. Wait a minute and tap again`;
+    } else if (r.failed) message += `, ${r.failed.toLocaleString("en-US")} could not be reached`;
   } catch (e) {
     console.error("market value refresh failed", e);
     return { ok: false, message: "Could not reach the price sources just now. The values you see are the last ones we saved." };
@@ -160,6 +164,8 @@ export async function refreshMarketValues(showId?: number): Promise<ActionResult
 
 export interface CardFormState {
   error?: string;
+  /** What is wrong, by its field. */
+  errors?: CardErrors;
   /** What was typed, sent back with an error so the form can refill itself (React clears a form after its action runs). */
   values?: Record<string, string>;
 }
@@ -205,7 +211,9 @@ export async function saveCard(cardId: number | null, _prev: CardFormState, form
   if (!user) return { error: SIGNED_OUT.message, values: typed(form) };
   let card: Card;
   try {
-    const input: Partial<CardInput> & Pick<CardInput, "name"> = readCard(form);
+    const input: Partial<CardInput> & Pick<CardInput, "name"> = readCard(form), before = cardId === null ? null : getMyCard(user.id, toId(cardId) ?? 0);
+    const errors = cardErrors({ grader: input.grader ?? "", grade: input.grade ?? "", quantity: input.quantity ?? 1 }, before && { grader: before.grader, grade: before.grade, quantity: before.quantity });
+    if (errors.grade || errors.quantity) return { error: `Not saved. Look at the ${[errors.grade && "grade", errors.quantity && "quantity"].filter(Boolean).join(" and the ")}`, errors, values: typed(form) };
     // The form always says how many. Unchanged on a card that is marked traded, that is no word that it is theirs again: "I still have it" is.
     if (cardId !== null && input.quantity === 1 && wentOf(user.id, [cardId]).get(cardId)?.as === "traded") delete input.quantity;
     card = cardId === null ? once(user.id, await tapId(), () => createCard(user.id, input)) : updateCard(user.id, toId(cardId) ?? 0, input);

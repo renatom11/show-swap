@@ -1,4 +1,4 @@
-import { farApart, getQuotes, headlineQuote, marketLinks, quoteEnds, type Apart, type MarketLink, type PriceQuote, type PriceSource, type PriceableCard } from "@/lib/pricing";
+import { farApart, getQuotes, headlineQuote, marketLinks, noAnswerFrom, quoteEnds, type Apart, type MarketLink, type PriceQuote, type PriceSource, type PriceableCard } from "@/lib/pricing";
 import type { Card, CaseEntry } from "@/lib/types";
 import { countAbsent, countShowSearch, getCaseEntries, searchShow, searchShowIds, type ShowSearch } from "./case";
 import { listMyCardIds, type CardFilters } from "./cards";
@@ -49,17 +49,19 @@ function valuesUntil(cardIds: readonly number[], known?: Parameters<typeof getQu
   return { values: out, days, until: Number.isFinite(until) ? until : 0 };
 }
 
-/** Everything the card page says about one card's market: every stored quote (best first) and the look-up links. */
-export function cardMarket(card: PriceableCard): { quotes: PriceQuote[]; links: MarketLink[] } {
+/** Everything the card page says about one card's market: every stored quote (best first), the look-up links, and for a card without a quote the sources that have not answered. */
+export function cardMarket(card: PriceableCard): { quotes: PriceQuote[]; links: MarketLink[]; silent: PriceSource[] } {
+  let silent: PriceSource[] = [];
   let quotes: PriceQuote[] = [];
   let links: MarketLink[] = [];
   try {
     quotes = getQuotes([card.id])[card.id] ?? [];
     links = marketLinks(card);
+    if (!quotes.length) silent = noAnswerFrom(card);
   } catch (err) {
     console.error("market values unavailable", err);
   }
-  return { quotes, links };
+  return { quotes, links, silent };
 }
 
 export type ValueSort = "high" | "low";
