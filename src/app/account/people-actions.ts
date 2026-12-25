@@ -21,7 +21,7 @@ async function run(work: (userId: number) => void, done: string, form?: FormData
 }
 
 export async function reportAction(kind: ReportKind, targetId: number, _prev: FormState, form: FormData): Promise<FormState> {
-  return run((me) => report(me, kind, toId(targetId) ?? 0, str(form.get("why"), 1000)), "Thank you. Somebody will look at it. Nobody is told that it was you.", form);
+  return run((me) => report(me, kind, toId(targetId) ?? 0, str(form.get("why"), 1000), form.get("organizer") === "1"), "Thank you. Somebody will look at it. Nobody is told that it was you.", form);
 }
 export async function blockAction(personId: number): Promise<FormState> {
   return run((me) => blockPerson(me, toId(personId) ?? 0), "Blocked. They are not told.");

@@ -9,7 +9,7 @@ import { plural } from "@/components/format";
 import Link from "@/components/Link";
 import { Button, Checkbox, Input, Notice, Panel, Select } from "@/components/ui";
 import {
-  LANDMARKS, LANDMARK_LABEL, MAP_LIMITS, addRows, cleanLabel, isNoBooth, nextLabel, placeVendors, type FloorMap, type LandmarkKind,
+  LANDMARKS, LANDMARK_LABEL, MAP_LIMITS, addNumbers, addRows, cleanLabel, isNoBooth, nextLabel, placeVendors, type FloorMap, type LandmarkKind,
 } from "@/lib/floormap";
 import { saveMapAction, type MapSaved } from "./actions";
 import { extent, itemAt, labelTaken, moved, nameOf, problem, toDoc, toMap, wholeRow, type Doc, type Item } from "./doc";
@@ -33,9 +33,11 @@ export interface MapEditorProps {
   editHref: string;
   /** Names what `initial` was read from, so a save can tell that it changed meanwhile. */
   version: string;
+  /** How many tables the organizer said there are. 0: they did not. */
+  tables: number;
 }
 
-export function MapEditor({ showId, initial, vendors, publicHref, editHref, version }: MapEditorProps) {
+export function MapEditor({ showId, initial, vendors, publicHref, editHref, version, tables }: MapEditorProps) {
   const ids = useId();
   const [doc, setDoc] = useState<Doc>(() => toDoc(initial, 1));
   const [past, setPast] = useState<Doc[]>([]);
@@ -439,8 +441,9 @@ export function MapEditor({ showId, initial, vendors, publicHref, editHref, vers
 
       <RowsPanel
         className={boothCount === 0 ? "max-lg:order-first" : undefined}
-        onAdd={(input) => {
-          const next = addRows(map, input);
+        tables={tables}
+        onAdd={(add) => {
+          const next = add(map);
           const added = next.booths.length - boothCount;
           const fresh = toDoc(next, newId.current);
           newId.current += fresh.items.length;
@@ -543,18 +546,18 @@ function LabelForm({ label, onSave }: { label: string; onSave: (text: string) =>
   );
 }
 
-function RowsPanel({ onAdd, className }: { onAdd: (input: Parameters<typeof addRows>[1]) => void; className?: string }) {
-  const [error, setError] = useState("");
+function RowsPanel({ onAdd, className, tables }: { onAdd: (add: (map: FloorMap) => FloorMap) => void; className?: string; tables: number }) {
+  const [error, setError] = useState(""), [straight, setStraight] = useState(false);
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     const text = (name: string) => String(f.get(name) ?? "");
     const num = (name: string) => (text(name).trim() === "" ? 0 : Number(text(name)));
     try {
-      onAdd({
-        from: text("from"), to: text("to"), perRow: num("perRow"), aisleEvery: num("aisleEvery"), gapEvery: num("gapEvery"),
-        twoDigits: f.get("twoDigits") !== null, direction: text("direction") === "down" ? "down" : "across",
-      });
+      const how = { aisleEvery: num("aisleEvery"), gapEvery: num("gapEvery"), direction: text("direction") === "down" ? "down" as const : "across" as const };
+      onAdd((map) => (straight
+        ? addNumbers(map, { ...how, first: num("first"), last: num("last"), rows: num("rows") })
+        : addRows(map, { ...how, from: text("from"), to: text("to"), perRow: num("perRow"), twoDigits: f.get("twoDigits") !== null })));
       setError("");
     } catch (err) {
       setError(`${errorText(err)}.`);
@@ -563,18 +566,30 @@ function RowsPanel({ onAdd, className }: { onAdd: (input: Parameters<typeof addR
   return (
     <Panel title="Add rows of booths" className={className}>
       <form onSubmit={submit} className="space-y-4">
-        <div className="grid grid-cols-3 gap-3">
-          <Input label="From row" name="from" defaultValue="A" required maxLength={2} autoCapitalize="characters" autoComplete="off" />
-          <Input label="To row" name="to" defaultValue="D" maxLength={2} autoCapitalize="characters" autoComplete="off" />
-          <Input label="Booths each" name="perRow" type="number" inputMode="numeric" min={1} max={MAP_LIMITS.maxCols} defaultValue={12} required />
-        </div>
+        <Select
+          label="How they are numbered" name="style" value={straight ? "straight" : "rows"} onChange={(e) => setStraight(e.target.value === "straight")}
+          options={[{ value: "rows", label: "By row: A1, A2, B1 or 101, 201" }, { value: "straight", label: "Straight through: 1, 2, 3" }]}
+        />
+        {straight ? (
+          <div key="straight" className="grid grid-cols-[repeat(auto-fit,minmax(5.5rem,1fr))] items-end gap-3">
+            <Input label="First number" name="first" type="number" inputMode="numeric" min={1} max={9999} defaultValue={1} required />
+            <Input label="Last number" name="last" type="number" inputMode="numeric" min={1} max={9999} defaultValue={tables || ""} required />
+            <Input label="Rows" name="rows" type="number" inputMode="numeric" min={1} max={MAP_LIMITS.maxRows} defaultValue={4} required />
+          </div>
+        ) : (
+          <div key="rows" className="grid grid-cols-3 gap-3">
+            <Input label="From row" name="from" defaultValue="A" required maxLength={2} autoCapitalize="characters" autoComplete="off" />
+            <Input label="To row" name="to" defaultValue="D" maxLength={2} autoCapitalize="characters" autoComplete="off" />
+            <Input label="Booths each" name="perRow" type="number" inputMode="numeric" min={1} max={MAP_LIMITS.maxCols} defaultValue={12} required />
+          </div>
+        )}
         <div className="grid grid-cols-2 gap-3">
           <Input label="Aisle after" name="aisleEvery" type="number" inputMode="numeric" min={0} max={99} defaultValue={2} hint="rows. 0 for none." />
           <Input label="Gap after" name="gapEvery" type="number" inputMode="numeric" min={0} max={99} defaultValue={0} hint="booths, for a cross aisle. 0 for none." />
         </div>
         <Select label="Rows run" name="direction" options={[{ value: "across", label: "Left to right" }, { value: "down", label: "Top to bottom" }]} />
-        <Checkbox label="Two-digit numbers" hint="A01 instead of A1" name="twoDigits" />
-        <p className="text-sm text-muted">Use numbers for rows (1 to 5) to get booths 101, 102 and so on. New rows go next to what is already there.</p>
+        {!straight && <Checkbox label="Two-digit numbers" hint="A01 instead of A1" name="twoDigits" />}
+        <p className="text-sm text-muted">{straight ? "35 tables in 4 rows make rows of 9, 9, 9 and 8." : "Use numbers for rows (1 to 5) to get booths 101, 102 and so on."} New rows go next to what is already there.</p>
         {error && <Notice tone="error">{error}</Notice>}
         <Button type="submit" variant="secondary" block>Add rows</Button>
       </form>

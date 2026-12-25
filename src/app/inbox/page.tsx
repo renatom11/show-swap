@@ -8,6 +8,7 @@ import { getShow, listThreads, offersOpen, tradesWaitingCount, type ThreadSummar
 import { PendingRequestsBanner } from "@/app/reservations/_components/PendingRequestsBanner";
 import { TradesButton } from "@/app/trades/_components/TradesButton";
 import { AutoRefresh } from "./_components/AutoRefresh";
+import { RunsShow } from "./_components/RunsShow";
 import { timeAgo } from "./_lib/time";
 
 export const metadata: Metadata = { title: "Inbox" };
@@ -49,7 +50,7 @@ function ThreadRow({ thread: t, me }: { thread: ThreadSummary; me: number }) {
       className="grid grid-cols-[0.75rem_minmax(0,1fr)_auto] items-baseline gap-x-3 px-4 py-4 -outline-offset-3 hover:bg-sunken"
     >
       <span aria-hidden="true" className={cx("size-3 self-center rounded-full", unread && "bg-danger")} />
-      <span className="type-title truncate text-lg">{t.other_name}</span>
+      <span className="flex min-w-0 flex-wrap items-baseline gap-x-2"><span className="type-title truncate text-lg">{t.other_name}</span>{t.runs_show === 1 && <RunsShow />}</span>
       <time dateTime={t.last_at!} className="text-sm text-muted">{timeAgo(t.last_at!)}</time>
       <span className="col-span-2 col-start-2 truncate text-sm text-muted">{[about, t.show_name].filter(Boolean).join(" · ") || "General"}</span>
       <span className={cx("col-start-2 mt-1 truncate", unread ? "font-bold" : "text-muted")}>

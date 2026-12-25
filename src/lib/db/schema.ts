@@ -38,7 +38,11 @@ CREATE TABLE IF NOT EXISTS shows (
   organizer_id INTEGER NOT NULL REFERENCES users(id),
   created_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   removed_at   TEXT NOT NULL DEFAULT '',     -- taken down by the site's owner: on no page. '' = as usual
-  table_count  INTEGER NOT NULL DEFAULT 0    -- how many tables the hall has, as the organizer said. 0 = they did not
+  table_count  INTEGER NOT NULL DEFAULT 0,   -- how many tables the hall has, as the organizer said. 0 = they did not
+  address      TEXT NOT NULL DEFAULT '',     -- street and number, for whoever drives there
+  entry        TEXT NOT NULL DEFAULT '',     -- what the door costs, in the organizer's words: '$5'. Never the price of a card
+  entry_child  TEXT NOT NULL DEFAULT '',     -- the same for children: 'free under 12'
+  from_show    INTEGER                       -- the organizer's own show this one was made from ("same show, next date"); its vendors can be asked again
 );
 
 -- A user's master inventory. Imported once (Collectr / Alt / Card Ladder / Rare Candy / manual), persists across shows.
@@ -135,9 +139,30 @@ CREATE TABLE IF NOT EXISTS show_vendors (
   partial    INTEGER NOT NULL DEFAULT 0,     -- 1 = there is more at the table than the case lists, and every page says so
   kids       TEXT NOT NULL DEFAULT '',       -- what the table says to families, '-' to be left out of their hunts, '' = nothing (src/lib/data/kids.ts)
   covers     TEXT NOT NULL DEFAULT '',       -- slabs whose label is covered for "Guess the grade", JSON (src/lib/data/guess.ts), '' = none ever
+  hush       INTEGER NOT NULL DEFAULT 0,     -- 1 = no notes of this show's organizer to all vendors, please
   UNIQUE (show_id, user_id)
 );
 CREATE INDEX IF NOT EXISTS show_vendors_user ON show_vendors(user_id);
+
+-- The last time the organizer corrected a booth number (src/lib/data/organizer.ts). The vendor can put the old one back.
+CREATE TABLE IF NOT EXISTS booth_fixes (
+  show_vendor_id INTEGER PRIMARY KEY REFERENCES show_vendors(id) ON DELETE CASCADE,
+  was   TEXT NOT NULL,                       -- what the vendor had
+  now   TEXT NOT NULL,
+  day   TEXT NOT NULL,                       -- YYYY-MM-DD where the show is
+  at    TEXT NOT NULL,
+  times INTEGER NOT NULL DEFAULT 1,          -- on that day
+  said  TEXT NOT NULL DEFAULT '' CHECK (said IN ('','ok','back'))  -- the vendor's answer
+);
+-- A short word of the organizer to every vendor of the show. It goes to their alerts.
+CREATE TABLE IF NOT EXISTS organizer_notes (
+  id      INTEGER PRIMARY KEY AUTOINCREMENT,
+  show_id INTEGER NOT NULL REFERENCES shows(id) ON DELETE CASCADE,
+  day     TEXT NOT NULL,
+  text    TEXT NOT NULL,
+  at      TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS organizer_notes_show ON organizer_notes(show_id, day);
 
 -- "Your table in three minutes": which card came of which line on the phone, so that a line sent twice is one card (src/lib/data/quick.ts).
 -- One row per table and not per card: ten cards are ten updates of it, and no index to write.
@@ -903,7 +928,8 @@ CREATE TABLE IF NOT EXISTS booth_breaks (
   stand_in       TEXT NOT NULL DEFAULT '',     -- who watches the table, in the vendor's words
   last_tap       TEXT NOT NULL DEFAULT '',     -- a phone without signal sends the same tap again
   read_at        TEXT,                         -- "While you were away" has been read
-  demo           INTEGER NOT NULL DEFAULT 0    -- 1: worked out from the clock, for the demo show
+  demo           INTEGER NOT NULL DEFAULT 0,   -- 1: worked out from the clock, for the demo show
+  by_organizer   INTEGER NOT NULL DEFAULT 0    -- 1: "not here today", said by the show's organizer (src/lib/data/organizer.ts). 2: and taken back by them
 );
 CREATE INDEX IF NOT EXISTS booth_breaks_vendor ON booth_breaks(show_vendor_id, day);
 CREATE UNIQUE INDEX IF NOT EXISTS booth_breaks_open ON booth_breaks(show_vendor_id) WHERE ended_at IS NULL;
@@ -978,6 +1004,7 @@ CREATE TABLE IF NOT EXISTS reports (
   status      TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','left','removed')),
   created_at  TEXT NOT NULL,
   decided_at  TEXT NOT NULL DEFAULT '',
+  for_show    INTEGER,                       -- the show whose organizer reads it too, because the reporter chose that. NULL = only the desk
   UNIQUE (reporter_id, kind, target_id)
 );
 CREATE INDEX IF NOT EXISTS reports_open ON reports(created_at) WHERE status = 'open';

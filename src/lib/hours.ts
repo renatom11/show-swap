@@ -46,6 +46,15 @@ export function hoursText({ opens, closes }: DayHours): string {
   return closes !== null ? `until ${shortTime(closes)}` : "";
 }
 
+const NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+/** The door times of every day of a show in one line: "10 AM to 5 PM", "Sat 10 AM to 5 PM, Sun 10 AM to 4 PM". A day without times is left out; "" when none has any. */
+export function hoursLine(from: string, days: readonly DayHours[]): string {
+  const said = days.map(hoursText), name = (i: number) => NAMES[new Date(Date.parse(from) + i * 86_400_000).getUTCDay()];
+  if (!said.some(Boolean)) return "";
+  if (said.every((s) => s === said[0])) return days.length > 1 ? `${said[0]} ${days.length === 2 ? "both days" : "every day"}` : said[0];
+  return said.flatMap((s, i) => (s ? [`${name(i)} ${s}`] : [])).join(", ");
+}
+
 /** "35 minutes", "1 hour 20 minutes". Never "0 minutes": under one is still "1 minute". */
 export function spanText(min: number): string {
   const m = Math.max(1, Math.ceil(min));

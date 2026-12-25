@@ -5,6 +5,7 @@
 // now, then whose turn it is, then who is nearest. Nothing in it can be moved by tapping: how often others sent somebody counts per
 // vendor and not per tap, and a thank-you only counts when the person who is looking gave it.
 import { cardGradeLine, cardSetLine } from "@/components/format";
+import { backWords } from "@/lib/away";
 import type { FloorMap } from "@/lib/floormap";
 import { isGone, isHere, meantInPocket, searchPocket } from "@/lib/pocket/find";
 import type { PocketCard, PocketShow } from "@/lib/pocket/format";
@@ -136,7 +137,7 @@ export function answerFromCopy(show: PocketShow, me: number, q: string, skip: re
 
 /** What the person hears about the card there, besides the way. */
 export function chanceText(b: OtherBooth): string {
-  const back = b.back ? `Back about ${b.back}${b.stand_in ? `, ${b.stand_in} minds the table` : ""}.` : "";
+  const back = b.back ? `${backWords(b.back)}${b.stand_in ? `, ${b.stand_in} minds the table` : ""}.` : "";
   const card = { now: "", away: "", lot: "Sold together with other cards only.", held: "Held for somebody right now. Ask what happens if they don’t come.", see: "To see, not for sale." }[b.chance];
   return [card, b.behind && b.chance !== "held" ? "It is behind the case: ask for it." : "", back].filter(Boolean).join(" ");
 }

@@ -48,7 +48,7 @@ may("called by ./ways-in, ./desk and ./leave-account after their own check", "wa
 may("records nothing for a paused person (tested below)", "asks:recordAsk");
 may("only that somebody who was expected stood at the table", "away:noteCame");
 may("called by other functions of the data layer, after their own check",
-  "case-photo:hideCasePhoto", "case-photo:endSpotsOf", "case-photo:partSpots", "case-photo:leavingPhotos", "away-end:tellWaiting", "away-end:endRow", "away-end:backAtTable", "bring:tellLatest", "bring:answerBring", "bring:settleBring", "bring:endBring", "ending:endOpen",
+  "case-photo:hideCasePhoto", "case-photo:endSpotsOf", "case-photo:partSpots", "case-photo:leavingPhotos", "away-end:tellWaiting", "away-end:endRow", "away-end:backAtTable", "line:lineAtNobody", "bring:tellLatest", "bring:answerBring", "bring:settleBring", "bring:endBring", "ending:endOpen",
   "eyes-settle:endEyes", "eyes-settle:settleEyes", "handed:saleUndone", "handed:stillTheirs", "leaving:tellHolders", "leaving:leavingCase", "leaving:leavingCollection", "leaving:leavingTables",
   "missing-settle:endMissing", "missing-settle:settleMissing", "missing-settle:missingLeaves", "missing-settle:rememberLetGo", "missing-settle:resumeMissing", "loop-settle:endLoop", "loop-settle:settleLoop", "loop-settle:settleLoops", "loop-settle:settleLoopsOf", "loop-settle:settleLoopsAt", "loops:alertNewLoops",
   "lot-settle:setSeeker", "lot-settle:dropSeeker", "lot-settle:endSplit", "lot-settle:closeLot", "lot-settle:takeOutOf", "lot-settle:settleLot", "lot-settle:settleLots", "lot-settle:settleLotsAt",

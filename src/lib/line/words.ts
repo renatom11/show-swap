@@ -1,4 +1,5 @@
 // "Take a number": the rules in numbers and what is said. Pure, for the pages, the phone and the server (src/lib/data/line.ts).
+import { NOT_TODAY } from "@/lib/away";
 
 /** Numbers one person can have at the same time, at different tables. More would be holding places all over the hall. */
 export const MAX_OPEN = 2;
@@ -101,6 +102,7 @@ export const GO_AND_WAIT = "Go to the table and wait there: they call your numbe
  */
 export function numberSays(n: MyNumber): { how: string; now: string; more: string } {
   if (n.state === "called") return { how: `Your turn: number ${n.number}`, now: `${n.coming ? "They wait for you" : "Go up now"}: ${atBooth(n)}. Your place is kept until ${n.until}.`, more: "" };
+  if (n.away === NOT_TODAY) return { how: beforeWords(n.before), now: "Wait: nobody is at the table today. You keep your place, in case they come.", more: "" };
   if (n.away) return { how: beforeWords(n.before), now: `Wait: nobody is at the table until about ${n.away}. You keep your place.`, more: "" };
   if (n.quiet) return { how: beforeWords(n.before), now: `Nobody was called for ${n.quiet} minutes: walk over and look.`, more: "They may not be looking at their phone. You can also give the number up." };
   if (!n.before) return { how: beforeWords(0), now: GO_AND_WAIT, more: n.untried ? "They have not called anybody yet, so say hello if they look free." : "" };

@@ -2,6 +2,7 @@
 // The stops are never stored. They are worked out from the want list, reservations, agreed trades and saved cards each
 // time, so a card that sells, a new match or a confirmed hold changes the route by itself. What is stored is only what
 // the person did: cards seen to, booths put off, where they are standing, and what they have been shown so far.
+import { NOT_TODAY, backWords } from "@/lib/away";
 import { getDb, keptHere } from "@/lib/db";
 import { boothIndex, isNoBooth, matchBooths, type BoothIndex, type FloorMap } from "@/lib/floormap";
 import { cardTitle, showPhase, showToday, type Clock, type ShowPhase } from "@/lib/format";
@@ -661,13 +662,19 @@ function walkFrom(userId: number, showId: number, at: Clock, read: Read, lastCal
         .all(userId, showId) as { id: number }[]).map((r) => r.id)
     : [];
   const digs = read.once("digs", () => digStops(userId, showId)), dug = dugAt(row);
-  const { drafts, more } = draftStops(reasons, marks, day, now, map, digs, dug);
+  const breaks = phase === "live" ? breaksAt(show, at) : new Map<number, BoothBreak>();
+  // Nobody comes to that table today: no stop, and nobody else's stop is pushed off the list by it.
+  const notToday = (id: number) => breaks.get(id)?.about === NOT_TODAY;
+  const { drafts, more } = draftStops(reasons.filter((r) => !notToday(r.entry.show_vendor_id)), marks, day, now, map, digs.filter((d) => !notToday(d.show_vendor_id)), dug);
+  for (const [id, r] of new Map(reasons.filter((x) => x.pulls && !isDone(x, marks) && notToday(x.entry.show_vendor_id)).reverse().map((x) => [x.entry.show_vendor_id, x]))) {
+    const kept = reasons.some((x) => x.entry.show_vendor_id === id && x.reason === "held");
+    aside.push({ key: `today:${id}`, title: r.entry.vendor_name, text: `${backWords(NOT_TODAY)}.${kept ? " What they hold for you stays on hold." : ""}`, href: `/shows/${show.slug}/vendors/${id}` });
+  }
   const { here, from } = startsAt(userId, showId, state, map);
   const opens = (phase === "live" ? doorsNow(show, at)?.opens : opensOn(show, day)) ?? DOORS;
   const start = now === null ? opens : Math.max(now, opens);
   const first = state?.next_vendor;
   const byId = new Map(drafts.map((d) => [d.id, d]));
-  const breaks = phase === "live" ? breaksAt(show, at) : new Map<number, BoothBreak>();
   const isAway = drafts.some((d) => breaks.has(d.id));
   const traffic = phase === "live" && drafts.length > 1 ? crowdFor(userId, show, map, at) : null;
   let crowdNote: string | null = null;

@@ -1132,7 +1132,15 @@ const PIECES: Piece[] = [
   { key: "comes-in", add: comesInThisHour },
   { key: "in-line", add: inLine },
   { key: "lent", add: shownForCasey },
+  { key: "at-the-door", add: atTheDoor },
 ];
+
+/** Where the halls are and what the door costs. 3 written rows. */
+function atTheDoor(d: Demo): void {
+  for (const [show, address, entry, child] of [[d.live, "46100 Grand River Ave", "$10", "free under 12"], [d.upcoming, "303 Monroe Ave NW", "$8", "$4"]] as const) {
+    d.db.prepare("UPDATE shows SET address = ?, entry = ?, entry_child = ? WHERE id = ? AND address = '' AND entry = ''").run(address, entry, child, show.id);
+  }
+}
 
 const remember = (key: string) => getDb().prepare("INSERT OR IGNORE INTO demo_pieces (key, at) VALUES (?, ?)").run(key, new Date().toISOString());
 

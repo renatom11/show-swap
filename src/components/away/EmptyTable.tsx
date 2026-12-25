@@ -1,6 +1,7 @@
 import { awayAction } from "@/app/shows/[slug]/away-actions";
 import { cx } from "@/components/cx";
 import { SubmitButton } from "@/components/ui";
+import { NOT_TODAY, backWords } from "@/lib/away";
 import type { BoothBreak, MyTime, WalkInstead } from "@/lib/data";
 import { AwayForm } from "./AwayForm";
 import { BackIn } from "./AwayTag";
@@ -28,13 +29,15 @@ export interface EmptyTableProps {
 }
 /** At a table nobody is at: how long, who is there instead, what else is close, and a reminder. */
 export function EmptyTable({ showId, vendorName, away, now, reminded, instead, mine, arrive, signInHref, id, className }: EmptyTableProps) {
-  const act = awayAction.bind(null, showId, away.show_vendor_id);
+  const act = awayAction.bind(null, showId, away.show_vendor_id), today = away.about !== NOT_TODAY;
   return (
     <section id={id} aria-label={`${vendorName} is away from the table`} className={cx(" px-4 py-3.5 md:px-5", strip, className)}>
-      <p className="type-title text-xl"><BackIn until={away.until} now={now} /></p>
-      <p className="mt-0.5 leading-snug wrap-anywhere">{vendorName} stepped away and said about {away.about}.{away.stand_in && <b> {away.stand_in} is watching the table.</b>}</p>
+      <p className="type-title text-xl">{today ? <BackIn until={away.until} now={now} /> : backWords(away.about)}</p>
+      {today
+        ? <p className="mt-0.5 leading-snug wrap-anywhere">{vendorName} stepped away and said about {away.about}.{away.stand_in && <b> {away.stand_in} is watching the table.</b>}</p>
+        : <p className="mt-0.5 leading-snug wrap-anywhere">Holds and numbers here stay as they are. You can still message {vendorName}.</p>}
       {mine && <p className="mt-2 leading-snug font-bold wrap-anywhere">{mine.text}{mine.answer === "wait" && " They know that you wait."}</p>}
-      {mine && mine.answer !== "later" && (mine.later || mine.answer === "") && (
+      {mine && today && mine.answer !== "later" && (mine.later || mine.answer === "") && (
         <AwayForm action={act} className="mt-2.5 flex flex-wrap gap-2">
           {mine.answer === "" && <SubmitButton name="op" value="wait" size="md">I’ll wait</SubmitButton>}
           {mine.later && <SubmitButton name="op" value="later" size="md" variant="secondary" className={plain}>I’ll come after {mine.later}</SubmitButton>}

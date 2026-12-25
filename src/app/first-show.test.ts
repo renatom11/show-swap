@@ -83,8 +83,12 @@ describe("a site with nothing on it", () => {
     expect(mine).toContain("None of about 30 tables has cards on ShowSwap yet");
     expect(mine).toContain(`List ten cards in three minutes, and people find your booth: https://cards.example/my-shows/${show.slug}/quick`);
     expect(mine).toMatch(/The message to your vendors is written/);
-    for (const t of ["My walk", "Hunt together", "Trade up", "Three-way trades", "Picture to post"]) expect(mine).not.toContain(t);
-    expect(await read(`/shows/${show.slug}/post`, dana)).toContain("Nothing to show yet");
+    for (const t of ["My walk", "Hunt together", "Trade up", "Three-way trades"]) expect(mine).not.toContain(t);
+    // Before the first vendor there is a text with all that is known, and it says what is not.
+    const post = await read(`/shows/${show.slug}/post`, dana);
+    honest(post);
+    expect(post).toContain("Post your show");
+    expect(post).toContain("The text does not say the door times, the hall and the entry");
     const theirs = await read(`/shows/${show.slug}`);
     honest(theirs);
     expect(theirs).toContain("No vendors have signed up yet");

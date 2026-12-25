@@ -4,12 +4,13 @@ import Link from "@/components/Link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type SyntheticEvent } from "react";
 import { Button, Input, Notice } from "@/components/ui";
+import { OffMap, offMap } from "../../_components/BoothField";
 import { startAction, type Start, type Started } from "./actions";
 
 const LINK = "inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4";
 
 /** Booth number, and for somebody without an account the three things an account needs. Nothing typed here is lost when the signal goes. */
-export function StartForm({ slug, signedIn, minPassword }: { slug: string; signedIn: boolean; minPassword: number }) {
+export function StartForm({ slug, signedIn, minPassword, labels }: { slug: string; signedIn: boolean; minPassword: number; /** On the show's map. */ labels?: string[] }) {
   const router = useRouter();
   const [v, setV] = useState<Start>({ booth: "", name: "", email: "", password: "" });
   const [told, setTold] = useState<Started>({}), [pending, setPending] = useState(false);
@@ -35,6 +36,7 @@ export function StartForm({ slug, signedIn, minPassword }: { slug: string; signe
       {told.error && !told.field && <Notice tone="error">{told.error}</Notice>}
       <div>
         <Input label="Booth or table number" {...field("booth")} maxLength={20} placeholder="B14" autoCapitalize="characters" autoComplete="off" />
+        <OffMap typed={offMap(v.booth, labels)} go="You can go on anyway." />
         {told.taken && (
           <p className="mt-1 flex flex-wrap items-center gap-x-4">
             <button type="button" className={LINK} disabled={pending} onClick={() => { const next = { ...v, booth: "" }; setV(next); void go(next); }}>Go on without a number</button>

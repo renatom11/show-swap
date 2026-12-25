@@ -7,6 +7,7 @@
 //
 // The arrangement is kept (hunt_groups.plan), because people remember "B07 is mine". It is looked at again on every read, and written
 // only when a table goes to somebody else.
+import { NOT_TODAY } from "@/lib/away";
 import { getDb } from "@/lib/db";
 import { boothIndex, matchBooths, type BoothIndex, type FloorMap } from "@/lib/floormap";
 import { showPhase, type Clock } from "@/lib/format";
@@ -133,7 +134,7 @@ export function arrange(crew: Crew, show: Show, at: Clock, { find, tables }: Hal
   const { group, people, looks } = crew;
   const live = showPhase(show, at) === "live", now = live ? minuteAt(show, at) : 0;
   const hits = sharedHits(people, show, find);
-  const away = live ? breaksAt(show, at) : new Map<number, { minute: number }>();
+  const away = live ? breaksAt(show, at) : new Map<number, { minute: number; about: string }>();
   const active = people.filter((p) => !p.solo);
   const need = new Map<number, Set<number>>(), must = new Map<number, Set<number>>();
   const put = (m: Map<number, Set<number>>, v: number, id: number) => { const s = m.get(v); if (s) s.add(id); else m.set(v, new Set([id])); };
@@ -154,7 +155,8 @@ export function arrange(crew: Crew, show: Show, at: Clock, { find, tables }: Hal
 
   const old = JSON.parse(group.plan) as Partial<HuntPlan>;
   const before = new Map(Object.entries(old.of ?? {}).map(([v, id]) => [Number(v), id]));
-  const ids = [...new Set([...need.keys(), ...must.keys()])].sort((a, b) => a - b);
+  // A table nobody comes to today is nobody's turn.
+  const ids = [...new Set([...need.keys(), ...must.keys()])].filter((v) => away.get(v)?.about !== NOT_TODAY).sort((a, b) => a - b);
   const map = getShowMap(show.id);
   const split = ids.map((v): SplitTable => {
     const wanted = [...(need.get(v) ?? [])], there = active.filter((p) => p.been.includes(v));

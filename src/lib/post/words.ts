@@ -56,9 +56,21 @@ export function postText(p: { line: string; booth: string; show: string; from: s
   const at = p.booth ? `Booth ${p.booth} at ${p.show}` : p.show;
   return `${p.line}\n${at}, ${p.live ? "on now" : days}.\nWhat’s still there: ${p.url}`;
 }
-export function hallText(p: { vendors: number; cards: number; show: string; place: string; from: string; to: string; live: boolean; url: string }): string {
+/** "$5, children free under 12", "free", "". What the door costs, in the organizer's words. */
+export function entryLine(entry = "", child = ""): string {
+  const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
+  if (!child) return lower(entry);
+  return `${entry ? `${lower(entry)}, ` : ""}children ${lower(child)}`;
+}
+/**
+ * The organizer's text: when, where, the doors and the entry as far as they are given, and the link. Before anybody has listed a card it is
+ * the announcement of the show. `sold`: cards that are gone by now; the picture and the text count what is left, and say so.
+ */
+export function hallText(p: { vendors: number; cards: number; sold?: number; show: string; venue?: string; address?: string; place: string; hours?: string; entry?: string; from: string; to: string; live: boolean; url: string }): string {
   const n = (x: number, one: string, many: string) => `${x.toLocaleString("en-US")} ${x === 1 ? one : many}`;
-  const days = daysText(p.from, p.to).replace(/\u00a0/g, " ");
-  const first = p.vendors ? `${n(p.vendors, "vendor", "vendors")}${p.cards ? ` and ${n(p.cards, "card", "cards")} you can look up` : ""} ${p.live ? "right now" : "so far"}.\n` : "";
-  return `${first}${p.show}, ${p.live ? "on now" : days}${p.place ? `, ${p.place}` : ""}.\n${p.live ? "Is your card in the room?" : "Is your card coming?"} ${p.url}`;
+  const days = daysText(p.from, p.to).replace(/\u00a0/g, " "), place = [p.venue, p.address, p.place].filter(Boolean).join(", ");
+  const about = [p.hours && `Doors: ${p.hours}.`, p.entry && `Entry: ${p.entry}.`].filter(Boolean).join(" ");
+  const first = p.vendors ? `${n(p.vendors, "vendor", "vendors")}${p.cards ? ` and ${n(p.cards, "card", "cards")}${p.sold ? " still there" : " you can look up"}` : ""} ${p.live ? "right now" : "so far"}${p.sold ? " (sold ones left out)" : ""}.\n` : "";
+  const ask = !p.vendors ? "See which cards are coming, as the vendors list them:" : p.live ? "Is your card in the room?" : "Is your card coming?";
+  return `${first}${p.show}, ${p.live ? "on now" : days}${place ? `, ${place}` : ""}.\n${about ? `${about}\n` : ""}${ask} ${p.url}`;
 }

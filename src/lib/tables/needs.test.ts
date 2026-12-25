@@ -5,14 +5,14 @@ import { isSmall, knownSmall, needsVendors, works, type Feature, type Floor } fr
 import { inviteText } from "./words";
 
 const floor = (joined: number, tables = 30, o: Partial<Floor> = {}): Floor => ({ hall: { joined, tables }, trade: 0, looking: 0, open: 0, ...o });
-const ALL: Feature[] = ["walk", "sell", "loops", "tradeUp", "together", "kids", "post"];
+const ALL: Feature[] = ["walk", "sell", "loops", "tradeUp", "together", "kids"];
 const working = (f: Floor) => ALL.filter((x) => works(x, f));
 
 describe("what a show has to have before a page is offered", () => {
   it("offers nothing from an empty hall, and everything from a full one", () => {
     expect(working(floor(0))).toEqual([]);
-    expect(working(floor(3))).toEqual(["walk", "sell", "post"]);
-    expect(working(floor(3, 30, { trade: 5, looking: 1, open: 2 }))).toEqual(["walk", "sell", "loops", "tradeUp", "kids", "post"]);
+    expect(working(floor(3))).toEqual(["walk", "sell"]);
+    expect(working(floor(3, 30, { trade: 5, looking: 1, open: 2 }))).toEqual(["walk", "sell", "loops", "tradeUp", "kids"]);
     expect(working(floor(12, 0, { trade: 5, looking: 1, open: 9 }))).toEqual(ALL);
   });
   it("calls a show small below four tables, unless that is all there are", () => {
@@ -38,11 +38,11 @@ describe("the list of ways into a thin show", () => {
     const table = (guest: boolean) => waysIn({ base: "/shows/x", slug: "x", phase: "upcoming", has, hasTaste: false, called: 0, left: null, lots: 0, registered: false, night: null, guest }).find((w) => w.group === "table")!.href;
     expect([table(true), table(false)]).toEqual(["/my-shows/x/quick", "/my-shows/x"]);
   });
-  it("gives the organizer no empty picture before, and no sign to print after", () => {
+  it("gives the organizer something to post before the first vendor, and no sign to print after", () => {
     const run = (...a: Parameters<typeof organizerWays>) => organizerWays(...a).map((w) => w.title);
-    expect(run("/shows/x", "upcoming", floor(0))).not.toContain("Picture to post");
-    expect(run("/shows/x", "upcoming", floor(1))).toContain("Picture to post");
-    expect(run("/shows/x", "past", floor(3))).toEqual(["Edit the details", "What people ask for", "What this hall was missing"]);
+    expect(run("/shows/x", "upcoming")).toContain("Picture to post");
+    expect(run("/shows/x", "live")).toContain("Picture to post");
+    expect(run("/shows/x", "past")).toEqual(["Edit the details", "Same show, next date", "What people ask for", "What this hall was missing"]);
   });
 });
 

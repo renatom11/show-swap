@@ -3,13 +3,14 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
-import { MAX_TABLES_IN_HALL, NotAllowedError, NotFoundError, ValidationError, createShow, getShow, setShowHours, updateShow, type ShowInput } from "@/lib/data";
+import { MAX_ADDRESS, MAX_ENTRY, MAX_TABLES_IN_HALL, NotAllowedError, NotFoundError, ValidationError, createShow, getShow, movedEnd, repeatShow, setShowHours, updateShow, type ShowInput } from "@/lib/data";
 import { isValidTimeZone } from "@/lib/format";
 import { readHoursField, type DayHours } from "@/lib/hours";
 import type { Show } from "@/lib/types";
+import type { FormState as Said } from "../cards/_lib/options";
 import { text, type FormState } from "../_lib/form";
 
-export type ShowField = "name" | "starts_on" | "ends_on" | "timezone" | "venue" | "city" | "region" | "description" | "tables" | "hours";
+export type ShowField = "name" | "starts_on" | "ends_on" | "timezone" | "venue" | "city" | "region" | "description" | "tables" | "hours" | "address" | "entry" | "entry_child";
 export type ShowFormState = FormState<ShowField>;
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -32,6 +33,9 @@ function read(form: FormData): { values: Record<ShowField, string>; errors: Show
     description: text(form, "description"),
     tables: text(form, "tables").replace(/[\s,]/g, ""),
     hours: text(form, "hours"),
+    address: text(form, "address"),
+    entry: text(form, "entry"),
+    entry_child: text(form, "entry_child"),
   };
   const hours = readHoursField(values.hours);
   const errors: NonNullable<ShowFormState["errors"]> = {};
@@ -48,6 +52,9 @@ function read(form: FormData): { values: Record<ShowField, string>; errors: Show
   if (values.description.length > 1000) errors.description = "Keep the description under 1,000 characters";
   if (values.tables && (!/^\d{1,4}$/.test(values.tables) || Number(values.tables) > MAX_TABLES_IN_HALL)) errors.tables = "Enter a number, like 150";
   if (hours.error) errors.hours = hours.error;
+  if (values.address.length > MAX_ADDRESS) errors.address = `Keep the address under ${MAX_ADDRESS} characters`;
+  if (values.entry.length > MAX_ENTRY) errors.entry = `Keep this under ${MAX_ENTRY} characters`;
+  if (values.entry_child.length > MAX_ENTRY) errors.entry_child = `Keep this under ${MAX_ENTRY} characters`;
   return {
     values, errors, input: { ...values, ends_on: values.ends_on || values.starts_on, timezone: values.timezone || undefined, table_count: Number(values.tables) || 0 },
     hours: form.has("hours") ? hours.days : null,
@@ -71,11 +78,34 @@ export async function createShowAction(_prev: ShowFormState, form: FormData): Pr
   redirect(`/shows/${show.slug}`);
 }
 
+/** "Same show, next date." */
+export async function repeatShowAction(showId: number, _prev: Said, form: FormData): Promise<Said> {
+  const user = await getCurrentUser();
+  if (!user) redirect("/signin?next=/shows/new");
+  const starts_on = text(form, "starts_on"), name = text(form, "name");
+  let show: Show;
+  try {
+    if (!isRealDate(starts_on)) throw new ValidationError("Pick the date");
+    if (name.length > 120) throw new ValidationError("Keep the name under 120 characters");
+    show = repeatShow(user.id, showId, starts_on, name);
+  } catch (e) {
+    if (e instanceof ValidationError || e instanceof NotAllowedError || e instanceof NotFoundError) return { error: e.message, values: { starts_on, name } };
+    throw e;
+  }
+  revalidatePath("/shows");
+  redirect(`/shows/${show.slug}`);
+}
+
 export async function updateShowAction(showId: number, _prev: ShowFormState, form: FormData): Promise<ShowFormState> {
   const user = await getCurrentUser();
   const existing = getShow(showId);
   if (!existing) return { message: "That show no longer exists." };
   if (!user) redirect(`/signin?next=${encodeURIComponent(`/shows/${existing.slug}/edit`)}`);
+  // Only the first day was changed, on a page that could not move the last one along (no script yet): the show stays as long as it was.
+  const first = text(form, "starts_on");
+  if (text(form, "dates_seen") !== "1" && existing.ends_on > existing.starts_on && text(form, "ends_on") === existing.ends_on && first !== existing.starts_on && isRealDate(first)) {
+    form.set("ends_on", movedEnd(existing, first));
+  }
   const { values, errors, input, hours } = read(form);
   if (Object.keys(errors ?? {}).length) return { values, errors };
   try {

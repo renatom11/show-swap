@@ -40,6 +40,7 @@ export default async function EditMapPage({ params }: Props) {
       <PageHeader title="Floor map" subtitle="Lay out the hall. Vendors appear on it by the booth number they typed, so use the labels printed on your tables." />
       <MapEditorHere
         showId={show.id}
+        tables={show.table_count ?? 0}
         version={mapVersion(user.id, show.id)}
         initial={getMapForEdit(user.id, show.id) ?? EMPTY_MAP}
         vendors={listVendors(show.id).map((v) => ({ name: v.name, booth: v.booth, ...(v.user_id !== user.id && { write: `/inbox/new?vendor=${v.user_id}&show=${show.id}` }) }))}

@@ -4,11 +4,12 @@ import Link from "@/components/Link";
 import { notFound } from "next/navigation";
 import { Button, EmptyState, PageHeader } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { floorOf, getShowBySlug, hallDesk } from "@/lib/data";
+import { joinNames } from "@/lib/away";
+import { getShowBySlug, getShowHours, hallDesk } from "@/lib/data";
 import { showPhase } from "@/lib/format";
 import { siteOrigin } from "@/lib/origin";
-import { hallText } from "@/lib/post/words";
-import { works } from "@/lib/tables/needs";
+import { hoursLine } from "@/lib/hours";
+import { entryLine, hallText } from "@/lib/post/words";
 import { HallMaker } from "./HallMaker";
 
 type Props = { params: Promise<{ slug: string }> };
@@ -35,21 +36,18 @@ export default async function HallPostPage({ params }: Props) {
       </div>
     );
   }
-  if (!works("post", floorOf(show))) {
-    return (
-      <div className="page-narrow">
-        <h1 className="sr-only">Post the hall of {show.name}</h1>
-        <EmptyState title="Nothing to show yet" action={<Button href={`${base}#invite`}>Invite vendors</Button>}>The picture shows your tables as they fill. It is ready once the first one has listed a card.</EmptyState>
-      </div>
-    );
-  }
-  const facts = hallDesk(user.id, show.id);
-  const text = hallText({ vendors: facts.vendors, cards: facts.cards, show: show.name, place: facts.show.place, from: show.starts_on, to: show.ends_on, live: phase === "live", url: `${siteOrigin(await headers()) ?? ""}${base}` });
+  const facts = hallDesk(user.id, show.id), hours = hoursLine(show.starts_on, getShowHours(show)), entry = entryLine(show.entry, show.entry_child);
+  const text = hallText({
+    vendors: facts.vendors, cards: facts.cards, sold: facts.sold ? 1 : 0, show: show.name, venue: show.venue, address: show.address, place: facts.show.place, hours, entry,
+    from: show.starts_on, to: show.ends_on, live: phase === "live", url: `${siteOrigin(await headers()) ?? ""}${base}`,
+  });
+  const lacks = [!hours && "the door times", !show.venue && "the hall", !entry && "the entry"].filter((l) => l !== false);
   return (
     <div className="page">
       <p className="mb-3 text-sm"><Link href={base} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">{show.name}</Link></p>
-      <PageHeader title="Post the hall" subtitle="Your floor plan as it fills up, colored by what each table brings." />
+      <PageHeader title={facts.vendors ? "Post the hall" : "Post your show"} subtitle={facts.map && facts.vendors ? "Your floor plan as it fills up, colored by what each table brings." : facts.vendors ? "Who is on ShowSwap already. With more tables it becomes your floor plan." : "When and where, with the link. As tables join, the picture shows them."} />
       <HallMaker facts={facts} slug={show.slug} text={text} early={showPhase(show) === "upcoming"} />
+      {lacks.length > 0 && <p className="mt-6 text-muted">The text does not say {joinNames(lacks)}, because the show page does not. <Link href={`${base}/edit`} className="inline-flex min-h-11 items-center font-bold text-ink underline underline-offset-4">Add {lacks.length === 1 ? "it" : "them"}</Link></p>}
     </div>
   );
 }

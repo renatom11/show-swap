@@ -4,7 +4,7 @@
 // - An absence ends by itself when its time is up, when the doors close, and when the vendor does something at the table (./away-end).
 //   That is worked out when it is read, so nothing has to run for it. sweepBreaks only writes it down and tells people.
 // - Vendors see numbers. A name only of people they have an agreement with: a confirmed hold, a loop or a lot that meets at their table.
-import { aboutTime, forecast, joinNames, MAX_AWAY, MAX_AWAYS_DAY, MAX_AWAY_DAY, MAX_STAND_IN, OVERDUE_MIN, AWAY_CHOICES, plainTime, type AwayTap, type Due, type Forecast } from "@/lib/away";
+import { aboutTime, forecast, joinNames, MAX_AWAY, MAX_AWAYS_DAY, MAX_AWAY_DAY, MAX_STAND_IN, NOT_TODAY, OVERDUE_MIN, AWAY_CHOICES, plainTime, type AwayTap, type Due, type Forecast } from "@/lib/away";
 import { getDb, kept } from "@/lib/db";
 import { isNoBooth } from "@/lib/floormap";
 import { showPhase, showToday, type Clock } from "@/lib/format";
@@ -37,7 +37,7 @@ const iso = (t: number) => new Date(t).toISOString();
 export interface BoothBreak {
   id: number;
   show_vendor_id: number;
-  /** "2:15": say "Back about 2:15". */
+  /** "2:15", or NOT_TODAY. backWords() in src/lib/away.ts says it. */
   about: string;
   /** Minutes after midnight where the show is. */
   minute: number;
@@ -82,7 +82,7 @@ function asBreak(row: BreakRow, show: Dated): BoothBreak {
   const until = Date.parse(row.back_at);
   // Seconds count as a whole minute: nobody is told a time at which the table is still empty.
   const minute = minuteAt(show, iso(until - 1)) + 1;
-  return { id: row.id, show_vendor_id: row.show_vendor_id, about: aboutTime(minute), minute, until, stand_in: row.stand_in };
+  return { id: row.id, show_vendor_id: row.show_vendor_id, about: row.by_organizer ? NOT_TODAY : aboutTime(minute), minute, until, stand_in: row.stand_in };
 }
 
 // ---------------------------------------------------------------- who is expected
@@ -189,9 +189,11 @@ function dayOf(userId: number, showId: number, at: Clock): Day {
   const rows = (getDb().prepare("SELECT * FROM booth_breaks WHERE show_vendor_id = ? AND (day = ? OR ended_at IS NULL OR demo = 1) ORDER BY demo DESC, id").all(reg.id, day) as BreakRow[]).map((r) => real(r, show, now));
   return { show, reg, now, minute, day, left: Math.min(doors?.left ?? 24 * 60, 24 * 60 - 1 - minute), open: doors?.state === "open", rows: rows.filter((r) => r.day === day) };
 }
+/** The breaks they took themselves. */
+const ownBreaks = (d: Day) => d.rows.filter((r) => !r.demo && !r.by_organizer);
 /** Minutes away today, up to now, without the absence `not`. */
 function used(d: Day, not?: number): number {
-  return d.rows.filter((r) => r.id !== not && !r.demo).reduce((n, r) => n + Math.max(0, Math.min(Date.parse(r.ended_at ?? r.back_at), Date.parse(r.back_at), d.now) - Date.parse(r.started_at)) / MIN, 0);
+  return ownBreaks(d).filter((r) => r.id !== not).reduce((n, r) => n + Math.max(0, Math.min(Date.parse(r.ended_at ?? r.back_at), Date.parse(r.back_at), d.now) - Date.parse(r.started_at)) / MIN, 0);
 }
 const latest = (d: Day) => d.rows.at(-1);
 /** Ran out, and nobody has said they are back. */
@@ -210,6 +212,8 @@ export function myAway(userId: number, showId: number, at: Clock = new Date()): 
   const out: MyAway = { state: "here", forecast: null, closed: "", about: "", until: 0, stand_in: "", more: [], answers: [], missed: null };
   const row = latest(d);
   if (!d.open) return null;
+  // "Not here today", said by the organizer: My case has its own words for that (./organizer.ts).
+  if (row?.by_organizer && running(row, d.now)) return null;
   if (row && (running(row, d.now) || overdue(row, d.now))) {
     const b = asBreak(row, show);
     const isOver = !running(row, d.now);
@@ -218,8 +222,10 @@ export function myAway(userId: number, showId: number, at: Clock = new Date()): 
   }
   const end = row ? row.ended_at ?? row.back_at : "";
   if (row && !row.read_at && d.now - Date.parse(end) < 60 * MIN) out.missed = missedDuring(d, row, end);
+  // They may have been there all the time.
+  if (row?.by_organizer && !out.missed?.length) out.missed = null;
   const spare = Math.floor(MAX_AWAY_DAY - used(d));
-  if (d.rows.filter((r) => !r.demo).length >= MAX_AWAYS_DAY || spare < AWAY_CHOICES[0]) {
+  if (ownBreaks(d).length >= MAX_AWAYS_DAY || spare < AWAY_CHOICES[0]) {
     out.closed = "You have been away a lot today, so your booth stays open on ShowSwap until tomorrow. Put a note on the table if you have to go.";
   } else if (d.left < AWAY_CHOICES[0]) out.closed = "The doors are about to close.";
   else out.forecast = forecast(duesAt(d.reg, show, d.day, d.now), d.minute, Math.min(spare, d.left));
@@ -240,8 +246,15 @@ export function tapAway(userId: number, showId: number, tap: AwayTap, at: Clock 
     const db = getDb();
     const when = now - Math.min(Math.max(0, tap.ageMs || 0), MAX_LATE_MS);
     const name = tap.tap.slice(0, 60);
-    const row = latest(d);
+    let row = latest(d);
     if (row && name && row.last_tap === name) return { ok: true };
+    if (row?.by_organizer && running(row, now) && tap.op !== "read" && tap.op !== "back") {
+      // Whoever steps away from the table is at the table.
+      if (when < Date.parse(row.started_at)) return { ok: true, note: "The organizer said after that tap that you are not here today, so it changed nothing." };
+      const said = { ended_at: iso(when), ended_by: "tap" as const };
+      endRow(row, said.ended_by, said.ended_at);
+      row = Object.assign(row, said);
+    }
     const on = row && running(row, now);
     const over = row && overdue(row, now);
 
@@ -286,8 +299,8 @@ export function tapAway(userId: number, showId: number, tap: AwayTap, at: Clock 
     if (back <= now) return { ok: true, note: "That tap arrived after your break was over, so nobody saw it." };
     if ((back - now) / MIN > d.left) throw new ValidationError(`The doors close in ${spanText(d.left)}. Choose a shorter break`);
     const spare = Math.floor(MAX_AWAY_DAY - used(d));
-    if (d.rows.filter((r) => !r.demo).length >= MAX_AWAYS_DAY || spare < tap.minutes) {
-      throw new ValidationError(spare >= AWAY_CHOICES[0] && d.rows.length < MAX_AWAYS_DAY ? `You have ${spare} minutes of breaks left today` : "You have been away a lot today. Your booth stays open on ShowSwap until tomorrow");
+    if (ownBreaks(d).length >= MAX_AWAYS_DAY || spare < tap.minutes) {
+      throw new ValidationError(spare >= AWAY_CHOICES[0] && ownBreaks(d).length < MAX_AWAYS_DAY ? `You have ${spare} minutes of breaks left today` : "You have been away a lot today. Your booth stays open on ShowSwap until tomorrow");
     }
     // One left open from before: its time has run out, only nobody has written that down.
     for (const r of db.prepare("SELECT * FROM booth_breaks WHERE show_vendor_id = ? AND ended_at IS NULL AND demo = 0").all(reg.id) as BreakRow[]) endRow(r, "time", r.back_at, r.day !== day);

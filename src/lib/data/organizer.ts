@@ -1,0 +1,268 @@
+// What the organizer of a show can do about its tables on the day, and nothing more: put a wrong booth number right, say that nobody is at a
+// table today, and send a short word to every vendor. Only at a show that is theirs (shows.organizer_id).
+// - The vendor always reads what was changed and when, and has the last word: one tap puts it back. After that the organizer reads that the
+//   two do not agree, and cannot change it again that day. That is settled at the table.
+// - Cards, holds, messages and names of people who wait stay with the vendor. Nothing here deletes anything.
+// - Visitors never read who said it: a table says "Not at the table today" (an absence in ./away), and its numbers and holds stand still.
+// Nothing here rings anybody's phone: these are alerts on the site.
+import { getDb } from "@/lib/db";
+import { NOT_TODAY, plainTime } from "@/lib/away";
+import { boothIndex, isNoBooth, matchBooths } from "@/lib/floormap";
+import { showPhase, showToday, type Clock } from "@/lib/format";
+import { plainText } from "@/lib/plain-text";
+import type { Show } from "@/lib/types";
+import { breaksAt } from "./away";
+import { endRow, type BreakRow } from "./away-end";
+import { holdsIn } from "./case-desk";
+import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
+import { doorsNow } from "./hours";
+import { lineAtNobody } from "./line";
+import { getShowMap } from "./maps";
+import { notify } from "./notifications";
+import { boothHolder } from "./quick";
+import type { ReportKind, Shown } from "./reports";
+import { openCases } from "./sheets";
+import { getShow } from "./shows";
+import { assertActive, closedTo } from "./standing";
+import { tx } from "./util";
+import { minuteAt } from "./walk";
+
+/** The same table, on one day. More than that is a quarrel, not a correction. */
+export const MAX_FIXES = 3;
+export const MAX_NOTE = 200;
+/** Notes to all vendors in one day. */
+export const MAX_NOTES = 2;
+const MAX_BOOTH = 20;
+const iso = (at: Clock) => (at instanceof Date ? at.toISOString() : new Date(at).toISOString());
+const one = <T>(sql: string, ...params: (string | number)[]) => getDb().prepare(sql).get(...params) as T | undefined;
+const all = <T>(sql: string, ...params: (string | number)[]) => getDb().prepare(sql).all(...params) as T[];
+const clock = (show: Show, at: string) => { const m = minuteAt(show, at); return `${plainTime(m)}${m < 720 ? "am" : "pm"}`; };
+const byNumber = new Intl.Collator("en", { numeric: true }).compare;
+const named = (booth: string) => (isNoBooth(booth) ? "no number" : booth);
+
+interface Reg { id: number; show_id: number; user_id: number; booth: string; removed_at: string; name: string }
+interface Fix { show_vendor_id: number; was: string; now: string; day: string; at: string; times: number; said: "" | "ok" | "back" }
+const regOf = (id: number) => one<Reg>("SELECT sv.id, sv.show_id, sv.user_id, sv.booth, sv.removed_at, u.name FROM show_vendors sv JOIN users u ON u.id = sv.user_id WHERE sv.id = ?", id);
+const fixOf = (id: number) => one<Fix>("SELECT * FROM booth_fixes WHERE show_vendor_id = ?", id);
+/** What the organizer last said about this table today: not here. */
+const goneOf = (id: number, day: string) => one<BreakRow>("SELECT * FROM booth_breaks WHERE show_vendor_id = ? AND day = ? AND by_organizer > 0 ORDER BY id DESC LIMIT 1", id, day);
+
+/** The one door for everything an organizer does: it is their show, it is there, and it is not over. */
+function assertRuns(userId: number, showId: number, at: Clock): Show {
+  const show = getShow(showId);
+  if (!show) throw new NotFoundError("That show is no longer listed");
+  if (show.organizer_id !== userId) throw new NotAllowedError("Only the organizer of this show can do that");
+  if (showPhase(show, at) === "past") throw new ValidationError("This show is over");
+  return show;
+}
+function tableOf(userId: number, showVendorId: number, at: Clock): { show: Show; reg: Reg; day: string } {
+  const reg = regOf(showVendorId);
+  // A table at somebody else's show is not theirs to touch, whatever its number.
+  const show = assertRuns(userId, reg?.show_id ?? 0, at);
+  if (!reg || reg.removed_at) throw new NotFoundError("That table is not at this show any more");
+  if (reg.user_id === userId) throw new ValidationError("This is your own table. Change it on My case");
+  return { show, reg, day: showToday(show.timezone, at) };
+}
+const tellVendor = (reg: Reg, show: Show, key: string, text: string) =>
+  notify(reg.user_id, { kind: "organizer", dedupeKey: `organizer:${reg.id}:${key}`, href: `/my-shows/${show.slug}#organizer`, text });
+const tellOrganizer = (reg: Reg, show: Show, key: string, text: string) =>
+  notify(show.organizer_id, { kind: "organizer", dedupeKey: `organizer:${reg.id}:${key}`, href: `/shows/${show.slug}/edit/tables`, text });
+
+// ---------------------------------------------------------------- the booth number
+
+/** Organizer only: 47 is really 17. `seen`: the number that stood on their screen, so that a vendor who has just put it right is not overwritten. */
+export function fixBooth(userId: number, showVendorId: number, booth: string, seen: string, at: Clock = new Date()): void {
+  assertActive(userId);
+  tx(() => {
+    const { show, reg, day } = tableOf(userId, showVendorId, at);
+    const next = plainText(String(booth ?? "")).replace(/\s+/g, " ").trim();
+    if (isNoBooth(next)) throw new ValidationError("Type the booth number");
+    if (next.length > MAX_BOOTH) throw new ValidationError(`Keep the number under ${MAX_BOOTH} characters`);
+    if (reg.booth.trim() !== seen.trim()) throw new ValidationError(`${reg.name} has changed it meanwhile. It is ${named(reg.booth)} now`);
+    if (next === reg.booth.trim()) return;
+    const had = fixOf(reg.id), today = had?.day === day ? had : undefined;
+    if (today && (today.said === "back" || reg.booth !== today.now)) throw new ValidationError(`${reg.name} has changed it back today. Settle this one at the table`);
+    if (today && today.times >= MAX_FIXES) throw new ValidationError(`You have changed this number ${MAX_FIXES} times today. Settle this one at the table`);
+    const holder = boothHolder(show.id, next, reg.user_id);
+    if (holder) throw new ValidationError(`Booth ${holder.booth} is taken by ${holder.name}. Put that one right first`);
+    // What the vendor themselves had is what they can put back, also after a second correction they have not answered.
+    const was = today && today.said === "" ? today.was : reg.booth;
+    getDb().prepare("UPDATE show_vendors SET booth = ? WHERE id = ?").run(next, reg.id);
+    getDb().prepare("INSERT OR REPLACE INTO booth_fixes (show_vendor_id, was, now, day, at, times, said) VALUES (?, ?, ?, ?, ?, ?, '')").run(reg.id, was, next, day, iso(at), (today?.times ?? 0) + 1);
+    tellVendor(reg, show, `booth:${iso(at)}`, `The organizer of ${show.name} changed your booth number from ${named(reg.booth)} to ${next} at ${clock(show, iso(at))}. Not right? Put it back with one tap on My case.`);
+  });
+}
+
+/** Vendor only: "It is 47", or "17 is right". */
+export function answerFix(userId: number, showVendorId: number, right: boolean, at: Clock = new Date()): void {
+  assertActive(userId);
+  tx(() => {
+    const reg = regOf(showVendorId), fix = reg && fixOf(reg.id), show = reg && getShow(reg.show_id);
+    if (!reg || reg.user_id !== userId) throw new NotAllowedError("That table belongs to another vendor");
+    if (!show || !fix || fix.said || reg.booth !== fix.now) return;
+    const said = (words: Fix["said"]) => getDb().prepare("UPDATE booth_fixes SET said = ? WHERE show_vendor_id = ?").run(words, reg.id);
+    if (right) return void said("ok");
+    const holder = boothHolder(show.id, fix.was, userId);
+    if (holder) throw new ValidationError(`${holder.name} says they are at booth ${holder.booth} now. Talk to the organizer`);
+    getDb().prepare("UPDATE show_vendors SET booth = ? WHERE id = ?").run(fix.was, reg.id);
+    said("back");
+    tellOrganizer(reg, show, `booth:${fix.at}`, `${reg.name} put their booth number back to ${named(fix.was)} at ${clock(show, iso(at))}. You had changed it to ${fix.now}. Settle it at the table.`);
+  });
+}
+
+// ---------------------------------------------------------------- nobody at the table
+
+/** Organizer only: nobody is at this table today. It ends as soon as the vendor says they are here, or does anything at the table. */
+export function markNotHere(userId: number, showVendorId: number, at: Clock = new Date()): void {
+  assertActive(userId);
+  tx(() => {
+    const { show, reg, day } = tableOf(userId, showVendorId, at);
+    if (showPhase(show, at) !== "live" || doorsNow(show, at)?.state === "closed") throw new ValidationError("You can say this on the day of the show, until the doors close");
+    const now = breaksAt(show, at).get(reg.id), had = goneOf(reg.id, day);
+    if (now?.about === NOT_TODAY) return;
+    if (now) throw new ValidationError(`${reg.name} has stepped away and says they are back about ${now.about}`);
+    if (had && had.by_organizer === 1) throw new ValidationError(`${reg.name} said at ${clock(show, had.ended_at ?? iso(at))} that they are here. Settle this one at the table`);
+    if (one<{ n: number }>("SELECT COUNT(*) AS n FROM booth_breaks WHERE show_vendor_id = ? AND day = ? AND by_organizer > 0", reg.id, day)!.n >= MAX_FIXES) throw new ValidationError("You have changed this a few times today. Settle this one at the table");
+    // A break whose time has run out, only nobody has written that down.
+    for (const r of all<BreakRow>("SELECT * FROM booth_breaks WHERE show_vendor_id = ? AND ended_at IS NULL", reg.id)) endRow(r, "time", r.demo ? iso(at) : r.back_at, true);
+    // Until midnight where the show is. Whatever day comes after that, they are expected as before.
+    const left = 24 * 60 - minuteAt(show, at);
+    const { lastInsertRowid } = getDb().prepare("INSERT INTO booth_breaks (show_vendor_id, day, started_at, back_at, by_organizer) VALUES (?, ?, ?, ?, 1)").run(reg.id, day, iso(at), iso(new Date(Date.parse(iso(at)) + left * 60_000)));
+    const waiting = new Set(lineAtNobody(reg.id, show, at)), holds = new Map<number, string>();
+    for (const h of holdsIn(reg.id)) holds.set(h.requester_id, holds.has(h.requester_id) ? "the cards you asked for" : `the ${h.name}`);
+    for (const id of new Set([...holds.keys(), ...waiting])) {
+      const kept = holds.get(id);
+      notify(id, {
+        kind: "away", dedupeKey: `away:${lastInsertRowid}:today:${id}`, href: `/shows/${show.slug}/vendors/${reg.id}#away`,
+        text: `${reg.name}${isNoBooth(reg.booth) ? "" : ` (booth ${reg.booth})`} is not at the table today. ${kept ? `Nothing changes about ${kept}: what is on hold stays on hold.` : ""}${waiting.has(id) ? `${kept ? " " : ""}You keep your number, in case they come.` : ""} Their page can remind you when they are there.`,
+      });
+    }
+    tellVendor(reg, show, `here:${lastInsertRowid}`, `The organizer of ${show.name} said at ${clock(show, iso(at))} that nobody is at your table today, and visitors read “Not at the table today”. Are you here? One tap on My case ends that. Your cards and holds stay as they are.`);
+  });
+}
+
+/** The one that is running, or undefined. */
+function notHere(reg: Reg, show: Show, at: Clock): BreakRow | undefined {
+  const b = breaksAt(show, at).get(reg.id);
+  return b?.about === NOT_TODAY ? one<BreakRow>("SELECT * FROM booth_breaks WHERE id = ?", b.id) : undefined;
+}
+/** Vendor only: "We are here." */
+export function sayHere(userId: number, showVendorId: number, at: Clock = new Date()): void {
+  assertActive(userId);
+  tx(() => {
+    const reg = regOf(showVendorId), show = reg && getShow(reg.show_id);
+    if (!reg || reg.user_id !== userId) throw new NotAllowedError("That table belongs to another vendor");
+    const row = show && notHere(reg, show, at);
+    if (!show || !row) return;
+    endRow(row, "tap", iso(at));
+    tellOrganizer(reg, show, `here:${row.id}`, `${reg.name} says they are at the table (${named(reg.booth)}). You had said that nobody is there today.`);
+  });
+}
+/** Organizer only: they came after all, or it was the wrong table. */
+export function takeBackNotHere(userId: number, showVendorId: number, at: Clock = new Date()): void {
+  assertActive(userId);
+  tx(() => {
+    const { show, reg } = tableOf(userId, showVendorId, at), row = notHere(reg, show, at);
+    if (!row) return;
+    getDb().prepare("UPDATE booth_breaks SET by_organizer = 2 WHERE id = ?").run(row.id);
+    endRow(row, "tap", iso(at));
+    tellVendor(reg, show, `here:${row.id}`, `The organizer of ${show.name} took it back at ${clock(show, iso(at))}: visitors see you at your table again.`);
+  });
+}
+
+// ---------------------------------------------------------------- a word to everybody
+
+/** Organizer only: a short word to every vendor of the show, as an alert on the site. Returns how many it went to. */
+export function noteToVendors(userId: number, showId: number, text: string, at: Clock = new Date()): number {
+  assertActive(userId);
+  return tx(() => {
+    const show = assertRuns(userId, showId, at), day = showToday(show.timezone, at);
+    const words = plainText(String(text ?? "")).replace(/\s+/g, " ").trim();
+    if (!words) throw new ValidationError("Write a few words first");
+    if (words.length > MAX_NOTE) throw new ValidationError(`Keep it under ${MAX_NOTE} characters`);
+    if (/https?:|www\.|\w\.(com|net|org|io|co|me|ly|gg|app|shop|link)\b/i.test(words)) throw new ValidationError("No links, please. Say where to find it on ShowSwap");
+    if (one<{ n: number }>("SELECT COUNT(*) AS n FROM organizer_notes WHERE show_id = ? AND day = ?", show.id, day)!.n >= MAX_NOTES) throw new ValidationError(`${MAX_NOTES} notes a day is the most, and you have sent them. Your vendors read them when they open ShowSwap`);
+    const { lastInsertRowid } = getDb().prepare("INSERT INTO organizer_notes (show_id, day, text, at) VALUES (?, ?, ?, ?)").run(show.id, day, words, iso(at));
+    // Who has blocked them or turned these notes off is not counted out loud: the number is of those it went to.
+    const closed = closedTo(userId);
+    const to = all<{ id: number; user_id: number }>("SELECT id, user_id FROM show_vendors WHERE show_id = ? AND removed_at = '' AND hush = 0 AND user_id <> ?", show.id, userId).filter((v) => !closed.has(v.user_id));
+    for (const v of to) notify(v.user_id, { kind: "organizer", dedupeKey: `organizer:note:${lastInsertRowid}`, href: `/my-shows/${show.slug}#organizer`, text: `From the organizer of ${show.name}: “${words}”` });
+    return to.length;
+  });
+}
+/** Vendor only: no more of those notes from this show. What the organizer changes about their own table they still hear. */
+export function hushOrganizer(userId: number, showVendorId: number, on: boolean): void {
+  assertActive(userId);
+  if (regOf(showVendorId)?.user_id !== userId) throw new NotAllowedError("That table belongs to another vendor");
+  getDb().prepare("UPDATE show_vendors SET hush = ? WHERE id = ? AND hush <> ?").run(Number(on), showVendorId, Number(on));
+}
+
+// ---------------------------------------------------------------- what each of them reads
+
+export interface OrganizerTable {
+  id: number; name: string; booth: string; mine: boolean;
+  /** The number is not on the show's map. */
+  off_map: boolean;
+  /** "" as usual. "today": not at the table today. "break": back soon. */
+  away: "" | "today" | "break";
+  about: string;
+  /** The two do not agree: what the vendor said, in a sentence. Settled at the table. */
+  apart: string[];
+}
+export interface PassedOn { id: number; what: string; words: string; day: string }
+export interface OrganizerDesk { tables: OrganizerTable[]; reports: PassedOn[]; notes: { text: string; at: string }[]; left: number }
+
+const APART = (r: { name: string }, fix: Fix | undefined, row: { ended_at: string | null; by_organizer: number; ended_by: string } | undefined, booth: string, show: Show) => [
+  ...(fix && (fix.said === "back" || (fix.said === "" && booth !== fix.now)) ? [`You changed the number to ${fix.now}. ${r.name} says ${named(booth)}.`] : []),
+  ...(row && row.by_organizer === 1 && row.ended_at && row.ended_by !== "time" ? [`You said nobody is here today. ${r.name} has been at the table since ${clock(show, row.ended_at)}.`] : []),
+];
+/** Everything about the tables of their own show. No holds, no messages, and of a complaint never who sent it. */
+export function organizerDesk(userId: number, showId: number, at: Clock = new Date()): OrganizerDesk {
+  const show = getShow(showId);
+  if (!show || show.organizer_id !== userId) throw new NotAllowedError("Only the organizer of this show can see this");
+  const day = showToday(show.timezone, at), map = getShowMap(showId), labels = map && boothIndex(map.booths.map((b) => b.label)), away = breaksAt(show, at);
+  const fixes = new Map(all<Fix>("SELECT f.* FROM show_vendors sv JOIN booth_fixes f ON f.show_vendor_id = sv.id WHERE sv.show_id = ? AND f.day = ?", showId, day).map((f) => [f.show_vendor_id, f]));
+  const gone = new Map(all<BreakRow>("SELECT b.* FROM show_vendors sv JOIN booth_breaks b ON b.show_vendor_id = sv.id WHERE sv.show_id = ? AND b.day = ? AND b.by_organizer > 0 ORDER BY b.id", showId, day).map((b) => [b.show_vendor_id, b]));
+  const tables = openCases(showId).map((c): OrganizerTable => {
+    const b = away.get(c.id);
+    return {
+      id: c.id, name: c.name, booth: c.booth, mine: c.user_id === userId, off_map: Boolean(labels) && !isNoBooth(c.booth) && !matchBooths(c.booth, labels!).length,
+      away: b ? (b.about === NOT_TODAY ? "today" : "break") : "", about: b?.about ?? "", apart: APART(c, fixes.get(c.id), gone.get(c.id), c.booth, show),
+    };
+  }).sort((a, b) => b.apart.length - a.apart.length || Number(b.off_map) - Number(a.off_map) || byNumber(a.booth, b.booth) || a.id - b.id);
+  const notes = all<{ text: string; at: string; day: string }>("SELECT text, at, day FROM organizer_notes WHERE show_id = ? ORDER BY id DESC LIMIT 6", showId);
+  return { tables, reports: passedOn(showId), notes: notes.map(({ text, at: t }) => ({ text, at: t })), left: Math.max(0, MAX_NOTES - notes.filter((n) => n.day === day).length) };
+}
+const SAID_ABOUT: Partial<Record<ReportKind, string>> = { vendor: "The case", case_photo: "A photo of the case", photo: "The photo of a card", story: "The words about a card" };
+/** Complaints about a table that the person who sent them wanted the organizer to read too (./reports). */
+function passedOn(showId: number): PassedOn[] {
+  return all<{ id: number; kind: ReportKind; words: string; shown: string; created_at: string }>("SELECT id, kind, words, shown, created_at FROM reports WHERE for_show = ? ORDER BY id DESC LIMIT 20", showId).map((r) => {
+    const s = JSON.parse(r.shown) as Shown;
+    return { id: r.id, what: `${SAID_ABOUT[r.kind] ?? "A table"}: ${s.title}`, words: r.words, day: r.created_at.slice(0, 10) };
+  });
+}
+/** For "What now?" on the day: tables where the two do not agree, and complaints of today. A few rows. */
+export function organizerWaits(show: Show, at: Clock): { apart: number; reports: number; off_map: number } {
+  const d = organizerDesk(show.organizer_id, show.id, at), day = showToday(show.timezone, at);
+  return { apart: d.tables.filter((t) => t.apart.length).length, reports: d.reports.filter((r) => r.day >= day).length, off_map: d.tables.filter((t) => t.off_map).length };
+}
+
+export interface FromOrganizer {
+  /** A corrected number they have not answered. */
+  fix: { was: string; now: string; when: string } | null;
+  /** Visitors read that nobody is here today. Since when. */
+  gone: string | null;
+  /** The notes to all vendors are off. */
+  hush: boolean;
+  /** One has been sent, so there is something to turn off. */
+  notes: boolean;
+}
+/** The vendor's side, on My case. */
+export function fromOrganizer(reg: { id: number; user_id: number; booth: string; hush?: number }, show: Show, at: Clock = new Date()): FromOrganizer {
+  const fix = fixOf(reg.id), b = breaksAt(show, at).get(reg.id), row = b?.about === NOT_TODAY ? one<BreakRow>("SELECT * FROM booth_breaks WHERE id = ?", b.id) : undefined;
+  return {
+    fix: fix && !fix.said && fix.now === reg.booth ? { was: named(fix.was), now: fix.now, when: clock(show, fix.at) } : null,
+    gone: row ? clock(show, row.started_at) : null,
+    hush: Boolean(reg.hush), notes: show.organizer_id !== reg.user_id && one("SELECT 1 FROM organizer_notes WHERE show_id = ? LIMIT 1", show.id) !== undefined,
+  };
+}

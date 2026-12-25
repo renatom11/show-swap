@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  EMPTY_MAP, MAP_LIMITS, addRows, boothIndex, boothKey, cleanLabel, describeBooth, isNoBooth, matchBooths, nextLabel, parseFloorMap, placeVendors, rowOf,
+  EMPTY_MAP, MAP_LIMITS, addNumbers, addRows, boothIndex, boothKey, cleanLabel, describeBooth, isNoBooth, matchBooths, nextLabel, parseFloorMap, placeVendors, rowOf,
   type RowsInput,
 } from ".";
 
@@ -121,6 +121,26 @@ describe("addRows", () => {
   it("keeps the biggest hall inside the limits", () => {
     const m = addRows(EMPTY_MAP, { ...ROWS, to: "T", perRow: 30 });
     expect(m.booths).toHaveLength(MAP_LIMITS.maxBooths);
+  });
+});
+
+describe("addNumbers", () => {
+  const four = { first: 1, last: 35, rows: 4, aisleEvery: 2, gapEvery: 0, direction: "across" as const };
+  it("lays out tables 1 to 35 in 4 rows, in one go", () => {
+    const m = addNumbers(EMPTY_MAP, four), row = (y: number) => m.booths.filter((b) => b.y === y).map((b) => b.label);
+    expect(m.booths).toHaveLength(35);
+    expect([1, 2, 4, 5].map((y) => [row(y)[0], row(y).at(-1), row(y).length])).toEqual([["1", "9", 9], ["10", "18", 9], ["19", "27", 9], ["28", "35", 8]]);
+    expect(matchBooths("Table 17", boothIndex(m.booths.map((b) => b.label)))).toEqual(["17"]);
+    expect(describeBooth(m, "17")).toBe("Between 16 and 18.");
+  });
+  it("goes on after rows with letters, and refuses what cannot be", () => {
+    expect(addNumbers(addRows(EMPTY_MAP, ROWS), four).booths).toHaveLength(48 + 35);
+    expect(() => addNumbers(addNumbers(EMPTY_MAP, four), { ...four, first: 30, last: 40 })).toThrow("already on the map");
+    expect(() => addNumbers(EMPTY_MAP, { ...four, last: 0 })).toThrow("End with a number");
+    expect(() => addNumbers(EMPTY_MAP, { ...four, first: 9, last: 3 })).toThrow("before the last");
+    expect(() => addNumbers(EMPTY_MAP, { ...four, last: 3 })).toThrow("3 tables fit in 3 rows");
+    expect(() => addNumbers(EMPTY_MAP, { ...four, last: 200, rows: 2 })).toThrow("Use more rows");
+    expect(() => addNumbers(EMPTY_MAP, { ...four, last: 9999, rows: 60 })).toThrow();
   });
 });
 

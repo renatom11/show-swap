@@ -16,7 +16,7 @@ export const BELL_RINGS: Record<string, { rings: boolean; why: string }> = {
   eyes: { rings: false, why: "whoever asked is not at the show" },
   photo: { rings: false, why: "asked from anywhere, and My case shows it when the vendor looks" },
   lot: { rings: false, why: "a group decides, and it can wait" },
-  away: { rings: false, why: "the table is there for the rest of the day" },
+  away: { rings: false, why: "a break is over in minutes, and a card on hold stays held, also at a table that is not here today" },
   desk: { rings: false, why: "for the owner of the site" },
   worth: { rings: false, why: "nothing to walk to" },
   missing: { rings: false, why: "a slab that is missing is looked for over weeks" },
@@ -28,6 +28,7 @@ export const BELL_RINGS: Record<string, { rings: boolean; why: string }> = {
   along: { rings: false, why: "a friend’s list; the screen is open while they use it" },
   account: { rings: false, why: "another phone: whoever let it in has theirs in the hand. A new password: the phones it could ring were signed out by it. The rest can wait" },
   lent: { rings: false, why: "a card in somebody else’s case. That it was sold, and doors that close while it is there, ring by themselves" },
+  organizer: { rings: false, why: "new dates, a corrected table number or a note to all tables: My case says it too when the vendor looks, and nobody has to walk" },
   helper: { rings: false, why: "whoever helps stands at the table and has it open" },
 };
 

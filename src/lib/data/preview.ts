@@ -9,10 +9,13 @@ import { png } from "@/lib/post-art/png";
 import { Raster } from "@/lib/post-art/raster";
 import { SIZES, drawCardLink, drawSheet, type SheetFacts } from "@/lib/post-art/sheet";
 import type { Pen } from "@/lib/post-art/pen";
-import { daysText } from "@/lib/post/words";
+import { daysText, entryLine } from "@/lib/post/words";
+import { showPhase } from "@/lib/format";
+import { hoursLine } from "@/lib/hours";
 import type { CaseEntry, Show } from "@/lib/types";
 import { getCaseEntry } from "./case";
 import { NotAllowedError, NotFoundError } from "./errors";
+import { getShowHours } from "./hours";
 import { getShowMap } from "./maps";
 import { boothText, casePicks } from "./post";
 import { getShow } from "./shows";
@@ -28,7 +31,9 @@ export const DRAWN_PER_MINUTE = 40;
 /** A stored picture does not make way for a new one before this. */
 const KEPT_AT_LEAST_MS = 4 * 3600_000;
 /** Part of every hash. Raise it when the drawing changes. */
-const LOOK = 1;
+const LOOK = 2;
+/** With fewer vendors than this, and most of the hall missing, the picture names them: a floor plan would look empty. */
+const FEW_VENDORS = 10;
 
 const showOf = (s: Pick<Show, "name" | "starts_on" | "ends_on" | "city" | "region" | "slug">): SheetFacts["show"] =>
   ({ name: s.name, when: daysText(s.starts_on, s.ends_on), place: [s.city, s.region].filter(Boolean).join(", "), key: s.slug });
@@ -38,13 +43,14 @@ const hashed = (x: unknown) => createHash("sha256").update(JSON.stringify([LOOK,
 
 const pretty = (category: string) => (/pok[eé]mon/i.test(category) ? "Pokémon" : category);
 /** What is true of a show at this moment, for its picture. Counts what is open to anybody: cards that are still there, of open cases. */
-export function hallFacts(show: Pick<Show, "id" | "name" | "starts_on" | "ends_on" | "city" | "region" | "slug" | "timezone">, at: Date = new Date()): HallFacts {
+export function hallFacts(show: Pick<Show, "id" | "name" | "starts_on" | "ends_on" | "city" | "region" | "slug" | "timezone" | "venue" | "entry" | "entry_child">, at: Date = new Date()): HallFacts {
   const vendors = getDb()
     .prepare("SELECT sv.id AS id, sv.booth AS booth, u.name AS name FROM show_vendors sv JOIN users u ON u.id = sv.user_id WHERE sv.show_id = ? AND sv.removed_at = '' ORDER BY sv.id")
     .all(show.id) as { id: number; booth: string; name: string }[];
   const counts = new Map<string, { id: number; category: string; n: number }>();
+  let sold = false;
   for (const l of listedAt(show.id)) {
-    if (!isThere(l)) continue;
+    if (!isThere(l)) { sold = true; continue; }
     const key = `${l.show_vendor_id} ${l.category}`, c = counts.get(key);
     if (c) c.n++;
     else counts.set(key, { id: l.show_vendor_id, category: l.category, n: 1 });
@@ -64,21 +70,29 @@ export function hallFacts(show: Pick<Show, "id" | "name" | "starts_on" | "ends_o
   const place = new Map(own.map(([k], i) => [k, i]));
   const kinds = own.map(([, t]) => t);
   if (own.length < sorted.length) kinds.push({ label: "Other", tables: sorted.slice(own.length).reduce((n, [, t]) => n + t.tables, 0) });
-  const map = getShowMap(show.id);
+  const plan = getShowMap(show.id), map = plan && vendors.length && vendors.length < FEW_VENDORS && vendors.length * 4 < plan.booths.length ? null : plan;
   const kindOf = (id: number) => (main.has(id) ? place.get(normalizeText(main.get(id)!)) ?? kinds.length - 1 : -1);
   const { at: placed } = map ? placeVendors(map, vendors) : { at: {} as Record<string, { id: number }[]> };
   // The ones with the most in their case first.
   const size = new Map<number, number>();
   for (const r of rows) size.set(r.id, (size.get(r.id) ?? 0) + r.n);
-  const names = map ? [] : [...vendors].sort((a, b) => (size.get(b.id) ?? 0) - (size.get(a.id) ?? 0) || a.id - b.id).slice(0, 24).map((v) => v.name);
+  const town = [show.city, show.region].filter(Boolean).join(", ");
+  const names = map ? [] : !vendors.length ? (show.venue || town ? [show.venue, town] : [daysText(show.starts_on, show.ends_on)]).filter(Boolean) : [...vendors].sort((a, b) => (size.get(b.id) ?? 0) - (size.get(a.id) ?? 0) || a.id - b.id).slice(0, 24).map((v) => v.name);
   return {
-    show: showOf(show), vendors: vendors.length, cards: rows.reduce((n, r) => n + r.n, 0), kinds, names,
+    show: showOf(show), vendors: vendors.length, cards: rows.reduce((n, r) => n + r.n, 0), kinds, names, sold,
+    about: vendors.length ? [] : hallAbout(show),
+    early: showPhase(show, at) === "upcoming",
     asOf: new Intl.DateTimeFormat("en-US", { timeZone: show.timezone, weekday: "long", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(at),
     map: map && {
       cols: map.cols, rows: map.rows, marks: map.landmarks,
       booths: map.booths.map((b) => { const here = placed[b.label]; return { x: b.x, y: b.y, label: b.label, kind: here?.length ? Math.max(...here.map((v) => kindOf(v.id))) : null }; }),
     },
   };
+}
+/** "Doors: 10 AM to 5 PM", "Entry: $5, children free": as far as they are given. */
+function hallAbout(show: Pick<Show, "id" | "starts_on" | "ends_on" | "timezone" | "entry" | "entry_child">): string[] {
+  const hours = hoursLine(show.starts_on, getShowHours(show)), entry = entryLine(show.entry, show.entry_child);
+  return [hours && `Doors: ${hours}`, entry && `Entry: ${entry}`].filter(Boolean);
 }
 /** Organizer only: the same, for the picture they post. */
 export function hallDesk(userId: number, showId: number, at: Date = new Date()): HallFacts {
@@ -171,7 +185,7 @@ export function pictureVersion(kind: PreviewKind, id: number): string {
   const cols = "sv.booth, u.name AS vendor, s.name AS show, s.starts_on, s.ends_on, s.city, s.region";
   const row = kind === "show"
     ? {
-        ...(getDb().prepare("SELECT s.name, s.starts_on, s.ends_on, s.city, s.region, (SELECT updated_at FROM show_maps m WHERE m.show_id = s.id) AS map FROM shows s WHERE s.id = ?").get(id) as object),
+        ...(getDb().prepare("SELECT s.name, s.starts_on, s.ends_on, s.city, s.region, s.venue, s.entry, s.entry_child, (SELECT updated_at FROM show_maps m WHERE m.show_id = s.id) AS map FROM shows s WHERE s.id = ?").get(id) as object),
         vendors: openCases(id).length, cards: listedAt(id).filter(isThere).length,
       }
     : kind === "case"
@@ -187,6 +201,6 @@ export function pictureVersion(kind: PreviewKind, id: number): string {
 }
 /** In words, for those who cannot see it. */
 export function pictureAlt(kind: PreviewKind, what: { title: string; booth?: string; show: string }): string {
-  if (kind === "show") return `The floor plan of ${what.show} with the tables that have posted their cards`;
+  if (kind === "show") return `${what.show}: the tables that are on ShowSwap`;
   return kind === "case" ? `Cards of ${what.title} laid out on a hall carpet${what.booth ? `, booth ${what.booth}` : ""}` : `${what.title}, drawn on a hall carpet${what.booth ? `, booth ${what.booth}` : ""}`;
 }

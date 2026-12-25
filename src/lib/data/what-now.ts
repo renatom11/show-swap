@@ -16,6 +16,7 @@ import { READABLE } from "./eyes-settle";
 import { cameIn, type CameIn } from "./fresh";
 import { dealCards } from "./handover";
 import { doorsNow, getShowHours, opensOn, type Doors } from "./hours";
+import { organizerWaits } from "./organizer";
 import { FEWEST_PEOPLE } from "./small-groups";
 import { holesHere } from "./set-room";
 import { listShows } from "./shows";
@@ -268,6 +269,10 @@ function forOrganizer(show: Show, hasMap: boolean, hall: Hall, phase: Moment["ph
   const out: Fact[] = [{ kind: "sign", ...(soon && { soon }) }];
   if (phase === "upcoming" && needsVendors(hall)) out.push({ kind: "invite", ...hall, ...(soon && { soon }) });
   if (!hasMap) out.push({ kind: "map" });
+  if (phase === "live" && doorsNow(show, at)?.state !== "closed") {
+    const waits = organizerWaits(show, at);
+    if (hall.joined || waits.apart || waits.reports || waits.off_map) out.push({ kind: "tables", ...waits });
+  }
   if (getShowHours(show).every((h) => h.opens === null && h.closes === null)) out.push({ kind: "hours" });
   return out;
 }

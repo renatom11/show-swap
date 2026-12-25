@@ -43,6 +43,13 @@ export const MIGRATIONS: { table: string; column: string; ddl: string }[] = [
   { table: "handovers", column: "desk_id", ddl: "ALTER TABLE handovers ADD COLUMN desk_id INTEGER REFERENCES users(id) ON DELETE SET NULL" },
   { table: "card_prices", column: "shown_from", ddl: "ALTER TABLE card_prices ADD COLUMN shown_from TEXT NOT NULL DEFAULT ''" },
   { table: "card_prices", column: "was", ddl: "ALTER TABLE card_prices ADD COLUMN was TEXT NOT NULL DEFAULT ''" },
+  { table: "shows", column: "address", ddl: "ALTER TABLE shows ADD COLUMN address TEXT NOT NULL DEFAULT ''" },
+  { table: "shows", column: "entry", ddl: "ALTER TABLE shows ADD COLUMN entry TEXT NOT NULL DEFAULT ''" },
+  { table: "shows", column: "entry_child", ddl: "ALTER TABLE shows ADD COLUMN entry_child TEXT NOT NULL DEFAULT ''" },
+  { table: "shows", column: "from_show", ddl: "ALTER TABLE shows ADD COLUMN from_show INTEGER" },
+  { table: "booth_breaks", column: "by_organizer", ddl: "ALTER TABLE booth_breaks ADD COLUMN by_organizer INTEGER NOT NULL DEFAULT 0" },
+  { table: "show_vendors", column: "hush", ddl: "ALTER TABLE show_vendors ADD COLUMN hush INTEGER NOT NULL DEFAULT 0" },
+  { table: "reports", column: "for_show", ddl: "ALTER TABLE reports ADD COLUMN for_show INTEGER" },
 ];
 
 function migrate(db: Db): void {

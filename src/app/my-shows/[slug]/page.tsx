@@ -13,7 +13,7 @@ import { Ring } from "@/components/ring/Ask";
 import { TableWatch } from "@/components/table/TableWatch";
 import { Button, EmptyState, Notice, Panel, SubmitButton, Textarea } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { NO_AGAIN_DAYS, kidsHuntsPast, beforeDoors, caseDemand, caseLots, countMyCards, getCase, inviteFor, isPocketable, listBlocked, listVendors, lotTags, myHelp, offersOpen, caseValues, getRegistration, getShowBySlug, getShowMap, myAway, myBoxes, tableLine, readMissing, sawMissing, canCover, coveredCards, notMine } from "@/lib/data";
+import { NO_AGAIN_DAYS, kidsHuntsPast, beforeDoors, caseDemand, caseLots, countMyCards, getCase, inviteFor, isPocketable, listBlocked, listVendors, lotTags, myHelp, offersOpen, caseValues, getRegistration, getShowBySlug, getShowMap, fromOrganizer, myAway, myBoxes, tableLine, readMissing, sawMissing, canCover, coveredCards, notMine } from "@/lib/data";
 import { boothIndex, isNoBooth, matchBooths } from "@/lib/floormap";
 import { formatDateRange, showPhase } from "@/lib/format";
 import { offlineEnabled } from "@/lib/pocket/worker";
@@ -24,6 +24,7 @@ import { sweepWorthLater } from "../../_lib/worth";
 import { ActionForm } from "../../cards/_components/ActionForm";
 import { toId, type RouteProps } from "../../cards/_lib/options";
 import { BoothField } from "../_components/BoothField";
+import { FromOrganizer, OrganizerNotes } from "../_components/FromOrganizer";
 import { MoreTools, NowList, ToolRow } from "../_components/CaseTop";
 import { Invitation } from "../_components/Invitation";
 import { JoinForm } from "../_components/JoinForm";
@@ -130,6 +131,7 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
   const top = caseTop(user.id, show, reg, { offMap }, help, others);
   const away = phase === "live" && entries.length > 0 ? myAway(user.id, show.id, readAt) : null;
   const line = phase === "live" && !reg.removed_at ? { who: user.id, base: `/shows/${show.slug}`, help: 0, first: tableLine(reg.id, show, readAt) } : null;
+  const said = phase !== "past" && !reg.removed_at ? fromOrganizer(reg, show, readAt) : null;
   if (phase === "live") sweepBreaksLater(show.id);
   // The vendor is back from filling the case.
   if (phase === "upcoming") sweepWorthLater(show.id);
@@ -165,6 +167,7 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
       {top.tables !== null && <TableWatch href={`/shows/${show.slug}/live?of=table`} version={top.tables} everyMs={help?.helpers.length ? 5_000 : 15_000} />}
       {/* Somebody is standing there with a question: that comes first. An empty table only says so above it while it is empty. */}
       {line && <TableLine {...line} />}
+      {said && <FromOrganizer id={reg.id} said={said} />}
       <div className="mb-6 flex flex-col">
         {(phase === "live" || open) && entries.length > 0 && <AskFor have={phase === "live"} buy={open} />}
         {(entries.length > 0 || top.now.length > 0) && <NowList items={top.now} />}
@@ -226,6 +229,7 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
             <SubmitButton variant="secondary" pendingLabel="Saving…">Save booth details</SubmitButton>
           </ActionForm>
           {line && <div className="mt-4 border-t border-line pt-4"><TableLine {...line} only="switch" /></div>}
+          {said && <OrganizerNotes id={reg.id} said={said} />}
         </Panel>
         <Panel title="Leave this show">
           <details>

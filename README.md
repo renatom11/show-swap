@@ -74,7 +74,19 @@ still sign in to those accounts. So start a second, empty database. In `wrangler
    tables are on ShowSwap so far".
 4. What the organizer hands out that evening is on their show page, under "Invite your vendors": a message to copy, with a link to the short way in,
    and the same as printed slips. Once three people have looked for something that no table has, the message says so with the number.
-5. Before the show: the sign for the entrance, and the picture to post once the first table has cards.
+5. Before the show: the sign for the entrance, and the picture and text to post, which are there from the start: first the day, the hall and the doors, then
+   the vendors' names, and the floor plan once the hall fills up.
+6. For the next one, "Same show, next date" (`/shows/<slug>/edit/again`, `src/lib/data/again.ts`): one date gives a new show with this one's hall, map, door
+   times, entry and text. Nobody is signed up on it; the vendors of last time are listed for the organizer to write to.
+
+### What an organizer can do about a table
+
+At `/shows/<slug>/edit/tables` (`src/lib/data/organizer.ts`), at their own show only: put a wrong booth number right, mark a table "not here today", and send a
+note to all vendors (two a day, alerts only, each vendor can mute it). They cannot touch cards, or read holds or messages. The vendor is told who changed what
+and when, and puts it back with one tap on My case; the organizer then reads that the two disagree. A number is changed at most three times a day at one table, and never to
+one another table has. "Not here" ends when the vendor says they are here, when their table does anything, and at midnight. Visitors only read "Not at the table today".
+Nothing of it rings a phone. Whoever reports a table can choose to tell its organizer too, and reads first what the organizer will see: never who wrote it.
+A complaint about the organizer never goes to them. When the days of a show change, everybody with a table finds that in their alerts.
 
 `src/app/first-show.test.ts` walks this from the empty site to the day after.
 
@@ -202,7 +214,7 @@ in it; nothing is taken away. Before adding a line, find its row here.
 | --- | --- | --- | --- |
 | The show | search, one "What now?", six vendors, six cards | "Everything at this show" | the way to a table a second time at the foot |
 | "Everything at this show" | My walk, Last call, Sell my cards, Across the table, New on the tables, Floor map, Kids' hunt, My case or Set up my case, Put mine in your case (signed in, without a table); and any line that holds something of theirs (`mine`) | "More" at the end of each group (`rest`): Share a lot, Next to one in a slab (in sight once they compared copies), What do I say? (only for somebody without a hold, a table or cards here), Three-way trades, Trade up, Two binders, Trade night, Hunt together, Guess the grade, Cards just to see | Cards you may like, while "What now?" right above has it as its button |
-| The organizer's part of it | details, floor map, what people ask for, what is missing | entrance sign, the big board for a TV, slips, picture to post | the folded ones once the show is over |
+| The organizer's part of it | details, floor map, what people ask for, what is missing; "Tables today" while the show is on; "Same show, next date" once it is over | entrance sign, the big board for a TV, slips, picture to post | the folded ones once the show is over |
 | A card | where it is, one button, My walk, What did they tell you, Show it, the vendor, the booth, a message; What do I say?, next to "Ask the vendor for their price" or in the panel of their hold, for somebody who may be new | What it's going for (its line has the range), and in it What do I say? for everybody else; trading up and a second pair of eyes ("Other ways to get to it") | more than two other cards of the table on a phone |
 | A vendor's case | "How to walk there" when the booth is on the map, "Busy? Take a number" or the number somebody has, photo, what to talk about, the cards at the show | what they buy, boxes, the way there, cards not at the show, sold or traded | a number while nobody is at the table, close to closing, or after "No numbers today" |
 | My walk | the next stop, with one line "Too busy here? Take a number" (with What do I say? for a new account), the map, three stops after it | the other stops; what to pack, once the show is on | |
@@ -1073,7 +1085,7 @@ else is a link on the card's page. A new importer or price source with photos ne
 ## Floor maps and signs
 
 The organizer lays out the hall at `/shows/<slug>/edit/map`; it is public at
-`/shows/<slug>/map`, marks the booths with matching cards during a search, and
+`/shows/<slug>/map` (booths by row, A1 or 101, or tables numbered straight through, 1 to 35 in 4 rows), marks the booths with matching cards during a search, and
 is left out everywhere for a show without one. "How to walk there"
 (`/shows/<slug>/way?to=A05&from=C12`, no account) says the way in words. Vendors print a booth sign at
 `/my-shows/<slug>/sign`, organizers an entrance poster at `/shows/<slug>/sign`.

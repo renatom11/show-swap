@@ -23,7 +23,7 @@ import { WalkButton } from "@/components/walk/WalkButton";
 import { Button, EmptyState, Panel } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
 import {
-  INTENTS, LOCATIONS, VALUE_SORTS, boothsLiked, breaksAt, calledCards, copiesFound, countAway, countShowSearch, doorsNow, getRegistration, opensOn, getShowBySlug, lastLook, myOpenReports, nightLine, listShowCategories, listVendors, narrowSearch, countLots, lotTags, meantAtShow, searchShowByTaste, searchShowPage, huntNote, sellNote, shopWindow, walkOverview, whatNow, type ShowSearch, type ValueSort,
+  INTENTS, LOCATIONS, VALUE_SORTS, boothsLiked, breaksAt, calledCards, copiesFound, countAway, countShowSearch, doorsNow, getRegistration, getShowBySlug, getShowHours, lastLook, myOpenReports, nightLine, listShowCategories, listVendors, narrowSearch, countLots, lotTags, meantAtShow, searchShowByTaste, searchShowPage, huntNote, sellNote, shopWindow, walkOverview, whatNow, type ShowSearch, type ValueSort,
 } from "@/lib/data";
 import { linkPreview } from "@/app/_lib/preview";
 import { boxesFor, hallOf, pictureAlt, lentHere } from "@/lib/data";
@@ -32,7 +32,9 @@ import { properLabel } from "@/lib/search/label";
 import { standingLine, hallLine, isFull } from "@/lib/tables/hall";
 import { needsVendors } from "@/lib/tables/needs";
 import { WISH_PARAMS, hasWish, moneyWish, readWishes, wishParams, wishWords, wishesIn, type Wishes } from "@/lib/search/wishes";
-import { hoursText, shortTime } from "@/lib/hours";
+import { hoursLine } from "@/lib/hours";
+import { joinNames } from "@/lib/away";
+import { entryLine } from "@/lib/post/words";
 import { INTENT_LABEL, type CardLocation, type Intent } from "@/lib/types";
 import { one } from "../../_lib/form";
 import { sweepPastShowsLater } from "../../_lib/afterShow";
@@ -51,6 +53,7 @@ import { ToldLink } from "@/components/told/Told";
 import { WhatNow } from "./_components/WhatNow";
 import { InviteVendors } from "./_components/InviteVendors";
 import { NarrowForm } from "./_components/NarrowForm";
+import { LastVendors } from "./_components/LastVendors";
 import { SearchMap } from "./map/SearchMap";
 
 type Props = {
@@ -159,9 +162,9 @@ export default async function ShowPage({ params, searchParams }: Props) {
   refreshPricesLater(entries.map((e) => e.id));
 
   const doors = doorsNow(show);
-  const opens = phase === "upcoming" ? opensOn(show, show.starts_on) : null;
-  // The demo's doors move with the clock, so their times would only puzzle people.
-  const hours = doors && !doors.demo ? hoursText(doors) : "";
+  // What somebody who drives there has to know, and in one line what the organizer has not said.
+  const hours = hoursLine(show.starts_on, getShowHours(show)), entry = entryLine(show.entry, show.entry_child);
+  const unsaid = [!hours && "door times", !entry && "entry", !show.address && "street address"].filter((s) => s !== false);
   const called = calledCards(show);
   const calledHere = new Set(called.map((c) => c.show_card_id));
   if (called.length) sweepLastCallLater(show.id);
@@ -177,7 +180,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
   // The best next thing for this person, and what the other ways into the show hold for them.
   const next = searching ? null : whatNow(show, user?.id ?? null, { hasTaste: likes, called, doors });
   const ways = next ? waysIn({ base, slug: show.slug, phase, closed: doors?.state !== "closed" ? null : doors.day < show.ends_on ? "today" : "over", has: next.has, guess: guessTables(show, new Date(), doors?.state === "open").length, beside: hasSlabs(show, doors?.state === "open"), hasTaste: likes, called: called.length, left: doors?.left ?? null, lots: lotsHere, registered: Boolean(registration), night: nightLine(show, user?.id ?? null), copies: user && lastLook(user.id, show.id), selling: user && sellNote(user.id, show.id), lent: user && lentHere(user.id, show.id), hunt: user && phase !== "past" ? huntNote(user.id, show.id) : null, away: user ? countAway(user.id, show) : 0, floor: next.floor, guest: !user, asked: next.suggestions[0]?.href === `${base}/warm-up` }) : [];
-  if (next && isOrganizer) ways.push(...organizerWays(base, phase, next.floor));
+  if (next && isOrganizer) ways.push(...organizerWays(base, phase));
   const inviting = next !== null && isOrganizer && phase !== "past" && needsVendors(next.floor.hall);
   /** The short form takes a visitor without an account through both. */
   const setUp = `/my-shows/${show.slug}${user ? "" : "/quick"}`;
@@ -218,7 +221,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
     { key: "low", label: "Market value: low to high", href: href({ sort: "low" }) },
   ];
 
-  const place = [show.venue, [show.city, show.region].filter(Boolean).join(", ")].filter(Boolean).join(" · ");
+  const place = [show.venue, show.address, [show.city, show.region].filter(Boolean).join(", ")].filter(Boolean).join(" · ");
   const copy = {
     live: { ask: "Is this card at the show?", vendors: "Vendors on the floor", cards: "What’s here right now", lede: "Search every case on the floor, including what’s behind the table." },
     upcoming: { ask: "Will this card be at the show?", vendors: "Who’s coming", cards: "What they’re bringing", lede: "Vendors post their cases here before the doors open. See who’s coming and what they’re bringing." },
@@ -314,13 +317,24 @@ export default async function ShowPage({ params, searchParams }: Props) {
         <div className="page-x py-6 md:py-10">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <PhasePill phase={phase} className={phase === "live" ? "" : "ring-1 ring-white/30"} />
-            <p className="font-bold">{formatDateRange(show.starts_on, show.ends_on)}{hours ? `, open today ${hours}` : opens !== null ? `, doors open at ${shortTime(opens)}` : ""}</p>
+            <p className="font-bold">{formatDateRange(show.starts_on, show.ends_on)}</p>
           </div>
           <h1 className="type-display mt-3 text-heading wrap-break-word md:text-5xl">
             {searching ? <Link href={base} className="underline-offset-4 hover:underline">{show.name}</Link> : show.name}
           </h1>
           {/* Whoever searches is there already: on a phone the cards come up instead. */}
           {place && <p className={cx("mt-2 text-lg text-on-felt", searching && "max-md:hidden")}>{place}</p>}
+          {phase !== "past" && (hours || entry) && (
+            <p className={cx("mt-1 text-on-felt", searching && "max-md:hidden")} data-day>
+              {hours && <>Doors: {hours}{doors?.demo && " (in this demo they are always open)"}</>}{hours && entry && <span aria-hidden="true"> · </span>}{entry && <>Entry: {entry}</>}
+            </p>
+          )}
+          {phase !== "past" && !searching && unsaid.length > 0 && (
+            <p className="mt-1 text-sm text-on-felt-muted" data-unsaid>
+              {isOrganizer ? <>Visitors can’t read the {joinNames(unsaid)} here yet. <Link href={`${base}/edit`} className="font-bold underline underline-offset-4">Add {unsaid.length > 1 ? "them" : "it"}</Link></>
+                : <>No {joinNames(unsaid)} given yet. <Link href={`/inbox/new?organizer=${show.id}`} prefetch={false} className="font-bold underline underline-offset-4">Ask the organizer</Link></>}
+            </p>
+          )}
           <p className={cx("type-number mt-1 text-lg text-on-felt-muted", searching && "max-md:hidden")} data-standing>
             {standing}
           </p>
@@ -358,6 +372,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
             <h2 id="invite-title" className="type-title mb-1 text-xl md:text-2xl">{vendors.length ? "Bring the next vendor" : "Invite your vendors"}</h2>
             <p className="mb-4 text-muted">Send this to whoever has a table. The link asks for their booth number, and then for their cards.</p>
             <InviteVendors show={show} />
+            <LastVendors show={show} />
           </section>
         )}
         {searching ? (

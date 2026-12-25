@@ -111,17 +111,19 @@ export function waysIn({ base, slug, phase, closed, has, hasTaste, called, left,
 }
 
 /** After the show: what it taught. The sign, the slips and the picture are for the weeks before. */
-export function organizerWays(base: string, phase: WaysInput["phase"] = "upcoming", floor?: Floor): Way[] {
+export function organizerWays(base: string, phase: WaysInput["phase"] = "upcoming"): Way[] {
   const past = phase === "past";
   const ways: (Omit<Way, "group"> & { before?: boolean })[] = [
+    ...(phase === "live" ? [{ title: "Tables today", note: "Put a booth number right, or say who did not come", href: `${base}/edit/tables`, icon: BoothIcon }] : []),
     { title: "Edit the details", note: "Dates, door times, place", href: `${base}/edit`, icon: BoxIcon },
     { title: "Lay out the floor map", note: "Booths, aisles, entrance", href: `${base}/edit/map`, icon: MapIcon, before: true },
+    ...(past ? [{ title: "Same show, next date", note: "With this hall, its map, its times and your text", href: `${base}/edit/again`, icon: BoxIcon }] : []),
     { title: "What people ask for", note: "Searches at your show", href: `${base}/edit/asks`, icon: AskIcon },
     { title: past ? "What this hall was missing" : "What this hall is missing", note: past ? "For the tables of your next show" : "And vendors to invite", href: `${base}/edit/missing`, icon: PeopleIcon },
     { title: "Print an entrance sign", note: "With a code to scan", rest: true, href: `${base}/sign`, icon: SignIcon, before: true },
     { title: "The big board", note: "The show, live on a TV at the entrance", rest: true, href: `${base}/board`, icon: PictureIcon, before: true },
     { title: "Slips for tables", note: "For the ones that are not on ShowSwap yet", rest: true, href: `${base}/slips`, icon: BoothIcon, before: true },
-    ...(!floor || works("post", floor) ? [{ title: "Picture to post", note: "The hall as it fills up", rest: true, href: `${base}/post`, icon: PostIcon, before: true }] : []),
+    { title: "Picture to post", note: "And the text to go with it: when, where and the link", rest: true, href: `${base}/post`, icon: PostIcon, before: true },
   ];
   return ways.filter((w) => !past || !w.before).map(({ title, note, href, icon, rest }) => ({ title, note, href, icon, rest, group: "run" }));
 }

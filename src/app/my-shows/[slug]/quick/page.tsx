@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { ROUTES } from "@/components/routes";
 import { Button, EmptyState, Notice } from "@/components/ui";
 import { MIN_PASSWORD_LENGTH, getCurrentUser } from "@/lib/auth";
-import { getRegistration, getShowOnly, quickView, wishedHere, myDigBoxes } from "@/lib/data";
+import { getRegistration, getShowMap, getShowOnly, quickView, wishedHere, myDigBoxes } from "@/lib/data";
 import { showPhase } from "@/lib/format";
 import type { RouteProps } from "../../../cards/_lib/options";
 import { QuickTable } from "./QuickTable";
@@ -43,7 +43,7 @@ export default async function QuickPage({ params }: RouteProps<"slug">) {
         <h1 className="type-display text-2xl md:text-4xl">Your table in three minutes</h1>
         <p className="mt-2 mb-2 md:text-lg">Your booth number, then ten of your cards. {phase === "live" ? "Visitors here find you" : "Visitors can find you"} after the first one. Leave the number out if you do not have it yet.</p>
         <p className="mb-5 text-muted">Your cards are in an app or a spreadsheet? You can bring the file in after this step.</p>
-        <StartForm slug={show.slug} signedIn={Boolean(user)} minPassword={MIN_PASSWORD_LENGTH} />
+        <StartForm labels={getShowMap(show.id)?.booths.map((b) => b.label)} slug={show.slug} signedIn={Boolean(user)} minPassword={MIN_PASSWORD_LENGTH} />
         {!user && <p className="mt-4 text-center">Have an account? <Link href={`${ROUTES.signIn}?next=${encodeURIComponent(here)}`} className={LINK}>Sign in</Link></p>}
       </div>
     );

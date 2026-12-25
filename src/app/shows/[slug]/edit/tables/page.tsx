@@ -1,0 +1,102 @@
+import type { Metadata } from "next";
+import Link from "@/components/Link";
+import { notFound } from "next/navigation";
+import { ActionForm } from "@/app/cards/_components/ActionForm";
+import { one } from "@/app/_lib/form";
+import { BoothTag } from "@/components/BoothTag";
+import { plural } from "@/components/format";
+import { Badge, Button, EmptyState, Input, PageHeader, Panel, SubmitButton, Textarea } from "@/components/ui";
+import { requireUser } from "@/lib/auth";
+import { backWords } from "@/lib/away";
+import { MAX_NOTE, MAX_NOTES, getShowBySlug, organizerDesk, type OrganizerTable } from "@/lib/data";
+import { showPhase } from "@/lib/format";
+import { fixBoothAction, notHereAction, noteAction } from "./actions";
+
+type Props = { params: Promise<{ slug: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
+const LINK = "inline-flex min-h-11 items-center font-bold underline underline-offset-4";
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const show = getShowBySlug((await params).slug);
+  return { title: show ? `The tables of ${show.name}` : "Show not found" };
+}
+
+export default async function TablesPage({ params, searchParams }: Props) {
+  const show = getShowBySlug((await params).slug);
+  if (!show) notFound();
+  const base = `/shows/${show.slug}`, user = await requireUser(`${base}/edit/tables`), phase = showPhase(show);
+  if (show.organizer_id !== user.id || phase === "past") {
+    return (
+      <div className="page-narrow">
+        <h1 className="sr-only">The tables of {show.name}</h1>
+        <EmptyState title={phase === "past" ? "This show is over" : "Only the organizer can see this"} action={<Button href={base}>Back to the show</Button>}>
+          {phase === "past" ? "There is nothing left to put right at its tables." : "It is for whoever runs the show."}
+        </EmptyState>
+      </div>
+    );
+  }
+  const desk = organizerDesk(user.id, show.id), live = phase === "live", open = Number(one((await searchParams).table)) || 0;
+  const tables = open ? [...desk.tables].sort((a, b) => Number(b.id === open) - Number(a.id === open)) : desk.tables;
+  return (
+    <div className="page-narrow">
+      <p className="mb-1 text-sm"><Link href={base} className={LINK}>{show.name}</Link></p>
+      <PageHeader title={live ? "Tables today" : "Your tables"} subtitle="Put a wrong booth number right, or say that nobody came. The vendor is told what you changed, and can put it back." />
+
+      {desk.tables.length === 0 ? <EmptyState title="No vendor has signed up yet" action={<Button href={`${base}#invite`}>Invite vendors</Button>}>Their tables show here once they do.</EmptyState> : (
+        <Panel title={plural(desk.tables.length, "table")}>
+          <ul className="divide-y divide-line">{tables.map((t) => <Table key={t.id} t={t} base={base} live={live} open={t.id === open} />)}</ul>
+        </Panel>
+      )}
+
+      {desk.reports.length > 0 && (
+        <Panel title={<span id="complaints">Complaints passed on to you</span>} className="mt-6">
+          <p className="mb-3 text-muted">Whoever wrote these wanted you to know too. The people who run ShowSwap have them as well and decide what stays on the site.</p>
+          <ul className="space-y-3">
+            {desk.reports.map((r) => <li key={r.id} className="border-t border-line pt-3 wrap-anywhere"><b>{r.what}</b><span className="block">{r.words ? `“${r.words}”` : "They wrote nothing with it."}</span></li>)}
+          </ul>
+        </Panel>
+      )}
+
+      {desk.tables.some((t) => !t.mine) && (
+        <Panel title="A word to all vendors" className="mt-6">
+          <p className="mb-3 text-muted">It goes to the alerts of every vendor here. No phone rings: they read it when they open ShowSwap. For something urgent, walk over or call them. {MAX_NOTES} a day at most.</p>
+          {desk.left > 0 ? (
+            <ActionForm action={noteAction.bind(null, show.id)} className="space-y-3">
+              <Textarea name="note" label="Your note" rows={2} maxLength={MAX_NOTE} placeholder="Doors open at 9 tomorrow. Load in from the back." />
+              <SubmitButton variant="secondary" pendingLabel="Sending…">Send to all vendors</SubmitButton>
+            </ActionForm>
+          ) : <p className="font-bold">You have sent {MAX_NOTES} today. The next one can go out tomorrow.</p>}
+          {desk.notes.length > 0 && <ul className="mt-4 space-y-1">{desk.notes.map((n) => <li key={n.at} className="wrap-anywhere text-muted">Sent: “{n.text}”</li>)}</ul>}
+        </Panel>
+      )}
+    </div>
+  );
+}
+
+function Table({ t, base, live, open }: { t: OrganizerTable; base: string; live: boolean; open: boolean }) {
+  return (
+    <li className="py-3" id={`table-${t.id}`}>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <BoothTag booth={t.booth} />
+        <Link href={`${base}/vendors/${t.id}`} className="min-w-0 font-bold wrap-anywhere underline-offset-4 hover:underline">{t.name}</Link>
+        {t.away && <Badge tone="reserved" className="whitespace-normal!">{backWords(t.about)}</Badge>}
+        {t.off_map && <span className="text-sm font-bold text-reserved-fg">Not on your map</span>}
+      </div>
+      {t.apart.map((a) => <p key={a} className="mt-1.5 rounded-lg bg-reserved-bg px-3 py-2 font-semibold text-reserved-fg wrap-anywhere">{a} Settle it at the table.</p>)}
+      {t.mine ? <p className="mt-1 text-sm text-muted">Your own table</p> : (
+        <details open={open}>
+          <summary className="flex min-h-11 w-fit cursor-pointer items-center underline underline-offset-4">Change<span className="sr-only"> {t.name}</span></summary>
+          <ActionForm action={fixBoothAction.bind(null, t.id, t.booth)} className="flex flex-wrap items-end gap-3 pb-3">
+            <Input label="Booth number" name="booth" defaultValue={t.booth} maxLength={20} required autoComplete="off" autoCapitalize="characters" className="max-w-40" />
+            <SubmitButton variant="secondary" pendingLabel="Changing…">Change the number</SubmitButton>
+          </ActionForm>
+          {live && t.away !== "break" && (
+            <ActionForm action={notHereAction.bind(null, t.id, t.away === "today")} className="pb-2">
+              {!t.away && <p className="mb-2 text-sm text-muted">Nobody at this table? Visitors then read “Not at the table today”, and walks leave it out. Its cards and holds stay. It ends when the vendor says they are here.</p>}
+              <SubmitButton variant="secondary" pendingLabel="One moment…">{t.away ? "They are here after all" : "Not here today"}</SubmitButton>
+            </ActionForm>
+          )}
+        </details>
+      )}
+    </li>
+  );
+}

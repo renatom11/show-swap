@@ -22,7 +22,7 @@ export const knownSmall = (h: Hall): boolean => isSmall(h) && h.tables > 0;
 /** The organizer's next step is one more vendor. */
 export const needsVendors = (h: Hall): boolean => (h.tables ? h.joined * 2 < h.tables && h.joined < STANDS : isSmall(h));
 
-export type Feature = "walk" | "sell" | "loops" | "tradeUp" | "together" | "kids" | "post";
+export type Feature = "walk" | "sell" | "loops" | "tradeUp" | "together" | "kids";
 const NEEDS: Record<Feature, (f: Floor) => boolean> = {
   walk: (f) => f.hall.joined > 0,
   sell: (f) => f.hall.joined > 0,
@@ -30,7 +30,6 @@ const NEEDS: Record<Feature, (f: Floor) => boolean> = {
   tradeUp: (f) => f.trade > 0 && f.looking > 0,
   together: (f) => !isSmall(f.hall),
   kids: (f) => f.open > 1,
-  post: (f) => f.hall.joined > 0,
 };
 /** Whether opening the page can give anybody anything today. Whoever has something in it already is offered it all the same. */
 export const works = (what: Feature, floor: Floor): boolean => NEEDS[what](floor);

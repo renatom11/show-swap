@@ -7,7 +7,7 @@ import { anyRinger, ring } from "./ring";
 
 export interface BreakRow {
   id: number; show_vendor_id: number; day: string; started_at: string; back_at: string; ended_at: string | null;
-  ended_by: "" | "tap" | "table" | "time"; stand_in: string; last_tap: string; read_at: string | null; demo: number;
+  ended_by: "" | "tap" | "table" | "time"; stand_in: string; last_tap: string; read_at: string | null; demo: number; by_organizer: number;
 }
 
 /** Finishing up a sale with one foot in the aisle is not being back. */

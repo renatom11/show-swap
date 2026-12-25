@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { MOST_CARDS, aboutCase, choose, swapFor, themes, whyChosen, type PostCard } from "./choose";
 import { nearest } from "./nearest";
-import { boothOnly, caseLine, daysText, hallText, postText } from "./words";
+import { boothOnly, caseLine, daysText, entryLine, hallText, postText } from "./words";
 
 let id = 0;
 const card = (name: string, over: Partial<PostCard> = {}): PostCard => ({
@@ -69,6 +69,17 @@ describe("the text", () => {
     expect(daysText("2027-01-15", "2027-01-17").replace(/\u00a0/g, " ")).toBe("Fri, Jan 15 to Sun, Jan 17");
     expect(boothOnly("Booth A12")).toBe("A12");
     expect(hallText({ vendors: 1, cards: 0, show: "Expo", place: "", from: "2027-01-16", to: "2027-01-16", live: false, url: "u" })).toMatch(/^1 vendor so far\./);
+  });
+  it("announces a show before the first vendor, with all that is known", () => {
+    const p = { vendors: 0, cards: 0, show: "Plano Show", venue: "Plano Centre", address: "2000 E Spring Creek Pkwy", place: "Plano, TX", from: "2027-01-17", to: "2027-01-17", live: false, url: "https://x.example/shows/plano" };
+    expect(hallText({ ...p, hours: "9 AM to 3 PM", entry: entryLine("$5", "Free under 12") })).toBe(
+      "Plano Show, Sun, Jan 17, Plano Centre, 2000 E Spring Creek Pkwy, Plano, TX.\nDoors: 9 AM to 3 PM. Entry: $5, children free under 12.\nSee which cards are coming, as the vendors list them: https://x.example/shows/plano");
+    expect(hallText({ ...p, venue: "", address: "" })).toBe("Plano Show, Sun, Jan 17, Plano, TX.\nSee which cards are coming, as the vendors list them: https://x.example/shows/plano");
+  });
+  it("says that sold cards are left out, where some are sold", () => {
+    const p = { vendors: 33, cards: 4011, show: "Expo", place: "", from: "2027-01-16", to: "2027-01-16", live: true, url: "u" };
+    expect(hallText({ ...p, sold: 1 })).toMatch(/^33 vendors and 4,011 cards still there right now \(sold ones left out\)\./);
+    expect(hallText(p)).toMatch(/^33 vendors and 4,011 cards you can look up right now\./);
   });
 });
 
