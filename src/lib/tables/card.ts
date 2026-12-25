@@ -2,6 +2,7 @@
 // quick table, a pasted list, the form's one line, and by the import when it looks for a card that was saved before lines were read this way.
 import { norm } from "@/lib/pricing/cardtext";
 import { thingOfLine } from "@/lib/sell/kinds";
+import { isNonSport } from "./nonsport";
 import { readCard, type CardLine, type TypedCard } from "./line";
 
 /** The set, where the name ends or begins with one: "Lugia Neo Genesis". */
@@ -16,9 +17,9 @@ export function splitSet(name: string, pokemon: boolean): Pick<CardLine, "name" 
   return { name, set_name: "" };
 }
 
-/** `category`: what the show knows about the card, for a caller that can ask. Without it, what the words themselves say: "" or "Pokemon". */
+/** `category`: what the show knows about the card, for a caller that can ask. Without it, what the words themselves say: "", "Pokemon" or "Non-sport". */
 export function readWhole(text: string, max?: number, category = ""): TypedCard & { category: string } {
-  const card = readCard(text, max);
-  const pokemon = category ? category === "Pokemon" : !card.set_name && Boolean(thingOfLine("", card.name).kinds[0]?.startsWith("pokemon"));
-  return { ...card, ...(card.set_name ? {} : splitSet(card.name, pokemon)), category: category || (pokemon ? "Pokemon" : "") };
+  const card = readCard(text, max), other = !category && isNonSport(text);
+  const pokemon = category ? category === "Pokemon" : !other && !card.set_name && Boolean(thingOfLine("", card.name).kinds[0]?.startsWith("pokemon"));
+  return { ...card, ...(card.set_name ? {} : splitSet(card.name, pokemon)), category: category || (other ? "Non-sport" : pokemon ? "Pokemon" : "") };
 }

@@ -14,7 +14,7 @@ let english: string[] = [];
 let known: ((word: string) => boolean) | null = null;
 let other: ((word: string) => boolean) | null = null;
 
-export const has = { species: false, asian: false, words: false };
+export const has = { species: false, asian: false, words: false, types: false };
 export const ASIAN = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af\u1100-\u11ff]/;
 
 /** `lists`: names in Pokedex order, separated by "|"; empty where the English name is used. */
@@ -59,6 +59,14 @@ export function beginning(key: string): readonly string[] | undefined {
   const all = new Set(asian.filter((n) => n.startsWith(key)).flatMap((n) => foreign.get(n)!));
   return all.size && all.size <= 3 ? [...all] : undefined;
 }
+
+let types: (name: string) => string = () => "";
+export function addTypes(of: (name: string) => string): void {
+  types = of;
+  has.types = true;
+}
+/** Whether a card with this name shows a Pokemon of that type (a letter, ./types.ts). Never, while the list is not there. */
+export const isOfType = (name: string, letter: string): boolean => types(name).includes(letter);
 
 export const speciesNames = (): readonly string[] => english;
 /**

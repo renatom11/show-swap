@@ -2,12 +2,13 @@
 
 import Link from "@/components/Link";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { agoText, askPocket, awayInPocket, quickAnswer, searchPocket } from "@/lib/pocket/find";
+import { agoText, askPocket, awayInPocket, quickAnswer } from "@/lib/pocket/find";
 import { SHELL_PATH } from "@/lib/pocket/names";
 import { fetchFor } from "@/lib/search/load";
 import { properLabel } from "@/lib/search/label";
 import { backWords } from "@/lib/away";
 import { placeLine, readPlace } from "@/lib/search/place";
+import { wishWords } from "@/lib/search/wishes";
 import { onSaved, readShow, type Copy } from "./store";
 
 /** Two letters match half the hall. */
@@ -51,15 +52,17 @@ export function PocketSearch({ slug, live, room, children }: { slug: string; liv
     const place = copy && text.trim().length > 1 ? readPlace(text, copy.show.map, copy.show.vendors) : null;
     if (!copy || (text.trim().length < MIN_LENGTH && !place)) return setAnswer("");
     const answerFor = () => {
-      if (place) {
-        const { map } = copy.show, line = placeLine(place, map, (v) => { const a = awayInPocket(copy.show, v.id); return a ? backWords(a.about) : ""; });
-        const cards = text.trim().length < MIN_LENGTH ? [] : searchPocket(copy.show, { q: text });
-        setAnswer(cards.length ? `${line}. ${quickAnswer(cards, live).text}` : line);
+      const { cards: all, meant, asked } = askPocket(copy.show, { q: text }), cards = text.trim().length < MIN_LENGTH ? [] : all;
+      const says = quickAnswer(cards, live).text;
+      if (asked.spot) {
+        const line = placeLine(asked.spot, copy.show.map, (v) => { const a = awayInPocket(copy.show, v.id); return a ? backWords(a.about) : ""; });
+        setAnswer(cards.length ? `${line}. ${says}` : line);
         return false;
       }
-      const { cards, meant } = askPocket(copy.show, { q: text });
-      const says = quickAnswer(cards, live).text;
-      setAnswer(meant ? `Nothing for “${text.trim()}”. ${properLabel(meant)}? ${says}` : says);
+      // Nobody asked for a card. What the search says to it is on the page.
+      if (asked.lost && !cards.length) { setAnswer(""); return true; }
+      const wish = asked.wishes && wishWords(asked.wishes).join(", ");
+      setAnswer(wish ? `${[asked.words && properLabel(asked.words), wish].filter(Boolean).join(": ")}. ${cards.length ? says : "Nothing listed fits all of that"}` : meant ? `Nothing for “${text.trim()}”. ${properLabel(meant)}? ${says}` : says);
       return cards.length === 0;
     };
     timer.current = setTimeout(() => {

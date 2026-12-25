@@ -14,7 +14,9 @@ import { plural } from "@/components/format";
 import { Report } from "@/components/Report";
 import { Instead } from "@/components/search/Instead";
 import { PlaceAnswer, placeSays } from "@/components/search/PlaceAnswer";
-import { readPlace } from "@/lib/search/place";
+import { BoxLines, OnlySurname, TypeLine } from "@/components/search/Beside";
+import { boxWords, isQuestion, languageIn, understand } from "@/lib/search/ask";
+import { typeIn } from "@/lib/search/types";
 import { SearchForm } from "@/components/SearchForm";
 import { PhasePill } from "@/components/ShowCard";
 import { PocketSearch } from "@/components/pocket/PocketSearch";
@@ -26,15 +28,15 @@ import { WalkButton } from "@/components/walk/WalkButton";
 import { Button, EmptyState, Panel } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
 import {
-  INTENTS, LOCATIONS, VALUE_SORTS, boothsLiked, breaksAt, calledCards, copiesFound, countAway, countShowSearch, doorsNow, getRegistration, getShowBySlug, getShowHours, lastLook, myOpenReports, nightLine, listShowCategories, listVendors, narrowSearch, countLots, lotTags, meantAtShow, searchShowByTaste, searchShowPage, huntNote, sellNote, shopWindow, walkOverview, whatNow, type ShowSearch, type ValueSort,
+  INTENTS, LOCATIONS, VALUE_SORTS, boothsLiked, breaksAt, calledCards, copiesFound, countAway, countShowSearch, doorsNow, getRegistration, getShowBySlug, getShowHours, lastLook, myOpenReports, nightLine, listShowCategories, listVendors, narrowSearch, countLots, lotTags, searchShowByTaste, searchShowPage, huntNote, sellNote, shopWindow, walkOverview, whatNow, type ShowSearch, type ValueSort,
 } from "@/lib/data";
 import { linkPreview } from "@/app/_lib/preview";
-import { boxesFor, hallOf, pictureAlt, lentHere } from "@/lib/data";
+import { askingAt, boxesFor, hallOf, languageAt, pictureAlt, lentHere, surnameOnly, tablesWithBoxes, typeAtShow } from "@/lib/data";
 import { formatDateRange, showPhase, showToday } from "@/lib/format";
 import { properLabel } from "@/lib/search/label";
 import { standingLine, hallLine, isFull } from "@/lib/tables/hall";
 import { needsVendors } from "@/lib/tables/needs";
-import { WISH_PARAMS, hasWish, moneyWish, readWishes, wishParams, wishWords, wishesIn, type Wishes } from "@/lib/search/wishes";
+import { WISH_PARAMS, hasWish, moneyWish, readWishes, wishParams, wishWords, type Wishes } from "@/lib/search/wishes";
 import { hoursLine } from "@/lib/hours";
 import { joinNames } from "@/lib/away";
 import { entryLine } from "@/lib/post/words";
@@ -139,23 +141,25 @@ export default async function ShowPage({ params, searchParams }: Props) {
   // Until tables have set up there is not enough out for a shop window.
   const few = !searching && phase !== "past" ? shopWindow(show.id, showToday(show.timezone), FIRST_CARDS, absent) : null;
   let found = few?.entries.length === FIRST_CARDS ? { ...few, total: countShowSearch(show.id) } : load((wanted - 1) * PAGE_SIZE);
-  // Exact answers always win. Only a search that finds nothing is read again: first for "under 40 dollars" and the like, then for a slip of the thumb.
-  // A booth, a vendor or a place comes first, and then the cards. Such words are not corrected, and not read as "vintage" and a name.
-  const spot = q ? readPlace(q, getShowMap(show.id), listVendors(show.id)) : null;
-  let wish = q && !literal && (found.total === 0 || q.includes("$")) ? wishesIn(q, categories.map((c) => c.category)) : null;
-  if (spot && wish?.q) wish = null;
-  /** The words to look for, without the wishes among them. */
-  const words = wish ? wish.q : q;
-  const wishes: Wishes = wish ? { ...chosen, ...wish.wishes, kinds: wish.wishes.kinds ?? chosen.kinds } : chosen;
-  const meant = words && !literal && !spot && found.total === 0 && (!wish || countShowSearch(show.id, { q: words }) === 0) ? meantAtShow(show.id, words) : null;
-  if (meant?.found || wish) {
+  // Exact answers always win. Only a search that finds nothing is read again (src/lib/search/ask.ts): "under 40 dollars", "where is D09", a slip of the
+  // thumb. A booth, a vendor or a place comes first, and then the cards.
+  const at = askingAt(show.id);
+  const u = literal ? { spot: at.place(q), wishes: null, words: q, meant: null, lost: false } : understand(q, found.total > 0 || (filtered && at.finds(q)), at), { spot, meant, wishes: wish, words } = u;
+  const wishes: Wishes = wish ? { ...chosen, ...wish, kinds: wish.kinds ?? chosen.kinds, type: wish.type ?? chosen.type } : chosen;
+  if (meant?.found || wish || (words && words !== q)) {
     narrow = narrowSearch(show.id, { ...typed, q: meant?.found ? meant.q : words }, wishes);
     filters = narrow.filters;
     filtered ||= wish !== null;
     found = load((wanted - 1) * PAGE_SIZE);
   }
   // Boxes with that set on a divider, whose cards nobody lists.
-  const digs = words && !spot && phase !== "past" ? boxesFor(show.id, meant?.q ?? words) : [];
+  const digs = words && !spot && phase !== "past" ? boxesFor(show.id, boxWords(u)) : [];
+  /** They asked something and got what is typed next to it, or nothing. Not one of the cards people look for. */
+  const lost = !found.total && !spot && (u.lost || (literal && isQuestion(q)));
+  const language = q && !spot && !found.total && phase !== "past" ? languageIn(words) : null;
+  // "Water" can be a word on a card, and is a kind of Pokemon.
+  const kindOf = q && found.total > 0 && !wish && !filtered ? typeIn(q) : null, type = kindOf && !kindOf.q && typeAtShow(show.id, kindOf.type) ? kindOf.type : null;
+  const only = q && !spot && !wish && !filtered && !lost && wanted === 1 && phase !== "past" ? surnameOnly(show.id, meant?.found ? meant.q : words, found.entries, absent) : null;
   /** What the page is about: as typed, or what is shown instead. */
   const about = meant ? properLabel(meant.q) : words;
   const total = found.total;
@@ -200,10 +204,10 @@ export default async function ShowPage({ params, searchParams }: Props) {
   const walkTo = next?.has.stops ?? [];
   const first = walkTo.length ? walkTo : likes && !searching ? boothsLiked(taste, show.id) : [];
 
-  const href = (patch: Partial<Record<"q" | "category" | "intent" | "location" | "sort" | "page" | "exact" | (typeof WISH_PARAMS)[number], string>>) => {
+  const href = (patch: Partial<Record<"q" | "category" | "intent" | "location" | "sort" | "page" | "exact" | "type" | (typeof WISH_PARAMS)[number], string>>) => {
     // Read out of the words once, a wish is a filter like the others, which can be changed and taken off.
     const literally = patch.exact !== undefined, w = literally ? chosen : wishes;
-    const next = { q: literally ? q : words, category: (w.kinds ?? kinds).join(","), intent: intent ?? "", location: location ?? "", ...wishParams(w), sort: byTaste ? "taste" : sort ?? "", page: "", exact: literal ? "1" : "", ...patch };
+    const next = { q: literally ? q : words, category: (w.kinds ?? kinds).join(","), intent: intent ?? "", location: location ?? "", type: w.type ?? "", ...wishParams(w), sort: byTaste ? "taste" : sort ?? "", page: "", exact: literal ? "1" : "", ...patch };
     const qs = new URLSearchParams(Object.entries(next).filter(([, v]) => v));
     // The first page of everything, in the ordinary order, is still the list.
     return qs.size ? `${base}?${qs}` : `${base}?all=1`;
@@ -242,12 +246,13 @@ export default async function ShowPage({ params, searchParams }: Props) {
   if (intent) hiddenParams.intent = intent;
   if (location) hiddenParams.location = location;
   if (sort || byTaste) hiddenParams.sort = byTaste ? "taste" : sort!;
+  if (chosen.type) hiddenParams.type = chosen.type;
   Object.assign(hiddenParams, Object.fromEntries(Object.entries(wishParams(chosen)).filter(([, v]) => v)));
   const narrowed = wishWords({ ...wishes, kinds: undefined });
 
   // What is on, for the closed control on a phone.
   const isOn = [on.join(", "), ...narrowed, intent && INTENT_LABEL[intent], location && LOCATION_SHORT[location], byTaste ? "Cards you may like first" : sort && `Market value: ${sort === "high" ? "high to low" : "low to high"}`].filter(Boolean).join(", ");
-  const count = total === 0 ? (spot && about ? `No card for “${about}”` : "No cards match") : `${plural(total - narrow.held, "card")}${about ? ` for “${about}”` : ""}${narrow.held ? `, and ${narrow.held} on hold` : ""}${nobody ? (total === 1 ? ", but its table is not here today" : ", but their tables are not here today") : ""}`;
+  const count = total === 0 ? (spot && about ? `No card for “${about}”` : spot ? `That is what this show has for “${q}”` : "No cards match") : `${plural(total - narrow.held, "card")}${about ? ` for “${about}”` : ""}${narrow.held ? `, and ${narrow.held} on hold` : ""}${nobody ? (total === 1 ? ", but its table is not here today" : ", but their tables are not here today") : ""}`;
   const chipRows = (
     <>
       {categories.length > 1 && <ChipRow label="Category" chips={categoryChips} current={on.length ? on : ""} />}
@@ -300,6 +305,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
       ))}
     </ul>
   );
+  const surnames = only && <OnlySurname {...only} base={base} more={`${base}?q=${encodeURIComponent(only.surname)}`} className={total ? "mt-8" : "mb-6"} />;
   const pager = pages > 1 && (
     <nav aria-label="Pages" className="mt-6 flex items-center justify-between gap-3">
       {page > 1 ? (
@@ -311,6 +317,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
       {page < pages ? <Button href={href({ page: String(page + 1) })} variant="secondary">Next</Button> : <span />}
     </nav>
   );
+  const noLanguage = !language ? "" : languageAt(show.id, language.word) ? `No “${language.rest}” here is marked as ${language.name}` : `No vendor here has marked a card as ${language.name}`;
   // How much of the hall was searched, where it found nothing or next to nothing.
   const hall = searching && q && !spot && total <= FEW_FOUND ? hallOf(show) : null;
   const knock = hall && !filtered && phase === "live" && !isFull(hall) && (
@@ -323,7 +330,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
   return (
     <>
       {/* Opened from a vendor's phone, the question was counted there. */}
-      {phase !== "past" && <AskBeacon showId={show.id} q={one(sp.asked) || (spot && (spot.whole || !total)) ? "" : words} literal={literal} />}
+      {phase !== "past" && <AskBeacon showId={show.id} q={one(sp.asked) || (spot && (spot.whole || !total)) || lost ? "" : words} literal={literal} />}
       <section className="felt">
         <div className="page-x py-6 md:py-10">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -389,7 +396,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
         {searching ? (
           <section aria-labelledby="results-title" id="cards-title">
             {spot && page === 1 && (
-              <PlaceAnswer place={spot} map={getShowMap(show.id)} slug={show.slug} away={(v) => { const a = away.get(v.id); return a && { about: a.about, until: a.until }; }} kids={() => kindTables(show)} className="mb-4" />
+              <PlaceAnswer place={spot} map={getShowMap(show.id)} slug={show.slug} away={(v) => { const a = away.get(v.id); return a && { about: a.about, until: a.until }; }} kids={() => kindTables(show)} boxes={() => tablesWithBoxes(show.id)} className="mb-4" />
             )}
             <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
               <h2 id="results-title" className="type-title min-w-0 text-xl wrap-anywhere md:text-2xl">
@@ -397,7 +404,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
                 {/* On a phone the closed control right below says it. */}
                 {isOn && <span className="block text-base font-bold max-md:sr-only"> {isOn}</span>}
               </h2>
-              <SayAloud at={spot && page === 1 ? "in-the-hall" : "results-title"} text={`${spot && page === 1 ? `${placeSays(spot)}. ` : ""}${total === 0 && q && !spot ? `Nobody has listed “${about}” here` : count}${isOn && `: ${isOn}`}.${page > 1 ? ` Page ${page} of ${pages}.` : ""}`} />
+              <SayAloud at={spot && page === 1 ? "in-the-hall" : "results-title"} text={`${spot && page === 1 ? `${placeSays(spot)}. ` : ""}${total === 0 && q && !spot ? (lost ? `Nothing here for “${q}”` : language ? noLanguage : `Nobody has listed “${about}” here`) : count}${isOn && `: ${isOn}`}.${page > 1 ? ` Page ${page} of ${pages}.` : ""}`} />
               <Link href={base} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">
                 {q || filtered ? `Clear ${q && filtered ? "search and filters" : q ? "search" : "filters"}` : `Back to ${phase === "live" ? "the show" : show.name}`}
               </Link>
@@ -410,28 +417,33 @@ export default async function ShowPage({ params, searchParams }: Props) {
             ) : meant?.found && <Instead q={q} meant={meant.q} back={href({ exact: "1" })} className="-mt-2 mb-3" />}
             {total === 0 && <DigFound found={digs} base={base} none={about} live={phase === "live"} className="mb-4 max-w-2xl" />}
             {(total > FEW_CARDS || filtered || sort || byTaste) && filterBar}
-            {(moneyWish(wishes) || narrow.noYear > 0) && (
+            {(moneyWish(wishes) || wishes.type || narrow.noYear > 0) && (
               <p className="mt-3 max-w-2xl text-sm text-muted" data-narrowed>
+                {wishes.type && "By the types in the games. A card can show another one. "}
                 {moneyWish(wishes) && "The figure comes from a price site or the vendor’s own file. The vendor names the price, and it can be more or less. "}
                 {narrow.noValue > 0 && <b className="text-ink">{plural(narrow.noValue, "more card")} {narrow.noValue === 1 ? "has" : "have"} no market value yet. </b>}
                 {narrow.noYear > 0 && <b className="text-ink">{plural(narrow.noYear, "more card")} {narrow.noYear === 1 ? "has" : "have"} no year on the list.</b>}
               </p>
             )}
             <div className="mt-5">
+              {total === 0 && surnames}
               {total === 0 && spot ? null : total === 0 ? (
                 <EmptyState
-                  title={narrowed.length ? "Nothing listed here fits all of that" : q && digs.length ? "Or be told if a table lists it" : q ? `Nobody has listed “${about}” at this show` : "No cards match these filters"}
+                  title={lost ? `Nothing here for “${q}”` : language ? noLanguage : narrowed.length ? "Nothing listed here fits all of that" : q && digs.length ? "Or be told if a table lists it" : q ? `Nobody has listed “${about}” at this show` : "No cards match these filters"}
                   action={
                     <>
-                      {filtered && words && <Button href={href({ category: "", intent: "", location: "", min: "", max: "", from: "", to: "", graded: "", buy: "" })}>Search “{about}” without filters</Button>}
-                      {q && !filtered && phase !== "past" && <TellMe q={meant?.q ?? q} user={user} showId={show.id} here={here} />}
-                      {q && <Button href={`/search?q=${encodeURIComponent(meant?.q ?? q)}`} variant="secondary">Search other shows</Button>}
+                      {filtered && words && <Button href={href({ category: "", intent: "", location: "", min: "", max: "", from: "", to: "", graded: "", buy: "", type: "" })}>Search “{about}” without filters</Button>}
+                      {language?.rest && <Button href={href({ q: language.rest, exact: "" })}>Search “{language.rest}”</Button>}
+                      {q && !filtered && !lost && phase !== "past" && <TellMe q={meant?.q ?? q} user={user} showId={show.id} here={here} />}
+                      {q && !lost && <Button href={`/search?q=${encodeURIComponent(meant?.q ?? q)}`} variant="secondary">Search other shows</Button>}
                       <Button href={base} variant="secondary">See every vendor</Button>
                     </>
                   }
                 >
                   {meant && !filtered && <>You typed “{q}”. </>}
-                  {q && !narrowed.length
+                  {lost ? "This box knows the cards, the vendors, booth numbers and the places on the map. Try one word, like “restroom”, a booth number, or a name."
+                    : language ? "A vendor may have one all the same: few of them write down the language. Ask at the table."
+                    : q && !narrowed.length
                     ? `${hallLine(hall!, phase)} Or try fewer words, just the name.`
                     : "Take a filter off to see more cards."}
                 </EmptyState>
@@ -446,13 +458,15 @@ export default async function ShowPage({ params, searchParams }: Props) {
                   )}
                   {q && phase === "live" && page === 1 && <CopiesLine count={copiesFound(entries, user?.id ?? null)} slug={show.slug} className="mb-4 max-w-xl" />}
                   {(q || filtered) && <SearchMap showId={show.id} slug={show.slug} filters={filters} away={away} />}
-                  {page === 1 && <DigFound found={digs} base={base} live={phase === "live"} className="mb-4 max-w-2xl" />}
                   {range && <p className="mb-3 text-sm text-muted tabular-nums">Showing {range}{total.toLocaleString("en-US")}</p>}
                   {grid}
                   {pager}
+                  {page === 1 && <BoxLines found={digs} base={base} className="mt-6" />}
+                  {type && <TypeLine type={type} href={`${base}?type=${type}`} />}
                 </>
               )}
-              {knock}
+              {total > 0 && surnames}
+              {!lost && knock}
             </div>
           </section>
         ) : vendors.length === 0 ? !inviting && (

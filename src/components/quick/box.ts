@@ -82,8 +82,8 @@ export class Box {
     this.soon(BOUGHT_MS);
     return key;
   };
-  change = (key: string, patch: Partial<QuickLine> & Pick<KeptLine, "who">): void => {
-    this.set({ lines: this.state.lines.map((l) => (l.key === key ? { ...l, ...(patch.text !== undefined && { who: undefined }), ...patch, error: undefined } : l)) });
+  change = (key: string, patch: Partial<QuickLine> & Pick<KeptLine, "who" | "kinds">): void => {
+    this.set({ lines: this.state.lines.map((l) => (l.key === key ? { ...l, ...(patch.text !== undefined && { who: undefined, kinds: undefined, kind: undefined }), ...patch, error: undefined } : l)) });
     this.soon(isBought({ key }) ? BOUGHT_MS : SETTLE_MS);
   };
   private now = () => { this.wait = FIRST_WAIT; void this.send(); };
@@ -101,7 +101,7 @@ export class Box {
     try {
       const res = await fetch(`/my-shows/${this.slug}/quick/cards`, {
         method: "POST", headers: { "content-type": "application/json" }, signal: AbortSignal.timeout(TIMEOUT_MS), keepalive: true,
-        body: JSON.stringify({ who: this.who, lines: waiting.map(({ key, text, grader, grade, condition, cert, gone, of, behind }) => ({ key, text, grader, grade, condition, cert, gone, of, behind })) }),
+        body: JSON.stringify({ who: this.who, lines: waiting.map(({ key, text, grader, grade, condition, cert, gone, of, behind, kind }) => ({ key, text, grader, grade, condition, cert, gone, of, behind, kind })) }),
       });
       const ours = await ourAnswer<typeof told>(res, "lines");
       if (ours) { status = res.status; told = ours; }
@@ -117,8 +117,8 @@ export class Box {
           // It cannot be taken out: it stands there again, with the reason.
           if (l.gone && r.error) return [{ ...l, gone: undefined, sent: sign({ ...l, gone: undefined }), error: r.error }];
           if (l.gone && sent === sign(l)) return [];
-          const { who, ...line } = l, now = who?.length === 0 ? who : sent === sign(l) ? r.who : undefined;
-          return [{ ...line, sent, error: sent === sign(l) ? r.error : undefined, ...(now && { who: now }) }];
+          const { who, kinds, ...line } = l, now = who?.length === 0 ? who : sent === sign(l) ? r.who : undefined, kind = kinds?.length === 0 ? kinds : sent === sign(l) ? r.kinds : undefined;
+          return [{ ...line, sent, error: sent === sign(l) ? r.error : undefined, ...(now && { who: now }), ...(kind && { kinds: kind }) }];
         }),
       });
       // Typed while that was on its way.

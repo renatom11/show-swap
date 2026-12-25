@@ -1,9 +1,11 @@
 // Narrowing a search by what a card goes for, how old it is and whether it is in a slab. Everything comes from the lists that are kept of
 // the cases (./sheets) and the values kept with them, so a filter is no new question to the database.
+import { isOfType } from "@/lib/search/names";
+import { letterOf, type PokemonType } from "@/lib/search/types";
 import { hasWish, type Wishes } from "@/lib/search/wishes";
 import { listedFor, type ShowSearch } from "./case";
 import { MANY, marketValues, valuesAt } from "./market";
-import { isAtTable, sameNocase } from "./sheets";
+import { isAtTable, listedAt, sameNocase, type Listed } from "./sheets";
 
 export interface Narrowed {
   filters: ShowSearch;
@@ -12,11 +14,15 @@ export interface Narrowed {
   /** On hold for somebody, where the wish is to buy: listed last, and counted by themselves. */
   held: number;
 }
+const isPokemon = (l: Listed) => /^pok[eé]mon/i.test(l.category);
+/** Whether a Pokemon of this type is listed at a show. */
+export const typeAtShow = (showId: number, type: PokemonType): boolean => listedAt(showId).some((l) => isPokemon(l) && isOfType(l.name, letterOf(type)));
 /** `filters` with these wishes as well: hand the result to searchShowPage, countShowSearch or the map. The figures are the ones the pages print. */
 export function narrowSearch(showId: number, filters: ShowSearch, w: Wishes): Narrowed {
   let noValue = 0, noYear = 0;
   if (!hasWish(w)) return { filters, noValue, noYear, held: 0 };
   let fit = listedFor(showId, filters).filter((l) =>
+    (!w.type || (isPokemon(l) && isOfType(l.name, letterOf(w.type)))) &&
     (!w.graded || l.grader !== "") &&
     (!w.buy || (isAtTable(l) && (l.intent === "for_sale" || l.intent === "sale_or_trade"))) &&
     (!w.kinds?.length || w.kinds.some((k) => sameNocase(k, l.category))));

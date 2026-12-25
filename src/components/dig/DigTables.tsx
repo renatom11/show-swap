@@ -4,7 +4,7 @@ import { BoothTag } from "@/components/BoothTag";
 import { cx } from "@/components/cx";
 import { plural } from "@/components/format";
 import type { DigFor, DigHere } from "@/lib/data";
-import { NOT_KNOWN, missWords, saysWords, sortWords, type DigBox } from "@/lib/dig/boxes";
+import { NOT_KNOWN, bareSay, missWords, saysWords, sortWords, type DigBox } from "@/lib/dig/boxes";
 
 const LINK = "inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4";
 const FIRST = 3;
@@ -49,14 +49,14 @@ export function DigHereList({ digs, base, named = true, className }: { digs: rea
   );
 }
 
-/** For a search. `none`: what was looked for, when no card was found and this is the best answer there is. */
-export function DigFound({ found, base, none, live, className }: { found: readonly { table: DigHere; box: DigBox; says: string[] }[]; base: string; none?: string; live: boolean; className?: string }) {
+/** For a search that found no card, when this is the best answer there is. `none`: what was looked for. Beside cards it is a line (BoxLines). */
+export function DigFound({ found, base, none, live, className }: { found: readonly { table: DigHere; box: DigBox; says: string[] }[]; base: string; none: string; live: boolean; className?: string }) {
   if (!found.length) return null;
   const tables = new Map<number, (typeof found)[number][]>();
   for (const f of found) tables.set(f.table.show_vendor_id, [...(tables.get(f.table.show_vendor_id) ?? []), f]);
-  const n = tables.size, say = found[0].says[0], all = [...tables];
+  const n = tables.size, say = bareSay(found[0].says[0]), all = [...tables];
   const row = ([id, fs]: (typeof all)[number]) => (
-    <Row key={id} href={`${base}/dig/${id}?set=${encodeURIComponent(fs[0].says[0])}`} booth={fs[0].table.booth} vendor={fs[0].table.vendor}>
+    <Row key={id} href={`${base}/dig/${id}?set=${encodeURIComponent(bareSay(fs[0].says[0]))}`} booth={fs[0].table.booth} vendor={fs[0].table.vendor}>
       {fs.map((f) => <p key={f.box.key}>{f.box.name ? `“${f.box.name}”, ` : `A ${f.box.kind}, `}{sortWords(f.box)}.</p>)}
     </Row>
   );
@@ -64,7 +64,7 @@ export function DigFound({ found, base, none, live, className }: { found: readon
   return (
     <section aria-label="Boxes to dig through" className={cx("rounded-xl border-2 border-line-strong bg-surface", className)} data-dig-found>
       <div className="px-4 pt-3">
-        <p className={none ? "type-title text-xl wrap-anywhere" : "font-bold wrap-anywhere"}>{none ? `No table has listed “${none}”, but ${title}` : `${title[0].toUpperCase()}${title.slice(1)}`}</p>
+        <p className="type-title text-xl wrap-anywhere">{`No table has listed “${none}”, but ${title}`}</p>
         <p className="mt-1 text-sm text-muted">{live ? "Its cards are not listed one by one, so nobody can say if yours is in there. Go and dig." : "Its cards are not listed one by one, so nobody can say if yours is in there."}</p>
       </div>
       <ul className="divide-y divide-line">{all.slice(0, FIRST).map(row)}</ul>

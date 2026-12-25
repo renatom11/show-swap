@@ -266,6 +266,28 @@ describe("one reading of a typed line", () => {
     expect(card.name).toBe("Jordan");
     for (const text of ["1972 topps zzyzx", "1986 fleer michael jordan", "pikachu", "iono"]) expect(typed(text).who, text).toBeUndefined();
   });
+  it("a series that is no sport and no game says so by itself", () => {
+    for (const text of ["1962 mars attacks 36", "Wacky Packages 1973 Crust toothpaste", "garbage pail kids adam bomb 8a", "gpk nasty nick", "1977 topps star wars luke skywalker"]) {
+      const r = saveQuick(me.id, show.id, [line("1", text)]);
+      expect([text, listMyCards(me.id)[0].category, r.lines["line-1"].kinds]).toEqual([text, "Non-sport", undefined]);
+      expect(readWhole(text).category).toBe("Non-sport");
+    }
+    expect(["star wars unlimited luke skywalker", "mars bar", "charizard", "1986 fleer jordan"].map((t) => readWhole(t).category)).not.toContain("Non-sport");
+  });
+  it("asks once what kind of card it is, where nothing says, and one name in common is only a guess", () => {
+    addCardsToCase(them.id, show.id, [createCard(them.id, { name: "George Kittle", category: "Football" }), createCard(them.id, { name: "Vault Boy Magic", category: "Magic" }), createCard(them.id, { name: "Ken Griffey Jr.", category: "Baseball" })].map((c) => c.id));
+    const kinds = (text: string, o: object = {}) => ({ kinds: saveQuick(me.id, show.id, [line("1", text, o)]).lines["line-1"].kinds, is: listMyCards(me.id)[0].category });
+    expect(kinds("1975 topps george brett")).toEqual({ kinds: ["Football", "Baseball", "Basketball", "Hockey", "Non-sport"], is: "Football" });
+    expect(kinds("1975 topps george brett", { kind: "Baseball" })).toEqual({ kinds: undefined, is: "Baseball" });
+    expect(kinds("1975 topps george brett", { kind: "Baseball", condition: "EX" })).toEqual({ kinds: undefined, is: "Baseball" });
+    // No Topps card from 1975 is a Magic card.
+    const old = kinds("1975 topps vault");
+    expect([old.is, ...old.kinds!]).not.toContain("Magic");
+    expect(kinds("1989 upper deck ken griffey jr.")).toEqual({ kinds: undefined, is: "Baseball" });
+    for (const text of ["charizard base psa 6", "umbreon", "blastoise 2/102"]) expect(kinds(text), text).toEqual({ kinds: undefined, is: "Pokemon" });
+    // Anybody can send anything.
+    expect(kinds("zzyzx", { kind: "<b>" }).is).toBe("");
+  });
   it("the quick table, a pasted list and the form make the same card of a line", () => {
     const text = "greninja ex twilight masquerade 198/167 nm";
     expect(typed(text).card).toMatchObject(greninja);

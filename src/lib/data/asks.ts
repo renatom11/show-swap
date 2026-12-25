@@ -4,6 +4,7 @@
 // visit cookie and the show. No account, address or device, and the same visitor cannot be matched between two shows.
 // What somebody asks a vendor at the table counts too (recordTableAsk). Nothing is known about who that was.
 // Nobody is ever shown a search until MIN_ASKERS different people made it.
+import { isNonSport } from "@/lib/tables/nonsport";
 import { createHash, createHmac } from "node:crypto";
 import { getDb, kept } from "@/lib/db";
 import { showPhase, showToday, todayIso, type Clock } from "@/lib/format";
@@ -54,9 +55,12 @@ const SAID: Record<string, string> = {
 };
 
 /** Works out a category from the words and from cards in cases anywhere on ShowSwap (public ones only). "" when nothing says. */
-export function guessCategory(raw: string, key: string): string {
+export function guessCategory(raw: string, key: string): string { return guessOf(raw, key).category; }
+/** `sure`: all of the words are on such a card, or one of them says it. Otherwise it is the first card with the longest word, and "George Brett" may be football. */
+export function guessOf(raw: string, key: string): { category: string; sure: boolean } {
+  if (isNonSport(raw)) return { category: "Non-sport", sure: true };
   const typed = tokenize(raw);
-  for (const t of typed) if (Object.hasOwn(SAID, t)) return SAID[t];
+  for (const t of typed) if (Object.hasOwn(SAID, t)) return { category: SAID[t], sure: true };
   const tokens = key.split(" ").filter((t) => t.length > 3 && !isVagueWant(t)).sort((a, b) => b.length - a.length);
   for (const text of [key, ...tokens.slice(0, 3)]) {
     const ids = shownWith([text]);
@@ -68,9 +72,9 @@ export function guessCategory(raw: string, key: string): string {
          GROUP BY c.category COLLATE NOCASE ORDER BY COUNT(*) DESC, c.category LIMIT 1`,
       )
       .get(JSON.stringify(ids)) as { category: string } | undefined;
-    if (hit) return hit.category;
+    if (hit) return { category: hit.category, sure: text === key };
   }
-  return "";
+  return { category: "", sure: false };
 }
 
 /** Every word of `a` starts a word of `b`: b is a, typed out further. */

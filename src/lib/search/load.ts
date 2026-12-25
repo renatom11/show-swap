@@ -1,5 +1,6 @@
 // The same as ./all.ts for a phone, in pieces and only when a search needs them.
-import { addAsian, addSpecies, addWords, ASIAN, has } from "./names";
+import { addAsian, addSpecies, addTypes, addWords, ASIAN, has } from "./names";
+import { typeIn } from "./types";
 
 async function species() {
   if (has.species) return;
@@ -10,6 +11,9 @@ async function asian() {
   if (has.asian) return;
   const [s, a] = await Promise.all([import("@/lib/search/data/species"), import("@/lib/search/data/species-asian")]);
   addAsian(s.EN, [a.JA, a.KO, a.ZH_HANT, a.ZH_HANS]);
+}
+async function types() {
+  if (!has.types) addTypes((await import("./data/pokemon-types")).typesOf);
 }
 async function words() {
   if (has.words) return;
@@ -24,6 +28,7 @@ async function words() {
 export function fetchFor(q: string, nothing: boolean): Promise<unknown> | null {
   const need: Promise<unknown>[] = [];
   if (ASIAN.test(q.normalize("NFKC"))) { if (!has.asian) need.push(asian()); }
+  else if (nothing && typeIn(q)) { if (!has.types) need.push(types()); }
   else if (nothing && /\p{L}{3}/u.test(q)) {
     if (!has.species) need.push(species());
     if (!has.words) need.push(words());

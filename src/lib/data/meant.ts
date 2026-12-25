@@ -31,11 +31,15 @@ function meantInCases(q: string, place: string, lists: Lists, counts: (l: Listed
   mine.delete(place);
   mine.set(place, have);
   if (mine.size > MOST_KEPT) mine.delete(mine.keys().next().value!);
-  return meantBy(q, { ...have.words, finds: (text) => {
-    const ids = new Set(shownWith([text]));
-    return ids.size > 0 && lists.some((cards) => cards.some((l) => ids.has(l.card_id) && counts(l)));
-  } });
+  return meantBy(q, { ...have.words, finds: (text) => findsIn(lists, text, counts) });
 }
+
+/** Whether a search finds a card at a show that can still be had, or at any of several. */
+const findsIn = (lists: Lists, text: string, counts: (l: Listed) => boolean): boolean => {
+  const ids = new Set(shownWith([text]));
+  return ids.size > 0 && lists.some((cards) => cards.some((l) => ids.has(l.card_id) && counts(l)));
+};
+export const listedSomewhere = (showIds: readonly number[], text: string): boolean => findsIn(showIds.flatMap((id) => openCases(id).map((c) => c.cards)), text, isThere);
 
 /** What a search at a show that found nothing was probably after. Null when that cannot be said, or when the search does find something. */
 export function meantAtShow(showId: number, q: string): Meant | null {

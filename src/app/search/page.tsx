@@ -6,21 +6,32 @@ import { TellMe } from "@/components/asks/TellMe";
 import { CardTile } from "@/components/CardTile";
 import { plural } from "@/components/format";
 import { ROUTES } from "@/components/routes";
+import { BoxLines, TypeLine } from "@/components/search/Beside";
 import { Instead } from "@/components/search/Instead";
 import { SearchForm } from "@/components/SearchForm";
 import { SightingNote } from "@/components/sightings/SightingNote";
 import { PhasePill, ShowCard } from "@/components/ShowCard";
 import { Button, EmptyState, PageHeader } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
-import { breaksFor, listShows, lotTags, marketValues, meantAnywhere, searchEachShow, sightingsOf, watchedAsk } from "@/lib/data";
+import { askEveryShow, breaksFor, listShows, lotTags, marketValues, sightingsOf, watchedAsk } from "@/lib/data";
 import { formatDateRange, showPhase, nowIso } from "@/lib/format";
+import { isQuestion, languageIn } from "@/lib/search/ask";
 import { properLabel } from "@/lib/search/label";
+import type { Place } from "@/lib/search/place";
+import { typeIn } from "@/lib/search/types";
+import { moneyWish, wishWords } from "@/lib/search/wishes";
 import { one } from "../_lib/form";
 
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 
 /** Cards of each show: two rows on a phone. All of them are on the page of the show, with the map and the filters. */
 const EACH = 4;
+
+const LINK = "inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4";
+
+/** What only one show can answer. */
+const about1 = (p: Place): string =>
+  p.sell ? "Found a box of cards, or selling yours? Each show has a page for that." : p.help ? "Lost something, or a problem? Each show has a page for that." : p.boxes ? "Each show has its own boxes to dig through." : p.gift ? "A present? Pick a show and say what you want to spend." : p.kids ? "Each show says which tables are glad to see kids." : p.booth ? "Booth numbers are different at every show." : "That is different at every show.";
 
 export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
   const q = one((await searchParams).q).trim();
@@ -35,25 +46,43 @@ export default async function SearchPage({ searchParams }: Props) {
   const typed = one(sp.q).trim().slice(0, 100);
   const literal = one(sp.exact) === "1";
   const today = nowIso();
-  let found = typed ? searchEachShow(typed, EACH, today) : [];
-  const meant = typed && !literal && !found.length ? meantAnywhere(typed, today) : null;
-  if (meant?.found) found = searchEachShow(meant.q, EACH, today);
-  const q = meant?.q ?? typed;
+  // The words are read as the page of a show reads them (src/lib/search/ask.ts).
+  const { found, boxes, only, asked } = askEveryShow(typed, EACH, today, literal), { spot, meant, wishes } = asked;
+  const q = meant?.q ?? (asked.words || typed);
+  const wished = wishes ? [asked.words && properLabel(q), ...wishWords(wishes)].filter(Boolean).join(", ") : "";
   /** For reading. */
-  const about = meant ? properLabel(meant.q) : typed;
+  const about = wished || (meant ? properLabel(meant.q) : asked.words || typed);
+  const lost = Boolean(typed) && !found.length && !spot && (asked.lost || (literal && isQuestion(typed)));
+  /** Nothing to be told of: it was a question, a place, or more than a name. */
+  const noCard = lost || Boolean(spot) || Boolean(wishes);
+  const language = found.length || noCard ? null : languageIn(asked.words);
+  const noLanguage = language && (language.rest ? `No “${language.rest}” at an upcoming show is marked as ${language.name}` : `No vendor at an upcoming show has marked a card as ${language.name}`);
+  const type = found.length && !wishes && typed ? typeIn(typed) : null;
+  const boxesAt = new Map(boxes.map((b) => [b.show.id, b])), onlyAt = new Map(only.map((o) => [o.show.id, o]));
+  const beside = (show: { id: number; slug: string }) => {
+    const b = boxesAt.get(show.id), o = onlyAt.get(show.id), base = `/shows/${show.slug}`;
+    return (b || o) && (
+      <div className="mt-3">
+        {b && <BoxLines found={b.found} base={base} />}
+        {o && <p data-only-surname><Link href={`${base}?q=${encodeURIComponent(o.surname)}`} className={LINK}>{plural(o.cards, "card")} listed only as “{o.surname[0].toUpperCase() + o.surname.slice(1)}”</Link></p>}
+      </div>
+    );
+  };
+  /** Shows where only a box or a surname answers. */
+  const others = [...new Map([...boxes, ...only].map((x) => [x.show.id, x.show])).values()].filter((s) => !found.some((f) => f.entries[0].show_id === s.id));
   const results = found.flatMap((f) => f.entries), total = found.reduce((n, f) => n + f.matches, 0);
   const values = marketValues(results.map((r) => r.id));
   const lots = lotTags(results.map((r) => r.show_card_id));
 
   const away = breaksFor(results);
-  const user = q && !results.length ? await getCurrentUser() : null;
-  const want = q && !results.length ? { user_id: user?.id ?? 0, query: q, form: "any" as const, min_grade: null, id: user ? watchedAsk(user.id, q, null)?.id : undefined } : null;
+  const user = q && !results.length && !noCard ? await getCurrentUser() : null;
+  const want = q && !results.length && !noCard ? { user_id: user?.id ?? 0, query: q, form: "any" as const, min_grade: null, id: user ? watchedAsk(user.id, q, null)?.id : undefined } : null;
   const seen = want && sightingsOf(user?.id ?? null, [want], today).get(want);
-  const shows = q && results.length ? [] : listShows({ upcoming: true, today });
+  const shows = q && results.length && !spot ? [] : listShows({ upcoming: true, today });
 
   return (
     <div className="page">
-      <AskBeacon q={typed} literal={literal} />
+      <AskBeacon q={lost || spot?.whole || (spot && !found.length) ? "" : asked.words} literal={literal} />
       <PageHeader title="Is this card at a show?" subtitle="Search every case at every show that’s open now or coming up." />
       <SearchForm
         key={typed}
@@ -65,13 +94,27 @@ export default async function SearchPage({ searchParams }: Props) {
         className="max-w-2xl"
       />
 
+      {spot && (
+        <section id="in-the-hall" aria-label="At the shows" className="mt-5 max-w-2xl divide-y divide-line rounded-xl border-2 border-line-strong bg-surface px-4 py-1" data-place>
+          {spot.vendors.length > 0 && !spot.booth ? spot.vendors.map((v) => (
+            <p key={v.id} className="py-1 leading-snug"><Link href={`/shows/${v.show.slug}/vendors/${v.id}`} className={`${LINK} text-lg`}><span className="min-w-0 wrap-anywhere">{v.name}</span></Link><span className="block pb-1 wrap-anywhere">{[v.booth && `Booth ${v.booth}`, v.show.name, formatDateRange(v.show.starts_on, v.show.ends_on)].filter(Boolean).join(" · ")}</span></p>
+          )) : (
+            <div className="py-2">
+              <p className="leading-snug"><b>{about1(spot)}</b> Which show?</p>
+              <ul>{shows.slice(0, 6).map((s) => <li key={s.id}><Link href={`/shows/${s.slug}?q=${encodeURIComponent(typed)}`} className={LINK}><span className="min-w-0 wrap-anywhere">{s.name}</span></Link></li>)}</ul>
+            </div>
+          )}
+        </section>
+      )}
+
       {q && results.length > 0 && (
         <>
           <SayAloud at="found" text={`${plural(total, "card")} for “${about}” at ${plural(found.length, "show")}.`} />
           <p id="found" className="mt-5 font-bold tabular-nums">
-            {plural(total, "card")} for “{about}” at {plural(found.length, "show")}
+            {plural(total, "card")} for {wishes ? about : <>“{about}”</>} at {plural(found.length, "show")}
           </p>
-          {meant && <Instead q={typed} meant={meant.q} back={`${ROUTES.search}?q=${encodeURIComponent(typed)}&exact=1`} />}
+          {wishes ? <p className="leading-snug" data-wish>Showing <b>{wished}</b>.{moneyWish(wishes) && " The figure comes from a price site or the vendor’s own file. The vendor names the price."}{wishes.type && " By the types in the games. A card can show another one."} <Link href={`${ROUTES.search}?q=${encodeURIComponent(typed)}&exact=1`} className={LINK}>Only “{typed}”</Link></p>
+            : meant && <Instead q={typed} meant={meant.q} back={`${ROUTES.search}?q=${encodeURIComponent(typed)}&exact=1`} />}
           <div className="mt-4 space-y-10">
             {found.map(({ entries, matches }) => {
               const s = entries[0];
@@ -110,22 +153,31 @@ export default async function SearchPage({ searchParams }: Props) {
                       </li>
                     ))}
                   </ul>
-                  {matches > entries.length && <Button href={`${showHref}?q=${encodeURIComponent(q)}`} variant="secondary" size="lg" block className="mt-4">See all {matches.toLocaleString("en-US")} at this show</Button>}
+                  {matches > entries.length && <Button href={`${showHref}?q=${encodeURIComponent(wishes ? typed : q)}`} variant="secondary" size="lg" block className="mt-4">See all {matches.toLocaleString("en-US")} at this show</Button>}
+                  {beside({ id: s.show_id, slug: s.show_slug })}
                 </section>
               );
             })}
           </div>
+          {type && !type.q && <TypeLine type={type.type} href={`${ROUTES.search}?q=${type.type}+type`} />}
         </>
       )}
+      {others.length > 0 && (
+        <section aria-labelledby="also" className="mt-6 max-w-2xl" data-also>
+          <h2 id="also" className="type-title text-xl">{results.length ? "At other shows" : `No card for “${about}”, but look here`}</h2>
+          {others.map((s) => <div key={s.id} className="mt-3"><Link href={`/shows/${s.slug}`} className={LINK}><span className="min-w-0 wrap-anywhere">{s.name}</span></Link>{beside(s)}</div>)}
+        </section>
+      )}
 
-      {q && results.length === 0 && (
-        <div id="found"><SayAloud at="found" text={`Nobody has listed “${about}” at an upcoming show.`} /><EmptyState className="mt-6" title={shows.length ? `No one has listed “${about}” at an upcoming show` : "No show is coming up on ShowSwap right now"} action={
+      {q && results.length === 0 && !spot && (
+        <div id="found"><SayAloud at="found" text={lost ? `Nothing here for “${typed}”.` : noLanguage ? `${noLanguage}.` : `Nobody has listed “${about}” at an upcoming show.`} /><EmptyState className="mt-6" title={lost ? `Nothing here for “${typed}”` : noLanguage ? noLanguage : wishes && shows.length ? `No card at an upcoming show fits: ${about}` : shows.length ? `No one has listed “${about}” at an upcoming show` : "No show is coming up on ShowSwap right now"} action={
             <>
-              <TellMe q={q} user={user} showId={null} here={`${ROUTES.search}?q=${encodeURIComponent(q)}`} />
+              {language?.rest && <Button href={`${ROUTES.search}?q=${encodeURIComponent(language.rest)}`}>Search “{language.rest}”</Button>}
+              {!noCard && <TellMe q={q} user={user} showId={null} here={`${ROUTES.search}?q=${encodeURIComponent(q)}`} />}
               {shows.length > 0 && <Button href={ROUTES.shows} variant="secondary">Browse shows</Button>}
             </>
           }>
-          {meant && <>You typed “{typed}”. </>}{shows.length ? "Try fewer words, or just the name." : `So there is no table to look through yet. We can tell you when a vendor lists “${about}”.`}
+          {meant && <>You typed “{typed}”. </>}{lost ? "This box knows the cards and the vendors at every show. Try one word, like a name or a set. For places in the hall, open the show." : shows.length ? "Try fewer words, or just the name." : `So there is no table to look through yet. We can tell you when a vendor lists “${about}”.`}
         </EmptyState></div>
       )}
       {seen && <SightingNote sighting={seen} wantId={want?.id ?? null} q={q} canAsk={Boolean(user)} className="mt-4 rounded-xl border border-line bg-surface p-4" />}

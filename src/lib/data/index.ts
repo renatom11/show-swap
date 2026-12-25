@@ -13,6 +13,7 @@ export * from "./maps";
 export * from "./case";
 export * from "./market";
 export * from "./narrow";
+export * from "./ask-shows";
 export * from "./own-values";
 export * from "./shop-window";
 export * from "./reservations";

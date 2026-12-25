@@ -1,0 +1,30 @@
+// "Every dealer writes Koufax, and every customer types Sandy Koufax." After the cards with the whole name come those whose whole name is the
+// surname, by themselves and never counted with the others: nobody has said that it is him. Sports only: "Mew" is no surname.
+import { gameKey, isSport } from "@/lib/boxes/sets";
+import { tokenize } from "./match";
+import { spansOf } from "./meaning";
+import { standing } from "./names";
+import { BRANDS } from "./words";
+
+/** Stand before a surname in a search and are no first name. */
+const NO_NAME = new Set(`${BRANDS} vintage graded raw slab signed psa bgs cgc sgc mint rookie rookies auto patch jersey refractor silver gold red blue green black white orange purple pink young the and vs card cards base set lot no number chrome mosaic optic update traded`.split(" "));
+const JUNIOR = /^(?:jr|sr|ii|iii|iv)$/;
+const LETTERS = /^[a-z]{2,}$/;
+type Named = { name: string; category: string };
+const sport = (c: Named) => isSport(c.category) && gameKey(c.category) !== "non sport";
+const nameOf = (c: Named) => { const t = tokenize(c.name); while (t.length > 1 && JUNIOR.test(t[t.length - 1])) t.pop(); return t; };
+
+/** The surname in a search, and the search without the names before it. `found`: cards that have all of it, which show where the name ends. */
+export function surnameIn(q: string, found: readonly Named[]): { surname: string; rest: string } | null {
+  const said = tokenize(q);
+  if (said.length < 2 || said.length > 8) return null;
+  const who = found.filter(sport).map(nameOf).find((n) => n.length > 1 && n.every((w) => said.includes(w)));
+  // Nobody here has the whole name: a word that is a first name, or a player's, and the next one.
+  const at = who ? said.indexOf(who[who.length - 1]) : found.length ? -1 : said.findIndex((w, i) => i > 0 && LETTERS.test(w) && !NO_NAME.has(w) && LETTERS.test(said[i - 1]) && !NO_NAME.has(said[i - 1]) && standing(said[i - 1]) === "known" && !JUNIOR.test(w) && spansOf(said.slice(i - 1, i + 1)).every((s) => !s.ways.length));
+  if (at < 1 || said[at].length < 3) return null;
+  const first = new Set(who ? who.slice(0, -1) : [said[at - 1]]);
+  return { surname: said[at], rest: said.filter((w) => !first.has(w) && !JUNIOR.test(w)).join(" ") };
+}
+export interface SurnameCard { show_card_id: number; name: string; set_name: string; year: number | null; card_number: string; variant: string; grader: string; grade: string; vendor_name: string; booth: string }
+/** The card says that name and no more. */
+export const isOnly = (c: Named, surname: string): boolean => sport(c) && nameOf(c).join(" ") === surname;
