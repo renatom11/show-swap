@@ -15,6 +15,7 @@
 import { getDb } from "@/lib/db";
 import type { ShowCardStatus } from "@/lib/types";
 import { ValidationError } from "./errors";
+import { linksBack, nextEntry, wasIn } from "./case-out";
 import { HANDED, MARKED_GONE, WENT, isHandedOver, isSoldCopy, type LeftOut } from "./handed";
 import { tellHold } from "./hold-news";
 import { anyRinger, ringHold } from "./ring";
@@ -78,8 +79,8 @@ export function sellCopy(entryId: number, card: { id: number; quantity: number }
   const wasAside = held.aside > 0 && !hold && (aside || held.aside + held.asked >= card.quantity);
   const copy = takeCopy(card.id);
   const gone = Number(db.prepare(
-    `INSERT INTO show_cards (show_vendor_id, card_id, location, status, updated_at, added_at, moved_at, at_table, held, gone_at) SELECT show_vendor_id, ?, location, ?, ?, added_at, moved_at, at_table, ?, ? FROM show_cards WHERE id = ?`,
-  ).run(copy, status, now, Number(wasAside), at, entryId).lastInsertRowid);
+    `INSERT INTO show_cards (id, show_vendor_id, card_id, location, status, updated_at, added_at, moved_at, at_table, held, gone_at) SELECT ?, show_vendor_id, ?, location, ?, ?, added_at, moved_at, at_table, ?, ? FROM show_cards WHERE id = ?`,
+  ).run(nextEntry(), copy, status, now, Number(wasAside), at, entryId).lastInsertRowid);
   if (hold) {
     db.prepare("UPDATE reservations SET show_card_id = ? WHERE id = ?").run(gone, hold);
     for (const t of ["trade_cards", "loop_legs"]) db.prepare(`UPDATE ${t} SET show_card_id = ?, card_id = ? WHERE reservation_id = ?`).run(gone, copy, hold);
@@ -129,9 +130,11 @@ export function copyBack(entryId: number | null, copyId: number, from: number): 
   if (entryId !== null) {
     aside = heldOf(entryId).aside;
     // Somebody took the line out of the case meanwhile: it is on show again.
+    const { reg } = db.prepare("SELECT show_vendor_id AS reg FROM show_cards WHERE id = ?").get(entryId) as { reg: number }, was = wasIn(reg, [from]).get(from)?.entry;
     db.prepare(
-      `INSERT OR IGNORE INTO show_cards (show_vendor_id, card_id, location, updated_at, added_at, moved_at, at_table) SELECT show_vendor_id, ?, location, ?, added_at, moved_at, at_table FROM show_cards WHERE id = ?`,
-    ).run(from, now, entryId);
+      `INSERT OR IGNORE INTO show_cards (id, show_vendor_id, card_id, location, updated_at, added_at, moved_at, at_table) SELECT ?, show_vendor_id, ?, location, ?, added_at, moved_at, at_table FROM show_cards WHERE id = ?`,
+    ).run(was ?? nextEntry(), from, now, entryId);
+    if (was) linksBack([was]);
     to = (db.prepare("SELECT o.id AS id FROM show_cards o JOIN show_cards e ON e.show_vendor_id = o.show_vendor_id WHERE e.id = ? AND o.card_id = ?").get(entryId, from) as { id: number }).id;
     db.prepare("UPDATE show_cards SET updated_at = ? WHERE id = ?").run(now, to);
     db.prepare("UPDATE reservations SET show_card_id = ?, outcome = CASE WHEN outcome IN ('sold','traded') THEN 'available' ELSE outcome END WHERE show_card_id = ?").run(to, entryId);

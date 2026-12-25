@@ -32,7 +32,7 @@ describe("whose it is", () => {
     changeTold(1, "t", write(1, 5));
     expect([cents(1), cents(1, "t"), cents(2), cents(0)]).toEqual([[400], [5], [], []]);
   });
-  it("goes when somebody else signs in, and is out of sight but there when only the session ran out", () => {
+  it("goes when somebody else signs in, and is out of sight but there after signing out, or when the session ran out", () => {
     changeTold(1, "s", write(1, 400));
     dropToldOfOthers(null);
     expect(cents(0)).toEqual([]);
@@ -49,7 +49,7 @@ describe("whose it is", () => {
     expect(cents(1)).toEqual([90, 400]);
     expect(cents(0)).toEqual([]);
   });
-  it("goes at sign-out, and one show at a time when they clear it", () => {
+  it("goes with a deleted account, and one show at a time when they clear it", () => {
     changeTold(1, "s", write(1, 400)); changeTold(1, "t", write(1, 5));
     forgetShow(1, "s");
     expect([cents(1), cents(1, "t")]).toEqual([[], [5]]);

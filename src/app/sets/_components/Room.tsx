@@ -1,5 +1,4 @@
 import Link from "@/components/Link";
-import { INTENT_SHORT } from "@/app/cards/_lib/options";
 import { ActionForm } from "@/app/cards/_components/ActionForm";
 import { bringAction } from "@/app/shows/[slug]/cards/[showCardId]/bring-actions";
 import { ChipRow } from "@/app/shows/_components/Chips";
@@ -15,7 +14,7 @@ import { showPhase } from "@/lib/format";
 import { sumSays } from "@/app/trades/_components/TradeSide";
 import { addUp } from "@/lib/pricing/types";
 import { slotLabel } from "@/lib/sets/checklist";
-import type { Show } from "@/lib/types";
+import { INTENT_LABEL, type Show } from "@/lib/types";
 import { tickAction, walkHolesAction } from "../actions";
 
 const LISTED = 6;
@@ -152,7 +151,7 @@ export function RoomBooths({ room, show, onWalk, asked, named, all, allHref }: R
 function Line({ offer, show, named, also, got, vendor, asked }: { offer: HoleOffer; show: Show; named: boolean; also: string[]; got?: boolean; vendor?: boolean; asked?: boolean }) {
   const { entry: e, slot, value } = offer;
   const detail = [
-    named && offer.set_name, cardGradeLine(e), e.variant, e.intent !== "for_sale" && INTENT_SHORT[e.intent], e.location === "behind_case" && "Behind the case, ask",
+    named && offer.set_name, cardGradeLine(e), e.variant, e.intent !== "for_sale" && INTENT_LABEL[e.intent], e.location === "behind_case" && "Behind the case, ask",
   ].filter(Boolean).join(" · ");
   return (
     <li className="flex flex-wrap items-start gap-x-3 gap-y-2 px-4 py-3 sm:items-center">

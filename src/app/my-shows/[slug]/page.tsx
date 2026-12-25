@@ -44,6 +44,7 @@ import { leaveShowAction, updateBoothAction } from "../actions";
 import { AwayControl } from "./away/AwayControl";
 import { packRows } from "@/lib/rows";
 import { CaseManager, type CaseItem } from "./CaseManager";
+import { JustTaken } from "./JustTaken";
 import { LastCase } from "./add/LastCase";
 import { ROUTES } from "@/components/routes";
 import { hallHelp } from "@/app/shows/[slug]/help/words";
@@ -231,6 +232,7 @@ export default async function MyCasePage({ params, searchParams }: RouteProps<"s
 
       {Boolean(added) && <SpareLine userId={user.id} email={user.email} boxed />}
       {lastOne && <LastCase showId={show.id} last={lastOne} className="mb-4" />}
+      {entries.length === 0 && <JustTaken showId={show.id} className="mb-4" />}
       {entries.length === 0 ? !none && (
         <EmptyState
           title="Your case is empty"

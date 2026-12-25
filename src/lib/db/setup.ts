@@ -84,13 +84,14 @@ export const MIGRATIONS: { table: string; column: string; ddl: string }[] = [
   { table: "users", column: "first_from", ddl: "ALTER TABLE users ADD COLUMN first_from TEXT NOT NULL DEFAULT ''" },
   { table: "lent_cards", column: "no_at", ddl: "ALTER TABLE lent_cards ADD COLUMN no_at TEXT NOT NULL DEFAULT ''" },
   { table: "threads", column: "asks", ddl: "ALTER TABLE threads ADD COLUMN asks INTEGER" },
+  { table: "case_out", column: "top", ddl: "ALTER TABLE case_out ADD COLUMN top INTEGER NOT NULL DEFAULT 0" },
   { table: "cards", column: "gone_qty", ddl: "ALTER TABLE cards ADD COLUMN gone_qty INTEGER NOT NULL DEFAULT 0" },
   { table: "table_lines", column: "feet", ddl: "ALTER TABLE table_lines ADD COLUMN feet TEXT NOT NULL DEFAULT ''" },
   { table: "passport_pages", column: "disputed", ddl: "ALTER TABLE passport_pages ADD COLUMN disputed INTEGER NOT NULL DEFAULT 0" },
 ];
 
 /** Indexes on columns that an older database only gets above, so they cannot be in SCHEMA. */
-export const AFTER_MIGRATIONS = "CREATE INDEX IF NOT EXISTS cards_copies ON cards(copy_of) WHERE copy_of IS NOT NULL; CREATE INDEX IF NOT EXISTS threads_asks ON threads(vendor_id) WHERE asks IS NOT 0";
+export const AFTER_MIGRATIONS = "CREATE INDEX IF NOT EXISTS cards_copies ON cards(copy_of) WHERE copy_of IS NOT NULL; CREATE INDEX IF NOT EXISTS threads_asks ON threads(vendor_id) WHERE asks IS NOT 0; CREATE INDEX IF NOT EXISTS case_out_top ON case_out(top)";
 
 function migrate(db: Db): void {
   for (const m of MIGRATIONS) {

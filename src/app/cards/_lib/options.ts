@@ -17,12 +17,6 @@ export const INTENT_OPTIONS: { value: Intent; label: string; hint: string }[] = 
   { value: "sale_or_trade", label: "Sale or trade", hint: "Either works." },
   { value: "pc", label: "Personal collection", hint: "Not for sale. People can still ask to see it." },
 ];
-export const INTENT_SHORT: Record<Intent, string> = {
-  for_sale: "For sale",
-  for_trade: "For trade",
-  sale_or_trade: "Sale or trade",
-  pc: "PC",
-};
 
 export const LOCATION_OPTIONS: { value: CardLocation; label: string; short: string; hint: string }[] = [
   { value: "on_floor", label: "On the floor", short: "Floor", hint: "At your booth, in sight. Visitors read “At the table”." },

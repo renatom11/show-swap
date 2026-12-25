@@ -227,8 +227,19 @@ CREATE TABLE IF NOT EXISTS read_again (
 -- Cards a vendor took out of a case: when each had been put in, so that one that is put back is not new (src/lib/fresh/rule.ts). One row per case.
 CREATE TABLE IF NOT EXISTS case_out (
   show_vendor_id INTEGER PRIMARY KEY REFERENCES show_vendors(id) ON DELETE CASCADE,
-  cards          TEXT NOT NULL DEFAULT '[]'    -- JSON: [cards.id, show_cards.added_at, location, at_table][], the last two only when there is something to say
+  cards          TEXT NOT NULL DEFAULT '[]',   -- JSON: [cards.id, show_cards.added_at, location, at_table, show_cards.id, cards.created_at][]. Older ones end sooner
+  top            INTEGER NOT NULL DEFAULT 0    -- the highest show_cards.id in there: a new entry gets a higher one, so that this card can have its own again
 );
+-- What was about such a card and went with its entry, until it is put back: other people's walks, conversations and lists. LINKS in case-out.ts.
+CREATE TABLE IF NOT EXISTS out_links (
+  show_card_id INTEGER NOT NULL,               -- no reference: there is no entry at the moment
+  what         TEXT NOT NULL,
+  user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  ref          INTEGER NOT NULL DEFAULT 0,     -- the row it was in, when that has a number
+  had          TEXT NOT NULL DEFAULT '',       -- JSON: what was in it
+  PRIMARY KEY (show_card_id, what, user_id, ref)
+);
+CREATE INDEX IF NOT EXISTS out_links_user ON out_links(user_id);
 
 -- Cards typed for this show and saved, but not put in the case yet, until the vendor says so or that they stay out (src/lib/data/waiting.ts).
 CREATE TABLE IF NOT EXISTS case_waiting (

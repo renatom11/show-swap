@@ -4,6 +4,7 @@
 // undone in My cards: notSold.
 import { CARD_BOOTH, tablesOf } from "@/lib/booths";
 import { getDb } from "@/lib/db";
+import { nextEntry } from "./case-out";
 import { copyBack } from "./copies";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { isSoldCopy, saleUndone } from "./handed";
@@ -31,9 +32,9 @@ export function backInCase(userId: number, showVendorId: number, showId: number,
   if (!rows.length) return;
   const ids = JSON.stringify(rows.map((r) => r.id));
   db.prepare(
-    `INSERT OR IGNORE INTO show_cards (show_vendor_id, card_id, location, status, updated_at, added_at, moved_at, at_table, held, gone_at, gone_by)
-     SELECT ?, card_id, location, status, at, added_at, '', iif(booth IN (SELECT value FROM json_each(?)), booth, ''), held, CASE WHEN marked THEN at ELSE '' END, by_id FROM sales_kept WHERE card_id IN (SELECT value FROM json_each(?))`,
-  ).run(showVendorId, JSON.stringify(tablesOf(booth)), ids);
+    `INSERT OR IGNORE INTO show_cards (id, show_vendor_id, card_id, location, status, updated_at, added_at, moved_at, at_table, held, gone_at, gone_by)
+     SELECT ? + ROW_NUMBER() OVER (), ?, card_id, location, status, at, added_at, '', iif(booth IN (SELECT value FROM json_each(?)), booth, ''), held, CASE WHEN marked THEN at ELSE '' END, by_id FROM sales_kept WHERE card_id IN (SELECT value FROM json_each(?))`,
+  ).run(nextEntry() - 1, showVendorId, JSON.stringify(tablesOf(booth)), ids);
   db.prepare("DELETE FROM sales_kept WHERE card_id IN (SELECT value FROM json_each(?))").run(ids);
 }
 

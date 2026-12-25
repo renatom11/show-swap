@@ -25,7 +25,7 @@ import { LookBeacon } from "@/components/last-call/LookBeacon";
 import { MarketQuotes } from "@/components/MarketQuotes";
 import { TryPriceAgain } from "@/components/TryPriceAgain";
 import { MarketValue, notThePrice } from "@/components/MarketValue";
-import { Badge, Button, type BadgeTone } from "@/components/ui";
+import { Badge, Button, EmptyState, type BadgeTone } from "@/components/ui";
 import { Say, SayLink } from "@/components/say/Say";
 import { VendorCard } from "@/components/VendorCard";
 import { WalkButton } from "@/components/walk/WalkButton";
@@ -38,7 +38,7 @@ import { SecondEyes } from "@/components/eyes/SecondEyes";
 import { FindBooth } from "@/components/floormap/FindBooth";
 import { getCurrentUser } from "@/lib/auth";
 import { refreshPricesLater } from "@/app/_lib/prices";
-import { breakAt, buyerPlace, calledIds, cardMarket, copiesOf, copiesShown, copyCount, eyesOnCard, getCase, getCaseEntry, getMyOpenReservation, myEndedHold, myHolds, publicPassport, getStories, myOpenReports, getShowBySlug, getShowMap, getVendor, helpsAt, inCasePhoto, listThreads, lotTag, marketValues, onTrail, openToTrade, walkOverview, whereLent } from "@/lib/data";
+import { breakAt, buyerPlace, calledIds, cardMarket, copiesOf, copiesShown, copyCount, eyesOnCard, getCase, getCaseEntry, getMyOpenReservation, myEndedHold, myHolds, publicPassport, getStories, myOpenReports, getShowBySlug, getShowMap, getVendor, helpsAt, inCasePhoto, listThreads, lotTag, marketValues, onTrail, openToTrade, outOfCaseNow, walkOverview, whereLent } from "@/lib/data";
 import { linkPreview } from "@/app/_lib/preview";
 import { pictureAlt } from "@/lib/data";
 import { cardTitle, nowIso, showPhase, type ShowPhase } from "@/lib/format";
@@ -59,11 +59,17 @@ const load = cache((slug: string, showCardId: string) => {
   const entry = id === null ? null : getCaseEntry(id);
   return show && entry && entry.show_id === show.id ? { show, entry } : null;
 });
+/** Its vendor has taken it out of the case, and may put it back: then it is at this address again. Which card it is stays unsaid. */
+const loadOut = cache((slug: string, showCardId: string) => {
+  const id = parseId(showCardId), show = getShowBySlug(slug), out = id !== null && show && showPhase(show) !== "past" ? outOfCaseNow(show.id, id) : null;
+  const vendor = out && getVendor(out.show_vendor_id);
+  return show && vendor ? { show, vendor } : null;
+});
 
 export async function generateMetadata({ params }: PageProps<"/shows/[slug]/cards/[showCardId]">): Promise<Metadata> {
   const { slug, showCardId } = await params;
   const found = load(slug, showCardId);
-  if (!found) return { title: "Card not found" };
+  if (!found) return loadOut(slug, showCardId) ? { title: "Not in the case right now", robots: { index: false } } : { title: "Card not found" };
   const { entry, show } = found;
   const title = `${cardTitle(entry)} at ${show.name}`;
   const description = `${show.called_off ? "This show is called off. " : ""}${entry.vendor_name}${entry.booth && !tablesOf(entry.booth).length ? `, booth ${entry.booth}` : ""}. ${locationText(entry, showPhase(show))}.`;
@@ -108,9 +114,26 @@ const INTENT_TONE: Record<Intent, BadgeTone> = { for_sale: "sale", for_trade: "t
 export default async function CardPage({ params, searchParams }: PageProps<"/shows/[slug]/cards/[showCardId]">) {
   const { slug, showCardId } = await params;
   const found = load(slug, showCardId);
-  if (!found) notFound();
-  const { show, entry } = found;
   const user = await getCurrentUser();
+  if (!found) {
+    const out = loadOut(slug, showCardId);
+    if (!out) notFound();
+    const { show, vendor } = out, own = user?.id === vendor.user_id;
+    return (
+      <div className="page" data-out>
+        <h1 className="sr-only">Not in the case right now</h1>
+        <EmptyState
+          title={own ? "You took this card out of your case" : `This card is not in ${vendor.name}’s case right now`}
+          action={own ? <Button href={`/my-shows/${show.slug}`}>Go to My case</Button> : <Button href={`/shows/${show.slug}/vendors/${vendor.id}`} className="wrap-anywhere">See {vendor.name}’s case</Button>}
+        >
+          {own ? "Put it back, and this page opens for visitors again. Whoever had it on their walk has it there again."
+            : "They have taken it out. If they put it back, it is on this page again, and on your walk if you had it there. Ask them before you go over for it."}
+        </EmptyState>
+        <AutoRefresh everyMs={60_000} />
+      </div>
+    );
+  }
+  const { show, entry } = found;
   const vendor = getVendor(entry.show_vendor_id);
   const gone = entry.status === "sold" || entry.status === "traded";
   const grade = cardGradeLine(entry);

@@ -14,7 +14,7 @@ import { sellPickedAction } from "@/app/shows/[slug]/sell/actions";
 import { MissingForValue } from "./MissingForValue";
 import { SoldIt, UndoSold } from "./SoldIt";
 import { promisedMark, promisedWords, wentWords } from "../_lib/went";
-import { INTENT_OPTIONS, INTENT_SHORT, LOCATION_OPTIONS, type ActionResult } from "../_lib/options";
+import { INTENT_OPTIONS, LOCATION_OPTIONS, type ActionResult } from "../_lib/options";
 
 export type CollectionCard = Pick<
   Card,
@@ -283,7 +283,7 @@ function QuickEdit({ card, onCancel, onDone }: { card: CollectionCard; onCancel:
     >
       <Select
         label="This card is" value={intent} onChange={(e) => setIntent(e.target.value)}
-        options={INTENT_OPTIONS.map((o) => ({ value: o.value, label: o.value === "pc" ? "Personal collection (PC)" : INTENT_SHORT[o.value] }))}
+        options={INTENT_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
       />
       <Input label="Note buyers see" optional value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={2000} error={error || undefined} />
       {card.fileNote && (

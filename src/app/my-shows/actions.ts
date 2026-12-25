@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import {
-  answerReadAgain, assertBoothFree, endWaiting, waitingCards, setKidsLine, setPartial, setShowCopies, LOCATIONS, SHOW_CARD_STATUSES, ValidationError, bulkUpdateCase, casePlaces, completeReservation, countMyCards, getList, getRegistration, joinUnder, getShow,
+  answerReadAgain, assertBoothFree, backIntoCase, endWaiting, waitingCards, setKidsLine, setPartial, setShowCopies, LOCATIONS, SHOW_CARD_STATUSES, ValidationError, bulkUpdateCase, casePlaces, completeReservation, countMyCards, getList, getRegistration, joinUnder, getShow,
   lastCase, leaveShow, listMyCardIds, moveToTable, offerSpareKey, registerForShow, removeManyFromCase, sayPlaces, setAside, setLocation, setStatus, takeIn, tradeBack, updateRegistration,
 } from "@/lib/data";
 import { plural } from "@/components/format";
@@ -322,4 +322,18 @@ export async function removeFromCaseAction(showCardIds: number[]): Promise<Actio
   }
   refresh();
   return { ok: true, message: `Took ${plural(n, "card")} out of the case. ${n === 1 ? "It is" : "They are"} still in your collection.` };
+}
+/** "Undo", right after that. */
+export async function backIntoCaseAction(showId: number, cardIds: number[]): Promise<ActionResult> {
+  const user = await getCurrentUser();
+  if (!user) return SIGNED_OUT;
+  let n: number;
+  try {
+    n = backIntoCase(user.id, toId(showId) ?? 0, toIds(cardIds ?? []));
+    if (!n) throw new ValidationError("Nothing was put back. It is in your case already, or it was sold or lent somewhere else.");
+  } catch (e) {
+    return failure(e);
+  }
+  refresh();
+  return { ok: true, message: `${n === 1 ? "It is" : `${plural(n, "card")} are`} back in your case.` };
 }

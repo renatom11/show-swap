@@ -93,8 +93,12 @@ describe("the link", () => {
   });
   it("knows a card that was taken out and put back, wherever it is now", () => {
     const code = keep("Charizard", "Lugia"), was = sc("Charizard"), { id } = getCase(reg).find((c) => c.name === "Charizard")!;
-    const back = () => { removeFromCase(vendor.id, sc("Charizard")); addCardsToCase(vendor.id, show.id, saveImport(vendor.id, "generic", [imported({ name: `Between ${Math.random()}` })]).cardIds); addCardsToCase(vendor.id, show.id, [id], "behind_case"); };
+    const back = (forgotten = false) => { removeFromCase(vendor.id, sc("Charizard")); if (forgotten) getDb().prepare("DELETE FROM case_out").run(); addCardsToCase(vendor.id, show.id, saveImport(vendor.id, "generic", [imported({ name: `Between ${Math.random()}` })]).cardIds); addCardsToCase(vendor.id, show.id, [id], "behind_case"); };
     back();
+    expect(sc("Charizard")).toBe(was);
+    expect(postNews(code, reg)).toMatchObject({ there: [was, sc("Lugia")], left: [] });
+    // Taken out before its number was kept: it has another one.
+    back(true);
     expect(sc("Charizard")).not.toBe(was);
     expect(postNews(code, reg)).toMatchObject({ there: [sc("Charizard"), sc("Lugia")], left: [] });
     // A picture from before the card itself was written down.

@@ -354,7 +354,7 @@ export function ImportFlow({ who, choices, lists: initialLists, forShow, sample,
                 )}
                 {preview.updateCount > 0 && (
                   <li>
-                    <strong>{plural(preview.updateCount, "card")} already here {preview.updateCount === 1 ? "is" : "are"} updated, not doubled.</strong> Your notes and for-sale or PC choices stay as they are.
+                    <strong>{plural(preview.updateCount, "card")} already here {preview.updateCount === 1 ? "is" : "are"} updated, not doubled.</strong> Your notes stay, and so does what you said is for sale or not.
                   </li>
                 )}
                 {!typed && preview.notInFile.count > 0 && (
@@ -468,7 +468,7 @@ export function ImportFlow({ who, choices, lists: initialLists, forShow, sample,
               {plural(saved.created, "card")} added{saved.updated > 0 && `, ${saved.updated.toLocaleString("en-US")} updated`}{saved.filled > 0 && `, ${saved.filled.toLocaleString("en-US")} filled in`}
             </h2>
             <p className={cx("mt-2 max-w-2xl text-muted", forShow && "hidden")}>
-              Re-import any time. When you export a fresh file from {saved.sourceLabel === "Any spreadsheet" ? "your spreadsheet" : saved.sourceLabel}, we update what changed and keep your notes and for-sale or PC choices.
+              Re-import any time. When you export a fresh file from {saved.sourceLabel === "Any spreadsheet" ? "your spreadsheet" : saved.sourceLabel}, we update what changed and keep your notes and what you said is for sale or not.
             </p>
           </div>
           {saved.list && (

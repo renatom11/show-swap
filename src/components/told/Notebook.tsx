@@ -176,7 +176,7 @@ function Stay({ whose, buys }: { whose: Whose; buys: boolean }) {
   return (
     <section aria-label="Where this is kept" className="border-t border-line pt-4 text-sm leading-snug">
       <p>{buys ? "What you were told and what you paid is only on this phone: ShowSwap doesn’t have it. That you bought a card is kept with your account. No vendor ever sees any of it." : "Only on this phone. No vendor ever sees it, and ShowSwap doesn’t have it either."}</p>
-      <p className="mt-1 text-muted">It stays after the show, until you clear it, sign out, or somebody else signs in here. Clearing your browser’s data loses it for good, and an iPhone may do that by itself when you haven’t opened ShowSwap for a week.</p>
+      <p className="mt-1 text-muted">It stays after the show, and after you sign out: then nobody sees it until you sign in here again. It goes when you clear it, or somebody else signs in here. Clearing your browser’s data loses it for good, and an iPhone may do that by itself when you haven’t opened ShowSwap for a week.</p>
       {sure ? (
         <div className="mt-2 flex flex-wrap items-center gap-2" role="group" aria-label="Clear everything?">
           <Button variant="danger" onClick={() => forgetShow(whose.who, whose.slug)}>Clear them for good</Button>
