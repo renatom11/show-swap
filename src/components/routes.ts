@@ -22,6 +22,7 @@ export const ROUTES = {
   taste: "/taste",
   signIn: "/signin",
   signUp: "/signup",
+  whoSees: "/who-sees-what",
   /** "Can't get in?". Short, because it is also in a QR code, with the secret part behind the #. */
   getIn: "/in",
   usePhone: "/account/phone",

@@ -2,6 +2,7 @@ import Link from "@/components/Link";
 import { cx } from "@/components/cx";
 import { boothIndex, describeBooth, matchBooths, type FloorMap } from "@/lib/floormap";
 import { BoothShape, HallShape, UNIT } from "./shapes";
+import { HOW_TO_WALK, wayHref } from "./way";
 
 export interface FindBoothProps {
   /** Null: the show has no map, and nothing is shown. */
@@ -39,7 +40,10 @@ export function FindBooth({ map, booth, slug, wide, className }: FindBoothProps)
       <div className={wide ? "md:w-64 md:shrink-0" : undefined}>
       <h2 className="type-title text-lg">Find {name}</h2>
       {labels.length === 1 && <p className="mt-0.5 text-sm text-muted">{describeBooth(map, labels[0])}</p>}
-        <Link href={href} className="inline-flex min-h-11 items-center text-sm font-bold underline decoration-2 underline-offset-4">Open the floor map</Link>
+        <p className="flex flex-wrap gap-x-5 text-sm">
+          <Link href={wayHref(slug, labels[0])} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">{HOW_TO_WALK}</Link>
+          <Link href={href} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">Open the floor map</Link>
+        </p>
       </div>
       {/* The same link again, as a big target. */}
       <Link href={href} tabIndex={-1} aria-hidden="true" className={cx("mt-1 block min-w-0 rounded-lg", wide && "md:mt-0 md:flex-1")}>

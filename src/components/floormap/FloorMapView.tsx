@@ -9,6 +9,7 @@ import { cardsShown } from "@/lib/tables/hall";
 import type { FloorMap } from "@/lib/floormap";
 import { CrowdKey, CrowdShape, type CrowdSpot } from "./CrowdShape";
 import { BoothShape, HallShape, UNIT } from "./shapes";
+import { HOW_TO_WALK, wayHref } from "./way";
 
 export interface MapVendor { id: number; name: string; cards: number; /** The case lists only part of what is at the table. */ partial?: number; /** Nobody is at the table right now. */ away?: Away }
 export interface FloorMapViewProps {
@@ -165,6 +166,8 @@ export function FloorMapView({ map, vendors, matches, crowd, initial, base, maxH
               ))}
             </ul>
           )}
+          {/* Not in the copy for a phone without signal: that page has to be asked for. */}
+          {!plainLinks && <Link href={wayHref(base.slice("/shows/".length), open)} className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4">{HOW_TO_WALK}</Link>}
         </div>
       )}
 

@@ -93,6 +93,19 @@ export interface TableLine {
 const COUNT = ["nobody", "one person", "two people", "three people", "four people", "five people", "six people", "seven people", "eight people", "nine people"];
 export const beforeWords = (n: number) => (n === 0 ? "You are next" : `${COUNT[n] ?? `${n} people`} before you`.replace(/^./, (c) => c.toUpperCase()));
 export const waitWords = (n: MyNumber) => (n.about ? `About ${n.about} minutes at the pace so far` : "");
+/** On the locked screen of a phone as well (src/lib/ring/words.ts). */
+export const GO_AND_WAIT = "Go to the table and wait there: they call your number when they are free.";
+/**
+ * What a number says to whoever has it: how it stands, and whether to wait or to go. The same two sentences on every page and at the table;
+ * `more` is for where there is room.
+ */
+export function numberSays(n: MyNumber): { how: string; now: string; more: string } {
+  if (n.state === "called") return { how: `Your turn: number ${n.number}`, now: `${n.coming ? "They wait for you" : "Go up now"}: ${atBooth(n)}. Your place is kept until ${n.until}.`, more: "" };
+  if (n.away) return { how: beforeWords(n.before), now: `Wait: nobody is at the table until about ${n.away}. You keep your place.`, more: "" };
+  if (n.quiet) return { how: beforeWords(n.before), now: `Nobody was called for ${n.quiet} minutes: walk over and look.`, more: "They may not be looking at their phone. You can also give the number up." };
+  if (!n.before) return { how: beforeWords(0), now: GO_AND_WAIT, more: n.untried ? "They have not called anybody yet, so say hello if they look free." : "" };
+  return { how: beforeWords(n.before), now: "Wait, and look around meanwhile.", more: waitWords(n) || (n.untried ? "They have not called anybody yet. We tell you if nobody does." : "") };
+}
 const SAID = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
 /** To say out loud. */
 export const outLoud = (n: number) => `“Number ${SAID[n] ?? n}?”`;

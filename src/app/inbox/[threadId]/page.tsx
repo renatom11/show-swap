@@ -66,18 +66,19 @@ export default async function ThreadPage({ params, searchParams }: PageProps<"/i
   const deals = dealCards(user.id).filter((d) => d.kind === "trade");
   const tradeValues = marketValues(Object.values(steps).flatMap(({ trade }) => [...trade.give, ...trade.get]).flatMap((c) => c.card_id ?? []));
 
+  // With large text (the width holds fewer than 17rem) nothing stays put but the site's own two bars: the messages need the screen.
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col">
-      <header className="sticky top-(--header-h) z-20 border-b border-line bg-surface px-4 pt-1 pb-3 md:rounded-b-xl md:border-x">
-        <div className="flex items-center gap-3">
+    <div className="@container mx-auto flex w-full max-w-3xl flex-col">
+      <header className="sticky top-(--header-h) z-20 border-b border-line bg-surface px-4 pt-1 pb-3 md:rounded-b-xl md:border-x @max-[17rem]:static @max-[17rem]:px-3">
+        <div className="flex items-center gap-3 @max-[17rem]:flex-wrap @max-[17rem]:gap-y-1">
           <Link href="/inbox" className="flex min-h-11 items-center font-bold underline decoration-line-strong decoration-2 underline-offset-4 hover:decoration-ink">Inbox</Link>
-          <h1 className="type-title min-w-0 flex-1 truncate text-xl">{thread.other_name}</h1>
+          <h1 className="type-title min-w-0 flex-1 truncate text-xl @max-[17rem]:w-full @max-[17rem]:flex-none @max-[17rem]:whitespace-normal @max-[17rem]:wrap-anywhere">{thread.other_name}</h1>
           {canProposeIn(user.id, thread) && <Button href={`/trades/new?thread=${thread.id}`} variant="secondary" size="sm" className="shrink-0">Propose a trade</Button>}
         </div>
         <Context thread={thread} me={user.id} />
       </header>
 
-      <div role="log" aria-label={`Messages with ${thread.other_name}`} className="px-4 pt-5 pb-2">
+      <div role="log" aria-label={`Messages with ${thread.other_name}`} className="px-4 pt-5 pb-2 @max-[17rem]:px-3">
         {messages.length === 0 && (
           <p className="py-10 text-center text-muted">
             No messages yet. Ask about the card, a trade, or a good time to come by.
@@ -111,7 +112,7 @@ export default async function ThreadPage({ params, searchParams }: PageProps<"/i
         <ScrollToLatest lastId={last?.id ?? 0} lastIsMine={last?.sender_id === user.id} />
       </div>
 
-      <div className="sticky bottom-[calc(var(--tabs-h)+env(safe-area-inset-bottom))] z-20 border-t border-line bg-bg px-4 py-3 md:bottom-0">
+      <div className="sticky bottom-[calc(var(--tabs-h)+env(safe-area-inset-bottom))] z-20 border-t border-line bg-bg px-4 py-3 md:bottom-0 @max-[17rem]:static @max-[17rem]:px-3">
         {closed ? <p className="py-2 text-muted">{closed}.</p> : <Composer threadId={thread.id} otherName={thread.other_name} maxLength={MAX_MESSAGE_LENGTH} />}
       </div>
       <AutoRefresh everyMs={4000} now={justRead} />
@@ -143,17 +144,17 @@ function Context({ thread, me }: { thread: ThreadSummary; me: number }) {
     const gone = entry.status !== "available";
     return (
       <>
-        <Link href={`/shows/${thread.show_slug}/cards/${entry.show_card_id}`} className="-mx-2 flex items-center gap-3 rounded-lg px-2 py-1.5 hover:bg-sunken">
+        <Link href={`/shows/${thread.show_slug}/cards/${entry.show_card_id}`} className="-mx-2 flex items-center gap-3 rounded-lg px-2 py-1.5 hover:bg-sunken @max-[17rem]:flex-wrap">
           <span className="w-10 shrink-0"><CardFace card={entry} compact /></span>
-          <span className="min-w-0 flex-1">
-            <span className="line-clamp-2 leading-snug font-bold">{thread.card_title}</span>
-            <span className="block truncate text-sm text-muted">{thread.show_name}</span>
+          <span className="min-w-0 flex-1 @max-[17rem]:order-last @max-[17rem]:basis-full">
+            <span className="line-clamp-2 leading-snug font-bold @max-[17rem]:line-clamp-none @max-[17rem]:wrap-anywhere">{thread.card_title}</span>
+            <span className="block truncate text-sm text-muted @max-[17rem]:whitespace-normal">{thread.show_name}</span>
             <span className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1">
               <BoothTag booth={entry.booth} />
               {gone ? <StatusBadge status={entry.status} /> : <LocationBadge location={entry.location} />}
             </span>
           </span>
-          <MarketValue value={marketValues([entry.id])[entry.id]} layout="stack" className="shrink-0 self-start" />
+          <MarketValue value={marketValues([entry.id])[entry.id]} layout="stack" className="shrink-0 self-start @max-[17rem]:ml-auto" />
         </Link>
         {r && state && (
           <Link
@@ -172,10 +173,10 @@ function Context({ thread, me }: { thread: ThreadSummary; me: number }) {
   return (
     <Link
       href={booth ? `/shows/${thread.show_slug}/vendors/${booth.id}` : `/shows/${thread.show_slug}`}
-      className="flex min-h-11 w-fit max-w-full items-center gap-2.5"
+      className="flex min-h-11 w-fit max-w-full items-center gap-2.5 @max-[17rem]:mt-2 @max-[17rem]:flex-wrap"
     >
       {booth && <BoothTag booth={booth.booth} />}
-      <span className="truncate underline decoration-line-strong underline-offset-4">{thread.show_name}</span>
+      <span className="truncate underline @max-[17rem]:whitespace-normal decoration-line-strong underline-offset-4">{thread.show_name}</span>
     </Link>
   );
 }

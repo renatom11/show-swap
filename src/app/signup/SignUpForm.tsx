@@ -28,6 +28,7 @@ export function SignUpForm({ next, minPassword }: { next: string; minPassword: n
         autoComplete="email"
         autoCapitalize="none"
         required
+        hint="Vendors, organizers and visitors never see it."
         defaultValue={state.values?.email}
         error={state.errors?.email}
       />

@@ -6,6 +6,7 @@ const LINKS = [
   { href: ROUTES.shows, label: "Shows" },
   { href: ROUTES.search, label: "Search cards" },
   { href: ROUTES.newShow, label: "List a show" },
+  { href: ROUTES.whoSees, label: "Who sees what" },
 ];
 export function SiteFooter() {
   return (

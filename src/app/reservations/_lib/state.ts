@@ -22,6 +22,9 @@ export function tabFor(asked: unknown, waiting: { mine: number; requests: number
   return waiting.requests > 0 && waiting.mine === 0 ? "requests" : "mine";
 }
 
+/** Nothing ends a request by itself, and nobody is made to answer one. */
+export const noAnswer = (at: Pick<ReservationView, "booth" | "location">) => `No answer? Send a message${at.location === "off_site" ? "" : `, or ask at ${at.booth ? `booth ${at.booth}` : "the table"}`}.`;
+
 /** What a reservation means right now, in words, for the person looking at it. */
 export function reservationState(r: ReservationView, side: Side): ReservationState {
   const mine = side === "requester";
@@ -35,7 +38,7 @@ export function reservationState(r: ReservationView, side: Side): ReservationSta
   switch (r.status) {
     case "pending":
       return mine
-        ? { tone: "reserved", label: "Waiting for an answer", detail: `${r.vendor_name} has your request.` }
+        ? { tone: "reserved", label: "Waiting for an answer", detail: `Not kept for you yet. ${noAnswer(r)}` }
         : { tone: "reserved", label: "Needs your answer", detail: `${r.requester_name} wants to see this card.` };
     case "confirmed":
       if (!mine) return { tone: "sale", label: "On hold", detail: `You are holding this for ${r.requester_name}.` };

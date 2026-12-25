@@ -74,7 +74,7 @@ export default async function WantsPage({ searchParams }: RouteProps) {
     <div className="page max-w-4xl!">
       <PageHeader
         title="Want list"
-        subtitle="When a vendor puts one of these in a case at a show, you get an alert with the booth number."
+        subtitle="When a vendor puts one of these in a case at a show, you get an alert with the booth number. Vendors are told how many people want a card, not who."
         actions={<Button href={ROUTES.alerts} variant="secondary" size="sm">Alerts</Button>}
       />
       {!editing && (

@@ -203,7 +203,7 @@ in it; nothing is taken away. Before adding a line, find its row here.
 | "Everything at this show" | My walk, Last call, Sell my cards, Across the table, New on the tables, Floor map, Kids' hunt, My case or Set up my case; and any line that holds something of theirs (`mine`) | "More" at the end of each group (`rest`): Share a lot, Next to one in a slab (in sight once they compared copies), What do I say? (only for somebody without a hold, a table or cards here), Three-way trades, Trade up, Two binders, Trade night, Hunt together, Guess the grade, Cards just to see | Cards you may like, while "What now?" right above has it as its button |
 | The organizer's part of it | details, floor map, what people ask for, what is missing | entrance sign, the big board for a TV, slips, picture to post | the folded ones once the show is over |
 | A card | where it is, one button, My walk, What did they tell you, Show it, the vendor, the booth, a message; What do I say?, next to "Ask the vendor for their price" or in the panel of their hold, for somebody who may be new | What it's going for (its line has the range), and in it What do I say? for everybody else; trading up and a second pair of eyes ("Other ways to get to it") | more than two other cards of the table on a phone |
-| A vendor's case | photo, what to talk about, the cards at the show | what they buy, boxes, the way there, "Take a number" (in sight once the table calls numbers, or for whoever has one); cards not at the show, sold or traded | a number while nobody is at the table, close to closing, or after "No numbers today" |
+| A vendor's case | "How to walk there" when the booth is on the map, "Busy? Take a number" or the number somebody has, photo, what to talk about, the cards at the show | what they buy, boxes, the way there, cards not at the show, sold or traded | a number while nobody is at the table, close to closing, or after "No numbers today" |
 | My walk | the next stop, with one line "Too busy here? Take a number" (with What do I say? for a new account), the map, three stops after it | the other stops; what to pack, once the show is on | |
 | My case | who waits with a number and "I'm free", while somebody does; "Do you have…?" and "Want to buy it?", which is there from the day before the first day on (one field, two questions), Needs you now, four tools of the day, the cards on the floor; two rows each of the others on a show day | "Everything for this show", and in it "More": boxes, laying out, photo, covered labels, placards, sign, picture; "No numbers today", with the booth details | |
 | Account, "Password and devices" | "Use another phone", "Sign out my other devices" | "Make a spare key", "Change my password" | all of it on a demo account, which says why |
@@ -440,7 +440,7 @@ At a table that is three deep a visitor taps "Take a number" (the vendor's case,
 
 **Try it on the demo, alone:** as `fan@showswap.test` take a number at Vintage Vault, booth A12. Three people are always before you there and the clock calls one every 30 seconds, so it is your turn after about two minutes. With "Ring my phone" the phone can be locked and in a pocket meanwhile. To call by hand, sign in as `vintage@` (My case) or `sam@` (`/shows/motor-city-card-show/help`) and tap "I'm free": from then on the clock leaves it alone. The three come back ten minutes after the line is empty.
 
-- **Nobody can make a table look busy.** Anybody with an account may take a number, busy or not, because nothing can check that. What others see ("4 waiting", from three people on, and the button in sight) appears only after the table itself has called somebody in the last half hour. It is on the table's own page and stop, sorts nothing and is counted nowhere.
+- **Nobody can make a table look busy.** Anybody with an account may take a number, busy or not, because nothing can check that. What others see ("4 waiting", from three people on, and the bigger button in place of the line "Busy? Take a number") appears only after the table itself has called somebody in the last half hour. It is on the table's own page and stop, sorts nothing and is counted nowhere.
 - **Limits:** two numbers at a time, three a day at one table, ten a day in the hall; one at a time after three calls that passed without a word; 20 people in a line. A demo account, which many visitors share, has ten times the limits of a day. No numbers before the doors open, in the last 15 minutes, while the table is empty, at one's own table or one where one helps.
 - **One free moment calls one person.** "I'm free" carries the number that stood on the screen. Once that number was called, or anybody was called after the tap, it does nothing. A tap that waited more than three minutes for a signal calls nobody and says so; until then the screen says whose number to say out loud. If somebody says "Go ahead without me" within four minutes, the next one is called for the same tap.
 - **A called place is kept** for 5 minutes, up to 10 when the walk knows from the last half hour that they stand further away. "I'm on my way" makes sure of three more, once. Then they are passed over, in words that also fit somebody who was served and tapped nothing, and can get back behind the next one, once, for half an hour.
@@ -715,6 +715,8 @@ whatever the setting says.
   person's records without a name. A show with other vendors in it stays up, because it is their show too; an owner can take it
   down. `USER_COLUMNS` says what happens to every column that names a person, and a test fails when a new one is missing. "Download my
   cards" (`/account/cards.csv`) is a file that the importer reads again.
+- **Who sees what** (`/who-sees-what`, at the foot of every page) says it to visitors: email, searches, want list, cards, walk, holds, messages,
+  leaving. Every line is a promise, so whoever changes who can see something changes the line too. What a test can try is in its `page.test.ts`.
 
 ## A second pair of eyes
 
@@ -1043,7 +1045,8 @@ else is a link on the card's page. A new importer or price source with photos ne
 
 The organizer lays out the hall at `/shows/<slug>/edit/map`; it is public at
 `/shows/<slug>/map`, marks the booths with matching cards during a search, and
-is left out everywhere for a show without one. Vendors print a booth sign at
+is left out everywhere for a show without one. "How to walk there"
+(`/shows/<slug>/way?to=A05&from=C12`, no account) says the way in words. Vendors print a booth sign at
 `/my-shows/<slug>/sign`, organizers an entrance poster at `/shows/<slug>/sign`.
 The QR codes use the address the page was opened at (the `Host` header). Set
 `SHOWSWAP_ORIGIN`, e.g. `https://showswap.example`, behind a proxy that
