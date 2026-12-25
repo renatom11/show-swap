@@ -9,7 +9,7 @@ import { CopiesLine } from "@/components/best/CopiesLine";
 import { PhasePill } from "@/components/ShowCard";
 import { Badge, Button, Checkbox, EmptyState, Input, Notice, PageHeader, Panel, Select, SubmitButton } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { MAX_ALONG, MAX_NOTE, MAX_WANT_LENGTH, alongNotes, copiesFound, listShowsOnly, listWants, marketValues, meantAnywhere, noteSaid, sightingsOf, warmUpShow, type GlobalCaseEntry, type MarketValues, type Sighting, type WantView } from "@/lib/data";
+import { MAX_ALONG, MAX_NOTE, MAX_WANT_LENGTH, alongNotes, copiesFound, listShowsOnly, listWants, marketValues, noteSaid, rookieUnsaid, sightingsOf, wantAnswers, warmUpShow, type GlobalCaseEntry, type MarketValues, type Sighting, type WantAnswer, type WantView } from "@/lib/data";
 import { formatDateRange, nowIso, showPhase } from "@/lib/format";
 import { properLabel } from "@/lib/search/label";
 import type { Show } from "@/lib/types";
@@ -28,8 +28,6 @@ export const metadata: Metadata = { title: "Want list" };
 const FIRST = 2;
 /** Wants without a match that are simply there. More than these wait under one button. */
 const FEW = 2;
-/** Wants without a match that are read again for a slip of the thumb: each takes a few milliseconds. */
-const MOST_CHECKED = 10;
 const GRADES = Array.from({ length: 19 }, (_, i) => String(10 - i / 2));
 
 export default async function WantsPage({ searchParams }: RouteProps) {
@@ -39,15 +37,15 @@ export default async function WantsPage({ searchParams }: RouteProps) {
   const now = nowIso();
   const wants = listWants(user.id, now);
   const shows = listShowsOnly({ upcoming: true, today: now });
-  const values = marketValues(wants.flatMap((w) => w.matches.map((m) => m.id)));
+  // A want waits for exactly what it says. One with a slip would wait for ever, and one for another grade may be passed by.
+  const answers = wantAnswers(wants.filter((w) => !w.match_count && !(w.show && showPhase(w.show, now) === "past")), now);
+  const values = marketValues([...wants.flatMap((w) => w.matches), ...[...answers.values()].flatMap((a) => a.cards)].map((m) => m.id));
   const warmUp = wants.length ? null : warmUpShow();
   // Nobody has it: then where did it turn up before?
-  const seen = sightingsOf(user.id, wants.filter((w) => !w.match_count), now);
-  // A want waits for exactly what it says, so one with a slip of the thumb would wait for ever.
-  const slips = new Map(wants.filter((w) => !w.match_count).slice(0, MOST_CHECKED).map((w) => [w.id, meantAnywhere(w.query, now)?.q]));
+  const seen = sightingsOf(user.id, wants.filter((w) => !w.match_count && !answers.get(w.id)?.count), now);
   const editing = toId(one(sp.edit));
   const saved = wants.find((w) => w.id === toId(one(sp.saved)));
-  const matters = (w: WantView) => w.match_count > 0 || w.id === editing || w.id === saved?.id || Boolean(slips.get(w.id));
+  const matters = (w: WantView) => w.match_count > 0 || w.id === editing || w.id === saved?.id || Boolean(answers.get(w.id)?.count || answers.get(w.id)?.slip);
   // What can be had now comes first.
   const listed = [...wants].sort((a, b) => Number(matters(b)) - Number(matters(a)));
   const waiting = listed.filter((w) => !matters(w)).length, out = waiting > FEW ? listed.length - waiting : listed.length;
@@ -56,7 +54,7 @@ export default async function WantsPage({ searchParams }: RouteProps) {
       <Panel padded={false} className="overflow-hidden">
         {w.id === saved?.id && (
           <Notice tone="success" quiet className="m-4 mb-0">
-            <SayAloud at={`want-${w.id}`} text={`Saved: ${w.query}. ${w.match_count ? plural(w.match_count, "match", "matches") : "No matches"} right now.`} />
+            <SayAloud at={`want-${w.id}`} text={`Saved: ${w.query}. ${standing(w, answers.get(w.id))}.`} />
             Saved. {w.paused ? "It is paused, so it sends no alerts." : "You will get an alert when a vendor adds another match."}
           </Notice>
         )}
@@ -66,7 +64,7 @@ export default async function WantsPage({ searchParams }: RouteProps) {
             <WantForm shows={shows} want={w} query={q || w.query} />
           </div>
         ) : (
-          <WantBody want={w} values={values} now={now} seen={seen.get(w)} slip={slips.get(w.id)} />
+          <WantBody want={w} values={values} now={now} seen={seen.get(w)} answer={answers.get(w.id)} />
         )}
       </Panel>
     </li>
@@ -98,7 +96,7 @@ export default async function WantsPage({ searchParams }: RouteProps) {
         <div className="space-y-6">
           {!editing && <SendAlong wants={wants} shows={shows} userId={user.id} now={now} />}
           <ul className="space-y-6">{listed.slice(0, out).map(row)}</ul>
-          {out < listed.length && <More label={`Show the ${listed.length - out} with no match right now`}><ul className="space-y-6">{listed.slice(out).map(row)}</ul></More>}
+          {out < listed.length && <More label={`Show the ${listed.length - out} that are not listed right now`}><ul className="space-y-6">{listed.slice(out).map(row)}</ul></More>}
         </div>
       )}
     </div>
@@ -173,7 +171,15 @@ function WantForm({ shows, query, want }: { shows: Show[]; query: string; want?:
   );
 }
 
-function WantBody({ want, values, now, seen, slip }: { want: WantView; values: MarketValues; now: string; seen?: Sighting; slip?: string }) {
+/** Where a want stands, in a line. "Not listed" is said only when that is so. */
+function standing(want: WantView, answer?: WantAnswer): string {
+  if (want.match_count) return `${plural(want.match_count, "match", "matches")} right now`;
+  if (answer?.slip) return "One word may be a slip";
+  if (answer?.count) return `Listed, but not as “${answer.not}”`;
+  return want.show ? "Not listed at this show right now" : "Not listed at any show right now";
+}
+
+function WantBody({ want, values, now, seen, answer }: { want: WantView; values: MarketValues; now: string; seen?: Sighting; answer?: WantAnswer }) {
   const kind = want.min_grade ? `Graded ${want.min_grade}${want.min_grade < 10 ? " or better" : ""}` : { any: "", graded: "Graded only", raw: "Raw only" }[want.form];
   const over = want.show !== null && showPhase(want.show, now) === "past";
   const groups = new Map<number, GlobalCaseEntry[]>();
@@ -190,11 +196,13 @@ function WantBody({ want, values, now, seen, slip }: { want: WantView; values: M
           </p>
           {want.note && <p className="mt-1 wrap-anywhere">{noteSaid(want.note)}</p>}
           <p className="mt-2 font-bold">
-            {over ? "That show is over. Edit this to look at other shows." : want.match_count ? `${plural(want.match_count, "match", "matches")} right now` : "No matches right now"}
+            {over ? "That show is over. Edit this to look at other shows." : standing(want, answer)}
           </p>
-          {slip && !over && (
+          {rookieUnsaid(want.query, want.matches.map((m) => `${m.name} ${m.set_name} ${m.variant}`)) && <p className="mt-1" data-rookie>{want.match_count === 1 ? "The card does" : "These cards do"} not say rookie. Ask the vendor if it is one.</p>}
+          {answer && answer.unknown.length > 0 && !answer.slip && <p className="mt-1 wrap-anywhere" data-unknown>No card at a show says {answer.unknown.map((w) => `“${w}”`).join(" or ")}. Is that spelled right?</p>}
+          {answer?.slip && (
             <p className="mt-1">
-              Did you mean <Link href={`/wants?edit=${want.id}&q=${encodeURIComponent(slip)}#want-${want.id}`} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">{properLabel(slip)}</Link>?
+              Did you mean <Link href={`/wants?edit=${want.id}&q=${encodeURIComponent(answer.slip)}#want-${want.id}`} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">{properLabel(answer.slip)}</Link>?{answer.count > 0 && ` ${answer.count === 1 ? "That one is" : `${answer.count} of those are`} listed${answer.not && `, but not as “${answer.not}”`}.`}
             </p>
           )}
         </div>
@@ -228,6 +236,19 @@ function WantBody({ want, values, now, seen, slip }: { want: WantView; values: M
           </section>
         );
       })}
+      {answer && answer.cards.length > 0 && (
+        <section aria-label={`Listed cards close to ${want.query}`} className="border-t border-line" data-near>
+          <ul className="divide-y divide-line">
+            {answer.cards.map((e) => (
+              <li key={e.show_card_id}>
+                <CardRow card={e} value={values[e.id]} location={e.location} status={e.status} vendor_name={e.vendor_name} booth={e.booth} href={`/shows/${e.show_slug}/cards/${e.show_card_id}`} />
+                <p className="-mt-1 px-4 pb-2 text-sm text-muted">{e.show_name}, {formatDateRange(e.starts_on, e.ends_on)}</p>
+              </li>
+            ))}
+          </ul>
+          {answer.count > answer.cards.length && <p className="border-t border-line p-4 text-sm text-muted">And {answer.count - answer.cards.length} more.</p>}
+        </section>
+      )}
       {hidden > 0 && (
         <p className="border-t border-line p-4 text-sm text-muted">
           {plural(hidden, "more match", "more matches")} not listed here. Add a word, like the set or the number, to narrow it down.

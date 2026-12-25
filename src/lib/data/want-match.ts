@@ -3,6 +3,7 @@
 import { getDb, kept } from "@/lib/db";
 import { cardTitle, showPhase, type Clock } from "@/lib/format";
 import type { Card, CardLocation, Intent, Show, Want } from "@/lib/types";
+import { gradeIn, partsOfLine, saysRookie, saysWhich, withoutRookie } from "@/lib/search/line";
 import { searchNeedles } from "@/lib/search/match";
 import type { Way } from "@/lib/search/meaning";
 import { notify, rowKey } from "./notifications";
@@ -11,6 +12,8 @@ import { chunks, placeholders, tx } from "./util";
 
 /** What matching needs to know about a card. `text` is its card_search row. */
 export interface MatchableCard { owner_id: number; text: string; grader: string; grade: string }
+/** For "rookie". Most cards that are matched carry it. */
+const yearOf = (c: object): number | null => ("year" in c && typeof c.year === "number" ? c.year : null);
 export type WantCriteria = Pick<Want, "user_id" | "query" | "form" | "min_grade">;
 
 /** "10" -> 10, "GEM MT 9.5" -> 9.5, "Authentic" -> null. */
@@ -27,6 +30,40 @@ function rightKind(want: WantCriteria, card: Omit<MatchableCard, "text">): boole
   const grade = gradeNumber(card.grade);
   return graded && grade !== null && grade >= want.min_grade;
 }
+
+/** The searches that together find every card a want can mean. */
+function wordings(query: string): string[] {
+  const bare = withoutRookie(query);
+  return bare && saysWhich(bare) ? [query, bare, partsOfLine(bare).card] : [query];
+}
+/** The years of the cards in any case with all words of a search. Some callers hold one new card, and that is always the first of its kind. */
+const yearsShown = (query: string): number[] => {
+  const ids = [...shownLookup()(query)];
+  return ids.length ? (getDb().prepare("SELECT DISTINCT year FROM cards WHERE id IN (SELECT value FROM json_each(?)) AND year IS NOT NULL").pluck().all(JSON.stringify(ids)) as number[]) : [];
+};
+/**
+ * This is the one place that decides which cards a want means, for everything that goes by wants. The words are read as a search reads them
+ * (src/lib/search/match.ts), with two differences:
+ *   - "PSA 10" is the grade. In a search the 10 may also be the number of the card.
+ *   - "Rookie" need not be on the card, because few vendors write it, when the line says which card it is: "Luka Doncic Prizm rookie". A player's
+ *     rookie cards are from one year: the one of the cards here that do say it, or else the first there is of that card here.
+ * `look`: the places in `cards` of those with all words of a search.
+ */
+function meaning<C extends Omit<MatchableCard, "text">>(cards: readonly C[], look: (query: string) => Iterable<number>, year = (i: number) => yearOf(cards[i])): (want: WantCriteria) => C[] {
+  return (want) => {
+    const grade = gradeIn(want.query), fits = (i: number) => rightKind(want, cards[i]) && (grade === null || gradeNumber(cards[i].grade) === grade);
+    const [q, bare, plain] = wordings(want.query), found = new Set([...look(q)].filter(fits));
+    const more = bare ? [...look(bare)].filter(fits) : [];
+    if (more.some((i) => !found.has(i))) {
+      const yearsOf = (at: Iterable<number>, query: string) => new Set([...[...at].flatMap((i) => year(i) || []), ...yearsShown(query)]), said = yearsOf(look(q), q), labelled = found.size > 0 || said.size > 0;
+      const rookie = said.size ? said : new Set([Math.min(...yearsOf(look(plain), plain))]);
+      for (const i of more) { const y = year(i); if (y ? rookie.has(y) : !labelled) found.add(i); }
+    }
+    return [...found].sort((a, b) => a - b).map((i) => cards[i]);
+  };
+}
+/** The cards say no "rookie", and the want does. For the words next to them. */
+export const rookieUnsaid = (query: string, cards: readonly string[]): boolean => withoutRookie(query) !== "" && cards.length > 0 && !cards.some(saysRookie);
 
 /**
  * Returns a function that finds the cards a want matches, in the order given. The text rule is tokenClauses' (util.ts):
@@ -80,20 +117,18 @@ export function wantMatcher<C extends MatchableCard>(cards: readonly C[]): (want
     seen.set(key, hit);
     return hit;
   };
-  return (want) => {
+  const find = (query: string): number[] => {
     const sets: Set<number>[] = [];
-    for (const needle of searchNeedles(want.query) ?? []) {
+    for (const needle of searchNeedles(query) ?? []) {
       const hit = typeof needle === "string" ? lookup(needle) : anyWay(needle);
       if (!hit.size) return [];
       sets.push(hit);
     }
     if (!sets.length) return [];
     sets.sort((a, b) => a.size - b.size);
-    return [...sets[0]]
-      .filter((i) => sets.every((s) => s.has(i)) && rightKind(want, cards[i]))
-      .sort((a, b) => a - b)
-      .map((i) => cards[i]);
+    return [...sets[0]].filter((i) => sets.every((s) => s.has(i)));
   };
+  return meaning(cards, find, (i) => yearOf(cards[i]) ?? (Number(/ ((?:19|20)\d\d) /.exec(cards[i].text)?.[1]) || null));
 }
 
 /** wantMatcher for cards that are in a case somewhere: their words are known already (./shown), so their text is neither read nor taken apart. */
@@ -101,16 +136,16 @@ export function caseMatcher<C extends Omit<MatchableCard, "text"> & { card_id: n
   const at = new Map<number, number[]>();
   cards.forEach((c, i) => { const l = at.get(c.card_id); if (l) l.push(i); else at.set(c.card_id, [i]); });
   const look = shownLookup();
-  return (want) => {
+  return meaning(cards, (query) => {
     const hits: number[] = [];
-    for (const id of look(want.query)) for (const i of at.get(id) ?? []) if (rightKind(want, cards[i])) hits.push(i);
-    return hits.sort((a, b) => a - b).map((i) => cards[i]);
-  };
+    for (const id of look(query)) hits.push(...(at.get(id) ?? []));
+    return hits;
+  });
 }
 
 /** SQL, for cards `c` that are in a case: only those one of these wants means by its words. caseMatcher says which. */
 export function meantBy(wants: readonly Pick<WantCriteria, "query">[]): { sql: string; params: string[] } {
-  return isOneOf("c", shownWith(wants.map((w) => w.query)));
+  return isOneOf("c", shownWith(wants.flatMap((w) => wordings(w.query))));
 }
 
 /** Everyone else's active wants that count at this show. */
@@ -210,7 +245,7 @@ export function alertWants(showVendorId: number, cardIds: readonly number[], at:
             kind: "want",
             text:
               `${cardTitle(c)} ${whereText(c.location, show.name, live, c.at_table ? whereAt(c.at_table) : place)}` +
-              `${c.intent === "pc" ? " Personal collection, not for sale." : ""}${reg.partial ? " They list only some of what is on their table." : ""} You want “${want.query}”.`,
+              `${c.intent === "pc" ? " Personal collection, not for sale." : ""}${reg.partial ? " They list only some of what is on their table." : ""} You want “${want.query}”${rookieUnsaid(want.query, [c.text]) ? ", and the card does not say rookie" : ""}.`,
             href: `/shows/${show.slug}/cards/${c.show_card_id}`,
             dedupeKey: `${key}:${arrived ? "here" : "card"}:${rowKey(c)}`,
           }));

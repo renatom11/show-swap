@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { getDb } from "@/lib/db";
 import { refreshPrices, setPricingFetch } from "@/lib/pricing";
+import { fakeNetwork, json } from "@/lib/pricing/testkit";
 import type { User } from "@/lib/types";
 import { addToSell, createCard, createShow, listTrades, marketValues, ownValues, sellPlan, whyNothingChecked, withoutValue, type CardInput } from ".";
 import { freshDb, makeUser } from "./testkit";
@@ -63,5 +64,21 @@ describe("a value for a card of one's own", () => {
       ["Evolving Skies Booster Box", null, null], ["Gengar VMAX", null, null],
     ]);
     expect(withoutValue(jin.id, [has])).toEqual([]);
+    // No site is asked about an ungraded card of no kind.
+    expect(withoutValue(jin.id, [card(jin, { name: "Mewtwo ex", category: "" })])[0].gap).toEqual({ fill: "category", words: "Add the category" });
+  });
+  it("says that a source did not answer, and no price only when all were asked", async () => {
+    let down = true;
+    fakeNetwork({ override: () => (down ? json({}, 503) : undefined) });
+    const id = card(jin, { name: "Snorlax", set_name: "Jungle", card_number: "99/64", year: 1999 }), said = () => withoutValue(jin.id, [id])[0].looked;
+    expect(said()).toBe("waiting");
+    await refreshPrices([id]);
+    expect(said()).toBe("waiting");
+    down = false;
+    expect(await refreshPrices([id], { force: true })).toMatchObject({ failed: 0 });
+    expect(said()).toBe("none");
+    // Another card than the one that was asked about.
+    getDb().prepare("UPDATE cards SET card_number = '98/64' WHERE id = ?").run(id);
+    expect(said()).toBe("waiting");
   });
 });

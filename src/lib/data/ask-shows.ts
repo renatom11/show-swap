@@ -9,7 +9,7 @@ import type { Show } from "@/lib/types";
 import { countShowSearch, getCaseEntries, listShowCategories, listedFor, searchEachShow, type GlobalCaseEntry } from "./case";
 import { boxesFor, digBoxesAt } from "./dig";
 import { getShowMap } from "./maps";
-import { listedSomewhere, meantAnywhere, meantAtShow } from "./meant";
+import { listedSomewhere, meantAnywhere, meantAtShow, namesAnywhere, namesAtShow } from "./meant";
 import { narrowSearch, typeAtShow } from "./narrow";
 import { isThere, openCases } from "./sheets";
 import { listShowsOnly } from "./shows";
@@ -23,10 +23,11 @@ export const askingAt = (showId: number): Asking => ({
   has: (type) => typeAtShow(showId, type),
   get kinds() { return listShowCategories(showId).map((c) => c.category); },
   get vendors() { return openCases(showId); },
+  get names() { return namesAtShow(showId); },
 });
 
 /** "Listed only as Clemente", for somebody who searched "roberto clemente". `found`: cards of that search. Null: there is none, or no surname in it. */
-export function surnameOnly(showId: number, q: string, found: readonly { name: string; category: string }[], absent?: ReadonlySet<number>): { surname: string; cards: SurnameCard[] } | null {
+export function surnameOnly(showId: number, q: string, found: readonly { name: string; category: string; set_name?: string }[], absent?: ReadonlySet<number>): { surname: string; cards: SurnameCard[] } | null {
   const said = surnameIn(q, found);
   if (!said) return null;
   const cards = listedFor(showId, { q: said.rest, absent }).filter((l) => isThere(l) && isOnly(l, said.surname));
@@ -69,6 +70,7 @@ export function askEveryShow(q: string, each: number, today?: Clock, literal = f
     meant: (text) => meantAnywhere(text, today),
     has: (type) => ids.some((id) => typeAtShow(id, type)),
     get vendors() { return shows.flatMap(vendorsAt); },
+    get names() { return namesAnywhere(today); },
     kinds: [...new Set(ids.flatMap((id) => listShowCategories(id).map((c) => c.category)))],
   });
   const words = searchFor(asked);

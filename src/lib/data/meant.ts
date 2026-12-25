@@ -22,7 +22,7 @@ function wordsOn(lists: readonly (readonly Printed[])[]): Words {
 const MOST_KEPT = 6;
 const kept = new WeakMap<object, Map<string, { of: Lists; words: Words }>>();
 /** The list of a case is a new one when something in it has changed, so the words are read once for as long as the lists are the same. */
-function meantInCases(q: string, place: string, lists: Lists, counts: (l: Listed) => boolean): Meant | null {
+function wordsOf(place: string, lists: Lists): Words {
   const db = getDb();
   let mine = kept.get(db);
   if (!mine) kept.set(db, (mine = new Map()));
@@ -31,8 +31,9 @@ function meantInCases(q: string, place: string, lists: Lists, counts: (l: Listed
   mine.delete(place);
   mine.set(place, have);
   if (mine.size > MOST_KEPT) mine.delete(mine.keys().next().value!);
-  return meantBy(q, { ...have.words, finds: (text) => findsIn(lists, text, counts) });
+  return have.words;
 }
+const meantInCases = (q: string, place: string, lists: Lists, counts: (l: Listed) => boolean): Meant | null => meantBy(q, { ...wordsOf(place, lists), finds: (text) => findsIn(lists, text, counts) });
 
 /** Whether a search finds a card at a show that can still be had, or at any of several. */
 const findsIn = (lists: Lists, text: string, counts: (l: Listed) => boolean): boolean => {
@@ -45,12 +46,16 @@ export const listedSomewhere = (showIds: readonly number[], text: string): boole
 export function meantAtShow(showId: number, q: string): Meant | null {
   return meantInCases(q, `show ${showId}`, openCases(showId).map((c) => c.cards), () => true);
 }
-/** The same for the search across every show that has not ended. */
-export function meantAnywhere(q: string, today?: Clock): Meant | null {
+/** Every name of a card and of a set at a show, in normal form. */
+export const namesAtShow = (showId: number): readonly string[] => wordsOf(`show ${showId}`, openCases(showId).map((c) => c.cards)).names;
+function listsAnywhere(today?: Clock): Lists {
   const t = showTodaySql(today);
   const shows = getDb().prepare(`SELECT s.id FROM shows s WHERE s.ends_on >= ${t.sql} ORDER BY s.id`).all(...t.params) as { id: number }[];
-  return meantInCases(q, "shows", shows.flatMap((s) => openCases(s.id).map((c) => c.cards)), isThere);
+  return shows.flatMap((s) => openCases(s.id).map((c) => c.cards));
 }
+/** The same for the search across every show that has not ended. */
+export const meantAnywhere = (q: string, today?: Clock): Meant | null => meantInCases(q, "shows", listsAnywhere(today), isThere);
+export const namesAnywhere = (today?: Clock): readonly string[] => wordsOf("shows", listsAnywhere(today)).names;
 /** And for a person's own collection. */
 export function meantAmongMine(userId: number, q: string): Meant | null {
   const db = getDb(), from = `FROM cards c WHERE c.owner_id = ? AND NOT ${HANDED("c")}`;

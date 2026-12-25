@@ -5,7 +5,7 @@ import { Button } from "@/components/ui";
 import { refreshMarketValues } from "../actions";
 import Link from "@/components/Link";
 import { plural } from "@/components/format";
-import { MissingForValue } from "./MissingForValue";
+import { LOOKED, MissingForValue } from "./MissingForValue";
 
 export interface RefreshValuesButtonProps {
   /** Only the cards in the vendor's case for this show. Leave out for the whole collection. */
@@ -20,7 +20,7 @@ const MOST = 100;
 export function RefreshValuesButton({ showId, className }: RefreshValuesButtonProps) {
   const [pending, start] = useTransition();
   const [result, setResult] = useState<Awaited<ReturnType<typeof refreshMarketValues>> | null>(null), [open, setOpen] = useState(false);
-  const none = (!pending && result?.none) || [], lack = none.filter((c) => c.gap), whole = none.filter((c) => !c.gap);
+  const none = (!pending && result?.none) || [], lack = none.filter((c) => c.gap), whole = (["waiting", "none", "nobody"] as const).map((k) => [k, none.filter((c) => !c.gap && (c.looked ?? "none") === k)] as const).filter(([, l]) => l.length);
   return (
     <div className={`inline-flex min-w-0 max-w-full flex-wrap items-center gap-x-3 gap-y-1 ${className ?? ""}`}>
       <Button
@@ -52,14 +52,14 @@ export function RefreshValuesButton({ showId, className }: RefreshValuesButtonPr
                 </li>
               ))}
               {lack.length > MOST && <li className="px-3 py-2 text-sm text-muted">And {(lack.length - MOST).toLocaleString("en-US")} more. Under My cards each card says what it lacks.</li>}
-              {whole.length > 0 && (
-                <li className="px-3 py-1 text-sm">
+              {whole.map(([k, list]) => (
+                <li key={k} className="px-3 py-1 text-sm">
                   <details>
-                    <summary className="flex min-h-11 items-center font-bold">{plural(whole.length, "card")} with nothing to add: no price found</summary>
-                    <ul className="pb-2">{whole.slice(0, MOST).map((c) => <li key={c.id} className="py-0.5 wrap-anywhere"><b>{c.name}</b>{c.about && ` · ${c.about}`}</li>)}{whole.length > MOST && <li>And {(whole.length - MOST).toLocaleString("en-US")} more.</li>}</ul>
+                    <summary className="flex min-h-11 items-center font-bold">{plural(list.length, "card")}: {LOOKED[k]}</summary>
+                    <ul className="pb-2">{list.slice(0, MOST).map((c) => <li key={c.id} className="py-0.5 wrap-anywhere"><b>{c.name}</b>{c.about && ` · ${c.about}`}</li>)}{list.length > MOST && <li>And {(list.length - MOST).toLocaleString("en-US")} more.</li>}</ul>
                   </details>
                 </li>
-              )}
+              ))}
             </ul>
           )}
         </>

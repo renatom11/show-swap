@@ -14,6 +14,12 @@ export function tokenize(q: string | null | undefined): string[] {
   return [...new Set(tokens)].slice(0, 10);
 }
 
+/** "2x Pikachu 58/102", "Wemby Prizm #136 x2": how many somebody wants is on no card. */
+function uncounted(tokens: string[]): string[] {
+  const rest = tokens.filter((t, i) => !/^(?:\d{1,2}x|x\d{1,2})$/.test(t) && !(i < 2 && /^\d$/.test(tokens[0]) && tokens[1] === "x"));
+  return rest.length ? rest : tokens;
+}
+
 /** One thing to find: text that must be there, or several ways it can be written, each a list of texts that must all be there. */
 export type Needle = string | readonly Way[];
 /** A search binds each text as a value, and Cloudflare allows 100. Past this many, words count only as typed. */
@@ -27,7 +33,7 @@ const MOST = 48;
  */
 export function searchNeedles(q: string | null | undefined): Needle[] | null {
   if (q?.includes(EITHER)) return [eitherOf(partsOf(q))];
-  const tokens = tokenize(q);
+  const tokens = uncounted(tokenize(q));
   if (!tokens.length) return (q ?? "").trim() ? [] : null;
   let room = MOST - tokens.length;
   return spansOf(tokens).flatMap((s): Needle[] => {
