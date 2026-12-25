@@ -19,7 +19,7 @@ const HELPER_MAY = {
   give: "Show the buyer the handover code of a card they marked",
   away: "Say that the table is empty for a few minutes",
   here: "Say that somebody is there again",
-  line: "Call the next number of the people who wait at the table",
+  line: "Call the next number of the people who wait at the table, and give one to somebody without a phone",
   ask: "Ask the vendor one of a few ready questions about a card",
 } as const;
 export type HelpAct = keyof typeof HELPER_MAY;

@@ -6,7 +6,7 @@ import { opened, phone, type Phone } from "@/lib/ring/testkit";
 import { GAP_MS, MESSAGE_WAIT_MS, MOST_A_DAY, type Ring } from "@/lib/ring/words";
 import type { Show, User } from "@/lib/types";
 import {
-  acceptTrade, addCardsToCase, answerLine, callNumber, cancelReservation, completeReservation, confirmReservation, createSession, createShow, createCard, declineReservation, deleteAccount, deleteSession, deviceOn, dropDevice, getCase, getMyOpenReservation, getOrCreateThread, getRegistration, getThread,
+  acceptTrade, addCardsToCase, answerLine, callNumber, cancelReservation, completeReservation, confirmReservation, createSession, createShow, createCard, declineReservation, deleteAccount, deleteSession, deviceOn, dropDevice, getCase, giveNumber, getMyOpenReservation, getOrCreateThread, getRegistration, getThread,
   leaveShow, myLine, newSession, proposeTrade, registerForShow, removeFromCase, requestReservation, ringKey, saveDevice, saveImport, sendMessage, sendRings, setNumbers, setShowHours, setStatus, takeNumber, tapAway, tryRing, sweepRings,
 } from ".";
 import { demoLineAt } from "./line";
@@ -465,4 +465,10 @@ it("rings on Cloudflare when an alarm wakes the server before any page was asked
   const code = readFileSync("cf-worker.ts", "utf8"), start = code.slice(code.indexOf("constructor("), code.indexOf("fetch(request"));
   expect(start).toMatch(/Object\.assign\(process\.env, \{ NODE_ENV: "production" \}.*SHOWSWAP_OFFLINE/);
   expect(start.indexOf("process.env")).toBeLessThan(start.indexOf("this.ringPhones()"));
+});
+
+it("somebody without a phone rings nobody, and whoever stands behind them is next only once they were called", async () => {
+  await on(casey); take(dana); giveNumber(vendor.id, show.id, "f"); take(casey); await rang();
+  later(2 * MIN); free(1); expect(await titles()).toEqual([]);
+  later(2 * MIN); free(2); expect((await titles()).map((t) => t.split(":")[0])).toEqual(["Casey"]);
 });

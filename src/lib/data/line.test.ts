@@ -5,8 +5,8 @@ import type { Show, User } from "@/lib/types";
 import type { Told } from "@/lib/line/words";
 import { keepMinutes, turnSays } from "@/lib/line/words";
 import {
-  addCardsToCase, answerLine, blockPerson, callNumber, createShow, getCase, getRegistration, helpAct, helpingNow, joinHelp, leaveShow, lineAt, listNotifications, myHelp, myLine, numberCame, openHelp, registerForShow, saveImport,
-  saveShowMap, sayLineCard, setNumbers, setShowHours, setStatus, setWalkHere, sweepLines, tableLine, takeNumber, tapAway, turnAhead,
+  addCardsToCase, answerLine, blockPerson, callNumber, createShow, getCase, giveNumber, getRegistration, helpAct, helpingNow, joinHelp, leaveShow, lineAt, listNotifications, myHelp, myLine, numberCame, openHelp, registerForShow, saveImport,
+  saveShowMap, sayLineCard, setNumbers, setShowHours, setStatus, setWalkHere, sweepLines, tableLine, takeBackNumber, takeNumber, tapAway, turnAhead,
 } from ".";
 import { endOpen } from "./ending";
 import { demoLineAt, leavingLine } from "./line";
@@ -287,6 +287,105 @@ describe("the vendor", () => {
   });
 });
 
+describe("somebody without a phone", () => {
+  const give = (tap = `f${n++}`) => giveNumber(vault.user.id, show.id, tap);
+  const back = (k: number) => takeBackNumber(vault.user.id, show.id, k);
+  const stop = (how: boolean | "last") => setNumbers(vault.user.id, show.id, how);
+  const seen = () => lineAt(null, show, getRegistration(vault.user.id, show.id)!);
+  it("stands in the same line: app, table, app are 1, 2 and 3, called in that order", () => {
+    take(casey); expect(give()).toBe(2); take(dana);
+    expect(mine(dana)).toMatchObject({ number: 3, before: 2 });
+    expect(line()).toMatchObject({ waiting: 3, next: 1, feet: [2] });
+    expect(seen().word).toBe("3 are waiting");
+    later(1); free(1); later(1); expect(line()).toMatchObject({ next: 2, waiting: 2 }); expect(mine(dana)?.before).toBe(1);
+    free(2); expect(line()).toMatchObject({ next: 3, waiting: 1, called: [{ n: 1 }, { n: 2, until: "1:07", card: "" }] });
+    expect(mine(dana)?.before).toBe(0);
+    free(2); expect(called()).toEqual([1]);
+    numberCame(vault.user.id, show.id, 2); expect(line()?.called.map((c) => c.n)).toEqual([1]);
+    later(1); free(3); expect(mine(dana)?.state).toBe("called");
+  });
+  it("is a number and nothing else: no place, no alert, nobody", () => {
+    const rows = () => ["users", "line_places", "notifications", "rings", "threads", "reservations"].map((t) => (getDb().prepare(`SELECT COUNT(*) AS n FROM ${t}`).get() as { n: number }).n), before = rows();
+    expect([give(), give()]).toEqual([1, 2]); later(1); free(1); later(6); expect(line()).toMatchObject({ waiting: 1, next: 2, missed: { n: 1, left: false } });
+    free(2); numberCame(vault.user.id, show.id, 2);
+    expect(rows()).toEqual(before);
+    // The first who takes one on a phone is still news, and only the first.
+    take(casey); take(dana); expect(alerts(vault.user)).toHaveLength(1);
+    expect(getDb().prepare("SELECT feet FROM table_lines").get()).toEqual({ feet: "[]" });
+  });
+  it("gives one number for one tap that was sent again, and none at a table that has stopped or a full line", () => {
+    expect([give("same"), give("same")]).toEqual([1, 1]);
+    for (let i = 0; i < 19; i++) give();
+    expect(() => give()).toThrow(/^20 people are waiting there already$/);
+    expect(() => take(casey)).toThrow(/20 people are waiting/);
+    stop(false); expect(() => give()).toThrow(/gives no numbers today$/);
+    expect(() => giveNumber(casey.id, show.id, "x")).toThrow(/not a vendor/);
+    go("16:50"); stop(true); expect(() => give()).toThrow(/^The doors are about to close, so there are no new numbers$/);
+  });
+  it("can be taken back, the last one only and not once it was called", () => {
+    take(casey); give(); give(); back(2); expect(line()).toMatchObject({ waiting: 3, feet: [2, 3] });
+    back(3); expect(line()).toMatchObject({ waiting: 2, feet: [2] });
+    take(dana); expect(mine(dana)).toMatchObject({ number: 3, before: 2 });
+    back(2); expect(mine(dana)?.before).toBe(1); take(eli); expect(mine(eli)?.number).toBe(4);
+    const k = give(); for (const x of [1, 3, 4, k]) { later(1); free(x); }
+    back(k); expect(line()?.called.map((c) => c.n)).toContain(k);
+  });
+  it("comes before whoever gets back near the front after them, and behind whoever is next", () => {
+    take(casey); give(); give(); take(dana); free(1); later(6); say(casey, "again");
+    expect(mine(casey)).toMatchObject({ state: "waiting", before: 1 }); expect(line()?.next).toBe(2);
+    free(2); later(1); expect(line()?.next).toBe(1); free(1); later(1); expect(line()?.next).toBe(3);
+  });
+  it("keeps the place in a break, and is gone on the next day", () => {
+    give(); give(); free(1); later(1); tapAway(vault.user.id, show.id, { op: "away", minutes: 20, tap: "a", ageMs: 0 });
+    later(15); expect(line()?.called).toMatchObject([{ n: 1, until: "1:24" }]);
+    go("10:00", 2); expect(line()).toBeNull(); expect(give()).toBe(1);
+  });
+  it("is given and taken back by a helper too, who does not stop the line", () => {
+    openHelp(vault.user.id, show.id); joinHelp(eli.id, show.id, myHelp(vault.user.id, show.id)!.code!.code);
+    const help = myHelp(vault.user.id, show.id)!.helpers[0].id, act = (what: string, ref = 0) => helpAct(eli.id, { help, act: "line", ref, say: what, sure: false, tap: `h${n++}`, ageMs: 0 });
+    take(casey); expect(act("foot")).toBe(2); expect(helpingNow(eli.id, show.id).line).toMatchObject({ waiting: 2, feet: [2] });
+    act("unfoot", 2); expect(line()).toMatchObject({ waiting: 1, feet: [] });
+    act("last"); expect(line()?.off).toBe("");
+    expect(() => helpAct(dana.id, { help, act: "line", ref: 0, say: "foot", sure: false, tap: "z", ageMs: 0 })).toThrow();
+  });
+  it("is told by the vendor when it is all over, and is back with the others when that was a mistake", () => {
+    take(casey); give(); give(); later(1); free(1); later(1); free(2); stop(false);
+    expect(line()).toMatchObject({ off: "vendor", undo: true, waiting: 0, called: [], feet: [2, 3] }); expect(seen()).toMatchObject({ can: false, word: "" });
+    later(1); stop(true);
+    expect(line()).toMatchObject({ off: "", waiting: 1, next: 3, called: [{ n: 1 }, { n: 2 }] });
+    stop(false); later(6); stop(true); expect(line()).toMatchObject({ waiting: 0, called: [], feet: [] });
+    expect(give()).toBe(4);
+  });
+  it("may be the next one at a table where nobody waits any more, while the doors are open", () => {
+    give(); free(1); numberCame(vault.user.id, show.id, 1); expect(line()).toMatchObject({ waiting: 0, called: [], off: "" });
+    go("17:01"); expect(line()).toBeNull();
+  });
+});
+
+describe("no new numbers", () => {
+  const stop = (how: boolean | "last") => setNumbers(vault.user.id, show.id, how);
+  const seen = () => lineAt(eli.id, show, getRegistration(vault.user.id, show.id)!);
+  it("gives nobody a new one, and those who have one are called as usual", () => {
+    take(casey); take(dana); stop("last");
+    expect(line()).toMatchObject({ off: "last", waiting: 2, next: 1 });
+    expect(() => take(eli)).toThrow(/no numbers today/); expect(() => giveNumber(vault.user.id, show.id, "f")).toThrow(/no numbers today/);
+    expect(seen()).toMatchObject({ can: false, ended: true, word: "" });
+    expect(alerts(casey)).toEqual([]); expect([mine(casey)?.state, mine(dana)?.before]).toEqual(["waiting", 1]);
+    free(1); expect(mine(casey)?.state).toBe("called");
+    // Given up by accident and missed: back as on any day.
+    const id = mine(dana)!.id; say(dana, "leave"); answerLine(dana.id, id, "back"); expect(mine(dana)?.state).toBe("waiting");
+    later(6); say(casey, "again"); expect(mine(casey)?.state).toBe("waiting");
+    later(1); free(2); say(dana, "done"); later(1); free(1); say(casey, "done");
+    expect(line()).toMatchObject({ off: "last", waiting: 0, called: [] }); expect(() => take(eli)).toThrow(/no numbers today/);
+    stop(true); take(eli); expect(mine(eli)?.number).toBe(3);
+  });
+  it("can still become everybody, or be taken back, and with nobody waiting it is the same as none", () => {
+    take(casey); stop("last"); stop(true); expect(line()?.off).toBe(""); expect(mine(casey)?.state).toBe("waiting");
+    stop("last"); stop(false); expect(mine(casey)?.state).toBe("over"); stop("last"); expect(line()?.off).toBe("vendor");
+    go("13:00", 2); stop("last"); expect(line()?.off).toBe("vendor");
+  });
+});
+
 describe("limits", () => {
   it("is two numbers at a time, three at one table and ten a day", () => {
     const tables = ["B1", "B2", "B3", "B4", "B5"].map((b) => vendor(`V${b}`, b));
@@ -322,11 +421,12 @@ describe("limits", () => {
 
 describe("what others see", () => {
   const seen = (u: User | null = eli) => lineAt(u?.id ?? null, show, getRegistration(vault.user.id, show.id)!);
-  it("is nothing until the table calls numbers itself: nobody can make it look busy", () => {
-    people(6); expect(seen()).toEqual({ can: true, used: false, word: "", mine: null });
-    later(1); free(1); expect(seen(null)).toMatchObject({ used: true, word: "5 waiting" });
-    later(1); free(2); later(1); free(3); expect(seen().word).toBe("3 waiting");
-    later(1); free(4); expect(seen()).toMatchObject({ used: true, word: "" });
+  it("is how many wait, before they take a number, and who never; the button is in sight only once the table calls numbers itself", () => {
+    expect(seen(null)).toEqual({ can: true, used: false, word: "", mine: null });
+    people(6); expect(seen(null)).toEqual({ can: true, used: false, word: "6 are waiting", mine: null });
+    later(1); free(1); expect(seen(null)).toMatchObject({ used: true, word: "5 are waiting" });
+    later(1); free(2); later(1); free(3); expect(seen().word).toBe("3 are waiting");
+    later(1); free(4); later(1); free(5); expect(seen()).toMatchObject({ used: true, word: "1 is waiting" });
     later(31); expect(seen().used).toBe(false);
   });
   it("offers none at an empty table, one that wants none, and one's own", () => {
@@ -417,7 +517,7 @@ describe("the demo's line", () => {
   it("is always there, and calls by the clock while a visitor waits", () => {
     demo(); expect(line()).toMatchObject({ waiting: 3, next: 4 });
     const writes = () => (getDb().prepare("SELECT v FROM table_lines").get() as { v: number }).v, before = writes();
-    later(90); expect(lineAt(casey.id, show, getRegistration(vault.user.id, show.id)!)).toMatchObject({ used: true, word: "3 waiting" }); expect(writes()).toBe(before);
+    later(90); expect(lineAt(casey.id, show, getRegistration(vault.user.id, show.id)!)).toMatchObject({ used: true, word: "3 are waiting" }); expect(writes()).toBe(before);
     take(casey); expect(mine(casey)).toMatchObject({ number: 7, before: 3 });
     later(1); expect(mine(casey)?.before).toBe(1);
     later(1); expect(mine(casey)).toMatchObject({ state: "called" });

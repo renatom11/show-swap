@@ -2,19 +2,19 @@ import { headers } from "next/headers";
 import { ActionForm } from "@/app/cards/_components/ActionForm";
 import { plural } from "@/components/format";
 import { Panel, SubmitButton, Textarea } from "@/components/ui";
-import { PAPER_KEPT_DAYS, paperOf, wantedHere, type Paper } from "@/lib/data";
+import { PAPER_KEPT_DAYS, paperOf, wantedHere, type OffTable, type Paper } from "@/lib/data";
 import { formatDateRange } from "@/lib/format";
 import { siteOrigin } from "@/lib/origin";
 import { inviteRest } from "@/lib/tables/words";
 import type { Show } from "@/lib/types";
 import { dropPaperAction, lastPaperAction, paperAction } from "./actions";
-import { lineOf, twiceOn } from "@/lib/paper-list";
+import { lineOf, sameName, shopOn, twiceOn } from "@/lib/paper-list";
 import { PaperLines, type Listed } from "./PaperLines";
 
 const FOLD = "flex min-h-11 w-fit cursor-pointer items-center font-bold underline underline-offset-4";
 
 /** The organizer's own list next to who has signed up. One folded line until there is one. Only on the page of whoever runs the show. */
-export async function PaperList({ show, live, past = false }: { show: Show; live: boolean; past?: boolean }) {
+export async function PaperList({ show, live, past = false, off = [] }: { show: Show; live: boolean; past?: boolean; off?: readonly OffTable[] }) {
   const p = paperOf(show.organizer_id, show.id), base = `/shows/${show.slug}`;
   if (!p.total) {
     return past ? null : p.offer ? (
@@ -45,7 +45,7 @@ export async function PaperList({ show, live, past = false }: { show: Show; live
   const invite = origin ? { url: `${origin}/my-shows/${show.slug}/quick`, rest: inviteRest({ show: show.name, when: formatDateRange(show.starts_on, show.ends_on), most: wantedHere(show.organizer_id, show), phase }) } : null;
   return (
     <Panel title="Your own list" className="mb-6">
-      <PaperLines showId={show.id} base={base} lines={lines} extra={p.extra} open={!live && !past} past={past} invite={invite} />
+      <PaperLines showId={show.id} base={base} lines={lines} extra={p.extra} off={off.filter((t) => t.id > 0 && !p.off.some((l) => sameName(shopOn(l), t.name) || sameName(l.name, t.name) || !l.name && l.booth === t.booth)).map(({ id, name, booth }) => ({ id, name, booth }))} open={!live && !past} past={past} invite={invite} />
       <details className="border-t border-line">
         <summary className={FOLD}>Change or delete this list</summary>
         {!past && <Write show={show} p={p} />}

@@ -29,7 +29,7 @@ import { holdsIn } from "./case-desk";
 import { NotAllowedError, NotFoundError, ValidationError } from "./errors";
 import { isHandedOver, isSoldCopy } from "./handed";
 import { handoverDesk, offerCards, type HandoverDesk } from "./handover";
-import { callNumber, numberCame, tableLine } from "./line";
+import { callNumber, giveNumber, numberCame, tableLine, takeBackNumber } from "./line";
 import { lotTag, lotTags } from "./lot-guard";
 import { caseValues } from "./market";
 import { notify } from "./notifications";
@@ -113,12 +113,12 @@ function theirs(r: DidRow | undefined, helper: number, status: ShowCardStatus, c
 // ---------------------------------------------------------------- what a helper does
 
 /** One tap from a helper's phone. The same tap again changes nothing, so a phone without signal can send it until it gets through. */
-export function helpAct(helperId: number, tap: HelpTap & { /** How long ago it was tapped. */ ageMs: number }, at: Clock = new Date()): void {
+export function helpAct(helperId: number, tap: HelpTap & { /** How long ago it was tapped. */ ageMs: number }, at: Clock = new Date()): number | void {
   assertActive(helperId);
   const age = Math.min(Math.max(0, tap.ageMs || 0), LATE_MS), tapped = new Date(msOf(at) - age).toISOString();
   const t = actingAt(helperId, tap.help, tap.act, at);
   // Told after everything is written.
-  const after = tx((): (() => void) | void => {
+  const after = tx((): (() => void) | number | void => {
     switch (tap.act) {
       case "hold": return answerHold(t, tap, tapped);
       case "sold": case "traded": return sell(t, tap.act, tap, tapped);
@@ -126,12 +126,13 @@ export function helpAct(helperId: number, tap: HelpTap & { /** How long ago it w
       case "floor": case "behind": return move(t, tap.act, tap.ref, tapped);
       case "away": case "here": return table(t, tap, age, tapped, at);
       case "ask": return ask(t, tap, age, tapped, at);
-      case "line": return tap.say === "came" ? numberCame(t.owner, t.show.id, tap.ref, at, age) : callNumber(t.owner, t.show.id, { n: tap.ref, tap: `h:${tap.tap.slice(0, 40)}`, ageMs: age }, at, true);
+      case "line": return tap.say === "foot" ? giveNumber(t.owner, t.show.id, `h:${tap.tap.slice(0, 40)}`, at) : tap.say === "unfoot" ? takeBackNumber(t.owner, t.show.id, tap.ref, at) : tap.say === "came" ? numberCame(t.owner, t.show.id, tap.ref, at, age) : callNumber(t.owner, t.show.id, { n: tap.ref, tap: `h:${tap.tap.slice(0, 40)}`, ageMs: age }, at, true);
       // Pages, not taps.
       case "look": case "offer": case "give": throw new ValidationError("Choose what happened");
       default: { const never: never = tap.act; throw new NotAllowedError(`Only the vendor can do that ${never}`); }
     }
   });
+  if (typeof after === "number") return after;
   after?.();
 }
 

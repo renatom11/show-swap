@@ -81,7 +81,7 @@ export default async function QuickPage({ params, searchParams }: RouteProps<"sl
   const view = quickView(user.id, show, reg), code = one((await searchParams).i).slice(0, 16), invited = code !== "" && joinedBy(show, code, user.id);
   return (
     <QuickTable
-      who={user.id} slug={show.slug} booth={reg.booth} invited={invited} offMap={offMap} vendorId={reg.id} partial={Boolean(reg.partial) || view.shown === 0} known={{ lines: view.lines, shown: view.shown, looked: view.looked, room: view.room }} buying={view.buying} spare={<SpareLine userId={user.id} email={user.email} boxed />} boxes={myDigBoxes(user.id).length > 0}
+      who={user.id} showId={show.id} slug={show.slug} booth={reg.booth} invited={invited} offMap={offMap} vendorId={reg.id} partial={Boolean(reg.partial) || view.shown === 0} known={{ lines: view.lines, shown: view.shown, looked: view.looked, room: view.room }} buying={view.buying} spare={<SpareLine userId={user.id} email={user.email} boxed />} boxes={myDigBoxes(user.id).length > 0}
       wishes={wishedHere(user.id, show).slice(0, WISHES).map((w) => ({ label: w.label, people: w.people }))}
     />
   );

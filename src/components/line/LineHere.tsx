@@ -45,12 +45,12 @@ export function LineHere({ who, slug, table, vendor, here, cards, signIn, walk }
   const undo = gave && <p id="number-given" className={cx("flex flex-wrap items-center gap-x-4", walk && "mt-2")} data-line-given><span>You gave number {gave.number} up.</span><button type="button" disabled={busy} onClick={() => send(gave.id, "back")} className={PLAIN}>Undo</button></p>;
   if (!here.can) return undo || here.ended ? <>{undo}{here.ended && <p className={walk ? "mt-2 leading-snug" : "flex min-h-11 items-center leading-snug"} data-no-numbers>No numbers here now. Walk up and ask.</p>}</> : null;
   const take = who ? <Button variant="secondary" disabled={busy} onClick={() => send(table, "take")}>{busy ? "One moment…" : "Take a number"}</Button> : <Button variant="secondary" href={signIn}>Sign in to take a number</Button>;
-  // One line: that a table is busy is only ever said by what the table does.
+  // How many wait is said to everybody. The button is in sight only where the table itself calls numbers.
   if (!here.used) {
     return (
       <div className={walk ? "mt-2" : "min-w-0"} data-line-here>
         {undo}
-        {who ? <button type="button" disabled={busy} onClick={() => send(table, "take")} className={PLAIN}>{busy ? "One moment…" : walk ? "Too busy here? Take a number" : BUSY}</button> : !walk && <Link href={signIn} className={`${PLAIN} inline-flex items-center`}>{BUSY}</Link>}
+        <p className="leading-snug">{who ? <button type="button" disabled={busy} onClick={() => send(table, "take")} className={PLAIN}>{busy ? "One moment…" : walk ? "Too busy here? Take a number" : BUSY}</button> : !walk && (here.word ? <>Busy? {here.word}. <Link href={signIn} className={`${PLAIN} inline-flex items-center`}>Sign in to take a number</Link> or ask at the table for one.</> : <Link href={signIn} className={`${PLAIN} inline-flex items-center`}>{BUSY}</Link>)}{who && here.word && `. ${here.word}.`}</p>
         {trouble}
       </div>
     );
@@ -61,6 +61,7 @@ export function LineHere({ who, slug, table, vendor, here, cards, signIn, walk }
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <p className="min-w-0 flex-1 basis-48 leading-snug wrap-anywhere"><b>{here.word ? `${here.word}.` : "They call numbers here."}</b> Look around, and ShowSwap shows when it is your turn.</p>
         {take}
+        {!who && here.word && <p className="basis-full">Or ask at the table for one.</p>}
       </div>
       <p className="mt-1 text-sm text-muted">{NO_HOLD}</p>
       {trouble}

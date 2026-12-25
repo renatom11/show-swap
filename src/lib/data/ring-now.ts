@@ -71,7 +71,7 @@ function line(r: RingRow, now: number): Had {
   if (p.state !== "waiting") return null;
   if (wasOver) return { ref: `back#${times}`, quiet: enough, show, high: true, words: { ...SAID.lineBack(p.number, p.booth), u } };
   const first = !one("SELECT 1 FROM line_places WHERE show_vendor_id = ? AND state = 'waiting' AND pos < ? LIMIT 1", p.table, p.pos);
-  if (!first) return null;
+  if (!first || one("SELECT 1 FROM table_lines l, json_each(NULLIF(l.feet, '')) f WHERE l.show_vendor_id = ? AND json_extract(f.value, '$.at') IS NULL AND json_extract(f.value, '$.n') < ? LIMIT 1", p.table, p.pos)) return null;
   // Nobody is at the table: there is nothing to walk to yet. Asked again when they said they are back, or as soon as they are (./away-end).
   const gone = breakAt(show, p.table, new Date(now));
   if (gone) return gone.about === NOT_TODAY ? null : { later: Math.max(gone.until, now + MIN) };

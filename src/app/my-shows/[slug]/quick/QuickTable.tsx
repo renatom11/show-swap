@@ -11,6 +11,7 @@ import { isSent, type KeptLine } from "@/components/quick/kept";
 import { SlabScan } from "@/components/quick/SlabScan";
 import { Button, Input } from "@/components/ui";
 import { useTyped } from "@/components/typed";
+import { NoNumber } from "../../_components/NoNumber";
 import { NO_PRICE, SORTS, readSays, saveWithout, saysPrice, sortWords, withoutPrice, type DigSort } from "@/lib/dig/boxes";
 import { normalizeText } from "@/lib/db/text";
 import { normCert } from "@/lib/scan/cert";
@@ -23,7 +24,7 @@ const NEARLY = 5;
 const LINK = "inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4";
 const CHIP = "min-h-11 min-w-11 shrink-0 rounded-full border-2 border-line-strong bg-surface px-3 text-sm font-bold hover:border-ink";
 
-export interface QuickTableProps {
+export interface QuickTableProps { showId: number;
   who: number; slug: string; booth: string; vendorId: number;
   /** They came by the organizer's invitation just now. */
   invited?: boolean;
@@ -41,7 +42,7 @@ export interface QuickTableProps {
   /** "Write down a spare key", from their first card on. */
   spare?: ReactNode;
 }
-export function QuickTable({ who, slug, booth, invited, offMap, vendorId, partial, known, buying, boxes, wishes, spare }: QuickTableProps) {
+export function QuickTable({ who, showId, slug, booth, invited, offMap, vendorId, partial, known, buying, boxes, wishes, spare }: QuickTableProps) {
   const { state, add, change } = useQuickBox(who, slug, known);
   const [text, setText] = useTyped(`${who}:${slug}:card`), [cert, setCert] = useState<{ cert: string; grader: string } | null>(null), [scanning, setScanning] = useState(false);
   const [error, setError] = useState(""), [out, setOut] = useState<KeptLine | null>(null), [more, setMore] = useState(false);
@@ -94,7 +95,7 @@ export function QuickTable({ who, slug, booth, invited, offMap, vendorId, partia
         <BoothTag booth={booth} size="lg" />
         <div className="min-w-[9rem] flex-1">
           <h1 className="type-display text-2xl md:text-4xl">Your table</h1>
-          {invited && <p className="mt-1 text-lg font-bold wrap-anywhere" data-yours>{booth ? `Booth ${booth} is yours` : "You are in. The organizer tells you your booth number."}</p>}
+          {invited && <p className="mt-1 text-lg font-bold wrap-anywhere" data-yours>{booth ? `Booth ${booth} is yours` : <>You are in. <NoNumber show={showId} /></>}</p>}
           <p className="mt-1 font-bold" data-count>{total ? cardsShown(total, partial) : "Add ten cards that people should know about."}</p>
           <p className={cx("min-h-6 text-sm", state.trouble || (one && !state.offline) ? "font-bold text-danger-text" : "text-muted", "wrap-anywhere")} role="status" data-status>{status}</p>
         </div>

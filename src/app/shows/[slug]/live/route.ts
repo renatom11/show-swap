@@ -20,7 +20,7 @@ import { SIGNED_OUT, failure } from "@/app/cards/_lib/server";
 import { keptFor } from "@/lib/pocket/names";
 import type { AlongSays } from "@/lib/along/words";
 import { getCurrentUser, sessionToken } from "@/lib/auth";
-import { lateTick, buyIt, unbuyIt, wantAnother, tapState, answerLine, answerSpot, alongNews, binderNews, callNumber, getShowBySlug, huntMeeting, lentNews, myLine, myTableLine, markNotificationsRead, newsSince, numberCame, sayLineCard, setNumbers, takeNumber, deviceOn, dropDevice, ringKey, saveDevice, tryRing, helpAct, helpNews, helpOffer, helpingNow, myTable, nightPulse, saveGlass, sentToMe, setCaseDot, setCaseDots, spotsWaiting, tableNews, tableVersion, tablesAt, tellAlong, tickSlot } from "@/lib/data";
+import { lateTick, buyIt, unbuyIt, wantAnother, tapState, answerLine, answerSpot, alongNews, binderNews, callNumber, getShowBySlug, giveNumber, huntMeeting, lentNews, myLine, myTableLine, markNotificationsRead, newsSince, numberCame, sayLineCard, setNumbers, takeBackNumber, takeNumber, deviceOn, dropDevice, ringKey, saveDevice, tryRing, helpAct, helpNews, helpOffer, helpingNow, myTable, nightPulse, saveGlass, sentToMe, setCaseDot, setCaseDots, spotsWaiting, tableNews, tableVersion, tablesAt, tellAlong, tickSlot } from "@/lib/data";
 import type { Say } from "@/lib/casephoto/spot";
 import type { HelpAct } from "@/lib/helping/words";
 import type { Told } from "@/lib/line/words";
@@ -93,7 +93,10 @@ export async function POST(request: Request): Promise<Response> {
     else if (b.free) {
       const show = showOf(request), ageMs = Number(b.ageMs) || 0;
       if (show && b.say === "came") numberCame(user.id, show.id, count(b.free), new Date(), ageMs);
-      else if (show && (b.say === "on" || b.say === "off")) setNumbers(user.id, show.id, b.say === "on", new Date(), ageMs);
+      // Said out loud to somebody without a phone: the table waits for this answer.
+      else if (show && b.say === "foot") return answer({ ok: true, n: giveNumber(user.id, show.id, word(b.tap) ?? ""), line: myTableLine(user.id, show) });
+      else if (show && b.say === "unfoot") takeBackNumber(user.id, show.id, count(b.free));
+      else if (show && (b.say === "on" || b.say === "off" || b.say === "last")) setNumbers(user.id, show.id, b.say === "last" ? "last" : b.say === "on", new Date(), ageMs);
       else if (show) callNumber(user.id, show.id, { n: count(b.free), tap: word(b.tap) ?? "", ageMs });
     }
     // This browser and nothing else: which one it is comes from its own session, never from what it says.
@@ -113,7 +116,10 @@ export async function POST(request: Request): Promise<Response> {
       else if (b.say === "another") wantAnother(user.id, tap);
     }
     else if (b.dig) tickSlot(user.id, count(b.dig), String(b.slot ?? "").slice(0, 20), b.on === true);
-    else if (b.help) helpAct(user.id, { help: count(b.help), act: String(b.act) as HelpAct, ref: count(b.ref), say: String(b.say ?? "").slice(0, 20), sure: b.sure === true, tap: String(b.tap ?? "").slice(0, 60), ageMs: Number(b.ageMs) || 0 });
+    else if (b.help) {
+      const show = showOf(request), n = helpAct(user.id, { help: count(b.help), act: String(b.act) as HelpAct, ref: count(b.ref), say: String(b.say ?? "").slice(0, 20), sure: b.sure === true, tap: String(b.tap ?? "").slice(0, 60), ageMs: Number(b.ageMs) || 0 });
+      if (n && show) return answer({ ok: true, n, line: helpingNow(user.id, show.id).line });
+    }
     else tellAlong(user.id, { list: count(b.list), row: count(b.row), card: count(b.card), says: String(b.says) as AlongSays });
     return answer({ ok: true });
   } catch (e) {

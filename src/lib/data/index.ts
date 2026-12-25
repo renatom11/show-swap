@@ -123,12 +123,12 @@ export { lastVendors, myShowsToRepeat, repeatShow } from "./again";
 export {
   MAX_NOTE, MAX_NOTES, TakenError, answerFix, fixBooth, swapBooths, fromOrganizer, hushOrganizer, letBack, markNotHere, noteToVendors, organizerDesk, freeTable, sayHere, takeBackNotHere, takeOff, tablesOff, type OffTable, type FromOrganizer, type OrganizerDesk, type OrganizerTable,
 } from "./organizer";
-export { LineTakenError, MAX_PAPER_LINES, PAPER_KEPT_DAYS, changeLine, deletePaper, hasPaper, paperOf, putLineBack, savePaper, sayWhoLineIs, sameVendor, joinedBy, takeLastPaper, type Paper } from "./paper-list";
+export { addLine, LineTakenError, MAX_PAPER_LINES, PAPER_KEPT_DAYS, changeLine, deletePaper, hasPaper, paperOf, putLineBack, savePaper, sayWhoLineIs, sameVendor, joinedBy, takeLastPaper, type Paper } from "./paper-list";
 export { STOP_KEPT_DAYS } from "./stops";
 export { assertNameFree, askAboutName, nameTwins, type NameTwins } from "./own-line";
 export { nameAsk, titleAsk, titleWords, leftOut, type NameAsk } from "./old-names";
 export { sweepPastShows } from "./after-show";
-export { answerLine, callNumber, lineAt, lineAtStop, turnAhead, myLine, myTableLine, numberCame, sayLineCard, setNumbers, sweepLines, tableLine, takeNumber } from "./line";
+export { answerLine, callNumber, giveNumber, lineAt, lineAtStop, turnAhead, myLine, myTableLine, numberCame, sayLineCard, setNumbers, sweepLines, tableLine, takeBackNumber, takeNumber } from "./line";
 export { deviceOn, dropDevice, newSession, ringKey, saveDevice, sendRings, sweepRings, tryRing } from "./ring-send";
 export { hallGaps, type HallGaps } from "./hall-gaps";
 export { MAX_INVITES, NO_AGAIN_DAYS, acceptInvite, declineInvite, inviteFor, inviteVendor, invitesOff, setInvites, whoToInvite, type Invited, type Invitee } from "./invites";

@@ -23,8 +23,6 @@ export const quietAfter = (calls: number) => (calls ? { tell: 20, end: 45 } : { 
 export const LATE_FREE_MIN = 3;
 /** Somebody called says no this soon after "I’m free": then the next one is called for the same tap. */
 export const STILL_FREE_MIN = 4;
-/** What others see of a line begins with this many, so that it is never about one person. */
-export const FEWEST_SAID = 3;
 /** The table has called somebody this lately: then it uses numbers, and the button stands in sight. */
 export const IN_USE_MIN = 30;
 /** Undo for "No numbers today", and for a number that was given up. */
@@ -72,7 +70,7 @@ export interface LineHere {
   used: boolean;
   /** There were numbers here today, or the vendor said "no numbers today", and none are to be had now. Said only where people can walk up. */
   ended?: boolean;
-  /** "4 waiting", or "". */
+  /** "2 are waiting", or "". */
   word: string;
   mine: MyNumber | null;
 }
@@ -88,7 +86,10 @@ export interface TableLine {
   missed: { n: number; left: boolean } | null;
   /** Minutes nobody was called, once the people waiting have heard it. */
   quiet: number;
-  off: "" | "vendor" | "quiet";
+  /** "last": no new numbers, and whoever has one is still called. */
+  off: "" | "vendor" | "last" | "quiet";
+  /** Of these numbers, the ones that were given at the table: no phone tells them anything. Once it is all off, those who still waited. */
+  feet: number[];
   /** They said no a moment ago, and can take it back as if nothing had been. */
   undo: boolean;
 }
@@ -114,6 +115,8 @@ const SAID = ["zero", "one", "two", "three", "four", "five", "six", "seven", "ei
 /** To say out loud. */
 export const outLoud = (n: number) => `“Number ${SAID[n] ?? n}?”`;
 export const peopleWait = (n: number, next: number) => (n === 1 ? `Number ${next} is waiting` : `${n} people are waiting. Next: number ${next}`);
+/** For everybody, before they take one: how many, and never who. */
+export const waitingWords = (n: number) => (n ? `${n} ${n === 1 ? "is" : "are"} waiting` : "");
 export const atBooth = (n: Pick<MyNumber, "booth" | "vendor">) => (n.booth ? `booth ${n.booth}` : `${n.vendor}’s table`);
 /** Rounded up to five, for a wait. */
 export const aboutWait = (seconds: number) => Math.ceil(seconds / 300) * 5;

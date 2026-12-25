@@ -48,7 +48,7 @@ function giveBack(show: Show, tableId: number, had: string, booth: string, when:
   // What the organizer had corrected there is over, and says nothing about the next number.
   getDb().prepare("DELETE FROM booth_fixes WHERE show_vendor_id = ?").run(tableId);
   settleTables(tableId);
-  notify(personOf(tableId), { kind: "organizer", dedupeKey: `organizer:${tableId}:given:${when}`, href: `/my-shows/${show.slug}#organizer`, text: `Booth ${booth} at ${show.name}: This number was given to another table. The organizer tells you yours. Your cards are still in your case.` });
+  notify(personOf(tableId), { kind: "organizer", dedupeKey: `organizer:${tableId}:given:${when}`, href: `/my-shows/${show.slug}#booth`, text: `Booth ${booth} at ${show.name}: This number was given to another table. If you have booked a table, ask the organizer. Your cards are still in your case.` });
 }
 /** openQuickTable, for somebody who came by such a link. */
 export function openInvited(userId: number, showId: number, booth: string, code = ""): ShowVendor {
