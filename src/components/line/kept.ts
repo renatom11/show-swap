@@ -16,6 +16,11 @@ function set(patch: Partial<State>): void {
   if ("kept" in patch) try { if (state.kept) localStorage.setItem(NAME, JSON.stringify(state.kept)); else localStorage.removeItem(NAME); } catch { /* then for as long as the page is open */ }
   for (const l of listeners) l();
 }
+/** What was put away outlasts the list it was in: the server goes on telling about an ended number for half an hour. */
+const READ = `${NAME}-read`;
+function readBefore(): string[] {
+  try { const r = JSON.parse(localStorage.getItem(READ) ?? "[]") as unknown; return Array.isArray(r) ? r.map(String) : []; } catch { return []; }
+}
 function load(): void {
   loaded = true;
   try {
@@ -42,10 +47,11 @@ export function putAway(n: MyNumber): void {
   const k = state.kept;
   if (!k) return;
   const read = [...k.read, keyOf(n)].slice(-12), rest = k.numbers.filter((x) => !read.includes(keyOf(x)));
-  set({ kept: rest.length ? { ...k, read } : null, shown: 0 });
+  try { localStorage.setItem(READ, JSON.stringify(read)); } catch { /* then for as long as the page is open */ }
+  set({ kept: rest.length ? { ...k, numbers: rest, read } : null, shown: 0 });
 }
 function hear(who: number, slug: string, line: MyLine): void {
-  const had = state.kept?.who === who && state.kept.slug === slug ? state.kept : null, read = had?.read ?? [];
+  const had = state.kept?.who === who && state.kept.slug === slug ? state.kept : null, read = had?.read ?? readBefore();
   const numbers = line.same && had ? had.numbers : line.numbers.filter((n) => !read.includes(keyOf(n)));
   const shown = numbers.some((n) => n.id === state.shown && n.state === "called") ? state.shown : 0;
   set({ kept: numbers.length ? { who, slug, at: Date.now(), v: line.v, numbers, read } : null, lost: false, shown });
