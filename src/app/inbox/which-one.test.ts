@@ -4,7 +4,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 const at = vi.hoisted(() => ({ me: null as unknown }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {}, push: () => {} }), usePathname: () => "/inbox", useSearchParams: () => new URLSearchParams(), notFound: () => { throw new Error("404"); } }));
 vi.mock("@/lib/auth", async (real) => ({ ...(await real<object>()), requireUser: async () => at.me, getCurrentUser: async () => at.me }));
-import { addCardsToCase, createShow, getCase, getOrCreateThread, needsNoAnswer, registerForShow, saveImport, sendMessage, moveToTable } from "@/lib/data";
+import { addCardsToCase, createShow, getCase, getOrCreateThread, blockPerson, listThreads, needsNoAnswer, registerForShow, unblockPerson, unreadCount, saveImport, sendMessage, moveToTable } from "@/lib/data";
 import { freshDb, imported, makeUser } from "@/lib/data/testkit";
 import { showToday } from "@/lib/format";
 import type { User } from "@/lib/types";
@@ -38,4 +38,21 @@ it("says in both that a question was read and not answered, until it is or needs
   expect(await inbox(sam)).toContain("Not answered yet");
   needsNoAnswer(sam.id, thread);
   expect(await inbox(sam) + await chat(sam)).not.toMatch(/Not answered yet|No answer needed/);
+});
+it("does not show somebody they blocked as waiting, read or not, and does again once they are unblocked", async () => {
+  // From a hold, a table's page or Account: the conversation was never opened.
+  expect(unreadCount(sam.id)).toBe(1);
+  blockPerson(sam.id, kevin.id);
+  expect([unreadCount(sam.id), listThreads(sam.id)[0].unread]).toEqual([0, 0]);
+  expect(await inbox(sam)).toContain("Kevin");
+  expect(await inbox(sam)).not.toMatch(/unread|Not answered yet/);
+  unblockPerson(sam.id, kevin.id);
+  expect(unreadCount(sam.id)).toBe(1);
+  expect(await chat(sam)).toContain("No answer needed");
+  expect(await inbox(sam)).toContain("Not answered yet");
+  // And from the conversation itself.
+  blockPerson(sam.id, kevin.id);
+  expect(await inbox(sam) + await chat(sam)).not.toMatch(/Not answered yet|No answer needed/);
+  unblockPerson(sam.id, kevin.id);
+  expect(await inbox(sam)).toContain("Not answered yet");
 });

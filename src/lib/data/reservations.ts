@@ -48,6 +48,8 @@ export type ReservationView = Reservation &
     requester_runs: number;
     /** 1: the vendor does. */
     vendor_runs: number;
+    /** It ended because they have bought the card (./bought). Only ever told to them: see listForRequester. */
+    bought?: true;
     /** Of their own table at this show, '' without a number. Null: a visitor, whatever they call themselves. */
     requester_booth: string | null;
   };
@@ -376,7 +378,11 @@ export function listForVendor(userId: number, { showId, status }: ReservationFil
 /** Reservations I made. */
 export function listForRequester(userId: number, filters: ReservationFilters = {}): ReservationView[] {
   const { where, params } = listWhere("r.requester_id", userId, filters);
-  return (getDb().prepare(`${HOLD_VIEW} WHERE ${where} ${VIEW_ORDER}`).all(...params) as ReservationView[]).map(asRead);
+  const rows = (getDb().prepare(`${HOLD_VIEW} WHERE ${where} ${VIEW_ORDER}`).all(...params) as ReservationView[]).map(asRead), ended = rows.filter((r) => r.status === "cancelled");
+  if (!ended.length) return rows;
+  const got = new Set((getDb().prepare("SELECT CAST(hold AS INTEGER) AS id FROM bought WHERE user_id = ? AND hold <> ''").all(userId) as { id: number }[]).map((r) => r.id));
+  for (const r of ended) if (got.has(r.id)) r.bought = true;
+  return rows;
 }
 
 /** My open (pending or confirmed) reservation on a show card, if any: lets the card page show "You reserved this". */

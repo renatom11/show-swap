@@ -43,7 +43,8 @@ export async function blockAction(personId: number): Promise<FormState> {
 }
 /** "Who can write to me first?" */
 export async function firstFromAction(_prev: FormState, form: FormData): Promise<FormState> {
-  const known = str(form.get("first"), 20) === "known";
+  const first = str(form.get("end"), 1) ? "" : str(form.get("first"), 20), known = first === "known";
+  if (first === "today") return run((me) => (setFirstFrom(me, "today"), "Saved. No messages from new people today."));
   return run((me) => (setFirstFrom(me, known ? "known" : ""), known ? "Saved. New people can’t write to you first." : "Saved. Anybody can write to you."));
 }
 export async function restTodayAction(): Promise<FormState> {

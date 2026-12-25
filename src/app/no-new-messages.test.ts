@@ -12,8 +12,12 @@ vi.mock("next/navigation", () => ({
 vi.mock("next/server", async (whole) => ({ ...(await whole<object>()), after: () => {}, connection: async () => {} }));
 vi.mock("@/lib/auth", async (whole) => ({ ...(await whole<object>()), getCurrentUser: async () => asks.who }));
 
+vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
+
+import { firstFromAction } from "@/app/account/people-actions";
+import { FirstFromForm } from "@/components/FirstFrom";
 import CardPage from "@/app/shows/[slug]/cards/[showCardId]/page";
-import { addCardsToCase, blockPerson, confirmReservation, createCard, createShow, registerForShow, requestReservation, setFirstFrom, setLocation, setStatus } from "@/lib/data";
+import { addCardsToCase, blockPerson, confirmReservation, createCard, createShow, firstFrom, registerForShow, requestReservation, setFirstFrom, setLocation, setStatus } from "@/lib/data";
 import { freshDb, makeUser } from "@/lib/data/testkit";
 import { getDb } from "@/lib/db";
 import { showToday } from "@/lib/format";
@@ -81,5 +85,26 @@ describe("the card page", () => {
       expect(text(page)).toContain(`${SHUT} ${way}`);
       expect(text(page)).not.toContain("Message vendor about");
     }
+  });
+});
+
+describe("the setting itself", () => {
+  const form = async () => { const page = await draw(FirstFromForm({ userId: zoe.id })), on = page.split("<label").slice(1).filter((l) => / checked/.test(l)).map(text); return { page: text(page), on }; };
+  const send = (o: Record<string, string>) => { const f = new FormData(); for (const [k, v] of Object.entries(o)) f.set(k, v); return firstFromAction({}, f); };
+  it("always has the one that is on filled in, and one tap ends today’s", async () => {
+    asks.who = zoe;
+    expect((await form()).on).toEqual([expect.stringContaining("Anybody")]);
+    setFirstFrom(zoe.id, "today");
+    const now = await form();
+    expect(now.on).toEqual([expect.stringContaining("For today, only people I already deal with")]);
+    expect(now.page).toContain("On now: no messages from new people today.");
+    // Saving it as it stands changes nothing.
+    await send({ first: "today" });
+    expect(firstFrom(zoe.id)).toBe("today");
+    expect(await send({ first: "today", end: "1" })).toMatchObject({ message: "Saved. Anybody can write to you." });
+    expect(firstFrom(zoe.id)).toBe("");
+    expect((await form()).page).not.toMatch(/On now|For today/);
+    await send({ first: "known" });
+    expect((await form()).on).toEqual([expect.stringContaining("Only people I already deal with")]);
   });
 });

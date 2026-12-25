@@ -23,8 +23,8 @@ function wantInput(form: FormData): WantInput {
   };
 }
 
-/** What became of a pasted list: how many are on the list now, and why each of the others is not, by its place in what was sent. */
-export interface ListState { error?: string; saved?: number; left?: [at: number, why: string][] }
+/** What became of a pasted list: how many are on the list now, which they have bought already (by want, with a line of it in what was sent), and why each of the others is not, by its place there. */
+export interface ListState { error?: string; saved?: number; bought?: [want: number, at: number][]; left?: [at: number, why: string][] }
 /** A list that somebody pasted and looked through ("Have a list? Paste it"). */
 export async function saveListAction(_prev: ListState, form: FormData): Promise<ListState> {
   const user = await getCurrentUser();
@@ -36,7 +36,7 @@ export async function saveListAction(_prev: ListState, form: FormData): Promise<
     const wants = sent.map((w: { q?: unknown; whom?: unknown; n?: unknown }) => ({ query: text(w?.q), note: text(w?.whom), copies: Number(w?.n) || 1 }));
     const state = once(user.id, await tapId(), (): ListState => {
       const done = createWants(user.id, wants);
-      return { saved: done.filter((d) => "id" in d).length, left: done.flatMap((d, i): [number, string][] => ("why" in d ? [[i, d.why]] : [])) };
+      return { saved: done.filter((d) => "id" in d).length, bought: [...new Map(done.flatMap((d, i): [number, number][] => ("bought" in d ? [[d.bought, i]] : [])))], left: done.flatMap((d, i): [number, string][] => ("why" in d ? [[i, d.why]] : [])) };
     });
     revalidatePath("/wants");
     return state;

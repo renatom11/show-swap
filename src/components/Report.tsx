@@ -86,7 +86,7 @@ export function BlockPerson({ id, name, blocked, hall, className }: { id: number
     <OpensInView className={cx("max-w-md text-sm", className)}>
       <summary className={QUIET}>Block {name}</summary>
       <p className="mb-3">
-        Neither of you can message the other, ask for a hold or propose a trade, and ShowSwap will not bring you together in a trade loop or a split lot. Holds and trades that are open between you end now. {name} is not told.
+        Neither of you can message the other, ask for a hold or propose a trade, and ShowSwap will not put you both in a trade between three people, or in a group that buys cards together. Holds and trades that are open between you end now. {name} is not told.
       </p>
       <InTheHall at={hall} className="mb-3" />
       <ActionForm action={blockAction.bind(null, id)} className="pb-3">

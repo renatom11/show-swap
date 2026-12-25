@@ -300,6 +300,15 @@ export function tickSlot(userId: number, chaseId: number, slot: string, on: bool
   getDb().prepare("INSERT OR IGNORE INTO set_ticks (chase_id, slot, at) VALUES (?, ?, ?)").run(chase.id, slot, nowIso());
 }
 
+/** They have this card now, though not in My cards: "I have it" in every set they build that misses it. Which ones, as [set, number]. For ./bought. */
+export function tickOwned(userId: number, cardId: number): [number, string][] {
+  const db = getDb(), k = db.prepare("SELECT k.set_key, k.slot, k.total, c.variant FROM card_slots k JOIN cards c ON c.id = k.card_id WHERE k.card_id = ? AND k.set_key <> ''").get(cardId) as { set_key: string; slot: string; total: number | null; variant: string } | undefined;
+  if (!k) return [];
+  const sets = builtSetsOf(db.prepare("SELECT * FROM set_chases WHERE user_id = ? AND status = 'on' AND set_key = ? ORDER BY id").all(userId, k.set_key) as SetChase[]);
+  return sets.filter((s) => s.missing.includes(k.slot) && fitsPrinting(k.variant, s.printing) && (s.total === null || k.total === null || s.total === k.total))
+    .map((s): [number, string] => { tickSlot(userId, s.id, k.slot, true); return [s.id, k.slot]; });
+}
+
 export interface Binder { set: BuiltSet; names: Record<string, string>; /** Printings worth choosing between: some card here is one. */ printings: Printing[] }
 /** One set, ready for its page. */
 export function getBinder(userId: number, chaseId: number): Binder {

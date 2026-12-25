@@ -56,7 +56,7 @@ export function RefreshValuesButton({ showId, className }: RefreshValuesButtonPr
                 <li key={k} className="px-3 py-1 text-sm">
                   <details>
                     <summary className="flex min-h-11 items-center font-bold">{plural(list.length, "card")}: {LOOKED[k]}</summary>
-                    <ul className="pb-2">{list.slice(0, MOST).map((c) => <li key={c.id} className="py-0.5 wrap-anywhere"><b>{c.name}</b>{c.about && ` · ${c.about}`}</li>)}{list.length > MOST && <li>And {(list.length - MOST).toLocaleString("en-US")} more.</li>}</ul>
+                    <ul className="pb-2">{list.slice(0, MOST).map((c) => <li key={c.id} className="py-0.5 wrap-anywhere"><b>{c.name}</b>{c.about && ` · ${c.about}`}{k === "waiting" && <MissingForValue id={c.id} name={c.name} gap={c.gap} looked={k} />}</li>)}{list.length > MOST && <li>And {(list.length - MOST).toLocaleString("en-US")} more.</li>}</ul>
                   </details>
                 </li>
               ))}

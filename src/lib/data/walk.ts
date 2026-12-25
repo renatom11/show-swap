@@ -315,7 +315,9 @@ function collect(userId: number, show: Show, day: string, at: Clock, lastCall?: 
     if (loopHolds.has(r.show_card_id) || lotHolds.has(r.show_card_id)) continue;
     const written = { writtenOn: showToday(show.timezone, r.updated_at), writtenAt: minuteAt(show, r.updated_at) };
     const when = r.eta ? parseEta(r.eta, { ...written, starts_on: show.starts_on, ends_on: show.ends_on }) : nothing.when;
-    add(r.show_card_id, { reason: r.status === "confirmed" ? "held" : "asked", pulls: true, since: r.updated_at, eta: r.eta, when });
+    // Seen to on a day before the one they gave: later than that visit, so it is open again.
+    const visit = marks.get(r.show_card_id)?.done_at, since = visit && when.day && when.day <= day && showToday(show.timezone, visit) < when.day ? `${visit}~` : r.updated_at;
+    add(r.show_card_id, { reason: r.status === "confirmed" ? "held" : "asked", pulls: true, since, eta: r.eta, when });
     // The reservation behind an agreed trade still says when they are coming.
     const have = found.get(r.show_card_id)!;
     if (have.reason === "trade" && r.eta) Object.assign(have, { eta: r.eta, when });
@@ -1151,8 +1153,9 @@ export function finishStop(userId: number, showId: number, stop: number, at: Clo
     const theirs = [...groupByStop(reasons.filter((r) => r.entry.show_vendor_id === showVendorId && !isDone(r, marks)))];
     const seen = theirs.filter(([id]) => isStop(id, stop));
     for (const r of seen.flatMap(([, rs]) => rs)) {
-      // "Tomorrow morning" is still to come after a visit today.
-      if (r.when.day && r.when.day > day) continue;
+      // "Tomorrow morning" is still to come after a visit today. One they have put on this walk themselves is seen to all the same, or this stop
+      // would never end; it comes up again on its day (collect).
+      if (r.when.day && r.when.day > day && !r.pulls) continue;
       mark.run(userId, r.entry.show_card_id, now);
     }
     // The boxes are on the first of a vendor's tables, and the group hears of the vendor when nothing of theirs is left to see.

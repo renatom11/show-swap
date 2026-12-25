@@ -168,11 +168,14 @@ function insertWant(userId: number, w: ReturnType<typeof clean>): number {
     .run(userId, w.query, w.form, w.min_grade, w.show_id, w.note, w.copies, now, now).lastInsertRowid);
 }
 
-/** What became of each line of a list: the id of its want, or why it is not on the list. */
-export type WantSaved = { id: number } | { why: string };
+/** One at least: nothing but a purchase makes a want one that was bought. */
+const purchasesFor = (userId: number, wantId: number): number => Math.max(1, (getDb().prepare("SELECT COUNT(*) AS n FROM bought WHERE user_id = ? AND want_id = ?").get(userId, wantId) as { n: number }).n);
+/** What became of each line of a list: the id of its want, that of one they have bought already, or why it is not on the list. */
+export type WantSaved = { id: number } | { bought: number } | { why: string };
 /**
  * A whole list at once ("Have a list? Paste it"). Every line stands for itself: one that cannot be saved comes back with the reason and stops
- * no other. The same card for two customers is one line each. What is on show is read once for all of them.
+ * no other. The same card for two customers is one line each. What is on show is read once for all of them. What was bought for that person stays
+ * bought when its line comes again, however the want was narrowed since: only a line that asks for more than they bought is looked for again, for the rest.
  */
 export function createWants(userId: number, inputs: readonly WantInput[]): WantSaved[] {
   return tx(() => {
@@ -181,7 +184,17 @@ export function createWants(userId: number, inputs: readonly WantInput[]): WantS
       try {
         const note = cleanNote(input.note ?? "");
         // For somebody else it is another want.
-        const w = clean(userId, input, undefined, own.filter((x) => x.note.toLowerCase() === note.toLowerCase()), crowd);
+        const theirs = own.filter((x) => x.note.toLowerCase() === note.toLowerCase()), line = normalizeText(String(input.query ?? "")), same = theirs.filter((x) => normalizeText(x.query) === line), had = same.find((x) => x.paused === 2);
+        if (had) {
+          if (same.some((x) => x.paused < 2)) throw new ValidationError(`“${had.query}” is already on your want list`);
+          const more = (input.copies ?? 1) - same.reduce((n, x) => n + purchasesFor(userId, x.id), 0);
+          if (more <= 0) return { bought: had.id };
+          assertRoom(own);
+          getDb().prepare("UPDATE wants SET paused = 0, copies = ?, updated_at = ? WHERE id = ?").run(more, nowIso(), had.id);
+          Object.assign(had, { paused: 0, copies: more });
+          return { id: had.id };
+        }
+        const w = clean(userId, input, undefined, theirs, crowd);
         assertRoom(own);
         const id = insertWant(userId, w);
         own.push({ ...w, id, user_id: userId, paused: 0, created_at: "", updated_at: "" });

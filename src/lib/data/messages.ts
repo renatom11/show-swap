@@ -46,6 +46,8 @@ type SummaryRow = Omit<ThreadSummary, "i_am_vendor" | "card_title"> & {
   c_variant: string | null; c_grader: string | null; c_grade: string | null;
 };
 
+/** SQL, for a row m of messages that `me` has not read: not from somebody they blocked. Nothing of those waits for them, and it does again once the block is taken back. */
+const notBlocked = (me: string) => `NOT EXISTS (SELECT 1 FROM blocks b WHERE b.blocker_id = ${me} AND b.blocked_id = m.sender_id)`;
 const SUMMARY_SELECT = `
   SELECT t.*, o.id AS other_id, CASE WHEN s.organizer_id = o.id THEN 1 ELSE 0 END AS runs_show, CASE WHEN s.organizer_id = @me THEN 1 ELSE 0 END AS i_run,
          -- Asked through the show's page, and has neither a table there nor answered: their name is still their own.
@@ -56,7 +58,7 @@ const SUMMARY_SELECT = `
          c.variant AS c_variant, c.grader AS c_grader, c.grade AS c_grade,
          iif(COALESCE(c.grader, '') = '', COALESCE(c.condition, ''), '') AS card_condition, sc.at_table, own.booth AS card_booth,
          lm.body AS last_body, lm.created_at AS last_at, lm.sender_id AS last_sender_id,
-         (SELECT COUNT(*) FROM messages m WHERE m.thread_id = t.id AND m.sender_id <> @me AND m.read_at IS NULL) AS unread
+         (SELECT COUNT(*) FROM messages m WHERE m.thread_id = t.id AND m.sender_id <> @me AND m.read_at IS NULL AND ${notBlocked("@me")}) AS unread
   FROM threads t
   JOIN users o ON o.id = CASE WHEN t.starter_id = @me THEN t.vendor_id ELSE t.starter_id END
   LEFT JOIN shows s ON s.id = t.show_id
@@ -213,8 +215,8 @@ export function getThread(userId: number, threadId: number): { thread: ThreadSum
 export function unreadCount(userId: number): number {
   return kept<{ n: number }>(
     `SELECT COUNT(*) AS n FROM messages m JOIN threads t ON t.id = m.thread_id
-     WHERE (t.starter_id = ? OR t.vendor_id = ?) AND m.sender_id <> ? AND m.read_at IS NULL`,
-    userId, userId, userId,
+     WHERE (t.starter_id = ? OR t.vendor_id = ?) AND m.sender_id <> ? AND m.read_at IS NULL AND ${notBlocked("?")}`,
+    userId, userId, userId, userId,
   )[0].n;
 }
 
